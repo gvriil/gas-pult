@@ -74,7 +74,8 @@ export function open(t, ctx) {
     ${t.undo ? `<p class="dp"><b>Можно ли отменить:</b> ${gloss(t.undo)}</p>` : ""}
     ${evid.length ? `<details><summary>Доказательства (${evid.length})</summary><ul>${evid.join("")}</ul></details>` : ""}
     ${answered}
-    <div class="acts"><button class="btn yes" data-a="yes">Да</button><button class="btn ghost" data-a="no">Нет</button>
+    ${t.clarify ? `<div class="rec"><b>Нужно уточнение:</b> ${gloss(t.clarify)}</div>` : ""}
+    <div class="acts">${t.clarify ? "" : `<button class="btn yes" data-a="yes">Да</button><button class="btn ghost" data-a="no">Нет</button>`}
       <button class="btn ghost" data-a="later">Позже…</button><button class="btn ghost" data-a="rework">Доработать…</button></div>
     <div class="later"><input type="date" aria-label="Вернуться к решению"><button class="btn" data-a="later-ok">Отложить</button></div>
     ${extra.length ? `<div class="acts">${extra.map((o, i) => `<button class="btn ghost" data-o="${i}">${esc(o)}</button>`).join("")}</div>` : ""}

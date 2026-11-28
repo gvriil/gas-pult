@@ -22,6 +22,11 @@ def test_buttons_answer_recorded_later_needs_date():
     assert 'part("decision")' in TASKS_JS
 
 
+def test_clarify_card_has_no_yes():
+    assert tasks.clean({"title": "x", "clarify": "что хотели от площадки"})["clarify"] == "что хотели от площадки"
+    assert '${t.clarify ? "" : `<button class="btn yes" data-a="yes">Да</button>' in JS
+
+
 def test_glossary_terms_and_owner_action():
     for term in ("PR", "ревью", "CI", "ветка", "слить", "деплой", "каркас", "блокер", "backlog"):
         assert f'"{term}": [' in JS
