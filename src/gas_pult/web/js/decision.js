@@ -61,7 +61,8 @@ export function open(t, ctx) {
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.tasks");
   const ifs = [["Да", t.if_yes], ["Нет", t.if_no], ["Позже", t.if_later]].filter(([, v]) => v);
   const evid = ev(t.evidence);
-  const extra = (t.options || []).filter((o) => !/^(да|нет)$/i.test(String(o).trim()));   // прежние варианты — тоже здесь
+  const extra = t.clarify ? [] : (t.options || []).filter((o) => !/^(да|нет)$/i.test(String(o).trim()));   // прежние варианты
+  // «нужно уточнение» — без вариантов: пояснение — «Доработать…» (уходит в задачу и в её чат), закрыть нельзя случайно
   const answered = t.answer ? `<p class="ans">Ваш ответ: «${esc(t.answer)}»${t.answer_at ? " · " + esc(t.answer_at) : ""}</p>` : "";
   bg.innerHTML = `<div class="sheet" role="dialog" aria-label="Решение"><div class="dc">
     <div class="dt" role="heading" aria-level="2">${gloss(t.title)}</div>
