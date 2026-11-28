@@ -228,6 +228,11 @@ async function taskGo(t) {                            // «провалитьс�
 }
 
 function taskSheet(t) {
+  if (t.kind === "decision") {                          // карточка решения и словарь терминов (решение 0012) — своя часть
+    return part("decision").then((m) => m.open(t, { set: taskSet, back, chatName,
+      openChat: (x) => x.chat_now !== current && openSession(x.chat_now),
+      ask: (title, hint, save) => textSheet(title, "", hint, save) })).catch((e) => toast(e.message, 4000));
+  }
   const a = [];
   if (t.kind === "command") a.push({ label: "Выполнить", icon: "play", sub: t.cmd, run: () => taskRun(t) },
     { label: "Скопировать команду", icon: "copy", run: () => copyText(t.cmd, "Команда скопирована") });

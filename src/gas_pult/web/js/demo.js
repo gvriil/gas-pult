@@ -859,7 +859,11 @@ function demoApi(path, body) {
 function demoTaskList() {
   return demoApi.tasks ||= [
     { id: "t1", title: "Выбрать цену пилота для клиента", kind: "decision", status: "waiting", urgent: true, important: true, question: "Цена пилота на 4 недели?",
-      options: ["50 тыс. ₽", "80 тыс. ₽", "Обсудить на созвоне"], next: "выбрать вариант — ответ уйдёт в чат", chat: "@1", chat_now: "@1", chat_name: "tgi-0904", by: "агент · штаб", created: Date.now() / 1000 - 3600 },
+      options: ["50 тыс. ₽", "80 тыс. ₽", "Обсудить на созвоне"], next: "выбрать вариант — ответ уйдёт в чат",
+      why: "клиент ждёт предложение до пятницы; без цены пилот не начнётся", if_yes: "агент отправит предложение с ценой 80 тыс. ₽ черновиком на ваше «Да»",
+      if_no: "клиенту уйдёт вопрос о бюджете", if_later: "пилот сдвигается на неделю", wait: "клиент может выбрать другого подрядчика",
+      recommend: "80 тыс. ₽: окупается за 3 недели по замеру из анкеты", risk: "цена выше средней по рынку", undo: "да, до отправки предложения",
+      evidence: "Анкета клиента — https://example.com/anketa\nPR #12 с расчётом — https://example.com/pr/12\nCI зелёный — https://example.com/ci", chat: "@1", chat_now: "@1", chat_name: "tgi-0904", by: "агент · штаб", created: Date.now() / 1000 - 3600 },
     { id: "t2", title: "Перезапустить панель после выкладки", kind: "command", status: "todo", urgent: true, important: false, cmd: "systemctl --user restart gas-pult-webapp",
       next: "нажать «Выполнить»", chat: "@2", chat_now: "@2", chat_name: "icon-1146", by: "агент · gas-pult", created: Date.now() / 1000 - 7200 },
     { id: "t3", title: "Позвонить бухгалтеру про акт сверки", kind: "call", status: "todo", urgent: false, important: true, due: "2026-01-15", phone: "+7 900 000-00-00", next: "уточнить дату акта", by: "owner", created: Date.now() / 1000 - 9000 },
