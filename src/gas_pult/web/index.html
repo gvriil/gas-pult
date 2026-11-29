@@ -1165,7 +1165,7 @@
     <button class="icon sidebtn" id="sideBtn" aria-label="Свернуть список" title="Свернуть список"></button>
     <button class="icon" id="navCloseBtn" type="button" aria-label="Закрыть"></button></div>
   <button class="nav-new" id="navNew" type="button"></button>
-  <button class="nav-new nav-row" id="navToday" type="button" hidden></button><button class="nav-new nav-row" id="navTasks" type="button" hidden></button><button class="nav-new nav-row" id="navMeet" type="button" hidden></button><button class="nav-new nav-row" id="navSys" type="button" hidden></button>
+  <button class="nav-new nav-row" id="navToday" type="button" hidden></button><button class="nav-new nav-row" id="navTasks" type="button" hidden></button><button class="nav-new nav-row" id="navBoard" type="button" hidden></button><button class="nav-new nav-row" id="navMeet" type="button" hidden></button><button class="nav-new nav-row" id="navSys" type="button" hidden></button>
   <div class="nav-q" id="navQBox" hidden><input id="navQ" type="search" placeholder="Чаты, проекты, команды…" autocomplete="off" aria-label="Поиск по чатам, проектам и командам (Ctrl+K)"></div>
   <div class="nav-list" id="navList" role="list"></div>
   <button class="nav-foot" id="navSpend" type="button" hidden></button>
@@ -2015,6 +2015,7 @@ $("navBg").onclick = () => navOpen(false);
 $("navNew").onclick = () => newChat();
 $("navToday").onclick = () => { navOpen(false); briefGo(); };              // «Сегодня» — брифинг (Gemini №8)
 $("navTasks").onclick = () => { navOpen(false); part("tasks").then(() => tasksOpen()); };
+$("navBoard").onclick = () => { navOpen(false); part("board").then((m) => m.open(), (e) => toast(e.message)); };   // «Штаб» (29.11)
 $("navMeet").onclick = () => { navOpen(false); part("meeting").then((m) => m.open()); };   // протоколы встреч (22.11)
 $("navSys").onclick = () => { navOpen(false); part("system").then((m) => m.open(), (e) => toast(e.message)); };   // «Система» (0012, п. 5.4)
 function navSave() { store("navShut", JSON.stringify([...NAV.shut])); store("navExp", JSON.stringify([...NAV.exp])); renderNav(); }
@@ -7259,6 +7260,7 @@ function paintSpaces() {
   tm.hidden = !(meta?.role === "owner" && (meta?.desktop || meta?.tty)); tm.innerHTML = ic("term") + '<span class="lbl">Терминал</span>';
   $("spaces").querySelector(".sp-brief").hidden = $("spaces").querySelector(".sp-tasks").hidden = true;   // — в панели (Gemini №8)
   $("navToday").hidden = meta?.role !== "owner"; $("navToday").innerHTML = ic("spark") + "<span>Сегодня</span>";
+  $("navBoard").hidden = meta?.role !== "owner" || FOCUS; $("navBoard").innerHTML = ic("grid") + "<span>Штаб</span>";
   $("navMeet").hidden = meta?.role !== "owner" || FOCUS; $("navMeet").innerHTML = ic("mic") + "<span>Протоколы встреч</span>";
   $("navSys").hidden = meta?.role !== "owner" || FOCUS; $("navSys").innerHTML = ic("server") + "<span>Система</span>";
   $("navTasks").hidden = false;

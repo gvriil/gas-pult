@@ -732,6 +732,39 @@
     }
    }
   },
+  "/api/board": {
+   "get": {
+    "summary": "Экран «Штаб»: доска штаба, решения, партнёры, что зависло — только чтение",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_board",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/bridge/bridge.mjs": {
    "get": {
     "summary": "Файл моста для установщика",

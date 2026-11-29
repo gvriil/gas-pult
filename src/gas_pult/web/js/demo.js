@@ -488,6 +488,25 @@ function demoApi(path, body) {
       { id: "T5", what: "Отчёт по продажам за неделю", to: "чат «Магазин»", state: "в_работе", open: true, created: d(3), updated: d(2), check: "чат «Магазин» отметит готово", last: "Собираю данные МойСклад", stale: false },
       { id: "T4", what: "Встреча с поставщиком в четверг", to: "Поставщик (Telegram)", state: "закрыта", open: false, created: d(50), updated: d(20), check: "ответ в Telegram — проверка раз в 5 минут", last: "Подтвердил 12:30", stale: false }] });
   }
+  if (path === "/api/board") return Promise.resolve({ src: true, name: "доска.md", at: Date.now() / 1000 - 1800,   // экран «Штаб» — примеры
+    priorities: [
+      { n: "П1", title: "Открыть второй магазин к 15.12", why: "Аренда подписана, поставщик ждёт заказ", next: "Утвердить ассортимент и заказать витрины" },
+      { n: "П2", title: "Договор с поставщиком молочки", why: "Цена выросла на 12 %, есть два новых предложения", next: "Встреча в четверг, сравнить условия" },
+      { n: "П3", title: "Ответить на решения", why: "Три вопроса ждут вас, агенты стоят", next: "Карточки «Решить сегодня» — 5 минут" }],
+    pause: "Остальное на паузе до пятницы: новый сайт, программа лояльности.",
+    decisions: { n: 3, top: [{ id: "t1", title: "Отправить 12 покупателям персональное предложение?" }] },
+    partners: [
+      { who: "Поставщик", what: "Встреча в четверг", next: "Подтвердил 12:30", due: "", src: "track", id: "T4" },
+      { who: "Бухгалтер", what: "Счёт на 48 000 ₽", next: "Согласен на оплату до пятницы", due: "", src: "track", id: "T7" }],
+    research: [
+      { topic: "Где открыть второй магазин", doc: "", url: "https://example.com/doc1", found: "Район у метро: поток в 2 раза выше, аренда на 15 % дороже" },
+      { topic: "Цены конкурентов на молочку", doc: "Исследования/цены-ноябрь", url: "", found: "Мы дороже на 4–7 % по трём позициям из десяти" }],
+    inbox: [
+      { n: "В1", said: "Узнать, сколько стоит доставка в новый район", where: "поручение штабу", state: "в работе" },
+      { n: "В2", said: "Собрать отзывы за ноябрь", where: "чат «Ответы покупателям»", state: "выполнено" }],
+    stale: [{ what: "Анкета клиента: уточнить объём склада", src: "track", id: "T6", days: 4, state: "передана" },
+      { what: "Позвонить арендодателю", src: "task", id: "t3", chat: "", days: 0, no_due: true }],
+    stale_n: 2, updated_since: "29.11" });
   if (path.startsWith("/api/tasks")) return demoTasks(path, body);
   if (path === "/api/deadlines") return Promise.resolve({ configured: true, cost: "За 24 ч: $12.40",   // примеры
     claude: { passed: 70, reset: Math.round(Date.now() / 1000 + 2 * 86400) }, items: [
