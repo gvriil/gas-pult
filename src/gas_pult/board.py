@@ -21,7 +21,7 @@ from pathlib import Path
 from gas_pult.deadlines import _cells, _plain
 
 STALE_DAYS = 3
-URL = re.compile(r"https?://[^\s|)>\]]+")
+URL = re.compile(r"https?://[^\s|)>\],;]+(?<![.:])")             # без запятой и точки в конце
 # адресаты поручений, которые не партнёры: сам владелец, штаб, окна и ночные циклы пульта
 INSIDE = re.compile(r"владел|штаб|окно|ночн|gas-pult|агент|harness|\bсам\b", re.I)
 OPEN_TASK = ("todo", "doing", "waiting")
@@ -64,10 +64,10 @@ def _col(row: dict, *names: str) -> str:
 
 
 def _doc(cell: str) -> dict:
-    """«`Папка/документ` — https://…» → подпись и адрес (адреса может не быть: тогда только путь на Диске)."""
-    m = URL.search(cell)
-    label = _plain(URL.sub("", cell)).strip(" —–-")
-    return {"doc": label, "url": m.group(0) if m else ""}
+    """«`Папка/документ` — https://…» → подпись, первый адрес и остальные (``more``); адреса нет — только путь."""
+    urls = URL.findall(cell)                          # в одной ячейке может быть несколько документов
+    label = _plain(URL.sub("", cell)).strip(" —–-,;")
+    return {"doc": label, "url": urls[0] if urls else "", "more": urls[1:]}
 
 
 def from_file(path: str) -> dict:

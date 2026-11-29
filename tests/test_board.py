@@ -23,6 +23,7 @@ MD = """# Доска
 |---|---|---|
 | Район | `Папка/док` — https://docs.example/d/1/edit | поток выше |
 | Цены | `Исследования/цены` | дороже на 4 % |
+| Тверь | 4 документа: https://a.example/1, https://a.example/2; https://a.example/3 | пилот |
 
 ## 3. Партнёры
 | a | b |
@@ -45,7 +46,10 @@ def test_from_file(tmp_path):
                                   "next": "заказать витрины"}
     assert b["pause"].startswith("Остальное на паузе")
     assert b["research"][0]["url"] == "https://docs.example/d/1/edit" and b["research"][0]["doc"] == "Папка/док"
-    assert b["research"][1] == {"topic": "Цены", "doc": "Исследования/цены", "url": "", "found": "дороже на 4 %"}
+    assert b["research"][1] == {"topic": "Цены", "doc": "Исследования/цены", "url": "", "more": [],
+                                "found": "дороже на 4 %"}
+    assert b["research"][2]["url"] == "https://a.example/1"                       # несколько адресов в ячейке
+    assert b["research"][2]["more"] == ["https://a.example/2", "https://a.example/3"]
     assert b["inbox"] == [{"n": "В1", "said": "Узнать про доставку", "where": "поручение", "state": "в работе"}]
 
 

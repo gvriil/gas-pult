@@ -61,7 +61,7 @@ function view(bg) {
       <span class="m">${p.next ? "Следующий шаг: " + esc(p.next) + " · " : ""}${p.due ? "до " + esc(p.due) : '<span class="warn">нет даты</span>'}${p.src === "track" ? " · поручение штаба" : ""}</span></div>
       ${acts(put("pt" + i, p.src === "task" ? { task: p.id, chat: p.chat } : { track: p.id, text: p.what }), p.src !== "task" || !!p.chat)}</li>`).join("");
   const res = (d.research || []).map((r, i) => `<li><div class="tx">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.topic)}</a>` : `<b>${esc(r.topic)}</b>`}
-      <span class="m">${esc(r.found)}</span>${!r.url && r.doc ? `<span class="m">Диск: ${esc(r.doc)}</span>` : ""}</div>
+      <span class="m">${esc(r.found)}</span>${(r.more || []).length ? `<span class="m">Ещё: ${r.more.map((u, j) => `<a href="${esc(u)}" target="_blank" rel="noopener">документ ${j + 2}</a>`).join(" · ")}</span>` : ""}${!r.url && r.doc ? `<span class="m">Диск: ${esc(r.doc)}</span>` : ""}</div>
       ${acts(put("r" + i, { doc: "исследование «" + r.topic + "»", text: r.found }), false)}</li>`).join("");
   const inb = (d.inbox || []).map((x, i) => `<li><div class="tx"><b>${esc(x.n)}</b> ${esc(x.said)}
       <span class="m">${esc(x.state)}${x.where ? " · " + esc(x.where) : ""}</span></div>${acts(put("i" + i, { doc: "входящее " + x.n, text: x.said }))}</li>`).join("");
