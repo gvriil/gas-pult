@@ -103,3 +103,13 @@ def test_owner_only_and_nav():
     assert '$("navBoard").hidden = meta?.role !== "owner" || FOCUS' in html and 'part("board")' in html
     js = (WEB / "js" / "board.js").read_text(encoding="utf-8")
     assert "[правка с экрана «Штаб»]" in js                         # доску и поручения пульт не пишет — правка штабу
+
+
+def test_decisions_order():
+    """«Решить сегодня»: карточки 0012 по порядку (уточнение — ниже), старые решения без карточки — в конце."""
+    def d(i, c, **kw):
+        return {"id": i, "kind": "decision", "status": "waiting", "title": i, "next": "-", "created": c, **kw}
+    tasks = [d("old1", 1), d("old2", 2), d("k1", 10, why="w"), d("k2", 11, if_yes="y"), d("k3", 12, clarify="?"),
+             d("k4", 13, recommend="r"), d("k5", 14, risk="x"), d("k6", 15, undo="u"), d("hot", 3, urgent=True)]
+    top = [t["id"] for t in board.build("", tasks, [], now=NOW)["decisions"]["top"]]
+    assert top == ["k1", "k2", "k4", "k5", "k6"]                     # срочное старое решение — не выше карточек

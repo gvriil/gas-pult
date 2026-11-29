@@ -25,6 +25,15 @@ URL = re.compile(r"https?://[^\s|)>\],;]+(?<![.:])")             # без зап
 # адресаты поручений, которые не партнёры: сам владелец, штаб, окна и ночные циклы пульта
 INSIDE = re.compile(r"владел|штаб|окно|ночн|gas-pult|агент|harness|\bсам\b", re.I)
 OPEN_TASK = ("todo", "doing", "waiting")
+CARD = ("why", "if_yes", "if_no", "if_later", "recommend", "risk", "undo", "evidence", "wait", "clarify")
+TOP = 5                                          # решений на экране — сразу видно блок быстрых
+
+
+def decision_order(t: dict) -> tuple:
+    """Сначала полные карточки решения (0012: зачем, что при «Да», рекомендация…) по порядку заведения, карточки «нужно
+    уточнение» — после них, старые решения без карточки — в конце; внутри группы «срочно» — выше, затем по дате."""
+    card = any(t.get(k) for k in CARD)
+    return (not card, bool(t.get("clarify")), t.get("urgent") is not True, t.get("created") or 0)
 
 
 def sections(text: str) -> dict[int, dict]:
@@ -137,6 +146,6 @@ def build(cfg_board: str, tasks: list[dict], tracks: list[dict], now: float | No
     stale.sort(key=lambda x: -x["days"])
     return {**from_file(cfg_board),
             "decisions": {"n": len(dec), "top": [{"id": t["id"], "title": t.get("title", "")}
-                                                 for t in sorted(dec, key=lambda t: t.get("created") or 0)[:3]]},
+                                                 for t in sorted(dec, key=decision_order)[:TOP]]},
             "partners": partners, "stale": stale[:20], "stale_n": len(stale),
             "updated_since": _date(min((t["updated"] for t in tasks if t.get("updated")), default=0))}
