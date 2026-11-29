@@ -207,6 +207,7 @@ class Tasks:
         t.setdefault("by", by)
         check(t)
         t.update(id=secrets.token_hex(4), created=self.clock())
+        t["updated"] = t["created"]                       # последнее изменение — «что зависло» (экран «Штаб»)
         if t["status"] == "done":
             t["done_at"] = t["created"]
         with self._locked():
@@ -232,6 +233,7 @@ class Tasks:
                 new["done_at"] = self.clock()
             if new["status"] != "done":
                 new.pop("done_at", None)
+            new["updated"] = self.clock()                  # отсчёт «без движения» — с этой правки
             if "result" in d:                               # итог «Выполнить»: код и когда — без вывода
                 new["result"] = {k: d["result"][k] for k in ("code", "at") if k in d["result"]}
             items[items.index(t)] = new

@@ -8,7 +8,7 @@
 
 import json
 
-from gas_pult import deadlines, tracks
+from gas_pult import board, deadlines, tracks
 from gas_pult.routes import SENT
 
 
@@ -78,6 +78,13 @@ def deadlines_get(self, q: dict):
     return deadlines.listing(list(getattr(cfg, "deadlines", []) or []), getattr(cfg, "cost_cmd", "") or "")
 
 
-GET = {"/api/brief": brief, "/api/tasks": tasks, "/api/tracks": tracks_get, "/api/deadlines": deadlines_get}
+def board_get(self, q: dict):
+    """GET /api/board — экран «Штаб»: доска штаба, решения, партнёры, что зависло — только чтение (board.py)"""
+    panel = self.panel
+    return board.build(getattr(panel.cfg, "board", "") or "", panel.task_list(), tracks.listing()["tasks"])
+
+
+GET = {"/api/brief": brief, "/api/tasks": tasks, "/api/tracks": tracks_get, "/api/deadlines": deadlines_get,
+       "/api/board": board_get}
 POST = {"/api/brief/prefs": brief_prefs, "/api/brief/act": brief_act, "/api/tasks/add": tasks_add,
         "/api/tasks/update": tasks_update, "/api/tasks/remove": tasks_remove, "/api/tasks/run": tasks_run}

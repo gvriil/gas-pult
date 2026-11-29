@@ -26,7 +26,7 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/chat/delete", "/api/chat/restore", "/api/chat/trash", "/api/stopped/clear", "/api/notify/level",
               "/api/chat/move",
               "/api/desktop/open",
-              "/api/tasks", "/api/tracks", "/api/deadlines",
+              "/api/tasks", "/api/tracks", "/api/deadlines", "/api/board",
               "/api/tasks/add", "/api/tasks/update", "/api/tasks/remove", "/api/tasks/run",
               "/api/focus/new", "/api/focus/send", "/api/focus/qr", "/api/focus/list", "/api/focus/revoke",
               "/api/focus/device", "/api/focus/asks",

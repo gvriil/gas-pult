@@ -335,4 +335,4 @@ function taskNew() {                                   // «Добавить з�
   tasksOpen().then(() => document.getElementById("tskNew")?.focus());
 }
 
-Object.assign(window, { tasksOpen, taskSheet, tasksLoad, taskNew });
+Object.assign(window, { tasksOpen, taskSheet, tasksLoad, taskNew, textSheet });   // textSheet — экрану «Штаб»
