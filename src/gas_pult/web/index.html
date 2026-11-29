@@ -1165,7 +1165,7 @@
     <button class="icon sidebtn" id="sideBtn" aria-label="Свернуть список" title="Свернуть список"></button>
     <button class="icon" id="navCloseBtn" type="button" aria-label="Закрыть"></button></div>
   <button class="nav-new" id="navNew" type="button"></button>
-  <button class="nav-new nav-row" id="navToday" type="button" hidden></button><button class="nav-new nav-row" id="navTasks" type="button" hidden></button><button class="nav-new nav-row" id="navMeet" type="button" hidden></button>
+  <button class="nav-new nav-row" id="navToday" type="button" hidden></button><button class="nav-new nav-row" id="navTasks" type="button" hidden></button><button class="nav-new nav-row" id="navMeet" type="button" hidden></button><button class="nav-new nav-row" id="navSys" type="button" hidden></button>
   <div class="nav-q" id="navQBox" hidden><input id="navQ" type="search" placeholder="Чаты, проекты, команды…" autocomplete="off" aria-label="Поиск по чатам, проектам и командам (Ctrl+K)"></div>
   <div class="nav-list" id="navList" role="list"></div>
   <button class="nav-foot" id="navSpend" type="button" hidden></button>
@@ -2016,6 +2016,7 @@ $("navNew").onclick = () => newChat();
 $("navToday").onclick = () => { navOpen(false); briefGo(); };              // «Сегодня» — брифинг (Gemini №8)
 $("navTasks").onclick = () => { navOpen(false); part("tasks").then(() => tasksOpen()); };
 $("navMeet").onclick = () => { navOpen(false); part("meeting").then((m) => m.open()); };   // протоколы встреч (22.11)
+$("navSys").onclick = () => { navOpen(false); part("system").then((m) => m.open(), (e) => toast(e.message)); };   // «Система» (0012, п. 5.4)
 function navSave() { store("navShut", JSON.stringify([...NAV.shut])); store("navExp", JSON.stringify([...NAV.exp])); renderNav(); }
 $("navFoldBtn").onclick = () => {                     // «Свернуть всё / Развернуть всё»: секции и раскрытые проекты
   const k = ["pins", "proj", "chats"];
@@ -7259,6 +7260,7 @@ function paintSpaces() {
   $("spaces").querySelector(".sp-brief").hidden = $("spaces").querySelector(".sp-tasks").hidden = true;   // — в панели (Gemini №8)
   $("navToday").hidden = meta?.role !== "owner"; $("navToday").innerHTML = ic("spark") + "<span>Сегодня</span>";
   $("navMeet").hidden = meta?.role !== "owner" || FOCUS; $("navMeet").innerHTML = ic("mic") + "<span>Протоколы встреч</span>";
+  $("navSys").hidden = meta?.role !== "owner" || FOCUS; $("navSys").innerHTML = ic("server") + "<span>Система</span>";
   $("navTasks").hidden = false;
   tasksCount();
 }
