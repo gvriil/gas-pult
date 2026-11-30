@@ -19,6 +19,7 @@ import { createInterface } from "node:readline";
 import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync, readdirSync, statSync, rmSync, realpathSync } from "node:fs";
 import { homedir, hostname, platform, tmpdir } from "node:os";
 import { join, basename, dirname, delimiter, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 
 // Установщик с панели (install.sh / install.ps1) кладёт свой Node в папку пользователя и запускает мост без Терминала
 // (LaunchAgent, «Автозагрузка»): npx берём рядом с этим node, а не из PATH системы.
@@ -231,7 +232,8 @@ export async function appleTool(name, args = {}, run = execLong) {
 export function listDir(args, home = homedir()) {
   const want = String(args.path || "").replace(/^~\/?/, "");
   const real = realpathSync(join(home, want)), base = realpathSync(home);
-  if (real !== base && !real.startsWith(base + "/")) throw new Error("только папки внутри домашней");
+  // разделитель системы: на Windows «\\» — с «/» любая вложенная папка считалась бы чужой (обзор 30.11)
+  if (real !== base && !real.startsWith(base + sep)) throw new Error("только папки внутри домашней");
   const items = readdirSync(real).filter((n) => !n.startsWith(".")).slice(0, 300).map((n) => {
     let st; try { st = statSync(join(real, n)); } catch { return null; }
     return st.isDirectory() ? `${n}/` : `${n} (${st.size} байт)`;
@@ -294,11 +296,19 @@ export function saveToComputer(args, root = join(homedir(), "Downloads")) {
   return join(dir, name);
 }
 
+// Коды выхода «pair» — установщик различает причины (30.11: на Windows падение запуска выдавалось за «код устарел»):
+// 4 — панель не приняла код (устарел, использован), 5 — нет связи с панелью, 1 — другая ошибка (текст — в выводе).
+export const PAIR_CODE = 4, PAIR_NET = 5;
 async function pair(url, code) {
-  const r = await fetch(url.replace(/\/$/, "") + "/api/bridge/claim", { method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code, name: hostname(), os: platform(), old: load().token || "" }) });   // повторная установка — та же запись
+  let r;
+  try {
+    r = await fetch(url.replace(/\/$/, "") + "/api/bridge/claim", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, name: hostname(), os: platform(), old: load().token || "" }) });   // повторная установка — та же запись
+  } catch (e) {
+    throw Object.assign(new Error(`нет связи с панелью ${url}: ${e.cause?.code || e.cause?.message || e.message}`), { exit: PAIR_NET });
+  }
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || "ошибка " + r.status);
+  if (!r.ok) throw Object.assign(new Error(d.error || "ошибка " + r.status), { exit: r.status < 500 ? PAIR_CODE : 1 });
   save({ ...load(), url: url.replace(/\/$/, ""), token: d.token, id: d.id });
   console.log(`Готово: компьютер «${hostname()}» привязан к пульту. Запустите: node ${basename(process.argv[1])}`);
 }
@@ -412,9 +422,19 @@ function run() {
 }
 
 const [cmd, a1, a2] = process.argv.slice(2);
-const MAIN = process.argv[1] && realpathSync(process.argv[1]) === realpathSync(new URL(import.meta.url).pathname);   // импорт в тестах — без запуска
+// Путь файла из адреса модуля: на Windows «file:///C:/Users/…» → «C:\\Users\\…». Раньше брали URL.pathname
+// («/C:/Users/…») — realpathSync превращал его в «C:\\C:\\…» и мост падал на запуске (ENOENT, живой тест 30.11).
+export const modulePath = (url, os = platform()) => fileURLToPath(url, { windows: os === "win32" });
+export function isMain(argv1, url, os = platform()) {
+  if (!argv1) return false;
+  const me = modulePath(url, os);
+  try { return realpathSync(argv1) === realpathSync(me); } catch { return argv1 === me; }
+}
+const MAIN = isMain(process.argv[1], import.meta.url);   // импорт в тестах — без запуска
 if (!MAIN) { /* модуль импортирован — команды не выполняем */ }
-else if (cmd === "pair") pair(a1, a2).catch((e) => { console.error("Не привязал:", e.message); process.exit(1); });
+else if (cmd === "pair") pair(a1, a2).catch((e) => {   // причина — и в обычный вывод: установщик показывает её человеку
+  console.log("Не привязал: " + e.message); console.error("Не привязал:", e.message); process.exit(e.exit || 1);
+});
 else if (cmd === "allow") {
   const c = load(), d = String(a1 || "").toLowerCase();
   if (!BLOCKED.includes(d)) { console.error("Этого сайта нет в запретном списке — разрешать не нужно."); process.exit(0); }

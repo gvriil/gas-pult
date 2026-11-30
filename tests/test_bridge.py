@@ -247,3 +247,34 @@ def test_bridge_survives_long_call(server, tmp_path, monkeypatch):
     finally:
         proc.terminate()
         proc.wait(5)
+
+
+@pytest.mark.skipif(not node_ok(), reason="нужен Node 22+")
+def test_module_path_windows():
+    """30.11, живой тест на Windows: адрес модуля «file:///C:/Users/…» → «C:\\Users\\…» (раньше URL.pathname давал
+    «/C:/…», realpathSync — «C:\\C:\\…», мост падал на запуске ENOENT)."""
+    js = (f"import {{ modulePath, isMain }} from {json.dumps(BRIDGE.as_uri())};"
+          "console.log(JSON.stringify([modulePath('file:///C:/Users/g/AppData/Local/gas-pult-bridge/gas-pult-bridge.mjs',"
+          " 'win32'), isMain(" + json.dumps(str(BRIDGE)) + ", " + json.dumps(BRIDGE.as_uri()) + ", 'linux'),"
+          " isMain('', 'file:///x.mjs'), isMain('C:\\\\a.mjs', 'file:///C:/a.mjs', 'win32')]))")
+    out = subprocess.Popen(["node", "--input-type=module", "-e", js], stdout=subprocess.PIPE,
+                           text=True).communicate(timeout=30)[0]
+    assert json.loads(out) == ["C:\\Users\\g\\AppData\\Local\\gas-pult-bridge\\gas-pult-bridge.mjs", True, False, True]
+
+
+@pytest.mark.skipif(not node_ok(), reason="нужен Node 22+")
+def test_pair_exit_codes(server, tmp_path):
+    """Установщик различает причины: 4 — панель не приняла код, 5 — нет связи; текст — в обычном выводе."""
+    _, base, *_ = server
+    env = {**os.environ, "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+
+    def pair(url, code):
+        pr = subprocess.Popen(["node", str(BRIDGE), "pair", url, code], env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, text=True)        # run подменён сервером тестов — Popen
+        out, _ = pr.communicate(timeout=30)
+        return pr.returncode, out
+
+    rc, out = pair(base, "НЕТ-ТАКОГО")
+    assert rc == 4 and out.startswith("Не привязал:")
+    rc, out = pair("http://127.0.0.1:9", "123456")                      # порт без сервера
+    assert rc == 5 and "нет связи с панелью" in out
