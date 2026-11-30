@@ -347,35 +347,56 @@ export function hasExtension(userDataDir) {
 }
 
 // Какой браузер дать Playwright MCP: {name, exe} — exe пустой, если Playwright найдёт сам (Chrome, Edge через канал).
-export function pickBrowser(conf = {}, os = platform(), env = process.env) {
+export function pickBrowser(conf = {}, os = platform(), env = process.env, has = hasExtension) {
   if (env.PLAYWRIGHT_MCP_EXECUTABLE_PATH) return { name: "свой путь", exe: env.PLAYWRIGHT_MCP_EXECUTABLE_PATH };
   const list = BROWSERS[os] || BROWSERS.linux, want = String(conf.browser || "auto").toLowerCase();
   if (want !== "auto" && list[want]) return { name: want, exe: list[want][0] };
-  if (hasExtension(list.chrome[1])) return { name: "chrome", exe: "" };
+  if (has(list.chrome[1])) return { name: "chrome", exe: "" };
   for (const name of ["yandex", "edge"]) {
     const [exe, dir] = list[name];
-    if ((!exe || existsSync(exe)) && hasExtension(dir)) return { name, exe };
+    if ((!exe || existsSync(exe)) && has(dir)) return { name, exe };
   }
   return { name: "chrome", exe: "" };
 }
+
+// Ответ Playwright MCP «расширения нет в этом браузере» (30.11: у клиента Edge, расширение поставили уже после старта
+// моста, а MCP искал его в Chrome). Тогда мост заново выбирает браузер и, если выбор изменился, перезапускает MCP.
+export const extMissing = (m) => /Playwright Extension not found/i.test(JSON.stringify(m?.error || m?.result || ""));
+export const sameBrowser = (a, b) => !!a && !!b && a.name === b.name && a.exe === b.exe;
 
 function run() {
   const conf = load();
   if (!conf.token) { console.error("Сначала привяжите компьютер: node gas-pult-bridge.mjs pair <адрес панели> <КОД>"); process.exit(2); }
   const allowed = conf.allowed || [];
-  let mcp = null, ws = null, pause = 1000;
-  const startMcp = () => {                              // Playwright MCP — дочерний процесс, stdio JSON-RPC построчно
-    const br = pickBrowser(conf);
+  let mcp = null, ws = null, pause = 1000, br = null, init = null, inited = null;
+  const sent = new Map();                               // id → запрос: повторить после смены браузера (один раз)
+  const startMcp = (pick = pickBrowser(conf)) => {      // Playwright MCP — дочерний процесс, stdio JSON-RPC построчно
+    br = pick;
     const cmd = process.env.GAS_PULT_BRIDGE_MCP || `npx -y ${PW_MCP} --extension` + (br.name === "edge" && !br.exe ? " --browser msedge" : "");
     log(`браузер: ${br.name}${br.exe ? " (" + br.exe + ")" : ""}`);
-    mcp = spawn(cmd, { shell: true, stdio: ["pipe", "pipe", "inherit"],
-      env: br.exe ? { ...process.env, PLAYWRIGHT_MCP_EXECUTABLE_PATH: br.exe } : process.env });
-    createInterface({ input: mcp.stdout }).on("line", (line) => {
+    const env = { ...process.env, GAS_PULT_BRIDGE_BROWSER: br.name, ...(br.exe ? { PLAYWRIGHT_MCP_EXECUTABLE_PATH: br.exe } : {}) };
+    const proc = mcp = spawn(cmd, { shell: true, stdio: ["pipe", "pipe", "inherit"], env });
+    let replay = !!init;                                 // новый MCP — то же рукопожатие, что у прежнего
+    if (init) proc.stdin.write(JSON.stringify(init) + "\n" + (inited ? JSON.stringify(inited) + "\n" : ""));
+    createInterface({ input: proc.stdout }).on("line", (line) => {
       let m; try { m = JSON.parse(line); } catch { return; }
       if (m?.result?.tools && Array.isArray(m.result.tools)) m.result.tools.push(SAVE_TOOL, ...MAC_TOOLS, ...APPLE_TOOLS, RUN_TOOL);   // ответ на tools/list
+      if (replay && m && m.id === init.id) { replay = false; return; }   // ответ на повторное рукопожатие — не агенту
+      const req = m && m.id !== undefined ? sent.get(m.id) : null;
+      if (req && extMissing(m) && !req.retried) {           // расширения нет в выбранном браузере — выбрать заново
+        const next = pickBrowser(conf);
+        if (!sameBrowser(next, br)) {
+          log(`расширение не найдено в ${br.name} — переключаюсь на ${next.name}`);
+          req.retried = true;
+          proc.kill();
+          startMcp(next);
+          return mcp.stdin.write(JSON.stringify(req.msg) + "\n");
+        }
+      }
+      if (m && m.id !== undefined) sent.delete(m.id);
       if (ws?.readyState === 1) ws.send(JSON.stringify(m));
     });
-    mcp.on("exit", (c) => { log("Playwright MCP завершился:", c); mcp = null; });
+    proc.on("exit", (c) => { log("Playwright MCP завершился:", c); if (mcp === proc) mcp = null; });
   };
   const reply = (id, result, error) => ws?.readyState === 1 && ws.send(JSON.stringify({ jsonrpc: "2.0", id, ...(error ? { error } : { result }) }));
   const connect = () => {
@@ -408,6 +429,9 @@ function run() {
         if (d) return reply(m.id, null, { code: -32001, message: `сайт ${d} выключен на этом компьютере (банк или госуслуги)` });
       }
       if (!mcp) startMcp();
+      if (m.method === "initialize") init = m;
+      if (m.method === "notifications/initialized") inited = m;
+      if (m.id !== undefined && m.method !== "initialize") sent.set(m.id, { msg: m, retried: false });
       mcp.stdin.write(JSON.stringify(m) + "\n");
     };
     ws.onclose = (e) => {

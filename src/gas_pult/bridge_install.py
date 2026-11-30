@@ -326,17 +326,14 @@ PS1 = r"""# Мост пульта к браузеру: установка одн
     $l.Save()
     Start-Process -FilePath $Node -ArgumentList ('"' + $Mjs + '"') -WorkingDirectory $HOME -WindowStyle Minimized
 
-    $browser = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
-                 "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
-                 "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe",
-                 "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
-                 "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
-      Where-Object { Test-Path $_ } | Select-Object -First 1
-    if ($browser) { Start-Process -FilePath $browser -ArgumentList $Ext } else { Start-Process $Ext }
+    # страница расширения — в браузере по умолчанию Windows (30.11: у клиента Edge, а открывался Chrome); мост сам
+    # найдёт, в каком браузере стоит расширение, даже если его поставили позже
+    Start-Process $Ext
 
     Write-Host ''
     Write-Host 'Готово! Компьютер подключён к пульту. Мост запускается сам при входе в Windows.' -ForegroundColor Green
-    Write-Host 'Осталось одно: в Chrome или Edge открылась страница «Playwright Extension» — нажмите «Установить».'
+    Write-Host 'Осталось одно: открылась страница «Playwright Extension» — нажмите «Установить».'
+    Write-Host 'Расширение ставьте в том браузере, которым вы пользуетесь (Edge, Chrome или Яндекс Браузер).'
     Write-Host '(Уже стоит — просто закройте вкладку.) Окно моста свёрнуто в панели задач — не закрывайте его.'
     Write-Host ''
     Write-Host 'Удалить мост: __REMOVE_PS__'
