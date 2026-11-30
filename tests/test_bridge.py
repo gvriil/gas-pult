@@ -278,3 +278,81 @@ def test_pair_exit_codes(server, tmp_path):
     assert rc == 4 and out.startswith("Не привязал:")
     rc, out = pair("http://127.0.0.1:9", "123456")                      # порт без сервера
     assert rc == 5 and "нет связи с панелью" in out
+
+
+@pytest.mark.skipif(not node_ok(), reason="нужен Node 22+")
+def test_pick_browser_with_fake_extension():
+    """Выбор браузера: расширение только в Edge — Edge (канал msedge); ручной выбор и свой путь — не трогаем."""
+    js = (f"import {{ pickBrowser, extMissing, sameBrowser }} from {json.dumps(BRIDGE.as_uri())};"
+          "const edgeOnly = (d) => /Edge/.test(d);"
+          "console.log(JSON.stringify(["
+          " pickBrowser({}, 'win32', {}, edgeOnly),"
+          " pickBrowser({}, 'win32', {}, () => false),"
+          " pickBrowser({ browser: 'chrome' }, 'win32', {}, edgeOnly),"
+          " pickBrowser({}, 'win32', { PLAYWRIGHT_MCP_EXECUTABLE_PATH: 'C:/b.exe' }, edgeOnly),"
+          " extMissing({ error: { message: 'Playwright Extension not found in C:/Users/x/Google/Chrome/User Data' } }),"
+          " extMissing({ result: { content: [{ type: 'text', text: 'ok' }] } }),"
+          " sameBrowser({ name: 'edge', exe: '' }, { name: 'edge', exe: '' })]))")
+    out = subprocess.Popen(["node", "--input-type=module", "-e", js], stdout=subprocess.PIPE,
+                           text=True).communicate(timeout=30)[0]
+    assert json.loads(out) == [{"name": "edge", "exe": ""}, {"name": "chrome", "exe": ""},
+                               {"name": "chrome", "exe": ""}, {"name": "свой путь", "exe": "C:/b.exe"},
+                               True, False, True]
+
+
+EXT_MCP = textwrap.dedent("""
+    import json, os, sys
+    br = os.environ.get("GAS_PULT_BRIDGE_BROWSER", "")
+    for line in sys.stdin:
+        m = json.loads(line)
+        if "id" not in m:
+            continue
+        if m.get("method") == "tools/call" and br != "edge":
+            print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32603,
+                  "message": "Playwright Extension not found in /home/x/.config/google-chrome"}}), flush=True)
+            continue
+        print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": {"content": [{"type": "text",
+              "text": br + " " + m.get("method", "")}]}}), flush=True)
+""")
+
+
+@pytest.mark.skipif(not node_ok(), reason="нужен Node 22+")
+def test_bridge_switches_browser_when_extension_appears(server, tmp_path):
+    """30.11, клиент с Edge: расширение поставили после старта моста. Ответ «Extension not found» — мост заново выбирает
+    браузер, перезапускает MCP (с тем же рукопожатием) и повторяет вызов; агент получает ответ, а не ошибку."""
+    p, base, *_ = server
+    home = tmp_path / "user-home"
+    home.mkdir()
+    fake = tmp_path / "ext_mcp.py"
+    fake.write_text(EXT_MCP)
+    env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home),
+           "GAS_PULT_BRIDGE_MCP": f"{sys.executable} {fake}"}
+    env.pop("PLAYWRIGHT_MCP_EXECUTABLE_PATH", None)
+    code = call(base, "/api/bridge/pair", {}, p.auth.issue(1))[1]["code"]
+    pr = subprocess.Popen(["node", str(BRIDGE), "pair", base, code], env=env, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, text=True)            # run подменён сервером тестов — Popen
+    assert pr.communicate(timeout=30) and pr.returncode == 0
+    proc = subprocess.Popen(["node", str(BRIDGE)], env=env, stderr=subprocess.PIPE, text=True)
+    try:
+        for _ in range(100):
+            if p.hub.online():
+                break
+            time.sleep(0.1)
+        init = rpc(base, p.cfg.data, {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+        assert init["result"]["content"][0]["text"] == "chrome initialize"   # расширения нигде нет — Chrome
+        ext = home / ".config" / "microsoft-edge" / "Default" / "Extensions" / bridge_ext_id()
+        ext.mkdir(parents=True)                                              # человек поставил расширение в Edge
+        out = rpc(base, p.cfg.data, {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                                     "params": {"name": "browser_tabs", "arguments": {"action": "list"}}})
+        assert out["result"]["content"][0]["text"] == "edge tools/call"     # повтор — уже в Edge
+        again = rpc(base, p.cfg.data, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                                       "params": {"name": "browser_tabs", "arguments": {"action": "list"}}})
+        assert again["result"]["content"][0]["text"] == "edge tools/call"
+    finally:
+        proc.terminate()
+        proc.wait(5)
+
+
+def bridge_ext_id() -> str:
+    import re
+    return re.search(r'PW_EXT_ID = "([a-z]+)"', BRIDGE.read_text(encoding="utf-8")).group(1)
