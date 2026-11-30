@@ -247,6 +247,8 @@ from gas_pult.voice import catalog
 PART_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")   # имя части интерфейса: web/js/<имя>.js
 PART_PATH = re.compile(r"/js/([a-z0-9][a-z0-9-]{0,40})\.js")
 BRIDGE_MAX = 16 << 20                      # сообщение моста: base64 снимка экрана или страницы
+BRIDGE_IDLE = 120                          # с без единого кадра от моста — связь мертва (сон Мака, обрыв сети)
+BRIDGE_PING = 30                           # с между PING: мост ждёт браузер дольше 2 минут — связь не рвётся (30.11)
 
 
 def bridge_local_token(data: Path) -> str:
@@ -1911,10 +1913,23 @@ def handler(panel: Panel):
             self.close_connection = True
             self.wfile.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                               f"Sec-WebSocket-Accept: {key}\r\nSec-WebSocket-Protocol: gpb-{tok}\r\n\r\n").encode())
-            self.connection.settimeout(120)
+            self.connection.settimeout(BRIDGE_IDLE)
             ws = wsock.Conn(self.rfile, self.wfile, limit=BRIDGE_MAX)   # снимки экрана и страниц — больше 1 МБ
             panel.hub.attach(dev["id"], ws)
             panel.devices.seen(dev["id"])
+            stop = threading.Event()
+
+            def keep():
+                # Мост молчит, пока браузер отвечает на долгий вызов (подключение расширения, тяжёлая страница банка):
+                # без PING сервер через BRIDGE_IDLE считал связь мёртвой, рвал её, и ответ пропадал — «мост не ответил»,
+                # а в секунды переподключения — «не подключён» (журнал Caddy 30.11: соединения ровно по 120 с).
+                # PONG от моста (WebSocket в Node отвечает сам) — кадр, recv() его читает, таймер чтения сбрасывается.
+                while not stop.wait(BRIDGE_PING):
+                    try:
+                        ws.ping()
+                    except (wsock.Closed, OSError):
+                        return
+            threading.Thread(target=keep, daemon=True, name="bridge-ping").start()
             try:
                 while True:
                     op, data = ws.recv()
@@ -1923,6 +1938,7 @@ def handler(panel: Panel):
             except (wsock.Closed, wsock.ProtocolError, OSError, ValueError):
                 pass
             finally:
+                stop.set()
                 panel.hub.detach(dev["id"], ws)
                 ws.close()
 

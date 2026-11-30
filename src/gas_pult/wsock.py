@@ -129,6 +129,10 @@ class Conn:
     def send_binary(self, data: bytes) -> None:
         self._send(BINARY, data)
 
+    def ping(self, data: bytes = b"") -> None:
+        """Проверка связи: ответ PONG читает ``recv()`` — простой без сообщений не считается обрывом."""
+        self._send(PING, data)
+
     def close(self, code: int = 1000, reason: str = "") -> None:
         if self.closed:
             return

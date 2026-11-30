@@ -59,6 +59,9 @@ FAKE_MCP = textwrap.dedent("""
             print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": {"content": [{"type": "text",
                   "text": "x" * 2_000_000}]}}), flush=True)
             continue
+        if m.get("params", {}).get("name") == "slow":       # браузер долго думает (подключение, тяжёлая страница)
+            import time
+            time.sleep(3)
         if m.get("method") == "tools/list":
             r = {"tools": [{"name": "browser_navigate"}, {"name": "browser_snapshot"}]}
         else:
@@ -209,3 +212,38 @@ def test_screenshot_display_argument():
     got = json.loads(out)
     assert got == ["screencapture -x -t jpg", "screencapture -x -D 2 -t jpg", "screencapture -x -D 9 -t jpg",
                    "screencapture -x -t jpg"]
+
+
+@pytest.mark.skipif(not node_ok(), reason="нужен Node 22+")
+def test_bridge_survives_long_call(server, tmp_path, monkeypatch):
+    """30.11: мост молчит, пока браузер думает, — сервер не рвёт связь по простою: PING раз в BRIDGE_PING, PONG от
+    моста сбрасывает таймер чтения. Раньше через 120 с без кадров связь рвалась, ответ пропадал («мост не ответил»)."""
+    monkeypatch.setattr(webapp, "BRIDGE_IDLE", 1.5)
+    monkeypatch.setattr(webapp, "BRIDGE_PING", 0.3)
+    p, base, *_ = server
+    home = tmp_path / "user-home"
+    home.mkdir()
+    fake = tmp_path / "fake_mcp.py"
+    fake.write_text(FAKE_MCP)
+    env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home),
+           "GAS_PULT_BRIDGE_MCP": f"{sys.executable} {fake}"}
+    code = call(base, "/api/bridge/pair", {}, p.auth.issue(1))[1]["code"]
+    pr = subprocess.Popen(["node", str(BRIDGE), "pair", base, code], env=env, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, text=True)            # run подменён сервером тестов — Popen
+    _, err = pr.communicate(timeout=30)
+    assert pr.returncode == 0, err
+    proc = subprocess.Popen(["node", str(BRIDGE)], env=env, stderr=subprocess.PIPE, text=True)
+    try:
+        for _ in range(100):
+            if p.hub.online():
+                break
+            time.sleep(0.1)
+        did = p.hub.online()[0]
+        ws = p.hub.conns[did]["ws"]
+        slow = rpc(base, p.cfg.data, {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                                      "params": {"name": "slow", "arguments": {}}})
+        assert slow["result"]["content"][0]["text"] == "ok slow"           # ответ дошёл, хотя мост молчал 3 с
+        assert p.hub.conns[did]["ws"] is ws                                 # и связь та же — без переподключения
+    finally:
+        proc.terminate()
+        proc.wait(5)
