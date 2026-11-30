@@ -302,9 +302,13 @@ class OpenCode(_DbAgent):
     def __init__(self, db: Path | None = None):
         self.store = agent_dbs.OpenCodeDB(db)
 
+    # Свод правил для моделей слабее Opus — harness/profiles/_core-short.md (штаб); идёт после памяти
+    PROFILE = Path.home() / "projects/portfolio-hq/harness/profiles/_core-short.md"
+
     def memory_env(self, f):
         import json
-        return "OPENCODE_CONFIG_CONTENT=" + shlex.quote(json.dumps({"instructions": [str(f)]}))
+        ins = [str(f)] + ([str(self.PROFILE)] if self.PROFILE.is_file() else [])
+        return "OPENCODE_CONFIG_CONTENT=" + shlex.quote(json.dumps({"instructions": ins}))
 
     def resume_args(self, sid):
         sid = agent_dbs.valid_sid(sid)

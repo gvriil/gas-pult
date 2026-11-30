@@ -46,4 +46,9 @@ def test_launch_gives_memory_to_each_agent(tmp_path, monkeypatch):
     assert h[1] == f"GAS_PULT_MEMORY_FILE={f}" and h[-1] == "-c"
     p = pi.launch("11111111-1111-4111-8111-111111111111", path="/srv/shop")
     assert f"--append-system-prompt {f}" in p                              # правила + память — одним файлом
+    prof = tmp_path / "core.md"
+    prof.write_text("свод", encoding="utf-8")
+    monkeypatch.setattr(harness.OpenCode, "PROFILE", prof)                 # оверлей модели — в instructions
+    ins = json.loads(shlex.split(oc.launch("", path="/srv/shop"))[1].split("=", 1)[1])["instructions"]
+    assert ins == [f, str(prof)]
     assert oc.launch("", path="/srv/nomemory") == "/usr/bin/opencode"      # памяти нет — как раньше
