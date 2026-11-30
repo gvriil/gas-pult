@@ -20,11 +20,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync, readdirS
 import { homedir, hostname, platform, tmpdir } from "node:os";
 import { join, basename, dirname, delimiter, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
 
 // Установщик с панели (install.sh / install.ps1) кладёт свой Node в папку пользователя и запускает мост без Терминала
 // (LaunchAgent, «Автозагрузка»): npx берём рядом с этим node, а не из PATH системы.
 process.env.PATH = dirname(process.execPath) + delimiter + (process.env.PATH || "");
 
+// Версия моста: растёт с каждым изменением файла. Самообновление не ставит версию старее своей (GAS-70, 30.11).
+export const BRIDGE_VERSION = "2026.11.30.1";
 const PW_MCP = "@playwright/mcp@0.0.85";                 // выпуск 09.11.2026 (старше 14 дней — правило портфеля)
 const CONF = join(homedir(), ".gas-pult-bridge.json");
 const BLOCKED = ["gosuslugi.ru", "nalog.gov.ru", "nalog.ru", "pfr.gov.ru", "sfr.gov.ru", "mos.ru", "sberbank.ru", "sber.ru",
@@ -278,6 +282,73 @@ const load = () => { try { return JSON.parse(readFileSync(CONF, "utf8")); } catc
 const save = (c) => { writeFileSync(CONF, JSON.stringify(c, null, 1)); try { chmodSync(CONF, 0o600); } catch {} };
 const log = (...a) => console.error(new Date().toISOString().slice(11, 19), ...a);
 
+// ---------- Самообновление (GAS-70, владелец 30.11: «да») ----------
+// Без него уже подключённый человек не получает новых функций: файл моста скачивается только при установке. Мост
+// сверяет себя с панелью (/api/bridge/bridge.mjs: SHA256 и версия в заголовках), скачивает новый файл в папку моста,
+// проверяет сумму и пробный запуск (selftest), сохраняет прежний (.prev), заменяется и перезапускается. Не подключился
+// за UPDATE_CONFIRM — откат на прежний, плохая сумма запоминается и больше не ставится. Выключатель — autoupdate off.
+// Всё — в папке пользователя, без прав администратора.
+export const UPDATE_EVERY = 3600e3;                 // мс между проверками, пока мост на связи
+export const UPDATE_CONFIRM = 120e3;                // мс: новая версия должна подключиться к пульту, иначе откат
+const sha256 = (b) => createHash("sha256").update(b).digest("hex");
+export function newer(a, b) {                       // «2026.11.30.2» > «2026.11.30.1»
+  const x = String(a || "").split(".").map(Number), y = String(b || "").split(".").map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+const verOf = (text) => (/export const BRIDGE_VERSION = "([\d.]+)"/.exec(text) || [])[1] || "";
+const selfTest = (file) => {                        // загрузка модуля целиком и версия — до замены рабочего файла
+  const r = spawnSync(process.execPath, [file, "selftest"], { encoding: "utf8", timeout: 30000 });
+  return r.status === 0 ? String(r.stdout || "").trim() : "";
+};
+export const marker = (file) => file + ".update.json";
+
+// Один шаг проверки. {action: none|off|older|bad|updated, why}. Ошибки сети и суммы — action "error", файл не тронут.
+export async function checkUpdate({ url, file, conf = {}, fetchFn = fetch, test = selfTest } = {}) {
+  if (conf.auto_update === false) return { action: "off" };
+  let buf, hdr;
+  try {
+    const r = await fetchFn(url.replace(/\/$/, "") + "/api/bridge/bridge.mjs", { headers: { "Cache-Control": "no-store" } });
+    if (!r.ok) return { action: "error", why: "панель ответила " + r.status };
+    buf = Buffer.from(await r.arrayBuffer());
+    hdr = { sha: r.headers.get("x-bridge-sha256") || "", ver: r.headers.get("x-bridge-version") || "" };
+  } catch (e) { return { action: "error", why: "не скачал: " + (e.cause?.code || e.message) }; }
+  const sum = sha256(buf), text = buf.toString("utf8"), ver = hdr.ver || verOf(text);
+  if (!hdr.sha || sum !== hdr.sha) return { action: "error", why: "сумма не совпала — файл не взят" };
+  if (sum === sha256(readFileSync(file))) return { action: "none" };
+  if (conf.bad_sha === sum) return { action: "bad", why: "эта версия уже откатывалась" };
+  if (!ver || newer(BRIDGE_VERSION, ver)) return { action: "older", why: `на панели ${ver || "?"}, у меня ${BRIDGE_VERSION}` };
+  const nf = file.replace(/\.mjs$/, "") + ".new.mjs";        // расширение .mjs: иначе node читает файл как CommonJS
+  writeFileSync(nf, buf);
+  const got = test(nf);
+  if (got !== ver) { rmSync(nf, { force: true }); return { action: "error", why: "пробный запуск не прошёл" }; }
+  writeFileSync(file + ".prev", readFileSync(file));
+  writeFileSync(file, buf);
+  rmSync(nf, { force: true });
+  writeFileSync(marker(file), JSON.stringify({ from: BRIDGE_VERSION, to: ver, sha: sum, at: Date.now() }));
+  return { action: "updated", why: `${BRIDGE_VERSION} → ${ver}` };
+}
+
+// Новая версия не подключилась — вернуть прежнюю и запомнить плохую сумму.
+export function rollback(file, conf = {}) {
+  let m = {};
+  try { m = JSON.parse(readFileSync(marker(file), "utf8")); } catch { return null; }
+  if (!existsSync(file + ".prev")) { rmSync(marker(file), { force: true }); return null; }
+  writeFileSync(file, readFileSync(file + ".prev"));
+  rmSync(marker(file), { force: true });
+  return { ...conf, bad_sha: m.sha };
+}
+
+// Перезапуск: под LaunchAgent (XPC_SERVICE_NAME) и systemd (INVOCATION_ID) — выход, поднимет система; иначе
+// (Windows — ярлык «Автозагрузки», ручной запуск) — мост запускает сам себя отдельным процессом и выходит.
+export function supervised(env = process.env) {
+  return env.XPC_SERVICE_NAME === "com.gas-pult.bridge" || !!env.INVOCATION_ID;
+}
+function restart(file) {
+  if (!supervised()) spawn(process.execPath, [file], { detached: true, stdio: "ignore", windowsHide: true, cwd: homedir() }).unref();
+  process.exit(supervised() ? 75 : 0);
+}
+
 export function blockedHost(url, allowed = []) {
   const m = /^[a-z][a-z0-9+.-]*:\/\/([^/:?#]+)/.exec(String(url || "").trim().toLowerCase());
   const host = m ? m[1] : "";
@@ -510,6 +581,21 @@ function run() {
   const conf = load();
   if (!conf.token) { console.error("Сначала привяжите компьютер: node gas-pult-bridge.mjs pair <адрес панели> <КОД>"); process.exit(2); }
   const allowed = conf.allowed || [];
+  const me = realpathSync(process.argv[1]);
+  let upAt = 0, confirm = null;
+  if (existsSync(marker(me))) {                         // только что обновились — ждём подключения, иначе откат
+    confirm = setTimeout(() => {
+      const c = rollback(me, load());
+      if (c) { save(c); log("новая версия не подключилась — вернул прежнюю"); restart(me); }
+    }, UPDATE_CONFIRM);
+  }
+  const update = async () => {
+    if (Date.now() - upAt < UPDATE_EVERY) return;
+    upAt = Date.now();
+    const r = await checkUpdate({ url: conf.url, file: me, conf: load() });
+    if (r.action === "updated") { log("обновление моста:", r.why, "— перезапуск"); restart(me); }
+    else if (r.action !== "none" && r.action !== "off") log("обновление моста:", r.action, r.why || "");
+  };
   let mcp = null, ws = null, pause = 1000, br = null, init = null, inited = null;
   const sent = new Map();                               // id → запрос: повторить после смены браузера (один раз)
   const startMcp = (pick = pickBrowser(conf)) => {      // Playwright MCP — дочерний процесс, stdio JSON-RPC построчно
@@ -544,7 +630,12 @@ function run() {
   const connect = () => {
     const url = conf.url.replace(/^http/, "ws") + "/api/bridge/ws";
     ws = new WebSocket(url, ["gpb-" + conf.token]);
-    ws.onopen = () => { pause = 1000; log("связь с пультом есть"); ws.send(JSON.stringify({ bridge: { allowed, os: platform() } })); };
+    ws.onopen = () => {
+      pause = 1000; log("связь с пультом есть");
+      if (confirm) { clearTimeout(confirm); confirm = null; rmSync(marker(me), { force: true }); log("версия моста", BRIDGE_VERSION, "работает"); }
+      ws.send(JSON.stringify({ bridge: { allowed, os: platform() } }));
+      update().catch((e) => log("обновление моста:", e.message));
+    };
     ws.onmessage = (e) => {
       let m; try { m = JSON.parse(String(e.data)); } catch { return; }
       const p = m.params || {};
@@ -589,6 +680,7 @@ function run() {
   };
   startMcp();
   connect();
+  setInterval(() => ws?.readyState === 1 && update().catch((e) => log("обновление моста:", e.message)), UPDATE_EVERY).unref();
 }
 
 const [cmd, a1, a2] = process.argv.slice(2);
@@ -623,7 +715,7 @@ else if (cmd === "allow") {
   const auto = os === "darwin" ? join(homedir(), "Library/LaunchAgents/com.gas-pult.bridge.plist")
     : os === "win32" ? "" : join(homedir(), ".config/systemd/user/gas-pult-bridge.service");
   execFile("pgrep", [os === "darwin" ? "-lf" : "-af", "gas-pult-bridge.mjs"], (err, out) => {   // pid и вся строка запуска
-    const procs = String(out || "").split("\n").filter((l) => /gas-pult-bridge\.mjs/.test(l) && !/ (status|browser|pair|allow)\b/.test(l)
+    const procs = String(out || "").split("\n").filter((l) => /gas-pult-bridge\.mjs/.test(l) && !/ (status|browser|pair|allow|selftest|autoupdate)\b/.test(l)
       && !/^\d+ (bash|zsh|sh) /.test(l) && !l.startsWith(String(process.pid) + " "));
     console.log({ url: c.url, id: c.id, token: c.token ? "есть" : "нет", allowed: c.allowed || [],
       browser: c.browser || "auto", using: p.name + (p.exe ? " (" + p.exe + ")" : ""),
@@ -631,5 +723,12 @@ else if (cmd === "allow") {
       autostart: auto && existsSync(auto) ? auto : "нет (мост запущен вручную или не запущен)",
       running: procs.length ? procs : "процесс моста не найден" });
   });
+} else if (cmd === "selftest") {                        // самообновление: модуль загрузился — версия
+  console.log(BRIDGE_VERSION);
+} else if (cmd === "autoupdate") {
+  const c = load(), on = String(a1 || "").toLowerCase();
+  if (!["on", "off"].includes(on)) { console.error("autoupdate on | off"); process.exit(2); }
+  save({ ...c, auto_update: on === "on" });
+  console.log(`Самообновление моста ${on === "on" ? "включено" : "выключено"}. Перезапустите мост, чтобы применить.`);
 } else if (!cmd) run();
-else { console.error("Команды: pair <адрес> <КОД> | allow <домен> | browser chrome|edge|yandex|auto | status | без аргументов — работать"); process.exit(2); }
+else { console.error("Команды: pair <адрес> <КОД> | allow <домен> | browser chrome|edge|yandex|auto | autoupdate on|off | status | selftest | без аргументов — работать"); process.exit(2); }

@@ -1880,7 +1880,11 @@ def handler(panel: Panel):
                 body = f.read_bytes()
             except OSError:
                 return self.json({"error": "на сервере нет файла моста"}, 404)
-            return self.reply(200, body, "text/javascript; charset=utf-8", headers={"Cache-Control": "no-store"})
+            # самообновление моста (GAS-70): сумма — проверить, что файл дошёл целиком; версия — не ставить старее своей
+            ver = re.search(rb'export const BRIDGE_VERSION = "([\d.]+)"', body)
+            return self.reply(200, body, "text/javascript; charset=utf-8", headers={
+                "Cache-Control": "no-store", "X-Bridge-Sha256": hashlib.sha256(body).hexdigest(),
+                "X-Bridge-Version": ver.group(1).decode() if ver else ""})
 
         def bridge_rpc(self):
             space = panel.bridge_space(self.headers.get("X-GP-Space-Token", ""))
