@@ -157,8 +157,15 @@ stop_bridge
 mv "$DIR/gas-pult-bridge.mjs.new" "$DIR/gas-pult-bridge.mjs"
 
 say "Шаг 3 из 4: привязываю компьютер к пульту…"
-"$NODE" "$DIR/gas-pult-bridge.mjs" pair "$PANEL" "$CODE" >/dev/null ||
-  fail "не привязал — код устарел? Получите новый в панели"
+# причина — по коду выхода моста (4 — код не принят, 5 — нет связи), текст ошибки — человеку (30.11)
+if OUT=$("$NODE" "$DIR/gas-pult-bridge.mjs" pair "$PANEL" "$CODE" 2>&1); then :; else
+  RC=$?; WHY=$(printf '%s' "$OUT" | grep -m1 'Не привязал' || printf '%s' "$OUT" | tail -n 3)
+  case $RC in
+    4) fail "панель не приняла код ($WHY). Код действует 10 минут и один раз — получите новый в панели" ;;
+    5) fail "нет связи с панелью ($WHY). Проверьте интернет и адрес $PANEL" ;;
+    *) fail "мост не запустился (код $RC): $WHY" ;;
+  esac
+fi
 
 say "Шаг 4 из 4: автозапуск при входе в систему…"
 AUTO=1
@@ -224,6 +231,8 @@ PS1 = r"""# Мост пульта к браузеру: установка одн
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
   try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
+  # вывод node (UTF-8) — без «кракозябр» в PowerShell 5.1
+  try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
   $Panel = '__PANEL__'
   $Code = '__CODE__'
   $Mode = '__MODE__'
@@ -293,8 +302,18 @@ PS1 = r"""# Мост пульта к браузеру: установка одн
     Move-Item "$Mjs.new" $Mjs -Force
 
     Write-Host 'Шаг 3 из 4: привязываю компьютер к пульту…'
-    & $Node $Mjs pair $Panel $Code | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'не привязал — код устарел? Получите новый в панели' }
+    # причина — по коду выхода моста (4 — код не принят, 5 — нет связи), текст ошибки — человеку (30.11: на
+    # Windows падение запуска выдавалось за «код устарел»). Вывод моста — обычный (stdout): stderr в PowerShell 5.1
+    # при перенаправлении становится ошибкой и прерывает скрипт.
+    $out = (& $Node $Mjs pair $Panel $Code | Out-String).Trim()
+    $why = ($out -split "`n" | Where-Object { $_ -match 'Не привязал' } | Select-Object -First 1)
+    if (-not $why) { $why = $out }
+    switch ($LASTEXITCODE) {
+      0 { }
+      4 { throw "панель не приняла код ($why). Код действует 10 минут и один раз — получите новый в панели" }
+      5 { throw "нет связи с панелью ($why). Проверьте интернет и адрес $Panel" }
+      default { throw "мост не запустился (код $LASTEXITCODE): $why. Текст ошибки — выше" }
+    }
 
     Write-Host 'Шаг 4 из 4: автозапуск при входе в Windows…'
     $sh = New-Object -ComObject WScript.Shell
