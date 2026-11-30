@@ -499,8 +499,30 @@ class Focus:
     def revoke(self, rid: str) -> bool:
         return self.end(str(rid or ""), "revoked")
 
-    def listing(self) -> list[dict]:
-        """Действующие ссылки для «Настройки» → «Фокус-ссылки»: без токенов и секретов."""
+    EXTEND_DAYS = (1, 7, 30)                         # «Продлить»: на сколько дней можно (шторка ссылки)
+    EXPIRED_SHOW = 30 * 86400                        # истёкшие, но не отозванные — видны в списке столько, «Продлить»
+
+    def extend(self, rid: str, days: int = 7, now: float | None = None) -> dict:
+        """«Продлить» (владелец 30.11): та же ссылка — тот же адрес у человека и вся её история (чаты ``sids``, метки
+        окон), новый срок. Раньше по истечении владелец выпускал новую ссылку, и она начиналась пустой — у человека
+        «пропадали» чаты. Продлевается только не отозванная и не закрытая: ``state == "active"`` (и истёкшая тоже)."""
+        if int(days) not in self.EXTEND_DAYS:
+            raise ValueError("продлить можно на 1, 7 или 30 дней")
+        now = time.time() if now is None else now
+        with self._locked():
+            d = self._load()
+            rec = d.get(str(rid or ""))
+            if not rec or rec.get("state") != "active":
+                raise LookupError("ссылки нет или её отозвали — продлить нельзя, выпустите новую")
+            if rec.get("forever"):
+                return {"ok": True, "exp": rec.get("exp")}
+            rec["exp"] = int(max(now, rec.get("exp", 0)) + int(days) * 86400)
+            self._save(d)
+            return {"ok": True, "exp": rec["exp"]}
+
+    def listing(self, expired: bool = False) -> list[dict]:
+        """Действующие ссылки для «Настройки» → «Фокус-ссылки»: без токенов и секретов. ``expired`` — и истёкшие за
+        ``EXPIRED_SHOW`` (не отозванные), с ``expired: True``: их можно продлить с той же историей."""
         now = time.time()
         out = [{"id": k, "name": v.get("name", ""), "w": v.get("w"), "space": v.get("space"), "proj": v.get("proj"),
                 "created": v.get("created"), "browser": bool(v.get("browser")), "auto_adopt": Focus.auto_adopt(v),
@@ -511,6 +533,8 @@ class Focus:
                    if v.get("mode") == MEETING else {}),
                 **({"mode": SPACE, "devices": len(v.get("devs") or {}), "max": v.get("max", 0),
                     "rights": v.get("rights", "full"), "forever": bool(v.get("forever"))}
-                   if v.get("mode") == SPACE else {})}
-               for k, v in self._load().items() if self.live(v, now)]
+                   if v.get("mode") == SPACE else {}),
+                **({"expired": True} if not self.live(v, now) else {})}
+               for k, v in self._load().items() if self.live(v, now)
+               or (expired and v.get("state") == "active" and now - v.get("exp", 0) < self.EXPIRED_SHOW)]
         return sorted(out, key=lambda x: -(x["created"] or 0))
