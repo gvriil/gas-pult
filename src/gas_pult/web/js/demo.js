@@ -453,7 +453,9 @@ function demoApi(path, body) {
   if (body?.space) R["/api/focus/new"] = { url: FURL, id: "f9", exp: Math.floor(Date.now() / 1000) + ({ "1h": 1 / 24, "1d": 1, "30d": 30, none: 36500 }[body.ttl] || 7) * 86400, name: body.name || "Демо для бухгалтерии",   // GAS-38
     space: body.space, space_title: "Демо для бухгалтерии", mode: "space", max: body.max, rights: body.rights, forever: body.ttl === "none" };
   R["/api/focus/send"] = { ok: true }; R["/api/focus/revoke"] = { ok: true, links: [] }; R["/api/focus/open"] = { ok: true, name: "gas-pult" };
+  R["/api/focus/extend"] = { ok: true, exp: Math.floor(Date.now() / 1000) + (body?.days || 7) * 86400 };   // «Продлить» (30.11)
   R["/api/focus/list"] = { links: [{ id: "f3", name: "Ассистент ТГИ", proj: "p-tgi", space: null, created: Date.now() / 1000 - 300, exp: Date.now() / 1000 + 7 * 86400, opened: null, device: "" },
+    { id: "f4", name: "Магазин", proj: "p-shop", space: null, created: Date.now() / 1000 - 8 * 86400, exp: Date.now() / 1000 - 3600, opened: Date.now() / 1000 - 7 * 86400, device: "Mac · Chrome", expired: true },
     { id: "f1", w: "@1", name: "gas-pult", space: null, created: Date.now() / 1000 - 3600, exp: Date.now() / 1000 + 6 * 86400, opened: Date.now() / 1000 - 3000, device: "iPhone · Safari" },
     { id: "f2", name: "Сверка счетов", space: "buh-demo", created: Date.now() / 1000 - 600, exp: Date.now() / 1000 + 7 * 86400, opened: null, device: "" },
     ...(params.has("spaces") ? [{ id: "f4", name: "Кафе — показ партнёру", w: "", space: "demo", mode: "space", devices: 2, max: 3, rights: "full", forever: false, created: Date.now() / 1000 - 900, exp: Date.now() / 1000 + 7 * 86400, opened: Date.now() / 1000 - 600, device: "iPhone · Safari" },

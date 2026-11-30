@@ -1,5 +1,5 @@
 {
-  "00 GET /api/focus/list": [200, "application/json", {"links": [{"id": "f1", "name": "Фокус"}]}, [["focus.listing", [], []]]],
+  "00 GET /api/focus/list": [200, "application/json", {"links": [{"id": "f1", "name": "Фокус"}]}, [["focus.listing", [], [["expired", true]]]]],
   "01 GET /api/focus/list (viewer)": [403, "application/json", {"error": "это может только владелец"}, []],
   "02 GET /api/focus/list (spacer)": [403, "application/json", {"error": "в демо-пространстве этого нет", "code": "space"}, []],
   "03 GET /api/focus/list (focus)": [403, "application/json", {"error": "по фокус-ссылке доступна только её сессия", "code": "focus_scope"}, []],

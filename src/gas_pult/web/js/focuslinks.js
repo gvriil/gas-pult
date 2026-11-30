@@ -14,10 +14,11 @@ export async function open() {
         run: async () => { try { await api("/api/focus/revoke", { id: x.id }); toast("Ссылка отозвана"); open(); } catch (e) { toast(e.message, 5000); } } }]) });
   for (const x of d.links) if (!x.proj) x.name = sessions.find((y) => y.id === x.w)?.name || x.name || "Чат";   // не имя окна (19.11)
   sheet("Фокус-ссылки", d.links.length ? [
-    { info: true, icon: "qr", label: "Действующие ссылки", sub: "нажмите — новая ссылка на тот же чат или проект, или отозвать" },
+    { info: true, icon: "qr", label: "Ваши ссылки", sub: "нажмите — продлить с той же историей, новая ссылка или отозвать" },
     ...d.links.map((x) => x.mode === "space" ? spaceRow(x) : x.mode === "meeting" ? mtRow(x) : ({ label: (x.mode === "demo" ? "Демо · " : "") + (x.proj ? "Проект «" + x.name + "»" : x.name) + (x.space ? " · " + x.space : ""), icon: x.mode === "demo" ? "eye" : x.proj ? "folder" : "chat",
       sub: (x.mode === "demo" ? (x.devices ? `${x.devices} ${plural(x.devices, ["устройство", "устройства", "устройств"])} · последнее ${when(x.opened)}` : "ещё не открыта")
-        : x.opened ? `открыта ${when(x.opened)} · ${x.device || "устройство"}` : "ещё не открыта") + ` · до ${when(x.exp)}`,
+        : x.opened ? `открыта ${when(x.opened)} · ${x.device || "устройство"}` : "ещё не открыта")
+        + (x.expired ? ` · срок вышел ${when(x.exp)} — нажмите, чтобы продлить с той же историей` : ` · до ${when(x.exp)}`),
       run: () => card(x) }))].concat(add)
     : [{ info: true, icon: "qr", label: "Фокус-ссылок нет", sub: "выпустить — меню сессии → «Фокус-ссылка»" }, ...add]);
 }
@@ -35,6 +36,7 @@ function spaceCard(x, sl) {
 // Карточка ссылки (штаб 21.11, пункт 5): из фокус-ссылки — ещё одна, на тот же чат, на его проект или на чат проекта;
 // значки различают: чат — «чат», проект — папка, демо — глаз
 function card(x) {
+  const when = (t) => new Date(t * 1000).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const demo = x.mode === "demo" ? "demo" : undefined;
   const chat = !x.proj && sessions.find((y) => y.id === x.w), proj = x.proj || chat?.project || "";
   const pname = projOf(proj)?.name || "";
@@ -51,6 +53,12 @@ function card(x) {
         + "», будут видны человеку по этой ссылке — с перепиской, файлами и тем, что прочитает агент. Показывать?", () => ok(true))))
         .then(async () => { try { await api("/api/focus/auto", { id: x.id, on: !x.auto_adopt }); x.auto_adopt = !x.auto_adopt;
           toast(x.auto_adopt ? "Новые окна будут видны человеку" : "Новые окна скрыты от человека"); card(x); } catch (e) { toast(e.message, 5000); } }) }] : []),
+    // «Продлить» (владелец 30.11): та же ссылка — у человека тот же адрес, все чаты и история; новую не выпускать
+    { sep: true }, { head: x.expired ? "Срок вышел — продлить с той же историей" : "Продлить: та же ссылка и вся история" },
+    ...[1, 7, 30].map((n) => ({ label: `Продлить на ${n} ${plural(n, ["день", "дня", "дней"])}`, icon: "refresh",
+      sub: x.expired ? "человек откроет прежнюю ссылку и увидит все свои чаты" : "срок прибавится к текущему",
+      run: async () => { try { const r = await api("/api/focus/extend", { id: x.id, days: n });
+        toast("Продлено до " + when(r.exp)); open(); } catch (e) { toast(e.message, 5000); } } })),
     { sep: true },
     { label: "Отозвать эту ссылку", icon: "x", danger: true, sub: "устройство сразу потеряет доступ, чат продолжит работать",
       run: () => confirmDanger(`Отозвать ссылку на «${x.name}»? Устройство сразу потеряет доступ, ${x.proj ? "чаты продолжат" : "чат продолжит"} работать.`,
