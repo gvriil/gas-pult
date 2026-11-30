@@ -11146,6 +11146,179 @@
     }
    }
   },
+  "/api/shell/end": {
+   "post": {
+    "summary": "Завершить вкладку терминала — закрыть её окно tmux",
+    "tags": [
+     "Команды на сервере и терминал"
+    ],
+    "operationId": "post_shell_end",
+    "x-access": {
+     "role": "owner",
+     "tags": [
+      "CONFIRM"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/shell/hide": {
+   "post": {
+    "summary": "Скрыть или вернуть вкладку терминала — только флаг, окно работает",
+    "tags": [
+     "Команды на сервере и терминал"
+    ],
+    "operationId": "post_shell_hide",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "on": {},
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/shell/list": {
+   "get": {
+    "summary": "Вкладки терминала: окна ubuntu-shell*, занята ли, скрыта ли",
+    "tags": [
+     "Команды на сервере и терминал"
+    ],
+    "operationId": "get_shell_list",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "tabs": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/shell/new": {
+   "post": {
+    "summary": "Новая вкладка терминала — своё окно tmux",
+    "tags": [
+     "Команды на сервере и терминал"
+    ],
+    "operationId": "post_shell_new",
+    "x-access": {
+     "role": "owner",
+     "tags": [
+      "CONFIRM"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/shell/open": {
    "post": {
     "summary": "«Терминал» рядом с «Ubuntu»: окно ubuntu-shell",
