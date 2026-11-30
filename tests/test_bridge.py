@@ -107,7 +107,7 @@ def test_bridge_end_to_end(server, tmp_path):
         tools = rpc(base, p.cfg.data, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
         names = ["browser_navigate", "browser_snapshot", "save_to_computer", "list_dir", "open_app", "screenshot",
                  "notes_list", "notes_get", "notes_create", "reminders_lists", "reminders_list", "reminders_create",
-                 "mac_calendar_events", "run_allowed"]
+                 "mac_calendar_events", "run_allowed", "system_profile"]
         # новое устройство — «Личные данные не уходят модели» (владелец 21.11): снимка экрана в списке нет
         assert devs[0]["private"] is True
         assert tools["id"] == 1 and [t["name"] for t in tools["result"]["tools"]] == [n for n in names

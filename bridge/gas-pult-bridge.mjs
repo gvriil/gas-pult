@@ -313,6 +313,148 @@ async function pair(url, code) {
   console.log(`Готово: компьютер «${hostname()}» привязан к пульту. Запустите: node ${basename(process.argv[1])}`);
 }
 
+// ---------- Профиль компьютера на Windows и совместимость с Windows 11 (GAS-70, владелец 30.11: «крайне важно») ----------
+// Пожилого человека не просим искать и читать сведения о компьютере: мост сам узнаёт, что за компьютер и почему Центр
+// обновления пишет «не соответствует требованиям Windows 11». Только чтение, без прав администратора, без аргументов от
+// агента (решение 17.11 — без свободной командной строки): сценарий PowerShell зашит здесь. Имени пользователя, имени
+// компьютера, серийных номеров и ключей в профиле нет — только поля для вердикта.
+export const PROFILE_TOOL = { name: "system_profile",
+  description: "Профиль компьютера на Windows и проверка, подходит ли он для Windows 11: версия Windows, процессор, память, " +
+    "диск и свободное место, UEFI или BIOS, безопасная загрузка, TPM, видеокарта, BitLocker, ждёт ли перезагрузки, " +
+    "активация, браузеры и причина отказа от самой Microsoft (Центр обновления). Без аргументов, только чтение; " +
+    "человеку ничего делать не нужно. Ответ — вердикт по пунктам «есть → нужно → можно ли исправить» и профиль.",
+  inputSchema: { type: "object", properties: {} } };
+
+export const PROFILE_PS = String.raw`$ErrorActionPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+$r = [ordered]@{}
+$cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+$os = Get-CimInstance Win32_OperatingSystem
+$r.os = [ordered]@{ caption = $os.Caption; display = $cv.DisplayVersion; build = $cv.CurrentBuild; ubr = $cv.UBR;
+  edition = $cv.EditionID; arch = $os.OSArchitecture }
+$r.ram_gb = [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory / 1GB, 1)
+$c = Get-CimInstance Win32_Processor | Select-Object -First 1
+$r.cpu = [ordered]@{ name = ([string]$c.Name).Trim(); maker = $c.Manufacturer; cores = $c.NumberOfCores;
+  threads = $c.NumberOfLogicalProcessors; mhz = $c.MaxClockSpeed; width = $c.AddressWidth }
+$d = Get-CimInstance Win32_LogicalDisk -Filter ("DeviceID='" + $env:SystemDrive + "'")
+$r.disk = [ordered]@{ size_gb = [math]::Round($d.Size / 1GB); free_gb = [math]::Round($d.FreeSpace / 1GB, 1) }
+$r.disks = @(Get-PhysicalDisk | ForEach-Object { [ordered]@{ type = [string]$_.MediaType; bus = [string]$_.BusType;
+  size_gb = [math]::Round($_.Size / 1GB) } })
+$fw = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control').PEFirmwareType
+$r.firmware = $(if ($fw -eq 2) { 'UEFI' } elseif ($fw -eq 1) { 'BIOS' } else { $null })
+$sb = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\SecureBoot\State').UEFISecureBootEnabled
+$r.secure_boot = $(if ($null -eq $sb) { $null } else { [bool]$sb })
+$t = $null; $terr = ''
+try { $t = Get-CimInstance -Namespace 'root\cimv2\security\microsofttpm' -ClassName Win32_Tpm -ErrorAction Stop } catch { $terr = $_.Exception.Message }
+if ($t) { $r.tpm = [ordered]@{ present = $true; version = (([string]$t.SpecVersion) -split ',')[0].Trim();
+  enabled = $t.IsEnabled_InitialValue; source = 'Win32_Tpm' } }
+else {
+  $pnp = Get-CimInstance Win32_PnPEntity -Filter "PNPClass='SecurityDevices'" | Where-Object { $_.Name -match 'Trusted Platform Module' } | Select-Object -First 1
+  if ($pnp) { $v = $(if ($pnp.Name -match '(\d\.\d)') { $Matches[1] } else { $null })
+    $r.tpm = [ordered]@{ present = $true; version = $v; enabled = $null; source = 'PnP' } }
+  elseif ($terr -match 'ccess|оступ') { $r.tpm = [ordered]@{ present = $null; version = $null; enabled = $null; source = 'нет прав' } }
+  else { $r.tpm = [ordered]@{ present = $false; version = $null; enabled = $null; source = 'PnP' } }
+}
+$r.gpu = @(Get-CimInstance Win32_VideoController | ForEach-Object { [ordered]@{ name = $_.Name; driver = $_.DriverVersion } })
+$bl = $null
+try { $bl = (New-Object -ComObject Shell.Application).NameSpace($env:SystemDrive + '\').Self.ExtendedProperty('System.Volume.BitLockerProtection') } catch { }
+$r.bitlocker = $(switch ($bl) { 1 { 'on' } 2 { 'off' } 3 { 'encrypting' } 4 { 'decrypting' } 5 { 'suspended' } 6 { 'on-locked' } default { $null } })
+$r.reboot_pending = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or
+  (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired')
+$lic = Get-CimInstance SoftwareLicensingProduct -Filter "ApplicationID='55c92734-d682-4d71-983e-d6ec3f16059f' AND LicenseStatus=1" | Select-Object -First 1
+$r.activated = [bool]$lic
+$pf = @($env:ProgramFiles, [Environment]::GetEnvironmentVariable('ProgramFiles(x86)'), $env:LOCALAPPDATA)
+$br = [ordered]@{ edge = 'Microsoft\Edge\Application\msedge.exe'; chrome = 'Google\Chrome\Application\chrome.exe';
+  firefox = 'Mozilla Firefox\firefox.exe'; yandex = 'Yandex\YandexBrowser\Application\browser.exe' }
+$r.browsers = @($br.Keys | Where-Object { $k = $_; @($pf | Where-Object { $_ -and (Test-Path (Join-Path $_ $br[$k])) }).Count -gt 0 })
+$ind = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\TargetVersionUpgradeExperienceIndicators'
+$r.ms = @(Get-ChildItem $ind | ForEach-Object { $p = Get-ItemProperty $_.PSPath
+  [ordered]@{ target = $_.PSChildName; red = $p.RedReason; upgex = $p.UpgEx; upgexu = $p.UpgExU; dest = $p.DestBuildNum;
+    prereqs = $p.FailedPrereqs; drive_full = $p.SystemDriveTooFull } })
+$r | ConvertTo-Json -Depth 5 -Compress`;
+
+const encPS = (s) => Buffer.from(s, "utf16le").toString("base64");
+export async function systemProfile(os = platform(), run = execLong) {
+  if (os !== "win32") throw new Error("профиль компьютера — пока только на Windows");
+  const out = await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encPS(PROFILE_PS)]);
+  const p = JSON.parse(String(out).replace(/^﻿/, "").trim());
+  return win11Text(p);
+}
+
+// Причины Microsoft (RedReason, через пробел или запятую) — словами. Неизвестный код показываем как есть.
+const MS_REASON = { cpufms: "процессор не из списка поддерживаемых", cpumodel: "процессор не из списка поддерживаемых",
+  cpucores: "мало ядер процессора", cpuspeed: "низкая частота процессора", cpu: "процессор",
+  tpm: "нет TPM 2.0", tpmversion: "TPM старой версии (нужна 2.0)", uefisecureboot: "нет UEFI с безопасной загрузкой",
+  secureboot: "безопасная загрузка не поддерживается или выключена", memory: "мало памяти (нужно 4 ГБ)",
+  systemdrivesize: "мало места на системном диске (нужно 64 ГБ)", storage: "мало места на диске", directx: "видеокарта без DirectX 12",
+  wddm: "драйвер видеокарты старой модели", none: "" };
+export const msReasons = (red) => String(red || "").split(/[\s,;|]+/).filter(Boolean)
+  .map((x) => (x.toLowerCase() in MS_REASON ? MS_REASON[x.toLowerCase()] : x)).filter(Boolean);
+
+// Поколение процессора: Intel Core iN-XXXX(X) — 8-е и новее поддерживаются, 7-е — частично; Core Ultra — да;
+// AMD Ryzen серии 3000 и новее — да, 2000 — частично (настольные Zen+ да, мобильные 2xxxU/H — нет), 1000 — нет.
+// Остальное (Pentium, Celeron, Atom, старые Athlon) — сверить со списком Microsoft (не проверено).
+export function cpuGen(name) {
+  const n = String(name || "");
+  if (/Core\(TM\)\s*Ultra|Core Ultra/i.test(n)) return { ok: true, gen: "Core Ultra" };
+  let m = /\bi[3579]-(\d{4,5})/i.exec(n);
+  if (m) { const g = +(m[1].length === 5 ? m[1].slice(0, 2) : m[1][0]); return { ok: g >= 8 ? true : g === 7 ? null : false, gen: `Intel Core ${g}-го поколения` }; }
+  m = /Ryzen\s+(?:Threadripper\s+)?\d\s+(?:PRO\s+)?(\d)\d{3}/i.exec(n);
+  if (m) { const s = +m[1]; return { ok: s >= 3 ? true : s === 2 ? null : false, gen: `AMD Ryzen ${s}000` }; }
+  return { ok: null, gen: "" };
+}
+
+export function win11Verdict(p = {}) {
+  const items = [], add = (what, have, need, ok, fix) => items.push({ what, have, need, ok, fix });
+  const cpu = p.cpu || {}, g = cpuGen(cpu.name);
+  add("Разрядность", p.os?.arch || "неизвестно", "64-бит", /64/.test(p.os?.arch || "") ? true : p.os?.arch ? false : null,
+    "нельзя без переустановки на 64-битную систему (если процессор 64-битный)");
+  add("Процессор", [cpu.name, g.gen].filter(Boolean).join(" — ") || "неизвестно", "Intel 8-го поколения и новее, AMD Ryzen 3000 и новее (список Microsoft)",
+    g.ok, "нельзя: замена процессора или компьютера");
+  add("Ядра и частота", cpu.cores ? `${cpu.cores} ядер, ${cpu.mhz} МГц` : "неизвестно", "2 ядра, 1 ГГц",
+    cpu.cores ? cpu.cores >= 2 && (cpu.mhz || 0) >= 1000 : null, "нельзя");
+  add("Память", p.ram_gb != null ? `${p.ram_gb} ГБ` : "неизвестно", "4 ГБ", p.ram_gb != null ? p.ram_gb >= 3.8 : null, "можно: добавить модуль памяти");
+  add("Системный диск", p.disk?.size_gb != null ? `${p.disk.size_gb} ГБ` : "неизвестно", "64 ГБ", p.disk?.size_gb != null ? p.disk.size_gb >= 64 : null,
+    "можно: диск побольше");
+  add("Загрузка", p.firmware || "неизвестно", "UEFI", p.firmware ? p.firmware === "UEFI" : null,
+    "можно: включить UEFI в настройках компьютера и перевести диск в GPT (mbr2gpt) — делает специалист");
+  add("Безопасная загрузка", p.secure_boot == null ? (p.firmware === "BIOS" ? "нет (BIOS)" : "неизвестно") : p.secure_boot ? "включена" : "выключена",
+    "поддерживается", p.firmware === "UEFI" ? true : p.firmware === "BIOS" ? false : null,
+    "можно: включить в настройках UEFI (для проверки достаточно, чтобы поддерживалась)");
+  const t = p.tpm || {};
+  add("TPM", t.present === true ? `есть${t.version ? ", версия " + t.version : ""}` : t.present === false ? "не найден" : "неизвестно (нет прав)",
+    "TPM 2.0", t.present === true ? (t.version ? /^2/.test(t.version) : null) : t.present === false ? false : null,
+    "часто можно: включить fTPM (AMD) или PTT (Intel) в настройках UEFI");
+  const free = p.disk?.free_gb;
+  add("Свободное место", free != null ? `${free} ГБ` : "неизвестно", "около 25 ГБ для обновления", free != null ? free >= 25 : null,
+    "можно: освободить место");
+  const ms = (p.ms || []).filter((x) => x && (x.red || x.upgex));
+  const red = [...new Set(ms.flatMap((x) => msReasons(x.red)))];
+  const no = items.filter((x) => x.ok === false), unk = items.filter((x) => x.ok === null);
+  const fits = red.length ? false : no.length ? false : unk.length ? null : true;
+  return { fits, ms: red, ms_raw: ms, items, notes: [
+    p.reboot_pending && "Система ждёт перезагрузки — перезагрузить перед обновлением.",
+    p.bitlocker && /on|encrypt|suspend/.test(p.bitlocker) && "Диск зашифрован BitLocker — перед переустановкой нужен ключ восстановления.",
+    p.activated === false && "Windows не активирована.",
+  ].filter(Boolean) };
+}
+
+const mark = (ok) => (ok === true ? "да" : ok === false ? "НЕТ" : "?");
+export function win11Text(p) {
+  const v = win11Verdict(p), o = p.os || {};
+  const head = v.fits === true ? "Подходит для Windows 11." : v.fits === false ? "Не подходит для Windows 11." :
+    "Подходит ли для Windows 11 — не ясно: часть сведений не прочитана.";
+  return [
+    `${o.caption || "Windows"} ${o.display || ""} (сборка ${o.build || "?"}${o.ubr ? "." + o.ubr : ""}), ${o.edition || ""}`.replace(/\s+/g, " ").trim(),
+    head,
+    v.ms.length ? "Причина от Microsoft (Центр обновления): " + v.ms.join("; ") + "." : "",
+    "По пунктам (есть → нужно → подходит; если нет — можно ли исправить):",
+    ...v.items.map((x) => `- ${x.what}: ${x.have} → ${x.need} → ${mark(x.ok)}${x.ok === false ? " (" + x.fix + ")" : ""}`),
+    ...v.notes.map((x) => "! " + x),
+    "Профиль: " + JSON.stringify({ ...p, verdict: { fits: v.fits, ms: v.ms } }),
+  ].filter(Boolean).join("\n");
+}
+
 // Браузер для Playwright Extension (владелец 24.11: работает в Яндекс Браузере, Chrome не основной). @playwright/mcp
 // 0.0.85 ищет расширение только в профиле Chrome; если задан PLAYWRIGHT_MCP_EXECUTABLE_PATH, профиль не проверяется,
 // а указанный браузер открывает страницу подключения расширения в своём окне (playwright-core: createExtensionBrowser,
@@ -380,7 +522,7 @@ function run() {
     if (init) proc.stdin.write(JSON.stringify(init) + "\n" + (inited ? JSON.stringify(inited) + "\n" : ""));
     createInterface({ input: proc.stdout }).on("line", (line) => {
       let m; try { m = JSON.parse(line); } catch { return; }
-      if (m?.result?.tools && Array.isArray(m.result.tools)) m.result.tools.push(SAVE_TOOL, ...MAC_TOOLS, ...APPLE_TOOLS, RUN_TOOL);   // ответ на tools/list
+      if (m?.result?.tools && Array.isArray(m.result.tools)) m.result.tools.push(SAVE_TOOL, ...MAC_TOOLS, ...APPLE_TOOLS, RUN_TOOL, PROFILE_TOOL);   // ответ на tools/list
       if (replay && m && m.id === init.id) { replay = false; return; }   // ответ на повторное рукопожатие — не агенту
       const req = m && m.id !== undefined ? sent.get(m.id) : null;
       if (req && extMissing(m) && !req.retried) {           // расширения нет в выбранном браузере — выбрать заново
@@ -419,6 +561,10 @@ function run() {
       if (m.method === "tools/call" && APPLE_TOOLS.some((t) => t.name === p.name)) {
         return appleTool(p.name, p.arguments || {}).then((t) => reply(m.id, { content: [{ type: "text", text: t }] }),
           (err) => reply(m.id, null, { code: -32013, message: err.message }));
+      }
+      if (m.method === "tools/call" && p.name === PROFILE_TOOL.name) {   // GAS-70: профиль и Windows 11 — без аргументов
+        return systemProfile().then((t) => reply(m.id, { content: [{ type: "text", text: t }] }),
+          (err) => reply(m.id, null, { code: -32016, message: "профиль не прочитан: " + err.message }));
       }
       if (m.method === "tools/call" && p.name === RUN_TOOL.name) {
         return runAllowed(p.arguments || {}).then((t) => reply(m.id, { content: [{ type: "text", text: t }] }),
