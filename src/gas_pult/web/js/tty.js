@@ -30,17 +30,22 @@ document.head.append(xcss);
 
 function ttyOpenX(wid) {
   if (!ttyOk()) return toast("Живой терминал — только в режиме разработчика", 4000);
-  document.querySelector(".sheet-bg.ttybg")?.remove();
+  document.querySelectorAll(".sheet-bg.ttybg, .ttypanel").forEach((x) => x.__ttyClose ? x.__ttyClose() : x.remove());
+  // Терминал v2 (владелец 30.11): чат не блокируется. Широкий экран — панель справа, ширина тянется за край; узкий —
+  // на весь экран, как раньше; отдельное окно браузера (/w/terminal/<окно>, «⧉ В окно») — на всё окно.
+  const dock = !POP_KIND && matchMedia("(min-width: 1100px)").matches;
   const fine = matchMedia("(pointer: fine)").matches;
   const keys = [["Esc", "Escape"], ["Tab", "Tab"], ["Ctrl", "ctrl"], ["↑", "Up"], ["↓", "Down"], ["←", "Left"], ["→", "Right"], ["↵", "Enter"],
     ["PgUp", "PPage"], ["PgDn", "NPage"], ["Home", "Home"], ["End", "End"], ["⌫", "BSpace"], ["^C", "C-c"], ["^D", "C-d"], ["^R", "C-r"], ["^L", "C-l"]];
-  const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.classList.add("ttybg"); bg.dataset.help = hv("sheet.tty");
+  const bg = document.createElement("div"); bg.className = dock ? "ttypanel ttybg" : "sheet-bg ttybg"; bg.dataset.help = hv("sheet.tty");
   bg.innerHTML = `<div class="sheet tty" role="dialog" aria-label="Живой терминал">
     <div class="th"><div class="tt"><b id="ttyName">Терминал</b><small id="ttySub">загружаю…</small></div>
       <button type="button" id="ttyCopy" aria-label="Копировать" title="Копировать: выделенное, экран или выделить пальцем">${ic("copy")}</button>
       <button type="button" id="ttyFind" aria-label="Поиск по истории" title="Поиск по истории (Ctrl+F)">${ic("search")}</button>
       <button type="button" id="ttyWrap" aria-label="Перенос строк" title="Перенос строк">${ic("menu")}</button>
-      <button type="button" data-close aria-label="Закрыть" title="Закрыть">${ic("x")}</button></div>
+      ${POP_KIND ? "" : `<button type="button" id="ttyPop" aria-label="В отдельное окно" title="В отдельное окно: чат остаётся рабочим">${ic("ext")}</button>`}
+      ${POP_KIND ? "" : `<button type="button" data-close aria-label="Закрыть" title="Закрыть">${ic("x")}</button>`}</div>
+    ${dock ? `<div class="tres" role="separator" aria-orientation="vertical" aria-label="Ширина терминала — потяните" tabindex="0"></div>` : ""}
     <div class="seg tmode" id="ttyMode" hidden><button type="button" data-m="tmux" class="on">История окна</button><button type="button" data-m="log">Журнал сессии</button></div>
     <div class="tf tsel" id="ttySelRow" hidden><span>Выделите текст пальцем — в меню «Скопировать»</span><button type="button" id="ttySelAll" aria-label="Скопировать выделенное или всё">${ic("copy")}</button><button type="button" id="ttySelX" aria-label="Обратно к терминалу">${ic("x")}</button></div>
     <div class="tf" id="ttyFindRow" hidden><input id="ttyQ" type="search" placeholder="Найти в истории" autocomplete="off" spellcheck="false" aria-label="Найти в истории">
@@ -51,6 +56,23 @@ function ttyOpenX(wid) {
     <div class="tin"><input id="ttyIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Текст в окно" placeholder="Текст в окно — Enter отправит">
       <button type="button" id="ttySend" aria-label="Отправить и нажать Enter">${ic("send")}</button></div></div>`;
   document.body.append(bg);
+  if (dock) {                                             // ширина панели: потянуть за левый край, запоминается
+    const w0 = +store("ttyW") || Math.round(innerWidth * 0.46);
+    const setW = (w) => { w = Math.max(360, Math.min(innerWidth - 360, Math.round(w))); document.body.style.setProperty("--ttyw", w + "px"); return w; };
+    let wNow = setW(w0); document.body.classList.add("ttydock");
+    const h = bg.querySelector(".tres");
+    h.addEventListener("pointerdown", (e) => {
+      e.preventDefault(); h.setPointerCapture(e.pointerId);
+      const mv = (ev) => { wNow = setW(innerWidth - ev.clientX); };
+      const up = () => { h.removeEventListener("pointermove", mv); store("ttyW", String(wNow)); };
+      h.addEventListener("pointermove", mv); h.addEventListener("pointerup", up, { once: true });
+    });
+    h.addEventListener("keydown", (e) => {                // клавиатура: ← шире, → уже
+      if (e.key === "ArrowLeft") { wNow = setW(wNow + 40); store("ttyW", String(wNow)); }
+      if (e.key === "ArrowRight") { wNow = setW(wNow - 40); store("ttyW", String(wNow)); }
+    });
+  }
+  if (POP_KIND) document.title = "Терминал — " + (document.title || "пульт");
   const $$ = (id) => bg.querySelector("#" + id), pre = $$("ttyPre"), box = $$("ttyBox"), inp = $$("ttyIn");
   const st = { mode: "tmux", old: [], tail: [], lo: 0, tailStart: 0, floor: 0, alive: true, kind: "", deep: false, busy: false, loading: false,
     q: "", hits: 0, hit: -1, ctrl: false, chain: Promise.resolve(), buf: "", bufT: 0, timer: 0, soonT: 0, log: null, logFirst: null, logMore: false, shown: "",
@@ -208,11 +230,11 @@ function ttyOpenX(wid) {
   $$("ttyMode").addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (b && b.dataset.m !== st.mode) mode(b.dataset.m); });
   pre.addEventListener("scroll", () => { if (pre.scrollTop < 60) { if (st.mode === "tmux") older(false); else if (st.logMore) logLoad(true); } });
   bg.addEventListener("click", (e) => {
-    if (e.target.closest("[data-close]")) {
-      clearInterval(st.timer); st.ro?.disconnect(); st.xt?.dispose();
-      if (st.xsize) api("/api/tty/size", { w: wid, reset: true }).catch(() => {});   // окно — снова по клиентам tmux
-      return bg.remove();
+    if (e.target.closest("#ttyPop")) {                    // «⧉ В окно»: то же окно tmux в новом окне браузера
+      window.open("/w/terminal/" + encodeURIComponent(wid), "_blank");
+      return bg.__ttyClose();
     }
+    if (e.target.closest("[data-close]")) return bg.__ttyClose();
     if (e.target.closest("[data-tlog]")) return mode("log");
     if (e.target.closest("[data-tmore]")) return xOn() ? xOlder() : st.mode === "tmux" ? older(false) : logLoad(true);
     if (e.target.closest("#ttyBox") && fine && !String(getSelection())) box.focus({ preventScroll: true });
@@ -318,7 +340,13 @@ function ttyOpenX(wid) {
   };
   $$("ttySelX").onclick = () => selMode(false);
   $$("ttySelAll").onclick = () => { const t = String(getSelection()); copyText(t || pre.textContent, t ? "Выделенное скопировано" : "Весь текст скопирован"); };
-  baseHint(); poll(true); st.timer = setInterval(() => poll(), 1500);
+  bg.__ttyClose = () => {
+    clearInterval(st.timer); st.ro?.disconnect(); st.xt?.dispose();
+    if (st.xsize) api("/api/tty/size", { w: wid, reset: true }).catch(() => {});   // окно — снова по клиентам tmux
+    document.body.classList.remove("ttydock"); bg.remove();
+  };
+  baseHint(); poll(true);
+  st.timer = setInterval(() => (bg.isConnected ? poll() : bg.__ttyClose()), 1500);   // убрали снаружи — опрос стоп
   if (!params.has("ttytext")) xLoad().then(xStart, () => hint("Эмулятор не загрузился — показываю текстом", false));
   if (fine) setTimeout(() => box.focus({ preventScroll: true }), 50);
 }

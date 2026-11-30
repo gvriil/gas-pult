@@ -246,6 +246,7 @@ from gas_pult.voice import catalog
 
 PART_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")   # имя части интерфейса: web/js/<имя>.js
 PART_PATH = re.compile(r"/js/([a-z0-9][a-z0-9-]{0,40})\.js")
+POP_PATH = re.compile(r"^/w/(terminal|chat|browser)(/[^/]{1,80})?/?$")   # /w/<панель>/<окно> — вынос в окно
 BRIDGE_MAX = 16 << 20                      # сообщение моста: base64 снимка экрана или страницы
 BRIDGE_IDLE = 120                          # с без единого кадра от моста — связь мертва (сон Мака, обрыв сети)
 BRIDGE_PING = 30                           # с между PING: мост ждёт браузер дольше 2 минут — связь не рвётся (30.11)
@@ -1593,6 +1594,11 @@ def handler(panel: Panel):
                 if not got or got[1] < time.time():
                     return self.oidc_page(403, "Ссылка устарела", "Откройте рабочий стол заново кнопкой в пульте.")
                 return self.go(DESKTOP_URL, (desk_cookie(desk_pass(got[0]), tab=True),))
+            if POP_PATH.match(url.path):                 # вынос панели в окно (30.11): та же страница
+                if "demo" in urllib.parse.parse_qs(url.query, keep_blank_values=True):
+                    return self.reply(200, bs_page, "text/html; charset=utf-8", packed=bs_gz, etag=f'"{build}-bs"')
+                body, packed = page_for(self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "")
+                return self.reply(200, body, "text/html; charset=utf-8", packed=packed, etag=f'"{build}"')
             if url.path in ("/", "/index.html"):
                 qs = urllib.parse.parse_qs(url.query, keep_blank_values=True)
                 if "demo" in qs or qs.get("brand") == ["botsmith"]:     # демо из QR и вход гостя — Botsmith
