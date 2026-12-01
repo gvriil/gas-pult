@@ -38,6 +38,7 @@ SHA-256 от токена и секрета устройства (``focus.json``
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import re
@@ -52,7 +53,7 @@ COOKIE = "gp_focus"
 HEADER = "X-Gp-Focus"                   # запрос страницы в режиме фокуса: проверяется только cookie фокуса
 KEEP = 30 * 86400                       # погасшие записи — месяц для списка, потом чистим
 TOKEN_LEN = (24, 64)
-CHATS_MAX = 300                         # чатов, начатых по ссылке, в её записи (старые — вытесняются)
+CHATS_MAX = 2000                        # чатов человека (проект + имя ссылки); сверх — самые старые вытесняются
 GRACE = 30                              # с: окна сессии нет — столько считаем, что её перезапускают
 DEMO = "demo"                           # вид ссылки: несколько устройств, только просмотр и выбор вариантов
 DEMO_MAX = 20                           # устройств на одну демо-ссылку
@@ -164,6 +165,53 @@ class Focus:
     def is_meeting(rec: dict) -> bool:
         return rec.get("mode") == MEETING
 
+    # --- Чаты принадлежат человеку, а не ссылке (владелец 01.12: «чтобы чаты никуда не пропадали при ЛЮБОМ обновлении
+    # ссылок»). Ключ человека — проект + имя ссылки (без регистра). Все чаты ключа лежат в ``focus_people.json``
+    # (только пополняется) и копируются в ``sids`` каждой живой ссылки ключа: новая, продлённая, пересозданная ссылка
+    # получает всё, а чистка погасших записей (``KEEP``) чаты не уносит. Демо, пространство, протокол и личные
+    # ссылки владельца — вне этого (у них свой показ).
+    @staticmethod
+    def person_key(rec: dict) -> str:
+        if (not rec.get("proj") or rec.get("mode") in (DEMO, SPACE, MEETING) or rec.get("owner_link")
+                or rec.get("space")):
+            return ""
+        name = " ".join(str(rec.get("name") or "").split()).casefold()
+        return f"{rec['proj']}|{name}" if name else ""
+
+    def _people_path(self) -> Path:
+        return self.store.with_name("focus_people.json")
+
+    def _merge_people(self, d: dict) -> bool:
+        """Под замком ``focus.json``: чаты всех записей ключа (и погасших тоже) — в реестр, из реестра — в каждую живую
+        запись ключа. Меняет ``d`` (сохраняет вызывающий), реестр пишет сам. Вернёт, менялся ли ``d``."""
+        p = self._people_path()
+        with jstore.locked(p):
+            old = jstore.load(p)
+            reg = {k: [str(x) for x in v] for k, v in old.items() if isinstance(v, list)}
+            for rec in d.values():
+                if key := self.person_key(rec):
+                    lst = reg.setdefault(key, [])
+                    lst.extend(str(x) for x in rec.get("sids") or [] if str(x) not in lst)
+            reg = {k: v[-CHATS_MAX:] for k, v in reg.items()}
+            if reg != old:
+                jstore.save(p, reg, ensure_ascii=False)
+            changed = False
+            for rec in d.values():
+                key = self.person_key(rec)
+                if key and self.live(rec) and set(rec.get("sids") or []) != set(reg[key]):
+                    rec["sids"] = list(reg[key])
+                    changed = True
+            return changed
+
+    def sync_people(self) -> bool:
+        """Выровнять чаты живых ссылок одного человека (после ручных правок ``sids``, при открытии ссылки)."""
+        with self._locked():
+            d = self._load()
+            if self._merge_people(d):
+                self._save(d)
+                return True
+            return False
+
     def new(self, w: dict, by: int | None, ttl: int = TTL, proj: str | None = None, mode: str = "",
             limit: int = FOCUS_MAX, rights: str = "full", audience: str = "client", mt: str = "") -> dict:
         """Новая ссылка на окно ``w`` (из ``tmux.window``): {token, id, exp}. Токен показывается один раз.
@@ -176,7 +224,9 @@ class Focus:
         forever = mode == SPACE and not ttl
         ttl = FOREVER if forever else ttl
         with self._locked():
-            d = {k: v for k, v in self._load().items() if self.live(v, now) or now - v.get("ended", now) < KEEP}
+            d = self._load()
+            self._merge_people(d)                        # чаты погасших записей — в реестр до чистки (не пропадают)
+            d = {k: v for k, v in d.items() if self.live(v, now) or now - v.get("ended", now) < KEEP}
             d[rid] = {"h": _h(token), "w": w["id"], "path": w.get("path", ""), "name": w.get("name", ""),
                       **({"proj": proj} if proj else {}),
                       **({"mode": DEMO, "devs": {}, "opens": 0} if mode == DEMO else {}),
@@ -188,6 +238,7 @@ class Focus:
                           "aud": "self" if audience == "self" else "client"} if mode == SPACE else {}),
                       "space": w.get("space") or None, "by": by, "created": int(now), "exp": int(now + ttl),
                       "dev": None, "device": "", "opened": None, "state": "active"}
+            self._merge_people(d)                        # новая ссылка человека сразу получает все его чаты
             self._save(d)
         return {"token": token, "id": rid, "exp": int(now + ttl)}
 
@@ -295,6 +346,8 @@ class Focus:
     def open(self, token: str, cookie: str, device: str = "") -> tuple[str, dict]:
         """Открыть ссылку: первое открытие привязывает устройство — (значение cookie, запись). Уже привязана — только
         к тому же устройству (cookie совпадает). Иначе ``Gone`` с объяснением."""
+        with contextlib.suppress(OSError, ValueError):
+            self.sync_people()                           # чаты человека — на каждой его живой ссылке
         with self._locked():
             d = self._load()
             k = self._by_token(d, token)
@@ -438,11 +491,14 @@ class Focus:
         with self._locked():
             d = self._load()
             rec = d.get(str(rid or ""))
-            if not rec or sid in (rec.get("sids") or []):
+            if not rec:
                 return False
-            rec["sids"] = [*(rec.get("sids") or []), sid][-CHATS_MAX:]
-            self._save(d)
-            return True
+            added = sid not in (rec.get("sids") or [])
+            if added:
+                rec["sids"] = [*(rec.get("sids") or []), sid][-CHATS_MAX:]
+            if self._merge_people(d) or added:           # и остальным ссылкам этого человека
+                self._save(d)
+            return added
 
     @staticmethod
     def chats(rec: dict) -> set[str]:
