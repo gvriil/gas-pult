@@ -6603,26 +6603,40 @@ function focusExp() {                               // «вход действу
 $("focusExp").addEventListener("click", (e) => { if (e.target.closest("[data-fproj]")) focusProjSheet(); if (e.target.closest("[data-fdev]")) focusDev(); });
 const focusDev = (id) => part("focusdev").then((m) => m.device(id));   // «Открыть на другом устройстве» (22.11)
 const byLast = (a, b) => lastMsg(b) - lastMsg(a);
-function focusProjSheet() {
-  const f = meta.focus, list = [...sessions].sort(byLast);
+// Один список чатов по ссылке (владелец 01.12: «все чаты одним списком по времени использования; уснувшая — серая, «сон»»):
+// живые окна и завершённые чаты, начатые по этой ссылке, вместе; новые сверху. Завершённый — серая точка и «сон»,
+// нажатие — «Продолжить» на месте. Чаты не пропадают: список берётся из записи ссылки, а не из того, что сейчас в tmux.
+async function focusChatsDone() {                     // все завершённые чаты ссылки (страницы по 20, не больше 10 страниц)
+  const id = encodeURIComponent(meta.focus.proj), out = [];
+  let before = "";
+  for (let i = 0; i < 10; i++) {
+    const d = await api("/api/project/sessions?id=" + id + before);
+    out.push(...d.chats);
+    if (!d.more || !d.before) break;
+    before = "&before=" + d.before;
+  }
+  return out;
+}
+async function focusProjSheet() {
+  const f = meta.focus;
+  let done = [], failed = false;
+  if (FOCUS_PROJ() && !FOCUS_DEMO()) { try { done = await focusChatsDone(); } catch (e) { failed = true; } }
+  const live = [...sessions].map((x) => ({ at: lastMsg(x), item: { label: x.title || x.name, dot: (ST[x.status] || ST.idle).cls, on: x.id === current,
+      sub: (ST[x.status] || ST.idle).label + (isNew(x) ? " · новый ответ" : "") + (lastMsg(x) ? " · " + agoText(lastMsg(x)) : ""), run: () => openSession(x.id) } }));
+  const sleep = done.map((c) => ({ at: c.last || c.mtime || 0, item: { label: c.title || "Без названия", dot: ST.sleep.cls,
+      sub: `${ST.sleep.label} · ${c.msgs} ${plural(c.msgs, ["сообщение", "сообщения", "сообщений"])}${c.last || c.mtime ? " · " + agoText(c.last || c.mtime) : ""} · продолжить`,
+      run: async () => { try { const r = await api("/api/project/resume", { id: f.proj, sid: c.sid }); await refresh(); openSession(r.id); } catch (e) { toast("Не вышло: " + e.message, 4500); } } } }));
+  const list = [...live, ...sleep].sort((a, b) => b.at - a.at).map((x) => x.item);
   helpSheet("sheet.focus-proj");
-  sheet(FOCUS_PROJ() ? `Проект «${f.name}»` : "Чаты по ссылке", [
-    ...list.map((x) => ({ label: x.title || x.name, dot: (ST[x.status] || ST.idle).cls, on: x.id === current,
-      sub: (ST[x.status] || ST.idle).label + (isNew(x) ? " · новый ответ" : "") + (lastMsg(x) ? " · " + agoText(lastMsg(x)) : ""), run: () => openSession(x.id) })),
-    ...(list.length ? [] : [{ info: true, icon: "chat", label: "Открытых сессий нет", sub: FOCUS_DEMO() ? "демо — только просмотр" : "начните новую или продолжите завершённую" }]),
-    ...(FOCUS_DEMO() || !FOCUS_PROJ() ? [] : [{ label: "Новый чат в проекте", icon: "plus", sub: "ещё одно окно Claude в папке проекта", run: () => focusProjNew() },
-      { label: "Завершённые чаты — здесь", icon: "file", sub: "начатые по этой ссылке — продолжить", run: () => focusProjDone() }])]);
+  sheet((FOCUS_PROJ() ? `Проект «${f.name}»` : "Чаты по ссылке") + (sleep.length ? ` · ${list.length} ${plural(list.length, ["чат", "чата", "чатов"])}, спят ${sleep.length}` : ""), [
+    ...list,
+    ...(failed ? [{ info: true, icon: "warn", label: "Спящие чаты не загрузились", sub: "закройте список и откройте снова" }] : []),
+    ...(list.length || failed ? [] : [{ info: true, icon: "chat", label: "Чатов пока нет", sub: FOCUS_DEMO() ? "демо — только просмотр" : "начните новый" }]),
+    ...(FOCUS_DEMO() || !FOCUS_PROJ() ? [] : [{ label: "Новый чат в проекте", icon: "plus", sub: "ещё одно окно Claude в папке проекта", run: () => focusProjNew() }])]);
 }
 async function focusProjNew(btn) {
   const go = async () => { try { const d = await api("/api/project/session", { id: meta.focus.proj }); await refresh(); await openSession(d.id); } catch (e) { toast("Не вышло: " + e.message, 4500); } };
   return btn ? busy(btn, "Запускаю…", go) : go();
-}
-async function focusProjDone() {
-  let d; try { d = await api("/api/project/sessions?id=" + encodeURIComponent(meta.focus.proj)); } catch (e) { return toast(e.message, 4500); }
-  helpSheet("sheet.focus-proj");
-  sheet("Завершённые чаты", d.chats.length ? d.chats.map((c) => ({ label: c.title || "Без названия", icon: "chat", sub: `${c.msgs} ${plural(c.msgs, ["сообщение", "сообщения", "сообщений"])}${c.last || c.mtime ? " · " + agoText(c.last || c.mtime) : ""} · продолжить`,
-    run: async () => { try { const r = await api("/api/project/resume", { id: meta.focus.proj, sid: c.sid }); await refresh(); openSession(r.id); } catch (e) { toast("Не вышло: " + e.message, 4500); } } }))
-    : [{ info: true, icon: "chat", label: "Завершённых чатов пока нет", sub: "здесь будут чаты, начатые по этой ссылке" }]);
 }
 function focusGone() {                              // сессию завершили: ссылка на сессию гаснет, на проект — живёт
   if (!FOCUS_PROJ()) return focusEnd("Чат завершён.");
@@ -6632,11 +6646,11 @@ function focusEmpty() {                             // в проекте нет 
   current = null; document.body.classList.add("focus-empty"); show("session");
   setText($("title"), meta.focus.name); setSub("<span>проект · открытых сессий нет</span>");
   const h = FOCUS_DEMO() ? `<div class="panel focus-proj-empty" data-key="fempty">${ic("folder")}<h2 class="serif">Проект «${esc(meta.focus.name)}»</h2><p class="note">Открытых сессий сейчас нет — страница обновится сама.</p></div>`
-    : `<div class="panel focus-proj-empty" data-key="fempty">${ic("folder")}<h2 class="serif">Проект «${esc(meta.focus.name)}»</h2><p class="note">Открытых сессий нет — начните новую или продолжите завершённую.</p>
-    <button class="btn" type="button" data-fnew>${ic("plus", "s16")}Новый чат в проекте</button><button class="btn ghost" type="button" data-fdone>${ic("file", "s16")}Завершённые чаты</button></div>`;
+    : `<div class="panel focus-proj-empty" data-key="fempty">${ic("folder")}<h2 class="serif">Проект «${esc(meta.focus.name)}»</h2><p class="note">Открытых сессий нет — начните новую или продолжите спящий чат.</p>
+    <button class="btn" type="button" data-fnew>${ic("plus", "s16")}Новый чат в проекте</button><button class="btn ghost" type="button" data-fdone>${ic("file", "s16")}Все чаты</button></div>`;
   if (!$("content").querySelector("[data-key=fempty]")) $("content").innerHTML = h;
 }
-$("content").addEventListener("click", (e) => { const b = e.target.closest("[data-fnew], [data-fdone]"); if (!b || !FOCUS_PROJ() || FOCUS_DEMO()) return; b.dataset.fnew != null ? focusProjNew(b) : focusProjDone(); });
+$("content").addEventListener("click", (e) => { const b = e.target.closest("[data-fnew], [data-fdone]"); if (!b || !FOCUS_PROJ() || FOCUS_DEMO()) return; b.dataset.fnew != null ? focusProjNew(b) : focusProjSheet(); });
 function focusEnd(text, why) {
   if ($("focusEnd")) return;
   start.poll = null;
