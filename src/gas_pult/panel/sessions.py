@@ -555,13 +555,15 @@ class SessionsPart:
                 print(f"память: сообщение {chat}: {e}", file=sys.stderr, flush=True)
 
     def open_in(self, path: str, profile: str = "", person: int | None = None, uid=None, resume: str = "",
-                model: str = "", name: str = "", mcp_off: list | None = None, effort: str = "") -> dict:
+                model: str = "", name: str = "", mcp_off: list | None = None, effort: str = "",
+                guest: bool = False) -> dict:
         label = name or (os.path.basename(path) if path != self.pult.home else "home")
-        return self.mem_gate(lambda: self._open_in(path, profile, person, uid, resume, model, name, mcp_off, effort),
-                             label, uid)
+        return self.mem_gate(lambda: self._open_in(path, profile, person, uid, resume, model, name, mcp_off, effort,
+                                                   guest), label, uid)
 
     def _open_in(self, path: str, profile: str = "", person: int | None = None, uid=None, resume: str = "",
-                 model: str = "", name: str = "", mcp_off: list | None = None, effort: str = "") -> dict:
+                 model: str = "", name: str = "", mcp_off: list | None = None, effort: str = "",
+                 guest: bool = False) -> dict:
         """Новое окно с Claude в папке — без правила «одно окно на папку»: у окна свой журнал (``--session-id`` и
         метка ``@gas_pult_sid``) или продолжение выбранного (``resume`` — ``--resume <id>``). ``model`` — модель только
         этого чата (``window_models``), как у «Модель» в меню."""
@@ -579,7 +581,7 @@ class SessionsPart:
         self.need_claude()
         home = self.pult.claude_dir(person) if person is not None else None
         st = self.pult.state()
-        cmd = models.command(self.cfg.claude, profile, st, home=home, path=path)
+        cmd = models.command(self.cfg.claude, profile, st, home=home, path=path, guest=guest)   # guest — по ссылке
         if model:
             cmd += f" --model {shlex.quote(model)}"
         if not effort_ok(profile, model):
@@ -749,7 +751,8 @@ class SessionsPart:
         path = path or w["path"]
         home = self.pult.home_of(w)                    # папка того, кто открыл окно, а не того, кто нажал
         st = self.pult.state()
-        cmd = models.command(self.cfg.claude, profile, st, home=home, path=path)   # нет ключа — ошибка до закрытия
+        guest = self.guest_window(w)                   # окно человека по ссылке — и после перезапуска без MCP владельца
+        cmd = models.command(self.cfg.claude, profile, st, home=home, path=path, guest=guest)   # нет ключа: до закрытия
         own = dict(st.get("window_models") or {})
         efforts = dict(st.get("window_efforts") or {})
         same = profile == (w.get("profile") or w.get("mark") or "claude")

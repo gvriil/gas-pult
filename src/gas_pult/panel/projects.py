@@ -183,7 +183,7 @@ class ProjectsPart:
             self.check(profile, uid)
         out = self.open_in(path, profile, person, uid, model=router.valid_model(model) or p.get("model") or "",
                            mcp_off=chatmcp.norm(mcp_off) if mcp_off else None,
-                           effort=effort if effort in EFFORTS else "")
+                           effort=effort if effort in EFFORTS else "", guest=guest)
         return {**out, "project": p["id"]}
 
     INSTR_MAX = 20000
@@ -365,7 +365,7 @@ class ProjectsPart:
         meta = (self.project_data().get("sessions") or {}).get(f.stem) or {}
         return {"items": items, "more": more, "title": meta.get("title") or projects.title_of(f), "sid": f.stem}
 
-    def project_resume(self, pid: str, sid: str, person: int | None = None, uid=None) -> dict:
+    def project_resume(self, pid: str, sid: str, person: int | None = None, uid=None, guest: bool = False) -> dict:
         """«Продолжить»: новое окно в папке чата с ``--resume <id>``; чат уже открыт — его окно. Продолжить можно
         только свой чат (журнал в своей папке Claude Code): чужая учётка — не наша."""
         p = self.project(pid)
@@ -382,7 +382,7 @@ class ProjectsPart:
         profile = p.get("profile") or ""
         if uid is not None:
             self.check(profile, uid)
-        return {**self.open_in(folder, profile, person, uid, resume=f.stem, model=p.get("model") or ""),
+        return {**self.open_in(folder, profile, person, uid, resume=f.stem, model=p.get("model") or "", guest=guest),
                 "project": p["id"]}
 
     def set_title(self, w: dict, title) -> dict:

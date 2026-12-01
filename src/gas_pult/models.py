@@ -33,7 +33,7 @@ import socket
 from itertools import pairwise
 from pathlib import Path
 
-from gas_pult import balance, base_mcp, google_guard, mcp, providers
+from gas_pult import balance, base_mcp, google_guard, guestmcp, mcp, providers
 from gas_pult.config import config_dir, write_private
 
 # Санкционные страны: запрещены у всех поставщиков (Z.ai и DeepSeek запрещают санкционные регионы без перечня;
@@ -343,11 +343,16 @@ def google_blocked(profile: str, state: dict | None = None) -> str | None:
     return base_mcp.learns_on_data(env_of(p, "", state or {}))
 
 
-def command(base: str, profile: str, state: dict, home: Path | None = None, path: str = "") -> str:
+def command(base: str, profile: str, state: dict, home: Path | None = None, path: str = "",
+            guest: bool = False) -> str:
     """Команда запуска Claude Code в профиле. Для «claude» — как раньше; иначе файл настроек с ключом (0600).
     ``home`` — папка Claude Code человека (``people.claude_dir``), ``path`` — папка окна (её серверы MCP).
-    Модели, которой нельзя данные Google, — без серверов Google и с запретом ~/drive (``google_guard``)."""
+    Модели, которой нельзя данные Google, — без серверов Google и с запретом ~/drive (``google_guard``).
+    ``guest`` — окно человека по фокус-ссылке: без подключений владельца (``guestmcp``), любой профиль."""
     if profile in ("", "claude"):
+        if guest:
+            return with_home(f"{base} --settings {shlex.quote(str(guestmcp.settings_file()))}"
+                             f"{guestmcp.flags(home, path)}", home)
         return with_home(base, home)
     p = BY_ID.get(profile)
     if not p:
@@ -359,7 +364,10 @@ def command(base: str, profile: str, state: dict, home: Path | None = None, path
         raise ValueError(f"нет ключа {p['title']} — добавьте его в «Подключения» → «Модели»")
     f = profiles_dir() / f"{profile}.json"
     settings, extra = {"env": env_of(p, key, state)}, ""
-    if base_mcp.learns_on_data(settings["env"]):
+    if guest:
+        settings["hooks"] = guestmcp.hooks()
+        extra = guestmcp.flags(home, path)
+    elif base_mcp.learns_on_data(settings["env"]):
         settings["hooks"] = google_guard.hooks()
         extra = google_guard.flags(profile, home, path)
     write_private(f, json.dumps(settings, ensure_ascii=False))
