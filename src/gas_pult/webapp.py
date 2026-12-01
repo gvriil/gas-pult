@@ -1515,13 +1515,13 @@ def handler(panel: Panel):
             if path in TTY and not self.dev_tty():
                 self.json({"error": "живой терминал — только в режиме разработчика", "code": "dev"}, 403)
                 return False
-            if path in DEBUG_PATHS and not self.debug_slug():
-                self.json({"error": "терминал отладчика не открыт: его выдаёт владелец на срок", "code": "dev"}, 403)
-                return False
             if method == "POST" and path in CONFIRM and self.via() == "browser" and \
                     panel.auth.needs_confirm(self.session()):
                 self.json({"error": "новый вход: подтвердите кодом, что команды выполняете вы", "code": "confirm",
                            "confirm": "code"}, 403)
+                return False
+            if path in DEBUG_PATHS and not self.debug_slug():
+                self.json({"error": "терминал отладчика не открыт: его выдаёт владелец на срок", "code": "dev"}, 403)
                 return False
             return True
 
