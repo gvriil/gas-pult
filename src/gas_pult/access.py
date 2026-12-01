@@ -259,3 +259,10 @@ FOCUS_GET |= {CONSENT}
 FOCUS_POST |= {CONSENT}
 FOCUS_NO_W |= {CONSENT}
 V1_NEVER |= {CONSENT}
+
+# «Админ-отладчик» (владелец 01.12): выдаёт и снимает владелец (код подтверждения), журнал читает владелец. Терминал —
+# только в песочнице-пространстве админа (отдельный пользователь Linux), свой путь API — только при живой выдаче
+# (``H.debug_slug``): право проверяет ``permit``, а не интерфейс.
+OWNER_ONLY |= {"/api/people/debug", "/api/people/debug/log"}
+CONFIRM |= {"/api/people/debug", "/api/debug/shell/new"}
+DEBUG_PATHS = ("/api/debug/shells", "/api/debug/shell/new", "/api/debug/shell/end")

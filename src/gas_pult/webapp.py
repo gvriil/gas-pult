@@ -137,6 +137,7 @@ from gas_pult.access import (  # noqa: F401 — таблица прав пере
     CONFIRM,
     CONFIRM_API,
     COUNTRY_FREE,
+    DEBUG_PATHS,
     DEMO_GET,
     DEMO_POST,
     EMAIL_LOGIN,
@@ -1339,6 +1340,19 @@ def handler(panel: Panel):
         def session(self) -> str:
             return webauth.cookie_value(self.headers.get("Cookie", ""))
 
+        def debug_slug(self) -> str | None:
+            """Песочница «админа-отладчика»: пространство, в котором владелец открыл ему терминал, пока выдача жива
+            (срок, роль «админ»). Не по фокус-ссылке. Остальным и после снятия — None."""
+            _, role, uid = self.who()
+            if role != "admin" or uid is None or self.focused is not None or not tenants.enabled():
+                return None
+            d = panel.people.debug(uid)
+            return d["slug"] if d and d["slug"] in tenants.slugs() else None
+
+        def tty_space(self) -> str | None:
+            """Пространство для живого терминала: песочница отладчика, иначе пространство тестировщика (``space``)."""
+            return self.debug_slug() or self.space()
+
         def space(self) -> str | None:
             """Демо-пространство тестировщика (``people.tenant``); владелец и обычные люди — None."""
             _, role, uid = self.who()
@@ -1506,6 +1520,9 @@ def handler(panel: Panel):
                 self.json({"error": "новый вход: подтвердите кодом, что команды выполняете вы", "code": "confirm",
                            "confirm": "code"}, 403)
                 return False
+            if path in DEBUG_PATHS and not self.debug_slug():
+                self.json({"error": "терминал отладчика не открыт: его выдаёт владелец на срок", "code": "dev"}, 403)
+                return False
             return True
 
         def terms_line(self, method: str, uid) -> bool:
@@ -1526,6 +1543,8 @@ def handler(panel: Panel):
             if self.focused is not None:
                 return False
             role = self.who()[1]
+            if role == "admin":                       # админ — только с живой выдачей «отладчика» (01.12)
+                return bool(self.debug_slug())
             if role not in ("owner", "member"):
                 return False
             tu = self.terms_uid()

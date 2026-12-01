@@ -513,6 +513,19 @@ class Tmux:
     def env_args(self) -> list[str]:
         return [x for k, v in WINDOW_ENV for x in ("-e", f"{k}={v}")]
 
+    def new_shell(self, name: str, path: str) -> str:
+        """Окно с обычной оболочкой (без Claude и без метки сессии) — вкладка терминала отладчика в песочнице. Для
+        tmux пространства оболочка — /bin/bash его пользователя (``shell``), а не владельца. Возвращает id окна."""
+        self.ensure_session()
+        self.forget()
+        r = subprocess.run([*self.tmux, "new-window", "-P", "-F", "#{window_id}", "-t", f"{self.session}:",
+                            "-n", name, "-c", path, f"exec {shlex.quote(self.shell())}"],
+                           capture_output=True, text=True)
+        self.forget()
+        if r.returncode != 0:
+            raise RuntimeError(r.stderr.strip() or "tmux new-window не сработал")
+        return r.stdout.split()[0]
+
     def new_window(self, name: str, path: str, command: str, mark: str = "claude", by: str = "", sid: str = "") -> str:
         """Новое окно с командой (Claude); после её выхода остаётся шелл. Возвращает id окна.
 

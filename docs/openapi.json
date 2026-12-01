@@ -2869,6 +2869,130 @@
     }
    }
   },
+  "/api/debug/shell/end": {
+   "post": {
+    "summary": "Закрыть вкладку терминала отладчика",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_debug_shell_end",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/debug/shell/new": {
+   "post": {
+    "summary": "Новая вкладка терминала отладчика: оболочка пользователя песочницы",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_debug_shell_new",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "CONFIRM"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {},
+          "name": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/debug/shells": {
+   "get": {
+    "summary": "Вкладки терминала отладчика в его песочнице (админ с выдачей)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_debug_shells",
+    "x-access": {
+     "role": "viewer",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "tabs": {},
+          "space": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/demo/info": {
    "get": {
     "summary": "Демо без входа: есть ли ролик «Смотреть, 1 мин» (/media/demo.mp4)",
@@ -8347,6 +8471,112 @@
     }
    }
   },
+  "/api/people/debug": {
+   "post": {
+    "summary": "Выдать или снять «отладчика» админу: терминал в песочнице на 1/7/30 дней (владелец, код)",
+    "tags": [
+     "Люди, вход, приглашения"
+    ],
+    "operationId": "post_people_debug",
+    "x-access": {
+     "role": "owner",
+     "tags": [
+      "CONFIRM"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "on": {},
+         "slug": {},
+         "days": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "people": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/people/debug/log": {
+   "get": {
+    "summary": "Журнал действий админов-отладчиков (владелец)",
+    "tags": [
+     "Люди, вход, приглашения"
+    ],
+    "operationId": "get_people_debug_log",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "n",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "log": {},
+          "spaces": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/people/remove": {
    "post": {
     "summary": "Убрать человека",
@@ -13591,11 +13821,11 @@
         "type": "object",
         "properties": {
          "w": {},
+         "text": {},
+         "key": {},
          "cols": {},
          "rows": {},
-         "reset": {},
-         "key": {},
-         "text": {}
+         "reset": {}
         }
        }
       }
@@ -13647,11 +13877,11 @@
         "type": "object",
         "properties": {
          "w": {},
+         "text": {},
+         "key": {},
          "cols": {},
          "rows": {},
-         "reset": {},
-         "key": {},
-         "text": {}
+         "reset": {}
         }
        }
       }
@@ -13705,11 +13935,11 @@
         "type": "object",
         "properties": {
          "w": {},
+         "text": {},
+         "key": {},
          "cols": {},
          "rows": {},
-         "reset": {},
-         "key": {},
-         "text": {}
+         "reset": {}
         }
        }
       }

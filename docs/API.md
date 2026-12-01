@@ -2,7 +2,7 @@
 
 <!-- Файл собран генератором: python -m gas_pult.api_spec. Руками не править — правьте src/gas_pult/api_spec.py (описания) или webapp.py (маршруты) и перезапустите генератор. -->
 
-Путей: **309**, пар «путь + метод»: **323**. Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1).
+Путей: **314**, пар «путь + метод»: **328**. Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1).
 
 Все пути — под адресом панели, ответы — JSON (кроме отмеченных). Ошибка — `{"error": "…", "code": …}` с кодом HTTP: 401 — нужен вход, 403 — не хватает прав (`code`: `terms`, `space`, `focus_scope`, `confirm`, `cap`, `dev`, `budget`), 404 — нет метода, 409/410 — конфликт или ссылка погасла, 429 — лимит.
 
@@ -151,9 +151,9 @@
 | `/api/term/key` | POST | владелец | `CONFIRM` | Клавиша в окно терминала (Ctrl+C, Ctrl+D, Enter) | `id`, `key` | `ok` |
 | `/api/term/type` | POST | владелец | `CONFIRM` | Строка (в том числе пароль) в окно терминала; из Mini App — нет | `id`, `text` | `ok` |
 | `/api/tty` | GET | участник и выше | `TTY`, `SPACE_OK`, `cap:cap.dev_terminal` | Живой терминал: история окна страницами (задача 50) | `w`, `start`, `end`, `all`, `color` | `w`, `name`, `kind`, `path`, `login` |
-| `/api/tty/key` | POST | участник и выше | `CONFIRM`, `TTY`, `SPACE_OK`, `cap:cap.dev_terminal` | Живой терминал: клавиша | `w`, `cols`, `rows`, `reset`, `key`, `text` | `ok` |
-| `/api/tty/size` | POST | участник и выше | `TTY`, `SPACE_OK` | Живой терминал: размер окна | `w`, `cols`, `rows`, `reset`, `key`, `text` | `ok` |
-| `/api/tty/type` | POST | участник и выше | `CONFIRM`, `TTY`, `SPACE_OK`, `cap:cap.dev_terminal` | Живой терминал: текст в окно | `w`, `cols`, `rows`, `reset`, `key`, `text` | `ok` |
+| `/api/tty/key` | POST | участник и выше | `CONFIRM`, `TTY`, `SPACE_OK`, `cap:cap.dev_terminal` | Живой терминал: клавиша | `w`, `text`, `key`, `cols`, `rows`, `reset` | `ok` |
+| `/api/tty/size` | POST | участник и выше | `TTY`, `SPACE_OK` | Живой терминал: размер окна | `w`, `text`, `key`, `cols`, `rows`, `reset` | `ok` |
+| `/api/tty/type` | POST | участник и выше | `CONFIRM`, `TTY`, `SPACE_OK`, `cap:cap.dev_terminal` | Живой терминал: текст в окно | `w`, `text`, `key`, `cols`, `rows`, `reset` | `ok` |
 
 ## Задачи и брифинг
 
@@ -338,6 +338,8 @@
 | `/api/passkeys/remove` | POST | любой вошедший | `SPACE_OK`, `SLINK_NO` | Удалить ключ входа | `id` | `keys` |
 | `/api/people` | GET | владелец и админ | — | Люди и роли | — | `people` |
 | `/api/people/access` | POST | владелец и админ | — | Продлить доступ на N дней (0 — бессрочно) | `id`, `days` | `people` |
+| `/api/people/debug` | POST | владелец | `CONFIRM` | Выдать или снять «отладчика» админу: терминал в песочнице на 1/7/30 дней (владелец, код) | `id`, `on`, `slug`, `days` | `people` |
+| `/api/people/debug/log` | GET | владелец | — | Журнал действий админов-отладчиков (владелец) | `id`, `n` | `log`, `spaces` |
 | `/api/people/remove` | POST | владелец и админ | — | Убрать человека | `id` | `people` |
 | `/api/people/role` | POST | владелец и админ | — | Назначить роль | `id`, `role` | `people` |
 | `/api/persona` | GET | любой вошедший | `TERMS_FREE`, `SPACE_OK` | Вид панели и тумблеры возможностей — свои; потолок задаёт владелец | — | — |
@@ -454,5 +456,8 @@
 | `/api/codex` | GET | владелец | — | «Поставщики» → «OpenAI (Codex)»: установлен ли, вход по подписке, модели и убранные | — | `installed`, `login`, `models` |
 | `/api/codex/model` | POST | владелец | — | Убрать или вернуть модель Codex — только флаг | `hidden`, `id` | `ok` |
 | `/api/deadlines` | GET | владелец | — | «Подписки и балансы»: сроки из реестров, неделя Claude, расход за сутки — только чтение | — | — |
+| `/api/debug/shell/end` | POST | участник и выше | — | Закрыть вкладку терминала отладчика | `id` | `ok` |
+| `/api/debug/shell/new` | POST | участник и выше | `CONFIRM` | Новая вкладка терминала отладчика: оболочка пользователя песочницы | — | `id`, `name` |
+| `/api/debug/shells` | GET | любой вошедший | — | Вкладки терминала отладчика в его песочнице (админ с выдачей) | — | `tabs`, `space` |
 | `/api/demo/info` | GET | без входа | — | Демо без входа: есть ли ролик «Смотреть, 1 мин» (/media/demo.mp4) | — | — |
 | `/api/tracks` | GET | владелец | — | «Поручения»: что отправлено, кому и в каком состоянии — файл команды track, только чтение | — | — |
