@@ -4323,6 +4323,52 @@
     }
    }
   },
+  "/api/focus/forever": {
+   "post": {
+    "summary": "Ссылка на проект или чат — без срока (вкл/выкл; владелец)",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "post_focus_forever",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "on": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/focus/list": {
    "get": {
     "summary": "Действующие фокус-ссылки — без токенов",

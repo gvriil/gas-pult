@@ -6589,11 +6589,11 @@ function focusExp() {                               // «вход действу
   if (!FOCUS || !f?.exp) { if (!el.hidden) el.hidden = true; return; }
   const left = f.exp * 1000 - Date.now(), days = Math.max(0, Math.ceil(left / 864e5)), d = new Date(f.exp * 1000);
   const date = String(d.getDate()).padStart(2, "0") + "." + String(d.getMonth() + 1).padStart(2, "0");
-  const soon = left <= 2 * 864e5, n = days + " " + plural(days, ["день", "дня", "дней"]);
-  const text = FOCUS_DEMO() ? (days < 1 ? "Демо до сегодня" : `Демо до ${date}`)
+  const forever = !!f.forever, soon = !forever && left <= 2 * 864e5, n = days + " " + plural(days, ["день", "дня", "дней"]);
+  const text = forever ? "Вход без срока" : FOCUS_DEMO() ? (days < 1 ? "Демо до сегодня" : `Демо до ${date}`)
     : !soon ? `Вход действует до ${date} (через ${days} дн.)` : days < 1 ? `Вход истекает сегодня — попросите новую ссылку` : `Перезайти через ${n} — вход до ${date}`;
   const h = (FOCUS_PROJ() ? `<button type="button" data-fproj aria-label="Сессии проекта «${esc(f.name)}»">${ic("folder", "s16")}<b>${esc(f.name)}</b>${ic("chev", "s16")}</button>` : "")
-    + `<span title="Ссылка действует до ${esc(new Date(f.exp * 1000).toLocaleString("ru-RU"))}">${ic(soon ? "warn" : "lock", "s16")}${esc(text)}</span>`
+    + `<span title="${forever ? "Ссылка без срока — действует, пока владелец её не отозвал" : "Ссылка действует до " + esc(new Date(f.exp * 1000).toLocaleString("ru-RU"))}">${ic(soon ? "warn" : "lock", "s16")}${esc(text)}</span>`
     + (FOCUS_DEMO() ? "" : `<button type="button" data-fdev aria-label="Открыть этот чат на другом устройстве">${ic("qr", "s16")}<b>На другом устройстве</b></button>`);
   const cls = "focus-exp" + (soon ? " soon" : "");
   if (el.className !== cls) el.className = cls;
