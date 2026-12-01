@@ -514,6 +514,7 @@ class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, Spaces
                 "voices": [{"id": v, "label": catalog.label(v)} for v in voices], "voice": self.voice(voices),
                 "focus": {"id": rec["id"], "name": rec.get("name", ""), "w": rec["w"], "space": rec.get("space"),
                           "exp": rec.get("exp"), "proj": rec.get("proj"),     # proj — ссылка на проект (добавлено)
+                          "forever": bool(rec.get("forever")),                # «без срока»: срок не показываем
                           "browser": bool(rec.get("browser"))}}            # можно подключить свой браузер
 
     # ---------- расход (usage.py) ----------

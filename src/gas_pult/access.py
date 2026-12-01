@@ -266,3 +266,4 @@ V1_NEVER |= {CONSENT}
 OWNER_ONLY |= {"/api/people/debug", "/api/people/debug/log"}
 CONFIRM |= {"/api/people/debug", "/api/debug/shell/new"}
 DEBUG_PATHS = ("/api/debug/shells", "/api/debug/shell/new", "/api/debug/shell/end")
+OWNER_ONLY |= {"/api/focus/forever"}                    # «Без срока» у ссылки (01.12)

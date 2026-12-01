@@ -85,3 +85,27 @@ def test_open_syncs_manual_edits(tmp_path):
     f._save(d)
     f.open(b["token"], "", "iPhone")
     assert focus.Focus.chats(f._load()[b["id"]]) == {"hand"}
+
+
+def test_forever_is_explicit_and_extend_keeps_it(tmp_path):
+    f = focus.Focus(tmp_path / "focus.json")
+    a = mk(f)
+    r = f.set_forever(a["id"], True)
+    assert r["forever"] and r["exp"] > time.time() + 50 * 365 * 86400
+    assert f.listing()[0]["forever"] is True
+    assert f.extend(a["id"], 7)["exp"] == r["exp"]                 # «Продлить» не ломает
+    assert focus.Focus.live(f._load()[a["id"]])
+    r = f.set_forever(a["id"], False)                               # вернуть срок — 7 дней
+    assert not f._load()[a["id"]].get("forever") and abs(r["exp"] - (time.time() + focus.TTL)) < 5
+
+
+def test_forever_not_for_demo_and_revoked(tmp_path):
+    import pytest
+    f = focus.Focus(tmp_path / "focus.json")
+    demo = f.new(P, by=1, proj="p1", mode="demo")
+    with pytest.raises(ValueError):
+        f.set_forever(demo["id"], True)
+    a = mk(f)
+    f.revoke(a["id"])
+    with pytest.raises(LookupError):
+        f.set_forever(a["id"], True)

@@ -576,13 +576,34 @@ class Focus:
             self._save(d)
             return {"ok": True, "exp": rec["exp"]}
 
+    def set_forever(self, rid: str, on: bool, now: float | None = None) -> dict:
+        """«Без срока» (владелец 01.12: «у Алексея и Наташи не должно быть ограничений по времени»): явный режим ссылки
+        на проект или на чат, как у пространств (``forever``) — запись живёт, пока её не отозвали. «Продлить» его не
+        ломает. Выключить — срок снова 7 дней от сейчас. Демо, протокол и пространство — у них свои сроки."""
+        now = time.time() if now is None else now
+        with self._locked():
+            d = self._load()
+            rec = d.get(str(rid or ""))
+            if not rec or rec.get("state") != "active":
+                raise LookupError("ссылки нет или её отозвали")
+            if self.is_demo(rec) or rec.get("mode") in (SPACE, MEETING):
+                raise ValueError("у этой ссылки срок задаётся при выпуске")
+            if on:
+                rec["forever"], rec["exp"] = True, int(now + FOREVER)
+            else:
+                rec.pop("forever", None)
+                rec["exp"] = int(now + TTL)
+            self._save(d)
+            return {"ok": True, "forever": bool(on), "exp": rec["exp"]}
+
     def listing(self, expired: bool = False) -> list[dict]:
         """Действующие ссылки для «Настройки» → «Фокус-ссылки»: без токенов и секретов. ``expired`` — и истёкшие за
         ``EXPIRED_SHOW`` (не отозванные), с ``expired: True``: их можно продлить с той же историей."""
         now = time.time()
         out = [{"id": k, "name": v.get("name", ""), "w": v.get("w"), "space": v.get("space"), "proj": v.get("proj"),
                 "created": v.get("created"), "browser": bool(v.get("browser")), "auto_adopt": Focus.auto_adopt(v),
-                "exp": v.get("exp"), "opened": v.get("opened"), "device": v.get("device", ""),
+                "exp": v.get("exp"), "forever": bool(v.get("forever")), "opened": v.get("opened"),
+                "device": v.get("device", ""),
                 **({"mode": DEMO, "devices": len(v.get("devs") or {}), "opens": v.get("opens", 0)}
                    if v.get("mode") == DEMO else {}),
                 **({"mode": MEETING, "mt": v.get("mt"), "devices": len(v.get("devs") or {}), "opens": v.get("opens", 0)}

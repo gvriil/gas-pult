@@ -18,7 +18,7 @@ export async function open() {
     ...d.links.map((x) => x.mode === "space" ? spaceRow(x) : x.mode === "meeting" ? mtRow(x) : ({ label: (x.mode === "demo" ? "Демо · " : "") + (x.proj ? "Проект «" + x.name + "»" : x.name) + (x.space ? " · " + x.space : ""), icon: x.mode === "demo" ? "eye" : x.proj ? "folder" : "chat",
       sub: (x.mode === "demo" ? (x.devices ? `${x.devices} ${plural(x.devices, ["устройство", "устройства", "устройств"])} · последнее ${when(x.opened)}` : "ещё не открыта")
         : x.opened ? `открыта ${when(x.opened)} · ${x.device || "устройство"}` : "ещё не открыта")
-        + (x.expired ? ` · срок вышел ${when(x.exp)} — нажмите, чтобы продлить с той же историей` : ` · до ${when(x.exp)}`),
+        + (x.forever ? " · без срока" : x.expired ? ` · срок вышел ${when(x.exp)} — нажмите, чтобы продлить с той же историей` : ` · до ${when(x.exp)}`),
       run: () => card(x) }))].concat(add)
     : [{ info: true, icon: "qr", label: "Фокус-ссылок нет", sub: "выпустить — меню сессии → «Фокус-ссылка»" }, ...add]);
 }
@@ -54,8 +54,11 @@ function card(x) {
         .then(async () => { try { await api("/api/focus/auto", { id: x.id, on: !x.auto_adopt }); x.auto_adopt = !x.auto_adopt;
           toast(x.auto_adopt ? "Новые окна будут видны человеку" : "Новые окна скрыты от человека"); card(x); } catch (e) { toast(e.message, 5000); } }) }] : []),
     // «Продлить» (владелец 30.11): та же ссылка — у человека тот же адрес, все чаты и история; новую не выпускать
-    { sep: true }, { head: x.expired ? "Срок вышел — продлить с той же историей" : "Продлить: та же ссылка и вся история" },
-    ...[1, 7, 30].map((n) => ({ label: `Продлить на ${n} ${plural(n, ["день", "дня", "дней"])}`, icon: "refresh",
+    ...(!demo ? [{ sep: true }, { label: x.forever ? "Без срока — включено" : "Сделать без срока", icon: x.forever ? "check" : "wait", on: !!x.forever,
+      sub: x.forever ? "нажмите, чтобы вернуть срок 7 дней" : "ссылка не истечёт, пока вы её не отзовёте; чаты и история на месте",
+      run: async () => { try { await api("/api/focus/forever", { id: x.id, on: !x.forever }); toast(x.forever ? "Срок 7 дней" : "Ссылка без срока"); open(); } catch (e) { toast(e.message, 5000); } } }] : []),
+    ...(x.forever ? [] : [{ sep: true }, { head: x.expired ? "Срок вышел — продлить с той же историей" : "Продлить: та же ссылка и вся история" }]),
+    ...(x.forever ? [] : [1, 7, 30]).map((n) => ({ label: `Продлить на ${n} ${plural(n, ["день", "дня", "дней"])}`, icon: "refresh",
       sub: x.expired ? "человек откроет прежнюю ссылку и увидит все свои чаты" : "срок прибавится к текущему",
       run: async () => { try { const r = await api("/api/focus/extend", { id: x.id, days: n });
         toast("Продлено до " + when(r.exp)); open(); } catch (e) { toast(e.message, 5000); } } })),
