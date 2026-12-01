@@ -1,4 +1,4 @@
-"""Владелец 25.11: продукт — «Ладэя» / «Ladeya» (by Botsmith); «Гаврила» в том, что видит человек, не встречается.
+"""Владелец 25.11: продукт — «Лагода» / «Lagoda» (by Botsmith); «Гаврила» в том, что видит человек, не встречается.
 
 Проверяем всё, что уходит человеку: панель (web/: страницы, части, словари, «Что нового»), код сервера и бота (строки
 писем, уведомлений, сообщений), документы для клиентов и README. Исключения — ниже: прежнее имя хранит только
@@ -38,8 +38,8 @@ def test_old_name_nowhere_user_facing():
 
 
 def test_one_place_and_forms():
-    assert (brand.APP_NAME_RU, brand.APP_NAME_EN, brand.BY) == ("Ладэя", "Ladeya", "by Botsmith")
-    assert brand.FORMS["род"] == "Ладэи" and brand.FORMS["вин"] == "Ладэю" and brand.FORMS["твор"] == "Ладэей"
+    assert (brand.APP_NAME_RU, brand.APP_NAME_EN, brand.BY) == ("Лагода", "Lagoda", "by Botsmith")
+    assert brand.FORMS["род"] == "Лагоды" and brand.FORMS["вин"] == "Лагоду" and brand.FORMS["твор"] == "Лагодой"
     assert all(OLD.search(w) for w in brand.OLD)
 
 
@@ -47,7 +47,7 @@ OLD_E = re.compile(r"(?<![А-Яа-яЁё])Ладе(я|и|ю|е|ей)(?![А-Яа-
 
 
 def test_ladeya_with_e_nowhere_user_facing():
-    """Владелец 25.11: «Ладэя» — с «э». Прежнее написание через «е» не встречается в том, что видит человек.
+    """Владелец 25.11: «Лагода» — с «э». Прежнее написание через «е» не встречается в том, что видит человек.
     Исключения — те же (история, правила) и слово-обращение протоколов: распознавание речи пишет и так, и так."""
     bad = []
     for p in files():
@@ -61,8 +61,8 @@ def test_ladeya_with_e_nowhere_user_facing():
 
 
 def test_wordmark_red_e_only_as_mark():
-    assert brand.APP_NAME_RU == "Ладэя" and brand.FORMS["вин"] == "Ладэю" and brand.APP_NAME_EN == "Ladeya"
-    assert brand.wordmark() == brand.WORDMARK_RU and brand.wordmark("Ladeya") == brand.WORDMARK_EN
+    assert brand.APP_NAME_RU == "Лагода" and brand.FORMS["вин"] == "Лагоду" and brand.APP_NAME_EN == "Lagoda"
+    assert brand.wordmark() == brand.WORDMARK_RU and brand.wordmark("Lagoda") == brand.WORDMARK_EN
     assert brand.E_COLOR == {"light": "#E8421C", "dark": "#FF5A2D", "light_small": "#C2361A"}
 
 
@@ -73,20 +73,20 @@ def test_red_e_everywhere_in_ready_markup():
     page = brand.paint_html((ROOT / "src/gas_pult/web/index.html").read_text(encoding="utf-8"))
     text = re.sub(r"<(script|style|title|textarea)\b[^>]*>.*?</\1\s*>|<!--.*?-->|<[^>]*>", " ", page, flags=re.S | re.I)
     assert not brand.WORD.search(text), brand.WORD.search(text)
-    assert brand.paint_html("<p>Команда Ладэи и Ладэю</p><title>Ладэя</title>") == \
-        '<p>Команда Лад<span class="e">э</span>и и Лад<span class="e">э</span>ю</p><title>Ладэя</title>'
-    assert brand.paint_html('<meta content="Ладэя">') == '<meta content="Ладэя">'
-    assert brand.paint_html(brand.paint_html("<b>Ладэя</b>")) == '<b>Лад<span class="e">э</span>я</b>'   # не дважды
+    assert brand.paint_html("<p>Команда Лагоды и Лагоду</p><title>Лагода</title>") == \
+        '<p>Команда <span class="e">Л</span>агоды и <span class="e">Л</span>агоду</p><title>Лагода</title>'
+    assert brand.paint_html('<meta content="Лагода">') == '<meta content="Лагода">'
+    assert brand.paint_html(brand.paint_html("<b>Лагода</b>")) == '<b><span class="e">Л</span>агода</b>'   # не дважды
     look = (ROOT / "src/gas_pult/web/js/look.js").read_text(encoding="utf-8")
     assert "splitText" in look and "MutationObserver" in look        # новый текст в панели — окрашивается сам
 
 
 def test_wordmark_by_language_ru_c_en_b():
-    """Владелец 26.11: знак-название — антиква картинкой по языку: «ЛАДЭЯ» (красная «Э») и «LADEYA» (красная зеркальная
-    «E»); название — в aria-label. Одна разметка на сервере, в панели и на входе."""
-    ru, en = brand.wordmark("Ладэя"), brand.wordmark("Ladeya")
-    assert ru == brand.WORDMARK_RU and 'aria-label="Ладэя"' in ru and 'role="img"' in ru
-    assert en == brand.WORDMARK_EN and 'aria-label="Ladeya"' in en and brand.wordmark("Botsmith") == "Botsmith"
+    """Владелец 26.11: знак-название — антиква картинкой по языку: «ЛАГОДА» (красная «Л») и «LAGODA» (красная «L»);
+    название — в aria-label. Одна разметка на сервере, в панели и на входе."""
+    ru, en = brand.wordmark("Лагода"), brand.wordmark("Lagoda")
+    assert ru == brand.WORDMARK_RU and 'aria-label="Лагода"' in ru and 'role="img"' in ru
+    assert en == brand.WORDMARK_EN and 'aria-label="Lagoda"' in en and brand.wordmark("Botsmith") == "Botsmith"
     web = ROOT / "src/gas_pult/web"
     look = (web / "js/look.js").read_text(encoding="utf-8")
     assert brand.WORDMARK_RU in look and brand.WORDMARK_EN in look
@@ -95,3 +95,20 @@ def test_wordmark_by_language_ru_c_en_b():
     for lang in ("ru", "en"):
         for th in ("", "-dark"):
             assert f"/brand/wordmark-{lang}{th}.svg" in brand.ICONS and f"wordmark-{lang}{th}.svg" in look
+
+
+OLD_LADEYA = re.compile(r"(?<![А-Яа-яЁё])Ладэ(я|и|ю|е|ей)(?![А-Яа-яЁё])|(?<!Golos )\bLadeya\b")
+
+
+def test_ladeya_nowhere_user_facing():
+    """Владелец 27.11 и 30.11: «Ладэя / Ladeya» убираем везде — продукт «Лагода / Lagoda». Исключения: сам список старых имён
+    (brand.py), слово-обращение протоколов (распознавание речи) и внутренние ключи (имена файлов, «Golos Ladeya»)."""
+    bad = []
+    for p in files():
+        rel = p.relative_to(ROOT).as_posix()
+        if rel in SKIP or rel.startswith(SKIP_DIRS) or rel == "src/gas_pult/brand.py":
+            continue
+        for n, line in enumerate(p.read_text(encoding="utf-8", errors="ignore").splitlines(), 1):
+            if OLD_LADEYA.search(line) and not (rel == "src/gas_pult/meetings.py" and "WAKE" in line):
+                bad.append(f"{rel}:{n}: {line.strip()[:80]}")
+    assert not bad, "\n".join(bad[:20])

@@ -20,7 +20,7 @@ MARK = {"light": (BRAND / "ladeya-mark.svg").read_text(encoding="utf-8"),       
 SMALL = {"light": (BRAND / "ladeya-mark-small.svg").read_text(encoding="utf-8"),   # 16–32 px: 5 толстых струн
          "dark": (BRAND / "ladeya-mark-small-dark.svg").read_text(encoding="utf-8")}
 WORD = {t: (BRAND / f"wordmark-ru{'' if t == 'light' else '-dark'}.svg").read_text(encoding="utf-8")
-        for t in ("light", "dark")}                                                  # «ЛАДЭЯ», красная «Э»
+        for t in ("light", "dark")}                                                  # «ЛАГОДА», красная «Л»
 APP = (BRAND / "ladeya-app-icon.svg").read_text(encoding="utf-8")                # значок 512: тёмный фон
 THEMES = {"light": ("#F4F4F2", "#232326", "#5C5B55"), "dark": ("#0C0C0B", "#F4F4F2", "#9E9D96")}   # фон, знак, подпись
 # iPhone: CSS-ширина × высота × плотность (портрет) — экраны запуска apple-touch-startup-image
@@ -55,7 +55,7 @@ def main():
             pg.close()
             out.append(name)
 
-        bg, _fg, sub = THEMES["light"]                    # превью ссылки: арфа + «ЛАДЭЯ» + by Botsmith (26.11)
+        bg, _fg, sub = THEMES["light"]                    # превью ссылки: арфа + «ЛАГОДА» + by Botsmith (26.11)
         shot("og-1200x630.png", 1200, 630, page(1200, 630, bg, '<div style="display:flex;align-items:center;gap:48px">'
              + mark(300, "light") + f'<div>{word(118, "light")}<div style="font-size:36px;font-weight:500;color:{sub};'
              f'margin-top:18px;letter-spacing:.02em">{brand.APP_NAME_EN} {brand.BY}</div></div></div>'))
