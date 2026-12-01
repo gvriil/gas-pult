@@ -152,7 +152,8 @@ class People:
             old = d.get(str(int(uid))) or {}
             rec = {"role": role, "name": name[:60], "username": username[:40],
                    "added": old.get("added") or int(time.time())}
-            for k in ("terms", "country", "email", "tour", "prefs", "ui", "kind", "last", "access_until", "plan"):
+            for k in ("terms", "country", "email", "tour", "prefs", "ui", "kind", "last", "access_until", "plan",
+                      "debug"):
                 if old.get(k):                           # смена роли — не сброс
                     rec[k] = old[k]
             if until is not None:
@@ -218,6 +219,40 @@ class People:
             d[str(tg_uid)] = rec
             self._save(d)
         return rec
+
+    DEBUG_DAYS = (1, 7, 30)                       # на сколько дней можно выдать «отладчика»
+
+    def debug(self, uid) -> dict | None:
+        """«Отладчик» (владелец 01.12): админ, которому владелец открыл терминал в песочнице-пространстве ``slug`` на
+        срок. Живая выдача — {slug, until, at}; нет, истекла или человек уже не админ — None. Только админу и только
+        на пространство (отдельный пользователь Linux), не на сервер владельца."""
+        try:
+            p = self._get(int(uid)) or {}
+        except (TypeError, ValueError):
+            return None
+        d = p.get("debug")
+        if p.get("role") != "admin" or expired(p) or not isinstance(d, dict) or not d.get("slug"):
+            return None
+        return d if int(d.get("until") or 0) > time.time() else None
+
+    def set_debug(self, uid: int, slug: str | None, days: int = 30) -> dict | None:
+        """Выдать (``slug`` — пространство) или снять (``slug`` None) «отладчика». Только записи с ролью «админ»."""
+        uid = int(uid)
+        with self._locked():
+            d = self._load()
+            rec = d.get(str(uid))
+            if not rec or rec.get("role") != "admin":
+                raise ValueError("отладчик — только для роли «админ»: сначала назначьте её")
+            if not slug:
+                rec.pop("debug", None)
+                self._save(d)
+                return None
+            if int(days) not in self.DEBUG_DAYS:
+                raise ValueError("срок отладчика: " + ", ".join(str(x) for x in self.DEBUG_DAYS) + " дней")
+            rec["debug"] = {"slug": tenants.check_slug(slug), "at": int(time.time()),
+                            "until": int(time.time() + int(days) * 86400)}
+            self._save(d)
+            return rec["debug"]
 
     def tenant(self, uid) -> str | None:
         """Пространство тестировщика (``tenant`` в people.json) или None. Владельцу — никогда."""
