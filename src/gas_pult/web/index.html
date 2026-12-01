@@ -6747,12 +6747,32 @@ function renderProviders() {
   const rest = (meta?.profiles || []).filter((p) => p.id !== "claude" && !p.key);
   $("mcpForm").innerHTML = `<div class="panel"><p class="note" style="margin-top:0">${esc(T("st.note"))}</p>
       <button class="btn${stData.running ? " quiet" : ""}" id="stRun" ${stData.running ? "disabled" : ""}>${ic(stData.running ? "wait" : "refresh")}${esc(T(stData.running ? "st.running" : "st.run"))}</button></div>
-    ${list.map(stCard).join("")}${rest.map(stCard).join("")}`;
+    ${list.map(stCard).join("")}${meta?.role === "owner" ? '<div id="codexCard"></div>' : ""}${rest.map(stCard).join("")}`;
+  if (meta?.role === "owner") codexCard();
   clearTimeout(stTimer);
   if (stData.running) stTimer = setTimeout(async () => {
     if (view !== "mcpForm" || !$("stRun")) return;
     try { stData = await api("/api/selftest"); renderProviders(); } catch (e) { /* следующая попытка — при новом открытии */ }
   }, 3000);
+}
+// «OpenAI (Codex)» (владелец 30.11): Codex — участник работы пульта по подписке ChatGPT владельца. Вход — только
+// строкой «по подписке» (ключи не показываем); модели — «Убрать» и «Вернуть» флагом; данные Google — нет.
+async function codexCard() {
+  const box = $("codexCard"); if (!box) return;
+  let d; try { d = await api("/api/codex"); } catch (e) { box.innerHTML = ""; return; }
+  if (!d.installed) { box.innerHTML = ""; return; }
+  const on = d.models.filter((m) => !m.hidden), off = d.models.filter((m) => m.hidden);
+  const row = (m) => `<div class="chk"><span>${esc(m.id)}</span><button class="btn ghost sm" style="width:auto;margin-left:auto" data-cx="${esc(m.id)}" data-off="${m.hidden ? 0 : 1}">${m.hidden ? "Вернуть" : "Убрать"}</button></div>`;
+  box.innerHTML = `<div class="card stcard"><div class="row">${mono("OpenAI (Codex)", "openai")}<div class="ctext"><div class="name">OpenAI (Codex)</div>
+      <div class="meta">${d.login ? "Вход: по подписке ChatGPT — есть" : "Вход не выполнен: в терминале сервера — codex login"}</div></div></div>
+    <p class="note">Новый чат → агент «Codex». Только у вас: людям по ссылкам Codex не показывается — подписка личная.</p>
+    <p class="note">Данные Google: нет — OpenAI не в списке разрешённых для данных Google, окна Codex без Google Диска. Ваш Telegram — только по вашему разрешению.</p>
+    ${on.map(row).join("")}${off.length ? `<div class="section">Убранные — вернуть можно</div>${off.map(row).join("")}` : ""}</div>`;
+  box.onclick = async (e) => {
+    const b = e.target.closest("[data-cx]"); if (!b) return;
+    try { await api("/api/codex/model", { id: b.dataset.cx, hidden: b.dataset.off === "1" }); toast(b.dataset.off === "1" ? "Модель убрана — вернуть можно ниже" : "Модель возвращена"); codexCard(); }
+    catch (er) { toast(er.message, 4500); }
+  };
 }
 async function stRun(btn) {
   await busy(btn, T("st.running"), async () => {

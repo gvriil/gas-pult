@@ -568,6 +568,8 @@ class SessionsPart:
         base = name or (os.path.basename(path) if path != self.pult.home else "home")
         if profile in harness.JOURNAL_ONLY:              # Pi, OpenCode, Hermes: своя команда, свой журнал, метка
             h = harness.HARNESSES[profile]
+            if getattr(h, "OWNER_ONLY", False) and person is not None:   # Codex — подписка владельца, не делим
+                raise ValueError(f"{h.title} — только у владельца пульта")
             sid = (pi_journal.valid_sid(resume) or str(uuid.uuid4())) if profile == "pi" else resume   # у OC/Hermes id
             cmd = h.launch(sid, resume=bool(resume), path=path)             # + автопамять проекта папки
             wid = self.tmux.new_window(self.free_wname(base), path, cmd,

@@ -169,7 +169,7 @@ class ProjectsPart:
         return {"route": router.route(text, ready)}
 
     def project_session(self, pid: str, profile: str = "", person: int | None = None, uid=None,
-                        model: str = "", mcp_off: list | None = None, effort: str = "") -> dict:
+                        model: str = "", mcp_off: list | None = None, effort: str = "", guest: bool = False) -> dict:
         """«Новая сессия в проекте»: ещё одно окно в главной папке проекта, даже если там уже работает чат — у каждого
         свой журнал (``--session-id``). Поставщик и модель — по умолчанию проекта, если не выбраны."""
         p = self.project(pid)
@@ -177,6 +177,8 @@ class ProjectsPart:
         if not os.path.isdir(path):
             raise ValueError("папки проекта нет на сервере")
         profile = profile or p.get("profile") or ""
+        if guest and getattr(harness.HARNESSES.get(profile), "OWNER_ONLY", False):   # Codex по ссылке (30.11)
+            raise ValueError("этот агент — только у владельца пульта")
         if uid is not None:
             self.check(profile, uid)
         out = self.open_in(path, profile, person, uid, model=router.valid_model(model) or p.get("model") or "",

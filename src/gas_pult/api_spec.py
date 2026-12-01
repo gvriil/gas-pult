@@ -470,6 +470,8 @@ DESCR: dict[str, str | tuple[str, str, str]] = {
     "/api/tty/type": "Живой терминал: текст в окно",
     "/api/tty/key": "Живой терминал: клавиша",
     "/api/tty/size": "Живой терминал: размер окна",
+    "/api/codex": "«Поставщики» → «OpenAI (Codex)»: установлен ли, вход по подписке, модели и убранные",
+    "/api/codex/model": "Убрать или вернуть модель Codex — только флаг",
     "/api/shell/open": "«Терминал» рядом с «Ubuntu»: окно ubuntu-shell",
     "/api/shell/list": "Вкладки терминала: окна ubuntu-shell*, занята ли, скрыта ли",
     "/api/shell/new": "Новая вкладка терминала — своё окно tmux",

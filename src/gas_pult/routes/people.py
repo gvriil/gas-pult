@@ -333,7 +333,10 @@ def meta(self, q: dict):
     kind, role, uid = self.who()
     tu = self.terms_uid()
     cinfo = panel.country_info(tu)
-    return {**panel.meta(tu), "via": kind, "role": role, "uid": uid, "build": build,
+    m = panel.meta(tu)
+    if "agents" in m and (role != "owner" or kind == "focus"):   # Codex — подписка владельца (30.11): другим — нет
+        m = {**m, "agents": [a for a in m.get("agents") or [] if not a.get("owner_only")]}
+    return {**m, "via": kind, "role": role, "uid": uid, "build": build,
             "whatsnew": whatsnew[:1], "prefs": panel.prefs(tu, role), "ui": panel.ui(tu, role),
             "terms": {"version": terms.VERSION, "accepted": panel.people.accepted(tu)},
             "tty": bool(role) and self.dev_tty(),         # живой терминал (задача 50) — кнопка в панели

@@ -20,7 +20,7 @@ import shlex
 import shutil
 from pathlib import Path
 
-from gas_pult import agent_dbs, agent_memory, pi_journal, transcripts
+from gas_pult import agent_dbs, agent_memory, codex_journal, pi_journal, transcripts
 
 
 class Harness:
@@ -328,8 +328,85 @@ class Hermes(_DbAgent):
         return f" --resume {shlex.quote(sid)}" if sid else " -c"
 
 
-HARNESSES: dict[str, Harness] = {h.name: h for h in (ClaudeCode(), Pi(), OpenCode(), Hermes())}
-JOURNAL_ONLY = ("pi", "opencode", "hermes")         # статус и ответы — из журнала агента, не из экрана Claude Code
+class Codex(Harness):
+    """Codex (OpenAI, codex-cli; владелец 30.11 — участник работы пульта): ``codex`` в папке окна, вход — по подписке
+    ChatGPT самого владельца (пульт файл входа не читает). Журнал — ``~/.codex/sessions/…/rollout-*.jsonl``
+    (``codex_journal``); id сессии программа создаёт сама — журнал окна по id или самый свежий в папке окна.
+    «Продолжить» — ``codex resume <id>`` (или ``--last``). Только владельцу: подписка личная (``OWNER_ONLY``)."""
+
+    name, title, BIN = "codex", "Codex", "codex"
+    COUNTRY_AS = "openai"
+    OWNER_ONLY = True
+
+    def __init__(self, base: Path | None = None):
+        self.base = base
+
+    def binary(self) -> str:
+        for p in (os.environ.get("GAS_PULT_CODEX", ""), shutil.which(self.BIN) or "",
+                  str(Path.home() / ".local/bin" / self.BIN)):
+            if p and os.access(p, os.X_OK):
+                return p
+        return ""
+
+    def matches(self, argv):
+        return any(os.path.basename(a) == self.BIN for a in argv[:2])
+
+    def journal(self, path, home=None, sid=""):
+        return codex_journal.current(path, self.base, sid)
+
+    def history(self, path, limit=30, before=None, home=None, sid="", file=None):
+        return codex_journal.history(file or self.journal(path, home, sid), limit, before)
+
+    def _items(self, path, sid=""):
+        f = self.journal(path, sid=sid)
+        return codex_journal.parse(f) if f else ([], "")
+
+    def preview(self, path, home=None, sid=""):
+        items = self._items(path, sid)[0]
+        return transcripts._line(items[-1]["text"]) if items else ""
+
+    def last_model(self, path, home=None, sid=""):
+        return self._items(path, sid)[1]
+
+    def last_answer(self, path, home=None, sid=""):
+        return next((x["text"] for x in reversed(self._items(path, sid)[0]) if x["role"] == "assistant"), "")
+
+    def revision(self, path, home=None, sid=""):
+        f = self.journal(path, home, sid)
+        if not f:
+            return ""
+        st = f.stat()
+        return f"{f.stem[-8:]}-{st.st_size}-{st.st_mtime_ns}"
+
+    def status(self, f):
+        return codex_journal.status(f)
+
+    def usage(self, f):
+        model = codex_journal.parse(f)[1] if f else ""
+        return {"provider": "openai" if model else "", "model": model, "used": None}
+
+    def answers_at(self, f):
+        return codex_journal.answers_at(f)
+
+    def live_sid(self, pid):
+        return ""                                     # id виден только в журнале — по папке окна
+
+    def launch(self, sid: str, resume: bool = False, path: str = "") -> str:
+        b = self.binary()
+        if not b:
+            raise ValueError("Codex на сервере не установлен")
+        return shlex.quote(b) + (self.resume_args(sid) if resume else self.new_args(sid))
+
+    def new_args(self, sid):
+        return ""
+
+    def resume_args(self, sid):
+        sid = codex_journal.valid_sid(sid)
+        return f" resume {sid}" if sid else " resume --last"
+
+
+HARNESSES: dict[str, Harness] = {h.name: h for h in (ClaudeCode(), Pi(), OpenCode(), Hermes(), Codex())}
+JOURNAL_ONLY = ("pi", "opencode", "hermes", "codex")    # статус и ответы — из журнала агента, не из экрана Claude
 DEFAULT = "claude"
 
 
@@ -349,7 +426,8 @@ def available() -> list[dict]:
     for name in JOURNAL_ONLY:
         h = HARNESSES[name]
         if h.binary():
-            out.append({"id": name, "title": h.title, "model": getattr(h, "MODEL", "")})
+            out.append({"id": name, "title": h.title, "model": getattr(h, "MODEL", ""),
+                        **({"owner_only": True} if getattr(h, "OWNER_ONLY", False) else {})})
     return out
 
 
