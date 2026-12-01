@@ -744,6 +744,9 @@ function demoApi(path, body) {
     const xs = demoApi.h.filter((m) => m.i < +new URLSearchParams(path.split("?")[1]).get("before"));
     return Promise.resolve({ more: xs.length > 30, rev: demoRev(), items: xs.slice(-30) });
   }
+  if (key === "/api/codex") return Promise.resolve({ installed: true, login: "Logged in using ChatGPT",   // «OpenAI (Codex)» — пример
+    models: ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra"].map((id) => ({ id, hidden: (demoApi.cxh ||= new Set()).has(id) })) });
+  if (key === "/api/codex/model") { const h = (demoApi.cxh ||= new Set()); body.hidden === false ? h.delete(body.id) : h.add(body.id); return Promise.resolve({ ok: true }); }
   if (key.startsWith("/api/shell/")) return demoShell(key, body);   // вкладки терминала (терминал v2, часть 2)
   if (key.startsWith("/api/tty")) return demoTty(key, path, body);
   if (key === "/api/history") return Promise.resolve({ more: demoApi.h.length > 0, rev: demoRev(), items: demoApi.h.slice(-30), team: demoTeamMsgs(path),

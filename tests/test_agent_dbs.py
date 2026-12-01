@@ -83,4 +83,4 @@ def test_detect_and_safe_sid():
     assert harness.detect(["/usr/bin/python3", "/home/u/.local/bin/hermes"]).name == "hermes"
     assert harness.detect(["/home/u/.local/bin/opencode"]).name == "opencode"
     assert agent_dbs.valid_sid("x; rm -rf /") == "" and agent_dbs.valid_sid("ses_e329e5d7dffe4") == "ses_e329e5d7dffe4"
-    assert set(harness.JOURNAL_ONLY) == {"pi", "opencode", "hermes"}
+    assert set(harness.JOURNAL_ONLY) == {"pi", "opencode", "hermes", "codex"}

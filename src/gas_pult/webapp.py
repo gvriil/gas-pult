@@ -2195,6 +2195,8 @@ def handler(panel: Panel):
                 if sid not in focus.Focus.chats(rec) and not focus.Focus.whole_project(rec):
                     raise focus.Denied("этот чат начат не по этой ссылке")
             if path in ("/api/project/session", "/api/project/resume"):
+                if getattr(harness.HARNESSES.get(str(b.get("profile") or "")), "OWNER_ONLY", False):   # Codex — нет
+                    raise focus.Denied("этот агент — только у владельца пульта")
                 r = self.post(path)
                 if isinstance(r, dict):
                     panel.focus.add_chat(rec["id"], r.get("sid") or "")

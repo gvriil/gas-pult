@@ -351,7 +351,7 @@ def proj_server(s, monkeypatch):
         {"id": w["id"], "name": w["name"], "project": of.get(w["path"], "")} for w in wins.windows()])
     made = []
 
-    def project_session(pid, profile="", person=None, uid=None, model="", mcp_off=None, effort=""):
+    def project_session(pid, profile="", person=None, uid=None, model="", mcp_off=None, effort="", guest=False):
         wid = f"@{len(wins.w) + 1}"
         wins.w[wid] = {"id": wid, "name": "shop-2", "path": data["projects"][pid]["path"], "cmd": "claude"}
         made.append((pid, wid))

@@ -33,6 +33,26 @@ Claude Code доступно у каждого поставщика. Свере�
   когда сжимать, и не превышает окно модели
   ([code.claude.com/docs/en/model-config](https://code.claude.com/docs/en/model-config#correct-the-window-for-a-gateway-or-custom-model-id)).
 
+## Codex (OpenAI) — отдельный агент (владелец 30.11)
+
+Codex — не модель для Claude Code, а своя программа-агент (`codex`, codex-cli), как Pi, OpenCode и Hermes
+(`harness.py`). Новый чат → агент «Codex»: окно tmux в папке проекта, лента, статус и ответы в Telegram — из его
+журнала `~/.codex/sessions/…/rollout-*.jsonl` (`codex_journal.py`). «Продолжить» — `codex resume <id>`.
+
+- **Вход** — по подписке ChatGPT владельца (`codex login`). Пульт показывает только строку `codex login status`;
+  файл входа `~/.codex/auth.json` не открывает. Условия OpenAI проверены 30.11 по первоисточникам
+  ([help.openai.com/en/articles/11369540](https://help.openai.com/en/articles/11369540),
+  [learn.chatgpt.com/docs/auth](https://learn.chatgpt.com/docs/auth)): запрета на вход по подписке на своём сервере нет;
+  для автоматизации OpenAI рекомендует ключ API; файл входа — как пароль, никому не передавать.
+- **Только владельцу.** Подписка личная — не делим: Codex не показывается участникам и людям по фокус-ссылкам,
+  открыть его окно они не могут (`OWNER_ONLY`). Свой Codex человек подключит своей подпиской — отдельным шагом.
+- **Модели** — из `~/.codex/models_cache.json` (его пишет сам Codex). «Поставщики» → «OpenAI (Codex)»: «Убрать» и
+  «Вернуть» — флаг `codex_hidden` в состоянии пульта, ничего не удаляется.
+- **Данные Google — нет.** OpenAI не в списке разрешённых для данных Google: окна Codex без Google Диска. Запрет пока
+  правилами (AGENTS.md, нет google-drive в MCP Codex) — песочница Codex ограничивает запись, а не чтение; отдельный
+  пользователь Linux без доступа к `~/drive` — следующим шагом, по «да» владельца.
+- **Telegram владельца** — только по его разрешению.
+
 ## Окно контекста и сжатие
 
 | Поставщик | Окно по документации | Ответ до | Сжимаем на (`CLAUDE_CODE_AUTO_COMPACT_WINDOW`) |

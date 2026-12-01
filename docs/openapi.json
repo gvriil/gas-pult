@@ -2010,6 +2010,93 @@
     }
    }
   },
+  "/api/codex": {
+   "get": {
+    "summary": "«Поставщики» → «OpenAI (Codex)»: установлен ли, вход по подписке, модели и убранные",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_codex",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "installed": {},
+          "login": {},
+          "models": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/codex/model": {
+   "post": {
+    "summary": "Убрать или вернуть модель Codex — только флаг",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_codex_model",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "hidden": {},
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/command": {
    "post": {
     "summary": "Выполнить команду из списка `/api/cmds` по номеру",
