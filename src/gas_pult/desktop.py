@@ -105,6 +105,50 @@ def link_pref_set(data: Path, host: str, where: str | None) -> dict:
     return d
 
 
+# Вкладки терминала (терминал v2, часть 2; владелец 30.11): каждая вкладка — своё окно tmux «ubuntu-shell»,
+# «ubuntu-shell-2», … — Codex или долгая команда в одной не мешает другим. Скрыть вкладку — флаг в состоянии пульта
+# (окно работает дальше, правило 25.11 «ничего не пропадает»); «Завершить» — закрыть окно, только окна терминала.
+SHELL_RE = re.compile(rf"^{SHELL_WINDOW}(?:-(\d+))?$")
+IDLE_CMDS = {"bash", "-bash", "zsh", "-zsh", "sh", "fish"}
+
+
+def shell_num(name: str) -> int:
+    m = SHELL_RE.match(name or "")
+    return 0 if not m else int(m.group(1) or 1)
+
+
+def shell_list(tmux, hidden=()) -> list[dict]:
+    """Вкладки терминала по порядку: id окна, имя, номер, занята ли (в окне не оболочка, а программа), скрыта ли."""
+    hid = set(hidden or ())
+    out = [{"id": w["id"], "name": w["name"], "n": shell_num(w["name"]), "cmd": w.get("cmd", ""),
+            "busy": (w.get("cmd") or "") not in IDLE_CMDS, "hidden": w["id"] in hid}
+           for w in tmux.windows() if shell_num(w.get("name", ""))]
+    return sorted(out, key=lambda x: x["n"])
+
+
+def shell_new(tmux) -> str:
+    """Новая вкладка: окно «ubuntu-shell-N» со следующим свободным номером, bash в домашней папке. id окна."""
+    used = {shell_num(w.get("name", "")) for w in tmux.windows()}
+    n = next(i for i in range(1, 1000) if i not in used)
+    name = SHELL_WINDOW if n == 1 else f"{SHELL_WINDOW}-{n}"
+    if hasattr(tmux, "ensure_session"):
+        tmux.ensure_session()
+    out = tmux.run("new-window", "-d", "-P", "-F", "#{window_id}", "-t", f"{tmux.session}:", "-n", name,
+                   "-c", str(Path.home()), "bash -l")
+    if not out.strip():
+        raise RuntimeError("tmux не открыл окно терминала")
+    return out.split()[0]
+
+
+def shell_end(tmux, wid: str) -> bool:
+    """«Завершить вкладку» — закрыть окно tmux. Только окна терминала: окна сессий так не закрываются."""
+    w = next((x for x in tmux.windows() if x.get("id") == wid), None)
+    if not w or not shell_num(w.get("name", "")):
+        raise LookupError("это не вкладка терминала")
+    tmux.run("kill-window", "-t", wid)
+    return True
+
+
 def shell_window(tmux) -> str:
     """Окно ``ubuntu-shell`` (bash в домашней папке) — есть, вернуть; нет — открыть в фоне. id окна."""
     w = next((x for x in tmux.windows() if x.get("name") == SHELL_WINDOW), None)

@@ -64,6 +64,7 @@ SELFTEST = "/api/selftest"               # автотест поставщико
 OWNER_ONLY |= {SELFTEST}
 # Ссылки и терминал (владелец 17.11): вкладка в Chrome рабочего стола, выбор «где открыть» по сайту, окно ubuntu-shell
 OWNER_ONLY |= {"/api/desktop/url", "/api/links/prefs", "/api/shell/open"}
+OWNER_ONLY |= {"/api/shell/list", "/api/shell/new", "/api/shell/hide", "/api/shell/end"}   # вкладки терминала
 OWNER_ONLY |= {"/api/calendars/keys", "/api/calendars/key", "/api/calendars/key/remove"}   # секреты календарей
 # Мессенджеры «как пользователь» (messengers/, 22.11): сессии и переписка владельца — только ему; пространства — позже
 MESSENGERS = ("/api/messengers", *(f"/api/messengers/{x}" for x in ("consent", "off", "tg/login", "tg/code",
@@ -73,7 +74,7 @@ OWNER_ONLY |= {"/api/project/update"}               # название и арх
 # Брифинг первого лица (GAS-18, brief.py): почта и календарь владельца — только ему
 BRIEF = ("/api/brief", "/api/brief/prefs", "/api/brief/act")
 OWNER_ONLY |= set(BRIEF)
-CONFIRM |= {"/api/desktop/url", "/api/shell/open"}
+CONFIRM |= {"/api/desktop/url", "/api/shell/open", "/api/shell/new", "/api/shell/end"}
 # Мобильный вид сайтов в «Браузере» (deskmobile.py, 21.11): как сам стол — только владельцу и после кода
 OWNER_ONLY |= {"/api/desktop/mobile"}
 CONFIRM |= {"/api/desktop/mobile"}

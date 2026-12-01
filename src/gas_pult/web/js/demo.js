@@ -175,6 +175,22 @@ function demoUi(body) {
 
 // ---------- демо-данные (?demo): только для показа и скриншотов, сервер не трогается ----------
 // живой терминал в демо (задача 50): история окна в 1500 строк, экран — 20 нижних; ввод дописывается в строку ❯
+// Вкладки терминала в демо: две — свободная и занятая Codex; «+», скрыть и завершить работают на месте
+const DEMO_SHELLS = [{ id: "@s1", name: "ubuntu-shell", n: 1, cmd: "bash", busy: false, hidden: false },
+  { id: "@s2", name: "ubuntu-shell-2", n: 2, cmd: "codex", busy: true, hidden: false }];
+function demoShell(key, body) {
+  if (key === "/api/shell/list") return Promise.resolve({ tabs: DEMO_SHELLS.map((x) => ({ ...x })) });
+  if (key === "/api/shell/open") return Promise.resolve({ id: "@s1", name: "ubuntu-shell" });
+  if (key === "/api/shell/new") {
+    const n = Math.max(...DEMO_SHELLS.map((x) => x.n)) + 1, id = "@s" + n;
+    DEMO_SHELLS.push({ id, name: "ubuntu-shell-" + n, n, cmd: "bash", busy: false, hidden: false });
+    return Promise.resolve({ id });
+  }
+  const t = DEMO_SHELLS.find((x) => x.id === body?.id);
+  if (key === "/api/shell/hide" && t) t.hidden = body.on !== false;
+  if (key === "/api/shell/end" && t) DEMO_SHELLS.splice(DEMO_SHELLS.indexOf(t), 1);
+  return Promise.resolve({ ok: true });
+}
 function demoTty(key, path, body) {
   const t = demoApi.tty ||= { buf: "", rows: Array.from({ length: 1480 }, (_, k) => k % 97 === 0 ? `❯ прогон тестов, круг ${k / 97 + 1}`
     : k % 13 === 0 ? `● Bash(npm test -- --grep rooms) · ${k} мс` : k === 700 ? "  токен из .env: [скрыт: токен GitHub]" : `  PASS  tests/rooms/case-${k}.test.ts (${(k * 7) % 900 + 40} мс)`) };
@@ -192,8 +208,8 @@ function demoTty(key, path, body) {
   if (e != null) { hi = Math.min(+e, total); lo = q.get("all") ? 0 : Math.max(0, hi - 500); } else if (q.get("all")) lo = 0; else if (s != null) lo = Math.min(+s, total);
   const w = q.get("w");
   return Promise.resolve({ alive: true, lines: all.slice(lo, hi), cut: Math.max(0, Math.min(hi, hs) - lo), start: lo, end: hi, total, floor: 0, history: hs,
-    limit: 50000, height: H, since: 0, w, cx: 2 + t.buf.length, cy: H - 1, width: 80, cursor: true, name: w === "@9" ? "gp-term" : (demoApi.names?.[w] || { "@1": "tgi-0904", "@2": "icon-1146", "@3": "gas-pult", "@4": "digest-0716", "@5": "shop-bot" }[w] || w),
-    kind: w === "@9" ? "term" : w === "@5" ? "stopped" : "session", path: "/home/u/projects/demo" });
+    limit: 50000, height: H, since: 0, w, cx: 2 + t.buf.length, cy: H - 1, width: 80, cursor: true, name: w === "@9" ? "gp-term" : DEMO_SHELLS.find((x) => x.id === w)?.name || (demoApi.names?.[w] || { "@1": "tgi-0904", "@2": "icon-1146", "@3": "gas-pult", "@4": "digest-0716", "@5": "shop-bot" }[w] || w),
+    kind: w === "@9" ? "term" : DEMO_SHELLS.some((x) => x.id === w) ? "shell" : w === "@5" ? "stopped" : "session", path: "/home/u/projects/demo" });
 }
 // Демо «Проектов»: проекты — папки сессий демо и ещё два без окон; завершённые чаты — с поиском и «Продолжить».
 function demoTitle(id) {                              // простой режим на английском — без русских слов и в демо-данных
@@ -728,6 +744,7 @@ function demoApi(path, body) {
     const xs = demoApi.h.filter((m) => m.i < +new URLSearchParams(path.split("?")[1]).get("before"));
     return Promise.resolve({ more: xs.length > 30, rev: demoRev(), items: xs.slice(-30) });
   }
+  if (key.startsWith("/api/shell/")) return demoShell(key, body);   // вкладки терминала (терминал v2, часть 2)
   if (key.startsWith("/api/tty")) return demoTty(key, path, body);
   if (key === "/api/history") return Promise.resolve({ more: demoApi.h.length > 0, rev: demoRev(), items: demoApi.h.slice(-30), team: demoTeamMsgs(path),
     ...(new URLSearchParams(path.split("?")[1]).get("rev") === demoRev() ? { same: true } : {}) });
