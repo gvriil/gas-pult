@@ -247,6 +247,7 @@ from gas_pult.voice import catalog
 
 PART_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")   # имя части интерфейса: web/js/<имя>.js
 PART_PATH = re.compile(r"/js/([a-z0-9][a-z0-9-]{0,40})\.js")
+LOCAL_FONT = re.compile(r"/local-fonts/([A-Za-z0-9][A-Za-z0-9_-]{0,60}\.(?:css|woff2?|ttf|otf))")
 POP_PATH = re.compile(r"^/w/(terminal|chat|browser)(/[^/]{1,80})?/?$")   # /w/<панель>/<окно> — вынос в окно
 BRIDGE_MAX = 16 << 20                      # сообщение моста: base64 снимка экрана или страницы
 BRIDGE_IDLE = 120                          # с без единого кадра от моста — связь мертва (сон Мака, обрыв сети)
@@ -1649,6 +1650,15 @@ def handler(panel: Panel):
             if url.path in icons:                        # значок вкладки и экрана «Домой» — без входа, кэш на сутки
                 body, ctype = icons[url.path]
                 return self.reply(200, body, ctype, headers={"Cache-Control": "public, max-age=86400"})
+            if (m := LOCAL_FONT.fullmatch(url.path)):   # шрифты бренда для предпросмотра: файлы кладёт владелец
+                f = Path(panel.cfg.data) / "local-fonts" / m.group(1)      # в образ и в git не входят (лицензии)
+                try:
+                    body = f.read_bytes()
+                except OSError:
+                    return self.reply(404, b"", "text/plain")
+                ctype = {"css": "text/css; charset=utf-8", "woff2": "font/woff2", "woff": "font/woff",
+                         "ttf": "font/ttf", "otf": "font/otf"}[f.suffix[1:].lower()]
+                return self.reply(200, body, ctype, headers={"Cache-Control": "no-cache"})
             if url.path == "/manifest.webmanifest":     # экран «Домой» и пуш на iPhone (brand.py) — без входа
                 body = manifest_focus if url.query == "focus" else manifest     # фокус: значок открывает фокус
                 return self.reply(200, body, "application/manifest+json; charset=utf-8")

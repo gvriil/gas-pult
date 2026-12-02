@@ -63,8 +63,8 @@ ICONS = {"/brand/gavrila-mark.svg": ("gavrila-mark.svg", "image/svg+xml"),   # �
          "/brand/ladeya-mark.svg": ("ladeya-mark.svg", "image/svg+xml"),     # знак-арфа в панели: светлая тема
          "/brand/ladeya-mark-dark.svg": ("ladeya-mark-dark.svg", "image/svg+xml"),   # тёмная тема
          **{f"/brand/{n}.svg": (f"{n}.svg", "image/svg+xml") for n in (       # 16–32 px и знак-название (26.11)
-             "ladeya-mark-small", "ladeya-mark-small-dark", "wordmark-ru", "wordmark-ru-dark", "wordmark-en",
-             "wordmark-en-dark")},
+             "ladeya-mark-small", "ladeya-mark-small-dark", "ladeya-mark-micro", "ladeya-mark-micro-dark",
+             "wordmark-ru", "wordmark-ru-dark", "wordmark-en", "wordmark-en-dark")},
          "/favicon.svg": ("favicon.svg", "image/svg+xml"), "/favicon-32.png": ("favicon-32.png", "image/png"),
          "/favicon-32-dark.png": ("favicon-32-dark.png", "image/png"),
          "/apple-touch-icon.png": ("apple-touch-180.png", "image/png"),
