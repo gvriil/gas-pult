@@ -362,11 +362,12 @@ def test_bridge_switches_browser_when_extension_appears(server, tmp_path):
 def test_pick_browser_by_platform(os_name, edge_dir):
     """Тот же выбор браузера, что в живом тесте выше, но без файлов и без установленного Edge: расширение «лежит»
     только в профиле Edge — мост выбирает Edge; нигде нет — Chrome. Не зависит от раннера (Linux, macOS, Windows)."""
-    js = ("import {pickBrowser} from %r; const out = [];"
+    tail = edge_dir.split("/", 2)[-1]
+    js = (f"import {{pickBrowser}} from {BRIDGE.as_uri()!r}; const out = [];"
           "const only = (d) => (dir) => dir.replace(/\\\\/g, '/').endsWith(d);"
-          "out.push(pickBrowser({}, %r, {}, only(%r)).name);"
-          "out.push(pickBrowser({}, %r, {}, () => false).name);"
-          "console.log(JSON.stringify(out));") % (BRIDGE.as_uri(), os_name, edge_dir.split("/", 2)[-1], os_name)
+          f"out.push(pickBrowser({{}}, {os_name!r}, {{}}, only({tail!r})).name);"
+          f"out.push(pickBrowser({{}}, {os_name!r}, {{}}, () => false).name);"
+          "console.log(JSON.stringify(out));")
     r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30,
                        env={**os.environ, "HOME": "/h", "LOCALAPPDATA": "/la"})
     assert r.returncode == 0, r.stderr
