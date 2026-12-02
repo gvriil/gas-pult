@@ -210,7 +210,7 @@
  "set.answers.msg": "From now on, please reply in English.",
  "set.reload": "Refresh the screen",
  "set.logout": "Sign out on this device",
- "login.brand": "Ladeya",
+ "login.brand": "Lagoda",
  "login.sub": "sign in with Telegram",
  "login.title": "Sign in",
  "login.note": "No password needed: confirm the sign-in in your Telegram. No access yet? The bot will ask the space admin.",
@@ -519,11 +519,11 @@
  "s.conn.mail.owner": "Connect email in the full mode: Settings → “Connect email or messenger”.",
  "s.conn.admin": "Email and messengers are connected by the space administrator. Tap — they will get your request.",
  "s.conn.ask": "Ask the administrator",
- "s.conn.ask.text": "Please connect my email or messenger to Ladeya.",
+ "s.conn.ask.text": "Please connect my email or messenger to Lagoda.",
  "s.conn.asked": "Request sent to the administrator",
  "theme.to.light": "Light theme",
  "help.tour": "Show the tour",
  "tour.offer.title": "Want a quick look around?",
- "tour.offer.text": "One minute, five steps. The last one shows how to add Ladeya to your Home Screen.",
+ "tour.offer.text": "One minute, five steps. The last one shows how to add Lagoda to your Home Screen.",
  "tour.offer.no": "Not now"
 }

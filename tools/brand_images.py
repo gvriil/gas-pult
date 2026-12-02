@@ -20,7 +20,9 @@ MARK = {"light": (BRAND / "ladeya-mark.svg").read_text(encoding="utf-8"),       
 SMALL = {"light": (BRAND / "ladeya-mark-small.svg").read_text(encoding="utf-8"),   # 16–32 px: 5 толстых струн
          "dark": (BRAND / "ladeya-mark-small-dark.svg").read_text(encoding="utf-8")}
 WORD = {t: (BRAND / f"wordmark-ru{'' if t == 'light' else '-dark'}.svg").read_text(encoding="utf-8")
-        for t in ("light", "dark")}                                                  # «ЛАДЭЯ», красная «Э»
+        for t in ("light", "dark")}                                                  # «ЛАГОДА», красная «Л»
+MICRO = {"light": (BRAND / "ladeya-mark-micro.svg").read_text(encoding="utf-8"),      # 16–32 px: 3 струны (v7b)
+         "dark": (BRAND / "ladeya-mark-micro-dark.svg").read_text(encoding="utf-8")}
 APP = (BRAND / "ladeya-app-icon.svg").read_text(encoding="utf-8")                # значок 512: тёмный фон
 THEMES = {"light": ("#F4F4F2", "#232326", "#5C5B55"), "dark": ("#0C0C0B", "#F4F4F2", "#9E9D96")}   # фон, знак, подпись
 # iPhone: CSS-ширина × высота × плотность (портрет) — экраны запуска apple-touch-startup-image
@@ -55,7 +57,7 @@ def main():
             pg.close()
             out.append(name)
 
-        bg, _fg, sub = THEMES["light"]                    # превью ссылки: арфа + «ЛАДЭЯ» + by Botsmith (26.11)
+        bg, _fg, sub = THEMES["light"]                    # превью ссылки: арфа + «ЛАГОДА» + by Botsmith (26.11)
         shot("og-1200x630.png", 1200, 630, page(1200, 630, bg, '<div style="display:flex;align-items:center;gap:48px">'
              + mark(300, "light") + f'<div>{word(118, "light")}<div style="font-size:36px;font-weight:500;color:{sub};'
              f'margin-top:18px;letter-spacing:.02em">{brand.APP_NAME_EN} {brand.BY}</div></div></div>'))
@@ -63,7 +65,7 @@ def main():
             shot(name, size, size, page(size, size, bg, mark(size, src=APP)))   # значок приложения целиком
         for t in THEMES:                                 # вкладка: прозрачный фон, упрощённый знак во всю высоту
             shot("favicon-32.png" if t == "light" else "favicon-32-dark.png", 32, 32,
-                 page(32, 32, "transparent", mark(32, src=SMALL[t])), clear=True)
+                 page(32, 32, "transparent", mark(32, src=MICRO[t])), clear=True)
         shot("icon-maskable-512.png", 512, 512, page(512, 512, bg, mark(290, "light")))   # безопасная зона — круг 80 %
         for t, (bg, _fg, _) in THEMES.items():            # экраны запуска iOS: знак по центру, название под ним
             for w, h, s in IPHONES:

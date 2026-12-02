@@ -1,4 +1,4 @@
-// Экран входа «Ладэя» (владелец 25.11 через штаб: «уровня лучших студий», «магия, но сдержанно»; основа — эталон Gemini,
+// Экран входа «Лагода» (владелец 25.11 через штаб: «уровня лучших студий», «магия, но сдержанно»; основа — эталон Gemini,
 // фон — 13 струн знака-арфы за матовым стеклом, 26.11). Только экран входа: класс body.lg-look живёт, пока #login виден.
 // Палитра знака: графит #111111, тёплый белый #F4F4F2, акцент #E8421C (на тёмном #FF5A2D); синего нет.
 // Движение — только transform: красная струна один раз «встаёт на место», дальше едва заметный дрейф 36 с;
@@ -101,8 +101,8 @@ function build() {
   const panel = document.querySelector("#login > .panel");
   if (!panel || panel.querySelector(".lg-top")) return;
   const top = document.createElement("div"); top.className = "lg-top";
-  const nm = brandName(), word = nm === "Ладэя" ? '<span class="wm wm-ru" role="img" aria-label="Ладэя"></span>'   // по языку (26.11)
-    : nm === "Ladeya" ? '<span class="wm wm-en" role="img" aria-label="Ladeya"></span>' : esc(nm);
+  const nm = brandName(), word = nm === "Лагода" ? '<span class="wm wm-ru" role="img" aria-label="Лагода"></span>'   // по языку (26.11)
+    : nm === "Lagoda" ? '<span class="wm wm-en" role="img" aria-label="Lagoda"></span>' : esc(nm);
   top.innerHTML = `<div class="lg-brand">${MARK}<span>${word}</span></div><div class="lg-ctrl"></div>`;
   const ctrl = top.querySelector(".lg-ctrl"), lang = $("loginLang");
   if (lang) ctrl.append(lang);                              // тот же переключатель языка — переносим, обработчики на месте
