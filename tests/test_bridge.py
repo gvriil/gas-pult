@@ -317,6 +317,9 @@ EXT_MCP = textwrap.dedent("""
 
 
 @pytest.mark.skipif(not node_ok(), reason="нужен Node 22+")
+@pytest.mark.skipif(sys.platform != "linux", reason="папка профиля Edge задана для Linux (~/.config/microsoft-edge); "
+                    "на macOS мост берёт Edge только если стоит /Applications/Microsoft Edge.app — на раннере его нет "
+                    "(KeyError 'result' в CI 01.12). Выбор браузера на всех системах — test_pick_browser_by_platform")
 def test_bridge_switches_browser_when_extension_appears(server, tmp_path):
     """30.11, клиент с Edge: расширение поставили после старта моста. Ответ «Extension not found» — мост заново выбирает
     браузер, перезапускает MCP (с тем же рукопожатием) и повторяет вызов; агент получает ответ, а не ошибку."""
@@ -351,6 +354,24 @@ def test_bridge_switches_browser_when_extension_appears(server, tmp_path):
     finally:
         proc.terminate()
         proc.wait(5)
+
+
+@pytest.mark.skipif(not node_ok(), reason="нужен Node 22+")
+@pytest.mark.parametrize("os_name,edge_dir", [("linux", "/h/.config/microsoft-edge"),
+                                             ("win32", "/la/Microsoft/Edge/User Data")])
+def test_pick_browser_by_platform(os_name, edge_dir):
+    """Тот же выбор браузера, что в живом тесте выше, но без файлов и без установленного Edge: расширение «лежит»
+    только в профиле Edge — мост выбирает Edge; нигде нет — Chrome. Не зависит от раннера (Linux, macOS, Windows)."""
+    tail = edge_dir.split("/", 2)[-1]
+    js = (f"import {{pickBrowser}} from {BRIDGE.as_uri()!r}; const out = [];"
+          "const only = (d) => (dir) => dir.replace(/\\\\/g, '/').endsWith(d);"
+          f"out.push(pickBrowser({{}}, {os_name!r}, {{}}, only({tail!r})).name);"
+          f"out.push(pickBrowser({{}}, {os_name!r}, {{}}, () => false).name);"
+          "console.log(JSON.stringify(out));")
+    r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30,
+                       env={**os.environ, "HOME": "/h", "LOCALAPPDATA": "/la"})
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == ["edge", "chrome"]
 
 
 def bridge_ext_id() -> str:
