@@ -9,16 +9,16 @@ const NAMES = {
   read: "5. Прочитать буфер (кнопка «Вставить»)",
   paste: "Вставка долгим нажатием в поле",
 };
-const net = () => fetch("/js/clipdiag.js?t=" + Date.now(), { cache: "no-store" }).then(() => "Ладэя: проверка после сети " + new Date().toLocaleTimeString());
+const net = () => fetch("/js/clipdiag.js?t=" + Date.now(), { cache: "no-store" }).then(() => "Лагода: проверка после сети " + new Date().toLocaleTimeString());
 const why = (e) => "нет: " + (e?.name || "") + (e?.message ? " — " + e.message : "");
 
 const TESTS = {
-  now: () => navigator.clipboard.writeText("Ладэя: проверка сразу").then(() => "да"),
+  now: () => navigator.clipboard.writeText("Лагода: проверка сразу").then(() => "да"),
   later: () => navigator.clipboard.write([new ClipboardItem({ "text/plain": net().then((t) => new Blob([t], { type: "text/plain" })) })]).then(() => "да"),
   old: async () => { const t = await net(); await navigator.clipboard.writeText(t); return "да"; },
   range: () => {
     const s = document.createElement("span");
-    s.textContent = "Ладэя: запасной путь"; s.contentEditable = "true";
+    s.textContent = "Лагода: запасной путь"; s.contentEditable = "true";
     s.style.cssText = "position:fixed;top:0;left:0;opacity:0;white-space:pre;-webkit-user-select:text;user-select:text";
     document.body.append(s);
     const r = document.createRange(); r.selectNodeContents(s); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
