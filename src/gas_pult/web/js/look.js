@@ -39,7 +39,10 @@ body.lk-intro #home .card:nth-of-type(4) { animation-delay: 120ms; } body.lk-int
    (в образ и в git они не входят — лицензия на распространение не подтверждена), весь текст интерфейса — «Brand Text»
    (Boita); знак-название — живым текстом «Brand Mark» (Изборск), когда файл появится. Нет файлов — Golos, как раньше.
    Имена и начертания задаёт local-fonts/brand.css */
-html.bf-local body { font-family: "Brand Text", "Golos Ladeya", system-ui, sans-serif; }
+html.bf-ui body { font-family: "Brand Text", "Golos Ladeya", system-ui, sans-serif; }       /* весь интерфейс */
+/* только заголовки и меню (текст чатов, поля ввода, ответы агента — Golos): ?brandfont=headings */
+html.bf-head :is(h1, h2, h3, .serif, #title, .nav-h, .sheet > button > span:first-of-type, .seg button, button.chip, .card .name, .tabs button) {
+  font-family: "Brand Text", "Golos Ladeya", system-ui, sans-serif; }
 html.bf-local .wm { background: none !important; height: auto; aspect-ratio: auto; font-family: "Brand Mark", "Brand Text", serif;
   font-weight: 400; text-transform: uppercase; letter-spacing: .05em; line-height: 1; vertical-align: baseline; font-size: 1.15em; color: var(--text-primary, #111); }
 html.bf-local .wm::before { content: attr(aria-label); }
@@ -87,17 +90,18 @@ function paintText(root) {
 // Знак-название картинкой (wordmark-*.svg, .wm) пока не ставим (владелец 03.12: «логотип не трогай»): название — обычным
 // текстом шапки. Картинки и стили .wm остаются в репозитории — их включит отдельное решение (#570).
 const markWord = () => paintText(document.body);   // всё — один раз при загрузке
-// «Шрифт бренда»: по умолчанию включён (есть файлы — Boita, нет — Golos); ?brandfont=golos — выключить на этом устройстве
-// (запоминается), ?brandfont=local — снова включить.
+// «Шрифт бренда»: по умолчанию включён (есть файлы — Boita, нет — Golos). ?brandfont=golos — выключить на этом устройстве,
+// ?brandfont=headings — Boita только в заголовках и меню, ?brandfont=ui (или local) — на весь интерфейс; выбор запоминается.
 async function brandFont() {
   const q = new URLSearchParams(location.search).get("brandfont");
-  try { if (q === "local" || q === "golos") localStorage.setItem("brandfont", q); } catch (e) { /* приватный режим */ }
+  const MODES = ["local", "ui", "headings", "golos"];
+  try { if (MODES.includes(q)) localStorage.setItem("brandfont", q); } catch (e) { /* приватный режим */ }
   let v = q; try { v = v || localStorage.getItem("brandfont"); } catch (e) { /* — */ }
   if (v === "golos" || document.getElementById("bfLocal")) return;
   try {
     const r = await fetch("/local-fonts/brand.css"); if (!r.ok) return;
     const st = document.createElement("style"); st.id = "bfLocal"; st.textContent = await r.text(); document.head.append(st);
-    document.documentElement.classList.add("bf-local");
+    document.documentElement.classList.add("bf-local", v === "headings" ? "bf-head" : "bf-ui");
   } catch (e) { /* нет сети или файла — Golos */ }
 }
 
