@@ -35,6 +35,14 @@ body.lk-intro #home .card:nth-of-type(4) { animation-delay: 120ms; } body.lk-int
 .wm-en { aspect-ratio: 443 / 74; height: .7em; vertical-align: 0; background-image: url(/brand/wordmark-en.svg); }
 :root[data-theme="dark"] .wm-ru { background-image: url(/brand/wordmark-ru-dark.svg); }
 :root[data-theme="dark"] .wm-en { background-image: url(/brand/wordmark-en-dark.svg); }
+/* «Шрифт бренда» (владелец 02–03.12: Boita — шрифт интерфейса, Golos — запасной): если файлы лежат в <данные>/local-fonts
+   (в образ и в git они не входят — лицензия на распространение не подтверждена), весь текст интерфейса — «Brand Text»
+   (Boita); знак-название — живым текстом «Brand Mark» (Изборск), когда файл появится. Нет файлов — Golos, как раньше.
+   Имена и начертания задаёт local-fonts/brand.css */
+html.bf-local body { font-family: "Brand Text", "Golos Ladeya", system-ui, sans-serif; }
+html.bf-local .wm { background: none !important; height: auto; aspect-ratio: auto; font-family: "Brand Mark", "Brand Text", serif;
+  font-weight: 400; text-transform: uppercase; letter-spacing: .05em; line-height: 1; vertical-align: baseline; font-size: 1.15em; color: var(--text-primary, #111); }
+html.bf-local .wm::before { content: attr(aria-label); }
 /* телефон (обзор 25.11): в верхней шапке тесно — знак остаётся в боковой панели и на входе, название — целиком */
 @media (max-width: 420px) { .top .tmark { display: none !important; } #title.brand-text { overflow: visible; text-overflow: clip; } }
 @keyframes lk-in { from { opacity: 0; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: none; } }   /* «Ответить» в строке состояния — путь к вопросу, не главное действие */
@@ -79,9 +87,23 @@ function paintText(root) {
 // Знак-название картинкой (wordmark-*.svg, .wm) пока не ставим (владелец 03.12: «логотип не трогай»): название — обычным
 // текстом шапки. Картинки и стили .wm остаются в репозитории — их включит отдельное решение (#570).
 const markWord = () => paintText(document.body);   // всё — один раз при загрузке
+// «Шрифт бренда»: по умолчанию включён (есть файлы — Boita, нет — Golos); ?brandfont=golos — выключить на этом устройстве
+// (запоминается), ?brandfont=local — снова включить.
+async function brandFont() {
+  const q = new URLSearchParams(location.search).get("brandfont");
+  try { if (q === "local" || q === "golos") localStorage.setItem("brandfont", q); } catch (e) { /* приватный режим */ }
+  let v = q; try { v = v || localStorage.getItem("brandfont"); } catch (e) { /* — */ }
+  if (v === "golos" || document.getElementById("bfLocal")) return;
+  try {
+    const r = await fetch("/local-fonts/brand.css"); if (!r.ok) return;
+    const st = document.createElement("style"); st.id = "bfLocal"; st.textContent = await r.text(); document.head.append(st);
+    document.documentElement.classList.add("bf-local");
+  } catch (e) { /* нет сети или файла — Golos */ }
+}
 
 export function init() {
   if (document.getElementById("bbStyle")) return sync();
+  brandFont();
   markWord();
   let queued = new Set();                             // только изменённые места, не чаще раза за кадр: лента меняется часто
   new MutationObserver((list) => {
