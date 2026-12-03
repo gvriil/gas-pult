@@ -364,7 +364,7 @@ def proj_server(s, monkeypatch):
         return {"chats": [{"sid": x} for x in done if only is None or x in only], "more": False}
     monkeypatch.setattr(p, "project_chats", project_chats)
     monkeypatch.setattr(p, "project_history", lambda pid, sid, before=None: {"items": [], "sid": sid})
-    monkeypatch.setattr(p, "project_resume", lambda pid, sid, person=None, uid=None: {"id": "@9", "sid": sid})
+    monkeypatch.setattr(p, "project_resume", lambda pid, sid, person=None, uid=None, **kw: {"id": "@9", "sid": sid})
     return data, made
 
 

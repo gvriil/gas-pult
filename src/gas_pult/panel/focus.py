@@ -141,6 +141,16 @@ class FocusPart:
             return {w["id"] for w in wins if not w.get("space") and self.project_of(pd, w) == rec["proj"]}
         return {w["id"] for w in wins if rid and not w.get("space") and focus.Focus.owns_window(rec, w)}
 
+    def guest_window(self, w: dict) -> bool:
+        """Окно — человека по фокус-ссылке (метка ссылки или его разговор в ``sids``): запускается без подключений
+        владельца (``guestmcp``). Окна владельца, демо-ссылки и ссылки владельца (``owner_link``) — нет."""
+        try:
+            return any(self.focus.live(v) and not focus.Focus.whole_project(v) and not v.get("space")
+                       and v.get("mode") not in (focus.SPACE, focus.MEETING)
+                       and focus.Focus.owns_window({**v, "id": k}, w) for k, v in self.focus._load().items())
+        except (OSError, ValueError):
+            return False
+
     def focus_adopt_new(self, path: str, wid: str, sid: str) -> list[str]:
         """Окно, открытое в папке проекта, у которого есть живые ссылки людей, — сразу видно этим ссылкам (владелец
         25.11: «новые окна, которые владелец открывает в проекте клиента, не терялись для его ссылки»). Разговор окна —
