@@ -36,6 +36,7 @@ CODE_TTL = 300
 CODE_TRIES = 5
 START_LIMIT = (5, 600)                   # не больше 5 кодов за 10 минут — чтобы бот не засыпали
 SESSION_TTL = 30 * 86400
+ABSOLUTE_MAX = 90 * 86400                # жёсткий предел сессии с входа (T072 п.4, 04.12): скольжение его не двигает
 RENEW_EVERY = 86400                      # продлить срок сессии не чаще раза в сутки (меньше записей на диск)
 COOKIE = "gp_session"
 LOGIN_TTL = 300
@@ -74,15 +75,21 @@ class Auth:
         now = time.time() if now is None else now
         h = _h(token)
         s = self._load().get(h)
-        if not s or s["exp"] <= now or s["exp"] - now > SESSION_TTL - RENEW_EVERY:
+        if not s or not self._alive(s, now) or s["exp"] - now > SESSION_TTL - RENEW_EVERY:
             return False
         with self._locked():
             d = self._load()
-            if not (s := d.get(h)) or s["exp"] <= now:
+            if not (s := d.get(h)) or not self._alive(s, now):
                 return False
-            s["exp"] = now + SESSION_TTL
+            born = s.setdefault("born", now)                # запись без даты входа (до 04.12) — предел с этого дня
+            s["exp"] = min(now + SESSION_TTL, born + ABSOLUTE_MAX)
             self._save(d)
         return True
+
+    @staticmethod
+    def _alive(s: dict, now: float) -> bool:
+        """Сессия жива: скользящий срок не вышел и жёсткий предел 90 дней с входа (``born``) не наступил."""
+        return s["exp"] > now and now < s.get("born", now) + ABSOLUTE_MAX
 
     def start(self) -> tuple[str, str]:
         """Новый код: (id запроса, код). Код уходит владельцу, id — браузеру."""
@@ -166,7 +173,8 @@ class Auth:
         token = secrets.token_urlsafe(32)
         with self._locked():
             d = {k: v for k, v in self._load().items() if v["exp"] > time.time()}
-            d[_h(token)] = {"exp": time.time() + SESSION_TTL, "ua": ua[:120], "created": time.time(), "uid": uid}
+            now = time.time()
+            d[_h(token)] = {"exp": now + SESSION_TTL, "ua": ua[:120], "created": now, "born": now, "uid": uid}
             self._save(d)
         return token
 
@@ -175,7 +183,7 @@ class Auth:
         if not token:
             return None
         s = self._load().get(_h(token))
-        return s.get("uid", LEGACY) if s and s["exp"] > time.time() else None
+        return s.get("uid", LEGACY) if s and self._alive(s, time.time()) else None
 
     def check(self, token: str) -> bool:
         return self.uid(token) is not None
