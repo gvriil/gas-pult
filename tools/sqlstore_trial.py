@@ -16,8 +16,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from gas_pult import sqlstore  # noqa: E402
-from gas_pult.people import People  # noqa: E402
+from gas_pult import sqlstore
+from gas_pult.people import People
 
 
 @contextlib.contextmanager
@@ -59,7 +59,7 @@ def run(src, repeat: int = 200) -> dict:
             for f in sqlstore.files(work):
                 if f.exists():
                     sqlstore.import_json(f)
-            out["verify_clean"] = all(not v["missing"] and not v["extra"] and not v["differ"]      # сразу после переноса
+            out["verify_clean"] = all(not v["missing"] and not v["extra"] and not v["differ"]    # сразу после переноса
                                       for v in sqlstore.verify(work).values())
         with _mode("sqlite"):
             p = People(work / "people.json", owners)
@@ -75,7 +75,8 @@ def main(argv: list[str]) -> int:
     from gas_pult.config import data_dir
     src = Path(argv[1]) if len(argv) > 1 else data_dir()
     r = run(src)
-    print(f"копия: {r['files']} файлов; сверка: {'чистая' if r['verify_clean'] else 'РАСХОЖДЕНИЯ'}; база {r['db_bytes']} Б")
+    verdict = "чистая" if r["verify_clean"] else "РАСХОЖДЕНИЯ"
+    print(f"копия: {r['files']} файлов; сверка: {verdict}; база {r['db_bytes']} Б")
     print(f"чтение списка людей: JSON {r['json_read_ms']} мс, SQLite {r['sqlite_read_ms']} мс; одна роль — "
           f"{r['sqlite_role_ms']} мс")
     print(f"запись: JSON {r['json_write_ms']} мс, SQLite {r['sqlite_write_ms']} мс ({r['repeat']} повторов)")
