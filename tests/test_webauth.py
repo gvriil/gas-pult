@@ -82,9 +82,9 @@ def test_old_session_without_created_gets_cap_from_first_touch(tmp_path, monkeyp
     a = Auth(tmp_path / "s.json")
     tok = a.issue(7)
     d = a._load()
-    d[webauth._h(tok)].pop("created")                         # запись, сделанная до этого правила
+    d[webauth._h(tok)].pop("born")                            # запись, сделанная до этого правила
     a._save(d)
     clock["t"] += 10 * DAY
     a.touch(tok)
     rec = a._load()[webauth._h(tok)]
-    assert rec["created"] == clock["t"] and rec["exp"] <= clock["t"] + webauth.ABSOLUTE_MAX
+    assert rec["born"] == clock["t"] and rec["exp"] <= clock["t"] + webauth.ABSOLUTE_MAX

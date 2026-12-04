@@ -81,15 +81,15 @@ class Auth:
             d = self._load()
             if not (s := d.get(h)) or not self._alive(s, now):
                 return False
-            created = s.setdefault("created", now)          # запись без даты входа (до 04.12) — предел с этого дня
-            s["exp"] = min(now + SESSION_TTL, created + ABSOLUTE_MAX)
+            born = s.setdefault("born", now)                # запись без даты входа (до 04.12) — предел с этого дня
+            s["exp"] = min(now + SESSION_TTL, born + ABSOLUTE_MAX)
             self._save(d)
         return True
 
     @staticmethod
     def _alive(s: dict, now: float) -> bool:
-        """Сессия жива: скользящий срок не вышел и жёсткий предел 90 дней с входа не наступил."""
-        return s["exp"] > now and now < s.get("created", now) + ABSOLUTE_MAX
+        """Сессия жива: скользящий срок не вышел и жёсткий предел 90 дней с входа (``born``) не наступил."""
+        return s["exp"] > now and now < s.get("born", now) + ABSOLUTE_MAX
 
     def start(self) -> tuple[str, str]:
         """Новый код: (id запроса, код). Код уходит владельцу, id — браузеру."""
@@ -173,7 +173,8 @@ class Auth:
         token = secrets.token_urlsafe(32)
         with self._locked():
             d = {k: v for k, v in self._load().items() if v["exp"] > time.time()}
-            d[_h(token)] = {"exp": time.time() + SESSION_TTL, "ua": ua[:120], "created": time.time(), "uid": uid}
+            now = time.time()
+            d[_h(token)] = {"exp": now + SESSION_TTL, "ua": ua[:120], "created": now, "born": now, "uid": uid}
             self._save(d)
         return token
 
