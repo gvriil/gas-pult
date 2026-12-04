@@ -2515,6 +2515,138 @@
     }
    }
   },
+  "/api/connhealth": {
+   "get": {
+    "summary": "Состояние подключений: проверка работой, запасной путь, «Требуют внимания» (владелец)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_connhealth",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {},
+          "attention": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/connhealth/check": {
+   "post": {
+    "summary": "«Проверить» подключение или «Проверить все»: список и журналы вызовов (владелец)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_connhealth_check",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "checked": {},
+          "items": {},
+          "attention": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/connhealth/reconnect": {
+   "post": {
+    "summary": "«Переподключить»: одно действие — войти, подсказка куда нажать (владелец)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_connhealth_reconnect",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/consent": {
    "get": {
     "summary": "Согласие на подключение: GET — текст экрана, версия `v` и подтверждённое `given`; POST — записать «аккаунт мой, ответственность моя» на подключение `what` (только добавлением). Без согласия подключение отвечает 409 `code=consent`",

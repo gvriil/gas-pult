@@ -9,7 +9,7 @@
 ``w = self.win(b.get("w"))``). Таблицы и подписи — ``routes/__init__.py``.
 """
 
-from gas_pult import calkeys, drafts, space_mcp, tenants
+from gas_pult import calkeys, connhealth, connwatch, drafts, drive_inbox, space_mcp, tenants
 from gas_pult.access import OWNER_PRESETS
 from gas_pult.mcp import CARDS, CATS, CONNECTORS, CONNECTORS_URL, PRESETS
 from gas_pult.routes import consent
@@ -49,6 +49,35 @@ def focus_list(self, q: dict):
             servers = []
     return {"servers": servers, "presets": [], "connectors": [], "connectors_url": "", "personal": True,
             "focus": True, "space": slug or "", "cats": CATS, "cards": [c for c in CARDS if not c.get("owner")]}
+
+
+def _health(self):
+    return connhealth.Health(self.panel.cfg.data)
+
+
+def connhealth_list(self, q: dict):
+    """GET /api/connhealth — состояние подключений (проверка работой): карточки и «Требуют внимания: N» (владельцу)"""
+    h = _health(self)
+    return {"items": h.listing(), "attention": h.attention()}
+
+
+def connhealth_check(self, b: dict):
+    """POST /api/connhealth/check — «Проверить» (id) или «Проверить все»: список подключений + журналы вызовов"""
+    panel = self.panel
+    items = [c for c in connwatch.collect(("claude",)) if not connwatch.excluded(c, connwatch.excludes())]
+    root = drive_inbox.drive_root(panel.cfg.drive_root)
+    h = _health(self)
+    out = connhealth.run_all(h, [c for c in items if not b.get("id") or f"{c['harness']}:{c['name']}" == b["id"]],
+                             fallbacks={"gdrive": connhealth.drive_fallback(root)})
+    return {"checked": out, "items": h.listing(), "attention": h.attention()}
+
+
+def connhealth_reconnect(self, b: dict):
+    """POST /api/connhealth/reconnect — «Переподключить»: одно действие «войти» (подсказка, куда нажать)"""
+    try:
+        return _health(self).reconnect(str(b.get("id") or ""))
+    except KeyError:
+        raise LookupError("такого подключения нет") from None
 
 
 def modules_list(self, q: dict):
@@ -170,11 +199,13 @@ def mcp_finish(self, b: dict, w: dict):
     return {"result": panel.mcp_finish(w, str(b.get("url", "")), str(b.get("name", "")), self.home())}
 
 
-GET = {"/api/calendars/keys": calendar_keys, "/api/mcp": mcp_list, "/api/modules": modules_list,
+GET = {"/api/connhealth": connhealth_list, "/api/calendars/keys": calendar_keys, "/api/mcp": mcp_list,
+       "/api/modules": modules_list,
        "/api/mcp/connected": mcp_connected, "/api/drafts": drafts_list, "/api/repos": repos_list}
 POST = {"/api/mcp/add": mcp_add, "/api/mcp/remove": mcp_remove, "/api/calendars/key": calendar_key,
         "/api/calendars/key/remove": calendar_key_remove, "/api/mcp/login": mcp_login,
-        "/api/modules/create": module_create}
+        "/api/modules/create": module_create, "/api/connhealth/check": connhealth_check,
+        "/api/connhealth/reconnect": connhealth_reconnect}
 POST_P = {("/api/drafts/yes", "/api/drafts/no"): drafts_answer,
           ("/api/module/schedule", "/api/module/delete"): module_schedule,
           ("/api/repos/add", "/api/repos/remove"): repos_change}

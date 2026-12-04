@@ -5825,10 +5825,10 @@ async function loadMcp(fresh) {
   const owner = meta?.role === "owner" && !FOCUS;      // участнику — только его сервисы; модели, ключи и голос — владельцу
   if (view === "home") setSub(owner ? "<span>голос, ключи API и сервисы</span>" : "<span>ваши сервисы</span>");
   const box = $("integrationsView");
-  box.innerHTML = '<div id="mcpBox" data-tour="integrations"></div>' + (owner ? '<div id="fbBox" data-owner></div><div id="voiceBox"></div>' : "");   // «Модели» — раздел «ИИ-модели и агенты» каталога
+  box.innerHTML = (owner ? '<div id="healthBox" data-owner></div>' : "") + '<div id="mcpBox" data-tour="integrations"></div>' + (owner ? '<div id="fbBox" data-owner></div><div id="voiceBox"></div>' : "");   // «Модели» — раздел «ИИ-модели и агенты» каталога
   const first = mcpData?.presets && mcpData.cats ? { ...mcpData, servers: fresh ? null : mcpData.servers } : CONN.cached();
   if (first) { mcpData = first; renderMcp(); } else $("mcpBox").innerHTML = CONN.skeleton();
-  if (owner) { $("fbBox").innerHTML = '<div class="section">Запасные</div>' + skelCard; $("voiceBox").innerHTML = skelCard; }
+  if (owner) { $("fbBox").innerHTML = '<div class="section">Запасные</div>' + skelCard; $("voiceBox").innerHTML = skelCard; part("connhealth").then((m) => m.section($("healthBox"))).catch(() => {}); }   // состояние подключений: проверка работой (T072 п.8)
   box.dataset.paint = Math.round(performance.now() - t0);   // замер: до первого вида каталога, мс
   const q = (u) => api(u).then((v) => ({ v }), (e) => ({ e }));
   const bad = (el, e) => { if ($(el)) $(el).innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(e.message)}</span></div>`; };
