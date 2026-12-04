@@ -222,12 +222,14 @@ V1_GET = {
     "tasks": ("/api/tasks",),
     "drafts": ("/api/drafts",),                  # «Ждут вашего Да» — только смотреть
     "send": (),
+    "files": ("/api/files",),                    # свои ссылки обмена файлами (T072 п.5)
 }
 V1_POST = {
     "sessions": (),
     "tasks": ("/api/tasks/add", "/api/tasks/update"),   # без команд: ``kind=command`` и ``cmd`` — 403 (webapp.v1_call)
     "drafts": (),                                       # «Да» и «Нет» — только человек в панели
     "send": ("/api/send",),                             # сообщение агенту в окно сессии
+    "files": ("/api/files", "/api/files/revoke"),       # загрузить файл (ссылка /f/<id>) и отозвать — токен с «запись»
 }
 # Никогда через токен — даже с «запись»: «Да» человека, команды и терминал, люди, ключи, токены, платежи, настройки.
 APITOKENS = ("/api/apitokens", "/api/apitokens/new", "/api/apitokens/revoke")

@@ -30,7 +30,7 @@ TERMS = (30, 90, 365, 730)              # срок в днях — выбор в
 DEFAULT_DAYS = 365
 TOKENS_MAX = 20                         # токенов на человека (вместе с отозванными не считаем)
 LOG_MAX = 5 << 20                       # журнал больше 5 МБ — в ``.1`` (одна старая копия)
-GROUPS = ("sessions", "tasks", "drafts", "send")
+GROUPS = ("sessions", "tasks", "drafts", "send", "files")
 _ID = re.compile(r"^[0-9a-f]{12}$")
 _SAFE_PATH = re.compile(r"[^A-Za-z0-9/_.-]")
 

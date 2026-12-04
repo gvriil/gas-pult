@@ -72,6 +72,7 @@ from gas_pult import (
     fallback,
     features,
     feedback,
+    fileshare,
     focus,
     funnel,
     harness,
@@ -247,6 +248,7 @@ from gas_pult.voice import catalog
 
 PART_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")   # имя части интерфейса: web/js/<имя>.js
 PART_PATH = re.compile(r"/js/([a-z0-9][a-z0-9-]{0,40})\.js")
+FILE_LINK = re.compile(r"/f/([A-Za-z0-9_-]{1,64})")
 POP_PATH = re.compile(r"^/w/(terminal|chat|browser)(/[^/]{1,80})?/?$")   # /w/<панель>/<окно> — вынос в окно
 BRIDGE_MAX = 16 << 20                      # сообщение моста: base64 снимка экрана или страницы
 BRIDGE_IDLE = 120                          # с без единого кадра от моста — связь мертва (сон Мака, обрыв сети)
@@ -1661,6 +1663,8 @@ def handler(panel: Panel):
                 return self.reply(200, help_map)
             if url.path in i18n:
                 return self.reply(200, i18n[url.path])
+            if (m := FILE_LINK.fullmatch(url.path)):    # обмен файлами (fileshare.py): ссылка /f/<id> — без входа
+                return self.files_download(m.group(1))
             if url.path == "/robots.txt":
                 return self.reply(200, ROBOTS.encode(), "text/plain; charset=utf-8")
             if m := INVITE_PATH.match(url.path):         # приглашение: на экран входа с кодом
@@ -1792,6 +1796,26 @@ def handler(panel: Panel):
             go = f"/?share={rec['id'] if rec else why}"
             return self.json({"go": go}) if sw else self.go(go)
 
+        def files_download(self, fid: str):
+            """``GET /f/<id>`` — скачать файл по ссылке обмена (fileshare.py): без входа; просрочена или отозвана — 410,
+            id неизвестен — 404; всегда ``attachment`` и ``nosniff``, адрес ссылки в журнал не пишем."""
+            f = fileshare.Files(panel.cfg.data / fileshare.STORE, panel.cfg.data / fileshare.LOG,
+                                drive_inbox.drive_root(panel.cfg.drive_root))
+            state, rec = f.lookup(fid)
+            hdr = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+                   "Referrer-Policy": "no-referrer"}
+            if state == "missing":
+                return self.reply(404, b"not found", "text/plain; charset=utf-8", headers=hdr)
+            if state == "gone":
+                return self.reply(410, "Ссылка больше не действует".encode(), "text/plain; charset=utf-8", headers=hdr)
+            try:
+                path = f.path_of(rec)
+                body = path.read_bytes()
+            except (OSError, ValueError):
+                return self.reply(410, "Файла больше нет".encode(), "text/plain; charset=utf-8", headers=hdr)
+            hdr["Content-Disposition"] = ("attachment; filename*=UTF-8''" + urllib.parse.quote(rec["name"], safe=""))
+            return self.reply(200, body, "application/octet-stream", headers=hdr)
+
         def v1_call(self, method: str):
             """``/api/v1/<путь>`` — псевдоним ``/api/<путь>`` для 1С и CRM. ``Authorization: Bearer <токен>``:
             неизвестный, отозванный, просроченный или выпустивший без прежних прав — 401; путь не из белого списка
@@ -1836,7 +1860,7 @@ def handler(panel: Panel):
                     if isinstance(b, dict) and str(b.get("text") or "").strip():
                         b["text"] = injection_guard.external(str(b["text"]), rec.get("name") or "API")
                     self.raw = json.dumps(b).encode()
-                self.apitok, self.focused = {"uid": rec["by"], "role": role}, None
+                self.apitok, self.focused = {"uid": rec["by"], "role": role, "id": rec["id"]}, None
                 self.path = path + (f"?{url.query}" if url.query else "")
                 if not self.permit(path, method):
                     return None

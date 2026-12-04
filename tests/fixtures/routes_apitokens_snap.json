@@ -1,5 +1,5 @@
 {
-  "00 GET /api/apitokens": [200, "application/json", {"tokens": [{"id": "a1"}], "terms": [30, 90, 365, 730], "groups": ["sessions", "tasks", "drafts", "send"]}, [["api_tokens.mine", [1, ""], []]]],
+  "00 GET /api/apitokens": [200, "application/json", {"tokens": [{"id": "a1"}], "terms": [30, 90, 365, 730], "groups": ["sessions", "tasks", "drafts", "send", "files"]}, [["api_tokens.mine", [1, ""], []]]],
   "01 GET /api/apitokens (viewer)": [400, "application/json", {"error": "токены выпускает владелец пульта или пространства"}, []],
   "02 GET /api/apitokens (v1)": [403, "application/json", {"error": "этот путь через токен закрыт", "code": "v1_scope"}, []],
   "03 POST /api/apitokens/new": [200, "application/json", {"id": "a2", "token": "t"}, [["api_tokens.create", [1, "", "1С", true, 30, "list"], []]]],
