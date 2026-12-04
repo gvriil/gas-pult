@@ -282,6 +282,8 @@ def rclone(*args: str) -> str:
         raise ToolError(why)
     exe = os.environ.get("GAS_DRIVE_RCLONE") or "rclone"
     try:
+        # список аргументов без оболочки; exe — из окружения владельца; охранник Google — строкой выше
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args  # noqa: E501
         r = subprocess.run([exe, *args], capture_output=True, text=True, timeout=RCLONE_TIMEOUT,
                            stdin=subprocess.DEVNULL)
     except FileNotFoundError:
