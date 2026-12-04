@@ -36,7 +36,7 @@ CODE_TTL = 300
 CODE_TRIES = 5
 START_LIMIT = (5, 600)                   # не больше 5 кодов за 10 минут — чтобы бот не засыпали
 SESSION_TTL = 30 * 86400
-ABSOLUTE_MAX = 90 * 86400                # жёсткий предел сессии с момента входа (T072 п.4, 04.12): скольжение его не двигает
+ABSOLUTE_MAX = 90 * 86400                # жёсткий предел сессии с входа (T072 п.4, 04.12): скольжение его не двигает
 RENEW_EVERY = 86400                      # продлить срок сессии не чаще раза в сутки (меньше записей на диск)
 COOKIE = "gp_session"
 LOGIN_TTL = 300
@@ -81,7 +81,7 @@ class Auth:
             d = self._load()
             if not (s := d.get(h)) or not self._alive(s, now):
                 return False
-            created = s.setdefault("created", now)          # запись без даты входа (до правила 04.12) — предел с этого дня
+            created = s.setdefault("created", now)          # запись без даты входа (до 04.12) — предел с этого дня
             s["exp"] = min(now + SESSION_TTL, created + ABSOLUTE_MAX)
             self._save(d)
         return True

@@ -49,7 +49,7 @@ def _clock(monkeypatch, t0=1_800_000_000.0):
 
 
 def test_session_has_hard_cap_90_days(tmp_path, monkeypatch):
-    """T072 п.4 (04.12): скользящий срок не бесконечный — через 90 дней с входа сессия кончается, как бы ни продлевали."""
+    """T072 п.4 (04.12): скользящий срок не бесконечный — через 90 дней с входа сессия кончается."""
     clock = _clock(monkeypatch)
     a = Auth(tmp_path / "s.json")
     tok = a.issue(7)
