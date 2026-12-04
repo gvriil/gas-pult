@@ -377,3 +377,48 @@ def test_pick_browser_by_platform(os_name, edge_dir):
 def bridge_ext_id() -> str:
     import re
     return re.search(r'PW_EXT_ID = "([a-z]+)"', BRIDGE.read_text(encoding="utf-8")).group(1)
+
+
+def node_json(js: str, env: dict | None = None):
+    r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30,
+                       env={**os.environ, **(env or {})})
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+SECRETS = {"GITHUB_TOKEN": "t1", "ANTHROPIC_API_KEY": "k1", "GAS_PULT_SECRET": "s1", "GAS_PULT_BRIDGE_MCP": "x",
+           "AWS_SECRET_ACCESS_KEY": "a1", "NPM_TOKEN": "n1", "SSH_AUTH_SOCK": "/tmp/agent", "OPENAI_API_KEY": "o1",
+           "npm_config__authToken": "zz", "DATABASE_URL": "postgres://u:p@h/db"}
+
+
+@pytest.mark.skipif(not node_ok(), reason="нужен Node 22+")
+def test_child_env_is_allowlist_not_process_env():
+    """T072 п.1: дочерним процессам моста (runAllowed, Playwright MCP) — только белый список окружения. Секреты
+    человека (*_TOKEN, ключи API, GAS_PULT_*) не попадают; PATH и HOME — есть; значения с переводом строки — нет."""
+    js = (f"import {{childEnv}} from {BRIDGE.as_uri()!r};"
+          "console.log(JSON.stringify(childEnv({PATH: process.env.PATH + ':/extra'})));")
+    env = node_json(js, {**SECRETS, "HOME": "/home/u", "LANG": "ru_RU.UTF-8", "EVIL": "a\nb", "NODE_EXTRA": "1"})
+    assert env["PATH"].endswith(":/extra") and env["HOME"] == "/home/u" and env["LANG"] == "ru_RU.UTF-8"
+    assert not set(SECRETS) & set(env), set(SECRETS) & set(env)
+    assert "EVIL" not in env and "NODE_EXTRA" not in env                  # не из белого списка
+
+
+@pytest.mark.skipif(not node_ok(), reason="нужен Node 22+")
+def test_child_env_drops_newlines_and_explicit_extra_wins():
+    js = (f"import {{childEnv}} from {BRIDGE.as_uri()!r};"
+          "console.log(JSON.stringify([childEnv({}, {PATH: '/bin', HOME: 'a\\nb', TERM: 'x\\0y', LANG: 'C'}),"
+          "childEnv({GAS_PULT_BRIDGE_BROWSER: 'edge'}, {PATH: '/bin', GAS_PULT_X: '1'})]));")
+    clean, extra = node_json(js)
+    assert clean == {"PATH": "/bin", "LANG": "C"}                          # HOME и TERM с \n и \0 — отброшены
+    assert extra == {"PATH": "/bin", "GAS_PULT_BRIDGE_BROWSER": "edge"}    # явная добавка — да, чужие GAS_PULT_* — нет
+
+
+@pytest.mark.skipif(not node_ok(), reason="нужен Node 22+")
+def test_run_allowed_child_sees_no_secrets():
+    """Сквозной: ping/uptime не печатают окружение, поэтому проверяем сборку env, с которой запускается команда."""
+    js = (f"import {{runAllowed}} from {BRIDGE.as_uri()!r};"
+          "let seen; const run = (c, a, o, cb) => { seen = o.env; cb(null, 'ok', ''); };"
+          "await runAllowed({argv: ['uptime'], _confirmed: true}, run);"
+          "console.log(JSON.stringify(seen));")
+    env = node_json(js, SECRETS)
+    assert "PATH" in env and not set(SECRETS) & set(env)

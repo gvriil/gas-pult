@@ -28,7 +28,7 @@ import { spawnSync } from "node:child_process";
 process.env.PATH = dirname(process.execPath) + delimiter + (process.env.PATH || "");
 
 // Версия моста: растёт с каждым изменением файла. Самообновление не ставит версию старее своей (GAS-70, 30.11).
-export const BRIDGE_VERSION = "2026.11.30.1";
+export const BRIDGE_VERSION = "2026.12.04.1";
 const PW_MCP = "@playwright/mcp@0.0.85";                 // выпуск 09.11.2026 (старше 14 дней — правило портфеля)
 const CONF = join(homedir(), ".gas-pult-bridge.json");
 const BLOCKED = ["gosuslugi.ru", "nalog.gov.ru", "nalog.ru", "pfr.gov.ru", "sfr.gov.ru", "mos.ru", "sberbank.ru", "sber.ru",
@@ -103,10 +103,29 @@ export function checkArgv(argv, home = homedir(), os = platform()) {
   return no();
 }
 
+// Окружение дочерних процессов — по белому списку (T072 п.1, 04.12). Раньше `...process.env` отдавал им всё, что есть у
+// моста: токены, ключи API, GAS_PULT_*. Теперь — только то, без чего программа не работает: путь, дом, язык, терминал,
+// временные папки, системные переменные Windows, display, прокси и настройки npm (без ключей). Любое имя с TOKEN, SECRET,
+// KEY, PASS, AUTH, CRED отбрасывается даже из списка; значения с переводом строки и нулевым символом — тоже. Явные
+// добавки (`extra`: PATH, GAS_PULT_BRIDGE_BROWSER, путь браузера) — как есть, но тоже без \n.
+const ENV_ALLOW = /^(PATH|HOME|USER|USERNAME|LOGNAME|SHELL|LANG|LANGUAGE|LC_[A-Z_]+|TERM|COLORTERM|TZ|TMPDIR|TEMP|TMP|SystemRoot|windir|COMSPEC|PATHEXT|USERPROFILE|APPDATA|LOCALAPPDATA|ProgramData|ProgramFiles(\(x86\))?|ProgramW6432|HOMEDRIVE|HOMEPATH|DISPLAY|WAYLAND_DISPLAY|XDG_[A-Z_]+|PLAYWRIGHT_BROWSERS_PATH|HTTPS?_PROXY|NO_PROXY|http_proxy|https_proxy|no_proxy|npm_config_[a-z_]+|NPM_CONFIG_[A-Z_]+)$/;
+const ENV_SECRET = /(TOKEN|SECRET|KEY|PASS|AUTH|CRED)/i;
+const envOk = (v) => typeof v === "string" && !/[\n\r\0]/.test(v);
+export function childEnv(extra = {}, base = process.env) {
+  const out = {};
+  for (const [k, v] of Object.entries(base)) {
+    if (!ENV_ALLOW.test(k) || ENV_SECRET.test(k) || !envOk(v)) continue;
+    if (/^(https?_proxy)$/i.test(k) && /\/\/[^/]*:[^/]*@/.test(v)) continue;       // прокси с паролем в адресе — не отдаём
+    out[k] = v;
+  }
+  for (const [k, v] of Object.entries(extra)) if (envOk(v)) out[k] = v;
+  return out;
+}
+
 export async function runAllowed(args = {}, run = execFile, home = homedir(), os = platform()) {
   if (!args._confirmed) throw new Error("команда — только после «Да» человека в пульте: сначала черновик");
   const [cmd, ...rest] = checkArgv(args.argv, home, os);
-  const env = { ...process.env, PATH: `${process.env.PATH}${delimiter}/opt/homebrew/bin${delimiter}/usr/local/bin` };
+  const env = childEnv({ PATH: `${process.env.PATH}${delimiter}/opt/homebrew/bin${delimiter}/usr/local/bin` });
   return new Promise((ok) => run(cmd, rest, { timeout: 60000, maxBuffer: 2 << 20, cwd: home, env, shell: false },
     (e, out, err) => {
       const text = `${out || ""}${err ? "\n" + err : ""}`.trim().slice(0, 20000);
@@ -602,7 +621,7 @@ function run() {
     br = pick;
     const cmd = process.env.GAS_PULT_BRIDGE_MCP || `npx -y ${PW_MCP} --extension` + (br.name === "edge" && !br.exe ? " --browser msedge" : "");
     log(`браузер: ${br.name}${br.exe ? " (" + br.exe + ")" : ""}`);
-    const env = { ...process.env, GAS_PULT_BRIDGE_BROWSER: br.name, ...(br.exe ? { PLAYWRIGHT_MCP_EXECUTABLE_PATH: br.exe } : {}) };
+    const env = childEnv({ GAS_PULT_BRIDGE_BROWSER: br.name, ...(br.exe ? { PLAYWRIGHT_MCP_EXECUTABLE_PATH: br.exe } : {}) });
     const proc = mcp = spawn(cmd, { shell: true, stdio: ["pipe", "pipe", "inherit"], env });
     let replay = !!init;                                 // новый MCP — то же рукопожатие, что у прежнего
     if (init) proc.stdin.write(JSON.stringify(init) + "\n" + (inited ? JSON.stringify(inited) + "\n" : ""));
