@@ -3855,6 +3855,161 @@
     }
    }
   },
+  "/api/files": {
+   "get": {
+    "summary": "Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files»)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_files",
+    "x-access": {
+     "role": "viewer",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "project",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "name",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "ttl_days",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "files": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "summary": "Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files»)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_files",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "project": {},
+         "name": {},
+         "ttl_days": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "files": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/files/revoke": {
+   "post": {
+    "summary": "Отозвать свою ссылку обмена файлами (файл на Диске остаётся)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_files_revoke",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/focus/ask": {
    "post": {
     "summary": "«Попросить доступ»: ссылка не открылась — запрос владельцам (до входа, 3 за 10 минут с адреса)",
@@ -14173,6 +14328,172 @@
          "type": "object",
          "properties": {
           "drafts": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v1/files": {
+   "get": {
+    "summary": "По токену: `/api/files` — Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files») (белый список `access.V1_*`, docs/API-V1.md)",
+    "tags": [
+     "API v1 для 1С и CRM"
+    ],
+    "operationId": "get_v1_files",
+    "x-access": {
+     "role": "token",
+     "tags": [
+      "V1",
+      "v1:files",
+      "v1:files"
+     ]
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "project",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "name",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "ttl_days",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "files": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "summary": "По токену: `/api/files` — Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files») (белый список `access.V1_*`, docs/API-V1.md)",
+    "tags": [
+     "API v1 для 1С и CRM"
+    ],
+    "operationId": "post_v1_files",
+    "x-access": {
+     "role": "token",
+     "tags": [
+      "V1",
+      "v1:files",
+      "v1:files"
+     ]
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "project": {},
+         "name": {},
+         "ttl_days": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "files": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v1/files/revoke": {
+   "post": {
+    "summary": "По токену: `/api/files/revoke` — Отозвать свою ссылку обмена файлами (файл на Диске остаётся) (белый список `access.V1_*`, docs/API-V1.md)",
+    "tags": [
+     "API v1 для 1С и CRM"
+    ],
+    "operationId": "post_v1_files_revoke",
+    "x-access": {
+     "role": "token",
+     "tags": [
+      "V1",
+      "v1:files"
+     ]
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {}
          }
         }
        }
