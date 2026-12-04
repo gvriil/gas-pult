@@ -16,9 +16,9 @@
 
 import { spawn, execFile } from "node:child_process";
 import { createInterface } from "node:readline";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync, readdirSync, statSync, rmSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync, chmodSync, readdirSync, statSync, rmSync, realpathSync } from "node:fs";
 import { homedir, hostname, platform, tmpdir } from "node:os";
-import { join, basename, dirname, delimiter, sep } from "node:path";
+import { join, basename, dirname, delimiter, sep, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -28,7 +28,7 @@ import { spawnSync } from "node:child_process";
 process.env.PATH = dirname(process.execPath) + delimiter + (process.env.PATH || "");
 
 // Версия моста: растёт с каждым изменением файла. Самообновление не ставит версию старее своей (GAS-70, 30.11).
-export const BRIDGE_VERSION = "2026.12.04.1";
+export const BRIDGE_VERSION = "2026.12.04.2";
 const PW_MCP = "@playwright/mcp@0.0.85";                 // выпуск 09.11.2026 (старше 14 дней — правило портфеля)
 const CONF = join(homedir(), ".gas-pult-bridge.json");
 const BLOCKED = ["gosuslugi.ru", "nalog.gov.ru", "nalog.ru", "pfr.gov.ru", "sfr.gov.ru", "mos.ru", "sberbank.ru", "sber.ru",
@@ -374,16 +374,41 @@ export function blockedHost(url, allowed = []) {
   return BLOCKED.find((d) => (host === d || host.endsWith("." + d)) && !allowed.includes(d)) || "";
 }
 
-export function saveToComputer(args, root = join(homedir(), "Downloads")) {
+// Границы путей на машине пользователя, в момент доступа (T072 п.2, 04.12): сервер проверяет только вид строки
+// (bridge.py `_home_path`), а симлинки видны лишь здесь. Берём ближайший существующий родитель пути, раскрываем его
+// realpath и требуем, чтобы он лежал внутри realpath(дома); несуществующий хвост (новая подпапка, новый файл) добавляется
+// как есть — «..» в нём отброшены раньше. Запись (`write`) в любую папку `.git` — отказ.
+export function resolveUnderHome(p, home = homedir(), { write = false } = {}) {
+  const s = String(p ?? "");
+  if (!s || s.includes("\0") || s.split(/[\\/]/).includes("..")) throw new Error("только путь внутри домашней папки");
+  const base = realpathSync(home);
+  const abs = isAbsolute(s) ? s : join(home, s.replace(/^~[\\/]?/, ""));
+  let probe = abs, tail = [];
+  while (!existsSync(probe)) {                                // existsSync идёт по ссылке: висячая — «нет»; её ловит lstat
+    let dangling = false; try { lstatSync(probe); dangling = true; } catch { /* нет совсем */ }
+    if (dangling) throw new Error("путь — висячая символическая ссылка: не пишу");
+    const up = dirname(probe); if (up === probe) throw new Error("путь не найден");
+    tail.unshift(basename(probe)); probe = up;
+  }
+  const real = join(realpathSync(probe), ...tail);
+  if (real !== base && !real.startsWith(base + sep)) throw new Error("только путь внутри домашней папки");
+  if (write && real.split(sep).includes(".git")) throw new Error("запись в .git не разрешена");
+  return real;
+}
+
+export function saveToComputer(args, root = join(homedir(), "Downloads"), home = homedir()) {
   const sub = String(args.folder || "").replace(/[\\/]+/g, "_").replace(/^\.+/, "");
-  const dir = sub ? join(root, sub) : root;
+  const dir = resolveUnderHome(sub ? join(root, sub) : root, home, { write: true });   // корень и подпапка — не наружу
   mkdirSync(dir, { recursive: true });
-  let name = basename(String(args.name || "файл")).replace(/^\.+/, "_") || "файл";
-  const [stem, ext] = /^(.*?)(\.[^.]*)?$/.exec(name).slice(1);
-  for (let k = 2; existsSync(join(dir, name)); k++) name = `${stem}-${k}${ext || ""}`;
+  const name0 = basename(String(args.name || "файл")).replace(/^\.+/, "_") || "файл";
+  const [stem, ext] = /^(.*?)(\.[^.]*)?$/.exec(name0).slice(1);
   const data = args.content_base64 ? Buffer.from(args.content_base64, "base64") : Buffer.from(String(args.content ?? ""), "utf8");
-  writeFileSync(join(dir, name), data);
-  return join(dir, name);
+  for (let k = 1; k < 1000; k++) {                           // «wx»: не перезаписывать и не идти по ссылке (в т. ч. висячей)
+    const name = k === 1 ? name0 : `${stem}-${k}${ext || ""}`;
+    try { writeFileSync(join(dir, name), data, { flag: "wx" }); return join(dir, name); }
+    catch (e) { if (e.code !== "EEXIST") throw e; }
+  }
+  throw new Error("слишком много файлов с таким именем");
 }
 
 // Коды выхода «pair» — установщик различает причины (30.11: на Windows падение запуска выдавалось за «код устарел»):
