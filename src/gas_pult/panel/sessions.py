@@ -40,6 +40,7 @@ from gas_pult import (
     repos,
     setup,
     space_sessions,
+    spaceinbox,
     spaces,
     tenants,
     termwin,
@@ -894,6 +895,8 @@ class SessionsPart:
         win = self.tmux.window(w) if w else None
         folder = self.cfg.drive_folder(win.get("path", "")) if win and not win.get("space") else None
         src = io.BytesIO(data) if isinstance(data, bytes | bytearray) else data
+        if win and win.get("space") and (own := spaceinbox.save(src, safe, slug=win["space"], chat=w, size=size)):
+            return str(own)                    # пространство клиента: своя папка входящих (T072 п.7)
         return str(drive_inbox.save(src, safe, folder=folder, inbox=self.cfg.data / "inbox",
                                     inbox_name=f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}-{safe}",
                                     size=size))
