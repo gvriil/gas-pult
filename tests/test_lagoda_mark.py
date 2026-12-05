@@ -85,3 +85,10 @@ def test_interface_uses_new_files():
         t = p.read_text(encoding="utf-8")
         assert "ladeya-mark" not in t, p.name
     assert "lagoda-mark-compact" in (WEB / "js/loginlook.js").read_text(encoding="utf-8")
+
+
+def test_login_vertical_logo_when_room():
+    """README комплекта: на входе — вертикальный логотип, если есть место; низкий экран — компактный знак в строке."""
+    t = (WEB / "js/loginlook.js").read_text(encoding="utf-8")
+    assert "/brand/lagoda-logo-vertical.svg" in t and "/brand/lagoda-logo-vertical-dark.svg" in t
+    assert "@media (min-height: 700px) { .lg-logo { display: block; } .lg-brand { display: none; }" in t

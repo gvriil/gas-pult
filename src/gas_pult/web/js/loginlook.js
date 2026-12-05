@@ -56,6 +56,10 @@ body.lg-look #login .lmark { display: none; }
 :root[data-theme="dark"] .lg-brand .wm-ru { background-image: url(/brand/wordmark-ru-dark.svg); }
 :root[data-theme="dark"] .lg-brand .wm-en { background-image: url(/brand/wordmark-en-dark.svg); }
 .lg-brand .e { color: var(--lg-accent); }
+/* README комплекта: вертикальный логотип на входе, когда есть место; низкий экран — компактный знак и название в строке */
+.lg-logo { display: none; height: 168px; margin: -6px 0 18px; background: url(/brand/lagoda-logo-vertical.svg) center / contain no-repeat; }
+:root[data-theme="dark"] .lg-logo { background-image: url(/brand/lagoda-logo-vertical-dark.svg); }
+@media (min-height: 700px) { .lg-logo { display: block; } .lg-brand { display: none; } .lg-top { justify-content: flex-end; margin-bottom: 12px; } }
 .lg-ctrl { display: flex; align-items: center; gap: 8px; }
 body.lg-look #login .lg-ctrl .scn-opts { margin: 0; gap: 4px; }
 body.lg-look #login .lg-ctrl .scn-opts button { min-height: 36px; min-width: 40px; padding: 0 9px; border-radius: 8px;
@@ -110,6 +114,8 @@ function build() {
   ctrl.append(tb); paintTheme(tb);
   new MutationObserver(() => paintTheme(tb)).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   panel.prepend(top);
+  const logo = document.createElement("div"); logo.className = "lg-logo"; logo.setAttribute("role", "img"); logo.setAttribute("aria-label", nm);
+  top.after(logo);
   const bg = document.createElement("div"); bg.className = "lg-bg"; bg.setAttribute("aria-hidden", "true");
   bg.innerHTML = `<div class="lg-mono"><i style="height:90%"></i><i style="height:86%"></i><i style="height:80%"></i><i style="height:75%"></i><i style="height:69%"></i><i style="height:64%"></i><i class="r" style="height:58%"></i><i style="height:53%"></i><i style="height:48%"></i><i style="height:42%"></i><i style="height:37%"></i><i style="height:32%"></i><i style="height:26%"></i></div><div class="lg-grain"></div><div class="lg-vig"></div>`;
   document.body.prepend(bg);
