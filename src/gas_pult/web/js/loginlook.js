@@ -1,9 +1,8 @@
-// Экран входа «Лагода» (владелец 25.11 через штаб: «уровня лучших студий», «магия, но сдержанно»; основа — эталон Gemini,
-// фон — 13 струн знака-арфы за матовым стеклом, 26.11). Только экран входа: класс body.lg-look живёт, пока #login виден.
-// Палитра знака: графит #111111, тёплый белый #F4F4F2, акцент #E8421C (на тёмном #FF5A2D); синего нет.
-// Движение — только transform: красная струна один раз «встаёт на место», дальше едва заметный дрейф 36 с;
-// prefers-reduced-motion — без движения. Зерно и виньетка — статичные. Часть по требованию (#191): ядро не растёт.
-const MARK = '<span class="lg-mark" aria-hidden="true"></span>';   // знак-арфа (26.11), 28 px — упрощённый
+// Экран входа «Лагода» (владелец 25.11 через штаб: «уровня лучших студий», «магия, но сдержанно»; основа — эталон Gemini).
+// Ребрендинг 06.12 (комплект «Лагода», направление №14): над формой — горизонтальный логотип ладьи с надписью ЛАГОДА
+// картинкой (web/brand/lagoda-logo-horizontal.svg — надпись не набираем шрифтом); на тёмном — на белой плашке, цвета знака
+// не инвертируем. Акцент — красный знака #D71920, текст на нём белый (5,1:1). Фон струн арфы снят: зерно и виньетка.
+// Только экран входа: класс body.lg-look живёт, пока #login виден. Часть по требованию (#191): ядро не растёт.
 const SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>';
 const MOON = '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>';
 // зерно: шум SVG один раз в картинку фона — не анимируется, не пересчитывается
@@ -13,31 +12,21 @@ const GRAIN = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www
 
 const CSS = `
 body.lg-look { --lg-bg: #F4F4F2; --lg-glass: rgba(255,255,255,.72); --lg-text: #111111; --lg-text2: #55544E;
-  --lg-border: rgba(17,17,17,.12); --lg-accent: #E8421C; --lg-accent-h: #D13714; --lg-accent-a: #B82D0E;
-  --lg-mono: #4A463F; --lg-mono-o: .92; --lg-red-o: .78; --lg-shine: rgba(255,255,255,.9); --lg-field: rgba(255,255,255,.6);
+  --lg-border: rgba(17,17,17,.12); --lg-accent: #D71920; --lg-accent-h: #BE141A; --lg-accent-a: #A51116;
+  --lg-shine: rgba(255,255,255,.9); --lg-field: rgba(255,255,255,.6);
   --lg-font: "Golos Ladeya", system-ui, -apple-system, "Segoe UI", sans-serif;
   background: var(--lg-bg); color: var(--lg-text); }
 :root[data-theme="dark"] body.lg-look { --lg-bg: #0C0C0B; --lg-glass: rgba(20,20,18,.66); --lg-text: #F4F4F2;
-  --lg-text2: #A3A29B; --lg-border: rgba(244,244,242,.12); --lg-accent: #FF5A2D; --lg-accent-h: #FF7048;
-  --lg-accent-a: #E04820; --lg-mono: #2A2A27; --lg-mono-o: 1; --lg-red-o: 1; --lg-shine: rgba(255,255,255,.07); --lg-field: rgba(0,0,0,.25); }
+  --lg-text2: #A3A29B; --lg-border: rgba(244,244,242,.12); --lg-accent: #D71920; --lg-accent-h: #E5262D;
+  --lg-accent-a: #BE141A; --lg-shine: rgba(255,255,255,.07); --lg-field: rgba(0,0,0,.25); }
 body.lg-look header#top { display: none; }
 body.lg-look main { background: transparent; }
 .lg-bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; display: none; }
 body.lg-look .lg-bg { display: block; }
-.lg-mono { position: absolute; right: max(-4vw, calc(50vw - 600px)); bottom: -6vh; width: min(140vw, 1200px);
-  height: min(112vh, 1000px); display: flex; justify-content: space-between; align-items: flex-end;
-  animation: lg-drift 36s steps(36) infinite alternate; will-change: transform; }   /* шаг раз в секунду: стекло
-  пересчитывает размытие раз в секунду, а не 60 раз (замер 25.11: плавный дрейф — 41–77 % ядра, шагами — см. PR) */
-.lg-mono i { flex: none; width: 1.6%; border-radius: 99px 99px 0 0; background: var(--lg-mono); opacity: var(--lg-mono-o); }
-.lg-mono i.r { background: var(--lg-accent); opacity: var(--lg-red-o); transform-origin: 50% 100%;
-  animation: lg-rise 2.6s cubic-bezier(.2,.7,.1,1) .2s both; }
 .lg-grain { position: absolute; inset: 0; background: url("${GRAIN}"); opacity: .06; mix-blend-mode: multiply; }
 :root[data-theme="dark"] .lg-grain { opacity: .09; mix-blend-mode: screen; }
 .lg-vig { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 42%, transparent 55%, rgba(0,0,0,.10) 100%); }
 :root[data-theme="dark"] .lg-vig { background: radial-gradient(ellipse at 50% 42%, transparent 50%, rgba(0,0,0,.55) 100%); }
-@keyframes lg-rise { from { transform: translate3d(0, 104%, 0); } to { transform: none; } }
-@keyframes lg-drift { from { transform: translate3d(-1.2%, 0, 0); } to { transform: translate3d(1.2%, -1.5%, 0); } }
-@media (prefers-reduced-motion: reduce) { .lg-mono, .lg-mono i.r { animation: none; } }
 
 body.lg-look #login { position: relative; z-index: 1; min-height: 100dvh; display: grid; place-items: center; padding: 20px 16px;
   font-family: var(--lg-font); }
@@ -46,16 +35,11 @@ body.lg-look #login .panel { width: 100%; max-width: 400px; margin: 0; padding: 
   -webkit-backdrop-filter: blur(24px) saturate(1.1); backdrop-filter: blur(24px) saturate(1.1);
   box-shadow: inset 0 1px 0 var(--lg-shine), 0 24px 48px rgba(0,0,0,.16); }
 body.lg-look #login .lmark { display: none; }
-.lg-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 28px; }
-.lg-brand { display: flex; align-items: center; gap: 10px; font: 600 17px/1 var(--lg-font); letter-spacing: -.01em; }
-.lg-brand .lg-mark { flex: none; width: 21px; height: 28px; background: url(/brand/ladeya-mark-small.svg) center / contain no-repeat; }
-:root[data-theme="dark"] .lg-brand .lg-mark { background-image: url(/brand/ladeya-mark-small-dark.svg); }
-.lg-brand .wm { display: block; height: 17px; background: center / contain no-repeat; }
-.lg-brand .wm-ru { aspect-ratio: 411 / 95; background-image: url(/brand/wordmark-ru.svg); }
-.lg-brand .wm-en { aspect-ratio: 443 / 74; height: 13px; background-image: url(/brand/wordmark-en.svg); }
-:root[data-theme="dark"] .lg-brand .wm-ru { background-image: url(/brand/wordmark-ru-dark.svg); }
-:root[data-theme="dark"] .lg-brand .wm-en { background-image: url(/brand/wordmark-en-dark.svg); }
-.lg-brand .e { color: var(--lg-accent); }
+.lg-top { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin: 0 0 12px; }
+.lg-logo { display: block; box-sizing: content-box; width: min(280px, calc(100% - 32px)); aspect-ratio: 2040 / 760;
+  margin: 0 auto 24px; padding: 10px 16px; border-radius: 12px;
+  background: url(/brand/lagoda-logo-horizontal.svg) center / contain no-repeat content-box border-box; }
+:root[data-theme="dark"] .lg-logo { background-color: #FFFFFF; }   /* чёрная опись знака не теряется на тёмном */
 .lg-ctrl { display: flex; align-items: center; gap: 8px; }
 body.lg-look #login .lg-ctrl .scn-opts { margin: 0; gap: 4px; }
 body.lg-look #login .lg-ctrl .scn-opts button { min-height: 36px; min-width: 40px; padding: 0 9px; border-radius: 8px;
@@ -72,7 +56,7 @@ body.lg-look #login h2 { font: 600 28px/1.15 var(--lg-font); letter-spacing: -.0
 body.lg-look #login .note, body.lg-look #login .hint, body.lg-look #login label { color: var(--lg-text2); }
 body.lg-look #login h2 + .note { font-size: 15px; line-height: 1.45; margin: 0 0 24px !important; }
 body.lg-look #login .btn { width: 100%; min-height: 52px; border-radius: 10px; font: 600 15px/1.2 var(--lg-font); margin: 0 0 10px;
-  background: var(--lg-accent); color: #111111; border: 0; box-shadow: none; transition: background .15s, transform .1s; }
+  background: var(--lg-accent); color: #FFFFFF; border: 0; box-shadow: none; transition: background .15s, transform .1s; }
 body.lg-look #login .btn:hover { background: var(--lg-accent-h); }
 body.lg-look #login .btn:active { background: var(--lg-accent-a); transform: scale(.985); }
 body.lg-look #login .btn.ghost { background: transparent; color: var(--lg-text); border: 1px solid var(--lg-border); }
@@ -101,17 +85,18 @@ function build() {
   const panel = document.querySelector("#login > .panel");
   if (!panel || panel.querySelector(".lg-top")) return;
   const top = document.createElement("div"); top.className = "lg-top";
-  const nm = brandName(), word = esc(nm);          // название текстом (03.12: картинка-название пока не ставится)
-  top.innerHTML = `<div class="lg-brand">${MARK}<span>${word}</span></div><div class="lg-ctrl"></div>`;
+  top.innerHTML = '<div class="lg-ctrl"></div>';
+  const logo = document.createElement("div"); logo.className = "lg-logo"; logo.setAttribute("role", "img");
+  logo.setAttribute("aria-label", brandName());          // название для чтения с экрана — по языку интерфейса
   const ctrl = top.querySelector(".lg-ctrl"), lang = $("loginLang");
   if (lang) ctrl.append(lang);                              // тот же переключатель языка — переносим, обработчики на месте
   const tb = document.createElement("button"); tb.type = "button"; tb.className = "lg-theme";
   tb.onclick = () => { store("theme", dark() ? "light" : "dark"); applyTheme(); };
   ctrl.append(tb); paintTheme(tb);
   new MutationObserver(() => paintTheme(tb)).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  panel.prepend(top);
+  panel.prepend(top, logo);
   const bg = document.createElement("div"); bg.className = "lg-bg"; bg.setAttribute("aria-hidden", "true");
-  bg.innerHTML = `<div class="lg-mono"><i style="height:90%"></i><i style="height:86%"></i><i style="height:80%"></i><i style="height:75%"></i><i style="height:69%"></i><i style="height:64%"></i><i class="r" style="height:58%"></i><i style="height:53%"></i><i style="height:48%"></i><i style="height:42%"></i><i style="height:37%"></i><i style="height:32%"></i><i style="height:26%"></i></div><div class="lg-grain"></div><div class="lg-vig"></div>`;
+  bg.innerHTML = '<div class="lg-grain"></div><div class="lg-vig"></div>';
   document.body.prepend(bg);
 }
 

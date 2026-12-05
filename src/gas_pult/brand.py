@@ -4,8 +4,9 @@
 ``<title>``), манифест для экрана «Домой», письма, уведомления и сообщения бота. Падежи — ``FORMS``. Код, пакет, пути,
 службы и адреса остаются ``gas-pult``/«пульт» (docs/BRAND.md); файлы знака (``ladeya-*``) и шрифт («Golos Ladeya»)
 — внутренние ключи, не переименованы.
-Знак (арфа v6b, 26.11), картинки-названия, значки, og и экраны запуска iOS — прежние: владелец 03.12 «логотип пока не
-трогай». Красная первая буква, слоган и знак v7b — отдельное решение, готово в PR #570 (черновик)."""
+Знак — ладья «Лагода» (направление №14, комплект владельца 06.12: web/brand/lagoda-*.svg, favicon, значки PWA);
+прежняя арфа (ladeya-*) осталась файлами для старых кэшей. Надпись ЛАГОДА — только картинкой из комплекта
+(lagoda-logo-*.svg, lagoda-wordmark.svg), не набором; шрифт интерфейса не меняется."""
 
 import re
 
@@ -50,15 +51,22 @@ def wordmark(name: str = APP_NAME_RU) -> str:
 OLD = ("Гаврилой", "Гаврилы", "Гавриле", "Гаврилу", "Гаврила", "Gavrila")   # прежнее имя — для теста
 
 
-FILES_DIR = "web/brand/"   # знак и значки: gavrila-mark.svg (currentColor), -small (≤ 24 px), png — экран «Домой»
-MARK = FILES_DIR + "ladeya-mark.svg"
-MARK_DARK = FILES_DIR + "ladeya-mark-dark.svg"
-APP_ICON = FILES_DIR + "ladeya-app-icon.svg"
+FILES_DIR = "web/brand/"   # знак и значки (комплект «Лагода» 06.12): знак, компактный 32–64 px, микро 16 px, логотипы
+MARK = FILES_DIR + "lagoda-mark.svg"            # ладья: красный #D71920, чёрный #171311 — в обеих темах одинаково,
+MARK_DARK = MARK                                # на тёмном — на белой плашке (README комплекта: цвета не инвертируем)
+MARK_COMPACT = FILES_DIR + "lagoda-mark-compact.svg"
+MARK_MICRO = FILES_DIR + "lagoda-mark-micro.svg"
+LOGO_H = FILES_DIR + "lagoda-logo-horizontal.svg"   # знак + надпись ЛАГОДА + LAGODA.APP: вход, шапки, презентации
+LOGO_V = FILES_DIR + "lagoda-logo-vertical.svg"
+APP_ICON = FILES_DIR + "icon-512.png"
 LOCKUP = FILES_DIR + "gavrila-lockup.svg"
 # адрес → (файл в web/brand/, тип): прежние адреса значков (GAS-20) сохранены, браузеры и iPhone их уже знают
 ICONS = {"/brand/gavrila-mark.svg": ("gavrila-mark.svg", "image/svg+xml"),   # прежний знак — старые кэши
          "/brand/ladeya-mark.svg": ("ladeya-mark.svg", "image/svg+xml"),     # знак-арфа в панели: светлая тема
          "/brand/ladeya-mark-dark.svg": ("ladeya-mark-dark.svg", "image/svg+xml"),   # тёмная тема
+         **{f"/brand/{n}.svg": (f"{n}.svg", "image/svg+xml") for n in (       # ладья «Лагода» (06.12)
+             "lagoda-mark", "lagoda-mark-compact", "lagoda-mark-micro", "lagoda-logo-horizontal",
+             "lagoda-logo-vertical", "lagoda-wordmark")},
          **{f"/brand/{n}.svg": (f"{n}.svg", "image/svg+xml") for n in (       # 16–32 px и знак-название (26.11)
              "ladeya-mark-small", "ladeya-mark-small-dark", "wordmark-ru", "wordmark-ru-dark", "wordmark-en",
              "wordmark-en-dark")},
@@ -66,7 +74,8 @@ ICONS = {"/brand/gavrila-mark.svg": ("gavrila-mark.svg", "image/svg+xml"),   # �
          "/favicon-32-dark.png": ("favicon-32-dark.png", "image/png"),
          "/apple-touch-icon.png": ("apple-touch-180.png", "image/png"),
          "/icon-192.png": ("icon-192.png", "image/png"), "/icon-512.png": ("icon-512.png", "image/png"),
-         "/favicon.ico": ("favicon-32.png", "image/png"),       # /favicon.ico браузеры просят сами — PNG понимают
+         "/favicon-16.png": ("favicon-16.png", "image/png"), "/favicon-48.png": ("favicon-48.png", "image/png"),
+         "/favicon.ico": ("favicon.ico", "image/x-icon"),       # 16/32/48 в одном файле (комплект 06.12)
          # владелец 21.11 «миниатюра для PWA — с лого»: превью ссылки, maskable для Android (tools/brand_images.py)
          "/og.png": ("og-1200x630.png", "image/png"), "/icon-maskable-512.png": ("icon-maskable-512.png", "image/png")}
 # экраны запуска iOS (apple-touch-startup-image): CSS-ширина, высота, плотность — светлый и тёмный
@@ -74,6 +83,7 @@ IPHONES = ((440, 956, 3), (430, 932, 3), (428, 926, 3), (402, 874, 3), (393, 852
            (375, 667, 2))
 ICONS.update({f"/splash-{w}x{h}-{t}.png": (f"splash-{w}x{h}-{t}.png", "image/png")
               for w, h, _ in IPHONES for t in ("light", "dark")})
+ICON_V = "?v=l14"   # метка версии значков (ребрендинг 06.12): браузер и экран «Домой» не держат прежнюю арфу из кэша
 TAGLINE = "Агент делает рутину — вы подтверждаете «Да». Ответы в телефоне, голосом и кнопкой."
 
 # Демо и вход для гостей — бренд Botsmith (владелец 24.11: «и из демо тоже… поставь botsmith»; строка — как в питче).
@@ -107,7 +117,7 @@ def botsmith_page(page: bytes) -> bytes:
     логотипом. Скрипты страницы те же — меняются только тексты и стили."""
     s = botsmith_text(page.decode("utf-8"))
     s = s.replace("import(`/js/${name}.js`)", "import(`/js/${name}.js?brand=botsmith`)")   # части — тоже Botsmith
-    s = s.replace(TAGLINE, BS_TAGLINE).replace('href="/favicon.svg"', 'href="/brand/botsmith-icon.svg"')
+    s = s.replace(TAGLINE, BS_TAGLINE).replace(f'href="/favicon.svg{ICON_V}"', 'href="/brand/botsmith-icon.svg"')
     s = re.sub(r'<meta property="og:image[^>]*>', "", s)            # превью — прежний знак; своего у демо пока нет
     return s.replace("</head>", BS_CSS + "</head>", 1).encode("utf-8")
 
@@ -145,11 +155,12 @@ def manifest(name: str = NAME_RU, focus: bool = False) -> dict:
         return {**m, "id": FOCUS_START, "start_url": FOCUS_START}
     return {"name": name, "short_name": name, "start_url": "/", "scope": "/", "display": "standalone",
             "background_color": "#FFFFFF", "theme_color": "#FFFFFF", "lang": "ru",
-            "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-                      {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
-                      {"src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
-                      {"src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"},
-                      {"src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml"}],
+            "icons": [{"src": "/icon-192.png" + ICON_V, "sizes": "192x192", "type": "image/png", "purpose": "any"},
+                      {"src": "/icon-512.png" + ICON_V, "sizes": "512x512", "type": "image/png", "purpose": "any"},
+                      {"src": "/icon-maskable-512.png" + ICON_V, "sizes": "512x512", "type": "image/png",
+                       "purpose": "maskable"},
+                      {"src": "/apple-touch-icon.png" + ICON_V, "sizes": "180x180", "type": "image/png"},
+                      {"src": "/favicon.svg" + ICON_V, "sizes": "any", "type": "image/svg+xml"}],
             # «Поделиться» на Android (Chrome, установленное приложение; share.py): фото, ссылка, файл → POST /share.
             # iPhone (Safari) share_target не поддерживает — там «Быстрая команда» и /api/share.
             "share_target": {"action": "/share", "method": "POST", "enctype": "multipart/form-data",

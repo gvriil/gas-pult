@@ -1,4 +1,4 @@
-// Фирменный вид «Лагоды» (штаб 25.11, шаг 2). Фон: 13 струн знака-арфы (26.11; было — пять монолитов) — едва заметно (3–5 % контраста к фону), только там,
+// Фирменный вид «Лагоды» (штаб 25.11, шаг 2). Фон: 13 струн знака-арфы (26.11) сняты 06.12 (знак — ладья); прежде — только там,
 // где нет текста для чтения: главная (список) и «Новый чат». В ленте сообщений фона нет. Красная струна один раз за
 // загрузку «встаёт на место» (transform, 2,4 с), дальше слой неподвижен — без нагрузки; prefers-reduced-motion — сразу
 // на месте. Слой — первый ребёнок body (z-index −1: над фоном body, под содержимым).
@@ -39,9 +39,8 @@ body.lk-intro #home .card:nth-of-type(4) { animation-delay: 120ms; } body.lk-int
 @media (max-width: 420px) { .top .tmark { display: none !important; } #title.brand-text { overflow: visible; text-overflow: clip; } }
 @keyframes lk-in { from { opacity: 0; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: none; } }   /* «Ответить» в строке состояния — путь к вопросу, не главное действие */
 `;
-// фон — 13 струн арфы (знак 26.11): от длинной к короткой, 7-я — красная
-const SVG = `<svg viewBox="0 0 248 100" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">`
-  + `<rect class="m" x="0" y="0" width="5" height="100" rx="2.5"/><rect class="m" x="20" y="5" width="5" height="95" rx="2.5"/><rect class="m" x="40" y="11" width="5" height="89" rx="2.5"/><rect class="m" x="60" y="17" width="5" height="83" rx="2.5"/><rect class="m" x="80" y="23" width="5" height="77" rx="2.5"/><rect class="m" x="100" y="29" width="5" height="71" rx="2.5"/><rect class="r" x="120" y="35" width="5" height="65" rx="2.5"/><rect class="m" x="140" y="41" width="5" height="59" rx="2.5"/><rect class="m" x="160" y="47" width="5" height="53" rx="2.5"/><rect class="m" x="180" y="53" width="5" height="47" rx="2.5"/><rect class="m" x="200" y="59" width="5" height="41" rx="2.5"/><rect class="m" x="220" y="65" width="5" height="35" rx="2.5"/><rect class="m" x="240" y="71" width="5" height="29" rx="2.5"/></svg>`;
+// фон: 13 струн арфы сняты с ребрендингом 06.12 (знак — ладья): слой остаётся пустым, его включение и выключение — прежние
+const SVG = "";
 
 const want = () => view === "home" || document.body.classList.contains("drafting");
 
