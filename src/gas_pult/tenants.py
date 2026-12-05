@@ -61,7 +61,7 @@ LAYOUT = {
     "run/tmux": (0o700, "own"),
     "tmp": (0o700, "own"),
     "data": (0o700, "own"),
-    "inbox": (0o700, "own"),
+    "inbox": (0o2770, GROUP_RO),                        # входящие клиента: пишет пульт (группа), читает агент (ACL)
     "trash": (0o700, "own"),
     "usage": (0o2750, GROUP_RO),
 }

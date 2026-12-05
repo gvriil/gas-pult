@@ -72,6 +72,7 @@ from gas_pult import (
     selftest,  # noqa: F401 — bot.selftest: монитор в botparts/monitor.py, имя живо
     setup,
     space_budget,  # noqa: F401 — bot.space_budget: в botparts/screens.py, имя живо
+    spaceinbox,
     spaces,  # noqa: F401 — bot.spaces: Telegram в botparts/telegram.py, имя живо
     speech,  # noqa: F401 — bot.speech: озвучка в botparts/voice.py, имя живо
     store,  # noqa: F401 — bot.store: в botparts/screens.py, имя живо
@@ -497,7 +498,10 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
             dflt = "photo.jpg" if m.get("photo") else "file" if m.get("document") else "video.mp4"
             path = self.api.download(f["file_id"], self.cfg.data / "inbox", f.get("file_name") or dflt)
             # проект с папкой на Google Диске — файл туда (<проект>/Входящие, #217); нет — остаётся в inbox
-            path = drive_inbox.place(path, folder=None if w.get("space") else self.cfg.drive_folder(w.get("path", "")))
+            if w.get("space"):      # пространство клиента — своя папка входящих (T072 п.7); нет её — прежний inbox
+                path = spaceinbox.place(path, slug=w["space"], chat=w.get("id")) or path
+            else:
+                path = drive_inbox.place(path, folder=self.cfg.drive_folder(w.get("path", "")))
             t = uploads.mark_bare(f"{t or uploads.DEFAULT}\n\nФайл из Telegram: {path}")   # без подписи — пометка
         if not t:
             return send("Пришли текст, голосовое или файл.")
