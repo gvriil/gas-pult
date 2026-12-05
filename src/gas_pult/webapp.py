@@ -248,6 +248,7 @@ from gas_pult.voice import catalog
 
 PART_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")   # имя части интерфейса: web/js/<имя>.js
 PART_PATH = re.compile(r"/js/([a-z0-9][a-z0-9-]{0,40})\.js")
+LOCAL_FONT = re.compile(r"/local-fonts/([A-Za-z0-9][A-Za-z0-9_-]{0,60}\.(?:css|woff2?|ttf|otf))")
 FILE_LINK = re.compile(r"/f/([A-Za-z0-9_-]{1,64})")
 POP_PATH = re.compile(r"^/w/(terminal|chat|browser)(/[^/]{1,80})?/?$")   # /w/<панель>/<окно> — вынос в окно
 BRIDGE_MAX = 16 << 20                      # сообщение моста: base64 снимка экрана или страницы
@@ -465,7 +466,7 @@ class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, Spaces
     def meeting_card(self, mid: str) -> tuple:
         """Карточка-превью (SVG 1200×630): главная мысль, дата, длительность, знак Лагоды."""
         try:
-            mark = resources.files("gas_pult").joinpath("web/brand/ladeya-mark.svg").read_text(encoding="utf-8")
+            mark = resources.files("gas_pult").joinpath("web/brand/lagoda-mark.svg").read_text(encoding="utf-8")
         except OSError:
             mark = ""
         v = meetings.view(self.meeting_dir(mid), full=False)
@@ -1651,6 +1652,15 @@ def handler(panel: Panel):
             if url.path in icons:                        # значок вкладки и экрана «Домой» — без входа, кэш на сутки
                 body, ctype = icons[url.path]
                 return self.reply(200, body, ctype, headers={"Cache-Control": "public, max-age=86400"})
+            if (m := LOCAL_FONT.fullmatch(url.path)):   # шрифт меню (Boita, пробный): файлы — local-fonts
+                f = Path(panel.cfg.data) / "local-fonts" / m.group(1)      # в образ и в git не входят (лицензии)
+                try:
+                    body = f.read_bytes()
+                except OSError:       # нет файла: стиль — 204 (в консоли браузера без красной ошибки), остальное — 404
+                    return self.reply(204 if m.group(1) == "brand.css" else 404, b"", "text/plain")
+                ctype = {"css": "text/css; charset=utf-8", "woff2": "font/woff2", "woff": "font/woff",
+                         "ttf": "font/ttf", "otf": "font/otf"}[f.suffix[1:].lower()]
+                return self.reply(200, body, ctype, headers={"Cache-Control": "no-cache"})
             if url.path == "/manifest.webmanifest":     # экран «Домой» и пуш на iPhone (brand.py) — без входа
                 body = manifest_focus if url.query == "focus" else manifest     # фокус: значок открывает фокус
                 return self.reply(200, body, "application/manifest+json; charset=utf-8")

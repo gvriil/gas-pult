@@ -35,6 +35,11 @@ body.lk-intro #home .card:nth-of-type(4) { animation-delay: 120ms; } body.lk-int
 .wm-en { aspect-ratio: 443 / 74; height: .7em; vertical-align: 0; background-image: url(/brand/wordmark-en.svg); }
 :root[data-theme="dark"] .wm-ru { background-image: url(/brand/wordmark-ru-dark.svg); }
 :root[data-theme="dark"] .wm-en { background-image: url(/brand/wordmark-en-dark.svg); }
+/* «Шрифт бренда» — Boita только на меню (владелец 06.12: «Boita только на меню, остальная типографика как есть»):
+   боковая панель со списком чатов, свёрнутая панель, всплывающие меню. Файлы лежат в <данные>/local-fonts (в образ и в
+   git не входят; шрифт пробный, риск лицензии принял владелец 06.12). Нет файлов — Golos, как раньше. Имена и начертания
+   задаёт local-fonts/brand.css (docs/BRAND.md). Заголовки, чаты, поля ввода — прежний шрифт. */
+html.bf-menu :is(#nav, #rail, .menu) { font-family: "Brand Text", "Golos Ladeya", system-ui, sans-serif; }
 /* телефон (обзор 25.11): в верхней шапке тесно — знак остаётся в боковой панели и на входе, название — целиком */
 @media (max-width: 420px) { .top .tmark { display: none !important; } #title.brand-text { overflow: visible; text-overflow: clip; } }
 @keyframes lk-in { from { opacity: 0; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: none; } }   /* «Ответить» в строке состояния — путь к вопросу, не главное действие */
@@ -80,7 +85,22 @@ function paintText(root) {
 // текстом шапки. Картинки и стили .wm остаются в репозитории — их включит отдельное решение (#570).
 const markWord = () => paintText(document.body);   // всё — один раз при загрузке
 
+// Шрифт меню: по умолчанию включён (есть файлы — Boita, нет — Golos). ?brandfont=golos — выключить на этом устройстве,
+// ?brandfont=menu — включить снова; выбор запоминается.
+async function brandFont() {
+  const q = new URLSearchParams(location.search).get("brandfont");
+  try { if (q === "golos" || q === "menu") localStorage.setItem("brandfont", q); } catch (e) { /* приватный режим */ }
+  let v = q; try { v = v || localStorage.getItem("brandfont"); } catch (e) { /* — */ }
+  if (v === "golos" || document.getElementById("bfLocal")) return;
+  try {
+    const r = await fetch("/local-fonts/brand.css"); if (r.status !== 200) return;   // 204 — файлов нет
+    const st = document.createElement("style"); st.id = "bfLocal"; st.textContent = await r.text(); document.head.append(st);
+    document.documentElement.classList.add("bf-menu");
+  } catch (e) { /* нет сети или файла — Golos */ }
+}
+
 export function init() {
+  brandFont();
   if (document.getElementById("bbStyle")) return sync();
   markWord();
   let queued = new Set();                             // только изменённые места, не чаще раза за кадр: лента меняется часто

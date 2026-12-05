@@ -3,7 +3,7 @@
 // Палитра знака: графит #111111, тёплый белый #F4F4F2, акцент #E8421C (на тёмном #FF5A2D); синего нет.
 // Движение — только transform: красная струна один раз «встаёт на место», дальше едва заметный дрейф 36 с;
 // prefers-reduced-motion — без движения. Зерно и виньетка — статичные. Часть по требованию (#191): ядро не растёт.
-const MARK = '<span class="lg-mark" aria-hidden="true"></span>';   // знак-арфа (26.11), 28 px — упрощённый
+const MARK = '<span class="lg-mark" aria-hidden="true"></span>';   // знак «ладья с коньком» (06.12), 32 px — compact
 const SUN = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>';
 const MOON = '<path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/>';
 // зерно: шум SVG один раз в картинку фона — не анимируется, не пересчитывается
@@ -48,8 +48,8 @@ body.lg-look #login .panel { width: 100%; max-width: 400px; margin: 0; padding: 
 body.lg-look #login .lmark { display: none; }
 .lg-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 28px; }
 .lg-brand { display: flex; align-items: center; gap: 10px; font: 600 17px/1 var(--lg-font); letter-spacing: -.01em; }
-.lg-brand .lg-mark { flex: none; width: 21px; height: 28px; background: url(/brand/ladeya-mark-small.svg) center / contain no-repeat; }
-:root[data-theme="dark"] .lg-brand .lg-mark { background-image: url(/brand/ladeya-mark-small-dark.svg); }
+.lg-brand .lg-mark { flex: none; width: 32px; height: 31px; background: url(/brand/lagoda-mark-compact.svg) center / contain no-repeat; }
+:root[data-theme="dark"] .lg-brand .lg-mark { background-image: url(/brand/lagoda-mark-compact-dark.svg); }
 .lg-brand .wm { display: block; height: 17px; background: center / contain no-repeat; }
 .lg-brand .wm-ru { aspect-ratio: 411 / 95; background-image: url(/brand/wordmark-ru.svg); }
 .lg-brand .wm-en { aspect-ratio: 443 / 74; height: 13px; background-image: url(/brand/wordmark-en.svg); }

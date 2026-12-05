@@ -414,7 +414,7 @@ def _wrap(text: str, width: int, lines: int) -> list[str]:
 
 def card_svg(v: dict, mark: str = "") -> str:
     """Карточка-превью для пересылки (1200×630): главная мысль, тема, дата, длительность, знак Лагоды. SVG собран на
-    сервере без зависимостей; весь текст экранирован. ``mark`` — содержимое brand/ladeya-mark.svg."""
+    сервере без зависимостей; весь текст экранирован. ``mark`` — содержимое brand/lagoda-mark.svg."""
     e = html.escape
     when = ""
     if v.get("started"):
@@ -441,7 +441,7 @@ def card_svg(v: dict, mark: str = "") -> str:
             + f'<text x="80" y="560" {font} font-size="28" fill="#5F6672">{e(meta)}</text>'
             f"{logo}"
             f'<text x="1120" y="580" text-anchor="end" {font} font-size="24" font-weight="600" fill="#111827">'
-            f'Лад<tspan fill="#E8421C">э</tspan>я</text></svg>')   # знак-название: «э» красная (25.11)
+            f'Лагода</text></svg>')   # название — обычным текстом (владелец 03.12); знак «ладья» — выше
 
 
 def saved_dur(folder: Path) -> float | None:
