@@ -32,6 +32,13 @@ def test_parse_gives_russian_and_same_menu_items():
                                                                       ("Не разрешать", {"key": "Escape"})]
 
 
+def test_russian_menu_stays_as_is():
+    """Незнакомое меню с русскими вариантами («1. Первый») — не «Разрешить / Не разрешать»: смысл не теряется
+    (демо-фокус-ссылка, tests/e2e/focus_demo_live.py)."""
+    page = (WEB / "index.html").read_text(encoding="utf-8")
+    assert "const ruMenu = !ask?.known &&" in page and "human && ask && !ruMenu" in page
+
+
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass

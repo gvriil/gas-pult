@@ -4909,7 +4909,10 @@ function renderAsk(lines, auth, ask) {
       .catch(() => { if (w === current) renderAsk(lines, auth, null); });
   }
   // разрешение инструмента — карточка «Да / Нет» (#258), вопрос с вариантами — кнопки (22.11); js/toolcard.js
-  if ((ask?.known || (human && ask)) && !SIM.on) {
+  // незнакомое меню, но варианты уже по-русски (вопрос написала модель: «1. Первый») — показываем их как есть,
+  // а не «Разрешить / Не разрешать»: смысл вариантов не теряется
+  const ruMenu = !ask?.known && (lines || []).some((l) => /^\s*(❯\s*)?\d+\.\s+.*[А-Яа-яЁё]/.test(l));
+  if ((ask?.known || (human && ask && !ruMenu)) && !SIM.on) {
     const h = human ? window.toolCardHuman?.(ask) : window.toolCard?.(ask); if (h) return setAsk(h, "tc" + ask.sig);
     if (!window.toolCard) part("toolcard").then(() => renderAsk(lines, auth, ask)).catch(() => {});
   }
