@@ -16,6 +16,9 @@ from gas_pult import tasks
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
 YESTERDAY = time.strftime("%Y-%m-%d", time.localtime(time.time() - 86400))
+# демо считает «просрочено» по дате UTC (demo.js: toISOString) — e2e берёт «вчера» так же, иначе с полуночи
+# по местному времени до полуночи UTC тест красный
+YESTERDAY_UTC = time.strftime("%Y-%m-%d", time.gmtime(time.time() - 86400))
 
 
 def three(t):
@@ -108,7 +111,7 @@ def test_e2e_header_nav_sheet_same_number():
             assert "срочно 1 (из них ждут вас 1)" in n["topLab"] and "срочно 1 (из них ждут вас 1)" in n["navLab"]
             # 2) три задачи аудита + «Выполнить команду»: без режима разработчика её нет ни в шторке, ни в числах
             pg.evaluate("(l) => { demoApi.tasks = l; }", [
-                task("a", status="waiting"), task("b", due=YESTERDAY), task("c", urgent=True, important=True),
+                task("a", status="waiting"), task("b", due=YESTERDAY_UTC), task("c", urgent=True, important=True),
                 task("d", kind="command", urgent=True, cmd="true")])
             n = pg.evaluate(JS_NUMS)
             assert n["top"] == n["nav"] == sheet_urgent(pg) == 4, n                  # разработчик видит и команду
