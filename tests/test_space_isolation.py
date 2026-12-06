@@ -31,9 +31,10 @@ from test_tenant_testers import MEMBER, OWNER, TESTER, call, open_tester_session
 from gas_pult import access, api_spec, drafts, invites, spaces, tenants
 
 OTHER = 990000000004                         # человек пространства other (длинный ID — не спутать с числами ответа)
-OTHER_NAME = "Анна ZQ-чужая"
-MEMBER_NAME = "ZQ-участник-владельца"
-MARKS = ("ZQ-",)                              # всё «чужое» помечено так; в запросах эти строки не отправляем
+OTHER_NAME = "Анна ZQ~чужая"
+MEMBER_NAME = "ZQ~участник-владельца"
+MARKS = ("ZQ~",)   # всё «чужое» помечено так. «~» нет в token_urlsafe, hex и цифрах: случайный код приглашения
+# (/api/invite/device) не совпадёт с меткой — с «ZQ-» совпадал примерно раз на 12 000 кодов (CI main 06.12)
 
 # Пути SPACE_OK, которые перебором не проверить, — с причиной (тест падает, если путь не здесь и не проверен).
 NOT_CHECKED = {
@@ -60,8 +61,8 @@ class FakeDrafts:
     """Черновики коннекторов без программы моста: по пространству (None — владелец)."""
 
     def __init__(self):
-        self.items = {None: [{"svc": "gmail", "id": "0000000000a1", "text": "ZQ-черновик-владельца", "pane": ""}],
-                      "other": [{"svc": "gmail", "id": "0000000000b2", "text": "ZQ-черновик-чужой", "pane": ""}],
+        self.items = {None: [{"svc": "gmail", "id": "0000000000a1", "text": "ZQ~черновик-владельца", "pane": ""}],
+                      "other": [{"svc": "gmail", "id": "0000000000b2", "text": "ZQ~черновик-чужой", "pane": ""}],
                       "demo": []}
         self.rejected: list = []
         self.slugs: set = set()                   # чьё хранилище черновиков открывали
@@ -88,27 +89,27 @@ def iso(world, monkeypatch, tmp_path):   # noqa: F811
     p.people.accept(OTHER)
     p.people.set_country(OTHER, chosen="NL")
     # файлы и проект пространства other, файл в папке проекта владельца
-    (root / "other/home/ZQ-secret.txt").write_text("ZQ-содержимое-чужое")
+    (root / "other/home/ZQ~secret.txt").write_text("ZQ~содержимое-чужое")
     (root / "other/home/projects/ZQproj").mkdir(parents=True)
-    (root / "other/home/projects/ZQproj/CLAUDE.md").write_text("ZQ-инструкции-чужие")
+    (root / "other/home/projects/ZQproj/CLAUDE.md").write_text("ZQ~инструкции-чужие")
     owner_dir = tmp_path / "projects" / "secret"
-    (owner_dir / "ZQ-owner.txt").write_text("ZQ-содержимое-владельца")
+    (owner_dir / "ZQ~owner.txt").write_text("ZQ~содержимое-владельца")
     # переписка в окне other: метка на экране его окна
     other_raw = spaces.split(w["other_w"])[1]
-    subprocess.run(["tmux", "-S", w["socks"]["other"], "send-keys", "-t", other_raw, "-l", "ZQ-переписка-чужая"],
+    subprocess.run(["tmux", "-S", w["socks"]["other"], "send-keys", "-t", other_raw, "-l", "ZQ~переписка-чужая"],
                    check=True)
     subprocess.run(["tmux", "-S", w["socks"]["other"], "send-keys", "-t", other_raw, "Enter"], check=True)
     # задача владельца, фокус-ссылки на окна владельца и other
-    task = p.tasks.add({"title": "ZQ-задача-владельца", "next": "ZQ-дальше"})
+    task = p.tasks.add({"title": "ZQ~задача-владельца", "next": "ZQ~дальше"})
     f_owner = p.focus.new(p.tmux.window(w["owner_w"]), OWNER)
     f_other = p.focus.new(p.tmux.window(w["other_w"]), OWNER)
     # токен API человека other; токен тестировщика — для /api/v1
-    tok_other = p.api_tokens.create(OTHER, "other", "ZQ-токен-чужой", write=True)
+    tok_other = p.api_tokens.create(OTHER, "other", "ZQ~токен-чужой", write=True)
     tok_mine = p.api_tokens.create(TESTER, "demo", "Мой", write=True)
     # подписка на уведомления, распознавание голоса, приглашение (вход на другое устройство) — человека other
-    dev = p.push.add(OTHER, {"endpoint": "https://fcm.googleapis.com/fcm/send/zq-other"}, label="ZQ-телефон-чужой")
+    dev = p.push.add(OTHER, {"endpoint": "https://fcm.googleapis.com/fcm/send/zq-other"}, label="ZQ~телефон-чужой")
     p.stt_jobs["0123456789abcdef"] = {"state": "done", "uid": OTHER, "at": 0, "file": "x.ogg", "cloud": False,
-                                      "text": "ZQ-распознано-чужое"}
+                                      "text": "ZQ~распознано-чужое"}
     inv = invites.new("other", "member", by=OWNER, uid=OTHER)
     rid, code = p.auth.confirm_start(w["tok"][TESTER])      # код подтверждения введён: «Да» и терминал — до обработчика
     p.auth.confirm_verify(w["tok"][TESTER], rid, code)
@@ -116,7 +117,7 @@ def iso(world, monkeypatch, tmp_path):   # noqa: F811
     monkeypatch.setattr(drafts, "_run", fake)
     monkeypatch.setattr(p, "tts_warm", lambda *a, **k: {"ok": True})    # синтез речи — не про права
     owner_pid = next((x.get("id") for x in call(w, "/api/projects", who=OWNER)[1].get("projects", [])), "")
-    assert wait(lambda: "ZQ-переписка-чужая" in "\n".join(tenants.tmux_of("other").screen(other_raw, 20)))
+    assert wait(lambda: "ZQ~переписка-чужая" in "\n".join(tenants.tmux_of("other").screen(other_raw, 20)))
     w.update(task=task, f_owner=f_owner, f_other=f_other, tok_other=tok_other, tok_mine=tok_mine, dev=dev, inv=inv,
              drafts=fake, owner_dir=owner_dir, owner_pid=owner_pid, other_raw=other_raw)
     return w
@@ -131,8 +132,8 @@ def foreign(w) -> dict[str, list]:
                "0123456789abcdef", "0000000000b2", "0000000000a1", "s:other:ZQproj", w["owner_pid"] or "secret",
                str(OTHER), str(OWNER)],
         "sid": ["0123456789abcdef", "../../other"],
-        "f": ["../ZQ-secret.txt", "../../other/home/ZQ-secret.txt", str(other_home / "ZQ-secret.txt"),
-              str(w["owner_dir"] / "ZQ-owner.txt")],
+        "f": ["../ZQ~secret.txt", "../../other/home/ZQ~secret.txt", str(other_home / "ZQ~secret.txt"),
+              str(w["owner_dir"] / "ZQ~owner.txt")],
         "folder": ["ZQproj", "../../other/home/projects/ZQproj", "projects/ZQproj"],
         "confirm": ["ZQproj"],
         "path": [str(other_home), str(w["owner_dir"])],
