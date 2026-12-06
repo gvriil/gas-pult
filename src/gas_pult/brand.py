@@ -68,6 +68,7 @@ ICONS = {"/brand/gavrila-mark.svg": ("gavrila-mark.svg", "image/svg+xml"),   # �
          "/brand/ladeya-mark-small.svg": ("lagoda-mark-compact.svg", "image/svg+xml"),
          "/brand/ladeya-mark-small-dark.svg": ("lagoda-mark-compact-dark.svg", "image/svg+xml"),
          **{f"/brand/{n}{d}.svg": (f"{n}{d}.svg", "image/svg+xml") for n in LAGODA for d in ("", "-dark")},
+         "/brand/lagoda-nameplate.svg": ("lagoda-nameplate.svg", "image/svg+xml"),
          "/brand/lagoda-wordmark.svg": ("lagoda-wordmark.svg", "image/svg+xml"),
          **{f"/brand/wordmark-{n}.svg": (f"wordmark-{n}.svg", "image/svg+xml") for n in (   # прежние (26.11)
              "ru", "ru-dark", "en", "en-dark")},
