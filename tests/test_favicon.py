@@ -21,18 +21,20 @@ def size(png: bytes) -> tuple[int, int]:
 
 def test_files_and_links():
     assert size((BR / "favicon-32.png").read_bytes()) == (32, 32)
-    assert size((BR / "favicon-32-dark.png").read_bytes()) == (32, 32)
+    assert size((BR / "favicon-16.png").read_bytes()) == (16, 16)
+    assert size((BR / "favicon-48.png").read_bytes()) == (48, 48)
     assert size((BR / "apple-touch-180.png").read_bytes()) == (180, 180)
     assert size((BR / "icon-192.png").read_bytes()) == (192, 192)
     assert size((BR / "icon-512.png").read_bytes()) == (512, 512)
     fav = (BR / "favicon.svg").read_text()
-    assert fav.startswith("<svg") and "prefers-color-scheme:dark" in fav
+    assert "<svg" in fav and 'fill="#ffffff"' in fav          # знак «ладья» на белой подложке: тёмного значка не нужно
     for f in ("gavrila-mark.svg", "gavrila-lockup.svg"):
         assert 'fill="currentColor"' in (BR / f).read_text(), f
     for page in ("index.html", "offer.html", "terms.html"):
         t = (WEB / page).read_text(encoding="utf-8")
-        assert 'rel="icon" href="/favicon.svg"' in t, page
-        assert 'rel="apple-touch-icon" href="/apple-touch-icon.png"' in t, page
+        assert 'rel="icon" href="/favicon.svg?v=lagoda"' in t, page             # ?v= — сброс кэша значка
+        assert 'rel="icon" href="/favicon.ico?v=lagoda" sizes="16x16 32x32 48x48"' in t, page
+        assert 'rel="apple-touch-icon" href="/apple-touch-icon.png?v=lagoda"' in t, page
 
 
 def test_served_without_login(tmp_path, monkeypatch):
@@ -42,7 +44,7 @@ def test_served_without_login(tmp_path, monkeypatch):
     base = f"http://127.0.0.1:{srv.server_address[1]}"
     try:
         for path, ctype in (("/favicon.svg", "image/svg+xml"), ("/favicon-32.png", "image/png"),
-                            ("/apple-touch-icon.png", "image/png"), ("/favicon.ico", "image/png"),
+                            ("/apple-touch-icon.png", "image/png"), ("/favicon.ico", "image/x-icon"),
                             ("/favicon-32-dark.png", "image/png"), ("/icon-192.png", "image/png"),
                             ("/icon-512.png", "image/png"), ("/brand/gavrila-mark.svg", "image/svg+xml")):
             with urllib.request.urlopen(base + path) as r:
@@ -54,16 +56,16 @@ def test_served_without_login(tmp_path, monkeypatch):
 
 
 def test_mark_in_panel():
-    """Знак «Лад» (25.11): ladeya-mark.svg, в тёмной теме — ladeya-mark-dark.svg; без векторов в ядре; три места."""
+    """Знак «ладья с коньком» (06.12): lagoda-mark.svg, в тёмной теме — lagoda-mark-dark.svg (светлая подложка);
+    без векторов в ядре; три места."""
     t = (WEB / "index.html").read_text(encoding="utf-8")
     assert t.count('<span class="gmark ') == 3 and '<symbol id="gmk' not in t
-    assert "background: url(/brand/ladeya-mark.svg) center / contain no-repeat;" in t
-    assert ':root[data-theme="dark"] .gmark { background-image: url(/brand/ladeya-mark-dark.svg); }' in t
-    assert 'href="/favicon-32-dark.png" sizes="32x32" type="image/png" media="(prefers-color-scheme: dark)"' in t
+    assert "background: url(/brand/lagoda-mark.svg) center / contain no-repeat;" in t
+    assert ':root[data-theme="dark"] .gmark { background-image: url(/brand/lagoda-mark-dark.svg); }' in t
 
 
 def test_manifest_icons():
     from gas_pult import brand
-    src = [i["src"] for i in brand.manifest()["icons"]]
+    src = [i["src"].split("?")[0] for i in brand.manifest()["icons"]]
     assert "/icon-192.png" in src and "/icon-512.png" in src and "/apple-touch-icon.png" in src
     assert all(u in brand.ICONS for u in src)

@@ -1,10 +1,20 @@
-"""Картинки бренда из знака-арфы (владелец 26.11; web/brand/ladeya-mark*.svg, мелкий — ladeya-mark-small*.svg,
-значок — ladeya-app-icon.svg, названия — wordmark-ru/en*.svg): значки вкладки и экрана «Домой», превью ссылки (og),
-экраны запуска iOS, maskable-иконка.
+"""Картинки бренда из знака «ладья с коньком» (владелец 06.12: направление №14, комплект Codex «RELEASE»).
+Исходные векторы лежат в web/brand/: ``lagoda-mark.svg`` (основной), ``lagoda-mark-compact.svg`` (32–64 px),
+``lagoda-mark-micro.svg`` (16 px), ``lagoda-wordmark.svg``, ``lagoda-logo-horizontal.svg``,
+``lagoda-logo-vertical.svg``, ``favicon.svg``. Приняты как есть — цвета и пластику не меняем
+(красный #D71920, чёрный #171311).
+
+Этот скрипт собирает остальное:
+* ``*-dark.svg`` — для тёмной темы: тот же знак на светлой подложке (красный и чёрный не инвертируем);
+* PNG: favicon 16/32/48 и ``favicon.ico``, значки «Домой» (180/192/512), maskable, превью ссылки (og),
+  экраны запуска iOS.
 Рисует браузер (Playwright, как в тестах интерфейса) — без новых зависимостей ядра. Запуск из корня репозитория:
     python tools/brand_images.py
-Пересобирать после смены знака или названия. Владелец 21.11: «миниатюра для PWA должна быть с лого»."""
+Пересобирать после смены знака или названия."""
 
+import base64
+import re
+import struct
 import sys
 from pathlib import Path
 
@@ -15,18 +25,32 @@ from gas_pult import brand
 
 ROOT = Path(__file__).resolve().parents[1]
 BRAND = ROOT / "src/gas_pult/web/brand"
-MARK = {"light": (BRAND / "ladeya-mark.svg").read_text(encoding="utf-8"),          # арфа: графит + 7-я струна красная
-        "dark": (BRAND / "ladeya-mark-dark.svg").read_text(encoding="utf-8")}
-SMALL = {"light": (BRAND / "ladeya-mark-small.svg").read_text(encoding="utf-8"),   # 16–32 px: 5 толстых струн
-         "dark": (BRAND / "ladeya-mark-small-dark.svg").read_text(encoding="utf-8")}
-WORD = {t: (BRAND / f"wordmark-ru{'' if t == 'light' else '-dark'}.svg").read_text(encoding="utf-8")
-        for t in ("light", "dark")}                                                  # «ЛАДЭЯ», красная «Э»
-APP = (BRAND / "ladeya-app-icon.svg").read_text(encoding="utf-8")                # значок 512: тёмный фон
-THEMES = {"light": ("#F4F4F2", "#232326", "#5C5B55"), "dark": ("#0C0C0B", "#F4F4F2", "#9E9D96")}   # фон, знак, подпись
+PLATE = "#F4F4F2"                       # светлая подложка под знак в тёмной теме и на экранах запуска
+SRC = ("lagoda-mark", "lagoda-mark-compact", "lagoda-mark-micro", "lagoda-logo-horizontal", "lagoda-logo-vertical")
 # iPhone: CSS-ширина × высота × плотность (портрет) — экраны запуска apple-touch-startup-image
 IPHONES = [(440, 956, 3), (430, 932, 3), (428, 926, 3), (402, 874, 3), (393, 852, 3), (390, 844, 3), (375, 812, 3),
            (375, 667, 2)]
 FONT = "'Noto Sans', Inter, -apple-system, 'Segoe UI', Roboto, sans-serif"   # картинки рисуются на сервере: Noto есть
+ROOT_SVG = re.compile(r"<svg\b([^>]*)>(.*)</svg>\s*$", re.S)
+
+
+def read(name: str) -> str:
+    return (BRAND / f"{name}.svg").read_text(encoding="utf-8")
+
+
+def plate(svg: str, pad: float = 0.07) -> str:
+    """Тот же вектор на светлой подложке со скруглением: вложенный <svg> — id внутри файла остаются уникальными."""
+    m = ROOT_SVG.search(svg)
+    attrs, inner = m.group(1), m.group(2)
+    x, y, w, h = (float(v) for v in re.search(r'viewBox="([^"]+)"', attrs).group(1).split())
+    p = max(w, h) * pad
+    label = re.search(r'aria-label="([^"]*)"', attrs)
+    return ("<?xml version='1.0' encoding='utf-8'?>\n"
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w + 2 * p:g} {h + 2 * p:g}" role="img"'
+            f'{f" aria-label={chr(34)}{label.group(1)}{chr(34)}" if label else ""}>'
+            f'<rect width="{w + 2 * p:g}" height="{h + 2 * p:g}" rx="{min(w, h) * 0.11:g}" fill="{PLATE}"/>'
+            f'<svg x="{p:g}" y="{p:g}" width="{w:g}" height="{h:g}" viewBox="{x:g} {y:g} {w:g} {h:g}">'
+            f"{inner}</svg></svg>\n")
 
 
 def page(w, h, bg, body):
@@ -34,41 +58,65 @@ def page(w, h, bg, body):
             f'justify-content:center;font-family:{FONT}">{body}</body></html>')
 
 
-def word(height, theme):
-    return WORD[theme].replace("<svg ", f'<svg height="{height}" ', 1)
+def img(name: str, height: int | None = None, width: int | None = None) -> str:
+    style = (f"height:{height}px;" if height else "") + (f"width:{width}px;" if width else "")
+    data = base64.b64encode(read(name).encode("utf-8")).decode()
+    return f'<img src="data:image/svg+xml;base64,{data}" style="{style}display:block">'
 
 
-def mark(size, theme="dark", src=None):
-    svg = (src or MARK[theme]).replace("<svg ", '<svg width="100%" height="100%" ', 1)
-    return f'<div style="width:{size}px;height:{size}px">{svg}</div>'
+def tile(name: str, size: int, inset: float, bg: str = "#FFFFFF", radius: float = 0.0) -> str:
+    """Квадрат ``size`` с подложкой ``bg``; знак внутри с отступом ``inset`` (доля стороны)."""
+    inner = round(size * (1 - 2 * inset))
+    return (f'<div style="width:{size}px;height:{size}px;background:{bg};border-radius:{round(size * radius)}px;'
+            f'display:flex;align-items:center;justify-content:center">{img(name, width=inner)}</div>')
+
+
+def ico(pngs: list[bytes], sizes: list[int]) -> bytes:
+    """ICO из готовых PNG (формат Vista+): без Pillow."""
+    head = struct.pack("<HHH", 0, 1, len(pngs))
+    off, ents = 6 + 16 * len(pngs), b""
+    for data, s in zip(pngs, sizes, strict=True):
+        ents += struct.pack("<BBBBHHII", s % 256, s % 256, 0, 0, 1, 32, len(data), off)
+        off += len(data)
+    return head + ents + b"".join(pngs)
 
 
 def main():
     out = []
+    for n in SRC:                                               # тёмная тема: светлая подложка
+        (BRAND / f"{n}-dark.svg").write_text(plate(read(n), 0.07 if "logo" not in n else 0.05), encoding="utf-8")
+        out.append(f"{n}-dark.svg")
     with sync_playwright() as p:
         b = p.chromium.launch()
+        shots = {}
 
         def shot(name, w, h, html, scale=1, clear=False):
             pg = b.new_page(viewport={"width": w, "height": h}, device_scale_factor=scale)
             pg.set_content(html)
-            pg.screenshot(path=str(BRAND / name), omit_background=clear)
+            pg.wait_for_timeout(150)
+            shots[name] = pg.screenshot(path=str(BRAND / name), omit_background=clear)
             pg.close()
             out.append(name)
 
-        bg, _fg, sub = THEMES["light"]                    # превью ссылки: арфа + «ЛАДЭЯ» + by Botsmith (26.11)
-        shot("og-1200x630.png", 1200, 630, page(1200, 630, bg, '<div style="display:flex;align-items:center;gap:48px">'
-             + mark(300, "light") + f'<div>{word(118, "light")}<div style="font-size:36px;font-weight:500;color:{sub};'
-             f'margin-top:18px;letter-spacing:.02em">{brand.APP_NAME_EN} {brand.BY}</div></div></div>'))
-        for name, size in (("icon-512.png", 512), ("icon-192.png", 192), ("apple-touch-180.png", 180)):   # «Домой»
-            shot(name, size, size, page(size, size, bg, mark(size, src=APP)))   # значок приложения целиком
-        for t in THEMES:                                 # вкладка: прозрачный фон, упрощённый знак во всю высоту
-            shot("favicon-32.png" if t == "light" else "favicon-32-dark.png", 32, 32,
-                 page(32, 32, "transparent", mark(32, src=SMALL[t])), clear=True)
-        shot("icon-maskable-512.png", 512, 512, page(512, 512, bg, mark(290, "light")))   # безопасная зона — круг 80 %
-        for t, (bg, _fg, _) in THEMES.items():            # экраны запуска iOS: знак по центру, название под ним
-            for w, h, s in IPHONES:
-                shot(f"splash-{w}x{h}-{t}.png", w, h, page(w, h, bg, f'<div style="text-align:center">{mark(120, t)}'
-                     f'<div style="margin-top:14px">{word(26, t)}</div></div>'), s)
+        # вкладка браузера: 16 — micro, 32 и 48 — compact; подложка белая, как у favicon.svg
+        for size, src, inset in ((16, "lagoda-mark-micro", 0.03), (32, "lagoda-mark-compact", 0.04),
+                                 (48, "lagoda-mark-compact", 0.04)):
+            shot(f"favicon-{size}.png", size, size, page(size, size, "transparent", tile(src, size, inset, radius=0.2)),
+                 clear=True)
+        fav = [shots[f"favicon-{s}.png"] for s in (16, 32, 48)]
+        (BRAND / "favicon.ico").write_bytes(ico(fav, [16, 32, 48]))
+        out.append("favicon.ico")
+        for name, size in (("icon-512.png", 512), ("icon-192.png", 192)):             # «Домой»: белая подложка
+            shot(name, size, size, page(size, size, "#FFFFFF", tile("lagoda-mark", size, 0.07)))
+        shot("apple-touch-180.png", 180, 180, page(180, 180, "#FFFFFF", tile("lagoda-mark", 180, 0.07)))
+        shot("icon-maskable-512.png", 512, 512, page(512, 512, "#FFFFFF", tile("lagoda-mark", 512, 0.2)))  # зона 80 %
+        shot("og-1200x630.png", 1200, 630, page(1200, 630, "#FFFFFF",
+             '<div style="text-align:center">' + img("lagoda-logo-horizontal", width=860) +
+             '<div style="font-size:34px;font-weight:500;color:#5C5B55;margin-top:22px;letter-spacing:.02em">'
+             f'{brand.BY}</div></div>'))
+        for t, bg, logo in (("light", PLATE, "lagoda-logo-vertical"), ("dark", "#0C0C0B", "lagoda-logo-vertical-dark")):
+            for w, h, s in IPHONES:                                 # экраны запуска iOS: логотип по центру
+                shot(f"splash-{w}x{h}-{t}.png", w, h, page(w, h, bg, img(logo, width=min(w * 0.6, 280))), s)
         b.close()
     print("\n".join(out))
 
