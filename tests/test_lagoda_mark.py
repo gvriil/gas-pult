@@ -92,3 +92,19 @@ def test_login_vertical_logo_when_room():
     t = (WEB / "js/loginlook.js").read_text(encoding="utf-8")
     assert "/brand/lagoda-logo-vertical.svg" in t and "/brand/lagoda-logo-vertical-dark.svg" in t
     assert "@media (min-height: 700px) { .lg-logo { display: block; } .lg-brand { display: none; }" in t
+
+
+def test_compact_nameplate_keeps_approved_letter_outlines():
+    """В тесной шапке только надпись, без подписи домена и без подмены шрифтом."""
+    from xml.etree import ElementTree as ET
+
+    approved = ET.parse(BR / "lagoda-wordmark.svg").getroot()
+    compact = ET.parse(BR / "lagoda-nameplate.svg").getroot()
+    wanted = []
+    for path in approved:
+        for segment in re.findall(r"M .*? Z", path.attrib["d"]):
+            points = list(map(int, re.findall(r"\d+", segment)))
+            if max(points[1::2]) < 190:
+                wanted.append(segment)
+    assert len(compact) == 1 and compact[0].attrib["d"] == " ".join(wanted)
+    assert brand.ICONS["/brand/lagoda-nameplate.svg"][0] == "lagoda-nameplate.svg"

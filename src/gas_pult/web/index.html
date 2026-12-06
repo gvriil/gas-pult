@@ -55,7 +55,23 @@
   button:disabled { opacity: .5; cursor: default; }
   button:not(:disabled):active { transform: scale(.97); }
   .serif { font-weight: 500; letter-spacing: -.01em; }      /* заголовки — без засечек, как в Gemini */
+  /* The compact asset uses the approved letter outlines without the domain line. */
+  .brand-nameplate { display: inline-block; vertical-align: middle; font-weight: 600; letter-spacing: .035em;
+    text-transform: uppercase; color: var(--text-primary); -webkit-text-fill-color: currentColor; }
+  .brand-nameplate[data-script="ru"] { position: relative; width: clamp(66px, 4.65em, 100px); aspect-ratio: 634 / 170; }
+  .brand-nameplate[data-script="ru"]::before { content: ""; position: absolute; inset: 0;
+    background: url(/brand/lagoda-nameplate.svg) center / contain no-repeat; }
+  :root[data-theme="dark"] .brand-nameplate[data-script="ru"]::before {
+    background-color: #F4F4F2; background-size: calc(100% - 10px) auto; inset: -2px -3px; border-radius: 3px; }
+  .brand-nameplate[data-script="ru"] > span { position: absolute; width: 1px; height: 1px; padding: 0;
+    overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @media (forced-colors: active) {
+    .brand-nameplate[data-script="ru"] { width: auto; aspect-ratio: auto; }
+    .brand-nameplate[data-script="ru"]::before { display: none; }
+    .brand-nameplate[data-script="ru"] > span { position: static; clip-path: none; }
+  }
   .brand-text { background: var(--brand); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .brand-text:has(.brand-nameplate) { background: none; color: var(--text-primary); }
   .i { width: 20px; height: 20px; flex: none; display: block; }
   .ic-16 .i, .i.s16 { width: 16px; height: 16px; }
   [hidden] { display: none !important; }
@@ -1169,7 +1185,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   <div class="net" id="net" hidden role="status"><span id="netIcon" style="flex:none"></span><span id="netText">Нет связи с сервером</span><button id="netRetry"></button></div>
 </div>
 <aside class="nav" id="nav" aria-label="Чаты" inert>
-  <div class="nav-h"><span class="gmark nmark" aria-hidden="true"></span><h2 class="serif brand-text"><button type="button" id="navHome" class="nav-home" title="Главная: сессии и проекты">Лагода</button></h2>
+  <div class="nav-h"><span class="gmark nmark" aria-hidden="true"></span><h2 class="serif brand-text"><button type="button" id="navHome" class="nav-home" title="Главная: сессии и проекты"><span class="brand-nameplate" data-script="ru"><span>ЛАГОДА</span></span></button></h2>
     <button class="icon" id="navSearchBtn" type="button" aria-label="Поиск (Ctrl+K)" title="Поиск (Ctrl+K)"></button>
     <button class="icon" id="navFoldBtn" type="button" aria-label="Свернуть всё" title="Свернуть всё"></button>
     <button class="icon" id="navMoreBtn" type="button" aria-label="Ещё: новая папка, из модуля, в фокусе" title="Ещё" aria-haspopup="menu" aria-expanded="false"></button>
@@ -1191,7 +1207,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   <div class="toprow">
     <button class="icon" id="navBtn" hidden aria-label="Список чатов"></button>
     <button class="icon" id="backBtn" hidden aria-label="Назад"></button>
-    <span class="gmark tmark" aria-hidden="true"></span><div class="titles"><h1 class="serif" id="title">Лагода</h1><div class="sub" id="subtitle"><span>загружаю…</span></div></div>
+    <span class="gmark tmark" aria-hidden="true"></span><div class="titles"><h1 class="serif" id="title">ЛАГОДА</h1><div class="sub" id="subtitle"><span>загружаю…</span></div></div>
     <button class="icon" id="composeBtn" hidden aria-label="Новый чат" title="Новый чат"></button>
     <button class="icon" id="switchBtn" hidden aria-label="Другой чат"></button>
     <button class="icon" id="screenBtn" data-tour="screen" hidden aria-label="Экран терминала"></button>
@@ -1285,7 +1301,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   <section id="persona" hidden><div class="panel terms" id="personaBox"></div></section>
 
   <section id="home" hidden>
-    <div class="brand"><h1 class="serif brand-text">Лагода</h1><div class="sub"><span id="brandSub"></span></div></div>
+    <div class="brand"><h1 class="serif brand-text"><span class="brand-nameplate" data-script="ru"><span>ЛАГОДА</span></span></h1><div class="sub"><span id="brandSub"></span></div></div>
     <div class="seg" id="homeSeg" data-tour="home-tabs"><button data-v="projects" id="projSegBtn" hidden>Проекты</button><button data-v="sessions" class="on">Чаты</button><button data-v="commands" id="cmdsSeg" data-tour="commands">Команды</button><button data-v="integrations" data-member>Подключения</button></div>
     <div id="setupView" hidden></div>
     <div id="sessionsView"></div>
@@ -1533,6 +1549,17 @@ const split = () => (!FOCUS || meta?.focus?.mode !== "demo") && wideMQ.matches &
 
 const $ = (id) => document.getElementById(id);
 const BRAND = document.querySelector('meta[name="application-name"]')?.content || "Лагода";   // brand.py — одно место
+function brandNameplate(name) {
+  const title = document.createElement("span"); title.className = "brand-nameplate";
+  const label = document.createElement("span"); label.textContent = name.toUpperCase(); title.append(label);
+  if (name === "Лагода") title.dataset.script = "ru";
+  return title;
+}
+function setBrandHeading() {
+  const target = $("title"), name = brandName();
+  if (target.firstElementChild?.classList.contains("brand-nameplate") && target.textContent === name.toUpperCase()) return;
+  target.replaceChildren(brandNameplate(name));
+}
 const brandName = () => (typeof LANG !== "undefined" && LANG === "en" ? DICT?.["login.brand"] || "Lagoda" : BRAND);   // на английском — латиницей
 // Внешняя ссылка: в Telegram — его методом, в браузере — новой вкладкой (страница панели остаётся на месте).
 const openUrl = (url) => (tg?.initData ? tg.openLink(url) : window.open(url, "_blank", "noopener"));
@@ -3055,7 +3082,8 @@ function setHome(v) {
   const two = split();
   if (view === "home") {                               // вложенный экран — его имя в шапке, «Пульт» — на главной
     const sub = (v !== "sessions" || inProj) && !two;
-    $("title").textContent = sub ? (inProj ? projOf(proj)?.name || "Проект" : { commands: "Команды", integrations: "Подключения" }[v]) : brandName();
+    if (sub) $("title").textContent = inProj ? projOf(proj)?.name || "Проект" : { commands: "Команды", integrations: "Подключения" }[v];
+    else setBrandHeading();
     $("title").classList.toggle("brand-text", !sub); noDup();
     $("homeSeg").hidden = sub;                         // на вложенном экране — «‹ Назад», а не вкладки
   }
@@ -7434,7 +7462,7 @@ function paintLoginLang() {                           // первый экран
   document.querySelectorAll("#login [data-l], #demoBar [data-l]").forEach((el) => { el.dataset.ru ??= el.textContent; el.textContent = LL(el.dataset.l, el.dataset.ru); });
   invTitle();
   if (view === "login" && !SIM.on) {
-    $("title").textContent = brandName(); setSub(`<span>${esc(INVITE ? LL("login.sub.inv", "вход по приглашению") : LL("login.sub", "вход через Telegram"))}</span>`);
+    setBrandHeading(); setSub(`<span>${esc(INVITE ? LL("login.sub.inv", "вход по приглашению") : LL("login.sub", "вход через Telegram"))}</span>`);
     $("helpBtn").innerHTML = ic("help") + `<span>${esc(LL("s.help", "Подсказать"))}</span>`;
   }
 }

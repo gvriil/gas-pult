@@ -42,10 +42,9 @@ def test_served_from_data_dir_only(server):  # noqa: F811
         assert status(base, bad)[0] in (404, 400), bad
 
 
-def test_font_only_on_menu():
-    """Boita ставится только на меню: правило .bf-menu — #nav, #rail, .menu; весь интерфейс и заголовки не трогаем."""
+def test_old_menu_font_is_not_loaded_by_the_ui():
     from pathlib import Path
-    t = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/look.js").read_text(encoding="utf-8")
-    assert 'html.bf-menu :is(#nav, #rail, .menu) { font-family: "Brand Text"' in t
-    assert "html.bf-ui" not in t and "html.bf-head" not in t
-    assert 'classList.add("bf-menu")' in t
+    js = Path(__file__).resolve().parents[1] / "src/gas_pult/web/js"
+    for name in ("look.js", "loginlook.js"):
+        t = (js / name).read_text(encoding="utf-8")
+        assert "bf-menu" not in t and "/local-fonts/" not in t

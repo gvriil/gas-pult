@@ -13,13 +13,13 @@ const GRAIN = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www
 
 const CSS = `
 body.lg-look { --lg-bg: #F4F4F2; --lg-glass: rgba(255,255,255,.72); --lg-text: #111111; --lg-text2: #55544E;
-  --lg-border: rgba(17,17,17,.12); --lg-accent: #E8421C; --lg-accent-h: #D13714; --lg-accent-a: #B82D0E;
+  --lg-border: rgba(17,17,17,.12); --lg-accent: #E8421C; --lg-accent-h: #D13714; --lg-accent-a: #B82D0E; --lg-interact-fg: #FFFFFF;
   --lg-mono: #4A463F; --lg-mono-o: .92; --lg-red-o: .78; --lg-shine: rgba(255,255,255,.9); --lg-field: rgba(255,255,255,.6);
   --lg-font: "Golos Ladeya", system-ui, -apple-system, "Segoe UI", sans-serif;
   background: var(--lg-bg); color: var(--lg-text); }
 :root[data-theme="dark"] body.lg-look { --lg-bg: #0C0C0B; --lg-glass: rgba(20,20,18,.66); --lg-text: #F4F4F2;
   --lg-text2: #A3A29B; --lg-border: rgba(244,244,242,.12); --lg-accent: #FF5A2D; --lg-accent-h: #FF7048;
-  --lg-accent-a: #E04820; --lg-mono: #2A2A27; --lg-mono-o: 1; --lg-red-o: 1; --lg-shine: rgba(255,255,255,.07); --lg-field: rgba(0,0,0,.25); }
+  --lg-accent-a: #E04820; --lg-interact-fg: #111111; --lg-mono: #2A2A27; --lg-mono-o: 1; --lg-red-o: 1; --lg-shine: rgba(255,255,255,.07); --lg-field: rgba(0,0,0,.25); }
 body.lg-look header#top { display: none; }
 body.lg-look main { background: transparent; }
 .lg-bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; display: none; }
@@ -77,8 +77,8 @@ body.lg-look #login .note, body.lg-look #login .hint, body.lg-look #login label 
 body.lg-look #login h2 + .note { font-size: 15px; line-height: 1.45; margin: 0 0 24px !important; }
 body.lg-look #login .btn { width: 100%; min-height: 52px; border-radius: 10px; font: 600 15px/1.2 var(--lg-font); margin: 0 0 10px;
   background: var(--lg-accent); color: #111111; border: 0; box-shadow: none; transition: background .15s, transform .1s; }
-body.lg-look #login .btn:hover { background: var(--lg-accent-h); }
-body.lg-look #login .btn:active { background: var(--lg-accent-a); transform: scale(.985); }
+body.lg-look #login .btn:not(.ghost):hover { background: var(--lg-accent-h); color: var(--lg-interact-fg); }
+body.lg-look #login .btn:not(.ghost):active { background: var(--lg-accent-a); color: var(--lg-interact-fg); transform: scale(.985); }
 body.lg-look #login .btn.ghost { background: transparent; color: var(--lg-text); border: 1px solid var(--lg-border); }
 body.lg-look #login .btn.ghost:hover { background: rgba(128,128,128,.08); }
 body.lg-look #login .btn:focus-visible, body.lg-look #login .linkbtn:focus-visible, .lg-theme:focus-visible,
@@ -105,8 +105,9 @@ function build() {
   const panel = document.querySelector("#login > .panel");
   if (!panel || panel.querySelector(".lg-top")) return;
   const top = document.createElement("div"); top.className = "lg-top";
-  const nm = brandName(), word = esc(nm);          // название текстом (03.12: картинка-название пока не ставится)
-  top.innerHTML = `<div class="lg-brand">${MARK}<span>${word}</span></div><div class="lg-ctrl"></div>`;
+  const nm = brandName();
+  top.innerHTML = `<div class="lg-brand">${MARK}</div><div class="lg-ctrl"></div>`;
+  top.querySelector(".lg-brand").append(brandNameplate(nm));
   const ctrl = top.querySelector(".lg-ctrl"), lang = $("loginLang");
   if (lang) ctrl.append(lang);                              // тот же переключатель языка — переносим, обработчики на месте
   const tb = document.createElement("button"); tb.type = "button"; tb.className = "lg-theme";
