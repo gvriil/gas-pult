@@ -12834,14 +12834,14 @@
     ],
     "parameters": [
      {
-      "name": "lang",
+      "name": "occ",
       "in": "query",
       "schema": {
        "type": "string"
       }
      },
      {
-      "name": "occ",
+      "name": "lang",
       "in": "query",
       "schema": {
        "type": "string"
