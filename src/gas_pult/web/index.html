@@ -4896,11 +4896,21 @@ function askNudge() {
   if (tip) { tip.textContent = "Выберите вариант выше — ваш текст останется в поле и не пропадёт"; tip.hidden = false; }
   if (box) { box.classList.remove("nudge"); void box.offsetWidth; box.classList.add("nudge"); box.scrollIntoView({ block: "nearest", behavior: "smooth" }); }
 }
+// Пилот Н1 (06.12): вопрос агента по-человечески всем, кроме владельца, — сотруднику в пространстве клиента и
+// участнику в полном режиме. Сырое меню Claude Code («Do you want to proceed?») — только владельцу, его вид не меняется.
+const askHuman = () => !!meta && (meta.role !== "owner" || !!meta.space);
 function renderAsk(lines, auth, ask) {
   if (auth?.paste) { if (!$("authUrl")) setAsk(authCard(auth)); return; }
+  const human = askHuman() && !SIM.on;
+  // после выбора (/api/select, /api/key) разбора нет — взять его с сервера, а не рисовать сырое меню
+  if (human && ask === undefined && current) {
+    const w = current;
+    return void api("/api/screen?w=" + encodeURIComponent(w)).then((s) => { if (w === current) renderAsk(s.lines, s.auth, s.ask || null); })
+      .catch(() => { if (w === current) renderAsk(lines, auth, null); });
+  }
   // разрешение инструмента — карточка «Да / Нет» (#258), вопрос с вариантами — кнопки (22.11); js/toolcard.js
-  if (ask?.known && !SIM.on) {
-    const h = window.toolCard?.(ask); if (h) return setAsk(h, "tc" + ask.sig);
+  if ((ask?.known || (human && ask)) && !SIM.on) {
+    const h = human ? window.toolCardHuman?.(ask) : window.toolCard?.(ask); if (h) return setAsk(h, "tc" + ask.sig);
     if (!window.toolCard) part("toolcard").then(() => renderAsk(lines, auth, ask)).catch(() => {});
   }
   const opts = [], re = /^\s*(❯)?\s*(\d+)\.\s+(.+?)\s*$/;
