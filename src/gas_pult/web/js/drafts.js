@@ -3,17 +3,20 @@
 // «Да» — отметка ровно этому черновику, и в чат, откуда он пришёл, уходит «выполни»; «Изменить» — черновик снимается,
 // чат открывается с началом ответа в поле; «Нет» — черновик снимается. Видно только свои черновики (владельца или
 // своего пространства) — это проверяет сервер.
+// После «Да» карточка не пропадает молча (пилот, Н2–Н4): «Подтверждено — ждёт агента», «Выполняется», «Выполнено»,
+// «Не удалось: … — Повторить» (сутки, поле ``recent``); «Да» истекло или потеряно после перезапуска — пояснение.
 
 const SVC = { moysklad: "МойСклад", bitrix24: "Битрикс24", wildberries: "Wildberries", ozon: "Ozon", mail: "Почта",
   cal: "Календарь", tgbiz: "Telegram для бизнеса", cdek: "СДЭК", docs: "Документы", mac: "Компьютер",
   telegram: "Telegram", signal: "Signal", whatsapp: "WhatsApp" };
-let list = [], at = 0, busy = false;
+let list = [], recent = [], at = 0, busy = false;
+const STALE = 15 * 60;                          // «выполняется» дольше 15 минут — итог неизвестен
 
 export const svcName = (s) => SVC[s] || s;
 
 export async function load(force) {             // раз в 10 с достаточно: черновики появляются по ходу работы агента
   if (!force && Date.now() - at < 10000) return list;
-  try { list = (await api("/api/drafts")).drafts || []; at = Date.now(); } catch (e) { /* нет прав или сети — нет карточек */ }
+  try { const r = await api("/api/drafts"); list = r.drafts || []; recent = r.recent || []; at = Date.now(); } catch (e) { /* нет прав или сети — нет карточек */ }
   return list;
 }
 
@@ -21,8 +24,27 @@ const chatName = (w) => { const s = w && sessions.find((x) => x.id === w); retur
 
 export function cards(items = list) {
   return items.map((d) => `<div class="s-yc drf" data-drf="${esc(d.svc)}:${esc(d.id)}">${ic("warn")}<div class="t">
-      <b>${esc(svcName(d.svc))}</b><small>${esc(d.summary || d.action)}</small>${chatName(d.w) ? `<small class="from">из чата «${esc(chatName(d.w))}»</small>` : ""}</div>
+      <b>${esc(svcName(d.svc))}</b><small>${esc(d.summary || d.action)}</small>${chatName(d.w) ? `<small class="from">из чата «${esc(chatName(d.w))}»</small>` : ""}${d.expired ? `<small class="drs-why">Подтверждение истекло — нажмите «Да» ещё раз</small>` : ""}</div>
       <div class="scn-opts"><button class="scn-opt yes" type="button" data-drf-yes>Да</button><button class="scn-opt" type="button" data-drf-edit>Изменить</button><button class="scn-opt" type="button" data-drf-no>Нет</button></div></div>`).join("");
+}
+
+// Итоги после «Да»: не вопрос человеку (в счётчик «Ждут вашего Да» не входят), но видно, что стало с действием.
+const STATE = {
+  approved: ["wait", "Подтверждено — ждёт агента"],
+  running: ["wait", "Выполняется"],
+  stale: ["warn", "Итог неизвестен — проверьте в сервисе"],
+  done: ["check", "Выполнено"],
+  failed: ["warn", "Не удалось"],
+};
+
+export function status(items = recent) {
+  return items.map((d) => {
+    const st = d.state === "running" && d.age > STALE ? "stale" : d.state, [icon, title] = STATE[st] || STATE.running;
+    const why = st === "failed" ? `: ${d.error || "сервис не принял"}` : "";
+    return `<div class="s-yc drf drs drs-${esc(st)}" data-drs="${esc(d.svc)}:${esc(d.id)}">${ic(icon)}<div class="t">
+      <b>${esc(svcName(d.svc))} · ${esc(title)}${esc(why)}</b><small>${esc(d.summary || d.action)}</small></div>
+      ${st === "failed" ? `<div class="scn-opts"><button class="scn-opt" type="button" data-drf-retry>${ic("refresh")}Повторить</button></div>` : ""}</div>`;
+  }).join("");
 }
 
 // Один обработчик на контейнер: кнопки карточек внутри него. ``after`` — перерисовать список после решения.
@@ -30,6 +52,8 @@ export function bind(root, after) {
   if (!root || root.dataset.drfBound) return;
   root.dataset.drfBound = "1";
   root.addEventListener("click", async (e) => {
+    const r = e.target.closest("[data-drf-retry]"), rc = r?.closest("[data-drs]");
+    if (r && rc && !busy) return retry(rc, after);
     const b = e.target.closest("[data-drf-yes], [data-drf-edit], [data-drf-no]"), card = b?.closest("[data-drf]");
     if (!b || !card || busy) return;
     const [svc, id] = card.dataset.drf.split(":"), d = list.find((x) => x.id === id && x.svc === svc);
@@ -40,10 +64,24 @@ export function bind(root, after) {
       else if (b.hasAttribute("data-drf-edit")) await edit(d);
       else { await api("/api/drafts/no", { svc, id }); toast("Убрал: агент это делать не будет", 3000); }
       list = list.filter((x) => x !== d);
+      if (b.hasAttribute("data-drf-yes")) recent = [{ ...d, state: "approved", age: 0, expired: false }, ...recent];
+      load(true).then(() => after?.());          // итог «Да» — с сервера: ждёт агента, выполнено или не удалось
     } catch (err) {
       toast("Не вышло: " + err.message, 4500); card.querySelectorAll("button").forEach((x) => (x.disabled = false));
     } finally { busy = false; after?.(); }
   });
+}
+
+async function retry(card, after) {               // «Повторить»: черновик снова ждёт «Да» (сам не выполняется)
+  const [svc, id] = card.dataset.drs.split(":");
+  busy = true; card.querySelectorAll("button").forEach((x) => (x.disabled = true));
+  try {
+    await api("/api/drafts/retry", { svc, id });
+    toast("Черновик снова ждёт вашего «Да»", 3000);
+    await load(true);
+  } catch (err) {
+    toast("Не вышло: " + err.message, 4500); card.querySelectorAll("button").forEach((x) => (x.disabled = false));
+  } finally { busy = false; after?.(); }
 }
 
 async function yes(d) {
@@ -51,7 +89,7 @@ async function yes(d) {
   await api("/api/drafts/yes", { svc: d.svc, id: d.id });
   if (!d.w) return toast(`Подтверждено. Скажите агенту: «выполни черновик ${d.id}»`, 6000);
   await api("/api/send", { w: d.w, text: `Да — черновик ${d.id} (${svcName(d.svc)}: ${d.summary || d.action}) подтверждён в пульте. Выполни его.` });
-  toast("Подтверждено — агент выполнит", 3000);
+  toast("Подтверждено — агент выполнит; итог появится здесь", 3000);
 }
 
 async function edit(d) {

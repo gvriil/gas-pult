@@ -99,13 +99,14 @@ def mcp_connected(self, q: dict):
 
 
 def drafts_list(self, q: dict):
-    """GET /api/drafts — черновики коннекторов «Ждут вашего Да» (drafts.py)"""
+    """GET /api/drafts — черновики коннекторов «Ждут вашего Да» и итоги после «Да» (drafts.py, ``recent``)"""
     panel = self.panel
     slug = self.drafts_scope()
     tm = tenants.tmux_of(slug) if slug else panel.tmux
-    yes = panel.approvals.pending                # «Да» уже нажато — ждёт агента, снова не показываем
-    return {"drafts": drafts.pending(slug, chat_of=lambda pane: drafts.chat_of(tm, pane, slug),
-                                     approved=lambda svc, pid: yes(slug or "", svc, pid))}
+    ap = panel.approvals                         # «Да» нажато — ждёт агента (recent), истекло — снова вопрос (Н3, Н4)
+    return drafts.listing(slug, chat_of=lambda pane: drafts.chat_of(tm, pane, slug),
+                          approved=lambda svc, pid: ap.pending(slug or "", svc, pid),
+                          expired=lambda svc, pid: ap.expired(slug or "", svc, pid))
 
 
 def repos_list(self, q: dict):
@@ -151,10 +152,16 @@ def mcp_login(self, b: dict):
 
 
 def drafts_answer(self, path: str, b: dict):
-    """POST_P /api/drafts/yes|no — «Да» / «Нет» ровно этому черновику — только своему"""
+    """POST_P /api/drafts/yes|no|retry — «Да» / «Нет» ровно этому черновику — только своему; «Повторить» после
+    «Не удалось» — черновик снова ждёт «Да» (без выполнения)"""
     panel = self.panel
     self.same_origin()
     slug, svc, pid = self.drafts_scope(), str(b.get("svc", "")), str(b.get("id", ""))
+    if path.endswith("/retry"):
+        r = drafts.retry(slug, svc, pid)
+        panel.approvals.forget(slug or "", svc, pid)
+        panel.events.event("draft_retry", "", svc=svc[:24])
+        return r
     if path.endswith("/yes"):                   # «Да» — только в памяти панели (approvals.py), не на диске
         p = drafts.peek(slug, svc, pid)
         panel.approvals.grant(slug or "", svc, pid, p["digest"])
@@ -209,7 +216,7 @@ POST = {"/api/mcp/add": mcp_add, "/api/mcp/remove": mcp_remove, "/api/calendars/
         "/api/calendars/key/remove": calendar_key_remove, "/api/mcp/login": mcp_login,
         "/api/modules/create": module_create, "/api/connhealth/check": connhealth_check,
         "/api/connhealth/reconnect": connhealth_reconnect}
-POST_P = {("/api/drafts/yes", "/api/drafts/no"): drafts_answer,
+POST_P = {("/api/drafts/yes", "/api/drafts/no", "/api/drafts/retry"): drafts_answer,
           ("/api/module/schedule", "/api/module/delete"): module_schedule,
           ("/api/repos/add", "/api/repos/remove"): repos_change}
 POST_W = {"/api/mcp/finish": mcp_finish}

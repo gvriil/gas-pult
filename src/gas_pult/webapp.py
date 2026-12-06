@@ -401,7 +401,8 @@ class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, Spaces
         self.bug_rate = teammsg.Rate(3, 60)                          # «Сообщить об ошибке»: 3 в минуту с устройства
         self.devices = bridge.Devices(cfg.data / "bridge_devices.json")   # мосты к браузеру пользователя
         self.hub = bridge.Hub(cfg.data / "bridge_log.jsonl")
-        self.approvals = approvals.Approvals()                 # «Да» человека — только здесь, в памяти (штаб 22.11)
+        self.approvals = approvals.Approvals(seen=cfg.data / "drafts_yes_seen.json")   # «Да» — только в памяти (22.11);
+        # файл — лишь след «Да было» для пояснения «Подтверждение истекло» (пилот, Н4), права не даёт
         self.hub.approve = lambda svc, pid, dg: self.approvals.take("", svc, pid, dg)   # мост — в этом процессе
         self.hub.private = self.devices.private          # «Личные данные не уходят модели» — флаг устройства
         self.shares = share.Store(cfg.data / "shares.json")                # «Поделиться» в Лагоду (share.py)

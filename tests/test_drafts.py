@@ -191,3 +191,32 @@ def test_panel_cards_wired():
     assert 'api("/api/drafts/yes"' in js and 'api("/api/drafts/no"' in js and 'api("/api/send", { w: d.w' in js
     assert "data-drf-yes" in js and "data-drf-edit" in js and "data-drf-no" in js
     assert 'SIM.drf ??= await part("drafts")' in page and "!FOCUS && meta?.role !== \"viewer\"" in page
+
+
+def test_api_states_after_yes(three, monkeypatch):
+    """Пилот, Н2–Н4: после «Да» карточка — «ждёт агента» (``recent``); «Да» потеряно (перезапуск панели) — снова
+    вопрос с ``expired``; сервис отказал — «не удалось» и «Повторить» через API; чужое пространство — нет."""
+    w, own, ids = three
+    pid, ap = ids["owner"], w["p"].approvals
+    code, d = call(w, "/api/drafts/yes", {"svc": "moysklad", "id": pid}, who=OWNER)
+    assert code == 200
+    _code, d = call(w, "/api/drafts", who=OWNER)
+    assert d["drafts"] == [] and [(x["id"], x["state"]) for x in d["recent"]] == [(pid, "approved")]
+    ap._d.clear()                                               # как после перезапуска: «Да» в памяти нет
+    _code, d = call(w, "/api/drafts", who=OWNER)
+    assert [(x["id"], x.get("expired")) for x in d["drafts"]] == [(pid, True)] and d["recent"] == []
+    code, _ = call(w, "/api/drafts/yes", {"svc": "moysklad", "id": pid}, who=OWNER)
+    assert code == 200
+    monkeypatch.setenv("GAS_CONFIRM_DIR", str(own))
+    dg = drafts.digest(None, "moysklad", pid)
+    _core.take_confirmed("moysklad", pid, need_flag=False, approve=lambda s, i, g: ap.take("", s, i, g))
+    _core.settle("moysklad", pid, error="МойСклад ответил 503")
+    _code, d = call(w, "/api/drafts", who=OWNER)
+    assert [(x["id"], x["state"], x["error"]) for x in d["recent"]] == [(pid, "failed", "МойСклад ответил 503")]
+    code, _ = call(w, "/api/drafts/retry", {"svc": "moysklad", "id": pid}, who=TESTER)   # не своё — нельзя
+    assert code != 200
+    code, r = call(w, "/api/drafts/retry", {"svc": "moysklad", "id": pid}, who=OWNER)
+    assert code == 200 and r == {"ok": True}
+    _code, d = call(w, "/api/drafts", who=OWNER)
+    assert [(x["id"], x.get("expired")) for x in d["drafts"]] == [(pid, None)] and d["recent"] == []
+    assert drafts.digest(None, "moysklad", pid) == dg            # тот же черновик — нужно новое «Да»

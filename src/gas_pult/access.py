@@ -146,7 +146,7 @@ SPACE_MCP = ("/api/space/mcp", "/api/space/mcp/add", "/api/space/mcp/remove")
 SPACE_OK |= set(SPACE_MCP)
 # Черновики действий коннекторов (drafts.py): список, «Да», «Нет» — только свои (владельца или своего пространства);
 # «Да» — как команда на сервере: свежей сессии браузера — после кода.
-DRAFTS = ("/api/drafts", "/api/drafts/yes", "/api/drafts/no")
+DRAFTS = ("/api/drafts", "/api/drafts/yes", "/api/drafts/no", "/api/drafts/retry")   # retry — снова ждёт «Да»
 SPACE_OK |= set(DRAFTS)
 CONFIRM |= {"/api/drafts/yes"}
 # Что тратит деньги: тестировщику — только пока дневной бюджет пространства не исчерпан (клавиши, Esc — можно).

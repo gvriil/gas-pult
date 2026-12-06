@@ -64,6 +64,7 @@ def blocked_host(url: str, allowed: list[str] | tuple = ()) -> str:
 
 # ---------- запись на Маке: черновик → «Да» человека в пульте → выполнение (GAS-15) ----------
 CONFIRM_SVC = "mac"                                    # папка подтверждений confirm/mac (как у коннекторов)
+GP_DRAFT = "_gp_draft"                                 # внутренняя пометка: вызов выполняет подтверждённый черновик
 APPLE_WRITE = {"notes_create": "заметку", "reminders_create": "напоминание"}
 _DUE = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$")
 
@@ -176,6 +177,18 @@ def strip_snapshot(text: str) -> str:
             continue
         out.append(_aria_line(line) if inside else mask_pii(line))
     return "\n".join(out)
+
+
+def rpc_error(out: dict) -> str | None:
+    """Текст ошибки ответа JSON-RPC (``error`` или ``result.isError``) — для итога черновика; None — успех."""
+    if not isinstance(out, dict):
+        return "нет ответа"
+    if out.get("error"):
+        return str((out["error"] or {}).get("message") or "ошибка") if isinstance(out["error"], dict) else "ошибка"
+    res = out.get("result")
+    if isinstance(res, dict) and res.get("isError"):
+        return " ".join(str(x.get("text", "")) for x in res.get("content") or [] if isinstance(x, dict)) or "ошибка"
+    return None
 
 
 def private_reply(out: dict) -> dict:
@@ -602,9 +615,10 @@ class Hub:
         except _core.ToolError as e:
             return fail(str(e))
         if rec.get("action") != tool or (rec.get("params") or {}).get("device") != did:
+            _core.settle(CONFIRM_SVC, draft, error="черновик для другого действия или другого компьютера")
             return fail("черновик для другого действия или другого компьютера — сделайте новый")
         args = {**rec["params"]["args"], **({"_confirmed": draft} if tool in APPLE_WRITE or tool == RUN_TOOL else {})}
-        return None, {**msg, "params": {**p, "arguments": args}}
+        return None, {**msg, "params": {**p, "arguments": args}, GP_DRAFT: draft}   # итог — settle в call (Н2)
 
     @staticmethod
     def _tools_list(out: dict, private: bool) -> dict:
@@ -655,13 +669,17 @@ class Hub:
                 f"Выключить может владелец компьютера: панель → «Компьютеры» → компьютер.")}}
             self.journal(did, msg, out)
             return out
+        msg, draft = {k: v for k, v in msg.items() if k != GP_DRAFT}, ""     # пометку ставит только _gate
         if tool in APPLE_WRITE or tool == RUN_TOOL or tool in GATED or "mouse_click" in tool or "mouse_down" in tool:
             out, msg = self._gate(did, msg)
             if out is not None:
                 self.journal(did, msg, out)
                 return out
+            draft = str(msg.pop(GP_DRAFT, "") or "")
         if "id" not in msg:
             c["ws"].send_text(json.dumps(msg, ensure_ascii=False))
+            if draft:
+                _core.settle(CONFIRM_SVC, draft)
             return None
         rid = "gp-" + secrets.token_hex(6)
         ev, box = threading.Event(), []
@@ -674,6 +692,8 @@ class Hub:
             else:
                 out = {**box[0], "id": msg["id"]}
             self.journal(did, msg, out)
+            if draft:                                  # подтверждённое действие: .done или .failed с причиной (Н2)
+                _core.settle(CONFIRM_SVC, draft, error=rpc_error(out))
             if tool:
                 self.remember(did, out)
             if msg.get("method") == "tools/list":
@@ -681,6 +701,10 @@ class Hub:
             elif private:
                 out = private_reply(out)
             return out
+        except Exception as e:
+            if draft:
+                _core.settle(CONFIRM_SVC, draft, error=f"мост: {type(e).__name__}")
+            raise
         finally:
             with self.lock:
                 self.wait.pop(rid, None)
