@@ -29,8 +29,8 @@ function toolCard(a) {
 // Вопрос с вариантами. «Свой вариант» и «Обсудить» — Esc и курсор в поле (как в простом режиме); «Подробности» —
 // экран терминала (в режиме кода он рядом). «Отмена» — только где Esc закрывает вопрос, а не Claude (не у доверия).
 const CC_ESC = new Set(["question", "submit"]);
-function choiceCard(a) {
-  if (!a?.known || !a.options?.length) return "";
+function choiceCard(a, any = false) {
+  if (!(a?.known || any) || !a?.options?.length) return "";
   const opts = a.options.map((o, i) => [o, i]).filter(([o]) => !o.send.show);
   if (!opts.length) return "";
   const q = a.title_ru || "Claude ждёт выбора";   // header — заголовок вкладки вопроса агента («Раунд», 24.11)
@@ -42,6 +42,12 @@ function choiceCard(a) {
 
 let tcAsk = null;                                       // последний разбор — для нажатий
 function tcRender(a) { tcAsk = a; return a?.target !== undefined && TC_KIND[a.kind] ? toolCard(a) : choiceCard(a); }
+// Пилот Н1 (06.12): не владельцу — без сырого меню. Незнакомый диалог — «Агент спрашивает разрешение» с «Разрешить» /
+// «Не разрешать» (humanize.unknown); карточка инструмента без пары «Да / Нет» — карточкой вариантов по-русски.
+function tcHuman(a) {
+  tcAsk = a;
+  return (a?.target !== undefined && TC_KIND[a.kind] && toolCard(a)) || choiceCard(a, true);
+}
 
 $("ask").addEventListener("click", async (e) => {
   if (e.target.closest("[data-tcmore]")) { TC.more = !TC.more; e.stopPropagation(); return setAsk(toolCard(tcAsk), "tc" + tcAsk.sig + TC.more); }
@@ -72,4 +78,4 @@ css.textContent = `.ask.tc .tc-target { margin: 0 0 10px; padding: 8px 10px; bac
 .ask.cc button.opt.cc-esc { color: var(--text-secondary); justify-content: center; }`;
 document.head.append(css);
 
-Object.assign(window, { toolCard: tcRender });
+Object.assign(window, { toolCard: tcRender, toolCardHuman: tcHuman });

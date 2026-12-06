@@ -830,7 +830,9 @@ function demoApi(path, body) {
     login: decodeURIComponent(path).includes("@1") ? DEMO_LOGIN[params.get("login")] || null : null,
     // ?tool=bash — карточка инструмента (#258): разбор как с сервера и команда в target
     ask: !decodeURIComponent(path).includes(askW) || demoApi.toolDone ? null : BIZ && !params.get("ask") && !params.get("tool") ? BIZ_ASK : SIMPLE_DEMO[params.get("tool")]
-      ? { ...SIMPLE_DEMO[params.get("tool")], target: "rm -rf build && npm run build\nClean and rebuild the project" } : params.get("ask") === "question" ? SIMPLE_DEMO.question : null });
+      ? { ...SIMPLE_DEMO[params.get("tool")], target: "rm -rf build && npm run build\nClean and rebuild the project" } : params.get("ask") === "question" ? SIMPLE_DEMO.question
+      // как на сервере: разбор экрана есть всегда (пилот Н1 — участник и пространство видят вопрос по-русски); у владельца демо — как было
+      : (params.get("role") || "owner") !== "owner" ? { ...SIMPLE_DEMO.bash, target: "rm -rf dist && npm run build" } : null });
   if (key === "/api/login/code") { demoApi.loginCode = body?.code || ""; return Promise.resolve({ ok: true }); }
   if (key === "/api/login/check") return Promise.resolve(demoApi.loginCode ? { ok: true, text: "вход выполнен", login: null } : { ok: false, text: "окно всё ещё просит войти" });
   if (key === "/api/login/methods") return Promise.resolve({ telegram: true, owner_code: true, email: true, passkey: true, google: true, yandex: true, invite: true });
