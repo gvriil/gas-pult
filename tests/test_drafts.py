@@ -191,3 +191,13 @@ def test_panel_cards_wired():
     assert 'api("/api/drafts/yes"' in js and 'api("/api/drafts/no"' in js and 'api("/api/send", { w: d.w' in js
     assert "data-drf-yes" in js and "data-drf-edit" in js and "data-drf-no" in js
     assert 'SIM.drf ??= await part("drafts")' in page and "!FOCUS && meta?.role !== \"viewer\"" in page
+
+
+def test_failed_draft_comes_back_with_reason_and_retry():
+    """Н2 аудита 06.12: неудачное выполнение возвращает черновик карточкой с причиной; кнопка — «Да, повторить»."""
+    from pathlib import Path
+    web = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
+    js = (web / "js/drafts.js").read_text()
+    assert "d.failed" in js and "Да, повторить" in js and 'role="alert"' in js
+    assert "small.drf-failed" in (web / "index.html").read_text()
+    assert '"failed": str((r.get("failed") or {}).get("error", ""))[:300]' in drafts.SCRIPT

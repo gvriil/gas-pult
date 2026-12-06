@@ -214,8 +214,34 @@ def take_confirmed(svc: str, pid: str, need_flag: bool = True, approve=None) -> 
         raise ToolError("нет подтверждения человека для этого черновика — покажите его человеку: «Да» — в панели "
                         "Лагоды («Ждут вашего «Да»»). Отметки на диске и команды подтверждения не действуют")
     d = _dir(svc)
-    (d / f"{pid}.json").rename(d / f"{pid}.done")
+    if getattr(_claims, "open", None) is None:       # вне MCP-вызова (мост, хост): как раньше — сразу «выполнено»
+        (d / f"{pid}.json").rename(d / f"{pid}.done")
+    else:                                            # в MCP-вызове: «в работе»; итог — ``settle`` после ответа сервиса
+        (d / f"{pid}.json").rename(d / f"{pid}.running")
+        _claims.open.append((d, pid, rec))
     return rec
+
+
+_claims = threading.local()
+
+
+def settle(error: str | None) -> None:
+    """Итог вызова: сервис ответил — ``.done``; ошибка — черновик возвращается в «Ждут вашего «Да»» с причиной
+    (``failed``), «Да» нужно нажать ещё раз (одноразовое «Да» уже потрачено). Аудит 06.12, Н2: раньше ``.done``
+    ставился до вызова сервиса, и при ошибке в панели было пусто."""
+    for d, pid, rec in getattr(_claims, "open", None) or []:
+        run = d / f"{pid}.running"
+        if not run.exists():
+            continue
+        if error is None:
+            run.rename(d / f"{pid}.done")
+            continue
+        back = {**rec, "failed": {"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "error": str(error)[:300]}}
+        tmp = d / f".{pid}.tmp"
+        tmp.write_text(json.dumps(back, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.chmod(0o600)
+        tmp.replace(d / f"{pid}.json")
+        run.unlink()
 
 
 # ---------- MCP по stdio ----------
@@ -245,16 +271,24 @@ def handle(server: dict, msg: dict) -> dict | None:
         tool = next((t for t in server["tools"] if t["name"] == p.get("name")), None)
         if not tool:
             return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "нет такого инструмента"}}
+        _claims.open = []
         try:
-            text, err = _text(tool["fn"](p.get("arguments") or {})), False
-        except ToolError as e:
-            text, err = str(e), True
-        except (ValueError, TypeError, KeyError) as e:
-            text, err = f"неверные параметры или неожиданный ответ сервиса: {e}", True
-        try:
-            keys = server.get("keys", list)()
-        except ToolError:
-            keys = []
+            try:
+                text, err = _text(tool["fn"](p.get("arguments") or {})), False
+            except ToolError as e:
+                text, err = str(e), True
+            except (ValueError, TypeError, KeyError) as e:
+                text, err = f"неверные параметры или неожиданный ответ сервиса: {e}", True
+            except BaseException as e:                  # неожиданный сбой: черновик не теряем
+                settle(f"сбой: {type(e).__name__}")
+                raise
+            try:
+                keys = server.get("keys", list)()
+            except ToolError:
+                keys = []
+            settle(hide(text, *keys) if err else None)       # причина — в карточку; ключ в неё не попадает
+        finally:
+            _claims.open = None
         return ok({"content": [{"type": "text", "text": hide(text, *keys)}], "isError": err})
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"метод не поддерживается: {method}"}}
 

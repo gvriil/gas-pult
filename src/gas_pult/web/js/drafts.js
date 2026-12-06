@@ -21,8 +21,8 @@ const chatName = (w) => { const s = w && sessions.find((x) => x.id === w); retur
 
 export function cards(items = list) {
   return items.map((d) => `<div class="s-yc drf" data-drf="${esc(d.svc)}:${esc(d.id)}">${ic("warn")}<div class="t">
-      <b>${esc(svcName(d.svc))}</b><small>${esc(d.summary || d.action)}</small>${chatName(d.w) ? `<small class="from">из чата «${esc(chatName(d.w))}»</small>` : ""}</div>
-      <div class="scn-opts"><button class="scn-opt yes" type="button" data-drf-yes>Да</button><button class="scn-opt" type="button" data-drf-edit>Изменить</button><button class="scn-opt" type="button" data-drf-no>Нет</button></div></div>`).join("");
+      <b>${esc(svcName(d.svc))}</b><small>${esc(d.summary || d.action)}</small>${d.failed ? `<small class="drf-failed" role="alert">Не выполнено: ${esc(d.failed)}. Проверьте, дошло ли, и нажмите «Да, повторить».</small>` : ""}${chatName(d.w) ? `<small class="from">из чата «${esc(chatName(d.w))}»</small>` : ""}</div>
+      <div class="scn-opts"><button class="scn-opt yes" type="button" data-drf-yes>${d.failed ? "Да, повторить" : "Да"}</button><button class="scn-opt" type="button" data-drf-edit>Изменить</button><button class="scn-opt" type="button" data-drf-no>Нет</button></div></div>`).join("");
 }
 
 // Один обработчик на контейнер: кнопки карточек внутри него. ``after`` — перерисовать список после решения.

@@ -51,7 +51,8 @@ if op == "list":
             continue
         items.append({"id": f.stem, "svc": d, "action": str(r.get("action", ""))[:80],
                       "summary": str(r.get("summary", ""))[:600], "created": str(r.get("created", ""))[:40],
-                      "pane": str(r.get("pane", ""))[:12]})
+                      "pane": str(r.get("pane", ""))[:12],
+                      "failed": str((r.get("failed") or {}).get("error", ""))[:300]})
     out({"drafts": items[-50:]})
 if not SVC.match(svc) or not ID.match(pid):
     out({"error": "неверный черновик"})
