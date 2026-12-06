@@ -128,7 +128,8 @@ def srv(monkeypatch, tmp_path):
     mods = {selftest: {"public": {"state": "idle"}, "start": True}, spend: {"summary": ok({"usd": 1.5})},
             funnel: {"report": {"steps": []}}, balance: {"clear": {}}, models: {"public": [{"profile": "glm"}]},
             calkeys: {"status": [{"kind": "caldav", "ok": True}], "save": ok({"ok": True}), "remove": ok({"ok": True})},
-            drafts: {"pending": [{"id": "d1"}], "digest": "H1", "reject": ok({"ok": True})}}
+            drafts: {"pending": [{"id": "d1"}], "digest": "H1", "peek": {"digest": "H1", "action": "send"},
+                     "reject": ok({"ok": True})}}
     for mod, names in mods.items():
         for name, out in names.items():
             monkeypatch.setattr(mod, name, rec(f"{mod.__name__.rsplit('.', 1)[1]}.{name}", out))
