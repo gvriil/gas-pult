@@ -41,14 +41,14 @@ from gas_pult import models
 # Источник: https://platform.claude.com/docs/en/about-claude/pricing — сверено по справке Claude API (кэш
 # от 06.10.2026) 02.11.2026. Цены меняются — сверяйте при выходе новых моделей; модели нет в списке — «цена неизвестна».
 PRICES_URL = "https://platform.claude.com/docs/en/about-claude/pricing"
-PRICES_CHECKED = "2026-11-02"
+PRICES_CHECKED = "2026-12-06"
 PRICES: dict[str, tuple[float, float, float]] = {
     "claude-fable-5-1": (10.0, 50.0, 0.25), "claude-mythos-5-1": (10.0, 50.0, 0.25),
     "claude-fable-5": (10.0, 50.0, 1.0), "claude-mythos-5": (10.0, 50.0, 1.0),
     "claude-opus-5-5": (4.0, 20.0, 0.20),
     "claude-opus-5": (5.0, 25.0, 0.50), "claude-opus-4-8": (5.0, 25.0, 0.50),
     "claude-opus-4-7": (5.0, 25.0, 0.50), "claude-opus-4-6": (5.0, 25.0, 0.50),
-    "claude-sonnet-5-5": (2.0, 10.0, 0.20), "claude-sonnet-5": (2.0, 10.0, 0.20),
+    "claude-sonnet-5-5": (2.0, 10.0, 0.10), "claude-sonnet-5": (2.0, 10.0, 0.20),   # 5.5: кэш $0,10 (06.12)
     "claude-sonnet-4-6": (3.0, 15.0, 0.30),
     "claude-haiku-5-5": (0.10, 0.50, 0.01), "claude-haiku-4-5": (1.0, 5.0, 0.10),
 }
