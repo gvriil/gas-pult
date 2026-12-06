@@ -3437,7 +3437,7 @@
   },
   "/api/drafts": {
    "get": {
-    "summary": "Черновики действий коннекторов: «Ждут вашего Да»",
+    "summary": "Черновики действий коннекторов: «Ждут вашего Да»; recent — итоги после «Да» за сутки",
     "tags": [
      "Интеграции, репозитории, модули"
     ],
@@ -3459,10 +3459,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "properties": {
-          "drafts": {}
-         }
+         "type": "object"
         }
        }
       }
@@ -3522,6 +3519,54 @@
      "Интеграции, репозитории, модули"
     ],
     "operationId": "post_drafts_no",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "svc": {},
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/drafts/retry": {
+   "post": {
+    "summary": "«Повторить» после «Не удалось»: черновик снова ждёт «Да» (сам не выполняется)",
+    "tags": [
+     "Интеграции, репозитории, модули"
+    ],
+    "operationId": "post_drafts_retry",
     "x-access": {
      "role": "member",
      "tags": [
@@ -14434,7 +14479,7 @@
   },
   "/api/v1/drafts": {
    "get": {
-    "summary": "По токену: `/api/drafts` — Черновики действий коннекторов: «Ждут вашего Да» (белый список `access.V1_*`, docs/API-V1.md)",
+    "summary": "По токену: `/api/drafts` — Черновики действий коннекторов: «Ждут вашего Да»; recent — итоги после «Да» за сутки (белый список `access.V1_*`, docs/API-V1.md)",
     "tags": [
      "API v1 для 1С и CRM"
     ],
@@ -14457,10 +14502,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "properties": {
-          "drafts": {}
-         }
+         "type": "object"
         }
        }
       }
