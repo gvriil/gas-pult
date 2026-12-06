@@ -34,7 +34,7 @@ body.lk-intro #home .card:nth-of-type(4) { animation-delay: 120ms; } body.lk-int
 .wm-ru { aspect-ratio: 411 / 95; background-image: url(/brand/wordmark-ru.svg); }
 .wm-en { aspect-ratio: 443 / 74; height: .7em; vertical-align: 0; background-image: url(/brand/wordmark-en.svg); }
 :root[data-theme="dark"] .wm-ru { background-image: url(/brand/wordmark-ru-dark.svg); }
-:root[data-theme="dark"] .wm-en { background-image: url(/brand/wordmark-en-dark.svg); }
+:root[data-theme="dark"] .wm-en { background-image: url(/brand/wordmark-en-dark.svg?v=negative); }
 /* телефон (обзор 25.11): в верхней шапке тесно — знак остаётся в боковой панели и на входе, название — целиком */
 @media (max-width: 420px) { .top .tmark { display: none !important; } #title.brand-text { overflow: visible; text-overflow: clip; } }
 @keyframes lk-in { from { opacity: 0; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: none; } }   /* «Ответить» в строке состояния — путь к вопросу, не главное действие */

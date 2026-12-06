@@ -29,8 +29,8 @@
 - `lagoda-mark.svg` — основной знак (от 64 px); `lagoda-mark-compact.svg` — 24–48 px; `lagoda-mark-micro.svg` — 16 px;
 - `lagoda-wordmark.svg`, `lagoda-logo-horizontal.svg`, `lagoda-logo-vertical.svg` — надпись и логотипы (контуры
   согласованной надписи, не шрифтовой файл; заменять текстом или другой гарнитурой нельзя);
-- `*-dark.svg` — для тёмной темы: тот же знак на светлой подложке `#F4F4F2`. Красный `#D71920` и чёрный `#171311`
-  не инвертируем (ни фильтром, ни перекраской);
+- `*-dark.svg` — тёмная тема: белые надпись, подпись домена и наружные линии, прозрачный фон. Красный `#D71920`
+  и внутренние детали знака сохраняются; CSS-фильтр не используется;
 - `favicon.svg`, `favicon-16/32/48.png`, `favicon.ico`, `apple-touch-180.png`, `icon-192/512.png`,
   `icon-maskable-512.png`, `og-1200x630.png`, `splash-*.png` — собирает `python tools/brand_images.py`.
 

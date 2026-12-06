@@ -49,16 +49,16 @@ body.lg-look #login .lmark { display: none; }
 .lg-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 28px; }
 .lg-brand { display: flex; align-items: center; gap: 10px; font: 600 17px/1 var(--lg-font); letter-spacing: -.01em; }
 .lg-brand .lg-mark { flex: none; width: 32px; height: 31px; background: url(/brand/lagoda-mark-compact.svg) center / contain no-repeat; }
-:root[data-theme="dark"] .lg-brand .lg-mark { background-image: url(/brand/lagoda-mark-compact-dark.svg); }
+:root[data-theme="dark"] .lg-brand .lg-mark { background-image: url(/brand/lagoda-mark-compact-dark.svg?v=negative); }
 .lg-brand .wm { display: block; height: 17px; background: center / contain no-repeat; }
-.lg-brand .wm-ru { aspect-ratio: 411 / 95; background-image: url(/brand/wordmark-ru.svg); }
+.lg-brand .wm-ru { aspect-ratio: 634 / 170; background-image: url(/brand/lagoda-nameplate.svg); }
 .lg-brand .wm-en { aspect-ratio: 443 / 74; height: 13px; background-image: url(/brand/wordmark-en.svg); }
-:root[data-theme="dark"] .lg-brand .wm-ru { background-image: url(/brand/wordmark-ru-dark.svg); }
-:root[data-theme="dark"] .lg-brand .wm-en { background-image: url(/brand/wordmark-en-dark.svg); }
+:root[data-theme="dark"] .lg-brand .wm-ru { background-image: url(/brand/lagoda-nameplate-dark.svg); }
+:root[data-theme="dark"] .lg-brand .wm-en { background-image: url(/brand/wordmark-en-dark.svg?v=negative); }
 .lg-brand .e { color: var(--lg-accent); }
 /* README комплекта: вертикальный логотип на входе, когда есть место; низкий экран — компактный знак и название в строке */
 .lg-logo { display: none; height: 168px; margin: -6px 0 18px; background: url(/brand/lagoda-logo-vertical.svg) center / contain no-repeat; }
-:root[data-theme="dark"] .lg-logo { background-image: url(/brand/lagoda-logo-vertical-dark.svg); }
+:root[data-theme="dark"] .lg-logo { background-image: url(/brand/lagoda-logo-vertical-dark.svg?v=negative); }
 @media (min-height: 700px) { .lg-logo { display: block; } .lg-brand { display: none; } .lg-top { justify-content: flex-end; margin-bottom: 12px; } }
 .lg-ctrl { display: flex; align-items: center; gap: 8px; }
 body.lg-look #login .lg-ctrl .scn-opts { margin: 0; gap: 4px; }
