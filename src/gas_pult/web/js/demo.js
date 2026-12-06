@@ -918,14 +918,14 @@ function demoTaskList() {
 function demoQ(t) {
   const today = new Date().toISOString().slice(0, 10), over = !!t.due && t.status !== "done" && t.due < today;
   const u = over ? true : t.urgent, i = t.important;
-  if (u == null && i == null) return { q: 0, overdue: over };
+  if (i == null) return { q: 0, overdue: over };            // важность не указана — «не разобрано» (Н5)
   return { q: u && i ? 1 : i ? 2 : u ? 3 : 4, overdue: over };
 }
 function demoTaskCount() {
-  const l = demoTaskList().filter((t) => t.status !== "done");
-  return { open: l.length, waiting: l.filter((t) => t.status === "waiting").length, q1: l.filter((t) => demoQ(t).q === 1).length,
-    doing: l.filter((t) => t.status === "doing").length,
-    urgent: l.filter((t) => demoQ(t).overdue || t.urgent === true || t.status === "waiting").length };
+  const live = demoTaskList().filter((t) => t.status !== "done");
+  const nums = (l) => ({ open: l.length, waiting: l.filter((t) => t.status === "waiting").length, doing: l.filter((t) => t.status === "doing").length,
+    urgent: l.filter((t) => demoQ(t).overdue || t.urgent === true || t.status === "waiting").length });
+  return { ...nums(live), q1: live.filter((t) => demoQ(t).q === 1).length, command: nums(live.filter((t) => t.kind === "command")) };
 }
 // «Компьютеры» в демо: Мак на связи с «Личными данными», Windows не на связи, одно действие ждёт «Да»
 function demoBridge(path, body) {

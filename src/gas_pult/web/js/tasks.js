@@ -167,7 +167,7 @@ function tasksSheet(keep) {
     const list = k === "done" ? by[k].slice(0, 30) : by[k];
     if (!by[k].length) continue;
     const off = folded(k, f);
-    body += `<button type="button" class="tsk-g${off ? " off" : ""}${k === "urgent" ? " r" : ""}" data-fold="${k}" aria-expanded="${!off}">${ic("chev")}<span>${title}</span><em>${by[k].length}</em></button>`;
+    body += `<button type="button" class="tsk-g${off ? " off" : ""}${k === "urgent" ? " r" : ""}" data-fold="${k}" aria-expanded="${!off}"${k === "urgent" ? ` aria-label="Срочно ${by[k].length}${by[k].some((t) => t.status === "waiting") ? ", из них ждут вас " + by[k].filter((t) => t.status === "waiting").length : ""}"` : ""}>${ic("chev")}<span>${title}</span><em>${by[k].length}</em></button>`;
     if (!off) body += `<div class="tsk-list">${list.map(card).join("")}</div>`;
   }
   styles();
@@ -331,8 +331,21 @@ function taskNext(t) {
   textSheet("Что сделать дальше", t.next, "Одна строка: следующий шаг по задаче", (v) => taskSet(t, { next: v }, "Записал"));
 }
 
+// Опрос панели увидел, что задачи изменились, а шторка открыта (пилот, Н5): перерисовать её на том же месте, чтобы
+// число в шторке совпадало с шапкой. Человек пишет новую задачу — не мешаем, обновится при следующем изменении.
+let REFRESHING = false;
+async function tasksRefresh() {
+  const bg = document.querySelector(".sheet[data-tasks]")?.parentElement;
+  if (!bg || REFRESHING || (bg.contains(document.activeElement) && document.activeElement.matches("input")) || bg.querySelector("#tskNew")?.value) return;
+  REFRESHING = true;
+  const was = JSON.stringify(TASKS);
+  try { await tasksLoad(); } catch (e) { return; } finally { REFRESHING = false; }
+  if (!bg.isConnected || JSON.stringify(TASKS) === was) return;        // шторка уже свежая (своё действие) — не трогаем
+  Y = bg.firstElementChild.scrollTop; bg.remove(); tasksSheet(true);
+}
+
 function taskNew() {                                   // «Добавить задачу» — поле сверху списка
   tasksOpen().then(() => document.getElementById("tskNew")?.focus());
 }
 
-Object.assign(window, { tasksOpen, taskSheet, tasksLoad, taskNew, textSheet });   // textSheet — экрану «Штаб»
+Object.assign(window, { tasksOpen, taskSheet, tasksLoad, taskNew, textSheet, tasksRefresh });   // textSheet — экрану «Штаб»

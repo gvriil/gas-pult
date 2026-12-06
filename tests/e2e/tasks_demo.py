@@ -3,7 +3,8 @@
     python tests/e2e/tasks_demo.py http://127.0.0.1:8797/?demo&dev
 
 Демо ``&space=1&home``: наверху «Задачи» с цветными счётчиками
-(подпись «Задачи: N срочно, …») (квадрант 1 матрицы Эйзенхауэра) вместо «Демо и тесты»; список — карточками по
+(подпись «Задачи: срочно N (из них ждут вас M), …» — одно правило «срочно» с шапкой и списком, Н5)
+вместо «Демо и тесты»; список — карточками по
 группам «Срочно» (ждёт вас, просрочено), «Сегодня», «Позже», «Сделано» (свёрнуто), сверху — поле «Добавить задачу»;
 нажал задачу с командой — открылся её чат и карточка; «Выполнить» — итог; «Отметить
 выполненным» — счётчик уменьшился; решение — вариант уходит в чат дословно; «Демо и тесты» — в «Подсказать».
@@ -34,7 +35,7 @@ def run(base: str):
             pg.wait_for_selector("#navTasks[aria-label^='Задачи']", state="attached")   # «Задачи» — строкой в панели
             assert pg.locator("[data-space=demo]").count() == 0, f"{where}: «Демо и тесты» осталось наверху"
             lab = pg.get_attribute("#navTasks", "aria-label")                 # сводка цветом (17.11): подпись — словами
-            assert lab.startswith("Задачи: 2 срочно"), lab
+            assert lab.startswith("Задачи: срочно 3 (из них ждут вас 1)"), lab   # Н5: группа «Срочно»
             if w < 900:
                 pg.evaluate("navOpen(true)")
                 pg.wait_for_timeout(400)
@@ -69,14 +70,14 @@ def run(base: str):
             pg.evaluate(SPY)
             pg.locator(".sheet button", has_text="80 тыс. ₽").click()
             pg.wait_for_function("() => (document.querySelector('#navTasks').getAttribute('aria-label') || '')"
-                                 ".startsWith('Задачи: 1 срочно')")
+                                 ".startsWith('Задачи: срочно 1,')")
             # квадрант руками через ⋯: «Написать Ивану» → «Срочно и важно» (список уже открыт — остались на месте)
             pg.wait_for_selector(".sheet[data-tasks] .tsk-c")
             pg.locator(".sheet .tsk-c", has_text="Написать Ивану про доступ").locator("[data-more]").click()
             pg.locator(".sheet button", has_text="Срочность и важность").click()
             pg.locator(".sheet button", has_text="Срочно и важно — сделать сейчас").click()
             pg.wait_for_function("() => (document.querySelector('#navTasks').getAttribute('aria-label') || '')"
-                                 ".startsWith('Задачи: 2 срочно')")
+                                 ".startsWith('Задачи: срочно 2,')")
             pg.wait_for_selector(".sheet[data-tasks] .tsk-c.just", state="attached")      # изменённая — подсвечена
             sent = pg.evaluate("() => window.__sent")
             assert sent and sent[0]["text"] == "80 тыс. ₽" and sent[0]["w"] == "@1", f"{where}: ответ в чат {sent}"

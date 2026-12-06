@@ -3734,7 +3734,7 @@ async function refresh() {
     if (pv) projData = d;
     await dictReady;                                   // отрисовка (чипы запаса, «+ добавить») — из словаря (T); запрос — сразу
     sessions = d.sessions.filter((x) => !NAV.gone.has(x.id)).map(named); costInfo = d.cost || null; limitsInfo = d.limits || null;
-    if (d.tasks && JSON.stringify(d.tasks) !== JSON.stringify(tasksInfo)) { tasksInfo = d.tasks; tasksTop(); if (!$("spaces").hidden) tasksCount(); } agoSkew = d.now ? d.now - Date.now() / 1000 : 0;
+    if (d.tasks && JSON.stringify(d.tasks) !== JSON.stringify(tasksInfo)) { tasksInfo = d.tasks; tasksTop(); if (!$("spaces").hidden) tasksCount(); if (document.querySelector(".sheet[data-tasks]")) window.tasksRefresh?.(); } agoSkew = d.now ? d.now - Date.now() / 1000 : 0;
     watchSessions(sessions); fallbackNotices(d.fallback || []);
     if (FOCUS) focusNew();                             // ссылка: агент открыл ещё чат — шторка чатов и подсказка
     checkBuild(d);
@@ -7365,25 +7365,36 @@ function paintSpaces() {
 const briefGo = (m) => part("brief").then((x) => x.briefOpen(m), (e) => toast(e.message));   // GAS-18, js/brief.js
 // «Сегодня» — заранее (владелец 21.11): через 4 с после загрузки, только владельцу, не в демо и не в фокусе
 setTimeout(() => { if (!DEMO && !FOCUS && meta?.role === "owner") part("brief").then((x) => x.prefetch?.(), () => {}); }, 4000);
+// Одно правило «срочно» (пилот, Н5): шапка, сводка в навигации и полосе, шторка «Задачи» — одно множество задач:
+// группа «Срочно» (срок прошёл, отмечено срочным или ждёт вас; сервер — tasks.group). «Ждут вас» — часть «срочно»,
+// это сказано в подписи. Задачи «Выполнить команду» без режима разработчика шторка не показывает — не считаем их и здесь.
+function taskNums() {
+  const t = tasksInfo || {}, c = (!dev() && t.command) || {}, k = (f) => Math.max(0, (t[f] ?? 0) - (c[f] || 0));
+  return { open: k("open"), urgent: t.urgent == null ? t.q1 || 0 : k("urgent"), waiting: k("waiting"), doing: k("doing") };
+}
+function tasksLabel(t) {                                 // «Задачи: срочно 2 (из них ждут вас 1), в работе 1»
+  const u = t.urgent ? "срочно " + t.urgent + (t.waiting ? ` (из них ждут вас ${t.waiting})` : "") : "";
+  return "Задачи: " + ([u, t.doing ? "в работе " + t.doing : ""].filter(Boolean).join(", ") || (t.open ? t.open + " открыто" : "всё решено"));
+}
 function tasksCount() {
-  // На кнопке — сколько «срочно и важно» (квадрант 1 матрицы Эйзенхауэра, решение владельца 14.11), иначе — сколько открыто
-  // сводка (владелец 17.11): красный — срочно, оранжевый — ждут вас, жёлтый — в работе; нет открытых — зелёный
-  const b = $("spaces").querySelector(".sp-tasks"), t = tasksInfo || {}, n = t.open || 0;
-  const parts = [["tq-r", t.q1, "срочно"], ["tq-o", t.waiting, "ждут вас"], ["tq-y", t.doing, "в работе"]].filter((x) => x[1]);
+  // Сводка (владелец 17.11): красный — срочно, оранжевый — из них ждут вас, жёлтый — в работе; нет открытых — зелёный
+  const b = $("spaces").querySelector(".sp-tasks"), t = taskNums(), n = t.open;
+  const parts = [["tq-r", t.urgent], ["tq-o", t.waiting], ["tq-y", t.doing]].filter((x) => x[1]);
   const html = ic("tasks") + '<span class="lbl">Задачи</span><span class="tqs">' + (parts.length ? parts.map(([c, k]) => `<b><i class="sdot ${c}"></i>${k}</b>`).join("")
     : n ? `<b>${n}</b>` : '<b><i class="sdot tq-g"></i>0</b>') + "</span>";
   if (b.innerHTML !== html) b.innerHTML = html;
   if ($("navTasks").innerHTML !== html) $("navTasks").innerHTML = html;
-  const lab = "Задачи: " + (parts.map(([, k, w]) => k + " " + w).join(", ") || (n ? n + " открыто" : "всё решено"));
-  b.setAttribute("aria-label", lab); $("navTasks").setAttribute("aria-label", lab);
+  const lab = tasksLabel(t);
+  for (const x of [b, $("navTasks")]) { x.setAttribute("aria-label", lab); x.title = lab; }
 }
 // Кнопка «Задачи» справа в шапке (владелец 21.11): только владельцу (задачи — его), число — сколько срочных
 function tasksTop() {
-  const b = $("tasksTop"), n = (tasksInfo || {}).urgent ?? (tasksInfo || {}).q1 ?? 0;
+  const b = $("tasksTop"), t = taskNums(), n = t.urgent;
   b.hidden = meta?.role !== "owner" || SIM.on;
   const html = ic("tasks") + (n ? `<b>${n > 99 ? "99+" : n}</b>` : "");
   if (b.innerHTML !== html) b.innerHTML = html;
-  b.setAttribute("aria-label", n ? `Задачи: срочных ${n}` : "Задачи");
+  const lab = n ? tasksLabel({ ...t, doing: 0 }) : "Задачи";
+  b.setAttribute("aria-label", lab); b.title = lab;
 }
 $("tasksTop").onclick = () => part("tasks").then(() => tasksOpen(), (er) => toast("Задачи не загрузились: " + er.message, 4500));
 $("spaces").addEventListener("click", (e) => {
