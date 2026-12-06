@@ -61,12 +61,16 @@ if f.is_symlink() or not f.is_file():
 if op == "peek":                                # отпечаток черновика — для «Да» в памяти панели
     try:
         r = json.loads(f.read_text(encoding="utf-8"))
-        out({"digest": str(r["digest"])})
+        out({"digest": str(r["digest"]), "action": str(r.get("action", ""))[:80]})
     except (OSError, ValueError, KeyError):
         out({"error": "черновик повреждён"})
 if op == "no":
+    try:
+        act = str(json.loads(f.read_text(encoding="utf-8")).get("action", ""))[:80]
+    except (OSError, ValueError, AttributeError):
+        act = ""
     f.rename(f.with_suffix(".rejected"))
-    out({"ok": True})
+    out({"ok": True, "action": act})
 out({"error": "неизвестное действие"})
 """
 
@@ -106,22 +110,27 @@ def pending(slug: str | None, chat_of=None, approved=None) -> list[dict]:
     return items
 
 
-def digest(slug: str | None, svc: str, pid: str) -> str:
-    """Отпечаток черновика (от того, чей он: владелец или пространство) — для «Да» в памяти панели."""
+def peek(slug: str | None, svc: str, pid: str) -> dict:
+    """Отпечаток черновика и его действие (``action``, до 80 знаков; для журнала подтверждений) — от того, чей он."""
     _check(svc, pid)
     r = _run(slug, "peek", svc, pid)
     if r.get("error"):
         raise ValueError(r["error"])
-    return r["digest"]
+    return {"digest": r["digest"], "action": str(r.get("action") or "")[:80]}
+
+
+def digest(slug: str | None, svc: str, pid: str) -> str:
+    """Отпечаток черновика (от того, чей он: владелец или пространство) — для «Да» в памяти панели."""
+    return peek(slug, svc, pid)["digest"]
 
 
 def reject(slug: str | None, svc: str, pid: str) -> dict:
-    """«Нет» — черновик переименовывается в ``.rejected``: выполнить его уже нельзя."""
+    """«Нет» — черновик переименовывается в ``.rejected``: выполнить его уже нельзя. ``action`` — для журнала."""
     _check(svc, pid)
     r = _run(slug, "no", svc, pid)
     if r.get("error"):
         raise ValueError(r["error"])
-    return {"ok": True}
+    return {"ok": True, "action": str(r.get("action") or "")[:80]}
 
 
 def chat_of(tm, pane: str, slug: str | None = None) -> str | None:

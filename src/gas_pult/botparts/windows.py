@@ -720,14 +720,20 @@ class WindowsPart:
             print("funnel:", e, flush=True)
 
     def product_pick(self, uid, wid: str, n: str = "", key: str = ""):
-        """Ответ на вопрос агента кнопкой (номер пункта или клавиша): «Да» / «Нет» — событием продукта."""
-        if getattr(self, "funnel", None) is None or (not n and key not in ("Enter", "Escape")):
+        """Ответ на вопрос агента кнопкой (номер пункта или клавиша): «Да» / «Нет» — событием продукта; сам ответ
+        (окно, пункт, вопрос коротко, кто) — в журнал подтверждений ``pick`` (Н9, ``via=bot``)."""
+        if not n and key not in ("Enter", "Escape"):
             return
         try:
-            yn = funnel.choice(humanize.parse(self.tmux.screen(wid, 60)), n=n, key=key)
+            ask = humanize.parse(self.tmux.screen(wid, 60))
+            yn = funnel.choice(ask, n=n, key=key)
         except Exception:
             return
-        if yn:
+        if ask and getattr(self, "events", None) is not None:
+            space = (self.tmux.window(wid) or {}).get("space") or ""
+            self.events.event("pick", "", uid=uid, space=space, via="bot", w=wid, n=n, key=key, res=yn or "",
+                              **chatlog.pick_fields(ask, n, key))
+        if yn and getattr(self, "funnel", None) is not None:
             self.product(yn, uid, via="bot")
 
     # ---------- монитор: ответы и диалоги всех окон ----------

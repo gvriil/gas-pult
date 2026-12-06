@@ -6,6 +6,11 @@
 → ``repeat_stop`` (тот же вопрос недавно, #286) → ``answer_tg`` (ответ ушёл в Telegram / ``answer_tg_fail`` с кодом).
 Голос: ``stt_start`` → ``stt_done`` / ``stt_fail`` (по id задания). Браузер: ``js_error`` (тип, экран, место).
 
+Журнал подтверждений (пилот, Н9): ``draft_yes`` / ``draft_no`` / ``draft_check`` (черновик коннектора, ``mid`` — id
+черновика), ``pick`` (ответ на вопрос агента в чате), ``decision`` (ответ на решение в задачах, ``mid`` — id задачи):
+кто (``uid``), где (``space``), откуда (``via``), что (``svc``/``act``, вопрос ``q`` — до ``Q_MAX`` знаков) и итог
+(``res``). Формат строки — docs/OBSERVABILITY.md, «Журнал подтверждений».
+
 Текста сообщений нет: только длина и отпечаток ``sha`` (тот же, что в ``sends.jsonl`` — по нему связка с журналом
 доставок). Хранится ``KEEP_DAYS`` дней: раз в сутки старые строки срезаются. Бот и панель пишут в один файл под
 ``flock``. Журнал никогда не ломает доставку: ошибка записи — строка в stderr.
@@ -24,6 +29,7 @@ from pathlib import Path
 
 KEEP_DAYS = 30
 FIELD_MAX = 200                     # строковые поля обрезаются: в журнал не попадёт длинный текст
+Q_MAX = 120                         # вопрос агента в событии ``pick`` — коротко, без длинного текста
 
 
 def sha(text: str) -> str:
@@ -94,6 +100,20 @@ class Log:
             if isinstance(r, dict) and r.get("ev") in evs and float(r.get("ts") or 0) > ts:
                 out.append(r)
         return out
+
+
+def pick_fields(ask: dict | None, n: str = "", key: str = "") -> dict:
+    """Что спросил агент и какой пункт выбрали — для события ``pick``: вопрос ``q`` (до ``Q_MAX`` знаков) и подпись
+    пункта ``opt`` (до 60). ``ask`` — ``humanize.parse`` экрана до нажатия."""
+    if not ask:
+        return {}
+    out = {"q": str(ask.get("title_ru") or "")[:Q_MAX], "kind": str(ask.get("kind") or "")}
+    want = {"n": str(n)} if n else {"key": key} if key else {}
+    for o in ask.get("options") or []:
+        if {k: str(v) for k, v in (o.get("send") or {}).items() if k in ("n", "key")} == want:
+            out["opt"] = str(o.get("label_ru") or "")[:60]
+            break
+    return out
 
 
 def _ts(line: str) -> float:
