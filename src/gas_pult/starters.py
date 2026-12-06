@@ -13,7 +13,19 @@ from __future__ import annotations
 import tomllib
 from importlib import resources
 
-MAX = 8
+MAX = 9                      # 8 сценариев + помощник постановки задачи (lead, 06.12): ряд владельца не сдвигается
+LANGS = ("ru", "en")
+
+
+def _title(s: dict, lang: str) -> str:
+    return (s.get("title_en") or s["title"]) if lang == "en" else s["title"]
+
+
+def leads(role: str | None, lang: str = "ru") -> list[dict]:
+    """Сценарии «у всех и всегда» (``lead``): помощник постановки задачи — [{id, title, lead}]."""
+    if role in (None, "viewer"):
+        return []
+    return [{"id": s["id"], "title": _title(s, lang), "lead": True} for s in load() if s.get("lead")]
 
 
 def _file() -> dict:
@@ -32,8 +44,9 @@ def occupations() -> list[dict]:
 OCC_MAX = 4
 
 
-def for_occupation(occ: str, have: set[str], role: str | None, space: bool = False) -> list[dict]:
-    """3–4 сценария под занятие: нужное не подключено — «Подключить …» вместо (в пространстве — пропуск)."""
+def for_occupation(occ: str, have: set[str], role: str | None, space: bool = False, lang: str = "ru") -> list[dict]:
+    """3–4 сценария под занятие: нужное не подключено — «Подключить …» вместо (в пространстве — пропуск).
+    Помощник постановки задачи (``lead``) панель добавляет сверх них, последним (``Panel.starters_for``)."""
     if role in (None, "viewer"):
         return []
     o = next((x for x in _file().get("occupation", []) if x["id"] == occ), None)
@@ -48,34 +61,38 @@ def for_occupation(occ: str, have: set[str], role: str | None, space: bool = Fal
         if need and need not in have:
             s = None if space else by.get(s.get("instead", ""))
         if s and s["id"] not in {x["id"] for x in out}:
-            out.append({"id": s["id"], "title": s["title"]})
+            out.append({"id": s["id"], "title": _title(s, lang)})
     return out[:OCC_MAX]
 
 
-def listing(have: set[str], role: str | None, space: bool = False) -> list[dict]:
-    """Бейджики человека: [{id, title}] — не больше ``MAX``, без повторов. ``have`` — что подключено: mail, calendar."""
+def listing(have: set[str], role: str | None, space: bool = False, lang: str = "ru") -> list[dict]:
+    """Бейджики человека: [{id, title}] — не больше ``MAX``, без повторов. ``have`` — что подключено: mail, calendar.
+    Первым — помощник постановки задачи (``lead``)."""
     if role in (None, "viewer"):
         return []
     by = {s["id"]: s for s in load()}
-    out: list[dict] = []
+    out: list[dict] = leads(role, lang)
     for s in load():
-        if s.get("connect") or s.get("occ_only"):
+        if s.get("connect") or s.get("occ_only") or s.get("lead"):
             continue                                   # «Подключить …» — только вместо недостающего; под занятие — там
         need = s.get("needs", "")
         pick = s
         if need and need not in have:                 # в пространстве — только то, что подключено ему самому
             pick = None if space else by.get(s.get("instead", ""))
         if pick and pick["id"] not in {x["id"] for x in out}:
-            out.append({"id": pick["id"], "title": pick["title"]})
+            out.append({"id": pick["id"], "title": _title(pick, lang)})
     return out[:MAX]
 
 
-def prompt(sid: str, tasks: bool = False) -> str:
+def prompt(sid: str, tasks: bool = False, lang: str = "ru") -> str:
     """Текст агенту: цель, вопросы по одному с вариантами, потом дело; внешнее — после «Да / Нет / Позже».
-    ``tasks`` — чат владельца (не пространство): агенту — как ставить задачу по «добавь задачу …» (``TASK_HINT``)."""
+    ``tasks`` — чат владельца (не пространство): агенту — как ставить задачу по «добавь задачу …» (``TASK_HINT``).
+    ``lang`` — язык интерфейса: у готовой инструкции (``prompt`` в toml) есть английская версия."""
     s = next((x for x in load() if x["id"] == sid), None)
     if not s:
         raise LookupError("такого сценария нет")
+    if name := s.get("prompt"):
+        return ready_prompt(name, tasks, lang)
     qs = []
     for i, q in enumerate(s.get("questions", []), 1):
         parts = [x.strip() for x in q.split("|")]
@@ -99,6 +116,27 @@ TITLE = "<кто или что> — <суть>, <сумма или срок>"   
 # «Добавь задачу …» из чата (владелец 21.11): задача — в списке владельца со ссылкой на этот чат
 TASK_HINT = ("Если попрошу «добавь задачу …» — поставь её командой gas-pult task add \"<что сделать>\" "
              "(срок — --due ГГГГ-ММ-ДД, срочно — --urgent yes; чат подставится сам) и коротко подтверди.")
+
+
+TASK_HINT_EN = ("If I say \"add a task …\", create it with the command gas-pult task add \"<what to do>\" "
+                "(deadline — --due YYYY-MM-DD, urgent — --urgent yes; the chat is linked automatically) and confirm "
+                "briefly.")
+YES_LINE = {"ru": "Письма, встречи, сообщения людям — только после моего ответа «Да / Нет / Позже».",
+            "en": "Emails, meetings, messages to people — only after my answer \"Yes / No / Later\"."}
+
+
+def ready_prompt(name: str, tasks: bool = False, lang: str = "ru") -> str:
+    """Готовая инструкция из ``help/prompts/<имя>.<ru|en>.md`` (помощник постановки задачи, 06.12): одно место
+    для текста; нет английской — русская."""
+    lang = lang if lang in LANGS else "ru"
+    root = resources.files("gas_pult").joinpath("help/prompts")
+    f = root.joinpath(f"{name}.{lang}.md")
+    if not f.is_file():
+        lang, f = "ru", root.joinpath(f"{name}.ru.md")
+    out = f.read_text(encoding="utf-8").strip()
+    if tasks:
+        out += "\n" + (TASK_HINT_EN if lang == "en" else TASK_HINT)
+    return out + "\n" + YES_LINE[lang]
 
 
 def template(name: str) -> str:

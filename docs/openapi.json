@@ -12786,7 +12786,8 @@
         "type": "object",
         "properties": {
          "id": {},
-         "w": {}
+         "w": {},
+         "lang": {}
         }
        }
       }
@@ -12832,6 +12833,13 @@
      }
     ],
     "parameters": [
+     {
+      "name": "lang",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
      {
       "name": "occ",
       "in": "query",

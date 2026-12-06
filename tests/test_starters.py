@@ -12,7 +12,8 @@ from gas_pult import starters
 
 def test_listing_by_connected_and_role():
     all_ = [x["id"] for x in starters.listing({"mail", "calendar"}, "owner")]
-    assert all_[:3] == ["day-plan", "meeting", "mail"] and "connect-mail" not in all_ and len(all_) <= starters.MAX
+    assert all_[:4] == ["task-helper", "day-plan", "meeting", "mail"] and "reminder" in all_
+    assert "connect-mail" not in all_ and len(all_) <= starters.MAX
     none = [x["id"] for x in starters.listing(set(), "member")]
     assert "connect-calendar" in none and "mail" not in none and none.count("connect-mail") == 1
     assert starters.listing({"mail"}, "viewer") == [] and starters.listing({"mail"}, None) == []
@@ -102,3 +103,35 @@ def test_family_history():
     by = {s["id"]: s["title"] for s in starters.load()}
     for sid in ids:                                                      # демо — те же id и названия, что в TOML
         assert f'["{sid}", "{by[sid]}"' in demo
+
+
+def test_task_helper_for_everyone_in_ui_language(server, monkeypatch):  # noqa: F811
+    """Владелец 06.12 (пилот): «Помочь сформулировать задачу» — у владельца, участника и в пространстве клиента,
+    в общем ряду и под занятием; инструкция — на языке интерфейса, текст — в одном месте (help/prompts)."""
+    for role, space in (("owner", False), ("member", False), ("member", True)):
+        assert starters.listing(set(), role, space)[0] == {"id": "task-helper", "title": "Помочь сформулировать задачу",
+                                                           "lead": True}
+    assert starters.listing(set(), "viewer") == [] and starters.leads(None) == []
+    assert starters.listing(set(), "owner", lang="en")[0]["title"] == "Help me frame a task"
+    ru, en = starters.prompt("task-helper"), starters.prompt("task-helper", lang="en")
+    for word in ("Цель", "Контекст", "Что сделать", "Границы", "Готово, когда", "Формат ответа",
+                 "инструментом вопросов с вариантами", "Отправить агенту", "Поправить", "Сохранить как шаблон"):
+        assert word in ru, word
+    assert ru.endswith("«Да / Нет / Позже».") and "gas-pult task add" not in ru
+    assert "Reply to me in English" in en and "Save as template" in en and "Цель" not in en
+    assert "gas-pult task add" in starters.prompt("task-helper", tasks=True, lang="en")
+    assert starters.prompt("task-helper", lang="de") == ru                    # неизвестный язык — русский
+
+    panel, base = server
+    from gas_pult.connectors import calendar_mcp, mail_mcp
+    monkeypatch.setattr(mail_mcp, "boxes", lambda: [])
+    monkeypatch.setattr(calendar_mcp, "calendars", lambda: [])
+    for uid in (1, 2):                                                        # владелец и участник
+        tok = panel.auth.issue(uid)
+        d = call(base, "/api/starters?lang=en", None, tok)[1]
+        assert d["starters"][0]["id"] == "task-helper" and d["starters"][0]["title"] == "Help me frame a task"
+        assert "task-helper" in [x["id"] for x in call(base, "/api/starters?occ=it", None, tok)[1]["starters"]]
+        st, d = call(base, "/api/starter", {"id": "task-helper", "w": "", "lang": "en"}, tok)[:2]
+        assert st == 200 and d["prompt"].startswith('"Help me frame a task"')
+        st, d = call(base, "/api/starter", {"id": "task-helper", "w": ""}, tok)[:2]
+        assert st == 200 and d["prompt"].startswith("«Помочь сформулировать задачу»")

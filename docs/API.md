@@ -74,8 +74,8 @@
 | `/api/select` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS`, `DEMO` | Выбрать вариант в вопросе Claude (номер или текст) | `go`, `w`, `n`, `text` | `lines` |
 | `/api/send` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS` | Отправить текст в сессию; повтор того же текста — `dup` | `text`, `w`, `id` | `ok`, `dup` |
 | `/api/sessions` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO` | Список сессий (окна tmux) для главной: статус, расход, лимиты (владельцу), задачи | — | `sessions`, `host`, `build`, `now`, `cost`, `fallback`, `focus`, `space`, `limits`, `tasks` |
-| `/api/starter` | POST | участник и выше | `SPACE_OK`, `FOCUS` | Нажали бейджик: текст для агента и замер (без текста) | `id`, `w` | `prompt` |
-| `/api/starters` | GET | любой вошедший | `SPACE_OK`, `FOCUS` | Бейджики-сценарии первого разговора (GAS-37) | `occ` | — |
+| `/api/starter` | POST | участник и выше | `SPACE_OK`, `FOCUS` | Нажали бейджик: текст для агента и замер (без текста) | `id`, `w`, `lang` | `prompt` |
+| `/api/starters` | GET | любой вошедший | `SPACE_OK`, `FOCUS` | Бейджики-сценарии первого разговора (GAS-37) | `lang`, `occ` | — |
 | `/api/steps` | GET | любой вошедший | `SPACE_OK` | «Шаги»: сообщение → инструменты → ответ (GAS-16) | `w`, `q` | `turns`, `note` |
 | `/api/stopped/clear` | POST | владелец | — | «Убрать все остановленные» — окна закрыты, журналы остаются | — | — |
 | `/api/title` | POST | участник и выше | `SPACE_OK`, `FOCUS` | Название чата (вторая часть), не имя окна; пусто — авто | `w`, `title` | — |
