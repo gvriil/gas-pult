@@ -53,7 +53,7 @@
 | `/api/folder` | POST | участник и выше | `cap:cap.dev_sessions` | «Новая папка» и сессия в ней (как папка в боте) | `name`, `profile` | — |
 | `/api/hint` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO`, `cap:cap.dev_terminal` | Подсказка ввода из строки окна (что предлагает Claude Code) | `w` | `hint` |
 | `/api/history` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO` | Переписка сессии страницами (новые сверху, `before` — раньше); `team` — сообщения команды | `w`, `before`, `rev` | `team`, `same`, `rev`, `items`, `more` |
-| `/api/key` | POST | участник и выше | `SPACE_OK`, `FOCUS`, `DEMO` | Клавиша в окно (Enter, Esc, стрелки, Ctrl+C); по демо-ссылке — только выбор варианта | `key`, `w` | `lines` |
+| `/api/key` | POST | участник и выше | `SPACE_OK`, `FOCUS`, `DEMO` | Клавиша в окно (Enter, Esc, стрелки, Ctrl+C); по демо-ссылке — только выбор варианта | `key`, `w` | `lines`, `ask` |
 | `/api/last` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO` | Последний ответ агента текстом (для «Скопировать» и озвучки) | `w` | `text` |
 | `/api/media` | GET | владелец | `FOCUS` | Картинка из ленты: inbox и Диск (по фокус-ссылке — только её папки) | `p` | — |
 | `/api/model` | POST | участник и выше | `FOCUS`, `cap:cap.dev_models_mcp` | Сменить модель сессии; `keep` — только запомнить для перезапуска | `w`, `keep`, `name`, `effort` | — |
@@ -71,7 +71,7 @@
 | `/api/route` | POST | участник и выше | — | Подсказка модели по первому сообщению (router.py) | `text` | — |
 | `/api/scenarios` | GET | любой вошедший | `SPACE_OK` | «Примерить на себя»: роли, день с агентом, польза | — | `errors` |
 | `/api/screen` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO`, `cap:cap.dev_terminal` | Последние строки экрана окна; вход в сервис и вопрос, если на экране | `w` | `lines`, `auth`, `login`, `ask` |
-| `/api/select` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS`, `DEMO` | Выбрать вариант в вопросе Claude (номер или текст) | `go`, `w`, `n`, `text` | `lines` |
+| `/api/select` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS`, `DEMO` | Выбрать вариант в вопросе Claude (номер или текст) | `go`, `w`, `n`, `text` | `lines`, `ask` |
 | `/api/send` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS` | Отправить текст в сессию; повтор того же текста — `dup` | `text`, `w`, `id` | `ok`, `dup` |
 | `/api/sessions` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO` | Список сессий (окна tmux) для главной: статус, расход, лимиты (владельцу), задачи | — | `sessions`, `host`, `build`, `now`, `cost`, `fallback`, `focus`, `space`, `limits`, `tasks` |
 | `/api/starter` | POST | участник и выше | `SPACE_OK`, `FOCUS` | Нажали бейджик: текст для агента и замер (без текста) | `id`, `w` | `prompt` |

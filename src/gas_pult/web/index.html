@@ -4931,7 +4931,7 @@ $("ask").onclick = (e) => {
 };
 async function choose(n, go, btn) {
   const run = async () => {
-    try { const d = await api("/api/select", { w: current, text: "", n, go }); renderAsk(d.lines); if (tab === "screen") renderTerm(d.lines); if (go) setTimeout(refresh, 800); }
+    try { const d = await api("/api/select", { w: current, text: "", n, go }); renderAsk(d.lines, undefined, d.ask); if (tab === "screen") renderTerm(d.lines); if (go) setTimeout(refresh, 800); }
     catch (e) { toast(/^Уже ответили/.test(e.message) ? e.message : "Не вышло: " + e.message, 4500); if (/^Уже ответили/.test(e.message)) setTimeout(refresh, 300); }
   };
   return go ? busy(btn, "Выбираю…", run) : run();
@@ -4952,7 +4952,7 @@ function plainOptions(lines) {                      // меню без номе�
 }
 async function pick(text, btn) {
   await busy(btn, "Выбираю…", async () => {
-    try { const d = await api("/api/select", { w: current, text }); renderAsk(d.lines); if (tab === "screen") renderTerm(d.lines); }
+    try { const d = await api("/api/select", { w: current, text }); renderAsk(d.lines, undefined, d.ask); if (tab === "screen") renderTerm(d.lines); }
     catch (e) { toast(e.message, 4500); }
   });
 }
@@ -4963,7 +4963,7 @@ async function press(key) {
     press.cc = Date.now(); toast("Ctrl+C отправлен — команда прервана");
   }
   haptic("impactOccurred", "light");
-  try { const d = await api("/api/key", { w: current, key }); renderAsk(d.lines); if (tab === "screen") renderTerm(d.lines); setTimeout(refresh, 800); }
+  try { const d = await api("/api/key", { w: current, key }); renderAsk(d.lines, undefined, d.ask); if (tab === "screen") renderTerm(d.lines); setTimeout(refresh, 800); }
   catch (e) { toast("Не вышло: " + e.message, 4000); }
 }
 async function act(path, body, okText) {

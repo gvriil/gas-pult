@@ -5619,7 +5619,8 @@
         "schema": {
          "type": "object",
          "properties": {
-          "lines": {}
+          "lines": {},
+          "ask": {}
          }
         }
        }
@@ -11173,7 +11174,8 @@
         "schema": {
          "type": "object",
          "properties": {
-          "lines": {}
+          "lines": {},
+          "ask": {}
          }
         }
        }

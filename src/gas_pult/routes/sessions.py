@@ -355,7 +355,8 @@ def key(self, b: dict, w: dict):
         panel.owner_seen[w["id"]] = time.time()      # владелец пишет или отвечает — тестировщик увидит
     panel.check(w.get("profile") or "claude", self.terms_uid())   # сессия этого поставщика — для страны?
     self.product_pick(w, key=str(b.get("key", "")))
-    return {"lines": panel.key(w, str(b.get("key", "")))}
+    lines = panel.key(w, str(b.get("key", "")))
+    return {"lines": lines, "ask": humanize.parse(lines, target=True)}     # следующий вопрос — карточкой, без паузы
 
 
 def select(self, b: dict, w: dict):
@@ -368,7 +369,8 @@ def select(self, b: dict, w: dict):
     go = b.get("go", True) is not False            # go: false — только выделить пункт
     if go:
         self.product_pick(w, n=str(b.get("n", "")))
-    return {"lines": panel.select(w, str(b.get("text", "")), str(b.get("n", "")), go)}
+    lines = panel.select(w, str(b.get("text", "")), str(b.get("n", "")), go)
+    return {"lines": lines, "ask": humanize.parse(lines, target=True)}     # следующий вопрос — карточкой, без паузы
 
 
 def restart(self, b: dict, w: dict):
