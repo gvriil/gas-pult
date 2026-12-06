@@ -156,11 +156,14 @@ def drafts_answer(self, path: str, b: dict):
     self.same_origin()
     slug, svc, pid = self.drafts_scope(), str(b.get("svc", "")), str(b.get("id", ""))
     if path.endswith("/yes"):                   # «Да» — только в памяти панели (approvals.py), не на диске
-        panel.approvals.grant(slug or "", svc, pid, drafts.digest(slug, svc, pid))
-        r = {"ok": True}
+        p = drafts.peek(slug, svc, pid)
+        panel.approvals.grant(slug or "", svc, pid, p["digest"])
+        act, res, r = p["action"], "granted", {"ok": True}
     else:
         r = drafts.reject(slug, svc, pid)
-    panel.events.event("draft_" + path.rsplit("/", 1)[1], "", svc=svc[:24])
+        act, res = r.pop("action", ""), "rejected"
+    # журнал подтверждений (Н9): id черновика, сервис, действие (без содержимого), кто, где, итог
+    self.audit("draft_" + path.rsplit("/", 1)[1], pid, space=slug or "", svc=svc[:24], act=act, res=res)
     self.product("yes" if path.endswith("/yes") else "no", via="drafts")
     return r
 

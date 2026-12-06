@@ -1380,7 +1380,8 @@ def handler(panel: Panel):
             b = json.loads(self.body() or b"{}")
             svc, pid, dg = str(b.get("svc", "")), str(b.get("id", "")), str(b.get("digest", ""))
             ok = drafts.SVC.match(svc) and drafts.ID.match(pid) and panel.approvals.take(space or "", svc, pid, dg)
-            panel.events.event("draft_check", "", svc=svc[:24], ok=bool(ok))
+            panel.events.event("draft_check", pid[:12] if drafts.ID.match(pid) else "", svc=svc[:24], ok=bool(ok),
+                               space=space or "", via="connector", res="taken" if ok else "denied")
             return {"ok": bool(ok)}
 
         def drafts_scope(self) -> str | None:
@@ -1442,6 +1443,21 @@ def handler(panel: Panel):
             except Exception as e:  # аналитика не ломает работу панели
                 print("funnel:", e, flush=True)
 
+        def audit(self, ev: str, mid: str = "", space: str | None = None, **kw):
+            """Журнал подтверждений (пилот Н9, ``chat-events.jsonl``): кто (``uid``), где (``space``), откуда (``via``:
+            browser / telegram / apitoken / focus / slink) и с какого устройства (``dev``) — плюс поля события.
+            По фокус-ссылке человек не известен: ``uid`` нет, есть ``link`` — id ссылки. Ошибка запрос не ломает."""
+            try:
+                via, _, uid = self.who()
+                if via == "focus":
+                    uid, kw["link"] = None, str((self.focused or {}).get("id") or "")[:24]
+                elif uid == webauth.LEGACY:
+                    uid = (panel.cfg.owners or [None])[0]
+                sp = (self.space() or "") if space is None else space
+                panel.events.event(ev, mid, uid=uid, space=sp, via=via, dev=webauth.device(self.client()[1]), **kw)
+            except Exception as e:  # журнал не ломает работу панели
+                print("audit:", e, flush=True)
+
         def product_seen(self, items: list[dict]):
             """Переписка показана человеку: первый ответ агента после его сообщения — ``first_reply`` (один раз)."""
             try:
@@ -1452,16 +1468,26 @@ def handler(panel: Panel):
                 print("funnel:", e, flush=True)
 
         def product_pick(self, w: dict, n: str = "", key: str = ""):
-            """Ответ на вопрос агента в чате (пункт меню или клавиша): «Да» / «Нет» — событием продукта. Экран читаем
-            до нажатия, ошибка — без события. Стрелки и «выделить» — не ответ: экран не читаем."""
+            """Ответ на вопрос агента в чате (пункт меню или клавиша). Экран читаем до нажатия; возвращает, что
+            вызвать после удачного нажатия: запись ``pick`` в журнал подтверждений (Н9) и «Да» / «Нет» — событием
+            продукта. Ошибка чтения экрана, стрелки и «выделить» — не ответ: ничего не пишем."""
+            def nothing():
+                return None
             if not n and key not in ("Enter", "Escape"):
-                return
+                return nothing
             try:
-                yn = funnel.choice(humanize.parse(panel.tmux.screen(w["id"], 60)), n=n, key=key)
+                ask = humanize.parse(panel.tmux.screen(w["id"], 60))
+                yn = funnel.choice(ask, n=n, key=key)
             except Exception:
-                return
-            if yn:
-                self.product(yn, via="chat")
+                return nothing
+
+            def done():
+                if ask:
+                    self.audit("pick", "", space=w.get("space") or "", w=w["id"], n=n, key=key,
+                               res=yn or "", **chatlog.pick_fields(ask, n, key))
+                if yn:
+                    self.product(yn, via="chat")
+            return done
 
         def terms_uid(self) -> int | None:
             """Чьё согласие с условиями проверять. Вход кодом владельцу (LEGACY) — первого владельца."""

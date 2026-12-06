@@ -51,7 +51,12 @@ def tasks_add(self, b: dict):
 def tasks_update(self, b: dict):
     """POST /api/tasks/update — статус, «что дальше» и поля задачи"""
     panel = self.panel
-    return panel.tasks.update(str(b.get("id") or ""), {k: v for k, v in b.items() if k != "id"})
+    tid = str(b.get("id") or "")
+    x = panel.tasks.update(tid, {k: v for k, v in b.items() if k != "id"})
+    if "answer" in b:                       # ответ на решение — в журнал подтверждений (Н9): кто, где, итог
+        self.audit("decision", tid, kind=str(x.get("kind") or ""), status=str(x.get("status") or ""),
+                   res=str(x.get("answer") or "")[:60])
+    return x
 
 
 def tasks_remove(self, b: dict):
