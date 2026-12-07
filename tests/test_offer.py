@@ -253,7 +253,7 @@ def test_shifts_average_check_by_checks():
     tabs = {t["title"]: t for t in r["tables"]}
     assert tabs["По точкам"]["head"][3] == "Средний чек"
     north = next(x for x in tabs["По точкам"]["rows"] if "Север" in x[0])
-    assert north[3].replace("\xa0", "").replace(" ", "") == "1355₽"                         # 102 800 / 76
+    assert north[3].replace("\xa0", "").replace(" ", "") == "1353₽"  # 102 800 / 76
     per = next(t for t in r["tables"] if t["title"].startswith("По периодам"))
     assert per["head"][2] == "Чеков" and per["rows"][0][2] == "104"
     assert per["rows"][0][3].replace("\xa0", "").replace(" ", "") == "1423₽"                # 148 000 / 104
