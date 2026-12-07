@@ -170,7 +170,8 @@ class WindowsPart:
 
     def economy_model(self, w: dict) -> bool:
         """Экономия до сброса недельного лимита (владелец 24.11: «преимущественно дешёвые, чтобы дотянуть до
-        обновления»): неделя подписки ≥ 70 % — чат на Opus перед ходом человека переходит на Sonnet (``/model sonnet``
+        обновления»): неделя подписки ≥ 70 % или прогноз к сбросу > 100 % (владелец 07.12: «выбор модели на авто,
+        чтобы не жрать лимит») — чат на Opus перед ходом человека переходит на Sonnet (``/model sonnet``
         в самом чате, без перезапуска), один раз; в ленте чата — пометка. Не трогаем: модель, закреплённую в пульте
         (``window_models``), чаты пространств и других агентов, занятый или спящий чат. True — перевели."""
         try:
@@ -178,8 +179,8 @@ class WindowsPart:
                     or harness.of(w).name != "claude":
                 return False
             wk = (ctxsnap.limits() or {}).get("week")
-            if not wk or wk["used"] < ctxsnap.WARN:
-                return False
+            if not wk or (wk["used"] < ctxsnap.WARN and (wk.get("proj") or 0) <= 100):
+                return False                                # лимит не под угрозой
             st = self.state()
             econ = st.get("window_econ") or {}
             if (st.get("window_models") or {}).get(w["id"]) or w["id"] in econ:
@@ -190,10 +191,11 @@ class WindowsPart:
                 return False                                # занят — переведём при следующем ходе
             self.run_slash(w["id"], "/model sonnet")
             self.set_state(window_econ={**econ, w["id"]: wk["resets_at"]})
+            ahead = f", к сбросу ≈ {wk['proj']} %" if (wk.get("proj") or 0) > 100 else ""
             teammsg.TeamMsgs(self.cfg.data / teammsg.FILE).say(
                 {"w": w["id"], "sid": w.get("sid") or ""},
                 f"Экономия до {ctxsnap.day(wk['resets_at'])}: чат переведён на Sonnet — неделя подписки "
-                f"{wk['used']} %. Вернуть Opus — выберите модель в чате.")
+                f"{wk['used']} %{ahead}. Вернуть Opus — выберите модель в чате.")
             return True
         except Exception as e:                               # экономия не должна мешать доставке сообщения
             print("экономия:", e, flush=True)
@@ -209,7 +211,7 @@ class WindowsPart:
             raise Denied(country.DENY)
         if self.cost_paused(w["id"]):                       # пауза по расходу — пока владелец не решит
             raise NotReady("сессия на паузе по расходу — продолжить может владелец (кнопка в боте или в панели)")
-        self.economy_model(w)                               # неделя ≥ 70 %: Opus → Sonnet перед ходом (24.11)
+        self.economy_model(w)                               # неделя ≥ 70 % или прогноз > 100 %: Opus → Sonnet
         sends = getattr(self, "sends", None)               # строка статуса: «Отправлено» → «Доставлено» (activity.py)
         deliv = getattr(self, "deliv", None)
         if sends:

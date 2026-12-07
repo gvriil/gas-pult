@@ -64,3 +64,19 @@ def test_no_switch_cases(tmp_path, monkeypatch):
     assert not Fake(tmp_path).economy_model({**w, "space": "sp1"})      # пространство
     assert not Fake(tmp_path).economy_model({**w, "profile": "zai"})    # другой поставщик
     assert ctxsnap.day(0)[:2] in ctxsnap.DAYS
+
+
+def test_switch_by_forecast(tmp_path, monkeypatch):
+    """Владелец 07.12: неделя 45 %, но к сбросу по темпу ≈ 129 % — экономия включается заранее."""
+    ctx = tmp_path / "ctx"
+    ctx.mkdir()
+    monkeypatch.setenv("GAS_PULT_CTX_DIR", str(ctx))
+    snap(ctx, 45)
+    w = {"id": "@3", "sid": SID, "mark": "claude"}
+    wk = {"used": 45, "resets_at": int(time.time()) + 86400, "level": "ok", "proj": 129, "out_at": None}
+    monkeypatch.setattr(ctxsnap, "limits", lambda: {"week": wk})
+    f = Fake(tmp_path)
+    assert f.economy_model(w) and f.slashes == [("@3", "/model sonnet")]
+    assert "129 %" in teammsg.TeamMsgs(tmp_path / teammsg.FILE).all()[-1]["text"]
+    monkeypatch.setattr(ctxsnap, "limits", lambda: {"week": {**wk, "proj": 90}})
+    assert not Fake(tmp_path).economy_model(w)                          # прогноз в норме
