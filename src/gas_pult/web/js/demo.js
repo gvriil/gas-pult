@@ -625,8 +625,24 @@ function demoApi(path, body) {
   // черновики действий коннекторов (drafts.py): «Да / Изменить / Нет» — в памяти демо
   const drf = (demoApi.drf ||= [{ id: "a1b2c3d4e5f6", svc: "moysklad", action: "set_order_state", summary: "Заказ №1043 «Кафе у моря» → статус «Отгружен»", created: "", w: "@1" },
                                  { id: "0f1e2d3c4b5a", svc: "wildberries", action: "feedback_answer", summary: "Ответ на отзыв о кофемолке: «Спасибо! Замену отправили сегодня»", created: "", w: null }]);
-  R["/api/drafts"] = { drafts: params.has("drafts") ? drf : [] };   // только ?demo&drafts: не мешают остальным снимкам и проверкам
-  if (path === "/api/drafts/yes" || path === "/api/drafts/no") { demoApi.drf = drf.filter((x) => x.id !== body.id); return Promise.resolve({ ok: true }); }
+  // итоги после «Да» (пилот, Н2–Н4): ждёт агента, выполнено, не удалось; у одного черновика «Да» истекло
+  const drs = (demoApi.drs ||= [
+    { id: "9a8b7c6d5e4f", svc: "mail", state: "failed", action: "send", summary: "Письмо ООО «Ромашка»: счёт №58 за ноябрь", error: "почтовый сервер не принял письмо: ящик получателя переполнен", age: 300, w: null },
+    { id: "1b2c3d4e5f60", svc: "ozon", state: "done", action: "review_comment", summary: "Ответ на отзыв о чайнике: «Спасибо за отзыв!»", age: 3600, w: null }]);
+  if (!demoApi.drfExp) { demoApi.drfExp = 1; drf[1].expired = true; }
+  R["/api/drafts"] = params.has("drafts") ? { drafts: drf, recent: drs } : { drafts: [], recent: [] };   // только ?demo&drafts: не мешают остальным снимкам и проверкам
+  if (path === "/api/drafts/yes" || path === "/api/drafts/no") {
+    const d = drf.find((x) => x.id === body.id);
+    demoApi.drf = drf.filter((x) => x.id !== body.id);
+    if (d && path.endsWith("/yes")) drs.unshift({ ...d, state: "approved", age: 0, expired: false });
+    return Promise.resolve({ ok: true });
+  }
+  if (path === "/api/drafts/retry") {
+    const d = drs.find((x) => x.id === body.id && x.state === "failed");
+    demoApi.drs = drs.filter((x) => x !== d);
+    if (d) drf.push({ id: d.id, svc: d.svc, action: d.action, summary: d.summary, created: "", w: d.w });
+    return Promise.resolve({ ok: true });
+  }
   if (path.startsWith("/api/space/download")) return Promise.resolve(new Blob(["демо"], { type: "text/plain" }));
   const demoBud = { daily: 4, period_days: 30, reserve: 120, spent: 97.4, today: 9.2, left: 22.6, pct: 0.81, over: false, reason: "", day_cap: null, estimate: true,
     text: "сегодня $9.20 · в запасе $22.60 до 01.12 · норма $4.00/день; при нынешнем темпе хватит до 21.11 (оценка по ценам за токены — работает на подписке)" };

@@ -128,7 +128,8 @@ def srv(monkeypatch, tmp_path):
     mods = {selftest: {"public": {"state": "idle"}, "start": True}, spend: {"summary": ok({"usd": 1.5})},
             funnel: {"report": {"steps": []}}, balance: {"clear": {}}, models: {"public": [{"profile": "glm"}]},
             calkeys: {"status": [{"kind": "caldav", "ok": True}], "save": ok({"ok": True}), "remove": ok({"ok": True})},
-            drafts: {"pending": [{"id": "d1"}], "digest": "H1", "peek": {"digest": "H1", "action": "send"},
+            drafts: {"listing": {"drafts": [{"id": "d1"}], "recent": []}, "digest": "H1",
+                     "peek": {"digest": "H1", "action": "send"},
                      "reject": ok({"ok": True})}}
     for mod, names in mods.items():
         for name, out in names.items():
@@ -487,6 +488,7 @@ INTEGR = [
 # расход и интеграции, репозитории, модули — a187689 (#457; фокус-ссылка, /api/v1/drafts, POST_W /api/mcp/finish).
 # Изменено намеренно 24.11 (consents.py): /api/mcp — разделы и карточки, ``catalog=1``; по фокус-ссылке ресурсы
 # владельца не видны (/api/mcp, /api/mcp/connected).
+# Изменено намеренно 06.12 (пилот, Н2–Н4): /api/drafts — ``drafts.listing`` (поле ``recent`` и ``expired``).
 # [код, тип, тело, вызовы Panel и модулей].
 FIX = Path(__file__).with_name("fixtures")
 AREAS = {"voice": VOICE, "messengers": MESSENGERS, "billing": BILLING, "meetings": MEETINGS, "tasks": TASKS,
@@ -563,7 +565,7 @@ def test_fork_tables_keep_chain_paths():
                                                                                      "/api/space/download"}
     assert set(routes.POST_P) == set(billing_api.POST) | {p for p in webapp.OWNER_ONLY
                                                           if p.startswith("/api/messengers/")} | set(
-        routes.notify.PUSH_POST) | {"/api/drafts/yes", "/api/drafts/no", "/api/module/schedule",
+        routes.notify.PUSH_POST) | {"/api/drafts/yes", "/api/drafts/no", "/api/drafts/retry", "/api/module/schedule",
                                     "/api/module/delete", "/api/repos/add", "/api/repos/remove",
                                     "/api/space/mcp/add", "/api/space/mcp/remove", *webapp.CONFIRM_API,
                                     "/api/tty/type", "/api/tty/key", "/api/tty/size", "/api/desktop/tabs",

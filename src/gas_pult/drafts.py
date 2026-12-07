@@ -12,6 +12,10 @@
 шаблону, в команду — через ``shlex.quote``.
 
 «Нет» — черновик переименовывается в ``<id>.rejected``: выполнить его уже нельзя, след остаётся.
+
+Итог после «Да» (пилот, Н2–Н4): ``<id>.run`` — агент выполняет, ``<id>.done`` — сервис принял, ``<id>.failed`` —
+сервис отказал (в файле — краткая причина, без ключей; ``_core.settle``). Панель показывает их сутки
+(``listing`` → ``recent``); «Повторить» (``retry``) возвращает ``.failed`` в ``.json`` — снова ждёт «Да».
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ TAG = "GPDRAFT:"
 SVC = re.compile(r"^[a-z0-9_-]{1,24}$")
 ID = re.compile(r"^[0-9a-f]{12}$")
 LIMIT = 50
+RECENT = 20                     # итогов после «Да» в панели — не больше
 
 # Выполняется от того, чьи черновики (python3, только стандартная библиотека). Аргументы: op [svc id].
 SCRIPT = r"""
@@ -52,9 +57,47 @@ if op == "list":
         items.append({"id": f.stem, "svc": d, "action": str(r.get("action", ""))[:80],
                       "summary": str(r.get("summary", ""))[:600], "created": str(r.get("created", ""))[:40],
                       "pane": str(r.get("pane", ""))[:12]})
-    out({"drafts": items[-50:]})
+    import time
+    now, recent = time.time(), []
+    for suf, st in ((".run", "running"), (".done", "done"), (".failed", "failed")):
+        for f in root.glob("*/*" + suf):
+            d = f.parent.name
+            try:
+                age = now - f.stat().st_mtime
+            except OSError:
+                continue
+            if not SVC.match(d) or not ID.match(f.stem) or f.is_symlink() or age > 86400:
+                continue
+            try:
+                r = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            x = {"id": f.stem, "svc": d, "state": st, "action": str(r.get("action", ""))[:80],
+                 "summary": str(r.get("summary", ""))[:600], "at": str(r.get("finished") or r.get("created", ""))[:40],
+                 "age": int(age), "pane": str(r.get("pane", ""))[:12]}
+            if st == "failed":
+                x["error"] = str(r.get("error", ""))[:300]
+            recent.append(x)
+    recent.sort(key=lambda x: x["age"])
+    out({"drafts": items[-50:], "recent": recent[:20]})
 if not SVC.match(svc) or not ID.match(pid):
     out({"error": "неверный черновик"})
+if op == "retry":                               # «Повторить»: .failed → .json, снова ждёт «Да» человека
+    g, f = root / svc / (pid + ".failed"), root / svc / (pid + ".json")
+    if g.is_symlink() or not g.is_file() or f.exists():
+        out({"error": "нечего повторять: черновик уже выполнен или снова ждёт «Да»"})
+    try:
+        r = json.loads(g.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        out({"error": "черновик повреждён"})
+    for k in ("error", "finished"):
+        r.pop(k, None)
+    t = root / svc / ("." + pid + ".tmp")
+    t.write_text(json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
+    t.chmod(0o600)
+    t.rename(f)
+    g.unlink()
+    out({"ok": True})
 f = root / svc / (pid + ".json")
 if f.is_symlink() or not f.is_file():
     out({"error": "черновик не найден или уже выполнен"})
@@ -98,16 +141,45 @@ def _check(svc: str, pid: str) -> None:
         raise ValueError("неверный черновик")
 
 
-def pending(slug: str | None, chat_of=None, approved=None) -> list[dict]:
-    """Черновики, ждущие «Да». ``chat_of(pane)`` → id окна чата, откуда пришёл черновик (или None);
-    ``approved(svc, id)`` — «Да» уже нажато, ждёт выполнения агентом (такие не показываем)."""
-    items = _run(slug, "list").get("drafts", [])[-LIMIT:]
-    if approved:
-        items = [x for x in items if not approved(x["svc"], x["id"])]
+def _chat(items: list[dict], chat_of) -> None:
     for x in items:
         pane = x.pop("pane", "")
         x["w"] = (chat_of(pane) if chat_of and re.fullmatch(r"%\d+", pane or "") else None) or None
-    return items
+
+
+def listing(slug: str | None, chat_of=None, approved=None, expired=None) -> dict:
+    """Всё о черновиках для панели. ``drafts`` — ждут «Да» (``expired: true`` — «Да» было, но истекло или потеряно
+    после перезапуска панели: ``expired(svc, id)``); ``recent`` — итоги после «Да»: ``approved`` (есть «Да», агент
+    ещё не взял), ``running``, ``done``, ``failed`` (с ``error``) — за сутки, свежие первыми."""
+    raw = _run(slug, "list")
+    items, recent = raw.get("drafts", [])[-LIMIT:], raw.get("recent", [])[:RECENT]
+    wait = []
+    for x in items:
+        if approved and approved(x["svc"], x["id"]):     # «Да» нажато — ждёт агента: это уже не вопрос человеку
+            recent.insert(0, {**x, "state": "approved", "at": x.get("created", ""), "age": 0})
+            continue
+        if expired and expired(x["svc"], x["id"]):
+            x["expired"] = True
+        wait.append(x)
+    _chat(wait, chat_of)
+    _chat(recent, chat_of)
+    for x in recent:
+        x.pop("created", None)
+    return {"drafts": wait, "recent": recent[:RECENT]}
+
+
+def pending(slug: str | None, chat_of=None, approved=None) -> list[dict]:
+    """Черновики, ждущие «Да» (как раньше). ``approved(svc, id)`` — «Да» уже нажато (такие не показываем)."""
+    return listing(slug, chat_of, approved)["drafts"]
+
+
+def retry(slug: str | None, svc: str, pid: str) -> dict:
+    """«Повторить» после «Не удалось»: ``.failed`` → ``.json``. Выполнить снова — только после нового «Да»."""
+    _check(svc, pid)
+    r = _run(slug, "retry", svc, pid)
+    if r.get("error"):
+        raise ValueError(r["error"])
+    return {"ok": True}
 
 
 def peek(slug: str | None, svc: str, pid: str) -> dict:

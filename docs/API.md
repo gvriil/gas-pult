@@ -2,7 +2,7 @@
 
 <!-- Файл собран генератором: python -m gas_pult.api_spec. Руками не править — правьте src/gas_pult/api_spec.py (описания) или webapp.py (маршруты) и перезапустите генератор. -->
 
-Путей: **322**, пар «путь + метод»: **338**. Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1).
+Путей: **323**, пар «путь + метод»: **339**. Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1).
 
 Все пути — под адресом панели, ответы — JSON (кроме отмеченных). Ошибка — `{"error": "…", "code": …}` с кодом HTTP: 401 — нужен вход, 403 — не хватает прав (`code`: `terms`, `space`, `focus_scope`, `confirm`, `cap`, `dev`, `budget`), 404 — нет метода, 409/410 — конфликт или ссылка погасла, 429 — лимит.
 
@@ -217,9 +217,10 @@
 | `/api/calendars/keys` | GET | владелец | — | Подключённые календари — без значений секретов | — | `calendars` |
 | `/api/consent` | GET | участник и выше | `SPACE_OK`, `FOCUS` | Согласие на подключение: GET — текст экрана, версия `v` и подтверждённое `given`; POST — записать «аккаунт мой, ответственность моя» на подключение `what` (только добавлением). Без согласия подключение отвечает 409 `code=consent` | `what`, `title`, `accepted` | `v`, `given`, `consent`, `ok` |
 | `/api/consent` | POST | участник и выше | `SPACE_OK`, `FOCUS` | Согласие на подключение: GET — текст экрана, версия `v` и подтверждённое `given`; POST — записать «аккаунт мой, ответственность моя» на подключение `what` (только добавлением). Без согласия подключение отвечает 409 `code=consent` | `what`, `title`, `accepted` | `v`, `given`, `consent`, `ok` |
-| `/api/drafts` | GET | любой вошедший | `SPACE_OK` | Черновики действий коннекторов: «Ждут вашего Да» | — | `drafts` |
+| `/api/drafts` | GET | любой вошедший | `SPACE_OK` | Черновики действий коннекторов: «Ждут вашего Да»; recent — итоги после «Да» за сутки | — | — |
 | `/api/drafts/check` | POST | без входа | — | Коннектор перед выполнением: нажал ли человек «Да» ровно на этот черновик (одноразово); секрет — заголовок X-GP-Local или X-GP-Space-Token | `svc`, `id`, `digest` | — |
 | `/api/drafts/no` | POST | участник и выше | `SPACE_OK` | «Нет» черновику | `svc`, `id` | — |
+| `/api/drafts/retry` | POST | участник и выше | `SPACE_OK` | «Повторить» после «Не удалось»: черновик снова ждёт «Да» (сам не выполняется) | `svc`, `id` | — |
 | `/api/drafts/yes` | POST | участник и выше | `CONFIRM`, `SPACE_OK` | «Да» черновику — выполнить ровно его | `svc`, `id` | — |
 | `/api/mcp` | GET | участник и выше | `FOCUS`, `cap:cap.dev_models_mcp` | Интеграции: подключённые, готовые наборы, коннекторы, разделы `cats` и карточки `cards`; `catalog=1` — только каталог, без опроса серверов (`servers: null`) | `catalog`, `fresh` | `servers`, `presets`, `connectors`, `connectors_url`, `personal`, `cats`, `cards` |
 | `/api/mcp/add` | POST | участник и выше | `cap:cap.dev_models_mcp` | Подключить интеграцию из набора | `preset`, `name`, `values` | `result` |
@@ -435,7 +436,7 @@
 | `/api/apitokens/new` | POST | участник и выше | `SPACE_OK`, `SLINK_NO` | Новый токен: показывается один раз; группы прав, «запись», срок | `name`, `write`, `days`, `groups` | — |
 | `/api/apitokens/revoke` | POST | участник и выше | `SPACE_OK`, `SLINK_NO` | Отозвать свой токен | `id` | — |
 | `/api/v1/activity` | GET | по токену | `V1`, `v1:sessions` | По токену: `/api/activity` — Строка статуса чата: что агент делает сейчас (белый список `access.V1_*`, docs/API-V1.md) | `w` | — |
-| `/api/v1/drafts` | GET | по токену | `V1`, `v1:drafts` | По токену: `/api/drafts` — Черновики действий коннекторов: «Ждут вашего Да» (белый список `access.V1_*`, docs/API-V1.md) | — | `drafts` |
+| `/api/v1/drafts` | GET | по токену | `V1`, `v1:drafts` | По токену: `/api/drafts` — Черновики действий коннекторов: «Ждут вашего Да»; recent — итоги после «Да» за сутки (белый список `access.V1_*`, docs/API-V1.md) | — | — |
 | `/api/v1/files` | GET | по токену | `V1`, `v1:files`, `v1:files` | По токену: `/api/files` — Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files») (белый список `access.V1_*`, docs/API-V1.md) | `project`, `name`, `ttl_days` | `files` |
 | `/api/v1/files` | POST | по токену | `V1`, `v1:files`, `v1:files` | По токену: `/api/files` — Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files») (белый список `access.V1_*`, docs/API-V1.md) | `project`, `name`, `ttl_days` | `files` |
 | `/api/v1/files/revoke` | POST | по токену | `V1`, `v1:files` | По токену: `/api/files/revoke` — Отозвать свою ссылку обмена файлами (файл на Диске остаётся) (белый список `access.V1_*`, docs/API-V1.md) | `id` | `ok` |
