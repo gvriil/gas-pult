@@ -150,6 +150,18 @@ def set_config_mode(m: str) -> Path:
 _local = threading.local()
 
 
+class _Conns(dict):
+    """Соединения одного потока. Сервер панели делает поток на запрос: без явного закрытия соединение живёт до сборщика
+    мусора и держит два дескриптора (база и журнал WAL) — под нагрузкой дошло до лимита 1024 («unable to open database
+    file», 500 на /api/sessions, 07.12). Когда поток кончается, его словарь уничтожается — закрываем всё здесь."""
+
+    def __del__(self):
+        for con in list(self.values()):
+            with contextlib.suppress(Exception):
+                con.close()
+        self.clear()
+
+
 def _cache(con) -> dict:
     """Кэш строк коллекций соединения ``con``: {коллекция: ((data_version, total_changes), {ключ: json}, текст)}."""
     c = getattr(_local, "rows", None)
@@ -191,7 +203,7 @@ def connect(data) -> sqlite3.Connection:
     key = (os.getpid(), str(path))
     cache = getattr(_local, "c", None)
     if cache is None:
-        cache = _local.c = {}
+        cache = _local.c = _Conns()
     if (con := cache.get(key)) is not None:
         if path.exists():
             return con
