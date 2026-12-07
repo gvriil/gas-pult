@@ -235,6 +235,36 @@ def test_reports_three_kinds(kind, text, fmt):
         assert r["cards"][0]["value"].startswith("14 000")                  # 10 000 + 4 000 (3 000 оплачено)
 
 
+SHIFTS = """дата,филиал,выручка,чеков,допродажи,занято_пост_ч
+2026-11-01,Филиал Север,52800.00,40,6300.00,33
+2026-11-01,Филиал Центр,95200.00,64,21900.00,61
+2026-11-02,Филиал Север,50000.00,36,5000.00,30
+2026-11-02,Филиал Центр,90000.00,60,20000.00,58
+"""
+
+
+def test_shifts_average_check_by_checks():
+    r = offer_report.build(SHIFTS.encode("utf-8"), today=date(2026, 11, 3))
+    assert r["kind"] == "sales" and "error" not in r
+    cards = {c["label"]: c["value"] for c in r["cards"]}
+    assert "Продаж (строк)" not in cards
+    assert cards["Чеков"] == "200"
+    assert cards["Средний чек"].replace("\xa0", "").replace(" ", "") == "1440₽"  # 288 000 / 200
+    tabs = {t["title"]: t for t in r["tables"]}
+    assert tabs["По точкам"]["head"][3] == "Средний чек"
+    north = next(x for x in tabs["По точкам"]["rows"] if "Север" in x[0])
+    assert north[3].replace("\xa0", "").replace(" ", "") == "1355₽"                         # 102 800 / 76
+    per = next(t for t in r["tables"] if t["title"].startswith("По периодам"))
+    assert per["head"][2] == "Чеков" and per["rows"][0][2] == "104"
+    assert per["rows"][0][3].replace("\xa0", "").replace(" ", "") == "1423₽"                # 148 000 / 104
+
+
+def test_no_checks_column_keeps_row_average():
+    r = offer_report.build(SALES.encode("utf-8"), today=date(2026, 11, 2))
+    cards = {c["label"]: c["value"] for c in r["cards"]}
+    assert "Чеков" not in cards and "Продаж (строк)" in cards
+
+
 def test_cp1251_and_manual_mapping():
     data = "дата;точка;итог\n01.10.2026;А;100\n02.10.2026;Б;200\n".encode("cp1251")
     r = offer_report.build(data)
