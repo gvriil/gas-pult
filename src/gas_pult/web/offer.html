@@ -235,7 +235,7 @@ function render() {
     <h1>Предложение GASTECH для ${esc(d.business)}</h1>
     <p class="lead">${esc(d.industry)} · агенты, которые каждый день делают рутину и спрашивают вас кнопками${d.expires ? ` · предложение действует до ${esc(d.expires.split("-").reverse().join("."))}` : ""}</p>
     ${note("warn", "warn", "Цифры и имена на этой странице выдуманы для демонстрации. Логотипов и данных вашей компании здесь нет.")}
-    <div class="row"><button class="btn" data-go="connect">${ic("check")}Подключить</button><button class="btn ghost" data-go="upload">${ic("file")}Загрузить выгрузку</button></div>
+    <div class="row"><button class="btn" data-go="upload">${ic("file")}Загрузить выгрузку — свои цифры за 2 минуты</button><button class="btn ghost" data-go="connect">${ic("check")}Подключить</button></div>
     <section><h2>Что болит</h2><ul class="pains">${d.pains.map((p) => `<li>${ic("warn")}<span>${esc(p)}</span></li>`).join("")}</ul></section>
     <section id="mods"><h2>Что предлагаем</h2><p class="lead">${d.modules.length} ${d.modules.length === 1 ? "модуль" : "модуля"} — готовые агенты. Нажимайте кнопки в примерах: покажем, что произошло бы, ничего не отправляя.</p>
       ${d.modules.map((m) => `<div class="card"><div class="mod-head"><div class="mod-icon">${ic(KIND_ICON[m.demo.kind] || "puzzle")}</div><div><h3>${esc(m.title)}</h3><div class="muted">${esc(m.about)}</div></div></div>
@@ -253,7 +253,7 @@ function render() {
         <div id="repOut"></div>
       </div>
     </section>
-    <section id="connect"><h2>Подключить</h2><p class="lead">Четыре шага: условия, страна, модуль, вход через Telegram. До решения владельца пульта сессии не создаются и модель не тратится.</p>
+    <section id="connect"><h2>Подключить</h2><p class="lead">Два шага: условия со страной, вход через Telegram. До решения владельца пульта сессии не создаются и модель не тратится.</p>
       <div class="card" id="wiz"></div></section>
     <footer>Предложение GASTECH · страница не индексируется · ${esc(d.industry)}</footer>`;
   document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => $(b.dataset.go).scrollIntoView({ behavior: "smooth" })));
@@ -408,45 +408,51 @@ function renderReports(kind) {
 
 // ---------- мастер «Подключить» ----------
 const DENY = "Этот сервис недоступен в вашей стране по условиям поставщика";
-let wizStep = 0, tgTimer = null;
+let wizStep = 0, tgTimer = null, wizSel = { country: "", module: "" };
 function wizard(step) {
   const w = D.session.wizard || {};
-  if (step == null) step = !w.terms ? 0 : !w.country ? 1 : !w.module ? 2 : 3;
+  if (step == null) step = w.terms && w.country && w.module ? 1 : 0;
   wizStep = step;
-  const bar = `<div class="steps">${[0, 1, 2, 3].map((i) => `<i class="${i <= step ? "on" : ""}"></i>`).join("")}</div>`;
+  const bar = `<div class="steps">${[0, 1].map((i) => `<i class="${i <= step ? "on" : ""}"></i>`).join("")}</div>`;
   const back = step ? `<button class="btn ghost sm" id="wBack">‹ Назад</button>` : "";
   let body = "";
   if (step === 0) {
-    const t = D.terms;
-    body = `<div class="terms"><h3>1. ${esc(t.title)}</h3><p class="muted">Версия от ${esc(t.version.split("-").reverse().join("."))}</p>
-      <ol>${t.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ol>
-      <p><a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer">${"Полный текст условий"}</a></p>
-      <button class="btn" id="wTerms">${ic("check")}Принимаю</button></div>`;
-  } else if (step === 1) {
-    body = `<h3>2. Из какой страны вы работаете?</h3><p class="muted">Модели доступны по спискам стран их поставщиков.</p>
-      <div class="cc">${D.countries.map((c) => `<button data-cc="${esc(c.code)}" class="${c.code === w.country ? "on" : ""}">${esc(c.name)}<span class="muted">${esc(c.code)}</span></button>`).join("")}</div>
-      <div class="field"><label for="ccCode">Другая страна — код из двух букв</label><div class="row" style="margin:0"><input type="text" id="ccCode" maxlength="2" autocomplete="off" placeholder="например, CH" style="flex:1 1 120px"><button class="btn sm" id="ccGo">Выбрать</button></div></div>
-      <p class="muted">Номер телефона подтвердите позже в боте («Поделиться номером»): храним только код страны и хеш номера.</p>`;
-  } else if (step === 2) {
-    body = `<h3>3. С какого модуля начать?</h3><p class="muted">Пространство из модуля владелец создаст после одобрения; выгрузку загрузите туда из панели.</p>
-      ${D.modules.map((m) => `<button class="pick ${m.id === w.module ? "on" : ""}" data-mod="${esc(m.id)}"><b>${esc(m.title)}</b><span>${esc(m.about)}</span></button>`).join("")}`;
+    const t = D.terms, short = t.points.slice(0, 3), rest = t.points.slice(3);
+    const mod = w.module || (D.modules.length === 1 ? D.modules[0].id : "");
+    wizSel = { country: w.country || wizSel.country || "", module: mod || wizSel.module || "" };
+    body = `<div class="terms"><h3>1. Условия и страна</h3>
+      <ol>${short.map((p) => `<li>${esc(p)}</li>`).join("")}</ol>
+      ${rest.length ? `<details><summary>Остальные условия (${rest.length})</summary><ol start="4">${rest.map((p) => `<li>${esc(p)}</li>`).join("")}</ol></details>` : ""}
+      <p class="muted">Версия от ${esc(t.version.split("-").reverse().join("."))} · <a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer">Полный текст условий</a></p>
+      <h3>Из какой страны вы работаете?</h3><p class="muted">Модели доступны по спискам стран их поставщиков.</p>
+      <div class="cc">${D.countries.map((c) => `<button data-cc="${esc(c.code)}" class="${c.code === wizSel.country ? "on" : ""}">${esc(c.name)}<span class="muted">${esc(c.code)}</span></button>`).join("")}</div>
+      <div class="field"><label for="ccCode">Другая страна — код из двух букв</label><div class="row" style="margin:0"><input type="text" id="ccCode" maxlength="2" autocomplete="off" placeholder="например, CH" style="flex:1 1 120px"><button class="btn ghost sm" id="ccGo">Выбрать</button></div></div>
+      ${D.modules.length > 1 ? `<h3>С какого модуля начать?</h3>${D.modules.map((m) => `<button class="pick ${m.id === wizSel.module ? "on" : ""}" data-mod="${esc(m.id)}"><b>${esc(m.title)}</b><span>${esc(m.about)}</span></button>`).join("")}` : ""}
+      <p class="muted">Номер телефона подтвердите позже в боте («Поделиться номером»): храним только код страны и хеш номера.</p>
+      <button class="btn" id="wNext">${ic("check")}Принимаю условия и продолжить</button></div>`;
   } else {
     const m = D.modules.find((x) => x.id === w.module);
-    body = `<h3>4. Вход через Telegram</h3>
+    body = `<h3>2. Вход через Telegram</h3>
       <p class="muted">Условия приняты · страна ${esc(w.country)} · модуль «${esc(m ? m.title : w.module)}». Бот попросит нажать «Запустить» (Start) и отправит запрос владельцу пульта с пометкой этого предложения. Сессии не создаются и модель не тратится, пока владелец не даст доступ.</p>
       <button class="btn" id="wLogin">${ic("send")}Войти через Telegram</button><div id="wLoginOut"></div>`;
   }
   $("wiz").innerHTML = bar + body + `<div id="wOut"></div>` + (back ? `<div class="row">${back}</div>` : "");
   const out = (k, i, t) => { $("wOut").innerHTML = `<div style="margin-top:10px">${note(k, i, esc(t))}</div>`; };
-  const save = async (btn, payload) => busy(btn, "Сохраняю…", async () => {
-    try { const r = await api("/wizard", payload); D.session.wizard = r.wizard; wizard(); }
-    catch (e) { out(e.message === DENY ? "bad" : "warn", "warn", e.message); }
-  });
+  const pick = (k, v) => { wizSel[k] = v; $("wOut").innerHTML = ""; document.querySelectorAll(k === "country" ? "[data-cc]" : "[data-mod]").forEach((x) => x.classList.toggle("on", (x.dataset.cc || x.dataset.mod) === v)); };
   $("wBack")?.addEventListener("click", () => wizard(step - 1));
-  $("wTerms")?.addEventListener("click", (e) => save(e.currentTarget, { step: "terms", version: D.terms.version }));
-  document.querySelectorAll("[data-cc]").forEach((b) => b.addEventListener("click", () => save(b, { step: "country", code: b.dataset.cc })));
-  $("ccGo")?.addEventListener("click", (e) => save(e.currentTarget, { step: "country", code: $("ccCode").value.trim() }));
-  document.querySelectorAll("[data-mod]").forEach((b) => b.addEventListener("click", () => save(b, { step: "module", id: b.dataset.mod })));
+  document.querySelectorAll("[data-cc]").forEach((b) => b.addEventListener("click", () => pick("country", b.dataset.cc)));
+  document.querySelectorAll("[data-mod]").forEach((b) => b.addEventListener("click", () => pick("module", b.dataset.mod)));
+  $("ccGo")?.addEventListener("click", () => { const c = $("ccCode").value.trim().toUpperCase(); if (c) { pick("country", c); out("info", "check", "Страна выбрана: " + c + ". Нажмите «Принимаю условия и продолжить»."); } });
+  $("wNext")?.addEventListener("click", (e) => busy(e.currentTarget, "Сохраняю…", async () => {
+    if (!wizSel.country) return out("warn", "warn", "Выберите страну — от неё зависят доступные модели.");
+    if (!wizSel.module) return out("warn", "warn", "Выберите модуль, с которого начать.");
+    try {                                              // те же три шага API, одним нажатием
+      let r = await api("/wizard", { step: "terms", version: D.terms.version });
+      r = await api("/wizard", { step: "country", code: wizSel.country });
+      r = await api("/wizard", { step: "module", id: wizSel.module });
+      D.session.wizard = r.wizard; wizard();
+    } catch (err) { out(err.message === DENY ? "bad" : "warn", "warn", err.message); }
+  }));
   $("wLogin")?.addEventListener("click", (e) => busy(e.currentTarget, "Готовлю вход…", async () => {
     try {
       const d = await api("/login", {});
@@ -468,17 +474,20 @@ function wizard(step) {
 // ---------- дежурный помощник «?» (docs/HELPER.md) ----------
 // Гостю — только экраны этой страницы и шаги мастера; сервер сам знает, чьё это предложение (по коду страницы), и
 // отвечает подсказками из карты экранов — без модели.
-const OFFER_SCREENS = ["offer.connect.terms", "offer.connect.country", "offer.connect.module", "offer.connect.login"];
+const OFFER_SCREENS = ["offer.connect.terms", "offer.connect.login"];      // два шага: условия со страной и модулем → вход
 function offerScreen() {
   const seen = (id) => { const el = $(id); if (!el) return false; const r = el.getBoundingClientRect(); return r.top < innerHeight * 0.55 && r.bottom > 80; };
-  if (seen("connect")) return OFFER_SCREENS[wizStep] || "offer.connect.terms";
+  if (seen("connect")) {
+    if (wizStep) return OFFER_SCREENS[1];
+    return !wizSel.country ? "offer.connect.country" : !wizSel.module ? "offer.connect.module" : OFFER_SCREENS[0];   // шаг 1 — один экран, подсказка по тому, что ещё не выбрано
+  }
   if (seen("upload")) return "offer.upload";
   if (seen("mods")) return "offer.modules";
   return "offer.top";
 }
 function helpContext() { return { screen: offerScreen(), step: String(wizStep), module: (D?.session?.wizard || {}).module || "" }; }
 function wizGo(n) {
-  const w = D.session.wizard || {}, max = !w.terms ? 0 : !w.country ? 1 : !w.module ? 2 : 3;
+  const w = D.session.wizard || {}, max = w.terms && w.country && w.module ? 1 : 0;
   wizard(Math.min(n, max)); $("connect").scrollIntoView({ behavior: "smooth" });
 }
 const OFFER_GO = {                                     // действие карты → место на странице
@@ -488,9 +497,9 @@ const OFFER_GO = {                                     // действие ка�
   "go:offer.upload": () => $("upload").scrollIntoView({ behavior: "smooth" }),
   "go:offer.connect": () => wizGo(9),
   "go:offer.connect.terms": () => wizGo(0),
-  "go:offer.connect.country": () => wizGo(1),
-  "go:offer.connect.module": () => wizGo(2),
-  "go:offer.connect.login": () => wizGo(3),
+  "go:offer.connect.country": () => wizGo(0),
+  "go:offer.connect.module": () => wizGo(0),
+  "go:offer.connect.login": () => wizGo(1),
 };
 function go(id) { const f = OFFER_GO[id]; document.querySelector(".hbg")?.remove(); $("helpBtn").hidden = false; if (f) f(); }
 function helpAnswer(r) {
