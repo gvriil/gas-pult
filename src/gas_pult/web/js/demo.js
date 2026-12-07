@@ -876,12 +876,15 @@ function demoApi(path, body) {
       biz: [["money-leaks", "Где утекают деньги"], ["partners-summary", "Сводка для партнёров"], ["mail", "Разобрать почту"], ["week-priorities", "Приоритеты на неделю"]],
       personal: [["official-letter", "Письмо в организацию"], ["trip-plan", "План поездки"], ["contract-check", "Разобраться с договором"], ["reminder", "Напомнить о деле"]],
       family: DEMO_FAMILY };
-    const list = all[occ] || all[""];
-    return Promise.resolve({ starters: list.map(([id, title]) => ({ id, title })), occ: all[occ] ? occ : "",
+    const list = all[occ] || all[""], en = new URLSearchParams(path.split("?")[1] || "").get("lang") === "en";
+    const lead = { id: "task-helper", title: en ? "Help me frame a task" : "Помочь сформулировать задачу", lead: true };   // пилот 06.12
+    const items = list.map(([id, title]) => ({ id, title }));
+    return Promise.resolve({ starters: occ && all[occ] ? [...items, lead] : [lead, ...items], occ: all[occ] ? occ : "",
       occupations: [["biz", "Руковожу бизнесом"], ["sales", "Продажи и клиенты"], ["accounting", "Бухгалтерия и документы"], ["it", "Разработка и IT"],
         ["study", "Учусь"], ["personal", "Для себя и семьи"], ["family", "Семейная история"]].map(([id, title]) => ({ id, title })) });
   }
   if (key === "/api/starter") {                        // семейная история (22.11) — своим текстом, остальное — «План на день»
+    if (body?.id === "task-helper") return Promise.resolve({ prompt: "«Помочь сформулировать задачу». Помоги мне поставить задачу агенту так, чтобы её поняли с первого раза…" });
     const f = DEMO_FAMILY.find(([id]) => id === body?.id);
     return Promise.resolve({ prompt: f ? `«${f[1]}». Помоги ${f[2]}. Сначала расспроси меня — по одному вопросу за раз…`
       : "«План на день». Помоги составить мне план на сегодня. Сначала расспроси меня — по одному вопросу за раз…" });

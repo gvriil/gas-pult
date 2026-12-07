@@ -67,8 +67,13 @@ def sessions_list(self, q: dict):
 def starters_get(self, q: dict):
     """GET /api/starters — первый разговор: бейджики-сценарии (GAS-37)"""
     panel = self.panel
-    return panel.starters_for(self.who()[1], bool(self.space()) or self.focused is not None,
-                              self.space() or "", str(q.get("occ") or ""))
+    args = (self.who()[1], bool(self.space()) or self.focused is not None, self.space() or "", str(q.get("occ") or ""))
+    return panel.starters_for(*args, **starter_lang(q.get("lang")))
+
+
+def starter_lang(lang) -> dict:
+    """Язык бейджиков и инструкции — язык интерфейса (``lang`` от панели); русский — по умолчанию, без аргумента."""
+    return {"lang": lang} if lang in starters.LANGS and lang != "ru" else {}
 
 
 def scenarios_get(self, q: dict):
@@ -181,7 +186,8 @@ def starter(self, b: dict):
         win = next((x for x in panel.tmux.windows() if x["id"] == wid), None) if wid else None
     except OSError:
         win = None
-    return {"prompt": starters.prompt(sid, tasks=self.who()[1] == "owner" and not (win and in_space(win)))}
+    return {"prompt": starters.prompt(sid, tasks=self.who()[1] == "owner" and not (win and in_space(win)),
+                                      **starter_lang(b.get("lang")))}
 
 
 def new(self, b: dict):
