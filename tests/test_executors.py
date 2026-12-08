@@ -523,6 +523,7 @@ def test_api_space_tester_gets_empty_lists(server, monkeypatch):
     assert st == 200 and d["executors"] == [] and d["providers"] == [] and d["auto"] is None   # как в /api/meta
 
 
+@pytest.mark.skipif(not shutil.which("tmux"), reason="нужен tmux: запуск окна проверяет сервер tmux")
 def test_api_project_session_starts_codex_for_owner_in_nl(server, monkeypatch, tmp_path):
     """Причина 08.12: «Новый чат» с Codex отвечал 400 «недоступен в вашей стране» — теперь доходит до запуска."""
     panel, base = server

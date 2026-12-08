@@ -183,11 +183,15 @@ jobs:
       # 22.11: фокус-ссылка на нескольких устройствах — три движка (tests/e2e/focus_devices_live.py): chromium (он же
       # Chrome и Edge), firefox, webkit (Safari, iPhone). Установка firefox и webkit — около минуты, проверка — секунды
       - run: python -m playwright install --with-deps chromium firefox webkit
-      - name: все тесты, браузерные — без пропусков
+      - name: браузерные тесты — без пропусков (остальные идут в задании test на 3.11–3.14)
         # pipefail: без него код шага — код tee (0), и упавшие тесты не валили задание (16.11: 35 упавших — «зелёный»)
+        # 08.12 (GAS-85): все 342 файла подряд перестали влезать в 40 минут — здесь только файлы с playwright
+        # или помощником из tests/e2e; остальные тесты идут в test, где браузерные и так пропускаются
         run: |
           set -o pipefail
-          pytest -q -rs --cov=gas_pult --cov-report=term:skip-covered | tee browser.log
+          files=$(grep -l -E 'playwright|"e2e"' tests/test_*.py)
+          echo "браузерных файлов: $(echo "$files" | wc -l)"
+          pytest -q -rs --cov=gas_pult --cov-report=term:skip-covered $files | tee browser.log
           ! grep -E "SKIPPED.*(playwright|браузер|chromium|firefox|webkit)" browser.log
 
   build:

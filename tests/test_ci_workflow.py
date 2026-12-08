@@ -71,6 +71,13 @@ def test_browser_tests_run_in_ci_without_skips():
     b = js["browser"]
     assert '.[dev,browser]' in b and "playwright install --with-deps chromium" in b
     assert '! grep -E "SKIPPED.*(playwright' in b and "--cov=gas_pult" in b
+    # 08.12 (GAS-85): задание берёт файлы с playwright или помощником из tests/e2e — ни один браузерный не выпал
+    assert """files=$(grep -l -E 'playwright|"e2e"' tests/test_*.py)""" in b and "$files | tee browser.log" in b
+    tests_dir = WF.parents[1] / "tests"
+    chosen = {f.name for f in tests_dir.glob("test_*.py") if re.search(r'playwright|"e2e"', f.read_text())}
+    for f in tests_dir.glob("test_*.py"):
+        if re.search(r"_onebrowser|sync_playwright|async_playwright|executors_live|helper_demo", f.read_text()):
+            assert f.name in chosen, f.name
     assert "browser" in re.search(r"needs: \[(.+)\]", js["build"]).group(1)
     pp = (WF.parents[1] / "pyproject.toml").read_text()
     assert re.search(r'^browser = \[.*"playwright>=', pp, re.M)
