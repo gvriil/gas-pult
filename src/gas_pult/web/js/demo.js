@@ -653,6 +653,39 @@ function demoApi(path, body) {
     log: [{ t: "2026-11-01 14:20", text: "Поставщик DeepSeek не отвечает (429) — сессия «digest-0716» переключена на OpenRouter" },
           { t: "2026-11-01 16:05", text: "Поставщик OpenRouter не отвечает (529) — сессия «digest-0716» переключена на Claude" }],
     voice: { tts: ["ElevenLabs", "На сервере · Piper"], stt: ["ElevenLabs Scribe", "На сервере · whisper"] } };
+  // Единый реестр исполнителей и поставщиков (GAS-79, executors.py) — выдуманные состояния всех видов; ?subs=closed —
+  // подписка Claude не оплачена (тогда «Авто» выберет следующего доступного по «Запасным»)
+  {
+    const t0 = Math.floor(Date.now() / 1000), closed = params.get("subs") === "closed", or = !!params.get("orkey");
+    const it = (kind, id, title, status, why, x = {}) => ({ id, kind, title, status, usable: ["available", "unknown"].includes(status), why, vars: { name: title, ...(x.vars || {}) },
+      reason: x.reason || "", action: x.action || null, source: x.source || "binary", checked_at: t0 - (x.ago || 60), models: x.models || [], policy: { class: "unknown", why: "", source: "" }, ...x.extra });
+    const a = (d, x = {}) => ({ do: d, text: "", url: x.url || "", cmd: x.cmd || "", target: x.target || "" });
+    const two = (m, f) => [{ id: "opus", name: m, role: "main" }, { id: "haiku", name: f, role: "fast" }];
+    const P = [
+      closed ? it("provider", "claude", "Claude (подписка)", "limit_exhausted", "sub_closed", { source: "journal", action: a("pay", { url: "https://claude.ai/settings/billing" }), extra: { executor: "claude" } })
+        : it("provider", "claude", "Claude (подписка)", "available", "logged_in", { source: "login", models: ["opus", "sonnet", "haiku"].map((m) => ({ id: m, name: m, role: "" })), extra: { executor: "claude" } }),
+      or ? it("provider", "openrouter", "OpenRouter", "available", "selftest_ok", { source: "selftest", ago: 5 * 3600, vars: { when: "сегодня 07:12" }, models: two("anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5"), extra: { key: true } })
+        : it("provider", "openrouter", "OpenRouter", "not_connected", "no_key", { source: "key", action: a("key", { target: "openrouter", url: "https://openrouter.ai/settings/keys" }), extra: { key: false } }),
+      it("provider", "zai", "GLM (Z.ai)", "available", "selftest_ok", { source: "selftest", ago: 5 * 3600, vars: { when: "сегодня 07:12" }, models: two("glm-5.3[1m]", "glm-5.3-flash[1m]"), extra: { key: true } }),
+      it("provider", "deepseek", "DeepSeek", "limit_exhausted", "no_balance", { source: "balance", ago: 1200, action: a("topup", { url: "https://platform.deepseek.com/top_up", target: "deepseek" }), models: two("deepseek-v4-pro[1m]", "deepseek-flash"), extra: { key: true } }),
+      it("provider", "fcc", "Бесплатно (FCC)", "temporarily_unavailable", "service_down", { source: "service" }),
+      it("provider", "gigachat", "GigaChat (через шлюз)", "blocked_by_policy", "country", { source: "country", extra: { key: false } }),
+      it("provider", "yandexgpt", "YandexGPT (через шлюз)", "blocked_by_policy", "country", { source: "country", extra: { key: false } }),
+      it("provider", "nvidia", "NVIDIA", "not_connected", "via_openrouter", { source: "catalog", action: a("key", { target: "openrouter", url: "https://openrouter.ai/settings/keys" }) })];
+    const E = [
+      it("executor", "claude", "Claude Code", "available", "providers", { source: "providers", vars: { n: closed ? 1 : 2 } }),
+      it("executor", "codex", "Codex", "needs_auth", "no_login", { source: "login", action: a("cmd", { cmd: "codex login --device-auth" }), extra: { owner_only: true, vendor: "OpenAI (подписка ChatGPT)" } }),
+      it("executor", "antigravity", "Google Antigravity", "not_connected", "adapter_wip", { source: "adapter", extra: { vendor: "Google (аккаунт Google)" } }),
+      it("executor", "pi", "Pi", "unknown", "unverified", { models: [{ id: "deepseek/deepseek-v4-pro", name: "deepseek-v4-pro", role: "main" }], extra: { vendor: "DeepSeek" } }),
+      it("executor", "opencode", "OpenCode", "not_connected", "not_installed"),
+      it("executor", "hermes", "Hermes", "not_connected", "not_installed")];
+    const chain = demoApi.fb || ["claude", "openrouter", "zai", "deepseek"], by = Object.fromEntries(P.map((x) => [x.id, x]));
+    const pick = chain.find((x) => by[x]?.status === "available") || "";
+    R["/api/executors"] = { executors: E, providers: P, statuses: ["available", "not_connected", "needs_auth", "limit_exhausted", "temporarily_unavailable", "connection_error", "blocked_by_policy", "unknown"],
+      auto: { id: "auto", executor: "claude", provider: pick, title: by[pick]?.title || "", status: pick ? "available" : "temporarily_unavailable", usable: !!pick, chain, source: "fallback_chain",
+        skipped: chain.slice(0, pick ? chain.indexOf(pick) : chain.length).map((x) => ({ id: x, title: by[x].title, status: by[x].status, why: by[x].why })) },
+      checked_at: t0, ttl: 30, policy: { file: false, classes: ["PUBLIC", "INTERNAL", "CONFIDENTIAL"] } };
+  }
   // ?setup=login — вход не выполнен, ?setup=none — Claude Code не установлен; без параметра — всё готово
   const su = params.get("setup"), inst = su !== "none";
   R["/api/setup/status"] = { ready: !su, claude: { installed: inst, path: inst ? "/usr/local/bin/claude" : "", version: inst ? "2.1.316 (Claude Code)" : "" },

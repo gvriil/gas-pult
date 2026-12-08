@@ -207,8 +207,10 @@ def test_ui_offers_pi_in_model_pick():
     web = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
     s = (web / "index.html").read_text(encoding="utf-8")
     f = s[s.index("function pickProfile("):]
-    f = f[:f.index("\n}\n")]
-    assert "meta.agents" in f and '" — другой агент"' in f and "ready.length + agents.length < 2" in f
+    f = f[:f.index("\n")]
+    assert 'part("executors")' in f                    # выбор — из единого реестра (GAS-79): агенты там — исполнители
+    js = (web / "js" / "executors.js").read_text(encoding="utf-8")
+    assert "reg.executors" in js and '"ex.executor"' in js and "!sw && !opt?.all && !other" in js   # ноль лишних шагов
     assert 'toast(ag ? `Запускаю ${ag.title}…`' in s
     assert 'agents: [{ id: "pi"' in (web / "js" / "demo.js").read_text(encoding="utf-8")
 def _pi_rows(*msgs):
