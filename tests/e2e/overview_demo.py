@@ -57,7 +57,8 @@ def run(base: str, shots: str = ""):
             txt = pg.evaluate(TEXT)
             for s in ("Нужно ваше решение", "Выбрать цену пилота", "Сейчас выполняется", "Остановилось",
                       "Иконки для витрины", "Расход и лимиты", "Ближайшие лимиты", "Восстановлено само", "Разделы",
-                      "Мешает результату", "Второй склад", "События за неделю", "Сборщик: status.json"):
+                      "Мешает результату", "Второй склад", "События за неделю", "Сборщик: status.json",
+                      "Поставщики и окна"):
                 assert s in txt, f"{tag}: нет «{s}»"
             assert not re.search(r"\bov\.[a-z]", txt), f"{tag}: ключ словаря на экране"
             assert pg.evaluate("document.querySelectorAll('#ovSpend .ov-cols button').length") == 7, tag

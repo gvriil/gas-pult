@@ -409,12 +409,12 @@ async function demoOverview(path) {
     ev(5 * H, "recovered", "Подключение Google Диск · Claude Code снова работает", "chat-events.jsonl", "pult"), ev(7 * H, "info", "Резервная копия готова", "backup-check"),
     ev(30 * H, "recovered", "Сайт магазина снова отвечает", "проверка адреса раз в 5 мин")].filter((e) => fstate !== "missing" || e.origin === "pult");
   const waiting = demoTaskList().filter((x) => x.status === "waiting").map((x) => ({ kind: "task", task: x.id, title: x.title, why: x.next || x.question || "", task_kind: x.kind, source: "tasks" }));
-  const decisions = [...(fstate === "missing" ? [] : [{ kind: "file", title: "Продлить хостинг сайта", why: "Кончается через 2 дня, автоплатёж выключен.", action: "Оплатить", url: "https://example.com/billing", source: "status.json" }]),
+  const decisions = [...(fstate === "missing" ? [] : [{ kind: "file", title: "Продлить хостинг сайта", why: "Кончается через 2 дня, автоплатёж выключен.", action: "Оплатить", url: "https://example.com/billing", source: "status.json", ...(fstate === "stale" ? { stale: age } : {}) }]),
     { kind: "deadline", title: "Продлить: Домен shop.example", why: "кончается через 3 дн.", source: "сроки.md", level: "warn" }, ...waiting];
   const wk = await demoSpend("/api/spend?period=7d");
   return { now, lang: LANG, counts, worst: worst(counts), sections, events, decisions, decisions_total: decisions.length, limits: lim,
     file: { state: fstate, name: "status.json", generated_at: fstate === "missing" ? null : now - age * M, age_min: fstate === "missing" ? null : age, host: "demo", error: null },
-    spend: { today: { usd: DEMO_TODAY.usd, estimate: true, unknown: false }, week: { total: wk.total, days: wk.days, updated: wk.updated } } };
+    spend: { today: { usd: DEMO_TODAY.usd, estimate: true, unknown: false }, week: { total: wk.total, days: wk.days.map((d) => ({ ...d, seen: true })), updated: wk.updated, missing: 0 } } };
 }
 if (params.has("ov")) {                                   // ?ov — «Обзор» сразу (снимки и тесты), после первого списка сессий
   const go = () => (typeof meta !== "undefined" && meta && typeof sessions !== "undefined" && sessions.length ? part("overview").then((m) => m.open()) : setTimeout(go, 150));
