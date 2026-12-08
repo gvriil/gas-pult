@@ -570,8 +570,23 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         return uid in self.cfg.owners or public(u) or bool(self.people.role(uid) and self.country_update(u)) or \
             tester_start(u, self.people)
 
+    START_RETRIES = (2, 5, 10, 20, 30)   # с: сеть до Telegram при запуске; дальше — упасть, systemd перезапустит
+
+    def get_me(self) -> dict:
+        """getMe при запуске — с повторами на сбой сети. 08.12 разовый «Connection reset by peer» ронял бот при каждой
+        выкладке, и владельцу уходило «служба упала». Ошибка Telegram (неверный токен) — без повторов."""
+        for wait in (*self.START_RETRIES, None):
+            try:
+                return self.api("getMe")
+            except OSError as e:                         # URLError, ConnectionResetError, TimeoutError — сеть
+                if wait is None:
+                    raise
+                print(f"gas-pult: Telegram недоступен при запуске ({e}) — повтор через {wait} с", flush=True)
+                time.sleep(wait)
+        raise AssertionError("недостижимо")
+
     def run(self):
-        me = self.api("getMe")
+        me = self.get_me()
         print(f"gas-pult: @{me['username']} · сессия tmux «{self.cfg.session}» · владельцев: {len(self.cfg.owners)}",
               flush=True)
         st = self.setup_status()
