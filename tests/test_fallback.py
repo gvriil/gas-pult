@@ -104,6 +104,14 @@ def sw(monkeypatch, tmp_path):
 W = {"id": "@1", "name": "shop", "path": "/p/shop", "profile": "openrouter"}
 
 
+def cont(to: str) -> str:
+    """Сообщение «продолжай» в команде перезапуска (GAS-79): окно после переключения не ждёт человека."""
+    import shlex
+
+    from gas_pult import fallback
+    return shlex.quote(fallback.CONTINUE.format(to=to))
+
+
 def test_switch_respawns_with_continue_and_says_one_line(sw):
     sw.seen("@1", entry("API Error: 429 rate_limit", 429, "rate_limit"))
     assert sw.step(W, idle=False) is None and sw.tmux.calls == []       # идёт ответ / человек набирает — ждём
@@ -113,7 +121,8 @@ def test_switch_respawns_with_continue_and_says_one_line(sw):
     assert (wid, path, mark) == ("@1", "/p/shop", "deepseek")
     # ключ — не в команде; уникальная строка: «k2» случайно совпадала с именем временной папки (CI 23.11)
     assert cmd.startswith("claude --settings ") and "deepseek.json " in cmd and "test-key-deepseek-qx7" not in cmd
-    assert cmd.endswith(" --continue") and "--strict-mcp-config" in cmd     # DeepSeek напрямую — без серверов Google
+    assert cmd.endswith(" --continue " + cont("DeepSeek"))           # и сразу «продолжай» (GAS-79)
+    assert "--strict-mcp-config" in cmd                                 # DeepSeek напрямую — без серверов Google
     assert sw.said == [line] and sw.logged[0]["from"] == "openrouter" and sw.logged[0]["to"] == "deepseek"
 
 
@@ -122,7 +131,7 @@ def test_switch_keeps_added_repos(sw):
     sw.st["add_dirs"] = {"/p/shop": ["/p/lib"]}
     sw.seen("@1", entry("API Error: 429 rate_limit", 429, "rate_limit"))
     sw.step(W, idle=True)
-    assert sw.tmux.calls[0][2].endswith(" --add-dir /p/lib --continue")
+    assert sw.tmux.calls[0][2].endswith(" --add-dir /p/lib --continue " + cont("DeepSeek"))
 
 
 def test_normal_turn_after_error_cancels(sw):
@@ -146,7 +155,7 @@ def test_no_loop_cooldown_and_no_return_to_failed(sw):
     assert sw.step(on_ds, idle=True) is None and len(sw.tmux.calls) == 1   # только что переключали — ждём
     sw.now[0] += sw.COOLDOWN
     assert sw.step(on_ds, idle=True).endswith("переключена на Claude")   # deepseek → claude, не назад на openrouter
-    assert sw.tmux.calls[-1][2:] == ("claude --continue", "claude")
+    assert sw.tmux.calls[-1][2:] == ("claude --continue " + cont("Claude"), "claude")
     sw.now[0] += sw.COOLDOWN + 1
     sw.seen("@1", entry("API Error: 529", 529, ts=datetime.fromtimestamp(sw.now[0], UTC).isoformat()))
     line = sw.step({**W, "profile": "claude"}, idle=True)
@@ -229,7 +238,7 @@ def test_bot_wiring_one_line_to_owners_and_log_for_panel(monkeypatch, tmp_path):
     monkeypatch.setattr(p.tmux, "respawn", lambda wid, path, cmd, mark="claude": spawned.append((cmd, mark)))
     p.fallback.seen("@1", entry("API Error: 529 overloaded_error", 529))
     p.fallback.step({"id": "@1", "name": "x", "path": "/p/x", "profile": "zai"}, idle=True)
-    assert spawned == [("claude --continue", "claude")]
+    assert spawned == [("claude --continue " + cont("Claude"), "claude")]
     assert [c for c, _ in sent] == [1, 2] and sent[0][1].endswith("сессия «x» переключена на Claude")
     assert fallback.recent(p.state())[0]["w"] == "@1"
 
@@ -278,5 +287,5 @@ def test_switch_to_gateway_resumes_clean_copy(sw, monkeypatch):
     sw.seen("@1", entry("API Error: 429 rate_limit", 429, "rate_limit"))
     sw.step(w, idle=True)
     _, _, cmd, mark, sid = sw.tmux.calls[0]
-    assert mark == "deepseek" and cmd.endswith(" --resume 11111111-2222-3333-4444-555555555555")
+    assert mark == "deepseek" and cmd.endswith(" --resume 11111111-2222-3333-4444-555555555555 " + cont("DeepSeek"))
     assert sid == "11111111-2222-3333-4444-555555555555" and calls["sid"] == w["sid"]
