@@ -29,7 +29,7 @@ import re
 import time
 from datetime import datetime
 
-from gas_pult import models, providers, repos, transcripts
+from gas_pult import models, people, providers, repos, transcripts
 
 DEFAULT_CHAIN = ["claude"]
 KINDS = {"auth": "нет доступа", "rate": "лимит", "server": "сбой сервера", "timeout": "нет связи"}
@@ -271,9 +271,15 @@ class Switcher:
                 self.on_rate(w, text)
             return out
         try:
+            sid = w.get("sid")
+            if nxt != "claude" and sid:               # шлюзы не Anthropic: продолжить с чистой копии журнала (07.12)
+                sid = transcripts.gateway_copy(w["path"], sid, people.home_of(w)) or sid
             cmd = (models.command(self.base, nxt, st, path=w["path"]) + repos.flags(st, w["path"])
-                   + transcripts.resume_args(w.get("sid")))   # тот же разговор и те же репозитории
-            self.tmux.respawn(wid, w["path"], cmd, mark=nxt)
+                   + transcripts.resume_args(sid))   # тот же разговор и те же репозитории
+            if sid != w.get("sid"):
+                self.tmux.respawn(wid, w["path"], cmd, mark=nxt, sid=sid)   # метка окна — на новый журнал
+            else:
+                self.tmux.respawn(wid, w["path"], cmd, mark=nxt)
         except (ValueError, RuntimeError) as e:
             return self.tell(w, f"{head} — переключить сессию «{w['name']}» на {name(nxt)} не вышло: {e}",
                              failed, "", kind, code)
