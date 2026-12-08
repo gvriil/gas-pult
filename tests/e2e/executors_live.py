@@ -274,7 +274,7 @@ def main_case(br, base, ready, case, shots, errs):
     pg.click(".xpick [data-k='provider:openrouter']")                   # другой поставщик → прежнее «Перезапустить…»
     pg.click(".xpick [data-ok]")
     pg.wait_for_selector(".sheet h3:has-text('Перезапустить')", timeout=5000)
-    assert "OpenRouter" in pg.inner_text(".sheet h3"), "(г) перезапуск не с тем поставщиком"
+    assert "OPENROUTER" in pg.inner_text(".sheet h3").upper(), "(г) перезапуск не с тем поставщиком"   # h3 — заглавными
     pg.evaluate("document.querySelectorAll('.sheet-bg').forEach((x) => x.remove())")
     pg.evaluate("switchProfile(sessions.find((x) => x.id === '@1'))")
     pg.wait_for_selector(".xpick .xp-it", timeout=10000)
