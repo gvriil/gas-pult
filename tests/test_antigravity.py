@@ -1157,3 +1157,9 @@ def test_standalone_card_shows_reason_and_stops_polling_when_left():
     js = (WEB / "web" / "js" / "agy.js").read_text(encoding="utf-8")
     assert "export async function card(alone)" in js and "box.isConnected && card(alone)" in js
     assert "await card(true)" in js and "esc(d.line)" in js
+
+
+def test_demo_answers_the_card_without_touching_the_agent_picker():
+    demo = (WEB / "web" / "js" / "demo.js").read_text(encoding="utf-8")
+    assert 'key === "/api/agy")' in demo and 'key === "/api/agy/prefs")' in demo
+    assert 'agents: [{ id: "pi"' in demo and "antigravity" not in demo.split('agents: [{ id: "pi"')[1][:200]

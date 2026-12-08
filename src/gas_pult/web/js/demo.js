@@ -778,6 +778,11 @@ function demoApi(path, body) {
   }
   if (key === "/api/codex") return Promise.resolve({ installed: true, login: "Logged in using ChatGPT",   // «OpenAI (Codex)» — пример
     models: ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra"].map((id) => ({ id, hidden: (demoApi.cxh ||= new Set()).has(id) })) });
+  if (key === "/api/agy") return Promise.resolve({ installed: true, state: "ready", version: "1.5.26", line: "Готов · Gemini: неделя 95%, 5 ч 96% · Claude и GPT: квоты нет",   // «Antigravity» — пример
+    action: "", warnings: [], data_class: "PUBLIC", data_note: "Только открытые данные (PUBLIC): Google читает запросы и ответы. Диск, почту, календарь Google, секреты и данные клиентов этому агенту не давайте.",
+    quota: { summary: "Gemini: неделя 95%, 5 ч 96% · Claude и GPT: квоты нет" }, prefs: demoApi.agy ||= { model: "", effort: "", mcp: false }, members: false,
+    models: [{ id: "gemini-4-neon-high", title: "Gemini 4 Neon (High)" }, { id: "gemini-4-hydrogen-low", title: "Gemini 4 Hydrogen (Low)" }], efforts: ["low", "medium", "high", "xhigh", "max"], mcp_allowed: ["context7", "github"] });
+  if (key === "/api/agy/prefs") { Object.assign(demoApi.agy ||= {}, body); return Promise.resolve({ prefs: demoApi.agy }); }
   if (key === "/api/codex/model") { const h = (demoApi.cxh ||= new Set()); body.hidden === false ? h.delete(body.id) : h.add(body.id); return Promise.resolve({ ok: true }); }
   if (key.startsWith("/api/shell/")) return demoShell(key, body);   // вкладки терминала (терминал v2, часть 2)
   if (key.startsWith("/api/tty")) return demoTty(key, path, body);
