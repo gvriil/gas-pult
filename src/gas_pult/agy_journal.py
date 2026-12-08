@@ -266,7 +266,10 @@ def _transcript(root: Path, cid: str) -> Path:
 def _uri_path(uri: str) -> str:
     s = str(uri or "").strip()
     if s.startswith("file://"):
-        s = urllib.parse.unquote(urllib.parse.urlsplit(s).path)
+        try:
+            s = urllib.parse.unquote(urllib.parse.urlsplit(s).path)
+        except ValueError:                                      # кривой адрес в индексе — пропускаем только его
+            return ""
     return os.path.realpath(s) if s else ""
 
 
@@ -990,9 +993,9 @@ def _shape_ok(name: str, cfg: dict) -> bool:
     if url := cfg.get("serverUrl"):
         try:
             u = urllib.parse.urlsplit(str(url))
+            host, _port = (u.hostname or "").lower(), u.port          # неверный порт — ValueError здесь, не при запуске
         except ValueError:
             return False
-        host = (u.hostname or "").lower()
         return u.scheme == "https" and any(host == h or host.endswith("." + h) for h in want["hosts"])
     prog = os.path.basename(str(cfg.get("command") or ""))
     if prog in want["programs"]:
@@ -1070,7 +1073,7 @@ def sync_mcp(claude_home: Path | None, home: Path | None = None, path: str = "",
             if prev[gone]:
                 if prev[gone] == _fp(existing[gone]):                   # наша запись, и её не правили
                     existing.pop(gone)
-            elif google_why(gone, existing[gone] if isinstance(existing[gone], dict) else {}):
+            elif google_why(gone, existing[gone] if isinstance(existing[gone], dict) else {}) not in (None, BAD_URL):
                 existing.pop(gone)                                      # старая метка: убираем только то, что Google
         for name, conv in keep.items():
             if name in existing and name not in prev:             # такое имя человек завёл сам — не затираем

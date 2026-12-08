@@ -856,7 +856,7 @@ def test_ui_card_and_picker_mention_public_only():
     web = (WEB / "web" / "index.html").read_text(encoding="utf-8")
     card = (WEB / "web" / "js" / "agy.js").read_text(encoding="utf-8")       # часть по требованию: ядро не растёт
     assert 'api("/api/agy")' in card and 'api("/api/agy/prefs"' in card and "d.data_note" in card
-    assert "Диск, почта и календарь Google — никогда" in card and "export async function card()" in card
+    assert "Диск, почта и календарь Google — никогда" in card and "export async function card(" in card
     assert 'part("agy").then((m) => m.card())' in web and "a.note ||" in web and 'box.id = "agyCard"' in card
     assert "function agyCard" not in web and len(web.encode()) < 770000       # ядро панели не растёт (test_api_v1)
     assert "PUBLIC" in agy_journal.DATA_NOTE and "PUBLIC" in harness.Antigravity.NOTE
@@ -1114,3 +1114,46 @@ def test_settings_menu_and_open_screen_for_enabled_people():
     assert 'a.id === "antigravity"' in st and 'part("agy").then((m) => m.open())' in st
     js = (WEB / "web" / "js" / "agy.js").read_text(encoding="utf-8")
     assert "export async function open()" in js and 'id="agyCard"' in js
+
+
+# ---------- третий проход проверки ----------
+def test_bad_port_and_bad_uri_do_not_break_anything(tmp_path):
+    bad = claude_json(tmp_path / "bad", {"github": {"type": "http", "url": "https://api.githubcopilot.com:99999/mcp/"}})
+    assert agy_journal.mcp_plan(bad)[0] == {}                           # порт вне диапазона — не переносим, не падаем
+    work = tmp_path / "proj"
+    work.mkdir()
+    idle = "CASCADE_RUN_STATUS_IDLE"
+    make_db(tmp_path, [(SID, idle, f'["file://[::1", "file://{work}"]', "", 0, "2026-12-08 08:00:00")])
+    assert agy_journal.belongs(str(work), tmp_path, SID) is True        # кривой адрес пропущен, остальные читаются
+    transcript(tmp_path, upto=1)
+    assert agy_journal.current(str(work), tmp_path) is not None
+
+
+def test_old_marker_keeps_entry_with_unparsable_url(tmp_path):
+    cfg = tmp_path / "agy" / ".gemini" / "config"
+    cfg.mkdir(parents=True)
+    (cfg / "mcp_config.json").write_text(json.dumps({"mcpServers": {"mine": {"serverUrl": "http://[::1"}}}))
+    (cfg / ".gas_pult_mcp_synced.json").write_text(json.dumps(["mine"]))
+    agy_journal.sync_mcp(None, tmp_path / "agy", enabled=False)
+    assert "mine" in json.loads((cfg / "mcp_config.json").read_text())["mcpServers"]   # «не разобрать» — не «Google»
+
+
+def test_single_window_links_and_session_lists_skip_antigravity():
+    from contextlib import nullcontext
+
+    from gas_pult.panel.focus import FocusPart
+    wins = {"@1": {"id": "@1", "harness": "claude"}, "@2": {"id": "@2", "harness": "antigravity"}}
+    me = type("P", (), {
+        "tmux": type("T", (), {"all_spaces": lambda self: nullcontext(), "window": lambda self, wid: wins.get(wid)})(),
+        "focus_spawned": lambda self, rec: {"@2"},
+        "sessions": lambda self, pool=None: [{"id": k, "harness": w["harness"]} for k, w in wins.items()]})()
+    one = {"id": "r1", "w": "@1"}
+    assert FocusPart.focus_owns(me, one, "@1") is True
+    assert FocusPart.focus_owns(me, one, "@2") is False                 # окно, открытое «агентом» ссылки, — тоже нет
+    assert [s["id"] for s in FocusPart.focus_sessions(me, one)] == ["@1"]
+
+
+def test_standalone_card_shows_reason_and_stops_polling_when_left():
+    js = (WEB / "web" / "js" / "agy.js").read_text(encoding="utf-8")
+    assert "export async function card(alone)" in js and "box.isConnected && card(alone)" in js
+    assert "await card(true)" in js and "esc(d.line)" in js

@@ -5,12 +5,12 @@
 
 let tries = 0;
 
-export async function card() {
+export async function card(alone) {
   let box = $("agyCard");                                   // карточку кладём в конец списка «Поставщики»
   if (!box) { if (view !== "mcpForm" || !$("mcpForm")) return; box = document.createElement("div"); box.id = "agyCard"; $("mcpForm").append(box); }
-  let d; try { d = await api("/api/agy"); } catch (e) { box.innerHTML = ""; return; }
-  if (!d.installed) { box.innerHTML = ""; return; }
-  if ((d.checking || d.models_checking || (d.state === "unknown" && !d.checked_at)) && tries++ < 6) setTimeout(() => view === "mcpForm" && card(), 3000);
+  let d; try { d = await api("/api/agy"); } catch (e) { box.innerHTML = alone ? `<div class="result bad">${ic("warn")}<span>${esc(e.message)}</span></div>` : ""; return; }
+  if (!d.installed) { box.innerHTML = alone ? `<div class="result bad">${ic("warn")}<span>${esc(d.line)}. ${esc(d.action)}</span></div>` : ""; return; }
+  if ((d.checking || d.models_checking || (d.state === "unknown" && !d.checked_at)) && tries++ < 6) setTimeout(() => box.isConnected && card(alone), 3000);
   else if (!d.checking && !d.models_checking) tries = 0;
   const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(t)}</option>`;
   const bad = ["login", "quota", "region"].includes(d.state);
@@ -30,7 +30,7 @@ export async function card() {
     const body = t.id === "agyModel" ? { model: t.value } : t.id === "agyEffort" ? { effort: t.value }
       : t.id === "agyMembers" ? { members: t.checked } : { mcp: t.checked };
     try { await api("/api/agy/prefs", body); toast("Сохранено — подействует на новые и перезапущенные чаты Antigravity"); }
-    catch (er) { toast(er.message, 4500); card(); }
+    catch (er) { toast(er.message, 4500); card(alone); }
   };
 }
 
@@ -39,5 +39,5 @@ export async function open() {
   show("mcpForm"); formHelp = hv("form.providers"); helpModule = ""; tries = 0;
   $("title").textContent = "Antigravity"; setSub("<span>агент Google · вход у каждого свой</span>");
   $("mcpForm").innerHTML = '<div id="agyCard"><div class="empty">…</div></div>';
-  await card();
+  await card(true);
 }
