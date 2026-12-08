@@ -632,6 +632,42 @@ def test_poll_loop_handles_only_admitted_updates(p, monkeypatch):
     assert handled == [5]                                              # чужих — молча
 
 
+def test_get_me_retries_network_errors_at_start(p, monkeypatch):
+    """08.12: разовый обрыв сети при запуске ронял бот — теперь повтор с паузой, без падения."""
+    import urllib.error
+    calls, waits = [], []
+
+    def api(method, **kw):
+        calls.append(method)
+        if len(calls) < 3:
+            raise urllib.error.URLError(ConnectionResetError(104, "Connection reset by peer"))
+        return {"username": "b"}
+    p.api = api
+    monkeypatch.setattr(bot.time, "sleep", waits.append)
+    assert p.get_me() == {"username": "b"}
+    assert calls == ["getMe"] * 3 and waits == [2, 5]
+
+
+def test_get_me_gives_up_after_retries_and_skips_telegram_errors(p, monkeypatch):
+    import urllib.error
+    waits = []
+    monkeypatch.setattr(bot.time, "sleep", waits.append)
+
+    def down(method, **kw):
+        raise urllib.error.URLError(TimeoutError("timed out"))
+    p.api = down
+    with pytest.raises(urllib.error.URLError):
+        p.get_me()
+    assert waits == list(bot.Pult.START_RETRIES)                       # все паузы, потом — упасть (systemd поднимет)
+
+    def bad_token(method, **kw):
+        raise bot.TelegramError("getMe", "Unauthorized")
+    p.api, waits[:] = bad_token, []
+    with pytest.raises(bot.TelegramError):
+        p.get_me()
+    assert waits == []                                                 # ошибка Telegram — без повторов
+
+
 def test_handle_reports_errors_to_the_chat(p, monkeypatch):
     p.api = type("A", (), {"redact": staticmethod(str), "__call__": lambda self, *a, **k: {}})()
     monkeypatch.setattr(p, "need_terms", lambda u: False)
