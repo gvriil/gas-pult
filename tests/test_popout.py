@@ -22,6 +22,7 @@ def get(url):
 
 
 @pytest.mark.parametrize("path,code", [("/w/terminal/%401", 200), ("/w/chat/%403", 200), ("/w/browser", 200),
+                                       ("/w/overview", 200),
                                        ("/w/terminal", 200), ("/w/nope", 404), ("/w/chat/a/b", 404)])
 def test_pop_paths_serve_the_panel_page(server, path, code):
     _, base, *_ = server
@@ -33,7 +34,7 @@ def test_pop_paths_serve_the_panel_page(server, path, code):
 
 
 def test_page_knows_pop_kind_and_opens_panel():
-    assert "const POP = /^\\/w\\/(terminal|chat|browser)" in HTML
+    assert "const POP = /^\\/w\\/(terminal|chat|browser|overview)" in HTML     # «Обзор» (GAS-79) — тоже в окно
     assert 'if (POP_KIND === "terminal")' in HTML and 'if (POP_KIND === "chat" && POP_ID)' in HTML
     assert 'classList.add("popwin", "popwin-" + POP_KIND)' in HTML     # не «pop»: так зовутся всплывающие меню ядра
     assert 'window.open("/w/chat/" + encodeURIComponent(id), "_blank")' in HTML

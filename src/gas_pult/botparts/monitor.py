@@ -15,9 +15,11 @@ import time
 from datetime import datetime
 
 from gas_pult import (
+    agent_watch,
     alerts,
     brief,
     chainfuse,
+    codex_journal,
     ctxsnap,
     digest,
     fallback,
@@ -47,6 +49,8 @@ def dialog_hash(scr: str) -> str:
 def ask_title(scr: str) -> str:
     """Первая строка сообщения о вопросе: вопрос агента словами (владелец 24.11: «варианты видно, а вопроса не видно»),
     иначе — «Claude ждёт выбора:»."""
+    if codex_journal.screen_kind(scr) == "approval":   # Codex: разрешить команду или правку (GAS-79)
+        return "❓ Codex просит разрешения — выберите пункт (⏎ — да, Esc — нет):"
     try:
         a = humanize.parse(scr)
     except Exception:                                   # разбор экрана не должен ломать уведомление
@@ -138,6 +142,7 @@ class MonitorPart:
                         for text in texts[-1:] if len(texts) > self.BURST else texts:
                             self.deliver(w, text)
                 self.pi_answers([w for w in ws if harness.of(w).name in harness.JOURNAL_ONLY], st)
+                self.agent_watch_tick()                 # сторож окон Codex: упал — тот же разговор (agent_watch.py)
                 screens: dict[str, str] = {}
                 for w in ws:
                     quiet = not notifylevel.wants(st, w["id"], "dialog")   # «тихо» — и вопросы не шлём
@@ -150,7 +155,9 @@ class MonitorPart:
                     if w["id"] in self.fallback.pending:        # сессия стоит на ошибке, человек не набирает
                         idle = not BUSY.search(scr) and not DIALOG.search(scr)
                         self.fallback.step(w, idle and not fallback.typing(lines, self.tmux.hint(w["id"])))
-                    if not DIALOG.search(scr):
+                    asks = DIALOG.search(scr) or (harness.of(w).name == "codex"     # вопрос Codex: «разрешить
+                                                  and codex_journal.screen_kind(scr) == "approval")   # команду?»
+                    if not asks:
                         shown.pop(w["id"], None)
                     elif not quiet:
                         self.show_dialog(w, scr, shown)
@@ -163,6 +170,13 @@ class MonitorPart:
             except Exception as e:
                 print("monitor:", self.api.redact(e), flush=True)
             time.sleep(3)
+
+    def agent_watch_tick(self):
+        """Сторож окон Codex (agent_watch.py): его сбой не должен останавливать монитор."""
+        try:
+            agent_watch.tick(self)
+        except Exception as e:
+            print("agent watch:", self.api.redact(e) if getattr(self, "api", None) else e, flush=True)
 
     ERR_EVERY = 300                                     # с: новые server_error и js_error — смотрим раз в 5 минут
     CI_EVERY = 600                                      # с: CI main через gh — раз в 10 минут
@@ -199,7 +213,8 @@ class MonitorPart:
         start = self.__dict__.setdefault("pi_start", time.time())   # ответы до запуска бота — старые, не пересылаем
         for w in ws:
             h = harness.of(w)
-            f = h.journal(w["path"], sid=w.get("sid") or "")
+            f = h.journal(w["path"], home=self.home_of(w) if getattr(h, "PER_USER", False) else None,
+                          sid=w.get("sid") or "")
             if not f:
                 continue
             at = h.answers_at(f)

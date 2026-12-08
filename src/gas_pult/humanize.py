@@ -40,10 +40,13 @@ FOOT = re.compile(r"^\s*" + HINT + r"(Enter to (confirm|select)|Esc to (cancel|c
                   r"↑/↓ to navigate)", re.I)
 # Меню и вопросы Claude Code узнаём по подсказке внизу («Enter to confirm/select», «Esc to …»). Нумерованная строка
 # сама по себе — не признак: Claude Code показывает ваши прошлые сообщения с «❯», и «❯ 1. Сделай…» — это вы, не меню.
-DIALOG = re.compile(r"^\s*(Do you (want|trust)|Select model|Review your answers\s*$)|^\s*" + HINT +
+# Antigravity (agy): любой запрос (команда, правка, новый файл, вопрос) — строка «↑/↓ Navigate · …» над «esc to cancel»;
+# сама «esc to cancel» есть и у рабочего экрана — по ней не узнаём. Образцы: tests/fixtures/agy_screens.
+DIALOG = re.compile(r"^\s*(Do you (want|trust)|Select model|Review your answers\s*$|↑/↓ Navigate\b)|^\s*" + HINT +
                     r"(Enter to (confirm|select)|Esc to (cancel|close|go back))", re.M)
-BUSY = re.compile(r"esc to interrupt", re.I)              # Claude работает (из bot.py, 22.11: нужен panel/*)
-OPT = re.compile(r"^(❯\s*)?(\d{1,2})\.\s+(?:\[[ ✔✓x×]\]\s*)?(.+?)$")
+# Claude работает (из bot.py, 22.11: нужен panel/*); Antigravity — спиннер из точек Брайля («⣽  Generating...»)
+BUSY = re.compile(r"esc to interrupt|^\s*[\u2800-\u28ff]\s+\S.*(?:\.\.\.|…)\s*$", re.I | re.M)
+OPT = re.compile(r"^([❯>]\s*)?(\d{1,2})\.\s+(?:\[[ ✔✓x×]\]\s*)?(.+?)$")      # «>» — выбранный пункт у Antigravity
 PLAIN_SEL = re.compile(r"^❯\s*(?!\d+\.)(\S.*)$")
 QUESTION = re.compile(r"\?\s*$")
 CONTINUE = re.compile(r"Press Enter to continue", re.I)

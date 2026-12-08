@@ -30,14 +30,15 @@ import shlex
 import time
 from datetime import datetime
 
-from gas_pult import models, people, providers, repos, transcripts
+from gas_pult import datapolicy, models, people, providers, repos, transcripts
 
 DEFAULT_CHAIN = ["claude"]
 # После переключения разговор продолжается сам (GAS-79, 08.12): раньше окно вставало на ошибке и ждало человека.
 # Текст нейтральный — модель сверяется с историей и не повторяет сделанное (защита от дубля). Передаётся аргументом
 # запуска, как у claude-sleep (``claude --resume <id> "<текст>"``): без гонки с готовностью экрана.
 CONTINUE = ("Продолжай с того места, где остановился: прошлый ответ оборвала ошибка поставщика модели, "
-            "теперь работает {to}. Сверься с историей и не повторяй уже сделанное.")
+            "теперь работает {to}. Сверься с историей и не повторяй уже сделанное; если последнее действие "
+            "(команда, запрос во внешний сервис) могло выполниться без записи результата — сначала проверь его.")
 KINDS = {"auth": "нет доступа", "rate": "лимит", "server": "сбой сервера", "timeout": "нет связи"}
 VOICE = {"tts": ["ElevenLabs", "На сервере · Piper"], "stt": ["ElevenLabs Scribe", "На сервере · whisper"]}
 
@@ -153,6 +154,8 @@ def reason(profile: str, countries, keys: dict, state: dict | None = None) -> st
     адреса шлюза (GigaChat, YandexGPT): без адреса не годится."""
     if not models.allowed(profile, countries):
         return f"не для страны {where(countries)}"
+    if why := datapolicy.blocked(profile):          # файл политики данных штаба (datapolicy.py) — не выбираем
+        return why
     if not models.has_key(profile, keys):
         return "нет ключа"
     if state is not None and not models.has_gateway(profile, state):

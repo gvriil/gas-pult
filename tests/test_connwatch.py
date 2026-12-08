@@ -161,6 +161,18 @@ def test_unknown_keeps_state_and_removed_closes_task(tmp_path):
     assert any("больше нет" in a for a in acts) and open_tasks(tmp_path) == []
 
 
+def test_each_connection_has_its_own_check_time(tmp_path):
+    """«Обзор» (GAS-79): общее «checked» не освежает подключение, которое сторож в этот раз не распознал."""
+    clock = [1000.0]
+    w = connwatch.Watch(tmp_path, clock=lambda: clock[0])
+    w.run(conn("ok") + conn("ok", name="github"))
+    clock[0] += 1800
+    w.run(conn("unknown") + conn("ok", name="github"))
+    st = json.loads((tmp_path / "connwatch_state.json").read_text())
+    assert st["checked"] == 2800 and st["conns"]["claude:github"]["at"] == 2800
+    assert st["conns"]["claude:linear"] == {"state": "ok", "since": 1000, "at": 1000}   # не распознан — время прежнее
+
+
 def test_relogin_success_makes_no_task(tmp_path):
     w = connwatch.Watch(tmp_path, relogin_fn=lambda c, fp=None: connwatch.Result(True))
     acts = w.run(conn("needs_auth"))

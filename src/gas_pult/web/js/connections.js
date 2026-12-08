@@ -69,18 +69,37 @@ function items(d) {
     const s = srv.filter((x) => x.name.startsWith("claude.ai ") && low(x.name).includes(low(c.match)));
     return s.some((x) => x.ok) ? "on" : s.length ? "err" : "off";
   };
-  if (meta?.role === "owner" && !FOCUS) for (const p of (meta?.profiles || []).filter((x) => x.needs_key)) {
+  const ex = meta?.role === "owner" && !FOCUS ? exReg() : null;
+  if (ex) for (const x of [...ex.executors, ...ex.providers]) {   // единый реестр (GAS-79): все исполнители и поставщики со статусом
+    // поставщик по ключу — форма ключа (нет ключа, доступен, не проверен); остальное — «Как включить» с нужным действием
+    const keyed = x.kind === "provider" && x.key !== undefined && ["available", "not_connected", "unknown"].includes(x.status);
+    out.push({ cat: "ai", attr: keyed ? `data-prof="${esc(x.id)}"` : `data-ex="${esc(x.kind + ":" + x.id)}"`, id: x.id, title: x.title, about: exWhy(x), st: "x", ex: x.status });
+  } else if (meta?.role === "owner" && !FOCUS) for (const p of (meta?.profiles || []).filter((x) => x.needs_key)) {
     const no = p.allowed === false;                    // недоступен в стране по условиям поставщика
     out.push({ cat: "ai", attr: `data-prof="${esc(p.id)}"`, id: p.id, title: p.title, about: no ? p.denied || DENY : p.about || "", st: no ? "no" : p.key ? (p.not_ready ? "err" : "on") : "off" });
   }
   d.presets.forEach((p, i) => { if (p.id !== "stdio" && p.id !== "http") out.push({ cat: p.cat || "other", attr: `data-p="${i}"`, id: p.id, title: p.title, about: p.about, st: presetSt(p), any: p.providers === "all" }); });
   d.connectors.forEach((c, i) => out.push({ cat: c.cat || "other", attr: `data-c="${i}"`, id: c.id, title: c.title, about: c.about, st: connSt(c), claude: true }));
   const msgSection = meta?.role === "owner" && !FOCUS;   // у владельца Telegram, WhatsApp и MAX — в «Мессенджерах» (js/messengers.js)
-  for (const c of d.cards || []) if (!(msgSection && ["telegram", "whatsapp", "max"].includes(c.id))) out.push({ cat: c.cat || "other", attr: `data-card="${esc(c.id)}"`, id: c.id, title: c.title, about: c.about, st: c.state === "off" ? "no" : "info" });
+  for (const c of d.cards || []) if (!(msgSection && ["telegram", "whatsapp", "max"].includes(c.id)) && !(ex && ["claude", "openai"].includes(c.id))) out.push({ cat: c.cat || "other", attr: `data-card="${esc(c.id)}"`, id: c.id, title: c.title, about: c.about, st: c.state === "off" ? "no" : "info" });
   return out;
 }
 const short = (s) => String(s || "").split(":")[0].split(" — ")[0];
+// Реестр исполнителей и поставщиков (js/executors.js, GET /api/executors): грузится один раз за ttl, потом — перерисовка
+let EX = null, EXQ = false;
+function exReg() {
+  if (!EXQ && typeof part === "function") {
+    EXQ = true;
+    part("executors").then((m) => m.load()).then((r) => { if (r !== EX) { EX = r; if (typeof renderMcp === "function") renderMcp(true); } })
+      .catch(() => {}).finally(() => { EXQ = false; });
+  }
+  return EX;
+}
+const exWhy = (x) => (typeof DICT !== "undefined" && DICT["ex.why." + x.why] != null ? T("ex.why." + x.why, x.vars || {}) : x.reason || "");
+const EX_CLS = { available: "on", temporarily_unavailable: "cn-err", connection_error: "cn-err", blocked_by_policy: "cn-off" };
+const exChip = (st) => `<small class="chip cn-st${st === "available" ? " ok" : ["temporarily_unavailable", "connection_error"].includes(st) ? " bad" : ["needs_auth", "limit_exhausted"].includes(st) ? " s-approval" : ""}">${st === "available" ? ic("check", "s16") : ""}${esc(T("ex.st." + st))}</small>`;
 function tile(x) {
+  if (x.ex) return `<button class="tile ${EX_CLS[x.ex] || ""}" ${x.attr} data-s="${esc(hay(x))}">${mono(x.title, x.id)}<span>${esc(x.title)}</span><small>${esc(x.about)}</small>${exChip(x.ex)}</button>`;
   const cls = x.st === "on" ? "on" : x.st === "err" ? "cn-err" : x.st === "no" ? "cn-off" : "";
   return `<button class="tile ${cls}" ${x.attr} data-s="${esc(hay(x))}">${mono(x.title, x.id)}<span>${esc(x.title)}</span>
     <small>${esc(short(x.about))}</small>${x.claude && dev() ? `<small class="chip space">${esc(T("int.claude.chip"))}</small>` : ""}${x.any && dev() ? `<small class="chip" title="${esc(T("int.any.note"))}">${esc(T("int.any.chip"))}</small>` : ""}${chip(x.st)}</button>`;
@@ -93,6 +112,10 @@ export function skeleton() {
 }
 
 export function render(box, d, keep) {
+  if (!box.__ex) {                                     // «Как включить» у исполнителя или поставщика без ключа
+    box.__ex = 1;
+    box.addEventListener("click", (e) => { const x = e.target.closest("[data-ex]"); if (x) part("executors").then((m) => m.how(x.dataset.ex)); });
+  }
   const q = keep ? box.querySelector("#connQ")?.value || "" : "";
   const srv = d.servers || [], ok = srv.filter((s) => s.ok), bad = srv.filter((s) => !s.ok && s.removable);
   const all = items(d), cats = (d.cats?.length ? d.cats.map((c) => [c.id, c.title]) : CATS);
@@ -116,7 +139,7 @@ export function render(box, d, keep) {
       if (!mine.length && !extra && !more) return "";
       const models = id === "ai" && meta?.role === "owner" && !FOCUS;   // ключи моделей — здесь (бывший блок «Модели»)
       return `<section class="cn-cat" data-cat="${esc(id)}" data-t="${esc(low(title))}"${models ? ' id="modelsBox" data-tour="models"' : ""}><div class="section">${esc(title)}</div>
-        ${models ? '<p class="note">Кроме Claude сессия может работать на моделях других поставщиков — по их ключу. Поставщик выбирается при «Новой сессии».</p>' : ""}
+        ${models ? `<p class="note">${EX ? esc(T("ex.conn.note")) : "Кроме Claude сессия может работать на моделях других поставщиков — по их ключу. Поставщик выбирается при «Новой сессии»."}</p>` : ""}
         ${mine.length || more ? `<div class="tiles">${mine.map(tile).join("")}${more}</div>` : ""}${extra}</section>`;
     }).join("")}
     <div class="cn-empty" id="connNone" hidden>Ничего не нашлось<br><button class="btn ghost sm" id="connReset">${ic("x")}Сбросить поиск</button></div>

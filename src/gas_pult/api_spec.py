@@ -471,7 +471,14 @@ DESCR: dict[str, str | tuple[str, str, str]] = {
     "/api/tty/key": "Живой терминал: клавиша",
     "/api/tty/size": "Живой терминал: размер окна",
     "/api/codex": "«Поставщики» → «OpenAI (Codex)»: установлен ли, вход по подписке, модели и убранные",
+    "/api/executors": "Единый реестр (GAS-79): исполнители задачи и поставщики моделей со статусом (available, "
+                      "not_connected, needs_auth, limit_exhausted, temporarily_unavailable, connection_error, "
+                      "blocked_by_policy, unknown), причиной, действием для восстановления, источником и временем "
+                      "проверки; «Авто» — первый доступный по «Запасным». Владельцу — всё, остальным — без входа, "
+                      "ключей и Codex; ?fresh=1 — вход Claude Code проверить заново",
     "/api/codex/model": "Убрать или вернуть модель Codex — только флаг",
+    "/api/agy": "«Antigravity»: установлен ли, вход, квота, версия, модели и настройки вошедшего (из кэша)",
+    "/api/agy/prefs": "Antigravity: модель, усилие, перенос MCP без Google; владелец — открыть агента участникам",
     "/api/shell/open": "«Терминал» рядом с «Ubuntu»: окно ubuntu-shell",
     "/api/shell/list": "Вкладки терминала: окна ubuntu-shell*, занята ли, скрыта ли",
     "/api/shell/new": "Новая вкладка терминала — своё окно tmux",
@@ -659,6 +666,7 @@ DESCR: dict[str, str | tuple[str, str, str]] = {
     "/api/rec/drop": "«Отменить запись»: куски удалить",
     # --- расход, воронка, платежи
     "/api/spend": "Расход по ценам API за период (spend.py)",
+    "/api/overview": "Обзор: что работает и что нет, расход и лимиты, события, решения — сборщик и пульт (overview.py)",
     "/api/subscriptions": "Подписки и лимиты: доступ Claude Code, неделя подписки, сроки из реестра (subscriptions.py)",
     "/api/funnel": "Воронка продукта: вход → первый ответ → «Да» (funnel.py); арендатору — нет",
     "/api/billing/plans": "Платежи: тарифы",

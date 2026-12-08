@@ -25,6 +25,7 @@ from typing import BinaryIO, ClassVar
 
 from gas_pult import (
     ago,
+    agy_journal,
     balance,
     chatmcp,
     claude_trust,
@@ -451,13 +452,15 @@ class SessionsPart:
         выделить. Цифрой не выбираем — не всякое меню Claude её принимает. Выше меню бывают прошлые сообщения с «❯»
         и «1. …» — номер ищем снизу (меню внизу экрана), а выделение — ближайшее к пункту."""
         target = target.strip()[:200]
+        mark = "[❯>]" if harness.of(w).name == "antigravity" else "❯"     # выбранный пункт: у Antigravity «> 1. …»
         with self.pult.hold(w["id"]):
             for _ in range(30):
                 lines = self.tmux.screen(w["id"], 60)
                 if n.isdigit():
-                    num = re.compile(rf"^\s*(❯\s*)?{int(n)}\.\s")
+                    num = re.compile(rf"^\s*({mark}\s*)?{int(n)}\.\s")
                     tgt = next((i for i in reversed(range(len(lines))) if num.match(lines[i])), None)
-                    sel = next((i for i in reversed(range(len(lines))) if re.match(r"^\s*❯\s*\d+\.\s", lines[i])), None)
+                    sel = next((i for i in reversed(range(len(lines))) if re.match(rf"^\s*{mark}\s*\d+\.\s", lines[i])),
+                               None)
                 else:
                     tgt = next((i for i, x in enumerate(lines) if target and target in x), None)
                     if tgt is None and target:                # узкое окно перенесло пункт на две строки
@@ -567,15 +570,19 @@ class SessionsPart:
         метка ``@gas_pult_sid``) или продолжение выбранного (``resume`` — ``--resume <id>``). ``model`` — модель только
         этого чата (``window_models``), как у «Модель» в меню."""
         base = name or (os.path.basename(path) if path != self.pult.home else "home")
-        if profile in harness.JOURNAL_ONLY:              # Pi, OpenCode, Hermes: своя команда, свой журнал, метка
+        if profile in harness.JOURNAL_ONLY:              # Pi, OpenCode, Hermes, Codex, Antigravity: своя команда
             h = harness.HARNESSES[profile]
             if getattr(h, "OWNER_ONLY", False) and person is not None:   # Codex — подписка владельца, не делим
                 raise ValueError(f"{h.title} — только у владельца пульта")
             sid = (pi_journal.valid_sid(resume) or str(uuid.uuid4())) if profile == "pi" else resume   # у OC/Hermes id
-            cmd = h.launch(sid, resume=bool(resume), path=path)             # + автопамять проекта папки
+            kw = self.agent_kw(h, person)                       # Antigravity: свой вход, модель, усилие (agy_journal)
+            if resume and kw and not agy_journal.belongs(path, kw.get("home"), resume):
+                raise ValueError(f"разговор {h.title} не найден в этой папке — продолжить можно только его чаты")
+            cmd = h.launch(sid, resume=bool(resume), path=path, **kw)       # + автопамять проекта папки
             wid = self.tmux.new_window(self.free_wname(base), path, cmd,
-                                       mark=profile, sid=sid)       # сессии создаёт сама программа — по папке окна
-            self.mark_by(wid, uid)
+                                       mark=profile, by=str(person) if kw.get("home") else "", sid=sid)
+            if not kw.get("home"):
+                self.mark_by(wid, uid)
             return {"id": wid, "sid": sid}
         self.need_claude()
         home = self.pult.claude_dir(person) if person is not None else None
@@ -603,6 +610,27 @@ class SessionsPart:
             self.pult.set_state(window_efforts={**(self.pult.state().get("window_efforts") or {}), wid: effort})
         self.focus_adopt_new(path, wid, sid)        # проект клиента: новое окно — сразу и его ссылкам (владелец 25.11)
         return {"id": wid, "sid": sid}
+
+    def window_person(self, w: dict):
+        """Чьё окно: Telegram ID участника (своя папка входа) или None — владелец. По отметке окна, а не по папке:
+        папка пропала — окно всё равно его, вход Antigravity владельца ему не подставляем."""
+        by = str(w.get("by") or "")
+        owners = {int(x) for x in getattr(getattr(self, "cfg", None), "owners", None) or []}
+        return int(by) if by.isdigit() and int(by) not in owners and int(by) > 0 else None
+
+    def agent_kw(self, h, person=None, w: dict | None = None) -> dict:
+        """Параметры запуска агента со своим входом у каждого человека (``PER_USER``: Antigravity) — папка входа,
+        модель, усилие и перенос MCP из настроек человека (``agy_journal.prefs``). ``w`` — окно: чьё оно. У остальных
+        агентов — пусто."""
+        if not getattr(h, "PER_USER", False):
+            return {}
+        if w is not None:
+            person = self.window_person(w)
+        if person is not None and not agy_journal.members_allowed(self.pult.state()):
+            raise ValueError(f"{h.title} участникам не открыт: владелец включает его в «Поставщики» → Antigravity")
+        p = agy_journal.prefs(self.pult.state(), person)
+        return {"home": self.pult.claude_dir(person) if person is not None else None, "model": p["model"],
+                "effort": p["effort"], "mcp": p["mcp"]}
 
     CLAUDE_MISSING = ("В пространстве ещё не установлен Claude Code — сессия не запустится. Владелец пульта уже "
                       "знает; попробуйте через несколько минут.")
@@ -669,10 +697,11 @@ class SessionsPart:
             profile, cmd = w["mark"] or "claude", tenants.command(t) + repos.flags(self.pult.state(), w["path"])
             self.tmux.respawn(wid, w["path"], cmd + " --continue", mark=profile)
             return {"id": wid}
-        if w.get("mark") in harness.JOURNAL_ONLY:        # окно Pi/OpenCode/Hermes — снова оно, тот же разговор
+        if w.get("mark") in harness.JOURNAL_ONLY:        # окно Pi/OpenCode/Hermes/Codex/Antigravity — тот же разговор
             if uid is not None:
                 self.check(w["mark"], uid)
-            cmd = harness.HARNESSES[w["mark"]].launch(w.get("sid") or "", resume=True, path=w["path"])
+            h = harness.HARNESSES[w["mark"]]
+            cmd = h.launch(w.get("sid") or "", resume=True, path=w["path"], **self.agent_kw(h, w=w))
             self.tmux.respawn(wid, w["path"], cmd, mark=w["mark"])
             return {"id": wid}
         profile = w["mark"] if w["mark"] in models.BY_ID else "claude"
@@ -729,18 +758,19 @@ class SessionsPart:
         ``closed()`` — вызывается после закрытия окна и до запуска нового (перенос журнала: Claude уже вышел).
         """
         name = w.get("mark") if w.get("mark") in harness.JOURNAL_ONLY else harness.of(w).name
-        if name in harness.JOURNAL_ONLY:               # Pi/OpenCode/Hermes: перезапуск — снова оно, тот же разговор
+        if name in harness.JOURNAL_ONLY:               # Pi/OpenCode/Hermes/Codex/Antigravity: перезапуск — то же окно
             h = harness.HARNESSES[name]
             if profile not in ("", name, "claude") and profile != (w.get("profile") or ""):
                 raise ValueError(f"в окне {h.title} модель меняется в самой программе: /model")
             if uid is not None:
                 self.check(name, uid)
             sid = (w.get("sid") or "") if keep else (str(uuid.uuid4()) if name == "pi" else "")
-            cmd = h.launch(sid, resume=keep, path=w["path"])
+            cmd = h.launch(sid, resume=keep, path=w["path"], **self.agent_kw(h, w=w))
             if (result := self.close(w)) != "закрыто":
                 raise ValueError(result)
-            wid = self.tmux.new_window(w["name"], w["path"], cmd, mark=name, sid=sid)
-            self.mark_by(wid, w.get("by") or uid)
+            wid = self.tmux.new_window(w["name"], w["path"], cmd, mark=name, by=str(w.get("by") or ""), sid=sid)
+            if not w.get("by"):
+                self.mark_by(wid, uid)
             self.focus.move(w["id"], wid)
             if routes := getattr(self.pult, "routes", None):
                 routes.moved(w["id"], wid)

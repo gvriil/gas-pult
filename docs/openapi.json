@@ -135,6 +135,97 @@
     }
    }
   },
+  "/api/agy": {
+   "get": {
+    "summary": "«Antigravity»: установлен ли, вход, квота, версия, модели и настройки вошедшего (из кэша)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_agy",
+    "x-access": {
+     "role": "viewer",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "prefs": {},
+          "models": {},
+          "models_checking": {},
+          "efforts": {},
+          "mcp_allowed": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/agy/prefs": {
+   "post": {
+    "summary": "Antigravity: модель, усилие, перенос MCP без Google; владелец — открыть агента участникам",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_agy_prefs",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "model": {},
+         "effort": {},
+         "mcp": {},
+         "members": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "prefs": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/apitokens": {
    "get": {
     "summary": "Свои токены для 1С и CRM (без значений), условия и группы прав",
@@ -3902,6 +3993,60 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/executors": {
+   "get": {
+    "summary": "Единый реестр (GAS-79): исполнители задачи и поставщики моделей со статусом (available, not_connected, needs_auth, limit_exhausted, temporarily_unavailable, connection_error, blocked_by_policy, unknown), причиной, действием для восстановления, источником и временем проверки; «Авто» — первый доступный по «Запасным». Владельцу — всё, остальным — без входа, ключей и Codex; ?fresh=1 — вход Claude Code проверить заново",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_executors",
+    "x-access": {
+     "role": "viewer",
+     "tags": [
+      "SPACE_OK",
+      "FOCUS"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "fresh",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "executors": {},
+          "providers": {},
+          "auto": {},
+          "statuses": {},
+          "checked_at": {},
+          "ttl": {},
+          "policy": {}
+         }
         }
        }
       }
@@ -8578,6 +8723,55 @@
           "ok": {},
           "ids": {}
          }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/overview": {
+   "get": {
+    "summary": "Обзор: что работает и что нет, расход и лимиты, события, решения — сборщик и пульт (overview.py)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_overview",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "lang",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "brief",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
         }
        }
       }

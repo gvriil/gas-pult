@@ -12,7 +12,7 @@ import re
 import sys
 import time
 
-from gas_pult import country, emailcode, harness, invites, models, personas, tenants, webauth
+from gas_pult import country, datapolicy, emailcode, harness, invites, models, personas, tenants, webauth
 from gas_pult.people import STAFF_ROLES, TITLES
 from gas_pult.telegram import TelegramError
 
@@ -33,11 +33,15 @@ class PeoplePart:
         return country.check_set(self.people.country(uid), self.cfg.region)
 
     def check(self, profile: str, uid):
-        """Поставщик не разрешён для какой-то из стран человека — отказ ровно этим текстом."""
+        """Поставщик не разрешён для какой-то из стран человека — отказ ровно этим текстом; закрыт политикой данных
+        (агент или поставщик) — отказ с её причиной."""
+        name = profile if profile in harness.JOURNAL_ONLY else ""
         if profile in harness.JOURNAL_ONLY:              # Pi, OpenCode, Hermes — по правилам поставщика их модели
             profile = harness.HARNESSES[profile].COUNTRY_AS
         if not models.allowed(profile or "claude", self.countries(uid)):
             raise ValueError(country.DENY)
+        if why := datapolicy.blocked(name or profile or "claude"):   # файл политики штаба (datapolicy.py, GAS-79)
+            raise ValueError(f"Этот поставщик {why}")
 
     def mark_by(self, wid: str, uid):
         """Чьё окно — для запасных (``fallback.Switcher``): по странам этого человека."""

@@ -95,6 +95,7 @@ class Config:
     deadlines_file: str = ""                                # реестр для «Подписок и лимитов» (GAS-78); "" — deadlines
     cost_cmd: str = ""                                      # команда «расход за сутки» для «Сегодня»; "" — без строки
     board: str = ""                                         # доска штаба (md: приоритеты, исследования, входящие)
+    status_file: str = ""                                   # «Обзор»: файл сборщика состояния; "" — по умолчанию
 
     @property
     def data(self) -> Path:

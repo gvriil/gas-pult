@@ -255,7 +255,8 @@ def task_title(c: dict) -> str:
 
 
 class Watch:
-    """``<данные>/connwatch_state.json``: {"conns": {harness:имя: {state, task?, since}}, "checked": время}."""
+    """``<данные>/connwatch_state.json``: {"conns": {harness:имя: {state, task?, since, at}}, "checked": время};
+    ``at`` — когда подключение проверено в последний раз (нераспознанное в проходе — время не обновляется)."""
 
     def __init__(self, data: Path, clock=time.time, relogin_fn=None):
         # состояние: conns; approved / pending — отпечатки страницы согласия (harness:имя → relogin.fingerprint)
@@ -330,7 +331,7 @@ class Watch:
                 if r.done:
                     out.append(f"{k}: {c['state']} → вошёл автоматически")
                     if not dry:
-                        conns[k] = {"state": c["state"], "since": now}
+                        conns[k] = {"state": c["state"], "since": now, "at": now}
                     continue
                 out.append(f"{k}: {c['state']} → событие connector_down, задача «{task_title(c)}»: {r.hint}")
                 if not dry:
@@ -350,6 +351,8 @@ class Watch:
                     conns[k] = {"state": "ok", "since": now}
             elif not dry and prev.get("state") != "ok":
                 conns[k] = {"state": "ok", "since": now}
+            if not dry and k in conns:
+                conns[k]["at"] = now                             # когда проверено именно это подключение («Обзор»)
         for k in [k for k in conns if k.split(":", 1)[0] in checked and k not in seen]:
             out.append(f"{k}: больше нет в списке — забыл" + (", задача закрыта" if conns[k].get("task") else ""))
             if not dry:

@@ -347,6 +347,80 @@ function demoSpend(path) {
     projects: total ? SH.map(([name, f]) => ({ name, usd: Math.round(total * f * 100) / 100 })) : [], ...(p === "7d" ? { days } : { hours }),
     ...(p === "today" ? { live: DEMO_TODAY } : {}) });
 }
+// «Обзор» (GAS-79) — примеры в том виде, в каком их отдаёт сервер (overview.py): все четыре состояния, история, события,
+// решения, лимиты; расход — те же числа, что у demoSpend. ?ov=stale — файл сборщика устарел (его пункты «Не проверено»),
+// ?ov=missing — сборщика нет, как у клиента пульта. Только демо: в бою этих данных нет.
+async function demoOverview(path) {
+  const now = Date.now() / 1000, M = 60, H = 3600, D = 86400, mode = params.get("ov") || "";
+  const wave = (base, amp, k = 0) => Array.from({ length: 48 }, (_, i) => [Math.round(now - (47 - i) * 1800), Math.round((base + amp * Math.sin(i / 4 + k) + i * amp / 40) * 10) / 10]);
+  const F = (id, title, status, value, detail, source, ago, x = {}) => ({ id, title, status, value, detail, source, checked_at: ago == null ? null : now - ago, action: null, history: null, origin: "file", ...x });
+  const U = (...a) => ({ ...F(...a), origin: "pult" });
+  const conns = { text: "Открыть «Подключения»", go: "go:integrations" }, mods = { text: "Открыть «Модели»", go: "go:models" };
+  const hb = "Служба отмечается раз в минуту — последняя отметка свежая.";
+  const file = {
+    infra: [F("srv.mem", "Память сервера", "warn", "занято 87 %", "Выше 85 % — агентам может не хватить памяти. График — за сутки.", "/proc/meminfo", 2 * M, { history: wave(80, 4) }),
+      F("srv.disk", "Диск сервера", "ok", "занято 61 %, свободно 74 ГБ", "", "statvfs /", 2 * M, { history: wave(60, 0.5, 1) }),
+      F("srv.backup", "Резервная копия", "ok", "сегодня 03:00", "Полная копия данных; проверка восстановления — раз в неделю.", "backup-check", 7 * H),
+      F("site", "Сайт магазина", "ok", "отвечает за 0,4 с", "", "проверка адреса раз в 5 мин", 3 * M, { action: { text: "Открыть сайт", url: "https://example.com" } })],
+    agents: [F("agent.mail", "Агент почты", "bad", "не запускался 26 ч", "Расписание стоит: таймер выключен после обновления.", "systemctl --user list-timers", 2 * M, { action: { text: "включить таймер агента почты", url: "" } }),
+      F("agent.night", "Ночной цикл агентов", "ok", "прошёл в 03:10", "", "журнал ночного цикла", 7 * H)],
+    processes: [F("svc.timers", "Фоновые задания", "ok", "12 по расписанию", "", "systemctl --user list-timers", 2 * M),
+      F("svc.spend", "Почасовая сводка расхода", "ok", "последняя в начале часа", "", "api-cost", 20 * M)],
+    projects: [F("proj.store2", "Второй склад", "warn", "ждёт договор аренды", "Без договора не начнём приёмку товара; срок — пятница.", "доска штаба", 3 * H, { action: { text: "Открыть доску", url: "https://example.com/board" } }),
+      F("proj.site", "Новый сайт", "ok", "по плану", "", "доска штаба", 3 * H)],
+    security: [F("sec.keys", "Ключи и пароли — копия", "ok", "проверена в воскресенье", "", "secrets-backup-verify", 2 * D),
+      F("sec.login", "Вход в панель: чужие попытки", "ok", "0 за сутки", "", "журнал входа", 2 * M)] };
+  const lim = [U("limit.five_hour", "Подписка Claude: 5 часов", "ok", "34 %", "Доля пятичасового лимита подписки — по строке статуса Claude Code.", "claude-ctx", 40, { profile: "claude", meter: { used: 34, of: 100, unit: "%", resets_at: now + 2 * H + 10 * M } }),
+    U("limit.seven_day", "Подписка Claude: неделя", "warn", "74 %", "При нынешнем темпе к сбросу будет 96 %.", "claude-ctx", 40, { profile: "claude", meter: { used: 74, of: 100, unit: "%", resets_at: now + 2 * D + 5 * H, proj: 96, out_at: null } }),
+    U("limit.day", "Лимит расхода на день", "ok", "$8.36 / $25", "Потрачено сегодня из дневного лимита — по журналам агентов.", "usage.py · state.json", 5, { meter: { used: 8.36, of: 25, unit: "$" }, action: { text: "Открыть лимиты", go: "go:settings.limits" } })];
+  const mine = {
+    infra: [U("status.file", "Сборщик состояния", "ok", "", "Файл обновлён 2 мин назад, машина «demo».", "status.json", 2 * M),
+      U("pult.bot", "Бот в Telegram", "ok", "", hb, "heartbeat-bot", 40), U("pult.web", "Веб-панель", "ok", "", hb, "heartbeat-web", 25)],
+    models: [U("claude.access", "Подписка Claude: доступ", "ok", "доступ есть", "По последнему ответу Claude в журналах агентов доступ есть.", "~/.claude/projects", 5, { profile: "claude" }),
+      U("model.openrouter", "OpenRouter", "ok", "4 из 4 проверок", "Суточная самопроверка прошла: правила проекта, список инструментов, вызов инструмента и чтение страницы.", "selftest.json", 5 * H, { profile: "openrouter", action: mods }),
+      U("model.zai", "Z.ai (GLM)", "ok", "4 из 4 проверок", "Суточная самопроверка прошла: правила проекта, список инструментов, вызов инструмента и чтение страницы.", "selftest.json", 5 * H, { profile: "zai", action: mods }),
+      U("model.deepseek", "DeepSeek", "bad", "нет денег", "Поставщик ответил, что на счёте нет денег: пульт не предлагает его, пока не пополните.", "state.json · no_balance", 40 * M, { profile: "deepseek", action: mods })],
+    finance: [...lim, U("deadlines", "Сроки оплат по реестру", "warn", "просрочено 0 · скоро 1", "Домен shop.example — кончается через 3 дн.; Касса онлайн — кончается через 40 дн.", "сроки.md", 5)],
+    incidents: [U("errors.server", "Ошибки сервера панели за сутки", "warn", "2", "Где: /api/history ×1, /api/hint ×1.", "chat-events.jsonl", 5),
+      U("errors.js", "Ошибки в браузере за сутки", "ok", "0", "За сутки ошибок не было.", "chat-events.jsonl", 5)],
+    integrations: [U("conn.claude:notion", "Notion · Claude Code", "bad", "", "Нужен вход заново.", "connwatch_state.json", 12 * M, { action: conns }),
+      U("conn.claude:mail", "Почта · Claude Code", "warn", "", "Работает через запасной путь.", "connhealth.json", 25 * M, { action: conns }),
+      U("conn.claude:moysklad", "МойСклад · Claude Code", "unknown", "", "Свежей проверки нет: сторож подключений давно не запускался.", "connwatch_state.json", null, { note: { code: "never" }, action: conns }),
+      U("conn.claude:gdrive", "Google Диск · Claude Code", "ok", "", "Последний вызов прошёл.", "connhealth.json · connwatch_state.json", 12 * M, { action: conns }),
+      U("conn.claude:github", "GitHub · Claude Code", "ok", "", "Подключение отвечает на проверку связи.", "connwatch_state.json", 12 * M, { action: conns }),
+      U("conn.pi:github", "GitHub · Pi", "ok", "", "Подключение отвечает на проверку связи.", "connwatch_state.json", 12 * M, { action: conns })] };
+  const age = mode === "stale" ? 42 : 2, fstate = mode === "missing" ? "missing" : mode === "stale" ? "stale" : "ok";
+  if (fstate === "stale") {                               // как overview.outdated: прежний статус — в was
+    Object.values(file).flat().forEach((x) => { if (x.status !== "unknown") x.was = x.status; x.status = "unknown"; x.note = { code: "stale", n: age }; });
+    Object.assign(mine.infra[0], { status: "warn", detail: `Файл не обновлялся ${age} мин: сборщик, похоже, остановился. Его пункты — «Не проверено».`, checked_at: now - age * M });
+  }
+  if (fstate === "missing") mine.infra.shift();
+  const ids = ["infra", "agents", "models", "processes", "projects", "finance", "security", "incidents", "integrations"], ST = ["bad", "warn", "unknown", "ok"];
+  const cnt = (xs) => Object.fromEntries(["ok", "bad", "warn", "unknown"].map((k) => [k, xs.filter((x) => x.status === k).length]));
+  const worst = (n) => ["bad", "warn", "ok"].find((k) => n[k]) || (n.unknown ? "unknown" : "ok");
+  const sections = ids.map((id) => {
+    const items = [...(fstate === "missing" ? [] : file[id] || []), ...(mine[id] || [])].sort((a, b) => ST.indexOf(a.status) - ST.indexOf(b.status));
+    const counts = cnt(items);
+    return items.length ? { id, title: T("ov.sec." + id), items, counts, worst: worst(counts) } : null;
+  }).filter(Boolean);
+  const counts = cnt(sections.flatMap((x) => x.items));
+  const ev = (ago, level, title, source, origin = "file") => ({ at: now - ago, level, title, source, origin });
+  const events = [ev(25 * M, "warn", "Память сервера выше 85 %", "/proc/meminfo"), ev(70 * M, "bad", "Подключение Notion · Claude Code перестало работать", "chat-events.jsonl", "pult"),
+    ev(2 * H, "recovered", "Сессия «Склад» переключилась на запасного поставщика OpenRouter: основной не отвечал", "state.json · fallback_log", "pult"),
+    ev(5 * H, "recovered", "Подключение Google Диск · Claude Code снова работает", "chat-events.jsonl", "pult"), ev(7 * H, "info", "Резервная копия готова", "backup-check"),
+    ev(30 * H, "recovered", "Сайт магазина снова отвечает", "проверка адреса раз в 5 мин")].filter((e) => fstate !== "missing" || e.origin === "pult");
+  const waiting = demoTaskList().filter((x) => x.status === "waiting").map((x) => ({ kind: "task", task: x.id, title: x.title, why: x.next || x.question || "", task_kind: x.kind, source: "tasks" }));
+  const decisions = [...(fstate === "missing" ? [] : [{ kind: "file", title: "Продлить хостинг сайта", why: "Кончается через 2 дня, автоплатёж выключен.", action: "Оплатить", url: "https://example.com/billing", source: "status.json", ...(fstate === "stale" ? { stale: age } : {}) }]),
+    { kind: "deadline", title: "Срок: Домен shop.example", why: "кончается через 3 дн. · 990 ₽", url: "https://example.com/domains", action: "Продлить", source: "сроки.md", level: "warn" }, ...waiting];
+  const wk = await demoSpend("/api/spend?period=7d");
+  return { now, lang: LANG, counts, worst: worst(counts), sections, events, decisions, decisions_total: decisions.length, limits: lim,
+    file: { state: fstate, name: "status.json", generated_at: fstate === "missing" ? null : now - age * M, age_min: fstate === "missing" ? null : age, host: "demo", error: null },
+    spend: { today: { usd: DEMO_TODAY.usd, estimate: true, unknown: false }, week: { total: wk.total, days: wk.days.map((d) => ({ ...d, seen: true })), updated: wk.updated, missing: 0 } } };
+}
+if (params.has("ov")) {                                   // ?ov — «Обзор» сразу (снимки и тесты), после первого списка сессий
+  const go = () => (typeof meta !== "undefined" && meta && typeof sessions !== "undefined" && sessions.length ? part("overview").then((m) => m.open()) : setTimeout(go, 150));
+  setTimeout(go, 300);
+}
 // Подписки и лимиты (/api/subscriptions, js/spend.js; GAS-78): выдуманные строки; ?subs=closed — подписка Claude не оплачена
 function demoSubs() {
   const t = Math.floor(Date.now() / 1000), d = (n) => { const x = new Date(Date.now() + n * 86400000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
@@ -410,6 +484,7 @@ function demoApi(path, body) {
   const TT = demoApi.titles ||= {};                   // «Название чата» (/api/title) — живёт до перезагрузки
   for (const x of S) if (x.id in TT) { x.title = TT[x.id] || x.title; x.title_own = !!TT[x.id]; }
   if (path.split("?")[0] === "/api/spend") return demoSpend(path);
+  if (path.split("?")[0] === "/api/overview") return demoOverview(path);
   if (path === "/api/subscriptions") return demoSubs();
   if (path.split("?")[0] === "/api/chat/mcp") return Promise.resolve({ id: body.w, off: body.off || [] });
   if (path.split("?")[0] === "/api/steps") { const t0 = Date.now() / 1000; const all = [
@@ -669,6 +744,39 @@ function demoApi(path, body) {
     log: [{ t: "2026-11-01 14:20", text: "Поставщик DeepSeek не отвечает (429) — сессия «digest-0716» переключена на OpenRouter" },
           { t: "2026-11-01 16:05", text: "Поставщик OpenRouter не отвечает (529) — сессия «digest-0716» переключена на Claude" }],
     voice: { tts: ["ElevenLabs", "На сервере · Piper"], stt: ["ElevenLabs Scribe", "На сервере · whisper"] } };
+  // Единый реестр исполнителей и поставщиков (GAS-79, executors.py) — выдуманные состояния всех видов; ?subs=closed —
+  // подписка Claude не оплачена (тогда «Авто» выберет следующего доступного по «Запасным»)
+  {
+    const t0 = Math.floor(Date.now() / 1000), closed = params.get("subs") === "closed", or = !!params.get("orkey");
+    const it = (kind, id, title, status, why, x = {}) => ({ id, kind, title, status, usable: ["available", "unknown"].includes(status), why, vars: { name: title, ...(x.vars || {}) },
+      reason: x.reason || "", action: x.action || null, source: x.source || "binary", checked_at: t0 - (x.ago || 60), models: x.models || [], policy: { class: "unknown", why: "", source: "" }, ...x.extra });
+    const a = (d, x = {}) => ({ do: d, text: "", url: x.url || "", cmd: x.cmd || "", target: x.target || "" });
+    const two = (m, f) => [{ id: "opus", name: m, role: "main" }, { id: "haiku", name: f, role: "fast" }];
+    const P = [
+      closed ? it("provider", "claude", "Claude (подписка)", "limit_exhausted", "sub_closed", { source: "journal", action: a("pay", { url: "https://claude.ai/settings/billing" }), extra: { executor: "claude" } })
+        : it("provider", "claude", "Claude (подписка)", "available", "logged_in", { source: "login", models: ["opus", "sonnet", "haiku"].map((m) => ({ id: m, name: m, role: "" })), extra: { executor: "claude" } }),
+      or ? it("provider", "openrouter", "OpenRouter", "available", "selftest_ok", { source: "selftest", ago: 5 * 3600, vars: { when: "сегодня 07:12" }, models: two("anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5"), extra: { key: true } })
+        : it("provider", "openrouter", "OpenRouter", "not_connected", "no_key", { source: "key", action: a("key", { target: "openrouter", url: "https://openrouter.ai/settings/keys" }), extra: { key: false } }),
+      it("provider", "zai", "GLM (Z.ai)", "available", "selftest_ok", { source: "selftest", ago: 5 * 3600, vars: { when: "сегодня 07:12" }, models: two("glm-5.3[1m]", "glm-5.3-flash[1m]"), extra: { key: true } }),
+      it("provider", "deepseek", "DeepSeek", "limit_exhausted", "no_balance", { source: "balance", ago: 1200, action: a("topup", { url: "https://platform.deepseek.com/top_up", target: "deepseek" }), models: two("deepseek-v4-pro[1m]", "deepseek-flash"), extra: { key: true } }),
+      it("provider", "fcc", "Бесплатно (FCC)", "temporarily_unavailable", "service_down", { source: "service" }),
+      it("provider", "gigachat", "GigaChat (через шлюз)", "blocked_by_policy", "country", { source: "country", extra: { key: false } }),
+      it("provider", "yandexgpt", "YandexGPT (через шлюз)", "blocked_by_policy", "country", { source: "country", extra: { key: false } }),
+      it("provider", "nvidia", "NVIDIA", "not_connected", "via_openrouter", { source: "catalog", action: a("key", { target: "openrouter", url: "https://openrouter.ai/settings/keys" }) })];
+    const E = [
+      it("executor", "claude", "Claude Code", "available", "providers", { source: "providers", vars: { n: closed ? 1 : 2 } }),
+      it("executor", "codex", "Codex", "needs_auth", "no_login", { source: "login", action: a("cmd", { cmd: "codex login --device-auth" }), extra: { owner_only: true, vendor: "OpenAI (подписка ChatGPT)" } }),
+      it("executor", "antigravity", "Google Antigravity", "not_connected", "adapter_wip", { source: "adapter", extra: { vendor: "Google (аккаунт Google)" } }),
+      it("executor", "pi", "Pi", "unknown", "unverified", { models: [{ id: "deepseek/deepseek-v4-pro", name: "deepseek-v4-pro", role: "main" }], extra: { vendor: "DeepSeek" } }),
+      it("executor", "opencode", "OpenCode", "not_connected", "not_installed"),
+      it("executor", "hermes", "Hermes", "not_connected", "not_installed")];
+    const chain = demoApi.fb || ["claude", "openrouter", "zai", "deepseek"], by = Object.fromEntries(P.map((x) => [x.id, x]));
+    const pick = chain.find((x) => by[x]?.status === "available") || "";
+    R["/api/executors"] = { executors: E, providers: P, statuses: ["available", "not_connected", "needs_auth", "limit_exhausted", "temporarily_unavailable", "connection_error", "blocked_by_policy", "unknown"],
+      auto: { id: "auto", executor: "claude", provider: pick, title: by[pick]?.title || "", status: pick ? "available" : "temporarily_unavailable", usable: !!pick, chain, source: "fallback_chain",
+        skipped: chain.slice(0, pick ? chain.indexOf(pick) : chain.length).map((x) => ({ id: x, title: by[x].title, status: by[x].status, why: by[x].why })) },
+      checked_at: t0, ttl: 30, policy: { file: false, classes: ["PUBLIC", "INTERNAL", "CONFIDENTIAL"] } };
+  }
   // ?setup=login — вход не выполнен, ?setup=none — Claude Code не установлен; без параметра — всё готово
   const su = params.get("setup"), inst = su !== "none";
   R["/api/setup/status"] = { ready: !su, claude: { installed: inst, path: inst ? "/usr/local/bin/claude" : "", version: inst ? "2.1.316 (Claude Code)" : "" },
@@ -778,6 +886,11 @@ function demoApi(path, body) {
   }
   if (key === "/api/codex") return Promise.resolve({ installed: true, login: "Logged in using ChatGPT",   // «OpenAI (Codex)» — пример
     models: ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra"].map((id) => ({ id, hidden: (demoApi.cxh ||= new Set()).has(id) })) });
+  if (key === "/api/agy") return Promise.resolve({ installed: true, state: "ready", version: "1.5.26", line: "Готов · Gemini: неделя 95%, 5 ч 96% · Claude и GPT: квоты нет",   // «Antigravity» — пример
+    action: "", warnings: [], data_class: "PUBLIC", data_note: "Только открытые данные (PUBLIC): Google читает запросы и ответы. Диск, почту, календарь Google, секреты и данные клиентов этому агенту не давайте.",
+    quota: { summary: "Gemini: неделя 95%, 5 ч 96% · Claude и GPT: квоты нет" }, prefs: demoApi.agy ||= { model: "", effort: "", mcp: false }, members: false,
+    models: [{ id: "gemini-4-neon-high", title: "Gemini 4 Neon (High)" }, { id: "gemini-4-hydrogen-low", title: "Gemini 4 Hydrogen (Low)" }], efforts: ["low", "medium", "high", "xhigh", "max"], mcp_allowed: ["context7", "github"] });
+  if (key === "/api/agy/prefs") { Object.assign(demoApi.agy ||= {}, body); return Promise.resolve({ prefs: demoApi.agy }); }
   if (key === "/api/codex/model") { const h = (demoApi.cxh ||= new Set()); body.hidden === false ? h.delete(body.id) : h.add(body.id); return Promise.resolve({ ok: true }); }
   if (key.startsWith("/api/shell/")) return demoShell(key, body);   // вкладки терминала (терминал v2, часть 2)
   if (key.startsWith("/api/tty")) return demoTty(key, path, body);
