@@ -133,6 +133,7 @@ def serve(root: Path, port: int, limit: bool):
     (cfgd / "secrets.json").write_text(json.dumps({"openrouter": "sk-or-e2e", "zai": "zai-e2e", "deepseek": "sk-e2e"}))
     os.chmod(cfgd / "secrets.json", 0o600)
     t = int(now) - 23 * 3600                            # суточная проверка вчера: три поставщика без ошибок
+    os.utime(cfgd / "secrets.json", (t - 3600, t - 3600))   # ключи — старше проверки, как в бою (иначе «не проверено»)
     ok = dict.fromkeys(("memory", "tools", "tool", "webfetch"), True)
     (data / "selftest.json").write_text(json.dumps({"t": t, "results": {
         k: {"t": t, "checks": ok, "error": "", "cost": 0.05} for k in ("openrouter", "zai", "deepseek")}}))
@@ -212,7 +213,8 @@ def page(br, base, ready, w, h, kind, theme, errs):
         ctx.add_init_script((STUB % theme).replace('"tdesktop"', '"macos"' if kind == "tgmac" else '"tdesktop"'))
     ctx.add_cookies([{**ready["cookie"], "url": base}])
     pg = ctx.new_page()
-    pg.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and errs.append(m.text))
+    noise = ("Failed to load resource", "interactive-widget")   # WebKit: interactive-widget у viewport — не наше
+    pg.on("console", lambda m: m.type == "error" and not any(n in m.text for n in noise) and errs.append(m.text))
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto(f"{base}/?theme={theme}")
     pg.wait_for_function(READY, timeout=20000)
@@ -303,7 +305,9 @@ def simple_case(br, base, ready, case, shots, errs):
     w, h, kind, theme = case
     tag = f"{w}{'-mac' if kind == 'tgmac' else ''}-{theme}"
     ctx, pg = page(br, base, ready, w, h, kind, theme, errs)
-    pg.evaluate("document.body.classList.add('nocap-dev_terminal')")    # вид «не разработчик» (personas.py)
+    # вид «не разработчик» (personas.py): без «Экрана терминала» — как у делового вида; applyCaps — как при входе
+    pg.evaluate("UI.caps = UI.caps.filter((c) => c !== 'cap.dev_terminal'); applyCaps()")
+    assert pg.evaluate("!dev()"), "(ж) вид не переключился"
     pg.evaluate("newChat()")
     pg.wait_for_selector("#draftBar [data-dmodel]", timeout=8000)
     pg.click("#draftBar [data-dmodel]")
@@ -313,7 +317,8 @@ def simple_case(br, base, ready, case, shots, errs):
     pg.wait_for_selector(".xpick .xp-it", timeout=10000)
     heads = pg.eval_on_selector_all(".xpick .xp-h", "els => els.map((e) => e.textContent.trim())")
     assert heads == ["Исполнитель задачи", "Поставщик модели"], f"(ж) {tag}: {heads}"
-    assert pg.inner_text(".xpick [data-k='provider:openrouter'] small").strip() == "Доступен", "(ж) лишние подробности"
+    small = pg.inner_text(".xpick [data-k='provider:openrouter'] small").strip()
+    assert small == "Доступен", f"(ж) лишние подробности: {small!r}"
     assert "Откуда:" not in pg.evaluate(TEXT) and pg.evaluate(WIDE) <= 1
     if shots:
         pg.wait_for_timeout(350)

@@ -5,7 +5,7 @@
 // держим ttl секунд. Недоступное — серым с причиной; нажатие раскрывает «Как включить». Простой режим — без моделей
 // и источников. Часть по требованию (#191): вместо прежнего списка pickProfile в ядре; тот же вызов go(профиль).
 
-const CSS = `
+const STYLE = `
 .sheet.xpick { width: min(480px, 100%); }
 .xp-body { padding: 0 8px; }
 .xp-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
@@ -49,7 +49,7 @@ const CSS = `
 .xp-how1 .xp-st { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 8px; font-weight: 600; }
 `;
 if (typeof document !== "undefined" && !document.getElementById("xpCss")) {
-  const s = document.createElement("style"); s.id = "xpCss"; s.textContent = CSS; document.head.append(s);
+  const s = document.createElement("style"); s.id = "xpCss"; s.textContent = STYLE; document.head.append(s);
 }
 
 // ---------- реестр: «Подключения» — один запрос на ttl секунд, окно выбора — свежий ----------
