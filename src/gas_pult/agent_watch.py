@@ -20,6 +20,8 @@
 3. Ход оборвался посередине — после перезапуска одна просьба продолжить с места обрыва (``NUDGE``). Это не повтор
    последнего сообщения, и на один ход — не больше одной просьбы (``nudged``): без дублей задачи.
 4. Нужен вход ChatGPT, исчерпан лимит подписки, Codex ждёт сеть дольше ``NET_TELL`` с — одно сообщение на случай.
+   «Связь вернулась» — когда «Reconnecting» не видно ``NET_OK`` с подряд: между попытками Codex на 2–3 с пишет
+   «Working», и без этой выдержки владельцу приходило ложное «вернулась» (приёмка 08.12).
    Вход пульт не выполняет (условия поставщика): только говорит, что сделать.
 
 Сообщения — владельцу (``broadcast``, вид error) и строкой «Команда» в чате окна в панели (``teammsg``). Состояние —
@@ -43,6 +45,8 @@ EVERY = 5.0                     # с между обходами
 TRIES, SPAN = 3, 1800.0         # попыток перезапуска за окно, с
 STABLE = 600.0                  # с живым и без сбоев — счёт попыток с нуля
 NET_TELL = 60.0                 # с ожидания сети, после которых говорим владельцу
+NET_OK = 30.0                   # с подряд без «Reconnecting» — связь правда вернулась: между попытками Codex
+                                # на 2–3 с пишет «Working» (записано 08.12), и пульт слал ложное «вернулась»
 SETTLE = 8.0                    # с после перезапуска, прежде чем просить продолжить
 NUDGE_TRIES = 5                 # попыток отправить просьбу продолжить (окно занято вопросом и т. п.)
 NUDGE = ("Пульт (автоматически): процесс Codex аварийно завершился посреди хода и перезапущен с тем же разговором. "
@@ -86,7 +90,7 @@ def watched(w: dict) -> str:
 def entry(w: dict, h: str, boot: str) -> dict:
     return {"name": w.get("name", ""), "path": w.get("path", ""), "h": h, "boot": boot, "sid": "", "label": "",
             "fails": [], "next": 0.0, "why": "", "last": "", "open": False, "told": "", "turn": "", "nudged": [],
-            "net": 0.0, "up": 0.0, "alive": False, "tsid": ""}
+            "net": 0.0, "netok": 0.0, "up": 0.0, "alive": False, "tsid": ""}
 
 
 def hhmm(ts: float, now: float) -> str:
@@ -111,16 +115,18 @@ def decide(e: dict, w: dict, screen: str, journal, now: float) -> list[tuple]:
             acts.append(("note", "Codex снова работает: разговор тот же."))
         kind = codex_journal.screen_kind(screen)
         if kind == "network":
-            e["net"] = e["net"] or now
+            e["net"], e["netok"] = e["net"] or now, 0.0
             if now - e["net"] >= NET_TELL and e["told"] != "network":
                 e["told"] = "network"
                 acts.append(("tell", f"📡 нет связи с OpenAI {int((now - e['net']) // 60) or 1} мин — Codex ждёт сеть "
                                      "и продолжит сам. Если долго — проверьте сеть сервера."))
-        else:
-            if e["told"] == "network":
-                e["told"] = ""
-                acts.append(("tell", "📡 связь вернулась — Codex продолжает."))
-            e["net"] = 0.0
+        elif e["net"]:                          # «Reconnecting» пропал: связь вернулась, только если NET_OK с подряд
+            e["netok"] = e.get("netok") or now      # (между попытками на экране на миг «Working» — это не возврат)
+            if now - e["netok"] >= NET_OK:
+                if e["told"] == "network":
+                    e["told"] = ""
+                    acts.append(("tell", "📡 связь вернулась — Codex продолжает."))
+                e["net"], e["netok"] = 0.0, 0.0
         if kind == "login" and e["told"] != "login":
             e["told"] = "login"
             acts.append(("tell", "🔑 " + LOGIN + "."))

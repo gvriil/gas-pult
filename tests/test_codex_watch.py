@@ -225,8 +225,34 @@ def test_network_wait_told_once_and_recovery(tmp_path):
     acts = agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1061.0)
     assert len(acts) == 1 and "ждёт сеть" in acts[0][1]
     assert agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1200.0) == []
-    assert agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 1210.0) == \
+    assert agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 1210.0) == []   # ждём NET_OK
+    assert agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 1241.0) == \
         [("tell", "📡 связь вернулась — Codex продолжает.")]
+    assert agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 1300.0) == []   # и один раз
+
+
+def test_network_flicker_between_retries_is_not_recovery():
+    """Приёмка 08.12 в бою: между «Reconnecting… 5/5» и «waiting for network» Codex на 2–3 с пишет «Working»
+    (экран записан: fixtures/codex_screens/network_flicker.txt). Это не возврат связи: ни ложного «вернулась»,
+    ни второго «нет связи», и счёт минут без сети не сбрасывается."""
+    flicker = screen("network_flicker")
+    assert codex_journal.screen_kind(flicker) == ""
+    e = fresh()
+    assert agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1000.0) == []
+    assert len(agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1061.0)) == 1   # «нет связи»
+    for t in (1090.0, 1093.0, 1096.0):                                                   # мигание — молчим
+        assert agent_watch.decide(e, win(tag=SID), flicker, lambda: None, t) == []
+    assert agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1099.0) == []   # снова ждёт сеть
+    assert e["told"] == "network" and e["net"] == 1000.0 and e["netok"] == 0.0
+
+
+def test_network_flicker_before_tell_keeps_the_clock():
+    """Мигание до первого сообщения не сбрасывает отсчёт: владелец узнаёт о сбое через NET_TELL с, а не позже."""
+    e = fresh()
+    agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1000.0)
+    agent_watch.decide(e, win(tag=SID), screen("network_flicker"), lambda: None, 1030.0)
+    acts = agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1061.0)
+    assert len(acts) == 1 and "ждёт сеть" in acts[0][1]
 
 
 def test_limit_from_journal_told_once(tmp_path):
