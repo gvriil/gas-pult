@@ -8,7 +8,7 @@
 
 import json
 
-from gas_pult import board, deadlines, tracks
+from gas_pult import board, deadlines, overview, tracks
 from gas_pult.routes import SENT
 
 
@@ -89,7 +89,17 @@ def board_get(self, q: dict):
     return board.build(getattr(panel.cfg, "board", "") or "", panel.task_list(), tracks.listing()["tasks"])
 
 
+def overview_get(self, q: dict):
+    """GET /api/overview — экран «Обзор» (GAS-79): что работает, что нет, расход и лимиты, события, решения — только
+    владельцу, только чтение, без сетевых запросов (overview.py). ``lang`` — язык текстов пульта (ru, en); ``brief=1``
+    — только сводка (красная точка в меню)."""
+    panel = self.panel
+    out = overview.build(panel.cfg, panel.pult.state(), panel.tasks.list(), panel.cost_summary("owner"),
+                         lang=str(q.get("lang") or "ru"))
+    return overview.brief(out) if q.get("brief") == "1" else out
+
+
 GET = {"/api/brief": brief, "/api/tasks": tasks, "/api/tracks": tracks_get, "/api/deadlines": deadlines_get,
-       "/api/board": board_get}
+       "/api/board": board_get, "/api/overview": overview_get}
 POST = {"/api/brief/prefs": brief_prefs, "/api/brief/act": brief_act, "/api/tasks/add": tasks_add,
         "/api/tasks/update": tasks_update, "/api/tasks/remove": tasks_remove, "/api/tasks/run": tasks_run}

@@ -140,7 +140,7 @@ def _scan(f: Path, mtime: float) -> tuple[float, float]:
 def claude_access(root: Path | None = None, now: float | None = None) -> dict:
     """Закрыт ли Claude Code на подписке: ошибка доступа (``oauth_org_not_allowed`` или «payment is past due»)
     новее последнего обычного ответа модели в журналах за 48 часов → {state: "closed", at, text, url}; иначе
-    {state: "ok"}. ``<synthetic>`` ответом модели не считается."""
+    {state: "ok", at — время последнего ответа}. ``<synthetic>`` ответом модели не считается."""
     now = time.time() if now is None else now
     base = root if root is not None else transcripts.CLAUDE_PROJECTS
     err = ok = 0.0
@@ -170,7 +170,7 @@ def claude_access(root: Path | None = None, now: float | None = None) -> dict:
     if not (err or ok):
         return {"state": "unknown", "reason": "не проверено: за 48 часов нет ответов Claude в журналах"
                 if not seen else "не проверено: в журналах нет ответов моделей Claude"}
-    return {"state": "ok", "hint": "по последнему ответу Claude; ответы через ключ API не отличаются"}
+    return {"state": "ok", "at": ok, "hint": "по последнему ответу Claude; ответы через ключ API не отличаются"}
 
 
 def week(lim: dict | None = None, now: float | None = None) -> dict | None:
