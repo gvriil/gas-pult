@@ -13,7 +13,7 @@ import pytest
 from test_project_chats import call
 from test_project_chats import server as server
 
-from gas_pult import access, overview
+from gas_pult import access, overview, transcripts
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src" / "gas_pult" / "web"
@@ -35,6 +35,8 @@ def env(tmp_path, monkeypatch):
     data.mkdir()
     monkeypatch.setenv("GAS_PULT_STATUS_FILE", str(tmp_path / "status.json"))
     monkeypatch.setenv("GAS_PULT_SPEND_FILE", str(tmp_path / "queue.jsonl"))
+    monkeypatch.delenv("GAS_PULT_DEADLINES", raising=False)
+    monkeypatch.setattr(transcripts, "CLAUDE_PROJECTS", tmp_path / "claude-projects")   # журналы Claude — не боевые
     overview._tail.clear()
     return SimpleNamespace(data=data, deadlines=[], status_file="", root=tmp_path)
 
@@ -234,7 +236,7 @@ def test_limits_and_registry(env, tmp_path):
     env.deadlines = [str(reg)]
     d = overview.build(env, {}, [], now=NOW)
     assert by_id(d)["finance/deadlines"]["status"] == "bad"
-    assert [x["title"] for x in d["decisions"] if x["kind"] == "deadline"][:1] == ["Продлить: Сервер"]
+    assert [x["title"] for x in d["decisions"] if x["kind"] == "deadline"][:1] == ["Срок: Сервер"]
     env.deadlines = [str(tmp_path / "нет.md")]
     assert by_id(overview.build(env, {}, [], now=NOW))["finance/deadlines"]["note"] == {"code": "no_file"}
     reg.write_text("| Что | Когда кончается |\n|---|---|\n| Касса | не найдено |\n", encoding="utf-8")
@@ -256,9 +258,24 @@ def test_no_double_count_with_collector(env, tmp_path):
     put(env, data)
     d = overview.build(env, {}, [], now=NOW)
     assert "finance/deadlines" not in by_id(d) and not [x for x in d["decisions"] if x["kind"] == "deadline"]
-    assert all(x["origin"] == "file" for x in next(s for s in d["sections"] if s["id"] == "models")["items"])
+    models = next(s for s in d["sections"] if s["id"] == "models")["items"]
+    assert not [x for x in models if x["id"].startswith("model.")]            # самопроверку показывает сборщик
     put(env, collector(gen=NOW - 3600))                                       # устарел — пульт показывает своё
     assert "finance/deadlines" in by_id(overview.build(env, {}, [], now=NOW))
+
+
+def test_claude_access_from_subscriptions(env, monkeypatch):
+    from gas_pult import subscriptions
+    monkeypatch.setattr(subscriptions, "claude_access", lambda now=None, root=None: {
+        "state": "closed", "at": NOW - 600, "text": "…", "url": "https://claude.ai/settings/billing"})
+    d = overview.build(env, {}, [], now=NOW)
+    it = by_id(d)["models/claude.access"]
+    assert it["status"] == "bad" and it["action"]["url"].startswith("https://claude.ai") and it["profile"] == "claude"
+    assert d["decisions"][0]["kind"] == "sub" and d["decisions"][0]["level"] == "bad"
+    monkeypatch.setattr(subscriptions, "claude_access", lambda now=None, root=None: {"state": "unknown", "reason": "…"})
+    assert by_id(overview.build(env, {}, [], now=NOW))["models/claude.access"]["status"] == "unknown"
+    monkeypatch.setattr(subscriptions, "claude_access", lambda now=None, root=None: {"state": "ok"})
+    assert by_id(overview.build(env, {}, [], now=NOW))["models/claude.access"]["status"] == "ok"
 
 
 def test_no_double_count_is_per_item(env, monkeypatch):
@@ -398,9 +415,9 @@ def test_dictionary_has_every_key():
     py = (ROOT / "src/gas_pult/overview.py").read_text(encoding="utf-8")
     keys |= set(re.findall(r'\bt\("(ov\.[a-z0-9_.]+)"', py))
     keys |= {f"ov.{p}.{s}" for p in ("s", "c") for s in overview.STATUSES} | {f"ov.lv.{x}" for x in overview.LEVELS}
-    keys |= {f"ov.sec.{x}" for x in overview.SECTIONS} | {f"ov.src.{x}" for x in ("file", "deadline", "task")}
+    keys |= {f"ov.sec.{x}" for x in overview.SECTIONS} | {f"ov.src.{x}" for x in ("file", "deadline", "task", "sub")}
     keys |= {f"ov.note.{x}" for x in ("status", "no_time", "stale", "no_gen", "old", "never", "no_beat", "no_price",
-                                       "no_file", "no_source", "no_dates", "read", "part")}
+                                       "no_file", "no_source", "no_dates", "read", "part", "no_replies")}
     keys |= {f"ov.col.{x}" for x in ("read", "big", "json", "shape", "version", "ok", "stale")}
     keys |= {f"ov.ev.{x}" for x in ("down", "up", "degraded", "expiring", "relogin", "fallback", "nofallback")}
     keys -= {k for k in keys if k.endswith(".")}

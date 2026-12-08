@@ -376,7 +376,8 @@ async function demoOverview(path) {
   const mine = {
     infra: [U("status.file", "Сборщик состояния", "ok", "", "Файл обновлён 2 мин назад, машина «demo».", "status.json", 2 * M),
       U("pult.bot", "Бот в Telegram", "ok", "", hb, "heartbeat-bot", 40), U("pult.web", "Веб-панель", "ok", "", hb, "heartbeat-web", 25)],
-    models: [U("model.openrouter", "OpenRouter", "ok", "4 из 4 проверок", "Суточная самопроверка прошла: правила проекта, список инструментов, вызов инструмента и чтение страницы.", "selftest.json", 5 * H, { profile: "openrouter", action: mods }),
+    models: [U("claude.access", "Подписка Claude: доступ", "ok", "доступ есть", "По последнему ответу Claude в журналах агентов доступ есть.", "~/.claude/projects", 5, { profile: "claude" }),
+      U("model.openrouter", "OpenRouter", "ok", "4 из 4 проверок", "Суточная самопроверка прошла: правила проекта, список инструментов, вызов инструмента и чтение страницы.", "selftest.json", 5 * H, { profile: "openrouter", action: mods }),
       U("model.zai", "Z.ai (GLM)", "ok", "4 из 4 проверок", "Суточная самопроверка прошла: правила проекта, список инструментов, вызов инструмента и чтение страницы.", "selftest.json", 5 * H, { profile: "zai", action: mods }),
       U("model.deepseek", "DeepSeek", "bad", "нет денег", "Поставщик ответил, что на счёте нет денег: пульт не предлагает его, пока не пополните.", "state.json · no_balance", 40 * M, { profile: "deepseek", action: mods })],
     finance: [...lim, U("deadlines", "Сроки оплат по реестру", "warn", "просрочено 0 · скоро 1", "Домен shop.example — кончается через 3 дн.; Касса онлайн — кончается через 40 дн.", "сроки.md", 5)],
@@ -410,7 +411,7 @@ async function demoOverview(path) {
     ev(30 * H, "recovered", "Сайт магазина снова отвечает", "проверка адреса раз в 5 мин")].filter((e) => fstate !== "missing" || e.origin === "pult");
   const waiting = demoTaskList().filter((x) => x.status === "waiting").map((x) => ({ kind: "task", task: x.id, title: x.title, why: x.next || x.question || "", task_kind: x.kind, source: "tasks" }));
   const decisions = [...(fstate === "missing" ? [] : [{ kind: "file", title: "Продлить хостинг сайта", why: "Кончается через 2 дня, автоплатёж выключен.", action: "Оплатить", url: "https://example.com/billing", source: "status.json", ...(fstate === "stale" ? { stale: age } : {}) }]),
-    { kind: "deadline", title: "Продлить: Домен shop.example", why: "кончается через 3 дн.", source: "сроки.md", level: "warn" }, ...waiting];
+    { kind: "deadline", title: "Срок: Домен shop.example", why: "кончается через 3 дн. · 990 ₽", url: "https://example.com/domains", action: "Продлить", source: "сроки.md", level: "warn" }, ...waiting];
   const wk = await demoSpend("/api/spend?period=7d");
   return { now, lang: LANG, counts, worst: worst(counts), sections, events, decisions, decisions_total: decisions.length, limits: lim,
     file: { state: fstate, name: "status.json", generated_at: fstate === "missing" ? null : now - age * M, age_min: fstate === "missing" ? null : age, host: "demo", error: null },

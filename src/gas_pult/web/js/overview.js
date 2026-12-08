@@ -59,7 +59,7 @@ body.split .ov-bg { left: var(--side); } html.popwin .ov-bg { left: 0; }
 .ov .m { display: block; color: var(--text-muted); font-size: calc(13px * var(--fz, 1)); }
 .ov .pv { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
 .ov .go { flex: none; width: auto; min-height: 36px; margin: 0; padding: 0 12px; } .ov a.btn { text-decoration: none; }
-.ov .empty { margin: 2px 0; color: var(--text-muted); }
+.ov .empty { margin: 2px 0; padding: 4px 0; color: var(--text-muted); text-align: left; }
 .ov .more { display: inline-flex; align-items: center; min-height: 36px; margin: 4px 8px 0 0; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: var(--bg-subtle); color: var(--text-primary); font: inherit; font-size: calc(14px * var(--fz, 1)); cursor: pointer; }
 .ov-it { border-top: 1px solid var(--border-subtle); } .ov-it:first-child { border-top: 0; }
 .ov-ir { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; column-gap: 10px; align-items: baseline; width: 100%; min-height: 48px; margin: 0; padding: 8px 2px;
@@ -250,7 +250,7 @@ function decBlock() {
   const total = (D.decisions_total || 0) - ((D.decisions || []).length - xs.length);
   const all = S.more.has("dec"), shown = all ? xs : xs.slice(0, TOP);
   const row = (d) => {
-    const lv = d.kind === "deadline" ? d.level : d.kind === "file" ? "warn" : "unknown";
+    const lv = d.level || (d.kind === "file" ? "warn" : "unknown");
     const btn = d.kind === "task" ? `<button class="btn ghost go" type="button" data-a="task" data-t="${esc(d.task)}">${esc(t("btn.open"))}</button>`
       : d.url ? `<a class="btn ghost go" href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.action || t("btn.open"))}</a>` : "";
     return `<li class="r">${d.kind === "task" ? `<i class="ov-dot" style="background:var(--status-approval)" aria-hidden="true"></i>` : dot(lv)}

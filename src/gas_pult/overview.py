@@ -13,7 +13,8 @@
 - **Пульт**: отметки жизни ``heartbeat-bot`` / ``heartbeat-web`` (``alerts.beat``), самопроверка поставщиков
   (``selftest.json``) и отметки «нет денег» (``balance``), подключения — ``connhealth.json`` (проверка вызовом) и
   ``connwatch_state.json`` (рукопожатие), лимиты подписки (``ctxsnap``) и расхода (``usage``), реестр сроков
-  (``deadlines``), расход (``spend`` и итог дня из журналов), запасные переключения (``fallback_log`` в state.json),
+  (``subscriptions.registry``) и доступ Claude Code к подписке (``subscriptions.claude_access``), расход (``spend`` и
+  итог дня из журналов), запасные переключения (``fallback_log`` в state.json),
   события подключений и ошибки панели (``chat-events.jsonl``), задачи «ждут вас» (``tasks``).
 
 Честность: «работает» — только со временем проверки. Статус не из списка, нет времени проверки или проверка старше
@@ -45,7 +46,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from gas_pult import balance, ctxsnap, deadlines, humanize, models, selftest, spend, store, usage
+from gas_pult import balance, ctxsnap, humanize, models, selftest, spend, store, subscriptions, usage
 from gas_pult.alerts import route as api_route
 from gas_pult.secrets_guard import redact
 
@@ -425,8 +426,9 @@ def limit_items(state: dict, cost: dict | None, now: float, t, lim: dict | None 
 
 
 def registry(files: list[str], now: float, t) -> tuple[dict | None, list[dict]]:
-    """Реестр сроков (``deadlines``, тот же, что у «Сегодня»): один пункт-сводка и решения «Продлить …» для
-    просроченного и того, что кончается в ближайшие три дня."""
+    """Реестр сроков — тот же, что у «Подписок и лимитов» (``subscriptions.registry``, #607; пути —
+    ``subscriptions.paths``): один пункт-сводка и решения «Срок: …» (кнопка «Продлить», как в «Расходе», — если в
+    колонке «Где» есть ссылка) для просроченного и того, что кончается в ближайшие три дня."""
     paths = [Path(os.path.expanduser(f)) for f in files if f]
     if not paths:
         return None, []
@@ -435,20 +437,43 @@ def registry(files: list[str], now: float, t) -> tuple[dict | None, list[dict]]:
     if not have:
         return mk("deadlines", t("ov.dl.title"), "unknown", detail=t("ov.dl.nofile"), source=names,
                   note={"code": "no_file"}), []
-    rows = deadlines.items([str(p) for p in have], datetime.fromtimestamp(now).date())
+    today = datetime.fromtimestamp(now).date()
+    rows = sorted((r for p in have for r in subscriptions.registry(str(p), today)),
+                  key=lambda r: (r["days"] is None, r["days"] if r["days"] is not None else 0))
     if not rows or all(r["days"] is None for r in rows):   # таблицы сроков нет или ни одной даты — не проверить
         return mk("deadlines", t("ov.dl.title"), "unknown", detail=t("ov.dl.nodates"), source=names,
                   note={"code": "no_dates"}), []
-    over = [r for r in rows if r["level"] == "over"]
-    soon = [r for r in rows if r["level"] in ("d1", "d3")]
-    st = "bad" if over or any(r["level"] == "d1" for r in soon) else "warn" if soon else "ok"
+    soon = [r for r in rows if r["level"] in ("bad", "warn")]    # просрочено, сегодня-завтра, до трёх дней
+    over = [r for r in soon if r["days"] < 0]
+    st = "bad" if any(r["level"] == "bad" for r in soon) else "warn" if soon else "ok"
     near = [r for r in rows if r["days"] is not None][:3]
-    detail = "; ".join(f"{r['what']} — {due_text(r['days'], t)}" for r in near) or t("ov.dl.none")
-    summary = mk("deadlines", t("ov.dl.title"), st, value=t("ov.dl.v", over=len(over), soon=len(soon)), detail=detail,
-                 source=names, checked_at=now)
-    decs = [{"kind": "deadline", "title": t("ov.dec.renew", what=text(r["what"], 120)), "why": due_text(r["days"], t),
-             "source": names, "level": "bad" if r["level"] in ("over", "d1") else "warn"} for r in [*over, *soon]]
+    detail = "; ".join(f"{r['name']} — {due_text(r['days'], t)}" for r in near)
+    summary = mk("deadlines", t("ov.dl.title"), st, value=t("ov.dl.v", over=len(over), soon=len(soon) - len(over)),
+                 detail=detail, source=names, checked_at=now)
+    decs = [{"kind": "deadline", "title": t("ov.dec.due", what=text(r["name"], 120)),
+             "why": due_text(r["days"], t) + (f" · {r['amount']}" if r.get("amount") else ""),
+             "url": (u := link(r.get("url"))), "action": t("ov.act.renew") if u else "", "source": names,
+             "level": r["level"]} for r in soon]
     return summary, decs
+
+
+def access_item(now: float, t) -> tuple[dict, list[dict]]:
+    """Доступ Claude Code к подписке (``subscriptions.claude_access``, #607): в журналах ошибка «не оплачена» новее
+    последнего ответа модели — не работает, и решение «Оплатить»; ответы есть — работает; ответов нет — не проверено."""
+    acc = subscriptions.claude_access(now=now)
+    base = {"source": "~/.claude/projects", "profile": "claude"}
+    if acc.get("state") == "closed":
+        url = link(acc.get("url"))
+        act = {"text": t("ov.act.pay"), "url": url} if url else None
+        return (mk("claude.access", t("ov.it.access"), "bad", value=t("ov.acc.v.closed"), detail=t("ov.acc.closed"),
+                   checked_at=stamp(acc.get("at"), now), action=act, **base),
+                [{"kind": "sub", "title": t("ov.dec.pay"), "why": t("ov.acc.closed"), "url": url,
+                  "action": t("ov.act.pay"), "source": base["source"], "level": "bad"}])
+    if acc.get("state") == "ok":
+        return mk("claude.access", t("ov.it.access"), "ok", value=t("ov.acc.v.ok"), detail=t("ov.acc.ok"),
+                  checked_at=now, **base), []
+    return mk("claude.access", t("ov.it.access"), "unknown", detail=t("ov.acc.unknown"), note={"code": "no_replies"},
+              **base), []
 
 
 def due_text(days: int | None, t) -> str:
@@ -618,6 +643,8 @@ def hints(it: dict, registries: tuple) -> tuple | None:
         return ("ctxsnap", "claude-ctx"), ("five", "5h", "5 ч", "пят")
     if iid == "deadlines":
         return registries, ()
+    if iid == "claude.access":
+        return ("журнал", "claude/projects", "claude_access"), ("access", "доступ", "подписк")
     if iid.startswith("conn."):
         return ("connhealth", "connwatch"), (iid.partition(":")[2].lower(),)
     if iid in ("errors.server", "errors.js"):
@@ -651,17 +678,18 @@ def build(cfg, state: dict, tasks: list[dict], cost: dict | None = None, *, lang
     data = Path(cfg.data)
     f = read_status(path(cfg), now)
     files = [x for sec in f["sections"] for x in sec["items"]] if f["state"] == "ok" else []
-    regs = tuple(Path(os.path.expanduser(x)).name.lower() for x in getattr(cfg, "deadlines", []) or [] if x)
+    reg_files = subscriptions.paths(cfg)                    # реестр сроков — один на «Сегодня», «Расход» и «Обзор»
+    regs = tuple(Path(os.path.expanduser(x)).name.lower() for x in reg_files if x)
     fail = lambda iid, key: lambda e: [mk(iid, t(key), "unknown", detail=t("ov.src.fail", err=type(e).__name__),   # noqa: E731
                                           note={"code": "read"})]
     rows, since = safe(tail_events, (None, None), data / "chat-events.jsonl")
-    dl_item, dl_decs = safe(registry, lambda e: (fail("deadlines", "ov.dl.title")(e)[0], []),
-                            list(getattr(cfg, "deadlines", []) or []), now, t)
+    dl_item, dl_decs = safe(registry, lambda e: (fail("deadlines", "ov.dl.title")(e)[0], []), reg_files, now, t)
+    acc_item, acc_decs = safe(access_item, lambda e: (fail("claude.access", "ov.it.access")(e)[0], []), now, t)
     limits = safe(limit_items, [], state, cost, now, t)   # полосы «Ближайшие лимиты» — всегда, в сводку — без дублей
     mine = {
         "infra": [x for x in (collector_item(f, t), beat_item(data, "bot", t("ov.it.bot"), now, t),
                               beat_item(data, "web", t("ov.it.web"), now, t)) if x],
-        "models": safe(model_items, fail("models", "ov.sec.models"), data, state, now, t),
+        "models": [acc_item, *safe(model_items, fail("models", "ov.sec.models"), data, state, now, t)],
         "finance": [*limits, *([dl_item] if dl_item else [])],
         "incidents": safe(error_items, fail("errors", "ov.err.server"), rows, since, now, t,
                           (data / "chat-events.jsonl").exists()),
@@ -671,6 +699,8 @@ def build(cfg, state: dict, tasks: list[dict], cost: dict | None = None, *, lang
         mine[sid] = [x for x in xs if not ((h := hints(x, regs)) and twin(files, *h))]
     if dl_item and dl_item not in mine["finance"]:
         dl_decs = []                                       # реестр показывает сборщик — и решения по срокам его
+    if acc_item not in mine["models"]:
+        acc_decs = []                                      # доступ Claude показывает сборщик — и решение его
     by: dict[str, dict] = {}
     for s in f["sections"]:
         if s["id"] in by:
@@ -697,11 +727,12 @@ def build(cfg, state: dict, tasks: list[dict], cost: dict | None = None, *, lang
     events = sorted([*f["events"], *safe(pult_events, [], rows, state, now, t)], key=lambda e: -e["at"])
     events = [e for e in events if now - e["at"] <= RECENT][: MAX["events"]]
     waiting = task_decisions(tasks)
-    decisions = [*f["decisions"], *sorted(dl_decs, key=lambda d: d["level"] != "bad"), *waiting[: MAX["tasks"]]]
+    dl_decs = sorted(dl_decs, key=lambda d: d["level"] != "bad")
+    decisions = [*acc_decs, *f["decisions"], *dl_decs, *waiting[: MAX["tasks"]]]
     return {"now": now, "lang": lang, "counts": total, "worst": worst(total),
             "file": {k: f[k] for k in ("state", "name", "generated_at", "age_min", "host", "error")},
             "sections": sections, "events": events, "decisions": decisions,
-            "decisions_total": len(f["decisions"]) + len(dl_decs) + len(waiting),
+            "decisions_total": len(acc_decs) + len(f["decisions"]) + len(dl_decs) + len(waiting),
             "spend": safe(spend_block, {"today": None, "week": {"total": 0, "days": [], "updated": None,
                                                                  "missing": 7}}, cost, now), "limits": limits}
 
