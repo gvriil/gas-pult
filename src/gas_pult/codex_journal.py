@@ -371,15 +371,23 @@ def models(base: Path | None = None) -> list[str]:
             and (m.get("slug") or m.get("id"))]
 
 
-def login_state(binary: str, run=None) -> str:
-    """«Вход: по подписке ChatGPT» — по ``codex login status`` (одна строка, без ключей); пусто — не вошли или нет
-    Codex. Файл входа пульт не открывает."""
+def login_check(binary: str, run=None) -> tuple[bool | None, str]:
+    """``codex login status``: (вошли ли, первая строка ответа без ключей). True — вошли; False — Codex ответил
+    «не вошли» (код не 0); None — проверить не удалось (нет программы, не запустилась, не ответила за 10 с). Файл
+    входа пульт не открывает."""
     import subprocess
     if not binary:
-        return ""
+        return None, ""
     try:
         out = (run or subprocess.run)([binary, "login", "status"], capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
-        return ""
+        return None, ""
     line = (out.stdout or out.stderr or "").strip().splitlines()[:1]
-    return line[0][:120] if line and out.returncode == 0 else ""
+    return out.returncode == 0, line[0][:120] if line else ""
+
+
+def login_state(binary: str, run=None) -> str:
+    """«Вход: по подписке ChatGPT» — по ``codex login status`` (одна строка, без ключей); пусто — не вошли или нет
+    Codex."""
+    ok, line = login_check(binary, run)
+    return line if ok else ""

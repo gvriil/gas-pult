@@ -11,6 +11,8 @@
 from gas_pult import (
     balance,
     codex_journal,
+    executors,
+    focus,
     funnel,
     harness,
     logins,
@@ -216,6 +218,23 @@ def codex_info(self, q: dict):
             "models": [{"id": m, "hidden": m in hidden} for m in codex_journal.models()]}
 
 
+def executors_get(self, q: dict):
+    """GET /api/executors — единый реестр: исполнители, поставщики моделей и «Авто»; статус, причина, как включить"""
+    panel = self.panel
+    kind, role, _ = self.who()
+    tu = self.terms_uid()
+    rec = (self.focused or {}) if kind == "focus" else {}
+    # тестировщик и фокус-ссылка на окно пространства: модель задаёт пространство — пусто, как profiles в /api/meta и
+    # focus_meta (демо-ссылке путь закрыт ещё в DEMO_GET — проверка здесь на случай, если его туда добавят)
+    if panel.space_info(tu) or rec.get("space") or focus.Focus.is_demo(rec):
+        return {"executors": [], "providers": [], "auto": None, "statuses": list(executors.STATUSES),
+                "checked_at": None, "ttl": executors.TTL, "policy": {"file": False, "classes": list(executors.CLASSES)}}
+    owner = role == "owner" and kind != "focus"     # фокус-ссылка — права выпустившего, но не его вход и ключи
+    st = {**panel.setup_status(q.get("fresh") == "1"), "at": panel._setup[0]} if owner else None
+    return executors.registry(state=panel.pult.state(), countries=panel.countries(tu), owner=owner, setup_st=st,
+                              data=panel.cfg.data, names=list(panel.cfg.models))
+
+
 def codex_model(self, b: dict):
     """POST /api/codex/model — убрать или вернуть модель Codex: только флаг, ничего не удаляется (правило 25.11)"""
     panel = self.panel
@@ -227,8 +246,9 @@ def codex_model(self, b: dict):
     return {"ok": True}
 
 
-GET = {"/api/codex": codex_info, "/api/setup/status": setup_status, "/api/openrouter/info": openrouter_info,
-       "/api/openrouter/models": openrouter_models, "/api/fallback": fallback_get, SELFTEST: selftest_get,
+GET = {"/api/codex": codex_info, "/api/executors": executors_get, "/api/setup/status": setup_status,
+       "/api/openrouter/info": openrouter_info, "/api/openrouter/models": openrouter_models,
+       "/api/fallback": fallback_get, SELFTEST: selftest_get,
        "/api/cost/limits": cost_limits, "/api/spend": spend_get, "/api/providers": providers_get,
        "/api/funnel": funnel_get, "/api/subscriptions": subscriptions_get}
 POST = {"/api/codex/model": codex_model,

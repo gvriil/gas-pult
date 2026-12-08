@@ -471,6 +471,11 @@ DESCR: dict[str, str | tuple[str, str, str]] = {
     "/api/tty/key": "Живой терминал: клавиша",
     "/api/tty/size": "Живой терминал: размер окна",
     "/api/codex": "«Поставщики» → «OpenAI (Codex)»: установлен ли, вход по подписке, модели и убранные",
+    "/api/executors": "Единый реестр (GAS-79): исполнители задачи и поставщики моделей со статусом (available, "
+                      "not_connected, needs_auth, limit_exhausted, temporarily_unavailable, connection_error, "
+                      "blocked_by_policy, unknown), причиной, действием для восстановления, источником и временем "
+                      "проверки; «Авто» — первый доступный по «Запасным». Владельцу — всё, остальным — без входа, "
+                      "ключей и Codex; ?fresh=1 — вход Claude Code проверить заново",
     "/api/codex/model": "Убрать или вернуть модель Codex — только флаг",
     "/api/shell/open": "«Терминал» рядом с «Ubuntu»: окно ubuntu-shell",
     "/api/shell/list": "Вкладки терминала: окна ubuntu-shell*, занята ли, скрыта ли",

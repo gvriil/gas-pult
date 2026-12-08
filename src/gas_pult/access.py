@@ -182,6 +182,12 @@ FOCUS_NO_W = {"/api/meta", "/api/sessions", "/api/upload", "/api/stt", "/api/log
               "/api/mcp/connected", "/api/uses", "/api/focus/device"}   # без окна в запросе
 FOCUS_NO_W |= set(STT_JOB) | {"/api/tts/about", "/api/starters", "/api/media"}
 FOCUS_GET |= {"/api/media"}           # картинки в переписке по фокус-ссылке (papasan 19.11): только папки ссылки
+# Единый реестр исполнителей и поставщиков (GAS-79): права как у /api/meta — любому вошедшему, без владельческого
+# (вход, ключи, Codex) не владельцу; фокус-ссылке — как участнику; тестировщику пространства — пустые списки.
+EXECUTORS = "/api/executors"
+FOCUS_GET |= {EXECUTORS}
+FOCUS_NO_W |= {EXECUTORS}
+SPACE_OK |= {EXECUTORS}
 # Демо-ссылка (``mode: "demo"``, focus.py): показ клиенту на нескольких устройствах — смотреть сессии (переписка,
 # экран, статус, «Прослушать») и отвечать на вопрос Claude кнопками (/api/select, /api/key — стрелки и Enter, только
 # когда на экране вопрос: ``Panel.demo_answer``). Нет: текста, файлов, голоса, модели, усилий, перезапуска,
