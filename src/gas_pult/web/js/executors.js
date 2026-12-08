@@ -6,8 +6,9 @@
 // и источников. Часть по требованию (#191): вместо прежнего списка pickProfile в ядре; тот же вызов go(профиль).
 
 const STYLE = `
-.sheet.xpick { width: min(480px, 100%); }
-.xp-body { padding: 0 8px; }
+.sheet.xpick { width: min(480px, 100%); display: flex; flex-direction: column; overflow: hidden; }
+.xpick > h3, .xpick > .xp-foot, .xpick > .cancel { flex: none; }
+.xp-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 8px; }
 .xp-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .xp-col { display: grid; gap: 2px; align-content: start; min-width: 0; }
 .xp-h { margin: 12px 8px 4px; font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
@@ -33,12 +34,14 @@ const STYLE = `
   font-size: calc(14px * var(--fz, 1)); }
 .xp-how p { margin: 0 0 8px; } .xp-how p:last-child { margin-bottom: 0; }
 .xp-how code { display: block; margin: 0 0 8px; padding: 6px 8px; border-radius: 6px; background: var(--bg-surface); font-size: calc(13px * var(--fz, 1)); overflow-wrap: anywhere; }
-.xpick .xp-how .btn, .xp-how1 .btn { width: auto; margin: 0; min-height: 40px; }
+.sheet .xp-how .btn.ghost { justify-content: center; width: auto; margin: 0; min-height: 40px; padding: 8px 14px; background: transparent;
+  color: var(--accent-primary); border: 1px solid var(--border-subtle); border-radius: var(--radius-pill); font-size: calc(15px * var(--fz, 1)); }
 .xp-src { color: var(--text-muted); font-size: calc(12px * var(--fz, 1)); }
 .xp-info { padding: 8px 10px; color: var(--text-secondary); font-size: calc(14px * var(--fz, 1)); }
-.xp-foot { position: sticky; bottom: -8px; z-index: 1; padding: 10px 14px 10px; background: var(--bg-surface); border-top: 1px solid var(--border-subtle); margin-top: 8px; }
-.xpick .xp-foot .btn { width: 100%; margin: 0; min-height: 48px; }
-.xpick .xp-foot .btn:disabled { opacity: .55; }
+.xp-foot { padding: 10px 14px 4px; background: var(--bg-surface); border-top: 1px solid var(--border-subtle); }
+.xpick .xp-foot .btn { justify-content: center; text-align: center; width: 100%; margin: 0; min-height: 48px; padding: 12px 18px; font-weight: 600;
+  background: var(--accent-primary); color: var(--on-accent); border-radius: var(--radius-pill); }
+.xpick .xp-foot .btn:disabled { opacity: .5; cursor: default; }
 .xpick .xp-it:focus-visible, .xpick .xp-auto:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 @media (hover: hover) { .xpick .xp-it:hover, .xpick .xp-auto:hover { background: var(--bg-subtle); } .xpick .xp-it.on:hover, .xpick .xp-auto.on:hover { background: var(--accent-soft); } }
 @media (min-width: 900px) {
@@ -157,7 +160,7 @@ export async function pick(go, exclude, opt) {
   const name = () => {
     const ex = exOf(sel.ex), pr = prOf(sel.pr), m = (pr?.models || []).find((x) => x.id === sel.model);
     if (sel.auto) return T("ex.auto.short") + " · " + (auto?.title || "");
-    return sel.ex !== "claude" ? ex?.title || sel.ex : [full ? ex?.title : "", pr?.title, full && m ? m.name : ""].filter(Boolean).join(" · ");
+    return sel.ex !== "claude" ? ex?.title || sel.ex : [pr?.title, full && m ? m.name : ""].filter(Boolean).join(" · ");   // исполнитель — Claude Code
   };
   const fresh = () => sw && (sel.auto ? agentWin : sel.ex !== curEx);   // другой исполнитель — только новым чатом
   const can = () => {
@@ -169,7 +172,7 @@ export async function pick(go, exclude, opt) {
     const ex = exOf(sel.ex), claude = sel.ex === "claude";
     const cols = [col("ex.executor", execs.map((x) => row(x, !sel.auto && x.id === sel.ex, exNote(x))).join("")),
       col("ex.provider", claude ? provs.map((x) => row(x, !sel.auto && x.id === sel.pr, prNote(x))).join("") : own(ex))];
-    if (full && !sw) cols.push(col("ex.model", claude ? modelRows(prOf(sel.pr)) : ownModels(ex)));
+    if (full && !sw) cols.push(col("ex.model", sel.auto ? info(T("ex.model.auto")) : claude ? modelRows(prOf(sel.pr)) : ownModels(ex)));
     body.innerHTML = autoRow() + `<div class="xp-cols" style="--xp-n:${cols.length}">${cols.join("")}</div>`;
     ok.textContent = fresh() ? T("ex.pick.new", { name: name() }) : T("ex.pick") + ": " + name(); ok.disabled = !can();
   };

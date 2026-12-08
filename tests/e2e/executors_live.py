@@ -291,6 +291,7 @@ def main_case(br, base, ready, case, shots, errs):
     for t in ("Codex", "Google Antigravity", "NVIDIA", "Доступен", "Не подключён"):
         assert t in box, f"(д) {tag}: нет «{t}» в «Подключениях»"
     pg.locator("#modelsBox").scroll_into_view_if_needed()
+    pg.evaluate("document.querySelectorAll('.toast').forEach((x) => x.remove())")   # снимок — без плашки прошлого шага
     shot("6-connections")
     pg.click("#modelsBox [data-ex='executor:antigravity']")
     pg.wait_for_selector(".sheet .xp-how1", timeout=5000)
