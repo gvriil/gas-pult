@@ -86,6 +86,8 @@ def run(base: str, shots: str = ""):
         ctx, pg = page(1440, "light", "&ov=stale")
         pg.wait_for_selector("#ovSum button", timeout=10000)
         pg.wait_for_timeout(300)
+        pg.click("[data-a=f][data-f=unknown]")                  # плитка «Не проверено» — список этих пунктов
+        pg.wait_for_timeout(300)
         txt = pg.evaluate(TEXT)
         assert "данные сборщика устарели (42 мин)" in txt and "Не проверено (данные устарели, 42 мин)" in txt, txt[:400]
         ctx.close()

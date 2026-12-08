@@ -382,7 +382,11 @@ function footBlock() {
 // ---------- отрисовка: блок меняется, только если изменился его текст ----------
 function put(bg, id, html) {
   const el = bg.querySelector("#" + id);
-  if (el && el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; el.hidden = !html; }
+  if (!el || el.dataset.h === html) return;
+  const a = document.activeElement, keep = el.contains(a) && a.dataset?.a ? `[data-a="${a.dataset.a}"]` + ["k", "s", "f", "m", "w", "t", "g", "i"]
+    .filter((x) => a.dataset[x] != null).map((x) => `[data-${x}="${CSS.escape(a.dataset[x])}"]`).join("") : "";
+  el.dataset.h = html; el.innerHTML = html; el.hidden = !html;
+  if (keep) el.querySelector(keep)?.focus({ preventScroll: true });   // перерисовка не сбрасывает фокус клавиатуры
 }
 function paint(bg) {
   if (!bg?.isConnected) return stop(bg);
@@ -430,7 +434,7 @@ function openTask(id) {
   run(async (w) => { await w.part("tasks"); const x = (await w.tasksLoad()).find((y) => y.id === id); return x ? w.taskSheet(x) : w.toast(t("gone"), 3500); });
 }
 
-function stop(bg) { (bg?._timers || []).forEach((x) => clearInterval(x)); if (bg) bg._timers = []; }
+function stop(bg) { (bg?._timers || []).forEach((x) => clearInterval(x)); if (bg) { bg._timers = []; bg._off?.(); } }
 export function close() {
   const bg = document.querySelector(".ov-bg"); if (!bg) return;
   const inside = bg.contains(document.activeElement);
@@ -458,7 +462,9 @@ export async function open() {
       <section class="ov-card" id="ovSpend"></section><section class="ov-card" id="ovRec"></section></div>
     <section class="ov-card" id="ovDeps"></section>
     <section id="ovSecs"></section><section class="ov-card" id="ovEv"></section><footer class="ov-foot" id="ovFoot"></footer></div>`;
-  bg.addEventListener("keydown", (e) => { if (e.key === "Escape" && !POP_KIND) close(); });
+  const onKey = (e) => { if (e.key === "Escape" && !POP_KIND && !document.querySelector(".sheet-bg") && bg.isConnected) close(); };
+  document.addEventListener("keydown", onKey);                     // Esc — где бы ни был фокус
+  bg._off = () => document.removeEventListener("keydown", onKey);
   bg.addEventListener("pointermove", (e) => hover(bg, e));
   bg.addEventListener("focusin", (e) => hover(bg, e));
   bg.addEventListener("click", (e) => click(bg, e));
