@@ -140,7 +140,7 @@ def test_pi_launch_and_env_sid(monkeypatch, tmp_path):
     cmd = pi.launch(sid)
     assert cmd.startswith(f"env GAS_PULT_SID={sid} {fake} --provider deepseek --model deepseek-v4-pro")
     assert cmd.endswith(f" --session-id {sid}") and pi.launch(sid, resume=True).endswith(f" --session-id {sid}")
-    for name in ("opencode", "hermes", "codex"):            # на этой проверке — только Pi
+    for name in ("opencode", "hermes", "codex", "antigravity"):            # на этой проверке — только Pi
         monkeypatch.setattr(harness.HARNESSES[name], "binary", lambda: "")
     assert harness.available() == [{"id": "pi", "title": "Pi", "model": "deepseek/deepseek-v4-pro"}]
     p = subprocess.Popen([sys.executable, "-c", "import time; print('ok', flush=True); time.sleep(5)"],

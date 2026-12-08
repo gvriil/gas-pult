@@ -356,7 +356,8 @@ def meta(self, q: dict):
     cinfo = panel.country_info(tu)
     m = panel.meta(tu)
     if "agents" in m and (role != "owner" or kind == "focus"):   # Codex — подписка владельца (30.11): другим — нет
-        m = {**m, "agents": [a for a in m.get("agents") or [] if not a.get("owner_only")]}
+        m = {**m, "agents": [a for a in m.get("agents") or [] if not a.get("owner_only")
+                             and not (kind == "focus" and a.get("no_guest"))]}   # Antigravity: по ссылке нет
     return {**m, "via": kind, "role": role, "uid": uid, "build": build,
             "whatsnew": whatsnew[:1], "prefs": panel.prefs(tu, role), "ui": panel.ui(tu, role),
             "terms": {"version": terms.VERSION, "accepted": panel.people.accepted(tu)},

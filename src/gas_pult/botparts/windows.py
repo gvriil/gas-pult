@@ -23,6 +23,7 @@ from pathlib import Path
 from gas_pult import (
     activity,
     ago,
+    agy_journal,
     chatlog,
     country,
     ctxsnap,
@@ -373,8 +374,9 @@ class WindowsPart:
     def activity(self, w: dict, screen: dict | None = None) -> dict:
         """Статус окна: журнал (последний ход), запись об отправке и экран (``screen``; нет — читаем сами)."""
         h = harness.of(w)
-        if h.name in harness.JOURNAL_ONLY:               # Pi, OpenCode, Hermes: статус хода — по их журналу
-            j = h.status(h.journal(w["path"], sid=w.get("sid") or ""))
+        if h.name in harness.JOURNAL_ONLY:               # Pi, OpenCode, Hermes, Codex, Antigravity: статус из журнала
+            home = self.home_of(w) if getattr(h, "PER_USER", False) else None      # свой вход — своя папка журнала
+            j = h.status(h.journal(w["path"], home=home, sid=w.get("sid") or ""))
         else:
             j = self.acts.status(w["path"], self.home_of(w), w.get("sid") or "", harness.of(w))
         scr = screen if screen is not None else self.screen_state(w["id"])
@@ -382,7 +384,24 @@ class WindowsPart:
         if rec and rec.get("unsent_at") and not self.still_unsent(w["id"]):   # отправили руками или стёрли
             self.sends.taken(w["id"])
             rec = None
-        return activity.combine(j, rec, scr, sends=self.sends, wid=w["id"])
+        st = activity.combine(j, rec, scr, sends=self.sends, wid=w["id"])
+        return self.agy_note(w, st, j) if h.name == "antigravity" else st
+
+    def agy_note(self, w: dict, st: dict, j: dict) -> dict:
+        """Antigravity: «нужен вход», «квота кончилась» — по экрану; «нужно разрешение» — по журналу (в этом ходе
+        отклонили действие). Строка со следующим шагом, не «ошибка движка» (``agy_journal.issue``)."""
+        if st.get("phase") in ("waiting", "done", "idle", "failed", "stuck") or not st.get("phase"):
+            try:
+                hint = agy_journal.screen_hint("\n".join(self.tmux.screen(w["id"], 30)))
+            except (OSError, RuntimeError, subprocess.SubprocessError):
+                hint = {}
+            if hint:
+                return {**st, "phase": "failed", "text": f"{hint['line']}. {hint['action']}", "action": "screen",
+                        "issue": hint["kind"]}
+        if st.get("phase") in ("done", "idle") and j.get("denied"):
+            hint = agy_journal.issue("permission", ", ".join(j["denied"]))
+            return {**st, "text": f"{hint['line']}. {hint['action']}", "issue": "permission"}
+        return st
 
     def still_unsent(self, wid: str) -> bool:
         """В поле ввода окна всё ещё текст из журнала доставок (за 6 ч)?"""

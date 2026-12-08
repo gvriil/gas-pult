@@ -1,0 +1,24 @@
+
+────────────────────────────────────────────────────────────
+> Reply with exactly one word: PONG. Do not use tools.
+
+  PONG
+
+────────────────────────────────────────────────────────────
+> Create a new file notes.txt in this folder with the single line hello, then
+  reply with one short sentence.
+
+● Edited 1 file (notes.txt) (ctrl+o to expand)
+
+Create file
+────────────────────────────────────────────────────────────────────────────────
+
+/work/proj/notes.tx
+  1  +  hello
+
+Allow creation of this file?
+> 1. Yes, allow creation
+  2. No, deny creation
+
+  ↑/↓ Navigate · f full diff
+esc to cancel                                            Gemini 4 Hydrogen · low

@@ -64,10 +64,10 @@ class ProjectsPart:
         return self._proj[1]
 
     def pi_row(self, w: dict, sid: str) -> dict:
-        """Окно Pi: статус хода, модель «поставщик/модель», свободный контекст и расход — из журнала Pi (не из строки
-        статуса Claude Code и не лимиты подписки Claude)."""
+        """Окно Pi/OpenCode/Hermes/Codex/Antigravity: статус хода, модель и контекст — из журнала агента."""
         h = harness.of(w)
-        f = h.journal(w["path"], sid=sid)
+        home = self.pult.home_of(w) if getattr(h, "PER_USER", False) else None      # Antigravity: свой вход у каждого
+        f = h.journal(w["path"], home=home, sid=sid)
         st, u = h.status(f), h.usage(f)
         busy = st["phase"] in ("started", "working", "thinking")
         return {"status": "busy" if busy else "idle", "usage": u,
@@ -179,6 +179,8 @@ class ProjectsPart:
         profile = profile or p.get("profile") or ""
         if guest and getattr(harness.HARNESSES.get(profile), "OWNER_ONLY", False):   # Codex по ссылке (30.11)
             raise ValueError("этот агент — только у владельца пульта")
+        if guest and getattr(harness.HARNESSES.get(profile), "NO_GUEST", False):     # Antigravity: свой вход Google
+            raise ValueError("этот агент работает под своим входом Google — по ссылке он недоступен")
         if uid is not None:
             self.check(profile, uid)
         out = self.open_in(path, profile, person, uid, model=router.valid_model(model) or p.get("model") or "",

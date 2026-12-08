@@ -4170,7 +4170,7 @@ function pickProfile(go, exclude) {
   if (!exclude && ready.length + agents.length < 2 && profileOf("claude")?.allowed !== false) return go("claude");
   helpSheet("sheet.pick-model");
   sheet(exclude ? "Перезапустить с поставщиком" : "В какой модели работать?", [
-    ...agents.map((a) => ({ label: a.title + " — другой агент", icon: "term", sub: (a.model ? "модель " + a.model.split("/").pop() : "модель — из настроек программы") + " · запасной агент вместо Claude Code", run: () => go(a.id) })),
+    ...agents.map((a) => ({ label: a.title + " — другой агент", icon: "term", sub: (a.note ? a.note : (a.model ? "модель " + a.model.split("/").pop() : "модель — из настроек программы") + " · запасной агент вместо Claude Code"), run: () => go(a.id) })),
     ...ready.map((p) => p.allowed === false ? { label: p.title, icon: "lock", sub: p.denied || DENY, run: () => toast(p.denied || DENY, 4500) }
       : { label: p.title, icon: "chip", sub: p.needs_key ? [p.main, p.about, gapPick(p)].filter(Boolean).join(" · ") : p.about, run: () => go(p.id) }),
     ...(meta.profiles || []).filter((p) => p.needs_key && (!p.key || p.not_ready) && p.allowed !== false).map((p) => ({ label: p.title, icon: "key", sub: p.key ? "нет адреса шлюза — настроить" : "нет ключа — добавить", run: () => profileForm(p) })),
@@ -6807,8 +6807,9 @@ function renderProviders() {
   const rest = (meta?.profiles || []).filter((p) => p.id !== "claude" && !p.key);
   $("mcpForm").innerHTML = `<div class="panel"><p class="note" style="margin-top:0">${esc(T("st.note"))}</p>
       <button class="btn${stData.running ? " quiet" : ""}" id="stRun" ${stData.running ? "disabled" : ""}>${ic(stData.running ? "wait" : "refresh")}${esc(T(stData.running ? "st.running" : "st.run"))}</button></div>
-    ${list.map(stCard).join("")}${meta?.role === "owner" ? '<div id="codexCard"></div>' : ""}${rest.map(stCard).join("")}`;
+    ${list.map(stCard).join("")}${meta?.role === "owner" ? '<div id="codexCard"></div>' : ""}<div id="agyCard"></div>${rest.map(stCard).join("")}`;
   if (meta?.role === "owner") codexCard();
+  agyCard();
   clearTimeout(stTimer);
   if (stData.running) stTimer = setTimeout(async () => {
     if (view !== "mcpForm" || !$("stRun")) return;
@@ -6832,6 +6833,34 @@ async function codexCard() {
     const b = e.target.closest("[data-cx]"); if (!b) return;
     try { await api("/api/codex/model", { id: b.dataset.cx, hidden: b.dataset.off === "1" }); toast(b.dataset.off === "1" ? "Модель убрана — вернуть можно ниже" : "Модель возвращена"); codexCard(); }
     catch (er) { toast(er.message, 4500); }
+  };
+}
+// «Google Antigravity»: исполнитель в окне (agy), не поставщик API. Вход у каждого свой (Google); данные — только открытые
+// (PUBLIC): Google читает запросы и ответы. Проверка agy идёт в фоне на сервере — карточка читает кэш и ждёт недолго.
+let agyTries = 0;
+async function agyCard() {
+  const box = $("agyCard"); if (!box) return;
+  let d; try { d = await api("/api/agy"); } catch (e) { box.innerHTML = ""; return; }
+  if (!d.installed) { box.innerHTML = ""; return; }
+  if ((d.checking || d.state === "unknown" && !d.checked_at) && agyTries++ < 6) setTimeout(() => view === "mcpForm" && agyCard(), 3000);
+  else if (!d.checking) agyTries = 0;
+  const opt = (v, t, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(t)}</option>`;
+  const bad = ["login", "quota", "region"].includes(d.state);
+  const q = d.quota?.summary ? `<div class="meta">${esc(d.quota.summary)}</div>` : "";
+  box.innerHTML = `<div class="card stcard"><div class="row">${mono("Google Antigravity", "google")}<div class="ctext"><div class="name">Google Antigravity${d.version ? " " + esc(d.version) : ""}</div>
+      <div class="meta">${esc(d.line)}</div>${d.state === "ready" ? "" : q}</div></div>
+    ${bad || d.state === "unknown" ? `<div class="result ${bad ? "bad" : ""}">${ic(bad ? "warn" : "wait")}<span>${esc(d.action)}</span></div>` : ""}
+    ${(d.warnings || []).map((w) => `<div class="result bad">${ic("warn")}<span>${esc(w)}</span></div>`).join("")}
+    <p class="note">Новый чат → агент «Antigravity». Вход у каждого свой — в аккаунте Google; люди по фокус-ссылкам Antigravity не видят.</p>
+    <p class="note">${esc(d.data_note)}</p>
+    ${d.state === "ready" || d.state === "quota" ? `<div class="field"><label for="agyModel">Модель для новых чатов</label><select id="agyModel">${opt("", "По умолчанию программы", d.prefs.model)}${(d.models || []).map((m) => opt(m.id, m.title, d.prefs.model)).join("")}</select></div>
+    <div class="field"><label for="agyEffort">Усилие (глубина размышления)</label><select id="agyEffort">${opt("", "По умолчанию модели", d.prefs.effort)}${(d.efforts || []).map((e) => opt(e, e, d.prefs.effort)).join("")}</select></div>
+    <label class="chk" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="agyMcp"${d.prefs.mcp ? " checked" : ""}><span>Передавать Antigravity проверенные интеграции: ${esc((d.mcp_allowed || []).join(", "))} (Диск, почта и календарь Google — никогда)</span></label>` : ""}</div>`;
+  box.onchange = async (e) => {
+    const t = e.target.closest("#agyModel,#agyEffort,#agyMcp"); if (!t) return;
+    const body = t.id === "agyModel" ? { model: t.value } : t.id === "agyEffort" ? { effort: t.value } : { mcp: t.checked };
+    try { await api("/api/agy/prefs", body); toast("Сохранено — подействует на новые и перезапущенные чаты Antigravity"); }
+    catch (er) { toast(er.message, 4500); agyCard(); }
   };
 }
 async function stRun(btn) {

@@ -135,6 +135,96 @@
     }
    }
   },
+  "/api/agy": {
+   "get": {
+    "summary": "«Antigravity»: установлен ли, вход, квота, версия, модели и настройки вошедшего (из кэша)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_agy",
+    "x-access": {
+     "role": "viewer",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "prefs": {},
+          "models": {},
+          "models_checking": {},
+          "efforts": {},
+          "mcp_allowed": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/agy/prefs": {
+   "post": {
+    "summary": "Antigravity: модель, усилие и перенос MCP без Google для новых окон вошедшего",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_agy_prefs",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "model": {},
+         "effort": {},
+         "mcp": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "prefs": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/apitokens": {
    "get": {
     "summary": "Свои токены для 1С и CRM (без значений), условия и группы прав",
