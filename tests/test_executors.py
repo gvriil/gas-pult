@@ -236,7 +236,7 @@ def test_antigravity_with_adapter_uses_its_status(monkeypatch, state, status):
     """Когда адаптер Antigravity (PR #610) в main: состояние — из его кэша, класс данных — его (только открытые)."""
     monkeypatch.setitem(harness.HARNESSES, "antigravity", types.SimpleNamespace(COUNTRY_AS="openrouter"))
     seen = []
-    fake = types.SimpleNamespace(executor_status=lambda binary=None: seen.append(binary) or {
+    fake = types.SimpleNamespace(executor_status=lambda binary=None, model="": seen.append(binary) or {
         "state": state, "line": "Antigravity: " + state, "action": "Войдите: agy" if state == "login" else "",
         "checked_at": NOW - 30, "data_class": "PUBLIC", "data_note": "личный аккаунт Google"})
     monkeypatch.setattr(executors, "_agy", fake)
@@ -252,14 +252,16 @@ def test_antigravity_with_adapter_uses_its_status(monkeypatch, state, status):
 AGY_USAGE = Path(__file__).parent / "fixtures" / "agy" / "usage.json"
 
 
-def agy_run(err="", fraction=None):
-    """``subprocess.run`` вместо настоящего ``agy``: версия и квота (как в tests/test_antigravity.py)."""
+def agy_run(err="", fraction=None, third=None):
+    """``subprocess.run`` вместо настоящего ``agy``: версия и квота (как в tests/test_antigravity.py). ``fraction`` —
+    остаток квоты Gemini (если ``third`` не задан — у всех групп), ``third`` — Claude и GPT."""
     def usage():
         d = json.loads(AGY_USAGE.read_text(encoding="utf-8"))
         if fraction is not None:
-            for g in d["command"]["data"]["groups"]:
+            for i, g in enumerate(d["command"]["data"]["groups"]):
                 for b in g["buckets"]:
-                    b["remaining_fraction"], b["reset_time"] = fraction, "2026-12-14T22:24:02Z"
+                    left = third if (i == 1 and third is not None) else fraction
+                    b["remaining_fraction"], b["reset_time"] = left, "2026-12-14T22:24:02Z"
         return json.dumps(d)
 
     def run(argv, **kw):
@@ -299,10 +301,58 @@ def test_antigravity_registry_takes_status_from_agy_journal(world, tmp_path, mon
         assert x["policy"]["class"] == "PUBLIC" and x["policy"]["source"] == "agy"    # личный Google — открытые данные
         assert x["checked_at"] > 0 and x["usable"] is (status == "available")
         assert bool(x["action"]) is (status != "available")                           # что сделать — текстом адаптера
-        m = by(reg(owner=False), "executors")["antigravity"]
-        assert (m["status"], m["why"]) == ("unknown", "own_login")                    # участнику — его вход
+        assert "antigravity" not in by(reg(owner=False), "executors")                 # участнику — по «да» владельца
+        m = by(reg(owner=False, state={"agy_members": True}), "executors")["antigravity"]
+        assert (m["status"], m["why"]) == ("unknown", "own_login")                    # открыли — его вход, не владельца
+        assert "antigravity" not in by(reg(owner=False, state={"agy_members": True}, guest=True), "executors")
     finally:
         agy_journal.forget_status()
+
+
+def test_antigravity_quota_is_checked_for_the_chosen_model(world, tmp_path, monkeypatch):
+    """Квота — по группе выбранной модели (как карточка ``/api/agy``): Claude и GPT кончились, Gemini есть."""
+    b = tmp_path / "bin" / "agy"
+    b.parent.mkdir()
+    b.write_text("#!/bin/sh\n")
+    b.chmod(0o755)
+    world["antigravity"] = str(b)
+    agy_journal.forget_status()
+    agy_journal._versions.clear()
+    monkeypatch.setattr(executors, "_agy", agy_journal)
+    try:
+        agy_journal.executor_status(binary=str(b), run=agy_run(fraction=1.0, third=0.0), wait=True)
+        assert by(reg(), "executors")["antigravity"]["status"] == "available"        # модель по умолчанию — Gemini
+        mine = {"agy_prefs": {"owner": {"model": "claude-sonnet-5-5-low"}}}
+        x = by(reg(state=mine), "executors")["antigravity"]
+        assert (x["status"], x["why"]) == ("limit_exhausted", "quota")               # у Claude и GPT квоты нет
+        card = agy_journal.executor_status(binary=str(b), model="claude-sonnet-5-5-low")
+        assert x["reason"] == card["line"]                                           # реестр и карточка — одно и то же
+    finally:
+        agy_journal.forget_status()
+
+
+def test_antigravity_hidden_from_members_and_guests_like_meta(world, monkeypatch):
+    """Как ``/api/meta``: участнику — только после «да» владельца (``agy_members``), по фокус-ссылке — никогда."""
+    assert "antigravity" in by(reg(), "executors")                                   # владельцу — всегда
+    assert "antigravity" not in by(reg(owner=False), "executors")
+    assert "antigravity" in by(reg(owner=False, state={"agy_members": True}), "executors")
+    assert "antigravity" not in by(reg(owner=False, state={"agy_members": True}, guest=True), "executors")
+    for n in ("pi", "opencode", "hermes"):                                           # прочие агенты — как раньше
+        assert n in by(reg(owner=False, guest=True), "executors")
+
+
+def test_selftest_failed_checks_without_error_are_not_available(tmp_path):
+    """«Обзор» и экран проверки поставщиков (selftest.public) считают сбой, когда проверки не прошли, хотя текста ошибки
+    нет; реестр не говорит «доступен» там, где «Обзор» — «не работает»."""
+    t = NOW - 3600
+    ok = dict.fromkeys(("memory", "tools", "tool", "webfetch"), True)
+    bad = {**ok, "tool": False}
+    r = reg(tests={"openrouter": {"t": t, "error": "", "checks": ok}, "zai": {"t": t, "error": "", "checks": bad},
+                   "deepseek": {"t": t, "error": ""}}, tmp=tmp_path)           # у DeepSeek checks нет — как прежде
+    pr = by(r)
+    assert pr["openrouter"]["status"] == "available" and pr["openrouter"]["why"] == "selftest_ok"
+    assert (pr["zai"]["status"], pr["zai"]["why"]) == ("connection_error", "check_failed") and not pr["zai"]["usable"]
+    assert pr["deepseek"]["status"] == "available"
 
 
 def test_claude_executor_follows_its_providers(monkeypatch):

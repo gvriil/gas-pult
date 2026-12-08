@@ -232,7 +232,7 @@ def executors_get(self, q: dict):
     owner = role == "owner" and kind != "focus"     # фокус-ссылка — права выпустившего, но не его вход и ключи
     st = {**panel.setup_status(q.get("fresh") == "1"), "at": panel._setup[0]} if owner else None
     return executors.registry(state=panel.pult.state(), countries=panel.countries(tu), owner=owner, setup_st=st,
-                              data=panel.cfg.data, names=list(panel.cfg.models))
+                              data=panel.cfg.data, names=list(panel.cfg.models), guest=kind == "focus")
 
 
 def codex_model(self, b: dict):

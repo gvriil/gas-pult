@@ -182,6 +182,9 @@ def _selftest_status(r: dict | None, now: float, keys_at: float = 0) -> tuple[st
     if not r or not r.get("t") or now - float(r["t"]) > FRESH or float(r["t"]) + 1 < keys_at:   # t — целые секунды
         return None
     if not r.get("error"):
+        ch = r.get("checks")                     # проверки не прошли без текста ошибки — не «доступен» (как в «Обзоре»)
+        if isinstance(ch, dict) and ch and not all(ch.get(c) for c in selftest.CHECKS):
+            return "connection_error", "check_failed", float(r["t"])
         return "available", "selftest_ok", float(r["t"])
     kind = fallback.classify_error(str(r["error"]))
     st = {"auth": ("needs_auth", "bad_key"), "rate": ("limit_exhausted", "rate"),
@@ -326,12 +329,17 @@ def provider_list(*, countries, owner: bool, setup_st: dict | None, keys: dict, 
 
 
 # ---------- исполнители ----------
-def agent(name: str, *, countries, owner: bool, pol: dict, state: dict, now: float, run=None) -> dict | None:
+def agent(name: str, *, countries, owner: bool, pol: dict, state: dict, now: float, run=None,
+          guest: bool = False) -> dict | None:
     """Исполнитель кроме Claude Code. None — не показывать: Codex — только владельцу (подписка личная); Antigravity
-    без адаптера и без программы на сервере; не установленный агент — участнику (поставить может только владелец)."""
+    без адаптера и без программы на сервере, по фокус-ссылке (``guest``) и участнику, пока владелец не открыл его
+    («да» — ``agy_members``), как в ``/api/meta``; не установленный агент — участнику (ставит только владелец)."""
     h = harness.HARNESSES.get(name)
     owner_only = bool(getattr(h, "OWNER_ONLY", name == "codex"))
     if owner_only and not owner:
+        return None
+    seat = not getattr(h, "PER_USER", False) or (state or {}).get("agy_members") is True   # свой вход — по «да»
+    if not owner and h is not None and ((guest and getattr(h, "NO_GUEST", False)) or not seat):
         return None
     b = binary(name)
     title = TITLES[name]
@@ -368,11 +376,12 @@ def agent(name: str, *, countries, owner: bool, pol: dict, state: dict, now: flo
                         action=act("cmd", cmd=CODEX_LOGIN), **base)
         return item("executor", name, title, "unknown", "login_unknown", source="login", checked_at=at, **base)
     if name == "antigravity":                      # адаптер есть: вход, квота, регион — у самого адаптера
-        return antigravity(title, base, owner=owner, binary_path=b, pol=pol, now=now)
+        return antigravity(title, base, owner=owner, binary_path=b, pol=pol, now=now, state=state)
     return item("executor", name, title, "unknown", "unverified", source="binary", checked_at=now, **base)
 
 
-def antigravity(title: str, base: dict, *, owner: bool, binary_path: str, pol: dict, now: float) -> dict:
+def antigravity(title: str, base: dict, *, owner: bool, binary_path: str, pol: dict, now: float,
+                state: dict | None = None) -> dict:
     """Antigravity с адаптером: состояние — ``agy_journal.executor_status`` (кэш адаптера, сам ``agy`` в запросе не
     запускаем); нет такой функции — по файлу входа (только «есть ли»). Вход у каждого свой — не владельцу «не
     проверено». Класс данных — из адаптера (личный аккаунт Google: только открытые данные), если политика не задана."""
@@ -381,7 +390,8 @@ def antigravity(title: str, base: dict, *, owner: bool, binary_path: str, pol: d
     st = None
     if _agy is not None and hasattr(_agy, "executor_status"):
         try:
-            st = _agy.executor_status(binary=binary_path)
+            model = _agy.prefs(state, None)["model"] if hasattr(_agy, "prefs") else ""   # квота — по группе его модели
+            st = _agy.executor_status(binary=binary_path, model=model)
         except Exception:                          # чужой модуль: сбой проверки — не сбой реестра
             st = None
     if st:
@@ -438,9 +448,10 @@ def auto(provs: list[dict], state: dict) -> dict:
 # ---------- всё вместе ----------
 def registry(*, state: dict, countries, owner: bool, setup_st: dict | None = None, data: Path | None = None,
              names: list[str] | None = None, keys: dict | None = None, now: float | None = None,
-             policy_file: str = "", run=None) -> dict:
+             policy_file: str = "", run=None, guest: bool = False) -> dict:
     """Реестр для ``GET /api/executors``. ``owner`` — владелец пульта (не фокус-ссылка): ему — вход, лимиты, Codex,
-    не установленные агенты и действия с ключами; участнику — только то, чем он может пользоваться."""
+    не установленные агенты и действия с ключами; участнику — только то, чем он может пользоваться; ``guest`` —
+    человек по фокус-ссылке (агенту со своим входом Google по ссылке не быть)."""
     now = time.time() if now is None else now
     keys = providers.load_keys() if keys is None else keys
     pol = datapolicy.load(Path(policy_file) if policy_file else None)
@@ -453,7 +464,8 @@ def registry(*, state: dict, countries, owner: bool, setup_st: dict | None = Non
                           tests=tests, names=list(names or []), now=now, keys_at=keys_at)
     execs = [claude_executor(provs, setup_st=setup_st, owner=owner, pol=pol, now=now)]
     for name in EXECUTORS[1:]:
-        if (x := agent(name, countries=countries, owner=owner, pol=pol, state=state, now=now, run=run)) is not None:
+        if (x := agent(name, countries=countries, owner=owner, pol=pol, state=state, now=now, run=run,
+                       guest=guest)) is not None:
             execs.append(x)
     if not owner:                                # не владельцу — только класс данных: причины политики — штабу
         for x in (*execs, *provs):
