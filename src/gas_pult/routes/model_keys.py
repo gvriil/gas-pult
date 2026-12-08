@@ -2,8 +2,9 @@
 ключи поставщиков и голоса, OpenRouter, запасная цепочка моделей, автотест поставщиков, лимиты и расход, воронка.
 
 Ветки перенесены из ``webapp.H.get``/``H.post`` как есть: ``self`` — обработчик запроса (``webapp.H``), ``panel`` —
-его ``Panel``. Права (``access.py``: ``OWNER_ONLY`` — ключи, модели, вход, лимиты, ``/api/spend``; ``SELFTEST``,
-``FUNNEL``; через ``/api/v1`` — ``V1_NEVER`` для ключей и ``/api/providers``) проверены до вызова — ``H.permit``.
+его ``Panel``. Права (``access.py``: ``OWNER_ONLY`` — ключи, модели, вход, лимиты, ``/api/spend``,
+``/api/subscriptions``; ``SELFTEST``, ``FUNNEL``; через ``/api/v1`` — ``V1_NEVER`` для ключей и ``/api/providers``)
+проверены до вызова — ``H.permit``.
 Значения ключей в ответах не возвращаются. Таблицы и подписи — ``routes/__init__.py``.
 """
 
@@ -18,6 +19,7 @@ from gas_pult import (
     models,
     selftest,
     spend,
+    subscriptions,
     tenants,
     webauth,
 )
@@ -71,6 +73,12 @@ def spend_get(self, q: dict):
     if period == "today":
         out["live"] = self.panel.cost_summary("owner")["today"]
     return out
+
+
+def subscriptions_get(self, q: dict):
+    """GET /api/subscriptions — подписки и лимиты одним окном (subscriptions.py, GAS-78) — только владельцу: доступ
+    Claude Code (ошибка «подписка не оплачена» в журналах), неделя подписки, сроки из реестра; только чтение."""
+    return subscriptions.report(self.panel.cfg)
 
 
 def providers_get(self, q: dict):
@@ -242,7 +250,7 @@ GET = {"/api/codex": codex_info, "/api/executors": executors_get, "/api/setup/st
        "/api/openrouter/info": openrouter_info, "/api/openrouter/models": openrouter_models,
        "/api/fallback": fallback_get, SELFTEST: selftest_get,
        "/api/cost/limits": cost_limits, "/api/spend": spend_get, "/api/providers": providers_get,
-       "/api/funnel": funnel_get}
+       "/api/funnel": funnel_get, "/api/subscriptions": subscriptions_get}
 POST = {"/api/codex/model": codex_model,
         "/api/keys": keys_set, "/api/keys/remove": keys_remove, "/api/providers": providers_set,
         "/api/setup/login": setup_login, "/api/setup/code": setup_code, "/api/login/code": login_code,
