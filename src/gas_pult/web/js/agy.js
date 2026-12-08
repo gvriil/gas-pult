@@ -6,7 +6,8 @@
 let tries = 0;
 
 export async function card() {
-  const box = $("agyCard"); if (!box) return;
+  let box = $("agyCard");                                   // карточку кладём в конец списка «Поставщики»
+  if (!box) { if (view !== "mcpForm" || !$("mcpForm")) return; box = document.createElement("div"); box.id = "agyCard"; $("mcpForm").append(box); }
   let d; try { d = await api("/api/agy"); } catch (e) { box.innerHTML = ""; return; }
   if (!d.installed) { box.innerHTML = ""; return; }
   if ((d.checking || d.models_checking || (d.state === "unknown" && !d.checked_at)) && tries++ < 6) setTimeout(() => view === "mcpForm" && card(), 3000);
