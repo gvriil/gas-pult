@@ -225,8 +225,70 @@ def test_network_wait_told_once_and_recovery(tmp_path):
     acts = agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1061.0)
     assert len(acts) == 1 and "ждёт сеть" in acts[0][1]
     assert agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1200.0) == []
-    assert agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 1210.0) == \
+    assert agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 1210.0) == []   # ждём NET_OK
+    assert agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 1241.0) == \
         [("tell", "📡 связь вернулась — Codex продолжает.")]
+    assert agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 1300.0) == []   # и один раз
+
+
+def test_network_flicker_between_retries_is_not_recovery():
+    """Приёмка 08.12 в бою: между «Reconnecting… 5/5» и «waiting for network» Codex на 2–3 с пишет «Working»
+    (экран записан: fixtures/codex_screens/network_flicker.txt). Это не возврат связи: ни ложного «вернулась»,
+    ни второго «нет связи», и счёт минут без сети не сбрасывается."""
+    flicker = screen("network_flicker")
+    assert codex_journal.screen_kind(flicker) == ""
+    e = fresh()
+    assert agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1000.0) == []
+    assert len(agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1061.0)) == 1   # «нет связи»
+    for t in (1090.0, 1093.0, 1096.0):                                                   # мигание — молчим
+        assert agent_watch.decide(e, win(tag=SID), flicker, lambda: None, t) == []
+    assert agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1099.0) == []   # снова ждёт сеть
+    assert e["nett"] is True and e["net"] == 1000.0 and e["netok"] == 0.0
+
+
+LOGIN_SCR = "Sign in with ChatGPT to use Codex as part of your paid plan"
+
+
+def test_login_screen_mid_outage_does_not_repeat_network_message():
+    """Ревью Codex 08.12: вход и лимит пишут в told — признак «о сети сказали» у сети свой, второго «нет связи» нет."""
+    e = fresh()
+    agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1000.0)
+    assert len(agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1061.0)) == 1
+    acts = agent_watch.decide(e, win(tag=SID), LOGIN_SCR, lambda: None, 1066.0)
+    assert len(acts) == 1 and "codex login" in acts[0][1]                        # о входе — своё сообщение
+    acts = agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1072.0)
+    assert not any("нет связи" in a[1] for a in acts)
+
+
+def test_recovery_clock_restarts_after_crash_mid_outage():
+    """Ревью Codex 08.12: отсчёт NET_OK начался, Codex упал — время простоя не засчитываем в «связь вернулась»."""
+    back = ("tell", "📡 связь вернулась — Codex продолжает.")
+    e = fresh()
+    agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1000.0)
+    agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1061.0)            # «нет связи»
+    agent_watch.decide(e, win(tag=SID), screen("network_flicker"), lambda: None, 1070.0)    # отсчёт пошёл
+    agent_watch.decide(e, win(stopped=True, tag=SID), screen("killed"), lambda: None, 1075.0)
+    assert e["netok"] == 0.0
+    assert back not in agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 1200.0)   # заново
+    assert back in agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 1231.0)
+
+
+def test_old_record_with_network_in_told_is_migrated():
+    """Запись agent-watch.json до 08.12: told == "network" — признак переезжает, второго «нет связи» нет."""
+    e = fresh()
+    e.pop("netok"), e.pop("nett")
+    e.update(net=1000.0, told="network")
+    assert agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1100.0) == []
+    assert e["nett"] is True and e["told"] == ""
+
+
+def test_network_flicker_before_tell_keeps_the_clock():
+    """Мигание до первого сообщения не сбрасывает отсчёт: владелец узнаёт о сбое через NET_TELL с, а не позже."""
+    e = fresh()
+    agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1000.0)
+    agent_watch.decide(e, win(tag=SID), screen("network_flicker"), lambda: None, 1030.0)
+    acts = agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1061.0)
+    assert len(acts) == 1 and "ждёт сеть" in acts[0][1]
 
 
 def test_limit_from_journal_told_once(tmp_path):
@@ -422,3 +484,27 @@ def test_restart_skipped_if_human_already_started(tmp_path, monkeypatch):
     e["sid"] = SID
     assert agent_watch.run(p, win(stopped=True, tag=SID), e, harness.HARNESSES["codex"], ("restart", SID))
     assert p.tmux.did == []
+
+
+def test_login_after_outage_is_not_recovery():
+    """Ревью Codex 08.12 (круг 2): после обрыва Codex просит войти — «связь вернулась, Codex продолжает» не шлём."""
+    back = ("tell", "📡 связь вернулась — Codex продолжает.")
+    e = fresh()
+    agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1000.0)
+    agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1061.0)            # «нет связи»
+    for t in (1070.0, 1100.0, 1150.0):
+        assert back not in agent_watch.decide(e, win(tag=SID), LOGIN_SCR, lambda: None, t)
+    assert back not in agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 1160.0)  # вошёл — отсчёт
+    assert back in agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 1191.0)
+
+
+def test_normal_exit_closes_network_episode():
+    """Ревью Codex 08.12 (круг 2): человек вышел сам до NET_OK — о новом обрыве после запуска снова скажем."""
+    e = fresh()
+    agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1000.0)
+    agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1061.0)            # «нет связи»
+    agent_watch.decide(e, win(stopped=True, tag=SID), screen("normal_exit"), lambda: None, 1070.0)
+    assert e["nett"] is False and e["net"] == 0.0
+    agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 2000.0)
+    acts = agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 2061.0)
+    assert len(acts) == 1 and "ждёт сеть" in acts[0][1]
