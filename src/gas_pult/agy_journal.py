@@ -4,7 +4,10 @@ Antigravity — исполнитель задач, а не поставщик AP
 Условия Google для личных аккаунтов (https://antigravity.google/terms, §5): запросы и ответы идут на улучшение моделей,
 их могут читать сотрудники. Поэтому по правилу владельца («Данные Google — только моделям, которые на них не учатся»)
 агенту — **только открытые данные (PUBLIC)**: MCP Диска, почты и календаря в ``agy`` не переносятся никогда
-(``mcp_plan``), панель показывает пометку (``DATA_NOTE``).
+(``mcp_plan``), панель показывает пометку (``DATA_NOTE``). Единственное исключение — переключатель владельца «полный
+доступ» (решение владельца 08.12, ``agy_full``): по умолчанию выключен, включает только владелец и только после
+подтверждения (``FULL_CONFIRM``); тогда его окнам переносятся все серверы MCP, включая Google, но не секреты и не
+серверы, которым нужен вход через браузер (``mcp_plan(full=True)``), а пометка меняется на ``FULL_LABEL``.
 
 У каждого пользователя пульта — свой вход и своя папка:
 - владелец (``home=None``): штатная ``~/.gemini/antigravity-cli`` и ``~/.gemini/config/mcp_config.json``;
@@ -28,6 +31,7 @@ from __future__ import annotations
 import contextlib
 import datetime
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -54,8 +58,19 @@ EFFORTS = ("low", "medium", "high", "xhigh", "max")      # ``agy --effort`` (agy
 BIN = "agy"
 TITLE = "Google Antigravity"
 DATA_CLASS = "PUBLIC"
+FULL_CLASS = "INTERNAL"          # полный доступ: свои данные — да; клиентов и чужие ПДн — лучше нет (FULL_CONFIRM)
 DATA_NOTE = ("Только открытые данные (PUBLIC): Google читает запросы и ответы и использует их для улучшения моделей. "
              "Диск, почту, календарь Google, секреты и данные клиентов этому агенту не давайте.")
+# Полный доступ (решение владельца 08.12: «Antigravity — разрешаю полный доступ со всеми данными»): переключатель, а не
+# тихое снятие защиты. Текст подтверждения — слово в слово из решения; показывается перед включением и проверяется на
+# сервере (``ack``).
+FULL_LABEL = "Полный доступ (решение владельца)"
+FULL_NOTE = (FULL_LABEL + ": Google получит всё, что вы дадите агенту, включая Диск, почту и календарь. "
+             "Данные клиентов и чужие ПДн лучше не давать; секреты не передаются.")
+FULL_NOTE_SHORT = "полный доступ (решение владельца) · свой вход Google"      # в выборе агента для нового окна
+FULL_CONFIRM = ("Google получит всё, что вы дадите агенту, включая Диск, почту и календарь Google, и по своим условиям "
+                "может использовать это для улучшения моделей; данные клиентов и чужие персональные данные лучше не "
+                "давать. Секреты (ключи, пароли) не передаются никогда.")
 STATUS_TTL = 600.0       # с: статус входа и квоты — не чаще раза в 10 минут на учётку
 RETRY_TTL = 60.0         # с: пока не «готов» (нужен вход, ошибка) — чаще: человек как раз входит в аккаунт
 MODELS_TTL = 3600.0      # с: список моделей меняется редко
@@ -838,13 +853,16 @@ def _pair(kind: str) -> dict:
 
 
 def executor_status(home: Path | None = None, binary: str | None = None, model: str = "", now: float | None = None,
-                    run=None, wait: bool = False) -> dict:
+                    run=None, wait: bool = False, full: bool = False) -> dict:
     """Состояние исполнителя Antigravity для реестра исполнителей и карточки «Antigravity» — **из кэша**, без ожидания.
 
     Не ходит в сеть внутри HTTP-запроса: первый вызов (и вызов после ``STATUS_TTL`` = 10 мин; пока не «готов» —
     ``RETRY_TTL`` = 1 мин) запускает проверку в потоке и сразу отдаёт последнее известное (``checking: True``,
     ``checked_at: 0`` — ещё не проверяли). Установлен ли ``agy`` — по файлу, без запуска. ``wait=True`` — дождаться
-    проверки (тесты); ``run`` — подмена ``subprocess.run``.
+    проверки (тесты); ``run`` — подмена ``subprocess.run``. ``full=True`` — владелец включил «полный доступ»: пометка
+    ``FULL_LABEL`` (класс данных INTERNAL: свои данные — да, данные клиентов — лучше нет) вместо «только открытые
+    данные», предупреждения о серверах Google не показываем (они подключены по решению владельца). Участнику — всегда
+    False.
 
     Поля: ``installed``, ``version``, ``state`` (``ready`` · ``login`` — нужен вход · ``quota`` — кончилась ·
     ``region`` · ``not_installed`` · ``unknown`` — ещё не проверено), ``login`` (True/False/None), ``line`` и
@@ -856,7 +874,8 @@ def executor_status(home: Path | None = None, binary: str | None = None, model: 
     now = time.time() if now is None else now
     b = find_binary() if binary is None else binary
     base = {"id": "antigravity", "title": TITLE, "installed": bool(b), "version": "", "login": None,
-            "data_class": DATA_CLASS, "data_note": DATA_NOTE, "checked_at": 0.0, "checking": False,
+            "data_class": FULL_CLASS if full else DATA_CLASS, "data_note": FULL_NOTE if full else DATA_NOTE,
+            "full": bool(full), "checked_at": 0.0, "checking": False,
             "quota": {"summary": "", "groups": [], "exhausted": []}, "warnings": []}
     if not b:
         return {**base, "state": "not_installed", "line": "Antigravity не установлен на сервере",
@@ -865,8 +884,8 @@ def executor_status(home: Path | None = None, binary: str | None = None, model: 
     last = _bg.peek(key)
     ttl = STATUS_TTL if last and last.get("state") == "ok" else RETRY_TTL
     val, at, busy = _bg.get(key, ttl, lambda: _load_status(b, home, run), now, wait)
-    warn = [f"В Antigravity подключён Google-сервер «{n}»: его данные уйдут Google. Отключите: agy mcp disable {n}"
-            for n in foreign_google(home)]
+    warn = [] if full else [f"В Antigravity подключён Google-сервер «{n}»: его данные уйдут Google. Отключите: agy mcp "
+                            f"disable {n}" for n in foreign_google(home)]
     if val is None:
         return {**base, "state": "unknown", "checking": busy, "warnings": warn,
                 "line": "Проверяю Antigravity…" if busy else "Состояние Antigravity не проверено",
@@ -940,6 +959,12 @@ def members_allowed(state: dict | None) -> bool:
     return (state or {}).get("agy_members") is True
 
 
+def full_allowed(state: dict | None) -> bool:
+    """Включил ли владелец «полный доступ» Antigravity (``agy_full``). По умолчанию нет. Относится только к окнам
+    владельца: у участников агент закрыт или работает как раньше (без Google), что бы ни стояло в состоянии."""
+    return (state or {}).get("agy_full") is True
+
+
 # ---------- интеграции MCP: только без Google ----------
 BAD_URL = "адрес сервера не разобрать"
 
@@ -1004,10 +1029,129 @@ def _shape_ok(name: str, cfg: dict) -> bool:
     return prog in RUNNERS and any(a == pk or a.startswith(pk + "@") for a in args for pk in want["packages"])
 
 
-def mcp_plan(claude_home: Path | None, path: str = "", allow=ALLOWED_MCP) -> tuple[dict, dict]:
+# Секреты не переносим никогда — и при полном доступе: серверы с базой паролей, файлами ключей, файлами .env. Слова в
+# имени сервера (хранилища паролей и ключей) и признаки в команде, аргументах и значениях env: база паролей
+# коннекторов и .env — правила ``secrets_guard``; файлы ключей — по имени и расширению.
+SECRET_WORDS = frozenset({"keepass", "keepassxc", "kdbx", "vault", "secret", "secrets", "password", "passwords",
+                          "passwd", "pass", "gpg", "pgp", "keyring", "keychain", "bitwarden", "1password", "lastpass",
+                          "credential", "credentials", "connwatch", "ssh"})
+SECRET_FILE = re.compile(
+    r"\.(?:kdbx|kdb|keyx|key|pem|p12|pfx|ppk|gpg|pgp)(?![A-Za-z0-9_])"                     # хранилища и файлы ключей
+    r"|(?<![A-Za-z0-9])id_(?:rsa|dsa|ecdsa|ed25519)(?![A-Za-z0-9])"                         # ключи ssh
+    r"|(?:^|[/\s=:\"'])\.(?:ssh|gnupg|aws|netrc|pgpass|password-store)(?![A-Za-z0-9_])"     # папки и файлы секретов
+    r"|keepassxc-cli", re.I)
+SECRET_JSON = re.compile(r"(?:service[-_]?account|client[-_]?secret|credentials?|private[-_]?key|secrets?)[^/\s]*\.json"
+                         r"(?![A-Za-z0-9_])", re.I)            # ключ сервисного аккаунта Google и подобные файлы
+SECRET_ENV = re.compile(r"^GOOGLE_APPLICATION_CREDENTIALS$|key_?file$|key_?path$|"
+                        r"(?:credentials?|secrets?|tokens?|passwords?|private_?key|service_?account)_?(?:file|path)$",
+                        re.I)                    # переменная указывает на файл с ключом: путь любого вида — секрет
+AUTHISH = re.compile(r"auth|token|key|secret|bearer|credential|passw|^k$|^sig", re.I)   # имя заголовка или параметра
+OPEN_HOSTS = ("context7.com",)         # удалённые серверы, которым вход не нужен (проверено 08.12: ответ без ключа)
+
+
+def _cfg_words(cfg: dict) -> list[str]:
+    """Что запустится на сервере: команда, аргументы, значения env (имена переменных — не в счёт). Адрес удалённого
+    сервера сюда не входит: через него локальные файлы не прочитать."""
+    env = cfg.get("env") if isinstance(cfg.get("env"), dict) else {}
+    args = cfg.get("args") if isinstance(cfg.get("args"), list) else []
+    return [str(cfg.get("command") or ""), *[str(a) for a in args], *[str(v) for v in env.values()]]
+
+
+def secret_why(name: str, cfg: dict) -> str | None:
+    """Почему сервер нельзя отдавать Antigravity даже при полном доступе: он работает с хранилищем паролей, файлами
+    ключей или ``.env`` (правила ``secrets_guard``). Нет причины — None. Токен, который сервер сам несёт в заголовке
+    или env для входа в свой сервис (GitHub), сюда не относится: это настройка сервера, а не его доступ к секретам."""
+    from gas_pult import secrets_guard
+    cfg = cfg if isinstance(cfg, dict) else {}
+    if hit := sorted(set(re.split(r"[^a-z0-9]+", str(name or "").lower())) & SECRET_WORDS):
+        return f"в имени «{hit[0]}»: хранилища паролей и ключей Antigravity не отдаём"
+    env = cfg.get("env") if isinstance(cfg.get("env"), dict) else {}
+    if bad := next((k for k, v in env.items() if SECRET_ENV.search(str(k)) and str(v).strip()), ""):
+        return f"переменная {bad} указывает на файл ключей"
+    probe = "x " + " ".join(_cfg_words(cfg))            # «x »: чтобы разбор не принял команду за безобидный «ls»
+    if secrets_guard.vault_target("Bash", {"command": probe}):
+        return "база паролей коннекторов"
+    if secrets_guard.env_in_command(probe):
+        return "файл .env"
+    if m := SECRET_FILE.search(probe) or SECRET_JSON.search(probe):
+        return "файл ключей или хранилище паролей (" + m.group(0).strip(" /=:\"'") + ")"
+    return None
+
+
+def _loopback(host: str) -> bool:
+    """Сервер на этом же компьютере (127.0.0.1, localhost, ::1): входа через браузер у него нет."""
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def login_why(conv: dict, cfg: dict) -> str | None:
+    """Нужен ли серверу вход через браузер (OAuth), которого в ``agy`` без экрана нет. Удалённый сервер без ключа в
+    заголовках и адресе — как Notion или Linear: вход идёт через браузер Claude Code, в ``agy`` он не перенесётся.
+    stdio запускается локально — вход не нужен; сервер на этом же компьютере (loopback) и проверенные открытые серверы
+    (``OPEN_HOSTS``) — без ключа можно."""
+    url = conv.get("serverUrl")
+    if not url:
+        return None
+    if cfg.get("oauth") or cfg.get("headersHelper"):
+        return "вход OAuth"
+    try:
+        u = urllib.parse.urlsplit(str(url))
+        host, _port = (u.hostname or "").lower(), u.port
+    except ValueError:
+        return BAD_URL
+    headers = conv.get("headers") if isinstance(conv.get("headers"), dict) else {}
+    query = urllib.parse.parse_qsl(u.query, keep_blank_values=False)
+    if u.username or u.password or any(AUTHISH.search(str(k)) and str(v).strip() for k, v in headers.items()) \
+            or any(AUTHISH.search(k) for k, _ in query):
+        return None                                                  # ключ уже в настройках сервера
+    if any(host == h or host.endswith("." + h) for h in OPEN_HOSTS) or _loopback(host):
+        return None
+    return "удалённый сервер без ключа: вход идёт через браузер, а в agy без экрана его нет"
+
+
+def _encodable(conv: dict, name: str = "") -> bool:
+    """Конфиг записывается как UTF-8: строка с одиночным суррогатом (``"\\ud800"`` в .claude.json) сломала бы запись и
+    отпечаток — такой сервер не переносим, а окно запускается."""
+    try:
+        json.dumps([name, conv], ensure_ascii=False).encode("utf-8")
+    except (UnicodeEncodeError, ValueError, TypeError):
+        return False
+    return True
+
+
+def _full_plan(servers: dict) -> tuple[dict, dict]:
+    """Полный доступ владельца: все его серверы MCP, кроме секретов (``secret_why``), форматов, которых agy не
+    поддерживает (SSE), и серверов со входом через браузер (``login_why``). Google (Диск, почта, календарь) — да."""
+    keep: dict = {}
+    skip: dict = {}
+    for name, cfg in servers.items():
+        if why := secret_why(name, cfg):
+            skip[name] = "секреты: " + why
+        elif (conv := _to_agy_mcp(cfg)) is None:
+            skip[name] = "формат не поддерживается (SSE или вход через браузер)"
+        elif why := secret_why(name, conv):                        # готовый конфиг agy — ещё раз
+            skip[name] = "секреты: " + why
+        elif why := login_why(conv, cfg):
+            skip[name] = "нужен вход: " + why
+        elif not _encodable(conv, name):
+            skip[name] = "настройки сервера не читаются (недопустимые знаки)"
+        else:
+            keep[name] = conv
+    return keep, skip
+
+
+def mcp_plan(claude_home: Path | None, path: str = "", allow=ALLOWED_MCP, full: bool = False) -> tuple[dict, dict]:
     """(что переносим в agy ``{имя: конфиг}``, что пропускаем ``{имя: причина}``). Переносим только серверы из списка
-    ``allow`` и только если они не Google (``google_why``): Диск, почта и календарь — никогда."""
+    ``allow`` и только если они не Google (``google_why``): Диск, почта и календарь — никогда. ``full=True`` — владелец
+    включил «полный доступ» (``agy_full``): переносим все серверы, включая Google, но не секреты (``secret_why``) и не
+    серверы со входом через браузер (``login_why``). Только для папки владельца (``claude_home=None``): у участника
+    ``full`` игнорируется — его Google закрыт всегда."""
     from gas_pult import google_guard, secrets_guard
+    full = full and claude_home is None
     roots = secrets_guard.drive_roots()
     keep: dict = {}
     skip: dict = {}
@@ -1015,6 +1159,8 @@ def mcp_plan(claude_home: Path | None, path: str = "", allow=ALLOWED_MCP) -> tup
         servers = google_guard.servers(claude_home, path)
     except (ValueError, TypeError, AttributeError):                # в .claude.json поле mcpServers неверного вида
         return keep, skip
+    if full:
+        return _full_plan(servers)
     for name, cfg in servers.items():
         if why := google_why(name, cfg, roots):
             skip[name] = "Google: " + why
@@ -1026,6 +1172,8 @@ def mcp_plan(claude_home: Path | None, path: str = "", allow=ALLOWED_MCP) -> tup
             skip[name] = "Google: " + why
         elif not _shape_ok(name, conv):                           # проверяем именно то, что запустится
             skip[name] = "адрес или команда не похожи на настоящий сервер с таким именем"
+        elif not _encodable(conv, name):
+            skip[name] = "настройки сервера не читаются (недопустимые знаки)"
         else:
             keep[name] = conv
     return keep, skip
@@ -1035,19 +1183,35 @@ def _fp(cfg) -> str:
     return hashlib.sha256(json.dumps(cfg, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 
 
-def sync_mcp(claude_home: Path | None, home: Path | None = None, path: str = "", enabled: bool = True) -> int:
+def sync_mcp(claude_home: Path | None, home: Path | None = None, path: str = "", enabled: bool = True,
+             full=False) -> int:
     """Перенести проверенные MCP-серверы пользователя без Google (``mcp_plan``) в ``mcp_config.json`` Antigravity.
+    ``full=True`` — полный доступ владельца: переносим все его серверы, включая Google, кроме секретов (``mcp_plan``);
+    перенос идёт, даже если «проверенные интеграции» не включены. ``full`` может быть и функцией без аргументов
+    («включён ли полный доступ сейчас»): её спрашивают ещё раз под замком — так запуск окна, начатый до выключения, не
+    запишет Google после того, как выключение уже убрало его.
 
     Свои записи пульт помнит в ``.gas_pult_mcp_synced.json`` (имя → отпечаток). Записи, добавленные человеком в ``agy``
     руками, не трогаем: с тем же именем — не перезаписываем; запись пульта, которую человек потом правил, не
     удаляем. Выключили перенос или сервер стал Google — убираем только то, что записал пульт и что не менялось.
     ``enabled=False`` — ничего не писать, кроме такого снятия. Возвращает число перенесённых."""
-    keep = mcp_plan(claude_home, path)[0] if enabled else {}
+    still = full if callable(full) else None
+    full = bool(still() if still else full) and claude_home is None     # у участника «полного доступа» нет (mcp_plan)
+
+    def plan(on_full: bool) -> dict:
+        if on_full:
+            return mcp_plan(claude_home, path, full=True)[0]
+        return mcp_plan(claude_home, path)[0] if enabled else {}
+
+    keep = plan(full)
     cfg_file = config_dir(home) / "mcp_config.json"
     marker = cfg_file.with_name(".gas_pult_mcp_synced.json")
-    if not keep and not marker.is_file():
-        return 0                                                  # нечего переносить и снимать — ничего не создаём
-    with store.locked(cfg_file.with_name(".gas_pult_mcp.lock")):         # бот и панель — два процесса
+    lock = cfg_file.with_name(".gas_pult_mcp.lock")
+    if not keep and not marker.is_file() and not lock.with_name(f".{lock.name}.lock").exists():
+        return 0       # нечего переносить и снимать, и замок ещё не создавали (никто не пишет) — ничего не создаём
+    with store.locked(lock):                                      # бот и панель — два процесса
+        if full and still is not None and not still():            # выключили, пока ждали замок
+            full, keep = False, plan(False)
         try:
             raw = json.loads(marker.read_text(encoding="utf-8")) if marker.is_file() else {}
         except (OSError, ValueError):
@@ -1071,18 +1235,23 @@ def sync_mcp(claude_home: Path | None, home: Path | None = None, path: str = "",
             if gone not in existing:
                 continue
             if prev[gone]:
-                if prev[gone] == _fp(existing[gone]):                   # наша запись, и её не правили
+                if _fp(existing[gone]) in prev[gone].split(","):          # наша запись, и её не правили
                     existing.pop(gone)
             elif google_why(gone, existing[gone] if isinstance(existing[gone], dict) else {}) not in (None, BAD_URL):
                 existing.pop(gone)                                      # старая метка: убираем только то, что Google
         for name, conv in keep.items():
             if name in existing and name not in prev:             # такое имя человек завёл сам — не затираем
                 continue
-            if name in existing and prev.get(name) != _fp(existing[name]):
+            if name in existing and _fp(existing[name]) not in prev.get(name, "").split(","):
                 continue                                          # запись пульта правили руками — оставляем как есть
             existing[name] = conv
             mine[name] = _fp(conv)
         cur["mcpServers"] = existing
+        # метка — сначала с запасом (старые и новые записи), потом конфиг, потом точная метка: сбой записи на любом шаге
+        # не оставит запись пульта без метки (иначе при выключении Google остался бы «ручной» записью)
+        both = {n: ",".join([*([prev[n]] if prev.get(n) else []), fp]) if prev.get(n) not in (None, fp) else fp
+                for n, fp in mine.items()}                         # обновляемая запись — старый и новый отпечаток
+        write_private(marker, json.dumps({**prev, **both}, ensure_ascii=False, sort_keys=True))
         write_private(cfg_file, json.dumps(cur, ensure_ascii=False, indent=2) + "\n")
         write_private(marker, json.dumps(mine, ensure_ascii=False, sort_keys=True))
         return len(mine)

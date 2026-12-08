@@ -384,14 +384,16 @@ def antigravity(title: str, base: dict, *, owner: bool, binary_path: str, pol: d
                 state: dict | None = None) -> dict:
     """Antigravity с адаптером: состояние — ``agy_journal.executor_status`` (кэш адаптера, сам ``agy`` в запросе не
     запускаем); нет такой функции — по файлу входа (только «есть ли»). Вход у каждого свой — не владельцу «не
-    проверено». Класс данных — из адаптера (личный аккаунт Google: только открытые данные), если политика не задана."""
+    проверено». Класс данных — из адаптера (личный аккаунт Google: только открытые данные; при «полном доступе»,
+    который включил владелец, — пометка «Полный доступ (решение владельца)»), если политика не задана."""
     if not owner:
         return item("executor", "antigravity", title, "unknown", "own_login", source="none", checked_at=None, **base)
     st = None
     if _agy is not None and hasattr(_agy, "executor_status"):
         try:
             model = _agy.prefs(state, None)["model"] if hasattr(_agy, "prefs") else ""   # квота — по группе его модели
-            st = _agy.executor_status(binary=binary_path, model=model)
+            full = hasattr(_agy, "full_allowed") and _agy.full_allowed(state)           # «полный доступ» владельца
+            st = _agy.executor_status(binary=binary_path, model=model, **({"full": True} if full else {}))
         except Exception:                          # чужой модуль: сбой проверки — не сбой реестра
             st = None
     if st:

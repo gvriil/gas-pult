@@ -618,10 +618,18 @@ class SessionsPart:
         owners = {int(x) for x in getattr(getattr(self, "cfg", None), "owners", None) or []}
         return int(by) if by.isdigit() and int(by) not in owners and int(by) > 0 else None
 
+    def window_is_owner(self, w: dict) -> bool:
+        """Окно именно владельца: без отметки или с ID владельца. Непонятная отметка (не число, отрицательный ID) — не
+        владельца: ``window_person`` для неё тоже даёт None, но «полный доступ» такому окну не положен."""
+        by = str(w.get("by") or "")
+        owners = {int(x) for x in getattr(getattr(self, "cfg", None), "owners", None) or []}
+        return not by or (by.isdigit() and int(by) in owners)
+
     def agent_kw(self, h, person=None, w: dict | None = None) -> dict:
         """Параметры запуска агента со своим входом у каждого человека (``PER_USER``: Antigravity) — папка входа,
-        модель, усилие и перенос MCP из настроек человека (``agy_journal.prefs``). ``w`` — окно: чьё оно. У остальных
-        агентов — пусто."""
+        модель, усилие и перенос MCP из настроек человека (``agy_journal.prefs``); ``full`` — «полный доступ»
+        (``agy_full``): только у владельца и только у окна владельца — функция «включён ли сейчас» (``sync_mcp``
+        спросит её под замком), у остальных False. ``w`` — окно: чьё оно. У остальных агентов — пусто."""
         if not getattr(h, "PER_USER", False):
             return {}
         if w is not None:
@@ -629,8 +637,10 @@ class SessionsPart:
         if person is not None and not agy_journal.members_allowed(self.pult.state()):
             raise ValueError(f"{h.title} участникам не открыт: владелец включает его в «Поставщики» → Antigravity")
         p = agy_journal.prefs(self.pult.state(), person)
+        own = person is None and (w is None or self.window_is_owner(w))
         return {"home": self.pult.claude_dir(person) if person is not None else None, "model": p["model"],
-                "effort": p["effort"], "mcp": p["mcp"]}
+                "effort": p["effort"], "mcp": p["mcp"],
+                "full": (lambda: agy_journal.full_allowed(self.pult.state())) if own else False}
 
     CLAUDE_MISSING = ("В пространстве ещё не установлен Claude Code — сессия не запустится. Владелец пульта уже "
                       "знает; попробуйте через несколько минут.")
