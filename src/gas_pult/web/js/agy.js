@@ -4,7 +4,7 @@
 // после текста подтверждения. Проверка agy идёт в фоне на сервере — карточка читает кэш (GET /api/agy) и перечитывает
 // недолго. Сервер: routes/agy.py, agy_journal.py; пути — /api/agy и /api/agy/prefs.
 
-let tries = 0;
+let tries = 0, cleanFailed = false;                          // cleanFailed: флажок снят, а Google из настроек agy убрать не вышло
 
 export async function card(alone) {
   let box = $("agyCard");                                   // карточку кладём в конец списка «Поставщики»
@@ -27,6 +27,7 @@ export async function card(alone) {
     ${d.full ? `<label class="chk" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="agyMcp" checked disabled><span>Передаются все ваши интеграции, включая Google (полный доступ включён). Ключи, пароли и серверы со входом через браузер — никогда</span></label>`
     : `<label class="chk" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="agyMcp"${d.prefs.mcp ? " checked" : ""}><span>Передавать Antigravity проверенные интеграции: ${esc((d.mcp_allowed || []).join(", "))} (Диск, почта и календарь Google — никогда)</span></label>`}` : ""}
     ${"members" in d ? `<label class="chk" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="agyMembers"${d.members ? " checked" : ""}><span>Открыть Antigravity участникам (у каждого свой вход Google). Файлы сервера им не изолированы — включайте, когда участникам можно доверять</span></label>` : ""}
+    ${cleanFailed && !d.full ? `<div class="result bad">${ic("warn")}<span>Полный доступ выключен, но Google не удалось убрать из настроек agy. <button type="button" class="btn ghost" id="agyFullRetry">Убрать ещё раз</button></span></div>` : ""}
     ${d.full_confirm ? `<div id="agyFullBox" style="margin:12px 0 4px"><label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="agyFull"${d.full ? " checked" : ""}><span><b>${esc(d.full_label)}</b>: отдать Antigravity все мои интеграции, включая Диск, почту и календарь Google. Выключено по умолчанию; участникам Google закрыт всегда</span></label>
       <p class="note" id="agyFullPlan">${d.full_plan ? `Агент получит ваши серверы MCP: ${esc(d.full_plan.keep.join(", ") || "нет подходящих")}.${Object.keys(d.full_plan.skip).length ? " Не передаётся: " + esc(Object.entries(d.full_plan.skip).map(([n, w]) => n + " (" + w + ")").join("; ")) + "." : ""} Серверы отдельных папок — при запуске окна в папке.` : ""}</p>
       <div class="result bad" id="agyFullAsk" role="alertdialog" aria-live="polite" hidden>${ic("warn")}<span>${esc(d.full_confirm)}</span></div>
@@ -35,6 +36,7 @@ export async function card(alone) {
   const setFull = async (on) => {                           // «Полный доступ»: сервер сам проверит, что это владелец, и запишет в журнал
     try {
       const r = await api("/api/agy/prefs", on ? { full: true, ack: true } : { full: false });
+      cleanFailed = !on && r.cleaned === false;
       toast(on ? "Полный доступ включён — подействует на новые и перезапущенные окна Antigravity"
         : r.cleaned === false ? "Выключено, но файл настроек agy не обновился — выключите ещё раз"
         : "Полный доступ выключен. Открытые окна Antigravity перезапустите: до этого они сохраняют доступ", 5500);
@@ -43,8 +45,9 @@ export async function card(alone) {
     card(alone);
   };
   box.onclick = (e) => {
-    const t = e.target.closest("#agyFullYes,#agyFullNo"); if (!t) return;
+    const t = e.target.closest("#agyFullYes,#agyFullNo,#agyFullRetry"); if (!t) return;
     if (t.id === "agyFullYes") return setFull(true);
+    if (t.id === "agyFullRetry") return setFull(false);
     $("agyFullAsk").hidden = $("agyFullBtns").hidden = true;
   };
   box.onchange = async (e) => {

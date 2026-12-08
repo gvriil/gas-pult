@@ -7,7 +7,6 @@
 import json
 import stat
 import threading
-import time
 from pathlib import Path
 
 import pytest
@@ -57,6 +56,8 @@ def owner_home(tmp_path, monkeypatch):
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    for var in ("RCLONE_CONFIG", "GAS_DRIVE_REMOTE", "GAS_DRIVE_RCLONE", "GAS_DRIVE_DIR", "GAS_PULT_DRIVE_ROOT"):
+        monkeypatch.delenv(var, raising=False)                       # настройки Диска настоящей машины не читаем
     monkeypatch.setenv("GAS_PULT_CLAUDE_JSON", str(home / ".claude.json"))
     (home / ".claude.json").write_text(json.dumps({"mcpServers": ALL}))
     agy_journal.forget_status()
@@ -339,17 +340,61 @@ def test_launch_started_before_switch_off_cannot_write_google_afterwards(tmp_pat
     agy = tmp_path / "agy"
     cfg = agy / ".gemini" / "config"
     cfg.mkdir(parents=True)
-    flag, res = {"on": True}, []
+    flag, res, asked, started = {"on": True}, [], [], threading.Event()
+
+    def still():
+        asked.append(flag["on"])
+        started.set()
+        return flag["on"]
+
     with store.locked(cfg / ".gas_pult_mcp.lock"):
-        t = threading.Thread(target=lambda: res.append(agy_journal.sync_mcp(None, agy, enabled=False,
-                                                                            full=lambda: flag["on"])))
+        t = threading.Thread(target=lambda: res.append(agy_journal.sync_mcp(None, agy, enabled=False, full=still)))
         t.start()
-        time.sleep(0.4)                                                      # запуск уже ждёт замок
+        assert started.wait(10)                                              # запуск решил «включено» и ждёт замок
         flag["on"] = False
     t.join(10)
+    assert asked == [True, False]                                            # под замком спросили заново
     assert res == [0] and not (cfg / "mcp_config.json").exists()
     flag["on"] = True                                                        # и когда включено — переносит
     assert agy_journal.sync_mcp(None, agy, enabled=False, full=lambda: flag["on"]) == len(GOOGLE) + len(PLAIN)
+
+
+def test_switching_off_waits_for_a_first_write_in_progress(tmp_path):
+    """Первый перенос ещё пишет (замок взят, метки нет), а выключение пришло: оно не возвращается «ничего нет», а ждёт
+    замок и убирает записанное."""
+    agy = tmp_path / "agy"
+    cfg = agy / ".gemini" / "config"
+    cfg.mkdir(parents=True)
+    res, done = [], threading.Event()
+    with store.locked(cfg / ".gas_pult_mcp.lock"):                           # «запуск» внутри замка, метки ещё нет
+        t = threading.Thread(target=lambda: (res.append(agy_journal.sync_mcp(None, agy, enabled=False)), done.set()))
+        t.start()
+        assert not done.wait(0.5)                                            # выключение ждёт, а не уходит с «0»
+        agy_journal.sync_mcp(None, agy, enabled=False, full=True)            # запуск дописывает (замок вложенный)
+    assert done.wait(10) and config_of(agy) == {}                            # и после него — убрано
+
+
+def test_interrupted_update_keeps_both_fingerprints_so_cleanup_still_works(tmp_path, monkeypatch):
+    agy = tmp_path / "agy"
+    agy_journal.sync_mcp(None, agy, enabled=False, full=True)
+    first = config_of(agy)["gmail"]
+    (tmp_path / "home" / ".claude.json").write_text(json.dumps({"mcpServers": {
+        **ALL, "gmail": {**GOOGLE["gmail"], "headers": {"Authorization": "Bearer NEW"}}}}))
+    real, n = agy_journal.write_private, []
+
+    def second_fails(path, text, *a, **k):
+        n.append(1)
+        if len(n) == 2:                                                       # конфиг не записался
+            raise OSError("диск занят")
+        return real(path, text, *a, **k)
+
+    monkeypatch.setattr(agy_journal, "write_private", second_fails)
+    with pytest.raises(OSError):
+        agy_journal.sync_mcp(None, agy, enabled=False, full=True)
+    monkeypatch.setattr(agy_journal, "write_private", real)
+    assert config_of(agy)["gmail"] == first                                   # на диске старая запись
+    assert agy_journal.sync_mcp(None, agy, enabled=False) == 0
+    assert config_of(agy) == {}                                               # и выключение её всё равно убрало
 
 
 def test_switching_off_again_repeats_the_cleanup_after_a_write_failure(agy_bin, tmp_path, owner_home, monkeypatch):
@@ -398,6 +443,8 @@ def test_service_account_keys_and_credential_files_are_secrets_too():
     assert why("sa", {"command": "x", "args": ["--creds", "/srv/credentials.json"]})
     assert why("sa", {"command": "x", "args": ["client_secret_123.json"]})
     assert why("sa", {"command": "x", "env": {"SSL_KEY_FILE": "/etc/ssl/private/site"}})
+    assert why("sa", {"command": "x", "env": {"GOOGLE_APPLICATION_CREDENTIALS": "sa"}})   # путь без папки и расширения
+    assert why("sa", {"command": "x", "env": {"DB_PASSWORD_FILE": "dbpass"}})
     assert why("ok", {"command": "x", "env": {"GOOGLE_API_KEY": "abc123", "TOKEN_TTL": "30"}}) is None
     assert why("ok", {"command": "x", "args": ["--config", "package.json"]}) is None
     assert why("drive", {"command": "x", "env": {"RCLONE_CONFIG": "/home/u/.config/rclone/rclone.conf"}}) is None
@@ -410,14 +457,16 @@ def test_login_needs_a_key_looking_header_or_parameter_not_any():
     assert why({"serverUrl": url + "?lang=ru"}, {})
     assert why({"serverUrl": url, "headers": {"Authorization": "Bearer k"}}, {}) is None
     assert why({"serverUrl": url, "headers": {"X-API-Key": "k"}}, {}) is None
+    assert why({"serverUrl": url, "headers": {"Authorization": ""}}, {})                  # пустой ключ — не ключ
     assert why({"serverUrl": url + "?api_key=k"}, {}) is None and why({"serverUrl": url + "?token=k"}, {}) is None
 
 
 def test_string_that_cannot_be_written_skips_the_server_not_the_window(agy_bin, tmp_path, owner_home):
-    servers = {**ALL, "weird": {"command": "x", "args": ["\ud800"]}}
+    servers = {**ALL, "weird": {"command": "x", "args": ["\ud800"]}, "na\ud800me": {"command": "y"}}
     (owner_home / ".claude.json").write_text(json.dumps({"mcpServers": servers}))
     keep, skip = agy_journal.mcp_plan(None, full=True)
     assert "weird" not in keep and "не читаются" in skip["weird"] and "gmail" in keep
+    assert "na\ud800me" not in keep and "na\ud800me" in skip                  # и одиночный суррогат в имени
     harness.HARNESSES["antigravity"].launch(path=str(tmp_path), full=True)    # окно запускается
     assert "gmail" in config_of(owner_home) and "weird" not in config_of(owner_home)
 
@@ -485,6 +534,7 @@ def test_card_has_switch_text_from_server_and_core_does_not_grow():
     assert '{ full: true, ack: true }' in js and '{ full: false }' in js          # включить — с подтверждением
     assert "d.full_plan" in js and "#agyFullYes" in js and "Оставить закрытым" in js and "Включить полный доступ" in js
     assert "Диск, почта и календарь Google — никогда" in js                       # по умолчанию карточка как была
+    assert "agyFullRetry" in js and "cleanFailed" in js                          # не вышло убрать — кнопка «ещё раз»
     assert "Открытые окна Antigravity перезапустите" in js                        # выключили — честно про открытые окна
     assert 'meta.agents = (await api("/api/meta")).agents' in js                  # меню «Настройки» — свежая подпись
     core = (WEB / "web" / "index.html").read_text(encoding="utf-8")

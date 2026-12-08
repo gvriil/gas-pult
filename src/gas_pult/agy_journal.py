@@ -1042,8 +1042,9 @@ SECRET_FILE = re.compile(
     r"|keepassxc-cli", re.I)
 SECRET_JSON = re.compile(r"(?:service[-_]?account|client[-_]?secret|credentials?|private[-_]?key|secrets?)[^/\s]*\.json"
                          r"(?![A-Za-z0-9_])", re.I)            # ключ сервисного аккаунта Google и подобные файлы
-SECRET_ENV = re.compile(r"(?:^|_)(?:credentials?(?:_file|_path)?|key_?file|key_?path|private_?key(?:_file|_path)?|"
-                        r"service_?account(?:_file|_key|_json)?)$", re.I)   # переменные, в которых лежит путь к ключу
+SECRET_ENV = re.compile(r"^GOOGLE_APPLICATION_CREDENTIALS$|key_?file$|key_?path$|"
+                        r"(?:credentials?|secrets?|tokens?|passwords?|private_?key|service_?account)_?(?:file|path)$",
+                        re.I)                    # переменная указывает на файл с ключом: путь любого вида — секрет
 AUTHISH = re.compile(r"auth|token|key|secret|bearer|credential|passw|^k$|^sig", re.I)   # имя заголовка или параметра
 OPEN_HOSTS = ("context7.com",)         # удалённые серверы, которым вход не нужен (проверено 08.12: ответ без ключа)
 
@@ -1065,9 +1066,8 @@ def secret_why(name: str, cfg: dict) -> str | None:
     if hit := sorted(set(re.split(r"[^a-z0-9]+", str(name or "").lower())) & SECRET_WORDS):
         return f"в имени «{hit[0]}»: хранилища паролей и ключей Antigravity не отдаём"
     env = cfg.get("env") if isinstance(cfg.get("env"), dict) else {}
-    pathy = re.compile(r"[/\\~]|\.\w+$")                           # значение — путь к файлу
-    if bad := next((k for k, v in env.items() if SECRET_ENV.search(str(k)) and pathy.search(str(v))), ""):
-        return f"в переменной {bad} путь к файлу ключей"
+    if bad := next((k for k, v in env.items() if SECRET_ENV.search(str(k)) and str(v).strip()), ""):
+        return f"переменная {bad} указывает на файл ключей"
     probe = "x " + " ".join(_cfg_words(cfg))            # «x »: чтобы разбор не принял команду за безобидный «ls»
     if secrets_guard.vault_target("Bash", {"command": probe}):
         return "база паролей коннекторов"
@@ -1105,7 +1105,7 @@ def login_why(conv: dict, cfg: dict) -> str | None:
         return BAD_URL
     headers = conv.get("headers") if isinstance(conv.get("headers"), dict) else {}
     query = urllib.parse.parse_qsl(u.query, keep_blank_values=False)
-    if u.username or u.password or any(AUTHISH.search(str(k)) for k in headers) \
+    if u.username or u.password or any(AUTHISH.search(str(k)) and str(v).strip() for k, v in headers.items()) \
             or any(AUTHISH.search(k) for k, _ in query):
         return None                                                  # ключ уже в настройках сервера
     if any(host == h or host.endswith("." + h) for h in OPEN_HOSTS) or _loopback(host):
@@ -1113,11 +1113,11 @@ def login_why(conv: dict, cfg: dict) -> str | None:
     return "удалённый сервер без ключа: вход идёт через браузер, а в agy без экрана его нет"
 
 
-def _encodable(conv: dict) -> bool:
+def _encodable(conv: dict, name: str = "") -> bool:
     """Конфиг записывается как UTF-8: строка с одиночным суррогатом (``"\\ud800"`` в .claude.json) сломала бы запись и
     отпечаток — такой сервер не переносим, а окно запускается."""
     try:
-        json.dumps(conv, ensure_ascii=False).encode("utf-8")
+        json.dumps([name, conv], ensure_ascii=False).encode("utf-8")
     except (UnicodeEncodeError, ValueError, TypeError):
         return False
     return True
@@ -1137,7 +1137,7 @@ def _full_plan(servers: dict) -> tuple[dict, dict]:
             skip[name] = "секреты: " + why
         elif why := login_why(conv, cfg):
             skip[name] = "нужен вход: " + why
-        elif not _encodable(conv):
+        elif not _encodable(conv, name):
             skip[name] = "настройки сервера не читаются (недопустимые знаки)"
         else:
             keep[name] = conv
@@ -1172,7 +1172,7 @@ def mcp_plan(claude_home: Path | None, path: str = "", allow=ALLOWED_MCP, full: 
             skip[name] = "Google: " + why
         elif not _shape_ok(name, conv):                           # проверяем именно то, что запустится
             skip[name] = "адрес или команда не похожи на настоящий сервер с таким именем"
-        elif not _encodable(conv):
+        elif not _encodable(conv, name):
             skip[name] = "настройки сервера не читаются (недопустимые знаки)"
         else:
             keep[name] = conv
@@ -1206,9 +1206,10 @@ def sync_mcp(claude_home: Path | None, home: Path | None = None, path: str = "",
     keep = plan(full)
     cfg_file = config_dir(home) / "mcp_config.json"
     marker = cfg_file.with_name(".gas_pult_mcp_synced.json")
-    if not keep and not marker.is_file():
-        return 0                                                  # нечего переносить и снимать — ничего не создаём
-    with store.locked(cfg_file.with_name(".gas_pult_mcp.lock")):         # бот и панель — два процесса
+    lock = cfg_file.with_name(".gas_pult_mcp.lock")
+    if not keep and not marker.is_file() and not lock.with_name(f".{lock.name}.lock").exists():
+        return 0       # нечего переносить и снимать, и замок ещё не создавали (никто не пишет) — ничего не создаём
+    with store.locked(lock):                                      # бот и панель — два процесса
         if full and still is not None and not still():            # выключили, пока ждали замок
             full, keep = False, plan(False)
         try:
@@ -1234,21 +1235,23 @@ def sync_mcp(claude_home: Path | None, home: Path | None = None, path: str = "",
             if gone not in existing:
                 continue
             if prev[gone]:
-                if prev[gone] == _fp(existing[gone]):                   # наша запись, и её не правили
+                if _fp(existing[gone]) in prev[gone].split(","):          # наша запись, и её не правили
                     existing.pop(gone)
             elif google_why(gone, existing[gone] if isinstance(existing[gone], dict) else {}) not in (None, BAD_URL):
                 existing.pop(gone)                                      # старая метка: убираем только то, что Google
         for name, conv in keep.items():
             if name in existing and name not in prev:             # такое имя человек завёл сам — не затираем
                 continue
-            if name in existing and prev.get(name) != _fp(existing[name]):
+            if name in existing and _fp(existing[name]) not in prev.get(name, "").split(","):
                 continue                                          # запись пульта правили руками — оставляем как есть
             existing[name] = conv
             mine[name] = _fp(conv)
         cur["mcpServers"] = existing
         # метка — сначала с запасом (старые и новые записи), потом конфиг, потом точная метка: сбой записи на любом шаге
         # не оставит запись пульта без метки (иначе при выключении Google остался бы «ручной» записью)
-        write_private(marker, json.dumps({**prev, **mine}, ensure_ascii=False, sort_keys=True))
+        both = {n: ",".join([*([prev[n]] if prev.get(n) else []), fp]) if prev.get(n) not in (None, fp) else fp
+                for n, fp in mine.items()}                         # обновляемая запись — старый и новый отпечаток
+        write_private(marker, json.dumps({**prev, **both}, ensure_ascii=False, sort_keys=True))
         write_private(cfg_file, json.dumps(cur, ensure_ascii=False, indent=2) + "\n")
         write_private(marker, json.dumps(mine, ensure_ascii=False, sort_keys=True))
         return len(mine)
