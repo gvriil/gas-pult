@@ -1,0 +1,439 @@
+"""Единый реестр исполнителей и поставщиков моделей (Linear GAS-79, шаг 7; владелец 08.12: «на компьютере в Telegram
+видны только китайские поставщики… создай единый источник достоверной информации о поставщиках, моделях и
+исполнителях»). Отдаётся ``GET /api/executors``; панель строит из него выбор «Исполнитель → Поставщик модели →
+Модель → Авто (по политике)» и раздел «Подключения» → «ИИ-модели и агенты».
+
+Два списка — раздельно:
+
+- ``executors`` — исполнитель задачи, программа-агент на сервере: Claude Code, Codex, Antigravity, Pi, OpenCode,
+  Hermes (``harness.py``);
+- ``providers`` — поставщик модели для Claude Code (``models.PROFILES``): подписка Anthropic, OpenRouter, Z.ai,
+  DeepSeek, бесплатно (FCC), GigaChat, YandexGPT; и NVIDIA — её модели пульт даёт только через OpenRouter и FCC.
+
+У каждого — ``status`` (``STATUSES``), ``why`` (код причины: панель берёт текст из словаря ``ex.why.<код>``),
+``reason`` (та же причина по-русски — боту и API), ``action`` (как восстановить: ``do`` — шаг панели, ``url``,
+``cmd`` — команда в терминале сервера), ``source`` и ``checked_at`` (откуда статус и когда проверен), ``policy``
+(класс данных). Неизвестное — ``unknown`` («Не проверено»), а не «доступен». Установленное не прячем: недоступное
+остаётся в списке с причиной и способом включить.
+
+Источники — только то, что пульт уже знает, без новых запросов в сеть: программа на сервере (``harness``), вход Claude
+Code (``setup.status``, кэш панели 20 с), вход Codex (``codex login status`` — не чаще раза в ``LOGIN_TTL``), файл
+входа Antigravity (только «есть ли», не читаем), подписка Claude (ошибка ``oauth_org_not_allowed`` в журналах —
+``subscriptions.claude_access``, если модуль есть), лимиты подписки (``ctxsnap.limits``), ключи (``providers``),
+баланс (``balance.marked``), суточная самопроверка (``selftest``), служба FCC (порт), страна (``models.allowed``),
+политика данных (файл штаба, ``policy_path``).
+
+Политика данных — JSON (``providers_policy`` в config.toml или ``GAS_PULT_PROVIDERS_POLICY``; нет — класс
+«unknown» у всех): ``{"items": {"<id>": {"class": "PUBLIC|INTERNAL|CONFIDENTIAL", "blocked": false, "why": "…",
+"source": "https://…"}}}`` — ``class`` — самый высокий класс данных, который можно отдавать; ``blocked: true`` —
+закрыт совсем (статус ``blocked_by_policy``). Можно и списком ``[{"id": …}]``. ``<id>`` — как в реестре.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import time
+from pathlib import Path
+
+from gas_pult import balance, codex_journal, ctxsnap, fallback, harness, models, providers, selftest, setup
+
+try:                                    # экран «Подписки и лимиты» (PR #607): нет модуля — подписку не проверяем
+    from gas_pult import subscriptions as _subs
+except ImportError:                     # pragma: no cover — зависит от того, что уже на main
+    _subs = None
+
+STATUSES = ("available", "not_connected", "needs_auth", "limit_exhausted", "temporarily_unavailable",
+            "connection_error", "blocked_by_policy", "unknown")
+USABLE = ("available", "unknown")       # можно выбрать: «не проверено» — попробовать можно, панель предупредит
+CLASSES = ("PUBLIC", "INTERNAL", "CONFIDENTIAL")
+FRESH = 2 * selftest.DAY                 # самопроверка старше — не в счёт: ключ мог смениться
+LOGIN_TTL = 600                          # с: «codex login status» — не на каждый запрос
+TTL = 30                                 # с: столько панель держит ответ у себя (поле ``ttl``)
+EXECUTORS = ("claude", "codex", "antigravity", "pi", "opencode", "hermes")
+TITLES = {"claude": "Claude Code", "codex": "Codex", "antigravity": "Google Antigravity", "pi": "Pi",
+          "opencode": "OpenCode", "hermes": "Hermes"}
+VENDOR = {"claude": "", "codex": "OpenAI (подписка ChatGPT)", "antigravity": "Google (аккаунт Google)",
+          "pi": "DeepSeek", "opencode": "", "hermes": ""}
+AGY_BIN = "agy"
+AGY_TOKEN = Path(".gemini") / "antigravity-cli" / "antigravity-oauth-token"   # только «есть ли», не читаем
+CODEX_URL = "https://developers.openai.com/codex/cli"
+CODEX_LOGIN = "codex login --device-auth"   # вход на сервере без браузера: код на странице OpenAI (codex login --help)
+CLAUDE_BILLING = "https://claude.ai/settings/billing"
+NVIDIA = {"id": "nvidia", "title": "NVIDIA", "short": "NVIDIA"}
+
+# Причины: код → текст по-русски (в панели — словарь ``ex.why.<код>``, подстановки {name}, {when}, {n}).
+REASONS = {
+    "ready": "Установлен, всё готово",
+    "providers": "Готовых поставщиков: {n}",
+    "no_provider": "Нет доступного поставщика модели — откройте «Поставщик модели»",
+    "not_installed": "Не установлен на сервере",
+    "adapter_wip": "Установлен, подключение к пульту — в работе",
+    "unverified": "Вход и модель — в настройках самой программы",
+    "logged_in": "Вход выполнен",
+    "no_login": "Нужен вход",
+    "login_unknown": "Вход проверить не удалось",
+    "member_login": "Вход в Claude у каждого свой — пульт его не проверяет",
+    "sub_closed": "Подписка Claude не оплачена — Claude Code не может ей пользоваться",
+    "limit": "Лимит подписки исчерпан до {when}",
+    "no_key": "Нет ключа",
+    "unverified_key": "Ключ есть, но давно не проверялся",
+    "selftest_ok": "Проверен {when}",
+    "no_balance": "Закончились деньги у поставщика",
+    "bad_key": "Ключ не подошёл или нет оплаты",
+    "rate": "Поставщик ответил: лимит запросов",
+    "server": "Сбой у поставщика",
+    "net": "Нет связи с поставщиком",
+    "check_failed": "Последняя проверка не прошла",
+    "no_gateway": "Не задан адрес шлюза",
+    "service_up": "Служба на сервере работает",
+    "service_down": "Служба на сервере не отвечает",
+    "service_missing": "Служба на сервере не установлена",
+    "via_openrouter": "Модели {name} — через OpenRouter и «Бесплатно»",
+    "country": "Недоступен в вашей стране по условиям поставщика",
+    "policy": "Ограничен политикой данных",
+}
+# Действия: код → текст по-русски (в панели — словарь ``ex.do.<код>``).
+ACTIONS = {
+    "key": "Добавить ключ", "fix_key": "Проверить ключ", "pay": "Оплатить подписку", "topup": "Пополнить счёт",
+    "login": "Войти в Claude", "cmd": "Команда для терминала сервера", "install": "Как установить",
+    "selftest": "Проверить сейчас", "gateway": "Указать адрес шлюза", "wait": "Подождать сброса лимита",
+    "pick_or": "Выбрать модель NVIDIA в OpenRouter", "ask_owner": "Попросите владельца пульта",
+    "new_chat": "Новый чат",
+}
+
+
+def _when(t: float | None) -> str:
+    return time.strftime("%d.%m %H:%M", time.localtime(t)) if t else ""
+
+
+def item(kind: str, iid: str, title: str, status: str, why: str, *, source: str, checked_at: float | None,
+         action: dict | None = None, **extra) -> dict:
+    """Одна строка реестра. ``extra`` — подстановки причины (``name``, ``when``, ``n``) и поля строки."""
+    sub = {"name": title, **{k: extra.pop(k) for k in ("name", "when", "n") if k in extra}}
+    reason = REASONS[why].format(name=sub["name"], when=sub.get("when", ""), n=sub.get("n", ""))
+    return {"id": iid, "kind": kind, "title": title, "status": status, "usable": status in USABLE, "why": why,
+            "vars": sub, "reason": reason, "action": action, "source": source,
+            "checked_at": int(checked_at) if checked_at else None, **extra}
+
+
+def act(do: str, url: str = "", cmd: str = "", target: str = "", owner: bool = True) -> dict:
+    """Как восстановить. Участнику — «попросите владельца»: ключи, вход и оплата — у владельца пульта."""
+    if not owner and do not in ("wait", "new_chat"):
+        return {"do": "ask_owner", "text": ACTIONS["ask_owner"], "url": "", "cmd": "", "target": ""}
+    return {"do": do, "text": ACTIONS[do], "url": url, "cmd": cmd, "target": target}
+
+
+# ---------- политика данных (файл штаба; пока нет — «не известно») ----------
+def policy_path(configured: str = "") -> str:
+    """Где файл политики данных: ``GAS_PULT_PROVIDERS_POLICY``, иначе ``providers_policy`` из config.toml; нет —
+    политики нет."""
+    return os.environ.get("GAS_PULT_PROVIDERS_POLICY", "").strip() or (configured or "").strip()
+
+
+def load_policy(path: str = "") -> dict:
+    """{id: {class, blocked, why, source}} из JSON штаба. Понимает {"items": {id: {...}}}, {id: {...}} и список
+    [{"id": …}]. Нет файла или не разобрать — {} (у всех ``class: unknown``)."""
+    path = policy_path(path)
+    if not path:
+        return {}
+    try:
+        raw = json.loads(Path(os.path.expanduser(path)).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    rows = raw.get("items", raw.get("providers", raw)) if isinstance(raw, dict) else raw
+    if isinstance(rows, list):
+        rows = {str(x.get("id")): x for x in rows if isinstance(x, dict) and x.get("id")}
+    out = {}
+    for k, v in (rows or {}).items() if isinstance(rows, dict) else ():
+        if isinstance(v, dict):
+            cls = str(v.get("class") or v.get("max") or "").upper()
+            out[str(k)] = {"class": cls if cls in CLASSES else "unknown", "blocked": v.get("blocked") is True,
+                           "why": str(v.get("why") or "")[:200], "source": str(v.get("source") or "")[:300]}
+    return out
+
+
+def policy_of(pol: dict, iid: str) -> dict:
+    p = pol.get(iid)
+    return {"class": p["class"], "why": p["why"], "source": p["source"]} if p else \
+        {"class": "unknown", "why": "", "source": ""}
+
+
+# ---------- вход Codex: не чаще раза в LOGIN_TTL ----------
+_login: dict[str, tuple[float, bool | None]] = {}
+
+
+def codex_login(binary: str, now: float | None = None, run=None) -> tuple[bool | None, float]:
+    """(вошли ли, когда проверено): True / False (Codex ответил «не вошли») / None (проверить не удалось)."""
+    now = time.time() if now is None else now
+    hit = _login.get(binary)
+    if run is None and hit and now - hit[0] < LOGIN_TTL:
+        return hit[1], hit[0]
+    ok = codex_journal.login_check(binary, run)[0]
+    _login[binary] = (now, ok)
+    return ok, now
+
+
+def binary(name: str) -> str:
+    """Программа агента: адаптер пульта (``harness``) или — для агента без адаптера — PATH и ``~/.local/bin``."""
+    h = harness.HARNESSES.get(name)
+    if h is not None and hasattr(h, "binary"):
+        return h.binary()
+    if name == "antigravity":
+        for p in (os.environ.get("GAS_PULT_AGY", ""), shutil.which(AGY_BIN) or "",
+                  str(Path.home() / ".local/bin" / AGY_BIN)):
+            if p and os.access(p, os.X_OK):
+                return p
+    return ""
+
+
+# ---------- поставщики моделей ----------
+def _models(p: dict, state: dict, names: list[str]) -> list[dict]:
+    """Модели поставщика для выбора: у Claude — из настроек пульта (``models``), у остальных — основная и быстрая
+    (``--model opus`` → основная, ``haiku`` → быстрая: так их задаёт профиль, ``models.env_of``)."""
+    if p["id"] == "claude":
+        return [{"id": m, "name": m, "role": ""} for m in names]
+    main, fast = models.models_of(p, state)
+    out = [{"id": "opus", "name": main, "role": "main"}] if main else []
+    if fast and fast != main:
+        out.append({"id": "haiku", "name": fast, "role": "fast"})
+    return out
+
+
+def _selftest_status(r: dict | None, now: float) -> tuple[str, str, float | None] | None:
+    """Итог самопроверки → (статус, причина, когда); старая или нет — None."""
+    if not r or not r.get("t") or now - float(r["t"]) > FRESH:
+        return None
+    if not r.get("error"):
+        return "available", "selftest_ok", float(r["t"])
+    kind = fallback.classify_error(str(r["error"]))
+    st = {"auth": ("needs_auth", "bad_key"), "rate": ("limit_exhausted", "rate"),
+          "server": ("temporarily_unavailable", "server"), "timeout": ("connection_error", "net")}
+    return (*st.get(kind, ("connection_error", "check_failed")), float(r["t"]))
+
+
+def claude_provider(p: dict, *, countries, owner: bool, setup_st: dict | None, pol: dict, state: dict,
+                    names: list[str], now: float) -> dict:
+    """«Claude» — подписка Anthropic (или ключ сервера) в Claude Code владельца."""
+    base = {"models": _models(p, state, names), "executor": "claude", "policy": policy_of(pol, "claude"),
+            "about": p.get("about", ""), "connectable": True}
+    title = "Claude (подписка)"
+    if not models.allowed("claude", countries):
+        return item("provider", "claude", title, "blocked_by_policy", "country", source="country", checked_at=now,
+                    **base)
+    if pol.get("claude", {}).get("blocked"):
+        return item("provider", "claude", title, "blocked_by_policy", "policy", source="policy", checked_at=now,
+                    **base)
+    if not owner or setup_st is None:
+        return item("provider", "claude", title, "unknown", "member_login", source="none", checked_at=None, **base)
+    at = float(setup_st.get("at") or now)
+    if not (setup_st.get("claude") or {}).get("installed"):
+        return item("provider", "claude", title, "not_connected", "not_installed", source="binary", checked_at=at,
+                    action=act("install", url=setup.INSTALL_URL), **base)
+    logged = (setup_st.get("auth") or {}).get("logged_in")
+    if logged is False:
+        return item("provider", "claude", title, "needs_auth", "no_login", source="login", checked_at=at,
+                    action=act("login"), **base)
+    acc = None
+    if _subs is not None:
+        try:
+            acc = _subs.claude_access()
+        except Exception:                        # чужой модуль: сбой проверки — не сбой реестра
+            acc = None
+    if acc and acc.get("state") == "closed":
+        return item("provider", "claude", title, "limit_exhausted", "sub_closed", source="journal",
+                    checked_at=acc.get("at") or now, action=act("pay", url=acc.get("url") or CLAUDE_BILLING), **base)
+    lim = ctxsnap.limits(now=now) or {}
+    full = [v for v in (lim.get("limits") or {}).values() if (v.get("used") or 0) >= 100 and v.get("resets_at")]
+    if full:
+        until = max(v["resets_at"] for v in full)
+        return item("provider", "claude", title, "limit_exhausted", "limit", source="limits",
+                    checked_at=lim.get("at") or now, action=act("wait"), when=_when(until), **base)
+    if logged is True:
+        return item("provider", "claude", title, "available", "logged_in", source="login", checked_at=at, **base)
+    return item("provider", "claude", title, "unknown", "login_unknown", source="login", checked_at=at, **base)
+
+
+def key_provider(p: dict, *, countries, owner: bool, keys: dict, pol: dict, state: dict, tests: dict,
+                 now: float) -> dict:
+    """Поставщик по ключу API (OpenRouter, Z.ai, DeepSeek) или через шлюз клиента (GigaChat, YandexGPT)."""
+    pid = p["id"]
+    base = {"models": _models(p, state, []), "executor": "claude", "policy": policy_of(pol, pid),
+            "about": p.get("about", ""), "key": bool(keys.get(p["key"])), "connectable": True,
+            "billing_url": p.get("billing_url", ""), "key_url": p.get("key_url", "")}
+    if not models.allowed(pid, countries):
+        return item("provider", pid, p["title"], "blocked_by_policy", "country", source="country", checked_at=now,
+                    **base)
+    if pol.get(pid, {}).get("blocked"):
+        return item("provider", pid, p["title"], "blocked_by_policy", "policy", source="policy", checked_at=now,
+                    **base)
+    if not keys.get(p["key"]):
+        return item("provider", pid, p["title"], "not_connected", "no_key", source="key", checked_at=now,
+                    action=act("key", url=p.get("key_url", ""), target=pid, owner=owner), **base)
+    if p.get("gateway") and not models.base_url_of(p, state):
+        return item("provider", pid, p["title"], "not_connected", "no_gateway", source="key", checked_at=now,
+                    action=act("gateway", url=p.get("guide", ""), target=pid, owner=owner), **base)
+    if pid in (marks := balance.marked(state, now)):
+        return item("provider", pid, p["title"], "limit_exhausted", "no_balance", source="balance",
+                    checked_at=marks[pid], action=act("topup", url=p.get("billing_url", ""), target=pid,
+                                                      owner=owner), **base)
+    if got := _selftest_status(tests.get(pid), now):
+        st, why, t = got
+        do = {"bad_key": "fix_key", "rate": "wait", "server": "selftest", "net": "selftest",
+              "check_failed": "selftest"}.get(why)
+        a = act(do, url=p.get("key_url", "") if do == "fix_key" else "", target=pid, owner=owner) if do else None
+        return item("provider", pid, p["title"], st, why, source="selftest", checked_at=t, action=a,
+                    when=_when(t), **base)
+    return item("provider", pid, p["title"], "unknown", "unverified_key", source="key", checked_at=now,
+                action=act("selftest", owner=owner), **base)
+
+
+def local_provider(p: dict, *, countries, owner: bool, pol: dict, state: dict, now: float) -> dict:
+    """«Бесплатно (FCC)» — служба на этом сервере: есть ли её токен и слушает ли порт."""
+    pid = p["id"]
+    base = {"models": _models(p, state, []), "executor": "claude", "policy": policy_of(pol, pid),
+            "about": p.get("about", ""), "connectable": True}
+    if not models.allowed(pid, countries):
+        return item("provider", pid, p["title"], "blocked_by_policy", "country", source="country", checked_at=now,
+                    **base)
+    if pol.get(pid, {}).get("blocked"):
+        return item("provider", pid, p["title"], "blocked_by_policy", "policy", source="policy", checked_at=now,
+                    **base)
+    if not models.local_token(p):
+        return item("provider", pid, p["title"], "not_connected", "service_missing", source="service",
+                    checked_at=now, **base)
+    if not models.local_up(p):
+        return item("provider", pid, p["title"], "temporarily_unavailable", "service_down", source="service",
+                    checked_at=now, **base)
+    return item("provider", pid, p["title"], "available", "service_up", source="service", checked_at=now, **base)
+
+
+def nvidia_provider(*, owner: bool, keys: dict, pol: dict, now: float) -> dict:
+    """NVIDIA: прямого профиля Claude Code нет (API NVIDIA не совместим с Anthropic) — модели NVIDIA работают через
+    OpenRouter (``nvidia/…``) и FCC. Показываем, чтобы было видно, где они, а не прятать."""
+    a = act("pick_or", target="openrouter", owner=owner) if keys.get("openrouter") else \
+        act("key", url=models.BY_ID["openrouter"].get("key_url", ""), target="openrouter", owner=owner)
+    return item("provider", "nvidia", NVIDIA["title"], "not_connected", "via_openrouter", source="catalog",
+                checked_at=now, action=a, models=[], executor="claude", policy=policy_of(pol, "nvidia"),
+                about="", connectable=False)
+
+
+def provider_list(*, countries, owner: bool, setup_st: dict | None, keys: dict, pol: dict, state: dict,
+                  tests: dict, names: list[str], now: float) -> list[dict]:
+    out = []
+    for p in models.PROFILES:
+        if p["id"] == "claude":
+            out.append(claude_provider(p, countries=countries, owner=owner, setup_st=setup_st, pol=pol, state=state,
+                                       names=names, now=now))
+        elif p.get("local_token"):
+            out.append(local_provider(p, countries=countries, owner=owner, pol=pol, state=state, now=now))
+        else:
+            out.append(key_provider(p, countries=countries, owner=owner, keys=keys, pol=pol, state=state, tests=tests,
+                                    now=now))
+    out.append(nvidia_provider(owner=owner, keys=keys, pol=pol, now=now))
+    return out
+
+
+# ---------- исполнители ----------
+def agent(name: str, *, countries, owner: bool, pol: dict, state: dict, now: float, run=None) -> dict | None:
+    """Исполнитель кроме Claude Code. None — не показывать: Codex — только владельцу (подписка личная); Antigravity
+    без адаптера и без программы на сервере; не установленный агент — участнику (поставить может только владелец)."""
+    h = harness.HARNESSES.get(name)
+    owner_only = bool(getattr(h, "OWNER_ONLY", name == "codex"))
+    if owner_only and not owner:
+        return None
+    b = binary(name)
+    title = TITLES[name]
+    model = getattr(h, "MODEL", "") if h else ""
+    base = {"installed": bool(b), "owner_only": owner_only, "vendor": VENDOR.get(name, ""), "policy":
+            policy_of(pol, name), "models": [{"id": model, "name": model.split("/")[-1], "role": "main"}]
+            if model else [], "pick_model": False}
+    if name == "codex" and owner:
+        hidden = set(state.get("codex_hidden") or [])
+        base["models"] = [{"id": m, "name": m, "role": ""} for m in codex_journal.models() if m not in hidden]
+    if h is None:                                  # Antigravity: адаптера в пульте ещё нет
+        if not b:
+            return None
+        token = (Path.home() / AGY_TOKEN).exists()
+        return item("executor", name, title, "not_connected", "adapter_wip", source="adapter", checked_at=now,
+                    signed_in=token, **base)
+    if not b:
+        if not owner:
+            return None
+        a = act("install", url=CODEX_URL) if name == "codex" else None
+        return item("executor", name, title, "not_connected", "not_installed", source="binary", checked_at=now,
+                    action=a, **base)
+    if not models.allowed(getattr(h, "COUNTRY_AS", name), countries):
+        return item("executor", name, title, "blocked_by_policy", "country", source="country", checked_at=now,
+                    **base)
+    if pol.get(name, {}).get("blocked"):
+        return item("executor", name, title, "blocked_by_policy", "policy", source="policy", checked_at=now, **base)
+    if name == "codex":
+        ok, at = codex_login(b, now, run)
+        if ok is True:
+            return item("executor", name, title, "available", "logged_in", source="login", checked_at=at, **base)
+        if ok is False:
+            return item("executor", name, title, "needs_auth", "no_login", source="login", checked_at=at,
+                        action=act("cmd", cmd=CODEX_LOGIN), **base)
+        return item("executor", name, title, "unknown", "login_unknown", source="login", checked_at=at, **base)
+    if name == "antigravity":                      # адаптер есть: вход — файл входа (только «есть ли»)
+        if (Path.home() / AGY_TOKEN).exists():
+            return item("executor", name, title, "available", "logged_in", source="login", checked_at=now, **base)
+        return item("executor", name, title, "needs_auth", "no_login", source="login", checked_at=now, **base)
+    return item("executor", name, title, "unknown", "unverified", source="binary", checked_at=now, **base)
+
+
+def claude_executor(provs: list[dict], *, setup_st: dict | None, owner: bool, pol: dict, now: float) -> dict:
+    """Claude Code: установлен ли (у владельца — по ``setup.status``) и есть ли хоть один доступный поставщик."""
+    base = {"installed": True, "owner_only": False, "vendor": "", "policy": policy_of(pol, "claude"),
+            "models": [], "pick_model": True}
+    if owner and setup_st is not None and not (setup_st.get("claude") or {}).get("installed"):
+        return item("executor", "claude", TITLES["claude"], "not_connected", "not_installed", source="binary",
+                    checked_at=setup_st.get("at") or now, action=act("install", url=setup.INSTALL_URL),
+                    **{**base, "installed": False})
+    ok = [p for p in provs if p["status"] == "available"]
+    if ok:
+        return item("executor", "claude", TITLES["claude"], "available", "providers", source="providers",
+                    checked_at=now, n=len(ok), **base)
+    maybe = [p for p in provs if p["usable"]]
+    if maybe:
+        return item("executor", "claude", TITLES["claude"], "unknown", "providers", source="providers",
+                    checked_at=now, n=len(maybe), **base)
+    return item("executor", "claude", TITLES["claude"], "temporarily_unavailable", "no_provider", source="providers",
+                checked_at=now, **base)
+
+
+# ---------- «Авто»: первый доступный по порядку «Запасные» ----------
+def auto(provs: list[dict], state: dict) -> dict:
+    """Политика выбора — порядок «Запасные» владельца (``fallback_chain``, иначе Claude): первый доступный; нет —
+    первый «не проверено». Пропущенные — с причиной, чтобы было видно, почему не они."""
+    by = {p["id"]: p for p in provs}
+    chain = [x for x in fallback.chain_of(state) if x in by] or ["claude"]
+    pick = next((x for x in chain if by[x]["status"] == "available"), None) or \
+        next((x for x in chain if by[x]["usable"]), None)
+    skipped = [{"id": x, "title": by[x]["title"], "status": by[x]["status"], "why": by[x]["why"]}
+               for x in chain[:chain.index(pick) if pick else len(chain)]]
+    return {"id": "auto", "executor": "claude", "provider": pick or "", "title": by[pick]["title"] if pick else "",
+            "status": by[pick]["status"] if pick else "temporarily_unavailable", "usable": bool(pick),
+            "chain": chain, "skipped": skipped, "source": "fallback_chain"}
+
+
+# ---------- всё вместе ----------
+def registry(*, state: dict, countries, owner: bool, setup_st: dict | None = None, data: Path | None = None,
+             names: list[str] | None = None, keys: dict | None = None, now: float | None = None,
+             policy_file: str = "", run=None) -> dict:
+    """Реестр для ``GET /api/executors``. ``owner`` — владелец пульта (не фокус-ссылка): ему — вход, лимиты, Codex,
+    не установленные агенты и действия с ключами; участнику — только то, чем он может пользоваться."""
+    now = time.time() if now is None else now
+    keys = providers.load_keys() if keys is None else keys
+    pol = load_policy(policy_file)
+    tests = (selftest.load(data).get("results") or {}) if data is not None else {}
+    provs = provider_list(countries=countries, owner=owner, setup_st=setup_st, keys=keys, pol=pol, state=state,
+                          tests=tests, names=list(names or []), now=now)
+    execs = [claude_executor(provs, setup_st=setup_st, owner=owner, pol=pol, now=now)]
+    for name in EXECUTORS[1:]:
+        if (x := agent(name, countries=countries, owner=owner, pol=pol, state=state, now=now, run=run)) is not None:
+            execs.append(x)
+    return {"executors": execs, "providers": provs, "auto": auto(provs, state), "statuses": list(STATUSES),
+            "checked_at": int(now), "ttl": TTL, "policy": {"file": bool(pol), "classes": list(CLASSES)}}

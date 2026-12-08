@@ -3912,6 +3912,60 @@
     }
    }
   },
+  "/api/executors": {
+   "get": {
+    "summary": "Единый реестр (GAS-79): исполнители задачи и поставщики моделей со статусом (available, not_connected, needs_auth, limit_exhausted, temporarily_unavailable, connection_error, blocked_by_policy, unknown), причиной, действием для восстановления, источником и временем проверки; «Авто» — первый доступный по «Запасным». Владельцу — всё, остальным — без входа, ключей и Codex; ?fresh=1 — вход Claude Code проверить заново",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_executors",
+    "x-access": {
+     "role": "viewer",
+     "tags": [
+      "SPACE_OK",
+      "FOCUS"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "fresh",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "executors": {},
+          "providers": {},
+          "auto": {},
+          "statuses": {},
+          "checked_at": {},
+          "ttl": {},
+          "policy": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/fallback": {
    "get": {
     "summary": "Запасная цепочка поставщиков при лимите; POST — сохранить",

@@ -7,7 +7,19 @@
 Значения ключей в ответах не возвращаются. Таблицы и подписи — ``routes/__init__.py``.
 """
 
-from gas_pult import balance, codex_journal, funnel, harness, logins, models, selftest, spend, tenants, webauth
+from gas_pult import (
+    balance,
+    codex_journal,
+    executors,
+    funnel,
+    harness,
+    logins,
+    models,
+    selftest,
+    spend,
+    tenants,
+    webauth,
+)
 from gas_pult.access import SELFTEST
 from gas_pult.commands import in_space
 from gas_pult.routes import consent
@@ -197,6 +209,21 @@ def codex_info(self, q: dict):
             "models": [{"id": m, "hidden": m in hidden} for m in codex_journal.models()]}
 
 
+def executors_get(self, q: dict):
+    """GET /api/executors — единый реестр: исполнители, поставщики моделей и «Авто»; статус, причина, как включить"""
+    panel = self.panel
+    kind, role, _ = self.who()
+    tu = self.terms_uid()
+    if panel.space_info(tu):                       # тестировщик: модель задаёт пространство — как profiles в /api/meta
+        return {"executors": [], "providers": [], "auto": None, "statuses": list(executors.STATUSES),
+                "checked_at": None, "ttl": executors.TTL, "policy": {"file": False, "classes": list(executors.CLASSES)}}
+    owner = role == "owner" and kind != "focus"     # фокус-ссылка — права выпустившего, но не его вход и ключи
+    st = {**panel.setup_status(q.get("fresh") == "1"), "at": panel._setup[0]} if owner else None
+    return executors.registry(state=panel.pult.state(), countries=panel.countries(tu), owner=owner, setup_st=st,
+                              data=panel.cfg.data, names=list(panel.cfg.models),
+                              policy_file=panel.cfg.providers_policy)
+
+
 def codex_model(self, b: dict):
     """POST /api/codex/model — убрать или вернуть модель Codex: только флаг, ничего не удаляется (правило 25.11)"""
     panel = self.panel
@@ -208,8 +235,9 @@ def codex_model(self, b: dict):
     return {"ok": True}
 
 
-GET = {"/api/codex": codex_info, "/api/setup/status": setup_status, "/api/openrouter/info": openrouter_info,
-       "/api/openrouter/models": openrouter_models, "/api/fallback": fallback_get, SELFTEST: selftest_get,
+GET = {"/api/codex": codex_info, "/api/executors": executors_get, "/api/setup/status": setup_status,
+       "/api/openrouter/info": openrouter_info, "/api/openrouter/models": openrouter_models,
+       "/api/fallback": fallback_get, SELFTEST: selftest_get,
        "/api/cost/limits": cost_limits, "/api/spend": spend_get, "/api/providers": providers_get,
        "/api/funnel": funnel_get}
 POST = {"/api/codex/model": codex_model,
