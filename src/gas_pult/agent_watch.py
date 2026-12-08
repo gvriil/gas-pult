@@ -86,7 +86,7 @@ def watched(w: dict) -> str:
 def entry(w: dict, h: str, boot: str) -> dict:
     return {"name": w.get("name", ""), "path": w.get("path", ""), "h": h, "boot": boot, "sid": "", "label": "",
             "fails": [], "next": 0.0, "why": "", "last": "", "open": False, "told": "", "turn": "", "nudged": [],
-            "net": 0.0, "up": 0.0}
+            "net": 0.0, "up": 0.0, "alive": False}
 
 
 def hhmm(ts: float, now: float) -> str:
@@ -104,7 +104,7 @@ def decide(e: dict, w: dict, screen: str, journal, now: float) -> list[tuple]:
             if sid != (w.get("tag") or ""):
                 acts.append(("pin", sid))                           # метка — вслед за процессом
             e["sid"] = sid
-        e["next"] = 0.0
+        e["next"], e["alive"] = 0.0, True
         ready = codex_journal.READY.search(screen) and not BUSY.search(screen)     # поле ввода свободно
         if (e["open"] or e["why"]) and codex_journal.READY.search(screen):   # был сбой — Codex снова на ногах
             e["open"], e["why"] = False, ""
@@ -126,6 +126,8 @@ def decide(e: dict, w: dict, screen: str, journal, now: float) -> list[tuple]:
             acts.append(("tell", "🔑 " + LOGIN + "."))
         rl = codex_journal.limits(journal()) if kind in ("", "limit") else {}
         at = codex_journal.limit_hit(rl) if rl else -1.0
+        if 0 < at <= now:                                           # снимок старый: лимит уже сбросился
+            at = -1.0
         if (at >= 0 or kind == "limit") and e["told"] != f"limit:{int(at)}":
             e["told"] = f"limit:{int(at)}"
             when = f" до {hhmm(at, now)}" if at > 0 else ""
@@ -134,7 +136,9 @@ def decide(e: dict, w: dict, screen: str, journal, now: float) -> list[tuple]:
         if not kind and at < 0 and (e["told"] == "login" or e["told"].startswith("limit:")):
             e["told"] = ""                                          # беда ушла — о новой скажем снова
         if e["turn"] and now - e["up"] >= SETTLE and not kind and ready:
-            if e["turn"] not in e["nudged"]:
+            # только тот же разговор и тот же оборванный ход: человек написал сам или разговор сменился — не просим
+            same = sid in ("", e["sid"]) and codex_journal.open_turn(journal()) == e["turn"]
+            if e["turn"] not in e["nudged"] and same:
                 e["nudged"] = [*e["nudged"], e["turn"]][-20:]
                 acts.append(("nudge", NUDGE))
             e["turn"] = ""
@@ -144,7 +148,9 @@ def decide(e: dict, w: dict, screen: str, journal, now: float) -> list[tuple]:
     # процесс вышел — в окне оболочка
     kind = codex_journal.exit_kind(screen)
     if kind in ("", "normal"):                                      # штатный выход или не понять — не трогаем
-        e["next"] = 0.0
+        e["next"], e["alive"] = 0.0, False
+        return acts
+    if not (e["alive"] or e["next"] or e["fails"]):                 # вышел не при нас (старое окно) — не наш случай
         return acts
     if kind == "login":
         if e["told"] != "login":
@@ -153,6 +159,11 @@ def decide(e: dict, w: dict, screen: str, journal, now: float) -> list[tuple]:
         return acts
     if e["open"]:
         return acts                                                 # предохранитель: ждём человека
+    if not e["sid"]:                                                # разговор окна неизвестен — не угадываем
+        e["alive"] = False
+        acts.append(("tell", f"⚠️ {REASON[kind]}. Какой разговор шёл в окне, пульт не знает — сам не перезапускаю. "
+                             "Что сделать: «Продолжить» в панели."))
+        return acts
     if not e["next"]:
         e["fails"] = [t for t in e["fails"] if now - t < SPAN]
         if len(e["fails"]) >= TRIES:
@@ -162,7 +173,7 @@ def decide(e: dict, w: dict, screen: str, journal, now: float) -> list[tuple]:
             return acts
         delay = backoff(len(e["fails"]))
         e["next"], e["why"] = now + delay, kind
-        f = journal() if e["sid"] else None                         # ход оборвался? (журнал — только по метке)
+        f = journal()                                               # ход оборвался? (журнал — по id разговора)
         turn = codex_journal.open_turn(f)
         if turn and turn not in e["nudged"]:
             e["turn"] = turn
@@ -200,16 +211,15 @@ def tick(p, now: float | None = None) -> list[tuple]:
         if not isinstance(e, dict) or (e.get("boot"), e.get("name"), e.get("path"), e.get("h")) != (
                 boot, w.get("name", ""), w.get("path", ""), h):
             e = st[w["id"]] = entry(w, h, boot)       # новое окно (или id окна достался другому)
-        if not w.get("stopped"):
-            try:
-                e["label"] = p.label(w)
-            except Exception:
-                e["label"] = e["label"] or w.get("name", "")
         e["sid"] = e["sid"] or codex_journal.valid_sid(w.get("sid"))   # метка окна — у остановленного тоже
         hz = harness.HARNESSES[h]
+        if not w.get("stopped") and not e["label"]:
+            e["label"] = title(p, w, e, hz)
         screen = "\n".join(p.tmux.screen(w["id"], 40))
         acts = decide(e, w, screen, lambda e=e, w=w, hz=hz: hz.journal(w["path"], sid=e["sid"]) if e["sid"] else None,
                       now)
+        if acts:                                                    # намерение — на диск до действия (сбой службы)
+            save(path, st)
         for a in acts:
             ok = run(p, w, e, hz, a)
             if a[0] == "nudge":                             # не дошло (окно занято) — ещё раз на следующем обходе
@@ -226,8 +236,29 @@ def tick(p, now: float | None = None) -> list[tuple]:
     for wid in [k for k in st if k not in seen]:            # окна нет (закрыли) — запись прочь
         del st[wid]
     if json.dumps(st, sort_keys=True) != before:            # без изменений — файл не трогаем
-        jstore.update(path, lambda d: (d.clear(), d.update(st)), dict, ensure_ascii=False)
+        save(path, st)
     return done
+
+
+def save(path: Path, st: dict):
+    jstore.update(path, lambda d: (d.clear(), d.update(st)), dict, ensure_ascii=False)
+
+
+def title(p, w: dict, e: dict, hz) -> str:
+    """Как назвать окно в сообщении: своё название чата → первое сообщение человека в разговоре → имя окна."""
+    try:
+        t = p.label(w)
+    except Exception:
+        t = ""
+    if t and t not in ("Новый чат", "Терминал"):
+        return t
+    try:
+        f = hz.journal(w["path"], sid=e["sid"]) if e["sid"] else None
+        first = next((x["text"] for x in codex_journal.parse(f)[0] if x["role"] == "user"), "") if f else ""
+    except (OSError, ValueError):
+        first = ""
+    first = " ".join(first.split())
+    return (first[:40] + "…" if len(first) > 40 else first) or w.get("name") or w["id"]
 
 
 def run(p, w: dict, e: dict, hz, a: tuple) -> bool:
@@ -238,8 +269,10 @@ def run(p, w: dict, e: dict, hz, a: tuple) -> bool:
         if what == "pin":
             p.tmux.set_sid(w["id"], arg)
         elif what == "restart":
-            cmd = hz.launch(arg, resume=bool(arg), path=w["path"])
-            p.tmux.respawn(w["id"], w["path"], cmd, mark=hz.name, sid=arg or None)
+            cur = p.tmux.window(w["id"])                    # человек мог уже нажать «Продолжить» — не перебиваем
+            if not cur or not cur.get("stopped"):
+                return True
+            p.tmux.respawn(w["id"], w["path"], hz.launch(arg, resume=True, path=w["path"]), mark=hz.name, sid=arg)
         elif what == "nudge":
             with p.via("watch"):
                 p.to_claude(w, arg)
@@ -248,10 +281,12 @@ def run(p, w: dict, e: dict, hz, a: tuple) -> bool:
                 p.broadcast(f"[{label}] {arg}", kind="error")
             teammsg.TeamMsgs(Path(p.cfg.data) / teammsg.FILE).say({"w": w["id"], "sid": e.get("sid") or ""},
                                                                   arg.lstrip("⚠️⛔📡🔑⏳ ").strip())
-        ev = getattr(p, "ev", None)
-        if ev:
-            ev("agent_watch", w=w["id"], act=what, why=e.get("why") or "", tries=len(e.get("fails") or []))
-        return True
     except Exception as ex:                                 # окно занято, tmux или Telegram — не роняем обход
         print(f"agent watch {what} {w['id']}:", ex, flush=True)
         return False
+    try:                                                    # журнал событий не решает, дошло ли действие
+        if ev := getattr(p, "ev", None):
+            ev("agent_watch", w=w["id"], act=what, why=e.get("why") or "", tries=len(e.get("fails") or []))
+    except Exception as ex:
+        print("agent watch ev:", ex, flush=True)
+    return True

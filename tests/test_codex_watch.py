@@ -169,7 +169,7 @@ def test_kill9_restart_same_conversation_then_one_nudge(tmp_path):
     """kill -9 посреди хода: одно сообщение, перезапуск через 15 с с тем же id, одна просьба продолжить."""
     f = rollout(tmp_path, SID, "/p", [ev("task_started", turn_id="t9"), user("Запусти sleep 30 и ответь")])
     e = fresh()
-    e["sid"] = SID
+    assert agent_watch.decide(e, win(tag=""), screen("network"), lambda: f, 990.0) == [("pin", SID)]   # жив, идёт ход
     acts = agent_watch.decide(e, win(stopped=True, tag=SID), screen("killed"), lambda: f, 1000.0)
     assert [a[0] for a in acts] == ["tell"] and "попытка 1 из 3" in acts[0][1] and "Запусти sleep 30" in acts[0][1]
     assert agent_watch.decide(e, win(stopped=True, tag=SID), screen("killed"), lambda: f, 1010.0) == []   # пауза
@@ -196,7 +196,7 @@ def test_normal_exit_and_unknown_screen_are_left_alone():
 
 def test_breaker_after_three_failed_restarts_then_human_resets():
     e = fresh()
-    e["sid"], t, out = SID, 0.0, []
+    e["sid"], e["alive"], t, out = SID, True, 0.0, []
     for _ in range(40):
         t += 20
         out += agent_watch.decide(e, win(stopped=True, tag=SID), screen("boot"), lambda: None, t)
@@ -212,6 +212,7 @@ def test_breaker_after_three_failed_restarts_then_human_resets():
 
 def test_login_is_told_once_and_never_restarted():
     e = fresh()
+    e["alive"] = True
     tail = "Error: Your access token could not be refreshed. Please log out and sign in again.\nu@host:~$"
     acts = agent_watch.decide(e, win(stopped=True), tail, lambda: None, 10.0)
     assert len(acts) == 1 and "codex login" in acts[0][1]
@@ -248,6 +249,9 @@ class FakeTmux:
     def screen(self, wid, n=25):
         return self.screens[wid].splitlines()
 
+    def window(self, wid):
+        return next((dict(w) for w in self.ws if w["id"] == wid), None)
+
     def set_sid(self, wid, sid):
         self.did.append(("set_sid", wid, sid))
 
@@ -280,9 +284,12 @@ class FakePult:
 def test_tick_restarts_killed_window_and_keeps_state(tmp_path, monkeypatch):
     monkeypatch.setenv("GAS_PULT_CODEX", "/bin/true")
     monkeypatch.setattr(agent_watch, "boot_id", lambda: "b1")
-    p = FakePult(tmp_path, [win(stopped=True, tag=SID)], {"@3": screen("killed")})
+    p = FakePult(tmp_path, [win(tag=SID)], {"@3": screen("network")})
+    agent_watch.tick(p, now=990.0)                                     # окно живо, идёт ход
+    p.tmux.ws, p.tmux.screens = [win(stopped=True, tag=SID)], {"@3": screen("killed")}
+    del p._aw_at
     agent_watch.tick(p, now=1000.0)
-    assert len(p.told) == 1 and p.told[0].startswith("[shop-1003] ⚠️")
+    assert len(p.told) == 1 and p.told[0].startswith("[Магазин] ⚠️")
     assert agent_watch.tick(p, now=1001.0) == []                        # раньше EVERY — без обхода
     st = json.loads((tmp_path / agent_watch.FILE).read_text())
     assert st["@3"]["sid"] == SID and st["@3"]["next"] == 1015.0
@@ -310,6 +317,8 @@ def test_tick_ignores_other_agents_and_spaces(tmp_path):
 
 def test_nudge_retried_when_window_busy_then_given_up(tmp_path, monkeypatch):
     monkeypatch.setattr(agent_watch, "boot_id", lambda: "b1")
+    rollout(tmp_path / "s" / "2026" / "12" / "08", SID, "/p", [ev("task_started", turn_id="t9"), user("Задача")])
+    monkeypatch.setattr(codex_journal, "root", lambda: tmp_path / "s")
     p = FakePult(tmp_path, [win(tag=SID)], {"@3": screen("interrupted")})
     e = agent_watch.entry(win(), "codex", "b1")
     e.update(sid=SID, turn="t9", up=0.0)
@@ -332,7 +341,7 @@ def test_new_kind_of_failure_is_told_and_note_waits_for_ready_codex():
     """Живая проверка 08.12: после kill -9 и перезапуска Codex через 5 минут не поднялся без сети — это новая беда,
     о ней тоже одно сообщение; «снова работает» — только когда поле ввода Codex на экране."""
     e = fresh()
-    e["sid"] = SID
+    e["sid"], e["alive"] = SID, True
     assert agent_watch.decide(e, win(stopped=True, tag=SID), screen("killed"), lambda: None, 100.0)[0][0] == "tell"
     assert agent_watch.decide(e, win(stopped=True, tag=SID), screen("killed"), lambda: None, 116.0) == \
         [("restart", SID)]
@@ -340,3 +349,62 @@ def test_new_kind_of_failure_is_told_and_note_waits_for_ready_codex():
     assert agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 125.0)[0][0] == "note"
     acts = agent_watch.decide(e, win(stopped=True, tag=SID), screen("boot"), lambda: None, 400.0)
     assert len(acts) == 1 and "нет связи" in acts[0][1] and "попытка 2 из 3" in acts[0][1]
+
+
+def test_notice_names_chat_by_first_message(tmp_path, monkeypatch):
+    """«[Новый чат] …» владельцу ничего не говорит: без своего названия — первое сообщение разговора."""
+    f = rollout(tmp_path / "s" / "2026" / "12" / "08", SID, "/p", [user("Собери отчёт по продажам за ноябрь")])
+    monkeypatch.setattr(codex_journal, "root", lambda: tmp_path / "s")
+    p = FakePult(tmp_path, [], {})
+    p.label = lambda w: "Новый чат"
+    e = fresh()
+    e["sid"] = SID
+    assert agent_watch.title(p, win(), e, harness.HARNESSES["codex"]) == "Собери отчёт по продажам за ноябрь"
+    assert f.exists() and agent_watch.title(p, win(), fresh(), harness.HARNESSES["codex"]) == "shop-1003"
+
+
+# ---------- замечания независимой проверки (codex exec, 08.12) ----------
+def test_no_false_restarts():
+    """Старый текст в оболочке, окно вышло не при стороже, неизвестный разговор — сам не перезапускает."""
+    worked = screen("killed") + "\nu@host:~$ ls\nREADME.md\nu@host:~$ git status\nnothing to commit\nu@host:~$"
+    assert codex_journal.exit_kind(worked) == ""                       # человек уже работает в оболочке
+    e = fresh()
+    e["sid"] = SID
+    assert agent_watch.decide(e, win(stopped=True, tag=SID), screen("killed"), lambda: None, 10.0) == []   # не при нас
+    e = fresh()
+    e["alive"] = True                                                   # жил, но id разговора так и не узнали
+    acts = agent_watch.decide(e, win(stopped=True, tag=""), screen("killed"), lambda: None, 10.0)
+    assert len(acts) == 1 and acts[0][0] == "tell" and "не знает" in acts[0][1] and e["next"] == 0
+
+
+def test_nudge_dropped_when_human_already_continued(tmp_path):
+    f = rollout(tmp_path, SID, "/p", [ev("task_started", turn_id="t9"), user("Задача"),
+                                      ev("task_started", turn_id="t10"), user("Я сам продолжил"),
+                                      ev("task_complete", turn_id="t10")])
+    e = fresh()
+    e.update(sid=SID, turn="t9", up=0.0, alive=True)
+    assert agent_watch.decide(e, win(tag=SID), screen("interrupted"), lambda: f, 100.0) == []
+    assert e["turn"] == "" and e["nudged"] == []
+
+
+def test_expired_limit_snapshot_is_not_told(tmp_path):
+    rl = {"primary": {"used_percent": 100.0, "resets_at": 1000}, "rate_limit_reached_type": "primary"}
+    f = rollout(tmp_path, SID, "/p", [ev("token_count", rate_limits=rl)])
+    assert agent_watch.decide(fresh(), win(tag=SID), screen("idle"), lambda: f, 5000.0) == []
+
+
+def test_live_sid_never_returns_helper(tmp_path):
+    sub = rollout(tmp_path / "s", "01a254e6-0000-7000-8000-000000000001", "/p", source={"subagent": {}})
+    fd = tmp_path / "proc" / "5" / "fd"
+    fd.mkdir(parents=True)
+    os.symlink(sub, fd / "9")
+    assert codex_journal.live_sid(5, proc=str(tmp_path / "proc")) == ""
+
+
+def test_restart_skipped_if_human_already_started(tmp_path, monkeypatch):
+    monkeypatch.setenv("GAS_PULT_CODEX", "/bin/true")
+    p = FakePult(tmp_path, [win(tag=SID)], {"@3": screen("idle")})     # «Продолжить» уже нажали — окно живо
+    e = fresh()
+    e["sid"] = SID
+    assert agent_watch.run(p, win(stopped=True, tag=SID), e, harness.HARNESSES["codex"], ("restart", SID))
+    assert p.tmux.did == []

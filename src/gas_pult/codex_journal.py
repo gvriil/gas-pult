@@ -215,9 +215,9 @@ def live_sid(pid, proc: str = "/proc") -> str:
                 found.append((Path(target), m.group(1)))
     except (OSError, ValueError):
         pass
-    main = [x for x in found if not meta(x[0]).get("sub")]
-    if pick := main or found:
-        return max(pick, key=lambda x: _mtime(x[0]))[1]
+    main = [x for x in found if (m := meta(x[0])) and not m.get("sub") and m.get("id") == x[1]]
+    if main:
+        return max(main, key=lambda x: _mtime(x[0]))[1]
     try:
         argv = (base / "cmdline").read_bytes().decode(errors="replace").split("\0")
     except (OSError, ValueError):
@@ -340,14 +340,16 @@ def exit_kind(text: str) -> str:
     """Почему Codex вышел (экран окна с оболочкой): normal — штатно (/exit, Ctrl+C), killed — убит сигналом или
     упал, login — нужен вход, boot — не поднялся (обычно нет сети: «account/read failed during TUI bootstrap»),
     update — вышел ради обновления; "" — не понять (тогда сторож ничего не делает)."""
-    tail = "\n".join(text.strip().splitlines()[-12:])
-    if EXIT_OK.search(tail):
+    lines = [x for x in text.strip().splitlines() if x.strip()]
+    tail = "\n".join(lines[-12:])                             # «To continue…» — 4–5 строк над приглашением оболочки
+    last = "\n".join(lines[-4:])                              # признак сбоя — прямо над приглашением: дальше человек
+    if EXIT_OK.search(tail):                                  # уже работал в оболочке — это не наш случай
         return "normal"
-    if EXIT_SIGNAL.search(tail):
+    if EXIT_SIGNAL.search(last):
         return "killed"
-    if EXIT_UPDATE.search(tail):
+    if EXIT_UPDATE.search(last):
         return "update"
-    if m := EXIT_BOOT.search(tail):
+    if m := EXIT_BOOT.search(last):
         return "login" if LOGIN.search(m.group(0)) else "boot"
     return ""
 
