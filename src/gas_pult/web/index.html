@@ -62,7 +62,7 @@
   .brand-nameplate[data-script="ru"]::before { content: ""; position: absolute; inset: 0;
     background: url(/brand/lagoda-nameplate.svg) center / contain no-repeat; }
   :root[data-theme="dark"] .brand-nameplate[data-script="ru"]::before {
-    background-color: #F4F4F2; background-size: calc(100% - 10px) auto; inset: -2px -3px; border-radius: 3px; }
+    background-image: url(/brand/lagoda-nameplate-dark.svg); }
   .brand-nameplate[data-script="ru"] > span { position: absolute; width: 1px; height: 1px; padding: 0;
     overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   @media (forced-colors: active) {
@@ -110,9 +110,9 @@
   body.clean-top:not(.tab-screen) #screenBtn, body.clean-top #focusExp:not(.soon) > :not([data-fdev]) { display: none !important; }   /* фокус: срок — в меню; «На другом устройстве» — видно (22.11) */
   body.clean-top #chatMoreBtn, body.clean-top.tab-screen #screenBtn { display: grid !important; }
   .gmark { flex: none; display: inline-block; background: url(/brand/lagoda-mark.svg) center / contain no-repeat; }   /* знак «ладья с коньком» (06.12) */
-  :root[data-theme="dark"] .gmark { background-image: url(/brand/lagoda-mark-dark.svg); }   /* тёмная тема: светлая подложка, цвета не инвертируем */
+  :root[data-theme="dark"] .gmark { background-image: url(/brand/lagoda-mark-dark.svg?v=negative); }
   .nmark, .tmark { background-image: url(/brand/lagoda-mark-compact.svg); }   /* 24–48 px — compact: крупнее детали */
-  :root[data-theme="dark"] :is(.nmark, .tmark) { background-image: url(/brand/lagoda-mark-compact-dark.svg); }
+  :root[data-theme="dark"] :is(.nmark, .tmark) { background-image: url(/brand/lagoda-mark-compact-dark.svg?v=negative); }
   .nmark { width: 28px; height: 27px; margin: 0 6px 0 2px; } .lmark { display: block; width: 64px; height: 62px; margin: 4px 0 8px; }
   .tmark { display: none; width: 30px; height: 29px; margin: 0 6px 0 4px; } body:has(#title.brand-text) .tmark { display: block; }
 body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* на ПК знак — в панели, сверху не дублируем */

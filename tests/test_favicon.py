@@ -56,12 +56,12 @@ def test_served_without_login(tmp_path, monkeypatch):
 
 
 def test_mark_in_panel():
-    """Знак «ладья с коньком» (06.12): lagoda-mark.svg, в тёмной теме — lagoda-mark-dark.svg (светлая подложка);
+    """Знак «ладья с коньком» (06.12): lagoda-mark.svg, в тёмной теме — lagoda-mark-dark.svg (без светлой подложки);
     без векторов в ядре; три места."""
     t = (WEB / "index.html").read_text(encoding="utf-8")
     assert t.count('<span class="gmark ') == 3 and '<symbol id="gmk' not in t
     assert "background: url(/brand/lagoda-mark.svg) center / contain no-repeat;" in t
-    assert ':root[data-theme="dark"] .gmark { background-image: url(/brand/lagoda-mark-dark.svg); }' in t
+    assert ':root[data-theme="dark"] .gmark { background-image: url(/brand/lagoda-mark-dark.svg?v=negative); }' in t
 
 
 def test_manifest_icons():

@@ -1,5 +1,5 @@
-"""Знак «ладья с коньком» (владелец 06.12, направление №14, комплект Codex): файлы в web/brand/, светлая подложка в
-тёмной теме (красный и чёрный не инвертируем), уникальные id внутри файла, значки и экраны запуска нужных размеров."""
+"""Знак «ладья с коньком» (владелец 06.12, направление №14, комплект Codex): файлы в web/brand/, контрастные векторы для
+тёмной темы без подложки, уникальные id внутри файла, значки и экраны запуска нужных размеров."""
 
 import re
 import struct
@@ -22,7 +22,9 @@ def png_size(path: Path) -> tuple[int, int]:
     return struct.unpack(">II", data[16:24])
 
 
-@pytest.mark.parametrize("name", [*SVG, "lagoda-wordmark", "favicon"] + [f"{n}-dark" for n in SVG])
+@pytest.mark.parametrize(
+    "name", [*SVG, "lagoda-wordmark", "favicon", "lagoda-nameplate-dark"] + [f"{n}-dark" for n in SVG]
+)
 def test_svg_valid_and_safe(name):
     text = (BR / f"{name}.svg").read_text(encoding="utf-8")
     root = ET.fromstring(text)                                  # разбирается как XML
@@ -37,11 +39,27 @@ def test_brand_colors_kept():
     assert "#d71920" in t and "#171311" in t                    # красный и чёрный комплекта
 
 
-def test_dark_is_light_plate_not_inversion():
-    for n in SVG:
-        t = (BR / f"{n}-dark.svg").read_text(encoding="utf-8")
-        assert 'fill="#F4F4F2"' in t and "filter" not in t, n
-        assert "#d71920" in t.lower(), n                        # красный на месте, не инвертирован
+@pytest.mark.parametrize("name", [*SVG, "lagoda-nameplate"])
+def test_dark_geometry_matches_light(name):
+    light = ET.parse(BR / f"{name}.svg").getroot()
+    dark = ET.parse(BR / f"{name}-dark.svg").getroot()
+
+    def geometry(root):
+        return [(e.tag, {k: v for k, v in e.attrib.items() if k not in {"fill", "stroke"}}) for e in root.iter()]
+
+    assert geometry(light) == geometry(dark)  # те же контуры, без прямоугольника-плашки
+    colors = {e.get(a, "").lower() for e in dark.iter() for a in ("fill", "stroke")}
+    assert "#ffffff" in colors and "#f4f4f2" not in colors
+    if name in SVG:
+        assert "#d71920" in colors
+        outer = next(e for e in dark.iter() if e.get("id") == "outer-ink")
+        assert any(e.get("stroke") == "#ffffff" for e in outer.iter())
+    if name in {"lagoda-logo-horizontal", "lagoda-logo-vertical"}:
+        lettering = next(e for e in dark.iter() if e.get("viewBox") == "8 16 634 292")
+        assert "#171311" not in {e.get("fill") for e in lettering}
+        assert "#ffffff" in {e.get("fill") for e in lettering}
+    if name == "lagoda-nameplate":
+        assert {e.attrib["fill"] for e in dark.iter() if "fill" in e.attrib} == {"#ffffff"}
 
 
 def test_no_invert_in_interface():
@@ -107,4 +125,10 @@ def test_compact_nameplate_keeps_approved_letter_outlines():
             if max(points[1::2]) < 190:
                 wanted.append(segment)
     assert len(compact) == 1 and compact[0].attrib["d"] == " ".join(wanted)
-    assert brand.ICONS["/brand/lagoda-nameplate.svg"][0] == "lagoda-nameplate.svg"
+    for suffix in ("", "-dark"):
+        assert brand.ICONS[f"/brand/lagoda-nameplate{suffix}.svg"][0] == f"lagoda-nameplate{suffix}.svg"
+
+    for file in ("index.html", "js/loginlook.js"):
+        page = (WEB / file).read_text(encoding="utf-8")
+        assert "/brand/lagoda-nameplate.svg" in page
+        assert "/brand/lagoda-nameplate-dark.svg" in page
