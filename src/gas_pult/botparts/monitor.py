@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import hashlib
+import html
 import re
 import subprocess
 import threading
@@ -19,6 +20,7 @@ from gas_pult import (
     alerts,
     brief,
     chainfuse,
+    codex_approve,
     codex_journal,
     ctxsnap,
     digest,
@@ -28,12 +30,15 @@ from gas_pult import (
     humanize,
     limitretry,
     notifylevel,
+    projects,
     selftest,
+    teammsg,
     transcripts,
     usage,
 )
 from gas_pult import tmux as tmux_mod
 from gas_pult.botparts.base import QUESTION, Denied, NotReady
+from gas_pult.commands import in_space
 from gas_pult.humanize import BUSY, DIALOG
 from gas_pult.telegram import TelegramError, kb
 
@@ -62,12 +67,13 @@ def ask_title(scr: str) -> str:
 class MonitorPart:
     """Монитор, лимиты, автоархив, расход, сводки, брифинг, предохранитель, автотест (примесь к ``Pult``)."""
 
-    def show_dialog(self, w: dict, scr: str, shown: dict):
+    def show_dialog(self, w: dict, scr: str, shown: dict, ask: dict | None = None):
         """Открытое меню/вопрос = одно сообщение каждому владельцу; изменилось — правим его, без новых уведомлений."""
-        h, ep, now = dialog_hash(scr), shown.get(w["id"]), time.time()
+        h = ask["signature"] if ask else dialog_hash(scr)
+        ep, now = shown.get(w["id"]), time.time()
         if ep and (ep["hash"] == h or now - ep["t"] < 4):
             return
-        text, kw = self.screen_msg(w, ask_title(scr))
+        text, kw = self.codex_card(w, ask) if ask else self.screen_msg(w, ask_title(scr))
         msgs = ep["msgs"] if ep else {}
         for chat in self.cfg.owners:
             ch = self.channels(chat, "dialog")
@@ -87,6 +93,63 @@ class MonitorPart:
             except TelegramError as e:
                 print("send:", e, flush=True)
         shown[w["id"]] = {"msgs": msgs, "hash": h, "t": now}
+
+    def codex_card(self, w: dict, ask: dict) -> tuple[str, dict]:
+        cmd = codex_approve.public_text(ask["command"])
+        cmd = cmd if len(cmd) <= 300 else cmd[:299] + "…"
+        reason = codex_approve.public_text(ask["reason"])[:250] or "Codex не указал причину."
+        title = html.escape(self.label(w)[:100], quote=False)
+        text = (f"❓ {title}: Codex просит разрешения\n"
+                f"Хочет выполнить: <code>{html.escape(cmd, quote=False)}</code>\n"
+                f"Зачем: {html.escape(reason, quote=False)}")
+        if permission := codex_approve.public_text(ask["permission"])[:100]:
+            text += f"\nДополнительный доступ: {html.escape(permission, quote=False)}"
+        buttons = [("✅ Да", "y")]
+        if "p" in ask["answers"]:
+            buttons.append(("✅ Всегда", "p"))
+        buttons.append(("⛔ Нет", "Escape"))
+        row = [(label, f"key:{w['id']}|{key}|{ask['signature']}") for label, key in buttons]
+        return text, {"parse_mode": "HTML", "reply_markup": kb([row])}
+
+    def codex_owner_window(self, w: dict) -> bool:
+        by = str(w.get("by") or "")
+        if ((by and (not by.isascii() or not by.isdigit() or int(by) not in self.cfg.owners))
+                or w.get("focus") or w.get("from") or getattr(self.tmux, "user", "") or in_space(w)):
+            return False
+        pid = None
+        for rec in self.focus._load().values():
+            if not self.focus.live(rec):
+                continue
+            if rec.get("w") == w["id"] or self.focus.owns_window(rec, w):
+                return False
+            if rec.get("proj") and self.focus.whole_project(rec):
+                if pid is None:
+                    repo = projects.Store(self.cfg.data / projects.FILE, self.home)
+                    pid = repo.of_path(repo.read(), w.get("path", "")) or ""
+                if rec["proj"] == pid:
+                    return False
+        return True
+
+    def watch_dialog(self, w: dict, scr: str, shown: dict, quiet: bool):
+        codex = harness.of(w).name == "codex" and codex_journal.screen_kind(scr) == "approval"
+        wid = w["id"]
+        if not codex and not DIALOG.search(scr):
+            shown.pop(wid, None)
+            return
+        ask = codex_approve.parse(scr) if codex else None
+        if ask and shown.get(wid, {}).get("hash") == ask["signature"]:
+            return
+        if ask and codex_approve.classify(ask, w.get("path", "")) == "auto" and self.codex_owner_window(w):
+            with self.hold(wid):
+                live = codex_approve.parse("\n".join(self.tmux.screen(wid)))
+                if not live or live["signature"] != ask["signature"]:
+                    return                            # В окне уже другой запрос. Следующий обход прочитает его.
+                shown[wid] = {"hash": ask["signature"], "msgs": {}, "t": 0}
+                self.tmux.keys(wid, "y")
+            teammsg.TeamMsgs(self.cfg.data / teammsg.FILE).say(
+                teammsg.target(w=wid, sid=w.get("sid") or ""), f"Пульт разрешил: {ask['command']}")
+        elif not quiet:
+            self.show_dialog(w, scr, shown, ask)
 
     TRUST_EVERY = 10.0
 
@@ -155,12 +218,9 @@ class MonitorPart:
                     if w["id"] in self.fallback.pending:        # сессия стоит на ошибке, человек не набирает
                         idle = not BUSY.search(scr) and not DIALOG.search(scr)
                         self.fallback.step(w, idle and not fallback.typing(lines, self.tmux.hint(w["id"])))
-                    asks = DIALOG.search(scr) or (harness.of(w).name == "codex"     # вопрос Codex: «разрешить
-                                                  and codex_journal.screen_kind(scr) == "approval")   # команду?»
-                    if not asks:
-                        shown.pop(w["id"], None)
-                    elif not quiet:
-                        self.show_dialog(w, scr, shown)
+                    self.watch_dialog(w, scr, shown, quiet)
+                for wid in shown.keys() - screens.keys():
+                    shown.pop(wid)
                 self.notify_done_check(ws, screens, st)
                 self.retry_tick(ws, screens, st)
                 self.auto_close_tick()

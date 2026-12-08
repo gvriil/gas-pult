@@ -43,6 +43,7 @@ from gas_pult import (
     brief,
     chainfuse,  # noqa: F401 — bot.chainfuse: монитор в botparts/monitor.py, имя живо
     chatlog,
+    codex_approve,
     country,  # noqa: F401 — bot.country: в botparts/windows.py и botparts/screens.py, имя живо
     ctxsnap,  # noqa: F401 — bot.ctxsnap: монитор в botparts/monitor.py, имя живо
     deliveries,
@@ -326,12 +327,21 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         if kind in ("run", "runok"):        # ▶️ Выполнить (runok — после подтверждения опасной)
             return self.cmds.run(arg, kind == "runok", send, kb, send_file=lambda name, data: self.api(
                 "sendDocument", chat_id=chat, caption="Весь вывод команды", files={"document": (name, data)}))
-        if kind == "key":                   # кнопки 1/2/3/↑/↓/⏎/Esc под экраном диалога
-            wid, _, key = arg.partition("|")
-            if key not in {k for _, k in KEYS}:
+        if kind == "key":                   # Кнопки под экраном диалога или запросом Codex.
+            wid, _, choice = arg.partition("|")
+            key, _, signature = choice.partition("|")
+            if key not in {k for _, k in KEYS} | {"y", "p"}:
                 return
-            if not self.tmux.window(wid):
+            if not (w := self.tmux.window(wid)):
                 return send("Этого окна уже нет.")
+            if signature or key in ("y", "p"):
+                with self.hold(wid):
+                    scr = "\n".join(self.tmux.screen(wid)) if harness.of(w).name == "codex" else ""
+                    ask = codex_approve.parse(scr)
+                    if (not ask or (signature and signature != ask["signature"])
+                            or ("esc" if key == "Escape" else key) not in ask["answers"]):
+                        return send("Этот запрос уже изменился. Откройте свежий запрос Codex.")
+                    return self.tmux.keys(wid, key)
             self.product_pick(q["from"]["id"], wid, n=key if key.isdigit() else "", key="" if key.isdigit() else key)
             return self.tmux.keys(wid, key)
         if kind == "tk":                                   # задачи владельца: tk:done:<id> / tk:undo:<id>

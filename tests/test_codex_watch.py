@@ -92,8 +92,9 @@ def test_launch_without_update_question(monkeypatch, tmp_path):
     fake.chmod(0o755)
     monkeypatch.setenv("GAS_PULT_CODEX", str(fake))
     h = harness.HARNESSES["codex"]
-    assert h.launch("") == f"{fake} -c check_for_update_on_startup=false"
-    assert h.launch(SID, resume=True) == f"{fake} -c check_for_update_on_startup=false resume {SID}"
+    cmd = f"{fake} -c check_for_update_on_startup=false -a on-request -s workspace-write"
+    assert h.launch("") == cmd
+    assert h.launch(SID, resume=True) == f"{cmd} resume {SID}"
 
 
 def test_approval_title_names_codex():
@@ -121,7 +122,8 @@ def test_live_sid_from_open_journal_not_newest_in_folder(tmp_path):
 def test_live_sid_from_resume_args_before_journal(tmp_path):
     proc = tmp_path / "proc" / "9"
     (proc / "fd").mkdir(parents=True)
-    (proc / "cmdline").write_bytes(b"/x/codex\0-c\0check_for_update_on_startup=false\0resume\0" + SID.encode() + b"\0")
+    (proc / "cmdline").write_bytes(b"/x/codex\0-c\0check_for_update_on_startup=false\0-a\0on-request\0"
+                                  b"-s\0workspace-write\0resume\0" + SID.encode() + b"\0")
     assert codex_journal.live_sid(9, proc=str(tmp_path / "proc")) == SID
     (proc / "cmdline").write_bytes(b"/x/codex\0")
     assert codex_journal.live_sid(9, proc=str(tmp_path / "proc")) == ""
@@ -368,8 +370,8 @@ def test_tick_restarts_killed_window_and_keeps_state(tmp_path, monkeypatch):
     assert oct((tmp_path / agent_watch.FILE).stat().st_mode & 0o777) == "0o600"
     del p._aw_at                                                        # служба пульта перезапущена — состояние с диска
     agent_watch.tick(p, now=1016.0)
-    assert p.tmux.did == [("respawn", "@3", f"{codex} -c check_for_update_on_startup=false resume {SID}", "codex",
-                           SID)]
+    cmd = f"{codex} -c check_for_update_on_startup=false -a on-request -s workspace-write resume {SID}"
+    assert p.tmux.did == [("respawn", "@3", cmd, "codex", SID)]
     p.tmux.ws, p.tmux.screens = [win(tag=SID)], {"@3": screen("idle")}
     agent_watch.tick(p, now=1030.0)
     assert ("agent_watch", {"w": "@3", "act": "note", "why": "", "tries": 1}) in p.events

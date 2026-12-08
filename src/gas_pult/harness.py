@@ -411,7 +411,8 @@ class Codex(Harness):
         b = self.binary()
         if not b:
             raise ValueError("Codex на сервере не установлен")
-        return shlex.quote(b) + self.NO_UPDATE_ASK + (self.resume_args(sid) if resume else self.new_args(sid))
+        flags = self.NO_UPDATE_ASK + " -a on-request -s workspace-write"
+        return shlex.quote(b) + flags + (self.resume_args(sid) if resume else self.new_args(sid))
 
     def new_args(self, sid):
         return ""
