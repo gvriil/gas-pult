@@ -2082,6 +2082,7 @@ function spendLabel() {
   $("navSpend").innerHTML = ic("coin") + `<span>${esc(spendText())}</span>`;
   $("navSpend").title = "Расход за сегодня: " + COST_WHAT;
   const r = $("railSpend"); if (r) r.title = r.ariaLabel = spendTip();
+  part("subs").then((m) => m.poll()).catch(() => {});   // красная точка «срочное в подписках» — js/subs.js (GAS-78)
 }
 function spendOpen() { navOpen(false); part("spend").then((m) => m.open()); }
 $("navSpend").onclick = spendOpen;
