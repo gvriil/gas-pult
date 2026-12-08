@@ -5,52 +5,59 @@
 (красный #D71920, чёрный #171311).
 
 Этот скрипт собирает остальное:
-* ``*-dark.svg`` — для тёмной темы: тот же знак на светлой подложке (красный и чёрный не инвертируем);
+* ``*-dark.svg`` — тёмная тема без подложки (владелец 08.12: «убрать подложку… в инверсии»): всё чёрное вне красной
+  ладьи — надпись, волны, вёсла, уздечка и наружный штрих — белое на прозрачном фоне; красная ладья и тёмные детали
+  внутри неё (грива, глаз, узор паруса) не меняются;
 * PNG: favicon 16/32/48 и ``favicon.ico``, значки «Домой» (180/192/512), maskable, превью ссылки (og),
   экраны запуска iOS.
 Рисует браузер (Playwright, как в тестах интерфейса) — без новых зависимостей ядра. Запуск из корня репозитория:
-    python tools/brand_images.py
+    python tools/brand_images.py          # всё
+    python tools/brand_images.py --svg    # только *-dark.svg (без PNG и без браузера)
 Пересобирать после смены знака или названия."""
 
 import base64
-import re
 import struct
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
-
-from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from gas_pult import brand
 
 ROOT = Path(__file__).resolve().parents[1]
 BRAND = ROOT / "src/gas_pult/web/brand"
-PLATE = "#F4F4F2"                       # светлая подложка под знак в тёмной теме и на экранах запуска
+PLATE = "#F4F4F2"                       # фон светлого экрана запуска
 SRC = ("lagoda-mark", "lagoda-mark-compact", "lagoda-mark-micro", "lagoda-logo-horizontal", "lagoda-logo-vertical")
 # iPhone: CSS-ширина × высота × плотность (портрет) — экраны запуска apple-touch-startup-image
 IPHONES = [(440, 956, 3), (430, 932, 3), (428, 926, 3), (402, 874, 3), (393, 852, 3), (390, 844, 3), (375, 812, 3),
            (375, 667, 2)]
 FONT = "'Noto Sans', Inter, -apple-system, 'Segoe UI', Roboto, sans-serif"   # картинки рисуются на сервере: Noto есть
-ROOT_SVG = re.compile(r"<svg\b([^>]*)>(.*)</svg>\s*$", re.S)
+SVG_NS = "http://www.w3.org/2000/svg"
+OUTER_INK = frozenset({"outer-ink", "reins", "oars", "water-ornament", "compact-oars", "compact-water"})
+DARK_SVG = (*SRC, "lagoda-nameplate")
 
 
 def read(name: str) -> str:
     return (BRAND / f"{name}.svg").read_text(encoding="utf-8")
 
 
-def plate(svg: str, pad: float = 0.07) -> str:
-    """Тот же вектор на светлой подложке со скруглением: вложенный <svg> — id внутри файла остаются уникальными."""
-    m = ROOT_SVG.search(svg)
-    attrs, inner = m.group(1), m.group(2)
-    x, y, w, h = (float(v) for v in re.search(r'viewBox="([^"]+)"', attrs).group(1).split())
-    p = max(w, h) * pad
-    label = re.search(r'aria-label="([^"]*)"', attrs)
-    return ("<?xml version='1.0' encoding='utf-8'?>\n"
-            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w + 2 * p:g} {h + 2 * p:g}" role="img"'
-            f'{f" aria-label={chr(34)}{label.group(1)}{chr(34)}" if label else ""}>'
-            f'<rect width="{w + 2 * p:g}" height="{h + 2 * p:g}" rx="{min(w, h) * 0.11:g}" fill="{PLATE}"/>'
-            f'<svg x="{p:g}" y="{p:g}" width="{w:g}" height="{h:g}" viewBox="{x:g} {y:g} {w:g} {h:g}">'
-            f"{inner}</svg></svg>\n")
+def dark_svg(svg: str, name: str) -> str:
+    """Сменить только цвет надписи и контуров на прозрачном фоне, не менять вектор."""
+    root = ET.fromstring(svg)
+    ET.register_namespace("", SVG_NS)
+    outer = [e for e in root.iter() if e.get("id") in OUTER_INK]
+    if name == "lagoda-mark-compact":                          # уздечка compact — безымянный контур вне корпуса
+        outer += [e for e in root if e.tag == f"{{{SVG_NS}}}path" and not e.get("id")]
+    lettering = [e for e in root.iter(f"{{{SVG_NS}}}svg") if e.get("viewBox") == "8 16 634 292"]
+    if name == "lagoda-nameplate":
+        lettering.append(root)
+    for group in outer + lettering:
+        for element in group.iter():
+            for attr in ("fill", "stroke"):
+                ink = element.get(attr, "").lower()
+                if ink in {"#171311", "#141414", "#232326"}:
+                    element.set(attr, "#ffffff")
+    return ET.tostring(root, encoding="unicode") + "\n"
 
 
 def page(w, h, bg, body):
@@ -83,9 +90,12 @@ def ico(pngs: list[bytes], sizes: list[int]) -> bytes:
 
 def main():
     out = []
-    for n in SRC:                                               # тёмная тема: светлая подложка
-        (BRAND / f"{n}-dark.svg").write_text(plate(read(n), 0.07 if "logo" not in n else 0.05), encoding="utf-8")
+    for n in DARK_SVG:
+        (BRAND / f"{n}-dark.svg").write_text(dark_svg(read(n), n), encoding="utf-8")
         out.append(f"{n}-dark.svg")
+    if "--svg" in sys.argv:                                     # без браузера: Playwright не нужен
+        return print("\n".join(out))
+    from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         b = p.chromium.launch()
         shots = {}

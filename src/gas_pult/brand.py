@@ -58,7 +58,7 @@ MARK_DARK = FILES_DIR + "lagoda-mark-dark.svg"
 APP_ICON = FILES_DIR + "icon-512.png"
 LOCKUP = FILES_DIR + "gavrila-lockup.svg"
 # Знак «ладья с коньком» (владелец 06.12, направление №14): основной, compact (32–64 px), micro (16 px), надпись и
-# логотипы; для тёмной темы — те же знаки на светлой подложке (-dark), красный и чёрный не инвертируются.
+# логотипы; для тёмной темы — белая надпись и внешний штрих без плашки, красный знак сохранён.
 LAGODA = ("lagoda-mark", "lagoda-mark-compact", "lagoda-mark-micro", "lagoda-logo-horizontal", "lagoda-logo-vertical")
 # адрес → (файл в web/brand/, тип): прежние адреса значков (GAS-20) сохранены, браузеры и iPhone их уже знают
 ICONS = {"/brand/gavrila-mark.svg": ("gavrila-mark.svg", "image/svg+xml"),   # прежний знак — старые кэши
@@ -68,7 +68,7 @@ ICONS = {"/brand/gavrila-mark.svg": ("gavrila-mark.svg", "image/svg+xml"),   # �
          "/brand/ladeya-mark-small.svg": ("lagoda-mark-compact.svg", "image/svg+xml"),
          "/brand/ladeya-mark-small-dark.svg": ("lagoda-mark-compact-dark.svg", "image/svg+xml"),
          **{f"/brand/{n}{d}.svg": (f"{n}{d}.svg", "image/svg+xml") for n in LAGODA for d in ("", "-dark")},
-         "/brand/lagoda-nameplate.svg": ("lagoda-nameplate.svg", "image/svg+xml"),
+         **{f"/brand/lagoda-nameplate{d}.svg": (f"lagoda-nameplate{d}.svg", "image/svg+xml") for d in ("", "-dark")},
          "/brand/lagoda-wordmark.svg": ("lagoda-wordmark.svg", "image/svg+xml"),
          **{f"/brand/wordmark-{n}.svg": (f"wordmark-{n}.svg", "image/svg+xml") for n in (   # прежние (26.11)
              "ru", "ru-dark", "en", "en-dark")},
