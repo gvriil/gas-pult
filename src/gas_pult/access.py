@@ -43,6 +43,7 @@ OWNER_ONLY |= {"/api/q/new", "/api/q/list", "/api/q/answers"}   # анкеты �
 # Интеграции на чат посреди чата — перезапуск окна, как /api/restart: владелец и админ (включить выключенное = доступ)
 OWNER_ONLY |= {"/api/chat/mcp"}
 OWNER_ONLY |= {"/api/spend"}                                       # расход по ценам API (spend.py)
+OWNER_ONLY |= {"/api/subscriptions"}                               # подписки и лимиты (subscriptions.py, GAS-78)
 OWNER_ONLY |= {"/api/codex", "/api/codex/model"}                   # Codex — подписка владельца (30.11)
 ADMIN_OK |= {"/api/chat/mcp"}
 # Подтверждение кодом (аудит 09.11): сессия браузера моложе суток (``webauth.CONFIRM_FRESH``) выполняет команды на

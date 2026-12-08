@@ -420,6 +420,21 @@ if (params.has("ov")) {                                   // ?ov — «Обзо�
   const go = () => (typeof meta !== "undefined" && meta && typeof sessions !== "undefined" && sessions.length ? part("overview").then((m) => m.open()) : setTimeout(go, 150));
   setTimeout(go, 300);
 }
+// Подписки и лимиты (/api/subscriptions, js/spend.js; GAS-78): выдуманные строки; ?subs=closed — подписка Claude не оплачена
+function demoSubs() {
+  const t = Math.floor(Date.now() / 1000), d = (n) => { const x = new Date(Date.now() + n * 86400000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+  const closed = params.get("subs") === "closed";
+  const items = [
+    { name: "Сервер магазина", date: d(-2), days: -2, level: "bad", amount: "37,5 $ / 30 дней", url: "https://example.com/pay" },
+    { name: "Хостинг сайта", date: d(3), days: 3, level: "warn", amount: "1 200 ₽ / мес", url: "https://example.com/hosting" },
+    { name: "Домен shop.example", date: d(6), days: 6, level: "info", amount: "900 ₽ / год", url: "https://example.com/domain" },
+    { name: "Облачное хранилище", date: d(21), days: 21, level: "ok", amount: "2,99 $ / мес", url: "" },
+    { name: "Касса онлайн", date: d(140), days: 140, level: "ok", amount: "6 000 ₽ / год", url: "https://example.com/kassa" },
+    { name: "Кредиты модели", date: "", days: null, level: "unknown", amount: "предоплата", url: "" },
+    { name: "Сервис рассылок", date: "", days: null, level: "unknown", amount: "не найдено", url: "" }];
+  return Promise.resolve({ access: closed ? { state: "closed", at: t - 5400, text: "Подписка Claude не оплачена — Claude Code не может ей пользоваться", url: "https://claude.ai/settings/billing" } : { state: "ok" },
+    week: { used: 71, proj: 112, resets_at: t + 2 * 86400 + 3600, out_at: t + 86400, level: "bad" }, items, worst: "bad" });
+}
 function demoApi(path, body) {
   // когда менялись: шкала «N назад» видна целиком — секунды, минуты, часы, «вчера», давняя (>7 дн) остановленная
   const t0 = demoApi.t0 ||= Math.floor(Date.now() / 1000) - 8, H = 3600, D = 86400;
@@ -469,6 +484,7 @@ function demoApi(path, body) {
   for (const x of S) if (x.id in TT) { x.title = TT[x.id] || x.title; x.title_own = !!TT[x.id]; }
   if (path.split("?")[0] === "/api/spend") return demoSpend(path);
   if (path.split("?")[0] === "/api/overview") return demoOverview(path);
+  if (path === "/api/subscriptions") return demoSubs();
   if (path.split("?")[0] === "/api/chat/mcp") return Promise.resolve({ id: body.w, off: body.off || [] });
   if (path.split("?")[0] === "/api/steps") { const t0 = Date.now() / 1000; const all = [
     { at: t0 - 600, dur: 74, prompt: "Проверь сборку и запусти тесты", answer: "Тесты прошли: 58 из 58. Сборку можно запускать командой ниже.", steps: [
