@@ -321,7 +321,7 @@ def test_nudge_retried_when_window_busy_then_given_up(tmp_path, monkeypatch):
     monkeypatch.setattr(codex_journal, "root", lambda: tmp_path / "s")
     p = FakePult(tmp_path, [win(tag=SID)], {"@3": screen("interrupted")})
     e = agent_watch.entry(win(), "codex", "b1")
-    e.update(sid=SID, turn="t9", up=0.0)
+    e.update(sid=SID, tsid=SID, turn="t9", up=0.0)
     (tmp_path / agent_watch.FILE).write_text(json.dumps({"@3": e}))
     calls = []
 
@@ -382,9 +382,13 @@ def test_nudge_dropped_when_human_already_continued(tmp_path):
                                       ev("task_started", turn_id="t10"), user("Я сам продолжил"),
                                       ev("task_complete", turn_id="t10")])
     e = fresh()
-    e.update(sid=SID, turn="t9", up=0.0, alive=True)
+    e.update(sid=SID, tsid=SID, turn="t9", up=0.0, alive=True)
     assert agent_watch.decide(e, win(tag=SID), screen("interrupted"), lambda: f, 100.0) == []
     assert e["turn"] == "" and e["nudged"] == []
+    g = rollout(tmp_path / "b", EXEC, "/p", [ev("task_started", turn_id="t9")])
+    e = fresh()                                                         # в окне уже другой разговор — не просим
+    e.update(sid=SID, tsid=SID, turn="t9", up=0.0, alive=True)
+    assert agent_watch.decide(e, win(sid=EXEC, tag=SID), screen("interrupted"), lambda: g, 100.0) == [("pin", EXEC)]
 
 
 def test_expired_limit_snapshot_is_not_told(tmp_path):

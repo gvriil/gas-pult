@@ -86,7 +86,7 @@ def watched(w: dict) -> str:
 def entry(w: dict, h: str, boot: str) -> dict:
     return {"name": w.get("name", ""), "path": w.get("path", ""), "h": h, "boot": boot, "sid": "", "label": "",
             "fails": [], "next": 0.0, "why": "", "last": "", "open": False, "told": "", "turn": "", "nudged": [],
-            "net": 0.0, "up": 0.0, "alive": False}
+            "net": 0.0, "up": 0.0, "alive": False, "tsid": ""}
 
 
 def hhmm(ts: float, now: float) -> str:
@@ -137,7 +137,7 @@ def decide(e: dict, w: dict, screen: str, journal, now: float) -> list[tuple]:
             e["told"] = ""                                          # беда ушла — о новой скажем снова
         if e["turn"] and now - e["up"] >= SETTLE and not kind and ready:
             # только тот же разговор и тот же оборванный ход: человек написал сам или разговор сменился — не просим
-            same = sid in ("", e["sid"]) and codex_journal.open_turn(journal()) == e["turn"]
+            same = sid in ("", e.get("tsid", "")) and codex_journal.open_turn(journal()) == e["turn"]
             if e["turn"] not in e["nudged"] and same:
                 e["nudged"] = [*e["nudged"], e["turn"]][-20:]
                 acts.append(("nudge", NUDGE))
@@ -176,7 +176,7 @@ def decide(e: dict, w: dict, screen: str, journal, now: float) -> list[tuple]:
         f = journal()                                               # ход оборвался? (журнал — по id разговора)
         turn = codex_journal.open_turn(f)
         if turn and turn not in e["nudged"]:
-            e["turn"] = turn
+            e["turn"], e["tsid"] = turn, e["sid"]                  # ход и его разговор
         if not e["fails"] or e.get("last") != kind:               # о сбое — одно сообщение; повтор той же беды — тихо
             e["last"] = kind
             asked = " ".join(codex_journal.last_user(f).split())[:80] if turn else ""
