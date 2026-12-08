@@ -143,12 +143,12 @@ def test_access_ignores_foreign_errors_synthetic_and_old_files(tmp_path):
     now = time.time()
     log(tmp_path, "a", [entry("err", now - 50, error="unknown", text="API Error: 422 Failed to deserialize")], now=now)
     log(tmp_path, "b", [entry("ok", now - 40, model="<synthetic>")], now=now)         # <synthetic> — не ответ модели
-    assert subscriptions.claude_access(tmp_path, now=now)["state"] == "ok"            # чужая ошибка — не «закрыт»
+    assert subscriptions.claude_access(tmp_path, now=now)["state"] == "unknown"       # чужая ошибка — не «закрыт»
     log(tmp_path, "c", [entry("err", now - 200000)], age=200000, now=now)               # файл старше 48 ч — не смотрим
-    assert subscriptions.claude_access(tmp_path, now=now)["state"] == "ok"
+    assert subscriptions.claude_access(tmp_path, now=now)["state"] == "unknown"
     log(tmp_path, "d", [entry("err", now - 60), entry("ok", now - 70, model="<synthetic>")], now=now)
     assert subscriptions.claude_access(tmp_path, now=now)["state"] == "closed"
-    assert subscriptions.claude_access(tmp_path / "нет", now=now) == {"state": "ok"}
+    assert subscriptions.claude_access(tmp_path / "нет", now=now)["state"] == "unknown"
 
 
 def test_access_reads_only_the_tail(tmp_path):
@@ -196,7 +196,7 @@ def test_report_sorted_and_worst(reg, tmp_path, monkeypatch):
     known = [d for d in days if d is not None]
     assert known == sorted(known) and known[0] == -7                                  # просроченные сверху
     assert days[len(known):] == [None] * (len(days) - len(known))                     # «дата не известна» — в конце
-    assert out["worst"] == "bad" and out["access"] == {"state": "ok"}
+    assert out["worst"] == "bad" and out["access"]["state"] == "unknown"
 
 
 def test_report_worst_and_registry_sources(tmp_path, monkeypatch):
@@ -229,3 +229,63 @@ def test_api_owner_only(server, reg, monkeypatch):
         assert call(base, "/api/subscriptions", tok=p.auth.issue(uid))[0] == 403
     assert call(base, "/api/subscriptions")[0] in (401, 403)
     assert "/api/subscriptions" in access.OWNER_ONLY
+
+
+# --- устойчивость: один битый источник не роняет весь ответ ---
+
+def test_registry_table_without_optional_columns(tmp_path):
+    f = tmp_path / "r.md"
+    f.write_text("| Что | Когда кончается |\n|---|---|\n| Сервис | 10.12.2026 |\n", encoding="utf-8")
+    r = subscriptions.registry(str(f), today=TODAY)
+    assert r[0]["days"] == 2 and r[0]["amount"] == "" and r[0]["url"] == ""
+
+
+def test_registry_bad_bytes(tmp_path):
+    f = tmp_path / "r.md"
+    head = "| Что | Когда кончается |\n|---|---|\n| Серв"
+    f.write_bytes(head.encode() + b"\xff\xfe" + "ис | 10.12.2026 |\n".encode())
+    assert subscriptions.registry(str(f), today=TODAY)[0]["days"] == 2
+
+
+def test_access_string_message_does_not_crash(tmp_path):
+    now = time.time()
+    bad = {"type": "assistant", "timestamp": "2026-12-08T10:00:00.000Z", "isApiErrorMessage": True, "message": "строка"}
+    bad2 = {"type": "assistant", "message": "claude-строка"}
+    log(tmp_path, "a", [bad, bad2, entry("ok", now - 5)], now=now)
+    assert subscriptions.claude_access(tmp_path, now=now)["state"] == "ok"
+
+
+def test_access_unknown_without_logs(tmp_path):
+    got = subscriptions.claude_access(tmp_path / "нет")
+    assert got["state"] == "unknown" and "не проверено" in got["reason"]
+    now = time.time()
+    log(tmp_path, "old", [entry("ok", now - 300000)], age=300000, now=now)
+    assert subscriptions.claude_access(tmp_path, now=now)["state"] == "unknown"
+    log(tmp_path, "new", [entry("ok", now - 5)], now=now)
+    assert "ключ API" in subscriptions.claude_access(tmp_path, now=now)["hint"]
+
+
+def test_seen_cleanup_tolerates_concurrent_removal(tmp_path, monkeypatch):
+    class Racy(dict):
+        def pop(self, k, *a):                          # другой запрос уже убрал ключ
+            return super().pop(k, *a)
+
+        def __delitem__(self, k):
+            raise KeyError(k)
+    racy = Racy({"/ушёл": ((0, 0), 0.0, 0.0)})
+    monkeypatch.setattr(subscriptions, "_seen", racy)
+    assert subscriptions.claude_access(tmp_path, now=time.time())["state"] == "unknown" and not racy
+
+
+def test_week_broken_snapshot_is_unknown():
+    w = subscriptions.week({"limits": {"seven_day": "строка"}}, now=1.8e9)
+    assert w["level"] == "unknown" and "не проверено" in w["reason"]
+
+
+def test_report_survives_broken_sources(tmp_path, monkeypatch):
+    monkeypatch.setattr(transcripts, "CLAUDE_PROJECTS", tmp_path / "нет")
+    monkeypatch.setattr(subscriptions, "registry", lambda *a, **k: 1 / 0)
+    monkeypatch.setattr(ctxsnap, "limits", lambda **k: {"limits": {"seven_day": 5}})
+    out = subscriptions.report(Cfg(deadlines_file="x.md"))
+    assert out["items"] == [] and "не проверено" in out["items_reason"]
+    assert out["week"]["level"] == "unknown" and out["access"]["state"] == "unknown" and out["worst"] == "ok"

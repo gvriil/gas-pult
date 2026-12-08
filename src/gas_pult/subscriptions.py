@@ -40,8 +40,10 @@ def level(days: int | None) -> str:
     return "bad" if days <= 1 else "warn" if days <= 3 else "info" if days <= 7 else "ok"
 
 
-def _col(head: list[str], name: str, default: int) -> int:
-    return head.index(name) if name in head else default
+def _cell(head: list[str], c: list[str], name: str) -> str:
+    """Ячейка колонки ``name``; нет такой колонки или строка короче — пусто."""
+    i = head.index(name) if name in head else -1
+    return c[i] if 0 <= i < len(c) else ""
 
 
 def _url(cell: str) -> str:
@@ -55,8 +57,8 @@ def registry(path: str, today: dt.date | None = None) -> list[dict]:
     строка: level "unknown" — «дата не известна». Файла нет — пустой список."""
     today = today or dt.date.today()
     try:
-        text = Path(os.path.expanduser(path)).read_text(encoding="utf-8") if path else ""
-    except OSError:
+        text = Path(os.path.expanduser(path)).read_text(encoding="utf-8", errors="replace") if path else ""
+    except (OSError, ValueError):
         return []
     out, head = [], None
     for line in text.splitlines():
@@ -74,15 +76,15 @@ def registry(path: str, today: dt.date | None = None) -> list[dict]:
         if not name:
             continue
         date, days = "", None
-        if m := DATE.search(c[_col(head, COL, 2)]):
+        if m := DATE.search(_cell(head, c, COL)):
             try:
                 d = dt.date(int(m[3]), int(m[2]), int(m[1]))
                 date, days = d.isoformat(), (d - today).days
             except ValueError:                           # 31.02.2027 — дата не известна
                 pass
         out.append({"name": name, "date": date, "days": days, "level": level(days),
-                    "amount": _plain(c[_col(head, "Сколько стоит", 3)])[:AMOUNT_MAX],
-                    "url": _url(c[_col(head, "Где", 1)])})
+                    "amount": _plain(_cell(head, c, "Сколько стоит"))[:AMOUNT_MAX],
+                    "url": _url(_cell(head, c, "Где"))})
     return out
 
 
@@ -99,8 +101,9 @@ def _epoch(entry: dict, fallback: float) -> float:
 def _is_denied(e: dict) -> bool:
     if not e.get("isApiErrorMessage"):
         return False
+    msg = e.get("message")
     return e.get("error") == "oauth_org_not_allowed" or "payment is past due" in transcripts.text_of(
-        (e.get("message") or {}).get("content"))
+        msg.get("content") if isinstance(msg, dict) else "")
 
 
 def _scan(f: Path, mtime: float) -> tuple[float, float]:
@@ -128,8 +131,8 @@ def _scan(f: Path, mtime: float) -> tuple[float, float]:
             continue
         if want_err and _is_denied(e):
             err = _epoch(e, mtime)
-        elif want_ok and e.get("type") == "assistant" and not e.get("isApiErrorMessage") and str(
-                (e.get("message") or {}).get("model") or "").startswith("claude-"):
+        elif want_ok and e.get("type") == "assistant" and not e.get("isApiErrorMessage") and isinstance(
+                e.get("message"), dict) and str(e["message"].get("model") or "").startswith("claude-"):
             ok = _epoch(e, mtime)
     return err, ok
 
@@ -141,6 +144,7 @@ def claude_access(root: Path | None = None, now: float | None = None) -> dict:
     now = time.time() if now is None else now
     base = root if root is not None else transcripts.CLAUDE_PROJECTS
     err = ok = 0.0
+    seen = 0
     live = set()
     try:
         files = list(Path(base).glob("*/*.jsonl"))
@@ -157,12 +161,16 @@ def claude_access(root: Path | None = None, now: float | None = None) -> dict:
             live.add(key)
         except OSError:
             continue
+        seen += 1
         err, ok = max(err, hit[1]), max(ok, hit[2])
     for k in set(_seen) - live:                          # ушедшие и устаревшие файлы из памяти убираем
-        del _seen[k]
+        _seen.pop(k, None)                               # параллельные запросы: ключ мог уйти уже
     if err and err > ok:
         return {"state": "closed", "at": err, "text": CLOSED_TEXT, "url": BILLING}
-    return {"state": "ok"}
+    if not (err or ok):
+        return {"state": "unknown", "reason": "не проверено: за 48 часов нет ответов Claude в журналах"
+                if not seen else "не проверено: в журналах нет ответов моделей Claude"}
+    return {"state": "ok", "hint": "по последнему ответу Claude; ответы через ключ API не отличаются"}
 
 
 def week(lim: dict | None = None, now: float | None = None) -> dict | None:
@@ -170,8 +178,11 @@ def week(lim: dict | None = None, now: float | None = None) -> dict | None:
     resets_at, out_at (когда кончится, если раньше сброса), level: bad — кончится раньше сброса, warn — прогноз
     выше 100 % или занято 70 % и больше. Нет данных — None."""
     now = time.time() if now is None else now
-    lim = ctxsnap.limits(now=now) if lim is None else lim
-    w = ctxsnap.week(((lim or {}).get("limits") or {}).get("seven_day"), now)
+    try:
+        lim = ctxsnap.limits(now=now) if lim is None else lim
+        w = ctxsnap.week(((lim or {}).get("limits") or {}).get("seven_day"), now)
+    except (AttributeError, TypeError, ValueError, KeyError) as e:
+        return {"level": "unknown", "reason": f"не проверено: лимиты не читаются ({type(e).__name__})"}
     if not w:
         return None
     lv = "bad" if w["out_at"] else "warn" if (w["proj"] or 0) > 100 or w["used"] >= 70 else "ok"
@@ -188,8 +199,21 @@ def paths(cfg) -> list[str]:
 def report(cfg, today: dt.date | None = None) -> dict:
     """Всё одним ответом: доступ Claude, неделя, строки реестра (просроченные и ближайшие сверху, «дата не известна»
     в конце) и худший уровень (bad | warn | info | ok)."""
-    items = [x for p in paths(cfg) for x in registry(p, today)]
+    items, reasons = [], []
+    for p in paths(cfg):
+        try:
+            items += registry(p, today)
+        except Exception as e:                           # битый реестр не роняет остальное
+            reasons.append(f"не проверено: реестр не читается ({type(e).__name__})")
     items.sort(key=lambda x: (x["days"] is None, x["days"] if x["days"] is not None else 0))   # sort устойчив
-    acc, wk = claude_access(), week()
+    try:
+        acc = claude_access()
+    except Exception as e:
+        acc = {"state": "unknown", "reason": f"не проверено: журналы не читаются ({type(e).__name__})"}
+    try:
+        wk = week()
+    except Exception as e:
+        wk = {"level": "unknown", "reason": f"не проверено: лимиты не читаются ({type(e).__name__})"}
     levels = [x["level"] for x in items] + ([wk["level"]] if wk else []) + (["bad"] if acc["state"] == "closed" else [])
-    return {"access": acc, "week": wk, "items": items, "worst": max(["ok", *levels], key=lambda v: RANK.get(v, 0))}
+    out = {"access": acc, "week": wk, "items": items, "worst": max(["ok", *levels], key=lambda v: RANK.get(v, 0))}
+    return {**out, "items_reason": "; ".join(reasons)} if reasons else out

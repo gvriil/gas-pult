@@ -71,13 +71,14 @@ function subsHtml(r) {
     <span class="sb-d ${esc(x.level)}">${esc(when(x))}</span>${x.url ? `<button type="button" class="btn quiet sm" data-u="${esc(x.url)}">Продлить</button>` : ""}</div>`;
   const acc = a.state === "closed"
     ? `<div class="sb-alert" role="alert">${ic("warn")}<div class="sb-t"><b>${esc(a.text || "Подписка Claude не оплачена")}</b><small>Ошибка доступа ${esc(at(a.at, true))}, после неё ответов не было</small></div>${a.url ? `<button type="button" class="btn sm" data-u="${esc(a.url)}">Оплатить</button>` : ""}</div>`
-    : `<div class="sb-row"><i class="sb-dot ok" aria-hidden="true"></i><div class="sb-t"><b>Claude Code: доступ есть</b></div></div>`;
-  const wk = w ? `<div class="sb-row"><i class="sb-dot ${esc(w.level)}" aria-hidden="true"></i>
+    : a.state === "unknown" ? `<div class="sb-row"><i class="sb-dot unknown" aria-hidden="true"></i><div class="sb-t"><b>Claude Code: доступ не проверен</b><small>${esc(a.reason || "не проверено")}</small></div></div>`
+    : `<div class="sb-row"><i class="sb-dot ok" aria-hidden="true"></i><div class="sb-t"><b>Claude Code: доступ есть</b><small>${esc(a.hint || "по последнему ответу Claude")}</small></div></div>`;
+  const wk = w && w.level === "unknown" ? `<div class="sb-row"><i class="sb-dot unknown" aria-hidden="true"></i><div class="sb-t"><b>Claude: неделя не проверена</b><small>${esc(w.reason || "не проверено")}</small></div></div>` : w ? `<div class="sb-row"><i class="sb-dot ${esc(w.level)}" aria-hidden="true"></i>
     <div class="sb-t"><b>Claude: неделя, ${w.used}%</b><small>${w.out_at ? `кончится раньше сброса: ${esc(at(w.out_at))}` : w.proj != null ? `к сбросу ≈ ${w.proj}%` : "прогноз появится позже"}</small></div>
     <span class="sb-d ${esc(w.level)}">сброс ${esc(at(w.resets_at))}</span></div>` : "";
   return `<h3>Подписки и лимиты</h3>${acc}${wk}${near.map(row).join("")}
     ${far.length ? `<details><summary>Дальше и без даты: ${far.length}</summary>${far.map(row).join("")}</details>` : ""}
-    ${items.length || w ? "" : `<p class="sp-empty">Реестр сроков не подключён: config.toml → deadlines_file.</p>`}`;
+    ${r.items_reason ? `<p class="sp-empty">${esc(r.items_reason)}</p>` : ""}${items.length || w ? "" : `<p class="sp-empty">Реестр сроков не подключён: config.toml → deadlines_file.</p>`}`;
 }
 
 function bars(r) {
