@@ -578,6 +578,7 @@ def test_adapter_registered_journal_only_no_guest(agy_bin):
     assert a["no_guest"] and "PUBLIC" in a["note"] and "owner_only" not in a
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="id разговора agy — из /proc/<pid>/cmdline: только Linux")
 def test_live_sid_from_arguments():
     sid = "44444444-4444-4444-8444-444444444444"
     p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "--conversation", sid])
