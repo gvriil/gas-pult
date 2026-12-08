@@ -8588,6 +8588,55 @@
     }
    }
   },
+  "/api/overview": {
+   "get": {
+    "summary": "Обзор: что работает и что нет, расход и лимиты, события, решения — сборщик и пульт (overview.py)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_overview",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "lang",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "brief",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/passkeys": {
    "get": {
     "summary": "Свои ключи входа",

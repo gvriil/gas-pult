@@ -1514,7 +1514,7 @@ const params = new URLSearchParams(location.search);
 const DEMO = params.has("demo");
 // Вынос в окно (владелец 30.11, терминал v2): /w/terminal/<окно>, /w/chat/<окно>, /w/browser — та же панель с тем же
 // входом и теми же данными, в своём окне браузера; главное окно с чатом остаётся рабочим. Права — на сервере, как всегда.
-const POP = /^\/w\/(terminal|chat|browser)(?:\/([^/?#]+))?\/?$/.exec(location.pathname) || [];
+const POP = /^\/w\/(terminal|chat|browser|overview)(?:\/([^/?#]+))?\/?$/.exec(location.pathname) || [];
 const POP_KIND = POP[1] || "", POP_ID = POP[2] ? decodeURIComponent(POP[2]) : "";
 if (POP_KIND) document.documentElement.classList.add("popwin", "popwin-" + POP_KIND);
 // Части интерфейса по требованию (#191, образец bb — docs/ui-code-splitting.md): нативные ES-модули /js/<имя>.js без
@@ -1539,7 +1539,7 @@ const SLINK = params.has("slink") && !FOCUS_TOKEN;  // ссылка на про�
 // Статусы: свободна — спокойный серый, работает — синий, ждёт ответа — янтарный (зелёный — только «готов результат»).
 const ST = { idle: { label: "свободна", cls: "s-idle" }, busy: { label: "работает", cls: "s-running" }, dialog: { label: "ждёт ответа", cls: "s-approval" },
              stopped: { label: "спит", cls: "s-idle s-sleep" },       // чат не заканчивается (владелец 20.11): остановлена
-             sleep: { label: "спит", cls: "s-idle s-sleep" } };         // и спит — для человека одно; сообщение разбудит                 // claude-sleep: первое сообщение разбудит      // Claude завершился, в окне — командная строка
+             sleep: { label: "спит", cls: "s-idle s-sleep" } };         // и спит — для человека одно; сообщение разбудит
 const ORDER = { dialog: 0, busy: 1, idle: 2, sleep: 2, stopped: 3 };
 let lastY = 0, autoUntil = 0, barsShown = true, barsDir = 0, barsRun = 0, barsHidDir = 0;   // прячущиеся панели
 let drag = null;                                    // перемотка пальцем: { id, bar, t }
@@ -6714,7 +6714,7 @@ async function focusStart() {
     const o = FOCUS_TOKEN ? await api("/api/focus/open", { token: FOCUS_TOKEN })
       .catch((e) => e.code === "privacy" ? part("privacy").then((m) => m.ask(FOCUS_TOKEN)) : Promise.reject(e)) : null;
     if (o?.mode === "space") return location.replace(location.pathname + "?slink");
-    if (o?.mode === "meeting" || (DEMO && params.get("focus") === "meeting")) return part("meeting").then((m) => m.publicView());   // ссылка на протокол   // ссылка на пространство — полная панель
+    if (o?.mode === "meeting" || (DEMO && params.get("focus") === "meeting")) return part("meeting").then((m) => m.publicView());   // ссылка на протокол
     if (o?.owner_here) return location.replace(location.pathname + (o.w ? "?session=" + encodeURIComponent(o.w) : ""));   // владелец — обычная панель
     meta = await api("/api/meta"); BUILD = meta.build;
     try { localStorage.setItem("gp.focus", JSON.stringify({ id: meta.focus?.id, name: meta.focus?.name })); } catch (e) { /* приватный режим */ }
@@ -7278,7 +7278,8 @@ async function start() {
   if (params.get("tty") && ttyOk()) ttyOpen(params.get("tty"));
   if (POP_KIND === "terminal") { if (!ttyOk()) toast("Живой терминал — только владельцу в режиме разработчика", 5000); else if (POP_ID) ttyOpen(POP_ID); else shellOpen(); }
   if (POP_KIND === "chat" && POP_ID) { await openSession(POP_ID); document.title = (cur()?.title || cur()?.name || "Чат") + " — пульт"; }
-  if (POP_KIND === "browser") part("desktop").then(() => deskOpen(), (e) => toast("Браузер агентов не загрузился: " + e.message, 4500));   // ?tty=@1 — живой терминал окна сразу (задача 50)   // из бота: «⌨️ Терминал в браузере»
+  if (POP_KIND === "browser") part("desktop").then(() => deskOpen(), (e) => toast("Браузер агентов не загрузился: " + e.message, 4500));
+  if (POP_KIND === "overview") part("overview").then((m) => m.open());
   if (DEMO && params.has("modules")) { await modulesView(); if (params.get("modules")) moduleView(modData.modules.find((m) => m.id === params.get("modules"))); }
   if (DEMO && params.has("repos")) { if (!sessions.length) await refresh(); repoSheet(params.get("repos") || "@3"); }   // ?repos[=@1|t:demo:@1&spaces] — репозитории сессии
   if (DEMO && params.get("conn")) { mcpData = await api("/api/mcp"); connectorView(mcpData.connectors.find((c) => c.id === params.get("conn"))); }
@@ -7350,6 +7351,7 @@ function demoUrl() { const u = new URL(location.href); UI.simple ? u.searchParam
 // «Демо и тесты» — они теперь в «Подсказать»). Код списка задач — часть по требованию (js/tasks.js).
 let tasksInfo = null;                                  // {open, waiting} из опроса списка (/api/sessions, /api/projects)
 function paintSpaces() {
+  if (meta?.role === "owner") part("overview").then((m) => m.init(), () => {});   // «Обзор» (GAS-79)
   const on = (meta?.role === "owner" || !!UI?.own_space) && (!DEMO || params.has("space")) && !SIM.on;   // демо: ?demo&space=1
   tasksTop();
   $("spaces").hidden = !on; if (!on) return;
@@ -7956,7 +7958,7 @@ afterPaint(() => part("zoom").catch(() => {}));
 afterPaint(() => part("themebtn").then((m) => m.init()).catch(() => {}));
 afterPaint(() => part("golosfont").then((m) => m.init()).catch(() => {}));   // Golos Text (25.11), свой файл
 afterPaint(() => part("look").then((m) => m.init()).catch(() => {}));
-if (!DEMO || params.has("steps")) afterPaint(() => part("steplog").then((m) => m.init()).catch(() => {}));   // «Ход работы» (26.11)   // фирменный вид: фон, акцент «Да»
+if (!DEMO || params.has("steps")) afterPaint(() => part("steplog").then((m) => m.init()).catch(() => {}));   // «Ход работы» (26.11)
 afterPaint(() => part("dropfiles").catch(() => {}));   // перетаскивание и вставка файлов (js/dropfiles.js)
 if (tg) { tg.ready(); tg.expand(); try { tg.disableVerticalSwipes?.(); } catch (e) {} tg.BackButton.onClick(back); tg.onEvent?.("themeChanged", applyTheme); tg.onEvent?.("viewportChanged", () => { fitViewport(); keepAnch(); }); }
 // iPad (владелец 17.11): Telegram показывает мини-приложение плавающим окном ~420 px, expand() — только по высоте.

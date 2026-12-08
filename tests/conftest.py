@@ -34,6 +34,7 @@ def no_default_tmux(monkeypatch):
     monkeypatch.setenv("GAS_PULT_DATA_DIR", os.path.join(d, "data"))
     monkeypatch.setenv("GAS_PULT_CONFIG_DIR", os.path.join(d, "cfg"))
     monkeypatch.setenv("GAS_PULT_CTX_DIR", os.path.join(d, "ctx"))   # снимки строки статуса — не боевые
+    monkeypatch.setenv("GAS_PULT_STATUS_FILE", os.path.join(d, "status.json"))   # «Обзор»: файл сборщика — не боевой
     monkeypatch.setenv("GAS_PULT_DRIVE_ROOT", os.path.join(d, "drive"))   # Google Диск — не боевой ~/drive
     monkeypatch.setenv("GAS_PULT_PANEL_URL", "http://127.0.0.1:9")   # «Да» (approvals.py) — не у боевой панели
     monkeypatch.setenv("GAS_PULT_CDP", "http://127.0.0.1:9")   # автовход коннекторов — не боевой Chrome агента

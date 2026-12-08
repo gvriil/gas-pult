@@ -347,6 +347,79 @@ function demoSpend(path) {
     projects: total ? SH.map(([name, f]) => ({ name, usd: Math.round(total * f * 100) / 100 })) : [], ...(p === "7d" ? { days } : { hours }),
     ...(p === "today" ? { live: DEMO_TODAY } : {}) });
 }
+// «Обзор» (GAS-79) — примеры в том виде, в каком их отдаёт сервер (overview.py): все четыре состояния, история, события,
+// решения, лимиты; расход — те же числа, что у demoSpend. ?ov=stale — файл сборщика устарел (его пункты «Не проверено»),
+// ?ov=missing — сборщика нет, как у клиента пульта. Только демо: в бою этих данных нет.
+async function demoOverview(path) {
+  const now = Date.now() / 1000, M = 60, H = 3600, D = 86400, mode = params.get("ov") || "";
+  const wave = (base, amp, k = 0) => Array.from({ length: 48 }, (_, i) => [Math.round(now - (47 - i) * 1800), Math.round((base + amp * Math.sin(i / 4 + k) + i * amp / 40) * 10) / 10]);
+  const F = (id, title, status, value, detail, source, ago, x = {}) => ({ id, title, status, value, detail, source, checked_at: ago == null ? null : now - ago, action: null, history: null, origin: "file", ...x });
+  const U = (...a) => ({ ...F(...a), origin: "pult" });
+  const conns = { text: "Открыть «Подключения»", go: "go:integrations" }, mods = { text: "Открыть «Модели»", go: "go:models" };
+  const hb = "Служба отмечается раз в минуту — последняя отметка свежая.";
+  const file = {
+    infra: [F("srv.mem", "Память сервера", "warn", "занято 87 %", "Выше 85 % — агентам может не хватить памяти. График — за сутки.", "/proc/meminfo", 2 * M, { history: wave(80, 4) }),
+      F("srv.disk", "Диск сервера", "ok", "занято 61 %, свободно 74 ГБ", "", "statvfs /", 2 * M, { history: wave(60, 0.5, 1) }),
+      F("srv.backup", "Резервная копия", "ok", "сегодня 03:00", "Полная копия данных; проверка восстановления — раз в неделю.", "backup-check", 7 * H),
+      F("site", "Сайт магазина", "ok", "отвечает за 0,4 с", "", "проверка адреса раз в 5 мин", 3 * M, { action: { text: "Открыть сайт", url: "https://example.com" } })],
+    agents: [F("agent.mail", "Агент почты", "bad", "не запускался 26 ч", "Расписание стоит: таймер выключен после обновления.", "systemctl --user list-timers", 2 * M, { action: { text: "включить таймер агента почты", url: "" } }),
+      F("agent.night", "Ночной цикл агентов", "ok", "прошёл в 03:10", "", "журнал ночного цикла", 7 * H)],
+    processes: [F("svc.timers", "Фоновые задания", "ok", "12 по расписанию", "", "systemctl --user list-timers", 2 * M),
+      F("svc.spend", "Почасовая сводка расхода", "ok", "последняя в начале часа", "", "api-cost", 20 * M)],
+    projects: [F("proj.store2", "Второй склад", "warn", "ждёт договор аренды", "Без договора не начнём приёмку товара; срок — пятница.", "доска штаба", 3 * H, { action: { text: "Открыть доску", url: "https://example.com/board" } }),
+      F("proj.site", "Новый сайт", "ok", "по плану", "", "доска штаба", 3 * H)],
+    security: [F("sec.keys", "Ключи и пароли — копия", "ok", "проверена в воскресенье", "", "secrets-backup-verify", 2 * D),
+      F("sec.login", "Вход в панель: чужие попытки", "ok", "0 за сутки", "", "журнал входа", 2 * M)] };
+  const lim = [U("limit.five_hour", "Подписка Claude: 5 часов", "ok", "34 %", "Доля пятичасового лимита подписки — по строке статуса Claude Code.", "claude-ctx", 40, { meter: { used: 34, of: 100, unit: "%", resets_at: now + 2 * H + 10 * M } }),
+    U("limit.seven_day", "Подписка Claude: неделя", "warn", "74 %", "При нынешнем темпе к сбросу будет 96 %.", "claude-ctx", 40, { meter: { used: 74, of: 100, unit: "%", resets_at: now + 2 * D + 5 * H, proj: 96, out_at: null } }),
+    U("limit.day", "Лимит расхода на день", "ok", "$8.36 / $25", "Потрачено сегодня из дневного лимита — по журналам агентов.", "usage.py · state.json", 5, { meter: { used: 8.36, of: 25, unit: "$" }, action: { text: "Открыть лимиты", go: "go:settings.limits" } })];
+  const mine = {
+    infra: [U("status.file", "Сборщик состояния", "ok", "", "Файл обновлён 2 мин назад, машина «demo».", "status.json", 2 * M),
+      U("pult.bot", "Бот в Telegram", "ok", "", hb, "heartbeat-bot", 40), U("pult.web", "Веб-панель", "ok", "", hb, "heartbeat-web", 25)],
+    models: [U("model.openrouter", "OpenRouter", "ok", "4 из 4 проверок", "Суточная самопроверка прошла: правила проекта, список инструментов, вызов инструмента и чтение страницы.", "selftest.json", 5 * H, { profile: "openrouter", action: mods }),
+      U("model.zai", "Z.ai (GLM)", "ok", "4 из 4 проверок", "Суточная самопроверка прошла: правила проекта, список инструментов, вызов инструмента и чтение страницы.", "selftest.json", 5 * H, { profile: "zai", action: mods }),
+      U("model.deepseek", "DeepSeek", "bad", "нет денег", "Поставщик ответил, что на счёте нет денег: пульт не предлагает его, пока не пополните.", "state.json · no_balance", 40 * M, { profile: "deepseek", action: mods })],
+    finance: [...lim, U("deadlines", "Сроки оплат по реестру", "warn", "просрочено 0 · скоро 1", "Домен shop.example — кончается через 3 дн.; Касса онлайн — кончается через 40 дн.", "сроки.md", 5)],
+    incidents: [U("errors.server", "Ошибки сервера панели за сутки", "warn", "2", "Где: /api/history ×1, /api/hint ×1.", "chat-events.jsonl", 5),
+      U("errors.js", "Ошибки в браузере за сутки", "ok", "0", "За сутки ошибок не было.", "chat-events.jsonl", 5)],
+    integrations: [U("conn.claude:notion", "Notion · Claude Code", "bad", "", "Нужен вход заново.", "connwatch_state.json", 12 * M, { action: conns }),
+      U("conn.claude:mail", "Почта · Claude Code", "warn", "", "Работает через запасной путь.", "connhealth.json", 25 * M, { action: conns }),
+      U("conn.claude:moysklad", "МойСклад · Claude Code", "unknown", "", "Свежей проверки нет: сторож подключений давно не запускался.", "connwatch_state.json", null, { note: { code: "never" }, action: conns }),
+      U("conn.claude:gdrive", "Google Диск · Claude Code", "ok", "", "Последний вызов прошёл.", "connhealth.json · connwatch_state.json", 12 * M, { action: conns }),
+      U("conn.claude:github", "GitHub · Claude Code", "ok", "", "Подключение отвечает на проверку связи.", "connwatch_state.json", 12 * M, { action: conns }),
+      U("conn.pi:github", "GitHub · Pi", "ok", "", "Подключение отвечает на проверку связи.", "connwatch_state.json", 12 * M, { action: conns })] };
+  const age = mode === "stale" ? 42 : 2, fstate = mode === "missing" ? "missing" : mode === "stale" ? "stale" : "ok";
+  if (fstate === "stale") {                               // как overview.outdated: прежний статус — в was
+    Object.values(file).flat().forEach((x) => { if (x.status !== "unknown") x.was = x.status; x.status = "unknown"; x.note = { code: "stale", n: age }; });
+    Object.assign(mine.infra[0], { status: "warn", detail: `Файл не обновлялся ${age} мин: сборщик, похоже, остановился. Его пункты — «Не проверено».`, checked_at: now - age * M });
+  }
+  if (fstate === "missing") mine.infra.shift();
+  const ids = ["infra", "agents", "models", "processes", "projects", "finance", "security", "incidents", "integrations"], ST = ["bad", "warn", "unknown", "ok"];
+  const cnt = (xs) => Object.fromEntries(["ok", "bad", "warn", "unknown"].map((k) => [k, xs.filter((x) => x.status === k).length]));
+  const worst = (n) => ["bad", "warn", "ok"].find((k) => n[k]) || (n.unknown ? "unknown" : "ok");
+  const sections = ids.map((id) => {
+    const items = [...(fstate === "missing" ? [] : file[id] || []), ...(mine[id] || [])].sort((a, b) => ST.indexOf(a.status) - ST.indexOf(b.status));
+    const counts = cnt(items);
+    return items.length ? { id, title: T("ov.sec." + id), items, counts, worst: worst(counts) } : null;
+  }).filter(Boolean);
+  const counts = cnt(sections.flatMap((x) => x.items));
+  const ev = (ago, level, title, source, origin = "file") => ({ at: now - ago, level, title, source, origin });
+  const events = [ev(25 * M, "warn", "Память сервера выше 85 %", "/proc/meminfo"), ev(70 * M, "bad", "Подключение Notion · Claude Code перестало работать", "chat-events.jsonl", "pult"),
+    ev(2 * H, "recovered", "Сессия «Склад» переключилась на запасного поставщика OpenRouter: основной не отвечал", "state.json · fallback_log", "pult"),
+    ev(5 * H, "recovered", "Подключение Google Диск · Claude Code снова работает", "chat-events.jsonl", "pult"), ev(7 * H, "info", "Резервная копия готова", "backup-check"),
+    ev(30 * H, "recovered", "Сайт магазина снова отвечает", "проверка адреса раз в 5 мин")].filter((e) => fstate !== "missing" || e.origin === "pult");
+  const waiting = demoTaskList().filter((x) => x.status === "waiting").map((x) => ({ kind: "task", task: x.id, title: x.title, why: x.next || x.question || "", task_kind: x.kind, source: "tasks" }));
+  const decisions = [...(fstate === "missing" ? [] : [{ kind: "file", title: "Продлить хостинг сайта", why: "Кончается через 2 дня, автоплатёж выключен.", action: "Оплатить", url: "https://example.com/billing", source: "status.json" }]),
+    { kind: "deadline", title: "Продлить: Домен shop.example", why: "кончается через 3 дн.", source: "сроки.md", level: "warn" }, ...waiting];
+  const wk = await demoSpend("/api/spend?period=7d");
+  return { now, lang: LANG, counts, worst: worst(counts), sections, events, decisions, decisions_total: decisions.length, limits: lim,
+    file: { state: fstate, name: "status.json", generated_at: fstate === "missing" ? null : now - age * M, age_min: fstate === "missing" ? null : age, host: "demo", error: null },
+    spend: { today: { usd: DEMO_TODAY.usd, estimate: true, unknown: false }, week: { total: wk.total, days: wk.days, updated: wk.updated } } };
+}
+if (params.has("ov")) {                                   // ?ov — «Обзор» сразу (снимки и тесты), после первого списка сессий
+  const go = () => (typeof meta !== "undefined" && meta && typeof sessions !== "undefined" && sessions.length ? part("overview").then((m) => m.open()) : setTimeout(go, 150));
+  setTimeout(go, 300);
+}
 function demoApi(path, body) {
   // когда менялись: шкала «N назад» видна целиком — секунды, минуты, часы, «вчера», давняя (>7 дн) остановленная
   const t0 = demoApi.t0 ||= Math.floor(Date.now() / 1000) - 8, H = 3600, D = 86400;
@@ -395,6 +468,7 @@ function demoApi(path, body) {
   const TT = demoApi.titles ||= {};                   // «Название чата» (/api/title) — живёт до перезагрузки
   for (const x of S) if (x.id in TT) { x.title = TT[x.id] || x.title; x.title_own = !!TT[x.id]; }
   if (path.split("?")[0] === "/api/spend") return demoSpend(path);
+  if (path.split("?")[0] === "/api/overview") return demoOverview(path);
   if (path.split("?")[0] === "/api/chat/mcp") return Promise.resolve({ id: body.w, off: body.off || [] });
   if (path.split("?")[0] === "/api/steps") { const t0 = Date.now() / 1000; const all = [
     { at: t0 - 600, dur: 74, prompt: "Проверь сборку и запусти тесты", answer: "Тесты прошли: 58 из 58. Сборку можно запускать командой ниже.", steps: [

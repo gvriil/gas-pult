@@ -94,6 +94,7 @@ class Config:
     deadlines: list[str] = field(default_factory=list)      # реестры сроков (md, «Когда кончается») — только чтение
     cost_cmd: str = ""                                      # команда «расход за сутки» для «Сегодня»; "" — без строки
     board: str = ""                                         # доска штаба (md: приоритеты, исследования, входящие)
+    status_file: str = ""                                   # «Обзор»: файл сборщика состояния; "" — по умолчанию
 
     @property
     def data(self) -> Path:
