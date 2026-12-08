@@ -343,7 +343,8 @@ def test_antigravity_hidden_from_members_and_guests_like_meta(world, monkeypatch
 
 def test_selftest_failed_checks_without_error_are_not_available(tmp_path):
     """«Обзор» и экран проверки поставщиков (selftest.public) считают сбой, когда проверки не прошли, хотя текста ошибки
-    нет; реестр не говорит «доступен» там, где «Обзор» — «не работает»."""
+    нет; реестр не пишет «проверен» там, где «Обзор» — «не работает». Выбор не закрываем: сбой одной проверки (например,
+    WebFetch) не должен выключать поставщика и из «Авто» — «Запасные» (fallback.py) переключают на него и так."""
     t = NOW - 3600
     ok = dict.fromkeys(("memory", "tools", "tool", "webfetch"), True)
     bad = {**ok, "tool": False}
@@ -351,7 +352,8 @@ def test_selftest_failed_checks_without_error_are_not_available(tmp_path):
                    "deepseek": {"t": t, "error": ""}}, tmp=tmp_path)           # у DeepSeek checks нет — как прежде
     pr = by(r)
     assert pr["openrouter"]["status"] == "available" and pr["openrouter"]["why"] == "selftest_ok"
-    assert (pr["zai"]["status"], pr["zai"]["why"]) == ("connection_error", "check_failed") and not pr["zai"]["usable"]
+    assert (pr["zai"]["status"], pr["zai"]["why"]) == ("unknown", "check_failed")    # не «проверен»…
+    assert pr["zai"]["usable"]                                                 # …но выбрать можно, «Авто» не меняется
     assert pr["deepseek"]["status"] == "available"
 
 
@@ -594,7 +596,9 @@ def test_focus_links_get_guest_view_and_space_gets_nothing(monkeypatch):
             with urllib.request.urlopen(req) as r:
                 return json.loads(r.read())
 
+        p.pult.set_state(agy_members=True)                          # участникам Antigravity открыт, по ссылке — нет
         d = get(link("@1"))
+        assert "antigravity" not in by(d, "executors") and "pi" in by(d, "executors")   # как /api/meta
         assert "codex" not in by(d, "executors") and by(d)["claude"]["why"] == "member_login"   # не вход владельца
         assert all(x["action"] is None or x["action"]["do"] in ("ask_owner", "wait", "new_chat")
                    for x in [*d["executors"], *d["providers"]])            # ключи и оплата — у владельца

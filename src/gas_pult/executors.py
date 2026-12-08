@@ -182,9 +182,9 @@ def _selftest_status(r: dict | None, now: float, keys_at: float = 0) -> tuple[st
     if not r or not r.get("t") or now - float(r["t"]) > FRESH or float(r["t"]) + 1 < keys_at:   # t — целые секунды
         return None
     if not r.get("error"):
-        ch = r.get("checks")                     # проверки не прошли без текста ошибки — не «доступен» (как в «Обзоре»)
-        if isinstance(ch, dict) and ch and not all(ch.get(c) for c in selftest.CHECKS):
-            return "connection_error", "check_failed", float(r["t"])
+        ch = r.get("checks")         # проверки не прошли без текста ошибки — не «проверен» (как в «Обзоре»); выбрать
+        if isinstance(ch, dict) and ch and not all(ch.get(c) for c in selftest.CHECKS):   # можно — «Запасные»
+            return "unknown", "check_failed", float(r["t"])          # переключают на него, решает владелец
         return "available", "selftest_ok", float(r["t"])
     kind = fallback.classify_error(str(r["error"]))
     st = {"auth": ("needs_auth", "bad_key"), "rate": ("limit_exhausted", "rate"),
