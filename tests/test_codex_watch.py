@@ -484,3 +484,27 @@ def test_restart_skipped_if_human_already_started(tmp_path, monkeypatch):
     e["sid"] = SID
     assert agent_watch.run(p, win(stopped=True, tag=SID), e, harness.HARNESSES["codex"], ("restart", SID))
     assert p.tmux.did == []
+
+
+def test_login_after_outage_is_not_recovery():
+    """Ревью Codex 08.12 (круг 2): после обрыва Codex просит войти — «связь вернулась, Codex продолжает» не шлём."""
+    back = ("tell", "📡 связь вернулась — Codex продолжает.")
+    e = fresh()
+    agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1000.0)
+    agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1061.0)            # «нет связи»
+    for t in (1070.0, 1100.0, 1150.0):
+        assert back not in agent_watch.decide(e, win(tag=SID), LOGIN_SCR, lambda: None, t)
+    assert back not in agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 1160.0)  # вошёл — отсчёт
+    assert back in agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 1191.0)
+
+
+def test_normal_exit_closes_network_episode():
+    """Ревью Codex 08.12 (круг 2): человек вышел сам до NET_OK — о новом обрыве после запуска снова скажем."""
+    e = fresh()
+    agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1000.0)
+    agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1061.0)            # «нет связи»
+    agent_watch.decide(e, win(stopped=True, tag=SID), screen("normal_exit"), lambda: None, 1070.0)
+    assert e["nett"] is False and e["net"] == 0.0
+    agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 2000.0)
+    acts = agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 2061.0)
+    assert len(acts) == 1 and "ждёт сеть" in acts[0][1]

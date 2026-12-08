@@ -122,6 +122,8 @@ def decide(e: dict, w: dict, screen: str, journal, now: float) -> list[tuple]:
                 e["nett"] = True
                 acts.append(("tell", f"📡 нет связи с OpenAI {int((now - e['net']) // 60) or 1} мин — Codex ждёт сеть "
                                      "и продолжит сам. Если долго — проверьте сеть сервера."))
+        elif e["net"] and kind:                 # вход, лимит, вопрос: Codex стоит — это ещё не «продолжает»
+            e["netok"] = 0.0
         elif e["net"]:                          # «Reconnecting» пропал: связь вернулась, только если NET_OK с подряд
             e["netok"] = e.get("netok") or now      # (между попытками на экране на миг «Working» — это не возврат)
             if now - e["netok"] >= NET_OK:
@@ -157,6 +159,8 @@ def decide(e: dict, w: dict, screen: str, journal, now: float) -> list[tuple]:
     kind = codex_journal.exit_kind(screen)
     if kind in ("", "normal"):                                      # штатный выход или не понять — не трогаем
         e["next"], e["alive"] = 0.0, False
+        if kind == "normal":                                        # человек вышел сам — эпизод без сети закрыт
+            e["net"], e["nett"] = 0.0, False
         return acts
     if not (e["alive"] or e["next"] or e["fails"]):                 # вышел не при нас (старое окно) — не наш случай
         return acts
