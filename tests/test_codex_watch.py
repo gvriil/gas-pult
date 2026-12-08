@@ -281,8 +281,18 @@ class FakePult:
         self.events.append((name, kw))
 
 
+def fake_codex(tmp_path, monkeypatch) -> Path:
+    """Своя «программа codex» для теста: /bin/true на macOS нет (там /usr/bin/true)."""
+    f = tmp_path / "bin" / "codex"
+    f.parent.mkdir(exist_ok=True)
+    f.write_text("#!/bin/sh\n")
+    f.chmod(0o755)
+    monkeypatch.setenv("GAS_PULT_CODEX", str(f))
+    return f
+
+
 def test_tick_restarts_killed_window_and_keeps_state(tmp_path, monkeypatch):
-    monkeypatch.setenv("GAS_PULT_CODEX", "/bin/true")
+    codex = fake_codex(tmp_path, monkeypatch)
     monkeypatch.setattr(agent_watch, "boot_id", lambda: "b1")
     p = FakePult(tmp_path, [win(tag=SID)], {"@3": screen("network")})
     agent_watch.tick(p, now=990.0)                                     # окно живо, идёт ход
@@ -296,7 +306,7 @@ def test_tick_restarts_killed_window_and_keeps_state(tmp_path, monkeypatch):
     assert oct((tmp_path / agent_watch.FILE).stat().st_mode & 0o777) == "0o600"
     del p._aw_at                                                        # служба пульта перезапущена — состояние с диска
     agent_watch.tick(p, now=1016.0)
-    assert p.tmux.did == [("respawn", "@3", f"/bin/true -c check_for_update_on_startup=false resume {SID}", "codex",
+    assert p.tmux.did == [("respawn", "@3", f"{codex} -c check_for_update_on_startup=false resume {SID}", "codex",
                            SID)]
     p.tmux.ws, p.tmux.screens = [win(tag=SID)], {"@3": screen("idle")}
     agent_watch.tick(p, now=1030.0)
@@ -406,7 +416,7 @@ def test_live_sid_never_returns_helper(tmp_path):
 
 
 def test_restart_skipped_if_human_already_started(tmp_path, monkeypatch):
-    monkeypatch.setenv("GAS_PULT_CODEX", "/bin/true")
+    fake_codex(tmp_path, monkeypatch)
     p = FakePult(tmp_path, [win(tag=SID)], {"@3": screen("idle")})     # «Продолжить» уже нажали — окно живо
     e = fresh()
     e["sid"] = SID
