@@ -2,6 +2,7 @@
 нет файла, без дублей со сборщиком; ``GET /api/overview`` — только владельцу. Сеть не нужна: всё во временной папке."""
 
 import json
+import os
 import re
 import time
 from datetime import UTC, datetime
@@ -38,8 +39,10 @@ def env(tmp_path, monkeypatch):
     return SimpleNamespace(data=data, deadlines=[], status_file="", root=tmp_path)
 
 
-def put(env, d):
-    (env.root / "status.json").write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+def put(env, d, mtime: float = NOW):
+    f = env.root / "status.json"
+    f.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    os.utime(f, (mtime, mtime))                         # файл записан «сейчас» — по часам проверки
 
 
 def collector(gen: float = NOW - 120, **kw) -> dict:
@@ -79,6 +82,7 @@ def test_item_honesty_and_cleaning(env):
     assert it["infra/disk"]["action"] == {"text": "Почистить", "url": ""}      # javascript: — не ссылка
     assert it["infra/gw"]["status"] == "unknown" and it["infra/gw"]["note"] == {"code": "no_time"}   # без времени
     assert it["infra/odd"]["status"] == "unknown" and it["infra/odd"]["note"] == {"code": "status"}
+    assert it["custom/c"]["status"] == "unknown" and it["custom/c"]["note"] == {"code": "no_source"}   # без источника
     assert [x["status"] for x in d["sections"][0]["items"]][:3] == ["bad", "warn", "unknown"]   # сначала существенное
     assert d["sections"][-1]["id"] == "custom"                     # неизвестный раздел — в конце, не теряется
     assert d["file"]["state"] == "ok" and d["file"]["age_min"] == 2 and d["file"]["host"] == "ubuntu"
@@ -105,12 +109,20 @@ def test_helpers_reject_bad_input():
 def test_stale_file_all_items_unknown(env):
     put(env, collector(gen=NOW - 22 * 60))
     d = overview.build(env, {}, [], now=NOW)
+    assert d["decisions"][0]["stale"] == 22                                 # решение из устаревшего файла — с пометкой
     it = by_id(d)
     files = [x for s in d["sections"] for x in s["items"] if x["origin"] == "file"]
     assert files and all(x["status"] == "unknown" and x["note"] == {"code": "stale", "n": 22} for x in files)
     assert it["infra/disk"]["was"] == "bad" and "was" not in it["infra/gw"]     # прежнее состояние — видно
     assert it["infra/status.file"]["status"] == "warn" and "22" in it["infra/status.file"]["detail"]
     assert d["file"]["state"] == "stale" and d["counts"]["bad"] == 0           # устаревшее «не работает» — не красное
+
+
+def test_old_file_with_fresh_time_is_stale(env):
+    put(env, collector(gen=NOW - 60), mtime=NOW - 3600)                    # время в файле новее записи на диск
+    assert overview.build(env, {}, [], now=NOW)["file"] == {"state": "stale", "name": "status.json",
+                                                             "generated_at": NOW - 3600, "age_min": 60,
+                                                             "host": "ubuntu", "error": None}
 
 
 def test_missing_file_shows_only_pult(env):
@@ -150,6 +162,9 @@ def test_heartbeats(env):
     it = by_id(overview.build(env, {}, [], now=NOW))
     assert it["infra/pult.bot"]["status"] == "ok" and it["infra/pult.bot"]["checked_at"] == int(NOW - 30)
     assert it["infra/pult.web"]["status"] == "bad" and "15" in it["infra/pult.web"]["detail"]
+    for bad in ("nan x", f"{int(NOW + 3600)} x", "inf", ""):              # не время или из будущего — не «работает»
+        (env.data / "heartbeat-bot").write_text(bad)
+        assert by_id(overview.build(env, {}, [], now=NOW))["infra/pult.bot"]["status"] == "unknown", bad
 
 
 def test_connections_merge(env):
@@ -168,6 +183,15 @@ def test_connections_merge(env):
     old = {"checked": NOW - 5 * 3600, "conns": {"pi:x": {"state": "ok"}}}
     (env.data / "connwatch_state.json").write_text(json.dumps(old))
     assert by_id(overview.build(env, {}, [], now=NOW))["integrations/conn.pi:x"]["note"] == {"code": "old"}
+    # у каждого подключения своё время: сторож не распознал его в последний проход — общее «checked» не освежает
+    each = {"checked": NOW - 60, "conns": {"pi:x": {"state": "ok", "at": NOW - 60},
+                                           "pi:y": {"state": "ok", "at": NOW - 6 * 3600}}}
+    (env.data / "connwatch_state.json").write_text(json.dumps(each))
+    it = by_id(overview.build(env, {}, [], now=NOW))
+    assert it["integrations/conn.pi:x"]["status"] == "ok" and it["integrations/conn.pi:y"]["status"] == "unknown"
+    (env.data / "connhealth.json").write_text(json.dumps({"conns": ["не словарь"]}))       # битый файл — без падения
+    (env.data / "connwatch_state.json").write_text(json.dumps({"conns": "x", "checked": "вчера"}))
+    assert not [x for x in overview.build(env, {}, [], now=NOW)["sections"] if x["id"] == "integrations"]
 
 
 def test_models_selftest_and_money(env, monkeypatch):
@@ -196,6 +220,11 @@ def test_limits_and_registry(env, tmp_path):
     assert xs["limit.paused"]["status"] == "warn"
     day = overview.limit_items({"cost_limits": {"day": 10}}, {"today": {"usd": None}}, NOW, lambda k, **kw: k, {})
     assert day[0]["status"] == "unknown"                                       # цена неизвестна — не «работает»
+    lim10 = {"cost_limits": {"day": 10}}
+    part = {"today": {"usd": 3.0, "unknown": True}}                          # у части ответов цены нет
+    assert overview.limit_items(lim10, part, NOW, lambda k, **kw: k, {})[0]["status"] == "unknown"
+    part = {"today": {"usd": 12.0, "unknown": True}}                         # нижняя граница уже выше лимита
+    assert overview.limit_items(lim10, part, NOW, lambda k, **kw: k, {})[0]["status"] == "bad"
     today = datetime.fromtimestamp(NOW).date()
     reg = tmp_path / "сроки.md"
     reg.write_text("| Что | Когда кончается |\n|---|---|\n"
@@ -207,6 +236,9 @@ def test_limits_and_registry(env, tmp_path):
     assert [x["title"] for x in d["decisions"] if x["kind"] == "deadline"][:1] == ["Продлить: Сервер"]
     env.deadlines = [str(tmp_path / "нет.md")]
     assert by_id(overview.build(env, {}, [], now=NOW))["finance/deadlines"]["note"] == {"code": "no_file"}
+    reg.write_text("| Что | Когда кончается |\n|---|---|\n| Касса | не найдено |\n", encoding="utf-8")
+    env.deadlines = [str(reg)]                                                # ни одной даты — не «работает»
+    assert by_id(overview.build(env, {}, [], now=NOW))["finance/deadlines"]["note"] == {"code": "no_dates"}
 
 
 def test_no_double_count_with_collector(env, tmp_path):
@@ -228,6 +260,51 @@ def test_no_double_count_with_collector(env, tmp_path):
     assert "finance/deadlines" in by_id(overview.build(env, {}, [], now=NOW))
 
 
+def test_no_double_count_is_per_item(env, monkeypatch):
+    """Сборщик показывает только недельный лимит — пятичасовой пульт оставляет; полосы лимитов — всегда."""
+    import uuid
+    ctx = env.root / "ctx"
+    ctx.mkdir()
+    monkeypatch.setenv("GAS_PULT_CTX_DIR", str(ctx))
+    (ctx / f"{uuid.uuid4()}.json").write_text(json.dumps({"rate_limits": {
+        "five_hour": {"used_percentage": 40, "resets_at": NOW + 3600},
+        "seven_day": {"used_percentage": 72, "resets_at": NOW + 86400}}}))
+    data = collector()
+    data["sections"].append({"id": "models", "items": [{"id": "prov.claude.week", "title": "Claude — недельный лимит",
+                                                         "status": "bad", "source": "строка состояния (ctxsnap)",
+                                                         "checked_at": iso(NOW - 60)}]})
+    put(env, data)
+    d = overview.build(env, {}, [], now=NOW)
+    it = by_id(d)
+    assert "finance/limit.five_hour" in it and "finance/limit.seven_day" not in it
+    assert {x["id"] for x in d["limits"]} == {"limit.five_hour", "limit.seven_day"}
+    assert all(x["profile"] == "claude" for x in d["limits"])
+
+
+def test_broken_source_does_not_break_overview(env, monkeypatch):
+    from gas_pult import selftest
+
+    def boom(*a):
+        raise TypeError("profiles")
+    monkeypatch.setattr(selftest, "public", boom)
+    it = by_id(overview.build(env, {}, [], now=NOW))
+    assert it["models/models"]["status"] == "unknown" and "TypeError" in it["models/models"]["detail"]
+
+
+def test_no_network_and_no_commands(env, monkeypatch):
+    """Только чтение: ни сети, ни команд внутри запроса."""
+    import subprocess
+    import urllib.request
+
+    def no(*a, **kw):
+        raise AssertionError("обзор не ходит в сеть и не запускает команды")
+    monkeypatch.setattr(urllib.request, "urlopen", no)
+    monkeypatch.setattr(subprocess, "run", no)
+    monkeypatch.setattr(subprocess, "Popen", no)
+    put(env, collector())
+    assert overview.build(env, {}, [], now=NOW)["file"]["state"] == "ok"
+
+
 def test_events_recovered_and_errors(env):
     log = [{"ts": str(NOW - 7200), "ev": "connector_down", "harness": "claude", "name": "notion", "state": "failed"},
            {"ts": str(NOW - 3600), "ev": "connector_up", "harness": "claude", "name": "notion", "state": "ok"},
@@ -236,15 +313,21 @@ def test_events_recovered_and_errors(env):
            {"ts": str(NOW - 9 * 86400), "ev": "connector_up", "harness": "claude", "name": "old"},
            {"ts": str(NOW - 60), "ev": "recv", "mid": "m1"}]
     (env.data / "chat-events.jsonl").write_text("\n".join(json.dumps(x) for x in log) + "\n")
-    state = {"fallback_log": [{"ts": NOW - 300, "name": "штаб", "from": "claude", "to": "openrouter", "text": "…"}]}
+    state = {"fallback_log": [{"ts": NOW - 300, "name": "штаб", "from": "claude", "to": "openrouter", "text": "…"},
+                              {"ts": NOW - 200, "name": "склад", "from": "claude", "to": "", "text": "…"}]}
     d = overview.build(env, state, [], now=NOW)
     rec = [e for e in d["events"] if e["level"] == "recovered"]
     assert [e["source"] for e in rec] == ["state.json · fallback_log", "chat-events.jsonl"]
     assert "OpenRouter" in rec[0]["title"] and "notion" in rec[1]["title"]
-    assert [e["level"] for e in d["events"]] == ["recovered", "recovered", "bad"]   # relogin без «clicked» — не событие
+    # переключиться не вышло — сбой, не «восстановлено»; relogin без «clicked» — не событие
+    assert [e["level"] for e in d["events"]] == ["bad", "recovered", "recovered", "bad"]
+    assert "склад" in d["events"][0]["title"]
     err = by_id(d)["incidents/errors.server"]
     assert err["status"] == "warn" and err["value"] == "1" and "/api/history" in err["detail"]
     assert by_id(d)["incidents/errors.js"]["status"] == "ok"
+    (env.data / "chat-events.jsonl").write_text("x" * (overview.TAIL + 10) + "\n" + json.dumps(log[0]) + "\n")
+    overview._tail.clear()                                  # хвост короче суток, ошибок в нём нет — «не проверено»
+    assert by_id(overview.build(env, {}, [], now=NOW))["incidents/errors.js"]["note"] == {"code": "part"}
 
 
 def test_tasks_and_spend(env):
@@ -257,6 +340,12 @@ def test_tasks_and_spend(env):
     assert d["spend"]["today"]["usd"] == 3.21 and d["spend"]["week"]["updated"] is None   # сводки нет — графика нет
     assert len(d["spend"]["week"]["days"]) == 7 and overview.brief(d) == {"now": NOW, "counts": d["counts"],
                                                                            "worst": d["worst"]}
+    day = datetime.fromtimestamp(NOW)                                    # из недели сводка — только за сегодня
+    rec = [{"ts": NOW - 30 * 86400, "text": "💰 По ценам API за 10:00–11:00: $1.50"},
+           {"ts": day.replace(hour=12).timestamp(), "text": "💰 По ценам API за 11:00–12:00: $2.00"}]
+    (env.root / "queue.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rec))
+    wk = overview.build(env, {}, [], now=NOW)["spend"]["week"]
+    assert [d["seen"] for d in wk["days"]] == [False] * 6 + [True] and wk["missing"] == 6 and wk["updated"]
 
 
 def test_english_texts(env):
@@ -286,7 +375,10 @@ def test_api_owner_only(server, monkeypatch, tmp_path):
     assert {"counts", "worst", "sections", "events", "decisions", "spend", "limits", "file"} <= set(d)
     assert call(base, "/api/overview?brief=1", tok=p.auth.issue(1))[1].keys() == {"now", "counts", "worst"}
     assert call(base, "/api/overview?lang=en", tok=p.auth.issue(1))[1]["lang"] == "en"
-    for uid in (2, 3):                                                         # участник и наблюдатель — нет
+    p.people.add(4, "admin", "Админ")
+    p.people.accept(4)
+    p.people.set_country(4, chosen="NL")
+    for uid in (2, 3, 4):                                                      # участник, наблюдатель и админ — нет
         assert call(base, "/api/overview", tok=p.auth.issue(uid))[0] == 403
     assert call(base, "/api/overview")[0] in (401, 403)
     assert "/api/overview" in access.OWNER_ONLY
@@ -307,9 +399,9 @@ def test_dictionary_has_every_key():
     keys |= {f"ov.{p}.{s}" for p in ("s", "c") for s in overview.STATUSES} | {f"ov.lv.{x}" for x in overview.LEVELS}
     keys |= {f"ov.sec.{x}" for x in overview.SECTIONS} | {f"ov.src.{x}" for x in ("file", "deadline", "task")}
     keys |= {f"ov.note.{x}" for x in ("status", "no_time", "stale", "no_gen", "old", "never", "no_beat", "no_price",
-                                       "no_file")}
+                                       "no_file", "no_source", "no_dates", "read", "part")}
     keys |= {f"ov.col.{x}" for x in ("read", "big", "json", "shape", "version", "ok", "stale")}
-    keys |= {f"ov.ev.{x}" for x in ("down", "up", "degraded", "expiring", "relogin", "fallback")}
+    keys |= {f"ov.ev.{x}" for x in ("down", "up", "degraded", "expiring", "relogin", "fallback", "nofallback")}
     keys -= {k for k in keys if k.endswith(".")}
     assert keys <= RU.keys() and keys <= EN.keys(), sorted(keys - RU.keys() - EN.keys())
 

@@ -370,8 +370,8 @@ async function demoOverview(path) {
       F("proj.site", "Новый сайт", "ok", "по плану", "", "доска штаба", 3 * H)],
     security: [F("sec.keys", "Ключи и пароли — копия", "ok", "проверена в воскресенье", "", "secrets-backup-verify", 2 * D),
       F("sec.login", "Вход в панель: чужие попытки", "ok", "0 за сутки", "", "журнал входа", 2 * M)] };
-  const lim = [U("limit.five_hour", "Подписка Claude: 5 часов", "ok", "34 %", "Доля пятичасового лимита подписки — по строке статуса Claude Code.", "claude-ctx", 40, { meter: { used: 34, of: 100, unit: "%", resets_at: now + 2 * H + 10 * M } }),
-    U("limit.seven_day", "Подписка Claude: неделя", "warn", "74 %", "При нынешнем темпе к сбросу будет 96 %.", "claude-ctx", 40, { meter: { used: 74, of: 100, unit: "%", resets_at: now + 2 * D + 5 * H, proj: 96, out_at: null } }),
+  const lim = [U("limit.five_hour", "Подписка Claude: 5 часов", "ok", "34 %", "Доля пятичасового лимита подписки — по строке статуса Claude Code.", "claude-ctx", 40, { profile: "claude", meter: { used: 34, of: 100, unit: "%", resets_at: now + 2 * H + 10 * M } }),
+    U("limit.seven_day", "Подписка Claude: неделя", "warn", "74 %", "При нынешнем темпе к сбросу будет 96 %.", "claude-ctx", 40, { profile: "claude", meter: { used: 74, of: 100, unit: "%", resets_at: now + 2 * D + 5 * H, proj: 96, out_at: null } }),
     U("limit.day", "Лимит расхода на день", "ok", "$8.36 / $25", "Потрачено сегодня из дневного лимита — по журналам агентов.", "usage.py · state.json", 5, { meter: { used: 8.36, of: 25, unit: "$" }, action: { text: "Открыть лимиты", go: "go:settings.limits" } })];
   const mine = {
     infra: [U("status.file", "Сборщик состояния", "ok", "", "Файл обновлён 2 мин назад, машина «demo».", "status.json", 2 * M),

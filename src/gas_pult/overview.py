@@ -47,6 +47,7 @@ from pathlib import Path
 
 from gas_pult import balance, ctxsnap, deadlines, humanize, models, selftest, spend, store, usage
 from gas_pult.alerts import route as api_route
+from gas_pult.secrets_guard import redact
 
 ENV = "GAS_PULT_STATUS_FILE"
 DEFAULT = "~/.local/state/system-status/status.json"
@@ -156,6 +157,8 @@ def item(raw, now: float) -> dict | None:
     st, note = (given, None) if given in STATUSES else ("unknown", {"code": "status"})
     if st == "ok" and at is None:
         st, note = "unknown", {"code": "no_time"}
+    elif st == "ok" and not text(raw.get("source"), CUT["source"]):
+        st, note = "unknown", {"code": "no_source"}                  # источник — обязателен (владелец 08.12)
     out = {"id": ident(raw.get("id"), ident(title, "item")), "title": title, "status": st,
            "value": text(raw.get("value"), CUT["value"]), "detail": text(raw.get("detail"), CUT["detail"]),
            "source": text(raw.get("source"), CUT["source"]), "checked_at": at, "action": action(raw.get("action")),
@@ -187,22 +190,25 @@ def read_status(p: Path, now: float) -> dict:
     out = {"state": "missing", "name": p.name, "generated_at": None, "age_min": None, "host": "", "error": None,
            "sections": [], "events": [], "decisions": []}
     try:
-        raw = p.read_bytes() if p.stat().st_size <= MAX_BYTES else None
+        with open(p, "rb") as f:                           # предел — в самом чтении: файл могли подменить после stat
+            raw, mtime = f.read(MAX_BYTES + 1), os.fstat(f.fileno()).st_mtime
     except FileNotFoundError:
         return out
     except OSError:
         return {**out, "state": "invalid", "error": {"code": "read"}}
-    if raw is None:
+    if len(raw) > MAX_BYTES:
         return {**out, "state": "invalid", "error": {"code": "big"}}
     try:
         d = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         return {**out, "state": "invalid", "error": {"code": "json"}}
     if not isinstance(d, dict):
         return {**out, "state": "invalid", "error": {"code": "shape"}}
     if d.get("version") != VERSION:
         return {**out, "state": "invalid", "error": {"code": "version", "v": text(d.get("version"), 20) or "—"}}
     gen = when(d.get("generated_at"), now)
+    if gen is not None:
+        gen = min(gen, mtime)                              # файл не новее своей записи на диск
     age = None if gen is None else max(0, int((now - gen) // 60))
     stale = gen is None or now - gen > STALE
     out.update(state="stale" if stale else "ok", generated_at=gen, age_min=age, host=text(d.get("host"), CUT["host"]))
@@ -225,7 +231,7 @@ def read_status(p: Path, now: float) -> dict:
         if isinstance(x, dict) and (title := text(x.get("title"), CUT["title"])):
             out["decisions"].append({"kind": "file", "title": title, "why": text(x.get("why"), CUT["why"]),
                                      "action": text(x.get("action"), CUT["action"]), "url": link(x.get("url")),
-                                     "source": p.name})
+                                     "source": p.name, **({"stale": age if age is not None else -1} if stale else {})})
     return out
 
 
@@ -233,9 +239,20 @@ def read_status(p: Path, now: float) -> dict:
 def _num(v) -> float | None:
     try:
         x = float(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     return x if math.isfinite(x) else None
+
+
+def stamp(v, now: float) -> float | None:
+    """Отметка времени из файлов пульта: число, конечное, не раньше 2000 года и не из будущего (дальше 5 минут)."""
+    x = _num(v)
+    return x if x is not None and 946684800 <= x <= now + 300 else None
+
+
+def clean(v, n: int = 200) -> str:
+    """Текст ошибки — без секретов (``secrets_guard.redact``) и не длиннее ``n``."""
+    return text(redact(text(v, 2000))[0], n)
 
 
 def mk(iid: str, title: str, status: str, *, value: str = "", detail: str = "", source: str = "",
@@ -267,8 +284,10 @@ def beat_item(data: Path, name: str, title: str, now: float, t) -> dict:
     """Отметка жизни службы пульта (``alerts.beat``): «время_Unix ISO» раз в минуту."""
     p = data / f"heartbeat-{name}"
     try:
-        at = float(p.read_text().split()[0])
+        at = stamp(p.read_text().split()[0], now)
     except (OSError, ValueError, IndexError):
+        at = None
+    if at is None:
         return mk("pult." + name, title, "unknown", detail=t("ov.beat.none"), source=p.name, note={"code": "no_beat"})
     if now - at <= BEAT_OK:
         return mk("pult." + name, title, "ok", detail=t("ov.beat.ok"), source=p.name, checked_at=at)
@@ -278,19 +297,16 @@ def beat_item(data: Path, name: str, title: str, now: float, t) -> dict:
 
 def model_items(data: Path, state: dict, now: float, t) -> list[dict]:
     """Поставщики моделей с ключом: суточная самопроверка (selftest.json) и отметка «нет денег» (balance)."""
-    try:
-        pub = selftest.public(data, state)
-    except (OSError, ValueError, KeyError):
-        return []
+    pub = selftest.public(data, state)                     # сбой — пункт «не проверено» (``safe`` в ``build``)
     broke = balance.marked(state, now)
     out = []
     for p in pub["profiles"]:
-        pid, at = p["id"], _num(p.get("t"))
+        pid, at = p["id"], stamp(p.get("t"), now)
         base = {"source": "selftest.json", "profile": pid,
                 "action": {"text": t("ov.act.models"), "go": "go:models"}}
         if pid in broke:
             out.append(mk("model." + pid, p["title"], "bad", value=t("ov.mod.money"), detail=t("ov.mod.money.d"),
-                          checked_at=broke[pid], **{**base, "source": "state.json · no_balance"}))
+                          checked_at=stamp(broke[pid], now), **{**base, "source": "state.json · no_balance"}))
             continue
         if not at:
             out.append(mk("model." + pid, p["title"], "unknown", detail=t("st.never"), note={"code": "never"}, **base))
@@ -301,7 +317,7 @@ def model_items(data: Path, state: dict, now: float, t) -> list[dict]:
         value = t("ov.mod.n", n=len(pub["checks"]) - len(failed), of=len(pub["checks"]))
         detail = t("ov.mod.ok") if st == "ok" else t("ov.mod.bad", what=", ".join(t("st.check." + c) for c in failed))
         if p.get("error"):
-            detail += " " + t("st.err", text=text(p["error"], 200))
+            detail += " " + t("st.err", text=clean(p["error"]))
         if now - at > SELFTEST_FRESH:                      # самопроверка не шла двое суток — результату не верим
             out.append(mk("model." + pid, p["title"], "unknown", value=value, detail=detail, checked_at=at,
                           note={"code": "old"}, was=st, **base))
@@ -319,9 +335,11 @@ def conn_items(data: Path, now: float, t) -> list[dict]:
     """Подключения: ``connhealth.json`` (проверка вызовом — сильнее) и ``connwatch_state.json`` (рукопожатие
     ``… mcp list`` раз в 30 минут). Оба свежие и спорят — «нестабильно», если плохой ответ старше хорошего.
     «ok» в connhealth без времени проверки — это значение по умолчанию при заведении, не проверка."""
-    ch = (store.load_json(data / "connhealth.json") or {}).get("conns") or {}
-    cw_st = store.load_json(data / "connwatch_state.json") or {}
-    cw, checked = cw_st.get("conns") or {}, _num(cw_st.get("checked"))
+    dict_of = lambda x: x if isinstance(x, dict) else {}                                     # noqa: E731
+    ch = dict_of(dict_of(store.load_json(data / "connhealth.json")).get("conns"))
+    cw_st = dict_of(store.load_json(data / "connwatch_state.json"))
+    cw, checked = dict_of(cw_st.get("conns")), stamp(cw_st.get("checked"), now)
+    per = any(isinstance(v, dict) and "at" in v for v in cw.values())   # сторож пишет время каждого подключения
     keys = list(dict.fromkeys(k for src in (ch, cw) for k in src if isinstance(src[k], dict)))
     out = []
     for k in keys:
@@ -329,19 +347,20 @@ def conn_items(data: Path, now: float, t) -> list[dict]:
         if a and a.get("status") == "disabled":
             continue                                       # выключено владельцем — не показатель
         got = []                                           # (статус, время, подробность, источник)
-        if a and (at := _num(a.get("last_check"))) and now - at <= PROBE_FRESH and a.get("status") in CONN:
+        if a and (at := stamp(a.get("last_check"), now)) and now - at <= PROBE_FRESH and a.get("status") in CONN:
             d = {"ok": t("ov.conn.ok"), "degraded": t("ov.conn.degraded"), "needs_reauth": t("ov.conn.auth"),
-                 "failed": t("ov.conn.failed", err=text(a.get("last_error"), 200) or "—")}
+                 "failed": t("ov.conn.failed", err=clean(a.get("last_error")) or "—")}
             got.append((CONN[a["status"]], at, d[a["status"]], "connhealth.json"))
-        if b and checked and now - checked <= WATCH_FRESH and b.get("state") in WATCH:
+        b_at = (stamp(b.get("at"), now) if per else checked) if b else None   # прежний сторож — общее время прохода
+        if b and b_at and now - b_at <= WATCH_FRESH and b.get("state") in WATCH:
             d = {"ok": t("ov.conn.hand"), "needs_auth": t("ov.conn.auth"), "failed": t("ov.conn.down")}
-            got.append((WATCH[b["state"]], checked, d[b["state"]], "connwatch_state.json"))
+            got.append((WATCH[b["state"]], b_at, d[b["state"]], "connwatch_state.json"))
         tid = str((a or {}).get("owner_task_id") or (b or {}).get("task") or "")
         act = ({"text": t("ov.act.task"), "task": tid} if tid else
                {"text": t("ov.act.conns"), "go": "go:integrations"})
         title = _conn_title(k)
         if not got:
-            last = max([x for x in (_num((a or {}).get("last_check")), checked if b else None) if x] or [0]) or None
+            last = max([x for x in (stamp((a or {}).get("last_check"), now), b_at) if x] or [0]) or None
             out.append(mk("conn." + k, title, "unknown", detail=t("ov.conn.none"), checked_at=last,
                           source=" · ".join(s for s, x in (("connhealth.json", a), ("connwatch_state.json", b)) if x),
                           note={"code": "old" if last else "never"}, action=act))
@@ -369,20 +388,22 @@ def limit_items(state: dict, cost: dict | None, now: float, t, lim: dict | None 
         used = int(x["used"])
         st = "bad" if used > ctxsnap.BAD else "warn" if used >= ctxsnap.WARN else "ok"
         out.append(mk("limit.five_hour", t("ov.lim.5h"), st, value=f"{used} %", detail=t("ov.lim.5h.d"),
-                      source="claude-ctx", checked_at=_num(lim.get("at")),
+                      source="claude-ctx", checked_at=_num(lim.get("at")), profile="claude",
                       meter={"used": used, "of": 100, "unit": "%", "resets_at": _num(x.get("resets_at"))}))
     w = lim.get("week") if lim else None
     if w and w.get("used") is not None:
         st = "bad" if w.get("out_at") else "warn" if (w.get("proj") or 0) > 100 or w["used"] >= 70 else "ok"
         detail = t("ov.lim.week.proj", n=w["proj"]) if w.get("proj") is not None else t("ov.lim.week.early")
         out.append(mk("limit.seven_day", t("ov.lim.week"), st, value=f"{w['used']} %", detail=detail,
-                      source="claude-ctx", checked_at=_num(lim.get("at")),
+                      source="claude-ctx", checked_at=_num(lim.get("at")), profile="claude",
                       meter={"used": w["used"], "of": 100, "unit": "%", "resets_at": w.get("resets_at"),
                              "proj": w.get("proj"), "out_at": w.get("out_at")}))
     day = usage.limits(state).get("day")
     if day:
-        spent = ((cost or {}).get("today") or {}).get("usd")
-        if spent is None:
+        today = (cost or {}).get("today") or {}
+        spent = today.get("usd")
+        part = bool(today.get("unknown"))                  # у части ответов цены нет: сумма — нижняя граница
+        if spent is None or (part and spent / day < 0.8):
             out.append(mk("limit.day", t("ov.lim.day"), "unknown", detail=t("ov.lim.day.unknown"),
                           source="usage.py · state.json", note={"code": "no_price"},
                           meter={"used": None, "of": day, "unit": "$"},
@@ -413,6 +434,9 @@ def registry(files: list[str], now: float, t) -> tuple[dict | None, list[dict]]:
         return mk("deadlines", t("ov.dl.title"), "unknown", detail=t("ov.dl.nofile"), source=names,
                   note={"code": "no_file"}), []
     rows = deadlines.items([str(p) for p in have], datetime.fromtimestamp(now).date())
+    if not rows or all(r["days"] is None for r in rows):   # таблицы сроков нет или ни одной даты — не проверить
+        return mk("deadlines", t("ov.dl.title"), "unknown", detail=t("ov.dl.nodates"), source=names,
+                  note={"code": "no_dates"}), []
     over = [r for r in rows if r["level"] == "over"]
     soon = [r for r in rows if r["level"] in ("d1", "d3")]
     st = "bad" if over or any(r["level"] == "d1" for r in soon) else "warn" if soon else "ok"
@@ -440,9 +464,12 @@ WANT = ("connector_down", "connector_up", "connector_degraded", "connector_expir
         "server_error", "js_error")
 
 
-def tail_events(f: Path) -> tuple[list[dict], float | None]:
+def tail_events(f: Path) -> tuple[list[dict] | None, float | None]:
     """События ``WANT`` из хвоста ``chat-events.jsonl`` (до ``TAIL`` байт) и с какого времени хвост (None — файл
-    прочитан целиком или его нет). Кэш — по времени изменения и размеру: опрос не перечитывает файл без записей."""
+    прочитан целиком). Файла нет — ([], None); не читается — (None, None). Кэш — по времени изменения и размеру:
+    опрос не перечитывает файл без записей."""
+    if not f.exists():
+        return [], None
     try:
         st = f.stat()
         key = (str(f), st.st_mtime_ns, st.st_size)
@@ -453,7 +480,7 @@ def tail_events(f: Path) -> tuple[list[dict], float | None]:
             h.seek(max(0, st.st_size - TAIL))
             raw = h.read(TAIL)
     except OSError:
-        return [], None
+        return None, None
     lines = raw.decode("utf-8", "replace").splitlines()
     since = None
     if st.st_size > TAIL:
@@ -474,20 +501,25 @@ def tail_events(f: Path) -> tuple[list[dict], float | None]:
             r = json.loads(ln)
         except ValueError:
             continue
-        if isinstance(r, dict) and r.get("ev") in WANT and (ts := _num(r.get("ts"))):
+        if isinstance(r, dict) and r.get("ev") in WANT and (ts := _num(r.get("ts"))) and ts >= 946684800:
             rows.append({**r, "ts": ts})
     with _tail_lock:
         _tail.update(key=key, rows=rows, since=since)
     return rows, since
 
 
-def error_items(rows: list[dict], since: float | None, now: float, t, have: bool) -> list[dict]:
-    """Ошибки панели за сутки: сервера (обработчик упал) и браузера (ошибка JS) — без текстов, только маршруты."""
+def error_items(rows: list[dict] | None, since: float | None, now: float, t, have: bool) -> list[dict]:
+    """Ошибки панели за сутки: сервера (обработчик упал) и браузера (ошибка JS) — без текстов, только маршруты.
+    Журнал не прочитался — «не проверено»; хвост короче суток и ошибок в нём нет — тоже: сутки целиком не видны."""
     if not have:
         return []
     out = []
     lower = since is not None and now - since < DAY        # хвост журнала короче суток — число «не меньше»
     for ev, iid, key in (("server_error", "errors.server", "ov.err.server"), ("js_error", "errors.js", "ov.err.js")):
+        if rows is None:
+            out.append(mk(iid, t(key), "unknown", detail=t("ov.err.read"), source="chat-events.jsonl",
+                          note={"code": "read"}))
+            continue
         xs = [r for r in rows if r["ev"] == ev and now - r["ts"] <= DAY]
         n = ("≥ " if lower else "") + str(len(xs))
         where: dict[str, int] = {}
@@ -495,6 +527,10 @@ def error_items(rows: list[dict], since: float | None, now: float, t, have: bool
             w = api_route(r.get("path", "")) if ev == "server_error" else text(r.get("screen"), 30) or "?"
             where[w] = where.get(w, 0) + 1
         top = ", ".join(f"{w} ×{c}" for w, c in sorted(where.items(), key=lambda kv: -kv[1])[:4])
+        if not xs and lower:
+            out.append(mk(iid, t(key), "unknown", value=n, detail=t("ov.err.part"), source="chat-events.jsonl",
+                          checked_at=now, note={"code": "part"}))
+            continue
         out.append(mk(iid, t(key), "warn" if xs else "ok", value=n,
                       detail=t("ov.err.where", where=top) if xs else t("ov.err.none"),
                       source="chat-events.jsonl", checked_at=now))
@@ -505,6 +541,7 @@ def pult_events(rows: list[dict], state: dict, now: float, t) -> list[dict]:
     """События пульта за неделю: подключения (упало, вернулось, через запасной путь, вошёл сам) и переключения на
     запасного поставщика (``fallback_log``) — они «восстановлено само»."""
     out = []
+    rows = rows or []
     lv = {"connector_down": "bad", "connector_up": "recovered", "connector_degraded": "warn",
           "connector_expiring": "warn", "connector_relogin": "recovered"}
     for r in rows:
@@ -517,10 +554,15 @@ def pult_events(rows: list[dict], state: dict, now: float, t) -> list[dict]:
                                                                   name=name), "source": "chat-events.jsonl",
                     "origin": "pult"})
     for x in state.get("fallback_log") or []:
-        if isinstance(x, dict) and (at := _num(x.get("ts"))) and now - at <= RECENT:
-            to = (models.BY_ID.get(str(x.get("to") or "")) or {}).get("title") or text(x.get("to"), 40) or "?"
+        if isinstance(x, dict) and (at := stamp(x.get("ts"), now)) and now - at <= RECENT:
+            name = text(x.get("name"), 60) or "?"
+            if not x.get("to"):                            # запасного не нашлось или переключить не вышло — сбой
+                out.append({"at": at, "level": "bad", "source": "state.json · fallback_log", "origin": "pult",
+                            "title": t("ov.ev.nofallback", name=name)})
+                continue
+            to = (models.BY_ID.get(str(x["to"])) or {}).get("title") or text(x["to"], 40)
             out.append({"at": at, "level": "recovered", "source": "state.json · fallback_log", "origin": "pult",
-                        "title": t("ov.ev.fallback", name=text(x.get("name"), 60) or "?", to=to)})
+                        "title": t("ov.ev.fallback", name=name, to=to)})
     return out
 
 
@@ -530,8 +572,11 @@ def spend_block(cost: dict | None, now: float) -> dict:
     отстаёт до часа). Сводки нет — ``updated`` None: график не рисуем."""
     today = (cost or {}).get("today")
     week = spend.summary("7d", datetime.fromtimestamp(now))
+    have = {r["day"].isoformat() for r in spend.records()}              # дни, за которые сводка была
+    days = [{**d, "seen": d["date"] in have} for d in week["days"]]
     return {"today": {k: today.get(k) for k in ("usd", "estimate", "unknown")} if isinstance(today, dict) else None,
-            "week": {"total": week["total"], "days": week["days"], "updated": week["updated"]}}
+            "week": {"total": week["total"], "days": days, "updated": week["updated"] if any(d["seen"] for d in days)
+                     else None, "missing": sum(not d["seen"] for d in days)}}
 
 
 # ---------- всё вместе ----------
@@ -544,14 +589,47 @@ def counts(items: list[dict]) -> dict:
 
 def worst(n: dict) -> str:
     """Худшее: не работает → нестабильно → работает; «не проверено» — только если больше ничего нет."""
-    return next((s for s in ("bad", "warn", "ok") if n.get(s)), "unknown" if n.get("unknown") else "ok")
+    return next((s for s in ("bad", "warn", "ok") if n.get(s)), "unknown")
 
 
-def covered(f: dict):
-    """Сборщик уже показывает источник пульта (selftest.json, строка статуса, реестр сроков…) — пункты пульта из него
-    не добавляем: один показатель — один раз. Только у свежего файла: устаревший — пульт показывает своё."""
-    srcs = [x["source"].lower() for s in f["sections"] for x in s["items"]] if f["state"] == "ok" else []
-    return lambda *keys: any(k.lower() in src for src in srcs for k in keys if k)
+def twin(files: list[dict], src: tuple, names: tuple = ()) -> bool:
+    """Свежий сборщик уже показывает этот показатель пульта: подтверждённый пункт (не «не проверено») из того же
+    источника и, если заданы имена, о том же (имя — в id или заголовке). Один показатель — один раз."""
+    for x in files:
+        if x["status"] == "unknown" or not any(k in x["source"].lower() for k in src):
+            continue
+        if not names or any(n and n in (x["id"] + " " + x["title"]).lower() for n in names):
+            return True
+    return False
+
+
+def hints(it: dict, registries: tuple) -> tuple | None:
+    """По какому источнику и имени искать двойника пункта пульта у сборщика (``twin``)."""
+    iid, title = it["id"], it["title"].lower()
+    if iid.startswith("pult."):
+        return ("heartbeat-" + iid.removeprefix("pult."),), ()
+    if iid.startswith("model."):
+        return ("selftest", "no_balance"), (iid.removeprefix("model."), title)
+    if iid == "limit.seven_day":
+        return ("ctxsnap", "claude-ctx"), ("week", "seven", "недел")
+    if iid == "limit.five_hour":
+        return ("ctxsnap", "claude-ctx"), ("five", "5h", "5 ч", "пят")
+    if iid == "deadlines":
+        return registries, ()
+    if iid.startswith("conn."):
+        return ("connhealth", "connwatch"), (iid.partition(":")[2].lower(),)
+    if iid in ("errors.server", "errors.js"):
+        return ("chat-events",), (("server", "сервер") if iid == "errors.server" else ("js", "браузер"))
+    return None
+
+
+def safe(fn, fallback, *a):
+    """Источник пульта сломан (битый файл, неожиданный вид) — не роняем весь ответ: вместо него ``fallback``."""
+    try:
+        return fn(*a)
+    except Exception as e:                                 # один источник не валит «Обзор»
+        print("обзор: источник не читается:", fn.__name__, type(e).__name__, flush=True)
+        return fallback(e) if callable(fallback) else fallback
 
 
 def task_decisions(tasks: list[dict]) -> list[dict]:
@@ -570,25 +648,32 @@ def build(cfg, state: dict, tasks: list[dict], cost: dict | None = None, *, lang
     t = functools.partial(tr, lang)
     data = Path(cfg.data)
     f = read_status(path(cfg), now)
-    has = covered(f)
-    rows, since = tail_events(data / "chat-events.jsonl")
-    files = list(getattr(cfg, "deadlines", []) or [])
-    dl_item, dl_decs = (None, []) if has(*(Path(x).name for x in files)) else registry(files, now, t)
-    limits = limit_items(state, cost, now, t)              # полосы «Ближайшие лимиты» — всегда, в сводку — без дублей
-    sub = has("ctxsnap", "claude-ctx")
+    files = [x for sec in f["sections"] for x in sec["items"]] if f["state"] == "ok" else []
+    regs = tuple(Path(os.path.expanduser(x)).name.lower() for x in getattr(cfg, "deadlines", []) or [] if x)
+    fail = lambda iid, key: lambda e: [mk(iid, t(key), "unknown", detail=t("ov.src.fail", err=type(e).__name__),   # noqa: E731
+                                          note={"code": "read"})]
+    rows, since = safe(tail_events, (None, None), data / "chat-events.jsonl")
+    dl_item, dl_decs = safe(registry, lambda e: (fail("deadlines", "ov.dl.title")(e)[0], []),
+                            list(getattr(cfg, "deadlines", []) or []), now, t)
+    limits = safe(limit_items, [], state, cost, now, t)   # полосы «Ближайшие лимиты» — всегда, в сводку — без дублей
     mine = {
-        "infra": [x for x in (collector_item(f, t), *(() if has("heartbeat") else (
-            beat_item(data, "bot", t("ov.it.bot"), now, t), beat_item(data, "web", t("ov.it.web"), now, t)))) if x],
-        "models": [] if has("selftest") else model_items(data, state, now, t),
-        "finance": [*(x for x in limits if not (sub and x["source"] == "claude-ctx")), *([dl_item] if dl_item else [])],
-        "incidents": [] if has("chat-events") else error_items(rows, since, now, t,
-                                                                (data / "chat-events.jsonl").exists()),
-        "integrations": [] if has("connhealth", "connwatch") else conn_items(data, now, t),
+        "infra": [x for x in (collector_item(f, t), beat_item(data, "bot", t("ov.it.bot"), now, t),
+                              beat_item(data, "web", t("ov.it.web"), now, t)) if x],
+        "models": safe(model_items, fail("models", "ov.sec.models"), data, state, now, t),
+        "finance": [*limits, *([dl_item] if dl_item else [])],
+        "incidents": safe(error_items, fail("errors", "ov.err.server"), rows, since, now, t,
+                          (data / "chat-events.jsonl").exists()),
+        "integrations": safe(conn_items, fail("conns", "ov.sec.integrations"), data, now, t),
     }
+    for sid, xs in mine.items():                           # двойник у свежего сборщика — пункт пульта не добавляем
+        mine[sid] = [x for x in xs if not ((h := hints(x, regs)) and twin(files, *h))]
+    if dl_item and dl_item not in mine["finance"]:
+        dl_decs = []                                       # реестр показывает сборщик — и решения по срокам его
     by: dict[str, dict] = {}
     for s in f["sections"]:
         if s["id"] in by:
-            by[s["id"]]["items"] += [x for x in s["items"] if x["id"] not in {y["id"] for y in by[s["id"]]["items"]}]
+            have = {y["id"] for y in by[s["id"]]["items"]}
+            by[s["id"]]["items"] += [x for x in s["items"] if x["id"] not in have]
         else:
             by[s["id"]] = {"id": s["id"], "title": s["title"], "items": list(s["items"])}
     for sid, xs in mine.items():                           # пункты пульта — к разделам сборщика с тем же id
@@ -607,7 +692,7 @@ def build(cfg, state: dict, tasks: list[dict], cost: dict | None = None, *, lang
         s["worst"] = worst(s["counts"])
         sections.append(s)
     total = counts([x for s in sections for x in s["items"]])
-    events = sorted([*f["events"], *pult_events(rows, state, now, t)], key=lambda e: -e["at"])
+    events = sorted([*f["events"], *safe(pult_events, [], rows, state, now, t)], key=lambda e: -e["at"])
     events = [e for e in events if now - e["at"] <= RECENT][: MAX["events"]]
     waiting = task_decisions(tasks)
     decisions = [*f["decisions"], *sorted(dl_decs, key=lambda d: d["level"] != "bad"), *waiting[: MAX["tasks"]]]
@@ -615,7 +700,8 @@ def build(cfg, state: dict, tasks: list[dict], cost: dict | None = None, *, lang
             "file": {k: f[k] for k in ("state", "name", "generated_at", "age_min", "host", "error")},
             "sections": sections, "events": events, "decisions": decisions,
             "decisions_total": len(f["decisions"]) + len(dl_decs) + len(waiting),
-            "spend": spend_block(cost, now), "limits": limits}
+            "spend": safe(spend_block, {"today": None, "week": {"total": 0, "days": [], "updated": None,
+                                                                 "missing": 7}}, cost, now), "limits": limits}
 
 
 def brief(d: dict) -> dict:

@@ -19,7 +19,7 @@ const STOP = ["ask", "err", "stall", "ext", "off"];        // «Останови
 const GO_AWAY = ".nrow[data-nw], .nrow[data-nall], .nrow[data-ncmd], [data-nnew], [data-nnewp], .nav-new, #navHome, #navSpend, #navSet, #rail [data-id], #railNew, #railSettings, #railSpend";
 const POLL = 300000, RELOAD = 30000, TICK = 3000, TOP = 5;
 const S = { open: new Set(), secs: new Set(), more: new Set(), filter: "" };   // что раскрыто — переживает перерисовку
-let D = null, err = "", loadedAt = 0, polledAt = 0, timers = [], busy = false;
+let D = null, err = "", loadedAt = 0, polledAt = 0, seq = 0;
 const HIST = {};                                           // ключ графика → точки (перекрестие по наведению)
 
 P.pulse ||= '<path d="M3 12h4l3-7 4 14 3-7h4"/>';          // значок «Обзора» — пульс (ic("pulse"))
@@ -32,6 +32,7 @@ body.split .ov-bg { left: var(--side); } html.popwin .ov-bg { left: 0; }
 .ov-h { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; min-height: 52px; margin: 0 -16px; padding: 0 12px 0 16px; background: var(--bg-canvas); }
 .ov-h h2 { margin: 0; font-size: calc(22px * var(--fz, 1)); font-weight: 600; } .ov-h h2:focus { outline: none; }
 .ov-h .at { flex: 1; min-width: 0; margin-left: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--text-muted); font-size: calc(13px * var(--fz, 1)); }
+.ov-bg.old #ovSum, .ov-bg.old .ov-card, .ov-bg.old .ov-sec { opacity: .55; }
 .ov-err { margin: 4px 0 8px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--status-approval-bg); color: var(--text-primary); }
 .ov-dot { flex: none; display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
 .ov-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 4px 0 0; }
@@ -109,6 +110,16 @@ body.split .ov-bg { left: var(--side); } html.popwin .ov-bg { left: 0; }
 .ov-d details { margin-top: 6px; } .ov-d summary { cursor: pointer; color: var(--text-secondary); }
 .ov-d table { border-collapse: collapse; margin-top: 4px; font-variant-numeric: tabular-nums; font-size: calc(13px * var(--fz, 1)); }
 .ov-d td { padding: 2px 12px 2px 0; border-bottom: 1px solid var(--border-subtle); }
+.ov-dep { padding: 9px 0; border-top: 1px solid var(--border-subtle); } .ov-dep:first-of-type { border-top: 0; }
+.ov-dep .hd { display: flex; align-items: center; gap: 10px; } .ov-dep .hd b { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.ov-dep .hd span { flex: none; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.ov-dep > .m { margin-left: 20px; }
+.ov-dep .ws { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0 20px; }
+.ov-dep .ws button { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 32px; margin: 0; padding: 0 10px;
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit;
+  font-size: calc(13px * var(--fz, 1)); cursor: pointer; }
+.ov-dep .ws button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ov-dep .ws .ov-dot { width: 8px; height: 8px; }
 .ov-foot { margin-top: 14px; color: var(--text-muted); font-size: calc(13px * var(--fz, 1)); }
 .ov-foot p { margin: 2px 0; }
 #navOv .i { color: var(--text-secondary); }
@@ -244,7 +255,7 @@ function decBlock() {
       : d.url ? `<a class="btn ghost go" href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.action || t("btn.open"))}</a>` : "";
     return `<li class="r">${d.kind === "task" ? `<i class="ov-dot" style="background:var(--status-approval)" aria-hidden="true"></i>` : dot(lv)}
       <div class="tx"><b>${esc(d.title)}</b>${d.why ? `<span class="m">${esc(d.why)}</span>` : ""}${d.kind !== "task" && d.action && !d.url ? `<span class="m">${esc(t("d.todo", { what: d.action }))}</span>` : ""}
-        <span class="m">${esc(t("src." + d.kind, { src: d.source || "" }))}</span></div>${btn}</li>`;
+        <span class="m">${esc(t("src." + d.kind, { src: d.source || "" }) + (d.stale != null ? " · " + t("note.stale", { n: d.stale < 0 ? "?" : d.stale }) : ""))}</span></div>${btn}</li>`;
   };
   return `<h3>${esc(t("b.dec"))}<span class="n">${total}</span></h3>${shown.length ? `<ul>${shown.map(row).join("")}</ul>` : `<p class="empty">${esc(t("e.dec"))}</p>`}
     ${xs.length > TOP ? `<button class="more" type="button" data-a="more" data-m="dec">${esc(all ? t("btn.less") : t("btn.all", { n: xs.length }))}</button>` : ""}
@@ -255,10 +266,12 @@ function blockBlock() {                                   // «Мешает ре
   if (f.state === "missing") return "";
   const sec = (D.sections || []).find((s) => s.id === "projects");
   const xs = (sec?.items || []).filter((it) => it.status === "bad" || it.status === "warn");
+  const unk = (sec?.items || []).filter((it) => it.status === "unknown").length;
   const body = f.state === "invalid" ? `<p class="empty">${esc(t("e.blk.bad"))}</p>`
     : f.state === "stale" ? `<p class="empty">${esc(t("e.blk.stale", { n: f.age_min ?? "?" }))}</p>`
       : !sec ? `<p class="empty">${esc(t("e.blk.none"))}</p>`
-        : xs.length ? xs.map((it) => itRow(it, sec, "blk:")).join("") : `<p class="empty">${esc(t("e.blk"))}</p>`;
+        : xs.length ? xs.map((it) => itRow(it, sec, "blk:")).join("")
+          : `<p class="empty">${esc(unk ? t("e.blk.unk", { n: unk }) : t("e.blk"))}</p>`;
   return `<h3>${esc(t("b.blk"))}${xs.length ? `<span class="n">${xs.length}</span>` : ""}</h3>${body}`;
 }
 function runBlock(w, now) {
@@ -282,9 +295,10 @@ function meters() {                                       // лимиты (D.lim
     const fig = m.used == null ? t("s.unknown") : m.unit === "%" ? `${Math.round(m.used)} %` : `${money(m.used)} ${t("sp.of", { of: money(m.of) })}`;
     const sub = [m.out_at ? t("sp.out", { at: hm(m.out_at) }) : m.proj != null ? t("sp.proj", { n: m.proj }) : "", m.resets_at ? t("sp.reset", { at: hm(m.resets_at) }) : ""].filter(Boolean).join(" · ");
     const fill = it.status === "ok" ? "var(--text-secondary)" : COLOR[it.status];
+    const src = [it.source, it.checked_at ? t("checked", { ago: ago(it.checked_at) }) : ""].filter(Boolean).join(" · ");
     return `<div class="ov-me"><span>${dot(it.status)} ${esc(it.title)}</span><span class="fig">${esc(fig)}</span>
       <span class="bar" role="img" aria-label="${esc(it.title + ": " + fig)}"><i style="width:${pct.toFixed(1)}%;background:${fill}"></i></span>
-      ${sub ? `<span class="m">${esc(sub)}</span>` : ""}</div>`;
+      ${sub ? `<span class="m">${esc(sub)}</span>` : ""}${src ? `<span class="m">${esc(src)}</span>` : ""}</div>`;
   }).join("");
 }
 function spendBlock() {
@@ -293,17 +307,46 @@ function spendBlock() {
   const wd = (iso) => WD()[new Date(iso + "T12:00:00").getDay()];
   const lbl = (d) => `${wd(d.date)} ${d.date.slice(8, 10)}.${d.date.slice(5, 7)}`;
   const cols = wk.updated ? `<div class="ov-cols" role="group" aria-label="${esc(t("sp.chart"))}">${days.map((d, i) => {
-      const h = max ? Math.max(2, Math.round((d.usd / max) * 100)) : 2, last = i === days.length - 1;
-      return `<button type="button" data-a="col" data-i="${i}" aria-label="${esc(lbl(d) + ": " + money(d.usd))}" title="${esc(lbl(d) + " · " + money(d.usd))}" style="height:100%">
-        ${last ? `<small>${esc(money(d.usd))}</small>` : ""}<i class="${d.usd ? "" : "z"}" style="height:${h}%"></i></button>`;
+      const h = max ? Math.max(2, Math.round((d.usd / max) * 100)) : 2, last = i === days.length - 1, na = d.seen === false;
+      const v = na ? t("sp.na") : money(d.usd);
+      return `<button type="button" data-a="col" data-i="${i}" aria-label="${esc(lbl(d) + ": " + v)}" title="${esc(lbl(d) + " · " + v)}" style="height:100%">
+        ${last && !na ? `<small>${esc(money(d.usd))}</small>` : ""}${na ? "" : `<i class="${d.usd ? "" : "z"}" style="height:${h}%"></i>`}</button>`;
     }).join("")}</div><div class="ov-ax" aria-hidden="true">${days.map((d) => `<span>${esc(wd(d.date))}</span>`).join("")}</div>
     <div class="ov-tip" id="ovTip">${esc(t("sp.tap"))}</div>` : `<p class="empty">${esc(t("sp.nodays"))}</p>`;
   const est = td?.estimate ? " · " + t("sp.est") : "";
   return `<h3>${esc(t("b.spend"))}</h3><div class="ov-big"><div><b>${esc(td ? money(td.usd) : "—")}</b><span> ${esc(t("sp.today") + est)}</span></div>
       ${wk.updated ? `<div><b>${esc(money(wk.total))}</b><span> ${esc(t("sp.week"))}</span></div>` : ""}</div>${cols}
-    <p class="m">${esc(t("sp.src", { at: wk.updated ? exact(wk.updated) : "—" }))}</p>
+    <p class="m">${esc(t("sp.src", { at: wk.updated ? exact(wk.updated) : "—" }) + (wk.updated && wk.missing ? " " + t("sp.missing", { n: wk.missing }) : ""))}</p>
     <h3 style="margin-top:10px">${esc(t("sp.limits"))}</h3>${meters()}
     <button class="more" type="button" data-a="spend">${esc(t("btn.spend"))}</button>`;
+}
+// «Поставщики и окна» — зависимости: какие окна агентов работают на каком поставщике и в каком он состоянии. Поставщик
+// пункта — поле profile (пульт) или id сборщика «prov.<поставщик>.…»; состояние — худшее из его пунктов, пунктов нет —
+// «Не проверено». Окна — те же, что у панели чатов (без завершённых и спящих: спящих — числом).
+const provOf = (it) => it.profile || /^prov\.([a-z0-9_-]+)\./.exec(it.id)?.[1] || "";
+function depBlock(now) {
+  const by = {}, slot = (p) => (by[p] ||= { its: [], ws: [], sleep: 0 }), seen = new Set();
+  for (const it of [...items().map((x) => x.it), ...(D.limits || [])]) {
+    const p = provOf(it); if (p && !seen.has(p + "/" + it.id)) { seen.add(p + "/" + it.id); slot(p).its.push(it); }
+  }
+  for (const s of sessions || []) {
+    if (s.status === "stopped") continue;
+    const p = s.harness && s.harness !== "claude" ? s.harness : s.profile || "claude";
+    if (s.sleep || s.status === "sleep") slot(p).sleep++; else slot(p).ws.push(s);
+  }
+  const rows = Object.entries(by).filter(([, v]) => v.ws.length || v.sleep).map(([p, v]) => {
+    const worst = ["bad", "warn", "ok"].find((x) => v.its.some((it) => it.status === x)) || "unknown";
+    const why = v.its.filter((it) => it.status === worst && worst !== "ok").map((it) => it.title + (it.value ? ": " + it.value : ""))[0] || "";
+    return { p, v, worst, why, name: (meta?.profiles || []).find((x) => x.id === p)?.title || p };
+  }).sort((a, b) => ST.indexOf(a.worst) - ST.indexOf(b.worst) || b.v.ws.length - a.v.ws.length);
+  if (!rows.length) return `<h3>${esc(t("b.deps"))}</h3><p class="empty">${esc(t("e.deps"))}</p>`;
+  return `<h3>${esc(t("b.deps"))}</h3>${rows.map(({ v, worst, why, name }) => `<div class="ov-dep"><div class="hd">${dot(worst)}<b>${esc(name)}</b>
+      <span>${esc(t("deps.n", { n: v.ws.length }) + (v.sleep ? " · " + t("deps.sleep", { n: v.sleep }) : ""))}</span></div>
+      ${worst === "unknown" ? `<span class="m">${esc(t("s.unknown"))}</span>` : why ? `<span class="m">${esc(why)}</span>` : ""}
+      ${v.ws.length ? `<div class="ws">${v.ws.slice(0, 8).map((s) => { const k = kindOf(s, now);
+        return `<button type="button" data-a="w" data-w="${esc(s.id)}" title="${esc(wname(s))}"><i class="ov-dot" style="background:${KCOLOR[k] || "var(--status-idle)"}" aria-hidden="true"></i><span>${esc(wname(s))}</span></button>`; }).join("")}
+        ${v.ws.length > 8 ? `<span class="m">${esc(t("deps.more", { n: v.ws.length - 8 }))}</span>` : ""}</div>` : ""}</div>`).join("")}
+    <p class="m">${esc(t("src.deps"))}</p>`;
 }
 function recBlock() {
   const xs = (D.events || []).filter((e) => e.level === "recovered");
@@ -342,8 +385,9 @@ function put(bg, id, html) {
   if (el && el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; el.hidden = !html; }
 }
 function paint(bg) {
-  if (!bg?.isConnected) return stop();
+  if (!bg?.isConnected) return stop(bg);
   const now = nowSec();
+  bg.classList.toggle("old", !!D && Date.now() - loadedAt > 2 * RELOAD + 5000);   // давно не обновлялось — приглушить
   bg.querySelector(".at").textContent = D ? t("upd", { ago: ago(loadedAt / 1000) }) : t("loading");
   put(bg, "ovErr", err ? esc(err) : "");
   if (!D) return;
@@ -356,16 +400,22 @@ function paint(bg) {
   put(bg, "ovStop", stopBlock(w, now));
   put(bg, "ovSpend", spendBlock());
   put(bg, "ovRec", recBlock());
+  put(bg, "ovDeps", depBlock(now));
   put(bg, "ovSecs", `<h3 style="margin-top:18px">${esc(t("b.secs"))}</h3>` + secBlock());
   put(bg, "ovEv", evBlock());
   put(bg, "ovFoot", footBlock());
 }
 async function load(bg) {
-  if (busy) return;
-  busy = true;
-  try { D = await api("/api/overview?lang=" + LANG); err = ""; loadedAt = Date.now(); mark(D); }
-  catch (e) { err = t("err", { e: e.message }); }
-  finally { busy = false; }
+  const n = ++seq;                                        // применяется только последний ответ
+  try {
+    const d = await api("/api/overview?lang=" + LANG);
+    if (n !== seq || !bg.isConnected) return;
+    D = d; err = ""; loadedAt = Date.now(); mark(D);
+  } catch (e) {
+    if (n !== seq || !bg.isConnected) return;
+    err = t("err", { e: e.message });
+    if (!e.net) D = null;                                 // сервер отказал (права, вход) — прежние статусы не показываем
+  }
   paint(bg);
 }
 
@@ -380,8 +430,13 @@ function openTask(id) {
   run(async (w) => { await w.part("tasks"); const x = (await w.tasksLoad()).find((y) => y.id === id); return x ? w.taskSheet(x) : w.toast(t("gone"), 3500); });
 }
 
-function stop() { timers.forEach((x) => clearInterval(x)); timers = []; }
-export function close() { stop(); document.querySelector(".ov-bg")?.remove(); }
+function stop(bg) { (bg?._timers || []).forEach((x) => clearInterval(x)); if (bg) bg._timers = []; }
+export function close() {
+  const bg = document.querySelector(".ov-bg"); if (!bg) return;
+  const inside = bg.contains(document.activeElement);
+  stop(bg); bg.remove();
+  if (inside) document.getElementById("navOv")?.focus({ preventScroll: true });   // фокус — туда, откуда пришли
+}
 
 export async function open() {
   close(); css();
@@ -401,6 +456,7 @@ export async function open() {
     <div class="ov-grid"><section class="ov-card" id="ovDec"></section><section class="ov-card" id="ovBlk" hidden></section>
       <section class="ov-card" id="ovRun"></section><section class="ov-card" id="ovStop"></section>
       <section class="ov-card" id="ovSpend"></section><section class="ov-card" id="ovRec"></section></div>
+    <section class="ov-card" id="ovDeps"></section>
     <section id="ovSecs"></section><section class="ov-card" id="ovEv"></section><footer class="ov-foot" id="ovFoot"></footer></div>`;
   bg.addEventListener("keydown", (e) => { if (e.key === "Escape" && !POP_KIND) close(); });
   bg.addEventListener("pointermove", (e) => hover(bg, e));
@@ -409,7 +465,7 @@ export async function open() {
   paint(bg);
   bg.querySelector("h2").tabIndex = -1; bg.querySelector("h2").focus({ preventScroll: true });
   await load(bg);
-  timers.push(setInterval(() => paint(bg), TICK), setInterval(() => document.hidden || load(bg), RELOAD));
+  bg._timers = [setInterval(() => paint(bg), TICK), setInterval(() => document.hidden || load(bg), RELOAD)];
 }
 
 function click(bg, e) {
