@@ -189,6 +189,25 @@ def _selftest_status(r: dict | None, now: float, keys_at: float = 0) -> tuple[st
     return (*st.get(kind, ("connection_error", "check_failed")), float(r["t"]))
 
 
+_acc: dict = {"t": 0.0, "v": None}
+ACC_TTL = 60                                     # с: хвосты журналов Claude Code — не чаще раза в минуту
+
+
+def subscription(now: float) -> dict | None:
+    """Доступ Claude Code к подписке (``subscriptions.claude_access``: хвосты журналов за 48 ч) — с кэшем на минуту;
+    модуля нет или проверка упала — None."""
+    if _subs is None:
+        return None
+    if now - _acc["t"] < ACC_TTL and _acc["v"] is not None:
+        return _acc["v"]
+    try:
+        v = _subs.claude_access()
+    except Exception:                            # чужой модуль: сбой проверки — не сбой реестра
+        return None
+    _acc.update(t=now, v=v)
+    return v
+
+
 def claude_provider(p: dict, *, countries, owner: bool, setup_st: dict | None, pol: dict, state: dict,
                     names: list[str], now: float) -> dict:
     """«Claude» — подписка Anthropic (или ключ сервера) в Claude Code владельца."""
@@ -211,12 +230,7 @@ def claude_provider(p: dict, *, countries, owner: bool, setup_st: dict | None, p
     if logged is False:
         return item("provider", "claude", title, "needs_auth", "no_login", source="login", checked_at=at,
                     action=act("login"), **base)
-    acc = None
-    if _subs is not None:
-        try:
-            acc = _subs.claude_access()
-        except Exception:                        # чужой модуль: сбой проверки — не сбой реестра
-            acc = None
+    acc = subscription(now)
     if acc and acc.get("state") == "closed":
         return item("provider", "claude", title, "limit_exhausted", "sub_closed", source="journal",
                     checked_at=acc.get("at") or now, action=act("pay", url=acc.get("url") or CLAUDE_BILLING), **base)

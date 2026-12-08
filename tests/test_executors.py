@@ -52,6 +52,7 @@ def world(monkeypatch, tmp_path):
     bins = {n: f"/opt/bin/{n}" for n in ("pi", "opencode", "hermes", "codex", "antigravity")}
     monkeypatch.setattr(executors, "binary", lambda name: bins.get(name, ""))
     monkeypatch.setattr(executors, "_subs", None)
+    monkeypatch.setattr(executors, "_acc", {"t": 0.0, "v": None})
     monkeypatch.setattr(models, "local_token", lambda p: "tok")
     monkeypatch.setattr(models, "local_up", lambda p: True)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
