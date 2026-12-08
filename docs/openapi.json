@@ -13117,6 +13117,39 @@
     }
    }
   },
+  "/api/subscriptions": {
+   "get": {
+    "summary": "Подписки и лимиты: доступ Claude Code, неделя подписки, сроки из реестра (subscriptions.py)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_subscriptions",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/tasks": {
    "get": {
     "summary": "Задачи владельца (#203); не менялись — 304 без тела",
