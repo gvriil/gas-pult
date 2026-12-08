@@ -23,6 +23,8 @@ OUTSIDE = {"outer-ink", "reins", "oars", "water-ornament", "compact-oars", "comp
 INSIDE = {"mane-eye-and-bridle", "chest", "hull-ink", "compact-horse"}
 BRAND_URL = re.compile(r"url\(\s*/brand/((?:lagoda|ladeya|wordmark)[\w-]*)\.svg[^)]*\)", re.I)
 LIGHT_BG = re.compile(r"background(?:-color)?\s*:\s*[^;}]*#(?:f4f4f2|fff(?:fff)?)\b", re.I)
+DARK_SEL = 'data-theme="dark"'
+SYSTEM_DARK = ':not([data-theme="light"])'                  # тёмная тема по настройке системы
 BRAND_CLASS = re.compile(r"\.(gmark|nmark|tmark|lmark|lg-mark|lg-logo|brand-nameplate|wm-ru|wm-en|mt-mark)\b")
 
 
@@ -64,7 +66,22 @@ def light_plates_in_dark(css: str) -> list[str]:
     """Правила тёмной темы, которые кладут светлый фон под знак или надпись. Пусто — подложки нет."""
     css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
     return [sel.strip() for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css)
-            if 'data-theme="dark"' in sel and BRAND_CLASS.search(sel) and LIGHT_BG.search(body)]
+            if (DARK_SEL in sel or SYSTEM_DARK in sel) and BRAND_CLASS.search(sel) and LIGHT_BG.search(body)]
+
+
+def recolored(light, dark) -> list[tuple[ET.Element, str, str, str]]:
+    """Что изменилось между светлым и тёмным файлом: (элемент, атрибут, было, стало) + путь предков (id и viewBox)."""
+    parents = {c: p for p in light.iter() for c in p}
+    out = []
+    for lel, del_ in zip(light.iter(), dark.iter(), strict=True):
+        for attr in ("fill", "stroke"):
+            if lel.get(attr) != del_.get(attr):
+                chain, e = [], lel
+                while e is not None:
+                    chain += [e.get("id") or "", e.get("viewBox") or ""]
+                    e = parents.get(e)
+                out.append((lel, attr, (lel.get(attr) or "").lower(), (del_.get(attr) or "").lower(), set(chain)))
+    return out
 
 
 def sources() -> list[Path]:
@@ -97,6 +114,22 @@ def test_dark_mark_keeps_red_ship_and_whitens_outside_ink(name):
         assert loose and all(e.get("fill") == "#ffffff" for e in loose), "уздечка compact осталась чёрной"
     for g in (e for e in dark.iter() if e.get("id") in INSIDE):  # узор и грива внутри красного — как в светлой теме
         assert colors(g) & INK, f"{name}: внутри ладьи {g.get('id')} потеряло тёмные детали"
+
+
+@pytest.mark.parametrize("name", [*MARKS, "lagoda-nameplate"])
+def test_dark_differs_from_light_only_by_ink_to_white_outside_the_ship(name):
+    """Меняется только чёрное → белое, и только вне красной ладьи: корпус, парус и узор внутри не тронуты."""
+    light = ET.parse(WEB / "brand" / f"{name}.svg").getroot()
+    dark = ET.parse(WEB / "brand" / f"{name}-dark.svg").getroot()
+    changes = recolored(light, dark)
+    assert changes, f"{name}: тёмный файл не отличается от светлого"
+    for el, attr, was, now, chain in changes:
+        assert was in INK and now == "#ffffff", f"{name}: {el.tag.removeprefix(NS)} {attr} {was} → {now}"
+        loose = name == "lagoda-mark-compact" and not el.get("id") and el in list(light)   # уздечка compact
+        word = name == "lagoda-nameplate" or "8 16 634 292" in chain         # надпись и подпись домена
+        allowed = word or chain & OUTSIDE or loose
+        assert allowed, f"{name}: перекрашено то, что внутри ладьи или не наружное: {chain}"
+        assert not chain & (INSIDE | {"original-silhouette", "sail-ornament", "compact-sail"}), name
 
 
 @pytest.mark.parametrize("name", ["lagoda-logo-horizontal", "lagoda-logo-vertical"])
@@ -150,5 +183,7 @@ def test_detects_a_light_plate_rule():
     css = ':root[data-theme="dark"] .brand-nameplate[data-script="ru"]::before { background-color: #F4F4F2; }'
     assert light_plates_in_dark(css) == [':root[data-theme="dark"] .brand-nameplate[data-script="ru"]::before']
     assert light_plates_in_dark(':root[data-theme="dark"] .mt-brand .mt-mark { background: #fff; border-radius: 8px; }')
+    system = ':root:not([data-theme="light"]) .mt-brand .mt-mark { background: #F4F4F2; padding: 2px; }'
+    assert light_plates_in_dark(system), "тёмная тема по настройке системы тоже проверяется"
     ok = ':root[data-theme="dark"] .gmark { background-image: url(/brand/lagoda-mark-dark.svg?v=negative); }'
     assert light_plates_in_dark(ok) == []

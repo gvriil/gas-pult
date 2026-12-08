@@ -21,8 +21,6 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from gas_pult import brand
 
@@ -95,8 +93,9 @@ def main():
     for n in DARK_SVG:
         (BRAND / f"{n}-dark.svg").write_text(dark_svg(read(n), n), encoding="utf-8")
         out.append(f"{n}-dark.svg")
-    if "--svg" in sys.argv:
+    if "--svg" in sys.argv:                                     # без браузера: Playwright не нужен
         return print("\n".join(out))
+    from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
         b = p.chromium.launch()
         shots = {}
