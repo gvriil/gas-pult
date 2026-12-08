@@ -243,7 +243,43 @@ def test_network_flicker_between_retries_is_not_recovery():
     for t in (1090.0, 1093.0, 1096.0):                                                   # мигание — молчим
         assert agent_watch.decide(e, win(tag=SID), flicker, lambda: None, t) == []
     assert agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1099.0) == []   # снова ждёт сеть
-    assert e["told"] == "network" and e["net"] == 1000.0 and e["netok"] == 0.0
+    assert e["nett"] is True and e["net"] == 1000.0 and e["netok"] == 0.0
+
+
+LOGIN_SCR = "Sign in with ChatGPT to use Codex as part of your paid plan"
+
+
+def test_login_screen_mid_outage_does_not_repeat_network_message():
+    """Ревью Codex 08.12: вход и лимит пишут в told — признак «о сети сказали» у сети свой, второго «нет связи» нет."""
+    e = fresh()
+    agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1000.0)
+    assert len(agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1061.0)) == 1
+    acts = agent_watch.decide(e, win(tag=SID), LOGIN_SCR, lambda: None, 1066.0)
+    assert len(acts) == 1 and "codex login" in acts[0][1]                        # о входе — своё сообщение
+    acts = agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1072.0)
+    assert not any("нет связи" in a[1] for a in acts)
+
+
+def test_recovery_clock_restarts_after_crash_mid_outage():
+    """Ревью Codex 08.12: отсчёт NET_OK начался, Codex упал — время простоя не засчитываем в «связь вернулась»."""
+    back = ("tell", "📡 связь вернулась — Codex продолжает.")
+    e = fresh()
+    agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1000.0)
+    agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1061.0)            # «нет связи»
+    agent_watch.decide(e, win(tag=SID), screen("network_flicker"), lambda: None, 1070.0)    # отсчёт пошёл
+    agent_watch.decide(e, win(stopped=True, tag=SID), screen("killed"), lambda: None, 1075.0)
+    assert e["netok"] == 0.0
+    assert back not in agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 1200.0)   # заново
+    assert back in agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 1231.0)
+
+
+def test_old_record_with_network_in_told_is_migrated():
+    """Запись agent-watch.json до 08.12: told == "network" — признак переезжает, второго «нет связи» нет."""
+    e = fresh()
+    e.pop("netok"), e.pop("nett")
+    e.update(net=1000.0, told="network")
+    assert agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1100.0) == []
+    assert e["nett"] is True and e["told"] == ""
 
 
 def test_network_flicker_before_tell_keeps_the_clock():

@@ -90,7 +90,7 @@ def watched(w: dict) -> str:
 def entry(w: dict, h: str, boot: str) -> dict:
     return {"name": w.get("name", ""), "path": w.get("path", ""), "h": h, "boot": boot, "sid": "", "label": "",
             "fails": [], "next": 0.0, "why": "", "last": "", "open": False, "told": "", "turn": "", "nudged": [],
-            "net": 0.0, "netok": 0.0, "up": 0.0, "alive": False, "tsid": ""}
+            "net": 0.0, "netok": 0.0, "nett": False, "up": 0.0, "alive": False, "tsid": ""}
 
 
 def hhmm(ts: float, now: float) -> str:
@@ -102,6 +102,8 @@ def decide(e: dict, w: dict, screen: str, journal, now: float) -> list[tuple]:
     """Что сделать с окном ``w`` (меняет запись ``e``): [("pin", id) · ("restart", id) · ("nudge", текст) ·
     ("tell", текст) · ("note", текст)]. ``journal()`` — журнал разговора окна (или None), читается по требованию."""
     acts: list[tuple] = []
+    if e.get("told") == "network":          # запись до 08.12: «о сети сказали» жило в told — теперь свой признак
+        e["told"], e["nett"] = "", True
     if not w.get("stopped"):                                        # процесс жив
         sid = codex_journal.valid_sid(w.get("sid")) if w.get("live") else ""
         if sid:
@@ -116,17 +118,16 @@ def decide(e: dict, w: dict, screen: str, journal, now: float) -> list[tuple]:
         kind = codex_journal.screen_kind(screen)
         if kind == "network":
             e["net"], e["netok"] = e["net"] or now, 0.0
-            if now - e["net"] >= NET_TELL and e["told"] != "network":
-                e["told"] = "network"
+            if now - e["net"] >= NET_TELL and not e.get("nett"):   # свой признак: вход и лимит пишут в told
+                e["nett"] = True
                 acts.append(("tell", f"📡 нет связи с OpenAI {int((now - e['net']) // 60) or 1} мин — Codex ждёт сеть "
                                      "и продолжит сам. Если долго — проверьте сеть сервера."))
         elif e["net"]:                          # «Reconnecting» пропал: связь вернулась, только если NET_OK с подряд
             e["netok"] = e.get("netok") or now      # (между попытками на экране на миг «Working» — это не возврат)
             if now - e["netok"] >= NET_OK:
-                if e["told"] == "network":
-                    e["told"] = ""
+                if e.get("nett"):
                     acts.append(("tell", "📡 связь вернулась — Codex продолжает."))
-                e["net"], e["netok"] = 0.0, 0.0
+                e["net"], e["netok"], e["nett"] = 0.0, 0.0, False
         if kind == "login" and e["told"] != "login":
             e["told"] = "login"
             acts.append(("tell", "🔑 " + LOGIN + "."))
@@ -152,6 +153,7 @@ def decide(e: dict, w: dict, screen: str, journal, now: float) -> list[tuple]:
             e["fails"] = []
         return acts
     # процесс вышел — в окне оболочка
+    e["netok"] = 0.0                    # отсчёт «связь вернулась» — заново на живом окне, время простоя не в счёт
     kind = codex_journal.exit_kind(screen)
     if kind in ("", "normal"):                                      # штатный выход или не понять — не трогаем
         e["next"], e["alive"] = 0.0, False
