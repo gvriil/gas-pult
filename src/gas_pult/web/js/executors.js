@@ -172,7 +172,8 @@ export async function pick(go, exclude, opt) {
     const ex = exOf(sel.ex), claude = sel.ex === "claude";
     const cols = [col("ex.executor", execs.map((x) => row(x, !sel.auto && x.id === sel.ex, exNote(x))).join("")),
       col("ex.provider", claude ? provs.map((x) => row(x, !sel.auto && x.id === sel.pr, prNote(x))).join("") : own(ex))];
-    if (full && !sw) cols.push(col("ex.model", sel.auto ? info(T("ex.model.auto")) : claude ? modelRows(prOf(sel.pr)) : ownModels(ex)));
+    // модель — только где выбор дойдёт до запуска: новый чат («Другой…»); новая папка и модуль берут профиль
+    if (full && !sw && opt?.all) cols.push(col("ex.model", sel.auto ? info(T("ex.model.auto")) : claude ? modelRows(prOf(sel.pr)) : ownModels(ex)));
     body.innerHTML = autoRow() + `<div class="xp-cols" style="--xp-n:${cols.length}">${cols.join("")}</div>`;
     ok.textContent = fresh() ? T("ex.pick.new", { name: name() }) : T("ex.pick") + ": " + name(); ok.disabled = !can();
   };

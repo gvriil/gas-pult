@@ -179,7 +179,7 @@ def _models(p: dict, state: dict, names: list[str]) -> list[dict]:
 
 def _selftest_status(r: dict | None, now: float, keys_at: float = 0) -> tuple[str, str, float | None] | None:
     """Итог самопроверки → (статус, причина, когда); старая, раньше смены ключей (``keys_at``) или нет — None."""
-    if not r or not r.get("t") or now - float(r["t"]) > FRESH or float(r["t"]) < keys_at:
+    if not r or not r.get("t") or now - float(r["t"]) > FRESH or float(r["t"]) + 1 < keys_at:   # t — целые секунды
         return None
     if not r.get("error"):
         return "available", "selftest_ok", float(r["t"])
@@ -455,5 +455,8 @@ def registry(*, state: dict, countries, owner: bool, setup_st: dict | None = Non
     for name in EXECUTORS[1:]:
         if (x := agent(name, countries=countries, owner=owner, pol=pol, state=state, now=now, run=run)) is not None:
             execs.append(x)
+    if not owner:                                # не владельцу — только класс данных: причины политики — штабу
+        for x in (*execs, *provs):
+            x["policy"] = {"class": x["policy"]["class"], "why": "", "source": ""}
     return {"executors": execs, "providers": provs, "auto": auto(provs, state), "statuses": list(STATUSES),
             "checked_at": int(now), "ttl": TTL, "policy": {"file": bool(pol), "classes": list(CLASSES)}}

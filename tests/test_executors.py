@@ -284,6 +284,22 @@ def test_policy_file_optional(tmp_path, monkeypatch):
     assert datapolicy.load(f) == {"pi": {"class": "INTERNAL", "blocked": False, "why": "", "source": ""}}
 
 
+def test_policy_broken_file_keeps_last_good_and_member_sees_only_class(tmp_path):
+    """Файл политики испортили — закрытое не открывается (последняя разобранная); не владельцу — только класс."""
+    import os
+    f = tmp_path / "policy.json"
+    f.write_text(json.dumps({"items": {"fcc": {"class": "PUBLIC", "blocked": True, "why": "внутреннее"}}}))
+    assert datapolicy.blocked("fcc", datapolicy.load(f))
+    f.write_text("{ битый")
+    os.utime(f, (NOW, NOW))
+    assert datapolicy.blocked("fcc", datapolicy.load(f))                  # не «ничего не закрыто»
+    f.write_text(json.dumps({"items": {"fcc": {"class": "PUBLIC", "blocked": True, "why": "внутреннее",
+                                               "source": "https://example.com/p"}}}))
+    x = by(reg(owner=False, policy_file=str(f)))["fcc"]
+    assert x["status"] == "blocked_by_policy" and x["policy"] == {"class": "PUBLIC", "why": "", "source": ""}
+    assert by(reg(policy_file=str(f)))["fcc"]["policy"]["why"] == "внутреннее"   # владельцу — с причиной
+
+
 def test_policy_blocked_is_enforced_not_only_shown(tmp_path, monkeypatch):
     """«Ограничен политикой» — по-настоящему: панель не запускает, запасные не выбирают (не только серая строка)."""
     f = tmp_path / "policy.json"

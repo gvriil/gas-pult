@@ -22,7 +22,7 @@ from gas_pult.config import config_dir
 
 CLASSES = ("PUBLIC", "INTERNAL", "CONFIDENTIAL")
 FILE = "providers-policy.json"
-_cache: dict = {"key": None, "data": {}}
+_cache: dict = {"key": None, "data": {}, "path": ""}
 
 
 def path() -> Path:
@@ -56,9 +56,9 @@ def load(p: Path | None = None) -> dict:
     if _cache["key"] != key:
         try:
             data = parse(json.loads(p.read_text(encoding="utf-8")))
-        except (OSError, ValueError):
-            data = {}
-        _cache.update(key=key, data=data)
+        except (OSError, ValueError):            # файл есть, но битый (правят руками): закрытое не открываем —
+            data = _cache["data"] if _cache.get("path") == str(p) else {}   # остаётся последняя разобранная
+        _cache.update(key=key, data=data, path=str(p))
     return _cache["data"]
 
 

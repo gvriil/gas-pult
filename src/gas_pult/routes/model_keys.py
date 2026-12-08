@@ -224,8 +224,8 @@ def executors_get(self, q: dict):
     kind, role, _ = self.who()
     tu = self.terms_uid()
     rec = (self.focused or {}) if kind == "focus" else {}
-    # тестировщик и фокус-ссылка на окно пространства (и демо-ссылка): модель задаёт пространство — пусто, как
-    # profiles в /api/meta и focus_meta
+    # тестировщик и фокус-ссылка на окно пространства: модель задаёт пространство — пусто, как profiles в /api/meta и
+    # focus_meta (демо-ссылке путь закрыт ещё в DEMO_GET — проверка здесь на случай, если его туда добавят)
     if panel.space_info(tu) or rec.get("space") or focus.Focus.is_demo(rec):
         return {"executors": [], "providers": [], "auto": None, "statuses": list(executors.STATUSES),
                 "checked_at": None, "ttl": executors.TTL, "policy": {"file": False, "classes": list(executors.CLASSES)}}
