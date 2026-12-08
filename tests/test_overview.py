@@ -244,8 +244,13 @@ def test_limits_and_registry(env, tmp_path):
     assert by_id(overview.build(env, {}, [], now=NOW))["finance/deadlines"]["note"] == {"code": "no_dates"}
 
 
-def test_no_double_count_with_collector(env, tmp_path):
+def test_no_double_count_with_collector(env, tmp_path, monkeypatch):
     """Сборщик уже читает selftest.json и реестр сроков — пульт свои пункты из них не добавляет."""
+    from gas_pult import selftest
+    monkeypatch.setattr(selftest, "public", lambda data, state: {"t": NOW - 3600, "running": False,
+                                                                 "checks": list(selftest.CHECKS), "profiles": [
+        {"id": "zai", "title": "Z.ai", "t": NOW - 3600, "ok": True, "checks": dict.fromkeys(selftest.CHECKS, True)}]})
+    assert "models/model.zai" in by_id(overview.build(env, {}, [], now=NOW))   # без сборщика — пункт пульта
     reg = tmp_path / "сроки.md"
     reg.write_text("| Что | Когда кончается |\n|---|---|\n| Сервер | 01.01.2000 |\n", encoding="utf-8")
     env.deadlines = [str(reg)]
@@ -257,25 +262,101 @@ def test_no_double_count_with_collector(env, tmp_path):
                                                           "source": "infra/сроки.md", "checked_at": iso(NOW - 60)}]})
     put(env, data)
     d = overview.build(env, {}, [], now=NOW)
-    assert "finance/deadlines" not in by_id(d) and not [x for x in d["decisions"] if x["kind"] == "deadline"]
+    assert "finance/deadlines" not in by_id(d)
+    # решения по сроку у сборщика нет — решение пульта остаётся (без служебного имени в ответе)
+    assert [(x["title"], "name" in x) for x in d["decisions"] if x["kind"] == "deadline"] == [("Срок: Сервер", False)]
+    data["decisions"].append({"title": "Срок: Сервер", "why": "просрочено"})        # есть у сборщика — одно
+    put(env, data)
+    d = overview.build(env, {}, [], now=NOW)
+    assert not [x for x in d["decisions"] if x["kind"] == "deadline"]
+    assert [x["title"] for x in d["decisions"] if x["kind"] == "file"] == ["Продлить хостинг", "Срок: Сервер"]
     models = next(s for s in d["sections"] if s["id"] == "models")["items"]
     assert not [x for x in models if x["id"].startswith("model.")]            # самопроверку показывает сборщик
+    assert next(x for x in models if x["id"] == "st")["profile"] == "zai"      # «Поставщики и окна»: тот же поставщик
     put(env, collector(gen=NOW - 3600))                                       # устарел — пульт показывает своё
     assert "finance/deadlines" in by_id(overview.build(env, {}, [], now=NOW))
 
 
-def test_claude_access_from_subscriptions(env, monkeypatch):
-    from gas_pult import subscriptions
-    monkeypatch.setattr(subscriptions, "claude_access", lambda now=None, root=None: {
-        "state": "closed", "at": NOW - 600, "text": "…", "url": "https://claude.ai/settings/billing"})
+def journal(env, *rows: dict, mtime: float = NOW - 30) -> None:
+    """Журнал Claude Code во временной папке (как ~/.claude/projects/<папка>/<сессия>.jsonl)."""
+    d = transcripts.CLAUDE_PROJECTS / "-tmp-shop"
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / "s1.jsonl"
+    with f.open("a", encoding="utf-8") as fh:
+        for r in rows:
+            fh.write(json.dumps(r) + "\n")
+    os.utime(f, (mtime, mtime))
+
+
+def reply(at: float) -> dict:
+    return {"type": "assistant", "timestamp": iso(at), "message": {"model": "claude-opus-5-5", "content": "ок"}}
+
+
+def denied(at: float) -> dict:
+    return {"type": "assistant", "isApiErrorMessage": True, "error": "oauth_org_not_allowed", "timestamp": iso(at),
+            "message": {"model": "<synthetic>", "content": "…"}}
+
+
+def test_claude_access_from_journals(env):
+    """Доступ Claude — по журналам агентов (subscriptions.claude_access): время — ответа или ошибки, не запроса."""
     d = overview.build(env, {}, [], now=NOW)
     it = by_id(d)["models/claude.access"]
-    assert it["status"] == "bad" and it["action"]["url"].startswith("https://claude.ai") and it["profile"] == "claude"
+    assert it["status"] == "unknown" and it["note"] == {"code": "no_replies"} and it["action"]["go"] == "spend"
+    journal(env, reply(NOW - 3000), denied(NOW - 600))                       # ошибка доступа новее ответа
+    d = overview.build(env, {}, [], now=NOW)
+    it = by_id(d)["models/claude.access"]
+    assert it["status"] == "bad" and abs(it["checked_at"] - (NOW - 600)) < 2 and it["profile"] == "claude"
+    assert it["action"]["url"].startswith("https://claude.ai/")
     assert d["decisions"][0]["kind"] == "sub" and d["decisions"][0]["level"] == "bad"
-    monkeypatch.setattr(subscriptions, "claude_access", lambda now=None, root=None: {"state": "unknown", "reason": "…"})
+    journal(env, reply(NOW - 60))                                            # снова отвечает
+    d = overview.build(env, {}, [], now=NOW)
+    it = by_id(d)["models/claude.access"]
+    assert it["status"] == "ok" and abs(it["checked_at"] - (NOW - 60)) < 2
+    assert "sub" not in [x["kind"] for x in d["decisions"]]
+
+
+def test_claude_access_time_and_collector(env, monkeypatch):
+    """Время ошибки не распознано — «не проверено» без решения; сборщик: двойник — по слову «claude», решение
+    «Оплатить» убирается, только если сборщик не согласен или у него такое решение уже есть."""
+    from gas_pult import subscriptions
+    monkeypatch.setattr(subscriptions, "claude_access", lambda now=None, root=None: {
+        "state": "closed", "at": NOW + 86400, "url": "https://claude.ai/settings/billing"})   # время из будущего
+    d = overview.build(env, {}, [], now=NOW)
+    assert by_id(d)["models/claude.access"]["note"] == {"code": "no_time"} and not d["decisions"]
+    monkeypatch.setattr(subscriptions, "claude_access", lambda now=None, root=None: {"state": "ok"})   # без времени
     assert by_id(overview.build(env, {}, [], now=NOW))["models/claude.access"]["status"] == "unknown"
-    monkeypatch.setattr(subscriptions, "claude_access", lambda now=None, root=None: {"state": "ok"})
-    assert by_id(overview.build(env, {}, [], now=NOW))["models/claude.access"]["status"] == "ok"
+    monkeypatch.setattr(subscriptions, "claude_access", lambda now=None, root=None: {
+        "state": "closed", "at": NOW - 600, "url": "https://claude.ai/settings/billing"})
+
+    def with_item(st: str, title: str = "Подписка Claude", source: str = "журналы Claude Code (6 ч)", decs=(),
+                  iid: str = "prov.claude.access"):
+        data = collector()
+        data["sections"].append({"id": "models", "items": [{"id": iid, "title": title, "status": st,
+                                                             "source": source, "checked_at": iso(NOW - 60)}]})
+        data["decisions"] += list(decs)
+        put(env, data)
+        d = overview.build(env, {}, [], now=NOW)
+        return "models/claude.access" in by_id(d), [x["kind"] for x in d["decisions"]].count("sub")
+
+    assert with_item("ok") == (False, 0)                                       # сборщик не согласен — его пункт
+    assert with_item("bad") == (False, 1)                                      # согласен, но без «Оплатить»
+    assert with_item("bad", decs=[{"title": "Оплатить подписку Claude", "why": "не оплачена"}]) == (False, 0)
+    assert with_item("ok", title="Подписка Notion", source="журнал оплат", iid="notion") == (True, 1)   # о другом
+
+
+def test_registry_partial_and_undated(env, tmp_path):
+    """Часть реестра не найдена — «работает» не ставим; строки без даты видны числом; битый путь не роняет ответ."""
+    reg = tmp_path / "сроки.md"
+    reg.write_text("| Что | Когда кончается |\n|---|---|\n| Домен | 01.06.2027 |\n| Касса | не найдено |\n",
+                   encoding="utf-8")
+    env.deadlines = [str(reg)]
+    it = by_id(overview.build(env, {}, [], now=NOW))["finance/deadlines"]
+    assert it["status"] == "ok" and it["value"].endswith("без даты 1") and it["action"]["go"] == "spend"
+    env.deadlines = [str(reg), str(tmp_path / "второй.md")]
+    it = by_id(overview.build(env, {}, [], now=NOW))["finance/deadlines"]
+    assert it["status"] == "unknown" and it["note"] == {"code": "part_reg"} and "второй.md" in it["detail"]
+    env.deadlines, env.deadlines_file = [], 5                                  # число вместо пути в config.toml
+    assert "finance/deadlines" not in by_id(overview.build(env, {}, [], now=NOW))
 
 
 def test_no_double_count_is_per_item(env, monkeypatch):

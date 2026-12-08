@@ -209,6 +209,7 @@ function det(it, k) {
   const a = it.action;
   const act = !a ? "" : a.url ? `<a class="btn ghost" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.text || a.url)}</a>`
     : a.task ? `<button class="btn ghost" type="button" data-a="task" data-t="${esc(a.task)}">${esc(a.text)}</button>`
+      : a.go === "spend" ? `<button class="btn ghost" type="button" data-a="spend">${esc(a.text)}</button>`   // «Подписки и лимиты»
       : a.go && typeof HELP_GO !== "undefined" && HELP_GO[a.go] ? `<button class="btn ghost" type="button" data-a="go" data-g="${esc(a.go)}">${esc(a.text)}</button>` : "";
   return `<div class="ov-d" id="ovd-${esc(k)}">
     <p><b>${esc(t("s." + it.status))}</b>${it.status === "unknown" ? " — " + esc(noteText(it)) : ""}${it.was ? ". " + esc(t("d.was", { st: t("s." + it.was) })) : ""}</p>
