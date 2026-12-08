@@ -35,6 +35,13 @@ def agy_owner(self) -> bool:
     return role == "owner" and kind not in ("focus", "apitoken") and not self.space()
 
 
+def full_plan() -> dict:
+    """Предпросмотр для владельца до включения: какие его серверы MCP получит агент при «полном доступе» и какие нет
+    (и почему). Только имена и причины — настройки серверов, ключи и адреса наружу не идут."""
+    keep, skip = agy_journal.mcp_plan(None, full=True)
+    return {"keep": sorted(keep), "skip": {n: str(w)[:120] for n, w in sorted(skip.items())}}
+
+
 def agy_info(self, q: dict):
     """GET /api/agy — «Antigravity»: установлен ли, вход, квота, версия, модели и настройки вошедшего (из кэша: проверка
     ``agy`` идёт в фоне, не в этом запросе); только открытые данные (PUBLIC)"""
@@ -48,7 +55,8 @@ def agy_info(self, q: dict):
     return {**st, "prefs": prefs, "models": ms["models"], "models_checking": ms["checking"],
             "efforts": list(agy_journal.EFFORTS), "mcp_allowed": list(agy_journal.ALLOWED_MCP),
             **({"members": agy_journal.members_allowed(state), "full": full, "full_label": agy_journal.FULL_LABEL,
-                "full_confirm": agy_journal.FULL_CONFIRM} if person is None and agy_owner(self) else {})}
+                "full_confirm": agy_journal.FULL_CONFIRM, "full_plan": full_plan()}
+               if person is None and agy_owner(self) else {})}
 
 
 def agy_prefs_set(self, b: dict):
@@ -77,13 +85,14 @@ def agy_prefs_set(self, b: dict):
             raise focus.Denied("это решает владелец пульта")
         panel.pult.set_state(agy_members=b["members"] is True)
     panel.pult.set_state(agy_prefs=agy_journal.set_prefs(panel.pult.state(), person, model, effort, mcp))
-    if full is not None and full != agy_journal.full_allowed(panel.pult.state()):
-        panel.pult.set_state(agy_full=full)
-        self.audit("agy_full", "", on=full, ack=bool(full))     # кто, откуда и когда — как у других решений владельца
-        if not full:                                           # выключили: Google из настроек agy убираем сразу
+    if full is not None:
+        if full != agy_journal.full_allowed(panel.pult.state()):
+            panel.pult.set_state(agy_full=full)             # сначала флажок: запуск окна под замком увидит «выключено»
+            self.audit("agy_full", "", on=full, ack=bool(full))      # кто, откуда и когда — как у других решений
+        if not full:                        # выключили или повторили «выключить» — убираем Google из настроек agy
             try:
                 agy_journal.sync_mcp(None, None, "", enabled=agy_journal.prefs(panel.pult.state(), None)["mcp"])
-            except OSError:                                    # флажок снят, а файл настроек agy не обновился
+            except (OSError, ValueError):                   # флажок снят, а файл настроек agy не обновился
                 cleaned = False
     state = panel.pult.state()
     return {"prefs": agy_journal.prefs(state, person),

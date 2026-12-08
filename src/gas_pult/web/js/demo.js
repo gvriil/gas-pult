@@ -887,10 +887,17 @@ function demoApi(path, body) {
   if (key === "/api/codex") return Promise.resolve({ installed: true, login: "Logged in using ChatGPT",   // «OpenAI (Codex)» — пример
     models: ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra"].map((id) => ({ id, hidden: (demoApi.cxh ||= new Set()).has(id) })) });
   if (key === "/api/agy") return Promise.resolve({ installed: true, state: "ready", version: "1.5.26", line: "Готов · Gemini: неделя 95%, 5 ч 96% · Claude и GPT: квоты нет",   // «Antigravity» — пример
-    action: "", warnings: [], data_class: "PUBLIC", data_note: "Только открытые данные (PUBLIC): Google читает запросы и ответы. Диск, почту, календарь Google, секреты и данные клиентов этому агенту не давайте.",
+    action: "", warnings: [], data_class: "PUBLIC", full: !!demoApi.agyFull, full_label: "Полный доступ (решение владельца)",
+    full_confirm: "Google получит всё, что вы дадите агенту, включая Диск, почту и календарь Google, и по своим условиям может использовать это для улучшения моделей; данные клиентов и чужие персональные данные лучше не давать. Секреты (ключи, пароли) не передаются никогда.",
+    full_plan: { keep: ["context7", "github", "mail"], skip: { notion: "нужен вход: вход идёт через браузер, а в agy без экрана его нет" } },
+    data_note: demoApi.agyFull ? "Полный доступ (решение владельца): Google получит всё, что вы дадите агенту, включая Диск, почту и календарь. Данные клиентов и чужие ПДн лучше не давать; секреты не передаются."
+      : "Только открытые данные (PUBLIC): Google читает запросы и ответы. Диск, почту, календарь Google, секреты и данные клиентов этому агенту не давайте.",
     quota: { summary: "Gemini: неделя 95%, 5 ч 96% · Claude и GPT: квоты нет" }, prefs: demoApi.agy ||= { model: "", effort: "", mcp: false }, members: false,
     models: [{ id: "gemini-4-neon-high", title: "Gemini 4 Neon (High)" }, { id: "gemini-4-hydrogen-low", title: "Gemini 4 Hydrogen (Low)" }], efforts: ["low", "medium", "high", "xhigh", "max"], mcp_allowed: ["context7", "github"] });
-  if (key === "/api/agy/prefs") { Object.assign(demoApi.agy ||= {}, body); return Promise.resolve({ prefs: demoApi.agy }); }
+  if (key === "/api/agy/prefs") {
+    const { full, ack, ...rest } = body; if ("full" in body) demoApi.agyFull = full === true && ack === true;   // демо: как на сервере — без «ack» не включается
+    Object.assign(demoApi.agy ||= {}, rest); return Promise.resolve({ prefs: demoApi.agy, full: !!demoApi.agyFull, cleaned: true });
+  }
   if (key === "/api/codex/model") { const h = (demoApi.cxh ||= new Set()); body.hidden === false ? h.delete(body.id) : h.add(body.id); return Promise.resolve({ ok: true }); }
   if (key.startsWith("/api/shell/")) return demoShell(key, body);   // вкладки терминала (терминал v2, часть 2)
   if (key.startsWith("/api/tty")) return demoTty(key, path, body);

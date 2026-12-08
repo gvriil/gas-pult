@@ -6,6 +6,8 @@
 
 import json
 import stat
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -13,7 +15,7 @@ from test_antigravity import FakePult, fake_agy
 from test_antigravity import panel as make_panel
 from test_easy_login import OWNER, dirs, guest_ready, req, web  # noqa: F401 — фикстуры и помощники того же сервера
 
-from gas_pult import access, agy_journal, executors, focus, harness
+from gas_pult import access, agy_journal, executors, focus, harness, store
 from gas_pult.routes import agy as route
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult"
@@ -169,6 +171,9 @@ def test_login_rules_open_hosts_keys_and_oauth():
     why = agy_journal.login_why
     assert why({"command": "x"}, {}) is None                                 # локальный сервер входа не просит
     assert why({"serverUrl": "https://mcp.context7.com/mcp"}, {}) is None   # проверенный открытый
+    for local in ("http://127.0.0.1:8931/mcp", "http://localhost:9222/mcp", "http://[::1]:3000/mcp"):
+        assert why({"serverUrl": local}, {}) is None, local                  # на этом же компьютере входа нет
+    assert why({"serverUrl": "http://192.0.2.10:3000/mcp"}, {})              # чужой адрес без ключа — как OAuth
     assert why({"serverUrl": "https://api.example.test/mcp", "headers": {"X-Key": "k"}}, {}) is None
     assert why({"serverUrl": "https://api.example.test/mcp?key=k"}, {}) is None
     assert "вход идёт через браузер" in why({"serverUrl": "https://mcp.notion.com/mcp"}, {})
@@ -212,7 +217,8 @@ def test_owner_window_gets_google_member_window_does_not(agy_bin, tmp_path, owne
     webapp.Panel.open_in(p, str(tmp_path), "antigravity", uid=1)             # владелец
     assert set(config_of(owner_home)) == {*GOOGLE, *PLAIN}
     h = harness.HARNESSES["antigravity"]
-    assert webapp.Panel.agent_kw(p, h, None)["full"] is True
+    own = webapp.Panel.agent_kw(p, h, None)["full"]
+    assert callable(own) and own() is True                                   # «включён ли сейчас» — спросят под замком
     assert webapp.Panel.agent_kw(p, h, 77)["full"] is False                  # у участника — закрыто, что бы ни стояло
     webapp.Panel.open_in(p, str(tmp_path), "antigravity", person=77, uid=77)
     people_cfg = tmp_path / "people" / "77" / "agy" / ".gemini" / "config" / "mcp_config.json"
@@ -224,7 +230,7 @@ def test_window_without_the_switch_is_as_before(agy_bin, tmp_path, owner_home):
     made: list = []
     p = make_panel(tmp_path, made, {})
     webapp.Panel.open_in(p, str(tmp_path), "antigravity", uid=1)
-    assert webapp.Panel.agent_kw(p, harness.HARNESSES["antigravity"], None)["full"] is False
+    assert webapp.Panel.agent_kw(p, harness.HARNESSES["antigravity"], None)["full"]() is False
     assert config_of(owner_home) == {}                                       # перенос MCP выключен — конфиг не создан
     p.pult.set_state(agy_prefs={"owner": {"mcp": True}})
     webapp.Panel.open_in(p, str(tmp_path), "antigravity", uid=1)
@@ -247,6 +253,10 @@ def test_info_shows_switch_and_text_to_owner_only(agy_bin, tmp_path, monkeypatch
     monkeypatch.setattr(agy_journal, "models_cached", lambda home=None: {"models": [], "checking": False})
     owner = route.agy_info(H(tmp_path), {})
     assert owner["full"] is False and owner["full_confirm"] == CONFIRM and owner["full_label"] == agy_journal.FULL_LABEL
+    plan = owner["full_plan"]                                         # предпросмотр до включения: имена, причины
+    assert sorted(plan["keep"]) == sorted([*GOOGLE, *PLAIN]) and set(plan["skip"]) == {*SECRETS, *LOGIN}
+    assert all(w.startswith(("секреты:", "нужен вход:", "формат")) for w in plan["skip"].values())
+    assert "Bearer" not in json.dumps(plan) and "api.githubcopilot" not in json.dumps(plan)   # настроек и адресов нет
     assert "PUBLIC" in owner["data_note"]
     on = route.agy_info(H(tmp_path, state={"agy_full": True}), {})
     assert on["full"] is True and on["data_note"].startswith(agy_journal.FULL_LABEL)
@@ -254,6 +264,7 @@ def test_info_shows_switch_and_text_to_owner_only(agy_bin, tmp_path, monkeypatch
     member = route.agy_info(H(tmp_path, kind="telegram", role="member", person=55,
                               state={"agy_members": True, "agy_full": True}), {})
     assert "full_confirm" not in member and "members" not in member         # участнику ни переключателя, ни текста
+    assert "full_plan" not in member
     assert member["full"] is False and "PUBLIC" in member["data_note"]       # и пометка — «только открытые»
 
 
@@ -306,6 +317,109 @@ def test_switching_off_removes_google_from_agy_settings_at_once(agy_bin, tmp_pat
     route.agy_prefs_set(h, {"mcp": False})
     harness.HARNESSES["antigravity"].launch(path=str(tmp_path), mcp=False)
     assert config_of(owner_home) == {}
+
+
+def test_restart_of_a_window_with_unknown_mark_never_gets_full(agy_bin, tmp_path):
+    """Окно с непонятной отметкой (отрицательный ID, не число) для ``window_person`` — «владелец», но полного доступа
+    ему не положено; окно владельца (без отметки или с его ID) — получает."""
+    from gas_pult import webapp
+    p = make_panel(tmp_path, [], {"agy_members": True, "agy_full": True})
+    p.cfg = type("C", (), {"owners": [1]})()
+    h = harness.HARNESSES["antigravity"]
+    for by in ("", "1"):
+        assert webapp.Panel.agent_kw(p, h, w={"id": "@9", "by": by})["full"]() is True, by
+    for by in ("-5", "abc", "99999999999"):
+        assert webapp.Panel.agent_kw(p, h, w={"id": "@9", "by": by})["full"] is False, by
+    assert webapp.Panel.agent_kw(p, h, w={"id": "@9", "by": "77"})["full"] is False         # участник
+
+
+def test_launch_started_before_switch_off_cannot_write_google_afterwards(tmp_path):
+    """Запуск окна успел решить «полный доступ включён», а выключение пришло, пока он ждал замок файла настроек agy:
+    под замком решение спрашивают заново — Google не записывается."""
+    agy = tmp_path / "agy"
+    cfg = agy / ".gemini" / "config"
+    cfg.mkdir(parents=True)
+    flag, res = {"on": True}, []
+    with store.locked(cfg / ".gas_pult_mcp.lock"):
+        t = threading.Thread(target=lambda: res.append(agy_journal.sync_mcp(None, agy, enabled=False,
+                                                                            full=lambda: flag["on"])))
+        t.start()
+        time.sleep(0.4)                                                      # запуск уже ждёт замок
+        flag["on"] = False
+    t.join(10)
+    assert res == [0] and not (cfg / "mcp_config.json").exists()
+    flag["on"] = True                                                        # и когда включено — переносит
+    assert agy_journal.sync_mcp(None, agy, enabled=False, full=lambda: flag["on"]) == len(GOOGLE) + len(PLAIN)
+
+
+def test_switching_off_again_repeats_the_cleanup_after_a_write_failure(agy_bin, tmp_path, owner_home, monkeypatch):
+    h = H(tmp_path)
+    route.agy_prefs_set(h, {"full": True, "ack": True})
+    harness.HARNESSES["antigravity"].launch(path=str(tmp_path), full=True)
+    assert "gmail" in config_of(owner_home)
+    real, calls = agy_journal.sync_mcp, []
+
+    def flaky(*a, **k):
+        calls.append(1)
+        if len(calls) == 1:
+            raise OSError("диск занят")
+        return real(*a, **k)
+
+    monkeypatch.setattr(route.agy_journal, "sync_mcp", flaky)
+    assert route.agy_prefs_set(h, {"full": False})["cleaned"] is False       # флажок снят, а Google ещё в настройках
+    assert h.state["agy_full"] is False and "gmail" in config_of(owner_home)
+    assert route.agy_prefs_set(h, {"full": False})["cleaned"] is True        # повтор той же команды — убирает
+    assert config_of(owner_home) == {} and len(calls) == 2
+    assert [e for e, _ in h.events] == ["agy_full", "agy_full"] and h.events[1][1]["on"] is False   # повтор — не запись
+
+
+def test_marker_is_written_first_so_a_failure_never_leaves_unlabeled_google(tmp_path, monkeypatch):
+    agy = tmp_path / "agy"
+    real, n = agy_journal.write_private, []
+
+    def third_fails(path, text, *a, **k):
+        n.append(Path(path).name)
+        if len(n) == 3:                                                       # метка → конфиг → точная метка
+            raise OSError("диск полон")
+        return real(path, text, *a, **k)
+
+    monkeypatch.setattr(agy_journal, "write_private", third_fails)
+    with pytest.raises(OSError):
+        agy_journal.sync_mcp(None, agy, enabled=False, full=True)
+    assert n == [".gas_pult_mcp_synced.json", "mcp_config.json", ".gas_pult_mcp_synced.json"]
+    monkeypatch.setattr(agy_journal, "write_private", real)
+    assert "gmail" in config_of(agy) and agy_journal.sync_mcp(None, agy, enabled=False) == 0
+    assert config_of(agy) == {}                                              # метка была — Google убран, а не «ручной»
+
+
+def test_service_account_keys_and_credential_files_are_secrets_too():
+    why = agy_journal.secret_why
+    assert why("sa", {"command": "x", "env": {"GOOGLE_APPLICATION_CREDENTIALS": "/tmp/service-account.json"}})
+    assert why("sa", {"command": "x", "args": ["--creds", "/srv/credentials.json"]})
+    assert why("sa", {"command": "x", "args": ["client_secret_123.json"]})
+    assert why("sa", {"command": "x", "env": {"SSL_KEY_FILE": "/etc/ssl/private/site"}})
+    assert why("ok", {"command": "x", "env": {"GOOGLE_API_KEY": "abc123", "TOKEN_TTL": "30"}}) is None
+    assert why("ok", {"command": "x", "args": ["--config", "package.json"]}) is None
+    assert why("drive", {"command": "x", "env": {"RCLONE_CONFIG": "/home/u/.config/rclone/rclone.conf"}}) is None
+
+
+def test_login_needs_a_key_looking_header_or_parameter_not_any():
+    why = agy_journal.login_why
+    url = "https://api.example.test/mcp"
+    assert why({"serverUrl": url, "headers": {"User-Agent": "x"}}, {})                   # обычный заголовок — не ключ
+    assert why({"serverUrl": url + "?lang=ru"}, {})
+    assert why({"serverUrl": url, "headers": {"Authorization": "Bearer k"}}, {}) is None
+    assert why({"serverUrl": url, "headers": {"X-API-Key": "k"}}, {}) is None
+    assert why({"serverUrl": url + "?api_key=k"}, {}) is None and why({"serverUrl": url + "?token=k"}, {}) is None
+
+
+def test_string_that_cannot_be_written_skips_the_server_not_the_window(agy_bin, tmp_path, owner_home):
+    servers = {**ALL, "weird": {"command": "x", "args": ["\ud800"]}}
+    (owner_home / ".claude.json").write_text(json.dumps({"mcpServers": servers}))
+    keep, skip = agy_journal.mcp_plan(None, full=True)
+    assert "weird" not in keep and "не читаются" in skip["weird"] and "gmail" in keep
+    harness.HARNESSES["antigravity"].launch(path=str(tmp_path), full=True)    # окно запускается
+    assert "gmail" in config_of(owner_home) and "weird" not in config_of(owner_home)
 
 
 # ---------- по-настоящему, через сервер: роли и журнал ----------
@@ -369,9 +483,10 @@ def test_card_has_switch_text_from_server_and_core_does_not_grow():
     js = (WEB / "web" / "js" / "agy.js").read_text(encoding="utf-8")
     assert 'id="agyFull"' in js and "d.full_confirm" in js and "d.full_label" in js
     assert '{ full: true, ack: true }' in js and '{ full: false }' in js          # включить — с подтверждением
-    assert "#agyFullYes" in js and "Оставить закрытым" in js and "Включить полный доступ" in js
+    assert "d.full_plan" in js and "#agyFullYes" in js and "Оставить закрытым" in js and "Включить полный доступ" in js
     assert "Диск, почта и календарь Google — никогда" in js                       # по умолчанию карточка как была
     assert "Открытые окна Antigravity перезапустите" in js                        # выключили — честно про открытые окна
+    assert 'meta.agents = (await api("/api/meta")).agents' in js                  # меню «Настройки» — свежая подпись
     core = (WEB / "web" / "index.html").read_text(encoding="utf-8")
     assert "agyFull" not in core and "full_confirm" not in core and len(core.encode()) < 770000
     settings = (WEB / "web" / "js" / "settings.js").read_text(encoding="utf-8")

@@ -503,14 +503,15 @@ class Antigravity(Harness):
                model: str = "", effort: str = "", mcp: bool = False, full: bool = False) -> str:
         """Команда окна. ``home`` — папка Claude участника (вход ``agy`` — рядом, ``HOME``); ``model`` / ``effort`` —
         выбор человека (``agy_journal.prefs``); ``mcp`` — перенести проверенные MCP без Google (по умолчанию нет);
-        ``full`` — «полный доступ» владельца (все его MCP, включая Google, без секретов): только для окна владельца,
-        у участника (``home`` задан) игнорируется. Доверие к папке — ``--settings`` на этот запуск, ``settings.json``
+        ``full`` — «полный доступ» владельца (все его MCP, включая Google, без секретов; можно функцией «включён ли
+        сейчас», её спросят под замком файла настроек): только для окна владельца, у участника (``home`` задан)
+        игнорируется. Доверие к папке — ``--settings`` на этот запуск, ``settings.json``
         человека не меняем."""
         b = self.binary()
         if not b:
             raise ValueError("Antigravity на сервере не установлен")
         ah = agy_journal.agy_home(home, create=True) if home else None
-        agy_journal.sync_mcp(home, ah, path, enabled=mcp, full=bool(full) and not home)
+        agy_journal.sync_mcp(home, ah, path, enabled=mcp, full=False if home else full)
         cmd = (f"env HOME={shlex.quote(str(ah))} " if ah else "") + shlex.quote(b)
         if m := agy_journal.valid_model(model):
             cmd += f" --model {shlex.quote(m)}"

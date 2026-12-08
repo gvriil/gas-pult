@@ -27,7 +27,8 @@ export async function card(alone) {
     ${d.full ? `<label class="chk" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="agyMcp" checked disabled><span>Передаются все ваши интеграции, включая Google (полный доступ включён). Ключи, пароли и серверы со входом через браузер — никогда</span></label>`
     : `<label class="chk" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="agyMcp"${d.prefs.mcp ? " checked" : ""}><span>Передавать Antigravity проверенные интеграции: ${esc((d.mcp_allowed || []).join(", "))} (Диск, почта и календарь Google — никогда)</span></label>`}` : ""}
     ${"members" in d ? `<label class="chk" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" id="agyMembers"${d.members ? " checked" : ""}><span>Открыть Antigravity участникам (у каждого свой вход Google). Файлы сервера им не изолированы — включайте, когда участникам можно доверять</span></label>` : ""}
-    ${d.full_confirm ? `<div class="field" id="agyFullBox" style="margin:12px 0 4px"><label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="agyFull"${d.full ? " checked" : ""}><span><b>${esc(d.full_label)}</b>: отдать Antigravity все мои интеграции, включая Диск, почту и календарь Google. Выключено по умолчанию; участникам Google закрыт всегда</span></label>
+    ${d.full_confirm ? `<div id="agyFullBox" style="margin:12px 0 4px"><label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin:8px 0"><input type="checkbox" id="agyFull"${d.full ? " checked" : ""}><span><b>${esc(d.full_label)}</b>: отдать Antigravity все мои интеграции, включая Диск, почту и календарь Google. Выключено по умолчанию; участникам Google закрыт всегда</span></label>
+      <p class="note" id="agyFullPlan">${d.full_plan ? `Агент получит ваши серверы MCP: ${esc(d.full_plan.keep.join(", ") || "нет подходящих")}.${Object.keys(d.full_plan.skip).length ? " Не передаётся: " + esc(Object.entries(d.full_plan.skip).map(([n, w]) => n + " (" + w + ")").join("; ")) + "." : ""} Серверы отдельных папок — при запуске окна в папке.` : ""}</p>
       <div class="result bad" id="agyFullAsk" role="alertdialog" aria-live="polite" hidden>${ic("warn")}<span>${esc(d.full_confirm)}</span></div>
       <div id="agyFullBtns" style="display:flex;gap:8px;margin:8px 0" hidden><button type="button" class="btn ghost" id="agyFullNo">Оставить закрытым</button><button type="button" class="btn" id="agyFullYes">Включить полный доступ</button></div>
       <p class="note">Пульт не передаёт агенту базу паролей и файлы ключей. Но сама программа работает под пользователем сервера и видит его файлы: от них пульт её не изолирует.</p></div>` : ""}</div>`;
@@ -38,6 +39,7 @@ export async function card(alone) {
         : r.cleaned === false ? "Выключено, но файл настроек agy не обновился — выключите ещё раз"
         : "Полный доступ выключен. Открытые окна Antigravity перезапустите: до этого они сохраняют доступ", 5500);
     } catch (er) { toast(er.message, 4500); }
+    try { meta.agents = (await api("/api/meta")).agents; } catch (e) { /* меню «Настройки» покажет прежнюю подпись до перезагрузки */ }
     card(alone);
   };
   box.onclick = (e) => {
