@@ -78,6 +78,7 @@ def test_item_honesty_and_cleaning(env):
     d = overview.build(env, {}, [], now=NOW)
     it = by_id(d)
     assert it["infra/mem"]["status"] == "ok" and it["infra/mem"]["history"] == [[NOW - 120, 60], [NOW - 60, 61]]
+    assert it["infra/mem"]["checked_at"] == NOW - 120                  # не позже, чем собран файл
     assert it["infra/disk"]["status"] == "bad"
     assert it["infra/disk"]["action"] == {"text": "Почистить", "url": ""}      # javascript: — не ссылка
     assert it["infra/gw"]["status"] == "unknown" and it["infra/gw"]["note"] == {"code": "no_time"}   # без времени

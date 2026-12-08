@@ -316,7 +316,7 @@ function spendBlock() {
   const est = td?.estimate ? " · " + t("sp.est") : "";
   return `<h3>${esc(t("b.spend"))}</h3><div class="ov-big"><div><b>${esc(td ? money(td.usd) : "—")}</b><span> ${esc(t("sp.today") + est)}</span></div>
       ${wk.updated ? `<div><b>${esc(money(wk.total))}</b><span> ${esc(t("sp.week"))}</span></div>` : ""}</div>${cols}
-    <p class="m">${esc(t("sp.src", { at: wk.updated ? exact(wk.updated) : "—" }) + (wk.updated && wk.missing ? " " + t("sp.missing", { n: wk.missing }) : ""))}</p>
+    <p class="m">${esc(t("sp.src") + (wk.updated ? " " + t("sp.src.week", { at: exact(wk.updated) }) + (wk.missing ? " " + t("sp.missing", { n: wk.missing }) : "") : ""))}</p>
     <h3 style="margin-top:10px">${esc(t("sp.limits"))}</h3>${meters()}
     <button class="more" type="button" data-a="spend">${esc(t("btn.spend"))}</button>`;
 }

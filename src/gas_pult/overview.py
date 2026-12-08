@@ -220,6 +220,8 @@ def read_status(p: Path, now: float) -> dict:
         for x in (s.get("items") if isinstance(s.get("items"), list) else [])[: MAX["items"]]:
             if (it := item(x, now)) and it["id"] not in seen:
                 seen.add(it["id"])
+                if gen is not None and it["checked_at"] and it["checked_at"] > gen:
+                    it["checked_at"] = gen                 # проверено не позже, чем собран файл
                 items.append(outdated(it, age) if stale else it)
         if sid and items:
             out["sections"].append({"id": sid, "title": text(s.get("title"), CUT["title"]) or sid, "items": items})
