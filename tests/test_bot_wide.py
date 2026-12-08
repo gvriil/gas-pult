@@ -648,6 +648,22 @@ def test_get_me_retries_network_errors_at_start(p, monkeypatch):
     assert calls == ["getMe"] * 3 and waits == [2, 5]
 
 
+def test_get_me_retries_broken_body(p, monkeypatch):
+    """Обрыв посреди ответа: IncompleteRead (не OSError) и обрезанный JSON — тоже повтор (ревью Codex 08.12)."""
+    import http.client
+    import json as _json
+    errs = [http.client.IncompleteRead(b"{"), _json.JSONDecodeError("x", "{", 1)]
+
+    def api(method, **kw):
+        if errs:
+            raise errs.pop(0)
+        return {"username": "b"}
+    p.api = api
+    waits = []
+    monkeypatch.setattr(bot.time, "sleep", waits.append)
+    assert p.get_me() == {"username": "b"} and waits == [2, 5]
+
+
 def test_get_me_gives_up_after_retries_and_skips_telegram_errors(p, monkeypatch):
     import urllib.error
     waits = []

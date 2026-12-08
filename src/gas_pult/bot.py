@@ -20,6 +20,7 @@ from __future__ import annotations
 import fcntl  # noqa: F401 — bot.fcntl: в botparts/windows.py, имя живо
 import hashlib  # noqa: F401 — bot.hashlib: отпечаток меню в botparts/monitor.py, имя живо
 import html  # noqa: F401 — bot.html: в botparts/screens.py, имя живо
+import http.client
 import json  # noqa: F401 — bot.json: в botparts/windows.py, имя живо
 import os
 import re
@@ -578,7 +579,8 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         for wait in (*self.START_RETRIES, None):
             try:
                 return self.api("getMe")
-            except OSError as e:                         # URLError, ConnectionResetError, TimeoutError — сеть
+            # сеть (URLError, обрыв, таймаут) и обрыв посреди ответа (IncompleteRead, обрезанный JSON) — повтор
+            except (OSError, http.client.HTTPException, ValueError) as e:
                 if wait is None:
                     raise
                 print(f"gas-pult: Telegram недоступен при запуске ({e}) — повтор через {wait} с", flush=True)
