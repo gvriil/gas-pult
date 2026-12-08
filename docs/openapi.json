@@ -177,7 +177,7 @@
   },
   "/api/agy/prefs": {
    "post": {
-    "summary": "Antigravity: модель, усилие и перенос MCP без Google для новых окон вошедшего",
+    "summary": "Antigravity: модель, усилие, перенос MCP без Google; владелец — открыть агента участникам",
     "tags": [
      "Прочее"
     ],
@@ -199,7 +199,8 @@
         "properties": {
          "model": {},
          "effort": {},
-         "mcp": {}
+         "mcp": {},
+         "members": {}
         }
        }
       }

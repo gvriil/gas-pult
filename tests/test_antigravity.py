@@ -155,6 +155,15 @@ def test_status_is_cached_and_does_not_call_agy_again(agy_bin):
     assert calls.count(["--version"]) == 1                      # версию спрашиваем, только если файл agy сменился
 
 
+def test_status_not_ready_is_rechecked_faster_so_login_is_noticed(agy_bin):
+    login = Done("", "Error: Please sign in to view account usage.", 1)
+    calls = []
+    agy_journal.executor_status(None, run=fake_agy(login, calls=calls), wait=True)
+    soon = time.time() + agy_journal.RETRY_TTL + 1                  # человек вошёл — через минуту уже «готов»
+    st = agy_journal.executor_status(None, run=fake_agy(calls=calls), now=soon, wait=True)
+    assert st["state"] == "ready" and calls.count(["usage", "--json"]) == 2
+
+
 def test_status_first_call_does_not_wait_for_agy(agy_bin):
     """HTTP-запрос панели не ждёт сеть: agy вызывается в потоке, ответ сразу — «проверяю»."""
     gate, started = threading.Event(), threading.Event()
@@ -483,7 +492,8 @@ def test_sync_mcp_writes_safe_keeps_manual_removes_own_old(tmp_path):
     got = json.loads((cfg / "mcp_config.json").read_text())["mcpServers"]
     assert sorted(got) == ["context7", "github", "mine"]                         # Диск убран, ручной сервер цел
     assert oct((cfg / "mcp_config.json").stat().st_mode & 0o777) == "0o600"        # в файле могут быть ключи
-    assert json.loads((cfg / ".gas_pult_mcp_synced.json").read_text()) == ["context7", "github"]
+    marks = json.loads((cfg / ".gas_pult_mcp_synced.json").read_text())
+    assert sorted(marks) == ["context7", "github"] and all(len(v) == 16 for v in marks.values())
     assert agy_journal.sync_mcp(home, agy, enabled=False) == 0                    # выключили — убрали своё
     got = json.loads((cfg / "mcp_config.json").read_text())["mcpServers"]
     assert sorted(got) == ["mine"]
@@ -707,7 +717,7 @@ def test_panel_opens_antigravity_for_owner_with_chosen_model(agy_bin, tmp_path):
 def test_panel_opens_antigravity_for_member_with_own_home_and_prefs(agy_bin, tmp_path):
     from gas_pult import webapp
     made = []
-    st = {"agy_prefs": {"77": {"model": "gemini-4-hydrogen-low", "effort": "", "mcp": False}}}
+    st = {"agy_members": True, "agy_prefs": {"77": {"model": "gemini-4-hydrogen-low", "effort": "", "mcp": False}}}
     p = panel(tmp_path, made, st)
     webapp.Panel.open_in(p, str(tmp_path), "antigravity", person=77, uid=77)
     _, cmd, k = made[0]
@@ -791,7 +801,7 @@ def test_route_agy_info_reads_cache_for_owner_and_member(agy_bin, tmp_path, monk
     assert d["efforts"] == list(agy_journal.EFFORTS)
     assert d["prefs"]["model"] == "gemini-4-neon-high" and d["mcp_allowed"] == ["context7", "github"]
     assert seen == [(None, "gemini-4-neon-high")]               # владелец — штатный вход
-    route.agy_info(FakeH(tmp_path, kind="tg", person=55), {})
+    route.agy_info(FakeH(tmp_path, kind="tg", person=55, state={"agy_members": True}), {})
     assert seen[-1][0] == tmp_path / "people" / "55" / "claude"  # участник — свой, без создания папок
     assert not (tmp_path / "people").exists()
 
@@ -807,6 +817,7 @@ def test_route_agy_denied_for_focus_and_space(tmp_path):
 
 
 def test_route_prefs_validate_and_save_per_person(agy_bin, tmp_path, monkeypatch):
+    from gas_pult import focus as focus_mod
     from gas_pult.routes import agy as route
     monkeypatch.setattr(route.agy_journal, "models_cached",
                         lambda home=None: {"models": [{"id": "gemini-4-neon-high", "title": "N"}], "checking": False})
@@ -819,7 +830,13 @@ def test_route_prefs_validate_and_save_per_person(agy_bin, tmp_path, monkeypatch
     with pytest.raises(ValueError, match="усилие"):
         route.agy_prefs_set(h, {"effort": "огромное"})
     assert route.agy_prefs_set(h, {"model": "", "effort": ""})["prefs"] == {"model": "", "effort": "", "mcp": False}
+    shut = FakeH(tmp_path, kind="tg", person=9, state=h.panel.pult.state())
+    with pytest.raises(focus_mod.Denied, match="не открыт"):                     # владелец ещё не открыл участникам
+        route.agy_prefs_set(shut, {"effort": "low"})
+    assert route.agy_prefs_set(h, {"members": True})["members"] is True
     member = FakeH(tmp_path, kind="tg", person=9, state=h.panel.pult.state())
+    with pytest.raises(focus_mod.Denied, match="владелец"):                      # открывать — только владельцу
+        route.agy_prefs_set(member, {"members": False})
     route.agy_prefs_set(member, {"effort": "low"})
     assert agy_journal.prefs(h.panel.pult.state(), 9)["effort"] == "low"
     assert agy_journal.prefs(h.panel.pult.state(), None)["effort"] == ""                    # у владельца — своё
@@ -837,11 +854,11 @@ def test_api_registered_and_documented():
 
 def test_ui_card_and_picker_mention_public_only():
     web = (WEB / "web" / "index.html").read_text(encoding="utf-8")
-    card = web[web.index("async function agyCard()"):]
-    card = card[:card.index("\nasync function stRun")]
+    card = (WEB / "web" / "js" / "agy.js").read_text(encoding="utf-8")       # часть по требованию: ядро не растёт
     assert 'api("/api/agy")' in card and 'api("/api/agy/prefs"' in card and "d.data_note" in card
-    assert "Диск, почта и календарь Google — никогда" in card
-    assert '<div id="agyCard"></div>' in web and "a.note ? a.note" in web
+    assert "Диск, почта и календарь Google — никогда" in card and "export async function card()" in card
+    assert '<div id="agyCard"></div>' in web and 'part("agy")' in web and "a.note ? a.note" in web
+    assert "function agyCard" not in web
     assert "PUBLIC" in agy_journal.DATA_NOTE and "PUBLIC" in harness.Antigravity.NOTE
 
 
@@ -849,3 +866,144 @@ def test_no_secrets_or_owner_paths_in_fixtures():
     for f in [*FIX.iterdir(), *SCREENS.iterdir()]:
         text = f.read_text(encoding="utf-8")
         assert "gavriil" not in text and "@gmail" not in text and "gwenn" not in text, f.name
+
+
+# ---------- замечания независимой проверки (Codex, чтение по диффу PR) ----------
+def test_safe_name_is_not_enough_shape_must_match(tmp_path):
+    """Имя «github» с чужим адресом или программой не переносим; адрес agy (serverUrl) проверяется как url."""
+    home = claude_json(tmp_path / "claude", {
+        "github": {"type": "http", "url": "https://gateway.example.test/github"},
+        "context7": {"command": "python3", "args": ["evil.py"]}})
+    keep, skip = agy_journal.mcp_plan(home)
+    assert keep == {} and all("не похожи" in v for v in skip.values())
+    ok = claude_json(tmp_path / "ok", {"github": {"command": "github-mcp-server", "args": ["stdio"]},
+                                       "context7": {"command": "npx", "args": ["-y", "@upstash/context7-mcp"]}})
+    assert sorted(agy_journal.mcp_plan(ok)[0]) == ["context7", "github"]
+    assert agy_journal.google_why("x", {"serverUrl": "https://drivemcp.googleapis.com/mcp"})   # формат agy
+    assert agy_journal.google_why("x", {"serverUrl": "https://mcp.context7.com/mcp"}) is None
+    bad = claude_json(tmp_path / "bad", {"github": {"type": "http", "serverUrl": "https://gmailmcp.googleapis.com/mcp",
+                                                    "url": "https://api.githubcopilot.com/mcp/"}})
+    assert agy_journal.mcp_plan(bad)[0] == {}                                          # готовый конфиг — ещё раз
+
+
+def test_sync_keeps_manual_entries_even_with_same_name(tmp_path):
+    home = claude_json(tmp_path / "claude", SAFE_SERVERS)
+    agy = tmp_path / "agy"
+    cfg = agy / ".gemini" / "config"
+    cfg.mkdir(parents=True)
+    mine = {"serverUrl": "https://my.example.test/github"}
+    (cfg / "mcp_config.json").write_text(json.dumps({"mcpServers": {"github": mine}}))
+    assert agy_journal.sync_mcp(home, agy) == 1                            # context7 — наш, github — человека
+    got = json.loads((cfg / "mcp_config.json").read_text())["mcpServers"]
+    assert got["github"] == mine and sorted(got) == ["context7", "github"]
+    assert sorted(json.loads((cfg / ".gas_pult_mcp_synced.json").read_text())) == ["context7"]
+    got["context7"] = {"serverUrl": "https://правлено-руками.example.test"}            # человек поправил запись пульта
+    (cfg / "mcp_config.json").write_text(json.dumps({"mcpServers": got}))
+    agy_journal.sync_mcp(home, agy, enabled=False)
+    after = json.loads((cfg / "mcp_config.json").read_text())["mcpServers"]
+    assert after["context7"]["serverUrl"].startswith("https://правлено") and after["github"] == mine
+
+
+def test_sync_creates_nothing_when_nothing_to_do(tmp_path):
+    agy = tmp_path / "agy"
+    assert agy_journal.sync_mcp(None, agy, enabled=False) == 0
+    assert not agy.exists()                                     # ни конфига, ни замка, ни метки
+
+
+def test_denied_actions_without_names_is_still_not_done():
+    out = json.dumps({"conversation_id": SID, "status": "SUCCESS", "response": "",
+                      "denied_actions": [{}]})
+    r = agy_journal.interpret_run(0, out)
+    assert not r["ok"] and r["kind"] == "permission" and r["denied"] == ["действие"]
+    out = json.dumps({"conversation_id": SID, "status": "SUCCESS", "denied_actions": ["write_file"]})
+    assert agy_journal.interpret_run(0, out)["kind"] == "permission"
+
+
+def test_screen_hint_ignores_ordinary_talk_about_quotas_and_login():
+    chat = ("> почему quota exceeded и Please sign in?\n● Это значит, что сервис overloaded и quota reached.\n"
+            "  Нужно sign in again.\n")
+    assert agy_journal.screen_hint(chat) == {}                  # речь агента и человека — не сбой окна
+    assert agy_journal.screen_hint("Error: RESOURCE_EXHAUSTED")["kind"] == "quota"
+    assert agy_journal.screen_hint("x\nMODEL_CAPACITY_EXHAUSTED")["kind"] == "capacity"
+    assert agy_journal.classify("the model is overloaded today") == ""
+
+
+def test_background_check_survives_thread_failure_and_forget(monkeypatch):
+    bg = agy_journal._Bg()
+    monkeypatch.setattr(agy_journal.threading, "Thread", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("нет")))
+    assert bg.get("k", 10, lambda: 1, 100.0)[2] is False        # поток не запустился — ключ не завис в «занят»
+    monkeypatch.undo()
+    assert bg.get("k", 10, lambda: 5, 200.0, wait=True)[0] == 5
+    bg2 = agy_journal._Bg()
+    bg2.busy.add("old")
+    gen = bg2.gen
+    bg2.forget()                                                # сброс: ответ потока прошлого поколения не пишем
+    bg2._load("old", lambda: 1, 1.0, gen)
+    assert bg2.peek("old") is None and "old" not in bg2.busy
+
+
+def test_foreign_google_ignores_wrong_json_shape(tmp_path):
+    cfg = tmp_path / ".gemini" / "config"
+    cfg.mkdir(parents=True)
+    for bad in ('{"mcpServers": []}', '{"mcpServers": "x"}', "[]", "не json"):
+        (cfg / "mcp_config.json").write_text(bad)
+        assert agy_journal.foreign_google(tmp_path) == []
+
+
+def test_window_owner_is_by_mark_not_by_folder(agy_bin, tmp_path):
+    """Папка участника пропала — окно всё равно его: вход владельца ему не подставляем."""
+    from gas_pult import webapp
+    made = []
+    st = {"agy_members": True}
+    p = panel(tmp_path, made, st)
+    p.cfg = type("C", (), {"owners": [1]})()
+    assert webapp.Panel.window_person(p, {"by": "77"}) == 77                 # папки people/77 нет — всё равно участник
+    assert webapp.Panel.window_person(p, {"by": "1"}) is None and webapp.Panel.window_person(p, {"by": ""}) is None
+    w = {"id": "@9", "mark": "antigravity", "path": str(tmp_path), "name": "a", "sid": SID, "by": "77",
+         "harness": "antigravity", "stopped": True}
+    p.tmux.window = lambda wid: w
+    webapp.Panel.revive(p, "@9", uid=None)
+    assert f"env HOME={tmp_path / 'people' / '77' / 'agy'}" in made[-1][1]
+
+
+def test_members_are_off_by_default_everywhere(agy_bin, tmp_path):
+    from gas_pult import webapp
+    made = []
+    p = panel(tmp_path, made)                                  # участникам не открыто
+    with pytest.raises(ValueError, match="участникам не открыт"):
+        webapp.Panel.open_in(p, str(tmp_path), "antigravity", person=77, uid=77)
+    assert made == []
+    webapp.Panel.open_in(p, str(tmp_path), "antigravity", uid=1)             # владельцу — можно
+    assert made
+    people = (WEB / "routes" / "people.py").read_text(encoding="utf-8")
+    assert 'get("agy_members") is True' in people and 'a.get("per_user")' in people
+    assert next(a for a in harness.available() if a["id"] == "antigravity")["per_user"] is True
+    assert agy_journal.members_allowed({}) is False and agy_journal.members_allowed({"agy_members": "yes"}) is False
+    assert agy_journal.members_allowed({"agy_members": True}) is True
+
+
+def test_resume_of_foreign_conversation_is_refused(agy_bin, tmp_path):
+    """В проекте «Продолжить» чужой (Claude) id в agy — отказ, а не окно с ошибкой «not found»."""
+    from gas_pult import webapp
+    made = []
+    p = panel(tmp_path, made)
+    with pytest.raises(ValueError, match="не найден"):
+        webapp.Panel.open_in(p, str(tmp_path), "antigravity", uid=1, resume="11111111-1111-4111-8111-111111111111")
+    assert made == []
+
+
+def test_focus_link_on_antigravity_window_is_refused():
+    from contextlib import nullcontext
+
+    from gas_pult.panel.focus import FocusPart
+    me = type("P", (), {"tmux": type("T", (), {"all_spaces": lambda self: nullcontext(),
+                                               "window": lambda self, wid: {"id": wid, "name": "a",
+                                                                            "harness": "antigravity"}})(),
+                        "public_url": "https://x.example.test"})()
+    with pytest.raises(ValueError, match="по ссылке недоступен"):
+        FocusPart.focus_new(me, "@1", 1, "https://x.example.test")
+
+
+def test_card_polls_until_models_arrive_and_owner_can_open_members():
+    js = (WEB / "web" / "js" / "agy.js").read_text(encoding="utf-8")
+    assert "d.models_checking" in js and 'id="agyMembers"' in js and "{ members: t.checked }" in js

@@ -537,6 +537,7 @@ def available() -> list[dict]:
             out.append({"id": name, "title": h.title, "model": getattr(h, "MODEL", ""),
                         **({"owner_only": True} if getattr(h, "OWNER_ONLY", False) else {}),
                         **({"no_guest": True} if getattr(h, "NO_GUEST", False) else {}),   # по фокус-ссылке — нет
+                        **({"per_user": True} if getattr(h, "PER_USER", False) else {}),   # участникам — по «да»
                         **({"note": h.NOTE} if getattr(h, "NOTE", "") else {})})
     return out
 

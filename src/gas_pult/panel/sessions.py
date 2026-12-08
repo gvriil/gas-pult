@@ -576,6 +576,8 @@ class SessionsPart:
                 raise ValueError(f"{h.title} — только у владельца пульта")
             sid = (pi_journal.valid_sid(resume) or str(uuid.uuid4())) if profile == "pi" else resume   # у OC/Hermes id
             kw = self.agent_kw(h, person)                       # Antigravity: свой вход, модель, усилие (agy_journal)
+            if resume and kw and not h.journal(path, kw.get("home"), resume):
+                raise ValueError(f"разговор {h.title} не найден — продолжить можно только его собственные чаты")
             cmd = h.launch(sid, resume=bool(resume), path=path, **kw)       # + автопамять проекта папки
             wid = self.tmux.new_window(self.free_wname(base), path, cmd,
                                        mark=profile, by=str(person) if kw.get("home") else "", sid=sid)
@@ -610,8 +612,11 @@ class SessionsPart:
         return {"id": wid, "sid": sid}
 
     def window_person(self, w: dict):
-        """Чьё окно: Telegram ID участника (у него своя папка входа) или None — владелец."""
-        return w.get("by") if self.pult.home_of(w) else None
+        """Чьё окно: Telegram ID участника (своя папка входа) или None — владелец. По отметке окна, а не по папке:
+        папка пропала — окно всё равно его, вход Antigravity владельца ему не подставляем."""
+        by = str(w.get("by") or "")
+        owners = {int(x) for x in getattr(getattr(self, "cfg", None), "owners", None) or []}
+        return int(by) if by.isdigit() and int(by) not in owners and int(by) > 0 else None
 
     def agent_kw(self, h, person=None, w: dict | None = None) -> dict:
         """Параметры запуска агента со своим входом у каждого человека (``PER_USER``: Antigravity) — папка входа,
@@ -621,6 +626,8 @@ class SessionsPart:
             return {}
         if w is not None:
             person = self.window_person(w)
+        if person is not None and not agy_journal.members_allowed(self.pult.state()):
+            raise ValueError(f"{h.title} участникам не открыт: владелец включает его в «Поставщики» → Antigravity")
         p = agy_journal.prefs(self.pult.state(), person)
         return {"home": self.pult.claude_dir(person) if person is not None else None, "model": p["model"],
                 "effort": p["effort"], "mcp": p["mcp"]}

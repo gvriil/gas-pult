@@ -473,7 +473,7 @@ DESCR: dict[str, str | tuple[str, str, str]] = {
     "/api/codex": "«Поставщики» → «OpenAI (Codex)»: установлен ли, вход по подписке, модели и убранные",
     "/api/codex/model": "Убрать или вернуть модель Codex — только флаг",
     "/api/agy": "«Antigravity»: установлен ли, вход, квота, версия, модели и настройки вошедшего (из кэша)",
-    "/api/agy/prefs": "Antigravity: модель, усилие и перенос MCP без Google для новых окон вошедшего",
+    "/api/agy/prefs": "Antigravity: модель, усилие, перенос MCP без Google; владелец — открыть агента участникам",
     "/api/shell/open": "«Терминал» рядом с «Ubuntu»: окно ubuntu-shell",
     "/api/shell/list": "Вкладки терминала: окна ubuntu-shell*, занята ли, скрыта ли",
     "/api/shell/new": "Новая вкладка терминала — своё окно tmux",

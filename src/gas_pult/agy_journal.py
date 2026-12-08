@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -38,6 +39,7 @@ import time
 import urllib.parse
 from pathlib import Path
 
+from gas_pult import store
 from gas_pult.config import write_private
 from gas_pult.focus import guest_unmark
 
@@ -55,12 +57,18 @@ DATA_CLASS = "PUBLIC"
 DATA_NOTE = ("Только открытые данные (PUBLIC): Google читает запросы и ответы и использует их для улучшения моделей. "
              "Диск, почту, календарь Google, секреты и данные клиентов этому агенту не давайте.")
 STATUS_TTL = 600.0       # с: статус входа и квоты — не чаще раза в 10 минут на учётку
+RETRY_TTL = 60.0         # с: пока не «готов» (нужен вход, ошибка) — чаще: человек как раз входит в аккаунт
 MODELS_TTL = 3600.0      # с: список моделей меняется редко
 MIN_GAP = 30.0           # с: после попытки (даже неудачной) новую не начинаем
 
 # MCP: только проверенные серверы без Google (08.12: context7 и GitHub вызваны из agy, ответ получен). Остальное —
 # не переносим: Linear/Notion идут через OAuth (в headless не войдут), Google — запрещён правилом владельца.
 ALLOWED_MCP = ("context7", "github")
+# Имя — не доказательство: сервер «github» с адресом шлюза или чужой командой не переносим. У каждого проверенного
+# сервера — свои настоящие адреса (домен) и признаки команды (stdio).
+SAFE_SHAPE = {"context7": {"hosts": ("context7.com",), "commands": ("context7",)},
+              "github": {"hosts": ("githubcopilot.com", "github.com"),
+                         "commands": ("github-mcp-server", "server-github")}}
 # Слова в имени сервера, которые никогда не переносим (сверх ``google_guard.google_reason``): Диск, почта, календарь…
 GOOGLE_WORDS = frozenset({"google", "gdrive", "drive", "gmail", "mail", "email", "calendar", "gcal", "cal", "caldav",
                           "docs", "gdocs", "sheets", "gsheets", "slides", "gslides", "youtube", "rclone",
@@ -136,13 +144,18 @@ _RX = {
                         r"UNAUTHENTICATED|Waiting for authentication", re.I),
     "region": re.compile(r"not available in your location|not eligible|unsupported (?:country|region)", re.I),
     "quota": re.compile(r"individual quota|quota (?:reached|exceeded|exhausted)|out of quota|RESOURCE_EXHAUSTED", re.I),
-    "capacity": re.compile(r"MODEL_CAPACITY_EXHAUSTED|at capacity|capacity exhausted|overloaded", re.I),
+    "capacity": re.compile(r"MODEL_CAPACITY_EXHAUSTED", re.I),
     "permission": re.compile(r"permission check failed|user denied permission|auto-denied|"
                              r"requires? the \"?\w+\"? permission", re.I),
     "timeout": re.compile(r"print_timeout|print timeout|DEADLINE_EXCEEDED", re.I),
 }
 # Порядок важен: вход и регион — раньше квоты (в тексте «quota» бывает рядом с «project»).
 ORDER = ("login", "region", "quota", "capacity", "permission", "timeout")
+# Экран окна — обычная речь агента и человека («quota exceeded» в ответе — не сбой): только дословные служебные строки.
+_SCREEN = {"login": re.compile(r"Authentication required\. Please visit|Waiting for authentication"),
+           "region": re.compile(r"not available in your location|not eligible for"),
+           "quota": re.compile(r"individual quota reached|\bRESOURCE_EXHAUSTED\b"),
+           "capacity": re.compile(r"\bMODEL_CAPACITY_EXHAUSTED\b")}
 
 # Что показать человеку: (строка по-русски, что делать). Без «ошибки движка» — человеческим языком.
 ISSUES = {
@@ -211,10 +224,11 @@ def interpret_run(code: int, stdout: str = "", stderr: str = "") -> dict:
     Главное: **код 0 и status SUCCESS при непустом ``denied_actions`` — не «готово»**: Antigravity без разрешения молча
     отклоняет правки и команды (``-p`` не может спросить) — пульт показывает «нужно разрешение»."""
     r = parse_result(stdout)
-    denied = [ACTION_RU.get(str(d.get("action")), str(d.get("display_name") or d.get("action") or ""))
-              for d in (r.get("denied_actions") or []) if isinstance(d, dict)]
+    raw = r.get("denied_actions") if isinstance(r.get("denied_actions"), list) else []
+    denied = [ACTION_RU.get(str(d.get("action")), str(d.get("display_name") or d.get("action") or "действие"))
+              if isinstance(d, dict) else "действие" for d in raw]
     base = {"response": str(r.get("response") or ""), "conversation_id": str(r.get("conversation_id") or ""),
-            "denied": [d for d in denied if d], "structured": r.get("structured_output")}
+            "denied": denied, "structured": r.get("structured_output")}
     blob = "\n".join(str(x) for x in (r.get("error"), r.get("finished_reason"), stderr) if x)
     if code == 3 or r.get("finished_reason") == "print_timeout":
         kind = "timeout"
@@ -237,8 +251,9 @@ def interpret_run(code: int, stdout: str = "", stderr: str = "") -> dict:
 def screen_hint(text: str) -> dict:
     """Экран окна ``agy`` (TUI) → проблема вроде «нужен вход» или «квота» (``issue``), иначе ``{}``. Диалог разрешения
     («Requesting permission for:») здесь не ловим: его показывает общий диалог панели (``humanize.DIALOG``)."""
-    kind = classify("\n".join(str(text or "").splitlines()[-25:]))
-    return issue(kind) if kind in ("login", "region", "quota", "capacity") else {}
+    tail = "\n".join(str(text or "").splitlines()[-25:])
+    kind = next((k for k, rx in _SCREEN.items() if rx.search(tail)), "")
+    return issue(kind) if kind else {}
 
 
 # ---------- журнал ----------
@@ -565,11 +580,13 @@ class _Bg:
         self.val: dict = {}
         self.tried: dict = {}
         self.busy: set = set()
+        self.gen = 0                     # растёт при forget(): ответ потока прошлого поколения не записываем
 
     def get(self, key, ttl: float, load, now: float | None = None, wait: bool = False):
         """(значение или None, момент проверки или 0.0, идёт ли проверка). ``wait`` — дождаться (тесты, CLI)."""
         now = time.time() if now is None else now
         with self.lock:
+            gen = self.gen
             hit = self.val.get(key)
             stale = not hit or now - hit[0] >= ttl
             go = stale and key not in self.busy and (wait or now - self.tried.get(key, 0.0) >= MIN_GAP)
@@ -578,27 +595,40 @@ class _Bg:
                 self.tried[key] = now
         if go:
             if wait:
-                self._load(key, load, now)
+                self._load(key, load, now, gen)
             else:
-                threading.Thread(target=self._load, args=(key, load, now), daemon=True, name="agy-check").start()
+                try:
+                    threading.Thread(target=self._load, args=(key, load, now, gen), daemon=True,
+                                     name="agy-check").start()
+                except RuntimeError:                      # поток не запустился — не оставляем ключ «занятым»
+                    with self.lock:
+                        self.busy.discard(key)
         with self.lock:
             hit = self.val.get(key)
             return (hit[1] if hit else None), (hit[0] if hit else 0.0), key in self.busy
 
-    def _load(self, key, load, now: float):
+    def _load(self, key, load, now: float, gen: int = 0):
         try:
             value = load()
         except Exception:                      # проверка не удалась — оставляем прежнее значение, попробуем позже
             value = None
         with self.lock:
             self.busy.discard(key)
-            if value is not None:
+            if value is not None and gen == self.gen:
                 self.val[key] = (now, value)
+
+    def peek(self, key):
+        """Последнее значение без проверки (или None)."""
+        with self.lock:
+            hit = self.val.get(key)
+            return hit[1] if hit else None
 
     def forget(self):
         with self.lock:
+            self.gen += 1
             self.val.clear()
             self.tried.clear()
+            self.busy.clear()
 
 
 _bg = _Bg()
@@ -768,7 +798,9 @@ def foreign_google(home: Path | None = None) -> list[str]:
     except (OSError, ValueError):
         return []
     srv = d.get("mcpServers") if isinstance(d, dict) else None
-    return sorted(n for n, c in (srv or {}).items() if google_why(n, c if isinstance(c, dict) else {}))
+    if not isinstance(srv, dict):
+        return []
+    return sorted(n for n, c in srv.items() if google_why(str(n), c if isinstance(c, dict) else {}))
 
 
 def _pair(kind: str) -> dict:
@@ -780,9 +812,10 @@ def executor_status(home: Path | None = None, binary: str | None = None, model: 
                     run=None, wait: bool = False) -> dict:
     """Состояние исполнителя Antigravity для реестра исполнителей и карточки «Antigravity» — **из кэша**, без ожидания.
 
-    Не ходит в сеть внутри HTTP-запроса: первый вызов (и вызов после ``STATUS_TTL`` = 10 мин) запускает проверку в
-    потоке и сразу отдаёт последнее известное (``checking: True``, ``checked_at: 0`` — ещё не проверяли). Установлен ли
-    ``agy`` — по файлу, без запуска. ``wait=True`` — дождаться проверки (тесты); ``run`` — подмена ``subprocess.run``.
+    Не ходит в сеть внутри HTTP-запроса: первый вызов (и вызов после ``STATUS_TTL`` = 10 мин; пока не «готов» —
+    ``RETRY_TTL`` = 1 мин) запускает проверку в потоке и сразу отдаёт последнее известное (``checking: True``,
+    ``checked_at: 0`` — ещё не проверяли). Установлен ли ``agy`` — по файлу, без запуска. ``wait=True`` — дождаться
+    проверки (тесты); ``run`` — подмена ``subprocess.run``.
 
     Поля: ``installed``, ``version``, ``state`` (``ready`` · ``login`` — нужен вход · ``quota`` — кончилась ·
     ``region`` · ``not_installed`` · ``unknown`` — ещё не проверено), ``login`` (True/False/None), ``line`` и
@@ -800,7 +833,9 @@ def executor_status(home: Path | None = None, binary: str | None = None, model: 
         return {**base, "state": "not_installed", "line": "Antigravity не установлен на сервере",
                 "action": "Попросите владельца пульта установить agy (antigravity.google/cli)."}
     key = ("status", b, str(agy_home(home) or ""))
-    val, at, busy = _bg.get(key, STATUS_TTL, lambda: _load_status(b, home, run), now, wait)
+    last = _bg.peek(key)
+    ttl = STATUS_TTL if last and last.get("state") == "ok" else RETRY_TTL
+    val, at, busy = _bg.get(key, ttl, lambda: _load_status(b, home, run), now, wait)
     warn = [f"В Antigravity подключён Google-сервер «{n}»: его данные уйдут Google. Отключите: agy mcp disable {n}"
             for n in foreign_google(home)]
     if val is None:
@@ -870,11 +905,20 @@ def set_prefs(state: dict | None, person, model=None, effort=None, mcp=None) -> 
     return allp
 
 
+def members_allowed(state: dict | None) -> bool:
+    """Открыл ли владелец Antigravity участникам. По умолчанию нет: ``agy`` работает под пользователем сервера и видит
+    его файлы (изоляции нет — ``--sandbox`` её не даёт, проверено 08.12). Включать, когда участникам можно доверять."""
+    return (state or {}).get("agy_members") is True
+
+
 # ---------- интеграции MCP: только без Google ----------
 def google_why(name: str, cfg: dict, roots=()) -> str | None:
     """Почему сервер нельзя отдавать Antigravity (Google): правила ``google_guard`` плюс слова «drive», «mail»,
     «calendar», «docs», «sheets»… в имени. Нет причины — None."""
     from gas_pult import google_guard
+    cfg = cfg if isinstance(cfg, dict) else {}
+    if cfg.get("serverUrl") and not cfg.get("url"):             # в формате agy адрес — serverUrl: смотрим и его
+        cfg = {**cfg, "url": cfg["serverUrl"]}
     if why := google_guard.google_reason(name, cfg, roots):
         return why
     words = set(re.split(r"[^a-z0-9]+", str(name or "").lower()))
@@ -905,6 +949,19 @@ def _to_agy_mcp(cfg: dict) -> dict | None:
     return None
 
 
+def _shape_ok(name: str, cfg: dict) -> bool:
+    """Сервер тот, за кого себя выдаёт: адрес — на домене проверенного сервера или команда — его программа."""
+    want = SAFE_SHAPE.get(name)
+    if not want or not isinstance(cfg, dict):
+        return False
+    url = str(cfg.get("url") or cfg.get("serverUrl") or "")
+    host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    if host:
+        return any(host == h or host.endswith("." + h) for h in want["hosts"])
+    words = " ".join([str(cfg.get("command") or ""), *map(str, cfg.get("args") or [])]).lower()
+    return bool(words.strip()) and any(c in words for c in want["commands"])
+
+
 def mcp_plan(claude_home: Path | None, path: str = "", allow=ALLOWED_MCP) -> tuple[dict, dict]:
     """(что переносим в agy ``{имя: конфиг}``, что пропускаем ``{имя: причина}``). Переносим только серверы из списка
     ``allow`` и только если они не Google (``google_why``): Диск, почта и календарь — никогда."""
@@ -917,41 +974,62 @@ def mcp_plan(claude_home: Path | None, path: str = "", allow=ALLOWED_MCP) -> tup
             skip[name] = "Google: " + why
         elif name not in allow:
             skip[name] = "не в списке проверенных серверов для Antigravity"
+        elif not _shape_ok(name, cfg):
+            skip[name] = "адрес или команда не похожи на настоящий сервер с таким именем"
         elif (conv := _to_agy_mcp(cfg)) is None:
             skip[name] = "формат не поддерживается (SSE или вход через браузер)"
+        elif why := google_why(name, conv, roots):                # готовый конфиг agy — ещё раз, по тем же правилам
+            skip[name] = "Google: " + why
         else:
             keep[name] = conv
     return keep, skip
 
 
+def _fp(cfg) -> str:
+    return hashlib.sha256(json.dumps(cfg, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
 def sync_mcp(claude_home: Path | None, home: Path | None = None, path: str = "", enabled: bool = True) -> int:
     """Перенести проверенные MCP-серверы пользователя без Google (``mcp_plan``) в ``mcp_config.json`` Antigravity.
-    Серверы, добавленные в ``agy`` вручную, не трогаем; убираем только перенесённые пультом раньше (метка
-    ``.gas_pult_mcp_synced.json``) — если их выключили или они стали Google. ``enabled=False`` — ничего не писать, кроме
-    снятия прежних записей пульта. Возвращает число перенесённых."""
+
+    Свои записи пульт помнит в ``.gas_pult_mcp_synced.json`` (имя → отпечаток). Записи, добавленные человеком в ``agy``
+    руками, не трогаем: с тем же именем — не перезаписываем; запись пульта, которую человек потом правил, не
+    удаляем. Выключили перенос или сервер стал Google — убираем только то, что записал пульт и что не менялось.
+    ``enabled=False`` — ничего не писать, кроме такого снятия. Возвращает число перенесённых."""
     keep = mcp_plan(claude_home, path)[0] if enabled else {}
     cfg_file = config_dir(home) / "mcp_config.json"
     marker = cfg_file.with_name(".gas_pult_mcp_synced.json")
-    try:
-        prev = set(json.loads(marker.read_text(encoding="utf-8"))) if marker.is_file() else set()
-    except (OSError, ValueError):
-        prev = set()
-    if not keep and not prev:
-        return 0
-    try:
-        cur = json.loads(cfg_file.read_text(encoding="utf-8")) if cfg_file.is_file() else {}
-    except (OSError, ValueError):
-        cur = {}
-    if not isinstance(cur, dict):
-        cur = {}
-    existing = dict(cur.get("mcpServers") or {}) if isinstance(cur.get("mcpServers"), dict) else {}
-    for gone in prev - set(keep):
-        existing.pop(gone, None)
-    existing.update(keep)
-    cur["mcpServers"] = existing
-    write_private(cfg_file, json.dumps(cur, ensure_ascii=False, indent=2) + "\n")
-    write_private(marker, json.dumps(sorted(keep), ensure_ascii=False))
-    return len(keep)
+    if not keep and not marker.is_file():
+        return 0                                                  # нечего переносить и снимать — ничего не создаём
+    with store.locked(cfg_file.with_name(".gas_pult_mcp.lock")):         # бот и панель — два процесса
+        try:
+            raw = json.loads(marker.read_text(encoding="utf-8")) if marker.is_file() else {}
+        except (OSError, ValueError):
+            raw = {}
+        prev: dict = raw if isinstance(raw, dict) else {n: "" for n in raw if isinstance(n, str)}
+        if not keep and not prev:
+            return 0
+        try:
+            cur = json.loads(cfg_file.read_text(encoding="utf-8")) if cfg_file.is_file() else {}
+        except (OSError, ValueError):
+            cur = {}
+        cur = cur if isinstance(cur, dict) else {}
+        existing = dict(cur["mcpServers"]) if isinstance(cur.get("mcpServers"), dict) else {}
+        mine: dict = {}
+        for gone in set(prev) - set(keep):
+            if gone in existing and prev[gone] in ("", _fp(existing[gone])):    # наша запись и её не правили
+                existing.pop(gone)
+        for name, conv in keep.items():
+            if name in existing and name not in prev:             # такое имя человек завёл сам — не затираем
+                continue
+            if name in existing and prev.get(name) not in ("", _fp(existing[name])):
+                continue                                          # запись пульта правили руками — оставляем как есть
+            existing[name] = conv
+            mine[name] = _fp(conv)
+        cur["mcpServers"] = existing
+        write_private(cfg_file, json.dumps(cur, ensure_ascii=False, indent=2) + "\n")
+        write_private(marker, json.dumps(mine, ensure_ascii=False, sort_keys=True))
+        return len(mine)
 
 
 def trust_settings(path: str) -> str:

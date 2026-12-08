@@ -40,6 +40,8 @@ class FocusPart:
                 w = self.tmux.window(str(wid or ""))
             if not w:
                 raise LookupError("окна уже нет")
+            if getattr(harness.of(w), "NO_GUEST", False):            # Antigravity: у гостя нет своего входа Google
+                raise ValueError("Antigravity по ссылке недоступен: окно работает под вашим аккаунтом Google")
         base = (self.public_url or base or "").rstrip("/")
         if not self.FOCUS_BASE.match(base):
             raise ValueError("не знаю адрес панели снаружи — откройте панель по её адресу и повторите")
