@@ -617,5 +617,7 @@
  "ex.do.pick_or": "Choose a model in OpenRouter",
  "ex.do.ask_owner": "Ask the panel owner",
  "ex.do.new_chat": "New chat",
- "ex.noact": "This is not enabled from the panel — the reason is shown above"
+ "ex.noact": "This is not enabled from the panel — the reason is shown above",
+ "ex.why.quota": "Quota exhausted",
+ "ex.why.own_login": "Everyone has their own sign-in — the panel does not check it"
 }

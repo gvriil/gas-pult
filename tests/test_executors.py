@@ -225,6 +225,26 @@ def test_antigravity_without_adapter(world, tmp_path):
     assert "antigravity" not in by(reg(), "executors")                # нет ни адаптера, ни программы — не показываем
 
 
+@pytest.mark.parametrize("state,status", [("ready", "available"), ("login", "needs_auth"),
+                                          ("quota", "limit_exhausted"), ("region", "blocked_by_policy"),
+                                          ("unknown", "unknown"), ("что-то новое", "unknown")])
+def test_antigravity_with_adapter_uses_its_status(monkeypatch, state, status):
+    """Когда адаптер Antigravity (PR #610) в main: состояние — из его кэша, класс данных — его (только открытые)."""
+    monkeypatch.setitem(harness.HARNESSES, "antigravity", types.SimpleNamespace(COUNTRY_AS="openrouter"))
+    seen = []
+    fake = types.SimpleNamespace(executor_status=lambda binary=None: seen.append(binary) or {
+        "state": state, "line": "Antigravity: " + state, "action": "Войдите: agy" if state == "login" else "",
+        "checked_at": NOW - 30, "data_class": "PUBLIC", "data_note": "личный аккаунт Google"})
+    monkeypatch.setattr(executors, "_agy", fake)
+    x = by(reg(), "executors")["antigravity"]
+    assert x["status"] == status and x["source"] == "adapter" and x["reason"] == "Antigravity: " + state
+    assert seen == ["/opt/bin/antigravity"]                              # программа — та, что нашёл реестр
+    assert x["policy"]["class"] == "PUBLIC"
+    assert (x["action"] or {}).get("do") == ("info" if state == "login" else None)
+    m = by(reg(owner=False), "executors")["antigravity"]
+    assert (m["status"], m["why"]) == ("unknown", "own_login")         # вход у каждого свой — не владельцу не судим
+
+
 def test_claude_executor_follows_its_providers(monkeypatch):
     nologin = {"claude": {"installed": True}, "auth": {"logged_in": False}, "at": 1}
     r = reg(setup=nologin, keys={})

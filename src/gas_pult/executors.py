@@ -42,6 +42,14 @@ try:                                    # экран «Подписки и ли�
     from gas_pult import subscriptions as _subs
 except ImportError:                     # pragma: no cover — зависит от того, что уже на main
     _subs = None
+try:                                    # адаптер Antigravity (PR #610): его состояние — из его кэша (executor_status)
+    from gas_pult import agy_journal as _agy
+except ImportError:                     # pragma: no cover — зависит от того, что уже на main
+    _agy = None
+# executor_status() адаптера → статус реестра (соответствие — из его описания) и код причины для словаря
+AGY_STATES = {"ready": ("available", "logged_in"), "login": ("needs_auth", "no_login"),
+              "quota": ("limit_exhausted", "quota"), "region": ("blocked_by_policy", "country"),
+              "not_installed": ("not_connected", "not_installed"), "unknown": ("unknown", "login_unknown")}
 
 STATUSES = ("available", "not_connected", "needs_auth", "limit_exhausted", "temporarily_unavailable",
             "connection_error", "blocked_by_policy", "unknown")
@@ -74,8 +82,10 @@ REASONS = {
     "no_login": "Нужен вход",
     "login_unknown": "Вход проверить не удалось",
     "member_login": "Вход в Claude у каждого свой — пульт его не проверяет",
+    "own_login": "Вход у каждого свой — пульт его не проверяет",
     "sub_closed": "Подписка Claude не оплачена — Claude Code не может ей пользоваться",
     "limit": "Лимит подписки исчерпан до {when}",
+    "quota": "Квота исчерпана",
     "no_key": "Нет ключа",
     "unverified_key": "Ключ есть, но давно не проверялся",
     "selftest_ok": "Проверен {when}",
@@ -343,11 +353,37 @@ def agent(name: str, *, countries, owner: bool, pol: dict, state: dict, now: flo
             return item("executor", name, title, "needs_auth", "no_login", source="login", checked_at=at,
                         action=act("cmd", cmd=CODEX_LOGIN), **base)
         return item("executor", name, title, "unknown", "login_unknown", source="login", checked_at=at, **base)
-    if name == "antigravity":                      # адаптер есть: вход — файл входа (только «есть ли»)
-        if (Path.home() / AGY_TOKEN).exists():
-            return item("executor", name, title, "available", "logged_in", source="login", checked_at=now, **base)
-        return item("executor", name, title, "needs_auth", "no_login", source="login", checked_at=now, **base)
+    if name == "antigravity":                      # адаптер есть: вход, квота, регион — у самого адаптера
+        return antigravity(title, base, owner=owner, binary_path=b, pol=pol, now=now)
     return item("executor", name, title, "unknown", "unverified", source="binary", checked_at=now, **base)
+
+
+def antigravity(title: str, base: dict, *, owner: bool, binary_path: str, pol: dict, now: float) -> dict:
+    """Antigravity с адаптером: состояние — ``agy_journal.executor_status`` (кэш адаптера, сам ``agy`` в запросе не
+    запускаем); нет такой функции — по файлу входа (только «есть ли»). Вход у каждого свой — не владельцу «не
+    проверено». Класс данных — из адаптера (личный аккаунт Google: только открытые данные), если политика не задана."""
+    if not owner:
+        return item("executor", "antigravity", title, "unknown", "own_login", source="none", checked_at=None, **base)
+    st = None
+    if _agy is not None and hasattr(_agy, "executor_status"):
+        try:
+            st = _agy.executor_status(binary=binary_path)
+        except Exception:                          # чужой модуль: сбой проверки — не сбой реестра
+            st = None
+    if st:
+        status, why = AGY_STATES.get(str(st.get("state")), ("unknown", "login_unknown"))
+        hint = str(st.get("action") or "") if status != "available" else ""   # что сделать — текстом адаптера
+        x = item("executor", "antigravity", title, status, why, source="adapter",
+                 checked_at=st.get("checked_at") or None,
+                 action={"do": "info", "text": hint, "url": "", "cmd": "", "target": ""} if hint else None, **base)
+        if st.get("line"):
+            x["reason"] = str(st["line"])[:300]
+        if "antigravity" not in pol and st.get("data_class") in CLASSES:
+            x["policy"] = {"class": st["data_class"], "why": str(st.get("data_note") or "")[:200], "source": "agy"}
+        return x
+    if (Path.home() / AGY_TOKEN).exists():
+        return item("executor", "antigravity", title, "available", "logged_in", source="login", checked_at=now, **base)
+    return item("executor", "antigravity", title, "needs_auth", "no_login", source="login", checked_at=now, **base)
 
 
 def claude_executor(provs: list[dict], *, setup_st: dict | None, owner: bool, pol: dict, now: float) -> dict:

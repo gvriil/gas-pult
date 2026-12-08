@@ -72,7 +72,7 @@ const when = (t) => (t ? new Date(t * 1000).toLocaleString(LANG === "en" ? "en-G
 const ICON = { claude: "chat", codex: "code", antigravity: "globe", pi: "term", opencode: "term", hermes: "term", nvidia: "chip" };
 const ACT_IC = { key: "key", fix_key: "key", gateway: "server", pick_or: "chip", pay: "coin", topup: "coin", install: "ext", cmd: "copy",
   selftest: "refresh", login: "key", new_chat: "compose" };
-const NO_BTN = ["wait", "ask_owner"];
+const NO_BTN = ["wait", "ask_owner", "info"];          // info — что сделать, текстом самого адаптера (Antigravity)
 
 // «Как включить»: причина (в строке выбора она уже видна — inline), команда, кнопка действия; разработчику — откуда
 // статус и когда проверен
