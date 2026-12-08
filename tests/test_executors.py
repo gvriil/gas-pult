@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from gas_pult import executors, harness, models, webapp, webauth
+from gas_pult import datapolicy, executors, focus, harness, models, providers, webapp, webauth
 from gas_pult.config import Config
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
@@ -155,6 +155,21 @@ def test_selftest_error_kinds(tmp_path, error, status, why):
     assert (x["status"], x["why"], x["source"]) == (status, why, "selftest")
 
 
+def test_selftest_before_key_change_does_not_count(tmp_path, monkeypatch):
+    """Ключ сменили после проверки — её «прошло» и «ключ не подошёл» уже не про этот ключ: «не проверено»."""
+    f = tmp_path / "secrets.json"
+    f.write_text("{}")
+    monkeypatch.setattr(providers, "secrets_file", lambda: f)
+    t = NOW - 3600
+    import os
+    os.utime(f, (t + 60, t + 60))                                         # ключи записаны после проверки
+    pr = by(reg(tests={"openrouter": {"t": t, "error": ""}, "zai": {"t": t, "error": "API Error: 401"}}, tmp=tmp_path))
+    assert pr["openrouter"]["status"] == pr["zai"]["status"] == "unknown"
+    os.utime(f, (t - 60, t - 60))                                         # ключи старше проверки — итог в силе
+    pr = by(reg(tests={"openrouter": {"t": t, "error": ""}}, tmp=tmp_path))
+    assert pr["openrouter"]["status"] == "available"
+
+
 def test_old_or_missing_selftest_is_unknown_not_available(tmp_path):
     x = by(reg(tests={"openrouter": {"t": NOW - 5 * 86400, "error": ""}}, tmp=tmp_path))["openrouter"]
     assert (x["status"], x["why"], x["action"]["do"]) == ("unknown", "unverified_key", "selftest")
@@ -200,7 +215,12 @@ def test_codex_login_cached_and_states():
     assert by(reg(run=Run(boom=True)), "executors")["codex"]["status"] == "unknown"
 
 
-def test_antigravity_without_adapter(world):
+def test_antigravity_without_adapter(world, tmp_path):
+    tok = tmp_path / "home" / executors.AGY_TOKEN
+    tok.parent.mkdir(parents=True)
+    tok.write_text("x")
+    assert by(reg(), "executors")["antigravity"]["signed_in"] is True    # владельцу: вход в Google есть
+    assert "signed_in" not in by(reg(owner=False), "executors")["antigravity"]   # остальным — не их дело
     world["antigravity"] = ""
     assert "antigravity" not in by(reg(), "executors")                # нет ни адаптера, ни программы — не показываем
 
@@ -226,7 +246,7 @@ def test_auto_follows_fallback_chain(monkeypatch):
     assert a["provider"] == "" and a["usable"] is False                   # подписка закрыта, других в цепочке нет
 
 
-# ---------- политика данных ----------
+# ---------- политика данных: файл штаба (datapolicy.py) ----------
 def test_policy_file_optional(tmp_path, monkeypatch):
     f = tmp_path / "policy.json"
     f.write_text(json.dumps({"items": {"deepseek": {"class": "PUBLIC", "why": "учится на данных"},
@@ -236,14 +256,32 @@ def test_policy_file_optional(tmp_path, monkeypatch):
     assert pr["deepseek"]["policy"] == {"class": "PUBLIC", "why": "учится на данных", "source": ""}
     assert pr["fcc"]["status"] == "blocked_by_policy" and pr["fcc"]["why"] == "policy"
     assert pr["claude"]["policy"]["class"] == "CONFIDENTIAL" and pr["zai"]["policy"]["class"] == "unknown"
-    monkeypatch.setenv("GAS_PULT_PROVIDERS_POLICY", str(f))
-    assert executors.load_policy("")["deepseek"]["class"] == "PUBLIC"   # путь — и из переменной (она важнее config)
-    monkeypatch.delenv("GAS_PULT_PROVIDERS_POLICY")
+    assert by(reg())["deepseek"]["policy"]["class"] == "unknown"        # файла нет — «не известно»
     (tmp_path / "bad.json").write_text("{")
-    assert executors.load_policy(str(tmp_path / "bad.json")) == {}
-    assert executors.load_policy(str(tmp_path / "nope.json")) == {}
+    assert datapolicy.load(tmp_path / "bad.json") == {} and datapolicy.load(tmp_path / "nope.json") == {}
     f.write_text(json.dumps([{"id": "pi", "class": "INTERNAL"}]))
-    assert executors.load_policy(str(f)) == {"pi": {"class": "INTERNAL", "blocked": False, "why": "", "source": ""}}
+    assert datapolicy.load(f) == {"pi": {"class": "INTERNAL", "blocked": False, "why": "", "source": ""}}
+
+
+def test_policy_blocked_is_enforced_not_only_shown(tmp_path, monkeypatch):
+    """«Ограничен политикой» — по-настоящему: панель не запускает, запасные не выбирают (не только серая строка)."""
+    f = tmp_path / "policy.json"
+    f.write_text(json.dumps({"items": {"zai": {"blocked": True, "why": "клиентские данные"},
+                                       "codex": {"blocked": True}}}))
+    monkeypatch.setenv("GAS_PULT_PROVIDERS_POLICY", str(f))
+    p = webapp.Panel(Config(token="1:T", owners=[1], region="NL"))
+    p.people.accept(1)
+    p.people.set_country(1, chosen="NL")
+    with pytest.raises(ValueError, match="ограничен политикой данных: клиентские данные"):
+        p.check("zai", 1)
+    with pytest.raises(ValueError, match="ограничен политикой данных"):
+        p.check("codex", 1)
+    p.check("openrouter", 1)                                              # остальные — как раньше
+    from gas_pult import fallback
+    assert fallback.reason("zai", {"NL"}, {"zai": "k"}) == "ограничен политикой данных: клиентские данные"
+    assert fallback.next_ok(["claude", "zai", "openrouter"], "claude",
+                            lambda x: not fallback.reason(x, {"NL"}, {"zai": "k", "openrouter": "k"})) == "openrouter"
+    assert by(reg(), "executors")["codex"]["status"] == "blocked_by_policy"
 
 
 # ---------- страна Codex: причина «Codex не запускается» ----------
@@ -360,3 +398,62 @@ def test_e2e_executors_live():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     mod.run()
+
+
+# ---------- фокус-ссылки: как /api/meta по ним ----------
+class FocusWins:
+    def __init__(self):
+        self.w = {"@1": {"id": "@1", "name": "shop", "path": "/srv/shop", "cmd": "claude"},
+                  "@2": {"id": "@2", "name": "demo-1", "path": "/srv/t/demo", "cmd": "claude", "space": "demo"}}
+
+    def window(self, wid):
+        return self.w.get(str(wid))
+
+    def windows(self):
+        return list(self.w.values())
+
+    def set_focus(self, wid, rid):
+        self.w[wid]["focus"] = rid
+
+    def all_spaces(self):
+        import contextlib
+        return contextlib.nullcontext()
+
+    def scope(self, slug):
+        import contextlib
+        return contextlib.nullcontext()
+
+
+def test_focus_links_get_guest_view_and_space_gets_nothing(monkeypatch):
+    p = webapp.Panel(Config(token="1:T", owners=[1], region="NL"))
+    p.people.accept(1)
+    p.people.set_country(1, chosen="NL")
+    wins = FocusWins()
+    monkeypatch.setattr(p, "tmux", wins)
+    monkeypatch.setattr(p, "window", lambda wid: wins.window(wid))
+    monkeypatch.setattr(executors, "codex_login", lambda b, now=None, run=None: (True, NOW))
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), webapp.handler(p))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        def link(wid):
+            rec = p.focus.new(wins.window(wid), by=1)
+            req = urllib.request.Request(base + "/api/focus/open", json.dumps({"token": rec["token"],
+                                         "privacy": True}).encode(), {focus.HEADER: "1"})
+            with urllib.request.urlopen(req) as r:
+                return r.headers.get("Set-Cookie", "").split(";")[0]
+
+        def get(cookie):
+            req = urllib.request.Request(base + "/api/executors", None, {"Cookie": cookie, focus.HEADER: "1"})
+            with urllib.request.urlopen(req) as r:
+                return json.loads(r.read())
+
+        d = get(link("@1"))
+        assert "codex" not in by(d, "executors") and by(d)["claude"]["why"] == "member_login"   # не вход владельца
+        assert all(x["action"] is None or x["action"]["do"] in ("ask_owner", "wait", "new_chat")
+                   for x in [*d["executors"], *d["providers"]])            # ключи и оплата — у владельца
+        assert all("signed_in" not in x for x in d["executors"])
+        d = get(link("@2"))
+        assert d["executors"] == [] and d["providers"] == []               # окно пространства — как focus_meta
+    finally:
+        srv.shutdown()

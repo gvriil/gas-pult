@@ -7,7 +7,7 @@
 сервера NL, подставные ключи OpenRouter, Z.ai, DeepSeek, суточная проверка вчера без ошибок, агенты pi, opencode,
 hermes, codex («вошли»), agy (Antigravity — программа есть, подключения к пульту нет). Сценарий Б — недельный лимит
 подписки Claude исчерпан. Ширины: 390 (телефон), 420 (окно Telegram Desktop, подставной Telegram.WebApp) и 1440 (веб);
-светлая и тёмная тема (``all`` — все шесть, без него — три).
+светлая и тёмная тема (``all`` — все шесть, без него — три); окно Telegram для macOS — 420 px в WebKit.
 
 Проверки:
   (а) новый чат → «Другой поставщик или агент…» — окно «Чем работать»: «Авто», «Исполнитель задачи» (все шесть),
@@ -192,6 +192,7 @@ def start(root: Path, port: int, limit: bool) -> tuple[subprocess.Popen, dict]:
     raise RuntimeError("панель не ответила за 20 с")
 
 
+MAC_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)"
 READY = "typeof meta !== 'undefined' && meta && typeof view !== 'undefined'"
 TEXT = "() => [...document.querySelectorAll('.sheet')].map((s) => s.innerText).join('\\n')"
 WIDE = "document.documentElement.scrollWidth - innerWidth"
@@ -204,9 +205,11 @@ def page(br, base, ready, w, h, kind, theme, errs):
     kw = {"viewport": {"width": w, "height": h}, "device_scale_factor": 2}
     if kind == "phone":
         kw |= {"is_mobile": True, "has_touch": True}
+    if kind == "tgmac":                                 # Telegram для macOS — WKWebView (агент — как в журнале 07.12)
+        kw |= {"user_agent": MAC_UA}
     ctx = br.new_context(**kw)
-    if kind == "tgdesk":
-        ctx.add_init_script(STUB % theme)
+    if kind in ("tgdesk", "tgmac"):
+        ctx.add_init_script((STUB % theme).replace('"tdesktop"', '"macos"' if kind == "tgmac" else '"tdesktop"'))
     ctx.add_cookies([{**ready["cookie"], "url": base}])
     pg = ctx.new_page()
     pg.on("console", lambda m: m.type == "error" and "Failed to load resource" not in m.text and errs.append(m.text))
@@ -230,7 +233,7 @@ def chooser(pg):
 
 def main_case(br, base, ready, case, shots, errs):
     w, h, kind, theme = case
-    tag = f"{w}-{theme}"
+    tag = f"{w}{'-mac' if kind == 'tgmac' else ''}-{theme}"
     ctx, pg = page(br, base, ready, w, h, kind, theme, errs)
 
     def shot(name):
@@ -267,6 +270,19 @@ def main_case(br, base, ready, case, shots, errs):
         assert t.upper() in txt.upper(), f"(г) {tag}: нет «{t}» при смене поставщика"
     assert pg.evaluate(WIDE) <= 1, f"{tag}: горизонтальная прокрутка (смена)"
     shot("5-switch")
+    assert pg.locator(".xpick [data-ok]").is_disabled(), "(г) текущий поставщик — «Выбрать» неактивна"
+    pg.click(".xpick [data-k='provider:openrouter']")                   # другой поставщик → прежнее «Перезапустить…»
+    pg.click(".xpick [data-ok]")
+    pg.wait_for_selector(".sheet h3:has-text('Перезапустить')", timeout=5000)
+    assert "OpenRouter" in pg.inner_text(".sheet h3"), "(г) перезапуск не с тем поставщиком"
+    pg.evaluate("document.querySelectorAll('.sheet-bg').forEach((x) => x.remove())")
+    pg.evaluate("switchProfile(sessions.find((x) => x.id === '@1'))")
+    pg.wait_for_selector(".xpick .xp-it", timeout=10000)
+    pg.click(".xpick [data-k='executor:codex']")                        # другой исполнитель — новым чатом
+    assert pg.inner_text(".xpick [data-ok]").strip() == "Новый чат: Codex", "(г) другой исполнитель"
+    pg.click(".xpick [data-ok]")
+    pg.wait_for_timeout(500)
+    assert "Codex" in pg.inner_text("#draftBar"), "(г) новый чат не с Codex"
     pg.evaluate("document.querySelectorAll('.sheet-bg').forEach((x) => x.remove()); back(); setHome('integrations')")
     pg.wait_for_selector("#modelsBox [data-ex='executor:codex']", timeout=15000)
     box = pg.inner_text("#modelsBox")
@@ -285,7 +301,7 @@ def main_case(br, base, ready, case, shots, errs):
 def simple_case(br, base, ready, case, shots, errs):
     """(ж) простой режим (не разработчик): без колонки «Модель», без источников и причин у доступного."""
     w, h, kind, theme = case
-    tag = f"{w}-{theme}"
+    tag = f"{w}{'-mac' if kind == 'tgmac' else ''}-{theme}"
     ctx, pg = page(br, base, ready, w, h, kind, theme, errs)
     pg.evaluate("document.body.classList.add('nocap-dev_terminal')")    # вид «не разработчик» (personas.py)
     pg.evaluate("newChat()")
@@ -308,7 +324,7 @@ def simple_case(br, base, ready, case, shots, errs):
 
 def limit_case(br, base, ready, case, shots, errs):
     w, h, kind, theme = case
-    tag = f"{w}-{theme}"
+    tag = f"{w}{'-mac' if kind == 'tgmac' else ''}-{theme}"
     ctx, pg = page(br, base, ready, w, h, kind, theme, errs)
     chooser(pg)
     auto = pg.locator(".xpick .xp-auto")
@@ -341,6 +357,13 @@ def run(shots: str = "", every: bool = False):
                     for case in (CASES_ALL[:2] if every else CASES[:1]):
                         simple_case(br, base, ready, case, shots, errs)
                 br.close()
+                if not limit and Path(pw.webkit.executable_path).exists():   # Telegram для macOS — WKWebView
+                    wk = pw.webkit.launch(headless=True)
+                    for theme in (("light", "dark") if every else ("light",)):
+                        main_case(wk, base, ready, (420, 760, "tgmac", theme), shots, errs)
+                    wk.close()
+                elif not limit:
+                    print("WebKit не установлен (playwright install webkit) — окно Telegram для macOS не проверено")
         finally:
             proc.kill()
             shutil.rmtree(root, ignore_errors=True)

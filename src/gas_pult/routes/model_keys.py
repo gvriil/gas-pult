@@ -11,6 +11,7 @@ from gas_pult import (
     balance,
     codex_journal,
     executors,
+    focus,
     funnel,
     harness,
     logins,
@@ -214,14 +215,16 @@ def executors_get(self, q: dict):
     panel = self.panel
     kind, role, _ = self.who()
     tu = self.terms_uid()
-    if panel.space_info(tu):                       # тестировщик: модель задаёт пространство — как profiles в /api/meta
+    rec = (self.focused or {}) if kind == "focus" else {}
+    # тестировщик и фокус-ссылка на окно пространства (и демо-ссылка): модель задаёт пространство — пусто, как
+    # profiles в /api/meta и focus_meta
+    if panel.space_info(tu) or rec.get("space") or focus.Focus.is_demo(rec):
         return {"executors": [], "providers": [], "auto": None, "statuses": list(executors.STATUSES),
                 "checked_at": None, "ttl": executors.TTL, "policy": {"file": False, "classes": list(executors.CLASSES)}}
     owner = role == "owner" and kind != "focus"     # фокус-ссылка — права выпустившего, но не его вход и ключи
     st = {**panel.setup_status(q.get("fresh") == "1"), "at": panel._setup[0]} if owner else None
     return executors.registry(state=panel.pult.state(), countries=panel.countries(tu), owner=owner, setup_st=st,
-                              data=panel.cfg.data, names=list(panel.cfg.models),
-                              policy_file=panel.cfg.providers_policy)
+                              data=panel.cfg.data, names=list(panel.cfg.models))
 
 
 def codex_model(self, b: dict):

@@ -52,7 +52,7 @@ if (typeof document !== "undefined" && !document.getElementById("xpCss")) {
   const s = document.createElement("style"); s.id = "xpCss"; s.textContent = CSS; document.head.append(s);
 }
 
-// ---------- реестр: один запрос на ttl секунд ----------
+// ---------- реестр: «Подключения» — один запрос на ttl секунд, окно выбора — свежий ----------
 let REG = null, AT = 0, LOADING = null;
 export function load(fresh) {
   if (!fresh && REG && Date.now() - AT < (REG.ttl || 30) * 1000) return Promise.resolve(REG);
@@ -108,8 +108,12 @@ export async function how(key) {
 // ---------- выбор: go(профиль, модель, авто, имя модели) — как прежний pickProfile; exclude — смена у открытого чата ----------
 export async function pick(go, exclude, opt) {
   await dictReady;
-  let reg; try { reg = await load(); } catch (e) { return toast(T("ex.load.fail", { err: e.message }), 4500); }
-  const sw = !!exclude, s = sw ? cur() : null, full = dev();
+  const sw = !!exclude, s = sw ? opt?.s || cur() : null, full = dev();   // s — чат, у которого меняем (до загрузки)
+  // окно выбора — всегда свежий реестр: ключ только что добавили, подписку оплатили — видно сразу
+  let reg; try { reg = await load(true); } catch (e) {
+    toast(T("ex.load.fail", { err: e.message }), 4500);
+    return sw || opt?.all ? undefined : go("claude");                   // новая папка и модуль — как раньше, с Claude
+  }
   const agentWin = !!(sw && s?.harness && s.harness !== "claude");     // окно Pi, Codex…: модель — в самой программе
   const curEx = sw ? (agentWin ? s.harness : "claude") : "";             // исполнитель открытого чата
   const execs = reg.executors || [], provs = reg.providers || [], auto = reg.auto;
@@ -117,7 +121,7 @@ export async function pick(go, exclude, opt) {
   if (!execs.length && !provs.length) return go("claude");               // пространство: модель задаёт его профиль
   // ноль лишних шагов (новая папка, модуль): кроме Claude выбрать нечего — сразу он; по кнопке «Другой…» — всё
   const other = [...execs, ...provs].some((x) => x.usable && x.id !== "claude");
-  if (!sw && !opt?.all && !other && prOf("claude")?.usable) return go("claude");
+  if (!sw && !opt?.all && !other) return go("claude");                 // вход — в самом окне Claude, как раньше
   const start = sw ? (agentWin ? s.harness : exclude) : DRAFT?.profile || projOf(DRAFT?.proj)?.profile || "claude";
   const sel = { auto: !sw && !!DRAFT?.auto && !!auto?.usable, ex: exOf(start) && start !== "claude" ? start : "claude",
     pr: prOf(start) ? start : "claude", model: !sw && DRAFT?.profile === start ? DRAFT?.model || "" : "", open: "" };
@@ -200,7 +204,9 @@ export async function pick(go, exclude, opt) {
 
 // Другой исполнитель у открытого чата — новым чатом в том же проекте: переписка этого чата остаётся здесь
 function newWith(id, s) {
-  newChat(s?.project);
-  if (DRAFT) { DRAFT.profile = id; DRAFT.model = ""; DRAFT.auto = false; paintDraft(); }
+  if (!projOf(s?.project)) return newSession(id);                       // чат вне проекта — «в какой папке?» с ним
+  newChat(s.project);
+  if (!DRAFT) return;
+  Object.assign(DRAFT, { profile: id, model: "", mname: "", auto: false }); paintDraft();
   toast(T("ex.newchat.toast"), 3500);
 }

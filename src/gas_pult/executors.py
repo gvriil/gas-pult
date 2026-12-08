@@ -21,23 +21,22 @@ Code (``setup.status``, кэш панели 20 с), вход Codex (``codex logi
 входа Antigravity (только «есть ли», не читаем), подписка Claude (ошибка ``oauth_org_not_allowed`` в журналах —
 ``subscriptions.claude_access``, если модуль есть), лимиты подписки (``ctxsnap.limits``), ключи (``providers``),
 баланс (``balance.marked``), суточная самопроверка (``selftest``), служба FCC (порт), страна (``models.allowed``),
-политика данных (файл штаба, ``policy_path``).
+политика данных (файл штаба, ``datapolicy.py``).
 
-Политика данных — JSON (``providers_policy`` в config.toml или ``GAS_PULT_PROVIDERS_POLICY``; нет — класс
-«unknown» у всех): ``{"items": {"<id>": {"class": "PUBLIC|INTERNAL|CONFIDENTIAL", "blocked": false, "why": "…",
-"source": "https://…"}}}`` — ``class`` — самый высокий класс данных, который можно отдавать; ``blocked: true`` —
-закрыт совсем (статус ``blocked_by_policy``). Можно и списком ``[{"id": …}]``. ``<id>`` — как в реестре.
+«Доступен» — проверено то, без чего не запустить: вход (Claude, Codex), ключ и свежая суточная проверка ответа
+(поставщики по ключу), служба на сервере (FCC). Что не проверить — «не проверено». Политика данных — файл штаба
+(``datapolicy.py``): класс данных и «закрыт совсем».
 """
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
+import threading
 import time
 from pathlib import Path
 
-from gas_pult import balance, codex_journal, ctxsnap, fallback, harness, models, providers, selftest, setup
+from gas_pult import balance, codex_journal, ctxsnap, datapolicy, fallback, harness, models, providers, selftest, setup
 
 try:                                    # экран «Подписки и лимиты» (PR #607): нет модуля — подписку не проверяем
     from gas_pult import subscriptions as _subs
@@ -47,7 +46,7 @@ except ImportError:                     # pragma: no cover — зависит о
 STATUSES = ("available", "not_connected", "needs_auth", "limit_exhausted", "temporarily_unavailable",
             "connection_error", "blocked_by_policy", "unknown")
 USABLE = ("available", "unknown")       # можно выбрать: «не проверено» — попробовать можно, панель предупредит
-CLASSES = ("PUBLIC", "INTERNAL", "CONFIDENTIAL")
+CLASSES = datapolicy.CLASSES
 FRESH = 2 * selftest.DAY                 # самопроверка старше — не в счёт: ключ мог смениться
 LOGIN_TTL = 600                          # с: «codex login status» — не на каждый запрос
 TTL = 30                                 # с: столько панель держит ответ у себя (поле ``ttl``)
@@ -125,54 +124,21 @@ def act(do: str, url: str = "", cmd: str = "", target: str = "", owner: bool = T
     return {"do": do, "text": ACTIONS[do], "url": url, "cmd": cmd, "target": target}
 
 
-# ---------- политика данных (файл штаба; пока нет — «не известно») ----------
-def policy_path(configured: str = "") -> str:
-    """Где файл политики данных: ``GAS_PULT_PROVIDERS_POLICY``, иначе ``providers_policy`` из config.toml; нет —
-    политики нет."""
-    return os.environ.get("GAS_PULT_PROVIDERS_POLICY", "").strip() or (configured or "").strip()
-
-
-def load_policy(path: str = "") -> dict:
-    """{id: {class, blocked, why, source}} из JSON штаба. Понимает {"items": {id: {...}}}, {id: {...}} и список
-    [{"id": …}]. Нет файла или не разобрать — {} (у всех ``class: unknown``)."""
-    path = policy_path(path)
-    if not path:
-        return {}
-    try:
-        raw = json.loads(Path(os.path.expanduser(path)).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    rows = raw.get("items", raw.get("providers", raw)) if isinstance(raw, dict) else raw
-    if isinstance(rows, list):
-        rows = {str(x.get("id")): x for x in rows if isinstance(x, dict) and x.get("id")}
-    out = {}
-    for k, v in (rows or {}).items() if isinstance(rows, dict) else ():
-        if isinstance(v, dict):
-            cls = str(v.get("class") or v.get("max") or "").upper()
-            out[str(k)] = {"class": cls if cls in CLASSES else "unknown", "blocked": v.get("blocked") is True,
-                           "why": str(v.get("why") or "")[:200], "source": str(v.get("source") or "")[:300]}
-    return out
-
-
-def policy_of(pol: dict, iid: str) -> dict:
-    p = pol.get(iid)
-    return {"class": p["class"], "why": p["why"], "source": p["source"]} if p else \
-        {"class": "unknown", "why": "", "source": ""}
-
-
 # ---------- вход Codex: не чаще раза в LOGIN_TTL ----------
 _login: dict[str, tuple[float, bool | None]] = {}
+_login_lock = threading.Lock()                  # одновременные запросы — один «codex login status», остальные ждут
 
 
 def codex_login(binary: str, now: float | None = None, run=None) -> tuple[bool | None, float]:
     """(вошли ли, когда проверено): True / False (Codex ответил «не вошли») / None (проверить не удалось)."""
     now = time.time() if now is None else now
-    hit = _login.get(binary)
-    if run is None and hit and now - hit[0] < LOGIN_TTL:
-        return hit[1], hit[0]
-    ok = codex_journal.login_check(binary, run)[0]
-    _login[binary] = (now, ok)
-    return ok, now
+    with _login_lock:
+        hit = _login.get(binary)
+        if run is None and hit and now - hit[0] < LOGIN_TTL:
+            return hit[1], hit[0]
+        ok = codex_journal.login_check(binary, run)[0]
+        _login[binary] = (now, ok)
+        return ok, now
 
 
 def binary(name: str) -> str:
@@ -201,9 +167,9 @@ def _models(p: dict, state: dict, names: list[str]) -> list[dict]:
     return out
 
 
-def _selftest_status(r: dict | None, now: float) -> tuple[str, str, float | None] | None:
-    """Итог самопроверки → (статус, причина, когда); старая или нет — None."""
-    if not r or not r.get("t") or now - float(r["t"]) > FRESH:
+def _selftest_status(r: dict | None, now: float, keys_at: float = 0) -> tuple[str, str, float | None] | None:
+    """Итог самопроверки → (статус, причина, когда); старая, раньше смены ключей (``keys_at``) или нет — None."""
+    if not r or not r.get("t") or now - float(r["t"]) > FRESH or float(r["t"]) < keys_at:
         return None
     if not r.get("error"):
         return "available", "selftest_ok", float(r["t"])
@@ -216,7 +182,7 @@ def _selftest_status(r: dict | None, now: float) -> tuple[str, str, float | None
 def claude_provider(p: dict, *, countries, owner: bool, setup_st: dict | None, pol: dict, state: dict,
                     names: list[str], now: float) -> dict:
     """«Claude» — подписка Anthropic (или ключ сервера) в Claude Code владельца."""
-    base = {"models": _models(p, state, names), "executor": "claude", "policy": policy_of(pol, "claude"),
+    base = {"models": _models(p, state, names), "executor": "claude", "policy": datapolicy.of(pol, "claude"),
             "about": p.get("about", ""), "connectable": True}
     title = "Claude (подписка)"
     if not models.allowed("claude", countries):
@@ -256,10 +222,10 @@ def claude_provider(p: dict, *, countries, owner: bool, setup_st: dict | None, p
 
 
 def key_provider(p: dict, *, countries, owner: bool, keys: dict, pol: dict, state: dict, tests: dict,
-                 now: float) -> dict:
+                 now: float, keys_at: float = 0) -> dict:
     """Поставщик по ключу API (OpenRouter, Z.ai, DeepSeek) или через шлюз клиента (GigaChat, YandexGPT)."""
     pid = p["id"]
-    base = {"models": _models(p, state, []), "executor": "claude", "policy": policy_of(pol, pid),
+    base = {"models": _models(p, state, []), "executor": "claude", "policy": datapolicy.of(pol, pid),
             "about": p.get("about", ""), "key": bool(keys.get(p["key"])), "connectable": True,
             "billing_url": p.get("billing_url", ""), "key_url": p.get("key_url", "")}
     if not models.allowed(pid, countries):
@@ -278,7 +244,7 @@ def key_provider(p: dict, *, countries, owner: bool, keys: dict, pol: dict, stat
         return item("provider", pid, p["title"], "limit_exhausted", "no_balance", source="balance",
                     checked_at=marks[pid], action=act("topup", url=p.get("billing_url", ""), target=pid,
                                                       owner=owner), **base)
-    if got := _selftest_status(tests.get(pid), now):
+    if got := _selftest_status(tests.get(pid), now, keys_at):
         st, why, t = got
         do = {"bad_key": "fix_key", "rate": "wait", "server": "selftest", "net": "selftest",
               "check_failed": "selftest"}.get(why)
@@ -292,7 +258,7 @@ def key_provider(p: dict, *, countries, owner: bool, keys: dict, pol: dict, stat
 def local_provider(p: dict, *, countries, owner: bool, pol: dict, state: dict, now: float) -> dict:
     """«Бесплатно (FCC)» — служба на этом сервере: есть ли её токен и слушает ли порт."""
     pid = p["id"]
-    base = {"models": _models(p, state, []), "executor": "claude", "policy": policy_of(pol, pid),
+    base = {"models": _models(p, state, []), "executor": "claude", "policy": datapolicy.of(pol, pid),
             "about": p.get("about", ""), "connectable": True}
     if not models.allowed(pid, countries):
         return item("provider", pid, p["title"], "blocked_by_policy", "country", source="country", checked_at=now,
@@ -315,12 +281,12 @@ def nvidia_provider(*, owner: bool, keys: dict, pol: dict, now: float) -> dict:
     a = act("pick_or", target="openrouter", owner=owner) if keys.get("openrouter") else \
         act("key", url=models.BY_ID["openrouter"].get("key_url", ""), target="openrouter", owner=owner)
     return item("provider", "nvidia", NVIDIA["title"], "not_connected", "via_openrouter", source="catalog",
-                checked_at=now, action=a, models=[], executor="claude", policy=policy_of(pol, "nvidia"),
+                checked_at=now, action=a, models=[], executor="claude", policy=datapolicy.of(pol, "nvidia"),
                 about="", connectable=False)
 
 
 def provider_list(*, countries, owner: bool, setup_st: dict | None, keys: dict, pol: dict, state: dict,
-                  tests: dict, names: list[str], now: float) -> list[dict]:
+                  tests: dict, names: list[str], now: float, keys_at: float = 0) -> list[dict]:
     out = []
     for p in models.PROFILES:
         if p["id"] == "claude":
@@ -330,7 +296,7 @@ def provider_list(*, countries, owner: bool, setup_st: dict | None, keys: dict, 
             out.append(local_provider(p, countries=countries, owner=owner, pol=pol, state=state, now=now))
         else:
             out.append(key_provider(p, countries=countries, owner=owner, keys=keys, pol=pol, state=state, tests=tests,
-                                    now=now))
+                                    now=now, keys_at=keys_at))
     out.append(nvidia_provider(owner=owner, keys=keys, pol=pol, now=now))
     return out
 
@@ -347,7 +313,7 @@ def agent(name: str, *, countries, owner: bool, pol: dict, state: dict, now: flo
     title = TITLES[name]
     model = getattr(h, "MODEL", "") if h else ""
     base = {"installed": bool(b), "owner_only": owner_only, "vendor": VENDOR.get(name, ""), "policy":
-            policy_of(pol, name), "models": [{"id": model, "name": model.split("/")[-1], "role": "main"}]
+            datapolicy.of(pol, name), "models": [{"id": model, "name": model.split("/")[-1], "role": "main"}]
             if model else [], "pick_model": False}
     if name == "codex" and owner:
         hidden = set(state.get("codex_hidden") or [])
@@ -355,9 +321,9 @@ def agent(name: str, *, countries, owner: bool, pol: dict, state: dict, now: flo
     if h is None:                                  # Antigravity: адаптера в пульте ещё нет
         if not b:
             return None
-        token = (Path.home() / AGY_TOKEN).exists()
+        extra = {"signed_in": (Path.home() / AGY_TOKEN).exists()} if owner else {}   # вход владельца — только ему
         return item("executor", name, title, "not_connected", "adapter_wip", source="adapter", checked_at=now,
-                    signed_in=token, **base)
+                    **extra, **base)
     if not b:
         if not owner:
             return None
@@ -386,7 +352,7 @@ def agent(name: str, *, countries, owner: bool, pol: dict, state: dict, now: flo
 
 def claude_executor(provs: list[dict], *, setup_st: dict | None, owner: bool, pol: dict, now: float) -> dict:
     """Claude Code: установлен ли (у владельца — по ``setup.status``) и есть ли хоть один доступный поставщик."""
-    base = {"installed": True, "owner_only": False, "vendor": "", "policy": policy_of(pol, "claude"),
+    base = {"installed": True, "owner_only": False, "vendor": "", "policy": datapolicy.of(pol, "claude"),
             "models": [], "pick_model": True}
     if owner and setup_st is not None and not (setup_st.get("claude") or {}).get("installed"):
         return item("executor", "claude", TITLES["claude"], "not_connected", "not_installed", source="binary",
@@ -427,10 +393,14 @@ def registry(*, state: dict, countries, owner: bool, setup_st: dict | None = Non
     не установленные агенты и действия с ключами; участнику — только то, чем он может пользоваться."""
     now = time.time() if now is None else now
     keys = providers.load_keys() if keys is None else keys
-    pol = load_policy(policy_file)
+    pol = datapolicy.load(Path(policy_file) if policy_file else None)
     tests = (selftest.load(data).get("results") or {}) if data is not None else {}
+    try:                                         # ключ сменили после проверки — её итог уже не про этот ключ
+        keys_at = providers.secrets_file().stat().st_mtime
+    except OSError:
+        keys_at = 0
     provs = provider_list(countries=countries, owner=owner, setup_st=setup_st, keys=keys, pol=pol, state=state,
-                          tests=tests, names=list(names or []), now=now)
+                          tests=tests, names=list(names or []), now=now, keys_at=keys_at)
     execs = [claude_executor(provs, setup_st=setup_st, owner=owner, pol=pol, now=now)]
     for name in EXECUTORS[1:]:
         if (x := agent(name, countries=countries, owner=owner, pol=pol, state=state, now=now, run=run)) is not None:

@@ -93,7 +93,6 @@ class Config:
     storage: str = "json"                                   # json | dual | sqlite — хранение (sqlstore.py)
     deadlines: list[str] = field(default_factory=list)      # реестры сроков (md, «Когда кончается») — только чтение
     cost_cmd: str = ""                                      # команда «расход за сутки» для «Сегодня»; "" — без строки
-    providers_policy: str = ""                              # политика данных поставщиков (JSON штаба); "" — нет
     board: str = ""                                         # доска штаба (md: приоритеты, исследования, входящие)
 
     @property
