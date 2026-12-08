@@ -620,8 +620,8 @@ class SessionsPart:
 
     def agent_kw(self, h, person=None, w: dict | None = None) -> dict:
         """Параметры запуска агента со своим входом у каждого человека (``PER_USER``: Antigravity) — папка входа,
-        модель, усилие и перенос MCP из настроек человека (``agy_journal.prefs``). ``w`` — окно: чьё оно. У остальных
-        агентов — пусто."""
+        модель, усилие и перенос MCP из настроек человека (``agy_journal.prefs``); ``full`` — «полный доступ»
+        (``agy_full``) — только у владельца. ``w`` — окно: чьё оно. У остальных агентов — пусто."""
         if not getattr(h, "PER_USER", False):
             return {}
         if w is not None:
@@ -630,7 +630,8 @@ class SessionsPart:
             raise ValueError(f"{h.title} участникам не открыт: владелец включает его в «Поставщики» → Antigravity")
         p = agy_journal.prefs(self.pult.state(), person)
         return {"home": self.pult.claude_dir(person) if person is not None else None, "model": p["model"],
-                "effort": p["effort"], "mcp": p["mcp"]}
+                "effort": p["effort"], "mcp": p["mcp"],
+                "full": person is None and agy_journal.full_allowed(self.pult.state())}
 
     CLAUDE_MISSING = ("В пространстве ещё не установлен Claude Code — сессия не запустится. Владелец пульта уже "
                       "знает; попробуйте через несколько минут.")

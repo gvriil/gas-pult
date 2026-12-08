@@ -6,6 +6,10 @@
 его ``Panel``. Права (``access.py``): GET — любой вошедший (видит только свой вход), POST — участник и выше. Гость
 фокус-ссылки и тестировщик демо-пространства — отказ: у них нет своего входа Google, а аккаунт владельца им не отдаём.
 Проверка ``agy`` (сеть, 1–2 с) идёт в фоне, запрос читает кэш (``agy_journal.executor_status``).
+
+«Полный доступ» (решение владельца 08.12, ``agy_full``) — переключатель только владельца: не участникам, не по фокус-
+и демо-ссылке, не по токену API; по умолчанию выключен; включается после подтверждения (``ack``) с честным текстом
+(``agy_journal.FULL_CONFIRM``); каждая смена — в журнал подтверждений (``H.audit``, событие ``agy_full``).
 """
 
 from gas_pult import agy_journal, focus
@@ -24,23 +28,36 @@ def agy_home_of(self):
     return person, (panel.cfg.data / "people" / str(person) / "claude" if person is not None else None)
 
 
+def agy_owner(self) -> bool:
+    """Это сам владелец пульта в панели: не участник и не админ, не фокус-ссылка (у неё роль владельца, но решать за
+    него она не вправе), не токен API, не тестировщик пространства."""
+    kind, role, _ = self.who()
+    return role == "owner" and kind not in ("focus", "apitoken") and not self.space()
+
+
 def agy_info(self, q: dict):
     """GET /api/agy — «Antigravity»: установлен ли, вход, квота, версия, модели и настройки вошедшего (из кэша: проверка
     ``agy`` идёт в фоне, не в этом запросе); только открытые данные (PUBLIC)"""
     panel = self.panel
     person, home = agy_home_of(self)
-    prefs = agy_journal.prefs(panel.pult.state(), person)
-    st = agy_journal.executor_status(home, model=prefs["model"])
+    state = panel.pult.state()
+    prefs = agy_journal.prefs(state, person)
+    full = person is None and agy_owner(self) and agy_journal.full_allowed(state)       # участнику — всегда закрыто
+    st = agy_journal.executor_status(home, model=prefs["model"], **({"full": True} if full else {}))
     ms = agy_journal.models_cached(home) if st["state"] in ("ready", "quota") else {"models": [], "checking": False}
     return {**st, "prefs": prefs, "models": ms["models"], "models_checking": ms["checking"],
             "efforts": list(agy_journal.EFFORTS), "mcp_allowed": list(agy_journal.ALLOWED_MCP),
-            **({"members": agy_journal.members_allowed(panel.pult.state())} if person is None else {})}
+            **({"members": agy_journal.members_allowed(state), "full": full, "full_label": agy_journal.FULL_LABEL,
+                "full_confirm": agy_journal.FULL_CONFIRM} if person is None and agy_owner(self) else {})}
 
 
 def agy_prefs_set(self, b: dict):
-    """POST /api/agy/prefs — модель, усилие и перенос MCP (без Google) для новых окон Antigravity этого человека"""
+    """POST /api/agy/prefs — модель, усилие и перенос MCP (без Google) для новых окон Antigravity этого человека;
+    владелец — ещё открыть агента участникам (``members``) и включить «полный доступ» (``full`` + ``ack``)"""
     panel = self.panel
     person, home = agy_home_of(self)
+    if "full" in b and not agy_owner(self):                    # полный доступ решает только владелец, до любой проверки
+        raise focus.Denied("полный доступ Antigravity включает только владелец пульта")
     model = str(b["model"]).strip() if "model" in b else None
     if model:
         known = [m["id"] for m in agy_journal.models_cached(home)["models"]]
@@ -50,13 +67,28 @@ def agy_prefs_set(self, b: dict):
     if effort and effort not in agy_journal.EFFORTS:
         raise ValueError("усилие: " + ", ".join(agy_journal.EFFORTS))
     mcp = (b["mcp"] is True) if "mcp" in b else None
+    full, cleaned = None, True
+    if "full" in b:
+        full = b["full"] is True
+        if full and b.get("ack") is not True:                  # «да» — только с показанным текстом и явным согласием
+            raise ValueError("Подтвердите включение: " + agy_journal.FULL_CONFIRM)
     if "members" in b:                                         # открыть Antigravity участникам — только владелец
         if person is not None:
             raise focus.Denied("это решает владелец пульта")
         panel.pult.set_state(agy_members=b["members"] is True)
     panel.pult.set_state(agy_prefs=agy_journal.set_prefs(panel.pult.state(), person, model, effort, mcp))
-    return {"prefs": agy_journal.prefs(panel.pult.state(), person),
-            **({"members": agy_journal.members_allowed(panel.pult.state())} if person is None else {})}
+    if full is not None and full != agy_journal.full_allowed(panel.pult.state()):
+        panel.pult.set_state(agy_full=full)
+        self.audit("agy_full", "", on=full, ack=bool(full))     # кто, откуда и когда — как у других решений владельца
+        if not full:                                           # выключили: Google из настроек agy убираем сразу
+            try:
+                agy_journal.sync_mcp(None, None, "", enabled=agy_journal.prefs(panel.pult.state(), None)["mcp"])
+            except OSError:                                    # флажок снят, а файл настроек agy не обновился
+                cleaned = False
+    state = panel.pult.state()
+    return {"prefs": agy_journal.prefs(state, person),
+            **({"members": agy_journal.members_allowed(state), "full": agy_journal.full_allowed(state),
+                "cleaned": cleaned} if person is None else {})}
 
 
 GET = {"/api/agy": agy_info}

@@ -425,7 +425,8 @@ class Antigravity(Harness):
     """Google Antigravity CLI (``agy``): исполнитель задач в окне tmux (не поставщик API моделей). У каждого
     пользователя пульта — свой вход: владелец — ``~/.gemini``, участник — ``<data>/people/<uid>/agy`` через ``HOME``.
     По правилу владельца «Данные Google — только моделям, которые на них не учатся» агенту — только открытые данные
-    (PUBLIC): MCP Диска, почты и календаря не переносятся (``agy_journal.mcp_plan``). Журнал —
+    (PUBLIC): MCP Диска, почты и календаря не переносятся (``agy_journal.mcp_plan``); исключение — переключатель
+    владельца «полный доступ» (``agy_full``, только его окна). Журнал —
     ``conversation_summaries.db`` + ``brain/<id>/.system_generated/logs/transcript.jsonl``. «Продолжить» — ``agy
     --conversation <id>``; id берём из метки окна или из журнала папки (``--continue`` не годится: возьмёт последний
     разговор вообще, а не папки окна).
@@ -499,15 +500,17 @@ class Antigravity(Harness):
         return ""
 
     def launch(self, sid: str = "", resume: bool = False, path: str = "", home: Path | None = None,
-               model: str = "", effort: str = "", mcp: bool = False) -> str:
+               model: str = "", effort: str = "", mcp: bool = False, full: bool = False) -> str:
         """Команда окна. ``home`` — папка Claude участника (вход ``agy`` — рядом, ``HOME``); ``model`` / ``effort`` —
-        выбор человека (``agy_journal.prefs``); ``mcp`` — перенести проверенные MCP без Google (по умолчанию нет).
-        Доверие к папке — ``--settings`` на этот запуск, ``settings.json`` человека не меняем."""
+        выбор человека (``agy_journal.prefs``); ``mcp`` — перенести проверенные MCP без Google (по умолчанию нет);
+        ``full`` — «полный доступ» владельца (все его MCP, включая Google, без секретов): только для окна владельца,
+        у участника (``home`` задан) игнорируется. Доверие к папке — ``--settings`` на этот запуск, ``settings.json``
+        человека не меняем."""
         b = self.binary()
         if not b:
             raise ValueError("Antigravity на сервере не установлен")
         ah = agy_journal.agy_home(home, create=True) if home else None
-        agy_journal.sync_mcp(home, ah, path, enabled=mcp)
+        agy_journal.sync_mcp(home, ah, path, enabled=mcp, full=bool(full) and not home)
         cmd = (f"env HOME={shlex.quote(str(ah))} " if ah else "") + shlex.quote(b)
         if m := agy_journal.valid_model(model):
             cmd += f" --model {shlex.quote(m)}"
