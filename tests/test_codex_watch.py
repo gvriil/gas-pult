@@ -1,0 +1,342 @@
+"""Сторож окон Codex (GAS-79, 08.12). Экраны — настоящие, сняты с окна Codex 0.167, открытого как пультом
+(tests/fixtures/codex_screens/, пути заменены): вопрос об обновлении, доверии папке, разрешении команды, ожидание сети,
+выход после kill -9, без сети при запуске, штатный выход."""
+
+import json
+import os
+from contextlib import contextmanager
+from pathlib import Path
+
+import pytest
+
+from gas_pult import agent_watch, codex_journal, harness, tmux
+from gas_pult.botparts import monitor
+from gas_pult.botparts.base import NotReady
+
+SCR = Path(__file__).parent / "fixtures" / "codex_screens"
+SID = "01a254e5-05e9-7333-9462-9d1a4fb3c65f"
+EXEC = "01a254e9-6a35-7f50-87c3-36b38ffd2b0e"
+
+
+def screen(name: str) -> str:
+    return (SCR / f"{name}.txt").read_text(encoding="utf-8")
+
+
+def rollout(d: Path, sid: str, cwd: str, rows=(), source="cli") -> Path:
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / f"rollout-2026-12-08T10-03-45-{sid}.jsonl"
+    meta = {"timestamp": "2026-12-08T09:03:45Z", "type": "session_meta", "payload": {"id": sid, "cwd": cwd,
+                                                                                     "source": source}}
+    f.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in (meta, *rows)) + "\n", encoding="utf-8")
+    return f
+
+
+def ev(kind, ts="2026-12-08T09:04:38Z", **payload):
+    return {"timestamp": ts, "type": "event_msg", "payload": {"type": kind, **payload}}
+
+
+def user(text, ts="2026-12-08T09:04:38Z"):
+    return {"timestamp": ts, "type": "response_item",
+            "payload": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]}}
+
+
+# ---------- экран: что показывает Codex и почему он вышел ----------
+@pytest.mark.parametrize(("name", "live", "gone"), [
+    ("update", "update", ""), ("trust", "trust", ""), ("approval", "approval", ""), ("network", "network", ""),
+    ("idle", "", ""), ("interrupted", "", ""), ("killed", "", "killed"), ("boot", "", "boot"),
+    ("normal_exit", "", "normal"), ("update_exit", "", "update")])
+def test_screen_and_exit_kinds_on_real_screens(name, live, gone):
+    s = screen(name)
+    assert codex_journal.exit_kind(s) == gone
+    if not gone:
+        assert codex_journal.screen_kind(s) == live
+
+
+def test_login_screens():
+    assert codex_journal.screen_kind("Sign in with ChatGPT to use Codex as part of your paid plan") == "login"
+    tail = "Error: Your access token could not be refreshed. Please log out and sign in again.\nu@host:~$"
+    assert codex_journal.exit_kind(tail) == "login"
+
+
+def test_pult_does_not_paste_into_codex_questions():
+    """08.12: вставка пульта в вопрос «Update available» = Enter на «Update now» → npm install -g и выход Codex."""
+    for name, word in (("update", "обновиться"), ("trust", "доверять"), ("approval", "разрешить")):
+        assert word in codex_journal.blocked(screen(name))
+    assert codex_journal.blocked(screen("idle")) == "" and codex_journal.blocked(screen("network")) == ""
+    assert harness.HARNESSES["codex"].blocked(screen("update")) and harness.HARNESSES["pi"].blocked("x") == ""
+
+
+def test_ready_for_text_refuses_codex_question():
+    from gas_pult import bot
+    p = bot.Pult.__new__(bot.Pult)
+    w = {"id": "@3", "harness": "codex", "cmd": "codex", "path": "/p"}
+    p.tmux = type("T", (), {"window": lambda self, wid: w,
+                            "screen": lambda self, wid, n=25: screen("update").splitlines()})()
+    with pytest.raises(NotReady, match="обновиться"):
+        p.ready_for_text("@3")
+    p.tmux.screen = lambda wid, n=25: screen("idle").splitlines()
+    assert p.ready_for_text("@3") is None                              # поле ввода свободно — вставляем
+
+
+def test_trust_answered_for_codex_too():
+    """Решение владельца 18.11 («папку выбрал человек — пульт отвечает «да» сам») — и для вопроса Codex."""
+    assert tmux.trust_keys(screen("trust")) == ["Enter"]
+    on_back = screen("trust").replace("› 1. Trust", "  1. Trust").replace("  2. Back", "› 2. Back")
+    assert tmux.trust_keys(on_back) == ["Up", "Enter"]
+    assert tmux.trust_keys(screen("approval")) is None and tmux.trust_keys(screen("update")) is None
+
+
+def test_launch_without_update_question(monkeypatch, tmp_path):
+    fake = tmp_path / "codex"
+    fake.write_text("#!/bin/sh\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("GAS_PULT_CODEX", str(fake))
+    h = harness.HARNESSES["codex"]
+    assert h.launch("") == f"{fake} -c check_for_update_on_startup=false"
+    assert h.launch(SID, resume=True) == f"{fake} -c check_for_update_on_startup=false resume {SID}"
+
+
+def test_approval_title_names_codex():
+    assert monitor.ask_title(screen("approval")).startswith("❓ Codex просит разрешения")
+
+
+# ---------- какой разговор у окна: по процессу, а не «свежий журнал папки» ----------
+def test_live_sid_from_open_journal_not_newest_in_folder(tmp_path):
+    """08.12: после codex exec в той же папке пульт показывал и слал в Telegram чужой разговор (ответ «ЭКЗЕК»)."""
+    day = tmp_path / "sessions" / "2026" / "12" / "08"
+    mine = rollout(day, SID, "/p")
+    sub = rollout(day, "01a254e6-0000-7000-8000-000000000001", "/p", source={"subagent": {"thread_spawn": {}}})
+    other = rollout(day, EXEC, "/p", source="exec")
+    os.utime(mine, (1, 1))                                              # чужой exec — самый свежий в папке
+    assert codex_journal.current("/p", tmp_path / "sessions") == other
+    fd = tmp_path / "proc" / "77" / "fd"
+    fd.mkdir(parents=True)
+    os.symlink(mine, fd / "60")
+    os.symlink(sub, fd / "61")                                         # журнал помощника — не разговор окна
+    os.symlink(tmp_path / "x.lock", fd / "3")
+    assert codex_journal.live_sid(77, proc=str(tmp_path / "proc")) == SID
+    assert codex_journal.current("/p", tmp_path / "sessions", sid=SID) == mine      # журнал окна — его, не exec
+
+
+def test_live_sid_from_resume_args_before_journal(tmp_path):
+    proc = tmp_path / "proc" / "9"
+    (proc / "fd").mkdir(parents=True)
+    (proc / "cmdline").write_bytes(b"/x/codex\0-c\0check_for_update_on_startup=false\0resume\0" + SID.encode() + b"\0")
+    assert codex_journal.live_sid(9, proc=str(tmp_path / "proc")) == SID
+    (proc / "cmdline").write_bytes(b"/x/codex\0")
+    assert codex_journal.live_sid(9, proc=str(tmp_path / "proc")) == ""
+    assert codex_journal.live_sid(12345678, proc=str(tmp_path / "proc")) == ""      # процесса нет
+
+
+def test_open_turn_and_limits(tmp_path):
+    rl = {"primary": {"used_percent": 100.0, "resets_at": 1796429035}, "secondary": {"used_percent": 8.0},
+          "rate_limit_reached_type": "primary"}
+    f = rollout(tmp_path, SID, "/p", [ev("task_started", turn_id="t1"), user("Сделай отчёт"),
+                                      ev("task_complete", turn_id="t1"), ev("task_started", turn_id="t2"),
+                                      user("Почини тесты"), ev("token_count", rate_limits=rl)])
+    assert codex_journal.open_turn(f) == "t2" and codex_journal.last_user(f) == "Почини тесты"
+    assert codex_journal.limit_hit(codex_journal.limits(f)) == 1796429035
+    assert codex_journal.limit_hit({"primary": {"used_percent": 9.0}}) == -1.0
+    done = rollout(tmp_path / "b", SID, "/p", [ev("task_started", turn_id="t1"), ev("turn_aborted", turn_id="t1")])
+    assert codex_journal.open_turn(done) == "" and codex_journal.open_turn(None) == ""
+
+
+# ---------- сторож: решения ----------
+def win(stopped=False, sid=SID, live=True, tag=""):
+    if stopped:
+        return {"id": "@3", "name": "shop-1003", "path": "/p", "mark": "codex", "harness": "", "stopped": True,
+                "sid": tag}
+    return {"id": "@3", "name": "shop-1003", "path": "/p", "mark": "codex", "harness": "codex", "stopped": False,
+            "sid": sid, "live": live, "tag": tag}
+
+
+def fresh():
+    return agent_watch.entry(win(), "codex", "boot-1")
+
+
+def test_backoff_grows_and_is_capped():
+    assert [agent_watch.backoff(n) for n in range(5)] == [15, 45, 135, 405, 600]
+
+
+def test_live_window_gets_its_conversation_label():
+    e = fresh()
+    assert agent_watch.decide(e, win(tag=""), screen("idle"), lambda: None, 100.0) == [("pin", SID)]
+    assert e["sid"] == SID
+    assert agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 105.0) == []   # метка уже та же
+
+
+def test_kill9_restart_same_conversation_then_one_nudge(tmp_path):
+    """kill -9 посреди хода: одно сообщение, перезапуск через 15 с с тем же id, одна просьба продолжить."""
+    f = rollout(tmp_path, SID, "/p", [ev("task_started", turn_id="t9"), user("Запусти sleep 30 и ответь")])
+    e = fresh()
+    e["sid"] = SID
+    acts = agent_watch.decide(e, win(stopped=True, tag=SID), screen("killed"), lambda: f, 1000.0)
+    assert [a[0] for a in acts] == ["tell"] and "попытка 1 из 3" in acts[0][1] and "Запусти sleep 30" in acts[0][1]
+    assert agent_watch.decide(e, win(stopped=True, tag=SID), screen("killed"), lambda: f, 1010.0) == []   # пауза
+    assert agent_watch.decide(e, win(stopped=True, tag=SID), screen("killed"), lambda: f, 1016.0) == \
+        [("restart", SID)]
+    # окно снова живо: строка в чате; просьба продолжить — когда поле ввода свободно, один раз на ход
+    acts = agent_watch.decide(e, win(tag=SID), screen("interrupted"), lambda: f, 1018.0)
+    assert acts == [("note", "Codex снова работает: разговор тот же.")]
+    assert agent_watch.decide(e, win(tag=SID), screen("network"), lambda: f, 1030.0) == []   # идёт ход — ждём
+    acts = agent_watch.decide(e, win(tag=SID), screen("interrupted"), lambda: f, 1031.0)
+    assert acts == [("nudge", agent_watch.NUDGE)]
+    assert agent_watch.decide(e, win(tag=SID), screen("interrupted"), lambda: f, 1040.0) == []   # без дубля
+    # тот же ход снова оборвался — повторной просьбы нет (защита от дублей задачи)
+    agent_watch.decide(e, win(stopped=True, tag=SID), screen("killed"), lambda: f, 1100.0)
+    assert e["turn"] == ""
+
+
+def test_normal_exit_and_unknown_screen_are_left_alone():
+    e = fresh()
+    for name in ("normal_exit", "idle"):
+        assert agent_watch.decide(e, win(stopped=True, tag=SID), screen(name), lambda: None, 50.0) == []
+    assert e["next"] == 0 and e["fails"] == []
+
+
+def test_breaker_after_three_failed_restarts_then_human_resets():
+    e = fresh()
+    e["sid"], t, out = SID, 0.0, []
+    for _ in range(40):
+        t += 20
+        out += agent_watch.decide(e, win(stopped=True, tag=SID), screen("boot"), lambda: None, t)
+    kinds = [a[0] for a in out]
+    assert kinds.count("restart") == 3 and kinds.count("tell") == 2   # первое сообщение и предохранитель
+    assert out[-1][0] == "tell" and "3 перезапуска не помогли" in out[-1][1] and "сеть" in out[-1][1]
+    assert e["open"] is True
+    assert agent_watch.decide(e, win(stopped=True, tag=SID), screen("boot"), lambda: None, t + 5000) == []
+    assert agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, t + 5010) == \
+        [("note", "Codex снова работает: разговор тот же.")]                # перезапустил человек — снят
+    assert e["open"] is False
+
+
+def test_login_is_told_once_and_never_restarted():
+    e = fresh()
+    tail = "Error: Your access token could not be refreshed. Please log out and sign in again.\nu@host:~$"
+    acts = agent_watch.decide(e, win(stopped=True), tail, lambda: None, 10.0)
+    assert len(acts) == 1 and "codex login" in acts[0][1]
+    assert agent_watch.decide(e, win(stopped=True), tail, lambda: None, 100.0) == []
+
+
+def test_network_wait_told_once_and_recovery(tmp_path):
+    e = fresh()
+    assert agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1000.0) == []
+    acts = agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1061.0)
+    assert len(acts) == 1 and "ждёт сеть" in acts[0][1]
+    assert agent_watch.decide(e, win(tag=SID), screen("network"), lambda: None, 1200.0) == []
+    assert agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 1210.0) == \
+        [("tell", "📡 связь вернулась — Codex продолжает.")]
+
+
+def test_limit_from_journal_told_once(tmp_path):
+    rl = {"primary": {"used_percent": 100.0, "resets_at": 1796429035}, "rate_limit_reached_type": "primary"}
+    f = rollout(tmp_path, SID, "/p", [ev("token_count", rate_limits=rl)])
+    e = fresh()
+    acts = agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: f, 1796420000.0)
+    assert len(acts) == 1 and "лимит подписки" in acts[0][1] and " до " in acts[0][1]
+    assert agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: f, 1796420100.0) == []
+
+
+# ---------- сторож: обход окон пульта ----------
+class FakeTmux:
+    def __init__(self, ws, screens):
+        self.ws, self.screens, self.did = ws, screens, []
+
+    def windows(self):
+        return [dict(w) for w in self.ws]
+
+    def screen(self, wid, n=25):
+        return self.screens[wid].splitlines()
+
+    def set_sid(self, wid, sid):
+        self.did.append(("set_sid", wid, sid))
+
+    def respawn(self, wid, path, command, mark="claude", sid=None):
+        self.did.append(("respawn", wid, command, mark, sid))
+
+
+class FakePult:
+    def __init__(self, tmp_path, ws, screens):
+        self.cfg = type("C", (), {"data": tmp_path})()
+        self.tmux, self.told, self.sent, self.events = FakeTmux(ws, screens), [], [], []
+
+    def label(self, w):
+        return "Магазин"
+
+    def broadcast(self, text, kind="error", **kw):
+        self.told.append(text)
+
+    @contextmanager
+    def via(self, src):
+        yield
+
+    def to_claude(self, w, text):
+        self.sent.append((w["id"], text))
+
+    def ev(self, name, mid="", **kw):
+        self.events.append((name, kw))
+
+
+def test_tick_restarts_killed_window_and_keeps_state(tmp_path, monkeypatch):
+    monkeypatch.setenv("GAS_PULT_CODEX", "/bin/true")
+    monkeypatch.setattr(agent_watch, "boot_id", lambda: "b1")
+    p = FakePult(tmp_path, [win(stopped=True, tag=SID)], {"@3": screen("killed")})
+    agent_watch.tick(p, now=1000.0)
+    assert len(p.told) == 1 and p.told[0].startswith("[shop-1003] ⚠️")
+    assert agent_watch.tick(p, now=1001.0) == []                        # раньше EVERY — без обхода
+    st = json.loads((tmp_path / agent_watch.FILE).read_text())
+    assert st["@3"]["sid"] == SID and st["@3"]["next"] == 1015.0
+    assert oct((tmp_path / agent_watch.FILE).stat().st_mode & 0o777) == "0o600"
+    del p._aw_at                                                        # служба пульта перезапущена — состояние с диска
+    agent_watch.tick(p, now=1016.0)
+    assert p.tmux.did == [("respawn", "@3", f"/bin/true -c check_for_update_on_startup=false resume {SID}", "codex",
+                           SID)]
+    p.tmux.ws, p.tmux.screens = [win(tag=SID)], {"@3": screen("idle")}
+    agent_watch.tick(p, now=1030.0)
+    assert ("agent_watch", {"w": "@3", "act": "note", "why": "", "tries": 1}) in p.events
+    p.tmux.ws = []                                                      # окно закрыли — запись прочь
+    agent_watch.tick(p, now=1040.0)
+    assert json.loads((tmp_path / agent_watch.FILE).read_text()) == {}
+
+
+def test_tick_ignores_other_agents_and_spaces(tmp_path):
+    ws = [{"id": "@1", "name": "a", "path": "/a", "harness": "claude", "mark": "claude", "stopped": False},
+          {"id": "@2", "name": "b", "path": "/b", "harness": "", "mark": "codex", "stopped": True, "space": "demo"},
+          {"id": "@4", "name": "c", "path": "/c", "harness": "", "mark": "pi", "stopped": True}]
+    p = FakePult(tmp_path, ws, {})
+    assert agent_watch.tick(p, now=10.0) == [] and p.told == []
+    assert not (tmp_path / agent_watch.FILE).exists()                  # нечего хранить — файл не создаём
+
+
+def test_nudge_retried_when_window_busy_then_given_up(tmp_path, monkeypatch):
+    monkeypatch.setattr(agent_watch, "boot_id", lambda: "b1")
+    p = FakePult(tmp_path, [win(tag=SID)], {"@3": screen("interrupted")})
+    e = agent_watch.entry(win(), "codex", "b1")
+    e.update(sid=SID, turn="t9", up=0.0)
+    (tmp_path / agent_watch.FILE).write_text(json.dumps({"@3": e}))
+    calls = []
+
+    def busy(w, text):
+        calls.append(text)
+        raise NotReady("занято")
+    p.to_claude = busy
+    for i in range(agent_watch.NUDGE_TRIES):
+        agent_watch.tick(p, now=100.0 + 10 * i)
+    assert len(calls) == agent_watch.NUDGE_TRIES
+    assert p.told and "напишите в чат сами" in p.told[-1]
+    agent_watch.tick(p, now=500.0)
+    assert len(calls) == agent_watch.NUDGE_TRIES                       # больше не пытается
+
+
+def test_new_kind_of_failure_is_told_and_note_waits_for_ready_codex():
+    """Живая проверка 08.12: после kill -9 и перезапуска Codex через 5 минут не поднялся без сети — это новая беда,
+    о ней тоже одно сообщение; «снова работает» — только когда поле ввода Codex на экране."""
+    e = fresh()
+    e["sid"] = SID
+    assert agent_watch.decide(e, win(stopped=True, tag=SID), screen("killed"), lambda: None, 100.0)[0][0] == "tell"
+    assert agent_watch.decide(e, win(stopped=True, tag=SID), screen("killed"), lambda: None, 116.0) == \
+        [("restart", SID)]
+    assert agent_watch.decide(e, win(tag=SID), "  >_ OpenAI Codex (v0.167.0)", lambda: None, 117.0) == []   # грузится
+    assert agent_watch.decide(e, win(tag=SID), screen("idle"), lambda: None, 125.0)[0][0] == "note"
+    acts = agent_watch.decide(e, win(stopped=True, tag=SID), screen("boot"), lambda: None, 400.0)
+    assert len(acts) == 1 and "нет связи" in acts[0][1] and "попытка 2 из 3" in acts[0][1]
