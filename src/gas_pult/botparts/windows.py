@@ -127,7 +127,9 @@ class WindowsPart:
         if w and not harness.is_agent(w) and w.get("mark"):     # Claude завершился — в окне оболочка, не печатаем
             raise NotReady("Claude в этом окне остановлен — текст в командную строку не отправляю. Перезапустите "
                            "сессию: в панели «Перезапустить» или 🆕 в той же папке")
-        if w and harness.of(w).name != "claude":           # экран другого агента (Pi): «❯», меню и вопросы — не Claude;
+        if w and (h := harness.of(w)).name != "claude":    # экран другого агента (Pi): «❯», меню и вопросы — не Claude;
+            if h.ASKS and (why := h.blocked("\n".join(self.tmux.screen(wid, 30)))):   # Codex: вопрос на экране —
+                raise NotReady(why)                         # вставка ушла бы в него: Enter = «Update now» (GAS-79)
             return                                          # Pi принимает ввод и во время хода (ставит в очередь)
         escapes = 0
         for _ in range(limit):

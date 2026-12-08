@@ -70,6 +70,12 @@ class Harness:
     def resume_args(self, sid: str) -> str:
         return ""
 
+    ASKS = False                                      # бывают вопросы на экране, которые «съедят» вставку пульта
+
+    def blocked(self, screen: str) -> str:
+        """На экране вопрос агента, который «съест» вставку пульта, — причина для человека; иначе ""."""
+        return ""
+
 
 class ClaudeCode(Harness):
     """Claude Code: журналы ``~/.claude/projects/<папка>/<id>.jsonl``, сессия процесса — ``sessions/<pid>.json``."""
@@ -331,7 +337,8 @@ class Hermes(_DbAgent):
 class Codex(Harness):
     """Codex (OpenAI, codex-cli; владелец 30.11 — участник работы пульта): ``codex`` в папке окна, вход — по подписке
     ChatGPT самого владельца (пульт файл входа не читает). Журнал — ``~/.codex/sessions/…/rollout-*.jsonl``
-    (``codex_journal``); id сессии программа создаёт сама — журнал окна по id или самый свежий в папке окна.
+    (``codex_journal``); id сессии программа создаёт сама — журнал окна: открытый процессом (``live_sid``), по метке
+    окна, иначе самый свежий в папке окна.
     «Продолжить» — ``codex resume <id>`` (или ``--last``). Только владельцу: подписка личная (``OWNER_ONLY``)."""
 
     name, title, BIN = "codex", "Codex", "codex"
@@ -389,13 +396,22 @@ class Codex(Harness):
         return codex_journal.answers_at(f)
 
     def live_sid(self, pid):
-        return ""                                     # id виден только в журнале — по папке окна
+        return codex_journal.live_sid(pid)            # журнал, открытый процессом (GAS-79): не «свежий в папке»
+
+    ASKS = True
+
+    def blocked(self, screen):
+        return codex_journal.blocked(screen)
+
+    # Без вопроса «Update available» при запуске: Enter вставки пульта в нём запускал npm install -g и выход Codex
+    # (воспроизведено 08.12, GAS-79). Обновляет Codex владелец, а не сообщение в чат.
+    NO_UPDATE_ASK = " -c check_for_update_on_startup=false"
 
     def launch(self, sid: str, resume: bool = False, path: str = "") -> str:
         b = self.binary()
         if not b:
             raise ValueError("Codex на сервере не установлен")
-        return shlex.quote(b) + (self.resume_args(sid) if resume else self.new_args(sid))
+        return shlex.quote(b) + self.NO_UPDATE_ASK + (self.resume_args(sid) if resume else self.new_args(sid))
 
     def new_args(self, sid):
         return ""
