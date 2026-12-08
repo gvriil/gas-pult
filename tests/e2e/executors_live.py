@@ -5,9 +5,10 @@
 Владелец 08.12: «на компьютере в Telegram видны только китайские поставщики; не вижу Antigravity, Codex и других
 исполнителей». Панель — отдельный процесс с временными HOME, данными и настройками, как в бою: страна владельца и
 сервера NL, подставные ключи OpenRouter, Z.ai, DeepSeek, суточная проверка вчера без ошибок, агенты pi, opencode,
-hermes, codex («вошли»), agy (Antigravity — программа есть, подключения к пульту нет). Сценарий Б — недельный лимит
-подписки Claude исчерпан. Ширины: 390 (телефон), 420 (окно Telegram Desktop, подставной Telegram.WebApp) и 1440 (веб);
-светлая и тёмная тема (``all`` — все шесть, без него — три); окно Telegram для macOS — 420 px в WebKit.
+hermes, codex («вошли»), agy (Antigravity — программа есть, адаптер #610 видит «нужен вход»). Сценарий Б —
+недельный лимит подписки Claude исчерпан. Ширины: 390 (телефон), 420 (окно Telegram Desktop, подставной
+Telegram.WebApp) и 1440 (веб); светлая и тёмная тема (``all`` — все шесть, без него — три); окно Telegram для macOS —
+420 px в WebKit.
 
 Проверки:
   (а) новый чат → «Другой поставщик или агент…» — окно «Чем работать»: «Авто», «Исполнитель задачи» (все шесть),
@@ -101,7 +102,9 @@ def fake_bins(home: Path):
     progs = {"claude": 'case "$1" in auth) echo \'{"loggedIn": true, "authMethod": "claude.ai"}\';; '
                        '--version) echo "2.9.0 (Claude Code)";; esac',
              "codex": 'case "$1 $2" in "login status") echo "Logged in using ChatGPT";; esac',
-             "pi": "exit 0", "opencode": "exit 0", "hermes": "exit 0", "agy": "exit 0"}
+             "pi": "exit 0", "opencode": "exit 0", "hermes": "exit 0",
+             "agy": 'case "$1" in --version) echo "1.5.26";; '
+                    'usage) echo "Error: Please sign in to view account usage." >&2; exit 1;; esac'}
     for n, body in progs.items():
         f = b / n
         f.write_text("#!/bin/sh\n" + body + "\n")
@@ -160,6 +163,8 @@ def serve(root: Path, port: int, limit: bool):
     p.tmux = wins
     p.pult.tmux = wins
     p.need_claude = lambda: None
+    from gas_pult import agy_journal
+    agy_journal.executor_status(wait=True)              # кэш Antigravity (#610) прогрет: запрос панели agy не ждёт
     srv = ThreadingHTTPServer(("127.0.0.1", port), webapp.handler(p))
     (root / "ready.json").write_text(json.dumps({"cookie": {"name": webauth.COOKIE, "value": p.auth.issue(1)}}))
     srv.serve_forever()
@@ -253,7 +258,7 @@ def main_case(br, base, ready, case, shots, errs):
     assert "off" in agy.get_attribute("class") and agy.get_attribute("aria-expanded") == "false", "(б) Antigravity"
     agy.click()
     pg.wait_for_selector(".xpick .xp-how", timeout=3000)
-    assert "В панели это не включается" in pg.inner_text(".xpick .xp-how"), "(б) нет «как включить»"
+    assert "ссылку для входа" in pg.inner_text(".xpick .xp-how"), "(б) нет «как включить» от адаптера Antigravity"
     shot("2-how")
     pg.click(".xpick [data-k='executor:codex']")
     assert pg.inner_text(".xpick [data-ok]").strip() == "Выбрать: Codex", "(в) кнопка выбора"

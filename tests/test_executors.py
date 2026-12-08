@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from gas_pult import datapolicy, executors, focus, harness, models, providers, webapp, webauth
+from gas_pult import agy_journal, datapolicy, executors, focus, harness, models, providers, webapp, webauth
 from gas_pult.config import Config
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
@@ -52,6 +52,7 @@ def world(monkeypatch, tmp_path):
     bins = {n: f"/opt/bin/{n}" for n in ("pi", "opencode", "hermes", "codex", "antigravity")}
     monkeypatch.setattr(executors, "binary", lambda name: bins.get(name, ""))
     monkeypatch.setattr(executors, "_subs", None)
+    monkeypatch.setattr(executors, "_agy", None)         # настоящий agy и его кэш тесты не трогают (см. ниже)
     monkeypatch.setattr(executors, "_acc", {"t": 0.0, "v": None})
     monkeypatch.setattr(models, "local_token", lambda p: "tok")
     monkeypatch.setattr(models, "local_up", lambda p: True)
@@ -97,7 +98,7 @@ def test_battle_like_owner_nl_shows_everything(tmp_path):
     r = reg(tests={k: {"t": t, "error": ""} for k in KEYS}, tmp=tmp_path)
     ex, pr = by(r, "executors"), by(r)
     assert ex["codex"]["status"] == "available" and ex["codex"]["owner_only"] is True     # вход выполнен
-    assert ex["antigravity"]["status"] == "not_connected" and ex["antigravity"]["why"] == "adapter_wip"
+    assert (ex["antigravity"]["status"], ex["antigravity"]["why"]) == ("needs_auth", "no_login")   # адаптер есть (#610)
     assert {ex[n]["status"] for n in ("pi", "opencode", "hermes")} == {"unknown"}          # не проверено, но можно
     assert ex["claude"]["status"] == "available" and ex["claude"]["vars"]["n"] == 5
     assert {pr[n]["status"] for n in ("claude", "openrouter", "zai", "deepseek", "fcc")} == {"available"}
@@ -216,7 +217,9 @@ def test_codex_login_cached_and_states():
     assert by(reg(run=Run(boom=True)), "executors")["codex"]["status"] == "unknown"
 
 
-def test_antigravity_without_adapter(world, tmp_path):
+def test_antigravity_without_adapter(world, tmp_path, monkeypatch):
+    monkeypatch.delitem(harness.HARNESSES, "antigravity", raising=False)    # адаптера в пульте нет — запасной показ
+    assert by(reg(), "executors")["antigravity"]["why"] == "adapter_wip"
     tok = tmp_path / "home" / executors.AGY_TOKEN
     tok.parent.mkdir(parents=True)
     tok.write_text("x")
@@ -244,6 +247,62 @@ def test_antigravity_with_adapter_uses_its_status(monkeypatch, state, status):
     assert (x["action"] or {}).get("do") == ("info" if state == "login" else None)
     m = by(reg(owner=False), "executors")["antigravity"]
     assert (m["status"], m["why"]) == ("unknown", "own_login")         # вход у каждого свой — не владельцу не судим
+
+
+AGY_USAGE = Path(__file__).parent / "fixtures" / "agy" / "usage.json"
+
+
+def agy_run(err="", fraction=None):
+    """``subprocess.run`` вместо настоящего ``agy``: версия и квота (как в tests/test_antigravity.py)."""
+    def usage():
+        d = json.loads(AGY_USAGE.read_text(encoding="utf-8"))
+        if fraction is not None:
+            for g in d["command"]["data"]["groups"]:
+                for b in g["buckets"]:
+                    b["remaining_fraction"], b["reset_time"] = fraction, "2026-12-14T22:24:02Z"
+        return json.dumps(d)
+
+    def run(argv, **kw):
+        out, code, e = "", 0, ""
+        if argv[1:] == ["--version"]:
+            out = "1.5.26\n"
+        elif argv[1:] == ["usage", "--json"]:
+            out, code, e = ("", 1, err) if err else (usage(), 0, "")
+        return types.SimpleNamespace(stdout=out, stderr=e, returncode=code)
+    return run
+
+
+@pytest.mark.parametrize("kw,state,status,why", [
+    ({}, "ready", "available", "logged_in"),
+    ({"err": "Error: Please sign in to view account usage."}, "login", "needs_auth", "no_login"),
+    ({"err": "not eligible: Antigravity is not available in your location"}, "region", "blocked_by_policy",
+     "country"),
+    ({"fraction": 0.0}, "quota", "limit_exhausted", "quota")])
+def test_antigravity_registry_takes_status_from_agy_journal(world, tmp_path, monkeypatch, kw, state, status, why):
+    """Сшивка #609 + #610: реестр читает настоящий ``agy_journal.executor_status`` (его кэш), а не заглушку
+    «адаптер в работе». Кэш греем сами (``wait=True``): в запросе панели agy не запускается — это проверяет
+    tests/test_antigravity.py (``test_status_first_call_does_not_wait_for_agy``)."""
+    b = tmp_path / "bin" / "agy"
+    b.parent.mkdir()
+    b.write_text("#!/bin/sh\n")
+    b.chmod(0o755)
+    world["antigravity"] = str(b)
+    agy_journal.forget_status()
+    agy_journal._versions.clear()
+    monkeypatch.setattr(executors, "_agy", agy_journal)
+    assert isinstance(harness.HARNESSES["antigravity"], harness.Antigravity)   # адаптер есть — заглушки нет
+    try:
+        assert agy_journal.executor_status(binary=str(b), run=agy_run(**kw), wait=True)["state"] == state
+        x = by(reg(), "executors")["antigravity"]
+        assert (x["status"], x["why"], x["source"]) == (status, why, "adapter")
+        assert x["reason"] == agy_journal.executor_status(binary=str(b))["line"]      # текст — адаптера
+        assert x["policy"]["class"] == "PUBLIC" and x["policy"]["source"] == "agy"    # личный Google — открытые данные
+        assert x["checked_at"] > 0 and x["usable"] is (status == "available")
+        assert bool(x["action"]) is (status != "available")                           # что сделать — текстом адаптера
+        m = by(reg(owner=False), "executors")["antigravity"]
+        assert (m["status"], m["why"]) == ("unknown", "own_login")                    # участнику — его вход
+    finally:
+        agy_journal.forget_status()
 
 
 def test_claude_executor_follows_its_providers(monkeypatch):

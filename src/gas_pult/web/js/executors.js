@@ -155,7 +155,8 @@ export async function pick(go, exclude, opt) {
   const prNote = (x) => (sw && !agentWin && x.id === exclude ? T("ex.current") : "");
   const modelRows = (pr) => (!pr?.usable ? info(T("ex.model.none")) : [{ id: "", name: T("ex.model.default"), role: "" }, ...pr.models || []]
     .map((m) => `<button type="button" role="radio" aria-checked="${sel.model === m.id}" class="xp-it st-available${sel.model === m.id ? " on" : ""}" data-m="${esc(m.id)}">${ic("chip")}<span><b>${esc(m.name || m.id)}</b>${m.role ? `<small>${esc(T("ex.model." + m.role))}</small>` : ""}</span></button>`).join(""));
-  const own = (x) => info(x?.vendor ? T("ex.provider.own", { name: x.vendor }) : T("ex.provider.cfg"));
+  // у исполнителя с ограничением данных (Antigravity: только открытые) — пометка адаптера видна уже при выборе
+  const own = (x) => info([x?.vendor ? T("ex.provider.own", { name: x.vendor }) : T("ex.provider.cfg"), (meta?.agents || []).find((a) => a.id === x?.id)?.note].filter(Boolean).join(" · "));
   const ownModels = (x) => info((x?.models?.length ? x.models.map((m) => m.name).join(", ") + " — " : "") + T("ex.model.own"));
   const name = () => {
     const ex = exOf(sel.ex), pr = prOf(sel.pr), m = (pr?.models || []).find((x) => x.id === sel.model);

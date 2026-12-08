@@ -857,7 +857,9 @@ def test_ui_card_and_picker_mention_public_only():
     card = (WEB / "web" / "js" / "agy.js").read_text(encoding="utf-8")       # часть по требованию: ядро не растёт
     assert 'api("/api/agy")' in card and 'api("/api/agy/prefs"' in card and "d.data_note" in card
     assert "Диск, почта и календарь Google — никогда" in card and "export async function card(" in card
-    assert 'part("agy").then((m) => m.card())' in web and "a.note ||" in web and 'box.id = "agyCard"' in card
+    picker = (WEB / "web" / "js" / "executors.js").read_text(encoding="utf-8")   # выбор — реестр исполнителей (#609)
+    assert 'part("agy").then((m) => m.card())' in web and 'box.id = "agyCard"' in card
+    assert "a.id === x?.id)?.note" in picker                      # пометка «только открытые данные» — в выборе
     assert "function agyCard" not in web and len(web.encode()) < 770000       # ядро панели не растёт (test_api_v1)
     assert "PUBLIC" in agy_journal.DATA_NOTE and "PUBLIC" in harness.Antigravity.NOTE
 
