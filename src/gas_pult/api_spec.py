@@ -659,6 +659,7 @@ DESCR: dict[str, str | tuple[str, str, str]] = {
     "/api/rec/drop": "«Отменить запись»: куски удалить",
     # --- расход, воронка, платежи
     "/api/spend": "Расход по ценам API за период (spend.py)",
+    "/api/subscriptions": "Подписки и лимиты: доступ Claude Code, неделя подписки, сроки из реестра (subscriptions.py)",
     "/api/funnel": "Воронка продукта: вход → первый ответ → «Да» (funnel.py); арендатору — нет",
     "/api/billing/plans": "Платежи: тарифы",
     "/api/billing/invoices": "Платежи: счета",
