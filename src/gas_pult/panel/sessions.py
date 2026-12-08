@@ -576,8 +576,8 @@ class SessionsPart:
                 raise ValueError(f"{h.title} — только у владельца пульта")
             sid = (pi_journal.valid_sid(resume) or str(uuid.uuid4())) if profile == "pi" else resume   # у OC/Hermes id
             kw = self.agent_kw(h, person)                       # Antigravity: свой вход, модель, усилие (agy_journal)
-            if resume and kw and not h.journal(path, kw.get("home"), resume):
-                raise ValueError(f"разговор {h.title} не найден — продолжить можно только его собственные чаты")
+            if resume and kw and not agy_journal.belongs(path, kw.get("home"), resume):
+                raise ValueError(f"разговор {h.title} не найден в этой папке — продолжить можно только его чаты")
             cmd = h.launch(sid, resume=bool(resume), path=path, **kw)       # + автопамять проекта папки
             wid = self.tmux.new_window(self.free_wname(base), path, cmd,
                                        mark=profile, by=str(person) if kw.get("home") else "", sid=sid)

@@ -138,6 +138,7 @@ class FocusPart:
             wins = self.tmux.windows() if wins is None else wins
         except (OSError, LookupError):
             return set()
+        wins = [w for w in wins if not getattr(harness.of(w), "NO_GUEST", False)]   # Antigravity — под входом владельца
         if focus.Focus.whole_project(rec):               # демо и личная ссылка владельца — весь проект
             pd = self.project_data()
             return {w["id"] for w in wins if not w.get("space") and self.project_of(pd, w) == rec["proj"]}
@@ -260,7 +261,7 @@ class FocusPart:
             return wid == rec["w"] or wid in self.focus_spawned(rec)
         with self.tmux.all_spaces():
             w = self.tmux.window(wid)
-        if not w or w.get("space"):
+        if not w or w.get("space") or getattr(harness.of(w), "NO_GUEST", False):   # Antigravity — не по ссылке
             return False
         mine = focus.Focus.whole_project(rec) or focus.Focus.owns_window(rec, w)   # демо, владелец — весь проект
         return (mine and self.project_of(self.project_data(), w) == rec["proj"]) or wid in self.focus_spawned(rec)

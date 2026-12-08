@@ -66,9 +66,11 @@ MIN_GAP = 30.0           # с: после попытки (даже неудач�
 ALLOWED_MCP = ("context7", "github")
 # Имя — не доказательство: сервер «github» с адресом шлюза или чужой командой не переносим. У каждого проверенного
 # сервера — свои настоящие адреса (домен) и признаки команды (stdio).
-SAFE_SHAPE = {"context7": {"hosts": ("context7.com",), "commands": ("context7",)},
-              "github": {"hosts": ("githubcopilot.com", "github.com"),
-                         "commands": ("github-mcp-server", "server-github")}}
+SAFE_SHAPE = {"context7": {"hosts": ("context7.com",), "programs": ("context7-mcp",),
+                           "packages": ("@upstash/context7-mcp",)},
+              "github": {"hosts": ("githubcopilot.com", "github.com"), "programs": ("github-mcp-server",),
+                         "packages": ("@modelcontextprotocol/server-github",)}}
+RUNNERS = ("npx", "bunx", "pnpm", "yarn", "uvx")     # запускают пакет по имени: сам пакет — в аргументах
 # Слова в имени сервера, которые никогда не переносим (сверх ``google_guard.google_reason``): Диск, почта, календарь…
 GOOGLE_WORDS = frozenset({"google", "gdrive", "drive", "gmail", "mail", "email", "calendar", "gcal", "cal", "caldav",
                           "docs", "gdocs", "sheets", "gsheets", "slides", "gslides", "youtube", "rclone",
@@ -153,7 +155,7 @@ _RX = {
 ORDER = ("login", "region", "quota", "capacity", "permission", "timeout")
 # Экран окна — обычная речь агента и человека («quota exceeded» в ответе — не сбой): только дословные служебные строки.
 _SCREEN = {"login": re.compile(r"Authentication required\. Please visit|Waiting for authentication"),
-           "region": re.compile(r"not available in your location|not eligible for"),
+           "region": re.compile(r"not available in your location"),
            "quota": re.compile(r"individual quota reached|\bRESOURCE_EXHAUSTED\b"),
            "capacity": re.compile(r"\bMODEL_CAPACITY_EXHAUSTED\b")}
 
@@ -312,6 +314,26 @@ def current(path: str, home: Path | None = None, sid: str = "") -> Path | None:
             if f.is_file():
                 return f
     return None
+
+
+def belongs(path: str, home: Path | None, sid: str) -> bool:
+    """Разговор ``sid`` — из папки ``path`` у этого человека (по ``workspace_uris`` в индексе ``agy``)."""
+    sid, want = valid_sid(sid), (os.path.realpath(path) if path else "")
+    con = _open_ro(data_dir(home) / "conversation_summaries.db") if sid and want else None
+    if con is None:
+        return False
+    try:
+        row = con.execute("SELECT workspace_uris FROM conversation_summaries WHERE conversation_id = ?",
+                          (sid,)).fetchone()
+    except sqlite3.Error:
+        return False
+    finally:
+        con.close()
+    try:
+        uris = json.loads(row[0] or "[]") if row else []
+    except ValueError:
+        return False
+    return isinstance(uris, list) and any(_uri_path(u) == want for u in uris)
 
 
 def conversation_id(f: Path | None) -> str:
@@ -602,7 +624,8 @@ class _Bg:
                                      name="agy-check").start()
                 except RuntimeError:                      # поток не запустился — не оставляем ключ «занятым»
                     with self.lock:
-                        self.busy.discard(key)
+                        if gen == self.gen:
+                            self.busy.discard(key)
         with self.lock:
             hit = self.val.get(key)
             return (hit[1] if hit else None), (hit[0] if hit else 0.0), key in self.busy
@@ -613,8 +636,10 @@ class _Bg:
         except Exception:                      # проверка не удалась — оставляем прежнее значение, попробуем позже
             value = None
         with self.lock:
+            if gen != self.gen:                      # после сброса кэша: ответ старой проверки и её «занято» — не наши
+                return
             self.busy.discard(key)
-            if value is not None and gen == self.gen:
+            if value is not None:
                 self.val[key] = (now, value)
 
     def peek(self, key):
@@ -800,7 +825,8 @@ def foreign_google(home: Path | None = None) -> list[str]:
     srv = d.get("mcpServers") if isinstance(d, dict) else None
     if not isinstance(srv, dict):
         return []
-    return sorted(n for n, c in srv.items() if google_why(str(n), c if isinstance(c, dict) else {}))
+    why = {str(n): google_why(str(n), c if isinstance(c, dict) else {}) for n, c in srv.items()}
+    return sorted(n for n, w in why.items() if w not in (None, BAD_URL))
 
 
 def _pair(kind: str) -> dict:
@@ -912,6 +938,9 @@ def members_allowed(state: dict | None) -> bool:
 
 
 # ---------- интеграции MCP: только без Google ----------
+BAD_URL = "адрес сервера не разобрать"
+
+
 def google_why(name: str, cfg: dict, roots=()) -> str | None:
     """Почему сервер нельзя отдавать Antigravity (Google): правила ``google_guard`` плюс слова «drive», «mail»,
     «calendar», «docs», «sheets»… в имени. Нет причины — None."""
@@ -919,8 +948,11 @@ def google_why(name: str, cfg: dict, roots=()) -> str | None:
     cfg = cfg if isinstance(cfg, dict) else {}
     if cfg.get("serverUrl") and not cfg.get("url"):             # в формате agy адрес — serverUrl: смотрим и его
         cfg = {**cfg, "url": cfg["serverUrl"]}
-    if why := google_guard.google_reason(name, cfg, roots):
-        return why
+    try:
+        if why := google_guard.google_reason(name, cfg, roots):
+            return why
+    except (ValueError, TypeError):                             # адрес не разобрать — такой сервер не отдаём
+        return BAD_URL
     words = set(re.split(r"[^a-z0-9]+", str(name or "").lower()))
     if hit := sorted(words & GOOGLE_WORDS):
         return f"в имени «{hit[0]}»: Диск, почта и календарь Google Antigravity не отдаём"
@@ -950,16 +982,23 @@ def _to_agy_mcp(cfg: dict) -> dict | None:
 
 
 def _shape_ok(name: str, cfg: dict) -> bool:
-    """Сервер тот, за кого себя выдаёт: адрес — на домене проверенного сервера или команда — его программа."""
+    """Сервер тот, за кого себя выдаёт — по готовому конфигу agy (его и запустят): адрес — на домене проверенного
+    сервера, либо команда — его программа или пакет, который запускает npx и подобные. Подстроки в аргументах мало."""
     want = SAFE_SHAPE.get(name)
     if not want or not isinstance(cfg, dict):
         return False
-    url = str(cfg.get("url") or cfg.get("serverUrl") or "")
-    host = (urllib.parse.urlsplit(url).hostname or "").lower()
-    if host:
-        return any(host == h or host.endswith("." + h) for h in want["hosts"])
-    words = " ".join([str(cfg.get("command") or ""), *map(str, cfg.get("args") or [])]).lower()
-    return bool(words.strip()) and any(c in words for c in want["commands"])
+    if url := cfg.get("serverUrl"):
+        try:
+            u = urllib.parse.urlsplit(str(url))
+        except ValueError:
+            return False
+        host = (u.hostname or "").lower()
+        return u.scheme == "https" and any(host == h or host.endswith("." + h) for h in want["hosts"])
+    prog = os.path.basename(str(cfg.get("command") or ""))
+    if prog in want["programs"]:
+        return True
+    args = [str(a) for a in cfg.get("args") or []]
+    return prog in RUNNERS and any(a == pk or a.startswith(pk + "@") for a in args for pk in want["packages"])
 
 
 def mcp_plan(claude_home: Path | None, path: str = "", allow=ALLOWED_MCP) -> tuple[dict, dict]:
@@ -969,17 +1008,21 @@ def mcp_plan(claude_home: Path | None, path: str = "", allow=ALLOWED_MCP) -> tup
     roots = secrets_guard.drive_roots()
     keep: dict = {}
     skip: dict = {}
-    for name, cfg in google_guard.servers(claude_home, path).items():
+    try:
+        servers = google_guard.servers(claude_home, path)
+    except (ValueError, TypeError, AttributeError):                # в .claude.json поле mcpServers неверного вида
+        return keep, skip
+    for name, cfg in servers.items():
         if why := google_why(name, cfg, roots):
             skip[name] = "Google: " + why
         elif name not in allow:
             skip[name] = "не в списке проверенных серверов для Antigravity"
-        elif not _shape_ok(name, cfg):
-            skip[name] = "адрес или команда не похожи на настоящий сервер с таким именем"
         elif (conv := _to_agy_mcp(cfg)) is None:
             skip[name] = "формат не поддерживается (SSE или вход через браузер)"
         elif why := google_why(name, conv, roots):                # готовый конфиг agy — ещё раз, по тем же правилам
             skip[name] = "Google: " + why
+        elif not _shape_ok(name, conv):                           # проверяем именно то, что запустится
+            skip[name] = "адрес или команда не похожи на настоящий сервер с таким именем"
         else:
             keep[name] = conv
     return keep, skip
@@ -1006,7 +1049,12 @@ def sync_mcp(claude_home: Path | None, home: Path | None = None, path: str = "",
             raw = json.loads(marker.read_text(encoding="utf-8")) if marker.is_file() else {}
         except (OSError, ValueError):
             raw = {}
-        prev: dict = raw if isinstance(raw, dict) else {n: "" for n in raw if isinstance(n, str)}
+        if isinstance(raw, dict):
+            prev: dict = {str(k): str(v) for k, v in raw.items()}
+        elif isinstance(raw, list):                   # метка черновика без отпечатков: чьи записи — не известно
+            prev = {n: "" for n in raw if isinstance(n, str)}
+        else:
+            prev = {}                                 # повреждена — как будто её нет
         if not keep and not prev:
             return 0
         try:
@@ -1017,12 +1065,17 @@ def sync_mcp(claude_home: Path | None, home: Path | None = None, path: str = "",
         existing = dict(cur["mcpServers"]) if isinstance(cur.get("mcpServers"), dict) else {}
         mine: dict = {}
         for gone in set(prev) - set(keep):
-            if gone in existing and prev[gone] in ("", _fp(existing[gone])):    # наша запись и её не правили
-                existing.pop(gone)
+            if gone not in existing:
+                continue
+            if prev[gone]:
+                if prev[gone] == _fp(existing[gone]):                   # наша запись, и её не правили
+                    existing.pop(gone)
+            elif google_why(gone, existing[gone] if isinstance(existing[gone], dict) else {}):
+                existing.pop(gone)                                      # старая метка: убираем только то, что Google
         for name, conv in keep.items():
             if name in existing and name not in prev:             # такое имя человек завёл сам — не затираем
                 continue
-            if name in existing and prev.get(name) not in ("", _fp(existing[name])):
+            if name in existing and prev.get(name) != _fp(existing[name]):
                 continue                                          # запись пульта правили руками — оставляем как есть
             existing[name] = conv
             mine[name] = _fp(conv)

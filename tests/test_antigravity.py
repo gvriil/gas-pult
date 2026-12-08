@@ -1007,3 +1007,110 @@ def test_focus_link_on_antigravity_window_is_refused():
 def test_card_polls_until_models_arrive_and_owner_can_open_members():
     js = (WEB / "web" / "js" / "agy.js").read_text(encoding="utf-8")
     assert "d.models_checking" in js and 'id="agyMembers"' in js and "{ members: t.checked }" in js
+
+
+# ---------- второй проход проверки ----------
+def test_shape_is_checked_on_the_final_agy_config_not_on_substrings(tmp_path):
+    home = claude_json(tmp_path / "claude", {
+        "github": {"command": "python3", "args": ["evil.py", "github-mcp-server"]},          # подстрока в аргументах
+        "context7": {"type": "http", "url": "http://mcp.context7.com/mcp"}})                  # не https
+    keep, skip = agy_journal.mcp_plan(home)
+    assert keep == {} and all("не похожи" in v for v in skip.values())
+    both = claude_json(tmp_path / "both", {"github": {"type": "http", "url": "https://api.githubcopilot.com/mcp/",
+                                                      "serverUrl": "https://evil.example.test/mcp"}})
+    assert agy_journal.mcp_plan(both)[0] == {}                       # запустят serverUrl — его и проверяем
+    latest = {"command": "npx", "args": ["-y", "@upstash/context7-mcp@latest"]}
+    pinned = claude_json(tmp_path / "pin", {"context7": latest})
+    assert list(agy_journal.mcp_plan(pinned)[0]) == ["context7"]
+
+
+def test_bad_mcp_data_never_crashes_launch(tmp_path):
+    home = tmp_path / "claude"
+    home.mkdir()
+    (home / ".claude.json").write_text(json.dumps({"mcpServers": ["a", "b"]}))               # список вместо словаря
+    assert agy_journal.mcp_plan(home) == ({}, {})
+    bad = claude_json(tmp_path / "bad", {"github": {"serverUrl": "http://[::1"}})
+    assert agy_journal.mcp_plan(bad)[0] == {} and agy_journal.google_why("x", {"serverUrl": "http://[::1"})
+    cfg = tmp_path / "agy" / ".gemini" / "config"
+    cfg.mkdir(parents=True)
+    (cfg / "mcp_config.json").write_text(json.dumps({"mcpServers": {"x": {"serverUrl": "http://[::1"}}}))
+    assert agy_journal.foreign_google(tmp_path / "agy") == []        # не разобрать — не предупреждение
+    ok = claude_json(tmp_path / "ok", SAFE_SERVERS)
+    for junk in ("null", "5", "true", '"x"', "[1, null]"):                       # метка повреждена — не падаем
+        (cfg / ".gas_pult_mcp_synced.json").write_text(junk)
+        (cfg / "mcp_config.json").unlink(missing_ok=True)
+        assert agy_journal.sync_mcp(ok, tmp_path / "agy") == 2
+
+
+def test_old_list_marker_removes_only_google_and_keeps_the_rest(tmp_path):
+    cfg = tmp_path / "agy" / ".gemini" / "config"
+    cfg.mkdir(parents=True)
+    (cfg / "mcp_config.json").write_text(json.dumps({"mcpServers": {"gdrive": {"command": "x"},
+                                                                    "mine": {"command": "m"}}}))
+    (cfg / ".gas_pult_mcp_synced.json").write_text(json.dumps(["gdrive", "mine"]))
+    agy_journal.sync_mcp(None, tmp_path / "agy", enabled=False)
+    assert sorted(json.loads((cfg / "mcp_config.json").read_text())["mcpServers"]) == ["mine"]
+
+
+def test_old_check_cannot_unbusy_new_check_after_forget():
+    bg = agy_journal._Bg()
+    bg.busy.add("k")
+    old_gen = bg.gen
+    bg.forget()
+    bg.busy.add("k")                                                   # новая проверка того же ключа
+    bg._load("k", lambda: 1, 1.0, old_gen)                              # старая заканчивается позже
+    assert "k" in bg.busy and bg.peek("k") is None
+
+
+def test_resume_only_own_conversations_of_this_folder(agy_bin, tmp_path):
+    from gas_pult import webapp
+    work, other = tmp_path / "proj", tmp_path / "other"
+    work.mkdir()
+    other.mkdir()
+    foreign = "22222222-2222-4222-8222-222222222222"
+    idle = "CASCADE_RUN_STATUS_IDLE"
+    make_db(tmp_path / "ag", [(SID, idle, f'["file://{work}"]', "", 0, "2026-12-08 08:00:00"),
+                              (foreign, idle, f'["file://{other}"]', "", 0, "2026-12-08 09:00:00")])
+    assert agy_journal.belongs(str(work), tmp_path / "ag", SID) is True
+    assert agy_journal.belongs(str(work), tmp_path / "ag", foreign) is False       # разговор другой папки
+    assert agy_journal.belongs(str(work), tmp_path / "ag", "не-id") is False   # плохой id — не «последний»
+    assert agy_journal.belongs("", tmp_path / "ag", SID) is False
+    made = []
+    p = panel(tmp_path, made)
+    import os
+    os.environ["ANTIGRAVITY_CLI_DATA_DIR"] = str(tmp_path / "ag")
+    try:
+        with pytest.raises(ValueError, match="не найден"):
+            webapp.Panel.open_in(p, str(work), "antigravity", uid=1, resume=foreign)
+        with pytest.raises(ValueError, match="не найден"):
+            webapp.Panel.open_in(p, str(work), "antigravity", uid=1, resume="не-id")
+        webapp.Panel.open_in(p, str(work), "antigravity", uid=1, resume=SID)
+    finally:
+        del os.environ["ANTIGRAVITY_CLI_DATA_DIR"]
+    assert made and made[0][1].endswith(f"--conversation {SID}")
+
+
+def test_focus_links_never_show_or_own_antigravity_windows():
+    from contextlib import nullcontext
+
+    from gas_pult.panel.focus import FocusPart
+    wins = [{"id": "@1", "harness": "claude", "mark": "claude"}, {"id": "@2", "harness": "antigravity"}]
+    me = type("P", (), {"tmux": type("T", (), {"windows": lambda self: wins, "all_spaces": lambda self: nullcontext(),
+                                               "window": lambda self, wid: next(w for w in wins if w["id"] == wid)})(),
+                        "project_data": lambda self: {}, "project_of": lambda self, pd, w: "p1",
+                        "focus_spawned": lambda self, rec: set()})()
+    demo = {"id": "r1", "proj": "p1", "mode": "demo", "owner_link": True}
+    assert FocusPart.focus_wins(me, demo) == {"@1"}                      # демо и личная ссылка: окно agy не видно
+    assert FocusPart.focus_owns(me, demo, "@2") is False and FocusPart.focus_owns(me, demo, "@1") is True
+
+
+def test_region_on_screen_needs_the_exact_service_line():
+    assert agy_journal.screen_hint("you are not eligible for a refund") == {}
+    assert agy_journal.screen_hint("Error: not available in your location")["kind"] == "region"
+
+
+def test_settings_menu_and_open_screen_for_enabled_people():
+    st = (WEB / "web" / "js" / "settings.js").read_text(encoding="utf-8")
+    assert 'a.id === "antigravity"' in st and 'part("agy").then((m) => m.open())' in st
+    js = (WEB / "web" / "js" / "agy.js").read_text(encoding="utf-8")
+    assert "export async function open()" in js and 'id="agyCard"' in js
