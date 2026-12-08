@@ -22,8 +22,6 @@ const S = { open: new Set(), secs: new Set(), more: new Set(), filter: "" };   /
 let D = null, err = "", loadedAt = 0, polledAt = 0, seq = 0;
 const HIST = {};                                           // ключ графика → точки (перекрестие по наведению)
 
-P.pulse ||= '<path d="M3 12h4l3-7 4 14 3-7h4"/>';          // значок «Обзора» — пульс (ic("pulse"))
-
 const STYLE = `body:has(.ov-bg) .notices { z-index: 61; }
 .ov-bg { position: fixed; inset: 0; z-index: 60; background: var(--bg-canvas); overflow-y: auto; overscroll-behavior: contain; }
 body.split .ov-bg { left: var(--side); } html.popwin .ov-bg { left: 0; }
