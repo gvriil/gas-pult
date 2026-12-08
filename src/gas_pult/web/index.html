@@ -6796,7 +6796,7 @@ function renderProviders() {
   $("mcpForm").innerHTML = `<div class="panel"><p class="note" style="margin-top:0">${esc(T("st.note"))}</p>
       <button class="btn${stData.running ? " quiet" : ""}" id="stRun" ${stData.running ? "disabled" : ""}>${ic(stData.running ? "wait" : "refresh")}${esc(T(stData.running ? "st.running" : "st.run"))}</button></div>
     ${list.map(stCard).join("")}${meta?.role === "owner" ? '<div id="codexCard"></div>' : ""}${rest.map(stCard).join("")}`;
-  if (meta?.role === "owner") codexCard();
+  if (meta?.role === "owner") codexCard(), part("agy").then((m) => m.card());
   clearTimeout(stTimer);
   if (stData.running) stTimer = setTimeout(async () => {
     if (view !== "mcpForm" || !$("stRun")) return;

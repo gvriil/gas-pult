@@ -1,0 +1,50 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.26
+     ▀▀▀▀▀▀       user@example.com (Google AI Pro)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Hydrogen (Low)
+   ▄▀▀    ▀▀▄     ~/work/proj
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Fix the bug in calc.py (do not edit the tests), then run python3 -m unittest -q and reply with one short sentence.
+
+● Explored 1 file (calc.py)
+● Ran (python3 -m unittest -q) failed
+● Edited 1 file (calc.py)
+● Ran (python3 -m unittest -q) (ctrl+o to expand)
+
+  Fixed add in calc.py:4-6 to return a + b, and python3 -m unittest -q passed (2 tests OK).
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                                                                                                                          Gemini 4 Hydrogen · low
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

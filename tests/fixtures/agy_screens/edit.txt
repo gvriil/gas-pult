@@ -1,0 +1,50 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.26
+     ▀▀▀▀▀▀       user@example.com (Google AI Pro)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Hydrogen (Low)
+   ▄▀▀    ▀▀▄     ~/work/proj
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Fix the bug in calc.py (do not edit the tests), then run python3 -m unittest -q and reply with one short sentence.
+
+● Explored 1 file (calc.py)
+● Ran (python3 -m unittest -q) failed
+● Edited 1 file (calc.py)
+○ Running (python3 -m unittest -q) (ctrl+o to expand)
+
+Pending edit
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/work/proj/calc.py  +1 -1
+  1  -      return a - b
+  1  +      return a + b
+
+  shift+tab to auto-approve file edits
+Accept this file edit?
+> 1. Yes, accept this change
+  2. No, reject this change
+
+  ↑/↓ Navigate · f full diff
+esc to cancel                                                                                                                            Gemini 4 Hydrogen · low
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

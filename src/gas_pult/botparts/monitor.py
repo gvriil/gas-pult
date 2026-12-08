@@ -213,7 +213,8 @@ class MonitorPart:
         start = self.__dict__.setdefault("pi_start", time.time())   # ответы до запуска бота — старые, не пересылаем
         for w in ws:
             h = harness.of(w)
-            f = h.journal(w["path"], sid=w.get("sid") or "")
+            f = h.journal(w["path"], home=self.home_of(w) if getattr(h, "PER_USER", False) else None,
+                          sid=w.get("sid") or "")
             if not f:
                 continue
             at = h.answers_at(f)

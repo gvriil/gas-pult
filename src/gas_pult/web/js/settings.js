@@ -53,6 +53,7 @@ function groups() {
     { title: "Система и справка", icon: "help", items: [
     { label: "Отзыв", icon: "chat", sub: "что не так или что улучшить — текстом или голосом, со снимком экрана", run: () => part("feedback").then((m) => m.open()) },
     ...(meta?.role === "owner" && dev("dev_models_mcp") ? [{ label: T("st.title"), icon: "chip", sub: T("st.sub"), run: providersView }] : []),   // инженерный экран [У] (Gemini №13)
+    ...(!FOCUS && !meta?.space && (meta?.agents || []).some((a) => a.id === "antigravity") ? [{ label: "Antigravity", icon: "chip", sub: "агент Google: вход, квота, модель — только открытые данные", run: () => part("agy").then((m) => m.open()) }] : []),   // у каждого свой вход (agy.js)
     ...(meta?.role === "owner" ? [{ label: "Проверка", icon: "check", sub: "Claude Code установлен, вход выполнен, ключи", run: setupSheet }] : []),
     ...(meta?.role === "owner" ? [{ label: "Корзина чатов", icon: "trash", sub: "удалённые сессии и чаты — вернуть; скрытые — показать снова", run: chatTrash }] : []),
     { label: "Обозначения", icon: "help", sub: "что значат точки, цвета и значки", run: legend },
