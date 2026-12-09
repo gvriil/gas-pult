@@ -5318,6 +5318,34 @@ function secretSheet(typed, s) {
   ], "Отмена");
 }
 
+// prompt-review:begin
+// Подсказываем только при явном пробеле. Догадки о смысле и вызовы моделей здесь не нужны.
+function promptGap(text, fresh, attached) {
+  const clean = text.trim().toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ");
+  if (!clean || clean.startsWith("/")) return "";
+  if (fresh && !attached && /^(?:пожалуйста[, ]+)?(?:проверь|сделай|исправь|доделай|продолжай|разберись|check|fix|continue|please check|please fix)(?:[, ]+(?:это|его|ее|it|this|пожалуйста))?[.!?… ]*$/.test(clean)) return "goal";
+  if (!attached && /^(?:проверь|посмотри|прочитай|открой|проанализируй|обработай|check|read|open|analy[sz]e) /.test(clean)
+      && /(?:файл|документ|отчет|таблиц[уа]|снимок)[а-я]* (?:во вложении|в этом сообщении)|прикрепленн[а-я]+ (?:файл|документ|отчет|таблиц[уа]|снимок)|(?:the )?file attached to this message|(?:the )?attached file/.test(clean)) return "attachment";
+  return "";
+}
+// prompt-review:end
+function reviewPrompt(kind, input, stillHere, retry) {
+  if (!kind) return false;
+  const en = LANG === "en";
+  const file = kind === "attachment";
+  const question = file ? (en ? "Which file should I use?" : "Какой файл нужно взять?")
+    : (en ? "What outcome do you want?" : "Что нужно сделать и какой результат нужен?");
+  const example = file ? (en ? "Attach the file or say where to find it." : "Прикрепи файл или укажи, где его найти.")
+    : (en ? "For example: Check the spreadsheet totals and list any discrepancies."
+          : "Например: «Сверь итоги в таблице и перечисли расхождения».");
+  sheet(question, [
+    { label: en ? "Edit draft" : "Дополнить черновик", sub: example, icon: "edit",
+      run: () => { if (stillHere()) input.focus(); } },
+    { label: en ? "Send without changing" : "Отправить без изменений", run: () => { if (stillHere()) retry(); } },
+  ], en ? "Cancel" : "Отмена");
+  return true;
+}
+
 // ---------- ввод ----------
 // Enter (или «Отправить») во время записи голоса = «Стоп и отправить» (#208): запись останавливается, приходит итог
 // распознавания и уходит ОДНО сообщение, микрофон гаснет. Раньше Enter слал частичный текст, а диктовка шла дальше.
@@ -5327,12 +5355,15 @@ function micSendNow(where) {
   if (micBar && micBar.classList.contains("stt")) return true;                          // уже распознаётся — ждём
   return false;
 }
-async function sendText() {
+async function sendText(skipPrompt = false) {
   if (micSendNow(MIC_FULL)) return;
-  if (DRAFT) return draftSend();                    // новый чат: окно — при первой отправке
-  const typed = $("input").value.trim();
-  if (!typed && !files.length) return toast("Напишите, надиктуйте или прикрепите файл");
-  if (askWaits()) return askNudge();                // Claude ждёт выбора — текст и файлы остаются, варианты подсвечены
+  const input = $("input"), typed = input.value.trim(), chat = current, draft = DRAFT;
+  if (!draft && !typed && !files.length) return toast("Напишите, надиктуйте или прикрепите файл");
+  if (!draft && askWaits()) return askNudge();       // текущий вопрос агента имеет приоритет
+  if (skipPrompt !== true && reviewPrompt(promptGap(typed, !!draft, files.length > 0), input,
+      () => view === "session" && current === chat && DRAFT === draft && input.value.trim() === typed && !files.length,
+      () => sendText(true))) return;
+  if (draft) return draftSend();                    // новый чат: окно — при первой отправке
   if (typed && secretPass !== typed) { const s = redactSecrets(typed); if (s.found.length) return secretSheet(typed, s); }
   secretPass = null;
   // файл ещё грузится — сообщение не ждёт в поле: оно уже в переписке «отправляется», путь подставим по готовности
@@ -7732,14 +7763,17 @@ async function sChoose(o, btn) {
     setTimeout(sTick, 600);
   } catch (e) { toast(T("s.fail"), 3500); box.dataset.sig = ""; sAsk(); }
 }
-async function sSend() {
+async function sSend(skipPrompt = false) {
   if (micSendNow(MIC_SIMPLE)) return;               // Enter во время записи — «Стоп и отправить» (#208)
-  const t = $("sInput"), text = t.value.trim();
-  if (!text || !SIM.w) return;
+  const t = $("sInput"), text = t.value.trim(), chat = SIM.w;
+  if (!text || !chat) return;
   if (SIM.ask) return sNudge();                     // текст остаётся в поле, варианты подсвечены (22.11)
+  const fresh = SIM.got === chat && !SIM.more && !SIM.hist.length && !SIM.pending.length;
+  if (skipPrompt !== true && reviewPrompt(promptGap(text, fresh, false), t,
+      () => SIM.on && SIM.w === chat && t.value.trim() === text, () => sSend(true))) return;
   const p = { text, id: msgId() }; SIM.pending.push(p); t.value = ""; sGrow(); sRender(true);
   try {
-    await api("/api/send", { w: SIM.w, text, id: p.id });
+    await api("/api/send", { w: chat, text, id: p.id });
     SIM.act = { phase: "sent", since: Date.now() / 1000 + SIM.skew }; sAct(); setTimeout(sTick, 800);
   } catch (e) { SIM.pending = SIM.pending.filter((x) => x !== p); t.value = text; sGrow(); sRender(); if (e.code === "question") { sTick(); return toast(T("s.answer.wait"), 4000); } toast(T("s.fail.send"), 4000); }
 }
