@@ -6,6 +6,7 @@
 
 import re
 import threading
+import time
 
 import pytest
 
@@ -643,7 +644,9 @@ def test_get_me_retries_network_errors_at_start(p, monkeypatch):
             raise urllib.error.URLError(ConnectionResetError(104, "Connection reset by peer"))
         return {"username": "b"}
     p.api = api
-    monkeypatch.setattr(bot.time, "sleep", waits.append)
+    # bot.time — общий модуль time: паузы других потоков (CI 09.12: лишние значения в waits) не считаем и не глушим
+    me, real = threading.current_thread(), time.sleep
+    monkeypatch.setattr(bot.time, "sleep", lambda s: waits.append(s) if threading.current_thread() is me else real(s))
     assert p.get_me() == {"username": "b"}
     assert calls == ["getMe"] * 3 and waits == [2, 5]
 

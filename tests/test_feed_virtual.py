@@ -30,6 +30,7 @@ def test_e2e_feed_virtual():
         with sync_api.sync_playwright() as p:
             br = p.chromium.launch()
             pg = br.new_page(viewport={"width": 390, "height": 844})
+            pg.route("**/cdnjs.cloudflare.com/**", lambda r: r.abort())       # без сети к CDN — одинаково везде
             errs = []
             pg.on("pageerror", lambda e: errs.append(str(e)))
             pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/index.html?demo&dev&open=@1&noscroll")
@@ -37,6 +38,10 @@ def test_e2e_feed_virtual():
             pg.wait_for_timeout(1500)                                         # опросы демо успокоились
             pg.evaluate("window.__h = 0; window.__api = window.api; window.api = (...a) => { if (String(a[0])"
                         ".startsWith('/api/history')) window.__h++; return window.__api(...a); }; 0")
+            # markdown-библиотеки грузятся с CDN (mdLoad): в CI сеть к cdnjs бывает медленной — тогда md() не кэширует
+            # и MDC пуст (main 08.12, run 48166618769). Проверяем кэш ленты, а не CDN: если не догрузились — заглушки.
+            pg.evaluate("window.marked && window.DOMPurify || (window.marked = {parse: (t) => '<p>' + t + '</p>'},"
+                        " window.DOMPurify = {sanitize: (h) => h}); 0")
             pg.evaluate(FILL, 600)
             assert pg.evaluate("document.querySelectorAll('#content .msg').length") == 120
             assert pg.evaluate("document.querySelector('#content .msg[data-i]').dataset.i") == "481"
