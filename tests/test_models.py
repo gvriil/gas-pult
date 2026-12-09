@@ -151,3 +151,11 @@ def test_keys_never_leak_to_api_state_or_argv(cfgdir, monkeypatch, tmp_path):
         srv.shutdown()
     assert secret not in cmd                                       # не в командной строке
     assert secret not in (tmp_path / "data" / "state.json").read_text()   # не в state.json
+
+
+def test_overlay_flag_only_for_fcc(tmp_path):
+    f = tmp_path / "core.md"
+    f.write_text("правило 'один'", encoding="utf-8")
+    assert "--append-system-prompt" in models.overlay_flag("fcc", f)
+    assert models.overlay_flag("deepseek", f) == ""
+    assert models.overlay_flag("fcc", tmp_path / "нет.md") == ""
