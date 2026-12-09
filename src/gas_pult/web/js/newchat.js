@@ -78,24 +78,49 @@ $("input").addEventListener("input", () => {
   }, 700);
 });
 
+// Keep the draft visible until the newly created agent is discoverable in the session list.
+export async function waitForDraftWindow(id, stillEditing, refreshList, isListed, sleep) {
+  for (const delay of [0, 250, 500, 1000, 1500, 2500, 3500]) {
+    if (delay) await sleep(delay);
+    if (!stillEditing()) return false;
+    await refreshList();
+    if (!stillEditing()) return false;
+    if (isListed(id)) return true;
+  }
+  throw new Error("Чат создан, но окно ещё не готово. Нажмите «Отправить» ещё раз, чтобы продолжить в нём.");
+}
+
 export async function send() {
   const text = $("input").value.trim();
   if (!text && !files.length) return toast("Напишите первое сообщение");
-  if (files.some((f) => !f.path)) { toast("Дождусь загрузки файла и начну чат", 2500); await Promise.all(files.map((f) => f.done)); }
-  const dr = DRAFT, p = projOf(dr.proj), keep = files;
+  if (DRAFT?.opening) return;
+  const dr = DRAFT;
+  dr.opening = true;
+  const p = projOf(dr.proj), keep = files;
   $("send").disabled = true;
   toast(p ? "Начинаю чат в «" + p.name + "»…" : "Начинаю чат…", 4000);
   try {
+    if (keep.some((f) => !f.path)) {
+      toast("Дождусь загрузки файла и начну чат", 2500);
+      await Promise.all(keep.map((f) => f.done));
+    }
+    if (DRAFT !== dr) return;
     const off = isClaude() ? (dr.mcpOff || []) : [];
-    const d = p ? await api("/api/project/session", { id: dr.proj, profile: dr.profile, model: dr.model || "", mcp_off: off, effort: dr.effort || "" })
-      : await api("/api/new", { name: "", effort: dr.effort || "" });   // пространство: своя папка, усилие — при запуске
+    const d = dr.opened || (p
+      ? await api("/api/project/session", { id: dr.proj, profile: dr.profile, model: dr.model || "", mcp_off: off, effort: dr.effort || "" })
+      : await api("/api/new", { name: "", effort: dr.effort || "" }));
+    if (!d.id) throw new Error("Пульт не вернул идентификатор нового чата.");
+    dr.opened = d;  // timeout from discovery must never create a second window
+    if (!await waitForDraftWindow(d.id, () => DRAFT === dr, refresh,
+      (id) => sessions.some((s) => s.id === id), (ms) => new Promise((resolve) => setTimeout(resolve, ms)))) return;
     if (p) store("lastProj", dr.proj);
     store("lastProfile", dr.model ? "" : dr.profile || ""); store("lastEffort", dr.effort || ""); store("lastMcpOff", JSON.stringify(off));
     await openSession(d.id);                          // черновик гаснет в show()
+    if (current !== d.id) return;
     $("input").value = text; files = keep; renderFiles(); grow();
     await sendText();
   } catch (e) { toast("Не вышло: " + e.message, 5000); }
-  finally { $("send").disabled = false; }
+  finally { dr.opening = false; if (!DRAFT || DRAFT === dr) $("send").disabled = false; }
 }
 
 // Интеграции открытого чата (владелец и админ): выбор → плашка «Перезапущу чат с новыми подключениями» 5 с с
