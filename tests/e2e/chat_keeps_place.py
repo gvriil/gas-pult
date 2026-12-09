@@ -13,7 +13,7 @@
 import asyncio
 import re
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import _onebrowser  # noqa: F401  — e2e с браузером по одному на сервер (tests/heavy_lock.py)
@@ -67,10 +67,12 @@ async def scenario(b, w):
     assert y1[0] == y0[0] and abs(y1[1] - y0[1]) < 6, ("место чтения сдвинулось", y0, y1)
     assert await pg.evaluate("() => $('toBottom').classList.contains('new')"), "нет «новое ↓»"
     # время нового сообщения — сегодня, «ЧЧ:ММ» в поясе зрителя (Екатеринбург, UTC+5), а не сервера
-    want = datetime.now(ZoneInfo("Asia/Yekaterinburg")).strftime("%H:%M")
+    # сообщение записано выше, проверка — сейчас: между ними могла смениться минута (CI 09.12: 11:36 против 11:37)
+    now = datetime.now(ZoneInfo("Asia/Yekaterinburg"))
+    want = {now.strftime("%H:%M"), (now - timedelta(minutes=1)).strftime("%H:%M")}
     got = await pg.evaluate("() => [...document.querySelectorAll('#content .msg')].at(-1)"
                             ".querySelector('.when').innerText")
-    assert got == want, ("время не в поясе зрителя", got, want)
+    assert got in want, ("время не в поясе зрителя", got, want)
     # другой журнал у окна — заново и с конца
     await pg.evaluate("""async () => { histRev = 'aaaaaaaa-1-1'; await loadContent(); }""")
     await pg.wait_for_timeout(800)

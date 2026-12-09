@@ -359,6 +359,19 @@ def google_blocked(profile: str, state: dict | None = None) -> str | None:
     return base_mcp.learns_on_data(env_of(p, "", state or {}))
 
 
+# Свод правил для моделей слабее Opus — harness/profiles/_core-short.md (штаб); окна FCC получают его добавкой
+PROFILE_OVERLAY = Path.home() / "projects/portfolio-hq/harness/profiles/_core-short.md"
+OVERLAY_PROFILES = ("fcc",)
+
+
+def overlay_flag(profile: str, src: Path | None = None) -> str:
+    """``--append-system-prompt <текст>`` для профилей из ``OVERLAY_PROFILES``; нет файла — пусто (окно запустится)."""
+    f = src or PROFILE_OVERLAY
+    if profile not in OVERLAY_PROFILES or not f.is_file():
+        return ""
+    return f" --append-system-prompt {shlex.quote(f.read_text(encoding='utf-8'))}"
+
+
 def command(base: str, profile: str, state: dict, home: Path | None = None, path: str = "") -> str:
     """Команда запуска Claude Code в профиле. Для «claude» — как раньше; иначе файл настроек с ключом (0600).
     ``home`` — папка Claude Code человека (``people.claude_dir``), ``path`` — папка окна (её серверы MCP).
@@ -379,7 +392,7 @@ def command(base: str, profile: str, state: dict, home: Path | None = None, path
         settings["hooks"] = google_guard.hooks()
         extra = google_guard.flags(profile, home, path)
     write_private(f, json.dumps(settings, ensure_ascii=False))
-    return with_home(f"{base} --settings {shlex.quote(str(f))}{extra}", home)
+    return with_home(f"{base} --settings {shlex.quote(str(f))}{extra}{overlay_flag(profile)}", home)
 
 
 def profile_of(argv: list[str]) -> str:
