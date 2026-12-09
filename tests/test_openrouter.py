@@ -42,12 +42,14 @@ def test_finish_rejects_unknown_and_expired(monkeypatch):
 
 
 def test_models_catalog(monkeypatch):
-    data = {"data": [{"id": "anthropic/claude-sonnet-5.5", "name": "Claude Sonnet 5.5", "context_length": 1000000,
-                      "pricing": {"prompt": "0.000003", "completion": "0.000015"}},
-                     {"id": "anthropic/claude-sonnet-5.5:batch", "name": "batch"}]}
+    data = {"data": [{"id": "deepseek/deepseek-v4.1-flash", "name": "DeepSeek Flash", "context_length": 1000000,
+                      "pricing": {"prompt": "0.00000012", "completion": "0.00000048"}},
+                     {"id": "deepseek/deepseek-v4.1-flash:batch", "name": "batch"},
+                     {"id": "anthropic/claude-sonnet-5.5", "name": "Claude"},
+                     {"id": "openai/gpt-6", "name": "GPT"}, {"id": "openrouter/auto", "name": "Auto"}]}
     monkeypatch.setattr(orr, "_http", lambda url, body=None, key=None: data)
-    assert orr.OpenRouter().models() == [{"id": "anthropic/claude-sonnet-5.5", "name": "Claude Sonnet 5.5",
-                                          "ctx": 1000000, "in": 3.0, "out": 15.0}]
+    assert orr.OpenRouter().models() == [{"id": "deepseek/deepseek-v4.1-flash", "name": "DeepSeek Flash",
+                                          "ctx": 1000000, "in": 0.12, "out": 0.48}]
 
 
 def test_callback_page_works_without_login_and_saves_key(monkeypatch, tmp_path):

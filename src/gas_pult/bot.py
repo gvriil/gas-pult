@@ -60,7 +60,7 @@ from gas_pult import (
     invites,  # noqa: F401 — bot.invites: в botparts/screens.py, имя живо
     limitretry,
     meetings,
-    models,  # noqa: F401 — bot.models: в botparts/windows.py и botparts/screens.py, имя живо
+    models,
     modules,
     notifylevel,
     notifyroute,  # noqa: F401 — bot.notifyroute: Telegram в botparts/telegram.py, имя живо
@@ -311,14 +311,20 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
             if not (w := self.need_active(chat)):
                 return
             if arg.startswith("/model"):
+                if (w.get("profile") or w.get("mark")) == "openrouter":
+                    name = arg.removeprefix("/model").strip()
+                    if name and name not in models.OPENROUTER_APPROVED:
+                        return send("Эта модель не разрешена для OpenRouter.")
                 return self.slash(chat, w, arg)
             cmds = self.command_list()
             if not arg.isdigit() or int(arg) >= len(cmds):
                 return send("Команда устарела — открой ⚡ Команды ещё раз.")
             cmd = cmds[int(arg)][1]
             if cmd == "models":
+                choices = (models.OPENROUTER_APPROVED if (w.get("profile") or w.get("mark")) == "openrouter"
+                           else self.cfg.models)
                 return send(f"Модель для «{self.label(w)}»:", reply_markup=kb([
-                    [(m, f"cmd:/model {m}") for m in self.cfg.models], [("Открыть меню /model", "cmd:/model")]]))
+                    [(m, f"cmd:/model {m}") for m in choices], [("Открыть меню /model", "cmd:/model")]]))
             if cmd in PROMPTS:
                 return self.to_claude(w, PROMPTS[cmd])
             return self.slash(chat, w, cmd) if cmd.startswith("/") else self.to_claude(w, cmd)

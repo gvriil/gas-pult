@@ -21,7 +21,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from gas_pult import providers
+from gas_pult import models, providers
 
 AUTH = "https://openrouter.ai/auth"
 EXCHANGE = "https://openrouter.ai/api/v1/auth/keys"
@@ -102,8 +102,8 @@ class OpenRouter:
                 return self.catalog[1]
         out = []
         for m in _http(MODELS).get("data", []):
-            if m.get("id", "").endswith(":batch"):
-                continue                                    # пакетные варианты для интерактивной работы не нужны
+            if m.get("id") not in models.OPENROUTER_APPROVED:
+                continue
             price = m.get("pricing") or {}
             out.append({"id": m["id"], "name": m.get("name", m["id"]), "ctx": m.get("context_length"),
                         "in": _per_million(price.get("prompt")), "out": _per_million(price.get("completion"))})
