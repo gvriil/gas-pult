@@ -92,8 +92,10 @@ class Config:
     events_keep_days: int = 400                             # события продукта (funnel.py): сколько дней хранить
     storage: str = "json"                                   # json | dual | sqlite — хранение (sqlstore.py)
     deadlines: list[str] = field(default_factory=list)      # реестры сроков (md, «Когда кончается») — только чтение
+    deadlines_file: str = ""                                # реестр для «Подписок и лимитов» (GAS-78); "" — deadlines
     cost_cmd: str = ""                                      # команда «расход за сутки» для «Сегодня»; "" — без строки
     board: str = ""                                         # доска штаба (md: приоритеты, исследования, входящие)
+    status_file: str = ""                                   # «Обзор»: файл сборщика состояния; "" — по умолчанию
 
     @property
     def data(self) -> Path:

@@ -17,7 +17,7 @@
 тело)``, как в цепочке (``H.dispatch``). Таблицы и подписи — ``routes/__init__.py``.
 """
 
-from gas_pult import desktop, focus, invites, personas, terms, webauth
+from gas_pult import adminlog, agy_journal, desktop, focus, invites, personas, tenants, terms, webauth
 from gas_pult.access import CONFIRM_API, FEEDBACK, PERSONA, SLINK, TOUR, USES
 from gas_pult.people import is_guest
 
@@ -259,6 +259,27 @@ def people_role(self, b: dict):
     return {"people": panel.people_list(), **panel.geo.info()}
 
 
+def people_debug(self, b: dict):
+    """POST /api/people/debug — выдать («on», пространство ``slug``, ``days`` 1/7/30) или снять «отладчика»"""
+    panel = self.panel
+    uid = int(b.get("id", 0))
+    if b.get("on") is False:
+        panel.people.set_debug(uid, None)
+        adminlog.log(uid, "debug_off", by=self.who()[2])
+    else:
+        slug = str(b.get("slug") or "")
+        if not tenants.enabled() or slug not in tenants.slugs():
+            raise ValueError("нет такого пространства — отладчик работает только в песочнице")
+        r = panel.people.set_debug(uid, slug, int(b.get("days") or 30))
+        adminlog.log(uid, "debug_on", by=self.who()[2], slug=slug, until=r["until"])
+    return {"people": panel.people_list(), **panel.geo.info()}
+
+
+def debug_log(self, q: dict):
+    """GET /api/people/debug/log — журнал действий админов-отладчиков (владельцу)"""
+    return {"log": adminlog.tail(int(q.get("n") or 100), q.get("id") or None), "spaces": tenants.slugs()}
+
+
 def people_remove(self, b: dict):
     """POST /api/people/remove"""
     panel = self.panel
@@ -333,7 +354,17 @@ def meta(self, q: dict):
     kind, role, uid = self.who()
     tu = self.terms_uid()
     cinfo = panel.country_info(tu)
-    return {**panel.meta(tu), "via": kind, "role": role, "uid": uid, "build": build,
+    m = panel.meta(tu)
+    if "agents" in m and (role != "owner" or kind == "focus"):   # Codex — подписка владельца (30.11): другим — нет
+        seats = role == "owner" or (panel.pult.state() or {}).get("agy_members") is True   # Antigravity: по «да»
+        m = {**m, "agents": [a for a in m.get("agents") or [] if not a.get("owner_only")
+                             and not (kind == "focus" and a.get("no_guest"))     # Antigravity: по ссылке нет
+                             and (seats or not a.get("per_user"))]}
+    if "agents" in m and role == "owner" and kind not in ("focus", "apitoken") and agy_journal.full_allowed(
+            panel.pult.state()):                  # Antigravity: владелец включил «полный доступ» — пометка в выборе
+        m = {**m, "agents": [{**a, "note": agy_journal.FULL_NOTE_SHORT, "full": True} if a.get("id") == "antigravity"
+                             else a for a in m.get("agents") or []]}
+    return {**m, "via": kind, "role": role, "uid": uid, "build": build,
             "whatsnew": whatsnew[:1], "prefs": panel.prefs(tu, role), "ui": panel.ui(tu, role),
             "terms": {"version": terms.VERSION, "accepted": panel.people.accepted(tu)},
             "tty": bool(role) and self.dev_tty(),         # живой терминал (задача 50) — кнопка в панели
@@ -351,14 +382,15 @@ def meta(self, q: dict):
 GET = {"/api/meta": meta, "/api/terms": terms_get, "/api/prefs": prefs_get, PERSONA: persona_get,
        "/api/team": team_get, TOUR: tour_get,
        "/api/country": country_get, "/api/email": email_get, "/api/passkeys": passkeys_get, "/api/oidc": oidc_get,
-       "/api/people": people_get, "/api/invite/qr": invite_qr}
+       "/api/people": people_get, "/api/people/debug/log": debug_log, "/api/invite/qr": invite_qr}
 POST = {"/api/clientlog": clientlog, USES: uses, "/api/prefs": prefs_set, PERSONA: persona_set, "/api/team": team_set,
         "/api/terms/accept": terms_accept, "/api/country": country_set, FEEDBACK: feedback, TOUR: tour_set,
         "/api/passkeys/options": passkeys_options, "/api/passkeys/add": passkeys_add,
         "/api/passkeys/remove": passkeys_remove, "/api/oidc/link": oidc_link, "/api/oidc/unlink": oidc_unlink,
         "/api/email/bind": email_bind, "/api/email/confirm": email_confirm, "/api/email/remove": email_remove,
         "/api/email/options": email_options, "/api/help/ask": help_ask, "/api/help/feedback": help_feedback,
-        "/api/people/role": people_role, "/api/people/remove": people_remove, "/api/people/access": people_access,
+        "/api/people/role": people_role, "/api/people/debug": people_debug,
+        "/api/people/remove": people_remove, "/api/people/access": people_access,
         "/api/logout": logout, "/api/invite/new": invite_new, "/api/invite/device": invite_device,
         "/api/link/tg": link_tg}
 POST_P = {CONFIRM_API: confirm}

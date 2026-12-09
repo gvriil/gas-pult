@@ -351,7 +351,7 @@ def proj_server(s, monkeypatch):
         {"id": w["id"], "name": w["name"], "project": of.get(w["path"], "")} for w in wins.windows()])
     made = []
 
-    def project_session(pid, profile="", person=None, uid=None, model="", mcp_off=None, effort=""):
+    def project_session(pid, profile="", person=None, uid=None, model="", mcp_off=None, effort="", guest=False):
         wid = f"@{len(wins.w) + 1}"
         wins.w[wid] = {"id": wid, "name": "shop-2", "path": data["projects"][pid]["path"], "cmd": "claude"}
         made.append((pid, wid))
@@ -816,3 +816,34 @@ def test_owner_window_hidden_when_auto_adopt_off(server, monkeypatch):
     assert p.focus_adopt_new("/srv/shop", "@7", "owner-new") == []
     code, r, _ = call(s["base"], "/api/sessions", None, cookie, FX)
     assert code == 200 and "@7" not in [x["id"] for x in r["sessions"]]
+
+
+def test_extend_keeps_history(tmp_path):
+    """«Продлить» (владелец 30.11): та же ссылка и её чаты, новый срок; истёкшая видна в списке и продлевается,
+    отозванную — нельзя. Раньше по истечении выпускали новую ссылку, и у человека «пропадали» чаты."""
+    f = focus.Focus(tmp_path / "focus.json")
+    rid = f.new({"id": "", "path": "/p", "name": "p"}, 1, proj="p")["id"]
+    f.add_chat(rid, "чат-1")
+    now = time.time()
+    d = f._load()
+    d[rid]["exp"] = now - 3600                                          # срок вышел час назад
+    f._save(d)
+    assert not focus.Focus.live(f._load()[rid])
+    assert [x["id"] for x in f.listing()] == []                          # действующих нет
+    old = [x for x in f.listing(expired=True) if x["id"] == rid]
+    assert old and old[0]["expired"] is True                             # но истёкшую видно — её можно продлить
+    r = f.extend(rid, 7, now=now)
+    rec = f._load()[rid]
+    assert r["exp"] == int(now + 7 * 86400) and focus.Focus.live(rec) and focus.Focus.chats(rec) == {"чат-1"}
+    assert f.extend(rid, 1, now=now)["exp"] == int(now + 8 * 86400)     # действующей — прибавляется к сроку
+    with pytest.raises(ValueError):
+        f.extend(rid, 3)
+    f.revoke(rid)
+    with pytest.raises(LookupError):
+        f.extend(rid, 7)                                                 # отозванную не продлить
+    assert f.listing(expired=True) == []                                 # и в списке её нет
+
+
+def test_extend_owner_only():
+    from gas_pult import access
+    assert "/api/focus/extend" in access.OWNER_ONLY

@@ -6,7 +6,7 @@
 - сессия DeepSeek (``open=@4``) — плашка «DeepSeek: недоступно — …», «Подробнее» открывает список, «×» скрывает;
 - «Настройки» → «Поставщики» (``prov``) — карточки с проверками, «Проверить сейчас» → «идёт» → итог;
 - «Интеграции» — разделы «Для любой модели» (с отметкой «все поставщики») и «Через сайт Claude»;
-- коннектор Notion (``conn=notion``) — замена через сервер; выбор поставщика (``pick=1``) — «недоступно: …».
+- коннектор Notion (``conn=notion``) — замена через сервер; выбор (``pick=1``) — недоступное с причиной.
 Консоль без ошибок, без горизонтальной прокрутки.
 """
 
@@ -67,8 +67,9 @@ def screen(page, w: int, theme: str, base: str, out: Path | None):
 
     go("conn=notion", "connector")
     assert "через сервер" in page.inner_text("#mcpForm")
-    go("pick=1", "pick")
-    assert "недоступно:" in page.inner_text(".sheet")
+    go("pick=1", "pick")                               # «Чем работать» (GAS-79): недоступное — с причиной, не спрятано
+    page.wait_for_selector(".xpick .xp-it", timeout=8000)
+    assert "Ограничен политикой" in page.inner_text(".sheet") and "NVIDIA" in page.inner_text(".sheet")
     go("prof=zai", "provider-form")
     assert "На этом поставщике недоступно" in page.inner_text("#mcpForm")
 

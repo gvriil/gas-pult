@@ -88,6 +88,7 @@ def project_session(self, b: dict):
         return panel.space_project_session(str(b.get("id", "")), sp[1], str(b.get("effort") or ""))
     return panel.project_session(str(b.get("id", "")), str(b.get("profile", "")), self.person(),
                                  self.terms_uid(), model=str(b.get("model") or ""),
+                                 **({"guest": True} if self.focused is not None else {}),   # по ссылке
                                  mcp_off=b.get("mcp_off") if isinstance(b.get("mcp_off"), list) else None,
                                  effort=str(b.get("effort") or ""))
 

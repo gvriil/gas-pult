@@ -2,7 +2,7 @@
 
 <!-- Файл собран генератором: python -m gas_pult.api_spec. Руками не править — правьте src/gas_pult/api_spec.py (описания) или webapp.py (маршруты) и перезапустите генератор. -->
 
-Путей: **302**, пар «путь + метод»: **316**. Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1).
+Путей: **328**, пар «путь + метод»: **344**. Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1).
 
 Все пути — под адресом панели, ответы — JSON (кроме отмеченных). Ошибка — `{"error": "…", "code": …}` с кодом HTTP: 401 — нужен вход, 403 — не хватает прав (`code`: `terms`, `space`, `focus_scope`, `confirm`, `cap`, `dev`, `budget`), 404 — нет метода, 409/410 — конфликт или ссылка погасла, 429 — лимит.
 
@@ -74,8 +74,8 @@
 | `/api/select` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS`, `DEMO` | Выбрать вариант в вопросе Claude (номер или текст) | `go`, `w`, `n`, `text` | `lines` |
 | `/api/send` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS` | Отправить текст в сессию; повтор того же текста — `dup` | `text`, `w`, `id` | `ok`, `dup` |
 | `/api/sessions` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO` | Список сессий (окна tmux) для главной: статус, расход, лимиты (владельцу), задачи | — | `sessions`, `host`, `build`, `now`, `cost`, `fallback`, `focus`, `space`, `limits`, `tasks` |
-| `/api/starter` | POST | участник и выше | `SPACE_OK`, `FOCUS` | Нажали бейджик: текст для агента и замер (без текста) | `id`, `w` | `prompt` |
-| `/api/starters` | GET | любой вошедший | `SPACE_OK`, `FOCUS` | Бейджики-сценарии первого разговора (GAS-37) | `occ` | — |
+| `/api/starter` | POST | участник и выше | `SPACE_OK`, `FOCUS` | Нажали бейджик: текст для агента и замер (без текста) | `id`, `w`, `lang` | `prompt` |
+| `/api/starters` | GET | любой вошедший | `SPACE_OK`, `FOCUS` | Бейджики-сценарии первого разговора (GAS-37) | `occ`, `lang` | — |
 | `/api/steps` | GET | любой вошедший | `SPACE_OK` | «Шаги»: сообщение → инструменты → ответ (GAS-16) | `w`, `q` | `turns`, `note` |
 | `/api/stopped/clear` | POST | владелец | — | «Убрать все остановленные» — окна закрыты, журналы остаются | — | — |
 | `/api/title` | POST | участник и выше | `SPACE_OK`, `FOCUS` | Название чата (вторая часть), не имя окна; пусто — авто | `w`, `title` | — |
@@ -141,15 +141,19 @@
 | `/api/links/prefs` | POST | владелец | — | Где открывать ссылки сайтов: на рабочем столе или здесь | `open`, `host` | `sites` |
 | `/api/run` | POST | владелец | `CONFIRM` | «Выполнить» команду из ответа на сервере пульта | `w`, `i`, `sha`, `confirmed` | — |
 | `/api/run/term` | POST | владелец | `CONFIRM` | Команда из ответа в окне терминала (нужен ввод) | `w`, `i`, `sha`, `confirmed` | — |
+| `/api/shell/end` | POST | владелец | `CONFIRM` | Завершить вкладку терминала — закрыть её окно tmux | `id` | `ok` |
+| `/api/shell/hide` | POST | владелец | — | Скрыть или вернуть вкладку терминала — только флаг, окно работает | `on`, `id` | `ok` |
+| `/api/shell/list` | GET | владелец | — | Вкладки терминала: окна ubuntu-shell*, занята ли, скрыта ли | — | `tabs` |
+| `/api/shell/new` | POST | владелец | `CONFIRM` | Новая вкладка терминала — своё окно tmux | — | `id` |
 | `/api/shell/open` | POST | владелец | `CONFIRM` | «Терминал» рядом с «Ubuntu»: окно ubuntu-shell | — | `id`, `name` |
 | `/api/term` | GET | владелец | — | Окно терминала панели: экран и живо ли | `id` | — |
 | `/api/term/close` | POST | владелец | — | Закрыть окно терминала | `id` | `ok` |
 | `/api/term/key` | POST | владелец | `CONFIRM` | Клавиша в окно терминала (Ctrl+C, Ctrl+D, Enter) | `id`, `key` | `ok` |
 | `/api/term/type` | POST | владелец | `CONFIRM` | Строка (в том числе пароль) в окно терминала; из Mini App — нет | `id`, `text` | `ok` |
 | `/api/tty` | GET | участник и выше | `TTY`, `SPACE_OK`, `cap:cap.dev_terminal` | Живой терминал: история окна страницами (задача 50) | `w`, `start`, `end`, `all`, `color` | `w`, `name`, `kind`, `path`, `login` |
-| `/api/tty/key` | POST | участник и выше | `CONFIRM`, `TTY`, `SPACE_OK`, `cap:cap.dev_terminal` | Живой терминал: клавиша | `w`, `cols`, `rows`, `reset`, `key`, `text` | `ok` |
-| `/api/tty/size` | POST | участник и выше | `TTY`, `SPACE_OK` | Живой терминал: размер окна | `w`, `cols`, `rows`, `reset`, `key`, `text` | `ok` |
-| `/api/tty/type` | POST | участник и выше | `CONFIRM`, `TTY`, `SPACE_OK`, `cap:cap.dev_terminal` | Живой терминал: текст в окно | `w`, `cols`, `rows`, `reset`, `key`, `text` | `ok` |
+| `/api/tty/key` | POST | участник и выше | `CONFIRM`, `TTY`, `SPACE_OK`, `cap:cap.dev_terminal` | Живой терминал: клавиша | `w`, `text`, `key`, `cols`, `rows`, `reset` | `ok` |
+| `/api/tty/size` | POST | участник и выше | `TTY`, `SPACE_OK` | Живой терминал: размер окна | `w`, `text`, `key`, `cols`, `rows`, `reset` | `ok` |
+| `/api/tty/type` | POST | участник и выше | `CONFIRM`, `TTY`, `SPACE_OK`, `cap:cap.dev_terminal` | Живой терминал: текст в окно | `w`, `text`, `key`, `cols`, `rows`, `reset` | `ok` |
 
 ## Задачи и брифинг
 
@@ -213,9 +217,10 @@
 | `/api/calendars/keys` | GET | владелец | — | Подключённые календари — без значений секретов | — | `calendars` |
 | `/api/consent` | GET | участник и выше | `SPACE_OK`, `FOCUS` | Согласие на подключение: GET — текст экрана, версия `v` и подтверждённое `given`; POST — записать «аккаунт мой, ответственность моя» на подключение `what` (только добавлением). Без согласия подключение отвечает 409 `code=consent` | `what`, `title`, `accepted` | `v`, `given`, `consent`, `ok` |
 | `/api/consent` | POST | участник и выше | `SPACE_OK`, `FOCUS` | Согласие на подключение: GET — текст экрана, версия `v` и подтверждённое `given`; POST — записать «аккаунт мой, ответственность моя» на подключение `what` (только добавлением). Без согласия подключение отвечает 409 `code=consent` | `what`, `title`, `accepted` | `v`, `given`, `consent`, `ok` |
-| `/api/drafts` | GET | любой вошедший | `SPACE_OK` | Черновики действий коннекторов: «Ждут вашего Да» | — | `drafts` |
+| `/api/drafts` | GET | любой вошедший | `SPACE_OK` | Черновики действий коннекторов: «Ждут вашего Да»; recent — итоги после «Да» за сутки | — | — |
 | `/api/drafts/check` | POST | без входа | — | Коннектор перед выполнением: нажал ли человек «Да» ровно на этот черновик (одноразово); секрет — заголовок X-GP-Local или X-GP-Space-Token | `svc`, `id`, `digest` | — |
 | `/api/drafts/no` | POST | участник и выше | `SPACE_OK` | «Нет» черновику | `svc`, `id` | — |
+| `/api/drafts/retry` | POST | участник и выше | `SPACE_OK` | «Повторить» после «Не удалось»: черновик снова ждёт «Да» (сам не выполняется) | `svc`, `id` | — |
 | `/api/drafts/yes` | POST | участник и выше | `CONFIRM`, `SPACE_OK` | «Да» черновику — выполнить ровно его | `svc`, `id` | — |
 | `/api/mcp` | GET | участник и выше | `FOCUS`, `cap:cap.dev_models_mcp` | Интеграции: подключённые, готовые наборы, коннекторы, разделы `cats` и карточки `cards`; `catalog=1` — только каталог, без опроса серверов (`servers: null`) | `catalog`, `fresh` | `servers`, `presets`, `connectors`, `connectors_url`, `personal`, `cats`, `cards` |
 | `/api/mcp/add` | POST | участник и выше | `cap:cap.dev_models_mcp` | Подключить интеграцию из набора | `preset`, `name`, `values` | `result` |
@@ -278,6 +283,8 @@
 | `/api/focus/bridge/revoke` | POST | только по фокус-ссылке | `FOCUS` | Фокус-ссылка: отключить свой компьютер | `id` | `ok` |
 | `/api/focus/browser` | POST | владелец | — | Разрешить фокус-ссылке подключить свой браузер | `id`, `on` | `ok` |
 | `/api/focus/device` | POST | владелец | `FOCUS` | «Открыть на другом устройстве»: одноразовая ссылка той же записи на 15 минут и QR; с фокус-ссылки — своя запись, у владельца — id | `id`, `base` | `url`, `exp`, `used`, `max`, `qr` |
+| `/api/focus/extend` | POST | владелец | — | Продлить фокус-ссылку: та же ссылка и история, срок +1, 7 или 30 дней | `id`, `days` | — |
+| `/api/focus/forever` | POST | владелец | — | Ссылка на проект или чат — без срока (вкл/выкл; владелец) | `id`, `on` | — |
 | `/api/focus/list` | GET | владелец | — | Действующие фокус-ссылки — без токенов | — | `links` |
 | `/api/focus/new` | POST | владелец | — | Новая фокус-ссылка: сессия, проект или пространство; права и срок | `space`, `base`, `ttl`, `max`, `rights`, `name`, `audience`, `w`, `proj`, `mode` | — |
 | `/api/focus/open` | POST | без входа | — | Первое открытие фокус-ссылки: привязать устройство (cookie). Без согласия с политикой ПДн и условиями — 409 code=privacy, docs; повтор с privacy: true — согласие в журнал | `token`, `privacy` | `ok, name, id, mode; cookie` |
@@ -333,6 +340,8 @@
 | `/api/passkeys/remove` | POST | любой вошедший | `SPACE_OK`, `SLINK_NO` | Удалить ключ входа | `id` | `keys` |
 | `/api/people` | GET | владелец и админ | — | Люди и роли | — | `people` |
 | `/api/people/access` | POST | владелец и админ | — | Продлить доступ на N дней (0 — бессрочно) | `id`, `days` | `people` |
+| `/api/people/debug` | POST | владелец | `CONFIRM` | Выдать или снять «отладчика» админу: терминал в песочнице на 1/7/30 дней (владелец, код) | `id`, `on`, `slug`, `days` | `people` |
+| `/api/people/debug/log` | GET | владелец | — | Журнал действий админов-отладчиков (владелец) | `id`, `n` | `log`, `spaces` |
 | `/api/people/remove` | POST | владелец и админ | — | Убрать человека | `id` | `people` |
 | `/api/people/role` | POST | владелец и админ | — | Назначить роль | `id`, `role` | `people` |
 | `/api/persona` | GET | любой вошедший | `TERMS_FREE`, `SPACE_OK` | Вид панели и тумблеры возможностей — свои; потолок задаёт владелец | — | — |
@@ -427,7 +436,10 @@
 | `/api/apitokens/new` | POST | участник и выше | `SPACE_OK`, `SLINK_NO` | Новый токен: показывается один раз; группы прав, «запись», срок | `name`, `write`, `days`, `groups` | — |
 | `/api/apitokens/revoke` | POST | участник и выше | `SPACE_OK`, `SLINK_NO` | Отозвать свой токен | `id` | — |
 | `/api/v1/activity` | GET | по токену | `V1`, `v1:sessions` | По токену: `/api/activity` — Строка статуса чата: что агент делает сейчас (белый список `access.V1_*`, docs/API-V1.md) | `w` | — |
-| `/api/v1/drafts` | GET | по токену | `V1`, `v1:drafts` | По токену: `/api/drafts` — Черновики действий коннекторов: «Ждут вашего Да» (белый список `access.V1_*`, docs/API-V1.md) | — | `drafts` |
+| `/api/v1/drafts` | GET | по токену | `V1`, `v1:drafts` | По токену: `/api/drafts` — Черновики действий коннекторов: «Ждут вашего Да»; recent — итоги после «Да» за сутки (белый список `access.V1_*`, docs/API-V1.md) | — | — |
+| `/api/v1/files` | GET | по токену | `V1`, `v1:files`, `v1:files` | По токену: `/api/files` — Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files») (белый список `access.V1_*`, docs/API-V1.md) | `project`, `name`, `ttl_days` | `files` |
+| `/api/v1/files` | POST | по токену | `V1`, `v1:files`, `v1:files` | По токену: `/api/files` — Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files») (белый список `access.V1_*`, docs/API-V1.md) | `project`, `name`, `ttl_days` | `files` |
+| `/api/v1/files/revoke` | POST | по токену | `V1`, `v1:files` | По токену: `/api/files/revoke` — Отозвать свою ссылку обмена файлами (файл на Диске остаётся) (белый список `access.V1_*`, docs/API-V1.md) | `id` | `ok` |
 | `/api/v1/history` | GET | по токену | `V1`, `v1:sessions` | По токену: `/api/history` — Переписка сессии страницами (новые сверху, `before` — раньше); `team` — сообщения команды (белый список `access.V1_*`, docs/API-V1.md) | `w`, `before`, `rev` | `team`, `same`, `rev`, `items`, `more` |
 | `/api/v1/last` | GET | по токену | `V1`, `v1:sessions` | По токену: `/api/last` — Последний ответ агента текстом (для «Скопировать» и озвучки) (белый список `access.V1_*`, docs/API-V1.md) | `w` | `text` |
 | `/api/v1/project` | GET | по токену | `V1`, `v1:sessions` | По токену: `/api/project` — Карточка проекта: папка, сессии, инструкции (белый список `access.V1_*`, docs/API-V1.md) | `id` | — |
@@ -444,8 +456,24 @@
 
 | Путь | Метод | Кто | Метки | Что делает | Вход | Выход |
 |---|---|---|---|---|---|---|
+| `/api/agy` | GET | любой вошедший | — | «Antigravity»: установлен ли, вход, квота, версия, модели и настройки вошедшего (из кэша); владельцу ещё переключатель «Полный доступ» и текст подтверждения | — | `prefs`, `models`, `models_checking`, `efforts`, `mcp_allowed` |
+| `/api/agy/prefs` | POST | участник и выше | — | Antigravity: модель, усилие, перенос MCP без Google; владелец — открыть агента участникам и включить «Полный доступ» (full + ack: все его MCP, включая Google, без секретов; по умолчанию выключен, смена — в журнал; не участнику, не по ссылкам и токенам) | `model`, `effort`, `mcp`, `full`, `ack`, `members` | `prefs` |
 | `/api/board` | GET | владелец | — | Экран «Штаб»: доска штаба, решения, партнёры, что зависло — только чтение | — | — |
 | `/api/bug` | POST | любой вошедший | `SPACE_OK`, `FOCUS` | «Сообщить об ошибке» из чата: задача владельцу и штабу, уведомление, в чат — «Приняли» | `w`, `text`, `ctx`, `shot` | `ok`, `task`, `ack` |
+| `/api/codex` | GET | владелец | — | «Поставщики» → «OpenAI (Codex)»: установлен ли, вход по подписке, модели и убранные | — | `installed`, `login`, `models` |
+| `/api/codex/model` | POST | владелец | — | Убрать или вернуть модель Codex — только флаг | `hidden`, `id` | `ok` |
+| `/api/connhealth` | GET | владелец | — | Состояние подключений: проверка работой, запасной путь, «Требуют внимания» (владелец) | — | `items`, `attention` |
+| `/api/connhealth/check` | POST | владелец | — | «Проверить» подключение или «Проверить все»: список и журналы вызовов (владелец) | `id` | `checked`, `items`, `attention` |
+| `/api/connhealth/reconnect` | POST | владелец | — | «Переподключить»: одно действие — войти, подсказка куда нажать (владелец) | `id` | — |
 | `/api/deadlines` | GET | владелец | — | «Подписки и балансы»: сроки из реестров, неделя Claude, расход за сутки — только чтение | — | — |
+| `/api/debug/shell/end` | POST | участник и выше | — | Закрыть вкладку терминала отладчика | `id` | `ok` |
+| `/api/debug/shell/new` | POST | участник и выше | `CONFIRM` | Новая вкладка терминала отладчика: оболочка пользователя песочницы | — | `id`, `name` |
+| `/api/debug/shells` | GET | любой вошедший | — | Вкладки терминала отладчика в его песочнице (админ с выдачей) | — | `tabs`, `space` |
 | `/api/demo/info` | GET | без входа | — | Демо без входа: есть ли ролик «Смотреть, 1 мин» (/media/demo.mp4) | — | — |
+| `/api/executors` | GET | любой вошедший | `SPACE_OK`, `FOCUS` | Единый реестр (GAS-79): исполнители задачи и поставщики моделей со статусом (available, not_connected, needs_auth, limit_exhausted, temporarily_unavailable, connection_error, blocked_by_policy, unknown), причиной, действием для восстановления, источником и временем проверки; «Авто» — первый доступный по «Запасным». Владельцу — всё, остальным — без входа, ключей и Codex; ?fresh=1 — вход Claude Code проверить заново | `fresh` | `executors`, `providers`, `auto`, `statuses`, `checked_at`, `ttl`, `policy` |
+| `/api/files` | GET | любой вошедший | — | Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files») | `project`, `name`, `ttl_days` | `files` |
+| `/api/files` | POST | участник и выше | — | Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files») | `project`, `name`, `ttl_days` | `files` |
+| `/api/files/revoke` | POST | участник и выше | — | Отозвать свою ссылку обмена файлами (файл на Диске остаётся) | `id` | `ok` |
+| `/api/overview` | GET | владелец | — | Обзор: что работает и что нет, расход и лимиты, события, решения — сборщик и пульт (overview.py) | `lang`, `brief` | — |
+| `/api/subscriptions` | GET | владелец | — | Подписки и лимиты: доступ Claude Code, неделя подписки, сроки из реестра (subscriptions.py) | — | — |
 | `/api/tracks` | GET | владелец | — | «Поручения»: что отправлено, кому и в каком состоянии — файл команды track, только чтение | — | — |

@@ -5,7 +5,7 @@
 
 Операции: ``ping``, ``stop``, ``status`` и операции моста (``OPS`` у бэкенда: вход, QR, чаты, сообщения, входящие).
 Отправки текста нет: только ``apply`` — выполнить черновик, который человек подтвердил «Да» в панели
-(``_core.take_confirmed``: отпечаток ``.ok`` должен совпасть ровно с этим черновиком, выполняется один раз).
+(``_core.take_confirmed``: «Да» в панели ровно на этот черновик, выполняется один раз; итог — ``_core.settle``).
 """
 
 from __future__ import annotations
@@ -36,10 +36,17 @@ class Host:
             self.done.set()
             return {"ok": True}
         if op == "apply":                              # только подтверждённый человеком черновик
-            rec = _core.take_confirmed(self.svc, str(args.get("id") or ""), need_flag=False)
-            if rec.get("action") != "send":
-                raise ValueError("мост умеет выполнить только черновик отправки")
-            return await self.backend.send(rec["params"])
+            pid = str(args.get("id") or "")
+            rec = _core.take_confirmed(self.svc, pid, need_flag=False)
+            try:
+                if rec.get("action") != "send":
+                    raise ValueError("мост умеет выполнить только черновик отправки")
+                res = await self.backend.send(rec["params"])
+            except Exception as e:                     # итог — «не удалось» в панели, черновик не теряется (Н2)
+                _core.settle(self.svc, pid, error=str(e) or type(e).__name__)
+                raise
+            _core.settle(self.svc, pid, error=(res or {}).get("error") if isinstance(res, dict) else None)
+            return res
         if op not in getattr(self.backend, "OPS", ()):
             raise ValueError(f"нет такой операции: {op}")
         return await getattr(self.backend, op)(**args)

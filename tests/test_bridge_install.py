@@ -327,3 +327,21 @@ def test_bridge_runs_only_confirmed_whitelisted(tmp_path):
     assert out[0].startswith("NO") and "«Да»" in out[0]                          # без отметки пульта — нет
     assert out[1].startswith("NO") and out[2].startswith("NO")                    # не из списка, «..»
     assert out[3] == "файл.txt"
+
+
+def test_install_scripts_tell_why_pair_failed():
+    """30.11: «код устарел?» на любую ошибку ввело в заблуждение — причина по коду выхода моста и текст ошибки."""
+    sh = bridge_install.script("sh", PANEL, "ABCD2345")
+    ps = bridge_install.script("ps1", PANEL, "ABCD2345")
+    for s in (sh, ps):
+        assert "не привязал — код устарел?" not in s
+        assert "панель не приняла код" in s and "нет связи с панелью" in s and "мост не запустился" in s
+    assert "4) fail" in sh and "5) fail" in sh
+    assert "4 { throw" in ps and "5 { throw" in ps and "[Console]::OutputEncoding = [Text.Encoding]::UTF8" in ps
+
+
+def test_ps1_opens_extension_in_default_browser():
+    """30.11, клиент с Edge: страница расширения — в браузере по умолчанию, подсказка — «в том, которым пользуетесь»."""
+    ps = bridge_install.script("ps1", PANEL, "ABCD2345")
+    assert "Start-Process $Ext" in ps and "chrome.exe" not in ps
+    assert "Расширение ставьте в том браузере, которым вы пользуетесь" in ps

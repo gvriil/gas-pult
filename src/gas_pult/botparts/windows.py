@@ -23,6 +23,7 @@ from pathlib import Path
 from gas_pult import (
     activity,
     ago,
+    agy_journal,
     chatlog,
     country,
     ctxsnap,
@@ -127,7 +128,9 @@ class WindowsPart:
         if w and not harness.is_agent(w) and w.get("mark"):     # Claude завершился — в окне оболочка, не печатаем
             raise NotReady("Claude в этом окне остановлен — текст в командную строку не отправляю. Перезапустите "
                            "сессию: в панели «Перезапустить» или 🆕 в той же папке")
-        if w and harness.of(w).name != "claude":           # экран другого агента (Pi): «❯», меню и вопросы — не Claude;
+        if w and (h := harness.of(w)).name != "claude":    # экран другого агента (Pi): «❯», меню и вопросы — не Claude;
+            if h.ASKS and (why := h.blocked("\n".join(self.tmux.screen(wid, 30)))):   # Codex: вопрос на экране —
+                raise NotReady(why)                         # вставка ушла бы в него: Enter = «Update now» (GAS-79)
             return                                          # Pi принимает ввод и во время хода (ставит в очередь)
         escapes = 0
         for _ in range(limit):
@@ -170,7 +173,8 @@ class WindowsPart:
 
     def economy_model(self, w: dict) -> bool:
         """Экономия до сброса недельного лимита (владелец 24.11: «преимущественно дешёвые, чтобы дотянуть до
-        обновления»): неделя подписки ≥ 70 % — чат на Opus перед ходом человека переходит на Sonnet (``/model sonnet``
+        обновления»): неделя подписки ≥ 70 % или прогноз к сбросу > 100 % (владелец 07.12: «выбор модели на авто,
+        чтобы не жрать лимит») — чат на Opus перед ходом человека переходит на Sonnet (``/model sonnet``
         в самом чате, без перезапуска), один раз; в ленте чата — пометка. Не трогаем: модель, закреплённую в пульте
         (``window_models``), чаты пространств и других агентов, занятый или спящий чат. True — перевели."""
         try:
@@ -178,8 +182,8 @@ class WindowsPart:
                     or harness.of(w).name != "claude":
                 return False
             wk = (ctxsnap.limits() or {}).get("week")
-            if not wk or wk["used"] < ctxsnap.WARN:
-                return False
+            if not wk or (wk["used"] < ctxsnap.WARN and (wk.get("proj") or 0) <= 100):
+                return False                                # лимит не под угрозой
             st = self.state()
             econ = st.get("window_econ") or {}
             if (st.get("window_models") or {}).get(w["id"]) or w["id"] in econ:
@@ -190,10 +194,11 @@ class WindowsPart:
                 return False                                # занят — переведём при следующем ходе
             self.run_slash(w["id"], "/model sonnet")
             self.set_state(window_econ={**econ, w["id"]: wk["resets_at"]})
+            ahead = f", к сбросу ≈ {wk['proj']} %" if (wk.get("proj") or 0) > 100 else ""
             teammsg.TeamMsgs(self.cfg.data / teammsg.FILE).say(
                 {"w": w["id"], "sid": w.get("sid") or ""},
                 f"Экономия до {ctxsnap.day(wk['resets_at'])}: чат переведён на Sonnet — неделя подписки "
-                f"{wk['used']} %. Вернуть Opus — выберите модель в чате.")
+                f"{wk['used']} %{ahead}. Вернуть Opus — выберите модель в чате.")
             return True
         except Exception as e:                               # экономия не должна мешать доставке сообщения
             print("экономия:", e, flush=True)
@@ -209,7 +214,7 @@ class WindowsPart:
             raise Denied(country.DENY)
         if self.cost_paused(w["id"]):                       # пауза по расходу — пока владелец не решит
             raise NotReady("сессия на паузе по расходу — продолжить может владелец (кнопка в боте или в панели)")
-        self.economy_model(w)                               # неделя ≥ 70 %: Opus → Sonnet перед ходом (24.11)
+        self.economy_model(w)                               # неделя ≥ 70 % или прогноз > 100 %: Opus → Sonnet
         sends = getattr(self, "sends", None)               # строка статуса: «Отправлено» → «Доставлено» (activity.py)
         deliv = getattr(self, "deliv", None)
         if sends:
@@ -371,8 +376,9 @@ class WindowsPart:
     def activity(self, w: dict, screen: dict | None = None) -> dict:
         """Статус окна: журнал (последний ход), запись об отправке и экран (``screen``; нет — читаем сами)."""
         h = harness.of(w)
-        if h.name in harness.JOURNAL_ONLY:               # Pi, OpenCode, Hermes: статус хода — по их журналу
-            j = h.status(h.journal(w["path"], sid=w.get("sid") or ""))
+        if h.name in harness.JOURNAL_ONLY:               # Pi, OpenCode, Hermes, Codex, Antigravity: статус из журнала
+            home = self.home_of(w) if getattr(h, "PER_USER", False) else None      # свой вход — своя папка журнала
+            j = h.status(h.journal(w["path"], home=home, sid=w.get("sid") or ""))
         else:
             j = self.acts.status(w["path"], self.home_of(w), w.get("sid") or "", harness.of(w))
         scr = screen if screen is not None else self.screen_state(w["id"])
@@ -380,7 +386,24 @@ class WindowsPart:
         if rec and rec.get("unsent_at") and not self.still_unsent(w["id"]):   # отправили руками или стёрли
             self.sends.taken(w["id"])
             rec = None
-        return activity.combine(j, rec, scr, sends=self.sends, wid=w["id"])
+        st = activity.combine(j, rec, scr, sends=self.sends, wid=w["id"])
+        return self.agy_note(w, st, j) if h.name == "antigravity" else st
+
+    def agy_note(self, w: dict, st: dict, j: dict) -> dict:
+        """Antigravity: «нужен вход», «квота кончилась» — по экрану; «нужно разрешение» — по журналу (в этом ходе
+        отклонили действие). Строка со следующим шагом, не «ошибка движка» (``agy_journal.issue``)."""
+        if st.get("phase") in ("waiting", "done", "idle", "failed", "stuck") or not st.get("phase"):
+            try:
+                hint = agy_journal.screen_hint("\n".join(self.tmux.screen(w["id"], 30)))
+            except (OSError, RuntimeError, subprocess.SubprocessError):
+                hint = {}
+            if hint:
+                return {**st, "phase": "failed", "text": f"{hint['line']}. {hint['action']}", "action": "screen",
+                        "issue": hint["kind"]}
+        if st.get("phase") in ("done", "idle") and j.get("denied"):
+            hint = agy_journal.issue("permission", ", ".join(j["denied"]))
+            return {**st, "text": f"{hint['line']}. {hint['action']}", "issue": "permission"}
+        return st
 
     def still_unsent(self, wid: str) -> bool:
         """В поле ввода окна всё ещё текст из журнала доставок (за 6 ч)?"""
@@ -720,14 +743,20 @@ class WindowsPart:
             print("funnel:", e, flush=True)
 
     def product_pick(self, uid, wid: str, n: str = "", key: str = ""):
-        """Ответ на вопрос агента кнопкой (номер пункта или клавиша): «Да» / «Нет» — событием продукта."""
-        if getattr(self, "funnel", None) is None or (not n and key not in ("Enter", "Escape")):
+        """Ответ на вопрос агента кнопкой (номер пункта или клавиша): «Да» / «Нет» — событием продукта; сам ответ
+        (окно, пункт, вопрос коротко, кто) — в журнал подтверждений ``pick`` (Н9, ``via=bot``)."""
+        if not n and key not in ("Enter", "Escape"):
             return
         try:
-            yn = funnel.choice(humanize.parse(self.tmux.screen(wid, 60)), n=n, key=key)
+            ask = humanize.parse(self.tmux.screen(wid, 60))
+            yn = funnel.choice(ask, n=n, key=key)
         except Exception:
             return
-        if yn:
+        if ask and getattr(self, "events", None) is not None:
+            space = (self.tmux.window(wid) or {}).get("space") or ""
+            self.events.event("pick", "", uid=uid, space=space, via="bot", w=wid, n=n, key=key, res=yn or "",
+                              **chatlog.pick_fields(ask, n, key))
+        if yn and getattr(self, "funnel", None) is not None:
             self.product(yn, uid, via="bot")
 
     # ---------- монитор: ответы и диалоги всех окон ----------

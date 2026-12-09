@@ -334,3 +334,9 @@ def test_fresh_window_without_journal_and_owner_mark(panel, tmp_path):
     assert people.home_of({"by": str(OWNER)}, tmp_path / "data") is None
     data = tmp_path / "data"
     assert people.home_of({"by": str(MEMBER)}, data) == data / "people" / str(MEMBER) / "claude"
+
+
+def test_sonnet_55_cache_read_price():
+    """Sonnet 5.5: чтение кэша $0,10 за 1 млн (Opus 5.5 — $0,20); 06.12 в коде было $0,20 — расход завышался."""
+    assert usage.cost("claude-sonnet-5-5", {"cache_read_input_tokens": 1_000_000}) == pytest.approx(0.10)
+    assert usage.cost("claude-opus-5-5", {"cache_read_input_tokens": 1_000_000}) == pytest.approx(0.20)

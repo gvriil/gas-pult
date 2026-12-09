@@ -1,0 +1,2 @@
+Error: account/read failed during TUI bootstrap: account/read failed: workspace routing discovery failed (code -32603)
+u@host:~/projects/shop$

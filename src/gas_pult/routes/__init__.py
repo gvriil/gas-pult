@@ -29,12 +29,14 @@
 SENT = object()  # обработчик сам отправил ответ (``self.reply``): ``H.dispatch`` ничего не дописывает; ``webapp.SENT``
 
 from gas_pult.routes import (  # noqa: E402 — SENT выше: его берут модули областей (routes/tasks.py)
+    agy,
     api_tokens,
     billing,
     bridge,
     commands,
     consent,
     desktop,
+    files,
     focus,
     forms,
     integrations,
@@ -53,7 +55,7 @@ from gas_pult.routes import (  # noqa: E402 — SENT выше: его берут
 )
 
 AREAS = (voice, messengers, billing, meetings, tasks, share, notify, forms, api_tokens, model_keys, integrations,
-         projects, spaces, bridge, focus, people, commands, team, sessions, desktop, consent)
+         projects, spaces, bridge, focus, people, commands, team, sessions, desktop, consent, files, agy)
 KINDS = ("GET", "GET_W", "GET_P", "POST_RAW", "POST", "POST_P", "POST_W")
 
 

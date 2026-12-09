@@ -281,7 +281,7 @@ export async function init() {
 <button class="rt-b rt-sec-b" type="button" data-try>Примерить на себя</button><button class="rt-b rt-sec-b" type="button" data-full>Полное демо</button></div></section></div>`;
   document.body.append(root);
   document.body.style.overflow = "hidden";
-  document.title = "Ладэя";
+  document.title = "Лагода";
   $r("[data-again]").onclick = () => { root.scrollTop = 0; play(); };
   $r("[data-try]").onclick = () => { location.href = "/?demo&simple=0"; };
   $r("[data-full]").onclick = () => { location.href = "/?demo"; };

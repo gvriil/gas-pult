@@ -37,7 +37,7 @@
   "35 POST /api/project/session (spacer)": [200, "application/json", {"w": "@7"}, [["check_budget", ["alpha"], []], ["space_project_session", ["s:beta:secret", "alpha", ""], []]]],
   "36 POST /api/project/session (spacer)": [200, "application/json", {"w": "@7"}, [["check_budget", ["alpha"], []], ["space_project_session", ["pr1", "alpha", ""], []]]],
   "37 POST /api/project/session (viewer)": [403, "application/json", {"error": "у вас доступ только на просмотр"}, []],
-  "38 POST /api/project/session (focusp)": [200, "application/json", {"w": "@1"}, [["project_session", ["pr1", "", null, null], [["effort", ""], ["mcp_off", null], ["model", ""]]]]],
+  "38 POST /api/project/session (focusp)": [200, "application/json", {"w": "@1"}, [["project_session", ["pr1", "", null, null], [["effort", ""], ["guest", true], ["mcp_off", null], ["model", ""]]]]],
   "39 POST /api/project/session (focusp)": [403, "application/json", {"error": "по фокус-ссылке доступен только её проект", "code": "focus_scope"}, []],
   "40 POST /api/project/resume": [200, "application/json", {"w": "@1"}, [["project_resume", ["pr1", "s1", null, 1], []]]],
   "41 POST /api/project/resume": [404, "application/json", {"error": "нет такого"}, [["project_resume", ["nope", "s1", null, 1], []]]],

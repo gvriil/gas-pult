@@ -9,7 +9,7 @@
 ``w = self.win(b.get("w"))``). Таблицы и подписи — ``routes/__init__.py``.
 """
 
-from gas_pult import calkeys, drafts, space_mcp, tenants
+from gas_pult import calkeys, connhealth, connwatch, drafts, drive_inbox, space_mcp, tenants
 from gas_pult.access import OWNER_PRESETS
 from gas_pult.mcp import CARDS, CATS, CONNECTORS, CONNECTORS_URL, PRESETS
 from gas_pult.routes import consent
@@ -51,6 +51,35 @@ def focus_list(self, q: dict):
             "focus": True, "space": slug or "", "cats": CATS, "cards": [c for c in CARDS if not c.get("owner")]}
 
 
+def _health(self):
+    return connhealth.Health(self.panel.cfg.data)
+
+
+def connhealth_list(self, q: dict):
+    """GET /api/connhealth — состояние подключений (проверка работой): карточки и «Требуют внимания: N» (владельцу)"""
+    h = _health(self)
+    return {"items": h.listing(), "attention": h.attention()}
+
+
+def connhealth_check(self, b: dict):
+    """POST /api/connhealth/check — «Проверить» (id) или «Проверить все»: список подключений + журналы вызовов"""
+    panel = self.panel
+    items = [c for c in connwatch.collect(("claude",)) if not connwatch.excluded(c, connwatch.excludes())]
+    root = drive_inbox.drive_root(panel.cfg.drive_root)
+    h = _health(self)
+    out = connhealth.run_all(h, [c for c in items if not b.get("id") or f"{c['harness']}:{c['name']}" == b["id"]],
+                             fallbacks={"gdrive": connhealth.drive_fallback(root)})
+    return {"checked": out, "items": h.listing(), "attention": h.attention()}
+
+
+def connhealth_reconnect(self, b: dict):
+    """POST /api/connhealth/reconnect — «Переподключить»: одно действие «войти» (подсказка, куда нажать)"""
+    try:
+        return _health(self).reconnect(str(b.get("id") or ""))
+    except KeyError:
+        raise LookupError("такого подключения нет") from None
+
+
 def modules_list(self, q: dict):
     """GET /api/modules"""
     panel = self.panel
@@ -70,13 +99,14 @@ def mcp_connected(self, q: dict):
 
 
 def drafts_list(self, q: dict):
-    """GET /api/drafts — черновики коннекторов «Ждут вашего Да» (drafts.py)"""
+    """GET /api/drafts — черновики коннекторов «Ждут вашего Да» и итоги после «Да» (drafts.py, ``recent``)"""
     panel = self.panel
     slug = self.drafts_scope()
     tm = tenants.tmux_of(slug) if slug else panel.tmux
-    yes = panel.approvals.pending                # «Да» уже нажато — ждёт агента, снова не показываем
-    return {"drafts": drafts.pending(slug, chat_of=lambda pane: drafts.chat_of(tm, pane, slug),
-                                     approved=lambda svc, pid: yes(slug or "", svc, pid))}
+    ap = panel.approvals                         # «Да» нажато — ждёт агента (recent), истекло — снова вопрос (Н3, Н4)
+    return drafts.listing(slug, chat_of=lambda pane: drafts.chat_of(tm, pane, slug),
+                          approved=lambda svc, pid: ap.pending(slug or "", svc, pid),
+                          expired=lambda svc, pid: ap.expired(slug or "", svc, pid))
 
 
 def repos_list(self, q: dict):
@@ -122,16 +152,25 @@ def mcp_login(self, b: dict):
 
 
 def drafts_answer(self, path: str, b: dict):
-    """POST_P /api/drafts/yes|no — «Да» / «Нет» ровно этому черновику — только своему"""
+    """POST_P /api/drafts/yes|no|retry — «Да» / «Нет» ровно этому черновику — только своему; «Повторить» после
+    «Не удалось» — черновик снова ждёт «Да» (без выполнения)"""
     panel = self.panel
     self.same_origin()
     slug, svc, pid = self.drafts_scope(), str(b.get("svc", "")), str(b.get("id", ""))
+    if path.endswith("/retry"):
+        r = drafts.retry(slug, svc, pid)
+        panel.approvals.forget(slug or "", svc, pid)
+        panel.events.event("draft_retry", "", svc=svc[:24])
+        return r
     if path.endswith("/yes"):                   # «Да» — только в памяти панели (approvals.py), не на диске
-        panel.approvals.grant(slug or "", svc, pid, drafts.digest(slug, svc, pid))
-        r = {"ok": True}
+        p = drafts.peek(slug, svc, pid)
+        panel.approvals.grant(slug or "", svc, pid, p["digest"])
+        act, res, r = p["action"], "granted", {"ok": True}
     else:
         r = drafts.reject(slug, svc, pid)
-    panel.events.event("draft_" + path.rsplit("/", 1)[1], "", svc=svc[:24])
+        act, res = r.pop("action", ""), "rejected"
+    # журнал подтверждений (Н9): id черновика, сервис, действие (без содержимого), кто, где, итог
+    self.audit("draft_" + path.rsplit("/", 1)[1], pid, space=slug or "", svc=svc[:24], act=act, res=res)
     self.product("yes" if path.endswith("/yes") else "no", via="drafts")
     return r
 
@@ -170,12 +209,14 @@ def mcp_finish(self, b: dict, w: dict):
     return {"result": panel.mcp_finish(w, str(b.get("url", "")), str(b.get("name", "")), self.home())}
 
 
-GET = {"/api/calendars/keys": calendar_keys, "/api/mcp": mcp_list, "/api/modules": modules_list,
+GET = {"/api/connhealth": connhealth_list, "/api/calendars/keys": calendar_keys, "/api/mcp": mcp_list,
+       "/api/modules": modules_list,
        "/api/mcp/connected": mcp_connected, "/api/drafts": drafts_list, "/api/repos": repos_list}
 POST = {"/api/mcp/add": mcp_add, "/api/mcp/remove": mcp_remove, "/api/calendars/key": calendar_key,
         "/api/calendars/key/remove": calendar_key_remove, "/api/mcp/login": mcp_login,
-        "/api/modules/create": module_create}
-POST_P = {("/api/drafts/yes", "/api/drafts/no"): drafts_answer,
+        "/api/modules/create": module_create, "/api/connhealth/check": connhealth_check,
+        "/api/connhealth/reconnect": connhealth_reconnect}
+POST_P = {("/api/drafts/yes", "/api/drafts/no", "/api/drafts/retry"): drafts_answer,
           ("/api/module/schedule", "/api/module/delete"): module_schedule,
           ("/api/repos/add", "/api/repos/remove"): repos_change}
 POST_W = {"/api/mcp/finish": mcp_finish}

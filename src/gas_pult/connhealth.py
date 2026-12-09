@@ -1,0 +1,337 @@
+"""Здоровье подключений — проверка работой, запасной путь, повтор с паузой, обновление токена заранее (T072 п.8, 04.12;
+владелец: «чтобы все подключения работали корректно… если что-то отключится, чтобы мы не теряли соединение»).
+
+Прежняя дыра: ``connwatch`` верит ``claude mcp list`` («Connected» = рукопожатие), а не работе инструмента — состояние
+держало gdrive «ok», когда 23 вызова из 23 падали. Здесь:
+
+- ``check`` — пробный вызов только на чтение (``probe``: Диск — list_recent_files, GitHub — get_me); успех — ``ok``;
+  401 — одно обновление токена (если есть ``refresher``), иначе ``needs_reauth`` и задача владельцу; 5xx, 429, обрыв
+  — повтор 1-2-4-8 с (с разбросом), потом запасной путь (``fallback_probe``) — ``degraded``, «работает через запасной
+  путь»; нет и его — ``failed``. После двух неудач подряд — одно сообщение владельцу (``connector_alert``), не цикл.
+- ``refresh_due`` — токен гаснет через ≤ 15 мин: обновить заранее, новый refresh сохранить сразу (``save``); отозван
+  (``Revoked``) — ``needs_reauth`` одной задачей, без повторов. Сами токены в состояние не пишутся.
+- ``warn_expiry`` — refresh гаснет в ближайшие 24 ч: одно предупреждение на срок.
+- ``reconnect`` — одно действие «войти» (подсказка из ``connwatch.hint``); ``listing`` / ``attention`` — для экрана.
+
+Состояние — ``<данные>/connhealth.json``; события — ``chat-events.jsonl`` (``connector_down`` / ``_up`` / ``_degraded``
+/ ``_alert`` / ``_expiring``), задачи — те же, что у ``connwatch`` (одна на подключение).
+"""
+
+from __future__ import annotations
+
+import json
+import random
+import re
+import time
+from pathlib import Path
+
+from gas_pult import connwatch, store
+
+STATUSES = ("ok", "degraded", "needs_reauth", "failed", "disabled")
+DELAYS = (1, 2, 4, 8)                    # с: пауза перед повтором; всего до 5 попыток
+WARN_BEFORE = 24 * 3600                  # предупредить за сутки до конца refresh
+REFRESH_MARGIN = 15 * 60                 # обновить токен, если до конца ≤ 15 минут
+ALERT_AFTER = 2                          # неудач подряд до сообщения владельцу
+MODEL = ("id", "service", "harness", "account", "scopes", "auth_kind", "status", "expires_at", "refresh_expires_at",
+         "last_check", "last_ok", "last_error", "fail_count", "fallback", "fallback_active", "owner_task_id")
+
+
+class AuthFailed(Exception):
+    """401: токен не принят."""
+
+
+class Revoked(Exception):
+    """Refresh отозван или просрочен (invalid_grant): обновлять нечем, нужен вход человека."""
+
+
+class Transient(Exception):
+    """5xx, 429, обрыв, таймаут — повторить имеет смысл."""
+
+
+class NoEvidence(Exception):
+    """Вызовов инструмента в журналах нет — работой проверить нечем: верим списку, статус не меняем."""
+
+
+class Failed(Exception):
+    """Сервис не работает и повтор не поможет (не запускается, нет прав)."""
+
+
+def backoff(attempt: int, rng=random.random) -> float:
+    """Пауза перед повтором ``attempt`` (с 0): 1, 2, 4, 8 с плюс разброс до 25 %."""
+    base = DELAYS[min(attempt, len(DELAYS) - 1)]
+    return base + base * 0.25 * rng()
+
+
+class Health:
+    def __init__(self, data: Path, clock=time.time, sleep=time.sleep, rng=random.random):
+        self.data, self.clock, self.sleep, self.rng = Path(data), clock, sleep, rng
+        self.path = self.data / "connhealth.json"
+
+    # ---------- состояние ----------
+    def state(self) -> dict:
+        return store.load_json(self.path)
+
+    def _save(self, st: dict):
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        store.save_json(self.path, st)
+
+    @staticmethod
+    def _id(harness: str, service: str) -> str:
+        return f"{harness}:{service}"
+
+    def register(self, service: str, harness: str = "claude", auth_kind: str = "oauth", account: str = "",
+                 scopes=None, fallback: str = "") -> str:
+        cid = self._id(harness, service)
+        st = self.state()
+        c = st.setdefault("conns", {}).setdefault(cid, {})
+        c.update(id=cid, service=service, harness=harness, auth_kind=auth_kind, account=account,
+                 scopes=list(scopes or []), fallback=fallback)
+        for k, v in (("status", "ok"), ("expires_at", None), ("refresh_expires_at", None), ("last_check", None),
+                     ("last_ok", None), ("last_error", ""), ("fail_count", 0), ("fallback_active", False),
+                     ("owner_task_id", ""), ("alerted", False), ("warned_for", None)):
+            c.setdefault(k, v)
+        self._save(st)
+        return cid
+
+    def set_expiry(self, cid: str, expires_at=None, refresh_expires_at=None):
+        st = self.state()
+        c = st["conns"][cid]
+        if expires_at is not None:
+            c["expires_at"] = expires_at
+        if refresh_expires_at is not None:
+            c["refresh_expires_at"] = refresh_expires_at
+        self._save(st)
+
+    # ---------- события и задачи ----------
+    def _watch(self) -> connwatch.Watch:
+        return connwatch.Watch(self.data, clock=self.clock)
+
+    @staticmethod
+    def _cw(c: dict) -> dict:
+        return {"harness": c["harness"], "name": c["service"], "state": "needs_auth", "detail": c.get("last_error", "")}
+
+    def _down(self, c: dict, state: str, ev: str = "connector_down"):
+        w = self._watch()
+        w._events().event(ev, harness=c["harness"], name=c["service"][:80], state=state)
+        if ev == "connector_down":
+            c["owner_task_id"] = w._open_task(w._tasks(), self._cw(c), c.get("owner_task_id", ""),
+                                              connwatch.hint({**self._cw(c), "state": "needs_auth" if state != "failed"
+                                                              else "failed"}))
+
+    def _up(self, c: dict):
+        w = self._watch()
+        w._events().event("connector_up", harness=c["harness"], name=c["service"][:80], state="ok")
+        w._close_task(w._tasks(), c.get("owner_task_id", ""))
+        c["owner_task_id"] = ""
+
+    # ---------- проверка работой ----------
+    def _try(self, probe, c: dict):
+        """Пробный вызов с повтором на Transient: 1-2-4-8 с, до 5 попыток. Остальные ошибки — наружу сразу."""
+        for attempt in range(len(DELAYS) + 1):
+            try:
+                return probe(c)
+            except Transient:
+                if attempt == len(DELAYS):
+                    raise
+                self.sleep(backoff(attempt, self.rng))
+        return None
+
+    def check(self, cid: str, probe, fallback_probe=None, refresher=None, listed_ok: bool = True) -> dict:
+        """``listed_ok`` — что говорит список (``claude mcp list``); решает проба, список не учитывается."""
+        st = self.state()
+        c = st["conns"][cid]
+        now, was_down = self.clock(), c["status"] in ("needs_reauth", "failed")
+        c["last_check"] = now
+        err, status = "", "ok"
+        try:
+            try:
+                self._try(probe, c)
+            except AuthFailed:
+                if refresher is None:
+                    raise
+                refresher(c)                                    # одно обновление токена, затем проба снова
+                probe(c)
+        except (AuthFailed, Revoked) as e:
+            status, err = "needs_reauth", str(e)
+            if fallback_probe is not None:                        # вход нужен, но работа идёт запасным путём
+                try:
+                    fallback_probe(c)
+                    c["_fb"] = True
+                except Exception:
+                    c["_fb"] = False
+        except Transient as e:
+            err = f"недоступен: {e}"
+            if fallback_probe is not None:
+                try:
+                    fallback_probe(c)
+                    status = "degraded"
+                except Exception as fe:                           # запасной путь тоже не работает
+                    status, err = "failed", f"{err}; запасной путь: {fe}"
+            else:
+                status = "failed"
+        except Failed as e:
+            status, err = "failed", str(e)
+        c["last_error"] = connwatch._detail(err)
+        if status in ("ok", "degraded"):
+            c.update(last_ok=now, fail_count=0, alerted=False, fallback_active=status == "degraded")
+            if status == "ok":
+                c["last_error"] = ""
+            if was_down:
+                self._up(c)
+            if status == "degraded" and c["status"] != "degraded":
+                self._watch()._events().event("connector_degraded", harness=c["harness"], name=c["service"][:80],
+                                              state="degraded", fallback=c.get("fallback", ""))
+        else:
+            c["fail_count"] = int(c.get("fail_count") or 0) + 1
+            c["fallback_active"] = bool(c.pop("_fb", False))
+            if c["status"] != status or not c.get("owner_task_id"):
+                self._down(c, status)
+            if c["fail_count"] >= ALERT_AFTER and not c.get("alerted"):
+                c["alerted"] = True
+                self._watch()._events().event("connector_alert", harness=c["harness"], name=c["service"][:80],
+                                              state=status, fails=c["fail_count"])
+        c["status"] = status
+        self._save(st)
+        return dict(c)
+
+    # ---------- токены: заранее и предупреждение ----------
+    def refresh_due(self, cid: str, refresher, margin: int = REFRESH_MARGIN, save=None) -> dict:
+        st = self.state()
+        c = st["conns"][cid]
+        exp = c.get("expires_at")
+        if exp is None or exp - self.clock() > margin:
+            return dict(c)
+        try:
+            new = refresher(c) or {}
+        except Revoked as e:
+            c["last_error"] = connwatch._detail(str(e))
+            c["fail_count"] = int(c.get("fail_count") or 0) + 1
+            if c["status"] != "needs_reauth":
+                c["status"] = "needs_reauth"
+                self._down(c, "needs_reauth")                    # одна задача и одно событие
+            self._save(st)
+            return dict(c)
+        if save:
+            save(new)                                            # новый refresh — на диск сразу, до всего остального
+        c.update(expires_at=new.get("expires_at", exp), refresh_expires_at=new.get("refresh_expires_at",
+                                                                                    c.get("refresh_expires_at")))
+        if c["status"] == "needs_reauth":
+            self._up(c)
+        c.update(status="ok", fail_count=0, last_error="", last_ok=self.clock())
+        self._save(st)
+        return dict(c)
+
+    def warn_expiry(self, cid: str) -> bool:
+        st = self.state()
+        c = st["conns"][cid]
+        rexp = c.get("refresh_expires_at")
+        if rexp is None or rexp - self.clock() > WARN_BEFORE or c.get("warned_for") == rexp:
+            return False
+        c["warned_for"] = rexp
+        self._watch()._events().event("connector_expiring", harness=c["harness"], name=c["service"][:80],
+                                      left_h=max(0, int((rexp - self.clock()) // 3600)))
+        self._save(st)
+        return True
+
+    # ---------- экран ----------
+    def reconnect(self, cid: str) -> dict:
+        """«Переподключить» — одна кнопка, сразу на вход: что именно сделать, строкой."""
+        c = self.state()["conns"][cid]
+        return {"id": cid, "action": "login", "hint": connwatch.hint({**self._cw(c), "state": "needs_auth"})}
+
+    def listing(self) -> list[dict]:
+        return [{k: c.get(k) for k in MODEL} for c in self.state().get("conns", {}).values()]
+
+    def attention(self) -> int:
+        """Плашка «Требуют внимания: N»: не ok и не отключены."""
+        return sum(1 for c in self.listing() if c["status"] not in ("ok", "disabled"))
+
+
+# ---------- проба по журналам Claude Code: что произошло с настоящими вызовами ----------
+AUTH_TEXT = re.compile(r"sign in again|re-?authenticat|needs? authentication|unauthori[sz]ed|\b401\b|invalid_grant|"
+                       r"token (?:has )?expired|login required", re.I)
+SINCE = 24 * 3600                        # смотрим вызовы за последние сутки
+MIN_CALLS = 3                            # меньше — свидетельства мало: не судим
+FILES_MAX = 60                           # свежих журналов за проход
+
+
+def journal_calls(service: str, claude_dir: Path, now: float, since: float = SINCE) -> list[tuple[bool, str]]:
+    """[(ошибка?, текст)] вызовов ``mcp__<service>__*`` из журналов за ``since`` секунд, от старых к новым."""
+    prefix = f"mcp__{service}__".replace(" ", "_")
+    found = Path(claude_dir).glob("projects/*/*.jsonl")
+    files = sorted(found, key=lambda f: f.stat().st_mtime, reverse=True)[:FILES_MAX]
+    out: list[tuple[float, bool, str]] = []
+    for f in files:
+        if now - f.stat().st_mtime > since:
+            continue
+        try:
+            lines = f.read_text(encoding="utf-8", errors="replace").splitlines()[-4000:]
+        except OSError:
+            continue
+        mine: dict[str, float] = {}
+        for ln in lines:
+            if prefix not in ln and "tool_result" not in ln:
+                continue
+            try:
+                d = json.loads(ln)
+            except ValueError:
+                continue
+            for part in (d.get("message") or {}).get("content") or []:
+                if not isinstance(part, dict):
+                    continue
+                if part.get("type") == "tool_use" and str(part.get("name", "")).startswith(prefix):
+                    mine[part.get("id", "")] = f.stat().st_mtime
+                elif part.get("type") == "tool_result" and part.get("tool_use_id") in mine:
+                    c = part.get("content")
+                    text = c if isinstance(c, str) else " ".join(x.get("text", "") for x in c if isinstance(x, dict)) \
+                        if isinstance(c, list) else ""
+                    out.append((mine[part["tool_use_id"]], bool(part.get("is_error")), text))
+    out.sort(key=lambda x: x[0])
+    return [(e, t) for _, e, t in out]
+
+
+def journal_probe(service: str, claude_dir: Path, now=time.time, since: float = SINCE, min_calls: int = MIN_CALLS):
+    """Проба «по работе»: последние вызовы подключения. Хоть один успех среди последних — работает; все с ошибкой
+    входа — ``AuthFailed``; все с другой ошибкой — ``Failed``; вызовов мало или нет — ``NoEvidence``."""
+    def probe(_c):
+        calls = journal_calls(service, claude_dir, now(), since)[-10:]
+        if len(calls) < min_calls:
+            raise NoEvidence(service)
+        if any(not err for err, _ in calls[-3:]):
+            return None
+        if all(AUTH_TEXT.search(t) for _, t in calls[-min_calls:]):
+            raise AuthFailed(f"{len(calls)} последних вызовов с ошибкой входа: {calls[-1][1][:100]}")
+        raise Failed(f"последние вызовы не удались: {calls[-1][1][:100]}")
+    return probe
+
+
+def run_all(h: Health, items: list[dict], claude_dir: Path | None = None, fallbacks=None,
+            since: float = SINCE) -> list[str]:
+    """Проверка работой для подключений Claude Code из списка ``connwatch.collect``: регистрирует, смотрит журналы,
+    меняет статус. Нет вызовов — верим списку (ничего не меняем). ``fallbacks`` — {служба: проба запасного пути}."""
+    claude_dir = Path(claude_dir or Path.home() / ".claude")
+    out = []
+    for it in items:
+        if it.get("harness") != "claude" or it.get("name") in ("*", None):
+            continue
+        svc = it["name"]
+        cid = h.register(svc, "claude", fallback="rclone ~/drive" if svc == "gdrive" else "")
+        try:
+            c = h.check(cid, journal_probe(svc, claude_dir, h.clock, since), (fallbacks or {}).get(svc),
+                        listed_ok=it.get("state") == "ok")
+        except NoEvidence:
+            continue
+        out.append(f"{cid}: {c['status']}" + (f" — {c['last_error']}" if c["last_error"] else ""))
+    return out
+
+
+def drive_fallback(root):
+    """Запасной путь Диска: смонтированная папка (rclone ``~/drive``) читается — MCP не нужен для чтения."""
+    def probe(_c):
+        try:
+            ok = root is not None and Path(root).is_dir() and any(True for _ in Path(root).iterdir())
+        except OSError:
+            ok = False
+        if not ok:
+            raise Failed("Диск не смонтирован: запасного пути нет")
+    return probe

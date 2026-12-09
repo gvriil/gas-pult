@@ -26,12 +26,19 @@
 from __future__ import annotations
 
 import re
+import shlex
 import time
 from datetime import datetime
 
-from gas_pult import models, providers, repos, transcripts
+from gas_pult import datapolicy, models, people, providers, repos, transcripts
 
 DEFAULT_CHAIN = ["claude"]
+# После переключения разговор продолжается сам (GAS-79, 08.12): раньше окно вставало на ошибке и ждало человека.
+# Текст нейтральный — модель сверяется с историей и не повторяет сделанное (защита от дубля). Передаётся аргументом
+# запуска, как у claude-sleep (``claude --resume <id> "<текст>"``): без гонки с готовностью экрана.
+CONTINUE = ("Продолжай с того места, где остановился: прошлый ответ оборвала ошибка поставщика модели, "
+            "теперь работает {to}. Сверься с историей и не повторяй уже сделанное; если последнее действие "
+            "(команда, запрос во внешний сервис) могло выполниться без записи результата — сначала проверь его.")
 KINDS = {"auth": "нет доступа", "rate": "лимит", "server": "сбой сервера", "timeout": "нет связи"}
 VOICE = {"tts": ["ElevenLabs", "На сервере · Piper"], "stt": ["ElevenLabs Scribe", "На сервере · whisper"]}
 
@@ -147,6 +154,8 @@ def reason(profile: str, countries, keys: dict, state: dict | None = None) -> st
     адреса шлюза (GigaChat, YandexGPT): без адреса не годится."""
     if not models.allowed(profile, countries):
         return f"не для страны {where(countries)}"
+    if why := datapolicy.blocked(profile):          # файл политики данных штаба (datapolicy.py) — не выбираем
+        return why
     if not models.has_key(profile, keys):
         return "нет ключа"
     if state is not None and not models.has_gateway(profile, state):
@@ -271,9 +280,16 @@ class Switcher:
                 self.on_rate(w, text)
             return out
         try:
+            sid = w.get("sid")
+            if nxt != "claude" and sid:               # шлюзы не Anthropic: продолжить с чистой копии журнала (07.12)
+                sid = transcripts.gateway_copy(w["path"], sid, people.home_of(w)) or sid
             cmd = (models.command(self.base, nxt, st, path=w["path"]) + repos.flags(st, w["path"])
-                   + transcripts.resume_args(w.get("sid")))   # тот же разговор и те же репозитории
-            self.tmux.respawn(wid, w["path"], cmd, mark=nxt)
+                   + transcripts.resume_args(sid)    # тот же разговор и те же репозитории
+                   + " " + shlex.quote(CONTINUE.format(to=name(nxt))))   # и сразу продолжает
+            if sid != w.get("sid"):
+                self.tmux.respawn(wid, w["path"], cmd, mark=nxt, sid=sid)   # метка окна — на новый журнал
+            else:
+                self.tmux.respawn(wid, w["path"], cmd, mark=nxt)
         except (ValueError, RuntimeError) as e:
             return self.tell(w, f"{head} — переключить сессию «{w['name']}» на {name(nxt)} не вышло: {e}",
                              failed, "", kind, code)

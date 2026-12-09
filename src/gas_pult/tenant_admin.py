@@ -347,6 +347,10 @@ def create(lay: Layout, s: Sys, slug: str, title=None, jurisdiction=None, person
         s.fix(p["base"], 0o710, u, GROUP_RO)
     for rel, (mode, group) in LAYOUT.items():
         s.mkdir(p["base"] / rel, mode, u, u if group == "own" else group)
+    # входящие клиента (T072 п.7): пульт пишет (группа pult-ro), агент читает — ACL на папке и по умолчанию на новое
+    if p["base"].exists() or s.dry:
+        s.run("setfacl", "-m", f"u:{u}:rwx", p["inbox"])
+        s.run("setfacl", "-d", "-m", f"u:{u}:rwx", p["inbox"])
     if not p["secrets"].exists():
         s.write(p["secrets"], "{}\n", 0o600, u, u)
     else:

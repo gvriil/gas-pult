@@ -20,7 +20,8 @@
 | `config/claude/projects/` | журналы Claude Code: пульт читает расход и ответы | 2750 `…:pult-ro` |
 | `config/profiles/<id>.json` | настройки профиля модели с ключом (`claude --settings …`) | 0600 |
 | `run/tmux/default` | сокет своего сервера tmux | папка 0700 |
-| `tmp/ data/ inbox/ trash/` | временные файлы, данные, входящие, корзина пространства | 0700 |
+| `tmp/ data/ trash/` | временные файлы, данные, корзина пространства | 0700 |
+| `inbox/<чат>/` | входящие файлы клиента (`spaceinbox.py`): пишет пульт (группа `pult-ro`), читает агент (ACL от `create`) | 2770, файлы 0660 |
 | `secrets.json` | ключи API пространства | 0600 |
 | `audit.jsonl` | журнал действий владельца (create, key, login, backup, destroy) | 0640 `root:pult-ro` |
 | `usage/`, `budget.json` | расход и дневной бюджет (USD) | 2750 / 0640 `…:pult-ro` |

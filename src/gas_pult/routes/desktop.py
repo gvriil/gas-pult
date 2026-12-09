@@ -84,7 +84,44 @@ def desktop_tabs(self, path: str, b: dict):
     return desktabs.TABS.act(str(b.get("op") or ""), str(b.get("id") or ""), str(b.get("url") or ""))
 
 
-GET = {"/api/links/prefs": links_get}
+def _hidden(panel) -> list[str]:
+    return list((panel.pult.state() or {}).get("shell_hidden") or [])
+
+
+def shell_list(self, q: dict):
+    """GET /api/shell/list — вкладки терминала: окна ubuntu-shell*, занята ли, скрыта ли"""
+    panel = self.panel
+    with panel.tmux.scope(None):
+        return {"tabs": desktop.shell_list(panel.tmux, _hidden(panel))}
+
+
+def shell_new(self, b: dict):
+    """POST /api/shell/new — «+»: новая вкладка терминала (своё окно tmux)"""
+    panel = self.panel
+    with panel.tmux.scope(None):
+        return {"id": desktop.shell_new(panel.tmux)}
+
+
+def shell_hide(self, b: dict):
+    """POST /api/shell/hide — скрыть или вернуть вкладку: только флаг, окно работает дальше"""
+    panel = self.panel
+    wid, on = str(b.get("id") or ""), b.get("on") is not False
+    hid = [x for x in _hidden(panel) if x != wid] + ([wid] if on else [])
+    with panel.tmux.scope(None):
+        alive = {t["id"] for t in desktop.shell_list(panel.tmux)}
+    panel.pult.set_state(shell_hidden=[x for x in hid if x in alive])
+    return {"ok": True}
+
+
+def shell_end(self, b: dict):
+    """POST /api/shell/end — «Завершить вкладку»: закрыть окно терминала (после подтверждения в панели)"""
+    panel = self.panel
+    with panel.tmux.scope(None):
+        return {"ok": desktop.shell_end(panel.tmux, str(b.get("id") or ""))}
+
+
+GET = {"/api/links/prefs": links_get, "/api/shell/list": shell_list}
 POST = {"/api/desktop/url": desktop_url, "/api/links/prefs": links_set, "/api/shell/open": shell_open,
+        "/api/shell/new": shell_new, "/api/shell/hide": shell_hide, "/api/shell/end": shell_end,
         "/api/desktop/open": desktop_open, "/api/desktop/mobile": desktop_mobile}
 POST_P = {("/api/desktop/tabs", "/api/desktop/tabs/shot", "/api/desktop/tabs/act"): desktop_tabs}

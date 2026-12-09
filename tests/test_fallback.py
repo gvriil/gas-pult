@@ -104,6 +104,14 @@ def sw(monkeypatch, tmp_path):
 W = {"id": "@1", "name": "shop", "path": "/p/shop", "profile": "openrouter"}
 
 
+def cont(to: str) -> str:
+    """Сообщение «продолжай» в команде перезапуска (GAS-79): окно после переключения не ждёт человека."""
+    import shlex
+
+    from gas_pult import fallback
+    return shlex.quote(fallback.CONTINUE.format(to=to))
+
+
 def test_switch_respawns_with_continue_and_says_one_line(sw):
     sw.seen("@1", entry("API Error: 429 rate_limit", 429, "rate_limit"))
     assert sw.step(W, idle=False) is None and sw.tmux.calls == []       # идёт ответ / человек набирает — ждём
@@ -113,7 +121,8 @@ def test_switch_respawns_with_continue_and_says_one_line(sw):
     assert (wid, path, mark) == ("@1", "/p/shop", "deepseek")
     # ключ — не в команде; уникальная строка: «k2» случайно совпадала с именем временной папки (CI 23.11)
     assert cmd.startswith("claude --settings ") and "deepseek.json " in cmd and "test-key-deepseek-qx7" not in cmd
-    assert cmd.endswith(" --continue") and "--strict-mcp-config" in cmd     # DeepSeek напрямую — без серверов Google
+    assert cmd.endswith(" --continue " + cont("DeepSeek"))           # и сразу «продолжай» (GAS-79)
+    assert "--strict-mcp-config" in cmd                                 # DeepSeek напрямую — без серверов Google
     assert sw.said == [line] and sw.logged[0]["from"] == "openrouter" and sw.logged[0]["to"] == "deepseek"
 
 
@@ -122,7 +131,7 @@ def test_switch_keeps_added_repos(sw):
     sw.st["add_dirs"] = {"/p/shop": ["/p/lib"]}
     sw.seen("@1", entry("API Error: 429 rate_limit", 429, "rate_limit"))
     sw.step(W, idle=True)
-    assert sw.tmux.calls[0][2].endswith(" --add-dir /p/lib --continue")
+    assert sw.tmux.calls[0][2].endswith(" --add-dir /p/lib --continue " + cont("DeepSeek"))
 
 
 def test_normal_turn_after_error_cancels(sw):
@@ -146,7 +155,7 @@ def test_no_loop_cooldown_and_no_return_to_failed(sw):
     assert sw.step(on_ds, idle=True) is None and len(sw.tmux.calls) == 1   # только что переключали — ждём
     sw.now[0] += sw.COOLDOWN
     assert sw.step(on_ds, idle=True).endswith("переключена на Claude")   # deepseek → claude, не назад на openrouter
-    assert sw.tmux.calls[-1][2:] == ("claude --continue", "claude")
+    assert sw.tmux.calls[-1][2:] == ("claude --continue " + cont("Claude"), "claude")
     sw.now[0] += sw.COOLDOWN + 1
     sw.seen("@1", entry("API Error: 529", 529, ts=datetime.fromtimestamp(sw.now[0], UTC).isoformat()))
     line = sw.step({**W, "profile": "claude"}, idle=True)
@@ -229,6 +238,54 @@ def test_bot_wiring_one_line_to_owners_and_log_for_panel(monkeypatch, tmp_path):
     monkeypatch.setattr(p.tmux, "respawn", lambda wid, path, cmd, mark="claude": spawned.append((cmd, mark)))
     p.fallback.seen("@1", entry("API Error: 529 overloaded_error", 529))
     p.fallback.step({"id": "@1", "name": "x", "path": "/p/x", "profile": "zai"}, idle=True)
-    assert spawned == [("claude --continue", "claude")]
+    assert spawned == [("claude --continue " + cont("Claude"), "claude")]
     assert [c for c, _ in sent] == [1, 2] and sent[0][1].endswith("сессия «x» переключена на Claude")
     assert fallback.recent(p.state())[0]["w"] == "@1"
+
+
+def test_gateway_copy_strips_claude_only_blocks(tmp_path, monkeypatch):
+    """07.12: запасной (OpenRouter) отвечал 422 «unknown variant tool_definition» на продолжение разговора — в журнале
+    служебные блоки Claude Code. Копия без них, оригинал не меняется, новый id."""
+    import json as _json
+
+    from gas_pult import transcripts
+    monkeypatch.setattr(transcripts, "CLAUDE_PROJECTS", tmp_path)
+    sid = "0e80a522-eb39-4ed8-a4bb-40620386452e"
+    d = transcripts.project_dir("/p/shop")
+    d.mkdir(parents=True)
+    rows = [
+        {"type": "user", "sessionId": sid, "uuid": "u1", "message": {"role": "user", "content": "привет"}},
+        {"type": "system", "sessionId": sid, "hash": "h", "message": {"role": "system", "content": [
+            {"type": "tool_addition", "tool": {"type": "tool_definition", "definition": {"name": "x"}}}]}},
+        {"type": "user", "sessionId": sid, "uuid": "u2", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": "t1",
+             "content": [{"type": "tool_reference", "tool_name": "mcp__a"}]}]}},
+        {"type": "system", "sessionId": sid, "hash": "h2", "message": {"role": "system", "content": [
+            {"type": "text", "text": "ok"},
+            {"type": "tool_removal", "tool": {"type": "tool_reference", "name": "x"}}]}},
+    ]
+    src = d / f"{sid}.jsonl"
+    src.write_text("\n".join(_json.dumps(r) for r in rows) + "\n")
+    before = src.read_text()
+    new = transcripts.gateway_copy("/p/shop", sid)
+    assert new and new != sid and src.read_text() == before
+    text = (d / f"{new}.jsonl").read_text()
+    assert "tool_addition" not in text and "tool_removal" not in text and "tool_reference" not in text
+    out = [_json.loads(x) for x in text.splitlines()]
+    assert len(out) == 3 and all(r["sessionId"] == new for r in out)
+    assert out[1]["message"]["content"][0]["content"] == [{"type": "text", "text": "[инструмент: mcp__a]"}]
+    assert transcripts.gateway_copy("/p/shop", "") == ""
+
+
+def test_switch_to_gateway_resumes_clean_copy(sw, monkeypatch):
+    from gas_pult import transcripts
+    calls = {}
+    monkeypatch.setattr(transcripts, "gateway_copy", lambda path, sid, home=None: calls.setdefault("sid", sid) and
+                        "11111111-2222-3333-4444-555555555555")
+    sw.tmux.respawn = lambda wid, path, cmd, mark="claude", sid=None: sw.tmux.calls.append((wid, path, cmd, mark, sid))
+    w = {**W, "sid": "0e80a522-eb39-4ed8-a4bb-40620386452e"}
+    sw.seen("@1", entry("API Error: 429 rate_limit", 429, "rate_limit"))
+    sw.step(w, idle=True)
+    _, _, cmd, mark, sid = sw.tmux.calls[0]
+    assert mark == "deepseek" and cmd.endswith(" --resume 11111111-2222-3333-4444-555555555555 " + cont("DeepSeek"))
+    assert sid == "11111111-2222-3333-4444-555555555555" and calls["sid"] == w["sid"]

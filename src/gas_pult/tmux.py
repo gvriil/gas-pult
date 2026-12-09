@@ -22,12 +22,15 @@ UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 # техническая подробность, человека ею не грузим (владелец 18.11): пульт отвечает «да» сам. Жмём Enter, только если
 # курсор стоит на пункте «Yes, I trust…» — другой диалог или другой пункт не трогаем.
 TRUST_ASK = re.compile(r"Do you trust the files in this folder\?|Is this a project you (created|trust)|"
-                       r"Quick safety check", re.I)
+                       r"Quick safety check|Trust this folder\?", re.I)    # последнее — Codex 0.167 (GAS-79)
 TRUST_YES = re.compile(r"^\s*❯\s*1\.\s*Yes, I trust", re.I | re.M)
 # Claude Code 2.1.330 (21.11): пункты без номеров и первым — «❯ No, exit» (курсор на «нет»). Старый шаблон не
 # совпадал — вопрос доходил до человека, а Enter выбирал «No, exit» (владелец 21.11: «технический вопрос в чате»).
 # Теперь ищем строку «Yes, I trust …» и строку с курсором «❯» среди пунктов и двигаем курсор стрелками.
-TRUST_OPT = re.compile(r"^\s*(❯\s*)?(\d+\.\s*)?(Yes, I trust|No, exit|No\b)", re.I)
+# Codex: «› 1. Trust and continue» / «2. Back to Agent Command Center» (курсор «›») — то же решение владельца 18.11.
+TRUST_OPT = re.compile(r"^\s*([❯›]\s*)?(\d+\.\s*)?(Yes, I trust|No, exit|No\b|Trust and continue|Back to Agent "
+                       r"Command Center|Open restricted|Open\b)", re.I)
+TRUST_OK = re.compile(r"Yes, I trust|Trust and continue", re.I)
 
 
 def trust_keys(text: str) -> list[str] | None:
@@ -37,8 +40,8 @@ def trust_keys(text: str) -> list[str] | None:
         return None
     lines = text.splitlines()
     opts = [i for i, x in enumerate(lines) if TRUST_OPT.match(x)]
-    yes = next((i for i in opts if re.search(r"Yes, I trust", lines[i], re.I)), None)
-    cur = next((i for i in opts if lines[i].lstrip().startswith("❯")), None)
+    yes = next((i for i in opts if TRUST_OK.search(lines[i])), None)
+    cur = next((i for i in opts if lines[i].lstrip().startswith(("❯", "›"))), None)
     if yes is None or cur is None:
         return None
     step = opts.index(yes) - opts.index(cur)
@@ -512,6 +515,19 @@ class Tmux:
 
     def env_args(self) -> list[str]:
         return [x for k, v in WINDOW_ENV for x in ("-e", f"{k}={v}")]
+
+    def new_shell(self, name: str, path: str) -> str:
+        """Окно с обычной оболочкой (без Claude и без метки сессии) — вкладка терминала отладчика в песочнице. Для
+        tmux пространства оболочка — /bin/bash его пользователя (``shell``), а не владельца. Возвращает id окна."""
+        self.ensure_session()
+        self.forget()
+        r = subprocess.run([*self.tmux, "new-window", "-P", "-F", "#{window_id}", "-t", f"{self.session}:",
+                            "-n", name, "-c", path, f"exec {shlex.quote(self.shell())}"],
+                           capture_output=True, text=True)
+        self.forget()
+        if r.returncode != 0:
+            raise RuntimeError(r.stderr.strip() or "tmux new-window не сработал")
+        return r.stdout.split()[0]
 
     def new_window(self, name: str, path: str, command: str, mark: str = "claude", by: str = "", sid: str = "") -> str:
         """Новое окно с командой (Claude); после её выхода остаётся шелл. Возвращает id окна.

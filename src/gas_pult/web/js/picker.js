@@ -84,15 +84,18 @@ export function open(s, full) {
     if (m) { sel = m.dataset.m; return draw(); }
     const ef = e.target.closest("[data-e]");
     if (ef) { close(); return apply(s, sel, list.find((x) => x.alias === sel)?.name || sel, ef.dataset.e || null, cur); }
-    if (e.target.closest("#mpOther")) { close(); return s ? switchProfile(s) : pickProfile((pid) => { if (DRAFT) { DRAFT.profile = pid; DRAFT.model = ""; paintDraft(); } }); }
+    if (e.target.closest("#mpOther")) { close(); return s ? switchProfile(s) : pickProfile(draftPick, undefined, { all: true }); }
   });
   bg.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
   bg.querySelector(".mp-it.on, .mp-it")?.focus();
 }
 
+// Выбор из «Чем работать» (js/executors.js) в черновик: поставщик или агент, модель (алиас и имя), «Авто»
+const draftPick = (pid, model, auto, mname) => { if (DRAFT) { Object.assign(DRAFT, { profile: pid, model: model || "", mname: mname || "", auto: !!auto }); paintDraft(); } };
+
 async function apply(s, alias, name, effort, cur) {
   if (!s) {                                            // «Новый чат»: только запомнить — запуск при первой отправке
-    if (DRAFT) { DRAFT.model = alias; DRAFT.effort = effort || ""; paintDraft(); }
+    if (DRAFT) { DRAFT.model = alias; DRAFT.mname = ""; DRAFT.effort = effort || ""; paintDraft(); }
     return;
   }
   const label = effort ? (EFFORT.find(([v]) => v === effort)?.[1] || effort).toLowerCase() : "";

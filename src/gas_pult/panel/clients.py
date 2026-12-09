@@ -65,7 +65,7 @@ class ClientsPart:
         steps = " ".join(f"{i}. {x}" for i, x in enumerate(s.get("steps") or [], 1))
         return f"{s['title']}. {s.get('purpose', '')} {steps}".strip()[:self.ABOUT_MAX]
 
-    def starters_for(self, role: str | None, space: bool, slug: str = "", occ: str = "") -> dict:
+    def starters_for(self, role: str | None, space: bool, slug: str = "", occ: str = "", lang: str = "ru") -> dict:
         """Бейджики первого разговора: что подключено — почта (ящики коннектора), календарь (файлы календарей),
         документы. ``occ`` — ответ на «Чем вы занимаетесь?» (владелец 19.11): тогда 3–4 сценария под занятие."""
         from gas_pult.connectors import calendar_mcp, mail_mcp
@@ -80,6 +80,8 @@ class ClientsPart:
                     have.add("docs")
                 if "mcp.vkusvill.ru" in str(x.get("target", "")):   # ВкусВилл (#327)
                     have.add("vkusvill")
-        own = starters.for_occupation(occ, have, role, space) if occ else []
-        return {"starters": own or starters.listing(have, role, space), "occ": occ if own else "",
+        own = starters.for_occupation(occ, have, role, space, lang) if occ else []
+        if own:                                        # помощник постановки задачи — и под занятием (06.12)
+            own += starters.leads(role, lang)
+        return {"starters": own or starters.listing(have, role, space, lang), "occ": occ if own else "",
                 "occupations": starters.occupations() if role not in (None, "viewer") else []}

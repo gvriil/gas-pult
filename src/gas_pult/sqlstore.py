@@ -80,6 +80,11 @@ SCHEMA = [
        CREATE TABLE collections (name TEXT PRIMARY KEY, version INTEGER NOT NULL DEFAULT 0,
                                  json_sig TEXT NOT NULL DEFAULT '', imported INTEGER NOT NULL DEFAULT 0);
        CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);""",
+    # шаг 2 (T072 п.6): audit — журнал действий, только дописывается; триггеры запрещают UPDATE и DELETE на уровне базы
+    ["""CREATE TABLE audit (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, actor TEXT NOT NULL DEFAULT '',
+                           action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '')""",
+     "CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT, 'audit: append-only'); END",
+     "CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, 'audit: append-only'); END"],
 ]
 
 
@@ -145,6 +150,18 @@ def set_config_mode(m: str) -> Path:
 _local = threading.local()
 
 
+class _Conns(dict):
+    """Соединения одного потока. Сервер панели делает поток на запрос: без явного закрытия соединение живёт до сборщика
+    мусора и держит два дескриптора (база и журнал WAL) — под нагрузкой дошло до лимита 1024 («unable to open database
+    file», 500 на /api/sessions, 07.12). Когда поток кончается, его словарь уничтожается — закрываем всё здесь."""
+
+    def __del__(self):
+        for con in list(self.values()):
+            with contextlib.suppress(Exception):
+                con.close()
+        self.clear()
+
+
 def _cache(con) -> dict:
     """Кэш строк коллекций соединения ``con``: {коллекция: ((data_version, total_changes), {ключ: json}, текст)}."""
     c = getattr(_local, "rows", None)
@@ -169,7 +186,8 @@ def _migrate(con: sqlite3.Connection):
     try:
         v = con.execute("PRAGMA user_version").fetchone()[0]     # второй процесс мог успеть раньше
         for i in range(v, len(SCHEMA)):
-            for stmt in SCHEMA[i].split(";"):
+            step = SCHEMA[i]
+            for stmt in (step if isinstance(step, list) else step.split(";")):    # шаг-список — триггеры содержат «;»
                 if stmt.strip():
                     con.execute(stmt)
             con.execute(f"PRAGMA user_version = {i + 1}")
@@ -185,7 +203,7 @@ def connect(data) -> sqlite3.Connection:
     key = (os.getpid(), str(path))
     cache = getattr(_local, "c", None)
     if cache is None:
-        cache = _local.c = {}
+        cache = _local.c = _Conns()
     if (con := cache.get(key)) is not None:
         if path.exists():
             return con
@@ -598,3 +616,22 @@ def disable(data) -> dict:
                 out[f.name] = export_json(f)
     set_config_mode("json")
     return {"exported": out}
+
+
+# ---------- audit: журнал действий, только дописывается (T072 п.6) ----------
+
+def audit_add(data, actor, action: str, target: str = "", detail: str = "") -> int:
+    """Дописать строку журнала. Менять и удалять строки нельзя — запрещено триггерами базы (``SCHEMA``, шаг 2)."""
+    con = connect(data)
+    with wtx(data):
+        cur = con.execute("INSERT INTO audit (at, actor, action, target, detail) VALUES (?, ?, ?, ?, ?)",
+                          (int(time.time()), str(actor), str(action)[:60], str(target)[:120], str(detail)[:500]))
+    return cur.lastrowid
+
+
+def audit_list(data, limit: int = 100) -> list[dict]:
+    """Последние записи журнала, новые сверху."""
+    con = connect(data)
+    rows = con.execute("SELECT id, at, actor, action, target, detail FROM audit ORDER BY id DESC LIMIT ?",
+                       (int(limit),))
+    return [dict(zip(("id", "at", "actor", "action", "target", "detail"), r, strict=True)) for r in rows]

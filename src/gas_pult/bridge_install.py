@@ -157,8 +157,15 @@ stop_bridge
 mv "$DIR/gas-pult-bridge.mjs.new" "$DIR/gas-pult-bridge.mjs"
 
 say "Шаг 3 из 4: привязываю компьютер к пульту…"
-"$NODE" "$DIR/gas-pult-bridge.mjs" pair "$PANEL" "$CODE" >/dev/null ||
-  fail "не привязал — код устарел? Получите новый в панели"
+# причина — по коду выхода моста (4 — код не принят, 5 — нет связи), текст ошибки — человеку (30.11)
+if OUT=$("$NODE" "$DIR/gas-pult-bridge.mjs" pair "$PANEL" "$CODE" 2>&1); then :; else
+  RC=$?; WHY=$(printf '%s' "$OUT" | grep -m1 'Не привязал' || printf '%s' "$OUT" | tail -n 3)
+  case $RC in
+    4) fail "панель не приняла код ($WHY). Код действует 10 минут и один раз — получите новый в панели" ;;
+    5) fail "нет связи с панелью ($WHY). Проверьте интернет и адрес $PANEL" ;;
+    *) fail "мост не запустился (код $RC): $WHY" ;;
+  esac
+fi
 
 say "Шаг 4 из 4: автозапуск при входе в систему…"
 AUTO=1
@@ -224,6 +231,8 @@ PS1 = r"""# Мост пульта к браузеру: установка одн
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
   try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch { }
+  # вывод node (UTF-8) — без «кракозябр» в PowerShell 5.1
+  try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
   $Panel = '__PANEL__'
   $Code = '__CODE__'
   $Mode = '__MODE__'
@@ -293,8 +302,18 @@ PS1 = r"""# Мост пульта к браузеру: установка одн
     Move-Item "$Mjs.new" $Mjs -Force
 
     Write-Host 'Шаг 3 из 4: привязываю компьютер к пульту…'
-    & $Node $Mjs pair $Panel $Code | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'не привязал — код устарел? Получите новый в панели' }
+    # причина — по коду выхода моста (4 — код не принят, 5 — нет связи), текст ошибки — человеку (30.11: на
+    # Windows падение запуска выдавалось за «код устарел»). Вывод моста — обычный (stdout): stderr в PowerShell 5.1
+    # при перенаправлении становится ошибкой и прерывает скрипт.
+    $out = (& $Node $Mjs pair $Panel $Code | Out-String).Trim()
+    $why = ($out -split "`n" | Where-Object { $_ -match 'Не привязал' } | Select-Object -First 1)
+    if (-not $why) { $why = $out }
+    switch ($LASTEXITCODE) {
+      0 { }
+      4 { throw "панель не приняла код ($why). Код действует 10 минут и один раз — получите новый в панели" }
+      5 { throw "нет связи с панелью ($why). Проверьте интернет и адрес $Panel" }
+      default { throw "мост не запустился (код $LASTEXITCODE): $why. Текст ошибки — выше" }
+    }
 
     Write-Host 'Шаг 4 из 4: автозапуск при входе в Windows…'
     $sh = New-Object -ComObject WScript.Shell
@@ -307,17 +326,14 @@ PS1 = r"""# Мост пульта к браузеру: установка одн
     $l.Save()
     Start-Process -FilePath $Node -ArgumentList ('"' + $Mjs + '"') -WorkingDirectory $HOME -WindowStyle Minimized
 
-    $browser = @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
-                 "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
-                 "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe",
-                 "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
-                 "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
-      Where-Object { Test-Path $_ } | Select-Object -First 1
-    if ($browser) { Start-Process -FilePath $browser -ArgumentList $Ext } else { Start-Process $Ext }
+    # страница расширения — в браузере по умолчанию Windows (30.11: у клиента Edge, а открывался Chrome); мост сам
+    # найдёт, в каком браузере стоит расширение, даже если его поставили позже
+    Start-Process $Ext
 
     Write-Host ''
     Write-Host 'Готово! Компьютер подключён к пульту. Мост запускается сам при входе в Windows.' -ForegroundColor Green
-    Write-Host 'Осталось одно: в Chrome или Edge открылась страница «Playwright Extension» — нажмите «Установить».'
+    Write-Host 'Осталось одно: открылась страница «Playwright Extension» — нажмите «Установить».'
+    Write-Host 'Расширение ставьте в том браузере, которым вы пользуетесь (Edge, Chrome или Яндекс Браузер).'
     Write-Host '(Уже стоит — просто закройте вкладку.) Окно моста свёрнуто в панели задач — не закрывайте его.'
     Write-Host ''
     Write-Host 'Удалить мост: __REMOVE_PS__'

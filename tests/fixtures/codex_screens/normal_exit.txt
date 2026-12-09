@@ -1,0 +1,5 @@
+Token usage: total=31,071 input=30,920 (+ 91,520 cached) output=151
+To continue this session, run:
+  codex resume 01a254e5-05e9-7333-9462-9d1a4fb3c65f
+Or run codex resume and select Подтверди готовность.
+u@host:~/projects/shop$

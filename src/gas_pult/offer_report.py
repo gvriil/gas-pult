@@ -33,12 +33,13 @@ XLSX_MAX_TOTAL = 60 << 20           # весь архив после распа�
 KINDS = {"sales": "Продажи", "clients": "Клиенты", "debtors": "Должники"}
 ROLE_TITLES = {
     "date": "Дата", "amount": "Сумма", "point": "Точка / филиал", "item": "Позиция / услуга", "qty": "Количество",
+    "checks": "Число чеков",
     "client": "Клиент", "last_visit": "Последний визит", "visits": "Число визитов", "debt": "Долг / остаток",
     "paid": "Оплачено", "due": "Срок оплаты", "overdue": "Дней просрочки",
 }
 # Какие столбцы нужны виду: (обязательные — хотя бы один из каждой группы, необязательные)
 NEEDS = {
-    "sales": ([("amount",)], ["date", "point", "item", "qty"]),
+    "sales": ([("amount",)], ["date", "point", "item", "qty", "checks"]),
     "clients": ([("client",), ("last_visit", "date")], ["visits", "amount", "point"]),
     "debtors": ([("client",), ("debt", "amount")], ["paid", "due", "overdue", "date"]),
 }
@@ -58,6 +59,8 @@ PATTERNS: list[tuple[str, list[str]]] = [
     ("date", [r"^дата", r"\bdate\b", r"^день$", r"^период", r"^время"]),
     ("visits", [r"(кол|числ|колич)\w* (визит|посещ|покуп|заказ)", r"^визит", r"^посещ", r"^покупок", r"visits",
                 r"orders"]),
+    ("checks", [r"(кол|числ|колич)\w* ?(во )?чек", r"^чеков$", r"^чеки$", r"receipts", r"\bchecks\b", r"транзакц",
+                r"^заказов$"]),
     ("qty", [r"^кол\w* ?во", r"количеств", r"\bqty\b", r"quantity", r"^шт"]),
     ("amount", [r"сумм", r"выручк", r"итог", r"amount", r"total", r"revenue", r"стоимост", r"оборот", r"^цена",
                 r"price"]),
@@ -381,12 +384,23 @@ def sales(rows: list[list[str]], m: dict[str, int]) -> dict:
             skipped += 1
             continue
         q = num(_cell(r, m, "qty")) if "qty" in m else None
-        data.append((to_date(_cell(r, m, "date")), a, _cell(r, m, "point"), _cell(r, m, "item"), q))
+        c = num(_cell(r, m, "checks")) if "checks" in m else None
+        data.append((to_date(_cell(r, m, "date")), a, _cell(r, m, "point"), _cell(r, m, "item"), q, c))
     if not data:
         raise ReportError("Не нашёл ни одной суммы — выберите столбец «Сумма» вручную.")
     total = sum(x[1] for x in data)
-    cards = [{"label": "Выручка", "value": money(total)}, {"label": "Продаж (строк)", "value": count(len(data))},
-             {"label": "Средний чек", "value": money(total / len(data))}]
+    has_checks = "checks" in m and any(x[5] for x in data)
+
+    def avg(rows_: list[tuple]) -> str:
+        """Средний чек: выручка / сумма чеков, если столбец чеков есть; иначе — выручка / число строк."""
+        n = sum(x[5] or 0 for x in rows_) if has_checks else len(rows_)
+        return money(sum(x[1] for x in rows_) / n) if n else "—"
+
+    n_checks = sum(x[5] or 0 for x in data)
+    cards = [{"label": "Выручка", "value": money(total)},
+             {"label": "Чеков", "value": count(n_checks)} if has_checks else
+             {"label": "Продаж (строк)", "value": count(len(data))},
+             {"label": "Средний чек", "value": avg(data)}]
     tables, notes = [], []
     dated = [x for x in data if x[0]]
     if dated:
@@ -395,30 +409,33 @@ def sales(rows: list[list[str]], m: dict[str, int]) -> dict:
         unit, key = (("день", lambda d: d) if span <= 31 else
                      ("неделя", lambda d: d - timedelta(days=d.weekday())) if span <= 180 else
                      ("месяц", lambda d: d.replace(day=1)))
-        per: dict[date, list[float]] = defaultdict(list)
+        per: dict[date, list[tuple]] = defaultdict(list)
         for x in dated:
-            per[key(x[0])].append(x[1])
+            per[key(x[0])].append(x)
         keys = sorted(per)
         label = {"день": lambda d: d.strftime("%d.%m"), "неделя": lambda d: "с " + d.strftime("%d.%m"),
                  "месяц": lambda d: d.strftime("%m.%Y")}[unit]
-        tables.append({"title": f"По периодам ({unit})", "head": ["Период", "Выручка", "Продаж", "Средний чек"],
-                       "rows": [[label(k), money(sum(per[k])), count(len(per[k])), money(sum(per[k]) / len(per[k]))]
+        tables.append({"title": f"По периодам ({unit})", "head": ["Период", "Выручка",
+                                                         "Чеков" if has_checks else "Продаж", "Средний чек"],
+                       "rows": [[label(k), money(sum(x[1] for x in per[k])),
+                                 count(sum(x[5] or 0 for x in per[k]) if has_checks else len(per[k])), avg(per[k])]
                                 for k in keys[-12:]]})
         cards.append({"label": "Период", "value": f"{ddmm(d0)} – {ddmm(d1)}"})
         if len(keys) >= 2:
-            cur, prev = sum(per[keys[-1]]), sum(per[keys[-2]])
+            cur, prev = (sum(x[1] for x in per[k]) for k in (keys[-1], keys[-2]))
             word = {"день": "к предыдущему дню", "неделя": "к предыдущей неделе", "месяц": "к предыдущему месяцу"}
             cards.append({"label": "Динамика", "value": change(cur, prev), "note": word[unit] + " (последний период "
                           "может быть неполным)"})
     else:
         notes.append("Дат нет или не распознаны — без разбивки по периодам.")
     if "point" in m:
-        by: dict[str, list[float]] = defaultdict(list)
+        by: dict[str, list[tuple]] = defaultdict(list)
         for x in data:
-            by[x[2] or "—"].append(x[1])
-        top = sorted(by.items(), key=lambda kv: -sum(kv[1]))[:10]
+            by[x[2] or "—"].append(x)
+        top = sorted(by.items(), key=lambda kv: -sum(x[1] for x in kv[1]))[:10]
         tables.append({"title": "По точкам", "head": ["Точка", "Выручка", "Доля", "Средний чек"],
-                       "rows": [[k[:60], money(sum(v)), pct(sum(v), total), money(sum(v) / len(v))] for k, v in top]})
+                       "rows": [[k[:60], money(sum(x[1] for x in v)), pct(sum(x[1] for x in v), total), avg(v)]
+                                for k, v in top]})
     if "item" in m:
         it: dict[str, list] = defaultdict(lambda: [0.0, 0.0])
         for x in data:

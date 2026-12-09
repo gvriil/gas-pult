@@ -72,6 +72,7 @@ from gas_pult import (
     fallback,
     features,
     feedback,
+    fileshare,
     focus,
     funnel,
     harness,
@@ -137,6 +138,7 @@ from gas_pult.access import (  # noqa: F401 — таблица прав пере
     CONFIRM,
     CONFIRM_API,
     COUNTRY_FREE,
+    DEBUG_PATHS,
     DEMO_GET,
     DEMO_POST,
     EMAIL_LOGIN,
@@ -246,7 +248,12 @@ from gas_pult.voice import catalog
 
 PART_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")   # имя части интерфейса: web/js/<имя>.js
 PART_PATH = re.compile(r"/js/([a-z0-9][a-z0-9-]{0,40})\.js")
+LOCAL_FONT = re.compile(r"/local-fonts/([A-Za-z0-9][A-Za-z0-9_-]{0,60}\.(?:css|woff2?|ttf|otf))")
+FILE_LINK = re.compile(r"/f/([A-Za-z0-9_-]{1,64})")
+POP_PATH = re.compile(r"^/w/(terminal|chat|browser|overview)(/[^/]{1,80})?/?$")   # /w/<панель>/<окно> — вынос в окно
 BRIDGE_MAX = 16 << 20                      # сообщение моста: base64 снимка экрана или страницы
+BRIDGE_IDLE = 120                          # с без единого кадра от моста — связь мертва (сон Мака, обрыв сети)
+BRIDGE_PING = 30                           # с между PING: мост ждёт браузер дольше 2 минут — связь не рвётся (30.11)
 
 
 def bridge_local_token(data: Path) -> str:
@@ -394,10 +401,11 @@ class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, Spaces
         self.bug_rate = teammsg.Rate(3, 60)                          # «Сообщить об ошибке»: 3 в минуту с устройства
         self.devices = bridge.Devices(cfg.data / "bridge_devices.json")   # мосты к браузеру пользователя
         self.hub = bridge.Hub(cfg.data / "bridge_log.jsonl")
-        self.approvals = approvals.Approvals()                 # «Да» человека — только здесь, в памяти (штаб 22.11)
+        self.approvals = approvals.Approvals(seen=cfg.data / "drafts_yes_seen.json")   # «Да» — только в памяти (22.11);
+        # файл — лишь след «Да было» для пояснения «Подтверждение истекло» (пилот, Н4), права не даёт
         self.hub.approve = lambda svc, pid, dg: self.approvals.take("", svc, pid, dg)   # мост — в этом процессе
         self.hub.private = self.devices.private          # «Личные данные не уходят модели» — флаг устройства
-        self.shares = share.Store(cfg.data / "shares.json")                # «Поделиться» в Ладэю (share.py)
+        self.shares = share.Store(cfg.data / "shares.json")                # «Поделиться» в Лагоду (share.py)
         self.share_tokens = share.Tokens(cfg.data / "share_tokens.json")  # iPhone: токены «Быстрой команды»
         self.api_tokens = apitokens.Tokens(cfg.data / "api_tokens.json")   # 1С и CRM: /api/v1 (apitokens.py)
         self.api_log = apitokens.Log(cfg.data / "api-tokens-log.jsonl")     # журнал вызовов /api/v1
@@ -457,9 +465,9 @@ class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, Spaces
         return v
 
     def meeting_card(self, mid: str) -> tuple:
-        """Карточка-превью (SVG 1200×630): главная мысль, дата, длительность, знак Ладэи."""
+        """Карточка-превью (SVG 1200×630): главная мысль, дата, длительность, знак Лагоды."""
         try:
-            mark = resources.files("gas_pult").joinpath("web/brand/ladeya-mark.svg").read_text(encoding="utf-8")
+            mark = resources.files("gas_pult").joinpath("web/brand/lagoda-mark.svg").read_text(encoding="utf-8")
         except OSError:
             mark = ""
         v = meetings.view(self.meeting_dir(mid), full=False)
@@ -510,6 +518,7 @@ class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, Spaces
                 "voices": [{"id": v, "label": catalog.label(v)} for v in voices], "voice": self.voice(voices),
                 "focus": {"id": rec["id"], "name": rec.get("name", ""), "w": rec["w"], "space": rec.get("space"),
                           "exp": rec.get("exp"), "proj": rec.get("proj"),     # proj — ссылка на проект (добавлено)
+                          "forever": bool(rec.get("forever")),                # «без срока»: срок не показываем
                           "browser": bool(rec.get("browser"))}}            # можно подключить свой браузер
 
     # ---------- расход (usage.py) ----------
@@ -807,7 +816,7 @@ class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, Spaces
         time.sleep(1)
         return self.tmux.screen(w["id"], 40)
 
-    # ---------- «Поделиться» в Ладэю (share.py) ----------
+    # ---------- «Поделиться» в Лагоду (share.py) ----------
     def share_receive(self, uid: int, f: BinaryIO, ctype: str, n: int, via: str) -> dict:
         """Тело «поделились» → запись человека ``uid``. multipart — файлы потоком в inbox (``upload``), поля —
         title/text/url; JSON и urlencoded — только текст и ссылка (iPhone «Быстрая команда»)."""
@@ -844,11 +853,11 @@ class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, Spaces
             raise
 
     def share_notify(self, uid: int, rec: dict):
-        """iPhone: «Поделились: … — откройте Ладэю» в бот самому человеку (не другим). Сбой Telegram — не ошибка."""
+        """iPhone: «Поделились: … — откройте Лагоду» в бот самому человеку (не другим). Сбой Telegram — не ошибка."""
         what = rec.get("title") or rec.get("url") or rec.get("text") or ", ".join(x["name"] for x in rec["files"])
         what = " ".join(str(what).split())[:120]
         base = (self.public_url or "").rstrip("/")
-        text = f"Поделились: {what} — откройте Ладэю" + (f"\n{base}/?share={rec['id']}" if base else "")
+        text = f"Поделились: {what} — откройте Лагоду" + (f"\n{base}/?share={rec['id']}" if base else "")
 
         def go():
             try:
@@ -959,7 +968,7 @@ SW_JS = """self.addEventListener("push", (e) => {   // сигнал без со�
     const dev = [...new Uint8Array(h)].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
     const r = await fetch("/api/push/last?dev=" + dev, { credentials: "include" });
     const items = r.ok ? (await r.json()).items || [] : [];
-    if (!items.length) return self.registration.showNotification("Ладэя", { body: "Есть новое — откройте" });
+    if (!items.length) return self.registration.showNotification("Лагода", { body: "Есть новое — откройте" });
     for (const x of items) {
       await self.registration.showNotification(x.title, { body: x.body, tag: x.w || x.id, data: { id: x.w } });
     }
@@ -1336,6 +1345,19 @@ def handler(panel: Panel):
         def session(self) -> str:
             return webauth.cookie_value(self.headers.get("Cookie", ""))
 
+        def debug_slug(self) -> str | None:
+            """Песочница «админа-отладчика»: пространство, в котором владелец открыл ему терминал, пока выдача жива
+            (срок, роль «админ»). Не по фокус-ссылке. Остальным и после снятия — None."""
+            _, role, uid = self.who()
+            if role != "admin" or uid is None or self.focused is not None or not tenants.enabled():
+                return None
+            d = panel.people.debug(uid)
+            return d["slug"] if d and d["slug"] in tenants.slugs() else None
+
+        def tty_space(self) -> str | None:
+            """Пространство для живого терминала: песочница отладчика, иначе пространство тестировщика (``space``)."""
+            return self.debug_slug() or self.space()
+
         def space(self) -> str | None:
             """Демо-пространство тестировщика (``people.tenant``); владелец и обычные люди — None."""
             _, role, uid = self.who()
@@ -1359,7 +1381,8 @@ def handler(panel: Panel):
             b = json.loads(self.body() or b"{}")
             svc, pid, dg = str(b.get("svc", "")), str(b.get("id", "")), str(b.get("digest", ""))
             ok = drafts.SVC.match(svc) and drafts.ID.match(pid) and panel.approvals.take(space or "", svc, pid, dg)
-            panel.events.event("draft_check", "", svc=svc[:24], ok=bool(ok))
+            panel.events.event("draft_check", pid[:12] if drafts.ID.match(pid) else "", svc=svc[:24], ok=bool(ok),
+                               space=space or "", via="connector", res="taken" if ok else "denied")
             return {"ok": bool(ok)}
 
         def drafts_scope(self) -> str | None:
@@ -1421,6 +1444,21 @@ def handler(panel: Panel):
             except Exception as e:  # аналитика не ломает работу панели
                 print("funnel:", e, flush=True)
 
+        def audit(self, ev: str, mid: str = "", space: str | None = None, **kw):
+            """Журнал подтверждений (пилот Н9, ``chat-events.jsonl``): кто (``uid``), где (``space``), откуда (``via``:
+            browser / telegram / apitoken / focus / slink) и с какого устройства (``dev``) — плюс поля события.
+            По фокус-ссылке человек не известен: ``uid`` нет, есть ``link`` — id ссылки. Ошибка запрос не ломает."""
+            try:
+                via, _, uid = self.who()
+                if via == "focus":
+                    uid, kw["link"] = None, str((self.focused or {}).get("id") or "")[:24]
+                elif uid == webauth.LEGACY:
+                    uid = (panel.cfg.owners or [None])[0]
+                sp = (self.space() or "") if space is None else space
+                panel.events.event(ev, mid, uid=uid, space=sp, via=via, dev=webauth.device(self.client()[1]), **kw)
+            except Exception as e:  # журнал не ломает работу панели
+                print("audit:", e, flush=True)
+
         def product_seen(self, items: list[dict]):
             """Переписка показана человеку: первый ответ агента после его сообщения — ``first_reply`` (один раз)."""
             try:
@@ -1431,16 +1469,26 @@ def handler(panel: Panel):
                 print("funnel:", e, flush=True)
 
         def product_pick(self, w: dict, n: str = "", key: str = ""):
-            """Ответ на вопрос агента в чате (пункт меню или клавиша): «Да» / «Нет» — событием продукта. Экран читаем
-            до нажатия, ошибка — без события. Стрелки и «выделить» — не ответ: экран не читаем."""
+            """Ответ на вопрос агента в чате (пункт меню или клавиша). Экран читаем до нажатия; возвращает, что
+            вызвать после удачного нажатия: запись ``pick`` в журнал подтверждений (Н9) и «Да» / «Нет» — событием
+            продукта. Ошибка чтения экрана, стрелки и «выделить» — не ответ: ничего не пишем."""
+            def nothing():
+                return None
             if not n and key not in ("Enter", "Escape"):
-                return
+                return nothing
             try:
-                yn = funnel.choice(humanize.parse(panel.tmux.screen(w["id"], 60)), n=n, key=key)
+                ask = humanize.parse(panel.tmux.screen(w["id"], 60))
+                yn = funnel.choice(ask, n=n, key=key)
             except Exception:
-                return
-            if yn:
-                self.product(yn, via="chat")
+                return nothing
+
+            def done():
+                if ask:
+                    self.audit("pick", "", space=w.get("space") or "", w=w["id"], n=n, key=key,
+                               res=yn or "", **chatlog.pick_fields(ask, n, key))
+                if yn:
+                    self.product(yn, via="chat")
+            return done
 
         def terms_uid(self) -> int | None:
             """Чьё согласие с условиями проверять. Вход кодом владельцу (LEGACY) — первого владельца."""
@@ -1503,6 +1551,9 @@ def handler(panel: Panel):
                 self.json({"error": "новый вход: подтвердите кодом, что команды выполняете вы", "code": "confirm",
                            "confirm": "code"}, 403)
                 return False
+            if path in DEBUG_PATHS and not self.debug_slug():
+                self.json({"error": "терминал отладчика не открыт: его выдаёт владелец на срок", "code": "dev"}, 403)
+                return False
             return True
 
         def terms_line(self, method: str, uid) -> bool:
@@ -1523,6 +1574,8 @@ def handler(panel: Panel):
             if self.focused is not None:
                 return False
             role = self.who()[1]
+            if role == "admin":                       # админ — только с живой выдачей «отладчика» (01.12)
+                return bool(self.debug_slug())
             if role not in ("owner", "member"):
                 return False
             tu = self.terms_uid()
@@ -1591,6 +1644,11 @@ def handler(panel: Panel):
                 if not got or got[1] < time.time():
                     return self.oidc_page(403, "Ссылка устарела", "Откройте рабочий стол заново кнопкой в пульте.")
                 return self.go(DESKTOP_URL, (desk_cookie(desk_pass(got[0]), tab=True),))
+            if POP_PATH.match(url.path):                 # вынос панели в окно (30.11): та же страница
+                if "demo" in urllib.parse.parse_qs(url.query, keep_blank_values=True):
+                    return self.reply(200, bs_page, "text/html; charset=utf-8", packed=bs_gz, etag=f'"{build}-bs"')
+                body, packed = page_for(self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "")
+                return self.reply(200, body, "text/html; charset=utf-8", packed=packed, etag=f'"{build}"')
             if url.path in ("/", "/index.html"):
                 qs = urllib.parse.parse_qs(url.query, keep_blank_values=True)
                 if "demo" in qs or qs.get("brand") == ["botsmith"]:     # демо из QR и вход гостя — Botsmith
@@ -1621,6 +1679,15 @@ def handler(panel: Panel):
             if url.path in icons:                        # значок вкладки и экрана «Домой» — без входа, кэш на сутки
                 body, ctype = icons[url.path]
                 return self.reply(200, body, ctype, headers={"Cache-Control": "public, max-age=86400"})
+            if (m := LOCAL_FONT.fullmatch(url.path)):   # шрифт меню (Boita, пробный): файлы — local-fonts
+                f = Path(panel.cfg.data) / "local-fonts" / m.group(1)      # в образ и в git не входят (лицензии)
+                try:
+                    body = f.read_bytes()
+                except OSError:       # нет файла: стиль — 204 (в консоли браузера без красной ошибки), остальное — 404
+                    return self.reply(204 if m.group(1) == "brand.css" else 404, b"", "text/plain")
+                ctype = {"css": "text/css; charset=utf-8", "woff2": "font/woff2", "woff": "font/woff",
+                         "ttf": "font/ttf", "otf": "font/otf"}[f.suffix[1:].lower()]
+                return self.reply(200, body, ctype, headers={"Cache-Control": "no-cache"})
             if url.path == "/manifest.webmanifest":     # экран «Домой» и пуш на iPhone (brand.py) — без входа
                 body = manifest_focus if url.query == "focus" else manifest     # фокус: значок открывает фокус
                 return self.reply(200, body, "application/manifest+json; charset=utf-8")
@@ -1633,6 +1700,8 @@ def handler(panel: Panel):
                 return self.reply(200, help_map)
             if url.path in i18n:
                 return self.reply(200, i18n[url.path])
+            if (m := FILE_LINK.fullmatch(url.path)):    # обмен файлами (fileshare.py): ссылка /f/<id> — без входа
+                return self.files_download(m.group(1))
             if url.path == "/robots.txt":
                 return self.reply(200, ROBOTS.encode(), "text/plain; charset=utf-8")
             if m := INVITE_PATH.match(url.path):         # приглашение: на экран входа с кодом
@@ -1764,6 +1833,26 @@ def handler(panel: Panel):
             go = f"/?share={rec['id'] if rec else why}"
             return self.json({"go": go}) if sw else self.go(go)
 
+        def files_download(self, fid: str):
+            """``GET /f/<id>`` — скачать файл по ссылке обмена (fileshare.py): без входа; просрочена или отозвана — 410,
+            id неизвестен — 404; всегда ``attachment`` и ``nosniff``, адрес ссылки в журнал не пишем."""
+            f = fileshare.Files(panel.cfg.data / fileshare.STORE, panel.cfg.data / fileshare.LOG,
+                                drive_inbox.drive_root(panel.cfg.drive_root))
+            state, rec = f.lookup(fid)
+            hdr = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+                   "Referrer-Policy": "no-referrer"}
+            if state == "missing":
+                return self.reply(404, b"not found", "text/plain; charset=utf-8", headers=hdr)
+            if state == "gone":
+                return self.reply(410, "Ссылка больше не действует".encode(), "text/plain; charset=utf-8", headers=hdr)
+            try:
+                path = f.path_of(rec)
+                body = path.read_bytes()
+            except (OSError, ValueError):
+                return self.reply(410, "Файла больше нет".encode(), "text/plain; charset=utf-8", headers=hdr)
+            hdr["Content-Disposition"] = ("attachment; filename*=UTF-8''" + urllib.parse.quote(rec["name"], safe=""))
+            return self.reply(200, body, "application/octet-stream", headers=hdr)
+
         def v1_call(self, method: str):
             """``/api/v1/<путь>`` — псевдоним ``/api/<путь>`` для 1С и CRM. ``Authorization: Bearer <токен>``:
             неизвестный, отозванный, просроченный или выпустивший без прежних прав — 401; путь не из белого списка
@@ -1808,7 +1897,7 @@ def handler(panel: Panel):
                     if isinstance(b, dict) and str(b.get("text") or "").strip():
                         b["text"] = injection_guard.external(str(b["text"]), rec.get("name") or "API")
                     self.raw = json.dumps(b).encode()
-                self.apitok, self.focused = {"uid": rec["by"], "role": role}, None
+                self.apitok, self.focused = {"uid": rec["by"], "role": role, "id": rec["id"]}, None
                 self.path = path + (f"?{url.query}" if url.query else "")
                 if not self.permit(path, method):
                     return None
@@ -1840,7 +1929,7 @@ def handler(panel: Panel):
             role = panel.people.role(rec["uid"]) if rec else None
             if not role or not allowed(role, "member") or panel.people.tenant(rec["uid"]):
                 self.close_connection = True
-                return self.json({"error": "нужен токен устройства: Ладэя → Настройки → Аккаунт и вход → "
+                return self.json({"error": "нужен токен устройства: Лагода → Настройки → Аккаунт и вход → "
                                            "Устройства для «Поделиться»", "code": "token"}, 401)
             n = self.share_len()
             if n > MAX_BODY or n < 0:
@@ -1878,7 +1967,11 @@ def handler(panel: Panel):
                 body = f.read_bytes()
             except OSError:
                 return self.json({"error": "на сервере нет файла моста"}, 404)
-            return self.reply(200, body, "text/javascript; charset=utf-8", headers={"Cache-Control": "no-store"})
+            # самообновление моста (GAS-70): сумма — проверить, что файл дошёл целиком; версия — не ставить старее своей
+            ver = re.search(rb'export const BRIDGE_VERSION = "([\d.]+)"', body)
+            return self.reply(200, body, "text/javascript; charset=utf-8", headers={
+                "Cache-Control": "no-store", "X-Bridge-Sha256": hashlib.sha256(body).hexdigest(),
+                "X-Bridge-Version": ver.group(1).decode() if ver else ""})
 
         def bridge_rpc(self):
             space = panel.bridge_space(self.headers.get("X-GP-Space-Token", ""))
@@ -1911,10 +2004,23 @@ def handler(panel: Panel):
             self.close_connection = True
             self.wfile.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
                               f"Sec-WebSocket-Accept: {key}\r\nSec-WebSocket-Protocol: gpb-{tok}\r\n\r\n").encode())
-            self.connection.settimeout(120)
+            self.connection.settimeout(BRIDGE_IDLE)
             ws = wsock.Conn(self.rfile, self.wfile, limit=BRIDGE_MAX)   # снимки экрана и страниц — больше 1 МБ
             panel.hub.attach(dev["id"], ws)
             panel.devices.seen(dev["id"])
+            stop = threading.Event()
+
+            def keep():
+                # Мост молчит, пока браузер отвечает на долгий вызов (подключение расширения, тяжёлая страница банка):
+                # без PING сервер через BRIDGE_IDLE считал связь мёртвой, рвал её, и ответ пропадал — «мост не ответил»,
+                # а в секунды переподключения — «не подключён» (журнал Caddy 30.11: соединения ровно по 120 с).
+                # PONG от моста (WebSocket в Node отвечает сам) — кадр, recv() его читает, таймер чтения сбрасывается.
+                while not stop.wait(BRIDGE_PING):
+                    try:
+                        ws.ping()
+                    except (wsock.Closed, OSError):
+                        return
+            threading.Thread(target=keep, daemon=True, name="bridge-ping").start()
             try:
                 while True:
                     op, data = ws.recv()
@@ -1923,6 +2029,7 @@ def handler(panel: Panel):
             except (wsock.Closed, wsock.ProtocolError, OSError, ValueError):
                 pass
             finally:
+                stop.set()
                 panel.hub.detach(dev["id"], ws)
                 ws.close()
 
@@ -2169,6 +2276,11 @@ def handler(panel: Panel):
                 if sid not in focus.Focus.chats(rec) and not focus.Focus.whole_project(rec):
                     raise focus.Denied("этот чат начат не по этой ссылке")
             if path in ("/api/project/session", "/api/project/resume"):
+                ag = harness.HARNESSES.get(str(b.get("profile") or ""))
+                if getattr(ag, "OWNER_ONLY", False):   # Codex — нет
+                    raise focus.Denied("этот агент — только у владельца пульта")
+                if getattr(ag, "NO_GUEST", False):     # Antigravity: свой вход Google — аккаунт владельца не даём
+                    raise focus.Denied("этот агент работает под своим входом Google — по ссылке он недоступен")
                 r = self.post(path)
                 if isinstance(r, dict):
                     panel.focus.add_chat(rec["id"], r.get("sid") or "")

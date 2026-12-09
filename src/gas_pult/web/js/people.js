@@ -7,6 +7,7 @@ export async function peopleSheet() {
   // Список — имя, роль, когда входил (Gemini №12: «ID, страна, IP — в карточке»). Подробности — в карточке человека.
   const when = (t) => new Date(t * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
   sheet("Команда и права", [
+    ...(meta?.role === "admin" && meta?.tty ? [{ label: "Терминал отладки", icon: "term", sub: "командная строка в вашей песочнице — не на сервере владельца", run: () => part("debugterm").then((m) => m.open()) }] : []),
     ...d.people.map((p) => ({
       label: p.name || (p.username ? "@" + p.username : p.role === "owner" ? "Вы" : "Без имени"), icon: p.country?.mismatch ? "warn" : "place",
       sub: ROLE[p.role] + (p.kind === "guest" ? " · без Telegram" : "") + (p.last?.at ? " · входил " + when(p.last.at) : " · ещё не входил"),
@@ -30,6 +31,7 @@ export function personSheet(p) {
     { info: true, icon: "wait", label: exp ? (p.access_until * 1000 < Date.now() ? "Доступ закончился " : "Доступ до ") + exp : "Доступ бессрочный" },
     ...(exp ? [{ label: "Продлить на 30 дней от сегодня", icon: "plus", run: () => until(30) }, { label: "Сделать бессрочным", icon: "check", run: () => until(0) }]
       : [{ label: "Ограничить доступ: 30 дней", icon: "wait", run: () => until(30) }]),
+    ...(owner && p.role === "admin" ? [{ label: "Отладчик: терминал в песочнице", icon: "term", sub: p.debug?.until * 1000 > Date.now() ? "выдан · журнал, снять" : "выдать на срок, журнал действий", run: () => part("debugterm").then((m) => m.grant(p)) }] : []),
     ...(p.role === "member" ? [{ label: "Что видит в пульте", icon: "tasks", sub: "разделы и возможности — экран «Команда»", run: () => teamSheet(p.id) }] : []),
     ...(p.tenant ? [{ label: "Ссылка для входа на другое устройство", icon: "phone", sub: "одноразовая, 24 часа: QR, ссылка и код", run: () => personDevice(p) }] : []),
     { label: "Участник", icon: "chat", on: p.role === "member", sub: "писать в сессии, отвечать, новые сессии — без «Выполнить» и ключей", run: () => set("member") },

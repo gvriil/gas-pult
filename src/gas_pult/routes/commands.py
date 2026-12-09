@@ -11,7 +11,7 @@
 ``/api/gate/desktop`` — до входа, в ``do_GET``. Таблицы и подписи — ``routes/__init__.py``.
 """
 
-from gas_pult import termwin
+from gas_pult import adminlog, spaces, tenants, termwin
 
 
 def commands_list(self, q: dict):
@@ -38,7 +38,7 @@ def term_screen(self, q: dict):
 def tty_history(self, q: dict):
     """GET /api/tty — живой терминал: история окна страницами (задача 50)"""
     panel = self.panel
-    w = panel.tty_window(str(q.get("w") or ""), self.who()[1] == "owner", write=False, space=self.space())
+    w = panel.tty_window(str(q.get("w") or ""), self.who()[1] == "owner", write=False, space=self.tty_space())
     d = termwin.history(panel.tmux, w["id"], q.get("start"), q.get("end"), q.get("all") == "1",
                         q.get("color") == "1")             # color — экран для xterm.js (добавлено)
     return {**d, "w": w["id"], "name": w.get("name", ""), "kind": panel.tty_kind(w),
@@ -90,7 +90,11 @@ def tty_input(self, path: str, b: dict):
     """POST_P /api/tty/type|key|size — живой терминал: текст, клавиши, размер"""
     panel = self.panel
     owner = self.who()[1] == "owner"
-    w = panel.tty_window(str(b.get("w") or ""), owner, write=True, space=self.space())
+    w = panel.tty_window(str(b.get("w") or ""), owner, write=True, space=self.tty_space())
+    if self.debug_slug():                          # журнал админа-отладчика (01.12): кто, когда, что ввёл
+        adminlog.log(self.who()[2], "tty" + path.removeprefix("/api/tty"), w=w["id"],
+                     **({"text": str(b.get("text", ""))} if path.endswith("type") else {"key": str(b.get("key", ""))}
+                        if path.endswith("key") else {}))
     if path == "/api/tty/size":                    # окно tmux — под размер области терминала (17.11)
         return termwin.tty_size(panel.tmux, w["id"], b.get("cols"), b.get("rows"), bool(b.get("reset")))
     if path == "/api/tty/key":
@@ -115,9 +119,50 @@ def run_term(self, b: dict, w: dict):
     return panel.term_run(w, int(b.get("i", -1)), str(b.get("sha", "")), bool(b.get("confirmed")))
 
 
+DBG_MAX = 5                                        # вкладок терминала отладчика в песочнице
+
+
+def _dbg_tabs(slug: str) -> list[dict]:
+    """Вкладки терминала отладчика — окна ``dbg-*`` пространства (номера панели ``t:<слаг>:@N``)."""
+    return [{"id": spaces.wid_of(slug, w["id"]), "name": w.get("name", "")}
+            for w in tenants.tmux_of(slug).windows() if str(w.get("name", "")).startswith("dbg-")]
+
+
+def debug_shells(self, q: dict):
+    """GET /api/debug/shells — вкладки терминала отладчика в его песочнице"""
+    return {"tabs": _dbg_tabs(self.debug_slug()), "space": self.debug_slug()}
+
+
+def debug_shell_new(self, b: dict):
+    """POST /api/debug/shell/new — новая вкладка: обычная оболочка пользователя песочницы (не владельца пульта)"""
+    slug = self.debug_slug()
+    tabs = _dbg_tabs(slug)
+    if len(tabs) >= DBG_MAX:
+        raise ValueError(f"вкладок уже {DBG_MAX} — завершите лишние")
+    names = {t["name"] for t in tabs}
+    name = next(n for n in (f"dbg-{i}" for i in range(1, 99)) if n not in names)
+    raw = tenants.tmux_of(slug).new_shell(name, str(tenants.paths(slug)["home"]))
+    wid = spaces.wid_of(slug, raw)
+    adminlog.log(self.who()[2], "shell_new", w=wid, slug=slug)
+    return {"id": wid, "name": name}
+
+
+def debug_shell_end(self, b: dict):
+    """POST /api/debug/shell/end — закрыть свою вкладку отладчика"""
+    slug = self.debug_slug()
+    wid = str(b.get("id") or "")
+    if wid not in {t["id"] for t in _dbg_tabs(slug)}:
+        raise LookupError("вкладки уже нет")
+    tenants.tmux_of(slug).run("kill-window", "-t", spaces.split(wid)[1])
+    adminlog.log(self.who()[2], "shell_end", w=wid)
+    return {"ok": True}
+
+
 GET = {"/api/commands": commands_list, "/api/commands/output": commands_output, "/api/term": term_screen,
-       "/api/tty": tty_history}
+       "/api/tty": tty_history,
+       "/api/debug/shells": debug_shells}
 POST = {"/api/commands/run": commands_run, "/api/commands/mark": commands_mark, "/api/commands/term": commands_term,
-        "/api/term/type": term_type, "/api/term/key": term_key, "/api/term/close": term_close}
+        "/api/term/type": term_type, "/api/term/key": term_key, "/api/term/close": term_close,
+        "/api/debug/shell/new": debug_shell_new, "/api/debug/shell/end": debug_shell_end}
 POST_P = {("/api/tty/type", "/api/tty/key", "/api/tty/size"): tty_input}
 POST_W = {"/api/run": run, "/api/run/term": run_term}

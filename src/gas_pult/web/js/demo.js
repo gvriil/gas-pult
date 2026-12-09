@@ -6,7 +6,7 @@
 const DEMO_PERSONAS = {"ru":{"caps":[{"id":"cap.four_tabs","title":"4 раздела бизнеса: Поиск, Цифры, Бумаги, Общение","ready":true,"dev":false},{"id":"cap.approvals_yes_no","title":"Карточки «Ждут вашего Да» наверху","ready":true,"dev":false},{"id":"cap.scenarios_try","title":"Примерочная: сценарии и калькулятор","ready":true,"dev":false},{"id":"cap.assistant_guide","title":"Помощник «Подсказать» на каждом экране","ready":true,"dev":false},{"id":"cap.pm_tasks_deadlines","title":"Доска задач, сроков и отчётов","ready":false,"dev":false},{"id":"cap.audit_journal","title":"Журнал действий и откат","ready":false,"dev":false},{"id":"cap.sandbox_safe","title":"Учебная песочница с уроками","ready":false,"dev":false},{"id":"cap.dev_sessions","title":"Сессии, папки и ветки","ready":true,"dev":true},{"id":"cap.dev_terminal","title":"Экран терминала и клавиши","ready":true,"dev":true},{"id":"cap.dev_models_mcp","title":"Модели, ключи и подключения (MCP)","ready":true,"dev":true},{"id":"cap.dev_cost_tokens","title":"Подробный расход: токены и стоимость","ready":true,"dev":true}],"personas":[{"id":"business_owner","title":"Владелец или директор бизнеса","sub":"Выручка, документы и клиенты; решения — кнопкой «Да», без сложных настроек.","caps":["cap.four_tabs","cap.approvals_yes_no","cap.scenarios_try","cap.assistant_guide"],"simple":true},{"id":"point_admin","title":"Сотрудник или администратор точки","sub":"Заявки, расписание, клиенты и документы на точке.","caps":["cap.four_tabs","cap.approvals_yes_no","cap.assistant_guide"],"simple":true},{"id":"project_manager","title":"Руковожу проектами и задачами","sub":"Сроки, поручения помощникам, отчёты и журнал.","caps":["cap.approvals_yes_no","cap.assistant_guide","cap.pm_tasks_deadlines","cap.audit_journal"],"simple":false},{"id":"student","title":"Учусь или хочу примерить","sub":"Безопасно попробовать на готовых примерах.","caps":["cap.four_tabs","cap.approvals_yes_no","cap.scenarios_try","cap.assistant_guide","cap.sandbox_safe"],"simple":true},{"id":"developer","title":"Разработчик или инженер","sub":"Сессии, терминал, модели, подключения и расход — как сейчас.","caps":["cap.approvals_yes_no","cap.assistant_guide","cap.audit_journal","cap.dev_sessions","cap.dev_terminal","cap.dev_models_mcp","cap.dev_cost_tokens"],"simple":false}],"sections":[{"id":"search","title":"Поиск"},{"id":"analytics","title":"Цифры"},{"id":"docs","title":"Бумаги"},{"id":"comms","title":"Общение"}]},"en":{"caps":[{"id":"cap.four_tabs","title":"4 business sections: Search, Numbers, Papers, Messages","ready":true,"dev":false},{"id":"cap.approvals_yes_no","title":"“Waiting for your Yes” cards on top","ready":true,"dev":false},{"id":"cap.scenarios_try","title":"Try-on: scenarios and calculator","ready":true,"dev":false},{"id":"cap.assistant_guide","title":"“Help me” assistant on every screen","ready":true,"dev":false},{"id":"cap.pm_tasks_deadlines","title":"Tasks, deadlines and reports board","ready":false,"dev":false},{"id":"cap.audit_journal","title":"Action log and undo","ready":false,"dev":false},{"id":"cap.sandbox_safe","title":"Practice sandbox with lessons","ready":false,"dev":false},{"id":"cap.dev_sessions","title":"Sessions, folders and branches","ready":true,"dev":true},{"id":"cap.dev_terminal","title":"Terminal screen and keys","ready":true,"dev":true},{"id":"cap.dev_models_mcp","title":"Models, keys and connections (MCP)","ready":true,"dev":true},{"id":"cap.dev_cost_tokens","title":"Detailed usage: tokens and cost","ready":true,"dev":true}],"personas":[{"id":"business_owner","title":"Business owner or director","sub":"Revenue, documents and clients; decisions with one “Yes”, no complex settings.","caps":["cap.four_tabs","cap.approvals_yes_no","cap.scenarios_try","cap.assistant_guide"],"simple":true},{"id":"point_admin","title":"Staff member or site administrator","sub":"Requests, schedule, clients and documents on site.","caps":["cap.four_tabs","cap.approvals_yes_no","cap.assistant_guide"],"simple":true},{"id":"project_manager","title":"I manage projects and tasks","sub":"Deadlines, assignments to assistants, reports and the log.","caps":["cap.approvals_yes_no","cap.assistant_guide","cap.pm_tasks_deadlines","cap.audit_journal"],"simple":false},{"id":"student","title":"I'm learning or want to try","sub":"Try safely on ready-made examples.","caps":["cap.four_tabs","cap.approvals_yes_no","cap.scenarios_try","cap.assistant_guide","cap.sandbox_safe"],"simple":true},{"id":"developer","title":"Developer or engineer","sub":"Sessions, terminal, models, connections and usage — as now.","caps":["cap.approvals_yes_no","cap.assistant_guide","cap.audit_journal","cap.dev_sessions","cap.dev_terminal","cap.dev_models_mcp","cap.dev_cost_tokens"],"simple":false}],"sections":[{"id":"search","title":"Search"},{"id":"analytics","title":"Numbers"},{"id":"docs","title":"Papers"},{"id":"comms","title":"Messages"}]}};
 // Демо: ответы помощника (перенесено из ядра 21.11) из той же карты (help-map.json), как на сервере.
 async function demoHelp(b) {
-  demoHelp.map ||= await fetch("help-map.json").then((r) => r.json());
+  demoHelp.map ||= await fetch("/help-map.json").then((r) => r.json());
   const m = demoHelp.map, role = view === "login" ? "anon" : params.get("role") || "owner";
   const own = (id) => m.screens[id] && m.screens[id].roles.includes(role);
   const sid = own(b.ctx?.screen) ? b.ctx.screen : role === "anon" ? "login" : "home.sessions", s0 = m.screens[sid];
@@ -175,6 +175,22 @@ function demoUi(body) {
 
 // ---------- демо-данные (?demo): только для показа и скриншотов, сервер не трогается ----------
 // живой терминал в демо (задача 50): история окна в 1500 строк, экран — 20 нижних; ввод дописывается в строку ❯
+// Вкладки терминала в демо: две — свободная и занятая Codex; «+», скрыть и завершить работают на месте
+const DEMO_SHELLS = [{ id: "@s1", name: "ubuntu-shell", n: 1, cmd: "bash", busy: false, hidden: false },
+  { id: "@s2", name: "ubuntu-shell-2", n: 2, cmd: "codex", busy: true, hidden: false }];
+function demoShell(key, body) {
+  if (key === "/api/shell/list") return Promise.resolve({ tabs: DEMO_SHELLS.map((x) => ({ ...x })) });
+  if (key === "/api/shell/open") return Promise.resolve({ id: "@s1", name: "ubuntu-shell" });
+  if (key === "/api/shell/new") {
+    const n = Math.max(...DEMO_SHELLS.map((x) => x.n)) + 1, id = "@s" + n;
+    DEMO_SHELLS.push({ id, name: "ubuntu-shell-" + n, n, cmd: "bash", busy: false, hidden: false });
+    return Promise.resolve({ id });
+  }
+  const t = DEMO_SHELLS.find((x) => x.id === body?.id);
+  if (key === "/api/shell/hide" && t) t.hidden = body.on !== false;
+  if (key === "/api/shell/end" && t) DEMO_SHELLS.splice(DEMO_SHELLS.indexOf(t), 1);
+  return Promise.resolve({ ok: true });
+}
 function demoTty(key, path, body) {
   const t = demoApi.tty ||= { buf: "", rows: Array.from({ length: 1480 }, (_, k) => k % 97 === 0 ? `❯ прогон тестов, круг ${k / 97 + 1}`
     : k % 13 === 0 ? `● Bash(npm test -- --grep rooms) · ${k} мс` : k === 700 ? "  токен из .env: [скрыт: токен GitHub]" : `  PASS  tests/rooms/case-${k}.test.ts (${(k * 7) % 900 + 40} мс)`) };
@@ -192,8 +208,8 @@ function demoTty(key, path, body) {
   if (e != null) { hi = Math.min(+e, total); lo = q.get("all") ? 0 : Math.max(0, hi - 500); } else if (q.get("all")) lo = 0; else if (s != null) lo = Math.min(+s, total);
   const w = q.get("w");
   return Promise.resolve({ alive: true, lines: all.slice(lo, hi), cut: Math.max(0, Math.min(hi, hs) - lo), start: lo, end: hi, total, floor: 0, history: hs,
-    limit: 50000, height: H, since: 0, w, cx: 2 + t.buf.length, cy: H - 1, width: 80, cursor: true, name: w === "@9" ? "gp-term" : (demoApi.names?.[w] || { "@1": "tgi-0904", "@2": "icon-1146", "@3": "gas-pult", "@4": "digest-0716", "@5": "shop-bot" }[w] || w),
-    kind: w === "@9" ? "term" : w === "@5" ? "stopped" : "session", path: "/home/u/projects/demo" });
+    limit: 50000, height: H, since: 0, w, cx: 2 + t.buf.length, cy: H - 1, width: 80, cursor: true, name: w === "@9" ? "gp-term" : DEMO_SHELLS.find((x) => x.id === w)?.name || (demoApi.names?.[w] || { "@1": "tgi-0904", "@2": "icon-1146", "@3": "gas-pult", "@4": "digest-0716", "@5": "shop-bot" }[w] || w),
+    kind: w === "@9" ? "term" : DEMO_SHELLS.some((x) => x.id === w) ? "shell" : w === "@5" ? "stopped" : "session", path: "/home/u/projects/demo" });
 }
 // Демо «Проектов»: проекты — папки сессий демо и ещё два без окон; завершённые чаты — с поиском и «Продолжить».
 function demoTitle(id) {                              // простой режим на английском — без русских слов и в демо-данных
@@ -331,6 +347,95 @@ function demoSpend(path) {
     projects: total ? SH.map(([name, f]) => ({ name, usd: Math.round(total * f * 100) / 100 })) : [], ...(p === "7d" ? { days } : { hours }),
     ...(p === "today" ? { live: DEMO_TODAY } : {}) });
 }
+// «Обзор» (GAS-79) — примеры в том виде, в каком их отдаёт сервер (overview.py): все четыре состояния, история, события,
+// решения, лимиты; расход — те же числа, что у demoSpend. ?ov=stale — файл сборщика устарел (его пункты «Не проверено»),
+// ?ov=missing — сборщика нет, как у клиента пульта. Только демо: в бою этих данных нет.
+async function demoOverview(path) {
+  const now = Date.now() / 1000, M = 60, H = 3600, D = 86400, mode = params.get("ov") || "";
+  const wave = (base, amp, k = 0) => Array.from({ length: 48 }, (_, i) => [Math.round(now - (47 - i) * 1800), Math.round((base + amp * Math.sin(i / 4 + k) + i * amp / 40) * 10) / 10]);
+  const F = (id, title, status, value, detail, source, ago, x = {}) => ({ id, title, status, value, detail, source, checked_at: ago == null ? null : now - ago, action: null, history: null, origin: "file", ...x });
+  const U = (...a) => ({ ...F(...a), origin: "pult" });
+  const conns = { text: "Открыть «Подключения»", go: "go:integrations" }, mods = { text: "Открыть «Модели»", go: "go:models" };
+  const hb = "Служба отмечается раз в минуту — последняя отметка свежая.";
+  const file = {
+    infra: [F("srv.mem", "Память сервера", "warn", "занято 87 %", "Выше 85 % — агентам может не хватить памяти. График — за сутки.", "/proc/meminfo", 2 * M, { history: wave(80, 4) }),
+      F("srv.disk", "Диск сервера", "ok", "занято 61 %, свободно 74 ГБ", "", "statvfs /", 2 * M, { history: wave(60, 0.5, 1) }),
+      F("srv.backup", "Резервная копия", "ok", "сегодня 03:00", "Полная копия данных; проверка восстановления — раз в неделю.", "backup-check", 7 * H),
+      F("site", "Сайт магазина", "ok", "отвечает за 0,4 с", "", "проверка адреса раз в 5 мин", 3 * M, { action: { text: "Открыть сайт", url: "https://example.com" } })],
+    agents: [F("agent.mail", "Агент почты", "bad", "не запускался 26 ч", "Расписание стоит: таймер выключен после обновления.", "systemctl --user list-timers", 2 * M, { action: { text: "включить таймер агента почты", url: "" } }),
+      F("agent.night", "Ночной цикл агентов", "ok", "прошёл в 03:10", "", "журнал ночного цикла", 7 * H)],
+    processes: [F("svc.timers", "Фоновые задания", "ok", "12 по расписанию", "", "systemctl --user list-timers", 2 * M),
+      F("svc.spend", "Почасовая сводка расхода", "ok", "последняя в начале часа", "", "api-cost", 20 * M)],
+    projects: [F("proj.store2", "Второй склад", "warn", "ждёт договор аренды", "Без договора не начнём приёмку товара; срок — пятница.", "доска штаба", 3 * H, { action: { text: "Открыть доску", url: "https://example.com/board" } }),
+      F("proj.site", "Новый сайт", "ok", "по плану", "", "доска штаба", 3 * H)],
+    security: [F("sec.keys", "Ключи и пароли — копия", "ok", "проверена в воскресенье", "", "secrets-backup-verify", 2 * D),
+      F("sec.login", "Вход в панель: чужие попытки", "ok", "0 за сутки", "", "журнал входа", 2 * M)] };
+  const lim = [U("limit.five_hour", "Подписка Claude: 5 часов", "ok", "34 %", "Доля пятичасового лимита подписки — по строке статуса Claude Code.", "claude-ctx", 40, { profile: "claude", meter: { used: 34, of: 100, unit: "%", resets_at: now + 2 * H + 10 * M } }),
+    U("limit.seven_day", "Подписка Claude: неделя", "warn", "74 %", "При нынешнем темпе к сбросу будет 96 %.", "claude-ctx", 40, { profile: "claude", meter: { used: 74, of: 100, unit: "%", resets_at: now + 2 * D + 5 * H, proj: 96, out_at: null } }),
+    U("limit.day", "Лимит расхода на день", "ok", "$8.36 / $25", "Потрачено сегодня из дневного лимита — по журналам агентов.", "usage.py · state.json", 5, { meter: { used: 8.36, of: 25, unit: "$" }, action: { text: "Открыть лимиты", go: "go:settings.limits" } })];
+  const mine = {
+    infra: [U("status.file", "Сборщик состояния", "ok", "", "Файл обновлён 2 мин назад, машина «demo».", "status.json", 2 * M),
+      U("pult.bot", "Бот в Telegram", "ok", "", hb, "heartbeat-bot", 40), U("pult.web", "Веб-панель", "ok", "", hb, "heartbeat-web", 25)],
+    models: [U("claude.access", "Подписка Claude: доступ", "ok", "доступ есть", "По последнему ответу Claude в журналах агентов доступ есть.", "~/.claude/projects", 5, { profile: "claude" }),
+      U("model.openrouter", "OpenRouter", "ok", "4 из 4 проверок", "Суточная самопроверка прошла: правила проекта, список инструментов, вызов инструмента и чтение страницы.", "selftest.json", 5 * H, { profile: "openrouter", action: mods }),
+      U("model.zai", "Z.ai (GLM)", "ok", "4 из 4 проверок", "Суточная самопроверка прошла: правила проекта, список инструментов, вызов инструмента и чтение страницы.", "selftest.json", 5 * H, { profile: "zai", action: mods }),
+      U("model.deepseek", "DeepSeek", "bad", "нет денег", "Поставщик ответил, что на счёте нет денег: пульт не предлагает его, пока не пополните.", "state.json · no_balance", 40 * M, { profile: "deepseek", action: mods })],
+    finance: [...lim, U("deadlines", "Сроки оплат по реестру", "warn", "просрочено 0 · скоро 1", "Домен shop.example — кончается через 3 дн.; Касса онлайн — кончается через 40 дн.", "сроки.md", 5)],
+    incidents: [U("errors.server", "Ошибки сервера панели за сутки", "warn", "2", "Где: /api/history ×1, /api/hint ×1.", "chat-events.jsonl", 5),
+      U("errors.js", "Ошибки в браузере за сутки", "ok", "0", "За сутки ошибок не было.", "chat-events.jsonl", 5)],
+    integrations: [U("conn.claude:notion", "Notion · Claude Code", "bad", "", "Нужен вход заново.", "connwatch_state.json", 12 * M, { action: conns }),
+      U("conn.claude:mail", "Почта · Claude Code", "warn", "", "Работает через запасной путь.", "connhealth.json", 25 * M, { action: conns }),
+      U("conn.claude:moysklad", "МойСклад · Claude Code", "unknown", "", "Свежей проверки нет: сторож подключений давно не запускался.", "connwatch_state.json", null, { note: { code: "never" }, action: conns }),
+      U("conn.claude:gdrive", "Google Диск · Claude Code", "ok", "", "Последний вызов прошёл.", "connhealth.json · connwatch_state.json", 12 * M, { action: conns }),
+      U("conn.claude:github", "GitHub · Claude Code", "ok", "", "Подключение отвечает на проверку связи.", "connwatch_state.json", 12 * M, { action: conns }),
+      U("conn.pi:github", "GitHub · Pi", "ok", "", "Подключение отвечает на проверку связи.", "connwatch_state.json", 12 * M, { action: conns })] };
+  const age = mode === "stale" ? 42 : 2, fstate = mode === "missing" ? "missing" : mode === "stale" ? "stale" : "ok";
+  if (fstate === "stale") {                               // как overview.outdated: прежний статус — в was
+    Object.values(file).flat().forEach((x) => { if (x.status !== "unknown") x.was = x.status; x.status = "unknown"; x.note = { code: "stale", n: age }; });
+    Object.assign(mine.infra[0], { status: "warn", detail: `Файл не обновлялся ${age} мин: сборщик, похоже, остановился. Его пункты — «Не проверено».`, checked_at: now - age * M });
+  }
+  if (fstate === "missing") mine.infra.shift();
+  const ids = ["infra", "agents", "models", "processes", "projects", "finance", "security", "incidents", "integrations"], ST = ["bad", "warn", "unknown", "ok"];
+  const cnt = (xs) => Object.fromEntries(["ok", "bad", "warn", "unknown"].map((k) => [k, xs.filter((x) => x.status === k).length]));
+  const worst = (n) => ["bad", "warn", "ok"].find((k) => n[k]) || (n.unknown ? "unknown" : "ok");
+  const sections = ids.map((id) => {
+    const items = [...(fstate === "missing" ? [] : file[id] || []), ...(mine[id] || [])].sort((a, b) => ST.indexOf(a.status) - ST.indexOf(b.status));
+    const counts = cnt(items);
+    return items.length ? { id, title: T("ov.sec." + id), items, counts, worst: worst(counts) } : null;
+  }).filter(Boolean);
+  const counts = cnt(sections.flatMap((x) => x.items));
+  const ev = (ago, level, title, source, origin = "file") => ({ at: now - ago, level, title, source, origin });
+  const events = [ev(25 * M, "warn", "Память сервера выше 85 %", "/proc/meminfo"), ev(70 * M, "bad", "Подключение Notion · Claude Code перестало работать", "chat-events.jsonl", "pult"),
+    ev(2 * H, "recovered", "Сессия «Склад» переключилась на запасного поставщика OpenRouter: основной не отвечал", "state.json · fallback_log", "pult"),
+    ev(5 * H, "recovered", "Подключение Google Диск · Claude Code снова работает", "chat-events.jsonl", "pult"), ev(7 * H, "info", "Резервная копия готова", "backup-check"),
+    ev(30 * H, "recovered", "Сайт магазина снова отвечает", "проверка адреса раз в 5 мин")].filter((e) => fstate !== "missing" || e.origin === "pult");
+  const waiting = demoTaskList().filter((x) => x.status === "waiting").map((x) => ({ kind: "task", task: x.id, title: x.title, why: x.next || x.question || "", task_kind: x.kind, source: "tasks" }));
+  const decisions = [...(fstate === "missing" ? [] : [{ kind: "file", title: "Продлить хостинг сайта", why: "Кончается через 2 дня, автоплатёж выключен.", action: "Оплатить", url: "https://example.com/billing", source: "status.json", ...(fstate === "stale" ? { stale: age } : {}) }]),
+    { kind: "deadline", title: "Срок: Домен shop.example", why: "кончается через 3 дн. · 990 ₽", url: "https://example.com/domains", action: "Продлить", source: "сроки.md", level: "warn" }, ...waiting];
+  const wk = await demoSpend("/api/spend?period=7d");
+  return { now, lang: LANG, counts, worst: worst(counts), sections, events, decisions, decisions_total: decisions.length, limits: lim,
+    file: { state: fstate, name: "status.json", generated_at: fstate === "missing" ? null : now - age * M, age_min: fstate === "missing" ? null : age, host: "demo", error: null },
+    spend: { today: { usd: DEMO_TODAY.usd, estimate: true, unknown: false }, week: { total: wk.total, days: wk.days.map((d) => ({ ...d, seen: true })), updated: wk.updated, missing: 0 } } };
+}
+if (params.has("ov")) {                                   // ?ov — «Обзор» сразу (снимки и тесты), после первого списка сессий
+  const go = () => (typeof meta !== "undefined" && meta && typeof sessions !== "undefined" && sessions.length ? part("overview").then((m) => m.open()) : setTimeout(go, 150));
+  setTimeout(go, 300);
+}
+// Подписки и лимиты (/api/subscriptions, js/spend.js; GAS-78): выдуманные строки; ?subs=closed — подписка Claude не оплачена
+function demoSubs() {
+  const t = Math.floor(Date.now() / 1000), d = (n) => { const x = new Date(Date.now() + n * 86400000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+  const closed = params.get("subs") === "closed";
+  const items = [
+    { name: "Сервер магазина", date: d(-2), days: -2, level: "bad", amount: "37,5 $ / 30 дней", url: "https://example.com/pay" },
+    { name: "Хостинг сайта", date: d(3), days: 3, level: "warn", amount: "1 200 ₽ / мес", url: "https://example.com/hosting" },
+    { name: "Домен shop.example", date: d(6), days: 6, level: "info", amount: "900 ₽ / год", url: "https://example.com/domain" },
+    { name: "Облачное хранилище", date: d(21), days: 21, level: "ok", amount: "2,99 $ / мес", url: "" },
+    { name: "Касса онлайн", date: d(140), days: 140, level: "ok", amount: "6 000 ₽ / год", url: "https://example.com/kassa" },
+    { name: "Кредиты модели", date: "", days: null, level: "unknown", amount: "предоплата", url: "" },
+    { name: "Сервис рассылок", date: "", days: null, level: "unknown", amount: "не найдено", url: "" }];
+  return Promise.resolve({ access: closed ? { state: "closed", at: t - 5400, text: "Подписка Claude не оплачена — Claude Code не может ей пользоваться", url: "https://claude.ai/settings/billing" } : { state: "ok" },
+    week: { used: 71, proj: 112, resets_at: t + 2 * 86400 + 3600, out_at: t + 86400, level: "bad" }, items, worst: "bad" });
+}
 function demoApi(path, body) {
   // когда менялись: шкала «N назад» видна целиком — секунды, минуты, часы, «вчера», давняя (>7 дн) остановленная
   const t0 = demoApi.t0 ||= Math.floor(Date.now() / 1000) - 8, H = 3600, D = 86400;
@@ -379,6 +484,8 @@ function demoApi(path, body) {
   const TT = demoApi.titles ||= {};                   // «Название чата» (/api/title) — живёт до перезагрузки
   for (const x of S) if (x.id in TT) { x.title = TT[x.id] || x.title; x.title_own = !!TT[x.id]; }
   if (path.split("?")[0] === "/api/spend") return demoSpend(path);
+  if (path.split("?")[0] === "/api/overview") return demoOverview(path);
+  if (path === "/api/subscriptions") return demoSubs();
   if (path.split("?")[0] === "/api/chat/mcp") return Promise.resolve({ id: body.w, off: body.off || [] });
   if (path.split("?")[0] === "/api/steps") { const t0 = Date.now() / 1000; const all = [
     { at: t0 - 600, dur: 74, prompt: "Проверь сборку и запусти тесты", answer: "Тесты прошли: 58 из 58. Сборку можно запускать командой ниже.", steps: [
@@ -453,7 +560,9 @@ function demoApi(path, body) {
   if (body?.space) R["/api/focus/new"] = { url: FURL, id: "f9", exp: Math.floor(Date.now() / 1000) + ({ "1h": 1 / 24, "1d": 1, "30d": 30, none: 36500 }[body.ttl] || 7) * 86400, name: body.name || "Демо для бухгалтерии",   // GAS-38
     space: body.space, space_title: "Демо для бухгалтерии", mode: "space", max: body.max, rights: body.rights, forever: body.ttl === "none" };
   R["/api/focus/send"] = { ok: true }; R["/api/focus/revoke"] = { ok: true, links: [] }; R["/api/focus/open"] = { ok: true, name: "gas-pult" };
+  R["/api/focus/extend"] = { ok: true, exp: Math.floor(Date.now() / 1000) + (body?.days || 7) * 86400 };   // «Продлить» (30.11)
   R["/api/focus/list"] = { links: [{ id: "f3", name: "Ассистент ТГИ", proj: "p-tgi", space: null, created: Date.now() / 1000 - 300, exp: Date.now() / 1000 + 7 * 86400, opened: null, device: "" },
+    { id: "f4", name: "Магазин", proj: "p-shop", space: null, created: Date.now() / 1000 - 8 * 86400, exp: Date.now() / 1000 - 3600, opened: Date.now() / 1000 - 7 * 86400, device: "Mac · Chrome", expired: true },
     { id: "f1", w: "@1", name: "gas-pult", space: null, created: Date.now() / 1000 - 3600, exp: Date.now() / 1000 + 6 * 86400, opened: Date.now() / 1000 - 3000, device: "iPhone · Safari" },
     { id: "f2", name: "Сверка счетов", space: "buh-demo", created: Date.now() / 1000 - 600, exp: Date.now() / 1000 + 7 * 86400, opened: null, device: "" },
     ...(params.has("spaces") ? [{ id: "f4", name: "Кафе — показ партнёру", w: "", space: "demo", mode: "space", devices: 2, max: 3, rights: "full", forever: false, created: Date.now() / 1000 - 900, exp: Date.now() / 1000 + 7 * 86400, opened: Date.now() / 1000 - 600, device: "iPhone · Safari" },
@@ -607,8 +716,24 @@ function demoApi(path, body) {
   // черновики действий коннекторов (drafts.py): «Да / Изменить / Нет» — в памяти демо
   const drf = (demoApi.drf ||= [{ id: "a1b2c3d4e5f6", svc: "moysklad", action: "set_order_state", summary: "Заказ №1043 «Кафе у моря» → статус «Отгружен»", created: "", w: "@1" },
                                  { id: "0f1e2d3c4b5a", svc: "wildberries", action: "feedback_answer", summary: "Ответ на отзыв о кофемолке: «Спасибо! Замену отправили сегодня»", created: "", w: null }]);
-  R["/api/drafts"] = { drafts: params.has("drafts") ? drf : [] };   // только ?demo&drafts: не мешают остальным снимкам и проверкам
-  if (path === "/api/drafts/yes" || path === "/api/drafts/no") { demoApi.drf = drf.filter((x) => x.id !== body.id); return Promise.resolve({ ok: true }); }
+  // итоги после «Да» (пилот, Н2–Н4): ждёт агента, выполнено, не удалось; у одного черновика «Да» истекло
+  const drs = (demoApi.drs ||= [
+    { id: "9a8b7c6d5e4f", svc: "mail", state: "failed", action: "send", summary: "Письмо ООО «Ромашка»: счёт №58 за ноябрь", error: "почтовый сервер не принял письмо: ящик получателя переполнен", age: 300, w: null },
+    { id: "1b2c3d4e5f60", svc: "ozon", state: "done", action: "review_comment", summary: "Ответ на отзыв о чайнике: «Спасибо за отзыв!»", age: 3600, w: null }]);
+  if (!demoApi.drfExp) { demoApi.drfExp = 1; drf[1].expired = true; }
+  R["/api/drafts"] = params.has("drafts") ? { drafts: drf, recent: drs } : { drafts: [], recent: [] };   // только ?demo&drafts: не мешают остальным снимкам и проверкам
+  if (path === "/api/drafts/yes" || path === "/api/drafts/no") {
+    const d = drf.find((x) => x.id === body.id);
+    demoApi.drf = drf.filter((x) => x.id !== body.id);
+    if (d && path.endsWith("/yes")) drs.unshift({ ...d, state: "approved", age: 0, expired: false });
+    return Promise.resolve({ ok: true });
+  }
+  if (path === "/api/drafts/retry") {
+    const d = drs.find((x) => x.id === body.id && x.state === "failed");
+    demoApi.drs = drs.filter((x) => x !== d);
+    if (d) drf.push({ id: d.id, svc: d.svc, action: d.action, summary: d.summary, created: "", w: d.w });
+    return Promise.resolve({ ok: true });
+  }
   if (path.startsWith("/api/space/download")) return Promise.resolve(new Blob(["демо"], { type: "text/plain" }));
   const demoBud = { daily: 4, period_days: 30, reserve: 120, spent: 97.4, today: 9.2, left: 22.6, pct: 0.81, over: false, reason: "", day_cap: null, estimate: true,
     text: "сегодня $9.20 · в запасе $22.60 до 01.12 · норма $4.00/день; при нынешнем темпе хватит до 21.11 (оценка по ценам за токены — работает на подписке)" };
@@ -619,6 +744,39 @@ function demoApi(path, body) {
     log: [{ t: "2026-11-01 14:20", text: "Поставщик DeepSeek не отвечает (429) — сессия «digest-0716» переключена на OpenRouter" },
           { t: "2026-11-01 16:05", text: "Поставщик OpenRouter не отвечает (529) — сессия «digest-0716» переключена на Claude" }],
     voice: { tts: ["ElevenLabs", "На сервере · Piper"], stt: ["ElevenLabs Scribe", "На сервере · whisper"] } };
+  // Единый реестр исполнителей и поставщиков (GAS-79, executors.py) — выдуманные состояния всех видов; ?subs=closed —
+  // подписка Claude не оплачена (тогда «Авто» выберет следующего доступного по «Запасным»)
+  {
+    const t0 = Math.floor(Date.now() / 1000), closed = params.get("subs") === "closed", or = !!params.get("orkey");
+    const it = (kind, id, title, status, why, x = {}) => ({ id, kind, title, status, usable: ["available", "unknown"].includes(status), why, vars: { name: title, ...(x.vars || {}) },
+      reason: x.reason || "", action: x.action || null, source: x.source || "binary", checked_at: t0 - (x.ago || 60), models: x.models || [], policy: { class: "unknown", why: "", source: "" }, ...x.extra });
+    const a = (d, x = {}) => ({ do: d, text: "", url: x.url || "", cmd: x.cmd || "", target: x.target || "" });
+    const two = (m, f) => [{ id: "opus", name: m, role: "main" }, { id: "haiku", name: f, role: "fast" }];
+    const P = [
+      closed ? it("provider", "claude", "Claude (подписка)", "limit_exhausted", "sub_closed", { source: "journal", action: a("pay", { url: "https://claude.ai/settings/billing" }), extra: { executor: "claude" } })
+        : it("provider", "claude", "Claude (подписка)", "available", "logged_in", { source: "login", models: ["opus", "sonnet", "haiku"].map((m) => ({ id: m, name: m, role: "" })), extra: { executor: "claude" } }),
+      or ? it("provider", "openrouter", "OpenRouter", "available", "selftest_ok", { source: "selftest", ago: 5 * 3600, vars: { when: "сегодня 07:12" }, models: two("anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5"), extra: { key: true } })
+        : it("provider", "openrouter", "OpenRouter", "not_connected", "no_key", { source: "key", action: a("key", { target: "openrouter", url: "https://openrouter.ai/settings/keys" }), extra: { key: false } }),
+      it("provider", "zai", "GLM (Z.ai)", "available", "selftest_ok", { source: "selftest", ago: 5 * 3600, vars: { when: "сегодня 07:12" }, models: two("glm-5.3[1m]", "glm-5.3-flash[1m]"), extra: { key: true } }),
+      it("provider", "deepseek", "DeepSeek", "limit_exhausted", "no_balance", { source: "balance", ago: 1200, action: a("topup", { url: "https://platform.deepseek.com/top_up", target: "deepseek" }), models: two("deepseek-v4-pro[1m]", "deepseek-flash"), extra: { key: true } }),
+      it("provider", "fcc", "Бесплатно (FCC)", "temporarily_unavailable", "service_down", { source: "service" }),
+      it("provider", "gigachat", "GigaChat (через шлюз)", "blocked_by_policy", "country", { source: "country", extra: { key: false } }),
+      it("provider", "yandexgpt", "YandexGPT (через шлюз)", "blocked_by_policy", "country", { source: "country", extra: { key: false } }),
+      it("provider", "nvidia", "NVIDIA", "not_connected", "via_openrouter", { source: "catalog", action: a("key", { target: "openrouter", url: "https://openrouter.ai/settings/keys" }) })];
+    const E = [
+      it("executor", "claude", "Claude Code", "available", "providers", { source: "providers", vars: { n: closed ? 1 : 2 } }),
+      it("executor", "codex", "Codex", "needs_auth", "no_login", { source: "login", action: a("cmd", { cmd: "codex login --device-auth" }), extra: { owner_only: true, vendor: "OpenAI (подписка ChatGPT)" } }),
+      it("executor", "antigravity", "Google Antigravity", "not_connected", "adapter_wip", { source: "adapter", extra: { vendor: "Google (аккаунт Google)" } }),
+      it("executor", "pi", "Pi", "unknown", "unverified", { models: [{ id: "deepseek/deepseek-v4-pro", name: "deepseek-v4-pro", role: "main" }], extra: { vendor: "DeepSeek" } }),
+      it("executor", "opencode", "OpenCode", "not_connected", "not_installed"),
+      it("executor", "hermes", "Hermes", "not_connected", "not_installed")];
+    const chain = demoApi.fb || ["claude", "openrouter", "zai", "deepseek"], by = Object.fromEntries(P.map((x) => [x.id, x]));
+    const pick = chain.find((x) => by[x]?.status === "available") || "";
+    R["/api/executors"] = { executors: E, providers: P, statuses: ["available", "not_connected", "needs_auth", "limit_exhausted", "temporarily_unavailable", "connection_error", "blocked_by_policy", "unknown"],
+      auto: { id: "auto", executor: "claude", provider: pick, title: by[pick]?.title || "", status: pick ? "available" : "temporarily_unavailable", usable: !!pick, chain, source: "fallback_chain",
+        skipped: chain.slice(0, pick ? chain.indexOf(pick) : chain.length).map((x) => ({ id: x, title: by[x].title, status: by[x].status, why: by[x].why })) },
+      checked_at: t0, ttl: 30, policy: { file: false, classes: ["PUBLIC", "INTERNAL", "CONFIDENTIAL"] } };
+  }
   // ?setup=login — вход не выполнен, ?setup=none — Claude Code не установлен; без параметра — всё готово
   const su = params.get("setup"), inst = su !== "none";
   R["/api/setup/status"] = { ready: !su, claude: { installed: inst, path: inst ? "/usr/local/bin/claude" : "", version: inst ? "2.1.316 (Claude Code)" : "" },
@@ -726,6 +884,22 @@ function demoApi(path, body) {
     const xs = demoApi.h.filter((m) => m.i < +new URLSearchParams(path.split("?")[1]).get("before"));
     return Promise.resolve({ more: xs.length > 30, rev: demoRev(), items: xs.slice(-30) });
   }
+  if (key === "/api/codex") return Promise.resolve({ installed: true, login: "Logged in using ChatGPT",   // «OpenAI (Codex)» — пример
+    models: ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra"].map((id) => ({ id, hidden: (demoApi.cxh ||= new Set()).has(id) })) });
+  if (key === "/api/agy") return Promise.resolve({ installed: true, state: "ready", version: "1.5.26", line: "Готов · Gemini: неделя 95%, 5 ч 96% · Claude и GPT: квоты нет",   // «Antigravity» — пример
+    action: "", warnings: [], data_class: "PUBLIC", full: !!demoApi.agyFull, full_label: "Полный доступ (решение владельца)",
+    full_confirm: "Google получит всё, что вы дадите агенту, включая Диск, почту и календарь Google, и по своим условиям может использовать это для улучшения моделей; данные клиентов и чужие персональные данные лучше не давать. Секреты (ключи, пароли) не передаются никогда.",
+    full_plan: { keep: ["context7", "github", "mail"], skip: { notion: "нужен вход: вход идёт через браузер, а в agy без экрана его нет" } },
+    data_note: demoApi.agyFull ? "Полный доступ (решение владельца): Google получит всё, что вы дадите агенту, включая Диск, почту и календарь. Данные клиентов и чужие ПДн лучше не давать; секреты не передаются."
+      : "Только открытые данные (PUBLIC): Google читает запросы и ответы. Диск, почту, календарь Google, секреты и данные клиентов этому агенту не давайте.",
+    quota: { summary: "Gemini: неделя 95%, 5 ч 96% · Claude и GPT: квоты нет" }, prefs: demoApi.agy ||= { model: "", effort: "", mcp: false }, members: false,
+    models: [{ id: "gemini-4-neon-high", title: "Gemini 4 Neon (High)" }, { id: "gemini-4-hydrogen-low", title: "Gemini 4 Hydrogen (Low)" }], efforts: ["low", "medium", "high", "xhigh", "max"], mcp_allowed: ["context7", "github"] });
+  if (key === "/api/agy/prefs") {
+    const { full, ack, ...rest } = body; if ("full" in body) demoApi.agyFull = full === true && ack === true;   // демо: как на сервере — без «ack» не включается
+    Object.assign(demoApi.agy ||= {}, rest); return Promise.resolve({ prefs: demoApi.agy, full: !!demoApi.agyFull, cleaned: true });
+  }
+  if (key === "/api/codex/model") { const h = (demoApi.cxh ||= new Set()); body.hidden === false ? h.delete(body.id) : h.add(body.id); return Promise.resolve({ ok: true }); }
+  if (key.startsWith("/api/shell/")) return demoShell(key, body);   // вкладки терминала (терминал v2, часть 2)
   if (key.startsWith("/api/tty")) return demoTty(key, path, body);
   if (key === "/api/history") return Promise.resolve({ more: demoApi.h.length > 0, rev: demoRev(), items: demoApi.h.slice(-30), team: demoTeamMsgs(path),
     ...(new URLSearchParams(path.split("?")[1]).get("rev") === demoRev() ? { same: true } : {}) });
@@ -808,7 +982,9 @@ function demoApi(path, body) {
     login: decodeURIComponent(path).includes("@1") ? DEMO_LOGIN[params.get("login")] || null : null,
     // ?tool=bash — карточка инструмента (#258): разбор как с сервера и команда в target
     ask: !decodeURIComponent(path).includes(askW) || demoApi.toolDone ? null : BIZ && !params.get("ask") && !params.get("tool") ? BIZ_ASK : SIMPLE_DEMO[params.get("tool")]
-      ? { ...SIMPLE_DEMO[params.get("tool")], target: "rm -rf build && npm run build\nClean and rebuild the project" } : params.get("ask") === "question" ? SIMPLE_DEMO.question : null });
+      ? { ...SIMPLE_DEMO[params.get("tool")], target: "rm -rf build && npm run build\nClean and rebuild the project" } : params.get("ask") === "question" ? SIMPLE_DEMO.question
+      // как на сервере: разбор экрана есть всегда (пилот Н1 — участник и пространство видят вопрос по-русски); у владельца демо — как было
+      : (params.get("role") || "owner") !== "owner" ? { ...SIMPLE_DEMO.bash, target: "rm -rf dist && npm run build" } : null });
   if (key === "/api/login/code") { demoApi.loginCode = body?.code || ""; return Promise.resolve({ ok: true }); }
   if (key === "/api/login/check") return Promise.resolve(demoApi.loginCode ? { ok: true, text: "вход выполнен", login: null } : { ok: false, text: "окно всё ещё просит войти" });
   if (key === "/api/login/methods") return Promise.resolve({ telegram: true, owner_code: true, email: true, passkey: true, google: true, yandex: true, invite: true });
@@ -836,12 +1012,15 @@ function demoApi(path, body) {
       biz: [["money-leaks", "Где утекают деньги"], ["partners-summary", "Сводка для партнёров"], ["mail", "Разобрать почту"], ["week-priorities", "Приоритеты на неделю"]],
       personal: [["official-letter", "Письмо в организацию"], ["trip-plan", "План поездки"], ["contract-check", "Разобраться с договором"], ["reminder", "Напомнить о деле"]],
       family: DEMO_FAMILY };
-    const list = all[occ] || all[""];
-    return Promise.resolve({ starters: list.map(([id, title]) => ({ id, title })), occ: all[occ] ? occ : "",
+    const list = all[occ] || all[""], en = new URLSearchParams(path.split("?")[1] || "").get("lang") === "en";
+    const lead = { id: "task-helper", title: en ? "Help me frame a task" : "Помочь сформулировать задачу", lead: true };   // пилот 06.12
+    const items = list.map(([id, title]) => ({ id, title }));
+    return Promise.resolve({ starters: occ && all[occ] ? [...items, lead] : [lead, ...items], occ: all[occ] ? occ : "",
       occupations: [["biz", "Руковожу бизнесом"], ["sales", "Продажи и клиенты"], ["accounting", "Бухгалтерия и документы"], ["it", "Разработка и IT"],
         ["study", "Учусь"], ["personal", "Для себя и семьи"], ["family", "Семейная история"]].map(([id, title]) => ({ id, title })) });
   }
   if (key === "/api/starter") {                        // семейная история (22.11) — своим текстом, остальное — «План на день»
+    if (body?.id === "task-helper") return Promise.resolve({ prompt: "«Помочь сформулировать задачу». Помоги мне поставить задачу агенту так, чтобы её поняли с первого раза…" });
     const f = DEMO_FAMILY.find(([id]) => id === body?.id);
     return Promise.resolve({ prompt: f ? `«${f[1]}». Помоги ${f[2]}. Сначала расспроси меня — по одному вопросу за раз…`
       : "«План на день». Помоги составить мне план на сегодня. Сначала расспроси меня — по одному вопросу за раз…" });
@@ -894,14 +1073,14 @@ function demoTaskList() {
 function demoQ(t) {
   const today = new Date().toISOString().slice(0, 10), over = !!t.due && t.status !== "done" && t.due < today;
   const u = over ? true : t.urgent, i = t.important;
-  if (u == null && i == null) return { q: 0, overdue: over };
+  if (i == null) return { q: 0, overdue: over };            // важность не указана — «не разобрано» (Н5)
   return { q: u && i ? 1 : i ? 2 : u ? 3 : 4, overdue: over };
 }
 function demoTaskCount() {
-  const l = demoTaskList().filter((t) => t.status !== "done");
-  return { open: l.length, waiting: l.filter((t) => t.status === "waiting").length, q1: l.filter((t) => demoQ(t).q === 1).length,
-    doing: l.filter((t) => t.status === "doing").length,
-    urgent: l.filter((t) => demoQ(t).overdue || t.urgent === true || t.status === "waiting").length };
+  const live = demoTaskList().filter((t) => t.status !== "done");
+  const nums = (l) => ({ open: l.length, waiting: l.filter((t) => t.status === "waiting").length, doing: l.filter((t) => t.status === "doing").length,
+    urgent: l.filter((t) => demoQ(t).overdue || t.urgent === true || t.status === "waiting").length });
+  return { ...nums(live), q1: live.filter((t) => demoQ(t).q === 1).length, command: nums(live.filter((t) => t.kind === "command")) };
 }
 // «Компьютеры» в демо: Мак на связи с «Личными данными», Windows не на связи, одно действие ждёт «Да»
 function demoBridge(path, body) {
@@ -1048,7 +1227,7 @@ function demoWav(sec) {                                  // тишина 8 кГ�
   return new Blob([b], { type: "audio/wav" });
 }
 async function demoCard(v) {                             // та же раскладка, что meetings.card_svg на сервере
-  const e = (x) => esc(x), mark = await fetch("brand/ladeya-mark.svg").then((r) => r.text()).catch(() => "");
+  const e = (x) => esc(x), mark = await fetch("/brand/lagoda-mark.svg").then((r) => r.text()).catch(() => "");
   const m = /<svg[^>]*viewBox="([^"]+)"[^>]*>([\s\S]*)<\/svg>/.exec(mark);
   const words = (v.gist || v.title).split(/\s+/), lines = []; let cur = "";
   for (const x of words) { if ((cur + " " + x).trim().length <= 30) cur = (cur + " " + x).trim(); else { lines.push(cur); cur = x; } }
@@ -1059,7 +1238,7 @@ async function demoCard(v) {                             // та же раскл
     + `<text x="80" y="100" ${f} font-size="28" font-weight="600" fill="#2563EB">Протокол встречи</text><text ${f} font-size="54" font-weight="700" fill="#111827">${big.map((s, i) => `<tspan x="80" y="${y0 + i * 66}">${e(s)}</tspan>`).join("")}</text>`
     + `<text x="80" y="500" ${f} font-size="30" fill="#4B5563">${e(v.title)}</text><text x="80" y="560" ${f} font-size="28" fill="#5F6672">${e(meta)}</text>`
     + (m ? `<svg x="1000" y="64" width="120" height="100" viewBox="${e(m[1])}">${m[2]}</svg>` : "")
-    + `<text x="1120" y="580" text-anchor="end" ${f} font-size="24" font-weight="600" fill="#111827">Лад<tspan fill="#E8421C">э</tspan>я</text></svg>`;   // знак-название: «э» красная
+    + `<text x="1120" y="580" text-anchor="end" ${f} font-size="24" font-weight="600" fill="#111827">Лагода</text></svg>`;   // название — обычным текстом, как meetings.card_svg
   return new Blob([svg], { type: "image/svg+xml" });
 }
 function demoMeeting(path, body) {

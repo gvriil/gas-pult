@@ -28,7 +28,8 @@ def test_files():
 
 def test_manifest_maskable():
     icons = brand.manifest()["icons"]
-    assert {"src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"} in icons
+    want = {"src": "/icon-maskable-512.png?v=lagoda", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+    assert want in icons
 
 
 def get(base, path, host=None):

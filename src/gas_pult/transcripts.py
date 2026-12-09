@@ -9,6 +9,7 @@ import json
 import os
 import re
 import threading
+import uuid
 from collections import OrderedDict
 from pathlib import Path
 
@@ -81,6 +82,66 @@ def resume_args(sid) -> str:
     не меняет); без метки — как раньше, ``--continue`` (последний разговор папки)."""
     sid = valid_sid(sid)
     return f" --resume {sid}" if sid else " --continue"
+
+
+GATEWAY_DROP = {"tool_addition", "tool_removal"}     # служебные блоки Claude Code (отложенные инструменты, ToolSearch)
+
+
+def _gateway_content(content):
+    """Содержимое сообщения без блоков, которых нет в общем формате Messages API: ``tool_addition`` / ``tool_removal``
+    убрать, ``tool_reference`` внутри ``tool_result`` — текстом. Вернёт (содержимое, менялось ли)."""
+    if not isinstance(content, list):
+        return content, False
+    out, changed = [], False
+    for b in content:
+        if isinstance(b, dict) and b.get("type") in GATEWAY_DROP:
+            changed = True
+            continue
+        if isinstance(b, dict) and b.get("type") == "tool_result" and isinstance(b.get("content"), list):
+            inner = []
+            for x in b["content"]:
+                if isinstance(x, dict) and x.get("type") == "tool_reference":
+                    inner.append({"type": "text", "text": f"[инструмент: {x.get('tool_name') or x.get('name') or ''}]"})
+                    changed = True
+                else:
+                    inner.append(x)
+            b = {**b, "content": inner}
+        out.append(b)
+    return out, changed
+
+
+def gateway_copy(path: str, sid: str, home: Path | None = None, new_sid: str = "") -> str:
+    """Копия журнала окна для запасного поставщика не Anthropic (OpenRouter, Z.ai, DeepSeek…). Их шлюзы не знают
+    служебных блоков Claude Code и отвечают 422 на продолжение разговора («unknown variant tool_definition», 07.12) —
+    запасной падал сразу после переключения. Оригинал не меняется: рядом новый ``<new_sid>.jsonl`` с теми же записями
+    без этих блоков. Вернёт новый id или "" — копировать нечего (нет журнала), продолжать как раньше."""
+    sid = valid_sid(sid)
+    src = current(path, home, sid) if sid else None
+    if not src or not src.exists():
+        return ""
+    new_sid = valid_sid(new_sid) or str(uuid.uuid4())
+    dst, lines = src.with_name(f"{new_sid}.jsonl"), []
+    for raw in src.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            e = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(e, dict):
+            m = e.get("message")
+            if isinstance(m, dict) and "content" in m:
+                c, changed = _gateway_content(m["content"])
+                if changed and not c and m.get("role") == "system":
+                    continue                    # служебная запись только из таких блоков — без неё
+                if changed:
+                    e = {**e, "message": {**m, "content": c}}
+            if e.get("sessionId"):
+                e["sessionId"] = new_sid
+        lines.append(json.dumps(e, ensure_ascii=False))
+    tmp = dst.with_suffix(".tmp")
+    tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, dst)
+    return new_sid
 
 
 def inside(f: Path, home: Path | None) -> bool:

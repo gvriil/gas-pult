@@ -30,7 +30,8 @@ export function paint() {
   $("draftBar").innerHTML = (p ? chip("data-dfold", "folder", p.name, "Проект: куда положить чат") : "")
     + (DRAFT.route ? `<button class="dchip${DRAFT.model ? " on" : ""}" type="button" data-droute aria-pressed="${!!DRAFT.model}" title="${esc("Почему: " + DRAFT.route.why)}">${ic(DRAFT.model ? "check" : "spark")}<span>${esc((DRAFT.model ? "" : "Подходит: ") + DRAFT.route.label)}</span></button>` : "")
     + (claude && !dev() ? chip("data-dmodel", MODE_IC[modeKey(DRAFT.effort)], MODE_T[modeKey(DRAFT.effort)], "Быстро, обычно или глубоко; «Точнее…» — модель и усилие", !!DRAFT.effort)   // Gemini №7
-      : chip("data-dmodel", "chip", (DRAFT.model || profTitle(prof)) + (claude && !/haiku/i.test(DRAFT.model || "") ? " · усилия: " + eff[1].toLowerCase() : ""),
+      : chip("data-dmodel", DRAFT.auto ? "spark" : "chip", (DRAFT.auto ? T("ex.auto.short") + " · " : "") + (claude ? DRAFT.model || profTitle(prof) : [profTitle(prof), DRAFT.mname].filter(Boolean).join(" · "))
+        + (claude && !/haiku/i.test(DRAFT.model || "") ? " · усилия: " + eff[1].toLowerCase() : ""),
       "Модель и усилие — один выбор", !!(DRAFT.model || DRAFT.effort)))
     + (MCP?.length ? chip("data-dmcp", "puzzle", "Подключения: " + onCount(DRAFT.mcpOff) + (DRAFT.mcpOff.length ? " из " + okCount() : ""),
       claude ? "Какие подключения доступны этому чату" : "У другого агента подключения — в его настройках", DRAFT.mcpOff.length > 0) : "");

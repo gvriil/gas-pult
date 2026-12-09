@@ -1,24 +1,24 @@
-"""Название продукта, которое видит человек (владелец 25.11: «Ладэя» по-русски — с «э», «Ladeya» по-английски, бренд —
-«Ладэя by Botsmith»; прежнее «Гаврила» / «Gavrila» и написание «Ладея» сняты). Здесь — единственное место: сервер
-подставляет его в страницу (``<meta name="application-name">``, ``<title>``), манифест для экрана «Домой», письма,
-уведомления и сообщения бота. Падежи — ``FORMS``. Код, пакет, пути, службы и адреса остаются ``gas-pult``/«пульт»
-(docs/BRAND.md).
-Знак — арфа (владелец 26.11): 13 струн, 7-я красная, графит + красный; светлый и тёмный варианты, упрощённый для
-16–32 px (5 толстых струн: 1, 4, 7-я красная, 10, 13-я), значок приложения 512 (``web/brand/ladeya-*.svg``).
-Знак-название — антиква: «ЛАДЭЯ» с красной «Э» и «LADEYA» с красной зеркальной «E» (``web/brand/wordmark-*.svg``),
-по языку интерфейса.
-Знак-название (владелец 25.11): там, где название стоит как знак (шапка, вход, демо, тур, карточки, картинки), буква «э»
-красная — ``wordmark()``; в обычном тексте, ``<title>`` и манифесте — без окраски."""
+"""Название продукта, которое видит человек (владелец 27.11 и 30.11; в работу 03.12): «Лагода» по-русски, «Lagoda»
+по-английски, бренд — «Лагода by Botsmith». Прежние «Гаврила» / «Gavrila» (до 25.11) и «Ладэя» / «Ladeya» (25–30.11)
+сняты. Здесь — единственное место: сервер подставляет его в страницу (``<meta name="application-name">``,
+``<title>``), манифест для экрана «Домой», письма, уведомления и сообщения бота. Падежи — ``FORMS``. Код, пакет, пути,
+службы и адреса остаются ``gas-pult``/«пульт» (docs/BRAND.md); файлы знака (``ladeya-*``) и шрифт («Golos Ladeya»)
+— внутренние ключи, не переименованы.
+Знак — «ладья с коньком» (направление №14, владелец 06.12), название — «ЛАГОДА» / lagoda.app; файлы —
+web/brand/lagoda-*.svg,
+значки и экраны запуска собирает tools/brand_images.py. Прежний знак-арфа (v6b) и его адреса остаются: адреса отдают
+новый знак. Шрифт Boita — только в меню, с сервера (docs/BRAND.md)."""
 
 import re
 
-APP_NAME_EN = "Ladeya"             # латиницей: английский интерфейс, адрес, логотип
-APP_NAME_RU = "Ладэя"              # русский интерфейс (в русских строках — без латиницы, humanize.LATIN_OK)
+APP_NAME_EN = "Lagoda"             # латиницей: английский интерфейс, адрес, логотип
+APP_NAME_RU = "Лагода"              # русский интерфейс (в русских строках — без латиницы, humanize.LATIN_OK)
 NAME, NAME_RU = APP_NAME_EN, APP_NAME_RU   # прежние имена констант — их читает код
 DEFAULT = APP_NAME_RU              # так записано в web/index.html — сервер меняет его на NAME_RU, если они разные
-BY = "by Botsmith"                 # строка бренда: «Ладэя by Botsmith», «Ladeya by Botsmith»
-FORMS = {"им": "Ладэя", "род": "Ладэи", "дат": "Ладэе", "вин": "Ладэю", "твор": "Ладэей", "пр": "Ладэе"}   # без окраски
+BY = "by Botsmith"                 # строка бренда: «Лагода by Botsmith», «Lagoda by Botsmith»
+FORMS = {"им": "Лагода", "род": "Лагоды", "дат": "Лагоде", "вин": "Лагоду", "твор": "Лагодой", "пр": "Лагоде"}
 OLD_E = ("Ладеей", "Ладея", "Ладеи", "Ладее", "Ладею")   # написание через «е» (до 25.11) — для теста
+OLD_LADEYA = ("Ладэей", "Ладэя", "Ладэи", "Ладэе", "Ладэю", "Ladeya")      # имя 25–30.11 — для теста
 # «э» знака: светлая (крупно, заливка), тёмная, мелкий текст на светлом (AA)
 E_COLOR = {"light": "#E8421C", "dark": "#FF5A2D", "light_small": "#C2361A"}
 
@@ -41,8 +41,8 @@ def paint_html(html: str) -> str:
     return "".join(out)
 
 
-WORDMARK_RU = '<span class="wm wm-ru" role="img" aria-label="Ладэя"></span>'    # «ЛАДЭЯ», красная «Э» (26.11)
-WORDMARK_EN = '<span class="wm wm-en" role="img" aria-label="Ladeya"></span>'   # «LADEYA», красная зеркальная «E»
+WORDMARK_RU = '<span class="wm wm-ru" role="img" aria-label="Лагода"></span>'    # «ЛАГОДА», красная «Э» (26.11)
+WORDMARK_EN = '<span class="wm wm-en" role="img" aria-label="Lagoda"></span>'   # «LAGODA», красная зеркальная «E»
 
 
 def wordmark(name: str = APP_NAME_RU) -> str:
@@ -53,22 +53,31 @@ OLD = ("Гаврилой", "Гаврилы", "Гавриле", "Гаврилу",
 
 
 FILES_DIR = "web/brand/"   # знак и значки: gavrila-mark.svg (currentColor), -small (≤ 24 px), png — экран «Домой»
-MARK = FILES_DIR + "ladeya-mark.svg"
-MARK_DARK = FILES_DIR + "ladeya-mark-dark.svg"
-APP_ICON = FILES_DIR + "ladeya-app-icon.svg"
+MARK = FILES_DIR + "lagoda-mark.svg"
+MARK_DARK = FILES_DIR + "lagoda-mark-dark.svg"
+APP_ICON = FILES_DIR + "icon-512.png"
 LOCKUP = FILES_DIR + "gavrila-lockup.svg"
+# Знак «ладья с коньком» (владелец 06.12, направление №14): основной, compact (32–64 px), micro (16 px), надпись и
+# логотипы; для тёмной темы — белая надпись и внешний штрих без плашки, красный знак сохранён.
+LAGODA = ("lagoda-mark", "lagoda-mark-compact", "lagoda-mark-micro", "lagoda-logo-horizontal", "lagoda-logo-vertical")
 # адрес → (файл в web/brand/, тип): прежние адреса значков (GAS-20) сохранены, браузеры и iPhone их уже знают
 ICONS = {"/brand/gavrila-mark.svg": ("gavrila-mark.svg", "image/svg+xml"),   # прежний знак — старые кэши
-         "/brand/ladeya-mark.svg": ("ladeya-mark.svg", "image/svg+xml"),     # знак-арфа в панели: светлая тема
-         "/brand/ladeya-mark-dark.svg": ("ladeya-mark-dark.svg", "image/svg+xml"),   # тёмная тема
-         **{f"/brand/{n}.svg": (f"{n}.svg", "image/svg+xml") for n in (       # 16–32 px и знак-название (26.11)
-             "ladeya-mark-small", "ladeya-mark-small-dark", "wordmark-ru", "wordmark-ru-dark", "wordmark-en",
-             "wordmark-en-dark")},
+         # прежние адреса знака-арфы (26.11) отдают новый знак: старые страницы и кэши получают ладью, а не битую ссылку
+         "/brand/ladeya-mark.svg": ("lagoda-mark.svg", "image/svg+xml"),
+         "/brand/ladeya-mark-dark.svg": ("lagoda-mark-dark.svg", "image/svg+xml"),
+         "/brand/ladeya-mark-small.svg": ("lagoda-mark-compact.svg", "image/svg+xml"),
+         "/brand/ladeya-mark-small-dark.svg": ("lagoda-mark-compact-dark.svg", "image/svg+xml"),
+         **{f"/brand/{n}{d}.svg": (f"{n}{d}.svg", "image/svg+xml") for n in LAGODA for d in ("", "-dark")},
+         **{f"/brand/lagoda-nameplate{d}.svg": (f"lagoda-nameplate{d}.svg", "image/svg+xml") for d in ("", "-dark")},
+         "/brand/lagoda-wordmark.svg": ("lagoda-wordmark.svg", "image/svg+xml"),
+         **{f"/brand/wordmark-{n}.svg": (f"wordmark-{n}.svg", "image/svg+xml") for n in (   # прежние (26.11)
+             "ru", "ru-dark", "en", "en-dark")},
          "/favicon.svg": ("favicon.svg", "image/svg+xml"), "/favicon-32.png": ("favicon-32.png", "image/png"),
-         "/favicon-32-dark.png": ("favicon-32-dark.png", "image/png"),
+         "/favicon-16.png": ("favicon-16.png", "image/png"), "/favicon-48.png": ("favicon-48.png", "image/png"),
+         "/favicon-32-dark.png": ("favicon-32.png", "image/png"),   # подложка белая — тёмный не нужен
          "/apple-touch-icon.png": ("apple-touch-180.png", "image/png"),
          "/icon-192.png": ("icon-192.png", "image/png"), "/icon-512.png": ("icon-512.png", "image/png"),
-         "/favicon.ico": ("favicon-32.png", "image/png"),       # /favicon.ico браузеры просят сами — PNG понимают
+         "/favicon.ico": ("favicon.ico", "image/x-icon"),        # /favicon.ico браузеры просят сами: 16, 32, 48 px
          # владелец 21.11 «миниатюра для PWA — с лого»: превью ссылки, maskable для Android (tools/brand_images.py)
          "/og.png": ("og-1200x630.png", "image/png"), "/icon-maskable-512.png": ("icon-maskable-512.png", "image/png")}
 # экраны запуска iOS (apple-touch-startup-image): CSS-ширина, высота, плотность — светлый и тёмный
@@ -79,7 +88,7 @@ ICONS.update({f"/splash-{w}x{h}-{t}.png": (f"splash-{w}x{h}-{t}.png", "image/png
 TAGLINE = "Агент делает рутину — вы подтверждаете «Да». Ответы в телефоне, голосом и кнопкой."
 
 # Демо и вход для гостей — бренд Botsmith (владелец 24.11: «и из демо тоже… поставь botsmith»; строка — как в питче).
-# Вариант страницы — только на /?demo и /?brand=botsmith: «Ладэя» + «by Botsmith», без знака, своя строка под ним.
+# Вариант страницы — только на /?demo и /?brand=botsmith: «Лагода» + «by Botsmith», без знака, своя строка под ним.
 BS_NAME = "Botsmith"
 BS_TAGLINE = "Личный ИИ-помощник и цифровой сотрудник"          # framewatcher 25.11, для М.Видео
 BS_GRAD = ("linear-gradient(90deg,#111111,#111111)", "linear-gradient(90deg,#F4F4F2,#F4F4F2)")   # цвет знака
@@ -100,7 +109,7 @@ BS_CSS = ('<style id="bsBrand">'
 
 
 def botsmith_text(s: str) -> str:
-    """Демо и вход гостя (владелец 25.11): название — «Ладэя» (не Botsmith), строка под ним — ``BS_TAGLINE``."""
+    """Демо и вход гостя (владелец 25.11): название — «Лагода» (не Botsmith), строка под ним — ``BS_TAGLINE``."""
     return s.replace(TAGLINE, BS_TAGLINE)
 
 
@@ -109,7 +118,7 @@ def botsmith_page(page: bytes) -> bytes:
     логотипом. Скрипты страницы те же — меняются только тексты и стили."""
     s = botsmith_text(page.decode("utf-8"))
     s = s.replace("import(`/js/${name}.js`)", "import(`/js/${name}.js?brand=botsmith`)")   # части — тоже Botsmith
-    s = s.replace(TAGLINE, BS_TAGLINE).replace('href="/favicon.svg"', 'href="/brand/botsmith-icon.svg"')
+    s = s.replace(TAGLINE, BS_TAGLINE).replace('href="/favicon.svg?v=lagoda"', 'href="/brand/botsmith-icon.svg"')
     s = re.sub(r'<meta property="og:image[^>]*>', "", s)            # превью — прежний знак; своего у демо пока нет
     return s.replace("</head>", BS_CSS + "</head>", 1).encode("utf-8")
 
@@ -147,11 +156,12 @@ def manifest(name: str = NAME_RU, focus: bool = False) -> dict:
         return {**m, "id": FOCUS_START, "start_url": FOCUS_START}
     return {"name": name, "short_name": name, "start_url": "/", "scope": "/", "display": "standalone",
             "background_color": "#FFFFFF", "theme_color": "#FFFFFF", "lang": "ru",
-            "icons": [{"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-                      {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
-                      {"src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
-                      {"src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png"},
-                      {"src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml"}],
+            "icons": [{"src": "/icon-192.png?v=lagoda", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+                      {"src": "/icon-512.png?v=lagoda", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+                      {"src": "/icon-maskable-512.png?v=lagoda", "sizes": "512x512", "type": "image/png",
+                       "purpose": "maskable"},
+                      {"src": "/apple-touch-icon.png?v=lagoda", "sizes": "180x180", "type": "image/png"},
+                      {"src": "/favicon.svg?v=lagoda", "sizes": "any", "type": "image/svg+xml"}],
             # «Поделиться» на Android (Chrome, установленное приложение; share.py): фото, ссылка, файл → POST /share.
             # iPhone (Safari) share_target не поддерживает — там «Быстрая команда» и /api/share.
             "share_target": {"action": "/share", "method": "POST", "enctype": "multipart/form-data",

@@ -165,12 +165,12 @@ def test_backup_automatic_when_flag_set_by_hand(tmp_path, mode):
 def test_schema_migrates_by_user_version(tmp_path, monkeypatch):
     db = tmp_path / sqlstore.DB_NAME
     con = sqlstore.connect(tmp_path)
-    assert con.execute("PRAGMA user_version").fetchone()[0] == len(sqlstore.SCHEMA) == 1
+    assert con.execute("PRAGMA user_version").fetchone()[0] == len(sqlstore.SCHEMA) == 2   # шаг 2 — audit (T072 п.6)
     con.execute("INSERT INTO kv VALUES ('people.json', '2', '{}', 1)")
     monkeypatch.setattr(sqlstore, "SCHEMA", [*sqlstore.SCHEMA, "CREATE TABLE extra (a TEXT)"])
     con2 = sqlite3.connect(db)
     sqlstore._migrate(con2)
-    assert con2.execute("PRAGMA user_version").fetchone()[0] == 2
+    assert con2.execute("PRAGMA user_version").fetchone()[0] == 3
     assert con2.execute("SELECT COUNT(*) FROM kv").fetchone()[0] == 1      # данные на месте
     sqlstore._migrate(con2)                                                  # повтор — без ошибок
     assert con2.execute("SELECT COUNT(*) FROM sqlite_master WHERE name = 'extra'").fetchone()[0] == 1

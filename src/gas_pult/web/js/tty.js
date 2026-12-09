@@ -20,27 +20,44 @@ function xLoad() {
   });
 }
 
+const SHELL_RE = /^ubuntu-shell(?:-\d+)?$/;               // окна терминала сервера — вкладки (desktop.SHELL_RE)
 const xcss = document.createElement("style");
 xcss.textContent = `.tty .tbox .txterm { display: none; flex: 1; min-height: 0; padding: 4px 0 0 6px; background: #1E1F20; border-radius: var(--radius-md); }
 .tty .tbox.xt .txterm { display: block; } .tty .tbox.xt pre { display: none; }
 .tty .tbox pre { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 .sheet.tty .tsel span { flex: 1; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); }
-.tty .txterm .xterm { height: 100%; } .tty .txterm .xterm-viewport { overscroll-behavior: contain; }`;
+.tty .txterm .xterm { height: 100%; } .tty .txterm .xterm-viewport { overscroll-behavior: contain; }
+.tty .ttabs { display: flex; gap: 4px; align-items: center; padding: 6px 8px 0; overflow-x: auto; scrollbar-width: none; flex: none; }
+.tty .ttabs::-webkit-scrollbar { display: none; }
+.tty .ttabs button { flex: none; width: auto; margin: 0; justify-content: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px;
+  border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-secondary);
+  font: inherit; font-size: calc(13px * var(--fz, 1)); cursor: pointer; white-space: nowrap; }
+.tty .ttabs button.on { color: var(--text-primary); border-color: var(--accent-primary); font-weight: 600; }
+.tty .ttabs .bz { width: 7px; height: 7px; border-radius: 50%; background: var(--status-running); }
+.tty .ttabs .tx { margin-right: -6px; padding: 2px; border-radius: 4px; color: var(--text-muted); }
+.tty .ttabs .tx:hover { color: var(--text-primary); background: var(--bg-subtle); }
+.tty .ttabs .tplus, .tty .ttabs .tmore { padding: 0 10px; }`;
 document.head.append(xcss);
 
 function ttyOpenX(wid) {
   if (!ttyOk()) return toast("Живой терминал — только в режиме разработчика", 4000);
-  document.querySelector(".sheet-bg.ttybg")?.remove();
+  document.querySelectorAll(".sheet-bg.ttybg, .ttypanel").forEach((x) => x.__ttyClose ? x.__ttyClose() : x.remove());
+  // Терминал v2 (владелец 30.11): чат не блокируется. Широкий экран — панель справа, ширина тянется за край; узкий —
+  // на весь экран, как раньше; отдельное окно браузера (/w/terminal/<окно>, «⧉ В окно») — на всё окно.
+  const dock = !POP_KIND && matchMedia("(min-width: 1100px)").matches;
   const fine = matchMedia("(pointer: fine)").matches;
   const keys = [["Esc", "Escape"], ["Tab", "Tab"], ["Ctrl", "ctrl"], ["↑", "Up"], ["↓", "Down"], ["←", "Left"], ["→", "Right"], ["↵", "Enter"],
     ["PgUp", "PPage"], ["PgDn", "NPage"], ["Home", "Home"], ["End", "End"], ["⌫", "BSpace"], ["^C", "C-c"], ["^D", "C-d"], ["^R", "C-r"], ["^L", "C-l"]];
-  const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.classList.add("ttybg"); bg.dataset.help = hv("sheet.tty");
+  const bg = document.createElement("div"); bg.className = dock ? "ttypanel ttybg" : "sheet-bg ttybg"; bg.dataset.help = hv("sheet.tty");
   bg.innerHTML = `<div class="sheet tty" role="dialog" aria-label="Живой терминал">
     <div class="th"><div class="tt"><b id="ttyName">Терминал</b><small id="ttySub">загружаю…</small></div>
       <button type="button" id="ttyCopy" aria-label="Копировать" title="Копировать: выделенное, экран или выделить пальцем">${ic("copy")}</button>
       <button type="button" id="ttyFind" aria-label="Поиск по истории" title="Поиск по истории (Ctrl+F)">${ic("search")}</button>
       <button type="button" id="ttyWrap" aria-label="Перенос строк" title="Перенос строк">${ic("menu")}</button>
-      <button type="button" data-close aria-label="Закрыть" title="Закрыть">${ic("x")}</button></div>
+      ${POP_KIND ? "" : `<button type="button" id="ttyPop" aria-label="В отдельное окно" title="В отдельное окно: чат остаётся рабочим">${ic("ext")}</button>`}
+      ${POP_KIND ? "" : `<button type="button" data-close aria-label="Закрыть" title="Закрыть">${ic("x")}</button>`}</div>
+    ${dock ? `<div class="tres" role="separator" aria-orientation="vertical" aria-label="Ширина терминала — потяните" tabindex="0"></div>` : ""}
+    <div class="ttabs" id="ttyTabs" role="tablist" aria-label="Вкладки терминала" hidden></div>
     <div class="seg tmode" id="ttyMode" hidden><button type="button" data-m="tmux" class="on">История окна</button><button type="button" data-m="log">Журнал сессии</button></div>
     <div class="tf tsel" id="ttySelRow" hidden><span>Выделите текст пальцем — в меню «Скопировать»</span><button type="button" id="ttySelAll" aria-label="Скопировать выделенное или всё">${ic("copy")}</button><button type="button" id="ttySelX" aria-label="Обратно к терминалу">${ic("x")}</button></div>
     <div class="tf" id="ttyFindRow" hidden><input id="ttyQ" type="search" placeholder="Найти в истории" autocomplete="off" spellcheck="false" aria-label="Найти в истории">
@@ -51,6 +68,23 @@ function ttyOpenX(wid) {
     <div class="tin"><input id="ttyIn" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-label="Текст в окно" placeholder="Текст в окно — Enter отправит">
       <button type="button" id="ttySend" aria-label="Отправить и нажать Enter">${ic("send")}</button></div></div>`;
   document.body.append(bg);
+  if (dock) {                                             // ширина панели: потянуть за левый край, запоминается
+    const w0 = +store("ttyW") || Math.round(innerWidth * 0.46);
+    const setW = (w) => { w = Math.max(360, Math.min(innerWidth - 360, Math.round(w))); document.body.style.setProperty("--ttyw", w + "px"); return w; };
+    let wNow = setW(w0); document.body.classList.add("ttydock");
+    const h = bg.querySelector(".tres");
+    h.addEventListener("pointerdown", (e) => {
+      e.preventDefault(); h.setPointerCapture(e.pointerId);
+      const mv = (ev) => { wNow = setW(innerWidth - ev.clientX); };
+      const up = () => { h.removeEventListener("pointermove", mv); store("ttyW", String(wNow)); };
+      h.addEventListener("pointermove", mv); h.addEventListener("pointerup", up, { once: true });
+    });
+    h.addEventListener("keydown", (e) => {                // клавиатура: ← шире, → уже
+      if (e.key === "ArrowLeft") { wNow = setW(wNow + 40); store("ttyW", String(wNow)); }
+      if (e.key === "ArrowRight") { wNow = setW(wNow - 40); store("ttyW", String(wNow)); }
+    });
+  }
+  if (POP_KIND) document.title = "Терминал — " + (document.title || "пульт");
   const $$ = (id) => bg.querySelector("#" + id), pre = $$("ttyPre"), box = $$("ttyBox"), inp = $$("ttyIn");
   const st = { mode: "tmux", old: [], tail: [], lo: 0, tailStart: 0, floor: 0, alive: true, kind: "", deep: false, busy: false, loading: false,
     q: "", hits: 0, hit: -1, ctrl: false, chain: Promise.resolve(), buf: "", bufT: 0, timer: 0, soonT: 0, log: null, logFirst: null, logMore: false, shown: "",
@@ -101,6 +135,56 @@ function ttyOpenX(wid) {
     const rows = d.total ? `строк в истории: ${d.history ?? 0}` : "";
     $$("ttySub").textContent = [TTY_KIND[st.kind] || "окно", rows].filter(Boolean).join(" · ");
     $$("ttyMode").hidden = !(st.kind === "session" || st.kind === "stopped");
+    const tabbed = st.kind === "shell" && SHELL_RE.test(d.name || "");
+    if (tabbed && !st.tabsOn) { st.tabsOn = true; tabsLoad(); st.tabsT = setInterval(() => bg.isConnected && tabsLoad(), 10000); }
+  }
+  // ---------- вкладки терминала (терминал v2, часть 2; владелец 30.11) ----------
+  // Каждая вкладка — своё окно tmux: Codex или долгая команда в одной не мешает другим. Опрашивается только открытая;
+  // список вкладок — раз в 10 с. «×» — скрыть (окно работает, вернуть — «⋯» → «Скрытые»), «Завершить» — с вопросом.
+  async function tabsLoad() {
+    let d; try { d = await api("/api/shell/list"); } catch (e) { return; }
+    st.tabs = d.tabs || [];
+    const box = $$("ttyTabs"), vis = st.tabs.filter((t) => !t.hidden || t.id === wid), hid = st.tabs.filter((t) => t.hidden && t.id !== wid);
+    const label = (t) => (t.busy && t.cmd ? t.cmd : t.n === 1 ? "Терминал" : "Терминал " + t.n);
+    const html = vis.map((t) => `<button type="button" role="tab" data-tab="${esc(t.id)}" aria-selected="${t.id === wid}" class="${t.id === wid ? "on" : ""}"
+        title="${t.busy ? "занята: " + esc(t.cmd) : "свободна"}">${t.busy ? '<i class="bz" aria-hidden="true"></i>' : ""}${esc(label(t))}
+        <span class="tx" data-thide="${esc(t.id)}" role="button" aria-label="Скрыть вкладку">${ic("x", "s16")}</span></button>`).join("")
+      + `<button type="button" class="tplus" data-tnew aria-label="Новая вкладка" title="Новая вкладка">${ic("plus", "s16")}</button>`
+      + `<button type="button" class="tmore" data-tmore aria-label="Ещё" title="Скрытые вкладки, завершить">${ic("more", "s16")}${hid.length ? " " + hid.length : ""}</button>`;
+    if (box.dataset.h !== html) { box.dataset.h = html; box.innerHTML = html; }
+    box.hidden = false;
+  }
+  function tabGo(id) {                                       // другая вкладка: этот же лист — её окно
+    if (id === wid) return;
+    if (POP_KIND) history.replaceState(null, "", "/w/terminal/" + encodeURIComponent(id) + location.search);
+    bg.__ttyClose(); ttyOpenX(id);
+  }
+  async function tabHide(id, on = true) {
+    try { await api("/api/shell/hide", { id, on }); } catch (e) { return toast(e.message, 4000); }
+    if (on && id === wid) {                                  // скрыли открытую — показать соседнюю (окно работает)
+      const next = (st.tabs || []).find((t) => t.id !== id && !t.hidden);
+      if (next) return tabGo(next.id);
+    }
+    tabsLoad();
+  }
+  async function tabNew() {
+    let d; try { d = await api("/api/shell/new", {}); } catch (e) { return toast("Вкладка не открылась: " + e.message, 5000); }
+    tabGo(d.id);
+  }
+  function tabMore() {
+    const hid = (st.tabs || []).filter((t) => t.hidden && t.id !== wid);
+    sheet("Вкладки терминала", [
+      ...(hid.length ? [{ head: "Скрытые — окна работают" }, ...hid.map((t) => ({ label: t.n === 1 ? "Терминал" : "Терминал " + t.n,
+        icon: "eye", sub: t.busy ? "занята: " + t.cmd : "свободна", run: async () => { await tabHide(t.id, false); tabGo(t.id); } }))]
+        : [{ info: true, icon: "eye", label: "Скрытых вкладок нет" }]),
+      { sep: true },
+      { label: "Завершить эту вкладку", icon: "x", danger: true, sub: "окно терминала закроется вместе с тем, что в нём запущено",
+        run: () => confirmDanger("Завершить вкладку? Окно закроется, запущенная в нём программа остановится.", async () => {
+          try { await api("/api/shell/end", { id: wid }); } catch (e) { return toast(e.message, 5000); }
+          const next = (st.tabs || []).find((t) => t.id !== wid && !t.hidden);
+          if (next) tabGo(next.id); else bg.__ttyClose();
+        }) },
+    ]);
   }
   function take(d, fresh) {                                  // строки выше экрана (cut) — копим, экран — заменяем
     st.alive = d.alive !== false; st.floor = d.floor || 0;
@@ -208,11 +292,15 @@ function ttyOpenX(wid) {
   $$("ttyMode").addEventListener("click", (e) => { const b = e.target.closest("[data-m]"); if (b && b.dataset.m !== st.mode) mode(b.dataset.m); });
   pre.addEventListener("scroll", () => { if (pre.scrollTop < 60) { if (st.mode === "tmux") older(false); else if (st.logMore) logLoad(true); } });
   bg.addEventListener("click", (e) => {
-    if (e.target.closest("[data-close]")) {
-      clearInterval(st.timer); st.ro?.disconnect(); st.xt?.dispose();
-      if (st.xsize) api("/api/tty/size", { w: wid, reset: true }).catch(() => {});   // окно — снова по клиентам tmux
-      return bg.remove();
+    const th = e.target.closest("[data-thide]"); if (th) { e.stopPropagation(); return tabHide(th.dataset.thide); }
+    const tb = e.target.closest("[data-tab]"); if (tb) return tabGo(tb.dataset.tab);
+    if (e.target.closest("[data-tnew]")) return tabNew();
+    if (e.target.closest("[data-tmore]")) return tabMore();
+    if (e.target.closest("#ttyPop")) {                    // «⧉ В окно»: то же окно tmux в новом окне браузера
+      window.open("/w/terminal/" + encodeURIComponent(wid), "_blank");
+      return bg.__ttyClose();
     }
+    if (e.target.closest("[data-close]")) return bg.__ttyClose();
     if (e.target.closest("[data-tlog]")) return mode("log");
     if (e.target.closest("[data-tmore]")) return xOn() ? xOlder() : st.mode === "tmux" ? older(false) : logLoad(true);
     if (e.target.closest("#ttyBox") && fine && !String(getSelection())) box.focus({ preventScroll: true });
@@ -318,7 +406,13 @@ function ttyOpenX(wid) {
   };
   $$("ttySelX").onclick = () => selMode(false);
   $$("ttySelAll").onclick = () => { const t = String(getSelection()); copyText(t || pre.textContent, t ? "Выделенное скопировано" : "Весь текст скопирован"); };
-  baseHint(); poll(true); st.timer = setInterval(() => poll(), 1500);
+  bg.__ttyClose = () => {
+    clearInterval(st.timer); clearInterval(st.tabsT); st.ro?.disconnect(); st.xt?.dispose();
+    if (st.xsize) api("/api/tty/size", { w: wid, reset: true }).catch(() => {});   // окно — снова по клиентам tmux
+    document.body.classList.remove("ttydock"); bg.remove();
+  };
+  baseHint(); poll(true);
+  st.timer = setInterval(() => (bg.isConnected ? poll() : bg.__ttyClose()), 1500);   // убрали снаружи — опрос стоп
   if (!params.has("ttytext")) xLoad().then(xStart, () => hint("Эмулятор не загрузился — показываю текстом", false));
   if (fine) setTimeout(() => box.focus({ preventScroll: true }), 50);
 }

@@ -20,7 +20,7 @@ import shlex
 import shutil
 from pathlib import Path
 
-from gas_pult import agent_dbs, agent_memory, pi_journal, transcripts
+from gas_pult import agent_dbs, agent_memory, agy_journal, codex_journal, pi_journal, transcripts
 
 
 class Harness:
@@ -68,6 +68,12 @@ class Harness:
         return ""
 
     def resume_args(self, sid: str) -> str:
+        return ""
+
+    ASKS = False                                      # бывают вопросы на экране, которые «съедят» вставку пульта
+
+    def blocked(self, screen: str) -> str:
+        """На экране вопрос агента, который «съест» вставку пульта, — причина для человека; иначе ""."""
         return ""
 
 
@@ -332,8 +338,208 @@ class Hermes(_DbAgent):
         return f" --resume {shlex.quote(sid)}" if sid else " -c"
 
 
-HARNESSES: dict[str, Harness] = {h.name: h for h in (ClaudeCode(), Pi(), OpenCode(), Hermes())}
-JOURNAL_ONLY = ("pi", "opencode", "hermes")         # статус и ответы — из журнала агента, не из экрана Claude Code
+class Codex(Harness):
+    """Codex (OpenAI, codex-cli; владелец 30.11 — участник работы пульта): ``codex`` в папке окна, вход — по подписке
+    ChatGPT самого владельца (пульт файл входа не читает). Журнал — ``~/.codex/sessions/…/rollout-*.jsonl``
+    (``codex_journal``); id сессии программа создаёт сама — журнал окна: открытый процессом (``live_sid``), по метке
+    окна, иначе самый свежий в папке окна.
+    «Продолжить» — ``codex resume <id>`` (или ``--last``). Только владельцу: подписка личная (``OWNER_ONLY``)."""
+
+    name, title, BIN = "codex", "Codex", "codex"
+    COUNTRY_AS = "openai"
+    OWNER_ONLY = True
+
+    def __init__(self, base: Path | None = None):
+        self.base = base
+
+    def binary(self) -> str:
+        for p in (os.environ.get("GAS_PULT_CODEX", ""), shutil.which(self.BIN) or "",
+                  str(Path.home() / ".local/bin" / self.BIN)):
+            if p and os.access(p, os.X_OK):
+                return p
+        return ""
+
+    def matches(self, argv):
+        return any(os.path.basename(a) == self.BIN for a in argv[:2])
+
+    def journal(self, path, home=None, sid=""):
+        return codex_journal.current(path, self.base, sid)
+
+    def history(self, path, limit=30, before=None, home=None, sid="", file=None):
+        return codex_journal.history(file or self.journal(path, home, sid), limit, before)
+
+    def _items(self, path, sid=""):
+        f = self.journal(path, sid=sid)
+        return codex_journal.parse(f) if f else ([], "")
+
+    def preview(self, path, home=None, sid=""):
+        items = self._items(path, sid)[0]
+        return transcripts._line(items[-1]["text"]) if items else ""
+
+    def last_model(self, path, home=None, sid=""):
+        return self._items(path, sid)[1]
+
+    def last_answer(self, path, home=None, sid=""):
+        return next((x["text"] for x in reversed(self._items(path, sid)[0]) if x["role"] == "assistant"), "")
+
+    def revision(self, path, home=None, sid=""):
+        f = self.journal(path, home, sid)
+        if not f:
+            return ""
+        st = f.stat()
+        return f"{f.stem[-8:]}-{st.st_size}-{st.st_mtime_ns}"
+
+    def status(self, f):
+        return codex_journal.status(f)
+
+    def usage(self, f):
+        model = codex_journal.parse(f)[1] if f else ""
+        return {"provider": "openai" if model else "", "model": model, "used": None}
+
+    def answers_at(self, f):
+        return codex_journal.answers_at(f)
+
+    def live_sid(self, pid):
+        return codex_journal.live_sid(pid)            # журнал, открытый процессом (GAS-79): не «свежий в папке»
+
+    ASKS = True
+
+    def blocked(self, screen):
+        return codex_journal.blocked(screen)
+
+    # Без вопроса «Update available» при запуске: Enter вставки пульта в нём запускал npm install -g и выход Codex
+    # (воспроизведено 08.12, GAS-79). Обновляет Codex владелец, а не сообщение в чат.
+    NO_UPDATE_ASK = " -c check_for_update_on_startup=false"
+
+    def launch(self, sid: str, resume: bool = False, path: str = "") -> str:
+        b = self.binary()
+        if not b:
+            raise ValueError("Codex на сервере не установлен")
+        flags = self.NO_UPDATE_ASK + " -a on-request -s workspace-write"
+        return shlex.quote(b) + flags + (self.resume_args(sid) if resume else self.new_args(sid))
+
+    def new_args(self, sid):
+        return ""
+
+    def resume_args(self, sid):
+        sid = codex_journal.valid_sid(sid)
+        return f" resume {sid}" if sid else " resume --last"
+
+
+class Antigravity(Harness):
+    """Google Antigravity CLI (``agy``): исполнитель задач в окне tmux (не поставщик API моделей). У каждого
+    пользователя пульта — свой вход: владелец — ``~/.gemini``, участник — ``<data>/people/<uid>/agy`` через ``HOME``.
+    По правилу владельца «Данные Google — только моделям, которые на них не учатся» агенту — только открытые данные
+    (PUBLIC): MCP Диска, почты и календаря не переносятся (``agy_journal.mcp_plan``); исключение — переключатель
+    владельца «полный доступ» (``agy_full``, только его окна). Журнал —
+    ``conversation_summaries.db`` + ``brain/<id>/.system_generated/logs/transcript.jsonl``. «Продолжить» — ``agy
+    --conversation <id>``; id берём из метки окна или из журнала папки (``--continue`` не годится: возьмёт последний
+    разговор вообще, а не папки окна).
+    Людям по фокус-ссылке не даём (``NO_GUEST``): у них нет своего входа, окно пошло бы под аккаунтом владельца."""
+
+    name, title, BIN = "antigravity", agy_journal.TITLE, "agy"
+    COUNTRY_AS = "openrouter"
+    PER_USER = True                  # свой вход и своя папка HOME у каждого человека
+    NO_GUEST = True                  # фокус-ссылка — аккаунт владельца: Antigravity по ссылке не открываем
+    NOTE = "только открытые данные (PUBLIC) · свой вход Google"
+
+    def __init__(self, base: Path | None = None):
+        self.base = base
+
+    def binary(self) -> str:
+        return agy_journal.find_binary()
+
+    def matches(self, argv):
+        return any(os.path.basename(a) == self.BIN for a in argv[:2])
+
+    def journal(self, path, home=None, sid=""):
+        return agy_journal.current(path, home or self.base, sid)
+
+    def history(self, path, limit=30, before=None, home=None, sid="", file=None):
+        return agy_journal.history(file or self.journal(path, home, sid), limit, before)
+
+    def _items(self, path, home=None, sid=""):
+        f = self.journal(path, home, sid)
+        return agy_journal.parse(f) if f else ([], "")
+
+    def preview(self, path, home=None, sid=""):
+        items = self._items(path, home, sid)[0]
+        return transcripts._line(items[-1]["text"]) if items else ""
+
+    def last_model(self, path, home=None, sid=""):
+        return self._items(path, home, sid)[1]
+
+    def last_answer(self, path, home=None, sid=""):
+        return next((x["text"] for x in reversed(self._items(path, home, sid)[0]) if x["role"] == "assistant"), "")
+
+    def revision(self, path, home=None, sid=""):
+        f = self.journal(path, home, sid)
+        if not f:
+            return ""
+        st = f.stat()
+        return f"{agy_journal.conversation_id(f)[:8] or f.stem[-8:]}-{st.st_size}-{st.st_mtime_ns}"
+
+    def status(self, f):
+        return agy_journal.status(f)
+
+    def usage(self, f):
+        model = agy_journal.parse(f)[1] if f else ""
+        return {"provider": "google" if model else "", "model": model, "used": None}
+
+    def answers_at(self, f):
+        return agy_journal.answers_at(f) if f else []
+
+    def live_sid(self, pid):
+        """Разговор процесса ``agy``: из аргументов ``--conversation <id>`` / ``--resume <id>`` (у нового окна
+        id создаёт сама программа — его видно только в журнале папки)."""
+        try:
+            argv = Path(f"/proc/{int(pid)}/cmdline").read_bytes().decode(errors="replace").split("\0")
+        except (OSError, ValueError):
+            return ""
+        for i, a in enumerate(argv):
+            if a in ("--conversation", "--resume", "-r") and i + 1 < len(argv):
+                return agy_journal.valid_sid(argv[i + 1])
+            for pref in ("--conversation=", "--resume="):
+                if a.startswith(pref):
+                    return agy_journal.valid_sid(a.split("=", 1)[1])
+        return ""
+
+    def launch(self, sid: str = "", resume: bool = False, path: str = "", home: Path | None = None,
+               model: str = "", effort: str = "", mcp: bool = False, full: bool = False) -> str:
+        """Команда окна. ``home`` — папка Claude участника (вход ``agy`` — рядом, ``HOME``); ``model`` / ``effort`` —
+        выбор человека (``agy_journal.prefs``); ``mcp`` — перенести проверенные MCP без Google (по умолчанию нет);
+        ``full`` — «полный доступ» владельца (все его MCP, включая Google, без секретов; можно функцией «включён ли
+        сейчас», её спросят под замком файла настроек): только для окна владельца, у участника (``home`` задан)
+        игнорируется. Доверие к папке — ``--settings`` на этот запуск, ``settings.json``
+        человека не меняем."""
+        b = self.binary()
+        if not b:
+            raise ValueError("Antigravity на сервере не установлен")
+        ah = agy_journal.agy_home(home, create=True) if home else None
+        agy_journal.sync_mcp(home, ah, path, enabled=mcp, full=False if home else full)
+        cmd = (f"env HOME={shlex.quote(str(ah))} " if ah else "") + shlex.quote(b)
+        if m := agy_journal.valid_model(model):
+            cmd += f" --model {shlex.quote(m)}"
+        if e := agy_journal.valid_effort(effort):
+            cmd += f" --effort {e}"
+        if path:
+            cmd += f" --settings {shlex.quote(agy_journal.trust_settings(path))}"
+        if resume and not (sid := agy_journal.valid_sid(sid)):
+            sid = agy_journal.conversation_id(self.journal(path, home)) if path else ""
+        return cmd + (self.resume_args(sid) if resume else self.new_args(sid))
+
+    def new_args(self, sid):
+        return ""
+
+    def resume_args(self, sid):
+        sid = agy_journal.valid_sid(sid)
+        return f" --conversation {sid}" if sid else ""
+
+
+HARNESSES: dict[str, Harness] = {
+    h.name: h for h in (ClaudeCode(), Pi(), OpenCode(), Hermes(), Codex(), Antigravity())
+}
+JOURNAL_ONLY = ("pi", "opencode", "hermes", "codex", "antigravity")  # статус и ответы — из журнала агента
 DEFAULT = "claude"
 
 
@@ -353,7 +559,11 @@ def available() -> list[dict]:
     for name in JOURNAL_ONLY:
         h = HARNESSES[name]
         if h.binary():
-            out.append({"id": name, "title": h.title, "model": getattr(h, "MODEL", "")})
+            out.append({"id": name, "title": h.title, "model": getattr(h, "MODEL", ""),
+                        **({"owner_only": True} if getattr(h, "OWNER_ONLY", False) else {}),
+                        **({"no_guest": True} if getattr(h, "NO_GUEST", False) else {}),   # по фокус-ссылке — нет
+                        **({"per_user": True} if getattr(h, "PER_USER", False) else {}),   # участникам — по «да»
+                        **({"note": h.NOTE} if getattr(h, "NOTE", "") else {})})
     return out
 
 

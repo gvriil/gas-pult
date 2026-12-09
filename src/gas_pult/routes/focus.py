@@ -12,9 +12,9 @@ from gas_pult import qr
 
 
 def focus_list(self, q: dict):
-    """GET /api/focus/list — «Настройки» → «Фокус-ссылки»: действующие, без токенов"""
+    """GET /api/focus/list — «Настройки» → «Фокус-ссылки»: действующие и истёкшие за 30 дней (продлить), без токенов"""
     panel = self.panel
-    return {"links": panel.focus.listing()}
+    return {"links": panel.focus.listing(expired=True)}
 
 
 def focus_new(self, b: dict):
@@ -60,6 +60,18 @@ def focus_revoke(self, b: dict):
     return {"ok": panel.focus.revoke(str(b.get("id", ""))), "links": panel.focus.listing()}
 
 
+def focus_extend(self, b: dict):
+    """POST /api/focus/extend — «Продлить»: та же ссылка и вся её история, срок +1, 7 или 30 дней"""
+    panel = self.panel
+    return panel.focus.extend(str(b.get("id", "")), int(b.get("days") or 7))
+
+
+def focus_forever(self, b: dict):
+    """POST /api/focus/forever — «Без срока» у ссылки на проект или чат (вкл/выкл)"""
+    panel = self.panel
+    return panel.focus.set_forever(str(b.get("id", "")), b.get("on", True) is not False)
+
+
 def focus_asks(self, q: dict):
     """GET /api/focus/asks — запрос доступа «Попросить доступ» и его ссылка (кнопка в сообщении владельцу)"""
     panel = self.panel
@@ -76,4 +88,5 @@ def focus_device(self, b: dict):
 GET = {"/api/focus/list": focus_list, "/api/focus/asks": focus_asks}
 POST = {"/api/focus/new": focus_new, "/api/focus/send": focus_send, "/api/focus/qr": focus_qr,
         "/api/focus/browser": focus_browser, "/api/focus/auto": focus_auto, "/api/focus/revoke": focus_revoke,
+        "/api/focus/extend": focus_extend, "/api/focus/forever": focus_forever,
         "/api/focus/device": focus_device}
