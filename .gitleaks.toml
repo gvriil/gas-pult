@@ -1,0 +1,12 @@
+# gitleaks (CI, T072 п.3): правила по умолчанию + тестовые «ключи». В tests/ лежат выдуманные значения для проверки маскировки
+# секретов (secrets_guard, steps, models …) — это не утечки. Всё остальное, включая историю git, проверяется строго.
+title = "gas-pult"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "выдуманные ключи в тестах"
+condition = "AND"
+paths = ['''(^|/)tests/''']
+rules = ["generic-api-key"]

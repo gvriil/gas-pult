@@ -67,8 +67,13 @@ def sessions_list(self, q: dict):
 def starters_get(self, q: dict):
     """GET /api/starters — первый разговор: бейджики-сценарии (GAS-37)"""
     panel = self.panel
-    return panel.starters_for(self.who()[1], bool(self.space()) or self.focused is not None,
-                              self.space() or "", str(q.get("occ") or ""))
+    args = (self.who()[1], bool(self.space()) or self.focused is not None, self.space() or "", str(q.get("occ") or ""))
+    return panel.starters_for(*args, **starter_lang(q.get("lang")))
+
+
+def starter_lang(lang) -> dict:
+    """Язык бейджиков и инструкции — язык интерфейса (``lang`` от панели); русский — по умолчанию, без аргумента."""
+    return {"lang": lang} if lang in starters.LANGS and lang != "ru" else {}
 
 
 def scenarios_get(self, q: dict):
@@ -181,7 +186,8 @@ def starter(self, b: dict):
         win = next((x for x in panel.tmux.windows() if x["id"] == wid), None) if wid else None
     except OSError:
         win = None
-    return {"prompt": starters.prompt(sid, tasks=self.who()[1] == "owner" and not (win and in_space(win)))}
+    return {"prompt": starters.prompt(sid, tasks=self.who()[1] == "owner" and not (win and in_space(win)),
+                                      **starter_lang(b.get("lang")))}
 
 
 def new(self, b: dict):
@@ -354,8 +360,10 @@ def key(self, b: dict, w: dict):
     if w.get("space") and helper:
         panel.owner_seen[w["id"]] = time.time()      # владелец пишет или отвечает — тестировщик увидит
     panel.check(w.get("profile") or "claude", self.terms_uid())   # сессия этого поставщика — для страны?
-    self.product_pick(w, key=str(b.get("key", "")))
-    return {"lines": panel.key(w, str(b.get("key", "")))}
+    done = self.product_pick(w, key=str(b.get("key", "")))
+    lines = panel.key(w, str(b.get("key", "")))
+    done()                                          # ответ — в журнал, только если нажатие прошло (Н9)
+    return {"lines": lines}
 
 
 def select(self, b: dict, w: dict):
@@ -366,9 +374,11 @@ def select(self, b: dict, w: dict):
         panel.owner_seen[w["id"]] = time.time()      # владелец пишет или отвечает — тестировщик увидит
     panel.check(w.get("profile") or "claude", self.terms_uid())   # сессия этого поставщика — для страны?
     go = b.get("go", True) is not False            # go: false — только выделить пункт
-    if go:
-        self.product_pick(w, n=str(b.get("n", "")))
-    return {"lines": panel.select(w, str(b.get("text", "")), str(b.get("n", "")), go)}
+    done = self.product_pick(w, n=str(b.get("n", ""))) if go else None
+    lines = panel.select(w, str(b.get("text", "")), str(b.get("n", "")), go)
+    if done:
+        done()                                      # ответ — в журнал, только если выбор прошёл (Н9)
+    return {"lines": lines}
 
 
 def restart(self, b: dict, w: dict):

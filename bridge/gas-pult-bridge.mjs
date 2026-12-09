@@ -16,9 +16,9 @@
 
 import { spawn, execFile } from "node:child_process";
 import { createInterface } from "node:readline";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync, readdirSync, statSync, rmSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync, chmodSync, readdirSync, statSync, rmSync, realpathSync } from "node:fs";
 import { homedir, hostname, platform, tmpdir } from "node:os";
-import { join, basename, dirname, delimiter, sep } from "node:path";
+import { join, basename, dirname, delimiter, sep, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
@@ -28,7 +28,7 @@ import { spawnSync } from "node:child_process";
 process.env.PATH = dirname(process.execPath) + delimiter + (process.env.PATH || "");
 
 // Версия моста: растёт с каждым изменением файла. Самообновление не ставит версию старее своей (GAS-70, 30.11).
-export const BRIDGE_VERSION = "2026.11.30.1";
+export const BRIDGE_VERSION = "2026.12.04.2";
 const PW_MCP = "@playwright/mcp@0.0.85";                 // выпуск 09.11.2026 (старше 14 дней — правило портфеля)
 const CONF = join(homedir(), ".gas-pult-bridge.json");
 const BLOCKED = ["gosuslugi.ru", "nalog.gov.ru", "nalog.ru", "pfr.gov.ru", "sfr.gov.ru", "mos.ru", "sberbank.ru", "sber.ru",
@@ -103,10 +103,29 @@ export function checkArgv(argv, home = homedir(), os = platform()) {
   return no();
 }
 
+// Окружение дочерних процессов — по белому списку (T072 п.1, 04.12). Раньше `...process.env` отдавал им всё, что есть у
+// моста: токены, ключи API, GAS_PULT_*. Теперь — только то, без чего программа не работает: путь, дом, язык, терминал,
+// временные папки, системные переменные Windows, display, прокси и настройки npm (без ключей). Любое имя с TOKEN, SECRET,
+// KEY, PASS, AUTH, CRED отбрасывается даже из списка; значения с переводом строки и нулевым символом — тоже. Явные
+// добавки (`extra`: PATH, GAS_PULT_BRIDGE_BROWSER, путь браузера) — как есть, но тоже без \n.
+const ENV_ALLOW = /^(PATH|HOME|USER|USERNAME|LOGNAME|SHELL|LANG|LANGUAGE|LC_[A-Z_]+|TERM|COLORTERM|TZ|TMPDIR|TEMP|TMP|SystemRoot|windir|COMSPEC|PATHEXT|USERPROFILE|APPDATA|LOCALAPPDATA|ProgramData|ProgramFiles(\(x86\))?|ProgramW6432|HOMEDRIVE|HOMEPATH|DISPLAY|WAYLAND_DISPLAY|XDG_[A-Z_]+|PLAYWRIGHT_BROWSERS_PATH|HTTPS?_PROXY|NO_PROXY|http_proxy|https_proxy|no_proxy|npm_config_[a-z_]+|NPM_CONFIG_[A-Z_]+)$/;
+const ENV_SECRET = /(TOKEN|SECRET|KEY|PASS|AUTH|CRED)/i;
+const envOk = (v) => typeof v === "string" && !/[\n\r\0]/.test(v);
+export function childEnv(extra = {}, base = process.env) {
+  const out = {};
+  for (const [k, v] of Object.entries(base)) {
+    if (!ENV_ALLOW.test(k) || ENV_SECRET.test(k) || !envOk(v)) continue;
+    if (/^(https?_proxy)$/i.test(k) && /\/\/[^/]*:[^/]*@/.test(v)) continue;       // прокси с паролем в адресе — не отдаём
+    out[k] = v;
+  }
+  for (const [k, v] of Object.entries(extra)) if (envOk(v)) out[k] = v;
+  return out;
+}
+
 export async function runAllowed(args = {}, run = execFile, home = homedir(), os = platform()) {
   if (!args._confirmed) throw new Error("команда — только после «Да» человека в пульте: сначала черновик");
   const [cmd, ...rest] = checkArgv(args.argv, home, os);
-  const env = { ...process.env, PATH: `${process.env.PATH}${delimiter}/opt/homebrew/bin${delimiter}/usr/local/bin` };
+  const env = childEnv({ PATH: `${process.env.PATH}${delimiter}/opt/homebrew/bin${delimiter}/usr/local/bin` });
   return new Promise((ok) => run(cmd, rest, { timeout: 60000, maxBuffer: 2 << 20, cwd: home, env, shell: false },
     (e, out, err) => {
       const text = `${out || ""}${err ? "\n" + err : ""}`.trim().slice(0, 20000);
@@ -355,16 +374,41 @@ export function blockedHost(url, allowed = []) {
   return BLOCKED.find((d) => (host === d || host.endsWith("." + d)) && !allowed.includes(d)) || "";
 }
 
-export function saveToComputer(args, root = join(homedir(), "Downloads")) {
+// Границы путей на машине пользователя, в момент доступа (T072 п.2, 04.12): сервер проверяет только вид строки
+// (bridge.py `_home_path`), а симлинки видны лишь здесь. Берём ближайший существующий родитель пути, раскрываем его
+// realpath и требуем, чтобы он лежал внутри realpath(дома); несуществующий хвост (новая подпапка, новый файл) добавляется
+// как есть — «..» в нём отброшены раньше. Запись (`write`) в любую папку `.git` — отказ.
+export function resolveUnderHome(p, home = homedir(), { write = false } = {}) {
+  const s = String(p ?? "");
+  if (!s || s.includes("\0") || s.split(/[\\/]/).includes("..")) throw new Error("только путь внутри домашней папки");
+  const base = realpathSync(home);
+  const abs = isAbsolute(s) ? s : join(home, s.replace(/^~[\\/]?/, ""));
+  let probe = abs, tail = [];
+  while (!existsSync(probe)) {                                // existsSync идёт по ссылке: висячая — «нет»; её ловит lstat
+    let dangling = false; try { lstatSync(probe); dangling = true; } catch { /* нет совсем */ }
+    if (dangling) throw new Error("путь — висячая символическая ссылка: не пишу");
+    const up = dirname(probe); if (up === probe) throw new Error("путь не найден");
+    tail.unshift(basename(probe)); probe = up;
+  }
+  const real = join(realpathSync(probe), ...tail);
+  if (real !== base && !real.startsWith(base + sep)) throw new Error("только путь внутри домашней папки");
+  if (write && real.split(sep).includes(".git")) throw new Error("запись в .git не разрешена");
+  return real;
+}
+
+export function saveToComputer(args, root = join(homedir(), "Downloads"), home = homedir()) {
   const sub = String(args.folder || "").replace(/[\\/]+/g, "_").replace(/^\.+/, "");
-  const dir = sub ? join(root, sub) : root;
+  const dir = resolveUnderHome(sub ? join(root, sub) : root, home, { write: true });   // корень и подпапка — не наружу
   mkdirSync(dir, { recursive: true });
-  let name = basename(String(args.name || "файл")).replace(/^\.+/, "_") || "файл";
-  const [stem, ext] = /^(.*?)(\.[^.]*)?$/.exec(name).slice(1);
-  for (let k = 2; existsSync(join(dir, name)); k++) name = `${stem}-${k}${ext || ""}`;
+  const name0 = basename(String(args.name || "файл")).replace(/^\.+/, "_") || "файл";
+  const [stem, ext] = /^(.*?)(\.[^.]*)?$/.exec(name0).slice(1);
   const data = args.content_base64 ? Buffer.from(args.content_base64, "base64") : Buffer.from(String(args.content ?? ""), "utf8");
-  writeFileSync(join(dir, name), data);
-  return join(dir, name);
+  for (let k = 1; k < 1000; k++) {                           // «wx»: не перезаписывать и не идти по ссылке (в т. ч. висячей)
+    const name = k === 1 ? name0 : `${stem}-${k}${ext || ""}`;
+    try { writeFileSync(join(dir, name), data, { flag: "wx" }); return join(dir, name); }
+    catch (e) { if (e.code !== "EEXIST") throw e; }
+  }
+  throw new Error("слишком много файлов с таким именем");
 }
 
 // Коды выхода «pair» — установщик различает причины (30.11: на Windows падение запуска выдавалось за «код устарел»):
@@ -602,7 +646,7 @@ function run() {
     br = pick;
     const cmd = process.env.GAS_PULT_BRIDGE_MCP || `npx -y ${PW_MCP} --extension` + (br.name === "edge" && !br.exe ? " --browser msedge" : "");
     log(`браузер: ${br.name}${br.exe ? " (" + br.exe + ")" : ""}`);
-    const env = { ...process.env, GAS_PULT_BRIDGE_BROWSER: br.name, ...(br.exe ? { PLAYWRIGHT_MCP_EXECUTABLE_PATH: br.exe } : {}) };
+    const env = childEnv({ GAS_PULT_BRIDGE_BROWSER: br.name, ...(br.exe ? { PLAYWRIGHT_MCP_EXECUTABLE_PATH: br.exe } : {}) });
     const proc = mcp = spawn(cmd, { shell: true, stdio: ["pipe", "pipe", "inherit"], env });
     let replay = !!init;                                 // новый MCP — то же рукопожатие, что у прежнего
     if (init) proc.stdin.write(JSON.stringify(init) + "\n" + (inited ? JSON.stringify(inited) + "\n" : ""));

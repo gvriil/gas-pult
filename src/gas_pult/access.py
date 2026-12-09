@@ -26,7 +26,7 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/chat/delete", "/api/chat/restore", "/api/chat/trash", "/api/stopped/clear", "/api/notify/level",
               "/api/chat/move",
               "/api/desktop/open",
-              "/api/tasks", "/api/tracks", "/api/deadlines", "/api/board",
+              "/api/tasks", "/api/tracks", "/api/deadlines", "/api/board", "/api/overview",
               "/api/tasks/add", "/api/tasks/update", "/api/tasks/remove", "/api/tasks/run",
               "/api/focus/new", "/api/focus/send", "/api/focus/qr", "/api/focus/list", "/api/focus/revoke",
               "/api/focus/extend",
@@ -43,6 +43,7 @@ OWNER_ONLY |= {"/api/q/new", "/api/q/list", "/api/q/answers"}   # анкеты �
 # Интеграции на чат посреди чата — перезапуск окна, как /api/restart: владелец и админ (включить выключенное = доступ)
 OWNER_ONLY |= {"/api/chat/mcp"}
 OWNER_ONLY |= {"/api/spend"}                                       # расход по ценам API (spend.py)
+OWNER_ONLY |= {"/api/subscriptions"}                               # подписки и лимиты (subscriptions.py, GAS-78)
 OWNER_ONLY |= {"/api/codex", "/api/codex/model"}                   # Codex — подписка владельца (30.11)
 ADMIN_OK |= {"/api/chat/mcp"}
 # Подтверждение кодом (аудит 09.11): сессия браузера моложе суток (``webauth.CONFIRM_FRESH``) выполняет команды на
@@ -146,7 +147,7 @@ SPACE_MCP = ("/api/space/mcp", "/api/space/mcp/add", "/api/space/mcp/remove")
 SPACE_OK |= set(SPACE_MCP)
 # Черновики действий коннекторов (drafts.py): список, «Да», «Нет» — только свои (владельца или своего пространства);
 # «Да» — как команда на сервере: свежей сессии браузера — после кода.
-DRAFTS = ("/api/drafts", "/api/drafts/yes", "/api/drafts/no")
+DRAFTS = ("/api/drafts", "/api/drafts/yes", "/api/drafts/no", "/api/drafts/retry")   # retry — снова ждёт «Да»
 SPACE_OK |= set(DRAFTS)
 CONFIRM |= {"/api/drafts/yes"}
 # Что тратит деньги: тестировщику — только пока дневной бюджет пространства не исчерпан (клавиши, Esc — можно).
@@ -181,6 +182,12 @@ FOCUS_NO_W = {"/api/meta", "/api/sessions", "/api/upload", "/api/stt", "/api/log
               "/api/mcp/connected", "/api/uses", "/api/focus/device"}   # без окна в запросе
 FOCUS_NO_W |= set(STT_JOB) | {"/api/tts/about", "/api/starters", "/api/media"}
 FOCUS_GET |= {"/api/media"}           # картинки в переписке по фокус-ссылке (papasan 19.11): только папки ссылки
+# Единый реестр исполнителей и поставщиков (GAS-79): права как у /api/meta — любому вошедшему, без владельческого
+# (вход, ключи, Codex) не владельцу; фокус-ссылке — как участнику; тестировщику пространства — пустые списки.
+EXECUTORS = "/api/executors"
+FOCUS_GET |= {EXECUTORS}
+FOCUS_NO_W |= {EXECUTORS}
+SPACE_OK |= {EXECUTORS}
 # Демо-ссылка (``mode: "demo"``, focus.py): показ клиенту на нескольких устройствах — смотреть сессии (переписка,
 # экран, статус, «Прослушать») и отвечать на вопрос Claude кнопками (/api/select, /api/key — стрелки и Enter, только
 # когда на экране вопрос: ``Panel.demo_answer``). Нет: текста, файлов, голоса, модели, усилий, перезапуска,
@@ -222,12 +229,14 @@ V1_GET = {
     "tasks": ("/api/tasks",),
     "drafts": ("/api/drafts",),                  # «Ждут вашего Да» — только смотреть
     "send": (),
+    "files": ("/api/files",),                    # свои ссылки обмена файлами (T072 п.5)
 }
 V1_POST = {
     "sessions": (),
     "tasks": ("/api/tasks/add", "/api/tasks/update"),   # без команд: ``kind=command`` и ``cmd`` — 403 (webapp.v1_call)
     "drafts": (),                                       # «Да» и «Нет» — только человек в панели
     "send": ("/api/send",),                             # сообщение агенту в окно сессии
+    "files": ("/api/files", "/api/files/revoke"),       # загрузить файл (ссылка /f/<id>) и отозвать — токен с «запись»
 }
 # Никогда через токен — даже с «запись»: «Да» человека, команды и терминал, люди, ключи, токены, платежи, настройки.
 APITOKENS = ("/api/apitokens", "/api/apitokens/new", "/api/apitokens/revoke")
@@ -267,3 +276,4 @@ OWNER_ONLY |= {"/api/people/debug", "/api/people/debug/log"}
 CONFIRM |= {"/api/people/debug", "/api/debug/shell/new"}
 DEBUG_PATHS = ("/api/debug/shells", "/api/debug/shell/new", "/api/debug/shell/end")
 OWNER_ONLY |= {"/api/focus/forever"}                    # «Без срока» у ссылки (01.12)
+OWNER_ONLY |= {"/api/connhealth", "/api/connhealth/check", "/api/connhealth/reconnect"}   # подключения (T072 п.8)

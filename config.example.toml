@@ -74,6 +74,9 @@ events_keep_days = 400
 # SQLite; "sqlite" — только SQLite. Включать командой `gas-pult storage enable dual` (снимет копию JSON и перенесёт
 # данные), вернуть — `gas-pult storage disable`. Пока переводится модуль «люди» (people.json и файлы рядом).
 # storage = "json"
+# Экран «Обзор» (docs/MINI_APP.md): файл сборщика состояния (формат v1 — overview.py). Нет файла — на экране только то,
+# что пульт видит сам. По умолчанию — ~/.local/state/system-status/status.json; переменная GAS_PULT_STATUS_FILE важнее.
+# status_file = "~/.local/state/system-status/status.json"
 
 # Вход в панель по коду на почту, второй фактор и письма-оповещения (docs/AUTH.md). Нет секции — функция выключена.
 # Секция — в самом конце файла (всё, что ниже [email], TOML отнесёт к ней).

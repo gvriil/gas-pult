@@ -135,6 +135,99 @@
     }
    }
   },
+  "/api/agy": {
+   "get": {
+    "summary": "«Antigravity»: установлен ли, вход, квота, версия, модели и настройки вошедшего (из кэша); владельцу ещё переключатель «Полный доступ» и текст подтверждения",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_agy",
+    "x-access": {
+     "role": "viewer",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "prefs": {},
+          "models": {},
+          "models_checking": {},
+          "efforts": {},
+          "mcp_allowed": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/agy/prefs": {
+   "post": {
+    "summary": "Antigravity: модель, усилие, перенос MCP без Google; владелец — открыть агента участникам и включить «Полный доступ» (full + ack: все его MCP, включая Google, без секретов; по умолчанию выключен, смена — в журнал; не участнику, не по ссылкам и токенам)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_agy_prefs",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "model": {},
+         "effort": {},
+         "mcp": {},
+         "full": {},
+         "ack": {},
+         "members": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "prefs": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/apitokens": {
    "get": {
     "summary": "Свои токены для 1С и CRM (без значений), условия и группы прав",
@@ -2515,6 +2608,138 @@
     }
    }
   },
+  "/api/connhealth": {
+   "get": {
+    "summary": "Состояние подключений: проверка работой, запасной путь, «Требуют внимания» (владелец)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_connhealth",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {},
+          "attention": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/connhealth/check": {
+   "post": {
+    "summary": "«Проверить» подключение или «Проверить все»: список и журналы вызовов (владелец)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_connhealth_check",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "checked": {},
+          "items": {},
+          "attention": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/connhealth/reconnect": {
+   "post": {
+    "summary": "«Переподключить»: одно действие — войти, подсказка куда нажать (владелец)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_connhealth_reconnect",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/consent": {
    "get": {
     "summary": "Согласие на подключение: GET — текст экрана, версия `v` и подтверждённое `given`; POST — записать «аккаунт мой, ответственность моя» на подключение `what` (только добавлением). Без согласия подключение отвечает 409 `code=consent`",
@@ -3305,7 +3530,7 @@
   },
   "/api/drafts": {
    "get": {
-    "summary": "Черновики действий коннекторов: «Ждут вашего Да»",
+    "summary": "Черновики действий коннекторов: «Ждут вашего Да»; recent — итоги после «Да» за сутки",
     "tags": [
      "Интеграции, репозитории, модули"
     ],
@@ -3327,10 +3552,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "type": "object",
-         "properties": {
-          "drafts": {}
-         }
+         "type": "object"
         }
        }
       }
@@ -3390,6 +3612,54 @@
      "Интеграции, репозитории, модули"
     ],
     "operationId": "post_drafts_no",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "svc": {},
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/drafts/retry": {
+   "post": {
+    "summary": "«Повторить» после «Не удалось»: черновик снова ждёт «Да» (сам не выполняется)",
+    "tags": [
+     "Интеграции, репозитории, модули"
+    ],
+    "operationId": "post_drafts_retry",
     "x-access": {
      "role": "member",
      "tags": [
@@ -3735,6 +4005,60 @@
     }
    }
   },
+  "/api/executors": {
+   "get": {
+    "summary": "Единый реестр (GAS-79): исполнители задачи и поставщики моделей со статусом (available, not_connected, needs_auth, limit_exhausted, temporarily_unavailable, connection_error, blocked_by_policy, unknown), причиной, действием для восстановления, источником и временем проверки; «Авто» — первый доступный по «Запасным». Владельцу — всё, остальным — без входа, ключей и Codex; ?fresh=1 — вход Claude Code проверить заново",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_executors",
+    "x-access": {
+     "role": "viewer",
+     "tags": [
+      "SPACE_OK",
+      "FOCUS"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "fresh",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "executors": {},
+          "providers": {},
+          "auto": {},
+          "statuses": {},
+          "checked_at": {},
+          "ttl": {},
+          "policy": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/fallback": {
    "get": {
     "summary": "Запасная цепочка поставщиков при лимите; POST — сохранить",
@@ -3845,6 +4169,161 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/files": {
+   "get": {
+    "summary": "Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files»)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_files",
+    "x-access": {
+     "role": "viewer",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "project",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "name",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "ttl_days",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "files": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "summary": "Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files»)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_files",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "project": {},
+         "name": {},
+         "ttl_days": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "files": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/files/revoke": {
+   "post": {
+    "summary": "Отозвать свою ссылку обмена файлами (файл на Диске остаётся)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_files_revoke",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {}
+         }
         }
        }
       }
@@ -8256,6 +8735,55 @@
     }
    }
   },
+  "/api/overview": {
+   "get": {
+    "summary": "Обзор: что работает и что нет, расход и лимиты, события, решения — сборщик и пульт (overview.py)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_overview",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "lang",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "brief",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/passkeys": {
    "get": {
     "summary": "Свои ключи входа",
@@ -12454,7 +12982,8 @@
         "type": "object",
         "properties": {
          "id": {},
-         "w": {}
+         "w": {},
+         "lang": {}
         }
        }
       }
@@ -12502,6 +13031,13 @@
     "parameters": [
      {
       "name": "occ",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "lang",
       "in": "query",
       "schema": {
        "type": "string"
@@ -12760,6 +13296,39 @@
       "SPACE_OK"
      ]
     },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/subscriptions": {
+   "get": {
+    "summary": "Подписки и лимиты: доступ Claude Code, неделя подписки, сроки из реестра (subscriptions.py)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_subscriptions",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
     "responses": {
      "200": {
       "description": "успех",
@@ -14147,7 +14716,7 @@
   },
   "/api/v1/drafts": {
    "get": {
-    "summary": "По токену: `/api/drafts` — Черновики действий коннекторов: «Ждут вашего Да» (белый список `access.V1_*`, docs/API-V1.md)",
+    "summary": "По токену: `/api/drafts` — Черновики действий коннекторов: «Ждут вашего Да»; recent — итоги после «Да» за сутки (белый список `access.V1_*`, docs/API-V1.md)",
     "tags": [
      "API v1 для 1С и CRM"
     ],
@@ -14170,9 +14739,172 @@
       "content": {
        "application/json": {
         "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v1/files": {
+   "get": {
+    "summary": "По токену: `/api/files` — Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files») (белый список `access.V1_*`, docs/API-V1.md)",
+    "tags": [
+     "API v1 для 1С и CRM"
+    ],
+    "operationId": "get_v1_files",
+    "x-access": {
+     "role": "token",
+     "tags": [
+      "V1",
+      "v1:files",
+      "v1:files"
+     ]
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "project",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "name",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "ttl_days",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
          "type": "object",
          "properties": {
-          "drafts": {}
+          "files": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "summary": "По токену: `/api/files` — Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files») (белый список `access.V1_*`, docs/API-V1.md)",
+    "tags": [
+     "API v1 для 1С и CRM"
+    ],
+    "operationId": "post_v1_files",
+    "x-access": {
+     "role": "token",
+     "tags": [
+      "V1",
+      "v1:files",
+      "v1:files"
+     ]
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "project": {},
+         "name": {},
+         "ttl_days": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "files": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/v1/files/revoke": {
+   "post": {
+    "summary": "По токену: `/api/files/revoke` — Отозвать свою ссылку обмена файлами (файл на Диске остаётся) (белый список `access.V1_*`, docs/API-V1.md)",
+    "tags": [
+     "API v1 для 1С и CRM"
+    ],
+    "operationId": "post_v1_files_revoke",
+    "x-access": {
+     "role": "token",
+     "tags": [
+      "V1",
+      "v1:files"
+     ]
+    },
+    "security": [
+     {
+      "bearer": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {}
          }
         }
        }

@@ -40,6 +40,8 @@ class FocusPart:
                 w = self.tmux.window(str(wid or ""))
             if not w:
                 raise LookupError("окна уже нет")
+            if getattr(harness.of(w), "NO_GUEST", False):            # Antigravity: у гостя нет своего входа Google
+                raise ValueError("Antigravity по ссылке недоступен: окно работает под вашим аккаунтом Google")
         base = (self.public_url or base or "").rstrip("/")
         if not self.FOCUS_BASE.match(base):
             raise ValueError("не знаю адрес панели снаружи — откройте панель по её адресу и повторите")
@@ -121,11 +123,13 @@ class FocusPart:
         """Сессии, видимые по ссылке: одна её сессия или окна её проекта, открытые по этой ссылке (``focus_wins``), —
         и окна, которые агент открыл из них (``focus_spawned``). Окна владельца в той же папке не видны (штаб 25.11)."""
         kids = self.focus_spawned(rec)
+        shown = [s for s in self.sessions(None) if not getattr(harness.HARNESSES.get(s.get("harness") or ""),
+                                                               "NO_GUEST", False)]    # Antigravity по ссылке не видно
         if rec.get("proj"):
             mine = self.focus_wins(rec)
-            return [s for s in self.sessions(None) if not s.get("space")
+            return [s for s in shown if not s.get("space")
                     and ((s.get("project") == rec["proj"] and s["id"] in mine) or s["id"] in kids)]
-        return [s for s in self.sessions(None) if s["id"] == rec["w"] or s["id"] in kids]
+        return [s for s in shown if s["id"] == rec["w"] or s["id"] in kids]
 
     def focus_wins(self, rec: dict, wins: list[dict] | None = None) -> set[str]:
         """Окна, открытые по ссылке на проект: метка окна ``@gas_pult_focus`` = id ссылки (ставит новый чат и
@@ -136,6 +140,7 @@ class FocusPart:
             wins = self.tmux.windows() if wins is None else wins
         except (OSError, LookupError):
             return set()
+        wins = [w for w in wins if not getattr(harness.of(w), "NO_GUEST", False)]   # Antigravity — под входом владельца
         if focus.Focus.whole_project(rec):               # демо и личная ссылка владельца — весь проект
             pd = self.project_data()
             return {w["id"] for w in wins if not w.get("space") and self.project_of(pd, w) == rec["proj"]}
@@ -254,10 +259,12 @@ class FocusPart:
         ``@gas_pult_focus``); и окна, открытые из них агентом (``focus_spawned``)."""
         if not wid:
             return False
-        if not rec.get("proj"):
-            return wid == rec["w"] or wid in self.focus_spawned(rec)
         with self.tmux.all_spaces():
             w = self.tmux.window(wid)
+        if w and getattr(harness.of(w), "NO_GUEST", False):          # Antigravity — не по ссылке, ни одно окно
+            return False
+        if not rec.get("proj"):
+            return wid == rec["w"] or wid in self.focus_spawned(rec)
         if not w or w.get("space"):
             return False
         mine = focus.Focus.whole_project(rec) or focus.Focus.owns_window(rec, w)   # демо, владелец — весь проект

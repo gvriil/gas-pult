@@ -10,6 +10,8 @@
   ``GAS_<SVC>_BASE`` (песочница, тесты);
 - ``propose`` / ``take_confirmed`` — запись только через черновик и «Да» человека в панели: «Да» хранит служба
   панели в памяти, коннектор спрашивает её перед выполнением (``approvals.py``); отметки на диске не в счёт;
+- ``settle`` — итог выполнения (пилот, Н2): ``<id>.run`` → ``.done`` после успешного вызова сервиса или ``.failed``
+  с кратким текстом ошибки (без ключей). MCP-инструменты закрываются сами в ``handle``; мост и мессенджеры — вызовом;
 - ``serve`` / ``main`` — MCP по stdio (JSON-RPC 2.0 построчно: initialize, tools/list, tools/call, ping).
 """
 
@@ -36,6 +38,8 @@ HTTP_TIMEOUT = 25
 SECRETS_DIR = Path.home() / ".config/gastech-mcp"
 CONFIRM_DIR = Path.home() / ".local/state/gas-pult/confirm"
 _ID = re.compile(r"^[0-9a-f]{12}$")
+ERR_MAX = 300                   # текст ошибки в ``.failed`` — кратко: человеку в панели, не журнал
+_taken = threading.local()      # какой черновик выдал take_confirmed в этом вызове инструмента (handle закроет итогом)
 
 
 class ToolError(Exception):
@@ -162,7 +166,7 @@ def propose(svc: str, action: str, params: dict, summary: str) -> dict:
             "status": "черновик: ждёт подтверждения человеком в пульте; затем вызовите apply с этим id"}
 
 
-CONFIRM_ONLY_PANEL = "подтверждение — только кнопкой «Да» в панели Ладэи (черновик виден в «Ждут вашего «Да»»)"
+CONFIRM_ONLY_PANEL = "подтверждение — только кнопкой «Да» в панели Лагоды (черновик виден в «Ждут вашего «Да»»)"
 
 
 def confirm(svc: str, pid: str) -> None:
@@ -212,10 +216,33 @@ def take_confirmed(svc: str, pid: str, need_flag: bool = True, approve=None) -> 
     dg = _digest(rec["action"], rec["params"])
     if not (approve or _panel_ok)(svc, pid, dg):
         raise ToolError("нет подтверждения человека для этого черновика — покажите его человеку: «Да» — в панели "
-                        "Ладэи («Ждут вашего «Да»»). Отметки на диске и команды подтверждения не действуют")
+                        "Лагоды («Ждут вашего «Да»»). Отметки на диске и команды подтверждения не действуют")
     d = _dir(svc)
-    (d / f"{pid}.json").rename(d / f"{pid}.done")
+    (d / f"{pid}.json").rename(d / f"{pid}.run")     # выполняется: второй раз не выдать; итог — settle (Н2)
+    _taken.v = (svc, pid)
     return rec
+
+
+def settle(svc: str, pid: str, error: str | None = None) -> None:
+    """Итог подтверждённого действия. Успех — ``.run`` → ``.done``; ошибка — ``.failed`` с кратким текстом (панель
+    покажет «Не удалось» и «Повторить»). Раньше ``.done`` ставился до вызова сервиса — упавшая отправка терялась."""
+    if not _ID.match(str(pid)):
+        return
+    d = _dir(svc)
+    f = d / f"{pid}.run"
+    try:
+        rec = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    rec["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    if error is not None:
+        rec["error"] = " ".join(str(error).split())[:ERR_MAX] or "ошибка без текста"
+    out = d / f"{pid}.{'failed' if error is not None else 'done'}"
+    tmp = d / f".{pid}.tmp"
+    tmp.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.chmod(0o600)
+    tmp.rename(out)
+    f.unlink(missing_ok=True)
 
 
 # ---------- MCP по stdio ----------
@@ -245,16 +272,25 @@ def handle(server: dict, msg: dict) -> dict | None:
         tool = next((t for t in server["tools"] if t["name"] == p.get("name")), None)
         if not tool:
             return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "нет такого инструмента"}}
+        _taken.v = None
         try:
             text, err = _text(tool["fn"](p.get("arguments") or {})), False
         except ToolError as e:
             text, err = str(e), True
         except (ValueError, TypeError, KeyError) as e:
             text, err = f"неверные параметры или неожиданный ответ сервиса: {e}", True
+        except BaseException as e:                       # неожиданная ошибка: итог черновика — «не удалось»
+            if (t := getattr(_taken, "v", None)) is not None:
+                _taken.v = None
+                settle(*t, error=f"{type(e).__name__}")
+            raise
         try:
             keys = server.get("keys", list)()
         except ToolError:
             keys = []
+        if (t := getattr(_taken, "v", None)) is not None:   # подтверждённый черновик: .done или .failed (Н2)
+            _taken.v = None
+            settle(*t, error=hide(text, *keys) if err else None)
         return ok({"content": [{"type": "text", "text": hide(text, *keys)}], "isError": err})
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"метод не поддерживается: {method}"}}
 

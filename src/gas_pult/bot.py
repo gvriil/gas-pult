@@ -20,6 +20,7 @@ from __future__ import annotations
 import fcntl  # noqa: F401 — bot.fcntl: в botparts/windows.py, имя живо
 import hashlib  # noqa: F401 — bot.hashlib: отпечаток меню в botparts/monitor.py, имя живо
 import html  # noqa: F401 — bot.html: в botparts/screens.py, имя живо
+import http.client
 import json  # noqa: F401 — bot.json: в botparts/windows.py, имя живо
 import os
 import re
@@ -42,6 +43,7 @@ from gas_pult import (
     brief,
     chainfuse,  # noqa: F401 — bot.chainfuse: монитор в botparts/monitor.py, имя живо
     chatlog,
+    codex_approve,
     country,  # noqa: F401 — bot.country: в botparts/windows.py и botparts/screens.py, имя живо
     ctxsnap,  # noqa: F401 — bot.ctxsnap: монитор в botparts/monitor.py, имя живо
     deliveries,
@@ -72,6 +74,7 @@ from gas_pult import (
     selftest,  # noqa: F401 — bot.selftest: монитор в botparts/monitor.py, имя живо
     setup,
     space_budget,  # noqa: F401 — bot.space_budget: в botparts/screens.py, имя живо
+    spaceinbox,
     spaces,  # noqa: F401 — bot.spaces: Telegram в botparts/telegram.py, имя живо
     speech,  # noqa: F401 — bot.speech: озвучка в botparts/voice.py, имя живо
     store,  # noqa: F401 — bot.store: в botparts/screens.py, имя живо
@@ -324,12 +327,21 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         if kind in ("run", "runok"):        # ▶️ Выполнить (runok — после подтверждения опасной)
             return self.cmds.run(arg, kind == "runok", send, kb, send_file=lambda name, data: self.api(
                 "sendDocument", chat_id=chat, caption="Весь вывод команды", files={"document": (name, data)}))
-        if kind == "key":                   # кнопки 1/2/3/↑/↓/⏎/Esc под экраном диалога
-            wid, _, key = arg.partition("|")
-            if key not in {k for _, k in KEYS}:
+        if kind == "key":                   # Кнопки под экраном диалога или запросом Codex.
+            wid, _, choice = arg.partition("|")
+            key, _, signature = choice.partition("|")
+            if key not in {k for _, k in KEYS} | {"y", "p"}:
                 return
-            if not self.tmux.window(wid):
+            if not (w := self.tmux.window(wid)):
                 return send("Этого окна уже нет.")
+            if signature or key in ("y", "p"):
+                with self.hold(wid):
+                    scr = "\n".join(self.tmux.screen(wid)) if harness.of(w).name == "codex" else ""
+                    ask = codex_approve.parse(scr)
+                    if (not ask or (signature and signature != ask["signature"])
+                            or ("esc" if key == "Escape" else key) not in ask["answers"]):
+                        return send("Этот запрос уже изменился. Откройте свежий запрос Codex.")
+                    return self.tmux.keys(wid, key)
             self.product_pick(q["from"]["id"], wid, n=key if key.isdigit() else "", key="" if key.isdigit() else key)
             return self.tmux.keys(wid, key)
         if kind == "tk":                                   # задачи владельца: tk:done:<id> / tk:undo:<id>
@@ -497,7 +509,10 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
             dflt = "photo.jpg" if m.get("photo") else "file" if m.get("document") else "video.mp4"
             path = self.api.download(f["file_id"], self.cfg.data / "inbox", f.get("file_name") or dflt)
             # проект с папкой на Google Диске — файл туда (<проект>/Входящие, #217); нет — остаётся в inbox
-            path = drive_inbox.place(path, folder=None if w.get("space") else self.cfg.drive_folder(w.get("path", "")))
+            if w.get("space"):      # пространство клиента — своя папка входящих (T072 п.7); нет её — прежний inbox
+                path = spaceinbox.place(path, slug=w["space"], chat=w.get("id")) or path
+            else:
+                path = drive_inbox.place(path, folder=self.cfg.drive_folder(w.get("path", "")))
             t = uploads.mark_bare(f"{t or uploads.DEFAULT}\n\nФайл из Telegram: {path}")   # без подписи — пометка
         if not t:
             return send("Пришли текст, голосовое или файл.")
@@ -566,8 +581,24 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         return uid in self.cfg.owners or public(u) or bool(self.people.role(uid) and self.country_update(u)) or \
             tester_start(u, self.people)
 
+    START_RETRIES = (2, 5, 10, 20, 30)   # с: сеть до Telegram при запуске; дальше — упасть, systemd перезапустит
+
+    def get_me(self) -> dict:
+        """getMe при запуске — с повторами на сбой сети. 08.12 разовый «Connection reset by peer» ронял бот при каждой
+        выкладке, и владельцу уходило «служба упала». Ошибка Telegram (неверный токен) — без повторов."""
+        for wait in (*self.START_RETRIES, None):
+            try:
+                return self.api("getMe")
+            # сеть (URLError, обрыв, таймаут) и обрыв посреди ответа (IncompleteRead, обрезанный JSON) — повтор
+            except (OSError, http.client.HTTPException, ValueError) as e:
+                if wait is None:
+                    raise
+                print(f"gas-pult: Telegram недоступен при запуске ({e}) — повтор через {wait} с", flush=True)
+                time.sleep(wait)
+        raise AssertionError("недостижимо")
+
     def run(self):
-        me = self.api("getMe")
+        me = self.get_me()
         print(f"gas-pult: @{me['username']} · сессия tmux «{self.cfg.session}» · владельцев: {len(self.cfg.owners)}",
               flush=True)
         st = self.setup_status()

@@ -64,7 +64,7 @@ def test_monitor_respects_levels(tmp_path, monkeypatch):
     p.api = type("A", (), {"redact": staticmethod(str)})()
     delivered, dialogs = [], []
     p.deliver = lambda w, text: delivered.append(w["id"])
-    p.show_dialog = lambda w, scr, shown: dialogs.append(w["id"])
+    p.show_dialog = lambda w, scr, shown, ask=None: dialogs.append(w["id"])   # 08.12: + разбор вопроса Codex
     p.home_of = lambda w: None
     p.fallback = type("F", (), {"seen": lambda *a: None, "pending": {}})()
     p.changes = type("C", (), {"look": lambda *a: None})()

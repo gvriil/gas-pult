@@ -1,0 +1,50 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.26
+     ▀▀▀▀▀▀       user@example.com (Google AI Pro)
+    ▀▀▀▀▀▀▀▀      Gemini 4 Hydrogen (Low)
+   ▄▀▀    ▀▀▄     ~/work/proj
+  ▄▀▀      ▀▀▄
+
+────────────────────────────────────────────────────────────
+> Fix the bug in calc.py (do not edit the tests), then run python3 -m unittest -q and reply with one short sentence.
+
+● Explored 1 file (calc.py)
+● Ran (python3 -m unittest -q) failed
+● Edited 1 file (calc.py)
+● Ran (python3 -m unittest -q) (ctrl+o to expand)
+
+Command
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+Requesting permission for:
+   python3 -m unittest -q
+
+Run this command?
+> 1. Yes, run command
+  2. Yes, and always allow in this conversation for commands that start with 'python3 -m unittest -q'
+  3. Yes, and always allow for commands that start with 'python3 -m unittest -q' (Persist to settings.json)
+  4. No, cancel
+
+  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command
+esc to cancel                                                                                                                            Gemini 4 Hydrogen · low
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

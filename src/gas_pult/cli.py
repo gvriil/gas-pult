@@ -973,6 +973,20 @@ def cmd_connectors(a):
     print(head if acts else "переходов нет")
     for x in acts:
         print("  " + x)
+    if not a.dry_run:                                   # проверка работой (T072 п.8): журналы вызовов, запасной путь
+        from gas_pult import connhealth, drive_inbox
+
+        try:
+            cfg = config.load()
+            root = drive_inbox.drive_root(cfg.drive_root)
+        except config.ConfigError:
+            root = None
+        res = connhealth.run_all(connhealth.Health(config.data_dir()),
+                                 [c for c in items if not connwatch.excluded(c, pats)],
+                                 fallbacks={"gdrive": connhealth.drive_fallback(root)})
+        print("проверка работой:" if res else "проверка работой: вызовов для оценки нет")
+        for x in res:
+            print("  " + x)
 
 
 def main(argv: list[str] | None = None):

@@ -85,6 +85,12 @@
 - Окружение тестов и очередь слияния — `~/.local/share/gas-pult-dev` (не `~/.cache`: чистка диска 17.11 удалила).
 
 ## Журнал
+- 2026-12-08 (разрешения Codex) — в `feature/codex-approvals` запуск с `on-request` и `workspace-write`.
+  Для личных окон владельца однозначные запросы из списка разрешённых действий подтверждаются один раз, с записью
+  в чат панели. Остальные распознанные запросы приходят карточкой в Telegram. Кнопки привязаны к запросу.
+  Целевые тесты `test_codex_approve`, `test_codex_watch`, `test_codex`, `test_harness`: 210 пройдено.
+  Написал Codex (gpt-6.2-sol); ревью штаба: `npm install <пакет>` — только с «да» владельца, `/dev/null` —
+  безопасная «корзина». Флаги запуска проверены вживую (новый запуск и `resume`).
 - 2026-11-30 (разбор готовности пилота) — на `main` `3a94c68` целевой прогон `test_confirm_code`, `test_confirm_only_panel`,
   `test_delivery_recheck`, `test_usage`, `test_spend`, `test_focus_browser`: 70 пройдено. Рабочая панель через локальный
   Caddy вернула HTTP 200 на главной и в гостевом демо без входа. В [CI этого коммита](https://github.com/gvriil/gas-pult/actions/runs/46519689160)

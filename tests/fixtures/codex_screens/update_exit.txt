@@ -1,0 +1,4 @@
+Updating Codex via `npm install -g @openai/codex`...
+заглушка npm: ничего не устанавливаю
+Error: `npm install -g @openai/codex` failed with status exit status: 1
+u@host:~/projects/shop$

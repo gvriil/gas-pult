@@ -51,7 +51,7 @@ export async function publicView() {
   catch (e) { page.innerHTML = `<div class="mt-gone">${ic("lock")}<h2 class="serif">Ссылка не действует</h2><p>${esc(e.message)}</p></div>`; return; }
   document.getElementById("focusEnd")?.remove();
   document.title = v.title + " — протокол";
-  page.innerHTML = `<div class="mt-wrap"><header class="mt-brand"><img src="/brand/ladeya-mark-small.svg" alt="" width="18" height="24"><span>Протокол встречи</span>${v.exp ? `<small>ссылка действует до ${esc(day(v.exp))}</small>` : ""}</header>${body(v)}</div>`;
+  page.innerHTML = `<div class="mt-wrap"><header class="mt-brand"><span class="mt-mark" aria-hidden="true"></span><span>Протокол встречи</span>${v.exp ? `<small>ссылка действует до ${esc(day(v.exp))}</small>` : ""}</header>${body(v)}</div>`;
   wire(page, v);
 }
 
@@ -169,9 +169,9 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .mt-card-bg .mt-tools, .mt-card-bg .note { margin-left: 16px; margin-right: 16px; }
   body.mt-public-on { overflow: hidden; } .mt-page { position: fixed; inset: 0; z-index: 60; overflow: auto; background: var(--bg-canvas); color: var(--text-primary); }
   .mt-wrap { max-width: 760px; margin: 0 auto; padding: 16px 16px 48px; }
-  .mt-brand { display: flex; gap: 10px; align-items: center; color: var(--text-secondary); font-weight: 600; flex-wrap: wrap; } .mt-brand img { height: 32px; width: auto; }
+  .mt-brand { display: flex; gap: 10px; align-items: center; color: var(--text-secondary); font-weight: 600; flex-wrap: wrap; } .mt-brand .mt-mark { flex: none; width: 32px; height: 31px; background: url(/brand/lagoda-mark-compact.svg) center / contain no-repeat; }
   .mt-brand small { margin-left: auto; font-weight: 400; color: var(--text-muted); }
   .mt-gone { text-align: center; padding: 64px 16px; color: var(--text-secondary); } .mt-page > .result { margin: 32px 16px; }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mt-brand img { filter: invert(1); } }
-  :root[data-theme="dark"] .mt-brand img { filter: invert(1); }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .mt-brand .mt-mark { background-image: url(/brand/lagoda-mark-compact-dark.svg?v=negative); } }
+  :root[data-theme="dark"] .mt-brand .mt-mark { background-image: url(/brand/lagoda-mark-compact-dark.svg?v=negative); }   /* тёмная тема: без подложки, чёрное — белым */
 </style>`);

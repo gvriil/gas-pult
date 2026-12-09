@@ -1,4 +1,4 @@
-// Фирменный вид «Ладэи» (штаб 25.11, шаг 2). Фон: 13 струн знака-арфы (26.11; было — пять монолитов) — едва заметно (3–5 % контраста к фону), только там,
+// Фирменный вид «Лагоды» (штаб 25.11, шаг 2). Фон: 13 струн знака-арфы (26.11; было — пять монолитов) — едва заметно (3–5 % контраста к фону), только там,
 // где нет текста для чтения: главная (список) и «Новый чат». В ленте сообщений фона нет. Красная струна один раз за
 // загрузку «встаёт на место» (transform, 2,4 с), дальше слой неподвижен — без нагрузки; prefers-reduced-motion — сразу
 // на месте. Слой — первый ребёнок body (z-index −1: над фоном body, под содержимым).
@@ -23,12 +23,12 @@ body.bb-on:not(.bb-done) .bb-bg .r { animation: bb-rise 2.4s cubic-bezier(.2,.7,
 body.lk-intro #home .card { animation: lk-in .22s cubic-bezier(.2,.7,.2,1) both; }
 body.lk-intro #home .card:nth-of-type(2) { animation-delay: 40ms; } body.lk-intro #home .card:nth-of-type(3) { animation-delay: 80ms; }
 body.lk-intro #home .card:nth-of-type(4) { animation-delay: 120ms; } body.lk-intro #home .card:nth-of-type(n+5) { animation-delay: 160ms; }
-/* «э» в «Ладэя» (любой падеж) — красная везде (владелец 25.11): мелкий текст на светлом — #C2361A (AA), знак-название
+/* «э» в «Лагода» (любой падеж) — красная везде (владелец 25.11): мелкий текст на светлом — #C2361A (AA), знак-название
    крупно — #E8421C, на тёмном — #FF5A2D. Обёртку ставит сервер (brand.paint_html) и paintText ниже — для нового текста */
 .e { color: #C2361A; }
 .brand-text .e, .lg-brand .e { -webkit-text-fill-color: #E8421C; color: #E8421C; }
 :root[data-theme="dark"] .e, :root[data-theme="dark"] .brand-text .e { -webkit-text-fill-color: #FF5A2D; color: #FF5A2D; }
-/* знак-название (владелец 26.11): «ЛАДЭЯ» с красной «Э» или «LADEYA» с красной зеркальной «E» — антиква, по языку
+/* знак-название (владелец 26.11): «ЛАГОДА» с красной «Э» или «LAGODA» с красной зеркальной «E» — антиква, по языку
    интерфейса; картинка (web/brand/wordmark-*.svg), текст — в aria-label */
 .wm { display: inline-block; vertical-align: -.14em; height: .9em; background: center / contain no-repeat; }
 .wm-ru { aspect-ratio: 411 / 95; background-image: url(/brand/wordmark-ru.svg); }
@@ -55,7 +55,7 @@ function sync() {
   }
 }
 
-// «э» в «Ладэя» — красная везде (владелец 25.11): любой текст страницы — словари, чат, тур, подсказки, демо — в любом
+// «э» в «Лагода» — красная везде (владелец 25.11): любой текст страницы — словари, чат, тур, подсказки, демо — в любом
 // падеже. Узел текста режем на месте (splitText): прежний узел остаётся первым ребёнком — ядро (setHTML) не считает
 // элемент изменённым и не перерисовывает. Поля ввода, скрипты, стили и уже обёрнутое не трогаем.
 const WORD = /(?<![А-Яа-яЁё])Лад(?=э(?:я|и|е|ю|ей)(?![А-Яа-яЁё]))/g;
@@ -76,17 +76,9 @@ function paintText(root) {
     }
   }
 }
-const WM = { ru: '<span class="wm wm-ru" role="img" aria-label="Ладэя"></span>',   // = brand.wordmark(): картинка-название
-  en: '<span class="wm wm-en" role="img" aria-label="Ladeya"></span>' };
-function markEn() {                                 // знак-название (26.11) — только в .brand-text, не в тексте
-  const en = LANG === "en";                          // боковая панель пишет название по-русски и в английском — знак по языку
-  for (const el of document.querySelectorAll(".brand-text")) {
-    const host = el.querySelector("button") || el, t = host.textContent.trim();
-    if (host.querySelector(".wm") || !(t === "Ladeya" || t === "Ладэя")) continue;
-    host.innerHTML = en || t === "Ladeya" ? WM.en : WM.ru;
-  }
-}
-const markWord = () => { markEn(); paintText(document.body); };   // всё — один раз при загрузке
+// Знак-название картинкой (wordmark-*.svg, .wm) пока не ставим (владелец 03.12: «логотип не трогай»): название — обычным
+// текстом шапки. Картинки и стили .wm остаются в репозитории — их включит отдельное решение (#570).
+const markWord = () => paintText(document.body);   // всё — один раз при загрузке
 
 export function init() {
   if (document.getElementById("bbStyle")) return sync();
@@ -98,7 +90,7 @@ export function init() {
       if (r.type === "characterData") queued.add(r.target);
       else for (const x of r.addedNodes) queued.add(x);
     }
-    if (first && queued.size) requestAnimationFrame(() => { const q = [...queued]; queued = new Set(); markEn(); q.forEach(paintText); });   // сначала знак-название: его текст не красим
+    if (first && queued.size) requestAnimationFrame(() => { const q = [...queued]; queued = new Set(); q.forEach(paintText); });
   }).observe(document.body, { subtree: true, childList: true, characterData: true });
   if (!document.querySelector("#home .card")) {     // карточек ещё нет — появятся с движением; уже нарисованы — не дёргаем
     document.body.classList.add("lk-intro"); setTimeout(() => document.body.classList.remove("lk-intro"), 1500);

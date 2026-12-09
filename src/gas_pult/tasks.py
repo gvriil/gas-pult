@@ -113,11 +113,15 @@ def overdue(t: dict, today: str | None = None) -> bool:
 
 
 def quadrant(t: dict, today: str | None = None) -> int:
-    """1–4 по срочности и важности; срок прошёл — срочно; не оценено — 0."""
+    """1–4 по срочности и важности; срок прошёл — срочно; не оценено — 0.
+
+    Важность не указана — тоже 0 («не разобрано»), а не 3/4 «не важно» (пилот, Н5): срочное поручение без оценки
+    важности не уходит в «делегировать» само; владелец оценит его сам.
+    """
     u, i = t.get("urgent"), t.get("important")
     if overdue(t, today):
         u = True
-    if u is None and i is None:
+    if i is None:
         return 0
     return {(True, True): 1, (False, True): 2, (True, False): 3, (False, False): 4}[(bool(u), bool(i))]
 
@@ -192,12 +196,20 @@ class Tasks:
             return '"empty"'
 
     def open_count(self) -> dict:
-        items = self._load()
-        live = [x for x in items if x.get("status") != "done"]
-        return {"open": len(live), "waiting": sum(x.get("status") == "waiting" for x in live),
-                "q1": sum(quadrant(x) == 1 for x in live),
-                "doing": sum(x.get("status") == "doing" for x in live),   # «в работе» — сводка в полосе (17.11)
-                "urgent": sum(group(x) == "urgent" for x in live)}       # счётчик на кнопке «Задачи» в шапке (21.11)
+        """Счётчики открытых задач. Одно правило «срочно» (пилот, Н5): ``urgent`` — группа «Срочно» списка
+        (срок прошёл, отмечено срочным или ждёт вас); ``waiting`` («ждут вас») — всегда часть ``urgent``.
+        ``command`` — те же числа только для задач «Выполнить команду»: шторка без режима разработчика их не
+        показывает, и панель вычитает их, чтобы шапка, навигация и шторка показывали одно число."""
+        live = [x for x in self._load() if x.get("status") != "done"]
+
+        def nums(xs):
+            return {"open": len(xs), "waiting": sum(x.get("status") == "waiting" for x in xs),
+                    "doing": sum(x.get("status") == "doing" for x in xs),   # «в работе» — сводка в полосе (17.11)
+                    "urgent": sum(group(x) == "urgent" for x in xs)}       # шапка, навигация, шторка (21.11, Н5)
+        n = nums(live)
+        return {"open": n["open"], "waiting": n["waiting"], "q1": sum(quadrant(x) == 1 for x in live),
+                "doing": n["doing"], "urgent": n["urgent"],
+                "command": nums([x for x in live if x.get("kind") == "command"])}
 
     def add(self, d: dict, by: str = "owner") -> dict:
         if d.get("q"):

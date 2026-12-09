@@ -55,7 +55,7 @@ def test_read_token_reads_but_cannot_write(server, monkeypatch):
     p, base, *_ = server
     sent = []
     monkeypatch.setattr(p, "send", lambda w, text, mid="": sent.append(text) or False)
-    monkeypatch.setattr(webapp.drafts, "pending", lambda slug, **kw: [])         # мосты коннекторов в тесте не нужны
+    monkeypatch.setattr(webapp.drafts, "listing", lambda slug, **kw: {"drafts": []})   # без мостов коннекторов
     t = issue(base, p.auth.issue(1))["token"]
     code, d = v1(base, "sessions", t)
     assert code == 200 and [s["id"] for s in d["sessions"]] == ["@1"]
@@ -130,7 +130,7 @@ def test_space_token_is_limited_to_its_space(server, monkeypatch):
     p.people.accept(SPACE_UID)
     p.people.set_country(SPACE_UID, chosen="NL")
     seen = []
-    monkeypatch.setattr(webapp.drafts, "pending", lambda slug, **kw: seen.append(slug) or [])
+    monkeypatch.setattr(webapp.drafts, "listing", lambda slug, **kw: seen.append(slug) or {"drafts": []})
     mine = p.auth.issue(SPACE_UID)
     d = issue(base, mine)
     assert call(base, "/api/apitokens", tok=p.auth.issue(1))[1]["tokens"] == []      # у владельца — свои, не чужие
