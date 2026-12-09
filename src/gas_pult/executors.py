@@ -171,6 +171,9 @@ def _models(p: dict, state: dict, names: list[str]) -> list[dict]:
     if p["id"] == "claude":
         return [{"id": m, "name": m, "role": ""} for m in names]
     main, fast = models.models_of(p, state)
+    if p["id"] == "openrouter":
+        return [{"id": m, "name": m, "role": "main" if m == main else "fast" if m == fast else ""}
+                for m in dict.fromkeys((main, fast, *models.OPENROUTER_APPROVED))]
     out = [{"id": "opus", "name": main, "role": "main"}] if main else []
     if fast and fast != main:
         out.append({"id": "haiku", "name": fast, "role": "fast"})

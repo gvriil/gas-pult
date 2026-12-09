@@ -19,6 +19,7 @@ const aliasOf = (name, list) => { const n = String(name || "").toLowerCase(); if
 // [{alias, name, sub}] — модели поставщика чата
 function models(profile) {
   const p = profileOf(profile || "claude");
+  if (p?.id === "openrouter") return (p.approved_models || []).map((id) => ({ alias: id, name: id, sub: "" }));
   if (p && p.needs_key) return [[p.main || p.default_main, "основная", "opus"], [p.fast || p.default_fast, "быстрая — рутина и субагенты", "haiku"]]
     .map(([name, sub, alias]) => ({ alias, name, sub }));
   return (meta.models || []).map((m) => ({ alias: m, name: m, sub: SUB[m] || "" }));
@@ -49,8 +50,10 @@ export function open(s, full) {
   const list = models(profile);
   // Реальная модель чата (строка статуса) — первой; сохранённая для перезапуска (window_models) — если реальной нет.
   // Расходятся — одна строка и выбор (владелец 20.11, вариант A: «Ничего не меняется без решения человека»).
-  const live = s ? aliasOf(s.model, list) : "", saved = s?.model_own || "";
+  const live = s ? aliasOf(s.model, list) : "", stored = s?.model_own || "";
+  const saved = profile === "openrouter" && !list.some((m) => m.alias === stored) ? "" : stored;
   let sel = (s ? live || saved : DRAFT?.model) || list[0]?.alias || "";
+  if (profile === "openrouter" && !list.some((m) => m.alias === sel)) sel = list[0]?.alias || "";
   const nm = (a) => { const n = list.find((m) => m.alias === a)?.name || a; return n.charAt(0).toUpperCase() + n.slice(1); };
   const differ = !!(live && saved && live !== saved);
   const cur = { model: sel, effort: (s ? s.effort : DRAFT?.effort) || "" };

@@ -279,7 +279,9 @@ class SessionsPart:
     def keep_model(self, w: dict, name: str) -> dict:
         """Окно выбора: реальная модель чата (строка статуса) расходится с сохранённой — «Оставить» запоминает
         реальную для следующего перезапуска (``window_models``), окно не перезапускается (вариант A, владелец 20.11)."""
-        if name not in self.cfg.models:
+        profile = w.get("profile") or w.get("mark") or "claude"
+        models.check_model(profile, name)
+        if profile != "openrouter" and name not in self.cfg.models:
             raise ValueError("такой модели нет в настройках (models)")
         st = self.pult.state()
         self.pult.set_state(window_models={**(st.get("window_models") or {}), w["id"]: name})
@@ -289,7 +291,9 @@ class SessionsPart:
         """Модель — только для этого чата (задача 37): окно перезапускается с ``--model`` у того же поставщика, разговор
         продолжается. ``/model`` Claude Code не шлём: он сохраняет выбор в общие настройки (``~/.claude/settings.json``)
         — модель менялась во всех сессиях. Модель по умолчанию для новых — отдельно: ``default_model``."""
-        if name not in self.cfg.models:
+        profile = w.get("profile") or w.get("mark") or "claude"
+        models.check_model(profile, name)
+        if profile != "openrouter" and name not in self.cfg.models:
             raise ValueError("такой модели нет в настройках (models)")
         if w.get("space"):
             raise ValueError("в сессии пространства модель задаёт его профиль")
@@ -587,6 +591,7 @@ class SessionsPart:
         self.need_claude()
         home = self.pult.claude_dir(person) if person is not None else None
         st = self.pult.state()
+        models.check_model(profile, model)
         cmd = models.command(self.cfg.claude, profile, st, home=home, path=path)
         if model:
             cmd += f" --model {shlex.quote(model)}"
@@ -722,7 +727,7 @@ class SessionsPart:
         cmd = models.command(self.cfg.claude, profile, st, home=self.pult.home_of(w), path=w["path"])  # нет ключа
         cmd += repos.flags(st, w["path"])                                    # подключённые репозитории (задача 43)
         cmd += chatmcp.flags(chatmcp.get(self.CHAT_MCP, w.get("sid") or ""))   # выключенные интеграции чата
-        if own := (st.get("window_models") or {}).get(wid):                  # модель этого чата — та же
+        if own := models.safe_model(profile, (st.get("window_models") or {}).get(wid, "")):
             cmd += f" --model {shlex.quote(own)}"
         if effort_ok(profile, own):
             cmd += effort_flag((st.get("window_efforts") or {}).get(wid))   # и усилие
@@ -790,14 +795,15 @@ class SessionsPart:
         path = path or w["path"]
         home = self.pult.home_of(w)                    # папка того, кто открыл окно, а не того, кто нажал
         st = self.pult.state()
-        cmd = models.command(self.cfg.claude, profile, st, home=home, path=path)   # нет ключа — ошибка до закрытия
+        models.check_model(profile, model or "")
         own = dict(st.get("window_models") or {})
         efforts = dict(st.get("window_efforts") or {})
         same = profile == (w.get("profile") or w.get("mark") or "claude")
         if effort is None:                              # усилие этого чата — прежнее (у того же поставщика)
             effort = efforts.get(w["id"], "") if same else ""
         if model is None:                               # смена поставщика: модель этого чата — его по умолчанию;
-            model = own.get(w["id"], "") if same else ""   # тот же поставщик (перезапуск) — прежняя модель чата
+            model = models.safe_model(profile, own.get(w["id"], "")) if same else ""
+        cmd = models.command(self.cfg.claude, profile, st, home=home, path=path)   # нет ключа — до закрытия
         cmd += repos.flags(st, path)                     # подключённые репозитории — снова в сессии (задача 43)
         cmd += f" --model {shlex.quote(model)}" if model else ""
         if not effort_ok(profile, model):               # Haiku и чужие поставщики — без усилия, и не запоминаем

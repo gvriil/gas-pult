@@ -33,10 +33,10 @@ export function profileForm(p, connected) {
     ${p.key ? '<button class="btn danger" id="profDel">Удалить ключ</button>' : ""}
     <div id="profResult"></div>
     <div class="section">Модели</div>
-    <div class="field"><label for="profMain">Основная</label><input id="profMain" autocapitalize="off" spellcheck="false" value="${esc(p.main)}" placeholder="${esc(p.default_main || "пусто — по умолчанию поставщика")}">
+    <div class="field"><label for="profMain">Основная</label><input id="profMain" autocapitalize="off" spellcheck="false" ${p.id === "openrouter" ? "readonly" : ""} value="${esc(p.main)}" placeholder="${esc(p.default_main || "пусто — по умолчанию поставщика")}">
       <div class="hint">Для opus и sonnet. ${esc(p.hint || "")}</div>
       ${p.oauth ? `<button class="btn quiet sm" style="margin-top:8px" data-cat="profMain">${ic("grid", "s16")}Выбрать из каталога</button>` : ""}</div>
-    <div class="field"><label for="profFast">Быстрая</label><input id="profFast" autocapitalize="off" spellcheck="false" value="${esc(p.fast)}" placeholder="${esc(p.default_fast || "пусто — по умолчанию поставщика")}">
+    <div class="field"><label for="profFast">Быстрая</label><input id="profFast" autocapitalize="off" spellcheck="false" ${p.id === "openrouter" ? "readonly" : ""} value="${esc(p.fast)}" placeholder="${esc(p.default_fast || "пусто — по умолчанию поставщика")}">
       <div class="hint">Для haiku, фоновых задач и субагентов.</div>
       ${p.oauth ? `<button class="btn quiet sm" style="margin-top:8px" data-cat="profFast">${ic("grid", "s16")}Выбрать из каталога</button>` : ""}</div>
     <button class="btn quiet" id="profModels">Сохранить модели</button>
@@ -98,11 +98,11 @@ function oauthWire(p) {
     fetchLink().catch(() => {});                       // на случай «попробовать ещё раз»
   };
 }
-// Каталог моделей OpenRouter: поиск по названию и id; модели Anthropic — первыми (с ними Claude Code надёжен).
+// Каталог моделей OpenRouter: сервер возвращает только утверждённые ID.
 export function openCatalog(input) {
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.catalog");
   bg.innerHTML = `<div class="sheet picker" role="dialog"><h3>Модели OpenRouter</h3>
-    <div class="search"><input id="catQ" type="search" autocapitalize="off" spellcheck="false" placeholder="поиск: claude, glm, deepseek, gemini…"></div>
+    <div class="search"><input id="catQ" type="search" autocapitalize="off" spellcheck="false" placeholder="поиск: DeepSeek, MiniMax, Kimi…"></div>
     <div id="catList"><div class="empty">Загружаю каталог…</div></div><button class="cancel" data-close>Отмена</button></div>`;
   document.body.append(bg);
   let all = [];
@@ -110,9 +110,9 @@ export function openCatalog(input) {
   const draw = () => {
     const q = bg.querySelector("#catQ").value.trim().toLowerCase();
     const hits = all.filter((m) => !q || m.id.toLowerCase().includes(q) || m.name.toLowerCase().includes(q))
-      .sort((a, b) => (b.id.startsWith("anthropic/") - a.id.startsWith("anthropic/")) || a.name.localeCompare(b.name)).slice(0, 60);
+      .sort((a, b) => a.name.localeCompare(b.name)).slice(0, 60);
     bg.querySelector("#catList").innerHTML = hits.length ? hits.map((m) => `<button data-id="${esc(m.id)}">${ic("chip")}<span>${esc(m.name)}
-      <small><span class="mid">${esc(m.id)}</span>${fmt(m) ? " · " + esc(fmt(m)) : ""}${m.id.startsWith("anthropic/") ? " · надёжно с Claude Code" : ""}</small></span></button>`).join("")
+      <small><span class="mid">${esc(m.id)}</span>${fmt(m) ? " · " + esc(fmt(m)) : ""}</small></span></button>`).join("")
       : '<div class="empty">Ничего не нашлось</div>';
   };
   bg.addEventListener("click", (e) => {

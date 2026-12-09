@@ -79,21 +79,35 @@ RU_ONLY = frozenset({"RU"})
 GUIDE = "https://github.com/gvriil/gas-pult/blob/main/docs/RU-MODELS.md"
 URL = re.compile(r"^https?://[A-Za-z0-9.\-]+(?::\d{1,5})?(?:/[\w.~%/-]*)?$")
 
+# Only benchmarked, explicitly selected model slugs; no aliases, variants or automatic routing.
+OPENROUTER_FAST = "deepseek/deepseek-v4.1-flash"
+OPENROUTER_APPROVED = (OPENROUTER_FAST, "minimax/minimax-m3.1-flash", "moonshotai/kimi-k2.7-code")
+
+
+def check_model(profile: str, model: str) -> None:
+    if profile == "openrouter" and model and model not in OPENROUTER_APPROVED:
+        raise ValueError("Эта модель не разрешена для OpenRouter")
+
+
+def safe_model(profile: str, model: str) -> str:
+    """Ignore old saved OpenRouter choices, without changing any other profiles."""
+    if profile == "openrouter" and model not in OPENROUTER_APPROVED:
+        return ""
+    return model
+
+
 PROFILES = [
     {"id": "claude", "title": "Claude", "short": "Claude",
      "about": "Anthropic — как сейчас: подписка или ключ сервера. Работают коннекторы claude.ai",
      "regions": ANTHROPIC, "blocked": NOT_FOR_ANTHROPIC},
     {"id": "openrouter", "title": "OpenRouter", "short": "OpenRouter", "key": "openrouter",
      "base_url": "https://openrouter.ai/api",
-     "main": "anthropic/claude-sonnet-5.5", "fast": "anthropic/claude-haiku-5.5",
+     "main": OPENROUTER_FAST, "fast": OPENROUTER_FAST,
      "key_url": "https://openrouter.ai/settings/keys", "billing_url": "https://openrouter.ai/settings/credits",
      "oauth": True,                              # вход в одно касание (openrouter.py)
-     "about": "Один ключ — сотни моделей, оплата по факту. По умолчанию — Claude Sonnet и Haiku через OpenRouter",
-     "hint": "id модели из каталога openrouter.ai/models. Надёжно работают только модели Anthropic — "
-             "с другими Claude Code может ошибаться",
-     "env": {"CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY": "1"},
-     # своего списка стран у OpenRouter нет: по умолчанию — модели Anthropic, значит, список Anthropic (у OpenAI и
-     # Gemini списки шире — для их моделей через OpenRouter список Anthropic строже, а не мягче)
+     "about": "Только утверждённые модели, оплата по факту. По умолчанию — DeepSeek Flash",
+     "hint": "Только модели из утверждённого списка OpenRouter.",
+     # Существующая консервативная политика доступности по странам не меняется.
      "regions": ANTHROPIC, "blocked": NOT_FOR_ANTHROPIC},
     {"id": "zai", "title": "GLM (Z.ai)", "short": "GLM", "key": "zai",
      "base_url": "https://api.z.ai/api/anthropic", "main": "glm-5.3[1m]", "fast": "glm-5.3-flash[1m]",
@@ -331,6 +345,8 @@ def models_of(p: dict, state: dict) -> tuple[str, str]:
     """Основная и быстрая модель профиля: ваш выбор из панели или значение по умолчанию."""
     own = (state.get("model_profiles") or {}).get(p["id"]) or {}
     main, fast = own.get("main") or p.get("main", ""), own.get("fast") or p.get("fast", "")
+    if p["id"] == "openrouter":
+        return safe_model(p["id"], main) or p["main"], safe_model(p["id"], fast) or p["fast"]
     if not p.get("long_context"):                # «[1m]» — режим 1M контекста Claude Code; кто его не знает — без него
         main, fast = main.removesuffix("[1m]"), fast.removesuffix("[1m]")
     return main, fast
@@ -388,6 +404,9 @@ def command(base: str, profile: str, state: dict, home: Path | None = None, path
         raise ValueError(f"нет ключа {p['title']} — добавьте его в «Подключения» → «Модели»")
     f = profiles_dir() / f"{profile}.json"
     settings, extra = {"env": env_of(p, key, state)}, ""
+    if profile == "openrouter":
+        settings["availableModels"] = list(OPENROUTER_APPROVED)
+        settings["fallbackModel"] = []
     if base_mcp.learns_on_data(settings["env"]):
         settings["hooks"] = google_guard.hooks()
         extra = google_guard.flags(profile, home, path)
@@ -421,6 +440,8 @@ def public(state: dict, countries=None) -> list[dict]:
                       "not_ready": "" if has_gateway(p["id"], state) else no_gateway(p),
                       # у поставщика кончились деньги (balance.py): час не предлагаем; куда идти пополнить
                       "no_balance": p["id"] in balance.marked(state), "billing_url": p.get("billing_url", "")})
+        if p["id"] == "openrouter":
+            out[-1]["approved_models"] = list(OPENROUTER_APPROVED)
         out[-1] |= gaps_of(p)                    # что работает у поставщика (задача 38) — поля добавлены
         if countries is not None:
             ok = allowed(p["id"], countries)
@@ -436,6 +457,8 @@ def set_models(state: dict, profile: str, main: str, fast: str, base_url: str | 
     for m in (main, fast):
         if m and not MODEL.match(m):
             raise ValueError(f"странное имя модели: {m[:40]}")
+    for name in (main, fast):
+        check_model(profile, name.strip())
     allp = dict(state.get("model_profiles") or {})
     old = allp.get(profile) or {}
     rec = {"main": main.strip(), "fast": fast.strip()}

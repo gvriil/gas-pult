@@ -38,11 +38,14 @@ def test_profile_settings_file_has_key_and_models(cfgdir):
 
 def test_own_models_override_defaults_and_empty_means_provider_default(cfgdir):
     providers.save_key("openrouter", "sk-or-v1-0123456789abcdef")
-    st = {"model_profiles": models.set_models({}, "openrouter", "openrouter/auto", "")}
+    st = {"model_profiles": models.set_models({}, "openrouter", "minimax/minimax-m3.1-flash", "")}
     models.command("claude", "openrouter", st)
     env = json.loads((cfgdir / "profiles" / "openrouter.json").read_text())["env"]
-    assert env["ANTHROPIC_MODEL"] == "openrouter/auto"
-    assert env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == "anthropic/claude-haiku-5.5"   # быстрая пустая — по умолчанию
+    assert env["ANTHROPIC_MODEL"] == "minimax/minimax-m3.1-flash"
+    settings = json.loads((cfgdir / "profiles" / "openrouter.json").read_text())
+    assert settings["availableModels"] == list(models.OPENROUTER_APPROVED)
+    assert settings["fallbackModel"] == []
+    assert env["ANTHROPIC_DEFAULT_HAIKU_MODEL"] == models.OPENROUTER_FAST   # быстрая пустая — безопасное значение
     assert env["ANTHROPIC_BASE_URL"] == "https://openrouter.ai/api"
 
 def test_set_models_validates(cfgdir):
@@ -76,8 +79,8 @@ def test_full_role_mapping_for_third_party(cfgdir):
 
 
 def test_long_context_suffix_only_where_supported(cfgdir):
-    st = {"model_profiles": models.set_models({}, "openrouter", "anthropic/claude-opus-5.5[1m]", "")}
-    assert models.models_of(models.BY_ID["openrouter"], st)[0] == "anthropic/claude-opus-5.5"
+    st = {"model_profiles": {"openrouter": {"main": "anthropic/claude-opus-5.5[1m]", "fast": "openrouter/auto"}}}
+    assert models.models_of(models.BY_ID["openrouter"], st) == (models.OPENROUTER_FAST,) * 2
     assert models.models_of(models.BY_ID["deepseek"], {})[0] == "deepseek-v4-pro[1m]"
 
 
@@ -138,7 +141,7 @@ def test_keys_never_leak_to_api_state_or_argv(cfgdir, monkeypatch, tmp_path):
     panel.people.set_country(1, chosen="NL")   # и страна выбрана
     monkeypatch.setattr(panel.tmux, "windows", lambda: [])
     cmd = models.command("claude", "openrouter", panel.pult.state())
-    panel.set_models("openrouter", "anthropic/claude-sonnet-5.5", "")
+    panel.set_models("openrouter", models.OPENROUTER_FAST, "")
     srv = ThreadingHTTPServer(("127.0.0.1", 0), webapp.handler(panel))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     token, base = panel.auth.issue(1), f"http://127.0.0.1:{srv.server_address[1]}"
@@ -159,3 +162,15 @@ def test_overlay_flag_only_for_fcc(tmp_path):
     assert "--append-system-prompt" in models.overlay_flag("fcc", f)
     assert models.overlay_flag("deepseek", f) == ""
     assert models.overlay_flag("fcc", tmp_path / "нет.md") == ""
+
+
+@pytest.mark.parametrize("name", ["anthropic/claude-opus-5.5", "openai/gpt-6", "openrouter/auto",
+                                  "deepseek/deepseek-v4.1-flash:free", "moonshotai/kimi-k3.1-pro"])
+def test_openrouter_rejects_unapproved_overrides(name):
+    for main, fast in ((name, ""), ("", name)):
+        with pytest.raises(ValueError, match="не разрешена"):
+            models.set_models({}, "openrouter", main, fast)
+    with pytest.raises(ValueError, match="не разрешена"):
+        models.check_model("openrouter", name)
+    assert models.safe_model("openrouter", name) == ""
+    assert models.safe_model("codex", name) == name

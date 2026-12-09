@@ -755,7 +755,7 @@ function demoApi(path, body) {
     const P = [
       closed ? it("provider", "claude", "Claude (подписка)", "limit_exhausted", "sub_closed", { source: "journal", action: a("pay", { url: "https://claude.ai/settings/billing" }), extra: { executor: "claude" } })
         : it("provider", "claude", "Claude (подписка)", "available", "logged_in", { source: "login", models: ["opus", "sonnet", "haiku"].map((m) => ({ id: m, name: m, role: "" })), extra: { executor: "claude" } }),
-      or ? it("provider", "openrouter", "OpenRouter", "available", "selftest_ok", { source: "selftest", ago: 5 * 3600, vars: { when: "сегодня 07:12" }, models: two("anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5"), extra: { key: true } })
+      or ? it("provider", "openrouter", "OpenRouter", "available", "selftest_ok", { source: "selftest", ago: 5 * 3600, vars: { when: "сегодня 07:12" }, models: two("deepseek/deepseek-v4.1-flash", "minimax/minimax-m3.1-flash"), extra: { key: true } })
         : it("provider", "openrouter", "OpenRouter", "not_connected", "no_key", { source: "key", action: a("key", { target: "openrouter", url: "https://openrouter.ai/settings/keys" }), extra: { key: false } }),
       it("provider", "zai", "GLM (Z.ai)", "available", "selftest_ok", { source: "selftest", ago: 5 * 3600, vars: { when: "сегодня 07:12" }, models: two("glm-5.3[1m]", "glm-5.3-flash[1m]"), extra: { key: true } }),
       it("provider", "deepseek", "DeepSeek", "limit_exhausted", "no_balance", { source: "balance", ago: 1200, action: a("topup", { url: "https://platform.deepseek.com/top_up", target: "deepseek" }), models: two("deepseek-v4-pro[1m]", "deepseek-flash"), extra: { key: true } }),
@@ -788,11 +788,9 @@ function demoApi(path, body) {
   R["/api/openrouter/start"] = { url: "https://openrouter.ai/auth?demo" };
   R["/api/openrouter/info"] = { key: true, label: "gas-pult", usage: 4.27, usage_monthly: 1.9, limit: 20, limit_remaining: 15.73, is_free_tier: false };
   R["/api/openrouter/models"] = { models: [
-    { id: "anthropic/claude-opus-5.5", name: "Anthropic: Claude Opus 5.5", ctx: 1000000, in: 5, out: 25 },
-    { id: "anthropic/claude-sonnet-5.5", name: "Anthropic: Claude Sonnet 5.5", ctx: 1000000, in: 3, out: 15 },
-    { id: "z-ai/glm-5.3-flash", name: "Z.ai: GLM 5.3 Flash", ctx: 200000, in: 0.1, out: 0.4 },
-    { id: "deepseek/deepseek-v4.1-flash", name: "DeepSeek: V4.1 Flash", ctx: 786432, in: 0.07, out: 0.28 },
-    { id: "openrouter/auto", name: "Auto Router", ctx: 2000000, in: null, out: null }] };
+    { id: "deepseek/deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", ctx: 786432, in: 0.12, out: 0.48 },
+    { id: "minimax/minimax-m3.1-flash", name: "MiniMax M3.1 Flash", in: 0.075, out: 0.30 },
+    { id: "moonshotai/kimi-k2.7-code", name: "Kimi K2.7 Code", in: 0.63, out: 3.50 }] };
   if (params.has("upd")) { R["/api/meta"].build = "demo-1"; R["/api/sessions"].build = "demo-2"; }   // ?upd — вышла новая версия
   if (params.has("tester") || params.has("slink")) {   // ?tester — тестировщик демо-пространства; ?slink — вход по ссылке на него (GAS-38)
     R["/api/meta"].space = { slug: "demo", title: "Демо для бухгалтерии", ready: true }; R["/api/meta"].role = "member"; R["/api/meta"].projects = [];
