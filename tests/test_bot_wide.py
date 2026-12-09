@@ -665,9 +665,12 @@ def test_get_me_retries_broken_body(p, monkeypatch):
 
 
 def test_get_me_gives_up_after_retries_and_skips_telegram_errors(p, monkeypatch):
+    import threading
     import urllib.error
-    waits = []
-    monkeypatch.setattr(bot.time, "sleep", waits.append)
+    # 09.12: time.sleep общий на всю программу — паузы чужих потоков (0.3 с) попадали в список, и тест падал не каждый
+    # раз (PR #553, Python 3.12). Пишем только паузы этого потока, остальные спят по-настоящему.
+    me, real, waits = threading.get_ident(), bot.time.sleep, []
+    monkeypatch.setattr(bot.time, "sleep", lambda s: waits.append(s) if threading.get_ident() == me else real(s))
 
     def down(method, **kw):
         raise urllib.error.URLError(TimeoutError("timed out"))
