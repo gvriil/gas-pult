@@ -281,9 +281,10 @@ class SessionsPart:
         """Окно выбора: реальная модель чата (строка статуса) расходится с сохранённой — «Оставить» запоминает
         реальную для следующего перезапуска (``window_models``), окно не перезапускается (вариант A, владелец 20.11)."""
         profile = w.get("profile") or w.get("mark") or "claude"
-        models.check_model(profile, name)
-        if profile != "openrouter" and name not in self.cfg.models:
-            raise ValueError("такой модели нет в настройках (models)")
+        if name:
+            models.check_model(profile, name)
+            if profile != "openrouter" and name not in self.cfg.models:
+                raise ValueError("такой модели нет в настройках (models)")
         st = self.pult.state()
         self.pult.set_state(window_models={**(st.get("window_models") or {}), w["id"]: name})
         return {"ok": True, "model_own": name}
@@ -293,9 +294,10 @@ class SessionsPart:
         продолжается. ``/model`` Claude Code не шлём: он сохраняет выбор в общие настройки (``~/.claude/settings.json``)
         — модель менялась во всех сессиях. Модель по умолчанию для новых — отдельно: ``default_model``."""
         profile = w.get("profile") or w.get("mark") or "claude"
-        models.check_model(profile, name)
-        if profile != "openrouter" and name not in self.cfg.models:
-            raise ValueError("такой модели нет в настройках (models)")
+        if name:
+            models.check_model(profile, name)
+            if profile != "openrouter" and name not in self.cfg.models:
+                raise ValueError("такой модели нет в настройках (models)")
         if w.get("space"):
             raise ValueError("в сессии пространства модель задаёт его профиль")
         if effort is not None and effort not in EFFORTS:

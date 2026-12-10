@@ -4,7 +4,7 @@
 // по умолчанию — последние использованные; обязательного нет. Первая отправка создаёт чат и отправляет сообщение —
 // без отдельного шага «создать сессию». Название чат получит по смыслу (projects.title_of, js/nametip.js).
 
-const EFFORT = [["", "Обычные", "как настроено"], ["auto", "Авто", "Claude сам решает"], ["low", "Низкие", "быстро и дёшево"], ["medium", "Средние", "обычные задачи"],
+const EFFORT = [["", "Авто", "автоматически"], ["auto", "Авто", "Claude сам решает"], ["low", "Низкие", "быстро и дёшево"], ["medium", "Средние", "обычные задачи"],
   ["high", "Высокие", "сложные задачи"], ["xhigh", "Очень высокие", "архитектура, сложный разбор"], ["max", "Максимальные", "дольше и дороже всего"]];
 let MCP = null, LG = null;                                // LG — логотипы сервисов (js/logos.js)                                         // подключённые интеграции — один раз за показ
 const lastOff = () => { try { return JSON.parse(store("lastMcpOff") || "[]"); } catch (e) { return []; } };
@@ -27,12 +27,16 @@ export function paint() {
   setSub(`<span>${esc([p?.name, profTitle(prof)].filter(Boolean).join(" · "))}</span>`);
   if ($("draftNote")) $("draftNote").textContent = "Напишите, что нужно, — чат начнётся с первого сообщения. Настройки — в поле ввода, их можно не трогать.";
   const eff = EFFORT.find(([v]) => v === (DRAFT.effort || "")) || EFFORT[0];
+  const autoEff = !DRAFT.effort || DRAFT.effort === "auto";
+  const mIcon = DRAFT.auto || (claude && autoEff) ? "spark" : claude && !dev() ? MODE_IC[modeKey(DRAFT.effort)] : "chip";
+  const mText = claude && !dev() && !DRAFT.auto
+    ? (autoEff ? "Авто" : MODE_T[modeKey(DRAFT.effort)])
+    : (DRAFT.auto ? T("ex.auto.short") + " · " : "") + (claude ? (DRAFT.model || profTitle(prof))
+      : [profTitle(prof), DRAFT.mname || DRAFT.model].filter(Boolean).join(" · "))
+      + (claude ? " · усилия: " + eff[1].toLowerCase() : "");
   $("draftBar").innerHTML = (p ? chip("data-dfold", "folder", p.name, "Проект: куда положить чат") : "")
     + (DRAFT.route ? `<button class="dchip${DRAFT.model ? " on" : ""}" type="button" data-droute aria-pressed="${!!DRAFT.model}" title="${esc("Почему: " + DRAFT.route.why)}">${ic(DRAFT.model ? "check" : "spark")}<span>${esc((DRAFT.model ? "" : "Подходит: ") + DRAFT.route.label)}</span></button>` : "")
-    + (claude && !dev() ? chip("data-dmodel", MODE_IC[modeKey(DRAFT.effort)], MODE_T[modeKey(DRAFT.effort)], "Быстро, обычно или глубоко; «Точнее…» — модель и усилие", !!DRAFT.effort)   // Gemini №7
-      : chip("data-dmodel", DRAFT.auto ? "spark" : "chip", (DRAFT.auto ? T("ex.auto.short") + " · " : "") + (claude ? DRAFT.model || profTitle(prof) : [profTitle(prof), DRAFT.mname].filter(Boolean).join(" · "))
-        + (claude && !/haiku/i.test(DRAFT.model || "") ? " · усилия: " + eff[1].toLowerCase() : ""),
-      "Модель и усилие — один выбор", !!(DRAFT.model || DRAFT.effort)))
+    + chip("data-dmodel", mIcon, mText, claude && !dev() ? "Авто, быстро, обычно или глубоко; «Точнее…» — модель и усилие" : "Модель и усилие — один выбор", !!(DRAFT.model || DRAFT.effort || DRAFT.auto))
     + (MCP?.length ? chip("data-dmcp", "puzzle", "Подключения: " + onCount(DRAFT.mcpOff) + (DRAFT.mcpOff.length ? " из " + okCount() : ""),
       claude ? "Какие подключения доступны этому чату" : "У другого агента подключения — в его настройках", DRAFT.mcpOff.length > 0) : "");
   $("input").placeholder = "Напишите, что нужно…";
