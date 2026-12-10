@@ -6667,11 +6667,14 @@ async function focusProjSheet() {
     ...list,
     ...(failed ? [{ info: true, icon: "warn", label: "Спящие чаты не загрузились", sub: "закройте список и откройте снова" }] : []),
     ...(list.length || failed ? [] : [{ info: true, icon: "chat", label: "Чатов пока нет", sub: FOCUS_DEMO() ? "демо — только просмотр" : "начните новый" }]),
-    ...(FOCUS_DEMO() || !FOCUS_PROJ() ? [] : [{ label: "Новый чат в проекте", icon: "plus", sub: "ещё одно окно Claude в папке проекта", run: () => focusProjNew() }])]);
+    ...(FOCUS_DEMO() || !FOCUS_PROJ() ? [] : [{ label: "Новый чат в проекте", icon: "plus", sub: (meta.agents || []).length ? "выбрать агента или модель в папке проекта" : "ещё одно окно Claude в папке проекта", run: () => focusProjNew() }])]);
 }
 async function focusProjNew(btn) {
-  const go = async () => { try { const d = await api("/api/project/session", { id: meta.focus.proj }); await refresh(); await openSession(d.id); } catch (e) { toast("Не вышло: " + e.message, 4500); } };
-  return btn ? busy(btn, "Запускаю…", go) : go();
+  const start = (profile, model) => {
+    const go = async () => { try { const d = await api("/api/project/session", { id: meta.focus.proj, ...(profile ? { profile } : {}), ...(model ? { model } : {}) }); await refresh(); await openSession(d.id); } catch (e) { toast("Не вышло: " + e.message, 4500); } };
+    return btn ? busy(btn, "Запускаю…", go) : go();
+  };
+  return (meta.agents || []).length ? pickProfile(start) : start("");
 }
 function focusGone() {                              // сессию завершили: ссылка на сессию гаснет, на проект — живёт
   if (!FOCUS_PROJ()) return focusEnd("Чат завершён.");

@@ -510,10 +510,14 @@ class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, Spaces
                     "voice": self.voice(voices),
                     "focus": {"id": rec["id"], "name": rec.get("name", ""), "w": rec["w"], "space": rec.get("space"),
                               "exp": rec.get("exp"), "proj": rec.get("proj"), "mode": focus.DEMO}}
+        allowed_ag = focus.Focus.allowed_agents(rec)
+        agents = ([a for a in harness.available() if a["id"] in allowed_ag]
+                  if allowed_ag and not rec.get("space") else [])
         return {"host": rec.get("name", ""), "tz": server_tz(), "projects": [],
                 "commands": [t for t, _ in self.pult.command_list()],                  # команды Claude этой сессии
                 "models": [] if rec.get("space") else self.cfg.models,                 # модель и поставщик этого чата
                 "profiles": [] if rec.get("space") else models.public(self.pult.state(), self.countries(rec.get("by"))),
+                "agents": agents,
                 "keys": [{"label": t, "key": k} for t, k in KEYS + PANEL_KEYS],
                 "voices": [{"id": v, "label": catalog.label(v)} for v in voices], "voice": self.voice(voices),
                 "focus": {"id": rec["id"], "name": rec.get("name", ""), "w": rec["w"], "space": rec.get("space"),
@@ -2276,11 +2280,13 @@ def handler(panel: Panel):
                 if sid not in focus.Focus.chats(rec) and not focus.Focus.whole_project(rec):
                     raise focus.Denied("этот чат начат не по этой ссылке")
             if path in ("/api/project/session", "/api/project/resume"):
-                ag = harness.HARNESSES.get(str(b.get("profile") or ""))
-                if getattr(ag, "OWNER_ONLY", False):   # Codex — нет
-                    raise focus.Denied("этот агент — только у владельца пульта")
-                if getattr(ag, "NO_GUEST", False):     # Antigravity: свой вход Google — аккаунт владельца не даём
-                    raise focus.Denied("этот агент работает под своим входом Google — по ссылке он недоступен")
+                prof = str(b.get("profile") or "")
+                ag = harness.HARNESSES.get(prof)
+                if prof not in focus.Focus.allowed_agents(rec):
+                    if getattr(ag, "OWNER_ONLY", False):   # Codex — нет
+                        raise focus.Denied("этот агент — только у владельца пульта")
+                    if getattr(ag, "NO_GUEST", False):     # Antigravity: свой вход Google — аккаунт владельца не даём
+                        raise focus.Denied("этот агент работает под своим входом Google — по ссылке он недоступен")
                 r = self.post(path)
                 if isinstance(r, dict):
                     panel.focus.add_chat(rec["id"], r.get("sid") or "")

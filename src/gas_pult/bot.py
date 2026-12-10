@@ -185,7 +185,10 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         # запасные — по странам человека, чьё окно (@gas_pult_by), иначе первого владельца
         self.fallback = fallback.Switcher(self.tmux, self.state, cfg.claude, cfg.region,
                                           say=lambda line: self.broadcast("🔁 " + line), log=self.fallback_logged,
-                                          countries=self.window_countries, on_rate=self.limit_wait)
+                                          countries=self.window_countries, on_rate=self.limit_wait,
+                                          on_sid_change=lambda w, old, new: focus.Focus(
+                                              cfg.data / "focus.json").adopt_copy(
+                                              old, new, str(w.get("focus") or "").split()))
         # вход в Claude Code из пульта (setup.py); config_dir/env — когда у каждого человека будет своя папка Claude
         self.login = setup.Login(cfg.session, cfg.claude, home=self.home)
         self.meter = usage.Meter()                         # расход сессий по журналам (usage.py)

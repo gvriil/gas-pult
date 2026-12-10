@@ -209,6 +209,7 @@ export async function pick(go, exclude, opt) {
 
 // Другой исполнитель у открытого чата — новым чатом в том же проекте: переписка этого чата остаётся здесь
 function newWith(id, s) {
+  if (FOCUS_PROJ()) return api("/api/project/session", { id: meta.focus.proj, profile: id }).then((d) => refresh().then(() => openSession(d.id))).catch((e) => toast("Не вышло: " + e.message, 4500));
   if (!projOf(s?.project)) return newSession(id);                       // чат вне проекта — «в какой папке?» с ним
   newChat(s.project);
   if (!DRAFT) return;

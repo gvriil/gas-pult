@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import os
@@ -563,13 +564,16 @@ class SessionsPart:
                 print(f"память: сообщение {chat}: {e}", file=sys.stderr, flush=True)
 
     def open_in(self, path: str, profile: str = "", person: int | None = None, uid=None, resume: str = "",
-                model: str = "", name: str = "", mcp_off: list | None = None, effort: str = "") -> dict:
+                model: str = "", name: str = "", mcp_off: list | None = None, effort: str = "",
+                guest: bool = False) -> dict:
         label = name or (os.path.basename(path) if path != self.pult.home else "home")
-        return self.mem_gate(lambda: self._open_in(path, profile, person, uid, resume, model, name, mcp_off, effort),
-                             label, uid)
+        return self.mem_gate(
+            lambda: self._open_in(path, profile, person, uid, resume, model, name, mcp_off, effort, guest=guest),
+            label, uid)
 
     def _open_in(self, path: str, profile: str = "", person: int | None = None, uid=None, resume: str = "",
-                 model: str = "", name: str = "", mcp_off: list | None = None, effort: str = "") -> dict:
+                 model: str = "", name: str = "", mcp_off: list | None = None, effort: str = "",
+                 guest: bool = False) -> dict:
         """Новое окно с Claude в папке — без правила «одно окно на папку»: у окна свой журнал (``--session-id`` и
         метка ``@gas_pult_sid``) или продолжение выбранного (``resume`` — ``--resume <id>``). ``model`` — модель только
         этого чата (``window_models``), как у «Модель» в меню."""
@@ -579,7 +583,7 @@ class SessionsPart:
             if getattr(h, "OWNER_ONLY", False) and person is not None:   # Codex — подписка владельца, не делим
                 raise ValueError(f"{h.title} — только у владельца пульта")
             sid = (pi_journal.valid_sid(resume) or str(uuid.uuid4())) if profile == "pi" else resume   # у OC/Hermes id
-            kw = self.agent_kw(h, person)                       # Antigravity: свой вход, модель, усилие (agy_journal)
+            kw = self.agent_kw(h, person, guest=guest)          # Antigravity: свой вход, модель, усилие (agy_journal)
             if resume and kw and not agy_journal.belongs(path, kw.get("home"), resume):
                 raise ValueError(f"разговор {h.title} не найден в этой папке — продолжить можно только его чаты")
             cmd = h.launch(sid, resume=bool(resume), path=path, **kw)       # + автопамять проекта папки
@@ -630,7 +634,7 @@ class SessionsPart:
         owners = {int(x) for x in getattr(getattr(self, "cfg", None), "owners", None) or []}
         return not by or (by.isdigit() and int(by) in owners)
 
-    def agent_kw(self, h, person=None, w: dict | None = None) -> dict:
+    def agent_kw(self, h, person=None, w: dict | None = None, guest: bool = False) -> dict:
         """Параметры запуска агента со своим входом у каждого человека (``PER_USER``: Antigravity) — папка входа,
         модель, усилие и перенос MCP из настроек человека (``agy_journal.prefs``); ``full`` — «полный доступ»
         (``agy_full``): только у владельца и только у окна владельца — функция «включён ли сейчас» (``sync_mcp``
@@ -642,7 +646,7 @@ class SessionsPart:
         if person is not None and not agy_journal.members_allowed(self.pult.state()):
             raise ValueError(f"{h.title} участникам не открыт: владелец включает его в «Поставщики» → Antigravity")
         p = agy_journal.prefs(self.pult.state(), person)
-        own = person is None and (w is None or self.window_is_owner(w))
+        own = person is None and not guest and not (w and w.get("focus")) and (w is None or self.window_is_owner(w))
         return {"home": self.pult.claude_dir(person) if person is not None else None, "model": p["model"],
                 "effort": p["effort"], "mcp": p["mcp"],
                 "full": (lambda: agy_journal.full_allowed(self.pult.state())) if own else False}
@@ -786,6 +790,9 @@ class SessionsPart:
             wid = self.tmux.new_window(w["name"], w["path"], cmd, mark=name, by=str(w.get("by") or ""), sid=sid)
             if not w.get("by"):
                 self.mark_by(wid, uid)
+            if w.get("focus"):
+                with contextlib.suppress(OSError, LookupError):
+                    self.tmux.set_focus(wid, str(w["focus"]))
             self.focus.move(w["id"], wid)
             if routes := getattr(self.pult, "routes", None):
                 routes.moved(w["id"], wid)
@@ -835,6 +842,9 @@ class SessionsPart:
         if not home:                                    # окно владельца: метка прежняя, иначе — кто нажал
             self.mark_by(wid, w.get("by") or uid)
         own.pop(w["id"], None)
+        if w.get("focus"):
+            with contextlib.suppress(OSError, LookupError):
+                self.tmux.set_focus(wid, str(w["focus"]))
         self.focus.move(w["id"], wid)                   # фокус-ссылка — за той же сессией в новом окне
         if routes := getattr(self.pult, "routes", None):    # ответы в Telegram на старые сообщения — в новое окно
             routes.moved(w["id"], wid)

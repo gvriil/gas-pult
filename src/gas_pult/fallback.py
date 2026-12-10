@@ -222,7 +222,7 @@ class Switcher:
     STALE = 300             # ошибка старше 5 минут (старый журнал, повтор истории после --continue) — не повод
 
     def __init__(self, tmux, state, base: str, region: str = "", say=print, log=None, keys=None, clock=time.time,
-                 countries=None, on_rate=None):
+                 countries=None, on_rate=None, on_sid_change=None):
         self.tmux, self.state, self.base, self.region = tmux, state, base, (region or "").upper()
         # страны человека, чьё окно (``countries(w) -> set``); не задано — только страна сервера
         self.countries = countries
@@ -230,6 +230,7 @@ class Switcher:
         self.keys = keys or providers.load_keys
         self.clock = clock
         self.on_rate = on_rate                  # лимит, запасных нет — (окно, текст ошибки): отложенный повтор
+        self.on_sid_change = on_sid_change      # чистая копия журнала с новым sid — добавить в фокус-ссылки
         self.pending: dict[str, dict] = {}      # окно → последняя ошибка, ждём, пока сессия остановится
         self.windows: dict[str, dict] = {}      # окно → {"t": когда действовали, "tried": {профиль: когда упал}}
 
@@ -288,6 +289,11 @@ class Switcher:
                    + " " + shlex.quote(CONTINUE.format(to=name(nxt))))   # и сразу продолжает
             if sid != w.get("sid"):
                 self.tmux.respawn(wid, w["path"], cmd, mark=nxt, sid=sid)   # метка окна — на новый журнал
+                if self.on_sid_change:
+                    try:
+                        self.on_sid_change(w, w.get("sid") or "", sid or "")
+                    except Exception:
+                        pass
             else:
                 self.tmux.respawn(wid, w["path"], cmd, mark=nxt)
         except (ValueError, RuntimeError) as e:

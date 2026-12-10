@@ -169,7 +169,8 @@ class ProjectsPart:
         return {"route": router.route(text, ready)}
 
     def project_session(self, pid: str, profile: str = "", person: int | None = None, uid=None,
-                        model: str = "", mcp_off: list | None = None, effort: str = "", guest: bool = False) -> dict:
+                        model: str = "", mcp_off: list | None = None, effort: str = "", guest: bool = False,
+                        allowed_agents: set[str] | None = None) -> dict:
         """«Новая сессия в проекте»: ещё одно окно в главной папке проекта, даже если там уже работает чат — у каждого
         свой журнал (``--session-id``). Поставщик и модель — по умолчанию проекта, если не выбраны."""
         p = self.project(pid)
@@ -177,15 +178,17 @@ class ProjectsPart:
         if not os.path.isdir(path):
             raise ValueError("папки проекта нет на сервере")
         profile = profile or p.get("profile") or ""
-        if guest and getattr(harness.HARNESSES.get(profile), "OWNER_ONLY", False):   # Codex по ссылке (30.11)
-            raise ValueError("этот агент — только у владельца пульта")
-        if guest and getattr(harness.HARNESSES.get(profile), "NO_GUEST", False):     # Antigravity: свой вход Google
-            raise ValueError("этот агент работает под своим входом Google — по ссылке он недоступен")
+        if guest and getattr(harness.HARNESSES.get(profile), "OWNER_ONLY", False):   # noqa: SIM102 — Codex (30.11)
+            if profile not in (allowed_agents or ()):
+                raise ValueError("этот агент — только у владельца пульта")
+        if guest and getattr(harness.HARNESSES.get(profile), "NO_GUEST", False):     # noqa: SIM102 — Antigravity
+            if profile not in (allowed_agents or ()):
+                raise ValueError("этот агент работает под своим входом Google — по ссылке он недоступен")
         if uid is not None:
             self.check(profile, uid)
         out = self.open_in(path, profile, person, uid, model=router.valid_model(model) or p.get("model") or "",
                            mcp_off=chatmcp.norm(mcp_off) if mcp_off else None,
-                           effort=effort if effort in EFFORTS else "")
+                           effort=effort if effort in EFFORTS else "", guest=guest)
         return {**out, "project": p["id"]}
 
     INSTR_MAX = 20000

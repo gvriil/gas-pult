@@ -16,7 +16,7 @@ import contextlib
 import re
 import time
 
-from gas_pult import ctxsnap, fallback, projects
+from gas_pult import ctxsnap, fallback, focus, projects
 
 
 def projects_list(self, q: dict):
@@ -86,9 +86,11 @@ def project_session(self, b: dict):
     panel = self.panel
     if (sp := self.sp(b.get("id", "")))[0]:
         return panel.space_project_session(str(b.get("id", "")), sp[1], str(b.get("effort") or ""))
+    allow = focus.Focus.allowed_agents(self.focused) if self.focused is not None else set()
     return panel.project_session(str(b.get("id", "")), str(b.get("profile", "")), self.person(),
                                  self.terms_uid(), model=str(b.get("model") or ""),
                                  **({"guest": True} if self.focused is not None else {}),   # по ссылке
+                                 **({"allowed_agents": allow} if allow else {}),
                                  mcp_off=b.get("mcp_off") if isinstance(b.get("mcp_off"), list) else None,
                                  effort=str(b.get("effort") or ""))
 

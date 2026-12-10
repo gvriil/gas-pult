@@ -519,6 +519,49 @@ class Focus:
         rid = str(rec.get("id") or "")
         return bool(rid) and (rid in str(w.get("focus") or "").split() or str(w.get("sid") or "") in Focus.chats(rec))
 
+    @staticmethod
+    def allowed_agents(rec: dict) -> set[str]:
+        """Дополнительные агенты (Codex, Antigravity…), явно разрешённые владельцем для этой ссылки."""
+        if not rec or Focus.is_demo(rec) or rec.get("mode") in (SPACE, MEETING) or rec.get("space"):
+            return set()
+        return {str(x) for x in rec.get("agents") or [] if str(x)}
+
+    def set_agents(self, rid: str, agents: list[str] | set[str]) -> list[str]:
+        """Разрешить (или убрать) дополнительных агентов для конкретной живой фокус-ссылки."""
+        vals = sorted({str(x).strip() for x in agents or [] if str(x).strip()})
+        with self._locked():
+            d = self._load()
+            rec = d.get(str(rid or ""))
+            if (not rec or not self.live(rec) or self.is_demo(rec) or rec.get("mode") in (SPACE, MEETING)
+                    or rec.get("space")):
+                return []
+            if vals:
+                rec["agents"] = vals
+            else:
+                rec.pop("agents", None)
+            self._save(d)
+            return vals
+
+    def adopt_copy(self, old_sid: str, new_sid: str, rids: list[str] | set[str] = ()) -> int:
+        """Запасной поставщик создал чистую копию журнала (новый ``sid``): добавить его во все живые ссылки,
+        которые видели прежний ``old_sid`` или указаны в ``rids`` (метка ``@gas_pult_focus`` окна)."""
+        old_sid, new_sid = str(old_sid or ""), str(new_sid or "")
+        if not new_sid:
+            return 0
+        wanted = {str(x) for x in rids or () if str(x)}
+        with self._locked():
+            d, n = self._load(), 0
+            for k, rec in d.items():
+                if not self.live(rec) or self.is_demo(rec) or rec.get("mode") in (SPACE, MEETING) or rec.get("space"):
+                    continue
+                if (((old_sid and old_sid in (rec.get("sids") or [])) or k in wanted)
+                        and new_sid not in (rec.get("sids") or [])):
+                    rec["sids"] = [*(rec.get("sids") or []), new_sid][-CHATS_MAX:]
+                    n += 1
+            if self._merge_people(d) or n:
+                self._save(d)
+            return n
+
     def set_browser(self, rid: str, on: bool) -> bool:
         """Разрешить (или запретить) фокус-пользователю подключить свой браузер (владелец 17.11)."""
         with self._locked():
@@ -602,6 +645,7 @@ class Focus:
         now = time.time()
         out = [{"id": k, "name": v.get("name", ""), "w": v.get("w"), "space": v.get("space"), "proj": v.get("proj"),
                 "created": v.get("created"), "browser": bool(v.get("browser")), "auto_adopt": Focus.auto_adopt(v),
+                "agents": sorted(Focus.allowed_agents(v)),
                 "exp": v.get("exp"), "forever": bool(v.get("forever")), "opened": v.get("opened"),
                 "device": v.get("device", ""),
                 **({"mode": DEMO, "devices": len(v.get("devs") or {}), "opens": v.get("opens", 0)}
