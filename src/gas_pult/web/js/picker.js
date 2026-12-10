@@ -171,8 +171,8 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .mp-it span { display: grid; flex: 1; min-width: 0; }
   .mp-it b { font-weight: 600; overflow-wrap: anywhere; }
   .mp-it small { color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); overflow-wrap: anywhere; }
-  .mp-it .i { color: var(--text-secondary); flex: none; } .mp-it.on { background: var(--accent-soft); color: var(--accent-primary); } .mp-it.on .i { color: var(--accent-primary); }
-  @media (hover: hover) { .mp-it:hover { background: var(--bg-subtle); } .mp-it.on:hover { background: var(--accent-soft); } }
+  .mp-it .i { color: var(--text-secondary); flex: none; } .sheet.mpick .mp-it.on { background: var(--accent-soft); color: var(--accent-primary); } .sheet.mpick .mp-it.on .i { color: var(--accent-primary); }
+  @media (hover: hover) { .sheet.mpick .mp-it:hover { background: var(--bg-subtle); } .sheet.mpick .mp-it.on:hover { background: var(--accent-soft); } }
   .mp-it:focus-visible, .mp-other:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
   .mp-warn { margin: 0 4px 8px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--bg-subtle); }
   .mp-warn p { margin: 0 0 8px; } .mp-wb { display: flex; gap: 8px; flex-wrap: wrap; }
