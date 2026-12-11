@@ -266,13 +266,15 @@ class ProjectsPart:
         self._proj = (0.0, {})
         return {"pinned": ts}
 
-    def project_files(self, p: dict) -> list[Path]:
-        return projects.session_files(self.projects.folders_of(p), self.claude_homes())
+    def project_files(self, p: dict, person: int | None = None, member_only: bool = False) -> list[Path]:
+        homes = [self.my_claude(person)] if member_only and person is not None else self.claude_homes()
+        return projects.session_files(self.projects.folders_of(p), homes)
 
-    def chat_file(self, p: dict, sid: str) -> Path:
-        """Журнал чата проекта по id — только среди журналов этого проекта (id — uuid, путь не подставить)."""
+    def chat_file(self, p: dict, sid: str, person: int | None = None, member_only: bool = False) -> Path:
+        """Журнал чата проекта по id — только среди журналов этого проекта (id — uuid, путь не подставить).
+        При ``member_only=True`` — только из папки Claude самого участника."""
         sid = transcripts.valid_sid(sid)
-        f = next((f for f in self.project_files(p) if sid and f.stem == sid), None)
+        f = next((f for f in self.project_files(p, person, member_only) if sid and f.stem == sid), None)
         if not f:
             raise LookupError("чата нет — Claude Code мог удалить старый журнал")
         return f
@@ -310,10 +312,11 @@ class ProjectsPart:
     SEARCH_FILES, SEARCH_SECS = 300, 2.0                 # поиск по тексту журналов — не дольше и не больше этого
 
     def project_chats(self, pid: str, q: str = "", before: float | None = None, person: int | None = None,
-                      only: set[str] | list[str] | None = None) -> dict:
+                      only: set[str] | list[str] | None = None, member_only: bool = False) -> dict:
         """Завершённые чаты проекта (журналы без окна): название, когда, сколько сообщений; новые сверху, страницами.
         ``q`` — по названию, затем по тексту журналов (с лимитом файлов и времени). Закрепления — свои у ``person``
-        (None — владельца). ``only`` — только эти чаты (фокус-ссылка: начатые по ней)."""
+        (None — владельца). ``only`` — только эти чаты (фокус-ссылка: начатые по ней).
+        ``member_only`` — только чаты из папки Claude самого участника."""
         p = self.project(pid)
         only = None if only is None else set(only)
         who = "owner" if person is None else str(person)
@@ -322,7 +325,7 @@ class ProjectsPart:
         by_sid, legacy = self.open_sids(p)
         mine = self.my_claude(person)
         files = []                                       # (когда последнее сообщение, время файла, журнал)
-        for f in self.project_files(p):
+        for f in self.project_files(p, person, member_only):
             with contextlib.suppress(OSError):
                 files.append((projects.last_said(f), f.stat().st_mtime, f))
         files.sort(key=lambda x: (-x[0], -x[1]))         # по последнему сообщению: служебные записи — не «только что»
@@ -364,12 +367,13 @@ class ProjectsPart:
         return {"chats": top + out, "more": more, "before": out[-1]["last"] if more else None, "cut": cut,
                 "keep_days": self.keep_days(), "active": len(by_sid) + len(legacy)}
 
-    def project_history(self, pid: str, sid: str, before: int | None = None) -> dict:
+    def project_history(self, pid: str, sid: str, before: int | None = None, person: int | None = None,
+                        member_only: bool = False) -> dict:
         """Переписка завершённого чата без окна — окно открывается только по «Продолжить»."""
         p = self.project(pid)
         pd = self.project_data()
         sid = projects.canonical_sid(pd, sid)
-        f = self.chat_file(p, sid)
+        f = self.chat_file(p, sid, person, member_only)
         items, more = transcripts.history("", 30, before, file=f)
         for it in items:
             if it.get("role") == "assistant" and (h := humanize.error(it.get("text") or "", strict=True)):
@@ -414,10 +418,11 @@ class ProjectsPart:
                                                   harness.of(w)),
                 "own": bool(title)}
 
-    def project_chat(self, pid: str, sid: str, title=None, hidden=None) -> dict:
+    def project_chat(self, pid: str, sid: str, title=None, hidden=None, person: int | None = None,
+                     member_only: bool = False) -> dict:
         """Переименовать или скрыть чат проекта — только в ``projects.json``; журнал Claude Code не меняется."""
         p = self.project(pid)
-        f = self.chat_file(p, sid)
+        f = self.chat_file(p, sid, person, member_only)
         if title is not None:
             title = " ".join(str(title).split())[:projects.TITLE_MAX]
         rec = self.projects.set_chat(f.stem, p["id"], title=title, hidden=None if hidden is None else bool(hidden))
