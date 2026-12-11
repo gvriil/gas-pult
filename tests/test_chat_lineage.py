@@ -362,3 +362,39 @@ def test_cli_dedup_dry_run_and_apply(tmp_path, monkeypatch, capsys):
     assert "Готово" in out_apply and "Откат:" in out_apply
     assert st.read()["sessions"][s1]["replaced_by"] == s2
     assert (d_dir / f"{s1}.jsonl").is_file() and (d_dir / f"{s2}.jsonl").is_file()
+
+
+def test_module_tick_uses_fallback_chain_provider(tmp_path, monkeypatch):
+    """Расписание модулей (module_tick) запускает рабочий поставщик из fallback_chain вместо жёсткого Claude."""
+    from datetime import datetime
+
+    from gas_pult import bot, modules
+    from gas_pult.config import Config
+    monkeypatch.setenv("GAS_PULT_CONFIG_DIR", str(tmp_path / "cfg"))
+    monkeypatch.setenv("GAS_PULT_DATA_DIR", str(tmp_path / "data"))
+    root = tmp_path / "projects"
+    root.mkdir()
+    providers.save_key("openrouter", "sk-or-test-key-sched-123")
+
+    p = bot.Pult(Config(token="1:T", owners=[1], region="NL", project_roots=[str(root)]))
+    p.people.set_country(1, chosen="NL")
+    p.set_state(fallback_chain=["openrouter"])
+
+    folder = root / "mod-a"
+    folder.mkdir()
+    monkeypatch.setattr(modules, "mark_of", lambda path: {"id": "m1", "by": None})
+    monkeypatch.setattr(p.schedule, "due", lambda roots, now: [
+        (folder, {"id": "m1", "title": "Модуль"}, {"at": "09:00", "title": "Сводка", "prompt": "отчёт"})])
+    monkeypatch.setattr(p, "project_window", lambda path: None)
+    monkeypatch.setattr(p, "folder_window", lambda path: None)
+    monkeypatch.setattr(bot.setup, "installed", lambda *a, **k: True)
+    opened = []
+    monkeypatch.setattr(p.tmux, "new_window", lambda name, path, cmd, mark="claude", by="", sid="":
+                        opened.append((name, cmd, mark)) or "@77")
+    monkeypatch.setattr(p.tmux, "run", lambda *a, **k: "")
+    monkeypatch.setattr(p, "send_later", lambda wid, text: None)
+    monkeypatch.setattr(p, "broadcast", lambda text, **kw: None)
+
+    p.module_tick(datetime(2026, 12, 11, 9, 0))
+    assert len(opened) == 1
+    assert opened[0][2] == "openrouter" and "openrouter.json" in opened[0][1]
