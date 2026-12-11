@@ -37,7 +37,7 @@ CYRILLIC_OK = ("Русский",)
 BOX = re.compile(r"^[\s│┃|╭╮╰╯─━┌┐└┘]+|[\s│┃|╭╮╰╯─━┌┐└┘]+$")
 HINT = r"(?:[^·\n]{1,40}·\s*)*"
 FOOT = re.compile(r"^\s*" + HINT + r"(Enter to (confirm|select)|Esc to (cancel|close|exit|go back)|"
-                  r"↑/↓ to navigate)", re.I)
+                  r"↑/↓ (?:to )?navigate)", re.I)
 # Меню и вопросы Claude Code узнаём по подсказке внизу («Enter to confirm/select», «Esc to …»). Нумерованная строка
 # сама по себе — не признак: Claude Code показывает ваши прошлые сообщения с «❯», и «❯ 1. Сделай…» — это вы, не меню.
 # Antigravity (agy): любой запрос (команда, правка, новый файл, вопрос) — строка «↑/↓ Navigate · …» над «esc to cancel»;
@@ -63,14 +63,16 @@ DIALOGS: list[tuple[str, str, re.Pattern]] = [
                                 r"Quick safety check|Yes, I trust this folder", re.I)),
     ("plan", "ctx", re.compile(r"Would you like to proceed\?.*|keep planning|auto-accept edits", re.I)),
     ("submit", "ctx", re.compile(r"Ready to submit your answers\?|Review your answers|Submit answers", re.I)),
-    ("edit", "q", re.compile(r"^Do you want to make this edit to .+\?$", re.I)),
-    ("create", "q", re.compile(r"^Do you want to create .+\?$", re.I)),
-    ("overwrite", "q", re.compile(r"^Do you want to (overwrite|write to) .+\?$", re.I)),
+    ("edit", "q", re.compile(r"^(?:Do you want to make this edit to .+|Accept this file edit)\?$", re.I)),
+    ("create", "q", re.compile(r"^(?:Do you want to create .+|Allow creation of this file)\?$", re.I)),
+    ("overwrite", "q", re.compile(r"^(?:Do you want to (?:overwrite|write to) .+|Allow overwriting this file)\?$",
+                                  re.I)),
     ("fetch", "ctx", re.compile(r"Do you want to allow Claude to fetch this content\?|^Fetch$|"
                                 r"Claude wants to fetch content", re.I | re.M)),
     ("search", "ctx", re.compile(r"^Web ?Search$", re.I | re.M)),
-    ("mcp", "ctx", re.compile(r"\(MCP\)|^Tool use$|mcp__", re.I | re.M)),
+    ("bash", "q", re.compile(r"^Run this command\?$", re.I)),
     ("bash", "ctx", re.compile(r"^(Bash|Shell|PowerShell) command$", re.I | re.M)),
+    ("mcp", "ctx", re.compile(r"\(MCP\)|^Tool use$|mcp__|^Requesting permission for:$", re.I | re.M)),
     ("read", "ctx", re.compile(r"^Read (file|files)$|allow reading from", re.I | re.M)),
     ("notebook", "ctx", re.compile(r"^Edit notebook$|Do you want to make this edit to .+\.ipynb", re.I | re.M)),
     ("proceed", "q", re.compile(r"^Do you want to proceed\?$", re.I)),
@@ -78,11 +80,13 @@ DIALOGS: list[tuple[str, str, re.Pattern]] = [
 
 # Пункты: (key, регулярка по тексту пункта, уровень). Ключ → подписи opt.<key>.label / .note в словарях.
 OPTIONS: list[tuple[str, re.Pattern, int]] = [
-    ("yes", re.compile(r"^Yes\.?$", re.I), 1),
+    ("yes", re.compile(r"^Yes(?:\.?|, (?:run command|accept this change|allow creation|allow(?: once| this)?))$",
+                       re.I), 1),
     ("yes-proceed", re.compile(r"^Yes, (proceed|continue)\.?$", re.I), 1),
     ("trust-yes", re.compile(r"^Yes, I trust (this|the) folder", re.I), 1),
-    ("yes-session", re.compile(r"^Yes, and don'?t ask again (for )?this session", re.I), 2),
-    ("yes-always", re.compile(r"^Yes, and don'?t ask again", re.I), 2),
+    ("yes-session", re.compile(r"^Yes, and (?:don'?t ask again (?:for )?this session|"
+                               r"always allow in this conversation\b)", re.I), 2),
+    ("yes-always", re.compile(r"^Yes, and (?:don'?t ask again|always allow for commands\b)", re.I), 2),
     ("yes-domain", re.compile(r"^Yes, and always allow", re.I), 2),
     ("yes-all-edits", re.compile(r"^Yes, allow all edits", re.I), 2),
     ("yes-read-dir", re.compile(r"^Yes, allow reading from", re.I), 2),
@@ -93,7 +97,7 @@ OPTIONS: list[tuple[str, re.Pattern, int]] = [
     ("plan-change", re.compile(r"^Type here to tell Claude what to change", re.I), 1),
     ("no-tell", re.compile(r"^No, and tell Claude what to do differently", re.I), 1),
     ("no-exit", re.compile(r"^No, exit", re.I), 1),
-    ("no", re.compile(r"^No\.?$", re.I), 1),
+    ("no", re.compile(r"^No(?:\.?|, (?:cancel|reject this change|deny(?: creation| this)?))$", re.I), 1),
     ("submit", re.compile(r"^Submit( answers)?$", re.I), 1),
     ("cancel", re.compile(r"^Cancel$", re.I), 1),
     ("type", re.compile(r"^Type something\.?$", re.I), 1),
@@ -231,11 +235,25 @@ TARGET_KINDS = ("bash", "edit", "create", "overwrite", "notebook", "fetch", "sea
 
 def _target(kind: str, above: list[str], q: str) -> str:
     """Что именно хочет сделать агент — для карточки инструмента в ленте (#258): команда, файл, адрес, инструмент MCP.
-    Правка и создание — имя файла из вопроса; остальное — строки между заголовком диалога и вопросом (до 6 строк)."""
+    Правка и создание — имя файла из вопроса или блок после заголовка Antigravity (Pending edit / Create file);
+    остальное — строки между заголовком диалога (или «Requesting permission for:») и вопросом (до 6 строк)."""
     if kind in ("edit", "create", "overwrite", "notebook"):
         m = re.search(r"(?:edit to|create|overwrite|write to)\s+(.+?)\?$", q, re.I)
-        return m.group(1).strip()[:300] if m else ""
-    rx = next((r for k, _, r in DIALOGS if k == kind), None)
+        if m:
+            return m.group(1).strip()[:300]
+        head = next((i for i in range(len(above) - 1, -1, -1)
+                     if re.match(r"^(?:Pending edit|Create file|Overwrite file)$", above[i], re.I)), -1)
+        if head >= 0:
+            body = [x for x in above[head + 1:]
+                    if x and not QUESTION.search(x) and not re.match(r"^shift\+tab\b", x, re.I)]
+            return "\n".join(body[:6])[:500]
+        return ""
+    req = next((i for i in range(len(above) - 1, -1, -1) if re.match(r"^Requesting permission for:$", above[i], re.I)),
+               -1)
+    if req >= 0:
+        body = [x for x in above[req + 1:] if x and not QUESTION.search(x)]
+        return "\n".join(body[:6])[:500]
+    rx = next((r for k, w, r in DIALOGS if k == kind and w == "ctx"), None)
     head = next((i for i in range(len(above) - 1, -1, -1) if rx and rx.search(above[i])), -1)
     body = [x for x in above[head + 1:] if x and not QUESTION.search(x)] if head >= 0 else []
     return "\n".join(body[:6])[:500]

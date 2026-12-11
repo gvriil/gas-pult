@@ -12,16 +12,18 @@
 
 from __future__ import annotations
 
+import collections
 import contextlib
 import hashlib
 import json
 import os
 import re
+import shutil
 import time
 from datetime import datetime
 from pathlib import Path
 
-from gas_pult import harness, modules, transcripts
+from gas_pult import chatmcp, harness, modules, transcripts
 from gas_pult import store as jstore
 from gas_pult.config import write_private
 
@@ -75,6 +77,30 @@ def folder_of(name: str) -> str:
 
 def empty() -> dict:
     return {"v": VERSION, "projects": {}, "sessions": {}}
+
+
+def canonical_sid(d: dict, sid: str) -> str:
+    """Актуальный id журнала по цепочке ``replaced_by`` (защита от цикла, не больше 32 шагов)."""
+    cur = str(sid or "").strip()
+    if not cur:
+        return ""
+    meta = d.get("sessions") or {}
+    seen = {cur}
+    for _ in range(32):
+        nxt = str((meta.get(cur) or {}).get("replaced_by") or "").strip()
+        if not nxt or nxt in seen:
+            break
+        seen.add(nxt)
+        cur = nxt
+    return cur
+
+
+def chat_id_of(d: dict, sid: str) -> str:
+    """Стабильный, не зависящий от поставщика ID чата (сохраняется при переключении поставщика и копии журнала)."""
+    sid = str(sid or "").strip()
+    if not sid:
+        return ""
+    return str(((d.get("sessions") or {}).get(sid) or {}).get("chat_id") or "") or sid
 
 
 def order_of(d: dict, who: str | None) -> dict:
@@ -253,6 +279,65 @@ class Store:
             d["sessions"][sid] = rec
             self.write(d)
             return rec
+
+    def supersede(self, old_sid: str, new_sid: str, pid: str = "", title: str | None = None) -> dict:
+        """Чат перешёл на чистую копию журнала ``new_sid`` (переключение поставщика / дедупликация):
+        - старый ``old_sid`` помечается ``replaced_by`` + ``hidden=True`` (файл на диске НЕ удаляется);
+        - у обоих сохраняется единый независимый ``chat_id``;
+        - название, закрепления ``pins`` и порядок ``order`` переносятся на ``new_sid``."""
+        old_sid, new_sid = str(old_sid or "").strip(), str(new_sid or "").strip()
+        if not old_sid or not new_sid or old_sid == new_sid:
+            return {}
+        with jstore.locked(self.file):
+            d = self.read()
+            sessions = d.setdefault("sessions", {})
+            old_rec = dict(sessions.get(old_sid) or {})
+            new_rec = dict(sessions.get(new_sid) or {})
+            proj = str(pid or new_rec.get("project") or old_rec.get("project") or "")
+            cid = str(old_rec.get("chat_id") or new_rec.get("chat_id") or old_sid)
+
+            old_rec["chat_id"] = cid
+            old_rec["replaced_by"] = new_sid
+            old_rec["hidden"] = True
+            if proj:
+                old_rec["project"] = proj
+            sessions[old_sid] = old_rec
+
+            new_rec["chat_id"] = cid
+            new_rec["replaced_from"] = old_sid
+            if proj:
+                new_rec["project"] = proj
+            if title:
+                new_rec["title"] = title
+            elif old_rec.get("title") and not new_rec.get("title"):
+                new_rec["title"] = old_rec["title"]
+            sessions[new_sid] = new_rec
+
+            old_key, new_key = f"sid:{old_sid}", f"sid:{new_sid}"
+            for mine in (d.get("pins") or {}).values():
+                if not isinstance(mine, dict):
+                    continue
+                chats = mine.get("chats")
+                if isinstance(chats, dict) and old_key in chats:
+                    ts = chats.pop(old_key)
+                    if isinstance(ts, int):
+                        chats[new_key] = max(int(chats.get(new_key) or 0), ts)
+
+            for groups in (d.get("order") or {}).values():
+                if not isinstance(groups, dict):
+                    continue
+                for grp, items in list(groups.items()):
+                    if not isinstance(items, list):
+                        continue
+                    out: list[str] = []
+                    for it in items:
+                        v = new_key if it == old_key else (new_sid if it == old_sid else it)
+                        if v not in out:
+                            out.append(v)
+                    groups[grp] = out
+
+            self.write(d)
+            return new_rec
 
     def set_project(self, pid: str, name=None, archived=None) -> dict:
         """Название и архив проекта — только в ``projects.json``: папку на диске и журналы Claude Code не трогаем."""
@@ -548,3 +633,116 @@ def stats(files: list[Path]) -> dict:
         if k[0] and k > best:
             best, lf = k, f
     return {"total": len(files), "last": best[0] or None, "last_file": lf}
+
+
+# ---------- поиск и безопасное схлопывание копий журналов (без удаления файлов) ----------
+_NOISE_TITLE = re.compile(r"^\s*(архив|удалить)\s*[-—:]|-\s*дубль\s*\d*\s*$", re.I)
+
+
+def _first_prompt_sig(f: Path) -> tuple[str, str, str]:
+    """Подпись начала чата: ``(uuid первого сообщения, timestamp до секунды, первые 160 знаков текста)``.
+    Копия от ``gateway_copy`` сохраняет точный ``uuid`` и ``timestamp`` первого сообщения; два независимых
+    запуска в ту же секунду имеют разные ``uuid`` и никогда не склеиваются."""
+    try:
+        with open(f, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if '"user"' not in line or '"isSidechain":true' in line.replace(" ", ""):
+                    continue
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if e.get("type") == "user" and not e.get("isSidechain") and transcripts.is_real_prompt(e):
+                    ts = str(e.get("timestamp") or "")[:19]
+                    uid = str(e.get("uuid") or "").strip()
+                    text = transcripts.text_of((e.get("message") or {}).get("content")).strip()[:160]
+                    if ts and text:
+                        return uid, ts, text
+    except OSError:
+        pass
+    return "", "", ""
+
+
+def _pick_chain_title(items: list[dict], keep_sid: str) -> str:
+    """Лучшее пользовательское название в цепочке дублей: сначала чистое у ``keep``, затем чистое (не «Архив -» /
+    «Удалить -» / «- Дубль N») у любой копии; если все названия — пометки дублей, вернуть ``""`` (из журнала)."""
+    keep_title = next((x["title"] for x in items if x["sid"] == keep_sid and x["title"]), "")
+    if keep_title and not _NOISE_TITLE.search(keep_title):
+        return keep_title
+    clean = [x["title"] for x in items if x["title"] and not _NOISE_TITLE.search(x["title"])]
+    if clean:
+        return clean[0]
+    return ""
+
+
+def dedup_scan(store: Store, homes: list, open_sids: set[str] | None = None) -> list[dict]:
+    """Найти точные цепочки копий журналов (одинаковые ``uuid``, время и текст первого сообщения) по всем проектам.
+    Ничего не меняет. Возвращает список планов:
+    ``{project, project_name, keep, supersede, title, started, preview}``."""
+    d = store.read()
+    meta = d.get("sessions") or {}
+    active = {str(x) for x in (open_sids or ())}
+    out: list[dict] = []
+    for pid, p in sorted(d["projects"].items()):
+        folders = store.folders_of(p)
+        by_sig: dict[tuple[str, str, str], list[dict]] = collections.defaultdict(list)
+        for f in session_files(folders, homes):
+            sid = f.stem
+            rec = meta.get(sid) or {}
+            if rec.get("hidden") or rec.get("replaced_by"):
+                continue
+            sig = _first_prompt_sig(f)
+            if not sig[1]:
+                continue
+            try:
+                st = f.stat()
+            except OSError:
+                continue
+            by_sig[sig].append({
+                "sid": sid, "last": last_said(f), "size": st.st_size, "mtime": st.st_mtime,
+                "open": sid in active, "title": str(rec.get("title") or ""),
+            })
+        for (_uid, ts, text), items in sorted(by_sig.items()):
+            if len(items) < 2:
+                continue
+            items.sort(key=lambda x: (x["open"], x["last"], x["size"], x["mtime"]), reverse=True)
+            keep = items[0]["sid"]
+            out.append({
+                "project": pid, "project_name": p.get("name") or pid, "keep": keep,
+                "supersede": [x["sid"] for x in items[1:]],
+                "title": _pick_chain_title(items, keep),
+                "started": ts, "preview": " ".join(text.split())[:60],
+                "open_keep": items[0]["open"],
+            })
+    return out
+
+
+def apply_dedup(data_dir: Path, store: Store, foc, plan: list[dict]) -> dict:
+    """Безопасно схлопнуть дубли по плану ``dedup_scan``:
+    - снимает бэкап ``projects.json``, ``focus.json``, ``focus_people.json``, ``pult.sqlite3``;
+    - помечает старые копии ``replaced_by`` + ``hidden=True``, переносит названия/закрепления/фокус/MCP;
+    - файлы ``*.jsonl`` на диске НЕ удаляет."""
+    if not plan:
+        return {"chains": 0, "hidden": 0, "backup": ""}
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    bdir = Path(data_dir) / "backup" / f"dedup-{stamp}"
+    bdir.mkdir(parents=True, exist_ok=True)
+    os.chmod(bdir, 0o700)
+    for name in (FILE, "focus.json", "focus_people.json", "pult.sqlite3", "chat-mcp.json"):
+        src = Path(data_dir) / name
+        if src.is_file():
+            dst = bdir / name
+            shutil.copy2(src, dst)
+            os.chmod(dst, 0o600)
+    mcp_file = Path(data_dir) / "chat-mcp.json"
+    hidden = 0
+    for chain in plan:
+        keep, pid, title = chain["keep"], chain["project"], chain.get("title") or ""
+        for old_sid in chain["supersede"]:
+            store.supersede(old_sid, keep, pid, title=title or None)
+            if foc is not None:
+                foc.adopt_copy(old_sid, keep)
+            if (off := chatmcp.get(mcp_file, old_sid)) and not chatmcp.get(mcp_file, keep):
+                chatmcp.put(mcp_file, keep, off)
+            hidden += 1
+    return {"chains": len(plan), "hidden": hidden, "backup": str(bdir)}

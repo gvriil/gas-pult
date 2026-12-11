@@ -519,6 +519,84 @@ class Focus:
         rid = str(rec.get("id") or "")
         return bool(rid) and (rid in str(w.get("focus") or "").split() or str(w.get("sid") or "") in Focus.chats(rec))
 
+    @staticmethod
+    def allowed_agents(rec: dict) -> set[str]:
+        """Дополнительные агенты (Codex, Antigravity…), явно разрешённые владельцем для этой ссылки."""
+        if not rec or Focus.is_demo(rec) or rec.get("mode") in (SPACE, MEETING) or rec.get("space"):
+            return set()
+        return {str(x) for x in rec.get("agents") or [] if str(x)}
+
+    def set_agents(self, rid: str, agents: list[str] | set[str]) -> list[str]:
+        """Разрешить (или убрать) дополнительных агентов для конкретной живой фокус-ссылки."""
+        vals = sorted({str(x).strip() for x in agents or [] if str(x).strip()})
+        with self._locked():
+            d = self._load()
+            rec = d.get(str(rid or ""))
+            if (not rec or not self.live(rec) or self.is_demo(rec) or rec.get("mode") in (SPACE, MEETING)
+                    or rec.get("space")):
+                return []
+            if vals:
+                rec["agents"] = vals
+            else:
+                rec.pop("agents", None)
+            self._save(d)
+            return vals
+
+    @staticmethod
+    def _replace_sid(lst: list, old_sid: str, new_sid: str) -> tuple[list[str], bool]:
+        """Заменить ``old_sid`` на ``new_sid`` без дублей и с сохранением порядка."""
+        out: list[str] = []
+        changed = False
+        for x in lst or []:
+            s = str(x)
+            if old_sid and s == old_sid:
+                s, changed = new_sid, True
+            if s and s not in out:
+                out.append(s)
+            elif s in out:
+                changed = True
+        return out[-CHATS_MAX:], changed
+
+    def adopt_copy(self, old_sid: str, new_sid: str, rids: list[str] | set[str] = ()) -> int:
+        """Запасной поставщик создал чистую копию журнала (новый ``sid``): заменить ``old_sid`` на ``new_sid`` во всех
+        ссылках и в ``focus_people.json`` (чтобы старый дубль не воскрешался при ``sync_people`` и не висел рядом с
+        новым), а живым ссылкам из ``rids`` (метка ``@gas_pult_focus`` окна) добавить ``new_sid``, если старого
+        не было."""
+        old_sid, new_sid = str(old_sid or ""), str(new_sid or "")
+        if not new_sid:
+            return 0
+        wanted = {str(x) for x in rids or () if str(x)}
+        with self._locked():
+            d, n, dirty = self._load(), 0, False
+            for k, rec in d.items():
+                if self.is_demo(rec) or rec.get("mode") in (SPACE, MEETING) or rec.get("space"):
+                    continue
+                cur = [str(x) for x in rec.get("sids") or []]
+                if old_sid and old_sid in cur:
+                    rec["sids"], ch = self._replace_sid(cur, old_sid, new_sid)
+                    if ch:
+                        dirty = True
+                        if self.live(rec):
+                            n += 1
+                elif self.live(rec) and k in wanted and new_sid not in cur:
+                    rec["sids"] = [*cur, new_sid][-CHATS_MAX:]
+                    n, dirty = n + 1, True
+            if old_sid:
+                p = self._people_path()
+                with jstore.locked(p):
+                    old_reg = jstore.load(p)
+                    reg = {k: [str(x) for x in v] for k, v in old_reg.items() if isinstance(v, list)}
+                    reg_changed = False
+                    for k, lst in list(reg.items()):
+                        if old_sid in lst:
+                            reg[k], ch = self._replace_sid(lst, old_sid, new_sid)
+                            reg_changed = reg_changed or ch
+                    if reg_changed:
+                        jstore.save(p, reg, ensure_ascii=False)
+            if self._merge_people(d) or dirty:
+                self._save(d)
+            return n
+
     def set_browser(self, rid: str, on: bool) -> bool:
         """Разрешить (или запретить) фокус-пользователю подключить свой браузер (владелец 17.11)."""
         with self._locked():
@@ -602,6 +680,7 @@ class Focus:
         now = time.time()
         out = [{"id": k, "name": v.get("name", ""), "w": v.get("w"), "space": v.get("space"), "proj": v.get("proj"),
                 "created": v.get("created"), "browser": bool(v.get("browser")), "auto_adopt": Focus.auto_adopt(v),
+                "agents": sorted(Focus.allowed_agents(v)),
                 "exp": v.get("exp"), "forever": bool(v.get("forever")), "opened": v.get("opened"),
                 "device": v.get("device", ""),
                 **({"mode": DEMO, "devices": len(v.get("devs") or {}), "opens": v.get("opens", 0)}

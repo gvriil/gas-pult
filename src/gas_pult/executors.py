@@ -333,16 +333,18 @@ def provider_list(*, countries, owner: bool, setup_st: dict | None, keys: dict, 
 
 # ---------- исполнители ----------
 def agent(name: str, *, countries, owner: bool, pol: dict, state: dict, now: float, run=None,
-          guest: bool = False) -> dict | None:
+          guest: bool = False, allow_agents: set[str] | list[str] | None = None) -> dict | None:
     """Исполнитель кроме Claude Code. None — не показывать: Codex — только владельцу (подписка личная); Antigravity
     без адаптера и без программы на сервере, по фокус-ссылке (``guest``) и участнику, пока владелец не открыл его
-    («да» — ``agy_members``), как в ``/api/meta``; не установленный агент — участнику (ставит только владелец)."""
+    («да» — ``agy_members``), как в ``/api/meta``; не установленный агент — участнику (ставит только владелец).
+    ``allow_agents`` — агенты, явно разрешённые владельцем для конкретной фокус-ссылки."""
     h = harness.HARNESSES.get(name)
+    allowed = name in (allow_agents or ())
     owner_only = bool(getattr(h, "OWNER_ONLY", name == "codex"))
-    if owner_only and not owner:
+    if owner_only and not owner and not allowed:
         return None
-    seat = not getattr(h, "PER_USER", False) or (state or {}).get("agy_members") is True   # свой вход — по «да»
-    if not owner and h is not None and ((guest and getattr(h, "NO_GUEST", False)) or not seat):
+    seat = not getattr(h, "PER_USER", False) or (state or {}).get("agy_members") is True or allowed
+    if not owner and h is not None and ((guest and getattr(h, "NO_GUEST", False) and not allowed) or not seat):
         return None
     b = binary(name)
     title = TITLES[name]
@@ -379,17 +381,20 @@ def agent(name: str, *, countries, owner: bool, pol: dict, state: dict, now: flo
                         action=act("cmd", cmd=CODEX_LOGIN), **base)
         return item("executor", name, title, "unknown", "login_unknown", source="login", checked_at=at, **base)
     if name == "antigravity":                      # адаптер есть: вход, квота, регион — у самого адаптера
-        return antigravity(title, base, owner=owner, binary_path=b, pol=pol, now=now, state=state)
+        return antigravity(title, base, owner=owner, binary_path=b, pol=pol, now=now, state=state, allowed=allowed)
     return item("executor", name, title, "unknown", "unverified", source="binary", checked_at=now, **base)
 
 
 def antigravity(title: str, base: dict, *, owner: bool, binary_path: str, pol: dict, now: float,
-                state: dict | None = None) -> dict:
+                state: dict | None = None, allowed: bool = False) -> dict:
     """Antigravity с адаптером: состояние — ``agy_journal.executor_status`` (кэш адаптера, сам ``agy`` в запросе не
     запускаем); нет такой функции — по файлу входа (только «есть ли»). Вход у каждого свой — не владельцу «не
     проверено». Класс данных — из адаптера (личный аккаунт Google: только открытые данные; при «полном доступе»,
     который включил владелец, — пометка «Полный доступ (решение владельца)»), если политика не задана."""
     if not owner:
+        if allowed and (Path.home() / AGY_TOKEN).exists():
+            return item("executor", "antigravity", title, "available", "logged_in", source="login", checked_at=now,
+                        **base)
         return item("executor", "antigravity", title, "unknown", "own_login", source="none", checked_at=None, **base)
     st = None
     if _agy is not None and hasattr(_agy, "executor_status"):
@@ -435,25 +440,43 @@ def claude_executor(provs: list[dict], *, setup_st: dict | None, owner: bool, po
                 checked_at=now, **base)
 
 
-# ---------- «Авто»: первый доступный по порядку «Запасные» ----------
-def auto(provs: list[dict], state: dict) -> dict:
-    """Политика выбора — порядок «Запасные» владельца (``fallback_chain``, иначе Claude): первый доступный; нет —
-    первый «не проверено». Пропущенные — с причиной, чтобы было видно, почему не они."""
+# ---------- «Авто»: по умолчанию сначала подписки (Codex/GPT → Antigravity → Claude), затем API-поставщики ----------
+SUBSCRIPTIONS = ("codex", "antigravity", "claude")
+
+
+def auto(provs: list[dict], state: dict, execs: list[dict] | None = None) -> dict:
+    """Политика выбора: если задана явная ``fallback_chain`` — строго по ней; иначе по умолчанию сначала подписки
+    (``codex`` → ``antigravity`` → ``claude``), и только после их отказа — API-поставщики (OpenRouter, Z.ai, …)."""
     by = {p["id"]: p for p in provs}
-    chain = [x for x in fallback.chain_of(state) if x in by] or ["claude"]
+    for x in execs or ():
+        if x.get("id") in ("codex", "antigravity"):
+            by[x["id"]] = x
+    raw = (state or {}).get("fallback_chain")
+    if raw is not None:
+        chain = [x for x in raw if x in by]
+        if not chain:
+            chain = [x for x in fallback.chain_of(state) if x in by] or ["claude"]
+        source = "fallback_chain"
+    else:
+        subs = [x for x in SUBSCRIPTIONS if x in by]
+        apis = [p["id"] for p in provs if p["id"] not in SUBSCRIPTIONS and p.get("connectable")]
+        chain = subs + apis or ["claude"]
+        source = "subscriptions_first"
     pick = next((x for x in chain if by[x]["status"] == "available"), None) or \
         next((x for x in chain if by[x]["usable"]), None)
     skipped = [{"id": x, "title": by[x]["title"], "status": by[x]["status"], "why": by[x]["why"]}
                for x in chain[:chain.index(pick) if pick else len(chain)]]
-    return {"id": "auto", "executor": "claude", "provider": pick or "", "title": by[pick]["title"] if pick else "",
+    picked_exec = pick if pick in ("codex", "antigravity") else "claude"
+    return {"id": "auto", "executor": picked_exec, "provider": pick or "", "title": by[pick]["title"] if pick else "",
             "status": by[pick]["status"] if pick else "temporarily_unavailable", "usable": bool(pick),
-            "chain": chain, "skipped": skipped, "source": "fallback_chain"}
+            "chain": chain, "skipped": skipped, "source": source}
 
 
 # ---------- всё вместе ----------
 def registry(*, state: dict, countries, owner: bool, setup_st: dict | None = None, data: Path | None = None,
              names: list[str] | None = None, keys: dict | None = None, now: float | None = None,
-             policy_file: str = "", run=None, guest: bool = False) -> dict:
+             policy_file: str = "", run=None, guest: bool = False,
+             allow_agents: set[str] | list[str] | None = None) -> dict:
     """Реестр для ``GET /api/executors``. ``owner`` — владелец пульта (не фокус-ссылка): ему — вход, лимиты, Codex,
     не установленные агенты и действия с ключами; участнику — только то, чем он может пользоваться; ``guest`` —
     человек по фокус-ссылке (агенту со своим входом Google по ссылке не быть)."""
@@ -470,10 +493,10 @@ def registry(*, state: dict, countries, owner: bool, setup_st: dict | None = Non
     execs = [claude_executor(provs, setup_st=setup_st, owner=owner, pol=pol, now=now)]
     for name in EXECUTORS[1:]:
         if (x := agent(name, countries=countries, owner=owner, pol=pol, state=state, now=now, run=run,
-                       guest=guest)) is not None:
+                       guest=guest, allow_agents=allow_agents)) is not None:
             execs.append(x)
     if not owner:                                # не владельцу — только класс данных: причины политики — штабу
         for x in (*execs, *provs):
             x["policy"] = {"class": x["policy"]["class"], "why": "", "source": ""}
-    return {"executors": execs, "providers": provs, "auto": auto(provs, state), "statuses": list(STATUSES),
+    return {"executors": execs, "providers": provs, "auto": auto(provs, state, execs), "statuses": list(STATUSES),
             "checked_at": int(now), "ttl": TTL, "policy": {"file": bool(pol), "classes": list(CLASSES)}}

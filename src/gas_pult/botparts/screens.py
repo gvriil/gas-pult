@@ -24,6 +24,7 @@ from gas_pult import (
     ago,
     brand,
     country,
+    fallback,
     harness,
     invites,
     models,
@@ -270,10 +271,16 @@ class ScreensPart:
                     continue
                 if w := self.folder_window(str(folder)):   # окно папки есть, Claude в нём остановлен — в нём же
                     by = modules.mark_of(folder).get("by")
+                    cs = self.countries(by if by is not None else self.cfg.owners[0])
+                    st = self.state()
+                    mark = w.get("mark") if w.get("mark") in models.BY_ID else "claude"
+                    if (mark == "claude" and st.get("fallback_chain") is not None
+                            and "claude" not in fallback.chain_of(st)):
+                        mark = fallback.default_profile(st, cs) or mark
                     home = self.claude_dir(by) if by is not None else None
                     sid = str(uuid.uuid4())             # новый разговор — новый журнал со своей меткой
-                    self.tmux.respawn(w["id"], str(folder), models.with_home(self.cfg.claude, home) +
-                                      f" --session-id {sid}", mark=w.get("mark") or "claude")
+                    cmd = models.command(self.cfg.claude, mark, st, home=home, path=str(folder))
+                    self.tmux.respawn(w["id"], str(folder), cmd + f" --session-id {sid}", mark=mark)
                     self.tmux.set_sid(w["id"], sid)
                     self.send_later(w["id"], item["prompt"])
                     self.broadcast(f"🗓 {name}: запустил по расписанию в окне «{self.label(w)}» ({item['title']}).",
@@ -284,14 +291,18 @@ class ScreensPart:
                                    kind="brief")
                     continue
                 by = modules.mark_of(folder).get("by")
-                if not models.allowed("claude", self.countries(by if by is not None else self.cfg.owners[0])):
+                cs = self.countries(by if by is not None else self.cfg.owners[0])
+                st = self.state()
+                prof = fallback.default_profile(st, cs) or "claude"
+                if not models.allowed(prof, cs):
                     self.broadcast(f"🗓 {name}: {item['at']} — {country.DENY}", kind="brief")
                     continue
                 home = self.claude_dir(by) if by is not None else None
                 sid = str(uuid.uuid4())
+                cmd = models.command(self.cfg.claude, prof, st, home=home, path=str(folder))
                 wid = self.tmux.new_window(folder.name, str(folder),             # имя — папка, без «-ЧЧММ»
-                                           models.with_home(self.cfg.claude, home) + f" --session-id {sid}",
-                                           by=str(by) if home else "", sid=sid)
+                                           cmd + f" --session-id {sid}",
+                                           mark=prof, by=str(by) if home else "", sid=sid)
                 if not home:
                     self.tmux.run("set-option", "-w", "-t", wid, "@gas_pult_by", str(self.cfg.owners[0]))
                 self.send_later(wid, item["prompt"])

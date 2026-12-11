@@ -5,7 +5,57 @@
 // (только владельцу, только из inbox и с Диска); тег <img> не умеет заголовок входа Mini App — грузим fetch → blob.
 
 const IMG_RE = /(\/[^\s"'<>]+?\.(?:jpe?g|png|webp|gif|heic))(?=[\s"'<>),.;]|$)/gi;
+const DOC_EXT = "pdf|docx?|xlsx?|pptx?|csv|txt|md|rtf|zip|html";
+const DOC_PATH_RE = new RegExp(`(\\/[^\\s"'<>]+?\\.(?:${DOC_EXT}))(?=[\\s"'<>),.;»]|$)`, "gi");
+const DOC_NAME_RE = new RegExp(`(?:^|[\\s«"'\`(])([^\\s"'\`<>()«»/\\\\]+?\\.(?:${DOC_EXT}))(?=[\\s"'\`<>),.;»]|$)`, "gi");
 const cache = new Map();                             // путь → blob: URL (на время жизни страницы)
+const docCache = new Map();                          // (w + "|" + path) → Promise<{ok, name, size} | null>
+
+function docSize(n) {
+  if (!n && n !== 0) return "";
+  if (n < 1024) return n + " Б";
+  if (n < 1024 * 1024) return (n / 1024).toFixed(n < 10240 ? 1 : 0) + " КБ";
+  return (n / (1024 * 1024)).toFixed(1) + " МБ";
+}
+
+function docQuery(path, check) {
+  const w = typeof current !== "undefined" && current ? "&w=" + encodeURIComponent(current) : "";
+  return `/api/project/file?${check ? "check=1&" : ""}p=${encodeURIComponent(path)}${w}`;
+}
+
+const authHeaders = () => (typeof FOCUS !== "undefined" && FOCUS
+  ? { "X-Gp-Focus": "1" } : { "X-Telegram-Init-Data": tg?.initData || "" });
+
+function docCheck(path) {
+  if (typeof DEMO !== "undefined" && DEMO) return Promise.resolve(null);
+  const k = (typeof current !== "undefined" ? current : "") + "|" + path;
+  if (docCache.has(k)) return docCache.get(k);
+  const pr = fetch(docQuery(path, true), {
+    credentials: "same-origin", headers: authHeaders(),
+  }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  docCache.set(k, pr);
+  return pr;
+}
+
+async function docDownload(path, fallbackName, btn) {
+  const prev = btn?.textContent;
+  if (btn) { btn.disabled = true; btn.textContent = "Скачиваю…"; }
+  try {
+    const r = await fetch(docQuery(path, false), {
+      credentials: "same-origin", headers: authHeaders(),
+    });
+    if (!r.ok) throw new Error("ошибка " + r.status);
+    const url = URL.createObjectURL(await r.blob());
+    const a = document.createElement("a");
+    a.href = url; a.download = fallbackName || path.split("/").pop() || "file";
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
+  } catch (e) {
+    if (typeof toast === "function") toast("Не удалось скачать файл: " + e.message, 4000);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = prev; }
+  }
+}
 
 async function mediaUrl(path) {
   if (cache.has(path)) return cache.get(path);
@@ -18,7 +68,7 @@ async function mediaUrl(path) {
     url = c.toDataURL("image/jpeg", 0.8);
   } else {
     const r = await fetch("/api/media?p=" + encodeURIComponent(path), {
-      credentials: "same-origin", headers: { "X-Telegram-Init-Data": tg?.initData || "" } });
+      credentials: "same-origin", headers: authHeaders() });
     if (!r.ok) throw new Error("ошибка " + r.status);
     url = URL.createObjectURL(await r.blob());
   }
@@ -26,23 +76,51 @@ async function mediaUrl(path) {
   return url;
 }
 
-function decorate(msg) {                            // миниатюры под текстом сообщения — один раз
+function decorate(msg) {                            // миниатюры и ссылки на документы проекта под сообщением — один раз
   if (msg.dataset.media) return;
   const el = msg.querySelector(".bubble, .md") || msg;    // путь — в тексте или у строки «Снимок получен» (data-path)
   const txt = el.textContent + " " + [...el.querySelectorAll("[data-path]")].map((x) => x.dataset.path).join(" ");
   const paths = [...new Set([...txt.matchAll(IMG_RE)].map((m) => m[1]))];
-  msg.dataset.media = paths.length ? "1" : "0";
-  if (!paths.length) return;
-  const box = document.createElement("div"); box.className = "att-imgs";
-  box.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px;justify-content:inherit";
-  for (const p of paths) {
-    const im = document.createElement("img");
-    im.alt = p.split("/").pop(); im.dataset.path = p; im.loading = "lazy";
-    im.style.cssText = "width:120px;height:120px;object-fit:cover;border-radius:10px;cursor:zoom-in;background:var(--bg-subtle)";
-    mediaUrl(p).then((u) => { im.src = u; }, () => { im.remove(); });   // нет доступа или файла — без миниатюры
-    box.append(im);
+  const docs = [...new Set([
+    ...[...txt.matchAll(DOC_PATH_RE)].map((m) => m[1]),
+    ...[...txt.matchAll(DOC_NAME_RE)].map((m) => m[1]),
+  ])].filter((p) => !/^https?:/i.test(p)).slice(0, 6);
+  msg.dataset.media = (paths.length || docs.length) ? "1" : "0";
+  if (paths.length) {
+    const box = document.createElement("div"); box.className = "att-imgs";
+    box.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px;justify-content:inherit";
+    for (const p of paths) {
+      const im = document.createElement("img");
+      im.alt = p.split("/").pop(); im.dataset.path = p; im.loading = "lazy";
+      im.style.cssText = "width:120px;height:120px;object-fit:cover;border-radius:10px;cursor:zoom-in;background:var(--bg-subtle)";
+      mediaUrl(p).then((u) => { im.src = u; }, () => { im.remove(); });   // нет доступа или файла — без миниатюры
+      box.append(im);
+    }
+    (msg.querySelector(".bubble") || msg).after(box);
   }
-  (msg.querySelector(".bubble") || msg).after(box);
+  if (docs.length) {
+    const host = msg.querySelector(".bubble") || msg;
+    let dbox = null;
+    const seenNames = new Set();
+    for (const p of docs) {
+      docCheck(p).then((info) => {
+        if (!info?.ok || seenNames.has(info.name)) return;
+        seenNames.add(info.name);
+        if (!dbox) {
+          dbox = document.createElement("div"); dbox.className = "att-docs";
+          dbox.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px;justify-content:inherit";
+          host.after(dbox);
+        }
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "dchip att-doc";
+        b.dataset.docPath = p; b.dataset.docName = info.name;
+        b.title = "Скачать из папки проекта";
+        const sz = docSize(info.size);
+        b.innerHTML = `${typeof ic === "function" ? ic("file", "s16") : ""}<span>${typeof esc === "function" ? esc(info.name) : info.name}${sz ? " · " + sz : ""}</span>`;
+        dbox.append(b);
+      });
+    }
+  }
 }
 
 function scan() {
@@ -52,6 +130,8 @@ function scan() {
 new MutationObserver(() => scan()).observe(document.body, { childList: true, subtree: true });
 scan();
 document.addEventListener("click", (e) => {
+  const doc = e.target.closest?.(".att-doc");
+  if (doc) { e.preventDefault(); return docDownload(doc.dataset.docPath, doc.dataset.docName, doc); }
   const im = e.target.closest?.(".att-imgs img");
   if (!im) return;
   e.preventDefault();

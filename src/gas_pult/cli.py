@@ -989,6 +989,46 @@ def cmd_connectors(a):
             print("  " + x)
 
 
+def cmd_dedup(a):
+    """Поиск и безопасное схлопывание дублей чатов (без удаления .jsonl): по умолчанию только предпросмотр."""
+    from gas_pult import focus, projects, tmux
+
+    data = config.data_dir()
+    home = os.path.expanduser("~")
+    st = projects.Store(data / projects.FILE, home)
+    homes: list = [None]
+    base = data / "people"
+    if base.is_dir():
+        homes += sorted(x / "claude" for x in base.iterdir() if (x / "claude" / "projects").is_dir())
+    open_sids: set[str] = set()
+    try:
+        cfg = config.load()
+        for w in tmux.Tmux(cfg.session).windows():
+            if w.get("sid"):
+                open_sids.add(str(w["sid"]))
+    except (config.ConfigError, OSError, LookupError):
+        pass
+    plan = projects.dedup_scan(st, homes, open_sids=open_sids)
+    if not plan:
+        print("Дублей чатов не найдено.")
+        return
+    total_dup = sum(len(x["supersede"]) for x in plan)
+    print(f"Найдено цепочек дублей: {len(plan)} (копий к скрытию: {total_dup}; файлы .jsonl не удаляются):")
+    for c in plan:
+        mark = " [открыт]" if c.get("open_keep") else ""
+        title = c["title"] or c["preview"]
+        print(f"  {c['project_name']} · {c['started']} · {title}")
+        print(f"    оставить: {c['keep'][:8]}{mark}  скрыть: {', '.join(s[:8] for s in c['supersede'])}")
+    if not a.apply:
+        print("\nПредпросмотр (ничего не изменено). Применить: gas-pult dedup --apply")
+        return
+    foc = focus.Focus(data / "focus.json")
+    res = projects.apply_dedup(data, st, foc, plan)
+    print(f"\nГотово: цепочек {res['chains']}, скрыто флагом {res['hidden']} копий (файлы .jsonl сохранены).")
+    print(f"Бэкап: {res['backup']}")
+    print(f"Откат: cp -p {res['backup']}/* {data}/ && systemctl --user restart gas-pult gas-pult-webapp")
+
+
 def main(argv: list[str] | None = None):
     p = argparse.ArgumentParser(prog="gas-pult", description="Telegram-пульт для сессий Claude Code в tmux.")
     p.add_argument("-V", "--version", action="version", version=f"gas-pult {__version__}")
@@ -1136,6 +1176,9 @@ def main(argv: list[str] | None = None):
     s.add_argument("--wait", action="store_true", help="идёт ход — ждать его конца (иначе — в очередь панели)")
     s.add_argument("--timeout", type=int, default=6 * 3600, help="сколько секунд ждать с --wait")
     s.set_defaults(fn=cmd_chat)
+    s = sub.add_parser("dedup", help="найти и безопасно схлопнуть дубли чатов (по умолчанию только предпросмотр)")
+    s.add_argument("--apply", action="store_true", help="применить (с бэкапом, без удаления .jsonl)")
+    s.set_defaults(fn=cmd_dedup)
     s = sub.add_parser("last", help="последний ответ Claude в папке (текстом)")
     s.add_argument("path", nargs="?", default=".")
     s.set_defaults(fn=cmd_last)

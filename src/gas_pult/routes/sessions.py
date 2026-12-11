@@ -89,6 +89,14 @@ def media(self, q: dict):
     return panel.media(str(q.get("p") or ""))
 
 
+def project_file(self, q: dict):
+    """GET /api/project/file — документ из папки проекта/сессии (владелец и фокус-ссылка)"""
+    panel = self.panel
+    roots = panel.focus_roots(self.focused) if self.focused else None
+    return panel.project_file(str(q.get("p") or ""), w=str(q.get("w") or ""), roots=roots,
+                              check=q.get("check") == "1")
+
+
 def default_model_get(self, q: dict):
     """GET /api/model/default — владелец: модель Claude по умолчанию для новых сессий"""
     panel = self.panel
@@ -386,11 +394,17 @@ def restart(self, b: dict, w: dict):
     panel = self.panel
     if self.who()[1] == "admin" and str(b.get("profile", "")) not in ("", w.get("profile") or ""):
         raise ValueError("админ перезапускает сессию без смены модели: модель и расход — у владельца")
-    return panel.restart(w, str(b.get("profile", "")), b.get("keep", True) is not False, self.terms_uid())
+    kw: dict = {}
+    if b.get("model"):
+        kw["model"] = str(b["model"])
+    if b.get("handoff"):
+        kw["handoff"] = True
+    return panel.restart(w, str(b.get("profile", "")), b.get("keep", True) is not False, self.terms_uid(), **kw)
 
 
 GET = {"/api/sessions": sessions_list, "/api/starters": starters_get, "/api/scenarios": scenarios_get,
-       "/api/media": media, "/api/model/default": default_model_get, "/api/activity": activity}
+       "/api/media": media, "/api/project/file": project_file, "/api/model/default": default_model_get,
+       "/api/activity": activity}
 GET_W = {"/api/last": last, "/api/screen": screen, "/api/ask": ask, "/api/hint": hint, "/api/cmds": cmds,
          "/api/steps": steps_get, "/api/history": history}
 POST_RAW = {"/api/upload": upload}

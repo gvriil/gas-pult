@@ -123,8 +123,9 @@ class FocusPart:
         """Сессии, видимые по ссылке: одна её сессия или окна её проекта, открытые по этой ссылке (``focus_wins``), —
         и окна, которые агент открыл из них (``focus_spawned``). Окна владельца в той же папке не видны (штаб 25.11)."""
         kids = self.focus_spawned(rec)
-        shown = [s for s in self.sessions(None) if not getattr(harness.HARNESSES.get(s.get("harness") or ""),
-                                                               "NO_GUEST", False)]    # Antigravity по ссылке не видно
+        allowed_ag = focus.Focus.allowed_agents(rec)
+        shown = [s for s in self.sessions(None) if (s.get("harness") or "") in allowed_ag
+                 or not getattr(harness.HARNESSES.get(s.get("harness") or ""), "NO_GUEST", False)]
         if rec.get("proj"):
             mine = self.focus_wins(rec)
             return [s for s in shown if not s.get("space")
@@ -140,7 +141,8 @@ class FocusPart:
             wins = self.tmux.windows() if wins is None else wins
         except (OSError, LookupError):
             return set()
-        wins = [w for w in wins if not getattr(harness.of(w), "NO_GUEST", False)]   # Antigravity — под входом владельца
+        allowed_ag = focus.Focus.allowed_agents(rec)
+        wins = [w for w in wins if harness.of(w).name in allowed_ag or not getattr(harness.of(w), "NO_GUEST", False)]
         if focus.Focus.whole_project(rec):               # демо и личная ссылка владельца — весь проект
             pd = self.project_data()
             return {w["id"] for w in wins if not w.get("space") and self.project_of(pd, w) == rec["proj"]}
@@ -261,7 +263,8 @@ class FocusPart:
             return False
         with self.tmux.all_spaces():
             w = self.tmux.window(wid)
-        if w and getattr(harness.of(w), "NO_GUEST", False):          # Antigravity — не по ссылке, ни одно окно
+        if w and getattr(harness.of(w), "NO_GUEST", False) and harness.of(w).name not in focus.Focus.allowed_agents(
+                rec):
             return False
         if not rec.get("proj"):
             return wid == rec["w"] or wid in self.focus_spawned(rec)

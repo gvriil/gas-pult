@@ -11,6 +11,8 @@ const TC = { more: false, sig: "" };
 const TC_KIND = { bash: "Команда на сервере", edit: "Правка файла", create: "Новый файл", overwrite: "Перезапись файла",
   notebook: "Правка блокнота", fetch: "Открыть адрес", search: "Поиск в интернете", mcp: "Инструмент MCP", read: "Чтение файлов" };
 
+const tcWho = () => { const s = typeof cur === "function" ? cur() : null;
+  return ({ antigravity: "Antigravity", codex: "Codex", pi: "Pi", opencode: "OpenCode", hermes: "Hermes" })[s?.harness] || "Агент"; };
 function toolCard(a) {
   if (!a || a.target === undefined || !TC_KIND[a.kind]) return "";
   if (a.sig !== TC.sig) Object.assign(TC, { more: false, sig: a.sig });
@@ -20,7 +22,7 @@ function toolCard(a) {
   if (!yes || !no) return "";
   const rest = opts.filter((x) => x !== yes && x !== no);
   const btn = ([o, i], cls = "") => `<button class="opt ${cls}" data-tc="${i}"><span>${esc(o.label_ru)}</span></button>`;
-  return `<div class="ask tc" data-help="${hv("sheet.toolcard")}"><p class="q">${ic("warn")}<span>Claude просит: ${esc(TC_KIND[a.kind].toLowerCase())}</span></p>
+  return `<div class="ask tc" data-help="${hv("sheet.toolcard")}"><p class="q">${ic("warn")}<span>${esc(tcWho())} просит: ${esc(TC_KIND[a.kind].toLowerCase())}</span></p>
     ${a.target ? `<pre class="tc-target">${esc(a.target)}</pre>` : ""}
     <div class="tc-row">${btn(yes, "tc-yes")}${btn(no, "tc-no")}${rest.length ? `<button class="opt tc-more" data-tcmore="1" aria-expanded="${TC.more}"><span>${TC.more ? "Скрыть" : "Ещё"}</span></button>` : ""}</div>
     ${TC.more ? `<div class="tc-rest">${rest.map(([o, i]) => `<button class="opt" data-tc="${i}"><span>${esc(o.label_ru)}<small>${esc(o.note_ru || "")}</small></span></button>`).join("")}</div>` : ""}</div>`;
@@ -33,7 +35,7 @@ function choiceCard(a, any = false) {
   if (!(a?.known || any) || !a?.options?.length) return "";
   const opts = a.options.map((o, i) => [o, i]).filter(([o]) => !o.send.show);
   if (!opts.length) return "";
-  const q = a.title_ru || "Claude ждёт выбора";   // header — заголовок вкладки вопроса агента («Раунд», 24.11)
+  const q = a.title_ru || `${tcWho()} ждёт выбора`;   // header — заголовок вкладки вопроса агента («Раунд», 24.11)
   return `<div class="ask cc" data-help="${hv("sheet.toolcard")}"><p class="q">${ic("warn")}<span>${a.header ? `<b>${esc(a.header)}.</b> ` : ""}${esc(q)}</span></p>
     ${opts.map(([o, i]) => `<button class="opt${o.level === 2 ? " l2" : ""}" data-tc="${i}"><span>${esc(o.label_ru)}${o.level === 2 && o.note_ru ? `<small>${esc(o.note_ru)}</small>` : ""}</span></button>`).join("")}
     ${CC_ESC.has(a.kind) && !a.options.some((o) => o.key === "cancel") ? `<button class="opt cc-esc" data-tcesc="1"><span>Отмена</span></button>` : ""}

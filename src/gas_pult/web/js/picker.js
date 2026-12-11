@@ -16,62 +16,104 @@ const hasEffort = (profile) => (profile || "claude") === "claude";
 const aliasOf = (name, list) => { const n = String(name || "").toLowerCase(); if (!n) return "";
   return (list.find((m) => n === String(m.name).toLowerCase()) || list.find((m) => n.includes(m.alias)))?.alias || ""; };
 
-// [{alias, name, sub}] — модели поставщика чата
+// [{alias, name, sub}] — модели поставщика чата (с «Авто» сверху — модель по умолчанию поставщика)
 function models(profile) {
   const p = profileOf(profile || "claude");
-  if (p?.id === "openrouter") return (p.approved_models || []).map((id) => ({ alias: id, name: id, sub: "" }));
-  if (p && p.needs_key) return [[p.main || p.default_main, "основная", "opus"], [p.fast || p.default_fast, "быстрая — рутина и субагенты", "haiku"]]
-    .map(([name, sub, alias]) => ({ alias, name, sub }));
-  return (meta.models || []).map((m) => ({ alias: m, name: m, sub: SUB[m] || "" }));
+  const auto = { alias: "", name: "Авто", sub: "модель по умолчанию" };
+  if (p?.id === "openrouter") return [auto, ...(p.approved_models || []).map((id) => ({ alias: id, name: id, sub: "" }))];
+  if (p && p.needs_key) return [auto, ...[[p.main || p.default_main, "основная", "opus"], [p.fast || p.default_fast, "быстрая — рутина и субагенты", "haiku"]]
+    .map(([name, sub, alias]) => ({ alias, name, sub }))];
+  return [auto, ...(meta.models || []).map((m) => ({ alias: m, name: m, sub: SUB[m] || "" }))];
 }
 
-// Три режима (разбор Gemini, №7; владелец: «по всем пунктам да»): человеку — «Быстро / Обычно / Глубоко», модель и
-// шесть усилий — разработчику и по «Точнее…». Штаб 21.11, вариант А: режим = усилие на текущей модели чата (модель и
-// расход не меняются, работает у всех агентов). Пятое поле — модель режима: "" — текущая; вариант Б — вписать
-// "haiku" / "sonnet" / "opus" здесь, больше нигде.
+// Три режима (разбор Gemini, №7; владелец: «по всем пунктам да»): человеку — «Авто / Быстро / Обычно / Глубоко»,
+// модель и шесть усилий — разработчику и по «Точнее…». Штаб 21.11, вариант А: режим = усилие на текущей модели чата.
 export const MODES = [["low", "Быстро", "коротко и быстро — простые вопросы", "bolt", ""],
   ["medium", "Обычно", "для большинства задач", "chat", ""], ["high", "Глубоко", "сложные задачи — дольше и тщательнее", "spark", ""]];
-export const modeOf = (effort) => MODES.find(([e]) => e === effort) || (/^(high|xhigh|max)$/.test(effort || "") ? MODES[2] : MODES[1]);
+const AUTO_MODE = ["auto", "Авто", "автоматический выбор уровня", "spark", ""];
+export const modeOf = (effort) => (!effort || effort === "auto" ? AUTO_MODE
+  : MODES.find(([e]) => e === effort) || (/^(high|xhigh|max)$/.test(effort || "") ? MODES[2] : MODES[1]));
 
 function openModes(s, profile, sel, cur) {
   const now = modeOf(cur.effort)[0];
+  const prov = profileOf(profile || "claude")?.title || "Claude";
   helpSheet("sheet.model");
   sheet("Режим" + (s ? " · этот чат" : ""), [
-    ...MODES.map(([e, label, sub, icon, model]) => ({ label, sub, icon, on: e === now, run: () => {
+    { info: true, icon: "chip", label: (DRAFT?.auto && !s ? "Авто · " : "") + prov, sub: s?.model || DRAFT?.mname || DRAFT?.model || "модель по умолчанию" },
+    ...[AUTO_MODE, ...MODES].map(([e, label, sub, icon, model]) => ({ label, sub, icon, on: e === now, run: () => {
       const alias = model || sel, name = models(profile).find((x) => x.alias === alias)?.name || alias;
       return apply(s, alias, name, e, { ...cur, model: sel });
     } })),
+    ...(meta.role === "owner" || !s ? [{ label: "Другой поставщик или агент…", icon: "swap", sub: "авто, Claude, OpenRouter, Codex, Antigravity…",
+      run: () => (s ? switchProfile(s) : pickProfile(draftPick, undefined, { all: true })) }] : []),
     { label: "Точнее…", icon: "settings", sub: "модель и усилие", run: () => open(s, true) }]);
+}
+
+// Другой агент (Codex, Antigravity, Pi, OpenCode, Hermes): не показываем ему модели Claude Code
+function agentOf(s, profile) {
+  const id = s?.harness && s.harness !== "claude" ? s.harness : profile;
+  if (!id || id === "claude" || profileOf(id)) return null;
+  return (meta.agents || []).find((a) => a.id === id) || { id, title: id.charAt(0).toUpperCase() + id.slice(1) };
 }
 
 // s — открытый чат; без s — черновик «Нового чата» (DRAFT); full — сразу модель и усилие («Точнее…», разработчик)
 export function open(s, full) {
   const profile = s ? s.profile || "claude" : DRAFT?.profile || projOf(DRAFT?.proj)?.profile || "claude";
+  const ag = agentOf(s, profile);
+  if (ag) {
+    const curM = s?.model || ag.model || "по умолчанию программы";
+    const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.model");
+    bg.innerHTML = `<div class="sheet mpick" role="dialog" aria-label="Агент и модель"><h3>${esc(ag.title)}${s ? " · этот чат" : ""}</h3>
+      <div class="mp-body"><div class="mp-agent"><p><b>Модель:</b> ${esc(curM)}</p>
+      <p class="note">У агента ${esc(ag.title)} модель и настройки задаются в самой программе (например, командой <code>/model</code>).</p></div></div>
+      <div class="mp-foot">${meta.role === "owner" || !s ? '<button class="mp-other" type="button" id="mpOther">' + ic("swap") + "<span>Другой поставщик или агент…</span></button>" : ""}</div>
+      <button class="cancel" data-close>Закрыть</button></div>`;
+    document.body.append(bg);
+    const close = () => bg.remove();
+    bg.addEventListener("click", (e) => {
+      if (e.target === bg || e.target.closest("[data-close]")) return close();
+      if (e.target.closest("#mpOther")) { close(); return s ? switchProfile(s) : pickProfile(draftPick, undefined, { all: true }); }
+    });
+    bg.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+    bg.querySelector("#mpOther, [data-close]")?.focus();
+    return;
+  }
   const list = models(profile);
+  const realList = list.filter((m) => m.alias);
   // Реальная модель чата (строка статуса) — первой; сохранённая для перезапуска (window_models) — если реальной нет.
   // Расходятся — одна строка и выбор (владелец 20.11, вариант A: «Ничего не меняется без решения человека»).
-  const live = s ? aliasOf(s.model, list) : "", stored = s?.model_own || "";
-  const saved = profile === "openrouter" && !list.some((m) => m.alias === stored) ? "" : stored;
-  let sel = (s ? live || saved : DRAFT?.model) || list[0]?.alias || "";
-  if (profile === "openrouter" && !list.some((m) => m.alias === sel)) sel = list[0]?.alias || "";
-  const nm = (a) => { const n = list.find((m) => m.alias === a)?.name || a; return n.charAt(0).toUpperCase() + n.slice(1); };
+  const live = s ? aliasOf(s.model, realList) : "", stored = s?.model_own || "";
+  const saved = profile === "openrouter" && stored && !realList.some((m) => m.alias === stored) ? "" : stored;
+  let sel = (s ? live || saved : DRAFT?.model) || "";
+  if (profile === "openrouter" && sel && !realList.some((m) => m.alias === sel)) sel = "";
+  const nm = (a) => { const n = list.find((m) => m.alias === a)?.name || a || "Авто"; return n.charAt(0).toUpperCase() + n.slice(1); };
   const differ = !!(live && saved && live !== saved);
-  const cur = { model: sel, effort: (s ? s.effort : DRAFT?.effort) || "" };
-  if (!full && !dev() && hasEffort(profile, sel) && !differ) return openModes(s, profile, sel, cur);   // человеку — три режима
+  const cur = { model: sel, effort: (s ? s.effort : DRAFT?.effort) || "auto" };
+  if (!full && !dev() && hasEffort(profile, sel) && !differ) return openModes(s, profile, sel, cur);   // человеку — режимы
+  const provName = (DRAFT?.auto && !s ? "Авто · " : "") + (profileOf(profile)?.title || "Claude");
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.model");
   bg.innerHTML = `<div class="sheet mpick" role="dialog" aria-label="Модель и усилие"><h3>Модель и усилие${s ? " · только этот чат" : ""}</h3>
+    <div class="mp-sub"><span>Поставщик: <b>${esc(provName)}</b></span></div>
+    <div class="mp-body">
     ${differ ? `<div class="mp-warn" id="mpWarn"><p>После перезапуска чат запустится на ${esc(nm(saved))}.</p><div class="mp-wb"><button class="btn" type="button" data-keep="live">Оставить ${esc(nm(live))}</button><button class="btn ghost" type="button" data-keep="saved">Запускать ${esc(nm(saved))}</button></div></div>` : ""}
-    <div class="mp-cols"><div class="mp-col" id="mpModels" role="radiogroup" aria-label="Модель"></div><div class="mp-col" id="mpEff" role="radiogroup" aria-label="Усилие"></div></div>
-    ${meta.role === "owner" || !s ? '<button class="mp-other" type="button" id="mpOther">' + ic("swap") + "<span>Другой поставщик или агент…</span></button>" : ""}
+    <div class="mp-cols">
+      <div class="mp-col"><div class="mp-h">Модель</div><div class="mp-list" id="mpModels" role="radiogroup" aria-label="Модель"></div></div>
+      <div class="mp-col"><div class="mp-h">Усилие</div><div class="mp-list" id="mpEff" role="radiogroup" aria-label="Усилие"></div></div>
+    </div></div>
+    <div class="mp-foot">${meta.role === "owner" || !s ? '<button class="mp-other" type="button" id="mpOther">' + ic("swap") + "<span>Другой поставщик или агент…</span></button>" : ""}</div>
     <button class="cancel" data-close>Закрыть</button></div>`;
   document.body.append(bg);
-  const close = () => bg.remove();
+  const close = () => { bg.remove(); document.removeEventListener("keydown", onEsc); };
+  const onEsc = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onEsc);
   const draw = () => {
-    bg.querySelector("#mpModels").innerHTML = list.map((m) => `<button type="button" role="radio" aria-checked="${m.alias === sel}" class="mp-it${m.alias === sel ? " on" : ""}" data-m="${esc(m.alias)}">${ic("chip")}<span><b>${esc(m.name)}</b><small>${esc(m.sub)}</small></span></button>`).join("");
+    bg.querySelector("#mpModels").innerHTML = list.map((m) => `<button type="button" role="radio" aria-checked="${m.alias === sel}" class="mp-it${m.alias === sel ? " on" : ""}" data-m="${esc(m.alias)}">${ic(m.alias ? "chip" : "spark")}<span><b>${esc(m.name)}</b><small>${esc(m.sub)}</small></span></button>`).join("");
     const ok = hasEffort(profile, sel);
+    const chosenName = list.find((m) => m.alias === sel)?.name || sel || "Авто";
     bg.querySelector("#mpEff").innerHTML = ok
-      ? EFFORT.map(([v, label, sub]) => `<button type="button" role="radio" aria-checked="${sel === cur.model && cur.effort === v}" class="mp-it${sel === cur.model && cur.effort === v ? " on" : ""}" data-e="${v}">${ic("bolt")}<span><b>${esc(label)}</b><small>${esc(sub)}</small></span></button>`).join("")
-      : `<p class="note mp-none">У этой модели усилий нет.</p><button type="button" class="btn" data-e="">Выбрать ${esc(list.find((m) => m.alias === sel)?.name || sel)}</button>`;
+      ? EFFORT.map(([v, label, sub]) => `<button type="button" role="radio" aria-checked="${sel === cur.model && cur.effort === v}" class="mp-it${sel === cur.model && cur.effort === v ? " on" : ""}" data-e="${v}">${ic(v === "auto" ? "spark" : "bolt")}<span><b>${esc(label)}</b><small>${esc(sub)}</small></span></button>`).join("")
+        + (sel !== cur.model ? `<button type="button" class="btn mp-apply" data-apply="${esc(cur.effort || "auto")}">Применить ${esc(chosenName)}</button>` : "")
+      : `<p class="note mp-none">У этого поставщика уровней усилий нет.</p><button type="button" class="btn mp-apply" data-e="">Выбрать ${esc(chosenName)}</button>`;
   };
   draw();
   bg.addEventListener("click", (e) => {
@@ -85,11 +127,10 @@ export function open(s, full) {
     }
     const m = e.target.closest("[data-m]");
     if (m) { sel = m.dataset.m; return draw(); }
-    const ef = e.target.closest("[data-e]");
-    if (ef) { close(); return apply(s, sel, list.find((x) => x.alias === sel)?.name || sel, ef.dataset.e || null, cur); }
+    const ef = e.target.closest("[data-e], [data-apply]");
+    if (ef) { close(); return apply(s, sel, list.find((x) => x.alias === sel)?.name || sel, (ef.dataset.e ?? ef.dataset.apply) || null, cur); }
     if (e.target.closest("#mpOther")) { close(); return s ? switchProfile(s) : pickProfile(draftPick, undefined, { all: true }); }
   });
-  bg.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
   bg.querySelector(".mp-it.on, .mp-it")?.focus();
 }
 
@@ -98,7 +139,7 @@ const draftPick = (pid, model, auto, mname) => { if (DRAFT) { Object.assign(DRAF
 
 async function apply(s, alias, name, effort, cur) {
   if (!s) {                                            // «Новый чат»: только запомнить — запуск при первой отправке
-    if (DRAFT) { DRAFT.model = alias; DRAFT.mname = ""; DRAFT.effort = effort || ""; paintDraft(); }
+    if (DRAFT) { DRAFT.model = alias; DRAFT.mname = alias ? (name || alias) : ""; DRAFT.effort = effort || ""; paintDraft(); }
     return;
   }
   const label = effort ? (EFFORT.find(([v]) => v === effort)?.[1] || effort).toLowerCase() : "";
@@ -107,29 +148,43 @@ async function apply(s, alias, name, effort, cur) {
     catch (e) { toast("Не вышло: " + e.message, 4500); }
     return;
   }
-  toast("Перезапускаю этот чат с " + name + "…", 6000);
+  const shown = alias ? name : "Авто (по умолчанию)";
+  toast("Перезапускаю этот чат с " + shown + "…", 6000);
   try {
     const d = await api("/api/model", { w: s.id, name: alias, ...(effort ? { effort } : {}) }); await refresh(); openSession(d.id);
-    toast(`«${name}»${effort && effort !== "auto" ? " · усилия: " + label : ""} — только для этого чата`, 4500);
+    toast(`«${shown}»${effort && effort !== "auto" ? " · усилия: " + label : ""} — только для этого чата`, 4500);
   } catch (e) { toast("Не вышло: " + e.message, 5000); }
 }
 
 document.head.insertAdjacentHTML("beforeend", `<style>
-  .mpick { max-width: 640px; } .mp-cols { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 0 8px; }
-  @media (min-width: 640px) { .mpick { width: min(640px, 100%); } .mp-cols { grid-template-columns: 1fr 1fr; } .mp-col + .mp-col { border-left: 1px solid var(--border-subtle); padding-left: 6px; } }
-  .mp-col { display: grid; gap: 2px; align-content: start; } .mp-col + .mp-col { border-top: 1px solid var(--border-subtle); padding-top: 6px; }
+  .sheet.mpick { max-width: 640px; display: flex; flex-direction: column; overflow: hidden; }
+  .mpick > h3, .mpick > .mp-sub, .mpick > .mp-foot, .mpick > .cancel { flex: none; }
+  .mp-sub { padding: 0 18px 8px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); }
+  .mp-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 8px; }
+  .mp-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  @media (min-width: 640px) { .sheet.mpick { width: min(640px, 100%); max-height: min(86vh, 760px); } .mp-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; }
+    .mp-col + .mp-col { border-left: 1px solid var(--border-subtle); padding-left: 8px; margin-left: 8px; } }
+  .mp-col { display: grid; gap: 2px; align-content: start; min-width: 0; }
+  .mp-col + .mp-col { border-top: 1px solid var(--border-subtle); padding-top: 8px; }
   @media (min-width: 640px) { .mp-col + .mp-col { border-top: 0; padding-top: 0; } }
-  .mp-it { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 10px; border: 0; border-radius: var(--radius-sm); background: none;
+  .mp-h { margin: 4px 10px 4px; font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+  .mp-list { display: grid; gap: 2px; min-width: 0; }
+  .sheet.mpick .mp-it { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0; box-sizing: border-box; min-height: 48px; padding: 8px 10px; border: 0; border-radius: var(--radius-sm); background: none;
            color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
-  .mp-it span { display: grid; } .mp-it small { color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
-  .mp-it .i { color: var(--text-secondary); flex: none; } .mp-it.on { background: var(--accent-soft); color: var(--accent-primary); } .mp-it.on .i { color: var(--accent-primary); }
-  @media (hover: hover) { .mp-it:hover { background: var(--bg-subtle); } }
+  .mp-it span { display: grid; flex: 1; min-width: 0; }
+  .mp-it b { font-weight: 600; overflow-wrap: anywhere; }
+  .mp-it small { color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); overflow-wrap: anywhere; }
+  .mp-it .i { color: var(--text-secondary); flex: none; } .sheet.mpick .mp-it.on { background: var(--accent-soft); color: var(--accent-primary); } .sheet.mpick .mp-it.on .i { color: var(--accent-primary); }
+  @media (hover: hover) { .sheet.mpick .mp-it:hover { background: var(--bg-subtle); } .sheet.mpick .mp-it.on:hover { background: var(--accent-soft); } }
   .mp-it:focus-visible, .mp-other:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
-  .mp-warn { margin: 0 12px 8px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--bg-subtle); }
+  .mp-warn { margin: 0 4px 8px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--bg-subtle); }
   .mp-warn p { margin: 0 0 8px; } .mp-wb { display: flex; gap: 8px; flex-wrap: wrap; }
-  .mpick .mp-warn .btn { margin: 0; width: auto; flex: 1 1 140px; min-height: 44px; background: var(--accent-primary); color: var(--on-accent); border-radius: var(--radius-sm); }
-  .mpick .mp-warn .btn.ghost { background: transparent; color: var(--accent-primary); border: 1px solid var(--border-subtle); }
-  .mp-none { margin: 10px; color: var(--text-secondary); } .mpick .btn { margin: 0 10px 8px; }
-  .mp-other { display: flex; align-items: center; gap: 10px; width: calc(100% - 16px); margin: 6px 8px 0; min-height: 44px; padding: 8px 10px; border: 0;
+  .sheet.mpick .mp-warn .btn { margin: 0; width: auto; flex: 1 1 140px; min-height: 44px; background: var(--accent-primary); color: var(--on-accent); border-radius: var(--radius-sm); }
+  .sheet.mpick .mp-warn .btn.ghost { background: transparent; color: var(--accent-primary); border: 1px solid var(--border-subtle); }
+  .mp-none { margin: 6px 10px 10px; color: var(--text-secondary); }
+  .sheet.mpick .mp-apply { width: calc(100% - 16px); margin: 0 8px 8px; justify-content: center; background: var(--accent-primary); color: var(--on-accent); border-radius: var(--radius-pill); }
+  .mp-agent { padding: 8px 10px; } .mp-agent p { margin: 0 0 8px; }
+  .mp-foot { padding: 4px 8px 0; border-top: 1px solid var(--border-subtle); background: var(--bg-surface); }
+  .sheet.mpick .mp-other { display: flex; align-items: center; gap: 10px; width: 100%; margin: 2px 0; box-sizing: border-box; min-height: 44px; padding: 8px 10px; border: 0;
               border-radius: var(--radius-sm); background: none; color: var(--accent-primary); font: inherit; cursor: pointer; }
 </style>`);

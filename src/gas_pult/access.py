@@ -17,7 +17,8 @@ TERM = ("/api/term", "/api/run/term", "/api/commands/term", "/api/term/type", "/
 OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "/api/bridge/log",
               "/api/bridge/drafts", "/api/bridge/confirm", "/api/bridge/reject", "/api/bridge/private",
               "/api/focus/browser", "/api/focus/auto",
-              "/api/media", "/api/run", "/api/commands/run", "/api/commands/mark", "/api/commands/output", "/api/close",
+              "/api/media", "/api/project/file", "/api/run", "/api/commands/run", "/api/commands/mark",
+              "/api/commands/output", "/api/close",
               "/api/restart", "/api/keys", "/api/keys/remove", "/api/providers", "/api/voice/choose",
               "/api/models", "/api/openrouter/start", "/api/openrouter/info", "/api/openrouter/models",
               "/api/people", "/api/people/role", "/api/people/remove", "/api/fallback", "/api/team",
@@ -180,8 +181,8 @@ FOCUS_POST |= {"/api/focus/device"}
 FOCUS_NO_W = {"/api/meta", "/api/sessions", "/api/upload", "/api/stt", "/api/logout", "/api/mcp",
               "/api/focus/bridge", "/api/focus/bridge/pair", "/api/focus/bridge/revoke", "/api/focus/bridge/private",
               "/api/mcp/connected", "/api/uses", "/api/focus/device"}   # без окна в запросе
-FOCUS_NO_W |= set(STT_JOB) | {"/api/tts/about", "/api/starters", "/api/media"}
-FOCUS_GET |= {"/api/media"}           # картинки в переписке по фокус-ссылке (papasan 19.11): только папки ссылки
+FOCUS_NO_W |= set(STT_JOB) | {"/api/tts/about", "/api/starters", "/api/media", "/api/project/file"}
+FOCUS_GET |= {"/api/media", "/api/project/file"}           # картинки и документы из папок этой ссылки
 # Единый реестр исполнителей и поставщиков (GAS-79): права как у /api/meta — любому вошедшему, без владельческого
 # (вход, ключи, Codex) не владельцу; фокус-ссылке — как участнику; тестировщику пространства — пустые списки.
 EXECUTORS = "/api/executors"

@@ -24,16 +24,35 @@ export function open() {
   bg.innerHTML = `<div class="sheet" role="dialog" aria-labelledby="fbTitle"><h3 id="fbTitle">Отзыв</h3>
     <p class="note" style="margin:4px 16px 10px">Что не так или что улучшить? Сообщение уйдёт команде пульта. Голосом — кнопка микрофона на клавиатуре.</p>
     <div class="field" style="margin:0 16px"><label for="fbText">Ваш отзыв</label><textarea id="fbText" rows="5" maxlength="4000" placeholder="Например: не нашёл, где поменять время брифинга"></textarea></div>
-    <div style="margin:10px 16px 0;display:flex;align-items:center;gap:10px"><button class="btn ghost sm" id="fbPick">${ic("image")} Приложить снимок экрана</button>
+    <div style="margin:10px 16px 0;display:flex;flex-wrap:wrap;align-items:center;gap:8px"><button class="btn ghost sm" id="fbPick" type="button">${ic("image")} Приложить снимок экрана</button>
+      <button class="btn ghost sm" id="fbMic" type="button" aria-pressed="false">${ic("mic")} <span>Надиктовать</span></button>
       <img id="fbPrev" alt="" hidden style="width:44px;height:44px;object-fit:cover;border-radius:var(--radius-sm);border:1px solid var(--border-subtle)">
       <input type="file" id="fbFile" accept="image/*" hidden></div>
     <p class="note" id="fbMsg" role="status" style="margin:8px 16px 0"></p>
     <div class="row2"><button class="btn ghost" data-close>Отмена</button><button class="btn" id="fbGo">Отправить</button></div></div>`;
   document.body.append(bg);
   const $f = (s) => bg.querySelector(s), text = $f("#fbText"), file = $f("#fbFile");
-  let shot = "";
-  const close = () => bg.remove();
-  bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-close]")) close(); });
+  let shot = "", stopMic = () => {};
+  const close = () => { stopMic(); bg.remove(); document.removeEventListener("keydown", onEsc); };
+  part("bugreport").then((m) => { if (bg.isConnected) stopMic = m.attachMic($f("#fbMic"), text.closest(".field"), text, $f("#fbMsg")); }).catch(() => {});
+  const onEsc = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onEsc);
+  let downBg = false;
+  bg.addEventListener("pointerdown", (e) => { downBg = e.target === bg; });
+  bg.addEventListener("click", (e) => {
+    if (e.target.closest("[data-close]")) return close();
+    if (e.target === bg && downBg && !text.value.trim()) close();
+  });
+  text.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $f("#fbGo").click(); }
+  });
+  bg.addEventListener("paste", async (e) => {
+    const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith("image/"));
+    if (!f) return;
+    e.preventDefault();
+    try { shot = await shrink(f); const p = $f("#fbPrev"); p.src = shot; p.hidden = false; $f("#fbMsg").textContent = ""; }
+    catch (er) { shot = ""; $f("#fbMsg").textContent = er.message; }
+  });
   $f("#fbPick").onclick = () => file.click();
   file.onchange = async () => {
     const f = file.files?.[0]; if (!f) return;

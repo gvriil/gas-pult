@@ -17,7 +17,7 @@ function items() {
   const acts = palCmds().map((c) => ({ g: "Действия", t: c.label, i: c.icon, kw: c.kw || "", run: c.run }));
   const chats = sessions.map((s) => ({ g: "Чаты", t: s.title || s.name, i: "chat", sub: ST[s.status]?.label || "", run: () => openSession(s.id) }));
   const projs = (projData?.projects || []).filter((p) => !p.archived)
-    .map((p) => ({ g: "Проекты", t: p.name, i: "folder", run: () => openProject(p.id) }));
+    .map((p) => ({ g: "Проекты", t: p.name, i: "folder", run: () => navProject(p.id) }));
   return { acts, rest: [...chats, ...projs] };
 }
 

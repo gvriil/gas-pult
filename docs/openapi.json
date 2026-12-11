@@ -9573,6 +9573,64 @@
     }
    }
   },
+  "/api/project/file": {
+   "get": {
+    "summary": "Документ из папки проекта (PDF, Office, архив): владелец и фокус — только папки проекта",
+    "tags": [
+     "Проекты и чаты"
+    ],
+    "operationId": "get_project_file",
+    "x-access": {
+     "role": "owner",
+     "tags": [
+      "FOCUS"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "p",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "check",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "w",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/project/history": {
    "get": {
     "summary": "Переписка завершённого чата — без окна",
@@ -11064,6 +11122,8 @@
         "properties": {
          "w": {},
          "profile": {},
+         "model": {},
+         "handoff": {},
          "keep": {}
         }
        }

@@ -36,9 +36,12 @@ export function open() {
   });
   $("npOk").onclick = save;
   bg.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); save(); } if (e.key === "Escape") bg.remove(); });
+  let downBg = false;
+  bg.addEventListener("pointerdown", (e) => { downBg = e.target === bg; });
   bg.addEventListener("click", (e) => {
     const m = e.target.closest("[data-npm]");
     if (m) { model = m.dataset.npm; bg.querySelectorAll("[data-npm]").forEach((x) => x.setAttribute("aria-pressed", String(x === m))); return; }
-    if (e.target === bg || e.target.closest("[data-close]")) bg.remove();
+    if (e.target.closest("[data-close]")) return bg.remove();
+    if (e.target === bg && downBg && !name.value.trim() && !$("npInstr").value.trim()) bg.remove();
   });
 }

@@ -132,8 +132,9 @@ class ProjectsPart:
                 continue                                  # папку удалили — проект не показываем (запись остаётся)
             if bool(p.get("archived")) != archived:
                 continue
-            st = projects.stats([f for f in projects.session_files(folders, homes)     # скрытые и удалённые — не в счёт
-                                 if not (meta.get(f.stem) or {}).get("hidden")])
+            st = projects.stats([f for f in projects.session_files(folders, homes)     # скрытые и заменённые
+                                 if not ((meta.get(f.stem) or {}).get("hidden")
+                                         or (meta.get(f.stem) or {}).get("replaced_by"))])
             last = max([st["last"] or 0, *[int(x.get("changed") or 0) for x in mine]]) or None
             lf = st["last_file"]
             win = next((x for x in mine if lf and x.get("sid") == lf.stem), None)
@@ -169,7 +170,8 @@ class ProjectsPart:
         return {"route": router.route(text, ready)}
 
     def project_session(self, pid: str, profile: str = "", person: int | None = None, uid=None,
-                        model: str = "", mcp_off: list | None = None, effort: str = "", guest: bool = False) -> dict:
+                        model: str = "", mcp_off: list | None = None, effort: str = "", guest: bool = False,
+                        allowed_agents: set[str] | None = None) -> dict:
         """«Новая сессия в проекте»: ещё одно окно в главной папке проекта, даже если там уже работает чат — у каждого
         свой журнал (``--session-id``). Поставщик и модель — по умолчанию проекта, если не выбраны."""
         p = self.project(pid)
@@ -177,15 +179,17 @@ class ProjectsPart:
         if not os.path.isdir(path):
             raise ValueError("папки проекта нет на сервере")
         profile = profile or p.get("profile") or ""
-        if guest and getattr(harness.HARNESSES.get(profile), "OWNER_ONLY", False):   # Codex по ссылке (30.11)
-            raise ValueError("этот агент — только у владельца пульта")
-        if guest and getattr(harness.HARNESSES.get(profile), "NO_GUEST", False):     # Antigravity: свой вход Google
-            raise ValueError("этот агент работает под своим входом Google — по ссылке он недоступен")
+        if guest and getattr(harness.HARNESSES.get(profile), "OWNER_ONLY", False):   # noqa: SIM102 — Codex (30.11)
+            if profile not in (allowed_agents or ()):
+                raise ValueError("этот агент — только у владельца пульта")
+        if guest and getattr(harness.HARNESSES.get(profile), "NO_GUEST", False):     # noqa: SIM102 — Antigravity
+            if profile not in (allowed_agents or ()):
+                raise ValueError("этот агент работает под своим входом Google — по ссылке он недоступен")
         if uid is not None:
             self.check(profile, uid)
         out = self.open_in(path, profile, person, uid, model=router.valid_model(model) or p.get("model") or "",
                            mcp_off=chatmcp.norm(mcp_off) if mcp_off else None,
-                           effort=effort if effort in EFFORTS else "")
+                           effort=effort if effort in EFFORTS else "", guest=guest)
         return {**out, "project": p["id"]}
 
     INSTR_MAX = 20000
@@ -262,13 +266,15 @@ class ProjectsPart:
         self._proj = (0.0, {})
         return {"pinned": ts}
 
-    def project_files(self, p: dict) -> list[Path]:
-        return projects.session_files(self.projects.folders_of(p), self.claude_homes())
+    def project_files(self, p: dict, person: int | None = None, member_only: bool = False) -> list[Path]:
+        homes = [self.my_claude(person)] if member_only and person is not None else self.claude_homes()
+        return projects.session_files(self.projects.folders_of(p), homes)
 
-    def chat_file(self, p: dict, sid: str) -> Path:
-        """Журнал чата проекта по id — только среди журналов этого проекта (id — uuid, путь не подставить)."""
+    def chat_file(self, p: dict, sid: str, person: int | None = None, member_only: bool = False) -> Path:
+        """Журнал чата проекта по id — только среди журналов этого проекта (id — uuid, путь не подставить).
+        При ``member_only=True`` — только из папки Claude самого участника."""
         sid = transcripts.valid_sid(sid)
-        f = next((f for f in self.project_files(p) if sid and f.stem == sid), None)
+        f = next((f for f in self.project_files(p, person, member_only) if sid and f.stem == sid), None)
         if not f:
             raise LookupError("чата нет — Claude Code мог удалить старый журнал")
         return f
@@ -306,32 +312,37 @@ class ProjectsPart:
     SEARCH_FILES, SEARCH_SECS = 300, 2.0                 # поиск по тексту журналов — не дольше и не больше этого
 
     def project_chats(self, pid: str, q: str = "", before: float | None = None, person: int | None = None,
-                      only: set[str] | list[str] | None = None) -> dict:
+                      only: set[str] | list[str] | None = None, member_only: bool = False) -> dict:
         """Завершённые чаты проекта (журналы без окна): название, когда, сколько сообщений; новые сверху, страницами.
         ``q`` — по названию, затем по тексту журналов (с лимитом файлов и времени). Закрепления — свои у ``person``
-        (None — владельца). ``only`` — только эти чаты (фокус-ссылка: начатые по ней)."""
+        (None — владельца). ``only`` — только эти чаты (фокус-ссылка: начатые по ней).
+        ``member_only`` — только чаты из папки Claude самого участника."""
         p = self.project(pid)
         only = None if only is None else set(only)
         who = "owner" if person is None else str(person)
-        meta = self.project_data().get("sessions") or {}
+        pd = self.project_data()
+        meta = pd.get("sessions") or {}
         by_sid, legacy = self.open_sids(p)
         mine = self.my_claude(person)
         files = []                                       # (когда последнее сообщение, время файла, журнал)
-        for f in self.project_files(p):
+        for f in self.project_files(p, person, member_only):
             with contextlib.suppress(OSError):
                 files.append((projects.last_said(f), f.stat().st_mtime, f))
         files.sort(key=lambda x: (-x[0], -x[1]))         # по последнему сообщению: служебные записи — не «только что»
         q = " ".join(str(q or "").lower().split())
-        pins = projects.pins_of(self.project_data(), who)[1]
+        pins = projects.pins_of(pd, who)[1]
         files = [(at, mt, f) for at, mt, f in files if (only is None or f.stem in only)
-                 and not (f.stem in by_sid or str(f) in legacy or (meta.get(f.stem) or {}).get("hidden"))]
+                 and not (f.stem in by_sid or str(f) in legacy
+                          or (meta.get(f.stem) or {}).get("hidden")
+                          or (meta.get(f.stem) or {}).get("replaced_by"))]
         top = []                                          # закреплённые — сверху первой страницы, не по времени
         for at, mt, f in files if before is None else []:
             if pin := int(pins.get("sid:" + f.stem) or 0):
                 title = str((meta.get(f.stem) or {}).get("title") or "") or projects.title_of(f)
                 if title and (not q or q in title.lower()):
-                    top.append({"sid": f.stem, "title": title, "mtime": int(mt), "last": at or int(mt),
-                                "msgs": projects.prompts(f), "mine": f.parent.parent.parent == mine, "pinned": pin})
+                    top.append({"sid": f.stem, "chat_id": projects.chat_id_of(pd, f.stem), "title": title,
+                                "mtime": int(mt), "last": at or int(mt), "msgs": projects.prompts(f),
+                                "mine": f.parent.parent.parent == mine, "pinned": pin})
         out, scanned, t0, cut = [], 0, time.time(), False
         for at, mt, f in files:
             if pins.get("sid:" + f.stem) or (before is not None and (at or int(mt)) >= before):
@@ -347,8 +358,8 @@ class ProjectsPart:
                 if not projects.contains(f, q):
                     continue
             own = f.parent.parent.parent == mine
-            out.append({"sid": f.stem, "title": title, "mtime": int(mt), "msgs": projects.prompts(f), "mine": own,
-                        "pinned": 0, "last": at or int(mt)})    # last — время последнего сообщения (добавлено)
+            out.append({"sid": f.stem, "chat_id": projects.chat_id_of(pd, f.stem), "title": title, "mtime": int(mt),
+                        "msgs": projects.prompts(f), "mine": own, "pinned": 0, "last": at or int(mt)})    # добавлено
             if len(out) >= self.CHATS_PAGE:
                 break
         more = bool(out) and len(out) >= self.CHATS_PAGE
@@ -356,21 +367,26 @@ class ProjectsPart:
         return {"chats": top + out, "more": more, "before": out[-1]["last"] if more else None, "cut": cut,
                 "keep_days": self.keep_days(), "active": len(by_sid) + len(legacy)}
 
-    def project_history(self, pid: str, sid: str, before: int | None = None) -> dict:
+    def project_history(self, pid: str, sid: str, before: int | None = None, person: int | None = None,
+                        member_only: bool = False) -> dict:
         """Переписка завершённого чата без окна — окно открывается только по «Продолжить»."""
         p = self.project(pid)
-        f = self.chat_file(p, sid)
+        pd = self.project_data()
+        sid = projects.canonical_sid(pd, sid)
+        f = self.chat_file(p, sid, person, member_only)
         items, more = transcripts.history("", 30, before, file=f)
         for it in items:
             if it.get("role") == "assistant" and (h := humanize.error(it.get("text") or "", strict=True)):
                 it["human"] = h
-        meta = (self.project_data().get("sessions") or {}).get(f.stem) or {}
-        return {"items": items, "more": more, "title": meta.get("title") or projects.title_of(f), "sid": f.stem}
+        meta = (pd.get("sessions") or {}).get(f.stem) or {}
+        return {"items": items, "more": more, "title": meta.get("title") or projects.title_of(f), "sid": f.stem,
+                "chat_id": projects.chat_id_of(pd, f.stem)}
 
     def project_resume(self, pid: str, sid: str, person: int | None = None, uid=None) -> dict:
         """«Продолжить»: новое окно в папке чата с ``--resume <id>``; чат уже открыт — его окно. Продолжить можно
         только свой чат (журнал в своей папке Claude Code): чужая учётка — не наша."""
         p = self.project(pid)
+        sid = projects.canonical_sid(self.project_data(), sid)
         f = self.chat_file(p, sid)
         by_sid, _ = self.open_sids(p)
         if w := by_sid.get(f.stem) or self.sid_owner(f.stem, running=True):   # чат уже идёт — его окно
@@ -391,7 +407,12 @@ class ProjectsPart:
         """Своё название чата окна (GAS-13 п.3; фокус-пользователь 19.11: «мне нужно переименовать вторую часть»):
         хранится в ``projects.json`` по id разговора, автоматика его не перетирает; пустое — снова авто (summary
         журнала). Имя окна tmux не меняется."""
-        sid = transcripts.valid_sid(self.follow_sid(w, self.tmux.windows(), self.pult.home_of(w)))
+        h = harness.of(w)
+        raw_sid = self.follow_sid(w, self.tmux.windows(), self.pult.home_of(w))
+        if h.name in harness.JOURNAL_ONLY:
+            sid = raw_sid if raw_sid and 2 <= len(raw_sid) <= 128 and "/" not in raw_sid and ".." not in raw_sid else ""
+        else:
+            sid = transcripts.valid_sid(raw_sid)
         if not sid:
             raise ValueError("у этой сессии ещё нет разговора — напишите первое сообщение, потом переименуйте")
         title = " ".join(str(title or "").split())[:projects.TITLE_MAX]
@@ -399,13 +420,14 @@ class ProjectsPart:
         self.projects.set_chat(sid, self.project_of(pd, w), title=title)
         self._proj = (0.0, {})
         return {"title": title or self.chat_title(self.project_data(fresh=True), w["path"], self.pult.home_of(w), sid,
-                                                  harness.of(w)),
+                                                  h),
                 "own": bool(title)}
 
-    def project_chat(self, pid: str, sid: str, title=None, hidden=None) -> dict:
+    def project_chat(self, pid: str, sid: str, title=None, hidden=None, person: int | None = None,
+                     member_only: bool = False) -> dict:
         """Переименовать или скрыть чат проекта — только в ``projects.json``; журнал Claude Code не меняется."""
         p = self.project(pid)
-        f = self.chat_file(p, sid)
+        f = self.chat_file(p, sid, person, member_only)
         if title is not None:
             title = " ".join(str(title).split())[:projects.TITLE_MAX]
         rec = self.projects.set_chat(f.stem, p["id"], title=title, hidden=None if hidden is None else bool(hidden))
@@ -503,7 +525,8 @@ class ProjectsPart:
         gone = {x["sid"] for x in items}
         hidden = []
         for sid, rec in (d.get("sessions") or {}).items():
-            if rec.get("hidden") and sid not in gone and rec.get("project") in d["projects"]:
+            if (rec.get("hidden") and not rec.get("replaced_by")
+                    and sid not in gone and rec.get("project") in d["projects"]):
                 p = d["projects"][rec["project"]]
                 with contextlib.suppress(LookupError):
                     f = self.chat_file(p, sid)

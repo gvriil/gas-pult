@@ -16,7 +16,7 @@ import contextlib
 import re
 import time
 
-from gas_pult import ctxsnap, fallback, projects
+from gas_pult import ctxsnap, fallback, focus, projects
 
 
 def projects_list(self, q: dict):
@@ -62,7 +62,8 @@ def project_sessions(self, q: dict):
     before = float(q["before"]) if re.fullmatch(r"\d+(\.\d+)?", q.get("before", "")) else None
     if (sp := self.sp(q.get("id", "")))[0]:
         return panel.space_project_chats(q.get("id", ""), sp[1], q.get("q", ""), before)
-    return panel.project_chats(q.get("id", ""), q.get("q", ""), before, self.person())
+    kw = {"member_only": True} if self.who()[1] == "member" else {}
+    return panel.project_chats(q.get("id", ""), q.get("q", ""), before, self.person(), **kw)
 
 
 def chat_trash(self, q: dict):
@@ -77,7 +78,8 @@ def project_history(self, q: dict):
     before = int(q["before"]) if q.get("before", "").isdigit() else None
     if (sp := self.sp(q.get("id", "")))[0]:
         return panel.space_project_history(q.get("id", ""), sp[1], q.get("sid", ""), before)
-    return panel.project_history(q.get("id", ""), q.get("sid", ""), before)
+    kw = {"person": self.person(), "member_only": True} if self.who()[1] == "member" else {}
+    return panel.project_history(q.get("id", ""), q.get("sid", ""), before, **kw)
 
 
 def project_session(self, b: dict):
@@ -86,9 +88,11 @@ def project_session(self, b: dict):
     panel = self.panel
     if (sp := self.sp(b.get("id", "")))[0]:
         return panel.space_project_session(str(b.get("id", "")), sp[1], str(b.get("effort") or ""))
+    allow = focus.Focus.allowed_agents(self.focused) if self.focused is not None else set()
     return panel.project_session(str(b.get("id", "")), str(b.get("profile", "")), self.person(),
                                  self.terms_uid(), model=str(b.get("model") or ""),
                                  **({"guest": True} if self.focused is not None else {}),   # по ссылке
+                                 **({"allowed_agents": allow} if allow else {}),
                                  mcp_off=b.get("mcp_off") if isinstance(b.get("mcp_off"), list) else None,
                                  effort=str(b.get("effort") or ""))
 
@@ -112,8 +116,9 @@ def project_update(self, b: dict):
 def project_chat(self, b: dict):
     """POST /api/project/chat — переименовать / скрыть чат проекта"""
     panel = self.panel
+    kw = {"person": self.person(), "member_only": True} if self.who()[1] == "member" else {}
     return panel.project_chat(str(b.get("id", "")), str(b.get("sid", "")), b.get("title"),
-                              b.get("hidden"))
+                              b.get("hidden"), **kw)
 
 
 def chat_delete(self, b: dict):

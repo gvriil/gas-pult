@@ -72,6 +72,80 @@ async function snap() {
   return compress(canvas);
 }
 
+export function attachMic(micB, host, text, msg) {
+  let rec = null, ac = null, raf = 0, cancelled = false, bar = null;
+  const cleanup = () => {
+    cancelAnimationFrame(raf); raf = 0;
+    try { ac?.close(); } catch (_) {} ac = null;
+    bar?.remove(); bar = null;
+    if (typeof micPark === "function") micPark();
+  };
+  const stop = (cancel = false) => {
+    cancelled = cancel;
+    if (rec && rec.state !== "inactive") rec.stop();
+    else cleanup();
+  };
+  micB.onclick = async () => {
+    if (rec) return stop(false);
+    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      msg.textContent = "Этот браузер не даёт микрофон — диктуйте кнопкой на клавиатуре"; return;
+    }
+    let stream;
+    try { stream = await micGet(); } catch (er) { return micHelp(er, () => micB.click()); }
+    const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported(t)) || "";
+    const chunks = [];
+    cancelled = false;
+    rec = new MediaRecorder(stream, type ? { mimeType: type } : {});
+    rec.ondataavailable = (ev) => ev.data.size && chunks.push(ev.data);
+    rec.onstop = async () => {
+      rec = null; cleanup();
+      micB.setAttribute("aria-pressed", "false");
+      if (cancelled) { micB.querySelector("span").textContent = "Надиктовать"; return; }
+      micB.querySelector("span").textContent = "Распознаю…"; micB.disabled = true;
+      try {
+        const d = await (await part("voicejob")).sttJob(new Blob(chunks, { type: type || "audio/webm" }), new AbortController().signal);
+        const t = (d.text || "").trim();
+        if (t) { text.value = (text.value + " " + t).trim(); text.focus(); msg.textContent = ""; }
+        else msg.textContent = "Ничего не расслышал — попробуйте ещё раз";
+      } catch (er) { msg.textContent = "Не распознал: " + er.message; }
+      micB.disabled = false; micB.querySelector("span").textContent = "Надиктовать";
+    };
+    bar = document.createElement("div"); bar.className = "recbar"; bar.style.margin = "8px 16px 0";
+    bar.innerHTML = `<span class="dotrec"></span><canvas aria-hidden="true"></canvas><span class="t">0:00</span>
+      <button class="no" type="button" aria-label="Отменить запись" title="Отменить">${ic("x", "s16")}</button>
+      <button class="txt" type="button" aria-label="Остановить запись">${ic("stop", "s16")}Стоп</button>`;
+    host.after(bar);
+    bar.querySelector(".no").onclick = () => stop(true);
+    bar.querySelector(".txt").onclick = () => stop(false);
+    const cv = bar.querySelector("canvas"), g = cv.getContext("2d"), t0 = Date.now();
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (Ctx) {
+      try {
+        ac = new Ctx();
+        const an = ac.createAnalyser(); an.fftSize = 256;
+        ac.createMediaStreamSource(stream).connect(an);
+        const lv = new Uint8Array(an.frequencyBinCount), levels = [];
+        const color = getComputedStyle(document.documentElement).getPropertyValue("--status-danger").trim() || "#e5484d";
+        (function draw() {
+          an.getByteTimeDomainData(lv);
+          let peak = 0; for (const v of lv) peak = Math.max(peak, Math.abs(v - 128));
+          levels.push(Math.min(1, peak / 64));
+          const w = cv.width = Math.max(120, (cv.clientWidth || 120) * 2), h = cv.height = 56, n = Math.floor(w / 8);
+          g.clearRect(0, 0, w, h); g.fillStyle = color;
+          levels.slice(-n).forEach((v, i) => { const bh = Math.max(4, v * h); g.fillRect(i * 8, (h - bh) / 2, 5, bh); });
+          const tm = bar?.querySelector(".t"); if (tm) tm.textContent = mmss((Date.now() - t0) / 1000);
+          raf = requestAnimationFrame(draw);
+        })();
+      } catch (_) {
+        const tm = bar.querySelector(".t");
+        (function tick() { if (tm) tm.textContent = mmss((Date.now() - t0) / 1000); raf = requestAnimationFrame(tick); })();
+      }
+    }
+    rec.start(); micB.setAttribute("aria-pressed", "true"); micB.querySelector("span").textContent = "Стоп";
+  };
+  return () => stop(true);
+}
+
 export function open(w) {
   if (!w) return toast("Откройте чат — сообщение уйдёт из него");
   const ctx = state();
@@ -109,7 +183,7 @@ ${matchMedia("(pointer: fine)").matches ? `
   const auto = snap().then((u) => { if (how === "wait") show(u, "auto"); },
     (e) => { ctx.shot_note = "снимок не получился: " + e.message; if (how === "wait") show("", "failed"); });
   document.body.append(bg);
-  const close = () => { if (rec) rec.stop(); bg.remove(); document.removeEventListener("keydown", esc_); };
+  const close = () => { stopMic(); bg.remove(); document.removeEventListener("keydown", esc_); };
   const esc_ = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", esc_);
   // Щелчок по фону закрывает, только если и нажали, и отпустили на фоне, а текста нет (papasan 24.11: растянул поле
@@ -130,29 +204,7 @@ ${matchMedia("(pointer: fine)").matches ? `
     try { show(await (await part("feedback")).shrink(f), "own"); msg.textContent = ""; }
     catch (er) { msg.textContent = er.message; }
   });
-  const micB = $f("#bugMic");                                // голосом (владелец 24.11): запись → текст в поле
-  let rec = null;
-  micB.onclick = async () => {
-    if (rec) return rec.stop();
-    if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { msg.textContent = "Этот браузер не даёт микрофон — диктуйте кнопкой на клавиатуре"; return; }
-    let stream;
-    try { stream = await micGet(); } catch (er) { return micHelp(er, () => micB.click()); }
-    const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported(t)) || "";
-    const chunks = [];
-    rec = new MediaRecorder(stream, type ? { mimeType: type } : {});
-    rec.ondataavailable = (ev) => ev.data.size && chunks.push(ev.data);
-    rec.onstop = async () => {
-      stream.getTracks().forEach((t) => t.stop()); rec = null;
-      micB.setAttribute("aria-pressed", "false"); micB.querySelector("span").textContent = "Распознаю…"; micB.disabled = true;
-      try {
-        const d = await (await part("voicejob")).sttJob(new Blob(chunks, { type: type || "audio/webm" }), new AbortController().signal);
-        const t = (d.text || "").trim();
-        if (t) { text.value = (text.value + " " + t).trim(); text.focus(); } else msg.textContent = "Ничего не расслышал — попробуйте ещё раз";
-      } catch (er) { msg.textContent = "Не распознал: " + er.message; }
-      micB.disabled = false; micB.querySelector("span").textContent = "Надиктовать";
-    };
-    rec.start(); micB.setAttribute("aria-pressed", "true"); micB.querySelector("span").textContent = "Стоп";
-  };
+  const stopMic = attachMic($f("#bugMic"), $f("#bugText").closest(".field"), text, msg);
   drop.onclick = () => show("", "removed");
   $f("#bugPick").onclick = () => file.click();
   file.onchange = async () => {

@@ -114,13 +114,14 @@ def gateway_copy(path: str, sid: str, home: Path | None = None, new_sid: str = "
     """Копия журнала окна для запасного поставщика не Anthropic (OpenRouter, Z.ai, DeepSeek…). Их шлюзы не знают
     служебных блоков Claude Code и отвечают 422 на продолжение разговора («unknown variant tool_definition», 07.12) —
     запасной падал сразу после переключения. Оригинал не меняется: рядом новый ``<new_sid>.jsonl`` с теми же записями
-    без этих блоков. Вернёт новый id или "" — копировать нечего (нет журнала), продолжать как раньше."""
+    без этих блоков. Если в журнале таких блоков нет (и ``new_sid`` не задан явно) — копия не нужна, вернёт ``""``
+    чтобы не плодить дубли. Нет журнала — тоже ``""``."""
     sid = valid_sid(sid)
     src = current(path, home, sid) if sid else None
     if not src or not src.exists():
         return ""
-    new_sid = valid_sid(new_sid) or str(uuid.uuid4())
-    dst, lines = src.with_name(f"{new_sid}.jsonl"), []
+    target_sid = valid_sid(new_sid) or str(uuid.uuid4())
+    dst, lines, any_changed = src.with_name(f"{target_sid}.jsonl"), [], False
     for raw in src.read_text(encoding="utf-8", errors="replace").splitlines():
         try:
             e = json.loads(raw)
@@ -130,18 +131,22 @@ def gateway_copy(path: str, sid: str, home: Path | None = None, new_sid: str = "
             m = e.get("message")
             if isinstance(m, dict) and "content" in m:
                 c, changed = _gateway_content(m["content"])
+                if changed:
+                    any_changed = True
                 if changed and not c and m.get("role") == "system":
                     continue                    # служебная запись только из таких блоков — без неё
                 if changed:
                     e = {**e, "message": {**m, "content": c}}
             if e.get("sessionId"):
-                e["sessionId"] = new_sid
+                e["sessionId"] = target_sid
         lines.append(json.dumps(e, ensure_ascii=False))
+    if not any_changed and not valid_sid(new_sid):
+        return ""
     tmp = dst.with_suffix(".tmp")
     tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
     os.chmod(tmp, 0o600)
     os.replace(tmp, dst)
-    return new_sid
+    return target_sid
 
 
 def inside(f: Path, home: Path | None) -> bool:
