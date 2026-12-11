@@ -407,7 +407,12 @@ class ProjectsPart:
         """Своё название чата окна (GAS-13 п.3; фокус-пользователь 19.11: «мне нужно переименовать вторую часть»):
         хранится в ``projects.json`` по id разговора, автоматика его не перетирает; пустое — снова авто (summary
         журнала). Имя окна tmux не меняется."""
-        sid = transcripts.valid_sid(self.follow_sid(w, self.tmux.windows(), self.pult.home_of(w)))
+        h = harness.of(w)
+        raw_sid = self.follow_sid(w, self.tmux.windows(), self.pult.home_of(w))
+        if h.name in harness.JOURNAL_ONLY:
+            sid = raw_sid if raw_sid and 2 <= len(raw_sid) <= 128 and "/" not in raw_sid and ".." not in raw_sid else ""
+        else:
+            sid = transcripts.valid_sid(raw_sid)
         if not sid:
             raise ValueError("у этой сессии ещё нет разговора — напишите первое сообщение, потом переименуйте")
         title = " ".join(str(title or "").split())[:projects.TITLE_MAX]
@@ -415,7 +420,7 @@ class ProjectsPart:
         self.projects.set_chat(sid, self.project_of(pd, w), title=title)
         self._proj = (0.0, {})
         return {"title": title or self.chat_title(self.project_data(fresh=True), w["path"], self.pult.home_of(w), sid,
-                                                  harness.of(w)),
+                                                  h),
                 "own": bool(title)}
 
     def project_chat(self, pid: str, sid: str, title=None, hidden=None, person: int | None = None,

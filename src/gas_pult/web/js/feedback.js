@@ -32,8 +32,25 @@ export function open() {
   document.body.append(bg);
   const $f = (s) => bg.querySelector(s), text = $f("#fbText"), file = $f("#fbFile");
   let shot = "";
-  const close = () => bg.remove();
-  bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-close]")) close(); });
+  const close = () => { bg.remove(); document.removeEventListener("keydown", onEsc); };
+  const onEsc = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onEsc);
+  let downBg = false;
+  bg.addEventListener("pointerdown", (e) => { downBg = e.target === bg; });
+  bg.addEventListener("click", (e) => {
+    if (e.target.closest("[data-close]")) return close();
+    if (e.target === bg && downBg && !text.value.trim()) close();
+  });
+  text.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $f("#fbGo").click(); }
+  });
+  bg.addEventListener("paste", async (e) => {
+    const f = [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith("image/"));
+    if (!f) return;
+    e.preventDefault();
+    try { shot = await shrink(f); const p = $f("#fbPrev"); p.src = shot; p.hidden = false; $f("#fbMsg").textContent = ""; }
+    catch (er) { shot = ""; $f("#fbMsg").textContent = er.message; }
+  });
   $f("#fbPick").onclick = () => file.click();
   file.onchange = async () => {
     const f = file.files?.[0]; if (!f) return;

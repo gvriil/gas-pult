@@ -103,13 +103,17 @@ export function open(s, full) {
     <div class="mp-foot">${meta.role === "owner" || !s ? '<button class="mp-other" type="button" id="mpOther">' + ic("swap") + "<span>Другой поставщик или агент…</span></button>" : ""}</div>
     <button class="cancel" data-close>Закрыть</button></div>`;
   document.body.append(bg);
-  const close = () => bg.remove();
+  const close = () => { bg.remove(); document.removeEventListener("keydown", onEsc); };
+  const onEsc = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onEsc);
   const draw = () => {
     bg.querySelector("#mpModels").innerHTML = list.map((m) => `<button type="button" role="radio" aria-checked="${m.alias === sel}" class="mp-it${m.alias === sel ? " on" : ""}" data-m="${esc(m.alias)}">${ic(m.alias ? "chip" : "spark")}<span><b>${esc(m.name)}</b><small>${esc(m.sub)}</small></span></button>`).join("");
     const ok = hasEffort(profile, sel);
+    const chosenName = list.find((m) => m.alias === sel)?.name || sel || "Авто";
     bg.querySelector("#mpEff").innerHTML = ok
       ? EFFORT.map(([v, label, sub]) => `<button type="button" role="radio" aria-checked="${sel === cur.model && cur.effort === v}" class="mp-it${sel === cur.model && cur.effort === v ? " on" : ""}" data-e="${v}">${ic(v === "auto" ? "spark" : "bolt")}<span><b>${esc(label)}</b><small>${esc(sub)}</small></span></button>`).join("")
-      : `<p class="note mp-none">У этого поставщика уровней усилий нет.</p><button type="button" class="btn mp-apply" data-e="">Выбрать ${esc(list.find((m) => m.alias === sel)?.name || sel || "Авто")}</button>`;
+        + (sel !== cur.model ? `<button type="button" class="btn mp-apply" data-e="${esc(cur.effort || "auto")}">Применить ${esc(chosenName)}</button>` : "")
+      : `<p class="note mp-none">У этого поставщика уровней усилий нет.</p><button type="button" class="btn mp-apply" data-e="">Выбрать ${esc(chosenName)}</button>`;
   };
   draw();
   bg.addEventListener("click", (e) => {
@@ -127,7 +131,6 @@ export function open(s, full) {
     if (ef) { close(); return apply(s, sel, list.find((x) => x.alias === sel)?.name || sel, ef.dataset.e || null, cur); }
     if (e.target.closest("#mpOther")) { close(); return s ? switchProfile(s) : pickProfile(draftPick, undefined, { all: true }); }
   });
-  bg.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
   bg.querySelector(".mp-it.on, .mp-it")?.focus();
 }
 

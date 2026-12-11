@@ -129,8 +129,14 @@ export async function send() {
 
 // Интеграции открытого чата (владелец и админ): выбор → плашка «Перезапущу чат с новыми подключениями» 5 с с
 // «Отменить» → /api/chat/mcp (запомнить у разговора и перезапустить окно с --resume — переписка та же).
+let chatMcpLoading = false;
 export async function chatMcp(s) {
-  try { [MCP, LG] = await Promise.all([api("/api/mcp").then((d) => d.servers || []), part("logos").catch(() => null)]); } catch (e) { return toast("Подключения: " + e.message, 4000); }
+  if (chatMcpLoading) return;
+  chatMcpLoading = true;
+  toast("Загружаю подключения…", 2000);
+  try { [MCP, LG] = await Promise.all([api("/api/mcp").then((d) => d.servers || []), part("logos").catch(() => null)]); }
+  catch (e) { return toast("Подключения: " + e.message, 4000); }
+  finally { chatMcpLoading = false; }
   let off = [...(s.mcp_off || [])];
   const items = () => [...MCP.map((x) => {
     const on = x.ok && !off.includes(x.name);

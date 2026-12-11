@@ -151,7 +151,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   body:not(.split):not(.focus) #modeChip { margin-left: auto; }
   body.focus #backBtn, body.focus #settingsBtn, body.focus #switchBtn, body.focus-demo #rail, body.focus #railNew, body.focus #railSettings, body.focus #home, body.focus #homeBar,
   body.focus #pick, body.focus #title .caret, body.focus #title .sig, body.focus #target .caret,
-  body.focus #menu [data-act=switch], body.focus #menu [data-act=active], body.focus #composeBtn, body.focus #navMoreBtn, body.focus #navNew, body.focus #navSet { display: none !important; }
+  body.focus #menu [data-act=switch], body.focus #menu [data-act=active], body.focus #menu [data-act=chatmcp], body.focus #composeBtn, body.focus #navMoreBtn, body.focus #navNew, body.focus #navSet { display: none !important; }
   /* Фокус на проект: шторка его сессий — по имени в шапке и «куда пишете»; срок входа — строкой под шапкой */
   body.focus.focus-proj #title .caret, body.focus.focus-proj #target .caret { display: inline-grid !important; }
   body.focus.focus-proj #menu [data-act=switch] { display: flex !important; }
@@ -306,6 +306,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .field .inp { display: flex; gap: 6px; }
   textarea, input, select { font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: var(--text-primary); }
   .field input, .field textarea, select { width: 100%; min-width: 0; border: 1px solid var(--border-subtle); border-radius: 10px; padding: 11px 12px; background: var(--bg-surface); outline: none; }
+  .field textarea { resize: vertical; max-width: 100%; }
   .field input:focus, .field textarea:focus, select:focus { border-color: var(--border-focus); }
   .hint { color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); margin-top: 4px; }
   .result { border-radius: 10px; padding: 10px 12px; margin: 8px 0; font-size: calc(14px * var(--fz, 1)); display: flex; gap: 8px; align-items: flex-start; }
@@ -729,7 +730,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .scn-list { margin: 6px 0 0; padding-left: 18px; } .scn-list li { margin: 0 0 4px; }
 
   /* ===== Листы, тосты, баннеры ===== */
-  .sheet-bg { position: fixed; inset: 0; z-index: 20; background: rgba(17,17,16,.42); display: flex; align-items: flex-end; animation: fade .15s ease; }
+  .sheet-bg { position: fixed; inset: 0; z-index: 40; background: rgba(17,17,16,.42); display: flex; align-items: flex-end; animation: fade .15s ease; }
   .sheet { width: 100%; max-height: 80%; overflow-y: auto; overscroll-behavior: contain; background: var(--bg-surface); border-radius: var(--radius-lg) var(--radius-lg) 0 0;
            padding: 8px 0 calc(10px + env(safe-area-inset-bottom)); box-shadow: var(--shadow-lg); animation: up .2s ease; }
   .sheet::before { content: ""; display: block; width: 36px; height: 4px; border-radius: 2px; background: var(--border-subtle); margin: 0 auto 6px; }
@@ -765,7 +766,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sheet .vis .sdot, .sheet button.info > .sdot { width: 10px; height: 10px; }
   .sheet button.info > .sdot, .sheet button.info > .i { margin: 0 9px; }
   .sheet h3 { margin: 8px 16px 6px; font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
-  .sheet button { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: none; padding: 12px 16px; font-size: calc(16px * var(--fz, 1)); min-height: 52px; }
+  .sheet button:not(.btn):not(.setx) { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: none; padding: 12px 16px; font-size: calc(16px * var(--fz, 1)); min-height: 52px; }
   .sheet button .i { color: var(--text-secondary); }
   .sheet button span { flex: 1; min-width: 0; } .sheet button small { display: block; color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
   .sheet button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }   /* долгое нажатие — меню, не выделение */
@@ -1141,11 +1142,12 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .nrow.pinned .npin { display: grid; color: var(--accent-primary); } .nrow.menu-on .nb { display: grid; } .nrow.menu-on .tm { display: none; }
   .nav-empty { margin: 6px 10px; color: var(--text-muted); font-size: calc(13px * var(--fz, 1)); }
   /* Меню строки — у самой строки (не шторкой снизу) */
-  .pop { position: fixed; z-index: 35; min-width: 200px; max-width: min(280px, calc(100vw - 16px)); padding: 6px; border-radius: var(--radius-md);
+  .pop { position: fixed; z-index: 45; min-width: 200px; max-width: min(290px, calc(100vw - 16px)); max-height: min(70vh, 460px); overflow-y: auto; padding: 6px; border-radius: var(--radius-md);
          background: var(--bg-surface); border: 1px solid var(--border-subtle); box-shadow: 0 8px 28px rgba(0,0,0,.18); animation: popin .12s ease; }
   @keyframes popin { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
   .pop button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 10px; border: 0; border-radius: var(--radius-sm);
                 background: transparent; color: var(--text-primary); font: inherit; font-size: calc(14px * var(--fz, 1)); text-align: left; cursor: pointer; }
+  .pop button small { display: block; font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); line-height: 1.3; }
   .pop button .i { color: var(--text-secondary); flex: none; } .pop button:hover, .pop button:focus-visible { background: var(--bg-subtle); outline: none; }
   .pop button.danger, .pop button.danger .i { color: var(--status-danger); } .pop button.on { color: var(--accent-primary); }
   .pop hr { border: 0; border-top: 1px solid var(--border-subtle); margin: 4px 0; }
@@ -1158,7 +1160,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .dchip { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; max-width: 100%; padding: 3px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill);
            background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: calc(13px * var(--fz, 1)); cursor: pointer; }
   .dchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dchip .i { width: 15px; height: 15px; color: var(--text-secondary); flex: none; }
-  body.drafting #target, body.drafting #live, body.drafting #menuBtn, body.drafting #hintBtn { display: none !important; }
+  body.drafting #target, body.drafting #live, body.drafting #menuBtn, body.drafting #hintBtn, body.drafting #chatMoreBtn { display: none !important; }
   /* Новый чат как у claude.ai (19.11): на компьютере поле — посередине, бейджики под ним; на телефоне — внизу у клавиатуры */
   body.drafting #sinfo { display: none !important; }
   @media (max-width: 899px) { body.drafting #draftBar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } }
@@ -1891,39 +1893,22 @@ function initials(n) {                                // «gas-pult» → «GP»
   return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || "?").slice(0, 2)).toUpperCase();
 }
 function pjColor(id) { let h = 0; for (const c of String(id)) h = (h * 31 + c.codePointAt(0)) >>> 0; return 1 + (h % 6); }
-function railProjects() {
-  const ps = (projData?.projects || []).filter((p) => !p.archived);
-  return [...ps.filter((p) => p.pinned).sort((a, b) => (b.pinned_at || 0) - (a.pinned_at || 0)), ...ps.filter((p) => !p.pinned)];
-}
 const railTool = (id, icon, tip, extra = "") => `<button class="rb rt" type="button" id="${id}" title="${esc(tip)}" aria-label="${esc(tip)}"${extra}>${ic(icon)}</button>`;
 function renderRail() {
-  // Свёрнутая панель (владелец и Алексей 20.11: «разноцветные кнопки убрать; оставить развернуть, новый чат, поиск,
-  // настройки; сворачивание непонятно — переделать»): четыре значка и пустая полоса — нажатие на неё разворачивает.
   if (!split() || !sideMini || !navOn()) return;
   const rw = meta?.role !== "viewer";
   const head = railTool("railOpen", "sideopen", "Развернуть панель чатов", ' aria-expanded="false"')
     + (rw ? railTool("railNew", "compose", "Новый чат") : "") + railTool("railSearch", "search", "Поиск (Ctrl+K)");
-  const f = $("rail").contains(document.activeElement) ? document.activeElement : null;   // опрос перерисовал — фокус на месте
+  const f = $("rail").contains(document.activeElement) ? document.activeElement : null;
   if (setHTML($("rail"), head + `<span class="rgap" title="Развернуть панель чатов"></span>` + (spendOn() ? railTool("railSpend", "coin", spendTip()) : "") + railTool("railSettings", "settings", "Настройки")) !== false && f?.id) $(f.id)?.focus();
 }
-function railProject(btn) {                           // чаты проекта — меню у значка, справа от полосы
-  const p = projOf(btn.dataset.rp); if (!p) return;
-  const list = sessions.filter((x) => x.project === p.id).sort((a, b) => lastMsg(b) - lastMsg(a));
-  popMenu(btn, [
-    ...list.map((x) => ({ label: (x.title || x.name) + (x.status === "dialog" ? " · ждёт ответа" : isNew(x) ? " · новое" : ""), icon: "chat", on: x.id === current, run: () => openSession(x.id) })),
-    ...(list.length ? [{ sep: true }] : []),
-    ...(meta?.role !== "viewer" ? [{ label: "Новый чат в проекте", icon: "compose", run: () => newChat(p.id) }] : []),
-    { label: p.chats ? `Все чаты проекта · ${p.chats}` : "Открыть проект", icon: "folder", run: () => navProject(p.id) },
-  ], { right: true });
-}
 $("rail").addEventListener("click", (e) => {
-  const t = e.target.closest("button"); if (!t) return setMini(false);   // пустое место полосы — развернуть
+  const t = e.target.closest("button"); if (!t) return setMini(false);
   if (t.id === "railOpen") return setMini(false);
   if (t.id === "railNew") return newChat();
   if (t.id === "railSearch") return navSearch(true);
   if (t.id === "railSettings") return go("go:settings");
   if (t.id === "railSpend") return spendOpen();
-  if (t.dataset.rp) return railProject(t);
   if (t.dataset.id) openSession(t.dataset.id);
 });
 $("rail").addEventListener("keydown", (e) => {          // стрелки — по значкам полосы, Home/End — к краям
@@ -2110,17 +2095,13 @@ async function projArchive() {                       // «⋯» → «Архив
   sheet("Архив проектов", ps.length ? ps.map((p) => ({ label: p.name, icon: "folder", sub: "вернуть в список", run: () => projUpdate(p.id, { archived: false }, "«" + p.name + "» — снова в списке") }))
     : [{ info: true, icon: "file", label: "Архив пуст", sub: "убрать проект — «⋯» у проекта в панели чатов → «Убрать в архив»" }]);
 }
-$("navMoreBtn").onclick = (e) => popMenu(e.currentTarget, [   // видна только в режиме разработчика (Gemini №8, CSS)
-  // В меню «⋯» — глаголы (план UX, пункт 9): что произойдёт, а не куда попадёте
-  ...(meta?.role !== "viewer" ? [{ label: "Начать новый чат", icon: "compose", run: () => newChat() },
-    { label: "Создать папку", icon: "plus", run: () => newFolder() }] : []),
+$("navMoreBtn").onclick = (e) => popMenu(e.currentTarget, [
+  ...(meta?.role !== "viewer" ? [{ label: "Новый проект", icon: "plus", run: () => newProject() }] : []),
   ...(meta?.role !== "viewer" && !meta?.space ? [{ label: "Создать из модуля", icon: "puzzle", run: () => modulesView() }] : []),
   ...(meta?.role === "owner" ? [{ label: "Начать сессию в фокусе", icon: "qr", run: () => { focusNext = true; newSession(); } }] : []),
-  ...(isBoss() ? [{ label: "Пригласить человека", icon: "mail", run: spaceInvite }] : []),   // владелец и админ
-  ...(meta?.role === "owner" && projOn() ? [{ label: "Показать архив проектов", icon: "file", run: projArchive }] : []),
-  ...(meta?.role === "owner" ? [{ label: "Открыть брифинг", icon: "spark", run: briefGo }] : []),
-  ...(!document.body.classList.contains("nocap-dev_terminal") && meta?.role !== "viewer" ? [{ label: "Показать команды из ответов", icon: "bolt", run: () => go("go:commands") }] : []),
-  { sep: true }, { label: "Открыть главную", icon: "home", run: () => { current = null; show("home"); setHome("sessions"); } },
+  ...(isBoss() ? [{ label: "Пригласить человека", icon: "mail", run: spaceInvite }] : []),
+  ...(meta?.role === "owner" && projOn() ? [{ label: "Архив проектов", icon: "file", run: projArchive }] : []),
+  ...(!document.body.classList.contains("nocap-dev_terminal") && meta?.role !== "viewer" ? [{ label: "Команды из ответов", icon: "bolt", run: () => go("go:commands") }] : []),
 ]);
 // Меню у строки (поповер): закрыть — щелчок мимо, Esc, прокрутка
 function closePop() { document.querySelectorAll(".pop").forEach((x) => { x.anchor?.classList.remove("menu-on"); x.btn?.setAttribute("aria-expanded", "false"); x.remove(); }); }
@@ -2128,7 +2109,7 @@ function popMenu(anchor, items, opt = {}) {
   const had = [...document.querySelectorAll(".pop")].some((x) => x.btn === anchor || x.anchor === anchor);
   closePop(); if (had) return;
   const box = document.createElement("div"); box.className = "pop"; box.setAttribute("role", "menu"); box.anchor = anchor;
-  box.innerHTML = items.map((x, i) => x.sep ? "<hr>" : `<button type="button" role="menuitem" data-i="${i}" class="${x.danger ? "danger" : ""}${x.on ? " on" : ""}">${x.vis ? `<span class="vis">${x.vis}</span><span class="pl">${esc(x.label)}</span>${ic(x.icon, "ps")}` : ic(x.icon || "chevron") + `<span>${esc(x.label)}</span>`}</button>`).join("");
+  box.innerHTML = items.map((x, i) => x.sep ? "<hr>" : `<button type="button" role="menuitem" data-i="${i}" class="${x.danger ? "danger" : ""}${x.on ? " on" : ""}">${x.vis ? `<span class="vis">${x.vis}</span><span class="pl">${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span>${ic(x.icon, "ps")}` : ic(x.icon || "chevron") + `<span>${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span>`}</button>`).join("");
   document.body.append(box);
   const row = anchor.closest(".nrow") || anchor; row.classList.add("menu-on"); box.anchor = row;
   if (anchor.hasAttribute("aria-haspopup")) { anchor.setAttribute("aria-expanded", "true"); box.btn = anchor; }
@@ -2146,7 +2127,7 @@ function popMenu(anchor, items, opt = {}) {
   };
   if (matchMedia("(pointer: fine)").matches || anchor.matches(":focus-visible")) box.querySelector("button")?.focus();
 }
-addEventListener("pointerdown", (e) => { if (!e.target.closest(".pop, [data-nmore], [data-rp], #navMoreBtn, [data-dfold], [data-dmodel]")) closePop(); }, true);
+addEventListener("pointerdown", (e) => { if (!e.target.closest(".pop, [data-nmore], [data-rp], #navMoreBtn, [data-dfold], [data-dmodel], [data-dmcp]")) closePop(); }, true);
 $("navList").addEventListener("scroll", closePop, { passive: true });
 const ogRows = (grp) => [...$("navList").querySelectorAll(".nrow[data-og]")].filter((r) => r.dataset.og.split("|")[0] === grp);
 function saveOrder(grp, keys) {                       // свой порядок группы: сразу на экране, потом на сервер
@@ -2159,7 +2140,7 @@ function orderMove(row, d) {
   if (i < 0 || i + d < 0 || i + d >= keys.length) return;
   [keys[i], keys[i + d]] = [keys[i + d], keys[i]]; saveOrder(grp, keys);
 }
-const moveItems = (row) => { if (!row.dataset.og || meta?.role === "viewer") return []; const rs = ogRows(row.dataset.og.split("|")[0]), i = rs.indexOf(row);
+const moveItems = (row) => { if (!row.dataset.og || meta?.role === "viewer" || FOCUS) return []; const rs = ogRows(row.dataset.og.split("|")[0]), i = rs.indexOf(row);
   return [...(i > 0 ? [{ label: "Поднять выше", icon: "up", run: () => orderMove(row, -1) }] : []), ...(i >= 0 && i < rs.length - 1 ? [{ label: "Опустить ниже", icon: "down", run: () => orderMove(row, 1) }] : [])]; };
 const navItems = (row) => { const a = navItems0(row), m = moveItems(row); if (!m.length) return a; const k = a.findIndex((x) => x.sep); return k < 0 ? [...a, ...m] : [...a.slice(0, k), ...m, ...a.slice(k)]; };
 function navItems0(row) {
@@ -2431,10 +2412,18 @@ async function busy(btn, text, fn) {              // кнопка показыв
 // из которой пришли. Нажатие вне шторок — уже новый путь: отметку сбрасываем.
 let sheetFrom = null;
 document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".sheet-bg")) sheetFrom = null; }, true);
-function sheet(title, items, closeLabel = "Закрыть") {                     // [{label, sub, icon | dot | vis, run, hold, danger, on, info} | {head}]; hold — долгое нажатие
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const top = [...document.querySelectorAll(".sheet-bg, .brief-bg, .bd-bg, .sys-bg")].at(-1);
+  if (!top || top.dataset.escOwn) return;
+  top.remove();
+});
+function sheet(title, items, closeLabel = "Закрыть") {
+  navOpen(false);
   const bg = document.createElement("div"); bg.className = "sheet-bg";
-  const help = helpNext; helpNext = ""; if (help) bg.dataset.help = help;    // экран помощника: helpSheet("…") перед sheet()
-  const parent = sheetFrom && Date.now() - sheetFrom.t < 15000 ? sheetFrom : null; sheetFrom = null;
+  const help = helpNext; helpNext = ""; if (help) bg.dataset.help = help;
+  const rawParent = sheetFrom && Date.now() - sheetFrom.t < 15000 ? sheetFrom : null; sheetFrom = null;
+  const parent = rawParent?.title === title ? rawParent.parent : rawParent;
   bg.innerHTML = `<div class="sheet" role="dialog">${parent ? `<button class="sback" data-back="1">${ic("back", "s16")}Назад</button>` : ""}<h3>${esc(title)}</h3>${items.map((it, i) => it.sep ? '<hr class="ssep">' : it.head ? `<h3 class="sub">${esc(it.head)}</h3>` : it.seg ? `<div class="sseg-row">${ic(it.icon)}<span>${esc(it.label)}</span><div class="sseg" role="radiogroup">${it.seg.map(([v, l]) => `<button data-i="${i}" data-sv="${v}" role="radio" aria-checked="${v === it.cur}" class="${v === it.cur ? "on" : ""}">${esc(l)}</button>`).join("")}</div></div>` :
     `<button data-i="${i}" class="${it.danger ? "danger" : ""} ${it.on ? "on" : ""} ${it.info ? "info" : ""}">${it.vis ? `<span class="vis">${it.vis}</span>` : it.dot ? `<i class="sdot ${it.dot}"></i>` : it.icon ? ic(it.icon) : ""}<span>${esc(clean(it.label))}${it.sub ? `<small>${esc(it.sub)}</small>` : ""}</span>${it.toggle != null ? `<i class="tgl${it.toggle ? " on" : ""}" role="switch" aria-checked="${!!it.toggle}"></i>` : it.on ? ic("check") : ""}</button>`).join("")}
     <button class="cancel" data-close>${esc(closeLabel)}</button></div>`;
@@ -2447,14 +2436,13 @@ function sheet(title, items, closeLabel = "Закрыть") {                   
   const unhold = () => { if (hold) clearTimeout(hold.t); hold = null; };
   bg.addEventListener("pointerup", unhold); bg.addEventListener("pointercancel", unhold);
   bg.addEventListener("pointermove", (e) => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) unhold(); });
-  bg.addEventListener("contextmenu", (e) => e.preventDefault());
   bg.addEventListener("click", (e) => {
-    if (held) { held = false; return; }               // долгое нажатие уже открыло своё меню
+    if (held) { held = false; return; }
     const b = e.target.closest("button");
-    if (b?.dataset.i && items[+b.dataset.i].info) return;     // строка-пояснение: шторка остаётся
+    if (b?.dataset.i && items[+b.dataset.i].info) return;
     if (e.target === bg || b) bg.remove();
     if (b?.dataset.back) return parent.open();
-    if (b && b.dataset.i) { sheetFrom = { t: Date.now(), open: () => { sheetFrom = parent && { ...parent, t: Date.now() }; helpNext = help; sheet(title, items, closeLabel); } }; items[+b.dataset.i].run(b.dataset.sv); }
+    if (b && b.dataset.i) { sheetFrom = { t: Date.now(), title, parent, open: () => { sheetFrom = parent && { ...parent, t: Date.now() }; helpNext = help; sheet(title, items, closeLabel); } }; items[+b.dataset.i].run(b.dataset.sv); }
   });
   document.body.append(bg);
 }
@@ -3248,14 +3236,17 @@ async function pinSet(body, on, name) {
     await refresh(); if (proj && projTab === "done") loadDone();
   } catch (e) { toast("Не вышло: " + e.message, 4500); }
 }
-function projSheet(id) {                              // «⋯» и долгое нажатие на проекте
+function projSheet(id) {
   const p = projOf(id); if (!p) return;
   helpSheet("sheet.project");
   sheet(p.name, [
+    ...(meta?.role !== "viewer" ? [{ label: "Новый чат в проекте", icon: "compose", run: () => newChat(id) }] : []),
     { label: "Открыть", icon: "folder", run: () => openProject(id) },
     ...(canPin(p) ? [pinItem(p, { project: id }, p.name)] : []),
-    ...(meta?.role === "owner" && !FOCUS ? [{ label: "Создать фокус-ссылку на проект", icon: "qr", sub: "одно устройство: все сессии проекта, без входа в пульт", run: () => focusLink(null, id) },
-      { label: "Создать демо-ссылку", icon: "eye", sub: "несколько устройств, только просмотр и выбор вариантов", run: () => focusLink(null, id, "demo") }] : []),
+    ...(meta?.role === "owner" && !FOCUS ? [{ label: "Переименовать", icon: "edit", sub: "папка на диске не меняется", run: () => projRename(p) },
+      { label: "Убрать в архив", icon: "file", sub: "скрыть из списка; папка и чаты сохранятся", run: () => projUpdate(id, { archived: true }, "«" + p.name + "» — в архиве") },
+      { label: "Создать фокус-ссылку на проект", icon: "qr", sub: "одно устройство: все сессии проекта", run: () => focusLink(null, id) },
+      { label: "Создать демо-ссылку", icon: "eye", sub: "несколько устройств, только просмотр", run: () => focusLink(null, id, "demo") }] : []),
   ]);
 }
 // Долгое нажатие на карточке (телефон) и правая кнопка мыши — меню этой карточки, как «⋯».
@@ -3917,7 +3908,7 @@ function renderProject() {
   if (projTab === "active") {
     const shown = act.filter((s) => !q || [s.title, s.name, s.preview].some((x) => String(x || "").toLowerCase().includes(q)));
     morph($("projChats"), shown.length ? pinGroups(shown, (s) => card(s, true))
-      : `<div class="empty">${act.length ? "Ничего не нашлось" : "Активных чатов нет — «Новый чат в проекте» внизу или «Завершённые»."}</div>`);
+      : `<div class="empty">${act.length ? "Ничего не нашлось" : "Активных чатов нет — нажмите «Новый чат» или откройте «Завершённые»."}</div>`);
     return;
   }
   const d = projDone;
@@ -4189,7 +4180,7 @@ function sessionSheet(id) {
     ...(!FOCUS_DEMO() ? [{ label: "Сообщить об ошибке", icon: "bug", sub: "команда получит задачу и снимок экрана", run: () => part("bugreport").then((m) => m.open(id)) }] : []),   // и в «⋯» — рядом с туром (владелец 23.11: все функции видны)
     ...(cleanTop() && dev() && tab === "chat" ? [{ label: "Экран терминала", icon: "term", run: () => setTab("screen") }] : []),
     ...(cleanTop() && (FOCUS_PROJ() || FOCUS_MULTI()) ? [{ label: FOCUS_PROJ() ? `Чаты проекта «${meta.focus.name}»` : "Чаты по ссылке", icon: "folder", run: () => focusProjSheet() }] : []),
-    ...(cleanTop() && FOCUS && meta?.focus?.exp ? [{ label: (FOCUS_DEMO() ? "Демо до " : "Вход по ссылке — до ") + new Date(meta.focus.exp * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "long" }), icon: "lock", run: () => {} }] : []),
+    ...(cleanTop() && FOCUS && meta?.focus?.exp ? [{ info: true, label: (FOCUS_DEMO() ? "Демо до " : "Вход по ссылке — до ") + new Date(meta.focus.exp * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "long" }), icon: "lock" }] : []),
     ...(dev() ? [{ label: "Показать подробности", icon: "eye", sub: "модель, папка, контекст, расход, экран", run: () => chatDetails(id) }] : []),
     ...(dev() && meta?.role !== "viewer" && !FOCUS_DEMO() ? [{ label: "Команды Claude", icon: "bolt", sub: "/compact, /clear, /status …", run: () => ACTIONS.commands() }] : []),   // из «4 квадратов» (Gemini №2)
     ...(!FOCUS && !POP_KIND ? [{ label: "В отдельное окно", icon: "ext", sub: "этот чат в новом окне браузера — здесь всё остаётся",
@@ -4511,13 +4502,18 @@ function fileTxt(t) {
   return esc(body) + (ps.length ? ps.map((p) => `<span class="fgot" data-path="${esc(p)}">${ic(PIC_RE.test(p) ? "image" : "file", "s16")}${PIC_RE.test(p) ? "Снимок получен" : "Файл получен"}: ${esc(p.split("/").pop())}</span>`).join("")
     : `<span class="fgot">${ic("wait", "s16")}Файл загружается…</span>`);
 }
-function userMsg(m) {                               // вставленный вывод терминала — свёрнут, ваш текст — открыт
+const UMD_RE = /(^|\n)\s*(```|> |\d+\.\s|[-*]\s|\|.+?\|)|\*\*[^*\n]+\*\*|__[^_\n]+__|`[^`\n]+`/;
+function userHtml(t) { return UMD_RE.test(t) ? md(t) : esc(t); }
+function userMsg(m) {
   const lines = m.text.split("\n"), k = lines.findIndex((l) => TECH.test(l));
   const body = k < 0 ? [] : lines.slice(k);
-  if (body.length < 4 || body.filter((l) => TECH.test(l)).length < 2) return `<div class="bubble">${fileTxt(m.text)}</div>`;
+  if (body.length < 4 || body.filter((l) => TECH.test(l)).length < 2) {
+    const hasFile = FILE_RE.test(m.text) || m.text.includes("(файл загружается…)");
+    return `<div class="bubble${!hasFile && UMD_RE.test(m.text) ? " md" : ""}">${hasFile ? fileTxt(m.text) : userHtml(m.text)}</div>`;
+  }
   const head = lines.slice(0, k).join("\n").trim();
   const first = body.find((l) => l.trim())?.trim().slice(0, 60);
-  return (head ? `<div class="bubble">${esc(head)}</div>` : "") + logBlock(m.i + ":u", "Терминал", body.join("\n"), first);
+  return (head ? `<div class="bubble${UMD_RE.test(head) ? " md" : ""}">${userHtml(head)}</div>` : "") + logBlock(m.i + ":u", "Терминал", body.join("\n"), first);
 }
 // ---------- живая строка статуса (activity.py): что агент делает сейчас ----------
 // Отправлено → Доставлено в чат → Взял в работу → «Читает файл X · 12 с» → Готово; «Ждёт вашего ответа» — с кнопкой.
@@ -4654,12 +4650,13 @@ function renderChat(toBottom) {
   const cut = Math.max(0, hist.length - VK.keep), vis = cut ? hist.slice(cut) : hist;
   const tq = teamW === current ? team.filter((t) => !(histMore || cut) || !vis[0] || t.ts >= vis[0].ts) : [];
   let ti = 0; const tOut = (lim) => { let o = ""; while (ti < tq.length && (lim == null || tq[ti].ts < lim)) o += teamCard(tq[ti++]); return o; };
-  if (!hist.length && !pending.length && !tq.length) { morph(box, `<div class="panel"><div class="empty">${FOCUS_DEMO() ? "Сообщений пока нет — переписка появится здесь." : "Сообщений пока нет — напишите Claude внизу."}</div><div id="starters"></div></div>`); starters(); return; }
+  if (!hist.length && !pending.length && !tq.length) { morph(box, `<div class="panel"><div class="empty">${FOCUS_DEMO() ? "Сообщений пока нет — переписка появится здесь." : "Сообщений пока нет — напишите сообщение внизу."}</div><div id="starters"></div></div>`); starters(); return; }
   const norm = (t) => t.replace(/\s+/g, " ").trim();
   const head = (t) => norm(t).slice(0, 60);               // журнал мог дописать вложения/вставку — сверяем начало
   pending = pending.filter((p) => !hist.some((m) => m.role === "user" && (norm(m.text) === norm(p.text) || head(m.text) === head(p.text)))
     && !(p.state === "sent" && Date.now() - (p.at || 0) > 120000));     // GAS-21: не висит вечно
-  const QS = { wait: ["wait", dev() ? "в очереди — Claude занят и прочитает по ходу работы" : "в очереди — прочитает, как освободится"], read: ["ok", dev() ? "прочитано по ходу работы" : "доставлено"] };
+  const agWho = () => { const s = cur(); return s?.model || ({ antigravity: "Antigravity", codex: "Codex", pi: "Pi", opencode: "OpenCode", hermes: "Hermes" }[s?.harness]) || profileOf(s?.profile)?.title || "Агент"; };
+  const QS = { wait: ["wait", dev() ? `в очереди — ${esc(agWho())} занят и прочитает по ходу работы` : "в очереди — прочитает, как освободится"], read: ["ok", dev() ? "прочитано по ходу работы" : "доставлено"] };
   const canSay = meta?.voices?.length || prov?.keys?.elevenlabs || DEMO;
   const lastAi = hist.at(-1)?.role === "assistant" ? hist.at(-1).i : null;
   if (lastAi != null) tgOffer();
@@ -4685,7 +4682,7 @@ function renderChat(toBottom) {
     + pending.filter((p) => !p.w || p.w === current).map((p) => `<div class="msg me" data-key="p:${esc(p.id)}"><div class="bubble">${fileTxt(p.text)}</div><div class="state ${p.state === "sent" ? "ok" : /fail|lost/.test(p.state) ? "bad" : "wait"}">${
       { sending: "отправляется…", waking: "чат просыпается — сообщение уйдёт через несколько секунд…",
         wfail: "чат не проснулся — " + esc(p.err || "") + ` <button class="link" data-resend="${esc(p.id)}">Попробовать ещё</button> <button class="link" data-unsend="${esc(p.id)}">Удалить</button>`, unsure: "связь прервалась — проверяю, дошло ли…",
-        sent: cur()?.status === "busy" ? "доставлено · Claude занят и прочитает по ходу работы" : "доставлено в " + esc(cur()?.name || "сессию"),
+        sent: cur()?.status === "busy" ? `доставлено · ${esc(agWho())} занят и прочитает по ходу работы` : "доставлено в " + esc(cur()?.name || "сессию"),
         fail: "не отправлено — " + esc(p.err || "") + ` <button class="link" data-resend="${esc(p.id)}">Отправить ещё раз</button> <button class="link" data-unsend="${esc(p.id)}">Удалить</button>`,
         lost: `нет связи — не знаю, дошло ли <button class="link" data-resend="${esc(p.id)}">Отправить ещё раз</button> <button class="link" data-unsend="${esc(p.id)}">Удалить</button>` }[p.state]}</div><div class="macts">${mCopyBtn()}</div></div>`).join("")
     + (lastAi == null || !canEdit() ? "" : `<div class="nextq" data-key="nq:${lastAi}"></div>`)
