@@ -419,6 +419,44 @@ def session_files(folders: list[str], homes: list) -> list[Path]:
     return out
 
 
+def extra_agent_sessions(folders: list[str]) -> list[dict]:
+    """Завершённые журналы других агентов (Codex, Antigravity, Pi) для папок проекта (Лагода v2 PR 3)."""
+    from gas_pult import harness
+
+    out: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for folder in folders:
+        for name in ("codex", "antigravity", "pi"):
+            h = harness.HARNESSES.get(name)
+            if not h:
+                continue
+            try:
+                f = h.journal(folder)
+            except (OSError, ValueError, RuntimeError):
+                continue
+            if not f:
+                continue
+            sid = f.stem if isinstance(f, Path) else str(f)
+            key = (name, sid)
+            if key in seen:
+                continue
+            seen.add(key)
+            mtime = 0
+            if isinstance(f, Path):
+                try:
+                    mtime = int(f.stat().st_mtime)
+                except OSError:
+                    mtime = 0
+            title = ""
+            try:
+                title = h.preview(folder, sid=sid) or h.title
+            except (OSError, ValueError, RuntimeError):
+                title = h.title
+            out.append({"id": sid, "harness": name, "title": str(title)[:TITLE_MAX], "last": mtime, "folder": folder})
+    out.sort(key=lambda x: -int(x.get("last") or 0))
+    return out
+
+
 def said(e: dict) -> bool:
     """Настоящее сообщение переписки: запрос человека или ответ Claude с текстом — не служебная запись
     (``ai-title``, ``mode``, ``queue-operation``…), не субагент, не ответ-заглушка Claude Code (``<synthetic>``)."""

@@ -11,7 +11,7 @@
 ``webapp.do_GET`` (``/api/gate/desktop``, ``/desktop-enter``). Таблицы и подписи — ``routes/__init__.py``.
 """
 
-from gas_pult import deskmobile, desktabs, desktop, webauth
+from gas_pult import deskmobile, desktabs, desktop, session_ops, webauth
 from gas_pult.desktop import (
     DESKTOP_URL,
     SHELL_WINDOW,
@@ -89,10 +89,16 @@ def _hidden(panel) -> list[str]:
 
 
 def shell_list(self, q: dict):
-    """GET /api/shell/list — вкладки терминала: окна ubuntu-shell*, занята ли, скрыта ли"""
+    """GET /api/shell/list — вкладки терминала: окна ubuntu-shell*, занята ли, скрыта ли, проект и агент"""
     panel = self.panel
     with panel.tmux.scope(None):
-        return {"tabs": desktop.shell_list(panel.tmux, _hidden(panel))}
+        return {"tabs": desktop.shell_list(
+            panel.tmux,
+            _hidden(panel),
+            project_of=lambda w: session_ops.project_name_of(
+                panel.cfg.data, w.get("path") or "", getattr(panel.pult, "home", ""),
+            ),
+        )}
 
 
 def shell_new(self, b: dict):
