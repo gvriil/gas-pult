@@ -120,8 +120,8 @@ function showRec(rec, left) {
     <button class="cancel" data-close>Позже</button>`);
   imgs.forEach(([, i]) => thumb(rec, i).then((u) => { const im = bg.querySelector(`img[data-i="${i}"]`); if (im) im.src = u; }, () => bg.querySelector(`img[data-i="${i}"]`)?.remove()));
   bg.addEventListener("click", async (e) => {
+    if (e.target === bg || e.target.closest("[data-close]")) return bg.remove();
     const b = e.target.closest("button");
-    if (e.target === bg || b?.dataset.close) return bg.remove();
     if (!b?.dataset.k) return;
     bg.remove();
     await markDone(rec);

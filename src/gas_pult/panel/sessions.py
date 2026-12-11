@@ -186,7 +186,21 @@ class SessionsPart:
 
     def follow_sid(self, w: dict, wins: list[dict], home) -> str:
         """Метка окна ``@gas_pult_sid`` с поправкой на ``/clear`` (новый журнал — новый id): окно — единственное в
-        папке, появился более новый ничей журнал — метка переезжает на него (``transcripts.follow``)."""
+        папке, появился более новый ничей журнал — метка переезжает на него (``transcripts.follow``). Для других
+        исполнителей (Antigravity, Codex, Pi, OpenCode, Hermes) — id из метки окна или из журнала папки."""
+        h = harness.of(w)
+        if h.name in harness.JOURNAL_ONLY:
+            sid = str(w.get("sid") or "").strip()
+            if not sid:
+                ahome = home if getattr(h, "PER_USER", False) else None
+                f = h.journal(w["path"], home=ahome, sid="")
+                if f:
+                    sid = agy_journal.conversation_id(f) if h.name == "antigravity" else f.stem
+                    if sid and not w.get("space"):
+                        with contextlib.suppress(OSError, LookupError, AttributeError):
+                            self.tmux.set_sid(w["id"], sid)
+                        w["sid"] = sid
+            return sid
         sid = transcripts.valid_sid(w.get("sid"))
         if not sid:
             return ""

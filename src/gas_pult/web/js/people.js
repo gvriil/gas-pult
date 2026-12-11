@@ -9,6 +9,7 @@ export async function peopleSheet() {
   sheet("Команда и права", [
     ...(meta?.role === "admin" && meta?.tty ? [{ label: "Терминал отладки", icon: "term", sub: "командная строка в вашей песочнице — не на сервере владельца", run: () => part("debugterm").then((m) => m.open()) }] : []),
     ...d.people.map((p) => ({
+      info: p.role === "owner",
       label: p.name || (p.username ? "@" + p.username : p.role === "owner" ? "Вы" : "Без имени"), icon: p.country?.mismatch ? "warn" : "place",
       sub: ROLE[p.role] + (p.kind === "guest" ? " · без Telegram" : "") + (p.last?.at ? " · входил " + when(p.last.at) : " · ещё не входил"),
       run: () => p.role !== "owner" && personSheet({ ...p, geoip: d.geoip, attribution: d.attribution }) })),
