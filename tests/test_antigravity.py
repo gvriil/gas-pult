@@ -609,13 +609,19 @@ def test_adapter_reads_journal_by_folder(tmp_path):
 
 # ---------- экран окна ----------
 def test_permission_screens_are_dialogs_with_allow_and_deny():
-    for name in ("command", "edit", "create"):            # команда, правка, новый файл
+    expected = {
+        "command": ("bash", "python3 -m unittest -q", "4"),
+        "edit": ("edit", "/work/proj/calc.py", "2"),
+        "create": ("create", "/work/proj/notes.tx", "2"),
+    }
+    for name, (kind, want_target, no_n) in expected.items():      # команда, правка, новый файл
         txt = screen(f"{name}.txt")
         assert humanize.DIALOG.search(txt) and not humanize.BUSY.search(txt), name   # «esc to cancel» — не работа
-        d = humanize.parse(txt)
-        assert d and d["kind"] == "unknown", name
+        d = humanize.parse(txt, target=True)
+        assert d and d["kind"] == kind and d["known"] is True, name
+        assert want_target in (d.get("target") or ""), name
         sends = {o["key"]: o["send"] for o in d["options"]}
-        assert sends["allow"] == {"n": "1"} and sends["deny"] == {"key": "Escape"}
+        assert sends["yes"] == {"n": "1"} and sends["no"] == {"n": no_n}
 
 
 def test_busy_spinner_and_idle_screens():

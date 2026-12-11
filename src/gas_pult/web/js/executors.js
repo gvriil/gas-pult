@@ -155,7 +155,7 @@ export async function pick(go, exclude, opt) {
     const t = auto.usable ? T("ex.auto.now", { name: auto.title }) + (skip ? " · " + T("ex.auto.skip", { list: skip }) : "") : T("ex.auto.none");
     return `<button type="button" role="radio" aria-checked="${sel.auto}" class="xp-auto${sel.auto ? " on" : ""}${auto.usable ? "" : " off"}" data-k="auto">${ic("spark")}<span><b>${esc(T("ex.auto"))}</b><small>${esc(t)}${full ? " · " + esc(T("ex.auto.note")) : ""}</small></span>${sel.auto ? ic("check") : ""}</button>`;
   };
-  const exNote = (x) => (!sw ? "" : x.id === curEx ? T("ex.current") : x.usable ? T("ex.newchat") : "");
+  const exNote = (x) => (!sw ? "" : x.id === curEx ? T("ex.current") : x.usable ? "с сохранением контекста" : "");
   const prNote = (x) => (sw && !agentWin && x.id === exclude ? T("ex.current") : "");
   const modelRows = (pr) => (!pr?.usable ? info(T("ex.model.none")) : [{ id: "", name: `${T("ex.auto.short")} (${T("ex.model.default").toLowerCase()})`, role: "" }, ...pr.models || []]
     .map((m) => `<button type="button" role="radio" aria-checked="${sel.model === m.id}" class="xp-it st-available${sel.model === m.id ? " on" : ""}" data-m="${esc(m.id)}">${ic(m.id ? "chip" : "spark")}<span><b>${esc(m.name || m.id)}</b>${m.role ? `<small>${esc(T("ex.model." + m.role))}</small>` : ""}</span></button>`).join(""));
@@ -165,22 +165,21 @@ export async function pick(go, exclude, opt) {
   const name = () => {
     const ex = exOf(sel.ex), pr = prOf(sel.pr), m = (pr?.models || []).find((x) => x.id === sel.model);
     if (sel.auto) return T("ex.auto.short") + " · " + (auto?.title || "");
-    return sel.ex !== "claude" ? ex?.title || sel.ex : [pr?.title, full && m ? m.name : ""].filter(Boolean).join(" · ");   // исполнитель — Claude Code
+    return sel.ex !== "claude" ? ex?.title || sel.ex : [pr?.title, m ? m.name : ""].filter(Boolean).join(" · ");   // исполнитель — Claude Code
   };
-  const fresh = () => sw && (sel.auto ? agentWin : sel.ex !== curEx);   // другой исполнитель — только новым чатом
+  const cross = () => sw && (sel.auto ? (auto?.executor || "claude") !== curEx : sel.ex !== curEx);
   const can = () => {
-    if (sel.auto) return !!auto?.usable && !(sw && !agentWin && auto.provider === exclude);
+    if (sel.auto) return !!auto?.usable && !(sw && !agentWin && auto.provider === exclude) && !(sw && agentWin && auto.executor === curEx);
     if (sel.ex !== "claude") return !!exOf(sel.ex)?.usable && !(sw && sel.ex === curEx);
-    return (exOf("claude")?.usable ?? true) && !!prOf(sel.pr)?.usable && !(sw && !agentWin && sel.pr === exclude);
+    return (exOf("claude")?.usable ?? true) && !!prOf(sel.pr)?.usable && !(sw && !agentWin && sel.pr === exclude && !sel.model);
   };
   const draw = () => {
     const ex = exOf(sel.ex), claude = sel.ex === "claude";
     const cols = [col("ex.executor", execs.map((x) => row(x, !sel.auto && x.id === sel.ex, exNote(x))).join("")),
       col("ex.provider", claude ? provs.map((x) => row(x, !sel.auto && x.id === sel.pr, prNote(x))).join("") : own(ex))];
-    // модель — только где выбор дойдёт до запуска: новый чат («Другой…»); новая папка и модуль берут профиль
-    if (full && !sw && opt?.all) cols.push(col("ex.model", sel.auto ? info(T("ex.model.auto")) : claude ? modelRows(prOf(sel.pr)) : ownModels(ex)));
+    if (sw || (full && opt?.all)) cols.push(col("ex.model", sel.auto ? info(T("ex.model.auto")) : claude ? modelRows(prOf(sel.pr)) : ownModels(ex)));
     body.innerHTML = autoRow() + `<div class="xp-cols" style="--xp-n:${cols.length}">${cols.join("")}</div>`;
-    ok.textContent = fresh() ? T("ex.pick.new", { name: name() }) : T("ex.pick") + ": " + name(); ok.disabled = !can();
+    ok.textContent = T("ex.pick") + ": " + name(); ok.disabled = !can();
   };
   draw();
   bg.addEventListener("click", (e) => {
@@ -190,11 +189,11 @@ export async function pick(go, exclude, opt) {
     if (e.target.closest("[data-ok]")) {
       if (!can()) return;
       close();
-      if (fresh()) return newWith(sel.auto ? auto.provider : sel.ex === "claude" ? sel.pr : sel.ex, s, sel.auto);
-      if (sel.auto) return go(auto.provider, "", true);
-      if (sel.ex !== "claude") return go(sel.ex, "");
+      const extra = cross() ? { cross: true } : undefined;
+      if (sel.auto) return go(auto.provider, "", true, "", extra);
+      if (sel.ex !== "claude") return go(sel.ex, "", false, "", extra);
       const m = (prOf(sel.pr)?.models || []).find((x) => x.id === sel.model);
-      return go(sel.pr, sel.model || "", false, m?.name || "");
+      return go(sel.pr, sel.model || "", false, m?.name || "", extra);
     }
     const m = e.target.closest("[data-m]");
     if (m) { sel.model = m.dataset.m; sel.auto = false; return draw(); }
@@ -209,14 +208,4 @@ export async function pick(go, exclude, opt) {
   });
   bg.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
   bg.querySelector(".xp-it.on, .xp-auto.on, .xp-it")?.focus();
-}
-
-// Другой исполнитель у открытого чата — новым чатом в том же проекте: переписка этого чата остаётся здесь
-function newWith(id, s, isAuto = false) {
-  if (FOCUS_PROJ()) return api("/api/project/session", { id: meta.focus.proj, profile: id }).then((d) => refresh().then(() => openSession(d.id))).catch((e) => toast("Не вышло: " + e.message, 4500));
-  if (!projOf(s?.project)) return newSession(id);                       // чат вне проекта — «в какой папке?» с ним
-  newChat(s.project);
-  if (!DRAFT) return;
-  Object.assign(DRAFT, { profile: id, model: "", mname: "", auto: !!isAuto }); paintDraft();
-  toast(T("ex.newchat.toast"), 3500);
 }

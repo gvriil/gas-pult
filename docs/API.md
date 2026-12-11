@@ -2,7 +2,7 @@
 
 <!-- Файл собран генератором: python -m gas_pult.api_spec. Руками не править — правьте src/gas_pult/api_spec.py (описания) или webapp.py (маршруты) и перезапустите генератор. -->
 
-Путей: **328**, пар «путь + метод»: **344**. Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1).
+Путей: **329**, пар «путь + метод»: **345**. Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1).
 
 Все пути — под адресом панели, ответы — JSON (кроме отмеченных). Ошибка — `{"error": "…", "code": …}` с кодом HTTP: 401 — нужен вход, 403 — не хватает прав (`code`: `terms`, `space`, `focus_scope`, `confirm`, `cap`, `dev`, `budget`), 404 — нет метода, 409/410 — конфликт или ссылка погасла, 429 — лимит.
 
@@ -66,7 +66,7 @@
 | `/api/pin` | POST | участник и выше | — | «Закрепить» / «Открепить» проект, сессию или чат | `on`, `project`, `w`, `id`, `sid` | — |
 | `/api/rename` | POST | участник и выше | `SPACE_OK`, `FOCUS`, `cap:cap.dev_sessions` | Переименовать окно сессии | `w`, `name` | `name` |
 | `/api/resend` | POST | участник и выше | `SPACE_OK`, `FOCUS` | «Отправить» у строки «Не отправлено» — Enter после проверки | `w`, `sha` | `result` |
-| `/api/restart` | POST | владелец и админ | `FOCUS` | Перезапустить сессию с профилем модели; `keep` — продолжить разговор | `w`, `profile`, `keep` | — |
+| `/api/restart` | POST | владелец и админ | `FOCUS` | Перезапустить сессию с профилем модели; `keep` — продолжить разговор | `w`, `profile`, `model`, `handoff`, `keep` | — |
 | `/api/revive` | POST | участник и выше | `FOCUS` | Оживить сессию, окно которой пропало (продолжить по журналу) | `w` | — |
 | `/api/route` | POST | участник и выше | — | Подсказка модели по первому сообщению (router.py) | `text` | — |
 | `/api/scenarios` | GET | любой вошедший | `SPACE_OK` | «Примерить на себя»: роли, день с агентом, польза | — | `errors` |
@@ -113,6 +113,7 @@
 | `/api/chat/trash` | GET | владелец | — | Корзина чатов и скрытые чаты | — | — |
 | `/api/project` | GET | любой вошедший | `SPACE_OK`, `FOCUS_PROJ` | Карточка проекта: папка, сессии, инструкции | `id` | — |
 | `/api/project/chat` | POST | участник и выше | — | Переименовать или скрыть чат проекта | `title`, `hidden`, `id`, `sid` | — |
+| `/api/project/file` | GET | владелец | `FOCUS` | Документ из папки проекта (PDF, Office, архив): владелец и фокус — только папки проекта | `p`, `check`, `w` | — |
 | `/api/project/history` | GET | любой вошедший | `SPACE_OK`, `FOCUS_PROJ` | Переписка завершённого чата — без окна | `before`, `id`, `sid` | — |
 | `/api/project/new` | POST | участник и выше | `SPACE_OK`, `cap:cap.dev_sessions` | «Новый проект»: папка, инструкции, первая сессия | `name`, `instructions`, `folder`, `profile`, `model` | — |
 | `/api/project/resume` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS_PROJ` | «Продолжить» завершённый чат проекта | `id`, `sid` | — |

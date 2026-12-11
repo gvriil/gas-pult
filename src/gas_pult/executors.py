@@ -440,19 +440,36 @@ def claude_executor(provs: list[dict], *, setup_st: dict | None, owner: bool, po
                 checked_at=now, **base)
 
 
-# ---------- «Авто»: первый доступный по порядку «Запасные» ----------
-def auto(provs: list[dict], state: dict) -> dict:
-    """Политика выбора — порядок «Запасные» владельца (``fallback_chain``, иначе Claude): первый доступный; нет —
-    первый «не проверено». Пропущенные — с причиной, чтобы было видно, почему не они."""
+# ---------- «Авто»: по умолчанию сначала подписки (Codex/GPT → Antigravity → Claude), затем API-поставщики ----------
+SUBSCRIPTIONS = ("codex", "antigravity", "claude")
+
+
+def auto(provs: list[dict], state: dict, execs: list[dict] | None = None) -> dict:
+    """Политика выбора: если задана явная ``fallback_chain`` — строго по ней; иначе по умолчанию сначала подписки
+    (``codex`` → ``antigravity`` → ``claude``), и только после их отказа — API-поставщики (OpenRouter, Z.ai, …)."""
     by = {p["id"]: p for p in provs}
-    chain = [x for x in fallback.chain_of(state) if x in by] or ["claude"]
+    for x in execs or ():
+        if x.get("id") in ("codex", "antigravity"):
+            by[x["id"]] = x
+    raw = (state or {}).get("fallback_chain")
+    if raw is not None:
+        chain = [x for x in raw if x in by]
+        if not chain:
+            chain = [x for x in fallback.chain_of(state) if x in by] or ["claude"]
+        source = "fallback_chain"
+    else:
+        subs = [x for x in SUBSCRIPTIONS if x in by]
+        apis = [p["id"] for p in provs if p["id"] not in SUBSCRIPTIONS and p.get("connectable")]
+        chain = subs + apis or ["claude"]
+        source = "subscriptions_first"
     pick = next((x for x in chain if by[x]["status"] == "available"), None) or \
         next((x for x in chain if by[x]["usable"]), None)
     skipped = [{"id": x, "title": by[x]["title"], "status": by[x]["status"], "why": by[x]["why"]}
                for x in chain[:chain.index(pick) if pick else len(chain)]]
-    return {"id": "auto", "executor": "claude", "provider": pick or "", "title": by[pick]["title"] if pick else "",
+    picked_exec = pick if pick in ("codex", "antigravity") else "claude"
+    return {"id": "auto", "executor": picked_exec, "provider": pick or "", "title": by[pick]["title"] if pick else "",
             "status": by[pick]["status"] if pick else "temporarily_unavailable", "usable": bool(pick),
-            "chain": chain, "skipped": skipped, "source": "fallback_chain"}
+            "chain": chain, "skipped": skipped, "source": source}
 
 
 # ---------- всё вместе ----------
@@ -481,5 +498,5 @@ def registry(*, state: dict, countries, owner: bool, setup_st: dict | None = Non
     if not owner:                                # не владельцу — только класс данных: причины политики — штабу
         for x in (*execs, *provs):
             x["policy"] = {"class": x["policy"]["class"], "why": "", "source": ""}
-    return {"executors": execs, "providers": provs, "auto": auto(provs, state), "statuses": list(STATUSES),
+    return {"executors": execs, "providers": provs, "auto": auto(provs, state, execs), "statuses": list(STATUSES),
             "checked_at": int(now), "ttl": TTL, "policy": {"file": bool(pol), "classes": list(CLASSES)}}

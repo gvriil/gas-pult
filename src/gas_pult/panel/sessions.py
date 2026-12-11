@@ -30,6 +30,7 @@ from gas_pult import (
     balance,
     chatmcp,
     claude_trust,
+    codex_approve,
     ctxsnap,
     drive_inbox,
     fallback,
@@ -50,6 +51,7 @@ from gas_pult import (
     tmux,
     transcripts,
 )
+from gas_pult import handoff as chat_handoff
 from gas_pult.humanize import BUSY, DIALOG
 from gas_pult.panel.projects import EFFORTS, effort_flag
 from gas_pult.people import has_telegram
@@ -820,17 +822,126 @@ class SessionsPart:
             out, n = f"{name}-{n}", n + 1
         return out
 
+    def _deliver_handoff(self, wid: str, text: str):
+        """Доставляет вводный промпт переноса контекста в новое окно агента, когда оно поднимется."""
+        def run():
+            for _ in range(30):
+                time.sleep(0.5)
+                try:
+                    if not self.tmux.window(wid):
+                        return
+                    lines = self.tmux.screen(wid, 30)
+                except (OSError, RuntimeError, subprocess.SubprocessError):
+                    continue
+                scr = "\n".join(lines)
+                if not scr.strip() or BUSY.search(scr) or DIALOG.search(scr):
+                    continue
+                if any(tok in scr for tok in ("❯", ">", "›", "? for shortcuts")):
+                    with contextlib.suppress(OSError, RuntimeError, subprocess.SubprocessError):
+                        self.tmux.send(wid, text)
+                    return
+        threading.Thread(target=run, daemon=True).start()
+
+    def _handoff_cross(self, w: dict, profile: str, *, keep: bool = True, uid=None, model: str | None = None,
+                       effort: str | None = None, path: str = "", wname: str = "", closed=None) -> dict:
+        """Смена исполнителя в активном чате (Claude ↔ Codex ↔ Antigravity ↔ Pi/OpenCode/Hermes).
+
+        Исходный журнал старого исполнителя сохраняется в истории проекта. Если ``keep=True``, последняя переписка
+        очищается от секретов и кладётся в приватный файл ``handoff/*.md`` для нового исполнителя."""
+        src_h = harness.of(w)
+        dst_is_agent = profile in harness.JOURNAL_ONLY
+        if uid is not None:
+            self.check(profile or "claude", uid)
+        target_path = path or w["path"]
+        home = self.pult.home_of(w)
+        st = self.pult.state()
+        own = dict(st.get("window_models") or {})
+        efforts = dict(st.get("window_efforts") or {})
+
+        hfile = None
+        if keep:
+            with contextlib.suppress(OSError, ValueError, RuntimeError):
+                items, _ = src_h.history(w["path"], limit=20, home=home, sid=w.get("sid") or "")
+                hfile = chat_handoff.write(self.cfg.data, items, from_title=src_h.title or src_h.name)
+
+        hprompt = chat_handoff.prompt(hfile, from_title=src_h.title or src_h.name) if hfile else ""
+        if dst_is_agent:
+            h_dst = harness.HARNESSES[profile]
+            new_sid = str(uuid.uuid4()) if profile == "pi" else ""
+            cmd = h_dst.launch(new_sid, resume=False, path=target_path, **self.agent_kw(h_dst, w=w))
+            dst_mark = profile
+            model_used = ""
+            effort_used = ""
+        else:
+            models.check_model(profile, model or "")
+            model_used = model or ""
+            effort_used = effort or ""
+            cmd = models.command(self.cfg.claude, profile, st, home=home, path=target_path)
+            cmd += repos.flags(st, target_path)
+            cmd += f" --model {shlex.quote(model_used)}" if model_used else ""
+            if not effort_ok(profile, model_used):
+                effort_used = ""
+            cmd += effort_flag(effort_used)
+            new_sid = str(uuid.uuid4())
+            off = chatmcp.get(self.CHAT_MCP, w.get("sid") or "")
+            chatmcp.put(self.CHAT_MCP, new_sid, off)
+            cmd += chatmcp.flags(off)
+            cmd += f" --session-id {new_sid}"
+            if hprompt:
+                cmd += f" {shlex.quote(hprompt)}"
+            dst_mark = profile or "claude"
+
+        if (result := self.close(w)) != "закрыто":
+            raise ValueError(result)
+        failed = ""
+        if closed:
+            try:
+                closed()
+            except (OSError, ValueError, LookupError) as e:
+                failed, target_path, wname = str(e) or "не вышло", w["path"], ""
+
+        by_val = w.get("by", "") if (home or dst_is_agent) else ""
+        wid = self.tmux.new_window(wname or w["name"], target_path, cmd, mark=dst_mark, by=str(by_val or ""),
+                                   sid=new_sid)
+        if not by_val:
+            self.mark_by(wid, w.get("by") or uid)
+        if w.get("focus"):
+            with contextlib.suppress(OSError, LookupError):
+                self.tmux.set_focus(wid, str(w["focus"]))
+        self.focus.move(w["id"], wid)
+        if routes := getattr(self.pult, "routes", None):
+            routes.moved(w["id"], wid)
+        own.pop(w["id"], None)
+        if model_used:
+            own[wid] = model_used
+        efforts.pop(w["id"], None)
+        if effort_flag(effort_used):
+            efforts[wid] = effort_used
+        upd = {"window_models": own, "window_efforts": efforts, "notify_levels": notifylevel.moved(st, w["id"], wid)}
+        if st.get("active") == w["id"]:
+            upd["active"] = wid
+        self.pult.set_state(**upd)
+        if dst_is_agent and hprompt:
+            self._deliver_handoff(wid, hprompt)
+        return {"id": wid, **({"model": model_used} if model_used else {}),
+                **({"handoff": True} if hfile else {}), **({"failed": failed} if failed else {})}
+
     def restart(self, w: dict, profile: str, keep: bool = True, uid=None, model: str | None = None,
-                effort: str | None = None, path: str = "", wname: str = "", closed=None) -> dict:
+                effort: str | None = None, path: str = "", wname: str = "", closed=None,
+                handoff: bool = False) -> dict:
         """Сменить поставщика: штатно закрыть окно и открыть в той же папке с другим профилем.
 
-        ``keep`` — продолжить тот же разговор (``claude --continue``: новый поставщик получает всю переписку, контекст
-        не теряется); иначе — чистый лист. Одно окно на проект, поэтому «последний разговор папки» — именно этот.
+        ``keep`` — продолжить тот же разговор (``claude --continue`` или перенос контекста между исполнителями через
+        ``handoff.py``); иначе — чистый лист. Одно окно на проект, поэтому «последний разговор папки» — именно этот.
         ``path`` и ``wname`` — открыть в другой папке под другим именем окна («Перенести в проект…», chat_move.py);
         ``closed()`` — вызывается после закрытия окна и до запуска нового (перенос журнала: Claude уже вышел).
+        ``handoff=True`` разрешает сменить исполнителя из окна ``JOURNAL_ONLY`` (Pi/Codex/Antigravity/OpenCode/Hermes).
         """
         name = w.get("mark") if w.get("mark") in harness.JOURNAL_ONLY else harness.of(w).name
-        if name in harness.JOURNAL_ONLY:               # Pi/OpenCode/Hermes/Codex/Antigravity: перезапуск — то же окно
+        if name in harness.JOURNAL_ONLY:               # Pi/OpenCode/Hermes/Codex/Antigravity
+            if handoff and profile and profile != name:
+                return self._handoff_cross(w, profile, keep=keep, uid=uid, model=model, effort=effort,
+                                           path=path, wname=wname, closed=closed)
             h = harness.HARNESSES[name]
             if profile not in ("", name, "claude") and profile != (w.get("profile") or ""):
                 raise ValueError(f"в окне {h.title} модель меняется в самой программе: /model")
@@ -850,6 +961,9 @@ class SessionsPart:
             if routes := getattr(self.pult, "routes", None):
                 routes.moved(w["id"], wid)
             return {"id": wid}
+        if profile in harness.JOURNAL_ONLY:            # Claude Code → Codex / Antigravity / Pi / OpenCode / Hermes
+            return self._handoff_cross(w, profile, keep=keep, uid=uid, model=model, effort=effort,
+                                       path=path, wname=wname, closed=closed)
         if uid is not None:
             self.check(profile, uid)                                          # не для страны — до закрытия
         path = path or w["path"]
@@ -964,6 +1078,120 @@ class SessionsPart:
                              ".gif": "image/gif", ".heic": "image/heic"}
 
     MEDIA_MAX = 25 * 1024 * 1024
+
+    DOCS: ClassVar[dict] = {
+        ".pdf": "application/pdf",
+        ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".doc": "application/msword",
+        ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ".xls": "application/vnd.ms-excel",
+        ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ".ppt": "application/vnd.ms-powerpoint",
+        ".csv": "text/csv; charset=utf-8",
+        ".txt": "text/plain; charset=utf-8",
+        ".md": "text/markdown; charset=utf-8",
+        ".rtf": "application/rtf",
+        ".zip": "application/zip",
+        ".html": "text/html; charset=utf-8",
+    }
+    DOC_MAX = 50 * 1024 * 1024
+    DOC_SKIP: ClassVar[frozenset] = frozenset({".git", "node_modules", ".venv", "venv", "__pycache__", ".cache"})
+
+    @classmethod
+    def _doc_secret(cls, rel: Path) -> bool:
+        if any(part.startswith(".") for part in rel.parts):
+            return True
+        return bool(codex_approve.SECRET_PATH.search(rel.as_posix()))
+
+    def _find_doc(self, raw: str, roots: list[str]) -> tuple[str, str]:
+        """Возвращает ``(realpath, matched_root)`` внутри ``roots`` без выхода по ``..`` и симлинкам."""
+        p = str(raw or "").strip()
+        if not p or "\x00" in p or not roots:
+            raise LookupError("файл не найден")
+        norm_roots = [os.path.realpath(r) for r in dict.fromkeys(roots) if r and os.path.isdir(r)]
+        if not norm_roots:
+            raise LookupError("файл не найден")
+
+        def inside(cand: str) -> tuple[str, str] | None:
+            real = os.path.realpath(cand)
+            for r in norm_roots:
+                if real.startswith(r + os.sep) and os.path.isfile(real):
+                    return real, r
+            return None
+
+        if p.startswith(("/", "~")):
+            hit = inside(os.path.expanduser(p))
+            if hit:
+                return hit
+            raise LookupError("файл не найден")
+        if "/" in p or "\\" in p:
+            rel_clean = p.replace("\\", "/").lstrip("/")
+            for r in norm_roots:
+                if hit := inside(os.path.join(r, rel_clean)):
+                    return hit
+            raise LookupError("файл не найден")
+        # Только имя файла (напр. «2026-12-08-Лента_презентация_новый_порядок.pdf»): ищем в папке проекта до глубины 3.
+        matches: list[tuple[float, str, str]] = []
+        for r in norm_roots:
+            direct = os.path.join(r, p)
+            if hit := inside(direct):
+                with contextlib.suppress(OSError):
+                    matches.append((os.path.getmtime(hit[0]), hit[0], hit[1]))
+            base_depth = r.rstrip(os.sep).count(os.sep)
+            for cur_dir, dirs, files in os.walk(r, followlinks=False):
+                depth = cur_dir.rstrip(os.sep).count(os.sep) - base_depth
+                if depth >= 3:
+                    dirs[:] = []
+                else:
+                    dirs[:] = [d for d in dirs if not d.startswith(".") and d not in self.DOC_SKIP]
+                if p in files and (hit := inside(os.path.join(cur_dir, p))):
+                    with contextlib.suppress(OSError):
+                        matches.append((os.path.getmtime(hit[0]), hit[0], hit[1]))
+        if not matches:
+            raise LookupError("файл не найден")
+        matches.sort(key=lambda x: x[0], reverse=True)
+        return matches[0][1], matches[0][2]
+
+    def project_file(self, path: str, w: str = "", roots: list[str] | None = None, check: bool = False):
+        """Безопасное скачивание документа из папки проекта/сессии (PDF, Office, архивы, текст).
+
+        По фокус-ссылке ``roots`` — только ``focus_roots(rec)``. Скрытые файлы/папки, секреты и пути вне корней
+        запрещены (``realpath``). Всегда ``Content-Disposition: attachment`` + ``nosniff`` + ``sandbox``."""
+        if roots is None:
+            roots = []
+            if w and (win := self.tmux.window(w)) and win.get("path"):
+                roots.append(os.path.realpath(os.path.expanduser(win["path"])))
+                if (d := self.cfg.drive_folder(win["path"])) is not None:
+                    roots.append(os.path.realpath(d))
+            roots.append(os.path.realpath(self.cfg.data / "inbox"))
+            if (d := drive_inbox.drive_root(self.cfg.drive_root)) is not None:
+                roots.append(os.path.realpath(d))
+        real, root = self._find_doc(path, roots)
+        rel = Path(real).relative_to(Path(root))
+        if self._doc_secret(rel):
+            raise LookupError("файл не найден")
+        ctype = self.DOCS.get(os.path.splitext(real)[1].lower())
+        if not ctype:
+            raise ValueError("этот тип файла недоступен для скачивания")
+        try:
+            st = os.stat(real)
+            if st.st_size > self.DOC_MAX:
+                raise ValueError("файл больше 50 МБ")
+            name = os.path.basename(real)
+            if check:
+                return {"ok": True, "name": name, "size": st.st_size}
+            data = Path(real).read_bytes()
+        except OSError:
+            raise LookupError("файл не найден") from None
+        ascii_name = re.sub(r"[^A-Za-z0-9._\- ]+", "_", name).strip() or "file"
+        quoted = urllib.parse.quote(name, safe="")
+        hdrs = {
+            "Content-Disposition": f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{quoted}',
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+            "Cache-Control": "private, max-age=300",
+        }
+        return (ctype, data, hdrs)
 
     def focus_roots(self, rec: dict) -> list[str]:
         """Откуда фокус-ссылке можно брать картинки ленты: папка её чата или проекта и папка этого проекта на Google
