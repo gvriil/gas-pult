@@ -63,4 +63,22 @@ async function shellOpen() {
   ttyOpen(d.id);
 }
 
-Object.assign(window, { linkChoose, openDesk, linkPrefsSheet, shellOpen });
+export function authBtns() {
+  for (const box of document.querySelectorAll(".alr[data-alr]:not([data-alr-ok])")) {
+    box.dataset.alrOk = "1";
+    const u = box.dataset.alr;
+    box.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin-top:6px";
+    const add = (label, icon, fn) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "btn sm ghost";
+      b.innerHTML = `${ic(icon, "s16")}${label}`;
+      b.onclick = (e) => { e.stopPropagation(); fn(); };
+      box.append(b);
+    };
+    if (typeof deskLinks === "function" && deskLinks()) add("В браузере пульта", "monitor", () => openDesk(u));
+    add("Скопировать", "copy", () => copyText(u, "Ссылка скопирована"));
+    add("Поделиться", "share", () => shareLink(u));
+  }
+}
+
+Object.assign(window, { linkChoose, openDesk, linkPrefsSheet, shellOpen, authBtns });

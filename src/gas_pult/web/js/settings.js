@@ -86,7 +86,7 @@ const WIDE_CSS = `.sheet.setwide { width: min(720px, calc(100vw - 32px)); max-wi
 const wide = () => split() && innerWidth >= 900;
 function openWide(at, gs) {
   if (!document.getElementById("setwideCss")) document.head.insertAdjacentHTML("beforeend", `<style id="setwideCss">${WIDE_CSS}</style>`);
-  const g = gs[at];
+  const g = at === 0 ? { ...gs[0], items: [...quick(), ...gs[0].items] } : gs[at];
   const back = (run) => (v) => { if (sheetFrom) sheetFrom.open = () => open(at); return run(v); };   // «‹ Назад» — в это окно
   helpSheet("settings");
   sheet(g.title, g.items.map((x) => (x.run ? { ...x, run: back(x.run) } : x)));
@@ -112,10 +112,7 @@ const quick = () => meta?.role !== "viewer" && !meta?.space && !FOCUS ? [{ label
 
 export function open(at) {                            // at — номер раздела: открыть его сразу (тема переключилась)
   const gs = groups();
-  if (wide()) {
-    if (gs[0]) gs[0] = { ...gs[0], items: [...quick(), ...gs[0].items] };
-    return openWide(gs[at] ? at : 0, gs);
-  }
+  if (wide()) return openWide(gs[at] ? at : 0, gs);
   if (at != null && gs[at]) { helpSheet("settings"); return sheet(gs[at].title, gs[at].items); }
   helpSheet("settings");
   sheet("Настройки", [
