@@ -133,9 +133,9 @@
 | `/api/commands/term` | POST | владелец | `CONFIRM` | Команда из журнала — в окне терминала | `id`, `confirmed` | — |
 | `/api/desktop/mobile` | POST | владелец | `CONFIRM` | Мобильный вид сайтов, пока стол смотрят с телефона | `on`, `w`, `h`, `dpr` | — |
 | `/api/desktop/open` | POST | владелец | `CONFIRM` | Открыть «Рабочий стол» (noVNC): одноразовая ссылка | — | — |
-| `/api/desktop/tabs` | POST | владелец | `CONFIRM` | Вкладки Chrome рабочего стола (для телефона) | `idle`, `id`, `op`, `url` | — |
-| `/api/desktop/tabs/act` | POST | владелец | `CONFIRM` | Действие с вкладкой: open, new, close, go, back, forward | `op`, `id`, `url`, `idle` | — |
-| `/api/desktop/tabs/shot` | POST | владелец | `CONFIRM` | Снимок вкладки рабочего стола | `id`, `idle`, `op`, `url` | — |
+| `/api/desktop/tabs` | POST | владелец | `CONFIRM` | Вкладки Chrome рабочего стола (для телефона) | `idle`, `desktop`, `id`, `context`, `op`, `url` | — |
+| `/api/desktop/tabs/act` | POST | владелец | `CONFIRM` | Действие с вкладкой: open, new, close, go, back, forward | `op`, `id`, `url`, `desktop`, `idle`, `context` | — |
+| `/api/desktop/tabs/shot` | POST | владелец | `CONFIRM` | Снимок вкладки рабочего стола | `id`, `desktop`, `idle`, `context`, `op`, `url` | — |
 | `/api/desktop/url` | POST | владелец | `CONFIRM` | Открыть ссылку вкладкой в Chrome рабочего стола | `url` | — |
 | `/api/gate/desktop` | GET | без входа | — | Проверка входа для Caddy (forward_auth) рабочего стола: только владелец | — | — |
 | `/api/links/prefs` | GET | владелец | — | Где открывать ссылки сайтов: на рабочем столе или здесь | `open`, `host` | `sites` |

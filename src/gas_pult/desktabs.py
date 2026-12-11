@@ -31,6 +31,7 @@ CDP и держит подключения ко всем вкладкам (ка�
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import threading
@@ -43,6 +44,8 @@ from gas_pult.deskmobile import CDP, CdpError, Conn
 
 THUMB = 360                      # ширина миниатюры, точек (карточка ~170 px × 2 на телефоне)
 SHOT_TTL = 8.0                   # миниатюра свежа столько секунд
+MAX_TABS = 16                    # правило владельца 27.11: не больше 16 вкладок при MemoryHigh=1500M
+DESK_TTL = 20.0                  # десктопный просмотр «Браузера» (heartbeat), с
 HUMAN_GRACE = 15.0               # перемены в эти секунды после действия человека — его, а не агента
 AGENT_TTL = 600.0                # значок «агент» держится столько секунд после последней перемены
 TOP_MAX = 400                    # верх страницы в картинке стола — правдоподобные пределы (точки экрана)
@@ -87,6 +90,7 @@ class Tabs:
         self.human: dict[str, float] = {}          # id → когда человек менял эту вкладку
         self.human_all = -1e9                      # когда человек трогал стол или вкладки вообще
         self.agent: tuple[str, float] = ("", -1e9)
+        self.desk_at = -1e9                        # последний heartbeat десктопного экрана «Браузер»
 
     # --- DevTools ---
     def http(self, path: str, method: str = "GET"):
@@ -113,6 +117,36 @@ class Tabs:
         if not t:
             raise ValueError("вкладка уже закрыта")
         return t
+
+    def browser_conn(self):
+        d = self.http("/json/version")
+        ws = str((d or {}).get("webSocketDebuggerUrl") or "") if isinstance(d, dict) else ""
+        if not ws:
+            raise ValueError("браузер рабочего стола не отдал адрес управления (CDP /json/version)")
+        return self.connect(ws)
+
+    def context_map(self) -> tuple[set[str], dict[str, str]]:
+        """Возвращает (множество приватных browserContextId, {targetId: browserContextId})."""
+        try:
+            c = self.browser_conn()
+        except (OSError, ValueError, wsock.Closed):
+            return set(), {}
+        try:
+            ctxs = c.call("Target.getBrowserContexts") or {}
+            custom = {str(x) for x in (ctxs.get("browserContextIds") or []) if x}
+            if not custom:
+                return set(), {}
+            tgts = c.call("Target.getTargets") or {}
+            tmap = {
+                str(t.get("targetId") or ""): str(t.get("browserContextId") or "")
+                for t in (tgts.get("targetInfos") or [])
+                if t.get("type") == "page" and t.get("targetId")
+            }
+            return custom, tmap
+        except (OSError, ValueError, KeyError, TypeError, CdpError, wsock.Closed):
+            return set(), {}
+        finally:
+            c.close()
 
     def conn(self, t: dict):
         ws = str(t.get("webSocketDebuggerUrl") or "")
@@ -150,10 +184,13 @@ class Tabs:
             return aid if aid in cur and now - at <= AGENT_TTL else ""
 
     # --- для панели ---
-    def list(self, idle=None) -> dict:
+    def list(self, idle=None, desktop: bool = False) -> dict:
         """Вкладки (от активной к давней) и сведения об активной: адрес, «Назад/Вперёд», верх страницы на столе.
         ``idle`` — сколько секунд назад человек последний раз трогал стол в панели (касание, ввод)."""
         now = self.clock()
+        if desktop:
+            with self.lock:
+                self.desk_at = now
         try:
             idle = float(idle)
         except (TypeError, ValueError):
@@ -162,9 +199,24 @@ class Tabs:
             self.touched(now=now - idle)
         pages = self.pages()
         aid = self.observe(pages, now)
-        out = {"tabs": [{"id": p["id"], "title": str(p.get("title") or "")[:300], "url": str(p.get("url") or "")[:2000],
-                         "host": host(str(p.get("url") or "")), "icon": self.icon(p), "active": i == 0,
-                         "agent": p["id"] == aid} for i, p in enumerate(pages)],
+        custom_ctxs, tmap = self.context_map()
+        tabs_out = []
+        for i, p in enumerate(pages):
+            item = {
+                "id": p["id"],
+                "title": str(p.get("title") or "")[:300],
+                "url": str(p.get("url") or "")[:2000],
+                "host": host(str(p.get("url") or "")),
+                "icon": self.icon(p),
+                "active": i == 0,
+                "agent": p["id"] == aid,
+            }
+            ctx = tmap.get(p["id"], "")
+            if ctx and ctx in custom_ctxs:
+                item["incognito"] = True
+                item["context"] = ctx
+            tabs_out.append(item)
+        out = {"tabs": tabs_out,
                "active": pages[0]["id"] if pages else "", "back": False, "fwd": False, "top": 0}
         if pages:
             try:
@@ -225,17 +277,65 @@ class Tabs:
 
     def watching(self) -> bool:
         m = self.mobile if self.mobile is not None else deskmobile.MOBILE
-        return bool(m.alive())
+        if m.alive():
+            return True
+        with self.lock:
+            return self.clock() - self.desk_at <= DESK_TTL
 
-    def act(self, op: str, tid: str = "", url: str = "") -> dict:
-        """Действие человека: open (сделать активной), close, new, go (адрес), back, forward."""
+    def act(self, op: str, tid: str = "", url: str = "", ctx: str = "") -> dict:
+        """Действие человека: open, close, new, new_window, new_private, close_context, go, back, forward."""
         op = str(op or "")
-        if op not in ("open", "close", "new", "go", "back", "forward"):
+        if op not in ("open", "close", "new", "new_window", "new_private", "close_context", "go", "back", "forward"):
             raise ValueError("неизвестное действие с вкладкой")
         if not self.watching():
-            raise ValueError("вкладки меняются, только пока стол открыт на телефоне — откройте «Браузер» снова")
+            raise ValueError("вкладки меняются, только пока стол открыт в панели — откройте «Браузер» снова")
         if op == "go":
             url = norm_url(url)                         # проверить до любых обращений к Chrome
+        if op in ("new_window", "new_private"):
+            target = norm_url(url) if url else "about:blank"
+            pages = self.pages()
+            if len(pages) >= MAX_TABS:
+                raise ValueError(f"открыто уже {len(pages)} вкладок (лимит {MAX_TABS}) — закройте лишние")
+            bc = self.browser_conn()
+            try:
+                ctx_id = ""
+                if op == "new_private":
+                    r = bc.call("Target.createBrowserContext", disposeOnDetach=False)
+                    ctx_id = str((r or {}).get("browserContextId") or "")
+                    if not ctx_id:
+                        raise ValueError("Chrome не создал приватный контекст")
+                kw = {"url": target, "newWindow": True}
+                if ctx_id:
+                    kw["browserContextId"] = ctx_id
+                tr = bc.call("Target.createTarget", **kw)
+                nid = str((tr or {}).get("targetId") or "")
+                if nid:
+                    with contextlib.suppress(CdpError, OSError, wsock.Closed):
+                        bc.call("Target.activateTarget", targetId=nid)
+                self.touched(nid)
+                out = {"ok": True, "id": nid}
+                if ctx_id:
+                    out["context"] = ctx_id
+                    out["incognito"] = True
+                return out
+            except CdpError as e:
+                raise ValueError(str(e)) from e
+            finally:
+                bc.close()
+        if op == "close_context":
+            ctx_id = str(ctx or "").strip()
+            custom_ctxs, _ = self.context_map()
+            if not ctx_id or ctx_id not in custom_ctxs:
+                raise ValueError("нет такого приватного окна")
+            bc = self.browser_conn()
+            try:
+                bc.call("Target.disposeBrowserContext", browserContextId=ctx_id)
+                self.touched()
+                return {"ok": True, "context": ctx_id}
+            except CdpError as e:
+                raise ValueError(str(e)) from e
+            finally:
+                bc.close()
         pages = self.pages()
         if op == "new":
             target = norm_url(url) if url else "about:blank"
@@ -251,11 +351,24 @@ class Tabs:
             self.http("/json/activate/" + t["id"])
             return {"ok": True, "id": t["id"]}
         if op == "close":
+            custom_ctxs, tmap = self.context_map()
+            t_ctx = tmap.get(t["id"], "")
+            is_last_in_private = bool(
+                t_ctx and t_ctx in custom_ctxs
+                and sum(1 for p in pages if tmap.get(p["id"]) == t_ctx) <= 1,
+            )
             nid = ""
             if len(pages) == 1:                         # последняя вкладка: Chrome закрыл бы окно — сперва пустая
                 d = self.http("/json/new?about:blank", method="PUT")
                 nid = str((d or {}).get("id") or "") if isinstance(d, dict) else ""
             self.http("/json/close/" + t["id"])
+            if is_last_in_private:
+                with contextlib.suppress(OSError, ValueError, CdpError, wsock.Closed):
+                    bc = self.browser_conn()
+                    try:
+                        bc.call("Target.disposeBrowserContext", browserContextId=t_ctx)
+                    finally:
+                        bc.close()
             with self.lock:
                 self.shots.pop(t["id"], None)
             return {"ok": True, "id": t["id"], "new": nid}

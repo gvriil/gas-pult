@@ -302,7 +302,7 @@ function deskShow(d) {
       ${b("kbd", "Клавиатура", "Экранная клавиатура")}${b("keys", "Клавиши", "Ряд клавиш: Enter, Esc, Ctrl+C…", ` aria-pressed="${keysOn}"`)}
       ${b("clip", "Буфер", "Буфер обмена: вставить на стол, скопировать со стола", ' aria-expanded="false"')}
       ${b("full", ic("expand"), "Во весь экран")}${b("reload", ic("refresh"), "Переподключить")}
-      ${d.demo ? "" : b("tab", ic("ext"), "Открыть в браузере")}${b("hide", ic("down"), "Скрыть панель")}${b("close", ic("x"), "Закрыть")}</div>
+      ${d.demo ? "" : b("win-private", ic("lock"), "Новое приватное окно (инкогнито)")}${d.demo ? "" : b("tab", ic("ext"), "Открыть в браузере")}${b("hide", ic("down"), "Скрыть панель")}${b("close", ic("x"), "Закрыть")}</div>
     <div class="desk-addr" role="toolbar" aria-label="Адрес и вкладки">
       <button class="desk-b" data-desk="back" aria-label="Назад" title="Назад" disabled>${ic("back")}</button>
       <button class="desk-b" data-desk="fwd" aria-label="Вперёд" title="Вперёд" disabled>${ic("chevron")}</button>
@@ -322,7 +322,9 @@ function deskShow(d) {
     <div class="desk-tabs" role="dialog" aria-label="Вкладки" hidden>
       <div class="desk-tabs-h"><b>Вкладки</b><span class="desk-tabs-n"></span></div>
       <div class="desk-tabs-g" role="list"></div>
-      <div class="desk-tabs-f"><button class="desk-b" data-desk="tab-new">${ic("plus")}Новая вкладка</button>
+      <div class="desk-tabs-f"><button class="desk-b" data-desk="tab-new">${ic("plus")}Вкладка</button>
+        <button class="desk-b" data-desk="win-new">${ic("ext")}Окно</button>
+        <button class="desk-b" data-desk="win-private">${ic("lock")}Приватное</button>
         <button class="desk-b on" data-desk="tabs-done">Готово</button></div></div>
     <div class="desk-stage"><div class="desk-view"></div><div class="desk-pan"${touch ? "" : " hidden"}></div></div>
     <textarea class="desk-kbd" aria-label="Ввод на рабочий стол" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="enter"></textarea>
@@ -470,17 +472,21 @@ function deskShow(d) {
   const thumbs = new Map();                            // id → картинка (последняя): карточка не мигает при обновлении
   async function tabsLoad() {
     if (tabsBusy || deskEl !== el) return; tabsBusy = true;
-    try { tabs = await api("/api/desktop/tabs", { idle: human ? Math.round((Date.now() - human) / 1000) : null }); tabsShow(); }
+    const isDesk = !el.classList.contains("desk-compact");
+    try { tabs = await api("/api/desktop/tabs", { idle: human ? Math.round((Date.now() - human) / 1000) : null, ...(isDesk ? { desktop: true } : {}) }); tabsShow(); }
     catch (_) {} finally { tabsBusy = false; }       // сбой опроса — тихо: стол работает и без строки адреса
   }
   function tabsPoll(on) {
     on = on && !document.hidden; clearInterval(tabsT); tabsT = 0;
     if (on) { tabsLoad(); tabsT = setInterval(tabsLoad, TABS_POLL); } else { pageTop = 0; crop(); }
   }
-  const act = async (op, id = "", url = "") => {
+  const act = async (op, id = "", url = "", context = "") => {
     human = Date.now();
-    try { const r = await api("/api/desktop/tabs/act", { op, id, url }); setTimeout(tabsLoad, 250); setTimeout(tabsLoad, 1500); return r; }
-    catch (e) { toast(e.message, 4500); return null; }
+    try {
+      const payload = { op, id, url, ...(context ? { context } : {}) };
+      const r = await api("/api/desktop/tabs/act", payload);
+      setTimeout(tabsLoad, 250); setTimeout(tabsLoad, 1500); return r;
+    } catch (e) { toast(e.message, 4500); return null; }
   };
   function tabsShow() {
     const a = tabs.tabs.find((t) => t.active) || {}, blank = !a.url || a.url === "about:blank", https = /^https:/.test(a.url || "");
@@ -501,7 +507,7 @@ function deskShow(d) {
       return `<div class="dt-card${t.active ? " on" : ""}" role="listitem" data-id="${esc(t.id)}">
         <button class="dt-open" data-tab-open="${esc(t.id)}" aria-label="${esc(name + (t.host ? " — " + t.host : "") + (t.active ? ", открыта" : "") + (t.agent ? ", здесь работает агент" : ""))}"${t.active ? ' aria-current="true"' : ""}>
           <span class="dt-thumb">${thumbs.get(t.id) ? `<img alt="" src="${esc(thumbs.get(t.id))}">` : `<span class="dt-big">${esc(letter)}</span>`}
-            ${t.agent ? `<span class="dt-agent">${ic("bolt")}агент</span>` : ""}</span>
+            ${t.incognito ? `<span class="dt-agent">${ic("lock")}инкогнито</span>` : t.agent ? `<span class="dt-agent">${ic("bolt")}агент</span>` : ""}</span>
           <span class="dt-title"><span class="dt-fav">${t.icon ? `<img alt="" src="${esc(t.icon)}">` : esc(letter)}</span><span class="dt-name">${esc(name)}</span></span></button>
         <button class="dt-x" data-tab-close="${esc(t.id)}" aria-label="${esc("Закрыть вкладку: " + name)}" title="Закрыть">${ic("x")}</button></div>`;
     }).join("");
@@ -572,6 +578,8 @@ function deskShow(d) {
     if (k === "tabs") return tabsOpen(tabsEl.hidden);
     if (k === "tabs-done") return tabsOpen(false);
     if (k === "tab-new") { tabsOpen(false); return act("new").then((r) => r && urlEdit(true)); }
+    if (k === "win-new") { tabsOpen(false); return tabsLoad().then(() => act("new_window")); }
+    if (k === "win-private") { tabsOpen(false); return tabsLoad().then(() => act("new_private").then((r) => r && toast("Открыто приватное окно (инкогнито)", 3000))); }
     if (k === "back" || k === "fwd") return act(k === "back" ? "back" : "forward", tabs.active);
     if (k === "url") return urlEdit(true);
     if (el.classList.contains("desk-menu") && t.closest(".desk-bar") && !["in", "out"].includes(k)) menu(false);   // выбрали — закрыть

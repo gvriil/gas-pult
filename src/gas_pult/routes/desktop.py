@@ -78,10 +78,12 @@ def desktop_tabs(self, path: str, b: dict):
     if not desktop_up():                      # вкладки Chrome стола на телефоне (desktabs.py, 22.11)
         raise ValueError("рабочий стол не запущен на сервере (agent-desktop)")
     if path == "/api/desktop/tabs":
-        return desktabs.TABS.list(b.get("idle"))
+        kw = {"desktop": True} if b.get("desktop") else {}
+        return desktabs.TABS.list(b.get("idle"), **kw)
     if path == "/api/desktop/tabs/shot":
         return desktabs.TABS.shot(str(b.get("id") or ""))
-    return desktabs.TABS.act(str(b.get("op") or ""), str(b.get("id") or ""), str(b.get("url") or ""))
+    kw = {"ctx": str(b.get("context") or "")} if "context" in b else {}
+    return desktabs.TABS.act(str(b.get("op") or ""), str(b.get("id") or ""), str(b.get("url") or ""), **kw)
 
 
 def _hidden(panel) -> list[str]:

@@ -3356,7 +3356,9 @@
         "type": "object",
         "properties": {
          "idle": {},
+         "desktop": {},
          "id": {},
+         "context": {},
          "op": {},
          "url": {}
         }
@@ -3408,7 +3410,9 @@
          "op": {},
          "id": {},
          "url": {},
-         "idle": {}
+         "desktop": {},
+         "idle": {},
+         "context": {}
         }
        }
       }
@@ -3456,7 +3460,9 @@
         "type": "object",
         "properties": {
          "id": {},
+         "desktop": {},
          "idle": {},
+         "context": {},
          "op": {},
          "url": {}
         }
