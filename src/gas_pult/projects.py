@@ -339,8 +339,8 @@ class Store:
             self.write(d)
             return new_rec
 
-    def set_project(self, pid: str, name=None, archived=None) -> dict:
-        """Название и архив проекта — только в ``projects.json``: папку на диске и журналы Claude Code не трогаем."""
+    def set_project(self, pid: str, name=None, archived=None, deleted=None) -> dict:
+        """Название, архив и мягкое удаление (Корзина) — только в ``projects.json``: папку на диске не трогаем."""
         with jstore.locked(self.file):
             d = self.read()
             p = d["projects"].get(pid)
@@ -350,6 +350,11 @@ class Store:
                 p["name"] = name
             if archived is not None:
                 p["archived"] = bool(archived)
+            if deleted is not None:
+                if deleted:
+                    p["deleted_at"] = int(time.time())
+                else:
+                    p.pop("deleted_at", None)
             self.write(d)
             return p
 

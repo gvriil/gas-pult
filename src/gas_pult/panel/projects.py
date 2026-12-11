@@ -110,7 +110,8 @@ class ProjectsPart:
         keys = ("id", "name", "path", "paths", "origin", "created", "profile", "model", "effort", "integrations",
                 "repos", "pinned", "archived", "share")
         return {**{k: p.get(k) for k in keys}, "folder": os.path.basename(p["path"].rstrip("/")) or "~",
-                "pinned": bool(at), "pinned_at": at}           # закреплён этим человеком и когда (добавлено)
+                "pinned": bool(at), "pinned_at": at,
+                "deleted": bool(p.get("deleted_at")), "deleted_at": int(p.get("deleted_at") or 0)}
 
     def projects_list(self, ss: list[dict], q: str = "", archived: bool = False,
                       who: str | None = "owner") -> list[dict]:
@@ -130,7 +131,8 @@ class ProjectsPart:
             folders = self.projects.folders_of(p)
             if not mine and not any(os.path.isdir(f) for f in folders):
                 continue                                  # папку удалили — проект не показываем (запись остаётся)
-            if bool(p.get("archived")) != archived:
+            is_hidden = bool(p.get("archived")) or bool(p.get("deleted_at"))
+            if is_hidden != archived:
                 continue
             st = projects.stats([f for f in projects.session_files(folders, homes)     # скрытые и заменённые
                                  if not ((meta.get(f.stem) or {}).get("hidden")
@@ -227,16 +229,22 @@ class ProjectsPart:
         self._proj = (0.0, {})
         return {"id": pid, "name": name, "folder": path.name, "path": projects.tilde(str(path), self.pult.home)}
 
-    def project_update(self, pid: str, name=None, archived=None) -> dict:
-        """Меню проекта «⋯» (GAS-24, перенесено из папки фокуса): название и архив — только в ``projects.json``."""
+    def project_update(self, pid: str, name=None, archived=None, deleted=None) -> dict:
+        """Меню проекта «⋯» (GAS-24 + Корзина v2): название, архив и мягкое удаление — только в ``projects.json``."""
         p = self.project(pid)
         if name is not None:
             name = " ".join(str(name).split())[:projects.TITLE_MAX]
             if not name:
                 raise ValueError("название пустое")
-        rec = self.projects.set_project(p["id"], name=name, archived=None if archived is None else bool(archived))
+        rec = self.projects.set_project(
+            p["id"],
+            name=name,
+            archived=None if archived is None else bool(archived),
+            deleted=None if deleted is None else bool(deleted),
+        )
         self._proj = (0.0, {})
-        return {"id": p["id"], "name": rec.get("name"), "archived": bool(rec.get("archived"))}
+        return {"id": p["id"], "name": rec.get("name"), "archived": bool(rec.get("archived")),
+                "deleted": bool(rec.get("deleted_at"))}
 
     # ---------- «Закрепить» проект, сессию и чат — свои у каждого человека (projects.json → pins[кто]) ----------
     def pin_key(self, w: dict, sid: str = "") -> str:

@@ -108,9 +108,10 @@ def project_resume(self, b: dict):
 
 
 def project_update(self, b: dict):
-    """POST /api/project/update — меню проекта: название и архив (projects.json)"""
+    """POST /api/project/update — меню проекта: название, архив и мягкое удаление (projects.json)"""
     panel = self.panel
-    return panel.project_update(str(b.get("id", "")), b.get("name"), b.get("archived"))
+    kw = {"deleted": b.get("deleted")} if "deleted" in b else {}
+    return panel.project_update(str(b.get("id", "")), b.get("name"), b.get("archived"), **kw)
 
 
 def project_chat(self, b: dict):

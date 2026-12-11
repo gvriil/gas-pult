@@ -2059,6 +2059,7 @@ function spendLabel() {
 function spendOpen() { navOpen(false); part("spend").then((m) => m.open()); }
 $("navSpend").onclick = spendOpen;
 $("navHome").onclick = () => { navOpen(false); current = null; show("home"); setHome("sessions"); };
+$("sub").addEventListener("click", (e) => { const b = e.target.closest("[data-open-proj]"); if (b) navProject(b.dataset.openProj); });
 $("composeBtn").onclick = () => newChat();
 // Проект: название и архив (GAS-24) — только projects.json; удаление папки отсюда не делаем (необратимо).
 async function projUpdate(id, body, done) {
@@ -2074,12 +2075,25 @@ function projRename(p) {
   $("prName").onkeydown = (e) => { if (e.key === "Enter") bg.querySelector("[data-prok]").click(); };
   setTimeout(() => $("prName").select(), 60);
 }
-async function projArchive() {                       // «⋯» → «Архив проектов»: вернуть в список
+async function projArchive() {                       // «⋯» → «Архив и корзина проектов»: вернуть в список
   let d; try { d = await api("/api/projects?archived=1"); } catch (e) { return toast(e.message, 4000); }
-  const ps = (d.projects || []).filter((p) => p.archived);
+  const ps = (d.projects || []).filter((p) => p.archived || p.deleted);
   helpSheet("sheet.project-archive");
-  sheet("Архив проектов", ps.length ? ps.map((p) => ({ label: p.name, icon: "folder", sub: "вернуть в список", run: () => projUpdate(p.id, { archived: false }, "«" + p.name + "» — снова в списке") }))
-    : [{ info: true, icon: "file", label: "Архив пуст", sub: "убрать проект — «⋯» у проекта в панели чатов → «Убрать в архив»" }]);
+  sheet("Архив и корзина проектов", ps.length ? ps.map((p) => ({
+    label: p.name,
+    icon: p.deleted ? "trash" : "folder",
+    sub: p.deleted ? "в корзине — вернуть в список (папка на диске цела)" : "в архиве — вернуть в список",
+    run: () => projUpdate(p.id, { archived: false, deleted: false }, "«" + p.name + "» — снова в списке"),
+  }))
+    : [{ info: true, icon: "archive", label: "Архив и корзина пусты", sub: "убрать проект — «⋯» у проекта в панели чатов" }]);
+}
+function projDelete(p) {                             // мягкое удаление в корзину (правило 25.11: диск не трогаем)
+  const wins = (p.sessions || []).length;
+  const bg = sSheet(hv("sheet.project-delete"), "Убрать проект из пульта?", `<p class="note">Проект <b>${esc(p.name)}</b> скроется из списка пульта и попадёт в корзину (хранится бессрочно).</p>
+    <p class="note">${wins ? `Живых окон: ${wins} — они продолжат работать. ` : ""}Папка на диске <code>${esc(p.path || p.folder || "")}</code> и журналы чатов НЕ удаляются. Вернуть можно в любой момент через «⋯» → «Открыть архив проектов».</p>
+    <button class="btn wide danger" type="button" data-pdel="1">Убрать в корзину</button>`, (b) => {
+    if (b.dataset.pdel) { bg.remove(); projUpdate(p.id, { deleted: true }, "«" + p.name + "» — в корзине"); }
+  });
 }
 $("navMoreBtn").onclick = (e) => popMenu(e.currentTarget, [
   ...(meta?.role !== "viewer" ? [{ label: "Создать проект", icon: "plus", run: () => newProject() }] : []),
@@ -2136,7 +2150,8 @@ function navItems0(row) {
       ...(meta?.role !== "viewer" ? [{ label: "Новый чат в проекте", icon: "compose", run: () => newChat(p.id) }] : []),
       { label: "Открыть проект", icon: "folder", run: () => navProject(p.id) },
       ...(meta?.role === "owner" && !FOCUS ? [{ label: "Переименовать", icon: "edit", sub: "название в списке; папка на диске не меняется", run: () => projRename(p) },
-        { label: "Убрать в архив", icon: "file", sub: "скрыть из списка; папка и чаты не меняются", run: () => projUpdate(p.id, { archived: true }, "«" + p.name + "» — в архиве") }] : []),
+        { label: "Убрать в архив", icon: "archive", sub: "скрыть из списка; папка и чаты не меняются", run: () => projUpdate(p.id, { archived: true }, "«" + p.name + "» — в архиве") },
+        { label: "Убрать проект из пульта", icon: "trash", danger: true, sub: "в корзину бессрочно; папка на диске цела", run: () => projDelete(p) }] : []),
       ...(meta?.role === "owner" && !FOCUS ? [{ label: "Создать фокус-ссылку на проект", icon: "qr", run: () => focusLink(null, p.id) },
         { label: "Создать демо-ссылку", icon: "eye", sub: "несколько устройств, только просмотр и выбор вариантов", run: () => focusLink(null, p.id, "demo") }] : [])];
   }
@@ -3785,7 +3800,9 @@ function paintSession(s) {
   // «изменена N назад»: на широком экране — в шапке; на телефоне шапка занята статусом и кнопками — в строке
   // «куда пишете» вместо повтора статуса (он остаётся в шапке и цветом точки)
   const ag = dev() ? agoSpan(s, true) : "";                // «изменена 11 с назад» — телеметрия [У] (Gemini №1)
-  setSub(`${loud(s) || WAKING.has(s.id) ? `<span class="chip ${st.cls}"><span class="sdot ${st.cls}"></span>${st.label}</span>` : ""}${spaceChips(s)}${split() ? ag : ""}`);   // техническое — в «Подробнее»
+  const prj = !FOCUS && s.project ? projOf(s.project) : null;
+  const pBadge = prj ? `<button type="button" class="proj-badge" data-open-proj="${esc(prj.id)}" title="Открыть проект">${ic("folder", "s16")}<span>${esc(prj.name)}</span></button>` : "";
+  setSub(`${pBadge}${loud(s) || WAKING.has(s.id) ? `<span class="chip ${st.cls}"><span class="sdot ${st.cls}"></span>${st.label}</span>` : ""}${spaceChips(s)}${split() ? ag : ""}`);   // техническое — в «Подробнее»
   const cb = costBar(s); setHidden($("costPause"), !cb); setHTML($("costPause"), cb);     // пауза по расходу — над полем ввода
   setHTML($("target"), `<span class="sdot ${st.cls}"></span><b>${esc(dn(s))}</b><span class="caret">${ic("chev", "s16")}</span><span>${loud(s) && (split() || !ag) ? st.label : ""}</span>${split() ? "" : ag}`);
   const ph = hint || "Напишите…";     // имя чата — в шапке (обзор UI 21.11, А); подсказка Claude — вместо

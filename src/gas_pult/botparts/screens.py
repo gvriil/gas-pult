@@ -330,10 +330,11 @@ class ScreensPart:
             wait, ch = info.get(w["id"], (False, 0.0))
             when = (" · " + ago.ago(ch, now) + (" · " + ago.tr("ru", "ago.stale") if ago.stale(ch, now) else "")
                     if ch else "")
-            return (f"{w['idx']}: {'⏸ ' if wait else ''}{self.label(w)} · {self.short(w['path'])}{when}"
-                    + (" 🤖" if harness.is_agent(w) and harness.of(w).name == "claude" else ""))
+            place = self.project_of(w) or self.short(w["path"])
+            return (f"{w['idx']}: {'⏸ ' if wait else ''}{self.label(w)} · {place}{when}"
+                    + (" 🤖" if harness.is_agent(w) else ""))
         rows = [[(label(w), f"w:{w['id']}")] for w in ws]
-        self.send(chat, "Окна tmux (🤖 — работает Claude, ⏸ — ждёт ответа; сверху — ждущие и недавние):",
+        self.send(chat, "Окна tmux (🤖 — работает агент, ⏸ — ждёт ответа; сверху — ждущие и недавние):",
                   reply_markup=kb(rows))
 
     def show_switch(self, chat: int):
@@ -342,7 +343,8 @@ class ScreensPart:
         if not ws:
             return self.send(chat, "Окон с Claude нет. Нажми 🆕 Новая.")
         self.send(chat, "Куда писать? (📡 — у окна свой Telegram-бот)", reply_markup=kb([[(
-            ("✅ " if w["id"] == act else "") + f"{self.label(w)} · {self.short(w['path'])}"
+            ("✅ " if w["id"] == act else "")
+            + f"{self.label(w)} · {self.project_of(w) or self.short(w['path'])}"
             + (" 📡" if w["channel"] else ""), f"act:{w['id']}")] for w in ws]))
 
     def show_summary(self, chat: int):
@@ -352,10 +354,12 @@ class ScreensPart:
                 lines.append(f"{w['idx']}. {self.label(w)} — терминал")
                 continue
             scr = "\n".join(self.tmux.screen(w["id"], 40))
+            h = harness.of(w)
             status = "⏸ ждёт выбора" if DIALOG.search(scr) else "⚙️ работает" if BUSY.search(scr) else "✅ свободен"
             ch = self.stamps(w)["changed"]                 # экран отмечает монитор — по своим 25 строкам
             ctx = re.search(r"left [\d.]+k? \((\d+)%\)", scr)
-            lines.append(f"{w['idx']}. {'▶️ ' if w['id'] == act else ''}{self.label(w)} · {self.short(w['path'])} — "
+            place = self.project_of(w) or self.short(w["path"])
+            lines.append(f"{w['idx']}. {'▶️ ' if w['id'] == act else ''}{self.label(w)} ({place}, {h.title}) — "
                          f"{status}" + (f" · {ago.tr('ru', 'ago.changed', ago=ago.ago(ch))}" if ch else "")
                          + (f" · контекст свободен {ctx.group(1)}%" if ctx else "")
                          + (" · 📡" if w["channel"] else ""))

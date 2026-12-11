@@ -9926,6 +9926,7 @@
        "schema": {
         "type": "object",
         "properties": {
+         "deleted": {},
          "name": {},
          "archived": {},
          "id": {}

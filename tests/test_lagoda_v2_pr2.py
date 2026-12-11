@@ -1,0 +1,157 @@
+"""Тесты PR 2 («Лагода» v2): _deliver_handoff tmux.paste, session_ops 4-уровневое меню бота, бейдж проекта и Корзина."""
+
+import json
+import time
+import types
+from pathlib import Path
+
+from gas_pult import projects, session_ops
+from gas_pult.panel.sessions import SessionsPart
+
+
+def test_deliver_handoff_uses_tmux_paste_not_send():
+    pasted = []
+
+    class FakeTmux:
+        def window(self, wid):
+            return {"id": wid}
+
+        def screen(self, wid, n):
+            return ["❯ "]
+
+        def paste(self, wid, text):
+            pasted.append((wid, text))
+
+    sp = object.__new__(SessionsPart)
+    sp.tmux = FakeTmux()
+    sp._deliver_handoff("@99", "продолжи задачу")
+    deadline = time.time() + 3.0
+    while not pasted and time.time() < deadline:
+        time.sleep(0.05)
+    assert pasted == [("@99", "продолжи задачу")]
+
+
+def test_bot_model_menu_callback_data_under_64_bytes_and_4_levels():
+    reg = {
+        "executors": [
+            {"id": "claude", "title": "Claude Code", "status": "available"},
+            {"id": "antigravity", "title": "Antigravity", "status": "available"},
+            {"id": "codex", "title": "Codex", "status": "available"},
+        ],
+        "providers": [
+            {"id": "claude", "title": "Anthropic (подписка)", "status": "available"},
+            {"id": "openrouter", "title": "OpenRouter", "status": "available"},
+        ],
+    }
+    menu = session_ops.BotModelMenu()
+    tok, txt, rows = menu.start("@5", reg, ["opus", "sonnet"], "📁 Проект / Чат")
+    assert "Шаг 1" in txt and rows
+    for r in rows:
+        for _lbl, cb in r:
+            assert len(cb.encode("utf-8")) <= 64
+
+    # Claude → Anthropic → sonnet → xhigh → go:1
+    txt, rows, ch = menu.step(tok, "e", "0")
+    assert ch is None and "Шаг 2" in txt
+    txt, rows, ch = menu.step(tok, "p", "0")
+    assert ch is None and "Шаг 3" in txt
+    txt, rows, ch = menu.step(tok, "m", "1")
+    assert ch is None and "Шаг 4" in txt
+    assert any(cb.endswith(":f:xhigh") for r in rows for _, cb in r)
+    txt, rows, ch = menu.step(tok, "f", "xhigh")
+    assert ch is None and "Как переключить чат" in txt
+    for r in rows:
+        for _lbl, cb in r:
+            assert len(cb.encode("utf-8")) <= 64
+    _, _, ch = menu.step(tok, "go", "1")
+    assert ch == {
+        "wid": "@5",
+        "executor": "claude",
+        "provider": "claude",
+        "model": "sonnet",
+        "effort": "xhigh",
+        "keep": True,
+    }
+
+    # Antigravity skips provider & model straight to effort (5 levels, no auto)
+    tok2, _, _ = menu.start("@6", reg, ["opus"], "Чат")
+    txt, rows, ch = menu.step(tok2, "e", "1")
+    assert ch is None and "Шаг 4" in txt
+    eff_cbs = [cb for r in rows for _, cb in r if ":f:" in cb]
+    assert not any(cb.endswith(":f:auto") for cb in eff_cbs)
+    assert any(cb.endswith(":f:xhigh") for cb in eff_cbs)
+
+
+def test_project_name_resolution_and_soft_delete_keeps_disk(tmp_path):
+    proj_dir = tmp_path / "my-proj"
+    proj_dir.mkdir()
+    store = projects.Store(tmp_path / projects.FILE, home=str(tmp_path))
+    pid = store.create(str(proj_dir), "Мой проект")
+
+    assert session_ops.project_name_of(tmp_path, str(proj_dir), str(tmp_path)) == "Мой проект"
+    assert session_ops.format_chat_badge("Мой проект", "Обсуждение") == "📁 Мой проект / Обсуждение"
+    assert session_ops.format_chat_badge("", "Обсуждение") == "Обсуждение"
+
+    rec = store.set_project(pid, deleted=True)
+    assert rec.get("deleted_at") and proj_dir.is_dir()
+    assert session_ops.project_name_of(tmp_path, str(proj_dir), str(tmp_path)) == ""
+
+    rec2 = store.set_project(pid, deleted=False, archived=False)
+    assert "deleted_at" not in rec2 and not rec2.get("archived")
+    assert session_ops.project_name_of(tmp_path, str(proj_dir), str(tmp_path)) == "Мой проект"
+
+
+def test_apply_bot_choice_never_sends_slash_model(tmp_path, monkeypatch):
+    created = []
+    pasted = []
+    states = {}
+
+    class FakeTmux:
+        def keys(self, wid, *ks):
+            pass
+
+        def kill(self, wid):
+            pass
+
+        def new_window(self, name, path, cmd, **kw):
+            created.append((name, path, cmd, kw))
+            return "@42"
+
+        def screen(self, wid, n):
+            return ["❯ "]
+
+        def paste(self, wid, text):
+            pasted.append((wid, text))
+
+    pult = types.SimpleNamespace(
+        cfg=types.SimpleNamespace(data=tmp_path, claude="claude"),
+        tmux=FakeTmux(),
+        focus=types.SimpleNamespace(move=lambda a, b: None),
+        routes=None,
+        home_of=lambda w: None,
+        state=lambda: dict(states),
+        set_state=lambda **kw: states.update(kw),
+        countries=lambda uid: [],
+    )
+    monkeypatch.setattr(session_ops.models, "command", lambda base, prof, st, **kw: f"{base} --prof {prof}")
+    res = session_ops.apply_bot_choice(
+        pult,
+        {"id": "@1", "name": "proj-1", "path": str(tmp_path), "sid": "11111111-1111-4111-8111-111111111111"},
+        executor="claude",
+        provider="claude",
+        model="sonnet",
+        effort="xhigh",
+        keep=True,
+    )
+    assert res["id"] == "@42" and states["window_models"]["@42"] == "sonnet"
+    assert states["window_efforts"]["@42"] == "xhigh"
+    assert "--model sonnet" in created[0][2] and "--effort xhigh" in created[0][2]
+    assert "/model" not in created[0][2]
+
+
+def test_web_has_project_badge_and_trash_ui():
+    html = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+    assert 'class="proj-badge"' in html and "data-open-proj" in html
+    assert "function projDelete(" in html and "deleted: true" in html
+    assert "Архив и корзина проектов" in html
+    assert json.dumps({"deleted": True})  # sanity
