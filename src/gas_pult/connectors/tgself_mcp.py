@@ -63,18 +63,11 @@ def _api() -> dict:
         raw = config_file().read_text(encoding="utf-8")
     except OSError:
         raise _core.ToolError("нет файла настроек Telegram владельца (config.yaml) — вход не настроен") from None
-    data = None
-    try:
-        import yaml  # есть в venv Telethon; без него — разбор строками ниже
-        data = (yaml.safe_load(raw) or {}).get("telegram")
-    except Exception:
-        data = None
-    if not isinstance(data, dict):
-        data = {}
-        for line in raw.splitlines():
-            m = re.match(r"\s*(api_id|api_hash)\s*:\s*['\"]?([^'\"#\s]+)", line)
-            if m:
-                data[m.group(1)] = m.group(2)
+    data: dict = {}                                    # без внешних пакетов: из блока telegram нужны два ключа
+    for line in raw.splitlines():
+        m = re.match(r"\s*(api_id|api_hash)\s*:\s*['\"]?([^'\"#\s]+)", line)
+        if m:
+            data[m.group(1)] = m.group(2)
     if not data.get("api_id") or not data.get("api_hash"):
         raise _core.ToolError("в config.yaml нет telegram.api_id и api_hash — вход Telegram владельца не настроен")
     return data
