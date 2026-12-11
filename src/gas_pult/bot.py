@@ -43,6 +43,7 @@ from gas_pult import (
     brief,
     chainfuse,  # noqa: F401 — bot.chainfuse: монитор в botparts/monitor.py, имя живо
     chatlog,
+    chatmcp,
     codex_approve,
     country,  # noqa: F401 — bot.country: в botparts/windows.py и botparts/screens.py, имя живо
     ctxsnap,  # noqa: F401 — bot.ctxsnap: монитор в botparts/monitor.py, имя живо
@@ -66,7 +67,7 @@ from gas_pult import (
     notifyroute,  # noqa: F401 — bot.notifyroute: Telegram в botparts/telegram.py, имя живо
     offers,
     people,  # noqa: F401 — bot.people: в botparts/windows.py, имя живо
-    projects,  # noqa: F401 — bot.projects: в botparts/windows.py и botparts/screens.py, имя живо
+    projects,
     providers,  # noqa: F401 — bot.providers: выбор голоса в botparts/voice.py, имя живо
     qr,  # noqa: F401 — bot.qr: в botparts/screens.py, имя живо
     review_inbox,
@@ -151,6 +152,20 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         """Фокус-ссылки — один экземпляр на бот (как People); бот и панель пишут focus.json под store.locked."""
         return focus.Focus(self.cfg.data / "focus.json")
 
+    def _on_sid_change(self, w: dict, old: str, new: str):
+        """Запасной поставщик создал чистую копию журнала: фиксируем цепочку в projects.json (единый chat_id,
+        перенос названия и закреплений, старый скрыт), переносим chat-mcp.json и заменяем sid в фокус-ссылках."""
+        if not new or old == new:
+            return
+        st = projects.Store(self.cfg.data / projects.FILE, self.home)
+        pid = st.of_path(st.read(), w.get("path") or "") or ""
+        if old:
+            st.supersede(old, new, pid)
+            mcp_file = self.cfg.data / "chat-mcp.json"
+            if (off := chatmcp.get(mcp_file, old)) and not chatmcp.get(mcp_file, new):
+                chatmcp.put(mcp_file, new, off)
+        self.focus.adopt_copy(old, new, str(w.get("focus") or "").split())
+
     def __init__(self, cfg: Config):
         self.cfg = cfg
         self.api = Api(cfg.token)
@@ -186,9 +201,7 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         self.fallback = fallback.Switcher(self.tmux, self.state, cfg.claude, cfg.region,
                                           say=lambda line: self.broadcast("🔁 " + line), log=self.fallback_logged,
                                           countries=self.window_countries, on_rate=self.limit_wait,
-                                          on_sid_change=lambda w, old, new: focus.Focus(
-                                              cfg.data / "focus.json").adopt_copy(
-                                              old, new, str(w.get("focus") or "").split()))
+                                          on_sid_change=self._on_sid_change)
         # вход в Claude Code из пульта (setup.py); config_dir/env — когда у каждого человека будет своя папка Claude
         self.login = setup.Login(cfg.session, cfg.claude, home=self.home)
         self.meter = usage.Meter()                         # расход сессий по журналам (usage.py)

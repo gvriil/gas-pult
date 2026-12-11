@@ -139,6 +139,26 @@ def chain_of(state: dict) -> Chain:
     return Chain(DEFAULT_CHAIN if raw is None else raw)
 
 
+def default_profile(state: dict, countries=None, keys: dict | None = None) -> str:
+    """Поставщик по умолчанию для пустого профиля («Авто»): если владелец явно настроил ``fallback_chain`` и Claude
+    там не первый, выбирается первый годный поставщик цепочки (независимость от одного поставщика). Иначе ``""``."""
+    raw = state.get("fallback_chain")
+    if raw is None:
+        return ""
+    chain = Chain(raw)
+    if not chain or chain[0] == "claude":
+        return ""
+    keys = providers.load_keys() if keys is None else keys
+    for p in chain:
+        if countries is not None:
+            if reason(p, countries, keys, state):
+                continue
+        elif datapolicy.blocked(p) or not models.has_key(p, keys) or not models.has_gateway(p, state):
+            continue
+        return "" if p == "claude" else p
+    return ""
+
+
 def next_ok(chain, failed: str, allowed=lambda p: True, tried=()) -> str | None:
     """Следующий запасной после ``failed``: подходит (``allowed``) и ещё не падал (``tried``); нет — ``None``."""
     return next((p for p in Chain(chain).after(failed) if p not in tried and allowed(p)), None)

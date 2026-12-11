@@ -132,8 +132,9 @@ class ProjectsPart:
                 continue                                  # папку удалили — проект не показываем (запись остаётся)
             if bool(p.get("archived")) != archived:
                 continue
-            st = projects.stats([f for f in projects.session_files(folders, homes)     # скрытые и удалённые — не в счёт
-                                 if not (meta.get(f.stem) or {}).get("hidden")])
+            st = projects.stats([f for f in projects.session_files(folders, homes)     # скрытые и заменённые
+                                 if not ((meta.get(f.stem) or {}).get("hidden")
+                                         or (meta.get(f.stem) or {}).get("replaced_by"))])
             last = max([st["last"] or 0, *[int(x.get("changed") or 0) for x in mine]]) or None
             lf = st["last_file"]
             win = next((x for x in mine if lf and x.get("sid") == lf.stem), None)
@@ -316,7 +317,8 @@ class ProjectsPart:
         p = self.project(pid)
         only = None if only is None else set(only)
         who = "owner" if person is None else str(person)
-        meta = self.project_data().get("sessions") or {}
+        pd = self.project_data()
+        meta = pd.get("sessions") or {}
         by_sid, legacy = self.open_sids(p)
         mine = self.my_claude(person)
         files = []                                       # (когда последнее сообщение, время файла, журнал)
@@ -325,16 +327,19 @@ class ProjectsPart:
                 files.append((projects.last_said(f), f.stat().st_mtime, f))
         files.sort(key=lambda x: (-x[0], -x[1]))         # по последнему сообщению: служебные записи — не «только что»
         q = " ".join(str(q or "").lower().split())
-        pins = projects.pins_of(self.project_data(), who)[1]
+        pins = projects.pins_of(pd, who)[1]
         files = [(at, mt, f) for at, mt, f in files if (only is None or f.stem in only)
-                 and not (f.stem in by_sid or str(f) in legacy or (meta.get(f.stem) or {}).get("hidden"))]
+                 and not (f.stem in by_sid or str(f) in legacy
+                          or (meta.get(f.stem) or {}).get("hidden")
+                          or (meta.get(f.stem) or {}).get("replaced_by"))]
         top = []                                          # закреплённые — сверху первой страницы, не по времени
         for at, mt, f in files if before is None else []:
             if pin := int(pins.get("sid:" + f.stem) or 0):
                 title = str((meta.get(f.stem) or {}).get("title") or "") or projects.title_of(f)
                 if title and (not q or q in title.lower()):
-                    top.append({"sid": f.stem, "title": title, "mtime": int(mt), "last": at or int(mt),
-                                "msgs": projects.prompts(f), "mine": f.parent.parent.parent == mine, "pinned": pin})
+                    top.append({"sid": f.stem, "chat_id": projects.chat_id_of(pd, f.stem), "title": title,
+                                "mtime": int(mt), "last": at or int(mt), "msgs": projects.prompts(f),
+                                "mine": f.parent.parent.parent == mine, "pinned": pin})
         out, scanned, t0, cut = [], 0, time.time(), False
         for at, mt, f in files:
             if pins.get("sid:" + f.stem) or (before is not None and (at or int(mt)) >= before):
@@ -350,8 +355,8 @@ class ProjectsPart:
                 if not projects.contains(f, q):
                     continue
             own = f.parent.parent.parent == mine
-            out.append({"sid": f.stem, "title": title, "mtime": int(mt), "msgs": projects.prompts(f), "mine": own,
-                        "pinned": 0, "last": at or int(mt)})    # last — время последнего сообщения (добавлено)
+            out.append({"sid": f.stem, "chat_id": projects.chat_id_of(pd, f.stem), "title": title, "mtime": int(mt),
+                        "msgs": projects.prompts(f), "mine": own, "pinned": 0, "last": at or int(mt)})    # добавлено
             if len(out) >= self.CHATS_PAGE:
                 break
         more = bool(out) and len(out) >= self.CHATS_PAGE
@@ -362,18 +367,22 @@ class ProjectsPart:
     def project_history(self, pid: str, sid: str, before: int | None = None) -> dict:
         """Переписка завершённого чата без окна — окно открывается только по «Продолжить»."""
         p = self.project(pid)
+        pd = self.project_data()
+        sid = projects.canonical_sid(pd, sid)
         f = self.chat_file(p, sid)
         items, more = transcripts.history("", 30, before, file=f)
         for it in items:
             if it.get("role") == "assistant" and (h := humanize.error(it.get("text") or "", strict=True)):
                 it["human"] = h
-        meta = (self.project_data().get("sessions") or {}).get(f.stem) or {}
-        return {"items": items, "more": more, "title": meta.get("title") or projects.title_of(f), "sid": f.stem}
+        meta = (pd.get("sessions") or {}).get(f.stem) or {}
+        return {"items": items, "more": more, "title": meta.get("title") or projects.title_of(f), "sid": f.stem,
+                "chat_id": projects.chat_id_of(pd, f.stem)}
 
     def project_resume(self, pid: str, sid: str, person: int | None = None, uid=None) -> dict:
         """«Продолжить»: новое окно в папке чата с ``--resume <id>``; чат уже открыт — его окно. Продолжить можно
         только свой чат (журнал в своей папке Claude Code): чужая учётка — не наша."""
         p = self.project(pid)
+        sid = projects.canonical_sid(self.project_data(), sid)
         f = self.chat_file(p, sid)
         by_sid, _ = self.open_sids(p)
         if w := by_sid.get(f.stem) or self.sid_owner(f.stem, running=True):   # чат уже идёт — его окно
@@ -506,7 +515,8 @@ class ProjectsPart:
         gone = {x["sid"] for x in items}
         hidden = []
         for sid, rec in (d.get("sessions") or {}).items():
-            if rec.get("hidden") and sid not in gone and rec.get("project") in d["projects"]:
+            if (rec.get("hidden") and not rec.get("replaced_by")
+                    and sid not in gone and rec.get("project") in d["projects"]):
                 p = d["projects"][rec["project"]]
                 with contextlib.suppress(LookupError):
                     f = self.chat_file(p, sid)

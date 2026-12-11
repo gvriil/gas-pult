@@ -32,6 +32,7 @@ from gas_pult import (
     claude_trust,
     ctxsnap,
     drive_inbox,
+    fallback,
     harness,
     logins,
     models,
@@ -573,6 +574,28 @@ class SessionsPart:
             lambda: self._open_in(path, profile, person, uid, resume, model, name, mcp_off, effort, guest=guest),
             label, uid)
 
+    def _default_profile(self, uid=None) -> str:
+        """Поставщик по умолчанию для пустого профиля («Авто») по цепочке ``fallback_chain`` владельца."""
+        cs = self.countries(uid) if uid is not None else self.cfg.region
+        return fallback.default_profile(self.pult.state(), cs)
+
+    def _handoff_gateway(self, path: str, sid: str, home, profile: str, focus_rids=()) -> str:
+        """Передача журнала на шлюз не Anthropic без 422 и без дублей: копия создаётся только если в журнале есть
+        служебные блоки Claude Code; если создана — старый sid помечается ``replaced_by``, название/закрепления/MCP/
+        фокус переносятся на новый."""
+        if not sid or profile in ("", "claude"):
+            return sid
+        new_sid = transcripts.gateway_copy(path, sid, home)
+        if not new_sid or new_sid == sid:
+            return sid
+        pid = self.projects.of_path(self.project_data(), path) or ""
+        self.projects.supersede(sid, new_sid, pid)
+        self._proj = (0.0, {})
+        if (off := chatmcp.get(self.CHAT_MCP, sid)) and not chatmcp.get(self.CHAT_MCP, new_sid):
+            chatmcp.put(self.CHAT_MCP, new_sid, off)
+        self.focus.adopt_copy(sid, new_sid, focus_rids)
+        return new_sid
+
     def _open_in(self, path: str, profile: str = "", person: int | None = None, uid=None, resume: str = "",
                  model: str = "", name: str = "", mcp_off: list | None = None, effort: str = "",
                  guest: bool = False) -> dict:
@@ -595,6 +618,8 @@ class SessionsPart:
                 self.mark_by(wid, uid)
             return {"id": wid, "sid": sid}
         self.need_claude()
+        if not profile:
+            profile = self._default_profile(uid)
         home = self.pult.claude_dir(person) if person is not None else None
         st = self.pult.state()
         models.check_model(profile, model)
@@ -606,6 +631,8 @@ class SessionsPart:
         cmd += effort_flag(effort)                                   # усилие нового чата — сразу при запуске
         cmd += repos.flags(st, path)                                 # подключённые к папке репозитории (задача 43)
         sid = transcripts.valid_sid(resume) or str(uuid.uuid4())     # свой журнал окна: --session-id или --resume
+        if resume:
+            sid = self._handoff_gateway(path, sid, home, profile)
         if mcp_off is not None:                                      # интеграции, выключенные для этого чата
             chatmcp.put(self.CHAT_MCP, sid, mcp_off)
         cmd += chatmcp.flags(chatmcp.get(self.CHAT_MCP, sid))
@@ -725,21 +752,31 @@ class SessionsPart:
             cmd = h.launch(w.get("sid") or "", resume=True, path=w["path"], **self.agent_kw(h, w=w))
             self.tmux.respawn(wid, w["path"], cmd, mark=w["mark"])
             return {"id": wid}
+        st = self.pult.state()
         profile = w["mark"] if w["mark"] in models.BY_ID else "claude"
+        if profile == "claude" and st.get("fallback_chain") is not None and "claude" not in fallback.chain_of(st):
+            profile = self._default_profile(uid) or profile
         if uid is not None:
             self.check(profile, uid)
         self.need_claude()
-        st = self.pult.state()
-        cmd = models.command(self.cfg.claude, profile, st, home=self.pult.home_of(w), path=w["path"])  # нет ключа
+        home = self.pult.home_of(w)
+        cmd = models.command(self.cfg.claude, profile, st, home=home, path=w["path"])  # нет ключа
         cmd += repos.flags(st, w["path"])                                    # подключённые репозитории (задача 43)
-        cmd += chatmcp.flags(chatmcp.get(self.CHAT_MCP, w.get("sid") or ""))   # выключенные интеграции чата
+        sid = transcripts.valid_sid(w.get("sid"))
+        if sid and profile not in ("", "claude"):
+            sid = self._handoff_gateway(w["path"], sid, home, profile, str(w.get("focus") or "").split())
+        cmd += chatmcp.flags(chatmcp.get(self.CHAT_MCP, sid or w.get("sid") or ""))   # выключенные интеграции чата
         if own := models.safe_model(profile, (st.get("window_models") or {}).get(wid, "")):
             cmd += f" --model {shlex.quote(own)}"
         if effort_ok(profile, own):
             cmd += effort_flag((st.get("window_efforts") or {}).get(wid))   # и усилие
         self.busy_sid(w.get("sid"), wid)                                     # тот же разговор уже идёт рядом
         # @gas_pult_by и @gas_pult_sid окна остаются: свой журнал — тот же разговор (--resume), иначе --continue
-        self.tmux.respawn(wid, w["path"], cmd + harness.of(w).resume_args(w.get("sid")), mark=profile)
+        full_cmd = cmd + harness.of(w).resume_args(sid or w.get("sid"))
+        if sid and sid != w.get("sid"):
+            self.tmux.respawn(wid, w["path"], full_cmd, mark=profile, sid=sid)
+        else:
+            self.tmux.respawn(wid, w["path"], full_cmd, mark=profile)
         return {"id": wid}
 
     @property
@@ -820,13 +857,16 @@ class SessionsPart:
         cmd += effort_flag(effort)
         sid = transcripts.valid_sid(w.get("sid"))
         off = chatmcp.get(self.CHAT_MCP, w.get("sid") or "")   # выключенные интеграции чата — и после перезапуска
-        cmd += chatmcp.flags(off)
         if keep:                                        # свой журнал окна — тот же разговор (--resume), иначе последний
             self.busy_sid(w.get("sid"), w["id"])        # метка окна могла указывать на чужой живой разговор
-            cmd += harness.of(w).resume_args(w.get("sid"))
+            if sid and profile not in ("", "claude"):
+                sid = self._handoff_gateway(w["path"], sid, home, profile, str(w.get("focus") or "").split())
+            cmd += chatmcp.flags(off)
+            cmd += harness.of(w).resume_args(sid)
         else:                                           # чистый лист — новый журнал со своей меткой
             sid = str(uuid.uuid4())
             chatmcp.put(self.CHAT_MCP, sid, off)
+            cmd += chatmcp.flags(off)
             cmd += f" --session-id {sid}"
         result = self.close(w)
         if result != "закрыто":
