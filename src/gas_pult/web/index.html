@@ -3780,7 +3780,7 @@ function paintTools(s) {                              // строка поля: 
   const autoEff = !s?.effort || s.effort === "auto";
   const ag = (meta?.agents || []).find((a) => a.id === s?.harness), pn = isClaude ? "" : (ag?.title || profileOf(s?.profile)?.title || s?.harness || "");
   const rawM = String(s?.model || "").replace(/^claude-?/i, "").trim();
-  const m = mode && isClaude ? (autoEff ? "Авто" : ["Быстро", "Обычно", "Глубоко"][k]) : ([pn, rawM].filter(Boolean).join(" · ") || "Авто");
+  const m = mode && isClaude ? (autoEff ? "Авто" : ["Быстро", "Обычно", "Глубоко"][k]) : [pn, rawM].filter(Boolean).join(" · ") || "Авто";
   const mIc = mode && isClaude ? (autoEff ? "spark" : ["bolt", "chat", "spark"][k]) : (ag ? "term" : "chip");
   setHTML($("modeChip"), ic(mIc, "s16") + `<span>${esc(m)}</span>` + ic("chev", "s16"));
   const mcpOk = ["owner", "admin"].includes(meta?.role) && !s?.space && (s?.harness || "claude") === "claude";
@@ -7924,7 +7924,7 @@ function sSettings() {
   const curS = SIM.list.find((x) => x.id === SIM.w), curEff = curS?.effort || "auto";
   const html = `<p class="s-lbl">${esc(T("set.lang"))}</p><div class="scn-opts">${LANGS.map((l) => sChip(l === LANG, `data-lang="${l}"`, T("set.lang." + l))).join("")}</div>
     ${SIM.w && meta?.role !== "viewer" && !meta?.space && (curS?.harness || "claude") === "claude" && (curS?.profile || "claude") === "claude"
-      ? `<p class="s-lbl">Режим ответов</p><div class="scn-opts">${[["auto", "Авто"], ["low", "Быстро"], ["medium", "Обычно"], ["high", "Глубоко"]].map(([v, lb]) => sChip(curEff === v, `data-seff="${v}"`, lb)).join("")}</div>` : ""}
+      ? `<p class="s-lbl">${esc(T("set.mode"))}</p><div class="scn-opts">${["auto", "low", "medium", "high"].map((v) => sChip(curEff === v, `data-seff="${v}"`, T("set.mode." + v))).join("")}</div>` : ""}
     ${SIM.w && canNew() ? `<div class="scn-opts">${sChip(false, 'data-reply="1"', T("set.answers"), ic("chat"))}</div><p class="note">${esc(T("set.answers.sub"))}</p>` : ""}
     ${meta?.role !== "viewer" ? `<div class="scn-opts">${sChip(false, 'data-conn="1"', T("s.conn"), ic("mail"))}</div>` : ""}
     <p class="s-lbl">${esc(T("set.theme"))}</p><div class="scn-opts">${["auto", "light", "dark"].map((m) => sChip(m === mode, `data-theme="${m}"`, T("set.theme." + m))).join("")}</div>
@@ -7936,7 +7936,7 @@ function sSettings() {
     <div class="scn-opts">${sChip(false, 'data-reload="1"', T("set.reload"), ic("refresh"))}${meta?.via === "browser" ? sChip(false, 'data-logout="1"', T("set.logout"), ic("power")) : ""}</div>`;
   sSheet(hv("simple.settings"), T("set.title"), html, async (b, bg) => {
     if (b.dataset.lang) { haptic("selectionChanged"); await setLang(b.dataset.lang); bg.remove(); return sSettings(); }
-    if (b.dataset.seff && SIM.w) { haptic("selectionChanged"); try { await api("/api/effort", { w: SIM.w, level: b.dataset.seff }); if (curS) curS.effort = b.dataset.seff; toast("Режим обновлён"); bg.remove(); return sSettings(); } catch (e) { return toast(e.message, 4000); } }
+    if (b.dataset.seff && SIM.w) { haptic("selectionChanged"); try { await api("/api/effort", { w: SIM.w, level: b.dataset.seff }); if (curS) curS.effort = b.dataset.seff; toast(T("set.mode.ok")); bg.remove(); return sSettings(); } catch (e) { return toast(e.message, 4000); } }
     if (b.dataset.theme) { store("theme", b.dataset.theme); applyTheme(); bg.remove(); return sSettings(); }
     if (b.dataset.reply) { bg.remove(); return sReply(); }
     if (b.dataset.full) { bg.remove(); return switchMode(false); }

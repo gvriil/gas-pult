@@ -44,8 +44,9 @@ def test_model_only_this_chat_without_slash_model(panel):
     st = panel.t["state"]
     assert st["window_models"] == {"@11": "haiku"}                           # выбор — только этого окна
     assert st["active"] == "@2"                                              # активная сессия бота не сменилась
+    assert panel.model(w, "") == {"id": "@12"}                               # пусто — сброс на «Авто» (без --model)
     with pytest.raises(ValueError):
-        panel.model(w, "")                                                   # меню /model — нет
+        panel.model(w, "nonexistent-model")
     with pytest.raises(ValueError):
         panel.model(w, "haiku; rm -rf /")
 
