@@ -296,3 +296,36 @@ def test_login_screens_offer_pult_browser_copy_and_share():
     assert "export function authBtns()" in links
     assert "В браузере пульта" in links and "Скопировать" in links and "Поделиться" in links
 
+
+def test_fresh_credentials_clears_stale_claude_access_error(tmp_path):
+    from gas_pult import subscriptions
+
+    proj = tmp_path / "projects" / "demo"
+    proj.mkdir(parents=True)
+    log = proj / "a.jsonl"
+    now = time.time()
+    err_ts = now - 3600
+    log.write_text(json.dumps({
+        "type": "assistant",
+        "isApiErrorMessage": True,
+        "error": "oauth_org_not_allowed",
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime(err_ts)),
+        "message": {"content": "payment is past due"},
+    }) + "\n", encoding="utf-8")
+    subscriptions._seen.clear()
+    assert subscriptions.claude_access(tmp_path / "projects", now=now)["state"] == "closed"
+
+    cred = tmp_path / ".credentials.json"
+    cred.write_text("{}", encoding="utf-8")
+    os.utime(cred, (now - 10, now - 10))
+    res = subscriptions.claude_access(tmp_path / "projects", now=now)
+    assert res["state"] == "unknown"
+
+
+def test_screenshot_ui_regressions_fixed():
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    assert ":where(.sheet button:not(.btn):not(.setx))" in html
+    assert "m.text.search(FILE_RE) >= 0" in html
+    assert "|остановлен/i" in html
+
+

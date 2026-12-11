@@ -273,7 +273,8 @@ def main_case(br, base, ready, case, shots, errs):
     pg.wait_for_selector(".xpick .xp-it", timeout=10000)
     pg.wait_for_timeout(400)
     txt = pg.evaluate(TEXT)
-    for t in ("Сменить поставщика", "Codex", "Pi", "Google Antigravity", "в новом чате", "сейчас в этом чате", *PROVS):
+    for t in ("Сменить поставщика", "Codex", "Pi", "Google Antigravity",
+              "с сохранением контекста", "сейчас в этом чате", *PROVS):
         assert t.upper() in txt.upper(), f"(г) {tag}: нет «{t}» при смене поставщика"
     assert pg.evaluate(WIDE) <= 1, f"{tag}: горизонтальная прокрутка (смена)"
     shot("5-switch")
@@ -285,11 +286,11 @@ def main_case(br, base, ready, case, shots, errs):
     pg.evaluate("document.querySelectorAll('.sheet-bg').forEach((x) => x.remove())")
     pg.evaluate("switchProfile(sessions.find((x) => x.id === '@1'))")
     pg.wait_for_selector(".xpick .xp-it", timeout=10000)
-    pg.click(".xpick [data-k='executor:codex']")                        # другой исполнитель — новым чатом
-    assert pg.inner_text(".xpick [data-ok]").strip() == "Новый чат: Codex", "(г) другой исполнитель"
+    pg.click(".xpick [data-k='executor:codex']")                        # другой исполнитель — в этом чате с контекстом
+    assert pg.inner_text(".xpick [data-ok]").strip() == "Выбрать: Codex", "(г) другой исполнитель"
     pg.click(".xpick [data-ok]")
-    pg.wait_for_timeout(500)
-    assert "Codex" in pg.inner_text("#draftBar"), "(г) новый чат не с Codex"
+    pg.wait_for_selector(".sheet h3:has-text('Перезапустить')", timeout=5000)
+    assert "CODEX" in pg.inner_text(".sheet h3").upper(), "(г) перезапуск не с Codex"
     pg.evaluate("document.querySelectorAll('.sheet-bg').forEach((x) => x.remove()); back(); setHome('integrations')")
     pg.wait_for_selector("#modelsBox [data-ex='executor:codex']", timeout=15000)
     box = pg.inner_text("#modelsBox")

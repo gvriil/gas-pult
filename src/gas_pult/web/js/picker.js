@@ -112,7 +112,7 @@ export function open(s, full) {
     const chosenName = list.find((m) => m.alias === sel)?.name || sel || "Авто";
     bg.querySelector("#mpEff").innerHTML = ok
       ? EFFORT.map(([v, label, sub]) => `<button type="button" role="radio" aria-checked="${sel === cur.model && cur.effort === v}" class="mp-it${sel === cur.model && cur.effort === v ? " on" : ""}" data-e="${v}">${ic(v === "auto" ? "spark" : "bolt")}<span><b>${esc(label)}</b><small>${esc(sub)}</small></span></button>`).join("")
-        + (sel !== cur.model ? `<button type="button" class="btn mp-apply" data-e="${esc(cur.effort || "auto")}">Применить ${esc(chosenName)}</button>` : "")
+        + (sel !== cur.model ? `<button type="button" class="btn mp-apply" data-apply="${esc(cur.effort || "auto")}">Применить ${esc(chosenName)}</button>` : "")
       : `<p class="note mp-none">У этого поставщика уровней усилий нет.</p><button type="button" class="btn mp-apply" data-e="">Выбрать ${esc(chosenName)}</button>`;
   };
   draw();
@@ -127,8 +127,8 @@ export function open(s, full) {
     }
     const m = e.target.closest("[data-m]");
     if (m) { sel = m.dataset.m; return draw(); }
-    const ef = e.target.closest("[data-e]");
-    if (ef) { close(); return apply(s, sel, list.find((x) => x.alias === sel)?.name || sel, ef.dataset.e || null, cur); }
+    const ef = e.target.closest("[data-e], [data-apply]");
+    if (ef) { close(); return apply(s, sel, list.find((x) => x.alias === sel)?.name || sel, (ef.dataset.e ?? ef.dataset.apply) || null, cur); }
     if (e.target.closest("#mpOther")) { close(); return s ? switchProfile(s) : pickProfile(draftPick, undefined, { all: true }); }
   });
   bg.querySelector(".mp-it.on, .mp-it")?.focus();

@@ -166,6 +166,12 @@ def claude_access(root: Path | None = None, now: float | None = None) -> dict:
     for k in set(_seen) - live:                          # ушедшие и устаревшие файлы из памяти убираем
         _seen.pop(k, None)                               # параллельные запросы: ключ мог уйти уже
     if err and err > ok:
+        try:
+            cred = Path(base).parent / ".credentials.json"
+            if cred.is_file() and cred.stat().st_mtime > err:
+                return {"state": "unknown", "reason": "вход в Claude обновился после прошлой ошибки"}
+        except OSError:
+            pass
         return {"state": "closed", "at": err, "text": CLOSED_TEXT, "url": BILLING}
     if not (err or ok):
         return {"state": "unknown", "reason": "не проверено: за 48 часов нет ответов Claude в журналах"

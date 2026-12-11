@@ -766,7 +766,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sheet .vis .sdot, .sheet button.info > .sdot { width: 10px; height: 10px; }
   .sheet button.info > .sdot, .sheet button.info > .i { margin: 0 9px; }
   .sheet h3 { margin: 8px 16px 6px; font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
-  .sheet button:not(.btn):not(.setx) { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: none; padding: 12px 16px; font-size: calc(16px * var(--fz, 1)); min-height: 52px; }
+  :where(.sheet button:not(.btn):not(.setx)) { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: none; padding: 12px 16px; font-size: calc(16px * var(--fz, 1)); min-height: 52px; }
   .sheet button .i { color: var(--text-secondary); }
   .sheet button span { flex: 1; min-width: 0; } .sheet button small { display: block; color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
   .sheet button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }   /* долгое нажатие — меню, не выделение */
@@ -2096,12 +2096,12 @@ async function projArchive() {                       // «⋯» → «Архив
     : [{ info: true, icon: "file", label: "Архив пуст", sub: "убрать проект — «⋯» у проекта в панели чатов → «Убрать в архив»" }]);
 }
 $("navMoreBtn").onclick = (e) => popMenu(e.currentTarget, [
-  ...(meta?.role !== "viewer" ? [{ label: "Новый проект", icon: "plus", run: () => newProject() }] : []),
+  ...(meta?.role !== "viewer" ? [{ label: "Создать проект", icon: "plus", run: () => newProject() }] : []),
   ...(meta?.role !== "viewer" && !meta?.space ? [{ label: "Создать из модуля", icon: "puzzle", run: () => modulesView() }] : []),
   ...(meta?.role === "owner" ? [{ label: "Начать сессию в фокусе", icon: "qr", run: () => { focusNext = true; newSession(); } }] : []),
   ...(isBoss() ? [{ label: "Пригласить человека", icon: "mail", run: spaceInvite }] : []),
-  ...(meta?.role === "owner" && projOn() ? [{ label: "Архив проектов", icon: "file", run: projArchive }] : []),
-  ...(!document.body.classList.contains("nocap-dev_terminal") && meta?.role !== "viewer" ? [{ label: "Команды из ответов", icon: "bolt", run: () => go("go:commands") }] : []),
+  ...(meta?.role === "owner" && projOn() ? [{ label: "Открыть архив проектов", icon: "file", run: projArchive }] : []),
+  ...(!document.body.classList.contains("nocap-dev_terminal") && meta?.role !== "viewer" ? [{ label: "Показать команды из ответов", icon: "bolt", run: () => go("go:commands") }] : []),
 ]);
 // Меню у строки (поповер): закрыть — щелчок мимо, Esc, прокрутка
 function closePop() { document.querySelectorAll(".pop").forEach((x) => { x.anchor?.classList.remove("menu-on"); x.btn?.setAttribute("aria-expanded", "false"); x.remove(); }); }
@@ -4508,7 +4508,7 @@ function userMsg(m) {
   const lines = m.text.split("\n"), k = lines.findIndex((l) => TECH.test(l));
   const body = k < 0 ? [] : lines.slice(k);
   if (body.length < 4 || body.filter((l) => TECH.test(l)).length < 2) {
-    const hasFile = FILE_RE.test(m.text) || m.text.includes("(файл загружается…)");
+    const hasFile = m.text.search(FILE_RE) >= 0 || m.text.includes("(файл загружается…)");
     return `<div class="bubble${!hasFile && UMD_RE.test(m.text) ? " md" : ""}">${hasFile ? fileTxt(m.text) : userHtml(m.text)}</div>`;
   }
   const head = lines.slice(0, k).join("\n").trim();
@@ -5387,13 +5387,14 @@ async function deliver(p, restore) {
         if (p.w === current) { await loadContent(); askNudge(); } return;
       }
       if (!e.net) {
-        if (!p._revived && /окна уже нет|не найдено|закрыт/i.test(e.message || "")) {
+        if (!p._revived && /окна уже нет|не найдено|закрыт|остановлен/i.test(e.message || "")) {
           p._revived = true;
           const oldSid = sessions.find((x) => x.id === p.w)?.sid;
           await refresh();
           const moved = oldSid && !sessions.some((x) => x.id === p.w) && sessions.find((x) => x.sid === oldSid);
           if (moved) { if (current === p.w) current = moved.id; p.w = moved.id; }
-          if (asleep(p.w) || moved) return deliver(p, restore);
+          if (!asleep(p.w) && /остановлен/i.test(e.message || "")) { await api("/api/revive", { w: p.w }).catch(() => {}); await refresh(); }
+          if (asleep(p.w) || moved || /остановлен/i.test(e.message || "")) return deliver(p, restore);
         }
         p.state = "fail"; p.err = e.message; restore?.(); haptic("notificationOccurred", "error"); return renderChat(true);
       }
