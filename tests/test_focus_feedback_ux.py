@@ -54,7 +54,8 @@ def test_feed_shows_file_received_not_path():
     assert '"Снимок получен" : "Файл получен"' in body and 'body === "Посмотри файл."' in body
     assert 'data-path="${esc(p)}"' in body and 'p.split("/").pop()' in body       # в ленте — имя, путь — в атрибуте
     assert "Файл загружается…" in body
-    assert PAGE.count('<div class="bubble">${fileTxt(') == 5      # ваше, неотправленное, простой режим ×2, прошлый чат
+    assert PAGE.count('<div class="bubble">${fileTxt(') == 4      # неотправленное, простой режим ×2, прошлый чат
+    assert "hasFile ? fileTxt(m.text) : userHtml(m.text)" in PAGE  # ваше сообщение: файлы — fileTxt, текст — Markdown
     assert '<div class="bubble">${esc(m.text)}</div>' not in PAGE
     media = (WEB / "js" / "media.js").read_text(encoding="utf-8")
     assert 'querySelectorAll("[data-path]")' in media                 # миниатюры — и по пути из атрибута

@@ -112,7 +112,10 @@ const quick = () => meta?.role !== "viewer" && !meta?.space && !FOCUS ? [{ label
 
 export function open(at) {                            // at — номер раздела: открыть его сразу (тема переключилась)
   const gs = groups();
-  if (wide()) return openWide(gs[at] ? at : 0, gs);
+  if (wide()) {
+    if (gs[0]) gs[0] = { ...gs[0], items: [...quick(), ...gs[0].items] };
+    return openWide(gs[at] ? at : 0, gs);
+  }
   if (at != null && gs[at]) { helpSheet("settings"); return sheet(gs[at].title, gs[at].items); }
   helpSheet("settings");
   sheet("Настройки", [

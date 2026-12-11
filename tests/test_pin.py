@@ -97,8 +97,16 @@ def test_pin_done_chat_on_top_of_first_page_only(server):
 
 def test_pins_are_per_person(server):
     """Закрепил владелец — участник не видит, и наоборот (проект, окно, завершённый чат)."""
-    p, base, _wins, pid, _shop = server
+    from gas_pult import transcripts
+    p, base, _wins, pid, shop = server
     own, mem = p.auth.issue(1), p.auth.issue(2)
+    mem_dir = transcripts.project_dir(str(shop), p.cfg.data / "people" / "2" / "claude")
+    mem_dir.mkdir(parents=True, exist_ok=True)
+    mem_chat = "00000000-0000-0000-0000-00000000000e"
+    (mem_dir / f"{mem_chat}.jsonl").write_text(
+        json.dumps({"type": "user", "message": {"role": "user", "content": "мой чат участника"}}) + "\n",
+        encoding="utf-8",
+    )
 
     def projs(tok):
         return {x["id"]: x for x in call(base, "/api/projects", tok=tok)[1]["projects"]}
@@ -115,18 +123,18 @@ def test_pins_are_per_person(server):
     assert projs(own)[pid]["pinned"] and projs(own)[pid]["pinned_at"] > 0
     assert call(base, f"/api/project?id={pid}", tok=own)[1]["pinned"] is True
     assert wins_of(own).get("@1") and chats(own)[OLD]
-    # участник — ничего из этого не закреплено
+    # участник — ничего из этого не закреплено, и чужие чаты владельца (OLD/NEW) изолированы
     assert projs(mem)[pid]["pinned"] is False and projs(mem)[pid]["pinned_at"] == 0
     assert call(base, f"/api/project?id={pid}", tok=mem)[1]["pinned"] is False
     assert not any(wins_of(mem).values())
-    assert not any(chats(mem).values())
-    # наоборот: участник закрепил NEW и снял проект у себя — у владельца без изменений
-    assert call(base, "/api/pin", {"id": pid, "sid": NEW}, mem)[0] == 200
+    assert not any(chats(mem).values()) and OLD not in chats(mem)
+    # наоборот: участник закрепил свой чат и снял проект у себя — у владельца без изменений
+    assert call(base, "/api/pin", {"id": pid, "sid": mem_chat}, mem)[0] == 200
     assert call(base, "/api/pin", {"project": pid, "on": False}, mem)[0] == 200
-    assert chats(mem)[NEW] and not chats(own)[NEW] and chats(own)[OLD] and not chats(mem)[OLD]
+    assert chats(mem)[mem_chat] and not chats(own)[mem_chat] and chats(own)[OLD]
     assert projs(own)[pid]["pinned"]
     data = json.loads((p.cfg.data / "projects.json").read_text())["pins"]
-    assert set(data) == {"owner", "2"} and list(data["2"]["chats"]) == ["sid:" + NEW]
+    assert set(data) == {"owner", "2"} and list(data["2"]["chats"]) == ["sid:" + mem_chat]
 
 
 def test_shared_pins_migrate_to_owner(server):
