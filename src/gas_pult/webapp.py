@@ -248,6 +248,7 @@ from gas_pult.voice import catalog
 
 PART_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,40}")   # имя части интерфейса: web/js/<имя>.js
 PART_PATH = re.compile(r"/js/([a-z0-9][a-z0-9-]{0,40})\.js")
+CSS_PATH = re.compile(r"/css/([a-z0-9][a-z0-9-]{0,40})\.css")
 LOCAL_FONT = re.compile(r"/local-fonts/([A-Za-z0-9][A-Za-z0-9_-]{0,60}\.(?:css|woff2?|ttf|otf))")
 FILE_LINK = re.compile(r"/f/([A-Za-z0-9_-]{1,64})")
 POP_PATH = re.compile(r"^/w/(terminal|chat|browser|overview)(/[^/]{1,80})?/?$")   # /w/<панель>/<окно> — вынос в окно
@@ -1048,8 +1049,16 @@ def handler(panel: Panel):
         if f.name.endswith(".js") and PART_NAME.fullmatch(f.name[:-3]):
             body = f.read_bytes()
             parts[f.name[:-3]] = (body, gzip.compress(body, 9), '"' + hashlib.sha256(body).hexdigest()[:12] + '"')
-    # версия страницы вместе с частями: изменилось что-то одно — панель предложит обновиться
-    build = hashlib.sha256(page + b"".join(parts[k][0] for k in sorted(parts))).hexdigest()[:12]
+    styles = {}
+    css_dir = resources.files("gas_pult").joinpath("web/css")
+    for f in (css_dir.iterdir() if css_dir.is_dir() else []):
+        if f.name.endswith(".css") and PART_NAME.fullmatch(f.name[:-4]):
+            body = f.read_bytes()
+            styles[f.name[:-4]] = (body, gzip.compress(body, 9), '"' + hashlib.sha256(body).hexdigest()[:12] + '"')
+    # версия страницы вместе с частями и стилями: изменилось что-то одно — панель предложит обновиться
+    build = hashlib.sha256(
+        page + b"".join(parts[k][0] for k in sorted(parts)) + b"".join(styles[k][0] for k in sorted(styles))
+    ).hexdigest()[:12]
     origin_pages: dict[str, tuple[bytes, bytes]] = {}   # адрес панели → страница с полным адресом превью (og:image)
     page_plain = page.replace(b"__ORIGIN__", b"")        # неизвестный адрес — ссылки от корня
     page_gz = gzip.compress(page_plain, 9)               # страница сжимается один раз при старте (887 → ~200 КБ)
@@ -1680,6 +1689,9 @@ def handler(panel: Panel):
                         bs_parts[m.group(1)] = (b, gzip.compress(b, 9), etag[:-1] + '-bs"')
                     body, gz, etag = bs_parts[m.group(1)]
                 return self.reply(200, body, "text/javascript; charset=utf-8", packed=gz, etag=etag)
+            if (m := CSS_PATH.fullmatch(url.path)) and m.group(1) in styles:   # статические стили дизайн-системы
+                body, gz, etag = styles[m.group(1)]
+                return self.reply(200, body, "text/css; charset=utf-8", packed=gz, etag=etag)
             if url.path in icons:                        # значок вкладки и экрана «Домой» — без входа, кэш на сутки
                 body, ctype = icons[url.path]
                 return self.reply(200, body, ctype, headers={"Cache-Control": "public, max-age=86400"})

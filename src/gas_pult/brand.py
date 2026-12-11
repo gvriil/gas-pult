@@ -30,15 +30,8 @@ _NO_PAINT = re.compile(r"<(script|style|title|textarea)\b[^>]*>.*?</\1\s*>|<!--.
 
 
 def paint_html(html: str) -> str:
-    """Готовая разметка: в тексте (не в тегах, атрибутах, <title>, <script>, <style>, <textarea>) каждое «Ладэ…» →
-    «Лад<span class="e">э</span>…». Цвет — CSS панели (.e). Уже обёрнутое не трогаем: внутри «Лад<span» нет «Ладэ»."""
-    out, at = [], 0
-    for m in _NO_PAINT.finditer(html):
-        out.append(WORD.sub(r'\1<span class="e">\2</span>', html[at:m.start()]))
-        out.append(m.group(0))
-        at = m.end()
-    out.append(WORD.sub(r'\1<span class="e">\2</span>', html[at:]))
-    return "".join(out)
+    """Старая подсветка «э» для «Ладэя» отключена (владелец 11.12): возвращаем HTML без лишнего прохода."""
+    return html
 
 
 WORDMARK_RU = '<span class="wm wm-ru" role="img" aria-label="Лагода"></span>'    # «ЛАГОДА», красная «Э» (26.11)
