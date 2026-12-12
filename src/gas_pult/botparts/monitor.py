@@ -191,9 +191,13 @@ class MonitorPart:
                     files, got = transcripts.transcripts(path, home), {}
                     tail.watch(f"{home}|{path}" if home else path, files)    # старое не пересылаем
                     for f in files:
-                        w = sids.get(f.stem, w0)
+                        matched = sids.get(f.stem)
+                        w = matched or w0
+                        # Без точного журнала нельзя перезапускать окно по ошибке поставщика.
+                        can_switch = matched is not None and transcripts.inside(f, home) and harness.of(w).name == "claude"
                         for e in tail.read(f):
-                            self.fallback.seen(w["id"], e)      # ошибка API поставщика — ждём остановки окна
+                            if can_switch:
+                                self.fallback.seen(w["id"], e)
                             if text := turns.setdefault(f, transcripts.Turns()).feed(e):
                                 got.setdefault(w["id"], (w, []))[1].append(text)
                     for w, texts in got.values():

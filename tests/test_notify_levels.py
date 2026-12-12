@@ -62,11 +62,11 @@ def test_monitor_respects_levels(tmp_path, monkeypatch):
     st = {"notify": "all", "voice_always": False, "notify_levels": {"@1": "input", "@2": "muted"}}
     p.state = lambda: dict(st)
     p.api = type("A", (), {"redact": staticmethod(str)})()
-    delivered, dialogs = [], []
+    delivered, dialogs, fallback_entries = [], [], []
     p.deliver = lambda w, text: delivered.append(w["id"])
     p.show_dialog = lambda w, scr, shown, ask=None: dialogs.append(w["id"])   # 08.12: + разбор вопроса Codex
     p.home_of = lambda w: None
-    p.fallback = type("F", (), {"seen": lambda *a: None, "pending": {}})()
+    p.fallback = type("F", (), {"seen": lambda _, wid, e: fallback_entries.append((wid, e["x"])), "pending": {}})()
     p.changes = type("C", (), {"look": lambda *a: None})()
     for name in ("draft_watch", "notify_done_check", "offer_hints", "cost_watch", "after_pause"):
         setattr(p, name, lambda *a, **k: None)
@@ -94,6 +94,15 @@ def test_monitor_respects_levels(tmp_path, monkeypatch):
     with pytest.raises(Stop):
         p.monitor()
     assert delivered == ["@1", "@2"]                                    # без своих уровней — как раньше
+
+    sid = "f458ee13-4070-4d7f-9f4b-843cf6559ae1"
+    own = Path(f"{sid}.jsonl")
+    foreign = Path("4a1688f6-59dd-4f2c-9e83-b32bb2fddfd1.jsonl")
+    p.tmux.wins[0]["sid"] = sid
+    monkeypatch.setattr(transcripts, "transcripts", lambda path, home: [own, foreign] if path == "/p/a" else [])
+    with pytest.raises(Stop):
+        p.monitor()
+    assert fallback_entries == [("@1", own)]
 
 
 def test_bot_buttons_set_level(tmp_path, monkeypatch):
