@@ -95,7 +95,7 @@ function howHtml(x, inline) {
   const cli = a?.cmd ? `<details class="xp-cli"><summary>Команда для терминала</summary><code>${esc(a.cmd)}</code></details>` : "";
   return (inline ? "" : `<p>${esc(whyText(x))}</p>`) + nativeBtn
     + (!nativeCodex && !nativeAgy && btn ? `<p><button class="btn ghost sm" type="button" data-act="${esc(x.kind + ":" + x.id)}">${ic(ACT_IC[a.do] || "ext")}${esc(actLabel(a))}</button></p>` : "")
-    + (a && !btn && !nativeCodex && !nativeAgy ? `<p class="note">${esc(actLabel(a))}</p>` : "")
+    + (a && !btn && !nativeCodex ? `<p class="note">${esc(actLabel(a))}</p>` : "")
     + cli
     + (!a && !x.usable && !nativeAgy ? `<p class="note">${esc(T("ex.noact"))}</p>` : "")
     + (dev() && x.source ? `<p class="xp-src">${esc(T("ex.src", { src: T("ex.source." + x.source), when: when(x.checked_at) }))}</p>` : "");
