@@ -14,7 +14,8 @@
 Удаление, пересылка, вступление в чаты, массовые рассылки — не реализованы.
 
 Одна сессия на машине: Telethon не любит два процесса на одном файле сессии, поэтому каждый вызов берёт
-блокировку `flock` на `data/telegram_session.session.lock`; занята — понятная ошибка «сессия занята», без порчи файла.
+блокировку `flock` на `data/telegram_session.session.lock`;
+занята — вызов ждёт своей очереди (до 60 с), затем понятная ошибка «сессия занята», без порчи файла.
 Контракт — docs/CONNECTORS.md, описание — docs/connectors/telegram-owner.md.
 """
 
@@ -35,6 +36,7 @@ else:                                                  # запуск файло
 
 SVC = "tgself"
 TIMEOUT = 40
+LOCK_WAIT = 60.0                                       # сколько ждать своей очереди к сессии, с (GAS_TG_LOCK_WAIT)
 MAX_LIMIT = 100
 MAX_TEXT = 4000                                        # длинный текст сообщения — режем, чтобы ответ не распухал
 _CHAT = re.compile(r"^-?\d{1,20}$")
@@ -74,15 +76,23 @@ def _api() -> dict:
 
 
 @contextmanager
-def _session_lock():
-    """Одна сессия на машине: занята другим процессом — понятная ошибка, файл сессии не трогаем."""
+def _session_lock(wait: float | None = None):
+    """Одна сессия на машине: скрипты portfolio-hq и этот сервер ждут друг друга по одному файлу блокировки; не
+    дождались — понятная ошибка, файл сессии не трогаем."""
+    if wait is None:
+        wait = float(os.environ.get("GAS_TG_LOCK_WAIT") or LOCK_WAIT)
     lock_file().parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(lock_file(), os.O_CREAT | os.O_RDWR, 0o600)
+    deadline = time.monotonic() + wait
     try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            raise _core.ToolError("сессия Telegram занята — повторите через пару секунд") from None
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise _core.ToolError("сессия Telegram занята — повторите через пару секунд") from None
+                time.sleep(0.2)
         yield
     finally:
         try:
