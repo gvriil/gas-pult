@@ -2,7 +2,7 @@
 
 <!-- Файл собран генератором: python -m gas_pult.api_spec. Руками не править — правьте src/gas_pult/api_spec.py (описания) или webapp.py (маршруты) и перезапустите генератор. -->
 
-Путей: **329**, пар «путь + метод»: **345**. Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1).
+Путей: **331**, пар «путь + метод»: **347**. Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1).
 
 Все пути — под адресом панели, ответы — JSON (кроме отмеченных). Ошибка — `{"error": "…", "code": …}` с кодом HTTP: 401 — нужен вход, 403 — не хватает прав (`code`: `terms`, `space`, `focus_scope`, `confirm`, `cap`, `dev`, `budget`), 404 — нет метода, 409/410 — конфликт или ссылка погасла, 429 — лимит.
 
@@ -119,7 +119,7 @@
 | `/api/project/resume` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS_PROJ` | «Продолжить» завершённый чат проекта | `id`, `sid` | — |
 | `/api/project/session` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS_PROJ` | «Новая сессия в проекте» — ещё одно окно со своим журналом | `id`, `effort`, `profile`, `mcp_off`, `model` | — |
 | `/api/project/sessions` | GET | любой вошедший | `SPACE_OK`, `FOCUS_PROJ` | Завершённые чаты проекта (журналы без окна), страницами | `before`, `id`, `q` | — |
-| `/api/project/update` | POST | владелец | — | Меню проекта: название и архив | `name`, `archived`, `id` | — |
+| `/api/project/update` | POST | владелец | — | Меню проекта: название и архив | `deleted`, `name`, `archived`, `id` | — |
 | `/api/projects` | GET | любой вошедший | `SPACE_OK` | «Проекты» для главной: проекты, порядок, сессии, лимиты — одним запросом | `archived`, `q` | `projects`, `order`, `sessions`, `now`, `host`, `build`, `limits`, `tasks`, `new_root`, `cost`, `fallback`, `space`, `space_projects` |
 
 ## Команды на сервере и терминал
@@ -133,9 +133,9 @@
 | `/api/commands/term` | POST | владелец | `CONFIRM` | Команда из журнала — в окне терминала | `id`, `confirmed` | — |
 | `/api/desktop/mobile` | POST | владелец | `CONFIRM` | Мобильный вид сайтов, пока стол смотрят с телефона | `on`, `w`, `h`, `dpr` | — |
 | `/api/desktop/open` | POST | владелец | `CONFIRM` | Открыть «Рабочий стол» (noVNC): одноразовая ссылка | — | — |
-| `/api/desktop/tabs` | POST | владелец | `CONFIRM` | Вкладки Chrome рабочего стола (для телефона) | `idle`, `id`, `op`, `url` | — |
-| `/api/desktop/tabs/act` | POST | владелец | `CONFIRM` | Действие с вкладкой: open, new, close, go, back, forward | `op`, `id`, `url`, `idle` | — |
-| `/api/desktop/tabs/shot` | POST | владелец | `CONFIRM` | Снимок вкладки рабочего стола | `id`, `idle`, `op`, `url` | — |
+| `/api/desktop/tabs` | POST | владелец | `CONFIRM` | Вкладки Chrome рабочего стола (для телефона) | `idle`, `desktop`, `id`, `context`, `op`, `url` | — |
+| `/api/desktop/tabs/act` | POST | владелец | `CONFIRM` | Действие с вкладкой: open, new, close, go, back, forward | `op`, `id`, `url`, `desktop`, `idle`, `context` | — |
+| `/api/desktop/tabs/shot` | POST | владелец | `CONFIRM` | Снимок вкладки рабочего стола | `id`, `desktop`, `idle`, `context`, `op`, `url` | — |
 | `/api/desktop/url` | POST | владелец | `CONFIRM` | Открыть ссылку вкладкой в Chrome рабочего стола | `url` | — |
 | `/api/gate/desktop` | GET | без входа | — | Проверка входа для Caddy (forward_auth) рабочего стола: только владелец | — | — |
 | `/api/links/prefs` | GET | владелец | — | Где открывать ссылки сайтов: на рабочем столе или здесь | `open`, `host` | `sites` |
@@ -193,6 +193,7 @@
 | `/api/setup/cancel` | POST | владелец | — | Мастер: отменить вход | — | `ok` |
 | `/api/setup/code` | POST | владелец | — | Мастер: код входа — в окно | `code` | — |
 | `/api/setup/login` | POST | владелец | — | Мастер: окно входа Claude Code и ссылка с экрана | — | — |
+| `/api/setup/logout` | POST | владелец | — | Мастер: выйти из всех подписочных окон Claude с бэкапом и сбросить вход | — | `ok`, `exited`, `backup` |
 | `/api/setup/status` | GET | владелец | — | Мастер: вошёл ли Claude Code на сервере | `fresh` | — |
 | `/api/spend` | GET | владелец | — | Расход по ценам API за период (spend.py) | `period` | — |
 
@@ -462,6 +463,7 @@
 | `/api/board` | GET | владелец | — | Экран «Штаб»: доска штаба, решения, партнёры, что зависло — только чтение | — | — |
 | `/api/bug` | POST | любой вошедший | `SPACE_OK`, `FOCUS` | «Сообщить об ошибке» из чата: задача владельцу и штабу, уведомление, в чат — «Приняли» | `w`, `text`, `ctx`, `shot` | `ok`, `task`, `ack` |
 | `/api/codex` | GET | владелец | — | «Поставщики» → «OpenAI (Codex)»: установлен ли, вход по подписке, модели и убранные | — | `installed`, `login`, `models` |
+| `/api/codex/login` | POST | владелец | — | Нативный вход в Codex (device-auth ссылка и код без терминала) | — | `ok`, `url`, `code`, `note` |
 | `/api/codex/model` | POST | владелец | — | Убрать или вернуть модель Codex — только флаг | `hidden`, `id` | `ok` |
 | `/api/connhealth` | GET | владелец | — | Состояние подключений: проверка работой, запасной путь, «Требуют внимания» (владелец) | — | `items`, `attention` |
 | `/api/connhealth/check` | POST | владелец | — | «Проверить» подключение или «Проверить все»: список и журналы вызовов (владелец) | `id` | `checked`, `items`, `attention` |

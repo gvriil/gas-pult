@@ -73,6 +73,7 @@ from gas_pult import (
     review_inbox,
     secrets_guard,  # noqa: F401 — bot.secrets_guard: в botparts/windows.py, имя живо
     selftest,  # noqa: F401 — bot.selftest: монитор в botparts/monitor.py, имя живо
+    session_ops,
     setup,
     space_budget,  # noqa: F401 — bot.space_budget: в botparts/screens.py, имя живо
     spaceinbox,
@@ -219,6 +220,18 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         self.mt_wait: dict[int, dict] = {}                           # кусок ждёт «продолжение / новая встреча»
         self.cost_at = 0.0                                 # когда монитор последний раз сверял лимиты
 
+    def edit_or_send(self, chat: int, mid: int | None, text: str, reply_markup=None):
+        """Правит текущее сообщение меню на месте; при ошибке или без message_id шлёт новое."""
+        if mid:
+            try:
+                kw = {"chat_id": chat, "message_id": mid, "text": text}
+                if reply_markup is not None:
+                    kw["reply_markup"] = reply_markup
+                return self.api("editMessageText", **kw)
+            except TelegramError:
+                pass
+        return self.send(chat, text, reply_markup=reply_markup)
+
     # ---------- обработчики ----------
     def on_callback(self, q: dict):
         chat = q["message"]["chat"]["id"] if q.get("message") else q["from"]["id"]
@@ -323,6 +336,43 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         if kind == "say":
             a = self.answers.get(int(arg)) if arg.isdigit() else None
             return self.say(chat, a[1]) if a else send("Этот ответ уже забыт — открой 💬 Последний ответ.")
+        if kind == "mx":                    # 4-уровневое меню: Исполнитель → Поставщик → Модель → Усилие
+            uid = q["from"]["id"]
+            mid = (q.get("message") or {}).get("message_id")
+            if arg.startswith("open:"):
+                wid = arg.removeprefix("open:")
+                w = self.tmux.window(wid) or self.need_active(chat)
+                if not w:
+                    return
+                reg = session_ops.registry_for_bot(self, uid=uid)
+                badge = session_ops.format_chat_badge(self.project_of(w), self.label(w))
+                _tok, text, rows = session_ops.BOT_MENU.start(w["id"], reg, self.cfg.models, badge)
+                return self.edit_or_send(chat, mid, text, reply_markup=kb(rows))
+            parts = arg.split(":", 2)
+            if len(parts) < 2:
+                return
+            tok, action = parts[0], parts[1]
+            val = parts[2] if len(parts) > 2 else ""
+            text, rows, choice = session_ops.BOT_MENU.step(tok, action, val)
+            if choice is None:
+                return self.edit_or_send(chat, mid, text, reply_markup=kb(rows) if rows else None)
+            w = self.tmux.window(choice["wid"])
+            if not w:
+                return self.edit_or_send(chat, mid, "Окна уже нет — выберите другое окно.")
+            try:
+                res = session_ops.apply_bot_choice(
+                    self, w,
+                    executor=choice["executor"], provider=choice["provider"],
+                    model=choice["model"], effort=choice["effort"],
+                    keep=choice["keep"], uid=uid,
+                )
+            except (ValueError, RuntimeError, OSError) as e:
+                return self.edit_or_send(chat, mid, f"Не вышло переключить: {e}")
+            note = "с переносом контекста" if res.get("handoff") or choice["keep"] else "с чистого листа"
+            mtxt = f", модель {res['model']}" if res.get("model") else ""
+            etxt = f", усилие {session_ops.EFFORT_RU.get(res['effort'], res['effort'])}" if res.get("effort") else ""
+            return self.edit_or_send(
+                chat, mid, f"✅ Переключено ({note}): {res['executor']} ({res['provider']}{mtxt}{etxt}).")
         if kind == "cmd":
             if not (w := self.need_active(chat)):
                 return
@@ -339,8 +389,12 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
             if cmd == "models":
                 choices = (models.OPENROUTER_APPROVED if (w.get("profile") or w.get("mark")) == "openrouter"
                            else self.cfg.models)
-                return send(f"Модель для «{self.label(w)}»:", reply_markup=kb([
-                    [(m, f"cmd:/model {m}") for m in choices], [("Открыть меню /model", "cmd:/model")]]))
+                return send(f"Модель для «{session_ops.format_chat_badge(self.project_of(w), self.label(w))}»:",
+                            reply_markup=kb([
+                                [(m, f"cmd:/model {m}") for m in choices],
+                                [("🎛 Исполнитель · Поставщик · Усилие", f"mx:open:{w['id']}")],
+                                [("Открыть меню /model", "cmd:/model")],
+                            ]))
             if cmd in PROMPTS:
                 return self.to_claude(w, PROMPTS[cmd])
             return self.slash(chat, w, cmd) if cmd.startswith("/") else self.to_claude(w, cmd)

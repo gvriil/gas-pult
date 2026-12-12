@@ -838,7 +838,7 @@ class SessionsPart:
                     continue
                 if any(tok in scr for tok in ("❯", ">", "›", "? for shortcuts")):
                     with contextlib.suppress(OSError, RuntimeError, subprocess.SubprocessError):
-                        self.tmux.send(wid, text)
+                        self.tmux.paste(wid, text)
                     return
         threading.Thread(target=run, daemon=True).start()
 
@@ -868,10 +868,14 @@ class SessionsPart:
         if dst_is_agent:
             h_dst = harness.HARNESSES[profile]
             new_sid = str(uuid.uuid4()) if profile == "pi" else ""
-            cmd = h_dst.launch(new_sid, resume=False, path=target_path, **self.agent_kw(h_dst, w=w))
+            kw = self.agent_kw(h_dst, w=w)
+            effort_used = ""
+            if profile == "antigravity" and effort and effort != "auto":
+                kw["effort"] = effort
+                effort_used = effort
+            cmd = h_dst.launch(new_sid, resume=False, path=target_path, **kw)
             dst_mark = profile
             model_used = ""
-            effort_used = ""
         else:
             models.check_model(profile, model or "")
             model_used = model or ""
@@ -948,7 +952,10 @@ class SessionsPart:
             if uid is not None:
                 self.check(name, uid)
             sid = (w.get("sid") or "") if keep else (str(uuid.uuid4()) if name == "pi" else "")
-            cmd = h.launch(sid, resume=keep, path=w["path"], **self.agent_kw(h, w=w))
+            kw = self.agent_kw(h, w=w)
+            if name == "antigravity" and effort and effort != "auto":
+                kw["effort"] = effort
+            cmd = h.launch(sid, resume=keep, path=w["path"], **kw)
             if (result := self.close(w)) != "закрыто":
                 raise ValueError(result)
             wid = self.tmux.new_window(w["name"], w["path"], cmd, mark=name, by=str(w.get("by") or ""), sid=sid)

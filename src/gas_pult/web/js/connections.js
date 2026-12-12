@@ -6,7 +6,7 @@
 
 const css = typeof document === "undefined" ? null : document.createElement("style");   // node (тесты) — без стилей
 const CSS = `
-.cn-search { position: sticky; top: 0; z-index: 2; background: var(--bg-app); padding: 4px 0 8px; }
+.cn-search { position: sticky; top: 0; z-index: 2; background: var(--bg-canvas); padding: 4px 0 8px; }
 .cn-search .inp { display: flex; align-items: center; gap: 8px; }
 .cn-search input { flex: 1; min-width: 0; }
 .cn-cat { margin-top: 4px; }
@@ -99,9 +99,10 @@ const exWhy = (x) => (typeof DICT !== "undefined" && DICT["ex.why." + x.why] != 
 const EX_CLS = { available: "on", temporarily_unavailable: "cn-err", connection_error: "cn-err", blocked_by_policy: "cn-off" };
 const exChip = (st) => `<small class="chip cn-st${st === "available" ? " ok" : ["temporarily_unavailable", "connection_error"].includes(st) ? " bad" : ["needs_auth", "limit_exhausted"].includes(st) ? " s-approval" : ""}">${st === "available" ? ic("check", "s16") : ""}${esc(T("ex.st." + st))}</small>`;
 function tile(x) {
-  if (x.ex) return `<button class="tile ${EX_CLS[x.ex] || ""}" ${x.attr} data-s="${esc(hay(x))}">${mono(x.title, x.id)}<span>${esc(x.title)}</span><small>${esc(x.about)}</small>${exChip(x.ex)}</button>`;
+  const head = `<div class="tl-head">${mono(x.title, x.id)}<span class="tl-title">${esc(x.title)}</span></div>`;
+  if (x.ex) return `<button class="tile ${EX_CLS[x.ex] || ""}" ${x.attr} data-s="${esc(hay(x))}">${head}<small>${esc(x.about)}</small>${exChip(x.ex)}</button>`;
   const cls = x.st === "on" ? "on" : x.st === "err" ? "cn-err" : x.st === "no" ? "cn-off" : "";
-  return `<button class="tile ${cls}" ${x.attr} data-s="${esc(hay(x))}">${mono(x.title, x.id)}<span>${esc(x.title)}</span>
+  return `<button class="tile ${cls}" ${x.attr} data-s="${esc(hay(x))}">${head}
     <small>${esc(short(x.about))}</small>${x.claude && dev() ? `<small class="chip space">${esc(T("int.claude.chip"))}</small>` : ""}${x.any && dev() ? `<small class="chip" title="${esc(T("int.any.note"))}">${esc(T("int.any.chip"))}</small>` : ""}${chip(x.st)}</button>`;
 }
 export function skeleton() {

@@ -117,12 +117,28 @@ def shell_num(name: str) -> int:
     return 0 if not m else int(m.group(1) or 1)
 
 
-def shell_list(tmux, hidden=()) -> list[dict]:
-    """Вкладки терминала по порядку: id окна, имя, номер, занята ли (в окне не оболочка, а программа), скрыта ли."""
+def shell_list(tmux, hidden=(), project_of=None) -> list[dict]:
+    """Вкладки терминала по порядку: id окна, имя, номер, занята ли, скрыта ли, плюс агент и проект."""
     hid = set(hidden or ())
-    out = [{"id": w["id"], "name": w["name"], "n": shell_num(w["name"]), "cmd": w.get("cmd", ""),
-            "busy": (w.get("cmd") or "") not in IDLE_CMDS, "hidden": w["id"] in hid}
-           for w in tmux.windows() if shell_num(w.get("name", ""))]
+    out = []
+    for w in tmux.windows():
+        n = shell_num(w.get("name", ""))
+        if not n:
+            continue
+        item = {
+            "id": w["id"],
+            "name": w["name"],
+            "n": n,
+            "cmd": w.get("cmd", ""),
+            "busy": (w.get("cmd") or "") not in IDLE_CMDS,
+            "hidden": w["id"] in hid,
+        }
+        if h := w.get("harness"):
+            item["harness"] = h
+            item["chat_id"] = w["id"]
+        if project_of is not None and (proj := project_of(w)):
+            item["project"] = proj
+        out.append(item)
     return sorted(out, key=lambda x: x["n"])
 
 

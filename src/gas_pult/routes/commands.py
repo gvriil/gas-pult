@@ -11,7 +11,7 @@
 ``/api/gate/desktop`` — до входа, в ``do_GET``. Таблицы и подписи — ``routes/__init__.py``.
 """
 
-from gas_pult import adminlog, spaces, tenants, termwin
+from gas_pult import adminlog, desktop, harness, session_ops, spaces, tenants, termwin
 
 
 def commands_list(self, q: dict):
@@ -41,8 +41,17 @@ def tty_history(self, q: dict):
     w = panel.tty_window(str(q.get("w") or ""), self.who()[1] == "owner", write=False, space=self.tty_space())
     d = termwin.history(panel.tmux, w["id"], q.get("start"), q.get("end"), q.get("all") == "1",
                         q.get("color") == "1")             # color — экран для xterm.js (добавлено)
+    extra = {}
+    if desktop.shell_num(w.get("name", "")):
+        extra["is_shell_tab"] = True
+    if h := w.get("harness"):
+        extra["harness"] = h
+    if harness.is_agent(w):
+        extra["chat_id"] = w["id"]
+    if proj := session_ops.project_name_of(panel.cfg.data, w.get("path") or "", getattr(panel.pult, "home", "")):
+        extra["project"] = proj
     return {**d, "w": w["id"], "name": w.get("name", ""), "kind": panel.tty_kind(w),
-            "path": w.get("path", ""), "login": self.login_of(w, d.get("lines") or [])}   # низ — экран
+            "path": w.get("path", ""), "login": self.login_of(w, d.get("lines") or []), **extra}   # низ — экран
 
 
 def commands_run(self, b: dict):

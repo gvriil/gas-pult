@@ -33,7 +33,7 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/focus/extend",
               "/api/focus/device", "/api/focus/asks",
               "/api/spaces", "/api/invite/new", "/api/space/task", "/api/space/connect", "/api/space/budget/add",
-              "/api/setup/status", "/api/setup/login", "/api/setup/code", "/api/setup/cancel",
+              "/api/setup/status", "/api/setup/login", "/api/setup/code", "/api/setup/cancel", "/api/setup/logout",
               "/api/login/code", "/api/login/check"}          # шторка «Нужен вход» (logins.py) — только владельцу
 # Админ (people.py, владелец 17.11): из владельческого — только люди, приглашения, пространства (смотреть и
 # подключаться) и перезапуск сессий без смены модели. Ключи, деньги, команды на сервере, пространства — нет.
@@ -45,7 +45,7 @@ OWNER_ONLY |= {"/api/q/new", "/api/q/list", "/api/q/answers"}   # анкеты �
 OWNER_ONLY |= {"/api/chat/mcp"}
 OWNER_ONLY |= {"/api/spend"}                                       # расход по ценам API (spend.py)
 OWNER_ONLY |= {"/api/subscriptions"}                               # подписки и лимиты (subscriptions.py, GAS-78)
-OWNER_ONLY |= {"/api/codex", "/api/codex/model"}                   # Codex — подписка владельца (30.11)
+OWNER_ONLY |= {"/api/codex", "/api/codex/model", "/api/codex/login"}   # Codex — подписка владельца (30.11)
 ADMIN_OK |= {"/api/chat/mcp"}
 # Подтверждение кодом (аудит 09.11): сессия браузера моложе суток (``webauth.CONFIRM_FRESH``) выполняет команды на
 # сервере и пишет в терминал только после кода — ответ 403 ``{"code": "confirm", "confirm": "code"}``, панель покажет

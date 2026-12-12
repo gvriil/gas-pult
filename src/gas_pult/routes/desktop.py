@@ -11,7 +11,7 @@
 ``webapp.do_GET`` (``/api/gate/desktop``, ``/desktop-enter``). Таблицы и подписи — ``routes/__init__.py``.
 """
 
-from gas_pult import deskmobile, desktabs, desktop, webauth
+from gas_pult import deskmobile, desktabs, desktop, session_ops, webauth
 from gas_pult.desktop import (
     DESKTOP_URL,
     SHELL_WINDOW,
@@ -78,10 +78,12 @@ def desktop_tabs(self, path: str, b: dict):
     if not desktop_up():                      # вкладки Chrome стола на телефоне (desktabs.py, 22.11)
         raise ValueError("рабочий стол не запущен на сервере (agent-desktop)")
     if path == "/api/desktop/tabs":
-        return desktabs.TABS.list(b.get("idle"))
+        kw = {"desktop": True} if b.get("desktop") else {}
+        return desktabs.TABS.list(b.get("idle"), **kw)
     if path == "/api/desktop/tabs/shot":
         return desktabs.TABS.shot(str(b.get("id") or ""))
-    return desktabs.TABS.act(str(b.get("op") or ""), str(b.get("id") or ""), str(b.get("url") or ""))
+    kw = {"ctx": str(b.get("context") or "")} if "context" in b else {}
+    return desktabs.TABS.act(str(b.get("op") or ""), str(b.get("id") or ""), str(b.get("url") or ""), **kw)
 
 
 def _hidden(panel) -> list[str]:
@@ -89,10 +91,16 @@ def _hidden(panel) -> list[str]:
 
 
 def shell_list(self, q: dict):
-    """GET /api/shell/list — вкладки терминала: окна ubuntu-shell*, занята ли, скрыта ли"""
+    """GET /api/shell/list — вкладки терминала: окна ubuntu-shell*, занята ли, скрыта ли, проект и агент"""
     panel = self.panel
     with panel.tmux.scope(None):
-        return {"tabs": desktop.shell_list(panel.tmux, _hidden(panel))}
+        return {"tabs": desktop.shell_list(
+            panel.tmux,
+            _hidden(panel),
+            project_of=lambda w: session_ops.project_name_of(
+                panel.cfg.data, w.get("path") or "", getattr(panel.pult, "home", ""),
+            ),
+        )}
 
 
 def shell_new(self, b: dict):

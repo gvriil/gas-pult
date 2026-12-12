@@ -56,26 +56,57 @@ function agentOf(s, profile) {
   return (meta.agents || []).find((a) => a.id === id) || { id, title: id.charAt(0).toUpperCase() + id.slice(1) };
 }
 
+let PLG = null;
+const loadPickLogos = () => (PLG ? Promise.resolve(PLG) : part("logos").then((m) => (PLG = m)).catch(() => null));
+const pLogo = (id, title) => {
+  const lg = PLG || (typeof LOGOS !== "undefined" ? LOGOS : null);
+  const s = lg?.byId(id) || lg?.byName(title || id) || "";
+  return s ? `<span class="brand-ic" style="width:24px;height:24px;min-width:24px;max-width:24px;flex:0 0 24px;border-radius:6px">${s}</span>` : "";
+};
+const AGY_EFF = [["low", "Низкое", "быстро"], ["medium", "Среднее", "баланс"], ["high", "Высокое", "глубокий разбор"],
+  ["xhigh", "Очень высокое", "сложная архитектура"], ["max", "Максимум", "наибольшая глубина"]];
+
 // s — открытый чат; без s — черновик «Нового чата» (DRAFT); full — сразу модель и усилие («Точнее…», разработчик)
 export function open(s, full) {
+  loadPickLogos();
   const profile = s ? s.profile || "claude" : DRAFT?.profile || projOf(DRAFT?.proj)?.profile || "claude";
   const ag = agentOf(s, profile);
   if (ag) {
     const curM = s?.model || ag.model || "по умолчанию программы";
+    const isAgy = ag.id === "antigravity";
     const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.model");
-    bg.innerHTML = `<div class="sheet mpick" role="dialog" aria-label="Агент и модель"><h3>${esc(ag.title)}${s ? " · этот чат" : ""}</h3>
-      <div class="mp-body"><div class="mp-agent"><p><b>Модель:</b> ${esc(curM)}</p>
-      <p class="note">У агента ${esc(ag.title)} модель и настройки задаются в самой программе (например, командой <code>/model</code>).</p></div></div>
+    bg.innerHTML = `<div class="sheet mpick" role="dialog" aria-label="Агент и модель"><h3>${esc(ag.title)}${s ? " — этот чат" : ""}</h3>
+      <div class="mp-sub" style="display:flex;align-items:center;gap:8px">${pLogo(ag.id, ag.title)}<span>Текущая модель: <b>${esc(curM)}</b></span></div>
+      <div class="mp-body"><div class="mp-agent">
+      ${isAgy ? `<div class="mp-h" style="margin:0 0 6px">Усилие (глубина размышления)</div>
+        <div class="mp-list">${AGY_EFF.map(([v, l, sub]) => `<button type="button" class="mp-it" data-agy-eff="${v}">${ic("bolt")}<span><b>${esc(l)}</b><small>${esc(sub)}</small></span></button>`).join("")}</div>
+        <button class="btn ghost sm" type="button" id="mpAgyOpen" style="margin-top:8px">${ic("settings")}Все настройки Antigravity</button>`
+        : `<p class="note">Чат работает на <b>${esc(ag.title)}</b>. Вы можете переключить этот разговор на любого другого исполнителя с сохранением контекста кнопкой ниже.</p>`}
+      </div></div>
       <div class="mp-foot">${meta.role === "owner" || !s ? '<button class="mp-other" type="button" id="mpOther">' + ic("swap") + "<span>Другой поставщик или агент…</span></button>" : ""}</div>
       <button class="cancel" data-close>Закрыть</button></div>`;
     document.body.append(bg);
+    loadPickLogos().then(() => {
+      const sub = bg.querySelector(".mp-sub");
+      if (sub && !sub.querySelector(".brand-ic")) {
+        const lg = pLogo(ag.id, ag.title);
+        if (lg) sub.insertAdjacentHTML("afterbegin", lg);
+      }
+    });
     const close = () => bg.remove();
-    bg.addEventListener("click", (e) => {
+    bg.addEventListener("click", async (e) => {
       if (e.target === bg || e.target.closest("[data-close]")) return close();
+      const ae = e.target.closest("[data-agy-eff]");
+      if (ae) {
+        try { await api("/api/agy/prefs", { effort: ae.dataset.agyEff }); toast("Усилие Antigravity сохранено"); close(); }
+        catch (err) { toast("Не вышло: " + err.message, 4500); }
+        return;
+      }
+      if (e.target.closest("#mpAgyOpen")) { close(); return part("agy").then((m) => m.open()); }
       if (e.target.closest("#mpOther")) { close(); return s ? switchProfile(s) : pickProfile(draftPick, undefined, { all: true }); }
     });
     bg.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
-    bg.querySelector("#mpOther, [data-close]")?.focus();
+    bg.querySelector("#mpOther, [data-agy-eff], [data-close]")?.focus();
     return;
   }
   const list = models(profile);
@@ -92,8 +123,8 @@ export function open(s, full) {
   if (!full && !dev() && hasEffort(profile, sel) && !differ) return openModes(s, profile, sel, cur);   // человеку — режимы
   const provName = (DRAFT?.auto && !s ? "Авто · " : "") + (profileOf(profile)?.title || "Claude");
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.model");
-  bg.innerHTML = `<div class="sheet mpick" role="dialog" aria-label="Модель и усилие"><h3>Модель и усилие${s ? " · только этот чат" : ""}</h3>
-    <div class="mp-sub"><span>Поставщик: <b>${esc(provName)}</b></span></div>
+  bg.innerHTML = `<div class="sheet mpick" role="dialog" aria-label="Модель и усилие"><h3>Модель и усилие${s ? " — этот чат" : ""}</h3>
+    <div class="mp-sub" style="display:flex;align-items:center;gap:8px">${pLogo(profile, provName)}<span>Поставщик: <b>${esc(provName)}</b></span></div>
     <div class="mp-body">
     ${differ ? `<div class="mp-warn" id="mpWarn"><p>После перезапуска чат запустится на ${esc(nm(saved))}.</p><div class="mp-wb"><button class="btn" type="button" data-keep="live">Оставить ${esc(nm(live))}</button><button class="btn ghost" type="button" data-keep="saved">Запускать ${esc(nm(saved))}</button></div></div>` : ""}
     <div class="mp-cols">
@@ -103,6 +134,13 @@ export function open(s, full) {
     <div class="mp-foot">${meta.role === "owner" || !s ? '<button class="mp-other" type="button" id="mpOther">' + ic("swap") + "<span>Другой поставщик или агент…</span></button>" : ""}</div>
     <button class="cancel" data-close>Закрыть</button></div>`;
   document.body.append(bg);
+  loadPickLogos().then(() => {
+    const sub = bg.querySelector(".mp-sub");
+    if (sub && !sub.querySelector(".brand-ic")) {
+      const lg = pLogo(profile, provName);
+      if (lg) sub.insertAdjacentHTML("afterbegin", lg);
+    }
+  });
   const close = () => { bg.remove(); document.removeEventListener("keydown", onEsc); };
   const onEsc = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onEsc);

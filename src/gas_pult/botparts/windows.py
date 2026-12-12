@@ -35,6 +35,7 @@ from gas_pult import (
     people,
     projects,
     secrets_guard,
+    session_ops,
     setup,
     teammsg,
     transcripts,
@@ -444,9 +445,18 @@ class WindowsPart:
         if mid:
             threading.Thread(target=self.follow, args=(chat, mid, w), daemon=True).start()
 
+    def project_of(self, w: dict) -> str:
+        """Название проекта окна из ``projects.json`` (пусто, если окно не привязано к проекту)."""
+        if not (path := w.get("path")):
+            return ""
+        return session_ops.project_name_of(self.cfg.data, path, getattr(self, "home", ""))
+
     def to_head(self, w: dict) -> str:
-        """«→ [название чата] » перед строкой статуса: видно, в какой чат ушло сообщение (#178)."""
-        return f"→ [{self.label(w)}] " if w.get("name") else ""
+        """«→ [название чата] » перед строкой статуса: видно проект и чат, куда ушло сообщение (#178)."""
+        if not w.get("name"):
+            return ""
+        badge = session_ops.format_chat_badge(self.project_of(w), self.label(w))
+        return f"→ [{badge}] "
 
     def follow(self, chat: int, mid: int, w: dict, clock=time.time, sleep=time.sleep):
         """Правит одно сообщение по фазам — не чаще раза в ``FOLLOW_EVERY`` с и только когда текст изменился.
@@ -625,7 +635,8 @@ class WindowsPart:
                 t = projects.title_of(f) if f else ""
         except (OSError, ValueError, AttributeError):
             t = ""
-        out = t if t and not projects.is_status(t) else "Новый чат"
+        fallback_title = harness.of(w).title if harness.of(w).name != harness.DEFAULT else "Новый чат"
+        out = t if t and not projects.is_status(t) else fallback_title
         cache[w.get("id")] = (time.time(), out)
         return out
 
@@ -768,7 +779,8 @@ class WindowsPart:
             if "telegram" not in to[chat]:
                 continue
             try:
-                msgs[chat] = self.send_answer(chat, f"[{self.label(w)}]", text, wid=w["id"],
+                badge = session_ops.format_chat_badge(self.project_of(w), self.label(w))
+                msgs[chat] = self.send_answer(chat, f"[{badge}]", text, wid=w["id"],
                                               reply_markup=kb(rows)).get("message_id")
                 self.ev("answer_tg", w=w["id"], len=len(text), sha=chatlog.sha(text))
                 self.product("first_reply", chat, via="bot")

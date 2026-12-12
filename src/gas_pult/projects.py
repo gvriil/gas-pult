@@ -339,8 +339,8 @@ class Store:
             self.write(d)
             return new_rec
 
-    def set_project(self, pid: str, name=None, archived=None) -> dict:
-        """Название и архив проекта — только в ``projects.json``: папку на диске и журналы Claude Code не трогаем."""
+    def set_project(self, pid: str, name=None, archived=None, deleted=None) -> dict:
+        """Название, архив и мягкое удаление (Корзина) — только в ``projects.json``: папку на диске не трогаем."""
         with jstore.locked(self.file):
             d = self.read()
             p = d["projects"].get(pid)
@@ -350,6 +350,11 @@ class Store:
                 p["name"] = name
             if archived is not None:
                 p["archived"] = bool(archived)
+            if deleted is not None:
+                if deleted:
+                    p["deleted_at"] = int(time.time())
+                else:
+                    p.pop("deleted_at", None)
             self.write(d)
             return p
 
@@ -411,6 +416,44 @@ def session_files(folders: list[str], homes: list) -> list[Path]:
                 if x not in seen and transcripts.inside(x, h) and not transcripts.is_batch(x):   # ссылка наружу — нет
                     seen.add(x)
                     out.append(x)
+    return out
+
+
+def extra_agent_sessions(folders: list[str]) -> list[dict]:
+    """Завершённые журналы других агентов (Codex, Antigravity, Pi) для папок проекта (Лагода v2 PR 3)."""
+    from gas_pult import harness
+
+    out: list[dict] = []
+    seen: set[tuple[str, str]] = set()
+    for folder in folders:
+        for name in ("codex", "antigravity", "pi"):
+            h = harness.HARNESSES.get(name)
+            if not h:
+                continue
+            try:
+                f = h.journal(folder)
+            except (OSError, ValueError, RuntimeError):
+                continue
+            if not f:
+                continue
+            sid = f.stem if isinstance(f, Path) else str(f)
+            key = (name, sid)
+            if key in seen:
+                continue
+            seen.add(key)
+            mtime = 0
+            if isinstance(f, Path):
+                try:
+                    mtime = int(f.stat().st_mtime)
+                except OSError:
+                    mtime = 0
+            title = ""
+            try:
+                title = h.preview(folder, sid=sid) or h.title
+            except (OSError, ValueError, RuntimeError):
+                title = h.title
+            out.append({"id": sid, "harness": name, "title": str(title)[:TITLE_MAX], "last": mtime, "folder": folder})
+    out.sort(key=lambda x: -int(x.get("last") or 0))
     return out
 
 

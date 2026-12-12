@@ -2141,6 +2141,45 @@
     }
    }
   },
+  "/api/codex/login": {
+   "post": {
+    "summary": "Нативный вход в Codex (device-auth ссылка и код без терминала)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_codex_login",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {},
+          "url": {},
+          "code": {},
+          "note": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/codex/model": {
    "post": {
     "summary": "Убрать или вернуть модель Codex — только флаг",
@@ -3356,7 +3395,9 @@
         "type": "object",
         "properties": {
          "idle": {},
+         "desktop": {},
          "id": {},
+         "context": {},
          "op": {},
          "url": {}
         }
@@ -3408,7 +3449,9 @@
          "op": {},
          "id": {},
          "url": {},
-         "idle": {}
+         "desktop": {},
+         "idle": {},
+         "context": {}
         }
        }
       }
@@ -3456,7 +3499,9 @@
         "type": "object",
         "properties": {
          "id": {},
+         "desktop": {},
          "idle": {},
+         "context": {},
          "op": {},
          "url": {}
         }
@@ -9926,6 +9971,7 @@
        "schema": {
         "type": "object",
         "properties": {
+         "deleted": {},
          "name": {},
          "archived": {},
          "id": {}
@@ -11764,6 +11810,44 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/setup/logout": {
+   "post": {
+    "summary": "Мастер: выйти из всех подписочных окон Claude с бэкапом и сбросить вход",
+    "tags": [
+     "Модели, ключи, расход"
+    ],
+    "operationId": "post_setup_logout",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {},
+          "exited": {},
+          "backup": {}
+         }
         }
        }
       }

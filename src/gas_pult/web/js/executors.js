@@ -12,11 +12,11 @@ const STYLE = `
 .xp-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .xp-col { display: grid; gap: 2px; align-content: start; min-width: 0; }
 .xp-h { margin: 12px 8px 4px; font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
-.xpick .xp-it, .xpick .xp-auto { display: flex; align-items: center; gap: 10px; min-height: 48px; margin: 0; width: 100%; padding: 8px 10px;
-  border-radius: var(--radius-sm); font-size: calc(15px * var(--fz, 1)); color: var(--text-primary); }
-.xpick .xp-it > span, .xpick .xp-auto > span { display: grid; flex: 1; min-width: 0; }
-.xpick .xp-it b, .xpick .xp-auto b { font-weight: 600; overflow-wrap: anywhere; }
-.xpick .xp-it small, .xpick .xp-auto small { overflow-wrap: anywhere; }
+.xpick .xp-it, .xpick .xp-auto { display: flex; align-items: center; gap: 12px; min-height: 52px; margin: 0; width: 100%; padding: 8px 12px;
+  border-radius: var(--radius-sm); font-size: calc(14.5px * var(--fz, 1)); color: var(--text-primary); transition: background-color .12s ease; }
+.xpick .xp-it > span:not(.brand-ic), .xpick .xp-auto > span:not(.brand-ic) { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.xpick .xp-it b, .xpick .xp-auto b { font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.xpick .xp-it small, .xpick .xp-auto small { font-size: calc(12.5px * var(--fz, 1)); line-height: 1.35; color: var(--text-secondary); overflow-wrap: anywhere; }
 .xpick .xp-auto { border: 1px solid var(--border-subtle); margin-top: 2px; }
 .xpick .xp-it.on, .xpick .xp-auto.on { background: var(--accent-soft); color: var(--accent-primary); border-color: transparent; }
 .xpick .xp-it.on .i, .xpick .xp-auto.on .i { color: var(--accent-primary); }
@@ -77,15 +77,46 @@ const ACT_IC = { key: "key", fix_key: "key", gateway: "server", pick_or: "chip",
   selftest: "refresh", login: "key", new_chat: "compose" };
 const NO_BTN = ["wait", "ask_owner", "info"];          // info — что сделать, текстом самого адаптера (Antigravity)
 
-// «Как включить»: причина (в строке выбора она уже видна — inline), команда, кнопка действия; разработчику — откуда
-// статус и когда проверен
+let LG = null;
+const loadLogos = () => (LG ? Promise.resolve(LG) : part("logos").then((m) => (LG = m)).catch(() => null));
+const brandBadge = (x) => `<span class="brand-ic">${LG?.byId(x.id) || LG?.byName(x.title) || ic(ICON[x.id] || (x.kind === "executor" ? "term" : "chip"))}</span>`;
+
+// «Как включить»: нативные 1–2 шага в интерфейсе без терминала; CLI-команда спрятана под «Для разработчика»
 function howHtml(x, inline) {
-  const a = x.action, btn = a && !NO_BTN.includes(a.do) && (a.url || a.cmd || !["pay", "topup", "install"].includes(a.do));
-  return (inline ? "" : `<p>${esc(whyText(x))}</p>`) + (a?.cmd ? `<code>${esc(a.cmd)}</code>` : "")
-    + (a && !btn ? `<p class="note">${esc(actLabel(a))}</p>` : "")
-    + (btn ? `<p><button class="btn ghost sm" type="button" data-act="${esc(x.kind + ":" + x.id)}">${ic(ACT_IC[a.do] || "ext")}${esc(actLabel(a))}</button></p>` : "")
-    + (!a && !x.usable ? `<p class="note">${esc(T("ex.noact"))}</p>` : "")
+  const a = x.action;
+  const nativeCodex = x.id === "codex" && x.status === "needs_auth";
+  const nativeAgy = x.id === "antigravity" && x.status !== "available";
+  const btn = a && !NO_BTN.includes(a.do) && (a.url || a.cmd || !["pay", "topup", "install"].includes(a.do));
+  const nativeBtn = nativeCodex
+    ? `<p><button class="btn sm" type="button" data-codex-login="1" style="width:auto">${ic("key")}Войти в Codex</button></p><div class="xp-cx-out"></div>`
+    : nativeAgy
+      ? `<p><button class="btn sm" type="button" data-agy-open="1" style="width:auto">${ic("settings")}Открыть настройки Antigravity</button></p>`
+      : "";
+  const cli = a?.cmd ? `<details class="xp-cli"><summary>Команда для терминала</summary><code>${esc(a.cmd)}</code></details>` : "";
+  return (inline ? "" : `<p>${esc(whyText(x))}</p>`) + nativeBtn
+    + (!nativeCodex && !nativeAgy && btn ? `<p><button class="btn ghost sm" type="button" data-act="${esc(x.kind + ":" + x.id)}">${ic(ACT_IC[a.do] || "ext")}${esc(actLabel(a))}</button></p>` : "")
+    + (a && !btn && !nativeCodex ? `<p class="note">${esc(actLabel(a))}</p>` : "")
+    + cli
+    + (!a && !x.usable && !nativeAgy ? `<p class="note">${esc(T("ex.noact"))}</p>` : "")
     + (dev() && x.source ? `<p class="xp-src">${esc(T("ex.src", { src: T("ex.source." + x.source), when: when(x.checked_at) }))}</p>` : "");
+}
+
+async function runCodexLogin(btn, root) {
+  const out = root.querySelector(".xp-cx-out");
+  btn.disabled = true;
+  if (out) out.innerHTML = `<p class="note">Запрашиваю ссылку входа Codex…</p>`;
+  try {
+    const r = await api("/api/codex/login", {});
+    if (out) {
+      out.innerHTML = (r.url && typeof alr === "function" ? alr(r.url) : "")
+        + (r.code ? `<p class="note">Код подтверждения: <b>${esc(r.code)}</b></p>` : "")
+        + (!r.url ? `<p class="note">${esc(r.note || "Codex не выдал ссылку — попробуйте ещё раз.")}</p>` : "");
+    }
+  } catch (e) {
+    if (out) out.innerHTML = `<p class="note">${esc(e.message)}</p>`;
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 // Действие восстановления — шаг панели или ссылка; после него человек там же, откуда пришёл (у форм — «Назад»)
@@ -94,23 +125,27 @@ function doAct(x, close) {
   if (["key", "fix_key", "gateway", "pick_or"].includes(a.do)) { close(); return profileForm(profileOf(a.target || x.id)); }
   if (a.do === "cmd") return copyText(a.cmd, T("ex.copied"));
   if (a.do === "selftest") { close(); return providersView(); }
-  if (a.do === "login") { close(); show("home"); setHome("sessions"); return loadSetup(true); }
+  if (a.do === "login") { close(); show("home"); setHome("sessions"); if (typeof setupAct === "function") return setupAct("login"); return loadSetup(true); }
   if (a.url) return openUrl(a.url);
 }
 
 // Отдельный лист «Как включить» — из «Подключений» и откуда угодно: kind:id
 export async function how(key) {
-  await dictReady;
+  await Promise.all([dictReady, loadLogos()]);
   let reg; try { reg = await load(); } catch (e) { return toast(T("ex.load.fail", { err: e.message }), 4500); }
   const [kind, id] = String(key).split(":"), x = [...reg.executors, ...reg.providers].find((y) => y.kind === kind && y.id === id);
   if (!x) return;
   const bg = sSheet("sheet.pick-model", x.title, `<div class="xp-how1"><p class="xp-st st-${esc(x.status)}"><i class="xp-dot"></i>${esc(stLabel(x.status))}</p>
-    <div class="xp-how" style="margin:0">${howHtml(x)}</div></div>`, (b) => { if (b.dataset.act) doAct(x, () => bg.remove()); });
+    <div class="xp-how" style="margin:0">${howHtml(x)}</div></div>`, (b) => {
+    if (b.dataset.codexLogin) return runCodexLogin(b, bg);
+    if (b.dataset.agyOpen) { bg.remove(); return part("agy").then((m) => m.open()); }
+    if (b.dataset.act) doAct(x, () => bg.remove());
+  });
 }
 
 // ---------- выбор: go(профиль, модель, авто, имя модели) — как прежний pickProfile; exclude — смена у открытого чата ----------
 export async function pick(go, exclude, opt) {
-  await dictReady;
+  await Promise.all([dictReady, loadLogos()]);
   const sw = !!exclude, s = sw ? opt?.s || cur() : null, full = dev();   // s — чат, у которого меняем (до загрузки)
   // окно выбора — всегда свежий реестр: ключ только что добавили, подписку оплатили — видно сразу
   let reg; try { reg = await load(true); } catch (e) {
@@ -145,7 +180,7 @@ export async function pick(go, exclude, opt) {
   };
   // недоступное — не радиокнопка, а кнопка «Как включить» (раскрывает причину под строкой)
   const row = (x, on, extra = "") => `<button type="button" ${x.usable ? `role="radio" aria-checked="${on}"` : `aria-expanded="${sel.open === k(x)}"`} class="xp-it st-${esc(x.status)}${on ? " on" : ""}${x.usable ? "" : " off"}"
-      data-k="${esc(k(x))}">${ic(ICON[x.id] || (x.kind === "executor" ? "term" : "chip"))}<span><b>${esc(x.title)}</b><small>${esc(sub(x, extra))}</small></span><i class="xp-dot" aria-hidden="true"></i></button>`
+      data-k="${esc(k(x))}">${brandBadge(x)}<span><b>${esc(x.title)}</b><small>${esc(sub(x, extra))}</small></span><i class="xp-dot" aria-hidden="true"></i></button>`
     + (sel.open === k(x) ? `<div class="xp-how" role="note">${howHtml(x, true)}</div>` : "");
   const col = (head, rows) => `<div class="xp-col" role="radiogroup" aria-label="${esc(T(head))}"><div class="xp-h">${esc(T(head))}</div>${rows}</div>`;
   const info = (t) => `<div class="xp-info">${esc(t)}</div>`;
@@ -184,6 +219,9 @@ export async function pick(go, exclude, opt) {
   draw();
   bg.addEventListener("click", (e) => {
     if (e.target === bg || e.target.closest("[data-close]")) return close();
+    const cx = e.target.closest("[data-codex-login]");
+    if (cx) return runCodexLogin(cx, cx.closest(".xp-how") || bg);
+    if (e.target.closest("[data-agy-open]")) { close(); return part("agy").then((m) => m.open()); }
     const a = e.target.closest("[data-act]");
     if (a) { const x = [...execs, ...provs].find((y) => k(y) === a.dataset.act); return x && doAct(x, close); }
     if (e.target.closest("[data-ok]")) {

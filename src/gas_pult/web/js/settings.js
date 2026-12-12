@@ -71,14 +71,16 @@ const brief = (items) => [...new Set(items.filter((x) => !x.head && !x.danger)
 // Строится из обычной шторки раздела (те же пункты и обработчики); вложенные окна «‹ Назад» возвращают сюда же.
 const WIDE_CSS = `.sheet.setwide { width: min(720px, calc(100vw - 32px)); max-width: 720px; height: min(560px, calc(100vh - 48px));
   display: flex; padding: 0; overflow: hidden; position: relative; }
-.setwide .setnav { flex: none; width: 248px; padding: 12px 8px; border-right: 1px solid var(--border-subtle);
-  background: var(--bg-subtle); display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
-.setwide .setnav button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px;
+.setwide .setnav { flex: none; width: 248px; padding: 14px 10px; border-right: 1px solid var(--border-subtle);
+  background: var(--bg-subtle); display: flex; flex-direction: column; gap: 3px; overflow-y: auto; }
+.setwide .setnav button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 8px 12px;
   border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-secondary); text-align: left;
-  font-size: calc(14px * var(--fz, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  font-size: calc(14px * var(--fz, 1)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background-color .12s ease, color .12s ease; }
+.setwide .setnav button .i { width: 18px; height: 18px; flex: none; }
+.setwide .setnav button:hover { background: color-mix(in srgb, currentColor 7%, transparent); color: var(--text-primary); }
 .setwide .setnav button span { overflow: hidden; text-overflow: ellipsis; }
 .setwide .hpill.insheet { right: 52px; }
-.setwide .setnav button.on { background: var(--bg-surface); color: var(--text-primary); font-weight: 600; }
+.setwide .setnav button.on { background: var(--bg-surface); color: var(--text-primary); font-weight: 600; box-shadow: var(--shadow-sm); }
 .setwide .setpane { flex: 1; min-width: 0; overflow-y: auto; padding: 8px 4px 12px; position: relative; }
 .setwide .cancel, .setwide .sback { display: none; }
 .setwide .setx { position: absolute; top: 8px; right: 8px; z-index: 3; width: 32px; height: 32px; min-height: 0; padding: 0;
@@ -99,7 +101,7 @@ function openWide(at, gs) {
   nav.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.out) return confirmDanger("Выйти из пульта на этом устройстве?", () => void api("/api/logout", {}).then(showLogin));
-    if (+b.dataset.sec === at) return;
+    if (+b.dataset.sec === at) { e.stopPropagation(); return; }
     open(+b.dataset.sec);                             // старое окно уберёт сама шторка (нажата кнопка)
   });
   s.classList.add("setwide"); s.append(nav, pane);
