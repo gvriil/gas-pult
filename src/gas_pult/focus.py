@@ -526,6 +526,14 @@ class Focus:
             return set()
         return {str(x) for x in rec.get("agents") or [] if str(x)}
 
+    def shares(self, w: dict) -> bool:
+        """Окно открыто по действующей ссылке (метка ``@gas_pult_focus``) или роздано ссылкой на чат — агенту в нём
+        даём гостевые подключения, а не владельца (guest_agents.py)."""
+        marks, wid, now = set(str(w.get("focus") or "").split()), str(w.get("id") or ""), time.time()
+        return any(self.live(v, now) and v.get("mode") not in (DEMO, SPACE, MEETING)
+                   and (k in marks or (bool(wid) and v.get("w") == wid and not v.get("proj")))
+                   for k, v in self._load().items())
+
     def set_agents(self, rid: str, agents: list[str] | set[str]) -> list[str]:
         """Разрешить (или убрать) дополнительных агентов для конкретной живой фокус-ссылки."""
         vals = sorted({str(x).strip() for x in agents or [] if str(x).strip()})

@@ -20,7 +20,7 @@ import shlex
 import shutil
 from pathlib import Path
 
-from gas_pult import agent_dbs, agent_memory, agy_journal, codex_journal, pi_journal, transcripts
+from gas_pult import agent_dbs, agent_memory, agy_journal, codex_journal, guest_agents, pi_journal, transcripts
 
 
 class Harness:
@@ -411,12 +411,16 @@ class Codex(Harness):
     # (воспроизведено 08.12, GAS-79). Обновляет Codex владелец, а не сообщение в чат.
     NO_UPDATE_ASK = " -c check_for_update_on_startup=false"
 
-    def launch(self, sid: str, resume: bool = False, path: str = "") -> str:
+    def launch(self, sid: str, resume: bool = False, path: str = "", guest_home: Path | None = None) -> str:
         b = self.binary()
         if not b:
             raise ValueError("Codex на сервере не установлен")
         flags = self.NO_UPDATE_ASK + " -a on-request -s workspace-write"
-        return shlex.quote(b) + flags + (self.resume_args(sid) if resume else self.new_args(sid))
+        env = ""
+        if guest_home:                                  # окно гостя (guest_agents.py)
+            env = f"env CODEX_HOME={shlex.quote(str(guest_home))} "
+            flags += "".join(f" -c features.{x}=false" for x in guest_agents.CODEX_OFF)
+        return env + shlex.quote(b) + flags + (self.resume_args(sid) if resume else self.new_args(sid))
 
     def new_args(self, sid):
         return ""
@@ -505,7 +509,8 @@ class Antigravity(Harness):
         return ""
 
     def launch(self, sid: str = "", resume: bool = False, path: str = "", home: Path | None = None,
-               model: str = "", effort: str = "", mcp: bool = False, full: bool = False) -> str:
+               model: str = "", effort: str = "", mcp: bool = False, full: bool = False,
+               guest_home: Path | None = None) -> str:
         """Команда окна. ``home`` — папка Claude участника (вход ``agy`` — рядом, ``HOME``); ``model`` / ``effort`` —
         выбор человека (``agy_journal.prefs``); ``mcp`` — перенести проверенные MCP без Google (по умолчанию нет);
         ``full`` — «полный доступ» владельца (все его MCP, включая Google, без секретов; можно функцией «включён ли
@@ -515,8 +520,11 @@ class Antigravity(Harness):
         b = self.binary()
         if not b:
             raise ValueError("Antigravity на сервере не установлен")
-        ah = agy_journal.agy_home(home, create=True) if home else None
-        agy_journal.sync_mcp(home, ah, path, enabled=mcp, full=False if home else full)
+        if guest_home:          # окно гостя: своя HOME с входом владельца и гостевыми подключениями (guest_agents.py)
+            ah = guest_home
+        else:
+            ah = agy_journal.agy_home(home, create=True) if home else None
+            agy_journal.sync_mcp(home, ah, path, enabled=mcp, full=False if home else full)
         cmd = (f"env HOME={shlex.quote(str(ah))} " if ah else "") + shlex.quote(b)
         if m := agy_journal.valid_model(model):
             cmd += f" --model {shlex.quote(m)}"

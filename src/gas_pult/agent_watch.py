@@ -35,7 +35,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from gas_pult import codex_journal, harness, teammsg
+from gas_pult import codex_journal, guest_agents, harness, teammsg
 from gas_pult import store as jstore
 from gas_pult.humanize import BUSY
 
@@ -284,7 +284,8 @@ def run(p, w: dict, e: dict, hz, a: tuple) -> bool:
             cur = p.tmux.window(w["id"])                    # человек мог уже нажать «Продолжить» — не перебиваем
             if not cur or not cur.get("stopped"):
                 return True
-            p.tmux.respawn(w["id"], w["path"], hz.launch(arg, resume=True, path=w["path"]), mark=hz.name, sid=arg)
+            cmd = hz.launch(arg, resume=True, path=w["path"], **guest_agents.kw(hz.name, getattr(p, "focus", None), w))
+            p.tmux.respawn(w["id"], w["path"], cmd, mark=hz.name, sid=arg)
         elif what == "nudge":
             with p.via("watch"):
                 p.to_claude(w, arg)
