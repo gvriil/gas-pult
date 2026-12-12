@@ -1,0 +1,12 @@
+  Готово: сводка в разделе 6.
+✻ Cooked for 1m 12s · done Friday 9:01 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  This session belongs to another account
+  Started as    first@example.com
+  Logged in as  second@example.com
+  ❯ Exit Claude Code
+    Change login
+    Copy to second@example.com and continue
+    Continue, and don't ask again for first@example.com →
+    second@example.com
+  enter to confirm · esc to exit

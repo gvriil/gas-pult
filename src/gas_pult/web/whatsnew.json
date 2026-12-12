@@ -1,4 +1,5 @@
 [
+ {"id": "2026-12-12back-to-claude", "title": "Возврат на подписку Claude", "items": ["Чат после OpenRouter, DeepSeek или GLM снова продолжается по подписке Claude", "Выбрали Claude сами — после сна чат остаётся на Claude", "Вопрос про другой аккаунт Claude — понятными кнопками"]},
  {
   "id": "2026-12-08codex-approvals",
   "title": "Разрешения Codex с телефона",

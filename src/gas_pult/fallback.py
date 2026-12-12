@@ -159,6 +159,26 @@ def default_profile(state: dict, countries=None, keys: dict | None = None) -> st
     return ""
 
 
+PINNED_MAX = 1000
+
+
+def pinned(state: dict, sid) -> bool:
+    """Человек сам перевёл этот разговор на подписку Claude."""
+    return bool(sid) and sid in (state.get("claude_pinned") or [])
+
+
+def pin(state: dict, sid) -> list[str]:
+    """Новое значение ``claude_pinned``: ``sid`` добавлен последним, старые сверх ``PINNED_MAX`` выпадают."""
+    old = [x for x in state.get("claude_pinned") or [] if x != sid]
+    return ([*old, sid] if sid else old)[-PINNED_MAX:]
+
+
+def moves_claude(state: dict, sid) -> bool:
+    """Окно с пометкой «claude» при пробуждении уводить по цепочке? Только если Claude из цепочки убран и сам этот
+    разговор человек на подписку не переводил."""
+    return state.get("fallback_chain") is not None and "claude" not in chain_of(state) and not pinned(state, sid)
+
+
 def next_ok(chain, failed: str, allowed=lambda p: True, tried=()) -> str | None:
     """Следующий запасной после ``failed``: подходит (``allowed``) и ещё не падал (``tried``); нет — ``None``."""
     return next((p for p in Chain(chain).after(failed) if p not in tried and allowed(p)), None)
@@ -305,6 +325,7 @@ class Switcher:
             if nxt != "claude" and sid:               # шлюзы не Anthropic: продолжить с чистой копии журнала (07.12)
                 sid = transcripts.gateway_copy(w["path"], sid, people.home_of(w)) or sid
             cmd = (models.command(self.base, nxt, st, path=w["path"]) + repos.flags(st, w["path"])
+                   + transcripts.subscription_flag(nxt, w["path"], sid, people.home_of(w))
                    + transcripts.resume_args(sid)    # тот же разговор и те же репозитории
                    + " " + shlex.quote(CONTINUE.format(to=name(nxt))))   # и сразу продолжает
             if sid != w.get("sid"):

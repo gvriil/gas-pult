@@ -42,7 +42,8 @@ FOOT = re.compile(r"^\s*" + HINT + r"(Enter to (confirm|select)|Esc to (cancel|c
 # сама по себе — не признак: Claude Code показывает ваши прошлые сообщения с «❯», и «❯ 1. Сделай…» — это вы, не меню.
 # Antigravity (agy): любой запрос (команда, правка, новый файл, вопрос) — строка «↑/↓ Navigate · …» над «esc to cancel»;
 # сама «esc to cancel» есть и у рабочего экрана — по ней не узнаём. Образцы: tests/fixtures/agy_screens.
-DIALOG = re.compile(r"^\s*(Do you (want|trust)|Select model|Review your answers\s*$|↑/↓ Navigate\b)|^\s*" + HINT +
+DIALOG = re.compile(r"^\s*(Do you (want|trust)|Select model|Review your answers\s*$|↑/↓ Navigate\b|"
+                    r"This session belongs to another account\s*$)|^\s*" + HINT +
                     r"(Enter to (confirm|select)|Esc to (cancel|close|go back))", re.M)
 # Claude работает (из bot.py, 22.11: нужен panel/*); Antigravity — спиннер из точек Брайля («⣽  Generating...»)
 BUSY = re.compile(r"esc to interrupt|^\s*[\u2800-\u28ff]\s+\S.*(?:\.\.\.|…)\s*$", re.I | re.M)
@@ -54,6 +55,27 @@ CONTINUE = re.compile(r"Press Enter to continue", re.I)
 # tests/fixtures/cc_screens/submit.txt, 22.11)
 ASKS = re.compile(r"^(Do you (want|trust)|Would you like to proceed|Ready to submit|Review your answers$)", re.I)
 TABS = re.compile(r"[☐☒✔✓]\s+\S")                       # шапка вопросов агента: «☐ Формат  ☐ Срок  ✔ Submit»
+# Разговор начат под одним аккаунтом Claude, вход — под другим (Claude Code 2.1, образец cc_screens/account.txt).
+# Выбран по умолчанию «Exit»: Enter и Esc закрывают Claude, поэтому «Разрешить / Не разрешать» сюда не годятся.
+ACCOUNT = re.compile(r"^\s*This session belongs to another account\s*$", re.M)
+ACCOUNT_OPTIONS = (("account-copy", re.compile(r"^(?:❯\s*)?(Copy to \S+ and continue)$"), 1),
+                   ("account-always", re.compile(r"^(?:❯\s*)?(Continue, and don['’]t ask again)\b"), 2),
+                   ("account-exit", re.compile(r"^(?:❯\s*)?(Exit Claude Code)$"), 1))
+
+
+def account_ask(tail: list[str]) -> dict | None:
+    """Вопрос про другой аккаунт → понятные кнопки; None — на экране другое. Пункт выбираем по его тексту (стрелками),
+    адреса почты в подписи не выносим."""
+    head = next((i for i in range(len(tail) - 1, -1, -1) if ACCOUNT.match(tail[i])), -1)
+    if head < 0 or not any(FOOT.search(x) for x in tail[head:]):
+        return None
+    options = []
+    for key, rx, level in ACCOUNT_OPTIONS:
+        if found := next((m for x in tail[head:] if (m := rx.match(x))), None):
+            lab, note = text(f"opt.{key}.label"), text(f"opt.{key}.note")
+            options.append({"key": key, "label_ru": lab["ru"], "label_en": lab["en"], "send": {"text": found.group(1)},
+                            "level": level, "note_ru": note["ru"], "note_en": note["en"]})
+    return _result("account", options) if options else None
 
 
 # ---------- словарь шаблонов ----------
@@ -306,6 +328,8 @@ def parse(lines: list[str] | str, target: bool = False) -> dict | None:
         tail.pop()
     if not tail:
         return None
+    if ask := account_ask(tail[-14:]):               # вопрос внизу экрана, не цитата из переписки выше
+        return ask
     if any(CONTINUE.search(x) for x in tail[-4:]):
         lab = text("opt.continue.label")
         return _result("continue", [{"key": "continue", "label_ru": lab["ru"], "label_en": lab["en"],

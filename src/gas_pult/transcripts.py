@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import threading
 import uuid
 from collections import OrderedDict
@@ -82,6 +83,77 @@ def resume_args(sid) -> str:
     не меняет); без метки — как раньше, ``--continue`` (последний разговор папки)."""
     sid = valid_sid(sid)
     return f" --resume {sid}" if sid else " --continue"
+
+
+CLAUDE_ALIAS = re.compile(r"^(?:opus|sonnet|haiku|fable|opusplan|default)(?:\[1m\])?$")
+
+
+def is_claude_model(model: str) -> bool:
+    """Имя, которое понимает подписка: алиас («sonnet») или id «claude-…». «anthropic/claude-…» (OpenRouter) — нет."""
+    return bool(CLAUDE_ALIAS.match(model)) or ("claude-" in model and "/" not in model)
+
+
+def foreign_model(path: str, sid: str = "", home: Path | None = None, tail: int = 2 << 20) -> str:
+    """Чужая модель (DeepSeek, GLM, OpenRouter…), которую Claude Code взял бы при продолжении разговора; "" — нет.
+
+    Claude Code при ``--resume`` берёт модель из самого разговора — не только из последнего ответа, но и из записей о
+    запросе и о смене модели: хватает одной неудачной попытки у другого поставщика. Смотрим последнюю запись каждого
+    вида."""
+    f = current(path, home, sid)
+    if not f:
+        return ""
+    with open(f, "rb") as fh:
+        start = max(0, fh.seek(0, 2) - tail)
+        fh.seek(start)
+        lines = fh.read().decode("utf-8", "replace").splitlines()[1 if start else 0:]
+    seen: dict[str, str] = {}
+    for line in reversed(lines):
+        if '"model' not in line:                      # и "model", и "modelId"
+            continue
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(e, dict) or e.get("isSidechain"):
+            continue
+        kind = e.get("type")
+        if kind == "assistant":
+            box = e.get("message")
+            m = box.get("model") if isinstance(box, dict) else ""
+        elif kind == "api-request":
+            box = e.get("params")
+            m = box.get("model") if isinstance(box, dict) else ""
+        elif kind == "attachment":
+            box = (e.get("attachment") or {}).get("identity")
+            m = box.get("modelId") if isinstance(box, dict) else ""
+        else:
+            continue
+        if isinstance(m, str) and m and not m.startswith("<"):
+            seen.setdefault(kind, m)
+        if len(seen) == 3:
+            break
+    return next((m for m in seen.values() if not is_claude_model(m)), "")
+
+
+def default_claude_model(home: Path | None = None) -> str:
+    """Модель Claude по умолчанию из ``settings.json`` этой учётки; нет или чужая — «sonnet»."""
+    base = home or Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    try:
+        m = str(json.loads((base / "settings.json").read_text()).get("model") or "")
+    except (OSError, ValueError, AttributeError):
+        m = ""
+    return m if is_claude_model(m) else "sonnet"
+
+
+def subscription_flag(profile: str, path: str, sid: str = "", home: Path | None = None) -> str:
+    """`` --model <модель>`` для продолжения по подписке разговора, который шёл у другого поставщика.
+
+    Без него подписка получает чужое имя и отвечает «There's an issue with the selected model» (12.12). У других
+    поставщиков не нужно: их ``ANTHROPIC_MODEL`` из настроек профиля сильнее. Разговор на Claude — "" (модель чата
+    не трогаем)."""
+    if profile not in ("", "claude") or not foreign_model(path, sid, home):
+        return ""
+    return f" --model {shlex.quote(default_claude_model(home))}"
 
 
 GATEWAY_DROP = {"tool_addition", "tool_removal"}     # служебные блоки Claude Code (отложенные инструменты, ToolSearch)
