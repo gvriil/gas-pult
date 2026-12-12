@@ -261,9 +261,48 @@ def test_session_busy_clear_error(tmp_path, monkeypatch):
     t = threading.Thread(target=holder)
     t.start()
     assert held.wait(2)
-    with pytest.raises(tgself_mcp._core.ToolError) as e, tgself_mcp._session_lock():
+    with pytest.raises(tgself_mcp._core.ToolError) as e, tgself_mcp._session_lock(wait=0.2):
         pass
     assert "занята" in str(e.value)
+    t.join()
+
+
+def test_session_wait_takes_turn(tmp_path, monkeypatch):
+    """Два одновременных чтения: второе ждёт своей очереди, а не падает."""
+    monkeypatch.setenv("GAS_TG_CONFIG_DIR", str(tmp_path))
+    (tmp_path / "data").mkdir()
+    held = threading.Event()
+
+    def holder():
+        with tgself_mcp._session_lock():
+            held.set()
+            time.sleep(0.8)
+
+    t = threading.Thread(target=holder)
+    t.start()
+    assert held.wait(2)
+    t0 = time.monotonic()
+    with tgself_mcp._session_lock(wait=5):
+        assert time.monotonic() - t0 >= 0.4
+    t.join()
+
+
+def test_session_wait_from_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("GAS_TG_CONFIG_DIR", str(tmp_path))
+    monkeypatch.setenv("GAS_TG_LOCK_WAIT", "0.1")
+    (tmp_path / "data").mkdir()
+    held = threading.Event()
+
+    def holder():
+        with tgself_mcp._session_lock():
+            held.set()
+            time.sleep(0.8)
+
+    t = threading.Thread(target=holder)
+    t.start()
+    assert held.wait(2)
+    with pytest.raises(tgself_mcp._core.ToolError), tgself_mcp._session_lock():
+        pass
     t.join()
 
 
