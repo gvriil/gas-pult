@@ -104,6 +104,7 @@ def agy_home() -> Path:
 def kw(agent: str, links, w: dict | None = None, guest: bool = False) -> dict:
     """Добавка к запуску агента: ``guest_home`` — окну гостя (``guest`` — запускает гость; ``w`` — окно открыто по
     действующей ссылке, ``links.shares``). Остальным — пусто."""
-    if agent not in AGENTS or not (guest or (w is not None and links.shares(w))):
+    shares = getattr(links, "shares", None)                    # нет реестра ссылок (бот без панели) — не гость
+    if agent not in AGENTS or not (guest or (w is not None and shares is not None and shares(w))):
         return {}
     return {"guest_home": codex_home() if agent == "codex" else agy_home()}

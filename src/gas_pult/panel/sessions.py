@@ -692,7 +692,7 @@ class SessionsPart:
         (``agy_full``): только у владельца и только у окна владельца — функция «включён ли сейчас» (``sync_mcp``
         спросит её под замком), у остальных False. ``w`` — окно: чьё оно. У остальных агентов — пусто."""
         if not getattr(h, "PER_USER", False):                # Codex: окну гостя — свой CODEX_HOME (guest_agents.py)
-            return guest_agents.kw(h.name, self.focus, w, guest)
+            return guest_agents.kw(h.name, getattr(self, "focus", None), w, guest)
         if w is not None:
             person = self.window_person(w)
         if person is not None and not agy_journal.members_allowed(self.pult.state()):
@@ -703,7 +703,7 @@ class SessionsPart:
                "effort": p["effort"], "mcp": p["mcp"],
                "full": (lambda: agy_journal.full_allowed(self.pult.state())) if own else False}
         if person is None:                                   # участнику — его HOME; гостю по ссылке — гостевая
-            out.update(guest_agents.kw(h.name, self.focus, w, guest))
+            out.update(guest_agents.kw(h.name, getattr(self, "focus", None), w, guest))
         return out
 
     CLAUDE_MISSING = ("В пространстве ещё не установлен Claude Code — сессия не запустится. Владелец пульта уже "
