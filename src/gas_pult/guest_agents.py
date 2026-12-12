@@ -1,0 +1,109 @@
+"""Домашние папки Codex и Antigravity для окон гостей (фокус-ссылка).
+
+Окно гостя работает под входом владельца (демо для своих тестеров, решение владельца 12.12), но получает не его
+подключения (MCP), а только гостевые — из ``<config>/guest-mcp.json``::
+
+    {"codex": {"имя": {"url": "…", "headers": {"Authorization": "Bearer …"}}}, "antigravity": {…}}
+
+Нет файла — окно гостя без подключений. Остальное из домашней папки агента (вход, разговоры, настройки) — ссылками на
+папку владельца: журнал окна пульт читает там же, что и раньше.
+
+Это разделение настройками, а не изоляция: агент гостя работает тем же пользователем Linux.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import tomllib
+from pathlib import Path
+
+from gas_pult.config import config_dir, data_dir, write_private
+
+AGENTS = ("codex", "antigravity")
+# Codex с входом владельца получил бы и то, что привязано к его аккаунту ChatGPT и машине: приложения (почта, Диск),
+# плагины, управление браузером и компьютером, память о разговорах владельца. Гостю это выключено.
+CODEX_OFF = ("apps", "plugins", "remote_plugin", "computer_use", "browser_use", "browser_use_external",
+             "browser_use_full_cdp_access", "in_app_browser", "memories")
+MCP_FILE = "guest-mcp.json"
+TABLE = re.compile(r"""^\s*\[\[?\s*[A-Za-z0-9_."'-]+\s*\]\]?\s*(#.*)?$""")          # заголовок таблицы TOML
+MCP_TABLE = re.compile(r"""^\s*\[\[?\s*["']?mcp_servers\b""")
+
+
+def servers(agent: str) -> dict:
+    """Гостевые подключения агента: {имя: {url, headers}}."""
+    try:
+        d = json.loads((config_dir() / MCP_FILE).read_text())
+    except (OSError, ValueError):
+        return {}
+    s = d.get(agent) if isinstance(d, dict) else None
+    return {k: v for k, v in s.items() if isinstance(v, dict) and v.get("url")} if isinstance(s, dict) else {}
+
+
+def mirror(src: Path, dst: Path, skip: tuple[str, ...] = ()):
+    """Всё из ``src`` — ссылками в ``dst``, кроме имён с началом из ``skip`` и файлов WAL (их SQLite ведёт сам рядом с
+    настоящей базой)."""
+    dst.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if not src.is_dir():
+        return
+    for e in src.iterdir():
+        link = dst / e.name
+        if not (e.name.startswith(skip) or e.name.endswith(("-wal", "-shm")) or link.is_symlink() or link.exists()):
+            link.symlink_to(e)
+
+
+def codex_config(owner: str) -> str:
+    """``config.toml`` гостя: настройки владельца без его ``mcp_servers`` и с гостевыми. Не получилось убрать чужие
+    подключения наверняка — настройки владельца не берём вовсе."""
+    out, drop = [], False
+    for line in owner.splitlines():
+        if TABLE.match(line):
+            drop = MCP_TABLE.match(line) is not None
+        if not drop and not re.match(r"\s*mcp_servers\s*[.=]", line):
+            out.append(line)
+    text = "\n".join(out).rstrip() + "\n"
+    try:
+        if "mcp_servers" in tomllib.loads(text):
+            text = ""
+    except tomllib.TOMLDecodeError:
+        text = ""
+    for name, s in servers("codex").items():
+        text += f"\n[mcp_servers.{json.dumps(name)}]\nurl = {json.dumps(s['url'])}\n"
+        if headers := s.get("headers"):
+            pairs = ", ".join(f"{json.dumps(k)} = {json.dumps(v)}" for k, v in headers.items())
+            text += f"http_headers = {{ {pairs} }}\n"
+    return text
+
+
+def codex_home() -> Path:
+    """``CODEX_HOME`` окна гостя."""
+    src = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    dst = data_dir() / "guest-agents" / "codex"
+    mirror(src, dst, skip=("config.toml",))                   # и копии настроек: в них ключи владельца
+    try:
+        owner = (src / "config.toml").read_text()
+    except OSError:
+        owner = ""
+    write_private(dst / "config.toml", codex_config(owner))
+    return dst
+
+
+def agy_home() -> Path:
+    """``HOME`` окна гостя для ``agy``: его ``~/.gemini`` — вход и разговоры владельца, подключения — гостевые."""
+    src = Path.home() / ".gemini"
+    dst = data_dir() / "guest-agents" / "antigravity"
+    mirror(src, dst / ".gemini", skip=("config", "settings.json"))
+    mirror(src / "config", dst / ".gemini" / "config", skip=("mcp_config.json",))
+    body = {"mcpServers": {n: {"serverUrl": s["url"], "headers": s.get("headers") or {}}
+                           for n, s in servers("antigravity").items()}}
+    write_private(dst / ".gemini" / "config" / "mcp_config.json", json.dumps(body, indent=2) + "\n")
+    return dst
+
+
+def kw(agent: str, links, w: dict | None = None, guest: bool = False) -> dict:
+    """Добавка к запуску агента: ``guest_home`` — окну гостя (``guest`` — запускает гость; ``w`` — окно открыто по
+    действующей ссылке, ``links.shares``). Остальным — пусто."""
+    if agent not in AGENTS or not (guest or (w is not None and links.shares(w))):
+        return {}
+    return {"guest_home": codex_home() if agent == "codex" else agy_home()}

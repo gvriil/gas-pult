@@ -23,6 +23,7 @@ from pathlib import Path
 from gas_pult import (
     executors,
     fallback,
+    guest_agents,
     harness,
     models,
     projects,
@@ -377,6 +378,7 @@ def apply_bot_choice(
         kw = {}
         if target_profile == "antigravity" and effort in AGY_EFFORTS:
             kw["effort"] = effort
+        kw.update(guest_agents.kw(target_profile, pult.focus, w))     # окно по ссылке — гостевые подключения
         cmd = h_dst.launch(new_sid, resume=False, path=path, **kw)
         mark = target_profile
     else:
