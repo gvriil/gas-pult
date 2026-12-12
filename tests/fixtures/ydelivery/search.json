@@ -1,0 +1,13 @@
+{"_source": "https://yandex.ru/support/delivery-profile/ru/api/express/openapi/IntegrationV2ClaimsSearch.md — поля по схеме, данные выдуманные",
+ "claims": [
+  {"id": "741cedf82cd464fa6fa16d87155c6360", "status": "performer_found", "created_ts": "2026-11-20T09:15:00+03:00",
+   "updated_ts": "2026-11-20T09:25:00+03:00", "items": [{"title": "Коробка", "quantity": 1}],
+   "route_points": [{"id": 1, "type": "source", "visit_status": "visited", "address": {"fullname": "Москва, Тестовая улица, 1"}},
+                    {"id": 2, "type": "destination", "visit_status": "pending", "address": {"fullname": "Москва, Образцовая улица, 5"}}],
+   "pricing": {"offer": {"price": "350.00"}, "currency": "RUB"}},
+  {"id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "status": "delivered_finish", "created_ts": "2026-11-19T10:00:00+03:00",
+   "updated_ts": "2026-11-19T11:00:00+03:00", "items": [{"title": "Пакет", "quantity": 2}],
+   "route_points": [{"id": 1, "type": "source", "visit_status": "visited", "address": {"fullname": "Москва, Тестовая улица, 1"}},
+                    {"id": 2, "type": "destination", "visit_status": "visited", "address": {"fullname": "Москва, Третья улица, 9"}}],
+   "pricing": {"final_price": "290.00", "currency": "RUB"}}],
+ "cursor": "cursor-fake-1"}
