@@ -66,6 +66,7 @@ export async function card(alone) {
 // «Настройки → Antigravity»: отдельный экран — у владельца и у участников, которым владелец открыл агента.
 export async function open() {
   show("mcpForm"); formHelp = hv("form.providers"); helpModule = ""; tries = 0;
+  if (typeof ensureLogos === "function") await ensureLogos();
   $("title").textContent = "Antigravity"; setSub("<span>агент Google · вход у каждого свой</span>");
   $("mcpForm").innerHTML = '<div id="agyCard"><div class="empty">…</div></div>';
   await card(true);

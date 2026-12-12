@@ -27,9 +27,9 @@ export async function section(box) {
   try { D = await api("/api/messengers"); } catch (e) { box.innerHTML = ""; return; }
   box.innerHTML = `<p class="note">Ваш аккаунт. Модель читает чаты; отправить может только черновиком — после вашего «Да». Входящие видны в «Сегодня».</p>
     <div class="tiles">${D.catalog.map((c) => {
-      if (c.kind === "off" && !st(c.id).connected) return `<div class="tile" aria-disabled="true">${mono(c.title, c.id)}<span>${esc(c.title)}</span><small>${esc(c.about)}</small></div>`;
+      if (c.kind === "off" && !st(c.id).connected) return `<div class="tile" aria-disabled="true"><div class="tl-head">${mono(c.title, c.id)}<span>${esc(c.title)}</span></div><small>${esc(c.about)}</small></div>`;
       const s = st(c.id);
-      return `<button class="tile${s.connected ? " on" : ""}" data-msg="${esc(c.id)}">${mono(c.title, c.id)}<span>${esc(c.title)}</span>
+      return `<button class="tile${s.connected ? " on" : ""}" data-msg="${esc(c.id)}"><div class="tl-head">${mono(c.title, c.id)}<span>${esc(c.title)}</span></div>
         <small>${s.connected ? "подключено · " + esc(s.who) : esc(c.about)}</small>${c.kind === "risk" ? '<small class="chip bad msg-un">неофициально</small>' : ""}</button>`;
     }).join("")}</div>`;
   box.onclick = (e) => { const t = e.target.closest("[data-msg]"); if (t) open(t.dataset.msg); };
@@ -77,9 +77,9 @@ function consentSheet(svc) {
 
 function installSheet(svc) {
   const s = st(svc);
-  sSheet(hv("int.messengers"), s.title + ": нужна программа", `<p>Для ${esc(s.title)} на сервере нужна программа <b>${esc(s.install.what)}</b>. Пульт не ставит её сам — поставьте одной командой в терминале сервера:</p>
-    <div class="msg-cmd">${esc(s.install.cmd)}</div>
-    <div class="msg-acts"><button class="btn ghost" type="button" data-copy>${ic("copy")}Скопировать</button>
+  sSheet(hv("int.messengers"), s.title + ": требуется компонент на сервере", `<p>Для ${esc(s.title)} на сервере нужен компонент <b>${esc(s.install.what)}</b>. После установки нажмите «Проверить снова».</p>
+    <details class="xp-cli"><summary>Команда установки (для администратора)</summary><div class="msg-cmd">${esc(s.install.cmd)}</div></details>
+    <div class="msg-acts"><button class="btn ghost" type="button" data-copy>${ic("copy")}Скопировать команду</button>
     <button class="btn" type="button" data-again>${ic("refresh")}Проверить снова</button></div>`,
     async (b, bg) => {
       if (b.hasAttribute("data-copy")) return copyText(s.install.cmd);

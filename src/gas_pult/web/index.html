@@ -2536,7 +2536,7 @@ addEventListener("touchstart", (e) => {
 // Атрибут hidden — только если меняется: опрос не трогает шапку (MutationObserver, перерисовка стилей).
 function setHidden(el, on) { if (el.hidden !== on) el.hidden = on; }
 // Компьютер, главная: «Пульт» уже в шапке панели чатов — заголовок «Пульт / хост» справа не дублируем (пункт 9).
-function noDup() { document.body.classList.toggle("no-dup", view === "home" && split() && homeView !== "integrations"); }
+function noDup() { document.body.classList.toggle("no-dup", view === "home" && split() && homeView === "sessions" && !proj); }
 function syncBack() {
   const two = split();
   const canBack = !FOCUS && view === "mcpForm" || (view === "session" && !two) || (view === "home" && !two && (homeView !== "sessions" || (projMode() && !!proj)));
@@ -3078,12 +3078,15 @@ function setHome(v) {
   $("commandsView").hidden = v !== "commands";
   $("homeBar").hidden = true;
   const two = split();
-  if (view === "home") {                               // вложенный экран — его имя в шапке, «Пульт» — на главной
-    const sub = (v !== "sessions" || inProj) && !two;
-    if (sub) $("title").textContent = inProj ? projOf(proj)?.name || "Проект" : { commands: "Команды", integrations: "Подключения" }[v];
-    else setBrandHeading();
-    $("title").classList.toggle("brand-text", !sub); noDup();
-    $("homeSeg").hidden = sub;                         // на вложенном экране — «‹ Назад», а не вкладки
+  if (view === "home") {
+    const isSub = v !== "sessions" || inProj, sub = isSub && !two;
+    if (isSub) {
+      $("title").textContent = inProj ? projOf(proj)?.name || "Проект" : { commands: "Команды", integrations: "Подключения" }[v];
+      if (v === "integrations") setSub("<span>сервисы и состояние</span>");
+      else if (v === "commands") setSub("<span>команды проектов</span>");
+    } else setBrandHeading();
+    $("title").classList.toggle("brand-text", !isSub); noDup();
+    $("homeSeg").hidden = sub;
   }
   syncBack();
   if (v === "integrations") loadMcp(); else if (v === "commands") loadCommands(); else refresh();

@@ -449,3 +449,213 @@
 .scn-slide .u { flex: none; min-width: 22px; color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
 .scn-list { margin: 6px 0 0; padding-left: 18px; }
 .scn-list li { margin: 0 0 4px; }
+
+/* ===== 8. Логотип «ЛАГОДА»: один экземпляр, сбалансированный размер, без латиницы рядом в шапке ===== */
+.brand-nameplate[data-script="ru"] {
+  width: clamp(54px, 3.65em, 78px);
+}
+.nmark {
+  width: 24px;
+  height: 23px;
+}
+.tmark {
+  width: 26px;
+  height: 25px;
+}
+.nav-h .brand-text::after,
+#top .brand-text::after {
+  content: none !important;
+}
+
+/* ===== 9. «Состояние подключений» (PR 6: единые карточки, логотипы, логическая группировка) ===== */
+.ch-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 12px;
+  margin: 18px 0 10px;
+}
+.ch-hl {
+  min-width: 0;
+  flex: 1 1 200px;
+}
+.ch-group {
+  margin: 10px 0 12px;
+}
+.ch-sub {
+  font-size: calc(11.5px * var(--fz, 1));
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--text-secondary);
+  margin: 0 0 8px 2px;
+}
+.ch-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+@media (min-width: 720px) {
+  .ch-grid:not(.ch-grid-1) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.ch-row {
+  cursor: default;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+  margin: 0;
+  transition: border-color .14s ease, background-color .14s ease;
+}
+.ch-row.ch-attn {
+  border-color: color-mix(in srgb, var(--status-danger) 42%, var(--border-subtle));
+  background: color-mix(in srgb, var(--status-danger) 3.5%, var(--bg-surface));
+}
+.ch-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.ch-main .ctext {
+  flex: 1;
+  min-width: 0;
+}
+.ch-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.ch-title .name {
+  font-weight: 600;
+  font-size: calc(14.5px * var(--fz, 1));
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ch-src {
+  flex: none;
+  font-size: calc(11px * var(--fz, 1));
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border: 1px solid color-mix(in srgb, var(--border-subtle) 70%, transparent);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+.ch-err {
+  margin-top: 4px;
+  font-size: calc(12.5px * var(--fz, 1));
+  color: var(--status-danger);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.ch-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+@media (max-width: 520px) {
+  .ch-row.ch-attn .ch-main {
+    flex-wrap: wrap;
+  }
+  .ch-row.ch-attn .ch-acts {
+    width: 100%;
+    justify-content: flex-end;
+    padding-left: 44px;
+  }
+}
+.ch-acts .btn.sm {
+  width: auto;
+  min-height: 36px;
+  padding: 6px 12px;
+}
+.ch-more {
+  margin: 12px 0 6px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--bg-subtle) 55%, var(--bg-surface));
+}
+.ch-more > summary {
+  cursor: pointer;
+  font-size: calc(13.5px * var(--fz, 1));
+  font-weight: 600;
+  color: var(--text-secondary);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ch-more > summary::-webkit-details-marker { display: none; }
+.ch-more > summary::before {
+  content: "▸";
+  font-size: 12px;
+  transition: transform .15s ease;
+}
+.ch-more[open] > summary::before { transform: rotate(90deg); }
+.ch-more[open] > summary { color: var(--text-primary); }
+
+/* ===== 10. Единая унификация всех оставшихся вложенных экранов и модалок ===== */
+#mcpForm .panel,
+#integrationsView .panel,
+.stcard {
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+}
+#mcpForm .field label,
+.sheet .field label {
+  font-size: calc(13px * var(--fz, 1));
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 5px;
+}
+#mcpForm input, #mcpForm select, #mcpForm textarea,
+.sheet input:not([type="checkbox"]):not([type="radio"]), .sheet select, .sheet textarea {
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  transition: border-color .14s ease, box-shadow .14s ease;
+}
+#mcpForm input:focus, #mcpForm select:focus, #mcpForm textarea:focus,
+.sheet input:focus, .sheet select:focus, .sheet textarea:focus {
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-primary) 14%, transparent);
+  outline: none;
+}
+.sheet.br .br-dev,
+.sheet.br .br-step,
+.sheet.br .br-wait,
+.sheet.br .br-live {
+  border-radius: var(--radius-md);
+}
+.sheet.br .btn,
+.sheet .btn {
+  border-radius: var(--radius-sm);
+}
+#mcpForm .chk {
+  padding: 6px 0;
+  line-height: 1.4;
+  font-size: calc(14px * var(--fz, 1));
+}
+#mcpForm .chk input[type="checkbox"] {
+  accent-color: var(--accent-primary);
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.msg-cmd {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: calc(12.5px * var(--fz, 1));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
