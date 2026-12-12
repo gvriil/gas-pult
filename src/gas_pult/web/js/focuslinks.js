@@ -41,7 +41,9 @@ function card(x) {
   const chat = !x.proj && sessions.find((y) => y.id === x.w), proj = x.proj || chat?.project || "";
   const pname = projOf(proj)?.name || "";
   const chats = x.proj ? sessions.filter((y) => y.project === x.proj && !y.space) : [];
+  const saved = [x.saved?.email && "почта " + x.saved.email, x.saved?.tg && "Telegram " + x.saved.tg].filter(Boolean).join(" · ");
   sheet(x.proj ? "Проект «" + x.name + "»" : x.name, [
+    ...(saved ? [{ info: true, icon: "check", label: "Вход сохранён: " + saved, sub: "человек открывает чат и без ссылки; «Отозвать» закрывает и это" }] : []),
     ...(x.proj ? [{ label: "Новая ссылка на этот проект", icon: "folder", sub: "все чаты проекта", run: () => focusLink(null, x.proj, demo) }]
       : chat ? [{ label: "Новая ссылка на этот чат", icon: "chat", sub: "только этот чат", run: () => focusLink(x.w, null, demo) }] : []),
     ...(!x.proj && proj ? [{ label: "Ссылка на проект «" + pname + "»", icon: "folder", sub: "все чаты проекта", run: () => focusLink(null, proj, demo) }] : []),

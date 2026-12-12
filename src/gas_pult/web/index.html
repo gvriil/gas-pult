@@ -4211,6 +4211,7 @@ function sessionSheet(id) {
     ...(meta?.role !== "viewer" && !FOCUS && !s.space ? [pinItem(s, { w: id }, s.title || s.name)] : []),
     ...(meta?.role !== "viewer" && !FOCUS_DEMO() ? [{ label: "Переименовать", icon: "edit", run: () => renameSession(s) }] : []),
     ...(meta?.role === "owner" && !FOCUS && !s.space && (s.harness || "claude") === "claude" && projOn() ? [{ label: "Перенести в проект…", icon: "folder", sub: "переписка та же — чат продолжится в папке другого проекта", run: () => part("chatmove").then((m) => m.open(s)) }] : []),
+    ...(FOCUS && !FOCUS_DEMO() ? [{ label: "Сохранить вход", icon: "lock", sub: "почта или Telegram — чат откроется и без ссылки", run: () => part("focusauth").then((m) => m.save()) }] : []),
     ...(FOCUS && !FOCUS_DEMO() ? [{ label: "Открыть на другом устройстве", icon: "qr", sub: "компьютер или планшет — QR и ссылка на 15 минут", run: focusDev }] : []),
     ...(FOCUS && meta?.focus?.browser ? [{ label: "Подключить браузер", icon: "monitor", sub: "пульт будет работать в Chrome/Edge на вашем компьютере", run: () => part("bridge").then(() => bridgeSheet()) }] : []),
     ...(meta?.role === "owner" && !FOCUS ? [{ label: "Создать фокус-ссылку", icon: "qr", sub: "только этот чат на другом устройстве — ссылка и QR, без входа в пульт", run: () => focusLink(id) }] : []),
@@ -6636,6 +6637,7 @@ async function focusStart() {
   start.poll ||= refresh;                            // опрос — общий секундный тик (tick, pollDue)
   keepAwake(); restoreDraft();
   if (!DEMO || params.get("tour")) setTimeout(() => part("focustour").then((m) => m.offer()).catch(() => {}), 1500);   // тур фокуса — один раз (js/focustour.js)
+  if (!FOCUS_DEMO()) part("focusauth").then((m) => m.offer()).catch(() => {});   // «Сохранить вход» — строка над полем ввода
 }
 $("backBtn").onclick = back;
 $("target").onclick = () => { haptic("selectionChanged"); FOCUS ? openSwitcher() : split() ? navSearch(true) : navOpen(true); };   // сменить чат — панель чатов (Gemini №3)

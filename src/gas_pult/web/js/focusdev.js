@@ -56,9 +56,11 @@ export function gone(text, why) {
   const s = SCREENS[why], d = $("focusEnd"); if (!s || !d) return;
   d.dataset.why = why;
   d.innerHTML = `<div class="fd-end">${ic(s.icon)}<h2 class="serif">${esc(s.title)}</h2><p>${esc(s.text)}</p>
-    <p><b>Что сделать</b></p><ol class="fd-steps">${s.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
+    <p data-fa-before><b>Что сделать</b></p><ol class="fd-steps">${s.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
     <div data-fd-ask><button class="btn" type="button" data-fd-open>${ic("send", "s16")}${esc(s.ask)}</button></div></div>`;
   d.querySelector("[data-fd-open]").onclick = () => askForm(d.querySelector("[data-fd-ask]"), why);
+  // без ссылки можно вернуться по сохранённому входу (js/focusauth.js) — только когда ссылка сама жива
+  if (["nodevice", "limit", "bad"].includes(why)) part("focusauth").then((m) => m.back(d.querySelector(".fd-end"))).catch(() => {});
 }
 
 // форма «Попросить доступ»: кто вы — владельцу; ссылка — по токену в памяти или id из localStorage
@@ -155,4 +157,5 @@ export function loginNote(el) {
   el.innerHTML = `<div class="result ok">${ic("lock")}<span>Вам не нужен вход. Откройте ссылку из сообщения — чат откроется сам. Ссылки нет — нажмите «Попросить доступ».</span></div>
     <div data-fd-ask><button class="btn ghost" type="button" data-fd-open>${ic("send", "s16")}Попросить доступ</button></div>`;
   el.querySelector("[data-fd-open]").onclick = () => askForm(el.querySelector("[data-fd-ask]"), "nodevice");
+  part("focusauth").then((m) => m.back(el)).catch(() => {});
 }

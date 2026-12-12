@@ -282,7 +282,17 @@
 |---|---|---|---|---|---|---|
 | `/api/focus/ask` | POST | без входа | — | «Попросить доступ»: ссылка не открылась — запрос владельцам (до входа, 3 за 10 минут с адреса) | `token`, `id`, `why`, `note` | `ok` |
 | `/api/focus/asks` | GET | владелец | — | Запрос доступа по фокус-ссылке и его ссылка — для владельца | `id` | `id`, `rid`, `name`, `why`, `note`, `device`, `at`, `link` |
+| `/api/focus/auth` | GET | только по фокус-ссылке | `FOCUS` | «Сохранить вход» по фокус-ссылке: какие способы есть и что уже сохранено | — | `email`, `tg`, `saved` |
+| `/api/focus/auth/email` | POST | только по фокус-ссылке | `FOCUS` | «Сохранить вход» по почте: отправить код | `email` | `sent`, `resend_in`, `ttl` |
+| `/api/focus/auth/email/verify` | POST | только по фокус-ссылке | `FOCUS` | «Сохранить вход» по почте: проверить код и записать адрес в ссылку | `email`, `code` | `email`, `tg`, `saved` |
+| `/api/focus/auth/tg` | GET | только по фокус-ссылке | `FOCUS` | «Сохранить вход» через Telegram: POST — начать (ссылка на бота), GET — ждать подтверждения | `id` | `id, link, app, qr, ttl; state, info` |
+| `/api/focus/auth/tg` | POST | только по фокус-ссылке | `FOCUS` | «Сохранить вход» через Telegram: POST — начать (ссылка на бота), GET — ждать подтверждения | `id` | `id, link, app, qr, ttl; state, info` |
 | `/api/focus/auto` | POST | владелец | — | Ссылка на проект: новые окна владельца в папке видны человеку (вкл/выкл) | `id`, `on` | `ok` |
+| `/api/focus/back` | GET | без входа | — | Вернуться в свой чат без ссылки: какие способы есть (до входа) | — | `email`, `tg` |
+| `/api/focus/back/email` | POST | без входа | — | Вернуться в свой чат по почте: отправить код; ответ одинаков для любого адреса | `email` | `sent`, `resend_in`, `ttl`, `message` |
+| `/api/focus/back/email/verify` | POST | без входа | — | Вернуться в свой чат по почте: проверить код | `email`, `code` | `state; cookie` |
+| `/api/focus/back/tg` | GET | без входа | — | Вернуться в свой чат через Telegram: POST — начать, GET — ждать подтверждения | `id` | `id, link, app, qr, ttl; state; cookie` |
+| `/api/focus/back/tg` | POST | без входа | — | Вернуться в свой чат через Telegram: POST — начать, GET — ждать подтверждения | `id` | `id, link, app, qr, ttl; state; cookie` |
 | `/api/focus/bridge` | GET | только по фокус-ссылке | `FOCUS` | Фокус-ссылка: свой компьютер с мостом | — | — |
 | `/api/focus/bridge/pair` | POST | только по фокус-ссылке | `FOCUS` | Фокус-ссылка: код пары своего компьютера | — | — |
 | `/api/focus/bridge/private` | POST | только по фокус-ссылке | `FOCUS` | Фокус-ссылка: «Личные данные не уходят модели» | `id`, `on` | `ok` |

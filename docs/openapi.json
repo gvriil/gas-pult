@@ -4484,6 +4484,240 @@
     }
    }
   },
+  "/api/focus/auth": {
+   "get": {
+    "summary": "«Сохранить вход» по фокус-ссылке: какие способы есть и что уже сохранено",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "get_focus_auth",
+    "x-access": {
+     "role": "focus",
+     "tags": [
+      "FOCUS"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "email": {},
+          "tg": {},
+          "saved": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/focus/auth/email": {
+   "post": {
+    "summary": "«Сохранить вход» по почте: отправить код",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "post_focus_auth_email",
+    "x-access": {
+     "role": "focus",
+     "tags": [
+      "FOCUS"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "sent": {},
+          "resend_in": {},
+          "ttl": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/focus/auth/email/verify": {
+   "post": {
+    "summary": "«Сохранить вход» по почте: проверить код и записать адрес в ссылку",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "post_focus_auth_email_verify",
+    "x-access": {
+     "role": "focus",
+     "tags": [
+      "FOCUS"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {},
+         "code": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "email": {},
+          "tg": {},
+          "saved": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/focus/auth/tg": {
+   "get": {
+    "summary": "«Сохранить вход» через Telegram: POST — начать (ссылка на бота), GET — ждать подтверждения",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "get_focus_auth_tg",
+    "x-access": {
+     "role": "focus",
+     "tags": [
+      "FOCUS"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "summary": "«Сохранить вход» через Telegram: POST — начать (ссылка на бота), GET — ждать подтверждения",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "post_focus_auth_tg",
+    "x-access": {
+     "role": "focus",
+     "tags": [
+      "FOCUS"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/focus/auto": {
    "post": {
     "summary": "Ссылка на проект: новые окна владельца в папке видны человеку (вкл/выкл)",
@@ -4523,6 +4757,200 @@
          "properties": {
           "ok": {}
          }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/focus/back": {
+   "get": {
+    "summary": "Вернуться в свой чат без ссылки: какие способы есть (до входа)",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "get_focus_back",
+    "x-access": {
+     "role": "open",
+     "tags": []
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "email": {},
+          "tg": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/focus/back/email": {
+   "post": {
+    "summary": "Вернуться в свой чат по почте: отправить код; ответ одинаков для любого адреса",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "post_focus_back_email",
+    "x-access": {
+     "role": "open",
+     "tags": []
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "sent": {},
+          "resend_in": {},
+          "ttl": {},
+          "message": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/focus/back/email/verify": {
+   "post": {
+    "summary": "Вернуться в свой чат по почте: проверить код",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "post_focus_back_email_verify",
+    "x-access": {
+     "role": "open",
+     "tags": []
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {},
+         "code": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/focus/back/tg": {
+   "get": {
+    "summary": "Вернуться в свой чат через Telegram: POST — начать, GET — ждать подтверждения",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "get_focus_back_tg",
+    "x-access": {
+     "role": "open",
+     "tags": []
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "summary": "Вернуться в свой чат через Telegram: POST — начать, GET — ждать подтверждения",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "post_focus_back_tg",
+    "x-access": {
+     "role": "open",
+     "tags": []
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
         }
        }
       }
