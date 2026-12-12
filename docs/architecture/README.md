@@ -1,6 +1,6 @@
 # Архитектура пульта
 
-Схемы на **19.11.2026**. Обновляет штаб еженедельно (portfolio-hq, `automation/quality-watch`).
+Схемы на **07.12.2026** (изменения с 19.11: своя почта на гипервизоре — Stalwart; календарь через MCP во всех оболочках; Linear и GitLab — MCP не только у Claude). Обновляет штаб еженедельно (portfolio-hq, `automation/quality-watch`).
 
 | Схема | Что на ней | Файлы |
 |---|---|---|
@@ -14,7 +14,7 @@
 **Источники:**
 - portfolio-hq: `infra/README.md`, `integrations.md`, `integrations/servers.json`, `harness/profiles/routing.md`;
 - этот репозиторий: `README.md`, `docs/BRIDGE.md`, `docs/TENANTS.md`;
-- службы `systemd --user` на ВМ — на 19.11.2026.
+- службы `systemd --user` на ВМ — на 07.12.2026.
 
 **Для публичного репозитория:**
 - на схемах нет IP, ключей, паролей и адресов серверов;
