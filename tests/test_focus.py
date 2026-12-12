@@ -37,6 +37,41 @@ def test_store_binds_first_device_and_keeps_only_hashes(tmp_path, stored):
     assert f.listing()[0]["device"] == "Chrome" and "h" not in f.listing()[0]          # последнее открывшее
 
 
+def test_recipient_bound_space_requires_fresh_second_factor_and_keeps_scope(tmp_path, stored):
+    f = focus.Focus(tmp_path / "focus.json")
+    addr = "Guest@example.test"
+    space = {**W1, "space": "sandbox"}
+    a = f.new(space, 1, mode=focus.SPACE, rights="read", recipient=addr)
+    b = f.new(space, 1, mode=focus.SPACE, recipient=addr)
+    now = time.time()
+    for proof in (None, focus.RecipientProof(a["id"], "other@example.test", "webauthn", now),
+                  focus.RecipientProof(b["id"], addr, "webauthn", now),
+                  focus.RecipientProof(a["id"], addr, "email", now),
+                  focus.RecipientProof(a["id"], addr, "webauthn", now - focus.PROOF_TTL - 1)):
+        with pytest.raises(focus.Gone) as exc:
+            f.open(a["token"], "", proof=proof)
+        assert exc.value.why == "identity"
+    assert addr not in stored.text(tmp_path / "focus.json")
+    proof = focus.RecipientProof(a["id"], addr, "webauthn", now)
+    cookie, rec = f.open(a["token"], "", proof=proof)
+    assert rec["space"] == "sandbox" and rec["rights"] == "read"
+    assert f.open(a["token"], cookie)[0] == cookie
+    with pytest.raises(focus.Gone):
+        f.open(b["token"], cookie, proof=proof)
+    f.revoke(a["id"])
+    with pytest.raises(focus.Gone):
+        f.open(a["token"], cookie, proof=proof)
+    with pytest.raises(focus.Gone):
+        f.by_cookie(cookie)
+
+
+def test_protected_invite_cannot_target_owner_or_non_client_link(tmp_path):
+    f = focus.Focus(tmp_path / "focus.json")
+    for mode, audience in (("", "client"), (focus.DEMO, "client"), (focus.SPACE, "self")):
+        with pytest.raises(ValueError):
+            f.new(W1, 1, mode=mode, audience=audience, recipient="guest@example.test")
+
+
 def test_store_ends_moves_revokes_and_expires(tmp_path):
     f = focus.Focus(tmp_path / "focus.json")
     a, b = f.new(W1, 1), f.new(W2, 1)

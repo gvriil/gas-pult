@@ -44,8 +44,10 @@ import hmac
 import re
 import secrets
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
+from gas_pult import emailcode
 from gas_pult import store as jstore
 
 TTL = 7 * 86400                         # не дольше недели, даже если сессию не завершили
@@ -85,6 +87,30 @@ def rid_of(uid) -> str | None:
     except (TypeError, ValueError):
         return None
     return f"{n:012x}" if 0 <= n < 16 ** 12 else None
+
+
+@dataclass(frozen=True)
+class RecipientProof:
+    """Trusted result of a server-side guest login; never construct from request JSON."""
+    invite_id: str
+    verified_email: str
+    second_factor: str
+    checked_at: float
+
+
+PROOF_TTL = 120
+SECOND_FACTORS = frozenset({"webauthn", "totp"})
+
+
+def _recipient_digest(rid: str, email: str) -> str:
+    return _h(f"recipient:{rid}:{email}")
+
+
+def _recipient_ok(rid: str, expected: str, proof: RecipientProof | None, now: float) -> bool:
+    email = emailcode.normalize(proof.verified_email) if isinstance(proof, RecipientProof) else None
+    return bool(email and proof.invite_id == rid and proof.second_factor in SECOND_FACTORS
+                and 0 <= now - proof.checked_at <= PROOF_TTL
+                and hmac.compare_digest(expected, _recipient_digest(rid, email)))
 
 
 def _h(s: str) -> str:
@@ -213,7 +239,8 @@ class Focus:
             return False
 
     def new(self, w: dict, by: int | None, ttl: int = TTL, proj: str | None = None, mode: str = "",
-            limit: int = FOCUS_MAX, rights: str = "full", audience: str = "client", mt: str = "") -> dict:
+            limit: int = FOCUS_MAX, rights: str = "full", audience: str = "client", mt: str = "", *,
+            recipient: str = "") -> dict:
         """Новая ссылка на окно ``w`` (из ``tmux.window``): {token, id, exp}. Токен показывается один раз.
         ``proj`` — ссылка на весь проект: ``w`` — {id: "", path, name} проекта, окна у ссылки нет.
         ``mode="demo"`` — демо-ссылка: несколько устройств (``devs``), только просмотр и выбор вариантов.
@@ -221,6 +248,9 @@ class Focus:
         угодно), ``rights`` «full» или «read».
         ``mode="meeting"`` — протокол встречи ``mt``: окна нет, несколько устройств (до ``MEETING_MAX``)."""
         token, rid, now = secrets.token_urlsafe(32), secrets.token_hex(6), time.time()
+        verified_recipient = emailcode.normalize(recipient) if recipient else None
+        if recipient and (not verified_recipient or mode != SPACE or audience != "client"):
+            raise ValueError("Защищённое приглашение допускается только в отдельное пространство клиента.")
         forever = mode == SPACE and not ttl
         ttl = FOREVER if forever else ttl
         with self._locked():
@@ -229,6 +259,7 @@ class Focus:
             d = {k: v for k, v in d.items() if self.live(v, now) or now - v.get("ended", now) < KEEP}
             d[rid] = {"h": _h(token), "w": w["id"], "path": w.get("path", ""), "name": w.get("name", ""),
                       **({"proj": proj} if proj else {}),
+                      **({"recipient": _recipient_digest(rid, verified_recipient)} if verified_recipient else {}),
                       **({"mode": DEMO, "devs": {}, "opens": 0} if mode == DEMO else {}),
                       **({"mode": MEETING, "mt": str(mt), "devs": {}, "opens": 0} if mode == MEETING else {}),
                       **({"mode": SPACE, "devs": {}, "max": int(limit), "forever": forever,
@@ -343,7 +374,8 @@ class Focus:
         """Запись по токену — любая, даже погасшая (для «Попросить доступ» сверх лимита и после срока); нет — ""."""
         return self._by_token(self._load(), token) or ""
 
-    def open(self, token: str, cookie: str, device: str = "") -> tuple[str, dict]:
+    def open(self, token: str, cookie: str, device: str = "", *,
+             proof: RecipientProof | None = None) -> tuple[str, dict]:
         """Открыть ссылку: первое открытие привязывает устройство — (значение cookie, запись). Уже привязана — только
         к тому же устройству (cookie совпадает). Иначе ``Gone`` с объяснением."""
         with contextlib.suppress(OSError, ValueError):
@@ -360,6 +392,8 @@ class Focus:
                 return self._open_demo(d, k, rec, cookie, device, token)
             if self._match(k, rec, cookie):
                 return cookie, {**rec, "id": k}
+            if (recipient := rec.get("recipient")) and not _recipient_ok(k, recipient, proof, time.time()):
+                raise Gone("Войдите с подтверждённым адресом и вторым фактором.", "identity", k)
             devs = self._devs(rec)
             lim = self.limit_of(rec)
             if lim and len(devs) >= lim:
