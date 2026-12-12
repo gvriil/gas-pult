@@ -37,7 +37,7 @@ function choiceCard(a, any = false) {
   if (!opts.length) return "";
   const q = a.title_ru || `${tcWho()} ждёт выбора`;   // header — заголовок вкладки вопроса агента («Раунд», 24.11)
   return `<div class="ask cc" data-help="${hv("sheet.toolcard")}"><p class="q">${ic("warn")}<span>${a.header ? `<b>${esc(a.header)}.</b> ` : ""}${esc(q)}</span></p>
-    ${opts.map(([o, i]) => `<button class="opt${o.level === 2 ? " l2" : ""}" data-tc="${i}"><span>${esc(o.label_ru)}${o.level === 2 && o.note_ru ? `<small>${esc(o.note_ru)}</small>` : ""}</span></button>`).join("")}
+    ${opts.map(([o, i]) => `<button class="opt${o.level === 2 ? " l2" : ""}" data-tc="${i}"><span>${esc(o.label_ru)}${o.note_ru ? `<small>${esc(o.note_ru)}</small>` : ""}</span></button>`).join("")}
     ${CC_ESC.has(a.kind) && !a.options.some((o) => o.key === "cancel") ? `<button class="opt cc-esc" data-tcesc="1"><span>Отмена</span></button>` : ""}
     <p class="tip" id="askTip" hidden></p></div>`;
 }
@@ -62,7 +62,7 @@ $("ask").addEventListener("click", async (e) => {
   if (o.send.text) return pick(o.send.text, b);
   if (o.send.key) {
     await press(o.send.key);
-    if (o.send.compose) { $("input").focus(); toast("Напишите Claude, что сделать иначе", 3500); }
+    if (o.send.compose) { $("input").focus(); toast(`Напишите ${tcWho()}, что сделать иначе`, 3500); }
   }
 }, true);
 

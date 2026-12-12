@@ -8,6 +8,15 @@
 Значения ключей в ответах не возвращаются. Таблицы и подписи — ``routes/__init__.py``.
 """
 
+import contextlib
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+from pathlib import Path
+
 from gas_pult import (
     balance,
     codex_journal,
@@ -158,6 +167,112 @@ def setup_cancel(self, b: dict):
     return {"ok": True}
 
 
+def setup_logout(self, b: dict):
+    """POST /api/setup/logout — мягкий выход из всех подписочных окон Claude (вкл. TGI) + бэкап + claude auth logout."""
+    panel = self.panel
+    ts = time.strftime("%Y%m%d-%H%M%S")
+    bdir = Path(panel.cfg.data) / "backup" / f"claude-logout-{ts}"
+    bdir.mkdir(parents=True, exist_ok=True)
+    with contextlib.suppress(OSError):
+        os.chmod(bdir, 0o700)
+    for rel in (".claude/.credentials.json", ".claude.json"):
+        src = Path.home() / rel
+        if src.is_file():
+            dst = bdir / src.name
+            shutil.copy2(src, dst)
+            with contextlib.suppress(OSError):
+                os.chmod(dst, 0o600)
+
+    exited: list[str] = []
+    with panel.tmux.scope(None):
+        for w in panel.tmux.windows():
+            if w.get("harness") != "claude" or w.get("sleep"):
+                continue
+            prof = (w.get("profile") or w.get("mark") or "").lower()
+            if prof and prof != "claude":
+                continue
+            with contextlib.suppress(OSError, RuntimeError):
+                panel.tmux.keys(w["id"], "Escape")
+                panel.tmux.paste(w["id"], "/exit")
+                exited.append(w["id"])
+
+    claude_bin = getattr(panel.cfg, "claude", "claude") or "claude"
+    ok = True
+    err = ""
+    try:
+        r = subprocess.run([claude_bin, "auth", "logout"], capture_output=True, text=True, timeout=15)
+        ok = r.returncode == 0
+        if not ok:
+            err = (r.stderr or r.stdout or "").strip()[:200]
+    except (OSError, subprocess.SubprocessError) as e:
+        ok, err = False, str(e)[:200]
+    panel._setup = (0, {})
+    return {"ok": ok, "exited": len(exited), "backup": str(bdir), **({"error": err} if err else {})}
+
+
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+_URL = re.compile(r"https://[^\s\"'<>]+")
+_DEV_CODE = re.compile(r"\b[A-Z0-9]{4}-[A-Z0-9]{4,5}\b")
+
+
+def codex_login(self, b: dict):
+    """POST /api/codex/login — нативный запуск codex login --device-auth с возвратом ссылки и кода без терминала."""
+    binary = harness.HARNESSES["codex"].binary()
+    if not binary:
+        raise ValueError("Codex не установлен на сервере")
+    try:
+        proc = subprocess.Popen(
+            [binary, "login", "--device-auth"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1,
+        )
+    except OSError as e:
+        raise ValueError(f"не удалось запустить Codex: {e}") from e
+
+    lines: list[str] = []
+    url = ""
+    code = ""
+    done = threading.Event()
+
+    def _read():
+        nonlocal url, code
+        assert proc.stdout is not None
+        for raw in proc.stdout:
+            clean = _ANSI.sub("", raw).strip()
+            if not clean:
+                continue
+            lines.append(clean)
+            if not url and (m := _URL.search(clean)):
+                url = m.group(0).rstrip(".,);")
+            if not code and (m := _DEV_CODE.search(clean)):
+                code = m.group(0)
+            if url and code:
+                done.set()
+        done.set()
+
+    threading.Thread(target=_read, daemon=True).start()
+    done.wait(8.0)
+
+    def _reap():
+        with contextlib.suppress(Exception):
+            proc.wait(timeout=300)
+        if proc.poll() is None:
+            with contextlib.suppress(OSError):
+                proc.terminate()
+
+    if url:
+        threading.Thread(target=_reap, daemon=True).start()
+    elif proc.poll() is None:
+        with contextlib.suppress(OSError):
+            proc.terminate()
+
+    return {
+        "ok": bool(url),
+        "url": url,
+        "code": code,
+        "note": "" if url else (" ".join(lines[-3:]) or "Codex не вернул ссылку входа"),
+    }
+
+
 def balance_clear(self, b: dict):
     """POST /api/balance/clear — «Я пополнил» — снова предлагать поставщика"""
     panel = self.panel
@@ -253,9 +368,10 @@ GET = {"/api/codex": codex_info, "/api/executors": executors_get, "/api/setup/st
        "/api/fallback": fallback_get, SELFTEST: selftest_get,
        "/api/cost/limits": cost_limits, "/api/spend": spend_get, "/api/providers": providers_get,
        "/api/funnel": funnel_get, "/api/subscriptions": subscriptions_get}
-POST = {"/api/codex/model": codex_model,
+POST = {"/api/codex/model": codex_model, "/api/codex/login": codex_login,
         "/api/keys": keys_set, "/api/keys/remove": keys_remove, "/api/providers": providers_set,
-        "/api/setup/login": setup_login, "/api/setup/code": setup_code, "/api/login/code": login_code,
+        "/api/setup/login": setup_login, "/api/setup/code": setup_code, "/api/setup/logout": setup_logout,
+        "/api/login/code": login_code,
         "/api/login/check": login_check, "/api/setup/cancel": setup_cancel, "/api/balance/clear": balance_clear,
         "/api/openrouter/start": openrouter_start, "/api/fallback": fallback_set, SELFTEST: selftest_run,
         "/api/cost/limits": cost_limits_set, "/api/cost/decide": cost_decide, "/api/models": models_set}
