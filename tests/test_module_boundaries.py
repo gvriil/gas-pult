@@ -31,6 +31,19 @@ DOMAIN = ("gas_pult.store", "gas_pult.approvals", "gas_pult.drafts", "gas_pult.f
 # (модуль, кого импортирует) → почему так и какая задача уберёт. Пусто — нарушений нет (22.11).
 KNOWN: dict[tuple[str, str], str] = {}
 
+# Внешние пакеты, разрешённые коннектору поимённо (11.12). Коннекторы — отдельные процессы MCP: своя стандартная
+# библиотека и ``_core``. Исключение — только с причиной: ``telethon`` — официальный MTProto-клиент для аккаунта
+# владельца (T099); сервер запускается ``python`` из venv Telethon (``servers.json``), в контейнере пульта пакета нет,
+# поэтому импорт ленивый и внутри функции.
+EXTERNAL_OK = {("gas_pult.connectors.tgself_mcp", "telethon")}
+
+
+def test_external_ok_entries_are_real():
+    """Каждое исключение EXTERNAL_OK должно быть настоящим импортом — иначе список гниёт."""
+    g = graph()
+    for name, dep in EXTERNAL_OK:
+        assert name in g and dep in g[name], f"EXTERNAL_OK: {name} больше не импортирует {dep}"
+
 
 def mod_name(path: Path) -> str:
     rel = path.relative_to(PKG.parent).with_suffix("")
@@ -109,7 +122,7 @@ def violations() -> set[tuple[str, str]]:
         if not name.startswith("gas_pult.connectors"):
             continue
         ok = {"gas_pult.connectors", "gas_pult.connectors._core"}
-        bad |= {(name, d) for d in deps if d not in ok and d not in std}
+        bad |= {(name, d) for d in deps if d not in ok and d not in std and (name, d) not in EXTERNAL_OK}
     return bad
 
 
