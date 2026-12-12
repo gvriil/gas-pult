@@ -1551,6 +1551,7 @@ const P = {
   fold: '<path d="M7 9l5-5 5 5M7 15l5 5 5-5"/>',
   settings: '<path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/>',
   burger: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  lines: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   wrap: '<path d="M4 6h16M4 12h13a3 3 0 0 1 0 6h-4M15 16l-2 2 2 2M4 18h5"/>',
   archive: '<rect x="3.5" y="4.5" width="17" height="4" rx="1.2"/><path d="M5 8.5v9.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V8.5M10 13h4"/>',
   keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14.5h8"/>',
@@ -1560,6 +1561,7 @@ const P = {
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>',
   up: '<path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/>',
+  send: '<path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z"/>',
   stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
   pause: '<path d="M9 6v12M15 6v12"/>',
@@ -1625,7 +1627,6 @@ const P = {
   team: '<circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.6-3 2.8-4.8 5.5-4.8s4.9 1.8 5.5 4.8M15.5 5.8a3 3 0 0 1 0 5.4M17 14.5c1.9.6 3.1 2.1 3.5 4.5"/>',
   pulse: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
 };
-P.lines = P.burger; P.send = P.up;
 const ic = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ""}</svg>`;
 function paintIcons() {
   $("hintBtn").innerHTML = ic("bulb"); $("backBtn").innerHTML = ic("back"); $("switchBtn").innerHTML = ic("swap"); $("settingsBtn").innerHTML = ic("settings");
@@ -6319,7 +6320,11 @@ function benefitCalc(s, vals) {
 /* benefit:end */
 let scnData = null;
 window._scnHost = {
-  $, api, esc, ic, hv, show, setSub, toast, haptic, goSessions, modulesView, moduleView, benefitCalc,
+  $: (...a) => $(...a), api: (...a) => api(...a), esc: (...a) => esc(...a), ic: (...a) => ic(...a),
+  hv: (...a) => hv(...a), show: (...a) => show(...a), setSub: (...a) => setSub(...a),
+  toast: (...a) => toast(...a), haptic: (...a) => haptic(...a),
+  goSessions: (...a) => goSessions(...a), modulesView: (...a) => modulesView(...a),
+  moduleView: (...a) => moduleView(...a), benefitCalc: (...a) => benefitCalc(...a),
   getMeta: () => meta, isDemo: () => DEMO, getModData: () => modData, setModData: (v) => { modData = v; },
   getFormBack: () => formBack, setFormBack: (v) => { formBack = v; },
   setFormState: (b, h, m) => { formBack = b; formHelp = h; if (m !== undefined) helpModule = m; },

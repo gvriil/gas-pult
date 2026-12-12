@@ -51,9 +51,8 @@ def test_icons_no_duplicate_keys_no_svg_text_and_aliases_alive():
     keys = re.findall(r"^\s*([a-z0-9_]+):", body, re.M)
     assert len(keys) == len(set(keys)), f"дубли ключей в P: {[k for k in keys if keys.count(k) > 1]}"
     assert "<text" not in body
-    for req in ("wrap", "archive", "grid", "puzzle", "spark", "play", "pause", "burger", "up"):
+    for req in ("wrap", "archive", "grid", "puzzle", "spark", "play", "pause", "burger", "lines", "up", "send"):
         assert req in keys, req
-    assert "P.lines = P.burger" in INDEX and "P.send = P.up" in INDEX
 
 
 def test_tty_history_button_not_shadowed_by_tab_menu():
