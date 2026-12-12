@@ -42,7 +42,7 @@ from gas_pult import (
 )
 from gas_pult.botparts.base import HINT, QUESTION, AwaitsChoice, Denied, NotReady
 from gas_pult.botparts.telegram import MENU
-from gas_pult.humanize import BUSY, DIALOG
+from gas_pult.humanize import BUSY, DIALOG, account_ask, tidy
 from gas_pult.people import has_telegram
 from gas_pult.telegram import TelegramError, kb
 from gas_pult.tmux import is_ours as tmux_is_ours
@@ -139,6 +139,9 @@ class WindowsPart:
             if QUESTION.search(scr):
                 raise AwaitsChoice("Claude ждёт ответа на вопрос в этом окне — ответьте на экране (1 2 3 или Esc), "
                                "потом пишите")
+            if account_ask([tidy(x) for x in scr.splitlines()]):      # Esc здесь — выход из Claude, не трогаем
+                raise AwaitsChoice("Этот разговор начат под другим аккаунтом Claude. Откройте его в панели и нажмите "
+                                   "«Скопировать и продолжить», потом пишите")
             if PANEL.search(scr) and not BUSY.search(scr):
                 if escapes >= 3:
                     raise NotReady("в окне открыто меню Claude и не закрывается — откройте «Экран» и нажмите Esc")

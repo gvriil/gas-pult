@@ -22,9 +22,12 @@ from pathlib import Path
 
 from gas_pult import (
     executors,
+    fallback,
     harness,
     models,
     projects,
+    setup,
+    transcripts,
 )
 from gas_pult import (
     handoff as chat_handoff,
@@ -107,6 +110,11 @@ def models_for(executor: str, provider: str, cfg_models: list[str] | tuple[str, 
     if executor == "codex":
         return ["default"]
     return ["default"]
+
+
+def _dot(x: dict) -> str:
+    """✅ готов; ⚠️ выбрать можно, но не проверен; ⛔ недоступен."""
+    return "✅" if x.get("status") == "available" else ("⚠️" if x.get("usable") else "⛔")
 
 
 class BotModelMenu:
@@ -252,14 +260,14 @@ class BotModelMenu:
         rows: list[list[tuple[str, str]]] = []
         if st == "exec":
             for i, x in enumerate(it["executors"]):
-                dot = "✅" if x.get("status") == "available" else ("⚠️" if x.get("status") == "degraded" else "⛔")
+                dot = _dot(x)
                 title = str(x.get("title") or x.get("id"))
                 rows.append([(f"{dot} {title}", f"mx:{tok}:e:{i}")])
             return f"{head}\nШаг 1 — выберите исполнителя:", rows
 
         if st == "prov":
             for i, p in enumerate(it["providers"]):
-                dot = "✅" if p.get("status") == "available" else ("⚠️" if p.get("status") == "degraded" else "⛔")
+                dot = _dot(p)
                 title = str(p.get("title") or p.get("id"))
                 rows.append([(f"{dot} {title}", f"mx:{tok}:p:{i}")])
             rows.append([("‹ Назад", f"mx:{tok}:back")])
@@ -312,8 +320,23 @@ BOT_MENU = BotModelMenu()
 
 def registry_for_bot(pult, uid=None) -> dict:
     """Срез реестра исполнителей и поставщиков для Telegram-бота без зависимости от Panel."""
-    countries = pult.countries(uid) if uid is not None else None
-    return executors.registry(pult.cfg.data, pult.state(), claude_bin=pult.cfg.claude, countries=countries)
+    owners = pult.cfg.owners
+    who = uid if uid is not None else owners[0]
+    st = {**setup.status(pult.cfg.claude), "at": time.time()}
+    return executors.registry(state=pult.state(), countries=pult.countries(who), owner=who in owners, setup_st=st,
+                              data=pult.cfg.data, names=list(pult.cfg.models))
+
+
+def _gateway_sid(pult, w: dict, path: str, sid: str, home) -> str:
+    """Копия журнала для поставщика не Anthropic (как ``Panel._handoff_gateway``): старый разговор помечается
+    заменённым, фокус-ссылка переходит на копию. Копия не нужна — прежний ``sid``."""
+    new_sid = transcripts.gateway_copy(path, sid, home)
+    if not new_sid or new_sid == sid:
+        return sid
+    store = projects.Store(pult.cfg.data / projects.FILE, pult.home)
+    store.supersede(sid, new_sid, store.of_path(store.read(), path) or "")
+    pult.focus.adopt_copy(sid, new_sid, str(w.get("focus") or "").split())
+    return new_sid
 
 
 def apply_bot_choice(
@@ -365,6 +388,10 @@ def apply_bot_choice(
             cmd += f" --effort {effort}"
         if keep and src_h.name == "claude" and w.get("sid"):
             new_sid = str(w["sid"])
+            if target_profile != "claude":               # чужим шлюзам — копия журнала без служебных блоков (422)
+                new_sid = _gateway_sid(pult, w, path, new_sid, home)
+            if not model:
+                cmd += transcripts.subscription_flag(target_profile, path, new_sid, home)
             cmd += f" --resume {new_sid}"
         else:
             new_sid = str(uuid.uuid4())
@@ -387,6 +414,8 @@ def apply_bot_choice(
     if routes := getattr(pult, "routes", None):
         routes.moved(w["id"], wid)
 
+    if target_profile == "claude":                       # выбор человека: после сна — тоже подписка
+        pult.set_state(claude_pinned=fallback.pin(st, new_sid))
     own = {k: v for k, v in (st.get("window_models") or {}).items() if k != w["id"]}
     effs = {k: v for k, v in (st.get("window_efforts") or {}).items() if k != w["id"]}
     if model:

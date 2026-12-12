@@ -90,9 +90,11 @@ def check_model(profile: str, model: str) -> None:
 
 
 def safe_model(profile: str, model: str) -> str:
-    """Ignore old saved OpenRouter choices, without changing any other profiles."""
+    """Ignore old saved OpenRouter choices, and foreign model names saved for a Claude chat."""
     if profile == "openrouter" and model not in OPENROUTER_APPROVED:
         return ""
+    if profile in ("", "claude") and ("/" in model or model.startswith(("glm-", "deepseek"))):
+        return ""                                    # подписка чужих имён не знает
     return model
 
 

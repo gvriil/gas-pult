@@ -634,8 +634,10 @@ class SessionsPart:
                 self.mark_by(wid, uid)
             return {"id": wid, "sid": sid}
         self.need_claude()
+        chosen = profile == "claude"                     # человек сам выбрал подписку — запомним у разговора
         if not profile:
-            profile = self._default_profile(uid)
+            kept = resume and fallback.pinned(self.pult.state(), resume)
+            profile = "claude" if kept else self._default_profile(uid)
         home = self.pult.claude_dir(person) if person is not None else None
         st = self.pult.state()
         models.check_model(profile, model)
@@ -649,6 +651,8 @@ class SessionsPart:
         sid = transcripts.valid_sid(resume) or str(uuid.uuid4())     # свой журнал окна: --session-id или --resume
         if resume:
             sid = self._handoff_gateway(path, sid, home, profile)
+            if not model:
+                cmd += transcripts.subscription_flag(profile, path, sid, home)
         if mcp_off is not None:                                      # интеграции, выключенные для этого чата
             chatmcp.put(self.CHAT_MCP, sid, mcp_off)
         cmd += chatmcp.flags(chatmcp.get(self.CHAT_MCP, sid))
@@ -656,6 +660,8 @@ class SessionsPart:
         claude_trust.ensure(path, self.cfg.roots(), home)            # папка пульта — без вопроса «доверять?» (25.11)
         wid = self.tmux.new_window(self.free_wname(base), path, cmd,
                                    mark=profile or "claude", by=str(person) if home else "", sid=sid)
+        if chosen:
+            self.pult.set_state(claude_pinned=fallback.pin(self.pult.state(), sid))
         if not home:
             self.mark_by(wid, uid)
         if model:                                   # активное окно бота не трогаем — только явным выбором (#179)
@@ -770,7 +776,7 @@ class SessionsPart:
             return {"id": wid}
         st = self.pult.state()
         profile = w["mark"] if w["mark"] in models.BY_ID else "claude"
-        if profile == "claude" and st.get("fallback_chain") is not None and "claude" not in fallback.chain_of(st):
+        if profile == "claude" and fallback.moves_claude(st, w.get("sid")):
             profile = self._default_profile(uid) or profile
         if uid is not None:
             self.check(profile, uid)
@@ -784,6 +790,8 @@ class SessionsPart:
         cmd += chatmcp.flags(chatmcp.get(self.CHAT_MCP, sid or w.get("sid") or ""))   # выключенные интеграции чата
         if own := models.safe_model(profile, (st.get("window_models") or {}).get(wid, "")):
             cmd += f" --model {shlex.quote(own)}"
+        else:
+            cmd += transcripts.subscription_flag(profile, w["path"], sid, home)
         if effort_ok(profile, own):
             cmd += effort_flag((st.get("window_efforts") or {}).get(wid))   # и усилие
         self.busy_sid(w.get("sid"), wid)                                     # тот же разговор уже идёт рядом
@@ -997,6 +1005,8 @@ class SessionsPart:
             if sid and profile not in ("", "claude"):
                 sid = self._handoff_gateway(w["path"], sid, home, profile, str(w.get("focus") or "").split())
             cmd += chatmcp.flags(off)
+            if not model:                                # после другого поставщика — явно своя модель
+                cmd += transcripts.subscription_flag(profile, w["path"], sid, home)
             cmd += harness.of(w).resume_args(sid)
         else:                                           # чистый лист — новый журнал со своей меткой
             sid = str(uuid.uuid4())
@@ -1023,6 +1033,8 @@ class SessionsPart:
             with contextlib.suppress(OSError, LookupError):
                 self.tmux.set_focus(wid, str(w["focus"]))
         self.focus.move(w["id"], wid)                   # фокус-ссылка — за той же сессией в новом окне
+        if profile == "claude":                         # выбор человека: после сна и перезагрузки — тоже подписка
+            self.pult.set_state(claude_pinned=fallback.pin(st, sid))
         if routes := getattr(self.pult, "routes", None):    # ответы в Telegram на старые сообщения — в новое окно
             routes.moved(w["id"], wid)
         if model:
