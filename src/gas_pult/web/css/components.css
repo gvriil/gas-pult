@@ -598,7 +598,7 @@
 .ch-more > summary::before {
   content: "▸";
   font-size: 12px;
-  transition: transform .15s ease;
+  transition: transform .15s var(--ease-out, ease-out);
 }
 .ch-more[open] > summary::before { transform: rotate(90deg); }
 .ch-more[open] > summary { color: var(--text-primary); }

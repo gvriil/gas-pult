@@ -75,7 +75,7 @@ body.lg-look #login .lg-ctrl .scn-opts button[aria-pressed="true"], body.lg-look
 body.lg-look #login h2 { font: 600 28px/1.15 var(--lg-font); letter-spacing: -.025em; margin: 0 0 8px !important; color: var(--lg-text); }
 body.lg-look #login .note, body.lg-look #login .hint, body.lg-look #login label { color: var(--lg-text2); }
 body.lg-look #login h2 + .note { font-size: 15px; line-height: 1.45; margin: 0 0 24px !important; }
-body.lg-look #login .btn { width: 100%; min-height: 52px; border-radius: 10px; font: 600 15px/1.2 var(--lg-font); margin: 0 0 10px;
+body.lg-look #login .btn { width: 100%; min-height: 52px; border-radius: var(--radius-sm); font: 600 15px/1.2 var(--lg-font); margin: 0 0 10px;
   background: var(--lg-accent); color: #111111; border: 0; box-shadow: none; transition: background .15s, transform .1s; }
 body.lg-look #login .btn:not(.ghost):hover { background: var(--lg-accent-h); color: var(--lg-interact-fg); }
 body.lg-look #login .btn:not(.ghost):active { background: var(--lg-accent-a); color: var(--lg-interact-fg); transform: scale(.985); }
@@ -83,7 +83,7 @@ body.lg-look #login .btn.ghost { background: transparent; color: var(--lg-text);
 body.lg-look #login .btn.ghost:hover { background: rgba(128,128,128,.08); }
 body.lg-look #login .btn:focus-visible, body.lg-look #login .linkbtn:focus-visible, .lg-theme:focus-visible,
 body.lg-look #login .lg-ctrl button:focus-visible { outline: 2px solid var(--lg-accent); outline-offset: 2px; }
-body.lg-look #login input { min-height: 48px; border-radius: 10px; border: 1px solid var(--lg-border); background: var(--lg-field);
+body.lg-look #login input { min-height: 48px; border-radius: var(--radius-sm); border: 1px solid var(--lg-border); background: var(--lg-field);
   color: var(--lg-text); font-family: inherit; }
 body.lg-look #login input:focus { outline: 2px solid var(--lg-accent); outline-offset: 0; border-color: transparent; }
 body.lg-look #login .login-links { display: grid; grid-template-columns: 1fr auto; align-items: center; justify-items: start;
