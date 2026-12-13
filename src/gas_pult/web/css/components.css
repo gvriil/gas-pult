@@ -2,6 +2,16 @@
    Все скругления элементов управления — 8 px (решение владельца 20.11, test_no_pills.py).
    Единый ритм логотипов, типографики и отступов во всех меню, подменю, «Подключениях» и формах. */
 
+/* ===== 0. Клавиши ответа и пошаговые списки (перенесено из index.html) ===== */
+.keys { display: grid; grid-template-columns: repeat(7, 1fr) 1.5fr; gap: 5px; margin: 0 0 8px; }
+.keys button { border: 1px solid var(--border-subtle); background: var(--bg-surface); border-radius: var(--radius-sm); min-height: 40px; padding: 0; font-weight: 600; font-size: calc(14px * var(--fz, 1)); transition: transform .08s var(--ease-out); }
+.keys button:not(:disabled):active { transform: scale(.96); background: var(--bg-subtle); }
+.keys .ctrlc { color: var(--status-danger); font-size: calc(12.5px * var(--fz, 1)); }
+.steps { counter-reset: st; margin: 6px 0 0; padding: 0; list-style: none; }
+.steps li { position: relative; padding: 0 0 12px 34px; }
+.steps li::before { counter-increment: st; content: counter(st); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; border-radius: 50%;
+                    background: var(--accent-primary); color: var(--on-accent); font-weight: 700; font-size: calc(13px * var(--fz, 1)); display: grid; place-items: center; }
+
 /* ===== 1. Доступность и движение ===== */
 :where(button, [role="button"], a, input, textarea, select):focus-visible {
   outline: 2px solid var(--border-focus);
