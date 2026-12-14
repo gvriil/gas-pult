@@ -18,7 +18,8 @@
 Порядок: по матрице Эйзенхауэра (решение владельца 14.11: «по срочности и важности»): поля ``urgent`` и ``important``
 (да/нет) → квадрант 1 «Срочно и важно — сделать сейчас», 2 «Важно, не срочно — запланировать», 3 «Срочно, не важно —
 быстро или делегировать», 4 «Не срочно и не важно — потом или убрать»; без оценки — «Не разобрано» (после первого).
-Срок ``due`` (ГГГГ-ММ-ДД) прошёл — задача считается срочной. Внутри квадранта: «ждёт владельца», в работе, не начато
+Срок ``due`` (ГГГГ-ММ-ДД) прошёл — задача считается срочной. Напоминание на время — поля ``remind_at``, ``tz``,
+``scope`` и ``reminded_at`` (``reminders.py``). Внутри квадранта: «ждёт владельца», в работе, не начато
 (новые сверху); выполненные — в конце.
 """
 
@@ -30,9 +31,10 @@ import re
 import secrets
 import threading
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
-from gas_pult import sqlstore
+from gas_pult import reminders, sqlstore
 from gas_pult import store as jstore
 
 STATUSES = ("todo", "doing", "waiting", "done")
@@ -56,7 +58,8 @@ LIMITS = {"title": 200, "next": 300, "cmd": 2000, "phone": 40, "to": 120, "draft
           # рекомендация агента, риск, можно ли отменить, доказательства (строки: «подпись — адрес»), ответ владельца
           "why": 500, "if_yes": 300, "if_no": 300, "if_later": 300, "wait": 300, "recommend": 400, "risk": 300,
           "undo": 200, "evidence": 2000, "answer": 300, "answer_at": 20,
-          "clarify": 400}               # «нужно уточнение»: что пояснить — карточка без «Да» и «Нет», пока не ясно
+          "clarify": 400,               # «нужно уточнение»: что пояснить — карточка без «Да» и «Нет», пока не ясно
+          "remind_at": 16, "tz": 64, "scope": 10}     # напоминание на время (reminders.py)
 RAW = ("cmd", "draft", "text", "evidence")  # строки без схлопывания пробелов и переводов строк
 
 
@@ -90,6 +93,20 @@ def check(t: dict) -> dict:
         raise ValueError("срок: ГГГГ-ММ-ДД")
     if t.get("kind") == "decision" and len(t.get("options") or []) < 2:
         raise ValueError("для решения нужны хотя бы два варианта")
+    return reminders.check(t)
+
+
+def _remind(t: dict, now: float, data: Path | None = None) -> dict:
+    """Новое время напоминания: пояс записываем явно, прошедшее время — ошибка (просим уточнить),
+    срок ``due`` по умолчанию — день напоминания, «что дальше» — «напомнить …»."""
+    if not t.get("remind_at"):
+        return t
+    t["remind_at"] = reminders.normalize(t["remind_at"])
+    t["tz"] = t.get("tz") or reminders.default_tz(data)
+    if not reminders.in_future(t, datetime.fromtimestamp(now, UTC)):
+        raise ValueError(f"время напоминания уже прошло: {reminders.human(t)} — уточните дату и время")
+    t.setdefault("due", t["remind_at"][:10])
+    t.setdefault("next", "напомнить " + reminders.short(t))
     return t
 
 
@@ -217,6 +234,7 @@ class Tasks:
         t = clean(d)
         t.update(kind=d.get("kind") or "other", status=d.get("status") or "todo")
         t.setdefault("by", by)
+        _remind(t, self.clock(), self.path.parent)
         check(t)
         t.update(id=secrets.token_hex(4), created=self.clock())
         t["updated"] = t["created"]                       # последнее изменение — «что зависло» (экран «Штаб»)
@@ -224,6 +242,9 @@ class Tasks:
             t["done_at"] = t["created"]
         with self._locked():
             items = self._load()
+            old = next((x for x in items if reminders.same(x, t)), None) if t.get("remind_at") else None
+            if old:                                       # дубль напоминания — вернуть уже поставленное
+                return {**old, "dup": True}
             items.append(t)
             self._save(items)
         return t
@@ -240,6 +261,13 @@ class Tasks:
             for k in ("kind", "status"):
                 if d.get(k):
                     new[k] = d[k]
+            if ("remind_at" in d or "tz" in d) and (new.get("remind_at"), new.get("tz")) != \
+                    (t.get("remind_at"), t.get("tz")):     # перенос или отмена времени — отправим заново
+                new.pop("reminded_at", None)
+                if new.get("remind_at"):
+                    if "due" not in d:
+                        new["due"] = reminders.normalize(new["remind_at"])[:10]
+                    _remind(new, self.clock(), self.path.parent)
             check(new)
             if new["status"] == "done" and t.get("status") != "done":
                 new["done_at"] = self.clock()
@@ -257,6 +285,20 @@ class Tasks:
             except (OSError, ValueError) as e:
                 print("team_msg:", e, flush=True)
         return new
+
+    def mark_reminded(self, ids: list[str], at: float | None = None) -> list[dict]:
+        """Отметить напоминания отправленными — под замком и только те, что ещё не отмечены: вернёт именно их.
+        Вызывающий шлёт только вернувшиеся — два процесса одно напоминание дважды не пришлют."""
+        at, out = at or self.clock(), []
+        with self._locked():
+            items = self._load()
+            for x in items:
+                if x["id"] in ids and reminders.pending(x):
+                    x["reminded_at"] = at
+                    out.append(dict(x))
+            if out:
+                self._save(items)
+        return out
 
     def remove(self, tid: str) -> bool:
         with self._locked():

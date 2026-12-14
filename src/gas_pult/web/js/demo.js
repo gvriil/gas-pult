@@ -1064,6 +1064,9 @@ function demoTaskList() {
       next: "нажать «Выполнить»", chat: "@2", chat_now: "@2", chat_name: "icon-1146", by: "агент · gas-pult", created: Date.now() / 1000 - 7200 },
     { id: "t3", title: "Позвонить бухгалтеру про акт сверки", kind: "call", status: "todo", urgent: false, important: true, due: "2026-01-15", phone: "+7 900 000-00-00", next: "уточнить дату акта", by: "owner", created: Date.now() / 1000 - 9000 },
     { id: "t4", title: "Написать Ивану про доступ", kind: "write", status: "doing", to: "@ivan_example", draft: "Иван, добрый день! Доступ к пульту открыт — войдите через Telegram.", next: "отправить черновик", by: "агент · штаб", created: Date.now() / 1000 - 600 },
+    { id: "t6", title: "Уточнить у Саши смету по летней террасе", kind: "other", status: "todo", important: true, urgent: false,
+      remind_at: new Date(Date.now() + 86400000).toISOString().slice(0, 10) + "T10:00", tz: "Europe/Moscow", scope: "personal",
+      due: new Date(Date.now() + 86400000).toISOString().slice(0, 10), next: "напомнить завтра 10:00", by: "агент · личный помощник", created: Date.now() / 1000 - 300 },
     { id: "t5", title: "Проверить PR с задачами", kind: "check", status: "done", link: "https://github.com/gvriil/gas-pult/pulls", next: "", by: "агент · gas-pult", created: Date.now() / 1000 - 86400, done_at: Date.now() / 1000 - 3000 },
   ];
 }

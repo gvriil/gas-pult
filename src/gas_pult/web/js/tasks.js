@@ -44,7 +44,14 @@ function taskGroup(t) {
 // Тон карточки — полоса слева: просрочено и срочно — красный, ждёт вас — оранжевый, в работе — жёлтый, сделано — зелёный
 const tone = (t) => (t.status === "done" ? "g" : t.overdue ? "over" : taskGroup(t) === "urgent" ? (t.status === "waiting" ? "o" : "r")
   : t.status === "doing" ? "y" : taskGroup(t) === "today" ? "a" : "");
+// Напоминание на время (reminders.py): время — в поясе человека, как он сказал; «личное» — не в рабочей сводке
+const remindText = (t) => {
+  const [d, hm] = String(t.remind_at || "").split("T");
+  if (!d || !hm || t.status === "done") return "";
+  return (t.reminded_at ? "напомнил " : "напомню ") + dayName(d) + ", " + hm + (t.scope === "personal" ? " · личное" : "");
+};
 const dueText = (t) => {
+  if (t.remind_at && t.status !== "done") return remindText(t);
   if (!t.due) return "";
   if (t.overdue) return "просрочено: " + dayName(t.due);
   return t.due === today() ? "сегодня" : "до " + dayName(t.due);
@@ -155,7 +162,7 @@ function card(t) {
     ch && (t.chat_now ? `<button type="button" class="tsk-chat" data-chat="${esc(t.id)}" aria-label="Открыть чат «${esc(ch)}»">${ic("chat")}<span>из чата «${esc(ch)}»</span></button>`
       : `<span>из чата «${esc(ch)}»</span>`)].filter(Boolean);
   return `<div class="tsk-c t-${tone(t)}" data-id="${esc(t.id)}" data-g="${g}"><div class="tsk-row">
-    <button type="button" class="tsk-b" data-go="${esc(t.id)}"><span class="tsk-t">${esc(t.title)}</span>${t.next && t.status !== "done" ? `<span class="tsk-n">${esc(t.next)}</span>` : ""}</button>
+    <button type="button" class="tsk-b" data-go="${esc(t.id)}"><span class="tsk-t">${esc(t.title)}</span>${t.next && t.status !== "done" && !(t.remind_at && t.next.startsWith("напомнить ")) ? `<span class="tsk-n">${esc(t.next)}</span>` : ""}</button>
     <span class="tsk-acts"><button type="button" data-done="${esc(t.id)}" aria-label="${t.status === "done" ? "Вернуть в работу" : "Готово"}" title="${t.status === "done" ? "Вернуть в работу" : "Готово"}"><i class="tsk-ok">${ic("check")}</i></button><button type="button" data-more="${esc(t.id)}" aria-label="Действия с задачей">${ic("more")}</button></span></div>${meta.length ? `<div class="tsk-m">${meta.join("")}</div>` : ""}</div>`;
 }
 function tasksSheet(keep) {
