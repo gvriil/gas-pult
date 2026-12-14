@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import sqlite3
 import sys
 import time
 import uuid
@@ -269,8 +270,8 @@ class ProjectsPart:
                 raise LookupError("окна уже нет")
             ts = self.projects.set_pin(who, on, key=self.pin_key(w))
         else:
-            f = self.chat_file(self.project(pid), sid)
-            ts = self.projects.set_pin(who, on, key="sid:" + f.stem)
+            found, _ = self.chat_ref(self.project(pid), sid)
+            ts = self.projects.set_pin(who, on, key="sid:" + found)
         self._proj = (0.0, {})
         return {"pinned": ts}
 
@@ -315,6 +316,51 @@ class ProjectsPart:
         if person is None:
             return transcripts.CLAUDE_PROJECTS.parent
         return self.cfg.data / "people" / str(person) / "claude"
+
+    # ---------- разговоры не-Claude агентов (agy, Codex, Pi, OpenCode, Hermes) ----------
+    # Раньше закрытое окно такого агента пропадало из проекта (аудит 14.12, п. 11). Видит их только владелец: участникам
+    # и по фокус-ссылке список не меняется.
+    def agent_chats(self, p: dict, pd: dict) -> list[dict]:
+        """Разговоры папок проекта, не скрытые и не заменённые: [{sid, harness, folder, at}], новые сверху."""
+        meta, out, seen = pd.get("sessions") or {}, [], set()
+        for folder in self.projects.folders_of(p):
+            for name in harness.JOURNAL_ONLY:
+                try:
+                    found = harness.HARNESSES[name].sessions(folder)
+                except (OSError, ValueError, sqlite3.Error):
+                    continue
+                for sid, at in found:
+                    rec = meta.get(sid) or {}
+                    if sid and sid not in seen and not rec.get("hidden") and not rec.get("replaced_by"):
+                        seen.add(sid)
+                        out.append({"sid": sid, "harness": name, "folder": folder, "at": at})
+        return sorted(out, key=lambda x: -x["at"])
+
+    def agent_card(self, c: dict, pd: dict, pins: dict) -> dict | None:
+        """Карточка «Завершённых»: название — своё или первое сообщение человека; без сообщений — не чат."""
+        try:
+            items = harness.HARNESSES[c["harness"]].history(c["folder"], 10**6, sid=c["sid"])[0]
+        except (OSError, ValueError, sqlite3.Error):
+            return None
+        said = [m for m in items if m.get("role") == "user"]
+        own = ((pd.get("sessions") or {}).get(c["sid"]) or {}).get("title")
+        title = str(own or (" ".join(str(said[0]["text"]).split()) if said else ""))[:projects.TITLE_MAX]
+        if not said or not title:
+            return None
+        return {"sid": c["sid"], "chat_id": projects.chat_id_of(pd, c["sid"]), "title": title, "mtime": int(c["at"]),
+                "last": int(c["at"]), "msgs": len(said), "mine": True,
+                "pinned": int(pins.get("sid:" + c["sid"]) or 0), "harness": c["harness"]}
+
+    def chat_ref(self, p: dict, sid: str, person: int | None = None,
+                 member_only: bool = False) -> tuple[str, dict | None]:
+        """(id чата проекта, разговор агента или None для Claude Code). Чата нет — LookupError."""
+        try:
+            return self.chat_file(p, sid, person, member_only).stem, None
+        except LookupError:
+            owner = person is None and not member_only
+            if owner and (c := next((c for c in self.agent_chats(p, {}) if c["sid"] == sid), None)):
+                return sid, c
+            raise
 
     CHATS_PAGE = 20
     SEARCH_FILES, SEARCH_SECS = 300, 2.0                 # поиск по тексту журналов — не дольше и не больше этого
@@ -371,6 +417,21 @@ class ProjectsPart:
             if len(out) >= self.CHATS_PAGE:
                 break
         more = bool(out) and len(out) >= self.CHATS_PAGE
+        if person is None and only is None:             # разговоры других агентов — в тот же список, по времени
+            extra = []
+            for c in self.agent_chats(p, pd):
+                pinned = pins.get("sid:" + c["sid"])
+                if c["sid"] in by_sid or (pinned and before is not None) or (not pinned and before is not None
+                                                                             and int(c["at"]) >= before):
+                    continue
+                if not pinned and len(extra) > self.CHATS_PAGE:
+                    continue
+                card = self.agent_card(c, pd, pins)
+                if card and (not q or q in card["title"].lower()):
+                    (top if pinned else extra).append(card)
+            merged = sorted(out + extra, key=lambda x: -x["last"])
+            more = more or len(merged) > self.CHATS_PAGE
+            out = merged[:self.CHATS_PAGE]
         top.sort(key=lambda x: -x["pinned"])
         return {"chats": top + out, "more": more, "before": out[-1]["last"] if more else None, "cut": cut,
                 "keep_days": self.keep_days(), "active": len(by_sid) + len(legacy)}
@@ -381,6 +442,12 @@ class ProjectsPart:
         p = self.project(pid)
         pd = self.project_data()
         sid = projects.canonical_sid(pd, sid)
+        sid, c = self.chat_ref(p, sid, person, member_only)
+        if c:
+            card = self.agent_card(c, pd, {}) or {}
+            items, more = harness.HARNESSES[c["harness"]].history(c["folder"], 30, before, sid=sid)
+            return {"items": items, "more": more, "title": card.get("title", ""), "sid": sid,
+                    "chat_id": projects.chat_id_of(pd, sid), "harness": c["harness"]}
         f = self.chat_file(p, sid, person, member_only)
         items, more = transcripts.history("", 30, before, file=f)
         for it in items:
@@ -395,6 +462,13 @@ class ProjectsPart:
         только свой чат (журнал в своей папке Claude Code): чужая учётка — не наша."""
         p = self.project(pid)
         sid = projects.canonical_sid(self.project_data(), sid)
+        sid, c = self.chat_ref(p, sid, person)
+        if c:                                             # разговор другого агента: то же окно или новое с ним
+            if w := next((w for w in self.tmux.windows() if w.get("sid") == sid and harness.is_agent(w)), None):
+                return {"id": w["id"], "existing": True, "sid": sid}
+            if uid is not None:
+                self.check(c["harness"], uid)
+            return {**self.open_in(c["folder"], c["harness"], person, uid, resume=sid), "project": p["id"]}
         f = self.chat_file(p, sid)
         by_sid, _ = self.open_sids(p)
         if w := by_sid.get(f.stem) or self.sid_owner(f.stem, running=True):   # чат уже идёт — его окно
@@ -435,10 +509,10 @@ class ProjectsPart:
                      member_only: bool = False) -> dict:
         """Переименовать или скрыть чат проекта — только в ``projects.json``; журнал Claude Code не меняется."""
         p = self.project(pid)
-        f = self.chat_file(p, sid, person, member_only)
+        sid, _ = self.chat_ref(p, sid, person, member_only)
         if title is not None:
             title = " ".join(str(title).split())[:projects.TITLE_MAX]
-        rec = self.projects.set_chat(f.stem, p["id"], title=title, hidden=None if hidden is None else bool(hidden))
+        rec = self.projects.set_chat(sid, p["id"], title=title, hidden=None if hidden is None else bool(hidden))
         self._proj = (0.0, {})
         return rec
 

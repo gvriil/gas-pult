@@ -392,6 +392,31 @@ def live_sid(pid, proc: str = "/proc") -> str:
     return ""
 
 
+def sessions(path: str, home: Path | None = None) -> list[tuple[str, float]]:
+    """Все разговоры папки с журналом (без помощников и прерванных): [(id, когда менялся)]."""
+    root, want = data_dir(home), os.path.realpath(path)
+    con = _open_ro(root / "conversation_summaries.db")
+    if con is None:
+        return []
+    try:
+        rows = con.execute("SELECT conversation_id, workspace_uris FROM conversation_summaries "
+                           "WHERE coalesce(parent_conversation_id, '') = '' AND coalesce(killed, 0) = 0").fetchall()
+    except sqlite3.Error:
+        return []
+    finally:
+        con.close()
+    out = []
+    for cid, raw in rows:
+        try:
+            uris = json.loads(raw or "[]")
+            mine = isinstance(uris, list) and any(_uri_path(u) == want for u in uris)
+            if mine:
+                out.append((str(cid), _transcript(root, str(cid)).stat().st_mtime))
+        except (ValueError, OSError):
+            continue
+    return out
+
+
 def belongs(path: str, home: Path | None, sid: str) -> bool:
     """Разговор ``sid`` — из папки ``path`` у этого человека (по ``workspace_uris`` в индексе ``agy``)."""
     sid, want = valid_sid(sid), (os.path.realpath(path) if path else "")

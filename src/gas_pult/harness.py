@@ -55,6 +55,10 @@ class Harness:
         """Журнал самого свежего разговора папки — только там, где это осознанный выбор, а не «журнал окна»."""
         return None
 
+    def sessions(self, path: str) -> list[tuple[str, float]]:
+        """Все разговоры папки: [(sid, когда менялся)] — для «Завершённых» проекта."""
+        return []
+
     def sid_of(self, f) -> str:
         """id разговора по его журналу."""
         return getattr(f, "sid", "") or f.stem
@@ -251,6 +255,10 @@ class Pi(Harness):
     def latest(self, path, home=None):
         return pi_journal.current(path, self.root)
 
+    def sessions(self, path):
+        files = pi_journal.project_dir(path, self.root).glob("*.jsonl")
+        return [(self.sid_of(f), f.stat().st_mtime) for f in files]
+
     def sid_of(self, f):
         return f.stem.split("_", 1)[-1]                       # <время>_<id>.jsonl
 
@@ -322,6 +330,9 @@ class _DbAgent(Harness):
 
     def latest(self, path, home=None):
         return self.store.ref(path)
+
+    def sessions(self, path):
+        return self.store.sessions(path)
 
     def started(self, path, since):
         return self.store.started(path, since)
@@ -474,6 +485,9 @@ class Codex(Harness):
     def latest(self, path, home=None):
         return codex_journal.current(path, self.base)
 
+    def sessions(self, path):
+        return codex_journal.sessions(path, self.base)
+
     def sid_of(self, f):
         return codex_journal.meta(f).get("id", "")
 
@@ -600,6 +614,9 @@ class Antigravity(Harness):
 
     def latest(self, path, home=None):
         return agy_journal.current(path, home or self.base)
+
+    def sessions(self, path):
+        return agy_journal.sessions(path, self.base)
 
     def sid_of(self, f):
         return agy_journal.conversation_id(f)

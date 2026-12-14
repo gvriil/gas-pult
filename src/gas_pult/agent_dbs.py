@@ -79,6 +79,18 @@ class OpenCodeDB:
             return ""
         return r[0] if r else ""
 
+    def sessions(self, path: str) -> list[tuple[str, float]]:
+        """Все сессии папки: [(id, когда менялась)]."""
+        if not self.db.is_file():
+            return []
+        try:
+            with _open(self.db) as c:
+                rows = c.execute("select id, time_updated from session where directory = ? and parent_id is null",
+                                 (str(path),)).fetchall()
+        except sqlite3.Error:
+            return []
+        return [(sid, (at or 0) / 1000) for sid, at in rows]
+
     def started(self, path: str, since: float) -> list[tuple[str, float]]:
         """Сессии папки, начатые не раньше ``since`` (секунды эпохи): [(id, когда)]."""
         if not self.db.is_file():
@@ -186,6 +198,18 @@ class HermesDB:
         except sqlite3.Error:
             return ""
         return r[0] if r else ""
+
+    def sessions(self, path: str) -> list[tuple[str, float]]:
+        """Все сессии папки: [(id, когда менялась)]."""
+        if not self.db.is_file():
+            return []
+        try:
+            with _open(self.db) as c:
+                rows = c.execute("select id, coalesce(last_activity_at, started_at) from sessions where cwd = ? and "
+                                 "parent_session_id is null", (str(path),)).fetchall()
+        except sqlite3.Error:
+            return []
+        return [(sid, float(at or 0)) for sid, at in rows]
 
     def started(self, path: str, since: float) -> list[tuple[str, float]]:
         """Сессии папки, начатые не раньше ``since`` (секунды эпохи): [(id, когда)]."""

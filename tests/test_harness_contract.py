@@ -210,3 +210,53 @@ def test_codex_card_answers_and_command():
         ("yes-proceed", {"n": "1"}), ("yes-always", {"n": "2"}), ("no", {"key": "Escape"})]
     skip = humanize.parse(screen(CODEX, "update"))["options"]
     assert [o["send"] for o in skip] == [{"n": "2"}]               # «обновить сейчас» из чата не предлагаем
+
+
+# ---------- 5. разговор виден в «Завершённых» проекта и открывается заново ----------
+@pytest.fixture
+def project(tmp_path, monkeypatch):
+    """Панель с одним проектом и одним разговором каждого не-Claude агента в его папке (журналы — подделки)."""
+    from gas_pult import webapp
+    from gas_pult.config import Config
+    monkeypatch.setenv("GAS_PULT_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("GAS_PULT_CONFIG_DIR", str(tmp_path / "cfg"))
+    folder = tmp_path / "shop"
+    folder.mkdir()
+    p = webapp.Panel(Config(token="1:T", owners=[1]))
+    said = [{"role": "user", "text": "проверь склад"}, {"role": "assistant", "text": "Готово"}]
+    for at, name in enumerate(harness.JOURNAL_ONLY, 1000):
+        h = harness.HARNESSES[name]
+        sid = f"{name}-chat-1"
+        monkeypatch.setattr(h, "sessions", lambda path, sid=sid, at=at: [(sid, at)] if path == str(folder) else [])
+        monkeypatch.setattr(h, "history", lambda *a, **kw: (said, False))
+    pr = {"id": "p1", "name": "shop", "path": str(folder), "paths": []}
+    monkeypatch.setattr(p, "project", lambda pid: pr)
+    monkeypatch.setattr(p, "project_data", lambda *a, **kw: {"sessions": {}, "projects": {"p1": pr}})
+    monkeypatch.setattr(p, "project_files", lambda *a, **kw: [])
+    monkeypatch.setattr(p.tmux, "windows", lambda: [])
+    monkeypatch.setattr(p, "keep_days", lambda: 30)
+    return p, folder
+
+
+def test_closed_agent_chats_are_listed_and_resume(project, monkeypatch):
+    p, folder = project
+    chats = p.project_chats("p1")["chats"]
+    assert {c["harness"] for c in chats} == set(harness.JOURNAL_ONLY)
+    assert all(c["title"] == "проверь склад" and c["msgs"] == 1 for c in chats)
+    assert [c["last"] for c in chats] == sorted((c["last"] for c in chats), reverse=True)
+    opened = []
+    monkeypatch.setattr(p, "open_in", lambda path, profile, person, uid, resume="", **kw:
+                        opened.append((path, profile, resume)) or {"id": "@9"})
+    for c in chats:
+        assert p.project_history("p1", c["sid"])["items"][0]["text"] == "проверь склад"
+        assert p.project_resume("p1", c["sid"])["id"] == "@9"
+    assert opened == [(str(folder), c["harness"], c["sid"]) for c in chats]
+
+
+def test_members_and_focus_links_do_not_see_them(project):
+    p, _ = project
+    assert p.project_chats("p1", person=5)["chats"] == []
+    assert p.project_chats("p1", only=["codex-chat-1"])["chats"] == []
+    for kw in ({"person": 5}, {"member_only": True}):
+        with pytest.raises(LookupError):
+            p.project_history("p1", "codex-chat-1", **kw)

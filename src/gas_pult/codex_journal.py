@@ -76,6 +76,20 @@ def current(path: str, base: Path | None = None, sid: str = "") -> Path | None:
     return None
 
 
+def sessions(path: str, base: Path | None = None) -> list[tuple[str, float]]:
+    """Все разговоры папки (без помощников): [(id, когда менялся)]."""
+    want, out = os.path.realpath(path), []
+    try:
+        files = list((base or root()).glob("*/*/*/rollout-*.jsonl"))
+    except OSError:
+        return []
+    for f in files:
+        m = meta(f)
+        if m.get("id") and not m.get("sub") and m.get("cwd") and os.path.realpath(m["cwd"]) == want:
+            out.append((m["id"], _mtime(f)))
+    return out
+
+
 def _rows(f: Path):
     try:
         with f.open(encoding="utf-8") as fh:
