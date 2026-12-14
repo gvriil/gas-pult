@@ -848,9 +848,10 @@ function demoApi(path, body) {
   }
   if (key === "/api/send") {                         // демо: вставка ~0,7 с, потом фазы строки статуса и ответ (&act=stuck — реакции нет)
     const now = new Date().toLocaleString("sv-SE").slice(0, 16), n = demoApi.h.length + 20, stuck = params.get("act") === "stuck" || params.get("act") === "unsent";
-    demoApi.run = { w: body.w, t: Date.now() + 700, stuck, unsent: params.get("act") === "unsent" };
-    setTimeout(() => demoApi.h.push({ i: n, role: "user", text: body.text, ts: now }), stuck ? 1e9 : 2200);
-    if (!stuck) setTimeout(() => demoApi.h.push({ i: n + 1, role: "assistant", ts: now, text: SIM.on ? simpleDemoText().answer : "Это **демо-ответ**. В настоящей панели здесь будет ответ Claude из вашей сессии — с таблицами, кодом и озвучкой." }), 10700);
+    demoApi.run = { w: body.w, t: Date.now() + 700, stuck: stuck || params.get("act") === "lost", unsent: params.get("act") === "unsent" };
+    const lost = params.get("act") === "lost";       // &act=lost — агент «проглотил» вставку: сервер скажет «не дошло»
+    setTimeout(() => demoApi.h.push({ i: n, role: "user", text: body.text, ts: now }), stuck || lost ? 1e9 : 2200);
+    if (!stuck && !lost) setTimeout(() => demoApi.h.push({ i: n + 1, role: "assistant", ts: now, text: SIM.on ? simpleDemoText().answer : "Это **демо-ответ**. В настоящей панели здесь будет ответ Claude из вашей сессии — с таблицами, кодом и озвучкой." }), 10700);
     return new Promise((ok) => setTimeout(() => ok({ ok: true }), 700));
   }
   if (key === "/api/resend") {                       // демо (&act=unsent): «Отправить» — текст ушёл
@@ -866,7 +867,8 @@ function demoApi(path, body) {
         : [[0, "delivered", "Доставлено в чат"], [1.5, "started", "Взял в работу"], [3, "working", "Читает файл index.html", { tool: "Read", spinner: "Reading… · 1s" }],
            [6, "working", "Выполняет команду: npm test", { tool: "Bash", spinner: "Running… · 2s" }], [10, "done", "Готово"]];
       const [s0, phase, text, extra] = P.filter((x) => x[0] <= t).at(-1);
-      return Promise.resolve({ ...base, phase, text, since: at + s0, ...(extra || {}) });
+      const ids = params.get("act") === "lost" && t > 2 ? (new URLSearchParams(path.split("?")[1]).get("ids") || "").split(",").filter(Boolean) : [];
+      return Promise.resolve({ ...base, phase, text, since: at + s0, ...(extra || {}), ...(ids.length ? { outbox: Object.fromEntries(ids.map((id) => [id, { status: "unconfirmed", error: "" }])) } : {}) });
     }
     const t0 = demoApi.t0 ||= now;
     const A = { "@1": { phase: "working", text: "Выполняет команду: npm run test:rooms", tool: "Bash", since: t0 - 42, spinner: "Running…" },

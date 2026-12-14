@@ -152,3 +152,21 @@ def test_session_card_and_mark_from_screen(panel):
     assert "zai" in panel.t["state"]["no_balance"]
     assert panel.money_of({"id": "@4", "profile": "claude"}, [ZAI]) == {}   # подписка Claude — свои сообщения
     assert panel.money_of({"id": "@5", "profile": "deepseek"}, [LIMIT]) == {}
+
+
+def test_switch_during_answer_continues_and_keeps_draft(panel, monkeypatch, tmp_path):
+    """Жучок 2026-12-14-115920-e040c8: смена модели во время ответа обрывала ход, и чат замолкал."""
+    said = []
+    monkeypatch.setattr(panel, "close", lambda w: "закрыто")
+    monkeypatch.setattr(panel, "busy_sid", lambda *a: None)
+    monkeypatch.setattr(panel, "_deliver_handoff", lambda wid, text, src="": said.append((wid, text, src)))
+    monkeypatch.setattr(panel.tmux, "screen", lambda wid, n=25: ["✻ Thinking… (esc to interrupt)", "❯ "])
+    monkeypatch.setattr(panel.tmux, "draft", lambda wid, dim=False: "не отправлено")
+    w = {"id": "@1", "name": "p", "path": str(tmp_path), "mark": "claude", "profile": "claude", "sid": "",
+         "harness": "claude"}
+    out = panel.model(w, "haiku")
+    assert out["continued"] is True and out["draft"] == "не отправлено"
+    assert said == [(out["id"], panel.CONTINUE_TURN, "switch")]
+    monkeypatch.setattr(panel.tmux, "screen", lambda wid, n=25: ["● Готово.", "❯ "])
+    said.clear()
+    assert "continued" not in panel.model(w, "haiku") and said == []       # ответ закончен — ничего не шлём

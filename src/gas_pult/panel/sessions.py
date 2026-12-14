@@ -321,6 +321,8 @@ class SessionsPart:
             try:
                 state = outbox.watch(self.cfg.data, mid, text, look, baseline)
                 self.events.event(state, mid, w=wid)
+                if state == "unconfirmed" and (sends := getattr(self.pult, "sends", None)):
+                    sends.failed(wid)                   # строка статуса не должна говорить «Доставлено»
             except Exception as e:                      # фоновая проверка не должна ронять панель
                 print("outbox watch:", e, flush=True)
         threading.Thread(target=run, daemon=True).start()
@@ -928,25 +930,54 @@ class SessionsPart:
             out, n = f"{name}-{n}", n + 1
         return out
 
-    def _deliver_handoff(self, wid: str, text: str):
-        """Доставляет вводный промпт переноса контекста в новое окно агента, когда оно поднимется."""
+    def _deliver_handoff(self, wid: str, text: str, src: str = "handoff"):
+        """Текст в только что открытое окно: ждём программу, затем ``to_claude`` — он ждёт поле ввода (а не любой
+        значок «>» на стартовом экране)."""
         def run():
-            for _ in range(30):
-                time.sleep(0.5)
-                try:
-                    if not self.tmux.window(wid):
-                        return
-                    lines = self.tmux.screen(wid, 30)
-                except (OSError, RuntimeError, subprocess.SubprocessError):
-                    continue
-                scr = "\n".join(lines)
-                if not scr.strip() or BUSY.search(scr) or DIALOG.search(scr):
-                    continue
-                if any(tok in scr for tok in ("❯", ">", "›", "? for shortcuts")):
-                    with contextlib.suppress(OSError, RuntimeError, subprocess.SubprocessError):
-                        self.tmux.paste(wid, text)
+            for _ in range(60):
+                w = self.tmux.window(wid)
+                if not w:
                     return
+                if w.get("harness"):
+                    break
+                time.sleep(0.5)
+            try:
+                with self.pult.via(src):
+                    self.pult.to_claude(w, text)
+            except Exception as e:                      # окно занято, остановлено — в журнал, человек видит чат
+                self.events.event("send_error", "", w=wid, err=f"{src}: {type(e).__name__}")
+                print(f"{src} {wid}: {e}", flush=True)
         threading.Thread(target=run, daemon=True).start()
+
+    # ---------- перезапуск окна не обрывает разговор молча (жучок 2026-12-14-115920-e040c8) ----------
+    CONTINUE_TURN = ("Пульт перезапустил окно (сменили модель или поставщика), и твой ответ прервался. Закончи ответ "
+                     "на моё последнее сообщение.")
+
+    def turn_running(self, w: dict) -> bool:
+        """Идёт ход прямо сейчас — перезапуск его оборвёт."""
+        if w.get("sleep") or w.get("stopped"):
+            return False
+        try:
+            if BUSY.search("\n".join(self.tmux.screen(w["id"], 15))):
+                return True
+            h = harness.of(w)
+            if h.name not in harness.JOURNAL_ONLY:
+                return False
+            home = self.pult.home_of(w) if getattr(h, "PER_USER", False) else None
+            return h.status(h.journal(w["path"], home=home, sid=w.get("sid") or "")).get("phase") in (
+                "started", "thinking", "working")
+        except (OSError, RuntimeError, ValueError, LookupError, AttributeError, subprocess.SubprocessError):
+            return False
+
+    def unsent_draft(self, w: dict) -> str:
+        """Набранное в поле терминала и не отправленное — перезапуск его сотрёт, вернём в поле панели."""
+        try:
+            h = harness.of(w)
+            if h.name == harness.DEFAULT:
+                return self.tmux.draft(w["id"])
+            return h.input_box(self.tmux.screen(w["id"], 40)) or ""
+        except (OSError, RuntimeError, ValueError, LookupError, AttributeError, subprocess.SubprocessError):
+            return ""
 
     def _handoff_cross(self, w: dict, profile: str, *, keep: bool = True, uid=None, model: str | None = None,
                        effort: str | None = None, path: str = "", wname: str = "", closed=None) -> dict:
@@ -1062,6 +1093,7 @@ class SessionsPart:
             if name == "antigravity" and effort and effort != "auto":
                 kw["effort"] = effort
             cmd = h.launch(sid, resume=keep, path=w["path"], **kw)
+            interrupted, draft = keep and self.turn_running(w), self.unsent_draft(w)
             if (result := self.close(w)) != "закрыто":
                 raise ValueError(result)
             wid = self.tmux.new_window(w["name"], w["path"], cmd, mark=name, by=str(w.get("by") or ""), sid=sid)
@@ -1073,7 +1105,9 @@ class SessionsPart:
             self.focus.move(w["id"], wid)
             if routes := getattr(self.pult, "routes", None):
                 routes.moved(w["id"], wid)
-            return {"id": wid}
+            if interrupted:
+                self._deliver_handoff(wid, self.CONTINUE_TURN, "switch")
+            return {"id": wid, **({"continued": True} if interrupted else {}), **({"draft": draft} if draft else {})}
         if profile in harness.JOURNAL_ONLY:            # Claude Code → Codex / Antigravity / Pi / OpenCode / Hermes
             return self._handoff_cross(w, profile, keep=keep, uid=uid, model=model, effort=effort,
                                        path=path, wname=wname, closed=closed)
@@ -1111,6 +1145,7 @@ class SessionsPart:
             chatmcp.put(self.CHAT_MCP, sid, off)
             cmd += chatmcp.flags(off)
             cmd += f" --session-id {sid}"
+        interrupted, draft = keep and self.turn_running(w), self.unsent_draft(w)
         result = self.close(w)
         if result != "закрыто":
             raise ValueError(result)
@@ -1144,7 +1179,10 @@ class SessionsPart:
         if st.get("active") == w["id"]:                 # активная в боте — та же сессия, но чужую не делаем активной
             upd["active"] = wid
         self.pult.set_state(**upd)
-        return {"id": wid, **({"model": model} if model else {}), **({"failed": failed} if failed else {})}
+        if interrupted:
+            self._deliver_handoff(wid, self.CONTINUE_TURN, "switch")
+        return {"id": wid, **({"model": model} if model else {}), **({"failed": failed} if failed else {}),
+                **({"continued": True} if interrupted else {}), **({"draft": draft} if draft else {})}
 
     def close(self, w: dict) -> str:
         return self.close_ex(w)["result"]

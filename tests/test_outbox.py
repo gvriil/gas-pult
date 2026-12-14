@@ -117,3 +117,26 @@ def test_sends_survive_broken_database(server, monkeypatch):  # noqa: F811
     monkeypatch.setattr(panel, "confirm_delivery", lambda *a: None)
     code, d, _ = call(base, "/api/send", {"w": "@1", "text": "привет", "id": "m-2"}, panel.auth.issue(1))
     assert code == 200 and d["ok"]
+
+
+def test_unconfirmed_clears_delivered_status(monkeypatch, tmp_path):
+    """Агент «проглотил» вставку: в разговоре сообщения нет → ``unconfirmed``, «Доставлено» в статусе снимается."""
+    from gas_pult import activity, webapp
+    from gas_pult.config import Config
+    monkeypatch.setenv("GAS_PULT_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("GAS_PULT_CONFIG_DIR", str(tmp_path / "cfg"))
+    p = webapp.Panel(Config(token="1:T", owners=[1]))
+    w = {"id": "@7", "path": "/tmp", "sid": "", "harness": "pi"}
+    p.pult.sends = sends = activity.Sends()
+    sends.sent("@7", "привет")
+    monkeypatch.setattr(p.tmux, "window", lambda wid: w)
+    monkeypatch.setattr(p, "delivery_items", lambda cur: ([], ""))
+    monkeypatch.setattr(p, "agent_busy", lambda cur: False)
+    monkeypatch.setattr(outbox, "CHECK", (0.0,))
+    threads = []
+    monkeypatch.setattr("threading.Thread.start", lambda self: threads.append(self))
+    outbox.accept(tmp_path, "m-u", "привет", wid="@7")
+    p.confirm_delivery(w, "m-u", "привет", 0)
+    assert outbox.get(tmp_path, "m-u")["status"] == "pasted" and len(threads) == 1
+    threads[0].run()
+    assert outbox.get(tmp_path, "m-u")["status"] == "unconfirmed" and sends.get("@7") is None
