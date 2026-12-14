@@ -46,6 +46,9 @@ def run(base: str):
             g = dict(zip(titles, groups, strict=True))
             assert g["Выбрать цену пилота для клиента"] == "urgent", f"{where}: ждёт вас — в «Срочно» {g}"
             assert g["Позвонить бухгалтеру про акт сверки"] == "urgent", f"{where}: срок прошёл — срочно {g}"
+            rem = pg.locator(".sheet .tsk-c", has_text="Уточнить у Саши смету по летней террасе")   # напоминание
+            assert rem.locator(".tsk-m").inner_text().endswith("10:00 · личное"), f"{where}: нет времени напоминания"
+            assert rem.locator(".tsk-n").count() == 0, f"{where}: «напомнить …» — не второй строкой"
             assert g["Написать Ивану про доступ"] == "today", f"{where}: в работе — «Сегодня» {g}"
             assert "Проверить PR с задачами" not in titles, f"{where}: «Сделано» свёрнуто по умолчанию"
             assert pg.locator(".sheet .tsk-g[data-fold=done]").count() == 1
@@ -59,7 +62,7 @@ def run(base: str):
             pg.locator(".sheet button").nth(card.index("Выполнить")).click()
             pg.wait_for_selector(".sheet h3:has-text('Команда выполнена')")
             pg.locator(".sheet button", has_text="Отметить задачу выполненной").click()
-            pg.wait_for_function("() => tasksInfo.open === 3")
+            pg.wait_for_function("() => tasksInfo.open === 4")      # 5 открытых в демо, одна выполнена
             # владелец 19.11: после действия — снова список задач на том же месте, «Отменить» 5 с (выполненная ушла
             # в свёрнутое «Сделано» — подсвечивать нечего; изменённая открытая — подсвечена, см. ниже)
             pg.wait_for_selector(".sheet[data-tasks] .tsk-c")

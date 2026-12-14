@@ -115,12 +115,17 @@ def prompt(sid: str, tasks: bool = False, lang: str = "ru") -> str:
 TITLE = "<кто или что> — <суть>, <сумма или срок>"     # название чата по смыслу (владелец 20.11)
 # «Добавь задачу …» из чата (владелец 21.11): задача — в списке владельца со ссылкой на этот чат
 TASK_HINT = ("Если попрошу «добавь задачу …» — поставь её командой gas-pult task add \"<что сделать>\" "
-             "(срок — --due ГГГГ-ММ-ДД, срочно — --urgent yes; чат подставится сам) и коротко подтверди.")
+             "(срок — --due ГГГГ-ММ-ДД, срочно — --urgent yes; чат подставится сам) и коротко подтверди. "
+             "«Напомни …» — та же команда с --remind-at \"ГГГГ-ММ-ДД ЧЧ:ММ\" (личное — ещё --scope personal); "
+             "неясно время или о ком речь — сначала спроси; людям ничего не пиши; точное время повтори из ответа "
+             "команды.")
 
 
 TASK_HINT_EN = ("If I say \"add a task …\", create it with the command gas-pult task add \"<what to do>\" "
                 "(deadline — --due YYYY-MM-DD, urgent — --urgent yes; the chat is linked automatically) and confirm "
-                "briefly.")
+                "briefly. \"Remind me …\" — the same command with --remind-at \"YYYY-MM-DD HH:MM\" (personal — also "
+                "--scope personal); if the time or the person is unclear, ask first; message nobody; repeat the exact "
+                "time from the command output.")
 YES_LINE = {"ru": "Письма, встречи, сообщения людям — только после моего ответа «Да / Нет / Позже».",
             "en": "Emails, meetings, messages to people — only after my answer \"Yes / No / Later\"."}
 
