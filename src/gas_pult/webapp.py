@@ -94,7 +94,7 @@ from gas_pult import (
     personas,
     pi_journal,  # noqa: F401 — webapp.* жив (panel/sessions.py)
     privacy,
-    projects,
+    projects,  # noqa: F401 — webapp.projects: общие хранилища в core.py, имя живо
     providers,
     qr,
     recparts,
@@ -110,18 +110,18 @@ from gas_pult import (
     space_mcp,  # noqa: F401 — webapp.* жив (routes/)
     space_projects,
     space_sessions,  # noqa: F401 — webapp.* жив (panel/spaces.py)
-    spaces,
+    spaces,  # noqa: F401 — webapp.spaces: используется в Core.for_panel, имя живо
     speech,  # noqa: F401 — webapp.speech: голос в panel/voice.py, имя живо
     spend,  # noqa: F401 — webapp.* жив (routes/model_keys.py, routes/integrations.py)
     starters,  # noqa: F401 — webapp.* жив (routes/sessions.py)
     steps,  # noqa: F401 — webapp.* жив (routes/sessions.py)
-    tasks,
+    tasks,  # noqa: F401 — webapp.tasks: общие хранилища в core.py, имя живо
     teammsg,
     tenants,
     terms,
     termwin,  # noqa: F401 — webapp.* жив (routes/)
     testers,  # noqa: F401 — webapp.* жив (panel/spaces.py)
-    tmux,  # noqa: F401 — webapp.* жив (panel/sessions.py)
+    tmux,
     transcripts,  # noqa: F401 — webapp.* жив (routes/sessions.py)
     usage,
     voice,  # noqa: F401 — webapp.voice (тесты подменяют voice.synth): голос в panel/voice.py
@@ -185,6 +185,7 @@ from gas_pult.billing import api as billing_api  # noqa: F401 — платежи
 from gas_pult.bot import BUSY, DIALOG, KEYS, PROMPTS, AwaitsChoice, Pult  # noqa: F401 — webapp.BUSY жив (panel/spaces.py)
 from gas_pult.commands import DANGER, FULL, SPACE_RUN, TAIL, execute, extract, in_space  # noqa: F401 — реэкспорт
 from gas_pult.config import Config
+from gas_pult.core import Core
 from gas_pult.desktop import (  # noqa: F401 — рабочий стол, ссылки сайтов, «Терминал» — в desktop.py; webapp.* живы
     CDP,
     DESK_COOKIE,
@@ -338,19 +339,27 @@ def sweep_temp(data: Path, now: float, age: float) -> list[Path]:
 class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, SpacesPart, PeoplePart, FocusPart):
     """Действия панели поверх того же tmux и state.json, что у бота (окна, активное, голос)."""
 
-    def __init__(self, cfg: Config):
-        self.cfg, self.pult = cfg, Pult(cfg)
-        # окна владельца и демо-пространств (spaces.py): запрос тестировщика ограничен его пространством (scope)
-        self.pult.tmux = spaces.Routed(self.pult.tmux)
-        self.tmux = self.pult.tmux
+    def __init__(self, cfg: Config, *, core: Core | None = None):
+        # окна владельца и демо-пространств (spaces.py): запрос тестировщика ограничен его пространством (scope);
+        # Routed передаётся в Core до создания Pult, чтобы и fallback.Switcher работал с тем же tmux
+        if core is not None:
+            if core.cfg.data != cfg.data:
+                raise ValueError("core.cfg.data не совпадает с cfg.data")
+            if type(core.tmux) is tmux.Tmux:
+                raise TypeError("Panel требует spaces.Routed: передайте Core.for_panel(cfg) или core с Routed tmux")
+            self.core = core
+        else:
+            self.core = Core.for_panel(cfg)
+        self.cfg, self.pult = cfg, Pult(cfg, core=self.core)
+        self.tmux = self.core.tmux
         self.auth = webauth.Auth(cfg.data / "web_sessions.json")
         self.tg_confirm = webauth.TgConfirm(self.auth)      # «✅ Подтвердить вход» в сообщении бота с кодом
         self.mcp = Mcp()
         self.openrouter = OpenRouter()
-        self.people = People(cfg.data / "people.json", cfg.owners)
+        self.people = self.core.people
         self.team = personas.Team(cfg.data / "team.json")      # потолок возможностей сотрудников (экран «Команда»)
-        self.logins = webauth.TgLogins(cfg.data / "tg_logins.json")
-        self.email = emailcode.Service(cfg.email, self.people, cfg.data / "email_codes.json")   # вход по почте
+        self.logins = self.core.logins
+        self.email = self.core.email                            # вход по почте
         self.push = webpush.Hub(cfg.data / "push")              # уведомления на телефон (Web Push)
         self.keys = passkeys.Passkeys(cfg.passkeys, self.people, cfg.data / "passkeys.json")    # Face ID / ключ
         self.oidc = oidc.Oidc({"google": cfg.google, "yandex": cfg.yandex}, self.people, cfg.data / "oidc.json",
@@ -369,12 +378,12 @@ class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, Spaces
         self.repeat = router.Repeat()
         self.start_q: list[dict] = []                    # новые сессии, ждущие памяти (mem_gate)
         self.lock_q, self.q_thread = threading.Lock(), None
-        self.events = chatlog.Log(cfg.data / "chat-events.jsonl")   # путь сообщения по id (GAS-31, отладка)
-        self.funnel = funnel.Funnel(cfg.data, cfg.events_keep_days)  # события продукта для воронки (funnel.py)
+        self.events = self.core.events                     # путь сообщения по id (GAS-31, отладка)
+        self.funnel = self.core.funnel                     # события продукта для воронки (funnel.py)
         self.wins: tuple[float, dict] = (0.0, {})                   # окна Claude для строки статуса (кэш 3 с)
         self.screens: dict[str, tuple[float, dict]] = {}             # окно → (когда, экран): не чаще раза в 2 с
-        self.journal = self.pult.journal                             # вкладка «Команды»: все команды всех сессий
-        self.login = self.pult.login                                 # вход в Claude Code (setup.py) — общий с ботом
+        self.journal = self.core.journal                             # вкладка «Команды»: все команды всех сессий
+        self.login = self.core.login                                 # вход в Claude Code (setup.py) — общий с ботом
         self._setup: tuple[float, dict] = (0, {})
         self.geo = country.GeoIP(cfg.data / "geoip")                 # страна по IP — локальная база db-ip lite
         self.ip_seen: dict[int, tuple[float, str]] = {}              # кого и когда сверяли по IP (только в памяти)
@@ -384,7 +393,7 @@ class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, Spaces
         self.q_misses = offers.Misses()                              # перебор кодов анкет — по IP
         self.ask_guard = apitokens.Guard()                           # «Попросить доступ» по фокус-ссылке — по IP
         self.ask_guard.LIMIT, self.ask_guard.WINDOW = 3, 600
-        self.offer_tg = offers.TgDemos(cfg.data / "offer_tg.json")   # «Попробовать в Telegram» — токены для бота
+        self.offer_tg = self.core.offer_tg                           # «Попробовать в Telegram» — токены для бота
         # дежурный помощник «? Подсказать» (helper.py): карта экранов, ответы без модели
         self.helper = helper.Helper(cfg.data)
         self.help_anon = helper.Rate(30, 600)                        # помощник на экране входа — по IP
@@ -395,9 +404,11 @@ class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, Spaces
         self.budget_told: dict[str, str] = {}                        # пространство → день, когда сказали владельцу
         self.budget_cache: dict[str, tuple[float, dict]] = {}       # пространство → (когда, запас)
         self.invite_misses = invites.Misses()                        # перебор кодов приглашений — по IP
-        self.focus = focus.Focus(cfg.data / "focus.json")            # фокус-ссылки: одна сессия на устройстве
-        self.people.virtual = self.focus.person      # ссылка на пространство — «тестировщик» на срок ссылки (GAS-38)
-        self.tasks = tasks.Tasks(cfg.data / "tasks.json")            # задачи владельца (#203)
+        self.focus = self.core.focus                                 # фокус-ссылки: одна сессия на устройстве
+        if self.people.virtual is None:
+            # если передан внешний Core без virtual_people=True — включаем виртуальных пользователей для панели
+            self.people.virtual = self.focus.person
+        self.tasks = self.core.tasks                                 # задачи владельца (#203)
         self.team_msgs = teammsg.TeamMsgs(cfg.data / teammsg.FILE)    # сообщения команды в чат (teammsg.py)
         self.bug_rate = teammsg.Rate(3, 60)                          # «Сообщить об ошибке»: 3 в минуту с устройства
         self.devices = bridge.Devices(cfg.data / "bridge_devices.json")   # мосты к браузеру пользователя
@@ -412,7 +423,7 @@ class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, Spaces
         self.api_log = apitokens.Log(cfg.data / "api-tokens-log.jsonl")     # журнал вызовов /api/v1
         self.api_guard = apitokens.Guard()                                  # подбор токена — 429
         self.uses = features.Uses(cfg.data / "features.json")        # какими функциями панели пользуются (отчёт)
-        self.projects = projects.Store(cfg.data / projects.FILE, self.pult.home)   # «Проекты» (docs/PROJECTS.md)
+        self.projects = self.core.projects                           # «Проекты» (docs/PROJECTS.md)
         self._proj: tuple[float, dict] = (0.0, {})                  # (когда сверяли с папками, данные) — раз в 30 с
         self._trash_at = 0.0                                          # когда фоновый цикл чистил корзину чатов
         self._temp_at = 0.0                                           # когда фоновый цикл убирал остатки озвучки
