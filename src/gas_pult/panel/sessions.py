@@ -190,19 +190,22 @@ class SessionsPart:
     def follow_sid(self, w: dict, wins: list[dict], home) -> str:
         """Метка окна ``@gas_pult_sid`` с поправкой на ``/clear`` (новый журнал — новый id): окно — единственное в
         папке, появился более новый ничей журнал — метка переезжает на него (``transcripts.follow``). Для других
-        исполнителей (Antigravity, Codex, Pi, OpenCode, Hermes) — id из метки окна или из журнала папки."""
+        исполнителей (Antigravity, Codex, Pi, OpenCode, Hermes) — id самого процесса или метка окна; без них —
+        ``harness.bind`` (чужой разговор папки не берём: дубли чатов, жучок 2026-12-14-211623-c1343c)."""
         h = harness.of(w)
         if h.name in harness.JOURNAL_ONLY:
             sid = str(w.get("sid") or "").strip()
-            if not sid:
-                ahome = home if getattr(h, "PER_USER", False) else None
-                f = h.journal(w["path"], home=ahome, sid="")
-                if f:
-                    sid = agy_journal.conversation_id(f) if h.name == "antigravity" else f.stem
-                    if sid and not w.get("space"):
-                        with contextlib.suppress(OSError, LookupError, AttributeError):
-                            self.tmux.set_sid(w["id"], sid)
-                        w["sid"] = sid
+            if sid:                                         # метка — вслед за процессом (и лечит чужую метку)
+                stale = w.get("live") and w.get("tag") != sid
+            else:
+                deliv = getattr(self.pult, "deliv", None)
+                sid = harness.bind(w, wins, deliv.recent if deliv else None)
+                stale = bool(sid)
+            if stale and not w.get("space"):
+                with contextlib.suppress(OSError, LookupError, AttributeError):
+                    self.tmux.set_sid(w["id"], sid)
+                w["tag"] = sid
+            w["sid"] = sid
             return sid
         sid = transcripts.valid_sid(w.get("sid"))
         if not sid:
@@ -784,6 +787,7 @@ class SessionsPart:
             if uid is not None:
                 self.check(w["mark"], uid)
             h = harness.HARNESSES[w["mark"]]
+            self.busy_sid(w.get("sid"), wid)                 # тот же разговор уже идёт рядом
             cmd = h.launch(w.get("sid") or "", resume=True, path=w["path"], **self.agent_kw(h, w=w))
             self.tmux.respawn(wid, w["path"], cmd, mark=w["mark"])
             return {"id": wid}

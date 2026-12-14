@@ -20,7 +20,16 @@ import shlex
 import shutil
 from pathlib import Path
 
-from gas_pult import agent_dbs, agent_memory, agy_journal, codex_journal, guest_agents, pi_journal, transcripts
+from gas_pult import (
+    agent_dbs,
+    agent_memory,
+    agy_journal,
+    codex_journal,
+    deliveries,
+    guest_agents,
+    pi_journal,
+    transcripts,
+)
 
 
 class Harness:
@@ -36,7 +45,26 @@ class Harness:
         return ""
 
     def journal(self, path: str, home: Path | None = None, sid: str = "") -> Path | None:
+        """Журнал разговора ``sid``. Без ``sid`` у агентов, кроме Claude Code, — None: у нового окна разговора ещё нет,
+        а «самый свежий в папке» — чужой чат (дубли чатов, жучок 2026-12-14-211623-c1343c)."""
         return None
+
+    def latest(self, path: str, home: Path | None = None):
+        """Журнал самого свежего разговора папки — только там, где это осознанный выбор, а не «журнал окна»."""
+        return None
+
+    def sid_of(self, f) -> str:
+        """id разговора по его журналу."""
+        return getattr(f, "sid", "") or f.stem
+
+    def started(self, path: str, since: float) -> list[tuple[str, float]]:
+        """Разговоры папки, начатые не раньше ``since``: [(sid, когда)] — для ``bind`` там, где процесс свой разговор
+        не называет (OpenCode, Hermes)."""
+        return []
+
+    def first_user(self, path: str, sid: str) -> str:
+        """Первое сообщение человека в разговоре — по нему ``bind`` узнаёт, чьё это окно."""
+        return next((m["text"] for m in self.history(path, 10**6, sid=sid)[0] if m.get("role") == "user"), "")
 
     def history(self, path: str, limit: int = 30, before: int | None = None, home: Path | None = None,
                 sid: str = "", file: Path | None = None) -> tuple[list[dict], bool]:
@@ -180,7 +208,15 @@ class Pi(Harness):
         return pi_journal.session_arg(argv)
 
     def journal(self, path, home=None, sid=""):
+        if not pi_journal.valid_sid(sid):
+            return None
         return pi_journal.current(path, self.root, sid)        # ``home`` — папка Claude Code, у Pi своя
+
+    def latest(self, path, home=None):
+        return pi_journal.current(path, self.root)
+
+    def sid_of(self, f):
+        return f.stem.split("_", 1)[-1]                       # <время>_<id>.jsonl
 
     def history(self, path, limit=30, before=None, home=None, sid="", file=None):
         return pi_journal.history(file or self.journal(path, home, sid), limit, before)
@@ -221,13 +257,13 @@ class Pi(Harness):
 
     def resume_args(self, sid):
         sid = pi_journal.valid_sid(sid)
-        return f" --session-id {sid}" if sid else " --continue"
+        return f" --session-id {sid}" if sid else ""          # без id не «--continue»: это был бы чужой разговор
 
 
 class _DbAgent(Harness):
     """Агент с журналом в SQLite (OpenCode, Hermes): id сессии программа создаёт сама — журнал окна — сессия с этим
-    id или самая свежая сессия папки окна. Модель и ключи — из настроек самой программы (``~/.config/opencode``,
-    ``~/.hermes``), пульт их не меняет."""
+    id; id окну даёт ``bind`` (разговор, начатый после запуска окна и не занятый другим). Модель и ключи — из настроек
+    самой программы (``~/.config/opencode``, ``~/.hermes``), пульт их не меняет."""
 
     BIN = ""
     store: agent_dbs.OpenCodeDB | agent_dbs.HermesDB
@@ -243,7 +279,13 @@ class _DbAgent(Harness):
         return any(os.path.basename(a) == self.BIN for a in argv[:2])
 
     def journal(self, path, home=None, sid=""):
-        return self.store.ref(path, sid)
+        return self.store.ref(path, sid) if agent_dbs.valid_sid(sid) else None
+
+    def latest(self, path, home=None):
+        return self.store.ref(path)
+
+    def started(self, path, since):
+        return self.store.started(path, since)
 
     def _rows(self, path, sid="", ref=None):
         ref = ref or self.journal(path, sid=sid)
@@ -301,7 +343,7 @@ class _DbAgent(Harness):
 
 
 class OpenCode(_DbAgent):
-    """OpenCode: ``opencode`` в папке окна; «Продолжить» — ``-s <id>`` или последняя сессия папки (``-c``)."""
+    """OpenCode: ``opencode`` в папке окна; «Продолжить» — ``-s <id>`` (нет id — новый разговор)."""
     name, title, BIN = "opencode", "OpenCode", "opencode"
     COUNTRY_AS = "openrouter"
 
@@ -318,12 +360,12 @@ class OpenCode(_DbAgent):
 
     def resume_args(self, sid):
         sid = agent_dbs.valid_sid(sid)
-        return f" -s {shlex.quote(sid)}" if sid else " -c"
+        return f" -s {shlex.quote(sid)}" if sid else ""
 
 
 class Hermes(_DbAgent):
     """Hermes: ``hermes`` в папке окна (постоянный дом ``~/.hermes``: правила, скиллы, MCP — штаб, mcp-install.sh);
-    «Продолжить» — ``--resume <id>`` или последняя сессия папки (``-c``)."""
+    «Продолжить» — ``--resume <id>`` (нет id — новый разговор)."""
     name, title, BIN = "hermes", "Hermes", "hermes"
     COUNTRY_AS = "openrouter"
 
@@ -335,15 +377,14 @@ class Hermes(_DbAgent):
 
     def resume_args(self, sid):
         sid = agent_dbs.valid_sid(sid)
-        return f" --resume {shlex.quote(sid)}" if sid else " -c"
+        return f" --resume {shlex.quote(sid)}" if sid else ""
 
 
 class Codex(Harness):
     """Codex (OpenAI, codex-cli; владелец 30.11 — участник работы пульта): ``codex`` в папке окна, вход — по подписке
     ChatGPT самого владельца (пульт файл входа не читает). Журнал — ``~/.codex/sessions/…/rollout-*.jsonl``
-    (``codex_journal``); id сессии программа создаёт сама — журнал окна: открытый процессом (``live_sid``), по метке
-    окна, иначе самый свежий в папке окна.
-    «Продолжить» — ``codex resume <id>`` (или ``--last``). Только владельцу: подписка личная (``OWNER_ONLY``)."""
+    (``codex_journal``); id сессии программа создаёт сама — журнал окна: открытый процессом (``live_sid``) или по метке
+    окна. «Продолжить» — ``codex resume <id>``. Только владельцу: подписка личная (``OWNER_ONLY``)."""
 
     name, title, BIN = "codex", "Codex", "codex"
     COUNTRY_AS = "openai"
@@ -363,7 +404,13 @@ class Codex(Harness):
         return any(os.path.basename(a) == self.BIN for a in argv[:2])
 
     def journal(self, path, home=None, sid=""):
-        return codex_journal.current(path, self.base, sid)
+        return codex_journal.current(path, self.base, sid) if codex_journal.valid_sid(sid) else None
+
+    def latest(self, path, home=None):
+        return codex_journal.current(path, self.base)
+
+    def sid_of(self, f):
+        return codex_journal.meta(f).get("id", "")
 
     def history(self, path, limit=30, before=None, home=None, sid="", file=None):
         return codex_journal.history(file or self.journal(path, home, sid), limit, before)
@@ -427,7 +474,7 @@ class Codex(Harness):
 
     def resume_args(self, sid):
         sid = codex_journal.valid_sid(sid)
-        return f" resume {sid}" if sid else " resume --last"
+        return f" resume {sid}" if sid else ""                # без id не «--last»: это был бы чужой разговор
 
 
 class Antigravity(Harness):
@@ -437,8 +484,8 @@ class Antigravity(Harness):
     (PUBLIC): MCP Диска, почты и календаря не переносятся (``agy_journal.mcp_plan``); исключение — переключатель
     владельца «полный доступ» (``agy_full``, только его окна). Журнал —
     ``conversation_summaries.db`` + ``brain/<id>/.system_generated/logs/transcript.jsonl``. «Продолжить» — ``agy
-    --conversation <id>``; id берём из метки окна или из журнала папки (``--continue`` не годится: возьмёт последний
-    разговор вообще, а не папки окна).
+    --conversation <id>``; id — у самого процесса (``live_sid``) или из метки окна (``--continue`` не годится: возьмёт
+    последний разговор вообще, а не этого окна).
     Людям по фокус-ссылке не даём (``NO_GUEST``): у них нет своего входа, окно пошло бы под аккаунтом владельца."""
 
     name, title, BIN = "antigravity", agy_journal.TITLE, "agy"
@@ -457,7 +504,13 @@ class Antigravity(Harness):
         return any(os.path.basename(a) == self.BIN for a in argv[:2])
 
     def journal(self, path, home=None, sid=""):
-        return agy_journal.current(path, home or self.base, sid)
+        return agy_journal.current(path, home or self.base, sid) if agy_journal.valid_sid(sid) else None
+
+    def latest(self, path, home=None):
+        return agy_journal.current(path, home or self.base)
+
+    def sid_of(self, f):
+        return agy_journal.conversation_id(f)
 
     def history(self, path, limit=30, before=None, home=None, sid="", file=None):
         return agy_journal.history(file or self.journal(path, home, sid), limit, before)
@@ -494,19 +547,7 @@ class Antigravity(Harness):
         return agy_journal.answers_at(f) if f else []
 
     def live_sid(self, pid):
-        """Разговор процесса ``agy``: из аргументов ``--conversation <id>`` / ``--resume <id>`` (у нового окна
-        id создаёт сама программа — его видно только в журнале папки)."""
-        try:
-            argv = Path(f"/proc/{int(pid)}/cmdline").read_bytes().decode(errors="replace").split("\0")
-        except (OSError, ValueError):
-            return ""
-        for i, a in enumerate(argv):
-            if a in ("--conversation", "--resume", "-r") and i + 1 < len(argv):
-                return agy_journal.valid_sid(argv[i + 1])
-            for pref in ("--conversation=", "--resume="):
-                if a.startswith(pref):
-                    return agy_journal.valid_sid(a.split("=", 1)[1])
-        return ""
+        return agy_journal.live_sid(pid)                     # замок разговора, открытый процессом, иначе аргументы
 
     def launch(self, sid: str = "", resume: bool = False, path: str = "", home: Path | None = None,
                model: str = "", effort: str = "", mcp: bool = False, full: bool = False,
@@ -532,9 +573,7 @@ class Antigravity(Harness):
             cmd += f" --effort {e}"
         if path:
             cmd += f" --settings {shlex.quote(agy_journal.trust_settings(path))}"
-        if resume and not (sid := agy_journal.valid_sid(sid)):
-            sid = agy_journal.conversation_id(self.journal(path, home)) if path else ""
-        return cmd + (self.resume_args(sid) if resume else self.new_args(sid))
+        return cmd + (self.resume_args(sid) if resume else self.new_args(sid))   # без id — новый разговор
 
     def new_args(self, sid):
         return ""
@@ -549,6 +588,36 @@ HARNESSES: dict[str, Harness] = {
 }
 JOURNAL_ONLY = ("pi", "opencode", "hermes", "codex", "antigravity")  # статус и ответы — из журнала агента
 DEFAULT = "claude"
+
+
+BORN_SLACK = 2.0             # с: время запуска процесса из /proc известно с точностью до секунды
+
+
+def bind(w: dict, wins: list[dict], sends=None) -> str:
+    """id разговора для окна без метки, чей процесс разговор не называет (OpenCode, Hermes). Чужой не берём никогда:
+    только разговор папки, начатый после запуска окна (``born``) и не занятый другим окном. ``sends`` — недавние
+    доставки пульта (``deliveries.Log.recent``): первое сообщение разговора совпало с отправленным в окно — это оно.
+    Без совпадения, если рядом есть другое пустое окно, открытое раньше разговора, — не угадываем. Нет — ""."""
+    h = of(w)
+    born = float(w.get("born") or 0)
+    if not born or not w.get("path"):
+        return ""
+    taken = {str(x.get("sid") or "") for x in wins if x.get("id") != w.get("id")}
+    cands = sorted((c for c in h.started(w["path"], born - BORN_SLACK) if c[0] not in taken), key=lambda c: c[1])
+    if not cands:
+        return ""
+    real = os.path.realpath(w["path"])
+    rivals = [float(x.get("born") or 0) for x in wins if x.get("id") != w.get("id") and x.get("harness") == h.name
+              and not x.get("sid") and os.path.realpath(x.get("path") or "") == real]
+    heads = {r["head"]: r.get("w") for r in (sends() if sends else []) if r.get("head") and r.get("res")}
+    free = []
+    for sid, at in cands:
+        owner = heads.get(deliveries.head(h.first_user(w["path"], sid))) if heads else None
+        if owner == w.get("id"):
+            return sid
+        if owner is None:
+            free.append((sid, at))
+    return next((sid for sid, at in free if not any(r <= at + BORN_SLACK for r in rivals)), "")
 
 
 def is_agent(w: dict | None) -> bool:

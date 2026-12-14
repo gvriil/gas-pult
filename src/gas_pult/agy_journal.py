@@ -334,6 +334,64 @@ def current(path: str, home: Path | None = None, sid: str = "") -> Path | None:
     return None
 
 
+_PRESENCE = re.compile(r"^(.*)/presence/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.lock$")
+
+
+def _subagents(root: Path, ids: list[str]) -> set[str]:
+    """Какие из разговоров ``ids`` — помощники (есть родитель): это не разговор окна."""
+    con = _open_ro(root / "conversation_summaries.db")
+    if con is None:
+        return set()
+    try:
+        marks = ",".join("?" * len(ids))
+        rows = con.execute(f"SELECT conversation_id FROM conversation_summaries WHERE conversation_id IN ({marks}) "
+                           "AND coalesce(parent_conversation_id, '') <> ''", ids).fetchall()
+    except sqlite3.Error:
+        return set()
+    finally:
+        con.close()
+    return {str(r[0]) for r in rows}
+
+
+def live_sid(pid, proc: str = "/proc") -> str:
+    """Разговор работающего ``agy`` — по замку ``presence/<id>.lock``, который процесс держит открытым (проверено
+    14.12 на живых окнах): разговор заводится уже при запуске, до первого сообщения, и меняется вместе с ``/resume``.
+    Замка нет — из аргументов ``--conversation <id>``; нет и их — "" (чужой разговор папки не угадываем)."""
+    base = Path(proc) / str(pid)
+    found: dict[str, tuple[float, Path]] = {}
+    try:
+        for fd in (base / "fd").iterdir():
+            try:
+                target = os.readlink(fd)
+            except OSError:
+                continue
+            if m := _PRESENCE.match(target):
+                try:
+                    at = os.stat(target).st_mtime
+                except OSError:
+                    at = 0.0
+                found[m.group(2)] = (at, Path(m.group(1)))
+    except (OSError, ValueError):
+        pass
+    if len(found) > 1:
+        root = next(iter(found.values()))[1]
+        for sid in _subagents(root, list(found)):
+            found.pop(sid, None)
+    if found:
+        return max(found, key=lambda s: found[s][0])
+    try:
+        argv = (base / "cmdline").read_bytes().decode(errors="replace").split("\0")
+    except (OSError, ValueError):
+        return ""
+    for i, a in enumerate(argv):
+        if a in ("--conversation", "--resume", "-r") and i + 1 < len(argv):
+            return valid_sid(argv[i + 1])
+        for pref in ("--conversation=", "--resume="):
+            if a.startswith(pref):
+                return valid_sid(a.split("=", 1)[1])
+    return ""
+
+
 def belongs(path: str, home: Path | None, sid: str) -> bool:
     """Разговор ``sid`` — из папки ``path`` у этого человека (по ``workspace_uris`` в индексе ``agy``)."""
     sid, want = valid_sid(sid), (os.path.realpath(path) if path else "")

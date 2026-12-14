@@ -39,8 +39,11 @@ def test_extra_agent_sessions_collects_non_claude_journals(tmp_path, monkeypatch
     class FakeH:
         title = "Codex"
 
-        def journal(self, folder):
+        def latest(self, folder):
             return f if folder == str(tmp_path) else None
+
+        def sid_of(self, journal):
+            return journal.stem
 
         def preview(self, folder, sid=""):
             return "Разбор PR 3"

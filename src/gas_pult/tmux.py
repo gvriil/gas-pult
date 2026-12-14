@@ -235,6 +235,16 @@ def window_name(name: str) -> str:
     return name
 
 
+def proc_started(pid: int | str, proc: str = "/proc") -> float:
+    """Когда запущен процесс (секунды эпохи, точность — около секунды); не прочитать — 0."""
+    try:
+        ticks = int(Path(f"{proc}/{int(pid)}/stat").read_text().rsplit(")", 1)[1].split()[19])   # поле starttime
+        boot = next(int(x.split()[1]) for x in Path(f"{proc}/stat").read_text().splitlines() if x.startswith("btime "))
+    except (OSError, ValueError, IndexError, StopIteration):
+        return 0.0
+    return boot + ticks / os.sysconf("SC_CLK_TCK")
+
+
 def tty_procs(ttys: list[str]) -> dict[str, list[list[str]]]:
     """Процессы терминалов окон одним вызовом ``ps``: {``pts/3``: [[pid, *argv], …]}. Раньше ``ps`` запускался на каждое
     окно, а каждый ``ps`` читает все процессы машины: 13 окон — около секунды процессора на один список окон."""
@@ -346,11 +356,12 @@ class Tmux:
             w["harness"] = "claude" if claude else ""      # какой агент в окне (harness.py); "" — агента нет
             if not claude:                                  # другой агент (Pi, …): окно, его сессия и «работает»
                 from gas_pult import harness
-                other = next(((p, h) for p in procs_w if (h := harness.detect(p[1:])) and h.name != "claude"), None)
+                other = [(p, h) for p in procs_w if (h := harness.detect(p[1:])) and h.name != "claude"]
                 if other:
-                    (pid, *_), h = other
+                    (pid, *_), h = other[0]
                     w["harness"], w["cmd"] = h.name, h.name
-                    if sid := h.live_sid(pid):
+                    w["born"] = proc_started(pid)             # разговор окна — не раньше (harness.bind)
+                    if sid := next((s for p, x in other if x is h and (s := h.live_sid(p[0]))), ""):
                         w["tag"], w["sid"], w["live"] = w.get("sid", ""), sid, True
             w["profile"] = profile_of(claude[0]) if claude else ""   # у какого поставщика модели (models.py)
             w["channel"] = any("--channels" in p for p in claude)   # у окна свой Telegram — не дублируем

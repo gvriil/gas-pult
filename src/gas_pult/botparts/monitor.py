@@ -180,7 +180,8 @@ class MonitorPart:
                 ws = [w for w in self.tmux.windows() if harness.is_agent(w) and not w["channel"]]
                 by_path: dict[tuple, list[dict]] = {}   # окна в одной папке пишут в общий каталог транскриптов
                 for w in ws:                            # (у человека со своей папкой Claude — свой каталог)
-                    by_path.setdefault((w["path"], self.home_of(w)), []).append(w)
+                    if harness.of(w).name == "claude":  # журналы Claude — только окнам Claude, не Codex и не agy
+                        by_path.setdefault((w["path"], self.home_of(w)), []).append(w)
                 for (path, home), group in by_path.items():
                     # журнал окна со своей меткой (--session-id) — этому окну; остальные — окну без метки (старый
                     # способ: активному из них или первому), а если таких нет — активному или первому в папке
@@ -273,6 +274,11 @@ class MonitorPart:
         start = self.__dict__.setdefault("pi_start", time.time())   # ответы до запуска бота — старые, не пересылаем
         for w in ws:
             h = harness.of(w)
+            if not w.get("sid") and w.get("born"):          # OpenCode, Hermes: панель закрыта — привязываем сами
+                deliv = getattr(self, "deliv", None)
+                if sid := harness.bind(w, self.tmux.windows(), deliv.recent if deliv else None):
+                    self.tmux.set_sid(w["id"], sid)
+                    w["sid"] = sid
             f = h.journal(w["path"], home=self.home_of(w) if getattr(h, "PER_USER", False) else None,
                           sid=w.get("sid") or "")
             if not f:

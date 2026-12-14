@@ -536,7 +536,7 @@ def test_launch_resume_uses_conversation_never_continue(agy_bin, tmp_path):
     assert h.resume_args("не-id") == "" and h.resume_args(SID.upper()) == f" --conversation {SID}"
 
 
-def test_launch_resume_without_id_takes_folder_conversation_from_journal(agy_bin, tmp_path):
+def test_launch_resume_without_id_starts_new_not_folder_conversation(agy_bin, tmp_path):
     work = tmp_path / "proj"
     work.mkdir()
     root = tmp_path / "people" / "9" / "agy" / ".gemini" / "antigravity-cli"
@@ -544,10 +544,8 @@ def test_launch_resume_without_id_takes_folder_conversation_from_journal(agy_bin
     transcript(root, upto=1)
     member = tmp_path / "people" / "9" / "claude"
     cmd = harness.HARNESSES["antigravity"].launch("", resume=True, path=str(work), home=member)
-    assert cmd.endswith(f" --conversation {SID}")               # разговор этой папки, а не «последний вообще»
+    assert "--conversation" not in cmd and "--continue" not in cmd   # разговор папки — возможно, чужое окно
     assert f"env HOME={tmp_path / 'people' / '9' / 'agy'}" in cmd   # свой вход человека
-    empty = harness.HARNESSES["antigravity"].launch("", resume=True, path=str(tmp_path / "пусто"))
-    assert "--conversation" not in empty and "--continue" not in empty
 
 
 def test_launch_member_gets_own_home_and_mcp_only_on_request(agy_bin, tmp_path):
@@ -597,14 +595,16 @@ def test_adapter_reads_journal_by_folder(tmp_path):
     make_db(tmp_path, [(SID, "CASCADE_RUN_STATUS_IDLE", f'["file://{work}"]', "", 0, "2026-12-08 08:00:00")])
     f = transcript(tmp_path)
     h = harness.HARNESSES["antigravity"]
-    assert h.journal(str(work), tmp_path) == f
-    assert h.last_model(str(work), tmp_path) == "gemini-4-neon-high"
-    assert "all 3 unit tests now pass" in h.last_answer(str(work), tmp_path)
-    assert h.preview(str(work), tmp_path).startswith("Fixed")
+    assert h.journal(str(work), tmp_path) is None                  # окно без разговора — не «свежий в папке»
+    assert h.latest(str(work), tmp_path) == f and h.sid_of(f) == SID
+    assert h.journal(str(work), tmp_path, SID) == f
+    assert h.last_model(str(work), tmp_path, SID) == "gemini-4-neon-high"
+    assert "all 3 unit tests now pass" in h.last_answer(str(work), tmp_path, SID)
+    assert h.preview(str(work), tmp_path, SID).startswith("Fixed")
     assert h.usage(f) == {"provider": "google", "model": "gemini-4-neon-high", "used": None}
-    assert h.status(f)["phase"] == "done" and h.revision(str(work), tmp_path).startswith("9e55765e-")
-    assert h.history(str(work), home=tmp_path)[0][0]["role"] == "user"
-    assert h.revision(str(tmp_path / "нет"), tmp_path) == "" and h.status(None)["phase"] == "idle"
+    assert h.status(f)["phase"] == "done" and h.revision(str(work), tmp_path, SID).startswith("9e55765e-")
+    assert h.history(str(work), home=tmp_path, sid=SID)[0][0]["role"] == "user"
+    assert h.revision(str(work), tmp_path) == "" and h.status(None)["phase"] == "idle"
 
 
 # ---------- экран окна ----------
