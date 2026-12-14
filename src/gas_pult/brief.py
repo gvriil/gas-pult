@@ -351,6 +351,7 @@ def messenger_rows(since_ts: float, recent=None) -> tuple[list[dict], list[dict]
 def pult_tasks(items: list[dict], since_ts: float, today: str) -> tuple[list[dict], list[dict]]:
     from gas_pult import tasks
     src = lambda t: {"kind": "pult", "label": "Задачи пульта", "url": t.get("link")}   # noqa: E731
+    items = [t for t in items if t.get("scope") != "personal"]     # личное — не в рабочую сводку (reminders.py)
     done = [row(t["title"], src(t)) for t in items if t.get("status") == "done" and (t.get("done_at") or 0) >= since_ts]
     late = [row(t["title"], src(t), why=f"срок {t['due']} прошёл; дальше: {t.get('next') or '—'}", cat="deadline")
             for t in items if tasks.overdue(t, today)]

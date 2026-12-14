@@ -27,6 +27,7 @@ EVENTS = {
     "error": "Сбои и лимиты",
     "brief": "Брифинг и расписание",
     "people": "Люди и вход",
+    "remind": "Напоминания на время",
 }
 DEFAULT = {"push": True, "telegram": True}
 NO_EMAIL = {"answer"}
