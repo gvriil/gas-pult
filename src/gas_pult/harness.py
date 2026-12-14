@@ -168,7 +168,7 @@ class Pi(Harness):
     name = "pi"
     title = "Pi"
     # поле — между двумя чертами, под ним папка и строка «0.0%/1.0M (auto) (поставщик) модель» (проверено на 1.9)
-    BOX = re.compile(r"^─{20,}\n((?:(?!─{20})[^\n]*\n)*?)─{20,}\n(?:[^\n]*\n){0,2}?[^\n]*\d+(?:\.\d+)?%/", re.M)
+    BOX = re.compile(r"^─{20,}\n((?:(?!─{20})[^\n]*\n)*?)─{20,}\n(?:[^\n]*\n){0,2}?[^\n]*(?:\d|\?)%/", re.M)
 
     def input_box(self, lines):
         found = self.BOX.findall("\n".join(lines) + "\n")

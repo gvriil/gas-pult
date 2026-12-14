@@ -293,10 +293,12 @@ def test_send_to_pi_skips_claude_prompt_wait(monkeypatch):
     from gas_pult import bot
     p = bot.Pult.__new__(bot.Pult)
     shots = []
+    pi_screen = ["─" * 40, "─" * 40, "~/p", "0.0%/1.0M (auto)   (deepseek) deepseek-v4-pro"]
     p.tmux = type("T", (), {"window": lambda self, wid: {"id": wid, "harness": "pi", "cmd": "pi", "mark": "pi"},
-                            "screen": lambda self, wid, n=15: shots.append(wid) or ["Pi", "> "]})()
-    p.ready_for_text("@21")                                                # сразу, без ожидания «❯»
-    assert shots == []
+                            "screen": lambda self, wid, n=15: shots.append(wid) or pi_screen})()
+    p.ready_for_text("@21")                                                # поле Pi на экране — сразу, без «❯»
+    assert shots == ["@21"]
+    shots.clear()
     p.tmux = type("T", (), {"window": lambda self, wid: {"id": wid, "harness": "claude", "cmd": "claude"},
                             "screen": lambda self, wid, n=15: shots.append(wid) or ["❯ "]})()
     p.ready_for_text("@1")                                                 # Claude — как раньше, по экрану

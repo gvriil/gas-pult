@@ -1,0 +1,136 @@
+// Отправленное и набранное не пропадают из браузера (P0 14.12: пузырёк с расшифровкой стёрся сам через 120 с).
+// - Очередь отправки — в IndexedDB этого устройства: переживает обновление и закрытие вкладки. Из неё сообщение уходит
+//   только когда оно видно в переписке (или сервер подтвердил это по разговору агента) или человек нажал «Удалить».
+// - Не появилось — «Не дошло до агента»: «Отправить ещё раз», «В поле ввода», «Скопировать». По таймеру — никогда.
+// - Черновик поля ввода — у каждого чата свой, в localStorage.
+// Всё, что принадлежит ядру (pending, current, $, esc…), — общая область страницы.
+
+const DB = DEMO ? "gas-pult-outbox-demo" : "gas-pult-outbox", ST = "pending", PRE = DEMO ? "demo-draft:" : "draft:";
+const LATE = 90000;                                  // нет ни в переписке, ни на сервере, агент свободен — «не дошло»
+const FIELDS = ["id", "text", "w", "sid", "state", "err", "at", "born", "server"];
+let db = null, saved = new Map(), ready = false, shown = { key: "", value: "" }, plain = { key: "", value: "" };
+
+const open = () => db ||= new Promise((ok, no) => {
+  const r = indexedDB.open(DB, 1);
+  r.onupgradeneeded = () => r.result.createObjectStore(ST, { keyPath: "id" });
+  r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+});
+async function tx(mode, fn) {
+  const d = await open();
+  return new Promise((ok, no) => { const t = d.transaction(ST, mode), r = fn(t.objectStore(ST)); t.oncomplete = () => ok(r?.result); t.onerror = () => no(t.error); });
+}
+const slim = (p) => Object.fromEntries(FIELDS.filter((k) => p[k] !== undefined).map((k) => [k, p[k]]));
+
+// Записать очередь, как она сейчас: новое и изменённое — положить, ушедшее — убрать.
+export function persist() {
+  if (!ready) return;
+  const now = new Map();
+  for (const p of pending) {
+    if (!p.id) continue;
+    p.born ||= Date.now(); p.sid ||= sessions.find((s) => s.id === p.w)?.sid || "";
+    now.set(p.id, JSON.stringify(slim(p)));
+  }
+  const put = [...now].filter(([id, v]) => saved.get(id) !== v), gone = [...saved.keys()].filter((id) => !now.has(id));
+  if (!put.length && !gone.length) return;
+  saved = now;
+  tx("readwrite", (s) => { put.forEach(([, v]) => s.put(JSON.parse(v))); gone.forEach((id) => s.delete(id)); }).catch(() => {});
+}
+
+// Сообщение этого чата? Окно перезапустили (смена модели) — тот же разговор в новом окне, пузырёк переезжает с ним.
+export function mine(p) {
+  if (!p.w || p.w === current) return true;
+  if (!p.sid || p.sid !== cur()?.sid || sessions.some((s) => s.id === p.w)) return false;
+  p.w = current; return true;
+}
+
+const who = () => cur()?.model || ({ antigravity: "Antigravity", codex: "Codex", pi: "Pi", opencode: "OpenCode", hermes: "Hermes" }[cur()?.harness]) || profileOf(cur()?.profile)?.title || "Агент";
+const btn = (attr, id, label) => ` <button class="link" ${attr}="${esc(id)}">${label}</button>`;
+export function stateHtml(p) {
+  if (p.state === "sent" && !p.server && Date.now() - (p.at || 0) > LATE && cur()?.status !== "busy") p.state = "nodeliver";
+  const bad = /fail|lost|nodeliver/.test(p.state), again = btn("data-resend", p.id, "Отправить ещё раз"), drop = btn("data-unsend", p.id, "Удалить");
+  const text = {
+    sending: Date.now() - (p.born || Date.now()) > 5000 ? "жду, пока агент будет готов принять…" : "отправляется…",
+    waking: "чат просыпается — сообщение уйдёт через несколько секунд…",
+    wfail: "чат не проснулся — " + esc(p.err || "") + btn("data-resend", p.id, "Попробовать ещё") + drop,
+    unsure: "связь прервалась — проверяю, дошло ли…",
+    sent: cur()?.status === "busy" ? `доставлено · ${esc(who())} занят и прочитает по ходу работы` : "передано в " + esc(cur()?.name || "сессию"),
+    fail: "не отправлено — " + esc(p.err || "") + again,
+    lost: "нет связи — не знаю, дошло ли" + again,
+    nodeliver: "Не дошло до агента" + again,
+  }[p.state] || "";
+  const keep = bad && p.state !== "wfail" ? btn("data-toinput", p.id, "В поле ввода") + btn("data-pcopy", p.id, "Скопировать") + drop : "";
+  return `<div class="state ${p.state === "sent" ? "ok" : bad ? "bad" : "wait"}">${text}${keep}</div>`;
+}
+
+// Состояния своих сообщений с сервера (вместе с /api/activity) — по ним, а не по таймеру.
+export const ids = () => pending.filter((p) => p.id && ["sent", "nodeliver"].includes(p.state)).slice(-20).map((p) => p.id);
+export function apply(states) {
+  if (!states) return;
+  let changed = false;
+  for (const p of pending) {
+    const s = states[p.id];
+    if (!s || p.server === s.status) continue;
+    p.server = s.status; changed = true;
+    if (s.status === "unconfirmed" || s.status === "failed") { p.state = "nodeliver"; p.err = s.error || ""; }
+    else if (s.status === "confirmed") p.done = true;
+    else if (p.state === "nodeliver") p.state = "sent";
+  }
+  pending = pending.filter((p) => !p.done);
+  if (changed && tab === "chat" && view === "session") renderChat(false);
+  persist();
+}
+
+// ---------- черновик: у каждого чата свой ----------
+const key = () => DRAFT ? "new" : current ? cur()?.sid || current : "";
+const read = (k) => { try { return localStorage.getItem(PRE + k) || ""; } catch (e) { return ""; } };
+const write = (k, v) => { try { v.trim() ? localStorage.setItem(PRE + k, v) : localStorage.removeItem(PRE + k); } catch (e) {} };
+
+export function forget(k) { write(k, ""); if (shown.key === k) shown = { key: "", value: "" }; }
+function simpleSync() {                              // простой режим: свой черновик у каждой сессии
+  const el = $("sInput");
+  if (!SIM.w) return;
+  const k = "s:" + SIM.w;
+  if (k !== plain.key) {
+    const moved = plain.key && plain.value === el.value;
+    plain = { key: k, value: read(k) || (moved ? "" : el.value) };
+    if (el.value !== plain.value) { el.value = plain.value; sGrow(); }
+  } else if (el.value !== plain.value) write(k, plain.value = el.value);
+}
+export function draftSave() {
+  if (!ready || !shown.key) return;
+  const value = $("input").value;
+  if (value !== shown.value) write(shown.key, shown.value = value);
+}
+export function draftLoad() {                        // открыли другой чат — в поле его черновик
+  if (!ready) return;
+  const k = key();
+  if (k === shown.key) return;
+  const moved = shown.key && shown.value === $("input").value;
+  const value = read(k) || (moved ? "" : $("input").value);
+  shown = { key: k, value };
+  if ($("input").value !== value) { $("input").value = value; grow(); }
+}
+function tick() { if (key() !== shown.key) { draftSave(); draftLoad(); } else draftSave(); simpleSync(); }
+
+export async function init() {
+  let old = [];
+  try { old = await tx("readonly", (s) => s.getAll()) || []; } catch (e) { /* нет IndexedDB — очередь только в памяти */ }
+  old.sort((a, b) => (a.born || 0) - (b.born || 0));
+  for (const p of old) if (["sending", "waking", "unsure"].includes(p.state)) p.state = "lost";   // вкладку закрыли посреди отправки
+  saved = new Map(old.map((p) => [p.id, JSON.stringify(slim(p))]));
+  pending = [...old.filter((p) => !pending.some((x) => x.id === p.id)), ...pending];
+  ready = true; tick(); persist();
+  setInterval(() => { tick(); persist(); }, 700);
+  addEventListener("pagehide", () => { draftSave(); simpleSync(); persist(); });
+  $("input").addEventListener("input", () => { if (key() === shown.key) draftSave(); });
+  $("content").addEventListener("click", (e) => {
+    const t = e.target.closest("[data-toinput]"), c = e.target.closest("[data-pcopy]"), id = t?.dataset.toinput || c?.dataset.pcopy;
+    const p = id && pending.find((x) => x.id === id);
+    if (!p) return;
+    if (c) return navigator.clipboard?.writeText(p.text).then(() => toast("Скопировано"), () => toast("Не скопировалось — выделите текст сообщения"));
+    $("input").value = $("input").value.trim() ? $("input").value + "\n\n" + p.text : p.text;
+    pending = pending.filter((x) => x !== p); grow(); draftSave(); persist(); renderChat(false); $("input").focus();
+  });
+  if (old.length && view === "session" && tab === "chat") renderChat(false);
+  if (old.some((p) => p.state === "lost")) retryLost();          // тот же id — сервер не вставит дважды
+}

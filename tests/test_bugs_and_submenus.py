@@ -24,7 +24,8 @@ def test_rename_antigravity_chat_without_tmux_sid_tag(server, monkeypatch, tmp_p
     tr.write_text(json.dumps({"role": "user", "text": "привет agy"}) + "\n", encoding="utf-8")
 
     wins.wins.append({"id": "@82", "name": "agy-chat", "cmd": "agy", "mark": "antigravity", "harness": "antigravity",
-                      "path": str(shop), "by": "", "sid": "", "channel": False, "profile": "antigravity"})
+                      "path": str(shop), "by": "", "sid": conv_id, "tag": "", "live": True,   # разговор называет
+                      "channel": False, "profile": "antigravity"})                            # сам процесс agy
     saved_sids = []
     monkeypatch.setattr(wins, "set_sid", lambda wid, sid: saved_sids.append((wid, sid)), raising=False)
     monkeypatch.setattr(agy_journal, "current", lambda path, home=None, sid="": tr)
