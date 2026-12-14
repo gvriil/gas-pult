@@ -17,7 +17,7 @@ def test_core_keeps_status_line_and_adds_containers():
 
 
 def test_who_sees_it():
-    assert 'role !== "viewer"' in JS and 'store("stepLog") === "1"' in JS and "!focus" in JS
+    assert 'role !== "viewer"' in JS and 'store("stepLog") !== "0"' in JS and "!focus" in JS
     assert "/api/steps" not in access.FOCUS_GET                                  # фокус-ссылке шаги не отдаются
 
 

@@ -524,6 +524,55 @@ def parse(f: Path) -> tuple[list[dict], str]:
     return items, model
 
 
+def _plan(raw: str) -> list[dict]:
+    """``update_steps`` → [{title, status}]; формат не узнали — пусто."""
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        return []
+    out = []
+    for x in d if isinstance(d, list) else []:
+        if isinstance(x, dict):
+            title = next((str(x[k]) for k in ("title", "description", "step", "name") if x.get(k)), "")
+            if title:
+                out.append({"title": title, "status": str(x.get("status") or "")})
+    return out
+
+
+def events(f: Path | None):
+    """События для «Шагов» (``steps.build``): все вызовы хода по порядку; ответы инструментов (``GENERIC``) идут в том
+    же порядке, что вызовы."""
+    from gas_pult import activity
+    wait: list[str] = []
+    for idx, e in _rows(f) if f else ():
+        t, at = e.get("type"), activity.stamp(e.get("created_at", ""))
+        if t == "USER_INPUT" and e.get("source") == "USER_EXPLICIT":
+            wait = []
+            if text := _clean_user(_text(e, f, idx)):
+                yield {"k": "prompt", "at": at, "text": text}
+        elif t == "PLANNER_RESPONSE":
+            calls = e.get("tool_calls") if isinstance(e.get("tool_calls"), list) else []
+            for n, c in enumerate(x for x in calls if isinstance(x, dict)):
+                name, args = str(c.get("name") or ""), c.get("args") if isinstance(c.get("args"), dict) else {}
+                cid = f"{idx}-{n}"
+                wait.append(cid)
+                if name == "finish":
+                    continue
+                if name == "update_steps":
+                    yield {"k": "plan", "at": at, "steps": _plan(str(args.get("steps") or ""))}
+                    continue
+                if name == "call_mcp_tool":
+                    name = f"mcp__{_arg(args, ('ServerName',)) or 'сервис'}__{_arg(args, ('ToolName',))}"
+                    args = {}
+                yield {"k": "call", "at": at, "id": cid, "name": name, "arg": {k: _arg(args, (k,)) for k in args}}
+            if not calls and (text := _text(e, f, idx).strip()):
+                yield {"k": "text", "at": at, "text": text}
+        elif t == "GENERIC" and wait and e.get("status") != "RUNNING":
+            yield {"k": "result", "at": at, "id": wait.pop(0), "ok": e.get("status") not in ("ERROR", "CANCELED"),
+                   "out": str(e.get("error") or e.get("content") or "")}
+        yield {"k": "tick", "at": at}
+
+
 def history(f: Path | None, limit: int = 30, before: int | None = None) -> tuple[list[dict], bool]:
     if not f:
         return [], False

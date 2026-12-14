@@ -1235,6 +1235,14 @@ class _Harness:
     def __init__(self, w):
         self.name = "claude" if (w.get("profile") or "claude") == "claude" else "pi"
 
+    def journal(self, path, home, sid):                  # «Шаги»: журнал и ходы — подделками области
+        from gas_pult import transcripts
+        return transcripts.current(path, home, sid)
+
+    def timeline(self, f, q=""):
+        from gas_pult import steps
+        return steps.turns(f, q)
+
     def last_answer(self, path, home, sid):
         return f"ответ {sid}"
 
@@ -1394,7 +1402,7 @@ SESSIONS = [
     ("/api/cmds?w=%405", None, "", "focus"),
     ("/api/cmds?w=%405", None, "", "focusd"),             # не из DEMO_GET — 403
     ("/api/steps?w=%401&q=x", None, ""),
-    ("/api/steps?w=%406", None, ""),                      # не Claude Code — «шаги видны только у Claude Code»
+    ("/api/steps?w=%406", None, ""),                      # не Claude Code — шаги из журнала его агента
     ("/api/steps?w=%407", None, "", "spacer"),
     ("/api/history?w=%401", None, ""),
     ("/api/history?w=%401", None, "", "etag"),

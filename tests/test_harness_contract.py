@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from gas_pult import harness
+from gas_pult import agent_dbs, harness
 
 SCREENS = Path(__file__).parent / "fixtures" / "ready_screens"
 NAMES = sorted(harness.HARNESSES)
@@ -52,3 +52,128 @@ def test_new_window_never_reads_foreign_journal(name, tmp_path, monkeypatch):
     assert h.last_answer(str(tmp_path)) == "" and h.revision(str(tmp_path)) == ""
     assert h.status(None)["phase"] == "idle"
     assert h.resume_args("") == ""                          # «Продолжить» без id — новый разговор
+
+
+# ---------- 3. timeline() отдаёт все шаги и мысли хода, а не только последний вызов ----------
+T = "2026-12-14T10:00:0{}Z"
+
+
+def journal_file(tmp_path, rows):
+    import json
+    f = tmp_path / "j.jsonl"
+    f.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    return f
+
+
+def claude_journal(tmp_path):
+    def use(i, name, arg):
+        return {"type": "assistant", "timestamp": T.format(i), "message": {"content": [
+            {"type": "tool_use", "id": f"t{i}", "name": name, "input": arg}]}}
+
+    def done(i):
+        return {"type": "user", "timestamp": T.format(i), "message": {"content": [
+            {"type": "tool_result", "tool_use_id": f"t{i}", "content": "ок"}]}}
+    return journal_file(tmp_path, [
+        {"type": "user", "timestamp": T.format(0), "message": {"role": "user", "content": "проверь"}},
+        use(1, "Read", {"file_path": "/p/a.py"}), done(1), use(2, "Bash", {"command": "pytest"}), done(2),
+        use(3, "Edit", {"file_path": "/p/a.py"}), done(3),
+        {"type": "assistant", "timestamp": T.format(4), "message": {"content": [{"type": "text", "text": "Готово"}]}}])
+
+
+def antigravity_journal(tmp_path):
+    calls = [{"name": "read_file", "args": {"Path": '"/p/a.py"'}}, {"name": "run_command", "args": {
+        "CommandLine": '"pytest"'}}, {"name": "edit_file", "args": {"Path": '"/p/a.py"'}}]
+    return journal_file(tmp_path, [
+        {"type": "USER_INPUT", "source": "USER_EXPLICIT", "created_at": T.format(0),
+         "content": "<USER_REQUEST>проверь</USER_REQUEST>"},
+        {"type": "PLANNER_RESPONSE", "status": "DONE", "created_at": T.format(1), "tool_calls": calls},
+        *({"type": "GENERIC", "status": "DONE", "created_at": T.format(i), "content": "ок"} for i in (2, 3, 4)),
+        {"type": "PLANNER_RESPONSE", "status": "DONE", "created_at": T.format(5), "content": "Готово"}])
+
+
+def codex_journal_file(tmp_path):
+    def item(i, payload):
+        return {"type": "response_item", "timestamp": T.format(i), "payload": payload}
+
+    def msg(i, role, text):
+        return item(i, {"type": "message", "role": role, "content": [{"type": "input_text", "text": text}]})
+    rows = [msg(0, "user", "проверь")]
+    for i, (name, arg) in enumerate((("read_file", '{"path": "/p/a.py"}'), ("shell", '{"command": "pytest"}'),
+                                     ("apply_patch", '{"path": "/p/a.py"}')), 1):
+        rows += [item(i, {"type": "function_call", "name": name, "call_id": f"c{i}", "arguments": arg}),
+                 item(i, {"type": "function_call_output", "call_id": f"c{i}", "output": "ок"})]
+    return journal_file(tmp_path, [*rows, msg(4, "assistant", "Готово")])
+
+
+def pi_journal_file(tmp_path):
+    def m(i, **msg):
+        return {"type": "message", "timestamp": T.format(i), "message": msg}
+    rows = [m(0, role="user", content="проверь")]
+    for i, (name, arg) in enumerate((("read", {"path": "/p/a.py"}), ("bash", {"command": "pytest"}),
+                                     ("edit", {"path": "/p/a.py"})), 1):
+        rows += [m(i, role="assistant", content=[{"type": "toolCall", "id": f"c{i}", "name": name, "arguments": arg}]),
+                 m(i, role="toolResult", toolCallId=f"c{i}", content="ок")]
+    return journal_file(tmp_path, [*rows, m(4, role="assistant", content=[{"type": "text", "text": "Готово"}])])
+
+
+def opencode_journal(tmp_path):
+    import json
+    import sqlite3
+    db = tmp_path / "oc.db"
+    c = sqlite3.connect(db)
+    c.execute("create table message (id text, session_id text, time_created integer, data text)")
+    c.execute("create table part (id text, message_id text, session_id text, time_created integer, data text)")
+
+    def msg(n, role):
+        c.execute("insert into message values (?,?,?,?)", (f"m{n}", "ses_contract1", n, json.dumps(
+            {"role": role, "time": {"created": n * 1000}})))
+
+    def part(n, mid, data):
+        c.execute("insert into part values (?,?,?,?,?)", (f"p{n}", mid, "ses_contract1", n, json.dumps(data)))
+    msg(1, "user")
+    part(1, "m1", {"type": "text", "text": "проверь"})
+    msg(2, "assistant")
+    for i, (name, arg) in enumerate((("read", {"filePath": "/p/a.py"}), ("bash", {"command": "pytest"}),
+                                     ("edit", {"filePath": "/p/a.py"})), 2):
+        part(i, "m2", {"type": "tool", "tool": name, "callID": f"c{i}",
+                       "state": {"status": "completed", "input": arg, "output": "ок"}})
+    part(9, "m2", {"type": "text", "text": "Готово"})
+    c.commit()
+    c.close()
+    return agent_dbs.Ref(db, "ses_contract1")
+
+
+def hermes_journal(tmp_path):
+    import json
+    import sqlite3
+    db = tmp_path / "state.db"
+    c = sqlite3.connect(db)
+    c.execute("create table messages (id integer primary key, session_id text, role text, content text, "
+              "timestamp real, tool_calls text, tool_call_id text)")
+
+    def row(role, content, calls=None, call_id=None):
+        c.execute("insert into messages (session_id, role, content, timestamp, tool_calls, tool_call_id) "
+                  "values ('local-contract', ?, ?, 1, ?, ?)", (role, content, calls, call_id))
+    row("user", "проверь")
+    for i, (name, arg) in enumerate((("read_file", {"path": "/p/a.py"}), ("terminal", {"command": "pytest"}),
+                                     ("patch", {"path": "/p/a.py"})), 1):
+        row("assistant", "", json.dumps([{"id": f"c{i}", "function": {"name": name, "arguments": json.dumps(arg)}}]))
+        row("tool", '{"output": "ок", "exit_code": 0}', call_id=f"c{i}")
+    row("assistant", "Готово")
+    c.commit()
+    c.close()
+    return agent_dbs.Ref(db, "local-contract")
+
+
+JOURNALS = {"claude": claude_journal, "antigravity": antigravity_journal, "codex": codex_journal_file,
+            "pi": pi_journal_file, "opencode": opencode_journal, "hermes": hermes_journal}
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_timeline_has_every_step(name, tmp_path):
+    turns = harness.HARNESSES[name].timeline(JOURNALS[name](tmp_path))
+    assert len(turns) == 1 and turns[0]["prompt"] == "проверь" and turns[0]["answer"] == "Готово"
+    steps = turns[0]["steps"]
+    assert [s["tool"] for s in steps] == ["Read", "Bash", "Edit"] and all(s["ok"] is True for s in steps), steps
+    assert steps[0]["what"] == "Читает файл a.py" and "pytest" in steps[1]["what"]
+    assert harness.HARNESSES[name].timeline(None) == []

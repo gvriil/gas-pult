@@ -127,6 +127,38 @@ def parse(f: Path) -> tuple[list[dict], str]:
     return items, model
 
 
+_CMD = re.compile(r"""cmd\s*:\s*(["'`])((?:\\.|(?!\1).)*)\1""", re.S)      # команды внутри скрипта ``exec``
+
+
+def events(f: Path | None):
+    """События для «Шагов» (``steps.build``). ``wait``/``sleep`` — служебные паузы, не шаги."""
+    from gas_pult import activity
+    for e in _rows(f) if f else ():
+        p, at = e.get("payload") or {}, activity.stamp(e.get("timestamp", ""))
+        kind = p.get("type") if e.get("type") == "response_item" else ""
+        if kind == "message":
+            t = _text(p.get("content"))
+            if p.get("role") == "user" and t and not t.startswith(SERVICE):
+                yield {"k": "prompt", "at": at, "text": t}
+            elif p.get("role") == "assistant" and t:
+                yield {"k": "text", "at": at, "text": t}
+        elif kind in ("function_call", "custom_tool_call") and p.get("name") not in ("wait", "sleep"):
+            if kind == "function_call":
+                try:
+                    arg = json.loads(p.get("arguments") or "{}")
+                except ValueError:
+                    arg = {}
+            else:
+                src = str(p.get("input") or "")
+                arg = {"command": " ; ".join(m[1] for m in _CMD.findall(src)) or src}
+            yield {"k": "call", "at": at, "id": p.get("call_id", ""), "name": p.get("name", ""), "arg": arg}
+        elif kind in ("function_call_output", "custom_tool_call_output"):
+            out = _text(p.get("output")) if isinstance(p.get("output"), (str, list)) else str(p.get("output") or "")
+            yield {"k": "result", "at": at, "id": p.get("call_id", ""), "out": out,
+                   "ok": not re.search(r"(?i)exit code:? [1-9]|^script failed", out[:300])}
+        yield {"k": "tick", "at": at}
+
+
 def history(f: Path | None, limit: int = 30, before: int | None = None) -> tuple[list[dict], bool]:
     if not f:
         return [], False

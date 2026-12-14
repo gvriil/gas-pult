@@ -13315,8 +13315,7 @@
         "schema": {
          "type": "object",
          "properties": {
-          "turns": {},
-          "note": {}
+          "turns": {}
          }
         }
        }

@@ -29,6 +29,7 @@ from gas_pult import (
     deliveries,
     guest_agents,
     pi_journal,
+    steps,
     transcripts,
 )
 
@@ -70,6 +71,14 @@ class Harness:
     def history(self, path: str, limit: int = 30, before: int | None = None, home: Path | None = None,
                 sid: str = "", file: Path | None = None) -> tuple[list[dict], bool]:
         return [], False
+
+    def events(self, f):
+        """События журнала ``f`` для ``steps.build``."""
+        return ()
+
+    def timeline(self, f, q: str = "", limit: int = steps.TURNS) -> list[dict]:
+        """Ходы чата со всеми шагами, новые сверху (спецификация «На автопилоте», TurnTimeline)."""
+        return steps.build(self.events(f), q, limit) if f else []
 
     def preview(self, path: str, home: Path | None = None, sid: str = "") -> str:
         return ""
@@ -158,6 +167,12 @@ class ClaudeCode(Harness):
 
     def resume_args(self, sid):
         return transcripts.resume_args(sid)
+
+    def events(self, f):
+        return steps.claude_events(f)
+
+    def timeline(self, f, q="", limit=steps.TURNS):
+        return steps.turns(f, q) if limit == steps.TURNS else steps.turns(f, q, limit)
 
 
 class Pi(Harness):
@@ -266,6 +281,9 @@ class Pi(Harness):
     def status(self, f):
         return pi_journal.status(f)
 
+    def events(self, f):
+        return pi_journal.events(f)
+
     def usage(self, f):
         return pi_journal.usage(f)
 
@@ -343,6 +361,9 @@ class _DbAgent(Harness):
 
     def answers_at(self, f):
         return agent_dbs.answers_at(self.store.rows(f)) if f else []
+
+    def events(self, f):
+        return self.store.events(f) if f else ()
 
     def live_sid(self, pid):
         return ""                                     # id видно только в журнале — по папке окна
@@ -483,6 +504,9 @@ class Codex(Harness):
     def status(self, f):
         return codex_journal.status(f)
 
+    def events(self, f):
+        return codex_journal.events(f)
+
     def usage(self, f):
         model = codex_journal.parse(f)[1] if f else ""
         return {"provider": "openai" if model else "", "model": model, "used": None}
@@ -606,6 +630,9 @@ class Antigravity(Harness):
 
     def status(self, f):
         return agy_journal.status(f)
+
+    def events(self, f):
+        return agy_journal.events(f)
 
     def usage(self, f):
         model = agy_journal.parse(f)[1] if f else ""
