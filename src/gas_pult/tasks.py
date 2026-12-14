@@ -234,7 +234,8 @@ class Tasks:
         t = clean(d)
         t.update(kind=d.get("kind") or "other", status=d.get("status") or "todo")
         t.setdefault("by", by)
-        _remind(t, self.clock(), self.path.parent)
+        if t.get("remind_at"):                            # часы — только для напоминания: число вызовов прежнее
+            _remind(t, self.clock(), self.path.parent)
         check(t)
         t.update(id=secrets.token_hex(4), created=self.clock())
         t["updated"] = t["created"]                       # последнее изменение — «что зависло» (экран «Штаб»)
