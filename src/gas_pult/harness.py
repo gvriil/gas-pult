@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import shutil
 from pathlib import Path
@@ -99,6 +100,15 @@ class Harness:
         return ""
 
     ASKS = False                                      # бывают вопросы на экране, которые «съедят» вставку пульта
+    READY_WAIT = 45                                   # с: сколько ждать поле ввода после запуска программы
+
+    def input_box(self, lines: list[str]) -> str | None:
+        """Что сейчас в поле ввода на экране (``lines`` — без пустых строк): "" — поле пустое; None — поля нет
+        (программа ещё запускается, на экране вопрос или меню). Вставлять текст можно только в поле."""
+        return None
+
+    def is_ready(self, lines: list[str]) -> bool:
+        return self.input_box(lines) is not None
 
     def blocked(self, screen: str) -> str:
         """На экране вопрос агента, который «съест» вставку пульта, — причина для человека; иначе ""."""
@@ -110,6 +120,11 @@ class ClaudeCode(Harness):
 
     name = "claude"
     title = "Claude Code"
+    PROMPT = re.compile(r"^\s*❯(?!\s*\d\.)", re.M)      # строка ввода; «❯ 1. …» — пункт вопроса
+
+    def input_box(self, lines):
+        from gas_pult.tmux import prompt_draft
+        return prompt_draft(lines) if self.PROMPT.search("\n".join(lines)) else None
 
     def matches(self, argv):
         from gas_pult.tmux import is_claude
@@ -152,6 +167,12 @@ class Pi(Harness):
 
     name = "pi"
     title = "Pi"
+    # поле — между двумя чертами, под ним папка и строка «0.0%/1.0M (auto) (поставщик) модель» (проверено на 1.9)
+    BOX = re.compile(r"^─{20,}\n((?:(?!─{20})[^\n]*\n)*?)─{20,}\n(?:[^\n]*\n){0,2}?[^\n]*\d+(?:\.\d+)?%/", re.M)
+
+    def input_box(self, lines):
+        found = self.BOX.findall("\n".join(lines) + "\n")
+        return found[-1].strip() if found else None
 
     def __init__(self, root: Path | None = None):
         self.root = root
@@ -346,6 +367,22 @@ class OpenCode(_DbAgent):
     """OpenCode: ``opencode`` в папке окна; «Продолжить» — ``-s <id>`` (нет id — новый разговор)."""
     name, title, BIN = "opencode", "OpenCode", "opencode"
     COUNTRY_AS = "openrouter"
+    DIALOG = re.compile(r"Permission required|enter\s+confirm|esc\s+dismiss", re.I)
+
+    def input_box(self, lines):
+        """Поле — строки «┃ …» над нижней кромкой «╹▀▀▀» (проверено на 1.19)."""
+        end = next((i for i in range(len(lines) - 1, -1, -1) if "╹▀▀▀" in lines[i]), None)
+        if end is None or self.DIALOG.search("\n".join(lines[-15:])):
+            return None
+        text = []
+        for line in reversed(lines[:end]):
+            body = line.strip()
+            if not body.startswith("┃"):
+                break
+            body = body[1:].strip()
+            if body and not body.startswith(("Build", "Plan", "Ask anything")):
+                text.append(body)
+        return "\n".join(reversed(text))
 
     def __init__(self, db: Path | None = None):
         self.store = agent_dbs.OpenCodeDB(db)
@@ -368,6 +405,13 @@ class Hermes(_DbAgent):
     «Продолжить» — ``--resume <id>`` (нет id — новый разговор)."""
     name, title, BIN = "hermes", "Hermes", "hermes"
     COUNTRY_AS = "openrouter"
+    PROMPT = re.compile(r"^\s*(?:\S{1,3}\s)?❯(?!\s*\d\.)\s?(.*)$")
+    DIALOG = re.compile(r"ENTER/SPACE select|↑↓ navigate|ESC cancel", re.I)    # вопрос первого запуска и меню
+
+    def input_box(self, lines):
+        if self.DIALOG.search("\n".join(lines[-15:])):
+            return None
+        return next((m.group(1).strip() for line in reversed(lines[-8:]) if (m := self.PROMPT.match(line))), None)
 
     def __init__(self, db: Path | None = None):
         self.store = agent_dbs.HermesDB(db)
@@ -454,6 +498,18 @@ class Codex(Harness):
     def blocked(self, screen):
         return codex_journal.blocked(screen)
 
+    COMPOSER = re.compile(r"^›(?!\s*\d{1,2}\.)\s?(.*)$")          # «› 1. Yes…» — пункт вопроса, не поле
+    DIALOG = re.compile(r"to confirm|enter continue|esc to go back", re.I)
+
+    def input_box(self, lines):
+        if self.blocked("\n".join(lines[-30:])) or self.DIALOG.search("\n".join(lines[-6:])):
+            return None
+        for i in range(len(lines) - 1, max(-1, len(lines) - 9), -1):
+            if m := self.COMPOSER.match(lines[i]):
+                body = m.group(1).strip()
+                return "" if body == "Ask Codex to do anything" else body
+        return None
+
     # Без вопроса «Update available» при запуске: Enter вставки пульта в нём запускал npm install -g и выход Codex
     # (воспроизведено 08.12, GAS-79). Обновляет Codex владелец, а не сообщение в чат.
     NO_UPDATE_ASK = " -c check_for_update_on_startup=false"
@@ -493,6 +549,18 @@ class Antigravity(Harness):
     PER_USER = True                  # свой вход и своя папка HOME у каждого человека
     NO_GUEST = True                  # фокус-ссылка — аккаунт владельца: Antigravity по ссылке не открываем
     NOTE = "только открытые данные (PUBLIC) · свой вход Google"
+    READY_WAIT = 60                  # вход и keyring при запуске: 5–10 с, на занятом сервере дольше
+    # поле — «> …» между двумя чертами; пока идёт вход («Signing in…») и в диалогах разрешения его нет
+    DIALOG = re.compile(r"↑/↓ Navigate|Waiting for authentication", re.I)
+
+    def input_box(self, lines):
+        if self.DIALOG.search("\n".join(lines[-15:])):
+            return None
+        found = re.findall(r"^─{10,}[^\n]*\n>[ ]?((?:(?!─{10})[^\n]*\n)*?)─{10,}", "\n".join(lines) + "\n", re.M)
+        if not found:
+            return None
+        body = found[-1].strip()
+        return "" if "shift+tab to cycle" in body else body          # подсказка в пустом поле
 
     def __init__(self, base: Path | None = None):
         self.base = base

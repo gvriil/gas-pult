@@ -90,6 +90,9 @@ class Config:
     yandex: dict = field(default_factory=dict)              # [yandex]: вход через Яндекс ID (oidc.py); {} — выкл.
     drive_root: str = "~/drive"                             # Google Диск (rclone): <проект>/Входящие; "" — выкл.
     events_keep_days: int = 400                             # события продукта (funnel.py): сколько дней хранить
+    outbox_days: int = 30                                   # тексты отправленных сообщений (outbox.py), дней; 0 — все
+    voice_keep_days: int = 7                                # голосовые записи после расшифровки, дней
+    voice_keep_mb: int = 2048                               # и не больше стольких МБ: лишнее — старейшее прочь
     storage: str = "json"                                   # json | dual | sqlite — хранение (sqlstore.py)
     deadlines: list[str] = field(default_factory=list)      # реестры сроков (md, «Когда кончается») — только чтение
     deadlines_file: str = ""                                # реестр для «Подписок и лимитов» (GAS-78); "" — deadlines

@@ -46,7 +46,7 @@ from gas_pult.humanize import BUSY, DIALOG, account_ask, tidy
 from gas_pult.people import has_telegram
 from gas_pult.telegram import TelegramError, kb
 from gas_pult.tmux import is_ours as tmux_is_ours
-from gas_pult.tmux import prompt_draft
+from gas_pult.tmux import prompt_draft, trust_keys
 
 # Меню и панели (/status, /model, /config, /usage…): Esc безопасен — закрываем, иначе текст уйдёт в меню и пропадёт.
 PANEL = re.compile(r"^\s*" + HINT + r"Esc to (cancel|close|exit|go back)|Settings\s+Status\s+Config", re.I | re.M)
@@ -124,15 +124,13 @@ class WindowsPart:
         return False
 
     def ready_for_text(self, wid: str, limit: int = 40):
-        """Довести окно до строки ввода: меню закрыть (Esc), на вопрос — не отвечать, свежий Claude — дождаться."""
+        """Довести окно до строки ввода: меню закрыть (Esc), на вопрос — не отвечать, свежий агент — дождаться."""
         w = self.tmux.window(wid)
+        if w and (name := w.get("harness") or w.get("mark")) in harness.JOURNAL_ONLY:
+            return self.ready_agent(wid, harness.HARNESSES[name])
         if w and not harness.is_agent(w) and w.get("mark"):     # Claude завершился — в окне оболочка, не печатаем
             raise NotReady("Claude в этом окне остановлен — текст в командную строку не отправляю. Перезапустите "
                            "сессию: в панели «Перезапустить» или 🆕 в той же папке")
-        if w and (h := harness.of(w)).name != "claude":    # экран другого агента (Pi): «❯», меню и вопросы — не Claude;
-            if h.ASKS and (why := h.blocked("\n".join(self.tmux.screen(wid, 30)))):   # Codex: вопрос на экране —
-                raise NotReady(why)                         # вставка ушла бы в него: Enter = «Update now» (GAS-79)
-            return                                          # Pi принимает ввод и во время хода (ставит в очередь)
         escapes = 0
         for _ in range(limit):
             scr = "\n".join(self.tmux.screen(wid, 15))
@@ -153,6 +151,28 @@ class WindowsPart:
                 return
             time.sleep(1)
         raise NotReady("окно не готово к вводу 40 секунд — посмотрите «Экран»")
+
+    START_GRACE = 8             # с: столько ждём появления процесса агента в только что открытом окне
+
+    def ready_agent(self, wid: str, h, sleep=time.sleep):
+        """Другой агент (agy, Codex, Pi, OpenCode, Hermes): вставляем только в поле ввода (``h.input_box``). Раньше
+        ждали только Claude — первое сообщение нового чата уходило в «Signing in…» и пропадало (14.12, agy)."""
+        for sec in range(h.READY_WAIT):
+            w = self.tmux.window(wid)
+            if not w:
+                raise NotReady("окна уже нет")
+            if not w.get("harness") and sec >= self.START_GRACE:    # программа вышла — в окне оболочка
+                raise NotReady(f"{h.title} в этом окне остановлен — текст в командную строку не отправляю. "
+                               "Перезапустите сессию")
+            lines = self.tmux.screen(wid, 40)
+            screen = "\n".join(lines)
+            if h.ASKS and (why := h.blocked(screen)) and not trust_keys(screen):
+                raise NotReady(why)                     # Codex: вставка ушла бы в вопрос, Enter = «Update now» (GAS-79)
+            if w.get("harness") and h.is_ready(lines):
+                return
+            sleep(1)
+        raise NotReady(f"{h.title} не показал поле ввода за {h.READY_WAIT} с — сообщение сохранено: посмотрите "
+                       "«Экран» и отправьте ещё раз")
 
     @contextmanager
     def hold(self, wid: str):

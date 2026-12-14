@@ -1,0 +1,4 @@
+Change it any time: hermes setup telemetry
+  ↑↓ navigate  ENTER/SPACE select  ESC cancel
+   (○) Share with Nous
+ → (●) No thanks

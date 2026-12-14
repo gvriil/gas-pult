@@ -1,0 +1,6 @@
+ Warning: MCP servers need attention:
+ Run /mcp to fix.
+────────────────────────────────────────────────────────────
+────────────────────────────────────────────────────────────
+~/projects/shop
+0.0%/1.0M (auto)                    (deepseek) deepseek-v4-pro • high

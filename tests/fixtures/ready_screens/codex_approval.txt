@@ -1,0 +1,6 @@
+› Ответь одним словом: ГОТОВО.
+  $ curl -sS https://example.com
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again (p)
+  3. No, and tell Codex what to do differently (esc)
+  Press enter to confirm or esc to cancel

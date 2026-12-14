@@ -15,6 +15,7 @@ import os
 import re
 import shlex
 import shutil
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -39,6 +40,7 @@ from gas_pult import (
     logins,
     models,
     notifylevel,
+    outbox,
     pi_journal,
     projects,
     providers,
@@ -245,6 +247,83 @@ class SessionsPart:
         return self.previews[key][1]
 
     # ---------- действия ----------
+    # ---------- «чёрный ящик» сообщений (outbox.py): на диск до вставки, подтверждение — по разговору агента ----------
+    def outbox_accept(self, w: dict, mid: str, text: str, uid, src: str) -> dict:
+        """Записать входящее до вставки. Диск не пишется — не блокируем отправку (копия есть в браузере)."""
+        sid = str(w.get("sid") or "")
+        try:
+            outbox.prune(self.cfg.data, self.cfg.outbox_days)
+            chat = projects.chat_id_of(self.project_data(), sid) if sid else ""
+            rec = outbox.accept(self.cfg.data, mid, text, wid=w["id"], sid=sid, chat_id=chat, uid=uid or 0, src=src)
+        except (OSError, sqlite3.Error) as e:
+            print("outbox:", e, flush=True)
+            return {"mid": mid, "known": False, "status": "accepted"}
+        if not rec["known"] and rec.get("retry"):
+            with self.pult.lock:
+                self.sent.pop(rec["mid"], None)             # «Отправить ещё раз» — вставляем снова
+        return rec
+
+    def outbox_mark(self, mid: str, status: str, error: str = "", sid: str = ""):
+        try:
+            outbox.mark(self.cfg.data, mid, status, error, sid)
+        except (OSError, sqlite3.Error) as e:
+            print("outbox:", e, flush=True)
+
+    def delivery_items(self, w: dict) -> tuple[list[dict], str]:
+        """Последние сообщения разговора окна и его sid — для подтверждения доставки."""
+        h, home, sid = harness.of(w), self.pult.home_of(w), str(w.get("sid") or "")
+        if h.name in harness.JOURNAL_ONLY:
+            sid = self.follow_sid(dict(w), self.tmux.windows(), home)
+        return h.history(w["path"], 60, home=home, sid=sid)[0], sid
+
+    def delivery_count(self, w: dict, text: str) -> int:
+        """Сколько таких сообщений уже в разговоре — до вставки (тот же текст мог уходить раньше)."""
+        try:
+            return outbox.count(self.delivery_items(w)[0], text)
+        except (OSError, ValueError, LookupError, AttributeError, sqlite3.Error):
+            return 0
+
+    def agent_busy(self, w: dict) -> bool:
+        """Ход идёт или открыт вопрос — отправленное ждёт в очереди агента."""
+        if w.get("sleep"):
+            return True
+        h, scr = harness.of(w), "\n".join(self.tmux.screen(w["id"], 15))
+        if BUSY.search(scr) or DIALOG.search(scr):
+            return True
+        home, sid = self.pult.home_of(w), str(w.get("sid") or "")
+        return self.pult.acts.status(w["path"], home, sid, h).get("phase") in ("started", "thinking", "working")
+
+    CONFIRM = True              # в тестах без журналов — выключают
+
+    def confirm_delivery(self, w: dict, mid: str, text: str, baseline: int):
+        """Следить в фоне, появилось ли сообщение в разговоре (не «поле опустело»). Нет за 30 с простоя —
+        ``unconfirmed``: панель покажет «Не дошло» с повтором. Команды «/…» агент в ленту не пишет."""
+        if not outbox.watchable(text):
+            return self.outbox_mark(mid, "confirmed")
+        self.outbox_mark(mid, "pasted")
+        if not self.CONFIRM:
+            return
+        wid, seen_sid = w["id"], str(w.get("sid") or "")
+
+        def look():
+            nonlocal seen_sid
+            cur = self.tmux.window(wid)
+            if not cur and seen_sid:                    # окно перезапустили (смена модели) — тот же разговор
+                cur = next((x for x in self.tmux.windows() if x.get("sid") == seen_sid), None)
+            if not cur:
+                return None
+            items, sid = self.delivery_items(cur)
+            seen_sid = sid or seen_sid
+            return outbox.count(items, text), self.agent_busy(cur), sid
+
+        def run():
+            try:
+                state = outbox.watch(self.cfg.data, mid, text, look, baseline)
+                self.events.event(state, mid, w=wid)
+            except Exception as e:                      # фоновая проверка не должна ронять панель
+                print("outbox watch:", e, flush=True)
+        threading.Thread(target=run, daemon=True).start()
+
     def send(self, w: dict, text: str, mid: str = "") -> bool:
         """mid — id сообщения от браузера. Связь телефона рвётся, пока текст вставляется, и браузер повторяет запрос:
         с тем же id второй раз не вставляем (ответ True — «уже было»). Повтор, пришедший во время первой вставки, ждёт

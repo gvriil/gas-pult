@@ -85,6 +85,13 @@ SCHEMA = [
                            action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '')""",
      "CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT, 'audit: append-only'); END",
      "CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, 'audit: append-only'); END"],
+    # шаг 3 (P0 14.12): входящие сообщения — на диск до вставки в окно (outbox.py)
+    """CREATE TABLE outbox_messages (mid TEXT PRIMARY KEY, wid TEXT NOT NULL DEFAULT '', sid TEXT NOT NULL DEFAULT '',
+                                     chat_id TEXT NOT NULL DEFAULT '', uid INTEGER NOT NULL DEFAULT 0,
+                                     src TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, status TEXT NOT NULL,
+                                     error TEXT NOT NULL DEFAULT '', created_at REAL NOT NULL,
+                                     updated_at REAL NOT NULL, confirmed_at REAL NOT NULL DEFAULT 0) WITHOUT ROWID;
+       CREATE INDEX outbox_created ON outbox_messages (created_at)""",
 ]
 
 
