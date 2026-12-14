@@ -31,6 +31,7 @@ from gas_pult import (
     limitretry,
     notifylevel,
     projects,
+    reminders,
     selftest,
     teammsg,
     transcripts,
@@ -580,10 +581,25 @@ class MonitorPart:
             except (ValueError, KeyError) as e:
                 print("цепочка → задача:", e, flush=True)
 
+    def remind_tick(self, now: datetime) -> int:
+        """Напоминания на время (reminders.py): сначала отметка «отправлено» под замком, потом отправка —
+        бот и панель одно напоминание дважды не пришлют. Только владельцам — другим людям ничего не уходит."""
+        ready = reminders.due(self.tasks.list(), now)
+        if not ready:
+            return 0
+        sent = self.tasks.mark_reminded([t["id"] for t in ready])
+        for t in sent:
+            self.broadcast(reminders.message(t, now), kind="remind")
+        return len(sent)
+
     def digest_loop(self):
         while True:
             try:
                 now = datetime.now()
+                try:
+                    self.remind_tick(now)                        # напоминания — раньше утра и отчётов
+                except Exception as e:
+                    print("напоминания:", e, flush=True)
                 self.morning_tick(now)
                 if now.timestamp() - getattr(self, "slept_at", 0) >= tmux_mod.SLEEP_EVERY:   # ждут ответа — спать
                     self.slept_at = now.timestamp()

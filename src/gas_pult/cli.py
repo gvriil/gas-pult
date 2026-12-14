@@ -681,7 +681,8 @@ def cmd_task(a):
     d = {k: v for k, v in {"title": a.title, "kind": a.type, "next": a.next, "status": a.status, "link": a.link,
                            "cmd": a.cmd, "phone": a.phone, "to": a.to, "draft": a.draft, "with": a.with_,
                            "when": a.when, "question": a.question,
-                           "options": a.option or None, "due": a.due}.items() if v}
+                           "options": a.option or None, "due": a.due, "remind_at": a.remind_at, "tz": a.tz,
+                           "scope": a.scope}.items() if v}
     for k in ("urgent", "important"):                  # да/нет — и «нет» тоже значение (не пропускаем)
         if getattr(a, k) != "":
             d[k] = getattr(a, k)
@@ -711,6 +712,10 @@ def cmd_task(a):
         raise SystemExit(f"не записал: {e}") from None
     print(f"задача {x['id']}: {x['title']} [{tasks.STATUS_TITLES[x['status']]}]"
           + (f" · чат {x['chat']}" if x.get("chat") else ""))
+    if x.get("remind_at"):                             # точное время — агент повторяет его человеку
+        from gas_pult import reminders
+        print(("уже стоит, новую не создал: " if x.get("dup") else "напомню: ") + reminders.human(x)
+              + (f" · {reminders.SCOPES[x['scope']]}" if x.get("scope") else ""))
 
 
 def _own_chat() -> dict:
@@ -1139,6 +1144,10 @@ def main(argv: list[str] | None = None):
     s.add_argument("--important", default="", help="важно: yes | no")
     s.add_argument("--q", default="", help="квадрант сразу: 1 срочно и важно · 2 важно · 3 срочно · 4 ни то ни другое")
     s.add_argument("--due", default="", help="срок ГГГГ-ММ-ДД (прошёл — задача станет срочной)")
+    s.add_argument("--remind-at", default="",
+                   help="напомнить в ГГГГ-ММ-ДД ЧЧ:ММ по поясу --tz (телефон и Telegram владельца); отмена — task done")
+    s.add_argument("--tz", default="", help="часовой пояс напоминания, например Europe/Moscow (по умолчанию — сервера)")
+    s.add_argument("--scope", default="", help="personal (личное — не в рабочую сводку) | work")
     s.add_argument("--all", action="store_true", help="list: и выполненные")
     s.add_argument("--by", default="", help="кто поставил (по умолчанию «агент · окно»)")
     s.set_defaults(fn=cmd_task)
