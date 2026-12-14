@@ -10,7 +10,8 @@ def test_modes_in_one_place():
     assert 'export const MODES = [["low", "Быстро",' in js
     assert '["medium", "Обычно",' in js and '["high", "Глубоко",' in js
     assert js.count('", ""]') >= 3                                        # модель режима пустая — вариант А
-    assert "if (!full && !dev() && hasEffort(profile, sel) && !differ) return openModes(s, profile, sel, cur);" in js
+    assert ("if (!full && !dev() && hasEffort(profile, sel) && !differ && !foreign && !stopped) "
+            "return openModes(s, profile, sel, cur);") in js
     assert '{ label: "Точнее…", icon: "settings", sub: "модель и усилие", run: () => open(s, true) }' in js
 
 

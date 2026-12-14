@@ -755,9 +755,18 @@ class SessionsPart:
         out = self.new(self.pult.projects().index(str(path)), profile, person, uid)
         return {**out, "path": self.pult.short(str(path)), "folder": path.name}
 
+    def _project_profile(self, path: str) -> str:
+        """Поставщик по умолчанию из настроек проекта (``projects.json``), если задан и известен; иначе «»."""
+        if not hasattr(self, "project_data") or not hasattr(self, "projects"):
+            return ""
+        pd = self.project_data()
+        pid = self.projects.of_path(pd, path) or ""
+        prof = str((pd.get("projects") or {}).get(pid, {}).get("profile") or "")
+        return prof if prof in models.BY_ID else ""
+
     def revive(self, wid: str, uid=None) -> dict:
-        """Остановленная сессия: Claude заново в том же окне, у того же поставщика, с продолжением разговора.
-        Спящая (claude-sleep) — просто будим: человек её открыл, этого достаточно (владелец 18.11)."""
+        """Остановленная сессия: Claude заново в том же окне, у того же поставщика (или по профилю проекта), с
+        продолжением разговора. Спящая (claude-sleep) — просто будим: человек её открыл (владелец 18.11)."""
         w = self.tmux.window(wid)
         if w and w.get("sleep"):
             self.tmux.wake_open(wid)
@@ -779,8 +788,9 @@ class SessionsPart:
             self.tmux.respawn(wid, w["path"], cmd, mark=w["mark"])
             return {"id": wid}
         st = self.pult.state()
-        profile = w["mark"] if w["mark"] in models.BY_ID else "claude"
-        if profile == "claude" and fallback.moves_claude(st, w.get("sid")):
+        proj_profile = self._project_profile(w["path"])
+        profile = proj_profile or (w["mark"] if w["mark"] in models.BY_ID else "claude")
+        if not proj_profile and profile == "claude" and fallback.moves_claude(st, w.get("sid")):
             profile = self._default_profile(uid) or profile
         if uid is not None:
             self.check(profile, uid)

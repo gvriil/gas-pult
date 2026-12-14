@@ -154,3 +154,72 @@ def test_bot_menu_gets_the_registry(tmp_path, monkeypatch):
     menu = session_ops.BotModelMenu()
     tok, _text, rows = menu.start("@1", reg, ["opus", "sonnet"], "чат")
     assert rows and menu.step(tok, "e", "0")[1]
+
+
+def test_revive_uses_project_profile_over_old_mark_and_chain(tmp_path, monkeypatch):
+    """Оживление остановленного окна берёт поставщика из проекта, даже если старая метка openrouter и цепочка без
+    Claude."""
+    from types import SimpleNamespace
+
+    from gas_pult.panel.sessions import SessionsPart
+
+    path, sid = journal(tmp_path, monkeypatch, answer("moonshotai/kimi-k2.7-code"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "cfg"))
+    state = {"fallback_chain": ["openrouter", "zai"], "window_models": {"@11": "moonshotai/kimi-k2.7-code"}}
+    w = {"id": "@11", "name": "proj-1", "path": path, "sid": sid, "stopped": True, "mark": "openrouter",
+         "profile": "", "cmd": "bash"}
+    respawned = []
+    tmux = SimpleNamespace(window=lambda wid: w if wid == "@11" else None,
+                           respawn=lambda wid, p, cmd, **kw: respawned.append((wid, cmd, kw)))
+    pult = SimpleNamespace(state=lambda: state, home_of=lambda _w: None)
+    panel = SimpleNamespace(
+        tmux=tmux, pult=pult, cfg=SimpleNamespace(claude="claude", data=tmp_path),
+        CHAT_MCP=tmp_path / "chat-mcp.json", need_claude=lambda: None, busy_sid=lambda *a: None,
+        check=lambda *a: None, _default_profile=lambda uid=None: "openrouter",
+        projects=SimpleNamespace(of_path=lambda pd, p: "p1"),
+        project_data=lambda: {"projects": {"p1": {"id": "p1", "profile": "claude"}}},
+    )
+    panel._project_profile = lambda p: SessionsPart._project_profile(panel, p)
+    SessionsPart.revive(panel, "@11", uid=1)
+    assert len(respawned) == 1
+    wid, cmd, kw = respawned[0]
+    assert wid == "@11" and kw["mark"] == "claude"
+    assert f"--resume {sid}" in cmd and "--model sonnet" in cmd
+
+
+def test_restart_route_accepts_stopped_window(tmp_path, monkeypatch):
+    """POST /api/restart на остановленном окне идёт через session_window и переключает поставщика с продолжением."""
+    from types import SimpleNamespace
+
+    from gas_pult.panel.sessions import SessionsPart
+    from gas_pult.routes import sessions as ses_routes
+
+    path, sid = journal(tmp_path, monkeypatch, answer("deepseek/deepseek-v4.1-flash"))
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "cfg"))
+    state, opened, killed = {"fallback_chain": ["openrouter"]}, [], []
+    w = {"id": "@11", "name": "proj-1", "path": path, "sid": sid, "stopped": True, "mark": "openrouter",
+         "profile": "", "cmd": "bash"}
+    tmux = SimpleNamespace(
+        window=lambda wid: w if wid == "@11" else None,
+        windows=lambda: [w],
+        kill=lambda wid: killed.append(wid),
+        new_window=lambda name, p, cmd, **kw: opened.append((cmd, kw)) or "@19",
+    )
+    pult = SimpleNamespace(state=lambda: state, set_state=lambda **kw: state.update(kw),
+                           home_of=lambda _w: None, routes=None)
+    panel = SimpleNamespace(
+        tmux=tmux, pult=pult, cfg=SimpleNamespace(claude="claude", data=tmp_path),
+        focus=SimpleNamespace(move=lambda a, b: None), CHAT_MCP=tmp_path / "chat-mcp.json",
+        busy_sid=lambda *a: None, mark_by=lambda *a: None, check=lambda *a: None,
+        forget_window=lambda wid: None,
+    )
+    panel.window = lambda wid: None
+    panel.session_window = lambda wid: w if wid == "@11" else (_ for _ in ()).throw(LookupError("окна уже нет"))
+    panel.close = lambda win: SessionsPart.close_ex(panel, win)["result"]
+    panel.restart = lambda *a, **kw: SessionsPart.restart(panel, *a, **kw)
+    handler = SimpleNamespace(panel=panel, who=lambda: ("browser", "owner", 1), terms_uid=lambda: 1)
+    res = ses_routes.restart(handler, {"w": "@11", "profile": "claude", "keep": True})
+    assert res["id"] == "@19" and killed == ["@11"]
+    assert f"--resume {sid}" in opened[0][0] and "--model sonnet" in opened[0][0]
+    assert opened[0][1]["mark"] == "claude" and state["claude_pinned"] == [sid]
+
