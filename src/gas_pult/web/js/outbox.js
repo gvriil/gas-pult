@@ -97,7 +97,7 @@ function simpleSync() {                              // простой режи�
   } else if (el.value !== plain.value) write(k, plain.value = el.value);
 }
 export function draftSave() {
-  if (!ready || !shown.key) return;
+  if (!ready || !shown.key || key() !== shown.key) return;      // чат уже другой — не записать его текст прежнему
   const value = $("input").value;
   if (value !== shown.value) write(shown.key, shown.value = value);
 }
@@ -105,12 +105,17 @@ export function draftLoad() {                        // открыли друг�
   if (!ready) return;
   const k = key();
   if (k === shown.key) return;
-  const moved = shown.key && shown.value === $("input").value;
-  const value = read(k) || (moved ? "" : $("input").value);
-  shown = { key: k, value };
-  if ($("input").value !== value) { $("input").value = value; grow(); }
+  const field = $("input").value, w = DRAFT ? "" : current;
+  if (shown.key && w && w === shown.w) {             // то же окно получило id разговора — черновик переезжает с ним
+    write(shown.key, ""); write(k, field); shown = { key: k, value: field, w }; return;
+  }
+  // поле не менялось с прошлой сверки — это текст прежнего чата; изменилось — его уже подставили этому («В чат»)
+  const value = shown.key && shown.value === field ? read(k) : field || read(k);
+  shown = { key: k, value, w };
+  if (value) write(k, value);
+  if (field !== value) { $("input").value = value; grow(); }
 }
-function tick() { if (key() !== shown.key) { draftSave(); draftLoad(); } else draftSave(); simpleSync(); }
+function tick() { if (key() !== shown.key) draftLoad(); else draftSave(); simpleSync(); }
 
 export async function init() {
   let old = [];

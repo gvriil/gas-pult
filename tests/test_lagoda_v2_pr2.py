@@ -1,5 +1,6 @@
 """Тесты PR 2 («Лагода» v2): _deliver_handoff tmux.paste, session_ops 4-уровневое меню бота, бейдж проекта и Корзина."""
 
+import contextlib
 import json
 import time
 import types
@@ -14,16 +15,17 @@ def test_deliver_handoff_uses_tmux_paste_not_send():
 
     class FakeTmux:
         def window(self, wid):
-            return {"id": wid}
+            return {"id": wid, "harness": "codex"}
 
-        def screen(self, wid, n):
-            return ["❯ "]
+    class FakePult:                                    # вставка — через to_claude: он ждёт поле ввода агента
+        def via(self, src):
+            return contextlib.nullcontext()
 
-        def paste(self, wid, text):
-            pasted.append((wid, text))
+        def to_claude(self, w, text):
+            pasted.append((w["id"], text))
 
     sp = object.__new__(SessionsPart)
-    sp.tmux = FakeTmux()
+    sp.tmux, sp.pult = FakeTmux(), FakePult()
     sp._deliver_handoff("@99", "продолжи задачу")
     deadline = time.time() + 3.0
     while not pasted and time.time() < deadline:
