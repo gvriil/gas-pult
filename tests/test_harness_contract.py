@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from gas_pult import agent_dbs, harness
+from gas_pult import agent_dbs, harness, humanize
 
 SCREENS = Path(__file__).parent / "fixtures" / "ready_screens"
 NAMES = sorted(harness.HARNESSES)
@@ -177,3 +177,36 @@ def test_timeline_has_every_step(name, tmp_path):
     assert [s["tool"] for s in steps] == ["Read", "Bash", "Edit"] and all(s["ok"] is True for s in steps), steps
     assert steps[0]["what"] == "Читает файл a.py" and "pytest" in steps[1]["what"]
     assert harness.HARNESSES[name].timeline(None) == []
+
+
+# ---------- 4. запрос разрешения в терминале становится карточкой в чате ----------
+CODEX = Path(__file__).parent / "fixtures" / "codex_screens"
+AGY = Path(__file__).parent / "fixtures" / "agy_screens"
+
+
+def screen(folder: Path, name: str) -> list[str]:
+    return [x.rstrip() for x in (folder / f"{name}.txt").read_text(encoding="utf-8").splitlines() if x.strip()]
+
+
+@pytest.mark.parametrize("folder,name,kind", [
+    (CODEX, "approval", "bash"), (CODEX, "trust", "trust"), (CODEX, "update", "question"),
+    (AGY, "command", "bash"), (AGY, "create", "create"), (AGY, "edit", "edit")])
+def test_pause_becomes_card(folder, name, kind):
+    ask = humanize.parse(screen(folder, name), target=True)
+    assert ask and ask["kind"] == kind and ask["known"] and ask["options"], ask
+    assert humanize.waiting("\n".join(screen(folder, name)))
+
+
+@pytest.mark.parametrize("folder,name", [(CODEX, "idle"), (CODEX, "interrupted"), (CODEX, "network"),
+                                         (AGY, "busy"), (AGY, "done")])
+def test_working_screen_is_not_a_question(folder, name):
+    assert humanize.parse(screen(folder, name)) is None and not humanize.waiting("\n".join(screen(folder, name)))
+
+
+def test_codex_card_answers_and_command():
+    ask = humanize.parse(screen(CODEX, "approval"), target=True)
+    assert "curl" in ask["target"]
+    assert [(o["key"], o["send"]) for o in ask["options"] if not o["send"].get("show")] == [
+        ("yes-proceed", {"n": "1"}), ("yes-always", {"n": "2"}), ("no", {"key": "Escape"})]
+    skip = humanize.parse(screen(CODEX, "update"))["options"]
+    assert [o["send"] for o in skip] == [{"n": "2"}]               # «обновить сейчас» из чата не предлагаем
