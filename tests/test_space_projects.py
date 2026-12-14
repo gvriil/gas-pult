@@ -93,7 +93,9 @@ def world(tmp_path, monkeypatch):
     p = webapp.Panel(Config(token="1:T", owners=[OWNER], region="NL", claude=str(fake), session="test",
                             project_roots=[str(tmp_path / "projects")]))
     p.people.add(TESTER, "member", "Тестировщик", tenant="demo")
+    p.people.set_paid_models(TESTER, True, daily_usd=100.0)
     p.people.add(OTHER_T, "member", "Чужой", tenant="other")
+    p.people.set_paid_models(OTHER_T, True, daily_usd=100.0)
     p.people.add(MEMBER, "member", "Сотрудник")
     p.people.add(VIEWER, "viewer", "Наблюдатель", tenant="demo")
     for uid in (OWNER, TESTER, OTHER_T, MEMBER, VIEWER):

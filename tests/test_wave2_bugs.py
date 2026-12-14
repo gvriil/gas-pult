@@ -215,7 +215,7 @@ def test_cross_harness_restart_claude_to_codex_and_back(tmp_path, monkeypatch):
     delivered = []
     p = webapp.Panel.__new__(webapp.Panel)
     p.need_claude = lambda: None                                        # в CI программы Claude Code нет
-    p.cfg = type("C", (), {"data": tmp_path, "claude": "claude"})()
+    p.cfg = type("C", (), {"data": tmp_path, "claude": "claude", "owners": [1]})()
     p.pult = type("P", (), {
         "home": str(tmp_path),
         "home_of": lambda self, w: None,

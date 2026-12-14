@@ -451,7 +451,8 @@ def proj_server(s, monkeypatch):
         {"id": w["id"], "name": w["name"], "project": of.get(w["path"], "")} for w in wins.windows()])
     made = []
 
-    def project_session(pid, profile="", person=None, uid=None, model="", mcp_off=None, effort="", guest=False):
+    def project_session(pid, profile="", person=None, uid=None, model="", mcp_off=None, effort="", guest=False,
+                        focus_rec=None):
         wid = f"@{len(wins.w) + 1}"
         wins.w[wid] = {"id": wid, "name": "shop-2", "path": data["projects"][pid]["path"], "cmd": "claude"}
         made.append((pid, wid))
@@ -464,7 +465,7 @@ def proj_server(s, monkeypatch):
         return {"chats": [{"sid": x} for x in done if only is None or x in only], "more": False}
     monkeypatch.setattr(p, "project_chats", project_chats)
     monkeypatch.setattr(p, "project_history", lambda pid, sid, before=None: {"items": [], "sid": sid})
-    monkeypatch.setattr(p, "project_resume", lambda pid, sid, person=None, uid=None, guest=False:
+    monkeypatch.setattr(p, "project_resume", lambda pid, sid, person=None, uid=None, guest=False, focus_rec=None:
                         {"id": "@9", "sid": sid, "guest": guest})
     return data, made
 

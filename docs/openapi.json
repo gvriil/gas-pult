@@ -10165,6 +10165,56 @@
     }
    }
   },
+  "/api/people/paid-models": {
+   "post": {
+    "summary": "Разрешить или запретить пользователю использовать оплаченные API-модели владельца (OpenRouter, Z.ai; личный Claude Max не передаётся; владелец)",
+    "tags": [
+     "Люди, вход, приглашения"
+    ],
+    "operationId": "post_people_paid_models",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "allow": {},
+         "daily_usd": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "people": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/people/providers": {
    "post": {
     "summary": "Поставщики человека: OpenRouter, Claude, Gemini — что ему открыто (владелец)",

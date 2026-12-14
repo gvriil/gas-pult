@@ -208,7 +208,8 @@ class ProjectsPart:
 
     def project_session(self, pid: str, profile: str = "", person: int | None = None, uid=None,
                         model: str = "", mcp_off: list | None = None, effort: str = "",
-                        guest: bool | dict = False, allowed_agents: set[str] | None = None) -> dict:
+                        guest: bool | dict = False, allowed_agents: set[str] | None = None,
+                        focus_rec: dict | None = None) -> dict:
         """«Новая сессия в проекте»: ещё одно окно в главной папке проекта, даже если там уже работает чат — у каждого
         свой журнал (``--session-id``). Поставщик и модель — по умолчанию проекта, если не выбраны. ``guest`` —
         открывает человек по ссылке (у тестового профиля — её запись), ``allowed_agents`` — что ссылке открыто."""
@@ -224,7 +225,7 @@ class ProjectsPart:
             self.check(profile, uid)
         out = self.open_in(path, profile, person, uid, model=router.valid_model(model) or p.get("model") or "",
                            mcp_off=chatmcp.norm(mcp_off) if mcp_off else None,
-                           effort=effort if effort in EFFORTS else "", guest=guest)
+                           effort=effort if effort in EFFORTS else "", guest=guest, focus_rec=focus_rec)
         return {**out, "project": p["id"]}
 
     INSTR_MAX = 20000
@@ -681,16 +682,19 @@ class ProjectsPart:
         self.space_claude_check(slug, raw)
         return raw
 
-    def space_project_session(self, pid: str, allowed: str | None, effort: str = "", uid=None) -> dict:
+    def space_project_session(self, pid: str, allowed: str | None, effort: str = "", uid=None,
+                              focus_rec: dict | None = None) -> dict:
         """«Новый чат в проекте»: ещё одно окно пространства в ЭТОЙ папке, свой журнал (``--session-id``)."""
         if not tenants.enabled():
             raise ValueError("демо-пространство ещё не готово — владелец пульта включит его")
         slug, folder, path = space_projects.parse(pid, allowed)
+        self._verify_paid_launch(self._space_profile(slug), uid, focus_rec=focus_rec, tenant_slug=slug)
         sid = str(uuid.uuid4())
         raw = self.space_project_open(slug, folder, path, f"--session-id {sid}{effort_flag(effort)}", sid, uid=uid)
         return {"id": spaces.wid_of(slug, raw), "sid": sid, "project": pid}
 
-    def space_project_resume(self, pid: str, allowed: str | None, sid: str, uid=None) -> dict:
+    def space_project_resume(self, pid: str, allowed: str | None, sid: str, uid=None,
+                             focus_rec: dict | None = None) -> dict:
         """«Продолжить» завершённый чат проекта пространства (``--resume``); уже открыт — его окно."""
         slug, folder, path = space_projects.parse(pid, allowed)
         f = space_projects.chat_file(slug, path, sid)
@@ -699,6 +703,7 @@ class ProjectsPart:
             return {"id": w["id"], "existing": True, "sid": f.stem}
         if str(f) in legacy:
             raise ValueError("этот чат уже открыт — откройте его в списке активных")
+        self._verify_paid_launch(self._space_profile(slug), uid, focus_rec=focus_rec, tenant_slug=slug)
         raw = self.space_project_open(slug, folder, path, f"--resume {f.stem}", f.stem, uid=uid)
         return {"id": spaces.wid_of(slug, raw), "sid": f.stem, "project": pid}
 

@@ -174,6 +174,7 @@ def test_panel_opens_and_revives_pi_window(monkeypatch, tmp_path):
                        "window": lambda self, wid: {"id": wid, "path": "/p", "mark": "pi", "stopped": True,
                                                     "sid": "22222222-2222-4222-8222-222222222222"}})()
     p = webapp.Panel.__new__(webapp.Panel)
+    p.cfg = type("C", (), {"owners": [1]})()
     p.tmux = t
     p.pult = type("P", (), {"home": "/home/u", "left_open": lambda self, w, keep=True: (False, ""),
                             "as_chat": lambda self, w: w,
@@ -184,16 +185,16 @@ def test_panel_opens_and_revives_pi_window(monkeypatch, tmp_path):
     r = webapp.Panel.open_in(p, "/home/u/proj", "pi", uid=1)
     cmd, k = made[0]
     assert r["id"] == "@9" and k["mark"] == "pi" and k["sid"] == r["sid"] and f"GAS_PULT_SID={r['sid']}" in cmd
-    webapp.Panel.revive(p, "@9", uid=None)
+    webapp.Panel.revive(p, "@9", uid=1)
     assert resp[0][1] == "pi" and resp[0][0].endswith("--session-id 22222222-2222-4222-8222-222222222222")
     import pytest
     with pytest.raises(ValueError, match="/model"):                       # другой поставщик — модель меняется в Pi
-        webapp.Panel.restart(p, {"id": "@9", "mark": "pi", "path": "/p", "profile": ""}, "deepseek")
+        webapp.Panel.restart(p, {"id": "@9", "mark": "pi", "path": "/p", "profile": ""}, "deepseek", uid=1)
     p.leave = lambda w, *a: None
     p.focus = type("F", (), {"move": lambda self, a, b: None})()
     made.clear()
     sid = "33333333-3333-4333-8333-333333333333"
-    r = webapp.Panel.restart(p, {"id": "@9", "mark": "pi", "path": "/p", "name": "pi-1", "sid": sid}, "claude")
+    r = webapp.Panel.restart(p, {"id": "@9", "mark": "pi", "path": "/p", "name": "pi-1", "sid": sid}, "claude", uid=1)
     cmd, k = made[0]                                                       # «Перезапустить» окна Pi — снова Pi
     assert r == {"id": "@9"} and k["mark"] == "pi" and cmd.endswith(f"--session-id {sid}")
 

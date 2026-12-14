@@ -168,6 +168,9 @@ class People:
                       "debug", "providers"):
                 if old.get(k):                           # смена роли — не сброс
                     rec[k] = old[k]
+            for k in ("paid_models", "paid_daily_usd"):
+                if k in old:
+                    rec[k] = old[k]
             if until is not None:
                 rec.pop("access_until", None)
                 if until:
@@ -276,6 +279,64 @@ class People:
                             "until": int(time.time() + int(days) * 86400)}
             self._save(d)
             return rec["debug"]
+
+    PAID_DAILY_DEFAULT = 1.0
+    PAID_DAILY_MAX = 100.0
+
+    def paid_models(self, uid) -> bool:
+        """Разрешены ли человеку оплаченные API-подключения владельца (OpenRouter, Z.ai).
+
+        По умолчанию False; у владельцев — True; включать может только владелец.
+        """
+        try:
+            uid = int(uid)
+        except (TypeError, ValueError):
+            return False
+        if uid in self.owners:
+            return True
+        p = self._get(uid)
+        return bool(p and p.get("role") in ROLES and not expired(p) and p.get("paid_models") is True)
+
+    def paid_limit(self, uid) -> float:
+        """Дневной лимит расхода (USD) для пользователя с разрешёнными оплаченными моделями."""
+        try:
+            uid = int(uid)
+        except (TypeError, ValueError):
+            return 0.0
+        if uid in self.owners:
+            return self.PAID_DAILY_MAX
+        p = self._get(uid)
+        if not p:
+            return 0.0
+        val = p.get("paid_daily_usd")
+        try:
+            return max(0.0, float(val)) if val is not None else self.PAID_DAILY_DEFAULT
+        except (TypeError, ValueError):
+            return self.PAID_DAILY_DEFAULT
+
+    def set_paid_models(self, uid: int, allow: bool, *, daily_usd: float | None = None) -> dict:
+        """Включить или снять галочку «Разрешить использовать оплаченные модели» (только владелец)."""
+        uid = int(uid)
+        if uid in self.owners:
+            raise ValueError("это владелец — у него и так доступны его подключения")
+        if daily_usd is not None:
+            if isinstance(daily_usd, bool):
+                raise ValueError("дневной лимит должен быть числом в USD")
+            daily_usd = round(float(daily_usd), 2)
+            if not 0 <= daily_usd <= self.PAID_DAILY_MAX:
+                raise ValueError(f"дневной лимит: от $0 до ${self.PAID_DAILY_MAX:g}")
+        with self._locked():
+            d = self._load()
+            rec = d.get(str(uid))
+            if not rec or rec.get("role") not in ROLES:
+                raise ValueError("пользователь не найден в «Людях»")
+            rec["paid_models"] = bool(allow)
+            if daily_usd is not None:
+                rec["paid_daily_usd"] = daily_usd
+            elif "paid_daily_usd" not in rec:
+                rec["paid_daily_usd"] = self.PAID_DAILY_DEFAULT
+            self._save(d)
+            return {"id": uid, "paid_models": rec["paid_models"], "paid_daily_usd": rec["paid_daily_usd"]}
 
     def tenant(self, uid) -> str | None:
         """Пространство тестировщика (``tenant`` в people.json) или None. Владельцу — никогда."""

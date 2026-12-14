@@ -21,7 +21,8 @@ from gas_pult.config import Config
 def panel(monkeypatch, tmp_path):
     monkeypatch.setenv("GAS_PULT_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("GAS_PULT_CONFIG_DIR", str(tmp_path / "cfg"))
-    p = webapp.Panel(Config(token="1:T", owners=[1], models=["opus", "sonnet", "haiku"]))
+    p = webapp.Panel(Config(token="1:T", owners=[1], region="NL", models=["opus", "sonnet", "haiku"]))
+    p.people.set_country(1, chosen="NL")
     state = {"active": "@2"}
     monkeypatch.setattr(p.pult, "state", lambda: dict(state))
     monkeypatch.setattr(p.pult, "set_state", lambda **kw: state.update(kw))
@@ -39,14 +40,14 @@ def panel(monkeypatch, tmp_path):
 
 def test_model_only_this_chat_without_slash_model(panel):
     w = {"id": "@1", "name": "a", "path": "/p/a", "profile": "zai", "mark": "zai"}
-    d = panel.model(w, "haiku")
+    d = panel.model(w, "haiku", uid=1)
     assert d == {"id": "@11", "model": "haiku"}
     assert panel.t["opened"][-1] == "claude [zai] --model haiku --continue"   # тот же поставщик, разговор продолжается
     assert panel.t["sent"] == []                                             # /model (пишет в общие настройки) — нет
     st = panel.t["state"]
     assert st["window_models"] == {"@11": "haiku"}                           # выбор — только этого окна
     assert st["active"] == "@2"                                              # активная сессия бота не сменилась
-    assert panel.model(w, "") == {"id": "@12"}                               # пусто — сброс на «Авто» (без --model)
+    assert panel.model(w, "", uid=1) == {"id": "@12"}                       # пусто — сброс на «Авто» (без --model)
     with pytest.raises(ValueError):
         panel.model(w, "nonexistent-model")
     with pytest.raises(ValueError):
@@ -55,17 +56,17 @@ def test_model_only_this_chat_without_slash_model(panel):
 
 def test_active_moves_only_with_the_same_chat(panel):
     w = {"id": "@2", "name": "b", "path": "/p/b", "profile": "claude"}
-    panel.model(w, "opus")
+    panel.model(w, "opus", uid=1)
     assert panel.t["state"]["active"] == "@11"                               # была активной — осталась (новое окно)
 
 
 def test_provider_switch_drops_model_restart_keeps_it(panel):
     panel.t["state"]["window_models"] = {"@1": "haiku", "@5": "opus"}
     w = {"id": "@1", "name": "a", "path": "/p/a", "profile": "claude"}
-    panel.restart(w, "claude")                                               # перезапуск тем же поставщиком
+    panel.restart(w, "claude", uid=1)                                               # перезапуск тем же поставщиком
     assert panel.t["opened"][-1] == "claude [claude] --model haiku --continue"
     w2 = {"id": "@11", "name": "a", "path": "/p/a", "profile": "claude"}
-    panel.restart(w2, "zai")                                                 # другой поставщик — его модель
+    panel.restart(w2, "zai", uid=1)                                                 # другой поставщик — его модель
     assert panel.t["opened"][-1] == "claude [zai] --continue"
     assert panel.t["state"]["window_models"] == {"@5": "opus"}               # чужое окно не тронуто
 
@@ -79,7 +80,7 @@ def test_revive_keeps_chat_model_and_bot_active(panel, monkeypatch):
     monkeypatch.setattr(panel.tmux, "respawn", lambda wid, path, cmd, mark="": respawned.append(cmd))
     monkeypatch.setattr(panel.pult, "home_of", lambda w: None)
     monkeypatch.setattr(panel, "need_claude", lambda: None)
-    assert panel.revive("@7") == {"id": "@7"}
+    assert panel.revive("@7", uid=1) == {"id": "@7"}
     assert respawned == ["claude [claude] --model sonnet --continue"]
     assert panel.t["state"]["active"] == "@2"
 
@@ -167,19 +168,20 @@ def test_switch_during_answer_continues_and_keeps_draft(panel, monkeypatch, tmp_
     monkeypatch.setattr(panel.tmux, "draft", lambda wid, dim=False: "не отправлено")
     w = {"id": "@1", "name": "p", "path": str(tmp_path), "mark": "claude", "profile": "claude", "sid": "",
          "harness": "claude"}
-    out = panel.model(w, "haiku")
+    out = panel.model(w, "haiku", uid=1)
     assert out["continued"] is True and out["draft"] == "не отправлено"
     assert said == [(out["id"], panel.CONTINUE_TURN, "switch")]
     monkeypatch.setattr(panel.tmux, "screen", lambda wid, n=25: ["● Готово.", "❯ "])
     said.clear()
-    assert "continued" not in panel.model(w, "haiku") and said == []       # ответ закончен — ничего не шлём
+    assert "continued" not in panel.model(w, "haiku", uid=1) and said == []       # ответ закончен — ничего не шлём
 
 
 def test_two_chats_switching_at_once_keep_their_models(tmp_path, monkeypatch):
     """Смена модели идёт 5–15 с. Список моделей всех чатов читали в начале и писали в конце целиком: чат, сменивший
     модель в это же время, терял свой выбор — выбрали Kimi, а после перезапуска отвечал DeepSeek (стенд 17.12)."""
     from gas_pult import session_ops
-    p = webapp.Panel(Config(token="1:T", owners=[1]))
+    p = webapp.Panel(Config(token="1:T", owners=[1], region="NL"))
+    p.people.set_country(1, chosen="NL")
     p.pult.set_state(window_models={"@1": "sonnet", "@2": "sonnet", "@7": "haiku"}, window_efforts={"@2": "high"},
                      notify_levels={"@1": "quiet"}, active="@1")
     opened = iter(["@11", "@12"])
@@ -195,7 +197,7 @@ def test_two_chats_switching_at_once_keep_their_models(tmp_path, monkeypatch):
     monkeypatch.setattr(p, "slash", lambda w, cmd: [])
     monkeypatch.setattr(p, "close", lambda w: "закрыто")
     monkeypatch.setattr(webapp.models, "command", lambda base, profile, st, **kw: "claude")
-    p.model({"id": "@1", "name": "a", "path": "/p/a", "profile": "claude", "mark": "claude"}, "haiku")
+    p.model({"id": "@1", "name": "a", "path": "/p/a", "profile": "claude", "mark": "claude"}, "haiku", uid=1)
     st = p.pult.state()
     assert st["window_models"] == {"@7": "haiku", "@11": "haiku", "@12": "opus"}
     assert st["window_efforts"] == {"@7": "low", "@12": "max"}

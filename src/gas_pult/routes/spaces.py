@@ -88,7 +88,8 @@ def space_mcp_change(self, path: str, b: dict):
 def space_resume(self, b: dict):
     """POST /api/space/resume"""
     panel = self.panel
-    return panel.space_resume(self.space_of(b), str(b.get("folder", "")), uid=self.terms_uid())
+    return panel.space_resume(self.space_of(b), str(b.get("folder", "")),
+                              uid=self.terms_uid(), focus_rec=self.active_focus())
 
 
 def space_delete(self, b: dict):
@@ -106,7 +107,8 @@ def space_restore(self, b: dict):
 def space_task(self, b: dict):
     """POST /api/space/task"""
     panel = self.panel
-    return panel.space_task(str(b.get("space", "")), str(b.get("name", "")), str(b.get("task", "")))
+    return panel.space_task(str(b.get("space", "")), str(b.get("name", "")), str(b.get("task", "")),
+                            uid=self.terms_uid())
 
 
 def space_connect(self, b: dict, w: dict):

@@ -22,6 +22,7 @@ import threading
 import time
 import urllib.parse
 import uuid
+from datetime import date
 from functools import cached_property
 from pathlib import Path
 from typing import BinaryIO, ClassVar
@@ -43,6 +44,7 @@ from gas_pult import (
     models,
     notifylevel,
     outbox,
+    paid_access,
     pi_journal,
     projects,
     provider_accounts,
@@ -52,6 +54,7 @@ from gas_pult import (
     session_ops,
     setup,
     space_agy,
+    space_budget,
     space_sessions,
     spaceinbox,
     spaces,
@@ -510,7 +513,8 @@ class SessionsPart:
             return lead.get("model", ""), lead.get("effort", "")
         return tuple((st.get(k) or {}).get(w["id"], "") for k in ("window_models", "window_efforts"))
 
-    def model(self, w: dict, name: str, uid=None, effort: str | None = None, force: bool = False) -> dict:
+    def model(self, w: dict, name: str, uid=None, effort: str | None = None, force: bool = False,
+              focus_rec: dict | None = None) -> dict:
         """Модель — только для этого чата (задача 37): окно перезапускается с ``--model`` у того же поставщика, разговор
         продолжается. ``/model`` Claude Code не шлём: он сохраняет выбор в общие настройки (``~/.claude/settings.json``)
         — модель менялась во всех сессиях. Модель по умолчанию для новых — отдельно: ``default_model``."""
@@ -524,7 +528,7 @@ class SessionsPart:
         if effort is not None and effort not in EFFORTS:
             raise ValueError("такого уровня усилий нет")
         return self.restart(w, w.get("profile") or (w.get("mark") if w.get("mark") in models.BY_ID else "claude"),
-                            keep=True, uid=uid, model=name, effort=effort, force=force)
+                            keep=True, uid=uid, model=name, effort=effort, force=force, focus_rec=focus_rec)
 
     def money_of(self, w: dict, lines: list[str]) -> dict:
         """Поставщик окна ответил «нет денег» (Z.ai 1113, DeepSeek 402) — в карточку и отметку на час (balance.py)."""
@@ -725,11 +729,57 @@ class SessionsPart:
                 time.sleep(0.25)
         raise ValueError("не получилось выбрать этот пункт — выберите стрелками ↑ ↓ и ⏎")
 
-    def new(self, i: int, profile: str = "", person: int | None = None, uid=None) -> dict:
+    @staticmethod
+    def _space_profile(slug: str) -> str:
+        t = tenants.load(slug) or {}
+        return str(t.get("profile") or tenants.default_profile(t.get("jurisdiction", "")))
+
+    def _space_today_usd(self, slug: str) -> float:
+        """Фактический расход пространства за сегодня (USD) из журналов и хранилища бюджета."""
+        today = date.today().isoformat()
+        spent = 0.0
+        with contextlib.suppress(OSError, ValueError, RuntimeError, AttributeError):
+            home = tenants.paths(slug)["claude"]
+            if home.is_dir():
+                accs = self.pult.meter.days(home, today, detail=True)
+                spent = max(spent, float((accs.get(today) or {}).get("usd") or 0.0))
+        with contextlib.suppress(OSError, ValueError, RuntimeError):
+            stored = (space_budget.load_store(slug).get("days") or {}).get(today)
+            if stored is not None:
+                spent = max(spent, float(stored))
+        return round(spent, 4)
+
+    def _verify_paid_launch(
+        self,
+        profile: str,
+        uid=None,
+        *,
+        focus_rec: dict | None = None,
+        window_profile: str = "",
+        tenant_slug: str | None = None,
+        own_home: bool = False,
+    ) -> None:
+        """Fail-closed серверная проверка доступа к оплаченной модели до любого запуска/оживления."""
+        spent = self._space_today_usd(tenant_slug) if tenant_slug else 0.0
+        paid_access.verify_launch(
+            getattr(self, "people", None),
+            uid,
+            getattr(getattr(self, "cfg", None), "owners", ()),
+            profile,
+            focus_rec=focus_rec,
+            window_profile=window_profile,
+            tenant_slug=tenant_slug,
+            spent_usd=spent,
+            require_os_isolation=True,
+            own_home=own_home,
+        )
+
+    def new(self, i: int, profile: str = "", person: int | None = None, uid=None,
+            focus_rec: dict | None = None) -> dict:
         """``person`` — Telegram ID участника: окно с его папкой Claude Code (вход, MCP); None — владелец.
         ``uid`` — кто нажал: по его странам проверяется поставщик и ставится метка окна для запасных."""
         if slug := self.tmux.scoped:                     # тестировщик: окно — только в его пространстве
-            return self.new_in_space(slug, uid=uid)
+            return self.new_in_space(slug, uid=uid, focus_rec=focus_rec)
         if uid is not None:
             self.check(profile, uid)                     # поставщик не для страны — отказ сразу
         dirs = self.pult.projects()
@@ -738,7 +788,7 @@ class SessionsPart:
         path = dirs[i]
         if w := self.pult.project_window(path):             # одно окно на проект: открываем уже работающее
             return {"id": w["id"], "existing": w["name"]}   # активное окно бота — только явным выбором (#179)
-        return {"id": self.open_in(path, profile, person, uid)["id"]}
+        return {"id": self.open_in(path, profile, person, uid, focus_rec=focus_rec)["id"]}
 
     # ---------- пропуск новой сессии по памяти (GAS-25 п.1; зависание сервера 18.11, GAS-22) ----------
     # Свободной памяти меньше ``tmux.LOW_MB`` и после усыпления простаивающих (``tmux.make_room``) — новое окно не
@@ -798,10 +848,11 @@ class SessionsPart:
 
     def open_in(self, path: str, profile: str = "", person: int | None = None, uid=None, resume: str = "",
                 model: str = "", name: str = "", mcp_off: list | None = None, effort: str = "",
-                guest: bool | dict = False) -> dict:
+                guest: bool | dict = False, focus_rec: dict | None = None) -> dict:
         label = name or (os.path.basename(path) if path != self.pult.home else "home")
         return self.mem_gate(
-            lambda: self._open_in(path, profile, person, uid, resume, model, name, mcp_off, effort, guest=guest),
+            lambda: self._open_in(path, profile, person, uid, resume, model, name, mcp_off, effort,
+                                  guest=guest, focus_rec=focus_rec),
             label, uid)
 
     def _verify_account(self, profile: str, st: dict, *, path: str, sid: str, home, uid, w: dict | None = None) -> None:
@@ -831,7 +882,7 @@ class SessionsPart:
 
     def _open_in(self, path: str, profile: str = "", person: int | None = None, uid=None, resume: str = "",
                  model: str = "", name: str = "", mcp_off: list | None = None, effort: str = "",
-                 guest: bool | dict = False) -> dict:
+                 guest: bool | dict = False, focus_rec: dict | None = None) -> dict:
         """Новое окно с Claude в папке — без правила «одно окно на папку»: у окна свой журнал (``--session-id`` и
         метка ``@gas_pult_sid``) или продолжение выбранного (``resume`` — ``--resume <id>``). ``model`` — модель только
         этого чата (``window_models``), как у «Модель» в меню."""
@@ -839,15 +890,20 @@ class SessionsPart:
             with self.pult.switching({"sid": resume}) as cur:
                 if cur and harness.is_agent(cur):
                     return {"id": cur["id"], "sid": resume, "existing": True}
-                return self._launch_in(path, profile, person, uid, resume, model, name, mcp_off, effort, guest)
-        return self._launch_in(path, profile, person, uid, "", model, name, mcp_off, effort, guest)
+                return self._launch_in(path, profile, person, uid, resume, model, name, mcp_off, effort, guest,
+                                       focus_rec)
+        return self._launch_in(path, profile, person, uid, "", model, name, mcp_off, effort, guest, focus_rec)
 
-    def _launch_in(self, path, profile, person, uid, resume, model, name, mcp_off, effort, guest) -> dict:
+    def _launch_in(self, path, profile, person, uid, resume, model, name, mcp_off, effort, guest,
+                   focus_rec=None) -> dict:
         base = name or (os.path.basename(path) if path != self.pult.home else "home")
         if profile in harness.JOURNAL_ONLY:              # Pi, OpenCode, Hermes, Codex, Antigravity: своя команда
             h = harness.HARNESSES[profile]
             if person is not None and (no := gate.why(profile, person=person, state=self.pult.state())):
                 raise ValueError(no)
+            own_home = (person is not None and uid is not None and str(person) == str(uid)
+                        and getattr(h, "PER_USER", False))
+            self._verify_paid_launch(profile, uid, focus_rec=focus_rec, own_home=own_home)
             sid = (pi_journal.valid_sid(resume) or str(uuid.uuid4())) if profile == "pi" else resume   # у OC/Hermes id
             kw = self.agent_kw(h, person, guest=guest)          # Antigravity: свой вход, модель, усилие (agy_journal)
             mine = not (resume and getattr(h, "PER_USER", False)) or agy_journal.belongs(path, kw.get("home"), resume)
@@ -870,6 +926,8 @@ class SessionsPart:
             kept = resume and fallback.pinned(self.pult.state(), resume)
             profile = "claude" if kept else self._default_profile(uid, person is None and not guest
                                                                   and self.is_owner(uid))
+        own_home = person is not None and uid is not None and str(person) == str(uid)
+        self._verify_paid_launch(profile, uid, focus_rec=focus_rec, own_home=own_home)
         home = self.pult.claude_dir(person) if person is not None else None
         st = self.pult.state()
         models.check_model(profile, model)
@@ -958,7 +1016,8 @@ class SessionsPart:
     CLAUDE_MISSING = ("В пространстве ещё не установлен Claude Code — сессия не запустится. Владелец пульта уже "
                       "знает; попробуйте через несколько минут.")
 
-    def new_in_space(self, slug: str, name: str = "", effort: str = "", uid=None) -> dict:
+    def new_in_space(self, slug: str, name: str = "", effort: str = "", uid=None,
+                     focus_rec: dict | None = None) -> dict:
         """Новая сессия в демо-пространстве: своя папка ``home/projects/<имя>`` (``space_sessions.create``) и окно
         ``tenants.new_window`` в ней — от пользователя пространства, с его CLAUDE_CONFIG_DIR и моделью (поставщик —
         открытый человеку ``uid``, ``space_profile``; отказ — до создания папки). Функция выключена (нет настройки) —
@@ -966,6 +1025,7 @@ class SessionsPart:
         if not tenants.enabled():
             raise ValueError("демо-пространство ещё не готово — владелец пульта включит его")
         prof = self.space_profile(slug, uid) if uid is not None else ""
+        self._verify_paid_launch(prof or self._space_profile(slug), uid, focus_rec=focus_rec, tenant_slug=slug)
         name = space_sessions.folder_name(name) if str(name or "").strip() else f"Сессия {time.strftime('%d.%m %H-%M')}"
         path = space_sessions.create(slug, name)
         if prof == space_agy.MARK:                       # человеку открыт только Gemini (Antigravity)
@@ -994,9 +1054,13 @@ class SessionsPart:
             raise ValueError(self.CLAUDE_MISSING)
 
     # ---------- окна сессий: новая папка, оживить, интеграции чата, перезапуск, закрыть, файлы ----------
-    def new_folder(self, name: str, profile: str = "", person: int | None = None, uid=None) -> dict:
+    def new_folder(self, name: str, profile: str = "", person: int | None = None, uid=None,
+                   focus_rec: dict | None = None) -> dict:
         """«Новая папка» в панели — как 📁 в боте: папка в первом корне проектов, ``git init``, сессия в ней.
         Проверки страны/поставщика и Claude — до создания папки, чтобы не оставлять пустых."""
+        eff = profile or self._default_profile(uid)
+        own_home = person is not None and uid is not None and str(person) == str(uid)
+        self._verify_paid_launch(eff, uid, focus_rec=focus_rec, own_home=own_home)
         if uid is not None:
             self.check(profile, uid)
         self.need_claude()
@@ -1007,7 +1071,7 @@ class SessionsPart:
             dirs, w = self.pult.projects(), self.pult.project_window(p)
             return {"exists": True, "folder": name.strip().lower(), "path": self.pult.short(p),
                     "i": dirs.index(p) if p in dirs else None, "open": w["id"] if w else None}
-        out = self.new(self.pult.projects().index(str(path)), profile, person, uid)
+        out = self.new(self.pult.projects().index(str(path)), profile, person, uid, focus_rec=focus_rec)
         return {**out, "path": self.pult.short(str(path)), "folder": path.name}
 
     def _project_profile(self, path: str) -> str:
@@ -1019,7 +1083,7 @@ class SessionsPart:
         prof = str((pd.get("projects") or {}).get(pid, {}).get("profile") or "")
         return prof if prof in models.BY_ID else ""
 
-    def revive(self, wid: str, uid=None) -> dict:
+    def revive(self, wid: str, uid=None, focus_rec: dict | None = None) -> dict:
         """Остановленная сессия: Claude заново в том же окне, у того же поставщика (или по профилю проекта), с
         продолжением разговора. Спящая (claude-sleep) — просто будим: человек её открыл (владелец 18.11)."""
         w = self.tmux.window(wid)
@@ -1033,9 +1097,9 @@ class SessionsPart:
                 return {"id": cur["id"], "existing": True}
             if not cur:
                 raise LookupError("окна уже нет — обновите список")
-            return self._revive(cur, uid)
+            return self._revive(cur, uid, focus_rec)
 
-    def _revive(self, w: dict, uid=None) -> dict:
+    def _revive(self, w: dict, uid=None, focus_rec: dict | None = None) -> dict:
         wid = w["id"]
         if w.get("space"):                              # окно пространства — его команда: свой PATH, профиль, ключ
             t = tenants.load(w["space"])
@@ -1055,6 +1119,8 @@ class SessionsPart:
                 want = profile if profile in models.BY_ID or (profile == "claude" and t.get("claude_login")) else ""
                 profile, notice = tenants.usable_profile(t, want, have)
                 kw = {"profile": profile}
+            self._verify_paid_launch(profile, uid, focus_rec=focus_rec, window_profile=w.get("mark") or "",
+                                     tenant_slug=w["space"])
             cmd = (tenants.with_notice(tenants.command(t, **kw), notice)
                    + repos.flags(self.pult.state(), w["path"]))
             sid, again = transcripts.valid_sid(w.get("sid")), cmd + " --continue"
@@ -1064,6 +1130,7 @@ class SessionsPart:
             self.tmux.respawn(wid, w["path"], again, mark=profile)
             return {"id": wid}
         if w.get("mark") in harness.JOURNAL_ONLY:        # окно Pi/OpenCode/Hermes/Codex/Antigravity — тот же разговор
+            self._verify_paid_launch(w["mark"], uid, focus_rec=focus_rec, window_profile=w["mark"])
             if uid is not None:
                 self.check(w["mark"], uid)
             h = harness.HARNESSES[w["mark"]]
@@ -1081,6 +1148,8 @@ class SessionsPart:
             his = self.lab.own(w, self.cfg.owners, self.focus)               # чат владельца — сначала подписки
             if fallback.moves_claude(self.lab.mine(st, his), w.get("sid")):
                 profile = self._default_profile(uid, his) or profile
+        self._verify_paid_launch(profile, uid, focus_rec=focus_rec,
+                                 window_profile=w.get("profile") or w.get("mark") or "")
         if uid is not None:
             self.check(profile, uid)
         if gone := self.no_claude():
@@ -1144,7 +1213,7 @@ class SessionsPart:
 
     def _handoff_cross(self, w: dict, profile: str, *, keep: bool = True, uid=None, model: str | None = None,
                        effort: str | None = None, path: str = "", wname: str = "", closed=None,
-                       force: bool = False) -> dict:
+                       force: bool = False, focus_rec: dict | None = None) -> dict:
         """Смена исполнителя в активном чате (Claude ↔ Codex ↔ Antigravity ↔ Pi/OpenCode/Hermes).
 
         Исходный журнал старого исполнителя сохраняется в истории проекта. Если ``keep=True``, последняя переписка
@@ -1152,6 +1221,8 @@ class SessionsPart:
         chat = self.pult.as_chat(w)                      # чей разговор продолжаем: агент окна мог не успеть начать свой
         src_h = harness.of(chat)
         dst_is_agent = profile in harness.JOURNAL_ONLY
+        self._verify_paid_launch(profile or "claude", uid, focus_rec=focus_rec,
+                                 window_profile=w.get("profile") or w.get("mark") or "")
         if uid is not None:
             self.check(profile or "claude", uid)
         target_path = path or w["path"]
@@ -1260,7 +1331,7 @@ class SessionsPart:
 
     def _restart(self, w: dict, profile: str, keep: bool = True, uid=None, model: str | None = None,
                  effort: str | None = None, path: str = "", wname: str = "", closed=None,
-                 handoff: bool = False, force: bool = False) -> dict:
+                 handoff: bool = False, force: bool = False, focus_rec: dict | None = None) -> dict:
         """Сменить поставщика: штатно закрыть окно и открыть в той же папке с другим профилем.
 
         ``keep`` — продолжить тот же разговор (``claude --continue`` или перенос контекста между исполнителями через
@@ -1275,10 +1346,11 @@ class SessionsPart:
         if name in harness.JOURNAL_ONLY:               # Pi/OpenCode/Hermes/Codex/Antigravity
             if (handoff or chat is not w) and profile and profile != name:
                 return self._handoff_cross(w, profile, keep=keep, uid=uid, model=model, effort=effort,
-                                           path=path, wname=wname, closed=closed, force=force)
+                                           path=path, wname=wname, closed=closed, force=force, focus_rec=focus_rec)
             h = harness.HARNESSES[name]
             if profile not in ("", name, "claude") and profile != (w.get("profile") or ""):
                 raise ValueError(f"в окне {h.title} модель меняется в самой программе: /model")
+            self._verify_paid_launch(name, uid, focus_rec=focus_rec, window_profile=name)
             if uid is not None:
                 self.check(name, uid)
             sid = (chat.get("sid") or "") if keep else (str(uuid.uuid4()) if name == "pi" else "")
@@ -1302,7 +1374,9 @@ class SessionsPart:
             return {"id": wid, **({"continued": True} if interrupted else {}), **({"draft": draft} if draft else {})}
         if profile in harness.JOURNAL_ONLY:            # Claude Code → Codex / Antigravity / Pi / OpenCode / Hermes
             return self._handoff_cross(w, profile, keep=keep, uid=uid, model=model, effort=effort,
-                                       path=path, wname=wname, closed=closed, force=force)
+                                       path=path, wname=wname, closed=closed, force=force, focus_rec=focus_rec)
+        self._verify_paid_launch(profile or "claude", uid, focus_rec=focus_rec,
+                                 window_profile=w.get("profile") or w.get("mark") or "")
         if uid is not None:
             self.check(profile, uid)                                          # не для страны — до закрытия
         path = path or w["path"]
