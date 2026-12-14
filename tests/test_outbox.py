@@ -140,3 +140,28 @@ def test_unconfirmed_clears_delivered_status(monkeypatch, tmp_path):
     assert outbox.get(tmp_path, "m-u")["status"] == "pasted" and len(threads) == 1
     threads[0].run()
     assert outbox.get(tmp_path, "m-u")["status"] == "unconfirmed" and sends.get("@7") is None
+
+
+def test_lost_enter_in_agent_box_is_pressed_once(monkeypatch, tmp_path):
+    """agy/Codex: текст остался в поле ввода — пульт нажимает Enter один раз; в диалог и чужой черновик — нет."""
+    from gas_pult import webapp
+    from gas_pult.config import Config
+    monkeypatch.setenv("GAS_PULT_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("GAS_PULT_CONFIG_DIR", str(tmp_path / "cfg"))
+    text = "Проверь отчёт по навигации и пришли список"
+    for box, presses in ((text, 1), ("чужой черновик", 0)):
+        p = webapp.Panel(Config(token="1:T", owners=[1]))
+        w = {"id": "@7", "path": "/tmp", "sid": "", "harness": "codex"}
+        keys = []
+        monkeypatch.setattr(p.tmux, "window", lambda wid, w=w: w)
+        monkeypatch.setattr(p.tmux, "screen", lambda wid, n=25, box=box: [f"› {box}", "  GPT · ~/p"])
+        monkeypatch.setattr(p.tmux, "keys", lambda wid, k, keys=keys: keys.append(k))
+        monkeypatch.setattr(p, "delivery_items", lambda cur: ([], ""))
+        monkeypatch.setattr(p, "agent_busy", lambda cur: False)
+        monkeypatch.setattr(outbox, "CHECK", (0.0,) * 6)
+        threads = []
+        monkeypatch.setattr("threading.Thread.start", lambda self, threads=threads: threads.append(self))
+        outbox.accept(tmp_path, f"m-{presses}", text, wid="@7")
+        p.confirm_delivery(w, f"m-{presses}", text, 0)
+        threads[0].run()
+        assert keys == ["Enter"] * presses

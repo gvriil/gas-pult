@@ -304,10 +304,10 @@ class SessionsPart:
         self.outbox_mark(mid, "pasted")
         if not self.CONFIRM:
             return
-        wid, seen_sid = w["id"], str(w.get("sid") or "")
+        wid, seen_sid, looks, pushed = w["id"], str(w.get("sid") or ""), 0, False
 
         def look():
-            nonlocal seen_sid
+            nonlocal seen_sid, looks, pushed
             cur = self.tmux.window(wid)
             if not cur and seen_sid:                    # окно перезапустили (смена модели) — тот же разговор
                 cur = next((x for x in self.tmux.windows() if x.get("sid") == seen_sid), None)
@@ -315,7 +315,14 @@ class SessionsPart:
                 return None
             items, sid = self.delivery_items(cur)
             seen_sid = sid or seen_sid
-            return outbox.count(items, text), self.agent_busy(cur), sid
+            n, busy, looks = outbox.count(items, text), self.agent_busy(cur), looks + 1
+            h = harness.of(cur)                         # у Claude Code это делает recheck (botparts/windows.py)
+            if n <= baseline and not busy and not pushed and looks >= 3 and h.name in harness.JOURNAL_ONLY \
+                    and outbox.in_box(h.input_box(self.tmux.screen(cur["id"], 40)), text):
+                pushed = True                           # длинная вставка «съела» Enter — нажимаем один раз
+                with self.pult.hold(cur["id"]):
+                    self.tmux.keys(cur["id"], "Enter")
+            return n, busy, sid
 
         def run():
             try:
