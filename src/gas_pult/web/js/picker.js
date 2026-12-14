@@ -114,13 +114,15 @@ export function open(s, full) {
   // Реальная модель чата (строка статуса) — первой; сохранённая для перезапуска (window_models) — если реальной нет.
   // Расходятся — одна строка и выбор (владелец 20.11, вариант A: «Ничего не меняется без решения человека»).
   const live = s ? aliasOf(s.model, realList) : "", stored = s?.model_own || "";
-  const saved = profile === "openrouter" && stored && !realList.some((m) => m.alias === stored) ? "" : stored;
+  const saved = stored && !realList.some((m) => m.alias === stored) ? "" : stored;
   let sel = (s ? live || saved : DRAFT?.model) || "";
-  if (profile === "openrouter" && sel && !realList.some((m) => m.alias === sel)) sel = "";
+  if (sel && !realList.some((m) => m.alias === sel)) sel = "";
+  const foreign = !!s && profile === "claude" && !!s.model && !live;
+  const stopped = !!s && s.status === "stopped";
   const nm = (a) => { const n = list.find((m) => m.alias === a)?.name || a || "Авто"; return n.charAt(0).toUpperCase() + n.slice(1); };
   const differ = !!(live && saved && live !== saved);
-  const cur = { model: sel, effort: (s ? s.effort : DRAFT?.effort) || "auto" };
-  if (!full && !dev() && hasEffort(profile, sel) && !differ) return openModes(s, profile, sel, cur);   // человеку — режимы
+  const cur = { model: sel, effort: (s ? s.effort : DRAFT?.effort) || "auto", foreign };
+  if (!full && !dev() && hasEffort(profile, sel) && !differ && !foreign && !stopped) return openModes(s, profile, sel, cur);   // человеку — режимы
   const provName = (DRAFT?.auto && !s ? "Авто · " : "") + (profileOf(profile)?.title || "Claude");
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.model");
   bg.innerHTML = `<div class="sheet mpick" role="dialog" aria-label="Модель и усилие"><h3>Модель и усилие${s ? " — этот чат" : ""}</h3>
@@ -150,7 +152,7 @@ export function open(s, full) {
     const chosenName = list.find((m) => m.alias === sel)?.name || sel || "Авто";
     bg.querySelector("#mpEff").innerHTML = ok
       ? EFFORT.map(([v, label, sub]) => `<button type="button" role="radio" aria-checked="${sel === cur.model && cur.effort === v}" class="mp-it${sel === cur.model && cur.effort === v ? " on" : ""}" data-e="${v}">${ic(v === "auto" ? "spark" : "bolt")}<span><b>${esc(label)}</b><small>${esc(sub)}</small></span></button>`).join("")
-        + (sel !== cur.model ? `<button type="button" class="btn mp-apply" data-apply="${esc(cur.effort || "auto")}">Применить ${esc(chosenName)}</button>` : "")
+        + (sel !== cur.model || cur.foreign || stopped ? `<button type="button" class="btn mp-apply" data-apply="${esc(cur.effort || "auto")}">Применить ${esc(chosenName)}</button>` : "")
       : `<p class="note mp-none">У этого поставщика уровней усилий нет.</p><button type="button" class="btn mp-apply" data-e="">Выбрать ${esc(chosenName)}</button>`;
   };
   draw();
@@ -181,7 +183,7 @@ async function apply(s, alias, name, effort, cur) {
     return;
   }
   const label = effort ? (EFFORT.find(([v]) => v === effort)?.[1] || effort).toLowerCase() : "";
-  if (alias === cur.model && effort) {                 // та же модель — только усилие, без перезапуска
+  if (alias === cur.model && effort && !cur.foreign && s.status !== "stopped") {   // та же модель — только усилие, без перезапуска
     try { await api("/api/effort", { w: s.id, level: effort }); toast("Усилия: " + label); refresh(); }
     catch (e) { toast("Не вышло: " + e.message, 4500); }
     return;
@@ -189,7 +191,10 @@ async function apply(s, alias, name, effort, cur) {
   const shown = alias ? name : "Авто (по умолчанию)";
   toast("Перезапускаю этот чат с " + shown + "…", 6000);
   try {
-    const d = await api("/api/model", { w: s.id, name: alias, ...(effort ? { effort } : {}) }); await refresh(); openSession(d.id);
+    const d = s.status === "stopped"
+      ? await api("/api/restart", { w: s.id, profile: s.profile || "claude", keep: true, ...(alias ? { model: alias } : {}) })
+      : await api("/api/model", { w: s.id, name: alias, ...(effort ? { effort } : {}) });
+    await refresh(); openSession(d.id);
     toast(`«${shown}»${effort && effort !== "auto" ? " · усилия: " + label : ""} — только для этого чата`, 4500);
   } catch (e) { toast("Не вышло: " + e.message, 5000); }
 }

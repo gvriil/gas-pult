@@ -573,8 +573,7 @@ def test_fork_tables_keep_chain_paths():
     assert set(routes.POST_W) == {"/api/mcp/finish", "/api/chat/mcp", "/api/space/connect", "/api/help/call",
                                   "/api/run", "/api/run/term", "/api/bug", webapp.NOTIFY_DONE, "/api/send",
                                   "/api/resend", "/api/rename", "/api/title", "/api/active", "/api/notify/level",
-                                  "/api/command", "/api/model", "/api/effort", "/api/key", "/api/select",
-                                  "/api/restart"}
+                                  "/api/command", "/api/model", "/api/effort", "/api/key", "/api/select"}
     assert all(routes.POST_P[p] is routes.messengers.messengers_post for p in routes.messengers.POST_PATHS)
 
 

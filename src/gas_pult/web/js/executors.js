@@ -203,10 +203,14 @@ export async function pick(go, exclude, opt) {
     return sel.ex !== "claude" ? ex?.title || sel.ex : [pr?.title, m ? m.name : ""].filter(Boolean).join(" · ");   // исполнитель — Claude Code
   };
   const cross = () => sw && (sel.auto ? (auto?.executor || "claude") !== curEx : sel.ex !== curEx);
+  const foreignClaude = sw && !agentWin && exclude === "claude" && !!s?.model
+    && !/^(?:claude\b|opus\b|sonnet\b|haiku\b|fable\b|авто)/i.test(String(s.model).trim());
+  const stoppedWin = sw && s?.status === "stopped";
   const can = () => {
-    if (sel.auto) return !!auto?.usable && !(sw && !agentWin && auto.provider === exclude) && !(sw && agentWin && auto.executor === curEx);
-    if (sel.ex !== "claude") return !!exOf(sel.ex)?.usable && !(sw && sel.ex === curEx);
-    return (exOf("claude")?.usable ?? true) && !!prOf(sel.pr)?.usable && !(sw && !agentWin && sel.pr === exclude && !sel.model);
+    if (sel.auto) return !!auto?.usable && !(sw && !agentWin && auto.provider === exclude && !stoppedWin) && !(sw && agentWin && auto.executor === curEx);
+    if (sel.ex !== "claude") return !!exOf(sel.ex)?.usable && !(sw && sel.ex === curEx && !stoppedWin);
+    return (exOf("claude")?.usable ?? true) && !!prOf(sel.pr)?.usable
+      && !(sw && !agentWin && sel.pr === exclude && !sel.model && !foreignClaude && !stoppedWin);
   };
   const draw = () => {
     const ex = exOf(sel.ex), claude = sel.ex === "claude";

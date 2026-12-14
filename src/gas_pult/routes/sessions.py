@@ -389,10 +389,12 @@ def select(self, b: dict, w: dict):
     return {"lines": lines}
 
 
-def restart(self, b: dict, w: dict):
-    """POST_W /api/restart"""
+def restart(self, b: dict):
+    """POST /api/restart — смена поставщика/модели и перезапуск, включая остановленные сессии."""
     panel = self.panel
-    if self.who()[1] == "admin" and str(b.get("profile", "")) not in ("", w.get("profile") or ""):
+    wid = str(b.get("w") or "")
+    w = panel.window(wid) or panel.session_window(wid)
+    if self.who()[1] == "admin" and str(b.get("profile", "")) not in ("", w.get("profile") or w.get("mark") or ""):
         raise ValueError("админ перезапускает сессию без смены модели: модель и расход — у владельца")
     kw: dict = {}
     if b.get("model"):
@@ -410,7 +412,7 @@ GET_W = {"/api/last": last, "/api/screen": screen, "/api/ask": ask, "/api/hint":
 POST_RAW = {"/api/upload": upload}
 POST = {"/api/starter": starter, "/api/new": new, "/api/model/default": default_model_set, "/api/route": route,
         "/api/order": order, "/api/pin": pin, "/api/stopped/clear": stopped_clear, "/api/folder": folder,
-        "/api/revive": revive, "/api/close": close}
+        "/api/revive": revive, "/api/close": close, "/api/restart": restart}
 POST_W = {NOTIFY_DONE: notify_done, "/api/send": send, "/api/resend": resend, "/api/rename": rename,
           "/api/title": title, "/api/active": active, "/api/notify/level": notify_level, "/api/command": command,
-          "/api/model": model, "/api/effort": effort, "/api/key": key, "/api/select": select, "/api/restart": restart}
+          "/api/model": model, "/api/effort": effort, "/api/key": key, "/api/select": select}
