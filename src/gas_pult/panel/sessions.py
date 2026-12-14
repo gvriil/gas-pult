@@ -280,7 +280,8 @@ class SessionsPart:
         """Сколько таких сообщений уже в разговоре — до вставки (тот же текст мог уходить раньше)."""
         try:
             return outbox.count(self.delivery_items(w)[0], text)
-        except (OSError, ValueError, LookupError, AttributeError, sqlite3.Error):
+        except Exception as e:                    # только точка отсчёта: не прочитали журнал — отправку не держим
+            print("outbox baseline:", e, flush=True)
             return 0
 
     def agent_busy(self, w: dict) -> bool:

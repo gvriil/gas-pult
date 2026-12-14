@@ -10,7 +10,7 @@
   "08 GET /api/tts/warm": [404, "application/json", {"error": "окна уже нет"}, []],
   "09 POST /api/rec/chunk?id=r1&seg=0&seq=2": [200, "application/json", {"ok": true}, [["recparts.add", ["1::", "r1", 0, 2, "bytes", "audio/webm"], []]]],
   "10 POST /api/rec/chunk?id=r1&seg=x": [400, "application/json", {"error": "неверный номер куска"}, []],
-  "11 POST /api/stt": [200, "application/json", {"text": "привет", "fallback": ""}, [["fallback_note", [], []], ["stt", ["bytes", "audio/webm"], [["cloud", true]]], ["fallback_note", [], []]]],
+  "11 POST /api/stt": [200, "application/json", {"text": "привет", "fallback": ""}, [["fallback_note", [], []], ["stt", ["bytes", "audio/webm"], [["cloud", true], ["uid", 1]]], ["fallback_note", [], []]]],
   "12 POST /api/stt?job=1": [200, "application/json", {"id": "j1"}, [["stt_job", ["bytes", "audio/webm", 1], [["cloud", true]]]]],
   "13 POST /api/rec/finish": [200, "application/json", {"id": "j2"}, [["rec_finish", ["1::", "r1", 1], [["cloud", true]]]]],
   "14 POST /api/rec/finish": [400, "application/json", {"error": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"}, []],

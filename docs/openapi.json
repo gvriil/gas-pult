@@ -116,6 +116,13 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "ids",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -8780,6 +8787,65 @@
     }
    }
   },
+  "/api/outbox": {
+   "get": {
+    "summary": "Последние отправленные сообщения с текстом и состоянием доставки (владельцу)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_outbox",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "status",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "w",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "messages": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/overview": {
    "get": {
     "summary": "Обзор: что работает и что нет, расход и лимиты, события, решения — сборщик и пульт (overview.py)",
@@ -11645,7 +11711,9 @@
          "type": "object",
          "properties": {
           "ok": {},
-          "dup": {}
+          "dup": {},
+          "id": {},
+          "state": {}
          }
         }
        }
@@ -14839,6 +14907,13 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "ids",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -15446,7 +15521,9 @@
          "type": "object",
          "properties": {
           "ok": {},
-          "dup": {}
+          "dup": {},
+          "id": {},
+          "state": {}
          }
         }
        }
@@ -15738,6 +15815,51 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/voice/recent": {
+   "get": {
+    "summary": "Свои последние расшифровки голоса (вернуть потерянный текст)",
+    "tags": [
+     "Голос"
+    ],
+    "operationId": "get_voice_recent",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {}
+         }
         }
        }
       }

@@ -365,6 +365,7 @@ class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, Spaces
         self.mod_sched: tuple[float, dict] = (0.0, {})       # модуль → описание (schedule_of)
         self.sent: dict[str, tuple[threading.Event, float]] = {}     # id сообщения → (вставка, когда): без повторов
         self.stt_jobs: dict[str, dict] = {}              # фоновое распознавание (GAS-34): id → состояние
+        self.stt_lock = threading.Lock()
         self.recparts = recparts.Parts(cfg.data / "rec-parts")   # запись по кускам: не теряется при блокировке
         self.repeat = router.Repeat()
         self.start_q: list[dict] = []                    # новые сессии, ждущие памяти (mem_gate)
