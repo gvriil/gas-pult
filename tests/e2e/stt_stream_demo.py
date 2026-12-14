@@ -83,6 +83,8 @@ def run(base: str, shots: str = ""):
             assert pg.input_value("#input").startswith("Привет. Покажи"), pg.input_value("#input")
             pg.click(".recbar .txt")
             pg.wait_for_function(f"document.getElementById('input').value === 'Привет. {PHRASE}'", timeout=3000)
+            pg.fill("#input", "")                       # черновик переживает вкладку — дальше нужно пустое поле
+            pg.wait_for_timeout(900)
             pg.close()
 
             # службы нет — запись целиком прежним путём (/api/stt), текст всё равно в поле
@@ -97,6 +99,8 @@ def run(base: str, shots: str = ""):
             if shots:
                 pg.screenshot(path=f"{shots}/stt-fallback-{dev}-{theme}.png")
             pg.wait_for_function(f"document.getElementById('input').value === '{PHRASE}'", timeout=8000)
+            pg.fill("#input", "")
+            pg.wait_for_timeout(900)
             pg.close()
 
             # простой режим: кнопка рядом с «Отправить», тот же поток
@@ -107,6 +111,8 @@ def run(base: str, shots: str = ""):
             assert pg.locator("#sSend").is_visible() and pg.locator("#sMic").is_visible()
             if shots:
                 pg.screenshot(path=f"{shots}/stt-simple-{dev}-{theme}.png")
+            pg.fill("#sInput", "")
+            pg.wait_for_timeout(900)
             pg.close()
 
             # фокус: тот же микрофон и поток

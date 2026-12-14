@@ -2,7 +2,8 @@
 первое сообщение будит его само, без «Перезапустить» и «Продолжить»; не проснулся — причина и «Попробовать ещё»."""
 from pathlib import Path
 
-INDEX = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
+INDEX = (WEB / "index.html").read_text(encoding="utf-8")
 
 
 def test_one_quiet_sleep_state():
@@ -22,7 +23,8 @@ def test_no_restart_or_continue_buttons():
 def test_message_wakes_the_chat():
     body = INDEX[INDEX.index("async function deliver(p, restore) {"):]
     assert body.index("if (!await wakeChat(p.w))") < body.index('await api("/api/send"')
-    assert 'waking: "чат просыпается' in INDEX
+    outbox = (WEB / "js" / "outbox.js").read_text(encoding="utf-8")         # подписи состояний — там
+    assert 'waking: "чат просыпается' in outbox and "Попробовать ещё" in outbox
     assert 'Попробовать ещё</button>' in INDEX and "data-rewake" in INDEX
     assert "if (WAKING.has(id)) return WAKING.get(id);" in INDEX        # одно пробуждение на окно
 
