@@ -88,6 +88,8 @@ def clean_contact(d: dict) -> dict:
     if pref and pref not in seen:
         raise ValueError("предпочтительный канал не подключён")
     out = {"channels": chans, "preferred": pref or (chans[0]["kind"] if chans else None)}
+    if d.get("title"):
+        out["title"] = " ".join(str(d["title"]).split())[:80]        # «управляющий, Терраса» — как человека называть
     q = d.get("quiet")
     if q:
         if not (HHMM.match(str(q.get("from"))) and HHMM.match(str(q.get("to")))) or q["from"] == q["to"]:
@@ -179,7 +181,8 @@ OUT_STATES = ("draft", "ready", "sent", "opened", "replied", "failed", "expired"
 OUT_NEXT = {"draft": {"ready", "sent", "failed"}, "ready": {"draft", "sent", "failed"},
             "sent": {"opened", "replied", "failed", "expired"}, "opened": {"replied", "expired"},
             "replied": {"replied"}, "failed": {"draft"}, "expired": set()}
-REPLIES = {"accepted": "Принял", "question": "Вопрос", "done": "Готово", "declined": "Не смогу", "text": "Сообщение"}
+REPLIES = {"accepted": "Принял", "question": "Есть вопрос", "done": "Готово", "declined": "Не смогу",
+           "text": "Сообщение"}
 NEED_TEXT = ("question", "text")
 REPLY_MAX, TEXT_MAX, LINK_DAYS = 20, 1000, 14
 CODE_ALPHABET, CODE_LEN = string.ascii_letters + string.digits, 25     # как у onboarding.Links: 148 бит
@@ -217,6 +220,29 @@ def advance(out: dict, state: str, now: float) -> dict:
     return out
 
 
+def status_label(rec: dict, *, sent: bool = False, view: str = "orders") -> str:
+    """Подпись статуса на экране — словами владельца: «Ждём ответа», «Примите результат», «Есть вопрос», «В работе»,
+    «Не отправлено», «Готово». ``sent`` — исполнителю уже написали (обращение ``sent`` и позже). В «Системе» вместо
+    «Есть вопрос» — «Ждёт вас»."""
+    st = rec["status"]
+    if st == "done":
+        return "Готово"
+    if st == "cancelled":
+        return "Отменено"
+    act = rec.get("owner_action")
+    if st == "waiting" and rec.get("waiting_on") == taskcore.OWNER:
+        if act == "accept":
+            return "Примите результат"
+        return "Есть вопрос" if view == "orders" else "Ждёт вас"
+    if st == "waiting":
+        return "Ждём ответа"
+    if st == "doing":
+        return "В работе"
+    if rec.get("assignee") not in (None, taskcore.OWNER):
+        return "Ждём ответа" if sent else "Не отправлено"
+    return "Новое"
+
+
 def reply_view(rec: dict, out: dict, asker: str = "") -> dict:
     """Всё, что видит получатель на странице ответа: одно поручение, без остальных данных пульта."""
     return {"title": rec["title"], "due": rec.get("due"), "done_when": rec.get("done_when") or "", "asker": asker,
@@ -250,6 +276,7 @@ def apply_reply(rec: dict, out: dict, kind: str, text: str, now: float) -> tuple
             new, rec["status"] = "doing", "doing"
         elif kind in ("question", "declined", "done"):
             new, rec["status"], rec["waiting_on"] = "waiting", "waiting", taskcore.OWNER
+            rec["owner_action"] = "accept" if kind == "done" else "answer"     # «Примите результат» / «Есть вопрос»
     out = {**out, "replies": [*out.get("replies", []), {"kind": kind, "text": text, "at": now}]}
     if out["state"] != "replied":
         out = advance(out, "replied", now)

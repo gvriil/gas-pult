@@ -226,6 +226,7 @@ def from_task(t: dict, people: PersonBook) -> tuple[dict, list[dict]]:
     created = float(t.get("created") or 0)
     rec = {"id": "t-" + str(t["id"]), "title": str(t.get("title") or ""), "next": t.get("next") or "",
            "done_when": "", "status": status, "waiting_on": OWNER if status == "waiting" else None,
+           "owner_action": "answer" if status == "waiting" else None,
            "by": by, "assignee": OWNER, "project": t.get("proj") or "", "scope": t.get("scope") or "",
            "space": "", "priority": priority_of(t.get("urgent"), t.get("important")),
            "due": t.get("due") or None, "defer_until": None, "remind_at": t.get("remind_at") or None,
@@ -253,7 +254,7 @@ def from_track(t: dict, people: PersonBook) -> tuple[dict, list[dict]]:
     assignee = people.ref(t.get("to"))
     created, upd = ts(t.get("created")), ts(t.get("updated") or t.get("created"))
     rec = {"id": "r-" + str(t["id"]), "title": str(t.get("what") or ""), "next": "", "done_when": "",
-           "status": status,
+           "status": status, "owner_action": "answer" if owner_ball else None,
            "waiting_on": OWNER if owner_ball else None, "by": None, "assignee": assignee, "project": "", "scope": "",
            "space": "", "priority": None, "due": None, "defer_until": None, "remind_at": None, "tz": "",
            "reminded_at": None,
@@ -283,7 +284,8 @@ def new_assignment(title: str, *, by: str | None = None, assignee: str | None = 
     now = time.time() if now is None else now
     rid = "a-" + secrets.token_hex(4)
     rec = {"id": rid, "title": " ".join(str(title).split())[:200], "next": "", "done_when": "", "status": "new",
-           "waiting_on": None, "by": by, "assignee": assignee, "project": "", "scope": "", "space": space,
+           "owner_action": None, "waiting_on": None, "by": by, "assignee": assignee, "project": "", "scope": "",
+           "space": space,
            "priority": None, "due": None, "defer_until": None, "remind_at": None, "tz": "", "reminded_at": None,
            "kind": "other", "card": {}, "report": {}, "created": now, "updated": now, "done_at": None}
     rec.update(fields)
@@ -391,7 +393,20 @@ def _report(tasks, tracks, recs, events, people) -> dict:
                  "quadrants": quad},
         "fields": fields, "legacy_only": legacy_only, "disputed": disputed, "shared_prs": sorted(pr_t & pr_r),
         "persons": [{k: p[k] for k in ("id", "kind", "name", "count", "confirm")} for p in people.items.values()],
+        "views": _views(recs, {p["id"]: p["kind"] for p in people.items.values()}),
     }
+
+
+def _views(recs: list[dict], kinds: dict[str, str]) -> dict:
+    """Сколько записей в «Поручениях» и в «Системе» (всего, открытых, ждут владельца): сумма равна числу записей."""
+    out = {v: {"all": 0, "open": 0, "owner_ball": 0} for v in ("orders", "system")}
+    for r in recs:
+        d = out[view_of(r, kinds)]
+        d["all"] += 1
+        if r["status"] not in ("done", "cancelled"):
+            d["open"] += 1
+            d["owner_ball"] += r.get("waiting_on") == OWNER
+    return out
 
 
 # ---------- запись, проверка, откат (только на копии в шаге 1) ----------
@@ -528,6 +543,19 @@ def public(rec: dict) -> dict:
     return {k: rec.get(k) for k in keys}
 
 
+def view_of(rec: dict, kinds: dict[str, str]) -> str:
+    """В каком виде запись: ``orders`` — «Поручения» (люди и свои дела) или ``system`` — «Система» (отчёты об ошибках и
+    задачи агентов). ``kinds`` — {id человека: вид}. Вид только вычисляется, в записи не хранится и ничего не
+    скрывает: каждая запись попадает ровно в один из двух видов; из «Системы» не удаляют — закрывают и возвращают."""
+    src = rec.get("source", {}).get("kind")
+    assignee, by = kinds.get(rec.get("assignee")), kinds.get(rec.get("by"))
+    if src == "error_report" or "agent" in (assignee, by):
+        return "system"
+    if src == "track" and assignee == "owner":          # штаб или агент прислал владельцу — задача агента, не человека
+        return "system"
+    return "orders"
+
+
 def view_for(recs: list[dict], viewer: dict) -> list[dict]:
     return [r if viewer.get("role") == "owner" else public(r) for r in recs if visible(r, viewer)]
 
@@ -650,6 +678,11 @@ def markdown(rep: dict) -> str:
            "### Спорное — нужно ваше «да» или поправка", "",
            "| № | Что | Записей | Что сохраняется |", "|---|---|---|---|"]
     out += [f"| {d['id']} | {d['what']} | {d['count']} | {d['keeps']} |" for d in rep["disputed"]]
+    v = rep["views"]
+    out += ["", "### Вид «Система» (отчёты об ошибках, задачи агентов): отдельно от «Поручений», ничего не удалено", "",
+            "| Вид | Записей | Открыто | Ждут владельца |", "|---|---|---|---|"]
+    out += [f"| {name} | {v[k]['all']} | {v[k]['open']} | {v[k]['owner_ball']} |"
+            for k, name in (("orders", "Поручения (люди и свои дела)"), ("system", "Система (агенты, отчёты)"))]
     out += ["", "### Поля, у которых нет своего места (живут только в `legacy`)", ""]
     for kind, name in (("task", "tasks"), ("track", "tracks")):
         lo = rep["legacy_only"][kind]

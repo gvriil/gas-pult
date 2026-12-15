@@ -348,3 +348,28 @@ def test_new_tables_are_created_empty_and_rolled_back():
                 "VALUES ('e-1', '2027-01-15T10:00', 'UTC', 'b1', '{}')")
     assert tc.rollback(con, "b1")["notes"] == 1 and tc.rollback(con, "b1")["calendar_events"] == 0
     assert con.execute("SELECT count(*) FROM notes").fetchone()[0] == 0
+
+
+# ---------- подписи статусов и вид «Система» (прототип 354, 16.12) ----------
+
+def test_status_labels_in_owner_words():
+    rec = assignment()                                                      # исполнитель — не владелец, ещё не писали
+    lab = tk.status_label
+    assert lab(rec) == "Не отправлено" and lab(rec, sent=True) == "Ждём ответа"
+    assert lab({**rec, "assignee": tc.OWNER}) == "Новое" and lab({**rec, "status": "doing"}) == "В работе"
+    assert lab({**rec, "status": "waiting", "waiting_on": "p-x"}) == "Ждём ответа"
+    assert lab({**rec, "status": "done"}) == "Готово" and lab({**rec, "status": "cancelled"}) == "Отменено"
+    out, _ = sent_outreach(rec)
+    done, _, _ = tk.apply_reply(rec, out, "done", "", TS + 9)
+    assert done["owner_action"] == "accept" and lab(done) == "Примите результат"
+    ask, _, _ = tk.apply_reply(rec, out, "question", "Какой склад?", TS + 9)
+    assert ask["owner_action"] == "answer" and lab(ask) == "Есть вопрос" and lab(ask, view="system") == "Ждёт вас"
+    assert tk.REPLIES["question"] == "Есть вопрос"                          # слова прототипа, не «Вопрос»
+    acc, _, _ = tk.apply_reply(rec, out, "accepted", "", TS + 9)
+    assert acc["owner_action"] is None and lab(acc) == "В работе"
+
+
+def test_contact_title_is_kept_short():
+    ch = [{"kind": "telegram", "value": "@test_user"}]
+    c = tk.clean_contact({"channels": ch, "title": "  управляющий,   Терраса "})
+    assert c["title"] == "управляющий, Терраса" and "title" not in person()

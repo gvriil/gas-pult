@@ -313,3 +313,27 @@ def test_cli_writes_private_report(tmp_path, monkeypatch):
     assert "Предпросмотр переноса" in out.read_text() and out.stat().st_mode & 0o777 == 0o600
     assert tc.main(["preview", "--db", dbp, "--tracks", trp, "--json", "--out", str(out)]) == 0
     assert json.loads(out.read_text())["trial"]["restored"] is True
+
+
+# ---------- вид «Система»: отчёты об ошибках и задачи агентов — отдельно, без потерь ----------
+
+def test_system_view_splits_agents_from_people_and_hides_nothing():
+    tasks = [task("a1", by="gas-pult-1"), task("a2", team_to="t:1", by="bug"), task("a3", by="owner"),
+             task("a4", by="gas-pult-1", status="waiting")]
+    tracks = [track("T1", to="окно gas-pult-2"), track("T2", to="Анна Иванова"), track("T3", to="владелец")]
+    pl = tc.plan(tasks, tracks)
+    kinds = {p["id"]: p["kind"] for p in pl["persons"]}
+    got = {r["id"]: tc.view_of(r, kinds) for r in pl["records"]}
+    assert got == {"t-a1": "system", "t-a2": "system", "t-a3": "orders", "t-a4": "system", "r-T1": "system",
+                   "r-T2": "orders", "r-T3": "system"}
+    v = pl["report"]["views"]
+    assert v["orders"]["all"] + v["system"]["all"] == len(pl["records"]) == 7            # ничего не пропало
+    assert v["system"] == {"all": 5, "open": 5, "owner_ball": 1} and v["orders"]["all"] == 2       # t-a4 ждёт владельца
+    rec = {r["id"]: r for r in pl["records"]}
+    assert rec["t-a4"]["owner_action"] == "answer" and rec["r-T1"]["owner_action"] is None
+    sysrec = [r for r in pl["records"] if got[r["id"]] == "system"]
+    assert not tc.view_for(sysrec, {"role": "focus", "space": "s-1", "person": "p-guest"})   # человеку не видна
+    assert len(tc.view_for(sysrec, tc.OWNER_VIEW)) == 5
+    trial = {"applied": {"assignments": 7, "persons": 1, "events": 1}, "new_tables": {}, "problems": [],
+             "rerun_added": 0, "rerun_skipped": 7, "rolled_back": {}, "restored": True}
+    assert "Вид «Система»" in tc.markdown({**pl["report"], "trial": trial})
