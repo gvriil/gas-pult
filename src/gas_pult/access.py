@@ -44,6 +44,7 @@ OWNER_ONLY |= {"/api/q/new", "/api/q/list", "/api/q/answers"}   # анкеты �
 OWNER_ONLY |= {"/api/outbox", "/api/voice/recent"}      # тексты сообщений и расшифровок — только владелец
 # Интеграции на чат посреди чата — перезапуск окна, как /api/restart: владелец и админ (включить выключенное = доступ)
 OWNER_ONLY |= {"/api/chat/mcp"}
+OWNER_ONLY |= {"/api/place"}                                       # «одно окно»: куда положить поручение (place.py)
 OWNER_ONLY |= {"/api/spend"}                                       # расход по ценам API (spend.py)
 OWNER_ONLY |= {"/api/subscriptions"}                               # подписки и лимиты (subscriptions.py, GAS-78)
 OWNER_ONLY |= {"/api/codex", "/api/codex/model", "/api/codex/login"}   # Codex — подписка владельца (30.11)
