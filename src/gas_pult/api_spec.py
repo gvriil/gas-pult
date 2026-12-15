@@ -48,7 +48,7 @@ PATH_VARS = {"path", "url.path"}
 # Пути по префиксу (``path.startswith``) — разбор внутри обработчика: префикс → (путь, метод)
 PREFIX_ROUTES = {
     "/api/q/": (("/api/q/{code}", "GET"), ("/api/q/{code}/save", "POST"), ("/api/q/{code}/submit", "POST"),
-                ("/api/q/{code}/stt", "POST")),
+                ("/api/q/{code}/stt", "POST"), ("/api/q/{code}/open", "POST")),
     "/api/offer/": (("/api/offer/{code}", "GET"), ("/api/offer/{code}/{act}", "POST")),
 }
 # Регулярки маршрутов (``X.match(url.path)``) — путь с параметрами
@@ -755,6 +755,8 @@ DESCR: dict[str, str | tuple[str, str, str]] = {
     "/api/q/{code}": ("Анкета по личному коду: форма (с glossary — пояснениями терминов, если есть) и черновик", "",
                       "form, draft, sent"),
     "/api/q/{code}/save": ("Анкета: сохранить черновик", "answers", "ok"),
+    "/api/q/{code}/open": ("Анкета с multi: true (одна ссылка на многих): своя анкета открывшему, код — его браузеру",
+                           "", "code"),
     "/api/q/{code}/stt": ("Анкета с голосом: запись ответа → текст; запись сразу удаляется", "", "text"),
     "/api/q/{code}/live": ("Анкета с голосом: WebSocket — звук PCM 16 бит 16 кГц → текст во время речи", "",
                            "ready, partial, final, error, code"),

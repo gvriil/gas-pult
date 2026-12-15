@@ -10775,6 +10775,47 @@
     }
    }
   },
+  "/api/q/{code}/open": {
+   "post": {
+    "summary": "Анкета с multi: true (одна ссылка на многих): своя анкета открывшему, код — его браузеру",
+    "tags": [
+     "Анкеты и предложения клиентам"
+    ],
+    "operationId": "post_q_code_open",
+    "x-access": {
+     "role": "open",
+     "tags": []
+    },
+    "parameters": [
+     {
+      "name": "code",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "code": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/q/{code}/save": {
    "post": {
     "summary": "Анкета: сохранить черновик",
