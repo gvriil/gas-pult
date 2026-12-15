@@ -41,7 +41,19 @@ class ClientsPart:
                 self.pult.api("sendMessage", chat_id=chat, text=text)
             except (TelegramError, OSError) as e:
                 print(f"анкета: сообщение владельцу: {e}", file=sys.stderr, flush=True)
-        return {"ok": True}
+        return {"ok": True, **self.anketa_chat(rec)}
+
+    def anketa_chat(self, rec: dict) -> dict:
+        """Чат с помощником после отправки: ссылка на изолированное пространство (``Links.style(space=…)``) — 7 дней,
+        3 устройства. Не получилось — анкета всё равно отправлена."""
+        try:
+            slug = self.forms_links.chat_space(rec)
+            if not slug:
+                return {}
+            return {"chat": self.focus_space(slug, None, "", ttl="7d", limit=3, name=rec["client"])["url"]}
+        except (ValueError, LookupError, OSError) as e:
+            print(f"анкета: чат после отправки: {e}", file=sys.stderr, flush=True)
+            return {}
 
     def anketa_answers(self, rid: str) -> dict:
         """Владельцу: ответы анкеты по id ссылки — текстом вопросов, и описание клиента."""

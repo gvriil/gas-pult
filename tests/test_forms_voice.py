@@ -241,3 +241,31 @@ def test_shared_link_gives_everyone_own_form(server, monkeypatch):  # noqa: F811
     assert post(base, f"/api/q/{two}/open", b"{}", js)[0] == 404
     single = panel.forms_links.new("n", "ТЕСТ Клиент")["code"]
     assert post(base, f"/api/q/{single}/open", b"{}", js)[0] == 404
+
+
+def test_chat_after_submit_only_when_link_has_space(server, monkeypatch):  # noqa: F811
+    panel, _ = server
+    (panel.cfg.data / "forms").mkdir(exist_ok=True)
+    raw = json.dumps({**FORM, "consent": False, "multi": True}, ensure_ascii=False)
+    (panel.cfg.data / "forms" / "v.json").write_text(raw)
+    monkeypatch.setattr(panel.pult, "api", lambda m, **kw: None, raising=False)
+    asked = []
+    monkeypatch.setattr(panel, "focus_space", lambda slug, *a, **kw: asked.append(slug) or {"url": "https://x/#focus=t"})
+    link = panel.forms_links.new("v", "ТЕСТ Клиент")
+
+    def send():
+        return panel.anketa_submit(panel.forms_links.open(link["code"])["code"], {"q1": "ответ"})
+    assert send() == {"ok": True} and not asked                          # пространство не задано — чата нет
+    panel.forms_links.style(link["id"], space="beta")
+    assert send()["chat"] == "https://x/#focus=t" and asked == ["beta"]
+    for _ in range(onboarding.CHATS_MAX):
+        last = send()
+    assert "chat" not in last and len(asked) == onboarding.CHATS_MAX      # не больше нормы на одну ссылку
+    panel.forms_links.style(link["id"], space="")
+
+    def boom(*a, **kw):
+        raise LookupError("пространства нет")
+    other = panel.forms_links.new("v", "ТЕСТ Другой")
+    panel.forms_links.style(other["id"], space="nope")
+    monkeypatch.setattr(panel, "focus_space", boom)
+    assert panel.anketa_submit(other["code"], {"q1": "ответ"}) == {"ok": True}
