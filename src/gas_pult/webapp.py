@@ -290,6 +290,7 @@ TUNNEL_URL = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com")
 
 
 PANEL_KEYS = [("Ctrl+C", "C-c")]                     # прервать зависшую команду (в боте этой клавиши нет)
+Q_LIVE = re.compile(r"/api/q/([A-Za-z0-9_-]{16,64}|[a-z0-9][a-z0-9-]{1,14})/live")   # анкета: голос потоком
 STREAM_IDLE = 30                                          # с; панель молчит дольше (ни звука, ни «конец») — закрыть
 STREAM_MAX_S = 300                                        # одна диктовка — не длиннее 5 минут
 
@@ -1731,6 +1732,8 @@ def handler(panel: Panel):
                 return self.reply(302, b"", "text/plain", headers={**NOINDEX, "Location": f"/?invite={m.group(1)}"})
             if url.path == "/api/invite":                # экран входа: «приглашение в …» — только для действующего
                 return self.json(panel.invite_info(dict(urllib.parse.parse_qsl(url.query)).get("code", "")))
+            if m := Q_LIVE.fullmatch(url.path):          # анкета: текст во время речи — WebSocket, вход — код ссылки
+                return self.anketa_live(m.group(1))
             if url.path.startswith(("/q/", "/api/q/")) and not url.path.startswith(("/api/q/list", "/api/q/answers")):
                 return self.anketa_http("GET", url.path)   # анкета клиента: без входа, только по личному коду
             if url.path.startswith(("/offer/", "/api/offer/")):     # предложение: без входа, только по коду
@@ -2056,7 +2059,7 @@ def handler(panel: Panel):
                 panel.hub.detach(dev["id"], ws)
                 ws.close()
 
-        def stt_stream(self):
+        def stt_stream(self, opener=None):
             """Голос потоком (задача 46): звук PCM 16 бит из панели → служба T-one → частичный текст обратно.
             Браузер не умеет слать заголовки в WebSocket, поэтому вход — первым сообщением:
             ``{"init": initData Telegram | "", "focus": true | false, "rate": 16000}``; cookie входа и фокуса приходят
@@ -2075,7 +2078,7 @@ def handler(panel: Panel):
             self.connection.settimeout(STREAM_IDLE)
             ws, st = wsock.Conn(self.rfile, self.wfile), None
             try:
-                st = self.stt_stream_open(ws)
+                st = (opener or self.stt_stream_open)(ws)
                 if st:
                     self.stt_stream_pump(ws, st)
             except wsock.ProtocolError as e:
@@ -2539,6 +2542,34 @@ def handler(panel: Panel):
                 return self.offer_reply(200, panel.anketa_submit(m.group(2), answers))
             except (ValueError, LookupError) as e:
                 return self.offer_reply(400, {"error": str(e) or "ошибка"})
+
+        def anketa_live(self, code: str):
+            """``GET /api/q/<код>/live`` — текст ответа во время речи: звук → служба распознавания → частичный текст.
+            Вход — только код ссылки (как у ``…/stt``): анкета с голосом, ещё не отправлена, та же норма записей в час.
+            Звук и текст не сохраняем: текст вставляет страница. Нет службы — страница распознает запись целиком."""
+            ip = self.client_ip()
+            if panel.q_misses.blocked(ip):
+                return self.offer_reply(429, {"error": "слишком много запросов — подождите 10 минут"})
+            try:
+                rec, form = panel.anketa(code)
+            except LookupError:
+                rec = form = None
+            if not rec:
+                panel.q_misses.miss(ip)
+            if not rec or form.get("voice") is not True or rec.get("sent"):
+                return self.offer_reply(404, {"error": "ссылка не найдена или устарела"})
+            if not wsock.accept(self.headers):
+                return self.offer_reply(400, {"error": "нужен WebSocket"})
+            if not panel.q_voice.take("live:" + str(rec.get("id") or "")):
+                return self.offer_reply(429, {"error": "слишком много записей подряд — подождите немного"})
+
+            def opener(ws):
+                try:
+                    return panel.stt_stream(16000)
+                except asr.Unavailable as e:
+                    ws.send_text(json.dumps({"error": str(e), "code": "asr_off"}, ensure_ascii=False))
+                    return None
+            return self.stt_stream(opener)
 
         def anketa_stt(self, rec: dict, form: dict):
             """``POST /api/q/<код>/stt`` — запись голоса → текст (onboarding.stt): ничего не пишет в анкету, текст

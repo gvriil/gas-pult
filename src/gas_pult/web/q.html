@@ -143,6 +143,7 @@
     border-color: var(--border-focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--border-focus) 14%, transparent); outline: none;
   }
   textarea { min-height: 104px; resize: vertical; }
+  textarea.live { border-color: var(--status-danger); min-height: 148px; }
   .num-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
   .num-row input[type=number] { margin-top: 0; max-width: 220px; flex: 1 1 140px; }
   .num-unit { font-size: 14.5px; color: var(--text-secondary); flex: none; }
@@ -309,6 +310,8 @@ function micClean(r) {
   clearInterval(r.timer);
   try { r.src?.disconnect(); } catch (e) {}
   try { r.an?.disconnect(); } catch (e) {}
+  try { if (r.sp) { r.sp.onaudioprocess = null; r.sp.disconnect(); } } catch (e) {}
+  try { r.ws?.close(); } catch (e) {}
   if (r.ac) { try { r.ac.close().catch(() => {}); } catch (e) {} }
   r.stream?.getTracks().forEach((t) => t.stop());
 }
@@ -404,23 +407,84 @@ function micDrawMeter(r) {
   r.raf = requestAnimationFrame(paint);
 }
 
+// live:start — текст во время речи: звук 16 кГц → WebSocket → служба распознавания на нашем сервере → текст в поле.
+// Запись целиком идёт параллельно: поток не открылся или оборвался — распознаем её, как раньше, ничего не теряется.
+const LIVE_RATE = 16000, LIVE_FINAL_MS = 4000, LIVE_MAX_MS = 280000;   // поток — до 5 минут, дальше — вся запись
+function downsampler(rate, post, to = LIVE_RATE, size = 1600) {       // среднее по окну → Int16, кусками по 100 мс
+  const step = rate / to; let acc = 0, cnt = 0, pos = 0, n = 0, out = new Int16Array(size);
+  return {
+    push(ch) {
+      for (let i = 0; i < ch.length; i++) {
+        acc += ch[i]; cnt++; pos += 1;
+        if (pos < step) continue;
+        pos -= step; const v = Math.max(-1, Math.min(1, acc / cnt)); acc = 0; cnt = 0;
+        out[n++] = v < 0 ? v * 32768 : v * 32767;
+        if (n === size) { post(out); out = new Int16Array(size); n = 0; }
+      }
+    },
+    flush() { if (n) { post(out.slice(0, n)); n = 0; } },
+  };
+}
+const joinText = (was, add) => (was && add ? was + "\n" + add : was || add || "");
+// live:end
+function liveText(r, text) {
+  const ta = document.querySelector(`[data-text="${CSS.escape(r.q)}"]`);
+  r.live = text; const full = joinText(r.base, text).slice(0, 8000);
+  if (full) A[r.q] = full;                    // черновик — сразу: закроют страницу, сказанное останется
+  if (ta) { ta.value = full; ta.scrollTop = ta.scrollHeight; }
+  if (full && Date.now() - (r.keptAt || 0) > 1500) { r.keptAt = Date.now(); keep(); }
+}
+function liveStart(r) {
+  if (!r.ac || !r.src || !window.WebSocket) return;
+  try {
+    const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/q/${encodeURIComponent(code)}/live`);
+    ws.binaryType = "arraybuffer"; r.ws = ws; r.queue = [];
+    const post = (a) => { if (r.ready && ws.readyState === 1) ws.send(a.buffer); else if (r.queue && r.queue.length < 300) r.queue.push(a.buffer); };
+    r.down = downsampler(r.ac.sampleRate, post);
+    r.sp = r.ac.createScriptProcessor(4096, 1, 1);   // AudioWorklet потребовал бы скрипт из blob — его запрещает CSP
+    r.sp.onaudioprocess = (e) => r.down.push(e.inputBuffer.getChannelData(0));
+    r.src.connect(r.sp); r.sp.connect(r.ac.destination);
+    ws.onmessage = (e) => {
+      let d; try { d = JSON.parse(e.data); } catch (_) { return; }
+      if (d.ready) { r.ready = true; for (const b of r.queue) ws.send(b); r.queue = []; return; }
+      if (d.error) { r.dead = true; r.finalDone?.(null); return; }
+      if (typeof d.partial === "string" && !r.dead) liveText(r, d.partial.trim());
+      if (typeof d.final === "string") r.finalDone?.(d.final.trim());
+    };
+    ws.onerror = ws.onclose = () => { r.dead = true; r.finalDone?.(null); };
+  } catch (e) { r.ws = null; }
+}
+// Итог потока или null — тогда распознаём запись целиком
+function liveFinish(r) {
+  if (!r.ws) return Promise.resolve(null);
+  if (r.dead || !r.ready || Date.now() - r.t0 > LIVE_MAX_MS) { try { r.ws.close(); } catch (e) {} return Promise.resolve(null); }
+  return new Promise((ok) => {
+    const t = setTimeout(() => r.finalDone(null), LIVE_FINAL_MS);
+    r.finalDone = (v) => { r.finalDone = null; clearTimeout(t); try { r.ws.close(); } catch (e) {} ok(v); };
+    try { r.down.flush(); r.ws.send('{"end": true}'); } catch (e) { r.finalDone?.(null); }
+  });
+}
+
 async function micStart(qid) {
   let stream;
+  // звук создаём прямо в нажатии, до ожидания микрофона: иначе iPhone оставит его на паузе и покажет «не слышно»
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  let ac = null; try { if (Ctx) { ac = new Ctx(); ac.resume?.().catch(() => {}); } } catch (e) { ac = null; }
+  const acOff = () => { try { ac?.close().catch(() => {}); } catch (e) {} };
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-  catch (e) { return micRender(qid, "idle", "Нет доступа к микрофону. Разрешите его, откройте ссылку в Safari или Chrome — или напишите текстом", "err-st"); }
+  catch (e) { acOff(); return micRender(qid, "idle", "Нет доступа к микрофону. Разрешите его, откройте ссылку в Safari или Chrome — или напишите текстом", "err-st"); }
   let mr, type;
   try {
     type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
     mr = new MediaRecorder(stream, type ? { mimeType: type } : {});
   } catch (e) {
-    stream.getTracks().forEach((t) => t.stop());
+    stream.getTracks().forEach((t) => t.stop()); acOff();
     return micRender(qid, "idle", "Запись голоса не поддерживается в этом браузере — напишите ответ текстом", "err-st");
   }
-  const r = { q: qid, mr, chunks: [], t0: Date.now(), stream, ac: null, an: null, src: null, raf: 0, timer: 0, cleaned: false };
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (Ctx) {
+  const r = { q: qid, mr, chunks: [], t0: Date.now(), stream, base: (A[qid] || "").trim(), live: "", ac: null, an: null, src: null, raf: 0, timer: 0, cleaned: false };
+  if (ac) {
     try {
-      r.ac = new Ctx();
+      r.ac = ac;
       if (r.ac.state === "suspended") r.ac.resume().catch(() => {});
       r.an = r.ac.createAnalyser();
       r.an.fftSize = 256;
@@ -434,9 +498,15 @@ async function micStart(qid) {
   }
   rec = r;
   mr.ondataavailable = (e) => { if (e.data?.size) r.chunks.push(e.data); };
-  mr.onstop = () => {
+  mr.onstop = async () => {
     if (rec === r) rec = null;
+    r.done = true; lastBlob[r.q] = new Blob(r.chunks, { type: (mr.mimeType || type || "audio/webm").split(";")[0] });
+    r.stream.getTracks().forEach((t) => t.stop());
+    micRender(r.q, "busy");
+    const text = await liveFinish(r);
     micClean(r);
+    if (text) return liveDone(r, text);
+    liveUndo(r);
     micSend(r.q, new Blob(r.chunks, { type: (mr.mimeType || type || "audio/webm").split(";")[0] }));
   };
   try { mr.start(1000); }
@@ -445,8 +515,9 @@ async function micStart(qid) {
     micClean(r);
     return micRender(qid, "idle", "Не удалось начать запись — напишите ответ текстом", "err-st");
   }
-  micRender(qid, "rec", "Запись идёт — говорите, потом нажмите «Остановить»");
+  micRender(qid, "rec", "Говорите — текст появится в поле. Потом нажмите «Остановить»");
   micDrawMeter(r);
+  liveLock(qid, true); liveStart(r);
   r.timer = setInterval(() => {
     if (rec !== r) return;
     const ms = Date.now() - r.t0;
@@ -456,6 +527,22 @@ async function micStart(qid) {
   }, 500);
 }
 
+function liveDone(r, text) {
+  liveText(r, text); delete lastBlob[r.q]; liveLock(r.q, false);
+  const er = $("e-" + r.q); if (er) er.hidden = true;
+  keep(); micRender(r.q, "idle", "Готово — проверьте текст, его можно поправить");
+}
+// поток не дал итога: убираем частичный текст, чтобы вся запись не легла рядом вторым разом
+function liveUndo(r) {
+  liveLock(r.q, false);
+  if (!r.live) return;
+  if (r.base) A[r.q] = r.base; else delete A[r.q];
+  const ta = document.querySelector(`[data-text="${CSS.escape(r.q)}"]`); if (ta) ta.value = r.base;
+  r.partial = r.live; livePartial[r.q] = r.live; r.live = "";
+}
+let livePartial = {};                         // что успели распознать на лету: не вышло и целиком — вернём это
+function liveLock(qid, on) { const ta = document.querySelector(`[data-text="${CSS.escape(qid)}"]`); if (ta) { ta.readOnly = on; ta.classList.toggle("live", on); } }
+
 async function micSend(qid, blob) {
   lastBlob[qid] = blob;
   micRender(qid, "busy");
@@ -463,7 +550,7 @@ async function micSend(qid, blob) {
     const r = await fetch(`/api/q/${encodeURIComponent(code)}/stt`, { method: "POST", headers: { "Content-Type": blob.type || "audio/webm" }, body: blob });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || "Ошибка " + r.status);
-    delete lastBlob[qid];
+    delete lastBlob[qid]; delete livePartial[qid];
     const ta = document.querySelector(`[data-text="${CSS.escape(qid)}"]`);
     const was = (A[qid] || "").trim(), text = was ? was + "\n" + d.text : d.text;
     A[qid] = text; if (ta) { ta.value = text; ta.focus(); }
@@ -471,6 +558,11 @@ async function micSend(qid, blob) {
     keep();
     micRender(qid, "idle", "Готово — текст в поле, его можно поправить");
   } catch (e) {
+    if (livePartial[qid]) {                   // целиком не вышло — оставляем то, что распознали на лету
+      A[qid] = joinText((A[qid] || "").trim(), livePartial[qid]); delete livePartial[qid]; delete lastBlob[qid];
+      const ta = document.querySelector(`[data-text="${CSS.escape(qid)}"]`); if (ta) ta.value = A[qid];
+      keep(); return micRender(qid, "idle", "Распознал не всё — проверьте конец текста", "warn");
+    }
     micRender(qid, "retry", e.message + ". Запись сохранена — нажмите «Повторить распознавание»", "err-st");
   }
 }
