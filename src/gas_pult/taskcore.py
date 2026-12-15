@@ -42,6 +42,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import sqlite3
 import sys
 import tempfile
@@ -55,7 +56,7 @@ PRIORITIES = ("now", "week", "later")
 PRIORITY_TITLES = {"now": "сейчас", "week": "на неделе", "later": "потом"}
 SRC_KINDS = ("manual", "chat", "agent", "track", "error_report", "meeting", "voice", "form")
 PERSON_KINDS = ("owner", "member", "contact", "agent")
-EVENT_KINDS = ("created", "status", "assignee", "waiting", "due", "priority", "comment", "source")
+EVENT_KINDS = ("created", "status", "assignee", "waiting", "due", "priority", "comment", "source", "reply", "contact")
 OWNER = "p-owner"
 
 # Состояния ``track`` → (статус, ждём владельца?). «Ждём владельца» — мяч у него: ответ пришёл, нужно решение, провал.
@@ -103,8 +104,10 @@ DDL = [
 
 def ensure(con: sqlite3.Connection):
     """Создать таблицы (повтор безопасен). В шаге 2 станет шагом схемы ``sqlstore.SCHEMA``."""
+    from gas_pult import taskcontact  # каналы, обращения, события, заметки — шаг 1б
     for sql in DDL:
         con.execute(sql)
+    taskcontact.ensure(con)
 
 
 # ---------- время и приоритет ----------
@@ -222,7 +225,7 @@ def from_task(t: dict, people: PersonBook) -> tuple[dict, list[dict]]:
         src = "manual" if t.get("by") == "owner" else "agent"
     created = float(t.get("created") or 0)
     rec = {"id": "t-" + str(t["id"]), "title": str(t.get("title") or ""), "next": t.get("next") or "",
-           "status": status, "waiting_on": OWNER if status == "waiting" else None,
+           "done_when": "", "status": status, "waiting_on": OWNER if status == "waiting" else None,
            "by": by, "assignee": OWNER, "project": t.get("proj") or "", "scope": t.get("scope") or "",
            "space": "", "priority": priority_of(t.get("urgent"), t.get("important")),
            "due": t.get("due") or None, "defer_until": None, "remind_at": t.get("remind_at") or None,
@@ -249,7 +252,8 @@ def from_track(t: dict, people: PersonBook) -> tuple[dict, list[dict]]:
     status, owner_ball = TRACK_STATUS.get(state, ("new", False))
     assignee = people.ref(t.get("to"))
     created, upd = ts(t.get("created")), ts(t.get("updated") or t.get("created"))
-    rec = {"id": "r-" + str(t["id"]), "title": str(t.get("what") or ""), "next": "", "status": status,
+    rec = {"id": "r-" + str(t["id"]), "title": str(t.get("what") or ""), "next": "", "done_when": "",
+           "status": status,
            "waiting_on": OWNER if owner_ball else None, "by": None, "assignee": assignee, "project": "", "scope": "",
            "space": "", "priority": None, "due": None, "defer_until": None, "remind_at": None, "tz": "",
            "reminded_at": None,
@@ -268,6 +272,27 @@ def from_track(t: dict, people: PersonBook) -> tuple[dict, list[dict]]:
                        "note": str(x.get("note") or "")[:500]})
             prev = st
     return rec, ev
+
+
+def new_assignment(title: str, *, by: str | None = None, assignee: str | None = OWNER, space: str = "",
+                   now: float | None = None, source: dict | None = None, **fields) -> dict:
+    """Новое поручение (заметка → поручение, голос, «Новый чат»): те же поля, что у перенесённых. ``fields`` —
+    ``status``, ``priority``, ``due``, ``next``, ``done_when``, ``project`` …; неверное значение — ValueError."""
+    if not " ".join(str(title or "").split()):
+        raise ValueError("нужен заголовок поручения")
+    now = time.time() if now is None else now
+    rid = "a-" + secrets.token_hex(4)
+    rec = {"id": rid, "title": " ".join(str(title).split())[:200], "next": "", "done_when": "", "status": "new",
+           "waiting_on": None, "by": by, "assignee": assignee, "project": "", "scope": "", "space": space,
+           "priority": None, "due": None, "defer_until": None, "remind_at": None, "tz": "", "reminded_at": None,
+           "kind": "other", "card": {}, "report": {}, "created": now, "updated": now, "done_at": None}
+    rec.update(fields)
+    rec["source"] = {"kind": "manual", "ext": "new:" + rid, **(source or {})}
+    if rec["status"] not in STATUSES or rec["priority"] not in (None, *PRIORITIES):
+        raise ValueError("статус или приоритет неверен")
+    if rec["source"]["kind"] not in SRC_KINDS:
+        raise ValueError("источник: " + ", ".join(SRC_KINDS))
+    return rec
 
 
 def mapped_fields(src: dict, kind: str) -> dict[str, str]:
@@ -456,7 +481,8 @@ def rollback(con: sqlite3.Connection, batch: str) -> dict:
     try:
         con.execute("BEGIN IMMEDIATE")
         out = {}
-        for t in ("assignment_events", "assignments", "persons"):
+        from gas_pult import taskcontact
+        for t in (*taskcontact.TABLES, "assignment_events", "assignments", "persons"):
             out[t] = con.execute(f"DELETE FROM {t} WHERE batch = ?", (batch,)).rowcount
         con.execute("COMMIT")
     except BaseException:
@@ -590,16 +616,19 @@ def trial(db_copy: str, tracks_copy: str) -> dict:
             src.backup(dst)
             before, batch = fingerprint(dst), "trial-" + time.strftime("%Y%m%d%H%M%S")
             applied = apply(dst, pl, batch)
+            from gas_pult import taskcontact
+            new_tables = {t: dst.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in taskcontact.TABLES}
             problems = verify(dst, tasks, tracks, batch)
             again = apply(dst, pl, batch)                        # повтор не должен ничего добавить
             rolled = rollback(dst, batch)
             left = sum(dst.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
-                       for t in ("assignments", "assignment_events", "persons"))
+                       for t in (*taskcontact.TABLES, "assignments", "assignment_events", "persons"))
             restored = fingerprint(dst) == before and left == 0
             dst.close()
     finally:
         src.close()
-    return {**pl["report"], "trial": {"applied": applied, "problems": problems, "rerun_added": again["assignments"],
+    return {**pl["report"], "trial": {"applied": applied, "new_tables": new_tables, "problems": problems,
+                                      "rerun_added": again["assignments"],
                                       "rerun_skipped": again["skipped"], "rolled_back": rolled,
                                       "restored": restored}}
 
@@ -630,6 +659,8 @@ def markdown(rep: dict) -> str:
             f"событий {tr['applied']['events']}",
             "- Проверка «ничего не потеряно»: " + ("**пройдена**" if not tr["problems"] else "**НЕ пройдена**: "
                                                    + "; ".join(tr["problems"])),
+            "- Таблицы шага 1б (обращения, события календаря, заметки) созданы пустыми: "
+            + ", ".join(f"{k} {v}" for k, v in tr["new_tables"].items()),
             f"- Повторный прогон добавил: {tr['rerun_added']} (пропущено как уже перенесённые: {tr['rerun_skipped']})",
             f"- Откат одной командой убрал: {tr['rolled_back']}; старые данные совпали с исходными: "
             + ("да" if tr["restored"] else "**НЕТ**")]

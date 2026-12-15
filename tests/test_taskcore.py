@@ -277,6 +277,7 @@ def test_trial_on_copy_leaves_copy_untouched(tmp_path, monkeypatch):
     t = rep["trial"]
     assert t["problems"] == [] and t["restored"] and t["rerun_added"] == 0 and t["rerun_skipped"] == 7
     assert t["applied"]["assignments"] == 7 and t["rolled_back"]["assignments"] == 7
+    assert t["new_tables"] == {"outreach": 0, "calendar_events": 0, "notes": 0}     # таблицы шага 1б — пустыми
     assert rep["target"]["persons"] >= 4                                      # владелец, участник, окна, контакт
     md = tc.markdown(rep)
     assert "пройдена" in md and "D1" in md and "Проверить прайс" not in md     # в таблице — числа, не тексты задач
