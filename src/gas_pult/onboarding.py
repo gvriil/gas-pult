@@ -147,7 +147,8 @@ def page(raw: bytes, form: dict, rec: dict | None = None) -> bytes:
     t = html.escape(f"{form.get('title') or 'Анкета'} — {b['name']}")
     head = (f'<title>{t}</title>\n<meta property="og:title" content="{t}">\n'
             f'<meta property="og:site_name" content="{b["name"]}">\n<link rel="icon" href="{b["icon"]}">')
-    css = (f"<style>:root{{--accent-primary:{b['accent']};--main:{b['accent']};--accent-soft:{b['soft']};--on-accent:#FFFFFF}}"
+    css = (f"<style>:root{{--accent-primary:{b['accent']};--main:{b['accent']};"
+           f"--accent-soft:{b['soft']};--on-accent:#FFFFFF}}"
            "@media (prefers-color-scheme: dark){:root{"
            f"--accent-primary:{b['accent_dark']};--main:{b['accent_dark']};"
            f"--accent-soft:{b['soft_dark']};--on-accent:#111111}}}}"
