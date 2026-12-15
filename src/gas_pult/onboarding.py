@@ -149,7 +149,8 @@ def page(raw: bytes, form: dict, rec: dict | None = None) -> bytes:
             f'<meta property="og:site_name" content="{b["name"]}">\n<link rel="icon" href="{b["icon"]}">')
     css = (f"<style>:root{{--accent-primary:{b['accent']};--main:{b['accent']};--accent-soft:{b['soft']};--on-accent:#FFFFFF}}"
            "@media (prefers-color-scheme: dark){:root{"
-           f"--accent-primary:{b['accent_dark']};--main:{b['accent_dark']};--accent-soft:{b['soft_dark']};--on-accent:#111111}}}}"
+           f"--accent-primary:{b['accent_dark']};--main:{b['accent_dark']};"
+           f"--accent-soft:{b['soft_dark']};--on-accent:#111111}}}}"
            ".lg-brand{display:none!important}"
            ".brandbar{display:flex;align-items:center;gap:10px;max-width:680px;margin:0 auto;padding:14px 16px 0;"
            "font-weight:700;font-size:18px;letter-spacing:-.01em}.brandbar svg{flex:none;border-radius:7px}"
