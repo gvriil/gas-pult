@@ -3,86 +3,247 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <meta name="robots" content="noindex, nofollow, noarchive">
+<link rel="icon" href="/favicon.svg?v=lagoda" type="image/svg+xml">
 <title>Анкета</title>
 <style>
-  /* Анкета клиента (решение 0010): крупные карточки-варианты, подсказки, контраст AA, цели ≥ 44 px, светлая и тёмная */
-  :root { --bg: #f7f7f5; --card: #ffffff; --text: #1d1d1b; --muted: #5d5d58; --line: #dedcd6; --accent: #2f5bd3;
-          --accent-soft: #e8eefc; --on-accent: #ffffff; --danger: #b42318; --ok: #1f7a3e; --radius: 14px; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #151514; --card: #1f1f1d; --text: #f2f1ed; --muted: #b5b3ab; --line: #3a3934; --accent: #8fb0ff;
-            --accent-soft: #23304f; --on-accent: #10151f; --danger: #ff8a7a; --ok: #6fd391; }
+  /* Шрифт Golos Text (SIL OFL 1.1) — с нашего сервера (/fonts/golos-*.woff2 из web/js/golosfont.js) */
+  @font-face {
+    font-family: "Golos Ladeya"; font-style: normal; font-display: swap; font-weight: 400 900;
+    src: url(/fonts/golos-cyr.woff2) format("woff2");
+    unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
   }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 680px; margin: 0 auto; padding: 16px 16px calc(96px + env(safe-area-inset-bottom)); }
-  h1 { font-size: 26px; line-height: 1.25; margin: 12px 0 8px; } h2 { font-size: 21px; margin: 4px 0 14px; }
-  p { margin: 0 0 12px; } .muted { color: var(--muted); }
-  .bar { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 10px 0 8px; }
-  .prog { height: 6px; border-radius: 6px; background: var(--line); overflow: hidden; }
-  .prog i { display: block; height: 100%; background: var(--accent); transition: width .2s ease; }
-  .step { font-size: 14px; color: var(--muted); margin-top: 6px; display: flex; justify-content: space-between; gap: 8px; }
-  .q { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin: 0 0 14px; }
-  .q h3 { font-size: 18px; margin: 0 0 4px; } .req { color: var(--danger); font-size: 14px; font-weight: 600; margin-left: 6px; }
-  .why { margin: 4px 0 10px; } .why summary { cursor: pointer; color: var(--accent); font-size: 15px; min-height: 32px; display: flex; align-items: center; }
-  .why p { color: var(--muted); font-size: 15px; margin: 4px 0 0; }
-  .opts { display: grid; gap: 8px; }
-  .opt { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; border: 1.5px solid var(--line); border-radius: 12px;
-         background: var(--card); cursor: pointer; font-size: 16px; text-align: left; color: var(--text); width: 100%; }
-  .opt:hover { border-color: var(--accent); } .opt:focus-visible, input:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .opt .box { flex: none; width: 22px; height: 22px; border: 2px solid var(--muted); border-radius: 6px; display: grid; place-items: center; }
+  @font-face {
+    font-family: "Golos Ladeya"; font-style: normal; font-display: swap; font-weight: 400 900;
+    src: url(/fonts/golos-lat.woff2) format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  }
+  /* Токены дизайн-системы «Лагода» (web/index.html, DESIGN.md): тёплый белый, графит, красный акцент; AA в обеих темах */
+  :root {
+    --bg-canvas: #F4F4F2; --bg-surface: #FFFFFF; --bg-subtle: #EFEEEA;
+    --border-subtle: #D9D6CF; --border-focus: #4A4843; --field-border: #6E6B64; --field-ph: #66635C;
+    --text-primary: #111111; --text-secondary: #4A4843; --text-muted: #5C5A54;
+    --accent-primary: #C2361A; --accent-soft: #F9E1D8; --on-accent: #FFFFFF;
+    --status-success: #137333; --status-approval: #A85300; --status-approval-bg: #FFF4D6; --status-danger: #B42318;
+    --radius-sm: 8px; --radius-md: 14px; --radius-lg: 20px;
+    --shadow-sm: 0 1px 2px rgba(31, 31, 31, .06); --shadow-lg: 0 -6px 24px rgba(31, 31, 31, .10);
+    --shadow-pop: 0 8px 28px rgba(0, 0, 0, .18);
+    --ease-out: cubic-bezier(.22, 1, .36, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg-canvas: #0C0C0B; --bg-surface: #181816; --bg-subtle: #22221F;
+      --border-subtle: #2C2B28; --border-focus: #B9B7B0; --field-border: #78766F; --field-ph: #9A988F;
+      --text-primary: #F4F4F2; --text-secondary: #B9B7B0; --text-muted: #9A988F;
+      --accent-primary: #FF5A2D; --accent-soft: #3A1A10; --on-accent: #111111;
+      --status-success: #4ADE80; --status-approval: #F59E0B; --status-approval-bg: #3A2E00; --status-danger: #F87171;
+      --shadow-sm: none; --shadow-lg: 0 -6px 24px rgba(0, 0, 0, .5);
+      --shadow-pop: 0 8px 28px rgba(0, 0, 0, .45);
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { scrollbar-gutter: stable; scroll-padding-top: 84px; scroll-padding-bottom: 124px; background: var(--bg-canvas); }
+  body { margin: 0; background: var(--bg-canvas); color: var(--text-primary); overflow-x: clip; font-variant-numeric: tabular-nums;
+         font: 14.5px/1.52 "Golos Ladeya", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+         -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+  button:disabled { opacity: .5; cursor: default; }
+  button:not(:disabled):active { transform: scale(.97); }
+  :where(button, [role="button"], a, input, textarea, summary):focus-visible {
+    outline: 2px solid var(--border-focus); outline-offset: 2px;
+  }
+  [hidden] { display: none !important; }
+  main { max-width: 680px; margin: 0 auto; padding: 16px 16px calc(116px + env(safe-area-inset-bottom)); }
+  h1 { font-size: 18px; font-weight: 600; line-height: 1.33; letter-spacing: -.01em; margin: 0 0 8px; }
+  h2 { font-size: 18px; font-weight: 600; line-height: 1.33; letter-spacing: -.01em; margin: 12px 0 12px; }
+  p { margin: 0 0 12px; }
+  .muted { color: var(--text-secondary); }
+  .caption { font-size: 12px; font-weight: 500; color: var(--text-muted); }
+
+  /* Бренд «Лагода» — <img> через <picture> (светлый и *-dark.svg без подложки) */
+  .lg-brand { display: inline-flex; align-items: center; gap: 10px; }
+  .lg-brand picture { display: contents; }
+  .lg-hero { margin: 4px 0 16px; }
+  .lg-hero .lg-mark { width: 36px; height: 35px; display: block; flex: none; }
+  .lg-hero .lg-word { height: 22px; width: auto; display: block; flex: none; }
+  .lg-mini { gap: 0; flex: none; }
+  .lg-mini .lg-mark { width: 24px; height: 23px; display: block; flex: none; }
+  .lg-done { flex-direction: column; gap: 12px; margin: 0 auto 20px; }
+  .lg-done .lg-mark-lg { width: 64px; height: 62px; display: block; }
+  .lg-done .lg-word { height: 20px; width: auto; display: block; }
+
+  /* Вступление */
+  .intro-card { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
+                padding: 20px 16px; box-shadow: var(--shadow-sm); }
+  .intro-card p { font-size: 14.5px; }
+  .intro-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
+  .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; padding: 2px 8px;
+          border-radius: var(--radius-sm); background: var(--bg-subtle); color: var(--text-secondary); }
+  .rules { padding-left: 18px; margin: 0 0 12px; color: var(--text-secondary); }
+  .rules li { margin: 4px 0; }
+
+  /* Липкая шапка шагов — одна строка фиксированной высоты (на 390 px не прыгает) */
+  .bar { position: sticky; top: 0; z-index: 3; background: var(--bg-canvas); padding: 10px 0 8px; margin: -16px 0 0; }
+  .bar-top { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-bottom: 8px; }
+  .step-num { font-size: 13px; font-weight: 600; color: var(--text-primary); white-space: nowrap; flex: none; }
+  .step-sec { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-left: auto; min-width: 0;
+              overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
+  .prog { height: 4px; border-radius: 2px; background: var(--border-subtle); overflow: hidden; }
+  .prog i { display: block; height: 100%; background: var(--accent-primary); transition: width .2s var(--ease-out); }
+
+  /* Карточка вопроса */
+  .q { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
+       padding: 16px; margin: 0 0 12px; box-shadow: var(--shadow-sm); }
+  .q-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; margin: 0 0 4px; }
+  .q h3 { font-size: 16px; font-weight: 600; line-height: 1.4; margin: 0; }
+  .req { display: inline-flex; align-items: center; flex: none; font-size: 12px; font-weight: 500; padding: 2px 8px;
+         border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent-primary); }
+  .subhint { font-size: 13px; color: var(--text-secondary); margin: 4px 0 8px; }
+  .why { margin: 2px 0 8px; }
+  .why summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; font-weight: 500; min-height: 44px;
+                 display: inline-flex; align-items: center; gap: 6px; list-style: none; padding: 4px 0; user-select: none; }
+  .why summary::-webkit-details-marker { display: none; }
+  .why summary svg { width: 16px; height: 16px; flex: none; transition: transform .15s var(--ease-out); }
+  .why[open] summary svg { transform: rotate(90deg); }
+  .why[open] summary { color: var(--text-primary); }
+  .why p { color: var(--text-secondary); font-size: 14px; line-height: 1.5; margin: 0 0 6px; padding: 8px 12px;
+           background: var(--bg-subtle); border-radius: var(--radius-sm); }
+
+  /* Варианты ответа — крупные плитки выбора (--radius-md) */
+  .opts { display: grid; gap: 8px; margin-top: 8px; }
+  .opt { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; border: 1px solid var(--border-subtle);
+         border-radius: var(--radius-md); background: var(--bg-surface); cursor: pointer; font-size: 16px; line-height: 1.4;
+         text-align: left; color: var(--text-primary); width: 100%;
+         transition: border-color .14s ease, background-color .14s ease, transform .1s var(--ease-out); }
+  @media (hover: hover) {
+    .opt:hover { border-color: var(--border-focus); background: color-mix(in srgb, var(--bg-subtle) 50%, var(--bg-surface)); }
+  }
+  .opt .box { flex: none; width: 20px; height: 20px; border: 2px solid var(--field-border); border-radius: 6px;
+              display: grid; place-items: center; transition: border-color .14s ease, background-color .14s ease; }
   .opt.one .box { border-radius: 50%; }
-  .opt[aria-checked="true"], .opt[data-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
-  .opt[aria-checked="true"] .box, .opt[data-checked="true"] .box { border-color: var(--accent); background: var(--accent); }
-  .opt[aria-checked="true"] .box::after, .opt[data-checked="true"] .box::after { content: ""; width: 10px; height: 10px; border-radius: inherit; background: var(--on-accent); }
-  input[type=text], input[type=number], textarea { width: 100%; min-height: 48px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 12px;
-         background: var(--card); color: var(--text); font: inherit; margin-top: 8px; }
-  textarea { min-height: 96px; resize: vertical; }
-  .rules { padding-left: 20px; margin: 0 0 16px; } .rules li { margin: 4px 0; }
-  .nav { position: fixed; left: 0; right: 0; bottom: 0; background: var(--bg); border-top: 1px solid var(--line);
-         padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
-  .nav div { max-width: 680px; margin: 0 auto; display: flex; gap: 10px; align-items: center; }
-  .btn { min-height: 48px; padding: 0 20px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
-  .btn.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); margin-left: auto; }
-  .btn:disabled { opacity: .5; cursor: default; }
-  .mic { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
-  .mic .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; }
-  .mic .btn svg { width: 20px; height: 20px; flex: none; }
-  .mic .btn.rec { border-color: var(--danger); color: var(--danger); }
-  .mic .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); animation: blink 1s steps(2, start) infinite; }
-  @keyframes blink { to { visibility: hidden; } }
-  @media (prefers-reduced-motion: reduce) { .mic .dot { animation: none; } }
-  .mic .st { font-size: 15px; color: var(--muted); }
-  .saved { font-size: 14px; color: var(--muted); } .err { color: var(--danger); font-size: 15px; margin: 8px 0 0; }
-  .done { text-align: center; padding-top: 18vh; } .done .big { font-size: 56px; color: var(--ok); line-height: 1; }
-  /* Термины (glossary): подчёркнутое слово — кнопка, нажатие — пояснение в 1–2 предложения. Вариант с термином —
-     карточка-div: выбор — кнопка-флажок слева (подписана текстом через aria-labelledby), термин — отдельная кнопка рядом
-     с ней, а не внутри: нажатие на термин не переключает выбор (TGI 23.11) */
-  .gl { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; margin: 0; cursor: help; position: relative;
+  .opt[aria-checked="true"], .opt[data-checked="true"] { border-color: var(--accent-primary); background: var(--accent-soft); }
+  .opt[aria-checked="true"] .box, .opt[data-checked="true"] .box { border-color: var(--accent-primary); background: var(--accent-primary); }
+  .opt.one[aria-checked="true"] .box::after, .opt.one[data-checked="true"] .box::after {
+    content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--on-accent);
+  }
+  .opt:not(.one)[aria-checked="true"] .box::after, .opt:not(.one)[data-checked="true"] .box::after {
+    content: ""; width: 5px; height: 10px; border: solid var(--on-accent); border-width: 0 2px 2px 0;
+    transform: rotate(45deg); margin-top: -2px;
+  }
+
+  /* Поля ввода */
+  input[type=text], input[type=number], textarea {
+    width: 100%; min-height: 48px; padding: 11px 12px; border: 1px solid var(--field-border); border-radius: var(--radius-sm);
+    background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 16px; line-height: 1.45; margin-top: 8px;
+    transition: border-color .14s ease, box-shadow .14s ease;
+  }
+  input::placeholder, textarea::placeholder { color: var(--field-ph); opacity: 1; }
+  input[type=text]:focus, input[type=number]:focus, textarea:focus {
+    border-color: var(--border-focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--border-focus) 14%, transparent); outline: none;
+  }
+  textarea { min-height: 104px; resize: vertical; }
+  .num-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .num-row input[type=number] { margin-top: 0; max-width: 220px; flex: 1 1 140px; }
+  .num-unit { font-size: 14.5px; color: var(--text-secondary); flex: none; }
+
+  /* Нижняя панель навигации — одна залитая кнопка (.btn.main) на экран */
+  .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; background: var(--bg-surface);
+         border-top: 1px solid var(--border-subtle); box-shadow: var(--shadow-lg);
+         padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); }
+  .nav > div { max-width: 680px; margin: 0 auto; padding: 0 16px; display: flex; gap: 10px; align-items: center; min-height: 48px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 16px;
+         border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-surface);
+         color: var(--text-primary); font: inherit; font-size: 14px; font-weight: 600; line-height: 1.25;
+         white-space: nowrap; flex: none; transition: background-color .14s ease, border-color .14s ease, transform .1s var(--ease-out); }
+  @media (hover: hover) {
+    .btn:not(.main):not(.rec-stop):not(:disabled):hover { background: var(--bg-subtle); border-color: var(--border-focus); }
+    .btn.main:not(:disabled):hover { background: color-mix(in srgb, var(--accent-primary) 90%, #000); }
+  }
+  .btn.main { background: var(--accent-primary); border-color: transparent; color: var(--on-accent); margin-left: auto; padding: 0 20px; }
+  .btn.main.full { width: 100%; margin-left: 0; }
+  .btn.quiet { border-color: transparent; background: transparent; color: var(--text-secondary); font-weight: 500; padding: 0 12px; }
+  .btn.quiet:hover:not(:disabled) { background: var(--bg-subtle); color: var(--text-primary); }
+  .saved { font-size: 12px; font-weight: 500; color: var(--text-muted); flex: 1; min-width: 0;
+           overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+
+  /* Голос: кнопка диктовки, живая диаграмма громкости (AnalyserNode), тишина > 3 с */
+  .mic { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  .mic-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .mic .btn svg { width: 18px; height: 18px; flex: none; }
+  .recbar { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; min-height: 56px;
+            border: 1px solid var(--status-danger); border-radius: var(--radius-sm); background: var(--bg-surface); }
+  .recbar .dotrec { width: 10px; height: 10px; border-radius: 50%; background: var(--status-danger); flex: none;
+                    animation: recpulse 1.2s ease infinite; }
+  @keyframes recpulse { 50% { opacity: .35; } }
+  .recbar .wave { flex: 1; min-width: 72px; height: 32px; display: block; }
+  .recbar .rec-t { font-size: 14px; font-weight: 600; color: var(--status-danger); font-variant-numeric: tabular-nums; flex: none; }
+  .recbar .rec-stop { min-height: 44px; padding: 0 14px; border-color: var(--status-danger); color: var(--status-danger); background: var(--bg-surface); }
+  @media (hover: hover) {
+    .recbar .rec-stop:hover:not(:disabled) { background: color-mix(in srgb, var(--status-danger) 10%, var(--bg-surface)); }
+  }
+  .recbar.busy { border-color: var(--border-subtle); background: var(--bg-subtle); padding: 10px 14px; }
+  .recbar .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--accent-primary);
+                  border-right-color: transparent; flex: none; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .mic .st { font-size: 13px; color: var(--text-secondary); line-height: 1.4; }
+  .mic .st.warn { color: var(--status-approval); background: var(--status-approval-bg); padding: 6px 10px;
+                  border-radius: var(--radius-sm); font-weight: 500; }
+  .mic .st.err-st { color: var(--status-danger); }
+  .err { color: var(--status-danger); font-size: 13px; font-weight: 500; margin: 8px 0 0; }
+
+  /* Экран «Спасибо» и ошибка ссылки */
+  .done { text-align: center; padding: 12vh 16px 24px; max-width: 440px; margin: 0 auto; }
+  .done-badge { width: 48px; height: 48px; border-radius: 50%; margin: 0 auto 14px; display: grid; place-items: center;
+                background: color-mix(in srgb, var(--status-success) 14%, transparent); color: var(--status-success); }
+  .done-badge svg { width: 24px; height: 24px; }
+
+  /* Термины (glossary): подчёркнутое слово — кнопка, нажатие — пояснение в 1–2 предложения */
+  .gl { font: inherit; color: var(--accent-primary); background: none; border: 0; padding: 0; margin: 0; cursor: help; position: relative;
         text-align: inherit; text-decoration: underline dotted; text-decoration-thickness: 2px; text-underline-offset: 3px; }
-  .gl::before { content: ""; position: absolute; inset: -8px -3px; }
+  .gl::before { content: ""; position: absolute; inset: -10px -4px; }
   .gl[aria-expanded="true"] { text-decoration-style: solid; }
-  .opt .pick { flex: none; display: grid; place-items: center; min-width: 32px; min-height: 32px; margin: -5px; padding: 0;
-               border: 0; background: none; color: inherit; cursor: pointer; }
-  .opt:has(.pick:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .opt .pick { flex: none; display: grid; place-items: center; min-width: 44px; min-height: 44px; margin: -10px -6px -10px -10px;
+               padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+  .opt:has(.pick:focus-visible) { outline: 2px solid var(--border-focus); outline-offset: 2px; }
   .gltip { position: fixed; left: 0; top: 0; z-index: 10; max-width: min(340px, calc(100vw - 16px)); padding: 12px 14px;
-           border-radius: 12px; background: var(--text); color: var(--bg); font-size: 15px; line-height: 1.45;
-           box-shadow: 0 6px 24px rgba(0, 0, 0, .25); overflow-wrap: anywhere; }
+           border-radius: var(--radius-sm); background: var(--text-primary); color: var(--bg-canvas); font-size: 14px; line-height: 1.45;
+           box-shadow: var(--shadow-pop); overflow-wrap: anywhere; }
   .gltip strong { display: block; margin-bottom: 2px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .review dt { font-weight: 600; margin-top: 10px; } .review dd { margin: 2px 0 0; color: var(--muted); }
-  /* Согласие на обработку ПДн (24.11): отдельная галочка, не в общем тексте; без неё «Отправить» неактивна, сервер
-     тоже отказывает. Документы — в новой вкладке: анкета и черновик остаются на месте */
-  .agree { display: flex; align-items: flex-start; gap: 12px; margin: 18px 0 0; padding: 14px; border: 1.5px solid var(--line);
-           border-radius: var(--radius); background: var(--card); cursor: pointer; }
-  .agree input { flex: none; width: 24px; height: 24px; margin: 1px 0 0; accent-color: var(--accent); cursor: pointer; }
-  .agree a { color: var(--accent); text-underline-offset: 3px; }
-  .docs { font-size: 15px; margin: 8px 0 0; }
+
+  /* Проверка и согласие */
+  .review-sec { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
+                padding: 14px 16px; margin: 0 0 12px; box-shadow: var(--shadow-sm); }
+  .review-head { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+                 padding-bottom: 8px; border-bottom: 1px solid var(--border-subtle); }
+  .review-head h3 { font-size: 14.5px; font-weight: 600; margin: 0; color: var(--text-primary); }
+  .edit-sec { min-height: 44px; padding: 0 10px; margin: -10px -10px -10px 0; border: 0; background: transparent;
+              color: var(--accent-primary); font-size: 13px; font-weight: 600; border-radius: var(--radius-sm); }
+  .edit-sec:hover { background: var(--accent-soft); }
+  .review { margin: 8px 0 0; }
+  .review dt { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-top: 10px; }
+  .review dt:first-child { margin-top: 0; }
+  .review dd { margin: 2px 0 0; font-size: 14.5px; color: var(--text-primary); overflow-wrap: anywhere; }
+  .agree { display: flex; align-items: flex-start; gap: 12px; min-height: 52px; margin: 14px 0 0; padding: 14px;
+           border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface);
+           cursor: pointer; font-size: 14px; line-height: 1.45; }
+  .agree input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--accent-primary); cursor: pointer; }
+  .agree a { color: var(--accent-primary); text-underline-offset: 3px; }
+  .docs { font-size: 13px; margin: 8px 0 0; line-height: 1.45; }
+  .docs-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 2px; }
+  .docs a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-secondary); text-underline-offset: 3px; }
+  .docs a:hover { color: var(--text-primary); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+                             transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  }
 </style>
 </head>
 <body>
 <main id="app" aria-live="polite"><p class="muted">Загружаю анкету…</p></main>
-<nav class="nav" id="nav" hidden><div><button class="btn" id="back" type="button">Назад</button><span class="saved" id="saved"></span><button class="btn main" id="next" type="button">Дальше</button></div></nav>
+<nav class="nav" id="nav" hidden><div><button class="btn" id="back" type="button">Назад</button><span class="saved" id="saved" aria-live="polite"></span><button class="btn main" id="next" type="button">Дальше</button></div></nav>
 <div class="gltip" id="gltip" role="tooltip" hidden></div><div class="sr" id="glsay" aria-live="polite"></div>
 <script>
 "use strict";
@@ -94,44 +255,210 @@ const api = (act, body) => fetch(`/api/q/${encodeURIComponent(code)}${act ? "/" 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const $ = (id) => document.getElementById(id);
 const LS = "pult:q:" + code;
+const CUSTOM_BRAND = !!document.querySelector(".brandbar");   // для brand: botsmith оставляем их бренд
 let F = null, A = {}, step = 0, saveT = 0;   // step: 0 — вступление, 1..N — разделы, N+1 — проверка
 let G = [], glOpen = null;                    // термины анкеты (glossary) и открытая кнопка термина
 let agree = false;                            // галочка согласия с Политикой — только для отправки (черновик — без неё)
 
+const pic = (name, alt, cls, w, h) =>
+  `<picture><source srcset="/brand/${name}-dark.svg" media="(prefers-color-scheme: dark)"><img class="${cls}" src="/brand/${name}.svg" alt="${esc(alt)}"${w ? ` width="${w}"` : ""}${h ? ` height="${h}"` : ""}></picture>`;
+const brandHero = () => CUSTOM_BRAND ? "" : `<div class="lg-brand lg-hero">${pic("lagoda-mark-compact", "", "lg-mark", 36, 35)}${pic("lagoda-nameplate", "ЛАГОДА", "lg-word", "", 22)}</div>`;
+const brandMini = () => CUSTOM_BRAND ? "" : `<span class="lg-brand lg-mini">${pic("lagoda-mark-compact", "Лагода", "lg-mark", 24, 23)}</span>`;
+const brandDone = () => CUSTOM_BRAND ? "" : `<div class="lg-brand lg-done">${pic("lagoda-mark", "", "lg-mark-lg", 64, 62)}${pic("lagoda-nameplate", "ЛАГОДА", "lg-word", "", 22)}</div>`;
+
+// meter:start — уровень громкости и тишина: чистые функции (тест — tests/test_forms_voice.py через node)
+const SILENCE_LEVEL = 0.04;                   // порог тишины (пик отклонения от 128 в долях 0..1)
+const SILENCE_MS = 3000;                      // тишина дольше 3 с → подсказка «Вас не слышно»
+function audioLevel(samples) {
+  if (!samples || !samples.length) return 0;
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const d = Math.abs(samples[i] - 128);
+    if (d > peak) peak = d;
+  }
+  return Math.min(1, peak / 64);
+}
+function isSilent(now, lastSoundAt, limit = SILENCE_MS) {
+  return now - lastSoundAt >= limit;
+}
+// meter:end
+
 // голос (анкета с "voice": true): запись в браузере → распознавание на нашем сервере → текст в поле, человек правит
 const CAN_REC = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
-const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const STOP = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+const CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+const REDUCED = window.matchMedia ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
 const REC_MAX = 10 * 60 * 1000;               // запись — до 10 минут, дальше остановим сами
-let rec = null;                               // {q, mr, chunks, t0, timer, stream} — идёт запись
+let rec = null;                               // {q, mr, chunks, t0, timer, stream, ac, an, src, raf, cleaned}
 let lastBlob = {};                            // не распознали — запись остаётся для «Повторить» (ничего не теряем)
-const mmss = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
-function micUi(qid, state, note) {
-  const b = document.querySelector(`[data-mic="${CSS.escape(qid)}"]`), st = document.querySelector(`[data-mic-st="${CSS.escape(qid)}"]`);
-  if (!b) return;
-  b.classList.toggle("rec", state === "rec"); b.disabled = state === "busy";
-  b.innerHTML = state === "rec" ? '<span class="dot" aria-hidden="true"></span><span>Остановить</span>'
-    : state === "retry" ? `${MIC}<span>Повторить распознавание</span>` : `${MIC}<span>${state === "busy" ? "Распознаю…" : "Ответить голосом"}</span>`;
-  st.textContent = note || "";
+const mmss = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+
+function micBox(qid) { return document.querySelector(`[data-mic-box="${CSS.escape(qid)}"]`); }
+function micNote(qid, text, kind = "") {
+  const st = document.querySelector(`[data-mic-st="${CSS.escape(qid)}"]`);
+  if (!st) return;
+  st.textContent = text || "";
+  st.hidden = !text;
+  st.className = "st" + (kind ? " " + kind : "");
 }
+function micClean(r) {
+  if (!r || r.cleaned) return;
+  r.cleaned = true;
+  if (r.raf) cancelAnimationFrame(r.raf);
+  clearInterval(r.timer);
+  try { r.src?.disconnect(); } catch (e) {}
+  try { r.an?.disconnect(); } catch (e) {}
+  if (r.ac) { try { r.ac.close().catch(() => {}); } catch (e) {} }
+  r.stream?.getTracks().forEach((t) => t.stop());
+}
+function micRender(qid, state, note = "", kind = "") {
+  const box = micBox(qid);
+  if (!box) return;
+  const q = esc(qid);
+  if (state === "rec") {
+    box.innerHTML = `<div class="recbar" role="region" aria-label="Запись голоса">
+      <span class="dotrec" aria-hidden="true"></span>
+      <canvas class="wave" data-mic-wave="${q}" aria-hidden="true"></canvas>
+      <span class="rec-t" data-mic-t="${q}">0:00</span>
+      <button type="button" class="btn rec-stop" data-mic="${q}">${STOP}<span>Остановить</span></button>
+    </div><div class="st" data-mic-st="${q}" aria-live="polite" hidden></div>`;
+  } else if (state === "busy") {
+    box.innerHTML = `<div class="recbar busy" role="status"><span class="spin" aria-hidden="true"></span><span>Распознаю…</span></div>
+      <div class="st" data-mic-st="${q}" aria-live="polite" hidden></div>`;
+  } else if (state === "retry") {
+    box.innerHTML = `<div class="mic-row">
+      <button type="button" class="btn" data-mic="${q}">${MIC}<span>Повторить распознавание</span></button>
+      <button type="button" class="btn quiet" data-mic-reset="${q}">Записать заново</button>
+    </div><div class="st" data-mic-st="${q}" aria-live="polite" hidden></div>`;
+  } else {
+    box.innerHTML = `<div class="mic-row">
+      <button type="button" class="btn" data-mic="${q}">${MIC}<span>Ответить голосом</span></button>
+    </div><div class="st" data-mic-st="${q}" aria-live="polite" hidden></div>`;
+  }
+  micNote(qid, note, kind);
+}
+
+function micDrawMeter(r) {
+  const cv = document.querySelector(`[data-mic-wave="${CSS.escape(r.q)}"]`);
+  if (!cv) return;
+  if (!r.an) { cv.hidden = true; return; }
+  const g = cv.getContext("2d");
+  if (!g) { cv.hidden = true; return; }
+  const buf = new Uint8Array(r.an.frequencyBinCount);
+  const levels = [];
+  let lastSoundAt = r.t0, silentShown = false, lastBarAt = r.t0, framePeak = 0;
+
+  function paint() {
+    if (rec !== r) return;
+    const now = Date.now();
+    r.an.getByteTimeDomainData(buf);
+    const lv = audioLevel(buf);
+    if (lv > framePeak) framePeak = lv;
+    if (lv >= SILENCE_LEVEL) {
+      lastSoundAt = now;
+      if (silentShown) { silentShown = false; micNote(r.q, ""); }
+    } else if (!silentShown && isSilent(now, lastSoundAt)) {
+      silentShown = true;
+      micNote(r.q, "Вас не слышно", "warn");
+    }
+
+    const cs = getComputedStyle(document.documentElement);
+    const colActive = cs.getPropertyValue("--status-danger").trim() || "#B42318";
+    const colBase = cs.getPropertyValue("--border-subtle").trim() || "#D9D6CF";
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(80, Math.round((cv.clientWidth || 120) * dpr));
+    const h = Math.max(32, Math.round((cv.clientHeight || 32) * dpr));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+    g.clearRect(0, 0, w, h);
+
+    if (REDUCED.matches) {
+      // prefers-reduced-motion: без бегущей анимации — спокойная горизонтальная полоса реального уровня
+      if (now - lastBarAt >= 200 || lastBarAt === r.t0) {
+        r.lastStaticLv = framePeak; framePeak = 0; lastBarAt = now;
+      }
+      const cur = r.lastStaticLv || 0;
+      const th = Math.max(6, Math.round(8 * dpr)), y = Math.round((h - th) / 2);
+      g.fillStyle = colBase; g.fillRect(0, y, w, th);
+      if (cur > 0) { g.fillStyle = colActive; g.fillRect(0, y, Math.max(Math.round(4 * dpr), Math.round(cur * w)), th); }
+    } else {
+      const stepPx = Math.round(6 * dpr), barW = Math.round(3 * dpr), cap = Math.max(1, Math.floor(w / stepPx));
+      if (now - lastBarAt >= 65) {
+        levels.push(framePeak);
+        if (levels.length > cap) levels.splice(0, levels.length - cap);
+        framePeak = 0; lastBarAt = now;
+      }
+      const mid = Math.round(h / 2), baseH = Math.max(2, Math.round(2 * dpr));
+      g.fillStyle = colBase; g.fillRect(0, Math.round(mid - baseH / 2), w, baseH);
+      const startX = w - levels.length * stepPx;
+      for (let i = 0; i < levels.length; i++) {
+        const v = levels[i];
+        if (v < SILENCE_LEVEL / 2) continue;
+        const bh = Math.max(baseH + 2, Math.round(v * (h - 4)));
+        g.fillStyle = colActive;
+        g.fillRect(startX + i * stepPx, Math.round(mid - bh / 2), barW, bh);
+      }
+    }
+    r.raf = requestAnimationFrame(paint);
+  }
+  r.raf = requestAnimationFrame(paint);
+}
+
 async function micStart(qid) {
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-  catch (e) { return micUi(qid, "idle", "Нет доступа к микрофону — разрешите его в настройках браузера или напишите текстом"); }
-  const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
-  const mr = new MediaRecorder(stream, type ? { mimeType: type } : {});
-  rec = { q: qid, mr, chunks: [], t0: Date.now(), stream };
-  mr.ondataavailable = (e) => { if (e.data?.size) rec?.chunks.push(e.data); };
-  mr.onstop = () => { const r = rec; rec = null; r.stream.getTracks().forEach((t) => t.stop()); clearInterval(r.timer);
-    micSend(r.q, new Blob(r.chunks, { type: (mr.mimeType || type || "audio/webm").split(";")[0] })); };
-  mr.start(1000);
-  micUi(qid, "rec", "Запись 0:00 — говорите, потом нажмите «Остановить»");
-  rec.timer = setInterval(() => { if (!rec) return; const ms = Date.now() - rec.t0;
-    if (ms >= REC_MAX) return rec.mr.stop();
-    const st = document.querySelector(`[data-mic-st="${CSS.escape(rec.q)}"]`); if (st) st.textContent = `Запись ${mmss(ms)}`; }, 500);
+  catch (e) { return micRender(qid, "idle", "Нет доступа к микрофону — разрешите его в настройках браузера или напишите текстом", "err-st"); }
+  let mr, type;
+  try {
+    type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
+    mr = new MediaRecorder(stream, type ? { mimeType: type } : {});
+  } catch (e) {
+    stream.getTracks().forEach((t) => t.stop());
+    return micRender(qid, "idle", "Запись голоса не поддерживается в этом браузере — напишите ответ текстом", "err-st");
+  }
+  const r = { q: qid, mr, chunks: [], t0: Date.now(), stream, ac: null, an: null, src: null, raf: 0, timer: 0, cleaned: false };
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (Ctx) {
+    try {
+      r.ac = new Ctx();
+      if (r.ac.state === "suspended") r.ac.resume().catch(() => {});
+      r.an = r.ac.createAnalyser();
+      r.an.fftSize = 256;
+      r.an.smoothingTimeConstant = 0.3;
+      r.src = r.ac.createMediaStreamSource(stream);
+      r.src.connect(r.an);
+    } catch (e) {
+      if (r.ac) { try { r.ac.close().catch(() => {}); } catch (_) {} }
+      r.ac = r.an = r.src = null;
+    }
+  }
+  rec = r;
+  mr.ondataavailable = (e) => { if (e.data?.size) r.chunks.push(e.data); };
+  mr.onstop = () => {
+    if (rec === r) rec = null;
+    micClean(r);
+    micSend(r.q, new Blob(r.chunks, { type: (mr.mimeType || type || "audio/webm").split(";")[0] }));
+  };
+  try { mr.start(1000); }
+  catch (e) {
+    if (rec === r) rec = null;
+    micClean(r);
+    return micRender(qid, "idle", "Не удалось начать запись — напишите ответ текстом", "err-st");
+  }
+  micRender(qid, "rec", "Запись идёт — говорите, потом нажмите «Остановить»");
+  micDrawMeter(r);
+  r.timer = setInterval(() => {
+    if (rec !== r) return;
+    const ms = Date.now() - r.t0;
+    if (ms >= REC_MAX) return r.mr.stop();
+    const tm = document.querySelector(`[data-mic-t="${CSS.escape(r.q)}"]`);
+    if (tm) tm.textContent = mmss(ms);
+  }, 500);
 }
+
 async function micSend(qid, blob) {
   lastBlob[qid] = blob;
-  micUi(qid, "busy", "");
+  micRender(qid, "busy");
   try {
     const r = await fetch(`/api/q/${encodeURIComponent(code)}/stt`, { method: "POST", headers: { "Content-Type": blob.type || "audio/webm" }, body: blob });
     const d = await r.json().catch(() => ({}));
@@ -140,19 +467,33 @@ async function micSend(qid, blob) {
     const ta = document.querySelector(`[data-text="${CSS.escape(qid)}"]`);
     const was = (A[qid] || "").trim(), text = was ? was + "\n" + d.text : d.text;
     A[qid] = text; if (ta) { ta.value = text; ta.focus(); }
-    $("e-" + qid).hidden = true; keep();
-    micUi(qid, "idle", "Готово — текст в поле, его можно поправить");
+    const errEl = $("e-" + qid); if (errEl) errEl.hidden = true;
+    keep();
+    micRender(qid, "idle", "Готово — текст в поле, его можно поправить");
   } catch (e) {
-    micUi(qid, "retry", e.message + ". Запись сохранена — нажмите «Повторить распознавание»");
+    micRender(qid, "retry", e.message + ". Запись сохранена — нажмите «Повторить распознавание»", "err-st");
   }
 }
+
 document.addEventListener("click", (e) => {
+  const rst = e.target.closest?.("[data-mic-reset]");
+  if (rst) {
+    const qid = rst.dataset.micReset;
+    delete lastBlob[qid];
+    return micStart(qid);
+  }
   const b = e.target.closest?.("[data-mic]"); if (!b) return;
   const qid = b.dataset.mic;
   if (rec && rec.q === qid) return rec.mr.stop();
-  if (rec) return micUi(qid, "idle", "Сначала остановите запись в другом вопросе");
+  if (rec) return micNote(qid, "Сначала остановите запись в другом вопросе", "warn");
   if (lastBlob[qid]) return micSend(qid, lastBlob[qid]);
   micStart(qid);
+});
+addEventListener("pagehide", () => {
+  if (!rec) return;
+  const r = rec; rec = null;
+  try { r.mr.stop(); } catch (e) {}
+  micClean(r);
 });
 
 // gloss:start — термины: чистые функции (тест — tests/test_forms_glossary.py через node)
@@ -216,13 +557,13 @@ function keep() {
   try { localStorage.setItem(LS, JSON.stringify(A)); } catch (e) { /* без памяти браузера — сервер помнит */ }
   clearTimeout(saveT); $("saved").textContent = "сохраняю…";
   saveT = setTimeout(() => api("save", { answers: A }).then(() => { $("saved").textContent = "сохранено"; })
-    .catch(() => { $("saved").textContent = "сохранено на устройстве"; }), 800);
+    .catch(() => { $("saved").textContent = "сохранено локально"; }), 800);
 }
 
 async function start() {
   let d;
   try { d = await api(""); } catch (e) {
-    $("app").innerHTML = `<div class="done"><h1>Ссылка не работает</h1><p class="muted">${esc(e.message)}. Попросите новую ссылку у того, кто её прислал.</p></div>`; return;
+    $("app").innerHTML = `<div class="done">${brandDone()}<h1>Ссылка не работает</h1><p class="muted">${esc(e.message)}. Попросите новую ссылку у того, кто её прислал.</p></div>`; return;
   }
   F = d.form; document.title = F.title; G = glossTerms(F.glossary);
   if (d.sent) return thanks();
@@ -237,16 +578,22 @@ function draw() {
   $("nav").hidden = false;
   const n = total();
   $("back").hidden = step === 0;
+  $("saved").hidden = step === 0;
+  $("next").classList.toggle("full", step === 0);
   $("next").textContent = step === 0 ? "Начать" : step === n ? "Отправить" : "Дальше";
   $("next").disabled = step === n && !agree;
   if (step === 0) {
-    $("app").innerHTML = `<h1>${esc(F.title)}</h1><p>${gl(F.intro)}</p>${F.rules?.length ? `<ul class="rules">${F.rules.map((r) => `<li>${gl(r)}</li>`).join("")}</ul>` : ""}
-      <p class="muted">Вопросов: ${F.sections.reduce((s, x) => s + x.questions.length, 0)}. Ответы сохраняются сами — можно закрыть и вернуться по той же ссылке.</p>
-      ${G.length ? '<p class="muted">Подчёркнутое слово можно нажать — появится короткое пояснение.</p>' : ""}`;
+    const qCount = F.sections.reduce((s, x) => s + x.questions.length, 0);
+    const hasSaveRule = (F.rules || []).some((r) => /сохраня/i.test(r));
+    $("app").innerHTML = `${brandHero()}<section class="intro-card"><h1>${esc(F.title)}</h1><p>${gl(F.intro)}</p>
+      ${F.rules?.length ? `<ul class="rules">${F.rules.map((r) => `<li>${gl(r)}</li>`).join("")}</ul>` : ""}
+      ${hasSaveRule ? "" : '<p class="muted">Ответы сохраняются сами — можно закрыть и вернуться по той же ссылке.</p>'}
+      ${G.length ? '<p class="muted">Подчёркнутое слово можно нажать — появится короткое пояснение.</p>' : ""}
+      <div class="intro-meta"><span class="chip">Вопросов: ${qCount}</span>${F.voice ? '<span class="chip">Можно отвечать голосом</span>' : ""}</div></section>`;
     return scrollTo(0, 0);
   }
-  const bar = `<div class="bar"><div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${step}"><i style="width:${Math.round(step / n * 100)}%"></i></div>
-    <div class="step"><span>Шаг ${step} из ${n}</span><span>${step < n ? esc(F.sections[step - 1].title) : "Проверка"}</span></div></div>`;
+  const bar = `<div class="bar"><div class="bar-top">${brandMini()}<span class="step-num">Шаг ${step} из ${n}</span><span class="step-sec">${step < n ? esc(F.sections[step - 1].title) : "Проверка"}</span></div>
+    <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${step}"><i style="width:${Math.round(step / n * 100)}%"></i></div></div>`;
   if (step === n) return review(bar);
   const s = F.sections[step - 1];
   $("app").innerHTML = bar + `<h2>${esc(s.title)}</h2>` + s.questions.map(question).join("");
@@ -270,27 +617,33 @@ function question(q) {
       const id = `ol-${esc(q.id)}-${j}`;
       return `<div class="${cls}" ${data} data-checked="${on}"><button type="button" class="pick" role="${role}" aria-checked="${on}" aria-labelledby="${id}">${box}</button><span id="${id}">${label}</span></div>`;
     }).join("") + "</div>"
-      + (q.other ? `<input type="text" data-other="${esc(q.id)}" placeholder="Свой вариант — впишите, если нужного нет" value="${esc(a?.other || "")}" maxlength="300" aria-label="Свой вариант">` : "");
+      + (q.other ? `<input type="text" data-other="${esc(q.id)}" placeholder="Напишите свой вариант" value="${esc(a?.other || "")}" maxlength="300" aria-label="Свой вариант">` : "");
   } else if (t === "number") {
-    body = `<input type="number" inputmode="decimal" data-num="${esc(q.id)}" value="${esc(a ?? "")}" placeholder="${esc(q.placeholder || "")}" aria-label="${esc(q.text)}">${q.unit ? `<span class="muted"> ${esc(q.unit)}</span>` : ""}`;
+    body = `<div class="num-row"><input type="number" inputmode="decimal" data-num="${esc(q.id)}" value="${esc(a ?? "")}" placeholder="${esc(q.placeholder || "")}" aria-label="${esc(q.text)}">${q.unit ? `<span class="num-unit">${esc(q.unit)}</span>` : ""}</div>`;
   } else {
     body = `<textarea data-text="${esc(q.id)}" maxlength="${F.voice ? 8000 : 2000}" placeholder="${esc(q.placeholder || (t === "photo" ? "Опишите словами — фото можно прислать потом в чат" : ""))}" aria-label="${esc(q.text)}">${esc(a ?? "")}</textarea>`;
-    if (F.voice && CAN_REC) body += `<div class="mic"><button type="button" class="btn" data-mic="${esc(q.id)}">${MIC}<span>Ответить голосом</span></button><span class="st" data-mic-st="${esc(q.id)}" aria-live="polite"></span></div>`;
+    if (F.voice && CAN_REC) {
+      const hasRetry = !!lastBlob[q.id];
+      body += `<div class="mic" data-mic-box="${esc(q.id)}"><div class="mic-row"><button type="button" class="btn" data-mic="${esc(q.id)}">${MIC}<span>${hasRetry ? "Повторить распознавание" : "Ответить голосом"}</span></button>${hasRetry ? `<button type="button" class="btn quiet" data-mic-reset="${esc(q.id)}">Записать заново</button>` : ""}</div><div class="st" data-mic-st="${esc(q.id)}" aria-live="polite" hidden></div></div>`;
+    }
   }
-  return `<section class="q" id="q-${esc(q.id)}"><h3>${gl(q.text)}${q.required ? '<span class="req">обязательно</span>' : ""}</h3>
-    ${q.multi ? '<p class="muted" style="font-size:14px;margin:0 0 6px">Можно отметить несколько</p>' : ""}
-    ${q.hint ? `<details class="why"><summary>Зачем спрашиваем</summary><p>${gl(q.hint)}</p></details>` : ""}${body}<div class="err" id="e-${esc(q.id)}" hidden></div></section>`;
+  return `<section class="q" id="q-${esc(q.id)}"><div class="q-head"><h3>${gl(q.text)}</h3>${q.required ? '<span class="req">обязательно</span>' : ""}</div>
+    ${q.multi ? '<p class="subhint">Можно отметить несколько</p>' : ""}
+    ${q.hint ? `<details class="why"><summary>${CHEV}<span>Зачем спрашиваем</span></summary><p>${gl(q.hint)}</p></details>` : ""}${body}<div class="err" id="e-${esc(q.id)}" hidden></div></section>`;
 }
 
 function review(bar) {
-  const rows = F.sections.flatMap((s) => s.questions).map((q) => {
-    const a = A[q.id];
-    const v = a == null ? "—" : typeof a === "object" ? [...(a.pick || []), ...(a.other ? ["свой: " + a.other] : [])].join(", ") || "—" : a;
-    return `<dt>${esc(q.text)}</dt><dd>${esc(v)}</dd>`;
+  const blocks = F.sections.map((s, idx) => {
+    const rows = s.questions.map((q) => {
+      const a = A[q.id];
+      const v = a == null ? "—" : typeof a === "object" ? [...(a.pick || []), ...(a.other ? ["свой: " + a.other] : [])].join(", ") || "—" : a;
+      return `<dt>${esc(q.text)}</dt><dd>${esc(v)}</dd>`;
+    }).join("");
+    return `<section class="review-sec"><div class="review-head"><h3>${esc(s.title)}</h3><button type="button" class="edit-sec" data-go="${idx + 1}">Изменить</button></div><dl class="review">${rows}</dl></section>`;
   }).join("");
-  $("app").innerHTML = bar + `<h2>Проверьте и отправьте</h2><p class="muted">Нажмите «Назад», чтобы поправить. После отправки ответы уйдут нам — мы сразу возьмём их в работу.</p><dl class="review">${rows}</dl>
+  $("app").innerHTML = bar + `<h2>Проверьте и отправьте</h2><p class="muted">Если нужно поправить ответ, нажмите «Изменить» у раздела или «Назад». После отправки мы сразу возьмём ответы в работу.</p>${blocks}
     <label class="agree"><input type="checkbox" id="agree"${agree ? " checked" : ""}><span>Согласен(на) на обработку персональных данных по <a href="/privacy" target="_blank" rel="noopener">Политике</a></span></label>
-    <p class="muted docs">Документы откроются в новой вкладке — анкета останется здесь: <a href="/privacy" target="_blank" rel="noopener">Политика обработки персональных данных</a> · <a href="/terms" target="_blank" rel="noopener">Условия использования</a></p>
+    <div class="docs muted"><span>Документы откроются в новой вкладке — анкета останется здесь:</span><div class="docs-links"><a href="/privacy" target="_blank" rel="noopener">Политика обработки персональных данных</a><a href="/terms" target="_blank" rel="noopener">Условия использования</a></div></div>
     <div class="err" id="sendErr" hidden></div>`;
   scrollTo(0, 0);
 }
@@ -299,11 +652,11 @@ function thanks() {
   glHide(false);
   $("nav").hidden = true;
   try { localStorage.removeItem(LS); } catch (e) { /* нечего чистить */ }
-  $("app").innerHTML = `<div class="done"><div class="big" aria-hidden="true">✓</div><h1>Спасибо!</h1><p>${esc(F?.finish || "Ответы получены.")}</p></div>`;
+  $("app").innerHTML = `<div class="done">${brandDone()}<div class="done-badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></div><h1>Спасибо!</h1><p class="muted">${esc(F?.finish || "Ответы получены.")}</p></div>`;
 }
 
 function missingIn(s) {
-  return s.questions.filter((q) => q.required && (A[q.id] == null || (typeof A[q.id] === "object" && !(A[q.id].pick?.length || A[q.id].other))));
+  return s.questions.filter((q) => q.required && (A[q.id] == null || (typeof A[q.id] === "object" && !(A[q.id].pick?.length || A[q.id].other?.trim()))));
 }
 
 // термин: перехват до выбора варианта (фаза захвата) — нажатие на термин в варианте не переключает выбор
@@ -317,6 +670,8 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && glOpen) 
 addEventListener("resize", glPlace);
 addEventListener("scroll", glPlace, { passive: true });
 document.addEventListener("click", (e) => {
+  const go = e.target.closest?.("[data-go]");
+  if (go && F) { step = +go.dataset.go; return draw(); }
   const o = e.target.closest(".opt"); if (!o || !F) return;
   const q = F.sections.flatMap((s) => s.questions).find((x) => x.id === o.dataset.q);
   const cur = A[q.id] || { pick: [] }; let pick = [...(cur.pick || [])];
@@ -331,9 +686,19 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("input", (e) => {
   const t = e.target;
-  if (t.dataset.other) { A[t.dataset.other] = { pick: A[t.dataset.other]?.pick || [], other: t.value }; keep(); }
-  else if (t.dataset.num) { if (t.value === "") delete A[t.dataset.num]; else A[t.dataset.num] = t.value; keep(); }
-  else if (t.dataset.text) { if (!t.value.trim()) delete A[t.dataset.text]; else A[t.dataset.text] = t.value; keep(); }
+  if (t.dataset.other) {
+    A[t.dataset.other] = { pick: A[t.dataset.other]?.pick || [], other: t.value };
+    if (t.value.trim()) { const el = $("e-" + t.dataset.other); if (el) el.hidden = true; }
+    keep();
+  } else if (t.dataset.num) {
+    if (t.value === "") delete A[t.dataset.num];
+    else { A[t.dataset.num] = t.value; const el = $("e-" + t.dataset.num); if (el) el.hidden = true; }
+    keep();
+  } else if (t.dataset.text) {
+    if (!t.value.trim()) delete A[t.dataset.text];
+    else { A[t.dataset.text] = t.value; const el = $("e-" + t.dataset.text); if (el) el.hidden = true; }
+    keep();
+  }
 });
 document.addEventListener("change", (e) => {
   if (e.target.id !== "agree") return;

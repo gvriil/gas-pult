@@ -1105,6 +1105,10 @@ def handler(panel: Panel):
     help_map = resources.files("gas_pult").joinpath("web/help-map.json").read_bytes()   # карта для демо панели
     icons = {u: (resources.files("gas_pult").joinpath(brand.FILES_DIR + f).read_bytes(), t)   # знак K3 (20.11)
              for u, (f, t) in brand.ICONS.items()}
+    _gf = resources.files("gas_pult").joinpath("web/js/golosfont.js").read_text(encoding="utf-8")
+    for _var, _url in (("CYR", "/fonts/golos-cyr.woff2"), ("LAT", "/fonts/golos-lat.woff2")):
+        if _m := re.search(rf'const {_var} = "([A-Za-z0-9+/=]+)"', _gf):
+            icons[_url] = (base64.b64decode(_m.group(1)), "font/woff2")
     i18n = {f"/i18n/{x}.json": resources.files("gas_pult").joinpath(f"web/i18n/{x}.json").read_bytes()
             for x in ("ru", "en")}                       # словари простого режима и первого экрана — и до входа
     scripts = re.findall(rb"<script>(.*?)</script>", offer_page, re.S)
@@ -1113,7 +1117,8 @@ def handler(panel: Panel):
                  "connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'")
     q_hashes = " ".join("'sha256-" + base64.b64encode(hashlib.sha256(x).digest()).decode() + "'"
                         for x in re.findall(rb"<script>(.*?)</script>", q_page, re.S))
-    q_csp = offer_csp.replace(f"script-src {hashes}", f"script-src {q_hashes}")
+    q_csp = offer_csp.replace(f"script-src {hashes}", f"script-src {q_hashes}").replace(
+        "img-src 'self' data:;", "img-src 'self' data:; font-src 'self';")
 
     class H(BaseHTTPRequestHandler):
         focused: dict | None = None             # запрос из фокуса: ссылка (focus.py), уже проверенная

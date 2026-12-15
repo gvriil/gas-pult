@@ -76,3 +76,38 @@ def test_http_stt_only_for_voice_forms_and_before_submit(server, monkeypatch):  
     assert post(base, f"/api/q/{code}/stt", b"OPUS", "text/plain")[0] == 400
     panel.forms_links.submit(code, {"q1": "готово"})
     assert post(base, f"/api/q/{code}/stt", b"OPUS")[0] == 404                # после отправки — нет
+
+
+def test_voice_meter_pure_and_cleanup():
+    """Живая диаграмма громкости (AnalyserNode), тишина > 3 с («Вас не слышно»), reduced-motion и закрытие аудио."""
+    import shutil
+    import subprocess
+
+    q_html = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/q.html").read_text(encoding="utf-8")
+    for token in ("createAnalyser", "getByteTimeDomainData", "Вас не слышно", "prefers-reduced-motion",
+                  "r.ac.close()", "t.stop()", "lastBlob"):
+        assert token in q_html, token
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("нет node")
+    block = q_html[q_html.index("// meter:start"):q_html.index("// meter:end")]
+    script = block + """
+    const silent = new Uint8Array(128).fill(128);
+    const loud = new Uint8Array(128).fill(128); loud[10] = 192;
+    const quiet = new Uint8Array(128).fill(128); quiet[5] = 129;
+    console.log(JSON.stringify({
+      silent: audioLevel(silent),
+      loud: audioLevel(loud),
+      quietBelowThreshold: audioLevel(quiet) < SILENCE_LEVEL,
+      silentBefore3s: isSilent(2999, 0),
+      silentAt3s: isSilent(3000, 0),
+    }));
+    """
+    out = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True, timeout=20).stdout
+    res = json.loads(out)
+    assert res["silent"] == 0
+    assert res["loud"] == 1
+    assert res["quietBelowThreshold"] is True
+    assert res["silentBefore3s"] is False
+    assert res["silentAt3s"] is True

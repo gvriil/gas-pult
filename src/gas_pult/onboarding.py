@@ -30,6 +30,7 @@ import json
 import os
 import re
 import secrets
+import string
 import threading
 import time
 from importlib import resources
@@ -39,6 +40,8 @@ from gas_pult.config import write_private
 
 TYPES = ("choice", "number", "text", "photo")
 CODE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+CODE_ALPHABET = string.ascii_letters + string.digits
+CODE_LEN = 25          # 62^25 ≈ 2^148.85 ≥ 144 бит; без «_» и «-», чтобы мессенджеры не обрезали хвост ссылки
 ID = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,60}$")
 DAYS = 14
 TEST_MARK = re.compile(r"тест|test", re.I)
@@ -138,16 +141,18 @@ def page(raw: bytes, form: dict, rec: dict | None = None) -> bytes:
     t = html.escape(f"{form.get('title') or 'Анкета'} — {b['name']}")
     head = (f'<title>{t}</title>\n<meta property="og:title" content="{t}">\n'
             f'<meta property="og:site_name" content="{b["name"]}">\n<link rel="icon" href="{b["icon"]}">')
-    css = (f"<style>:root{{--accent:{b['accent']};--accent-soft:{b['soft']}}}"
+    css = (f"<style>:root{{--accent-primary:{b['accent']};--accent-soft:{b['soft']};--on-accent:#FFFFFF}}"
            "@media (prefers-color-scheme: dark){:root{"
-           f"--accent:{b['accent_dark']};--accent-soft:{b['soft_dark']}}}}}"
+           f"--accent-primary:{b['accent_dark']};--accent-soft:{b['soft_dark']};--on-accent:#111111}}}}"
+           ".lg-brand{display:none!important}"
            ".brandbar{display:flex;align-items:center;gap:10px;max-width:680px;margin:0 auto;padding:14px 16px 0;"
            "font-weight:700;font-size:18px;letter-spacing:-.01em}.brandbar svg{flex:none;border-radius:7px}"
            ".brandfoot{max-width:680px;margin:0 auto;padding:0 16px calc(24px + env(safe-area-inset-bottom));"
-           "color:var(--muted);font-size:14px}.brandfoot a{color:inherit}</style>")
+           "color:var(--text-muted);font-size:14px}.brandfoot a{color:inherit}</style>")
     bar = f'<header class="brandbar">{b["mark"]}<span>{b["name"]}</span></header>'
     foot = f'<footer class="brandfoot">{b["name"]} · <a href="https://{b["site"]}/">{b["site"]}</a></footer>'
-    out = raw.decode("utf-8").replace("<title>Анкета</title>", head, 1).replace("</head>", css + "\n</head>", 1)
+    out = re.sub(r'<link rel="icon"[^>]*>\n?', "", raw.decode("utf-8"))
+    out = out.replace("<title>Анкета</title>", head, 1).replace("</head>", css + "\n</head>", 1)
     out = out.replace("<body>", "<body>\n" + bar, 1)
     return out.replace("</body>", foot + "\n</body>", 1).encode("utf-8")
 
@@ -359,7 +364,7 @@ class Links:
         client = " ".join(str(client or "").split())[:80]
         if not client:
             raise ValueError("укажите, для кого анкета (имя клиента)")
-        code, now = secrets.token_urlsafe(18), time.time()
+        code, now = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LEN)), time.time()
         rid = secrets.token_hex(5)
         with self.lock:
             d = self._load()
