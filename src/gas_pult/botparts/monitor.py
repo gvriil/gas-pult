@@ -33,7 +33,9 @@ from gas_pult import (
     projects,
     reminders,
     selftest,
+    space_remind,
     teammsg,
+    tenants,
     transcripts,
     usage,
 )
@@ -592,6 +594,32 @@ class MonitorPart:
             self.broadcast(reminders.message(t, now), kind="remind")
         return len(sent)
 
+    def space_remind_tick(self, now: datetime) -> int:
+        """Напоминания пространств (space_remind.py): у каждого пространства с людьми — одна команда в нём; пришедшие
+        напоминания — только людям этого пространства, каждому по его каналам. Сбой одного не мешает остальным."""
+        if not tenants.enabled():
+            return 0
+        n = 0
+        for slug, ppl in space_remind.people_of(self.people).items():
+            try:
+                items = space_remind.collect(slug)
+            except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
+                print(f"напоминания {slug}:", e, flush=True)
+                continue
+            for x in items:
+                for p in ppl:
+                    uid = p["id"]
+                    ch = self.channels(uid, "remind")
+                    if "telegram" in ch:
+                        try:
+                            self.send(uid, x["text"])
+                        except Exception as e:                   # один получатель не мешает остальным
+                            print(f"напоминание {slug} → {uid}:", e, flush=True)
+                    if "push" in ch:
+                        self.push_one(uid, x["text"])
+                n += 1
+        return n
+
     def digest_loop(self):
         while True:
             try:
@@ -600,6 +628,10 @@ class MonitorPart:
                     self.remind_tick(now)                        # напоминания — раньше утра и отчётов
                 except Exception as e:
                     print("напоминания:", e, flush=True)
+                try:
+                    self.space_remind_tick(now)                  # и в пространствах клиентов
+                except Exception as e:
+                    print("напоминания пространств:", e, flush=True)
                 self.morning_tick(now)
                 if now.timestamp() - getattr(self, "slept_at", 0) >= tmux_mod.SLEEP_EVERY:   # ждут ответа — спать
                     self.slept_at = now.timestamp()
