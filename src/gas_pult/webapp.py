@@ -1119,7 +1119,7 @@ def handler(panel: Panel):
     q_hashes = " ".join("'sha256-" + base64.b64encode(hashlib.sha256(x).digest()).decode() + "'"
                         for x in re.findall(rb"<script>(.*?)</script>", q_page, re.S))
     q_csp = offer_csp.replace(f"script-src {hashes}", f"script-src {q_hashes}").replace(
-        "img-src 'self' data:;", "img-src 'self' data:; font-src 'self';")
+        "img-src 'self' data:;", "img-src 'self' data:; font-src 'self'; media-src blob:;")
 
     class H(BaseHTTPRequestHandler):
         focused: dict | None = None             # запрос из фокуса: ссылка (focus.py), уже проверенная
@@ -2535,10 +2535,11 @@ def handler(panel: Panel):
                     return self.offer_reply(200, {"ok": True})
                 # отправка — только с отдельной галочкой «Согласен(на) на обработку ПДн по Политике» (24.11): без неё
                 # — 409 code=privacy; с ней — запись в журнал согласий: form:<id ссылки>, документ, версия, SHA-256
-                if not isinstance(b, dict) or b.get("privacy") is not True:
+                if not isinstance(b, dict) or (b.get("privacy") is not True and form.get("consent") is not False):
                     return self.offer_reply(409, {"error": str(consents.DocNeeded({})), "code": "privacy",
                                                   "docs": docs_need(f"form:{rec['id']}")})
-                docs_accept(f"form:{rec['id']}")
+                if b.get("privacy") is True:            # галочки нет (consent: false) — согласие не записываем
+                    docs_accept(f"form:{rec['id']}")
                 return self.offer_reply(200, panel.anketa_submit(m.group(2), answers))
             except (ValueError, LookupError) as e:
                 return self.offer_reply(400, {"error": str(e) or "ошибка"})

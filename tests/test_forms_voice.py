@@ -176,3 +176,29 @@ def test_live_text_while_speaking(server, monkeypatch):  # noqa: F811
     c.close()
     panel.forms_links.submit(code, {"q1": "готово"})
     assert " 404" in Client(port, origin=base, path=path).status
+
+
+def test_form_without_consent_box_records_no_consent(server, monkeypatch):  # noqa: F811
+    """``"consent": false`` — без галочки; согласия не было, и в журнал согласий оно не попадает. Иначе — 409."""
+    panel, base = server
+    (panel.cfg.data / "forms").mkdir(exist_ok=True)
+    for fid, extra in (("v", {"consent": False}), ("n", {})):
+        raw = json.dumps({**FORM, "id": fid, **extra}, ensure_ascii=False)
+        (panel.cfg.data / "forms" / f"{fid}.json").write_text(raw)
+    monkeypatch.setattr(panel.pult, "api", lambda m, **kw: None, raising=False)
+    free = panel.forms_links.new("v", "ТЕСТ Клиент")
+    usual = panel.forms_links.new("n", "ТЕСТ Клиент")["code"]
+    body = json.dumps({"answers": {"q1": "ответ"}}).encode()
+    js = "application/json"
+    assert post(base, f"/api/q/{usual}/submit", body, js)[0] == 409
+    assert post(base, f"/api/q/{free['code']}/submit", body, js)[0] == 200
+    assert not any(free["id"] in f.read_text(errors="ignore") for f in panel.cfg.data.glob("consents*.json"))
+    assert onboarding.public({**FORM, "consent": False})["no_consent"] and "no_consent" not in onboarding.public(FORM)
+
+
+def test_other_option_by_voice_is_longer():
+    f = {"id": "c", "title": "x", "sections": [{"id": "a", "title": "y", "questions": [
+        {"id": "q", "text": "?", "options": ["да"], "other": True}]}]}
+    long = {"q": {"pick": [], "other": "слово " * 120}}
+    assert len(onboarding.clean(f, long)["q"]["other"]) <= 300
+    assert len(onboarding.clean({**f, "voice": True}, long)["q"]["other"]) > 600

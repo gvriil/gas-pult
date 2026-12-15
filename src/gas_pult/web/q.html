@@ -144,6 +144,7 @@
   }
   textarea { min-height: 104px; resize: vertical; }
   textarea.live { border-color: var(--status-danger); min-height: 148px; }
+  textarea.other, textarea.other.live { min-height: 48px; resize: none; overflow: hidden; }
   .num-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
   .num-row input[type=number] { margin-top: 0; max-width: 220px; flex: 1 1 140px; }
   .num-unit { font-size: 14.5px; color: var(--text-secondary); flex: none; }
@@ -288,10 +289,25 @@ function isSilent(now, lastSoundAt, limit = SILENCE_MS) {
 const CAN_REC = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
 const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const STOP = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
+const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
 const CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 const REDUCED = window.matchMedia ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
 const REC_MAX = 10 * 60 * 1000;               // запись — до 10 минут, дальше остановим сами
 let rec = null;                               // {q, mr, chunks, t0, timer, stream, ac, an, src, raf, cleaned}
+// поле с голосом: ключ — id вопроса (текст) или «o:<id>» («Свой вариант» у вопроса с отметками)
+const isOther = (k) => k.startsWith("o:"), qOf = (k) => (isOther(k) ? k.slice(2) : k);
+const fieldEl = (k) => document.querySelector(`[data-${isOther(k) ? "other" : "text"}="${CSS.escape(qOf(k))}"]`);
+const getV = (k) => String((isOther(k) ? A[qOf(k)]?.other : A[k]) || "");
+function setV(k, v) {
+  const max = isOther(k) ? 1000 : 8000, t = (isOther(k) ? v.replace(/\s*\n\s*/g, ", ") : v).slice(0, max), id = qOf(k);
+  if (isOther(k)) { const pick = A[id]?.pick || []; if (t || pick.length) A[id] = { pick, ...(t ? { other: t } : {}) }; else delete A[id]; }
+  else if (t) A[id] = t; else delete A[id];
+  const el = fieldEl(k); if (el) { el.value = t; fit(el); el.scrollTop = el.scrollHeight; }
+}
+// «Свой вариант» растёт по тексту: видно всё, что распозналось
+function fit(el) { if (el?.classList?.contains("other")) { el.style.height = "auto"; el.style.height = el.scrollHeight + 2 + "px"; } }
+let takes = {};                               // записи этого посещения: {url, base, text} — прослушать и записать заново
+let player = null;                            // играет сейчас: {k, au}
 let lastBlob = {};                            // не распознали — запись остаётся для «Повторить» (ничего не теряем)
 const mmss = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
@@ -315,6 +331,16 @@ function micClean(r) {
   if (r.ac) { try { r.ac.close().catch(() => {}); } catch (e) {} }
   r.stream?.getTracks().forEach((t) => t.stop());
 }
+function micButtons(k, retry) {
+  const q = esc(k), take = takes[k];
+  return `<div class="mic-row">
+      ${take && !retry ? "" : `<button type="button" class="btn" data-mic="${q}">${MIC}<span>${retry ? "Повторить распознавание" : isOther(k) ? "Сказать голосом" : "Ответить голосом"}</span></button>`}
+      ${take ? `<button type="button" class="btn" data-mic-play="${q}" aria-pressed="false">${PLAY}<span>Прослушать</span></button>` : ""}
+      ${take && !retry ? `<button type="button" class="btn quiet" data-mic="${q}">${MIC}<span>Добавить</span></button>` : ""}
+      ${take || retry ? `<button type="button" class="btn quiet" data-mic-reset="${q}">Записать заново</button>` : ""}
+    </div><div class="st" data-mic-st="${q}" aria-live="polite" hidden></div>`;
+}
+const micField = (k) => (CAN_REC ? `<div class="mic" data-mic-box="${esc(k)}">${micButtons(k, !!lastBlob[k])}</div>` : "");
 function micRender(qid, state, note = "", kind = "") {
   const box = micBox(qid);
   if (!box) return;
@@ -329,16 +355,7 @@ function micRender(qid, state, note = "", kind = "") {
   } else if (state === "busy") {
     box.innerHTML = `<div class="recbar busy" role="status"><span class="spin" aria-hidden="true"></span><span>Распознаю…</span></div>
       <div class="st" data-mic-st="${q}" aria-live="polite" hidden></div>`;
-  } else if (state === "retry") {
-    box.innerHTML = `<div class="mic-row">
-      <button type="button" class="btn" data-mic="${q}">${MIC}<span>Повторить распознавание</span></button>
-      <button type="button" class="btn quiet" data-mic-reset="${q}">Записать заново</button>
-    </div><div class="st" data-mic-st="${q}" aria-live="polite" hidden></div>`;
-  } else {
-    box.innerHTML = `<div class="mic-row">
-      <button type="button" class="btn" data-mic="${q}">${MIC}<span>Ответить голосом</span></button>
-    </div><div class="st" data-mic-st="${q}" aria-live="polite" hidden></div>`;
-  }
+  } else box.innerHTML = micButtons(qid, state === "retry");
   micNote(qid, note, kind);
 }
 
@@ -428,10 +445,8 @@ function downsampler(rate, post, to = LIVE_RATE, size = 1600) {       // сре�
 const joinText = (was, add) => (was && add ? was + "\n" + add : was || add || "");
 // live:end
 function liveText(r, text) {
-  const ta = document.querySelector(`[data-text="${CSS.escape(r.q)}"]`);
-  r.live = text; const full = joinText(r.base, text).slice(0, 8000);
-  if (full) A[r.q] = full;                    // черновик — сразу: закроют страницу, сказанное останется
-  if (ta) { ta.value = full; ta.scrollTop = ta.scrollHeight; }
+  r.live = text; const full = joinText(r.base, text);
+  if (full) setV(r.q, full);                  // черновик — сразу: закроют страницу, сказанное останется
   if (full && Date.now() - (r.keptAt || 0) > 1500) { r.keptAt = Date.now(); keep(); }
 }
 function liveStart(r) {
@@ -466,6 +481,7 @@ function liveFinish(r) {
 }
 
 async function micStart(qid) {
+  playStop();                                 // своя же запись из динамика не должна попасть в ответ
   let stream;
   // звук создаём прямо в нажатии, до ожидания микрофона: иначе iPhone оставит его на паузе и покажет «не слышно»
   const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -481,7 +497,7 @@ async function micStart(qid) {
     stream.getTracks().forEach((t) => t.stop()); acOff();
     return micRender(qid, "idle", "Запись голоса не поддерживается в этом браузере — напишите ответ текстом", "err-st");
   }
-  const r = { q: qid, mr, chunks: [], t0: Date.now(), stream, base: (A[qid] || "").trim(), live: "", ac: null, an: null, src: null, raf: 0, timer: 0, cleaned: false };
+  const r = { q: qid, mr, chunks: [], t0: Date.now(), stream, base: getV(qid).trim(), live: "", ac: null, an: null, src: null, raf: 0, timer: 0, cleaned: false };
   if (ac) {
     try {
       r.ac = ac;
@@ -502,6 +518,7 @@ async function micStart(qid) {
     if (rec === r) rec = null;
     r.done = true; lastBlob[r.q] = new Blob(r.chunks, { type: (mr.mimeType || type || "audio/webm").split(";")[0] });
     r.stream.getTracks().forEach((t) => t.stop());
+    takeAdd(r.q, lastBlob[r.q], r.base);
     micRender(r.q, "busy");
     const text = await liveFinish(r);
     micClean(r);
@@ -529,19 +546,38 @@ async function micStart(qid) {
 
 function liveDone(r, text) {
   liveText(r, text); delete lastBlob[r.q]; liveLock(r.q, false);
-  const er = $("e-" + r.q); if (er) er.hidden = true;
-  keep(); micRender(r.q, "idle", "Готово — проверьте текст, его можно поправить");
+  const er = $("e-" + qOf(r.q)); if (er) er.hidden = true;
+  takeText(r.q); keep(); micRender(r.q, "idle", "Текст в поле. Можно поправить или прослушать запись");
 }
 // поток не дал итога: убираем частичный текст, чтобы вся запись не легла рядом вторым разом
 function liveUndo(r) {
   liveLock(r.q, false);
   if (!r.live) return;
-  if (r.base) A[r.q] = r.base; else delete A[r.q];
-  const ta = document.querySelector(`[data-text="${CSS.escape(r.q)}"]`); if (ta) ta.value = r.base;
-  r.partial = r.live; livePartial[r.q] = r.live; r.live = "";
+  setV(r.q, r.base); livePartial[r.q] = r.live; r.live = "";
 }
 let livePartial = {};                         // что успели распознать на лету: не вышло и целиком — вернём это
-function liveLock(qid, on) { const ta = document.querySelector(`[data-text="${CSS.escape(qid)}"]`); if (ta) { ta.readOnly = on; ta.classList.toggle("live", on); } }
+function liveLock(k, on) { const el = fieldEl(k); if (el) { el.readOnly = on; el.classList.toggle("live", on); } }
+// запись остаётся только в этой вкладке: прослушать, записать заново; на сервер она не сохраняется
+function takeAdd(k, blob, base) { playStop(); if (takes[k]) URL.revokeObjectURL(takes[k].url); takes[k] = { url: URL.createObjectURL(blob), base, text: "" }; }
+function takeText(k) { if (takes[k]) takes[k].text = getV(k); }
+function playStop() { if (!player) return; const k = player.k; try { player.au.pause(); } catch (e) {} player = null; playUi(k, false); }
+function playUi(k, on) {
+  const b = document.querySelector(`[data-mic-play="${CSS.escape(k)}"]`);
+  if (b) { b.innerHTML = (on ? STOP : PLAY) + `<span>${on ? "Пауза" : "Прослушать"}</span>`; b.setAttribute("aria-pressed", String(on)); }
+}
+function playTap(k) {
+  if (player?.k === k) return playStop();
+  playStop(); if (!takes[k]) return;
+  const au = new Audio(takes[k].url); player = { k, au };
+  au.onended = au.onerror = () => { if (player?.au === au) playStop(); };
+  au.play().then(() => playUi(k, true)).catch(() => { if (player?.au === au) player = null; micNote(k, "Этот браузер не смог проиграть запись. Текст в поле сохранён", "warn"); });
+}
+// «Записать заново»: убираем только то, что добавила прошлая запись; текст правили руками — не трогаем
+function reRecord(k) {
+  const t = takes[k]; delete lastBlob[k]; playStop();
+  if (t && t.text && getV(k) === t.text) setV(k, t.base);
+  return micStart(k);
+}
 
 async function micSend(qid, blob) {
   lastBlob[qid] = blob;
@@ -551,16 +587,13 @@ async function micSend(qid, blob) {
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || "Ошибка " + r.status);
     delete lastBlob[qid]; delete livePartial[qid];
-    const ta = document.querySelector(`[data-text="${CSS.escape(qid)}"]`);
-    const was = (A[qid] || "").trim(), text = was ? was + "\n" + d.text : d.text;
-    A[qid] = text; if (ta) { ta.value = text; ta.focus(); }
-    const errEl = $("e-" + qid); if (errEl) errEl.hidden = true;
+    setV(qid, joinText(getV(qid).trim(), d.text)); takeText(qid);
+    const errEl = $("e-" + qOf(qid)); if (errEl) errEl.hidden = true;
     keep();
-    micRender(qid, "idle", "Готово — текст в поле, его можно поправить");
+    micRender(qid, "idle", "Текст в поле. Можно поправить или прослушать запись");
   } catch (e) {
     if (livePartial[qid]) {                   // целиком не вышло — оставляем то, что распознали на лету
-      A[qid] = joinText((A[qid] || "").trim(), livePartial[qid]); delete livePartial[qid]; delete lastBlob[qid];
-      const ta = document.querySelector(`[data-text="${CSS.escape(qid)}"]`); if (ta) ta.value = A[qid];
+      setV(qid, joinText(getV(qid).trim(), livePartial[qid])); takeText(qid); delete livePartial[qid]; delete lastBlob[qid];
       keep(); return micRender(qid, "idle", "Распознал не всё — проверьте конец текста", "warn");
     }
     micRender(qid, "retry", e.message + ". Запись сохранена — нажмите «Повторить распознавание»", "err-st");
@@ -570,10 +603,11 @@ async function micSend(qid, blob) {
 document.addEventListener("click", (e) => {
   const rst = e.target.closest?.("[data-mic-reset]");
   if (rst) {
-    const qid = rst.dataset.micReset;
-    delete lastBlob[qid];
-    return micStart(qid);
+    const k = rst.dataset.micReset;
+    if (rec) return micNote(k, "Сначала остановите запись в другом вопросе", "warn");
+    return reRecord(k);
   }
+  const pl = e.target.closest?.("[data-mic-play]"); if (pl) return playTap(pl.dataset.micPlay);
   const b = e.target.closest?.("[data-mic]"); if (!b) return;
   const qid = b.dataset.mic;
   if (rec && rec.q === qid) return rec.mr.stop();
@@ -673,7 +707,7 @@ function draw() {
   $("saved").hidden = step === 0;
   $("next").classList.toggle("full", step === 0);
   $("next").textContent = step === 0 ? "Начать" : step === n ? "Отправить" : "Дальше";
-  $("next").disabled = step === n && !agree;
+  $("next").disabled = step === n && !agree && !F.no_consent;
   if (step === 0) {
     const qCount = F.sections.reduce((s, x) => s + x.questions.length, 0);
     const hasSaveRule = (F.rules || []).some((r) => /сохраня/i.test(r));
@@ -691,6 +725,7 @@ function draw() {
   $("app").innerHTML = bar + `<h2>${esc(s.title)}</h2>` + s.questions.map(question).join("");
   // вариант с термином — div, а не кнопка: iOS шлёт click по касанию только «нажимаемому» элементу — свой обработчик
   // делает карточку такой (сам выбор — общий обработчик ниже)
+  $("app").querySelectorAll("textarea.other").forEach(fit);
   $("app").querySelectorAll("div.opt").forEach((d) => d.addEventListener("click", () => {}));
   scrollTo(0, 0);
 }
@@ -709,15 +744,15 @@ function question(q) {
       const id = `ol-${esc(q.id)}-${j}`;
       return `<div class="${cls}" ${data} data-checked="${on}"><button type="button" class="pick" role="${role}" aria-checked="${on}" aria-labelledby="${id}">${box}</button><span id="${id}">${label}</span></div>`;
     }).join("") + "</div>"
-      + (q.other ? `<input type="text" data-other="${esc(q.id)}" placeholder="Напишите свой вариант" value="${esc(a?.other || "")}" maxlength="300" aria-label="Свой вариант">` : "");
+      + (!q.other ? "" : F.voice
+        ? `<textarea class="other" rows="1" data-other="${esc(q.id)}" placeholder="${CAN_REC ? "Свой вариант: текст или голос" : "Напишите свой вариант"}" maxlength="1000" aria-label="Свой вариант">${esc(a?.other || "")}</textarea>${micField("o:" + q.id)}`
+        : `<input type="text" data-other="${esc(q.id)}" placeholder="Напишите свой вариант" value="${esc(a?.other || "")}" maxlength="300" aria-label="Свой вариант">`);
   } else if (t === "number") {
     body = `<div class="num-row"><input type="number" inputmode="decimal" data-num="${esc(q.id)}" value="${esc(a ?? "")}" placeholder="${esc(q.placeholder || "")}" aria-label="${esc(q.text)}">${q.unit ? `<span class="num-unit">${esc(q.unit)}</span>` : ""}</div>`;
   } else {
     body = `<textarea data-text="${esc(q.id)}" maxlength="${F.voice ? 8000 : 2000}" placeholder="${esc(q.placeholder || (t === "photo" ? "Опишите словами — фото можно прислать потом в чат" : ""))}" aria-label="${esc(q.text)}">${esc(a ?? "")}</textarea>`;
-    if (F.voice && CAN_REC) {
-      const hasRetry = !!lastBlob[q.id];
-      body += `<div class="mic" data-mic-box="${esc(q.id)}"><div class="mic-row"><button type="button" class="btn" data-mic="${esc(q.id)}">${MIC}<span>${hasRetry ? "Повторить распознавание" : "Ответить голосом"}</span></button>${hasRetry ? `<button type="button" class="btn quiet" data-mic-reset="${esc(q.id)}">Записать заново</button>` : ""}</div><div class="st" data-mic-st="${esc(q.id)}" aria-live="polite" hidden></div></div>`;
-    } else if (F.voice) body += `<div class="st">Чтобы ответить голосом, откройте эту ссылку в Safari или Chrome. Здесь можно написать текстом.</div>`;   // встроенный браузер мессенджера без микрофона
+    if (F.voice && CAN_REC) body += micField(q.id);
+    else if (F.voice) body += `<div class="st">Чтобы ответить голосом, откройте эту ссылку в Safari или Chrome. Здесь можно написать текстом.</div>`;   // встроенный браузер мессенджера без микрофона
   }
   return `<section class="q" id="q-${esc(q.id)}"><div class="q-head"><h3>${gl(q.text)}</h3>${q.required ? '<span class="req">обязательно</span>' : ""}</div>
     ${q.multi ? '<p class="subhint">Можно отметить несколько</p>' : ""}
@@ -734,8 +769,8 @@ function review(bar) {
     return `<section class="review-sec"><div class="review-head"><h3>${esc(s.title)}</h3><button type="button" class="edit-sec" data-go="${idx + 1}">Изменить</button></div><dl class="review">${rows}</dl></section>`;
   }).join("");
   $("app").innerHTML = bar + `<h2>Проверьте и отправьте</h2><p class="muted">Если нужно поправить ответ, нажмите «Изменить» у раздела или «Назад». После отправки мы сразу возьмём ответы в работу.</p>${blocks}
-    <label class="agree"><input type="checkbox" id="agree"${agree ? " checked" : ""}><span>Согласен(на) на обработку персональных данных по <a href="/privacy" target="_blank" rel="noopener">Политике</a></span></label>
-    <div class="docs muted"><span>Документы откроются в новой вкладке — анкета останется здесь:</span><div class="docs-links"><a href="/privacy" target="_blank" rel="noopener">Политика обработки персональных данных</a><a href="/terms" target="_blank" rel="noopener">Условия использования</a></div></div>
+    ${F.no_consent ? "" : `<label class="agree"><input type="checkbox" id="agree"${agree ? " checked" : ""}><span>Согласен(на) на обработку персональных данных по <a href="/privacy" target="_blank" rel="noopener">Политике</a></span></label>
+    <div class="docs muted"><span>Документы откроются в новой вкладке — анкета останется здесь:</span><div class="docs-links"><a href="/privacy" target="_blank" rel="noopener">Политика обработки персональных данных</a><a href="/terms" target="_blank" rel="noopener">Условия использования</a></div></div>`}
     <div class="err" id="sendErr" hidden></div>`;
   scrollTo(0, 0);
 }
@@ -778,6 +813,7 @@ document.addEventListener("click", (e) => {
 });
 document.addEventListener("input", (e) => {
   const t = e.target;
+  fit(t);
   if (t.dataset.other) {
     A[t.dataset.other] = { pick: A[t.dataset.other]?.pick || [], other: t.value };
     if (t.value.trim()) { const el = $("e-" + t.dataset.other); if (el) el.hidden = true; }
@@ -808,10 +844,10 @@ $("next").onclick = async () => {
     }
   }
   if (step < n) { step++; return draw(); }
-  if (!agree) { const el = $("sendErr"); el.textContent = "Отметьте согласие на обработку персональных данных — без него отправить нельзя."; el.hidden = false; return; }
+  if (!agree && !F.no_consent) { const el = $("sendErr"); el.textContent = "Отметьте согласие на обработку персональных данных — без него отправить нельзя."; el.hidden = false; return; }
   $("next").disabled = true;
   clearTimeout(saveT);                        // черновик уже не нужен: его запрос после отправки дал бы 400
-  try { await api("submit", { answers: A, privacy: true }); thanks(); }
+  try { await api("submit", { answers: A, ...(F.no_consent ? {} : { privacy: true }) }); thanks(); }
   catch (err) { const el = $("sendErr"); el.textContent = err.message; el.hidden = false; $("next").disabled = false; }
 };
 start();

@@ -15,6 +15,8 @@ HTML-анкета на нашей ссылке, с отметками… с по
   ``options`` целым словом, без учёта регистра и разницы «е»/«ё», длинные — раньше коротких);
 - **ссылки** ``/q/<код>`` — личные, со сроком, без входа (как приглашения): хранится только хеш кода; черновик
   ответов — на сервере, вернулся — продолжил; после «Отправить» ссылка только показывает «Спасибо»;
+- **согласие** — у анкеты ``"consent": false`` (решение владельца для конкретной анкеты): без галочки согласия на
+  обработку данных; в журнал согласий ничего не пишем — согласия не было. По умолчанию галочка обязательна;
 - **голос** — у анкеты ``"voice": true``: у текстовых вопросов кнопка «Ответить голосом»; запись распознаётся на
   сервере пульта (служба T-one или whisper, в облако не уходит) и сразу удаляется, текст встаёт в поле — человек его
   правит; расшифровку не храним отдельно, она — часть черновика (``stt``);
@@ -76,6 +78,7 @@ VOICE_TEXT_MAX = 8000       # анкета с голосом: ответ гол�
 VOICE_MAX_BYTES = 20 * 1024 * 1024        # одна запись — до 20 МБ (около 10 минут)
 VOICE_PER_HOUR = 40                       # распознаваний на одну ссылку в час — от перебора и случайной петли
 OTHER_MAX = 300
+VOICE_OTHER_MAX = 1000      # «Свой вариант» голосом — длиннее
 ALIAS = re.compile(r"^[a-z0-9][a-z0-9-]{1,14}$")   # короткое имя ссылки: /q/med (адрес для людей, 23.11)
 # Бренд страницы анкеты (владелец 23.11: анкета клиента Botsmith — без «Лагоды» и pult). gavrila — страница как была.
 BOTSMITH_MARK = ('<svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">'
@@ -212,6 +215,7 @@ def public(form: dict) -> dict:
     return {"id": form["id"], "title": form["title"], "intro": form.get("intro", ""), "rules": form.get("rules", []),
             "finish": form.get("finish", ""), **({"glossary": form["glossary"]} if form.get("glossary") else {}),
             **({"voice": True} if form.get("voice") is True else {}),
+            **({"no_consent": True} if form.get("consent") is False else {}),
             "sections": [{"id": s.get("id", ""), "title": s.get("title", ""),
                           "questions": [{k: q[k] for k in keep_q if k in q} for q in s.get("questions") or []]}
                          for s in form["sections"]]}
@@ -239,7 +243,8 @@ def clean(form: dict, answers) -> dict:
             picks = [p for p in picks if isinstance(p, str) and p in q["options"]]
             if not q.get("multi"):
                 picks = picks[:1]
-            other = " ".join(str(v.get("other") or "").split())[:OTHER_MAX] if q.get("other") else ""
+            cap = VOICE_OTHER_MAX if form.get("voice") is True else OTHER_MAX
+            other = " ".join(str(v.get("other") or "").split())[:cap] if q.get("other") else ""
             if picks or other:
                 out[q["id"]] = {"pick": picks, **({"other": other} if other else {})}
         elif t == "number":
