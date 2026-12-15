@@ -10,8 +10,8 @@
   ``transcript_revision``), ``messages`` (``role``, ``content``, ``timestamp``, ``finish_reason``).
 
 Лента — тот же вид, что у Pi и Claude Code: ``[{role, text, ts}]``. Id сессии заранее задать нельзя (обе программы
-создают его сами), поэтому журнал окна — сессия с этим id, а без id — самая свежая сессия папки окна (правило пульта:
-одно окно на проект). Только стандартная библиотека.
+создают его сами), поэтому журнал окна — сессия с этим id. Id окну даёт ``harness.bind``; «самая свежая сессия папки»
+(``latest``) — не журнал окна: в папке бывает несколько окон. Только стандартная библиотека.
 """
 
 from __future__ import annotations
@@ -72,6 +72,18 @@ class OpenCodeDB:
             return ""
         return r[0] if r else ""
 
+    def started(self, path: str, since: float) -> list[tuple[str, float]]:
+        """Сессии папки, начатые не раньше ``since`` (секунды эпохи): [(id, когда)]."""
+        if not self.db.is_file():
+            return []
+        try:
+            with _open(self.db) as c:
+                rows = c.execute("select id, time_created from session where directory = ? and parent_id is null "
+                                 "and time_created >= ?", (str(path), int(since * 1000))).fetchall()
+        except sqlite3.Error:
+            return []
+        return [(sid, at / 1000) for sid, at in rows]
+
     def ref(self, path: str, sid: str = "") -> Ref | None:
         sid = valid_sid(sid) or self.latest(path)
         return Ref(self.db, sid) if sid else None
@@ -129,6 +141,18 @@ class HermesDB:
         except sqlite3.Error:
             return ""
         return r[0] if r else ""
+
+    def started(self, path: str, since: float) -> list[tuple[str, float]]:
+        """Сессии папки, начатые не раньше ``since`` (секунды эпохи): [(id, когда)]."""
+        if not self.db.is_file():
+            return []
+        try:
+            with _open(self.db) as c:
+                rows = c.execute("select id, started_at from sessions where cwd = ? and parent_session_id is null "
+                                 "and started_at >= ?", (str(path), since)).fetchall()
+        except sqlite3.Error:
+            return []
+        return [(sid, float(at or 0)) for sid, at in rows]
 
     def ref(self, path: str, sid: str = "") -> Ref | None:
         sid = valid_sid(sid) or self.latest(path)

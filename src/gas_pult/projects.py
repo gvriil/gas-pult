@@ -431,12 +431,12 @@ def extra_agent_sessions(folders: list[str]) -> list[dict]:
             if not h:
                 continue
             try:
-                f = h.journal(folder)
+                f = h.latest(folder)
             except (OSError, ValueError, RuntimeError):
                 continue
             if not f:
                 continue
-            sid = f.stem if isinstance(f, Path) else str(f)
+            sid = h.sid_of(f)
             key = (name, sid)
             if key in seen:
                 continue

@@ -129,7 +129,8 @@ def test_restart_back_to_claude_adds_model_and_remembers_choice(tmp_path, monkey
                            routes=None)
     panel = SimpleNamespace(tmux=tmux, pult=pult, cfg=SimpleNamespace(claude="claude", data=tmp_path),
                             focus=SimpleNamespace(move=lambda a, b: None), CHAT_MCP=tmp_path / "chat-mcp.json",
-                            busy_sid=lambda *a: None, close=lambda w: "закрыто", mark_by=lambda *a: None)
+                            busy_sid=lambda *a: None, close=lambda w: "закрыто",
+                            turn_running=lambda w: False, unsent_draft=lambda w: "", mark_by=lambda *a: None)
     w = {"id": "@1", "name": "shop", "path": path, "sid": sid, "profile": "openrouter", "mark": "openrouter",
          "harness": "claude"}
     SessionsPart.restart(panel, w, "claude")
@@ -211,7 +212,7 @@ def test_restart_route_accepts_stopped_window(tmp_path, monkeypatch):
         tmux=tmux, pult=pult, cfg=SimpleNamespace(claude="claude", data=tmp_path),
         focus=SimpleNamespace(move=lambda a, b: None), CHAT_MCP=tmp_path / "chat-mcp.json",
         busy_sid=lambda *a: None, mark_by=lambda *a: None, check=lambda *a: None,
-        forget_window=lambda wid: None,
+        forget_window=lambda wid: None, turn_running=lambda w: False, unsent_draft=lambda w: "",
     )
     panel.window = lambda wid: None
     panel.session_window = lambda wid: w if wid == "@11" else (_ for _ in ()).throw(LookupError("окна уже нет"))

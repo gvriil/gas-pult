@@ -23,6 +23,14 @@ const all = () => tx("readonly", (s) => s.getAll()).catch(() => []);
 const flag = async () => { try { (await all()).length ? localStorage.setItem("vj", "1") : localStorage.removeItem("vj"); } catch (e) {} };
 const sleep = (ms, signal) => new Promise((ok, no) => { const t = setTimeout(ok, ms); signal?.addEventListener("abort", () => { clearTimeout(t); no(new Error("прервано")); }); });
 
+// Последние три расшифровки — в этом браузере: запись удаляем только после того, как текст сохранён (P0 14.12).
+function keepText(text) {
+  try {
+    const old = JSON.parse(localStorage.getItem("vj:last") || "[]");
+    localStorage.setItem("vj:last", JSON.stringify([{ at: Date.now(), text }, ...old].slice(0, 3)));
+  } catch (e) { /* диск браузера полон — текст всё равно на сервере: /api/voice/recent */ }
+}
+
 // Распознать запись: хранится здесь до текста; ошибка сервера — с его причиной (запись остаётся и там, и здесь).
 const ids = new WeakMap();                           // «Повторить» той же записи — та же запись здесь, без копий
 export async function sttJob(blob, signal) {
@@ -36,7 +44,7 @@ export async function sttJob(blob, signal) {
   while (Date.now() - t0 < MAX_WAIT) {
     await sleep(POLL, signal);
     let r; try { r = await api("/api/stt/job?id=" + encodeURIComponent(job)); } catch (e) { if (e.net) continue; throw e; }
-    if (r.state === "done") { await del(id); flag(); return { text: r.text, fallback: r.fallback }; }
+    if (r.state === "done") { keepText(r.text); await del(id); flag(); return { text: r.text, fallback: r.fallback }; }
     if (r.state === "fail") throw Object.assign(new Error(r.error || "распознать не вышло"), { kept: true });
   }
   throw Object.assign(new Error("распознавание идёт слишком долго — запись сохранена, повторите позже"), { kept: true });

@@ -30,6 +30,13 @@ def stt_job(self, q: dict):
     return panel.stt_job_get(q.get("id", ""), self.terms_uid())
 
 
+def voice_recent(self, q: dict):
+    """GET /api/voice/recent — свои последние расшифровки: вернуть потерянный текст"""
+    panel = self.panel
+    limit = int(q["limit"]) if str(q.get("limit") or "").isdigit() else 20
+    return {"items": panel.voice_recent(self.terms_uid(), max(1, min(limit, 100)))}
+
+
 def voice_cards(self, q: dict):
     """GET /api/voice/cards"""
     panel = self.panel
@@ -86,7 +93,7 @@ def stt(self):
                              f"сервере ({name}); разбейте на части или скачайте и пришлите файлом")
         return panel.stt_job(self.body(MAX_VOICE), ctype, self.terms_uid(), cloud=not self.space())
     before = panel.fallback_note()
-    text = panel.stt(self.body(), self.headers.get("Content-Type", ""), cloud=not self.space())
+    text = panel.stt(self.body(), self.headers.get("Content-Type", ""), cloud=not self.space(), uid=self.terms_uid())
     now = panel.fallback_note()
     return {"text": text, "fallback": now if now and now != before else ""}
 
@@ -118,7 +125,7 @@ def voice_choose(self, b: dict):
 
 
 GET = {"/api/tts/about": tts_about, "/api/rec/status": rec_status, "/api/stt/job": stt_job,
-       "/api/voice/cards": voice_cards, "/api/voice/preview": voice_preview}
+       "/api/voice/cards": voice_cards, "/api/voice/preview": voice_preview, "/api/voice/recent": voice_recent}
 GET_W = {"/api/tts": tts, "/api/tts/warm": tts_warm}
 POST_RAW = {"/api/rec/chunk": rec_chunk, "/api/stt": stt}
 POST = {"/api/rec/finish": rec_finish, "/api/rec/drop": rec_drop, "/api/stt/retry": stt_retry,

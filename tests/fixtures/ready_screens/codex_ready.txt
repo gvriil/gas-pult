@@ -1,0 +1,6 @@
+› Ответь одним словом: ГОТОВО.
+• ГОТОВО
+  Worked for 2s • 10:04 AM
+› Ask Codex to do anything
+  GPT-6.2-Sol default · ~/projects/shop
+  ← for agents · ? for shortcuts                      ⚠ 4 warnings · f2 to view

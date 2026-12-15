@@ -1,0 +1,6 @@
+⣻  Generating...
+└ Tip: Press ctrl+b to send a long task to the background.
+────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────
+esc to cancel                     Gemini 4 Hydrogen · low

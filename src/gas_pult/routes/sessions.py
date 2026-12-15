@@ -30,6 +30,7 @@ from gas_pult import (
     harness,
     humanize,
     notifylevel,
+    outbox,
     scenarios,
     starters,
     steps,
@@ -104,9 +105,21 @@ def default_model_get(self, q: dict):
 
 
 def activity(self, q: dict):
-    """GET /api/activity — строка статуса чата: что агент делает сейчас"""
+    """GET /api/activity — строка статуса чата: что агент делает сейчас. ``ids`` (через запятую) — состояния своих
+    отправленных сообщений (``outbox``): «не дошло» видно и после перезапуска окна."""
     panel = self.panel
-    return panel.activity(str(q.get("w") or ""))
+    out = panel.activity(str(q.get("w") or ""))
+    if ids := [x for x in str(q.get("ids") or "").split(",") if x]:
+        out = {**out, "outbox": outbox.states(panel.cfg.data, ids)}
+    return out
+
+
+def outbox_get(self, q: dict):
+    """GET /api/outbox — последние отправленные сообщения с текстом: восстановление владельцем"""
+    panel = self.panel
+    status = tuple(x for x in str(q.get("status") or "").split(",") if x in outbox.STATUSES)
+    limit = int(q["limit"]) if str(q.get("limit") or "").isdigit() else 50
+    return {"messages": outbox.recent(panel.cfg.data, limit, str(q.get("w") or ""), status)}
 
 
 def last(self, q: dict, w: dict):
@@ -281,25 +294,37 @@ def send(self, b: dict, w: dict):
     if not text:
         raise ValueError("пустое сообщение")
     mid = str(b.get("id", ""))[:64]           # повтор после обрыва связи — не «тот же вопрос»
-    panel.events.event("recv", mid, w=w["id"], src="focus" if self.focused is not None else "panel",
+    src = "focus" if self.focused is not None else "panel"
+    panel.events.event("recv", mid, w=w["id"], src=src,
                        len=len(text), sha=chatlog.sha(text), dev=webauth.device(self.client()[1]),
                        via=self.via() + ("·pwa" if self.headers.get("X-Pult-Pwa") == "1" else ""))
+    # текст — на диск до любой вставки (outbox.py): не дошло, упала служба — он цел
+    rec = panel.outbox_accept(w, mid, text, self.terms_uid(), src)
+    mid = rec["mid"]
+    if rec["known"]:                                   # уже в окне — и после перезапуска службы не вставляем дважды
+        panel.events.event("dup", mid, w=w["id"])
+        return {"ok": True, "dup": True, "id": mid, "state": rec["status"]}
     if (ago := panel.repeat.check(w["id"], text, mid=mid)) is not None:
         panel.events.event("repeat_stop", mid, w=w["id"], ago=ago)
-        raise ValueError(f"Этот вопрос уже отправлен {max(1, ago // 60)} мин назад — ответ появится выше. "
-                         "Нужно ещё раз — отправьте снова в течение 2 минут.")
+        why = (f"Этот вопрос уже отправлен {max(1, ago // 60)} мин назад — ответ появится выше. "
+               "Нужно ещё раз — отправьте снова в течение 2 минут.")
+        panel.outbox_mark(mid, "failed", why)
+        raise ValueError(why)
+    baseline = panel.delivery_count(w, text)
     try:
-        with panel.pult.via("focus" if self.focused is not None else "panel"):
+        with panel.pult.via(src):
             dup = panel.send(w, text if self.focused is None else      # человек по ссылке — пометка агенту
-                             panel.focus.mark_guest(w["id"], self.focused, text), str(b.get("id", ""))[:64])
+                             panel.focus.mark_guest(w["id"], self.focused, text), mid)
     except Exception as e:
         panel.events.event("send_error", mid, w=w["id"], err=f"{type(e).__name__}: {e}")
+        panel.outbox_mark(mid, "failed", str(e))
         raise
     panel.events.event("dup" if dup else "inserted", mid, w=w["id"])
     if not dup:
-        self.product("send", via="focus" if self.focused is not None else "panel")
+        self.product("send", via=src)
+        panel.confirm_delivery(w, mid, text, baseline)
     panel.repeat.done(w["id"], text, mid=mid)
-    return {"ok": True, "dup": dup}
+    return {"ok": True, "dup": dup, "id": mid, "state": "pasted"}
 
 
 def resend(self, b: dict, w: dict):
@@ -406,7 +431,7 @@ def restart(self, b: dict):
 
 GET = {"/api/sessions": sessions_list, "/api/starters": starters_get, "/api/scenarios": scenarios_get,
        "/api/media": media, "/api/project/file": project_file, "/api/model/default": default_model_get,
-       "/api/activity": activity}
+       "/api/activity": activity, "/api/outbox": outbox_get}
 GET_W = {"/api/last": last, "/api/screen": screen, "/api/ask": ask, "/api/hint": hint, "/api/cmds": cmds,
          "/api/steps": steps_get, "/api/history": history}
 POST_RAW = {"/api/upload": upload}

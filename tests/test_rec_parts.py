@@ -113,7 +113,7 @@ def test_http_chunks_then_finish(srv):
             break
         time.sleep(0.02)
     assert j["state"] == "done" and j["text"] == "отрезок 1 отрезок 2" and s["heard"] == [b"A0A1", b"B0"]
-    assert not list((s["p"].cfg.data / "voice-keep").glob(r["job"] + "*"))               # текст есть — голос удалён
+    assert len(list((s["p"].cfg.data / "voice-keep").glob(r["job"] + "*"))) == 2          # запись хранится по сроку
     assert call(s, "/api/rec/finish", {"id": RID})[0] == 404                               # сеанса больше нет
     assert call(s, f"/api/rec/chunk?id={RID}&seg=0&seq=x", raw=b"x")[0] == 400
 

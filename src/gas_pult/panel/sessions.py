@@ -15,6 +15,7 @@ import os
 import re
 import shlex
 import shutil
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -39,6 +40,7 @@ from gas_pult import (
     logins,
     models,
     notifylevel,
+    outbox,
     pi_journal,
     projects,
     providers,
@@ -190,19 +192,22 @@ class SessionsPart:
     def follow_sid(self, w: dict, wins: list[dict], home) -> str:
         """Метка окна ``@gas_pult_sid`` с поправкой на ``/clear`` (новый журнал — новый id): окно — единственное в
         папке, появился более новый ничей журнал — метка переезжает на него (``transcripts.follow``). Для других
-        исполнителей (Antigravity, Codex, Pi, OpenCode, Hermes) — id из метки окна или из журнала папки."""
+        исполнителей (Antigravity, Codex, Pi, OpenCode, Hermes) — id самого процесса или метка окна; без них —
+        ``harness.bind`` (чужой разговор папки не берём: дубли чатов, жучок 2026-12-14-211623-c1343c)."""
         h = harness.of(w)
         if h.name in harness.JOURNAL_ONLY:
             sid = str(w.get("sid") or "").strip()
-            if not sid:
-                ahome = home if getattr(h, "PER_USER", False) else None
-                f = h.journal(w["path"], home=ahome, sid="")
-                if f:
-                    sid = agy_journal.conversation_id(f) if h.name == "antigravity" else f.stem
-                    if sid and not w.get("space"):
-                        with contextlib.suppress(OSError, LookupError, AttributeError):
-                            self.tmux.set_sid(w["id"], sid)
-                        w["sid"] = sid
+            if sid:                                         # метка — вслед за процессом (и лечит чужую метку)
+                stale = w.get("live") and w.get("tag") != sid
+            else:
+                deliv = getattr(self.pult, "deliv", None)
+                sid = harness.bind(w, wins, deliv.recent if deliv else None)
+                stale = bool(sid)
+            if stale and not w.get("space"):
+                with contextlib.suppress(OSError, LookupError, AttributeError):
+                    self.tmux.set_sid(w["id"], sid)
+                w["tag"] = sid
+            w["sid"] = sid
             return sid
         sid = transcripts.valid_sid(w.get("sid"))
         if not sid:
@@ -242,6 +247,93 @@ class SessionsPart:
         return self.previews[key][1]
 
     # ---------- действия ----------
+    # ---------- «чёрный ящик» сообщений (outbox.py): на диск до вставки, подтверждение — по разговору агента ----------
+    def outbox_accept(self, w: dict, mid: str, text: str, uid, src: str) -> dict:
+        """Записать входящее до вставки. Диск не пишется — не блокируем отправку (копия есть в браузере)."""
+        sid = str(w.get("sid") or "")
+        try:
+            outbox.prune(self.cfg.data, self.cfg.outbox_days)
+            chat = projects.chat_id_of(self.project_data(), sid) if sid else ""
+            rec = outbox.accept(self.cfg.data, mid, text, wid=w["id"], sid=sid, chat_id=chat, uid=uid or 0, src=src)
+        except (OSError, sqlite3.Error) as e:
+            print("outbox:", e, flush=True)
+            return {"mid": mid, "known": False, "status": "accepted"}
+        if not rec["known"] and rec.get("retry"):
+            with self.pult.lock:
+                self.sent.pop(rec["mid"], None)             # «Отправить ещё раз» — вставляем снова
+        return rec
+
+    def outbox_mark(self, mid: str, status: str, error: str = "", sid: str = ""):
+        try:
+            outbox.mark(self.cfg.data, mid, status, error, sid)
+        except (OSError, sqlite3.Error) as e:
+            print("outbox:", e, flush=True)
+
+    def delivery_items(self, w: dict) -> tuple[list[dict], str]:
+        """Последние сообщения разговора окна и его sid — для подтверждения доставки."""
+        h, home, sid = harness.of(w), self.pult.home_of(w), str(w.get("sid") or "")
+        if h.name in harness.JOURNAL_ONLY:
+            sid = self.follow_sid(dict(w), self.tmux.windows(), home)
+        return h.history(w["path"], 60, home=home, sid=sid)[0], sid
+
+    def delivery_count(self, w: dict, text: str) -> int:
+        """Сколько таких сообщений уже в разговоре — до вставки (тот же текст мог уходить раньше)."""
+        try:
+            return outbox.count(self.delivery_items(w)[0], text)
+        except Exception as e:                    # только точка отсчёта: не прочитали журнал — отправку не держим
+            print("outbox baseline:", e, flush=True)
+            return 0
+
+    def agent_busy(self, w: dict) -> bool:
+        """Ход идёт или открыт вопрос — отправленное ждёт в очереди агента."""
+        if w.get("sleep"):
+            return True
+        h, scr = harness.of(w), "\n".join(self.tmux.screen(w["id"], 15))
+        if BUSY.search(scr) or DIALOG.search(scr):
+            return True
+        home, sid = self.pult.home_of(w), str(w.get("sid") or "")
+        return self.pult.acts.status(w["path"], home, sid, h).get("phase") in ("started", "thinking", "working")
+
+    CONFIRM = True              # в тестах без журналов — выключают
+
+    def confirm_delivery(self, w: dict, mid: str, text: str, baseline: int):
+        """Следить в фоне, появилось ли сообщение в разговоре (не «поле опустело»). Нет за 30 с простоя —
+        ``unconfirmed``: панель покажет «Не дошло» с повтором. Команды «/…» агент в ленту не пишет."""
+        if not outbox.watchable(text):
+            return self.outbox_mark(mid, "confirmed")
+        self.outbox_mark(mid, "pasted")
+        if not self.CONFIRM:
+            return
+        wid, seen_sid, looks, pushed = w["id"], str(w.get("sid") or ""), 0, False
+
+        def look():
+            nonlocal seen_sid, looks, pushed
+            cur = self.tmux.window(wid)
+            if not cur and seen_sid:                    # окно перезапустили (смена модели) — тот же разговор
+                cur = next((x for x in self.tmux.windows() if x.get("sid") == seen_sid), None)
+            if not cur:
+                return None
+            items, sid = self.delivery_items(cur)
+            seen_sid = sid or seen_sid
+            n, busy, looks = outbox.count(items, text), self.agent_busy(cur), looks + 1
+            h = harness.of(cur)                         # у Claude Code это делает recheck (botparts/windows.py)
+            if n <= baseline and not busy and not pushed and looks >= 3 and h.name in harness.JOURNAL_ONLY \
+                    and outbox.in_box(h.input_box(self.tmux.screen(cur["id"], 40)), text):
+                pushed = True                           # длинная вставка «съела» Enter — нажимаем один раз
+                with self.pult.hold(cur["id"]):
+                    self.tmux.keys(cur["id"], "Enter")
+            return n, busy, sid
+
+        def run():
+            try:
+                state = outbox.watch(self.cfg.data, mid, text, look, baseline)
+                self.events.event(state, mid, w=wid)
+                if state == "unconfirmed" and (sends := getattr(self.pult, "sends", None)):
+                    sends.failed(wid)                   # строка статуса не должна говорить «Доставлено»
+            except Exception as e:                      # фоновая проверка не должна ронять панель
+                print("outbox watch:", e, flush=True)
+        threading.Thread(target=run, daemon=True).start()
+
     def send(self, w: dict, text: str, mid: str = "") -> bool:
         """mid — id сообщения от браузера. Связь телефона рвётся, пока текст вставляется, и браузер повторяет запрос:
         с тем же id второй раз не вставляем (ответ True — «уже было»). Повтор, пришедший во время первой вставки, ждёт
@@ -784,6 +876,7 @@ class SessionsPart:
             if uid is not None:
                 self.check(w["mark"], uid)
             h = harness.HARNESSES[w["mark"]]
+            self.busy_sid(w.get("sid"), wid)                 # тот же разговор уже идёт рядом
             cmd = h.launch(w.get("sid") or "", resume=True, path=w["path"], **self.agent_kw(h, w=w))
             self.tmux.respawn(wid, w["path"], cmd, mark=w["mark"])
             return {"id": wid}
@@ -844,25 +937,54 @@ class SessionsPart:
             out, n = f"{name}-{n}", n + 1
         return out
 
-    def _deliver_handoff(self, wid: str, text: str):
-        """Доставляет вводный промпт переноса контекста в новое окно агента, когда оно поднимется."""
+    def _deliver_handoff(self, wid: str, text: str, src: str = "handoff"):
+        """Текст в только что открытое окно: ждём программу, затем ``to_claude`` — он ждёт поле ввода (а не любой
+        значок «>» на стартовом экране)."""
         def run():
-            for _ in range(30):
-                time.sleep(0.5)
-                try:
-                    if not self.tmux.window(wid):
-                        return
-                    lines = self.tmux.screen(wid, 30)
-                except (OSError, RuntimeError, subprocess.SubprocessError):
-                    continue
-                scr = "\n".join(lines)
-                if not scr.strip() or BUSY.search(scr) or DIALOG.search(scr):
-                    continue
-                if any(tok in scr for tok in ("❯", ">", "›", "? for shortcuts")):
-                    with contextlib.suppress(OSError, RuntimeError, subprocess.SubprocessError):
-                        self.tmux.paste(wid, text)
+            for _ in range(60):
+                w = self.tmux.window(wid)
+                if not w:
                     return
+                if w.get("harness"):
+                    break
+                time.sleep(0.5)
+            try:
+                with self.pult.via(src):
+                    self.pult.to_claude(w, text)
+            except Exception as e:                      # окно занято, остановлено — в журнал, человек видит чат
+                self.events.event("send_error", "", w=wid, err=f"{src}: {type(e).__name__}")
+                print(f"{src} {wid}: {e}", flush=True)
         threading.Thread(target=run, daemon=True).start()
+
+    # ---------- перезапуск окна не обрывает разговор молча (жучок 2026-12-14-115920-e040c8) ----------
+    CONTINUE_TURN = ("Пульт перезапустил окно (сменили модель или поставщика), и твой ответ прервался. Закончи ответ "
+                     "на моё последнее сообщение.")
+
+    def turn_running(self, w: dict) -> bool:
+        """Идёт ход прямо сейчас — перезапуск его оборвёт."""
+        if w.get("sleep") or w.get("stopped"):
+            return False
+        try:
+            if BUSY.search("\n".join(self.tmux.screen(w["id"], 15))):
+                return True
+            h = harness.of(w)
+            if h.name not in harness.JOURNAL_ONLY:
+                return False
+            home = self.pult.home_of(w) if getattr(h, "PER_USER", False) else None
+            return h.status(h.journal(w["path"], home=home, sid=w.get("sid") or "")).get("phase") in (
+                "started", "thinking", "working")
+        except (OSError, RuntimeError, ValueError, LookupError, AttributeError, subprocess.SubprocessError):
+            return False
+
+    def unsent_draft(self, w: dict) -> str:
+        """Набранное в поле терминала и не отправленное — перезапуск его сотрёт, вернём в поле панели."""
+        try:
+            h = harness.of(w)
+            if h.name == harness.DEFAULT:
+                return self.tmux.draft(w["id"])
+            return h.input_box(self.tmux.screen(w["id"], 40)) or ""
+        except (OSError, RuntimeError, ValueError, LookupError, AttributeError, subprocess.SubprocessError):
+            return ""
 
     def _handoff_cross(self, w: dict, profile: str, *, keep: bool = True, uid=None, model: str | None = None,
                        effort: str | None = None, path: str = "", wname: str = "", closed=None) -> dict:
@@ -978,6 +1100,7 @@ class SessionsPart:
             if name == "antigravity" and effort and effort != "auto":
                 kw["effort"] = effort
             cmd = h.launch(sid, resume=keep, path=w["path"], **kw)
+            interrupted, draft = keep and self.turn_running(w), self.unsent_draft(w)
             if (result := self.close(w)) != "закрыто":
                 raise ValueError(result)
             wid = self.tmux.new_window(w["name"], w["path"], cmd, mark=name, by=str(w.get("by") or ""), sid=sid)
@@ -989,7 +1112,9 @@ class SessionsPart:
             self.focus.move(w["id"], wid)
             if routes := getattr(self.pult, "routes", None):
                 routes.moved(w["id"], wid)
-            return {"id": wid}
+            if interrupted:
+                self._deliver_handoff(wid, self.CONTINUE_TURN, "switch")
+            return {"id": wid, **({"continued": True} if interrupted else {}), **({"draft": draft} if draft else {})}
         if profile in harness.JOURNAL_ONLY:            # Claude Code → Codex / Antigravity / Pi / OpenCode / Hermes
             return self._handoff_cross(w, profile, keep=keep, uid=uid, model=model, effort=effort,
                                        path=path, wname=wname, closed=closed)
@@ -1027,6 +1152,7 @@ class SessionsPart:
             chatmcp.put(self.CHAT_MCP, sid, off)
             cmd += chatmcp.flags(off)
             cmd += f" --session-id {sid}"
+        interrupted, draft = keep and self.turn_running(w), self.unsent_draft(w)
         result = self.close(w)
         if result != "закрыто":
             raise ValueError(result)
@@ -1060,7 +1186,10 @@ class SessionsPart:
         if st.get("active") == w["id"]:                 # активная в боте — та же сессия, но чужую не делаем активной
             upd["active"] = wid
         self.pult.set_state(**upd)
-        return {"id": wid, **({"model": model} if model else {}), **({"failed": failed} if failed else {})}
+        if interrupted:
+            self._deliver_handoff(wid, self.CONTINUE_TURN, "switch")
+        return {"id": wid, **({"model": model} if model else {}), **({"failed": failed} if failed else {}),
+                **({"continued": True} if interrupted else {}), **({"draft": draft} if draft else {})}
 
     def close(self, w: dict) -> str:
         return self.close_ex(w)["result"]

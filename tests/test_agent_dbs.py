@@ -49,18 +49,19 @@ def test_opencode_journal(tmp_path):
     db = tmp_path / "opencode.db"
     oc_db(db)
     oc = harness.OpenCode(db)
-    ref = oc.journal("/srv/shop")
-    assert ref.sid == "ses_new0000002"                                   # самая свежая сессия папки
-    items, more = oc.history("/srv/shop")
+    assert oc.journal("/srv/shop") is None                                # без id — не «свежая сессия папки»
+    assert oc.latest("/srv/shop").sid == "ses_new0000002"
+    ref = oc.journal("/srv/shop", sid="ses_new0000002")
+    items, more = oc.history("/srv/shop", sid=ref.sid)
     assert [(x["role"], x["text"]) for x in items] == [("user", "привет"), ("assistant", "Готово"), ("user", "ещё")]
     assert not more and "думаю" not in json.dumps(items)                  # рассуждения — не в ленту
-    assert oc.last_model("/srv/shop") == "openrouter/deepseek/deepseek-v4-pro"
+    assert oc.last_model("/srv/shop", sid=ref.sid) == "openrouter/deepseek/deepseek-v4-pro"
     assert oc.status(ref) == {"phase": "working"}                         # последним — вопрос человека
     assert [t for _, t in oc.answers_at(ref)] == ["Готово"]
-    assert oc.revision("/srv/shop") and oc.journal("/nowhere") is None
+    assert oc.revision("/srv/shop", sid=ref.sid) and oc.latest("/nowhere") is None
     assert oc.launch.__self__ is oc
     oc.binary = lambda: "/usr/bin/opencode"
-    assert oc.launch("", resume=True) == "/usr/bin/opencode -c"
+    assert oc.launch("", resume=True) == "/usr/bin/opencode"              # без id — новый разговор, не чужой
     assert oc.launch("ses_new0000002", resume=True) == "/usr/bin/opencode -s ses_new0000002"
     assert oc.launch("") == "/usr/bin/opencode"
 
@@ -69,14 +70,15 @@ def test_hermes_journal(tmp_path):
     db = tmp_path / "state.db"
     hermes_db(db)
     hm = harness.Hermes(db)
-    ref = hm.journal("/srv/shop")
-    items, _ = hm.history("/srv/shop")
+    assert hm.journal("/srv/shop") is None
+    ref = hm.journal("/srv/shop", sid=hm.latest("/srv/shop").sid)
+    items, _ = hm.history("/srv/shop", sid=ref.sid)
     assert [(x["role"], x["text"]) for x in items] == [("user", "привет"), ("assistant", "Готово")]   # без tool
     assert hm.status(ref) == {"phase": "done"} and hm.answers_at(ref)[0][1] == "Готово"
     assert hm.usage(ref) == {"provider": "openrouter", "model": "glm-5.3", "used": None}
     hm.binary = lambda: "/usr/bin/hermes"
     assert hm.launch("local-abc123", resume=True) == "/usr/bin/hermes --resume local-abc123"
-    assert hm.launch("", resume=True) == "/usr/bin/hermes -c"
+    assert hm.launch("", resume=True) == "/usr/bin/hermes"
 
 
 def test_detect_and_safe_sid():

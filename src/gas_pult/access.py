@@ -41,6 +41,7 @@ ADMIN_OK = {"/api/people", "/api/people/role", "/api/people/remove", "/api/peopl
             "/api/invite/new", "/api/space/connect", "/api/restart"}
 OWNER_ONLY |= {"/api/people/access"}
 OWNER_ONLY |= {"/api/q/new", "/api/q/list", "/api/q/answers"}   # анкеты клиентов (0010) — только владелец
+OWNER_ONLY |= {"/api/outbox", "/api/voice/recent"}      # тексты сообщений и расшифровок — только владелец
 # Интеграции на чат посреди чата — перезапуск окна, как /api/restart: владелец и админ (включить выключенное = доступ)
 OWNER_ONLY |= {"/api/chat/mcp"}
 OWNER_ONLY |= {"/api/spend"}                                       # расход по ценам API (spend.py)

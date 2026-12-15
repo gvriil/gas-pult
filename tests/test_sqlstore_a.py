@@ -47,6 +47,7 @@ def test_migrate_prod_copy_old_schema_plus_json_to_latest(tmp_path, mode):
     db = sqlstore.db_path(tmp_path)
     con = sqlite3.connect(db)                                    # вернуть базу к схеме шага 1 (как до этого PR)
     con.execute("DROP TABLE IF EXISTS audit")
+    con.execute("DROP TABLE IF EXISTS outbox_messages")
     con.execute("PRAGMA user_version = 1")
     con.commit()
     con.close()

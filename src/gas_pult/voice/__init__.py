@@ -177,7 +177,8 @@ def transcribe_any(path: Path, model: str = "small", timeout: int = 300, data: P
     """Голосовое → текст: служба T-one (задача 46), если запущена, — за доли секунды; нет её или сбой — whisper,
     как раньше. ``data`` — папка данных пульта (там сокет службы)."""
     try:
-        return asr.transcribe(path, data, timeout=min(timeout, 120))
+        # ``timeout`` у службы — на кусок (до 10 мин звука): фоновому заданию даём до 15 мин, запросу — его 85 с
+        return asr.transcribe(path, data, timeout=min(timeout, 900))
     except asr.Unavailable as e:
         if asr.socket_path(data).exists():             # служба есть, но не справилась — видно в журнале
             print(f"распознавание T-one: {e} — запасной путь (whisper)", file=sys.stderr, flush=True)

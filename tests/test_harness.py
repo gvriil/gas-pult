@@ -87,7 +87,8 @@ def test_pi_adapter_reads_feed(tmp_path):
     sid = "11111111-1111-4111-8111-111111111111"
     f = _pi_journal(tmp_path)
     h = harness.Pi(root=tmp_path)
-    assert h.journal("/home/u/proj", sid=sid) == f and h.journal("/home/u/proj") == f
+    assert h.journal("/home/u/proj", sid=sid) == f and h.latest("/home/u/proj") == f
+    assert h.journal("/home/u/proj") is None and h.sid_of(f) == sid          # без id окна — не чужой разговор
     items, more = h.history("/home/u/proj", sid=sid)
     assert not more and [(x["role"], x["text"]) for x in items] == [
         ("user", "Сделай отчёт"), ("assistant", "Начинаю.\n\nГотово: **2** файла.")]   # ход — одним ответом
@@ -112,7 +113,7 @@ def test_pi_detect_args_and_live_sid(tmp_path):
     assert harness.detect(["pip", "install"]) is None
     sid = "11111111-1111-4111-8111-111111111111"
     assert pi.new_args(sid) == pi.resume_args(sid) == f" --session-id {sid}"
-    assert pi.resume_args("") == " --continue" and pi.new_args("-bad") == ""
+    assert pi.resume_args("") == "" and pi.new_args("-bad") == ""
     from gas_pult import pi_journal
     assert pi_journal.session_arg(["pi", "--session-id", sid]) == sid
     assert pi_journal.session_arg(["pi", f"--session-id={sid}"]) == sid and pi_journal.session_arg(["pi"]) == ""
@@ -167,6 +168,7 @@ def test_panel_opens_and_revives_pi_window(monkeypatch, tmp_path):
     monkeypatch.setenv("GAS_PULT_PI", str(fake))
     made, resp = [], []
     t = type("T", (), {"new_window": lambda self, name, path, cmd, **k: made.append((cmd, k)) or "@9",
+                       "windows": lambda self: [],
                        "respawn": lambda self, wid, path, cmd, mark="": resp.append((cmd, mark)),
                        "window": lambda self, wid: {"id": wid, "path": "/p", "mark": "pi", "stopped": True,
                                                     "sid": "22222222-2222-4222-8222-222222222222"}})()
@@ -291,10 +293,12 @@ def test_send_to_pi_skips_claude_prompt_wait(monkeypatch):
     from gas_pult import bot
     p = bot.Pult.__new__(bot.Pult)
     shots = []
+    pi_screen = ["─" * 40, "─" * 40, "~/p", "0.0%/1.0M (auto)   (deepseek) deepseek-v4-pro"]
     p.tmux = type("T", (), {"window": lambda self, wid: {"id": wid, "harness": "pi", "cmd": "pi", "mark": "pi"},
-                            "screen": lambda self, wid, n=15: shots.append(wid) or ["Pi", "> "]})()
-    p.ready_for_text("@21")                                                # сразу, без ожидания «❯»
-    assert shots == []
+                            "screen": lambda self, wid, n=15: shots.append(wid) or pi_screen})()
+    p.ready_for_text("@21")                                                # поле Pi на экране — сразу, без «❯»
+    assert shots == ["@21"]
+    shots.clear()
     p.tmux = type("T", (), {"window": lambda self, wid: {"id": wid, "harness": "claude", "cmd": "claude"},
                             "screen": lambda self, wid, n=15: shots.append(wid) or ["❯ "]})()
     p.ready_for_text("@1")                                                 # Claude — как раньше, по экрану

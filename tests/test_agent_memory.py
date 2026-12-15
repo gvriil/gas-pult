@@ -43,7 +43,7 @@ def test_launch_gives_memory_to_each_agent(tmp_path, monkeypatch):
     assert "Google Диск" in Path(f).read_text(encoding="utf-8")
     assert oct((cfg / "agents").stat().st_mode)[-3:] == "700" and oct(Path(f).stat().st_mode)[-3:] == "600"
     h = shlex.split(hm.launch("", resume=True, path="/srv/shop"))
-    assert h[1] == f"GAS_PULT_MEMORY_FILE={f}" and h[-1] == "-c"
+    assert h[1] == f"GAS_PULT_MEMORY_FILE={f}" and h[-1] == "/usr/bin/hermes"   # без id — новый разговор
     p = pi.launch("11111111-1111-4111-8111-111111111111", path="/srv/shop")
     assert f"--append-system-prompt {f}" in p                              # правила + память — одним файлом
     prof = tmp_path / "core.md"

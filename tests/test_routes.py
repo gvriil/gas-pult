@@ -1281,6 +1281,11 @@ def ses(ppl, monkeypatch):
     monkeypatch.setattr(p.tmux, "screen", rec("tmux.screen", screen))
     monkeypatch.setattr(p.tmux, "hint", rec("tmux.hint", "подсказка"))
     monkeypatch.setattr(p.tmux, "rename", rec("tmux.rename", ok("новое")))
+    # журнал сообщений (outbox.py) — не часть снимка маршрутов: его проверяет test_outbox.py
+    monkeypatch.setattr(p, "outbox_accept", lambda w, mid, *a: {"mid": mid, "known": False, "status": "accepted"})
+    for name in ("outbox_mark", "confirm_delivery"):
+        monkeypatch.setattr(p, name, lambda *a, **kw: None)
+    monkeypatch.setattr(p, "delivery_count", lambda w, text: 0)
     fakes = {"media": ok(("image/png", b"PNG", {"Cache-Control": "private"})), "focus_roots": ["/tmp/m"],
              "default_model": ok({"model": "opus"}), "activity": ok({"state": "думает"}),
              "commands": [{"i": 0, "cmd": "ls"}], "team_for": [{"from": "штаб", "text": "привет"}],

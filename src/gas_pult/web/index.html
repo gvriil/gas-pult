@@ -1495,6 +1495,7 @@ function part(name) {
   return PARTS[name] = go(0).catch((e) => { delete PARTS[name]; throw e; });
 }
 if (DEMO) part("demo");                               // демо — сразу, параллельно с остальной загрузкой
+let OB = null; part("outbox").then((m) => { OB = m; m.init(); }).catch(() => {});   // очередь отправки и черновики на диске
 if (params.has("clipdiag")) part("clipdiag").then((m) => m.start());   // самопроверка буфера обмена (25.11)
 // Фокус (задача 41): ссылка «…/#focus=<токен>» — только чат одной сессии. Токен — после «#»: на сервер и в журналы он
 // не уходит; страница отдаёт его один раз (POST /api/focus/open) и убирает из адреса.
@@ -4260,8 +4261,9 @@ function ttsWarm(id) {
 async function openSession(id, startTab) {
   ttsWarm(id);
   document.body.classList.remove("focus-empty");
-  current = id; termAll = false; store("last", id); hint = ""; show("session"); liveAct = null; actTick = 0;
+  OB?.draftSave(); current = id; termAll = false; store("last", id); hint = ""; show("session"); liveAct = null; actTick = 0;
   if (!cur()) await refresh();                      // напрямую: openSession зовут и изнутри обновления (focusGone)
+  OB?.draftLoad();
   lastStatus = cur()?.status;
   if (cur()) paintSession(cur());
   $("content").className = "chat"; $("content").innerHTML = skelMsgs(); setAsk("");
@@ -4433,7 +4435,8 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) { la
 // Темп: идёт работа (какая-то сессия работает, ваше сообщение ещё в пути) — раз в 3 с; всё стоит — раз в 10 с.
 const IDLE_MS = 10 * 60 * 1000, IDLE_POLL_MS = 30000, WORK_POLL_MS = 3000, CALM_POLL_MS = 10000;
 const idle = () => Date.now() - lastTouch > IDLE_MS;
-const working = () => pending.length > 0 || sessions.some((s) => s.status === "busy");
+const inFlight = () => pending.some((p) => !/fail|lost|nodeliver/.test(p.state));   // «не дошло» не крутит опрос
+const working = () => inFlight() || sessions.some((s) => s.status === "busy");
 const pollGap = () => idle() ? IDLE_POLL_MS : working() ? WORK_POLL_MS : CALM_POLL_MS;
 function pollDue() { return !document.hidden && Date.now() - lastPoll >= pollGap() - 250; }
 ["pointerdown", "keydown", "wheel", "touchstart", "scroll"].forEach((ev) => addEventListener(ev, () => {
@@ -4605,12 +4608,14 @@ function paintActTimer() {                           // раз в секунду
 }
 async function pollAct(force) {
   if (!current || view !== "session" || tab !== "chat" || document.hidden || idle() || actBusy || cur()?.status === "stopped") return;
-  const st = actState(), hot = !st || ["sent", "delivered", "started", "working", "thinking", "queued"].includes(st.phase) || pending.length;
+  const st = actState(), hot = !st || ["sent", "delivered", "started", "working", "thinking", "queued"].includes(st.phase) || inFlight();
   if (!force && !hot && actTick++ % 3) return;                        // ничего не идёт — реже
   actBusy = true;
   const w = current;
   try {
-    const d = await api("/api/activity?w=" + encodeURIComponent(w));
+    const mids = OB?.ids() || [];
+    const d = await api("/api/activity?w=" + encodeURIComponent(w) + (mids.length ? "&ids=" + encodeURIComponent(mids) : ""));
+    OB?.apply(d.outbox);
     if (w !== current) return;
     actSkew = d.now ? d.now - Date.now() / 1000 : 0;
     liveAct = { ...d, w };
@@ -4666,8 +4671,8 @@ function renderChat(toBottom) {
   if (!hist.length && !pending.length && !tq.length) { morph(box, `<div class="panel"><div class="empty">${FOCUS_DEMO() ? "Сообщений пока нет — переписка появится здесь." : "Сообщений пока нет — напишите сообщение внизу."}</div><div id="starters"></div></div>`); starters(); return; }
   const norm = (t) => t.replace(/\s+/g, " ").trim();
   const head = (t) => norm(t).slice(0, 60);               // журнал мог дописать вложения/вставку — сверяем начало
-  pending = pending.filter((p) => !hist.some((m) => m.role === "user" && (norm(m.text) === norm(p.text) || head(m.text) === head(p.text)))
-    && !(p.state === "sent" && Date.now() - (p.at || 0) > 120000));     // GAS-21: не висит вечно
+  pending = pending.filter((p) => !hist.some((m) => m.role === "user" && (norm(m.text) === norm(p.text) || head(m.text) === head(p.text))));   // только дошедшее (js/outbox.js)
+  OB?.persist();
   const agWho = () => { const s = cur(); return s?.model || ({ antigravity: "Antigravity", codex: "Codex", pi: "Pi", opencode: "OpenCode", hermes: "Hermes" }[s?.harness]) || profileOf(s?.profile)?.title || "Агент"; };
   const QS = { wait: ["wait", dev() ? `в очереди — ${esc(agWho())} занят и прочитает по ходу работы` : "в очереди — прочитает, как освободится"], read: ["ok", dev() ? "прочитано по ходу работы" : "доставлено"] };
   const canSay = meta?.voices?.length || prov?.keys?.elevenlabs || DEMO;
@@ -4692,12 +4697,7 @@ function renderChat(toBottom) {
   const fresh = morph(box, (histMore || cut ? '<button class="btn ghost" id="older">Показать ранее</button>' : "") + vis.map((m) => tOut(m.ts) + (m.role === "user"
     ? `<div class="msg me" data-i="${m.i}">${userMsg(m)}${m.queued ? `<div class="state ${QS[m.queued][0]}">${QS[m.queued][1]}</div>` : ""}<div class="macts"><span class="when">${esc(localTs(m.ts))}</span>${canEdit() ? `<button type="button" class="medit" data-medit="1" aria-label="Изменить и отправить заново" title="Изменить">${ic("edit", "s16")}</button>` : ""}${mCopyBtn()}</div></div>`
     : (m.i === NEWI.at ? '<div class="newdiv" data-key="newdiv" role="separator">Новое</div>' : "") + aiMsg(m))).join("") + tOut(null)
-    + pending.filter((p) => !p.w || p.w === current).map((p) => `<div class="msg me" data-key="p:${esc(p.id)}"><div class="bubble">${fileTxt(p.text)}</div><div class="state ${p.state === "sent" ? "ok" : /fail|lost/.test(p.state) ? "bad" : "wait"}">${
-      { sending: "отправляется…", waking: "чат просыпается — сообщение уйдёт через несколько секунд…",
-        wfail: "чат не проснулся — " + esc(p.err || "") + ` <button class="link" data-resend="${esc(p.id)}">Попробовать ещё</button> <button class="link" data-unsend="${esc(p.id)}">Удалить</button>`, unsure: "связь прервалась — проверяю, дошло ли…",
-        sent: cur()?.status === "busy" ? `доставлено · ${esc(agWho())} занят и прочитает по ходу работы` : "доставлено в " + esc(cur()?.name || "сессию"),
-        fail: "не отправлено — " + esc(p.err || "") + ` <button class="link" data-resend="${esc(p.id)}">Отправить ещё раз</button> <button class="link" data-unsend="${esc(p.id)}">Удалить</button>`,
-        lost: `нет связи — не знаю, дошло ли <button class="link" data-resend="${esc(p.id)}">Отправить ещё раз</button> <button class="link" data-unsend="${esc(p.id)}">Удалить</button>` }[p.state]}</div><div class="macts">${mCopyBtn()}</div></div>`).join("")
+    + pending.filter((p) => OB ? OB.mine(p) : !p.w || p.w === current).map((p) => `<div class="msg me" data-key="p:${esc(p.id)}"><div class="bubble">${fileTxt(p.text)}</div>${OB ? OB.stateHtml(p) : ""}<div class="macts">${mCopyBtn()}</div></div>`).join("")
     + (lastAi == null || !canEdit() ? "" : `<div class="nextq" data-key="nq:${lastAi}"></div>`)
     + (lastAi == null ? "" : `<div class="cmds" data-key="cmds:${lastAi}"></div>`)       // команды из последнего ответа (renderCmds)
     + '<div class="act off" id="act" data-tour="status" role="status" aria-live="polite"><span class="dot"></span><span class="t"></span><span class="tm"></span></div><div class="actx" id="actx" hidden></div><div class="steplog" id="actLog" hidden></div>');
@@ -5356,7 +5356,7 @@ async function sendText() {
   const withPaths = () => body + (sent.some((f) => f.path) ? "\n\n" + sent.filter((f) => f.path).map((f) => "Файл из панели: " + f.path).join("\n") : "");
   pending = pending.filter((x) => !(x.state === "fail" && x.w === current && x.text === body));   // тот же текст из поля — вместо старого
   const p = { text: withPaths(), state: "sending", id: msgId(), w: current }; pending.push(p);
-  $("input").value = ""; files = []; renderFiles(); grow();
+  $("input").value = ""; files = []; renderFiles(); grow(); OB?.draftSave(); OB?.persist();   // сначала — в очередь на диске
   if (tab === "chat") renderChat(true); else toast("Отправлено в «" + (cur()?.name || "сессию") + "»");
   if (sent.some((f) => !f.path)) {
     p.text = body + "\n\n(файл загружается…)"; renderChat(true);
@@ -5414,7 +5414,7 @@ $("content").addEventListener("click", (e) => {
   const u = e.target.closest("[data-unsend]");          // GAS-21: «Удалить» неотправленное
   if (u) { pending = pending.filter((x) => x.id !== u.dataset.unsend); return renderChat(false); }
   const b = e.target.closest("[data-resend]"), p = b && pending.find((x) => x.id === b.dataset.resend);
-  if (p) { if ($("input").value.trim() === p.text) $("input").value = ""; p.state = "sending"; p.err = ""; p._revived = false; renderChat(true); deliver(p); }   // тот же id — дважды не вставится
+  if (p) { if ($("input").value.trim() === p.text) $("input").value = ""; p.state = "sending"; p.err = ""; p.server = ""; p._revived = false; renderChat(true); deliver(p); }   // тот же id — дважды не вставится
 });
 function retryLost() {                               // GAS-21: связь вернулась / вкладка снова видна — «нет связи» повторяем сами
   pending.filter((p) => p.state === "lost").forEach((p) => { p.state = "sending"; deliver(p); });

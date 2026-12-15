@@ -194,8 +194,10 @@ async function apply(s, alias, name, effort, cur) {
     const d = s.status === "stopped"
       ? await api("/api/restart", { w: s.id, profile: s.profile || "claude", keep: true, ...(alias ? { model: alias } : {}) })
       : await api("/api/model", { w: s.id, name: alias, ...(effort ? { effort } : {}) });
-    await refresh(); openSession(d.id);
-    toast(`«${shown}»${effort && effort !== "auto" ? " · усилия: " + label : ""} — только для этого чата`, 4500);
+    await refresh(); await openSession(d.id);
+    if (d.draft && !$("input").value.trim()) { $("input").value = d.draft; grow(); }   // набранное в терминале — не пропало
+    toast(d.continued ? `«${shown}» — прерванный ответ продолжу этой моделью`
+      : `«${shown}»${effort && effort !== "auto" ? " · усилия: " + label : ""} — только для этого чата`, 4500);
   } catch (e) { toast("Не вышло: " + e.message, 5000); }
 }
 

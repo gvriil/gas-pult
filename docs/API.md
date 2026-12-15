@@ -2,7 +2,7 @@
 
 <!-- Файл собран генератором: python -m gas_pult.api_spec. Руками не править — правьте src/gas_pult/api_spec.py (описания) или webapp.py (маршруты) и перезапустите генератор. -->
 
-Путей: **331**, пар «путь + метод»: **347**. Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1).
+Путей: **333**, пар «путь + метод»: **349**. Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1).
 
 Все пути — под адресом панели, ответы — JSON (кроме отмеченных). Ошибка — `{"error": "…", "code": …}` с кодом HTTP: 401 — нужен вход, 403 — не хватает прав (`code`: `terms`, `space`, `focus_scope`, `confirm`, `cap`, `dev`, `budget`), 404 — нет метода, 409/410 — конфликт или ссылка погасла, 429 — лимит.
 
@@ -44,7 +44,7 @@
 | Путь | Метод | Кто | Метки | Что делает | Вход | Выход |
 |---|---|---|---|---|---|---|
 | `/api/active` | POST | участник и выше | — | Сделать сессию активной в чате бота | `w` | `ok` |
-| `/api/activity` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO` | Строка статуса чата: что агент делает сейчас | `w` | — |
+| `/api/activity` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO` | Строка статуса чата: что агент делает сейчас | `w`, `ids` | — |
 | `/api/ask` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO` | Простой режим: вопрос Claude простыми словами и варианты-чипы | `w` | `ask` |
 | `/api/close` | POST | владелец | `FOCUS` | «Завершить» сессию; модулю — расписание (оставить, приостановить, выключить) | `w`, `schedule`, `force` | — |
 | `/api/cmds` | GET | любой вошедший | `FOCUS`, `cap:cap.dev_sessions` | Команды из ответов агента, которые можно выполнить кнопкой | `w` | `cmds`, `host` |
@@ -72,7 +72,7 @@
 | `/api/scenarios` | GET | любой вошедший | `SPACE_OK` | «Примерить на себя»: роли, день с агентом, польза | — | `errors` |
 | `/api/screen` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO`, `cap:cap.dev_terminal` | Последние строки экрана окна; вход в сервис и вопрос, если на экране | `w` | `lines`, `auth`, `login`, `ask` |
 | `/api/select` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS`, `DEMO` | Выбрать вариант в вопросе Claude (номер или текст) | `go`, `w`, `n`, `text` | `lines` |
-| `/api/send` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS` | Отправить текст в сессию; повтор того же текста — `dup` | `text`, `w`, `id` | `ok`, `dup` |
+| `/api/send` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS` | Отправить текст в сессию; повтор того же текста — `dup` | `text`, `w`, `id` | `ok`, `dup`, `id`, `state` |
 | `/api/sessions` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO` | Список сессий (окна tmux) для главной: статус, расход, лимиты (владельцу), задачи | — | `sessions`, `host`, `build`, `now`, `cost`, `fallback`, `focus`, `space`, `limits`, `tasks` |
 | `/api/starter` | POST | участник и выше | `SPACE_OK`, `FOCUS` | Нажали бейджик: текст для агента и замер (без текста) | `id`, `w`, `lang` | `prompt` |
 | `/api/starters` | GET | любой вошедший | `SPACE_OK`, `FOCUS` | Бейджики-сценарии первого разговора (GAS-37) | `occ`, `lang` | — |
@@ -101,6 +101,7 @@
 | `/api/voice/cards` | GET | любой вошедший | `SPACE_OK` | Карточки голосов для выбора | — | — |
 | `/api/voice/choose` | POST | владелец | — | Выбрать голос озвучки | `id` | — |
 | `/api/voice/preview` | GET | любой вошедший | — | Образец голоса (audio/mpeg) | `id` | `audio/mpeg` |
+| `/api/voice/recent` | GET | владелец | — | Свои последние расшифровки голоса (вернуть потерянный текст) | `limit` | `items` |
 
 ## Проекты и чаты
 
@@ -437,7 +438,7 @@
 | `/api/apitokens` | GET | любой вошедший | `SPACE_OK`, `SLINK_NO` | Свои токены для 1С и CRM (без значений), условия и группы прав | — | `tokens`, `terms`, `groups` |
 | `/api/apitokens/new` | POST | участник и выше | `SPACE_OK`, `SLINK_NO` | Новый токен: показывается один раз; группы прав, «запись», срок | `name`, `write`, `days`, `groups` | — |
 | `/api/apitokens/revoke` | POST | участник и выше | `SPACE_OK`, `SLINK_NO` | Отозвать свой токен | `id` | — |
-| `/api/v1/activity` | GET | по токену | `V1`, `v1:sessions` | По токену: `/api/activity` — Строка статуса чата: что агент делает сейчас (белый список `access.V1_*`, docs/API-V1.md) | `w` | — |
+| `/api/v1/activity` | GET | по токену | `V1`, `v1:sessions` | По токену: `/api/activity` — Строка статуса чата: что агент делает сейчас (белый список `access.V1_*`, docs/API-V1.md) | `w`, `ids` | — |
 | `/api/v1/drafts` | GET | по токену | `V1`, `v1:drafts` | По токену: `/api/drafts` — Черновики действий коннекторов: «Ждут вашего Да»; recent — итоги после «Да» за сутки (белый список `access.V1_*`, docs/API-V1.md) | — | — |
 | `/api/v1/files` | GET | по токену | `V1`, `v1:files`, `v1:files` | По токену: `/api/files` — Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files») (белый список `access.V1_*`, docs/API-V1.md) | `project`, `name`, `ttl_days` | `files` |
 | `/api/v1/files` | POST | по токену | `V1`, `v1:files`, `v1:files` | По токену: `/api/files` — Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files») (белый список `access.V1_*`, docs/API-V1.md) | `project`, `name`, `ttl_days` | `files` |
@@ -448,7 +449,7 @@
 | `/api/v1/project/history` | GET | по токену | `V1`, `v1:sessions` | По токену: `/api/project/history` — Переписка завершённого чата — без окна (белый список `access.V1_*`, docs/API-V1.md) | `before`, `id`, `sid` | — |
 | `/api/v1/project/sessions` | GET | по токену | `V1`, `v1:sessions` | По токену: `/api/project/sessions` — Завершённые чаты проекта (журналы без окна), страницами (белый список `access.V1_*`, docs/API-V1.md) | `before`, `id`, `q` | — |
 | `/api/v1/projects` | GET | по токену | `V1`, `v1:sessions` | По токену: `/api/projects` — «Проекты» для главной: проекты, порядок, сессии, лимиты — одним запросом (белый список `access.V1_*`, docs/API-V1.md) | `archived`, `q` | `projects`, `order`, `sessions`, `now`, `host`, `build`, `limits`, `tasks`, `new_root`, `cost`, `fallback`, `space`, `space_projects` |
-| `/api/v1/send` | POST | по токену | `V1`, `v1:send` | По токену: `/api/send` — Отправить текст в сессию; повтор того же текста — `dup` (белый список `access.V1_*`, docs/API-V1.md) | `text`, `w`, `id` | `ok`, `dup` |
+| `/api/v1/send` | POST | по токену | `V1`, `v1:send` | По токену: `/api/send` — Отправить текст в сессию; повтор того же текста — `dup` (белый список `access.V1_*`, docs/API-V1.md) | `text`, `w`, `id` | `ok`, `dup`, `id`, `state` |
 | `/api/v1/sessions` | GET | по токену | `V1`, `v1:sessions` | По токену: `/api/sessions` — Список сессий (окна tmux) для главной: статус, расход, лимиты (владельцу), задачи (белый список `access.V1_*`, docs/API-V1.md) | — | `sessions`, `host`, `build`, `now`, `cost`, `fallback`, `focus`, `space`, `limits`, `tasks` |
 | `/api/v1/tasks` | GET | по токену | `V1`, `v1:tasks` | По токену: `/api/tasks` — Задачи владельца (#203); не менялись — 304 без тела (белый список `access.V1_*`, docs/API-V1.md) | — | — |
 | `/api/v1/tasks/add` | POST | по токену | `V1`, `v1:tasks` | По токену: `/api/tasks/add` — Добавить задачу руками (белый список `access.V1_*`, docs/API-V1.md) | — | — |
@@ -477,6 +478,7 @@
 | `/api/files` | GET | любой вошедший | — | Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files») | `project`, `name`, `ttl_days` | `files` |
 | `/api/files` | POST | участник и выше | — | Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files») | `project`, `name`, `ttl_days` | `files` |
 | `/api/files/revoke` | POST | участник и выше | — | Отозвать свою ссылку обмена файлами (файл на Диске остаётся) | `id` | `ok` |
+| `/api/outbox` | GET | владелец | — | Последние отправленные сообщения с текстом и состоянием доставки (владельцу) | `status`, `limit`, `w` | `messages` |
 | `/api/overview` | GET | владелец | — | Обзор: что работает и что нет, расход и лимиты, события, решения — сборщик и пульт (overview.py) | `lang`, `brief` | — |
 | `/api/subscriptions` | GET | владелец | — | Подписки и лимиты: доступ Claude Code, неделя подписки, сроки из реестра (subscriptions.py) | — | — |
 | `/api/tracks` | GET | владелец | — | «Поручения»: что отправлено, кому и в каком состоянии — файл команды track, только чтение | — | — |

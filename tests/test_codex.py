@@ -62,7 +62,7 @@ def test_status_and_answers(tmp_path):
 def test_harness_registered_owner_only():
     h = harness.HARNESSES["codex"]
     assert "codex" in harness.JOURNAL_ONLY and h.OWNER_ONLY
-    assert h.resume_args(SID) == f" resume {SID}" and h.resume_args("x") == " resume --last"
+    assert h.resume_args(SID) == f" resume {SID}" and h.resume_args("x") == ""   # без id — не «--last»
     assert h.matches(["/home/u/.local/bin/codex"]) and not h.matches(["claude"])
 
 

@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -15,12 +16,14 @@ import uuid
 from pathlib import Path
 
 from gas_pult import asr, harness, providers, speech, transcripts, voice
+from gas_pult.config import write_private
 from gas_pult.voice import catalog
 
 AUDIO_EXT = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/mpeg": "mp3", "audio/wav": "wav"}
 STT_TIMEOUT = 85                                          # с; панель ждёт ответа 90 с
 STT_JOB_TIMEOUT = 40 * 60                                 # с: фоновое распознавание длинной записи (GAS-34)
 STT_KEEP_DAYS = 7                                         # нераспознанная запись хранится, чтобы повторить
+JID = re.compile(r"^[0-9a-f]{16}$")                      # id задания распознавания — он же имя файла расшифровки
 STT_EMPTY = "Ничего не расслышал — попробуйте ещё раз"   # распознавание вернуло пустой текст
 EL_PAUSE = 600                                            # ElevenLabs отказал — столько секунд к нему не ходим
 
@@ -162,7 +165,7 @@ class VoicePart:
         t, note = getattr(self, "last_fallback", (0, ""))
         return note if time.time() - t < 3600 else ""
 
-    def stt(self, data: bytes, ctype: str, cloud: bool = True) -> str:
+    def stt(self, data: bytes, ctype: str, cloud: bool = True, uid=None) -> str:
         """Голос из панели → текст. Пустая запись или пустой результат — понятная ошибка (400), не пустая строка."""
         if not data:
             raise ValueError(STT_EMPTY)
@@ -172,6 +175,7 @@ class VoicePart:
                 text = (providers.el_stt(providers.load_keys()["elevenlabs"], data, f"voice.{ext}") or "").strip()
                 if not text:
                     raise ValueError(STT_EMPTY)
+                self._transcript(text, uid)
                 return text
             except (providers.ProviderError, KeyError) as e:     # запасной путь — локальный whisper, молча не падаем
                 self.voice_fallback("распознавание", e)
@@ -187,11 +191,106 @@ class VoicePart:
             path.unlink(missing_ok=True)                 # голос не храним
         if not text:
             raise ValueError(STT_EMPTY)
+        self._transcript(text, uid)
         return text
+
+    # ---------- расшифровки на диске: перезапуск службы их не стирает ----------
+    def _jobs_dir(self) -> Path:
+        d = self.cfg.data / "voice-transcripts"
+        d.mkdir(parents=True, exist_ok=True, mode=0o700)
+        return d
+
+    def _job_save(self, jid: str):
+        """Задание (состояние и текст) — в ``voice-transcripts/<jid>.json`` (0600). Диск не пишется — не роняем
+        распознавание: текст всё равно отдадим из памяти."""
+        try:
+            write_private(self._jobs_dir() / f"{jid}.json", json.dumps(self.stt_jobs[jid], ensure_ascii=False))
+        except OSError as e:
+            print(f"расшифровка {jid}: {e}", file=sys.stderr, flush=True)
+
+    def _transcript(self, text: str, uid):
+        """Расшифровка без задания (короткая диктовка одним запросом) — тоже на диск: ответ мог не дойти."""
+        jid = uuid.uuid4().hex[:16]
+        self.stt_jobs[jid] = {"state": "done", "uid": uid, "at": time.time(), "text": text, "file": ""}
+        self._job_save(jid)
+
+    def _job(self, jid: str) -> dict | None:
+        """Задание из памяти или с диска. Шло, а служба перезапустилась — распознаём сохранённую запись заново."""
+        if job := self.stt_jobs.get(jid):
+            return job
+        if not JID.match(jid):
+            return None
+        try:
+            job = json.loads((self._jobs_dir() / f"{jid}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        with self.stt_lock:
+            if jid in self.stt_jobs:
+                return self.stt_jobs[jid]
+            self.stt_jobs[jid] = job
+            if job.get("state") == "work":
+                if all((self._keep_dir() / n).exists() for n in job.get("files") or [job.get("file") or "-"]):
+                    threading.Thread(target=self._stt_run, args=(jid,), daemon=True, name=f"stt-{jid}").start()
+                else:
+                    job.update(state="fail", error="служба перезапустилась, записи на сервере нет", kept=False)
+        return job
+
+    def voice_recent(self, uid, limit: int = 20) -> list[dict]:
+        """Свои последние расшифровки (и идущие), новые сверху — вернуть потерянный текст."""
+        out = []
+        for f in self._jobs_dir().glob("*.json"):
+            try:
+                job = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if job.get("uid") != uid:
+                continue
+            names = job.get("files") or [job.get("file") or "-"]
+            out.append({"id": f.stem, "at": round(job.get("at") or 0), "state": job.get("state"),
+                        "text": job.get("text", ""), "audio": all((self._keep_dir() / n).is_file() for n in names)})
+        return sorted(out, key=lambda x: -x["at"])[:limit]
+
+    def voice_prune(self):
+        """Записи: распознанные — ``voice_keep_days`` дней и не больше ``voice_keep_mb`` МБ (старейшие прочь);
+        нераспознанные — ``STT_KEEP_DAYS`` дней (по размеру не трогаем: текста от них нет). Расшифровки —
+        ``outbox_days`` дней."""
+        now, jobs = time.time(), {}
+        for f in self._jobs_dir().glob("*.json"):
+            try:
+                age = now - f.stat().st_mtime
+                if self.cfg.outbox_days > 0 and age > self.cfg.outbox_days * 86400:
+                    f.unlink(missing_ok=True)
+                    continue
+                jobs[f.stem] = json.loads(f.read_text(encoding="utf-8")).get("state")
+            except (OSError, ValueError):
+                continue
+        kept = []                                   # распознанные — кандидаты на освобождение по размеру
+        total = 0
+        for f in self._keep_dir().iterdir():
+            try:
+                st = f.stat()
+                state = jobs.get(f.stem.split("-")[0])
+                if state == "work":
+                    continue
+                ttl = self.cfg.voice_keep_days if state == "done" else STT_KEEP_DAYS
+                if now - st.st_mtime > ttl * 86400:
+                    f.unlink(missing_ok=True)
+                    continue
+                total += st.st_size
+                if state == "done":
+                    kept.append((st.st_mtime, st.st_size, f))
+            except OSError:
+                continue
+        for _, size, f in sorted(kept):
+            if total <= self.cfg.voice_keep_mb << 20:
+                break
+            f.unlink(missing_ok=True)
+            total -= size
 
     # ---------- фоновое распознавание: запись не теряется (GAS-34, владелец 18.11) ----------
     # Запись сначала ложится на сервер (``voice-keep``, 0600), потом распознаётся в фоне без лимита 90 с; панель
-    # опрашивает ``/api/stt/job``. Готово — файл удаляется; не вышло — остаётся на ``STT_KEEP_DAYS`` дней для повтора.
+    # опрашивает ``/api/stt/job``. Готово — текст на диске, запись хранится ``voice_keep_days`` дней (``voice_prune``);
+    # не вышло — ``STT_KEEP_DAYS`` дней для повтора.
     def _keep_dir(self) -> Path:
         d = self.cfg.data / "voice-keep"
         d.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -218,10 +317,7 @@ class VoicePart:
             raise ValueError(STT_EMPTY)
         ext = AUDIO_EXT.get(ctype.split(";")[0], "webm")
         d, jid = self._keep_dir(), uuid.uuid4().hex[:16]
-        old = time.time() - STT_KEEP_DAYS * 86400
-        for f in d.iterdir():                             # старые нераспознанные — прочь
-            if f.stat().st_mtime < old:
-                f.unlink(missing_ok=True)
+        self.voice_prune()                                # старые записи и расшифровки — прочь
         names = []
         for i, x in enumerate(segs):
             f = d / (f"{jid}.{ext}" if not i else f"{jid}-{i}.{ext}")
@@ -230,6 +326,7 @@ class VoicePart:
             names.append(f.name)
         self.stt_jobs[jid] = {"state": "work", "uid": uid, "at": time.time(), "file": names[0], "cloud": cloud,
                               **({"files": names} if len(names) > 1 else {})}
+        self._job_save(jid)
         self.events.event("stt_start", "stt:" + jid, bytes=sum(map(len, segs)))
         threading.Thread(target=self._stt_run, args=(jid,), daemon=True, name=f"stt-{jid}").start()
         return {"job": jid}
@@ -247,15 +344,16 @@ class VoicePart:
             if not text:
                 raise ValueError(STT_EMPTY)
             now = self.fallback_note()
-            for x in fs:
-                x.unlink(missing_ok=True)                 # текст есть — голос не храним
             fb = now if now and now != before else ""
             self.events.event("stt_done", "stt:" + jid, secs=round(time.time() - job["at"], 1), len=len(text),
                               fallback=bool(fb))
-            job.update(state="done", text=text, fallback=fb)      # последним: панель видит «готово» — файла уже нет
+            done = {**job, "state": "done", "text": text, "fallback": fb}
+            self.stt_jobs[jid] = done
+            self._job_save(jid)                           # сначала на диск — потом панель увидит «готово»
         except Exception as e:                            # запись остаётся: «Повторить» возьмёт её с сервера
             job.update(state="fail", error=str(e) or type(e).__name__, kept=f.exists())
             self.events.event("stt_fail", "stt:" + jid, secs=round(time.time() - job["at"], 1), err=type(e).__name__)
+            self._job_save(jid)
             print(f"распознавание {jid}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
 
     def _stt_file(self, f: Path, cloud: bool) -> str:
@@ -278,7 +376,7 @@ class VoicePart:
         return {**out, "segs": len(segs)}
 
     def stt_job_get(self, jid: str, uid) -> dict:
-        job = self.stt_jobs.get(str(jid))
+        job = self._job(str(jid))
         if not job or job["uid"] != uid:
             raise LookupError("распознавания нет — запишите ещё раз")
         out = {"state": job["state"], "sec": round(time.time() - job["at"])}
@@ -286,12 +384,13 @@ class VoicePart:
         return out
 
     def stt_retry(self, jid: str, uid) -> dict:
-        job = self.stt_jobs.get(str(jid))
+        job = self._job(str(jid))
         if not job or job["uid"] != uid or job["state"] != "fail" or not (self._keep_dir() / job["file"]).exists():
             raise LookupError("записи для повтора нет")
         job.update(state="work", at=time.time())
         for k in ("error", "kept"):
             job.pop(k, None)
+        self._job_save(str(jid))
         threading.Thread(target=self._stt_run, args=(jid,), daemon=True, name=f"stt-{jid}").start()
         return {"job": jid}
 
