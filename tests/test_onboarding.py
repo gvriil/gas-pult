@@ -99,3 +99,25 @@ def test_forms_sheet_survives_empty_answer():
     web = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
     assert "links: d?.links || []" in (web / "js/forms.js").read_text(encoding="utf-8")
     assert '"/api/q/list"' in (web / "js/demo.js").read_text(encoding="utf-8")
+
+
+def test_new_codes_alnum_entropy_and_old_links_still_open(tmp_path):
+    """Новые коды — только латиница и цифры (≥ 144 бит), без «_» и «-»; старые ссылки с «_»/«-» открываются."""
+    import math
+    import re
+    import time
+
+    links = onboarding.Links(tmp_path)
+    codes = [links.new("t", "ТЕСТ")["code"] for _ in range(100)]
+    assert all(re.fullmatch(r"[A-Za-z0-9]{25,}", c) for c in codes)
+    assert len(set(codes)) == 100
+    assert onboarding.CODE_LEN * math.log2(len(onboarding.CODE_ALPHABET)) >= 144
+
+    legacy_code = "legacy_code-with-123456_"
+    store = links._load()
+    store[onboarding._h(legacy_code)] = {
+        "id": "legacy01", "form": "t", "client": "ТЕСТ старый",
+        "created": int(time.time()), "exp": int(time.time()) + 86400, "draft": {}, "sent": None,
+    }
+    links._save(store)
+    assert links.get(legacy_code)["id"] == "legacy01"

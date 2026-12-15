@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 
 from gas_pult import helper, onboarding, starters, tenants
 from gas_pult.telegram import TelegramError
@@ -24,20 +25,35 @@ class ClientsPart:
             raise LookupError("ссылка не найдена или устарела")
         return rec, form
 
-    def anketa_submit(self, code: str, answers) -> dict:
+    def anketa_submit(self, code: str, answers, ip: str = "") -> dict:
         rec, form = self.anketa(code)
         answers = onboarding.clean(form, answers)
         if miss := onboarding.missing(form, answers):
             raise ValueError("Ответьте, пожалуйста, на обязательные вопросы: " + "; ".join(miss[:3]))
-        rec = self.forms_links.submit(code, answers)
+        rec = self.forms_links.submit(code, answers, ip if form.get("multi") is True else "")
         onboarding.store_answers(self.cfg.data, form, rec, answers)
-        text = onboarding.summary(form, answers, rec["client"]) + "\nВсе ответы — панель → «Анкеты клиентов»."
+        text = onboarding.summary(form, answers, rec["client"])
+        if rec.get("ip"):                                 # общая ссылка: кто именно ответил, видно по времени и IP
+            text += f"\nОтправлено {time.strftime('%d.%m.%Y %H:%M', time.localtime(rec['sent']))}, IP {rec['ip']}"
+        text += "\nВсе ответы — панель → «Анкеты клиентов»."
         for chat in self.cfg.owners:                      # владельцу — сразу: «прошёл — взяли в работу»
             try:
                 self.pult.api("sendMessage", chat_id=chat, text=text)
             except (TelegramError, OSError) as e:
                 print(f"анкета: сообщение владельцу: {e}", file=sys.stderr, flush=True)
-        return {"ok": True}
+        return {"ok": True, **self.anketa_chat(rec)}
+
+    def anketa_chat(self, rec: dict) -> dict:
+        """Чат с помощником после отправки: ссылка на изолированное пространство (``Links.style(space=…)``) — 7 дней,
+        3 устройства. Не получилось — анкета всё равно отправлена."""
+        try:
+            slug = self.forms_links.chat_space(rec)
+            if not slug:
+                return {}
+            return {"chat": self.focus_space(slug, None, "", ttl="7d", limit=3, name=rec["client"])["url"]}
+        except (ValueError, LookupError, OSError) as e:
+            print(f"анкета: чат после отправки: {e}", file=sys.stderr, flush=True)
+            return {}
 
     def anketa_answers(self, rid: str) -> dict:
         """Владельцу: ответы анкеты по id ссылки — текстом вопросов, и описание клиента."""
@@ -51,7 +67,8 @@ class ClientsPart:
                                        else str(ans[q["id"]])) if q["id"] in ans else "—"}
                 for q in (onboarding.questions(form) if form else [])]
         prof = self.cfg.data / "clients" / f"{rid}.json"
-        return {"client": rec["client"], "form": rec["form"], "sent": rec.get("sent"), "rows": rows,
+        return {"client": rec["client"], "form": rec["form"], "sent": rec.get("sent"), "ip": rec.get("ip"),
+                "rows": rows,
                 "profile": json.loads(prof.read_text()) if prof.exists() else None}
 
     ABOUT_MAX = 900                                     # знаков ≈ 60 с речи: «Что здесь умеет» — коротко

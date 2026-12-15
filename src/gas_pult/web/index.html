@@ -2295,7 +2295,7 @@ function newChat(pid) {
   const ps = projOn() ? projData?.projects || [] : [];
   const want = pid || cur()?.project || store("lastProj"), p = ps.find((x) => x.id === want) || ps[0];
   if (!p && !meta?.space) return newSession();        // без проектов (старый сервер) — прежний выбор папки
-  current = null; closeMenu(); hint = ""; DRAFT = { proj: p?.id || "", profile: store("lastProfile") || "", effort: store("lastEffort") || "" };
+  current = null; closeMenu(); hint = ""; DRAFT = { proj: p?.id || "", profile: store("lastProfile") || "", effort: store("lastEffort") || "", place: !pid && meta?.role === "owner" };
   show("session");
   $("tabsBar").hidden = true; $("screenBtn").hidden = true; $("keys").hidden = true; setAsk("");
   $("content").className = "";

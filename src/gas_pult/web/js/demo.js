@@ -994,6 +994,8 @@ function demoApi(path, body) {
     : Promise.reject(new Error("Код не подошёл: проверьте буквы и цифры. Код работает один раз и 24 часа — если он уже использован, попросите новый."));
   if (key === "/api/invite/new" || key === "/api/invite/device") return Promise.resolve({ path: "/invite/demo-AbCdEfGhIjKlMnOpQr", code: "PLANETA-482157", hint: "demo-A", ttl: { "7d": 604800, "30d": 2592000, "90d": 7776000, "365d": 31536000 }[body?.ttl] || 86400,
     ...(key === "/api/invite/new" && body?.uses !== undefined ? { uses: body.uses, access: body.access } : {}) });
+  if (key === "/api/place") return Promise.resolve({ by: "model", new: "", options: [{ project: (projData?.projects || [])[0]?.id || "", name: (projData?.projects || [])[0]?.name || "Магазин", w: "@1", title: "Заказы и остатки" },
+    ...(projData?.projects || []).slice(0, 2).map((p) => ({ project: p.id, name: p.name, w: "", title: "" }))], route: { type: "text", profile: "claude", model: "haiku", name: "Haiku 5.5", effort: "medium" } });
   if (key === "/api/route") return Promise.resolve({ route: /сайт|браузер|форм/i.test(body?.text || "") ? { type: "browser", title: "рутина в браузере", profile: "claude", model: "haiku", name: "Haiku 5.5", why: "80/80 и 16/16, ≈ $0.04 за 8 задач" } : null });
   if (key === "/api/messengers" || key.startsWith("/api/messengers/")) return Promise.resolve(demoMsg(key, body || {}));
   if (key === "/api/calendars/keys") return Promise.resolve({ calendars: [{ kind: "google", title: "Google Календарь", on: false }] });

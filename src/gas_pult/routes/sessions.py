@@ -228,6 +228,12 @@ def route(self, b: dict):
     return panel.route(str(b.get("text", ""))[:2000], self.terms_uid())
 
 
+def place(self, b: dict):
+    """POST /api/place — «одно окно»: до трёх мест для поручения и подсказка исполнителя; ничего не отправляет"""
+    panel = self.panel
+    return panel.place(str(b.get("text", "")), panel.sessions(None, self.pinner()), self.terms_uid())
+
+
 def order(self, b: dict):
     """POST /api/order — свой порядок: закреплённые, проекты, чаты (20.11)"""
     panel = self.panel
@@ -433,6 +439,7 @@ GET_W = {"/api/last": last, "/api/screen": screen, "/api/ask": ask, "/api/hint":
          "/api/steps": steps_get, "/api/history": history}
 POST_RAW = {"/api/upload": upload}
 POST = {"/api/starter": starter, "/api/new": new, "/api/model/default": default_model_set, "/api/route": route,
+        "/api/place": place,
         "/api/order": order, "/api/pin": pin, "/api/stopped/clear": stopped_clear, "/api/folder": folder,
         "/api/revive": revive, "/api/close": close, "/api/restart": restart}
 POST_W = {NOTIFY_DONE: notify_done, "/api/send": send, "/api/resend": resend, "/api/rename": rename,

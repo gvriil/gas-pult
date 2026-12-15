@@ -9478,6 +9478,51 @@
     }
    }
   },
+  "/api/place": {
+   "post": {
+    "summary": "«Одно окно»: куда положить поручение — до трёх мест, отправляет человек (place.py)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_place",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "text": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/prefs": {
    "get": {
     "summary": "Свои настройки: простой режим, язык, скорость речи",
@@ -10685,6 +10730,92 @@
     }
    }
   },
+  "/api/q/{code}/live": {
+   "get": {
+    "summary": "Анкета с голосом: WebSocket — звук PCM 16 бит 16 кГц → текст во время речи",
+    "tags": [
+     "Анкеты и предложения клиентам"
+    ],
+    "operationId": "get_q_code_live",
+    "x-access": {
+     "role": "open",
+     "tags": []
+    },
+    "parameters": [
+     {
+      "name": "code",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ready": {},
+          "partial": {},
+          "final": {},
+          "error": {},
+          "code": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/q/{code}/open": {
+   "post": {
+    "summary": "Анкета с multi: true (одна ссылка на многих): своя анкета открывшему, код — его браузеру",
+    "tags": [
+     "Анкеты и предложения клиентам"
+    ],
+    "operationId": "post_q_code_open",
+    "x-access": {
+     "role": "open",
+     "tags": []
+    },
+    "parameters": [
+     {
+      "name": "code",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "code": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/q/{code}/save": {
    "post": {
     "summary": "Анкета: сохранить черновик",
@@ -10727,6 +10858,47 @@
          "type": "object",
          "properties": {
           "ok": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/q/{code}/stt": {
+   "post": {
+    "summary": "Анкета с голосом: запись ответа → текст; запись сразу удаляется",
+    "tags": [
+     "Анкеты и предложения клиентам"
+    ],
+    "operationId": "post_q_code_stt",
+    "x-access": {
+     "role": "open",
+     "tags": []
+    },
+    "parameters": [
+     {
+      "name": "code",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "text": {}
          }
         }
        }
