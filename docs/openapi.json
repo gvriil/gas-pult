@@ -9478,6 +9478,51 @@
     }
    }
   },
+  "/api/place": {
+   "post": {
+    "summary": "«Одно окно»: куда положить поручение — до трёх мест, отправляет человек (place.py)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_place",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "text": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/prefs": {
    "get": {
     "summary": "Свои настройки: простой режим, язык, скорость речи",

@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import shutil
 import sys
 import time
 import uuid
@@ -23,6 +24,7 @@ from gas_pult import (
     humanize,
     models,
     modules,
+    place,
     projects,
     repos,
     router,
@@ -170,6 +172,29 @@ class ProjectsPart:
                  if (not p.get("needs_key") or p.get("key")) and not p.get("not_ready") and not p.get("no_balance")
                  and p.get("allowed") is not False}
         return {"route": router.route(text, ready)}
+
+    def place(self, text: str, ss: list[dict], uid=None) -> dict:
+        """«Одно окно» (place.py): до трёх мест для поручения — проект, открытый чат — и подсказка исполнителя, модели
+        и усилия. Только предлагает. Модель спрашиваем, если Claude готов и разрешён в стране владельца."""
+        text = " ".join(str(text or "").split())[:place.TEXT_MAX]
+        if not text:
+            raise ValueError("напишите поручение")
+        rows = []
+        for p in sorted(self.projects_list(ss), key=lambda x: -(x["last"] or 0)):
+            chats = sorted((x for x in ss if x.get("project") == p["id"] and not str(x["id"]).startswith("t:")),
+                           key=lambda x: -int(x.get("changed") or 0))
+            rows.append({"id": p["id"], "name": p["name"],
+                         "about": place.about(projects.untilde(p["path"], self.pult.home)),
+                         "chats": [{"w": x["id"], "title": str(x.get("title") or x.get("name") or "")[:80]}
+                                   for x in chats[:place.CHATS_MAX]]})
+        ready = {p["id"] for p in models.public(self.pult.state(), None if uid is None else self.countries(uid))
+                 if not p.get("not_ready") and p.get("allowed") is not False}
+        exe = shutil.which("claude", path=os.pathsep.join((os.path.expanduser("~/.local/bin"),
+                                                          os.environ.get("PATH", "")))) if "claude" in ready else None
+        run = (lambda q: place.ask(q, self.cfg.data / "place", exe)) if exe else None
+        out = place.suggest(text, rows, run)
+        r = self.route(text, uid)["route"]
+        return {**out, "route": {**r, "effort": place.EFFORT.get(r["type"], "")} if r else None}
 
     def project_session(self, pid: str, profile: str = "", person: int | None = None, uid=None,
                         model: str = "", mcp_off: list | None = None, effort: str = "", guest: bool = False,
