@@ -1,0 +1,78 @@
+"""Голос в анкете клиента (onboarding.stt, ``"voice": true``): запись → текст на нашем сервере, файл сразу удаляется;
+без флага у анкеты — метода нет; после отправки — нет; лимит записей в час; ответ голосом длиннее 2000 знаков."""
+
+import json
+import urllib.request
+from pathlib import Path
+
+import pytest
+from test_people_login import server  # noqa: F401
+
+from gas_pult import onboarding
+
+FORM = {"id": "v", "title": "Голос", "intro": "вступление", "finish": "спасибо", "voice": True, "sections": [
+    {"id": "a", "title": "Раздел", "questions": [{"id": "q1", "text": "Что поручить?", "type": "text",
+                                                  "required": True}]}]}
+
+
+def post(base, path, data: bytes, ctype="audio/webm"):
+    req = urllib.request.Request(base + path, data, {"Content-Type": ctype})
+    try:
+        with urllib.request.urlopen(req) as r:
+            return r.status, json.load(r)
+    except urllib.error.HTTPError as e:
+        return e.code, json.load(e)
+
+
+def test_stt_deletes_audio_and_checks_input(tmp_path):
+    seen = []
+
+    def fake(path, model, timeout, data):
+        seen.append((Path(path), Path(path).read_bytes(), oct(Path(path).stat().st_mode & 0o777)))
+        return "  напомни завтра в десять  "
+    assert onboarding.stt(tmp_path, b"OPUS", "audio/webm;codecs=opus", transcribe=fake) == "напомни завтра в десять"
+    path, body, mode = seen[0]
+    assert body == b"OPUS" and mode == "0o600" and not path.exists()          # голос не храним
+    with pytest.raises(ValueError, match="пустая"):
+        onboarding.stt(tmp_path, b"", "audio/webm", transcribe=fake)
+    with pytest.raises(ValueError, match="формат"):
+        onboarding.stt(tmp_path, b"x", "video/mp4", transcribe=fake)
+    with pytest.raises(ValueError, match="расслышал"):
+        onboarding.stt(tmp_path, b"x", "audio/mp4", transcribe=lambda *a: " ")
+
+    def boom(path, *a):
+        raise RuntimeError("служба упала")
+    with pytest.raises(RuntimeError):
+        onboarding.stt(tmp_path, b"x", "audio/ogg", transcribe=boom)
+    assert list((tmp_path / "q-voice").iterdir()) == []                      # и при сбое файла не осталось
+
+
+def test_quota():
+    q = onboarding.VoiceQuota(per_hour=2)
+    assert q.take("r", 0) and q.take("r", 1) and not q.take("r", 2) and q.take("other", 2) and q.take("r", 3601)
+
+
+def test_voice_text_longer_than_plain():
+    long = "слово " * 1000
+    assert len(onboarding.clean(FORM, {"q1": long})["q1"]) > 2000
+    plain = {**FORM, "voice": False}
+    assert len(onboarding.clean(plain, {"q1": long})["q1"]) == 2000
+    assert onboarding.public(FORM)["voice"] is True and "voice" not in onboarding.public(plain)
+
+
+def test_http_stt_only_for_voice_forms_and_before_submit(server, monkeypatch):  # noqa: F811
+    panel, base = server
+    (panel.cfg.data / "forms").mkdir(exist_ok=True)
+    (panel.cfg.data / "forms" / "v.json").write_text(json.dumps(FORM, ensure_ascii=False))
+    plain = json.dumps({**FORM, "id": "n", "voice": False}, ensure_ascii=False)
+    (panel.cfg.data / "forms" / "n.json").write_text(plain)
+    monkeypatch.setattr(panel.pult, "api", lambda m, **kw: None, raising=False)
+    monkeypatch.setattr("gas_pult.voice.transcribe_any", lambda path, model, timeout, data: "голосом")
+    code = panel.forms_links.new("v", "ТЕСТ Клиент")["code"]
+    other = panel.forms_links.new("n", "ТЕСТ Клиент")["code"]
+    assert post(base, f"/api/q/{code}/stt", b"OPUS") == (200, {"text": "голосом"})
+    assert post(base, f"/api/q/{other}/stt", b"OPUS")[0] == 404               # анкета без голоса — метода нет
+    assert post(base, "/api/q/" + "x" * 24 + "/stt", b"OPUS")[0] == 404
+    assert post(base, f"/api/q/{code}/stt", b"OPUS", "text/plain")[0] == 400
+    panel.forms_links.submit(code, {"q1": "готово"})
+    assert post(base, f"/api/q/{code}/stt", b"OPUS")[0] == 404                # после отправки — нет
