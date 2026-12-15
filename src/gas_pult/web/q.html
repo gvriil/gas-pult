@@ -45,6 +45,14 @@
   .btn { min-height: 48px; padding: 0 20px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
   .btn.main { background: var(--accent); border-color: var(--accent); color: var(--on-accent); margin-left: auto; }
   .btn:disabled { opacity: .5; cursor: default; }
+  .mic { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+  .mic .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; }
+  .mic .btn svg { width: 20px; height: 20px; flex: none; }
+  .mic .btn.rec { border-color: var(--danger); color: var(--danger); }
+  .mic .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); animation: blink 1s steps(2, start) infinite; }
+  @keyframes blink { to { visibility: hidden; } }
+  @media (prefers-reduced-motion: reduce) { .mic .dot { animation: none; } }
+  .mic .st { font-size: 15px; color: var(--muted); }
   .saved { font-size: 14px; color: var(--muted); } .err { color: var(--danger); font-size: 15px; margin: 8px 0 0; }
   .done { text-align: center; padding-top: 18vh; } .done .big { font-size: 56px; color: var(--ok); line-height: 1; }
   /* Термины (glossary): подчёркнутое слово — кнопка, нажатие — пояснение в 1–2 предложения. Вариант с термином —
@@ -89,6 +97,63 @@ const LS = "pult:q:" + code;
 let F = null, A = {}, step = 0, saveT = 0;   // step: 0 — вступление, 1..N — разделы, N+1 — проверка
 let G = [], glOpen = null;                    // термины анкеты (glossary) и открытая кнопка термина
 let agree = false;                            // галочка согласия с Политикой — только для отправки (черновик — без неё)
+
+// голос (анкета с "voice": true): запись в браузере → распознавание на нашем сервере → текст в поле, человек правит
+const CAN_REC = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const REC_MAX = 10 * 60 * 1000;               // запись — до 10 минут, дальше остановим сами
+let rec = null;                               // {q, mr, chunks, t0, timer, stream} — идёт запись
+let lastBlob = {};                            // не распознали — запись остаётся для «Повторить» (ничего не теряем)
+const mmss = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
+function micUi(qid, state, note) {
+  const b = document.querySelector(`[data-mic="${CSS.escape(qid)}"]`), st = document.querySelector(`[data-mic-st="${CSS.escape(qid)}"]`);
+  if (!b) return;
+  b.classList.toggle("rec", state === "rec"); b.disabled = state === "busy";
+  b.innerHTML = state === "rec" ? '<span class="dot" aria-hidden="true"></span><span>Остановить</span>'
+    : state === "retry" ? `${MIC}<span>Повторить распознавание</span>` : `${MIC}<span>${state === "busy" ? "Распознаю…" : "Ответить голосом"}</span>`;
+  st.textContent = note || "";
+}
+async function micStart(qid) {
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { return micUi(qid, "idle", "Нет доступа к микрофону — разрешите его в настройках браузера или напишите текстом"); }
+  const type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
+  const mr = new MediaRecorder(stream, type ? { mimeType: type } : {});
+  rec = { q: qid, mr, chunks: [], t0: Date.now(), stream };
+  mr.ondataavailable = (e) => { if (e.data?.size) rec?.chunks.push(e.data); };
+  mr.onstop = () => { const r = rec; rec = null; r.stream.getTracks().forEach((t) => t.stop()); clearInterval(r.timer);
+    micSend(r.q, new Blob(r.chunks, { type: (mr.mimeType || type || "audio/webm").split(";")[0] })); };
+  mr.start(1000);
+  micUi(qid, "rec", "Запись 0:00 — говорите, потом нажмите «Остановить»");
+  rec.timer = setInterval(() => { if (!rec) return; const ms = Date.now() - rec.t0;
+    if (ms >= REC_MAX) return rec.mr.stop();
+    const st = document.querySelector(`[data-mic-st="${CSS.escape(rec.q)}"]`); if (st) st.textContent = `Запись ${mmss(ms)}`; }, 500);
+}
+async function micSend(qid, blob) {
+  lastBlob[qid] = blob;
+  micUi(qid, "busy", "");
+  try {
+    const r = await fetch(`/api/q/${encodeURIComponent(code)}/stt`, { method: "POST", headers: { "Content-Type": blob.type || "audio/webm" }, body: blob });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "Ошибка " + r.status);
+    delete lastBlob[qid];
+    const ta = document.querySelector(`[data-text="${CSS.escape(qid)}"]`);
+    const was = (A[qid] || "").trim(), text = was ? was + "\n" + d.text : d.text;
+    A[qid] = text; if (ta) { ta.value = text; ta.focus(); }
+    $("e-" + qid).hidden = true; keep();
+    micUi(qid, "idle", "Готово — текст в поле, его можно поправить");
+  } catch (e) {
+    micUi(qid, "retry", e.message + ". Запись сохранена — нажмите «Повторить распознавание»");
+  }
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest?.("[data-mic]"); if (!b) return;
+  const qid = b.dataset.mic;
+  if (rec && rec.q === qid) return rec.mr.stop();
+  if (rec) return micUi(qid, "idle", "Сначала остановите запись в другом вопросе");
+  if (lastBlob[qid]) return micSend(qid, lastBlob[qid]);
+  micStart(qid);
+});
 
 // gloss:start — термины: чистые функции (тест — tests/test_forms_glossary.py через node)
 const WORD = /[\p{L}\p{N}_]/u;
@@ -168,6 +233,7 @@ async function start() {
 const total = () => F.sections.length + 1;
 function draw() {
   glHide(false);
+  if (rec) rec.mr.stop();                     // ушли с шага — запись не теряем: распознаем и сохраним в ответ
   $("nav").hidden = false;
   const n = total();
   $("back").hidden = step === 0;
@@ -208,7 +274,8 @@ function question(q) {
   } else if (t === "number") {
     body = `<input type="number" inputmode="decimal" data-num="${esc(q.id)}" value="${esc(a ?? "")}" placeholder="${esc(q.placeholder || "")}" aria-label="${esc(q.text)}">${q.unit ? `<span class="muted"> ${esc(q.unit)}</span>` : ""}`;
   } else {
-    body = `<textarea data-text="${esc(q.id)}" maxlength="2000" placeholder="${esc(q.placeholder || (t === "photo" ? "Опишите словами — фото можно прислать потом в чат" : ""))}" aria-label="${esc(q.text)}">${esc(a ?? "")}</textarea>`;
+    body = `<textarea data-text="${esc(q.id)}" maxlength="${F.voice ? 8000 : 2000}" placeholder="${esc(q.placeholder || (t === "photo" ? "Опишите словами — фото можно прислать потом в чат" : ""))}" aria-label="${esc(q.text)}">${esc(a ?? "")}</textarea>`;
+    if (F.voice && CAN_REC) body += `<div class="mic"><button type="button" class="btn" data-mic="${esc(q.id)}">${MIC}<span>Ответить голосом</span></button><span class="st" data-mic-st="${esc(q.id)}" aria-live="polite"></span></div>`;
   }
   return `<section class="q" id="q-${esc(q.id)}"><h3>${gl(q.text)}${q.required ? '<span class="req">обязательно</span>' : ""}</h3>
     ${q.multi ? '<p class="muted" style="font-size:14px;margin:0 0 6px">Можно отметить несколько</p>' : ""}

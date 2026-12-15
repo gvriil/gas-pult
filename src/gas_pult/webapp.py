@@ -382,6 +382,7 @@ class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, Spaces
         self.offer_demos = offers.Demos()                            # демо-сессии страниц предложений (в памяти)
         self.offer_misses = offers.Misses()                          # перебор кодов предложений — по IP
         self.forms_links = onboarding.Links(cfg.data)                # анкеты клиентов по ссылке (решение 0010)
+        self.q_voice = onboarding.VoiceQuota()                         # голос в анкете: не больше 40 записей в час
         self.q_misses = offers.Misses()                              # перебор кодов анкет — по IP
         self.ask_guard = apitokens.Guard()                           # «Попросить доступ» по фокус-ссылке — по IP
         self.ask_guard.LIMIT, self.ask_guard.WINDOW = 3, 600
@@ -2489,7 +2490,7 @@ def handler(panel: Panel):
         def anketa_http(self, method: str, path: str):
             """``/q/<код>`` — страница анкеты; ``/api/q/<код>`` — анкета и черновик; ``…/save`` — черновик;
             ``…/submit`` — отправить. Неизвестный и просроченный код — один и тот же 404; перебор с IP — 429."""
-            m = re.match(r"^/(api/)?q/([A-Za-z0-9_-]{16,64}|[a-z0-9][a-z0-9-]{1,14})(?:/(save|submit))?/?$", path)
+            m = re.match(r"^/(api/)?q/([A-Za-z0-9_-]{16,64}|[a-z0-9][a-z0-9-]{1,14})(?:/(save|submit|stt))?/?$", path)
             ip, api = self.client_ip(), path.startswith("/api/")
             if panel.q_misses.blocked(ip):
                 return self.offer_reply(429, {"error": "слишком много запросов — подождите 10 минут"}, page=False)
@@ -2509,6 +2510,8 @@ def handler(panel: Panel):
                                               "sent": bool(rec.get("sent"))})
             if method != "POST" or not act:
                 return self.offer_reply(404, {"error": "нет такого метода"})
+            if act == "stt":                            # голос ответа — только в анкете с голосом и до отправки
+                return self.anketa_stt(rec, form)
             # запрос мимо прокси (прямо на 127.0.0.1 панели) — агент или e2e на этой машине, не клиент: боевую ссылку
             # не пишем (штаб 23.11)
             direct = self.client_address[0] in LOOPBACK and ip in LOOPBACK
@@ -2531,6 +2534,28 @@ def handler(panel: Panel):
                 return self.offer_reply(200, panel.anketa_submit(m.group(2), answers))
             except (ValueError, LookupError) as e:
                 return self.offer_reply(400, {"error": str(e) or "ошибка"})
+
+        def anketa_stt(self, rec: dict, form: dict):
+            """``POST /api/q/<код>/stt`` — запись голоса → текст (onboarding.stt): ничего не пишет в анкету, текст
+            вставляет страница — человек видит и правит его до сохранения."""
+            if form.get("voice") is not True or rec.get("sent"):
+                return self.offer_reply(404, {"error": "нет такого метода"})
+            n = int(self.headers.get("Content-Length", 0) or 0)
+            if n > onboarding.VOICE_MAX_BYTES:
+                return self.offer_reply(413, {"error": "запись слишком длинная — разделите ответ на части"})
+            if not panel.q_voice.take(str(rec.get("id") or "")):
+                return self.offer_reply(429, {"error": "слишком много записей подряд — подождите немного"})
+            audio = self.rfile.read(n) if n > 0 else b""
+            try:
+                text = onboarding.stt(panel.cfg.data, audio, self.headers.get("Content-Type", ""),
+                                      panel.cfg.whisper_model)
+            except ValueError as e:
+                return self.offer_reply(400, {"error": str(e)})
+            except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+                print("анкета, голос:", e, flush=True)
+                return self.offer_reply(503, {"error": "распознавание сейчас недоступно — напишите ответ текстом "
+                                                       "или попробуйте через минуту"})
+            return self.offer_reply(200, {"text": text})
 
         def offer(self, method: str, path: str):
             """``/offer/<код>`` — страница; ``/api/offer/<код>[/действие]`` — её данные. Неизвестный, отозванный и

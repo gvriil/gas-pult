@@ -15,6 +15,9 @@ HTML-анкета на нашей ссылке, с отметками… с по
   ``options`` целым словом, без учёта регистра и разницы «е»/«ё», длинные — раньше коротких);
 - **ссылки** ``/q/<код>`` — личные, со сроком, без входа (как приглашения): хранится только хеш кода; черновик
   ответов — на сервере, вернулся — продолжил; после «Отправить» ссылка только показывает «Спасибо»;
+- **голос** — у анкеты ``"voice": true``: у текстовых вопросов кнопка «Ответить голосом»; запись распознаётся на
+  сервере пульта (служба T-one или whisper, в облако не уходит) и сразу удаляется, текст встаёт в поле — человек его
+  правит; расшифровку не храним отдельно, она — часть черновика (``stt``);
 - **ответы** — файл 0600 и **описание клиента** (JSON по ``key``) в ``<данные>/clients/``; владельцу — сообщение в бот
   с кратким итогом. LLM здесь нет: ответы — отметки, разбор — правилами (решение 0009).
 """
@@ -66,6 +69,9 @@ def agent_env() -> bool:
     """Процесс запущен из сессии агента (Claude Code ставит ``CLAUDECODE=1``) или e2e (``GAS_PULT_E2E=1``)."""
     return os.environ.get("CLAUDECODE") == "1" or os.environ.get("GAS_PULT_E2E") == "1"
 TEXT_MAX = 2000
+VOICE_TEXT_MAX = 8000       # анкета с голосом: ответ голосом длиннее — пара минут речи больше 2000 знаков
+VOICE_MAX_BYTES = 20 * 1024 * 1024        # одна запись — до 20 МБ (около 10 минут)
+VOICE_PER_HOUR = 40                       # распознаваний на одну ссылку в час — от перебора и случайной петли
 OTHER_MAX = 300
 ALIAS = re.compile(r"^[a-z0-9][a-z0-9-]{1,14}$")   # короткое имя ссылки: /q/med (адрес для людей, 23.11)
 # Бренд страницы анкеты (владелец 23.11: анкета клиента Botsmith — без «Лагоды» и pult). gavrila — страница как была.
@@ -200,6 +206,7 @@ def public(form: dict) -> dict:
     keep_q = ("id", "text", "type", "multi", "other", "options", "hint", "required", "placeholder", "unit")
     return {"id": form["id"], "title": form["title"], "intro": form.get("intro", ""), "rules": form.get("rules", []),
             "finish": form.get("finish", ""), **({"glossary": form["glossary"]} if form.get("glossary") else {}),
+            **({"voice": True} if form.get("voice") is True else {}),
             "sections": [{"id": s.get("id", ""), "title": s.get("title", ""),
                           "questions": [{k: q[k] for k in keep_q if k in q} for q in s.get("questions") or []]}
                          for s in form["sections"]]}
@@ -237,10 +244,59 @@ def clean(form: dict, answers) -> dict:
                 continue
             out[q["id"]] = int(n) if n.is_integer() else n
         else:
-            text = str(v).strip()[:TEXT_MAX]
+            text = str(v).strip()[:VOICE_TEXT_MAX if form.get("voice") is True else TEXT_MAX]
             if text:
                 out[q["id"]] = text
     return out
+
+
+class VoiceQuota:
+    """Не больше ``VOICE_PER_HOUR`` распознаваний на ссылку за час (в памяти панели)."""
+
+    def __init__(self, per_hour: int = VOICE_PER_HOUR):
+        self.per_hour, self.hits, self.lock = per_hour, {}, threading.Lock()
+
+    def take(self, rid: str, now: float | None = None) -> bool:
+        now = time.time() if now is None else now
+        with self.lock:
+            xs = [t for t in self.hits.get(rid, []) if now - t < 3600]
+            if len(xs) >= self.per_hour:
+                self.hits[rid] = xs
+                return False
+            self.hits[rid] = [*xs, now]
+            return True
+
+
+AUDIO_EXT = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/mpeg": "mp3", "audio/wav": "wav",
+             "audio/x-m4a": "m4a", "audio/aac": "aac"}
+
+
+def stt(data_dir: Path, audio: bytes, ctype: str, model: str = "small", timeout: int = 85, transcribe=None) -> str:
+    """Голос ответа анкеты → текст на этом сервере. Файл — во временной папке 0700 и удаляется сразу после
+    распознавания (и при ошибке). Пустая запись или тишина — ValueError с понятным текстом."""
+    if not audio:
+        raise ValueError("запись пустая — попробуйте ещё раз")
+    if len(audio) > VOICE_MAX_BYTES:
+        raise ValueError("запись слишком длинная — разделите ответ на части до 10 минут")
+    ext = AUDIO_EXT.get(str(ctype or "").split(";")[0].strip().lower())
+    if not ext:
+        raise ValueError("этот формат записи не поддерживается")
+    if transcribe is None:
+        from gas_pult import voice
+        transcribe = voice.transcribe_any
+    d = Path(data_dir) / "q-voice"
+    d.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path = d / f"{secrets.token_hex(12)}.{ext}"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(audio)
+        text = (transcribe(path, model, timeout, Path(data_dir)) or "").strip()
+    finally:
+        path.unlink(missing_ok=True)                # голос не храним
+    if not text:
+        raise ValueError("ничего не расслышал — попробуйте ещё раз, ближе к микрофону")
+    return text
 
 
 def missing(form: dict, answers: dict) -> list[str]:
