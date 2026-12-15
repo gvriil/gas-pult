@@ -407,7 +407,7 @@ function micDrawMeter(r) {
 async function micStart(qid) {
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-  catch (e) { return micRender(qid, "idle", "Нет доступа к микрофону — разрешите его в настройках браузера или напишите текстом", "err-st"); }
+  catch (e) { return micRender(qid, "idle", "Нет доступа к микрофону. Разрешите его, откройте ссылку в Safari или Chrome — или напишите текстом", "err-st"); }
   let mr, type;
   try {
     type = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
@@ -625,7 +625,7 @@ function question(q) {
     if (F.voice && CAN_REC) {
       const hasRetry = !!lastBlob[q.id];
       body += `<div class="mic" data-mic-box="${esc(q.id)}"><div class="mic-row"><button type="button" class="btn" data-mic="${esc(q.id)}">${MIC}<span>${hasRetry ? "Повторить распознавание" : "Ответить голосом"}</span></button>${hasRetry ? `<button type="button" class="btn quiet" data-mic-reset="${esc(q.id)}">Записать заново</button>` : ""}</div><div class="st" data-mic-st="${esc(q.id)}" aria-live="polite" hidden></div></div>`;
-    }
+    } else if (F.voice) body += `<div class="st">Чтобы ответить голосом, откройте эту ссылку в Safari или Chrome. Здесь можно написать текстом.</div>`;   // встроенный браузер мессенджера без микрофона
   }
   return `<section class="q" id="q-${esc(q.id)}"><div class="q-head"><h3>${gl(q.text)}</h3>${q.required ? '<span class="req">обязательно</span>' : ""}</div>
     ${q.multi ? '<p class="subhint">Можно отметить несколько</p>' : ""}
@@ -718,6 +718,7 @@ $("next").onclick = async () => {
   if (step < n) { step++; return draw(); }
   if (!agree) { const el = $("sendErr"); el.textContent = "Отметьте согласие на обработку персональных данных — без него отправить нельзя."; el.hidden = false; return; }
   $("next").disabled = true;
+  clearTimeout(saveT);                        // черновик уже не нужен: его запрос после отправки дал бы 400
   try { await api("submit", { answers: A, privacy: true }); thanks(); }
   catch (err) { const el = $("sendErr"); el.textContent = err.message; el.hidden = false; $("next").disabled = false; }
 };

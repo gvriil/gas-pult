@@ -111,3 +111,9 @@ def test_voice_meter_pure_and_cleanup():
     assert res["quietBelowThreshold"] is True
     assert res["silentBefore3s"] is False
     assert res["silentAt3s"] is True
+
+
+def test_hint_when_browser_has_no_recorder():
+    """Встроенный браузер мессенджера без записи: вместо кнопки — подсказка, а не пустое место."""
+    page = (Path(onboarding.__file__).parent / "web" / "q.html").read_text(encoding="utf-8")
+    assert "else if (F.voice) body +=" in page and "откройте эту ссылку в Safari или Chrome" in page
