@@ -202,3 +202,42 @@ def test_other_option_by_voice_is_longer():
     long = {"q": {"pick": [], "other": "слово " * 120}}
     assert len(onboarding.clean(f, long)["q"]["other"]) <= 300
     assert len(onboarding.clean({**f, "voice": True}, long)["q"]["other"]) > 600
+
+
+def test_voice_flow_is_record_listen_confirm_and_restart():
+    """Запись, как в мессенджере: корзина, прослушать, «Подтвердить»; «Начать заново» — со второго нажатия."""
+    page = (Path(onboarding.__file__).parent / "web" / "q.html").read_text(encoding="utf-8")
+    for token in ("data-mic-del", "data-mic-play", "data-mic-ok", "Подтвердить", "r.cancel", "Начать заново",
+                  "Стереть все ответы?"):
+        assert token in page, token
+    assert "data-mic-reset" not in page and "Добавить</span>" not in page
+
+
+def test_shared_link_gives_everyone_own_form(server, monkeypatch):  # noqa: F811
+    """``"multi": true``: одна ссылка — своя анкета каждому, чужих ответов не видно; владельцу — время и IP."""
+    panel, base = server
+    (panel.cfg.data / "forms").mkdir(exist_ok=True)
+    for fid, extra in (("v", {"consent": False, "multi": True}), ("n", {"consent": False})):
+        raw = json.dumps({**FORM, "id": fid, **extra}, ensure_ascii=False)
+        (panel.cfg.data / "forms" / f"{fid}.json").write_text(raw)
+    said = []
+    monkeypatch.setattr(panel.pult, "api", lambda m, **kw: said.append(kw.get("text", "")), raising=False)
+    link, js = panel.forms_links.new("v", "ТЕСТ Клиент"), "application/json"
+
+    def get(code):
+        with urllib.request.urlopen(f"{base}/api/q/{code}") as r:
+            return json.load(r)
+    one, two = (post(base, f"/api/q/{link['code']}/open", b"{}", js)[1]["code"] for _ in range(2))
+    assert one != two and get(link["code"])["shared"] is True
+    body = json.dumps({"answers": {"q1": "мой ответ"}}).encode()
+    assert post(base, f"/api/q/{one}/save", body, js)[0] == 200
+    assert get(one)["draft"] == {"q1": "мой ответ"} and get(one)["shared"] is False        # вернулся — видит своё
+    assert get(two)["draft"] == {} and get(link["code"])["draft"] == {}                    # остальные — нет
+    assert post(base, f"/api/q/{one}/submit", body, js)[0] == 200
+    assert get(one)["sent"] and not get(two)["sent"] and not get(link["code"])["sent"]     # ссылка работает дальше
+    rec = next(r for r in panel.forms_links.listing() if r.get("sent"))
+    assert rec["ip"] and rec["parent"] == link["id"]
+    assert any(f"IP {rec['ip']}" in t for t in said) or not panel.cfg.owners
+    assert post(base, f"/api/q/{two}/open", b"{}", js)[0] == 404
+    single = panel.forms_links.new("n", "ТЕСТ Клиент")["code"]
+    assert post(base, f"/api/q/{single}/open", b"{}", js)[0] == 404

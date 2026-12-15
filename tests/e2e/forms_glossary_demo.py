@@ -113,10 +113,10 @@ def check(pg, tag: str, phone: bool, shots: str, name: str, demo: bool):
     _tip_ok(pg, tag, "Enter")
     pg.keyboard.press(" ")
     _closed(pg, tag, "Space")
-    # термин в «Зачем спрашиваем»
-    press(pg.locator("#q-kind summary"))
+    # термин в пояснении под вопросом
     press(pg.locator("#q-kind .why .gl"))
     _tip_ok(pg, tag, "hint")
+    pg.keyboard.press("Escape")                        # пояснение стоит над вариантами — закрываем
     # (б) радио: термин в варианте не выбирает, сам вариант — выбирает, термин после выбора — не снимает
     opt = pg.locator("#q-kind .opt").nth(2)
     radio = opt.locator(".pick")

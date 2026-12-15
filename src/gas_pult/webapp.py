@@ -383,6 +383,7 @@ class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, Spaces
         self.offer_demos = offers.Demos()                            # демо-сессии страниц предложений (в памяти)
         self.offer_misses = offers.Misses()                          # перебор кодов предложений — по IP
         self.forms_links = onboarding.Links(cfg.data)                # анкеты клиентов по ссылке (решение 0010)
+        self.q_opens = onboarding.VoiceQuota(onboarding.OPEN_PER_HOUR)   # новые анкеты по общей ссылке — норма на IP
         self.q_voice = onboarding.VoiceQuota()                         # голос в анкете: не больше 40 записей в час
         self.q_misses = offers.Misses()                              # перебор кодов анкет — по IP
         self.ask_guard = apitokens.Guard()                           # «Попросить доступ» по фокус-ссылке — по IP
@@ -2498,7 +2499,8 @@ def handler(panel: Panel):
         def anketa_http(self, method: str, path: str):
             """``/q/<код>`` — страница анкеты; ``/api/q/<код>`` — анкета и черновик; ``…/save`` — черновик;
             ``…/submit`` — отправить. Неизвестный и просроченный код — один и тот же 404; перебор с IP — 429."""
-            m = re.match(r"^/(api/)?q/([A-Za-z0-9_-]{16,64}|[a-z0-9][a-z0-9-]{1,14})(?:/(save|submit|stt))?/?$", path)
+            m = re.match(r"^/(api/)?q/([A-Za-z0-9_-]{16,64}|[a-z0-9][a-z0-9-]{1,14})"
+                         r"(?:/(save|submit|stt|open))?/?$", path)
             ip, api = self.client_ip(), path.startswith("/api/")
             if panel.q_misses.blocked(ip):
                 return self.offer_reply(429, {"error": "слишком много запросов — подождите 10 минут"}, page=False)
@@ -2514,8 +2516,10 @@ def handler(panel: Panel):
                 return self.offer_reply(200, onboarding.page(q_page, form, rec), page=True, csp=q_csp)
             act = m.group(3) or ""
             if method == "GET" and not act:
-                return self.offer_reply(200, {"form": onboarding.public(form), "draft": rec.get("draft") or {},
-                                              "sent": bool(rec.get("sent"))})
+                shared = form.get("multi") is True and not rec.get("parent")   # общая ссылка — всегда чистая анкета
+                return self.offer_reply(200, {"form": onboarding.public(form), "shared": shared,
+                                              "draft": {} if shared else rec.get("draft") or {},
+                                              "sent": bool(rec.get("sent")) and not shared})
             if method != "POST" or not act:
                 return self.offer_reply(404, {"error": "нет такого метода"})
             if act == "stt":                            # голос ответа — только в анкете с голосом и до отправки
@@ -2529,6 +2533,12 @@ def handler(panel: Panel):
                 return self.offer_reply(403, {"error": str(e)})
             try:
                 b = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0) or 0), 262144)) or b"{}")
+                if act == "open":                       # общая ссылка: своя анкета этому браузеру
+                    if form.get("multi") is not True or rec.get("parent"):
+                        return self.offer_reply(404, {"error": "нет такого метода"})
+                    if not panel.q_opens.take(ip):
+                        return self.offer_reply(429, {"error": "слишком много анкет подряд — подождите час"})
+                    return self.offer_reply(200, panel.forms_links.open(m.group(2)))
                 answers = b.get("answers") if isinstance(b, dict) else None
                 if act == "save":                       # черновик — не отправка: согласие не спрашиваем
                     panel.forms_links.draft(m.group(2), onboarding.clean(form, answers))
@@ -2540,7 +2550,7 @@ def handler(panel: Panel):
                                                   "docs": docs_need(f"form:{rec['id']}")})
                 if b.get("privacy") is True:            # галочки нет (consent: false) — согласие не записываем
                     docs_accept(f"form:{rec['id']}")
-                return self.offer_reply(200, panel.anketa_submit(m.group(2), answers))
+                return self.offer_reply(200, panel.anketa_submit(m.group(2), answers, ip))
             except (ValueError, LookupError) as e:
                 return self.offer_reply(400, {"error": str(e) or "ошибка"})
 

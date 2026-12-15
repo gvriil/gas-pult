@@ -76,6 +76,8 @@ def agent_env() -> bool:
 TEXT_MAX = 2000
 VOICE_TEXT_MAX = 8000       # анкета с голосом: ответ голосом длиннее — пара минут речи больше 2000 знаков
 VOICE_MAX_BYTES = 20 * 1024 * 1024        # одна запись — до 20 МБ (около 10 минут)
+OPEN_MAX = 300              # анкета "multi": анкет с одной общей ссылки — не больше
+OPEN_PER_HOUR = 30          # и не больше 30 в час с одного IP
 VOICE_PER_HOUR = 40                       # распознаваний на одну ссылку в час — от перебора и случайной петли
 OTHER_MAX = 300
 VOICE_OTHER_MAX = 1000      # «Свой вариант» голосом — длиннее
@@ -216,6 +218,7 @@ def public(form: dict) -> dict:
             "finish": form.get("finish", ""), **({"glossary": form["glossary"]} if form.get("glossary") else {}),
             **({"voice": True} if form.get("voice") is True else {}),
             **({"no_consent": True} if form.get("consent") is False else {}),
+            **({"multi": True} if form.get("multi") is True else {}),
             "sections": [{"id": s.get("id", ""), "title": s.get("title", ""),
                           "questions": [{k: q[k] for k in keep_q if k in q} for q in s.get("questions") or []]}
                          for s in form["sections"]]}
@@ -378,6 +381,25 @@ class Links:
             self._save(d)
         return {"code": code, "id": rid, "path": f"/q/{code}"}
 
+    def open(self, code: str) -> dict:
+        """Анкета ``"multi": true`` — одна ссылка на многих: каждому открывшему своя запись со своим кодом (код хранит
+        его браузер). Срок, бренд и анкета — как у общей ссылки."""
+        own, now = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LEN)), time.time()
+        with self.lock:
+            d = self._load()
+            rec = d.get(self._key(d, code) or "")
+            if not rec or rec.get("parent") or now > rec["exp"]:
+                raise ValueError("ссылка не найдена или устарела")
+            guard(self.data, rec, agent_env())
+            n = sum(r.get("parent") == rec["id"] for r in d.values())
+            if n >= OPEN_MAX:
+                raise ValueError("по этой ссылке уже слишком много анкет — попросите новую")
+            d[_h(own)] = {"id": secrets.token_hex(5), "form": rec["form"], "client": f"{rec['client']} · №{n + 1}",
+                          "created": int(now), "exp": rec["exp"], "draft": {}, "sent": None, "parent": rec["id"],
+                          **({"brand": rec["brand"]} if rec.get("brand") else {})}
+            self._save(d)
+        return {"code": own}
+
     @staticmethod
     def _key(d: dict, code: str) -> str | None:
         """Ключ записи: личный код (хеш) или короткое имя ссылки (``alias``)."""
@@ -406,7 +428,7 @@ class Links:
             self._save(d)
         return rec
 
-    def submit(self, code: str, answers: dict) -> dict:
+    def submit(self, code: str, answers: dict, ip: str = "") -> dict:
         with self.lock:
             d = self._load()
             rec = d.get(self._key(d, code) or "")
@@ -414,6 +436,8 @@ class Links:
                 raise ValueError("анкета уже отправлена или ссылка устарела")
             guard(self.data, rec, agent_env())
             rec["draft"], rec["sent"] = answers, int(time.time())
+            if ip:
+                rec["ip"] = ip[:64]
             self._save(d)
         return rec
 
@@ -454,7 +478,8 @@ def store_answers(data: Path, form: dict, rec: dict, answers: dict) -> tuple[Pat
     p = Path(data) / "clients" / f"{rec['id']}.json"
     for d in (a.parent, p.parent):
         d.mkdir(parents=True, exist_ok=True, mode=0o700)
-    write_private(a, json.dumps({"form": form["id"], "client": rec["client"], "at": rec["sent"], "answers": answers},
+    write_private(a, json.dumps({"form": form["id"], "client": rec["client"], "at": rec["sent"],
+                                **({"ip": rec["ip"]} if rec.get("ip") else {}), "answers": answers},
                                 ensure_ascii=False, indent=1))
     write_private(p, json.dumps(profile(form, answers, rec["client"]), ensure_ascii=False, indent=1))
     return a, p

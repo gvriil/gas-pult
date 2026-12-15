@@ -21,22 +21,23 @@
   }
   /* Токены дизайн-системы «Лагода» (web/index.html, DESIGN.md): тёплый белый, графит, красный акцент; AA в обеих темах */
   :root {
-    --bg-canvas: #F4F4F2; --bg-surface: #FFFFFF; --bg-subtle: #EFEEEA;
-    --border-subtle: #D9D6CF; --border-focus: #4A4843; --field-border: #6E6B64; --field-ph: #66635C;
-    --text-primary: #111111; --text-secondary: #4A4843; --text-muted: #5C5A54;
-    --accent-primary: #C2361A; --accent-soft: #F9E1D8; --on-accent: #FFFFFF;
+    --bg-canvas: #FAF9F5; --bg-surface: #FFFFFF; --bg-subtle: #F0EEE6;
+    --border-subtle: #E3DFD3; --border-focus: #4A4843; --field-border: #8A867B; --field-ph: #6B685F;
+    --text-primary: #191917; --text-secondary: #56534B; --text-muted: #6B685F;
+    --accent-primary: #B4502F; --accent-soft: #F6E6DE; --on-accent: #FFFFFF;
     --status-success: #137333; --status-approval: #A85300; --status-approval-bg: #FFF4D6; --status-danger: #B42318;
     --radius-sm: 8px; --radius-md: 14px; --radius-lg: 20px;
     --shadow-sm: 0 1px 2px rgba(31, 31, 31, .06); --shadow-lg: 0 -6px 24px rgba(31, 31, 31, .10);
     --shadow-pop: 0 8px 28px rgba(0, 0, 0, .18);
     --ease-out: cubic-bezier(.22, 1, .36, 1);
+    --serif: ui-serif, Georgia, "PT Serif", "Noto Serif", serif;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg-canvas: #0C0C0B; --bg-surface: #181816; --bg-subtle: #22221F;
-      --border-subtle: #2C2B28; --border-focus: #B9B7B0; --field-border: #78766F; --field-ph: #9A988F;
-      --text-primary: #F4F4F2; --text-secondary: #B9B7B0; --text-muted: #9A988F;
-      --accent-primary: #FF5A2D; --accent-soft: #3A1A10; --on-accent: #111111;
+      --bg-canvas: #1F1E1C; --bg-surface: #2A2926; --bg-subtle: #32302C;
+      --border-subtle: #3D3B36; --border-focus: #C9C5BA; --field-border: #8A867B; --field-ph: #A8A499;
+      --text-primary: #F5F3EC; --text-secondary: #C9C5BA; --text-muted: #A8A499;
+      --accent-primary: #E08A68; --accent-soft: #43291F; --on-accent: #191917;
       --status-success: #4ADE80; --status-approval: #F59E0B; --status-approval-bg: #3A2E00; --status-danger: #F87171;
       --shadow-sm: none; --shadow-lg: 0 -6px 24px rgba(0, 0, 0, .5);
       --shadow-pop: 0 8px 28px rgba(0, 0, 0, .45);
@@ -45,7 +46,7 @@
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html { scrollbar-gutter: stable; scroll-padding-top: 84px; scroll-padding-bottom: 124px; background: var(--bg-canvas); }
   body { margin: 0; background: var(--bg-canvas); color: var(--text-primary); overflow-x: clip; font-variant-numeric: tabular-nums;
-         font: 14.5px/1.52 "Golos Ladeya", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
+         font: 16px/1.5 "Golos Ladeya", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif;
          -webkit-font-smoothing: antialiased; }
   button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
   button:disabled { opacity: .5; cursor: default; }
@@ -54,9 +55,9 @@
     outline: 2px solid var(--border-focus); outline-offset: 2px;
   }
   [hidden] { display: none !important; }
-  main { max-width: 680px; margin: 0 auto; padding: 16px 16px calc(116px + env(safe-area-inset-bottom)); }
-  h1 { font-size: 18px; font-weight: 600; line-height: 1.33; letter-spacing: -.01em; margin: 0 0 8px; }
-  h2 { font-size: 18px; font-weight: 600; line-height: 1.33; letter-spacing: -.01em; margin: 12px 0 12px; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px 20px calc(116px + env(safe-area-inset-bottom)); }
+  h1 { font: 500 32px/1.2 var(--serif); letter-spacing: -.015em; margin: 0 0 16px; text-wrap: balance; }
+  h2 { font: 500 28px/1.25 var(--serif); letter-spacing: -.01em; margin: 24px 0 8px; text-wrap: balance; }
   p { margin: 0 0 12px; }
   .muted { color: var(--text-secondary); }
   .caption { font-size: 12px; font-weight: 500; color: var(--text-muted); }
@@ -64,7 +65,7 @@
   /* Бренд «Лагода» — <img> через <picture> (светлый и *-dark.svg без подложки) */
   .lg-brand { display: inline-flex; align-items: center; gap: 10px; }
   .lg-brand picture { display: contents; }
-  .lg-hero { margin: 4px 0 16px; }
+  .lg-hero { margin: 8px 0 40px; }
   .lg-hero .lg-mark { width: 36px; height: 35px; display: block; flex: none; }
   .lg-hero .lg-word { height: 22px; width: auto; display: block; flex: none; }
   .lg-mini { gap: 0; flex: none; }
@@ -74,63 +75,41 @@
   .lg-done .lg-word { height: 20px; width: auto; display: block; }
 
   /* Вступление */
-  .intro-card { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
-                padding: 20px 16px; box-shadow: var(--shadow-sm); }
-  .intro-card p { font-size: 14.5px; }
-  .intro-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border-subtle); }
-  .chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; padding: 2px 8px;
-          border-radius: var(--radius-sm); background: var(--bg-subtle); color: var(--text-secondary); }
+  .intro-card p { font-size: 17px; line-height: 1.55; }
+  .intro-meta { margin: 20px 0 0; font-size: 14px; color: var(--text-muted); }
+  .resume { margin: 24px 0 0; padding: 4px 8px 4px 16px; border-radius: var(--radius-md); background: var(--bg-subtle); font-size: 14px;
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; }
+  .restart { min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--accent-primary); font-size: 14px; font-weight: 600; }
   .rules { padding-left: 18px; margin: 0 0 12px; color: var(--text-secondary); }
-  .rules li { margin: 4px 0; }
+  .rules li { margin: 8px 0; font-size: 15px; }
 
   /* Липкая шапка шагов — одна строка фиксированной высоты (на 390 px не прыгает) */
   .bar { position: sticky; top: 0; z-index: 3; background: var(--bg-canvas); padding: 10px 0 8px; margin: -16px 0 0; }
   .bar-top { display: flex; align-items: center; gap: 8px; min-height: 28px; margin-bottom: 8px; }
-  .step-num { font-size: 13px; font-weight: 600; color: var(--text-primary); white-space: nowrap; flex: none; }
-  .step-sec { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-left: auto; min-width: 0;
-              overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; }
-  .prog { height: 4px; border-radius: 2px; background: var(--border-subtle); overflow: hidden; }
+  .step-num { font-size: 13px; font-weight: 500; color: var(--text-muted); margin-left: auto; white-space: nowrap; flex: none; }
+  .prog { height: 3px; border-radius: 2px; background: var(--border-subtle); overflow: hidden; }
   .prog i { display: block; height: 100%; background: var(--accent-primary); transition: width .2s var(--ease-out); }
 
   /* Карточка вопроса */
-  .q { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
-       padding: 16px; margin: 0 0 12px; box-shadow: var(--shadow-sm); }
-  .q-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; margin: 0 0 4px; }
-  .q h3 { font-size: 16px; font-weight: 600; line-height: 1.4; margin: 0; }
-  .req { display: inline-flex; align-items: center; flex: none; font-size: 12px; font-weight: 500; padding: 2px 8px;
-         border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent-primary); }
-  .subhint { font-size: 13px; color: var(--text-secondary); margin: 4px 0 8px; }
-  .why { margin: 2px 0 8px; }
-  .why summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; font-weight: 500; min-height: 44px;
-                 display: inline-flex; align-items: center; gap: 6px; list-style: none; padding: 4px 0; user-select: none; }
-  .why summary::-webkit-details-marker { display: none; }
-  .why summary svg { width: 16px; height: 16px; flex: none; transition: transform .15s var(--ease-out); }
-  .why[open] summary svg { transform: rotate(90deg); }
-  .why[open] summary { color: var(--text-primary); }
-  .why p { color: var(--text-secondary); font-size: 14px; line-height: 1.5; margin: 0 0 6px; padding: 8px 12px;
-           background: var(--bg-subtle); border-radius: var(--radius-sm); }
+  .q { padding: 24px 0 28px; border-bottom: 1px solid var(--border-subtle); }
+  .q:last-child { border-bottom: 0; }
+  .q h3 { font-size: 18px; font-weight: 600; line-height: 1.35; margin: 0; text-wrap: pretty; }
+  .why { color: var(--text-secondary); font-size: 14px; line-height: 1.45; margin: 4px 0 0; }
+  .meta { color: var(--text-muted); font-size: 13px; margin: 4px 0 0; }
+  .meta b { color: var(--accent-primary); font-weight: 600; }
 
-  /* Варианты ответа — крупные плитки выбора (--radius-md) */
-  .opts { display: grid; gap: 8px; margin-top: 8px; }
-  .opt { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; border: 1px solid var(--border-subtle);
-         border-radius: var(--radius-md); background: var(--bg-surface); cursor: pointer; font-size: 16px; line-height: 1.4;
-         text-align: left; color: var(--text-primary); width: 100%;
-         transition: border-color .14s ease, background-color .14s ease, transform .1s var(--ease-out); }
-  @media (hover: hover) {
-    .opt:hover { border-color: var(--border-focus); background: color-mix(in srgb, var(--bg-subtle) 50%, var(--bg-surface)); }
-  }
-  .opt .box { flex: none; width: 20px; height: 20px; border: 2px solid var(--field-border); border-radius: 6px;
-              display: grid; place-items: center; transition: border-color .14s ease, background-color .14s ease; }
+  /* Варианты ответа — компактные метки: список из восьми вариантов помещается без прокрутки */
+  .opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .opt { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 9px 16px; border: 1px solid var(--border-subtle);
+         border-radius: 22px; background: var(--bg-surface); cursor: pointer; font-size: 15px; line-height: 1.35;
+         text-align: left; color: var(--text-primary); }
+  @media (hover: hover) { .opt:hover { border-color: var(--border-focus); } }
+  button.opt .box { display: none; }           /* выбор виден заливкой; флажок — только там, где есть термин */
+  .opt .box { flex: none; width: 16px; height: 16px; border: 2px solid currentColor; border-radius: 4px; }
   .opt.one .box { border-radius: 50%; }
-  .opt[aria-checked="true"], .opt[data-checked="true"] { border-color: var(--accent-primary); background: var(--accent-soft); }
-  .opt[aria-checked="true"] .box, .opt[data-checked="true"] .box { border-color: var(--accent-primary); background: var(--accent-primary); }
-  .opt.one[aria-checked="true"] .box::after, .opt.one[data-checked="true"] .box::after {
-    content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--on-accent);
-  }
-  .opt:not(.one)[aria-checked="true"] .box::after, .opt:not(.one)[data-checked="true"] .box::after {
-    content: ""; width: 5px; height: 10px; border: solid var(--on-accent); border-width: 0 2px 2px 0;
-    transform: rotate(45deg); margin-top: -2px;
-  }
+  .opt[aria-checked="true"], .opt[data-checked="true"] { border-color: var(--text-primary); background: var(--text-primary); color: var(--bg-canvas); }
+  .opt[data-checked="true"] .box { background: currentColor; }
+  .opt[data-checked="true"] .gl { color: inherit; }
 
   /* Поля ввода */
   input[type=text], input[type=number], textarea {
@@ -142,55 +121,61 @@
   input[type=text]:focus, input[type=number]:focus, textarea:focus {
     border-color: var(--border-focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--border-focus) 14%, transparent); outline: none;
   }
-  textarea { min-height: 104px; resize: vertical; }
-  textarea.live { border-color: var(--status-danger); min-height: 148px; }
-  textarea.other, textarea.other.live { min-height: 48px; resize: none; overflow: hidden; }
+  textarea { display: block; min-height: 96px; resize: vertical; }
+  .fld { position: relative; margin-top: 14px; }
+  .fld textarea { margin: 0; border-color: var(--border-subtle); border-radius: var(--radius-md); padding: 12px 16px; }
+  .fld:has(.mic-btn) textarea { padding-right: 56px; }
+  textarea.live { border-color: var(--accent-primary); }
+  .fld textarea.other { min-height: 50px; resize: none; overflow: hidden; }
   .num-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
   .num-row input[type=number] { margin-top: 0; max-width: 220px; flex: 1 1 140px; }
   .num-unit { font-size: 14.5px; color: var(--text-secondary); flex: none; }
 
   /* Нижняя панель навигации — одна залитая кнопка (.btn.main) на экран */
-  .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; background: var(--bg-surface);
-         border-top: 1px solid var(--border-subtle); box-shadow: var(--shadow-lg);
+  .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 4; background: var(--bg-canvas);
+         border-top: 1px solid var(--border-subtle);
          padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); }
-  .nav > div { max-width: 680px; margin: 0 auto; padding: 0 16px; display: flex; gap: 10px; align-items: center; min-height: 48px; }
+  .nav > div { max-width: 640px; margin: 0 auto; padding: 0 20px; display: flex; gap: 10px; align-items: center; min-height: 48px; }
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 16px;
-         border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-surface);
-         color: var(--text-primary); font: inherit; font-size: 14px; font-weight: 600; line-height: 1.25;
+         border-radius: 12px; border: 1px solid var(--border-subtle); background: var(--bg-surface);
+         color: var(--text-primary); font: inherit; font-size: 15px; font-weight: 600; line-height: 1.25;
          white-space: nowrap; flex: none; transition: background-color .14s ease, border-color .14s ease, transform .1s var(--ease-out); }
   @media (hover: hover) {
-    .btn:not(.main):not(.rec-stop):not(:disabled):hover { background: var(--bg-subtle); border-color: var(--border-focus); }
+    .btn:not(.main):not(:disabled):hover { background: var(--bg-subtle); border-color: var(--border-focus); }
     .btn.main:not(:disabled):hover { background: color-mix(in srgb, var(--accent-primary) 90%, #000); }
   }
   .btn.main { background: var(--accent-primary); border-color: transparent; color: var(--on-accent); margin-left: auto; padding: 0 20px; }
   .btn.main.full { width: 100%; margin-left: 0; }
   .btn.quiet { border-color: transparent; background: transparent; color: var(--text-secondary); font-weight: 500; padding: 0 12px; }
   .btn.quiet:hover:not(:disabled) { background: var(--bg-subtle); color: var(--text-primary); }
-  .saved { font-size: 12px; font-weight: 500; color: var(--text-muted); flex: 1; min-width: 0;
-           overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+  .saved { font-size: 12px; font-weight: 500; color: var(--text-muted); flex: 1; min-width: 0; line-height: 1.3; text-align: center; }
 
-  /* Голос: кнопка диктовки, живая диаграмма громкости (AnalyserNode), тишина > 3 с */
-  .mic { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
-  .mic-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .mic .btn svg { width: 18px; height: 18px; flex: none; }
-  .recbar { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 12px; min-height: 56px;
-            border: 1px solid var(--status-danger); border-radius: var(--radius-sm); background: var(--bg-surface); }
-  .recbar .dotrec { width: 10px; height: 10px; border-radius: 50%; background: var(--status-danger); flex: none;
-                    animation: recpulse 1.2s ease infinite; }
-  @keyframes recpulse { 50% { opacity: .35; } }
-  .recbar .wave { flex: 1; min-width: 72px; height: 32px; display: block; }
-  .recbar .rec-t { font-size: 14px; font-weight: 600; color: var(--status-danger); font-variant-numeric: tabular-nums; flex: none; }
-  .recbar .rec-stop { min-height: 44px; padding: 0 14px; border-color: var(--status-danger); color: var(--status-danger); background: var(--bg-surface); }
-  @media (hover: hover) {
-    .recbar .rec-stop:hover:not(:disabled) { background: color-mix(in srgb, var(--status-danger) 10%, var(--bg-surface)); }
-  }
-  .recbar.busy { border-color: var(--border-subtle); background: var(--bg-subtle); padding: 10px 14px; }
+  /* Голос, как в мессенджере: микрофон в поле → корзина · время · волна · стоп → корзина · ▶ запись · «Подтвердить» */
+  .mic-btn { position: absolute; top: 3px; right: 4px; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+             display: grid; place-items: center; background: none; color: var(--accent-primary); }
+  @media (hover: hover) { .mic-btn:hover { background: var(--accent-soft); } }
+  .mic svg { width: 22px; height: 22px; flex: none; }
+  .recbar { display: flex; align-items: center; gap: 8px; min-height: 56px; margin-top: 8px; padding: 4px 6px;
+            border-radius: 28px; background: var(--bg-subtle); }
+  .ic { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center;
+        background: none; color: var(--text-secondary); }
+  @media (hover: hover) { .ic:hover { background: var(--border-subtle); } }
+  .recbar .go { flex: none; min-height: 44px; min-width: 44px; padding: 0 16px; border: 0; border-radius: 22px;
+                background: var(--accent-primary); color: var(--on-accent); font-size: 15px; font-weight: 600; }
+  .recbar .rec-stop { padding: 0; display: grid; place-items: center; }
+  .recbar .wave { flex: 1; min-width: 40px; height: 32px; display: block; }
+  .recbar .rec-t { font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; flex: none; }
+  .recbar .dotrec { width: 8px; height: 8px; border-radius: 50%; background: var(--status-danger); flex: none; animation: recpulse 1.2s ease infinite; }
+  @keyframes recpulse { 50% { opacity: .3; } }
+  .peaks { flex: 1; min-width: 0; height: 28px; display: flex; align-items: center; gap: 2px; overflow: hidden; }
+  .peaks i { flex: 1; min-width: 2px; max-width: 4px; border-radius: 2px; background: var(--field-border); opacity: .55; }
+  .peaks i.on { background: var(--accent-primary); opacity: 1; }
+  .recbar.busy { padding: 4px 20px; gap: 12px; color: var(--text-secondary); font-size: 15px; }
   .recbar .spin { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--accent-primary);
                   border-right-color: transparent; flex: none; animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  .mic .st { font-size: 13px; color: var(--text-secondary); line-height: 1.4; }
-  .mic .st.warn { color: var(--status-approval); background: var(--status-approval-bg); padding: 6px 10px;
-                  border-radius: var(--radius-sm); font-weight: 500; }
+  .mic .st { font-size: 13px; color: var(--text-secondary); line-height: 1.4; margin: 6px 16px 0; }
+  .mic .st.warn { color: var(--status-approval); font-weight: 500; }
   .mic .st.err-st { color: var(--status-danger); }
   .err { color: var(--status-danger); font-size: 13px; font-weight: 500; margin: 8px 0 0; }
 
@@ -215,18 +200,16 @@
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
   /* Проверка и согласие */
-  .review-sec { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
-                padding: 14px 16px; margin: 0 0 12px; box-shadow: var(--shadow-sm); }
-  .review-head { display: flex; align-items: center; justify-content: space-between; gap: 8px;
-                 padding-bottom: 8px; border-bottom: 1px solid var(--border-subtle); }
-  .review-head h3 { font-size: 14.5px; font-weight: 600; margin: 0; color: var(--text-primary); }
+  .review-sec { padding: 20px 0; border-bottom: 1px solid var(--border-subtle); }
+  .review-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .review-head h3 { font-size: 18px; font-weight: 600; margin: 0; color: var(--text-primary); }
   .edit-sec { min-height: 44px; padding: 0 10px; margin: -10px -10px -10px 0; border: 0; background: transparent;
               color: var(--accent-primary); font-size: 13px; font-weight: 600; border-radius: var(--radius-sm); }
   .edit-sec:hover { background: var(--accent-soft); }
   .review { margin: 8px 0 0; }
   .review dt { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-top: 10px; }
   .review dt:first-child { margin-top: 0; }
-  .review dd { margin: 2px 0 0; font-size: 14.5px; color: var(--text-primary); overflow-wrap: anywhere; }
+  .review dd { margin: 2px 0 0; font-size: 16px; color: var(--text-primary); overflow-wrap: anywhere; }
   .agree { display: flex; align-items: flex-start; gap: 12px; min-height: 52px; margin: 14px 0 0; padding: 14px;
            border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface);
            cursor: pointer; font-size: 14px; line-height: 1.45; }
@@ -250,16 +233,19 @@
 <script>
 "use strict";
 const seg = location.pathname.split("/").filter(Boolean);   // /q/<код> или /<имя> за прокси (botsmith.ru/med)
-const code = (seg[0] === "q" ? seg[1] : seg[0]) || "";
+const LINK = (seg[0] === "q" ? seg[1] : seg[0]) || "", OWN = "pult:qown:" + LINK;
+let code = LINK, LS = "pult:q:" + code;       // общая ссылка (multi): дальше — свой код этого браузера
+const useCode = (c) => { code = c; LS = "pult:q:" + c; };
+const ownCode = (v) => { try { if (v === undefined) return localStorage.getItem(OWN) || ""; v ? localStorage.setItem(OWN, v) : localStorage.removeItem(OWN); } catch (e) { /* без памяти — анкета на одно посещение */ } return v || ""; };
 const api = (act, body) => fetch(`/api/q/${encodeURIComponent(code)}${act ? "/" + act : ""}`, body ? {
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}).then(async (r) => {
   const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || "Ошибка " + r.status); return d; });
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const $ = (id) => document.getElementById(id);
-const LS = "pult:q:" + code;
 const CUSTOM_BRAND = !!document.querySelector(".brandbar");   // для brand: botsmith оставляем их бренд
 let F = null, A = {}, step = 0, saveT = 0;   // step: 0 — вступление, 1..N — разделы, N+1 — проверка
 let G = [], glOpen = null;                    // термины анкеты (glossary) и открытая кнопка термина
+let shared = false;                           // общая ссылка, своя анкета ещё не заведена
 let agree = false;                            // галочка согласия с Политикой — только для отправки (черновик — без неё)
 
 const pic = (name, alt, cls, w, h) =>
@@ -290,7 +276,8 @@ const CAN_REC = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder)
 const MIC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const STOP = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>';
 const PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg>';
-const CHEV = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+const PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+const BIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
 const REDUCED = window.matchMedia ? matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
 const REC_MAX = 10 * 60 * 1000;               // запись — до 10 минут, дальше остановим сами
 let rec = null;                               // {q, mr, chunks, t0, timer, stream, ac, an, src, raf, cleaned}
@@ -306,7 +293,7 @@ function setV(k, v) {
 }
 // «Свой вариант» растёт по тексту: видно всё, что распозналось
 function fit(el) { if (el?.classList?.contains("other")) { el.style.height = "auto"; el.style.height = el.scrollHeight + 2 + "px"; } }
-let takes = {};                               // записи этого посещения: {url, base, text} — прослушать и записать заново
+let takes = {};                               // записи, которые человек ещё не подтвердил: {url, base, text, ms, peaks}
 let player = null;                            // играет сейчас: {k, au}
 let lastBlob = {};                            // не распознали — запись остаётся для «Повторить» (ничего не теряем)
 const mmss = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
@@ -332,31 +319,38 @@ function micClean(r) {
   r.stream?.getTracks().forEach((t) => t.stop());
 }
 function micButtons(k, retry) {
-  const q = esc(k), take = takes[k];
-  return `<div class="mic-row">
-      ${take && !retry ? "" : `<button type="button" class="btn" data-mic="${q}">${MIC}<span>${retry ? "Повторить распознавание" : isOther(k) ? "Сказать голосом" : "Ответить голосом"}</span></button>`}
-      ${take ? `<button type="button" class="btn" data-mic-play="${q}" aria-pressed="false">${PLAY}<span>Прослушать</span></button>` : ""}
-      ${take && !retry ? `<button type="button" class="btn quiet" data-mic="${q}">${MIC}<span>Добавить</span></button>` : ""}
-      ${take || retry ? `<button type="button" class="btn quiet" data-mic-reset="${q}">Записать заново</button>` : ""}
-    </div><div class="st" data-mic-st="${q}" aria-live="polite" hidden></div>`;
+  const q = esc(k), take = takes[k], st = `<div class="st" data-mic-st="${q}" aria-live="polite" hidden></div>`;
+  if (!take) return `<button type="button" class="mic-btn" data-mic="${q}" aria-label="Ответить голосом">${MIC}</button>${st}`;
+  return `<div class="recbar" role="group" aria-label="Запись ответа">
+      <button type="button" class="ic" data-mic-del="${q}" aria-label="Удалить запись">${BIN}</button>
+      <button type="button" class="ic" data-mic-play="${q}" aria-label="Прослушать">${PLAY}</button>
+      <span class="peaks" aria-hidden="true">${take.peaks.map((v) => `<i style="height:${v}%"></i>`).join("")}</span><span class="rec-t">${mmss(take.ms)}</span>
+      ${retry ? `<button type="button" class="go" data-mic="${q}">Повторить</button>` : `<button type="button" class="go" data-mic-ok="${q}">Подтвердить</button>`}
+    </div>${st}`;
 }
 const micField = (k) => (CAN_REC ? `<div class="mic" data-mic-box="${esc(k)}">${micButtons(k, !!lastBlob[k])}</div>` : "");
 function micRender(qid, state, note = "", kind = "") {
   const box = micBox(qid);
   if (!box) return;
-  const q = esc(qid);
+  const q = esc(qid), st = `<div class="st" data-mic-st="${q}" aria-live="polite" hidden></div>`, had = box.contains(document.activeElement);
   if (state === "rec") {
-    box.innerHTML = `<div class="recbar" role="region" aria-label="Запись голоса">
-      <span class="dotrec" aria-hidden="true"></span>
+    box.innerHTML = `<div class="recbar" role="group" aria-label="Идёт запись">
+      <button type="button" class="ic" data-mic-del="${q}" aria-label="Отменить запись">${BIN}</button>
+      <span class="dotrec" aria-hidden="true"></span><span class="rec-t" data-mic-t="${q}">0:00</span>
       <canvas class="wave" data-mic-wave="${q}" aria-hidden="true"></canvas>
-      <span class="rec-t" data-mic-t="${q}">0:00</span>
-      <button type="button" class="btn rec-stop" data-mic="${q}">${STOP}<span>Остановить</span></button>
-    </div><div class="st" data-mic-st="${q}" aria-live="polite" hidden></div>`;
+      <button type="button" class="go rec-stop" data-mic="${q}" aria-label="Остановить запись">${STOP}</button></div>${st}`;
   } else if (state === "busy") {
-    box.innerHTML = `<div class="recbar busy" role="status"><span class="spin" aria-hidden="true"></span><span>Распознаю…</span></div>
-      <div class="st" data-mic-st="${q}" aria-live="polite" hidden></div>`;
+    box.innerHTML = `<div class="recbar busy" role="status"><span class="spin" aria-hidden="true"></span><span>Записываю текст…</span></div>${st}`;
   } else box.innerHTML = micButtons(qid, state === "retry");
+  if (had) (box.querySelector(".go") || box.querySelector("button"))?.focus({ preventScroll: true });
   micNote(qid, note, kind);
+}
+// громкость за всю запись → 32 столбика для прослушивания
+function peaksOf(all, n = 32) {
+  return Array.from({ length: n }, (_, i) => {
+    const part = all.slice(Math.floor(i * all.length / n), Math.max(Math.floor(i * all.length / n) + 1, Math.floor((i + 1) * all.length / n)));
+    return Math.round(12 + 88 * Math.min(1, Math.max(0, ...part)));
+  });
 }
 
 function micDrawMeter(r) {
@@ -375,6 +369,7 @@ function micDrawMeter(r) {
     r.an.getByteTimeDomainData(buf);
     const lv = audioLevel(buf);
     if (lv > framePeak) framePeak = lv;
+    if (now - (r.pkAt || 0) >= 65) { r.pkAt = now; r.all.push(lv); }
     if (lv >= SILENCE_LEVEL) {
       lastSoundAt = now;
       if (silentShown) { silentShown = false; micNote(r.q, ""); }
@@ -384,7 +379,7 @@ function micDrawMeter(r) {
     }
 
     const cs = getComputedStyle(document.documentElement);
-    const colActive = cs.getPropertyValue("--status-danger").trim() || "#B42318";
+    const colActive = cs.getPropertyValue("--accent-primary").trim() || "#B4502F";
     const colBase = cs.getPropertyValue("--border-subtle").trim() || "#D9D6CF";
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(80, Math.round((cv.clientWidth || 120) * dpr));
@@ -497,7 +492,7 @@ async function micStart(qid) {
     stream.getTracks().forEach((t) => t.stop()); acOff();
     return micRender(qid, "idle", "Запись голоса не поддерживается в этом браузере — напишите ответ текстом", "err-st");
   }
-  const r = { q: qid, mr, chunks: [], t0: Date.now(), stream, base: getV(qid).trim(), live: "", ac: null, an: null, src: null, raf: 0, timer: 0, cleaned: false };
+  const r = { q: qid, mr, chunks: [], t0: Date.now(), stream, base: getV(qid).trim(), live: "", all: [], ac: null, an: null, src: null, raf: 0, timer: 0, cleaned: false };
   if (ac) {
     try {
       r.ac = ac;
@@ -516,9 +511,10 @@ async function micStart(qid) {
   mr.ondataavailable = (e) => { if (e.data?.size) r.chunks.push(e.data); };
   mr.onstop = async () => {
     if (rec === r) rec = null;
+    if (r.cancel) { micClean(r); liveUndo(r); delete livePartial[r.q]; keep(); return micRender(r.q, "idle"); }
     r.done = true; lastBlob[r.q] = new Blob(r.chunks, { type: (mr.mimeType || type || "audio/webm").split(";")[0] });
     r.stream.getTracks().forEach((t) => t.stop());
-    takeAdd(r.q, lastBlob[r.q], r.base);
+    takeAdd(r.q, lastBlob[r.q], r.base, Date.now() - r.t0, peaksOf(r.all));
     micRender(r.q, "busy");
     const text = await liveFinish(r);
     micClean(r);
@@ -532,7 +528,7 @@ async function micStart(qid) {
     micClean(r);
     return micRender(qid, "idle", "Не удалось начать запись — напишите ответ текстом", "err-st");
   }
-  micRender(qid, "rec", "Говорите — текст появится в поле. Потом нажмите «Остановить»");
+  micRender(qid, "rec");
   micDrawMeter(r);
   liveLock(qid, true); liveStart(r);
   r.timer = setInterval(() => {
@@ -547,7 +543,7 @@ async function micStart(qid) {
 function liveDone(r, text) {
   liveText(r, text); delete lastBlob[r.q]; liveLock(r.q, false);
   const er = $("e-" + qOf(r.q)); if (er) er.hidden = true;
-  takeText(r.q); keep(); micRender(r.q, "idle", "Текст в поле. Можно поправить или прослушать запись");
+  takeText(r.q); keep(); micRender(r.q, "idle");
 }
 // поток не дал итога: убираем частичный текст, чтобы вся запись не легла рядом вторым разом
 function liveUndo(r) {
@@ -558,26 +554,37 @@ function liveUndo(r) {
 let livePartial = {};                         // что успели распознать на лету: не вышло и целиком — вернём это
 function liveLock(k, on) { const el = fieldEl(k); if (el) { el.readOnly = on; el.classList.toggle("live", on); } }
 // запись остаётся только в этой вкладке: прослушать, записать заново; на сервер она не сохраняется
-function takeAdd(k, blob, base) { playStop(); if (takes[k]) URL.revokeObjectURL(takes[k].url); takes[k] = { url: URL.createObjectURL(blob), base, text: "" }; }
+function takeAdd(k, blob, base, ms, peaks) { takeDrop(k); takes[k] = { url: URL.createObjectURL(blob), base, text: "", ms, peaks }; }
+function takeDrop(k) { if (player?.k === k) playStop(); if (takes[k]) URL.revokeObjectURL(takes[k].url); delete takes[k]; }
 function takeText(k) { if (takes[k]) takes[k].text = getV(k); }
 function playStop() { if (!player) return; const k = player.k; try { player.au.pause(); } catch (e) {} player = null; playUi(k, false); }
 function playUi(k, on) {
   const b = document.querySelector(`[data-mic-play="${CSS.escape(k)}"]`);
-  if (b) { b.innerHTML = (on ? STOP : PLAY) + `<span>${on ? "Пауза" : "Прослушать"}</span>`; b.setAttribute("aria-pressed", String(on)); }
+  if (!b) return;
+  b.innerHTML = on ? PAUSE : PLAY; b.setAttribute("aria-label", on ? "Остановить прослушивание" : "Прослушать");
+  if (!on) playAt(k, 0);
+}
+function playAt(k, part) {
+  const bars = micBox(k)?.querySelectorAll(".peaks i") || [];
+  bars.forEach((x, i) => x.classList.toggle("on", i < part * bars.length));
 }
 function playTap(k) {
   if (player?.k === k) return playStop();
   playStop(); if (!takes[k]) return;
   const au = new Audio(takes[k].url); player = { k, au };
+  au.ontimeupdate = () => { if (player?.au === au && takes[k]) playAt(k, au.currentTime * 1000 / takes[k].ms); };
   au.onended = au.onerror = () => { if (player?.au === au) playStop(); };
   au.play().then(() => playUi(k, true)).catch(() => { if (player?.au === au) player = null; micNote(k, "Этот браузер не смог проиграть запись. Текст в поле сохранён", "warn"); });
 }
-// «Записать заново»: убираем только то, что добавила прошлая запись; текст правили руками — не трогаем
-function reRecord(k) {
-  const t = takes[k]; delete lastBlob[k]; playStop();
-  if (t && t.text && getV(k) === t.text) setV(k, t.base);
-  return micStart(k);
+// корзина: во время записи — отмена; после — убираем то, что добавила запись (текст, правленный руками, не трогаем)
+function micDelete(k) {
+  if (rec?.q === k) { rec.cancel = true; return rec.mr.stop(); }
+  const t = takes[k], same = t && (!t.text || getV(k) === t.text);
+  delete lastBlob[k]; delete livePartial[k]; takeDrop(k);
+  if (same) { setV(k, t.base); keep(); }
+  micRender(k, "idle", same ? "" : "Запись удалена. Ваш исправленный текст остался в поле");
 }
+function micOk(k) { takeDrop(k); delete lastBlob[k]; keep(); micRender(k, "idle"); }
 
 async function micSend(qid, blob) {
   lastBlob[qid] = blob;
@@ -590,23 +597,19 @@ async function micSend(qid, blob) {
     setV(qid, joinText(getV(qid).trim(), d.text)); takeText(qid);
     const errEl = $("e-" + qOf(qid)); if (errEl) errEl.hidden = true;
     keep();
-    micRender(qid, "idle", "Текст в поле. Можно поправить или прослушать запись");
+    micRender(qid, "idle");
   } catch (e) {
     if (livePartial[qid]) {                   // целиком не вышло — оставляем то, что распознали на лету
       setV(qid, joinText(getV(qid).trim(), livePartial[qid])); takeText(qid); delete livePartial[qid]; delete lastBlob[qid];
       keep(); return micRender(qid, "idle", "Распознал не всё — проверьте конец текста", "warn");
     }
-    micRender(qid, "retry", e.message + ". Запись сохранена — нажмите «Повторить распознавание»", "err-st");
+    micRender(qid, "retry", e.message + ". Запись цела — нажмите «Повторить»", "err-st");
   }
 }
 
 document.addEventListener("click", (e) => {
-  const rst = e.target.closest?.("[data-mic-reset]");
-  if (rst) {
-    const k = rst.dataset.micReset;
-    if (rec) return micNote(k, "Сначала остановите запись в другом вопросе", "warn");
-    return reRecord(k);
-  }
+  const del = e.target.closest?.("[data-mic-del]"); if (del) return micDelete(del.dataset.micDel);
+  const ok = e.target.closest?.("[data-mic-ok]"); if (ok) return micOk(ok.dataset.micOk);
   const pl = e.target.closest?.("[data-mic-play]"); if (pl) return playTap(pl.dataset.micPlay);
   const b = e.target.closest?.("[data-mic]"); if (!b) return;
   const qid = b.dataset.mic;
@@ -682,22 +685,35 @@ function load() { try { return JSON.parse(localStorage.getItem(LS) || "{}"); } c
 function keep() {
   try { localStorage.setItem(LS, JSON.stringify(A)); } catch (e) { /* без памяти браузера — сервер помнит */ }
   clearTimeout(saveT); $("saved").textContent = "сохраняю…";
-  saveT = setTimeout(() => api("save", { answers: A }).then(() => { $("saved").textContent = "сохранено"; })
-    .catch(() => { $("saved").textContent = "сохранено локально"; }), 800);
+  saveT = setTimeout(() => api("save", { answers: A }).then(() => { $("saved").textContent = "сохранено на сервере"; })
+    .catch(() => { $("saved").textContent = "нет связи: сохранено в этом браузере"; }), 800);
 }
 
 async function start() {
   let d;
-  try { d = await api(""); } catch (e) {
+  if (ownCode()) {                            // этот человек уже открывал: его ответы; запись пропала — чистая анкета
+    useCode(ownCode());
+    try { d = await api(""); } catch (e) { if (/не найдена/.test(e.message)) ownCode(""); useCode(LINK); d = null; }
+  }
+  if (!d) try { d = await api(""); } catch (e) {
     $("app").innerHTML = `<div class="done">${brandDone()}<h1>Ссылка не работает</h1><p class="muted">${esc(e.message)}. Попросите новую ссылку у того, кто её прислал.</p></div>`; return;
   }
-  F = d.form; document.title = F.title; G = glossTerms(F.glossary);
+  F = d.form; shared = !!d.shared; document.title = F.title; G = glossTerms(F.glossary);
   if (d.sent) return thanks();
   A = { ...(d.draft || {}), ...load() };
   step = 0; draw();
 }
 
 const total = () => F.sections.length + 1;
+const filled = (q) => { const a = A[q.id]; return a != null && (typeof a === "object" ? !!(a.pick?.length || a.other?.trim()) : !!String(a).trim()); };
+const answered = () => F.sections.flatMap((s) => s.questions).filter(filled).length;
+// «Начать заново»: второе нажатие подтверждает; стираем и в браузере, и черновик на сервере
+const RESTART = '<button type="button" class="restart" data-restart>Начать заново</button>';
+function restart(b) {
+  if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Стереть все ответы?"; return setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = "Начать заново"; } }, 5000); }
+  Object.keys(takes).forEach(takeDrop); A = {}; lastBlob = {}; livePartial = {}; agree = false;
+  keep(); step = 0; draw();
+}
 function draw() {
   glHide(false);
   if (rec) rec.mr.stop();                     // ушли с шага — запись не теряем: распознаем и сохраним в ответ
@@ -706,7 +722,7 @@ function draw() {
   $("back").hidden = step === 0;
   $("saved").hidden = step === 0;
   $("next").classList.toggle("full", step === 0);
-  $("next").textContent = step === 0 ? "Начать" : step === n ? "Отправить" : "Дальше";
+  $("next").textContent = step === 0 ? (answered() ? "Продолжить" : "Начать") : step === n ? "Отправить" : "Дальше";
   $("next").disabled = step === n && !agree && !F.no_consent;
   if (step === 0) {
     const qCount = F.sections.reduce((s, x) => s + x.questions.length, 0);
@@ -715,10 +731,10 @@ function draw() {
       ${F.rules?.length ? `<ul class="rules">${F.rules.map((r) => `<li>${gl(r)}</li>`).join("")}</ul>` : ""}
       ${hasSaveRule ? "" : '<p class="muted">Ответы сохраняются сами — можно закрыть и вернуться по той же ссылке.</p>'}
       ${G.length ? '<p class="muted">Подчёркнутое слово можно нажать — появится короткое пояснение.</p>' : ""}
-      <div class="intro-meta"><span class="chip">Вопросов: ${qCount}</span>${F.voice ? '<span class="chip">Можно отвечать голосом</span>' : ""}</div></section>`;
+      ${answered() ? `<div class="resume"><span>Отвечено ${answered()} из ${qCount}</span>${RESTART}</div>` : `<p class="intro-meta">Вопросов: ${qCount}${F.voice ? " · можно отвечать голосом" : ""}</p>`}<div class="err" id="openErr" role="alert" hidden></div></section>`;
     return scrollTo(0, 0);
   }
-  const bar = `<div class="bar"><div class="bar-top">${brandMini()}<span class="step-num">Шаг ${step} из ${n}</span><span class="step-sec">${step < n ? esc(F.sections[step - 1].title) : "Проверка"}</span></div>
+  const bar = `<div class="bar"><div class="bar-top">${brandMini()}<span class="step-num">${step} из ${n}</span></div>
     <div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${step}"><i style="width:${Math.round(step / n * 100)}%"></i></div></div>`;
   if (step === n) return review(bar);
   const s = F.sections[step - 1];
@@ -745,18 +761,19 @@ function question(q) {
       return `<div class="${cls}" ${data} data-checked="${on}"><button type="button" class="pick" role="${role}" aria-checked="${on}" aria-labelledby="${id}">${box}</button><span id="${id}">${label}</span></div>`;
     }).join("") + "</div>"
       + (!q.other ? "" : F.voice
-        ? `<textarea class="other" rows="1" data-other="${esc(q.id)}" placeholder="${CAN_REC ? "Свой вариант: текст или голос" : "Напишите свой вариант"}" maxlength="1000" aria-label="Свой вариант">${esc(a?.other || "")}</textarea>${micField("o:" + q.id)}`
+        ? `<div class="fld"><textarea class="other" rows="1" data-other="${esc(q.id)}" placeholder="Свой вариант" maxlength="1000" aria-label="Свой вариант">${esc(a?.other || "")}</textarea>${micField("o:" + q.id)}</div>`
         : `<input type="text" data-other="${esc(q.id)}" placeholder="Напишите свой вариант" value="${esc(a?.other || "")}" maxlength="300" aria-label="Свой вариант">`);
   } else if (t === "number") {
     body = `<div class="num-row"><input type="number" inputmode="decimal" data-num="${esc(q.id)}" value="${esc(a ?? "")}" placeholder="${esc(q.placeholder || "")}" aria-label="${esc(q.text)}">${q.unit ? `<span class="num-unit">${esc(q.unit)}</span>` : ""}</div>`;
   } else {
-    body = `<textarea data-text="${esc(q.id)}" maxlength="${F.voice ? 8000 : 2000}" placeholder="${esc(q.placeholder || (t === "photo" ? "Опишите словами — фото можно прислать потом в чат" : ""))}" aria-label="${esc(q.text)}">${esc(a ?? "")}</textarea>`;
-    if (F.voice && CAN_REC) body += micField(q.id);
-    else if (F.voice) body += `<div class="st">Чтобы ответить голосом, откройте эту ссылку в Safari или Chrome. Здесь можно написать текстом.</div>`;   // встроенный браузер мессенджера без микрофона
+    body = `<div class="fld"><textarea data-text="${esc(q.id)}" maxlength="${F.voice ? 8000 : 2000}" placeholder="${esc(q.placeholder || (t === "photo" ? "Опишите словами — фото можно прислать потом в чат" : ""))}" aria-label="${esc(q.text)}">${esc(a ?? "")}</textarea>`;
+    if (F.voice && CAN_REC) body += micField(q.id) + "</div>";
+    else if (F.voice) body += `</div><div class="meta">Чтобы ответить голосом, откройте эту ссылку в Safari или Chrome. Здесь можно написать текстом.</div>`;   // встроенный браузер мессенджера без микрофона
+    else body += "</div>";
   }
-  return `<section class="q" id="q-${esc(q.id)}"><div class="q-head"><h3>${gl(q.text)}</h3>${q.required ? '<span class="req">обязательно</span>' : ""}</div>
-    ${q.multi ? '<p class="subhint">Можно отметить несколько</p>' : ""}
-    ${q.hint ? `<details class="why"><summary>${CHEV}<span>Зачем спрашиваем</span></summary><p>${gl(q.hint)}</p></details>` : ""}${body}<div class="err" id="e-${esc(q.id)}" hidden></div></section>`;
+  const meta = [q.required ? "<b>Обязательный вопрос</b>" : "", q.multi ? "Можно выбрать несколько" : ""].filter(Boolean).join(" · ");
+  return `<section class="q" id="q-${esc(q.id)}"><h3>${gl(q.text)}</h3>
+    ${q.hint ? `<p class="why">${gl(q.hint)}</p>` : ""}${meta ? `<p class="meta">${meta}</p>` : ""}${body}<div class="err" id="e-${esc(q.id)}" hidden></div></section>`;
 }
 
 function review(bar) {
@@ -771,7 +788,7 @@ function review(bar) {
   $("app").innerHTML = bar + `<h2>Проверьте и отправьте</h2><p class="muted">Если нужно поправить ответ, нажмите «Изменить» у раздела или «Назад». После отправки мы сразу возьмём ответы в работу.</p>${blocks}
     ${F.no_consent ? "" : `<label class="agree"><input type="checkbox" id="agree"${agree ? " checked" : ""}><span>Согласен(на) на обработку персональных данных по <a href="/privacy" target="_blank" rel="noopener">Политике</a></span></label>
     <div class="docs muted"><span>Документы откроются в новой вкладке — анкета останется здесь:</span><div class="docs-links"><a href="/privacy" target="_blank" rel="noopener">Политика обработки персональных данных</a><a href="/terms" target="_blank" rel="noopener">Условия использования</a></div></div>`}
-    <div class="err" id="sendErr" hidden></div>`;
+    <div class="err" id="sendErr" hidden></div><p>${RESTART}</p>`;
   scrollTo(0, 0);
 }
 
@@ -779,7 +796,7 @@ function thanks() {
   glHide(false);
   $("nav").hidden = true;
   try { localStorage.removeItem(LS); } catch (e) { /* нечего чистить */ }
-  $("app").innerHTML = `<div class="done">${brandDone()}<div class="done-badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></div><h1>Спасибо!</h1><p class="muted">${esc(F?.finish || "Ответы получены.")}</p></div>`;
+  $("app").innerHTML = `<div class="done">${brandDone()}<div class="done-badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></div><h1>Спасибо!</h1><p class="muted">${esc(F?.finish || "Ответы получены.")}</p>${F?.multi ? '<p><button type="button" class="restart" data-again>Заполнить заново</button></p>' : ""}</div>`;
 }
 
 function missingIn(s) {
@@ -797,6 +814,8 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape" && glOpen) 
 addEventListener("resize", glPlace);
 addEventListener("scroll", glPlace, { passive: true });
 document.addEventListener("click", (e) => {
+  if (e.target.closest?.("[data-again]")) { ownCode(""); useCode(LINK); A = {}; takes = {}; agree = false; return start(); }
+  const rs = e.target.closest?.("[data-restart]"); if (rs && F) return restart(rs);
   const go = e.target.closest?.("[data-go]");
   if (go && F) { step = +go.dataset.go; return draw(); }
   const o = e.target.closest(".opt"); if (!o || !F) return;
@@ -836,12 +855,20 @@ document.addEventListener("change", (e) => {
 $("back").onclick = () => { if (step > 0) { step--; draw(); } };
 $("next").onclick = async () => {
   const n = total();
+  if (shared) {                               // «Начать» по общей ссылке — заводим свою анкету на сервере
+    $("next").disabled = true;
+    try { const c = (await api("open", {})).code; ownCode(c); try { localStorage.removeItem(LS); } catch (e) { /* нечего чистить */ } useCode(c); shared = false; if (answered()) keep(); }
+    catch (err) { $("next").disabled = false; $("openErr").textContent = err.message + ". Попробуйте ещё раз"; $("openErr").hidden = false; return; }
+  }
   if (step > 0 && step < n) {
     const miss = missingIn(F.sections[step - 1]);
     if (miss.length) {
       miss.forEach((q) => { const el = $("e-" + q.id); el.textContent = "Ответьте, пожалуйста, — без этого не настроим"; el.hidden = false; });
       return $("q-" + miss[0].id).scrollIntoView({ behavior: "smooth", block: "center" });
     }
+  }
+  if (step === 0 && answered()) {              // продолжаем с первого раздела, где есть пустой вопрос
+    const i = F.sections.findIndex((s) => !s.questions.every(filled)); step = i < 0 ? n : i + 1; return draw();
   }
   if (step < n) { step++; return draw(); }
   if (!agree && !F.no_consent) { const el = $("sendErr"); el.textContent = "Отметьте согласие на обработку персональных данных — без него отправить нельзя."; el.hidden = false; return; }
