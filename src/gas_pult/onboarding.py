@@ -77,6 +77,7 @@ TEXT_MAX = 2000
 VOICE_TEXT_MAX = 8000       # анкета с голосом: ответ голосом длиннее — пара минут речи больше 2000 знаков
 VOICE_MAX_BYTES = 20 * 1024 * 1024        # одна запись — до 20 МБ (около 10 минут)
 OPEN_MAX = 300              # анкета "multi": анкет с одной общей ссылки — не больше
+CHATS_MAX = 5               # чатов с помощником после отправки — на одну ссылку
 OPEN_PER_HOUR = 30          # и не больше 30 в час с одного IP
 VOICE_PER_HOUR = 40                       # распознаваний на одну ссылку в час — от перебора и случайной петли
 OTHER_MAX = 300
@@ -146,9 +147,9 @@ def page(raw: bytes, form: dict, rec: dict | None = None) -> bytes:
     t = html.escape(f"{form.get('title') or 'Анкета'} — {b['name']}")
     head = (f'<title>{t}</title>\n<meta property="og:title" content="{t}">\n'
             f'<meta property="og:site_name" content="{b["name"]}">\n<link rel="icon" href="{b["icon"]}">')
-    css = (f"<style>:root{{--accent-primary:{b['accent']};--accent-soft:{b['soft']};--on-accent:#FFFFFF}}"
+    css = (f"<style>:root{{--accent-primary:{b['accent']};--main:{b['accent']};--accent-soft:{b['soft']};--on-accent:#FFFFFF}}"
            "@media (prefers-color-scheme: dark){:root{"
-           f"--accent-primary:{b['accent_dark']};--accent-soft:{b['soft_dark']};--on-accent:#111111}}}}"
+           f"--accent-primary:{b['accent_dark']};--main:{b['accent_dark']};--accent-soft:{b['soft_dark']};--on-accent:#111111}}}}"
            ".lg-brand{display:none!important}"
            ".brandbar{display:flex;align-items:center;gap:10px;max-width:680px;margin:0 auto;padding:14px 16px 0;"
            "font-weight:700;font-size:18px;letter-spacing:-.01em}.brandbar svg{flex:none;border-radius:7px}"
@@ -400,6 +401,17 @@ class Links:
             self._save(d)
         return {"code": own}
 
+    def chat_space(self, rec: dict) -> str:
+        """Пространство для чата после отправки — у самой ссылки или у общей; не больше ``CHATS_MAX`` на ссылку."""
+        with self.lock:
+            d = self._load()
+            top = next((r for r in d.values() if r["id"] == (rec.get("parent") or rec["id"])), None)
+            if not top or not top.get("space") or int(top.get("chats") or 0) >= CHATS_MAX:
+                return ""
+            top["chats"] = int(top.get("chats") or 0) + 1
+            self._save(d)
+        return top["space"]
+
     @staticmethod
     def _key(d: dict, code: str) -> str | None:
         """Ключ записи: личный код (хеш) или короткое имя ссылки (``alias``)."""
@@ -441,8 +453,9 @@ class Links:
             self._save(d)
         return rec
 
-    def style(self, rid: str, alias: str | None = None, brand: str | None = None) -> dict:
-        """Владельцу: короткое имя ссылки (``/q/<alias>``; пусто — убрать) и бренд страницы. Имя — уникальное."""
+    def style(self, rid: str, alias: str | None = None, brand: str | None = None, space: str | None = None) -> dict:
+        """Владельцу: короткое имя ссылки (``/q/<alias>``; пусто — убрать) и бренд страницы. Имя — уникальное.
+        ``space`` — после отправки дать человеку чат в этом пространстве (пусто — не давать)."""
         with self.lock:
             d = self._load()
             rec = next((r for r in d.values() if r["id"] == rid), None)
@@ -456,6 +469,8 @@ class Links:
                 if alias and any(r.get("alias") == alias and r is not rec for r in d.values()):
                     raise ValueError(f"имя «{alias}» уже занято")
                 rec["alias"] = alias or None
+            if space is not None:
+                rec["space"] = space or None
             if brand is not None:
                 if brand not in BRANDS:
                     raise ValueError(f"бренд — один из {', '.join(BRANDS)}")
