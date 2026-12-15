@@ -22,9 +22,9 @@ export function paint() {
   if (!DRAFT) return;
   DRAFT.mcpOff ??= lastOff();                          // интеграции, выключенные для нового чата (по умолчанию — как в прошлый раз)
   if (!okProfile(DRAFT.profile)) DRAFT.profile = "";    // прежний выбор больше недоступен — по умолчанию проекта
-  const p = projOf(DRAFT.proj), prof = DRAFT.profile || p?.profile || "claude", claude = !agents().some((a) => a.id === prof) && prof === "claude";
+  const p = projOf(DRAFT.proj), prof = DRAFT.profile || (!DRAFT.place && p?.profile) || "claude", claude = !agents().some((a) => a.id === prof) && prof === "claude";
   $("title").textContent = "Новый чат"; $("title").classList.remove("sw");
-  setSub(`<span>${esc([p?.name, profTitle(prof)].filter(Boolean).join(" · "))}</span>`);
+  setSub(`<span>${esc([!DRAFT.place && p?.name, profTitle(prof)].filter(Boolean).join(" · "))}</span>`);
   if ($("draftNote")) $("draftNote").textContent = "Напишите, что нужно, — чат начнётся с первого сообщения. Настройки — в поле ввода, их можно не трогать.";
   const eff = EFFORT.find(([v]) => v === (DRAFT.effort || "")) || EFFORT[0];
   const autoEff = !DRAFT.effort || DRAFT.effort === "auto";
@@ -34,7 +34,7 @@ export function paint() {
     : (DRAFT.auto ? T("ex.auto.short") + " · " : "") + (claude ? (DRAFT.model || profTitle(prof))
       : [profTitle(prof), DRAFT.mname || DRAFT.model].filter(Boolean).join(" · "))
       + (claude ? " · усилия: " + eff[1].toLowerCase() : "");
-  $("draftBar").innerHTML = (p ? chip("data-dfold", "folder", p.name, "Проект: куда положить чат") : "")
+  $("draftBar").innerHTML = (p ? chip("data-dfold", "folder", DRAFT.place ? "Проект: подберу" : p.name, DRAFT.place ? "Проект и чат предложу по тексту — отправите вы" : "Проект: куда положить чат") : "")
     + (DRAFT.route ? `<button class="dchip${DRAFT.model ? " on" : ""}" type="button" data-droute aria-pressed="${!!DRAFT.model}" title="${esc("Почему: " + DRAFT.route.why)}">${ic(DRAFT.model ? "check" : "spark")}<span>${esc((DRAFT.model ? "" : "Подходит: ") + DRAFT.route.label)}</span></button>` : "")
     + chip("data-dmodel", mIcon, mText, claude && !dev() ? "Авто, быстро, обычно или глубоко; «Точнее…» — модель и усилие" : "Модель и усилие — один выбор", !!(DRAFT.model || DRAFT.effort || DRAFT.auto))
     + (MCP?.length ? chip("data-dmcp", "puzzle", "Подключения: " + onCount(DRAFT.mcpOff) + (DRAFT.mcpOff.length ? " из " + okCount() : ""),
@@ -66,7 +66,7 @@ $("draftBar").onclick = (e) => {
     const on = !DRAFT.model; Object.assign(DRAFT, on ? { profile: DRAFT.route.profile, model: DRAFT.route.model } : { profile: "", model: "" });
     return back();
   }
-  if (f) return popMenu(f, [...(projData?.projects || []).filter((p) => !p.archived).map((p) => ({ label: p.name, icon: "folder", on: p.id === DRAFT.proj, run: () => { DRAFT.proj = p.id; back(); } })),
+  if (f) return popMenu(f, [...(meta?.role === "owner" ? [{ label: "Подобрать по смыслу", icon: "spark", on: !!DRAFT.place, run: () => { DRAFT.place = true; back(); } }, { sep: true }] : []), ...(projData?.projects || []).filter((p) => !p.archived).map((p) => ({ label: p.name, icon: "folder", on: !DRAFT.place && p.id === DRAFT.proj, run: () => { DRAFT.proj = p.id; DRAFT.place = false; back(); } })),
     { sep: true }, { label: "Новая папка…", icon: "plus", run: () => newFolder() }]);
   if (m) return part("picker").then((x) => x.open());                 // модель и усилие — одно окно (js/picker.js)
   if (mc) return mcpMenu(mc);
@@ -94,10 +94,44 @@ export async function waitForDraftWindow(id, stillEditing, refreshList, isListed
   throw new Error("Чат создан, но окно ещё не готово. Нажмите «Отправить» ещё раз, чтобы продолжить в нём.");
 }
 
+// «Одно окно», шаг 1 (владелец 15.12): проект не выбран — пульт предлагает до трёх мест, отправляет человек.
+// Закрыли карточку — текст остаётся в поле. Сбой подсказки — недавние проекты, поручение не теряется.
+const whereOn = (dr, text) => !!dr && !!dr.place && !dr.opened && !!text && meta?.role === "owner";
+const exeText = (r) => (r ? [profTitle(r.profile), r.name, r.effort && "усилия: " + (EFFORT.find(([v]) => v === r.effort)?.[1] || "").toLowerCase()].filter(Boolean).join(" · ") : "исполнитель и модель — по умолчанию проекта");
+async function where(dr, text) {
+  dr.opening = true; $("send").disabled = true; toast("Подбираю проект и чат…", 2500);
+  let d;
+  try { d = await api("/api/place", { text }); }
+  catch (e) { d = { options: [], new: "", by: "recent", route: null }; }
+  finally { dr.opening = false; $("send").disabled = false; }
+  if (DRAFT !== dr || $("input").value.trim() !== text) return;      // ушли или дописали — не мешаем
+  const fresh = (pid) => { Object.assign(dr, { proj: pid, place: false }, pid && d.route && !dr.model && !dr.profile ? { profile: d.route.profile, model: d.route.model, effort: dr.effort || d.route.effort } : {}); paint(); send(); };
+  const live = async (w) => {
+    const keep = files;
+    await openSession(w);
+    if (current !== w) return toast("Чат не открылся — текст остался в «Новом чате»", 5000);
+    $("input").value = text; files = keep; renderFiles(); grow(); await sendText();
+  };
+  const items = [];
+  for (const o of d.options) {
+    if (o.w && sessions.some((s) => s.id === o.w)) items.push({ label: o.name + " → " + o.title, sub: "Продолжить этот чат", icon: "chat", run: () => live(o.w) });
+    else items.push({ label: o.name + " → новый чат", sub: exeText(d.route), icon: "folder", run: () => fresh(o.project) });
+  }
+  const other = () => sheet("Выберите проект", (projData?.projects || []).filter((p) => !p.archived).map((p) => ({ label: p.name, icon: "folder", run: () => fresh(p.id) })));
+  if (d.new) items.push({ label: "Создать проект «" + d.new + "»", sub: "Подходящего проекта нет", icon: "plus", run: async () => {
+    try { const n = await api("/api/project/new", { name: d.new, folder: "", instructions: "", model: "" }); projData = await api("/api/projects").catch(() => projData); if (DRAFT === dr) fresh(n.id); }
+    catch (e) { toast("Проект не создан: " + e.message, 5000); }                 // текст остался в поле
+  } });
+  items.push({ sep: true }, { label: "Другой проект…", icon: "folder", run: other }, { label: "Без проекта", sub: "Личное или разовое дело", icon: "chat", run: () => fresh("") });
+  helpSheet("sheet.where");
+  sheet(d.by === "model" ? "Куда отправить?" : "Куда отправить? Недавние проекты", items, "Отмена");
+}
+
 export async function send() {
   const text = $("input").value.trim();
   if (!text && !files.length) return toast("Напишите первое сообщение");
   if (DRAFT?.opening) return;
+  if (whereOn(DRAFT, text)) return where(DRAFT, text);
   const dr = DRAFT;
   dr.opening = true;
   const p = projOf(dr.proj), keep = files;
