@@ -42,7 +42,7 @@ from gas_pult import (
     brand,
     brief,
     chainfuse,  # noqa: F401 — bot.chainfuse: монитор в botparts/monitor.py, имя живо
-    chatlog,
+    chatlog,  # noqa: F401 — bot.chatlog: общие хранилища в core.py, имя живо
     chatmcp,
     codex_approve,
     country,  # noqa: F401 — bot.country: в botparts/windows.py и botparts/screens.py, имя живо
@@ -50,11 +50,11 @@ from gas_pult import (
     deliveries,
     digest,
     drive_inbox,
-    emailcode,
+    emailcode,  # noqa: F401 — bot.emailcode: общие хранилища в core.py, имя живо
     fallback,
     features,  # noqa: F401 — bot.features: монитор в botparts/monitor.py, имя живо
     focus,
-    funnel,
+    funnel,  # noqa: F401 — bot.funnel: общие хранилища в core.py, имя живо
     harness,
     humanize,  # noqa: F401 — bot.humanize: в botparts/windows.py, имя живо
     injection_guard,  # noqa: F401 — bot.injection_guard: Telegram в botparts/telegram.py, имя живо
@@ -65,7 +65,7 @@ from gas_pult import (
     modules,
     notifylevel,
     notifyroute,  # noqa: F401 — bot.notifyroute: Telegram в botparts/telegram.py, имя живо
-    offers,
+    offers,  # noqa: F401 — bot.offers: общие хранилища в core.py, имя живо
     people,  # noqa: F401 — bot.people: в botparts/windows.py, имя живо
     projects,
     providers,  # noqa: F401 — bot.providers: выбор голоса в botparts/voice.py, имя живо
@@ -74,7 +74,7 @@ from gas_pult import (
     secrets_guard,  # noqa: F401 — bot.secrets_guard: в botparts/windows.py, имя живо
     selftest,  # noqa: F401 — bot.selftest: монитор в botparts/monitor.py, имя живо
     session_ops,
-    setup,
+    setup,  # noqa: F401 — bot.setup: общие хранилища в core.py, имя живо
     space_budget,  # noqa: F401 — bot.space_budget: в botparts/screens.py, имя живо
     spaceinbox,
     spaces,  # noqa: F401 — bot.spaces: Telegram в botparts/telegram.py, имя живо
@@ -123,13 +123,14 @@ from gas_pult.botparts.windows import (  # noqa: F401 — bot.<имя>: окна
 )
 from gas_pult.commands import DANGER, SPACE_RUN, TAIL, Commands, Journal, fail_key, in_space, triage_text  # noqa: F401 — окна и экраны в botparts/; bot.<имя> живы
 from gas_pult.config import Config
+from gas_pult.core import Core
 from gas_pult.humanize import BUSY, DIALOG  # noqa: F401 — признаки экрана в humanize.py; bot.BUSY, bot.DIALOG живы
 from gas_pult.people import TITLES, People, allowed, has_telegram, is_guest  # noqa: F401 — окна и экраны в botparts/; bot.<имя> живы
 from gas_pult.telegram import Api, TelegramError, kb
 from gas_pult.tmux import Tmux, prompt_draft  # noqa: F401 — bot.prompt_draft: в botparts/windows.py, имя живо
 from gas_pult.tmux import is_ours as tmux_is_ours  # noqa: F401 — bot.tmux_is_ours: в botparts/windows.py, имя живо
 from gas_pult.voice import catalog
-from gas_pult.webauth import Auth, TgConfirm, TgLogins
+from gas_pult.webauth import Auth, TgConfirm, TgLogins  # noqa: F401 — bot.TgLogins: имя живо
 
 
 def tester_start(u: dict, ppl) -> bool:
@@ -151,14 +152,14 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
     @cached_property
     def focus(self) -> focus.Focus:
         """Фокус-ссылки — один экземпляр на бот (как People); бот и панель пишут focus.json под store.locked."""
-        return focus.Focus(self.cfg.data / "focus.json")
+        return self.core.focus if hasattr(self, "core") else focus.Focus(self.cfg.data / "focus.json")
 
     def _on_sid_change(self, w: dict, old: str, new: str):
         """Запасной поставщик создал чистую копию журнала: фиксируем цепочку в projects.json (единый chat_id,
         перенос названия и закреплений, старый скрыт), переносим chat-mcp.json и заменяем sid в фокус-ссылках."""
         if not new or old == new:
             return
-        st = projects.Store(self.cfg.data / projects.FILE, self.home)
+        st = self.core.projects if hasattr(self, "core") else projects.Store(self.cfg.data / projects.FILE, self.home)
         pid = st.of_path(st.read(), w.get("path") or "") or ""
         if old:
             st.supersede(old, new, pid)
@@ -167,13 +168,16 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
                 chatmcp.put(mcp_file, new, off)
         self.focus.adopt_copy(old, new, str(w.get("focus") or "").split())
 
-    def __init__(self, cfg: Config):
+    def __init__(self, cfg: Config, *, core: Core | None = None):
+        if core is not None and core.cfg.data != cfg.data:
+            raise ValueError("core.cfg.data не совпадает с cfg.data")
+        self.core = Core(cfg) if core is None else core
         self.cfg = cfg
         self.api = Api(cfg.token)
-        self.tmux = Tmux(cfg.session)
+        self.tmux = self.core.tmux
         self.cmds = Commands(cfg.host, cfg.data / "cmds.json", cfg.sudo_allow, cfg.foreign, on_done=self.after_run,
                              on_start=self.before_run)
-        self.journal = Journal(cfg.data / "commands-log.json")         # вкладка «Команды» панели
+        self.journal = self.core.journal                    # вкладка «Команды» панели
         self.task = re.compile(rf"^(?:/task\s+)?({cfg.task_pattern})$", re.I)
         self.state_file = cfg.data / "state.json"
         self.locks = cfg.data / "locks"                     # замки окон — общие для бота и панели
@@ -181,10 +185,10 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         self.answers: dict[int, tuple[str, str]] = {}     # n → (окно, текст) для 🔊; последние 100
         self.counter = 0
         self.waiting: dict[int, str] = {}                 # чат → чего ждём следующим сообщением
-        self.home = os.path.expanduser("~")
-        self.people = People(cfg.data / "people.json", cfg.owners)
-        self.logins = TgLogins(cfg.data / "tg_logins.json")
-        self.mail = emailcode.Service(cfg.email, self.people, cfg.data / "email_codes.json")   # письма-оповещения
+        self.home = self.core.home
+        self.people = self.core.people
+        self.logins = self.core.logins
+        self.mail = self.core.email                       # письма-оповещения
         self.requests: dict[int, dict] = {}                # кто просит доступ: Telegram ID → имя, @username
         self.help_calls: dict[int, float] = {}             # тестировщик → когда звал на помощь (/help)
         self.hint_wait: dict[str, dict] = {}               # окно → ответ, к которому ждём подсказку Claude (90 с)
@@ -194,7 +198,7 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         self.alerts = brief.Alerts(cfg.data / "brief_alerts.json")      # срочное вне утра: что уже присылали
         self.urgent_at = 0.0
         self.schedule = modules.Schedule(cfg.data / "modules.json")   # расписание пространств из модулей
-        self.offer_tg = offers.TgDemos(cfg.data / "offer_tg.json")     # демо предложений: токены от панели
+        self.offer_tg = self.core.offer_tg                             # демо предложений: токены от панели
         self.demo_seen: dict[int, list[float]] = {}                    # кто запускал демо — только в памяти, час
         self.reviews = review_inbox.Collector(cfg.data / "inbox")      # «#ревью» владельца — файлом для разбора
         # поставщик модели не отвечает — окно само уходит на запасной (fallback.py), владельцам — одна строка
@@ -204,18 +208,19 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
                                           countries=self.window_countries, on_rate=self.limit_wait,
                                           on_sid_change=self._on_sid_change)
         # вход в Claude Code из пульта (setup.py); config_dir/env — когда у каждого человека будет своя папка Claude
-        self.login = setup.Login(cfg.session, cfg.claude, home=self.home)
+        self.login = self.core.login
         self.meter = usage.Meter()                         # расход сессий по журналам (usage.py)
         self.sends = activity.Sends()                      # что и когда отправили в окно — фазы до хода (activity.py)
         self.deliv = deliveries.Log(cfg.data / "sends.jsonl")   # журнал доставок без текста (deliveries.py)
-        self.events = chatlog.Log(cfg.data / "chat-events.jsonl")  # путь сообщения по id (GAS-31)
-        self.funnel = funnel.Funnel(cfg.data, cfg.events_keep_days)   # события продукта для воронки (funnel.py)
+        self.events = self.core.events                     # путь сообщения по id (GAS-31)
+        self.funnel = self.core.funnel                     # события продукта для воронки (funnel.py)
         self.drafts: dict[str, tuple[str, float]] = {}     # сторож черновиков: окно → (отпечаток, с какого времени)
         self.acts = activity.Journal()                     # разбор хвоста журнала для строки статуса (кэш)
         self.changes = ago.Screens()                       # когда менялся экран окна — «изменена N назад» (ago.py)
         self.following: dict[tuple, tuple] = {}            # (чат, окно) → (метка, id служебного сообщения статуса)
         self.routes = tgroutes.Routes(cfg.data / "tg_routes.json")   # сообщение бота → окно: reply идёт туда
-        self.tasks = tasks.Tasks(cfg.data / "tasks.json")           # задачи владельца (#203): /tasks
+        self.tasks = self.core.tasks                                 # задачи владельца (#203): /tasks
+        self.focus = self.core.focus                                 # фокус-ссылки: единый экземпляр с панелью
         self.meetings = meetings.Store(cfg.data / "meetings.json")   # протоколы встреч (GAS-36)
         self.mt_wait: dict[int, dict] = {}                           # кусок ждёт «продолжение / новая встреча»
         self.cost_at = 0.0                                 # когда монитор последний раз сверял лимиты
