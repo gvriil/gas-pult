@@ -2,13 +2,15 @@
 без флага у анкеты — метода нет; после отправки — нет; лимит записей в час; ответ голосом длиннее 2000 знаков."""
 
 import json
+import queue
 import urllib.request
 from pathlib import Path
 
 import pytest
+from test_asr_stream import Client
 from test_people_login import server  # noqa: F401
 
-from gas_pult import onboarding
+from gas_pult import asr, onboarding
 
 FORM = {"id": "v", "title": "Голос", "intro": "вступление", "finish": "спасибо", "voice": True, "sections": [
     {"id": "a", "title": "Раздел", "questions": [{"id": "q1", "text": "Что поручить?", "type": "text",
@@ -76,3 +78,127 @@ def test_http_stt_only_for_voice_forms_and_before_submit(server, monkeypatch):  
     assert post(base, f"/api/q/{code}/stt", b"OPUS", "text/plain")[0] == 400
     panel.forms_links.submit(code, {"q1": "готово"})
     assert post(base, f"/api/q/{code}/stt", b"OPUS")[0] == 404                # после отправки — нет
+
+
+def test_voice_meter_pure_and_cleanup():
+    """Живая диаграмма громкости (AnalyserNode), тишина > 3 с («Вас не слышно»), reduced-motion и закрытие аудио."""
+    import shutil
+    import subprocess
+
+    q_html = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/q.html").read_text(encoding="utf-8")
+    for token in ("createAnalyser", "getByteTimeDomainData", "Вас не слышно", "prefers-reduced-motion",
+                  "r.ac.close()", "t.stop()", "lastBlob"):
+        assert token in q_html, token
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("нет node")
+    block = q_html[q_html.index("// meter:start"):q_html.index("// meter:end")]
+    script = block + """
+    const silent = new Uint8Array(128).fill(128);
+    const loud = new Uint8Array(128).fill(128); loud[10] = 192;
+    const quiet = new Uint8Array(128).fill(128); quiet[5] = 129;
+    console.log(JSON.stringify({
+      silent: audioLevel(silent),
+      loud: audioLevel(loud),
+      quietBelowThreshold: audioLevel(quiet) < SILENCE_LEVEL,
+      silentBefore3s: isSilent(2999, 0),
+      silentAt3s: isSilent(3000, 0),
+    }));
+    """
+    out = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True, timeout=20).stdout
+    res = json.loads(out)
+    assert res["silent"] == 0
+    assert res["loud"] == 1
+    assert res["quietBelowThreshold"] is True
+    assert res["silentBefore3s"] is False
+    assert res["silentAt3s"] is True
+
+
+def test_hint_when_browser_has_no_recorder():
+    """Встроенный браузер мессенджера без записи: вместо кнопки — подсказка, а не пустое место."""
+    page = (Path(onboarding.__file__).parent / "web" / "q.html").read_text(encoding="utf-8")
+    assert "else if (F.voice) body +=" in page and "откройте эту ссылку в Safari или Chrome" in page
+
+
+class FakeStream:
+    """Служба распознавания: частичный текст растёт, по «end» — итог."""
+
+    def __init__(self):
+        self.q = queue.Queue()
+
+    def audio(self, pcm):
+        self.q.put({"partial": "напомни"})
+
+    def end(self):
+        self.q.put({"final": "напомни завтра"})
+
+    def events(self, timeout=None):
+        while True:
+            ev = self.q.get(timeout=5)
+            yield ev
+            if "final" in ev:
+                return
+
+    def close(self):
+        pass
+
+
+def test_live_text_while_speaking(server, monkeypatch):  # noqa: F811
+    panel, base = server
+    port = int(base.rsplit(":", 1)[1])
+    (panel.cfg.data / "forms").mkdir(exist_ok=True)
+    (panel.cfg.data / "forms" / "v.json").write_text(json.dumps(FORM, ensure_ascii=False))
+    plain = json.dumps({**FORM, "id": "n", "voice": False}, ensure_ascii=False)
+    (panel.cfg.data / "forms" / "n.json").write_text(plain)
+    monkeypatch.setattr(panel.pult, "api", lambda m, **kw: None, raising=False)
+    monkeypatch.setattr(panel, "stt_stream", lambda rate: FakeStream())
+    code = panel.forms_links.new("v", "ТЕСТ Клиент")["code"]
+    path = f"/api/q/{code}/live"
+    c = Client(port, origin=base, path=path)                      # без входа: только код ссылки
+    assert c.status.startswith("HTTP/1.1 101") and c.recv() == {"ready": True}
+    c.send(audio=b"\0" * 3200)
+    assert c.recv() == {"partial": "напомни"}                    # до «Остановить»
+    c.send({"end": True})
+    assert c.recv() == {"final": "напомни завтра"}
+    c.close()
+    assert not panel.forms_links.get(code).get("draft")           # сервер сам в анкету ничего не пишет
+    assert " 403" in Client(port, origin="https://evil.example", path=path).status
+    other = panel.forms_links.new("n", "ТЕСТ Клиент")["code"]
+    assert " 404" in Client(port, origin=base, path=f"/api/q/{other}/live").status      # анкета без голоса
+    assert " 404" in Client(port, origin=base, path="/api/q/" + "x" * 24 + "/live").status
+
+    def off(rate):
+        raise asr.Unavailable("служба не запущена")
+    monkeypatch.setattr(panel, "stt_stream", off)
+    c = Client(port, origin=base, path=path)
+    assert c.recv()["code"] == "asr_off"                         # страница распознает запись целиком
+    c.close()
+    panel.forms_links.submit(code, {"q1": "готово"})
+    assert " 404" in Client(port, origin=base, path=path).status
+
+
+def test_form_without_consent_box_records_no_consent(server, monkeypatch):  # noqa: F811
+    """``"consent": false`` — без галочки; согласия не было, и в журнал согласий оно не попадает. Иначе — 409."""
+    panel, base = server
+    (panel.cfg.data / "forms").mkdir(exist_ok=True)
+    for fid, extra in (("v", {"consent": False}), ("n", {})):
+        raw = json.dumps({**FORM, "id": fid, **extra}, ensure_ascii=False)
+        (panel.cfg.data / "forms" / f"{fid}.json").write_text(raw)
+    monkeypatch.setattr(panel.pult, "api", lambda m, **kw: None, raising=False)
+    free = panel.forms_links.new("v", "ТЕСТ Клиент")
+    usual = panel.forms_links.new("n", "ТЕСТ Клиент")["code"]
+    body = json.dumps({"answers": {"q1": "ответ"}}).encode()
+    js = "application/json"
+    assert post(base, f"/api/q/{usual}/submit", body, js)[0] == 409
+    assert post(base, f"/api/q/{free['code']}/submit", body, js)[0] == 200
+    assert not any(free["id"] in f.read_text(errors="ignore") for f in panel.cfg.data.glob("consents*.json"))
+    assert onboarding.public({**FORM, "consent": False})["no_consent"] and "no_consent" not in onboarding.public(FORM)
+
+
+def test_other_option_by_voice_is_longer():
+    f = {"id": "c", "title": "x", "sections": [{"id": "a", "title": "y", "questions": [
+        {"id": "q", "text": "?", "options": ["да"], "other": True}]}]}
+    long = {"q": {"pick": [], "other": "слово " * 120}}
+    assert len(onboarding.clean(f, long)["q"]["other"]) <= 300
+    assert len(onboarding.clean({**f, "voice": True}, long)["q"]["other"]) > 600

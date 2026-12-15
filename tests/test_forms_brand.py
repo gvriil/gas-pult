@@ -61,3 +61,37 @@ def test_http_alias_brand_page(server, monkeypatch):  # noqa: F811
     assert st == 200 and d["form"]["title"] == FORM["title"] and not d["sent"]
     assert call(base, "/api/q/med/save", {"answers": {"q2": {"pick": ["офис"]}}})[0] == 200
     assert call(base, "/api/q/zz")[0] == 404
+
+
+def test_lagoda_brand_tokens_csp_and_fonts(server):  # noqa: F811
+    """Анкета по умолчанию — фирменный стиль «Лагоды»: токены без синего, шрифт Golos по строгой CSP, знаки <img>."""
+    import colorsys
+    import re
+    from pathlib import Path
+
+    panel, base = server
+    (panel.cfg.data / "forms").mkdir(exist_ok=True)
+    (panel.cfg.data / "forms" / "t.json").write_text(json.dumps(FORM, ensure_ascii=False))
+    code = panel.forms_links.new("t", "ТЕСТ Лагода")["code"]
+    with urllib.request.urlopen(base + f"/q/{code}") as resp:
+        csp = resp.headers["Content-Security-Policy"]
+        body = resp.read().decode("utf-8")
+        assert resp.status == 200
+        assert csp.startswith("default-src 'none';")
+        assert "font-src 'self';" in csp and "font-src 'self' data:" not in csp
+        assert "script-src 'sha256-" in csp and "'unsafe-inline'" not in csp.split("script-src")[1].split(";")[0]
+    assert "/fonts/golos-cyr.woff2" in body and "/fonts/golos-lat.woff2" in body
+    assert 'lagoda-mark-compact' in body and 'lagoda-nameplate' in body and 'lagoda-mark' in body
+    assert "-dark.svg" in body and "<picture>" in body
+    assert "#2f5bd3" not in body.lower() and "#8fb0ff" not in body.lower()
+
+    q_html = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/q.html").read_text(encoding="utf-8")
+    style = q_html[q_html.index("<style>"):q_html.index("</style>")]
+    for h in re.findall(r"#[0-9A-Fa-f]{6}", style):
+        hue, lt, sat = colorsys.rgb_to_hls(*(int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)))
+        assert not (190 <= hue * 360 <= 260 and sat > .35 and .15 < lt < .9), f"синий цвет в q.html: {h}"
+
+    for font_path in ("/fonts/golos-cyr.woff2", "/fonts/golos-lat.woff2"):
+        with urllib.request.urlopen(base + font_path) as r:
+            data = r.read()
+            assert r.status == 200 and r.headers["Content-Type"] == "font/woff2" and data[:4] == b"wOF2"

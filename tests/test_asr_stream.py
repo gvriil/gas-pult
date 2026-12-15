@@ -247,13 +247,13 @@ def panel_srv():
 class Client:
     """Клиент WebSocket для проверок: рукопожатие, кадры с маской, чтение ответов."""
 
-    def __init__(self, port, cookie="", origin=None, headers=None):
+    def __init__(self, port, cookie="", origin=None, headers=None, path="/api/stt/stream"):
         self.s = socket.create_connection(("127.0.0.1", port), timeout=5)
         key = base64.b64encode(os.urandom(16)).decode()
         h = {"Host": f"127.0.0.1:{port}", "Upgrade": "websocket", "Connection": "Upgrade",
              "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": key,
              **({"Origin": origin} if origin else {}), **({"Cookie": cookie} if cookie else {}), **(headers or {})}
-        req = "GET /api/stt/stream HTTP/1.1\r\n" + "".join(f"{k}: {v}\r\n" for k, v in h.items()) + "\r\n"
+        req = f"GET {path} HTTP/1.1\r\n" + "".join(f"{k}: {v}\r\n" for k, v in h.items()) + "\r\n"
         self.s.sendall(req.encode())
         self.r = self.s.makefile("rb")
         self.status = self.r.readline().decode()
