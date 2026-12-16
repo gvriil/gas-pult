@@ -200,11 +200,12 @@ class VoicePart:
         d.mkdir(parents=True, exist_ok=True, mode=0o700)
         return d
 
-    def _job_save(self, jid: str):
+    def _job_save(self, jid: str, job: dict | None = None):
         """Задание (состояние и текст) — в ``voice-transcripts/<jid>.json`` (0600). Диск не пишется — не роняем
-        распознавание: текст всё равно отдадим из памяти."""
+        распознавание: текст всё равно отдадим из памяти. ``job`` — записать раньше, чем панель увидит «готово»."""
         try:
-            write_private(self._jobs_dir() / f"{jid}.json", json.dumps(self.stt_jobs[jid], ensure_ascii=False))
+            write_private(self._jobs_dir() / f"{jid}.json",
+                          json.dumps(self.stt_jobs[jid] if job is None else job, ensure_ascii=False))
         except OSError as e:
             print(f"расшифровка {jid}: {e}", file=sys.stderr, flush=True)
 
@@ -348,8 +349,8 @@ class VoicePart:
             self.events.event("stt_done", "stt:" + jid, secs=round(time.time() - job["at"], 1), len=len(text),
                               fallback=bool(fb))
             done = {**job, "state": "done", "text": text, "fallback": fb}
+            self._job_save(jid, done)                     # сначала на диск — потом панель увидит «готово»
             self.stt_jobs[jid] = done
-            self._job_save(jid)                           # сначала на диск — потом панель увидит «готово»
         except Exception as e:                            # запись остаётся: «Повторить» возьмёт её с сервера
             job.update(state="fail", error=str(e) or type(e).__name__, kept=f.exists())
             self.events.event("stt_fail", "stt:" + jid, secs=round(time.time() - job["at"], 1), err=type(e).__name__)

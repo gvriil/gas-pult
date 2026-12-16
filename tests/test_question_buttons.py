@@ -134,6 +134,9 @@ class Wins:
     def windows(self):
         return list(self.w.values())
 
+    def screen(self, wid, n=40):
+        return (CC / "question.txt").read_text(encoding="utf-8").splitlines()
+
     @contextlib.contextmanager
     def scope(self, slug):
         yield

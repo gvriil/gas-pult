@@ -154,8 +154,8 @@ class SessionsPart:
                         "context": pi["context"] if pi else 100 - snap["used"] if snap and snap["used"] is not None
                         else int(ctx.group(1)) if ctx else None,
                         # на чём работает сессия: снимок строки статуса, «🤖 …» на экране, иначе — модель из журнала
-                        "model": pi["model"] if pi else (snap or {}).get("model") or (
-                            mdl.group(1).strip() if mdl else self.model_of(w["path"], rev, home, sid, harness.of(w))),
+                        "model": pi["model"] if pi else self.shown_model(
+                            w, st, snap, mdl.group(1).strip() if mdl else "", rev, home, sid),
                         "harness": harness.of(w).name if harness.is_agent(w) else "",     # какой агент (добавлено)
                         "usage": pi["usage"] if pi else None,     # окно Pi: ↑↓ токены, $, контекст (добавлено)
                         # уровень усилий: выбранный в пульте (и «авто») важнее того, что Claude Code показал в строке
@@ -214,6 +214,7 @@ class SessionsPart:
             return ""
         if w.get("live"):                               # id взят у самого процесса Claude — догадки не нужны
             if w.get("tag") != sid and not w.get("space"):
+                self.adopt_copy(w, str(w.get("tag") or ""), sid, home)
                 self.tmux.set_sid(w["id"], sid)         # метка — вслед за процессом: переживёт его завершение
             return sid
         real = os.path.realpath(w["path"])
@@ -223,9 +224,43 @@ class SessionsPart:
             return sid                                  # рядом старое окно без метки — его журнал не забираем
         taken = {x.get("sid") for x in wins if x["id"] != w["id"] and transcripts.valid_sid(x.get("sid"))}
         if nxt := transcripts.follow(w["path"], home, sid, taken):   # журнал любого другого окна — не наш
+            self.adopt_copy(w, sid, nxt, home)
             self.tmux.set_sid(w["id"], nxt)
             w["sid"] = sid = nxt
         return sid
+
+    def chat_moved(self, path: str, old: str, new: str, rids=()):
+        """Чат продолжился в другом журнале (``old`` → ``new``): номер чата, название, закрепления, выключенные
+        интеграции и фокус-ссылки — те же. Прежний журнал остаётся на диске."""
+        self.projects.supersede(old, new, self.projects.of_path(self.project_data(), path) or "")
+        self._proj = (0.0, {})
+        if (off := chatmcp.get(self.CHAT_MCP, old)) and not chatmcp.get(self.CHAT_MCP, new):
+            chatmcp.put(self.CHAT_MCP, new, off)
+        self.focus.adopt_copy(old, new, rids)
+
+    def adopt_copy(self, w: dict, old: str, new: str, home=None) -> bool:
+        """Claude Code сам сделал копию разговора для другого аккаунта («Copy to … and continue») — это тот же чат.
+        Раньше он терял номер, название и ссылку: человек видел старый чат и снова получал вопрос про аккаунт (16.12).
+        Ветка (``/branch``) и новый разговор (``/clear``) — другие чаты, их не связываем."""
+        try:
+            if not transcripts.valid_sid(old) or not transcripts.account_copy(w["path"], old, new, home):
+                return False
+            self.chat_moved(w["path"], old, new, str(w.get("focus") or "").split())
+        except (OSError, ValueError, LookupError, sqlite3.Error) as e:
+            print("копия разговора:", e, file=sys.stderr, flush=True)
+            return False
+        return True
+
+    def shown_model(self, w: dict, st: dict, snap: dict | None, on_screen: str, rev: str, home, sid: str) -> str:
+        """Модель окна для человека. Строка статуса и журнал помнят и прежнего поставщика этого разговора: окно стояло
+        на подписке Claude, а подпись была «Kimi» (16.12). Чужую для нынешнего поставщика модель не показываем —
+        вместо неё та, с которой окно запущено; неизвестна — пусто (панель покажет имя поставщика)."""
+        h, profile, snap = harness.of(w), w.get("profile") or "claude", snap or {}
+        seen = snap.get("model") or on_screen or self.model_of(w["path"], rev, home, sid, h)
+        name = (snap.get("model_id") or seen) if snap.get("model") else seen
+        if h.name != harness.DEFAULT or w.get("sleep") or models.fits(profile, name):
+            return seen
+        return transcripts.model_title(str(w.get("asked") or models.main_model(profile, st)))
 
     def model_of(self, path: str, rev: str, home=None, sid: str = "", h: harness.Harness | None = None) -> str:
         """Модель последнего ответа из журнала — когда строка статуса её не показывает; кэш по ревизии журнала.
@@ -579,7 +614,11 @@ class SessionsPart:
                     sel = next((i for i in reversed(range(len(lines))) if re.match(rf"^\s*{mark}\s*\d+\.\s", lines[i])),
                                None)
                 else:
-                    tgt = next((i for i, x in enumerate(lines) if target and target in x), None)
+                    # точный текст пункта — снизу: меню внизу экрана, а слово («Continue») бывает и в переписке выше
+                    tgt = next((i for i in reversed(range(len(lines)))
+                                if target and lines[i].replace("❯", "").strip() == target), None)
+                    if tgt is None:
+                        tgt = next((i for i, x in enumerate(lines) if target and target in x), None)
                     if tgt is None and target:                # узкое окно перенесло пункт на две строки
                         tgt = next((i for i, x in enumerate(lines) if len(c := x.replace("❯", "").strip()) >= 6
                                     and target.startswith(c)), None)
@@ -697,12 +736,7 @@ class SessionsPart:
         new_sid = transcripts.gateway_copy(path, sid, home)
         if not new_sid or new_sid == sid:
             return sid
-        pid = self.projects.of_path(self.project_data(), path) or ""
-        self.projects.supersede(sid, new_sid, pid)
-        self._proj = (0.0, {})
-        if (off := chatmcp.get(self.CHAT_MCP, sid)) and not chatmcp.get(self.CHAT_MCP, new_sid):
-            chatmcp.put(self.CHAT_MCP, new_sid, off)
-        self.focus.adopt_copy(sid, new_sid, focus_rids)
+        self.chat_moved(path, sid, new_sid, focus_rids)
         return new_sid
 
     def _open_in(self, path: str, profile: str = "", person: int | None = None, uid=None, resume: str = "",

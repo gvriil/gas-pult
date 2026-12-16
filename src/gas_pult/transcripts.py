@@ -5,7 +5,10 @@
 
 from __future__ import annotations
 
+import contextlib
+import itertools
 import json
+import mmap
 import os
 import re
 import shlex
@@ -293,6 +296,45 @@ def follow(path: str, home: Path | None, sid: str, taken: set[str]) -> str:
              if f.stem != sid and f.stem not in taken and valid_sid(f.stem) and f.stat().st_mtime > mine
              and not is_batch(f)]
     return max(newer, key=lambda p: p.stat().st_mtime).stem if newer else ""
+
+
+def owner(f: Path, first: bool = False) -> str:
+    """Чей это разговор для Claude Code: id аккаунта из последней (``first`` — первой) записи ``session-owner``.
+    Вход по ключу — одно и то же слово для любого ключа. Записи нет (старый журнал) — ""."""
+    mark = b'"session-owner"'
+    try:
+        with open(f, "rb") as fh, mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as m:
+            at = m.find(mark) if first else m.rfind(mark)
+            while at >= 0:
+                a, z = m.rfind(b"\n", 0, at) + 1, m.find(b"\n", at)
+                with contextlib.suppress(ValueError, AttributeError):
+                    r = json.loads(m[a:z if z >= 0 else len(m)])
+                    if r.get("type") == "session-owner" and r.get("accountUuid"):
+                        return str(r["accountUuid"])
+                at = m.find(mark, at + 1) if first else m.rfind(mark, 0, a)
+    except (OSError, ValueError):                       # пустой файл mmap не открывает
+        pass
+    return ""
+
+
+def account_copy(path: str, old: str, new: str, home: Path | None = None) -> bool:
+    """Журнал ``new`` — копия ``old``, которую Claude Code сделал для другого аккаунта («Copy to … and continue»):
+    записи помнят прежний разговор (``forkedFrom``), а владелец — другой. У ветки (``/branch``) владелец тот же, у
+    нового разговора (``/clear``) нет ``forkedFrom`` — это другие чаты."""
+    old, new = valid_sid(old), valid_sid(new)
+    if not old or not new or old == new:
+        return False
+    src, dst = current(path, home, old), current(path, home, new)
+    if not src or not dst:
+        return False
+    try:
+        with open(dst, encoding="utf-8", errors="replace") as fh:
+            head = next((x for x in itertools.islice(fh, 400) if '"forkedFrom"' in x), "")
+        came = str((json.loads(head).get("forkedFrom") or {}).get("sessionId") or "") if head else ""
+    except (OSError, ValueError, AttributeError):
+        return False
+    was, now = owner(src), owner(dst, first=True)
+    return came == old and bool(was and now) and was != now
 
 
 def clean(md: str) -> str:
