@@ -3,6 +3,11 @@
 Окно профиля, которому правило запрещает данные Google (``base_mcp.learns_on_data``: FCC «:free», DeepSeek напрямую,
 NVIDIA, OpenRouter без подтверждённых deny и zdr), запускается так (``models.command``):
 
+Почта, календарь и память поиска (``narrow``): из почты уходят только ящики Gmail, из календаря — только календари
+Google, остальные остаются (сервер окна заменяется своим stdio с меткой ``GAS_*_SKIP_GOOGLE``; общий шлюз окружения
+окна не видит); ``rag-memory`` убирается, если в его индексе есть файлы из папки Google Диска. Telegram, бизнес-чат и
+браузеры не убираются — решает владелец.
+
 1. ``--strict-mcp-config --mcp-config <файл>`` — Claude Code берёт серверы MCP только из файла пульта. Файл — копия
    серверов из ``.claude.json`` (как их сливает Claude Code: пользователь → одобренные ``.mcp.json`` папки → локальные
    серверы папки; отключённые в папке — нет) **без серверов Google** (``google_reason``). Коннекторы claude.ai и
@@ -21,12 +26,16 @@ import json
 import os
 import re
 import shlex
+import sqlite3
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from gas_pult import secrets_guard
 from gas_pult.config import data_dir, write_private
+from gas_pult.connectors import _core
+
+CONNECTORS = Path(_core.__file__).parent
 
 # Почему сервер — Google (список и обоснование — docs/CONNECTORS.md, «Данные Google»):
 # имя сервера — Google-сервис (gdrive, google-drive, gmail, gcal, google-*);
@@ -98,6 +107,64 @@ def servers(home: Path | None, path: str = "") -> dict:
     return {n: c for n, c in out.items() if isinstance(c, dict)}
 
 
+def _json_files(folder: Path, mask: str) -> list[dict]:
+    return [_load(f) for f in sorted(folder.glob(mask))]
+
+
+def _is(name: str, cfg: dict, server: str, script: str) -> bool:
+    return name == server or any(str(a).endswith(script) for a in cfg.get("args") or [])
+
+
+def _own(script: str, env: dict) -> dict:
+    """Свой stdio-сервер пульта вместо общего: окружение окна и метки до него доходят."""
+    return {"type": "stdio", "command": sys.executable, "args": [str(CONNECTORS / script)], "env": env}
+
+
+def _narrow_box(name, cfg, script, prefix, mask, is_google, folders) -> tuple[dict | None, str]:
+    """(замена сервера или None, что пропало). Данных Google в папках ключей нет — ("как есть", "")."""
+    env = cfg.get("env") if isinstance(cfg.get("env"), dict) else {}
+    if env.get(f"{prefix}_KEY_DIR"):
+        folders = [Path(env[f"{prefix}_KEY_DIR"]).expanduser()]
+    found = {d: _json_files(d, mask) for d in folders if d.is_dir()}
+    if not any(is_google(x) for xs in found.values() for x in xs):
+        return cfg, ""
+    other = next((d for d, xs in found.items() if any(x and not is_google(x) for x in xs)), None)
+    if other is None:
+        return None, "только данные Google"
+    write = str(env.get(f"{prefix}_WRITE") or "1")            # отправка и запись всё равно только после «Да»
+    return _own(script, {f"{prefix}_KEY_DIR": str(other), f"{prefix}_SKIP_GOOGLE": "1", f"{prefix}_WRITE": write}), \
+        "данные Google убраны, остальное работает"
+
+
+def rag_has_drive(roots) -> bool:
+    """Есть ли в индексе поиска файлы из папки Google Диска (по путям, без чтения содержимого). Индекс не читается —
+    считаем, что есть: сомнение в пользу запрета."""
+    db = Path(os.environ.get("GAS_RAG_DB") or Path.home() / ".local/state/gas-rag/memory.sqlite")
+    if not db.is_file():
+        return False
+    try:
+        con = sqlite3.connect(db.resolve().as_uri() + "?mode=ro", uri=True)
+        try:
+            return any(con.execute("SELECT 1 FROM docs WHERE path LIKE ? LIMIT 1",
+                                   (r.rstrip("/") + "/%",)).fetchone() for r in roots)
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return True
+
+
+def narrow(name: str, cfg: dict, roots) -> tuple[dict | None, str]:
+    """Сервер с данными Google внутри: (что оставить или None, что пропало)."""
+    if _is(name, cfg, "mail", "mail_mcp.py"):
+        return _narrow_box(name, cfg, "mail_mcp.py", "GAS_MAIL", "mail-*.json", _core.gmail_box, [_core.SECRETS_DIR])
+    if _is(name, cfg, "calendar", "calendar_mcp.py"):
+        folders = [_core.SECRETS_DIR, *sorted((data_dir() / "integrations").glob("*calendar*"))]
+        return _narrow_box(name, cfg, "calendar_mcp.py", "GAS_CAL", "calendar-*.json", _core.google_calendar, folders)
+    if _is(name, cfg, "rag-memory", "rag_memory.py") and rag_has_drive(roots):
+        return None, "в индексе есть файлы Google Диска"
+    return cfg, ""
+
+
 def safe_servers(home: Path | None, path: str = "") -> tuple[dict, dict]:
     """(разрешённые серверы, {убранный: почему})."""
     roots = secrets_guard.drive_roots()
@@ -105,8 +172,12 @@ def safe_servers(home: Path | None, path: str = "") -> tuple[dict, dict]:
     for n, c in servers(home, path).items():
         if why := google_reason(n, c, roots):
             cut[n] = why
-        else:
-            keep[n] = c
+            continue
+        left, lost = narrow(n, c, roots)
+        if left is not None:
+            keep[n] = left
+        if lost:
+            cut[n] = lost
     return keep, cut
 
 

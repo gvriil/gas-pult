@@ -323,3 +323,32 @@ def main(server: dict, svc: str, argv: list[str] | None = None) -> int:
         return 2
     serve(server)
     return 0
+
+
+# ---------- данные Google в папках ключей ----------
+
+def load_json(f) -> dict:
+    try:
+        d = json.loads(Path(f).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def gmail_box(box: dict) -> bool:
+    """Ящик Google: сервер Gmail (в том числе свой домен в Google Workspace) или адрес @gmail.com."""
+    host, user = str(box.get("host") or "").lower(), str(box.get("user") or "").lower()
+    return host.endswith(("gmail.com", "googlemail.com")) or user.endswith(("@gmail.com", "@googlemail.com"))
+
+
+def google_calendar(cal: dict) -> bool:
+    host = (urllib.parse.urlsplit(str(cal.get("url") or "")).hostname or "").lower()
+    return cal.get("google") is True or host == "google.com" or host.endswith((".google.com", ".googleapis.com"))
+
+
+def window_learns() -> str | None:
+    """Почему модели этого окна нельзя данные Google (одно правило пульта, base_mcp.learns_on_data); None — можно."""
+    if (root := str(Path(__file__).resolve().parents[2])) not in sys.path:
+        sys.path.append(root)                          # коннектор запущен файлом — пакет берём рядом
+    from gas_pult import base_mcp
+    return base_mcp.learns_on_data(os.environ)

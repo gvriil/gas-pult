@@ -237,6 +237,23 @@ def _guard_log(found, base: str, openrouter: bool, ok: bool, why) -> None:
         pass
 
 
+ZDR_FILE, ZDR_DAYS = "openrouter-zdr.md", 8
+
+
+def account_zdr() -> bool:
+    """Аккаунт OpenRouter сам требует ZDR: в ``<данные пульта>/openrouter-zdr.md`` свежая (не старше ``ZDR_DAYS`` дней)
+    строка проверки паритета «ZDR аккаунта OpenRouter: ✓ …». Нет файла, старый или без ✓ — нет."""
+    data = os.environ.get("GAS_PULT_DATA_DIR") or Path.home() / ".local/share/gas-pult"   # файлом — без пакета
+    try:
+        f = Path(data) / ZDR_FILE
+        if time.time() - f.stat().st_mtime > ZDR_DAYS * 86400:
+            return False
+        lines = [x for x in f.read_text(encoding="utf-8").splitlines() if "ZDR аккаунта OpenRouter" in x]
+    except (OSError, ValueError):
+        return False
+    return bool(lines) and lines[-1].split("OpenRouter", 1)[1].lstrip(":* ").startswith("✓")
+
+
 MODEL_KEYS = ("GAS_PULT_MODEL", "OPENROUTER_MODEL", "ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
               "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_SMALL_FAST_MODEL",
               "CLAUDE_CODE_SUBAGENT_MODEL")       # окно пульта: models.env_of — основная, быстрая, помощники
@@ -247,8 +264,8 @@ def _judge(env) -> tuple[list, str, bool, bool, str | None]:
     found = [(k, m) for k, m in found if m]
     models = [m for _, m in found]
     base = str(env.get("ANTHROPIC_BASE_URL") or env.get("OPENAI_BASE_URL") or "").lower()
-    ok = "1" in (env.get("GAS_GOOGLE_OK"), env.get("GAS_CAL_GOOGLE_OK"))
     openrouter = "openrouter" in base or bool(env.get("OPENROUTER_MODEL"))
+    ok = "1" in (env.get("GAS_GOOGLE_OK"), env.get("GAS_CAL_GOOGLE_OK")) or (openrouter and account_zdr())
     why = None
     if bad := next((m for m in models if ":free" in m), None):
         why = f"бесплатная модель «{bad}» может учиться на данных"
