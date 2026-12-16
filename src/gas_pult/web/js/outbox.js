@@ -7,7 +7,7 @@
 
 const DB = DEMO ? "gas-pult-outbox-demo" : "gas-pult-outbox", ST = "pending", PRE = DEMO ? "demo-draft:" : "draft:";
 const LATE = 90000;                                  // нет ни в переписке, ни на сервере, агент свободен — «не дошло»
-const FIELDS = ["id", "text", "w", "sid", "state", "err", "at", "born", "server"];
+const FIELDS = ["id", "text", "w", "sid", "state", "err", "at", "born", "server", "after"];
 let db = null, saved = new Map(), ready = false, shown = { key: "", value: "" }, plain = { key: "", value: "" };
 
 const open = () => db ||= new Promise((ok, no) => {
