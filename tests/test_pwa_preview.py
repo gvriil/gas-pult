@@ -51,6 +51,10 @@ def test_served_and_absolute_og(tmp_path, monkeypatch):
         assert '<meta property="og:image" content="https://pult.example.org:8443/og.png">' in html
         assert '<meta name="twitter:card" content="summary_large_image">' in html
         assert 'media="(prefers-color-scheme: dark)"' in html and "apple-touch-startup-image" in html
+        assert f'<meta property="og:title" content="{brand.TITLE}">' in html and brand.TAGLINE in html
+        demo = get(base, "/?demo", host="pult.example.org:8443")[2].decode()     # ссылку на демо шлют людям
+        assert '<meta property="og:image" content="https://pult.example.org:8443/og.png">' in demo
+        assert "__ORIGIN__" not in demo and brand.BS_TAGLINE in demo
         bad = get(base, "/", host='evil.org"><script>')[2].decode()             # подделанный Host — без адреса
         assert '<meta property="og:image" content="/og.png">' in bad and "evil.org" not in bad
         assert "__ORIGIN__" not in html and "__ORIGIN__" not in bad
