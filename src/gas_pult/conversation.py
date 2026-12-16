@@ -9,14 +9,14 @@
 - ``session`` — техническая сессия поставщика (журнал): какой агент, файл, докуда прочитан. Порядок в чате — ``n``.
 - ``message`` — запись разговора: слова человека (``user``), ответ (``assistant``), вызов инструмента с итогом
   (``tool``), сводка сжатия (``summary``), пояснение пульта (``note``), разрыв ответа (``mark``). ``state`` у слов
-  человека: ``wait`` — ждёт в очереди агента, ``read`` — отдано по ходу работы, ``void`` — очередь заменена обычной
-  записью (в ленте не показываем).
+  человека: ``wait`` — ждёт в очереди агента, ``read`` — отдано по ходу работы, ``taken`` — взято следующим ходом, а
+  обычной записи нет (агента убили), ``void`` — очередь заменена обычной записью (в ленте не показываем).
 - ``entry`` — какая запись на каком месте в какой сессии. Копия журнала несёт те же записи: текст храним один раз
   (16.12: из 120 тыс. записей разных — 46 тыс.).
 
 Правила:
 - **Только добавляем.** Журнал исчез, укоротился или переписан — наши записи остаются; повтор импорта не создаёт
-  дублей (ключ записи — её ``uuid`` в журнале).
+  дублей (ключ записи — её ``uuid`` в журнале; у действия — ещё и номер вызова: сам по себе он не уникален).
 - **Ровно один раз.** Записи и «докуда прочитано» — одной транзакцией; бот и панель пишут в одну базу.
 - **Без секретов и рассуждений модели.** Текст — через ``secrets_guard.redact``; блоки ``thinking`` не берём.
 - Вывод инструментов — с обрезкой (``OUT_MAX``): для продолжения важны начало, конец и итог, полный — в журнале.
@@ -36,6 +36,7 @@ import threading
 import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 
 from gas_pult import secrets_guard, transcripts
@@ -54,10 +55,11 @@ SCHEMA = [
     ["""CREATE TABLE conversation (id TEXT PRIMARY KEY, scope TEXT NOT NULL DEFAULT 'owner',
             project TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', created REAL NOT NULL,
             updated REAL NOT NULL) WITHOUT ROWID""",
-     """CREATE TABLE session (id INTEGER PRIMARY KEY, conv TEXT NOT NULL REFERENCES conversation(id),
+     # AUTOINCREMENT — номер стёртой сессии не достанется новой, пока прежнюю ещё кто-то читает
+     """CREATE TABLE session (id INTEGER PRIMARY KEY AUTOINCREMENT, conv TEXT NOT NULL REFERENCES conversation(id),
             n INTEGER NOT NULL DEFAULT 0, harness TEXT NOT NULL, sid TEXT NOT NULL, home TEXT NOT NULL DEFAULT '',
             path TEXT NOT NULL DEFAULT '', file TEXT NOT NULL DEFAULT '', owner TEXT NOT NULL DEFAULT '',
-            ino INTEGER NOT NULL DEFAULT 0, offset INTEGER NOT NULL DEFAULT 0, tail BLOB NOT NULL DEFAULT x'',
+            ino INTEGER NOT NULL DEFAULT 0, offset INTEGER NOT NULL DEFAULT 0, tail TEXT NOT NULL DEFAULT '',
             queue TEXT NOT NULL DEFAULT '', count INTEGER NOT NULL DEFAULT 0, epoch INTEGER NOT NULL DEFAULT 0,
             created REAL NOT NULL, seen REAL NOT NULL DEFAULT 0, lost REAL NOT NULL DEFAULT 0,
             UNIQUE (harness, sid))""",
@@ -84,7 +86,8 @@ def enabled() -> bool:
 @dataclass
 class Row:
     """Запись разговора в общем для всех агентов виде. При разборе журнала бывают и служебные ``role``: ``result`` —
-    итог инструмента, ``enqueue`` / ``dequeue`` / ``remove`` / ``queued`` — очередь сообщений Claude Code."""
+    итог инструмента, ``enqueue`` / ``dequeue`` / ``remove`` / ``queued`` — очередь сообщений Claude Code, ``meta`` —
+    запрос не от человека (расписание, хук): в базу не идёт."""
     key: str
     role: str
     text: str = ""
@@ -166,7 +169,9 @@ def claude_rows(e: dict, last_mid: str = "") -> list[Row]:
             return [Row(uid, "summary", clean(text), ts)]
         if transcripts.is_real_prompt(e):
             return [_prompt(uid, text, ts, content)]
-        return [Row(uid, "mark", ts=ts)] if not e.get("isMeta") and transcripts.is_service(text) else []
+        if e.get("isMeta"):                              # слова не человека, но взятое из очереди на этом нашлось
+            return [Row(uid, "meta", ts=ts)]
+        return [Row(uid, "mark", ts=ts)] if transcripts.is_service(text) else []
     if kind == "attachment" and (a := e.get("attachment") or {}).get("type") == "queued_command":
         raw = transcripts.text_of(a.get("prompt")) if isinstance(a.get("prompt"), list) else str(a.get("prompt") or "")
         if a.get("commandMode", "prompt") != "prompt" or transcripts.is_service(raw):
@@ -219,7 +224,8 @@ def _assistant(e: dict, msg: dict, content, uid: str, ts: str, last_mid: str) ->
         elif b.get("type") in ("tool_use", "server_tool_use") and b.get("id"):
             arg = b.get("input") if isinstance(b.get("input"), dict) else {}
             meta = {"name": str(b.get("name") or "")[:120], "arg": clean(_arg(arg), IN_MAX)}
-            out.append(Row(str(b["id"]), "tool", "", ts, model, meta))
+            # номер вызова уникален не у всех: у Kimi в каждом чате «functions.Read:0» (17.12) — ключом он быть не может
+            out.append(Row(f"{uid or ts}:{b['id']}", "tool", "", ts, model, meta))
     if out and mid and mid != last_mid and (u := _usage(msg)):
         out[0].meta["usage"] = u
     if out and mid:
@@ -304,7 +310,10 @@ class Store:
         порядок и чат: копия, которую связали позже, переезжает вместе со своими записями. Возвращает журналы с id
         сессий — без тех, что удалены окончательно."""
         con, now = self.db(), time.time()
-        refs = [r for r in refs if not con.execute("SELECT 1 FROM gone WHERE sid = ?", (r.sid,)).fetchone()]
+
+        def alive(refs):
+            return [r for r in refs if not con.execute("SELECT 1 FROM gone WHERE sid = ?", (r.sid,)).fetchone()]
+        refs = alive(refs)
         if not conv or not refs:
             return []
         have = con.execute("SELECT harness, sid, id, n FROM session WHERE conv = ? ORDER BY n", (conv,)).fetchall()
@@ -314,6 +323,8 @@ class Store:
             return list(zip(refs, (i for _, _, i, _ in have), strict=True))      # всё уже так — без записи
         ids = []
         with self.tx() as con:
+            if not (refs := alive(refs)):                        # стёрли, пока мы готовились
+                return []
             con.execute("""INSERT INTO conversation (id, scope, project, title, created, updated) VALUES (?,?,?,?,?,?)
                            ON CONFLICT (id) DO UPDATE SET scope = excluded.scope, updated = excluded.updated,
                              project = CASE excluded.project WHEN '' THEN project ELSE excluded.project END,
@@ -362,8 +373,8 @@ class Store:
         row, added = self.db().execute("SELECT ino, offset, tail FROM session WHERE id = ?", (ses,)).fetchone(), 0
         if not row:
             raise LookupError("нет такой сессии")
-        ino, offset, tail = row
-        was = (ino, offset)                                      # что видели: другой процесс мог дочитать раньше нас
+        ino, offset, print_ = row
+        was, tail = (ino, offset), b""                           # что видели: другой процесс мог дочитать раньше нас
         try:
             fh = open(f, "rb")                                   # noqa: SIM115 — закрывается в finally ниже
         except OSError:
@@ -371,8 +382,9 @@ class Store:
         try:
             st = os.fstat(fh.fileno())
             if offset:
-                fh.seek(max(0, offset - len(tail)))
-                if st.st_ino != ino or st.st_size < offset or fh.read(len(tail)) != tail:
+                fh.seek(max(0, offset - TAIL))
+                tail = fh.read(offset - fh.tell())
+                if st.st_ino != ino or st.st_size < offset or _print(tail) != print_:
                     offset, tail = 0, b""                        # переписан — с начала; повторы отсекут ключи записей
             if st.st_size == offset:
                 return 0
@@ -416,19 +428,19 @@ class Store:
 
     def _write(self, ses: int, rows: list[Row], was: tuple[int, int], now: tuple[int, int, bytes], owner: str,
                again: bool) -> int:
-        """Записи и новая отметка «докуда прочитано» — одной транзакцией. -1 — отметка уже не та (прочитал другой).
-        ``again`` — журнал читаем с начала: очередь тоже с начала."""
+        """Записи и новая отметка «докуда прочитано» — одной транзакцией. -1 — отметка уже не та (прочитал другой) или
+        чат тем временем стёрли. ``again`` — журнал читаем с начала: очередь тоже с начала."""
         with self.tx() as con:
-            ino, offset, count, queue = con.execute("SELECT ino, offset, count, queue FROM session WHERE id = ?",
-                                                    (ses,)).fetchone()
-            if (ino, offset) != was:
+            row = con.execute("SELECT ino, offset, count, queue FROM session WHERE id = ?", (ses,)).fetchone()
+            if not row or row[:2] != was:
                 return -1
-            w = _Writer(con, ses, count, [] if again else _load(queue))
+            count, w = row[2], _Writer(con, ses, row[2], None if again else _load(row[3]))
             for r in rows:
                 w.put(r)
             con.execute("""UPDATE session SET ino = ?, offset = ?, tail = ?, queue = ?, count = ?, seen = ?, lost = 0,
                              owner = CASE ? WHEN '' THEN owner ELSE ? END WHERE id = ?""",
-                        (*now, _dump(w.queue), w.count, time.time(), owner, owner, ses))
+                        (*now[:2], _print(now[2]), _dump({"q": w.queue, "t": w.taken} if w.queue or w.taken else None),
+                         w.count, time.time(), owner, owner, ses))
             if w.count > count:
                 self._touch(con, ses)
             return w.count - count
@@ -454,26 +466,27 @@ class Store:
         with self._guard(f"s{ses}"), self.tx() as con:
             count, epoch = con.execute("SELECT count, epoch FROM session WHERE id = ?", (ses,)).fetchone()
             mark = f"s{ses}e{epoch}i"
-            base = {k: (i, r, t, n) for i, k, r, t, n in con.execute(
-                """SELECT m.id, m.key, m.role, m.ts, length(m.text) FROM entry e JOIN message m ON m.id = e.msg
-                   WHERE e.session = ?""", (ses,)) if k.startswith(mark)}
+            base = {k: (i, r, t, n) for i, k, r, t, *n in con.execute(
+                """SELECT m.id, m.key, m.role, m.ts, length(m.text), substr(m.text, -64) FROM entry e
+                   JOIN message m ON m.id = e.msg WHERE e.session = ?""", (ses,)) if k.startswith(mark)}
             at = next((n for n, it in enumerate(items) if (b := base.get(f"{mark}{n}"))
                        and (b[1], b[2]) != (_role(it), str(it.get("ts") or ""))), None)
             if at is not None:
                 epoch, mark, base = epoch + 1, f"s{ses}e{epoch + 1}i", {}
-            w, changed = _Writer(con, ses, count, []), 0
+            w, changed, first = _Writer(con, ses, count), 0, not base
             for n, it in enumerate(items[at or 0:], at or 0):
                 old, raw = base.get(f"{mark}{n}"), str(it.get("text") or "").strip()
                 bare = transcripts.guest_unmark(raw)
                 text = clean(bare.strip())
-                if old and old[3] == len(text):
+                if old and old[3] == [len(text), text[-64:]]:
                     continue
-                if old:
-                    con.execute("UPDATE message SET text = ? WHERE id = ?", (text, old[0]))
-                    changed += 1
+                if old:                                          # короче и то же начало — прочитано раньше, чем у нас
+                    changed += con.execute("UPDATE message SET text = ?1 WHERE id = ?2 AND substr(text, 1, ?3) != ?1",
+                                           (text, old[0], len(text))).rowcount
                     continue
-                role = _role(it)
-                w.put(Row(f"{mark}{n}", role, text, str(it.get("ts") or ""), model if role == "assistant" else "",
+                # чем отвечали раньше, журнал не говорит: нынешняя модель — только у последнего и новых ответов
+                who = model if _role(it) == "assistant" and (not first or n == len(items) - 1) else ""
+                w.put(Row(f"{mark}{n}", _role(it), text, str(it.get("ts") or ""), str(it.get("model") or who),
                           {"guest": 1} if bare != raw else {}))
             if changed or w.count > count or at is not None:
                 con.execute("UPDATE session SET count = ?, epoch = ?, seen = ?, lost = 0 WHERE id = ?",
@@ -558,22 +571,31 @@ class Store:
 class _Writer:
     """Запись строк одной сессии внутри открытой транзакции: место в сессии и очередь сообщений."""
 
-    def __init__(self, con: sqlite3.Connection, ses: int, count: int, queue):
-        self.con, self.ses, self.count = con, ses, count
-        self.queue: list[list[str]] = list(queue) if isinstance(queue, list) else []      # [[отпечаток, ключ|""], …]
+    def __init__(self, con: sqlite3.Connection, ses: int, count: int, queue: dict | None = None):
+        self.con, self.ses, self.count, was = con, ses, count, queue if isinstance(queue, dict) else {}
+        self.queue: list[list[str]] = list(was.get("q") or [])           # ждут: [[отпечаток, ключ|""], …]
+        self.taken: list[list[str]] = list(was.get("t") or [])           # взяты, записи ещё нет: [[ключ, время], …]
 
     def put(self, r: Row):
         if r.role == "result":
             return self._result(r)
+        had = bool(self.taken) and r.role not in ("enqueue", "dequeue", "remove")
+        came = self._settle(r) if had else False
+        if r.role == "meta":                                     # запрос по расписанию: ответ на него — отдельно
+            return self._add(Row(r.key, "mark", ts=r.ts)) if had else None
         if r.role == "enqueue":
             self.queue.append([r.meta.get("h", ""), r.key if r.text else ""])
             if r.text:
                 r.role = "user"
                 self._add(r)
             return None
-        if r.role == "dequeue":                                  # взято следующим ходом: дальше — обычная запись
-            if self.queue and (key := self.queue.pop(0)[1]):
-                self._state(key, "void")
+        if r.role == "dequeue" and self.queue:                   # взято следующим ходом: дальше — обычная запись
+            if key := self.queue.pop(0)[1]:
+                self._state(key, "taken")
+                self.taken.append([key, r.ts])
+            else:                                                # служебная вставка: ответ на неё — отдельная реплика
+                self._add(Row(f"q:{r.ts}:cut", "mark", ts=r.ts))
+        if r.role == "dequeue":
             return None
         if r.role == "remove":                                   # отдано по ходу работы
             k = next((n for n, (h, _) in enumerate(self.queue) if h == r.key), None)
@@ -582,14 +604,28 @@ class _Writer:
             return None
         if r.role == "queued":
             return self._queued(r)
-        if r.role == "user":                                     # то же сообщение уже ждало в очереди — не дважды
-            for (i,) in self._open(r.text, "wait"):
+        if r.role == "user" and not came:                        # то же сообщение уже ждало в очереди — не дважды
+            for (i,) in self._open(r.text, "wait")[:1]:          # одно к одному: «Да» могли прислать дважды
                 self.con.execute("UPDATE message SET state = 'void' WHERE id = ?", (i,))
         elif r.role == "note":                                   # хук остановил сообщение: в ленте — его пояснение
             self.con.execute("""UPDATE message SET state = 'void' WHERE id = (SELECT m.id FROM entry e
                                 JOIN message m ON m.id = e.msg WHERE e.session = ? AND m.state = 'wait'
                                 ORDER BY e.pos DESC LIMIT 1)""", (self.ses,))
         return self._add(r)
+
+    def _settle(self, r: Row) -> bool:
+        """Взятое из очереди появилось обычной записью — копия из очереди не нужна. Обычно это 13 мс, не больше секунды
+        (10 726 случаев, 17.12). Дольше — агента убили между двумя строками: сообщение человека остаётся в ленте.
+        True — пришло именно оно."""
+        came = False
+        for key, ts in self.taken:
+            text = self.con.execute("SELECT text FROM message WHERE key = ?", (key,)).fetchone()[0]
+            same = r.role == "user" and text in r.text
+            if same or abs(_sec(r.ts) - _sec(ts)) <= 10:
+                self._state(key, "void", "taken")
+                came |= same
+        self.taken = []
+        return came
 
     def _find(self, key: str):
         # «alt != ''» — иначе SQLite не берёт частичный индекс и просматривает всю таблицу
@@ -612,8 +648,8 @@ class _Writer:
                                 (text, self.ses)).fetchall()
         return [(i,) for i, st, _ in sorted(rows, key=lambda r: r[2]) if st in states]
 
-    def _state(self, key: str, state: str):
-        self.con.execute("UPDATE message SET state = ? WHERE key = ? AND state = 'wait'", (state, key))
+    def _state(self, key: str, state: str, was: str = "wait"):
+        self.con.execute("UPDATE message SET state = ? WHERE key = ? AND state = ?", (state, key, was))
 
     def _queued(self, r: Row):
         """Сообщение из очереди, отданное агенту: оно уже есть — отмечаем прочитанным и запоминаем его ``uuid``: в
@@ -629,8 +665,11 @@ class _Writer:
         return self._add(r)
 
     def _result(self, r: Row):
-        """Итог инструмента — в запись его вызова. Вызова нет (обрезанная копия) — итог без имени не храним."""
-        row = self.con.execute("SELECT id, meta FROM message WHERE key = ?", (r.key,)).fetchone()
+        """Итог инструмента — в запись его вызова в этой же сессии, последнего с таким номером. Вызова нет (обрезанная
+        копия) — итог без имени не храним."""
+        row = self.con.execute("""SELECT m.id, m.meta FROM entry e JOIN message m ON m.id = e.msg WHERE e.session = ?
+                                  AND m.role = 'tool' AND substr(m.key, instr(m.key, ':') + 1) = ?
+                                  ORDER BY e.pos DESC LIMIT 1""", (self.ses, r.key)).fetchone()
         if row:
             meta = {**(_load(row[1]) or {}), "done": r.ts or 1, **({"error": 1} if r.meta.get("error") else {})}
             self.con.execute("UPDATE message SET text = ?, meta = ? WHERE id = ?", (r.text, _dump(meta), row[0]))
@@ -655,6 +694,18 @@ def fold(rows: list[Row]) -> list[dict]:
         elif r.role in ("mark", "summary"):
             torn = True
     return items
+
+
+def _sec(ts: str) -> float:
+    try:
+        return datetime.fromisoformat(str(ts).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def _print(tail: bytes) -> str:
+    """Отпечаток последних байтов прочитанного: не переписан ли журнал. Сами байты не храним: в них бывают секреты."""
+    return hashlib.sha256(tail).hexdigest()[:32]
 
 
 def owner_mark(account) -> str:

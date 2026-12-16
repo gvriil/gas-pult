@@ -551,10 +551,16 @@ class ProjectsPart:
             pid = (w and self.project_of(d, w)) or pid
             meta = (d.get("sessions") or {}).get(f.stem) or {}
             title = str(meta.get("title") or "") or projects.title_of(f) or (w or {}).get("name", "")
-            out["trash"] = chat_trash.put(self.cfg.data, f, title, pid)
+            out["trash"] = chat_trash.put(self.cfg.data, f, title, pid, self.older_journals(d, f.stem))
             self.projects.set_chat(f.stem, pid, hidden=True)
             self._proj = (0.0, {})
         return out
+
+    def older_journals(self, d: dict, sid: str) -> list[Path]:
+        """Журналы прежних сессий чата (до смены модели или аккаунта): удаляют чат — уходят в корзину вместе с ним."""
+        found = (transcripts.current("", home, old) for old in projects.chain(d, sid) if old != sid
+                 for home in self.claude_homes())
+        return [f for f in found if f and not self.sid_owner(f.stem)]
 
     def chat_trash_list(self) -> dict:
         """Корзина чатов и скрытые чаты (их журнал на месте) — для «Корзина» в панели."""

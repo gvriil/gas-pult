@@ -144,7 +144,7 @@ class SessionsPart:
                               self.pult.changes.look(w["id"], lines))
             ctx, mdl = CONTEXT.search(scr), MODEL_LINE.search(scr)
             snap = ctxsnap.read(sid)                          # строка статуса Claude Code: модель, усилие, контекст
-            rev = harness.of(w).revision(w["path"], home, sid)
+            rev = self.chat_rev({**w, "sid": sid}, home)
             pi = self.pi_row(w, sid) if harness.of(w).name in harness.JOURNAL_ONLY else None   # Pi, OpenCode, Hermes
             out.append({"id": w["id"], "name": w["name"], "path": w["path"], "branch": branch(),
                         "status": "sleep" if w.get("sleep") else pi["status"] if pi else
@@ -409,7 +409,7 @@ class SessionsPart:
         if not scr or now - scr[0] >= 2:
             scr = self.screens[wid] = (now, self.pult.screen_state(wid))
         home = self.pult.home_of(w)
-        return {**self.pult.activity(w, scr[1]), "rev": harness.of(w).revision(w["path"], home, w.get("sid") or "")}
+        return {**self.pult.activity(w, scr[1]), "rev": self.chat_rev(w, home)}
 
     def slash(self, w: dict, cmd: str) -> list[str]:
         return self.pult.run_slash(w["id"], cmd)

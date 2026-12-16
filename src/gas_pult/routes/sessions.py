@@ -167,8 +167,7 @@ def history(self, q: dict, w: dict):
     """GET_W /api/history"""
     panel = self.panel
     before = int(q["before"]) if q.get("before", "").isdigit() else None
-    sid = w.get("sid") or ""                   # окно со своим журналом — его переписка
-    rev = harness.of(w).revision(w["path"], panel.pult.home_of(w), sid)
+    rev = panel.chat_rev(w, panel.pult.home_of(w))
     team = panel.team_for(w) if before is None else []   # сообщения команды (teammsg.py) — добавлено
     if before is None and q.get("rev") and q["rev"] == rev:
         return {"same": True, "rev": rev, "team": team}   # журнал не менялся — переписку не пересчитываем

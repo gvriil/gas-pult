@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import cached_property
 from pathlib import Path
 
-from gas_pult import chat_trash, harness, transcripts
+from gas_pult import chat_trash, harness, projects, transcripts
 from gas_pult.talks import Talks
 
 
@@ -24,6 +24,14 @@ class TalksPart:
             return got
         return harness.of(w).history(w["path"], limit, before, home=home, sid=w.get("sid") or "")
 
+    def chat_rev(self, w: dict, home=None) -> str:
+        """Версия ленты чата — версия журнала его нынешней сессии и сколько сессий до неё: связали прежнюю — лента уже
+        другая, хотя журнал не менялся (агент Codex получает свою сессию после первого ответа)."""
+        sid = str(w.get("sid") or "")
+        rev = harness.of(w).revision(w["path"], home, sid)
+        older = len(projects.chain(self.project_data(), sid)) - 1 if rev and sid else 0
+        return f"{older}~{rev}" if older > 0 else rev
+
     def closed_history(self, f: Path, limit: int = 30, before: int | None = None) -> tuple[list[dict], bool]:
         """Страница ленты завершённого чата — по файлу его последнего журнала."""
         home = f.parent.parent.parent
@@ -33,11 +41,13 @@ class TalksPart:
         return got if got is not None else transcripts.history("", limit, before, file=f)
 
     def forget_purged(self, gone: list[str]):
-        """Корзина стёрла журнал окончательно — стираем чат и у себя. Журнал ещё где-то есть (чат перенесли в другой
-        проект) — чат жив, не трогаем."""
+        """Корзина стёрла журнал окончательно — стираем чат и у себя. Чат жив — не трогаем: журнал ещё где-то есть (чат
+        перенесли в другой проект) или разговор продолжился в новой сессии (сменили модель), а стёрли прежнюю."""
+        d = self.project_data(fresh=True)
         for tid in gone:
             sid = transcripts.valid_sid(tid.split("__", 1)[-1][:36])
-            if sid and not any(transcripts.current("", home, sid) for home in self.claude_homes()):
+            if sid and projects.canonical_sid(d, sid) == sid and not any(
+                    transcripts.current("", home, sid) for home in self.claude_homes()):
                 self.talks.store.forget(self.talks.store.conversation_of(harness.DEFAULT, sid) or sid)
 
     def purge_trash(self, now: float | None = None) -> list[str]:
