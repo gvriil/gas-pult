@@ -876,7 +876,7 @@
  "fail.account": "The conversation was started under another account",
  "fail.model": "This model is not available",
  "fail.context": "The conversation is too long for this model",
- "fail.nostart": "The model has not started to answer",
+ "fail.nostart": "The model has not started to answer in 5 minutes",
  "status.retrying": "The model is temporarily unavailable. Retry {n} of {m}",
  "status.stopped": "Stopped",
  "status.interrupted": "The answer was cut off. The history is saved",
