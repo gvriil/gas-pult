@@ -36,6 +36,23 @@ export function persist() {
   tx("readwrite", (s) => { put.forEach(([, v]) => s.put(JSON.parse(v))); gone.forEach((id) => s.delete(id)); }).catch(() => {});
 }
 
+// Ожидающие, которых в переписке ещё нет. Один и тот же текст шлют дважды («да», «продолжай»), поэтому дошедшим
+// считаем только сообщение, появившееся ПОСЛЕ отправки (after — последний номер ленты в тот миг), и каждое — за одно
+// ожидающее. Раньше второе «да» принималось за первое: пузырёк исчезал, а сообщение не уходило на сервер (16.12).
+// Чат ещё просыпается — сообщение не отправлено. Лента стала короче — журнал сменился, номера начались заново. Отправили
+// раньше, чем загрузилась лента (after нет), — смотрим на время сообщения (минуты, UTC; запас — 2 минуты).
+export function notSeen(list, items, same) {
+  const used = new Set(), last = items.at(-1)?.i ?? -1;
+  const old = (m, p) => p.after == null && Date.parse(String(m.ts).replace(" ", "T") + "Z") < (p.born || Date.now()) - 120000;
+  return list.filter((p) => {
+    if (p.state === "waking") return true;
+    const from = p.after <= last ? p.after : -1;
+    const m = items.find((m) => m.role === "user" && m.i > from && !used.has(m.i) && !old(m, p) && same(m.text, p.text));
+    if (m) used.add(m.i);
+    return !m;
+  });
+}
+
 // Сообщение этого чата? Окно перезапустили (смена модели) — тот же разговор в новом окне, пузырёк переезжает с ним.
 export function mine(p) {
   if (!p.w || p.w === current) return true;

@@ -11,12 +11,12 @@ import pytest
 from gas_pult import webapp
 
 WEB = Path(webapp.__file__).resolve().parent / "web"
-CORE = (WEB / "index.html").read_text(encoding="utf-8")
+CORE, OUTBOX = (WEB / "index.html").read_text(encoding="utf-8"), (WEB / "js/outbox.js").read_text(encoding="utf-8")
 
 
 def left(pending, hist):
     """Что останется ожидающим — настоящая функция страницы, в node."""
-    fn = re.search(r"^const lastNo = .*?^}\n", CORE, re.M | re.S).group(0)
+    fn = re.search(r"^export (function notSeen\(.*?^}\n)", OUTBOX, re.M | re.S).group(1)
     js = (fn + "const norm = (t) => t.replace(/\\s+/g, ' ').trim(), head = (t) => norm(t).slice(0, 60);"
           f"console.log(JSON.stringify(notSeen({json.dumps(pending)}, {json.dumps(hist)}, "
           "(a, b) => norm(a) === norm(b) || head(a) === head(b)).map((p) => p.id)))")
@@ -51,6 +51,22 @@ def test_saved_before_update_still_clears():
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="нужен node")
+def test_sent_before_the_feed_was_loaded():
+    """Открыл чат и сразу написал «да»: номера ленты ещё нет — прежнее «да» узнаём по времени."""
+    born = 1_797_000_000_000                                                         # 2026-12-11 14:40 UTC
+    p = {"id": "n", "text": "да", "born": born}
+    before = [{"role": "user", "text": "да", "i": 4, "ts": "2026-12-11 13:10"}]
+    assert left([p], before) == ["n"]
+    assert left([p], [*before, {"role": "user", "text": "да", "i": 6, "ts": "2026-12-11 14:40"}]) == []
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="нужен node")
+def test_new_journal_starts_numbers_again():
+    """Сменился аккаунт — в копии журнала меньше сообщений: дошедшее не висит «не дошло»."""
+    assert left([{"id": "c", "text": "дальше", "after": 1383}], said("x", "дальше", start=113)) == []
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="нужен node")
 def test_waking_chat_has_not_sent_anything_yet():
     assert left([{"id": "w", "text": "да", "state": "waking"}], said("да")) == ["w"]
 
@@ -58,6 +74,6 @@ def test_waking_chat_has_not_sent_anything_yet():
 def test_every_pending_remembers_where_it_was_sent():
     made = re.findall(r"const p = \{[^}]*id: msgId\(\)[^}]*\}", CORE)
     assert len(made) == 3 and sum("after: lastNo(" in x for x in made) == 2
-    assert 'p.after = lastNo(hist); p.state = "sending"' in CORE                    # завершённый чат: лента загружена
-    assert '"after"' in (WEB / "js/outbox.js").read_text(encoding="utf-8")          # переживает перезагрузку
-    assert CORE.count("notSeen(") == 3 and "pending.filter((p) => !hist.some(" not in CORE
+    assert 'p.after = lastNo(hist, histRev); p.state = "sending"' in CORE           # завершённый чат: лента загружена
+    assert '"after"' in OUTBOX                                                       # переживает перезагрузку
+    assert CORE.count("OB?.notSeen(") == 2 and "pending.filter((p) => !hist.some(" not in CORE
