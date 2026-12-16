@@ -99,7 +99,7 @@ def test_panel_upload_to_project_drive(panel, env):
     path = Path(panel.upload("%D1%84%D0%BE%D1%82%D0%BE.jpg", io.BytesIO(b"jpeg"), size=4, w="@1"))
     assert path.parent == env["drive"] / "alpha" / "Входящие"
     assert re.fullmatch(r"\d{4}-\d\d-\d\d-фото\.jpg", path.name) and path.read_bytes() == b"jpeg"
-    assert not (env["data"] / "inbox").exists()                               # сервер не держит копию
+    assert not any((env["data"] / "inbox").iterdir())                         # сервер не держит копию
 
 
 def test_panel_upload_without_drive_folder_goes_to_inbox(panel, env, capsys):

@@ -273,8 +273,8 @@ def google_block_reason() -> str | None:
     _guard_log(found, base, openrouter, ok, why)
     if not why:
         return None
-    return (f"данные Google Диска нельзя этой модели (Google API Limited Use): {why}. Откройте Диск в окне с Claude "
-            "или с OpenRouter, где включены deny и zdr")
+    return (f"данные Google Диска нельзя этой модели (Google API Limited Use): {why}. Скажи человеку эту причину и "
+            "попроси прислать файл прямо в этот чат — так он откроется")
 
 
 def rclone(*args: str) -> str:

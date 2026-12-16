@@ -13,6 +13,7 @@ import uuid
 from http.server import ThreadingHTTPServer
 
 import pytest
+from launch import bare
 
 from gas_pult import projects, transcripts, webapp, webauth
 from gas_pult.config import Config
@@ -134,7 +135,7 @@ def test_new_session_in_project_second_window(server):
     code, d = call(base, "/api/project/session", {"id": pid}, tok)
     assert code == 200 and d["id"] == "@20" and d["project"] == pid
     w = wins.opened[-1]
-    assert w["path"] == str(shop) and w["cmd"] == f"claude --session-id {w['sid']}" and w["sid"] == d["sid"]
+    assert w["path"] == str(shop) and bare(w["cmd"]) == f"claude --session-id {w['sid']}" and w["sid"] == d["sid"]
     ss = {x["id"]: x for x in call(base, "/api/sessions", tok=tok)[1]["sessions"]}
     assert ss["@1"]["project"] == ss["@20"]["project"] == pid                  # два окна в одной папке — один проект
     assert ss["@1"]["title"] == "Открытый чат"                                   # название чата — из журнала
@@ -179,7 +180,7 @@ def test_resume_rename_hide(server):
     p, base, wins, pid, shop = server
     tok = p.auth.issue(1)
     code, d = call(base, "/api/project/resume", {"id": pid, "sid": OLD}, tok)
-    assert code == 200 and wins.opened[-1]["cmd"] == f"claude --resume {OLD}" and wins.opened[-1]["sid"] == OLD
+    assert code == 200 and bare(wins.opened[-1]["cmd"]) == f"claude --resume {OLD}" and wins.opened[-1]["sid"] == OLD
     code, again = call(base, "/api/project/resume", {"id": pid, "sid": OLD}, tok)
     assert again == {"id": d["id"], "existing": True, "sid": OLD} and len(wins.opened) == 1   # уже открыт — его окно
     code, e = call(base, "/api/project/resume", {"id": pid, "sid": OTHER}, tok)

@@ -33,6 +33,7 @@ from gas_pult import (
     chatmcp,
     context,
     conversation,
+    doctext,
     fallback,
     focus,
     google_guard,
@@ -120,15 +121,16 @@ class Continuation:
         f = self.file(sid) if transcripts.valid_sid(sid) else None
         return f" --append-system-prompt-file {shlex.quote(str(f))}" if f and f.is_file() else ""
 
-    def off(self, sid: str, new: str = "") -> str:
-        """Интеграции, которые человек выключил в этом чате, — ключом запуска. Одно место на все пути: бот и запасной
-        поставщик его забывали, и выключенная почта снова была видна новой модели (стенд 17.12). ``new`` — чат начинают
-        заново: выключенное остаётся и у новой сессии."""
+    def rights(self, sid: str, new: str = "", chat: str = "") -> str:
+        """Права чата — ключами запуска, одно место на все пути: читать файлы, которые человек прислал этому чату
+        (``doctext.open_flag``), и не видеть интеграции, которые он в нём выключил. Бот и запасной поставщик второе
+        забывали, и выключенная почта снова была видна новой модели (стенд 17.12). ``new`` — чат начинают заново:
+        выключенное остаётся и у новой сессии, файлы — её собственные."""
         f = self.data / "chat-mcp.json"
         off = chatmcp.get(f, sid)
         if new and off:
             chatmcp.put(f, new, off)
-        return chatmcp.flags(off)
+        return doctext.open_flag(self.data, chat or new) + chatmcp.flags(off)
 
     def off_warning(self, sid: str, agent: str) -> str:
         """Другой агент (Codex, Pi…) о выключенном в чате не знает: у него свои подключения. Говорим человеку сразу."""
@@ -278,7 +280,8 @@ class Continuation:
             google_ok = not models.google_blocked(profile, state)
         return (context.build(rows, conv, title=str(rec.get("title") or ""), source=self.source(rows, w),
                               budget=context.budget_for(profile), google_ok=google_ok,
-                              roots=secrets_guard.drive_roots(), interrupted=interrupted), conv, ids)
+                              roots=secrets_guard.drive_roots(), interrupted=interrupted,
+                              twin=lambda p: doctext.twin(self.data, conv, p)), conv, ids)
 
     @staticmethod
     def source(rows: list[Row], w: dict) -> str:
@@ -318,16 +321,16 @@ class GoOn:
         self.state, self._chats, self._moved = state, chats, moved
         self.rids = str(w.get("focus") or "").split()
         old, path = transcripts.valid_sid(w.get("sid")), w["path"]
-        off = carry.off(old)                             # выключенное человеком в чате — при любом пути запуска
         self.plan = carry.decide(path, old, home, self.profile, state) if old else Plan("")
+        rights = carry.rights(old, chat=projects.chat_id_of(chats(), old) if old else "")
         if self.plan.fresh:
-            self.sid, self.tail = self.plan.sid, off + self.plan.flags()
+            self.sid, self.tail = self.plan.sid, rights + self.plan.flags()
             last = transcripts.last_model(path, home=home, sid=old) if not model and self.profile == CLAUDE else ""
             if last and transcripts.is_claude_model(last):       # сменился только аккаунт — модель чата прежняя
                 self.model, self.tail = last, f" --model {shlex.quote(last)}{self.tail}"
             return
         self.sid = gateway(path, old, home, self.profile, self.rids) if old else ""
-        self.tail = off + ("" if model else transcripts.subscription_flag(self.profile, path, self.sid, home))
+        self.tail = rights + ("" if model else transcripts.subscription_flag(self.profile, path, self.sid, home))
         self.tail += transcripts.resume_args(self.sid) + carry.flags(self.sid)
 
     def carry(self, uid=None, interrupted: bool = False) -> dict:

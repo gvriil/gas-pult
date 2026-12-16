@@ -50,7 +50,7 @@ from gas_pult import (
     ctxsnap,  # noqa: F401 — bot.ctxsnap: монитор в botparts/monitor.py, имя живо
     deliveries,
     digest,
-    drive_inbox,
+    drive_inbox,  # noqa: F401 — bot.drive_inbox: файлы — botparts/windows.py (settle_file), имя живо
     emailcode,
     fallback,
     features,  # noqa: F401 — bot.features: монитор в botparts/monitor.py, имя живо
@@ -619,8 +619,9 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
             if w.get("space"):      # пространство клиента — своя папка входящих (T072 п.7); нет её — прежний inbox
                 path = spaceinbox.place(path, slug=w["space"], chat=w.get("id")) or path
             else:
-                path = drive_inbox.place(path, folder=self.cfg.drive_folder(w.get("path", "")))
+                path = self.settle_file(path, w)
             t = uploads.mark_bare(f"{t or uploads.DEFAULT}\n\nФайл из Telegram: {path}")   # без подписи — пометка
+            t = self.with_files(w, t)                                                        # и текст документа
         if not t:
             return send("Пришли текст, голосовое или файл.")
         self.to_claude_live(chat, w, t)

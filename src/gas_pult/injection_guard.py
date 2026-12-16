@@ -39,7 +39,8 @@ _UNTRUSTED_MCP = re.compile(r"mail|gmail|imap|browser|playwright|searxng|search|
                             r"notion|linear|slack|calendar|cdek|avito|bitrix|amocrm|1c|web|signal|whatsapp|msg-|"
                             r"wildberries|ozon|moysklad|yclients|tbank|(?:^|_)max_|feedback|review|github|gitlab", re.I)
 _UNTRUSTED_TOOLS = {"WebFetch", "WebSearch"}
-_INBOX = re.compile(r"/drive/|/Входящие/|/inbox/|/Downloads/|\.eml$|/mail/", re.I)
+_CHAT_FILES = re.compile(r"/files/[0-9a-f-]{36}/", re.I)         # присланные файлы и их текст (doctext.py)
+_INBOX = re.compile(rf"/drive/|/Входящие/|/inbox/|{_CHAT_FILES.pattern}|/Downloads/|\.eml$|/mail/", re.I)
 _UNTRUSTED_BASH = re.compile(r"\b(?:curl|wget|lynx|w3m|yt-dlp)\b|read_chat\.py|\b(?:gh|glab)\s+(?:issue|pr|mr|api)\b",
                              re.I)
 
@@ -176,7 +177,8 @@ def untrusted(tool: str, inp: dict) -> bool:
     if tool == "Read":
         return bool(_INBOX.search(str((inp or {}).get("file_path") or "")))
     if tool == "Bash":
-        return bool(_UNTRUSTED_BASH.search(str((inp or {}).get("command") or "")))
+        cmd = str((inp or {}).get("command") or "")
+        return bool(_UNTRUSTED_BASH.search(cmd) or _CHAT_FILES.search(cmd))
     return False
 
 

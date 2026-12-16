@@ -10,6 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from launch import bare
 from test_conversation import PATH, bot, call, journal, queue, result, u, user, win
 
 from gas_pult import context, continuation, conversation, fallback, harness, models, projects, talks, transcripts
@@ -178,7 +179,7 @@ def test_account_change_keeps_the_model(home):
     sid = u()
     journal(sid, owned(OLD), user("а"), bot("б", "claude-opus-5-5"))
     step, *_ = go(home, sid, "claude", state_ok())
-    assert step.plan.why == "account" and "--model claude-opus-5-5 --session-id" in step.tail
+    assert step.plan.why == "account" and "--model claude-opus-5-5 --session-id" in bare(step.tail)
 
 
 def test_same_session_still_gets_its_context_file(home):
@@ -189,7 +190,7 @@ def test_same_session_still_gets_its_context_file(home):
     f.parent.mkdir()
     f.write_text("контекст", encoding="utf-8")
     step, *_ = go(home, sid, "openrouter")
-    assert step.tail.strip() == f"--resume {sid} --append-system-prompt-file {f}"
+    assert bare(step.tail).strip() == f"--resume {sid} --append-system-prompt-file {f}"
     assert step.carry() == {} and step.join() is None and f.read_text(encoding="utf-8") == "контекст"
 
 
@@ -204,8 +205,8 @@ def test_switched_off_tools_stay_off_everywhere(home, profile):
     step, c, _ = go(home, sid, profile)
     assert step.tail.count("--disallowedTools mcp__claude_ai_Gmail") == 1 and step.plan.fresh is (profile != "claude")
     new = u()                                                            # «начать заново» — тот же набор
-    assert "mcp__claude_ai_Gmail" in c.off(sid, new) and chatmcp.get(f, new) == ["claude.ai Gmail"]
-    assert c.off(u(), u()) == ""
+    assert "mcp__claude_ai_Gmail" in c.rights(sid, new) and chatmcp.get(f, new) == ["claude.ai Gmail"]
+    assert "--disallowedTools" not in c.rights(u(), u())
 
 
 def test_wake_command_for_scripts(home):
@@ -217,7 +218,7 @@ def test_wake_command_for_scripts(home):
     (data / "chat-mcp.json").write_text(json.dumps({sid: ["notion"]}), encoding="utf-8")
     w = {"sid": sid, "path": PATH, "profile": "claude", "focus": "", "by": ""}
     cmd, profile, new = continuation.script_command(data, "/bin/claude", w, "где ключ? it's me")
-    assert profile == "claude" and new != sid and cmd.startswith("/bin/claude --disallowedTools ")
+    assert profile == "claude" and new != sid and bare(cmd).startswith("/bin/claude --disallowedTools ")
     assert f"--session-id {new} --append-system-prompt-file" in cmd and shlex.split(cmd)[-1] == "где ключ? it's me"
     assert projects.chat_id_of(projects.Store(data / "projects.json", str(home)).read(), new) == sid
     assert "Ключ у сторожа" in (data / "contexts" / f"{new}.md").read_text(encoding="utf-8")

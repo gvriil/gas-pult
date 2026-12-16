@@ -125,6 +125,7 @@ def flags(profile: str, home: Path | None = None, path: str = "") -> str:
 
 def hooks() -> dict:
     """Хук для настроек профиля: отказ инструментам с путём в папке Google Диска (правило — secrets_guard)."""
-    cmd = (f"{shlex.quote(sys.executable)} {shlex.quote(secrets_guard.__file__)} drive-hook "
+    files = shlex.quote(f"--files={data_dir() / secrets_guard.FILES_DIR}")     # текст файлов, которые прислал человек
+    cmd = (f"{shlex.quote(sys.executable)} {shlex.quote(secrets_guard.__file__)} drive-hook {files} "
            + " ".join(shlex.quote(r) for r in secrets_guard.drive_roots()))
     return {"PreToolUse": [{"matcher": "*", "hooks": [{"type": "command", "command": cmd.strip(), "timeout": 20}]}]}

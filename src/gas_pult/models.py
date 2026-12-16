@@ -419,6 +419,12 @@ def google_blocked(profile: str, state: dict | None = None) -> str | None:
     return base_mcp.learns_on_data(env_of(p, "", state or {}))
 
 
+def sees(profile: str) -> bool:
+    """Видит ли модель картинки (``CAPS``); не проверено — считаем, что нет. Другой агент — решает он сам."""
+    p = BY_ID.get(profile or "claude")
+    return not p or "images" in p["works"]
+
+
 # Свод правил для моделей слабее Opus — harness/profiles/_core-short.md (штаб); окна FCC получают его добавкой
 PROFILE_OVERLAY = Path.home() / "projects/portfolio-hq/harness/profiles/_core-short.md"
 OVERLAY_PROFILES = ("fcc",)

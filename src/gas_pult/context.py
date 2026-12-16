@@ -158,6 +158,14 @@ def files_of(rows: list[Row]) -> tuple[list[str], list[str]]:
     return list(sent), list(made)
 
 
+def _where(path: str, text, google_ok: bool, roots) -> str:
+    """Как новой модели прочитать присланный файл: текст документа рядом; Диск ей закрыт — так и сказано."""
+    closed = not google_ok and any(path.startswith(r) for r in roots)
+    if text:
+        return f" — {'этой модели открыт только' if closed else 'если не открывается, его'} текст: {text}"
+    return " — на Google Диске, этой модели закрыт; нужен — попроси прислать ещё раз" if closed else ""
+
+
 HEAD = """# Продолжение чата{title}
 
 Этот чат вёл другой исполнитель{source}. Теперь его ведёшь ты. Чат тот же: {conv}. Ниже — его история из хранилища
@@ -172,9 +180,10 @@ HEAD = """# Продолжение чата{title}
 
 
 def build(rows: list[Row], conv: str, *, title: str = "", source: str = "", budget: int = BUDGET,
-          google_ok: bool = True, roots=(), interrupted: bool = False) -> Built:
+          google_ok: bool = True, roots=(), interrupted: bool = False, twin=lambda path: None) -> Built:
     """Собрать документ. ``rows`` — все записи чата по порядку; ``source`` — кто вёл чат раньше (подпись);
-    ``interrupted`` — ответ прервали переключением. Истории нет — пустой текст."""
+    ``interrupted`` — ответ прервали переключением; ``twin(путь)`` — файл с текстом присланного документа
+    (``doctext``) или None. Истории нет — пустой текст."""
     rows = [r for r in rows if r.role in ROLES and not (r.role == "assistant" and r.meta.get("error"))
             and not r.meta.get("stop")]
     total, hidden = sum(r.role in ("user", "assistant") for r in rows), 0
@@ -228,7 +237,8 @@ def build(rows: list[Row], conv: str, *, title: str = "", source: str = "", budg
         asks.insert(0, line)
         room -= tokens(line)
     sent, made = files_of(talk)
-    files = [f"- прислал человек: {p}" for p in sent[-15:]] + [f"- создал или изменил агент: {p}" for p in made[-25:]]
+    files = [f"- прислал человек: {p}{_where(p, twin(p), google_ok, roots)}" for p in sent[-15:]] + [
+        f"- создал или изменил агент: {p}" for p in made[-25:]]
 
     def whole() -> str:
         parts = [head, state, brief]

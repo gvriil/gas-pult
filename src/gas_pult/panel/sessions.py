@@ -855,7 +855,7 @@ class SessionsPart:
             sid, cmd = go.sid, cmd + go.tail
             go.carry()                                               # новая сессия — её контекст до запуска
         else:
-            cmd += f"{self.carry.off(sid)} --session-id {sid}"
+            cmd += f"{self.carry.rights(sid, chat=sid)} --session-id {sid}"
         claude_trust.ensure(path, self.cfg.roots(), home)            # папка пульта — без вопроса «доверять?» (25.11)
         wid = self.tmux.new_window(self.free_wname(base), path, cmd,
                                    mark=profile or "claude", by=str(person) if home else "", sid=sid)
@@ -1108,7 +1108,9 @@ class SessionsPart:
             if keep:                                     # контекст чата — добавкой к системной инструкции, без хода
                 plan = self.carry.from_agent(old_sid, home, profile, st)
             new_sid = plan.sid if plan else str(uuid.uuid4())
-            cmd += self.carry.off(old_sid, new_sid) + (plan.flags() if plan else f" --session-id {new_sid}")
+            cmd += self.carry.rights(old_sid, new_sid, projects.chat_id_of(self.project_data(), old_sid) if plan else
+                                     "")
+            cmd += plan.flags() if plan else f" --session-id {new_sid}"
             dst_mark = profile or "claude"
 
         interrupted, draft = self.pult.left_open(w, keep)
@@ -1250,7 +1252,7 @@ class SessionsPart:
             cmd += go.tail
         else:                                           # чистый лист — новый журнал со своей меткой
             sid = str(uuid.uuid4())
-            cmd += f"{self.carry.off(str(w.get('sid') or ''), sid)} --session-id {sid}"
+            cmd += f"{self.carry.rights(str(w.get('sid') or ''), sid)} --session-id {sid}"
         interrupted, draft = self.pult.left_open(w, keep)
         self.leave(w, force)
         failed = ""
@@ -1494,15 +1496,16 @@ class SessionsPart:
             raise LookupError("файл не найден") from None
         return (ctype, data, {"Cache-Control": "private, max-age=3600"})
 
-    def upload(self, name: str, data: bytes | BinaryIO, size: int | None = None, w: str = "") -> str:
+    def upload(self, name: str, data: bytes | BinaryIO, size: int | None = None, w: str = "", who: str = "") -> str:
         """Файл из панели → папка проекта сессии ``w`` на Google Диске (``<проект>/Входящие``, #217); нет Диска или
         папки проекта — inbox пульта, как раньше. Claude получает путь (как файлы из чата бота). Поток — кусками."""
         safe = re.sub(r"[^\w.\-]+", "_", os.path.basename(urllib.parse.unquote(name)))[-80:].lstrip(".") or "file"
         win = self.tmux.window(w) if w else None
-        folder = self.cfg.drive_folder(win.get("path", "")) if win and not win.get("space") else None
         src = io.BytesIO(data) if isinstance(data, bytes | bytearray) else data
         if win and win.get("space") and (own := spaceinbox.save(src, safe, slug=win["space"], chat=w, size=size)):
             return str(own)                    # пространство клиента: своя папка входящих (T072 п.7)
-        return str(drive_inbox.save(src, safe, folder=folder, inbox=self.cfg.data / "inbox",
-                                    inbox_name=f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}-{safe}",
-                                    size=size))
+        local = drive_inbox.save(src, safe, folder=None, inbox=self.cfg.data / "inbox", size=size,
+                                 inbox_name=f"{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}-{safe}")
+        if win is None:                                  # чата ещё нет — запомнить, чей файл (``Pult.with_files``)
+            self.pult.loose[str(local)] = who
+        return str(self.pult.settle_file(local, None if win and win.get("space") else win))

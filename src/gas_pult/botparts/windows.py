@@ -20,6 +20,7 @@ import threading
 import time
 import uuid
 from contextlib import contextmanager, suppress
+from functools import cached_property
 from pathlib import Path
 
 from gas_pult import (
@@ -30,6 +31,8 @@ from gas_pult import (
     country,
     ctxsnap,
     deliveries,
+    doctext,
+    drive_inbox,
     funnel,
     harness,
     humanize,
@@ -42,6 +45,7 @@ from gas_pult import (
     store,
     teammsg,
     transcripts,
+    uploads,
 )
 from gas_pult.botparts.base import HINT, QUESTION, AwaitsChoice, Denied, NotReady
 from gas_pult.botparts.telegram import MENU
@@ -794,8 +798,8 @@ class WindowsPart:
         try:
             home = self.claude_dir(chat)                # чат с ботом — личный: chat = Telegram ID того, кто открыл
             sid = str(uuid.uuid4())                     # свой журнал окна (--session-id, метка @gas_pult_sid)
-            wid = self.tmux.new_window(name, path, models.with_home(self.cfg.claude, home) + f" --session-id {sid}",
-                                       by=str(chat) if home else "", sid=sid)
+            cmd = models.with_home(self.cfg.claude, home) + doctext.open_flag(self.cfg.data, sid)
+            wid = self.tmux.new_window(name, path, cmd + f" --session-id {sid}", by=str(chat) if home else "", sid=sid)
             if uid is not None and not home:            # окно владельца — тоже с меткой: запасные по его странам
                 self.tmux.run("set-option", "-w", "-t", wid, "@gas_pult_by", str(uid))
         except (RuntimeError, OSError) as e:
@@ -840,6 +844,43 @@ class WindowsPart:
                     return {"result": "closed", "draft": draft}
                 if time.monotonic() >= end:
                     return {"result": "busy", "draft": draft}
+
+    def chat_of(self, w: dict) -> str:
+        """Номер чата окна; разговора ещё нет — ""."""
+        sid = transcripts.valid_sid(w.get("sid"))
+        return projects.chat_id_of(projects.Store(self.cfg.data / projects.FILE, self.home).read(), sid) if sid else ""
+
+    def settle_file(self, local: Path, w: dict | None) -> Path:
+        """Файл от человека — туда, где модель этого чата его прочитает, и текст документа — в папку чата; одно для
+        панели и бота (``drive_inbox.settle``)."""
+        w = w or {}
+        folder = self.cfg.drive_folder(w["path"]) if w.get("path") else None
+        prof = (w.get("profile") or w.get("mark") or "claude") if harness.of(w).name == harness.DEFAULT else ""
+        return drive_inbox.settle(local, folder, data=self.cfg.data, chat=self.chat_of(w),
+                                  eyes=not prof or models.sees(prof),
+                                  google_ok=not prof or not models.google_blocked(prof, self.state()))
+
+    @cached_property
+    def loose(self) -> dict[str, str]:
+        """Файлы, загруженные до чата: путь в папке входящих → кто загрузил. Только в памяти: перезапустили пульт —
+        агент откроет такой файл сам, без готового текста."""
+        return {}
+
+    def with_files(self, w: dict, text: str, who: str = "") -> str:
+        """Сообщение агенту: под каждым файлом — где текст документа. Новый чат: файл загрузили раньше, чем появилось
+        окно, — извлекаем сейчас, из нашей папки входящих, и только если его прислал тот же человек (``who``): путь
+        в сообщении может написать кто угодно."""
+        if not uploads.FILE_LINE.search(text) or w.get("space"):
+            return text
+        chat, inbox = self.chat_of(w), self.cfg.data / "inbox"
+        prof = (w.get("profile") or w.get("mark") or "claude") if harness.of(w).name == harness.DEFAULT else ""
+
+        def twin(path: str) -> Path | None:
+            f = Path(path)
+            mine = who and self.loose.get(path) == who and f.parent == inbox
+            return doctext.twin(self.cfg.data, chat, f) or (doctext.keep(
+                self.cfg.data, chat, f, blind=bool(prof) and not models.sees(prof)) if mine else None)
+        return uploads.with_text(text, twin)
 
     SWITCH_WAIT = 6.0                               # с: сколько ждать штатного выхода при смене модели
 

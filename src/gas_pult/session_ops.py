@@ -419,10 +419,10 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
         elif keep and old_sid:                           # чат вёл другой агент
             plan = pult.carry.from_agent(old_sid, home, target_profile, st)
             new_sid = plan.sid
-            cmd += pult.carry.off(old_sid, new_sid) + plan.flags()
+            cmd += pult.carry.rights(old_sid, new_sid, projects.chat_id_of(chats(), old_sid)) + plan.flags()
         else:
             new_sid = str(uuid.uuid4())
-            cmd += f"{pult.carry.off(old_sid, new_sid)} --session-id {new_sid}"
+            cmd += f"{pult.carry.rights(old_sid, new_sid)} --session-id {new_sid}"
         mark = target_profile
 
     # Штатно закрываем старый процесс (одно правило с панелью) и открываем новое окно с теми же метаданными

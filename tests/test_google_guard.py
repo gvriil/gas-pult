@@ -156,7 +156,38 @@ def test_hook_runs_as_command(home):
     p = subprocess.run([sys.executable, secrets_guard.__file__, "drive-hook"], input=json.dumps(data),
                        capture_output=True, text=True, env={**os.environ, "HOME": str(home)}, timeout=20)
     out = json.loads(p.stdout)["hookSpecificOutput"]
-    assert out["permissionDecision"] == "deny" and "Limited Use" in out["permissionDecisionReason"]
+    why = out["permissionDecisionReason"]
+    assert out["permissionDecision"] == "deny" and "данные Google" in why and "прислать файл прямо в этот чат" in why
+    assert "Claude" not in why                           # 16.12: совет «откройте в окне с Claude» модель пересказывала
+
+
+def test_hook_points_to_the_text_of_the_persons_file(home):
+    """Файл прислал сам человек: Диск закрыт, но текст документа пульт извлёк — отказ говорит, где он."""
+    f, files = home / "drive" / "shop" / "Входящие" / "договор 77.docx", home / "data" / "files"
+    chat, now, alien = (f"{n}cf4a7d2-3b1e-4f5a-9c86-2d7e8f901a2b" for n in range(3))
+    twin = files / chat / "договор 77.docx.txt"
+    twin.parent.mkdir(parents=True)
+    twin.write_text("Договор № 77", encoding="utf-8")
+    (home / "data" / "projects.json").write_text(json.dumps({"sessions": {now: {"chat_id": chat}}}))
+
+    def why(tool, inp, sid):
+        data = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": inp, "session_id": sid,
+                "cwd": str(home / "proj")}
+        p = subprocess.run([sys.executable, secrets_guard.__file__, "drive-hook", f"--files={files}"],
+                           input=json.dumps(data), capture_output=True, text=True, timeout=20,
+                           env={**os.environ, "HOME": str(home)})
+        out = json.loads(p.stdout)["hookSpecificOutput"]
+        assert out["permissionDecision"] == "deny"
+        return out["permissionDecisionReason"]
+    read = ("Read", {"file_path": str(f)})
+    for call in (read, ("Bash", {"command": f"pandoc '{f}' -t plain | head"})):
+        assert str(twin) in why(*call, now) and str(twin) in why(*call, chat)     # чат ведёт уже вторая сессия
+    for sid in (alien, "", "../" + chat):                                         # другой чат — путь не называем
+        assert str(files) not in why(*read, sid) and "прислать файл прямо в этот чат" in why(*read, sid)
+    (home / "data" / "projects.json").write_text("{битый")
+    assert "прислать файл" in why(*read, now) and str(twin) in why(*read, chat)
+    cmd = google_guard.hooks()["PreToolUse"][0]["hooks"][0]["command"]
+    assert "--files=" in cmd and cmd.index("--files=") > cmd.index("drive-hook")
 
 
 def test_rclone_mounts_are_roots(tmp_path, monkeypatch):

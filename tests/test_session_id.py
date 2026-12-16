@@ -12,6 +12,7 @@ import time
 import uuid
 
 import pytest
+from launch import bare
 
 from gas_pult import activity, transcripts, usage, webapp
 from gas_pult.config import Config
@@ -102,9 +103,9 @@ def panel(monkeypatch, tmp_path, two):
     monkeypatch.setattr(p.pult, "project_window", lambda path: None)
     monkeypatch.setattr(p, "need_claude", lambda: None)
     monkeypatch.setattr(p, "close", lambda w: "закрыто")
-    monkeypatch.setattr(p.tmux, "new_window",
-                        lambda name, path, cmd, **kw: opened.append((cmd, kw.get("sid"))) or f"@{10 + len(opened)}")
-    monkeypatch.setattr(p.tmux, "respawn", lambda wid, path, cmd, mark="", sid=None: respawned.append(cmd))
+    monkeypatch.setattr(p.tmux, "new_window", lambda name, path, cmd, **kw:
+                        opened.append((bare(cmd), kw.get("sid"))) or f"@{10 + len(opened)}")
+    monkeypatch.setattr(p.tmux, "respawn", lambda wid, path, cmd, mark="", sid=None: respawned.append(bare(cmd)))
     monkeypatch.setattr(p.tmux, "set_sid", lambda wid, sid: labels.append((wid, sid)))
     monkeypatch.setattr(webapp.models, "command", lambda base, profile, st, **kw: "claude")
     p.t = {"opened": opened, "respawned": respawned, "labels": labels}

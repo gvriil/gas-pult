@@ -56,6 +56,17 @@ def mark_bare(text: str) -> str:
     return note(paths) + "\n\n" + "\n".join(m.group(0) for m in FILE_LINE.finditer(text))
 
 
+HINT = "Текст этого файла (без картинок и вёрстки) уже извлечён: "
+HINT_LINE = re.compile(rf"\n{re.escape(HINT)}[^\n]+")
+
+
+def with_text(text: str, twin) -> str:
+    """Под строкой «Файл из …» — где лежит текст документа, если пульт его извлёк (``twin(путь)`` → файл или None):
+    PDF и DOCX открывает не каждая модель. В ленте строки нет (``shown``): человек её не писал."""
+    return FILE_LINE.sub(lambda m: m.group(0) + (f"\n{HINT}{f}" if (f := twin(m.group(1).strip())) else ""), text)
+
+
 def shown(text: str) -> str:
-    """Текст для ленты: пометку пульта — обратно в «Посмотри файл.» (человек её не писал)."""
-    return NOTE.sub(DEFAULT, text) if "без подписи" in text else text
+    """Текст для ленты — без пометок пульта: человек их не писал."""
+    text = NOTE.sub(DEFAULT, text) if "без подписи" in text else text
+    return HINT_LINE.sub("", text) if HINT in text else text

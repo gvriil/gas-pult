@@ -187,12 +187,12 @@ def upload(self):
     if w and self.focused and not panel.focus_owns(self.focused, w):
         w = ""                               # фокус-ссылка — только её сессия; чужая — в inbox
     if self.raw is not None:
-        return {"path": panel.upload(self.headers.get("X-File-Name", "file"), self.raw, w=w)}
+        return {"path": panel.upload(self.headers.get("X-File-Name", "file"), self.raw, w=w, who=self.rec_owner())}
     n = int(self.headers.get("Content-Length", 0))
     if n > MAX_BODY:
         raise ValueError("слишком большой запрос")
     t0 = time.monotonic()
-    out = {"path": panel.upload(self.headers.get("X-File-Name", "file"), self.rfile, size=n, w=w)}
+    out = {"path": panel.upload(self.headers.get("X-File-Name", "file"), self.rfile, size=n, w=w, who=self.rec_owner())}
     upload_log(n, time.monotonic() - t0, "focus" if self.focused else self.via())
     return out
 
@@ -300,6 +300,7 @@ def send(self, b: dict, w: dict):
         panel.owner_seen[w["id"]] = time.time()      # владелец пишет или отвечает — тестировщик увидит
     panel.check(w.get("profile") or "claude", self.terms_uid())   # сессия этого поставщика — для страны?
     text = mark_bare(str(b.get("text", "")).strip())   # файл без подписи — пометка агенту (uploads.py)
+    text = panel.pult.with_files(w, text, self.rec_owner())   # где текст документа: PDF откроет не всякая модель
     if not text:
         raise ValueError("пустое сообщение")
     mid = str(b.get("id", ""))[:64]           # повтор после обрыва связи — не «тот же вопрос»

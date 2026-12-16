@@ -13,6 +13,7 @@ from gas_pult import (
     chat_trash,
     chatlist,
     conversation,
+    doctext,
     fallback,
     harness,
     humanize,
@@ -287,8 +288,9 @@ class ClosedPart:
         if not ((d.get("sessions") or {}).get(now) or {}).get("hidden") or (now != sid and transcripts.valid_sid(now)):
             return
         if not any(transcripts.current("", home, s) for s in projects.chain(d, sid) for home in self.claude_homes()):
-            self.talks.store.forget(self.talks.store.conversation_of(harness.DEFAULT, sid) or
-                                    projects.chat_id_of(d, sid))
+            chat = self.talks.store.conversation_of(harness.DEFAULT, sid) or projects.chat_id_of(d, sid)
+            self.talks.store.forget(chat)
+            doctext.forget(self.cfg.data, chat)          # и присланные этому чату файлы
 
     def chat_restore(self, tid: str) -> dict:
         """«Вернуть» из корзины: журналы — на место, чат снова в «Завершённых» своего проекта."""
