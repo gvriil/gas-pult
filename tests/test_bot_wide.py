@@ -662,7 +662,7 @@ def test_get_me_retries_broken_body(p, monkeypatch):
             raise errs.pop(0)
         return {"username": "b"}
     p.api = api
-    # time.sleep общий на всю программу: паузы чужих потоков (0.3 с) — не наши (мигал в CI 16.12, как соседний тест 09.12)
+    # time.sleep общий на всю программу: паузы чужих потоков (0.3 с) — не наши (мигал в CI 16.12, как соседний)
     me, real, waits = threading.get_ident(), bot.time.sleep, []
     monkeypatch.setattr(bot.time, "sleep", lambda s: waits.append(s) if threading.get_ident() == me else real(s))
     assert p.get_me() == {"username": "b"} and waits == [2, 5]
