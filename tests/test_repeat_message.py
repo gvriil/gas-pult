@@ -73,7 +73,7 @@ def test_waking_chat_has_not_sent_anything_yet():
 
 def test_every_pending_remembers_where_it_was_sent():
     made = re.findall(r"const p = \{[^}]*id: msgId\(\)[^}]*\}", CORE)
-    assert len(made) == 3 and sum("after: lastNo(" in x for x in made) == 2
+    assert len(made) == 4 and sum("after: lastNo(" in x for x in made) == 3         # и кнопка «Продолжить»
     assert 'p.after = lastNo(hist, histRev); p.state = "sending"' in CORE           # завершённый чат: лента загружена
     assert '"after"' in OUTBOX                                                       # переживает перезагрузку
     assert CORE.count("OB?.notSeen(") == 2 and "pending.filter((p) => !hist.some(" not in CORE
