@@ -110,3 +110,18 @@ def test_account_zdr_relaxes_only_fresh_positive_line(keys, tmp_path):
     assert base_mcp.learns_on_data({**OPENROUTER, "ANTHROPIC_MODEL": "x/y:free"})      # бесплатные — всё равно нет
     os.utime(f, (time.time() - 30 * 86400,) * 2)
     assert base_mcp.learns_on_data(OPENROUTER)                                        # старая проверка не считается
+
+
+def test_connector_copy_of_the_rule_matches_the_core(keys, tmp_path):
+    bases = ("", "https://openrouter.ai/api", "https://api.deepseek.com/anthropic", "https://integrate.api.nvidia.com/v1")
+    names = ("", "claude-x", "deepseek/deepseek-v4", "deepseek-chat", "vendor/model", "x/y:free")
+    marks = ({}, {"GAS_GOOGLE_OK": "1"}, {"GAS_CAL_GOOGLE_OK": "1"}, {"OPENROUTER_MODEL": "a/b"})
+    for zdr in (False, True):
+        if zdr:
+            (tmp_path / "data" / base_mcp.ZDR_FILE).write_text("ZDR аккаунта OpenRouter: ✓\n", encoding="utf-8")
+        for base in bases:
+            for name in names:
+                for mark in marks:
+                    env = {"ANTHROPIC_BASE_URL": base, "ANTHROPIC_MODEL": name, **mark,
+                           "GAS_PULT_DATA_DIR": str(tmp_path / "data")}
+                    assert bool(_core.window_learns(env)) == bool(base_mcp.learns_on_data(env)), (zdr, env)
