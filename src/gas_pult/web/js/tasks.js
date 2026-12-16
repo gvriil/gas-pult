@@ -142,7 +142,9 @@ function trkCard(t) {
 function trkHtml(f) {
   if (!TRK?.tasks?.length) return "";
   let h = "";
-  for (const [k, title, list] of [["trk", "Поручения", TRK.tasks.filter((t) => t.open)], ["trkdone", "Закрытые поручения", TRK.tasks.filter((t) => !t.open)]]) {
+  // в новом меню «Поручения» — весь раздел, эта группа — переданное другим
+  for (const [k, title, list] of [["trk", m2() ? "Передано и ждём" : "Поручения", TRK.tasks.filter((t) => t.open)],
+    ["trkdone", m2() ? "Передано: закрытые" : "Закрытые поручения", TRK.tasks.filter((t) => !t.open)]]) {
     if (!list.length) continue;
     const off = k === "trkdone" ? !f[k] : !!f[k], red = list.filter(trkRed).length;
     h += `<button type="button" class="tsk-g${off ? " off" : ""}${red ? " r" : ""}" data-fold="${k}" aria-expanded="${!off}">${ic("chev")}<span>${title}</span><em>${list.length}${red ? " · красных " + red : ""}</em></button>`;
@@ -150,12 +152,14 @@ function trkHtml(f) {
   }
   return h;
 }
+const m2 = () => document.body.classList.contains("m2");   // новое меню (js/menu.js): раздел называется «Поручения»
 function styles() {
   if (!document.getElementById("tasksSideCss")) document.head.insertAdjacentHTML("beforeend", `<style id="tasksSideCss">${SIDE_CSS}\n${CARD_CSS}\n${TRK_CSS}</style>`);
 }
 function card(t) {
   const g = taskGroup(t), ch = chatName(t), due = dueText(t);
   const meta = [due && `<span class="${t.overdue ? "over" : ""}">${esc(due)}</span>`,
+    t.with && t.status !== "done" && `<span>кому: ${esc(t.with)}</span>`,
     t.status === "waiting" && '<span class="wait">ждёт вас</span>', t.status === "doing" && "<span>в работе</span>",
     t.kind !== "other" && `<span>${esc(KIND_T[t.kind] || "")}</span>`,
     t.status === "done" && t.done_at && `<span>сделано ${esc(when(t.done_at))}</span>`,
@@ -179,8 +183,8 @@ function tasksSheet(keep) {
   }
   styles();
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.tasks");
-  bg.innerHTML = `<div class="sheet tsk" role="dialog" aria-label="Задачи" data-tasks="1"><h3>Задачи${open.length ? " · не решено " + open.length : ""}</h3>
-    <form class="tsk-add" autocomplete="off"><input id="tskNew" maxlength="200" placeholder="Добавить задачу" aria-label="Новая задача — Enter, чтобы добавить" enterkeyhint="done"><button type="button" class="tsk-due" data-due aria-label="Срок — по желанию" title="Срок — по желанию">${ic("cal")}<span></span></button><input id="tskDue" type="date" tabindex="-1" aria-hidden="true"><button type="submit" aria-label="Добавить">${ic("plus")}</button></form>
+  bg.innerHTML = `<div class="sheet tsk" role="dialog" aria-label="${m2() ? "Поручения" : "Задачи"}" data-tasks="1"><h3>${m2() ? "Поручения" : "Задачи" + (open.length ? " · не решено " + open.length : "")}</h3>
+    <form class="tsk-add" autocomplete="off"><input id="tskNew" maxlength="200" placeholder="${m2() ? "Добавить поручение" : "Добавить задачу"}" aria-label="${m2() ? "Новое поручение — Enter, чтобы добавить" : "Новая задача — Enter, чтобы добавить"}" enterkeyhint="done"><button type="button" class="tsk-due" data-due aria-label="Срок — по желанию" title="Срок — по желанию">${ic("cal")}<span></span></button><input id="tskDue" type="date" tabindex="-1" aria-hidden="true"><button type="submit" aria-label="Добавить">${ic("plus")}</button></form>
     ${open.length ? "" : `<p class="tsk-empty">Всё решено. Скажите агенту в чате «добавь задачу …» — она появится здесь.</p>`}
     <div id="trkBox">${trkHtml(f)}</div>${body}<button class="cancel" data-close>Закрыть</button></div>`;
   document.body.append(bg);

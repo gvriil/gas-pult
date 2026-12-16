@@ -45,10 +45,10 @@ def tap(pg, step, titles):
         pg.click("#m2Prof")
     elif step.startswith("tab:"):
         pg.locator(f'[data-m2="{step[4:]}"]:visible').first.click()
-    elif step == "new":
+    elif step == "new":  # телефон — ✎ в шапке, компьютер — «Новый чат» в панели
         (
-            pg.locator(".m2new:visible")
-            if pg.locator(".m2new:visible").count()
+            pg.locator("#composeBtn:visible")
+            if pg.locator("#composeBtn:visible").count()
             else pg.locator("#nav:not([inert]) #navNew:visible")
         ).first.click()
     elif step.startswith("item:"):
@@ -64,6 +64,35 @@ def hit(pg, selector):
             : 'перекрыт: ' + (e ? e.tagName + '.' + e.className : 'ничем'); }""",
         selector,
     )
+
+
+def pages(pg, where, shots, th, w):
+    """Телефон: «Сегодня» и «Поручения» — разделы с нижней панелью; ☰ нет; в чате есть «Назад» к «Помощнику»."""
+    assert not pg.locator("#navBtn").is_visible(), f"{where}: в новом меню есть ☰"
+    assert pg.locator("#composeBtn").is_visible() and pg.locator("#m2Prof").is_visible(), f"{where}: шапка"
+    for tab, screen in (("today", ".brief-bg"), ("orders", ".sheet-bg [data-tasks]")):
+        pg.locator(f'[data-m2="{tab}"]:visible').first.click()
+        pg.wait_for_selector(screen)
+        pg.wait_for_timeout(900)
+        assert pg.locator("#menu2").is_visible(), f"{where}: «{tab}» закрыл нижнюю панель"
+        for other in ("today", "orders", "pic", "assistant"):
+            sel = f'#menu2 [data-m2="{other}"]'
+            assert hit(pg, sel) == "ok", f"{where}: на «{tab}» кнопка {other} {hit(pg, sel)}"
+        assert pg.locator(f'#menu2 [data-m2="{tab}"]').get_attribute("aria-current") == "page", f"{where}: {tab}"
+        if tab == "orders":
+            n = pg.evaluate("() => taskNums().urgent")
+            head = pg.locator("[data-tasks] > h3").text_content()
+            assert head == f"Поручения · срочно {n}", f"{where}: заголовок {head!r}, на пункте {n}"
+        if shots:
+            pg.screenshot(path=f"{shots}/page-{tab}-{w}-{th}.png")
+    pg.locator('#menu2 [data-m2="assistant"]').click()
+    pg.wait_for_timeout(500)
+    pg.evaluate("() => openSession(sessions[0].id)")
+    pg.wait_for_selector("#dock:not([hidden])")
+    pg.wait_for_timeout(500)
+    pg.click("#backBtn")
+    pg.wait_for_selector("#sessionsView:not([hidden])")
+    pg.evaluate(HOME)
 
 
 def extra(pg, where, phone, shots, th, w):
@@ -100,6 +129,14 @@ def extra(pg, where, phone, shots, th, w):
     pg.wait_for_timeout(1500)
     pg.click('.sheet-bg[data-m2sheet="mic"] [data-ok]')
     pg.wait_for_selector(".m2rec textarea", timeout=20000)
+    edge = pg.evaluate("""() => { const s = document.querySelector('.m2rec').getBoundingClientRect();
+        return [...document.querySelectorAll('.m2rec textarea, .m2rec [data-who], .m2rec [data-due], .m2rec .m2row')]
+            .map((e) => e.getBoundingClientRect()).map((r) => Math.min(r.left - s.left, s.right - r.right)); }""")
+    assert min(edge) >= 15, f"{where}: поля «Проверьте поручение» без отступов 16 px: {edge}"
+    pg.fill(".m2rec [data-who]", "Бухгалтер")
+    pg.fill(".m2rec [data-due]", "2027-01-20")
+    if shots:
+        pg.screenshot(path=f"{shots}/check-{w}-{th}.png")
     rec = pg.evaluate(
         "async () => { const m = await part('menu');"
         " return { bytes: m.last.bytes, ms: m.last.ms, text: m.last.text }; }"
@@ -111,6 +148,10 @@ def extra(pg, where, phone, shots, th, w):
         "async () => (await api('/api/tasks')).tasks.filter((t) => t.next === 'Разобрать голосовое поручение').length"
     )
     assert n_tasks == 1, f"{where}: поручение голосом не сохранилось ({n_tasks})"
+    got = pg.evaluate(
+        "async () => (await api('/api/tasks')).tasks.filter((t) => t.next === 'Разобрать голосовое поручение')[0]"
+    )
+    assert (got.get("with"), got.get("due")) == ("Бухгалтер", "2027-01-20"), f"{where}: «кому» и «срок»: {got}"
     pg.evaluate(HOME)
     # «Прежнее меню» — одним нажатием в профиле; всё как было; вернуть — Настройки → Меню
     if phone:
@@ -259,6 +300,8 @@ def run(base: str, shots: str = ""):
             if shots:
                 pg.wait_for_timeout(300)
                 pg.screenshot(path=f"{shots}/menu-home-{w}-{th}.png")
+            if phone:
+                pages(pg, where, shots, th, w)
             extra(pg, where, phone, shots, th, w)
             ctx.close()
         preview(br, base, sep, shots, errs)

@@ -81,17 +81,29 @@ body.m2.m2-home :is(#tasksTop, #settingsBtn) { display: none !important; }
 #m2Prof { display: none; }
 body.m2.m2-home #m2Prof { display: grid; }
 body.m2-bar #home { padding-bottom: calc(var(--m2h, 64px) + 12px); }
-.m2new { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin: 0 0 10px; padding: 0 14px; border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-weight: 600; cursor: pointer; }
-.m2new[hidden] { display: none; }
-body:not(.m2) .m2new, body.split .m2new { display: none; }
+/* телефон: без ☰ — в шапке новый чат и профиль; тема, «Подсказать», поиск и окна сервера — в профиле */
+body.m2-phone :is(#navBtn, #spaces) { display: none !important; }
+body.m2-phone.m2-home :is(#themeTop, #helpBtn) { display: none !important; }
+body.m2-phone.m2-new.m2-home #composeBtn { display: grid !important; }
+body.m2-phone.in-chat #backBtn { display: grid !important; }
+/* «Сегодня» и «Поручения» на телефоне — обычные разделы: экран кончается над нижней панелью, закрывать нечего */
+body.m2-bar .brief-bg { bottom: var(--m2h, 64px); }
+body.m2-bar .brief [data-bx] { display: none; }
+body.m2-bar .sheet-bg:has(> [data-tasks]) { bottom: var(--m2h, 64px); padding: 0; align-items: stretch; background: var(--bg-canvas); animation: none; }
+body.m2-bar .sheet-bg > [data-tasks] { width: 100%; max-width: none; height: 100%; max-height: none; border-radius: 0; box-shadow: none; animation: none; background: var(--bg-canvas); }
+body.m2-bar .sheet-bg > [data-tasks]::before, body.m2-bar .sheet-bg > [data-tasks] > .cancel { display: none; }
 .m2rec { text-align: center; }
+.sheet.m2rec > :not(h3) { margin-left: 16px; margin-right: 16px; }
+.m2f { display: flex; gap: 8px; margin-bottom: 10px; text-align: left; }
+.m2f label { flex: 1; min-width: 0; font-size: 13px; color: var(--text-secondary); }
+.m2f input { width: 100%; min-height: 48px; margin-top: 4px; padding: 0 12px; border: 1px solid var(--field-border); border-radius: var(--radius-sm);
+  background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: 16px; }
 .m2rec .m2w { display: flex; gap: 3px; align-items: center; justify-content: center; height: 56px; margin: 14px 0; }
 .m2rec .m2w i { width: 4px; border-radius: 2px; background: var(--accent-primary); height: 14px; animation: m2w 1s ease-in-out infinite alternate; }
 @keyframes m2w { to { height: 46px; } }
 @media (prefers-reduced-motion: reduce) { .m2rec .m2w i { animation: none; } }
 .m2rec .m2t0 { font-variant-numeric: tabular-nums; color: var(--text-secondary); }
-.m2rec textarea { width: 100%; min-height: 160px; margin: 10px 0; padding: 12px 14px; border: 1px solid var(--field-border); border-radius: var(--radius-sm);
+.m2rec textarea { width: calc(100% - 32px); min-height: 140px; margin-top: 4px; margin-bottom: 10px; padding: 12px 14px; border: 1px solid var(--field-border); border-radius: var(--radius-sm);
   background: var(--bg-surface); color: var(--text-primary); font: inherit; resize: vertical; text-align: left; }
 .m2rec .m2row { display: flex; gap: 8px; flex-wrap: wrap; }
 .m2rec .m2row button { flex: 1; min-height: 48px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); font: inherit; font-weight: 600; cursor: pointer; }
@@ -130,7 +142,8 @@ export function go(id) {
   if (id === "mic") return mic();
   const s = TAB(id); if (!s) return;
   tab = ["today", "orders", "pic", "assistant"].includes(id) ? id : "";
-  Promise.resolve(s.run()).catch((e) => toast(e?.message || "Не открылось", 4000));
+  if (tab && !split() && view !== "home") goHomeTab("sessions");   // раздел открывается с нижней панелью
+  Promise.resolve(s.run()).then(tick, (e) => toast(e?.message || "Не открылось", 4000));
   tick();
 }
 
@@ -139,8 +152,14 @@ export function profile() {
   const rows = SECTIONS.filter((s) => s.path[0] === "profile" && (!s.where || s.where()));
   const order = ["settings", "overview", "board", "meetings", "system", "spend", "integrations", "people", "terminal", "browser", "commands"];
   rows.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const dark = document.documentElement.dataset.theme === "dark";
+  const more = split() ? [] : [                        // то, что на телефоне было в шапке и в боковой панели
+    { label: "Поиск по чатам", icon: "search", run: () => navSearch(true) },
+    { label: dark ? "Светлая тема" : "Тёмная тема", icon: "eye", run: () => $("themeTop")?.click() },
+    { label: "Подсказать", icon: "help", run: () => $("helpBtn").click() },
+  ];
   const items = [{ label: "Прежнее меню", icon: "menu", sub: "как было: список слева и значки в шапке", toggle: false, run: () => legacy(true) },
-    { sep: true }, ...rows.map((s) => ({ label: s.title, icon: s.icon, run: () => { tab = ""; Promise.resolve(s.run()).catch((e) => toast(e?.message || "Не открылось", 4000)); } }))];
+    ...more, { sep: true }, ...rows.map((s) => ({ label: s.title, icon: s.icon, run: () => { tab = ""; Promise.resolve(s.run()).catch((e) => toast(e?.message || "Не открылось", 4000)); } }))];
   sheet("Профиль и настройки", items);
 }
 // Переключатель: «Прежнее меню» — класс снимается сразу, ничего не перезагружаем; вернуть новое — кнопка в Настройках.
@@ -186,7 +205,9 @@ async function mic() {
 // Текст — в карточку: человек проверяет и сохраняет. Сохранили — это обычная задача владельца (tasks.add), как «Задачи».
 function draft(bg, text) {
   bg.querySelector(".sheet").innerHTML = `<h3>Проверьте поручение</h3><textarea aria-label="Что поручить"></textarea>
-    <p class="note">Сохранится в «Поручениях»: кому и срок — там же, в карточке.</p>
+    <div class="m2f"><label>Кому<input data-who maxlength="200" autocomplete="off" placeholder="Необязательно"></label>
+      <label>Срок<input data-due type="date"></label></div>
+    <p class="note">Сохранится в «Поручениях». Никому не отправляется.</p>
     <div class="m2row"><button type="button" data-no>Не сохранять</button><button type="button" class="main" data-save>Сохранить</button></div>`;
   const ta = bg.querySelector("textarea"); ta.value = text;
   bg.querySelector("[data-no]").onclick = () => bg.remove();
@@ -194,7 +215,9 @@ function draft(bg, text) {
     const t = ta.value.trim(); if (!t) return;
     e.target.disabled = true;
     try {
-      await api("/api/tasks/add", { title: t.split(/(?<=[.!?])\s/)[0].slice(0, 120), text: t.slice(0, 2000), next: "Разобрать голосовое поручение", kind: "other" });
+      const who = bg.querySelector("[data-who]").value.trim(), due = bg.querySelector("[data-due]").value;
+      await api("/api/tasks/add", { title: t.split(/(?<=[.!?])\s/)[0].slice(0, 120), text: t.slice(0, 2000), next: "Разобрать голосовое поручение", kind: "other",
+        ...(who ? { with: who } : {}), ...(due ? { due } : {}) });
       bg.remove(); toast("Сохранено в «Поручениях»", 3500); part("tasks").then(() => tasksOpen()).catch(() => {});
     } catch (er) { e.target.disabled = false; toast("Не сохранилось: " + er.message + " — текст остался в поле", 6000); }   // текст не теряем
   };
@@ -207,31 +230,29 @@ function tick() {
   if (!bar) return;
   document.body.classList.toggle("m2", on);
   document.body.classList.toggle("m2-home", on && home);
-  const showBar = on && phone && home;
+  document.body.classList.toggle("m2-phone", on && phone);
+  document.body.classList.toggle("m2-new", on && meta?.role !== "viewer");
+  // «Сегодня» и «Поручения» открыты — это разделы: панель на месте, пункт подсвечен
+  const page = document.querySelector(".brief-bg") ? "today" : document.querySelector(".sheet-bg > [data-tasks]") ? "orders" : "";
+  const showBar = on && phone && (home || !!page);
   bar.hidden = !showBar;
   document.body.classList.toggle("m2-bar", showBar);
   if (showBar) document.documentElement.style.setProperty("--m2h", bar.offsetHeight + "px");
   if (!on) return;
   const n = typeof taskNums === "function" ? (taskNums().urgent || 0) : 0;
+  const head = document.querySelector("[data-tasks] > h3"), title = n ? `Поручения · срочно ${n}` : "Поручения";
+  if (head && head.textContent !== title) head.textContent = title;      // одно название и то же число, что на пункте меню
   if (n !== lastBadge) {
     lastBadge = n;
     document.querySelectorAll(".m2n").forEach((b) => { b.textContent = n > 99 ? "99+" : String(n); b.classList.toggle("on", n > 0); });
-    const lab = n ? `Поручения: ${n} ждут внимания` : "Поручения";
+    const lab = n ? `Поручения: срочно ${n}` : "Поручения";
     document.querySelectorAll('[data-m2="orders"]').forEach((b) => b.setAttribute("aria-label", lab));
   }
-  active = view === "home" && !document.querySelector(".sheet-bg, .ov-bg, .brief-bg, .bd-bg, .sys-bg") ? (homeView === "sessions" ? (projMode() ? "pic" : "assistant") : "") : tab;
+  active = page || (view === "home" && !document.querySelector(".sheet-bg, .ov-bg, .bd-bg, .sys-bg") ? (homeView === "sessions" ? (projMode() ? "pic" : "assistant") : "") : tab);
   document.querySelectorAll("[data-m2]").forEach((b) => {
     if (b.dataset.m2 === "mic") return;
     if (b.dataset.m2 === active) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
-  // «Новый чат» над списком «Помощника» (старая нижняя кнопка скрыта ядром); вне перерисовываемого списка — не мигает
-  const sv = document.getElementById("sessionsView");
-  let nb = document.getElementById("m2new");
-  if (!nb && sv) {
-    nb = document.createElement("button"); nb.type = "button"; nb.className = "m2new"; nb.id = "m2new"; nb.innerHTML = ic("compose") + "<span>Новый чат</span>";
-    nb.onclick = () => newChat(); sv.before(nb);
-  }
-  if (nb) nb.hidden = !(view === "home" && homeView === "sessions" && !projMode());
 }
 
 export function init() {
