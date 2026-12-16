@@ -3966,7 +3966,7 @@ async function resumeWith(sid, text, bg) {
   const id = d.id; if (!text) return;
   const p = { text, state: "waking", id: msgId(), w: id }; pending.push(p); renderChat(true);
   for (let n = 0; n < 12 && !["idle", "dialog"].includes(sessions.find((x) => x.id === id)?.status); n++) { await new Promise((r) => setTimeout(r, 1500)); await refresh(); }
-  p.state = "sending"; renderChat(true); deliver(p);
+  p.after = lastNo(hist, histRev); p.state = "sending"; renderChat(true); deliver(p);   // лента уже загружена
 }
 async function chatView(sid) {                         // переписка завершённого чата — без окна, внизу «Продолжить»
   const p = projOf(proj), c = projDone?.chats.find((x) => x.sid === sid); if (!p) return;
@@ -4661,6 +4661,7 @@ $("content").addEventListener("click", async (e) => {
 });
 const NEWI = { k: "", at: null };
 // Виртуализация (#258): в DOM — последние VMAX сообщений; «Показать ранее» сначала раскрывает уже загруженные
+const lastNo = (items, got) => got ? items.at(-1)?.i ?? -1 : undefined;   // последнее сообщение ленты в миг отправки (js/outbox.js, notSeen)
 const VMAX = 120, VK = { w: "", keep: VMAX };
 function renderChat(toBottom) {
   const box = $("content"); if (box.className !== "chat") box.className = "chat";
@@ -4671,7 +4672,7 @@ function renderChat(toBottom) {
   if (!hist.length && !pending.length && !tq.length) { morph(box, `<div class="panel"><div class="empty">${FOCUS_DEMO() ? "Сообщений пока нет — переписка появится здесь." : "Сообщений пока нет — напишите сообщение внизу."}</div><div id="starters"></div></div>`); starters(); return; }
   const norm = (t) => t.replace(/\s+/g, " ").trim();
   const head = (t) => norm(t).slice(0, 60);               // журнал мог дописать вложения/вставку — сверяем начало
-  pending = pending.filter((p) => !hist.some((m) => m.role === "user" && (norm(m.text) === norm(p.text) || head(m.text) === head(p.text))));   // только дошедшее (js/outbox.js)
+  pending = OB?.notSeen(pending, hist, (a, b) => norm(a) === norm(b) || head(a) === head(b)) ?? pending;   // только дошедшее (js/outbox.js)
   OB?.persist();
   const agWho = () => { const s = cur(); return s?.model || ({ antigravity: "Antigravity", codex: "Codex", pi: "Pi", opencode: "OpenCode", hermes: "Hermes" }[s?.harness]) || profileOf(s?.profile)?.title || "Агент"; };
   const QS = { wait: ["wait", dev() ? `в очереди — ${esc(agWho())} занят и прочитает по ходу работы` : "в очереди — прочитает, как освободится"], read: ["ok", dev() ? "прочитано по ходу работы" : "доставлено"] };
@@ -5355,7 +5356,7 @@ async function sendText() {
   const sent = files, body = (typed && window.editFix ? editFix(typed) : typed) || "Посмотри файл.";   // правка (#258)
   const withPaths = () => body + (sent.some((f) => f.path) ? "\n\n" + sent.filter((f) => f.path).map((f) => "Файл из панели: " + f.path).join("\n") : "");
   pending = pending.filter((x) => !(x.state === "fail" && x.w === current && x.text === body));   // тот же текст из поля — вместо старого
-  const p = { text: withPaths(), state: "sending", id: msgId(), w: current }; pending.push(p);
+  const p = { text: withPaths(), state: "sending", id: msgId(), w: current, after: lastNo(hist, histRev) }; pending.push(p);
   $("input").value = ""; files = []; renderFiles(); grow(); OB?.draftSave(); OB?.persist();   // сначала — в очередь на диске
   if (tab === "chat") renderChat(true); else toast("Отправлено в «" + (cur()?.name || "сессию") + "»");
   if (sent.some((f) => !f.path)) {
@@ -7587,7 +7588,7 @@ async function sHist(toBottom) {
     if (!same || !SIM.hist.some((m) => m.i < first)) SIM.more = !!d.more;
     SIM.rev = d.rev || "";
     const norm = (t) => t.replace(/\s+/g, " ").trim();
-    SIM.pending = SIM.pending.filter((p) => !SIM.hist.some((m) => m.role === "user" && norm(m.text) === norm(p.text)));
+    SIM.pending = OB?.notSeen(SIM.pending, SIM.hist, (a, b) => norm(a) === norm(b)) ?? SIM.pending;
     sRender(toBottom || end);
   } catch (e) { /* связь моргнула — следующий опрос */ }
 }
@@ -7700,7 +7701,7 @@ async function sSend() {
   const t = $("sInput"), text = t.value.trim();
   if (!text || !SIM.w) return;
   if (SIM.ask) return sNudge();                     // текст остаётся в поле, варианты подсвечены (22.11)
-  const p = { text, id: msgId() }; SIM.pending.push(p); t.value = ""; sGrow(); sRender(true);
+  const p = { text, id: msgId(), after: lastNo(SIM.hist, SIM.got === SIM.w) }; SIM.pending.push(p); t.value = ""; sGrow(); sRender(true);
   try {
     await api("/api/send", { w: SIM.w, text, id: p.id });
     SIM.act = { phase: "sent", since: Date.now() / 1000 + SIM.skew }; sAct(); setTimeout(sTick, 800);
