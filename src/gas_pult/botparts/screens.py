@@ -35,6 +35,7 @@ from gas_pult import (
     setup,
     space_budget,
     store,
+    talks,
     tasks,
     tenants,
     terms,
@@ -250,6 +251,10 @@ class ScreensPart:
         if w := self.project_window(str(path)):
             self.send_later(w["id"], m["start"])
         return None
+
+    def talks_loop(self):
+        """Своя история чатов: раз в несколько минут дочитать журналы (talks.py)."""
+        talks.loop(self.cfg.data)
 
     def modules_loop(self):
         while True:
