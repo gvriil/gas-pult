@@ -37,7 +37,7 @@ def turns(f: Path | None, q: str = "", limit: int = TURNS) -> list[dict]:
     out: list[dict] = []
     cur: dict | None = None
     tools: dict[str, dict] = {}
-    for e in activity.read_tail(f, TAIL):
+    for e in activity.read_tail(f, TAIL)[0]:
         if e.get("isSidechain"):
             continue
         at = activity.stamp(e.get("timestamp", ""))

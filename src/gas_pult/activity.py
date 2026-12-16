@@ -29,7 +29,8 @@ from pathlib import Path
 
 from gas_pult import transcripts
 
-TAIL = 262144                     # байт хвоста журнала: последнего хода хватает с запасом
+TAIL = 262144                     # байт хвоста журнала: что происходит сейчас
+FAR = 32 << 20                    # байт: дальше начало хода не ищем
 NO_REACTION = 20                  # с после «Доставлено» без нового хода — честно сказать почему
 KEEP = 900                        # с: запись об отправке живёт 15 минут
 UNSENT_KEEP = 6 * 3600            # «Не отправлено» — пока текст висит в поле ввода, но не дольше 6 ч
@@ -237,18 +238,41 @@ def fingerprint(text: str) -> str:
     return hashlib.sha1(norm.encode()).hexdigest()[:12]
 
 
-def read_tail(f: Path, tail: int = TAIL) -> list[dict]:
+def read_tail(f: Path, tail: int = TAIL) -> tuple[list[dict], int]:
+    """Записи хвоста журнала и с какого байта они начинаются (целые строки: обрывок в начале хвоста пропускаем)."""
     with open(f, "rb") as fh:
         start = max(0, fh.seek(0, 2) - tail)
         fh.seek(start)
-        lines = fh.read().decode("utf-8", "replace").splitlines()[1 if start else 0:]   # первая — обрывок
+        data = fh.read()
+    if start:
+        cut = data.find(b"\n") + 1
+        start, data = (start + cut, data[cut:]) if cut else (start + len(data), b"")
     out = []
-    for line in lines:
+    for line in data.splitlines():
         try:
             out.append(json.loads(line))
         except ValueError:
             pass
-    return out
+    return out, start
+
+
+def last_prompt(f: Path, a: int, b: int) -> dict | None:
+    """Последний вопрос человека в байтах журнала [a, b) — границы по строкам. JSON разбираем только у похожих строк."""
+    with open(f, "rb") as fh:
+        fh.seek(a)
+        data = fh.read(max(0, b - a))
+    for line in reversed(data.splitlines()):
+        if b'"type":"user"' not in line[:600] and b'"type": "user"' not in line[:600]:
+            continue
+        if b'"tool_result"' in line[:2000]:
+            continue
+        try:
+            e = json.loads(line)
+        except ValueError:                           # обрывок первой строки
+            continue
+        if isinstance(e, dict) and not e.get("isSidechain") and transcripts.is_real_prompt(e):
+            return e
+    return None
 
 
 class Journal:
@@ -256,7 +280,27 @@ class Journal:
 
     def __init__(self):
         self.cache: dict[str, tuple[tuple, dict]] = {}
+        self.asked: dict[str, tuple[int, int, dict | None]] = {}      # файл → (inode, до байта, последний вопрос там)
         self.lock = threading.Lock()
+
+    def entries(self, f: Path, ino: int) -> list[dict]:
+        """Хвост журнала вместе с началом хода. Ход длиннее хвоста — вопрос человека берём отдельно: без него статус не
+        знал, что ход идёт. Claude Code 2.1.350 (16.12) пишет между вопросом и ответом 260 КБ служебных записей, и у
+        каждого нового чата пульт говорил «Не видно реакции», хотя ответ уже пришёл."""
+        rows, start = read_tail(f)
+        if not start or any(isinstance(e, dict) and e.get("type") == "user" and transcripts.is_real_prompt(e)
+                            for e in rows):
+            return rows
+        with self.lock:
+            was, upto, known = self.asked.get(str(f), (0, 0, None))
+        if was != ino or upto > start:
+            upto, known = max(0, start - FAR), None
+        known = last_prompt(f, upto, start) or known
+        with self.lock:
+            if len(self.asked) > 200:
+                self.asked.clear()
+            self.asked[str(f)] = (ino, start, known)
+        return [known, *rows] if known else rows
 
     def _parsed(self, f: Path, sub: dict | None = None) -> dict:
         st = f.stat()
@@ -265,7 +309,7 @@ class Journal:
             hit = self.cache.get(str(f))
             if hit and hit[0] == key:
                 return hit[1]
-        res = parse(read_tail(f), sub)
+        res = parse(self.entries(f, st.st_ino), sub)
         with self.lock:
             if len(self.cache) > 200:
                 self.cache.clear()
