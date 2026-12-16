@@ -250,7 +250,7 @@
  "opt.account-exit.label": "Exit",
  "opt.account-exit.note": "Claude closes, the chat is kept.",
  "ask.account-copy.title": "Continue this chat under the current account?",
- "ask.account-copy.detail": "Claude Code will make a copy of the chat for the current account. The original stays in place; the chat and its links do not change.",
+ "ask.account-copy.detail": "Claude will make a copy of the chat for the current account. The original stays in place; the chat and its links do not change.",
  "opt.account-share.label": "I agree, continue",
  "opt.account-share.note": "The current account will get the history of this chat, including the files that were read. Admins of its organization may be able to see it.",
  "opt.account-back.label": "Back",
