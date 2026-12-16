@@ -19,6 +19,9 @@ function groups() {
       run: (v) => { if (!v || v === mode) return open(0); store("theme", v); applyTheme(); open(0); } },
     ...(tgBig() ? [{ label: "Во весь экран на планшете: " + (store("tgFull") === "0" ? "нет" : "да"), icon: "expand", run: () => {
       const on = store("tgFull") === "0"; store("tgFull", on ? "1" : "0"); try { on ? tg.requestFullscreen() : tg.exitFullscreen(); } catch (e) {} } }] : []),
+    ...(meta?.role === "owner" && !FOCUS && !meta?.space ? [{ label: "Меню", icon: "menu", sub: "новое: Сегодня · Поручения · микрофон · Картина · Помощник",   // T133
+      seg: [["new", "Новое"], ["old", "Прежнее"]], cur: store("menu") === "old" ? "old" : "new",
+      run: (v) => { part("menu").then((m) => m.legacy(v === "old")); open(0); } }] : []),
     { label: `Размер текста: ${Math.round(fontPx / FONT.def * 100)} %`, icon: "edit", sub: "A− / A+", run: () => part("zoom").then(() => fontSheet()) },
     { label: "Язык: " + (LANG === "en" ? "English" : "русский"), icon: "globe", sub: "простого режима и экрана входа — нажмите, чтобы сменить", run: () => setLang(LANG === "en" ? "ru" : "en") },
     ] },

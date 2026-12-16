@@ -292,6 +292,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .homebar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
              background: linear-gradient(to top, var(--bg-canvas) 70%, transparent); }
   #home { padding-bottom: 16px; }
+  /* Новое меню (T133, js/menu.js): нижняя панель на телефоне — ниже листов, шторки и уведомлений (z-index 6, как .homebar) */
+  .menu2 { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--bg-canvas); border-top: 1px solid var(--border-subtle); padding: 6px 0 calc(6px + env(safe-area-inset-bottom)); }
 
   /* ===== Кнопки и формы ===== */
   .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 0; border-radius: var(--radius-pill); padding: 13px 18px;
@@ -2722,7 +2724,7 @@ const ABOVE_DOCK = [".tobottom", ".mini", ".help-bg"];
 // position: fixed, но не всплывающее: сам каркас, нижние панели, листы-шторки (свой фон на весь экран), служебное;
 // .pvbar — полоса просмотра роли в самом верху, место под неё отведено (body.previewing), поле ввода не трогает.
 // body.back-drag #home — главная под сессией только на время свайпа «назад» (план UX, пункт 7).
-const FIXED_OK = ["body", ".ptr", ".homebar", ".dock", ".sheet-bg", ".ttypanel", ".nav", ".nav-bg", "body.split.side-mini.has-nav .rail", ".pop", "body.split:not(.side-mini) .grip", "#simple", ".notices", ".pvbar", ".focus-end", "body.back-drag #home[hidden]", ".desk", ".desk-kbd", ".desk-fab"];   // .desk — рабочий стол Ubuntu (#206), на всё окно
+const FIXED_OK = ["body", ".ptr", ".homebar", ".menu2", ".dock", ".sheet-bg", ".ttypanel", ".nav", ".nav-bg", "body.split.side-mini.has-nav .rail", ".pop", "body.split:not(.side-mini) .grip", "#simple", ".notices", ".pvbar", ".focus-end", "body.back-drag #home[hidden]", ".desk", ".desk-kbd", ".desk-fab"];   // .desk — рабочий стол Ubuntu (#206), на всё окно
 function notice(el) { $("notices").append(el); placeNotices(); return el; }
 function placeNotices() {
   const root = document.documentElement.style, H = document.body.clientHeight;
@@ -2730,7 +2732,7 @@ function placeNotices() {
   const r = head?.getBoundingClientRect(), top = r && r.height ? Math.max(0, r.bottom - document.body.getBoundingClientRect().top) : 0;
   const dock = SIM.on ? document.querySelector(".s-dock") : !$("dock").hidden ? ($("dock").classList.contains("hide") ? null : $("dock"))
     : !$("homeBar").hidden ? $("homeBar") : null;
-  const bottom = H - (dock ? dock.offsetHeight : 0);    // нижние панели прижаты к низу видимой области
+  const m2 = document.getElementById("menu2"), bottom = H - (dock ? dock.offsetHeight : 0) - (m2 && !m2.hidden ? m2.offsetHeight : 0);    // нижние панели прижаты к низу видимой области (menu2 — новое меню, js/menu.js)
   root.setProperty("--nz-top", Math.round(top + 8) + "px"); root.setProperty("--nz-dock", Math.round(H - bottom) + "px");
   root.setProperty("--nz-max", Math.max(0, Math.round(bottom - Math.max(top + 8, 8) - 8)) + "px");
 }
@@ -7914,6 +7916,7 @@ afterPaint(() => part("zoom").catch(() => {}));
 afterPaint(() => part("themebtn").then((m) => m.init()).catch(() => {}));
 afterPaint(() => part("golosfont").then((m) => m.init()).catch(() => {}));   // Golos Text (25.11), свой файл
 afterPaint(() => part("look").then((m) => m.init()).catch(() => {}));
+afterPaint(() => part("menu").then((m) => m.init()).catch(() => {}));   // новое меню (T133): включено владельцу, «Прежнее меню» — в профиле
 if (!DEMO || params.has("steps")) afterPaint(() => part("steplog").then((m) => m.init()).catch(() => {}));   // «Ход работы» (26.11)
 afterPaint(() => part("dropfiles").catch(() => {}));   // перетаскивание и вставка файлов (js/dropfiles.js)
 if (tg) { tg.ready(); tg.expand(); try { tg.disableVerticalSwipes?.(); } catch (e) {} tg.BackButton.onClick(back); tg.onEvent?.("themeChanged", applyTheme); tg.onEvent?.("viewportChanged", () => { fitViewport(); keepAnch(); }); }
