@@ -18,6 +18,7 @@ from datetime import datetime
 from gas_pult import (
     agent_watch,
     alerts,
+    autopilot,
     brief,
     chainfuse,
     codex_approve,
@@ -70,6 +71,14 @@ def ask_title(scr: str) -> str:
 
 class MonitorPart:
     """Монитор, лимиты, автоархив, расход, сводки, брифинг, предохранитель, автотест (примесь к ``Pult``)."""
+
+    def autopilot_tick(self):
+        """Вопросы агентов в пространствах клиентов (T139): решает ``autopilot``; окна владельца сюда не попадают."""
+        spaces = [(slug, tenants.tmux_of(slug), str(tenants.paths(slug)["home"])) for slug in tenants.slugs()]
+        if not hasattr(self, "autopilot_seen"):
+            self.autopilot_seen: dict = {}
+        autopilot.tick(spaces, self.cfg.data, self.autopilot_seen,
+                       notify=lambda text: self.broadcast(text, kind="error"))
 
     def show_dialog(self, w: dict, scr: str, shown: dict, ask: dict | None = None):
         """Открытое меню/вопрос = одно сообщение каждому владельцу; изменилось — правим его, без новых уведомлений."""
@@ -242,6 +251,8 @@ class MonitorPart:
                     self.watch_dialog(w, scr, shown, quiet)
                 for wid in shown.keys() - screens.keys():
                     shown.pop(wid)
+                if self.cfg.autopilot_spaces:          # только окна пространств, из их tmux (autopilot.py)
+                    self.autopilot_tick()
                 self.notify_done_check(ws, screens, st)
                 self.retry_tick(ws, screens, st)
                 self.auto_close_tick()

@@ -94,6 +94,7 @@ class Config:
     google: dict = field(default_factory=dict)              # [google]: вход через Google (oidc.py); {} — выкл.
     yandex: dict = field(default_factory=dict)              # [yandex]: вход через Яндекс ID (oidc.py); {} — выкл.
     drive_root: str = "~/drive"                             # Google Диск (rclone): <проект>/Входящие; "" — выкл.
+    autopilot_spaces: bool = False                          # автопилот вопросов агента в пространствах (autopilot.py)
     events_keep_days: int = 400                             # события продукта (funnel.py): сколько дней хранить
     outbox_days: int = 30                                   # тексты отправленных сообщений (outbox.py), дней; 0 — все
     voice_keep_days: int = 7                                # голосовые записи после расшифровки, дней
@@ -155,7 +156,7 @@ def load() -> Config:
         raise ConfigError(f"В {path} region — код страны из двух букв, например \"NL\"")
     if raw.get("storage", "json") not in ("json", "dual", "sqlite"):
         raise ConfigError(f"В {path} storage — \"json\", \"dual\" или \"sqlite\"")
-    for name in ("personal_voices", "auto_approve", "owner_lab_mode", "country_check"):
+    for name in ("autopilot_spaces", "personal_voices", "auto_approve", "owner_lab_mode", "country_check"):
         if not isinstance(raw.get(name, False), bool):
             raise ConfigError(f"В {path} {name} — true или false")
     for sec, keys in SECTIONS.items():
