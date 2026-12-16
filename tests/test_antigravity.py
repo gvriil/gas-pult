@@ -673,6 +673,7 @@ def test_activity_note_in_window(monkeypatch):
 
 # ---------- панель: окна, права, маршруты ----------
 class FakePult:
+    turn_running = staticmethod(lambda w: False)
     home = "/home/u"
 
     def __init__(self, data: Path, state=None):
@@ -703,7 +704,7 @@ def panel(tmp_path, made, state=None):
     marks = []
     p.mark_by = lambda wid, uid: marks.append((wid, uid))
     p.check = lambda profile, uid: None
-    p.close = lambda w: "закрыто"
+    p.close = p.leave = lambda w, *a: "закрыто"
     p.focus = type("F", (), {"move": lambda self, a, b: None})()
     p.marks = marks
     return p

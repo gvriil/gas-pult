@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 import time
 import urllib.error
@@ -225,18 +226,21 @@ def test_cross_harness_restart_claude_to_codex_and_back(tmp_path, monkeypatch):
         "set_focus": lambda self, wid, fid: None,
     })()
     p.focus = type("F", (), {"move": lambda self, a, b: None})()
-    p.close = lambda w: "закрыто"
+    p.close = p.leave = lambda w, *a: "закрыто"
     p.check = lambda prof, uid: None
     p.mark_by = lambda wid, uid: None
     p.agent_kw = lambda h, w=None: {}
     p._deliver_handoff = lambda wid, text: delivered.append((wid, text))
+    p.project_data, p.turn_running = dict, lambda w: False
 
     # 1. Claude → Codex (с сохранением контекста)
     w_claude = {"id": "@10", "name": "tgi", "path": str(tmp_path), "profile": "claude", "sid": ""}
     r1 = webapp.Panel.restart(p, w_claude, "codex", keep=True, uid=1)
     assert r1["id"] == "@77" and r1["handoff"] is True
     assert made[-1][3]["mark"] == "codex"
-    assert delivered and delivered[-1][0] == "@77" and "handoff" in delivered[-1][1]
+    assert delivered and delivered[-1][0] == "@77"
+    ctx = re.search(r"в файле (\S+)", delivered[-1][1]).group(1)
+    assert "Сделай сводку" in Path(ctx).read_text(encoding="utf-8")
 
     # 2. Antigravity → Claude/OpenRouter с handoff=True
     monkeypatch.setattr(webapp.models, "command", lambda *a, **k: "claude-openrouter")
@@ -246,7 +250,8 @@ def test_cross_harness_restart_claude_to_codex_and_back(tmp_path, monkeypatch):
     r2 = webapp.Panel.restart(p, w_agy, "openrouter", keep=True, uid=1, handoff=True)
     assert r2["id"] == "@77" and r2["handoff"] is True
     assert made[-1][3]["mark"] == "openrouter"
-    assert "Продолжаем этот разговор" in made[-1][2]
+    ctx = re.search(r"--append-system-prompt-file (\S+)", made[-1][2]).group(1)     # без лишнего хода агента
+    assert "Проверь отчёт" in Path(ctx).read_text(encoding="utf-8") and "Продолжаем" not in made[-1][2]
 
 
 def test_executors_auto_prefers_subscriptions_before_api():

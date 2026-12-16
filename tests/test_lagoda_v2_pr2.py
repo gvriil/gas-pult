@@ -73,7 +73,9 @@ def test_bot_model_menu_callback_data_under_64_bytes_and_4_levels():
         "model": "sonnet",
         "effort": "xhigh",
         "keep": True,
+        "force": False,
     }
+    assert menu.step(tok, "go", "1f")[2] == {**ch, "force": True}          # «Остановить их и переключить»
 
     # Antigravity skips provider & model straight to effort (5 levels, no auto)
     tok2, _, _ = menu.start("@6", reg, ["opus"], "Чат")
@@ -106,6 +108,7 @@ def test_project_name_resolution_and_soft_delete_keeps_disk(tmp_path):
 def test_apply_bot_choice_never_sends_slash_model(tmp_path, monkeypatch):
     created = []
     pasted = []
+    left = []
     states = {}
 
     class FakeTmux:
@@ -134,6 +137,11 @@ def test_apply_bot_choice_never_sends_slash_model(tmp_path, monkeypatch):
         state=lambda: dict(states),
         set_state=lambda **kw: states.update(kw),
         countries=lambda uid: [],
+        home=str(tmp_path),
+        turn_running=lambda w: False,
+        leave=lambda w, force=False: left.append((w["id"], force)) or "closed",
+        go_on=lambda w, home, prof, model="": types.SimpleNamespace(
+            sid=w["sid"], tail=f" --resume {w['sid']}", carry=lambda **kw: {}, join=lambda: None),
     )
     monkeypatch.setattr(session_ops.models, "command", lambda base, prof, st, **kw: f"{base} --prof {prof}")
     res = session_ops.apply_bot_choice(
@@ -148,7 +156,7 @@ def test_apply_bot_choice_never_sends_slash_model(tmp_path, monkeypatch):
     assert res["id"] == "@42" and states["window_models"]["@42"] == "sonnet"
     assert states["window_efforts"]["@42"] == "xhigh"
     assert "--model sonnet" in created[0][2] and "--effort xhigh" in created[0][2]
-    assert "/model" not in created[0][2]
+    assert "/model" not in created[0][2] and left == [("@1", False)]
 
 
 def test_web_has_project_badge_and_trash_ui():

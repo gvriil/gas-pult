@@ -231,7 +231,7 @@ function ttyOpenX(wid) {
     st.loading = true;
     try {
       const h = await api(`/api/history?w=${encodeURIComponent(wid)}${more && st.logFirst != null ? "&before=" + st.logFirst : ""}`);
-      const L = (h.items || []).flatMap((it) => [`── ${it.ts || ""} · ${it.role === "user" ? "вы" : "Claude"} ──`, ...String(it.text || "").split("\n"), ""]);
+      const L = (h.items || []).flatMap((it) => [`── ${it.ts || ""} · ${{ user: "вы", note: "Лагода" }[it.role] || "Claude"} ──`, ...String(it.text || "").split("\n"), ""]);
       st.log = more ? [...L, ...(st.log || [])] : L; st.logFirst = h.items?.[0]?.i ?? st.logFirst; st.logMore = !!h.more;
       render(more ? { prepend: true, force: true } : { stick: true, force: true });
     } catch (e) { st.log = st.log || []; st.logMore = false; hint(e.message, true); render({ force: true }); } finally { st.loading = false; }

@@ -338,11 +338,12 @@ class Tmux:
     def _windows(self) -> list[dict]:
         out = self.run("list-windows", "-t", self.session, "-F", "#{window_id}\t#{window_index}\t#{window_name}\t"
                        "#{pane_current_command}\t#{pane_current_path}\t#{pane_tty}\t#{@gas_pult}\t#{@gas_pult_by}\t"
-                       "#{@gas_pult_sid}\t#{@gas_pult_from}\t#{@gas_pult_focus}")
+                       "#{@gas_pult_sid}\t#{@gas_pult_from}\t#{@gas_pult_focus}\t#{@gas_pult_prev}")
         # from — окно, из которого это открыли командой tmux (spawned.py): видно по фокус-ссылке родителя
         # sid — id сессии Claude Code (``--session-id``): у окна свой журнал, а не «последний в папке»
         # focus — id фокус-ссылки, по которой окно открыли (``set_focus``): по ссылке на проект видны только такие
-        keys = ("id", "idx", "name", "cmd", "path", "tty", "mark", "by", "sid", "from", "focus")
+        # prev — id прежней сессии чата: агент окна сменился, своей сессии у нового ещё нет (``set_prev``)
+        keys = ("id", "idx", "name", "cmd", "path", "tty", "mark", "by", "sid", "from", "focus", "prev")
         ws = [dict(zip(keys, line.split("\t"), strict=False)) for line in out.splitlines()]
         procs = tty_procs([w.get("tty", "") for w in ws])
         for w in ws:  # Claude может быть запущен через bash -c — смотрим все процессы терминала окна
@@ -582,6 +583,13 @@ class Tmux:
         """Метка окна ``@gas_pult_focus`` — фокус-ссылка, по которой его открыли. Живёт и гаснет вместе с окном: новое
         окно с тем же номером (после перезапуска tmux) метки не получит."""
         self.run("set-option", "-w", "-t", wid, "@gas_pult_focus", rid)
+
+    def set_prev(self, wid: str, sid: str):
+        """Метка окна ``@gas_pult_prev`` — чей чат продолжает новый агент; пусто — снять (сессию связали с чатом)."""
+        if sid:
+            self.run("set-option", "-w", "-t", wid, "@gas_pult_prev", sid)
+        else:
+            self.run("set-option", "-w", "-u", "-t", wid, "@gas_pult_prev")
 
     def set_sid(self, wid: str, sid: str):
         """Метка окна ``@gas_pult_sid`` — id сессии Claude Code, чей журнал читать; пусто — снять (старый способ)."""

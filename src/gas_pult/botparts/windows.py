@@ -14,11 +14,12 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import threading
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 from gas_pult import (
@@ -49,7 +50,7 @@ from gas_pult.humanize import BUSY, DIALOG, account_ask, tidy
 from gas_pult.people import has_telegram
 from gas_pult.telegram import TelegramError, kb
 from gas_pult.tmux import is_ours as tmux_is_ours
-from gas_pult.tmux import prompt_draft, trust_keys
+from gas_pult.tmux import prompt_draft, trust_keys, tty_procs
 
 # Меню и панели (/status, /model, /config, /usage…): Esc безопасен — закрываем, иначе текст уйдёт в меню и пропадёт.
 PANEL = re.compile(r"^\s*" + HINT + r"Esc to (cancel|close|exit|go back)|Settings\s+Status\s+Config", re.I | re.M)
@@ -715,10 +716,10 @@ class WindowsPart:
         «closed» — закрыто; «background» — у сессии фоновые задачи, не закрываем; «busy» — Claude не вышел."""
         return self.quit_ex(w)["result"]
 
-    def quit_ex(self, w: dict) -> dict:
+    def quit_ex(self, w: dict, wait: float | None = None) -> dict:
         """То же, что ``quit``, плюс ``draft`` — неотправленный текст из поля ввода (Ctrl+C его стирает): его
-        возвращаем, чтобы показать человеку, а не потерять молча. Выход ждём до ``QUIT_WAIT`` с, опрос — раз в
-        ``QUIT_STEP`` с; Claude вышел, а окно с оболочкой осталось — окно закрываем."""
+        возвращаем, чтобы показать человеку, а не потерять молча. Выход ждём до ``wait`` (``QUIT_WAIT``) с, опрос — раз
+        в ``QUIT_STEP`` с; Claude вышел, а окно с оболочкой осталось — окно закрываем."""
         with self.hold(w["id"]):
             try:
                 draft = self.tmux.draft(w["id"])
@@ -727,7 +728,7 @@ class WindowsPart:
             self.tmux.keys(w["id"], "C-c")
             self.tmux.type(w["id"], "/exit")
             self.tmux.keys(w["id"], "Enter")
-            end = time.monotonic() + self.QUIT_WAIT
+            end = time.monotonic() + (self.QUIT_WAIT if wait is None else wait)
             while True:
                 time.sleep(self.QUIT_STEP)
                 cur = self.tmux.window(w["id"])
@@ -741,6 +742,58 @@ class WindowsPart:
                     return {"result": "closed", "draft": draft}
                 if time.monotonic() >= end:
                     return {"result": "busy", "draft": draft}
+
+    SWITCH_WAIT = 6.0                               # с: сколько ждать штатного выхода при смене модели
+
+    def leave(self, w: dict, force: bool = False) -> str:
+        """Закрыть окно, чтобы чат продолжила другая модель, поставщик или агент, — одно для панели и бота. Человек уже
+        выбрал — прежний процесс обязан уйти. Раньше смена отказывала «Claude не вышел за 20 с» ровно тогда, когда
+        нужна: поставщик не отвечает и Claude Code минутами повторяет запрос, или окно стоит на вопросе (16.12). Теперь:
+        прерываем ответ (Esc), просим выйти, не вышел — закрываем окно и ждём конца процесса: запоздалый ответ прежней
+        модели в чат не попадёт. Ответ: «closed» или «background» — фоновые задачи без ``force`` не трогаем."""
+        pids = [int(p[0]) for ps in tty_procs([w.get("tty") or ""]).values() for p in ps]
+        scr = "\n".join(self.tmux.screen(w["id"], 40))
+        if DIALOG.search(scr):                          # вопрос на экране: ход стоит, отвечать за человека нельзя
+            self.tmux.kill(w["id"])
+        else:
+            if BUSY.search(scr):
+                self.tmux.keys(w["id"], "Escape")
+                end = time.monotonic() + 2
+                while time.monotonic() < end and BUSY.search("\n".join(self.tmux.screen(w["id"], 15))):
+                    time.sleep(0.2)
+            r = self.quit_ex(w, wait=self.SWITCH_WAIT)["result"]
+            if r == "background" and not force:
+                return r
+            if r in ("background", "busy") and self.tmux.window(w["id"]):
+                self.tmux.kill(w["id"])
+        self._gone(pids)
+        return "closed"
+
+    @staticmethod
+    def _gone(pids: list[int], wait: float = 3.0):
+        """Дождаться конца процессов закрытого окна; кто не ушёл сам — остановить."""
+        end = time.monotonic() + wait
+        while (left := [p for p in pids if os.path.exists(f"/proc/{p}")]) and time.monotonic() < end:
+            time.sleep(0.1)
+        for p in left:
+            with suppress(OSError):
+                os.kill(p, signal.SIGKILL)
+
+    def turn_running(self, w: dict) -> bool:
+        """Идёт ход прямо сейчас — перезапуск его оборвёт."""
+        if w.get("sleep") or w.get("stopped"):
+            return False
+        try:
+            if BUSY.search("\n".join(self.tmux.screen(w["id"], 15))):
+                return True
+            h = harness.of(w)
+            if h.name not in harness.JOURNAL_ONLY:
+                return False
+            home = self.home_of(w) if getattr(h, "PER_USER", False) else None
+            return h.status(h.journal(w["path"], home=home, sid=w.get("sid") or "")).get("phase") in (
+                "started", "thinking", "working")
+        except (OSError, RuntimeError, ValueError, LookupError, AttributeError, subprocess.SubprocessError):
+            return False
 
     def close(self, chat: int, w: dict):
         if not harness.is_agent(w):

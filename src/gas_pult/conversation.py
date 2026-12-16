@@ -38,7 +38,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from gas_pult import secrets_guard, transcripts
+from gas_pult import handoff, secrets_guard, transcripts
 
 DB_NAME = "conversations.sqlite3"
 ENV = "GAS_PULT_CONVERSATIONS"
@@ -73,6 +73,11 @@ SCHEMA = [
      "CREATE UNIQUE INDEX entry_msg ON entry (msg, session)",
      # чат удалён окончательно: его журналы, если где-то остались, обратно не импортируем
      "CREATE TABLE gone (sid TEXT PRIMARY KEY, at REAL NOT NULL) WITHOUT ROWID"],
+    # журнал смен: кто вёл чат дальше, почему и что ему передали (``report`` — отчёт context.build, без текста)
+    ["""CREATE TABLE switch (id INTEGER PRIMARY KEY, conv TEXT NOT NULL, at REAL NOT NULL, old TEXT NOT NULL,
+            new TEXT NOT NULL, why TEXT NOT NULL, profile TEXT NOT NULL, model TEXT NOT NULL DEFAULT '',
+            who TEXT NOT NULL DEFAULT '', report TEXT NOT NULL DEFAULT '')""",
+     "CREATE INDEX switch_conv ON switch (conv, id)"],
 ]
 ROLES = ("user", "assistant", "tool", "summary", "note", "mark")
 
@@ -457,7 +462,7 @@ class Store:
             base = {k: (i, r, t, n) for i, k, r, t, n in con.execute(
                 """SELECT m.id, m.key, m.role, m.ts, length(m.text) FROM entry e JOIN message m ON m.id = e.msg
                    WHERE e.session = ?""", (ses,)) if k.startswith(mark)}
-            at = next((n for n, it in enumerate(items) if (b := base.get(f"{mark}{n}"))
+            at = next((n for n, it in enumerate(items) if (b := base.get(f"{mark}{n}")) and b[1] != "mark"
                        and (b[1], b[2]) != (_role(it), str(it.get("ts") or ""))), None)
             if at is not None:
                 epoch, mark, base = epoch + 1, f"s{ses}e{epoch + 1}i", {}
@@ -473,6 +478,8 @@ class Store:
                     changed += 1
                     continue
                 role = _role(it)
+                if role == "user" and text.startswith(handoff.MARK):     # просьба пульта, а не слова человека
+                    role = "mark"
                 w.put(Row(f"{mark}{n}", role, text, str(it.get("ts") or ""), model if role == "assistant" else "",
                           {"guest": 1} if bare != raw else {}))
             if changed or w.count > count or at is not None:
@@ -480,6 +487,26 @@ class Store:
                             (w.count, epoch, time.time(), ses))
                 self._touch(con, ses)
             return changed + w.count - count
+
+    # --- смены
+    def add_note(self, ses: int, key: str, text: str, meta: dict):
+        """Пояснение пульта в ленте сессии (первой записью новой сессии). Повтор с тем же ключом ничего не меняет."""
+        with self.tx() as con:
+            count = con.execute("SELECT count FROM session WHERE id = ?", (ses,)).fetchone()[0]
+            w = _Writer(con, ses, count, [])
+            w._add(Row(key, "note", text, time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime()), meta=meta))
+            con.execute("UPDATE session SET count = ?, seen = ? WHERE id = ?", (w.count, time.time(), ses))
+
+    def switched(self, conv: str, old: str, new: str, why: str, profile: str, model: str, who: str, report: dict):
+        with self.tx() as con:
+            con.execute("""INSERT INTO switch (conv, at, old, new, why, profile, model, who, report)
+                           VALUES (?,?,?,?,?,?,?,?,?)""",
+                        (conv, time.time(), old, new, why, profile, model, str(who), _dump(report)))
+
+    def switches(self, conv: str) -> list[dict]:
+        cols = ("at", "old", "new", "why", "profile", "model", "who", "report")
+        q = self.db().execute(f"SELECT {', '.join(cols)} FROM switch WHERE conv = ? ORDER BY id", (conv,))
+        return [{**dict(zip(cols, r, strict=True)), "report": _load(r[-1]) or {}} for r in q]
 
     # --- чтение
     def rows(self, sessions: list[int], roles=ROLES, seen: set[int] | None = None) -> list[Row]:
@@ -496,6 +523,25 @@ class Store:
                 seen.add(i)
                 if role in roles and state != "void":
                     out.append(Row(key, role, text, ts, model, _load(meta) or {}, state, i))
+        return out
+
+    def find(self, sessions: list[int], words: str, limit: int = 20, around: int = 400) -> list[Row]:
+        """Поиск по всей истории чата: записи, где есть все слова (без учёта регистра), новые сначала. Текст — кусок
+        вокруг первого слова; «№123» — запись целиком."""
+        rows, want = self.rows(sessions, ("user", "assistant", "tool", "summary")), words.casefold().split()
+        if words.strip().lstrip("№").isdigit():
+            return [r for r in rows if r.id == int(words.strip().lstrip("№"))]
+        out = []
+        for r in reversed(rows):
+            text = r.text + (f"\n{r.meta.get('name')}: {r.meta.get('arg')}" if r.role == "tool" else "")
+            low = text.casefold()
+            if want and all(x in low for x in want):
+                at = low.index(want[0])
+                a, z = max(0, at - around), at + around
+                r.text = ("…" if a else "") + text[a:z] + ("…" if z < len(text) else "")
+                out.append(r)
+                if len(out) >= limit:
+                    break
         return out
 
     FEED = ("user", "assistant", "note", "summary", "mark")
@@ -645,7 +691,9 @@ def fold(rows: list[Row]) -> list[dict]:
             items.append({"role": "user", "text": transcripts.shown(r.text), "ts": ts,
                           **({"queued": r.state} if r.state in ("wait", "read") else {})})
         elif r.role == "note":
-            items.append({"role": "assistant", "text": r.text, "ts": ts, "note": "blocked"})
+            kind = r.meta.get("kind") or "blocked"       # о смене модели говорит Лагода, а не модель — своя роль
+            items.append({"role": "note" if kind == "switch" else "assistant", "text": r.text, "ts": ts, "note": kind})
+            torn = True
         elif r.role == "assistant":
             if items and items[-1]["role"] == "assistant" and not torn:
                 items[-1]["text"] += "\n\n" + r.text

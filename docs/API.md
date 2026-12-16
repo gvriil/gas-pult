@@ -56,7 +56,7 @@
 | `/api/key` | POST | участник и выше | `SPACE_OK`, `FOCUS`, `DEMO` | Клавиша в окно (Enter, Esc, стрелки, Ctrl+C); по демо-ссылке — только выбор варианта | `key`, `w` | `lines` |
 | `/api/last` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO` | Последний ответ агента текстом (для «Скопировать» и озвучки) | `w` | `text` |
 | `/api/media` | GET | владелец | `FOCUS` | Картинка из ленты: inbox и Диск (по фокус-ссылке — только её папки) | `p` | — |
-| `/api/model` | POST | участник и выше | `FOCUS`, `cap:cap.dev_models_mcp` | Сменить модель сессии; `keep` — только запомнить для перезапуска | `w`, `keep`, `name`, `effort` | — |
+| `/api/model` | POST | участник и выше | `FOCUS`, `cap:cap.dev_models_mcp` | Сменить модель сессии; `keep` — только запомнить для перезапуска | `w`, `keep`, `name`, `effort`, `force` | — |
 | `/api/model/default` | GET | владелец | — | Модель Claude по умолчанию для новых сессий | `model` | — |
 | `/api/model/default` | POST | владелец | — | Модель Claude по умолчанию для новых сессий | `model` | — |
 | `/api/new` | POST | участник и выше | `SPACE_OK`, `BUDGET` | Новая сессия (окно) в папке; тестировщику — в его пространстве | `name`, `effort`, `i`, `profile` | — |
@@ -66,7 +66,7 @@
 | `/api/pin` | POST | участник и выше | — | «Закрепить» / «Открепить» проект, сессию или чат | `on`, `project`, `w`, `id`, `sid` | — |
 | `/api/rename` | POST | участник и выше | `SPACE_OK`, `FOCUS`, `cap:cap.dev_sessions` | Переименовать окно сессии | `w`, `name` | `name` |
 | `/api/resend` | POST | участник и выше | `SPACE_OK`, `FOCUS` | «Отправить» у строки «Не отправлено» — Enter после проверки | `w`, `sha` | `result` |
-| `/api/restart` | POST | владелец и админ | `FOCUS` | Перезапустить сессию с профилем модели; `keep` — продолжить разговор | `w`, `profile`, `model`, `handoff`, `keep` | — |
+| `/api/restart` | POST | владелец и админ | `FOCUS` | Перезапустить сессию с профилем модели; `keep` — продолжить разговор | `w`, `profile`, `model`, `handoff`, `force`, `keep` | — |
 | `/api/revive` | POST | участник и выше | `FOCUS` | Оживить сессию, окно которой пропало (продолжить по журналу) | `w` | — |
 | `/api/route` | POST | участник и выше | — | Подсказка модели по первому сообщению (router.py) | `text` | — |
 | `/api/scenarios` | GET | любой вошедший | `SPACE_OK` | «Примерить на себя»: роли, день с агентом, польза | — | `errors` |

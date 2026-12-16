@@ -179,6 +179,19 @@ def moves_claude(state: dict, sid) -> bool:
     return state.get("fallback_chain") is not None and "claude" not in chain_of(state) and not pinned(state, sid)
 
 
+def resume_profile(state: dict, sid, mark: str, project: str = "") -> str:
+    """Какой поставщик продолжает чат после сна и перезагрузки сервера (``continuation.script_command``).
+
+    Главный — выбор этого чата (метка окна): молча его не меняем. Метки нет — профиль проекта, затем цепочка запасных.
+    «claude» уводим по цепочке, только если Claude из неё убран и человек этот чат на подписку не переводил."""
+    mark = mark if mark in models.BY_ID else ""
+    if mark in ("", "claude") and pinned(state, sid):
+        return "claude"
+    if mark and (mark != "claude" or project == "claude" or not moves_claude(state, sid)):
+        return mark
+    return project or default_profile(state) or mark or "claude"
+
+
 def next_ok(chain, failed: str, allowed=lambda p: True, tried=()) -> str | None:
     """Следующий запасной после ``failed``: подходит (``allowed``) и ещё не падал (``tried``); нет — ``None``."""
     return next((p for p in Chain(chain).after(failed) if p not in tried and allowed(p)), None)
@@ -262,7 +275,7 @@ class Switcher:
     STALE = 300             # ошибка старше 5 минут (старый журнал, повтор истории после --continue) — не повод
 
     def __init__(self, tmux, state, base: str, region: str = "", say=print, log=None, keys=None, clock=time.time,
-                 countries=None, on_rate=None, on_sid_change=None):
+                 countries=None, on_rate=None, on_sid_change=None, go_on=None):
         self.tmux, self.state, self.base, self.region = tmux, state, base, (region or "").upper()
         # страны человека, чьё окно (``countries(w) -> set``); не задано — только страна сервера
         self.countries = countries
@@ -271,6 +284,7 @@ class Switcher:
         self.clock = clock
         self.on_rate = on_rate                  # лимит, запасных нет — (окно, текст ошибки): отложенный повтор
         self.on_sid_change = on_sid_change      # чистая копия журнала с новым sid — добавить в фокус-ссылки
+        self.go_on = go_on                      # (окно, папка Claude, поставщик) → continuation.GoOn; None — --resume
         self.pending: dict[str, dict] = {}      # окно → последняя ошибка, ждём, пока сессия остановится
         self.windows: dict[str, dict] = {}      # окно → {"t": когда действовали, "tried": {профиль: когда упал}}
 
@@ -321,6 +335,16 @@ class Switcher:
                 self.on_rate(w, text)
             return out
         try:
+            if self.go_on and w.get("sid"):             # та же сессия или новая с контекстом чата — решает одно место
+                home = people.home_of(w)
+                go = self.go_on(w, home, nxt)
+                cmd = models.command(self.base, nxt, st, home=home, path=w["path"]) + repos.flags(st, w["path"])
+                go.carry(interrupted=True)
+                self.tmux.respawn(wid, w["path"], cmd + go.tail + " " + shlex.quote(CONTINUE.format(to=name(nxt))),
+                                  mark=nxt, sid=go.sid)
+                go.join()
+                return self.tell(w, f"{head} — сессия «{w['name']}» переключена на {name(nxt)}", failed, nxt, kind,
+                                 code)
             sid = w.get("sid")
             if nxt != "claude" and sid:               # шлюзы не Anthropic: продолжить с чистой копии журнала (07.12)
                 sid = transcripts.gateway_copy(w["path"], sid, people.home_of(w)) or sid

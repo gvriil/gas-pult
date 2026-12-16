@@ -3986,7 +3986,7 @@ async function chatView(sid) {                         // переписка з�
     list.__items = d.items;                            // для «Копировать» — исходный текст по номеру (data-n)
     list.innerHTML = (d.more ? '<div class="note">Показаны последние сообщения.</div>' : "") + (d.items.length ? d.items.map((m, n) => m.role === "user"
       ? `<div class="msg me" data-n="${n}"><div class="bubble">${fileTxt(m.text)}</div><div class="macts">${mCopyBtn()}</div></div>`
-      : m.human ? `<div class="msg ai"><div class="s-err">${ic("warn")}<span>${esc(m.human[LANG] || m.human.ru)}</span></div></div>`
+      : m.role === "note" ? sysLine(m) : m.human ? `<div class="msg ai"><div class="s-err">${ic("warn")}<span>${esc(m.human[LANG] || m.human.ru)}</span></div></div>`
       : `<div class="msg ai" data-n="${n}"><div class="bubble md">${md(m.text)}</div><div class="macts">${mCopyBtn()}</div></div>`).join("") : '<div class="empty">Сообщений нет.</div>');
     list.querySelectorAll(".bubble").forEach(linkify);   // ссылки — и в завершённом чате
     codeCopy(list);
@@ -4663,6 +4663,7 @@ const NEWI = { k: "", at: null };
 // Виртуализация (#258): в DOM — последние VMAX сообщений; «Показать ранее» сначала раскрывает уже загруженные
 const lastNo = (items, got) => got ? items.at(-1)?.i ?? -1 : undefined;   // последнее сообщение ленты в миг отправки (js/outbox.js, notSeen)
 const VMAX = 120, VK = { w: "", keep: VMAX };
+const sysLine = (m) => `<div class="sysline"${m.i != null ? ` data-i="${m.i}"` : ""} role="note">${ic("swap", "s16")}<span>${esc(m.text)}</span></div>`;
 function renderChat(toBottom) {
   const box = $("content"); if (box.className !== "chat") box.className = "chat";
   if (VK.w !== current) Object.assign(VK, { w: current, keep: VMAX });
@@ -4697,7 +4698,7 @@ function renderChat(toBottom) {
   box.querySelectorAll(".msg.enter").forEach((el) => el.classList.remove("enter"));   // прошлые уже появились — при перестановке не повторять
   const fresh = morph(box, (histMore || cut ? '<button class="btn ghost" id="older">Показать ранее</button>' : "") + vis.map((m) => tOut(m.ts) + (m.role === "user"
     ? `<div class="msg me" data-i="${m.i}">${userMsg(m)}${m.queued ? `<div class="state ${QS[m.queued][0]}">${QS[m.queued][1]}</div>` : ""}<div class="macts"><span class="when">${esc(localTs(m.ts))}</span>${canEdit() ? `<button type="button" class="medit" data-medit="1" aria-label="Изменить и отправить заново" title="Изменить">${ic("edit", "s16")}</button>` : ""}${mCopyBtn()}</div></div>`
-    : (m.i === NEWI.at ? '<div class="newdiv" data-key="newdiv" role="separator">Новое</div>' : "") + aiMsg(m))).join("") + tOut(null)
+    : (m.i === NEWI.at ? '<div class="newdiv" data-key="newdiv" role="separator">Новое</div>' : "") + (m.role === "note" ? sysLine(m) : aiMsg(m)))).join("") + tOut(null)
     + pending.filter((p) => OB ? OB.mine(p) : !p.w || p.w === current).map((p) => `<div class="msg me" data-key="p:${esc(p.id)}"><div class="bubble">${fileTxt(p.text)}</div>${OB ? OB.stateHtml(p) : ""}<div class="macts">${mCopyBtn()}</div></div>`).join("")
     + (lastAi == null || !canEdit() ? "" : `<div class="nextq" data-key="nq:${lastAi}"></div>`)
     + (lastAi == null ? "" : `<div class="cmds" data-key="cmds:${lastAi}"></div>`)       // команды из последнего ответа (renderCmds)
@@ -5241,10 +5242,10 @@ $("menu").onclick = (e) => { const b = e.target.closest("button"); if (!b) retur
 function switchProfile(s) {
   pickProfile((pid, model, _a, _mn, opt) => {
     const title = profileOf(pid)?.title || (meta.agents || []).find((a) => a.id === pid)?.title || pid;
-    const go = async (keep) => {
+    const go = async (keep, force) => {
       toast("Перезапускаю…", 6000);
-      try { const d = await api("/api/restart", { w: s.id, profile: pid, keep, ...(model ? { model } : {}), ...(opt?.cross ? { handoff: true } : {}) }); await refresh(); openSession(d.id); toast(`Готово: ${title}${keep ? " — разговор продолжается" : ""}`); }
-      catch (err) { toast("Не вышло: " + err.message, 5000); }
+      try { const d = await api("/api/restart", { w: s.id, profile: pid, keep, ...(model ? { model } : {}), ...(opt?.cross ? { handoff: true } : {}), ...(force ? { force } : {}) }); await refresh(); openSession(d.id); toast(`Готово: ${title}${keep ? " — разговор продолжается" : ""}`); }
+      catch (err) { part("picker").then((m) => m.forceAsk(err, () => go(keep, true))); }
     };
     helpSheet("sheet.switch-provider");
     sheet(`Перезапустить «${s.name}» с ${title}`, [
@@ -7601,6 +7602,7 @@ async function sOlder(btn) {
 }
 function sMsg(m) {
   const k = m.i != null ? ` data-i="${m.i}"` : "";
+  if (m.role === "note") return sysLine(m);
   if (m.role === "user") return `<div class="msg me"${k}><div class="bubble">${fileTxt(m.text)}</div><div class="macts">${mCopyBtn()}</div></div>`;
   if (m.human) return `<div class="msg ai"${k}><div class="s-err">${ic("warn")}<span>${esc(m.human[LANG] || m.human.ru)}</span></div></div>`;
   return `<div class="msg ai"${k}><div class="bubble md">${md(m.text)}</div><div class="macts">${mCopyBtn()}</div></div>`;

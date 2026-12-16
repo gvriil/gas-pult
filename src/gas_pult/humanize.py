@@ -157,7 +157,7 @@ ERRORS: list[tuple[str, re.Pattern]] = [
     ("balance", re.compile(r'"code"\s*:\s*"?1113\b|insufficient[ _](account[ _])?balance|API Error:\s*402\b|'
                            r"Payment Required", re.I)),
     ("limit", re.compile(r"usage limit reached|limit reached\b|hit your (usage )?limit|rate[_ ]limit|"
-                         r"API Error:\s*429|Too many requests", re.I)),
+                         r"API Error:\s*429|Request rejected \(429\)|Too many requests", re.I)),
     ("overloaded", re.compile(r"Overloaded|API Error:\s*5\d\d|overloaded_error|internal server error", re.I)),
     ("auth", re.compile(r"Invalid API key|Please run /login|OAuth token (has )?expired|API Error:\s*40[13]|"
                         r"authentication_error|Not logged in", re.I)),

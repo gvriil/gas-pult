@@ -1,7 +1,7 @@
 """«Проекты», закрепление, корзина чатов, название чата; «Проекты» пространства.
 
 Часть класса ``webapp.Panel`` (модульный монолит, docs/MONOLITH-PLAN.md п.3.1): методы перенесены как есть, ``self`` —
-тот же ``Panel``. ``NeedForce``, ``EFFORTS``, ``effort_flag`` переехали сюда же — ``webapp`` их реэкспортирует.
+тот же ``Panel``. ``EFFORTS``, ``effort_flag`` переехали сюда же — ``webapp`` их реэкспортирует.
 """
 
 from __future__ import annotations
@@ -34,11 +34,7 @@ from gas_pult import (
     tenants,
     transcripts,
 )
-
-
-class NeedForce(ValueError):
-    """Действие можно сделать только принудительно (фоновые задачи сессии): панель спросит и повторит с ``force``."""
-
+from gas_pult.session_ops import NeedForce
 
 EFFORTS = ("auto", "low", "medium", "high", "xhigh", "max")   # /effort <уровень> — Claude Code принимает аргументом
 

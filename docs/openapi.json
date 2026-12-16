@@ -7743,7 +7743,8 @@
          "w": {},
          "keep": {},
          "name": {},
-         "effort": {}
+         "effort": {},
+         "force": {}
         }
        }
       }
@@ -11408,6 +11409,7 @@
          "profile": {},
          "model": {},
          "handoff": {},
+         "force": {},
          "keep": {}
         }
        }

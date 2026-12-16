@@ -384,6 +384,8 @@ def env_of(p: dict, key: str, state: dict) -> dict:
         env.update(ANTHROPIC_MODEL=main, ANTHROPIC_DEFAULT_OPUS_MODEL=main, ANTHROPIC_DEFAULT_SONNET_MODEL=main)
     if fast:
         env.update(ANTHROPIC_DEFAULT_HAIKU_MODEL=fast, CLAUDE_CODE_SUBAGENT_MODEL=fast)
+    if main in WINDOWS:
+        env[WINDOW_ENV] = str(WINDOWS[main])
     return {**env, **p.get("env", {})}
 
 
@@ -413,9 +415,17 @@ def overlay_flag(profile: str, src: Path | None = None) -> str:
     return f" --append-system-prompt {shlex.quote(f.read_text(encoding='utf-8'))}"
 
 
-def command(base: str, profile: str, state: dict, home: Path | None = None, path: str = "") -> str:
+# Окно модели меньше 1 млн токенов. Незнакомой модели Claude Code приписывает 1 млн и сжимает разговор слишком поздно:
+# окно переполнено — чат отказывает на каждом ходу (его журнал изменений). Настоящий размер — переменной, которую он сам
+# и советует. Проверено 16.12 на openrouter.ai/api/v1/models: у остальных разрешённых моделей — 1 048 576.
+WINDOWS = {"moonshotai/kimi-k2.7-code": 262_144}
+WINDOW_ENV = "CLAUDE_CODE_MAX_CONTEXT_TOKENS"
+
+
+def command(base: str, profile: str, state: dict, home: Path | None = None, path: str = "", model: str = "") -> str:
     """Команда запуска Claude Code в профиле. Для «claude» — как раньше; иначе файл настроек с ключом (0600).
-    ``home`` — папка Claude Code человека (``people.claude_dir``), ``path`` — папка окна (её серверы MCP).
+    ``home`` — папка Claude Code человека (``people.claude_dir``), ``path`` — папка окна (её серверы MCP), ``model`` —
+    своя модель чата (ключ ``--model`` добавляет вызывающий): у модели с небольшим окном — его размер.
     Модели, которой нельзя данные Google, — без серверов Google и с запретом ~/drive (``google_guard``)."""
     if profile in ("", "claude"):
         return with_home(base, home)
@@ -436,7 +446,8 @@ def command(base: str, profile: str, state: dict, home: Path | None = None, path
         settings["hooks"] = google_guard.hooks()
         extra = google_guard.flags(profile, home, path)
     write_private(f, json.dumps(settings, ensure_ascii=False))
-    return with_home(f"{base} --settings {shlex.quote(str(f))}{extra}{overlay_flag(profile)}", home)
+    own = f"{WINDOW_ENV}={WINDOWS[model]} " if model in WINDOWS and WINDOW_ENV not in settings["env"] else ""
+    return own + with_home(f"{base} --settings {shlex.quote(str(f))}{extra}{overlay_flag(profile)}", home)
 
 
 def profile_of(argv: list[str]) -> str:

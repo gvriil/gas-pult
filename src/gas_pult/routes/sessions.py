@@ -383,7 +383,8 @@ def model(self, b: dict, w: dict):
     if b.get("keep"):   # только запомнить модель для перезапуска — без перезапуска
         return panel.keep_model(w, str(b.get("name", "")))
     return panel.model(w, str(b.get("name", "")), self.terms_uid(),
-                       effort=str(b["effort"]) if b.get("effort") is not None else None)
+                       effort=str(b["effort"]) if b.get("effort") is not None else None,
+                       **({"force": True} if b.get("force") is True else {}))
 
 
 def effort(self, b: dict, w: dict):
@@ -443,6 +444,8 @@ def restart(self, b: dict):
         kw["model"] = str(b["model"])
     if b.get("handoff"):
         kw["handoff"] = True
+    if b.get("force") is True:                      # человек согласился остановить фоновые задачи сессии
+        kw["force"] = True
     return panel.restart(w, str(b.get("profile", "")), b.get("keep", True) is not False, self.terms_uid(), **kw)
 
 

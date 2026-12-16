@@ -174,7 +174,7 @@ def test_panel_opens_and_revives_pi_window(monkeypatch, tmp_path):
                                                     "sid": "22222222-2222-4222-8222-222222222222"}})()
     p = webapp.Panel.__new__(webapp.Panel)
     p.tmux = t
-    p.pult = type("P", (), {"home": "/home/u"})()
+    p.pult = type("P", (), {"home": "/home/u", "turn_running": lambda self, w: False})()
     p.mark_by = lambda wid, uid: None
     p.check = lambda profile, uid: None
     r = webapp.Panel.open_in(p, "/home/u/proj", "pi", uid=1)
@@ -185,7 +185,7 @@ def test_panel_opens_and_revives_pi_window(monkeypatch, tmp_path):
     import pytest
     with pytest.raises(ValueError, match="/model"):                       # другой поставщик — модель меняется в Pi
         webapp.Panel.restart(p, {"id": "@9", "mark": "pi", "path": "/p", "profile": ""}, "deepseek")
-    p.close = lambda w: "закрыто"
+    p.leave = lambda w, *a: None
     p.focus = type("F", (), {"move": lambda self, a, b: None})()
     made.clear()
     sid = "33333333-3333-4333-8333-333333333333"

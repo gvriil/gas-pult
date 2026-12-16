@@ -22,6 +22,7 @@ import threading
 import time
 import urllib.parse
 import uuid
+from functools import cached_property
 from pathlib import Path
 from typing import BinaryIO, ClassVar
 
@@ -45,6 +46,7 @@ from gas_pult import (
     projects,
     providers,
     repos,
+    session_ops,
     setup,
     space_sessions,
     spaceinbox,
@@ -55,9 +57,12 @@ from gas_pult import (
     transcripts,
 )
 from gas_pult import handoff as chat_handoff
+from gas_pult.config import write_private
+from gas_pult.continuation import Continuation, GoOn
 from gas_pult.humanize import BUSY, DIALOG
 from gas_pult.panel.projects import EFFORTS, effort_flag
 from gas_pult.people import has_telegram
+from gas_pult.session_ops import NeedForce
 from gas_pult.telegram import TelegramError
 from gas_pult.tmux import trust_keys
 
@@ -208,6 +213,8 @@ class SessionsPart:
                     self.tmux.set_sid(w["id"], sid)
                 w["tag"] = sid
             w["sid"] = sid
+            if sid and w.get("prev") and not w.get("space"):
+                self.join_prev(w, sid)
             return sid
         sid = transcripts.valid_sid(w.get("sid"))
         if not sid:
@@ -250,6 +257,41 @@ class SessionsPart:
             print("копия разговора:", e, file=sys.stderr, flush=True)
             return False
         return True
+
+    def join_prev(self, w: dict, sid: str):
+        """У нового агента окна появилась своя сессия — это продолжение прежнего чата (``set_prev``)."""
+        old = str(w.get("prev") or "")
+        try:
+            if old != sid:
+                self.chat_moved(w["path"], old, sid, str(w.get("focus") or "").split())
+            self.tmux.set_prev(w["id"], "")
+        except (OSError, ValueError, LookupError, RuntimeError, sqlite3.Error) as e:
+            print("чат и новый агент:", e, file=sys.stderr, flush=True)
+
+    @cached_property
+    def carry(self) -> Continuation:
+        """Одно решение «та же сессия поставщика или новая с контекстом чата» (continuation.py)."""
+        return Continuation(self.cfg.data, self.talks)
+
+    def go_on(self, w: dict, home, profile: str, model: str = "") -> GoOn:
+        """Как продолжить чат окна у поставщика ``profile``: id сессии, хвост команды и два шага вокруг запуска."""
+        return GoOn(self.carry, w, home, profile, model, self.pult.state(), chats=self.project_data,
+                    moved=self.chat_moved, gateway=self._handoff_gateway)
+
+    def plain_context(self, w: dict, home, src_title: str) -> str:
+        """Запасной путь для окна без своей истории (старое окно без метки разговора): последние сообщения журнала."""
+        with contextlib.suppress(OSError, ValueError, RuntimeError):
+            items, _ = harness.of(w).history(w["path"], limit=20, home=home, sid=w.get("sid") or "")
+            return chat_handoff.format_context(items, from_title=src_title)
+        return ""
+
+    def agent_sees_google(self, name: str, kw: dict, w: dict) -> bool:
+        """Можно ли передать этому агенту ходы с данными Google. Решение владельца 12.12: своим Codex и Antigravity —
+        да (Antigravity — с «полным доступом»); окнам участников и гостей — нет. Pi, OpenCode, Hermes — по их модели
+        правила нет, поэтому нет."""
+        own = self.window_is_owner(w) and not w.get("focus")
+        full = kw.get("full")
+        return own and (name == "codex" or (name == "antigravity" and bool(full() if callable(full) else full)))
 
     def shown_model(self, w: dict, st: dict, snap: dict | None, on_screen: str, rev: str, home, sid: str) -> str:
         """Модель окна для человека. Строка статуса и журнал помнят и прежнего поставщика этого разговора: окно стояло
@@ -434,7 +476,7 @@ class SessionsPart:
         self.pult.set_state(window_models={**(st.get("window_models") or {}), w["id"]: name})
         return {"ok": True, "model_own": name}
 
-    def model(self, w: dict, name: str, uid=None, effort: str | None = None) -> dict:
+    def model(self, w: dict, name: str, uid=None, effort: str | None = None, force: bool = False) -> dict:
         """Модель — только для этого чата (задача 37): окно перезапускается с ``--model`` у того же поставщика, разговор
         продолжается. ``/model`` Claude Code не шлём: он сохраняет выбор в общие настройки (``~/.claude/settings.json``)
         — модель менялась во всех сессиях. Модель по умолчанию для новых — отдельно: ``default_model``."""
@@ -448,7 +490,7 @@ class SessionsPart:
         if effort is not None and effort not in EFFORTS:
             raise ValueError("такого уровня усилий нет")
         return self.restart(w, w.get("profile") or (w.get("mark") if w.get("mark") in models.BY_ID else "claude"),
-                            keep=True, uid=uid, model=name, effort=effort)
+                            keep=True, uid=uid, model=name, effort=effort, force=force)
 
     def money_of(self, w: dict, lines: list[str]) -> dict:
         """Поставщик окна ответил «нет денег» (Z.ai 1113, DeepSeek 402) — в карточку и отметку на час (balance.py)."""
@@ -768,7 +810,7 @@ class SessionsPart:
         home = self.pult.claude_dir(person) if person is not None else None
         st = self.pult.state()
         models.check_model(profile, model)
-        cmd = models.command(self.cfg.claude, profile, st, home=home, path=path)
+        cmd = models.command(self.cfg.claude, profile, st, home=home, path=path, model=model)
         if model:
             cmd += f" --model {shlex.quote(model)}"
         if not effort_ok(profile, model):
@@ -776,17 +818,21 @@ class SessionsPart:
         cmd += effort_flag(effort)                                   # усилие нового чата — сразу при запуске
         cmd += repos.flags(st, path)                                 # подключённые к папке репозитории (задача 43)
         sid = transcripts.valid_sid(resume) or str(uuid.uuid4())     # свой журнал окна: --session-id или --resume
-        if resume:
-            sid = self._handoff_gateway(path, sid, home, profile)
-            if not model:
-                cmd += transcripts.subscription_flag(profile, path, sid, home)
         if mcp_off is not None:                                      # интеграции, выключенные для этого чата
             chatmcp.put(self.CHAT_MCP, sid, mcp_off)
         cmd += chatmcp.flags(chatmcp.get(self.CHAT_MCP, sid))
-        cmd += f" --resume {sid}" if resume else f" --session-id {sid}"
+        w = {"sid": sid, "path": path, "harness": harness.DEFAULT}
+        if resume:
+            go = self.go_on(w, home, profile, model)
+            sid, cmd = go.sid, cmd + go.tail
+            go.carry()                                               # новая сессия — её контекст до запуска
+        else:
+            cmd += f" --session-id {sid}"
         claude_trust.ensure(path, self.cfg.roots(), home)            # папка пульта — без вопроса «доверять?» (25.11)
         wid = self.tmux.new_window(self.free_wname(base), path, cmd,
                                    mark=profile or "claude", by=str(person) if home else "", sid=sid)
+        if resume:
+            go.join()
         if chosen:
             self.pult.set_state(claude_pinned=fallback.pin(self.pult.state(), sid))
         if not home:
@@ -923,25 +969,22 @@ class SessionsPart:
             self.check(profile, uid)
         self.need_claude()
         home = self.pult.home_of(w)
-        cmd = models.command(self.cfg.claude, profile, st, home=home, path=w["path"])  # нет ключа
+        own = models.safe_model(profile, (st.get("window_models") or {}).get(wid, ""))
+        cmd = models.command(self.cfg.claude, profile, st, home=home, path=w["path"], model=own)  # нет ключа
         cmd += repos.flags(st, w["path"])                                    # подключённые репозитории (задача 43)
-        sid = transcripts.valid_sid(w.get("sid"))
-        if sid and profile not in ("", "claude"):
-            sid = self._handoff_gateway(w["path"], sid, home, profile, str(w.get("focus") or "").split())
-        cmd += chatmcp.flags(chatmcp.get(self.CHAT_MCP, sid or w.get("sid") or ""))   # выключенные интеграции чата
-        if own := models.safe_model(profile, (st.get("window_models") or {}).get(wid, "")):
-            cmd += f" --model {shlex.quote(own)}"
-        else:
-            cmd += transcripts.subscription_flag(profile, w["path"], sid, home)
+        cmd += chatmcp.flags(chatmcp.get(self.CHAT_MCP, w.get("sid") or ""))   # выключенные интеграции чата
+        cmd += f" --model {shlex.quote(own)}" if own else ""
         if effort_ok(profile, own):
             cmd += effort_flag((st.get("window_efforts") or {}).get(wid))   # и усилие
         self.busy_sid(w.get("sid"), wid)                                     # тот же разговор уже идёт рядом
         # @gas_pult_by и @gas_pult_sid окна остаются: свой журнал — тот же разговор (--resume), иначе --continue
-        full_cmd = cmd + harness.of(w).resume_args(sid or w.get("sid"))
-        if sid and sid != w.get("sid"):
-            self.tmux.respawn(wid, w["path"], full_cmd, mark=profile, sid=sid)
+        go = self.go_on(w, home, profile, own)
+        go.carry(uid=uid)
+        if go.sid and go.sid != w.get("sid"):
+            self.tmux.respawn(wid, w["path"], cmd + go.tail, mark=profile, sid=go.sid)
         else:
-            self.tmux.respawn(wid, w["path"], full_cmd, mark=profile)
+            self.tmux.respawn(wid, w["path"], cmd + go.tail, mark=profile)
+        go.join()
         return {"id": wid}
 
     @property
@@ -991,29 +1034,18 @@ class SessionsPart:
         threading.Thread(target=run, daemon=True).start()
 
     # ---------- перезапуск окна не обрывает разговор молча (жучок 2026-12-14-115920-e040c8) ----------
-    CONTINUE_TURN = ("Пульт перезапустил окно (сменили модель или поставщика), и твой ответ прервался. Закончи ответ "
-                     "на моё последнее сообщение.")
+    CONTINUE_TURN = session_ops.CONTINUE_TURN
 
     def turn_running(self, w: dict) -> bool:
-        """Идёт ход прямо сейчас — перезапуск его оборвёт."""
-        if w.get("sleep") or w.get("stopped"):
-            return False
-        try:
-            if BUSY.search("\n".join(self.tmux.screen(w["id"], 15))):
-                return True
-            h = harness.of(w)
-            if h.name not in harness.JOURNAL_ONLY:
-                return False
-            home = self.pult.home_of(w) if getattr(h, "PER_USER", False) else None
-            return h.status(h.journal(w["path"], home=home, sid=w.get("sid") or "")).get("phase") in (
-                "started", "thinking", "working")
-        except (OSError, RuntimeError, ValueError, LookupError, AttributeError, subprocess.SubprocessError):
-            return False
+        return self.pult.turn_running(w)
 
     def unsent_draft(self, w: dict) -> str:
-        """Набранное в поле терминала и не отправленное — перезапуск его сотрёт, вернём в поле панели."""
+        """Набранное в поле терминала и не отправленное — перезапуск его сотрёт, вернём в поле панели. На экране вопрос
+        или меню — поля ввода нет: пункты меню не черновик (16.12: в поле попадало «Exit Claude Code»)."""
         try:
             h = harness.of(w)
+            if h.name == harness.DEFAULT and DIALOG.search("\n".join(self.tmux.screen(w["id"], 40))):
+                return ""
             if h.name == harness.DEFAULT:
                 return self.tmux.draft(w["id"])
             return h.input_box(self.tmux.screen(w["id"], 40)) or ""
@@ -1021,7 +1053,8 @@ class SessionsPart:
             return ""
 
     def _handoff_cross(self, w: dict, profile: str, *, keep: bool = True, uid=None, model: str | None = None,
-                       effort: str | None = None, path: str = "", wname: str = "", closed=None) -> dict:
+                       effort: str | None = None, path: str = "", wname: str = "", closed=None,
+                       force: bool = False) -> dict:
         """Смена исполнителя в активном чате (Claude ↔ Codex ↔ Antigravity ↔ Pi/OpenCode/Hermes).
 
         Исходный журнал старого исполнителя сохраняется в истории проекта. Если ``keep=True``, последняя переписка
@@ -1036,15 +1069,9 @@ class SessionsPart:
         own = dict(st.get("window_models") or {})
         efforts = dict(st.get("window_efforts") or {})
 
-        hfile = None
-        if keep:
-            with contextlib.suppress(OSError, ValueError, RuntimeError):
-                items, _ = src_h.history(w["path"], limit=20, home=home, sid=w.get("sid") or "")
-                hfile = chat_handoff.write(self.cfg.data, items, from_title=src_h.title or src_h.name)
-
-        hprompt = chat_handoff.prompt(hfile, from_title=src_h.title or src_h.name) if hfile else ""
+        old_sid = str(w.get("sid") or "")
+        src_title, hprompt, plan, h_dst = src_h.title or src_h.name, "", None, harness.HARNESSES.get(profile)
         if dst_is_agent:
-            h_dst = harness.HARNESSES[profile]
             new_sid = str(uuid.uuid4()) if profile == "pi" else ""
             kw = self.agent_kw(h_dst, w=w)
             effort_used = ""
@@ -1058,23 +1085,41 @@ class SessionsPart:
             models.check_model(profile, model or "")
             model_used = model or ""
             effort_used = effort or ""
-            cmd = models.command(self.cfg.claude, profile, st, home=home, path=target_path)
+            cmd = models.command(self.cfg.claude, profile, st, home=home, path=target_path, model=model_used)
             cmd += repos.flags(st, target_path)
             cmd += f" --model {shlex.quote(model_used)}" if model_used else ""
             if not effort_ok(profile, model_used):
                 effort_used = ""
             cmd += effort_flag(effort_used)
-            new_sid = str(uuid.uuid4())
-            off = chatmcp.get(self.CHAT_MCP, w.get("sid") or "")
-            chatmcp.put(self.CHAT_MCP, new_sid, off)
+            off = chatmcp.get(self.CHAT_MCP, old_sid)
             cmd += chatmcp.flags(off)
-            cmd += f" --session-id {new_sid}"
-            if hprompt:
-                cmd += f" {shlex.quote(hprompt)}"
+            if keep:                                     # контекст чата — добавкой к системной инструкции, без хода
+                plan = self.carry.from_agent(old_sid)
+                new_sid = plan.sid
+                cmd += plan.flags()
+            else:
+                new_sid = str(uuid.uuid4())
+                cmd += f" --session-id {new_sid}"
+            chatmcp.put(self.CHAT_MCP, new_sid, off)
             dst_mark = profile or "claude"
 
-        if (result := self.close(w)) != "закрыто":
-            raise ValueError(result)
+        interrupted = keep and self.turn_running(w)
+        self.leave(w, force)
+        d, hfile = self.project_data(), None             # прежнее окно закрыто: журнал дописан
+        if plan:
+            rep = self.carry.write(plan, d, w, home, profile=profile or "claude", model=model_used, state=st,
+                                   interrupted=interrupted, by=str(uid or ""))
+            if not rep.get("messages") and (plain := self.plain_context(w, home, src_title)):
+                write_private(plan.file, plain)
+                rep = {"messages": 1}
+            hfile = plan.file if rep.get("messages") else None
+        elif keep:
+            hfile, _ = self.carry.for_agent(d, w, home, profile, state=st, interrupted=interrupted, by=str(uid or ""),
+                                            google_ok=self.agent_sees_google(profile, kw, w))
+            if not hfile and (plain := self.plain_context(w, home, src_title)):
+                hfile = self.carry.file(f"agent-{uuid.uuid4()}")
+                write_private(hfile, plain)
+            hprompt = chat_handoff.prompt(hfile, from_title=src_title) if hfile else ""
         failed = ""
         if closed:
             try:
@@ -1085,6 +1130,10 @@ class SessionsPart:
         by_val = w.get("by", "") if (home or dst_is_agent) else ""
         wid = self.tmux.new_window(wname or w["name"], target_path, cmd, mark=dst_mark, by=str(by_val or ""),
                                    sid=new_sid)
+        if keep and old_sid and new_sid:                 # тот же чат: номер, название, закрепления, ссылка
+            self.chat_moved(target_path, old_sid, new_sid, str(w.get("focus") or "").split())
+        elif keep and old_sid:                           # id сессии агент назовёт сам — свяжем, когда появится
+            self.tmux.set_prev(wid, old_sid)
         if not by_val:
             self.mark_by(wid, w.get("by") or uid)
         if w.get("focus"):
@@ -1110,7 +1159,7 @@ class SessionsPart:
 
     def restart(self, w: dict, profile: str, keep: bool = True, uid=None, model: str | None = None,
                 effort: str | None = None, path: str = "", wname: str = "", closed=None,
-                handoff: bool = False) -> dict:
+                handoff: bool = False, force: bool = False) -> dict:
         """Сменить поставщика: штатно закрыть окно и открыть в той же папке с другим профилем.
 
         ``keep`` — продолжить тот же разговор (``claude --continue`` или перенос контекста между исполнителями через
@@ -1123,7 +1172,7 @@ class SessionsPart:
         if name in harness.JOURNAL_ONLY:               # Pi/OpenCode/Hermes/Codex/Antigravity
             if handoff and profile and profile != name:
                 return self._handoff_cross(w, profile, keep=keep, uid=uid, model=model, effort=effort,
-                                           path=path, wname=wname, closed=closed)
+                                           path=path, wname=wname, closed=closed, force=force)
             h = harness.HARNESSES[name]
             if profile not in ("", name, "claude") and profile != (w.get("profile") or ""):
                 raise ValueError(f"в окне {h.title} модель меняется в самой программе: /model")
@@ -1135,8 +1184,7 @@ class SessionsPart:
                 kw["effort"] = effort
             cmd = h.launch(sid, resume=keep, path=w["path"], **kw)
             interrupted, draft = keep and self.turn_running(w), self.unsent_draft(w)
-            if (result := self.close(w)) != "закрыто":
-                raise ValueError(result)
+            self.leave(w, force)
             wid = self.tmux.new_window(w["name"], w["path"], cmd, mark=name, by=str(w.get("by") or ""), sid=sid)
             if not w.get("by"):
                 self.mark_by(wid, uid)
@@ -1151,7 +1199,7 @@ class SessionsPart:
             return {"id": wid, **({"continued": True} if interrupted else {}), **({"draft": draft} if draft else {})}
         if profile in harness.JOURNAL_ONLY:            # Claude Code → Codex / Antigravity / Pi / OpenCode / Hermes
             return self._handoff_cross(w, profile, keep=keep, uid=uid, model=model, effort=effort,
-                                       path=path, wname=wname, closed=closed)
+                                       path=path, wname=wname, closed=closed, force=force)
         if uid is not None:
             self.check(profile, uid)                                          # не для страны — до закрытия
         path = path or w["path"]
@@ -1165,7 +1213,8 @@ class SessionsPart:
             effort = efforts.get(w["id"], "") if same else ""
         if model is None:                               # смена поставщика: модель этого чата — его по умолчанию;
             model = models.safe_model(profile, own.get(w["id"], "")) if same else ""
-        cmd = models.command(self.cfg.claude, profile, st, home=home, path=path)   # нет ключа — до закрытия
+        # нет ключа — ошибка здесь, до закрытия окна
+        cmd = models.command(self.cfg.claude, profile, st, home=home, path=path, model=model)
         cmd += repos.flags(st, path)                     # подключённые репозитории — снова в сессии (задача 43)
         cmd += f" --model {shlex.quote(model)}" if model else ""
         if not effort_ok(profile, model):               # Haiku и чужие поставщики — без усилия, и не запоминаем
@@ -1173,23 +1222,19 @@ class SessionsPart:
         cmd += effort_flag(effort)
         sid = transcripts.valid_sid(w.get("sid"))
         off = chatmcp.get(self.CHAT_MCP, w.get("sid") or "")   # выключенные интеграции чата — и после перезапуска
+        go = None
         if keep:                                        # свой журнал окна — тот же разговор (--resume), иначе последний
             self.busy_sid(w.get("sid"), w["id"])        # метка окна могла указывать на чужой живой разговор
-            if sid and profile not in ("", "claude"):
-                sid = self._handoff_gateway(w["path"], sid, home, profile, str(w.get("focus") or "").split())
-            cmd += chatmcp.flags(off)
-            if not model:                                # после другого поставщика — явно своя модель
-                cmd += transcripts.subscription_flag(profile, w["path"], sid, home)
-            cmd += harness.of(w).resume_args(sid)
+            go = self.go_on(w, home, profile, model)    # другой поставщик или аккаунт — новая сессия того же чата
+            sid = go.sid
+            cmd += chatmcp.flags(off) + go.tail
         else:                                           # чистый лист — новый журнал со своей меткой
             sid = str(uuid.uuid4())
             chatmcp.put(self.CHAT_MCP, sid, off)
             cmd += chatmcp.flags(off)
             cmd += f" --session-id {sid}"
         interrupted, draft = keep and self.turn_running(w), self.unsent_draft(w)
-        result = self.close(w)
-        if result != "закрыто":
-            raise ValueError(result)
+        self.leave(w, force)
         failed = ""
         if closed:
             try:
@@ -1198,8 +1243,12 @@ class SessionsPart:
                 if fl := repos.flags(st, path):
                     cmd = cmd.replace(fl, repos.flags(st, w["path"]))
                 failed, path, wname = str(e) or "не вышло", w["path"], ""
+        if go:
+            go.carry(uid=uid, interrupted=interrupted)  # прежнее окно закрыто — журнал дописан, запоздалых ответов нет
         wid = self.tmux.new_window(wname or w["name"], path, cmd, mark=profile or "claude",
                                    by=w.get("by", "") if home else "", sid=sid)
+        if go:
+            go.join()
         if not home:                                    # окно владельца: метка прежняя, иначе — кто нажал
             self.mark_by(wid, w.get("by") or uid)
         own.pop(w["id"], None)
@@ -1224,6 +1273,17 @@ class SessionsPart:
             self._deliver_handoff(wid, self.CONTINUE_TURN, "switch")
         return {"id": wid, **({"model": model} if model else {}), **({"failed": failed} if failed else {}),
                 **({"continued": True} if interrupted else {}), **({"draft": draft} if draft else {})}
+
+    def leave(self, w: dict, force: bool = False):
+        """Закрыть окно перед сменой модели (``Pult.leave``). Фоновые задачи останавливает только человек: без ``force``
+        — ``NeedForce``, панель спросит и повторит."""
+        if w.get("stopped") or w.get("sleep"):
+            if (r := self.close(w)) != "закрыто":
+                raise ValueError(r)
+            return
+        if self.pult.leave(w, force) == "background":
+            raise NeedForce(session_ops.BACKGROUND)
+        self.forget_window(w["id"])
 
     def close(self, w: dict) -> str:
         return self.close_ex(w)["result"]

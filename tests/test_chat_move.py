@@ -27,7 +27,7 @@ def mv(server, monkeypatch):
     monkeypatch.setattr(p.pult, "tmux", kw)
     quits = []
 
-    def quit_ex(w):
+    def quit_ex(w, wait=None):
         quits.append(w["id"])
         kw.kill(w["id"])
         return {"result": "closed", "draft": ""}
