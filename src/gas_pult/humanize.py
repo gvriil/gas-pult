@@ -36,16 +36,17 @@ CYRILLIC_OK = ("Русский",)
 # ---------- признаки диалога ----------
 BOX = re.compile(r"^[\s│┃|╭╮╰╯─━┌┐└┘]+|[\s│┃|╭╮╰╯─━┌┐└┘]+$")
 HINT = r"(?:[^·\n]{1,40}·\s*)*"
-FOOT = re.compile(r"^\s*" + HINT + r"(Enter to (confirm|select)|Esc to (cancel|close|exit|go back)|"
-                  r"↑/↓ (?:to )?navigate)", re.I)
+FOOT = re.compile(r"^\s*" + HINT + r"(Enter to (confirm|select)|Esc to (cancel|close|exit|go back|decline)|"
+                  r"↑/↓ to choose|↑/↓ (?:to )?navigate)", re.I)
 # Меню и вопросы Claude Code узнаём по подсказке внизу («Enter to confirm/select», «Esc to …»). Нумерованная строка
 # сама по себе — не признак: Claude Code показывает ваши прошлые сообщения с «❯», и «❯ 1. Сделай…» — это вы, не меню.
 # Antigravity (agy): любой запрос (команда, правка, новый файл, вопрос) — строка «↑/↓ Navigate · …» над «esc to cancel»;
 # сама «esc to cancel» есть и у рабочего экрана — по ней не узнаём. Образцы: tests/fixtures/agy_screens.
 # Подсказка со строчной буквы («enter to confirm · esc to cancel») — меню Claude Code 2.1.349 (вопросы про аккаунт)
 DIALOG = re.compile(r"^\s*(Do you (want|trust)|Select model|Review your answers\s*$|↑/↓ Navigate\b|"
-                    r"This session belongs to another account\s*$|enter to confirm · esc to \w+\s*$)|^\s*" + HINT +
-                    r"(Enter to (confirm|select)|Esc to (cancel|close|go back))", re.M)
+                    r"This session belongs to another account\s*$)|^\s*" + HINT +
+                    r"(Enter to (confirm|select)|Esc to (cancel|close|go back)|"
+                    r"(?:enter to confirm|↑/↓ to choose) · esc to \w+\s*$)", re.M)
 # Claude работает (из bot.py, 22.11: нужен panel/*); Antigravity — спиннер из точек Брайля («⣽  Generating...»)
 BUSY = re.compile(r"esc to interrupt|^\s*[\u2800-\u28ff]\s+\S.*(?:\.\.\.|…)\s*$", re.I | re.M)
 OPT = re.compile(r"^([❯>]\s*)?(\d{1,2})\.\s+(?:\[[ ✔✓x×]\]\s*)?(.+?)$")      # «>» — выбранный пункт у Antigravity
@@ -93,6 +94,8 @@ def account_ask(tail: list[str]) -> dict | None:
 # ---------- словарь шаблонов ----------
 # Вопрос диалога: (kind, где искать: "q" — строка-вопрос, "ctx" — блок над пунктами, регулярка). Порядок важен.
 DIALOGS: list[tuple[str, str, re.Pattern]] = [
+    # меняет права всех будущих сессий Claude Code, а не этого чата — решает только владелец (``OWNER_ONLY``)
+    ("automode", "ctx", re.compile(r"Make auto mode your default permission mode\?", re.I)),
     ("trust", "ctx", re.compile(r"Do you trust the files in this folder\?|Is this a project you (created|trust)|"
                                 r"Quick safety check|Yes, I trust this folder", re.I)),
     ("plan", "ctx", re.compile(r"Would you like to proceed\?.*|keep planning|auto-accept edits", re.I)),
@@ -114,6 +117,8 @@ DIALOGS: list[tuple[str, str, re.Pattern]] = [
 
 # Пункты: (key, регулярка по тексту пункта, уровень). Ключ → подписи opt.<key>.label / .note в словарях.
 OPTIONS: list[tuple[str, re.Pattern, int]] = [
+    ("automode-yes", re.compile(r"^Yes, set auto mode", re.I), 2),
+    ("automode-no", re.compile(r"^No, keep manual mode", re.I), 1),
     ("yes", re.compile(r"^Yes(?:\.?|, (?:run command|accept this change|allow creation|allow(?: once| this)?))$",
                        re.I), 1),
     ("yes-proceed", re.compile(r"^Yes, (proceed|continue)\.?$", re.I), 1),
@@ -138,6 +143,7 @@ OPTIONS: list[tuple[str, re.Pattern, int]] = [
     ("other", re.compile(r"^Other$", re.I), 1),
     ("chat", re.compile(r"^Chat about this$", re.I), 1),
 ]
+OWNER_ONLY = {"automode-yes"}
 # Служебные пункты вопроса агента, которые значат «ответить своими словами»: Esc закрывает вопрос, курсор — в поле
 # ввода (иначе пульт не примет текст, пока на экране вопрос).
 COMPOSE = {"type", "other", "chat", "plan-change"}
@@ -307,6 +313,16 @@ def _result(kind: str, options: list[dict], known: bool = True, title: str | Non
 AFFIRM = re.compile(r"^(Yes|Continue|Allow|Proceed|OK|Accept|Confirm|Approve|Trust|Run)\b", re.I)
 
 
+def picked(ask: dict | None, n: str = "", key: str = "", text: str = "") -> str:
+    """Ключ пункта, который нажмёт этот запрос: номер, текст пункта или Enter на выделенном (для ``OWNER_ONLY``)."""
+    if not ask:
+        return ""
+    if key == "Enter":
+        return str(ask.get("selected") or "")
+    want = {"n": str(n)} if n else {"text": text}
+    return next((o["key"] for o in ask["options"] if (o.get("send") or {}) == want), "")
+
+
 def unknown(opts: list[dict] | None = None) -> dict:
     """Незнакомый диалог: «Агент спрашивает разрешение» и три чипа. «Разрешить» — первый пункт (обычно «Yes»),
     без пунктов — Enter; «Не разрешать» — Esc (в вопросах Claude Code это «нет»). В меню без номеров Enter жмёт
@@ -386,6 +402,8 @@ def parse(lines: list[str] | str, target: bool = False) -> dict | None:
                 out["header"] = head                     # заголовок вкладки: «Раунд» (☐ Раунд)
             return out
     out = _result(kind, chips)
+    if sel := next((o for o in opts if o["sel"]), None):
+        out["selected"] = (_option(sel, kind) or {}).get("key", "")      # что сделает Enter
     if target and kind in TARGET_KINDS:                  # что именно: команда, файл, адрес (режим кода, #258)
         out["target"] = _target(kind, above, q)
     return out

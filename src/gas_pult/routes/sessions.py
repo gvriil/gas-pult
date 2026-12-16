@@ -392,9 +392,19 @@ def effort(self, b: dict, w: dict):
     return {"lines": panel.effort(w, str(b.get("level", "")))}
 
 
+def owner_decides(self, w: dict, **pick):
+    """Пункт меняет права всех сессий Claude Code (``humanize.OWNER_ONLY``) — нажать может только владелец в своём
+    входе: не участник, не админ и не гость по ссылке."""
+    if self.who()[1] == "owner" and self.focused is None:
+        return
+    if humanize.picked(humanize.parse(self.panel.tmux.screen(w["id"], 60)), **pick) in humanize.OWNER_ONLY:
+        raise PermissionError("Это решает владелец пульта: правило изменится для всех чатов")
+
+
 def key(self, b: dict, w: dict):
     """POST_W /api/key"""
     panel = self.panel
+    owner_decides(self, w, key=str(b.get("key", "")))
     helper = self.who()[1] in ("owner", "admin")
     if w.get("space") and helper:
         panel.owner_seen[w["id"]] = time.time()      # владелец пишет или отвечает — тестировщик увидит
@@ -412,6 +422,7 @@ def select(self, b: dict, w: dict):
     if w.get("space") and helper:
         panel.owner_seen[w["id"]] = time.time()      # владелец пишет или отвечает — тестировщик увидит
     panel.check(w.get("profile") or "claude", self.terms_uid())   # сессия этого поставщика — для страны?
+    owner_decides(self, w, n=str(b.get("n", "")), text=str(b.get("text", "")))
     go = b.get("go", True) is not False            # go: false — только выделить пункт
     done = self.product_pick(w, n=str(b.get("n", "")), text=str(b.get("text", ""))) if go else None
     lines = panel.select(w, str(b.get("text", "")), str(b.get("n", "")), go)

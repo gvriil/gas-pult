@@ -9,11 +9,14 @@ from types import SimpleNamespace
 import pytest
 
 from gas_pult import chatlog, humanize, models, projects, tmux, transcripts
+from gas_pult.botparts.base import AwaitsChoice
+from gas_pult.botparts.windows import WindowsPart
 from gas_pult.panel.sessions import SessionsPart
+from gas_pult.routes import sessions as routes
 
 SCREENS = Path(__file__).parent / "fixtures/cc_screens"
-FIRST, SECOND, TO_KEY = ((SCREENS / f"{n}.txt").read_text(encoding="utf-8") for n in
-                         ("account", "account_copy", "account_key"))
+FIRST, SECOND, TO_KEY, AUTO = ((SCREENS / f"{n}.txt").read_text(encoding="utf-8") for n in
+                               ("account", "account_copy", "account_key", "automode"))
 OLD_OWNER, NEW_OWNER, KEY = "aaaaaaaa-1", "bbbbbbbb-2", "ANTHROPIC_AUTH_TOKEN"
 
 
@@ -57,6 +60,38 @@ def test_unknown_menu_without_numbers_does_not_guess():
     assert ask["kind"] == "choose" and not ask["known"] and [o["key"] for o in ask["options"]] == ["details"]
     ask = humanize.parse(menu.replace("Retry later", "Continue anyway"))
     assert {o["key"]: o["send"] for o in ask["options"]}["allow"] == {"text": "Continue anyway"}
+
+
+# ---------- меню «авторежим для всех сессий» (стенд 16.12) ----------
+@pytest.mark.parametrize("screen", [FIRST, SECOND, TO_KEY, AUTO,
+                                    AUTO.replace("enter to confirm · esc to decline",
+                                                 "Not answered yet · ↑/↓ to choose · esc to decline")])
+def test_text_is_never_typed_into_a_menu(screen):
+    """Раньше «❯» в меню принимали за поле ввода: текст человека вставлялся, и Enter мог согласиться за него."""
+    pressed = []
+    part = WindowsPart.__new__(WindowsPart)
+    part.tmux = SimpleNamespace(window=lambda wid: {"id": wid, "harness": "claude"}, keys=lambda *a: pressed.append(a),
+                                screen=lambda wid, n=40: screen.splitlines())
+    with pytest.raises(AwaitsChoice):
+        part.ready_for_text("@1", limit=2)
+    assert pressed == [] and humanize.DIALOG.search(screen)
+
+
+def test_auto_mode_for_everyone_is_the_owners_decision():
+    ask, opt = by_key(AUTO)
+    assert ask["kind"] == "automode" and ask["selected"] == "automode-yes"
+    assert opt["automode-yes"]["level"] == 2 and opt["automode-no"]["level"] == 1
+    yes = opt["automode-yes"]["send"]["text"]
+
+    def handler(role, focused):
+        panel = SimpleNamespace(tmux=SimpleNamespace(screen=lambda wid, n: AUTO.splitlines()))
+        return SimpleNamespace(panel=panel, focused=focused, who=lambda: ("x", role, 7))
+    for role, focused in (("member", None), ("admin", None), ("owner", "ссылка")):
+        for pick in ({"text": yes}, {"key": "Enter"}):
+            with pytest.raises(PermissionError):
+                routes.owner_decides(handler(role, focused), {"id": "@1"}, **pick)
+        routes.owner_decides(handler(role, focused), {"id": "@1"}, text=opt["automode-no"]["send"]["text"])
+    routes.owner_decides(handler("owner", None), {"id": "@1"}, key="Enter")
 
 
 def test_pick_goes_to_the_journal_without_the_address():
