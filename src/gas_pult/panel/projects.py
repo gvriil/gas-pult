@@ -55,14 +55,20 @@ class ProjectsPart:
 
     # ---------- «Проекты» (projects.py, docs/PROJECTS.md) ----------
     PROJECT_SYNC = 30                                   # с: как часто сверять проекты с папками и окнами
+    _proj_stamp: tuple = ()                             # отметка projects.json, с которой прочитан self._proj
 
     def project_data(self, wins: list[dict] | None = None, fresh: bool = False) -> dict:
-        """Проекты владельца и участников; сверка с папками и окнами (миграция, досоздание) — не чаще раза в 30 с."""
+        """Проекты владельца и участников; сверка с папками и окнами (миграция, досоздание) — не чаще раза в 30 с. Файл
+        изменил бот или скрипт — перечитываем сразу: иначе полминуты чат после смены модели из бота был «другим»."""
+        stamp = self.projects.stamp()                   # до чтения: запишут посреди — перечитаем в следующий раз
         if fresh or time.time() - self._proj[0] > self.PROJECT_SYNC or not self._proj[1]:
             if wins is None:
                 wins = self.tmux.windows()
             d = self.projects.sync(self.pult.projects(), wins, self.pult.state().get("add_dirs"))
             self._proj = (time.time(), d)
+        elif stamp != self._proj_stamp:
+            self._proj = (self._proj[0], self.projects.read())
+        self._proj_stamp = stamp
         return self._proj[1]
 
     def pi_row(self, w: dict, sid: str) -> dict:

@@ -49,6 +49,10 @@ class Talks:
         if not sid or w.get("space"):
             return "", []
         h = harness.of(w).name
+        if sid not in (d.get("sessions") or {}) and (conv := self.store.conversation_of(h, sid)) not in ("", sid):
+            # список чатов об этой сессии не знает (его только что изменил другой процесс или он потерян) — помнит база
+            mine = [Ref(s["sid"], s["harness"], s["path"], s["home"], s["file"]) for s in self.store.sessions(conv)]
+            return conv, mine[:next(n for n, r in enumerate(mine, 1) if r.sid == sid)]
         sids = projects.chain(d, sid)
         sids = sids[:sids.index(sid) + 1] if sid in sids else [*sids, sid]
         meta, out = d.get("sessions") or {}, []

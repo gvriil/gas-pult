@@ -13,7 +13,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from gas_pult import conversation, harness, projects, talks, transcripts
+from gas_pult import conversation, harness, projects, talks, transcripts, webapp
+from gas_pult.config import Config
 from gas_pult.conversation import Ref, Store
 
 PATH = "/work/shop"
@@ -304,6 +305,31 @@ def test_late_link_moves_sessions_into_the_chat(home):
     say(t, {}, win(new))
     assert t.store.check()["conversations"] == 2
     assert [x[1] for x in say(t, chat(home, (old, new)), win(new))] == ["раньше", "общее", "новое"]
+
+
+def test_chat_is_one_while_the_list_lags(home):
+    """T20: модель сменил бот, список чатов у панели ещё прежний — лента целая, чат не раздваивается."""
+    old, new = u(), u()
+    journal(old, user("раньше"))
+    journal(new, user("теперь"))
+    t = talks.Talks(home / "data")
+    t.open(chat(home, (old, new)), win(new))
+    assert say(t, {}, win(new)) == [("user", "раньше"), ("user", "теперь")]
+    assert say(t, {}, win(old)) == [("user", "раньше")] and t.store.check()["conversations"] == 1
+
+
+def test_panel_sees_what_another_process_wrote(tmp_path, monkeypatch):
+    """Список чатов пишут панель, бот и скрипты: панель видит чужую запись сразу, а не через полминуты."""
+    monkeypatch.setenv("GAS_PULT_DATA_DIR", str(tmp_path))
+    p = webapp.Panel(Config(token="1:T", owners=[1]))
+    monkeypatch.setattr(p.tmux, "windows", list)
+    monkeypatch.setattr(p.pult, "projects", list)
+    old, new = u(), u()
+    p.projects.set_chat(old, "", title="Отчёт")
+    assert p.project_data()["sessions"][old]["title"] == "Отчёт"
+    projects.Store(p.projects.file, str(tmp_path)).supersede(old, new, "")
+    assert projects.chat_id_of(p.project_data(), new) == old
+    assert p.project_data() is p.project_data()                            # файл не менялся — не перечитываем
 
 
 def test_spaces_stay_in_their_folder(home):

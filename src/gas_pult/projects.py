@@ -174,6 +174,14 @@ class Store:
     def write(self, d: dict):
         write_private(self.file, json.dumps(d, ensure_ascii=False, indent=1) + "\n")
 
+    def stamp(self) -> tuple:
+        """Отметка файла. Список пишут панель, бот и скрипты: записал другой процесс — отметка другая."""
+        try:
+            st = self.file.stat()
+            return st.st_ino, st.st_mtime_ns, st.st_size
+        except OSError:
+            return ()
+
     def real(self, p: dict) -> str:
         return os.path.realpath(untilde(p["path"], self.home))
 
