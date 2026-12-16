@@ -407,7 +407,7 @@ class ProjectsPart:
         pd = self.project_data()
         sid = projects.canonical_sid(pd, sid)
         f = self.chat_file(p, sid, person, member_only)
-        items, more = transcripts.history("", 30, before, file=f)
+        items, more = self.closed_history(f, 30, before)
         for it in items:
             if it.get("role") == "assistant" and (h := humanize.error(it.get("text") or "", strict=True)):
                 it["human"] = h
@@ -553,7 +553,7 @@ class ProjectsPart:
     def chat_trash_list(self) -> dict:
         """Корзина чатов и скрытые чаты (их журнал на месте) — для «Корзина» в панели."""
         d = self.project_data()
-        chat_trash.purge(self.cfg.data)                 # старше 30 дней — в списке не показываем, стираем сразу
+        self.purge_trash()                              # старше 30 дней — в списке не показываем, стираем сразу
         items = chat_trash.listing(self.cfg.data)
         gone = {x["sid"] for x in items}
         hidden = []
@@ -578,7 +578,7 @@ class ProjectsPart:
         if now - self._trash_at < self.TRASH_EVERY:
             return []
         self._trash_at = now
-        gone = chat_trash.purge(self.cfg.data, now)
+        gone = self.purge_trash(now)
         if gone:
             print(f"корзина чатов: удалено окончательно {len(gone)} (старше {chat_trash.KEEP_DAYS} дн.)", flush=True)
         return gone

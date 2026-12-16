@@ -168,11 +168,11 @@ def history(self, q: dict, w: dict):
     panel = self.panel
     before = int(q["before"]) if q.get("before", "").isdigit() else None
     sid = w.get("sid") or ""                   # окно со своим журналом — его переписка
-    rev = harness.of(w).revision(w["path"], home := panel.pult.home_of(w), sid)
+    rev = harness.of(w).revision(w["path"], panel.pult.home_of(w), sid)
     team = panel.team_for(w) if before is None else []   # сообщения команды (teammsg.py) — добавлено
     if before is None and q.get("rev") and q["rev"] == rev:
         return {"same": True, "rev": rev, "team": team}   # журнал не менялся — переписку не пересчитываем
-    items, more = harness.of(w).history(w["path"], 30, before, home=home, sid=sid)
+    items, more = panel.chat_history(w, 30, before)   # весь чат: и то, что было до смены модели или аккаунта
     for it in items:                           # ошибка Claude Code — ещё и простыми словами (простой режим)
         if it.get("role") == "assistant" and (h := humanize.error(it.get("text") or "", strict=True)):
             it["human"] = h

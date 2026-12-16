@@ -227,6 +227,7 @@ from gas_pult.panel.sessions import (  # noqa: F401 — окна сессий п
     find_auth,
 )
 from gas_pult.panel.spaces import SpacesPart
+from gas_pult.panel.talks import TalksPart
 from gas_pult.panel.voice import (  # noqa: F401 — голос переехал в panel/voice.py; старые имена webapp.* живы
     AUDIO_EXT,
     EL_PAUSE,
@@ -336,7 +337,8 @@ def sweep_temp(data: Path, now: float, age: float) -> list[Path]:
     return gone
 
 
-class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, SpacesPart, PeoplePart, FocusPart):
+class Panel(ProjectsPart, SessionsPart, TalksPart, WorkPart, ClientsPart, VoicePart, SpacesPart, PeoplePart,
+            FocusPart):
     """Действия панели поверх того же tmux и state.json, что у бота (окна, активное, голос)."""
 
     def __init__(self, cfg: Config):

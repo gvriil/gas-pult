@@ -3922,7 +3922,7 @@ function renderProject() {
   }
   const d = projDone;
   if (!d) { morph($("projChats"), skelCards(2)); return; }
-  const note = `<div class="note">Чаты старше ${d.keep_days} дней Claude Code удаляет сам — в списке их не будет.${d.cut ? " Поиск по тексту — не по всем чатам: уточните запрос." : ""}</div>`;
+  const note = `<div class="note">${d.keep_days < 366 ? `Чаты старше ${d.keep_days} дней Claude Code удаляет сам — в списке их не будет. ` : ""}${d.cut ? "Поиск по тексту — не по всем чатам: уточните запрос." : ""}</div>`;
   morph($("projChats"), (d.chats.length ? pinGroups(d.chats, (c) => `<div class="card dchat" data-chat="${esc(c.sid)}" role="button" tabindex="0" aria-label="${esc(c.title)}">
       <div class="row">${ic("chat")}<div class="ctext"><div class="name">${pinMark(c)}${esc(c.title)}</div><div class="meta">${esc(msgWord(c.msgs))}${c.mine ? "" : " · другая учётка"}</div></div>${agoAt(c.last || c.mtime)}
         <button class="kebab" data-chat-more="${esc(c.sid)}" aria-label="Действия с чатом">${ic("more")}</button></div>
@@ -7790,7 +7790,7 @@ function sProjects(pid) {
         + (chats.length ? `<div class="scn-opts">${chats.map((x) => sChip(x.id === SIM.w, `data-w="${esc(x.id)}"`, sName(x), sDot(x))).join("")}</div>` : `<p class="note">${esc(T("pj.none"))}</p>`)
         + `<div class="scn-opts">${canNew() ? sChip(true, 'data-pjnew="1"', T("pj.new"), ic("plus")) : ""}${sChip(false, 'data-pjpast="1"', T("pj.past"), ic("folder"))}</div>`
         + (past ? (past.chats.length ? `<div class="scn-opts">${past.chats.map((c) => sChip(false, `data-past="${esc(c.sid)}"`, c.title)).join("")}</div>` : `<p class="note">${esc(T("pj.past.none"))}</p>`)
-          + `<p class="note">${esc(T("pj.past.keep", { n: past.keep_days }))}</p>` : "") : "")
+          + (past.keep_days < 366 ? `<p class="note">${esc(T("pj.past.keep", { n: past.keep_days }))}</p>` : "") : "") : "")
       + (canNew() ? `<div class="scn-opts">${sChip(false, 'data-snew="1"', T("s.new"), ic("plus"))}</div>` : "");
   }
   paint();

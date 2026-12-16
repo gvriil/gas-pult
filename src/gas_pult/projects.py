@@ -103,6 +103,27 @@ def chat_id_of(d: dict, sid: str) -> str:
     return str(((d.get("sessions") or {}).get(sid) or {}).get("chat_id") or "") or sid
 
 
+def chain(d: dict, sid: str) -> list[str]:
+    """Все журналы чата по порядку — от первого к нынешнему. Основа — ``replaced_from`` назад от актуального; журналы с
+    тем же номером чата, которых в ней нет (боковая копия, запись о которой переписали), — перед тем, кем они
+    заменены, иначе в начало."""
+    meta, cur = d.get("sessions") or {}, canonical_sid(d, sid)
+    if not cur:
+        return []
+    cid, out = chat_id_of(d, cur), [cur]
+    while (prev := str((meta.get(out[0]) or {}).get("replaced_from") or "")) and prev not in out:
+        out.insert(0, prev)
+    side = [s for s, r in meta.items() if s not in out and isinstance(r, dict) and r.get("chat_id") == cid]
+    if cid not in out and cid not in side and transcripts.valid_sid(cid):
+        side.insert(0, cid)                              # номер чата — id первого журнала
+    for s in side:
+        nxt, seen = s, {s}
+        while (nxt := str((meta.get(nxt) or {}).get("replaced_by") or "")) and nxt not in seen and nxt not in out:
+            seen.add(nxt)
+        out.insert(out.index(nxt) if nxt in out else 0, s)
+    return out
+
+
 def order_of(d: dict, who: str | None) -> dict:
     """Свой порядок групп панели человека: {группа: [id…]} (``Store.set_order``)."""
     return dict((d.get("order") or {}).get(str(who)) or {}) if who else {}

@@ -1034,6 +1034,39 @@ def cmd_dedup(a):
     print(f"Откат: cp -p {res['backup']}/* {data}/ && systemctl --user restart gas-pult gas-pult-webapp")
 
 
+def cmd_chats(a):
+    """Своя история чатов (``conversation.py``): дочитать журналы агентов, проверить базу, выгрузить чат."""
+    import json
+
+    from gas_pult import conversation, projects, talks
+
+    data = config.data_dir()
+    d = projects.Store(data / projects.FILE, os.path.expanduser("~")).read()
+    t = talks.Talks(data)
+    if a.action == "import":
+        with talks.alone(data) as first:
+            if not first:
+                return None if a.quiet else print("Импорт уже идёт — второй не нужен.")
+            t0 = time.time()
+            r = t.import_all(d, talks.homes(data), Path(a.what).expanduser() if a.what else None,
+                             out=None if a.quiet else print)
+        return None if a.quiet else print(f"✓ Чатов {r['chats']}, журналов {r['sessions']}, новых записей {r['new']} "
+                                          f"({time.time() - t0:.0f} с). База: {t.store.file}")
+    if a.action == "check":
+        r = t.store.check()
+        bad = r["integrity"] != "ok" or r["orphans"] or r["broken"] or r["mismatch"]
+        print(f"{'✗' if bad else '✓'} Чатов {r['conversations']}, журналов {r['sessions']} (без файла {r['lost']}), "
+              f"записей {r['messages']}; целостность {r['integrity']}, расхождений {r['mismatch'] + r['broken']}")
+        raise SystemExit(1 if bad else 0)
+    conv = projects.chat_id_of(d, a.what)
+    if not (ses := t.store.sessions(conv)):
+        raise SystemExit("Такого чата в истории нет. Номер чата — из «Подробнее» в панели или id разговора")
+    for r in t.store.rows([s["id"] for s in ses], tuple(x for x in conversation.ROLES if x != "mark")):
+        print(json.dumps({"role": r.role, "ts": r.ts, "model": r.model, "text": r.text, "meta": r.meta},
+                         ensure_ascii=False))
+    return None
+
+
 def main(argv: list[str] | None = None):
     p = argparse.ArgumentParser(prog="gas-pult", description="Telegram-пульт для сессий Claude Code в tmux.")
     p.add_argument("-V", "--version", action="version", version=f"gas-pult {__version__}")
@@ -1185,6 +1218,11 @@ def main(argv: list[str] | None = None):
     s.add_argument("--wait", action="store_true", help="идёт ход — ждать его конца (иначе — в очередь панели)")
     s.add_argument("--timeout", type=int, default=6 * 3600, help="сколько секунд ждать с --wait")
     s.set_defaults(fn=cmd_chat)
+    s = sub.add_parser("chats", help="своя история чатов: import [папка] | check | export <номер чата>")
+    s.add_argument("action", choices=["import", "check", "export"])
+    s.add_argument("what", nargs="?", default="", help="import: папка с восстановленными журналами; export: чат")
+    s.add_argument("--quiet", action="store_true", help="без вывода (для фонового запуска)")
+    s.set_defaults(fn=cmd_chats)
     s = sub.add_parser("dedup", help="найти и безопасно схлопнуть дубли чатов (по умолчанию только предпросмотр)")
     s.add_argument("--apply", action="store_true", help="применить (с бэкапом, без удаления .jsonl)")
     s.set_defaults(fn=cmd_dedup)

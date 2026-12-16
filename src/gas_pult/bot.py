@@ -81,6 +81,7 @@ from gas_pult import (
     spaces,  # noqa: F401 — bot.spaces: Telegram в botparts/telegram.py, имя живо
     speech,  # noqa: F401 — bot.speech: озвучка в botparts/voice.py, имя живо
     store,  # noqa: F401 — bot.store: в botparts/screens.py, имя живо
+    talks,
     tasks,
     tenants,  # noqa: F401 — bot.tenants: в botparts/screens.py, имя живо
     terms,  # noqa: F401 — bot.terms: в botparts/screens.py, имя живо
@@ -698,6 +699,7 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         threading.Thread(target=self.digest_loop, daemon=True).start()
         threading.Thread(target=self.selftest_loop, daemon=True).start()
         threading.Thread(target=self.modules_loop, daemon=True).start()
+        threading.Thread(target=talks.loop, args=(self.cfg.data,), daemon=True).start()   # своя история чатов
         offset = None
         while True:
             try:
