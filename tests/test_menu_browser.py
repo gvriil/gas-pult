@@ -22,6 +22,6 @@ def test_e2e_menu_demo():
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     try:
-        mod.run(f"http://127.0.0.1:{srv.server_address[1]}/index.html?demo&dev")
+        mod.run(f"http://127.0.0.1:{srv.server_address[1]}/index.html?demo&dev&menu=2")
     finally:
         srv.shutdown()

@@ -101,7 +101,8 @@ def test_menu_is_owner_only_and_core_stays_small():
     assert (
         'owner() && st(KEY) !== "old"' in MENU and "!FOCUS && !SLINK" in MENU
     )  # участникам, гостям и пространствам — без изменений
-    assert 'params.get("menu") === "2"' in MENU and "DEMO &&" in MENU  # предпросмотр других ролей — только в демо
+    assert 'DEMO ? params.get("menu") === "2"' in MENU  # в демо меню прежнее, пока не попросили menu=2
+    assert "export const allowed = () => owner()" in MENU  # правило боя — только владелец
     assert len(CORE.encode()) < 770000
     assert 'part("menu")' in CORE and not re.search(
         r"position:\s*fixed\s*;", MENU

@@ -145,23 +145,34 @@ def extra(pg, where, phone, shots, th, w):
 
 
 def preview(br, base, sep, shots, errs):
-    """Участник и гость меню не меняется; предпросмотр (``menu=2``) — только в демо, для снимков."""
+    """Участнику и гостю меню не меняется (``allowed()`` — только владелец); предпросмотр ``menu=2`` — в демо."""
     for w, h in ((390, 844), (1440, 860)):
+        ctx = br.new_context(viewport={"width": w, "height": h})
+        pg = ctx.new_page()
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.add_init_script(f"({SEED})()")
+        pg.goto(f"{base}{sep}role=owner")
+        pg.wait_for_function(
+            "() => typeof openSession === 'function' && sessions.length && document.getElementById('menu2')"
+        )
+        roles = pg.evaluate(
+            """async () => { const m = await part('menu'), out = {};
+            for (const r of ['owner', 'member', 'admin', 'viewer']) { meta.role = r; out[r] = m.allowed(); }
+            meta.role = 'owner'; return out; }"""
+        )
+        assert roles == {"owner": True, "member": False, "admin": False, "viewer": False}, f"правило боя: {roles}"
+        ctx.close()
         for role in ("member", "viewer"):
             ctx = br.new_context(viewport={"width": w, "height": h})
             pg = ctx.new_page()
             pg.on("pageerror", lambda e: errs.append(str(e)))
             pg.add_init_script(f"({SEED})()")
-            pg.goto(f"{base}{sep}role={role}")
+            pg.goto(f"{base.replace('&menu=2', '')}{sep}role={role}")  # демо без menu=2: меню не включено
             pg.wait_for_function("() => typeof openSession === 'function' && sessions.length")
             pg.wait_for_timeout(800)
-            assert not pg.evaluate("() => document.body.classList.contains('m2')"), (
-                f"{role} {w}: у не-владельца новое меню включилось"
-            )
-            assert not pg.locator("#menu2").is_visible() and not pg.locator("#m2side").is_visible(), (
-                f"{role} {w}: панель видна не-владельцу"
-            )
-            pg.goto(f"{base}{sep}role={role}&menu=2")
+            assert not pg.evaluate("() => document.body.classList.contains('m2')"), f"{role} {w}: меню включилось"
+            assert not pg.locator("#menu2, #m2side, #m2Prof").count(), f"{role} {w}: в странице появились элементы меню"
+            pg.goto(f"{base}{sep}role={role}")
             pg.wait_for_function("() => document.body.classList.contains('m2')")
             pg.evaluate(HOME)
             pg.wait_for_timeout(600)
@@ -173,6 +184,7 @@ def preview(br, base, sep, shots, errs):
 def run(base: str, shots: str = ""):
     from playwright.sync_api import sync_playwright
 
+    base = base if "menu=2" in base else base + ("&" if "?" in base else "?") + "menu=2"
     sep = "&" if "?" in base else "?"
     errs: list[str] = []
     with sync_playwright() as p:

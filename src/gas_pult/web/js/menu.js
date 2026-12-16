@@ -17,7 +17,10 @@ const st = (k) => { try { return localStorage.getItem(k); } catch (e) { return n
 const owner = () => meta?.role === "owner" && !FOCUS && !SLINK;
 const goHomeTab = (mode) => { if (projOn()) setMode(mode); show("home"); setHome("sessions"); };   // «go:sessions» ядра
 
-export const enabled = () => !!meta && ((owner() && st(KEY) !== "old") || (DEMO && params.get("menu") === "2")) && view !== "login";
+// Правило боя: владельцу пульта, если он не вернул прежнее меню. В демо (?demo) меню прежнее, пока не попросили ``menu=2`` —
+// так остальные проверки панели не меняются; ``menu=2`` включает его для любой роли — предпросмотр для снимков.
+export const allowed = () => owner() && st(KEY) !== "old";
+export const enabled = () => !!meta && view !== "login" && (DEMO ? params.get("menu") === "2" && st(KEY) !== "old" : allowed());
 
 // ---- таблица «раздел → где теперь» (разделы — из кода ядра: левая панель, значки шапки, полоса пространств, go:-карта) ----
 // path: нажатия — "tab:<id>" (пункт меню) или "profile" → "item:<id>" (профиль, потом пункт). where — условие показа.
@@ -199,8 +202,9 @@ function draft(bg, text) {
 
 // ---- состояние: раз в 300 мс (дёшево): панель/блок, значок «Поручения», активный пункт, отступы ----
 function tick() {
-  build();
   const on = enabled(), phone = !split(), home = view === "home";
+  if (on) build();                                    // не владельцу и не в демо — страница не меняется вовсе
+  if (!bar) return;
   document.body.classList.toggle("m2", on);
   document.body.classList.toggle("m2-home", on && home);
   const showBar = on && phone && home;
@@ -231,7 +235,7 @@ function tick() {
 }
 
 export function init() {
-  build(); tick();
+  tick();
   setInterval(tick, 300);
   document.addEventListener("visibilitychange", tick);
 }
