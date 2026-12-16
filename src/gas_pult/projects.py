@@ -112,6 +112,9 @@ def chain(d: dict, sid: str) -> list[str]:
         return []
     cid, out = chat_id_of(d, cur), [cur]
     while (prev := str((meta.get(out[0]) or {}).get("replaced_from") or "")) and prev not in out:
+        ours, its = ((meta.get(x) or {}).get("chat_id") for x in (out[0], prev))
+        if ours and its and ours != its:                 # связь с сессией другого чата — ошибка записи: чужого не берём
+            break
         out.insert(0, prev)
     side = [s for s, r in meta.items() if s not in out and isinstance(r, dict) and r.get("chat_id") == cid]
     if cid not in out and cid not in side and transcripts.valid_sid(cid):
