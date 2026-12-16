@@ -166,6 +166,50 @@ def test_journal_reads_tail_and_caches(tmp_path, monkeypatch):
     assert j.status("/w/proj", home)["phase"] == "idle"
 
 
+def blob(kb: int) -> dict:
+    """Служебная запись Claude Code 2.1.350: описание запроса к модели, десятки и сотни КБ."""
+    return {"type": "api-request-shape", "timestamp": ts(1), "tools": "я" * (kb * 512)}
+
+
+def test_new_chat_with_heavy_service_records_is_not_stuck(tmp_path, monkeypatch):
+    """16.12: вопрос человека — дальше 256 КБ от конца: у нового чата «Не видно реакции», хотя ответ уже пришёл."""
+    monkeypatch.setattr(transcripts, "CLAUDE_PROJECTS", tmp_path / "projects")
+    d = transcripts.project_dir("/w/new")
+    d.mkdir(parents=True)
+    f = d / "s1.jsonl"
+    f.write_text(jsonl(prompt("Привет", 1), blob(200), blob(100), say("Здравствуйте", 3, "end_turn")), encoding="utf-8")
+    assert f.stat().st_size > a.TAIL
+    j, s = a.Journal(), a.Sends(clock=Clock())
+    s.sent("@1", "Привет")
+    s.delivered("@1")
+    st = a.combine(j.status("/w/new"), s.get("@1"), {"busy": False}, T0 + 40, sends=s, wid="@1")
+    assert st["phase"] == "done" and s.get("@1") is None
+    assert transcripts.last_model("/w/new") == transcripts.last_model("/w/new", tail=4 << 20)
+
+
+def test_long_turn_is_followed_without_rereading(tmp_path, monkeypatch):
+    """Ход на мегабайты: начало находим один раз, дальше дочитываем только прирост."""
+    monkeypatch.setattr(transcripts, "CLAUDE_PROJECTS", tmp_path / "projects")
+    d = transcripts.project_dir("/w/long")
+    d.mkdir(parents=True)
+    f = d / "s1.jsonl"
+    f.write_text(jsonl(prompt("старый", 0), say("ответ", 1, "end_turn"), prompt("собери всё", 5), blob(400),
+                       use("Bash", {"command": "make"})), encoding="utf-8")
+    seen, real = [], a.last_prompt
+    monkeypatch.setattr(a, "last_prompt", lambda f, x, y: seen.append(y - x) or real(f, x, y))
+    j = a.Journal()
+    st = j.status("/w/long")
+    assert st["turn"] == pytest.approx(T0 + 5, abs=0.01) and st["phase"] == "working"
+    with open(f, "a", encoding="utf-8") as fh:
+        fh.write(jsonl(result(), blob(3)))
+    assert j.status("/w/long")["turn"] == pytest.approx(T0 + 5, abs=0.01)
+    assert len(seen) == 2 and seen[1] < 20_000                                  # второй раз — только прирост
+    with open(f, "a", encoding="utf-8") as fh:
+        fh.write(jsonl(say("Готово", 8, "end_turn"), prompt("следующий вопрос", 20), blob(400)))
+    st = j.status("/w/long")
+    assert st["turn"] == pytest.approx(T0 + 20, abs=0.01) and st["phase"] == "started"
+
+
 def test_journal_subagent(tmp_path, monkeypatch):
     monkeypatch.setattr(transcripts, "CLAUDE_PROJECTS", tmp_path / "projects")
     d = transcripts.project_dir("/w/p")

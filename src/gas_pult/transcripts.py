@@ -636,7 +636,10 @@ def preview(path: str, tail: int = 262144, home: Path | None = None, sid: str = 
             found = _line("Вы: " + PASTED.sub("", text_of(content)))
         if found:
             return found
-    return ""
+    return preview(path, 16 * tail, home, sid) if start and tail < FAR else ""
+
+
+FAR = 4 << 20              # байт: ответа нет в обычном хвосте — смотрим до этого предела (служебные записи 2.1.350)
 
 
 def last_model(path: str, tail: int = 262144, home: Path | None = None, sid: str = "") -> str:
@@ -662,7 +665,7 @@ def last_model(path: str, tail: int = 262144, home: Path | None = None, sid: str
         m = (e.get("message") or {}).get("model") if e.get("type") == "assistant" and not e.get("isSidechain") else ""
         if m and not m.startswith("<"):              # «<synthetic>» — служебные ответы Claude Code, не модель
             return m
-    return ""
+    return last_model(path, 16 * tail, home, sid) if start and tail < FAR else ""
 
 
 def model_title(model_id: str) -> str:
