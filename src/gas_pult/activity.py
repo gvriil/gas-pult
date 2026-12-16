@@ -10,7 +10,13 @@
 - ``working`` — выполняет инструмент: «Читает файл X», «Выполняет команду …» (``tool`` — имя инструмента);
 - ``thinking`` — «Думает…»: ход идёт, инструмента сейчас нет;
 - ``waiting`` — «Ждёт вашего ответа»: вопрос или меню на экране (кнопка «Ответить»);
+- ``retrying`` — поставщик отказал, Claude Code повторяет запрос: «Модель временно недоступна. Повтор 4 из 10»;
+- ``failed`` — ответа не будет: ``error`` — вид отказа (``humanize.error_key``), кнопка «Сменить модель»;
+- ``stopped`` — человек остановил; ``interrupted`` — ответ прервался, конца хода в журнале нет (кнопка «Продолжить»);
 - ``done`` — «Готово»; ``idle`` — ничего не происходит.
+
+До 16.12 отказ, остановка и обрыв назывались «Готово»: 161 ход из 8 096 за 14 дней. ``key`` и ``args`` — фраза словаря
+для панели (язык, простой режим), ``state`` — то же одним словом для API и диагностики (``STATES``).
 
 ``since`` — с какого момента (Unix-время) идёт фаза: от него панель и бот считают таймер «12 с».
 Только стандартная библиотека; журнал читается с хвоста, разбор кэшируется по (файл, размер, время).
@@ -27,7 +33,7 @@ import urllib.parse
 from datetime import datetime
 from pathlib import Path
 
-from gas_pult import transcripts
+from gas_pult import humanize, transcripts
 
 TAIL = 262144                     # байт хвоста журнала: что происходит сейчас
 FAR = 32 << 20                    # байт: дальше начало хода не ищем
@@ -47,9 +53,34 @@ TEXTS = {"sent": "Отправлено", "delivered": "Доставлено в �
          "thinking": "Думает…", "waiting": "Ждёт вашего ответа", "done": "Готово", "idle": "",
          "queued": "Занят предыдущей задачей — в очереди",
          "stuck": "Не видно реакции — показать экран?",
-         "failed": "Ход не начался за 5 минут — похоже, сбой у поставщика",
          "unsent": "Не отправлено — текст в поле ввода"}
-ACTIVE = {"sent", "delivered", "started", "working", "thinking", "queued"}     # ход идёт или вот-вот начнётся
+ACTIVE = {"sent", "delivered", "started", "working", "thinking", "queued", "retrying"}         # ход идёт или начнётся
+NO_ANSWER = {"failed", "stopped", "interrupted"}                               # ход кончился, а ответа не будет
+STATES = {"queued": "QUEUED", "sent": "PREPARING", "delivered": "PREPARING", "stuck": "PREPARING",
+          "unsent": "PREPARING", "started": "RUNNING", "working": "RUNNING", "thinking": "RUNNING",
+          "waiting": "WAITING_FOR_USER", "retrying": "RETRYING", "stopped": "CANCELLED", "done": "COMPLETED",
+          "failed": "FAILED", "interrupted": "INTERRUPTED"}
+NEED_LOGIN = {"auth", "hold", "unpaid", "account"}
+
+
+def phrase(phase: str, key: str, action: str = "", args: dict | None = None, **kw) -> dict:
+    """Фаза с фразой словаря: ``text`` — по-русски (бот), ``key`` и ``args`` — для панели на языке человека."""
+    text = humanize.text(key)["ru"]
+    for k, v in (args or {}).items():
+        text = text.replace("{" + k + "}", str(v))
+    return {"phase": phase, "text": text, "key": key, "args": args or {}, "action": action, "tool": "", **kw}
+
+
+def state_of(st: dict) -> str:
+    """Состояние хода одним словом (docs/OBSERVABILITY.md); ничего не идёт — ""."""
+    phase, err = st.get("phase"), st.get("error")
+    if phase == "failed" and err in NEED_LOGIN:
+        return "WAITING_FOR_AUTH"
+    if phase == "failed" and err == "nostart":
+        return "TIMED_OUT"
+    if phase == "interrupted" and st.get("key") == "status.unfinished":      # итог действия неизвестен
+        return "RECONCILIATION_REQUIRED"
+    return STATES.get(str(phase), "")
 
 # ---------- маскировка: в строке статуса не должно быть секретов ----------
 SECRET_KEY = r"[A-Za-z0-9_.-]*(?:token|secret|passw(?:or)?d|pass|pwd|api[_-]?key|apikey|auth|credential|cookie|" \
@@ -157,7 +188,7 @@ def parse(entries, subagent: dict | None = None) -> dict:
     сейчас работает: добавляется к «Запустил помощника».
     """
     turn = last = enq = picked = said = 0.0
-    prompt, done, queued, state = "", True, 0, "idle"
+    prompt, done, queued, state, fail = "", True, 0, "idle", ""
     open_tools: dict[str, tuple[str, dict, float]] = {}
     for e in entries:
         if not isinstance(e, dict) or e.get("isSidechain"):
@@ -176,8 +207,8 @@ def parse(entries, subagent: dict | None = None) -> dict:
             picked = max(picked, ts)
             continue
         if kind == "system" and e.get("subtype") == "turn_duration":
-            done, state, open_tools = True, "done", {}
-            last = ts or last
+            done, open_tools = True, {}
+            state, last = state if state in ("failed", "stopped") else "done", ts or last
             continue
         if kind == "user":
             blocks = _blocks(e)
@@ -189,7 +220,7 @@ def parse(entries, subagent: dict | None = None) -> dict:
                 continue
             text = transcripts.text_of((e.get("message") or {}).get("content")).strip()
             if text.startswith("[Request interrupted"):
-                done, state, open_tools, last = True, "done", {}, ts or last
+                done, state, open_tools, last = True, "stopped", {}, ts or last
                 continue
             if transcripts.is_real_prompt(e):
                 turn = last = ts or last
@@ -201,6 +232,10 @@ def parse(entries, subagent: dict | None = None) -> dict:
         last = ts or last
         msg = e.get("message") or {}
         blocks = _blocks(e)
+        if e.get("isApiErrorMessage"):                           # Claude Code перестал повторять: ответа не будет
+            fail = humanize.error_key(transcripts.text_of(msg.get("content")), str(e.get("error") or ""))
+            done, state, open_tools = True, "failed", {}
+            continue
         for b in blocks:
             if b.get("type") == "tool_use":
                 open_tools[str(b.get("id"))] = (str(b.get("name", "")), b.get("input") or {}, ts)
@@ -218,6 +253,10 @@ def parse(entries, subagent: dict | None = None) -> dict:
            "tool": ""}
     if not turn and not last:
         return {**out, "phase": "idle", "text": "", "since": 0.0}
+    if done and state == "failed":
+        return {**out, **phrase("failed", f"fail.{fail}", "switch", error=fail), "since": last}
+    if done and state == "stopped":
+        return {**out, **phrase("stopped", "status.stopped"), "since": last}
     if done:
         return {**out, "phase": "done", "text": TEXTS["done"], "since": last}
     if open_tools:
@@ -348,6 +387,15 @@ def spinner(lines: list[str]) -> str:
     return ""
 
 
+RETRY = re.compile(r"retrying in\b[^\n]{0,40}?\battempt\s+(\d+)\s*(?:/|of)\s*(\d+)", re.I)
+
+
+def retrying(lines: list[str]) -> tuple[int, int] | None:
+    """«✻ 503 busy · retrying in 5s · attempt 4/10» внизу экрана → (4, 10): поставщик отказал, Claude Code повторяет."""
+    m = next((m for line in reversed(lines[-15:]) if (m := RETRY.search(line))), None)
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
 TOKENS = re.compile(r"[↓↑]\s*([\d.]+)\s*(k?)\s*tokens")
 
 
@@ -410,16 +458,20 @@ class Sends:
             self.items.pop(wid, None)
 
 
-def combine(journal: dict, rec: dict | None = None, screen: dict | None = None,
-            now: float | None = None, sends: Sends | None = None, wid: str = "") -> dict:
-    """Журнал + запись об отправке + экран → статус для панели и бота.
+def combine(journal: dict, rec: dict | None = None, screen: dict | None = None, now: float | None = None,
+            sends: Sends | None = None, wid: str = "", sure: bool = True) -> dict:
+    """Журнал + запись об отправке + экран → статус для панели и бота (``_combine``) и его ``state``."""
+    res = _combine(journal, rec, screen, time.time() if now is None else now, sends, wid, sure)
+    return {**res, "state": state_of(res)}
 
-    ``screen``: ``{"busy": bool, "dialog": bool, "spinner": str}`` — экран окна (может не быть).
-    ``sends``/``wid`` — если запрос уже в журнале, запись об отправке снимается (дальше — только журнал).
-    """
-    now = time.time() if now is None else now
+
+def _combine(journal: dict, rec: dict | None, screen: dict | None, now: float, sends: Sends | None, wid: str,
+             sure: bool) -> dict:
+    """``screen``: ``{"busy": bool, "dialog": bool, "spinner": str, "retry": (n, m) | None}`` — экран окна (или None).
+    ``sends``/``wid`` — если запрос уже в журнале, запись об отправке снимается (дальше — только журнал). ``sure`` —
+    по экрану этого агента точно видно, что он занят (Claude Code): тогда обрыв называем обрывом."""
     scr = screen or {}
-    res = {k: journal.get(k) for k in ("phase", "text", "tool", "since")}
+    res = {k: journal[k] for k in ("phase", "text", "tool", "since", "key", "args", "error", "action") if k in journal}
     res["queued"] = journal.get("queued", 0)
     if rec:
         sent = rec["sent_at"]
@@ -446,18 +498,23 @@ def combine(journal: dict, rec: dict | None = None, screen: dict | None = None,
             res |= {"phase": phase, "text": TEXTS[phase], "tool": "", "since": rec["delivered_at"],
                     "action": "screen" if phase == "stuck" else ""}
     if scr.get("dialog"):                          # вопрос или меню на экране — главное, что нужно знать
-        return {**res, "phase": "waiting", "text": TEXTS["waiting"], "tool": "", "action": "answer",
-                "since": res.get("since") or now, "spinner": ""}
+        return {"phase": "waiting", "text": TEXTS["waiting"], "tool": "", "action": "answer",
+                "since": res.get("since") or now, "spinner": "", "queued": res["queued"], "now": now}
     if res["phase"] == "waiting":
         res["action"] = "answer"
+    if scr.get("retry") and res["phase"] in ("started", "thinking", "working", "delivered", "queued"):
+        n, m = scr["retry"]
+        res |= phrase("retrying", "status.retrying", "switch", {"n": n, "m": m})
     # журнал говорит «ход идёт», а на экране давно нет «esc to interrupt» — ход прерван (Esc, сбой поставщика)
     if (not rec and screen is not None and res["phase"] in ("working", "thinking", "started") and not scr.get("busy")
             and now - (journal.get("last") or 0) > STALE):
-        res |= {"phase": "done", "text": TEXTS["done"], "tool": "", "since": journal.get("last") or now}
+        res |= phrase("interrupted", "status.unfinished" if res["phase"] == "working" else "status.interrupted",
+                      "continue") if sure else {"phase": "done", "text": TEXTS["done"], "tool": ""}
+        res["since"] = journal.get("last") or now
     # ход «взят» (запрос в журнале), но агент не сказал ни слова и не вызвал ни одного инструмента за NO_START —
     # поставщик принял запрос и не начал; сессия не должна висеть «в работе» часами
     if res["phase"] == "started" and now - (res.get("since") or now) > NO_START and not scr.get("tokens"):
-        res |= {"phase": "failed", "text": TEXTS["failed"], "tool": "", "action": "screen"}
+        res |= phrase("failed", "fail.nostart", "switch", error="nostart")
     res["spinner"] = scr.get("spinner", "") if res["phase"] in ("working", "thinking", "started") else ""
     res.setdefault("action", "")
     res["now"] = now

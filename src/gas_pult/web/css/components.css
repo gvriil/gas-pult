@@ -659,3 +659,7 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
 }
+
+/* Строка статуса: отказ, повтор, обрыв — фраза целиком (на телефоне в две строки), а не с многоточием */
+.act.bad, .act.wait { height: auto; min-height: calc(30px * var(--fz, 1)); }
+.act.bad .t, .act.wait .t { white-space: normal; line-height: 1.35; }

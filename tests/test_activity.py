@@ -101,7 +101,39 @@ def test_thinking_started_and_done():
 def test_turn_duration_and_interrupt_end_turn():
     e = [prompt("x"), use("Bash", {"command": "sleep 100"})]
     assert a.parse([*e, {"type": "system", "subtype": "turn_duration", "timestamp": ts(9)}])["phase"] == "done"
-    assert a.parse([*e, prompt("[Request interrupted by user]", 9)])["phase"] == "done"
+    st = a.parse([*e, prompt("[Request interrupted by user]", 9)])                # остановили — не «Готово»
+    assert st["phase"] == "stopped" and st["text"] == "Выполнение остановлено"
+
+
+def refusal(text, t=1.0, code="unknown"):
+    return {"type": "assistant", "timestamp": ts(t), "isApiErrorMessage": True, "error": code, "message": {
+        "model": "<synthetic>", "stop_reason": "stop_sequence", "content": [{"type": "text", "text": text}]}}
+
+
+@pytest.mark.parametrize("text,code,error,state", [
+    ("Login expired · Please run /login", "authentication_failed", "auth", "WAITING_FOR_AUTH"),
+    ("Your account is on hold and can't use Claude Code.", "account_on_hold", "hold", "WAITING_FOR_AUTH"),
+    ("You've hit your 5-hour limit · resets 3pm", "rate_limit", "limit", "FAILED"),
+    ("API Error: 529 Overloaded", "overloaded", "overloaded", "FAILED"),
+])
+def test_refused_turn_is_not_done(text, code, error, state):
+    """Ход кончился ошибкой поставщика — «Требуется повторный вход», а не «Готово» (101 такой ход за 14 дней)."""
+    e = [prompt("x"), refusal(text, 2, code), {"type": "system", "subtype": "turn_duration", "timestamp": ts(3)}]
+    st = a.combine(a.parse(e), None, {"busy": False, "dialog": False}, T0 + 600)
+    assert (st["phase"], st["error"], st["action"], st["state"]) == ("failed", error, "switch", state)
+    assert st["key"] == f"fail.{error}" and "API" not in st["text"] and "Login" not in st["text"]
+    st = a.combine(a.parse([*e, prompt("ещё раз", 700)]), None, {"busy": True}, T0 + 701)        # новый ход — с нуля
+    assert st["phase"] == "started" and not st.get("error") and st["state"] == "RUNNING"
+
+
+def test_provider_retry_is_visible():
+    """Claude Code повторяет запрос минутами: раньше всё это время — «Взял в работу»."""
+    lines = ["❯ вопрос", "✻ 503 busy · retrying in 5s · attempt 4/10", "", "❯ ", "  esc to interrupt"]
+    assert a.retrying(lines) == (4, 10) and a.retrying(["✻ Pondering… (5s · esc to interrupt)"]) is None
+    assert a.retrying(["  ⎿ API Error (529) · Retrying in 12 seconds… (attempt 2/10)"]) == (2, 10)
+    st = a.combine(a.parse([prompt("x")]), None, {"busy": True, "retry": (4, 10)}, T0 + 400)
+    assert st["phase"] == "retrying" and st["text"] == "Модель временно недоступна. Повтор 4 из 10"
+    assert st["action"] == "switch" and st["args"] == {"n": 4, "m": 10} and st["state"] == "RETRYING"
 
 
 def test_ask_user_question_is_waiting():
@@ -292,10 +324,20 @@ def test_dialog_on_screen_is_waiting_and_spinner():
     assert st["phase"] == "working" and st["spinner"] == "Pondering… · 3s"
 
 
-def test_stale_journal_with_idle_screen_is_done():
+def test_stale_journal_with_idle_screen_is_interrupted():
     j = a.parse([prompt("x"), use("Bash", {"command": "make"})])
     assert a.combine(j, None, {"busy": False}, T0 + 5)["phase"] == "working"     # только что — верим журналу
-    assert a.combine(j, None, {"busy": False}, T0 + 60)["phase"] == "done"       # экран давно свободен — прерван
+    st = a.combine(j, None, {"busy": False}, T0 + 60)                            # экран давно свободен — прерван
+    assert st["phase"] == "interrupted" and st["action"] == "continue" and "посреди действия" in st["text"]
+    assert st["state"] == "RECONCILIATION_REQUIRED"                              # чем кончилось действие — неизвестно
+    st = a.combine(a.parse([prompt("x"), say("Сейчас", 1, "tool_use")]), None, {"busy": False}, T0 + 60)
+    assert st["phase"] == "interrupted" and st["state"] == "INTERRUPTED" and "История сохранена" in st["text"]
+    assert a.combine(j, None, {"busy": False}, T0 + 60, sure=False)["phase"] == "done"   # агент без признака «занят»
+
+
+def test_turn_that_never_starts_is_a_failure():
+    st = a.combine(a.parse([prompt("x")]), None, {"busy": True}, T0 + a.NO_START + 1)
+    assert st["phase"] == "failed" and st["state"] == "TIMED_OUT" and st["action"] == "switch"
 
 
 def test_bot_line():
@@ -330,6 +372,8 @@ def follower(phases, clock):
 
     def step():
         ph = next(seq)
+        if isinstance(ph, dict):
+            return {"since": clock.t - 4, "spinner": "", **ph}
         return {"phase": ph, "text": a.TEXTS.get(ph) or "Читает файл x.py", "since": clock.t - 4, "spinner": "",
                 "action": ""}
 
@@ -379,6 +423,22 @@ def test_bot_stuck_has_screen_button():
     p.FOLLOW_MAX = 7
     p.follow(1, 5, {"id": "@1"}, clock=clock, sleep=lambda s: setattr(clock, "t", clock.t + s))
     assert "scr:@1" in json.dumps(kws[0]["reply_markup"])
+
+
+@pytest.mark.parametrize("last,words,button", [
+    (a.phrase("failed", "fail.auth", "switch", error="auth"), "⚠️ Требуется повторный вход. История", "mx:open:@1"),
+    (a.phrase("stopped", "status.stopped"), "⏹ Выполнение остановлено", ""),
+    (a.phrase("interrupted", "status.interrupted", "continue"), "⚠️ Ответ прервался", ""),
+])
+def test_bot_says_why_there_is_no_answer(last, words, button):
+    """Раньше после отказа поставщика бот писал «✅ Готово», а ответа не было."""
+    clock = Clock()
+    p = follower(["started", last, "done"], clock)
+    kws = []
+    p.api = lambda method, **kw: kws.append(kw) or {}
+    p.follow(1, 5, {"id": "@1"}, clock=clock, sleep=lambda s: setattr(clock, "t", clock.t + s))
+    assert kws[-1]["text"].startswith(words) and not any("Готово" in k["text"] for k in kws)
+    assert (button in json.dumps(kws[-1].get("reply_markup") or {})) if button else "reply_markup" not in kws[-1]
 
 
 def test_bot_live_send_sends_status_once(monkeypatch):

@@ -59,7 +59,8 @@ PATTERNS = [
 # Поле ``error`` записи транскрипта (Claude Code) → вид отказа. ``invalid_request`` (нет модели, плохой запрос) —
 # ошибка настройки, а не отказ поставщика: не переключаем.
 ERROR_FIELD = {"authentication_failed": "auth", "authentication_error": "auth", "permission_error": "auth",
-               "billing_error": "auth", "account_on_hold": "auth", "rate_limit": "rate", "rate_limit_error": "rate",
+               "billing_error": "auth", "account_on_hold": "auth", "oauth_org_not_allowed": "auth",
+               "rate_limit": "rate", "rate_limit_error": "rate",
                "overloaded": "server", "overloaded_error": "server", "server_error": "server", "api_error": "server",
                "timeout": "timeout", "connection_error": "timeout"}
 

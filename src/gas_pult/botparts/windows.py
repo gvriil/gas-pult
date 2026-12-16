@@ -408,7 +408,7 @@ class WindowsPart:
         scr = "\n".join(lines)
         busy = bool(BUSY.search(scr))
         return {"busy": busy, "dialog": bool(DIALOG.search(scr)), "spinner": activity.spinner(lines) if busy else "",
-                "tokens": activity.tokens(lines) if busy else 0.0}
+                "tokens": activity.tokens(lines) if busy else 0.0, "retry": activity.retrying(lines) if busy else None}
 
     def activity(self, w: dict, screen: dict | None = None) -> dict:
         """Статус окна: журнал (последний ход), запись об отправке и экран (``screen``; нет — читаем сами)."""
@@ -423,7 +423,7 @@ class WindowsPart:
         if rec and rec.get("unsent_at") and not self.still_unsent(w["id"]):   # отправили руками или стёрли
             self.sends.taken(w["id"])
             rec = None
-        st = activity.combine(j, rec, scr, sends=self.sends, wid=w["id"])
+        st = activity.combine(j, rec, scr, sends=self.sends, wid=w["id"], sure=h.name == harness.DEFAULT)
         return self.agy_note(w, st, j) if h.name == "antigravity" else st
 
     def agy_note(self, w: dict, st: dict, j: dict) -> dict:
@@ -525,20 +525,23 @@ class WindowsPart:
                     prog, prog_at = key2, now
                 took = took or st["phase"] not in ("sent", "delivered", "queued", "stuck")
                 end = took and st["phase"] in ("done", "idle")
-                failed = st["phase"] == "failed"             # ход не начался за 5 мин — сбой, дальше не следим
+                failed = st["phase"] in activity.NO_ANSWER and (took or st["phase"] == "failed")
                 if end:
                     text = f"✅ Готово · {activity.elapsed(now - t0)}"
-                elif failed:
-                    text = f"⚠️ {st['text']}. Посмотрите экран: Esc — остановить, потом отправьте ещё раз"
+                elif failed:                             # ответа не будет — говорим почему и что сделать
+                    text = {"failed": f"⚠️ {st['text']}. История сохранена — выберите другую модель или напишите позже",
+                            "stopped": f"⏹ {st['text']}"}.get(st["phase"], f"⚠️ {st['text']}. Напишите «продолжай»")
                 else:
                     since = st.get("since") or now               # таймер — шагом 5 с: меньше правок
                     text = activity.line({**st, "since": now - (now - since) // 5 * 5}, now, started=took)
                 text = head + text
-                lv = 0 if end or failed or st["phase"] in ("done", "idle", "waiting") else \
+                lv = 0 if end or failed or st["phase"] in ("done", "idle", "waiting", "retrying") else \
                     sum(now - prog_at >= x for x in self.ESCALATE)
                 if (text != shown or lv != level) and self.pause_until <= now:
                     rows = escalate_rows(w["id"], lv)
-                    if st["phase"] in ("stuck", "failed") and not rows:
+                    if st.get("action") == "switch" and not rows:
+                        rows = [[("🎛 Сменить модель", f"mx:open:{w['id']}")], [("📺 Экран", f"scr:{w['id']}")]]
+                    elif st["phase"] == "stuck" and not rows:
                         rows = [[("📺 Экран", f"scr:{w['id']}")]]
                     kw = {"reply_markup": kb(rows)} if rows else {}
                     try:
@@ -591,8 +594,8 @@ class WindowsPart:
                 left[wid] = rec
                 continue
             seen.discard(wid)
-            text = f"🔔 «{self.label(w)}»: " + ("ждёт вашего ответа" if dialog
-                                                 else "ход закончен — ответ в панели и здесь")
+            text = f"🔔 «{self.label(w)}»: " + ("ждёт вашего ответа" if dialog else self.no_answer(w, scr)
+                                                 or "ход закончен — ответ в панели и здесь")
             said += [(c, text) for c in rec.get("to", [])]
         if left != nd:
             self.set_state(notify_done=left)
@@ -600,6 +603,16 @@ class WindowsPart:
             self.notify(chat, text)
         if said:
             self.push_owners(said[-1][1])
+
+    def no_answer(self, w: dict, scr: str) -> str:
+        """Ход кончился без ответа — почему, одной строкой; ответ есть или не узнали — ""."""
+        try:
+            st = self.activity(w, {"busy": bool(BUSY.search(scr)), "dialog": False})
+        except Exception as e:                           # журнал не прочитался — сообщение всё равно нужно
+            print("notify:", type(e).__name__, flush=True)
+            return ""
+        return f"ответа нет — {st['text'][:1].lower()}{st['text'][1:]}. История сохранена" \
+            if st.get("phase") in activity.NO_ANSWER else ""
 
     def cost_paused(self, wid: str) -> bool:
         return getattr(self, "cfg", None) is not None and wid in (self.state().get("cost_paused") or {})

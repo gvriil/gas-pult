@@ -152,22 +152,31 @@ COMPOSE = {"type", "other", "chat", "plan-change"}
 
 # Ошибки и служебные строки Claude Code (журнал и экран) → err.<key>.
 ERRORS: list[tuple[str, re.Pattern]] = [
+    ("account", re.compile(r"session belongs to another account", re.I)),
+    ("hold", re.compile(r"account is on hold|account_on_hold", re.I)),
+    ("unpaid", re.compile(r"payment is past due|can['’]t use your Claude subscription|oauth_org_not_allowed", re.I)),
+    ("model", re.compile(r"issue with the selected model|model_not_found", re.I)),
     ("credit", re.compile(r"Credit balance is too low", re.I)),
     # у поставщика закончились деньги: Z.ai — 429 с кодом 1113, DeepSeek — 402 (balance.py); раньше «limit» (429)
     ("balance", re.compile(r'"code"\s*:\s*"?1113\b|insufficient[ _](account[ _])?balance|API Error:\s*402\b|'
                            r"Payment Required", re.I)),
-    ("limit", re.compile(r"usage limit reached|limit reached\b|hit your (usage )?limit|rate[_ ]limit|"
+    ("limit", re.compile(r"usage limit reached|limit reached\b|hit your (?:[\w-]+ )?limit|rate[_ ]limit|"
                          r"API Error:\s*429|Too many requests", re.I)),
     ("overloaded", re.compile(r"Overloaded|API Error:\s*5\d\d|overloaded_error|internal server error", re.I)),
-    ("auth", re.compile(r"Invalid API key|Please run /login|OAuth token (has )?expired|API Error:\s*40[13]|"
-                        r"authentication_error|Not logged in", re.I)),
-    ("network", re.compile(r"Connection error|Request timed out|ECONNRESET|ETIMEDOUT|fetch failed|"
-                           r"socket hang up", re.I)),
+    ("auth", re.compile(r"Invalid API key|Please run /login|(?:OAuth|Login|session)[\w ]* expired|API Error:\s*40[13]|"
+                        r"authentication_error|Failed to authenticate|Not logged in", re.I)),
+    ("network", re.compile(r"Connection (?:error|refused|lost|reset)|Request timed out|ECONNRE(?:SET|FUSED)|ETIMEDOUT|"
+                           r"ENOTFOUND|fetch failed|socket hang up", re.I)),
     ("context", re.compile(r"Prompt is too long|Context low|Context left until auto-compact|"
                            r"context (window|length) exceeded", re.I)),
     ("interrupted", re.compile(r"Interrupted by user|Request interrupted|^\s*Interrupted\b", re.I | re.M)),
+    ("request", re.compile(r"API Error:\s*4(?:00|04|13|22)\b", re.I)),
     ("api", re.compile(r"^\s*API Error\b", re.I | re.M)),
 ]
+# Поле ``error`` записи-ошибки в журнале Claude Code — когда по тексту вид не узнали
+ERROR_CODES = {"account_on_hold": "hold", "oauth_org_not_allowed": "unpaid", "authentication_failed": "auth",
+               "model_not_found": "model", "rate_limit": "limit", "billing_error": "credit", "overloaded": "overloaded",
+               "server_error": "overloaded", "invalid_request": "request"}
 
 # Строка статуса: инструмент Claude Code → обобщённое действие (status.<key>): имена файлов и команды в простом
 # режиме не показываем. Тот же список — в index.html (SIMPLE_TOOL), тест сверяет.
@@ -177,7 +186,8 @@ TOOLS = {"Read": "reads", "Grep": "reads", "Glob": "reads", "LS": "reads",
          "WebSearch": "web", "WebFetch": "web", "Task": "helper", "Agent": "helper",
          "TodoWrite": "plans", "TaskCreate": "plans", "TaskUpdate": "plans",
          "AskUserQuestion": "waiting", "ExitPlanMode": "waiting"}
-PHASES = ("sent", "delivered", "started", "working", "thinking", "waiting", "done", "queued", "stuck", "idle")
+PHASES = ("sent", "delivered", "started", "working", "thinking", "waiting", "done", "queued", "stuck", "idle",
+          "stopped", "interrupted")
 
 
 @functools.cache
@@ -415,7 +425,9 @@ def parse(lines: list[str] | str, target: bool = False) -> dict | None:
 # ответ агента про «rate limit» ошибкой не считаем).
 ERROR_LINE = re.compile(r"^\s*(API Error|Credit balance|Claude AI usage limit|\d+-hour limit|You'?ve hit your|"
                         r"Invalid API key|OAuth token|\[?Request interrupted|Interrupted by user|Prompt is too long|"
-                        r"Context low|Please run /login|Not logged in)", re.I)
+                        r"Context low|Please run /login|Not logged in|Login expired|Failed to authenticate|"
+                        r"Your account is on hold|Claude Code can['’]t use your|There['’]s an issue with the selected|"
+                        r"This session belongs to another account)", re.I)
 
 
 def error(message: str, strict: bool = False) -> dict | None:
@@ -429,6 +441,13 @@ def error(message: str, strict: bool = False) -> dict | None:
             t = text(f"err.{key}")
             return {"key": key, "ru": t["ru"], "en": t["en"]}
     return None
+
+
+def error_key(message: str, code: str = "") -> str:
+    """Вид ошибки поставщика (``err.<вид>``, ``fail.<вид>``): по тексту; текст общий — по коду записи журнала."""
+    s = str(message or "")[:600]
+    key = next((k for k, rx in ERRORS if rx.search(s)), "api")
+    return key if key != "api" else ERROR_CODES.get(str(code or ""), "api")
 
 
 def status_key(phase: str, tool: str = "") -> str:
