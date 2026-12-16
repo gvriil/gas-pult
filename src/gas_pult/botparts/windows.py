@@ -13,6 +13,7 @@ import fcntl
 import json
 import os
 import re
+import shutil
 import subprocess
 import threading
 import time
@@ -37,11 +38,13 @@ from gas_pult import (
     secrets_guard,
     session_ops,
     setup,
+    store,
     teammsg,
     transcripts,
 )
 from gas_pult.botparts.base import HINT, QUESTION, AwaitsChoice, Denied, NotReady
 from gas_pult.botparts.telegram import MENU
+from gas_pult.config import write_private
 from gas_pult.humanize import BUSY, DIALOG, account_ask, tidy
 from gas_pult.people import has_telegram
 from gas_pult.telegram import TelegramError, kb
@@ -84,10 +87,20 @@ class WindowsPart:
             return {**DEFAULTS, "voice": self.cfg.voice}
 
     def set_state(self, **kw):
-        with self.lock:
-            s = {**self.state(), **kw}
-            self.state_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            self.state_file.write_text(json.dumps(s))
+        """Настройки пульта пишут два процесса — бот и панель: замок файла общий (``store.locked``), запись — целиком
+        (``write_private``). Раньше файл на миг становился пустым: второй процесс читал умолчания и записывал их
+        поверх — пропадали модели чатов, цепочка запасных и «закреплён за Claude» (16.12). Файл есть, но не читается —
+        оставляем его рядом (``state.json.bad-…``), а не затираем молча."""
+        with self.lock, store.locked(self.state_file):
+            try:
+                json.loads(self.state_file.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                pass
+            except (OSError, ValueError) as e:
+                bad = self.state_file.with_name(f"{self.state_file.name}.bad-{time.strftime('%Y%m%d-%H%M%S')}")
+                print(f"state.json не читается ({type(e).__name__}) — копия: {bad.name}", flush=True)
+                shutil.copy2(self.state_file, bad)
+            write_private(self.state_file, json.dumps({**self.state(), **kw}, ensure_ascii=False))
 
     def fallback_logged(self, entry: dict):
         """Переключение на запасной — в state.json (последние 20): панель показывает его строкой."""
