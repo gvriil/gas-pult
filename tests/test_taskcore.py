@@ -98,8 +98,12 @@ def test_people_kinds():
     assert g("владелец")[0] == "owner" and g("Владелец и штаб")[0] == "owner"
     assert g("окно gas-pult-2") == ("agent", "gas-pult-2", False) and g("штаб")[0] == "agent"
     assert g("botsmith-site-c5") == ("agent", "botsmith-site-c5", False)
-    assert g("Анна Иванова") == ("contact", "Анна Иванова", True)            # человек — только после сверки владельцем
+    assert g("Анна Иванова")[0] == "unknown"                                   # без доказательства — не контакт
+    assert g("Анна Иванова", {"анна иванова"}) == ("contact", "Анна Иванова", False)
+    assert g("Анна (Telegram)")[0] == "contact" and g("a.b@example.test")[0] == "contact"
+    assert g("владелец → окно gas-pult-2")[:2] == ("agent", "gas-pult-2")        # после стрелки — получатель
     b = book()
+    assert b.ref("продавец с доски объявлений") is None
     one = b.ref("окно gas-pult-2")
     assert b.ref("gas-pult-2") == one and b.ref("владелец") == tc.OWNER and b.ref("") is None
 
@@ -321,19 +325,49 @@ def test_system_view_splits_agents_from_people_and_hides_nothing():
     tasks = [task("a1", by="gas-pult-1"), task("a2", team_to="t:1", by="bug"), task("a3", by="owner"),
              task("a4", by="gas-pult-1", status="waiting")]
     tracks = [track("T1", to="окно gas-pult-2"), track("T2", to="Анна Иванова"), track("T3", to="владелец")]
-    pl = tc.plan(tasks, tracks)
+    tasks = [{**t, "proj": "п1"} for t in tasks]
+    tracks[1]["watch"], tracks[2]["window"] = "tg:1", "gas-pult-1"
+    pl = tc.plan(tasks, tracks, projects={"gas-pult"})
     kinds = {p["id"]: p["kind"] for p in pl["persons"]}
     got = {r["id"]: tc.view_of(r, kinds) for r in pl["records"]}
     assert got == {"t-a1": "system", "t-a2": "system", "t-a3": "orders", "t-a4": "system", "r-T1": "system",
-                   "r-T2": "orders", "r-T3": "system"}
+                   "r-T2": "sort", "r-T3": "sort"}       # человек и владелец без проекта — не угадываем проект
     v = pl["report"]["views"]
-    assert v["orders"]["all"] + v["system"]["all"] == len(pl["records"]) == 7            # ничего не пропало
-    assert v["system"] == {"all": 5, "open": 5, "owner_ball": 1} and v["orders"]["all"] == 2       # t-a4 ждёт владельца
+    assert sum(v[k]["all"] for k in tc.SEGMENTS) == len(pl["records"]) == 7              # ничего не пропало
+    assert v["system"] == {"all": 4, "open": 4, "owner_ball": 1} and v["orders"]["all"] == 1       # t-a4 ждёт владельца
     rec = {r["id"]: r for r in pl["records"]}
     assert rec["t-a4"]["owner_action"] == "answer" and rec["r-T1"]["owner_action"] is None
     sysrec = [r for r in pl["records"] if got[r["id"]] == "system"]
     assert not tc.view_for(sysrec, {"role": "focus", "space": "s-1", "person": "p-guest"})   # человеку не видна
-    assert len(tc.view_for(sysrec, tc.OWNER_VIEW)) == 5
+    assert len(tc.view_for(sysrec, tc.OWNER_VIEW)) == 4
     trial = {"applied": {"assignments": 7, "persons": 1, "events": 1}, "new_tables": {}, "problems": [],
              "rerun_added": 0, "rerun_skipped": 7, "rolled_back": {}, "restored": True}
-    assert "Вид «Система»" in tc.markdown({**pl["report"], "trial": trial})
+    assert "| Разобрать |" in tc.markdown({**pl["report"], "trial": trial})
+
+
+def test_not_people_never_become_contacts_and_unclear_goes_to_sort():
+    names = ["штаб (сам)", "штаб (отчёт)", "gas-pult-7f (карточка ~40 мин)", "gvriil/gas-pult", "штаб shtap-2030",
+             "два субагента в окне gas-pult-1311", "штаб / окно gas-pult", "штаб, gas-pult", "штаб → gas-pult-p0"]
+    tracks = [track(f"T{i}", to=n, window="") for i, n in enumerate(names)]
+    tracks += [track("T50", to="окно tgi-9", window=""), track("T51", to="Кто-то, Ещё кто-то", window=""),
+               track("T52", to="Пётр Петров", watch="tg:5", window=""), track("T53", to="Пётр Петров", window="")]
+    pl = tc.plan([], tracks, projects={"tgi", "gas-pult"})
+    assert [p["name"] for p in pl["persons"] if p["kind"] == "contact"] == ["Пётр Петров"]   # доказан перепиской
+    rec = {r["id"]: r for r in pl["records"]}
+    assert not any(rec[f"r-T{i}"]["segment"] == "orders" for i in range(len(names)))
+    assert (rec["r-T50"]["segment"], rec["r-T50"]["project"]) == ("system", "tgi")
+    assert rec["r-T51"]["assignee"] is None and rec["r-T51"]["sort_why"] == ["адресат", "проект"]
+    assert rec["r-T53"]["assignee"] == rec["r-T52"]["assignee"] and rec["r-T53"]["sort_why"] == ["проект"]
+
+
+def test_preview_report_has_no_names_and_names_file_is_private(tmp_path, monkeypatch):
+    monkeypatch.setenv("GAS_PULT_DATA", str(tmp_path / "live"))
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    db_file, tr_file, names = tmp_path / "copy.sqlite3", tmp_path / "tracks.json", tmp_path / "names.tsv"
+    mem, disk = db([task("a1")]), sqlite3.connect(db_file)
+    mem.backup(disk)
+    disk.close()
+    tr_file.write_text(json.dumps({"tasks": [track("T1", to="Пётр Петров", watch="tg:5")]}), encoding="utf-8")
+    rep = tc.trial(str(db_file), str(tr_file), names_out=str(names))
+    assert "Петров" not in json.dumps(rep, ensure_ascii=False) and "Петров" not in tc.markdown(rep)
+    assert "Пётр Петров" in names.read_text(encoding="utf-8") and names.stat().st_mode & 0o777 == 0o600

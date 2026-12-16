@@ -85,6 +85,7 @@ DDL = [
         uid TEXT NOT NULL DEFAULT '', space TEXT NOT NULL DEFAULT '', batch TEXT, data TEXT NOT NULL DEFAULT '{}')""",
     """CREATE TABLE IF NOT EXISTS assignments (id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL,
         assignee TEXT, waiting_on TEXT, by_person TEXT, project TEXT NOT NULL DEFAULT '',
+        segment TEXT NOT NULL DEFAULT '',
         space TEXT NOT NULL DEFAULT '', priority TEXT, due TEXT, remind_at TEXT, src_kind TEXT NOT NULL,
         ext TEXT NOT NULL UNIQUE, created REAL NOT NULL, updated REAL NOT NULL, done_at REAL, batch TEXT,
         data TEXT NOT NULL)""",
@@ -161,26 +162,43 @@ def _pid(kind: str, name: str) -> str:
     return "p-" + hashlib.sha1(f"{kind}:{name}".encode()).hexdigest()[:8]
 
 
-def guess_person(name: str) -> tuple[str, str, bool]:
-    """(вид, имя, нужно ли подтверждение владельца) по строке «кому» из ``track``. «Владелец» — ``owner``; «окно X»,
-    «штаб» и одиночные слова-имена проектов — ``agent``; остальное — ``contact`` и всегда на подтверждение."""
-    s = " ".join(str(name or "").split())
+def recipient(name: str) -> str:
+    """Кому в итоге ушло: «владелец → окно x» — окну (берём то, что после последней стрелки)."""
+    return " ".join(str(name or "").split("→")[-1].split())
+
+
+def guess_person(name: str, known: frozenset[str] | set[str] = frozenset()) -> tuple[str, str, bool]:
+    """(вид, имя, нужно ли подтверждение владельца) по строке «кому» из ``track``.
+
+    ``owner`` — «владелец»; ``agent`` — окно, штаб, субагенты, репозиторий, имя проекта латиницей; ``contact`` —
+    только при доказательстве, что это человек: имя из ``known`` (участник пульта, подтверждено владельцем, ему уже
+    писали в Telegram), почта или пометка мессенджера в скобках. Всё остальное — ``unknown``: контакт не заводим,
+    запись уходит в «Разобрать»."""
+    s = recipient(name)
     low = s.lower()
     if not s:
-        return "contact", "", True
+        return "unknown", "", True
     if "владел" in low:
         return "owner", "владелец", False
     if low.startswith("окно "):
         return "agent", s[5:].strip(), False
-    if low == "штаб" or re.fullmatch(r"[a-z0-9][a-z0-9_.-]*", low):
+    if (re.search(r"штаб|субагент|ночной цикл", low) or re.fullmatch(r"[a-z0-9][a-z0-9_./-]*", low)
+            or low == "antigravity"):
         return "agent", s, False
-    return "contact", s, True
+    if re.search(r"[,+;]|\s/\s", s):                        # несколько адресатов в одном поле — не выбираем за человека
+        return "unknown", s, True
+    if low in known:
+        return "contact", s, False
+    if re.search(r"\((telegram|whatsapp|max)\)|[\w.+-]+@[\w-]+\.\w+", low):
+        return "contact", s, True
+    return "unknown", s, True
 
 
 class PersonBook:
     """Люди, встреченные при переносе: ``ref`` отдаёт один и тот же ``id`` на одно имя."""
 
-    def __init__(self, members: list[dict] | None = None):
+    def __init__(self, members: list[dict] | None = None, known: set[str] | None = None):
+        self.known = {" ".join(str(x).split()).lower() for x in known or () if str(x).strip()}
         self.items: dict[str, dict] = {OWNER: {"id": OWNER, "name": "владелец", "kind": "owner", "uid": "", "count": 0,
                                                 "confirm": False}}
         for m in members or []:                                    # участники с входом (people.json): только id и имя
@@ -193,9 +211,12 @@ class PersonBook:
     def ref(self, name: str, kind: str | None = None) -> str | None:
         if not str(name or "").strip():
             return None
-        k, nm, confirm = guess_person(name)
-        if kind:
-            k, confirm = kind, False
+        if kind:                                                   # вид известен из источника (кто поставил задачу)
+            k, nm, confirm = kind, " ".join(str(name).split()), False
+        else:
+            k, nm, confirm = guess_person(name, self.known)
+        if k == "unknown":
+            return None
         if k == "owner":
             self.items[OWNER]["count"] += 1
             return OWNER
@@ -245,17 +266,30 @@ def from_task(t: dict, people: PersonBook) -> tuple[dict, list[dict]]:
     return rec, ev
 
 
-def from_track(t: dict, people: PersonBook) -> tuple[dict, list[dict]]:
+def project_of(name: str, window: str, projects: set[str]) -> str:
+    """Проект исполнителя-агента по имени окна («gas-pult-1311» → ``gas-pult``), только если такой проект есть.
+    Не нашли — пусто: не угадываем."""
+    for cand in (name, window):
+        low = str(cand or "").lower().removeprefix("окно ").strip()
+        hit = [p for p in projects if low == p or low.startswith(p + "-")]
+        if hit:
+            return max(hit, key=len)
+    return ""
+
+
+def from_track(t: dict, people: PersonBook, projects: set[str] | None = None) -> tuple[dict, list[dict]]:
     """Поручение ``track`` → (поручение, история). Журнал ``log`` — событиями как есть. «Кто поручил» в ``track``
     не пишется — пусто (спорный пункт предпросмотра). ``watch``/``pr``/``window`` остаются в ``track`` — их читает
     ``track-watch``, пока команда ``track`` пишет свой файл."""
     state = str(t.get("state") or "передана")
     status, owner_ball = TRACK_STATUS.get(state, ("new", False))
+    kind, name, _ = guess_person(t.get("to"), people.known)
     assignee = people.ref(t.get("to"))
     created, upd = ts(t.get("created")), ts(t.get("updated") or t.get("created"))
     rec = {"id": "r-" + str(t["id"]), "title": str(t.get("what") or ""), "next": "", "done_when": "",
            "status": status, "owner_action": "answer" if owner_ball else None,
-           "waiting_on": OWNER if owner_ball else None, "by": None, "assignee": assignee, "project": "", "scope": "",
+           "waiting_on": OWNER if owner_ball else None, "by": None, "assignee": assignee,
+           "project": project_of(name, t.get("window"), projects or set()) if kind == "agent" else "", "scope": "",
            "space": "", "priority": None, "due": None, "defer_until": None, "remind_at": None, "tz": "",
            "reminded_at": None,
            "source": _drop_none({"kind": "track", "ext": "track:" + str(t["id"]), "window": t.get("window"),
@@ -313,23 +347,60 @@ def mapped_fields(src: dict, kind: str) -> dict[str, str]:
 
 # ---------- план и отчёт предпросмотра ----------
 
-def plan(tasks: list[dict], tracks: list[dict], members: list[dict] | None = None) -> dict:
+SEGMENTS = ("orders", "system", "sort")
+SEGMENT_TITLES = {"orders": "Поручения (люди и свои дела)", "system": "Система (агенты, отчёты)",
+                  "sort": "Разобрать"}
+
+
+def known_people(tracks: list[dict], members: list[dict] | None = None, confirmed: list[str] | None = None) -> set[str]:
+    """Имена, про которые есть доказательство «это человек»: участники пульта, подтверждённые владельцем и те,
+    кому уже писали в Telegram (``watch`` = ``tg:…``)."""
+    out = {str(m.get("name") or "") for m in members or []} | {str(x) for x in confirmed or []}
+    out |= {recipient(t.get("to")) for t in tracks
+            if isinstance(t, dict) and str(t.get("watch") or "").startswith("tg:")}
+    return {" ".join(x.split()).lower() for x in out if x.strip()}
+
+
+def segment_of(rec: dict, kinds: dict[str, str], need_project: bool = True) -> None:
+    """Проставить сегмент и причины «Разобрать» (адресат неизвестен, проект неясен)."""
+    missing = {"адресат": not rec.get("assignee"), "проект": need_project and not rec.get("project")}
+    why = [w for w, bad in missing.items() if bad]
+    if why:
+        rec["sort_why"] = why
+    rec["segment"] = view_of(rec, kinds)
+
+
+def plan(tasks: list[dict], tracks: list[dict], members: list[dict] | None = None, *,
+         confirmed: list[str] | None = None, projects: set[str] | None = None) -> dict:
     """Что получится при переносе — ничего не записывает. ``records`` — поручения, ``events`` — {id поручения: история},
     ``persons`` — люди, ``report`` — цифры и спорные места для владельца."""
-    people = PersonBook(members)
+    people = PersonBook(members, known_people(tracks, members, confirmed))
     recs, events, seen = [], {}, set()
     for rows, conv in ((tasks, from_task), (tracks, from_track)):
         for t in rows:
             if not isinstance(t, dict) or not t.get("id"):
                 continue
-            r, ev = conv(t, people)
+            r, ev = conv(t, people) if conv is from_task else conv(t, people, projects)
             if r["id"] in seen:                              # одинаковый id в одном списке — не затираем молча
                 raise ValueError(f"повторяющийся id {r['id']}")
             seen.add(r["id"])
             recs.append(r)
             events[r["id"]] = ev
+    kinds = {p["id"]: p["kind"] for p in people.items.values()}
+    other, loose = [], []                       # варианты для владельца (D14) — только цифры, в записи не идут
+    for r in recs:
+        alt2 = dict(r)
+        segment_of(alt2, kinds, need_project=False)
+        loose.append(alt2)
+        old = r["legacy"]["rec"]
+        src = project_of(old.get("by"), old.get("window"), (projects or set()) - {"shtap"})   # штаб — не проект
+        alt = {**r, "project": r["project"] or src}
+        segment_of(alt, kinds)
+        other.append(alt)
+        segment_of(r, kinds)
     return {"records": recs, "events": events, "persons": list(people.items.values()),
-            "report": _report(tasks, tracks, recs, events, people)}
+            "report": _report(tasks, tracks, recs, events, people) | {"views_by_window": _views(other, kinds),
+                                                                  "views_any_project": _views(loose, kinds)}}
 
 
 def _count(xs) -> dict:
@@ -373,8 +444,9 @@ def _report(tasks, tracks, recs, events, people) -> dict:
         {"id": "D5", "what": "Отчёты об ошибке из чата (кто прислал — в team_to) остаются в пространстве владельца: "
                              "пространство отправителя в записи не хранилось", "count":
          sum(1 for t in ok_t if t.get("team_to")), "keeps": "отчёт и адрес ответа — в report"},
-        {"id": "D6", "what": "Адресаты без признаков окна или проекта записаны как «контакт» — нужна сверка владельцем",
-         "count": sum(1 for p in people.items.values() if p["confirm"]), "keeps": "имя — как в tracks"},
+        {"id": "D6", "what": "Адресат без доказательства, что это человек, окно или проект, — контакт не заводится, "
+                             "запись в «Разобрать»", "count":
+         sum(1 for r in recs if "адресат" in r.get("sort_why", [])), "keeps": "имя — в исходной записи"},
     ]
     return {
         "source": {"tasks": len(ok_t), "tasks_open": len(open_t), "tracks": len(ok_r), "tracks_open": len(open_r),
@@ -392,14 +464,27 @@ def _report(tasks, tracks, recs, events, people) -> dict:
                  "waiting_owner": sum(1 for t in open_t if t.get("status") == "waiting"),
                  "quadrants": quad},
         "fields": fields, "legacy_only": legacy_only, "disputed": disputed, "shared_prs": sorted(pr_t & pr_r),
-        "persons": [{k: p[k] for k in ("id", "kind", "name", "count", "confirm")} for p in people.items.values()],
+        "persons": [{k: p[k] for k in ("id", "kind", "count", "confirm")} for p in people.items.values()],
+        "segments": _segments(recs, {p["id"]: p["kind"] for p in people.items.values()}),
         "views": _views(recs, {p["id"]: p["kind"] for p in people.items.values()}),
     }
 
 
+def _segments(recs: list[dict], kinds: dict[str, str]) -> dict:
+    """Кому адресовано и известен ли проект — чтобы было видно, из-за чего запись в «Разобрать»."""
+    who = {k: {"all": 0, "open": 0, "with_project": 0} for k in (*PERSON_KINDS, "unknown")}
+    for r in recs:
+        d = who[kinds.get(r.get("assignee"), "unknown")]
+        d["all"] += 1
+        d["open"] += r["status"] not in ("done", "cancelled")
+        d["with_project"] += bool(r.get("project"))
+    why = _count(" и ".join(r["sort_why"]) for r in recs if r.get("sort_why"))
+    return {"by_addressee": who, "sort_why": why}
+
+
 def _views(recs: list[dict], kinds: dict[str, str]) -> dict:
-    """Сколько записей в «Поручениях» и в «Системе» (всего, открытых, ждут владельца): сумма равна числу записей."""
-    out = {v: {"all": 0, "open": 0, "owner_ball": 0} for v in ("orders", "system")}
+    """Сколько записей в каждом сегменте (всего, открытых, ждут владельца): сумма равна числу записей."""
+    out = {v: {"all": 0, "open": 0, "owner_ball": 0} for v in SEGMENTS}
     for r in recs:
         d = out[view_of(r, kinds)]
         d["all"] += 1
@@ -434,11 +519,11 @@ def apply(con: sqlite3.Connection, pl: dict, batch: str) -> dict:
         for r in pl["records"]:
             cur = con.execute(
                 "INSERT OR IGNORE INTO assignments (id, title, status, assignee, waiting_on, by_person, project, space,"
-                " priority, due, remind_at, src_kind, ext, created, updated, done_at, batch, data)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " priority, due, remind_at, src_kind, ext, created, updated, done_at, batch, data, segment)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (r["id"], r["title"], r["status"], r["assignee"], r["waiting_on"], r["by"], r["project"], r["space"],
                  r["priority"], r["due"], r["remind_at"], r["source"]["kind"], r["source"]["ext"], r["created"],
-                 r["updated"], r["done_at"], batch, _j(r)))
+                 r["updated"], r["done_at"], batch, _j(r), r.get("segment", "")))
             if not cur.rowcount:
                 n["skipped"] += 1
                 continue
@@ -483,6 +568,9 @@ def verify(con: sqlite3.Connection, tasks: list[dict], tracks: list[dict], batch
     owner_sees = sum(1 for r in rows.values() if visible(r, {"role": "owner"}))
     if owner_sees != len(rows):
         bad.append(f"владельцу видно {owner_sees} из {len(rows)}")
+    stranger = {"role": "focus", "space": "новое", "person": "p-new"}
+    if seen := sum(1 for r in rows.values() if visible(r, stranger)):
+        bad.append(f"новое пространство клиента видит {seen} записей вместо 0")
     no_hist = con.execute("SELECT count(*) FROM assignments a WHERE NOT EXISTS (SELECT 1 FROM assignment_events e "
                           "WHERE e.assignment_id = a.id)" + (" AND a.batch = ?" if batch else ""),
                           (batch,) if batch else ()).fetchone()[0]
@@ -544,9 +632,12 @@ def public(rec: dict) -> dict:
 
 
 def view_of(rec: dict, kinds: dict[str, str]) -> str:
-    """В каком виде запись: ``orders`` — «Поручения» (люди и свои дела) или ``system`` — «Система» (отчёты об ошибках и
-    задачи агентов). ``kinds`` — {id человека: вид}. Вид только вычисляется, в записи не хранится и ничего не
-    скрывает: каждая запись попадает ровно в один из двух видов; из «Системы» не удаляют — закрывают и возвращают."""
+    """В каком виде запись: ``orders`` — «Поручения» (люди и свои дела), ``system`` — «Система» (отчёты об ошибках и
+    задачи агентов) или ``sort`` — «Разобрать» (адресат неизвестен или проект неясен). ``kinds`` — {id человека:
+    вид}. Вид ничего не скрывает: каждая запись попадает ровно в один из трёх; из «Системы» не удаляют — закрывают
+    и возвращают."""
+    if rec.get("sort_why"):
+        return "sort"
     src = rec.get("source", {}).get("kind")
     assignee, by = kinds.get(rec.get("assignee")), kinds.get(rec.get("by"))
     if src == "error_report" or "agent" in (assignee, by):
@@ -627,7 +718,8 @@ def load_members(con: sqlite3.Connection) -> list[dict]:
     return [{**r, "uid": str(k)} for k, r in rows if isinstance(r, dict)]
 
 
-def trial(db_copy: str, tracks_copy: str) -> dict:
+def trial(db_copy: str, tracks_copy: str, *, confirmed: list[str] | None = None, projects: set[str] | None = None,
+          names_out: str | None = None) -> dict:
     """Пробный прогон: копия копии → план → запись → проверка → откат → проверка, что старые данные не изменились.
     Файлы ``db_copy`` и ``tracks_copy`` открываются только на чтение; боевые файлы — отказ."""
     for p in (db_copy, tracks_copy):
@@ -637,7 +729,9 @@ def trial(db_copy: str, tracks_copy: str) -> dict:
     try:
         tasks, members = load_tasks(src), load_members(src)
         tracks = json.loads(Path(tracks_copy).read_text(encoding="utf-8")).get("tasks") or []
-        pl = plan(tasks, tracks, members)
+        pl = plan(tasks, tracks, members, confirmed=confirmed, projects=projects)
+        if names_out:
+            write_private(names_out, "".join(f"{p['kind']}\t{p['count']}\t{p['name']}\n" for p in pl["persons"]))
         with tempfile.TemporaryDirectory() as d:
             tmp = Path(d) / "trial.sqlite3"
             dst = sqlite3.connect(tmp, isolation_level=None)
@@ -661,6 +755,14 @@ def trial(db_copy: str, tracks_copy: str) -> dict:
                                       "restored": restored}}
 
 
+def write_private(path: str, text: str) -> None:
+    """Файл только для владельца: права 0600 с момента создания."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(path, 0o600)
+
+
 def markdown(rep: dict) -> str:
     """Таблица предпросмотра для владельца: только числа и правила, без заголовков задач."""
     s, t, tr = rep["source"], rep["target"], rep["trial"]
@@ -679,10 +781,23 @@ def markdown(rep: dict) -> str:
            "| № | Что | Записей | Что сохраняется |", "|---|---|---|---|"]
     out += [f"| {d['id']} | {d['what']} | {d['count']} | {d['keeps']} |" for d in rep["disputed"]]
     v = rep["views"]
-    out += ["", "### Вид «Система» (отчёты об ошибках, задачи агентов): отдельно от «Поручений», ничего не удалено", "",
-            "| Вид | Записей | Открыто | Ждут владельца |", "|---|---|---|---|"]
-    out += [f"| {name} | {v[k]['all']} | {v[k]['open']} | {v[k]['owner_ball']} |"
-            for k, name in (("orders", "Поручения (люди и свои дела)"), ("system", "Система (агенты, отчёты)"))]
+    out += ["", "### Сегменты: ничего не удалено и не скрыто", "",
+            "| Сегмент | Записей | Открыто | Ждут владельца |", "|---|---|---|---|"]
+    out += [f"| {SEGMENT_TITLES[k]} | {v[k]['all']} | {v[k]['open']} | {v[k]['owner_ball']} |" for k in SEGMENTS]
+    seg = rep["segments"]
+    who = {"owner": "владелец", "member": "участник пульта", "contact": "человек", "agent": "окно или агент",
+           "unknown": "неизвестно"}
+    out += ["", "| Адресат | Записей | Открыто | Проект ясен |", "|---|---|---|---|"]
+    out += [f"| {who[k]} | {d['all']} | {d['open']} | {d['with_project']} |"
+            for k, d in seg["by_addressee"].items() if d["all"]]
+    out += ["", "**Почему «Разобрать»:** " + (", ".join(f"{k} — {v}" for k, v in seg["sort_why"].items()) or "пусто"),
+            "", "### D14. Откуда брать проект, если он не записан — решить вам", "",
+            "Применён строгий вариант (не угадываем). Б — проектом считать проект окна, откуда ушла запись (окна штаба "
+            "не считаются). В — проект не обязателен: в «Разобрать» только неизвестный адресат.", "",
+            "| Сегмент | Строгий | Б: по окну | В: без проекта |", "|---|---|---|---|"]
+    out += [f"| {SEGMENT_TITLES[k]} | {v[k]['all']} | {rep['views_by_window'][k]['all']} "
+            f"| {rep['views_any_project'][k]['all']} |" for k in SEGMENTS]
+    out += ["", "**Пространство клиента:** начинается пустым — новому пространству не видно ни одной записи."]
     out += ["", "### Поля, у которых нет своего места (живут только в `legacy`)", ""]
     for kind, name in (("task", "tasks"), ("track", "tracks")):
         lo = rep["legacy_only"][kind]
@@ -706,18 +821,22 @@ def main(argv: list[str] | None = None) -> int:
     pv = sub.add_parser("preview", help="пробный прогон на копии, боевые файлы не открываются")
     pv.add_argument("--db", required=True, help="копия pult.sqlite3")
     pv.add_argument("--tracks", required=True, help="копия tracks.json")
+    pv.add_argument("--projects", help="папка проектов: имена подпапок — известные проекты")
+    pv.add_argument("--people", help="имена людей, подтверждённые владельцем: по одному в строке")
+    pv.add_argument("--names", help="записать имена найденных людей в этот локальный файл (0600)")
     pv.add_argument("--out", help="записать таблицу предпросмотра в файл (по умолчанию — в stdout)")
     pv.add_argument("--json", action="store_true", help="вывести отчёт JSON")
     a = ap.parse_args(argv)
     try:
-        rep = trial(a.db, a.tracks)
+        rep = trial(a.db, a.tracks, names_out=a.names,
+                    confirmed=Path(a.people).read_text(encoding="utf-8").splitlines() if a.people else None,
+                    projects={p.name.lower() for p in Path(a.projects).iterdir() if p.is_dir()} if a.projects else None)
     except PermissionError as e:
         print(e, file=sys.stderr)
         return 2
     text = json.dumps(rep, ensure_ascii=False, indent=1) if a.json else markdown(rep)
     if a.out:
-        Path(a.out).write_text(text, encoding="utf-8")
-        os.chmod(a.out, 0o600)
+        write_private(a.out, text)
     else:
         print(text)
     return 0 if not rep["trial"]["problems"] and rep["trial"]["restored"] else 1
