@@ -55,6 +55,7 @@ from gas_pult import (
     features,  # noqa: F401 — bot.features: монитор в botparts/monitor.py, имя живо
     focus,
     funnel,
+    groupchat,
     harness,
     humanize,  # noqa: F401 — bot.humanize: в botparts/windows.py, имя живо
     injection_guard,  # noqa: F401 — bot.injection_guard: Telegram в botparts/telegram.py, имя живо
@@ -95,6 +96,7 @@ from gas_pult import (
 )
 from gas_pult import tmux as tmux_mod  # noqa: F401 — bot.tmux_mod: монитор в botparts/monitor.py, имя живо
 from gas_pult.botparts.base import HINT, QUESTION, AwaitsChoice, Denied, NotReady  # noqa: F401 — окна и экраны в botparts/; bot.<имя> живы
+from gas_pult.botparts.group import GroupPart
 from gas_pult.botparts.meetings import MeetingsPart
 from gas_pult.botparts.monitor import NOISE, MonitorPart, dialog_hash  # noqa: F401 — bot.NOISE, bot.dialog_hash живы
 from gas_pult.botparts.screens import (  # noqa: F401 — bot.<имя>: экраны в botparts/screens.py, имена живы
@@ -144,7 +146,7 @@ PROMPTS = {"handoff": "Прочитай HANDOFF.md (или README) этого п
                       "следующий шаг."}
 
 
-class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, VoicePart):
+class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, VoicePart, GroupPart):
     BURST = 3                  # больше ответов окна за один обход монитора — шлём последний и счётчик
     actor = threading.local()  # кто сейчас действует (Telegram ID; у каждого потока свой) — для проверки страны
 
@@ -265,6 +267,8 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
             return self.link_done(chat, q["from"], verdict, nonce)
         if kind == "dm":                                   # демо предложения — изолированно, кому угодно
             return self.on_demo(q, arg)
+        if kind == "gr":                                   # «Включить» ответы в группе — только владелец
+            return self.group_button(chat, arg) if q["from"]["id"] in self.cfg.owners else None
         if q["from"]["id"] not in self.cfg.owners and kind not in ("tm", "cc"):
             return                                         # участникам кнопки бота — только условия и страна
         if kind == "pp":                                   # владелец решает, пускать ли человека
@@ -630,6 +634,12 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         return text, str(path)
 
     def handle(self, u: dict):
+        if groupchat.is_group(u):                          # общая группа: ни окон, ни меню, ни команд — даже владельцу
+            try:
+                self.on_group(u)
+            except Exception as e:
+                print("group:", self.api.redact(e), flush=True)
+            return
         chat = (u.get("message") or u.get("callback_query", {}).get("message") or {}).get("chat", {}).get("id")
         try:
             src = u.get("message") or u.get("callback_query") or {}
@@ -652,6 +662,8 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
     def admitted(self, u: dict) -> bool:
         """Что бот вообще обрабатывает: владельцы — всё; незнакомые — вход в панель и демо предложения (``public``);
         люди с ролью — ещё и страну."""
+        if groupchat.is_group(u):                          # дальше handle → on_group: отвечает только во включённых
+            return True
         src = u.get("message") or u.get("callback_query") or {}
         uid = src.get("from", {}).get("id")
         return uid in self.cfg.owners or public(u) or bool(self.people.role(uid) and self.country_update(u)) or \
