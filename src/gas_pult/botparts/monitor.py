@@ -251,7 +251,7 @@ class MonitorPart:
                     self.watch_dialog(w, scr, shown, quiet)
                 for wid in shown.keys() - screens.keys():
                     shown.pop(wid)
-                if self.cfg.autopilot_spaces:          # только окна пространств, из их tmux (autopilot.py)
+                if getattr(getattr(self, "cfg", None), "autopilot_spaces", False):   # только окна пространств
                     self.autopilot_tick()
                 self.notify_done_check(ws, screens, st)
                 self.retry_tick(ws, screens, st)
