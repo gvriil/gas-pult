@@ -5,6 +5,7 @@
 ошибки и неизвестное. Неизвестное — общая фраза и три чипа, без сырого текста."""
 
 import re
+from pathlib import Path
 
 import pytest
 
@@ -242,6 +243,11 @@ def test_fetch_and_mcp_wider_permissions():
     m = h.parse(MCP)
     assert keys(m) == ["yes", "yes-always", "no-tell", "details"] and "notion" not in str(m).lower()
     assert chip(h.parse(READ), "yes-read-dir")["level"] == 2
+    # 2.1.350: папка — не «сайт», авторежим — не общее «расширенное разрешение» (проверено на стенде 16.12)
+    out = h.parse((Path(__file__).parent / "fixtures/cc_screens/outside.txt").read_text(encoding="utf-8").splitlines())
+    assert [(o["key"], o["level"]) for o in out["options"][:4]] == [("yes", 1), ("yes-dir", 2), ("yes-auto", 2),
+                                                                   ("no", 1)]
+    assert "папк" in chip(out, "yes-dir")["label_ru"] and "В этом чате" in chip(out, "yes-auto")["note_ru"]
 
 
 def test_trust_and_plan():

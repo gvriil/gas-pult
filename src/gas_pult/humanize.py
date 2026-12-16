@@ -126,6 +126,8 @@ OPTIONS: list[tuple[str, re.Pattern, int]] = [
     ("yes-session", re.compile(r"^Yes, and (?:don'?t ask again (?:for )?this session|"
                                r"always allow in this conversation\b)", re.I), 2),
     ("yes-always", re.compile(r"^Yes, and (?:don'?t ask again|always allow for commands\b)", re.I), 2),
+    ("yes-dir", re.compile(r"^Yes, and (?:always )?allow access to\b", re.I), 2),
+    ("yes-auto", re.compile(r"^Yes, and (?:switch to|use) auto mode\b", re.I), 2),      # только этот чат, не настройка
     ("yes-domain", re.compile(r"^Yes, and always allow", re.I), 2),
     ("yes-all-edits", re.compile(r"^Yes, allow all edits", re.I), 2),
     ("yes-read-dir", re.compile(r"^Yes, allow reading from", re.I), 2),
