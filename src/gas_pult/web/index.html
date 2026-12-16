@@ -3924,13 +3924,14 @@ function renderProject() {
   if (!d) { morph($("projChats"), skelCards(2)); return; }
   const note = `<div class="note">Чаты старше ${d.keep_days} дней Claude Code удаляет сам — в списке их не будет.${d.cut ? " Поиск по тексту — не по всем чатам: уточните запрос." : ""}</div>`;
   morph($("projChats"), (d.chats.length ? pinGroups(d.chats, (c) => `<div class="card dchat" data-chat="${esc(c.sid)}" role="button" tabindex="0" aria-label="${esc(c.title)}">
-      <div class="row">${ic("chat")}<div class="ctext"><div class="name">${pinMark(c)}${esc(c.title)}</div><div class="meta">${esc(msgWord(c.msgs))}${c.mine ? "" : " · другая учётка"}</div></div>${agoAt(c.last || c.mtime)}
+      <div class="row">${ic("chat")}<div class="ctext"><div class="name">${pinMark(c)}${esc(c.title)}</div><div class="meta">${c.harness ? esc(AG_NAME[c.harness] || c.harness) + " · " : ""}${esc(msgWord(c.msgs))}${c.mine ? "" : " · другая учётка"}</div></div>${agoAt(c.last || c.mtime)}
         <button class="kebab" data-chat-more="${esc(c.sid)}" aria-label="Действия с чатом">${ic("more")}</button></div>
       </div>`)
     : `<div class="empty">${projQ ? "Ничего не нашлось" : "Завершённых чатов нет."}</div>`)
     + (d.more ? '<button class="btn quiet" data-done-more>Показать ещё</button>' : "") + note
     + (meta?.role === "owner" ? `<button class="btn quiet" data-chat-trash>${ic("trash", "s16")}Корзина и скрытые чаты</button>` : ""));
 }
+const AG_NAME = { antigravity: "Antigravity", codex: "Codex", pi: "Pi", opencode: "OpenCode", hermes: "Hermes" };
 async function loadDone(more) {
   const id = proj, q = projQ.trim();
   try {
@@ -4003,7 +4004,7 @@ function chatSheet(sid) {
     ...(canPin(p) ? [pinItem(c, { id: p.id, sid }, c.title),
       { label: "Переименовать", icon: "edit", run: () => chatRename(c, (t) => set({ title: t }, "Теперь: " + t)) },
       { label: "Скрыть", sub: "из списка; журнал Claude Code остаётся", icon: "x", run: () => set({ hidden: true }, "Чат скрыт") }] : []),
-    ...(meta?.role === "owner" ? [{ label: "Удалить", icon: "trash", danger: true, sub: "переписка — в корзину пульта; можно вернуть", run: () => chatDelete({ id: p.id, sid }, c.title) }] : []),
+    ...(meta?.role === "owner" && !c.harness ? [{ label: "Удалить", icon: "trash", danger: true, sub: "переписка — в корзину пульта; можно вернуть", run: () => chatDelete({ id: p.id, sid }, c.title) }] : []),
   ]);
 }
 // «Удалить» сессию (окно) или завершённый чат — плашкой «Отменить» вместо окна «Вы уверены?» (план UX, пункт 9).
@@ -4194,7 +4195,7 @@ function sessionSheet(id) {
     ...(dev() && meta?.role !== "viewer" && !FOCUS_DEMO() ? [{ label: "Команды Claude", icon: "bolt", sub: "/compact, /clear, /status …", run: () => ACTIONS.commands() }] : []),   // из «4 квадратов» (Gemini №2)
     ...(!FOCUS && !POP_KIND ? [{ label: "В отдельное окно", icon: "ext", sub: "этот чат в новом окне браузера — здесь всё остаётся",
       run: () => window.open("/w/chat/" + encodeURIComponent(id), "_blank") }] : []),
-    ...(!FOCUS && (s.harness || "claude") === "claude" ? [{ label: "Шаги", icon: "tasks", sub: "что делал агент: сообщение → инструменты → ответ", run: () => part("steps").then((m) => m.open(s)) }] : []),
+    ...(!FOCUS ? [{ label: "Шаги", icon: "tasks", sub: "что делал агент: сообщение → инструменты → ответ", run: () => part("steps").then((m) => m.open(s)) }] : []),
     ...(["owner", "admin"].includes(meta?.role) && !FOCUS && !s.space && (s.harness || "claude") === "claude" ? [{ label: "Интеграции чата", icon: "puzzle", sub: s.mcp_off?.length ? "выключено: " + s.mcp_off.length : "все включены", run: () => part("newchat").then((m) => m.chatMcp(s)) }] : []),
     ...(s.space && meta?.role === "owner" ? [{ label: "Подключиться", sub: "читать и писать в сессию тестировщика; он увидит «Владелец подключился»", icon: "flask", run: () => spaceConnect(id) }] : []),
     ...(s.space || !dev() || FOCUS ? [] : [{ label: "Сделать активной", sub: "ответы в чате бота будут от этого чата", icon: "place", run: () => api("/api/active", { w: id }).then(() => { toast("Теперь активная: " + s.name); refresh(); }) }]),

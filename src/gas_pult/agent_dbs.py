@@ -56,6 +56,13 @@ def _ts(sec) -> str:
     return time.strftime("%Y-%m-%d %H:%M", time.gmtime(v))
 
 
+def _json(s):
+    try:
+        return json.loads(s) if s else None
+    except (ValueError, TypeError):
+        return None
+
+
 # ---------- OpenCode ----------
 class OpenCodeDB:
     def __init__(self, db: Path | None = None):
@@ -71,6 +78,18 @@ class OpenCodeDB:
         except sqlite3.Error:
             return ""
         return r[0] if r else ""
+
+    def sessions(self, path: str) -> list[tuple[str, float]]:
+        """Все сессии папки: [(id, когда менялась)]."""
+        if not self.db.is_file():
+            return []
+        try:
+            with _open(self.db) as c:
+                rows = c.execute("select id, time_updated from session where directory = ? and parent_id is null",
+                                 (str(path),)).fetchall()
+        except sqlite3.Error:
+            return []
+        return [(sid, (at or 0) / 1000) for sid, at in rows]
 
     def started(self, path: str, since: float) -> list[tuple[str, float]]:
         """Сессии папки, начатые не раньше ``since`` (секунды эпохи): [(id, когда)]."""
@@ -116,6 +135,44 @@ class OpenCodeDB:
                         "tokens": m.get("tokens") or {}})
         return out
 
+    def events(self, ref: Ref):
+        """События для «Шагов» (``steps.build``): инструменты — части ``tool`` с состоянием вызова."""
+        try:
+            with _open(ref.db) as c:
+                msgs = c.execute("select id, data from message where session_id = ? order by time_created",
+                                 (ref.sid,)).fetchall()
+                parts: dict[str, list] = {}
+                for mid, pid, d in c.execute("select message_id, id, data from part where session_id = ? "
+                                             "order by time_created", (ref.sid,)):
+                    parts.setdefault(mid, []).append((pid, json.loads(d)))
+        except (sqlite3.Error, ValueError):
+            return
+        for mid, d in msgs:
+            try:
+                m = json.loads(d)
+            except ValueError:
+                continue
+            at = float((m.get("time") or {}).get("created") or 0) / 1000
+            mine = parts.get(mid, [])
+            if m.get("role") == "user":
+                text = "\n\n".join(p["text"] for _, p in mine
+                                   if p.get("type") == "text" and p.get("text") and not p.get("synthetic"))
+                if text:
+                    yield {"k": "prompt", "at": at, "text": text}
+                continue
+            for pid, p in mine:
+                if p.get("type") == "text":
+                    yield {"k": "text", "at": at, "text": p.get("text", "")}
+                elif p.get("type") == "tool":
+                    st = p.get("state") or {}
+                    when, cid = st.get("time") or {}, p.get("callID") or pid
+                    yield {"k": "call", "at": float(when.get("start") or 0) / 1000 or at, "id": cid,
+                           "name": p.get("tool", ""), "arg": st.get("input")}
+                    if st.get("status") in ("completed", "error"):
+                        yield {"k": "result", "at": float(when.get("end") or 0) / 1000 or at, "id": cid,
+                               "ok": st.get("status") == "completed", "out": st.get("output") or st.get("error")}
+            yield {"k": "tick", "at": float((m.get("time") or {}).get("completed") or 0) / 1000 or at}
+
     def revision(self, ref: Ref) -> str:
         try:
             with _open(ref.db) as c:
@@ -141,6 +198,18 @@ class HermesDB:
         except sqlite3.Error:
             return ""
         return r[0] if r else ""
+
+    def sessions(self, path: str) -> list[tuple[str, float]]:
+        """Все сессии папки: [(id, когда менялась)]."""
+        if not self.db.is_file():
+            return []
+        try:
+            with _open(self.db) as c:
+                rows = c.execute("select id, coalesce(last_activity_at, started_at) from sessions where cwd = ? and "
+                                 "parent_session_id is null", (str(path),)).fetchall()
+        except sqlite3.Error:
+            return []
+        return [(sid, float(at or 0)) for sid, at in rows]
 
     def started(self, path: str, since: float) -> list[tuple[str, float]]:
         """Сессии папки, начатые не раньше ``since`` (секунды эпохи): [(id, когда)]."""
@@ -174,6 +243,30 @@ class HermesDB:
                         "done": bool(fin),
                         "model": model or "", "tokens": {}})
         return out
+
+    def events(self, ref: Ref):
+        """События для «Шагов» (``steps.build``): вызовы — ``tool_calls`` ответа, их итоги — сообщения ``tool``."""
+        try:
+            with _open(ref.db) as c:
+                msgs = c.execute("select role, content, timestamp, tool_calls, tool_call_id from messages "
+                                 "where session_id = ? order by id", (ref.sid,)).fetchall()
+        except sqlite3.Error:
+            return
+        for role, content, ts, calls, call_id in msgs:
+            at = float(ts or 0)
+            if role == "user":
+                yield {"k": "prompt", "at": at, "text": str(content or "").strip()}
+            elif role == "assistant":
+                for x in _json(calls) or []:
+                    fn = x.get("function") or {}
+                    yield {"k": "call", "at": at, "id": x.get("call_id") or x.get("id", ""),
+                           "name": fn.get("name", ""), "arg": _json(fn.get("arguments"))}
+                yield {"k": "text", "at": at, "text": str(content or "")}
+            elif role == "tool":
+                d = _json(content)
+                bad = isinstance(d, dict) and bool(d.get("error") or d.get("exit_code"))
+                yield {"k": "result", "at": at, "id": call_id or "", "ok": not bad, "out": content}
+            yield {"k": "tick", "at": at}
 
     def revision(self, ref: Ref) -> str:
         try:

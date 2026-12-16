@@ -319,10 +319,50 @@ def _ask_text(above: list[str]) -> tuple[str, str]:
     return head, body[:1000]
 
 
+# Запросы Codex (выбор отмечен «›»): разрешить команду или правку, доверить папке, обновиться. Без них терминал ждал,
+# а чат молчал (спецификация «На автопилоте», жучки ac2289e8 и 37fae1dc). Образцы — tests/fixtures/codex_screens.
+CODEX_TRUST = re.compile(r"Trust this folder\?[\s\S]*^›?\s*1\. Trust and continue[\s\S]*enter continue", re.M)
+CODEX_UPDATE = re.compile(r"Update available[\s\S]*^›?\s*1\. Update now[\s\S]*enter continue", re.M)
+
+
+def _chip(key: str, label: str, send: dict, level: int = 1, note: str = "") -> dict:
+    t = text(f"opt.{label}.label")
+    n = text(f"opt.{note}.note") if note else {"ru": "", "en": ""}
+    return {"key": key, "label_ru": t["ru"], "label_en": t["en"], "send": send, "level": level, "note_ru": n["ru"],
+            "note_en": n["en"]}
+
+
+def codex_ask(screen: str, target: bool = False) -> dict | None:
+    """Экран окна Codex → карточка вопроса или None."""
+    from gas_pult import codex_approve
+    tail = "\n".join([x for x in screen.splitlines() if x.strip()][-45:])
+    if ask := codex_approve.parse(tail):
+        kind = "edit" if ask["kind"] == "edits" else "bash"
+        always = [_chip("yes-always", "yes-always", {"n": "2"}, 2, "yes-always")] if "p" in ask["answers"] else []
+        out = _result(kind, [_chip("yes-proceed", "yes", {"n": "1"}), *always, _chip("no", "no", {"key": "Escape"})])
+        if target:
+            out["target"] = codex_approve.public_text(ask["command"] or "\n".join(ask["paths"]))[:600]
+        return out
+    if CODEX_TRUST.search(tail):
+        return _result("trust", [_chip("trust-yes", "trust-yes", {"n": "1"}), _chip("no", "no", {"key": "Escape"})])
+    if CODEX_UPDATE.search(tail):                      # обновляет Codex владелец (GAS-79) — здесь только «пропустить»
+        skip = {"key": "skip", "label_ru": "Пропустить", "label_en": "Skip", "send": {"n": "2"}, "level": 1,
+                "note_ru": "", "note_en": ""}
+        return _result("question", [skip], title="Codex предлагает обновиться. Обновляет владелец — пропустить?")
+    return None
+
+
+def waiting(screen: str) -> bool:
+    """Агент в окне ждёт ответа человека (меню или вопрос любого агента)."""
+    return bool(DIALOG.search(screen)) or codex_ask(screen) is not None
+
+
 def parse(lines: list[str] | str, target: bool = False) -> dict | None:
     """Экран окна Claude Code → вопрос простыми словами или None (вопроса на экране нет). ``target`` — добавить, что
     именно хочет сделать агент (команда, файл): только для режима кода (#258); в простом режиме имён файлов нет."""
     raw = lines.splitlines() if isinstance(lines, str) else list(lines)
+    if ask := codex_ask("\n".join(raw), target):
+        return ask
     tail = [tidy(x) for x in raw[-45:]]
     while tail and not tail[-1]:
         tail.pop()

@@ -42,7 +42,7 @@ from gas_pult import (
 )
 from gas_pult.botparts.base import HINT, QUESTION, AwaitsChoice, Denied, NotReady
 from gas_pult.botparts.telegram import MENU
-from gas_pult.humanize import BUSY, DIALOG, account_ask, tidy
+from gas_pult.humanize import BUSY, DIALOG, account_ask, tidy, waiting
 from gas_pult.people import has_telegram
 from gas_pult.telegram import TelegramError, kb
 from gas_pult.tmux import is_ours as tmux_is_ours
@@ -394,7 +394,7 @@ class WindowsPart:
         lines = self.tmux.screen(wid)
         scr = "\n".join(lines)
         busy = bool(BUSY.search(scr))
-        return {"busy": busy, "dialog": bool(DIALOG.search(scr)), "spinner": activity.spinner(lines) if busy else "",
+        return {"busy": busy, "dialog": waiting(scr), "spinner": activity.spinner(lines) if busy else "",
                 "tokens": activity.tokens(lines) if busy else 0.0}
 
     def activity(self, w: dict, screen: dict | None = None) -> dict:

@@ -37,6 +37,7 @@ from gas_pult import (
     fallback,
     guest_agents,
     harness,
+    humanize,
     logins,
     models,
     notifylevel,
@@ -148,7 +149,7 @@ class SessionsPart:
             pi = self.pi_row(w, sid) if harness.of(w).name in harness.JOURNAL_ONLY else None   # Pi, OpenCode, Hermes
             out.append({"id": w["id"], "name": w["name"], "path": w["path"], "branch": branch(),
                         "status": "sleep" if w.get("sleep") else pi["status"] if pi else
-                        "dialog" if DIALOG.search(scr) else "busy" if BUSY.search(scr) else "idle",
+                        "dialog" if humanize.waiting(scr) else "busy" if BUSY.search(scr) else "idle",
                         "sleep": bool(w.get("sleep")),                   # 💤 claude-sleep: первое сообщение разбудит
                         # свободно % контекста: снимок строки статуса, иначе — текст экрана (старый способ)
                         "context": pi["context"] if pi else 100 - snap["used"] if snap and snap["used"] is not None
@@ -569,7 +570,7 @@ class SessionsPart:
         выделить. Цифрой не выбираем — не всякое меню Claude её принимает. Выше меню бывают прошлые сообщения с «❯»
         и «1. …» — номер ищем снизу (меню внизу экрана), а выделение — ближайшее к пункту."""
         target = target.strip()[:200]
-        mark = "[❯>]" if harness.of(w).name == "antigravity" else "❯"     # выбранный пункт: у Antigravity «> 1. …»
+        mark = {"antigravity": "[❯>]", "codex": "›"}.get(harness.of(w).name, "❯")   # выбранный пункт меню
         with self.pult.hold(w["id"]):
             for _ in range(30):
                 lines = self.tmux.screen(w["id"], 60)

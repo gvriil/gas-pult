@@ -33,8 +33,6 @@ from gas_pult import (
     outbox,
     scenarios,
     starters,
-    steps,
-    transcripts,
     webauth,
 )
 from gas_pult.access import NOTIFY_DONE
@@ -156,11 +154,10 @@ def cmds(self, q: dict, w: dict):
 
 def steps_get(self, q: dict, w: dict):
     """GET_W /api/steps — «Шаги» (GAS-16, слой 7): сообщение → инструменты → ответ"""
-    panel = self.panel
-    if harness.of(w).name != "claude":
-        return {"turns": [], "note": "шаги видны только у Claude Code"}
-    f = transcripts.current(w["path"], panel.pult.home_of(w), w.get("sid") or "")
-    return {"turns": steps.turns(f, q.get("q", ""))}
+    panel, h = self.panel, harness.of(w)
+    home = panel.pult.home_of(w) if h.name == harness.DEFAULT or getattr(h, "PER_USER", False) else None
+    f = h.journal(w["path"], home, w.get("sid") or "")
+    return {"turns": h.timeline(f, q.get("q", ""))}
 
 
 def history(self, q: dict, w: dict):

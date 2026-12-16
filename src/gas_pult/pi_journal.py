@@ -254,3 +254,27 @@ def usage(f: Path | None, store: Path | None = None) -> dict:
     win = window_of(provider, model, store) if model else 0
     return {**tot, "cost": round(tot["cost"], 4), "ctx": last, "window": win,
             "used": round(last * 100 / win, 1) if win else None, "provider": provider, "model": model, "at": at}
+
+
+def events(f: Path | None):
+    """События для «Шагов» (``steps.build``)."""
+    from gas_pult import activity
+    for e in _rows(f) if f else ():
+        m, at = e["message"], activity.stamp(e.get("timestamp", ""))
+        role, content = m.get("role"), m.get("content")
+        if role == "user":
+            if t := guest_unmark(text_of(content)):
+                yield {"k": "prompt", "at": at, "text": t}
+        elif role == "assistant":
+            for b in content if isinstance(content, list) else []:
+                if not isinstance(b, dict):
+                    continue
+                if b.get("type") == "toolCall":
+                    yield {"k": "call", "at": at, "id": b.get("id", ""), "name": b.get("name", ""),
+                           "arg": b.get("arguments")}
+                elif b.get("type") == "text":
+                    yield {"k": "text", "at": at, "text": b.get("text", "")}
+        elif role == "toolResult":
+            yield {"k": "result", "at": at, "id": m.get("toolCallId", ""), "ok": not m.get("isError"),
+                   "out": text_of(content)}
+        yield {"k": "tick", "at": at}

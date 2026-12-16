@@ -3836,10 +3836,31 @@
   200,
   "application/json",
   {
-   "turns": [],
-   "note": "шаги видны только у Claude Code"
+   "turns": [
+    {
+     "n": 1
+    }
+   ]
   },
-  [],
+  [
+   [
+    "transcripts.current",
+    [
+     "/tmp/g",
+     null,
+     "s6"
+    ],
+    []
+   ],
+   [
+    "steps.turns",
+    [
+     "/tmp/t.jsonl",
+     ""
+    ],
+    []
+   ]
+  ],
   []
  ],
  "61 GET /api/steps?w=%407 (spacer)": [
