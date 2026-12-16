@@ -102,15 +102,16 @@ class Log:
         return out
 
 
-def pick_fields(ask: dict | None, n: str = "", key: str = "") -> dict:
+def pick_fields(ask: dict | None, n: str = "", key: str = "", text: str = "") -> dict:
     """Что спросил агент и какой пункт выбрали — для события ``pick``: вопрос ``q`` (до ``Q_MAX`` знаков) и подпись
-    пункта ``opt`` (до 60). ``ask`` — ``humanize.parse`` экрана до нажатия."""
+    пункта ``opt`` (до 60). ``ask`` — ``humanize.parse`` экрана до нажатия; ``text`` — пункт меню без номеров (в журнал
+    идёт подпись, а не сам текст: в нём бывает почта)."""
     if not ask:
         return {}
     out = {"q": str(ask.get("title_ru") or "")[:Q_MAX], "kind": str(ask.get("kind") or "")}
-    want = {"n": str(n)} if n else {"key": key} if key else {}
+    want = {"n": str(n)} if n else {"key": key} if key else {"text": text} if text else {}
     for o in ask.get("options") or []:
-        if {k: str(v) for k, v in (o.get("send") or {}).items() if k in ("n", "key")} == want:
+        if {k: str(v) for k, v in (o.get("send") or {}).items() if k in ("n", "key", "text")} == want:
             out["opt"] = str(o.get("label_ru") or "")[:60]
             break
     return out

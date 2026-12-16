@@ -1490,13 +1490,13 @@ def handler(panel: Panel):
             except Exception as e:
                 print("funnel:", e, flush=True)
 
-        def product_pick(self, w: dict, n: str = "", key: str = ""):
+        def product_pick(self, w: dict, n: str = "", key: str = "", text: str = ""):
             """Ответ на вопрос агента в чате (пункт меню или клавиша). Экран читаем до нажатия; возвращает, что
             вызвать после удачного нажатия: запись ``pick`` в журнал подтверждений (Н9) и «Да» / «Нет» — событием
             продукта. Ошибка чтения экрана, стрелки и «выделить» — не ответ: ничего не пишем."""
             def nothing():
                 return None
-            if not n and key not in ("Enter", "Escape"):
+            if not n and not text and key not in ("Enter", "Escape"):
                 return nothing
             try:
                 ask = humanize.parse(panel.tmux.screen(w["id"], 60))
@@ -1507,7 +1507,7 @@ def handler(panel: Panel):
             def done():
                 if ask:
                     self.audit("pick", "", space=w.get("space") or "", w=w["id"], n=n, key=key,
-                               res=yn or "", **chatlog.pick_fields(ask, n, key))
+                               res=yn or "", **chatlog.pick_fields(ask, n, key, text))
                 if yn:
                     self.product(yn, via="chat")
             return done

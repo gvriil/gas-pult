@@ -354,6 +354,29 @@ def models_of(p: dict, state: dict) -> tuple[str, str]:
     return main, fast
 
 
+def main_model(profile: str, state: dict) -> str:
+    """Основная модель поставщика по настройкам пульта; у подписки Claude её выбирает сам Claude Code — ""."""
+    p = BY_ID.get(profile)
+    return models_of(p, state)[0] if p and p["id"] != "claude" else ""
+
+
+CLAUDE_NAME = re.compile(r"^(?:claude-[^/]+|(?:opus|sonnet|haiku|fable)\b[^/]*)$", re.I)
+OTHER_NAME = re.compile(r"/|^(?:glm|deepseek|kimi|minimax|qwen|gpt|gemini|gigachat|yandexgpt)", re.I)
+OWN_NAME = {"openrouter": re.compile(r"/|^Anthropic: ", re.I), "zai": re.compile(r"^glm", re.I),
+            "deepseek": re.compile(r"^deepseek[^/]*$", re.I)}
+
+
+def fits(profile: str, model: str) -> bool:
+    """Может ли модель с таким именем (id или подпись «Opus 5.5») работать у поставщика ``profile``. Имя могло
+    остаться в разговоре от прежнего поставщика. Пустое имя — да: спорить не с чем."""
+    if not model:
+        return True
+    if profile in ("", "claude"):
+        return not OTHER_NAME.search(model)
+    own = OWN_NAME.get(profile)
+    return bool(own.search(model)) if own else not CLAUDE_NAME.match(model)
+
+
 def env_of(p: dict, key: str, state: dict) -> dict:
     main, fast = models_of(p, state)
     env = {"ANTHROPIC_BASE_URL": base_url_of(p, state), "ANTHROPIC_AUTH_TOKEN": key, "ANTHROPIC_API_KEY": ""}

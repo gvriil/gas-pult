@@ -1,0 +1,9 @@
+  Готово: сводка в разделе 6. Continue
+✻ Cooked for 1m 12s · done Friday 9:01 PM
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Copy this session to second@example.com?
+  Continuing this conversation in a new account shares its history, including the files that Claude read,
+  with that account. Its organization's admins may be able to read it.
+    Continue
+  ❯ Go Back
+  enter to confirm · esc to cancel

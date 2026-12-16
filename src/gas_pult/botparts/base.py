@@ -11,8 +11,11 @@ import re
 
 HINT = r"(?:[^·\n]{1,40}·\s*)*"          # подсказки внизу меню могут идти после других: «↑/↓ to navigate · Enter to …»
 # Готовность окна к тексту. Вопрос Claude (разрешение, выбор пункта): Esc там значит «нет» — за человека не отвечаем.
-QUESTION = re.compile(r"^\s*Do you (want|trust)|^\s*Review your answers\s*$|^\s*" + HINT + r"Enter to (confirm|select)",
-                      re.M)                       # «Review your answers» — сводка ответов без подсказки внизу (22.11)
+# «Review your answers» — сводка ответов без подсказки внизу (22.11). Меню без номеров с подсказкой строчными буквами
+# («enter to confirm · esc to decline», Claude Code 2.1.349+): «❯» в нём — не поле ввода. Раньше текст человека
+# вставлялся в такое меню, и Enter мог согласиться, например, на авторежим для всех сессий (стенд 16.12).
+QUESTION = re.compile(r"^\s*Do you (want|trust)|^\s*Review your answers\s*$|^\s*" + HINT +
+                      r"(?:Enter to (confirm|select)|(?:enter to confirm|↑/↓ to choose) · esc to \w+\s*$)", re.M)
 
 
 class NotReady(RuntimeError):

@@ -120,6 +120,16 @@ def live_sid(pid: int | str, proc: str = "/proc") -> str:
     return sid if UUID.match(sid) else ""
 
 
+def model_arg(argv: list[str]) -> str:
+    """Модель из аргументов запуска (``--model X`` или ``--model=X``); не задана — ""."""
+    for i, a in enumerate(argv):
+        if a == "--model" and i + 1 < len(argv):
+            return argv[i + 1]
+        if a.startswith("--model="):
+            return a.split("=", 1)[1]
+    return ""
+
+
 def is_claude(argv: list[str]) -> bool:
     """claude (нативный установщик), node …/@anthropic-ai/claude-code/cli.js (npm), bash /path/claude (обёртка)."""
     return any(os.path.basename(a) == "claude" or "/@anthropic-ai/claude-code/" in a for a in argv[:2])
@@ -364,6 +374,7 @@ class Tmux:
                     if sid := next((s for p, x in other if x is h and (s := h.live_sid(p[0]))), ""):
                         w["tag"], w["sid"], w["live"] = w.get("sid", ""), sid, True
             w["profile"] = profile_of(claude[0]) if claude else ""   # у какого поставщика модели (models.py)
+            w["asked"] = model_arg(claude[0]) if claude else ""      # с какой моделью запущен (--model)
             w["channel"] = any("--channels" in p for p in claude)   # у окна свой Telegram — не дублируем
             # окно открыл пульт (метка — поставщик), а Claude в нём завершился и осталась оболочка — «остановлена»
             w["stopped"] = not w["harness"] and bool(w.get("mark")) and w["cmd"] in SHELLS
