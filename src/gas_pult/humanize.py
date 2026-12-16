@@ -42,8 +42,9 @@ FOOT = re.compile(r"^\s*" + HINT + r"(Enter to (confirm|select)|Esc to (cancel|c
 # сама по себе — не признак: Claude Code показывает ваши прошлые сообщения с «❯», и «❯ 1. Сделай…» — это вы, не меню.
 # Antigravity (agy): любой запрос (команда, правка, новый файл, вопрос) — строка «↑/↓ Navigate · …» над «esc to cancel»;
 # сама «esc to cancel» есть и у рабочего экрана — по ней не узнаём. Образцы: tests/fixtures/agy_screens.
+# Подсказка со строчной буквы («enter to confirm · esc to cancel») — меню Claude Code 2.1.349 (вопросы про аккаунт)
 DIALOG = re.compile(r"^\s*(Do you (want|trust)|Select model|Review your answers\s*$|↑/↓ Navigate\b|"
-                    r"This session belongs to another account\s*$)|^\s*" + HINT +
+                    r"This session belongs to another account\s*$|enter to confirm · esc to \w+\s*$)|^\s*" + HINT +
                     r"(Enter to (confirm|select)|Esc to (cancel|close|go back))", re.M)
 # Claude работает (из bot.py, 22.11: нужен panel/*); Antigravity — спиннер из точек Брайля («⣽  Generating...»)
 BUSY = re.compile(r"esc to interrupt|^\s*[\u2800-\u28ff]\s+\S.*(?:\.\.\.|…)\s*$", re.I | re.M)
@@ -57,25 +58,36 @@ ASKS = re.compile(r"^(Do you (want|trust)|Would you like to proceed|Ready to sub
 TABS = re.compile(r"[☐☒✔✓]\s+\S")                       # шапка вопросов агента: «☐ Формат  ☐ Срок  ✔ Submit»
 # Разговор начат под одним аккаунтом Claude, вход — под другим (Claude Code 2.1, образец cc_screens/account.txt).
 # Выбран по умолчанию «Exit»: Enter и Esc закрывают Claude, поэтому «Разрешить / Не разрешать» сюда не годятся.
+# Вопроса два: после «Copy to …» Claude Code просит подтвердить, что история станет доступна другому аккаунту
+# (account_copy.txt), и там выбран «Go Back». На каждый отвечает человек своим нажатием — сам пульт не соглашается.
 ACCOUNT = re.compile(r"^\s*This session belongs to another account\s*$", re.M)
-ACCOUNT_OPTIONS = (("account-copy", re.compile(r"^(?:❯\s*)?(Copy to \S+ and continue)$"), 1),
+ACCOUNT_COPY = re.compile(r"^\s*Copy this session to \S", re.M)
+# «Copy to <почта> and continue» или «Copy to API key (ANTHROPIC_AUTH_TOKEN) and continue» (подписка → ключ)
+ACCOUNT_OPTIONS = (("account-copy", re.compile(r"^(?:❯\s*)?(Copy to \S.*)$"), 1),
                    ("account-always", re.compile(r"^(?:❯\s*)?(Continue, and don['’]t ask again)\b"), 2),
                    ("account-exit", re.compile(r"^(?:❯\s*)?(Exit Claude Code)$"), 1))
+ACCOUNT_COPY_OPTIONS = (("account-share", re.compile(r"^(?:❯\s*)?(Continue)$"), 1),
+                        ("account-back", re.compile(r"^(?:❯\s*)?(Go Back)$", re.I), 1))
 
 
 def account_ask(tail: list[str]) -> dict | None:
-    """Вопрос про другой аккаунт → понятные кнопки; None — на экране другое. Пункт выбираем по его тексту (стрелками),
+    """Вопросы про другой аккаунт → понятные кнопки; None — на экране другое. Пункт выбираем по его тексту (стрелками),
     адреса почты в подписи не выносим."""
-    head = next((i for i in range(len(tail) - 1, -1, -1) if ACCOUNT.match(tail[i])), -1)
-    if head < 0 or not any(FOOT.search(x) for x in tail[head:]):
-        return None
-    options = []
-    for key, rx, level in ACCOUNT_OPTIONS:
-        if found := next((m for x in tail[head:] if (m := rx.match(x))), None):
-            lab, note = text(f"opt.{key}.label"), text(f"opt.{key}.note")
-            options.append({"key": key, "label_ru": lab["ru"], "label_en": lab["en"], "send": {"text": found.group(1)},
-                            "level": level, "note_ru": note["ru"], "note_en": note["en"]})
-    return _result("account", options) if options else None
+    for kind, rx_head, rows in (("account-copy", ACCOUNT_COPY, ACCOUNT_COPY_OPTIONS),
+                                ("account", ACCOUNT, ACCOUNT_OPTIONS)):
+        head = next((i for i in range(len(tail) - 1, -1, -1) if rx_head.match(tail[i])), -1)
+        if head < 0 or not any(FOOT.search(x) for x in tail[head:]):
+            continue
+        options = []
+        for key, rx, level in rows:
+            if found := next((m for x in tail[head:] if (m := rx.match(x))), None):
+                lab, note = text(f"opt.{key}.label"), text(f"opt.{key}.note")
+                options.append({"key": key, "label_ru": lab["ru"], "label_en": lab["en"],
+                                "send": {"text": found.group(1)}, "level": level, "note_ru": note["ru"],
+                                "note_en": note["en"]})
+        if options:
+            return _result(kind, options)
+    return None
 
 
 # ---------- словарь шаблонов ----------
@@ -292,10 +304,20 @@ def _result(kind: str, options: list[dict], known: bool = True, title: str | Non
             "detail_en": d["en"], "options": options, "sig": sig}
 
 
+AFFIRM = re.compile(r"^(Yes|Continue|Allow|Proceed|OK|Accept|Confirm|Approve|Trust|Run)\b", re.I)
+
+
 def unknown(opts: list[dict] | None = None) -> dict:
     """Незнакомый диалог: «Агент спрашивает разрешение» и три чипа. «Разрешить» — первый пункт (обычно «Yes»),
-    без пунктов — Enter; «Не разрешать» — Esc (в вопросах Claude Code это «нет»)."""
-    allow = {"n": "1"} if opts and opts[0]["n"] == 1 else {"key": "Enter"}
+    без пунктов — Enter; «Не разрешать» — Esc (в вопросах Claude Code это «нет»). В меню без номеров Enter жмёт
+    выделенный пункт, а это бывает «Go Back» или «Exit»: «Разрешить» — только пункт, который звучит как согласие;
+    нет такого — не гадаем и ведём человека на «Экран»."""
+    allow: dict | None = {"n": "1"} if opts and opts[0]["n"] == 1 else {"key": "Enter"}
+    if opts and not opts[0]["n"]:
+        yes = next((o["text"] for o in opts if AFFIRM.match(o["text"])), "")
+        allow = {"text": yes} if yes else None
+    if not allow:
+        return _result("choose", [_details_chip()], known=False)
     a, n = text("opt.allow.label"), text("opt.deny.label")
     return _result("unknown", [
         {"key": "allow", "label_ru": a["ru"], "label_en": a["en"], "send": allow, "level": 1, "note_ru": "",

@@ -37,6 +37,7 @@ function choiceCard(a, any = false) {
   if (!opts.length) return "";
   const q = a.title_ru || `${tcWho()} ждёт выбора`;   // header — заголовок вкладки вопроса агента («Раунд», 24.11)
   return `<div class="ask cc" data-help="${hv("sheet.toolcard")}"><p class="q">${ic("warn")}<span>${a.header ? `<b>${esc(a.header)}.</b> ` : ""}${esc(q)}</span></p>
+    ${/^account/.test(a.kind) && a.detail_ru ? `<p class="cc-d">${esc(a.detail_ru)}</p>` : ""}
     ${opts.map(([o, i]) => `<button class="opt${o.level === 2 ? " l2" : ""}" data-tc="${i}"><span>${esc(o.label_ru)}${o.note_ru ? `<small>${esc(o.note_ru)}</small>` : ""}</span></button>`).join("")}
     ${CC_ESC.has(a.kind) && !a.options.some((o) => o.key === "cancel") ? `<button class="opt cc-esc" data-tcesc="1"><span>Отмена</span></button>` : ""}
     <p class="tip" id="askTip" hidden></p></div>`;
@@ -76,6 +77,7 @@ css.textContent = `.ask.tc .tc-target { margin: 0 0 10px; padding: 8px 10px; bac
 .ask.tc button.opt.tc-yes { background: var(--accent-primary); color: var(--on-accent); border-color: var(--accent-primary); }
 .ask.tc .tc-rest { margin-top: 8px; }
 .ask.tc .tc-rest small, .ask.cc small { display: block; color: var(--text-secondary); font-weight: 400; }
+.ask.cc .cc-d { margin: 0 0 10px; color: var(--text-secondary); font-size: calc(14px * var(--fz, 1)); }
 .ask.cc button.opt.l2 { border-style: dashed; }
 .ask.cc button.opt.cc-esc { color: var(--text-secondary); justify-content: center; }`;
 document.head.append(css);

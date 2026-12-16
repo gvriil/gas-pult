@@ -413,7 +413,7 @@ def select(self, b: dict, w: dict):
         panel.owner_seen[w["id"]] = time.time()      # владелец пишет или отвечает — тестировщик увидит
     panel.check(w.get("profile") or "claude", self.terms_uid())   # сессия этого поставщика — для страны?
     go = b.get("go", True) is not False            # go: false — только выделить пункт
-    done = self.product_pick(w, n=str(b.get("n", ""))) if go else None
+    done = self.product_pick(w, n=str(b.get("n", "")), text=str(b.get("text", ""))) if go else None
     lines = panel.select(w, str(b.get("text", "")), str(b.get("n", "")), go)
     if done:
         done()                                      # ответ — в журнал, только если выбор прошёл (Н9)
