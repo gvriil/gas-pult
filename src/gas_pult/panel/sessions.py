@@ -171,6 +171,7 @@ class SessionsPart:
                         "rev": rev,                                       # изменился журнал → «новый ответ»
                         "preview": self.preview(w["path"], rev, home, sid, harness.of(w)),
                         "sid": sid,                                       # id сессии Claude Code окна (добавлено)
+                        "chat": projects.chat_id_of(pd, sid),             # номер чата — тот же и после смены модели
                         "twin": ((o := self.sid_owner(sid, w["id"], wins, running=True)) and o["name"]) or "",
                         "notify": notifylevel.level(st, w["id"]),        # уровень уведомлений окна (добавлено)
                         # один повтор после лимита подписки — когда (limitretry.py); нет — None

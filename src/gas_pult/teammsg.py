@@ -100,15 +100,16 @@ class TeamMsgs:
     def all(self) -> list[dict]:
         return [x for x in jstore.load(self.path, list) if isinstance(x, dict) and x.get("id")]
 
-    def for_window(self, w: dict, proj: str = "", limit: int = SHOW) -> list[dict]:
-        """Сообщения окна ``w`` (по id окна или его разговору) и его проекта ``proj`` — того же пространства."""
+    def for_window(self, w: dict, proj: str = "", limit: int = SHOW, sids=()) -> list[dict]:
+        """Сообщения окна ``w`` (по id окна или его разговору) и его проекта ``proj`` — того же пространства.
+        ``sids`` — прежние сессии этого чата (до смены модели или аккаунта)."""
         space, wid, sid = str(w.get("space") or ""), w.get("id") or "", w.get("sid") or ""
         def mine(m):
             if str(m.get("space") or "") != space:
                 return False
             if m.get("w"):
-                same_sid = not m.get("sid") or not sid or m["sid"] == sid
-                return (m["w"] == wid and same_sid) or bool(sid and m.get("sid") == sid)
+                ours = m.get("sid") in (sid, *sids)
+                return (m["w"] == wid and (not m.get("sid") or not sid or ours)) or bool(sid and ours)
             return bool(proj) and m.get("proj") == proj
         out = [m for m in self.all() if mine(m)]
         return [public(m) for m in out[-limit:]]

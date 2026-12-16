@@ -3,6 +3,8 @@
 //   только когда оно видно в переписке (или сервер подтвердил это по разговору агента) или человек нажал «Удалить».
 // - Не появилось — «Не дошло до агента»: «Отправить ещё раз», «В поле ввода», «Скопировать». По таймеру — никогда.
 // - Черновик поля ввода — у каждого чата свой, в localStorage.
+// Чат узнаём по постоянному номеру (cid): сменили модель — окно и id сессии новые, а набранное и неотправленное — того же
+// чата (стенд 17.12: после смены модели они исчезали с экрана).
 // Всё, что принадлежит ядру (pending, current, $, esc…), — общая область страницы.
 
 const DB = DEMO ? "gas-pult-outbox-demo" : "gas-pult-outbox", ST = "pending", PRE = DEMO ? "demo-draft:" : "draft:";
@@ -19,6 +21,7 @@ async function tx(mode, fn) {
   const d = await open();
   return new Promise((ok, no) => { const t = d.transaction(ST, mode), r = fn(t.objectStore(ST)); t.oncomplete = () => ok(r?.result); t.onerror = () => no(t.error); });
 }
+const cid = (s) => s?.chat || s?.sid || "";
 const slim = (p) => Object.fromEntries(FIELDS.filter((k) => p[k] !== undefined).map((k) => [k, p[k]]));
 
 // Записать очередь, как она сейчас: новое и изменённое — положить, ушедшее — убрать.
@@ -27,7 +30,7 @@ export function persist() {
   const now = new Map();
   for (const p of pending) {
     if (!p.id) continue;
-    p.born ||= Date.now(); p.sid ||= sessions.find((s) => s.id === p.w)?.sid || "";
+    p.born ||= Date.now(); p.sid ||= cid(sessions.find((s) => s.id === p.w));
     now.set(p.id, JSON.stringify(slim(p)));
   }
   const put = [...now].filter(([id, v]) => saved.get(id) !== v), gone = [...saved.keys()].filter((id) => !now.has(id));
@@ -56,7 +59,7 @@ export function notSeen(list, items, same) {
 // Сообщение этого чата? Окно перезапустили (смена модели) — тот же разговор в новом окне, пузырёк переезжает с ним.
 export function mine(p) {
   if (!p.w || p.w === current) return true;
-  if (!p.sid || p.sid !== cur()?.sid || sessions.some((s) => s.id === p.w)) return false;
+  if (!p.sid || ![cid(cur()), cur()?.sid].includes(p.sid) || sessions.some((s) => s.id === p.w)) return false;
   p.w = current; return true;
 }
 
@@ -98,18 +101,19 @@ export function apply(states) {
 }
 
 // ---------- черновик: у каждого чата свой ----------
-const key = () => DRAFT ? "new" : current ? cur()?.sid || current : "";
+// Окно закрыли, а новое ещё не открылось (идёт смена модели) — чат прежний.
+const key = () => DRAFT ? "new" : !current ? "" : cid(cur()) || (current === shown.w && shown.key) || current;
 const read = (k) => { try { return localStorage.getItem(PRE + k) || ""; } catch (e) { return ""; } };
 const write = (k, v) => { try { v.trim() ? localStorage.setItem(PRE + k, v) : localStorage.removeItem(PRE + k); } catch (e) {} };
 
 export function forget(k) { write(k, ""); if (shown.key === k) shown = { key: "", value: "" }; }
-function simpleSync() {                              // простой режим: свой черновик у каждой сессии
-  const el = $("sInput");
-  if (!SIM.w) return;
-  const k = "s:" + SIM.w;
+function simpleSync() {                              // простой режим: свой черновик у каждого чата
+  const el = $("sInput"), s = sessions.find((x) => x.id === SIM.w);
+  if (!SIM.w || (!s && plain.key)) return;
+  const k = "s:" + (cid(s) || SIM.w);
   if (k !== plain.key) {
     const moved = plain.key && plain.value === el.value;
-    plain = { key: k, value: read(k) || (moved ? "" : el.value) };
+    plain = { key: k, value: read(k) || read("s:" + SIM.w) || (moved ? "" : el.value) };
     if (el.value !== plain.value) { el.value = plain.value; sGrow(); }
   } else if (el.value !== plain.value) write(k, plain.value = el.value);
 }
@@ -120,8 +124,9 @@ export function draftSave() {
 }
 export function draftLoad() {                        // открыли другой чат — в поле его черновик
   if (!ready) return;
-  const k = key();
-  if (k === shown.key) return;
+  const k = key(), old = !DRAFT && cur()?.sid;
+  if (old && old !== k && read(old)) { if (!read(k)) write(k, read(old)); write(old, ""); }   // набрано до обновления пульта
+  if (k === shown.key) { shown.w = DRAFT ? "" : current; return; }      // тот же чат в новом окне
   const field = $("input").value, w = DRAFT ? "" : current;
   if (shown.key && w && w === shown.w) {             // то же окно получило id разговора — черновик переезжает с ним
     write(shown.key, ""); write(k, field); shown = { key: k, value: field, w }; return;

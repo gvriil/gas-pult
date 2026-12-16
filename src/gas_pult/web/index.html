@@ -5399,9 +5399,9 @@ async function deliver(p, restore) {
       if (!e.net) {
         if (!p._revived && /окна уже нет|не найдено|закрыт|остановлен/i.test(e.message || "")) {
           p._revived = true;
-          const oldSid = sessions.find((x) => x.id === p.w)?.sid;
+          const no = (x) => x?.chat || x?.sid, was = no(sessions.find((x) => x.id === p.w));
           await refresh();
-          const moved = oldSid && !sessions.some((x) => x.id === p.w) && sessions.find((x) => x.sid === oldSid);
+          const moved = was && !sessions.some((x) => x.id === p.w) && sessions.find((x) => no(x) === was);
           if (moved) { if (current === p.w) current = moved.id; p.w = moved.id; }
           if (!asleep(p.w) && /остановлен/i.test(e.message || "")) { await api("/api/revive", { w: p.w }).catch(() => {}); await refresh(); }
           if (asleep(p.w) || moved || /остановлен/i.test(e.message || "")) return deliver(p, restore);

@@ -629,12 +629,12 @@ class Panel(ProjectsPart, SessionsPart, TalksPart, WorkPart, ClientsPart, VoiceP
 
     def team_for(self, w: dict) -> list[dict]:
         """Сообщения команды для чата окна ``w`` — его и его проекта (``teammsg.for_window``); сбой — пусто."""
+        proj, sids = "", []
+        with contextlib.suppress(Exception):
+            pd = self.project_data()
+            sids, proj = projects.chain(pd, str(w.get("sid") or "")), self.project_of(pd, w)
         try:
-            proj = self.project_of(self.project_data(), w)
-        except Exception:
-            proj = ""
-        try:
-            return self.team_msgs.for_window(w, proj)
+            return self.team_msgs.for_window(w, proj, sids=sids)
         except (OSError, ValueError):
             return []
 
