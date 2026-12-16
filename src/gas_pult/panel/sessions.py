@@ -388,8 +388,9 @@ class SessionsPart:
             cur = self.tmux.window(wid)
             if not cur and seen_sid:                    # окно перезапустили (смена модели) — тот же разговор
                 cur = next((x for x in self.tmux.windows() if x.get("sid") == seen_sid), None)
-            if not cur:
-                return None
+            if not cur:                                 # чат ведёт другая сессия, окно закрыли: где отправляли?
+                n = outbox.count(self.delivery_items({**w, "sid": seen_sid})[0], text) if seen_sid else 0
+                return (n, False, seen_sid) if n > baseline else None
             items, sid = self.delivery_items(cur)
             seen_sid = sid or seen_sid
             n, busy, looks = outbox.count(items, text), self.agent_busy(cur), looks + 1

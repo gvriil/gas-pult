@@ -1,6 +1,7 @@
 """«Чёрный ящик» сообщений (P0 14.12: 33 тысячи знаков расшифровки пропали — пульт хранил только длину и отпечаток):
 текст на диске до вставки, повтор не вставляется дважды и после перезапуска, подтверждение — по разговору агента."""
 
+import json
 import sqlite3
 import stat
 
@@ -140,6 +141,33 @@ def test_unconfirmed_clears_delivered_status(monkeypatch, tmp_path):
     assert outbox.get(tmp_path, "m-u")["status"] == "pasted" and len(threads) == 1
     threads[0].run()
     assert outbox.get(tmp_path, "m-u")["status"] == "unconfirmed" and sends.get("@7") is None
+
+
+@pytest.mark.parametrize("arrived, status", [(True, "confirmed"), (False, "unconfirmed")])
+def test_model_changed_right_after_sending(monkeypatch, tmp_path, arrived, status):
+    """Отправили и сразу сменили модель: чат ведёт уже другая сессия. Сообщение ищем в той, куда отправили: иначе —
+    ложное «Не дошло», «Отправить ещё раз» и второе действие (стенд 17.12: 30 из 88)."""
+    from gas_pult import transcripts, webapp
+    from gas_pult.config import Config
+    monkeypatch.setenv("GAS_PULT_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("GAS_PULT_CONFIG_DIR", str(tmp_path / "cfg"))
+    monkeypatch.setattr(transcripts, "CLAUDE_PROJECTS", tmp_path / "projects")
+    old, new = "0cf4a7d2-3b1e-4f5a-9c86-2d7e8f901a2b", "1df5b8e3-4c2f-4a6b-8d97-3e8f9a012b3c"
+    journal = transcripts.project_dir("/p/a") / f"{old}.jsonl"
+    journal.parent.mkdir(parents=True)
+    said = {"type": "user", "uuid": new, "timestamp": "2026-12-17T10:00:00Z", "message": {
+        "role": "user", "content": "Заплати поставщику" if arrived else "другое"}}
+    journal.write_text(json.dumps(said, ensure_ascii=False) + "\n", encoding="utf-8")
+    p = webapp.Panel(Config(token="1:T", owners=[1]))
+    monkeypatch.setattr(p.tmux, "window", lambda wid: None)
+    monkeypatch.setattr(p.tmux, "windows", lambda: [{"id": "@8", "path": "/p/a", "sid": new}])
+    monkeypatch.setattr(outbox, "CHECK", (0.0,))
+    threads = []
+    monkeypatch.setattr("threading.Thread.start", lambda self: threads.append(self))
+    outbox.accept(tmp_path, "m-s", "Заплати поставщику", wid="@7")
+    p.confirm_delivery({"id": "@7", "path": "/p/a", "sid": old}, "m-s", "Заплати поставщику", 0)
+    threads[0].run()
+    assert outbox.get(tmp_path, "m-s")["status"] == status
 
 
 def test_lost_enter_in_agent_box_is_pressed_once(monkeypatch, tmp_path):
