@@ -131,9 +131,20 @@ def test_provider_retry_is_visible():
     lines = ["❯ вопрос", "✻ 503 busy · retrying in 5s · attempt 4/10", "", "❯ ", "  esc to interrupt"]
     assert a.retrying(lines) == (4, 10) and a.retrying(["✻ Pondering… (5s · esc to interrupt)"]) is None
     assert a.retrying(["  ⎿ API Error (529) · Retrying in 12 seconds… (attempt 2/10)"]) == (2, 10)
-    st = a.combine(a.parse([prompt("x")]), None, {"busy": True, "retry": (4, 10)}, T0 + 400)
+    st = a.combine(a.parse([prompt("x")]), None, {"busy": True, "retry": (4, 10)}, T0 + 200)
     assert st["phase"] == "retrying" and st["text"] == "Модель временно недоступна. Повтор 4 из 10"
     assert st["action"] == "switch" and st["args"] == {"n": 4, "m": 10} and st["state"] == "RETRYING"
+
+
+def test_endless_retry_is_called_a_failure():
+    """Рецензия 17.12: «Повтор 9 из 10» мог висеть сколько угодно. Дольше 5 минут — отказ и «Сменить модель»."""
+    scr = {"busy": True, "retry": (9, 10)}
+    st = a.combine(a.parse([prompt("x")]), None, scr, T0 + 400)
+    assert (st["phase"], st["error"], st["action"], st["state"]) == ("failed", "nostart", "switch", "TIMED_OUT")
+    mid = a.parse([prompt("x"), use("Bash", {"command": "make"})])       # отказ посреди работы
+    st = a.combine(mid, None, scr, T0 + 400)
+    assert (st["phase"], st["error"], st["state"]) == ("failed", "overloaded", "FAILED")
+    assert st["text"] == "Модель временно недоступна"
 
 
 def test_ask_user_question_is_waiting():

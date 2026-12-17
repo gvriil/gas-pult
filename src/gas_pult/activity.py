@@ -504,7 +504,11 @@ def _combine(journal: dict, rec: dict | None, screen: dict | None, now: float, s
         res["action"] = "answer"
     if scr.get("retry") and res["phase"] in ("started", "thinking", "working", "delivered", "queued"):
         n, m = scr["retry"]
-        res |= phrase("retrying", "status.retrying", "switch", {"n": n, "m": m})
+        if now - (journal.get("last") or res.get("since") or now) <= NO_START:
+            res |= phrase("retrying", "status.retrying", "switch", {"n": n, "m": m})
+        else:                                      # повторяет дольше 5 минут — это уже отказ, а не «подождите»
+            err = "nostart" if res["phase"] in ("started", "delivered") else "overloaded"
+            res |= phrase("failed", f"fail.{err}", "switch", error=err)
     # журнал говорит «ход идёт», а на экране давно нет «esc to interrupt» — ход прерван (Esc, сбой поставщика)
     if (not rec and screen is not None and res["phase"] in ("working", "thinking", "started") and not scr.get("busy")
             and now - (journal.get("last") or 0) > STALE):
