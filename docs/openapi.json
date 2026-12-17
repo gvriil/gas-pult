@@ -10163,6 +10163,7 @@
           "cost": {},
           "fallback": {},
           "space": {},
+          "moving": {},
           "space_projects": {}
          }
         }
@@ -11928,6 +11929,7 @@
          "type": "object",
          "properties": {
           "sessions": {},
+          "moving": {},
           "host": {},
           "build": {},
           "now": {},
@@ -15641,6 +15643,7 @@
           "cost": {},
           "fallback": {},
           "space": {},
+          "moving": {},
           "space_projects": {}
          }
         }
@@ -15737,6 +15740,7 @@
          "type": "object",
          "properties": {
           "sessions": {},
+          "moving": {},
           "host": {},
           "build": {},
           "now": {},
