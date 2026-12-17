@@ -114,6 +114,30 @@ def test_delivery_is_counted(chat):
     assert chatstats.stats(home / "data")["sent"] == {"accepted": 1}
 
 
+def test_one_chat_tells_who_asked_and_what_it_cost(home):                          # noqa: F811
+    """Разбор сбоя (§12 задания): кто прислал, чей вход, действия, токены, цена. Слов разговора в выводе нет."""
+    sid, one, two = u(), bot("вот", "claude-haiku-5-5", mid="msg_1"), bot("вот", KIMI, mid="msg_AbCd1234")
+    for row in (one, two):
+        row["message"]["usage"] = {"input_tokens": 1000, "output_tokens": 100, "cache_read_input_tokens": 9000}
+    journal(sid, owned(NEW), when(user("где накладная?"), 0), when(call("t1", command="ls"), 1),
+            when(result("t1", "a"), 2), when(one, 3), when(user("а счёт?"), 50), when(two, 52))
+    data = home / "data"
+    Talks(data).open({}, win(sid))
+    outbox.accept(data, "m1", "где накладная?", chat_id=sid, uid=7, src="panel")
+    outbox.accept(data, "m2", "где накладная?", chat_id="другой-чат", uid=8)
+    (data / "openrouter-costs.json").write_text(json.dumps({"gen-1797476410-AbCd1234": 0.5, "gen-1797476411-x": None}))
+    text = chatstats.show(data, sid)
+    first, second = text.splitlines()[-2:]
+    assert "от 7 (panel)" in first and "действий 1 (Bash 1)" in first and "токенов 10k → 100" in first
+    assert "≈ $0.00" in first and "от —" in second and "≈ $0.500" in second      # счёт, а не оценка
+    assert "аккаунт Claude " in text and NEW not in text                           # отметка, а не сам аккаунт
+    assert "накладная" not in text and "счёт" not in text
+    got = chatstats.stats(data, days=1)["providers"]
+    assert got["openrouter"]["usd"] == 0.5 and "≈ $0.50 по ценам API" in chatstats.report(chatstats.stats(data, days=1))
+    (data / "openrouter-costs.json").write_text("не json")
+    assert chatstats.bills(data) == {}
+
+
 def test_other_agent_answers_for_itself(home, monkeypatch):                        # noqa: F811
     """Claude → Codex → GLM (настоящий прогон 17.12): ответ Codex на просьбу пульта не приписан прежнему ходу, время
     «до минуты, UTC» не сдвигает смену, «ответила» — та модель, которую выбрали."""

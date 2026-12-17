@@ -20,14 +20,19 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from gas_pult import humanize, models, sqlstore, transcripts, usage
-from gas_pult.conversation import CLAUDE, Store
+from gas_pult.conversation import CLAUDE, Store, owner_mark
 
 ENDS = {"done": "ответ получен", "failed": "отказ поставщика", "stopped": "остановил человек",
         "switched": "прерван сменой модели", "cut": "оборван на действии", "silent": "агент не ответил",
         "running": "идёт сейчас"}
 NO_ANSWER = ("failed", "cut", "silent")
 RUNNING = 1800.0                        # с: последний ход чата моложе — возможно, ещё идёт
+LOGIN = {owner_mark(k): "по ключу" for k in ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY")}   # иначе отметка аккаунта
 PROVIDER = {"anthropic": "claude"}      # поставщик по id модели (usage.py) → профиль пульта
+WHY = {"provider": "другой поставщик", "agent": "другой агент", "account": "другой аккаунт Claude",
+       "lost": "журнала поставщика нет"}
+API = {"in": "input_tokens", "out": "output_tokens", "cr": "cache_read_input_tokens",
+       "cw": "cache_creation_input_tokens"}
 
 
 @dataclass
@@ -45,6 +50,8 @@ class Turn:
     calls: list[tuple] = field(default_factory=list)
     agent: str = CLAUDE                 # чья программа вела сессию (harness)
     service: bool = False               # просьба пульта, а не человека
+    use: Counter = field(default_factory=Counter)        # токены: in, out, cr, cw
+    usd: float | None = None            # цена: счёт OpenRouter или оценка по тарифу; ни того, ни другого — None
 
     @property
     def who(self) -> str:
@@ -62,8 +69,24 @@ def _when(ts: str) -> float:
     return (t if t.tzinfo else t.replace(tzinfo=UTC)).timestamp()
 
 
-def turns(con: sqlite3.Connection, conv: str) -> list[Turn]:
-    """Ходы чата по всем его сессиям. Текст читаем только у отказов — чтобы назвать причину."""
+def bills(data: Path) -> dict[str, float]:
+    """Счета OpenRouter — их собирает «Расход» панели. Конец номера генерации — тот же, что у номера ответа."""
+    try:
+        d = json.loads((Path(data) / "openrouter-costs.json").read_text())
+        return {g.rsplit("-", 1)[-1]: v for g, v in d.items() if v is not None}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def price(model: str, u: dict) -> float | None:
+    """Оценка цены одного ответа по тарифу поставщика; без субагентов и наценки за часовой кэш."""
+    prov = usage.provider_of(model)
+    return usage.cost(model, {API[k]: v for k, v in u.items()}) if prov == "anthropic" else \
+        models.estimate(prov, model, u)
+
+
+def turns(con: sqlite3.Connection, conv: str, paid: dict[str, float] | None = None) -> list[Turn]:
+    """Ходы чата по всем его сессиям. Текст читаем только у отказов — чтобы назвать причину. ``paid`` — ``bills``."""
     out, seen = [], set()
     for ses, agent, i, role, state, ts, model, meta, text in con.execute(
             """SELECT e.session, s.harness, m.id, m.role, m.state, m.ts, m.model, m.meta,
@@ -97,6 +120,10 @@ def turns(con: sqlite3.Connection, conv: str) -> list[Turn]:
                 cur.end = "done"
             if model and not model.startswith("<"):
                 cur.model = model
+            if u := meta.get("usage"):
+                cur.use.update(u)
+                usd = (paid or {}).get(str(meta.get("mid") or "").removeprefix("msg_"), price(model, u))
+                cur.usd = cur.usd if usd is None else (cur.usd or 0) + usd
     if out and out[-1].end in ("silent", "cut") and time.time() - out[-1].last < RUNNING:
         out[-1].end = "running"
     return out
@@ -126,7 +153,8 @@ def switches(con: sqlite3.Connection, conv: str, since: float, done: list[Turn])
         t = next((t for t in done if (t.ses == ses if ses else t.at >= at)), None)
         before = [x for t2 in done if t2.ses == sid.get(old, (0, 0))[0] for x in t2.open]
         out.append({"at": at, "old": old, "new": new, "why": why, "profile": profile, "model": model, "who": who,
-                    "messages": rep.get("messages"), "tokens": rep.get("tokens"), "context_error": rep.get("error"),
+                    "messages": rep.get("messages"), "tokens": rep.get("tokens"), "budget": rep.get("budget"),
+                    "context_error": rep.get("error"),
                     "end": t.end if t else "", "error": t.error if t else "", "first": t.first if t else None,
                     "answered_by": t.model if t else "",
                     "mismatch": bool(t and t.model and not same_model(profile, model, t.model)),
@@ -141,16 +169,17 @@ def _mid(xs: list[float], part: float = 0.5) -> float | None:
 def stats(data: Path, days: float = 14, now: float | None = None) -> dict:
     """Показатели всех чатов за ``days`` дней."""
     con, since = Store(data).db(), (time.time() if now is None else now) - days * 86400
-    ends, errors, by, first = Counter(), Counter(), defaultdict(Counter), defaultdict(list)
+    ends, errors, by, first, usd = Counter(), Counter(), defaultdict(Counter), defaultdict(list), Counter()
     moves: list[dict] = []
-    convs = [c for (c,) in con.execute("SELECT id FROM conversation")]
+    convs, paid = [c for (c,) in con.execute("SELECT id FROM conversation")], bills(data)
     for conv in convs:
-        all_turns = turns(con, conv)
+        all_turns = turns(con, conv, paid)
         for t in all_turns:
             if t.at < since or t.service:
                 continue
             ends[t.end] += 1
             by[t.who][t.end] += 1
+            usd[t.who] += t.usd or 0
             if t.error:
                 errors[t.error] += 1
             if t.first is not None and t.end != "failed" and t.agent == CLAUDE:      # у остальных время — до минуты
@@ -167,7 +196,8 @@ def stats(data: Path, days: float = 14, now: float | None = None) -> dict:
         "days": days, "chats": len(convs), "turns": sum(ends.values()), "ends": dict(ends), "errors": dict(errors),
         "no_answer": round(sum(ends[x] for x in NO_ANSWER) / n, 4) if n else None,
         "providers": {p: {"turns": sum(c.values()), "done": c["done"], "no_answer": sum(c[x] for x in NO_ANSWER),
-                          "first_p50": _mid(first[p]), "first_p90": _mid(first[p], 0.9)}
+                          "first_p50": _mid(first[p]), "first_p90": _mid(first[p], 0.9),
+                          "usd": round(usd[p], 2) or None}
                       for p, c in sorted(by.items(), key=lambda x: -sum(x[1].values()))},
         "switches": {"all": len(moves), "tried": len(tried), "ok": sum(m["end"] in ("done", "stopped") for m in tried),
                      "with_context": sum(bool(m["messages"]) for m in moves),
@@ -193,8 +223,9 @@ def report(r: dict) -> str:
         out.append("Отказы: " + "; ".join(f"{names[k]} — {v}" for k, v in sorted(r["errors"].items(),
                                                                                   key=lambda x: -x[1])))
     out.append("Кто отвечал (до первого слова: обычно / у медленных):")
-    out += [f"  {p}: ходов {x['turns']}, без ответа {x['no_answer']}, {x['first_p50'] or '—'} с / "
-            f"{x['first_p90'] or '—'} с" for p, x in r["providers"].items()]
+    out += [f"  {p if p != '—' else 'не успел никто'}: ходов {x['turns']}, без ответа {x['no_answer']}, "
+            f"{x['first_p50'] or '—'} с / {x['first_p90'] or '—'} с"
+            + (f", ≈ {usage.money(x['usd'])} по ценам API" if x["usd"] else "") for p, x in r["providers"].items()]
     out.append(f"Смены модели, аккаунта, агента: {s['all']}; новая модель ответила — {_share(s['ok'], s['tried'])}; "
                f"с историей чата — {s['with_context']}; ответила не та модель — {s['mismatch']}; "
                f"повторено действий с неизвестным итогом — {s['repeated']}")
@@ -203,27 +234,54 @@ def report(r: dict) -> str:
     return "\n".join(out)
 
 
+def login(s: dict) -> str:
+    """Каким входом вели сессию: отметка аккаунта Claude (не сам id), ключ поставщика или свой вход другого агента."""
+    own = s["owner"]
+    return LOGIN.get(own, f"аккаунт Claude {own}") if own else "вход агента" if s["harness"] != CLAUDE else "вход —"
+
+
+def sender(data: Path, con: sqlite3.Connection, conv: str, t: Turn) -> str:
+    """Кто прислал сообщение хода — по журналу отправки: тот же чат, те же слова. Писали в терминале или запись уже
+    стёрта — неизвестно."""
+    text = con.execute("SELECT text FROM message WHERE id = ?", (t.msg,)).fetchone()[0]
+    try:
+        hit = sqlstore.connect(data).execute(
+            """SELECT uid, src FROM outbox_messages WHERE chat_id = ? AND substr(trim(text), 1, 40) = ?
+               ORDER BY abs(created_at - ?) LIMIT 1""", (conv, text.strip()[:40], t.at)).fetchone()
+    except (OSError, sqlite3.Error):
+        hit = None
+    return f"{hit[0] or 'владелец'}" + (f" ({hit[1]})" if hit[1] else "") if hit else "—"
+
+
 def show(data: Path, conv: str, last: int = 10) -> str:
-    """Один чат: сессии, смены, последние ходы — номера, по которым событие находится в журналах."""
+    """Один чат для разбора сбоя: кто спросил, какой вход и адаптер, какой контекст получила новая модель, кто ответил,
+    действия, время, токены, цена и причина отказа. Слов разговора нет; номера «№» находят запись в истории."""
     st = Store(data)
     con = st.db()
     title, project = con.execute("SELECT title, project FROM conversation WHERE id = ?", (conv,)).fetchone() or ("", "")
-    done, day = turns(con, conv), lambda t: time.strftime("%d.%m %H:%M:%S", time.localtime(t)) if t else "—"
+    done = turns(con, conv, bills(data))
+    day = lambda t: time.strftime("%d.%m %H:%M:%S", time.localtime(t)) if t else "—"                   # noqa: E731
     out = [f"Чат {conv}" + (f" · {title}" if title else "") + (f" · проект {project}" if project else ""), "Сессии:"]
     for s in st.sessions(conv):
         n = con.execute("SELECT count(*) FROM entry WHERE session = ?", (s["id"],)).fetchone()[0]
         lost = con.execute("SELECT lost FROM session WHERE id = ?", (s["id"],)).fetchone()[0]
-        out.append(f"  {s['harness']} {s['sid']} · записей {n}" + (" · журнала поставщика нет" if lost else ""))
+        out.append(f"  {s['harness']} {s['sid']} · {login(s)} · записей {n}"
+                   + (" · журнала поставщика нет" if lost else ""))
     if moves := switches(con, conv, 0, done):
         out.append("Смены:")
     for m in moves:
-        out.append(f"  {day(m['at'])} → {m['profile']} {m['model']} · причина {m['why']} · выбрал {m['who'] or '—'} · "
-                   f"передано сообщений {m['messages'] or 0} · ответила {m['answered_by'] or '—'}"
+        sent = f"передано сообщений {m['messages'] or 0}" + (
+            f", {m['tokens']} токенов из {m['budget']}" if m["tokens"] and m["budget"] else "")
+        out.append(f"  {day(m['at'])} → {m['profile']} {m['model']} · {WHY.get(m['why'], m['why'])} · выбрал "
+                   f"{m['who'] or '—'} · {sent} · ответила {m['answered_by'] or '—'}"
                    + (" · НЕ ТА МОДЕЛЬ" if m["mismatch"] else ""))
     out.append("Последние ходы:")
     for t in [x for x in done if not x.service][-last:]:
         took = f"{t.last - t.at:.0f} с" if t.last > t.at else "—"
-        out.append(f"  №{t.msg} · {day(t.at)} · {ENDS[t.end]}" + (f" ({t.error})" if t.error else "")
-                   + f" · {t.model or '—'} · {took} · действий {t.tools}"
-                   + (f", без итога {len(t.open)}" if t.open else ""))
+        did = ", ".join(f"{k} {v}" for k, v in Counter(str(n) for n, _ in t.calls + t.open).most_common())
+        out.append(f"  №{t.msg} · {day(t.at)} · от {sender(data, con, conv, t)} · {ENDS[t.end]}"
+                   + (f" ({t.error})" if t.error else "") + f" · {t.model or '—'} · {took} · действий {t.tools}"
+                   + (f" ({did})" if did else "") + (f", без итога {len(t.open)}" if t.open else "")
+                   + (f" · токенов {usage.short(t.use['in'] + t.use['cr'] + t.use['cw'])} → {usage.short(t.use['out'])}"
+                      if t.use else "") + (f" · ≈ ${t.usd:.3f}" if t.usd else ""))
     return "\n".join(out)
