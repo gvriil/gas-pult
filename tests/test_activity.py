@@ -238,8 +238,8 @@ def test_long_turn_is_followed_without_rereading(tmp_path, monkeypatch):
     f = d / "s1.jsonl"
     f.write_text(jsonl(prompt("старый", 0), say("ответ", 1, "end_turn"), prompt("собери всё", 5), blob(400),
                        use("Bash", {"command": "make"})), encoding="utf-8")
-    seen, real = [], a.last_prompt
-    monkeypatch.setattr(a, "last_prompt", lambda f, x, y: seen.append(y - x) or real(f, x, y))
+    seen, real = [], a.turn_start
+    monkeypatch.setattr(a, "turn_start", lambda f, x, y, known: seen.append(y - x) or real(f, x, y, known))
     j = a.Journal()
     st = j.status("/w/long")
     assert st["turn"] == pytest.approx(T0 + 5, abs=0.01) and st["phase"] == "working"
@@ -251,6 +251,56 @@ def test_long_turn_is_followed_without_rereading(tmp_path, monkeypatch):
         fh.write(jsonl(say("Готово", 8, "end_turn"), prompt("следующий вопрос", 20), blob(400)))
     st = j.status("/w/long")
     assert st["turn"] == pytest.approx(T0 + 20, abs=0.01) and st["phase"] == "started"
+
+
+def test_unfinished_action_far_from_the_end_is_not_lost(tmp_path, monkeypatch):
+    """Письмо отправляли, рядом другой инструмент вернул мегабайт, и процесс убили. Вызов письма — дальше хвоста
+    журнала: пульт говорил «ответ прервался — продолжить», а надо «итог действия неизвестен — проверьте»."""
+    monkeypatch.setattr(transcripts, "CLAUDE_PROJECTS", tmp_path / "projects")
+    d = transcripts.project_dir("/w/far")
+    d.mkdir(parents=True)
+    f = d / "s1.jsonl"
+    mail = use("mcp__mail__send", {"to": "a@example.com"}, "t-mail", 6)
+    read = use("Read", {"file_path": "/w/скан.png"}, "t-read", 6)
+    f.write_text(jsonl(prompt("старый", 0), use("Bash", {"command": "ls"}, "t-old", 1), say("ответ", 2, "end_turn"),
+                       prompt("отправь письмо", 5), mail, read, blob(400), result("t-read", 7)), encoding="utf-8")
+    j, dead = a.Journal(), {"busy": False}
+    st = j.status("/w/far")
+    assert (st["phase"], st["tool"]) == ("working", "mcp__mail__send")
+    assert a.combine(st, None, dead, T0 + 3600)["state"] == "RECONCILIATION_REQUIRED"
+    with open(f, "a", encoding="utf-8") as fh:                             # итог пришёл — действие закрыто
+        fh.write(jsonl(result("t-mail", 8), blob(400)))
+    assert j.status("/w/far")["phase"] == "thinking"
+
+
+def test_second_message_is_not_taken_by_the_first(tmp_path):
+    """Два сообщения подряд: первое начало ход, второе через секунду осталось в поле ввода. Раньше второе считалось
+    принятым — «Не отправлено» исчезало, и поручение терялось."""
+    clock = Clock()
+    s = a.Sends(clock=clock)
+    clock.t = T0 + 1.3
+    s.sent("@1", "второе поручение")
+    s.delivered("@1")
+    s.unsent("@1")
+    j = a.parse([prompt("первое", 0.6), say("делаю", 2)])
+    assert a.combine(j, s.get("@1"), {"busy": True}, T0 + 12, sends=s, wid="@1")["phase"] == "unsent"
+    assert s.get("@1")
+    coarse = {**j, "turn": T0 + 1.0}                                        # у части агентов время — до секунды
+    a.combine(coarse, s.get("@1"), {"busy": True}, T0 + 12, sends=s, wid="@1")
+    assert s.get("@1") is None
+
+
+def test_old_poll_does_not_drop_the_next_message():
+    """Пока опрос читал журнал по первому сообщению, человек отправил второе: снимаем только первое."""
+    clock = Clock()
+    s = a.Sends(clock=clock)
+    clock.t = T0 + 1
+    s.sent("@1", "первое")
+    seen = s.get("@1")
+    clock.t = T0 + 3
+    s.sent("@1", "второе")
+    a.combine(a.parse([prompt("первое", 2)]), seen, {"busy": True}, T0 + 3, sends=s, wid="@1")
+    assert s.get("@1")["hash"] == a.fingerprint("второе")
 
 
 def test_journal_subagent(tmp_path, monkeypatch):

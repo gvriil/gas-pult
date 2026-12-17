@@ -30,6 +30,7 @@ import re
 import threading
 import time
 import urllib.parse
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
@@ -295,23 +296,52 @@ def read_tail(f: Path, tail: int = TAIL) -> tuple[list[dict], int]:
     return out, start
 
 
-def last_prompt(f: Path, a: int, b: int) -> dict | None:
-    """Последний вопрос человека в байтах журнала [a, b) — границы по строкам. JSON разбираем только у похожих строк."""
+USER, SAID, CALL, RESULT = (re.compile(x) for x in (
+    rb'"type": ?"user"', rb'"type": ?"(?:user|assistant)"', rb'"type": ?"tool_use"', rb'"tool_use_id": ?"([^"]+)"'))
+
+
+def _entry(line: bytes) -> dict:
+    try:
+        e = json.loads(line)
+    except ValueError:                               # обрывок первой строки
+        return {}
+    return e if isinstance(e, dict) and not e.get("isSidechain") else {}
+
+
+@dataclass(frozen=True)
+class Start:
+    """Начало хода, которое не попало в хвост журнала."""
+    prompt: dict | None = None                       # последний вопрос человека
+    calls: dict = field(default_factory=dict)        # вызовы инструментов после него, ещё без итога: {id: запись}
+    sign: dict | None = None                         # последнее, что было после вопроса: ход не «только начался»
+
+    def entries(self) -> list[dict]:
+        calls = {id(e): e for e in self.calls.values()}                  # одна запись — несколько вызовов
+        return [e for e in (self.prompt, *calls.values(), self.sign if id(self.sign) not in calls else None) if e]
+
+
+def turn_start(f: Path, a: int, b: int, known: Start) -> Start:
+    """Начало хода в байтах журнала [a, b), границы по строкам; ``known`` — то же из байтов до ``a``. Итог бывает дальше
+    от вызова, чем хвост журнала (139 из 38 094 вызовов за две недели, до 7,6 МБ): без вызова оборванное действие
+    выглядело обычным обрывом, и пульт предлагал продолжить, а не проверить итог (рецензия 17.12). JSON разбираем только
+    у похожих строк."""
     with open(f, "rb") as fh:
         fh.seek(a)
-        data = fh.read(max(0, b - a))
-    for line in reversed(data.splitlines()):
-        if b'"type":"user"' not in line[:600] and b'"type": "user"' not in line[:600]:
-            continue
-        if b'"tool_result"' in line[:2000]:
-            continue
-        try:
-            e = json.loads(line)
-        except ValueError:                           # обрывок первой строки
-            continue
-        if isinstance(e, dict) and not e.get("isSidechain") and transcripts.is_real_prompt(e):
-            return e
-    return None
+        lines = fh.read(max(0, b - a)).splitlines()
+    prompt, calls, sign, at = known.prompt, dict(known.calls), known.sign, 0
+    for n in range(len(lines) - 1, -1, -1):
+        if USER.search(lines[n][:600]) and b'"tool_result"' not in lines[n][:2000] \
+                and (e := _entry(lines[n])) and transcripts.is_real_prompt(e):
+            prompt, calls, sign, at = e, {}, None, n + 1
+            break
+    for line in lines[at:]:
+        if b'"tool_result"' in line:
+            for i in RESULT.findall(line):
+                calls.pop(i.decode(), None)
+        elif CALL.search(line) and (e := _entry(line)).get("type") == "assistant":
+            calls |= {str(x.get("id")): e for x in _blocks(e) if x.get("type") == "tool_use"}
+    sign = next((e for line in reversed(lines[at:]) if SAID.search(line[:600]) and (e := _entry(line))), sign)
+    return Start(prompt, calls, sign)
 
 
 class Journal:
@@ -319,27 +349,27 @@ class Journal:
 
     def __init__(self):
         self.cache: dict[str, tuple[tuple, dict]] = {}
-        self.asked: dict[str, tuple[int, int, dict | None]] = {}      # файл → (inode, до байта, последний вопрос там)
+        self.asked: dict[str, tuple[int, int, Start]] = {}               # файл → (inode, до байта, начало хода там)
         self.lock = threading.Lock()
 
     def entries(self, f: Path, ino: int) -> list[dict]:
-        """Хвост журнала вместе с началом хода. Ход длиннее хвоста — вопрос человека берём отдельно: без него статус не
-        знал, что ход идёт. Claude Code 2.1.350 (16.12) пишет между вопросом и ответом 260 КБ служебных записей, и у
-        каждого нового чата пульт говорил «Не видно реакции», хотя ответ уже пришёл."""
+        """Хвост журнала вместе с началом хода. Ход длиннее хвоста — вопрос человека и незакрытые действия берём
+        отдельно: без них статус не знал, что ход идёт. Claude Code 2.1.350 (16.12) пишет между вопросом и ответом
+        260 КБ служебных записей, и у каждого нового чата пульт говорил «Не видно реакции», хотя ответ уже пришёл."""
         rows, start = read_tail(f)
         if not start or any(isinstance(e, dict) and e.get("type") == "user" and transcripts.is_real_prompt(e)
                             for e in rows):
             return rows
         with self.lock:
-            was, upto, known = self.asked.get(str(f), (0, 0, None))
+            was, upto, known = self.asked.get(str(f), (0, 0, Start()))
         if was != ino or upto > start:
-            upto, known = max(0, start - FAR), None
-        known = last_prompt(f, upto, start) or known
+            upto, known = max(0, start - FAR), Start()
+        known = turn_start(f, upto, start, known)
         with self.lock:
             if len(self.asked) > 200:
                 self.asked.clear()
             self.asked[str(f)] = (ino, start, known)
-        return [known, *rows] if known else rows
+        return [*known.entries(), *rows]
 
     def _parsed(self, f: Path, sub: dict | None = None) -> dict:
         st = f.stat()
@@ -453,9 +483,11 @@ class Sends:
                 return None
             return dict(rec) if rec else None
 
-    def taken(self, wid: str):
+    def taken(self, wid: str, sent_at: float):
+        """Сообщение в работе. Пока смотрели журнал, могли отправить следующее — его запись не трогаем."""
         with self.lock:
-            self.items.pop(wid, None)
+            if (self.items.get(wid) or {}).get("sent_at") == sent_at:
+                del self.items[wid]
 
 
 def combine(journal: dict, rec: dict | None = None, screen: dict | None = None, now: float | None = None,
@@ -474,20 +506,22 @@ def _combine(journal: dict, rec: dict | None, screen: dict | None, now: float, s
     res = {k: journal[k] for k in ("phase", "text", "tool", "since", "key", "args", "error", "action") if k in journal}
     res["queued"] = journal.get("queued", 0)
     if rec:
-        sent = rec["sent_at"]
-        # ход начался после отправки (часы журнала и пульта — одной машины; 2 с — на запись строки)
-        took = (journal.get("turn", 0) >= sent - 2 or journal.get("picked", 0) >= sent - 2
-                or (rec["hash"] and journal.get("prompt") == rec["hash"] and journal.get("turn", 0) >= sent - 60))
+        sent, turn = rec["sent_at"], journal.get("turn", 0)
+        same = bool(rec["hash"]) and journal.get("prompt") == rec["hash"]
+        # ход начался после отправки: часы журнала и пульта — одной машины. У части агентов время — до секунды. Запаса
+        # «минус 2 с» больше нет: второе сообщение подряд считалось принятым по первому, а само висело в поле ввода
+        took = (turn >= sent or journal.get("picked", 0) >= sent or (same and turn >= sent - 60)
+                or (turn == int(turn) and turn >= int(sent)))
         if took:
             if sends is not None and wid:
-                sends.taken(wid)
+                sends.taken(wid, sent)
             rec = None
         elif rec.get("unsent_at"):                 # перепроверка: наш текст висит в поле ввода (bot.Pult.recheck)
             res |= {"phase": "unsent", "text": TEXTS["unsent"], "tool": "", "since": rec["unsent_at"],
                     "action": "enter"}
         elif not rec.get("delivered_at"):
             res |= {"phase": "sent", "text": TEXTS["sent"], "tool": "", "since": sent}
-        elif journal.get("enq", 0) >= sent - 2 and journal.get("queued", 0) > 0:     # Claude Code поставил в очередь
+        elif journal.get("enq", 0) >= int(sent) and journal.get("queued", 0) > 0:     # Claude Code поставил в очередь
             res |= {"phase": "queued", "text": TEXTS["queued"], "tool": "", "since": journal["enq"]}
         elif now - rec["delivered_at"] < NO_REACTION:
             res |= {"phase": "delivered", "text": TEXTS["delivered"], "tool": "", "since": rec["delivered_at"]}
