@@ -64,20 +64,23 @@ export function mine(p) {
 }
 
 // Окно открытого чата исчезло: модель сменили — здесь, в боте или на другом устройстве. Идём за чатом в новое окно; оно
-// открывается несколько секунд. Раньше страница писала «Чат завершён» и уходила на главную, а простой режим молча
-// открывал другой чат (стенд 17.12). Ответ: id нового окна, "wait" — ещё ждём, "" — чат и правда закрыли.
+// открывается несколько секунд, и всё это время сервер говорит, что чат переезжает (MOVING). Раньше страница писала
+// «Чат завершён» и уходила на главную, а простой режим молча открывал другой чат (стенд 17.12). Ответ: id нового окна,
+// "wait" — ещё ждём, "" — чат и правда закрыли (спросили дважды: список окон мог быть чуть старше метки).
 let gone = {};
 export function follow(simple) {
   const at = simple ? SIM.w : current, k = simple ? plain.key.slice(2) : shown.w === current ? shown.key : "", now = Date.now();
   const s = k && sessions.find((x) => x.id !== at && cid(x) === k);
   if (s || !k || NAV.gone.has(at)) return s?.id || "";
   if (gone.at !== at) gone = { at, t: now };                // окно исчезло только что; id окон не повторяются
-  return now - gone.t < 10000 ? "wait" : "";
+  if (!MOVING.includes(at) && now - gone.t > 1200) return "";
+  if (!simple) { clearTimeout(gone.n); gone.n = setTimeout(refresh, 1500); }   // в покое опрос — раз в 10 с
+  return "wait";
 }
-// То же для отправленного: сообщение уходит в новое окно своего чата. Нового окна нет — false.
+// То же для отправленного: сообщение уходит в новое окно своего чата. Нового окна нет и не будет — false.
 export async function moved(p) {
   const k = p.sid || cid(sessions.find((s) => s.id === p.w));
-  for (let n = 0; n < 12; n++) {
+  for (let n = 0; n < 40 && (n < 3 || MOVING.includes(p.w)); n++) {
     await refresh();
     const s = sessions.find((x) => x.id === p.w) || (k && sessions.find((x) => cid(x) === k));
     if (s || !k) { const other = !!s && s.id !== p.w; if (other) p.w = s.id; return other; }

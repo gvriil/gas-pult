@@ -4,6 +4,7 @@
 """
 
 import contextlib
+import os
 import subprocess
 import sys
 import threading
@@ -285,6 +286,25 @@ def test_lock_is_by_chat_and_gives_up_politely(tmp_path):
         assert now["id"] == "@3"
     with p.switching({"sid": str(uuid.UUID(int=5))}) as now:
         assert now is None                                               # чат ни в каком окне не открыт
+
+
+def test_pages_are_told_that_the_chat_is_moving(tmp_path):
+    """Окно исчезло: чат закрыли или он меняет модель? Страница это больше не угадывает (раньше — ждала 10 с)."""
+    a, x = chat_window("@1", str(uuid.UUID(int=1)), focus="r1", cmd="claude"), chat_window("@9", "z" * 8)
+    p = pult_with(tmp_path, a, x)
+    assert p.moving() == []
+    with pytest.raises(RuntimeError), p.switching(a):
+        assert p.moving() == [{k: a[k] for k in ("id", "sid", "path", "focus", "harness")}]
+        p.tmux.wins = [x]                                                # прежнее окно закрыто, нового ещё нет
+        assert [w["id"] for w in p.moving()] == ["@1"]
+        raise RuntimeError("смена не удалась")
+    assert p.moving() == []
+    with p.switching({"sid": str(uuid.UUID(int=5))}):
+        assert p.moving() == []                                          # чат ни в каком окне — страницам ждать нечего
+    stale = tmp_path / "locks/moving/@3.json"                            # процесс убили посреди смены
+    stale.write_text('{"id": "@3"}')
+    os.utime(stale, (time.time() - 600,) * 2)
+    assert p.moving() == []
 
 
 def restarting(tmp_path, now, state=None):

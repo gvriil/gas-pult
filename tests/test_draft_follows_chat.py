@@ -16,7 +16,7 @@ PAGE = """
 const kept = new Map(), els = { input: { value: "" }, sInput: { value: "" } }, SIM = { w: null }, DEMO = false;
 globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v),
                             removeItem: (k) => kept.delete(k) };
-let DRAFT = null, pending = [], sessions = [], current = "", now = 1e12, refresh = async () => {};
+let DRAFT = null, pending = [], sessions = [], MOVING = [], current = "", now = 1e12, refresh = async () => {};
 const NAV = { gone: new Set() }; Date.now = () => now;
 const $ = (id) => els[id], grow = () => {}, sGrow = () => {}, cur = () => sessions.find((s) => s.id === current);
 const open_ = (id) => { draftSave(); current = id; draftLoad(); };                 // как openSession страницы
@@ -76,12 +76,19 @@ def test_open_page_follows_the_chat():
     """Модель сменили на другом устройстве: раньше страница писала «Чат завершён» и уходила на главную (стенд 17.12)."""
     assert page("""
         sessions = [A, X]; open_("@1"); els.input.value = "печатаю"; tick();
-        sessions = [X]; out.push(follow()); now += 3000; tick(); out.push(follow());      // новое окно ещё открывается
-        sessions = [B, X]; out.push(follow()); open_("@2"); out.push(els.input.value);
-        sessions = [X]; out.push(follow()); now += 9000; out.push(follow());              // и второй раз — сначала ждём
-        now += 9000; out.push(follow());                                                  // чат и правда закрыли
-        NAV.gone.add("@2"); now += 6e4; out.push(follow());                             // удалили здесь: ждать нечего
-        """) == ["wait", "wait", "@2", "печатаю", "wait", "wait", "", ""]
+        sessions = [X]; MOVING = ["@1"]; out.push(follow()); now += 4e4; tick(); out.push(follow());   // переезжает
+        sessions = [B, X]; MOVING = []; out.push(follow()); open_("@2"); out.push(els.input.value);
+        sessions = [X]; out.push(follow()); now += 1500; out.push(follow());    // метки нет: переспросили — закрыт
+        NAV.gone.add("@2"); now += 6e4; out.push(follow());                     // удалили здесь: ждать нечего
+        """) == ["wait", "wait", "@2", "печатаю", "wait", "", ""]
+
+
+def test_page_asks_again_soon_while_the_chat_moves():
+    """В покое опрос раз в 10 с: о новом окне и о закрытом чате второе устройство узнавало бы через полминуты."""
+    assert page("""
+        const asked = []; globalThis.setTimeout = (f, ms) => asked.push(ms); globalThis.clearTimeout = () => {};
+        sessions = [A, X]; open_("@1"); tick(); sessions = [X]; MOVING = ["@1"]; follow(); follow(); out.push(...asked);
+        MOVING = []; now += 1500; out.push(follow(), asked.length);""") == [1500, 1500, "", 2]
 
 
 def test_simple_mode_does_not_jump_to_another_chat():
@@ -94,12 +101,12 @@ def test_simple_mode_does_not_jump_to_another_chat():
 def test_message_sent_during_the_switch_goes_to_the_new_window():
     assert page("""
         globalThis.setTimeout = (f) => f(); let n = 0;
-        refresh = async () => { sessions = ++n < 4 ? [X] : [B, X]; };
-        const p = { id: "p1", w: "@1", sid: "c1" }; out.push(await moved(p), p.w, n);
-        const gone_ = { id: "p2", w: "@7", sid: "c7" }; out.push(await moved(gone_), gone_.w);
+        refresh = async () => { n++; MOVING = n < 9 ? ["@1"] : []; sessions = n < 9 ? [X] : [B, X]; };
+        const p = { id: "p1", w: "@1", sid: "c1" }; out.push(await moved(p), p.w, n); n = 20;
+        const gone_ = { id: "p2", w: "@7", sid: "c7" }; out.push(await moved(gone_), gone_.w, n);    // закрыт — сразу
         refresh = async () => { sessions = [A, X]; };
         const here = { id: "p3", w: "@1", sid: "c1" }; out.push(await moved(here), here.w);""") == [
-        True, "@2", 4, False, "@7", False, "@1"]
+        True, "@2", 9, False, "@7", 23, False, "@1"]
 
 
 def test_unsent_message_moves_with_the_chat():

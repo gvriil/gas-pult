@@ -1514,7 +1514,7 @@ let lastY = 0, autoUntil = 0, barsShown = true, barsDir = 0, barsRun = 0, barsHi
 let drag = null;                                    // перемотка пальцем: { id, bar, t }
 let voice = null;                                   // озвучка: { w, name, msg, full, state: "prep" | "play" | "pause", at? }
 let hint = "";                                       // подсказка Claude Code для пустого поля ввода
-let histRev = "", BUILD = null, pending = [], sessions = [], meta = null, current = null, tab = "chat", files = [], hist = [], histMore = false,
+let histRev = "", BUILD = null, pending = [], sessions = [], MOVING = [], meta = null, current = null, tab = "chat", files = [], hist = [], histMore = false,
     lastStatus = null, rec = null, view = "home", homeView = "sessions", loginId = null, mcpData = null, termAll = false,
     termWrap = false, lastOk = Date.now(), openLogs = new Set(),
     lastTouch = Date.now(), lastPoll = 0;      // зритель: последнее касание и последний опрос (pollDue)
@@ -3738,7 +3738,7 @@ async function refresh() {
     const d = boot || await api(pv ? "/api/projects" : "/api/sessions");
     if (pv) projData = d;
     await dictReady;                                   // отрисовка (чипы запаса, «+ добавить») — из словаря (T); запрос — сразу
-    sessions = d.sessions.filter((x) => !NAV.gone.has(x.id)).map(named); costInfo = d.cost || null; limitsInfo = d.limits || null;
+    sessions = d.sessions.filter((x) => !NAV.gone.has(x.id)).map(named); MOVING = d.moving || []; costInfo = d.cost || null; limitsInfo = d.limits || null;
     if (d.tasks && JSON.stringify(d.tasks) !== JSON.stringify(tasksInfo)) { tasksInfo = d.tasks; tasksTop(); if (!$("spaces").hidden) tasksCount(); if (document.querySelector(".sheet[data-tasks]")) window.tasksRefresh?.(); } agoSkew = d.now ? d.now - Date.now() / 1000 : 0;
     watchSessions(sessions); fallbackNotices(d.fallback || []);
     if (FOCUS) focusNew();                             // ссылка: агент открыл ещё чат — шторка чатов и подсказка
@@ -7557,7 +7557,7 @@ async function sLoad(first) {
   SIM.projects = (d.projects || []).filter((x) => !x.archived);
   costInfo = d.cost || costInfo;                       // запас пространства (cost.budget) — в «Агенты»
   checkBuild(d);
-  sessions = (d.sessions || []).map(named);
+  sessions = (d.sessions || []).map(named); MOVING = d.moving || [];
   SIM.list = sessions.filter((x) => x.status !== "stopped");
   if (!SIM.list.some((x) => x.id === SIM.w)) {
     const to = OB?.follow(1); if (to === "wait") return;

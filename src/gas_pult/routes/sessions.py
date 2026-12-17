@@ -53,9 +53,10 @@ def sessions_list(self, q: dict):
         return {"sessions": panel.sessions(pool, self.pinner()), "host": sp.get("title", ""),
                 "build": build,
                 "now": time.time(), "cost": panel.cost_summary(pool), "fallback": [], "space": sp}
+    moving = [w["id"] for w in panel.pult.moving()]          # раньше списка окон: чат уже переезжает, окна ещё нет
     with panel.tmux.all_spaces() if self.who()[1] in ("owner", "admin") else contextlib.nullcontext():
         ss = panel.sessions(pool, self.pinner())  # владелец: и окна пространств (группа «Пространства»)
-    return {"sessions": ss, "host": panel.cfg.host, "build": build,
+    return {"sessions": ss, "moving": moving, "host": panel.cfg.host, "build": build,
             "now": time.time(),                                   # часы сервера: «N назад» без сдвига
             "cost": panel.cost_summary(pool),
             # лимиты подписки (5 часов, неделя) и время сброса — учётка владельца, видит только он

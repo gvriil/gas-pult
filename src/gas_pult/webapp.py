@@ -2321,9 +2321,10 @@ def handler(panel: Panel):
                             panel.tmux.set_focus(str(r["id"]), rec["id"])
                 return r
             if path == "/api/sessions":
+                moving = panel.focus_moving(rec)
                 ss = panel.focus_sessions(rec)
-                return {"sessions": ss, "host": rec.get("name", ""), "build": build, "now": time.time(), "cost": None,
-                        "fallback": [], "focus": True}
+                return {"sessions": ss, "moving": moving, "host": rec.get("name", ""), "build": build,
+                        "now": time.time(), "cost": None, "fallback": [], "focus": True}
             if path == "/api/logout":                      # «Выйти» на устройстве: cookie фокуса стираем, ссылка живёт
                 gone = f"{focus.COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict"
                 return ("cookie", gone, {"ok": True})

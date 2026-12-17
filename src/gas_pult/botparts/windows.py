@@ -65,6 +65,7 @@ def free(scr: str) -> bool:
 
 
 KEYS = [("1", "1"), ("2", "2"), ("3", "3"), ("↑", "Up"), ("↓", "Down"), ("⏎", "Enter"), ("Esc", "Escape")]
+MOVE_KEYS = ("id", "sid", "path", "focus", "harness", "space")    # что хранит метка «чат переезжает» (``moving``)
 DEFAULTS = {"notify": "all", "voice_always": False}
 
 
@@ -232,7 +233,33 @@ class WindowsPart:
                     time.sleep(0.2)
             self.tmux.forget()                              # окна мог поменять другой процесс
             cur = self.tmux.window(w["id"]) if w.get("id") else None
-            yield cur or next((x for x in self.tmux.windows() if not x.get("space") and self.chat_key(x) == key), None)
+            cur = cur or next((x for x in self.tmux.windows() if not x.get("space") and self.chat_key(x) == key), None)
+            with self._moves(cur):
+                yield cur
+
+    @contextmanager
+    def _moves(self, w: dict | None):
+        """Метка «чат этого окна переезжает» — пока идёт смена. Не записалась — смене это не мешает."""
+        f = self.locks / "moving" / f"{w['id']}.json" if w else None
+        if f:
+            with suppress(OSError):
+                write_private(f, json.dumps({k: w[k] for k in MOVE_KEYS if w.get(k)}, ensure_ascii=False))
+        try:
+            yield
+        finally:
+            if f:
+                f.unlink(missing_ok=True)
+
+    def moving(self) -> list[dict]:
+        """Окна, чей чат прямо сейчас переходит в новое окно. Страницам: окно исчезло не потому, что чат закрыли.
+        Раньше страница гадала — ждала 10 с: длинную смену считала закрытием, а о закрытом чате узнавала через
+        полминуты (17.12). Процесс убили посреди смены — метке старше ``CHAT_WAIT`` × 2 не верим."""
+        out = []
+        for f in (self.locks / "moving").glob("*.json"):
+            with suppress(OSError, ValueError):
+                if time.time() - f.stat().st_mtime < self.CHAT_WAIT * 2:
+                    out.append(json.loads(f.read_text(encoding="utf-8")))
+        return out
 
     def chat_key(self, w: dict) -> str:
         """Номер чата окна — один при любой модели (``projects.chat_id_of``); разговора ещё нет — id окна. ``prev`` —
