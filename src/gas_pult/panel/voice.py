@@ -15,7 +15,7 @@ import time
 import uuid
 from pathlib import Path
 
-from gas_pult import asr, harness, providers, speech, transcripts, voice
+from gas_pult import asr, datapolicy, harness, providers, speech, transcripts, voice
 from gas_pult.config import write_private
 from gas_pult.voice import catalog
 
@@ -158,7 +158,9 @@ class VoicePart:
             self.el_pause_until = time.time() + EL_PAUSE
 
     def el_ok(self) -> bool:
-        """ElevenLabs не отказывал последние ``EL_PAUSE`` с (см. ``voice_fallback``)."""
+        """ElevenLabs не закрыт политикой данных и не отказывал последние ``EL_PAUSE`` с (см. ``voice_fallback``)."""
+        if datapolicy.blocked("elevenlabs"):          # запрет — голос и текст остаются на сервере
+            return False
         return time.time() >= getattr(self, "el_pause_until", 0.0)
 
     def fallback_note(self) -> str:
