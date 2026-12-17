@@ -209,11 +209,11 @@ from gas_pult.mcp import CONNECTORS, CONNECTORS_URL, PRESETS, Mcp  # noqa: F401 
 from gas_pult.messengers import panel as messengers_panel  # noqa: F401 — маршруты в routes/messengers.py
 from gas_pult.openrouter import CALLBACK, OpenRouter
 from gas_pult.panel.clients import ClientsPart
+from gas_pult.panel.closed import ClosedPart
 from gas_pult.panel.focus import FocusPart
 from gas_pult.panel.people import PeoplePart
 from gas_pult.panel.projects import (  # noqa: F401 — «Проекты» переехали в panel/projects.py; старые имена webapp.* живы
     EFFORTS,
-    NeedForce,
     ProjectsPart,
     effort_flag,
 )
@@ -242,6 +242,7 @@ from gas_pult.panel.voice import (  # noqa: F401 — голос переехал
 )
 from gas_pult.panel.work import WorkPart, utc_now  # noqa: F401 — задачи, команды, модули — в panel/work.py
 from gas_pult.people import STAFF_ROLES, TITLES, People, allowed, has_telegram, is_guest  # noqa: F401 — webapp.* живы
+from gas_pult.session_ops import NeedForce
 from gas_pult.telegram import Api, TelegramError
 from gas_pult.tmux import Tmux
 from gas_pult.uploads import MAX_BODY, upload_log  # noqa: F401 — загрузка файлов — в uploads.py; webapp.* живы
@@ -337,7 +338,7 @@ def sweep_temp(data: Path, now: float, age: float) -> list[Path]:
     return gone
 
 
-class Panel(ProjectsPart, SessionsPart, TalksPart, WorkPart, ClientsPart, VoicePart, SpacesPart, PeoplePart,
+class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, ClientsPart, VoicePart, SpacesPart, PeoplePart,
             FocusPart):
     """Действия панели поверх того же tmux и state.json, что у бота (окна, активное, голос)."""
 

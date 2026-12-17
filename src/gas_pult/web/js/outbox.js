@@ -70,10 +70,9 @@ let gone = {};
 export function follow(simple) {
   const at = simple ? SIM.w : current, k = simple ? plain.key.slice(2) : shown.w === current ? shown.key : "", now = Date.now();
   const s = k && sessions.find((x) => x.id !== at && cid(x) === k);
-  if (s || !k || NAV.gone.has(at)) { gone = {}; return s?.id || ""; }
-  if (gone.k !== k || now - gone.last > 8000) gone = { k, t: now };
-  gone.last = now;
-  return now - gone.t < 15000 ? "wait" : "";
+  if (s || !k || NAV.gone.has(at)) return s?.id || "";
+  if (gone.at !== at) gone = { at, t: now };                // окно исчезло только что; id окон не повторяются
+  return now - gone.t < 10000 ? "wait" : "";
 }
 // То же для отправленного: сообщение уходит в новое окно своего чата. Нового окна нет — false.
 export async function moved(p) {

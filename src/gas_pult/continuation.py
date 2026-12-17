@@ -55,6 +55,7 @@ WHY = {"account": "сменился аккаунт Claude", "provider": "сме�
        "lost": "журнала прежней сессии больше нет"}
 
 
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
 NOTHING = "Прежняя часть этого чата недоступна. Если она нужна — так и скажи человеку.\n"
 WARN = "Прежнюю часть чата новая модель не получила. В ленте она на месте — повторите главное одним сообщением."
 BROKEN = (OSError, ValueError, LookupError, sqlite3.Error)
@@ -129,6 +130,24 @@ class Continuation:
         off = chatmcp.get(self.data / "chat-mcp.json", sid)
         return f"В чате выключено: {', '.join(off)}. У {agent} свои подключения — проверьте их." if off else ""
 
+    def lead(self, sid: str, profile: str, model: str = "", effort: str | None = None):
+        """Записать, кто теперь ведёт чат (``projects.Store.set_lead``). Не записалось — смене это не мешает."""
+        try:
+            projects.Store(self.data / projects.FILE, str(Path.home())).set_lead(sid, profile, model, effort)
+        except OSError as e:
+            _failed(e)
+
+    def leader(self, d: dict, sid: str, state: dict, *, mark: str = "", project: str = "", last: str = "") -> tuple[
+            str, str, str]:
+        """Кто продолжит чат, когда его окно закрыли, усыпили или подняли заново: поставщик, модель, усилие. Тот, кто
+        вёл: молча не меняем. ``mark`` — метка окна, если оно есть; ``last`` — последняя ответившая модель (для чатов,
+        где ведущий ещё не записан); остальные правила — ``fallback.resume_profile``."""
+        was = projects.lead_of(d, sid)
+        profile = fallback.resume_profile(state, sid, mark or was.get("profile") or models.provider_of(last), project)
+        if was.get("profile") == profile:
+            return profile, models.safe_model(profile, was.get("model", "")), was.get("effort", "")
+        return profile, models.known(profile, last, state), ""
+
     def decide(self, path: str, sid: str, home: Path | None, profile: str, state: dict) -> Plan:
         """Можно ли отдать поставщику ``profile`` прежнюю сессию ``sid``. Только чтение: ничего не меняет."""
         sid, profile = transcripts.valid_sid(sid), profile or CLAUDE
@@ -138,11 +157,11 @@ class Continuation:
         f = transcripts.current(path, home, sid)
         if not f:
             try:
-                known = self.talks.store.conversation_of(CLAUDE, sid)
+                known = self.talks.store.harness_of(sid)
             except sqlite3.Error as e:                   # базу не спросить, а без журнала ``--resume`` не откроется
                 _failed(e)
-                known = sid
-            return self._fresh(sid, "lost") if known else same
+                known = CLAUDE
+            return self._fresh(sid, "lost" if known == CLAUDE else "agent") if known else same
         was, last = transcripts.owner(f), transcripts.last_model(path, home=home, sid=sid)
         by_key = bool(was) and not transcripts.valid_sid(was)            # у входа по ключу вместо id — имя переменной
         if (was and by_key == (profile == CLAUDE)) or not models.fits(profile, last):
@@ -256,14 +275,15 @@ class GoOn:
 
     ``sid`` и ``tail`` — с какой сессией и каким хвостом команды запускать Claude Code; ``carry()`` — перед запуском,
     когда прежнее окно уже закрыто: собрать контекст новой сессии; ``join()`` — после удачного запуска: новая сессия —
-    тот же чат. ``chats()`` — ``projects.json``; ``moved(path, old, new, rids)`` — перенести номер, название,
-    закрепления и ссылки; ``gateway(path, sid, home, profile, rids)`` — чистая копия журнала для той же сессии у шлюза
-    не Anthropic. Панель и бот дают свои."""
+    тот же чат, и кто его ведёт — записано. ``chats()`` — ``projects.json``; ``moved(path, old, new, rids)`` —
+    перенести номер, название, закрепления и ссылки; ``gateway(path, sid, home, profile, rids)`` — чистая копия журнала
+    для той же сессии у шлюза не Anthropic. Панель и бот дают свои."""
 
     def __init__(self, carry: Continuation, w: dict, home: Path | None, profile: str, model: str, state: dict, *,
                  chats, moved, gateway):
         self._carry, self.w, self.home, self.profile = carry, w, home, profile or CLAUDE
-        self.model, self.state, self._chats, self._moved = model, state, chats, moved
+        self.model = self.asked = model
+        self.state, self._chats, self._moved = state, chats, moved
         self.rids = str(w.get("focus") or "").split()
         old, path = transcripts.valid_sid(w.get("sid")), w["path"]
         off = carry.off(old)                             # выключенное человеком в чате — при любом пути запуска
@@ -284,9 +304,10 @@ class GoOn:
         return self._carry.write(self.plan, self._chats(), self.w, self.home, profile=self.profile, model=self.model,
                                  state=self.state, interrupted=bool(interrupted), by=str(uid or ""))
 
-    def join(self):
+    def join(self, effort: str | None = None):
         if self.plan.fresh:
             self._moved(self.w["path"], self.plan.old, self.plan.sid, self.rids)
+        self._carry.lead(self.sid, self.profile, self.asked, effort)
 
 
 def standalone(data: Path, w: dict, profile: str, state: dict, *, home: Path | None = None, model: str = "",
@@ -317,11 +338,14 @@ def script_command(data: Path, claude: str, w: dict, text: str = "") -> tuple[st
     первое сообщение человека. Контекст новой сессии записан, чат с ней связан: команду надо выполнить."""
     data, sid, path = Path(data), transcripts.valid_sid(w.get("sid")), w["path"]
     st, lst = store.load(data / "state.json"), projects.Store(data / projects.FILE, str(Path.home()))
-    d = lst.read()
+    d, home = lst.read(), people.home_of(w, data)
     own = str((d["projects"].get(lst.of_path(d, path) or "") or {}).get("profile") or "")
-    profile, home = fallback.resume_profile(st, sid, str(w.get("profile") or ""), own), people.home_of(w, data)
-    go = standalone(data, w, profile, st, home=home)
+    profile, model, effort = Continuation(data).leader(d, sid, st, mark=str(w.get("profile") or ""), project=own,
+                                                       last=transcripts.last_model(path, home=home, sid=sid))
+    go = standalone(data, w, profile, st, home=home, model=model)
     cmd = models.command(claude, profile, st, home=home, path=path, model=go.model) + repos.flags(st, path)
+    cmd += f" --model {shlex.quote(model)}" if model else ""
+    cmd += f" --effort {effort}" if effort in EFFORTS and profile == CLAUDE else ""
     cmd += go.tail
     go.carry(uid="script")
     go.join()

@@ -95,6 +95,11 @@ def canonical_sid(d: dict, sid: str) -> str:
     return cur
 
 
+def lead_of(d: dict, sid: str) -> dict:
+    """Кто ведёт чат — ``{"profile", "model", "effort"}`` (``Store.set_lead``); не записано — пусто."""
+    return dict(((d.get("sessions") or {}).get(canonical_sid(d, sid)) or {}).get("lead") or {})
+
+
 def chat_id_of(d: dict, sid: str) -> str:
     """Стабильный, не зависящий от поставщика ID чата (сохраняется при переключении поставщика и копии журнала)."""
     sid = str(sid or "").strip()
@@ -312,6 +317,23 @@ class Store:
             self.write(d)
             return rec
 
+    def set_lead(self, sid: str, profile: str, model: str = "", effort: str | None = None):
+        """Кто ведёт чат: поставщик (или агент), модель и усилие, с которыми его запустили. Хранится у чата, а не у
+        окна: окно закрывают, усыпляют и пересоздают, и модель молча менялась — вели на Kimi, после сна отвечал
+        DeepSeek, после «Продолжить» — Claude (стенд 17.12). Пустая модель — «Авто»; ``effort`` None — прежнее."""
+        if not sid:
+            return
+        with jstore.locked(self.file):
+            d = self.read()
+            rec = dict(d["sessions"].get(sid) or {})
+            old, profile = rec.get("lead") or {}, profile or "claude"
+            if effort is None:
+                effort = old.get("effort", "") if old.get("profile") == profile else ""
+            new = {k: v for k, v in (("profile", profile), ("model", model), ("effort", effort)) if v}
+            if new != old:
+                d["sessions"][sid] = {**rec, "lead": new}
+                self.write(d)
+
     def supersede(self, old_sid: str, new_sid: str, pid: str = "", title: str | None = None) -> dict:
         """Чат перешёл на чистую копию журнала ``new_sid`` (переключение поставщика / дедупликация):
         - старый ``old_sid`` помечается ``replaced_by`` + ``hidden=True`` (файл на диске НЕ удаляется);
@@ -343,6 +365,8 @@ class Store:
                 new_rec["title"] = title
             elif old_rec.get("title") and not new_rec.get("title"):
                 new_rec["title"] = old_rec["title"]
+            if old_rec.get("lead") and not new_rec.get("lead"):
+                new_rec["lead"] = old_rec["lead"]
             sessions[new_sid] = new_rec
 
             old_key, new_key = f"sid:{old_sid}", f"sid:{new_sid}"

@@ -37,11 +37,13 @@ def _move(f: Path, dst: Path):
         shutil.move(str(side), str(dst / side.name))
 
 
-def put(data: Path, f: Path, title: str = "", project: str = "", also: list[Path] | None = None) -> dict:
-    """Журнал ``f`` (и папку ``<id>/`` рядом) — в корзину, с ним прежние журналы того же чата ``also``. Возвращает
-    запись корзины (без путей)."""
-    sid = transcripts.valid_sid(f.stem)
-    if not sid or not f.is_file():
+def put(data: Path, f: Path | None, title: str = "", project: str = "", also: list[Path] | None = None,
+        sid: str = "") -> dict:
+    """Журнал ``f`` (и папку ``<id>/`` рядом) — в корзину, с ним прежние журналы того же чата ``also``. ``sid`` — id
+    чата, если он не совпал с журналом: модель сменили, а журнала новой сессии ещё нет. Журналов нет вовсе (``f`` —
+    None) — в корзине запись о чате, сам разговор — в своей истории пульта. Возвращает запись корзины (без путей)."""
+    sid = transcripts.valid_sid(sid or (f.stem if f else ""))
+    if not sid or (f and not f.is_file()):
         raise LookupError("журнала чата нет — нечего переносить")
     root = base(data)
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -52,11 +54,11 @@ def put(data: Path, f: Path, title: str = "", project: str = "", also: list[Path
         n += 1
         dst = root / f"{tid}-{n}"
     dst.mkdir(mode=0o700)
-    also = [x for x in also or [] if x.is_file() and x.name != f.name]
-    rec = {"sid": sid, "src": str(f), "title": title, "project": project, "at": int(time.time()),
+    also = [x for x in also or [] if x.is_file() and f and x.name != f.name]
+    rec = {"sid": sid, "src": str(f or ""), "title": title, "project": project, "at": int(time.time()),
            **({"also": [str(x) for x in also]} if also else {})}
     (dst / "meta.json").write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
-    for x in (f, *also):
+    for x in (f, *also) if f else ():
         _move(x, dst)
     return public(dst.name, rec)
 
@@ -109,12 +111,14 @@ def restore(data: Path, tid: str) -> dict:
     rec = _meta(d) if d.is_dir() else None
     if not rec:
         raise LookupError("в корзине такого чата нет")
-    src = Path(rec["src"])
-    if src.exists():
+    src = Path(rec["src"]) if rec["src"] else None
+    if src and src.exists():
         raise ValueError("на прежнем месте уже есть журнал с тем же id — вернуть нельзя, не затерев его")
-    src.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    shutil.move(str(d / src.name), str(src))
-    for one in (src, *(Path(x) for x in rec.get("also") or [])):     # прежние журналы чата — тоже; занятое не затираем
+    if src:
+        src.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        shutil.move(str(d / src.name), str(src))
+    # прежние журналы чата — тоже; занятое не затираем
+    for one in (src, *(Path(x) for x in rec.get("also") or [])) if src else ():
         if one != src and (d / one.name).is_file() and not one.exists():
             one.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             shutil.move(str(d / one.name), str(one))

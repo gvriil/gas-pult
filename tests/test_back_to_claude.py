@@ -122,7 +122,7 @@ def carrying(panel, root, moved=None):
         panel.project_data = dict
     panel.go_on = lambda *a: SessionsPart.go_on(panel, *a)
     panel.pult.switching = contextlib.nullcontext
-    for name in ("_restart", "_revive"):
+    for name in ("_restart", "_revive", "own_choice"):
         setattr(panel, name, partial(getattr(SessionsPart, name), panel))
     return panel
 

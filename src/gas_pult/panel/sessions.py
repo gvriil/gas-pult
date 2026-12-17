@@ -164,7 +164,7 @@ class SessionsPart:
                         "harness": harness.of(w).name if harness.is_agent(w) else "",     # какой агент (добавлено)
                         "usage": pi["usage"] if pi else None,     # окно Pi: ↑↓ токены, $, контекст (добавлено)
                         # уровень усилий: выбранный в пульте (и «авто») важнее того, что Claude Code показал в строке
-                        "effort": (st.get("window_efforts") or {}).get(w["id"]) or (snap or {}).get("effort", ""),
+                        "effort": (own := self.own_choice({**w, "sid": sid}, st))[1] or (snap or {}).get("effort", ""),
                         "effort_guess": bool((snap or {}).get("effort_guess")),
                         "ctx_at": (snap or {}).get("at"),                # когда строка статуса обновлялась
                         "active": w["id"] == act, "channel": w["channel"], "profile": w.get("profile") or "claude",
@@ -188,7 +188,7 @@ class SessionsPart:
                         "schedule": self.schedule_of(w["path"]),          # расписание модуля: on/paused/off, следующий
                         **self.space_fields(w),                           # окно демо-пространства (spaces.py)
                         **self.money_of(w, lines),                        # у поставщика нет денег (balance.py)
-                        "model_own": (st.get("window_models") or {}).get(w["id"], ""),   # модель — только этого чата
+                        "model_own": own[0],                              # модель — только этого чата
                         "project": self.project_of(pd, w),                # проект окна (projects.py); "" — нет
                         "repos": repos.public(repos.of(st, w["path"])),     # подключённые репозитории (задача 43)
                         "pinned": self.pinned_of(pd, w, sid, who),             # закреплена: время закрепления, 0 — нет
@@ -471,6 +471,8 @@ class SessionsPart:
             raise ValueError("такого уровня усилий нет")
         # запомнить у чата, и «авто» тоже: перезапуск и «Продолжить» — с ним же, панель покажет выбор человека
         self.pult.edit_state(lambda st: {"window_efforts": {**(st.get("window_efforts") or {}), w["id"]: level}})
+        own = self.own_choice(w, self.pult.state())[0]
+        self.carry.lead(str(w.get("sid") or ""), w.get("profile") or "claude", own, level)
         return self.slash(w, f"/effort {level}")
 
     def keep_model(self, w: dict, name: str) -> dict:
@@ -482,7 +484,16 @@ class SessionsPart:
             if profile != "openrouter" and name not in self.cfg.models:
                 raise ValueError("такой модели нет в настройках (models)")
         self.pult.edit_state(lambda st: {"window_models": {**(st.get("window_models") or {}), w["id"]: name}})
+        self.carry.lead(str(w.get("sid") or ""), profile, name)
         return {"ok": True, "model_own": name}
+
+    def own_choice(self, w: dict, st: dict) -> tuple[str, str]:
+        """Модель и усилие, выбранные для этого чата. Главное — записанное у чата: id окон после перезагрузки сервера
+        начинаются заново, и по ним выбор терялся. Нет записи (чат открыт до неё) — по окну."""
+        lead = projects.lead_of(self.project_data(), str(w.get("sid") or ""))
+        if lead and lead.get("profile") == (w.get("profile") or w.get("mark") or "claude"):
+            return lead.get("model", ""), lead.get("effort", "")
+        return tuple((st.get(k) or {}).get(w["id"], "") for k in ("window_models", "window_efforts"))
 
     def model(self, w: dict, name: str, uid=None, effort: str | None = None, force: bool = False) -> dict:
         """Модель — только для этого чата (задача 37): окно перезапускается с ``--model`` у того же поставщика, разговор
@@ -847,7 +858,9 @@ class SessionsPart:
         wid = self.tmux.new_window(self.free_wname(base), path, cmd,
                                    mark=profile or "claude", by=str(person) if home else "", sid=sid)
         if resume:
-            go.join()
+            go.join(effort if effort_flag(effort) else "")
+        else:                                        # кто ведёт чат — записано у чата: окно закроют, выбор останется
+            self.carry.lead(sid, profile, model, effort if effort_flag(effort) else "")
         if chosen:
             self.pult.edit_state(lambda now: {"claude_pinned": fallback.pin(now, sid)})
         if not home:
@@ -991,12 +1004,13 @@ class SessionsPart:
             self.check(profile, uid)
         self.need_claude()
         home = self.pult.home_of(w)
-        own = models.safe_model(profile, (st.get("window_models") or {}).get(wid, ""))
+        own, level = self.own_choice({**w, "profile": profile}, st)
+        own = models.safe_model(profile, own)
         cmd = models.command(self.cfg.claude, profile, st, home=home, path=w["path"], model=own)  # нет ключа
         cmd += repos.flags(st, w["path"])                                    # подключённые репозитории (задача 43)
         cmd += f" --model {shlex.quote(own)}" if own else ""
         if effort_ok(profile, own):
-            cmd += effort_flag((st.get("window_efforts") or {}).get(wid))   # и усилие
+            cmd += effort_flag(level)                    # и усилие
         self.busy_sid(w.get("sid"), wid)                                     # тот же разговор уже идёт рядом
         # @gas_pult_by и @gas_pult_sid окна остаются: свой журнал — тот же разговор (--resume), иначе --continue
         go = self.go_on(w, home, profile, own)
@@ -1143,6 +1157,7 @@ class SessionsPart:
         if routes := getattr(self.pult, "routes", None):
             routes.moved(w["id"], wid)
         session_ops.keep_choice(self.pult, w["id"], wid, model_used, effort_used if effort_flag(effort_used) else "")
+        self.carry.lead(new_sid or (old_sid if keep else ""), dst_mark, model_used, effort_used)
         if dst_is_agent and hprompt:
             self._deliver_handoff(wid, hprompt)
         warn = WARN if rep.get("error") and not hfile else \
@@ -1218,12 +1233,12 @@ class SessionsPart:
         home = self.pult.home_of(w)                    # папка того, кто открыл окно, а не того, кто нажал
         st = self.pult.state()
         models.check_model(profile, model or "")
-        own, efforts = st.get("window_models") or {}, st.get("window_efforts") or {}
+        own, level = self.own_choice(w, st)
         same = profile == (w.get("profile") or w.get("mark") or "claude")
         if effort is None:                              # усилие этого чата — прежнее (у того же поставщика)
-            effort = efforts.get(w["id"], "") if same else ""
+            effort = level if same else ""
         if model is None:                               # смена поставщика: модель этого чата — его по умолчанию;
-            model = models.safe_model(profile, own.get(w["id"], "")) if same else ""
+            model = models.safe_model(profile, own) if same else ""
         # нет ключа — ошибка здесь, до закрытия окна
         cmd = models.command(self.cfg.claude, profile, st, home=home, path=path, model=model)
         cmd += repos.flags(st, path)                     # подключённые репозитории — снова в сессии (задача 43)
@@ -1256,7 +1271,9 @@ class SessionsPart:
         wid = self.tmux.new_window(wname or w["name"], path, cmd, mark=profile or "claude",
                                    by=w.get("by", "") if home else "", sid=sid)
         if go:
-            go.join()
+            go.join(effort if effort_flag(effort) else "")
+        else:
+            self.carry.lead(sid, profile, model, effort if effort_flag(effort) else "")
         if not home:                                    # окно владельца: метка прежняя, иначе — кто нажал
             self.mark_by(wid, w.get("by") or uid)
         if w.get("focus"):

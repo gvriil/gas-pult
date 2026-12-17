@@ -1059,8 +1059,6 @@ def cmd_chats(a):
         raise SystemExit(1 if bad else 0)
     if a.action == "account":
         return _chats_account(a, data)
-    if a.action == "launch":
-        return _chats_launch(a, data)
     conv = projects.chat_id_of(d, a.what)
     if not (ses := t.store.sessions(conv)):
         raise SystemExit("Такого чата в истории нет. Номер чата — из «Подробнее» в панели или id разговора")
@@ -1091,20 +1089,6 @@ def _chats_account(a, data: Path):
     print(f"Нынешний вход Claude (отметка {continuation.owner_mark(mine)}): " + (
         "одобрен — чаты других аккаунтов продолжаются под ним сами, с контекстом из истории пульта." if ok else
         "не одобрен — у чата другого аккаунта решает человек. Одобрить: gas-pult chats account approve"))
-
-
-def _chats_launch(a, data: Path):
-    """Хвост команды Claude Code, чтобы продолжить чат из скрипта: то же решение, что в панели. Новая сессия — контекст
-    записан и чат уже связан с ней. Ответ — одна строка JSON."""
-    from gas_pult import continuation, store
-
-    w = {"sid": a.what, "path": os.path.abspath(a.path), "focus": a.focus}
-    go = continuation.standalone(data, w, a.profile, store.load(data / "state.json"), model=a.model,
-                                 home=Path(a.home).expanduser() if a.home else None)
-    go.carry(uid="script")
-    go.join()
-    print(json.dumps({"sid": go.sid, "tail": go.tail.strip(), "fresh": go.plan.fresh, "why": go.plan.why},
-                     ensure_ascii=False))
 
 
 def main(argv: list[str] | None = None):
@@ -1259,17 +1243,12 @@ def main(argv: list[str] | None = None):
     s.add_argument("--timeout", type=int, default=6 * 3600, help="сколько секунд ждать с --wait")
     s.set_defaults(fn=cmd_chat)
     s = sub.add_parser("chats", help="своя история чатов: import [папка] | check | export <чат> | find <чат> <слова> | "
-                                     "account [approve|revoke] | launch <id сессии> (для скриптов)")
-    s.add_argument("action", choices=["import", "check", "export", "find", "account", "launch"])
+                                     "account [approve|revoke]")
+    s.add_argument("action", choices=["import", "check", "export", "find", "account"])
     s.add_argument("what", nargs="?", default="", help="import: папка с восстановленными журналами; export, find: чат; "
-                                                       "account: approve | revoke; launch: id сессии")
+                                                       "account: approve | revoke")
     s.add_argument("rest", nargs="*", help="find: что искать")
     s.add_argument("--quiet", action="store_true", help="без вывода (для фонового запуска)")
-    s.add_argument("--path", default=".", help="launch: папка окна")
-    s.add_argument("--profile", default="claude", help="launch: поставщик")
-    s.add_argument("--model", default="", help="launch: модель чата")
-    s.add_argument("--home", default="", help="launch: папка Claude участника")
-    s.add_argument("--focus", default="", help="launch: ссылки окна")
     s.set_defaults(fn=cmd_chats)
     s = sub.add_parser("dedup", help="найти и безопасно схлопнуть дубли чатов (по умолчанию только предпросмотр)")
     s.add_argument("--apply", action="store_true", help="применить (с бэкапом, без удаления .jsonl)")

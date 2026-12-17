@@ -184,26 +184,6 @@ def test_switched_off_tools_stay_off_everywhere(home, profile):
     assert c.off(u(), u()) == ""
 
 
-def test_scripts_use_the_same_decision(home, monkeypatch, capsys):
-    """Пробуждение и восстановление после перезагрузки (``chats launch``): то же правило, чат связан сразу."""
-    from gas_pult import cli
-
-    monkeypatch.setenv("GAS_PULT_DATA_DIR", str(home / "data"))
-    sid = u()
-    journal(sid, owned(OLD), user("Ключ у сторожа"), bot("понял"))
-    (home / "data" / "state.json").write_text(json.dumps(state_ok()), encoding="utf-8")
-    cli.main(["chats", "launch", sid, "--path", PATH])
-    out = json.loads(capsys.readouterr().out)
-    assert out["why"] == "account" and out["sid"] != sid and f"--session-id {out['sid']}" in out["tail"]
-    assert "Ключ у сторожа" in (home / "data" / "contexts" / f"{out['sid']}.md").read_text(encoding="utf-8")
-    d = projects.Store(home / "data" / "projects.json", str(home)).read()
-    assert projects.chat_id_of(d, out["sid"]) == sid and projects.canonical_sid(d, sid) == out["sid"]
-    journal(out["sid"], owned(NEW), user("дальше"), bot("ок"))
-    cli.main(["chats", "launch", out["sid"], "--path", PATH])                # второй раз — та же сессия
-    again = json.loads(capsys.readouterr().out)
-    assert not again["fresh"] and f"--resume {out['sid']} --append-system-prompt-file" in again["tail"]
-
-
 def test_wake_command_for_scripts(home):
     """Спящее окно и подъём окон после перезагрузки: готовая команда — поставщик чата, интеграции, контекст, слова
     человека; номер чата прежний."""
@@ -217,6 +197,48 @@ def test_wake_command_for_scripts(home):
     assert f"--session-id {new} --append-system-prompt-file" in cmd and shlex.split(cmd)[-1] == "где ключ? it's me"
     assert projects.chat_id_of(projects.Store(data / "projects.json", str(home)).read(), new) == sid
     assert "Ключ у сторожа" in (data / "contexts" / f"{new}.md").read_text(encoding="utf-8")
+    journal(new, owned(NEW), user("дальше"), bot("ок"))                  # второй раз — та же сессия
+    cmd, _, same = continuation.script_command(data, "/bin/claude", {**w, "sid": new})
+    assert same == new and f"--resume {new} --append-system-prompt-file" in cmd
+
+
+def woken(home, sid, mark=""):
+    w = {"sid": sid, "path": PATH, "profile": mark, "focus": "", "by": ""}
+    return continuation.script_command(home / "data", "/bin/claude", w)
+
+
+def test_chat_keeps_its_model_without_a_window(home, monkeypatch):
+    """Стенд 17.12: вели на Kimi, окно усыпили — отвечал DeepSeek (модель поставщика по умолчанию). Кто ведёт чат,
+    записано у чата; в старых чатах этого нет — смотрим, кто ответил последним."""
+    monkeypatch.setattr(models, "command", lambda base, profile, st, **kw: f"{base} <{profile}>")
+    sid, c = u(), Continuation(home / "data")
+    journal(sid, owned(KEY), user("привет"), bot("да", KIMI))
+    assert woken(home, sid, "openrouter")[0].startswith(f"/bin/claude <openrouter> --model {KIMI} ")    # старый чат
+    c.lead(sid, "openrouter", "minimax/minimax-m3.1-flash")
+    assert " --model minimax/minimax-m3.1-flash " in woken(home, sid, "openrouter")[0]
+    c.lead(sid, "openrouter", "")                                        # «Авто» — модель поставщика, а не последняя
+    assert "--model" not in woken(home, sid, "openrouter")[0]
+    mine = u()
+    journal(mine, owned(NEW), user("привет"), bot("да"))
+    c.lead(mine, "claude", "opus", "high")
+    assert " --model opus --effort high " in woken(home, mine, "claude")[0]
+    d = projects.Store(home / "data" / "projects.json", str(home))
+    assert projects.lead_of(d.read(), mine) == {"profile": "claude", "model": "opus", "effort": "high"}
+
+
+def test_leader_moves_with_the_chat(home):
+    """Смена модели — новая сессия: кто ведёт, записано за ней; усилие прежнего поставщика к другому не переходит."""
+    sid = u()
+    journal(sid, owned(OLD), user("а"), bot("б"))
+    step, c, d = go(home, sid, "openrouter", model=KIMI)
+    c.lead(sid, "claude", "opus", "max")
+    step.carry()
+    step.join()
+    assert projects.lead_of(d.read(), step.sid) == projects.lead_of(d.read(), sid) == {
+        "profile": "openrouter", "model": KIMI}
+    assert c.leader(d.read(), step.sid, {}) == ("openrouter", KIMI, "")
+    assert c.leader(d.read(), u(), {}, last="glm-5.3") == ("zai", "glm-5.3[1m]", "")           # чат без записи
+    assert c.leader(d.read(), u(), {}, last="claude-opus-5-5") == ("claude", "", "")           # свою помнит сам
 
 
 @pytest.mark.parametrize("mark,project,state,who", [

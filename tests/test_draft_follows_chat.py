@@ -78,10 +78,10 @@ def test_open_page_follows_the_chat():
         sessions = [A, X]; open_("@1"); els.input.value = "печатаю"; tick();
         sessions = [X]; out.push(follow()); now += 3000; tick(); out.push(follow());      // новое окно ещё открывается
         sessions = [B, X]; out.push(follow()); open_("@2"); out.push(els.input.value);
-        sessions = [X]; for (let n = 0; n < 4; n++) { now += 3000; follow(); } out.push(follow());
-        now += 7000; out.push(follow());                                                  // чат и правда закрыли
+        sessions = [X]; out.push(follow()); now += 9000; out.push(follow());              // и второй раз — сначала ждём
+        now += 9000; out.push(follow());                                                  // чат и правда закрыли
         NAV.gone.add("@2"); now += 6e4; out.push(follow());                             // удалили здесь: ждать нечего
-        """) == ["wait", "wait", "@2", "печатаю", "wait", "", ""]
+        """) == ["wait", "wait", "@2", "печатаю", "wait", "wait", "", ""]
 
 
 def test_simple_mode_does_not_jump_to_another_chat():

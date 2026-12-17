@@ -371,6 +371,36 @@ class Store:
         r = self.db().execute("SELECT conv FROM session WHERE harness = ? AND sid = ?", (harness, sid)).fetchone()
         return r[0] if r else ""
 
+    def has(self, sids: list[str]) -> bool:
+        q = f"SELECT 1 FROM session WHERE count > 0 AND sid IN ({','.join('?' * len(sids))}) LIMIT 1"
+        return bool(sids) and self.db().execute(q, sids).fetchone() is not None
+
+    def index(self) -> list[dict]:
+        """Сессии всех чатов по порядку — для списка «Завершённых» (``chatlist.py``): сотни строк, без текста."""
+        cols = ("id", "conv", "sid", "harness", "home", "path", "file", "count", "project", "title")
+        q = self.db().execute("""SELECT s.id, s.conv, s.sid, s.harness, s.home, s.path, s.file, s.count, c.project,
+                                   c.title FROM session s JOIN conversation c ON c.id = s.conv
+                                 ORDER BY s.conv, s.n, s.id""")
+        return [dict(zip(cols, r, strict=True)) for r in q]
+
+    def about(self, sessions: list[int]) -> dict:
+        """О чате коротко: ``last`` — когда последнее сообщение, ``msgs`` — сколько сообщений человека, ``model`` — кто
+        ответил последним."""
+        con, where = self.db(), f"e.session IN ({','.join('?' * len(sessions))})"
+        n, last = con.execute(f"""SELECT count(DISTINCT CASE m.role WHEN 'user' THEN m.id END), max(m.ts)
+                                  FROM entry e JOIN message m ON m.id = e.msg
+                                  WHERE {where} AND m.role IN ('user', 'assistant')""", sessions).fetchone()
+        model = con.execute(f"""SELECT m.model FROM entry e JOIN message m ON m.id = e.msg
+                                WHERE {where} AND m.role = 'assistant' AND m.model NOT IN ('', '<synthetic>')
+                                ORDER BY m.ts DESC, e.pos DESC LIMIT 1""", sessions).fetchone()
+        return {"last": last or "", "msgs": n, "model": model[0] if model else ""}
+
+    def first(self, sids: list[str]) -> str:
+        """С чего начали разговор: первое сообщение человека в первой из этих сессий, где оно есть."""
+        q = """SELECT m.text FROM session s JOIN entry e ON e.session = s.id JOIN message m ON m.id = e.msg
+               WHERE s.sid = ? AND m.role = 'user' ORDER BY e.pos LIMIT 1"""
+        return next((r[0] for s in sids if (r := self.db().execute(q, (s,)).fetchone())), "")
+
     # --- импорт
     def _guard(self, key: str) -> threading.Lock:
         with self._lock:

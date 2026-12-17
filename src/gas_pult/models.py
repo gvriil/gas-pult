@@ -377,6 +377,23 @@ def fits(profile: str, model: str) -> bool:
     return bool(own.search(model)) if own else not CLAUDE_NAME.match(model)
 
 
+def provider_of(model: str) -> str:
+    """У какого поставщика работает модель с таким именем из разговора; не понять — ""."""
+    if CLAUDE_NAME.match(model or ""):
+        return "claude"
+    return next((p for p, own in OWN_NAME.items() if own.search(model)), "") if model else ""
+
+
+def known(profile: str, model: str, state: dict) -> str:
+    """Имя модели из разговора — каким его знает пульт (в журнале нет пометки «[1m]»). Claude Code свою модель
+    вспоминает сам; незнакомое имя не передаём — ""."""
+    p = BY_ID.get(profile)
+    if not p or profile == "claude" or not model:
+        return ""
+    names = [*models_of(p, state), *(OPENROUTER_APPROVED if profile == "openrouter" else ())]
+    return next((n for n in names if n and n.split("[")[0].lower() == model.split("[")[0].lower()), "")
+
+
 def env_of(p: dict, key: str, state: dict) -> dict:
     main, fast = models_of(p, state)
     env = {"ANTHROPIC_BASE_URL": base_url_of(p, state), "ANTHROPIC_AUTH_TOKEN": key, "ANTHROPIC_API_KEY": ""}

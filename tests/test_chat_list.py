@@ -1,0 +1,178 @@
+"""Чат — это номер, а не файл поставщика (chatlist.py, panel/closed.py; стенд 17.12): он в «Завершённых», какая бы
+модель его ни вела и цел ли журнал; «Продолжить» поднимает ту же модель. Журналы синтетические, окна — подделки."""
+
+import json
+import os
+import time
+from urllib.parse import quote
+
+import pytest
+from test_conversation import bot, u, user
+from test_project_chats import Wins, call
+from test_project_chats import server as server
+
+from gas_pult import chatlist, conversation, models, projects, providers, transcripts
+
+KIMI = "moonshotai/kimi-k2.7-code"
+
+
+@pytest.fixture
+def place(server, monkeypatch):
+    """Панель с проектом и чистая папка журналов: ``put(id, записи…)`` — журнал этого проекта."""
+    p, base, wins, pid, shop = server
+    tok, folder = p.auth.issue(1), transcripts.project_dir(str(shop))
+    for f in folder.glob("*.jsonl"):
+        f.unlink()
+    wins.wins.clear()
+
+    def put(sid, *rows):
+        (folder / f"{sid}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows),
+                                             encoding="utf-8")
+        return folder / f"{sid}.jsonl"
+
+    class Place:
+        panel, shop_, project, api = p, shop, pid, staticmethod(lambda path, body=None: call(base, path, body, tok))
+
+        def chats(self, q=""):
+            got = self.api(f"/api/project/sessions?id={pid}" + (f"&q={quote(q)}" if q else ""))[1]["chats"]
+            return [c for c in got if c["mine"]]         # в папке есть и чат участника
+
+        def w(self, sid, **kw):
+            return {"id": "@1", "sid": sid, "path": str(shop), "harness": "claude", "profile": "claude", **kw}
+    x = Place()
+    x.put, x.wins = put, wins
+    return x
+
+
+def switched(place, old, new, why="provider"):
+    """Чат продолжился в новой сессии — как после смены модели (continuation.GoOn)."""
+    c = place.panel.carry
+    c.write(c._fresh(old, why).__class__(new, old, why, c.file(new)), place.panel.projects.read(), place.w(old),
+            profile="openrouter", model=KIMI)
+    place.panel.projects.supersede(old, new, place.project)
+    c.lead(new, "openrouter", KIMI)
+
+
+def test_switched_and_closed_without_a_word_stays_in_the_list(place):
+    """У новой сессии журнала ещё нет, прежняя помечена заменённой: чат исчезал из «Завершённых»."""
+    a, b = u(), u()
+    place.put(a, user("Считаем смету на кухню"), bot("итог 120 000"))
+    switched(place, a, b)
+    got = place.chats()
+    assert [(c["sid"], c["chat_id"], c["title"], c["msgs"]) for c in got] == [(b, a, "Считаем смету на кухню", 1)]
+    st, h = place.api(f"/api/project/history?id={place.project}&sid={b}")
+    assert st == 200 and [x["text"] for x in h["items"] if x.get("note") != "switch"] == ["Считаем смету на кухню",
+                                                                                          "итог 120 000"]
+    assert place.api(f"/api/project/history?id={place.project}&sid={a}")[1]["sid"] == b     # по id прежней — тот же чат
+    place.put(b, user("дальше"), bot("хорошо", KIMI))
+    assert [(c["sid"], c["title"]) for c in place.chats()] == [(b, "Считаем смету на кухню")]    # имя — не «дальше»
+
+
+def test_chat_without_any_journal_is_listed_found_and_continued(place, monkeypatch):
+    """Журнал стёр сам поставщик: чат в списке, находится поиском и продолжается новой сессией с контекстом."""
+    sid = u()
+    f = place.put(sid, user("Приёмка товара с восьми утра"), bot("записал: ворота номер 3"))
+    place.panel.talks.history(place.panel.projects.read(), place.w(sid))
+    f.unlink()
+    assert [(c["sid"], c["title"]) for c in place.chats()] == [(sid, "Приёмка товара с восьми утра")]
+    assert [c["sid"] for c in place.chats("ворота")] == [sid] and not place.chats("самолёт")
+    st, d = place.api("/api/project/resume", {"id": place.project, "sid": sid})
+    cmd = place.wins.opened[-1]["cmd"]
+    assert st == 200 and "--resume" not in cmd and "--append-system-prompt-file" in cmd and d["sid"] != sid
+    assert "ворота номер 3" in (place.panel.cfg.data / "contexts" / f"{d['sid']}.md").read_text(encoding="utf-8")
+
+
+def test_not_every_session_is_a_chat_of_this_project(place, tmp_path):
+    """Из своей истории в список идёт только пропавшее: запуск ``claude -p``, чужой проект и чужая папка — нет."""
+    p, d = place.panel, place.panel.projects.read()
+    batch, other, mine = u(), u(), u()
+    f = place.put(batch, {"type": "user", "entrypoint": "sdk-cli", "timestamp": "2026-12-16T10:00:00Z",
+                          "message": {"role": "user", "content": "ночной разбор почты"}}, bot("ок"))
+    p.talks.history(d, place.w(batch))
+    assert f.exists() and not place.chats()
+    p.talks.store.link(other, [conversation.Ref(other, path="/work/elsewhere")])
+    p.talks.store.sync_items(1, [{"role": "user", "text": "в другой папке", "ts": ""}])
+    p.talks.store.link(mine, [conversation.Ref(mine, path=str(place.shop_), home=str(tmp_path / "чужая"))])
+    assert not place.chats()
+
+
+@pytest.mark.parametrize("lead,keys,want", [
+    (("openrouter", KIMI), ["openrouter"], f"--model {KIMI}"),          # ту же модель, что вела чат
+    (("openrouter", KIMI), [], "claude --resume"),                      # ключ убрали — обычный порядок
+    (None, ["openrouter"], f"--model {KIMI}"),                          # старый чат: кто ответил последним
+])
+def test_continue_brings_the_same_model(place, monkeypatch, lead, keys, want):
+    for k in keys:
+        providers.save_key(k, "sk-or-test-key-987654")
+    real = models.command
+    monkeypatch.setattr(models, "command", lambda base, prof, st, **kw: f"claude <{prof}>" if prof == "openrouter" else
+                        real(base, prof, st, **kw))
+    place.panel.people.set_country(1, chosen="NL")
+    sid = u()
+    place.put(sid, {"type": "session-owner", "accountUuid": "ANTHROPIC_AUTH_TOKEN"}, user("привет"), bot("да", KIMI))
+    if lead:
+        place.panel.carry.lead(sid, *lead)
+    st, d = place.api("/api/project/resume", {"id": place.project, "sid": sid})
+    cmd = place.wins.opened[-1]["cmd"]
+    assert st == 200 and (want in cmd or (not keys and "--append-system-prompt-file" in cmd)), (d, cmd)
+    assert (KIMI in cmd) is bool(keys)
+
+
+def test_delete_and_restore_without_a_journal(place):
+    """Удалить чат без журнала: запись в корзине, «Вернуть» — снова в списке, через 30 дней — стёрт и у нас."""
+    a, b = u(), u()
+    place.put(a, user("Считаем смету на кухню"), bot("итог"))
+    switched(place, a, b)
+    st, d = place.api("/api/chat/delete", {"id": place.project, "sid": b})
+    assert st == 200 and d["trash"]["sid"] == b and not place.chats()
+    trash = place.api("/api/chat/trash")[1]
+    assert [x["title"] for x in trash["trash"]] == ["Считаем смету на кухню"] and not trash["hidden"]
+    assert place.api("/api/chat/restore", {"id": d["trash"]["id"]})[0] == 200
+    assert [c["sid"] for c in place.chats()] == [b]
+    transcripts.current("", None, a).unlink()                            # и журнала прежней сессии больше нет
+    st, d = place.api("/api/chat/delete", {"id": place.project, "sid": b})
+    assert st == 200 and not place.chats() and place.panel.talks.known([a])
+    place.api("/api/chat/restore", {"id": d["trash"]["id"]})
+    assert [c["title"] for c in place.chats()] == ["Считаем смету на кухню"]
+    place.api("/api/chat/delete", {"id": place.project, "sid": b})
+    assert len(place.panel.purge_trash(now=time.time() + 40 * 86400)) == 1 and not place.panel.talks.known([a, b])
+
+
+def test_moved_chat_is_listed_once(place, tmp_path):
+    """Чат перенесли в другой проект: журналы прежних сессий остались здесь, но чат — уже там."""
+    a, b = u(), u()
+    place.put(a, user("Считаем смету"), bot("итог"))
+    other = tmp_path / "other"
+    other.mkdir()
+    pid = place.panel.projects.create(str(other), "Другой")
+    switched(place, a, b)
+    place.panel.projects.set_chat(b, pid)
+    assert not place.chats()
+
+
+def test_title_survives_the_switch_in_an_open_window(place):
+    a, b = u(), u()
+    f = place.put(a, user("Считаем смету на кухню"), bot("итог"))
+    place.panel.talks.history(place.panel.projects.read(), place.w(a))
+    switched(place, a, b)
+    title = lambda: place.panel.chat_title(place.panel.projects.read(), str(place.shop_), None, b)      # noqa: E731
+    assert title() == "Считаем смету на кухню"
+    place.put(b, user("продолжай"), bot("да", KIMI))
+    assert title() == "Считаем смету на кухню"
+    f.unlink()
+    assert title() == "Считаем смету на кухню"                           # журнала первой сессии нет — помнит база
+    place.put(b, user("продолжай"), bot("да", KIMI), {"type": "ai-title", "aiTitle": "Смета кухни"})
+    assert title() == "Смета кухни"
+
+
+def test_base_unavailable_keeps_the_list(place, monkeypatch, capsys):
+    import sqlite3
+    sid = u()
+    place.put(sid, user("Считаем смету на кухню"), bot("итог"))
+
+    def broken(*a):
+        raise sqlite3.DatabaseError("file is not a database")
+    monkeypatch.setattr(place.panel.talks.store, "index", broken)
+    assert [c["sid"] for c in place.chats()] == [sid] and "список чатов" in capsys.readouterr().err
+    assert chatlist.index({}, place.panel.talks.store) == {} and isinstance(place.wins, Wins) and os.path.isdir(
+        projects.untilde(str(place.shop_), ""))

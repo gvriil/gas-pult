@@ -461,6 +461,7 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
     if target_profile == "claude":                       # выбор человека: после сна — тоже подписка
         pult.edit_state(lambda now: {"claude_pinned": fallback.pin(now, new_sid)})
     keep_choice(pult, w["id"], wid, model, effort, active=True)
+    pult.carry.lead(new_sid or (old_sid if keep else ""), target_profile, model, effort)
 
     if hprompt:
         def _deliver():

@@ -49,8 +49,9 @@ class Talks:
         if not sid or w.get("space"):
             return "", []
         h = harness.of(w).name
-        if sid not in (d.get("sessions") or {}) and (conv := self.store.conversation_of(h, sid)) not in ("", sid):
-            # список чатов об этой сессии не знает (его только что изменил другой процесс или он потерян) — помнит база
+        rec = (d.get("sessions") or {}).get(sid) or {}
+        if not rec.get("chat_id") and (conv := self.store.conversation_of(h, sid)) not in ("", sid):
+            # список чатов о прошлом этой сессии не знает (его изменил другой процесс или он потерян) — помнит база
             mine = [Ref(s["sid"], s["harness"], s["path"], s["home"], s["file"]) for s in self.store.sessions(conv)]
             return conv, mine[:next(n for n, r in enumerate(mine, 1) if r.sid == sid)]
         sids = projects.chain(d, sid)
@@ -71,6 +72,20 @@ class Talks:
         for ref, i in got:
             self.sync(i, ref)
         return [i for _, i in got]
+
+    def known(self, sids) -> bool:
+        """Есть ли у нас разговор хоть одной из этих сессий."""
+        try:
+            return self.store.has(list(sids))
+        except sqlite3.Error:
+            return False
+
+    def first(self, sids: list[str]) -> str:
+        """С чего начали разговор — когда журнала первой сессии уже нет."""
+        try:
+            return self.store.first(sids)
+        except sqlite3.Error:
+            return ""
 
     def sync(self, ses: int, ref: Ref) -> int:
         """Дочитать один журнал. Журнала нет — записи остаются, отмечаем потерю."""

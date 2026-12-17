@@ -196,11 +196,14 @@ def test_deleted_chat_takes_all_its_sessions(panel):
     data, d = panel.cfg.data, panel.projects.read()
     files = {x: transcripts.current(PATH, None, x) for x in (a, b)}
     (files[a].with_suffix("") / "subagents").mkdir(parents=True)
-    rec = chat_trash.put(data, files[b], "чат", "", panel.older_journals(d, b))
+    c = panel.window_chat(d, win(b))
+    assert c.files == [files[a], files[b]]
+    rec = chat_trash.put(data, files[b], "чат", "", c.files[:-1])
     assert not any(f.exists() for f in files.values()) and not files[a].with_suffix("").exists()
     chat_trash.restore(data, rec["id"])
     assert all(f.exists() for f in files.values()) and (files[a].with_suffix("") / "subagents").is_dir()
-    chat_trash.put(data, files[b], "чат", "", panel.older_journals(d, b))
+    chat_trash.put(data, files[b], "чат", "", c.files[:-1])
+    panel.projects.set_chat(b, "", hidden=True)
     assert len(panel.purge_trash(now=2e9)) == 1
     con = panel.talks.store.db()
     assert not con.execute("SELECT 1 FROM message").fetchall()
