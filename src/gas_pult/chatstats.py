@@ -5,7 +5,8 @@
 <чат>`` — один чат: его сессии, смены и последние ходы, чтобы по номеру найти, где сломалось.
 
 Ход — от сообщения человека до следующего. Чем кончился — ``ENDS``. Процесс, убитый сразу после промежуточной фразы
-агента, выглядит завершённым: причину конца журнал агента не хранит.
+агента, выглядит завершённым: причину конца журнал агента не хранит. Ответ другого агента на служебную просьбу пульта
+(«прочитай переписку и продолжай») — тоже ход, но служебный (``Turn.service``): в счёт ходов человека он не идёт.
 """
 
 from __future__ import annotations
@@ -15,11 +16,11 @@ import sqlite3
 import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 from gas_pult import humanize, models, sqlstore, transcripts, usage
-from gas_pult.conversation import Store
+from gas_pult.conversation import CLAUDE, Store
 
 ENDS = {"done": "ответ получен", "failed": "отказ поставщика", "stopped": "остановил человек",
         "switched": "прерван сменой модели", "cut": "оборван на действии", "silent": "агент не ответил",
@@ -42,20 +43,30 @@ class Turn:
     tools: int = 0
     open: list[tuple] = field(default_factory=list)      # действия без итога: выполнились или нет — неизвестно
     calls: list[tuple] = field(default_factory=list)
+    agent: str = CLAUDE                 # чья программа вела сессию (harness)
+    service: bool = False               # просьба пульта, а не человека
+
+    @property
+    def who(self) -> str:
+        """Кто отвечал: другой агент — он сам, у Claude Code — поставщик модели."""
+        got = self.agent if self.agent != CLAUDE else usage.provider_of(self.model)
+        return PROVIDER.get(got, got) or "—"
 
 
 def _when(ts: str) -> float:
+    """Время записи. Без пояса — UTC: так его пишут адаптеры других агентов (до минуты)."""
     try:
-        return datetime.fromisoformat(str(ts).replace("Z", "+00:00")).timestamp()
+        t = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
     except ValueError:
         return 0.0
+    return (t if t.tzinfo else t.replace(tzinfo=UTC)).timestamp()
 
 
 def turns(con: sqlite3.Connection, conv: str) -> list[Turn]:
     """Ходы чата по всем его сессиям. Текст читаем только у отказов — чтобы назвать причину."""
     out, seen = [], set()
-    for ses, i, role, state, ts, model, meta, text in con.execute(
-            """SELECT e.session, m.id, m.role, m.state, m.ts, m.model, m.meta,
+    for ses, agent, i, role, state, ts, model, meta, text in con.execute(
+            """SELECT e.session, s.harness, m.id, m.role, m.state, m.ts, m.model, m.meta,
                       CASE WHEN m.role = 'assistant' AND m.meta LIKE '%"error"%' THEN m.text ELSE '' END
                FROM session s JOIN entry e ON e.session = s.id JOIN message m ON m.id = e.msg
                WHERE s.conv = ? AND m.state != 'void' ORDER BY s.n, s.id, e.pos""", (conv,)):
@@ -64,7 +75,9 @@ def turns(con: sqlite3.Connection, conv: str) -> list[Turn]:
         seen.add(i)
         meta, at, cur = json.loads(meta) if meta else {}, _when(ts), out[-1] if out else None
         if role == "user" and state in ("", "taken") and not meta.get("stop"):
-            out.append(Turn(ses, i, at, last=at))
+            out.append(Turn(ses, i, at, last=at, agent=agent))
+        elif role == "mark" and agent != CLAUDE:         # служебная просьба пульта новому агенту
+            out.append(Turn(ses, i, at, last=at, agent=agent, service=True))
         elif cur is None:
             continue
         elif role == "user" and meta.get("stop"):
@@ -100,13 +113,16 @@ def same_model(profile: str, model: str, real: str) -> bool:
 
 
 def switches(con: sqlite3.Connection, conv: str, since: float, done: list[Turn]) -> list[dict]:
-    """Смены модели, аккаунта и агента: что передали и что ответила новая модель."""
+    """Смены модели, аккаунта и агента: что передали и что ответила новая модель. Другой агент называет свою сессию сам
+    и позже — она следующая в чате после прежней."""
     sid = {s: (i, n) for i, s, n in con.execute("SELECT id, sid, n FROM session WHERE conv = ?", (conv,))}
+    nth = {n: i for i, n in sid.values()}
     out = []
     for at, old, new, why, profile, model, who, report in con.execute(
             """SELECT at, old, new, why, profile, model, who, report FROM switch WHERE conv = ? AND at >= ?
                ORDER BY id""", (conv, since)):
-        rep, ses = json.loads(report) if report else {}, sid.get(new, (0, 0))[0]
+        rep = json.loads(report) if report else {}
+        ses = sid.get(new, (0, 0))[0] or nth.get(sid.get(old, (0, -2))[1] + 1)
         t = next((t for t in done if (t.ses == ses if ses else t.at >= at)), None)
         before = [x for t2 in done if t2.ses == sid.get(old, (0, 0))[0] for x in t2.open]
         out.append({"at": at, "old": old, "new": new, "why": why, "profile": profile, "model": model, "who": who,
@@ -131,17 +147,16 @@ def stats(data: Path, days: float = 14, now: float | None = None) -> dict:
     for conv in convs:
         all_turns = turns(con, conv)
         for t in all_turns:
-            if t.at < since:
+            if t.at < since or t.service:
                 continue
             ends[t.end] += 1
-            who = usage.provider_of(t.model) or "—"
-            by[PROVIDER.get(who, who)][t.end] += 1
+            by[t.who][t.end] += 1
             if t.error:
                 errors[t.error] += 1
-            if t.first is not None and t.end != "failed":
-                first[PROVIDER.get(who, who)].append(t.first)
+            if t.first is not None and t.end != "failed" and t.agent == CLAUDE:      # у остальных время — до минуты
+                first[t.who].append(t.first)
         moves += switches(con, conv, since, all_turns)
-    tried = [m for m in moves if m["end"] not in ("", "running")]
+    tried = [m for m in moves if m["end"] not in ("", "running", "switched")]    # не спросили или уже сменили снова
     try:
         sent = dict(sqlstore.connect(data).execute(
             "SELECT status, count(*) FROM outbox_messages WHERE created_at >= ? GROUP BY status", (since,)).fetchall())
@@ -206,7 +221,7 @@ def show(data: Path, conv: str, last: int = 10) -> str:
                    f"передано сообщений {m['messages'] or 0} · ответила {m['answered_by'] or '—'}"
                    + (" · НЕ ТА МОДЕЛЬ" if m["mismatch"] else ""))
     out.append("Последние ходы:")
-    for t in done[-last:]:
+    for t in [x for x in done if not x.service][-last:]:
         took = f"{t.last - t.at:.0f} с" if t.last > t.at else "—"
         out.append(f"  №{t.msg} · {day(t.at)} · {ENDS[t.end]}" + (f" ({t.error})" if t.error else "")
                    + f" · {t.model or '—'} · {took} · действий {t.tools}"

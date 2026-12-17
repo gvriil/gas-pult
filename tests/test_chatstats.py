@@ -9,6 +9,7 @@ from test_continuation import KEY, KIMI, NEW, go, home, owned, state_ok  # noqa:
 from test_conversation import bot, call, journal, result, u, user, win
 
 from gas_pult import chatstats, cli, outbox, projects
+from gas_pult.conversation import Ref
 from gas_pult.talks import Talks
 
 
@@ -111,3 +112,41 @@ def test_delivery_is_counted(chat):
     home, *_ = chat                                                                # noqa: F811
     outbox.accept(home / "data", "m1", "привет", wid="@1")
     assert chatstats.stats(home / "data")["sent"] == {"accepted": 1}
+
+
+def test_other_agent_answers_for_itself(home, monkeypatch):                        # noqa: F811
+    """Claude → Codex → GLM (настоящий прогон 17.12): ответ Codex на просьбу пульта не приписан прежнему ходу, время
+    «до минуты, UTC» не сдвигает смену, «ответила» — та модель, которую выбрали."""
+    conv, sid, cdx, glm = u(), u(), u(), u()
+    st = Talks(home / "data").store
+    T = lambda sec: datetime.fromtimestamp(T0 + sec, UTC)                          # noqa: E731
+    minute = lambda sec: T(sec).strftime("%Y-%m-%d %H:%M")                         # noqa: E731
+    refs = [Ref(sid, "claude", "/p"), Ref(cdx, "codex", "/p"), Ref(glm, "claude", "/p")]
+    a, c, g = (i for _, i in st.link(conv, refs))
+    say = lambda role, text, ts, model="": {"role": role, "text": text, "ts": ts, "model": model}      # noqa: E731
+    put(st, a, [say("user", "код склада?", at(0)), say("assistant", "К-17", at(2), "claude-haiku-5-5")])
+    put(st, c, [say("mark", "[Пульт: чат продолжает другой агент]", minute(100)),
+                say("assistant", "Прочитаю переписку", minute(100), "gpt-6.3-astra"),
+                say("user", "а ворота?", minute(130)), say("assistant", "третьи", minute(130), "gpt-6.3-astra")])
+    put(st, g, [say("user", "повтори", at(300)), say("assistant", "К-17, третьи", at(303), "glm-5.3")])
+    monkeypatch.setattr(time, "time", lambda: T0 + 90)
+    st.switched(conv, sid, "", "agent", "codex", "", "1", {"messages": 2})
+    monkeypatch.setattr(time, "time", lambda: T0 + 290)
+    st.switched(conv, cdx, glm, "agent", "zai", "", "1", {"messages": 4})
+    monkeypatch.setattr(time, "time", lambda: T0 + 3600)
+    r = chatstats.stats(home / "data", days=1)
+    assert r["turns"] == 3 and {k: v["turns"] for k, v in r["providers"].items()} == {"claude": 1, "codex": 1, "zai": 1}
+    assert (r["switches"]["ok"], r["switches"]["tried"], r["switches"]["mismatch"]) == (2, 2, 0)
+    done = chatstats.turns(st.db(), conv)
+    assert [m["answered_by"] for m in chatstats.switches(st.db(), conv, 0, done)] == ["gpt-6.3-astra", "glm-5.3"]
+    assert abs(done[1].at - (T0 + 100)) < 60                                       # а не на час раньше
+
+
+def put(st, ses: int, rows: list[dict]):
+    """Записи сессии — сразу в историю, как их кладёт разбор журнала."""
+    con = st.db()
+    with con:
+        for n, r in enumerate(rows):
+            i = con.execute("INSERT INTO message (key, role, text, ts, model) VALUES (?, ?, ?, ?, ?)",
+                            (f"{ses}-{n}", r["role"], r["text"], r["ts"], r["model"])).lastrowid
+            con.execute("INSERT INTO entry (session, pos, msg) VALUES (?, ?, ?)", (ses, n, i))
