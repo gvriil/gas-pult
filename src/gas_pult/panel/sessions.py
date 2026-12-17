@@ -125,10 +125,12 @@ class SessionsPart:
             def branch(path=w["path"]) -> str:
                 return self.branch_of(path)
             if w.get("stopped"):                     # Claude завершился, в окне оболочка — «остановлена»
-                ttl = self.chat_title(pd, w["path"], self.pult.home_of(w), w.get("sid") or "", harness.HARNESSES.get(
-                    w["mark"]))
+                h = harness.of(w)
+                ttl = self.chat_title(pd, w["path"], self.pult.home_of(w), w.get("sid") or "", h)
                 out.append({"id": w["id"], "name": w["name"], "path": w["path"], "branch": branch(),
                             "title": ttl, "title_status": projects.is_status(ttl),
+                            # чей это чат: без этого «Сменить модель» у остановленного Codex запускало его же
+                            "harness": h.name if h.name != harness.DEFAULT else "",
                             "status": "stopped", "context": None, "model": "", "active": w["id"] == act,
                             "channel": False, "profile": w["mark"] if w["mark"] in models.BY_ID else "claude",
                             "rev": "", "preview": "", "cost_paused": False, "cost": None,
@@ -138,7 +140,7 @@ class SessionsPart:
                             "pinned": self.pinned_of(pd, w, w.get("sid") or "", who),   # закреплена: время (добавлено)
                             "repos": repos.public(repos.of(st, w["path"])),
                             **ago.stamps(self.pult.acts.status(w["path"], self.pult.home_of(w), w.get("sid") or "",
-                                                               harness.of(w)))})
+                                                               h))})
                 continue
             if not harness.is_agent(w):
                 continue

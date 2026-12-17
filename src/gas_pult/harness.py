@@ -713,5 +713,9 @@ def available() -> list[dict]:
 
 
 def of(w: dict | None) -> Harness:
-    """Адаптер окна по полю ``harness``; окна без поля (старые ответы, тесты) — Claude Code, как раньше."""
-    return HARNESSES.get((w or {}).get("harness") or DEFAULT) or HARNESSES[DEFAULT]
+    """Адаптер окна по полю ``harness``; окна без поля (старые ответы, тесты) — Claude Code, как раньше. Программа
+    вышла (``stopped``) — процесса нет, и чей это чат, говорит метка окна: иначе чат остановленного Codex искали у
+    Claude Code, и следующая модель получала пустую историю (прогон «OpenAI исчез», 17.12)."""
+    w = w or {}
+    name = w.get("harness") or (w.get("mark") if w.get("stopped") else "")
+    return HARNESSES.get(name or DEFAULT) or HARNESSES[DEFAULT]

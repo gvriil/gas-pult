@@ -6,9 +6,12 @@ import uuid
 from pathlib import Path
 
 import pytest
+from test_chatstats import put as put_rows
 from test_project_chats import OLD, ai, call, put, server, user  # noqa: F401 — server: фикстура
 
 from gas_pult import harness, transcripts, webapp, webauth
+from gas_pult.continuation import Continuation
+from gas_pult.conversation import Ref
 
 # адрес браузера берём до того, как фикстура подменит домашнюю папку
 BROWSERS = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or Path.home() / ".cache" / "ms-playwright")
@@ -80,8 +83,26 @@ def test_chat_of_another_agent_opens_without_its_program(gone, monkeypatch):
         monkeypatch.setattr(type(harness.HARNESSES[name]), "binary", lambda self: "")
         d = p._launch_in(str(shop), name, None, 1, "его-сессия", "", "", None, "", False)
         assert d["idle"] and wins.wins[-1]["mark"] == name and wins.opened[-1]["sid"] == "его-сессия"
+        row = next(x for x in p.sessions() if x["id"] == d["id"])
+        assert (row["status"], row["harness"]) == ("stopped", name)                # «Сменить модель» знает, с кого
         with pytest.raises(ValueError, match="не установлен"):                     # новый чат — по-прежнему отказ
             p._launch_in(str(shop), name, None, 1, "", "", "", None, "", False)
+
+
+def test_next_model_gets_the_talk_of_a_stopped_agent(tmp_path, monkeypatch):
+    """Чат вёл Codex, его программы и журнала больше нет (окно остановлено): Claude получает всю историю. Раньше её
+    искали у Claude Code — контекст приходил пустым, и модель отвечала по чужим записям."""
+    monkeypatch.setattr(transcripts, "CLAUDE_PROJECTS", tmp_path / "claude")
+    monkeypatch.setattr(type(harness.HARNESSES["codex"]), "revision", lambda *a, **k: "")      # журнала нет
+    sid, go = str(uuid.uuid4()), Continuation(tmp_path)
+    (_, i), = go.talks.store.link(sid, [Ref(sid, "codex", "/p")])
+    put_rows(go.talks.store, i, [{"role": r, "text": t, "ts": "2026-12-17 04:00", "model": ""} for r, t in (
+        ("user", "Код склада К-6693"), ("assistant", "принято"))])
+    w = {"id": "@1", "sid": sid, "mark": "codex", "harness": "", "stopped": True, "path": "/p"}
+    assert harness.of(w).name == "codex" and harness.of({**w, "mark": "claude"}).name == "claude"
+    assert harness.of({**w, "stopped": False}).name == "claude"                    # метка без остановки — как раньше
+    text, conv, ids, report = go.gather({}, w, None, profile="claude", state={})
+    assert "К-6693" in text and (conv, ids) == (sid, [i]) and report["messages"] == 2
 
 
 def test_e2e_stopped_chat_shows_the_talk_and_the_way_out(gone, monkeypatch):

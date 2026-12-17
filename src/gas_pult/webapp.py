@@ -1665,7 +1665,7 @@ def handler(panel: Panel):
             if not (w := panel.window(str(wid or ""))):
                 t = panel.tmux.window(str(wid or ""))
                 if stopped and t and t.get("stopped"):
-                    return {**t, "harness": t["mark"] if t.get("mark") in harness.JOURNAL_ONLY else ""}
+                    return t
                 raise LookupError("Claude в этой сессии остановлен — текст в командную строку не отправляю. "
                                   "Нажмите «Перезапустить»" if t and t.get("stopped") else "окна уже нет")
             return w
