@@ -292,6 +292,9 @@ def notify_done(self, b: dict, w: dict):
 def send(self, b: dict, w: dict):
     """POST_W /api/send"""
     panel = self.panel
+    if b.get("tm") and w.get("tm") and str(b["tm"]) != w["tm"]:
+        raise LookupError("окна уже нет")      # сервер перезагрузили: под этим номером другой чат, страница найдёт свой
+    w = panel.pult.settled(w)                  # чат прямо сейчас меняет модель — дождёмся его нового окна
     helper = self.who()[1] in ("owner", "admin")
     if w.get("space") and helper:
         panel.owner_seen[w["id"]] = time.time()      # владелец пишет или отвечает — тестировщик увидит

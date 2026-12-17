@@ -43,8 +43,24 @@ class Talks:
         self._rev: dict[tuple[str, str], str] = {}               # журнал другого агента: что уже прочитано
 
     # ---------- какие сессии у чата ----------
+    def as_chat(self, w: dict) -> dict:
+        """Чей разговор в окне. Агента только что сменили, и своей сессии у нового ещё нет: это прежний разговор и
+        прежний агент — для ленты и для следующей смены. Раньше «передумал» сразу после смены начинало чат с нуля:
+        вернуться с неработающего Codex значило потерять переписку (рецензия 17.12)."""
+        prev = str(w.get("prev") or "")
+        if w.get("sid") or not prev:
+            return w
+        try:
+            h = self.store.harness_of(prev) or CLAUDE
+        except sqlite3.Error:
+            h = CLAUDE
+        agent = h in harness.JOURNAL_ONLY
+        return {**w, "sid": prev, "prev": "", "harness": h, "mark": h if agent else CLAUDE,
+                "profile": h if agent else ""}
+
     def refs(self, d: dict, w: dict, home=None) -> tuple[str, list[Ref]]:
         """Номер чата окна и его журналы по порядку до нынешнего включительно."""
+        w = self.as_chat(w)
         sid = str(w.get("sid") or "").strip()
         if not sid or w.get("space"):
             return "", []
@@ -72,13 +88,6 @@ class Talks:
         for ref, i in got:
             self.sync(i, ref)
         return [i for _, i in got]
-
-    def agent_of(self, sid: str) -> str:
-        """Какой агент вёл эту сессию; не знаем — Claude Code."""
-        try:
-            return self.store.harness_of(sid) or CLAUDE
-        except sqlite3.Error:
-            return CLAUDE
 
     def known(self, sids) -> bool:
         """Есть ли у нас разговор хоть одной из этих сессий."""

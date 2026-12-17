@@ -67,6 +67,17 @@ def test_new_journal_starts_numbers_again():
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="нужен node")
+def test_old_yes_in_a_shorter_feed_does_not_confirm_a_new_one():
+    """Лента стала короче (журнал сменился), в ней старое «да»: новое, ещё не дошедшее, пропадало из очереди."""
+    now = 1797473244000                                                                # 2026-12-17 02:07 UTC
+    hist = [{"role": "user", "text": "да", "i": 3, "ts": "2026-12-16 10:00"}]          # за сутки до отправки
+    p = {"id": "9", "text": "да", "after": 150, "born": now}
+    assert left([p], hist) == ["9"]
+    assert left([p], [*hist, {"role": "user", "text": "да", "i": 4, "ts": "2026-12-16 23:00"}]) == ["9"]
+    assert left([p], [*hist, {"role": "user", "text": "да", "i": 4, "ts": "2026-12-19 00:00"}]) == []
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="нужен node")
 def test_waking_chat_has_not_sent_anything_yet():
     assert left([{"id": "w", "text": "да", "state": "waking"}], said("да")) == ["w"]
 

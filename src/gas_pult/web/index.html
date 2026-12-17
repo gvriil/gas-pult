@@ -3738,7 +3738,7 @@ async function refresh() {
     const d = boot || await api(pv ? "/api/projects" : "/api/sessions");
     if (pv) projData = d;
     await dictReady;                                   // отрисовка (чипы запаса, «+ добавить») — из словаря (T); запрос — сразу
-    sessions = d.sessions.filter((x) => !NAV.gone.has(x.id)).map(named); MOVING = d.moving || []; costInfo = d.cost || null; limitsInfo = d.limits || null;
+    sessions = d.sessions.filter((x) => !NAV.gone.has(x.id)).map(named); MOVING = d.moving || []; OB?.reseat(); costInfo = d.cost || null; limitsInfo = d.limits || null;
     if (d.tasks && JSON.stringify(d.tasks) !== JSON.stringify(tasksInfo)) { tasksInfo = d.tasks; tasksTop(); if (!$("spaces").hidden) tasksCount(); if (document.querySelector(".sheet[data-tasks]")) window.tasksRefresh?.(); } agoSkew = d.now ? d.now - Date.now() / 1000 : 0;
     watchSessions(sessions); fallbackNotices(d.fallback || []);
     if (FOCUS) focusNew();                             // ссылка: агент открыл ещё чат — шторка чатов и подсказка
@@ -5384,7 +5384,7 @@ async function deliver(p, restore) {
     if (!pending.includes(p)) return;               // уже видно в переписке — дошло
     try {
       actLocal = { phase: "sent", text: "Отправлено", since: Date.now() / 1000 + actSkew, w: p.w }; paintAct();
-      await api("/api/send", { w: p.w, text: p.text, id: p.id });
+      await api("/api/send", { w: p.w, text: p.text, id: p.id, tm: p.tm });
       actLocal = null; liveAct = { phase: "delivered", text: "Доставлено в чат", since: Date.now() / 1000 + actSkew, w: p.w };
       paintAct(); setTimeout(() => pollAct(true), 300);                // дальше — сервер: ход, инструменты, «Готово»
       p.state = "sent"; p.at = Date.now(); haptic("notificationOccurred", "success");
@@ -7557,7 +7557,7 @@ async function sLoad(first) {
   SIM.projects = (d.projects || []).filter((x) => !x.archived);
   costInfo = d.cost || costInfo;                       // запас пространства (cost.budget) — в «Агенты»
   checkBuild(d);
-  sessions = (d.sessions || []).map(named); MOVING = d.moving || [];
+  sessions = (d.sessions || []).map(named); MOVING = d.moving || []; OB?.reseat();
   SIM.list = sessions.filter((x) => x.status !== "stopped");
   if (!SIM.list.some((x) => x.id === SIM.w)) {
     const to = OB?.follow(1); if (to === "wait") return;

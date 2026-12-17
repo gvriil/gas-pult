@@ -152,6 +152,9 @@ class ClosedPart:
         profile, model, effort = self.who_goes_on(p, c, uid)
         if uid is not None:
             self.check(profile, uid)
+        if ((self.project_data().get("sessions") or {}).get(c.sid) or {}).get("hidden"):
+            self.projects.set_chat(c.sid, p["id"], hidden=False)    # продолжают удалённый — он нужен, корзина не сотрёт
+            self._proj = (0.0, {})
         sid = c.sid
         if c.files and c.files[-1].stem != sid and not conversation.enabled():
             sid = c.files[-1].stem                       # своя история выключена — продолжаем последний журнал
@@ -270,17 +273,22 @@ class ClosedPart:
         """Корзина стёрла чат окончательно — стираем его и у себя. Стираем только то, что человек удалил: чат скрыт, и
         нигде нет его журналов. Вернули, перенесли в другой проект или продолжили другой моделью, а стёрли прежнюю
         сессию — чат жив, не трогаем."""
-        d = self.project_data(fresh=True)
-        meta = d.get("sessions") or {}
-        for tid in gone:
-            sid = transcripts.valid_sid(tid.split("__", 1)[-1][:36])
-            now = projects.canonical_sid(d, sid)
-            if not sid or not (meta.get(now) or {}).get("hidden") or (now != sid and transcripts.valid_sid(now)):
+        for sid in filter(None, (transcripts.valid_sid(tid.split("__", 1)[-1][:36]) for tid in gone)):
+            try:
+                with self.pult.switching({"sid": sid}, wait=0) as open_:      # под замком: чат как раз могут открывать
+                    if not open_:
+                        self._forget(sid)
+            except ValueError:                           # его сейчас открывают или переключают — значит, он жив
                 continue
-            if not any(transcripts.current("", home, s) for s in projects.chain(d, sid) for home in
-                       self.claude_homes()):
-                self.talks.store.forget(self.talks.store.conversation_of(harness.DEFAULT, sid) or
-                                        projects.chat_id_of(d, sid))
+
+    def _forget(self, sid: str):
+        d = self.project_data(fresh=True)
+        now = projects.canonical_sid(d, sid)
+        if not ((d.get("sessions") or {}).get(now) or {}).get("hidden") or (now != sid and transcripts.valid_sid(now)):
+            return
+        if not any(transcripts.current("", home, s) for s in projects.chain(d, sid) for home in self.claude_homes()):
+            self.talks.store.forget(self.talks.store.conversation_of(harness.DEFAULT, sid) or
+                                    projects.chat_id_of(d, sid))
 
     def chat_restore(self, tid: str) -> dict:
         """«Вернуть» из корзины: журналы — на место, чат снова в «Завершённых» своего проекта."""

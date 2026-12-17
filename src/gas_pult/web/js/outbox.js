@@ -9,7 +9,7 @@
 
 const DB = DEMO ? "gas-pult-outbox-demo" : "gas-pult-outbox", ST = "pending", PRE = DEMO ? "demo-draft:" : "draft:";
 const LATE = 90000;                                  // нет ни в переписке, ни на сервере, агент свободен — «не дошло»
-const FIELDS = ["id", "text", "w", "sid", "state", "err", "at", "born", "server", "after"];
+const FIELDS = ["id", "text", "w", "sid", "tm", "state", "err", "at", "born", "server", "after"];
 let db = null, saved = new Map(), ready = false, shown = { key: "", value: "" }, plain = { key: "", value: "" };
 
 const open = () => db ||= new Promise((ok, no) => {
@@ -30,23 +30,25 @@ export function persist() {
   const now = new Map();
   for (const p of pending) {
     if (!p.id) continue;
-    p.born ||= Date.now(); p.sid ||= cid(sessions.find((s) => s.id === p.w));
+    const s = sessions.find((s) => s.id === p.w);
+    p.born ||= Date.now(); p.sid ||= cid(s); p.tm ||= s?.tm;
     now.set(p.id, JSON.stringify(slim(p)));
   }
   const put = [...now].filter(([id, v]) => saved.get(id) !== v), gone = [...saved.keys()].filter((id) => !now.has(id));
   if (!put.length && !gone.length) return;
-  saved = now;
-  tx("readwrite", (s) => { put.forEach(([, v]) => s.put(JSON.parse(v))); gone.forEach((id) => s.delete(id)); }).catch(() => {});
+  const was = saved;
+  saved = now;                                       // не записалось (нет места) — вернуть, следующая сверка повторит
+  tx("readwrite", (s) => { put.forEach(([, v]) => s.put(JSON.parse(v))); gone.forEach((id) => s.delete(id)); }).catch(() => { if (saved === now) saved = was; });
 }
 
 // Ожидающие, которых в переписке ещё нет. Один и тот же текст шлют дважды («да», «продолжай»), поэтому дошедшим
 // считаем только сообщение, появившееся ПОСЛЕ отправки (after — последний номер ленты в тот миг), и каждое — за одно
 // ожидающее. Раньше второе «да» принималось за первое: пузырёк исчезал, а сообщение не уходило на сервер (16.12).
-// Чат ещё просыпается — сообщение не отправлено. Лента стала короче — журнал сменился, номера начались заново. Отправили
-// раньше, чем загрузилась лента (after нет), — смотрим на время сообщения (минуты, UTC; запас — 2 минуты).
+// Чат ещё просыпается — сообщение не отправлено. Отправили раньше, чем загрузилась лента (after нет), или лента стала
+// короче (журнал сменился, номера начались заново) — смотрим на время сообщения (минуты, UTC; запас — 2 минуты).
 export function notSeen(list, items, same) {
   const used = new Set(), last = items.at(-1)?.i ?? -1;
-  const old = (m, p) => p.after == null && Date.parse(String(m.ts).replace(" ", "T") + "Z") < (p.born || Date.now()) - 120000;
+  const old = (m, p) => (p.after == null || p.after > last) && Date.parse(String(m.ts).replace(" ", "T") + "Z") < (p.born || Date.now()) - 120000;
   return list.filter((p) => {
     if (p.state === "waking") return true;
     const from = p.after <= last ? p.after : -1;
@@ -54,6 +56,20 @@ export function notSeen(list, items, same) {
     if (m) used.add(m.i);
     return !m;
   });
+}
+
+// Сервер перезагрузили: окна открыты заново, и «@5» — уже другой чат (tm — когда запущен tmux этого окна). Своё находим
+// по номеру чата: иначе страница показала бы чужой разговор, черновик переехал бы в него, а «потерянное» сообщение
+// досылалось бы туда само. Чата пока нет ни в одном окне — «@-»: сообщение остаётся у человека.
+let seat = { w: "", tm: "" };
+export function reseat() {
+  const tmOf = (w) => sessions.find((s) => s.id === w)?.tm, find = (k) => (k && sessions.find((s) => cid(s) === k)?.id) || "@-";
+  const alien = (w, tm) => !!tm && !!tmOf(w) && tmOf(w) !== tm;
+  for (const p of pending) if (alien(p.w, p.tm)) { p.w = find(p.sid); p.tm = tmOf(p.w); }
+  if (seat.w === current && shown.w === current && alien(current, seat.tm)) current = shown.w = find(shown.key);
+  if (plain.key && alien(SIM.w, plain.tm)) SIM.w = find(plain.key.slice(2));
+  seat = { w: current, tm: tmOf(current) || (seat.w === current ? seat.tm : "") };
+  if (plain.key) plain.tm = tmOf(SIM.w) || plain.tm;
 }
 
 // Сообщение этого чата? Окно перезапустили (смена модели) — тот же разговор в новом окне, пузырёк переезжает с ним.
@@ -83,7 +99,7 @@ export async function moved(p) {
   for (let n = 0; n < 40 && (n < 3 || MOVING.includes(p.w)); n++) {
     await refresh();
     const s = sessions.find((x) => x.id === p.w) || (k && sessions.find((x) => cid(x) === k));
-    if (s || !k) { const other = !!s && s.id !== p.w; if (other) p.w = s.id; return other; }
+    if (s || !k) { const other = !!s && (s.id !== p.w || (!!s.tm && s.tm !== p.tm)); if (other) { p.w = s.id; p.tm = s.tm; } return other; }
     await new Promise((r) => setTimeout(r, 1500));
   }
   return false;

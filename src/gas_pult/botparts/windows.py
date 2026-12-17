@@ -284,15 +284,8 @@ class WindowsPart:
         return self.tmux.window(w["id"]) or self.window_of(key) or w
 
     def as_chat(self, w: dict) -> dict:
-        """Чей разговор в окне. Агента только что сменили, и своей сессии у нового ещё нет: для следующей смены это
-        прежний разговор и прежний агент. Раньше «передумал» сразу после смены начинало чат с нуля: вернуться с
-        неработающего Codex значило потерять переписку (рецензия 17.12)."""
-        prev = str(w.get("prev") or "")
-        if w.get("sid") or not prev:
-            return w
-        h = self.carry.talks.agent_of(prev)
-        return {**w, "sid": prev, "prev": "", "harness": h, "mark": h if h in harness.JOURNAL_ONLY else "claude",
-                "profile": h if h in harness.JOURNAL_ONLY else ""}
+        """Чей разговор в окне (``Talks.as_chat``)."""
+        return self.carry.talks.as_chat(w)
 
     def chat_key(self, w: dict) -> str:
         """Номер чата окна — один при любой модели (``projects.chat_id_of``); разговора ещё нет — id окна. ``prev`` —

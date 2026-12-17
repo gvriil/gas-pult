@@ -129,8 +129,9 @@ class SessionsPart:
                             "status": "stopped", "context": None, "model": "", "active": w["id"] == act,
                             "channel": False, "profile": w["mark"] if w["mark"] in models.BY_ID else "claude",
                             "rev": "", "preview": "", "cost_paused": False, "cost": None,
-                            "project": self.project_of(pd, w),
+                            "project": self.project_of(pd, w), "tm": w.get("tm") or "",
                             "sid": w.get("sid") or "",
+                            "chat": projects.chat_id_of(pd, w.get("sid") or w.get("prev") or ""),
                             "pinned": self.pinned_of(pd, w, w.get("sid") or "", who),   # закреплена: время (добавлено)
                             "repos": repos.public(repos.of(st, w["path"])),
                             **ago.stamps(self.pult.acts.status(w["path"], self.pult.home_of(w), w.get("sid") or "",
@@ -171,7 +172,8 @@ class SessionsPart:
                         "rev": rev,                                       # изменился журнал → «новый ответ»
                         "preview": self.preview(w["path"], rev, home, sid, harness.of(w)),
                         "sid": sid,                                       # id сессии Claude Code окна (добавлено)
-                        "chat": projects.chat_id_of(pd, sid),             # номер чата — тот же и после смены модели
+                        # номер чата — тот же и после смены модели; tm — когда запущен tmux: номера окон — до его конца
+                        "chat": projects.chat_id_of(pd, sid or w.get("prev") or ""), "tm": w.get("tm") or "",
                         "twin": ((o := self.sid_owner(sid, w["id"], wins, running=True)) and o["name"]) or "",
                         "notify": notifylevel.level(st, w["id"]),        # уровень уведомлений окна (добавлено)
                         # один повтор после лимита подписки — когда (limitretry.py); нет — None
@@ -985,7 +987,11 @@ class SessionsPart:
             if not t:
                 raise ValueError("пространства уже нет")
             profile, cmd = w["mark"] or "claude", tenants.command(t) + repos.flags(self.pult.state(), w["path"])
-            self.tmux.respawn(wid, w["path"], cmd + " --continue", mark=profile)
+            sid, again = transcripts.valid_sid(w.get("sid")), cmd + " --continue"
+            if sid and any(x["id"] != wid and x.get("path") == w["path"] for x in self.tmux.windows()):
+                # в папке есть другой чат — «последний разговор папки» мог быть его; своего ещё нет — начинаем его же
+                again = f"{cmd} --resume {sid} || {{ {cmd} --session-id {sid}; }}"
+            self.tmux.respawn(wid, w["path"], again, mark=profile)
             return {"id": wid}
         if w.get("mark") in harness.JOURNAL_ONLY:        # окно Pi/OpenCode/Hermes/Codex/Antigravity — тот же разговор
             if uid is not None:

@@ -21,7 +21,9 @@ from gas_pult import fallback, projects, session_ops, webapp
 from gas_pult.bot import Pult
 from gas_pult.botparts import windows
 from gas_pult.config import Config
+from gas_pult.conversation import Ref
 from gas_pult.panel.sessions import SessionsPart
+from gas_pult.talks import Talks
 
 BUSY, IDLE, ASK = ["✻ Думаю… (esc to interrupt)"], ["❯ "], ["Do you want to proceed?", " ❯ 1. Yes", "   2. No"]
 
@@ -369,11 +371,13 @@ def test_second_thought_right_after_changing_the_agent(tmp_path, was):
     разговор. Раньше чат начинался с нуля."""
     old = str(uuid.UUID(int=1))
     p = pult_with(tmp_path, w := chat_window("@3", "", prev=old, mark="pi", harness="pi", profile="pi"))
-    p.carry = SimpleNamespace(talks=SimpleNamespace(agent_of=lambda sid: was if sid == old else "?"))
+    p.carry = SimpleNamespace(talks=(t := Talks(tmp_path)))
+    t.store.link(old, [Ref(old, was, "/p")])
     got = p.as_chat(w)
     assert (got["sid"], got["harness"], got["mark"], got["prev"], got["id"]) == (old, was, was, "", "@3")
     own = {**w, "sid": "pi-session"}
     assert p.as_chat(own) is own and p.as_chat(chat_window("@5", "")) == chat_window("@5", "")
+    assert t.refs({}, w)[0] == old                                       # и лента в его окне — этого чата, а не пустая
 
 
 def test_choice_of_another_chat_under_the_same_number_is_dropped(tmp_path):

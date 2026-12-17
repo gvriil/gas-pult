@@ -122,3 +122,42 @@ def test_simple_mode_keeps_the_text_too():
         sessions = [A]; SIM.w = "@1"; els.sInput.value = ""; tick(); els.sInput.value = "продли договор"; tick();
         sessions = []; tick(); sessions = [B]; SIM.w = "@2"; tick(); out.push(els.sInput.value);
         sessions = [B, X]; SIM.w = "@3"; tick(); out.push(els.sInput.value);""") == ["продли договор", ""]
+
+
+def test_window_numbers_start_over_after_a_server_restart():
+    """Сервер перезагрузили: под «@1» теперь другой чат. Открытый чат, набранное и «потерянное» сообщение находят своё
+    окно по номеру чата; досылать в чужой чат нечего."""
+    assert page("""
+        sessions = [{ ...A, tm: "100" }, { ...X, tm: "100" }]; open_("@1"); els.input.value = "печатаю"; tick();
+        reseat(); const p = { id: "p1", text: "не ушло", w: "@1", state: "lost" }, q = { ...p, id: "p2", w: "@3" };
+        pending = [p, q]; persist(); out.push(p.tm, q.tm);
+        sessions = [{ ...X, id: "@1", tm: "200" }, { ...B, id: "@7", tm: "200" }]; reseat();
+        out.push(current, p.w, p.tm, await moved(q), q.w, q.tm); tick(); out.push(els.input.value, kept.has("draft:x"));
+        sessions = [{ ...X, id: "@1", tm: "300" }, { id: "@7", sid: "z", chat: "z", tm: "300" }]; reseat();
+        out.push(current, p.w);                                                           // своего чата нет нигде
+        """) == ["100", "100", "@7", "@7", "200", True, "@1", "200", "печатаю", False, "@-", "@-"]
+
+
+def test_clear_in_the_same_window_keeps_the_draft():
+    """/clear — новый разговор в том же окне того же tmux: набранное остаётся под рукой."""
+    assert page("""
+        sessions = [{ ...A, tm: "100" }]; open_("@1"); els.input.value = "печатаю"; tick(); reseat();
+        sessions = [{ id: "@1", sid: "fresh", chat: "fresh", tm: "100" }]; reseat(); tick();
+        out.push(current, els.input.value);""") == ["@1", "печатаю"]
+
+
+def test_simple_mode_finds_its_chat_after_a_server_restart():
+    assert page("""
+        sessions = [{ ...A, tm: "100" }]; SIM.w = "@1"; tick(); reseat();
+        sessions = [{ ...X, id: "@1", tm: "200" }, { ...B, id: "@4", tm: "200" }]; reseat();
+        out.push(SIM.w);""") == ["@4"]
+
+
+def test_message_not_written_to_disk_is_written_again():
+    """Телефон не дал места: сообщение считалось сохранённым и после обновления страницы пропадало."""
+    assert page("""
+        let fails = 1, puts = 0; const store_ = { put: () => puts++, delete: () => {} };
+        tx = async (mode, fn) => { if (fails-- > 0) throw new Error("нет места"); fn(store_); };
+        sessions = [A]; pending = [{ id: "p1", text: "важное", w: "@1", state: "sending" }];
+        persist(); await new Promise((r) => setTimeout(r)); persist(); await new Promise((r) => setTimeout(r));
+        out.push(puts); persist(); out.push(puts);""") == [1, 1]

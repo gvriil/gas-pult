@@ -261,3 +261,51 @@ def test_human_choice_is_remembered_automatic_switch_is_not(tmp_path):
     assert projects.lead_of(st.read(), "a") == {"profile": "openrouter", "model": KIMI, "own": True}
     st.set_lead("a", "zai")                                              # запасной поставщик — это не выбор человека
     assert projects.lead_of(st.read(), "a") == {"profile": "zai"}
+
+
+def test_send_to_a_number_from_before_the_restart_is_refused(place):
+    """Страница дослала сообщение после перезагрузки сервера: номер окна тот же, чат другой. Не вставляем — страница
+    найдёт окно своего чата и повторит."""
+    p, sid = place.panel, u()
+    place.put(sid, user("Привет"), bot("да"))
+    place.wins.wins.append({**place.w(sid), "name": "shop", "cmd": "claude", "mark": "claude", "by": "",
+                            "channel": False, "tm": "200"})
+    sent = []
+    p.send = lambda w, text, mid="": sent.append(text) or False
+    st, d = place.api("/api/send", {"w": "@1", "text": "чужое", "tm": "100"})
+    assert st == 404 and "окна уже нет" in d["error"] and not sent
+    assert place.api("/api/send", {"w": "@1", "text": "своё", "tm": "200"})[0] == 200 and sent == ["своё"]
+    row = place.api("/api/sessions")[1]["sessions"][0]
+    assert row["tm"] == "200" and row["chat"] == sid
+
+
+def test_trash_does_not_erase_a_chat_that_is_being_opened(place):
+    """Срок корзины вышел ровно тогда, когда чат продолжают (или его вернули): история остаётся."""
+    p, sid = place.panel, u()
+    f = place.put(sid, user("Считаем смету"), bot("итог"))
+    p.talks.history(p.projects.read(), place.w(sid))
+    f.unlink()
+    p.projects.set_chat(sid, place.project, hidden=True)
+    gone = [f"1797000000__{sid}"]
+    with p.pult.switching({"sid": sid}):
+        p.forget_purged(gone)
+    assert p.talks.known([sid])
+    assert place.api("/api/project/resume", {"id": place.project, "sid": sid})[0] == 200    # продолжили — он нужен
+    place.wins.wins.clear()
+    p.forget_purged(gone)
+    assert p.talks.known([sid])
+
+
+@pytest.mark.parametrize("mates,want", [(0, " --continue"), (1, "--resume ")])
+def test_space_window_is_raised_with_its_own_talk(place, monkeypatch, mates, want):
+    """Пространство: в папке два чата — поднимаем свой, а не «последний разговор папки»."""
+    from gas_pult import tenants
+    monkeypatch.setattr(tenants, "load", lambda slug, *a: {"slug": slug})
+    monkeypatch.setattr(tenants, "command", lambda t, *a, **kw: "claude")
+    raised, sid = [], u()
+    monkeypatch.setattr(place.wins, "respawn", lambda wid, path, cmd, mark="", sid=None: raised.append(cmd),
+                        raising=False)
+    w = {"id": "@1", "sid": sid, "path": "/srv/alpha/shop", "space": "alpha", "mark": "claude", "stopped": True}
+    place.wins.wins += [w] + [{**w, "id": "@2", "sid": u()}] * mates
+    place.panel._revive(w)
+    assert want in raised[0] and (sid in raised[0]) is bool(mates)
