@@ -228,6 +228,7 @@ class Focus:
             self._merge_people(d)                        # чаты погасших записей — в реестр до чистки (не пропадают)
             d = {k: v for k, v in d.items() if self.live(v, now) or now - v.get("ended", now) < KEEP}
             d[rid] = {"h": _h(token), "w": w["id"], "path": w.get("path", ""), "name": w.get("name", ""),
+                      **({"sid": w.get("sid") or "", "tm": w.get("tm") or ""} if w["id"] else {}),
                       **({"proj": proj} if proj else {}),
                       **({"mode": DEMO, "devs": {}, "opens": 0} if mode == DEMO else {}),
                       **({"mode": MEETING, "mt": str(mt), "devs": {}, "opens": 0} if mode == MEETING else {}),
@@ -481,6 +482,15 @@ class Focus:
             if n:
                 self._save(d)
             return n
+
+    def know(self, rid: str, now: dict):
+        """Ссылка на один чат помнит его окно (``w``, ``tm``) и разговор (``sid``): по ним чат находят после
+        перезапуска (``Panel.focus_window``)."""
+        with self._locked():
+            d = self._load()
+            if (rec := d.get(rid)) and self.live(rec):
+                rec.update(now)
+                self._save(d)
 
     def add_chat(self, rid: str, sid: str) -> bool:
         """Чат начат (или продолжен) по ссылке ``rid``: его id — в записи ссылки. Только такие завершённые чаты ссылка

@@ -351,11 +351,12 @@ class Tmux:
     def _windows(self) -> list[dict]:
         out = self.run("list-windows", "-t", self.session, "-F", "#{window_id}\t#{window_index}\t#{window_name}\t"
                        "#{pane_current_command}\t#{pane_current_path}\t#{pane_tty}\t#{@gas_pult}\t#{@gas_pult_by}\t"
-                       "#{@gas_pult_sid}\t#{@gas_pult_from}\t#{@gas_pult_focus}")
+                       "#{@gas_pult_sid}\t#{@gas_pult_from}\t#{@gas_pult_focus}\t#{start_time}")
         # from — окно, из которого это открыли командой tmux (spawned.py): видно по фокус-ссылке родителя
         # sid — id сессии Claude Code (``--session-id``): у окна свой журнал, а не «последний в папке»
         # focus — id фокус-ссылки, по которой окно открыли (``set_focus``): по ссылке на проект видны только такие
-        keys = ("id", "idx", "name", "cmd", "path", "tty", "mark", "by", "sid", "from", "focus")
+        # tm — когда запущен этот tmux: после перезапуска те же номера окон — у других чатов (``focus_window``)
+        keys = ("id", "idx", "name", "cmd", "path", "tty", "mark", "by", "sid", "from", "focus", "tm")
         ws = [dict(zip(keys, line.split("\t"), strict=False)) for line in out.splitlines()]
         procs = tty_procs([w.get("tty", "") for w in ws])
         for w in ws:  # Claude может быть запущен через bash -c — смотрим все процессы терминала окна
