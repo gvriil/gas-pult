@@ -1,0 +1,19 @@
+# Песочница Antigravity CLI (agy) на Ubuntu 23.10 и новее.
+#
+# Ядро запрещает программам без профиля создавать пользовательские пространства имён
+# (kernel.apparmor_restrict_unprivileged_userns = 1). Без них у agy нет песочницы, а значит и режима auto: программа
+# спрашивает о каждой команде. Профиль разрешает их одной программе; общий запрет для остальных остаётся. Так же в самой
+# Ubuntu сделаны профили chrome, code, 1password.
+#
+# Поставить:  sudo install -m 644 tools/apparmor/agy /etc/apparmor.d/agy && sudo apparmor_parser -r /etc/apparmor.d/agy
+# Убрать:     sudo apparmor_parser -R /etc/apparmor.d/agy && sudo rm /etc/apparmor.d/agy
+# Проверить:  новое окно Antigravity — внизу справа слово «auto».
+
+abi <abi/4.0>,
+include <tunables/global>
+
+profile agy /home/*/.local/bin/agy flags=(unconfined) {
+  userns,
+
+  include if exists <local/agy>
+}

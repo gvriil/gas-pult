@@ -83,6 +83,7 @@ class Config:
     digest_github: str = ""                                 # чьи PR на GitHub в сводке (через gh); "" — без PR
     region: str = ""                                        # страна сервера (ISO, "NL"): какие поставщики разрешены
     personal_voices: bool = False                           # голоса Silero (CC BY-NC) — только владельцу, лично
+    auto_approve: bool = True                               # окна владельца: безопасное — без вопроса
     auto_close_days: int = 0                                # закрыть сессию без активности N дней (0 — никогда)
     email: dict = field(default_factory=dict)               # [email]: SMTP входа по коду (emailcode.py); {} — выкл.
     passkeys: dict = field(default_factory=dict)            # [passkeys]: rp_id и origin (passkeys.py); {} — выкл.
@@ -150,8 +151,9 @@ def load() -> Config:
         raise ConfigError(f"В {path} region — код страны из двух букв, например \"NL\"")
     if raw.get("storage", "json") not in ("json", "dual", "sqlite"):
         raise ConfigError(f"В {path} storage — \"json\", \"dual\" или \"sqlite\"")
-    if not isinstance(raw.get("personal_voices", False), bool):
-        raise ConfigError(f"В {path} personal_voices — true или false")
+    for name in ("personal_voices", "auto_approve"):
+        if not isinstance(raw.get(name, False), bool):
+            raise ConfigError(f"В {path} {name} — true или false")
     for sec, keys in SECTIONS.items():
         val = raw.get(sec, {})
         if not isinstance(val, dict):
