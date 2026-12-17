@@ -132,7 +132,7 @@ def test_apply_bot_choice_never_sends_slash_model(tmp_path, monkeypatch):
         routes=None,
         home_of=lambda w: None,
         state=lambda: dict(states),
-        set_state=lambda **kw: states.update(kw),
+        edit_state=lambda change: states.update(change(states)),
         countries=lambda uid: [],
     )
     monkeypatch.setattr(session_ops.models, "command", lambda base, prof, st, **kw: f"{base} --prof {prof}")

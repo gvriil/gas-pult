@@ -103,6 +103,7 @@ def test_bot_buttons_set_level(tmp_path, monkeypatch):
     p.tmux = Wins()
     st = {"notify": "all"}
     p.state, p.set_state = (lambda: dict(st)), (lambda **kw: st.update(kw))
+    p.edit_state = lambda change: st.update(change(st))
     sent = []
     p.to = lambda chat: lambda text, **kw: sent.append((text, kw))
     p.api = lambda *a, **k: {}
@@ -121,6 +122,7 @@ def test_panel_api(server, monkeypatch):
     state = {"notify": "all"}
     monkeypatch.setattr(p.pult, "state", lambda: dict(state))
     monkeypatch.setattr(p.pult, "set_state", lambda **kw: state.update(kw))
+    monkeypatch.setattr(p.pult, "edit_state", lambda change: state.update(change(state)))
     tok = p.auth.issue(1)
     code, d = call(base, "/api/notify/level", {"w": "@1", "level": "input"}, tok)
     assert code == 200 and d == {"notify": "input"} and state["notify_levels"] == {"@1": "input"}
