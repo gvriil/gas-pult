@@ -52,6 +52,19 @@ def is_service(text: str) -> bool:
     return bool(SERVICE.match(str(text or "")))
 
 
+# Записка пульта агенту (``<pult-note>…``): модель её читает, а лента — нет (тег через дефис — ``is_service``).
+# Так пульт сам продолжает чат после сбоя, и человек видит только ответ.
+NOTE = "pult-note"
+
+
+def note(text: str) -> str:
+    return f"<{NOTE}>{text}</{NOTE}>"
+
+
+def is_note(text: str) -> bool:
+    return str(text or "").lstrip().startswith(f"<{NOTE}>")
+
+
 def is_real_prompt(entry: dict) -> bool:
     """Настоящий запрос пользователя, а не tool_result, ! команда, служебная вставка или сводка после /compact."""
     c = entry.get("message", {}).get("content")
@@ -358,8 +371,8 @@ class Turns:
     def feed(self, e: dict) -> str | None:
         if e.get("isSidechain"):            # субагенты — не ответ пользователю
             return None
-        if e.get("type") == "user" and is_real_prompt(e):
-            self.buf = []
+        if e.get("type") == "user" and (is_real_prompt(e) or is_note(text_of((e.get("message") or {}).get("content")))):
+            self.buf = []                   # записка пульта после сбоя — тоже новый ход: ошибку с ответом не шлём
         elif e.get("type") == "assistant":
             msg = e.get("message") or {}
             if t := text_of(msg.get("content")).strip():

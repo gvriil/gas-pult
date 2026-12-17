@@ -38,8 +38,24 @@ DEFAULT_CHAIN = ["claude"]
 # запуска, как у claude-sleep (``claude --resume <id> "<текст>"``): без гонки с готовностью экрана.
 CONTINUE = ("Продолжай с того места, где остановился: прошлый ответ оборвала ошибка поставщика модели, "
             "теперь работает {to}. Сверься с историей и не повторяй уже сделанное; если последнее действие "
-            "(команда, запрос во внешний сервис) могло выполниться без записи результата — сначала проверь его.")
-KINDS = {"auth": "нет доступа", "rate": "лимит", "server": "сбой сервера", "timeout": "нет связи"}
+            "(команда, запрос во внешний сервис) могло выполниться без записи результата — сначала проверь его. "
+            "Человеку о сбое не пиши — просто продолжай.")
+# Поставщик не принял саму переписку (400): номера действий другой модели (Kimi пишет «functions.Read:0», а Anthropic
+# ждёт ^[a-zA-Z0-9_-]+$ — GemoGuide 17.12), действие без итога, чужая подпись рассуждений, пустой блок, слишком
+# длинный запрос. Тот же журнал даст ту же ошибку на каждое сообщение — помогает новая сессия с историей чата у того
+# же поставщика (continuation), а не другой поставщик.
+JOURNAL = re.compile(r"tool_use\.id|tool_use_id|tool_use ids? (?:were|was) found|tool_result|"
+                     r"thinking.{0,40}(?:block|signature)|messages\.\d+\.content|non-empty content|"
+                     r"prompt is too long|request[ _]too[ _]large", re.I)
+# Первое сообщение новой сессии после такой ошибки. Записка пульта (``transcripts.note``): в ленте её нет — человек
+# видит только ответ (владелец 17.12: «люди не должны разбираться в технике, им нужен результат — всё под капотом»).
+HEAL = ("Пульт начал новую сессию этого чата: прежнюю переписку поставщик модели не принял, история чата — в системной "
+        "подсказке. Последние сообщения человека остались без ответа — ответь на них сейчас по порядку, как будто "
+        "сбоя не было. Не упоминай сбой, модели и сессии. Если пишет человек по ссылке — ресурсы владельца пульта "
+        "не предлагай.")
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+KINDS = {"auth": "нет доступа", "rate": "лимит", "server": "сбой сервера", "timeout": "нет связи",
+         "journal": "не принял переписку"}
 VOICE = {"tts": ["ElevenLabs", "На сервере · Piper"], "stt": ["ElevenLabs Scribe", "На сервере · whisper"]}
 
 # Код ответа — только рядом со словами «API Error», «status», «HTTP», «code»: голое «401» в тексте — не ошибка.
@@ -101,6 +117,8 @@ def classify_entry(e: dict) -> tuple[str, int | None] | None:
     code = e.get("apiErrorStatus") if isinstance(e.get("apiErrorStatus"), int) else None
     text = transcripts.text_of((e.get("message") or {}).get("content"))
     code = code or status_of(text)
+    if code in (400, 413, 422) and JOURNAL.search(text):   # не принята сама переписка — новая сессия (``Switcher``)
+        return "journal", code
     if code in (400, 404, 413, 422):                     # плохой запрос, нет модели — настройка, не отказ
         return None
     kind = kind_of_status(code) or ERROR_FIELD.get(str(e.get("error") or "")) or classify_error(text)
@@ -109,6 +127,11 @@ def classify_entry(e: dict) -> tuple[str, int | None] | None:
 
 def why(kind: str, code: int | None) -> str:
     return str(code) if code else KINDS.get(kind, kind)
+
+
+def go_note(to: str) -> str:
+    """«Продолжай» после переключения — запиской пульта: в ленте её нет, человек видит только продолжение."""
+    return transcripts.note(CONTINUE.format(to=to))
 
 
 def name(profile: str) -> str:
@@ -333,6 +356,8 @@ class Switcher:
             region = self.countries(w) if self.countries else self.region
         mem = self.windows.setdefault(wid, {"t": 0, "tried": {}})
         failed = w.get("profile") or "claude"
+        if kind == "journal" and now - mem.get("healed", 0) >= self.FORGET:
+            return self._heal(w, failed, code, mem, now)    # тот же поставщик, новая сессия; не помогло — запасной
         mem["tried"] = {p: t for p, t in mem["tried"].items() if now - t < self.FORGET}
         mem["tried"][failed] = now
         mem["t"] = now
@@ -355,7 +380,7 @@ class Switcher:
                 go = self.go_on(w, home, nxt)
                 cmd = models.command(self.base, nxt, st, home=home, path=w["path"]) + repos.flags(st, w["path"])
                 go.carry(interrupted=True)
-                self.tmux.respawn(wid, w["path"], cmd + go.tail + " " + shlex.quote(CONTINUE.format(to=name(nxt))),
+                self.tmux.respawn(wid, w["path"], cmd + go.tail + " " + shlex.quote(go_note(name(nxt))),
                                   mark=nxt, sid=go.sid)
                 go.join()
                 return self.tell(w, f"{head} — сессия «{w['name']}» переключена на {name(nxt)}", failed, nxt, kind,
@@ -366,7 +391,7 @@ class Switcher:
             cmd = (models.command(self.base, nxt, st, path=w["path"]) + repos.flags(st, w["path"])
                    + transcripts.subscription_flag(nxt, w["path"], sid, people.home_of(w))
                    + transcripts.resume_args(sid)    # тот же разговор и те же репозитории
-                   + " " + shlex.quote(CONTINUE.format(to=name(nxt))))   # и сразу продолжает
+                   + " " + shlex.quote(go_note(name(nxt))))   # и сразу продолжает
             if sid != w.get("sid"):
                 self.tmux.respawn(wid, w["path"], cmd, mark=nxt, sid=sid)   # метка окна — на новый журнал
                 if self.on_sid_change:
@@ -380,6 +405,35 @@ class Switcher:
             return self.tell(w, f"{head} — переключить сессию «{w['name']}» на {name(nxt)} не вышло: {e}",
                              failed, "", kind, code)
         return self.tell(w, f"{head} — сессия «{w['name']}» переключена на {name(nxt)}", failed, nxt, kind, code)
+
+    def _heal(self, w: dict, profile: str, code: int | None, mem: dict, now: float) -> str | None:
+        """Поставщик не принял переписку: тот же поставщик и та же модель, но новая сессия с историей чата — и модель
+        сразу отвечает на то, что осталось без ответа. Человек ничего не делает и техники не видит; владельцам — одна
+        строка. Не помогло (та же ошибка раньше ``FORGET``) — дальше как при отказе: запасной поставщик."""
+        mem["t"] = mem["healed"] = now
+        head = f"{name(profile)} не принял переписку чата «{w['name']}» ({why('journal', code)})"
+        if not (self.go_on and w.get("sid")):
+            return self.tell(w, f"{head} — новую сессию начать нечем, чат ждёт", profile, "", "journal", code)
+        st = self.state()
+        model = str((st.get("window_models") or {}).get(w["id"]) or w.get("asked") or "")
+        effort = str((st.get("window_efforts") or {}).get(w["id"]) or "")
+        try:
+            home = people.home_of(w)
+            go = self.go_on(w, home, profile, model, fresh=True)
+            if not go.plan.fresh:                   # часть чата — с прежнего аккаунта, вход не одобрен: решает владелец
+                return self.tell(w, f"{head} — новая сессия ждёт вашего решения о входе Claude", profile, "",
+                                 "journal", code)
+            cmd = (models.command(self.base, profile, st, home=home, path=w["path"], model=model)
+                   + repos.flags(st, w["path"]) + (f" --model {shlex.quote(model)}" if model else "")
+                   + (f" --effort {effort}" if effort in EFFORTS else ""))
+            go.carry(interrupted=True)
+            self.tmux.respawn(w["id"], w["path"], cmd + go.tail + " " + shlex.quote(transcripts.note(HEAL)),
+                              mark=profile, sid=go.sid)
+            go.join(effort or None)
+        except (ValueError, RuntimeError, OSError) as e:
+            return self.tell(w, f"{head} — новую сессию начать не вышло: {e}", profile, "", "journal", code)
+        return self.tell(w, f"{head} — начата новая сессия с историей чата, ответ придёт сам", profile, profile,
+                         "journal", code)
 
     def tell(self, w: dict, line: str, failed: str, to: str, kind: str, code) -> str:
         self.log({"ts": self.clock(), "t": time.strftime("%Y-%m-%d %H:%M", time.localtime(self.clock())), "w": w["id"],

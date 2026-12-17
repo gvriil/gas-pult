@@ -53,7 +53,7 @@ from gas_pult.talks import Talks, scope_of
 DIR = "contexts"
 OK_ACCOUNTS = "claude_accounts_ok"          # state.json: отметки входов Claude, которым владелец отдаёт историю чатов
 WHY = {"account": "сменился аккаунт Claude", "provider": "сменился поставщик модели", "agent": "сменился агент",
-       "lost": "журнала прежней сессии больше нет"}
+       "lost": "журнала прежней сессии больше нет", "broken": "поставщик не принял прежнюю переписку"}
 
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -155,8 +155,9 @@ class Continuation:
             return profile, models.safe_model(profile, was.get("model", "")), was.get("effort", "")
         return profile, models.known(profile, last, state), ""
 
-    def decide(self, path: str, sid: str, home: Path | None, profile: str, state: dict) -> Plan:
-        """Можно ли отдать поставщику ``profile`` прежнюю сессию ``sid``. Только чтение: ничего не меняет."""
+    def decide(self, path: str, sid: str, home: Path | None, profile: str, state: dict, broken: bool = False) -> Plan:
+        """Можно ли отдать поставщику ``profile`` прежнюю сессию ``sid``. Только чтение: ничего не меняет.
+        ``broken`` — поставщик уже не принял эту переписку (``fallback.JOURNAL``): та же сессия даст ту же ошибку."""
         sid, profile = transcripts.valid_sid(sid), profile or CLAUDE
         same = Plan(sid)
         if not sid or not conversation.enabled():
@@ -171,6 +172,8 @@ class Continuation:
             if known:
                 self.refuse_foreign(sid, home, profile, state)
             return self._fresh(sid, "lost" if known == CLAUDE else "agent") if known else same
+        if broken:
+            return same if self.foreign(sid, home, profile, state) else self._fresh(sid, "broken")
         was, last = transcripts.owner(f), transcripts.last_model(path, home=home, sid=sid)
         by_key = bool(was) and not transcripts.valid_sid(was)            # у входа по ключу вместо id — имя переменной
         if (was and by_key == (profile == CLAUDE)) or not models.fits(profile, last):
@@ -315,13 +318,13 @@ class GoOn:
     для той же сессии у шлюза не Anthropic. Панель и бот дают свои."""
 
     def __init__(self, carry: Continuation, w: dict, home: Path | None, profile: str, model: str, state: dict, *,
-                 chats, moved, gateway):
+                 chats, moved, gateway, fresh: bool = False):
         self._carry, self.w, self.home, self.profile = carry, w, home, profile or CLAUDE
         self.model = self.asked = model
         self.state, self._chats, self._moved = state, chats, moved
         self.rids = str(w.get("focus") or "").split()
         old, path = transcripts.valid_sid(w.get("sid")), w["path"]
-        self.plan = carry.decide(path, old, home, self.profile, state) if old else Plan("")
+        self.plan = carry.decide(path, old, home, self.profile, state, broken=fresh) if old else Plan("")
         rights = carry.rights(old, chat=projects.chat_id_of(chats(), old) if old else "")
         if self.plan.fresh:
             self.sid, self.tail = self.plan.sid, rights + self.plan.flags()
@@ -346,7 +349,7 @@ class GoOn:
 
 
 def standalone(data: Path, w: dict, profile: str, state: dict, *, home: Path | None = None, model: str = "",
-               user_home: str = "") -> GoOn:
+               user_home: str = "", fresh: bool = False) -> GoOn:
     """То же решение для скриптов без панели и бота: пробуждение спящего окна, восстановление после перезагрузки,
     ``gas-pult chats launch``. ``w`` — ``{"sid", "path", "focus"}``."""
     lst = projects.Store(Path(data) / projects.FILE, user_home or str(Path.home()))
@@ -364,7 +367,7 @@ def standalone(data: Path, w: dict, profile: str, state: dict, *, home: Path | N
             moved(path, sid, new, rids)
         return new or sid
     return GoOn(Continuation(data), {"harness": CLAUDE, **w}, home, profile, model, state, chats=lst.read,
-                moved=moved, gateway=gateway)
+                moved=moved, gateway=gateway, fresh=fresh)
 
 
 def script_command(data: Path, claude: str, w: dict, text: str = "") -> tuple[str, str, str]:
@@ -396,9 +399,11 @@ def title(profile: str, model: str = "") -> str:
 def told(why: str, profile: str, model: str, report: dict) -> str:
     """Строка ленты о смене — что произошло и что новая модель знает."""
     who = "Чат продолжен под нынешним аккаунтом Claude." if why == "account" else \
-        f"Дальше чат ведёт {title(profile, model)}."
+        "Чат продолжен, переписка на месте." if why == "broken" else f"Дальше чат ведёт {title(profile, model)}."
     if report.get("error") or not report.get("messages"):
         return who + " Прежнюю часть передать не удалось — она есть в ленте выше."
+    if why == "broken":                             # та же модель продолжает сама — человеку подробности не нужны
+        return who
     n, of, part = report["messages"], report["of"], report.get("short") or report.get("hidden_google")
     parts = [f"последние сообщения — {n} из {of}" if n < of else f"весь разговор — {of} сообщ." if not part else
              f"сообщений — {of}"]

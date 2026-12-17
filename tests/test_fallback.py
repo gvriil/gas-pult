@@ -111,7 +111,7 @@ def cont(to: str) -> str:
     import shlex
 
     from gas_pult import fallback
-    return shlex.quote(fallback.CONTINUE.format(to=to))
+    return shlex.quote(fallback.go_note(to))              # записка пульта: в ленте её нет (17.12)
 
 
 def test_switch_respawns_with_continue_and_says_one_line(sw):

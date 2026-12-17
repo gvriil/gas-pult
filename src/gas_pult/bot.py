@@ -179,7 +179,7 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         """Одно решение «та же сессия поставщика или новая с контекстом чата» — как в панели."""
         return continuation.Continuation(self.cfg.data)
 
-    def go_on(self, w: dict, home, profile: str, model: str = "") -> continuation.GoOn:
+    def go_on(self, w: dict, home, profile: str, model: str = "", fresh: bool = False) -> continuation.GoOn:
         def gateway(path, sid, home, profile, rids):
             new = transcripts.gateway_copy(path, sid, home) if profile not in ("", "claude") else ""
             if new and new != sid:
@@ -187,7 +187,7 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
             return new or sid
         return continuation.GoOn(self.carry, w, home, profile, model, self.state(), gateway=gateway,
                                  chats=projects.Store(self.cfg.data / projects.FILE, self.home).read,
-                                 moved=self.chat_moved)
+                                 moved=self.chat_moved, fresh=fresh)
 
     def __init__(self, cfg: Config):
         self.cfg = cfg

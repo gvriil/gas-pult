@@ -4688,7 +4688,8 @@ function renderChat(toBottom) {
   const jk = "seenI:" + current + ":" + journalOf(histRev);
   if (NEWI.k !== jk) { const s = store(jk); NEWI.k = jk; NEWI.at = s == null ? null : hist.find((m) => m.role === "assistant" && m.i > +s)?.i ?? null; }
   if (!document.hidden && hist.length) store(jk, hist.at(-1).i);
-  const aiMsg = (m) => `<div class="msg ai" data-i="${m.i}"><div class="bubble md">${md(m.text)}</div>
+  const aiMsg = (m) => m.human ? `<div class="msg ai" data-i="${m.i}"><div class="s-err"${meta?.role === "owner" ? ` title="${esc(m.text)}"` : ""}>${ic("warn")}<span>${esc(m.human[LANG] || m.human.ru)}</span></div></div>`
+    : `<div class="msg ai" data-i="${m.i}"><div class="bubble md">${md(m.text)}</div>
         <div class="acts">${canSay ? `<button data-say="${m.i}">${ic("vol", "s16")}Прослушать</button>` : ""}<span class="when" style="margin-left:auto">${esc(localTs(m.ts))}</span><button type="button" data-mcopy="1">${ic("copy", "s16")}${esc(copyLbl())}</button></div>${voiceRow(m)}</div>`;
   // GAS-29: ход Claude дописывается в журнал по блоку — последний ответ растёт. Тот же узел, новое содержимое на месте:
   // morph его не пересоздаёт (не «появляется» заново, не мигает), дообработка — как у новых.

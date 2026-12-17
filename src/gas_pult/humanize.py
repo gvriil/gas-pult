@@ -452,6 +452,20 @@ def error(message: str, strict: bool = False) -> dict | None:
     return None
 
 
+def mark_errors(items: list[dict], older: bool = False) -> list[dict]:
+    """Ошибки Claude Code в ленте → простые слова (``human``) вместо «API Error: 400 messages.87…». Чат после ошибки
+    уже продолжился (ниже ответ или строка пульта; ``older`` — это не последняя страница) — «ответ задержался», без
+    совета что-то делать: пульт справился сам (владелец 17.12: люди не должны разбираться в технике)."""
+    went_on = older
+    for it in reversed(items):
+        h = error(it.get("text") or "", strict=True) if it.get("role") == "assistant" else None
+        if h:
+            it["human"] = {"key": "healed", **text("err.healed")} if went_on else h
+        elif it.get("role") in ("assistant", "note"):
+            went_on = True
+    return items
+
+
 def error_key(message: str, code: str = "") -> str:
     """Вид ошибки поставщика (``err.<вид>``, ``fail.<вид>``): по тексту; текст общий — по коду записи журнала."""
     s = str(message or "")[:600]

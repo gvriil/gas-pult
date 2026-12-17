@@ -877,6 +877,7 @@
  "err.account": "The conversation was started under another account. Answer the question in the chat or choose another model.",
  "err.model": "This model is not available — choose another one.",
  "err.request": "The model did not accept the request. Write again or choose another model.",
+ "err.healed": "The reply was delayed — the chat went on.",
  "fail.overloaded": "The model is temporarily unavailable",
  "fail.api": "The model did not answer",
  "fail.request": "The model did not accept the request",
