@@ -526,11 +526,12 @@ class _Feed:
                 text_of((e.get("message") or {}).get("content")).strip())):
             self.cut = True                          # ответ на уведомление агента — не продолжение прежнего ответа
         elif e.get("type") == "assistant" and (t := text_of((e.get("message") or {}).get("content")).strip()):
-            if self.items and self.items[-1]["role"] == "assistant" and not self.cut:
+            err = bool(e.get("isApiErrorMessage"))     # ошибка Claude Code — отдельной репликой с пометкой
+            if self.items and self.items[-1]["role"] == "assistant" and not self.cut and not err:
                 self.items[-1]["text"] += "\n\n" + t
             else:
-                self.items.append({"role": "assistant", "text": t, "ts": ts})
-            self.cut = False
+                self.items.append({"role": "assistant", "text": t, "ts": ts, **({"error": 1} if err else {})})
+            self.cut = err
 
     BLOCK = 4 << 20       # читаем кусками: журнал в 170 МБ целиком занимал ~360 МБ памяти на разбор (штаб 23.11, OOM)
 

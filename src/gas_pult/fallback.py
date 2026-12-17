@@ -41,17 +41,20 @@ CONTINUE = ("Продолжай с того места, где останови�
             "(команда, запрос во внешний сервис) могло выполниться без записи результата — сначала проверь его. "
             "Человеку о сбое не пиши — просто продолжай.")
 # Поставщик не принял саму переписку (400): номера действий другой модели (Kimi пишет «functions.Read:0», а Anthropic
-# ждёт ^[a-zA-Z0-9_-]+$ — GemoGuide 17.12), действие без итога, чужая подпись рассуждений, пустой или негодный блок.
+# ждёт ^[a-zA-Z0-9_-]+$ — GemoGuide 17.12), действие без итога, чужая или изменённая подпись рассуждений. Только эти —
+# прочие 400 (вложение, параметры модели) новая сессия не лечит (рецензия 17.12).
 # Тот же журнал даст ту же ошибку на каждое сообщение — помогает новая сессия с историей чата у того же поставщика
 # (continuation), а не другой поставщик. «Слишком длинный разговор» сюда не входит: его сокращает сам Claude Code.
-JOURNAL = re.compile(r"tool_use\.id|tool_use_id|tool_use ids? (?:were|was) found|tool_result|"
-                     r"thinking.{0,40}(?:block|signature)|messages\.\d+\.content|non-empty content", re.I)
+JOURNAL = re.compile(r"tool_use\.id\W+String should match pattern|tool_use\W{0,2} ids? (?:were|was) found without|"
+                     r"unexpected \W?tool_use_id\W? found|signature\W? in \W?thinking|"
+                     r"thinking\W?.{0,60}cannot be modified", re.I)
 # Первое сообщение новой сессии после такой ошибки. Записка пульта (``transcripts.note``): в ленте её нет — человек
 # видит только ответ (владелец 17.12: «люди не должны разбираться в технике, им нужен результат — всё под капотом»).
 HEAL = ("Пульт начал новую сессию этого чата: прежнюю переписку поставщик модели не принял, история чата — в системной "
         "подсказке. Последние сообщения человека остались без ответа — ответь на них сейчас по порядку, как будто "
-        "сбоя не было. Не упоминай сбой, модели и сессии. Если пишет человек по ссылке — ресурсы владельца пульта "
-        "не предлагай.")
+        "сбоя не было. Если последнее действие (команда, запрос во внешний сервис) могло выполниться без записи "
+        "результата — сначала проверь его, вслепую не повторяй. Не упоминай сбой, модели и сессии. Если пишет человек "
+        "по ссылке — ресурсы владельца пульта не предлагай.")
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 KINDS = {"auth": "нет доступа", "rate": "лимит", "server": "сбой сервера", "timeout": "нет связи",
          "journal": "не принял переписку"}
@@ -408,11 +411,19 @@ class Switcher:
     def _heal(self, w: dict, profile: str, code: int | None, mem: dict, now: float) -> str | None:
         """Поставщик не принял переписку: тот же поставщик и та же модель, но новая сессия с историей чата — и модель
         сразу отвечает на то, что осталось без ответа. Человек ничего не делает и техники не видит; владельцам — одна
-        строка. Не помогло (та же ошибка раньше ``FORGET``) — дальше как при отказе: запасной поставщик."""
-        mem["t"] = mem["healed"] = now
+        строка. Не помогло (та же ошибка раньше ``FORGET`` после запуска) — дальше как при отказе: запасной поставщик.
+        Начать нельзя (нет сессии, история с неодобренного входа, контекст не собрался) — попытка не тратится, владельцу
+        одна строка за ``FORGET``, к запасному поставщику не уходим."""
+        mem["t"] = now
         head = f"{name(profile)} не принял переписку чата «{w['name']}» ({why('journal', code)})"
+
+        def stuck(reason: str) -> str | None:
+            if now - mem.get("stuck", 0) < self.FORGET:
+                return None                             # уже сказали — не повторяем на каждое сообщение
+            mem["stuck"] = now
+            return self.tell(w, f"{head} — {reason}, чат ждёт", profile, "", "journal", code)
         if not (self.go_on and w.get("sid")):
-            return self.tell(w, f"{head} — новую сессию начать нечем, чат ждёт", profile, "", "journal", code)
+            return stuck("новую сессию начать нечем")
         st = self.state()
         model = str((st.get("window_models") or {}).get(w["id"]) or w.get("asked") or "")
         effort = str((st.get("window_efforts") or {}).get(w["id"]) or "")
@@ -420,19 +431,25 @@ class Switcher:
             home = people.home_of(w)
             go = self.go_on(w, home, profile, model, fresh=True)
             if not go.plan.fresh:                   # часть чата — с прежнего аккаунта, вход не одобрен: решает владелец
-                return self.tell(w, f"{head} — новая сессия ждёт вашего решения о входе Claude", profile, "",
-                                 "journal", code)
+                return stuck("новую сессию с историей откроет ваше одобрение входа Claude")
             cmd = (models.command(self.base, profile, st, home=home, path=w["path"], model=model)
                    + repos.flags(st, w["path"]) + (f" --model {shlex.quote(model)}" if model else "")
                    + (f" --effort {effort}" if effort in EFFORTS else ""))
-            go.carry(interrupted=True)
+            rep = go.carry(interrupted=True)
+            if rep.get("error") or not rep.get("messages"):     # без истории модель не знает, на что отвечать
+                return stuck("историю чата собрать не вышло")
             self.tmux.respawn(w["id"], w["path"], cmd + go.tail + " " + shlex.quote(transcripts.note(HEAL)),
                               mark=profile, sid=go.sid)
-            go.join(effort or None)
         except (ValueError, RuntimeError, OSError) as e:
-            return self.tell(w, f"{head} — новую сессию начать не вышло: {e}", profile, "", "journal", code)
-        return self.tell(w, f"{head} — начата новая сессия с историей чата, ответ придёт сам", profile, profile,
-                         "journal", code)
+            return stuck(f"новую сессию начать не вышло: {e}")
+        mem["healed"] = now
+        try:
+            go.join(effort or None)
+        except (ValueError, RuntimeError, OSError) as e:      # сессия уже идёт; чат к ней не привязан — скажем прямо
+            return self.tell(w, f"{head} — новая сессия идёт, но к чату не привязалась: {e}", profile, profile,
+                             "journal", code)
+        return self.tell(w, f"{head} — начата новая сессия с историей чата, модель отвечает на оставшееся без ответа",
+                         profile, profile, "journal", code)
 
     def tell(self, w: dict, line: str, failed: str, to: str, kind: str, code) -> str:
         self.log({"ts": self.clock(), "t": time.strftime("%Y-%m-%d %H:%M", time.localtime(self.clock())), "w": w["id"],

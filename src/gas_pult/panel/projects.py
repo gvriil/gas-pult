@@ -658,7 +658,7 @@ class ProjectsPart:
         slug, _folder, path = space_projects.parse(pid, allowed)
         f = space_projects.chat_file(slug, path, sid)
         items, more = transcripts.history("", 30, before, file=f)
-        humanize.mark_errors(items, older=before is not None)   # ошибка — простыми словами (17.12)
+        humanize.mark_errors(items, raw=False)   # ошибка — простыми словами; пространство — не владелец (17.12)
         return {"items": items, "more": more, "title": projects.title_of(f), "sid": f.stem}
 
     def space_project_open(self, slug: str, folder: str, path: Path, args: str, sid: str) -> str:

@@ -35,7 +35,16 @@ def err(text, status=400, error="unknown", at=None):
     ("API Error: 400 messages.3: `tool_use` ids were found without `tool_result` blocks immediately after", 400,
      ("journal", 400)),
     ("API Error: 400 messages.5.content.0: Invalid `signature` in `thinking` block", 400, ("journal", 400)),
-    ("API Error: 400 messages.3.content.1.image.source.base64: image exceeds 5 MB maximum", 400, ("journal", 400)),
+    ("API Error: 400 messages.2.content.0: unexpected `tool_use_id` found in `tool_result` blocks: toolu_01", 400,
+     ("journal", 400)),
+    ("API Error: 400 messages.3.content.1: `thinking` or `redacted_thinking` blocks in the latest assistant message "
+     "cannot be modified", 400, ("journal", 400)),
+    # новая сессия не лечит — не трогаем (рецензия 17.12)
+    ("API Error: 400 messages.3.content.1.image.source.base64: image exceeds 5 MB maximum", 400, None),
+    ("API Error: 400 messages.0.content.0: unsupported image format", 400, None),
+    ("API Error: 400 thinking block is not supported by this model", 400, None),
+    ("API Error: 400 tool_result exceeds maximum allowed size", 400, None),
+    ("API Error: 422 tool_use_id is not allowed for this endpoint", 422, None),
     ("API Error: 400 prompt is too long: 212000 tokens > 200000 maximum", 400, None),    # сокращает сам Claude Code
     ("API Error: 413 request_too_large", 413, None),
     ("There's an issue with the selected model (claude-x). It may not exist", 404, None),   # настройка — как было
@@ -63,7 +72,8 @@ def sw(monkeypatch, tmp_path):
         step = SimpleNamespace(plan=SimpleNamespace(fresh=fresh and not state.get("refuse")), sid="s-new",
                                tail=" --session-id s-new --append-system-prompt-file /ctx/s-new.md", carried=[],
                                joined=[])
-        step.carry = lambda uid=None, interrupted=False: step.carried.append(interrupted) or {}
+        step.carry = lambda uid=None, interrupted=False: step.carried.append(interrupted) or dict(state.get("carried", {
+            "messages": 5, "of": 5}))
         step.join = lambda effort=None, own=None: step.joined.append(effort)
         made.append((w["id"], profile, model, fresh, step))
         return step
@@ -79,7 +89,7 @@ def test_rejected_journal_restarts_same_model_in_new_session_and_answers(sw):
     assert sw.step(W, idle=False) is None and sw.tmux.calls == []        # пока человек набирает — ждём
     line = sw.step(W, idle=True)
     assert line == ("Claude не принял переписку чата «Мелкие задачи» (400) — начата новая сессия с историей чата, "
-                    "ответ придёт сам")
+                    "модель отвечает на оставшееся без ответа")
     (wid, profile, model, fresh, step), = sw.made
     assert (wid, profile, model, fresh) == ("@7", "claude", "sonnet", True)    # тот же поставщик и та же модель
     call, = sw.tmux.calls
@@ -104,10 +114,27 @@ def test_heal_only_once_then_ordinary_fallback(sw):
 
 
 def test_heal_waits_for_owner_when_history_is_from_other_login(sw):
+    """Рецензия 17.12: отказ не тратит попытку и не уводит чат к запасному поставщику; владельцу — одна строка в час."""
     sw.st["refuse"] = True
+    sw.st["fallback_chain"] = ["deepseek", "claude"]
     sw.seen("@7", err(TOOL_ID))
     line = sw.step(W, idle=True)
-    assert sw.tmux.calls == [] and "ждёт вашего решения о входе Claude" in line
+    assert sw.tmux.calls == [] and "откроет ваше одобрение входа Claude" in line
+    for _ in range(2):
+        sw.now[0] += fallback.Switcher.COOLDOWN + 1
+        sw.seen("@7", err(TOOL_ID, at=sw.now[0]))
+        assert sw.step(W, idle=True) is None and sw.tmux.calls == []         # тихо и без запасного
+    sw.st["refuse"] = False                                                 # владелец одобрил вход
+    sw.now[0] += fallback.Switcher.COOLDOWN + 1
+    sw.seen("@7", err(TOOL_ID, at=sw.now[0]))
+    assert "начата новая сессия" in sw.step(W, idle=True) and len(sw.tmux.calls) == 1
+
+
+def test_heal_needs_history(sw):
+    """Рецензия 17.12: контекст не собрался — без истории модель не знает, на что отвечать: окно не трогаем."""
+    sw.st["carried"] = {"error": "база недоступна", "messages": 0}
+    sw.seen("@7", err(TOOL_ID))
+    assert "историю чата собрать не вышло" in sw.step(W, idle=True) and sw.tmux.calls == []
 
 
 def test_heal_without_session_says_so(sw):
@@ -141,9 +168,18 @@ def test_feed_keeps_error_apart_and_says_it_plainly():
     healed = humanize.mark_errors(feed)
     assert healed[1]["human"] == {"key": "healed", "ru": "Ответ задержался — чат продолжен.",
                                   "en": "The reply was delayed — the chat went on."}
-    assert "human" not in healed[2]
-    older = humanize.mark_errors(conversation.fold(rows(("assistant", TOOL_ID, {"error": 1}))), older=True)
-    assert older[0]["human"]["key"] == "healed"                           # страница не последняя — чат шёл дальше
+    assert "human" not in healed[2] and healed[1]["text"] == TOOL_ID     # владельцу исходный текст остаётся
+    guest = humanize.mark_errors(conversation.fold(rows(("assistant", TOOL_ID, {"error": 1}))), raw=False)
+    assert guest[0]["text"] == "" and guest[0]["human"]["key"] == "request"   # гостю — только простые слова
+    quote = humanize.mark_errors(conversation.fold(rows(("user", "Покажи пример ошибки", {}),
+                                                        ("assistant", TOOL_ID, {}))))
+    assert "human" not in quote[1]                                        # ответ модели с примером — это ответ
+    switch = humanize.mark_errors([{"role": "assistant", "text": TOOL_ID, "error": 1},
+                                   {"role": "note", "text": "Чат продолжен.", "note": "switch"},
+                                   {"role": "assistant", "text": TOOL_ID, "error": 1}])
+    assert [x["human"]["key"] for x in switch if x.get("human")] == ["request", "request"]   # ответа не было
+    long = "API Error: 400 " + "x" * 600
+    assert humanize.mark_errors([{"role": "assistant", "text": long, "error": 1}], raw=False)[0]["text"] == ""
 
 
 def test_decide_broken_journal_gives_new_session(home):  # noqa: F811
@@ -166,10 +202,27 @@ def test_decide_broken_never_hands_other_login_history_silently(home):  # noqa: 
 
 
 def test_switch_line_is_plain_for_people():
-    assert continuation.told("broken", "claude", "sonnet", {"messages": 40, "of": 40}) == \
-        "Чат продолжен, переписка на месте."
+    assert continuation.told("broken", "claude", "sonnet", {"messages": 3, "of": 100, "short": True}) == \
+        "Чат продолжен."
 
 
 def test_page_shows_plain_error_in_normal_view():
     html = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
     assert 'const aiMsg = (m) => m.human ? `<div class="msg ai" data-i="${m.i}"><div class="s-err"' in html
+
+
+def test_journal_feed_marks_error_apart(tmp_path):
+    """Лента прямо из журнала (завершённые чаты, пространства): ошибка — отдельной репликой с пометкой."""
+    import json
+    f = tmp_path / "s.jsonl"
+    rows = [{"type": "user", "message": {"role": "user", "content": "Ты готов?"}, "timestamp": "2026-12-17T06:57:20Z"},
+            {**err(TOOL_ID), "timestamp": "2026-12-17T06:57:21Z"},
+            {"type": "assistant", "timestamp": "2026-12-17T07:20:00Z",
+             "message": {"model": "claude-sonnet-5-5", "stop_reason": "end_turn",
+                         "content": [{"type": "text", "text": "Да."}]}}]
+    f.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
+    items, _ = transcripts.history("", file=f)
+    assert [(x["role"], x["text"], x.get("error")) for x in items] == [
+        ("user", "Ты готов?", None), ("assistant", TOOL_ID, 1), ("assistant", "Да.", None)]
+    healed = {"key": "healed", **humanize.text("err.healed")}
+    assert humanize.mark_errors(items, raw=False)[1] == {**items[1], "text": "", "human": healed}

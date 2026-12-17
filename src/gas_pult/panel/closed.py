@@ -122,7 +122,7 @@ class ClosedPart:
         """Переписка завершённого чата без окна — окно открывается только по «Продолжить»."""
         c, pd = self.closed_chat(self.project(pid), sid, person, member_only), self.project_data()
         items, more = self.closed_history(c, 30, before)
-        humanize.mark_errors(items, older=before is not None)   # ошибка — простыми словами (17.12)
+        humanize.mark_errors(items, raw=person is None and not member_only)   # ошибка — простыми словами (17.12)
         return {"items": items, "more": more, "title": c.title(pd), "sid": c.sid,
                 "chat_id": projects.chat_id_of(pd, c.sid)}
 

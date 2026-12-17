@@ -197,7 +197,8 @@ class MonitorPart:
                     for f in files:
                         w = sids.get(f.stem, w0)
                         for e in tail.read(f):
-                            self.fallback.seen(w["id"], e)      # ошибка API поставщика — ждём остановки окна
+                            if f.stem in sids or legacy:          # журнал этого окна (или окна без метки), а не
+                                self.fallback.seen(w["id"], e)  # прежний после перезапуска — ждём остановки окна
                             if text := turns.setdefault(f, transcripts.Turns()).feed(e):
                                 got.setdefault(w["id"], (w, []))[1].append(text)
                     for w, texts in got.values():

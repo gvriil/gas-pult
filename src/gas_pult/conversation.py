@@ -776,7 +776,7 @@ def fold(rows: list[Row]) -> list[dict]:
             if items and items[-1]["role"] == "assistant" and not torn and not err:
                 items[-1]["text"] += "\n\n" + r.text
             else:
-                items.append({"role": "assistant", "text": r.text, "ts": ts})
+                items.append({"role": "assistant", "text": r.text, "ts": ts, **({"error": 1} if err else {})})
             torn = err
         elif r.role in ("mark", "summary"):
             torn = True

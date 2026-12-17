@@ -452,17 +452,22 @@ def error(message: str, strict: bool = False) -> dict | None:
     return None
 
 
-def mark_errors(items: list[dict], older: bool = False) -> list[dict]:
-    """Ошибки Claude Code в ленте → простые слова (``human``) вместо «API Error: 400 messages.87…». Чат после ошибки
-    уже продолжился (ниже ответ или строка пульта; ``older`` — это не последняя страница) — «ответ задержался», без
-    совета что-то делать: пульт справился сам (владелец 17.12: люди не должны разбираться в технике)."""
-    went_on = older
+def mark_errors(items: list[dict], raw: bool = True) -> list[dict]:
+    """Ошибки Claude Code в ленте (реплика с пометкой ``error`` — из журнала, а не по тексту: ответ модели с примером
+    ошибки остаётся ответом) → простые слова (``human``). Ниже уже есть ответ модели — «ответ задержался», без совета
+    что-то делать: пульт справился сам (владелец 17.12: люди не должны разбираться в технике). ``raw`` — исходный текст
+    ошибки оставить (владельцу); остальным он не уходит вовсе."""
+    went_on = False
     for it in reversed(items):
-        h = error(it.get("text") or "", strict=True) if it.get("role") == "assistant" else None
+        if it.get("role") != "assistant" or it.get("note"):
+            continue
+        h = error(it.get("text") or "") if it.get("error") else None
         if h:
             it["human"] = {"key": "healed", **text("err.healed")} if went_on else h
-        elif it.get("role") in ("assistant", "note"):
-            went_on = True
+            if not raw:
+                it["text"] = ""
+        else:
+            went_on = True                              # настоящий ответ модели после ошибки — чат продолжился
     return items
 
 

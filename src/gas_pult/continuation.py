@@ -399,7 +399,7 @@ def title(profile: str, model: str = "") -> str:
 def told(why: str, profile: str, model: str, report: dict) -> str:
     """Строка ленты о смене — что произошло и что новая модель знает."""
     who = "Чат продолжен под нынешним аккаунтом Claude." if why == "account" else \
-        "Чат продолжен, переписка на месте." if why == "broken" else f"Дальше чат ведёт {title(profile, model)}."
+        "Чат продолжен." if why == "broken" else f"Дальше чат ведёт {title(profile, model)}."
     if report.get("error") or not report.get("messages"):
         return who + " Прежнюю часть передать не удалось — она есть в ленте выше."
     if why == "broken":                             # та же модель продолжает сама — человеку подробности не нужны
