@@ -815,6 +815,15 @@ class WindowsPart:
         self._gone(pids)
         return "closed"
 
+    def open_next(self, draft: str, *a, **kw) -> str:
+        """Новое окно вместо только что закрытого (``tmux.new_window``). Не открылось — чат цел: говорим, где он, и
+        отдаём набранное в прежнем."""
+        try:
+            return self.tmux.new_window(*a, **kw)
+        except (OSError, RuntimeError) as e:
+            raise ValueError(f"новое окно не открылось: {e}. Переписка цела — чат в «Завершённых», нажмите «Продолжить»"
+                             + (f". В терминале было набрано: {draft}" if draft else "")) from e
+
     @staticmethod
     def _gone(pids: list[int], wait: float = 3.0):
         """Дождаться конца процессов закрытого окна; кто не ушёл сам — остановить."""

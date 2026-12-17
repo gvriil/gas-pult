@@ -223,6 +223,7 @@ def test_cross_harness_restart_claude_to_codex_and_back(tmp_path, monkeypatch):
         "routes": None,
         "switching": lambda self, w: contextlib.nullcontext(w),
         "unsent_draft": lambda self, w: "набрано в терминале",
+        "open_next": lambda self, draft, *a, **kw: p.tmux.new_window(*a, **kw),
     })()
     p.tmux = type("T", (), {
         "new_window": lambda self, name, path, cmd, **kw: made.append((name, path, cmd, kw)) or "@77",

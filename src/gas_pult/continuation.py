@@ -58,6 +58,9 @@ WHY = {"account": "сменился аккаунт Claude", "provider": "сме�
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 NOTHING = "Прежняя часть этого чата недоступна. Если она нужна — так и скажи человеку.\n"
 WARN = "Прежнюю часть чата новая модель не получила. В ленте она на месте — повторите главное одним сообщением."
+FOREIGN = ("в Claude вошёл другой аккаунт, а часть этого чата — с прежнего. Отдать её новому решает владелец: команда "
+           "«gas-pult chats account approve». Или выберите другую модель")
+KEYS = ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY")                 # владелец сессии по ключу — имя переменной
 BROKEN = (OSError, ValueError, LookupError, sqlite3.Error)
 
 
@@ -161,17 +164,40 @@ class Continuation:
             except sqlite3.Error as e:                   # базу не спросить, а без журнала ``--resume`` не откроется
                 _failed(e)
                 known = CLAUDE
+            if known:
+                self.refuse_foreign(sid, home, profile, state)
             return self._fresh(sid, "lost" if known == CLAUDE else "agent") if known else same
         was, last = transcripts.owner(f), transcripts.last_model(path, home=home, sid=sid)
         by_key = bool(was) and not transcripts.valid_sid(was)            # у входа по ключу вместо id — имя переменной
         if (was and by_key == (profile == CLAUDE)) or not models.fits(profile, last):
-            return self._fresh(sid, "provider")
+            # чат уходил к другому поставщику и возвращается в Claude, а вошёл уже другой аккаунт: спросит Claude Code
+            return same if self.foreign(sid, home, profile, state) else self._fresh(sid, "provider")
         if was and profile == CLAUDE and (mine := login(home)) and mine != was and not home and approved(state, mine):
             return self._fresh(sid, "account")
         return same
 
-    def from_agent(self, sid: str) -> Plan:
+    def foreign(self, sid: str, home: Path | None, profile: str, state: dict) -> bool:
+        """Часть истории — с другого аккаунта Claude, а нынешний вход владелец не одобрил: молча её не отдаём, каким бы
+        путём чат ни вернулся в Claude (рецензия 17.12)."""
+        mine = login(home)
+        if profile != CLAUDE or home or not mine or approved(state, mine):
+            return False
+        try:
+            st = self.talks.store
+            owners = {s["owner"] for s in st.sessions(st.conversation_of(st.harness_of(sid), sid))}
+        except sqlite3.Error as e:
+            _failed(e)
+            return False
+        return bool(owners - {"", owner_mark(mine), *map(owner_mark, KEYS)})
+
+    def refuse_foreign(self, sid: str, home: Path | None, profile: str, state: dict):
+        """Прежнюю сессию открыть нельзя, и Claude Code спросить человека не сможет — говорим сами."""
+        if self.foreign(sid, home, profile, state):
+            raise ValueError(FOREIGN)
+
+    def from_agent(self, sid: str, home: Path | None = None, profile: str = "", state: dict | None = None) -> Plan:
         """Чат вёл другой агент (Codex, Pi…) — Claude Code начинает новую сессию с контекстом чата."""
+        self.refuse_foreign(sid, home, profile or CLAUDE, state or {})
         return self._fresh(sid, "agent")
 
     def _fresh(self, old: str, why: str) -> Plan:

@@ -23,6 +23,7 @@ from gas_pult import (
 )
 from gas_pult.chatlist import Chat
 from gas_pult.session_ops import NeedForce
+from gas_pult.talks import KEEP_DAYS
 
 
 class ClosedPart:
@@ -103,7 +104,9 @@ class ClosedPart:
         more = bool(out) and len(out) >= self.CHATS_PAGE
         top.sort(key=lambda x: -x["pinned"])
         return {"chats": top + out, "more": more, "before": out[-1]["last"] if more else None, "cut": cut,
-                "keep_days": self.keep_days(), "active": len(by_sid) + len(legacy)}
+                # история своя — срок хранения журналов поставщика списка не касается
+                "keep_days": KEEP_DAYS if conversation.enabled() else self.keep_days(),
+                "active": len(by_sid) + len(legacy)}
 
     def closed_history(self, c: Chat, limit: int = 30, before: int | None = None) -> tuple[list[dict], bool]:
         """Страница ленты завершённого чата — по всем его сессиям; база недоступна — по последнему журналу."""

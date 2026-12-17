@@ -70,6 +70,30 @@ def test_same_session_or_new(home, rows, profile, state, why):
     assert not (home / "data" / "contexts").exists()                         # решение ничего не пишет
 
 
+def test_other_account_never_gets_history_silently(home):
+    """Чат: Claude (прежний аккаунт) → Kimi → снова Claude, а вошёл уже другой аккаунт. Возврат «через поставщика»
+    отдавал историю молча. Вход не одобрен — спросит Claude Code; спросить нельзя (журнала нет) — отказ с причиной."""
+    sid, sid2 = u(), u()
+    journal(sid, owned(OLD), user("тайна"), bot("понял"))
+    step, c, d = go(home, sid, "openrouter", model=KIMI)
+    step.carry()
+    step.join()
+    f = journal(step.sid, owned(KEY), user("дальше"), bot("ок", KIMI))
+    c.talks.history(d.read(), win(step.sid))
+    assert not c.decide(PATH, step.sid, None, "claude", {}).fresh                        # спросит Claude Code
+    assert c.decide(PATH, step.sid, None, "claude", state_ok()).why == "provider"        # владелец одобрил вход
+    assert c.decide(PATH, step.sid, None, "zai", {}).why == "provider"                   # не Claude — выбор человека
+    sign_in(home, OLD)
+    assert c.decide(PATH, step.sid, None, "claude", {}).why == "provider"                # тот же аккаунт
+    sign_in(home, NEW)
+    f.unlink()
+    with pytest.raises(ValueError, match="другой аккаунт"):
+        c.decide(PATH, step.sid, None, "claude", {})
+    with pytest.raises(ValueError, match="другой аккаунт"):
+        c.from_agent(step.sid)
+    assert c.from_agent(step.sid, None, "zai").fresh and c.from_agent(sid2).fresh
+
+
 def test_lost_journal_starts_new_session(home):
     """T04: журнал поставщика удалён, история у нас есть — новая сессия; не знаем такого чата — не выдумываем."""
     sid = u()
@@ -321,7 +345,7 @@ def test_another_agent_gets_a_file_and_no_invented_request(home, monkeypatch):
     d.supersede(sid, cdx)
     items = c.talks.history(d.read(), {**win(cdx), "harness": "codex"})[0]
     assert [x["text"] for x in items] == ["Считаем смету", "Итог 120 000 ₽", "Готов"]
-    back = c.from_agent(cdx)
+    back = c.from_agent(cdx, None, "claude", state_ok())
     c.write(back, d.read(), {**win(cdx), "harness": "codex"}, None, profile="claude", state={})
     assert "Итог 120 000 ₽" in back.file.read_text(encoding="utf-8")
 

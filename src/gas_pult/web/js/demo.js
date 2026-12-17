@@ -262,7 +262,7 @@ function demoProjects(key, path, body, ses) {
   if (key === "/api/project") return Promise.resolve({ ...p, instructions: id === "p-books" ? "# Бухгалтерия\nОтвечай коротко. Суммы — в рублях, даты — ДД.ММ.ГГГГ." : "", files: id === "p-books" ? [{ name: "выписка-октябрь.xlsx", size: 48213, mtime: t0 - D }] : [], windows: p.sessions });
   if (key === "/api/project/sessions") {
     const s = (q.get("q") || "").toLowerCase(), all = chats(id).filter((c) => !s || c.title.toLowerCase().includes(s));
-    return Promise.resolve({ chats: all, more: false, before: null, cut: false, keep_days: 30, active: p.windows });
+    return Promise.resolve({ chats: all, more: false, before: null, cut: false, keep_days: 3650, active: p.windows });
   }
   if (key === "/api/project/history") return Promise.resolve({ sid: q.get("sid"), title: chats(id).find((c) => c.sid === q.get("sid"))?.title || "", more: false, items: [
     { i: 0, role: "user", text: L2("Собери акт сверки за октябрь по выписке из папки файлов", "Prepare the October reconciliation from the statement in the files folder"), ts: "2026-11-06 10:02" },

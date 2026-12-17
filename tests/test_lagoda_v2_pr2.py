@@ -142,6 +142,7 @@ def test_apply_bot_choice_never_sends_slash_model(tmp_path, monkeypatch):
         switching=contextlib.nullcontext,
         carry=types.SimpleNamespace(lead=lambda *a: states.update(lead=a)),
         unsent_draft=lambda w: "набрано в терминале",
+        open_next=lambda draft, *a, **kw: pult.tmux.new_window(*a, **kw),
         leave=lambda w, force=False: left.append((w["id"], force)) or "closed",
         go_on=lambda w, home, prof, model="": types.SimpleNamespace(
             sid=w["sid"], tail=f" --resume {w['sid']}", carry=lambda **kw: {}, join=lambda: None),

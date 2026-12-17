@@ -148,7 +148,7 @@ def test_done_chats_list_search_and_history(server):
     p, base, _, pid, _ = server
     tok = p.auth.issue(1)
     code, d = call(base, f"/api/project/sessions?id={pid}", tok=tok)
-    assert code == 200 and d["keep_days"] == 30
+    assert code == 200 and d["keep_days"] == 3650             # история своя: срок журналов поставщика ни при чём
     assert [(c["sid"], c["title"], c["msgs"], c["mine"]) for c in d["chats"]] == [
         (NEW, "Описание товаров", 1, True), (OTHER, "Чат участника", 1, False), (OLD, "Цены конкурентов", 2, True)]
     assert OPEN not in json.dumps(d)                                              # открытый в окне — в «Активных»

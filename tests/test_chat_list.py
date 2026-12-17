@@ -176,3 +176,22 @@ def test_base_unavailable_keeps_the_list(place, monkeypatch, capsys):
     assert [c["sid"] for c in place.chats()] == [sid] and "список чатов" in capsys.readouterr().err
     assert chatlist.index({}, place.panel.talks.store) == {} and isinstance(place.wins, Wins) and os.path.isdir(
         projects.untilde(str(place.shop_), ""))
+
+
+def test_window_did_not_open_after_the_old_one_was_closed(place, monkeypatch):
+    """Прежнее окно закрыто, а новое не открылось (память, tmux): человеку — где чат и что он набирал."""
+    sid = u()
+    place.put(sid, user("Считаем смету на кухню"), bot("итог"))
+    place.wins.wins.append({**place.w(sid), "name": "shop", "cmd": "claude", "mark": "claude", "by": "",
+                            "channel": False})
+    pult = place.panel.pult
+    monkeypatch.setattr(pult, "unsent_draft", lambda w: "и ещё плитку")
+    monkeypatch.setattr(pult, "turn_running", lambda w: False)
+    monkeypatch.setattr(pult, "leave", lambda w, force=False: place.wins.wins.clear() or "closed")
+
+    def no_room(*a, **kw):
+        raise RuntimeError("create window failed: fork failed")
+    monkeypatch.setattr(place.wins, "new_window", no_room)
+    st, d = place.api("/api/restart", {"w": "@1", "profile": "claude"})
+    assert st == 400 and "Переписка цела" in d["error"] and "и ещё плитку" in d["error"]
+    assert [c["sid"] for c in place.chats()] == [sid]

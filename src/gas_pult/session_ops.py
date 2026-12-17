@@ -415,7 +415,7 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
             new_sid = go.sid
             cmd += go.tail
         elif keep and old_sid:                           # чат вёл другой агент
-            plan = pult.carry.from_agent(old_sid)
+            plan = pult.carry.from_agent(old_sid, home, target_profile, st)
             new_sid = plan.sid
             cmd += pult.carry.off(old_sid, new_sid) + plan.flags()
         else:
@@ -444,7 +444,7 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
         hprompt = chat_handoff.prompt(hfile, from_title=src_title) if hfile else ""
     if interrupted and not hprompt and not rep.get("error"):
         hprompt = CONTINUE_TURN
-    wid = pult.tmux.new_window(w["name"], path, cmd, mark=mark, by=str(w.get("by") or ""), sid=new_sid)
+    wid = pult.open_next(draft, w["name"], path, cmd, mark=mark, by=str(w.get("by") or ""), sid=new_sid)
     if go:
         go.join()
     elif keep and old_sid and new_sid:

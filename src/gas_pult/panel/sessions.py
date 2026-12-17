@@ -1114,7 +1114,7 @@ class SessionsPart:
                 effort_used = ""
             cmd += effort_flag(effort_used)
             if keep:                                     # контекст чата — добавкой к системной инструкции, без хода
-                plan = self.carry.from_agent(old_sid)
+                plan = self.carry.from_agent(old_sid, home, profile, st)
             new_sid = plan.sid if plan else str(uuid.uuid4())
             cmd += self.carry.off(old_sid, new_sid) + (plan.flags() if plan else f" --session-id {new_sid}")
             dst_mark = profile or "claude"
@@ -1142,8 +1142,8 @@ class SessionsPart:
                 failed, target_path, wname = str(e) or "не вышло", w["path"], ""
 
         by_val = w.get("by", "") if (home or dst_is_agent) else ""
-        wid = self.tmux.new_window(wname or w["name"], target_path, cmd, mark=dst_mark, by=str(by_val or ""),
-                                   sid=new_sid)
+        wid = self.pult.open_next(draft, wname or w["name"], target_path, cmd, mark=dst_mark, by=str(by_val or ""),
+                                  sid=new_sid)
         if keep and old_sid and new_sid:                 # тот же чат: номер, название, закрепления, ссылка
             self.chat_moved(target_path, old_sid, new_sid, str(w.get("focus") or "").split())
         elif keep and old_sid:                           # id сессии агент назовёт сам — свяжем, когда появится
@@ -1212,7 +1212,7 @@ class SessionsPart:
             cmd = h.launch(sid, resume=keep, path=w["path"], **kw)
             interrupted, draft = keep and self.turn_running(w), self.unsent_draft(w)
             self.leave(w, force)
-            wid = self.tmux.new_window(w["name"], w["path"], cmd, mark=name, by=str(w.get("by") or ""), sid=sid)
+            wid = self.pult.open_next(draft, w["name"], w["path"], cmd, mark=name, by=str(w.get("by") or ""), sid=sid)
             if not w.get("by"):
                 self.mark_by(wid, uid)
             if w.get("focus"):
@@ -1268,8 +1268,8 @@ class SessionsPart:
                 failed, path, wname = str(e) or "не вышло", w["path"], ""
         rep = go.carry(uid=uid, interrupted=interrupted) if go else {}   # прежнее окно закрыто — журнал дописан
         interrupted = interrupted and not rep.get("error")     # прежней части нет — «закончи ответ» просить не о чем
-        wid = self.tmux.new_window(wname or w["name"], path, cmd, mark=profile or "claude",
-                                   by=w.get("by", "") if home else "", sid=sid)
+        wid = self.pult.open_next(draft, wname or w["name"], path, cmd, mark=profile or "claude",
+                                  by=w.get("by", "") if home else "", sid=sid)
         if go:
             go.join(effort if effort_flag(effort) else "")
         else:
