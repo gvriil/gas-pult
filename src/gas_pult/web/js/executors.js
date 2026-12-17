@@ -166,7 +166,8 @@ export async function pick(go, exclude, opt) {
   // поставщик чата сейчас недоступен или не подтверждён (а «Авто» доступен) — сразу предлагаем «Авто»
   if (!sel.auto && sel.ex === "claude" && auto?.usable && !(sw && !agentWin && auto.provider === exclude)
       && (!prOf(sel.pr)?.usable || (prOf(sel.pr)?.status !== "available" && auto.status === "available"))) sel.auto = true;
-  const title = T(sw ? "ex.title.switch" : "ex.title.new");
+  if (!sel.auto && !exOf(sel.ex)) sel.ex = (execs.find((x) => x.usable) || execs[0])?.id || "claude";   // Claude не открыт (lab.py)
+  const title = T(sw ? (FOCUS ? "act.switch" : "ex.title.switch") : "ex.title.new");
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.pick-model");
   bg.innerHTML = `<div class="sheet xpick" role="dialog" aria-label="${esc(title)}"><h3>${esc(title)}</h3><div class="xp-body"></div>
     <div class="xp-foot"><button class="btn" type="button" data-ok></button></div>

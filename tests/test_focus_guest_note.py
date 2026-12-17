@@ -4,9 +4,10 @@
 
 import json
 
+import pytest
 from test_focus import FX, call, open_link, owner, server  # noqa: F401  (фикстура server)
 
-from gas_pult import focus, transcripts
+from gas_pult import focus, projects, steps, transcripts
 
 
 def test_focus_input_has_note_owner_input_has_not(server):  # noqa: F811
@@ -46,3 +47,19 @@ def test_feed_hides_note(tmp_path):
                              "message": {"role": "user", "content": marked}}) + "\n")
     items, _ = transcripts.history("", file=f)
     assert [x["text"] for x in items if x["role"] == "user"] == ["привет"]
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_title_and_preview_have_no_note(tmp_path, monkeypatch, own):
+    """Название чата и строка под ним — слова человека. Пока Claude Code не назвал чат сам, оно берётся из первого
+    сообщения, и в списке стояло «[Пульт: пишет «Мария…»» (снимок стенда 17.12)."""
+    monkeypatch.setattr(transcripts, "CLAUDE_PROJECTS", tmp_path)
+    sid = "0cf4a7d2-3b1e-4f5a-9c86-2d7e8f901a2b"
+    f = transcripts.project_dir("/p/shop") / f"{sid}.jsonl"
+    f.parent.mkdir(parents=True)
+    text = focus.guest_note("Мария, кладовщик", own=own) + "\n\nСколько паллет в зале у окна"
+    f.write_text(json.dumps({"type": "user", "uuid": "u1", "timestamp": "2026-12-17T04:19:12Z",
+                             "message": {"role": "user", "content": text}}, ensure_ascii=False) + "\n")
+    assert projects.title_of(f) == "Сколько паллет в зале у окна"
+    assert transcripts.preview("/p/shop", sid=sid) == "Вы: Сколько паллет в зале у окна"
+    assert "Пульт" not in json.dumps(steps.turns(f), ensure_ascii=False)

@@ -2720,6 +2720,16 @@ def handler(panel: Panel):
             self.win(b.get("w"))   # путь не из таблиц — как раньше: окна нет — 404 «окна уже нет», иначе «нет метода»
             raise KeyError
 
+        def said(self, e: Exception) -> str:
+            """Текст отказа: человеку по ссылке — без команд сервера, путей и строк чужих программ
+            (``humanize.public``); что было на самом деле — в журнал службы и событием владельцу."""
+            s = str(e) or "ошибка"
+            if self.focused is None or (plain := humanize.public(s)) == s:
+                return s
+            print(f"по ссылке {self.path.split('?')[0]}: {s[:300]}", file=sys.stderr, flush=True)
+            panel.events.event("plain_error", path=self.path.split("?")[0][:120], exc=type(e).__name__)
+            return plain
+
         def dispatch(self, fn):
             try:
                 out = fn()
@@ -2730,7 +2740,7 @@ def handler(panel: Panel):
             except focus.Denied as e:                    # демо-ссылке нельзя (403) или уже ответили (409)
                 return self.json({"error": str(e), "code": e.code}, e.status)
             except LookupError as e:
-                return self.json({"error": str(e)}, 404)
+                return self.json({"error": self.said(e)}, 404)
             except NeedForce as e:
                 return self.json({"error": str(e), "code": "force"}, 409)
             except consents.DocNeeded as e:              # нет согласия с политикой ПДн и условиями (24.11)
@@ -2742,7 +2752,7 @@ def handler(panel: Panel):
             except AwaitsChoice as e:                    # Claude ждёт выбора: панель подсветит варианты, текст — в поле
                 return self.json({"error": str(e), "code": e.code}, 400)
             except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired, providers.ProviderError) as e:
-                return self.json({"error": str(e) or "ошибка"}, 400)
+                return self.json({"error": self.said(e)}, 400)
             except Exception as e:                       # прочее — 500 JSON и событие, а не обрыв (502 у Caddy)
                 return self.crash(e)
             if out is SENT:                              # ответ уже отправлен (свой заголовок: ETag)

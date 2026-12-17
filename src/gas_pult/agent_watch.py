@@ -36,7 +36,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from gas_pult import codex_journal, guest_agents, harness, teammsg
+from gas_pult import codex_journal, guest_agents, harness, humanize, teammsg
 from gas_pult import store as jstore
 from gas_pult.humanize import BUSY
 
@@ -306,8 +306,9 @@ def run(p, w: dict, e: dict, hz, a: tuple) -> bool:
         elif what in ("tell", "note", "limit"):
             if what != "note":
                 p.broadcast(f"[{label}] {arg}", kind="error")
-            teammsg.TeamMsgs(Path(p.cfg.data) / teammsg.FILE).say({"w": w["id"], "sid": e.get("sid") or ""},
-                                                                  arg.lstrip("⚠️⛔📡🔑⏳ ").strip())
+            said = humanize.agent_says(arg) if w.get("focus") else arg.lstrip("⚠️⛔📡🔑⏳ ").strip()
+            if said:                                    # чат по ссылке — простыми словами, причина — владельцу
+                teammsg.TeamMsgs(Path(p.cfg.data) / teammsg.FILE).say({"w": w["id"], "sid": e.get("sid") or ""}, said)
     except Exception as ex:                                 # окно занято, tmux или Telegram — не роняем обход
         print(f"agent watch {what} {w['id']}:", ex, flush=True)
         return False

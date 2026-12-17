@@ -647,7 +647,7 @@ def preview(path: str, tail: int = 262144, home: Path | None = None, sid: str = 
                 verb = TOOLS.get(use.get("name", ""), use.get("name", "").split("__")[-1])
                 found = _line(f"{verb[:1].upper()}{verb[1:]}: {what}" if what else verb)
         elif e.get("type") == "user" and is_real_prompt(e) and not text_of(content).startswith("[Request interrupted"):
-            found = _line("Вы: " + PASTED.sub("", text_of(content)))
+            found = _line("Вы: " + shown(PASTED.sub("", text_of(content)).strip()))
         if found:
             return found
     return preview(path, 16 * tail, home, sid) if start and tail < FAR else ""
