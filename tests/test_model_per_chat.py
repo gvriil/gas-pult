@@ -190,6 +190,7 @@ def test_two_chats_switching_at_once_keep_their_models(tmp_path, monkeypatch):
             p.effort({"id": "@7", "name": "c", "path": "/p/c"}, "low")
         return wid
     monkeypatch.setattr(p.tmux, "new_window", slow_window)
+    monkeypatch.setattr(p, "need_claude", lambda: None)                  # в CI программы Claude Code нет
     monkeypatch.setattr(p, "slash", lambda w, cmd: [])
     monkeypatch.setattr(p, "close", lambda w: "закрыто")
     monkeypatch.setattr(webapp.models, "command", lambda base, profile, st, **kw: "claude")
