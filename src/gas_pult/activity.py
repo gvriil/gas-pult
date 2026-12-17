@@ -223,12 +223,12 @@ def parse(entries, subagent: dict | None = None) -> dict:
             if text.startswith("[Request interrupted"):
                 done, state, open_tools, last = True, "stopped", {}, ts or last
                 continue
-            if transcripts.is_real_prompt(e):
+            if transcripts.is_real_prompt(e) or transcripts.is_note(text):     # записка пульта тоже начинает ход
                 turn = last = ts or last
                 prompt = fingerprint(text)
                 done, state, open_tools = False, "started", {}
             continue
-        if kind != "assistant":
+        if kind != "assistant" or transcripts.is_filler(e):
             continue
         last = ts or last
         msg = e.get("message") or {}

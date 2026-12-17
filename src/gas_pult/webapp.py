@@ -211,6 +211,7 @@ from gas_pult.messengers import panel as messengers_panel  # noqa: F401 — ма
 from gas_pult.openrouter import CALLBACK, OpenRouter
 from gas_pult.panel.clients import ClientsPart
 from gas_pult.panel.closed import ClosedPart
+from gas_pult.panel.crash import CrashPart
 from gas_pult.panel.focus import FocusPart
 from gas_pult.panel.people import PeoplePart
 from gas_pult.panel.projects import (  # noqa: F401 — «Проекты» переехали в panel/projects.py; старые имена webapp.* живы
@@ -340,7 +341,7 @@ def sweep_temp(data: Path, now: float, age: float) -> list[Path]:
 
 
 class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, ClientsPart, VoicePart, SpacesPart, PeoplePart,
-            FocusPart):
+            FocusPart, CrashPart):
     """Действия панели поверх того же tmux и state.json, что у бота (окна, активное, голос)."""
 
     def __init__(self, cfg: Config):
@@ -1666,10 +1667,11 @@ def handler(panel: Panel):
 
         def win(self, wid, stopped: bool = False) -> dict:
             """Окно чата. ``stopped`` — годится и остановленное (программа агента не идёт или её больше нет): читать
-            переписку это не мешает — она своя."""
+            переписку это не мешает — она своя. И окно, где программу как раз запускают: секунду её ещё не видно, и
+            вместо переписки человек получал «окна уже нет» (стенд 17.12)."""
             if not (w := panel.window(str(wid or ""))):
                 t = panel.tmux.window(str(wid or ""))
-                if stopped and t and t.get("stopped"):
+                if stopped and t and (t.get("stopped") or t.get("mark")):
                     return t
                 raise LookupError("Claude в этой сессии остановлен — текст в командную строку не отправляю. "
                                   "Нажмите «Перезапустить»" if t and t.get("stopped") else "окна уже нет")
@@ -2845,6 +2847,15 @@ def serve(cfg: Config, port: int = 8765, use_tunnel: bool = False, url: str | No
             except Exception as e:
                 print("остатки озвучки:", e, flush=True)
     threading.Thread(target=sweep, daemon=True).start()
+
+    def mend():                                            # программа упала посреди ответа — чат поднимается сам
+        while True:
+            time.sleep(panel.CRASH_EVERY)
+            try:
+                panel.crash_tick()
+            except Exception as e:
+                print("сторож чатов:", e, flush=True)
+    threading.Thread(target=mend, daemon=True).start()
 
     def alive():                                           # отметка heartbeat-web и без посетителей: запрос к себе
         while True:                                        # же — сервер отвечает, значит панель жива (#438)

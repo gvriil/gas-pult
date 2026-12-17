@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from gas_pult import agent_watch, codex_journal, harness, tmux
+from gas_pult import agent_watch, codex_journal, focus, harness, lab, tmux
 from gas_pult.botparts import monitor
 from gas_pult.botparts.base import NotReady
 
@@ -381,6 +381,24 @@ def test_tick_restarts_killed_window_and_keeps_state(tmp_path, monkeypatch):
     p.tmux.ws = []                                                      # окно закрыли — запись прочь
     agent_watch.tick(p, now=1040.0)
     assert json.loads((tmp_path / agent_watch.FILE).read_text()) == {}
+
+
+@pytest.mark.parametrize("opened", [True, False])
+def test_codex_closed_to_a_profile_is_not_restarted(tmp_path, monkeypatch, opened):
+    """Codex тестовому профилю закрыли, пока его чат лежал упавшим, — сторож его не поднимает (приёмка 17.12)."""
+    monkeypatch.setattr(agent_watch, "boot_id", lambda: "b1")
+    p = FakePult(tmp_path, [win(tag=SID)], {"@3": screen("idle")})
+    p.focus = focus.Focus(tmp_path / "focus.json")
+    rules = lab.of(p.cfg)
+    rules.switch(True, 1)
+    me = rules.put({"name": "Мария", "open": ["codex"] if opened else ["claude"]})["id"]
+    link = p.focus.new({"id": "", "path": "/p", "name": "Мария"}, 1, proj="p1", profile=me)["id"]
+    p.tmux.ws[0]["focus"] = link
+    agent_watch.tick(p, now=990.0)
+    p.tmux.ws, p.tmux.screens = [{**win(stopped=True, tag=SID), "focus": link}], {"@3": screen("killed")}
+    del p._aw_at
+    agent_watch.tick(p, now=1000.0)
+    assert bool(p.told) is opened
 
 
 def test_tick_ignores_other_agents_and_spaces(tmp_path):

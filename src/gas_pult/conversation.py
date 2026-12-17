@@ -163,7 +163,7 @@ def claude_rows(e: dict, last_mid: str = "") -> list[Row]:
     msg = e.get("message") if isinstance(e.get("message"), dict) else {}
     content = msg.get("content")
     if kind == "assistant":
-        return _assistant(e, msg, content, uid, ts, last_mid)
+        return [] if transcripts.is_filler(e) else _assistant(e, msg, content, uid, ts, last_mid)
     if kind == "user":
         if isinstance(content, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
             cut = {"cut": 1} if e.get("toolDenialKind") == "user-rejected" else {}
@@ -527,7 +527,7 @@ class Store:
                                            (text, old[0], len(text))).rowcount
                     continue
                 role = _role(it)
-                if role == "user" and text.startswith(handoff.MARK):     # просьба пульта, а не слова человека
+                if role == "user" and (text.startswith(handoff.MARK) or transcripts.is_note(text)):   # слова пульта
                     role = "mark"
                 # чем отвечали раньше, журнал не говорит: нынешняя модель — только у последнего и новых ответов
                 who = model if role == "assistant" and (not first or n == len(items) - 1) else ""

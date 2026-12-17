@@ -7,7 +7,7 @@ import json
 import pytest
 from test_focus import FX, call, open_link, owner, server  # noqa: F401  (фикстура server)
 
-from gas_pult import focus, projects, steps, transcripts
+from gas_pult import agent_watch, codex_journal, focus, harness, projects, steps, transcripts, webapp
 
 
 def test_focus_input_has_note_owner_input_has_not(server):  # noqa: F811
@@ -63,3 +63,19 @@ def test_title_and_preview_have_no_note(tmp_path, monkeypatch, own):
     assert projects.title_of(f) == "Сколько паллет в зале у окна"
     assert transcripts.preview("/p/shop", sid=sid) == "Вы: Сколько паллет в зале у окна"
     assert "Пульт" not in json.dumps(steps.turns(f), ensure_ascii=False)
+
+
+@pytest.mark.parametrize("own", [False, True])
+def test_codex_title_and_preview_have_no_note(tmp_path, own):
+    """У Codex название, предпросмотр и «прерван ход …» — из его журнала: пометка там есть, в пульте её не видно."""
+    from types import SimpleNamespace
+
+    from test_codex_watch import SID, rollout, user
+    h = harness.Codex(base=tmp_path)
+    f = rollout(tmp_path / "2026" / "12" / "17", SID, "/p/shop", [
+        user(focus.guest_note("Мария, кладовщик", own=own) + "\n\nСколько паллет в зале")])
+    assert h.preview("/p/shop", sid=SID) == "Сколько паллет в зале" == codex_journal.last_user(f)
+    panel = SimpleNamespace(talks=None)
+    assert webapp.Panel.chat_title(panel, {}, "/p/shop", None, SID, h) == "Сколько паллет в зале"
+    watch = SimpleNamespace(label=lambda w: "Новый чат")
+    assert agent_watch.title(watch, {"path": "/p/shop", "id": "@1"}, {"sid": SID}, h) == "Сколько паллет в зале"
