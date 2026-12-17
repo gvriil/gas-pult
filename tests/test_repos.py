@@ -239,6 +239,7 @@ def test_add_sends_add_dir_and_restart_passes_it(panel):
 
 
 def test_revive_passes_add_dir(panel, monkeypatch):
+    monkeypatch.setattr(panel.tmux, "windows", lambda: [])              # без настоящего tmux: на macOS в CI его нет
     panel.t["state"][repos.STATE] = {"/p/c": ["/r/one", "/r/two"]}
     respawned = []
     win = {"stopped": True, "mark": "claude", "path": "/p/c"}

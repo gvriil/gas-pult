@@ -5,6 +5,7 @@ OpenCode и tmux тесты не запускают."""
 import json
 import os
 import sqlite3
+import sys
 
 import pytest
 
@@ -67,6 +68,7 @@ def test_agy_live_sid_skips_subagent_lock(tmp_path):
     assert agy_journal.live_sid(7, proc) == NEW                       # замок помощника новее, но это не разговор окна
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="время процесса читается из /proc (сервер пульта — Linux)")
 def test_proc_started_reads_own_process():
     import time
     assert 0 < time.time() - tmux.proc_started(os.getpid()) < 3600
@@ -90,7 +92,8 @@ def win(wid, work, sid="", **kw):
             "mark": "antigravity", "sid": sid, "born": 2_000_000_000.0, **kw}
 
 
-def test_new_window_does_not_adopt_neighbour_chat(panel, tmp_path):
+def test_new_window_does_not_adopt_neighbour_chat(panel, monkeypatch, tmp_path):
+    monkeypatch.setattr(panel.tmux, "windows", lambda: [])              # без настоящего tmux: на macOS в CI его нет
     work = tmp_path / "shop"
     work.mkdir()
     agy_data(tmp_path / "agy", work, [(OLD, "", "Проверь расписание смен")])
