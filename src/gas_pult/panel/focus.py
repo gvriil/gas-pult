@@ -17,7 +17,7 @@ import threading
 import time
 from typing import ClassVar
 
-from gas_pult import focus, harness, projects, qr, tenants
+from gas_pult import focus, harness, projects, qr, tenants, transcripts
 from gas_pult.humanize import DIALOG
 
 
@@ -151,7 +151,17 @@ class FocusPart:
         if focus.Focus.whole_project(rec):               # демо и личная ссылка владельца — весь проект
             pd = self.project_data()
             return {w["id"] for w in wins if not w.get("space") and self.project_of(pd, w) == rec["proj"]}
-        return {w["id"] for w in wins if rid and not w.get("space") and focus.Focus.owns_window(rec, w)}
+        mine = {w["id"] for w in wins if rid and not w.get("space") and focus.Focus.owns_window(rec, w)}
+        # Окно видно по метке, а его разговора в ссылке нет: окно перешло на новую сессию (ветка, /clear, смена модели)
+        # уже после того, как его открыли по ссылке. Записываем разговор в ссылку и через неё — всем ссылкам человека
+        # (``add_chat``). Иначе с концом ссылки из метки чат пропадёт, а новая ссылка его не унаследует (GemoGuide
+        # 17.12: пропал чат с расчётом к встрече). Видимость не расширяем — чат и так виден этой ссылке.
+        have = focus.Focus.chats(rec)
+        for w in wins:
+            if w["id"] in mine and (sid := transcripts.valid_sid(w.get("sid"))) and sid not in have:
+                with contextlib.suppress(OSError, LookupError, ValueError):
+                    self.focus.add_chat(rid, sid)
+        return mine
 
     def focus_adopt_new(self, path: str, wid: str, sid: str) -> list[str]:
         """Окно, открытое в папке проекта, у которого есть живые ссылки людей, — сразу видно этим ссылкам (владелец
