@@ -226,8 +226,9 @@ def test_bot_country_flow_and_people_mark(pult):
     assert not p.country_update({"message": {"chat": {"id": 5}, "text": "🆕 Новая"}})
 
 
-def test_bot_refuses_session_for_country(pult, monkeypatch):
+def test_bot_refuses_session_for_country(pult, monkeypatch, tmp_path):
     p = pult
+    p.locks = tmp_path / "locks"
     p.people.set_country(1, chosen="RU")
     p.actor.uid = 1
     try:
