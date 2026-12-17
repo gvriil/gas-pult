@@ -10,6 +10,9 @@
 (``Panel.check``), запасные его не выбирают (``fallback.reason``). Можно и списком ``[{"id": …}]``. ``<id>`` — как в
 ``GET /api/executors`` (claude, openrouter, zai, deepseek, fcc, codex, pi…). Читается заново, только если файл
 изменился.
+
+Строгий режим — ``GAS_PULT_DATA_POLICY_STRICT=1`` (корпоративный контур): закрыт и тот, кого в политике нет или чей
+класс неизвестен, в том числе когда файла нет или он не разобрался при запуске. ``elevenlabs`` — облачный голос.
 """
 
 from __future__ import annotations
@@ -29,6 +32,11 @@ def path() -> Path:
     """Где файл: ``GAS_PULT_PROVIDERS_POLICY`` или ``<папка настроек>/providers-policy.json``."""
     env = os.environ.get("GAS_PULT_PROVIDERS_POLICY", "").strip()
     return Path(os.path.expanduser(env)) if env else config_dir() / FILE
+
+
+def strict() -> bool:
+    """Строгий режим: неизвестное закрыто (``GAS_PULT_DATA_POLICY_STRICT=1``)."""
+    return os.environ.get("GAS_PULT_DATA_POLICY_STRICT", "").strip() == "1"
 
 
 def parse(raw) -> dict:
@@ -72,6 +80,8 @@ def of(pol: dict, iid: str) -> dict:
 def blocked(iid: str, pol: dict | None = None) -> str:
     """Закрыт ли политикой: текст причины («ограничен политикой данных: …») или «»."""
     x = (load() if pol is None else pol).get(iid or "claude")
+    if strict() and (not x or x["class"] == "unknown") and not (x and x["blocked"]):
+        return "ограничен политикой данных: строгий режим, класс данных не задан"
     if not x or not x["blocked"]:
         return ""
     return "ограничен политикой данных" + (f": {x['why']}" if x["why"] else "")
