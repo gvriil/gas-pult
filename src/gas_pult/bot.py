@@ -607,6 +607,8 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
             return self.send_invite(chat, t.removeprefix("/invite").strip())
         if t == "/modules":
             return self.show_modules(chat)
+        if t == "/group":                                  # бот в группах: на какой подписке отвечать владельцу
+            return self.show_groups(chat)
         if t == "/tasks":
             return self.show_tasks(chat)
         if t in ("/start", "/menu", "/help"):

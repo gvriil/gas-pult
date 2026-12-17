@@ -5,10 +5,11 @@
 
 from __future__ import annotations
 
+import tarfile
 import threading
 from functools import cached_property
 
-from gas_pult import __version__, groupchat, secrets_guard, tenants
+from gas_pult import __version__, groupagents, groupchat, secrets_guard, tenants
 from gas_pult.telegram import TelegramError, kb
 
 
@@ -59,6 +60,9 @@ class GroupPart:
         verdict, _, rest = arg.partition(":")
         gid, _, slug = rest.partition(":")
         gid = int(gid)
+        if verdict == "eng":                               # чем отвечать на вопросы владельца
+            self.groups.put(gid, engine=slug)
+            return self.send(chat, f"На ваши вопросы в группе отвечает {self.engine_title(slug)}.")
         title = self.groups.get(gid).get("title") or gid
         if verdict == "off":
             self.groups.put(gid, on=False)
@@ -68,8 +72,56 @@ class GroupPart:
             return self.send(chat, "Такого пространства нет.")
         self.groups.put(gid, on=True, space=slug, sid="")
         self.send(chat, f"✅ Отвечаю в группе «{title}» из пространства «{slug}». Выключить — удалите бота из группы.")
+        self.group_engine(chat, gid)
         self.send(gid, f"Я на связи. Спросите: @{self.me()['username']} как устроена изоляция? Уточнить — ответьте на "
                        "моё сообщение. Я только читаю документы и код, менять ничего не могу.")
+
+    @staticmethod
+    def engine_title(kind: str) -> str:
+        t = groupagents.TITLES.get(kind)
+        return f"{t} по вашей подписке" if t else "общая модель, как партнёрам"
+
+    def group_engine(self, chat: int, gid: int):
+        """Владельцу лично: на какой подписке отвечать на его вопросы в группе."""
+        rec = self.groups.get(gid)
+        now = rec.get("engine") or "claude"
+        rows = [[(("● " if k == now else "") + t, f"gr:eng:{gid}:{k}") for k, t in groupagents.TITLES.items()],
+                [(("● " if now == "common" else "") + "Общая модель", f"gr:eng:{gid}:common")]]
+        self.send(chat, f"Группа «{rec.get('title') or gid}». Чем отвечать на ВАШИ вопросы? Партнёрам всегда "
+                  "отвечает общая модель: личную подписку на чужие вопросы поставщики не разрешают.\n\n"
+                  "Разово — имя перед вопросом: «gpt: …», «gemini: …», «claude: …».", reply_markup=kb(rows))
+
+    def show_groups(self, chat: int):
+        """/group в личном чате владельца: включённые группы и выбор модели."""
+        on = [int(g) for g, r in self.groups.all().items() if r.get("on")]
+        for gid in on:
+            self.group_engine(chat, gid)
+        if not on:
+            self.send(chat, "Бот пока не включён ни в одной группе. Добавьте его в группу — спрошу, включать ли.")
+
+    def group_answer(self, gid: int, m: dict, q: str, quoted: str) -> str:
+        """Ответ с подписью, кто отвечал. Вопрос владельца — на его подписке; не вышло — общей моделью."""
+        rec, name, slug = self.groups.get(gid), groupchat.who(m), self.groups.get(gid).get("space", "")
+        facts, log = groupchat.facts(__version__), groupchat.recent(rec.get("log"))
+        own = m["from"]["id"] in self.cfg.owners
+        kind, q = groupagents.pick(q, rec.get("engine") or "claude") if own else ("", groupagents.pick(q, "")[1])
+        note, text = "", ""
+        if kind in groupagents.TITLES:
+            try:
+                root = groupagents.knowledge(slug, self.cfg.data)
+                text = groupagents.ask(kind, groupchat.prompt(q, name, quoted, facts, log), root, self.cfg.data,
+                                       self.cfg.claude)
+                by = groupagents.TITLES[kind]
+            except (RuntimeError, OSError, ValueError, tarfile.TarError) as e:
+                print("group:", kind, type(e).__name__, str(e)[:120], flush=True)
+                note = f" ({groupagents.TITLES[kind]} сейчас недоступен)"
+        if not text:
+            text, sid = groupchat.ask(slug, groupchat.prompt(q, name, quoted, facts, log), rec.get("sid", ""))
+            self.groups.put(gid, sid=sid)
+            by = "общая модель" + note
+        text = secrets_guard.redact(text)[0]
+        self.groups.put(gid, log=groupchat.remember(rec.get("log"), name, q, text))
+        return f"{text[:7900]}\n\n— {by}"
 
     def group_message(self, m: dict):
         gid = m["chat"]["id"]
@@ -93,21 +145,17 @@ class GroupPart:
         self.react(m, "👀")
         quoted = (m.get("reply_to_message") or {}).get("text") or ""
         with self._group_locks.setdefault(gid, threading.Lock()):       # разговор один: вопросы — по очереди
-            rec = self.groups.get(gid)
             done = threading.Event()
             threading.Thread(target=self.group_typing, args=(gid, done), daemon=True).start()
             try:
-                text, sid = groupchat.ask(rec.get("space", ""), groupchat.prompt(
-                    q, groupchat.who(m), quoted, groupchat.facts(__version__)), rec.get("sid", ""))
+                text = self.group_answer(gid, m, q, quoted)
             except RuntimeError as e:
                 print("group:", e, flush=True)
                 return self.send(gid, "Не получилось ответить — попробуйте ещё раз через минуту.", **back)
             finally:
                 done.set()
-            self.groups.put(gid, sid=sid)
-        text = secrets_guard.redact(text)[0]
         try:
-            return self.send(gid, text[:8000], **back)
+            return self.send(gid, text, **back)
         except TelegramError as e:
             print("group:", self.api.redact(e), flush=True)
 
