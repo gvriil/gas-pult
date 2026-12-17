@@ -518,17 +518,17 @@ class Codex(Harness):
     MEMORY = ("Память проекта — решения и привычки человека, с которым ты работаешь, — в файле {f}. Прочитай её перед "
               "первым ответом в этом чате и учитывай. Не спрашивай о том, что там уже есть.")
 
-    def knowledge(self, path: str, guest: bool = False) -> str:
+    def knowledge(self, path: str, guest_home: Path | None = None) -> str:
         """Знания проекта — ключами запуска (17.12). Codex читает ``AGENTS.md``, а правила проектов лежат чаще в
         ``CLAUDE.md``; автопамять проекта он не видит вовсе — называем файл (``agent_memory``): в команде только путь,
         текста памяти в списке процессов нет. Своё из ``config.toml`` не перебиваем. Гостю — правила, но не память."""
         try:
-            home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
-            own = tomllib.loads((home / "config.toml").read_text(encoding="utf-8"))
+            home = guest_home or os.environ.get("CODEX_HOME") or Path.home() / ".codex"       # откуда он и запустится
+            own = tomllib.loads((Path(home) / "config.toml").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             own = {}
         keys = [] if "project_doc_fallback_filenames" in own else ['project_doc_fallback_filenames=["CLAUDE.md"]']
-        if path and not guest and "developer_instructions" not in own and (mem := agent_memory.overlay(path)):
+        if path and not guest_home and "developer_instructions" not in own and (mem := agent_memory.overlay(path)):
             keys.append("developer_instructions=" + json.dumps(self.MEMORY.format(f=mem), ensure_ascii=False))
         return "".join(f" -c {shlex.quote(k)}" for k in keys)
 
@@ -536,7 +536,7 @@ class Codex(Harness):
         b = self.binary()
         if not b:
             raise ValueError("Codex на сервере не установлен")
-        flags = self.NO_UPDATE_ASK + " -a on-request -s workspace-write" + self.knowledge(path, bool(guest_home))
+        flags = self.NO_UPDATE_ASK + " -a on-request -s workspace-write" + self.knowledge(path, guest_home)
         env = ""
         if guest_home:                                  # окно гостя (guest_agents.py)
             env = f"env CODEX_HOME={shlex.quote(str(guest_home))} "

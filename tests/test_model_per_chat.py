@@ -30,6 +30,7 @@ def panel(monkeypatch, tmp_path):
     monkeypatch.setattr(p.tmux, "new_window",
                         lambda name, path, cmd, **kw: opened.append(cmd) or f"@{10 + len(opened)}")
     monkeypatch.setattr(p, "close", lambda w: "закрыто")
+    monkeypatch.setattr(p, "need_claude", lambda: None)                      # в CI программы Claude Code нет
     monkeypatch.setattr(p, "slash", lambda w, cmd: sent.append(cmd) or [])
     monkeypatch.setattr(webapp.models, "command", lambda base, profile, st, **kw: f"claude [{profile or 'claude'}]")
     p.t = {"state": state, "opened": opened, "sent": sent}

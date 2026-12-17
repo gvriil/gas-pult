@@ -828,9 +828,11 @@ class SessionsPart:
                 raise ValueError(f"{h.title} — только у владельца пульта")
             sid = (pi_journal.valid_sid(resume) or str(uuid.uuid4())) if profile == "pi" else resume   # у OC/Hermes id
             kw = self.agent_kw(h, person, guest=guest)          # Antigravity: свой вход, модель, усилие (agy_journal)
-            if resume and not h.binary():
+            mine = not (resume and kw) or agy_journal.belongs(path, kw.get("home"), resume)
+            if resume and not (mine and h.binary()) and (mine or (person is None and self.talks.known([resume]))):
+                # нет программы или её журнала — чат открываем без неё; чужого участнику не открываем
                 return self._open_idle(path, base, profile, person if kw.get("home") else None, uid, resume)
-            if resume and kw and not agy_journal.belongs(path, kw.get("home"), resume):
+            if not mine:
                 raise ValueError(f"разговор {h.title} не найден в этой папке — продолжить можно только его чаты")
             cmd = h.launch(sid, resume=bool(resume), path=path, **kw)       # + автопамять проекта папки
             wid = self.tmux.new_window(self.free_wname(base), path, cmd,
@@ -1120,6 +1122,8 @@ class SessionsPart:
             model_used = model or ""
             effort_used = effort or ""
             cmd = models.command(self.cfg.claude, profile, st, home=home, path=target_path, model=model_used)
+            if gone := self.no_claude():                 # до закрытия окна: чат остаётся, как был
+                raise ValueError(gone)
             cmd += repos.flags(st, target_path)
             cmd += f" --model {shlex.quote(model_used)}" if model_used else ""
             if not effort_ok(profile, model_used):
@@ -1258,6 +1262,8 @@ class SessionsPart:
             model = models.safe_model(profile, own) if same else ""
         # нет ключа — ошибка здесь, до закрытия окна
         cmd = models.command(self.cfg.claude, profile, st, home=home, path=path, model=model)
+        if gone := self.no_claude():                     # и нет программы — тоже до закрытия: чат остаётся, как был
+            raise ValueError(gone)
         cmd += repos.flags(st, path)                     # подключённые репозитории — снова в сессии (задача 43)
         cmd += f" --model {shlex.quote(model)}" if model else ""
         if not effort_ok(profile, model):               # Haiku и чужие поставщики — без усилия, и не запоминаем

@@ -77,6 +77,10 @@ def test_codex_reads_project_rules_and_memory(tmp_path, monkeypatch):
     assert "developer_instructions" not in keys(path="/srv/nomemory")               # памяти нет — нечего и называть
     guest = keys(guest_home=tmp_path / "guest")
     assert "developer_instructions" not in guest and "project_doc_fallback_filenames" in guest     # гостю — правила
+    (tmp_path / "guest").mkdir()                        # настройки — той папки, с которой Codex запустится
+    (tmp_path / "guest" / "config.toml").write_text('project_doc_fallback_filenames = ["GUEST.md"]\n')
+    assert "project_doc_fallback_filenames" not in keys(guest_home=tmp_path / "guest")
+    assert "project_doc_fallback_filenames" in keys()
     (tmp_path / "codex").mkdir()                                                    # своё в config.toml — важнее
     (tmp_path / "codex" / "config.toml").write_text(
         'developer_instructions = "моё"\nproject_doc_fallback_filenames = ["RULES.md"]\n')

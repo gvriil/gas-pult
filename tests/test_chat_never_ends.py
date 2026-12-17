@@ -36,5 +36,7 @@ def test_review_fixes():
     assert '["idle", "dialog", undefined].includes(' in w and "WAKE_ERR.delete(id); return true;" in w
     r = INDEX[INDEX.index("async function resumeWith("):INDEX.index("async function chatView(")]
     assert r.index("catch (e)") < r.index("bg?.remove()")                    # шторка закрывается только после успеха
-    assert "!pending.some((x) => x.w === current)" in INDEX                    # сообщение «не проснулся» не прячется
+    c = INDEX[INDEX.index("async function loadContent() {"):INDEX.index("// Экран — контрастный терминал")]
+    assert c.index("else setAsk(") < c.index("renderChat(true)")                # причина — под перепиской, а не вместо
+    assert "Чат не проснулся" not in c[c.index("} catch (e) {"):]               # неё: сообщения видны (17.12)
     assert "Убрать все спящие (" in INDEX and "</b> спят</span>" in INDEX and 'label: "Продолжить", sub' not in INDEX

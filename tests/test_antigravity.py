@@ -710,6 +710,7 @@ def panel(tmp_path, made, state=None):
     p.check = lambda profile, uid: None
     p.close = p.leave = lambda w, *a: "закрыто"
     p.focus = type("F", (), {"move": lambda self, a, b: None})()
+    p.talks = type("H", (), {"known": lambda self, sids: False})()           # своя история о разговоре не знает
     p.marks = marks
     return p
 
@@ -1004,6 +1005,29 @@ def test_resume_of_foreign_conversation_is_refused(agy_bin, tmp_path):
     with pytest.raises(ValueError, match="не найден"):
         webapp.Panel.open_in(p, str(tmp_path), "antigravity", uid=1, resume="11111111-1111-4111-8111-111111111111")
     assert made == []
+
+
+def test_without_the_program_only_own_conversations_open(tmp_path, monkeypatch):
+    """Программы Antigravity нет (17.12): чат открываем без неё, но чужой — нет: участнику — только его разговор по
+    журналу программы, владельцу — и тот, что есть в своей истории."""
+    from gas_pult import webapp
+    sid, made = "11111111-1111-4111-8111-111111111111", []
+    p = panel(tmp_path, made, {"agy_members": True})
+    p.focus_adopt_new = lambda *a: []
+    p._open_idle = lambda *a: webapp.Panel._open_idle(p, *a)
+    monkeypatch.setattr(type(harness.HARNESSES["antigravity"]), "binary", lambda self: "")
+    monkeypatch.setattr(agy_journal, "members_allowed", lambda st: True)
+    run = lambda person: webapp.Panel._launch_in(p, str(tmp_path), "antigravity", person, 1, sid, "", "", None, "",  # noqa: E731
+                                                 False)
+    for person in (None, 7):                                                       # никто о разговоре не знает
+        with pytest.raises(ValueError, match="не найден"):
+            run(person)
+    p.talks = type("H", (), {"known": lambda self, sids: True})()
+    with pytest.raises(ValueError, match="не найден"):
+        run(7)                                                                     # участнику истории мало: чей — ?
+    assert made == [] and run(None)["idle"] and made[-1][1] == "true"
+    monkeypatch.setattr(agy_journal, "belongs", lambda path, home, s: s == sid)
+    assert run(7)["idle"] and made[-1][2]["by"] == "7"
 
 
 def test_focus_link_on_antigravity_window_is_refused():

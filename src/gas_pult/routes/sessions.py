@@ -164,9 +164,9 @@ def steps_get(self, q: dict, w: dict):
     return {"turns": steps.turns(f, q.get("q", ""))}
 
 
-def history(self, q: dict, w: dict):
-    """GET_W /api/history"""
-    panel = self.panel
+def history(self, q: dict):
+    """GET /api/history — окно может быть и остановленным: переписка своя, программа агента для неё не нужна"""
+    panel, w = self.panel, self.win(q.get("w"), stopped=True)
     before = int(q["before"]) if q.get("before", "").isdigit() else None
     rev = panel.chat_rev(w, panel.pult.home_of(w))
     team = panel.team_for(w) if before is None else []   # сообщения команды (teammsg.py) — добавлено
@@ -450,17 +450,14 @@ def restart(self, b: dict):
         kw["handoff"] = True
     if b.get("force") is True:                      # человек согласился остановить фоновые задачи сессии
         kw["force"] = True
-    to = str(b.get("profile", ""))
-    if (to or w.get("mark")) not in harness.JOURNAL_ONLY and (gone := panel.no_claude()):
-        raise ValueError(gone)                      # до закрытия окна: программы нет — чат остаётся, как был
-    return panel.restart(w, to, b.get("keep", True) is not False, self.terms_uid(), **kw)
+    return panel.restart(w, str(b.get("profile", "")), b.get("keep", True) is not False, self.terms_uid(), **kw)
 
 
 GET = {"/api/sessions": sessions_list, "/api/starters": starters_get, "/api/scenarios": scenarios_get,
        "/api/media": media, "/api/project/file": project_file, "/api/model/default": default_model_get,
-       "/api/activity": activity, "/api/outbox": outbox_get}
+       "/api/activity": activity, "/api/outbox": outbox_get, "/api/history": history}
 GET_W = {"/api/last": last, "/api/screen": screen, "/api/ask": ask, "/api/hint": hint, "/api/cmds": cmds,
-         "/api/steps": steps_get, "/api/history": history}
+         "/api/steps": steps_get}
 POST_RAW = {"/api/upload": upload}
 POST = {"/api/starter": starter, "/api/new": new, "/api/model/default": default_model_set, "/api/route": route,
         "/api/place": place,

@@ -115,7 +115,7 @@ def carrying(panel, root, moved=None):
     from gas_pult.continuation import Continuation
     from gas_pult.panel.sessions import SessionsPart
 
-    panel.carry = Continuation(root)
+    panel.carry, panel.no_claude = Continuation(root), lambda: ""
     panel.chat_moved = lambda *a: (moved if moved is not None else []).append(a)
     panel._handoff_gateway = lambda path, sid, *a: sid
     if not hasattr(panel, "project_data"):

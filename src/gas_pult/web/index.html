@@ -4307,15 +4307,17 @@ $("tabs").onclick = (e) => { const b = e.target.closest("button"); if (b) setTab
 
 async function loadContent() {
   if (!current) return;
-  // чат не проснулся (нет программы, ключа, входа): переписка своя — она на экране, под ней причина и «Сменить модель»
-  const why = asleep(current) && !WAKING.has(current) && WAKE_ERR.get(current), still = tab === "chat" && cur()?.status === "stopped";
+  const id = current, still = tab === "chat" && cur()?.status === "stopped";
   try {
     if (tab === "chat") histLoading = true;           // опрос (liveChat) не дублирует эту загрузку
     const [h, scr] = await Promise.all([tab === "chat" ? api("/api/history?w=" + encodeURIComponent(current)) : null, still ? { lines: [], ask: null } : api("/api/screen?w=" + encodeURIComponent(current)),
       // GAS-29: разметка ещё грузится — скелетон до 1,5 с, а не простой текст, который на глазах станет разметкой
       tab === "chat" && !mdReady() && Promise.race([mdLoad(), new Promise((ok) => setTimeout(ok, 1500))])]).finally(() => { histLoading = false; });
-    renderAsk(scr.lines, scr.auth, scr.ask); loginNotice(scr.login, current);
-    if (why) setAsk(`<div class="ask"><p class="q">${ic("warn")}<span>Чат не проснулся. ${esc(why)}</span></p>${meta?.role === "viewer" ? "" : `<button class="btn" data-askswitch>${esc(T("act.switch"))}</button><button class="btn quiet" data-rewake="${esc(current)}">Попробовать ещё</button>`}</div>`);
+    if (id !== current) return;                        // пока ждали, открыли другой чат — чужое не рисуем
+    // чат не проснулся (нет программы, ключа, входа): переписка своя — она на экране, под ней причина и «Сменить модель»
+    const why = asleep(id) && !WAKING.has(id) && WAKE_ERR.get(id);
+    loginNotice(scr.login, current); if (!why) renderAsk(scr.lines, scr.auth, scr.ask);
+    else setAsk(`<div class="ask"><p class="q">${ic("warn")}<span>Чат не проснулся. ${esc(why)}</span></p>${meta?.role === "viewer" ? "" : `<button class="btn" data-askswitch>${esc(T("act.switch"))}</button><button class="btn quiet" data-rewake="${esc(current)}">Попробовать ещё</button>`}</div>`);
     $("keys").hidden = tab !== "screen";                    // клавиши — на «Экране»; в переписке вопрос — карточкой
     if (tab === "chat") {
       const grew = !hist.length || h.items.at(-1)?.i !== hist.at(-1)?.i || h.items.at(-1)?.text.length !== hist.at(-1)?.text.length;
@@ -7659,15 +7661,15 @@ async function sChoose(o, btn) {
 }
 async function sSend() {
   if (micSendNow(MIC_SIMPLE)) return;               // Enter во время записи — «Стоп и отправить» (#208)
-  const t = $("sInput"), text = t.value.trim();
-  if (!text || !SIM.w) return;
+  const t = $("sInput"), text = t.value.trim(), w = SIM.w;   // чат — тот, где писали: пока он просыпается, могут открыть другой
+  if (!text || !w) return;
   if (SIM.ask) return sNudge();                     // текст остаётся в поле, варианты подсвечены (22.11)
   const p = { text, id: msgId(), after: lastNo(SIM.hist, SIM.got === SIM.w) }; SIM.pending.push(p); t.value = ""; sGrow(); sRender(true);
   try {
-    if (asleep(SIM.w) && !await wakeChat(SIM.w)) throw { wake: WAKE_ERR.get(SIM.w) };
-    await api("/api/send", { w: SIM.w, text, id: p.id });
-    SIM.act = { phase: "sent", since: Date.now() / 1000 + SIM.skew }; sAct(); setTimeout(sTick, 800);
-  } catch (e) { SIM.pending = SIM.pending.filter((x) => x !== p); t.value = text; sGrow(); sRender(); if (e.code === "question") { sTick(); return toast(T("s.answer.wait"), 4000); } toast(e.wake || T("s.fail.send"), e.wake ? 7000 : 4000); }
+    if (sessions.find((x) => x.id === w)?.status === "stopped" && !await wakeChat(w)) throw { wake: WAKE_ERR.get(w) };
+    await api("/api/send", { w, text, id: p.id });
+    if (w === SIM.w) { SIM.act = { phase: "sent", since: Date.now() / 1000 + SIM.skew }; sAct(); setTimeout(sTick, 800); }
+  } catch (e) { SIM.pending = SIM.pending.filter((x) => x !== p); if (OB) OB.giveBack(w, text); else t.value = text; sGrow(); sRender(); if (e.code === "question") { sTick(); return toast(T("s.answer.wait"), 4000); } toast(e.wake || T("s.fail.send"), e.wake ? 7000 : 4000); }
 }
 function sNudge() {
   const c = $("sAsk").querySelector(".s-ask"); if (!c) return toast(T("s.answer.wait"), 3500);

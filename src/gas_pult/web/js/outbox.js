@@ -159,6 +159,11 @@ function simpleSync() {                              // простой режи�
     if (el.value !== plain.value) { el.value = plain.value; sGrow(); }
   } else if (el.value !== plain.value) write(k, plain.value = el.value);
 }
+// Простой режим: сообщение не ушло — текст возвращается в поле своего чата и не затирает набранное после него.
+export function giveBack(w, text) {
+  const s = sessions.find((x) => x.id === w), k = "s:" + (cid(s) || w), both = (v) => [text, v.trim() && v].filter(Boolean).join("\n\n");
+  if (w === SIM.w) $("sInput").value = both($("sInput").value); else write(k, both(read(k)));
+}
 export function draftSave() {
   if (!ready || !shown.key || key() !== shown.key) return;      // чат уже другой — не записать его текст прежнему
   const value = $("input").value;

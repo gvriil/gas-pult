@@ -37,6 +37,7 @@ def gone(server, monkeypatch):                                                  
     monkeypatch.setattr(webapp.subprocess, "run", lambda *a, **k: type("R", (), done)())
     monkeypatch.setattr(p, "need_claude", need)
     monkeypatch.setattr(wins, "new_window", new_window)
+    wins.set_sid, wins.hint, wins.target = lambda *a: None, lambda *a: "", lambda wid: wid
     return p, base, wins, pid, shop, p.auth.issue(1)
 
 
@@ -66,15 +67,25 @@ def test_new_chat_still_says_how_to_install(gone):
     assert code == 400 and e["error"] == GONE and not wins.opened
 
 
-def test_model_of_the_same_program_is_refused_before_the_window_closes(gone, monkeypatch):
-    """Kimi, GLM и DeepSeek идут через ту же программу: отказ — до закрытия окна, чат остаётся как был."""
-    p, base, _, _, _, tok = gone
-    monkeypatch.setattr(p, "restart", lambda *a, **kw: pytest.fail("окно закрывать нельзя"))
+def test_refusal_comes_before_the_window_closes(gone, monkeypatch):
+    """Программы того, кого выбрали, нет: отказ — до закрытия окна, чат остаётся как был. Kimi, GLM и DeepSeek идут
+    через ту же программу, что Claude; Codex — через свою."""
+    p, base, wins, _, shop, tok = gone
+    monkeypatch.setattr(p, "leave", lambda *a: pytest.fail("окно закрывать нельзя"))
     for profile in ("openrouter", "zai", "claude", ""):
         code, e = call(base, "/api/restart", {"w": "@1", "profile": profile}, tok)
         assert code == 400 and "продолжит другой агент" in e["error"], profile
-    monkeypatch.setattr(p, "restart", lambda w, to, *a, **kw: {"id": w["id"], "to": to})
-    assert call(base, "/api/restart", {"w": "@1", "profile": "codex"}, tok)[1]["to"] == "codex"
+    monkeypatch.setattr(type(harness.HARNESSES["codex"]), "binary", lambda self: "")
+    code, e = call(base, "/api/restart", {"w": "@1", "profile": "codex"}, tok)
+    assert code == 400 and "Codex на сервере не установлен" in e["error"] and not wins.opened
+    # у окна Codex «claude» без handoff — перезапуск его же: программа Claude Code для этого не нужна
+    monkeypatch.setattr(type(harness.HARNESSES["codex"]), "binary", lambda self: "/bin/codex")
+    monkeypatch.setattr(p, "leave", lambda *a: "закрыто")
+    sid = str(uuid.uuid4())
+    w = {"id": "@9", "name": "x", "path": str(shop), "mark": "codex", "harness": "codex", "cmd": "codex", "by": "",
+         "sid": sid}
+    wins.wins.append(w)
+    assert p.restart(w, "claude", uid=1)["id"] and wins.opened[-1]["cmd"].startswith("/bin/codex ")
 
 
 def test_chat_of_another_agent_opens_without_its_program(gone, monkeypatch):
@@ -105,26 +116,40 @@ def test_next_model_gets_the_talk_of_a_stopped_agent(tmp_path, monkeypatch):
     assert "К-6693" in text and (conv, ids) == (sid, [i]) and report["messages"] == 2
 
 
+def until(pg, box: list):
+    """Ждать запроса страницы не дольше 10 с."""
+    for _ in range(200):
+        if box:
+            return
+        pg.wait_for_timeout(50)
+    pytest.fail("страница не сделала запрос")
+
+
 def test_e2e_stopped_chat_shows_the_talk_and_the_way_out(gone, monkeypatch):
     sync_api = pytest.importorskip("playwright.sync_api")
     if BROWSERS.is_dir():
         monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(BROWSERS))
-    p, base, _, pid, _, tok = gone
+    p, base, wins, pid, _, tok = gone
     wid = call(base, "/api/project/resume", {"id": pid, "sid": OLD}, tok)[1]["id"]
     with sync_api.sync_playwright() as pw:
         br = pw.chromium.launch()
         for w, h, dark in ((390, 844, False), (1440, 900, True)):
             ctx = br.new_context(viewport={"width": w, "height": h}, color_scheme="dark" if dark else "light")
             ctx.add_cookies([{"name": webauth.COOKIE, "value": tok, "url": base}])
+            ctx.route(lambda url: not url.startswith(base), lambda r: r.abort())              # чужие сайты — не ждём
             pg, errs = ctx.new_page(), []
             pg.on("pageerror", lambda e, errs=errs: errs.append(str(e)))
             pg.goto(base + "/")
             pg.wait_for_function("typeof meta !== 'undefined' && meta && sessions.length > 1")
+            pg.wait_for_timeout(500)                                                         # страница открыла своё
             pg.evaluate("(w) => openSession(w)", wid)
-            pg.wait_for_selector("#ask:has-text('Переписка сохранена')")
+            pg.wait_for_function("""() => [...document.querySelectorAll('#ask button')].map((b) => b.innerText.trim())
+                .join('|') === 'Сменить модель|Попробовать ещё' && !WAKING.size""", timeout=10000)
+            assert "Переписка сохранена" in pg.inner_text("#ask")
             assert pg.locator("#content .msg").count() == 4, (w, pg.inner_text("#content"))      # переписка — на экране
-            assert [b.inner_text().strip() for b in pg.locator("#ask button").all()] == ["Сменить модель",
-                                                                                         "Попробовать ещё"]
+            pg.evaluate("document.querySelector('#ask button').dataset.same = '1'; loadContent()")
+            pg.wait_for_timeout(400)
+            assert pg.get_attribute("#ask button", "data-same") == "1"                       # опрос кнопку не меняет
             pg.click("#ask [data-askswitch]")
             pg.wait_for_selector(".sheet-bg")                                                # выбор, кто продолжит
             assert not errs, (w, errs)
@@ -132,13 +157,32 @@ def test_e2e_stopped_chat_shows_the_talk_and_the_way_out(gone, monkeypatch):
         ctx, two = br.new_context(viewport={"width": 390, "height": 844}), p.auth.issue(2)
         assert call(base, "/api/prefs", {"simple": True}, two)[1]["simple"]                  # участник, простой режим
         ctx.add_cookies([{"name": webauth.COOKIE, "value": two, "url": base}])
+        ctx.route(lambda url: not url.startswith(base), lambda r: r.abort())
         pg = ctx.new_page()
         pg.goto(base + "/")
         pg.wait_for_function("typeof SIM !== 'undefined' && SIM.on && SIM.list.length > 1")
         pg.evaluate("(w) => sPick(w)", wid)
         pg.wait_for_selector("#sFeed :text('готово про паллеты')")
         pg.fill("#sInput", "Продолжим?")
-        pg.evaluate("sSend()")
+        pg.evaluate("void sSend()")
         pg.wait_for_selector(":text('Переписка сохранена')")
         assert pg.input_value("#sInput") == "Продолжим?"                                     # текст не потерян
+        # рецензия 17.12: пока чат просыпается, человек пишет дальше или открывает другой чат
+        hold, sent = [], []
+        pg.route("**/api/revive", lambda r: hold.append(r))
+        pg.route("**/api/send", lambda r: (sent.append(r.request.post_data_json), r.fulfill(json={"ok": True})))
+        pg.evaluate("void sSend()")
+        pg.fill("#sInput", "и ещё одно")
+        until(pg, hold)
+        hold.pop().fulfill(status=400, json={"error": "не вышло"})
+        pg.wait_for_function("document.querySelector('#sInput').value.includes('Продолжим?')")
+        assert pg.input_value("#sInput") == "Продолжим?\n\nи ещё одно"                      # оба текста на месте
+        pg.fill("#sInput", "Это — первому чату")
+        pg.evaluate("void sSend()")
+        until(pg, hold)
+        pg.evaluate("sPick('@1')")                                                           # открыли другой чат
+        next(x for x in wins.wins if x["id"] == wid).update(stopped=False, cmd="claude", harness="claude")
+        hold.pop().fulfill(json={"id": wid})
+        until(pg, sent)
+        assert [(x["w"], x["text"]) for x in sent] == [(wid, "Это — первому чату")] and not pg.input_value("#sInput")
         br.close()

@@ -1784,7 +1784,7 @@ def handler(panel: Panel):
             if fn := routes.GET.get(path):              # таблицы областей (routes/): права уже проверены (permit,
                 return fn(self, q)                       # focus_call, v1_call) — как у веток ниже
             if fn := routes.GET_W.get(path):            # ветки после «w = self.win(…)»: окно сессии — до вызова
-                return fn(self, q, self.win(q.get("w"), stopped=path == "/api/history"))
+                return fn(self, q, self.win(q.get("w")))
             if fn := routes.GET_P.get(path):            # развилка: несколько путей — одна функция (платежи)
                 return fn(self, path, q)
             self.win(q.get("w"))   # путь не из таблиц — как раньше: окна нет — 404 «окна уже нет», иначе «нет метода»
