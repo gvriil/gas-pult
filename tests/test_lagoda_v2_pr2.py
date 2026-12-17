@@ -140,7 +140,7 @@ def test_apply_bot_choice_never_sends_slash_model(tmp_path, monkeypatch):
         home=str(tmp_path),
         turn_running=lambda w: False,
         switching=contextlib.nullcontext,
-        carry=types.SimpleNamespace(lead=lambda *a: states.update(lead=a)),
+        carry=types.SimpleNamespace(lead=lambda *a, own=None: states.update(lead=(*a, own))),
         unsent_draft=lambda w: "набрано в терминале",
         open_next=lambda draft, *a, **kw: pult.tmux.new_window(*a, **kw),
         leave=lambda w, force=False: left.append((w["id"], force)) or "closed",
@@ -159,7 +159,7 @@ def test_apply_bot_choice_never_sends_slash_model(tmp_path, monkeypatch):
     )
     assert res["id"] == "@42" and states["window_models"]["@42"] == "sonnet" and res["draft"] == "набрано в терминале"
     assert states["window_efforts"]["@42"] == "xhigh"
-    assert states["lead"] == ("11111111-1111-4111-8111-111111111111", "claude", "sonnet", "xhigh")
+    assert states["lead"] == ("11111111-1111-4111-8111-111111111111", "claude", "sonnet", "xhigh", True)
     assert "--model sonnet" in created[0][2] and "--effort xhigh" in created[0][2]
     assert "/model" not in created[0][2] and left == [("@1", False)]
 

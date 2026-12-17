@@ -830,7 +830,7 @@ class SessionsPart:
                 self.mark_by(wid, uid)
             return {"id": wid, "sid": sid}
         self.need_claude()
-        chosen = profile == "claude"                     # человек сам выбрал подписку — запомним у разговора
+        chosen, asked = profile == "claude", bool(profile)      # сам выбрал подписку — запомним у разговора
         if not profile:
             kept = resume and fallback.pinned(self.pult.state(), resume)
             profile = "claude" if kept else self._default_profile(uid)
@@ -860,7 +860,7 @@ class SessionsPart:
         if resume:
             go.join(effort if effort_flag(effort) else "")
         else:                                        # кто ведёт чат — записано у чата: окно закроют, выбор останется
-            self.carry.lead(sid, profile, model, effort if effort_flag(effort) else "")
+            self.carry.lead(sid, profile, model, effort if effort_flag(effort) else "", own=asked)
         if chosen:
             self.pult.edit_state(lambda now: {"claude_pinned": fallback.pin(now, sid)})
         if not home:
@@ -996,7 +996,10 @@ class SessionsPart:
             self.tmux.respawn(wid, w["path"], cmd, mark=w["mark"])
             return {"id": wid}
         st = self.pult.state()
-        proj_profile = self._project_profile(w["path"])
+        lead = projects.lead_of(self.project_data(), str(w.get("sid") or ""))
+        mine = lead["profile"] if lead.get("own") and lead.get("profile") in models.BY_ID else ""
+        # поставщик: кого человек выбрал в этом чате → проект (решение 14.12) → метка окна
+        proj_profile = mine or self._project_profile(w["path"])
         profile = proj_profile or (w["mark"] if w["mark"] in models.BY_ID else "claude")
         if not proj_profile and profile == "claude" and fallback.moves_claude(st, w.get("sid")):
             profile = self._default_profile(uid) or profile
@@ -1157,7 +1160,7 @@ class SessionsPart:
         if routes := getattr(self.pult, "routes", None):
             routes.moved(w["id"], wid)
         session_ops.keep_choice(self.pult, w["id"], wid, model_used, effort_used if effort_flag(effort_used) else "")
-        self.carry.lead(new_sid or (old_sid if keep else ""), dst_mark, model_used, effort_used)
+        self.carry.lead(new_sid or (old_sid if keep else ""), dst_mark, model_used, effort_used, own=uid is not None)
         if dst_is_agent and hprompt:
             self._deliver_handoff(wid, hprompt)
         warn = WARN if rep.get("error") and not hfile else \
@@ -1235,6 +1238,7 @@ class SessionsPart:
         models.check_model(profile, model or "")
         own, level = self.own_choice(w, st)
         same = profile == (w.get("profile") or w.get("mark") or "claude")
+        picked = True if uid is not None and (model is not None or not same) else None    # выбрал человек сам
         if effort is None:                              # усилие этого чата — прежнее (у того же поставщика)
             effort = level if same else ""
         if model is None:                               # смена поставщика: модель этого чата — его по умолчанию;
@@ -1271,9 +1275,9 @@ class SessionsPart:
         wid = self.pult.open_next(draft, wname or w["name"], path, cmd, mark=profile or "claude",
                                   by=w.get("by", "") if home else "", sid=sid)
         if go:
-            go.join(effort if effort_flag(effort) else "")
+            go.join(effort if effort_flag(effort) else "", picked)
         else:
-            self.carry.lead(sid, profile, model, effort if effort_flag(effort) else "")
+            self.carry.lead(sid, profile, model, effort if effort_flag(effort) else "", picked)
         if not home:                                    # окно владельца: метка прежняя, иначе — кто нажал
             self.mark_by(wid, w.get("by") or uid)
         if w.get("focus"):

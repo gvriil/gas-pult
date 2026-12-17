@@ -195,3 +195,36 @@ def test_window_did_not_open_after_the_old_one_was_closed(place, monkeypatch):
     st, d = place.api("/api/restart", {"w": "@1", "profile": "claude"})
     assert st == 400 and "Переписка цела" in d["error"] and "и ещё плитку" in d["error"]
     assert [c["sid"] for c in place.chats()] == [sid]
+
+
+@pytest.mark.parametrize("own,who", [(True, "openrouter"), (False, "zai")])
+def test_own_choice_in_a_chat_beats_the_project(place, monkeypatch, own, who):
+    """Агент в окне остановился сам — поднимаем. Модель выбирал человек в этом чате — она и отвечает; нет — поставщик
+    проекта (решение 14.12: метку окна могла поставить цепочка запасных)."""
+    monkeypatch.setattr(models, "command", lambda base, prof, st, **kw: f"claude <{prof}>")
+    raised = []
+    monkeypatch.setattr(place.wins, "respawn", lambda wid, path, cmd, mark="", sid=None: raised.append((mark, cmd)),
+                        raising=False)
+    p, sid = place.panel, u()
+    p.people.set_country(1, chosen="NL")
+    place.put(sid, {"type": "session-owner", "accountUuid": "ANTHROPIC_AUTH_TOKEN"}, user("привет"), bot("да", KIMI))
+    place.wins.wins.append({**place.w(sid), "name": "shop", "cmd": "bash", "mark": "openrouter", "by": "",
+                            "channel": False, "stopped": True, "harness": "", "profile": ""})
+    p._proj = (0.0, {})
+    d = p.project_data()                                                 # проект заведён по папке окна
+    d["projects"][place.project]["profile"] = "zai"
+    p.projects.write(d)
+    p.carry.lead(sid, "openrouter", KIMI, own=own)
+    p._proj = (0.0, {})
+    assert place.api("/api/revive", {"w": "@1"})[0] == 200
+    assert raised[0][0] == who and (KIMI in raised[0][1]) is own
+    assert projects.lead_of(p.projects.read(), sid)["profile"] == who
+
+
+def test_human_choice_is_remembered_automatic_switch_is_not(tmp_path):
+    st = projects.Store(tmp_path / "projects.json", str(tmp_path))
+    st.set_lead("a", "openrouter", KIMI, "", True)
+    st.set_lead("a", "openrouter", KIMI)                                 # подняли после сна — выбор тот же
+    assert projects.lead_of(st.read(), "a") == {"profile": "openrouter", "model": KIMI, "own": True}
+    st.set_lead("a", "zai")                                              # запасной поставщик — это не выбор человека
+    assert projects.lead_of(st.read(), "a") == {"profile": "zai"}

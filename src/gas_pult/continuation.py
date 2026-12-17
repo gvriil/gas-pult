@@ -133,10 +133,10 @@ class Continuation:
         off = chatmcp.get(self.data / "chat-mcp.json", sid)
         return f"В чате выключено: {', '.join(off)}. У {agent} свои подключения — проверьте их." if off else ""
 
-    def lead(self, sid: str, profile: str, model: str = "", effort: str | None = None):
+    def lead(self, sid: str, profile: str, model: str = "", effort: str | None = None, own: bool | None = None):
         """Записать, кто теперь ведёт чат (``projects.Store.set_lead``). Не записалось — смене это не мешает."""
         try:
-            projects.Store(self.data / projects.FILE, str(Path.home())).set_lead(sid, profile, model, effort)
+            projects.Store(self.data / projects.FILE, str(Path.home())).set_lead(sid, profile, model, effort, own)
         except OSError as e:
             _failed(e)
 
@@ -330,10 +330,10 @@ class GoOn:
         return self._carry.write(self.plan, self._chats(), self.w, self.home, profile=self.profile, model=self.model,
                                  state=self.state, interrupted=bool(interrupted), by=str(uid or ""))
 
-    def join(self, effort: str | None = None):
+    def join(self, effort: str | None = None, own: bool | None = None):
         if self.plan.fresh:
             self._moved(self.w["path"], self.plan.old, self.plan.sid, self.rids)
-        self._carry.lead(self.sid, self.profile, self.asked, effort)
+        self._carry.lead(self.sid, self.profile, self.asked, effort, own)
 
 
 def standalone(data: Path, w: dict, profile: str, state: dict, *, home: Path | None = None, model: str = "",

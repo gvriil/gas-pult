@@ -96,7 +96,7 @@ def canonical_sid(d: dict, sid: str) -> str:
 
 
 def lead_of(d: dict, sid: str) -> dict:
-    """Кто ведёт чат — ``{"profile", "model", "effort"}`` (``Store.set_lead``); не записано — пусто."""
+    """Кто ведёт чат — ``{"profile", "model", "effort", "own"}`` (``Store.set_lead``); не записано — пусто."""
     return dict(((d.get("sessions") or {}).get(canonical_sid(d, sid)) or {}).get("lead") or {})
 
 
@@ -317,19 +317,21 @@ class Store:
             self.write(d)
             return rec
 
-    def set_lead(self, sid: str, profile: str, model: str = "", effort: str | None = None):
+    def set_lead(self, sid: str, profile: str, model: str = "", effort: str | None = None, own: bool | None = None):
         """Кто ведёт чат: поставщик (или агент), модель и усилие, с которыми его запустили. Хранится у чата, а не у
         окна: окно закрывают, усыпляют и пересоздают, и модель молча менялась — вели на Kimi, после сна отвечал
-        DeepSeek, после «Продолжить» — Claude (стенд 17.12). Пустая модель — «Авто»; ``effort`` None — прежнее."""
+        DeepSeek, после «Продолжить» — Claude (стенд 17.12). Пустая модель — «Авто»; ``effort`` None — прежнее.
+        ``own`` — так выбрал человек в этом чате; None — как было, пока поставщик тот же."""
         if not sid:
             return
         with jstore.locked(self.file):
             d = self.read()
             rec = dict(d["sessions"].get(sid) or {})
             old, profile = rec.get("lead") or {}, profile or "claude"
-            if effort is None:
-                effort = old.get("effort", "") if old.get("profile") == profile else ""
-            new = {k: v for k, v in (("profile", profile), ("model", model), ("effort", effort)) if v}
+            same = old.get("profile") == profile
+            effort = effort if effort is not None else old.get("effort", "") if same else ""
+            own = own if own is not None else same and bool(old.get("own"))
+            new = {k: v for k, v in (("profile", profile), ("model", model), ("effort", effort), ("own", own)) if v}
             if new != old:
                 d["sessions"][sid] = {**rec, "lead": new}
                 self.write(d)
