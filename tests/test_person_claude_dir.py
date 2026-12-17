@@ -107,6 +107,7 @@ def panel(monkeypatch, tmp_path):
 
 
 def test_new_restart_revive_keep_who_opened(panel, monkeypatch, tmp_path):
+    monkeypatch.setattr(panel.tmux, "windows", lambda: [])              # без настоящего tmux: на macOS в CI его нет
     opened, respawned = [], []
     monkeypatch.setattr(webapp.setup, "installed", lambda *a, **k: True)   # в CI нет claude
     # новое окно — со своим журналом (--session-id, задача 49): сверяем команду без него

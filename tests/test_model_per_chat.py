@@ -70,6 +70,7 @@ def test_provider_switch_drops_model_restart_keeps_it(panel):
 
 
 def test_revive_keeps_chat_model_and_bot_active(panel, monkeypatch):
+    monkeypatch.setattr(panel.tmux, "windows", lambda: [])              # без настоящего tmux: на macOS в CI его нет
     panel.t["state"]["window_models"] = {"@7": "sonnet"}
     respawned = []
     monkeypatch.setattr(panel.tmux, "window",
