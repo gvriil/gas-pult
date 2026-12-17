@@ -265,7 +265,7 @@ class Tasks:
                 raise LookupError("задачи уже нет")
             if d.get("rev") is not None and int(d["rev"]) != t.get("rev", 0):
                 raise ValueError("задачу уже изменили в другом месте — обновите список")
-            new = {**t, **clean(d)}
+            new, now = {**t, **clean(d)}, self.clock()
             for k in ("kind", "status"):
                 if d.get(k):
                     new[k] = d[k]
@@ -275,14 +275,14 @@ class Tasks:
                 if new.get("remind_at"):
                     if "due" not in d:
                         new["due"] = reminders.normalize(new["remind_at"])[:10]
-                    _remind(new, self.clock(), self.path.parent)
+                    _remind(new, now, self.path.parent)
             check(new)
             if new["status"] == "done" and t.get("status") != "done":
-                new["done_at"] = self.clock()
+                new["done_at"] = now
             if new["status"] != "done":
                 new.pop("done_at", None)
-            taskruns.settle(new, t.get("status", ""), self.clock())
-            new["updated"], new["rev"] = self.clock(), t.get("rev", 0) + 1      # отсчёт «без движения» — с этой правки
+            taskruns.settle(new, t.get("status", ""), now)
+            new["updated"], new["rev"] = now, t.get("rev", 0) + 1               # отсчёт «без движения» — с этой правки
             if "result" in d:                               # итог «Выполнить»: код и когда — без вывода
                 new["result"] = {k: d["result"][k] for k in ("code", "at") if k in d["result"]}
             items[items.index(t)] = new
