@@ -20,6 +20,27 @@ def pytest_collection_finish(session):
 
 
 @pytest.fixture(autouse=True)
+def tmux_absent_is_no_server(monkeypatch):
+    """Нет программы tmux (macOS в CI) — вызов отвечает как Linux без запущенного сервера: пустым выводом. Тесты с
+    настоящим tmux по-прежнему пропускаются по ``shutil.which("tmux")``. PR проверяется только на Ubuntu, поэтому
+    без этого новый тест, дошедший до списка окон, краснит main уже после слияния (13.12, 17.12)."""
+    if shutil.which("tmux"):
+        return
+    from gas_pult.tmux import Tmux
+    real = Tmux.run
+
+    def run(self, *args, **kw):
+        try:
+            return real(self, *args, **kw)
+        except FileNotFoundError as e:
+            if e.filename != "tmux":
+                raise
+            return ""
+
+    monkeypatch.setattr(Tmux, "run", run)
+
+
+@pytest.fixture(autouse=True)
 def no_default_tmux(monkeypatch):
     """Любой вызов tmux из кода пульта уходит на пустой сокет в /tmp (сервера там нет), а не в боевой `main`."""
     d = tempfile.mkdtemp(prefix="gp-", dir="/tmp")
