@@ -91,8 +91,8 @@ class ProjectsPart:
             if t := chatlist.title_over(files, first):
                 return t
         f = h.journal(path, home, sid)
-        if not f:
-            return ""
+        if not f:                                        # журнал стёрли — с чего начинали, знает своя история
+            return chatlist.title_over([], self.talks.first([sid])) if sid else ""
         if h.name == harness.DEFAULT:
             return projects.title_of(f)
         first = next((m["text"] for m in h.history(path, 200, home=home, sid=sid)[0] if m.get("role") == "user"), "")

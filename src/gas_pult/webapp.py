@@ -438,6 +438,15 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
         if not setup.installed(self.cfg.claude):
             raise ValueError("Claude Code на сервере не установлен — главная → «Claude не готов» → «Инструкция»")
 
+    def no_claude(self) -> str:
+        """Нет программы Claude Code — что сказать в начатом чате: он цел, продолжит другой агент. Есть — «»."""
+        try:
+            self.need_claude()
+        except ValueError:
+            return ("Программы Claude Code на сервере нет. Переписка сохранена — чат продолжит другой агент: "
+                    "«Сменить модель»")
+        return ""
+
     def window(self, wid: str) -> dict | None:
         w = self.tmux.window(wid)
         return w if w and harness.is_agent(w) else None
@@ -1650,9 +1659,13 @@ def handler(panel: Panel):
                 return None
             return logins.detect(lines)
 
-        def win(self, wid) -> dict:
+        def win(self, wid, stopped: bool = False) -> dict:
+            """Окно чата. ``stopped`` — годится и остановленное (программа агента не идёт или её больше нет): читать
+            переписку это не мешает — она своя."""
             if not (w := panel.window(str(wid or ""))):
                 t = panel.tmux.window(str(wid or ""))
+                if stopped and t and t.get("stopped"):
+                    return {**t, "harness": t["mark"] if t.get("mark") in harness.JOURNAL_ONLY else ""}
                 raise LookupError("Claude в этой сессии остановлен — текст в командную строку не отправляю. "
                                   "Нажмите «Перезапустить»" if t and t.get("stopped") else "окна уже нет")
             return w
@@ -1771,7 +1784,7 @@ def handler(panel: Panel):
             if fn := routes.GET.get(path):              # таблицы областей (routes/): права уже проверены (permit,
                 return fn(self, q)                       # focus_call, v1_call) — как у веток ниже
             if fn := routes.GET_W.get(path):            # ветки после «w = self.win(…)»: окно сессии — до вызова
-                return fn(self, q, self.win(q.get("w")))
+                return fn(self, q, self.win(q.get("w"), stopped=path == "/api/history"))
             if fn := routes.GET_P.get(path):            # развилка: несколько путей — одна функция (платежи)
                 return fn(self, path, q)
             self.win(q.get("w"))   # путь не из таблиц — как раньше: окна нет — 404 «окна уже нет», иначе «нет метода»

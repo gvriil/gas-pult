@@ -125,7 +125,10 @@ class SessionsPart:
             def branch(path=w["path"]) -> str:
                 return self.branch_of(path)
             if w.get("stopped"):                     # Claude завершился, в окне оболочка — «остановлена»
+                ttl = self.chat_title(pd, w["path"], self.pult.home_of(w), w.get("sid") or "", harness.HARNESSES.get(
+                    w["mark"]))
                 out.append({"id": w["id"], "name": w["name"], "path": w["path"], "branch": branch(),
+                            "title": ttl, "title_status": projects.is_status(ttl),
                             "status": "stopped", "context": None, "model": "", "active": w["id"] == act,
                             "channel": False, "profile": w["mark"] if w["mark"] in models.BY_ID else "claude",
                             "rev": "", "preview": "", "cost_paused": False, "cost": None,
@@ -823,6 +826,8 @@ class SessionsPart:
                 raise ValueError(f"{h.title} — только у владельца пульта")
             sid = (pi_journal.valid_sid(resume) or str(uuid.uuid4())) if profile == "pi" else resume   # у OC/Hermes id
             kw = self.agent_kw(h, person, guest=guest)          # Antigravity: свой вход, модель, усилие (agy_journal)
+            if resume and not h.binary():
+                return self._open_idle(path, base, profile, person if kw.get("home") else None, uid, resume)
             if resume and kw and not agy_journal.belongs(path, kw.get("home"), resume):
                 raise ValueError(f"разговор {h.title} не найден в этой папке — продолжить можно только его чаты")
             cmd = h.launch(sid, resume=bool(resume), path=path, **kw)       # + автопамять проекта папки
@@ -831,6 +836,8 @@ class SessionsPart:
             if not kw.get("home"):
                 self.mark_by(wid, uid)
             return {"id": wid, "sid": sid}
+        if resume and self.no_claude():
+            return self._open_idle(path, base, profile or "claude", person, uid, resume)
         self.need_claude()
         chosen, asked = profile == "claude", bool(profile)      # сам выбрал подписку — запомним у разговора
         if not profile:
@@ -871,6 +878,15 @@ class SessionsPart:
         session_ops.keep_choice(self.pult, "", wid, model, effort if effort_flag(effort) else "")
         self.focus_adopt_new(path, wid, sid)        # проект клиента: новое окно — сразу и его ссылкам (владелец 25.11)
         return {"id": wid, "sid": sid}
+
+    def _open_idle(self, path: str, base: str, mark: str, person: int | None, uid, sid: str) -> dict:
+        """Окно чата без программы агента: её на сервере больше нет (удалили, поставщик исчез). Чат всё равно открываем
+        — «остановленным»: переписка своя и видна целиком, а продолжит её тот, кого выберут в «Сменить модель»."""
+        wid = self.tmux.new_window(self.free_wname(base), path, "true", mark=mark,
+                                   by=str(person) if person is not None else "", sid=sid)
+        if person is None:
+            self.mark_by(wid, uid)
+        return {"id": wid, "sid": sid, "idle": True}
 
     def window_person(self, w: dict):
         """Чьё окно: Telegram ID участника (своя папка входа) или None — владелец. По отметке окна, а не по папке:
@@ -1011,7 +1027,8 @@ class SessionsPart:
             profile = self._default_profile(uid) or profile
         if uid is not None:
             self.check(profile, uid)
-        self.need_claude()
+        if gone := self.no_claude():
+            raise ValueError(gone)
         home = self.pult.home_of(w)
         own, level = self.own_choice({**w, "profile": profile}, st)
         own = models.safe_model(profile, own)

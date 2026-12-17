@@ -450,7 +450,10 @@ def restart(self, b: dict):
         kw["handoff"] = True
     if b.get("force") is True:                      # человек согласился остановить фоновые задачи сессии
         kw["force"] = True
-    return panel.restart(w, str(b.get("profile", "")), b.get("keep", True) is not False, self.terms_uid(), **kw)
+    to = str(b.get("profile", ""))
+    if (to or w.get("mark")) not in harness.JOURNAL_ONLY and (gone := panel.no_claude()):
+        raise ValueError(gone)                      # до закрытия окна: программы нет — чат остаётся, как был
+    return panel.restart(w, to, b.get("keep", True) is not False, self.terms_uid(), **kw)
 
 
 GET = {"/api/sessions": sessions_list, "/api/starters": starters_get, "/api/scenarios": scenarios_get,

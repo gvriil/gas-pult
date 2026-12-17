@@ -4307,18 +4307,15 @@ $("tabs").onclick = (e) => { const b = e.target.closest("button"); if (b) setTab
 
 async function loadContent() {
   if (!current) return;
-  if (asleep(current) && WAKE_ERR.has(current) && !WAKING.has(current) && !pending.some((x) => x.w === current)) {   // причина и одна кнопка
-    $("content").className = ""; setAsk("");
-    $("content").innerHTML = `<div class="panel"><p style="margin-top:0">Чат не проснулся: ${esc(WAKE_ERR.get(current))}.</p>
-      ${meta?.role !== "viewer" ? `<button class="btn" data-rewake="${esc(current)}">${ic("refresh")}Попробовать ещё</button>` : ""}</div>`;
-    return;
-  }
+  // чат не проснулся (нет программы, ключа, входа): переписка своя — она на экране, под ней причина и «Сменить модель»
+  const why = asleep(current) && !WAKING.has(current) && WAKE_ERR.get(current), still = tab === "chat" && cur()?.status === "stopped";
   try {
     if (tab === "chat") histLoading = true;           // опрос (liveChat) не дублирует эту загрузку
-    const [h, scr] = await Promise.all([tab === "chat" ? api("/api/history?w=" + encodeURIComponent(current)) : null, api("/api/screen?w=" + encodeURIComponent(current)),
+    const [h, scr] = await Promise.all([tab === "chat" ? api("/api/history?w=" + encodeURIComponent(current)) : null, still ? { lines: [], ask: null } : api("/api/screen?w=" + encodeURIComponent(current)),
       // GAS-29: разметка ещё грузится — скелетон до 1,5 с, а не простой текст, который на глазах станет разметкой
       tab === "chat" && !mdReady() && Promise.race([mdLoad(), new Promise((ok) => setTimeout(ok, 1500))])]).finally(() => { histLoading = false; });
     renderAsk(scr.lines, scr.auth, scr.ask); loginNotice(scr.login, current);
+    if (why) setAsk(`<div class="ask"><p class="q">${ic("warn")}<span>Чат не проснулся. ${esc(why)}</span></p>${meta?.role === "viewer" ? "" : `<button class="btn" data-askswitch>${esc(T("act.switch"))}</button><button class="btn quiet" data-rewake="${esc(current)}">Попробовать ещё</button>`}</div>`);
     $("keys").hidden = tab !== "screen";                    // клавиши — на «Экране»; в переписке вопрос — карточкой
     if (tab === "chat") {
       const grew = !hist.length || h.items.at(-1)?.i !== hist.at(-1)?.i || h.items.at(-1)?.text.length !== hist.at(-1)?.text.length;
@@ -4956,6 +4953,8 @@ $("ask").onclick = (e) => {
   const b = e.target.closest("button[data-n]");
   if (b) { haptic("impactOccurred", "medium"); return choose(b.dataset.n, true, b); }
   if (e.target.closest("button[data-esc]")) return press("Escape");
+  if (e.target.closest("[data-askswitch]")) return switchProfile(cur());
+  const v = e.target.closest("[data-rewake]"); if (v) { v.disabled = true; return wakeChat(v.dataset.rewake); }
   const t = e.target.closest("button[data-pick]"); if (t) pick(t.dataset.pick, t);
 };
 async function choose(n, go, btn) {
@@ -7518,7 +7517,7 @@ async function sLoad(first) {
   costInfo = d.cost || costInfo;                       // запас пространства (cost.budget) — в «Агенты»
   checkBuild(d);
   sessions = (d.sessions || []).map(named); MOVING = d.moving || []; OB?.reseat();
-  SIM.list = sessions.filter((x) => x.status !== "stopped");
+  SIM.list = sessions.filter((x) => x.status !== "stopped" || (x.chat && !x.space));   // остановленный чат — тоже чат: читается, просыпается от сообщения
   if (!SIM.list.some((x) => x.id === SIM.w)) {
     const to = OB?.follow(1); if (to === "wait") return;
     const want = to || (DEMO && (params.get("open") || "@2")) || store("s:last");
@@ -7665,9 +7664,10 @@ async function sSend() {
   if (SIM.ask) return sNudge();                     // текст остаётся в поле, варианты подсвечены (22.11)
   const p = { text, id: msgId(), after: lastNo(SIM.hist, SIM.got === SIM.w) }; SIM.pending.push(p); t.value = ""; sGrow(); sRender(true);
   try {
+    if (asleep(SIM.w) && !await wakeChat(SIM.w)) throw { wake: WAKE_ERR.get(SIM.w) };
     await api("/api/send", { w: SIM.w, text, id: p.id });
     SIM.act = { phase: "sent", since: Date.now() / 1000 + SIM.skew }; sAct(); setTimeout(sTick, 800);
-  } catch (e) { SIM.pending = SIM.pending.filter((x) => x !== p); t.value = text; sGrow(); sRender(); if (e.code === "question") { sTick(); return toast(T("s.answer.wait"), 4000); } toast(T("s.fail.send"), 4000); }
+  } catch (e) { SIM.pending = SIM.pending.filter((x) => x !== p); t.value = text; sGrow(); sRender(); if (e.code === "question") { sTick(); return toast(T("s.answer.wait"), 4000); } toast(e.wake || T("s.fail.send"), e.wake ? 7000 : 4000); }
 }
 function sNudge() {
   const c = $("sAsk").querySelector(".s-ask"); if (!c) return toast(T("s.answer.wait"), 3500);
