@@ -20,8 +20,8 @@ class Fake(WindowsPart):
     def state(self):
         return dict(self.st)
 
-    def set_state(self, **kw):
-        self.st.update(kw)
+    def edit_state(self, change):
+        self.st.update(change(self.st))
 
     def run_slash(self, wid, cmd):
         self.slashes.append((wid, cmd))

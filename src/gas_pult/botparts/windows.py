@@ -54,6 +54,8 @@ from gas_pult.tmux import prompt_draft, trust_keys
 # Меню и панели (/status, /model, /config, /usage…): Esc безопасен — закрываем, иначе текст уйдёт в меню и пропадёт.
 PANEL = re.compile(r"^\s*" + HINT + r"Esc to (cancel|close|exit|go back)|Settings\s+Status\s+Config", re.I | re.M)
 PROMPT = re.compile(r"^\s*❯(?!\s*\d\.)", re.M)
+# Вопрос Claude Code о фоновых задачах после /exit; с 2.1.350 подсказка — со строчной буквы («enter to confirm»)
+EXIT_ASK = re.compile(r"^\s*" + HINT + r"enter to confirm\b", re.I | re.M)
 
 
 def free(scr: str) -> bool:
@@ -87,10 +89,16 @@ class WindowsPart:
             return {**DEFAULTS, "voice": self.cfg.voice}
 
     def set_state(self, **kw):
+        self.edit_state(lambda st: kw)
+
+    def edit_state(self, change):
         """Настройки пульта пишут два процесса — бот и панель: замок файла общий (``store.locked``), запись — целиком
         (``write_private``). Раньше файл на миг становился пустым: второй процесс читал умолчания и записывал их
         поверх — пропадали модели чатов, цепочка запасных и «закреплён за Claude» (16.12). Файл есть, но не читается —
-        оставляем его рядом (``state.json.bad-…``), а не затираем молча."""
+        оставляем его рядом (``state.json.bad-…``), а не затираем молча.
+
+        ``change(нынешние настройки)`` — что поменять; пусто — не пишем. Списки по чатам меняем только так: прочитанный
+        до перезапуска окна (5–15 с) и записанный после целиком, список стирал выбор соседнего чата (стенд 17.12)."""
         with self.lock, store.locked(self.state_file):
             try:
                 json.loads(self.state_file.read_text(encoding="utf-8"))
@@ -100,7 +108,9 @@ class WindowsPart:
                 bad = self.state_file.with_name(f"{self.state_file.name}.bad-{time.strftime('%Y%m%d-%H%M%S')}")
                 print(f"state.json не читается ({type(e).__name__}) — копия: {bad.name}", flush=True)
                 shutil.copy2(self.state_file, bad)
-            write_private(self.state_file, json.dumps({**self.state(), **kw}, ensure_ascii=False))
+            st = self.state()
+            if new := change(st):
+                write_private(self.state_file, json.dumps({**st, **new}, ensure_ascii=False))
 
     def fallback_logged(self, entry: dict):
         """Переключение на запасной — в state.json (последние 20): панель показывает его строкой."""
@@ -230,7 +240,7 @@ class WindowsPart:
             if BUSY.search("\n".join(self.tmux.screen(w["id"]))):
                 return False                                # занят — переведём при следующем ходе
             self.run_slash(w["id"], "/model sonnet")
-            self.set_state(window_econ={**econ, w["id"]: wk["resets_at"]})
+            self.edit_state(lambda st: {"window_econ": {**(st.get("window_econ") or {}), w["id"]: wk["resets_at"]}})
             ahead = f", к сбросу ≈ {wk['proj']} %" if (wk.get("proj") or 0) > 100 else ""
             teammsg.TeamMsgs(self.cfg.data / teammsg.FILE).say(
                 {"w": w["id"], "sid": w.get("sid") or ""},
@@ -733,7 +743,7 @@ class WindowsPart:
                 cur = self.tmux.window(w["id"])
                 if cur is None:                            # окно закрылось вместе с Claude
                     return {"result": "closed", "draft": draft}
-                if "Enter to confirm" in "\n".join(self.tmux.screen(w["id"])):
+                if EXIT_ASK.search("\n".join(self.tmux.screen(w["id"]))):
                     self.tmux.keys(w["id"], "Escape")
                     return {"result": "background", "draft": draft}
                 if not harness.is_agent(cur):

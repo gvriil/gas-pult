@@ -363,7 +363,7 @@ def notify_level(self, b: dict, w: dict):
     """POST_W /api/notify/level — уровень уведомлений этой сессии (notifylevel.py)"""
     panel = self.panel
     lv = str(b.get("level") or "")
-    panel.pult.set_state(notify_levels=notifylevel.updated(panel.pult.state(), w["id"], lv))
+    panel.pult.edit_state(lambda st: {"notify_levels": notifylevel.updated(st, w["id"], lv)})
     return {"notify": notifylevel.level(panel.pult.state(), w["id"])}
 
 

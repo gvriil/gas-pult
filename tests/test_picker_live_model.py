@@ -19,6 +19,7 @@ def test_keep_model_saves_without_restart():
     st = {}
     p.pult.state = lambda: st
     p.pult.set_state = lambda **kw: st.update(kw)
+    p.pult.edit_state = lambda change: st.update(change(st))
     p.tmux.respawn = lambda *a, **k: pytest.fail("перезапуск не нужен")
     assert p.keep_model({"id": "@11"}, "opus") == {"ok": True, "model_own": "opus"}
     assert st["window_models"] == {"@11": "opus"}
