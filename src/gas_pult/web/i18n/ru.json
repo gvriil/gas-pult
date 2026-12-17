@@ -310,7 +310,7 @@
  "opt.exit-stop.label": "Остановить и закрыть",
  "opt.exit-stop.note": "Фоновая работа прервётся.",
  "opt.exit-keep.label": "Закрыть, работу оставить в фоне",
- "opt.exit-keep.note": "Claude Code закончит её без этого окна.",
+ "opt.exit-keep.note": "Работа закончится сама, без этого окна.",
  "opt.exit-stay.label": "Не закрывать",
  "opt.exit-stay.note": "Чат и фоновая работа продолжатся.",
  "opt.trust-yes.label": "Да, доверяю этой папке",
