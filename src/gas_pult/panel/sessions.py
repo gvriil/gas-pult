@@ -836,7 +836,7 @@ class SessionsPart:
                 raise ValueError(f"{h.title} — только у владельца пульта")
             sid = (pi_journal.valid_sid(resume) or str(uuid.uuid4())) if profile == "pi" else resume   # у OC/Hermes id
             kw = self.agent_kw(h, person, guest=guest)          # Antigravity: свой вход, модель, усилие (agy_journal)
-            mine = not (resume and kw) or agy_journal.belongs(path, kw.get("home"), resume)
+            mine = not (resume and getattr(h, "PER_USER", False)) or agy_journal.belongs(path, kw.get("home"), resume)
             if resume and not (mine and h.binary()) and (mine or (person is None and self.talks.known([resume]))):
                 # нет программы или её журнала — чат открываем без неё; чужого участнику не открываем
                 return self._open_idle(path, base, profile, person if kw.get("home") else None, uid, resume)

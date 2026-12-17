@@ -126,9 +126,10 @@ class ClosedPart:
         return {"items": items, "more": more, "title": c.title(pd), "sid": c.sid,
                 "chat_id": projects.chat_id_of(pd, c.sid)}
 
-    def project_resume(self, pid: str, sid: str, person: int | None = None, uid=None) -> dict:
+    def project_resume(self, pid: str, sid: str, person: int | None = None, uid=None, guest: bool = False) -> dict:
         """«Продолжить»: новое окно в папке чата; чат уже открыт — его окно. Продолжить можно только свой чат (он вёлся
-        в своей папке Claude Code): чужая учётка — не наша."""
+        в своей папке Claude Code): чужая учётка — не наша. ``guest`` — продолжает гость по ссылке: Codex и Antigravity
+        получают гостевые подключения, как в новом чате (``guest_agents``)."""
         p = self.project(pid)
         c = self.closed_chat(p, sid)
         by_sid, _ = self.open_sids(p)
@@ -147,7 +148,7 @@ class ClosedPart:
         if c.harness in harness.JOURNAL_ONLY and not (getattr(agent, "OWNER_ONLY", False) and person is not None):
             if uid is not None:
                 self.check(c.harness, uid)
-            return {**self.open_in(folder, c.harness, person, uid, resume=c.sid), "project": p["id"]}
+            return {**self.open_in(folder, c.harness, person, uid, resume=c.sid, guest=guest), "project": p["id"]}
         profile, model, effort = self.who_goes_on(p, c, uid)
         if uid is not None:
             self.check(profile, uid)
