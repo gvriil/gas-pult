@@ -88,7 +88,8 @@ class GroupPart:
         rows = [[(("● " if k == now else "") + t, f"gr:eng:{gid}:{k}") for k, t in groupagents.TITLES.items()],
                 [(("● " if now == "common" else "") + "Общая модель", f"gr:eng:{gid}:common")]]
         self.send(chat, f"Группа «{rec.get('title') or gid}». Чем отвечать на ВАШИ вопросы? Партнёрам всегда "
-                  "отвечает общая модель: личную подписку на чужие вопросы поставщики не разрешают.\n\n"
+                  "отвечает общая модель: личную подписку на чужие вопросы поставщики не разрешают. Другой ваш "
+                  "аккаунт — «Настройки» → «Тестовые профили» → «Аккаунты Telegram».\n\n"
                   "Разово — имя перед вопросом: «gpt: …», «gemini: …», «claude: …».", reply_markup=kb(rows))
 
     def show_groups(self, chat: int):
@@ -99,23 +100,39 @@ class GroupPart:
         if not on:
             self.send(chat, "Бот пока не включён ни в одной группе. Добавьте его в группу — спрошу, включать ли.")
 
+    def group_asker(self, uid) -> tuple[list[str], str]:
+        """Пишет сам владелец — со своего аккаунта или с аккаунта тестового профиля (``lab.py``, 17.12): (на каких его
+        подписках отвечать, роль профиля). Партнёр — пусто."""
+        if uid in self.cfg.owners:
+            return list(groupagents.TITLES), ""
+        p = self.lab.by_account(uid)
+        return [k for k, sub in groupagents.SUBS.items() if sub in p["open"]] if p else [], (p or {}).get("role") or ""
+
     def group_answer(self, gid: int, m: dict, q: str, quoted: str) -> str:
-        """Ответ с подписью, кто отвечал. Вопрос владельца — на его подписке; не вышло — общей моделью."""
+        """Ответ с подписью, кто отвечал. Вопрос владельца — на его подписке; не вышло — другой его подпиской, затем
+        общей моделью. Модель назвали в вопросе («gpt: …») — другую подписку вместо неё не берём."""
         rec, name, slug = self.groups.get(gid), groupchat.who(m), self.groups.get(gid).get("space", "")
         facts, log = groupchat.facts(__version__), groupchat.recent(rec.get("log"))
-        own = m["from"]["id"] in self.cfg.owners
-        kind, q = groupagents.pick(q, rec.get("engine") or "claude") if own else ("", groupagents.pick(q, "")[1])
-        note, text = "", ""
-        if kind in groupagents.TITLES:
+        mine, role = self.group_asker(m["from"]["id"])
+        named, q = groupagents.pick(q, "")
+        first = named or rec.get("engine") or "claude"
+        kinds = [] if not mine or first == "common" else [first] if named else sorted(mine, key=lambda k: k != first)
+        asker, note, text, by = f"{name} ({role})" if role else name, "", "", ""
+        for kind in kinds:
             try:
+                if kind not in mine:
+                    raise RuntimeError("профилю не открыт")
                 root = groupagents.knowledge(slug, self.cfg.data)
-                text = groupagents.ask(kind, groupchat.prompt(q, name, quoted, facts, log), root, self.cfg.data,
+                text = groupagents.ask(kind, groupchat.prompt(q, asker, quoted, facts, log), root, self.cfg.data,
                                        self.cfg.claude)
-                by = groupagents.TITLES[kind]
+                by = groupagents.TITLES[kind] + note
+                break
             except (RuntimeError, OSError, ValueError, tarfile.TarError) as e:
                 print("group:", kind, type(e).__name__, str(e)[:120], flush=True)
-                note = f" ({groupagents.TITLES[kind]} сейчас недоступен)"
+                note = note or f" ({groupagents.TITLES[kind]} сейчас недоступен)"
         if not text:
+            if mine and (why := self.groups.spend(gid)):           # расход общей модели считаем и здесь
+                return why
             text, sid = groupchat.ask(slug, groupchat.prompt(q, name, quoted, facts, log), rec.get("sid", ""))
             self.groups.put(gid, sid=sid)
             by = "общая модель" + note
@@ -140,7 +157,7 @@ class GroupPart:
             back["message_thread_id"] = m["message_thread_id"]
         if not q:
             return self.send(gid, "Напишите вопрос в том же сообщении.", **back)
-        if why := self.groups.spend(gid):
+        if not self.group_asker(m["from"]["id"])[0] and (why := self.groups.spend(gid)):    # лимит — общей модели
             return self.send(gid, why, **back)
         self.react(m, "👀")
         quoted = (m.get("reply_to_message") or {}).get("text") or ""

@@ -1,7 +1,8 @@
 """Вопросы владельца в группе — на его подписках (владелец 16.12: «чтобы бот работал на моих подписках Google, OpenAI и
 Anthropic, поскольку я это использую сам»).
 
-Только вопросы самого владельца (``botparts/group.py`` сверяет Telegram ID). Вопросы партнёров идут через ключ API
+Только вопросы самого владельца (``botparts/group.py`` сверяет Telegram ID) — с его аккаунта или с другого, который он
+сам указал в тестовом профиле (``lab.py``, 17.12: «через аккаунт… задаю я»). Вопросы партнёров идут через ключ API
 (``groupchat.ask``): условия всех трёх поставщиков не дают пропускать чужие запросы через личную подписку —
 https://code.claude.com/docs/en/legal-and-compliance («route requests through … plan credentials on behalf of their
 users»), https://antigravity.google/terms §6 («sharing, pooling»), https://learn.chatgpt.com/docs/auth («untrusted or
@@ -28,11 +29,13 @@ import shutil
 import subprocess
 import tarfile
 import time
+import uuid
 from pathlib import Path
 
 from gas_pult import groupchat, harness, space_sessions, tenants
 
 TITLES = {"claude": "Claude", "codex": "ChatGPT", "agy": "Gemini"}
+SUBS = {"claude": "claude", "codex": "codex", "agy": "antigravity"}       # имя подписки в тестовом профиле (lab.py)
 NAMES = {"claude": "claude|клод", "codex": r"codex|кодекс|(?:chat|чат)?\s?gpt|гпт", "agy": "gemini|джемини|гемини|agy"}
 PREFIX = {k: re.compile(rf"^(?:{v})\s*[:,—-]\s*", re.I) for k, v in NAMES.items()}
 TIMEOUT = 280
@@ -124,8 +127,7 @@ def agy(text: str, root: Path, data: Path) -> str:
     b, src = harness.HARNESSES["antigravity"].binary(), Path.home() / AGY_TOKEN
     if not b or not shutil.which("bwrap") or not src.is_file():
         raise RuntimeError("Antigravity не готов: нет программы, входа или bwrap")
-    home = data / "group-agents" / "agy"
-    shutil.rmtree(home, ignore_errors=True)
+    home = data / "group-agents" / f"agy-{uuid.uuid4().hex[:8]}"      # свой у каждого вопроса: групп может быть две
     (home / AGY_TOKEN).parent.mkdir(parents=True, mode=0o700)
     home.chmod(0o700)
     try:
@@ -156,7 +158,9 @@ def knowledge(slug: str, data: Path, sh=None, git=None) -> Path:
     """Копия папки знаний пространства для программ владельца: описания ``*.md`` — каждый раз, репозитории — по их
     адресам, не чаще раза в час. Владелец пополняет только папку пространства."""
     sh = sh or space_sessions.sh
-    git = git or (lambda *a: subprocess.run(["git", *a], capture_output=True, timeout=60, check=False))
+    # без входа владельца: адрес закрытого репозитория в папке пространства его кода сюда не принесёт
+    git = git or (lambda *a: subprocess.run(["git", "-c", "credential.helper=", *a], capture_output=True, timeout=60,
+                                            check=False, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"}))
     src = tenants.paths(slug)["home"] / "projects" / groupchat.FOLDER
     dst = data / "group-knowledge" / slug
     dst.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -167,13 +171,18 @@ def knowledge(slug: str, data: Path, sh=None, git=None) -> Path:
             old.unlink()
         t.extractall(dst, members=items, filter="data")
     urls = sh(slug, f"cd {shlex.quote(str(src))} && for d in */.git; do git -C $d/.. remote get-url origin; done; true")
+    keep = set()
     for url in urls.split():
         if not (m := re.fullmatch(r"https://github\.com/[\w.-]+/([\w-][\w.-]*?)(?:\.git)?", url)):
             continue
         repo = dst / m[1]
+        keep.add(repo.name)
         head = repo / ".git" / "FETCH_HEAD"
         if not repo.is_dir():
             git("clone", "-q", "--depth", "1", url, str(repo))
         elif not head.exists() or time.time() - head.stat().st_mtime > 3600:
             git("-C", str(repo), "pull", "-q", "--ff-only")
+    for old in dst.iterdir():                                   # репозиторий убрали из пространства — убираем и копию
+        if old.is_dir() and old.name not in keep:
+            shutil.rmtree(old, ignore_errors=True)
     return dst
