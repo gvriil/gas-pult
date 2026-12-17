@@ -888,6 +888,7 @@ class SessionsPart:
                                    by=str(person) if person is not None else "", sid=sid)
         if person is None:
             self.mark_by(wid, uid)
+        self.focus_adopt_new(path, wid, sid)
         return {"id": wid, "sid": sid, "idle": True}
 
     def window_person(self, w: dict):
