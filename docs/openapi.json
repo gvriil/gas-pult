@@ -13914,7 +13914,13 @@
        "schema": {
         "type": "object",
         "properties": {
-         "id": {}
+         "id": {},
+         "act": {},
+         "files": {},
+         "force": {},
+         "who": {},
+         "text": {},
+         "proof": {}
         }
        }
       }
@@ -15852,7 +15858,13 @@
        "schema": {
         "type": "object",
         "properties": {
-         "id": {}
+         "id": {},
+         "act": {},
+         "files": {},
+         "force": {},
+         "who": {},
+         "text": {},
+         "proof": {}
         }
        }
       }

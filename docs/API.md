@@ -168,7 +168,7 @@
 | `/api/tasks/add` | POST | владелец | — | Добавить задачу руками | — | — |
 | `/api/tasks/remove` | POST | владелец | — | Удалить задачу | `id` | `ok` |
 | `/api/tasks/run` | POST | владелец | `CONFIRM` | «Выполнить» команду задачи | `confirmed`, `id` | — |
-| `/api/tasks/update` | POST | владелец | — | Статус, «что дальше» и поля задачи | `id` | — |
+| `/api/tasks/update` | POST | владелец | — | Статус, «что дальше» и поля задачи | `id`, `act`, `files`, `force`, `who`, `text`, `proof` | — |
 
 ## Модели, ключи, расход
 
@@ -456,7 +456,7 @@
 | `/api/v1/sessions` | GET | по токену | `V1`, `v1:sessions` | По токену: `/api/sessions` — Список сессий (окна tmux) для главной: статус, расход, лимиты (владельцу), задачи (белый список `access.V1_*`, docs/API-V1.md) | — | `sessions`, `host`, `build`, `now`, `cost`, `fallback`, `focus`, `space`, `limits`, `tasks` |
 | `/api/v1/tasks` | GET | по токену | `V1`, `v1:tasks` | По токену: `/api/tasks` — Задачи владельца (#203); не менялись — 304 без тела (белый список `access.V1_*`, docs/API-V1.md) | — | — |
 | `/api/v1/tasks/add` | POST | по токену | `V1`, `v1:tasks` | По токену: `/api/tasks/add` — Добавить задачу руками (белый список `access.V1_*`, docs/API-V1.md) | — | — |
-| `/api/v1/tasks/update` | POST | по токену | `V1`, `v1:tasks` | По токену: `/api/tasks/update` — Статус, «что дальше» и поля задачи (белый список `access.V1_*`, docs/API-V1.md) | `id` | — |
+| `/api/v1/tasks/update` | POST | по токену | `V1`, `v1:tasks` | По токену: `/api/tasks/update` — Статус, «что дальше» и поля задачи (белый список `access.V1_*`, docs/API-V1.md) | `id`, `act`, `files`, `force`, `who`, `text`, `proof` | — |
 
 ## Прочее
 
