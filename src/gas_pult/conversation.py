@@ -772,11 +772,12 @@ def fold(rows: list[Row]) -> list[dict]:
             items.append({"role": "note" if kind == "switch" else "assistant", "text": r.text, "ts": ts, "note": kind})
             torn = True
         elif r.role == "assistant":
-            if items and items[-1]["role"] == "assistant" and not torn:
+            err = bool(r.meta.get("error"))            # ошибку модели не склеиваем с ответом: лента покажет её словами
+            if items and items[-1]["role"] == "assistant" and not torn and not err:
                 items[-1]["text"] += "\n\n" + r.text
             else:
-                items.append({"role": "assistant", "text": r.text, "ts": ts})
-            torn = False
+                items.append({"role": "assistant", "text": r.text, "ts": ts, **({"error": 1} if err else {})})
+            torn = err
         elif r.role in ("mark", "summary"):
             torn = True
     return items

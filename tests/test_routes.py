@@ -1243,7 +1243,7 @@ class _Harness:
 
     def history(self, path, n, before, home="", sid=""):
         return ([{"role": "user", "text": "привет"},
-                 {"role": "assistant", "text": "API Error: 529 Overloaded"},
+                 {"role": "assistant", "text": "API Error: 529 Overloaded", "error": 1},   # пометка из журнала (17.12)
                  {"role": "assistant", "text": f"готово {sid} {before}"}], before is None)
 
 

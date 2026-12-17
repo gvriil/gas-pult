@@ -276,3 +276,38 @@ def test_effort_auto_remembered_for_display(panel, monkeypatch):
     monkeypatch.setattr(panel, "slash", lambda w, cmd: ["Effort level set to auto"])
     panel.effort({"id": "@3"}, "auto")
     assert panel.pult.state()["window_efforts"]["@3"] == "auto" and webapp.effort_flag("auto") == ""
+
+
+def test_bot_monitor_error_of_orphan_journal_touches_no_window(two, monkeypatch):
+    """Перезапуск чата (самовосстановление 17.12): прежний журнал C ещё дописывается ошибкой, а окна с ним уже нет.
+    Ошибку нельзя приписать соседнему чату папки — иначе пульт «чинил» бы здоровый чат. Окна без метки — по-старому."""
+    from gas_pult import bot
+    p = bot.Pult.__new__(bot.Pult)
+    put(two, C, "прежней", time.time() - 50)
+    wins = [{"id": "@1", "name": "первое", "cmd": "claude", "channel": False, "path": "/p/shop", "sid": A},
+            {"id": "@2", "name": "второе", "cmd": "claude", "channel": False, "path": "/p/shop", "sid": B}]
+    seen = []
+    p.tmux = type("T", (), {"windows": lambda self: wins, "screen": lambda self, wid: [], "hint": lambda s, w: ""})()
+    p.state = lambda: {"notify": "all", "active": "@2"}
+    p.home_of = lambda w: None
+    p.after_pause = lambda: None
+    p.notify_done_check = p.offer_hints = p.cost_watch = lambda *a, **k: None
+    p.changes = type("Ch", (), {"look": lambda self, wid, lines: 0})()
+    p.fallback = type("F", (), {"pending": {}, "seen": lambda self, wid, e: seen.append((wid, e.get("n")))})()
+    p.deliver = lambda w, text: None
+    p.BURST = 5
+    calls = {"n": 0}
+
+    def tick(_):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            for sid, n in ((C, "чужая"), (A, "своя")):
+                with open(two / f"{sid}.jsonl", "a", encoding="utf-8") as fh:
+                    fh.write(json.dumps({"type": "assistant", "isApiErrorMessage": True, "apiErrorStatus": 400, "n": n,
+                                         "message": {"content": [{"type": "text", "text": "API Error: 400"}]}}) + "\n")
+            return
+        raise SystemExit
+    monkeypatch.setattr(bot.time, "sleep", tick)
+    with pytest.raises(SystemExit):
+        p.monitor()
+    assert seen == [("@1", "своя")]

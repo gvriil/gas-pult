@@ -219,15 +219,21 @@ def test_ask_api(server):
 
 
 def test_history_errors_humanized(server, monkeypatch):
+    """Ошибка Claude Code (пометка ``error`` — из журнала, не по тексту) — простыми словами; ниже уже ответ —
+    «задержался». Исходный текст ошибки — только владельцу (17.12)."""
     panel, base, _ = server
     items = [{"i": 1, "role": "user", "text": "Привет", "ts": "t"},
-             {"i": 2, "role": "assistant", "text": "API Error: 529 Overloaded", "ts": "t"},
-             {"i": 3, "role": "assistant", "text": "Готово", "ts": "t"}]
+             {"i": 2, "role": "assistant", "text": "API Error: 529 Overloaded", "ts": "t", "error": 1},
+             {"i": 3, "role": "assistant", "text": "Готово", "ts": "t"},
+             {"i": 4, "role": "assistant", "text": "API Error: 529 Overloaded", "ts": "t", "error": 1}]
     monkeypatch.setattr(webapp.transcripts, "history", lambda *a, **k: ([dict(x) for x in items], False))
     monkeypatch.setattr(webapp.transcripts, "revision", lambda *a, **k: "r1")
-    st, d = call(base, "/api/history?w=@1", token=panel.auth.issue(2))
-    assert st == 200 and d["items"][1]["human"]["key"] == "overloaded" and "human" not in d["items"][2]
-    assert d["items"][1]["text"] == items[1]["text"]                            # исходный текст — как был
+    st, d = call(base, "/api/history?w=@1", token=panel.auth.issue(2))           # участник
+    got = d["items"]
+    assert st == 200 and got[1]["human"]["key"] == "healed" and "human" not in got[2]
+    assert got[3]["human"]["key"] == "overloaded" and got[1]["text"] == got[3]["text"] == ""
+    st, d = call(base, "/api/history?w=@1", token=panel.auth.issue(1))           # владелец — и исходный текст
+    assert st == 200 and d["items"][3]["text"] == items[3]["text"] and d["items"][3]["human"]["key"] == "overloaded"
 
 
 # ---------- язык ответов агента: настройка Claude Code language в новом пространстве ----------

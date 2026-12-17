@@ -3899,10 +3899,11 @@
     {
      "role": "assistant",
      "text": "API Error: 529 Overloaded",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
-      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -3982,10 +3983,11 @@
     {
      "role": "assistant",
      "text": "API Error: 529 Overloaded",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
-      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4101,10 +4103,11 @@
     {
      "role": "assistant",
      "text": "API Error: 529 Overloaded",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
-      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4184,10 +4187,11 @@
     {
      "role": "assistant",
      "text": "API Error: 529 Overloaded",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
-      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4254,10 +4258,11 @@
     {
      "role": "assistant",
      "text": "API Error: 529 Overloaded",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
-      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4345,11 +4350,12 @@
     },
     {
      "role": "assistant",
-     "text": "API Error: 529 Overloaded",
+     "text": "",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
-      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4428,11 +4434,12 @@
     },
     {
      "role": "assistant",
-     "text": "API Error: 529 Overloaded",
+     "text": "",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
-      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4511,11 +4518,12 @@
     },
     {
      "role": "assistant",
-     "text": "API Error: 529 Overloaded",
+     "text": "",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
-      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4586,10 +4594,11 @@
     {
      "role": "assistant",
      "text": "API Error: 529 Overloaded",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
-      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4678,11 +4687,12 @@
     },
     {
      "role": "assistant",
-     "text": "API Error: 529 Overloaded",
+     "text": "",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
-      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4754,11 +4764,12 @@
     },
     {
      "role": "assistant",
-     "text": "API Error: 529 Overloaded",
+     "text": "",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
-      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4830,11 +4841,12 @@
     },
     {
      "role": "assistant",
-     "text": "API Error: 529 Overloaded",
+     "text": "",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
-      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {

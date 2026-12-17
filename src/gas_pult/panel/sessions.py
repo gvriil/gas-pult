@@ -281,10 +281,10 @@ class SessionsPart:
         """Одно решение «та же сессия поставщика или новая с контекстом чата» (continuation.py)."""
         return Continuation(self.cfg.data, self.talks)
 
-    def go_on(self, w: dict, home, profile: str, model: str = "") -> GoOn:
+    def go_on(self, w: dict, home, profile: str, model: str = "", fresh: bool = False) -> GoOn:
         """Как продолжить чат окна у поставщика ``profile``: id сессии, хвост команды и два шага вокруг запуска."""
         return GoOn(self.carry, w, home, profile, model, self.pult.state(), chats=self.project_data,
-                    moved=self.chat_moved, gateway=self._handoff_gateway)
+                    moved=self.chat_moved, gateway=self._handoff_gateway, fresh=fresh)
 
     def plain_context(self, w: dict, home, src_title: str, rep: dict, google_ok: bool, file: Path) -> Path | None:
         """Запасной путь для окна без своей истории (старое окно без метки разговора): последние сообщения журнала —

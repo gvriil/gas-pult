@@ -52,6 +52,19 @@ def is_service(text: str) -> bool:
     return bool(SERVICE.match(str(text or "")))
 
 
+# Записка пульта агенту (``<pult-note>…``): модель её читает, а лента — нет (тег через дефис — ``is_service``).
+# Так пульт сам продолжает чат после сбоя, и человек видит только ответ.
+NOTE = "pult-note"
+
+
+def note(text: str) -> str:
+    return f"<{NOTE}>{text}</{NOTE}>"
+
+
+def is_note(text: str) -> bool:
+    return str(text or "").lstrip().startswith(f"<{NOTE}>")
+
+
 def is_real_prompt(entry: dict) -> bool:
     """Настоящий запрос пользователя, а не tool_result, ! команда, служебная вставка или сводка после /compact."""
     c = entry.get("message", {}).get("content")
@@ -358,8 +371,8 @@ class Turns:
     def feed(self, e: dict) -> str | None:
         if e.get("isSidechain"):            # субагенты — не ответ пользователю
             return None
-        if e.get("type") == "user" and is_real_prompt(e):
-            self.buf = []
+        if e.get("type") == "user" and (is_real_prompt(e) or is_note(text_of((e.get("message") or {}).get("content")))):
+            self.buf = []                   # записка пульта после сбоя — тоже новый ход: ошибку с ответом не шлём
         elif e.get("type") == "assistant":
             msg = e.get("message") or {}
             if t := text_of(msg.get("content")).strip():
@@ -513,11 +526,12 @@ class _Feed:
                 text_of((e.get("message") or {}).get("content")).strip())):
             self.cut = True                          # ответ на уведомление агента — не продолжение прежнего ответа
         elif e.get("type") == "assistant" and (t := text_of((e.get("message") or {}).get("content")).strip()):
-            if self.items and self.items[-1]["role"] == "assistant" and not self.cut:
+            err = bool(e.get("isApiErrorMessage"))     # ошибка Claude Code — отдельной репликой с пометкой
+            if self.items and self.items[-1]["role"] == "assistant" and not self.cut and not err:
                 self.items[-1]["text"] += "\n\n" + t
             else:
-                self.items.append({"role": "assistant", "text": t, "ts": ts})
-            self.cut = False
+                self.items.append({"role": "assistant", "text": t, "ts": ts, **({"error": 1} if err else {})})
+            self.cut = err
 
     BLOCK = 4 << 20       # читаем кусками: журнал в 170 МБ целиком занимал ~360 МБ памяти на разбор (штаб 23.11, OOM)
 

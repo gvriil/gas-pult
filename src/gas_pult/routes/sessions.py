@@ -173,9 +173,8 @@ def history(self, q: dict):
     if before is None and q.get("rev") and q["rev"] == rev:
         return {"same": True, "rev": rev, "team": team}   # журнал не менялся — переписку не пересчитываем
     items, more = panel.chat_history(w, 30, before)   # весь чат: и то, что было до смены модели или аккаунта
-    for it in items:                           # ошибка Claude Code — ещё и простыми словами (простой режим)
-        if it.get("role") == "assistant" and (h := humanize.error(it.get("text") or "", strict=True)):
-            it["human"] = h
+    owner = self.focused is None and not self.space() and self.who()[1] == "owner"
+    humanize.mark_errors(items, raw=owner)     # ошибка — простыми словами; исходный текст — только владельцу
     self.product_seen(items)
     return {"items": items, "more": more, "rev": rev, **({"team": team} if before is None else {})}
 
