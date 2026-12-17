@@ -730,10 +730,20 @@ def available() -> list[dict]:
     return out
 
 
+UNKNOWN = Harness()           # агент, которого этот пульт не знает: окно видно, ленты нет, чужой журнал не берём
+UNKNOWN.title = "Агент"
+
+
 def of(w: dict | None) -> Harness:
-    """Адаптер окна по полю ``harness``; окна без поля (старые ответы, тесты) — Claude Code, как раньше. Программа
-    вышла (``stopped``) — процесса нет, и чей это чат, говорит метка окна: иначе чат остановленного Codex искали у
-    Claude Code, и следующая модель получала пустую историю (прогон «OpenAI исчез», 17.12)."""
+    """Адаптер окна. Кто работает — говорит процесс (``harness``); процесса не видно — метка окна (``mark``): агент ещё
+    запускается, обновляет себя или вышел, но чат по-прежнему его. Раньше метке верили только у остановленного окна, а
+    остальные считали окном Claude Code: у нового чата Codex номера разговора ещё нет, и пульт брал самый свежий журнал
+    Claude этой папки — чужой чат (прогон «OpenAI исчез» и проверка 17.12). Метка — подсказка, чью ленту читать; клавиши
+    по ней не нажимаем: для этого у окна должен быть процесс (``is_agent``).
+
+    Метки поставщиков (``openrouter``, ``zai``…) и окна без полей (старые ответы, тесты) — Claude Code. Имя агента не
+    из списка — ``UNKNOWN``, а не Claude Code."""
     w = w or {}
-    name = w.get("harness") or (w.get("mark") if w.get("stopped") else "")
-    return HARNESSES.get(name or DEFAULT) or HARNESSES[DEFAULT]
+    if name := w.get("harness"):
+        return HARNESSES.get(name, UNKNOWN)
+    return HARNESSES.get(str(w.get("mark") or "")) or HARNESSES[DEFAULT]

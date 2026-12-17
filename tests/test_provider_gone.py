@@ -111,7 +111,7 @@ def test_next_model_gets_the_talk_of_a_stopped_agent(tmp_path, monkeypatch):
         ("user", "Код склада К-6693"), ("assistant", "принято"))])
     w = {"id": "@1", "sid": sid, "mark": "codex", "harness": "", "stopped": True, "path": "/p"}
     assert harness.of(w).name == "codex" and harness.of({**w, "mark": "claude"}).name == "claude"
-    assert harness.of({**w, "stopped": False}).name == "claude"                    # метка без остановки — как раньше
+    assert harness.of({**w, "stopped": False}).name == "codex"     # и без остановки: процесса не видно, чат его (17.12)
     text, conv, ids, report = go.gather({}, w, None, profile="claude", state={})
     assert "К-6693" in text and (conv, ids) == (sid, [i]) and report["messages"] == 2
 

@@ -18,7 +18,7 @@ def test_detect_claude_and_unknown():
 def test_of_defaults_to_claude():
     assert harness.of(None).name == "claude" and harness.of({}).name == "claude"
     assert harness.of({"harness": "claude"}) is harness.HARNESSES["claude"]
-    assert harness.of({"harness": "нет-такого"}).name == "claude"
+    assert harness.of({"harness": "нет-такого"}) is harness.UNKNOWN      # не Claude Code: чужой журнал не берём (17.12)
 
 
 def test_claude_adapter_same_as_transcripts(tmp_path):
