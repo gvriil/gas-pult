@@ -59,7 +59,7 @@ def test_owner_makes_a_profile_and_gets_a_link(place, browser, monkeypatch, look
     sheet.get_by_text("Профилей пока нет").wait_for()
     shot(pg, "lab-empty", look)
     sheet.get_by_text("Режим владельца").click()
-    pg.get_by_text("включён: профили работают на ваших подписках").wait_for()
+    pg.get_by_text("включён: профили и ваши чаты — сначала на ваших подписках").wait_for()
     pg.get_by_text("Новый профиль").click()
     pg.fill("#labName", "Мария")
     pg.fill("#labRole", "руководитель отдела")
@@ -157,4 +157,22 @@ def test_demo_shows_the_screen(place, browser):                                 
     row = pg.locator(".sheet button", has_text="Другие модели")
     row.click()
     pg.locator(".sheet button", has_text="Другие модели").locator("[aria-checked=true]").wait_for()
+    assert not pg.errs, pg.errs
+
+
+@pytest.mark.parametrize("look", LOOKS)
+def test_reserve_card_says_subscriptions_come_first(place, browser, look):           # noqa: F811
+    place.panel.pult.set_state(fallback_chain=["openrouter", "zai"])
+    pg = page(browser, place.url, look, (webauth.COOKIE, place.owner))
+    pg.wait_for_timeout(800)                                                      # пульт открыл свой первый экран
+    pg.evaluate("goHome('integrations')")
+    pg.locator("#fbBox .fb-row").first.wait_for()
+    note = pg.get_by_text("В ваших чатах сначала — подписки: Codex, Claude.")
+    assert note.count() == 1
+    note.scroll_into_view_if_needed()
+    shot(pg, "reserve", look)
+    fits(pg)
+    place.panel.lab.switch(False, 1)
+    pg.evaluate("loadFallback()")
+    pg.wait_for_function("!document.querySelector('#fbBox').innerText.includes('сначала — подписки')")
     assert not pg.errs, pg.errs

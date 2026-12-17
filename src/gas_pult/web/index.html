@@ -5937,6 +5937,7 @@ function renderFallback() {
   const voice = (k) => fb.voice[k].map(esc).join(" → ");
   $("fbBox").innerHTML = `<div class="section">Запасные</div>
     <p class="note">Поставщик не ответил (ключ, лимит, сбой, нет связи) — сессия сама продолжит разговор у первого подходящего по списку, и вы получите одну строку в Telegram.${fb.countries?.length ? ` Страны проверки — ${esc(fb.countries.join(", "))} (ваша и сервера): поставщики не для этих стран не выбираются.` : fb.region ? ` Страна сервера — ${esc(fb.region)}: поставщики не для этой страны не выбираются.` : ""}</p>
+    ${fb.subs?.length && fb.chain.length ? `<p class="note">В ваших чатах сначала — подписки: ${esc(fb.subs.join(", "))}. Список ниже — после них.</p>` : ""}
     <div class="panel">
       ${fb.chain.length ? fb.chain.map((id, i) => `<div class="fb-row"><span class="fb-n">${i + 1}</span>
         <div class="ctext"><div class="name">${esc(title(id))}</div>${opt[id]?.why ? `<div class="meta fb-why">${esc(opt[id].why)} — пропускается</div>` : ""}</div>

@@ -802,10 +802,11 @@ class SessionsPart:
             lambda: self._open_in(path, profile, person, uid, resume, model, name, mcp_off, effort, guest=guest),
             label, uid)
 
-    def _default_profile(self, uid=None) -> str:
-        """Поставщик по умолчанию для пустого профиля («Авто») по цепочке ``fallback_chain`` владельца."""
+    def _default_profile(self, uid=None, own: bool = False) -> str:
+        """Поставщик по умолчанию для пустого профиля («Авто») по цепочке ``fallback_chain`` владельца; ``own`` — чат
+        самого владельца (``lab.Lab.mine``: сначала подписки)."""
         cs = self.countries(uid) if uid is not None else self.cfg.region
-        return fallback.default_profile(self.pult.state(), cs)
+        return fallback.default_profile(self.lab.mine(self.pult.state(), own), cs)
 
     def _handoff_gateway(self, path: str, sid: str, home, profile: str, focus_rids=()) -> str:
         """Передача журнала на шлюз не Anthropic без 422 и без дублей: копия создаётся только если в журнале есть
@@ -858,7 +859,8 @@ class SessionsPart:
         chosen, asked = profile == "claude", bool(profile)      # сам выбрал подписку — запомним у разговора
         if not profile:
             kept = resume and fallback.pinned(self.pult.state(), resume)
-            profile = "claude" if kept else self._default_profile(uid)
+            profile = "claude" if kept else self._default_profile(uid, person is None and not guest
+                                                                  and self.is_owner(uid))
         home = self.pult.claude_dir(person) if person is not None else None
         st = self.pult.state()
         models.check_model(profile, model)
@@ -1044,8 +1046,10 @@ class SessionsPart:
         # поставщик: кого человек выбрал в этом чате → проект (решение 14.12) → метка окна
         proj_profile = mine or self._project_profile(w["path"])
         profile = proj_profile or (w["mark"] if w["mark"] in models.BY_ID else "claude")
-        if not proj_profile and profile == "claude" and fallback.moves_claude(st, w.get("sid")):
-            profile = self._default_profile(uid) or profile
+        if not proj_profile and profile == "claude":
+            his = self.lab.own(w, self.cfg.owners, self.focus)               # чат владельца — сначала подписки
+            if fallback.moves_claude(self.lab.mine(st, his), w.get("sid")):
+                profile = self._default_profile(uid, his) or profile
         if uid is not None:
             self.check(profile, uid)
         if gone := self.no_claude():

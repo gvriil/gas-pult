@@ -31,6 +31,7 @@ from pathlib import Path
 
 from gas_pult import (
     chatmcp,
+    config,
     context,
     conversation,
     doctext,
@@ -38,6 +39,7 @@ from gas_pult import (
     focus,
     google_guard,
     harness,
+    lab,
     models,
     people,
     projects,
@@ -378,6 +380,13 @@ def script_command(data: Path, claude: str, w: dict, text: str = "") -> tuple[st
     data, sid, path = Path(data), transcripts.valid_sid(w.get("sid")), w["path"]
     st, lst = store.load(data / "state.json"), projects.Store(data / projects.FILE, str(Path.home()))
     d, home = lst.read(), people.home_of(w, data)
+    try:
+        cfg = config.load()
+        rules, owners = lab.Lab(data, cfg.owner_lab_mode), cfg.owners
+    except config.ConfigError:
+        rules, owners = lab.Lab(data), ()
+    links = focus.Focus(data / "focus.json")
+    st = rules.mine(st, not home and rules.own(w, owners, links))                  # чат владельца: сначала подписки
     own = str((d["projects"].get(lst.of_path(d, path) or "") or {}).get("profile") or "")
     profile, model, effort = Continuation(data).leader(d, sid, st, mark=str(w.get("profile") or ""), project=own,
                                                        last=transcripts.last_model(path, home=home, sid=sid))

@@ -19,7 +19,7 @@ function main() {
   helpSheet("settings.lab");
   if (!D.allowed) return sheet("Тестовые профили", [{ info: true, icon: "lock", label: "Режим закрыт в настройках сервера", sub: "в config.toml: owner_lab_mode = false" }]);
   sheet("Тестовые профили", [
-    { label: "Режим владельца", icon: "bolt", toggle: D.on, sub: D.on ? "включён: профили работают на ваших подписках" : "выключен: профили могут только читать свою переписку",
+    { label: "Режим владельца", icon: "bolt", toggle: D.on, sub: D.on ? "включён: профили и ваши чаты — сначала на ваших подписках" : "выключен: профили могут только читать свою переписку",
       run: async () => { try { D = await api("/api/lab", { on: !D.on }); toast(D.on ? "Режим включён" : "Режим выключен — профили только читают переписку"); } catch (e) { toast(e.message, 5000); } main(); } },
     { head: D.profiles.length ? "Профили" : "Профилей пока нет" },
     ...D.profiles.map((p) => ({ label: p.name, icon: p.live ? "place" : "lock", sub: [p.role, p.live ? opened(p) : "выключен"].filter(Boolean).join(" · "), run: () => card(p) })),

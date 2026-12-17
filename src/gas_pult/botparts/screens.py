@@ -277,7 +277,7 @@ class ScreensPart:
                 if w := self.folder_window(str(folder)):   # окно папки есть, Claude в нём остановлен — в нём же
                     by = modules.mark_of(folder).get("by")
                     cs = self.countries(by if by is not None else self.cfg.owners[0])
-                    st = self.state()
+                    st = self.lab.mine(self.state(), self.lab.own({**w, "by": by or ""}, self.cfg.owners, self.focus))
                     mark = w.get("mark") if w.get("mark") in models.BY_ID else "claude"
                     if (mark == "claude" and st.get("fallback_chain") is not None
                             and "claude" not in fallback.chain_of(st)):
@@ -297,7 +297,7 @@ class ScreensPart:
                     continue
                 by = modules.mark_of(folder).get("by")
                 cs = self.countries(by if by is not None else self.cfg.owners[0])
-                st = self.state()
+                st = self.lab.mine(self.state(), self.lab.own({"by": by or ""}, self.cfg.owners))
                 prof = fallback.default_profile(st, cs) or "claude"
                 if not models.allowed(prof, cs):
                     self.broadcast(f"🗓 {name}: {item['at']} — {country.DENY}", kind="brief")

@@ -33,6 +33,7 @@ from datetime import datetime
 from gas_pult import datapolicy, models, people, providers, repos, transcripts
 
 DEFAULT_CHAIN = ["claude"]
+SUBSCRIPTIONS = ("codex", "antigravity", "claude")           # подписки владельца — в этом порядке их берёт «Авто»
 # После переключения разговор продолжается сам (GAS-79, 08.12): раньше окно вставало на ошибке и ждало человека.
 # Текст нейтральный — модель сверяется с историей и не повторяет сделанное (защита от дубля). Передаётся аргументом
 # запуска, как у claude-sleep (``claude --resume <id> "<текст>"``): без гонки с готовностью экрана.
@@ -163,6 +164,14 @@ class Chain(list):
 def chain_of(state: dict) -> Chain:
     raw = state.get("fallback_chain")
     return Chain(DEFAULT_CHAIN if raw is None else raw)
+
+
+def subs_first(state: dict) -> dict:
+    """Те же настройки для чата владельца (чей это чат, решает ``lab.Lab.mine``): впереди списка запасных — подписки,
+    модели по ключу — после них; пометка ``subs_first`` — для ``executors.auto``."""
+    raw = state.get("fallback_chain")
+    return {**state, "subs_first": True, **({} if raw is None else {
+        "fallback_chain": [*SUBSCRIPTIONS, *(x for x in raw if x not in SUBSCRIPTIONS)]})}
 
 
 def default_profile(state: dict, countries=None, keys: dict | None = None) -> str:
@@ -314,7 +323,8 @@ class Switcher:
         self.go_on = go_on                      # (окно, папка Claude, поставщик) → continuation.GoOn; None — --resume
         self.switching = switching              # замок чата (``Pult.switching``): человек мог сменить модель сам
         self.may = may or (lambda w, to: True)  # чат тестового профиля: на неоткрытую ему модель не переводим (lab.py)
-        self.cross = cross or (lambda w, failed, tried: "")      # и «Авто»: продолжает другая его подписка — её имя
+        # чат профиля с «Авто» или самого владельца (lab.py): сначала другая подписка — её имя; пусто — по списку
+        self.cross = cross or (lambda w, failed, tried: "")
         self.pending: dict[str, dict] = {}      # окно → последняя ошибка, ждём, пока сессия остановится
         self.windows: dict[str, dict] = {}      # окно → {"t": когда действовали, "tried": {профиль: когда упал}}
 
@@ -369,9 +379,9 @@ class Switcher:
         st, keys = self.state(), self.keys()
         chain = chain_of(st)
         head = f"Поставщик {name(failed)} не отвечает ({why(kind, code)})"
-        nxt = next_ok(chain, failed, lambda p: not reason(p, region, keys, st) and self.may(w, p), mem["tried"])
-        if not nxt and (to := self.cross(w, failed, set(mem["tried"]))):
+        if to := self.cross(w, failed, set(mem["tried"])):
             return self.tell(w, f"{head} — чат «{w['name']}» продолжает {to}", failed, to, kind, code)
+        nxt = next_ok(chain, failed, lambda p: not reason(p, region, keys, st) and self.may(w, p), mem["tried"])
         if not nxt:
             skipped = [f"{name(p)} — {r}" for p in chain.after(failed) if p not in mem["tried"]
                        and (r := reason(p, region, keys, st))]

@@ -557,6 +557,11 @@ class Focus:
                    and (k in marks or (bool(wid) and v.get("w") == wid and not v.get("proj")))
                    for k, v in self._load().items())
 
+    def given(self, w: dict) -> bool:
+        """Окно или его разговор открыт кому-то действующей ссылкой: чат уже не только владельца."""
+        sid, now = str(w.get("sid") or ""), time.time()
+        return self.shares(w) or any(sid in self.chats(v) and self.live(v, now) for v in self._load().values() if sid)
+
     def set_agents(self, rid: str, agents: list[str] | set[str]) -> list[str]:
         """Разрешить (или убрать) дополнительных агентов для конкретной живой фокус-ссылки."""
         vals = sorted({str(x).strip() for x in agents or [] if str(x).strip()})

@@ -156,7 +156,7 @@ class ClosedPart:
             if uid is not None:
                 self.check(c.harness, uid)
             return {**self.open_in(folder, c.harness, person, uid, resume=c.sid, guest=guest), "project": p["id"]}
-        profile, model, effort = self.who_goes_on(p, c, uid)
+        profile, model, effort = self.who_goes_on(p, c, uid, person is None and not guest and self.is_owner(uid))
         if lab and gate.why(profile or "claude", rec=guest):
             return {**self._open_idle(folder, os.path.basename(folder), profile or "claude", None, uid, c.sid),
                     "project": p["id"]}
@@ -171,10 +171,10 @@ class ClosedPart:
         return {**self.open_in(folder, profile, person, uid, resume=sid, model=model, effort=effort, guest=guest),
                 "project": p["id"]}
 
-    def who_goes_on(self, p: dict, c: Chat, uid=None) -> tuple[str, str, str]:
+    def who_goes_on(self, p: dict, c: Chat, uid=None, mine: bool = False) -> tuple[str, str, str]:
         """Кто продолжит завершённый чат: тот, кто его вёл, с той же моделью. Его больше нельзя (убрали ключ, другая
-        страна) — как у нового чата проекта. О смене скажет строка ленты."""
-        st, own = self.pult.state(), p.get("profile") or ""
+        страна) — как у нового чата проекта. О смене скажет строка ленты. ``mine`` — чат самого владельца."""
+        st, own = self.lab.mine(self.pult.state(), mine), p.get("profile") or ""
         last = next((m for f in reversed(c.files) if (m := transcripts.last_model("", home=c.home, sid=f.stem))), "")
         profile, model, effort = self.carry.leader(self.project_data(), c.sid, st, project=own,
                                                    last=c.said.get("model") or last)
