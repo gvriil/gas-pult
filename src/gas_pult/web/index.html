@@ -3771,6 +3771,7 @@ async function refresh() {
     const s = cur();
     // фокус: сессию перезапустили (модель, поставщик) — окно новое, сервер отдаёт его; завершённая — 410 (focusEnd)
     if (FOCUS) focusExp();                              // срок входа — раз в опрос (минуты меняются)
+    const to = !s && OB?.follow(); if (to) return to === "wait" || openSession(to, tab);   // модель сменили на другом устройстве
     if (!s) { if (FOCUS_PROJ()) return current ? focusGone() : focusEmpty(); if (FOCUS) return sessions.length ? openSession(sessions[0].id) : focusEnd("Чат завершён."); toast("Чат завершён"); return back(); }
     paintSession(s); loadHint(s);
     if (lastStatus === "busy" && s.status !== "busy") { haptic("notificationOccurred", "success"); loadContent(); }   // вкладку не дёргаем
@@ -4283,7 +4284,7 @@ function wakeChat(id) {
   const go = (async () => {
     try { await api("/api/revive", { w: id }); }
     catch (err) { await refresh(); if (asleep(id)) { WAKE_ERR.set(id, err.message); return false; } }   // уже проснулся — не провал
-    const ready = () => ["idle", "dialog"].includes(sessions.find((x) => x.id === id)?.status);
+    const ready = () => ["idle", "dialog", undefined].includes(sessions.find((x) => x.id === id)?.status);   // окна нет — чат в новом
     for (const ms of [0, 1500, 2500, 4000, 6000, 8000]) {   // Claude поднимается несколько секунд — ждём готовности
       if (ms) { await new Promise((r) => setTimeout(r, ms)); await refresh(); }
       if (ready()) break;
@@ -5399,12 +5400,9 @@ async function deliver(p, restore) {
       if (!e.net) {
         if (!p._revived && /окна уже нет|не найдено|закрыт|остановлен/i.test(e.message || "")) {
           p._revived = true;
-          const no = (x) => x?.chat || x?.sid, was = no(sessions.find((x) => x.id === p.w));
-          await refresh();
-          const moved = was && !sessions.some((x) => x.id === p.w) && sessions.find((x) => no(x) === was);
-          if (moved) { if (current === p.w) current = moved.id; p.w = moved.id; }
-          if (!asleep(p.w) && /остановлен/i.test(e.message || "")) { await api("/api/revive", { w: p.w }).catch(() => {}); await refresh(); }
-          if (asleep(p.w) || moved || /остановлен/i.test(e.message || "")) return deliver(p, restore);
+          const moved = await OB?.moved(p), off = /остановлен/i.test(e.message || "");
+          if (off && !moved && !asleep(p.w)) { await api("/api/revive", { w: p.w }).catch(() => {}); await refresh(); }
+          if (moved || off || asleep(p.w)) return deliver(p, restore);
         }
         p.state = "fail"; p.err = e.message; restore?.(); haptic("notificationOccurred", "error"); return renderChat(true);
       }
@@ -7562,7 +7560,8 @@ async function sLoad(first) {
   sessions = (d.sessions || []).map(named);
   SIM.list = sessions.filter((x) => x.status !== "stopped");
   if (!SIM.list.some((x) => x.id === SIM.w)) {
-    const want = (DEMO && (params.get("open") || "@2")) || store("s:last");
+    const to = OB?.follow(1); if (to === "wait") return;
+    const want = to || (DEMO && (params.get("open") || "@2")) || store("s:last");
     const pick = SIM.list.find((x) => x.id === want) || SIM.list.find((x) => x.active) || SIM.list.find((x) => x.status === "dialog") || SIM.list[0];
     SIM.w = pick?.id || null; SIM.hist = []; SIM.rev = ""; SIM.ask = null; SIM.act = null; first = true;
   }

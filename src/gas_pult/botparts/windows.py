@@ -197,6 +197,40 @@ class WindowsPart:
             fcntl.flock(f, fcntl.LOCK_EX)
             yield
 
+    CHAT_WAIT = 45.0                                # с: смена модели укладывается в 5–15 с
+
+    @contextmanager
+    def switching(self, w: dict, wait: float | None = None):
+        """Чат меняет модель, агента или открывается после закрытия — кто-то один: панель, второй телефон, бот,
+        запасной поставщик. Без замка два выбора сразу открывали два окна одного чата, и разговор раздваивался (опыт на
+        стенде 17.12). Второй ждёт (до ``wait`` с) и получает окно, где чат теперь: побеждает последний выбор человека.
+        Отдаёт нынешнее окно чата или None — чат ни в каком окне не открыт."""
+        if w.get("space"):
+            yield w
+            return
+        key = self.chat_key(w)
+        self.locks.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with open(self.locks / ("chat-" + re.sub(r"[^\w@-]", "_", key) + ".lock"), "a") as f:
+            end = time.monotonic() + (self.CHAT_WAIT if wait is None else wait)
+            while True:
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= end:
+                        raise ValueError("этот чат уже переключают — подождите минуту и попробуйте ещё раз") from None
+                    time.sleep(0.2)
+            self.tmux.forget()                              # окна мог поменять другой процесс
+            cur = self.tmux.window(w["id"]) if w.get("id") else None
+            yield cur or next((x for x in self.tmux.windows() if not x.get("space") and self.chat_key(x) == key), None)
+
+    def chat_key(self, w: dict) -> str:
+        """Номер чата окна — один при любой модели (``projects.chat_id_of``); разговора ещё нет — id окна. ``prev`` —
+        у нового агента своей сессии пока нет, чат — прежний."""
+        sid = str(w.get("prev") or w.get("sid") or "")
+        d = projects.Store(self.cfg.data / projects.FILE, self.home).read() if sid else {}
+        return projects.chat_id_of(d, sid) or str(w.get("id") or "")
+
     source = threading.local()  # откуда текст (``via``): panel, focus, scheduler… — для журнала доставок
 
     @contextmanager

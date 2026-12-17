@@ -236,8 +236,10 @@ def test_bot_wiring_one_line_to_owners_and_log_for_panel(monkeypatch, tmp_path):
     sent, spawned = [], []
     monkeypatch.setattr(p, "send", lambda chat, text, **kw: sent.append((chat, text)) or {})
     monkeypatch.setattr(p.tmux, "respawn", lambda wid, path, cmd, mark="claude": spawned.append((cmd, mark)))
+    w = {"id": "@1", "name": "x", "path": "/p/x", "profile": "zai"}
+    monkeypatch.setattr(p.tmux, "windows", lambda: [w])
     p.fallback.seen("@1", entry("API Error: 529 overloaded_error", 529))
-    p.fallback.step({"id": "@1", "name": "x", "path": "/p/x", "profile": "zai"}, idle=True)
+    p.fallback.step(w, idle=True)
     assert spawned == [("claude --continue " + cont("Claude"), "claude")]
     assert [c for c, _ in sent] == [1, 2] and sent[0][1].endswith("сессия «x» переключена на Claude")
     assert fallback.recent(p.state())[0]["w"] == "@1"

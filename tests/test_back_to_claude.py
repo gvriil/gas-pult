@@ -1,8 +1,10 @@
 """Возврат на подписку Claude после другого поставщика (12.12): чужая модель из разговора, выбор человека после сна,
 вопрос Claude Code про другой аккаунт. Ни сети, ни tmux, ни настоящего claude."""
 
+import contextlib
 import json
 import uuid
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -119,6 +121,9 @@ def carrying(panel, root, moved=None):
     if not hasattr(panel, "project_data"):
         panel.project_data = dict
     panel.go_on = lambda *a: SessionsPart.go_on(panel, *a)
+    panel.pult.switching = contextlib.nullcontext
+    for name in ("_restart", "_revive"):
+        setattr(panel, name, partial(getattr(SessionsPart, name), panel))
     return panel
 
 

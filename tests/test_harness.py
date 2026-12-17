@@ -1,5 +1,6 @@
 """Провайдер сессий (R13): интерфейс и адаптер Claude Code — поведение то же, что у transcripts/tmux напрямую."""
 
+import contextlib
 import json
 import sys
 
@@ -174,7 +175,8 @@ def test_panel_opens_and_revives_pi_window(monkeypatch, tmp_path):
                                                     "sid": "22222222-2222-4222-8222-222222222222"}})()
     p = webapp.Panel.__new__(webapp.Panel)
     p.tmux = t
-    p.pult = type("P", (), {"home": "/home/u", "turn_running": lambda self, w: False})()
+    p.pult = type("P", (), {"home": "/home/u", "turn_running": lambda self, w: False,
+                            "switching": lambda self, w: contextlib.nullcontext(w)})()
     p.mark_by = lambda wid, uid: None
     p.check = lambda profile, uid: None
     r = webapp.Panel.open_in(p, "/home/u/proj", "pi", uid=1)

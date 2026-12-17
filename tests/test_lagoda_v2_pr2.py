@@ -139,6 +139,7 @@ def test_apply_bot_choice_never_sends_slash_model(tmp_path, monkeypatch):
         countries=lambda uid: [],
         home=str(tmp_path),
         turn_running=lambda w: False,
+        switching=contextlib.nullcontext,
         leave=lambda w, force=False: left.append((w["id"], force)) or "closed",
         go_on=lambda w, home, prof, model="": types.SimpleNamespace(
             sid=w["sid"], tail=f" --resume {w['sid']}", carry=lambda **kw: {}, join=lambda: None),

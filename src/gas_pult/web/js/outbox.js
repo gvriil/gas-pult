@@ -63,6 +63,30 @@ export function mine(p) {
   p.w = current; return true;
 }
 
+// Окно открытого чата исчезло: модель сменили — здесь, в боте или на другом устройстве. Идём за чатом в новое окно; оно
+// открывается несколько секунд. Раньше страница писала «Чат завершён» и уходила на главную, а простой режим молча
+// открывал другой чат (стенд 17.12). Ответ: id нового окна, "wait" — ещё ждём, "" — чат и правда закрыли.
+let gone = {};
+export function follow(simple) {
+  const at = simple ? SIM.w : current, k = simple ? plain.key.slice(2) : shown.w === current ? shown.key : "", now = Date.now();
+  const s = k && sessions.find((x) => x.id !== at && cid(x) === k);
+  if (s || !k || NAV.gone.has(at)) { gone = {}; return s?.id || ""; }
+  if (gone.k !== k || now - gone.last > 8000) gone = { k, t: now };
+  gone.last = now;
+  return now - gone.t < 15000 ? "wait" : "";
+}
+// То же для отправленного: сообщение уходит в новое окно своего чата. Нового окна нет — false.
+export async function moved(p) {
+  const k = p.sid || cid(sessions.find((s) => s.id === p.w));
+  for (let n = 0; n < 12; n++) {
+    await refresh();
+    const s = sessions.find((x) => x.id === p.w) || (k && sessions.find((x) => cid(x) === k));
+    if (s || !k) { const other = !!s && s.id !== p.w; if (other) p.w = s.id; return other; }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  return false;
+}
+
 const who = () => cur()?.model || ({ antigravity: "Antigravity", codex: "Codex", pi: "Pi", opencode: "OpenCode", hermes: "Hermes" }[cur()?.harness]) || profileOf(cur()?.profile)?.title || "Агент";
 const btn = (attr, id, label) => ` <button class="link" ${attr}="${esc(id)}">${label}</button>`;
 export function stateHtml(p) {
@@ -125,7 +149,10 @@ export function draftSave() {
 export function draftLoad() {                        // открыли другой чат — в поле его черновик
   if (!ready) return;
   const k = key(), old = !DRAFT && cur()?.sid;
-  if (old && old !== k && read(old)) { if (!read(k)) write(k, read(old)); write(old, ""); }   // набрано до обновления пульта
+  if (old && old !== k && read(old)) {               // набрано до обновления пульта; в чате есть и другой черновик — оставить оба
+    if (!read(k).includes(read(old))) write(k, [read(k), read(old)].filter(Boolean).join("\n\n"));
+    write(old, "");
+  }
   if (k === shown.key) { shown.w = DRAFT ? "" : current; return; }      // тот же чат в новом окне
   const field = $("input").value, w = DRAFT ? "" : current;
   if (shown.key && w && w === shown.w) {             // то же окно получило id разговора — черновик переезжает с ним

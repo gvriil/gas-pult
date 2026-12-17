@@ -352,7 +352,14 @@ def apply_bot_choice(
     force: bool = False,
 ) -> dict:
     """Переключает конкретное окно из Telegram-бота без глобального ``/model`` (не трогает ``settings.json``).
-    Фоновые задачи окна без ``force`` не останавливает (``NeedForce``)."""
+    Фоновые задачи окна без ``force`` не останавливает (``NeedForce``). Под замком чата: в это же время модель могли
+    сменить в панели (``Pult.switching``)."""
+    with pult.switching(w) as now:
+        return _apply_bot_choice(pult, now or w, executor, provider, model, effort, keep, uid, force)
+
+
+def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, effort: str, keep: bool, uid,
+                      force: bool) -> dict:
     target_profile = provider if executor == "claude" else executor
     if uid is not None and not models.allowed(target_profile, pult.countries(uid)):
         raise ValueError("этот поставщик запрещён настройками страны")

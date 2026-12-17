@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -220,6 +221,7 @@ def test_cross_harness_restart_claude_to_codex_and_back(tmp_path, monkeypatch):
         "state": lambda self: {},
         "set_state": lambda self, **kw: None,
         "routes": None,
+        "switching": lambda self, w: contextlib.nullcontext(w),
     })()
     p.tmux = type("T", (), {
         "new_window": lambda self, name, path, cmd, **kw: made.append((name, path, cmd, kw)) or "@77",

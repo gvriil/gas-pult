@@ -16,7 +16,8 @@ PAGE = """
 const kept = new Map(), els = { input: { value: "" }, sInput: { value: "" } }, SIM = { w: null }, DEMO = false;
 globalThis.localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v),
                             removeItem: (k) => kept.delete(k) };
-let DRAFT = null, pending = [], sessions = [], current = "";
+let DRAFT = null, pending = [], sessions = [], current = "", now = 1e12, refresh = async () => {};
+const NAV = { gone: new Set() }; Date.now = () => now;
 const $ = (id) => els[id], grow = () => {}, sGrow = () => {}, cur = () => sessions.find((s) => s.id === current);
 const open_ = (id) => { draftSave(); current = id; draftLoad(); };                 // как openSession страницы
 const A = { id: "@1", sid: "old", chat: "c1" }, B = { id: "@2", sid: "new", chat: "c1" };
@@ -27,7 +28,7 @@ pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="нужен nod
 
 def page(steps: str):
     js = f"""{PAGE}{OUTBOX.replace("export ", "")}
-        ready = true; const out = []; {steps} console.log(JSON.stringify(out));"""
+        (async () => {{ ready = true; const out = []; {steps} console.log(JSON.stringify(out)); }})();"""
     p = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=False)
     assert p.returncode == 0, p.stderr[-800:]
     return json.loads(p.stdout)
@@ -51,6 +52,45 @@ def test_text_typed_before_the_update_is_found():
         kept.set("draft:new", ""); kept.set("draft:" + B.sid, "набрано вчера"); sessions = [B]; open_("@2");
         out.push(els.input.value, kept.has("draft:" + B.sid), kept.get("draft:c1"));""") == [
         "набрано вчера", False, "набрано вчера"]
+
+
+def test_two_different_drafts_are_both_kept():
+    """Рецензия 17.12: под старым ключом один текст, под номером чата другой — раньше старый стирался."""
+    assert page("""
+        kept.set("draft:" + B.sid, "набрано вчера"); kept.set("draft:c1", "набрано сегодня"); sessions = [B];
+        open_("@2"); out.push(els.input.value, kept.has("draft:" + B.sid));
+        open_("@2"); out.push(els.input.value);""") == [
+        "набрано сегодня\n\nнабрано вчера", False, "набрано сегодня\n\nнабрано вчера"]
+
+
+def test_open_page_follows_the_chat():
+    """Модель сменили на другом устройстве: раньше страница писала «Чат завершён» и уходила на главную (стенд 17.12)."""
+    assert page("""
+        sessions = [A, X]; open_("@1"); els.input.value = "печатаю"; tick();
+        sessions = [X]; out.push(follow()); now += 3000; tick(); out.push(follow());      // новое окно ещё открывается
+        sessions = [B, X]; out.push(follow()); open_("@2"); out.push(els.input.value);
+        sessions = [X]; for (let n = 0; n < 4; n++) { now += 3000; follow(); } out.push(follow());
+        now += 7000; out.push(follow());                                                  // чат и правда закрыли
+        NAV.gone.add("@2"); now += 6e4; out.push(follow());                             // удалили здесь: ждать нечего
+        """) == ["wait", "wait", "@2", "печатаю", "wait", "", ""]
+
+
+def test_simple_mode_does_not_jump_to_another_chat():
+    assert page("""
+        sessions = [A, X]; SIM.w = "@1"; tick(); sessions = [X]; tick(); out.push(follow(1));
+        sessions = [B, X]; out.push(follow(1)); SIM.w = "@2"; tick(); sessions = [X]; out.push(follow(1));""") == [
+        "wait", "@2", "wait"]
+
+
+def test_message_sent_during_the_switch_goes_to_the_new_window():
+    assert page("""
+        globalThis.setTimeout = (f) => f(); let n = 0;
+        refresh = async () => { sessions = ++n < 4 ? [X] : [B, X]; };
+        const p = { id: "p1", w: "@1", sid: "c1" }; out.push(await moved(p), p.w, n);
+        const gone_ = { id: "p2", w: "@7", sid: "c7" }; out.push(await moved(gone_), gone_.w);
+        refresh = async () => { sessions = [A, X]; };
+        const here = { id: "p3", w: "@1", sid: "c1" }; out.push(await moved(here), here.w);""") == [
+        True, "@2", 4, False, "@7", False, "@1"]
 
 
 def test_unsent_message_moves_with_the_chat():

@@ -789,6 +789,14 @@ class SessionsPart:
         """Новое окно с Claude в папке — без правила «одно окно на папку»: у окна свой журнал (``--session-id`` и
         метка ``@gas_pult_sid``) или продолжение выбранного (``resume`` — ``--resume <id>``). ``model`` — модель только
         этого чата (``window_models``), как у «Модель» в меню."""
+        if resume:                                       # два «Продолжить» сразу — одно окно, а не два на один чат
+            with self.pult.switching({"sid": resume}) as cur:
+                if cur and harness.is_agent(cur):
+                    return {"id": cur["id"], "sid": resume, "existing": True}
+                return self._launch_in(path, profile, person, uid, resume, model, name, mcp_off, effort, guest)
+        return self._launch_in(path, profile, person, uid, "", model, name, mcp_off, effort, guest)
+
+    def _launch_in(self, path, profile, person, uid, resume, model, name, mcp_off, effort, guest) -> dict:
         base = name or (os.path.basename(path) if path != self.pult.home else "home")
         if profile in harness.JOURNAL_ONLY:              # Pi, OpenCode, Hermes, Codex, Antigravity: своя команда
             h = harness.HARNESSES[profile]
@@ -947,6 +955,15 @@ class SessionsPart:
             return {"id": wid, "woke": True}
         if not w or not w.get("stopped"):
             raise ValueError("сессия не остановлена — перезапускать нечего")
+        with self.pult.switching(w) as cur:
+            if cur and not cur.get("stopped"):           # пока ждали, чат уже подняли
+                return {"id": cur["id"], "existing": True}
+            if not cur:
+                raise LookupError("окна уже нет — обновите список")
+            return self._revive(cur, uid)
+
+    def _revive(self, w: dict, uid=None) -> dict:
+        wid = w["id"]
         if w.get("space"):                              # окно пространства — его команда: свой PATH, профиль, ключ
             t = tenants.load(w["space"])
             if not t:
@@ -1160,8 +1177,26 @@ class SessionsPart:
                 **({"handoff": True} if hfile else {}), **({"failed": failed} if failed else {})}
 
     def restart(self, w: dict, profile: str, keep: bool = True, uid=None, model: str | None = None,
-                effort: str | None = None, path: str = "", wname: str = "", closed=None,
-                handoff: bool = False, force: bool = False) -> dict:
+                closed=None, **kw) -> dict:
+        """Сменить модель, поставщика или агента (``_restart``) — под замком чата (``Pult.switching``). Чат за это время
+        переключили в другом месте — продолжаем с его нынешнего окна; там уже то, что просили, — просто отдаём его.
+        Чат закрыли — открываем заново с выбранной моделью."""
+        with self.pult.switching(w) as now:
+            if now and now["id"] != w["id"]:
+                if closed:                               # перенос в другой проект готовили для прежнего окна
+                    raise ValueError("этот чат только что продолжили в другом окне — повторите перенос")
+                if keep and self.runs_already(now, profile, model):
+                    return {"id": now["id"], "existing": True}
+            return self._restart(now or w, profile, keep, uid, model, closed=closed, **kw)
+
+    def runs_already(self, w: dict, profile: str, model: str | None) -> bool:
+        """Окно уже ведёт тот, кого выбрал человек (два касания подряд, два устройства)."""
+        own = (self.pult.state().get("window_models") or {}).get(w["id"], "")
+        return profile in (w.get("profile") or "", w.get("mark") or "") and (model or "") == own
+
+    def _restart(self, w: dict, profile: str, keep: bool = True, uid=None, model: str | None = None,
+                 effort: str | None = None, path: str = "", wname: str = "", closed=None,
+                 handoff: bool = False, force: bool = False) -> dict:
         """Сменить поставщика: штатно закрыть окно и открыть в той же папке с другим профилем.
 
         ``keep`` — продолжить тот же разговор (``claude --continue`` или перенос контекста между исполнителями через

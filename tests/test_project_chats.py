@@ -55,6 +55,9 @@ class Wins:
     def windows(self):
         return [dict(w) for w in self.wins]
 
+    def forget(self):
+        pass
+
     def window(self, wid):
         return next((dict(w) for w in self.wins if w["id"] == wid), None)
 
@@ -231,3 +234,20 @@ def test_window_title_from_ai_title(server):
     ss = {x["id"]: x for x in call(base, "/api/sessions", tok=p.auth.issue(1))[1]["sessions"]}
     assert ss["@1"]["name"] == "shop-1" and ss["@1"]["title"] == "Keep alive в tmux"
 
+
+
+def test_two_taps_on_continue_open_one_window(server):
+    """«Продолжить» нажали дважды (или на двух устройствах): раньше два окна писали в один журнал вперемешку."""
+    p, base, wins, pid, _ = server
+    tok, got, fast = p.auth.issue(1), [], wins.new_window
+
+    def new_window(*a, **kw):
+        time.sleep(0.4)
+        return fast(*a, **kw)
+    wins.new_window = new_window
+    ts = [threading.Thread(target=lambda: got.append(call(base, "/api/project/resume", {"id": pid, "sid": OLD}, tok)))
+          for _ in range(2)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert [code for code, _ in got] == [200, 200] and len(wins.opened) == 1
+    assert {d["id"] for _, d in got} == {"@20"} and sorted(bool(d.get("existing")) for _, d in got) == [False, True]

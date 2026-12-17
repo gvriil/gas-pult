@@ -224,7 +224,8 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         self.fallback = fallback.Switcher(self.tmux, self.state, cfg.claude, cfg.region,
                                           say=lambda line: self.broadcast("🔁 " + line), log=self.fallback_logged,
                                           countries=self.window_countries, on_rate=self.limit_wait,
-                                          on_sid_change=self._on_sid_change, go_on=self.go_on)
+                                          on_sid_change=self._on_sid_change, go_on=self.go_on,
+                                          switching=self.switching)
         # вход в Claude Code из пульта (setup.py); config_dir/env — когда у каждого человека будет своя папка Claude
         self.login = setup.Login(cfg.session, cfg.claude, home=self.home)
         self.meter = usage.Meter()                         # расход сессий по журналам (usage.py)

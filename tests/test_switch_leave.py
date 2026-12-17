@@ -3,18 +3,24 @@
 До этого: «Claude не вышел за 20 с» ровно тогда, когда поставщик не отвечает; бот обрывал фоновые задачи без спроса.
 """
 
+import contextlib
 import subprocess
 import sys
 import threading
+import time
+import uuid
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from gas_pult import session_ops, webapp
+from gas_pult import fallback, projects, session_ops, webapp
+from gas_pult.bot import Pult
 from gas_pult.botparts import windows
 from gas_pult.config import Config
+from gas_pult.panel.sessions import SessionsPart
 
 BUSY, IDLE, ASK = ["✻ Думаю… (esc to interrupt)"], ["❯ "], ["Do you want to proceed?", " ❯ 1. Yes", "   2. No"]
 
@@ -154,3 +160,116 @@ def test_e2e_switch_line_is_not_an_answer_and_background_is_asked(web):
                 assert not errs, (w, q, errs)
                 pg.close()
         br.close()
+
+
+# ---------- один чат — одна смена за раз (рецензия и стенд 17.12: два выбора сразу открывали два окна) ----------
+class Wins:
+    def __init__(self, *wins):
+        self.wins = list(wins)
+
+    def windows(self):
+        return [dict(w) for w in self.wins]
+
+    def window(self, wid):
+        return next((dict(w) for w in self.wins if w["id"] == wid), None)
+
+    def forget(self):
+        pass
+
+
+def pult_with(tmp_path, *wins):
+    p = Pult.__new__(Pult)
+    p.locks, p.home, p.tmux = tmp_path / "locks", str(tmp_path), Wins(*wins)
+    p.cfg = SimpleNamespace(data=tmp_path)
+    return p
+
+
+def chat_window(wid, sid, **kw):
+    return {"id": wid, "name": "shop", "path": "/p", "sid": sid, "profile": "claude", "harness": "claude", **kw}
+
+
+def test_second_switch_waits_and_continues_from_the_new_window(tmp_path):
+    """Телефон выбрал Kimi, компьютер через миг — GLM: второй ждёт первого и берёт окно, где чат теперь. Другой чат не
+    ждёт никого."""
+    old, new = (str(uuid.UUID(int=n)) for n in (1, 2))
+    a, b, x = chat_window("@1", old), chat_window("@2", new, profile="openrouter"), chat_window("@9", "z" * 8)
+    p, log, inside = pult_with(tmp_path, a, x), [], threading.Event()
+
+    def first():
+        with p.switching(a) as now:
+            log.append(("first", now["id"]))
+            inside.set()
+            time.sleep(0.5)
+            projects.Store(tmp_path / projects.FILE, str(tmp_path)).supersede(old, new)
+            p.tmux.wins = [b, x]
+            log.append(("first", "done"))
+
+    t = threading.Thread(target=first)
+    t.start()
+    inside.wait(5)
+    with p.switching(x) as now:
+        log.append(("other", now["id"]))
+    with p.switching(a) as now:
+        log.append(("second", now["id"], now["profile"]))
+    t.join()
+    assert log == [("first", "@1"), ("other", "@9"), ("first", "done"), ("second", "@2", "openrouter")]
+
+
+def test_lock_is_by_chat_and_gives_up_politely(tmp_path):
+    old, new = (str(uuid.UUID(int=n)) for n in (1, 2))
+    projects.Store(tmp_path / projects.FILE, str(tmp_path)).supersede(old, new)
+    codex = chat_window("@3", "", prev=new, harness="codex")             # у нового агента своей сессии ещё нет
+    p = pult_with(tmp_path, codex)
+    assert p.chat_key(codex) == p.chat_key(chat_window("@1", old)) == old and p.chat_key(chat_window("@7", "")) == "@7"
+    with p.switching({"sid": old}) as now:
+        assert now["id"] == "@3"
+        with pytest.raises(ValueError, match="уже переключают"), p.switching({"sid": new}, wait=0):
+            pass
+    with p.switching({"sid": new}, wait=0) as now:                       # отпустили — снова можно
+        assert now["id"] == "@3"
+    with p.switching({"sid": str(uuid.UUID(int=5))}) as now:
+        assert now is None                                               # чат ни в каком окне не открыт
+
+
+def restarting(tmp_path, now, state=None):
+    """Панель, у которой замок отдаёт окно ``now``; настоящая смена — запись в ``done``."""
+    done = []
+    pult = SimpleNamespace(switching=lambda w, wait=None: contextlib.nullcontext(now), state=lambda: state or {})
+    panel = SimpleNamespace(pult=pult, _restart=lambda w, prof, *a, **kw: done.append((w["id"], prof)) or {"id": "@9"})
+    panel.runs_already = partial(SessionsPart.runs_already, panel)
+    return partial(SessionsPart.restart, panel), done
+
+
+def test_last_choice_wins_and_double_tap_is_one_restart(tmp_path):
+    w, kimi = chat_window("@1", "a"), chat_window("@2", "b", profile="openrouter", mark="openrouter")
+    state = {"window_models": {"@2": "moonshotai/kimi-k2.7-code"}}
+    restart, done = restarting(tmp_path, kimi, state)
+    assert restart(w, "openrouter", model="moonshotai/kimi-k2.7-code") == {"id": "@2", "existing": True} and not done
+    assert restart(w, "zai") == {"id": "@9"} and done == [("@2", "zai")]
+    restart(w, "openrouter", False)                                      # «начать заново» — это не то же самое окно
+    assert done[-1] == ("@2", "openrouter")
+    with pytest.raises(ValueError, match="повторите перенос"):           # журнал готовили для прежнего окна
+        restart(w, "claude", closed=lambda: None)
+    restart, done = restarting(tmp_path, None)
+    assert restart(w, "zai") == {"id": "@9"} and done == [("@1", "zai")]   # окно закрыли — чат всё равно продолжаем
+
+
+def test_fallback_stands_aside_when_a_person_switches(tmp_path):
+    """Человек уже меняет модель или сменил — запасной поставщик окно не трогает."""
+    w, spawned = chat_window("@1", "a"), []
+    tm = SimpleNamespace(respawn=lambda *a, **kw: spawned.append(a))
+
+    def switcher(now=None, busy=False):
+        @contextlib.contextmanager
+        def switching(win, wait=None):
+            assert wait == 0                                             # цикл монитора не ждёт
+            if busy:
+                raise ValueError("этот чат уже переключают")
+            yield now
+        return fallback.Switcher(tm, lambda: {"fallback_chain": ["zai"]}, "claude", say=lambda line: None,
+                                 keys=lambda: {"zai": "k"}, switching=switching)
+
+    assert switcher(busy=True).act(w, "overload", 529) is None
+    assert switcher(now=None).act(w, "overload", 529) is None
+    assert switcher(now={**w, "profile": "openrouter"}).act(w, "overload", 529) is None and not spawned
+    assert switcher(now=w).act(w, "overload", 529)

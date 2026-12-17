@@ -275,7 +275,7 @@ class Switcher:
     STALE = 300             # ошибка старше 5 минут (старый журнал, повтор истории после --continue) — не повод
 
     def __init__(self, tmux, state, base: str, region: str = "", say=print, log=None, keys=None, clock=time.time,
-                 countries=None, on_rate=None, on_sid_change=None, go_on=None):
+                 countries=None, on_rate=None, on_sid_change=None, go_on=None, switching=None):
         self.tmux, self.state, self.base, self.region = tmux, state, base, (region or "").upper()
         # страны человека, чьё окно (``countries(w) -> set``); не задано — только страна сервера
         self.countries = countries
@@ -285,6 +285,7 @@ class Switcher:
         self.on_rate = on_rate                  # лимит, запасных нет — (окно, текст ошибки): отложенный повтор
         self.on_sid_change = on_sid_change      # чистая копия журнала с новым sid — добавить в фокус-ссылки
         self.go_on = go_on                      # (окно, папка Claude, поставщик) → continuation.GoOn; None — --resume
+        self.switching = switching              # замок чата (``Pult.switching``): человек мог сменить модель сам
         self.pending: dict[str, dict] = {}      # окно → последняя ошибка, ждём, пока сессия остановится
         self.windows: dict[str, dict] = {}      # окно → {"t": когда действовали, "tried": {профиль: когда упал}}
 
@@ -313,6 +314,18 @@ class Switcher:
         return self.act(w, p["kind"], p["code"], text=p.get("text", ""))
 
     def act(self, w: dict, kind: str, code: int | None, region=None, text: str = "") -> str | None:
+        """Переключить окно на запасного. Человек в это время сам меняет модель или уже сменил — не вмешиваемся."""
+        if not self.switching:
+            return self._act(w, kind, code, region, text)
+        try:
+            with self.switching(w, wait=0) as cur:
+                if not cur or any((cur.get(k) or "") != (w.get(k) or "") for k in ("id", "profile", "sid")):
+                    return None
+                return self._act(w, kind, code, region, text)
+        except ValueError:                               # замок занят — чат переключают прямо сейчас
+            return None
+
+    def _act(self, w: dict, kind: str, code: int | None, region, text: str) -> str | None:
         now, wid = self.clock(), w["id"]
         if region is None:
             region = self.countries(w) if self.countries else self.region
