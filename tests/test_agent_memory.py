@@ -3,6 +3,7 @@
 
 import json
 import shlex
+import tomllib
 from pathlib import Path
 
 from gas_pult import agent_memory, harness
@@ -52,3 +53,31 @@ def test_launch_gives_memory_to_each_agent(tmp_path, monkeypatch):
     ins = json.loads(shlex.split(oc.launch("", path="/srv/shop"))[1].split("=", 1)[1])["instructions"]
     assert ins == [f, str(prof)]
     assert oc.launch("", path="/srv/nomemory") == "/usr/bin/opencode"      # памяти нет — как раньше
+
+
+def test_codex_reads_project_rules_and_memory(tmp_path, monkeypatch):
+    """17.12: правила проектов лежат в CLAUDE.md, Codex читал только AGENTS.md; памяти проекта не видел вовсе. В
+    команде — путь к памяти, а не текст: команду видно в списке процессов."""
+    home = mem_home(tmp_path)
+    monkeypatch.setenv("GAS_PULT_CONFIG_DIR", str(tmp_path / "cfg"))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
+    monkeypatch.setattr(agent_memory, "memory_dir", lambda path, h=None: (home / "projects"
+                                                                          / agent_memory.claude_key(path) / "memory"))
+    cx = harness.Codex()
+    monkeypatch.setattr(cx, "binary", lambda: "/usr/bin/codex")
+
+    def keys(**kw):
+        argv = shlex.split(cx.launch("", path=kw.pop("path", "/srv/shop"), **kw))
+        return dict(argv[i + 1].split("=", 1) for i, a in enumerate(argv) if a == "-c")
+    got = keys()
+    assert json.loads(got["project_doc_fallback_filenames"]) == ["CLAUDE.md"]
+    text = tomllib.loads("x = " + got["developer_instructions"])["x"]              # строка TOML
+    f = next((tmp_path / "cfg" / "agents").glob("memory-*.md"))
+    assert str(f) in text and "Google Диск" in f.read_text(encoding="utf-8") and "Google Диск" not in text
+    assert "developer_instructions" not in keys(path="/srv/nomemory")               # памяти нет — нечего и называть
+    guest = keys(guest_home=tmp_path / "guest")
+    assert "developer_instructions" not in guest and "project_doc_fallback_filenames" in guest     # гостю — правила
+    (tmp_path / "codex").mkdir()                                                    # своё в config.toml — важнее
+    (tmp_path / "codex" / "config.toml").write_text(
+        'developer_instructions = "моё"\nproject_doc_fallback_filenames = ["RULES.md"]\n')
+    assert not {"developer_instructions", "project_doc_fallback_filenames"} & set(keys())

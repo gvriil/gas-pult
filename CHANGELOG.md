@@ -35,6 +35,9 @@
   `tests/test_chatstats.py`. Итоги приёмки — [docs/audit/2026-12-17-provider-independence.md](docs/audit/2026-12-17-provider-independence.md).
 
 ### Исправлено
+- [общее] Codex знает то же, что Claude: правила проекта из `CLAUDE.md`, если нет `AGENTS.md`, и автопамять проекта — решения и
+  привычки человека (раньше её получали Claude Code, Pi, OpenCode и Hermes). Гостю по ссылке память не передаётся. Проверка —
+  `tests/test_agent_memory.py` и настоящий Codex.
 - [общее] **Присланный документ читает любая модель** (P0 16.12, [docs/CONVERSATIONS.md](docs/CONVERSATIONS.md), «Файлы»).
   Kimi отвечала «переключите на Claude»: DOCX Claude Code не читает вовсе, а файл, который прислал человек, пульт сам клал
   на Диск и сам же закрывал для моделей, которым нельзя данные Google. Теперь текст DOCX, XLSX, PPTX, ODT и PDF извлекает
