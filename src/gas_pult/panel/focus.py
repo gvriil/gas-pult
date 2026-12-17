@@ -17,7 +17,7 @@ import threading
 import time
 from typing import ClassVar
 
-from gas_pult import focus, harness, qr, tenants
+from gas_pult import focus, harness, projects, qr, tenants
 from gas_pult.humanize import DIALOG
 
 
@@ -324,13 +324,7 @@ class FocusPart:
                 raise focus.Gone("Проект удалён.")
             return rec
         with self.tmux.scope(rec.get("space")):
-            w = self.tmux.window(rec["w"])
-            if not w or w.get("path") != rec.get("path"):   # перезапустили из бота — то же окно папки (одно на проект)
-                w = next((x for x in self.tmux.windows() if x.get("path") == rec.get("path")
-                          and (harness.is_agent(x) or x.get("stopped"))), None)
-                if w:
-                    self.focus.move(rec["w"], w["id"])
-                    rec = {**rec, "w": w["id"]}
+            w = self.focus_window(rec)
         if not w:
             # перезапуск (модель, поставщик — из фокуса, из панели или из бота) закрывает окно раньше, чем открывает
             # новое: между ними окна нет. Гасим ссылку, только если окна нет дольше ``focus.GRACE``; «Завершить»
@@ -342,7 +336,24 @@ class FocusPart:
             self.focus.end(rec["id"])
             raise focus.Gone("Чат завершён.")
         self.focus_gap.pop(rec["id"], None)
-        return rec
+        return {**rec, "w": w["id"]}
+
+    def focus_window(self, rec: dict) -> dict | None:
+        """Окно чата, на который дана ссылка: то же окно, а если его нет или tmux запускали заново (номера окон теперь у
+        других чатов) — окно с тем же номером чата. Раньше брали любое окно той же папки («одно на проект»): пока чат
+        менял модель, гость попадал в другой чат владельца — видел его и мог туда писать (опыт 17.12)."""
+        wins = [x for x in self.tmux.windows() if x.get("path") == rec.get("path")]
+        w = next((x for x in wins if x["id"] == rec["w"]), None)
+        if not w or (rec.get("tm") or w.get("tm")) != (w.get("tm") or rec.get("tm")):      # нет метки — не сверяем
+            d = self.projects.read()
+            chat = projects.chat_id_of(d, rec.get("sid") or "")
+            w = next((x for x in wins if chat and projects.chat_id_of(d, x.get("prev") or x.get("sid") or "") == chat
+                      and (harness.is_agent(x) or x.get("stopped"))), None)
+        if w:
+            now = {"w": w["id"], "sid": w.get("sid") or rec.get("sid") or "", "tm": w.get("tm") or ""}
+            if any(rec.get(k, "") != v for k, v in now.items()):     # в том же окне начали новый разговор (/clear)
+                self.focus.know(rec["id"], now)
+        return w
 
     DEMO_KEYS = frozenset({"Up", "Down", "Enter"})   # демо-ссылка: клавиши — только чтобы выбрать пункт меню
     DEMO_GAP = 3                            # с: после ответа гостя остальные нажатия — «уже ответили»

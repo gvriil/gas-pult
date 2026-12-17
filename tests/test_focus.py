@@ -14,8 +14,8 @@ import pytest
 from gas_pult import focus, webapp, webauth
 from gas_pult.config import Config
 
-W1 = {"id": "@1", "name": "shop", "path": "/srv/shop", "cmd": "claude"}
-W2 = {"id": "@2", "name": "other", "path": "/srv/other", "cmd": "claude"}
+W1 = {"id": "@1", "name": "shop", "path": "/srv/shop", "cmd": "claude", "sid": "chat-shop", "tm": "100"}
+W2 = {"id": "@2", "name": "other", "path": "/srv/other", "cmd": "claude", "sid": "chat-other", "tm": "100"}
 
 
 def test_store_binds_first_device_and_keeps_only_hashes(tmp_path, stored):
@@ -222,13 +222,52 @@ def test_close_from_panel_or_window_gone_ends_link(server, monkeypatch):
     assert not s["p"].focus.listing()
 
 
-def test_restart_keeps_link_on_same_folder(server):
+def test_restart_keeps_link_on_same_chat(server):
     s = server
     _, _, cookie = open_link(s)
-    s["wins"].w["@5"] = {**s["wins"].w.pop("@1"), "id": "@5"}                      # перезапуск: новое окно, та же папка
+    s["wins"].w["@5"] = {**s["wins"].w.pop("@1"), "id": "@5"}                      # перезапуск: новое окно, тот же чат
     code, d, _ = call(s["base"], "/api/sessions", None, cookie, FX)
     assert code == 200 and [x["id"] for x in d["sessions"]] == ["@5"]
     assert call(s["base"], "/api/send", {"w": "@5", "text": "x"}, cookie, FX)[0] == 200
+
+
+def test_link_never_shows_another_chat_of_the_folder(server):
+    """В папке два чата, ссылка — на один. Он меняет модель: окна на миг нет — гость ждёт, а не попадает в другой чат
+    владельца (было: видел его и мог туда писать; опыт 17.12). Потом — свой чат в новом окне, у другой модели."""
+    s = server
+    private = {**W1, "id": "@7", "name": "личное", "sid": "chat-private"}
+    s["wins"].w["@7"] = private
+    _, _, cookie = open_link(s)
+    old = s["wins"].w.pop("@1")
+    for path, body in (("/api/sessions", None), ("/api/history?w=@7", None), ("/api/send", {"w": "@7", "text": "x"})):
+        code, r, _ = call(s["base"], path, body, cookie, FX)
+        assert code == 503 and r["code"] == "focus_wait", (path, r)
+    s["p"].projects.supersede("chat-shop", "chat-shop-on-kimi")                     # модель другая — чат тот же
+    s["wins"].w["@8"] = {**old, "id": "@8", "sid": "chat-shop-on-kimi"}
+    code, d, _ = call(s["base"], "/api/sessions", None, cookie, FX)
+    assert code == 200 and [x["id"] for x in d["sessions"]] == ["@8"]
+    assert call(s["base"], "/api/send", {"w": "@7", "text": "x"}, cookie, FX)[0] == 403 and not s["sent"]
+
+
+def test_window_numbers_start_over_after_tmux_restart(server):
+    """Сервер перезагрузили: окна открыты заново, номер окна гостя теперь у другого чата той же папки."""
+    s = server
+    _, _, cookie = open_link(s)
+    s["wins"].w = {"@1": {**W1, "sid": "chat-private", "tm": "200"}, "@2": {**W1, "id": "@2", "tm": "200"}}
+    code, d, _ = call(s["base"], "/api/sessions", None, cookie, FX)
+    assert code == 200 and [x["id"] for x in d["sessions"]] == ["@2"]
+    s["wins"].w = {"@1": {**W1, "sid": "chat-private", "tm": "300"}}               # чат гостя не открыт — ждём
+    assert call(s["base"], "/api/sessions", None, cookie, FX)[0] == 503
+
+
+def test_new_talk_in_the_same_window_stays_with_the_guest(server):
+    """Гость начал разговор заново (/clear) — окно то же; после перезапуска ссылка идёт уже за новым разговором."""
+    s = server
+    _, _, cookie = open_link(s)
+    s["wins"].w["@1"]["sid"] = "chat-shop-2"
+    assert call(s["base"], "/api/sessions", None, cookie, FX)[0] == 200
+    s["wins"].w = {"@3": {**W1, "id": "@3", "sid": "chat-shop-2", "tm": "200"}}
+    assert [x["id"] for x in call(s["base"], "/api/sessions", None, cookie, FX)[1]["sessions"]] == ["@3"]
 
 
 def test_restart_gap_keeps_link(server):
