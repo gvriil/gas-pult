@@ -1,0 +1,12 @@
+  >_ OpenAI Codex (v0.167.0)
+     ~/projects/shop
+
+⚠ Heads up, you have less than 25% of your 5h limit left. Run /status for a breakdown.
+
+                                                                                                     ⚠ 5h limit: 23% left · resets at 20:03 · /status
+› [Пульт: пишет человек по ссылке «Мария, кладовщик», не владелец пульта. Не предлагай ресурсы владельца пульта (его почту, компьютер, сервер,
+  аккаунты, Диск) — работай с тем, что даёт этот человек; если нужен доступ — спроси его.]
+  Сколько паллет в зале? Ответь одной строкой.
+
+  GPT-6.3-Astra default · ~/projects/shop
+                                                                                                                            ⚠ 2 warnings · f2 to view

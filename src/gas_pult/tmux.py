@@ -241,13 +241,17 @@ def prompt_draft(lines: list[str], dim: bool = False) -> str:
 
 
 def is_ours(draft: str, text: str) -> bool:
-    """Черновик в поле ввода — это наш вставленный текст: свёрнутая вставка Claude Code («[Pasted text #1 …]») или
-    начало текста (пробелы и переносы не считаем). Чужой черновик (человек печатает в окне сам) — не трогаем."""
-    if re.search(r"\[Pasted text #\d+", draft):
+    """Черновик в поле ввода — это наш вставленный текст: свёрнутая вставка («[Pasted text #1 …]» у Claude Code) или
+    начало текста (пробелы и переносы не считаем). Чужой черновик (человек печатает в окне сам) — не трогаем.
+
+    Длинный текст (стенд 17.12): Codex сворачивает его в «[Pasted Content 2520 chars]», часто вместе с несвёрнутым
+    началом, а Antigravity показывает с середины — видимый кусок ищем внутри нашего текста."""
+    m = re.search(r"\[Pasted (?:text #\d+|Content (\d+) chars)", draft)
+    if m and (not m[1] or abs(int(m[1]) - len(text.strip())) <= 2):
         return True
     a, b = (re.sub(r"\s+", "", x) for x in (draft, text))
     n = min(len(a), len(b), 40)
-    return n > 0 and a[:n] == b[:n]
+    return n > 0 and (a[:n] == b[:n] or (n == 40 and a[:n] in b))
 
 
 def window_name(name: str) -> str:
@@ -435,17 +439,19 @@ class Tmux:
         return [line.rstrip() for line in out.splitlines() if line.strip()][-n:]
 
     SUBMIT_TRIES = (1.0, 2.0, 3.5)      # с после вставки: проверить, ушёл ли текст; не ушёл — Enter ещё раз
+    AGENT_TRIES = (1.0, 2.0, 3.5, 6.0, 10.0)        # Codex на холодном старте теряет Enter до 10 с (стенд 17.12)
+    BLIND = 3.5                         # с: столько ждём поле, которого не видно; дальше на экране вопрос агента
 
-    def paste(self, wid: str, text: str, sleep=time.sleep) -> bool:
+    def paste(self, wid: str, text: str, sleep=time.sleep, box=None) -> bool:
         """Bracketed paste: многострочный текст не отправится раньше времени; Enter — отдельно. Ушёл — True; так и
         висит в поле ввода после повторов Enter — False. Подробности (сколько повторов, что в поле) — ``paste_ex``;
         итог последней вставки этого потока — ``last_paste.r`` (для журнала доставок)."""
-        r = self.last_paste.r = self.paste_ex(wid, text, sleep)
+        r = self.last_paste.r = self.paste_ex(wid, text, sleep, box)
         return r["ok"]
 
     last_paste = threading.local()
 
-    def paste_ex(self, wid: str, text: str, sleep=time.sleep) -> dict:
+    def paste_ex(self, wid: str, text: str, sleep=time.sleep, box=None) -> dict:
         """Под нагрузкой Claude Code ещё разбирает длинную вставку («[Pasted text #1 +N lines]»), когда приходит
         Enter, — и Enter теряется: текст остаётся в поле ввода неотправленным, а пульт пишет «Доставлено». Поэтому
         после Enter смотрим поле ввода (``field``, вместе с бледным текстом — поле не в фокусе рисуется бледным): там
@@ -454,6 +460,9 @@ class Tmux:
         Текст — та самая подсказка Claude Code в строке ввода (💡 в боте и в панели) — принимаем её клавишей Tab, а не
         вставкой: так Claude Code засчитывает подсказку использованной. Вставку он считает «неиспользованной», и после
         20 таких подряд показывает подсказки реже (Claude Code 2.1.332: «Showing fewer prompt suggestions»; 27.11).
+
+        ``box`` — что в поле ввода другого агента (``harness.input_box``); без него поле Codex и Antigravity всегда
+        казалось пустым: просьба пульта ждала Enter 10 с, и следующее сообщение человека приклеивалось к ней (17.12).
 
         ``{"ok": bool, "result": "sent" | "retried N" | "stuck", "after": "empty" | "ours" | "other"}``."""
         if self.hint(wid) == " ".join(text.split()):
@@ -472,15 +481,24 @@ class Tmux:
             return {"ok": True, "result": f"retried {tries}" if tries else "sent",
                     "after": "other" if plain else "empty"}
 
-        for at in self.SUBMIT_TRIES:
+        def look(last: bool = False) -> tuple[str, str] | None:
+            """None — поля на экране нет (вопрос агента, перерисовка): смотрим ещё раз, Enter вслепую не жмём."""
+            if not box:
+                return self.field(wid)
+            now = box()
+            return None if now is None and not last else (now or "",) * 2
+
+        for at in self.AGENT_TRIES if box else self.SUBMIT_TRIES:
             sleep(at - waited)
             waited = at
-            if r := done(self.field(wid)):
+            if (seen := look(last=at >= self.BLIND)) is None:
+                continue
+            if r := done(seen):
                 return r
             self.keys(wid, "Enter")
             tries += 1
         sleep(0.8)
-        return done(self.field(wid)) or {"ok": False, "result": "stuck", "after": "ours"}
+        return done(look(last=True)) or {"ok": False, "result": "stuck", "after": "ours"}
 
     def wake(self, wid: str, text: str):
         """Разбудить спящее окно сообщением: заглушка читает строки, а не вставку (маркеры bracketed paste попали бы

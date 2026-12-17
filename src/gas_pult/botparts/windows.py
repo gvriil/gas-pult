@@ -419,7 +419,9 @@ class WindowsPart:
                 last = getattr(self.tmux, "last_paste", None)
                 if last is not None:
                     last.r = None
-                ok = self.tmux.paste(w["id"], text) is not False
+                h = harness.of(w)
+                box = {"box": lambda: h.input_box(self.tmux.screen(w["id"], 40))} if h.BOX_SURE else {}
+                ok = self.tmux.paste(w["id"], text, **box) is not False
                 r = dict(getattr(last, "r", None) or {"ok": ok, "result": "sent" if ok else "stuck"})
                 if deliv:
                     deliv.record(w["id"], src, text, res=r["result"], after=r.get("after"))
