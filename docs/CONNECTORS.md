@@ -63,9 +63,10 @@
 
 Правило владельца 17.11 (Google API Limited Use): содержимое Диска, Документов, Таблиц, Календаря через наш OAuth —
 только моделям, которые на нём не учатся. Правило «учится на данных» одно — `base_mcp.learns_on_data` (`:free`,
-NVIDIA trial, DeepSeek напрямую, OpenRouter без подтверждённых deny и zdr — `GAS_GOOGLE_OK=1`). Его спрашивают
+NVIDIA trial, DeepSeek напрямую, OpenRouter без подтверждённых deny и zdr — `GAS_GOOGLE_OK=1`). Окнам OpenRouter пульт
+ставит отметку сам: deny и zdr стоят в каждом их запросе (docs/PROVIDERS.md). Правило спрашивают
 охранник Диска в `base_mcp.py` и запуск окна (`models.command` → `google_guard.py`). Окно такого профиля (FCC,
-DeepSeek, OpenRouter без отметки) запускается с `--strict-mcp-config --mcp-config <данные пульта>/mcp-no-google/…`:
+DeepSeek) запускается с `--strict-mcp-config --mcp-config <данные пульта>/mcp-no-google/…`:
 серверы — из `.claude.json` (пользователь, одобренные `.mcp.json` папки, локальные серверы папки), без серверов Google.
 Сервер — Google, если: имя похоже на сервис Google (`gdrive`, `google-drive`, `gmail`, `gcal`, `google*`, `gsheets`…);
 адрес — домен Google (`*.googleapis.com`, `google.com`, `googleusercontent.com` — например, официальный сервер Диска

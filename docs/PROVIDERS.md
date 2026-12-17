@@ -11,9 +11,10 @@ Claude Code доступно у каждого поставщика. Свере�
 | Интеграции через сервер (MCP) | да | да | да | да | да |
 | WebFetch | да | да | да | да | да |
 | WebSearch | да | не проверено | **нет** (пусто) | да, свой | нет |
-| Картинки | да | да (модели Claude) | **нет** | Flash — да, V4 Pro — нет | зависит от модели |
+| Картинки | да | да: Kimi K2.7, MiniMax M3.1 Flash, DeepSeek Flash (17.12) | **нет** | Flash — да, V4 Pro — нет | зависит от модели |
 | Коннекторы claude.ai | да | **нет** | **нет** | **нет** | **нет** |
 | PushNotification, RemoteTrigger, DesignSync | да | нет | нет | нет | нет |
+| Данные Google (Диск, почта, календарь) | да | да — с 17.12, см. ниже | да | **нет** | по модели |
 
 Почему:
 
@@ -28,6 +29,13 @@ Claude Code доступно у каждого поставщика. Свере�
 - **Картинки.** GLM-5.3 — «text-only inputs» ([docs.z.ai/guides/llm/glm-5.3](https://docs.z.ai/guides/llm/glm-5.3)).
   DeepSeek: `deepseek-flash` принимает картинки, `deepseek-v4-pro` заменяет их на «[Unsupported Image]»
   ([api-docs.deepseek.com/guides/anthropic_api](https://api-docs.deepseek.com/guides/anthropic_api)).
+- **Данные Google** — только моделям, которые на них не учатся (Google API Limited Use). OpenRouter сам модели не
+  держит, а раздаёт запросы другим. Поэтому в теле каждого запроса из пульта стоит
+  `"provider": {"data_collection": "deny", "zdr": true}`: запрос уходит только тем, кто на данных не учится и их не
+  хранит; таких нет — OpenRouter ответит отказом, а не отправит другому
+  ([openrouter.ai/docs/features/provider-routing](https://openrouter.ai/docs/features/provider-routing)). Claude Code
+  добавляет поле сам: `CLAUDE_CODE_EXTRA_BODY` в профиле `openrouter` (`models.py`). Проверено 17.12 настоящими запросами:
+  Kimi K2.7, MiniMax M3.1 Flash и DeepSeek Flash отвечают и вызывают инструменты.
 - **Модель неизвестна Claude Code** (`[claude-code:unrecognized_model]`): для такой модели Claude Code сам не знает
   окно контекста. С суффиксом `[1m]` он считает окно 1M, без суффикса — 200K; `CLAUDE_CODE_AUTO_COMPACT_WINDOW` задаёт,
   когда сжимать, и не превышает окно модели

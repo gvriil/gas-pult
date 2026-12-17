@@ -99,11 +99,22 @@ def test_models_that_do_not_learn_keep_their_servers(home, monkeypatch):
     assert "hooks" not in json.loads((models.profiles_dir() / "zai.json").read_text())
 
 
-def test_deepseek_and_openrouter_also_closed(home):
+def test_deepseek_also_closed(home):
     providers.save_key("deepseek", "ds-test-key-123456")
+    assert "--strict-mcp-config" in models.command("claude", "deepseek", {})
+
+
+def test_openrouter_is_open_only_because_every_request_forbids_training(home):
+    """Правило владельца 17.11: OpenRouter — только с ``data_collection: deny`` и ``zdr``. Требование — в каждом запросе
+    (поле ``provider``), и только вместе с ним стоит отметка, что данные Google этому окну можно."""
     providers.save_key("openrouter", "or-test-key-123456")
-    for pid in ("deepseek", "openrouter"):
-        assert "--strict-mcp-config" in models.command("claude", pid, {}), pid
+    assert "--strict-mcp-config" not in models.command("claude", "openrouter", {})
+    env = json.loads((models.profiles_dir() / "openrouter.json").read_text())["env"]
+    assert json.loads(env["CLAUDE_CODE_EXTRA_BODY"]) == {"provider": {"data_collection": "deny", "zdr": True}}
+    for p in models.PROFILES:
+        env = p.get("env") or {}
+        body = json.loads(env.get("CLAUDE_CODE_EXTRA_BODY") or "{}").get("provider") or {}
+        assert ("GAS_GOOGLE_OK" in env) is (body.get("data_collection") == "deny" and body.get("zdr") is True), p["id"]
 
 
 def test_learns_rule_lives_in_one_place():
