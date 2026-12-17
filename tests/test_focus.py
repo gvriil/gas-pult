@@ -249,6 +249,18 @@ def test_link_never_shows_another_chat_of_the_folder(server):
     assert call(s["base"], "/api/send", {"w": "@7", "text": "x"}, cookie, FX)[0] == 403 and not s["sent"]
 
 
+def test_long_switch_does_not_end_the_link(server, monkeypatch):
+    """Длинный чат меняет модель дольше полуминуты: ссылка ждёт, пока сервер его переключает, а не гаснет насовсем."""
+    s = server
+    _, _, cookie = open_link(s)
+    w = s["wins"].w.pop("@1")
+    monkeypatch.setattr(s["p"].pult, "moving", lambda: [w])
+    monkeypatch.setattr(focus, "GRACE", -1)
+    assert call(s["base"], "/api/sessions", None, cookie, FX)[0] == 503 and s["p"].focus.listing()
+    monkeypatch.setattr(s["p"].pult, "moving", list)
+    assert call(s["base"], "/api/sessions", None, cookie, FX)[0] == 410 and not s["p"].focus.listing()
+
+
 def test_window_numbers_start_over_after_tmux_restart(server):
     """Сервер перезагрузили: окна открыты заново, номер окна гостя теперь у другого чата той же папки."""
     s = server
@@ -454,6 +466,16 @@ def test_project_link_sees_its_project_only(server, monkeypatch):
     data["projects"].pop("p-shop")
     code, r3, _ = call(s["base"], "/api/sessions", None, cookie, FX)
     assert code == 410 and "Проект" in r3["error"]
+
+
+def test_guest_is_told_only_about_own_chats_moving(server, monkeypatch):
+    s = server
+    proj_server(s, monkeypatch)
+    d, cookie = proj_link(s)
+    mine = {**W1, "id": "@8", "focus": d["id"]}
+    monkeypatch.setattr(s["p"].pult, "moving", lambda: [dict(W1), dict(W2), mine])
+    assert call(s["base"], "/api/sessions", None, cookie, FX)[1]["moving"] == ["@8"]
+    assert call(s["base"], "/api/sessions", None, owner(s))[1]["moving"] == ["@1", "@2", "@8"]
 
 
 def test_project_link_finished_chats_only_its_own(server, monkeypatch):
