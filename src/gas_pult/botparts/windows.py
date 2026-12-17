@@ -877,6 +877,8 @@ class WindowsPart:
 
         def twin(path: str) -> Path | None:
             f = Path(path)
+            if f.suffix.lower() in doctext.IMAGES and prof and models.sees(prof):
+                return None                              # снимок модель видит сама: распознанное — для следующей
             mine = who and self.loose.get(path) == who and f.parent == inbox
             return doctext.twin(self.cfg.data, chat, f) or (doctext.keep(
                 self.cfg.data, chat, f, blind=bool(prof) and not models.sees(prof)) if mine else None)

@@ -214,12 +214,17 @@ def settle(local: Path, folder: Path | None, *, data: Path, chat: str = "", goog
         # имя на Диске узнаем, только когда файл ляжет: два «договор.docx» сразу получают разные — и тексты у них разные
         text = doctext.keep(data, chat, local, strip_stamp(local.name), blind=not eyes)
         put = place(local, folder=folder)
-        if text:
-            text.replace(text.with_name(put.name + ".txt"))
+        with contextlib.suppress(OSError):               # файл уже на месте — текст без своего имени загрузку не рушит
+            if text:
+                text.replace(text.with_name(put.name + ".txt"))
+        doctext.sent(data, chat, put)
+        if not text:
+            doctext.later(data, chat, put)
         return put
     if room := doctext.room(data, chat):
         local = local.rename(room / local.name)
-    doctext.keep(data, chat, local, blind=not eyes)
+    if not doctext.keep(data, chat, local, blind=not eyes):
+        doctext.later(data, chat, local)
     if folder:
         threading.Thread(target=_copy_to, args=(local, folder), daemon=True).start()
     return local
@@ -237,6 +242,7 @@ def _copy_to(local: Path, folder: Path):
 
 # ---------- перенос старого inbox: gas-pult inbox migrate ----------
 
+FRESH = 60                              # с: моложе — файл, возможно, ещё загружается
 STAMP = re.compile(r"^(?P<d>\d{8})-\d{6}-(?:[0-9a-f]{6}-)?(?P<rest>.+)$")
 
 
@@ -271,7 +277,9 @@ def transcript_projects(claude_dir: Path, names: set[str], roots: list[Path]) ->
                 for line in f:
                     if "inbox/" not in line:
                         continue
-                    hits = [n for n in names if n not in found and f"inbox/{n}" in line]
+                    # «договор.pdf» — не часть «договор.pdf.bak»
+                    hits = [n for n in names if n not in found and f"inbox/{n}" in line
+                            and re.search(re.escape(f"inbox/{n}") + r"(?![\w.-])", line)]
                     if not hits:
                         continue
                     try:
@@ -294,7 +302,8 @@ def migrate(inbox: Path, root: Path, roots: list[Path], *, claude_dir: Path | No
     Возвращает строки отчёта: ``{"file", "to", "ok", "error"}``."""
     if not root.is_dir():
         raise OSError(f"нет корня Диска {root} — Диск не смонтирован?")
-    files = sorted(p for p in inbox.iterdir() if p.is_file() and not skip(p)) if inbox.is_dir() else []
+    files = sorted(p for p in inbox.iterdir() if p.is_file() and not skip(p)
+                   and time.time() - p.stat().st_mtime > FRESH) if inbox.is_dir() else []
     projects = transcript_projects(claude_dir, {p.name for p in files}, roots) if claude_dir else {}
     out = []
     for p in files:

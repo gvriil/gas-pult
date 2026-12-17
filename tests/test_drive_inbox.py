@@ -167,6 +167,7 @@ def test_migrate(env, tmp_path, monkeypatch, capsys):
     inbox = env["data"] / "inbox"
     inbox.mkdir()
     (inbox / "20261101-090000-ab12cd-план.pdf").write_bytes(b"plan")         # упомянут в сессии alpha
+    (inbox / "20261101-090000-ab12cd-план.pd").write_bytes(b"other")         # похожее имя — не он: в архив
     (inbox / "20261102-090000-чек.jpg").write_bytes(b"check")                # проект неизвестен — в архив
     (inbox / "ревью-2026-11-14-2100.md").write_text("отчёт")                 # #ревью — остаётся для штаба
     cl = tmp_path / "claude" / "projects" / "-alpha"
@@ -175,10 +176,14 @@ def test_migrate(env, tmp_path, monkeypatch, capsys):
            "message": {"content": f"Файл из панели: {inbox}/20261101-090000-ab12cd-план.pdf"}}
     (cl / "s.jsonl").write_text(json.dumps(rec, ensure_ascii=False) + "\n")
 
+    cli.main(["inbox", "migrate", "--claude-dir", str(tmp_path / "claude")])
+    assert len(list(inbox.iterdir())) == 4                                   # моложе минуты — вдруг ещё загружается
+    monkeypatch.setattr(drive_inbox, "FRESH", -1)
     cli.main(["inbox", "migrate", "--dry-run", "--claude-dir", str(tmp_path / "claude")])
-    assert "проверка" in capsys.readouterr().out and len(list(inbox.iterdir())) == 3   # ничего не тронуто
+    assert "проверка" in capsys.readouterr().out and len(list(inbox.iterdir())) == 4   # ничего не тронуто
 
     cli.main(["inbox", "migrate", "--claude-dir", str(tmp_path / "claude")])
+    assert (env["drive"] / "gas-pult" / "Входящие-архив" / "2026-11-01-план.pd").read_bytes() == b"other"
     assert (env["drive"] / "alpha" / "Входящие" / "2026-11-01-план.pdf").read_bytes() == b"plan"
     assert (env["drive"] / "gas-pult" / "Входящие-архив" / "2026-11-02-чек.jpg").read_bytes() == b"check"
     assert [p.name for p in inbox.iterdir()] == ["ревью-2026-11-14-2100.md"]
@@ -188,6 +193,7 @@ def test_migrate_keeps_local_when_size_differs(env, monkeypatch):
     inbox = env["data"] / "inbox"
     inbox.mkdir()
     (inbox / "a.bin").write_bytes(b"12345")
+    monkeypatch.setattr(drive_inbox, "FRESH", -1)
     monkeypatch.setattr(drive_inbox, "copy_stream", lambda r, w, size=None: w.write(r.read()[:2]))   # обрыв
     rows = drive_inbox.migrate(inbox, env["drive"], env["cfg"].roots())
     assert not rows[0]["ok"] and "размер" in rows[0]["error"] and (inbox / "a.bin").exists()

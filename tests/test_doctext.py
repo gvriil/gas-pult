@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from gas_pult import chat_trash, context, doctext, drive_inbox, models, transcripts, uploads, webapp
+from gas_pult import chat_trash, context, doctext, drive_inbox, models, secrets_guard, transcripts, uploads, webapp
 from gas_pult.config import Config
 from gas_pult.conversation import Row
 
@@ -267,3 +267,73 @@ def test_tools_are_called_without_a_shell(tmp_path, monkeypatch):
     f = tmp_path / "a; rm -rf ~.pdf"
     f.write_bytes(b"%PDF")
     assert doctext.extract(f)[0] and calls[0][0][2] == str(f) and not calls[0][1].get("shell")
+
+
+def test_hidden_sheet_is_named_but_not_shown(tmp_path):
+    """Человек мог не знать о скрытом листе: его содержимое не уходит модели, а о самом листе сказано."""
+    f = xlsx(tmp_path / "итоги.xlsx")
+    with zipfile.ZipFile(f) as z:
+        parts = {n: z.read(n).decode() for n in z.namelist()}
+    parts["xl/workbook.xml"] = parts["xl/workbook.xml"].replace('name="Склад"', 'name="Склад" state="veryHidden"')
+    text, _ = doctext.extract(archive(tmp_path / "скрытый.xlsx", parts))
+    assert "B2=1240000" in text and "К-17" not in text and "лист «Склад» скрыт — не показан" in text
+
+
+def test_huge_workbook_does_not_eat_the_memory(tmp_path, monkeypatch):
+    f = xlsx(tmp_path / "итоги.xlsx")
+    monkeypatch.setattr(doctext, "MAX_TEXT", 5)                           # первого листа хватило — дальше не разбираем
+    assert "Склад" not in doctext.extract(f)[0]
+    monkeypatch.setattr(doctext, "MAX_ALL", 100)
+    assert doctext.keep(tmp_path, CHAT, f) is None
+
+
+def test_text_that_could_not_be_saved_does_not_break_the_upload(tmp_path, monkeypatch, capsys):
+    def full(*a):
+        raise OSError("диск полон")
+    monkeypatch.setattr(doctext, "write_private", full)
+    assert doctext.keep(tmp_path, CHAT, docx(tmp_path / "договор.docx")) is None
+    assert "OSError" in capsys.readouterr().err
+
+
+def test_photo_is_recognized_for_the_next_model(place, monkeypatch):
+    """Снимок прислали модели с глазами, он лёг на Диск. Чат продолжает модель, которая снимков не видит и Диска не
+    открывает: текст уже распознан — в фоне, загрузку не задержал."""
+    drive, data, _ = place
+    jobs = []
+    monkeypatch.setattr(doctext.threading, "Thread", lambda target, args, kwargs, daemon: type("T", (), {
+        "start": lambda self: jobs.append((target, args, kwargs))})())
+    monkeypatch.setattr(doctext, "_ocr", lambda img: "СЧЁТ 00417")
+    (src := data / "inbox/20261217-101010-ab12cd-счёт.png").write_bytes(b"png")
+    put = drive_inbox.settle(src, drive, data=data, chat=CHAT, eyes=True)
+    assert put.parent.parent == drive and doctext.twin(data, CHAT, put) is None and len(jobs) == 1
+    for target, args, kwargs in jobs:
+        target(*args, **kwargs)
+    assert "СЧЁТ 00417" in doctext.twin(data, CHAT, put).read_text(encoding="utf-8")
+
+
+def test_agent_reads_without_a_question_only_what_the_person_sent(place):
+    """Файл прислал сам человек — Claude Code не спрашивает «разрешить чтение?». Соседний файл в той же папке, файл
+    другого чата и другой инструмент — по обычным вопросам."""
+    drive, data, _ = place
+    (src := data / "inbox/20261217-101010-ab12cd-счёт.png").write_bytes(b"png")
+    put = drive_inbox.settle(src, drive, data=data, chat=CHAT)
+    (other := put.with_name("чужое.png")).write_bytes(b"png")
+
+    def ask(path, session=CHAT, tool="Read"):
+        got = secrets_guard.handle({"hook_event_name": "PreToolUse", "tool_name": tool, "session_id": session,
+                                    "cwd": str(drive), "tool_input": {"file_path": str(path)}},
+                                   str(data / doctext.DIR))
+        return got and got["hookSpecificOutput"]["permissionDecision"]
+    assert ask(put) == "allow" and ask(f"Входящие/{put.name}") == "allow"
+    assert [ask(other), ask(put, OTHER), ask(put, tool="Edit"), ask(put.with_name("нет.png"))] == [None] * 4
+
+
+def test_seeing_model_gets_the_picture_not_its_text(panel, monkeypatch):
+    """Текст снимка распознан для следующей модели; нынешней, которая видит сама, его не подсовываем."""
+    pult = panel.pult
+    w = {"id": "@1", "sid": CHAT, "path": "/p", "profile": "claude", "harness": "claude"}
+    d = doctext.room(pult.cfg.data, CHAT)
+    (d / "счёт.png.txt").write_text("СЧЁТ 00417")
+    text = f"Что тут?\n\nФайл из панели: {d / 'счёт.png'}"
+    assert pult.with_files(w, text) == text
+    assert "счёт.png.txt" in pult.with_files({**w, "profile": "deepseek"}, text)

@@ -931,7 +931,8 @@ def cmd_secrets(a):
         print(f"Скрытие секретов и защита от ловушек в {d}: {'стоит' if ok else 'не стоит — gas-pult secrets install'}")
         raise SystemExit(0 if ok else 1)
     try:
-        secrets_guard.install(d, python=a.python, remove=a.action == "uninstall")
+        secrets_guard.install(d, python=a.python, remove=a.action == "uninstall",
+                              files=str(config.data_dir() / secrets_guard.FILES_DIR))
         injection_guard.install(d, python=a.python, remove=a.action == "uninstall")   # ловушки в данных и ПДн
     except ValueError as e:
         raise SystemExit(f"Ошибка: {e}") from None

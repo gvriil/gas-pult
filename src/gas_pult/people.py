@@ -512,7 +512,7 @@ def claude_dir(data: Path, uid, owners) -> Path | None:
     for x in (d, d.parent, d.parent.parent):
         x.chmod(0o700)
     try:                                                # скрытие секретов — в каждой папке человека (secrets_guard)
-        secrets_guard.install(d, out=None)
+        secrets_guard.install(d, out=None, files=str(data / secrets_guard.FILES_DIR))
         injection_guard.install(d, out=None)             # ловушки в данных и ПДн (GAS-16, слой 5)
     except (OSError, ValueError) as e:
         print(f"secrets_guard: {d}: {type(e).__name__}", file=sys.stderr, flush=True)

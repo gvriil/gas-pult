@@ -324,7 +324,7 @@ def _strings(obj):
 
 # Файлы чата (doctext.py): ``<данные>/files/<чат>/<имя>.txt`` — текст документа, который прислал человек. Здесь — потому
 # что хук запускается одним файлом, без пакета.
-FILES_DIR = "files"
+FILES_DIR, SENT_FILE = "files", ".sent"
 CHAT_ID = re.compile(r"[0-9a-fA-F-]{8,64}")
 
 
@@ -339,6 +339,19 @@ def room_of(files: str, session: str) -> str:
     chat = str(rec.get("chat_id") or session)
     room = os.path.join(files, chat) if files and CHAT_ID.fullmatch(chat) else ""
     return room if room and os.path.isdir(room) else ""
+
+
+def given(files: str, session: str, path: str, cwd: str = "") -> bool:
+    """Этот файл человек сам прислал чату, который ведёт сессия (``doctext.sent``), — спрашивать не о чем."""
+    room = room_of(files, session)
+    if not room or not path:
+        return False
+    try:
+        with open(os.path.join(room, SENT_FILE), encoding="utf-8") as f:
+            names = {os.path.realpath(x) for x in f.read().splitlines() if x}
+    except OSError:
+        return False
+    return os.path.realpath(os.path.join(cwd, path)) in names
 
 
 def text_twin(room: str, path: str) -> str:
@@ -438,8 +451,9 @@ def prompt_reason(types) -> str:
             "без ключа.")
 
 
-def handle(data: dict) -> dict | None:
-    """Ответ хука на событие Claude Code (JSON со стандартного ввода) — или None: ничего не менять."""
+def handle(data: dict, files: str = "") -> dict | None:
+    """Ответ хука на событие Claude Code (JSON со стандартного ввода) — или None: ничего не менять. ``files`` — папка
+    файлов чатов: файл, который человек сам прислал этому чату, агент читает без вопроса."""
     ev = data.get("hook_event_name")
     cwd = data.get("cwd") or os.getcwd()
     if ev == "UserPromptSubmit":
@@ -458,6 +472,9 @@ def handle(data: dict) -> dict | None:
                                              "вход в сервис — поставьте задачу человеку.")}}
         name = env_target(tool, inp)
         if not name:
+            if tool == "Read" and given(files, str(data.get("session_id") or ""), str(inp.get("file_path") or ""), cwd):
+                return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
+                                               "permissionDecisionReason": "файл прислал сам человек в этот чат"}}
             return None
         return {"hookSpecificOutput": {
             "hookEventName": "PreToolUse", "permissionDecision": "deny",
@@ -502,8 +519,9 @@ def _ours(group: dict) -> bool:
     return any(TAG in str(h.get("command", "")) for h in group.get("hooks", []) if isinstance(h, dict))
 
 
-def wanted_hooks(script: Path, python: str) -> dict:
-    cmd = f"{shlex.quote(python)} {shlex.quote(str(script))} hook"
+def wanted_hooks(script: Path, python: str, files: str = "") -> dict:
+    cmd = f"{shlex.quote(python)} {shlex.quote(str(script))} hook" + (f" {shlex.quote(f'--files={files}')}" if files
+                                                                      else "")
     out = {}
     for ev, matcher in EVENTS.items():
         g = {"hooks": [{"type": "command", "command": cmd, "timeout": 20}]}
@@ -538,7 +556,7 @@ def _write(path: Path, text: str, mode: int):
     os.replace(tmp, path)
 
 
-def install(config_dir, python: str | None = None, remove: bool = False, out=print) -> dict:
+def install(config_dir, python: str | None = None, remove: bool = False, out=print, files: str = "") -> dict:
     """Поставить (или убрать) хуки в ``<config_dir>/settings.json``; скрипт — копией в ``<config_dir>/hooks/``.
 
     Идемпотентно: второй запуск ничего не меняет. Перед правкой settings.json — бэкап рядом
@@ -566,7 +584,7 @@ def install(config_dir, python: str | None = None, remove: bool = False, out=pri
         if not script.exists() or script.read_text(encoding="utf-8") != body:
             _write(script, body, 0o644)
             res["changed"] = True
-        new = merge(settings, wanted_hooks(script, python or sys.executable))
+        new = merge(settings, wanted_hooks(script, python or sys.executable, files))
     if new != settings:
         if raw:
             bak = sfile.with_name(f"settings.json.bak-{time.strftime('%Y%m%d-%H%M%S')}")
@@ -597,10 +615,10 @@ def installed(config_dir) -> bool:
 
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    files = next((a.split("=", 1)[1] for a in argv[1:] if a.startswith("--files=")), "")
     if argv[:1] == ["hook"]:
-        return hook_main()
+        return hook_main(handler=lambda d: handle(d, files))
     if argv[:1] == ["drive-hook"]:                      # окно модели, которой нельзя данные Google (models.command)
-        files = next((a.split("=", 1)[1] for a in argv[1:] if a.startswith("--files=")), "")
         roots = drive_roots(a for a in argv[1:] if not a.startswith("--files="))
         return hook_main(handler=lambda d: drive_handle(d, roots, files))
     if argv[:1] == ["check"]:                           # проверить текст со стандартного ввода: только типы
