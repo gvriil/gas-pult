@@ -52,6 +52,17 @@ def test_dim_field_is_a_draft_only_when_asked():
     assert tmux.prompt_draft(lines, dim=True) == TEXT       # для «наш текст висит?» — видим
 
 
+def test_suggestion_in_light_theme_is_not_a_draft():
+    """Claude Code 2.1.350, светлая тема: подсказка следующей просьбы — тёмно-серым, а не бледным (стенд 17.12). Раньше
+    после смены модели она попадала человеку в поле ввода. Цветная команда и обычный текст — набранное."""
+    ghost = "\x1b[39m❯ \x1b[38;5;240mПродолжай по плану\x1b[39m"
+    assert tmux.prompt_draft(["", RULE, ghost, RULE]) == "" and tmux.prompt_hint([ghost]) == "Продолжай по плану"
+    assert tmux.prompt_draft(["", RULE, "❯ \x1b[38;2;95;95;95mПродолжай\x1b[39m", RULE]) == ""
+    for typed in ("❯ \x1b[38;5;63m/exit\x1b[39m", "❯ \x1b[38;2;87;105;247m/exit\x1b[39m", "❯ /exit",
+                  "❯ \x1b[38;5;240m\x1b[39m/exit", "❯ \x1b[2m\x1b[22m/exit"):
+        assert tmux.prompt_draft(["", RULE, typed, RULE]) == "/exit"
+
+
 def test_placeholder_after_cursor_is_not_a_draft():
     lines = ["", RULE, "❯ \x1b[7m \x1b[27m\x1b[2mTry \"fix lint errors\"\x1b[22m", RULE]
     assert tmux.prompt_draft(lines) == ""
