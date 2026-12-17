@@ -469,7 +469,7 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
             if not self.tmux.window(wid):
                 return send("Этого окна уже нет.")
             try:
-                self.set_state(notify_levels=notifylevel.updated(self.state(), wid, lv))
+                self.edit_state(lambda st: {"notify_levels": notifylevel.updated(st, wid, lv)})
             except ValueError as e:
                 return send(str(e))
             return send(f"🔔 Уведомления этой сессии: {notifylevel.TITLES.get(lv, 'как в настройках')}.")

@@ -169,6 +169,21 @@ def test_same_session_still_gets_its_context_file(home):
     assert step.carry() == {} and step.join() is None and f.read_text(encoding="utf-8") == "контекст"
 
 
+@pytest.mark.parametrize("profile", ["claude", "openrouter"])
+def test_switched_off_tools_stay_off_everywhere(home, profile):
+    """Человек выключил почту в этом чате. Бот и запасной поставщик запускали новую модель без этого запрета (стенд
+    17.12) — теперь он приходит вместе с решением «как продолжить», а не из каждого места отдельно."""
+    from gas_pult import chatmcp
+    sid, f = u(), home / "data" / "chat-mcp.json"
+    journal(sid, owned(NEW), user("привет"), bot("да"))
+    chatmcp.put(f, sid, ["claude.ai Gmail"])
+    step, c, _ = go(home, sid, profile)
+    assert step.tail.count("--disallowedTools mcp__claude_ai_Gmail") == 1 and step.plan.fresh is (profile != "claude")
+    new = u()                                                            # «начать заново» — тот же набор
+    assert "mcp__claude_ai_Gmail" in c.off(sid, new) and chatmcp.get(f, new) == ["claude.ai Gmail"]
+    assert c.off(u(), u()) == ""
+
+
 def test_scripts_use_the_same_decision(home, monkeypatch, capsys):
     """Пробуждение и восстановление после перезагрузки (``chats launch``): то же правило, чат связан сразу."""
     from gas_pult import cli

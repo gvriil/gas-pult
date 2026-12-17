@@ -15,6 +15,7 @@ import contextlib
 import json
 import os
 import secrets
+import shlex
 import threading
 import time
 import uuid
@@ -26,7 +27,9 @@ from gas_pult import (
     guest_agents,
     harness,
     models,
+    notifylevel,
     projects,
+    repos,
     setup,
 )
 from gas_pult import (
@@ -328,6 +331,19 @@ class BotModelMenu:
         return f"{head}\n" + "\n".join(summary) + "\nКак переключить чат?", rows
 
 
+def keep_choice(pult, old: str, new: str, model: str = "", effort: str = "", active: bool = False):
+    """Окно чата пересоздано (``old`` → ``new``): его модель, усилие и уровень уведомлений — за ним. Пустые модель и
+    усилие — выбора нет. ``active`` — сделать окно активным в боте; прежнее было активным — остаётся."""
+    def change(st: dict) -> dict:
+        out: dict = {"notify_levels": notifylevel.moved(st, old, new)}
+        for k, v in (("window_models", model), ("window_efforts", effort)):
+            out[k] = {i: x for i, x in (st.get(k) or {}).items() if i != old} | ({new: v} if v else {})
+        if active or st.get("active") == old:            # чужое окно активным не делаем
+            out["active"] = new
+        return out
+    pult.edit_state(change)
+
+
 BOT_MENU = BotModelMenu()
 
 
@@ -389,8 +405,9 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
     else:
         models.check_model(target_profile, model or "")
         cmd = models.command(pult.cfg.claude, target_profile, st, home=home, path=path, model=model)
+        cmd += repos.flags(st, path)                     # подключённые папки — как у панели
         if model:
-            cmd += f" --model {model}"
+            cmd += f" --model {shlex.quote(model)}"
         if target_profile == "claude" and effort in CLAUDE_EFFORTS and effort != "auto":
             cmd += f" --effort {effort}"
         if keep and src_h.name == "claude" and old_sid:  # та же сессия или новая с контекстом — решает одно место
@@ -400,10 +417,10 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
         elif keep and old_sid:                           # чат вёл другой агент
             plan = pult.carry.from_agent(old_sid)
             new_sid = plan.sid
-            cmd += plan.flags()
+            cmd += pult.carry.off(old_sid, new_sid) + plan.flags()
         else:
             new_sid = str(uuid.uuid4())
-            cmd += f" --session-id {new_sid}"
+            cmd += f"{pult.carry.off(old_sid, new_sid)} --session-id {new_sid}"
         mark = target_profile
 
     # Штатно закрываем старый процесс (одно правило с панелью) и открываем новое окно с теми же метаданными
@@ -442,14 +459,8 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
         routes.moved(w["id"], wid)
 
     if target_profile == "claude":                       # выбор человека: после сна — тоже подписка
-        pult.set_state(claude_pinned=fallback.pin(st, new_sid))
-    own = {k: v for k, v in (st.get("window_models") or {}).items() if k != w["id"]}
-    effs = {k: v for k, v in (st.get("window_efforts") or {}).items() if k != w["id"]}
-    if model:
-        own[wid] = model
-    if effort:
-        effs[wid] = effort
-    pult.set_state(active=wid, window_models=own, window_efforts=effs)
+        pult.edit_state(lambda now: {"claude_pinned": fallback.pin(now, new_sid)})
+    keep_choice(pult, w["id"], wid, model, effort, active=True)
 
     if hprompt:
         def _deliver():
@@ -463,6 +474,7 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
                     return
         threading.Thread(target=_deliver, daemon=True).start()
 
+    warn = WARN if rep.get("error") else pult.carry.off_warning(old_sid, h_dst.title) if dst_is_agent else ""
     return {"id": wid, "executor": executor, "provider": target_profile, "model": model, "effort": effort,
-            "handoff": bool(hfile or plan) and not rep.get("error"), **({"warn": WARN} if rep.get("error") else {}),
+            "handoff": bool(hfile or plan) and not rep.get("error"), **({"warn": warn} if warn else {}),
             **({"draft": draft} if draft else {})}

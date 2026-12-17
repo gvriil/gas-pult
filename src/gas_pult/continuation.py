@@ -114,6 +114,21 @@ class Continuation:
         f = self.file(sid) if transcripts.valid_sid(sid) else None
         return f" --append-system-prompt-file {shlex.quote(str(f))}" if f and f.is_file() else ""
 
+    def off(self, sid: str, new: str = "") -> str:
+        """Интеграции, которые человек выключил в этом чате, — ключом запуска. Одно место на все пути: бот и запасной
+        поставщик его забывали, и выключенная почта снова была видна новой модели (стенд 17.12). ``new`` — чат начинают
+        заново: выключенное остаётся и у новой сессии."""
+        f = self.data / "chat-mcp.json"
+        off = chatmcp.get(f, sid)
+        if new and off:
+            chatmcp.put(f, new, off)
+        return chatmcp.flags(off)
+
+    def off_warning(self, sid: str, agent: str) -> str:
+        """Другой агент (Codex, Pi…) о выключенном в чате не знает: у него свои подключения. Говорим человеку сразу."""
+        off = chatmcp.get(self.data / "chat-mcp.json", sid)
+        return f"В чате выключено: {', '.join(off)}. У {agent} свои подключения — проверьте их." if off else ""
+
     def decide(self, path: str, sid: str, home: Path | None, profile: str, state: dict) -> Plan:
         """Можно ли отдать поставщику ``profile`` прежнюю сессию ``sid``. Только чтение: ничего не меняет."""
         sid, profile = transcripts.valid_sid(sid), profile or CLAUDE
@@ -251,15 +266,16 @@ class GoOn:
         self.model, self.state, self._chats, self._moved = model, state, chats, moved
         self.rids = str(w.get("focus") or "").split()
         old, path = transcripts.valid_sid(w.get("sid")), w["path"]
+        off = carry.off(old)                             # выключенное человеком в чате — при любом пути запуска
         self.plan = carry.decide(path, old, home, self.profile, state) if old else Plan("")
         if self.plan.fresh:
-            self.sid, self.tail = self.plan.sid, self.plan.flags()
+            self.sid, self.tail = self.plan.sid, off + self.plan.flags()
             last = transcripts.last_model(path, home=home, sid=old) if not model and self.profile == CLAUDE else ""
             if last and transcripts.is_claude_model(last):       # сменился только аккаунт — модель чата прежняя
                 self.model, self.tail = last, f" --model {shlex.quote(last)}{self.tail}"
             return
         self.sid = gateway(path, old, home, self.profile, self.rids) if old else ""
-        self.tail = "" if model else transcripts.subscription_flag(self.profile, path, self.sid, home)
+        self.tail = off + ("" if model else transcripts.subscription_flag(self.profile, path, self.sid, home))
         self.tail += transcripts.resume_args(self.sid) + carry.flags(self.sid)
 
     def carry(self, uid=None, interrupted: bool = False) -> dict:
@@ -306,7 +322,7 @@ def script_command(data: Path, claude: str, w: dict, text: str = "") -> tuple[st
     profile, home = fallback.resume_profile(st, sid, str(w.get("profile") or ""), own), people.home_of(w, data)
     go = standalone(data, w, profile, st, home=home)
     cmd = models.command(claude, profile, st, home=home, path=path, model=go.model) + repos.flags(st, path)
-    cmd += chatmcp.flags(chatmcp.get(data / "chat-mcp.json", sid)) + go.tail
+    cmd += go.tail
     go.carry(uid="script")
     go.join()
     return cmd + (f" {shlex.quote(text)}" if text else ""), profile, go.sid

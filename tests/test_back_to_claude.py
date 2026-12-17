@@ -154,6 +154,7 @@ def test_restart_back_to_claude_starts_own_session_and_remembers_choice(tmp_path
     tmux = SimpleNamespace(new_window=lambda name, p, cmd, **kw: opened.append(cmd) or "@9",
                            window=lambda wid: None, windows=list)
     pult = SimpleNamespace(state=lambda: state, set_state=lambda **kw: state.update(kw), home_of=lambda w: None,
+                           edit_state=lambda change: state.update(change(state)),
                            routes=None)
     panel = SimpleNamespace(tmux=tmux, pult=pult, cfg=SimpleNamespace(claude="claude", data=tmp_path),
                             focus=SimpleNamespace(move=lambda a, b: None), CHAT_MCP=tmp_path / "chat-mcp.json",
@@ -237,7 +238,7 @@ def test_restart_route_accepts_stopped_window(tmp_path, monkeypatch):
         kill=lambda wid: killed.append(wid),
         new_window=lambda name, p, cmd, **kw: opened.append((cmd, kw)) or "@19",
     )
-    pult = SimpleNamespace(state=lambda: state, set_state=lambda **kw: state.update(kw),
+    pult = SimpleNamespace(state=lambda: state, edit_state=lambda change: state.update(change(state)),
                            home_of=lambda _w: None, routes=None)
     panel = SimpleNamespace(
         tmux=tmux, pult=pult, cfg=SimpleNamespace(claude="claude", data=tmp_path),

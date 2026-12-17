@@ -176,6 +176,7 @@ def test_panel_opens_and_revives_pi_window(monkeypatch, tmp_path):
     p = webapp.Panel.__new__(webapp.Panel)
     p.tmux = t
     p.pult = type("P", (), {"home": "/home/u", "turn_running": lambda self, w: False,
+                            "unsent_draft": lambda self, w: "",
                             "switching": lambda self, w: contextlib.nullcontext(w)})()
     p.mark_by = lambda wid, uid: None
     p.check = lambda profile, uid: None
