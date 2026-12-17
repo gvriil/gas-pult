@@ -674,9 +674,9 @@ def test_activity_note_in_window(monkeypatch):
 
 # ---------- панель: окна, права, маршруты ----------
 class FakePult:
-    turn_running = staticmethod(lambda w: False)
+    as_chat = staticmethod(lambda w: w)
+    left_open = staticmethod(lambda w, keep=True: (False, ""))
     switching = staticmethod(lambda w, wait=None: contextlib.nullcontext(w if w.get("id") else None))
-    unsent_draft = staticmethod(lambda w: "")
     home = "/home/u"
 
     def __init__(self, data: Path, state=None):

@@ -175,8 +175,8 @@ def test_panel_opens_and_revives_pi_window(monkeypatch, tmp_path):
                                                     "sid": "22222222-2222-4222-8222-222222222222"}})()
     p = webapp.Panel.__new__(webapp.Panel)
     p.tmux = t
-    p.pult = type("P", (), {"home": "/home/u", "turn_running": lambda self, w: False,
-                            "unsent_draft": lambda self, w: "",
+    p.pult = type("P", (), {"home": "/home/u", "left_open": lambda self, w, keep=True: (False, ""),
+                            "as_chat": lambda self, w: w,
                             "open_next": lambda self, draft, *a, **kw: t.new_window(*a, **kw),
                             "switching": lambda self, w: contextlib.nullcontext(w)})()
     p.mark_by = lambda wid, uid: None

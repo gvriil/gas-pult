@@ -125,8 +125,10 @@ def collect(d: dict, pid: str, files: list[Path], folders: list[str], homes: lis
         if sid in by or not any(r["count"] for r in rows) or rows[-1]["home"] not in mine:
             continue
         own = str((meta.get(sid) or {}).get("project") or rows[-1]["project"] or "")
-        # журнал на диске есть, а среди файлов проекта его нет — не показывают по другой причине (запуск ``claude -p``)
-        if (own == pid if own else any(here(r) for r in rows)) and not any(_journal(r) for r in rows):
+        # журнал на диске есть, а среди файлов проекта его нет — не показывают по другой причине (запуск ``claude -p``).
+        # Смотрим нынешнюю сессию: журналы прежних остаются в проекте, откуда чат перенесли
+        now = next((r for r in rows if r["sid"] == sid), rows[-1])
+        if (own == pid if own else any(here(r) for r in rows)) and not _journal(now):
             out.append(_chat(d, sid, [], rows, store))
     return out
 
@@ -144,8 +146,9 @@ def _chat(d: dict, sid: str, files: list[Path], rows: list[dict], store) -> Chat
     n = {s: i for i, s in enumerate(sids)}
     files = sorted(files, key=lambda f: (n.get(f.stem, -1), age(f)))
     now = next((r for r in rows if r["sid"] == sid), None)
-    c = Chat(sid, sids + [r["sid"] for r in rows if r["sid"] not in n], files,
-             home_of(files[-1]) if files else Path(rows[-1]["home"]) if rows[-1]["home"] else None,
+    at = now or (None if files else rows[-1])            # чья папка — по нынешней сессии, а не по последнему журналу
+    home = home_of(files[-1]) if not at else Path(at["home"]) if at["home"] else None
+    c = Chat(sid, sids + [r["sid"] for r in rows if r["sid"] not in n], files, home,
              next((r["path"] for r in reversed(rows) if r["path"]), ""), now["harness"] if now else CLAUDE,
              ids=[r["id"] for r in rows])
     if rows and len(c.sids) > len(files):

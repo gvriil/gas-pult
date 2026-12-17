@@ -73,6 +73,13 @@ class Talks:
             self.sync(i, ref)
         return [i for _, i in got]
 
+    def agent_of(self, sid: str) -> str:
+        """Какой агент вёл эту сессию; не знаем — Claude Code."""
+        try:
+            return self.store.harness_of(sid) or CLAUDE
+        except sqlite3.Error:
+            return CLAUDE
+
     def known(self, sids) -> bool:
         """Есть ли у нас разговор хоть одной из этих сессий."""
         try:

@@ -307,6 +307,99 @@ def test_pages_are_told_that_the_chat_is_moving(tmp_path):
     assert p.moving() == []
 
 
+def test_window_number_of_another_chat_is_not_taken(tmp_path):
+    """Сервер перезагрузили: под номером «@1» уже другой чат. Замок находит окно по номеру чата, а не берёт чужое."""
+    mine, other = chat_window("@1", str(uuid.UUID(int=1))), chat_window("@1", str(uuid.UUID(int=9)))
+    p = pult_with(tmp_path, other, chat_window("@4", mine["sid"]))
+    with p.switching(mine) as now:
+        assert now["id"] == "@4"
+    p.tmux.wins = [other]
+    with p.switching(mine) as now:
+        assert now is None
+
+
+def test_message_waits_for_the_switch_and_goes_to_the_new_window(tmp_path):
+    """Написали из бота ровно тогда, когда панель меняла модель: сообщение уходило в закрываемое окно и оставалось без
+    ответа. Теперь ждёт и уходит в новое окно чата; другой чат никого не ждёт."""
+    old, new = (str(uuid.UUID(int=n)) for n in (1, 2))
+    a, x = chat_window("@1", old), chat_window("@9", "z" * 8)
+    p, inside = pult_with(tmp_path, a, x), threading.Event()
+
+    def switch():
+        with p.switching(a):
+            inside.set()
+            time.sleep(0.5)
+            projects.Store(tmp_path / projects.FILE, str(tmp_path)).supersede(old, new)
+            p.tmux.wins = [chat_window("@2", new), x]
+
+    t = threading.Thread(target=switch)
+    t.start()
+    inside.wait(5)
+    assert p.settled(x) is x and p.settled({"id": "@1", "space": "alpha"})["id"] == "@1"
+    assert p.settled(a)["id"] == "@2"
+    t.join()
+    p.CHAT_WAIT = 0.2
+    with p.switching(p.tmux.wins[0]), pytest.raises(windows.NotReady, match="меняет модель"):
+        p.settled(chat_window("@2", new))
+
+
+def test_state_of_the_turn_is_read_when_nobody_is_typing(tmp_path, monkeypatch):
+    """Сообщение вставляют прямо сейчас: сначала оно уходит агенту, потом смотрим, идёт ли ход."""
+    p, log = pult_with(tmp_path, w := chat_window("@1", "")), []
+    monkeypatch.setattr(p, "turn_running", lambda win: bool(log), raising=False)
+    monkeypatch.setattr(p, "unsent_draft", lambda win: "", raising=False)
+    inside = threading.Event()
+
+    def paste():
+        with p.hold("@1"):
+            inside.set()
+            time.sleep(0.3)
+            log.append("ушло")
+
+    t = threading.Thread(target=paste)
+    t.start()
+    inside.wait(5)
+    assert p.left_open(w) == (True, "") and p.left_open(w, False) == (False, "")
+    t.join()
+
+
+@pytest.mark.parametrize("was", ["claude", "codex"])
+def test_second_thought_right_after_changing_the_agent(tmp_path, was):
+    """Выбрали другого агента, он не запустился или передумали: своей сессии у него ещё нет, продолжаем прежний
+    разговор. Раньше чат начинался с нуля."""
+    old = str(uuid.UUID(int=1))
+    p = pult_with(tmp_path, w := chat_window("@3", "", prev=old, mark="pi", harness="pi", profile="pi"))
+    p.carry = SimpleNamespace(talks=SimpleNamespace(agent_of=lambda sid: was if sid == old else "?"))
+    got = p.as_chat(w)
+    assert (got["sid"], got["harness"], got["mark"], got["prev"], got["id"]) == (old, was, was, "", "@3")
+    own = {**w, "sid": "pi-session"}
+    assert p.as_chat(own) is own and p.as_chat(chat_window("@5", "")) == chat_window("@5", "")
+
+
+def test_choice_of_another_chat_under_the_same_number_is_dropped(tmp_path):
+    """После перезагрузки номера окон те же, а чаты другие: модель, усилие и тишина прежнего «@5» новому чату не
+    достаются."""
+    st = {"window_models": {"@5": "чужая", "@7": "её"}, "window_efforts": {"@5": "max"},
+          "notify_levels": {"@5": "mute", "@7": "all"}}
+    pult = SimpleNamespace(edit_state=lambda change: st.update(change(st)))
+    session_ops.keep_choice(pult, "", "@5")
+    assert st["window_models"] == {"@7": "её"} and st["window_efforts"] == {} and st["notify_levels"] == {"@7": "all"}
+    session_ops.keep_choice(pult, "@7", "@5", "новая")
+    assert st["window_models"] == {"@5": "новая"} and st["notify_levels"] == {"@5": "all"}
+
+
+def test_error_is_not_forgotten_when_the_chat_is_busy(tmp_path):
+    """Поставщик отказал, а чат в этот миг держит панель. Человек передумал — запасной подхватит в следующий обход."""
+    @contextlib.contextmanager
+    def busy(win, wait=None):
+        raise ValueError("уже переключают")
+        yield
+    sw = fallback.Switcher(None, dict, "claude", switching=busy)
+    sw.pending["@1"] = {"kind": "overload", "code": 529, "t": 1.0, "text": "Overloaded"}
+    assert sw.step({"id": "@1", "name": "shop"}, idle=True) is None
+    assert sw.pending["@1"]["code"] == 529
+
+
 def restarting(tmp_path, now, state=None):
     """Панель, у которой замок отдаёт окно ``now``; настоящая смена — запись в ``done``."""
     done = []

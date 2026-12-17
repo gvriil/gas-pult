@@ -341,14 +341,17 @@ class FocusPart:
     def focus_window(self, rec: dict) -> dict | None:
         """Окно чата, на который дана ссылка: то же окно, а если его нет или tmux запускали заново (номера окон теперь у
         других чатов) — окно с тем же номером чата. Раньше брали любое окно той же папки («одно на проект»): пока чат
-        менял модель, гость попадал в другой чат владельца — видел его и мог туда писать (опыт 17.12)."""
-        wins = [x for x in self.tmux.windows() if x.get("path") == rec.get("path")]
-        w = next((x for x in wins if x["id"] == rec["w"]), None)
-        if not w or (rec.get("tm") or w.get("tm")) != (w.get("tm") or rec.get("tm")):      # нет метки — не сверяем
+        менял модель, гость попадал в другой чат владельца — видел его и мог туда писать (опыт 17.12).
+        У ссылки, выданной до этой правки, метки tmux нет: номеру окна верим, только если tmux старше ссылки."""
+        w, path = self.tmux.window(rec["w"]), rec.get("path")
+        tm = str((w or {}).get("tm") or "")
+        again = tm and (rec["tm"] != tm if rec.get("tm") else tm.isdigit() and int(tm) > rec.get("created", 0))
+        if not w or w.get("path") != path or again:
             d = self.projects.read()
             chat = projects.chat_id_of(d, rec.get("sid") or "")
-            w = next((x for x in wins if chat and projects.chat_id_of(d, x.get("prev") or x.get("sid") or "") == chat
-                      and (harness.is_agent(x) or x.get("stopped"))), None)
+            wins = [x for x in self.tmux.windows() if harness.is_agent(x) or x.get("stopped")]
+            w = next((x for x in wins if chat and x.get("path") == path
+                      and projects.chat_id_of(d, x.get("prev") or x.get("sid") or "") == chat), None)
         if w:
             now = {"w": w["id"], "sid": w.get("sid") or rec.get("sid") or "", "tm": w.get("tm") or ""}
             if any(rec.get(k, "") != v for k, v in now.items()):     # в том же окне начали новый разговор (/clear)

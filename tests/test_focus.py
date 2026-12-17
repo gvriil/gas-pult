@@ -272,6 +272,20 @@ def test_window_numbers_start_over_after_tmux_restart(server):
     assert call(s["base"], "/api/sessions", None, cookie, FX)[0] == 503
 
 
+def test_old_link_without_marks_trusts_only_the_same_tmux(server):
+    """Ссылка выдана до правки: разговора и метки tmux в записи нет. Tmux тот же — окно её; запущен позже ссылки — номер
+    окна мог достаться другому чату, и гость его не видит."""
+    s = server
+    _, _, cookie = open_link(s)
+    rid = s["p"].focus.listing()[0]["id"]
+    s["p"].focus.know(rid, {"sid": "", "tm": ""})
+    s["wins"].w["@1"]["tm"] = str(int(time.time()) + 60)
+    assert call(s["base"], "/api/sessions", None, cookie, FX)[0] == 503
+    s["wins"].w["@1"]["tm"] = "100"
+    assert [x["id"] for x in call(s["base"], "/api/sessions", None, cookie, FX)[1]["sessions"]] == ["@1"]
+    assert s["p"].focus._load()[rid]["sid"] == "chat-shop"                         # запомнила — дальше по номеру чата
+
+
 def test_new_talk_in_the_same_window_stays_with_the_guest(server):
     """Гость начал разговор заново (/clear) — окно то же; после перезапуска ссылка идёт уже за новым разговором."""
     s = server

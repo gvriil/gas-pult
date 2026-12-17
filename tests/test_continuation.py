@@ -310,6 +310,30 @@ def test_nothing_to_pass_is_said_and_not_continued(home, monkeypatch):
     assert lost.why == "lost"                                            # и база, и журнал — новая сессия, а не отказ
 
 
+@pytest.mark.parametrize("error,journal_left,refused", [
+    ("OperationalError", False, True),        # база занята: через минуту ответит и отдаст всё — пока нельзя
+    ("DatabaseError", True, True),            # испорчена, но журналы на диске: контекст собрался бы из них
+    ("DatabaseError", False, False),          # отдавать нечего — новая сессия без прежней части
+])
+def test_unknown_owner_is_not_a_permission(home, monkeypatch, error, journal_left, refused):
+    """Рецензия 17.12: проверка «чей это чат» падала, ответ был «можно», и контекст уходил чужому аккаунту в обход."""
+    import sqlite3
+    sid = u()
+    f = journal(sid, owned(OLD), user("а"), bot("б"))
+    if not journal_left:
+        f.unlink()
+    c = Continuation(home / "data")
+
+    def broken(*a, **kw):
+        raise getattr(sqlite3, error)("сбой")
+    monkeypatch.setattr(c.talks.store, "conversation_of", broken)
+    if not refused:
+        assert c.from_agent(sid, None, "claude", {}).fresh
+        return
+    with pytest.raises(ValueError, match="не удалось проверить"):
+        c.from_agent(sid, None, "claude", {})
+
+
 def test_failed_note_does_not_stop_the_switch(home, monkeypatch, capsys):
     """Прежнее окно уже закрыто: сбой записи о смене не должен оставить человека без окна."""
     import sqlite3

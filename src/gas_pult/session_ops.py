@@ -333,11 +333,12 @@ class BotModelMenu:
 
 def keep_choice(pult, old: str, new: str, model: str = "", effort: str = "", active: bool = False):
     """Окно чата пересоздано (``old`` → ``new``): его модель, усилие и уровень уведомлений — за ним. Пустые модель и
-    усилие — выбора нет. ``active`` — сделать окно активным в боте; прежнее было активным — остаётся."""
+    усилие — выбора нет: записанное под номером ``new`` — от другого чата (после перезагрузки сервера номера окон
+    начинаются заново). ``active`` — сделать окно активным в боте; прежнее было активным — остаётся."""
     def change(st: dict) -> dict:
         out: dict = {"notify_levels": notifylevel.moved(st, old, new)}
         for k, v in (("window_models", model), ("window_efforts", effort)):
-            out[k] = {i: x for i, x in (st.get(k) or {}).items() if i != old} | ({new: v} if v else {})
+            out[k] = {i: x for i, x in (st.get(k) or {}).items() if i not in (old, new)} | ({new: v} if v else {})
         if active or st.get("active") == old:            # чужое окно активным не делаем
             out["active"] = new
         return out
@@ -383,14 +384,15 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
     if target_profile == "openrouter" and model and model not in models.OPENROUTER_APPROVED:
         raise ValueError("эта модель не разрешена для OpenRouter")
 
-    src_h = harness.of(w)
+    chat = pult.as_chat(w)                               # чей разговор продолжаем: агент окна мог не успеть начать свой
+    src_h = harness.of(chat)
     dst_is_agent = target_profile in harness.JOURNAL_ONLY
     home = pult.home_of(w)
     st = pult.state()
     path = w["path"]
 
     hfile, hprompt, go, plan = None, "", None, None
-    old_sid, src_title = str(w.get("sid") or ""), src_h.title or src_h.name
+    old_sid, src_title = str(chat.get("sid") or ""), src_h.title or src_h.name
     chats = projects.Store(pult.cfg.data / projects.FILE, pult.home).read
 
     if dst_is_agent:
@@ -411,7 +413,7 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
         if target_profile == "claude" and effort in CLAUDE_EFFORTS and effort != "auto":
             cmd += f" --effort {effort}"
         if keep and src_h.name == "claude" and old_sid:  # та же сессия или новая с контекстом — решает одно место
-            go = pult.go_on(w, home, target_profile, model)
+            go = pult.go_on(chat, home, target_profile, model)
             new_sid = go.sid
             cmd += go.tail
         elif keep and old_sid:                           # чат вёл другой агент
@@ -424,7 +426,7 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
         mark = target_profile
 
     # Штатно закрываем старый процесс (одно правило с панелью) и открываем новое окно с теми же метаданными
-    interrupted, draft = keep and pult.turn_running(w), pult.unsent_draft(w)
+    interrupted, draft = pult.left_open(w, keep)
     if w.get("stopped") or w.get("sleep"):               # агента в окне уже нет — закрываем оболочку
         with contextlib.suppress(RuntimeError, OSError):
             pult.tmux.kill(w["id"])
@@ -435,10 +437,10 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
     if go:                                               # прежний процесс закрыт — журнал дописан
         rep = go.carry(uid=uid, interrupted=interrupted)
     elif plan:
-        rep = pult.carry.write(plan, chats(), w, home, profile=target_profile, model=model, state=st,
+        rep = pult.carry.write(plan, chats(), chat, home, profile=target_profile, model=model, state=st,
                                interrupted=interrupted, by=str(uid or ""))
     elif keep and old_sid:
-        hfile, rep = pult.carry.for_agent(chats(), w, home, target_profile, state=st, interrupted=interrupted,
+        hfile, rep = pult.carry.for_agent(chats(), chat, home, target_profile, state=st, interrupted=interrupted,
                                           by=str(uid or ""),
                                           google_ok=target_profile == "codex" and not w.get("focus") and not home)
         hprompt = chat_handoff.prompt(hfile, from_title=src_title) if hfile else ""
@@ -464,16 +466,7 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
     pult.carry.lead(new_sid or (old_sid if keep else ""), target_profile, model, effort, own=True)
 
     if hprompt:
-        def _deliver():
-            deadline = time.time() + 25.0
-            while time.time() < deadline:
-                time.sleep(1.0)
-                lines = pult.tmux.screen(wid, 12)
-                if any(tok in "\n".join(lines) for tok in ("❯", ">", "›", "? for shortcuts")):
-                    with contextlib.suppress(OSError, RuntimeError):
-                        pult.tmux.paste(wid, hprompt)
-                    return
-        threading.Thread(target=_deliver, daemon=True).start()
+        threading.Thread(target=pult.say_when_ready, args=(wid, hprompt, "handoff"), daemon=True).start()
 
     warn = WARN if rep.get("error") else pult.carry.off_warning(old_sid, h_dst.title) if dst_is_agent else ""
     return {"id": wid, "executor": executor, "provider": target_profile, "model": model, "effort": effort,

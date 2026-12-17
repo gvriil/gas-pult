@@ -121,7 +121,8 @@ def carrying(panel, root, moved=None):
     if not hasattr(panel, "project_data"):
         panel.project_data = dict
     panel.go_on = lambda *a: SessionsPart.go_on(panel, *a)
-    panel.pult.switching = contextlib.nullcontext
+    panel.pult.switching, panel.pult.as_chat = contextlib.nullcontext, lambda w: w
+    panel.pult.left_open = lambda w, keep=True: (False, "")
     panel.pult.open_next = lambda draft, *a, **kw: panel.tmux.new_window(*a, **kw)
     for name in ("_restart", "_revive", "own_choice"):
         setattr(panel, name, partial(getattr(SessionsPart, name), panel))
@@ -160,7 +161,7 @@ def test_restart_back_to_claude_starts_own_session_and_remembers_choice(tmp_path
     panel = SimpleNamespace(tmux=tmux, pult=pult, cfg=SimpleNamespace(claude="claude", data=tmp_path),
                             focus=SimpleNamespace(move=lambda a, b: None), CHAT_MCP=tmp_path / "chat-mcp.json",
                             busy_sid=lambda *a: None, leave=lambda w, *a: "закрыто",
-                            turn_running=lambda w: False, unsent_draft=lambda w: "", mark_by=lambda *a: None)
+                            mark_by=lambda *a: None)
     w = {"id": "@1", "name": "shop", "path": path, "sid": sid, "profile": "openrouter", "mark": "openrouter",
          "harness": "claude"}
     carrying(panel, tmp_path, moved := [])
@@ -245,7 +246,7 @@ def test_restart_route_accepts_stopped_window(tmp_path, monkeypatch):
         tmux=tmux, pult=pult, cfg=SimpleNamespace(claude="claude", data=tmp_path),
         focus=SimpleNamespace(move=lambda a, b: None), CHAT_MCP=tmp_path / "chat-mcp.json",
         busy_sid=lambda *a: None, mark_by=lambda *a: None, check=lambda *a: None,
-        forget_window=lambda wid: None, turn_running=lambda w: False, unsent_draft=lambda w: "",
+        forget_window=lambda wid: None,
     )
     panel.window = lambda wid: None
     panel.session_window = lambda wid: w if wid == "@11" else (_ for _ in ()).throw(LookupError("окна уже нет"))

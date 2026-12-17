@@ -1053,32 +1053,14 @@ class SessionsPart:
         return out
 
     def _deliver_handoff(self, wid: str, text: str, src: str = "handoff"):
-        """Текст в только что открытое окно: ждём программу, затем ``to_claude`` — он ждёт поле ввода (а не любой
-        значок «>» на стартовом экране)."""
+        """Текст в только что открытое окно (``Pult.say_when_ready``) — в фоне; не вышло — в журнал."""
         def run():
-            for _ in range(60):
-                w = self.tmux.window(wid)
-                if not w:
-                    return
-                if w.get("harness"):
-                    break
-                time.sleep(0.5)
-            try:
-                with self.pult.via(src):
-                    self.pult.to_claude(w, text)
-            except Exception as e:                      # окно занято, остановлено — в журнал, человек видит чат
-                self.events.event("send_error", "", w=wid, err=f"{src}: {type(e).__name__}")
-                print(f"{src} {wid}: {e}", flush=True)
+            if err := self.pult.say_when_ready(wid, text, src):
+                self.events.event("send_error", "", w=wid, err=f"{src}: {err}")
         threading.Thread(target=run, daemon=True).start()
 
     # ---------- перезапуск окна не обрывает разговор молча (жучок 2026-12-14-115920-e040c8) ----------
     CONTINUE_TURN = session_ops.CONTINUE_TURN
-
-    def turn_running(self, w: dict) -> bool:
-        return self.pult.turn_running(w)
-
-    def unsent_draft(self, w: dict) -> str:
-        return self.pult.unsent_draft(w)
 
     def _handoff_cross(self, w: dict, profile: str, *, keep: bool = True, uid=None, model: str | None = None,
                        effort: str | None = None, path: str = "", wname: str = "", closed=None,
@@ -1087,14 +1069,15 @@ class SessionsPart:
 
         Исходный журнал старого исполнителя сохраняется в истории проекта. Если ``keep=True``, последняя переписка
         очищается от секретов и кладётся в приватный файл ``handoff/*.md`` для нового исполнителя."""
-        src_h = harness.of(w)
+        chat = self.pult.as_chat(w)                      # чей разговор продолжаем: агент окна мог не успеть начать свой
+        src_h = harness.of(chat)
         dst_is_agent = profile in harness.JOURNAL_ONLY
         if uid is not None:
             self.check(profile or "claude", uid)
         target_path = path or w["path"]
         home = self.pult.home_of(w)
         st = self.pult.state()
-        old_sid = str(w.get("sid") or "")
+        old_sid = str(chat.get("sid") or "")
         src_title, hprompt, plan, h_dst = src_h.title or src_h.name, "", None, harness.HARNESSES.get(profile)
         if dst_is_agent:
             new_sid = str(uuid.uuid4()) if profile == "pi" else ""
@@ -1122,19 +1105,19 @@ class SessionsPart:
             cmd += self.carry.off(old_sid, new_sid) + (plan.flags() if plan else f" --session-id {new_sid}")
             dst_mark = profile or "claude"
 
-        interrupted, draft = keep and self.turn_running(w), self.unsent_draft(w)
+        interrupted, draft = self.pult.left_open(w, keep)
         self.leave(w, force)
         d, hfile, rep = self.project_data(), None, {}    # прежнее окно закрыто: журнал дописан
         if plan:
-            rep = self.carry.write(plan, d, w, home, profile=profile or "claude", model=model_used, state=st,
+            rep = self.carry.write(plan, d, chat, home, profile=profile or "claude", model=model_used, state=st,
                                    interrupted=interrupted, by=str(uid or ""))
             hfile = plan.file if rep.get("messages") else self.plain_context(
-                w, home, src_title, rep, not models.google_blocked(profile or "claude", st), plan.file)
+                chat, home, src_title, rep, not models.google_blocked(profile or "claude", st), plan.file)
         elif keep:
             google = self.agent_sees_google(profile, kw, w)
-            hfile, rep = self.carry.for_agent(d, w, home, profile, state=st, interrupted=interrupted,
+            hfile, rep = self.carry.for_agent(d, chat, home, profile, state=st, interrupted=interrupted,
                                               by=str(uid or ""), google_ok=google)
-            hfile = hfile or self.plain_context(w, home, src_title, rep, google,
+            hfile = hfile or self.plain_context(chat, home, src_title, rep, google,
                                                 self.carry.file(f"agent-{uuid.uuid4()}"))
             hprompt = chat_handoff.prompt(hfile, from_title=src_title) if hfile else ""
         failed = ""
@@ -1198,9 +1181,11 @@ class SessionsPart:
         ``closed()`` — вызывается после закрытия окна и до запуска нового (перенос журнала: Claude уже вышел).
         ``handoff=True`` разрешает сменить исполнителя из окна ``JOURNAL_ONLY`` (Pi/Codex/Antigravity/OpenCode/Hermes).
         """
-        name = w.get("mark") if w.get("mark") in harness.JOURNAL_ONLY else harness.of(w).name
+        running = w.get("mark") if w.get("mark") in harness.JOURNAL_ONLY else harness.of(w).name
+        chat = self.pult.as_chat(w) if keep else w       # агент окна ещё ничего не начал — продолжаем прежний разговор
+        name = running if chat is w else harness.of(chat).name
         if name in harness.JOURNAL_ONLY:               # Pi/OpenCode/Hermes/Codex/Antigravity
-            if handoff and profile and profile != name:
+            if (handoff or chat is not w) and profile and profile != name:
                 return self._handoff_cross(w, profile, keep=keep, uid=uid, model=model, effort=effort,
                                            path=path, wname=wname, closed=closed, force=force)
             h = harness.HARNESSES[name]
@@ -1208,12 +1193,12 @@ class SessionsPart:
                 raise ValueError(f"в окне {h.title} модель меняется в самой программе: /model")
             if uid is not None:
                 self.check(name, uid)
-            sid = (w.get("sid") or "") if keep else (str(uuid.uuid4()) if name == "pi" else "")
+            sid = (chat.get("sid") or "") if keep else (str(uuid.uuid4()) if name == "pi" else "")
             kw = self.agent_kw(h, w=w)
             if name == "antigravity" and effort and effort != "auto":
                 kw["effort"] = effort
             cmd = h.launch(sid, resume=keep, path=w["path"], **kw)
-            interrupted, draft = keep and self.turn_running(w), self.unsent_draft(w)
+            interrupted, draft = self.pult.left_open(w, keep)
             self.leave(w, force)
             wid = self.pult.open_next(draft, w["name"], w["path"], cmd, mark=name, by=str(w.get("by") or ""), sid=sid)
             if not w.get("by"):
@@ -1236,8 +1221,8 @@ class SessionsPart:
         home = self.pult.home_of(w)                    # папка того, кто открыл окно, а не того, кто нажал
         st = self.pult.state()
         models.check_model(profile, model or "")
-        own, level = self.own_choice(w, st)
-        same = profile == (w.get("profile") or w.get("mark") or "claude")
+        own, level = self.own_choice(chat, st)
+        same = profile == (chat.get("profile") or chat.get("mark") or "claude")
         picked = True if uid is not None and (model is not None or not same) else None    # выбрал человек сам
         if effort is None:                              # усилие этого чата — прежнее (у того же поставщика)
             effort = level if same else ""
@@ -1250,17 +1235,17 @@ class SessionsPart:
         if not effort_ok(profile, model):               # Haiku и чужие поставщики — без усилия, и не запоминаем
             effort = ""
         cmd += effort_flag(effort)
-        sid = transcripts.valid_sid(w.get("sid"))
+        sid = transcripts.valid_sid(chat.get("sid"))
         go = None
         if keep:                                        # свой журнал окна — тот же разговор (--resume), иначе последний
-            self.busy_sid(w.get("sid"), w["id"])        # метка окна могла указывать на чужой живой разговор
-            go = self.go_on(w, home, profile, model)    # другой поставщик или аккаунт — новая сессия того же чата
+            self.busy_sid(chat.get("sid"), w["id"])     # метка окна могла указывать на чужой живой разговор
+            go = self.go_on(chat, home, profile, model)    # другой поставщик или аккаунт — новая сессия того же чата
             sid = go.sid
             cmd += go.tail
         else:                                           # чистый лист — новый журнал со своей меткой
             sid = str(uuid.uuid4())
             cmd += f"{self.carry.off(str(w.get('sid') or ''), sid)} --session-id {sid}"
-        interrupted, draft = keep and self.turn_running(w), self.unsent_draft(w)
+        interrupted, draft = self.pult.left_open(w, keep)
         self.leave(w, force)
         failed = ""
         if closed:

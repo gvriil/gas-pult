@@ -222,7 +222,8 @@ def test_cross_harness_restart_claude_to_codex_and_back(tmp_path, monkeypatch):
         "edit_state": lambda self, change: None,
         "routes": None,
         "switching": lambda self, w: contextlib.nullcontext(w),
-        "unsent_draft": lambda self, w: "набрано в терминале",
+        "as_chat": lambda self, w: w,
+        "left_open": lambda self, w, keep=True: (False, "набрано в терминале"),
         "open_next": lambda self, draft, *a, **kw: p.tmux.new_window(*a, **kw),
     })()
     p.tmux = type("T", (), {
@@ -235,7 +236,7 @@ def test_cross_harness_restart_claude_to_codex_and_back(tmp_path, monkeypatch):
     p.mark_by = lambda wid, uid: None
     p.agent_kw = lambda h, w=None: {}
     p._deliver_handoff = lambda wid, text: delivered.append((wid, text))
-    p.project_data, p.turn_running = dict, lambda w: False
+    p.project_data = dict
 
     # 1. Claude → Codex (с сохранением контекста)
     w_claude = {"id": "@10", "name": "tgi", "path": str(tmp_path), "profile": "claude", "sid": ""}

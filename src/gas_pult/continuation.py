@@ -60,6 +60,8 @@ NOTHING = "Прежняя часть этого чата недоступна. �
 WARN = "Прежнюю часть чата новая модель не получила. В ленте она на месте — повторите главное одним сообщением."
 FOREIGN = ("в Claude вошёл другой аккаунт, а часть этого чата — с прежнего. Отдать её новому решает владелец: команда "
            "«gas-pult chats account approve». Или выберите другую модель")
+UNSURE = ("не удалось проверить, с какого аккаунта Claude этот чат: история сейчас не отвечает. Повторите через минуту "
+          "или выберите другую модель")
 KEYS = ("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY")                 # владелец сессии по ключу — имя переменной
 BROKEN = (OSError, ValueError, LookupError, sqlite3.Error)
 
@@ -176,24 +178,28 @@ class Continuation:
             return self._fresh(sid, "account")
         return same
 
-    def foreign(self, sid: str, home: Path | None, profile: str, state: dict) -> bool:
+    def foreign(self, sid: str, home: Path | None, profile: str, state: dict) -> str:
         """Часть истории — с другого аккаунта Claude, а нынешний вход владелец не одобрил: молча её не отдаём, каким бы
-        путём чат ни вернулся в Claude (рецензия 17.12)."""
+        путём чат ни вернулся в Claude (рецензия 17.12). Ответ — почему нельзя; пусто — можно. Проверить не вышло —
+        тоже нельзя: контекст соберётся и без базы, из журналов, и защиту это обошло бы. База испорчена и журналов
+        нет — отдавать нечего, новая сессия начнётся без прежней части."""
         mine = login(home)
         if profile != CLAUDE or home or not mine or approved(state, mine):
-            return False
+            return ""
         try:
             st = self.talks.store
             owners = {s["owner"] for s in st.sessions(st.conversation_of(st.harness_of(sid), sid))}
         except sqlite3.Error as e:
             _failed(e)
-            return False
-        return bool(owners - {"", owner_mark(mine), *map(owner_mark, KEYS)})
+            d = projects.Store(self.data / projects.FILE, str(Path.home())).read()
+            left = any(transcripts.current("", home, s) for s in projects.chain(d, sid))
+            return UNSURE if left or isinstance(e, sqlite3.OperationalError) else ""
+        return FOREIGN if owners - {"", owner_mark(mine), *map(owner_mark, KEYS)} else ""
 
     def refuse_foreign(self, sid: str, home: Path | None, profile: str, state: dict):
         """Прежнюю сессию открыть нельзя, и Claude Code спросить человека не сможет — говорим сами."""
-        if self.foreign(sid, home, profile, state):
-            raise ValueError(FOREIGN)
+        if why := self.foreign(sid, home, profile, state):
+            raise ValueError(why)
 
     def from_agent(self, sid: str, home: Path | None = None, profile: str = "", state: dict | None = None) -> Plan:
         """Чат вёл другой агент (Codex, Pi…) — Claude Code начинает новую сессию с контекстом чата."""

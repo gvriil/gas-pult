@@ -233,7 +233,9 @@ class WindowsPart:
                     time.sleep(0.2)
             self.tmux.forget()                              # окна мог поменять другой процесс
             cur = self.tmux.window(w["id"]) if w.get("id") else None
-            cur = cur or next((x for x in self.tmux.windows() if not x.get("space") and self.chat_key(x) == key), None)
+            if cur and key != w["id"] and self.chat_key(cur) != key:
+                cur = None                                  # tmux запустили заново — номер окна уже у другого чата
+            cur = cur or self.window_of(key)
             with self._moves(cur):
                 yield cur
 
@@ -260,6 +262,37 @@ class WindowsPart:
                 if time.time() - f.stat().st_mtime < self.CHAT_WAIT * 2:
                     out.append(json.loads(f.read_text(encoding="utf-8")))
         return out
+
+    def window_of(self, key: str) -> dict | None:
+        """Окно, где чат с номером ``key`` сейчас."""
+        return next((x for x in self.tmux.windows() if not x.get("space") and self.chat_key(x) == key), None)
+
+    def settled(self, w: dict) -> dict:
+        """Окно чата для нового сообщения. Чат прямо сейчас меняет модель — ждём и отдаём его новое окно: сообщение,
+        вставленное в закрываемое окно, оставалось без ответа (рецензия 17.12)."""
+        if w.get("space") or not w.get("id"):
+            return w
+        key, end = "", time.monotonic() + self.CHAT_WAIT
+        while any(x.get("id") == w["id"] for x in self.moving()):
+            key = key or self.chat_key(w)
+            if time.monotonic() >= end:
+                raise NotReady("этот чат сейчас меняет модель — сообщение сохранено, отправьте его через минуту")
+            time.sleep(0.3)
+        if not key:
+            return w
+        self.tmux.forget()
+        return self.tmux.window(w["id"]) or self.window_of(key) or w
+
+    def as_chat(self, w: dict) -> dict:
+        """Чей разговор в окне. Агента только что сменили, и своей сессии у нового ещё нет: для следующей смены это
+        прежний разговор и прежний агент. Раньше «передумал» сразу после смены начинало чат с нуля: вернуться с
+        неработающего Codex значило потерять переписку (рецензия 17.12)."""
+        prev = str(w.get("prev") or "")
+        if w.get("sid") or not prev:
+            return w
+        h = self.carry.talks.agent_of(prev)
+        return {**w, "sid": prev, "prev": "", "harness": h, "mark": h if h in harness.JOURNAL_ONLY else "claude",
+                "profile": h if h in harness.JOURNAL_ONLY else ""}
 
     def chat_key(self, w: dict) -> str:
         """Номер чата окна — один при любой модели (``projects.chat_id_of``); разговора ещё нет — id окна. ``prev`` —
@@ -317,6 +350,7 @@ class WindowsPart:
         """Текст в окно (вставка и Enter) — одно для бота, панели, фокус-ссылок и расписания. ``src`` — откуда
         (panel, focus, bot, scheduler…; пусто — бот, если действует человек из Telegram, иначе «pult»): пишется в журнал
         доставок ``sends.jsonl`` вместе с итогом вставки. После удачной вставки — перепроверка в фоне (``recheck``)."""
+        w = self.settled(w)                                # чат меняет модель — сообщение в новое окно, а не в прежнее
         uid = getattr(self.actor, "uid", None)             # из бота — человек; из панели и монитора — проверено там
         src = src or getattr(self.source, "v", "") or ("bot" if uid is not None else "pult")
         if uid is not None and not models.allowed(w.get("profile") or "claude", self.countries(uid)):
@@ -873,6 +907,35 @@ class WindowsPart:
             return h.input_box(self.tmux.screen(w["id"], 40)) or ""
         except (OSError, RuntimeError, ValueError, LookupError, AttributeError, subprocess.SubprocessError):
             return ""
+
+    def left_open(self, w: dict, keep: bool = True) -> tuple[bool, str]:
+        """Что останется незаконченным, если закрыть окно: идёт ли ход и что набрано, но не отправлено. Под замком окна:
+        сообщение, которое туда как раз вставляют, сначала уйдёт агенту и попадёт в «идёт ход»."""
+        if w.get("space"):
+            return keep and self.turn_running(w), self.unsent_draft(w)
+        with self.hold(w["id"]):
+            return keep and self.turn_running(w), self.unsent_draft(w)
+
+    def say_when_ready(self, wid: str, text: str, src: str = "switch") -> str:
+        """Текст в только что открытое окно: ждём программу, затем ``to_claude`` — он ждёт её поле ввода. Раньше бот
+        искал на экране любой «>» и мог вставить текст в оболочку, если агент не запустился (рецензия 17.12).
+        Ответ — почему не вышло."""
+        for _ in range(60):
+            w = self.tmux.window(wid)
+            if not w:
+                return "окна нет"
+            if w.get("harness"):
+                break
+            time.sleep(0.5)
+        if not harness.is_agent(w):
+            return "агент не запустился"
+        try:
+            with self.via(src):
+                self.to_claude(w, text)
+        except Exception as e:                              # окно занято или остановлено — в журнал, человек видит чат
+            print(f"{src} {wid}: {e}", flush=True)
+            return type(e).__name__
+        return ""
 
     def turn_running(self, w: dict) -> bool:
         """Идёт ход прямо сейчас — перезапуск его оборвёт."""

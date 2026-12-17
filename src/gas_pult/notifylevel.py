@@ -56,7 +56,7 @@ def updated(st: dict, wid: str, lv: str) -> dict:
 
 def moved(st: dict, old: str, new: str) -> dict:
     """Окно пересоздано («Перезапустить», смена модели) — свой уровень переезжает вместе с сессией."""
-    d = dict(st.get("notify_levels") or {})
+    d = {k: v for k, v in (st.get("notify_levels") or {}).items() if k != new}    # под этим номером был другой чат
     if old in d:
         d[new] = d.pop(old)
     return d

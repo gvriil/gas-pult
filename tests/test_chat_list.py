@@ -1,6 +1,7 @@
 """Чат — это номер, а не файл поставщика (chatlist.py, panel/closed.py; стенд 17.12): он в «Завершённых», какая бы
 модель его ни вела и цел ли журнал; «Продолжить» поднимает ту же модель. Журналы синтетические, окна — подделки."""
 
+import itertools
 import json
 import os
 import time
@@ -195,6 +196,38 @@ def test_window_did_not_open_after_the_old_one_was_closed(place, monkeypatch):
     st, d = place.api("/api/restart", {"w": "@1", "profile": "claude"})
     assert st == 400 and "Переписка цела" in d["error"] and "и ещё плитку" in d["error"]
     assert [c["sid"] for c in place.chats()] == [sid]
+
+
+def test_chat_with_many_switches_stays_one(tmp_path):
+    """После 32-й смены модели чат распадался на два."""
+    st, ids = projects.Store(tmp_path / "projects.json", str(tmp_path)), [f"s{i}" for i in range(60)]
+    for a, b in itertools.pairwise(ids):
+        st.supersede(a, b)
+    d = st.read()
+    assert {projects.canonical_sid(d, s) for s in ids} == {"s59"} and projects.chain(d, "s7") == ids
+    d["sessions"]["s59"]["replaced_by"] = "s0"                           # испорченная запись — не зацикливаемся
+    assert projects.canonical_sid(d, "s5")
+    # связь ведёт в чужой чат — по ней не идём: гость с доступом к одному увидел бы другой
+    d = {"sessions": {"a": {"chat_id": "X", "replaced_by": "b"}, "b": {"chat_id": "Y"}}}
+    assert projects.canonical_sid(d, "a") == "a" and projects.chain(d, "b") == ["b"]
+
+
+def test_switched_then_moved_chat_is_in_the_new_project(place, tmp_path):
+    """Сменили модель, сразу перенесли чат в другой проект и закрыли: у новой сессии журнала ещё нет, старый лежит в
+    прежнем проекте. Чат пропадал из обоих списков."""
+    p, a, b = place.panel, u(), u()
+    place.put(a, user("Считаем смету на кухню"), bot("итог 120 000"))
+    switched(place, a, b)
+    other = tmp_path / "home/projects/sklad"
+    other.mkdir(parents=True)
+    d = p.projects.sync([str(other)], [])
+    q = projects.pid_of(os.path.realpath(other))
+    assert q in d["projects"]
+    p.projects.set_chat(b, q)
+    p._proj = (0.0, {})
+    assert not place.chats()
+    got = place.api(f"/api/project/sessions?id={q}")[1]["chats"]
+    assert [(c["sid"], c["chat_id"], c["title"]) for c in got] == [(b, a, "Считаем смету на кухню")]
 
 
 @pytest.mark.parametrize("own,who", [(True, "openrouter"), (False, "zai")])

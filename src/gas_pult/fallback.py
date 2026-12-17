@@ -322,7 +322,8 @@ class Switcher:
                 if not cur or any((cur.get(k) or "") != (w.get(k) or "") for k in ("id", "profile", "sid")):
                     return None
                 return self._act(w, kind, code, region, text)
-        except ValueError:                               # замок занят — чат переключают прямо сейчас
+        except ValueError:                               # замок занят — чат переключают; передумают — вернёмся к ошибке
+            self.pending.setdefault(w["id"], {"kind": kind, "code": code, "t": self.clock(), "text": text})
             return None
 
     def _act(self, w: dict, kind: str, code: int | None, region, text: str) -> str | None:

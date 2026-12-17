@@ -80,15 +80,16 @@ def empty() -> dict:
 
 
 def canonical_sid(d: dict, sid: str) -> str:
-    """Актуальный id журнала по цепочке ``replaced_by`` (защита от цикла, не больше 32 шагов)."""
+    """Актуальный id журнала по цепочке ``replaced_by``; цикл не зацикливает. Смен у чата может быть сколько угодно:
+    раньше после 32-й он распадался на два. Связь с сессией другого чата — ошибка записи, по ней не идём."""
     cur = str(sid or "").strip()
     if not cur:
         return ""
     meta = d.get("sessions") or {}
     seen = {cur}
-    for _ in range(32):
-        nxt = str((meta.get(cur) or {}).get("replaced_by") or "").strip()
-        if not nxt or nxt in seen:
+    while (nxt := str((meta.get(cur) or {}).get("replaced_by") or "").strip()) and nxt not in seen:
+        ours, its = ((meta.get(x) or {}).get("chat_id") for x in (cur, nxt))
+        if ours and its and ours != its:
             break
         seen.add(nxt)
         cur = nxt
