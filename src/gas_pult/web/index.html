@@ -4931,7 +4931,7 @@ function renderAsk(lines, auth, ask) {
   // а не «Разрешить / Не разрешать»: смысл вариантов не теряется
   const ruMenu = !ask?.known && (lines || []).some((l) => /^\s*(❯\s*)?\d+\.\s+.*[А-Яа-яЁё]/.test(l));
   if ((ask?.known || (human && ask && !ruMenu)) && !SIM.on) {
-    const h = human ? window.toolCardHuman?.(ask) : window.toolCard?.(ask); if (h) return setAsk(h, "tc" + ask.sig);
+    const h = human ? window.toolCardHuman?.(ask) : window.toolCard?.(ask); if (h) { ASK_SIG = ask.sub ? ask.sig : ""; return setAsk(h, "tc" + ask.sig); }
     if (!window.toolCard) part("toolcard").then(() => renderAsk(lines, auth, ask)).catch(() => {});
   }
   const opts = [], re = /^\s*([❯>])?\s*(\d+)\.\s+(.+?)\s*$/;
@@ -4962,9 +4962,10 @@ $("ask").onclick = (e) => {
   const v = e.target.closest("[data-rewake]"); if (v) { v.disabled = true; return wakeChat(v.dataset.rewake); }
   const t = e.target.closest("button[data-pick]"); if (t) pick(t.dataset.pick, t);
 };
+let ASK_SIG = "";                                   // на какую просьбу субагента отвечают: сменилась — сервер не нажмёт
 async function choose(n, go, btn) {
   const run = async () => {
-    try { const d = await api("/api/select", { w: current, text: "", n, go }); renderAsk(d.lines); if (tab === "screen") renderTerm(d.lines); if (go) setTimeout(refresh, 800); }
+    try { const d = await api("/api/select", { w: current, text: "", n, go, ...(ASK_SIG ? { sig: ASK_SIG } : {}) }); renderAsk(d.lines); if (tab === "screen") renderTerm(d.lines); if (go) setTimeout(refresh, 800); }
     catch (e) { toast(/^Уже ответили/.test(e.message) ? e.message : "Не вышло: " + e.message, 4500); if (/^Уже ответили/.test(e.message)) setTimeout(refresh, 300); }
   };
   return go ? busy(btn, "Выбираю…", run) : run();
@@ -7511,7 +7512,7 @@ async function sYesGo(w, btn) {
   const a = SIM.yes[w]?.ask, o = a?.options.find((x) => x.key === "yes" && x.level !== 2);
   if (!o?.send?.n) return sPick(w);
   haptic("impactOccurred", "medium"); btn.disabled = true; btn.textContent = T("s.sending");
-  try { await api("/api/select", { w, text: "", n: o.send.n, go: true }); delete SIM.yes[w]; toast(T("s.sent")); setTimeout(sTick, 600); }
+  try { await api("/api/select", { w, text: "", n: o.send.n, go: true, ...(a.sub ? { sig: a.sig } : {}) }); delete SIM.yes[w]; toast(T("s.sent")); setTimeout(sTick, 600); }
   catch (e) { toast(T("s.fail"), 3500); btn.disabled = false; }
   sYes();
 }
@@ -7654,7 +7655,7 @@ async function sChoose(o, btn) {
   const w = SIM.w, box = $("sAsk");
   box.querySelectorAll("button").forEach((x) => (x.disabled = true)); btn.textContent = T("s.sending");
   try {
-    if (o.send.n) await api("/api/select", { w, text: "", n: o.send.n, go: true });
+    if (o.send.n) await api("/api/select", { w, text: "", n: o.send.n, go: true, ...(SIM.ask?.sub ? { sig: SIM.ask.sig } : {}) });
     else if (o.send.text) await api("/api/select", { w, text: o.send.text });
     else if (o.send.key) await api("/api/key", { w, key: o.send.key });
     SIM.ask = null; SIM.open2 = false; sAsk();

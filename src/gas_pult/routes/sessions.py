@@ -429,7 +429,8 @@ def select(self, b: dict, w: dict):
     owner_decides(self, w, n=str(b.get("n", "")), text=str(b.get("text", "")))
     go = b.get("go", True) is not False            # go: false — только выделить пункт
     done = self.product_pick(w, n=str(b.get("n", "")), text=str(b.get("text", ""))) if go else None
-    lines = panel.select(w, str(b.get("text", "")), str(b.get("n", "")), go)
+    sig = {"sig": str(b["sig"])[:40]} if b.get("sig") else {}
+    lines = panel.select(w, str(b.get("text", "")), str(b.get("n", "")), go, **sig)
     if done:
         done()                                      # ответ — в журнал, только если выбор прошёл (Н9)
     return {"lines": lines}

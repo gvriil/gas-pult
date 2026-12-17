@@ -673,14 +673,15 @@ class SessionsPart:
             return f"✔ {name} подключён"
         return f"вход не подтвердился: {status['state'] if status else 'сервер не найден'} — попробуйте ещё раз"
 
-    def select(self, w: dict, target: str, n: str = "", go: bool = True) -> list[str]:
+    def select(self, w: dict, target: str, n: str = "", go: bool = True, sig: str = "") -> list[str]:
         """Пункт меню: двигаем ❯ стрелками до строки с этим текстом (или номером n) и жмём Enter; go=False — только
         выделить. Цифрой не выбираем — не всякое меню Claude её принимает. Выше меню бывают прошлые сообщения с «❯»
-        и «1. …» — номер ищем снизу (меню внизу экрана), а выделение — ближайшее к пункту."""
+        и «1. …» — номер ищем снизу (меню внизу экрана), а выделение — ближайшее к пункту. ``sig`` — на какую просьбу
+        субагента отвечают: сменилась, пока человек нажимал, — не нажимаем."""
         target = target.strip()[:200]
         if harness.of(w).name == "antigravity" and humanize.subagent(self.tmux.screen(w["id"], 60)):
             if go:                                      # просьба субагента — не меню: у неё свои клавиши
-                self.pult.agy_answer(w["id"], n)
+                self.pult.agy_answer(w["id"], n, sig)
                 time.sleep(1.5)
             return self.tmux.screen(w["id"], 40)
         mark = "[❯>]" if harness.of(w).name == "antigravity" else "❯"     # выбранный пункт: у Antigravity «> 1. …»
