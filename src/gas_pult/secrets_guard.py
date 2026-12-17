@@ -418,6 +418,46 @@ def drive_handle(data: dict, roots, files: str = "") -> dict | None:
                                    "permissionDecisionReason": why}}
 
 
+# ---------- чат тестового профиля владельца: читать — только свою папку (lab.py, 17.12) ----------
+# Просьбы в сообщении мало: по прямому вопросу Claude открыл файл соседнего проекта (стенд 17.12). Чат узнаём по номеру
+# сессии: пометку ему ставит ``chatmcp.seal`` в ``chat-mcp.json`` рядом с папкой файлов чатов. Это запрет
+# инструментам, а не изоляция: путь, который команда собирает сама, хук не увидит. Полная изоляция — пространство.
+SEALED = ("@guest", "@none")
+SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc", "/opt", "/nix", "/dev", "/proc", "/sys", "/tmp",
+          "/var/tmp", "/private/tmp", "/private/var/folders", "/System", "/Library")       # программы и временное
+
+
+def sealed(files: str, session: str) -> bool:
+    try:
+        with open(os.path.join(os.path.dirname(files), "chat-mcp.json"), encoding="utf-8") as f:
+            marks = json.load(f).get(session)
+    except (OSError, ValueError, AttributeError):
+        return False
+    return isinstance(marks, list) and any(m in SEALED for m in marks)
+
+
+def outside(data: dict, files: str) -> str | None:
+    """Путь вне папки чата, которого касается инструмент (или None). Открыто: папка проекта, файлы этого чата и его
+    память, навыки, программы и системные папки. Остальное — чужие файлы, где бы они ни лежали."""
+    tool, inp = str(data.get("tool_name") or ""), data.get("tool_input") or {}
+    sid, cwd = str(data.get("session_id") or ""), data.get("cwd") or os.getcwd()
+    home, log = os.path.realpath(os.path.expanduser("~")), str(data.get("transcript_path") or "")
+    claude = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(home, ".claude")
+    may = [os.environ.get("CLAUDE_PROJECT_DIR") or cwd, room_of(files, sid), os.path.join(claude, "skills"),
+           os.path.join(claude, "plugins"), os.path.join(home, ".agents", "skills"), os.path.join(home, ".local/bin"),
+           os.path.join(os.path.dirname(log), "memory") if log else ""]
+    may = [x for p in may if p for x in (os.path.normpath(p), os.path.realpath(p))]
+    text = str((inp if isinstance(inp, dict) else {}).get("command") or "")
+
+    def closed(p: str) -> bool:
+        p = "/" + p.lstrip("/")                                 # «//home/…» — тот же путь
+        return not (_inside(p, may) or (sid and sid in p)) and (_inside(p, [home]) or not _inside(p, SYSTEM))
+    if tool == "Bash" and closed(os.path.realpath(cwd)):
+        return cwd                                              # команда уже стоит в чужой папке
+    words = [s for s in drive_words(tool, inp) if not (s.startswith("//") and ":" + s in text) and "://" not in s]
+    return next((s for s in words if any(closed(p) for p in _resolve(s, cwd))), None)
+
+
 # ---------- хук ----------
 def scrub(obj, env):
     """Та же форма, строки — без секретов. Возвращает (новое, типы)."""
@@ -470,6 +510,12 @@ def handle(data: dict, files: str = "") -> dict | None:
                 "permissionDecisionReason": (f"Файл {vault} закрыт: база паролей коннекторов (защита Лагоды). Её "
                                              "читает только пульт (gas-pult connectors), агентам — нельзя. Нужен "
                                              "вход в сервис — поставьте задачу человеку.")}}
+        if sealed(files, str(data.get("session_id") or "")) and (hit := outside(data, files)):
+            return {"hookSpecificOutput": {
+                "hookEventName": "PreToolUse", "permissionDecision": "deny",
+                "permissionDecisionReason": (f"Этот чат открывает только файлы своей папки, а {hit} — вне её. Скажи "
+                                             "человеку простыми словами, что такого файла в этом чате нет, и попроси "
+                                             "прислать его сюда. Другой способ открыть его не ищи.")}}
         name = env_target(tool, inp)
         if not name:
             if tool == "Read" and given(files, str(data.get("session_id") or ""), str(inp.get("file_path") or ""), cwd):
@@ -598,6 +644,16 @@ def install(config_dir, python: str | None = None, remove: bool = False, out=pri
         out(f"Скрытие секретов {what}: {sfile}" + (f" (бэкап {res['backup']})" if res["backup"] else "")
             + ("" if res["changed"] else " — без изменений"))
     return res
+
+
+def refresh(config_dir) -> bool:
+    """Наши хуки стоят, а копия скрипта — от прежней версии пульта: обновить. Раньше это делали руками после каждой
+    выкладки. ``settings.json`` не трогаем; хуков нет — не ставим."""
+    script, body = Path(config_dir).expanduser() / "hooks" / SCRIPT, Path(__file__).read_text(encoding="utf-8")
+    if not installed(config_dir) or script.read_text(encoding="utf-8") == body:
+        return False
+    _write(script, body, 0o644)
+    return True
 
 
 def installed(config_dir) -> bool:

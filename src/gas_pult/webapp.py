@@ -103,6 +103,7 @@ from gas_pult import (
     router,
     routes,
     scenarios,  # noqa: F401 — webapp.* жив (routes/sessions.py)
+    secrets_guard,
     selftest,  # noqa: F401 — webapp.* жив (routes/model_keys.py, routes/integrations.py)
     setup,
     share,
@@ -2818,6 +2819,8 @@ def serve(cfg: Config, port: int = 8765, use_tunnel: bool = False, url: str | No
     panel = Panel(cfg)
     panel.owner_space_fix()                         # вид владельца — его выбор, не чужой (см. owner_space_fix)
     getattr(panel.tmux, "spawn_hook", lambda: None)()   # окно из окна — видно по фокус-ссылке (spawned.py)
+    with contextlib.suppress(OSError):
+        secrets_guard.refresh(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")    # хук — этой версии
     menu_for = cfg.owners + [p["id"] for p in panel.people.list()               # кнопка «📱 Панель»; гостям без
                              if p["role"] != "owner" and has_telegram(p["id"])]   # Telegram — некуда
     srv = Server(("127.0.0.1", port), handler(panel))
