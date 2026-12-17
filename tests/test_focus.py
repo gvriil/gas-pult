@@ -922,3 +922,24 @@ def test_extend_keeps_history(tmp_path):
 def test_extend_owner_only():
     from gas_pult import access
     assert "/api/focus/extend" in access.OWNER_ONLY
+
+
+def test_labeled_window_chat_survives_link_change(server, monkeypatch):
+    """GemoGuide 17.12: окно видно ссылке по метке, потом перешло на новую сессию (ветка, /clear). Разговор окна должен
+    попасть в ссылку и в реестр человека — иначе с концом этой ссылки чат пропадает, а новая ссылка его не наследует."""
+    s = server
+    proj_server(s, monkeypatch)
+    d, cookie = proj_link(s)
+    rid, branch = d["id"], "6f4c4809-d28c-4bd0-8ea1-7aee32e6a0b2"
+    s["wins"].w["@5"] = {"id": "@5", "name": "shop-5", "path": "/srv/shop", "cmd": "claude", "sid": branch,
+                         "focus": rid}                                    # видно только по метке
+    assert branch not in focus.Focus.chats(s["p"].focus._load()[rid])
+    code, r, _ = call(s["base"], "/api/sessions", None, cookie, FX)
+    assert code == 200 and "@5" in [x["id"] for x in r["sessions"]]
+    assert branch in focus.Focus.chats(s["p"].focus._load()[rid])           # записан в ссылку
+    d2, _ = proj_link(s)                                                    # тому же человеку — новая ссылка
+    assert branch in focus.Focus.chats(s["p"].focus._load()[d2["id"]])      # и чат с ним
+    s["wins"].w["@6"] = {"id": "@6", "name": "shop-6", "path": "/srv/shop", "cmd": "claude",
+                         "sid": "7f5e1d2a-0000-4000-8000-000000000006"}     # окно без метки — не наше
+    call(s["base"], "/api/sessions", None, cookie, FX)
+    assert "7f5e1d2a-0000-4000-8000-000000000006" not in focus.Focus.chats(s["p"].focus._load()[rid])
