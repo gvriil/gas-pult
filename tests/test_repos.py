@@ -348,24 +348,21 @@ def call(base, path, body=None, cookie="", headers=None):
         return e.code, json.loads(e.read() or b"{}"), ""
 
 
-def test_focus_repos_only_own_session(server):
+def test_link_never_reaches_the_repositories_of_the_owner(server):
+    """Фокус-ссылку дают другим людям (владелец 12.12), а /api/repos — это репозитории владельца: по ссылке их не видно
+    и к чату не подключить. Сам владелец в пульте — как раньше. Пространство — по своему токену (тесты выше)."""
     s, fx = server, {focus.HEADER: "1"}
     owner = f"{webauth.COOKIE}={s['tok']}"
     code, d, _ = call(s["base"], "/api/focus/new", {"w": "@1", "base": s["base"]}, owner)
     assert code == 200
     _, _, setc = call(s["base"], "/api/focus/open", {"token": d["url"].split("#focus=")[1], "privacy": True}, "", fx)
     cookie = setc.split(";")[0]
-    code, d, _ = call(s["base"], "/api/repos?w=@1", None, cookie, fx)
-    assert code == 200 and d["repos"][0]["full"] == "acme/shop"
-    code, d, _ = call(s["base"], "/api/repos/add", {"w": "@1", "repo": "acme/shop"}, cookie, fx)
-    assert code == 200 and d["sent"] and s["p"].t["sent"] == [("@1", f"/add-dir {d['path']}")]
-    for path, body in (("/api/repos/add", {"w": "@2", "repo": "acme/shop"}),
-                       ("/api/repos/remove", {"w": "@2", "path": d["path"]}), ("/api/repos/add", {"repo": "acme/x"})):
+    for path, body in (("/api/repos?w=@1", None), ("/api/repos/add", {"w": "@1", "repo": "acme/shop"}),
+                       ("/api/repos/remove", {"w": "@1", "path": "/p/shop"})):
         code, r, _ = call(s["base"], path, body, cookie, fx)
-        assert code == 403 and r["code"] == "focus_scope", (path, r)
-    assert call(s["base"], "/api/repos?w=@2", None, cookie, fx)[0] == 403
-    assert s["p"].t["fetched"] == ["acme/shop"]                            # чужой сессии — ни клона, ни /add-dir
-    code, r, _ = call(s["base"], "/api/repos/remove", {"w": "@1", "path": d["path"]}, cookie, fx)
-    assert code == 200 and r["added"] == []
+        assert code == 400 and "acme" not in json.dumps(r), (path, r)
+    assert not s["p"].t["fetched"] and not s["p"].t["sent"]                 # ни клона, ни /add-dir
+    assert call(s["base"], "/api/meta", None, cookie, fx)[1]["focus"]["repos"] is False          # и пункта в меню нет
+    assert call(s["base"], "/api/repos/add", {"w": "@2", "repo": "acme/shop"}, cookie, fx)[0] == 403
     code, r, _ = call(s["base"], "/api/repos?w=@2", None, owner)            # владелец в пульте — любую свою
-    assert code == 200
+    assert code == 200 and r["repos"][0]["full"] == "acme/shop"

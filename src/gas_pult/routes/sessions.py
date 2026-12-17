@@ -206,7 +206,7 @@ def starter(self, b: dict):
         win = next((x for x in panel.tmux.windows() if x["id"] == wid), None) if wid else None
     except OSError:
         win = None
-    mine = self.who()[1] == "owner" and not (self.focused or {}).get("profile")      # задачи — владельца, не профиля
+    mine = self.who()[1] == "owner" and self.focused is None             # задачи — владельца, а не гостя по ссылке
     return {"prompt": starters.prompt(sid, tasks=mine and not (win and in_space(win)), **starter_lang(b.get("lang")))}
 
 
