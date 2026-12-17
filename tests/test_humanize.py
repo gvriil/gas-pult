@@ -261,6 +261,16 @@ def test_trust_and_plan():
     assert chip(plain, "yes-proceed")["send"] == {"text": "Yes, proceed"}
 
 
+def test_connected_folder_at_start():
+    """Подключённый репозиторий: Claude Code 2.1.350 спрашивает о нём при каждом запуске. Esc закрыл бы чат — «нет»
+    отправляем пунктом меню (стенд 17.12)."""
+    out = h.parse((Path(__file__).parent / "fixtures/cc_screens/adddir.txt").read_text(encoding="utf-8").splitlines())
+    assert out["known"] and "подключённую папку" in out["title_ru"] and out["selected"] == "adddir-no"
+    assert [(o["key"], o["send"]) for o in out["options"]] == [
+        ("adddir-no", {"text": "No, start without it"}), ("adddir-yes", {"text": "Yes, add it"}),
+        ("details", {"show": "details"})]
+
+
 def test_agent_question_keeps_model_text_and_translates_service_items():
     r = h.parse(QUESTION)
     assert r["kind"] == "question" and r["title_ru"] == "Какой отчёт прислать утром?"
