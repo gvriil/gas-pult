@@ -139,7 +139,7 @@ SHELLS = {"bash", "zsh", "sh", "fish", "dash", "ksh"}
 
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
-HINT = re.compile(r"❯[\s\u00a0]*\x1b\[2m(.*?)(?:\x1b\[|$)")
+HINT = re.compile(r"❯[\s\u00a0]*\x1b\[(?:2|38;5;(?:23[89]|24[0-2]))m(.*?)(?:\x1b\[|$)")
 
 
 def prompt_hint(lines: list[str]) -> str:
@@ -164,26 +164,39 @@ def _rule(line: str) -> bool:
     return bool(t.strip()) and bool(BOX.match(t)) and bool(RULE.search(t))
 
 
+def _ghost(kind: str, n: list[str]) -> bool:
+    """Тёмно-серый, которым Claude Code рисует подсказку в светлой теме (2.1.350; набранное — обычным цветом)."""
+    v = [int(x or 0) for x in n]
+    return 238 <= v[0] <= 242 if kind == "5" else max(v) == min(v) and 80 <= v[0] <= 109
+
+
 def _first_dim(after: str) -> bool:
-    """Первый видимый знак после «❯» — бледный (ESC[2m)? Курсор (инверсия ESC[7m на пробеле) и пробелы пропускаем:
-    пустое поле Claude Code рисует как «❯ <курсор><бледная заглушка>»."""
-    dim, i = False, 0
+    """Первый видимый знак после «❯» — бледный (ESC[2m, в светлой теме — серый)? Курсор (инверсия ESC[7m на пробеле) и
+    пробелы пропускаем: пустое поле Claude Code рисует как «❯ <курсор><бледная заглушка>»."""
+    dim, grey, i = False, False, 0
     while i < len(after):
         m = SGR.match(after, i)
         if m:
-            for code in (m.group(1) or "0").split(";"):
-                if code in ("0", ""):
-                    dim = False
+            codes = iter((m.group(1) or "0").split(";"))
+            for code in codes:
+                if code in ("38", "48"):                # цвет: 38;5;N или 38;2;R;G;B — эти числа не коды
+                    kind = next(codes, "")
+                    n = [next(codes, "") for _ in range(1 if kind == "5" else 3)]
+                    grey = _ghost(kind, n) if code == "38" else grey
+                elif code in ("0", ""):
+                    dim = grey = False
                 elif code == "2":
                     dim = True
                 elif code == "22":
                     dim = False
+                elif code == "39":
+                    grey = False
             i = m.end()
             continue
         if after[i] in " \u00a0":
             i += 1
             continue
-        return dim
+        return dim or grey
     return False
 
 

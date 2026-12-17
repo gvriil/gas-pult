@@ -55,6 +55,8 @@ from gas_pult.tmux import prompt_draft, trust_keys, tty_procs
 # Меню и панели (/status, /model, /config, /usage…): Esc безопасен — закрываем, иначе текст уйдёт в меню и пропадёт.
 PANEL = re.compile(r"^\s*" + HINT + r"Esc to (cancel|close|exit|go back)|Settings\s+Status\s+Config", re.I | re.M)
 PROMPT = re.compile(r"^\s*❯(?!\s*\d\.)", re.M)
+# Вопрос Claude Code о фоновых задачах после /exit; с 2.1.350 подсказка — со строчной буквы («enter to confirm»)
+EXIT_ASK = re.compile(r"^\s*" + HINT + r"enter to confirm\b", re.I | re.M)
 
 
 def free(scr: str) -> bool:
@@ -768,7 +770,7 @@ class WindowsPart:
                 cur = self.tmux.window(w["id"])
                 if cur is None:                            # окно закрылось вместе с Claude
                     return {"result": "closed", "draft": draft}
-                if "Enter to confirm" in "\n".join(self.tmux.screen(w["id"])):
+                if EXIT_ASK.search("\n".join(self.tmux.screen(w["id"]))):
                     self.tmux.keys(w["id"], "Escape")
                     return {"result": "background", "draft": draft}
                 if not harness.is_agent(cur):
