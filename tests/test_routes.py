@@ -1310,6 +1310,7 @@ def ses(ppl, monkeypatch):
     for obj, names in subs.items():
         for name, out in names.items():
             monkeypatch.setattr(getattr(p, obj), name, rec(f"{obj}.{name}", out))
+    monkeypatch.setattr(p.pult, "edit_state", lambda change: p.pult.set_state(**change(p.pult.state())))
     monkeypatch.setattr(harness, "of", _Harness)
     monkeypatch.setattr(transcripts, "current", rec("transcripts.current", "/tmp/t.jsonl"))
     monkeypatch.setattr(steps, "turns", rec("steps.turns", [{"n": 1}]))
