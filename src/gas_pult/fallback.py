@@ -41,12 +41,11 @@ CONTINUE = ("Продолжай с того места, где останови�
             "(команда, запрос во внешний сервис) могло выполниться без записи результата — сначала проверь его. "
             "Человеку о сбое не пиши — просто продолжай.")
 # Поставщик не принял саму переписку (400): номера действий другой модели (Kimi пишет «functions.Read:0», а Anthropic
-# ждёт ^[a-zA-Z0-9_-]+$ — GemoGuide 17.12), действие без итога, чужая подпись рассуждений, пустой блок, слишком
-# длинный запрос. Тот же журнал даст ту же ошибку на каждое сообщение — помогает новая сессия с историей чата у того
-# же поставщика (continuation), а не другой поставщик.
+# ждёт ^[a-zA-Z0-9_-]+$ — GemoGuide 17.12), действие без итога, чужая подпись рассуждений, пустой или негодный блок.
+# Тот же журнал даст ту же ошибку на каждое сообщение — помогает новая сессия с историей чата у того же поставщика
+# (continuation), а не другой поставщик. «Слишком длинный разговор» сюда не входит: его сокращает сам Claude Code.
 JOURNAL = re.compile(r"tool_use\.id|tool_use_id|tool_use ids? (?:were|was) found|tool_result|"
-                     r"thinking.{0,40}(?:block|signature)|messages\.\d+\.content|non-empty content|"
-                     r"prompt is too long|request[ _]too[ _]large", re.I)
+                     r"thinking.{0,40}(?:block|signature)|messages\.\d+\.content|non-empty content", re.I)
 # Первое сообщение новой сессии после такой ошибки. Записка пульта (``transcripts.note``): в ленте её нет — человек
 # видит только ответ (владелец 17.12: «люди не должны разбираться в технике, им нужен результат — всё под капотом»).
 HEAL = ("Пульт начал новую сессию этого чата: прежнюю переписку поставщик модели не принял, история чата — в системной "
@@ -117,7 +116,7 @@ def classify_entry(e: dict) -> tuple[str, int | None] | None:
     code = e.get("apiErrorStatus") if isinstance(e.get("apiErrorStatus"), int) else None
     text = transcripts.text_of((e.get("message") or {}).get("content"))
     code = code or status_of(text)
-    if code in (400, 413, 422) and JOURNAL.search(text):   # не принята сама переписка — новая сессия (``Switcher``)
+    if code in (400, 422) and JOURNAL.search(text):      # не принята сама переписка — новая сессия (``Switcher``)
         return "journal", code
     if code in (400, 404, 413, 422):                     # плохой запрос, нет модели — настройка, не отказ
         return None

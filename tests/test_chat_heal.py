@@ -35,8 +35,9 @@ def err(text, status=400, error="unknown", at=None):
     ("API Error: 400 messages.3: `tool_use` ids were found without `tool_result` blocks immediately after", 400,
      ("journal", 400)),
     ("API Error: 400 messages.5.content.0: Invalid `signature` in `thinking` block", 400, ("journal", 400)),
-    ("API Error: 400 prompt is too long: 212000 tokens > 200000 maximum", 400, ("journal", 400)),
-    ("API Error: 413 request_too_large", 413, ("journal", 413)),
+    ("API Error: 400 messages.3.content.1.image.source.base64: image exceeds 5 MB maximum", 400, ("journal", 400)),
+    ("API Error: 400 prompt is too long: 212000 tokens > 200000 maximum", 400, None),    # сокращает сам Claude Code
+    ("API Error: 413 request_too_large", 413, None),
     ("There's an issue with the selected model (claude-x). It may not exist", 404, None),   # настройка — как было
     ("API Error: 400 max_tokens: 64000 > 32000, which is the maximum allowed", 400, None),
 ])
