@@ -271,6 +271,16 @@ def test_connected_folder_at_start():
         ("details", {"show": "details"})]
 
 
+def test_background_tasks_on_exit():
+    """Claude Code 2.1.350 переписал вопрос о фоновых задачах (стенд 17.12): подсказка — со строчной буквы."""
+    out = h.parse((Path(__file__).parent / "fixtures/cc_screens/exit_tasks.txt").read_text(
+        encoding="utf-8").splitlines())
+    assert out["known"] and "фоновые задачи" in out["title_ru"]
+    assert [(o["key"], o["send"]) for o in out["options"]] == [
+        ("exit-stop", {"n": "1"}), ("exit-keep", {"n": "2"}), ("exit-stay", {"n": "3"}),
+        ("details", {"show": "details"})]
+
+
 def test_agent_question_keeps_model_text_and_translates_service_items():
     r = h.parse(QUESTION)
     assert r["kind"] == "question" and r["title_ru"] == "Какой отчёт прислать утром?"

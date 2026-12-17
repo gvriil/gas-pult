@@ -452,7 +452,7 @@ class Fake:
         self.sent.append(text)
 
     def screen(self, wid, n=25):
-        return ["Enter to confirm"] if self.background else ["❯ "]
+        return [self.background] if self.background else ["❯ "]
 
     def window(self, wid):
         self.polls += 1
@@ -496,10 +496,14 @@ def test_quit_gives_up_after_20_seconds(quitter):
     assert 38 <= p.tmux.polls <= 42                                  # раз в 0,5 с до 20 с
 
 
-def test_quit_background_tasks_not_closed(quitter):
+@pytest.mark.parametrize("ask", ["Enter to confirm", "  enter to confirm · esc to cancel"])
+def test_quit_background_tasks_not_closed(quitter, ask):
+    """Вторая строка — Claude Code 2.1.350: вопрос не узнавали, и пульт писал «Claude не вышел за 20 с»."""
     p = quitter
-    p.tmux = Fake(exit_after=10_000, background=True)
+    p.tmux = Fake(exit_after=10_000, background=ask)
     assert p.quit_ex({"id": "@1"})["result"] == "background" and "Escape" in p.tmux.sent
+    p.tmux = Fake(exit_after=3, gone=True, background="● Нажмите enter to confirm, чтобы продолжить")   # слова в тексте
+    assert p.quit_ex({"id": "@1"})["result"] == "closed" and "Escape" not in p.tmux.sent
 
 
 def test_close_shows_draft_in_bot_and_panel(quitter, monkeypatch):
