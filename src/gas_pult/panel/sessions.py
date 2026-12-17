@@ -38,6 +38,7 @@ from gas_pult import (
     fallback,
     guest_agents,
     harness,
+    humanize,
     logins,
     models,
     notifylevel,
@@ -158,8 +159,10 @@ class SessionsPart:
             rev = self.chat_rev({**w, "sid": sid}, home)
             pi = self.pi_row(w, sid) if harness.of(w).name in harness.JOURNAL_ONLY else None   # Pi, OpenCode, Hermes
             out.append({"id": w["id"], "name": w["name"], "path": w["path"], "branch": branch(),
-                        "status": "sleep" if w.get("sleep") else pi["status"] if pi else
-                        "dialog" if DIALOG.search(scr) else "busy" if BUSY.search(scr) else "idle",
+                        "status": "sleep" if w.get("sleep") else
+                        # «ждёт ответа» — у любого агента: раньше Codex и Antigravity оставались «работает» (17.12)
+                        "dialog" if harness.is_agent(w) and harness.of(w).waiting(scr) else
+                        pi["status"] if pi else "busy" if BUSY.search(scr) else "idle",
                         "sleep": bool(w.get("sleep")),                   # 💤 claude-sleep: первое сообщение разбудит
                         # свободно % контекста: снимок строки статуса, иначе — текст экрана (старый способ)
                         "context": pi["context"] if pi else 100 - snap["used"] if snap and snap["used"] is not None
@@ -466,7 +469,7 @@ class SessionsPart:
             raise LookupError("окна уже нет")
         scr = self.screens.get(wid)
         if not scr or now - scr[0] >= 2:
-            scr = self.screens[wid] = (now, self.pult.screen_state(wid))
+            scr = self.screens[wid] = (now, self.pult.screen_state(wid, w))
         home = self.pult.home_of(w)
         return {**self.pult.activity(w, scr[1]), "rev": self.chat_rev(w, home)}
 
@@ -672,6 +675,11 @@ class SessionsPart:
         выделить. Цифрой не выбираем — не всякое меню Claude её принимает. Выше меню бывают прошлые сообщения с «❯»
         и «1. …» — номер ищем снизу (меню внизу экрана), а выделение — ближайшее к пункту."""
         target = target.strip()[:200]
+        if harness.of(w).name == "antigravity" and humanize.subagent(self.tmux.screen(w["id"], 60)):
+            if go:                                      # просьба субагента — не меню: у неё свои клавиши
+                self.pult.agy_answer(w["id"], n)
+                time.sleep(1.5)
+            return self.tmux.screen(w["id"], 40)
         mark = "[❯>]" if harness.of(w).name == "antigravity" else "❯"     # выбранный пункт: у Antigravity «> 1. …»
         with self.pult.hold(w["id"]):
             for _ in range(30):
