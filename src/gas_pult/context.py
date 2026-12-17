@@ -35,6 +35,7 @@ BUDGETS = {"claude": 40_000}
 WINDOWS = {"gigachat": 32_000, "yandexgpt": 32_000}          # небольшое окно — контексту не больше четверти
 SHARE = 4
 USER_MAX, BOT_MAX, TOOL_MAX, LINE_MAX = 8_000, 5_000, 600, 220
+CUT_TURNS = 3                               # прерванное действие спорно, пока после него не прошло столько ходов
 ROLES = ("user", "assistant", "tool", "summary")
 MAIL = re.compile(r"docs\.google\.com|drive\.google\.com|mail\.google\.com|googleapis\.com", re.I)
 
@@ -74,36 +75,37 @@ def is_google(row: Row, roots=()) -> bool:
 
 
 def turns(rows: list[Row]) -> list[list[Row]]:
-    """Ходы: просьба человека (или несколько подряд) и всё, что агент сделал до следующей."""
+    """Ходы: просьба человека (или несколько подряд) и всё, что агент сделал до следующей. Присланное по ходу работы
+    (``read``) — тот же ход: работу оно не прерывало."""
     out: list[list[Row]] = []
     for r in rows:
-        if not out or (r.role == "user" and any(x.role != "user" for x in out[-1])):
+        if not out or (r.role == "user" and r.state != "read" and any(x.role != "user" for x in out[-1])):
             out.append([])
         out[-1].append(r)
     return out
 
 
 def hide_google(rows: list[Row], roots=()) -> tuple[list[Row], int]:
-    """Убрать данные Google: итог инструмента и ответ агента в том же ходе (он мог их пересказать). Слова человека
-    остаются. Возвращает записи и число скрытых."""
-    out, hidden = [], 0
+    """Убрать данные Google для модели, которая может на них учиться: с первого обращения к Диску или сервису Google —
+    всё, что сказал и сделал агент. Дальше он мог их пересказывать без инструмента, и в сводке тоже (рецензия 17.12), а
+    правило Google распространяется и на пересказ. Слова человека остаются. Возвращает записи и число скрытых."""
+    out, hidden, dirty = [], 0, False
     for turn in turns(rows):
-        dirty = any(is_google(r, roots) for r in turn)
-        for r in turn:
-            if dirty and r.role in ("assistant", "tool", "summary"):
-                hidden += 1
-                if r.role == "assistant":
-                    out.append(Row(r.key, r.role, "[ответ по данным Google — этой модели не передаётся]", r.ts, r.model,
-                                   {}, r.state, r.id))
-                continue
-            out.append(r)
+        dirty = dirty or any(is_google(r, roots) for r in turn)
+        gone = [r for r in turn if dirty and r.role != "user"]
+        hidden += len(gone)
+        out += [r for r in turn if not dirty or r.role == "user"]
+        if last := next((r for r in reversed(gone) if r.role == "assistant"), None):
+            hid = "[ответ скрыт: дальше в чате есть данные Google]"
+            out.append(Row(last.key, "assistant", hid, last.ts, last.model, {}, last.state, last.id))
     return out, hidden
 
 
 def tool_line(r: Row, detail: int = LINE_MAX) -> str:
     m = r.meta
-    state = "итог неизвестен" if "done" not in m else "ошибка" if m.get("error") else "ок"
-    res = f": {_line(r.text, detail)}" if r.text and detail else ""
+    state = "итог неизвестен" if "done" not in m else "прервано, могло успеть выполниться" if m.get("cut") else \
+        "ошибка" if m.get("error") else "ок"
+    res = f": {_line(r.text, detail)}" if r.text and detail and not m.get("cut") else ""
     return f"- инструмент {m.get('name') or '?'} ({_line(m.get('arg') or '', 160)}) → {state}{res}"
 
 
@@ -132,10 +134,12 @@ def render_turn(turn: list[Row], detail: int) -> str:
 
 
 def open_actions(rows: list[Row]) -> list[Row]:
-    """Действия последнего хода без итога: выполнились они или нет — неизвестно. Сообщения, которые ещё ждут в очереди,
-    хода не начинают."""
-    last = turns([r for r in rows if r.role != "summary" and r.state != "wait"])[-1:] or [[]]
-    return [r for r in last[0] if r.role == "tool" and "done" not in r.meta]
+    """Действия, про которые неизвестно, выполнились ли они: итога нет вовсе или их прервали в последних ходах. На
+    прерванное Claude Code пишет «отклонено, не записано» — даже если команда успела: на стенде 17.12 оплата прошла, а в
+    журнале остался отказ. Сообщения, которые ещё ждут в очереди, хода не начинают."""
+    live = [r for r in rows if r.role != "summary" and r.state != "wait"]
+    late = {id(r) for t in turns(live)[-CUT_TURNS:] for r in t}
+    return [r for r in live if r.role == "tool" and ("done" not in r.meta or (r.meta.get("cut") and id(r) in late))]
 
 
 def files_of(rows: list[Row]) -> tuple[list[str], list[str]]:
@@ -194,16 +198,17 @@ def build(rows: list[Row], conv: str, *, title: str = "", source: str = "", budg
         left -= tokens(brief)
         at = next(i for i, r in enumerate(rows) if r is summary)
 
-    recent, kept, all_turns = [], 0, turns(talk)
+    recent, kept, short, all_turns = [], 0, False, turns(talk)
     spare = max(0, left * 80 // 100)                             # пятая часть — на просьбы и файлы
     for n, turn in enumerate(reversed(all_turns)):
         text = render_turn(turn, TOOL_MAX if n < 2 else LINE_MAX if n < 8 else 0)
         size = tokens(text)
         if recent and size > spare:
             break
-        if size > spare:                                         # даже последний ход не помещается — его конец
-            text = "… начало хода — в полной истории …\n" + text[-max(400, spare * 2):]
-            size = tokens(text)
+        if size > spare:                                         # даже последний ход не помещается: просьба и конец
+            ask = "\n".join(_message(r, USER_MAX) for r in turn if r.role == "user")[:max(400, spare)]
+            text = f"{ask}\n… середина хода — в полной истории …\n{text[-max(400, spare * 2 - len(ask)):]}"
+            size, short = tokens(text), True
         recent.insert(0, text)
         kept += 1
         spare -= size
@@ -251,10 +256,13 @@ def build(rows: list[Row], conv: str, *, title: str = "", source: str = "", budg
             recent, kept = recent[1:], kept - 1
         text = whole()
     shown = [r for t in all_turns[len(all_turns) - kept:] for r in t]
+    short = short or any(len(r.text) > (USER_MAX if r.role == "user" else BOT_MAX) for r in shown
+                         if r.role in ("user", "assistant"))
     return Built(text, {
         "version": VERSION, "tokens": tokens(text), "budget": budget, "of": total,
         "messages": sum(r.role in ("user", "assistant") for r in shown), "turns": [kept, len(all_turns)],
-        "tools": sum(r.role == "tool" for r in shown), "asks": len(asks), "asks_more": more, "summary": bool(summary),
+        "tools": sum(r.role == "tool" for r in shown), "asks": len(asks), "asks_more": more, "summary": bool(brief),
+        "short": short,
         "after_summary": sum(r.role in ("user", "assistant") for r in rows[at + 1:]) if summary else None,
         "files": [len(sent), len(made)], "hidden_google": hidden, "open": len(open_actions(talk)),
         "waiting": sum(r.state == "wait" for r in talk), "first": shown[0].id if shown else 0,

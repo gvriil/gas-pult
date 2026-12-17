@@ -268,6 +268,42 @@ def test_context_says_where_we_stopped(home):
     assert "ответ есть" in done.text and done.report["open"] == 0
 
 
+def test_unknown_action_is_never_lost(home):
+    """Рецензия 17.12: человек дописал по ходу работы, действие осталось без итога — оно всё равно в списке."""
+    b = context.build(rows(("user", "оплати"), ("tool", "", {"name": "Bash", "arg": "pay 900"}),
+                           ("user", "и пришли чек", {"state": "read"})), "c1", interrupted=True)
+    assert b.report["open"] == 1 and "pay 900" in b.text.split("## Последние")[0] and b.report["turns"] == [1, 1]
+
+
+def test_interrupted_action_is_not_a_failure(home):
+    """Стенд 17.12 (T19b): оплата прошла, человек сменил модель, Claude Code записал «отклонено, не записано».
+    Новая модель должна проверить итог, а не повторить. Давно прерванное — уже не вопрос."""
+    sid = u()
+    no = "The user doesn't want to proceed with this tool use. The tool use was rejected (…was NOT written…)"
+    journal(sid, owned(OLD), user("оплати счёт"), call("t1", command="pay 900"),
+            {**result("t1", no, True), "toolDenialKind": "user-rejected"},
+            user("[Request interrupted by user for tool use]"))
+    step, c, _ = go(home, sid, "openrouter")
+    step.carry(interrupted=True)
+    text = c.file(step.sid).read_text(encoding="utf-8")
+    head = text.split("## Последние сообщения")[0]
+    assert "сначала проверь" in head and "pay 900" in head and "могло успеть выполниться" in head
+    assert "NOT written" not in text and "→ ошибка" not in text
+    old = rows(("user", "оплати"), ("tool", no, {"name": "Bash", "arg": "pay 900", "done": 1, "error": 1, "cut": 1}),
+               *[x for n in range(4) for x in (("user", f"вопрос {n}"), ("assistant", "ответ"))])
+    assert context.build(old, "c1").report["open"] == 0
+
+
+def test_long_request_survives_a_long_turn(home):
+    """Ход больше бюджета: просьба человека и конец работы на месте, середина — в полной истории. Отчёт это говорит."""
+    steps = [("tool", "вывод " * 80, {"name": "Bash", "arg": f"шаг {n}", "done": 1}) for n in range(400)]
+    b = context.build(rows(("user", "Задание. " + "Условие. " * 300 + "ВАЖНО: не трогай прод."), *steps,
+                           ("assistant", "Сделал почти всё")), "c1", budget=8_000)
+    assert "ВАЖНО: не трогай прод." in b.text and "Сделал почти всё" in b.text and "середина хода" in b.text
+    assert context.tokens(b.text) <= 8_000 and b.report["short"]
+    assert "весь разговор" not in continuation.told("provider", "zai", "", b.report)
+
+
 def test_context_keeps_facts_after_compaction(home):
     """T14: после сжатия есть сводка с подписью, последние сообщения целиком и прежние просьбы с номерами."""
     old = [x for n in range(200) for x in (("user", f"просьба {n}"), ("assistant", "ответ " + "слово " * 200))]
@@ -288,16 +324,20 @@ def test_small_window_gets_smaller_context(home, window, limit):
 
 
 def test_google_data_stays_away_from_models_that_learn(home):
-    """T17: данные Google не уходят модели, которой их нельзя: ни вывод инструмента, ни пересказ в ответе."""
+    """T17: данные Google не уходят модели, которой их нельзя: ни вывод инструмента, ни пересказ — в том же ответе, в
+    следующих (агент мог повторить без инструмента) и в сводке. Слова человека остаются."""
     mail = {"name": "mcp__gmail__search", "arg": "x", "done": 1}
     file = {"name": "Read", "arg": "/home/x/drive/a.txt", "done": 1}
-    talk = rows(("user", "что в почте?"), ("tool", "письмо от Анны", mail), ("assistant", "Анна пишет про договор"),
-                ("user", "спасибо"), ("assistant", "пожалуйста"),
+    talk = rows(("user", "привет"), ("assistant", "здравствуйте"),
+                ("user", "что в почте?"), ("tool", "письмо от Анны", mail), ("assistant", "Анна пишет про договор"),
+                ("user", "повтори"), ("assistant", "договор с Анной"), ("summary", "Анна просит подписать договор"),
                 ("user", "открой отчёт"), ("tool", "выручка 5", file), ("assistant", "выручка пять"))
     b = context.build(talk, "c1", google_ok=False, roots=("/home/x/drive",))
-    for secret in ("письмо от Анны", "про договор", "выручка"):
+    for secret in ("письмо от Анны", "договор", "выручка"):
         assert secret not in b.text
-    assert "спасибо" in b.text and "пожалуйста" in b.text and b.report["hidden_google"] == 4
+    assert "здравствуйте" in b.text and "повтори" in b.text and b.report["hidden_google"] == 6
+    said = continuation.told("provider", "deepseek", "", b.report)
+    assert "может на них учиться" in said and "весь разговор" not in said and not b.report["summary"]
     assert "про договор" in context.build(talk, "c1").text
     assert models.google_blocked("deepseek", {}) and not models.google_blocked("claude", {})
 

@@ -166,8 +166,9 @@ def claude_rows(e: dict, last_mid: str = "") -> list[Row]:
         return _assistant(e, msg, content, uid, ts, last_mid)
     if kind == "user":
         if isinstance(content, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in content):
+            cut = {"cut": 1} if e.get("toolDenialKind") == "user-rejected" else {}
             return [Row(str(b.get("tool_use_id") or ""), "result", clean(_result_text(b.get("content")), OUT_MAX), ts,
-                        meta={"error": 1} if b.get("is_error") else {})
+                        meta={**({"error": 1} if b.get("is_error") else {}), **cut})
                     for b in content if isinstance(b, dict) and b.get("type") == "tool_result" and b.get("tool_use_id")]
         text = transcripts.text_of(content).strip()
         if e.get("isCompactSummary"):
@@ -718,7 +719,7 @@ class _Writer:
                                   AND m.role = 'tool' AND substr(m.key, instr(m.key, ':') + 1) = ?
                                   ORDER BY e.pos DESC LIMIT 1""", (self.ses, r.key)).fetchone()
         if row:
-            meta = {**(_load(row[1]) or {}), "done": r.ts or 1, **({"error": 1} if r.meta.get("error") else {})}
+            meta = {**(_load(row[1]) or {}), "done": r.ts or 1, **{k: 1 for k in ("error", "cut") if r.meta.get(k)}}
             self.con.execute("UPDATE message SET text = ?, meta = ? WHERE id = ?", (r.text, _dump(meta), row[0]))
 
 

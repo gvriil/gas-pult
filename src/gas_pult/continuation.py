@@ -291,9 +291,11 @@ def told(why: str, profile: str, model: str, report: dict) -> str:
         f"Дальше чат ведёт {title(profile, model)}."
     if report.get("error") or not report.get("messages"):
         return who + " Прежнюю часть передать не удалось — она есть в ленте выше."
-    n, of = report["messages"], report["of"]
-    parts = [f"последние сообщения — {n} из {of}" if n < of else f"весь разговор — {of} сообщ."]
+    n, of, part = report["messages"], report["of"], report.get("short") or report.get("hidden_google")
+    parts = [f"последние сообщения — {n} из {of}" if n < of else f"весь разговор — {of} сообщ." if not part else
+             f"сообщений — {of}"]
+    parts += ["длинные — с сокращениями"] if report.get("short") else []
     parts += ["сводка"] if report.get("summary") and n < of else []
     parts += ["список просьб"] if report.get("asks") else []
-    return f"{who} Передано: {', '.join(parts)}." + (" Данные Google этой модели не переданы." if report.get(
-        "hidden_google") else "")
+    return f"{who} Передано: {', '.join(parts)}." + (" Ответы по данным Google не переданы: эта модель может на них "
+                                                     "учиться." if report.get("hidden_google") else "")
