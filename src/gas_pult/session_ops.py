@@ -24,6 +24,7 @@ from pathlib import Path
 from gas_pult import (
     executors,
     fallback,
+    gate,
     guest_agents,
     harness,
     models,
@@ -379,8 +380,11 @@ def apply_bot_choice(
 def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, effort: str, keep: bool, uid,
                       force: bool) -> dict:
     target_profile = provider if executor == "claude" else executor
-    if uid is not None and not models.allowed(target_profile, pult.countries(uid)):
+    if uid is not None and not models.allowed(gate.vendor(target_profile), pult.countries(uid)):
         raise ValueError("этот поставщик запрещён настройками страны")
+    if uid is not None and uid not in pult.cfg.owners and (
+            no := gate.why(target_profile, person=uid, state=pult.state())):
+        raise ValueError(no)
     if target_profile == "openrouter" and model and model not in models.OPENROUTER_APPROVED:
         raise ValueError("эта модель не разрешена для OpenRouter")
 

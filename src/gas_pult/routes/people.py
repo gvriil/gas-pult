@@ -17,7 +17,7 @@
 тело)``, как в цепочке (``H.dispatch``). Таблицы и подписи — ``routes/__init__.py``.
 """
 
-from gas_pult import adminlog, agy_journal, desktop, focus, invites, personas, tenants, terms, webauth
+from gas_pult import adminlog, agy_journal, desktop, focus, gate, invites, personas, tenants, terms, webauth
 from gas_pult.access import CONFIRM_API, FEEDBACK, PERSONA, SLINK, TOUR, USES
 from gas_pult.people import is_guest
 
@@ -356,10 +356,8 @@ def meta(self, q: dict):
     cinfo = panel.country_info(tu)
     m = panel.meta(tu)
     if "agents" in m and (role != "owner" or kind == "focus"):   # Codex — подписка владельца (30.11): другим — нет
-        seats = role == "owner" or (panel.pult.state() or {}).get("agy_members") is True   # Antigravity: по «да»
-        m = {**m, "agents": [a for a in m.get("agents") or [] if not a.get("owner_only")
-                             and not (kind == "focus" and a.get("no_guest"))     # Antigravity: по ссылке нет
-                             and (seats or not a.get("per_user"))]}
+        who = {"rec": {}} if kind == "focus" else {"person": uid or 0, "state": panel.pult.state()}
+        m = {**m, "agents": [a for a in m.get("agents") or [] if not gate.why(a["id"], **who)]}
     if "agents" in m and role == "owner" and kind not in ("focus", "apitoken") and agy_journal.full_allowed(
             panel.pult.state()):                  # Antigravity: владелец включил «полный доступ» — пометка в выборе
         m = {**m, "agents": [{**a, "note": agy_journal.FULL_NOTE_SHORT, "full": True} if a.get("id") == "antigravity"

@@ -17,7 +17,7 @@ import threading
 import time
 from typing import ClassVar
 
-from gas_pult import focus, harness, projects, qr, tenants, transcripts
+from gas_pult import focus, gate, harness, projects, qr, tenants, transcripts
 from gas_pult.humanize import DIALOG
 
 
@@ -40,7 +40,7 @@ class FocusPart:
                 w = self.tmux.window(str(wid or ""))
             if not w:
                 raise LookupError("окна уже нет")
-            if getattr(harness.of(w), "NO_GUEST", False):            # Antigravity: у гостя нет своего входа Google
+            if gate.hidden(harness.of(w).name, {}):                  # Antigravity: у гостя нет своего входа Google
                 raise ValueError("Antigravity по ссылке недоступен: окно работает под вашим аккаунтом Google")
         base = (self.public_url or base or "").rstrip("/")
         if not self.FOCUS_BASE.match(base):
@@ -123,9 +123,7 @@ class FocusPart:
         """Сессии, видимые по ссылке: одна её сессия или окна её проекта, открытые по этой ссылке (``focus_wins``), —
         и окна, которые агент открыл из них (``focus_spawned``). Окна владельца в той же папке не видны (штаб 25.11)."""
         kids = self.focus_spawned(rec)
-        allowed_ag = focus.Focus.allowed_agents(rec)
-        shown = [s for s in self.sessions(None) if (s.get("harness") or "") in allowed_ag
-                 or not getattr(harness.HARNESSES.get(s.get("harness") or ""), "NO_GUEST", False)]
+        shown = [s for s in self.sessions(None) if not gate.hidden(s.get("harness") or "", rec)]
         if rec.get("proj"):
             mine = self.focus_wins(rec)
             return [s for s in shown if not s.get("space")
@@ -146,8 +144,7 @@ class FocusPart:
             wins = self.tmux.windows() if wins is None else wins
         except (OSError, LookupError):
             return set()
-        allowed_ag = focus.Focus.allowed_agents(rec)
-        wins = [w for w in wins if harness.of(w).name in allowed_ag or not getattr(harness.of(w), "NO_GUEST", False)]
+        wins = [w for w in wins if not gate.hidden(harness.of(w).name, rec)]
         if focus.Focus.whole_project(rec):               # демо и личная ссылка владельца — весь проект
             pd = self.project_data()
             return {w["id"] for w in wins if not w.get("space") and self.project_of(pd, w) == rec["proj"]}
@@ -278,8 +275,7 @@ class FocusPart:
             return False
         with self.tmux.all_spaces():
             w = self.tmux.window(wid)
-        if w and getattr(harness.of(w), "NO_GUEST", False) and harness.of(w).name not in focus.Focus.allowed_agents(
-                rec):
+        if w and gate.hidden(harness.of(w).name, rec):
             return False
         if not rec.get("proj"):
             return wid == rec["w"] or wid in self.focus_spawned(rec)

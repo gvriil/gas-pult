@@ -36,7 +36,19 @@ import threading
 import time
 from pathlib import Path
 
-from gas_pult import balance, codex_journal, ctxsnap, datapolicy, fallback, harness, models, providers, selftest, setup
+from gas_pult import (
+    balance,
+    codex_journal,
+    ctxsnap,
+    datapolicy,
+    fallback,
+    gate,
+    harness,
+    models,
+    providers,
+    selftest,
+    setup,
+)
 
 try:                                    # экран «Подписки и лимиты» (PR #607): нет модуля — подписку не проверяем
     from gas_pult import subscriptions as _subs
@@ -339,12 +351,9 @@ def agent(name: str, *, countries, owner: bool, pol: dict, state: dict, now: flo
     («да» — ``agy_members``), как в ``/api/meta``; не установленный агент — участнику (ставит только владелец).
     ``allow_agents`` — агенты, явно разрешённые владельцем для конкретной фокус-ссылки."""
     h = harness.HARNESSES.get(name)
-    allowed = name in (allow_agents or ())
-    owner_only = bool(getattr(h, "OWNER_ONLY", name == "codex"))
-    if owner_only and not owner and not allowed:
-        return None
-    seat = not getattr(h, "PER_USER", False) or (state or {}).get("agy_members") is True or allowed
-    if not owner and h is not None and ((guest and getattr(h, "NO_GUEST", False) and not allowed) or not seat):
+    allowed, owner_only = name in (allow_agents or ()), gate.has(name, "OWNER_ONLY")
+    who = {} if owner else {"rec": {"agents": list(allow_agents or ())}} if guest else {"person": 0, "state": state}
+    if gate.why(name, **who):
         return None
     b = binary(name)
     title = TITLES[name]

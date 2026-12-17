@@ -11406,8 +11406,8 @@
        "schema": {
         "type": "object",
         "properties": {
-         "w": {},
          "profile": {},
+         "w": {},
          "model": {},
          "handoff": {},
          "force": {},
