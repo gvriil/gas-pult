@@ -146,6 +146,7 @@ def test_terminal_draft_survives_in_panel_and_bot(tmp_path, monkeypatch):
     assert "не успел отправить" in sent[-1] and "Прежнюю часть не получила" in sent[-1] and "чистого листа" in sent[-1]
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="конец процесса проверяется по /proc (сервер пульта — Linux)")
 def test_old_process_is_gone_before_the_new_one_starts(pult, monkeypatch):
     """T07/T21: процесс прежней модели живёт после закрытия окна — останавливаем, запоздалого ответа не будет."""
     stubborn = subprocess.Popen([sys.executable, "-c", "import signal, time; signal.signal(signal.SIGHUP, "
@@ -340,7 +341,7 @@ def test_message_waits_for_the_switch_and_goes_to_the_new_window(tmp_path):
     assert p.settled(x) is x and p.settled({"id": "@1", "space": "alpha"})["id"] == "@1"
     assert p.settled(a)["id"] == "@2"
     t.join()
-    p.CHAT_WAIT = 0.2
+    p.CHAT_WAIT = 1.0          # не меньше: метке верят CHAT_WAIT × 2, а пауза в 0,3 с на macOS бывает длиннее
     with p.switching(p.tmux.wins[0]), pytest.raises(windows.NotReady, match="меняет модель"):
         p.settled(chat_window("@2", new))
 
