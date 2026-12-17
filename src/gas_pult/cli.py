@@ -668,9 +668,14 @@ def cmd_task(a):
                   + (f" — дальше: {x['next']}" if x.get("next") and x["status"] != "done" else "")
                   + (f" · чат {names.get(x['chat'], x['chat'] + ' (окна нет)')}" if x.get("chat") else ""))
         return
+    if a.action in ("show", "take", "point", "drop") or (a.action == "done" and (a.proof or a.file)):
+        return _task_act(t, a)
     if a.action in ("done", "undo"):
         if not a.id:
             raise SystemExit("нужен id задачи: gas-pult task done <id>")
+        x = t.get(a.id) or {}
+        if a.action == "done" and (x.get("accept") or x.get("tries")) and own_window()[0]:
+            return _task_act(t, a)                       # закрывает агент: есть критерии — спросим доказательство
         try:
             x = t.update(a.id, {"status": "done" if a.action == "done" else "todo"})
         except (ValueError, LookupError) as e:
@@ -683,7 +688,7 @@ def cmd_task(a):
                            "cmd": a.cmd, "phone": a.phone, "to": a.to, "draft": a.draft, "with": a.with_,
                            "when": a.when, "question": a.question,
                            "options": a.option or None, "due": a.due, "remind_at": a.remind_at, "tz": a.tz,
-                           "scope": a.scope}.items() if v}
+                           "scope": a.scope, "accept": a.accept, "files": a.file}.items() if v}
     for k in ("urgent", "important"):                  # да/нет — и «нет» тоже значение (не пропускаем)
         if getattr(a, k) != "":
             d[k] = getattr(a, k)
@@ -717,6 +722,43 @@ def cmd_task(a):
         from gas_pult import reminders
         print(("уже стоит, новую не создал: " if x.get("dup") else "напомню: ") + reminders.human(x)
               + (f" · {reminders.SCOPES[x['scope']]}" if x.get("scope") else ""))
+
+
+def _task_act(t, a):
+    """Исполнитель задачи: показать, взять, отметить сделанное, закончить, оставить (``taskruns.py``)."""
+    from gas_pult import projects, taskruns
+
+    if not a.id:
+        raise SystemExit(f"нужен id задачи: gas-pult task {a.action} <id>")
+    try:
+        if a.action == "show":
+            if not (x := t.get(a.id)):
+                raise LookupError("задачи уже нет")
+            return print(taskruns.brief(x))
+        own = _own_chat()
+        d = projects.Store(config.data_dir() / projects.FILE, str(Path.home())).read()
+        me = {"who": a.by or _who(own.get("chat", "")), "chat": projects.chat_id_of(d, own.get("sid", ""))}
+        x = t.act(a.id, {"done": "finish"}.get(a.action, a.action), me, text=a.text, proof=a.proof, files=a.file or (),
+                  force=a.force)
+    except (ValueError, LookupError) as e:
+        raise SystemExit(f"не записал: {e}") from None
+    print(taskruns.brief(x) if a.action == "take" else f"{x['id']}: {tasks_title(x)}")
+
+
+def tasks_title(x: dict) -> str:
+    from gas_pult import tasks
+    return tasks.STATUS_TITLES[x["status"]] + (f" — отмечено: {x['point']['text'][:120]}" if x.get("point")
+                                               and x["status"] != "done" else "")
+
+
+def _who(wid: str) -> str:
+    """Кто исполнитель — словами: агент, поставщик и модель, окно."""
+    from gas_pult import harness, models
+    w = _window(wid) or {}
+    h, prof = harness.of(w) if w.get("harness") else None, models.BY_ID.get(w.get("profile") or "")
+    name = h.title if h else "Claude Code" if os.environ.get("CLAUDE_CODE_SESSION_ID") else "агент"
+    return " · ".join(x for x in (name, prof["title"] if prof and prof["id"] != "claude" else "", w.get("asked") or "",
+                                  w.get("name") or "") if x)
 
 
 def _own_chat() -> dict:
@@ -1185,9 +1227,15 @@ def main(argv: list[str] | None = None):
     s.add_argument("text", nargs="*", help="название: кто · что · сумма или срок")
     s.add_argument("--sid", default="", help="id разговора; по умолчанию — CLAUDE_CODE_SESSION_ID агента")
     s.set_defaults(fn=cmd_title)
-    s = sub.add_parser("task", help="задачи владельца: add | list | done <id> | undo <id> | update <id> (#203)")
-    s.add_argument("action", choices=["add", "list", "done", "undo", "update"])
+    s = sub.add_parser("task", help="задачи: add | list | show | take | point | done | drop | undo | update (#203)")
+    s.add_argument("action", choices=["add", "list", "show", "take", "point", "done", "drop", "undo", "update"],
+                   help="take — взять в работу, point — отметить сделанное, done --proof — закончить, drop — оставить")
     s.add_argument("id", nargs="?", default="", help="id задачи; у add — заголовок (или --title)")
+    s.add_argument("text", nargs="?", default="", help="point: что сделано и что дальше; drop: почему оставил")
+    s.add_argument("--accept", default="", help="готово, когда… — критерии приёмки")
+    s.add_argument("--proof", default="", help="done: чем подтверждён результат — ссылка, вывод команды, адрес")
+    s.add_argument("--file", action="append", help="файл или ссылка по задаче, можно несколько")
+    s.add_argument("--force", action="store_true", help="take: забрать у другого исполнителя")
     s.add_argument("--title", default="")
     s.add_argument("--type", default="", help="command | call | write | meeting | decision | check | other")
     s.add_argument("--next", default="", help="что сделать дальше — одна строка")

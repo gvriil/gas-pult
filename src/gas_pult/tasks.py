@@ -13,7 +13,9 @@
 - ``next`` — что сделать дальше (обязательно для невыполненных); ``chat`` — окно, ``sid`` — разговор (окно может
   смениться при перезапуске — ищем по разговору); ``link`` — источник (issue, PR, документ);
 - ``chat_title`` — название чата на момент постановки (окно закрыли — в карточке всё равно видно, откуда задача);
-- ``by`` — кто поставил (owner / agent / имя окна); ``created``, ``done_at``.
+- ``by`` — кто поставил (owner / agent / имя окна); ``created``, ``done_at``;
+- исполнитель, попытки, контрольная точка, критерии приёмки, артефакты и доказательство — ``taskruns.py``;
+- ``rev`` — версия: правка со старой версией (``update(…, {"rev": N})``) не затирает чужую.
 
 Порядок: по матрице Эйзенхауэра (решение владельца 14.11: «по срочности и важности»): поля ``urgent`` и ``important``
 (да/нет) → квадрант 1 «Срочно и важно — сделать сейчас», 2 «Важно, не срочно — запланировать», 3 «Срочно, не важно —
@@ -34,7 +36,7 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-from gas_pult import reminders, sqlstore
+from gas_pult import reminders, sqlstore, taskruns
 from gas_pult import store as jstore
 
 STATUSES = ("todo", "doing", "waiting", "done")
@@ -59,8 +61,9 @@ LIMITS = {"title": 200, "next": 300, "cmd": 2000, "phone": 40, "to": 120, "draft
           "why": 500, "if_yes": 300, "if_no": 300, "if_later": 300, "wait": 300, "recommend": 400, "risk": 300,
           "undo": 200, "evidence": 2000, "answer": 300, "answer_at": 20,
           "clarify": 400,               # «нужно уточнение»: что пояснить — карточка без «Да» и «Нет», пока не ясно
+          "accept": 1000, "proof": 1000,     # «готово, когда…» и чем подтверждён результат (taskruns.py)
           "remind_at": 16, "tz": 64, "scope": 10}     # напоминание на время (reminders.py)
-RAW = ("cmd", "draft", "text", "evidence")  # строки без схлопывания пробелов и переводов строк
+RAW = ("cmd", "draft", "text", "evidence", "accept", "proof")  # строки без схлопывания пробелов и переводов строк
 
 
 def clean(d: dict) -> dict:
@@ -72,6 +75,8 @@ def clean(d: dict) -> dict:
     for k in ("urgent", "important"):                    # да / нет / не оценено (None)
         if k in d:
             out[k] = yes(d[k])
+    if "files" in d:
+        out["files"] = [str(x).strip()[:500] for x in (d["files"] or []) if str(x).strip()][:taskruns.MAX_FILES]
     if "options" in d:
         out["options"] = [str(x).strip()[:200] for x in (d["options"] or []) if str(x).strip()][:8]
     return out
@@ -258,7 +263,9 @@ class Tasks:
             t = next((x for x in items if x["id"] == tid), None)
             if not t:
                 raise LookupError("задачи уже нет")
-            new = {**t, **clean(d)}
+            if d.get("rev") is not None and int(d["rev"]) != t.get("rev", 0):
+                raise ValueError("задачу уже изменили в другом месте — обновите список")
+            new, now = {**t, **clean(d)}, self.clock()
             for k in ("kind", "status"):
                 if d.get(k):
                     new[k] = d[k]
@@ -268,23 +275,43 @@ class Tasks:
                 if new.get("remind_at"):
                     if "due" not in d:
                         new["due"] = reminders.normalize(new["remind_at"])[:10]
-                    _remind(new, self.clock(), self.path.parent)
+                    _remind(new, now, self.path.parent)
             check(new)
             if new["status"] == "done" and t.get("status") != "done":
-                new["done_at"] = self.clock()
+                new["done_at"] = now
             if new["status"] != "done":
                 new.pop("done_at", None)
-            new["updated"] = self.clock()                  # отсчёт «без движения» — с этой правки
+            taskruns.settle(new, t.get("status", ""), now)
+            new["updated"], new["rev"] = now, t.get("rev", 0) + 1               # отсчёт «без движения» — с этой правки
             if "result" in d:                               # итог «Выполнить»: код и когда — без вывода
                 new["result"] = {k: d["result"][k] for k in ("code", "at") if k in d["result"]}
             items[items.index(t)] = new
             self._save(items)
-        if new["status"] == "done" and t.get("status") != "done" and new.get("team_to"):
+        self._closed(t, new)
+        return new
+
+    def _closed(self, was: dict, new: dict):
+        if new["status"] == "done" and was.get("status") != "done" and new.get("team_to"):
             try:                                            # отчёт об ошибке закрыт — «Исправлено» человеку в чат
                 from gas_pult import teammsg
                 teammsg.on_done(self.path.parent, new)
             except (OSError, ValueError) as e:
                 print("team_msg:", e, flush=True)
+
+    def act(self, tid: str, what: str, me: dict, **kw) -> dict:
+        """Исполнитель ``me`` (``{"who", "chat"}``) взял задачу, отметил сделанное, закончил или оставил её
+        (``taskruns.act``). Замок общий для процессов: двое сразу одну задачу не возьмут."""
+        with self._locked():
+            items = self._load()
+            n = next((i for i, x in enumerate(items) if x["id"] == tid), None)
+            if n is None:
+                raise LookupError("задачи уже нет")
+            was, now = items[n], self.clock()
+            new = taskruns.act(json.loads(json.dumps(was)), what, me, now, **kw)
+            new["updated"], new["rev"] = now, was.get("rev", 0) + 1
+            items[n] = new
+            self._save(items)
+        self._closed(was, new)
         return new
 
     def mark_reminded(self, ids: list[str], at: float | None = None) -> list[dict]:
