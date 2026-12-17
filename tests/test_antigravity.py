@@ -3,6 +3,7 @@
 вход у каждого человека. Образцы — реальные ответы agy 1.5.26 от 08.12 (tests/fixtures/agy, agy_screens); настоящий
 ``agy`` тесты не запускают."""
 
+import contextlib
 import json
 import re
 import sqlite3
@@ -674,6 +675,8 @@ def test_activity_note_in_window(monkeypatch):
 # ---------- панель: окна, права, маршруты ----------
 class FakePult:
     turn_running = staticmethod(lambda w: False)
+    switching = staticmethod(lambda w, wait=None: contextlib.nullcontext(w if w.get("id") else None))
+    unsent_draft = staticmethod(lambda w: "")
     home = "/home/u"
 
     def __init__(self, data: Path, state=None):
@@ -701,6 +704,7 @@ def panel(tmp_path, made, state=None):
                        "windows": lambda self: []})()
     p = webapp.Panel.__new__(webapp.Panel)
     p.tmux, p.pult = t, FakePult(tmp_path, state)
+    p.pult.open_next = lambda draft, *a, **kw: t.new_window(*a, **kw)
     marks = []
     p.mark_by = lambda wid, uid: marks.append((wid, uid))
     p.check = lambda profile, uid: None
