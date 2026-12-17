@@ -874,6 +874,10 @@ function demoApi(path, body) {
     const A = { "@1": { phase: "working", text: "Выполняет команду: npm run test:rooms", tool: "Bash", since: t0 - 42, spinner: "Running…" },
                 "@2": demoApi.answered ? { phase: "working", text: "Выполняет команду", tool: "Bash", since: demoApi.answered } : { phase: "waiting", text: "Ждёт вашего ответа", action: "answer", since: t0 - 95 },
                 "@3": { phase: "done", text: "Готово", since: t0 - 1500 }, "@4": { phase: "done", text: "Готово", since: t0 - 7200 } };
+    // &act=retry|auth|limit|cut|half|stop — поставщик отказал, ответ прервался, остановили (activity.phrase)
+    const B = { retry: ["retrying", "status.retrying", "switch", { n: 4, m: 10 }], auth: ["failed", "fail.auth", "switch"], limit: ["failed", "fail.limit", "switch"],
+                cut: ["interrupted", "status.interrupted", "continue"], half: ["interrupted", "status.unfinished", "continue"], stop: ["stopped", "status.stopped", ""] }[params.get("act")];
+    if (B && !r) return Promise.resolve({ ...base, phase: B[0], key: B[1], text: B[1], action: B[2], args: B[3] || {}, since: t0 - 42 });
     return Promise.resolve({ ...base, phase: "idle", text: "", since: 0, ...(A[w] || {}) });
   }
   // сообщения команды (teammsg.py) в чате @1: «Команда» пишет тестировщику — карточкой, не в Claude

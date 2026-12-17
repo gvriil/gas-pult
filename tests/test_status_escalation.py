@@ -114,6 +114,12 @@ def test_notify_when_turn_ends_once(pult):
     assert sorted(c for c, *_ in said) == [1, 2] and "ход закончен" in said[0][1]
     p.notify_done_check(ws, {"@1": "❯ "}, p.state())
     assert len([x for x in p.sent if "🔔" in x[1]]) == 2      # без повторов
+    from gas_pult import activity
+    p.activity = lambda w, screen=None: activity.phrase("failed", "fail.limit", "switch", error="limit")
+    p.ask_notify_done("@1", 1)
+    p.notify_done_check(ws, {"@1": "✻ Working… (esc to interrupt)"}, p.state())
+    p.notify_done_check(ws, {"@1": "❯ "}, p.state())          # ход кончился отказом — так и говорим (16.12)
+    assert "ответа нет — лимит модели исчерпан. История сохранена" in p.sent[-1][1]
     p.ask_notify_done("@1", 1)
     p.notify_done_check([], {}, p.state())                   # окна нет — забыли молча
     assert p.state()["notify_done"] == {}

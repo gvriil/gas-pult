@@ -4531,11 +4531,12 @@ function userMsg(m) {
 // Отправлено → Доставлено в чат → Взял в работу → «Читает файл X · 12 с» → Готово; «Ждёт вашего ответа» — с кнопкой.
 // Опрос /api/activity раз в 1,5 с, пока идёт ход (иначе — раз в 4,5 с); текст меняется только при смене фазы.
 const busySince = {};
-const ACT_CLS = { sent: "run", delivered: "run", started: "run", working: "run", thinking: "run", queued: "wait", waiting: "wait", stuck: "bad", failed: "bad", unsent: "bad", done: "done" };
+const ACT_CLS = { sent: "run", delivered: "run", started: "run", working: "run", thinking: "run", queued: "wait", waiting: "wait", stuck: "bad", failed: "bad", interrupted: "bad", unsent: "bad", retrying: "wait", stopped: "halt", done: "done" };
+const ACT_OVER = ["done", "waiting", "idle", "failed", "stopped", "interrupted"];   // ход не идёт — таймера нет
 let liveAct = null, actLocal = null, actSkew = 0, actBusy = false, actTick = 0;
 // Анти-мигание: фаза держится на экране не меньше ACT_DWELL; меняется только textContent. Эскалация — по времени без
 // нового хода и без смены фазы (ACT_ESC, с): «Проверить статус» → «Сообщить по готовности» → «Остановить».
-const ACT_DWELL = 900, ACT_ESC = [12, 20, 60], ACT_RUN = ["sent", "delivered", "started", "working", "thinking", "queued", "stuck"];
+const ACT_DWELL = 900, ACT_ESC = [12, 20, 60], ACT_RUN = ["sent", "delivered", "started", "working", "thinking", "queued", "retrying", "stuck"];
 let actShow = null, actProg = { key: "", at: 0, w: "" }, actDwellT = null;
 const actKey = (st) => st ? [st.phase, st.text || "", st.action || ""].join("|") : "";
 function actView(now = Date.now()) {                 // что показать сейчас: новое — не раньше, чем через ACT_DWELL
@@ -4584,32 +4585,33 @@ function humanAct(st) {                              // «Выполняет к�
 function paintAct() {
   const row = $("act"); if (!row) return;
   const st = actView(), now = Date.now() / 1000 + actSkew;
-  const fresh = st && st.phase !== "idle" && !(st.phase === "done" && now - (st.since || 0) > 12 * 3600);
+  const fresh = st && st.phase !== "idle" && !(["done", "stopped"].includes(st.phase) && now - (st.since || 0) > 12 * 3600);
   const cls = "act " + (fresh ? ACT_CLS[st.phase] || "" : "off");
   if (row.className !== cls) row.className = cls;
   let text = "";
   if (fresh) text = st.phase === "done" ? "Готово" + (st.since ? " · " + new Date(st.since * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : "")
-    : st.action === "screen" && st.phase !== "failed" ? "Не видно реакции" : !dev() && st.phase !== "failed" && humanAct(st) || st.text + (st.spinner ? ` (${st.spinner.split(" · ")[0]})` : "");   // кнопка рядом
+    : DICT[st.key] ? T(st.key, st.args) : st.action === "screen" && st.phase !== "failed" ? "Не видно реакции" : !dev() && st.phase !== "failed" && humanAct(st) || st.text + (st.spinner ? ` (${st.spinner.split(" · ")[0]})` : "");   // кнопка рядом
   const t = row.querySelector(".t");
   if (t.textContent !== text) { t.textContent = text; row.title = text; }   // без мигания: только при смене фазы
-  const btn = fresh && ["screen", "answer", "enter"].includes(st.action) ? st.action : "";
+  const btn = fresh && (["screen", "answer", "enter"].includes(st.action) || ["switch", "continue"].includes(st.action) && meta?.role !== "viewer") ? st.action : "";
   if ((row.dataset.btn || "") !== btn) {
     row.dataset.btn = btn; row.querySelector("button")?.remove();
     if (btn) row.insertAdjacentHTML("beforeend", btn === "screen" ? `<button data-actbtn="screen">${ic("term", "s16")}Показать экран</button>`
-      : btn === "enter" ? `<button data-actbtn="enter">${ic("send", "s16")}Отправить</button>` : `<button data-actbtn="answer">${ic("chat", "s16")}Ответить</button>`);
+      : btn === "enter" ? `<button data-actbtn="enter">${ic("send", "s16")}Отправить</button>`
+      : btn === "switch" || btn === "continue" ? `<button data-actbtn="${btn}">${ic(btn === "switch" ? "swap" : "play", "s16")}${esc(T("act." + btn))}</button>` : `<button data-actbtn="answer">${ic("chat", "s16")}Ответить</button>`);
   }
   paintActTimer();
 }
 function paintActTimer() {                           // раз в секунду меняется только таймер
   const row = $("act"), st = actShow?.w === current ? actShow.st : null; if (!row) return;
-  const live = st && ACT_CLS[st.phase] && st.phase !== "done" && st.phase !== "waiting" && st.since;
+  const live = st && ACT_CLS[st.phase] && !ACT_OVER.includes(st.phase) && st.since;
   const v = live ? actElapsed(Date.now() / 1000 + actSkew - st.since) : "";
   const tm = row.querySelector(".tm"); if (tm.textContent !== v) tm.textContent = v;
   paintEsc();
 }
 async function pollAct(force) {
   if (!current || view !== "session" || tab !== "chat" || document.hidden || idle() || actBusy || cur()?.status === "stopped") return;
-  const st = actState(), hot = !st || ["sent", "delivered", "started", "working", "thinking", "queued"].includes(st.phase) || inFlight();
+  const st = actState(), hot = !st || ACT_RUN.includes(st.phase) && st.phase !== "stuck" || inFlight();
   if (!force && !hot && actTick++ % 3) return;                        // ничего не идёт — реже
   actBusy = true;
   const w = current;
@@ -4648,6 +4650,8 @@ $("content").addEventListener("click", async (e) => {
   }
   const b = e.target.closest("[data-actbtn]"); if (!b) return;
   if (b.dataset.actbtn === "screen") return setTab("screen");
+  if (b.dataset.actbtn === "switch") return switchProfile(cur());
+  if (b.dataset.actbtn === "continue") { const p = { text: T("act.continue.text"), state: "sending", id: msgId(), w: current, after: lastNo(hist, histRev) }; pending.push(p); renderChat(true); return deliver(p); }
   if (b.dataset.actbtn === "enter") {               // текст висит в поле ввода сессии — Enter (сервер проверит, что текст наш)
     b.disabled = true;
     return api("/api/resend", { w: current }).then((d) => { toast(d.result || "Готово"); pollAct(true); })
@@ -6493,51 +6497,7 @@ async function repoOff(id, path, btn) {
   };
   return btn ? busy(btn, "…", go) : go();
 }
-async function repoSheet(id) {
-  const s = sessions.find((x) => x.id === id); if (!s) return;
-  const bg = sSheet(hv("sheet.repos"), "Репозитории сессии", `<div data-rp-added></div>
-    <div class="field"><label for="rpQ">Добавить репозиторий</label><input id="rpQ" type="search" autocomplete="off" spellcheck="false" placeholder="Поиск или ссылка: github.com/владелец/имя"></div>
-    <div data-rp-note><p class="note">${ic("wait", "s16")} Загружаю список репозиториев…</p></div><div class="rp-list" data-rp-list></div>`, (b) => {
-    if (b.dataset.rpAdd) return repoAdd(id, b.dataset.rpAdd, b, bg);
-    if (b.dataset.rpOff) return repoOff(id, b.dataset.rpOff, b).then(() => paintAdded());
-    if (b.dataset.rpUrl) return openUrl(b.dataset.rpUrl);
-  });
-  let list = [];
-  const paintAdded = () => {
-    const a = sessions.find((x) => x.id === id)?.repos || [];
-    bg.querySelector("[data-rp-added]").innerHTML = a.length ? `<p class="note">Подключены к этой сессии — Claude видит их папки:</p>` + a.map((r) => `<div class="ss-row"><b>${esc(r.name)}</b><small>${esc(r.path)}</small>
-      <div class="scn-opts">${sChip(false, `data-rp-off="${esc(r.path)}"`, "Отключить", ic("x"))}</div></div>`).join("") + `<p class="note">«Отключить» убирает репозиторий только из сессии, папка остаётся.</p>` : "";
-  };
-  const paintList = () => {
-    const q = bg.querySelector("#rpQ").value.trim(), ql = q.toLowerCase(), have = new Set((sessions.find((x) => x.id === id)?.repos || []).map((r) => r.name.toLowerCase()));
-    const rows = list.filter((r) => !ql || r.full.toLowerCase().includes(ql) || (r.about || "").toLowerCase().includes(ql)).slice(0, 60);
-    const link = /github\.com[/:][^/\s]+\/[^/\s]+|^[\w.-]+\/[\w.-]+$/.test(q) && !rows.some((r) => r.full.toLowerCase() === ql);
-    bg.querySelector("[data-rp-list]").innerHTML = (link ? `<button class="rp-pick" type="button" data-rp-add="${esc(q)}"><b>${ic("plus", "s16")} Добавить по ссылке</b><small>${esc(q)}</small></button>` : "")
-      + rows.map((r) => `<button class="rp-pick" type="button" data-rp-add="${esc(r.full)}"${have.has(r.full.split("/")[1].toLowerCase()) ? " disabled" : ""}><b>${esc(r.full)}${r.private ? " · закрытый" : ""}</b>${r.about ? `<small>${esc(r.about)}</small>` : ""}</button>`).join("")
-      + (!rows.length && !link && list.length ? `<p class="note">Ничего не нашлось — вставьте ссылку на репозиторий.</p>` : "");
-  };
-  paintAdded();
-  bg.querySelector("#rpQ").addEventListener("input", paintList);
-  let d; try { d = await api("/api/repos?w=" + encodeURIComponent(id)); } catch (e) { d = { repos: [], error: e.message }; }
-  if (!bg.isConnected) return;
-  list = d.repos || [];
-  const h = d.hint;
-  bg.querySelector("[data-rp-note]").innerHTML = h ? `<div class="result bad">${ic("key")}<span><b>${esc(h.text)}</b></span></div><ol class="s-notes">${h.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
-      <div class="scn-opts">${sChip(false, `data-rp-url="${esc(h.url)}"`, "Создать токен на GitHub", ic("ext"))}</div>`
-    : d.error ? `<p class="note">${esc(d.error)}</p>` : `<p class="note">${list.length ? "Выберите из списка или вставьте ссылку. Папка уже есть — вместо клона будет pull." : "Список пуст — вставьте ссылку на репозиторий."}</p>`;
-  paintList();
-}
-async function repoAdd(id, repo, btn, bg) {
-  await busy(btn, "Клонирую…", async () => {
-    try {
-      const d = await api("/api/repos/add", { w: id, repo });
-      bg.remove();
-      toast(`${d.full}: ${d.action === "pull" ? "папка уже была — обновлена (pull)" : "склонирован"}. ${d.sent ? "Claude получил /add-dir — папка уже в сессии" : "Подключится при перезапуске сессии"}`, 6000);
-      await refresh();
-      if (d.dialog && current === id) { toast("Claude спрашивает подтверждение — ответьте на экране", 5000); setTab("screen"); }
-    } catch (e) { toast(e.message, 6000); }
-  });
-}
+const repoSheet = (id) => part("repos").then((m) => m.open(id)).catch((e) => toast(e.message, 4000));   // js/repos.js
 async function focusMcp() {                         // интеграции сессии: что подключено у Claude Code на сервере
   let d; try { d = await api("/api/mcp"); } catch (e) { return toast(e.message, 5000); }
   helpSheet("focus.mcp");
@@ -7412,7 +7372,7 @@ const LL = (k, ru) => (LANG === "en" && DICT[k] ? T(k) : ru);                   
 const SIM = { projects: [], sec: null, yes: {}, on: false, w: null, list: [], hist: [], rev: "", more: false, pending: [], act: null, skew: 0, ask: null, open2: false, tick: 0, busy: false, timer: null };
 // Инструмент Claude Code → обобщённое действие строки статуса (то же, что humanize.TOOLS — тест сверяет).
 const SIMPLE_TOOL = {"Read":"reads","Grep":"reads","Glob":"reads","LS":"reads","Edit":"edits","MultiEdit":"edits","Write":"writes","NotebookEdit":"edits","Bash":"acts","PowerShell":"acts","BashOutput":"acts","KillShell":"acts","Skill":"acts","WebSearch":"web","WebFetch":"web","Task":"helper","Agent":"helper","TodoWrite":"plans","TaskCreate":"plans","TaskUpdate":"plans","AskUserQuestion":"waiting","ExitPlanMode":"waiting"};
-const SIMPLE_PH = ["sent", "delivered", "started", "working", "thinking", "waiting", "done", "queued", "stuck", "idle"];
+const SIMPLE_PH = ["sent", "delivered", "started", "working", "thinking", "waiting", "done", "queued", "stuck", "idle", "stopped", "interrupted"];
 // Демо (?demo&simple=1&ask=bash|edit|question|unknown): разбор тех же экранов сервером — python -m gas_pult.humanize.
 const SIMPLE_DEMO = {"bash":{"kind":"bash","known":true,"title_ru":"Агент хочет выполнить действие на компьютере","title_en":"The agent wants to run an action on the computer","detail_ru":"Это команда для компьютера, на котором работает агент: например, посчитать, собрать или удалить файлы. Если вы не ждали такого действия — нажмите «Нет».","detail_en":"This is a command for the computer the agent runs on: for example, to calculate, build or delete files. If you did not expect it, tap «No».","options":[{"key":"yes","label_ru":"Да","label_en":"Yes","send":{"n":"1"},"level":1,"note_ru":"Разрешить один раз — в следующий раз агент спросит снова.","note_en":"Allow once — the agent will ask again next time."},{"key":"yes-always","label_ru":"Да, и больше не спрашивать о таком","label_en":"Yes, and don't ask about this again","send":{"n":"2"},"level":2,"note_ru":"Агент запомнит разрешение для этой папки и дальше будет делать такие действия без вопросов. Выбирайте, только если уверены.","note_en":"The agent will remember the permission for this folder and will do such actions without asking. Choose only if you are sure."},{"key":"no-tell","label_ru":"Нет","label_en":"No","send":{"n":"3"},"level":1,"note_ru":"Агент не будет этого делать. Напишите ему, как поступить иначе.","note_en":"The agent will not do this. Write to it what to do instead."},{"key":"details","label_ru":"Показать подробности","label_en":"Show details","send":{"show":"details"},"level":1,"note_ru":"","note_en":""}],"sig":"233bf58ca6ca","selected":"yes"},"edit":{"kind":"edit","known":true,"title_ru":"Агент хочет изменить документ","title_en":"The agent wants to change a document","detail_ru":"Агент подготовил правку в документе своего пространства и ждёт вашего согласия. Если не уверены — нажмите «Нет» и напишите, что сделать иначе.","detail_en":"The agent has prepared a change to a document in its workspace and waits for your approval. If unsure, tap «No» and write what to do instead.","options":[{"key":"yes","label_ru":"Да","label_en":"Yes","send":{"n":"1"},"level":1,"note_ru":"Разрешить один раз — в следующий раз агент спросит снова.","note_en":"Allow once — the agent will ask again next time."},{"key":"yes-all-edits","label_ru":"Да, и разрешить все правки до конца работы","label_en":"Yes, and allow all changes until the work is done","send":{"n":"2"},"level":2,"note_ru":"Агент будет менять и создавать документы без вопросов до конца этого разговора. Выбирайте, только если уверены.","note_en":"The agent will change and create documents without asking until the end of this conversation. Choose only if you are sure."},{"key":"no-tell","label_ru":"Нет","label_en":"No","send":{"n":"3"},"level":1,"note_ru":"Агент не будет этого делать. Напишите ему, как поступить иначе.","note_en":"The agent will not do this. Write to it what to do instead."},{"key":"details","label_ru":"Показать подробности","label_en":"Show details","send":{"show":"details"},"level":1,"note_ru":"","note_en":""}],"sig":"7e7d25b45f5d","selected":"yes"},"question":{"kind":"question","known":true,"title_ru":"Какой отчёт прислать утром?","title_en":"Какой отчёт прислать утром?","detail_ru":"Выберите вариант ответа. Если ни один не подходит — нажмите «Свой вариант» и напишите ответ.","detail_en":"Pick an answer. If none fits, tap «Your own answer» and write it.","options":[{"key":"q1","label_ru":"Короткий — три цифры","label_en":"Короткий — три цифры","send":{"n":"1"},"level":1,"note_ru":"","note_en":"","raw":true},{"key":"q2","label_ru":"Подробный — по каждой мойке","label_en":"Подробный — по каждой мойке","send":{"n":"2"},"level":1,"note_ru":"","note_en":"","raw":true},{"key":"type","label_ru":"Свой вариант","label_en":"Your own answer","send":{"key":"Escape","compose":true},"level":1,"note_ru":"Напишите ответ своими словами в поле внизу.","note_en":"Write your answer in the field below."}],"sig":"17b353e5af0e","header":"Отчёт"},"unknown":{"kind":"unknown","known":false,"title_ru":"Агент спрашивает разрешение","title_en":"The agent is asking for permission","detail_ru":"Агент ждёт вашего решения, но такой вопрос панель пока не умеет пересказать. «Разрешить» — согласиться с первым вариантом. «Не разрешать» — отказаться: агент остановится и спросит, что делать.","detail_en":"The agent is waiting for your decision, but the panel cannot retell this question yet. «Allow» agrees to the first option. «Don't allow» declines: the agent will stop and ask what to do.","options":[{"key":"allow","label_ru":"Разрешить","label_en":"Allow","send":{"n":"1"},"level":1,"note_ru":"","note_en":""},{"key":"deny","label_ru":"Не разрешать","label_en":"Don't allow","send":{"key":"Escape"},"level":1,"note_ru":"","note_en":""},{"key":"details","label_ru":"Показать подробности","label_en":"Show details","send":{"show":"details"},"level":1,"note_ru":"","note_en":""}],"sig":"4f9fadf709ef"}};
 const canNew = () => meta?.role !== "viewer";
@@ -7633,6 +7593,7 @@ function sRender(toBottom) {
 }
 // Строка статуса: фаза и инструмент → общие слова из словаря («Читает документ», «Выполняет действие»), без имён.
 function sKey(st) {
+  if (st.key) return st.key;
   if (st.phase === "working") return "status." + (String(st.tool || "").startsWith("mcp__") ? "service" : SIMPLE_TOOL[st.tool] || "works");
   return "status." + (SIMPLE_PH.includes(st.phase) ? st.phase : "idle");
 }
@@ -7642,9 +7603,9 @@ function sAct() {
   const fresh = st && st.phase && st.phase !== "idle" && !(st.phase === "done" && now - (st.since || 0) > 600);
   const cls = "act " + (fresh ? ACT_CLS[st.phase] || "" : "off");
   if (row.className !== cls) row.className = cls;
-  const t = fresh ? T(sKey(st)) : "", tt = row.querySelector(".t");
+  const t = fresh ? T(sKey(st), st.args) : "", tt = row.querySelector(".t");
   if (tt.textContent !== t) tt.textContent = t;
-  const live = fresh && !["done", "waiting", "idle"].includes(st.phase) && st.since, v = live ? sDur(now - st.since) : "";
+  const live = fresh && !ACT_OVER.includes(st.phase) && st.since, v = live ? sDur(now - st.since) : "";
   const tm = row.querySelector(".tm"); if (tm.textContent !== v) tm.textContent = v;
 }
 async function sTick() {

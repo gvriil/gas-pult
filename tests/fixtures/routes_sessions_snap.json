@@ -3901,8 +3901,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -3984,8 +3984,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4103,8 +4103,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4186,8 +4186,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4256,8 +4256,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4348,8 +4348,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4431,8 +4431,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4514,8 +4514,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4588,8 +4588,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4681,8 +4681,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4757,8 +4757,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4833,8 +4833,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {

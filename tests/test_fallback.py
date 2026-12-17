@@ -46,6 +46,8 @@ def entry(text, status=None, error=None, ts=None, **kw):
 def test_classify_entry_only_api_errors_of_main_session():
     assert fallback.classify_entry(entry("API Error: 429 rate_limit", 429, "rate_limit")) == ("rate", 429)
     assert fallback.classify_entry(entry("Your account is on hold", None, "account_on_hold")) == ("auth", None)
+    assert fallback.classify_entry(entry("Claude Code can't use your Claude subscription, usually because a payment "
+                                         "is past due", None, "oauth_org_not_allowed")) == ("auth", None)
     assert fallback.classify_entry(entry("There's an issue with the selected model", 404, "invalid_request")) is None
     assert fallback.classify_entry(entry("API Error: 529", 529, isSidechain=True)) is None
     plain = {"type": "assistant", "message": {"content": [{"type": "text", "text": "API Error: 401 — так выглядит"}]}}

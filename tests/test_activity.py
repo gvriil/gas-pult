@@ -101,7 +101,50 @@ def test_thinking_started_and_done():
 def test_turn_duration_and_interrupt_end_turn():
     e = [prompt("x"), use("Bash", {"command": "sleep 100"})]
     assert a.parse([*e, {"type": "system", "subtype": "turn_duration", "timestamp": ts(9)}])["phase"] == "done"
-    assert a.parse([*e, prompt("[Request interrupted by user]", 9)])["phase"] == "done"
+    st = a.parse([*e, prompt("[Request interrupted by user]", 9)])                # остановили — не «Готово»
+    assert st["phase"] == "stopped" and st["text"] == "Выполнение остановлено"
+
+
+def refusal(text, t=1.0, code="unknown"):
+    return {"type": "assistant", "timestamp": ts(t), "isApiErrorMessage": True, "error": code, "message": {
+        "model": "<synthetic>", "stop_reason": "stop_sequence", "content": [{"type": "text", "text": text}]}}
+
+
+@pytest.mark.parametrize("text,code,error,state", [
+    ("Login expired · Please run /login", "authentication_failed", "auth", "WAITING_FOR_AUTH"),
+    ("Your account is on hold and can't use Claude Code.", "account_on_hold", "hold", "WAITING_FOR_AUTH"),
+    ("You've hit your 5-hour limit · resets 3pm", "rate_limit", "limit", "FAILED"),
+    ("API Error: 529 Overloaded", "overloaded", "overloaded", "FAILED"),
+])
+def test_refused_turn_is_not_done(text, code, error, state):
+    """Ход кончился ошибкой поставщика — «Требуется повторный вход», а не «Готово» (101 такой ход за 14 дней)."""
+    e = [prompt("x"), refusal(text, 2, code), {"type": "system", "subtype": "turn_duration", "timestamp": ts(3)}]
+    st = a.combine(a.parse(e), None, {"busy": False, "dialog": False}, T0 + 600)
+    assert (st["phase"], st["error"], st["action"], st["state"]) == ("failed", error, "switch", state)
+    assert st["key"] == f"fail.{error}" and "API" not in st["text"] and "Login" not in st["text"]
+    st = a.combine(a.parse([*e, prompt("ещё раз", 700)]), None, {"busy": True}, T0 + 701)        # новый ход — с нуля
+    assert st["phase"] == "started" and not st.get("error") and st["state"] == "RUNNING"
+
+
+def test_provider_retry_is_visible():
+    """Claude Code повторяет запрос минутами: раньше всё это время — «Взял в работу»."""
+    lines = ["❯ вопрос", "✻ 503 busy · retrying in 5s · attempt 4/10", "", "❯ ", "  esc to interrupt"]
+    assert a.retrying(lines) == (4, 10) and a.retrying(["✻ Pondering… (5s · esc to interrupt)"]) is None
+    assert a.retrying(["  ⎿ API Error (529) · Retrying in 12 seconds… (attempt 2/10)"]) == (2, 10)
+    st = a.combine(a.parse([prompt("x")]), None, {"busy": True, "retry": (4, 10)}, T0 + 200)
+    assert st["phase"] == "retrying" and st["text"] == "Модель временно недоступна. Повтор 4 из 10"
+    assert st["action"] == "switch" and st["args"] == {"n": 4, "m": 10} and st["state"] == "RETRYING"
+
+
+def test_endless_retry_is_called_a_failure():
+    """Рецензия 17.12: «Повтор 9 из 10» мог висеть сколько угодно. Дольше 5 минут — отказ и «Сменить модель»."""
+    scr = {"busy": True, "retry": (9, 10)}
+    st = a.combine(a.parse([prompt("x")]), None, scr, T0 + 400)
+    assert (st["phase"], st["error"], st["action"], st["state"]) == ("failed", "nostart", "switch", "TIMED_OUT")
+    mid = a.parse([prompt("x"), use("Bash", {"command": "make"})])       # отказ посреди работы
+    st = a.combine(mid, None, scr, T0 + 400)
+    assert (st["phase"], st["error"], st["state"]) == ("failed", "overloaded", "FAILED")
+    assert st["text"] == "Модель временно недоступна"
 
 
 def test_ask_user_question_is_waiting():
@@ -195,8 +238,8 @@ def test_long_turn_is_followed_without_rereading(tmp_path, monkeypatch):
     f = d / "s1.jsonl"
     f.write_text(jsonl(prompt("старый", 0), say("ответ", 1, "end_turn"), prompt("собери всё", 5), blob(400),
                        use("Bash", {"command": "make"})), encoding="utf-8")
-    seen, real = [], a.last_prompt
-    monkeypatch.setattr(a, "last_prompt", lambda f, x, y: seen.append(y - x) or real(f, x, y))
+    seen, real = [], a.turn_start
+    monkeypatch.setattr(a, "turn_start", lambda f, x, y, known: seen.append(y - x) or real(f, x, y, known))
     j = a.Journal()
     st = j.status("/w/long")
     assert st["turn"] == pytest.approx(T0 + 5, abs=0.01) and st["phase"] == "working"
@@ -208,6 +251,56 @@ def test_long_turn_is_followed_without_rereading(tmp_path, monkeypatch):
         fh.write(jsonl(say("Готово", 8, "end_turn"), prompt("следующий вопрос", 20), blob(400)))
     st = j.status("/w/long")
     assert st["turn"] == pytest.approx(T0 + 20, abs=0.01) and st["phase"] == "started"
+
+
+def test_unfinished_action_far_from_the_end_is_not_lost(tmp_path, monkeypatch):
+    """Письмо отправляли, рядом другой инструмент вернул мегабайт, и процесс убили. Вызов письма — дальше хвоста
+    журнала: пульт говорил «ответ прервался — продолжить», а надо «итог действия неизвестен — проверьте»."""
+    monkeypatch.setattr(transcripts, "CLAUDE_PROJECTS", tmp_path / "projects")
+    d = transcripts.project_dir("/w/far")
+    d.mkdir(parents=True)
+    f = d / "s1.jsonl"
+    mail = use("mcp__mail__send", {"to": "a@example.com"}, "t-mail", 6)
+    read = use("Read", {"file_path": "/w/скан.png"}, "t-read", 6)
+    f.write_text(jsonl(prompt("старый", 0), use("Bash", {"command": "ls"}, "t-old", 1), say("ответ", 2, "end_turn"),
+                       prompt("отправь письмо", 5), mail, read, blob(400), result("t-read", 7)), encoding="utf-8")
+    j, dead = a.Journal(), {"busy": False}
+    st = j.status("/w/far")
+    assert (st["phase"], st["tool"]) == ("working", "mcp__mail__send")
+    assert a.combine(st, None, dead, T0 + 3600)["state"] == "RECONCILIATION_REQUIRED"
+    with open(f, "a", encoding="utf-8") as fh:                             # итог пришёл — действие закрыто
+        fh.write(jsonl(result("t-mail", 8), blob(400)))
+    assert j.status("/w/far")["phase"] == "thinking"
+
+
+def test_second_message_is_not_taken_by_the_first(tmp_path):
+    """Два сообщения подряд: первое начало ход, второе через секунду осталось в поле ввода. Раньше второе считалось
+    принятым — «Не отправлено» исчезало, и поручение терялось."""
+    clock = Clock()
+    s = a.Sends(clock=clock)
+    clock.t = T0 + 1.3
+    s.sent("@1", "второе поручение")
+    s.delivered("@1")
+    s.unsent("@1")
+    j = a.parse([prompt("первое", 0.6), say("делаю", 2)])
+    assert a.combine(j, s.get("@1"), {"busy": True}, T0 + 12, sends=s, wid="@1")["phase"] == "unsent"
+    assert s.get("@1")
+    coarse = {**j, "turn": T0 + 1.0}                                        # у части агентов время — до секунды
+    a.combine(coarse, s.get("@1"), {"busy": True}, T0 + 12, sends=s, wid="@1")
+    assert s.get("@1") is None
+
+
+def test_old_poll_does_not_drop_the_next_message():
+    """Пока опрос читал журнал по первому сообщению, человек отправил второе: снимаем только первое."""
+    clock = Clock()
+    s = a.Sends(clock=clock)
+    clock.t = T0 + 1
+    s.sent("@1", "первое")
+    seen = s.get("@1")
+    clock.t = T0 + 3
+    s.sent("@1", "второе")
+    a.combine(a.parse([prompt("первое", 2)]), seen, {"busy": True}, T0 + 3, sends=s, wid="@1")
+    assert s.get("@1")["hash"] == a.fingerprint("второе")
 
 
 def test_journal_subagent(tmp_path, monkeypatch):
@@ -292,10 +385,20 @@ def test_dialog_on_screen_is_waiting_and_spinner():
     assert st["phase"] == "working" and st["spinner"] == "Pondering… · 3s"
 
 
-def test_stale_journal_with_idle_screen_is_done():
+def test_stale_journal_with_idle_screen_is_interrupted():
     j = a.parse([prompt("x"), use("Bash", {"command": "make"})])
     assert a.combine(j, None, {"busy": False}, T0 + 5)["phase"] == "working"     # только что — верим журналу
-    assert a.combine(j, None, {"busy": False}, T0 + 60)["phase"] == "done"       # экран давно свободен — прерван
+    st = a.combine(j, None, {"busy": False}, T0 + 60)                            # экран давно свободен — прерван
+    assert st["phase"] == "interrupted" and st["action"] == "continue" and "посреди действия" in st["text"]
+    assert st["state"] == "RECONCILIATION_REQUIRED"                              # чем кончилось действие — неизвестно
+    st = a.combine(a.parse([prompt("x"), say("Сейчас", 1, "tool_use")]), None, {"busy": False}, T0 + 60)
+    assert st["phase"] == "interrupted" and st["state"] == "INTERRUPTED" and "История сохранена" in st["text"]
+    assert a.combine(j, None, {"busy": False}, T0 + 60, sure=False)["phase"] == "done"   # агент без признака «занят»
+
+
+def test_turn_that_never_starts_is_a_failure():
+    st = a.combine(a.parse([prompt("x")]), None, {"busy": True}, T0 + a.NO_START + 1)
+    assert st["phase"] == "failed" and st["state"] == "TIMED_OUT" and st["action"] == "switch"
 
 
 def test_bot_line():
@@ -330,6 +433,8 @@ def follower(phases, clock):
 
     def step():
         ph = next(seq)
+        if isinstance(ph, dict):
+            return {"since": clock.t - 4, "spinner": "", **ph}
         return {"phase": ph, "text": a.TEXTS.get(ph) or "Читает файл x.py", "since": clock.t - 4, "spinner": "",
                 "action": ""}
 
@@ -379,6 +484,22 @@ def test_bot_stuck_has_screen_button():
     p.FOLLOW_MAX = 7
     p.follow(1, 5, {"id": "@1"}, clock=clock, sleep=lambda s: setattr(clock, "t", clock.t + s))
     assert "scr:@1" in json.dumps(kws[0]["reply_markup"])
+
+
+@pytest.mark.parametrize("last,words,button", [
+    (a.phrase("failed", "fail.auth", "switch", error="auth"), "⚠️ Требуется повторный вход. История", "mx:open:@1"),
+    (a.phrase("stopped", "status.stopped"), "⏹ Выполнение остановлено", ""),
+    (a.phrase("interrupted", "status.interrupted", "continue"), "⚠️ Ответ прервался", ""),
+])
+def test_bot_says_why_there_is_no_answer(last, words, button):
+    """Раньше после отказа поставщика бот писал «✅ Готово», а ответа не было."""
+    clock = Clock()
+    p = follower(["started", last, "done"], clock)
+    kws = []
+    p.api = lambda method, **kw: kws.append(kw) or {}
+    p.follow(1, 5, {"id": "@1"}, clock=clock, sleep=lambda s: setattr(clock, "t", clock.t + s))
+    assert kws[-1]["text"].startswith(words) and not any("Готово" in k["text"] for k in kws)
+    assert (button in json.dumps(kws[-1].get("reply_markup") or {})) if button else "reply_markup" not in kws[-1]
 
 
 def test_bot_live_send_sends_status_once(monkeypatch):
