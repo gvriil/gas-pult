@@ -50,7 +50,7 @@ PANEL = (
     "_q_tell", "_start_queue", "_stt_file", "_stt_run", "about_text", "activity", "admin_may", "agent_of", "anketa",
     "anketa_answers", "anketa_submit", "balance_watch", "bot_username", "bot_where", "branch_of", "bridge_allowed",
     "bridge_dev_ok", "bridge_space", "bridge_space_allowed", "brief_act", "brief_get", "brief_refresh", "brief_set",
-    "budget_add", "budget_watch", "busy_sid", "call_help", "chat_delete", "chat_file", "chat_mcp", "chat_restore",
+    "budget_add", "budget_watch", "busy_sid", "call_help", "chat_delete", "chat_mcp", "closed_chat", "chat_restore",
     "chat_title", "chat_trash_list", "check", "check_budget", "choose_voice", "claude_homes", "clear_stopped",
     "close", "close_ex", "command", "command_log", "command_mark", "command_run", "command_term", "commands",
     "confirm_done", "confirm_start", "cost_limits", "cost_of", "cost_summary", "countries", "country_info",

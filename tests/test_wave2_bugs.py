@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import re
 import stat
 import time
 import urllib.error
@@ -212,6 +214,7 @@ def test_cross_harness_restart_claude_to_codex_and_back(tmp_path, monkeypatch):
     made = []
     delivered = []
     p = webapp.Panel.__new__(webapp.Panel)
+    p.need_claude = lambda: None                                        # в CI программы Claude Code нет
     p.cfg = type("C", (), {"data": tmp_path, "claude": "claude"})()
     p.pult = type("P", (), {
         "home": str(tmp_path),
@@ -219,34 +222,48 @@ def test_cross_harness_restart_claude_to_codex_and_back(tmp_path, monkeypatch):
         "state": lambda self: {},
         "edit_state": lambda self, change: None,
         "routes": None,
+        "switching": lambda self, w: contextlib.nullcontext(w),
+        "as_chat": lambda self, w: w,
+        "left_open": lambda self, w, keep=True: (False, "набрано в терминале"),
+        "open_next": lambda self, draft, *a, **kw: p.tmux.new_window(*a, **kw),
     })()
     p.tmux = type("T", (), {
         "new_window": lambda self, name, path, cmd, **kw: made.append((name, path, cmd, kw)) or "@77",
         "set_focus": lambda self, wid, fid: None,
     })()
     p.focus = type("F", (), {"move": lambda self, a, b: None})()
-    p.close = lambda w: "закрыто"
+    p.close = p.leave = lambda w, *a: "закрыто"
     p.check = lambda prof, uid: None
     p.mark_by = lambda wid, uid: None
     p.agent_kw = lambda h, w=None: {}
     p._deliver_handoff = lambda wid, text: delivered.append((wid, text))
+    p.project_data = dict
 
     # 1. Claude → Codex (с сохранением контекста)
     w_claude = {"id": "@10", "name": "tgi", "path": str(tmp_path), "profile": "claude", "sid": ""}
     r1 = webapp.Panel.restart(p, w_claude, "codex", keep=True, uid=1)
-    assert r1["id"] == "@77" and r1["handoff"] is True
+    assert r1["id"] == "@77" and r1["handoff"] is True and r1["draft"] == "набрано в терминале"
     assert made[-1][3]["mark"] == "codex"
-    assert delivered and delivered[-1][0] == "@77" and "handoff" in delivered[-1][1]
+    assert delivered and delivered[-1][0] == "@77"
+    ctx = re.search(r"в файле (\S+)", delivered[-1][1]).group(1)
+    assert "Сделай сводку" in Path(ctx).read_text(encoding="utf-8")
 
-    # 2. Antigravity → Claude/OpenRouter с handoff=True
-    monkeypatch.setattr(webapp.models, "command", lambda *a, **k: "claude-openrouter")
+    # 2. Antigravity → Claude Code у другого поставщика с handoff=True
+    monkeypatch.setattr(webapp.models, "command", lambda *a, **k: "claude-zai")
     monkeypatch.setattr(webapp.models, "check_model", lambda *a, **k: None)
     monkeypatch.setattr(webapp.repos, "flags", lambda *a, **k: "")
     w_agy = {"id": "@20", "name": "tgi", "path": str(tmp_path), "mark": "antigravity", "harness": "antigravity"}
-    r2 = webapp.Panel.restart(p, w_agy, "openrouter", keep=True, uid=1, handoff=True)
+    r2 = webapp.Panel.restart(p, w_agy, "zai", keep=True, uid=1, handoff=True)
     assert r2["id"] == "@77" and r2["handoff"] is True
-    assert made[-1][3]["mark"] == "openrouter"
-    assert "Продолжаем этот разговор" in made[-1][2]
+    assert made[-1][3]["mark"] == "zai"
+    ctx = re.search(r"--append-system-prompt-file (\S+)", made[-1][2]).group(1)     # без лишнего хода агента
+    assert "Проверь отчёт" in Path(ctx).read_text(encoding="utf-8") and "Продолжаем" not in made[-1][2]
+
+    # 3. У окна нет своей истории, а новая модель может учиться на данных Google: не передаём и говорим об этом
+    r3 = webapp.Panel.restart(p, w_agy, "deepseek", keep=True, uid=1, handoff=True)
+    ctx = re.search(r"--append-system-prompt-file (\S+)", made[-1][2]).group(1)
+    assert "Проверь отчёт" not in Path(ctx).read_text(encoding="utf-8") and "не получила" in r3["warn"]
+    assert "handoff" not in r3
 
 
 def test_executors_auto_prefers_subscriptions_before_api():

@@ -132,6 +132,11 @@ class FocusPart:
                     and ((s.get("project") == rec["proj"] and s["id"] in mine) or s["id"] in kids)]
         return [s for s in shown if s["id"] == rec["w"] or s["id"] in kids]
 
+    def focus_moving(self, rec: dict) -> list[str]:
+        """Окна этой ссылки, чей чат сейчас меняет модель (``Pult.moving``); о чужих чатах человеку не говорим."""
+        moving = self.pult.moving()
+        return sorted(self.focus_wins(rec, moving) if rec.get("proj") else {rec["w"]} & {w["id"] for w in moving})
+
     def focus_wins(self, rec: dict, wins: list[dict] | None = None) -> set[str]:
         """Окна, открытые по ссылке на проект: метка окна ``@gas_pult_focus`` = id ссылки (ставит новый чат и
         «Продолжить» по ссылке). Метка живёт с окном: окно с тем же номером после перезапуска tmux — без неё.
@@ -325,7 +330,7 @@ class FocusPart:
             # новое: между ними окна нет. Гасим ссылку, только если окна нет дольше ``focus.GRACE``; «Завершить»
             # гасит её сразу (``end_window``)
             first = self.focus_gap.setdefault(rec["id"], time.time())
-            if time.time() - first < focus.GRACE:
+            if time.time() - first < focus.GRACE or self.focus_moving(rec):
                 raise focus.Wait("сессия перезапускается — подождите несколько секунд")
             self.focus_gap.pop(rec["id"], None)
             self.focus.end(rec["id"])
@@ -344,8 +349,9 @@ class FocusPart:
         if not w or w.get("path") != path or again:
             d = self.projects.read()
             chat = projects.chat_id_of(d, rec.get("sid") or "")
-            w = next((x for x in self.tmux.windows() if chat and x.get("path") == path and (harness.is_agent(x)
-                      or x.get("stopped")) and projects.chat_id_of(d, x.get("sid") or "") == chat), None)
+            wins = [x for x in self.tmux.windows() if harness.is_agent(x) or x.get("stopped")]
+            w = next((x for x in wins if chat and x.get("path") == path
+                      and projects.chat_id_of(d, x.get("prev") or x.get("sid") or "") == chat), None)
         if w:
             now = {"w": w["id"], "sid": w.get("sid") or rec.get("sid") or "", "tm": w.get("tm") or ""}
             if any(rec.get(k, "") != v for k, v in now.items()):     # в том же окне начали новый разговор (/clear)

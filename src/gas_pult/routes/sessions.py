@@ -53,9 +53,10 @@ def sessions_list(self, q: dict):
         return {"sessions": panel.sessions(pool, self.pinner()), "host": sp.get("title", ""),
                 "build": build,
                 "now": time.time(), "cost": panel.cost_summary(pool), "fallback": [], "space": sp}
+    moving = [w["id"] for w in panel.pult.moving()]          # раньше списка окон: чат уже переезжает, окна ещё нет
     with panel.tmux.all_spaces() if self.who()[1] in ("owner", "admin") else contextlib.nullcontext():
         ss = panel.sessions(pool, self.pinner())  # владелец: и окна пространств (группа «Пространства»)
-    return {"sessions": ss, "host": panel.cfg.host, "build": build,
+    return {"sessions": ss, "moving": moving, "host": panel.cfg.host, "build": build,
             "now": time.time(),                                   # часы сервера: «N назад» без сдвига
             "cost": panel.cost_summary(pool),
             # лимиты подписки (5 часов, неделя) и время сброса — учётка владельца, видит только он
@@ -163,16 +164,15 @@ def steps_get(self, q: dict, w: dict):
     return {"turns": steps.turns(f, q.get("q", ""))}
 
 
-def history(self, q: dict, w: dict):
-    """GET_W /api/history"""
-    panel = self.panel
+def history(self, q: dict):
+    """GET /api/history — окно может быть и остановленным: переписка своя, программа агента для неё не нужна"""
+    panel, w = self.panel, self.win(q.get("w"), stopped=True)
     before = int(q["before"]) if q.get("before", "").isdigit() else None
-    sid = w.get("sid") or ""                   # окно со своим журналом — его переписка
-    rev = harness.of(w).revision(w["path"], home := panel.pult.home_of(w), sid)
+    rev = panel.chat_rev(w, panel.pult.home_of(w))
     team = panel.team_for(w) if before is None else []   # сообщения команды (teammsg.py) — добавлено
     if before is None and q.get("rev") and q["rev"] == rev:
         return {"same": True, "rev": rev, "team": team}   # журнал не менялся — переписку не пересчитываем
-    items, more = harness.of(w).history(w["path"], 30, before, home=home, sid=sid)
+    items, more = panel.chat_history(w, 30, before)   # весь чат: и то, что было до смены модели или аккаунта
     for it in items:                           # ошибка Claude Code — ещё и простыми словами (простой режим)
         if it.get("role") == "assistant" and (h := humanize.error(it.get("text") or "", strict=True)):
             it["human"] = h
@@ -187,12 +187,12 @@ def upload(self):
     if w and self.focused and not panel.focus_owns(self.focused, w):
         w = ""                               # фокус-ссылка — только её сессия; чужая — в inbox
     if self.raw is not None:
-        return {"path": panel.upload(self.headers.get("X-File-Name", "file"), self.raw, w=w)}
+        return {"path": panel.upload(self.headers.get("X-File-Name", "file"), self.raw, w=w, who=self.rec_owner())}
     n = int(self.headers.get("Content-Length", 0))
     if n > MAX_BODY:
         raise ValueError("слишком большой запрос")
     t0 = time.monotonic()
-    out = {"path": panel.upload(self.headers.get("X-File-Name", "file"), self.rfile, size=n, w=w)}
+    out = {"path": panel.upload(self.headers.get("X-File-Name", "file"), self.rfile, size=n, w=w, who=self.rec_owner())}
     upload_log(n, time.monotonic() - t0, "focus" if self.focused else self.via())
     return out
 
@@ -292,11 +292,15 @@ def notify_done(self, b: dict, w: dict):
 def send(self, b: dict, w: dict):
     """POST_W /api/send"""
     panel = self.panel
+    if b.get("tm") and w.get("tm") and str(b["tm"]) != w["tm"]:
+        raise LookupError("окна уже нет")      # сервер перезагрузили: под этим номером другой чат, страница найдёт свой
+    w = panel.pult.settled(w)                  # чат прямо сейчас меняет модель — дождёмся его нового окна
     helper = self.who()[1] in ("owner", "admin")
     if w.get("space") and helper:
         panel.owner_seen[w["id"]] = time.time()      # владелец пишет или отвечает — тестировщик увидит
     panel.check(w.get("profile") or "claude", self.terms_uid())   # сессия этого поставщика — для страны?
     text = mark_bare(str(b.get("text", "")).strip())   # файл без подписи — пометка агенту (uploads.py)
+    text = panel.pult.with_files(w, text, self.rec_owner())   # где текст документа: PDF откроет не всякая модель
     if not text:
         raise ValueError("пустое сообщение")
     mid = str(b.get("id", ""))[:64]           # повтор после обрыва связи — не «тот же вопрос»
@@ -383,7 +387,8 @@ def model(self, b: dict, w: dict):
     if b.get("keep"):   # только запомнить модель для перезапуска — без перезапуска
         return panel.keep_model(w, str(b.get("name", "")))
     return panel.model(w, str(b.get("name", "")), self.terms_uid(),
-                       effort=str(b["effort"]) if b.get("effort") is not None else None)
+                       effort=str(b["effort"]) if b.get("effort") is not None else None,
+                       **({"force": True} if b.get("force") is True else {}))
 
 
 def effort(self, b: dict, w: dict):
@@ -443,14 +448,16 @@ def restart(self, b: dict):
         kw["model"] = str(b["model"])
     if b.get("handoff"):
         kw["handoff"] = True
+    if b.get("force") is True:                      # человек согласился остановить фоновые задачи сессии
+        kw["force"] = True
     return panel.restart(w, str(b.get("profile", "")), b.get("keep", True) is not False, self.terms_uid(), **kw)
 
 
 GET = {"/api/sessions": sessions_list, "/api/starters": starters_get, "/api/scenarios": scenarios_get,
        "/api/media": media, "/api/project/file": project_file, "/api/model/default": default_model_get,
-       "/api/activity": activity, "/api/outbox": outbox_get}
+       "/api/activity": activity, "/api/outbox": outbox_get, "/api/history": history}
 GET_W = {"/api/last": last, "/api/screen": screen, "/api/ask": ask, "/api/hint": hint, "/api/cmds": cmds,
-         "/api/steps": steps_get, "/api/history": history}
+         "/api/steps": steps_get}
 POST_RAW = {"/api/upload": upload}
 POST = {"/api/starter": starter, "/api/new": new, "/api/model/default": default_model_set, "/api/route": route,
         "/api/place": place,

@@ -12,6 +12,7 @@ import time
 import uuid
 
 import pytest
+from launch import bare
 
 from gas_pult import activity, transcripts, usage, webapp
 from gas_pult.config import Config
@@ -102,9 +103,9 @@ def panel(monkeypatch, tmp_path, two):
     monkeypatch.setattr(p.pult, "project_window", lambda path: None)
     monkeypatch.setattr(p, "need_claude", lambda: None)
     monkeypatch.setattr(p, "close", lambda w: "закрыто")
-    monkeypatch.setattr(p.tmux, "new_window",
-                        lambda name, path, cmd, **kw: opened.append((cmd, kw.get("sid"))) or f"@{10 + len(opened)}")
-    monkeypatch.setattr(p.tmux, "respawn", lambda wid, path, cmd, mark="", sid=None: respawned.append(cmd))
+    monkeypatch.setattr(p.tmux, "new_window", lambda name, path, cmd, **kw:
+                        opened.append((bare(cmd), kw.get("sid"))) or f"@{10 + len(opened)}")
+    monkeypatch.setattr(p.tmux, "respawn", lambda wid, path, cmd, mark="", sid=None: respawned.append(bare(cmd)))
     monkeypatch.setattr(p.tmux, "set_sid", lambda wid, sid: labels.append((wid, sid)))
     monkeypatch.setattr(webapp.models, "command", lambda base, profile, st, **kw: "claude")
     p.t = {"opened": opened, "respawned": respawned, "labels": labels}
@@ -200,14 +201,13 @@ def test_tmux_label_roundtrip(tmp_path, monkeypatch):
 
 
 @pytest.mark.skipif(not shutil.which("tmux"), reason="нужен tmux")
-def test_chat_mcp_off_survives_open_restart_revive(panel, monkeypatch, tmp_path):
+def test_chat_mcp_off_survives_open_restart_revive(panel, monkeypatch):
     """Интеграции на чат (19.11): выключенные — в команде при запуске, перезапуске, чистом листе и «оживлении»."""
     from gas_pult import chatmcp
-    monkeypatch.setattr(type(panel), "CHAT_MCP", property(lambda self: tmp_path / "chat-mcp.json"))
     deny = " --disallowedTools mcp__claude_ai_Gmail"
     panel._open_in("/p/shop", mcp_off=["claude.ai Gmail"])
     cmd, sid = panel.t["opened"][-1]
-    assert cmd == f"claude{deny} --session-id {sid}" and chatmcp.get(tmp_path / "chat-mcp.json", sid)
+    assert cmd == f"claude{deny} --session-id {sid}" and chatmcp.get(panel.CHAT_MCP, sid)
     w = {"id": "@1", "name": "a", "path": "/p/shop", "profile": "claude", "sid": sid}
     panel.restart(w, "claude")
     assert panel.t["opened"][-1] == (f"claude{deny} --resume {sid}", sid)

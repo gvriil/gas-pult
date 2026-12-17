@@ -311,7 +311,9 @@ def test_bad_files_clear_errors():
 
 
 def snapshot(root):
-    return {(p, os.stat(os.path.join(p, f)).st_mtime_ns, f) for p, _, fs in os.walk(root) for f in fs}
+    """Файлы папки. Отметки жизни (``alerts.beat``) не в счёт: их пишет фоновый поток по часам, а не загрузка."""
+    return {(p, os.stat(os.path.join(p, f)).st_mtime_ns, f) for p, _, fs in os.walk(root) for f in fs
+            if not f.startswith("heartbeat-")}
 
 
 def test_upload_in_memory_ttl_and_forget(server, tmp_path, monkeypatch):

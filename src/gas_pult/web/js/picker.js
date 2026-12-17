@@ -177,7 +177,14 @@ export function open(s, full) {
 // Выбор из «Чем работать» (js/executors.js) в черновик: поставщик или агент, модель (алиас и имя), «Авто»
 const draftPick = (pid, model, auto, mname) => { if (DRAFT) { Object.assign(DRAFT, { profile: pid, model: model || "", mname: mname || "", auto: !!auto }); paintDraft(); } };
 
-async function apply(s, alias, name, effort, cur) {
+// Смена модели закрывает прежнее окно. Есть фоновые задачи (сервер, сборка) — останавливать ли их, решает человек.
+export function forceAsk(e, again) {
+  if (e.code !== "force") return toast("Не вышло: " + e.message, 5000);
+  sheet("Остановить фоновые задачи?", [{ info: true, icon: "warn", label: e.message, sub: "История чата и файлы останутся" },
+    { label: "Остановить и продолжить", icon: "power", danger: true, run: again }], "Оставить как есть");
+}
+
+async function apply(s, alias, name, effort, cur, force) {
   if (!s) {                                            // «Новый чат»: только запомнить — запуск при первой отправке
     if (DRAFT) { DRAFT.model = alias; DRAFT.mname = alias ? (name || alias) : ""; DRAFT.effort = effort || ""; paintDraft(); }
     return;
@@ -193,12 +200,12 @@ async function apply(s, alias, name, effort, cur) {
   try {
     const d = s.status === "stopped"
       ? await api("/api/restart", { w: s.id, profile: s.profile || "claude", keep: true, ...(alias ? { model: alias } : {}) })
-      : await api("/api/model", { w: s.id, name: alias, ...(effort ? { effort } : {}) });
+      : await api("/api/model", { w: s.id, name: alias, ...(effort ? { effort } : {}), ...(force ? { force } : {}) });
     await refresh(); await openSession(d.id);
-    if (d.draft && !$("input").value.trim()) { $("input").value = d.draft; grow(); }   // набранное в терминале — не пропало
-    toast(d.continued ? `«${shown}» — прерванный ответ продолжу этой моделью`
-      : `«${shown}»${effort && effort !== "auto" ? " · усилия: " + label : ""} — только для этого чата`, 4500);
-  } catch (e) { toast("Не вышло: " + e.message, 5000); }
+    OB?.take(d);
+    toast(d.warn || (d.continued ? `«${shown}» — прерванный ответ продолжу этой моделью`
+      : `«${shown}»${effort && effort !== "auto" ? " · усилия: " + label : ""} — только для этого чата`), d.warn ? 9000 : 4500);
+  } catch (e) { forceAsk(e, () => apply(s, alias, name, effort, cur, true)); }
 }
 
 document.head.insertAdjacentHTML("beforeend", `<style>

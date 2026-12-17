@@ -8,6 +8,7 @@
      "id": "@1"
     }
    ],
+   "moving": [],
    "host": "pult-test",
    "build": 0,
    "now": 0,
@@ -65,6 +66,7 @@
      "id": "@1"
     }
    ],
+   "moving": [],
    "host": "pult-test",
    "build": 0,
    "now": 0,
@@ -122,6 +124,7 @@
      "id": "@1"
     }
    ],
+   "moving": [],
    "host": "pult-test",
    "build": 0,
    "now": 0,
@@ -167,6 +170,7 @@
      "id": "@1"
     }
    ],
+   "moving": [],
    "host": "pult-test",
    "build": 0,
    "now": 0,
@@ -304,6 +308,7 @@
      "id": "@1"
     }
    ],
+   "moving": [],
    "host": "pult-test",
    "build": 0,
    "now": 0,
@@ -361,6 +366,7 @@
      "id": "@5"
     }
    ],
+   "moving": [],
    "host": "Фокус",
    "build": 0,
    "now": 0,
@@ -388,6 +394,7 @@
      "id": "@5"
     }
    ],
+   "moving": [],
    "host": "Демо",
    "build": 0,
    "now": 0,
@@ -3894,8 +3901,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -3921,9 +3928,35 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/o",
+     "PosixPath",
+     "s1"
     ],
     []
    ],
@@ -3951,8 +3984,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -3978,9 +4011,35 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/o",
+     "PosixPath",
+     "s1"
     ],
     []
    ],
@@ -4016,6 +4075,11 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
@@ -4039,8 +4103,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4066,9 +4130,35 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/o",
+     "PosixPath",
+     "s1"
     ],
     []
    ],
@@ -4096,8 +4186,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4113,6 +4203,32 @@
     "pult.home_of",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/o",
+     "PosixPath",
+     "s1"
     ],
     []
    ],
@@ -4140,8 +4256,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4167,9 +4283,35 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/o",
+     "PosixPath",
+     "s1"
     ],
     []
    ],
@@ -4206,8 +4348,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4233,9 +4375,35 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/o",
+     "PosixPath",
+     "s1"
     ],
     []
    ],
@@ -4263,8 +4431,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4290,10 +4458,27 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
     ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
     []
    ],
    [
@@ -4329,8 +4514,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4356,10 +4541,27 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
     ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
     []
    ],
    [
@@ -4386,8 +4588,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4413,9 +4615,35 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/o",
+     "PosixPath",
+     "s1"
     ],
     []
    ],
@@ -4453,8 +4681,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4480,9 +4708,35 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/m",
+     "PosixPath",
+     "s5"
     ],
     []
    ]
@@ -4503,8 +4757,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4530,9 +4784,35 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/o",
+     "PosixPath",
+     "s1"
     ],
     []
    ]
@@ -4553,8 +4833,8 @@
      "text": "API Error: 529 Overloaded",
      "human": {
       "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "ru": "Модель временно недоступна. Напишите ещё раз через минуту или выберите другую модель.",
+      "en": "The model is temporarily unavailable. Write again in a minute or choose another model."
      }
     },
     {
@@ -4580,9 +4860,35 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/m",
+     "PosixPath",
+     "s5"
     ],
     []
    ]

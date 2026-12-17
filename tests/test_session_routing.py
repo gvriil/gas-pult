@@ -307,7 +307,7 @@ def test_restart_keep_refuses_conversation_live_in_other_window(panel, monkeypat
             {"id": "@33", "name": "штаб · 09:39", "cmd": "claude", "mark": "claude", "path": "/p", "sid": A}]
     wins_panel(panel, monkeypatch, wins)
     closed = []
-    monkeypatch.setattr(panel, "close", lambda w: closed.append(w["id"]) or "закрыто")
+    monkeypatch.setattr(panel, "leave", lambda w, force=False: closed.append(w["id"]))
     with pytest.raises(ValueError, match="уже открыт"):
         panel.restart(dict(wins[0]), "claude")
     assert closed == [] and panel.t["opened"] == []                   # окно не закрыто, второй процесс не запущен

@@ -1514,7 +1514,7 @@ let lastY = 0, autoUntil = 0, barsShown = true, barsDir = 0, barsRun = 0, barsHi
 let drag = null;                                    // перемотка пальцем: { id, bar, t }
 let voice = null;                                   // озвучка: { w, name, msg, full, state: "prep" | "play" | "pause", at? }
 let hint = "";                                       // подсказка Claude Code для пустого поля ввода
-let histRev = "", BUILD = null, pending = [], sessions = [], meta = null, current = null, tab = "chat", files = [], hist = [], histMore = false,
+let histRev = "", BUILD = null, pending = [], sessions = [], MOVING = [], meta = null, current = null, tab = "chat", files = [], hist = [], histMore = false,
     lastStatus = null, rec = null, view = "home", homeView = "sessions", loginId = null, mcpData = null, termAll = false,
     termWrap = false, lastOk = Date.now(), openLogs = new Set(),
     lastTouch = Date.now(), lastPoll = 0;      // зритель: последнее касание и последний опрос (pollDue)
@@ -3738,7 +3738,7 @@ async function refresh() {
     const d = boot || await api(pv ? "/api/projects" : "/api/sessions");
     if (pv) projData = d;
     await dictReady;                                   // отрисовка (чипы запаса, «+ добавить») — из словаря (T); запрос — сразу
-    sessions = d.sessions.filter((x) => !NAV.gone.has(x.id)).map(named); costInfo = d.cost || null; limitsInfo = d.limits || null;
+    sessions = d.sessions.filter((x) => !NAV.gone.has(x.id)).map(named); MOVING = d.moving || []; OB?.reseat(); costInfo = d.cost || null; limitsInfo = d.limits || null;
     if (d.tasks && JSON.stringify(d.tasks) !== JSON.stringify(tasksInfo)) { tasksInfo = d.tasks; tasksTop(); if (!$("spaces").hidden) tasksCount(); if (document.querySelector(".sheet[data-tasks]")) window.tasksRefresh?.(); } agoSkew = d.now ? d.now - Date.now() / 1000 : 0;
     watchSessions(sessions); fallbackNotices(d.fallback || []);
     if (FOCUS) focusNew();                             // ссылка: агент открыл ещё чат — шторка чатов и подсказка
@@ -3771,6 +3771,7 @@ async function refresh() {
     const s = cur();
     // фокус: сессию перезапустили (модель, поставщик) — окно новое, сервер отдаёт его; завершённая — 410 (focusEnd)
     if (FOCUS) focusExp();                              // срок входа — раз в опрос (минуты меняются)
+    const to = !s && OB?.follow(); if (to) return to === "wait" || openSession(to, tab);   // модель сменили на другом устройстве
     if (!s) { if (FOCUS_PROJ()) return current ? focusGone() : focusEmpty(); if (FOCUS) return sessions.length ? openSession(sessions[0].id) : focusEnd("Чат завершён."); toast("Чат завершён"); return back(); }
     paintSession(s); loadHint(s);
     if (lastStatus === "busy" && s.status !== "busy") { haptic("notificationOccurred", "success"); loadContent(); }   // вкладку не дёргаем
@@ -3922,7 +3923,7 @@ function renderProject() {
   }
   const d = projDone;
   if (!d) { morph($("projChats"), skelCards(2)); return; }
-  const note = `<div class="note">Чаты старше ${d.keep_days} дней Claude Code удаляет сам — в списке их не будет.${d.cut ? " Поиск по тексту — не по всем чатам: уточните запрос." : ""}</div>`;
+  const note = `<div class="note">${d.keep_days < 366 ? `Чаты старше ${d.keep_days} дней Claude Code удаляет сам — в списке их не будет. ` : ""}${d.cut ? "Поиск по тексту — не по всем чатам: уточните запрос." : ""}</div>`;
   morph($("projChats"), (d.chats.length ? pinGroups(d.chats, (c) => `<div class="card dchat" data-chat="${esc(c.sid)}" role="button" tabindex="0" aria-label="${esc(c.title)}">
       <div class="row">${ic("chat")}<div class="ctext"><div class="name">${pinMark(c)}${esc(c.title)}</div><div class="meta">${esc(msgWord(c.msgs))}${c.mine ? "" : " · другая учётка"}</div></div>${agoAt(c.last || c.mtime)}
         <button class="kebab" data-chat-more="${esc(c.sid)}" aria-label="Действия с чатом">${ic("more")}</button></div>
@@ -3986,7 +3987,7 @@ async function chatView(sid) {                         // переписка з�
     list.__items = d.items;                            // для «Копировать» — исходный текст по номеру (data-n)
     list.innerHTML = (d.more ? '<div class="note">Показаны последние сообщения.</div>' : "") + (d.items.length ? d.items.map((m, n) => m.role === "user"
       ? `<div class="msg me" data-n="${n}"><div class="bubble">${fileTxt(m.text)}</div><div class="macts">${mCopyBtn()}</div></div>`
-      : m.human ? `<div class="msg ai"><div class="s-err">${ic("warn")}<span>${esc(m.human[LANG] || m.human.ru)}</span></div></div>`
+      : m.role === "note" ? sysLine(m) : m.human ? `<div class="msg ai"><div class="s-err">${ic("warn")}<span>${esc(m.human[LANG] || m.human.ru)}</span></div></div>`
       : `<div class="msg ai" data-n="${n}"><div class="bubble md">${md(m.text)}</div><div class="macts">${mCopyBtn()}</div></div>`).join("") : '<div class="empty">Сообщений нет.</div>');
     list.querySelectorAll(".bubble").forEach(linkify);   // ссылки — и в завершённом чате
     codeCopy(list);
@@ -4283,7 +4284,7 @@ function wakeChat(id) {
   const go = (async () => {
     try { await api("/api/revive", { w: id }); }
     catch (err) { await refresh(); if (asleep(id)) { WAKE_ERR.set(id, err.message); return false; } }   // уже проснулся — не провал
-    const ready = () => ["idle", "dialog"].includes(sessions.find((x) => x.id === id)?.status);
+    const ready = () => ["idle", "dialog", undefined].includes(sessions.find((x) => x.id === id)?.status);   // окна нет — чат в новом
     for (const ms of [0, 1500, 2500, 4000, 6000, 8000]) {   // Claude поднимается несколько секунд — ждём готовности
       if (ms) { await new Promise((r) => setTimeout(r, ms)); await refresh(); }
       if (ready()) break;
@@ -4306,18 +4307,17 @@ $("tabs").onclick = (e) => { const b = e.target.closest("button"); if (b) setTab
 
 async function loadContent() {
   if (!current) return;
-  if (asleep(current) && WAKE_ERR.has(current) && !WAKING.has(current) && !pending.some((x) => x.w === current)) {   // причина и одна кнопка
-    $("content").className = ""; setAsk("");
-    $("content").innerHTML = `<div class="panel"><p style="margin-top:0">Чат не проснулся: ${esc(WAKE_ERR.get(current))}.</p>
-      ${meta?.role !== "viewer" ? `<button class="btn" data-rewake="${esc(current)}">${ic("refresh")}Попробовать ещё</button>` : ""}</div>`;
-    return;
-  }
+  const id = current, still = tab === "chat" && cur()?.status === "stopped";
   try {
     if (tab === "chat") histLoading = true;           // опрос (liveChat) не дублирует эту загрузку
-    const [h, scr] = await Promise.all([tab === "chat" ? api("/api/history?w=" + encodeURIComponent(current)) : null, api("/api/screen?w=" + encodeURIComponent(current)),
+    const [h, scr] = await Promise.all([tab === "chat" ? api("/api/history?w=" + encodeURIComponent(current)) : null, still ? { lines: [], ask: null } : api("/api/screen?w=" + encodeURIComponent(current)),
       // GAS-29: разметка ещё грузится — скелетон до 1,5 с, а не простой текст, который на глазах станет разметкой
       tab === "chat" && !mdReady() && Promise.race([mdLoad(), new Promise((ok) => setTimeout(ok, 1500))])]).finally(() => { histLoading = false; });
-    renderAsk(scr.lines, scr.auth, scr.ask); loginNotice(scr.login, current);
+    if (id !== current) return;                        // пока ждали, открыли другой чат — чужое не рисуем
+    // чат не проснулся (нет программы, ключа, входа): переписка своя — она на экране, под ней причина и «Сменить модель»
+    const why = asleep(id) && !WAKING.has(id) && WAKE_ERR.get(id);
+    loginNotice(scr.login, current); if (!why) renderAsk(scr.lines, scr.auth, scr.ask);
+    else setAsk(`<div class="ask"><p class="q">${ic("warn")}<span>Чат не проснулся. ${esc(why)}</span></p>${meta?.role === "viewer" ? "" : `<button class="btn" data-askswitch>${esc(T("act.switch"))}</button><button class="btn quiet" data-rewake="${esc(current)}">Попробовать ещё</button>`}</div>`);
     $("keys").hidden = tab !== "screen";                    // клавиши — на «Экране»; в переписке вопрос — карточкой
     if (tab === "chat") {
       const grew = !hist.length || h.items.at(-1)?.i !== hist.at(-1)?.i || h.items.at(-1)?.text.length !== hist.at(-1)?.text.length;
@@ -4530,11 +4530,12 @@ function userMsg(m) {
 // Отправлено → Доставлено в чат → Взял в работу → «Читает файл X · 12 с» → Готово; «Ждёт вашего ответа» — с кнопкой.
 // Опрос /api/activity раз в 1,5 с, пока идёт ход (иначе — раз в 4,5 с); текст меняется только при смене фазы.
 const busySince = {};
-const ACT_CLS = { sent: "run", delivered: "run", started: "run", working: "run", thinking: "run", queued: "wait", waiting: "wait", stuck: "bad", failed: "bad", unsent: "bad", done: "done" };
+const ACT_CLS = { sent: "run", delivered: "run", started: "run", working: "run", thinking: "run", queued: "wait", waiting: "wait", stuck: "bad", failed: "bad", interrupted: "bad", unsent: "bad", retrying: "wait", stopped: "halt", done: "done" };
+const ACT_OVER = ["done", "waiting", "idle", "failed", "stopped", "interrupted"];   // ход не идёт — таймера нет
 let liveAct = null, actLocal = null, actSkew = 0, actBusy = false, actTick = 0;
 // Анти-мигание: фаза держится на экране не меньше ACT_DWELL; меняется только textContent. Эскалация — по времени без
 // нового хода и без смены фазы (ACT_ESC, с): «Проверить статус» → «Сообщить по готовности» → «Остановить».
-const ACT_DWELL = 900, ACT_ESC = [12, 20, 60], ACT_RUN = ["sent", "delivered", "started", "working", "thinking", "queued", "stuck"];
+const ACT_DWELL = 900, ACT_ESC = [12, 20, 60], ACT_RUN = ["sent", "delivered", "started", "working", "thinking", "queued", "retrying", "stuck"];
 let actShow = null, actProg = { key: "", at: 0, w: "" }, actDwellT = null;
 const actKey = (st) => st ? [st.phase, st.text || "", st.action || ""].join("|") : "";
 function actView(now = Date.now()) {                 // что показать сейчас: новое — не раньше, чем через ACT_DWELL
@@ -4583,32 +4584,33 @@ function humanAct(st) {                              // «Выполняет к�
 function paintAct() {
   const row = $("act"); if (!row) return;
   const st = actView(), now = Date.now() / 1000 + actSkew;
-  const fresh = st && st.phase !== "idle" && !(st.phase === "done" && now - (st.since || 0) > 12 * 3600);
+  const fresh = st && st.phase !== "idle" && !(["done", "stopped"].includes(st.phase) && now - (st.since || 0) > 12 * 3600);
   const cls = "act " + (fresh ? ACT_CLS[st.phase] || "" : "off");
   if (row.className !== cls) row.className = cls;
   let text = "";
   if (fresh) text = st.phase === "done" ? "Готово" + (st.since ? " · " + new Date(st.since * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : "")
-    : st.action === "screen" && st.phase !== "failed" ? "Не видно реакции" : !dev() && st.phase !== "failed" && humanAct(st) || st.text + (st.spinner ? ` (${st.spinner.split(" · ")[0]})` : "");   // кнопка рядом
+    : DICT[st.key] ? T(st.key, st.args) : st.action === "screen" && st.phase !== "failed" ? "Не видно реакции" : !dev() && st.phase !== "failed" && humanAct(st) || st.text + (st.spinner ? ` (${st.spinner.split(" · ")[0]})` : "");   // кнопка рядом
   const t = row.querySelector(".t");
   if (t.textContent !== text) { t.textContent = text; row.title = text; }   // без мигания: только при смене фазы
-  const btn = fresh && ["screen", "answer", "enter"].includes(st.action) ? st.action : "";
+  const btn = fresh && (["screen", "answer", "enter"].includes(st.action) || ["switch", "continue"].includes(st.action) && meta?.role !== "viewer") ? st.action : "";
   if ((row.dataset.btn || "") !== btn) {
     row.dataset.btn = btn; row.querySelector("button")?.remove();
     if (btn) row.insertAdjacentHTML("beforeend", btn === "screen" ? `<button data-actbtn="screen">${ic("term", "s16")}Показать экран</button>`
-      : btn === "enter" ? `<button data-actbtn="enter">${ic("send", "s16")}Отправить</button>` : `<button data-actbtn="answer">${ic("chat", "s16")}Ответить</button>`);
+      : btn === "enter" ? `<button data-actbtn="enter">${ic("send", "s16")}Отправить</button>`
+      : btn === "switch" || btn === "continue" ? `<button data-actbtn="${btn}">${ic(btn === "switch" ? "swap" : "play", "s16")}${esc(T("act." + btn))}</button>` : `<button data-actbtn="answer">${ic("chat", "s16")}Ответить</button>`);
   }
   paintActTimer();
 }
 function paintActTimer() {                           // раз в секунду меняется только таймер
   const row = $("act"), st = actShow?.w === current ? actShow.st : null; if (!row) return;
-  const live = st && ACT_CLS[st.phase] && st.phase !== "done" && st.phase !== "waiting" && st.since;
+  const live = st && ACT_CLS[st.phase] && !ACT_OVER.includes(st.phase) && st.since;
   const v = live ? actElapsed(Date.now() / 1000 + actSkew - st.since) : "";
   const tm = row.querySelector(".tm"); if (tm.textContent !== v) tm.textContent = v;
   paintEsc();
 }
 async function pollAct(force) {
   if (!current || view !== "session" || tab !== "chat" || document.hidden || idle() || actBusy || cur()?.status === "stopped") return;
-  const st = actState(), hot = !st || ["sent", "delivered", "started", "working", "thinking", "queued"].includes(st.phase) || inFlight();
+  const st = actState(), hot = !st || ACT_RUN.includes(st.phase) && st.phase !== "stuck" || inFlight();
   if (!force && !hot && actTick++ % 3) return;                        // ничего не идёт — реже
   actBusy = true;
   const w = current;
@@ -4647,6 +4649,8 @@ $("content").addEventListener("click", async (e) => {
   }
   const b = e.target.closest("[data-actbtn]"); if (!b) return;
   if (b.dataset.actbtn === "screen") return setTab("screen");
+  if (b.dataset.actbtn === "switch") return switchProfile(cur());
+  if (b.dataset.actbtn === "continue") { const p = { text: T("act.continue.text"), state: "sending", id: msgId(), w: current, after: lastNo(hist, histRev) }; pending.push(p); renderChat(true); return deliver(p); }
   if (b.dataset.actbtn === "enter") {               // текст висит в поле ввода сессии — Enter (сервер проверит, что текст наш)
     b.disabled = true;
     return api("/api/resend", { w: current }).then((d) => { toast(d.result || "Готово"); pollAct(true); })
@@ -4663,6 +4667,7 @@ const NEWI = { k: "", at: null };
 // Виртуализация (#258): в DOM — последние VMAX сообщений; «Показать ранее» сначала раскрывает уже загруженные
 const lastNo = (items, got) => got ? items.at(-1)?.i ?? -1 : undefined;   // последнее сообщение ленты в миг отправки (js/outbox.js, notSeen)
 const VMAX = 120, VK = { w: "", keep: VMAX };
+const sysLine = (m) => `<div class="sysline"${m.i != null ? ` data-i="${m.i}"` : ""} role="note">${ic("swap", "s16")}<span>${esc(m.text)}</span></div>`;
 function renderChat(toBottom) {
   const box = $("content"); if (box.className !== "chat") box.className = "chat";
   if (VK.w !== current) Object.assign(VK, { w: current, keep: VMAX });
@@ -4697,7 +4702,7 @@ function renderChat(toBottom) {
   box.querySelectorAll(".msg.enter").forEach((el) => el.classList.remove("enter"));   // прошлые уже появились — при перестановке не повторять
   const fresh = morph(box, (histMore || cut ? '<button class="btn ghost" id="older">Показать ранее</button>' : "") + vis.map((m) => tOut(m.ts) + (m.role === "user"
     ? `<div class="msg me" data-i="${m.i}">${userMsg(m)}${m.queued ? `<div class="state ${QS[m.queued][0]}">${QS[m.queued][1]}</div>` : ""}<div class="macts"><span class="when">${esc(localTs(m.ts))}</span>${canEdit() ? `<button type="button" class="medit" data-medit="1" aria-label="Изменить и отправить заново" title="Изменить">${ic("edit", "s16")}</button>` : ""}${mCopyBtn()}</div></div>`
-    : (m.i === NEWI.at ? '<div class="newdiv" data-key="newdiv" role="separator">Новое</div>' : "") + aiMsg(m))).join("") + tOut(null)
+    : (m.i === NEWI.at ? '<div class="newdiv" data-key="newdiv" role="separator">Новое</div>' : "") + (m.role === "note" ? sysLine(m) : aiMsg(m)))).join("") + tOut(null)
     + pending.filter((p) => OB ? OB.mine(p) : !p.w || p.w === current).map((p) => `<div class="msg me" data-key="p:${esc(p.id)}"><div class="bubble">${fileTxt(p.text)}</div>${OB ? OB.stateHtml(p) : ""}<div class="macts">${mCopyBtn()}</div></div>`).join("")
     + (lastAi == null || !canEdit() ? "" : `<div class="nextq" data-key="nq:${lastAi}"></div>`)
     + (lastAi == null ? "" : `<div class="cmds" data-key="cmds:${lastAi}"></div>`)       // команды из последнего ответа (renderCmds)
@@ -4950,6 +4955,8 @@ $("ask").onclick = (e) => {
   const b = e.target.closest("button[data-n]");
   if (b) { haptic("impactOccurred", "medium"); return choose(b.dataset.n, true, b); }
   if (e.target.closest("button[data-esc]")) return press("Escape");
+  if (e.target.closest("[data-askswitch]")) return switchProfile(cur());
+  const v = e.target.closest("[data-rewake]"); if (v) { v.disabled = true; return wakeChat(v.dataset.rewake); }
   const t = e.target.closest("button[data-pick]"); if (t) pick(t.dataset.pick, t);
 };
 async function choose(n, go, btn) {
@@ -5241,10 +5248,10 @@ $("menu").onclick = (e) => { const b = e.target.closest("button"); if (!b) retur
 function switchProfile(s) {
   pickProfile((pid, model, _a, _mn, opt) => {
     const title = profileOf(pid)?.title || (meta.agents || []).find((a) => a.id === pid)?.title || pid;
-    const go = async (keep) => {
+    const go = async (keep, force) => {
       toast("Перезапускаю…", 6000);
-      try { const d = await api("/api/restart", { w: s.id, profile: pid, keep, ...(model ? { model } : {}), ...(opt?.cross ? { handoff: true } : {}) }); await refresh(); openSession(d.id); toast(`Готово: ${title}${keep ? " — разговор продолжается" : ""}`); }
-      catch (err) { toast("Не вышло: " + err.message, 5000); }
+      try { const d = await api("/api/restart", { w: s.id, profile: pid, keep, ...(model ? { model } : {}), ...(opt?.cross ? { handoff: true } : {}), ...(force ? { force } : {}) }); await refresh(); await openSession(d.id); OB?.take(d); toast(d.warn || `Готово: ${title}${keep ? " — разговор продолжается" : ""}`); }
+      catch (err) { part("picker").then((m) => m.forceAsk(err, () => go(keep, true))); }
     };
     helpSheet("sheet.switch-provider");
     sheet(`Перезапустить «${s.name}» с ${title}`, [
@@ -5382,7 +5389,7 @@ async function deliver(p, restore) {
     if (!pending.includes(p)) return;               // уже видно в переписке — дошло
     try {
       actLocal = { phase: "sent", text: "Отправлено", since: Date.now() / 1000 + actSkew, w: p.w }; paintAct();
-      await api("/api/send", { w: p.w, text: p.text, id: p.id });
+      await api("/api/send", { w: p.w, text: p.text, id: p.id, tm: p.tm });
       actLocal = null; liveAct = { phase: "delivered", text: "Доставлено в чат", since: Date.now() / 1000 + actSkew, w: p.w };
       paintAct(); setTimeout(() => pollAct(true), 300);                // дальше — сервер: ход, инструменты, «Готово»
       p.state = "sent"; p.at = Date.now(); haptic("notificationOccurred", "success");
@@ -5398,12 +5405,9 @@ async function deliver(p, restore) {
       if (!e.net) {
         if (!p._revived && /окна уже нет|не найдено|закрыт|остановлен/i.test(e.message || "")) {
           p._revived = true;
-          const oldSid = sessions.find((x) => x.id === p.w)?.sid;
-          await refresh();
-          const moved = oldSid && !sessions.some((x) => x.id === p.w) && sessions.find((x) => x.sid === oldSid);
-          if (moved) { if (current === p.w) current = moved.id; p.w = moved.id; }
-          if (!asleep(p.w) && /остановлен/i.test(e.message || "")) { await api("/api/revive", { w: p.w }).catch(() => {}); await refresh(); }
-          if (asleep(p.w) || moved || /остановлен/i.test(e.message || "")) return deliver(p, restore);
+          const moved = await OB?.moved(p), off = /остановлен/i.test(e.message || "");
+          if (off && !moved && !asleep(p.w)) { await api("/api/revive", { w: p.w }).catch(() => {}); await refresh(); }
+          if (moved || off || asleep(p.w)) return deliver(p, restore);
         }
         p.state = "fail"; p.err = e.message; restore?.(); haptic("notificationOccurred", "error"); return renderChat(true);
       }
@@ -6494,51 +6498,7 @@ async function repoOff(id, path, btn) {
   };
   return btn ? busy(btn, "…", go) : go();
 }
-async function repoSheet(id) {
-  const s = sessions.find((x) => x.id === id); if (!s) return;
-  const bg = sSheet(hv("sheet.repos"), "Репозитории сессии", `<div data-rp-added></div>
-    <div class="field"><label for="rpQ">Добавить репозиторий</label><input id="rpQ" type="search" autocomplete="off" spellcheck="false" placeholder="Поиск или ссылка: github.com/владелец/имя"></div>
-    <div data-rp-note><p class="note">${ic("wait", "s16")} Загружаю список репозиториев…</p></div><div class="rp-list" data-rp-list></div>`, (b) => {
-    if (b.dataset.rpAdd) return repoAdd(id, b.dataset.rpAdd, b, bg);
-    if (b.dataset.rpOff) return repoOff(id, b.dataset.rpOff, b).then(() => paintAdded());
-    if (b.dataset.rpUrl) return openUrl(b.dataset.rpUrl);
-  });
-  let list = [];
-  const paintAdded = () => {
-    const a = sessions.find((x) => x.id === id)?.repos || [];
-    bg.querySelector("[data-rp-added]").innerHTML = a.length ? `<p class="note">Подключены к этой сессии — Claude видит их папки:</p>` + a.map((r) => `<div class="ss-row"><b>${esc(r.name)}</b><small>${esc(r.path)}</small>
-      <div class="scn-opts">${sChip(false, `data-rp-off="${esc(r.path)}"`, "Отключить", ic("x"))}</div></div>`).join("") + `<p class="note">«Отключить» убирает репозиторий только из сессии, папка остаётся.</p>` : "";
-  };
-  const paintList = () => {
-    const q = bg.querySelector("#rpQ").value.trim(), ql = q.toLowerCase(), have = new Set((sessions.find((x) => x.id === id)?.repos || []).map((r) => r.name.toLowerCase()));
-    const rows = list.filter((r) => !ql || r.full.toLowerCase().includes(ql) || (r.about || "").toLowerCase().includes(ql)).slice(0, 60);
-    const link = /github\.com[/:][^/\s]+\/[^/\s]+|^[\w.-]+\/[\w.-]+$/.test(q) && !rows.some((r) => r.full.toLowerCase() === ql);
-    bg.querySelector("[data-rp-list]").innerHTML = (link ? `<button class="rp-pick" type="button" data-rp-add="${esc(q)}"><b>${ic("plus", "s16")} Добавить по ссылке</b><small>${esc(q)}</small></button>` : "")
-      + rows.map((r) => `<button class="rp-pick" type="button" data-rp-add="${esc(r.full)}"${have.has(r.full.split("/")[1].toLowerCase()) ? " disabled" : ""}><b>${esc(r.full)}${r.private ? " · закрытый" : ""}</b>${r.about ? `<small>${esc(r.about)}</small>` : ""}</button>`).join("")
-      + (!rows.length && !link && list.length ? `<p class="note">Ничего не нашлось — вставьте ссылку на репозиторий.</p>` : "");
-  };
-  paintAdded();
-  bg.querySelector("#rpQ").addEventListener("input", paintList);
-  let d; try { d = await api("/api/repos?w=" + encodeURIComponent(id)); } catch (e) { d = { repos: [], error: e.message }; }
-  if (!bg.isConnected) return;
-  list = d.repos || [];
-  const h = d.hint;
-  bg.querySelector("[data-rp-note]").innerHTML = h ? `<div class="result bad">${ic("key")}<span><b>${esc(h.text)}</b></span></div><ol class="s-notes">${h.steps.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>
-      <div class="scn-opts">${sChip(false, `data-rp-url="${esc(h.url)}"`, "Создать токен на GitHub", ic("ext"))}</div>`
-    : d.error ? `<p class="note">${esc(d.error)}</p>` : `<p class="note">${list.length ? "Выберите из списка или вставьте ссылку. Папка уже есть — вместо клона будет pull." : "Список пуст — вставьте ссылку на репозиторий."}</p>`;
-  paintList();
-}
-async function repoAdd(id, repo, btn, bg) {
-  await busy(btn, "Клонирую…", async () => {
-    try {
-      const d = await api("/api/repos/add", { w: id, repo });
-      bg.remove();
-      toast(`${d.full}: ${d.action === "pull" ? "папка уже была — обновлена (pull)" : "склонирован"}. ${d.sent ? "Claude получил /add-dir — папка уже в сессии" : "Подключится при перезапуске сессии"}`, 6000);
-      await refresh();
-      if (d.dialog && current === id) { toast("Claude спрашивает подтверждение — ответьте на экране", 5000); setTab("screen"); }
-    } catch (e) { toast(e.message, 6000); }
-  });
-}
+const repoSheet = (id) => part("repos").then((m) => m.open(id)).catch((e) => toast(e.message, 4000));   // js/repos.js
 async function focusMcp() {                         // интеграции сессии: что подключено у Claude Code на сервере
   let d; try { d = await api("/api/mcp"); } catch (e) { return toast(e.message, 5000); }
   helpSheet("focus.mcp");
@@ -7413,7 +7373,7 @@ const LL = (k, ru) => (LANG === "en" && DICT[k] ? T(k) : ru);                   
 const SIM = { projects: [], sec: null, yes: {}, on: false, w: null, list: [], hist: [], rev: "", more: false, pending: [], act: null, skew: 0, ask: null, open2: false, tick: 0, busy: false, timer: null };
 // Инструмент Claude Code → обобщённое действие строки статуса (то же, что humanize.TOOLS — тест сверяет).
 const SIMPLE_TOOL = {"Read":"reads","Grep":"reads","Glob":"reads","LS":"reads","Edit":"edits","MultiEdit":"edits","Write":"writes","NotebookEdit":"edits","Bash":"acts","PowerShell":"acts","BashOutput":"acts","KillShell":"acts","Skill":"acts","WebSearch":"web","WebFetch":"web","Task":"helper","Agent":"helper","TodoWrite":"plans","TaskCreate":"plans","TaskUpdate":"plans","AskUserQuestion":"waiting","ExitPlanMode":"waiting"};
-const SIMPLE_PH = ["sent", "delivered", "started", "working", "thinking", "waiting", "done", "queued", "stuck", "idle"];
+const SIMPLE_PH = ["sent", "delivered", "started", "working", "thinking", "waiting", "done", "queued", "stuck", "idle", "stopped", "interrupted"];
 // Демо (?demo&simple=1&ask=bash|edit|question|unknown): разбор тех же экранов сервером — python -m gas_pult.humanize.
 const SIMPLE_DEMO = {"bash":{"kind":"bash","known":true,"title_ru":"Агент хочет выполнить действие на компьютере","title_en":"The agent wants to run an action on the computer","detail_ru":"Это команда для компьютера, на котором работает агент: например, посчитать, собрать или удалить файлы. Если вы не ждали такого действия — нажмите «Нет».","detail_en":"This is a command for the computer the agent runs on: for example, to calculate, build or delete files. If you did not expect it, tap «No».","options":[{"key":"yes","label_ru":"Да","label_en":"Yes","send":{"n":"1"},"level":1,"note_ru":"Разрешить один раз — в следующий раз агент спросит снова.","note_en":"Allow once — the agent will ask again next time."},{"key":"yes-always","label_ru":"Да, и больше не спрашивать о таком","label_en":"Yes, and don't ask about this again","send":{"n":"2"},"level":2,"note_ru":"Агент запомнит разрешение для этой папки и дальше будет делать такие действия без вопросов. Выбирайте, только если уверены.","note_en":"The agent will remember the permission for this folder and will do such actions without asking. Choose only if you are sure."},{"key":"no-tell","label_ru":"Нет","label_en":"No","send":{"n":"3"},"level":1,"note_ru":"Агент не будет этого делать. Напишите ему, как поступить иначе.","note_en":"The agent will not do this. Write to it what to do instead."},{"key":"details","label_ru":"Показать подробности","label_en":"Show details","send":{"show":"details"},"level":1,"note_ru":"","note_en":""}],"sig":"233bf58ca6ca","selected":"yes"},"edit":{"kind":"edit","known":true,"title_ru":"Агент хочет изменить документ","title_en":"The agent wants to change a document","detail_ru":"Агент подготовил правку в документе своего пространства и ждёт вашего согласия. Если не уверены — нажмите «Нет» и напишите, что сделать иначе.","detail_en":"The agent has prepared a change to a document in its workspace and waits for your approval. If unsure, tap «No» and write what to do instead.","options":[{"key":"yes","label_ru":"Да","label_en":"Yes","send":{"n":"1"},"level":1,"note_ru":"Разрешить один раз — в следующий раз агент спросит снова.","note_en":"Allow once — the agent will ask again next time."},{"key":"yes-all-edits","label_ru":"Да, и разрешить все правки до конца работы","label_en":"Yes, and allow all changes until the work is done","send":{"n":"2"},"level":2,"note_ru":"Агент будет менять и создавать документы без вопросов до конца этого разговора. Выбирайте, только если уверены.","note_en":"The agent will change and create documents without asking until the end of this conversation. Choose only if you are sure."},{"key":"no-tell","label_ru":"Нет","label_en":"No","send":{"n":"3"},"level":1,"note_ru":"Агент не будет этого делать. Напишите ему, как поступить иначе.","note_en":"The agent will not do this. Write to it what to do instead."},{"key":"details","label_ru":"Показать подробности","label_en":"Show details","send":{"show":"details"},"level":1,"note_ru":"","note_en":""}],"sig":"7e7d25b45f5d","selected":"yes"},"question":{"kind":"question","known":true,"title_ru":"Какой отчёт прислать утром?","title_en":"Какой отчёт прислать утром?","detail_ru":"Выберите вариант ответа. Если ни один не подходит — нажмите «Свой вариант» и напишите ответ.","detail_en":"Pick an answer. If none fits, tap «Your own answer» and write it.","options":[{"key":"q1","label_ru":"Короткий — три цифры","label_en":"Короткий — три цифры","send":{"n":"1"},"level":1,"note_ru":"","note_en":"","raw":true},{"key":"q2","label_ru":"Подробный — по каждой мойке","label_en":"Подробный — по каждой мойке","send":{"n":"2"},"level":1,"note_ru":"","note_en":"","raw":true},{"key":"type","label_ru":"Свой вариант","label_en":"Your own answer","send":{"key":"Escape","compose":true},"level":1,"note_ru":"Напишите ответ своими словами в поле внизу.","note_en":"Write your answer in the field below."}],"sig":"17b353e5af0e","header":"Отчёт"},"unknown":{"kind":"unknown","known":false,"title_ru":"Агент спрашивает разрешение","title_en":"The agent is asking for permission","detail_ru":"Агент ждёт вашего решения, но такой вопрос панель пока не умеет пересказать. «Разрешить» — согласиться с первым вариантом. «Не разрешать» — отказаться: агент остановится и спросит, что делать.","detail_en":"The agent is waiting for your decision, but the panel cannot retell this question yet. «Allow» agrees to the first option. «Don't allow» declines: the agent will stop and ask what to do.","options":[{"key":"allow","label_ru":"Разрешить","label_en":"Allow","send":{"n":"1"},"level":1,"note_ru":"","note_en":""},{"key":"deny","label_ru":"Не разрешать","label_en":"Don't allow","send":{"key":"Escape"},"level":1,"note_ru":"","note_en":""},{"key":"details","label_ru":"Показать подробности","label_en":"Show details","send":{"show":"details"},"level":1,"note_ru":"","note_en":""}],"sig":"4f9fadf709ef"}};
 const canNew = () => meta?.role !== "viewer";
@@ -7558,10 +7518,11 @@ async function sLoad(first) {
   SIM.projects = (d.projects || []).filter((x) => !x.archived);
   costInfo = d.cost || costInfo;                       // запас пространства (cost.budget) — в «Агенты»
   checkBuild(d);
-  sessions = (d.sessions || []).map(named);
-  SIM.list = sessions.filter((x) => x.status !== "stopped");
+  sessions = (d.sessions || []).map(named); MOVING = d.moving || []; OB?.reseat();
+  SIM.list = sessions.filter((x) => x.status !== "stopped" || (x.chat && !x.space));   // остановленный чат — тоже чат: читается, просыпается от сообщения
   if (!SIM.list.some((x) => x.id === SIM.w)) {
-    const want = (DEMO && (params.get("open") || "@2")) || store("s:last");
+    const to = OB?.follow(1); if (to === "wait") return;
+    const want = to || (DEMO && (params.get("open") || "@2")) || store("s:last");
     const pick = SIM.list.find((x) => x.id === want) || SIM.list.find((x) => x.active) || SIM.list.find((x) => x.status === "dialog") || SIM.list[0];
     SIM.w = pick?.id || null; SIM.hist = []; SIM.rev = ""; SIM.ask = null; SIM.act = null; first = true;
   }
@@ -7601,6 +7562,7 @@ async function sOlder(btn) {
 }
 function sMsg(m) {
   const k = m.i != null ? ` data-i="${m.i}"` : "";
+  if (m.role === "note") return sysLine(m);
   if (m.role === "user") return `<div class="msg me"${k}><div class="bubble">${fileTxt(m.text)}</div><div class="macts">${mCopyBtn()}</div></div>`;
   if (m.human) return `<div class="msg ai"${k}><div class="s-err">${ic("warn")}<span>${esc(m.human[LANG] || m.human.ru)}</span></div></div>`;
   return `<div class="msg ai"${k}><div class="bubble md">${md(m.text)}</div><div class="macts">${mCopyBtn()}</div></div>`;
@@ -7632,6 +7594,7 @@ function sRender(toBottom) {
 }
 // Строка статуса: фаза и инструмент → общие слова из словаря («Читает документ», «Выполняет действие»), без имён.
 function sKey(st) {
+  if (st.key) return st.key;
   if (st.phase === "working") return "status." + (String(st.tool || "").startsWith("mcp__") ? "service" : SIMPLE_TOOL[st.tool] || "works");
   return "status." + (SIMPLE_PH.includes(st.phase) ? st.phase : "idle");
 }
@@ -7641,9 +7604,9 @@ function sAct() {
   const fresh = st && st.phase && st.phase !== "idle" && !(st.phase === "done" && now - (st.since || 0) > 600);
   const cls = "act " + (fresh ? ACT_CLS[st.phase] || "" : "off");
   if (row.className !== cls) row.className = cls;
-  const t = fresh ? T(sKey(st)) : "", tt = row.querySelector(".t");
+  const t = fresh ? T(sKey(st), st.args) : "", tt = row.querySelector(".t");
   if (tt.textContent !== t) tt.textContent = t;
-  const live = fresh && !["done", "waiting", "idle"].includes(st.phase) && st.since, v = live ? sDur(now - st.since) : "";
+  const live = fresh && !ACT_OVER.includes(st.phase) && st.since, v = live ? sDur(now - st.since) : "";
   const tm = row.querySelector(".tm"); if (tm.textContent !== v) tm.textContent = v;
 }
 async function sTick() {
@@ -7698,14 +7661,15 @@ async function sChoose(o, btn) {
 }
 async function sSend() {
   if (micSendNow(MIC_SIMPLE)) return;               // Enter во время записи — «Стоп и отправить» (#208)
-  const t = $("sInput"), text = t.value.trim();
-  if (!text || !SIM.w) return;
+  const t = $("sInput"), text = t.value.trim(), w = SIM.w;   // чат — тот, где писали: пока он просыпается, могут открыть другой
+  if (!text || !w) return;
   if (SIM.ask) return sNudge();                     // текст остаётся в поле, варианты подсвечены (22.11)
   const p = { text, id: msgId(), after: lastNo(SIM.hist, SIM.got === SIM.w) }; SIM.pending.push(p); t.value = ""; sGrow(); sRender(true);
   try {
-    await api("/api/send", { w: SIM.w, text, id: p.id });
-    SIM.act = { phase: "sent", since: Date.now() / 1000 + SIM.skew }; sAct(); setTimeout(sTick, 800);
-  } catch (e) { SIM.pending = SIM.pending.filter((x) => x !== p); t.value = text; sGrow(); sRender(); if (e.code === "question") { sTick(); return toast(T("s.answer.wait"), 4000); } toast(T("s.fail.send"), 4000); }
+    if (sessions.find((x) => x.id === w)?.status === "stopped" && !await wakeChat(w)) throw { wake: WAKE_ERR.get(w) };
+    await api("/api/send", { w, text, id: p.id });
+    if (w === SIM.w) { SIM.act = { phase: "sent", since: Date.now() / 1000 + SIM.skew }; sAct(); setTimeout(sTick, 800); }
+  } catch (e) { SIM.pending = SIM.pending.filter((x) => x !== p); if (OB) OB.giveBack(w, text); else t.value = text; sGrow(); sRender(); if (e.code === "question") { sTick(); return toast(T("s.answer.wait"), 4000); } toast(e.wake || T("s.fail.send"), e.wake ? 7000 : 4000); }
 }
 function sNudge() {
   const c = $("sAsk").querySelector(".s-ask"); if (!c) return toast(T("s.answer.wait"), 3500);
@@ -7791,7 +7755,7 @@ function sProjects(pid) {
         + (chats.length ? `<div class="scn-opts">${chats.map((x) => sChip(x.id === SIM.w, `data-w="${esc(x.id)}"`, sName(x), sDot(x))).join("")}</div>` : `<p class="note">${esc(T("pj.none"))}</p>`)
         + `<div class="scn-opts">${canNew() ? sChip(true, 'data-pjnew="1"', T("pj.new"), ic("plus")) : ""}${sChip(false, 'data-pjpast="1"', T("pj.past"), ic("folder"))}</div>`
         + (past ? (past.chats.length ? `<div class="scn-opts">${past.chats.map((c) => sChip(false, `data-past="${esc(c.sid)}"`, c.title)).join("")}</div>` : `<p class="note">${esc(T("pj.past.none"))}</p>`)
-          + `<p class="note">${esc(T("pj.past.keep", { n: past.keep_days }))}</p>` : "") : "")
+          + (past.keep_days < 366 ? `<p class="note">${esc(T("pj.past.keep", { n: past.keep_days }))}</p>` : "") : "") : "")
       + (canNew() ? `<div class="scn-opts">${sChip(false, 'data-snew="1"', T("s.new"), ic("plus"))}</div>` : "");
   }
   paint();

@@ -15,6 +15,7 @@ import contextlib
 import json
 import os
 import secrets
+import shlex
 import threading
 import time
 import uuid
@@ -28,17 +29,29 @@ from gas_pult import (
     models,
     notifylevel,
     projects,
+    repos,
     setup,
-    transcripts,
 )
 from gas_pult import (
     handoff as chat_handoff,
 )
+from gas_pult.continuation import WARN
 
 try:
     from gas_pult import agy_journal as _agy
 except ImportError:  # pragma: no cover
     _agy = None
+
+# Смена модели закрывает прежнее окно: у него фоновые задачи — спрашиваем; ответ прервался — новое окно его закончит.
+BACKGROUND = "У чата есть фоновые задачи — например, сервер или сборка. Перезапуск их остановит."
+CONTINUE_TURN = ("Пульт перезапустил окно (сменили модель или поставщика), и твой ответ прервался. Закончи ответ "
+                 "на моё последнее сообщение. Если последнее действие (команда, запрос во внешний сервис) могло успеть "
+                 "выполниться — сначала проверь его, не повторяй вслепую.")
+
+
+class NeedForce(ValueError):
+    """Действие можно сделать только принудительно (фоновые задачи сессии): человека спросят и повторят с ``force``."""
+
 
 CLAUDE_EFFORTS = ("auto", "low", "medium", "high", "xhigh", "max")
 AGY_EFFORTS = tuple(getattr(_agy, "EFFORTS", ("low", "medium", "high", "xhigh", "max")))
@@ -242,14 +255,15 @@ class BotModelMenu:
             txt, rows = self._render(tok, it)
             return txt, rows, None
 
-        if action == "go" and val in ("0", "1"):
+        if action == "go" and val in ("0", "1", "0f", "1f"):     # «f» — остановить фоновые задачи окна
             choice = {
                 "wid": it["wid"],
                 "executor": it["exec"],
                 "provider": it["prov"] or it["exec"],
                 "model": it["model"],
                 "effort": it["effort"],
-                "keep": val == "1",
+                "keep": val[0] == "1",
+                "force": val[1:] == "f",
             }
             return "", [], choice
 
@@ -319,11 +333,12 @@ class BotModelMenu:
 
 def keep_choice(pult, old: str, new: str, model: str = "", effort: str = "", active: bool = False):
     """Окно чата пересоздано (``old`` → ``new``): его модель, усилие и уровень уведомлений — за ним. Пустые модель и
-    усилие — выбора нет. ``active`` — сделать окно активным в боте; прежнее было активным — остаётся."""
+    усилие — выбора нет: записанное под номером ``new`` — от другого чата (после перезагрузки сервера номера окон
+    начинаются заново). ``active`` — сделать окно активным в боте; прежнее было активным — остаётся."""
     def change(st: dict) -> dict:
         out: dict = {"notify_levels": notifylevel.moved(st, old, new)}
         for k, v in (("window_models", model), ("window_efforts", effort)):
-            out[k] = {i: x for i, x in (st.get(k) or {}).items() if i != old} | ({new: v} if v else {})
+            out[k] = {i: x for i, x in (st.get(k) or {}).items() if i not in (old, new)} | ({new: v} if v else {})
         if active or st.get("active") == old:            # чужое окно активным не делаем
             out["active"] = new
         return out
@@ -342,18 +357,6 @@ def registry_for_bot(pult, uid=None) -> dict:
                               data=pult.cfg.data, names=list(pult.cfg.models))
 
 
-def _gateway_sid(pult, w: dict, path: str, sid: str, home) -> str:
-    """Копия журнала для поставщика не Anthropic (как ``Panel._handoff_gateway``): старый разговор помечается
-    заменённым, фокус-ссылка переходит на копию. Копия не нужна — прежний ``sid``."""
-    new_sid = transcripts.gateway_copy(path, sid, home)
-    if not new_sid or new_sid == sid:
-        return sid
-    store = projects.Store(pult.cfg.data / projects.FILE, pult.home)
-    store.supersede(sid, new_sid, store.of_path(store.read(), path) or "")
-    pult.focus.adopt_copy(sid, new_sid, str(w.get("focus") or "").split())
-    return new_sid
-
-
 def apply_bot_choice(
     pult,
     w: dict,
@@ -364,27 +367,33 @@ def apply_bot_choice(
     effort: str = "",
     keep: bool = True,
     uid=None,
+    force: bool = False,
 ) -> dict:
-    """Переключает конкретное окно из Telegram-бота без глобального ``/model`` (не трогает ``settings.json``)."""
+    """Переключает конкретное окно из Telegram-бота без глобального ``/model`` (не трогает ``settings.json``).
+    Фоновые задачи окна без ``force`` не останавливает (``NeedForce``). Под замком чата: в это же время модель могли
+    сменить в панели (``Pult.switching``)."""
+    with pult.switching(w) as now:
+        return _apply_bot_choice(pult, now or w, executor, provider, model, effort, keep, uid, force)
+
+
+def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, effort: str, keep: bool, uid,
+                      force: bool) -> dict:
     target_profile = provider if executor == "claude" else executor
     if uid is not None and not models.allowed(target_profile, pult.countries(uid)):
         raise ValueError("этот поставщик запрещён настройками страны")
     if target_profile == "openrouter" and model and model not in models.OPENROUTER_APPROVED:
         raise ValueError("эта модель не разрешена для OpenRouter")
 
-    src_h = harness.of(w)
+    chat = pult.as_chat(w)                               # чей разговор продолжаем: агент окна мог не успеть начать свой
+    src_h = harness.of(chat)
     dst_is_agent = target_profile in harness.JOURNAL_ONLY
     home = pult.home_of(w)
     st = pult.state()
     path = w["path"]
 
-    hfile = None
-    hprompt = ""
-    if keep and (dst_is_agent or src_h.name != "claude"):
-        with contextlib.suppress(OSError, ValueError, RuntimeError):
-            items, _ = src_h.history(path, limit=20, home=home, sid=w.get("sid") or "")
-            hfile = chat_handoff.write(pult.cfg.data, items, from_title=src_h.title or src_h.name)
-            hprompt = chat_handoff.prompt(hfile, from_title=src_h.title or src_h.name)
+    hfile, hprompt, go, plan = None, "", None, None
+    old_sid, src_title = str(chat.get("sid") or ""), src_h.title or src_h.name
+    chats = projects.Store(pult.cfg.data / projects.FILE, pult.home).read
 
     if dst_is_agent:
         h_dst = harness.HARNESSES[target_profile]
@@ -397,32 +406,53 @@ def apply_bot_choice(
         mark = target_profile
     else:
         models.check_model(target_profile, model or "")
-        cmd = models.command(pult.cfg.claude, target_profile, st, home=home, path=path)
+        cmd = models.command(pult.cfg.claude, target_profile, st, home=home, path=path, model=model)
+        cmd += repos.flags(st, path)                     # подключённые папки — как у панели
         if model:
-            cmd += f" --model {model}"
+            cmd += f" --model {shlex.quote(model)}"
         if target_profile == "claude" and effort in CLAUDE_EFFORTS and effort != "auto":
             cmd += f" --effort {effort}"
-        if keep and src_h.name == "claude" and w.get("sid"):
-            new_sid = str(w["sid"])
-            if target_profile != "claude":               # чужим шлюзам — копия журнала без служебных блоков (422)
-                new_sid = _gateway_sid(pult, w, path, new_sid, home)
-            if not model:
-                cmd += transcripts.subscription_flag(target_profile, path, new_sid, home)
-            cmd += f" --resume {new_sid}"
+        if keep and src_h.name == "claude" and old_sid:  # та же сессия или новая с контекстом — решает одно место
+            go = pult.go_on(chat, home, target_profile, model)
+            new_sid = go.sid
+            cmd += go.tail
+        elif keep and old_sid:                           # чат вёл другой агент
+            plan = pult.carry.from_agent(old_sid, home, target_profile, st)
+            new_sid = plan.sid
+            cmd += pult.carry.rights(old_sid, new_sid, projects.chat_id_of(chats(), old_sid)) + plan.flags()
         else:
             new_sid = str(uuid.uuid4())
-            cmd += f" --session-id {new_sid}"
+            cmd += f"{pult.carry.rights(old_sid, new_sid)} --session-id {new_sid}"
         mark = target_profile
 
-    # Штатно закрываем старый процесс и открываем новое окно с теми же метаданными
-    pult.tmux.keys(w["id"], "Escape", "C-c")
-    time.sleep(0.2)
-    pult.tmux.keys(w["id"], "C-d")
-    time.sleep(0.5)
-    with contextlib.suppress(RuntimeError, OSError):
-        pult.tmux.kill(w["id"])
+    # Штатно закрываем старый процесс (одно правило с панелью) и открываем новое окно с теми же метаданными
+    interrupted, draft = pult.left_open(w, keep)
+    if w.get("stopped") or w.get("sleep"):               # агента в окне уже нет — закрываем оболочку
+        with contextlib.suppress(RuntimeError, OSError):
+            pult.tmux.kill(w["id"])
+    elif pult.leave(w, force) == "background":
+        raise NeedForce(BACKGROUND)
 
-    wid = pult.tmux.new_window(w["name"], path, cmd, mark=mark, by=str(w.get("by") or ""), sid=new_sid)
+    rep = {}
+    if go:                                               # прежний процесс закрыт — журнал дописан
+        rep = go.carry(uid=uid, interrupted=interrupted)
+    elif plan:
+        rep = pult.carry.write(plan, chats(), chat, home, profile=target_profile, model=model, state=st,
+                               interrupted=interrupted, by=str(uid or ""))
+    elif keep and old_sid:
+        hfile, rep = pult.carry.for_agent(chats(), chat, home, target_profile, state=st, interrupted=interrupted,
+                                          by=str(uid or ""),
+                                          google_ok=target_profile == "codex" and not w.get("focus") and not home)
+        hprompt = chat_handoff.prompt(hfile, from_title=src_title) if hfile else ""
+    if interrupted and not hprompt and not rep.get("error"):
+        hprompt = CONTINUE_TURN
+    wid = pult.open_next(draft, w["name"], path, cmd, mark=mark, by=str(w.get("by") or ""), sid=new_sid)
+    if go:
+        go.join()
+    elif keep and old_sid and new_sid:
+        pult.chat_moved(path, old_sid, new_sid, str(w.get("focus") or "").split())
+    elif keep and old_sid:
+        pult.tmux.set_prev(wid, old_sid)                 # сессию агент назовёт сам — свяжет панель (join_prev)
     if w.get("focus"):
         with contextlib.suppress(OSError, LookupError):
             pult.tmux.set_focus(wid, str(w["focus"]))
@@ -433,18 +463,12 @@ def apply_bot_choice(
     if target_profile == "claude":                       # выбор человека: после сна — тоже подписка
         pult.edit_state(lambda now: {"claude_pinned": fallback.pin(now, new_sid)})
     keep_choice(pult, w["id"], wid, model, effort, active=True)
+    pult.carry.lead(new_sid or (old_sid if keep else ""), target_profile, model, effort, own=True)
 
     if hprompt:
-        def _deliver():
-            deadline = time.time() + 25.0
-            while time.time() < deadline:
-                time.sleep(1.0)
-                lines = pult.tmux.screen(wid, 12)
-                if any(tok in "\n".join(lines) for tok in ("❯", ">", "›", "? for shortcuts")):
-                    with contextlib.suppress(OSError, RuntimeError):
-                        pult.tmux.paste(wid, hprompt)
-                    return
-        threading.Thread(target=_deliver, daemon=True).start()
+        threading.Thread(target=pult.say_when_ready, args=(wid, hprompt, "handoff"), daemon=True).start()
 
+    warn = WARN if rep.get("error") else pult.carry.off_warning(old_sid, h_dst.title) if dst_is_agent else ""
     return {"id": wid, "executor": executor, "provider": target_profile, "model": model, "effort": effort,
-            "handoff": bool(hfile)}
+            "handoff": bool(hfile or plan) and not rep.get("error"), **({"warn": warn} if warn else {}),
+            **({"draft": draft} if draft else {})}

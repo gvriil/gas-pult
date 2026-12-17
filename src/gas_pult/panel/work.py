@@ -16,7 +16,7 @@ from datetime import datetime
 from pathlib import Path
 
 from gas_pult import brief as morning_brief  # «brief» в webapp — «Кратко» для озвучки
-from gas_pult import harness, modules, repos, termwin, transcripts
+from gas_pult import harness, modules, projects, repos, termwin, transcripts
 from gas_pult.commands import DANGER, FULL, SPACE_RUN, TAIL, execute, extract, in_space
 from gas_pult.humanize import DIALOG
 
@@ -199,10 +199,12 @@ class WorkPart:
 
     # ---------- задачи владельца (tasks.py, #203) ----------
     def task_chat(self, t: dict) -> dict | None:
-        """Окно задачи: сначала по разговору (окно могло смениться при перезапуске), потом по номеру окна."""
+        """Окно задачи: сначала по чату (после смены модели и окно, и сессия другие), потом по номеру окна."""
         wins = [w for w in self.tmux.windows() if harness.is_agent(w) or w.get("stopped") or w.get("sleep")]
-        sid = transcripts.valid_sid(t.get("sid"))
+        sid, pd = transcripts.valid_sid(t.get("sid")), self.project_data()
+        chat = projects.chat_id_of(pd, sid)
         return next((w for w in wins if sid and w.get("sid") == sid), None) or \
+            next((w for w in wins if chat and projects.chat_id_of(pd, w.get("sid") or "") == chat), None) or \
             next((w for w in wins if t.get("chat") and w["id"] == t["chat"]), None)
 
     # ---------- брифинг первого лица (brief.py, GAS-18) ----------

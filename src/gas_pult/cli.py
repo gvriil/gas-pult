@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import json
 import os
 import plistlib
 import re
@@ -667,9 +668,14 @@ def cmd_task(a):
                   + (f" — дальше: {x['next']}" if x.get("next") and x["status"] != "done" else "")
                   + (f" · чат {names.get(x['chat'], x['chat'] + ' (окна нет)')}" if x.get("chat") else ""))
         return
+    if a.action in ("show", "take", "point", "drop") or (a.action == "done" and (a.proof or a.file)):
+        return _task_act(t, a)
     if a.action in ("done", "undo"):
         if not a.id:
             raise SystemExit("нужен id задачи: gas-pult task done <id>")
+        x = t.get(a.id) or {}
+        if a.action == "done" and (x.get("accept") or x.get("tries")) and own_window()[0]:
+            return _task_act(t, a)                       # закрывает агент: есть критерии — спросим доказательство
         try:
             x = t.update(a.id, {"status": "done" if a.action == "done" else "todo"})
         except (ValueError, LookupError) as e:
@@ -682,7 +688,7 @@ def cmd_task(a):
                            "cmd": a.cmd, "phone": a.phone, "to": a.to, "draft": a.draft, "with": a.with_,
                            "when": a.when, "question": a.question,
                            "options": a.option or None, "due": a.due, "remind_at": a.remind_at, "tz": a.tz,
-                           "scope": a.scope}.items() if v}
+                           "scope": a.scope, "accept": a.accept, "files": a.file}.items() if v}
     for k in ("urgent", "important"):                  # да/нет — и «нет» тоже значение (не пропускаем)
         if getattr(a, k) != "":
             d[k] = getattr(a, k)
@@ -716,6 +722,43 @@ def cmd_task(a):
         from gas_pult import reminders
         print(("уже стоит, новую не создал: " if x.get("dup") else "напомню: ") + reminders.human(x)
               + (f" · {reminders.SCOPES[x['scope']]}" if x.get("scope") else ""))
+
+
+def _task_act(t, a):
+    """Исполнитель задачи: показать, взять, отметить сделанное, закончить, оставить (``taskruns.py``)."""
+    from gas_pult import projects, taskruns
+
+    if not a.id:
+        raise SystemExit(f"нужен id задачи: gas-pult task {a.action} <id>")
+    try:
+        if a.action == "show":
+            if not (x := t.get(a.id)):
+                raise LookupError("задачи уже нет")
+            return print(taskruns.brief(x))
+        own = _own_chat()
+        d = projects.Store(config.data_dir() / projects.FILE, str(Path.home())).read()
+        me = {"who": a.by or _who(own.get("chat", "")), "chat": projects.chat_id_of(d, own.get("sid", ""))}
+        x = t.act(a.id, {"done": "finish"}.get(a.action, a.action), me, text=a.text, proof=a.proof, files=a.file or (),
+                  force=a.force)
+    except (ValueError, LookupError) as e:
+        raise SystemExit(f"не записал: {e}") from None
+    print(taskruns.brief(x) if a.action == "take" else f"{x['id']}: {tasks_title(x)}")
+
+
+def tasks_title(x: dict) -> str:
+    from gas_pult import tasks
+    return tasks.STATUS_TITLES[x["status"]] + (f" — отмечено: {x['point']['text'][:120]}" if x.get("point")
+                                               and x["status"] != "done" else "")
+
+
+def _who(wid: str) -> str:
+    """Кто исполнитель — словами: агент, поставщик и модель, окно."""
+    from gas_pult import harness, models
+    w = _window(wid) or {}
+    h, prof = harness.of(w) if w.get("harness") else None, models.BY_ID.get(w.get("profile") or "")
+    name = h.title if h else "Claude Code" if os.environ.get("CLAUDE_CODE_SESSION_ID") else "агент"
+    return " · ".join(x for x in (name, prof["title"] if prof and prof["id"] != "claude" else "", w.get("asked") or "",
+                                  w.get("name") or "") if x)
 
 
 def _own_chat() -> dict:
@@ -930,7 +973,8 @@ def cmd_secrets(a):
         print(f"Скрытие секретов и защита от ловушек в {d}: {'стоит' if ok else 'не стоит — gas-pult secrets install'}")
         raise SystemExit(0 if ok else 1)
     try:
-        secrets_guard.install(d, python=a.python, remove=a.action == "uninstall")
+        secrets_guard.install(d, python=a.python, remove=a.action == "uninstall",
+                              files=str(config.data_dir() / secrets_guard.FILES_DIR))
         injection_guard.install(d, python=a.python, remove=a.action == "uninstall")   # ловушки в данных и ПДн
     except ValueError as e:
         raise SystemExit(f"Ошибка: {e}") from None
@@ -1034,6 +1078,67 @@ def cmd_dedup(a):
     print(f"Откат: cp -p {res['backup']}/* {data}/ && systemctl --user restart gas-pult gas-pult-webapp")
 
 
+def cmd_chats(a):
+    """Своя история чатов (``conversation.py``): дочитать журналы агентов, проверить базу, выгрузить чат, показатели."""
+    from gas_pult import chatstats, conversation, projects, talks
+
+    data = config.data_dir()
+    d = projects.Store(data / projects.FILE, os.path.expanduser("~")).read()
+    t = talks.Talks(data)
+    if a.action == "import":
+        with talks.alone(data) as first:
+            if not first:
+                return None if a.quiet else print("Импорт уже идёт — второй не нужен.")
+            t0 = time.time()
+            r = t.import_all(d, talks.homes(data), Path(a.what).expanduser() if a.what else None,
+                             out=None if a.quiet else print)
+        return None if a.quiet else print(f"✓ Чатов {r['chats']}, журналов {r['sessions']}, новых записей {r['new']} "
+                                          f"({time.time() - t0:.0f} с). База: {t.store.file}")
+    if a.action == "check":
+        r = t.store.check()
+        bad = r["integrity"] != "ok" or r["orphans"] or r["broken"] or r["mismatch"]
+        print(f"{'✗' if bad else '✓'} Чатов {r['conversations']}, журналов {r['sessions']} (без файла {r['lost']}), "
+              f"записей {r['messages']}; целостность {r['integrity']}, расхождений {r['mismatch'] + r['broken']}")
+        raise SystemExit(1 if bad else 0)
+    if a.action == "stats":
+        r = chatstats.stats(data, a.days)
+        return print(json.dumps(r, ensure_ascii=False) if a.json else chatstats.report(r))
+    if a.action == "account":
+        return _chats_account(a, data)
+    conv = projects.chat_id_of(d, a.what)
+    if not (ses := t.store.sessions(conv)):
+        raise SystemExit("Такого чата в истории нет. Номер чата — из «Подробнее» в панели или id разговора")
+    if a.action == "show":
+        return print(chatstats.show(data, conv))
+    if a.action == "find":
+        found = t.store.find([s["id"] for s in ses], " ".join(a.rest))
+        for r in found:
+            print(f"№{r.id} · {r.ts[:16].replace('T', ' ')} · {r.role}{' · ' + r.model if r.model else ''}\n{r.text}\n")
+        return None if found else print("Не нашлось. Попробуйте другое слово или короче: ищем по всем сообщениям чата.")
+    for r in t.store.rows([s["id"] for s in ses], tuple(x for x in conversation.ROLES if x != "mark")):
+        print(json.dumps({"role": r.role, "ts": r.ts, "model": r.model, "text": r.text, "meta": r.meta},
+                         ensure_ascii=False))
+    return None
+
+
+def _chats_account(a, data: Path):
+    """Какому входу Claude владелец отдаёт историю чатов: показать, одобрить, отозвать."""
+    from gas_pult import continuation, store
+
+    mine, f = continuation.login(), data / "state.json"
+    if not mine:
+        raise SystemExit("Вход в Claude Code на этом сервере не выполнен")
+    if a.what in ("approve", "revoke"):
+        with store.locked(f):
+            st = store.load(f)
+            st[continuation.OK_ACCOUNTS] = continuation.approve(st, mine, a.what == "approve")
+            config.write_private(f, json.dumps(st, ensure_ascii=False, indent=1))
+    ok = continuation.approved(store.load(f), mine)
+    print(f"Нынешний вход Claude (отметка {continuation.owner_mark(mine)}): " + (
+        "одобрен — чаты других аккаунтов продолжаются под ним сами, с контекстом из истории пульта." if ok else
+        "не одобрен — у чата другого аккаунта решает человек. Одобрить: gas-pult chats account approve"))
+
+
 def main(argv: list[str] | None = None):
     p = argparse.ArgumentParser(prog="gas-pult", description="Telegram-пульт для сессий Claude Code в tmux.")
     p.add_argument("-V", "--version", action="version", version=f"gas-pult {__version__}")
@@ -1122,9 +1227,15 @@ def main(argv: list[str] | None = None):
     s.add_argument("text", nargs="*", help="название: кто · что · сумма или срок")
     s.add_argument("--sid", default="", help="id разговора; по умолчанию — CLAUDE_CODE_SESSION_ID агента")
     s.set_defaults(fn=cmd_title)
-    s = sub.add_parser("task", help="задачи владельца: add | list | done <id> | undo <id> | update <id> (#203)")
-    s.add_argument("action", choices=["add", "list", "done", "undo", "update"])
+    s = sub.add_parser("task", help="задачи: add | list | show | take | point | done | drop | undo | update (#203)")
+    s.add_argument("action", choices=["add", "list", "show", "take", "point", "done", "drop", "undo", "update"],
+                   help="take — взять в работу, point — отметить сделанное, done --proof — закончить, drop — оставить")
     s.add_argument("id", nargs="?", default="", help="id задачи; у add — заголовок (или --title)")
+    s.add_argument("text", nargs="?", default="", help="point: что сделано и что дальше; drop: почему оставил")
+    s.add_argument("--accept", default="", help="готово, когда… — критерии приёмки")
+    s.add_argument("--proof", default="", help="done: чем подтверждён результат — ссылка, вывод команды, адрес")
+    s.add_argument("--file", action="append", help="файл или ссылка по задаче, можно несколько")
+    s.add_argument("--force", action="store_true", help="take: забрать у другого исполнителя")
     s.add_argument("--title", default="")
     s.add_argument("--type", default="", help="command | call | write | meeting | decision | check | other")
     s.add_argument("--next", default="", help="что сделать дальше — одна строка")
@@ -1185,6 +1296,16 @@ def main(argv: list[str] | None = None):
     s.add_argument("--wait", action="store_true", help="идёт ход — ждать его конца (иначе — в очередь панели)")
     s.add_argument("--timeout", type=int, default=6 * 3600, help="сколько секунд ждать с --wait")
     s.set_defaults(fn=cmd_chat)
+    s = sub.add_parser("chats", help="своя история чатов: import [папка] | check | stats | show <чат> | export <чат> | "
+                                     "find <чат> <слова> | account [approve|revoke]")
+    s.add_argument("action", choices=["import", "check", "stats", "show", "export", "find", "account"])
+    s.add_argument("what", nargs="?", default="", help="import: папка с восстановленными журналами; show, export и "
+                                                       "find: чат; account: approve | revoke")
+    s.add_argument("--days", type=float, default=14, help="stats: за сколько дней")
+    s.add_argument("--json", action="store_true", help="stats: JSON")
+    s.add_argument("rest", nargs="*", help="find: что искать")
+    s.add_argument("--quiet", action="store_true", help="без вывода (для фонового запуска)")
+    s.set_defaults(fn=cmd_chats)
     s = sub.add_parser("dedup", help="найти и безопасно схлопнуть дубли чатов (по умолчанию только предпросмотр)")
     s.add_argument("--apply", action="store_true", help="применить (с бэкапом, без удаления .jsonl)")
     s.set_defaults(fn=cmd_dedup)

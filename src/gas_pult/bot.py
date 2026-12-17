@@ -45,11 +45,12 @@ from gas_pult import (
     chatlog,
     chatmcp,
     codex_approve,
+    continuation,
     country,  # noqa: F401 — bot.country: в botparts/windows.py и botparts/screens.py, имя живо
     ctxsnap,  # noqa: F401 — bot.ctxsnap: монитор в botparts/monitor.py, имя живо
     deliveries,
     digest,
-    drive_inbox,
+    drive_inbox,  # noqa: F401 — bot.drive_inbox: файлы — botparts/windows.py (settle_file), имя живо
     emailcode,
     fallback,
     features,  # noqa: F401 — bot.features: монитор в botparts/monitor.py, имя живо
@@ -88,7 +89,7 @@ from gas_pult import (
     testers,  # noqa: F401 — bot.testers: в botparts/screens.py, имя живо
     tglinks,  # noqa: F401 — bot.tglinks: Telegram в botparts/telegram.py, имя живо
     tgroutes,
-    transcripts,  # noqa: F401 — bot.transcripts: в botparts/windows.py и botparts/screens.py, имя живо
+    transcripts,
     uploads,
     usage,
     voice,
@@ -156,18 +157,37 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         return focus.Focus(self.cfg.data / "focus.json")
 
     def _on_sid_change(self, w: dict, old: str, new: str):
-        """Запасной поставщик создал чистую копию журнала: фиксируем цепочку в projects.json (единый chat_id,
-        перенос названия и закреплений, старый скрыт), переносим chat-mcp.json и заменяем sid в фокус-ссылках."""
+        """Запасной поставщик создал чистую копию журнала — это тот же чат (``chat_moved``)."""
+        self.chat_moved(w.get("path") or "", old, new, str(w.get("focus") or "").split())
+
+    def chat_moved(self, path: str, old: str, new: str, rids=()):
+        """Чат продолжился в другой сессии поставщика: фиксируем цепочку в projects.json (единый chat_id, перенос
+        названия и закреплений, старый скрыт), переносим chat-mcp.json и заменяем sid в фокус-ссылках."""
         if not new or old == new:
             return
         st = projects.Store(self.cfg.data / projects.FILE, self.home)
-        pid = st.of_path(st.read(), w.get("path") or "") or ""
+        pid = st.of_path(st.read(), path) or ""
         if old:
             st.supersede(old, new, pid)
             mcp_file = self.cfg.data / "chat-mcp.json"
             if (off := chatmcp.get(mcp_file, old)) and not chatmcp.get(mcp_file, new):
                 chatmcp.put(mcp_file, new, off)
-        self.focus.adopt_copy(old, new, str(w.get("focus") or "").split())
+        self.focus.adopt_copy(old, new, rids)
+
+    @cached_property
+    def carry(self) -> continuation.Continuation:
+        """Одно решение «та же сессия поставщика или новая с контекстом чата» — как в панели."""
+        return continuation.Continuation(self.cfg.data)
+
+    def go_on(self, w: dict, home, profile: str, model: str = "") -> continuation.GoOn:
+        def gateway(path, sid, home, profile, rids):
+            new = transcripts.gateway_copy(path, sid, home) if profile not in ("", "claude") else ""
+            if new and new != sid:
+                self.chat_moved(path, sid, new, rids)
+            return new or sid
+        return continuation.GoOn(self.carry, w, home, profile, model, self.state(), gateway=gateway,
+                                 chats=projects.Store(self.cfg.data / projects.FILE, self.home).read,
+                                 moved=self.chat_moved)
 
     def __init__(self, cfg: Config):
         self.cfg = cfg
@@ -204,7 +224,8 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         self.fallback = fallback.Switcher(self.tmux, self.state, cfg.claude, cfg.region,
                                           say=lambda line: self.broadcast("🔁 " + line), log=self.fallback_logged,
                                           countries=self.window_countries, on_rate=self.limit_wait,
-                                          on_sid_change=self._on_sid_change)
+                                          on_sid_change=self._on_sid_change, go_on=self.go_on,
+                                          switching=self.switching)
         # вход в Claude Code из пульта (setup.py); config_dir/env — когда у каждого человека будет своя папка Claude
         self.login = setup.Login(cfg.session, cfg.claude, home=self.home)
         self.meter = usage.Meter()                         # расход сессий по журналам (usage.py)
@@ -368,15 +389,21 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
                     self, w,
                     executor=choice["executor"], provider=choice["provider"],
                     model=choice["model"], effort=choice["effort"],
-                    keep=choice["keep"], uid=uid,
+                    keep=choice["keep"], uid=uid, force=choice["force"],
                 )
+            except session_ops.NeedForce as e:
+                return self.edit_or_send(chat, mid, f"{e}\nИстория чата останется.", reply_markup=kb([
+                    [("⛔ Остановить их и переключить", f"mx:{tok}:go:{val}f")], [("‹ Назад", f"mx:{tok}:back")]]))
             except (ValueError, RuntimeError, OSError) as e:
                 return self.edit_or_send(chat, mid, f"Не вышло переключить: {e}")
-            note = "с переносом контекста" if res.get("handoff") or choice["keep"] else "с чистого листа"
+            keep = not res.get("warn") and (res.get("handoff") or choice["keep"])
+            note = "с переносом контекста" if keep else "с чистого листа"
             mtxt = f", модель {res['model']}" if res.get("model") else ""
             etxt = f", усилие {session_ops.EFFORT_RU.get(res['effort'], res['effort'])}" if res.get("effort") else ""
             return self.edit_or_send(
-                chat, mid, f"✅ Переключено ({note}): {res['executor']} ({res['provider']}{mtxt}{etxt}).")
+                chat, mid, f"✅ Переключено ({note}): {res['executor']} ({res['provider']}{mtxt}{etxt})."
+                + (f"\n⚠️ {res['warn']}" if res.get("warn") else "")
+                + (f"\n\nЧерновик из поля ввода (не отправлен):\n{res['draft']}" if res.get("draft") else ""))
         if kind == "cmd":
             if not (w := self.need_active(chat)):
                 return
@@ -592,8 +619,9 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
             if w.get("space"):      # пространство клиента — своя папка входящих (T072 п.7); нет её — прежний inbox
                 path = spaceinbox.place(path, slug=w["space"], chat=w.get("id")) or path
             else:
-                path = drive_inbox.place(path, folder=self.cfg.drive_folder(w.get("path", "")))
+                path = self.settle_file(path, w)
             t = uploads.mark_bare(f"{t or uploads.DEFAULT}\n\nФайл из Telegram: {path}")   # без подписи — пометка
+            t = self.with_files(w, t)                                                        # и текст документа
         if not t:
             return send("Пришли текст, голосовое или файл.")
         self.to_claude_live(chat, w, t)
@@ -698,6 +726,7 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         threading.Thread(target=self.digest_loop, daemon=True).start()
         threading.Thread(target=self.selftest_loop, daemon=True).start()
         threading.Thread(target=self.modules_loop, daemon=True).start()
+        threading.Thread(target=self.talks_loop, daemon=True).start()
         offset = None
         while True:
             try:

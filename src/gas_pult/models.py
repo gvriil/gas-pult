@@ -109,6 +109,10 @@ PROFILES = [
      "oauth": True,                              # вход в одно касание (openrouter.py)
      "about": "Только утверждённые модели, оплата по факту. По умолчанию — DeepSeek Flash",
      "hint": "Только модели из утверждённого списка OpenRouter.",
+     # Каждый запрос — только тем, кто на данных не учится и их не хранит: поля ``provider`` в теле запроса
+     # (openrouter.ai/docs/features/provider-routing; проверено 17.12 на всех утверждённых моделях). Раз это требует
+     # каждый запрос, данные Google этому окну можно (правило владельца 17.11, ``base_mcp.learns_on_data``).
+     "env": {"CLAUDE_CODE_EXTRA_BODY": '{"provider":{"data_collection":"deny","zdr":true}}', "GAS_GOOGLE_OK": "1"},
      # Существующая консервативная политика доступности по странам не меняется.
      "regions": ANTHROPIC, "blocked": NOT_FOR_ANTHROPIC},
     {"id": "zai", "title": "GLM (Z.ai)", "short": "GLM", "key": "zai",
@@ -377,6 +381,23 @@ def fits(profile: str, model: str) -> bool:
     return bool(own.search(model)) if own else not CLAUDE_NAME.match(model)
 
 
+def provider_of(model: str) -> str:
+    """У какого поставщика работает модель с таким именем из разговора; не понять — ""."""
+    if CLAUDE_NAME.match(model or ""):
+        return "claude"
+    return next((p for p, own in OWN_NAME.items() if own.search(model)), "") if model else ""
+
+
+def known(profile: str, model: str, state: dict) -> str:
+    """Имя модели из разговора — каким его знает пульт (в журнале нет пометки «[1m]»). Claude Code свою модель
+    вспоминает сам; незнакомое имя не передаём — ""."""
+    p = BY_ID.get(profile)
+    if not p or profile == "claude" or not model:
+        return ""
+    names = [*models_of(p, state), *(OPENROUTER_APPROVED if profile == "openrouter" else ())]
+    return next((n for n in names if n and n.split("[")[0].lower() == model.split("[")[0].lower()), "")
+
+
 def env_of(p: dict, key: str, state: dict) -> dict:
     main, fast = models_of(p, state)
     env = {"ANTHROPIC_BASE_URL": base_url_of(p, state), "ANTHROPIC_AUTH_TOKEN": key, "ANTHROPIC_API_KEY": ""}
@@ -384,6 +405,8 @@ def env_of(p: dict, key: str, state: dict) -> dict:
         env.update(ANTHROPIC_MODEL=main, ANTHROPIC_DEFAULT_OPUS_MODEL=main, ANTHROPIC_DEFAULT_SONNET_MODEL=main)
     if fast:
         env.update(ANTHROPIC_DEFAULT_HAIKU_MODEL=fast, CLAUDE_CODE_SUBAGENT_MODEL=fast)
+    if main in WINDOWS:
+        env[WINDOW_ENV] = str(WINDOWS[main])
     return {**env, **p.get("env", {})}
 
 
@@ -400,6 +423,12 @@ def google_blocked(profile: str, state: dict | None = None) -> str | None:
     return base_mcp.learns_on_data(env_of(p, "", state or {}))
 
 
+def sees(profile: str) -> bool:
+    """Видит ли модель картинки (``CAPS``); не проверено — считаем, что нет. Другой агент — решает он сам."""
+    p = BY_ID.get(profile or "claude")
+    return not p or "images" in p["works"]
+
+
 # Свод правил для моделей слабее Opus — harness/profiles/_core-short.md (штаб); окна FCC получают его добавкой
 PROFILE_OVERLAY = Path.home() / "projects/portfolio-hq/harness/profiles/_core-short.md"
 OVERLAY_PROFILES = ("fcc",)
@@ -413,9 +442,17 @@ def overlay_flag(profile: str, src: Path | None = None) -> str:
     return f" --append-system-prompt {shlex.quote(f.read_text(encoding='utf-8'))}"
 
 
-def command(base: str, profile: str, state: dict, home: Path | None = None, path: str = "") -> str:
+# Окно модели меньше 1 млн токенов. Незнакомой модели Claude Code приписывает 1 млн и сжимает разговор слишком поздно:
+# окно переполнено — чат отказывает на каждом ходу (его журнал изменений). Настоящий размер — переменной, которую он сам
+# и советует. Проверено 16.12 на openrouter.ai/api/v1/models: у остальных разрешённых моделей — 1 048 576.
+WINDOWS = {"moonshotai/kimi-k2.7-code": 262_144}
+WINDOW_ENV = "CLAUDE_CODE_MAX_CONTEXT_TOKENS"
+
+
+def command(base: str, profile: str, state: dict, home: Path | None = None, path: str = "", model: str = "") -> str:
     """Команда запуска Claude Code в профиле. Для «claude» — как раньше; иначе файл настроек с ключом (0600).
-    ``home`` — папка Claude Code человека (``people.claude_dir``), ``path`` — папка окна (её серверы MCP).
+    ``home`` — папка Claude Code человека (``people.claude_dir``), ``path`` — папка окна (её серверы MCP), ``model`` —
+    своя модель чата (ключ ``--model`` добавляет вызывающий): у модели с небольшим окном — его размер.
     Модели, которой нельзя данные Google, — без серверов Google и с запретом ~/drive (``google_guard``)."""
     if profile in ("", "claude"):
         return with_home(base, home)
@@ -436,7 +473,8 @@ def command(base: str, profile: str, state: dict, home: Path | None = None, path
         settings["hooks"] = google_guard.hooks()
         extra = google_guard.flags(profile, home, path)
     write_private(f, json.dumps(settings, ensure_ascii=False))
-    return with_home(f"{base} --settings {shlex.quote(str(f))}{extra}{overlay_flag(profile)}", home)
+    own = f"{WINDOW_ENV}={WINDOWS[model]} " if model in WINDOWS and WINDOW_ENV not in settings["env"] else ""
+    return own + with_home(f"{base} --settings {shlex.quote(str(f))}{extra}{overlay_flag(profile)}", home)
 
 
 def profile_of(argv: list[str]) -> str:

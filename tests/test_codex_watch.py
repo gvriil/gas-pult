@@ -91,8 +91,10 @@ def test_launch_without_update_question(monkeypatch, tmp_path):
     fake.write_text("#!/bin/sh\n")
     fake.chmod(0o755)
     monkeypatch.setenv("GAS_PULT_CODEX", str(fake))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "home"))
     h = harness.HARNESSES["codex"]
-    cmd = f"{fake} -c check_for_update_on_startup=false -a on-request -s workspace-write"
+    cmd = (f"{fake} -c check_for_update_on_startup=false -a on-request -s workspace-write"
+           """ -c 'project_doc_fallback_filenames=["CLAUDE.md"]'""")          # правила проекта, если нет AGENTS.md
     assert h.launch("") == cmd
     assert h.launch(SID, resume=True) == f"{cmd} resume {SID}"
 
@@ -370,8 +372,9 @@ def test_tick_restarts_killed_window_and_keeps_state(tmp_path, monkeypatch):
     assert oct((tmp_path / agent_watch.FILE).stat().st_mode & 0o777) == "0o600"
     del p._aw_at                                                        # служба пульта перезапущена — состояние с диска
     agent_watch.tick(p, now=1016.0)
-    cmd = f"{codex} -c check_for_update_on_startup=false -a on-request -s workspace-write resume {SID}"
-    assert p.tmux.did == [("respawn", "@3", cmd, "codex", SID)]
+    (did,) = p.tmux.did
+    assert (did[0], did[1], *did[3:]) == ("respawn", "@3", "codex", SID)
+    assert did[2].startswith(f"{codex} -c check_for_update_on_startup=false ") and did[2].endswith(f" resume {SID}")
     p.tmux.ws, p.tmux.screens = [win(tag=SID)], {"@3": screen("idle")}
     agent_watch.tick(p, now=1030.0)
     assert ("agent_watch", {"w": "@3", "act": "note", "why": "", "tries": 1}) in p.events

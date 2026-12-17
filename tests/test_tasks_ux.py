@@ -66,6 +66,19 @@ def test_api_gives_task_chat(server):
     assert call(base, "/api/tasks", tok=p.auth.issue(2))[0] == 403            # задачи — только владельцу
 
 
+def test_task_finds_its_chat_after_the_model_changed(server):
+    """Сменили модель — у чата другая сессия и другое окно; задача открывает тот же чат."""
+    p, base, *_ = server
+    was = "44444444-4444-4444-8444-444444444444"
+    p.projects.supersede(was, OPEN, "")
+    p._proj = (0.0, {})
+    tok = p.auth.issue(1)
+    task = {"title": "Сверить", "next": "продолжить", "sid": was, "chat": "@77"}
+    assert call(base, "/api/tasks/add", task, tok)[0] == 200
+    assert call(base, "/api/tasks", tok=tok)[1]["tasks"][0]["chat_now"] == "@1"
+    assert next(x for x in call(base, "/api/sessions", tok=tok)[1]["sessions"] if x["id"] == "@1")["chat"] == was
+
+
 def test_starter_hint_only_for_owner(server):
     p, base, *_ = server
     d = call(base, "/api/starter", {"id": "day-plan", "w": "@1"}, p.auth.issue(1))[1]

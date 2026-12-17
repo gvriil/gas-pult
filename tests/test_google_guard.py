@@ -99,11 +99,22 @@ def test_models_that_do_not_learn_keep_their_servers(home, monkeypatch):
     assert "hooks" not in json.loads((models.profiles_dir() / "zai.json").read_text())
 
 
-def test_deepseek_and_openrouter_also_closed(home):
+def test_deepseek_also_closed(home):
     providers.save_key("deepseek", "ds-test-key-123456")
+    assert "--strict-mcp-config" in models.command("claude", "deepseek", {})
+
+
+def test_openrouter_is_open_only_because_every_request_forbids_training(home):
+    """Правило владельца 17.11: OpenRouter — только с ``data_collection: deny`` и ``zdr``. Требование — в каждом запросе
+    (поле ``provider``), и только вместе с ним стоит отметка, что данные Google этому окну можно."""
     providers.save_key("openrouter", "or-test-key-123456")
-    for pid in ("deepseek", "openrouter"):
-        assert "--strict-mcp-config" in models.command("claude", pid, {}), pid
+    assert "--strict-mcp-config" not in models.command("claude", "openrouter", {})
+    env = json.loads((models.profiles_dir() / "openrouter.json").read_text())["env"]
+    assert json.loads(env["CLAUDE_CODE_EXTRA_BODY"]) == {"provider": {"data_collection": "deny", "zdr": True}}
+    for p in models.PROFILES:
+        env = p.get("env") or {}
+        body = json.loads(env.get("CLAUDE_CODE_EXTRA_BODY") or "{}").get("provider") or {}
+        assert ("GAS_GOOGLE_OK" in env) is (body.get("data_collection") == "deny" and body.get("zdr") is True), p["id"]
 
 
 def test_learns_rule_lives_in_one_place():
@@ -156,7 +167,38 @@ def test_hook_runs_as_command(home):
     p = subprocess.run([sys.executable, secrets_guard.__file__, "drive-hook"], input=json.dumps(data),
                        capture_output=True, text=True, env={**os.environ, "HOME": str(home)}, timeout=20)
     out = json.loads(p.stdout)["hookSpecificOutput"]
-    assert out["permissionDecision"] == "deny" and "Limited Use" in out["permissionDecisionReason"]
+    why = out["permissionDecisionReason"]
+    assert out["permissionDecision"] == "deny" and "данные Google" in why and "прислать файл прямо в этот чат" in why
+    assert "Claude" not in why                           # 16.12: совет «откройте в окне с Claude» модель пересказывала
+
+
+def test_hook_points_to_the_text_of_the_persons_file(home):
+    """Файл прислал сам человек: Диск закрыт, но текст документа пульт извлёк — отказ говорит, где он."""
+    f, files = home / "drive" / "shop" / "Входящие" / "договор 77.docx", home / "data" / "files"
+    chat, now, alien = (f"{n}cf4a7d2-3b1e-4f5a-9c86-2d7e8f901a2b" for n in range(3))
+    twin = files / chat / "договор 77.docx.txt"
+    twin.parent.mkdir(parents=True)
+    twin.write_text("Договор № 77", encoding="utf-8")
+    (home / "data" / "projects.json").write_text(json.dumps({"sessions": {now: {"chat_id": chat}}}))
+
+    def why(tool, inp, sid):
+        data = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": inp, "session_id": sid,
+                "cwd": str(home / "proj")}
+        p = subprocess.run([sys.executable, secrets_guard.__file__, "drive-hook", f"--files={files}"],
+                           input=json.dumps(data), capture_output=True, text=True, timeout=20,
+                           env={**os.environ, "HOME": str(home)})
+        out = json.loads(p.stdout)["hookSpecificOutput"]
+        assert out["permissionDecision"] == "deny"
+        return out["permissionDecisionReason"]
+    read = ("Read", {"file_path": str(f)})
+    for call in (read, ("Bash", {"command": f"pandoc '{f}' -t plain | head"})):
+        assert str(twin) in why(*call, now) and str(twin) in why(*call, chat)     # чат ведёт уже вторая сессия
+    for sid in (alien, "", "../" + chat):                                         # другой чат — путь не называем
+        assert str(files) not in why(*read, sid) and "прислать файл прямо в этот чат" in why(*read, sid)
+    (home / "data" / "projects.json").write_text("{битый")
+    assert "прислать файл" in why(*read, now) and str(twin) in why(*read, chat)
+    cmd = google_guard.hooks()["PreToolUse"][0]["hooks"][0]["command"]
+    assert "--files=" in cmd and cmd.index("--files=") > cmd.index("drive-hook")
 
 
 def test_rclone_mounts_are_roots(tmp_path, monkeypatch):

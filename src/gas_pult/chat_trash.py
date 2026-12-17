@@ -3,6 +3,7 @@
 
 Корзина — ``<данные>/trash/chats/<время>__<id сессии>/`` (0700): сам журнал ``<id>.jsonl``, папка ``<id>/`` рядом
 с ним (у Claude Code там журналы субагентов и вывод инструментов) и ``meta.json`` — откуда взят, название, проект.
+Чат, где меняли модель, — это несколько журналов: прежние (``also``) лежат рядом и возвращаются вместе с ним.
 Запись старше ``KEEP_DAYS`` (30 дней) удаляется окончательно — вместе с журналом и папкой субагентов: ``purge``
 раз в час из фонового цикла панели и перед показом корзины. За ``WARN_DAYS`` (3 дня) список предупреждает
 (``days_left``). Пути в ответах API нет — только id корзины, название и время."""
@@ -29,10 +30,20 @@ def base(data: Path) -> Path:
     return data / "trash" / "chats"
 
 
-def put(data: Path, f: Path, title: str = "", project: str = "") -> dict:
-    """Журнал ``f`` (и папку ``<id>/`` рядом) — в корзину. Возвращает запись корзины (без путей)."""
-    sid = transcripts.valid_sid(f.stem)
-    if not sid or not f.is_file():
+def _move(f: Path, dst: Path):
+    """Журнал и папка ``<id>/`` рядом с ним — в папку ``dst``."""
+    shutil.move(str(f), str(dst / f.name))
+    if (side := f.with_suffix("")).is_dir():
+        shutil.move(str(side), str(dst / side.name))
+
+
+def put(data: Path, f: Path | None, title: str = "", project: str = "", also: list[Path] | None = None,
+        sid: str = "") -> dict:
+    """Журнал ``f`` (и папку ``<id>/`` рядом) — в корзину, с ним прежние журналы того же чата ``also``. ``sid`` — id
+    чата, если он не совпал с журналом: модель сменили, а журнала новой сессии ещё нет. Журналов нет вовсе (``f`` —
+    None) — в корзине запись о чате, сам разговор — в своей истории пульта. Возвращает запись корзины (без путей)."""
+    sid = transcripts.valid_sid(sid or (f.stem if f else ""))
+    if not sid or (f and not f.is_file()):
         raise LookupError("журнала чата нет — нечего переносить")
     root = base(data)
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -43,12 +54,12 @@ def put(data: Path, f: Path, title: str = "", project: str = "") -> dict:
         n += 1
         dst = root / f"{tid}-{n}"
     dst.mkdir(mode=0o700)
-    rec = {"sid": sid, "src": str(f), "title": title, "project": project, "at": int(time.time())}
+    also = [x for x in also or [] if x.is_file() and f and x.name != f.name]
+    rec = {"sid": sid, "src": str(f or ""), "title": title, "project": project, "at": int(time.time()),
+           **({"also": [str(x) for x in also]} if also else {})}
     (dst / "meta.json").write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
-    shutil.move(str(f), str(dst / f.name))
-    side = f.with_suffix("")
-    if side.is_dir():
-        shutil.move(str(side), str(dst / side.name))
+    for x in (f, *also) if f else ():
+        _move(x, dst)
     return public(dst.name, rec)
 
 
@@ -100,14 +111,20 @@ def restore(data: Path, tid: str) -> dict:
     rec = _meta(d) if d.is_dir() else None
     if not rec:
         raise LookupError("в корзине такого чата нет")
-    src = Path(rec["src"])
-    if src.exists():
+    src = Path(rec["src"]) if rec["src"] else None
+    if src and src.exists():
         raise ValueError("на прежнем месте уже есть журнал с тем же id — вернуть нельзя, не затерев его")
-    src.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    shutil.move(str(d / src.name), str(src))
-    side = d / src.stem
-    if side.is_dir() and not src.with_suffix("").exists():
-        shutil.move(str(side), str(src.with_suffix("")))
+    if src:
+        src.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        shutil.move(str(d / src.name), str(src))
+    # прежние журналы чата — тоже; занятое не затираем
+    for one in (src, *(Path(x) for x in rec.get("also") or [])) if src else ():
+        if one != src and (d / one.name).is_file() and not one.exists():
+            one.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            shutil.move(str(d / one.name), str(one))
+        side = d / one.stem
+        if side.is_dir() and not one.with_suffix("").exists():
+            shutil.move(str(side), str(one.with_suffix("")))
     (d / "meta.json").unlink(missing_ok=True)
     with contextlib.suppress(OSError):
         os.rmdir(d)

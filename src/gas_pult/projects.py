@@ -80,19 +80,25 @@ def empty() -> dict:
 
 
 def canonical_sid(d: dict, sid: str) -> str:
-    """Актуальный id журнала по цепочке ``replaced_by`` (защита от цикла, не больше 32 шагов)."""
+    """Актуальный id журнала по цепочке ``replaced_by``; цикл не зацикливает. Смен у чата может быть сколько угодно:
+    раньше после 32-й он распадался на два. Связь с сессией другого чата — ошибка записи, по ней не идём."""
     cur = str(sid or "").strip()
     if not cur:
         return ""
     meta = d.get("sessions") or {}
     seen = {cur}
-    for _ in range(32):
-        nxt = str((meta.get(cur) or {}).get("replaced_by") or "").strip()
-        if not nxt or nxt in seen:
+    while (nxt := str((meta.get(cur) or {}).get("replaced_by") or "").strip()) and nxt not in seen:
+        ours, its = ((meta.get(x) or {}).get("chat_id") for x in (cur, nxt))
+        if ours and its and ours != its:
             break
         seen.add(nxt)
         cur = nxt
     return cur
+
+
+def lead_of(d: dict, sid: str) -> dict:
+    """Кто ведёт чат — ``{"profile", "model", "effort", "own"}`` (``Store.set_lead``); не записано — пусто."""
+    return dict(((d.get("sessions") or {}).get(canonical_sid(d, sid)) or {}).get("lead") or {})
 
 
 def chat_id_of(d: dict, sid: str) -> str:
@@ -101,6 +107,30 @@ def chat_id_of(d: dict, sid: str) -> str:
     if not sid:
         return ""
     return str(((d.get("sessions") or {}).get(sid) or {}).get("chat_id") or "") or sid
+
+
+def chain(d: dict, sid: str) -> list[str]:
+    """Все журналы чата по порядку — от первого к нынешнему. Основа — ``replaced_from`` назад от актуального; журналы с
+    тем же номером чата, которых в ней нет (боковая копия, запись о которой переписали), — перед тем, кем они
+    заменены, иначе в начало."""
+    meta, cur = d.get("sessions") or {}, canonical_sid(d, sid)
+    if not cur:
+        return []
+    cid, out = chat_id_of(d, cur), [cur]
+    while (prev := str((meta.get(out[0]) or {}).get("replaced_from") or "")) and prev not in out:
+        ours, its = ((meta.get(x) or {}).get("chat_id") for x in (out[0], prev))
+        if ours and its and ours != its:                 # связь с сессией другого чата — ошибка записи: чужого не берём
+            break
+        out.insert(0, prev)
+    side = [s for s, r in meta.items() if s not in out and isinstance(r, dict) and r.get("chat_id") == cid]
+    if cid not in out and cid not in side and transcripts.valid_sid(cid):
+        side.insert(0, cid)                              # номер чата — id первого журнала
+    for s in side:
+        nxt, seen = s, {s}
+        while (nxt := str((meta.get(nxt) or {}).get("replaced_by") or "")) and nxt not in seen and nxt not in out:
+            seen.add(nxt)
+        out.insert(out.index(nxt) if nxt in out else 0, s)
+    return out
 
 
 def order_of(d: dict, who: str | None) -> dict:
@@ -152,6 +182,14 @@ class Store:
 
     def write(self, d: dict):
         write_private(self.file, json.dumps(d, ensure_ascii=False, indent=1) + "\n")
+
+    def stamp(self) -> tuple:
+        """Отметка файла. Список пишут панель, бот и скрипты: записал другой процесс — отметка другая."""
+        try:
+            st = self.file.stat()
+            return st.st_ino, st.st_mtime_ns, st.st_size
+        except OSError:
+            return ()
 
     def real(self, p: dict) -> str:
         return os.path.realpath(untilde(p["path"], self.home))
@@ -280,6 +318,25 @@ class Store:
             self.write(d)
             return rec
 
+    def set_lead(self, sid: str, profile: str, model: str = "", effort: str | None = None, own: bool | None = None):
+        """Кто ведёт чат: поставщик (или агент), модель и усилие, с которыми его запустили. Хранится у чата, а не у
+        окна: окно закрывают, усыпляют и пересоздают, и модель молча менялась — вели на Kimi, после сна отвечал
+        DeepSeek, после «Продолжить» — Claude (стенд 17.12). Пустая модель — «Авто»; ``effort`` None — прежнее.
+        ``own`` — так выбрал человек в этом чате; None — как было, пока поставщик тот же."""
+        if not sid:
+            return
+        with jstore.locked(self.file):
+            d = self.read()
+            rec = dict(d["sessions"].get(sid) or {})
+            old, profile = rec.get("lead") or {}, profile or "claude"
+            same = old.get("profile") == profile
+            effort = effort if effort is not None else old.get("effort", "") if same else ""
+            own = own if own is not None else same and bool(old.get("own"))
+            new = {k: v for k, v in (("profile", profile), ("model", model), ("effort", effort), ("own", own)) if v}
+            if new != old:
+                d["sessions"][sid] = {**rec, "lead": new}
+                self.write(d)
+
     def supersede(self, old_sid: str, new_sid: str, pid: str = "", title: str | None = None) -> dict:
         """Чат перешёл на чистую копию журнала ``new_sid`` (переключение поставщика / дедупликация):
         - старый ``old_sid`` помечается ``replaced_by`` + ``hidden=True`` (файл на диске НЕ удаляется);
@@ -311,6 +368,8 @@ class Store:
                 new_rec["title"] = title
             elif old_rec.get("title") and not new_rec.get("title"):
                 new_rec["title"] = old_rec["title"]
+            if old_rec.get("lead") and not new_rec.get("lead"):
+                new_rec["lead"] = old_rec["lead"]
             sessions[new_sid] = new_rec
 
             old_key, new_key = f"sid:{old_sid}", f"sid:{new_sid}"

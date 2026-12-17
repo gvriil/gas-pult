@@ -209,11 +209,11 @@ from gas_pult.mcp import CONNECTORS, CONNECTORS_URL, PRESETS, Mcp  # noqa: F401 
 from gas_pult.messengers import panel as messengers_panel  # noqa: F401 — маршруты в routes/messengers.py
 from gas_pult.openrouter import CALLBACK, OpenRouter
 from gas_pult.panel.clients import ClientsPart
+from gas_pult.panel.closed import ClosedPart
 from gas_pult.panel.focus import FocusPart
 from gas_pult.panel.people import PeoplePart
 from gas_pult.panel.projects import (  # noqa: F401 — «Проекты» переехали в panel/projects.py; старые имена webapp.* живы
     EFFORTS,
-    NeedForce,
     ProjectsPart,
     effort_flag,
 )
@@ -227,6 +227,7 @@ from gas_pult.panel.sessions import (  # noqa: F401 — окна сессий п
     find_auth,
 )
 from gas_pult.panel.spaces import SpacesPart
+from gas_pult.panel.talks import TalksPart
 from gas_pult.panel.voice import (  # noqa: F401 — голос переехал в panel/voice.py; старые имена webapp.* живы
     AUDIO_EXT,
     EL_PAUSE,
@@ -241,6 +242,7 @@ from gas_pult.panel.voice import (  # noqa: F401 — голос переехал
 )
 from gas_pult.panel.work import WorkPart, utc_now  # noqa: F401 — задачи, команды, модули — в panel/work.py
 from gas_pult.people import STAFF_ROLES, TITLES, People, allowed, has_telegram, is_guest  # noqa: F401 — webapp.* живы
+from gas_pult.session_ops import NeedForce
 from gas_pult.telegram import Api, TelegramError
 from gas_pult.tmux import Tmux
 from gas_pult.uploads import MAX_BODY, upload_log  # noqa: F401 — загрузка файлов — в uploads.py; webapp.* живы
@@ -336,7 +338,8 @@ def sweep_temp(data: Path, now: float, age: float) -> list[Path]:
     return gone
 
 
-class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, SpacesPart, PeoplePart, FocusPart):
+class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, ClientsPart, VoicePart, SpacesPart, PeoplePart,
+            FocusPart):
     """Действия панели поверх того же tmux и state.json, что у бота (окна, активное, голос)."""
 
     def __init__(self, cfg: Config):
@@ -434,6 +437,15 @@ class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, Spaces
     def need_claude(self):
         if not setup.installed(self.cfg.claude):
             raise ValueError("Claude Code на сервере не установлен — главная → «Claude не готов» → «Инструкция»")
+
+    def no_claude(self) -> str:
+        """Нет программы Claude Code — что сказать в начатом чате: он цел, продолжит другой агент. Есть — «»."""
+        try:
+            self.need_claude()
+        except ValueError:
+            return ("Программы Claude Code на сервере нет. Переписка сохранена — чат продолжит другой агент: "
+                    "«Сменить модель»")
+        return ""
 
     def window(self, wid: str) -> dict | None:
         w = self.tmux.window(wid)
@@ -627,12 +639,12 @@ class Panel(ProjectsPart, SessionsPart, WorkPart, ClientsPart, VoicePart, Spaces
 
     def team_for(self, w: dict) -> list[dict]:
         """Сообщения команды для чата окна ``w`` — его и его проекта (``teammsg.for_window``); сбой — пусто."""
+        proj, sids = "", []
+        with contextlib.suppress(Exception):
+            pd = self.project_data()
+            sids, proj = projects.chain(pd, str(w.get("sid") or "")), self.project_of(pd, w)
         try:
-            proj = self.project_of(self.project_data(), w)
-        except Exception:
-            proj = ""
-        try:
-            return self.team_msgs.for_window(w, proj)
+            return self.team_msgs.for_window(w, proj, sids=sids)
         except (OSError, ValueError):
             return []
 
@@ -1647,9 +1659,13 @@ def handler(panel: Panel):
                 return None
             return logins.detect(lines)
 
-        def win(self, wid) -> dict:
+        def win(self, wid, stopped: bool = False) -> dict:
+            """Окно чата. ``stopped`` — годится и остановленное (программа агента не идёт или её больше нет): читать
+            переписку это не мешает — она своя."""
             if not (w := panel.window(str(wid or ""))):
                 t = panel.tmux.window(str(wid or ""))
+                if stopped and t and t.get("stopped"):
+                    return t
                 raise LookupError("Claude в этой сессии остановлен — текст в командную строку не отправляю. "
                                   "Нажмите «Перезапустить»" if t and t.get("stopped") else "окна уже нет")
             return w
@@ -2318,9 +2334,10 @@ def handler(panel: Panel):
                             panel.tmux.set_focus(str(r["id"]), rec["id"])
                 return r
             if path == "/api/sessions":
+                moving = panel.focus_moving(rec)
                 ss = panel.focus_sessions(rec)
-                return {"sessions": ss, "host": rec.get("name", ""), "build": build, "now": time.time(), "cost": None,
-                        "fallback": [], "focus": True}
+                return {"sessions": ss, "moving": moving, "host": rec.get("name", ""), "build": build,
+                        "now": time.time(), "cost": None, "fallback": [], "focus": True}
             if path == "/api/logout":                      # «Выйти» на устройстве: cookie фокуса стираем, ссылка живёт
                 gone = f"{focus.COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict"
                 return ("cookie", gone, {"ok": True})

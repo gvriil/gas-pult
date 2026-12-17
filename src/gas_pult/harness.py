@@ -15,10 +15,12 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shlex
 import shutil
+import tomllib
 from pathlib import Path
 
 from gas_pult import (
@@ -513,12 +515,28 @@ class Codex(Harness):
     # Без вопроса «Update available» при запуске: Enter вставки пульта в нём запускал npm install -g и выход Codex
     # (воспроизведено 08.12, GAS-79). Обновляет Codex владелец, а не сообщение в чат.
     NO_UPDATE_ASK = " -c check_for_update_on_startup=false"
+    MEMORY = ("Память проекта — решения и привычки человека, с которым ты работаешь, — в файле {f}. Прочитай её перед "
+              "первым ответом в этом чате и учитывай. Не спрашивай о том, что там уже есть.")
+
+    def knowledge(self, path: str, guest_home: Path | None = None) -> str:
+        """Знания проекта — ключами запуска (17.12). Codex читает ``AGENTS.md``, а правила проектов лежат чаще в
+        ``CLAUDE.md``; автопамять проекта он не видит вовсе — называем файл (``agent_memory``): в команде только путь,
+        текста памяти в списке процессов нет. Своё из ``config.toml`` не перебиваем. Гостю — правила, но не память."""
+        try:
+            home = guest_home or os.environ.get("CODEX_HOME") or Path.home() / ".codex"       # откуда он и запустится
+            own = tomllib.loads((Path(home) / "config.toml").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            own = {}
+        keys = [] if "project_doc_fallback_filenames" in own else ['project_doc_fallback_filenames=["CLAUDE.md"]']
+        if path and not guest_home and "developer_instructions" not in own and (mem := agent_memory.overlay(path)):
+            keys.append("developer_instructions=" + json.dumps(self.MEMORY.format(f=mem), ensure_ascii=False))
+        return "".join(f" -c {shlex.quote(k)}" for k in keys)
 
     def launch(self, sid: str, resume: bool = False, path: str = "", guest_home: Path | None = None) -> str:
         b = self.binary()
         if not b:
             raise ValueError("Codex на сервере не установлен")
-        flags = self.NO_UPDATE_ASK + " -a on-request -s workspace-write"
+        flags = self.NO_UPDATE_ASK + " -a on-request -s workspace-write" + self.knowledge(path, guest_home)
         env = ""
         if guest_home:                                  # окно гостя (guest_agents.py)
             env = f"env CODEX_HOME={shlex.quote(str(guest_home))} "
@@ -713,5 +731,9 @@ def available() -> list[dict]:
 
 
 def of(w: dict | None) -> Harness:
-    """Адаптер окна по полю ``harness``; окна без поля (старые ответы, тесты) — Claude Code, как раньше."""
-    return HARNESSES.get((w or {}).get("harness") or DEFAULT) or HARNESSES[DEFAULT]
+    """Адаптер окна по полю ``harness``; окна без поля (старые ответы, тесты) — Claude Code, как раньше. Программа
+    вышла (``stopped``) — процесса нет, и чей это чат, говорит метка окна: иначе чат остановленного Codex искали у
+    Claude Code, и следующая модель получала пустую историю (прогон «OpenAI исчез», 17.12)."""
+    w = w or {}
+    name = w.get("harness") or (w.get("mark") if w.get("stopped") else "")
+    return HARNESSES.get(name or DEFAULT) or HARNESSES[DEFAULT]

@@ -7743,7 +7743,8 @@
          "w": {},
          "keep": {},
          "name": {},
-         "effort": {}
+         "effort": {},
+         "force": {}
         }
        }
       }
@@ -10162,6 +10163,7 @@
           "cost": {},
           "fallback": {},
           "space": {},
+          "moving": {},
           "space_projects": {}
          }
         }
@@ -11408,6 +11410,7 @@
          "profile": {},
          "model": {},
          "handoff": {},
+         "force": {},
          "keep": {}
         }
        }
@@ -11868,6 +11871,7 @@
         "properties": {
          "text": {},
          "w": {},
+         "tm": {},
          "id": {}
         }
        }
@@ -11926,6 +11930,7 @@
          "type": "object",
          "properties": {
           "sessions": {},
+          "moving": {},
           "host": {},
           "build": {},
           "now": {},
@@ -13914,7 +13919,13 @@
        "schema": {
         "type": "object",
         "properties": {
-         "id": {}
+         "id": {},
+         "act": {},
+         "files": {},
+         "force": {},
+         "who": {},
+         "text": {},
+         "proof": {}
         }
        }
       }
@@ -15639,6 +15650,7 @@
           "cost": {},
           "fallback": {},
           "space": {},
+          "moving": {},
           "space_projects": {}
          }
         }
@@ -15678,6 +15690,7 @@
         "properties": {
          "text": {},
          "w": {},
+         "tm": {},
          "id": {}
         }
        }
@@ -15735,6 +15748,7 @@
          "type": "object",
          "properties": {
           "sessions": {},
+          "moving": {},
           "host": {},
           "build": {},
           "now": {},
@@ -15852,7 +15866,13 @@
        "schema": {
         "type": "object",
         "properties": {
-         "id": {}
+         "id": {},
+         "act": {},
+         "files": {},
+         "force": {},
+         "who": {},
+         "text": {},
+         "proof": {}
         }
        }
       }

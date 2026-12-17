@@ -31,12 +31,13 @@ def projects_list(self, q: dict):
                 "tasks": None, "new_root": "projects", "cost": panel.cost_summary(self.pool()), "fallback": [],
                 "space": sp}
     pool = self.pool()
+    moving = [w["id"] for w in panel.pult.moving()]
     with panel.tmux.all_spaces() if self.who()[1] in ("owner", "admin") else contextlib.nullcontext():
         ss = panel.sessions(pool, self.pinner())
     # всё, что отдаёт /api/sessions, — чтобы главной «Проекты» хватало одного запроса раз в 3 с
     return {"projects": panel.projects_list(ss, q.get("q", ""), q.get("archived") == "1", self.pinner()),
             "order": projects.order_of(panel.project_data(), self.pinner()),   # свой порядок (20.11)
-            "sessions": ss, "now": time.time(), "host": panel.cfg.host, "build": build,
+            "sessions": ss, "moving": moving, "now": time.time(), "host": panel.cfg.host, "build": build,
             "limits": ctxsnap.limits() if self.who()[1] == "owner" else None,
             "tasks": panel.tasks.open_count() if self.who()[1] == "owner" else None,   # #203
             "new_root": projects.tilde(str(panel.pult.module_root()), panel.pult.home),   # «Новый проект»

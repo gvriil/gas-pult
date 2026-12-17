@@ -13,6 +13,7 @@ import uuid
 from http.server import ThreadingHTTPServer
 
 import pytest
+from launch import bare
 
 from gas_pult import projects, transcripts, webapp, webauth
 from gas_pult.config import Config
@@ -54,6 +55,9 @@ class Wins:
 
     def windows(self):
         return [dict(w) for w in self.wins]
+
+    def forget(self):
+        pass
 
     def window(self, wid):
         return next((dict(w) for w in self.wins if w["id"] == wid), None)
@@ -131,7 +135,7 @@ def test_new_session_in_project_second_window(server):
     code, d = call(base, "/api/project/session", {"id": pid}, tok)
     assert code == 200 and d["id"] == "@20" and d["project"] == pid
     w = wins.opened[-1]
-    assert w["path"] == str(shop) and w["cmd"] == f"claude --session-id {w['sid']}" and w["sid"] == d["sid"]
+    assert w["path"] == str(shop) and bare(w["cmd"]) == f"claude --session-id {w['sid']}" and w["sid"] == d["sid"]
     ss = {x["id"]: x for x in call(base, "/api/sessions", tok=tok)[1]["sessions"]}
     assert ss["@1"]["project"] == ss["@20"]["project"] == pid                  # два окна в одной папке — один проект
     assert ss["@1"]["title"] == "Открытый чат"                                   # название чата — из журнала
@@ -145,7 +149,7 @@ def test_done_chats_list_search_and_history(server):
     p, base, _, pid, _ = server
     tok = p.auth.issue(1)
     code, d = call(base, f"/api/project/sessions?id={pid}", tok=tok)
-    assert code == 200 and d["keep_days"] == 30
+    assert code == 200 and d["keep_days"] == 3650             # история своя: срок журналов поставщика ни при чём
     assert [(c["sid"], c["title"], c["msgs"], c["mine"]) for c in d["chats"]] == [
         (NEW, "Описание товаров", 1, True), (OTHER, "Чат участника", 1, False), (OLD, "Цены конкурентов", 2, True)]
     assert OPEN not in json.dumps(d)                                              # открытый в окне — в «Активных»
@@ -176,7 +180,7 @@ def test_resume_rename_hide(server):
     p, base, wins, pid, shop = server
     tok = p.auth.issue(1)
     code, d = call(base, "/api/project/resume", {"id": pid, "sid": OLD}, tok)
-    assert code == 200 and wins.opened[-1]["cmd"] == f"claude --resume {OLD}" and wins.opened[-1]["sid"] == OLD
+    assert code == 200 and bare(wins.opened[-1]["cmd"]) == f"claude --resume {OLD}" and wins.opened[-1]["sid"] == OLD
     code, again = call(base, "/api/project/resume", {"id": pid, "sid": OLD}, tok)
     assert again == {"id": d["id"], "existing": True, "sid": OLD} and len(wins.opened) == 1   # уже открыт — его окно
     code, e = call(base, "/api/project/resume", {"id": pid, "sid": OTHER}, tok)
@@ -231,3 +235,20 @@ def test_window_title_from_ai_title(server):
     ss = {x["id"]: x for x in call(base, "/api/sessions", tok=p.auth.issue(1))[1]["sessions"]}
     assert ss["@1"]["name"] == "shop-1" and ss["@1"]["title"] == "Keep alive в tmux"
 
+
+
+def test_two_taps_on_continue_open_one_window(server):
+    """«Продолжить» нажали дважды (или на двух устройствах): раньше два окна писали в один журнал вперемешку."""
+    p, base, wins, pid, _ = server
+    tok, got, fast = p.auth.issue(1), [], wins.new_window
+
+    def new_window(*a, **kw):
+        time.sleep(0.4)
+        return fast(*a, **kw)
+    wins.new_window = new_window
+    ts = [threading.Thread(target=lambda: got.append(call(base, "/api/project/resume", {"id": pid, "sid": OLD}, tok)))
+          for _ in range(2)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert [code for code, _ in got] == [200, 200] and len(wins.opened) == 1
+    assert {d["id"] for _, d in got} == {"@20"} and sorted(bool(d.get("existing")) for _, d in got) == [False, True]

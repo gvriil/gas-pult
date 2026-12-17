@@ -1,8 +1,8 @@
 """Ход, не начавшийся за 5 минут, — сбой, а не «в работе» (#189 п. 4, приём bb «Stuck turns end»).
 
 Было: поставщик принял запрос, Claude Code записал его в журнал («Взял в работу»), а ответа нет — строка статуса
-часами показывала «Взял в работу», сессия выглядела занятой. Стало: через ``NO_START`` без слова агента — «Ход не
-начался за 5 минут — похоже, сбой у поставщика» и кнопка «Показать экран»; бот перестаёт следить. Если на экране
+часами показывала «Взял в работу», сессия выглядела занятой. Стало: через ``NO_START`` без слова агента — «Модель
+не начала отвечать за 5 минут» и «Сменить модель» (раньше — «Показать экран»); бот перестаёт следить. Если на экране
 растёт счётчик токенов (долгое размышление) — это не сбой."""
 
 from pathlib import Path
@@ -22,8 +22,8 @@ def started(at=T0):
 def test_started_turn_fails_after_no_start():
     assert activity.combine(started(), now=T0 + 200)["phase"] == "started"
     st = activity.combine(started(), screen={"busy": True}, now=T0 + activity.NO_START + 1)
-    assert st["phase"] == "failed" and "5 минут" in st["text"] and st["action"] == "screen"
-    assert activity.line(st, now=T0 + 400).startswith("⚠️ Ход не начался")
+    assert st["phase"] == "failed" and "5 минут" in st["text"] and st["action"] == "switch"
+    assert activity.line(st, now=T0 + 400).startswith("⚠️ Модель не начала отвечать")
 
 
 def test_tokens_on_screen_mean_alive():
@@ -46,12 +46,12 @@ def test_tokens_parsed_from_spinner():
 def test_bot_stops_following_failed_turn():
     clock = Clock()
     p = follower([{"phase": "started", "text": "Взял в работу", "since": clock.t},
-                  {"phase": "failed", "text": activity.TEXTS["failed"], "since": clock.t, "action": "screen"},
+                  {**activity.phrase("failed", "fail.nostart", "switch"), "since": clock.t},
                   {"phase": "done", "text": "", "since": clock.t}], clock)
     run(p, clock)
     edits = [kw for m, kw in p.calls if m == "editMessageText"]
-    assert "Ход не начался за 5 минут" in edits[-1]["text"] and "Esc" in edits[-1]["text"]
-    assert rows(edits[-1]) == ["scr:@1"]                                # «📺 Экран», без эскалаций
+    assert "не начала отвечать за 5 минут" in edits[-1]["text"] and "История сохранена" in edits[-1]["text"]
+    assert rows(edits[-1]) == ["mx:open:@1", "scr:@1"]                  # «Сменить модель», «Экран», без эскалаций
     assert not any("Готово" in kw["text"] for kw in edits)              # дальше не следили
 
 
