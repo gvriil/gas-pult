@@ -26,6 +26,7 @@ from gas_pult import (
     guest_agents,
     harness,
     models,
+    notifylevel,
     projects,
     setup,
     transcripts,
@@ -316,6 +317,19 @@ class BotModelMenu:
         return f"{head}\n" + "\n".join(summary) + "\nКак переключить чат?", rows
 
 
+def keep_choice(pult, old: str, new: str, model: str = "", effort: str = "", active: bool = False):
+    """Окно чата пересоздано (``old`` → ``new``): его модель, усилие и уровень уведомлений — за ним. Пустые модель и
+    усилие — выбора нет. ``active`` — сделать окно активным в боте; прежнее было активным — остаётся."""
+    def change(st: dict) -> dict:
+        out: dict = {"notify_levels": notifylevel.moved(st, old, new)}
+        for k, v in (("window_models", model), ("window_efforts", effort)):
+            out[k] = {i: x for i, x in (st.get(k) or {}).items() if i != old} | ({new: v} if v else {})
+        if active or st.get("active") == old:            # чужое окно активным не делаем
+            out["active"] = new
+        return out
+    pult.edit_state(change)
+
+
 BOT_MENU = BotModelMenu()
 
 
@@ -417,14 +431,8 @@ def apply_bot_choice(
         routes.moved(w["id"], wid)
 
     if target_profile == "claude":                       # выбор человека: после сна — тоже подписка
-        pult.set_state(claude_pinned=fallback.pin(st, new_sid))
-    own = {k: v for k, v in (st.get("window_models") or {}).items() if k != w["id"]}
-    effs = {k: v for k, v in (st.get("window_efforts") or {}).items() if k != w["id"]}
-    if model:
-        own[wid] = model
-    if effort:
-        effs[wid] = effort
-    pult.set_state(active=wid, window_models=own, window_efforts=effs)
+        pult.edit_state(lambda now: {"claude_pinned": fallback.pin(now, new_sid)})
+    keep_choice(pult, w["id"], wid, model, effort, active=True)
 
     if hprompt:
         def _deliver():

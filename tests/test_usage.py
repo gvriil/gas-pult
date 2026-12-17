@@ -171,6 +171,7 @@ def panel(monkeypatch, tmp_path):
     state = {}
     monkeypatch.setattr(p.pult, "state", lambda: {**bot.DEFAULTS, **state})
     monkeypatch.setattr(p.pult, "set_state", lambda **kw: state.update(kw))
+    monkeypatch.setattr(p.pult, "edit_state", lambda change: state.update(change(state)))
     member_home = p.pult.claude_dir(MEMBER)
     write(folder(owner_projects, "/srv/a") / "o1.jsonl", answer("o1", output_tokens=1000))
     write(folder(owner_projects, "/srv/b") / "o2.jsonl", answer("o2", output_tokens=2000))

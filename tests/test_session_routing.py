@@ -259,6 +259,7 @@ def panel(monkeypatch, tmp_path):
     state = {"active": "@2"}
     monkeypatch.setattr(p.pult, "state", lambda: dict(state))
     monkeypatch.setattr(p.pult, "set_state", lambda **kw: state.update(kw))
+    monkeypatch.setattr(p.pult, "edit_state", lambda change: state.update(change(state)))
     monkeypatch.setattr(p, "need_claude", lambda: None)
     opened = []
     monkeypatch.setattr(p.tmux, "new_window", lambda name, path, cmd, **kw: opened.append(cmd) or "@11")
