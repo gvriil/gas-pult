@@ -20,6 +20,7 @@
 3. Ход оборвался посередине — после перезапуска одна просьба продолжить с места обрыва (``NUDGE``). Это не повтор
    последнего сообщения, и на один ход — не больше одной просьбы (``nudged``): без дублей задачи.
 4. Нужен вход ChatGPT, исчерпан лимит подписки, Codex ждёт сеть дольше ``NET_TELL`` с — одно сообщение на случай.
+   Лимит в чате тестового профиля с «Авто» — чат продолжает другая его подписка (``Pult.lab_next``).
    «Связь вернулась» — когда «Reconnecting» не видно ``NET_OK`` с подряд: между попытками Codex на 2–3 с пишет
    «Working», и без этой выдержки владельцу приходило ложное «вернулась» (приёмка 08.12).
    Вход пульт не выполняет (условия поставщика): только говорит, что сделать.
@@ -100,7 +101,8 @@ def hhmm(ts: float, now: float) -> str:
 
 def decide(e: dict, w: dict, screen: str, journal, now: float) -> list[tuple]:
     """Что сделать с окном ``w`` (меняет запись ``e``): [("pin", id) · ("restart", id) · ("nudge", текст) ·
-    ("tell", текст) · ("note", текст)]. ``journal()`` — журнал разговора окна (или None), читается по требованию."""
+    ("limit", текст) · ("tell", текст) · ("note", текст)]. ``journal()`` — журнал разговора окна (или None), читается
+    по требованию."""
     acts: list[tuple] = []
     if e.get("told") == "network":          # запись до 08.12: «о сети сказали» жило в told — теперь свой признак
         e["told"], e["nett"] = "", True
@@ -140,8 +142,8 @@ def decide(e: dict, w: dict, screen: str, journal, now: float) -> list[tuple]:
         if (at >= 0 or kind == "limit") and e["told"] != f"limit:{int(at)}":
             e["told"] = f"limit:{int(at)}"
             when = f" до {hhmm(at, now)}" if at > 0 else ""
-            acts.append(("tell", f"⏳ лимит подписки ChatGPT исчерпан{when}. Codex продолжит после сброса — напишите "
-                                 "в чат, когда он сбросится."))
+            acts.append(("limit", f"⏳ лимит подписки ChatGPT исчерпан{when}. Codex продолжит после сброса — напишите "
+                                  "в чат, когда он сбросится."))
         if not kind and at < 0 and (e["told"] == "login" or e["told"].startswith("limit:")):
             e["told"] = ""                                          # беда ушла — о новой скажем снова
         if e["turn"] and now - e["up"] >= SETTLE and not kind and ready:
@@ -273,6 +275,15 @@ def title(p, w: dict, e: dict, hz) -> str:
     return (first[:40] + "…" if len(first) > 40 else first) or w.get("name") or w["id"]
 
 
+def move_on(p, w: dict) -> str:
+    """Лимит Codex в чате тестового профиля с «Авто»: кто продолжает (``Pult.lab_next``); пусто — никто."""
+    if not w.get("focus") or not hasattr(p, "lab_next"):
+        return ""
+    with p.switching(w, wait=0) as cur:                         # пока ждали замок, человек мог сменить модель сам
+        same = cur and all((cur.get(k) or "") == (w.get(k) or "") for k in ("id", "sid", "harness"))
+        return p.lab_next(cur, w["harness"]) if same else ""
+
+
 def run(p, w: dict, e: dict, hz, a: tuple) -> bool:
     """Выполнить действие сторожа. False — не вышло (окно занято, tmux, Telegram), записано в журнал бота."""
     what, arg = a
@@ -290,8 +301,10 @@ def run(p, w: dict, e: dict, hz, a: tuple) -> bool:
         elif what == "nudge":
             with p.via("watch"):
                 p.to_claude(w, arg)
-        elif what in ("tell", "note"):
-            if what == "tell":
+        elif what == "limit" and (to := move_on(p, w)):
+            p.broadcast(f"⏳ [{label}] лимит подписки ChatGPT исчерпан — чат продолжает {to}", kind="error")
+        elif what in ("tell", "note", "limit"):
+            if what != "note":
                 p.broadcast(f"[{label}] {arg}", kind="error")
             teammsg.TeamMsgs(Path(p.cfg.data) / teammsg.FILE).say({"w": w["id"], "sid": e.get("sid") or ""},
                                                                   arg.lstrip("⚠️⛔📡🔑⏳ ").strip())

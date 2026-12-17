@@ -481,6 +481,21 @@ def auto(provs: list[dict], state: dict, execs: list[dict] | None = None) -> dic
             "chain": chain, "skipped": skipped, "source": source}
 
 
+def narrow(reg: dict, may, subs=SUBSCRIPTIONS) -> dict:
+    """Реестр тестового профиля (``lab.py``): только то, что ему открыто (``may(id)``). Состояние подписок — настоящее,
+    как у владельца; подключать, входить и платить отсюда нельзя — это в настройках владельца. «Авто» — только из
+    подписок ``subs``: платную модель за человека не выбираем."""
+    def row(x: dict) -> dict:
+        a = x.get("action")
+        return {**x, "action": a if not a or a.get("do") == "wait" else act("ask_owner", owner=False),
+                "policy": {"class": x["policy"]["class"], "why": "", "source": ""}}
+    provs = [row(p) for p in reg["providers"] if may(p["id"])]
+    execs = [row(x) for x in reg["executors"] if (provs if x["id"] == "claude" else may(x["id"]))]
+    own = [p for p in provs if p["id"] in subs]
+    pick = auto(own, {}, execs) if own or any(x["id"] in subs and x["id"] != "claude" for x in execs) else None
+    return {**reg, "providers": provs, "executors": execs, "auto": pick}
+
+
 # ---------- всё вместе ----------
 def registry(*, state: dict, countries, owner: bool, setup_st: dict | None = None, data: Path | None = None,
              names: list[str] | None = None, keys: dict | None = None, now: float | None = None,

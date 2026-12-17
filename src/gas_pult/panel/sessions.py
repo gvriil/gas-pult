@@ -190,7 +190,7 @@ class SessionsPart:
                         "notify_own": bool(notifylevel.own(st, w["id"])),
                         "title": (ttl := self.chat_title(pd, w["path"], home, sid, harness.of(w))),   # название чата
                         "title_status": projects.is_status(ttl),          # название-статус, смысла ещё нет
-                        "mcp_off": chatmcp.get(self.CHAT_MCP, sid),        # интеграции, выключенные в этом чате
+                        "mcp_off": chatmcp.shown(chatmcp.get(self.CHAT_MCP, sid)),   # интеграции, выключенные в чате
                         "title_own": bool(sid and ((pd.get("sessions") or {}).get(sid) or {}).get("title")),
                         "cost_paused": w["id"] in paused,                 # на паузе по расходу — видно всем
                         "cost": self.cost_of(w, pool, st),                # расход — только хозяину учётки
@@ -287,6 +287,7 @@ class SessionsPart:
 
     def go_on(self, w: dict, home, profile: str, model: str = "", fresh: bool = False) -> GoOn:
         """Как продолжить чат окна у поставщика ``profile``: id сессии, хвост команды и два шага вокруг запуска."""
+        self.lab.seal(self.lab.of_window(self.focus, w), str(w.get("sid") or ""))
         return GoOn(self.carry, w, home, profile, model, self.pult.state(), chats=self.project_data,
                     moved=self.chat_moved, gateway=self._handoff_gateway, fresh=fresh)
 
@@ -793,7 +794,7 @@ class SessionsPart:
 
     def open_in(self, path: str, profile: str = "", person: int | None = None, uid=None, resume: str = "",
                 model: str = "", name: str = "", mcp_off: list | None = None, effort: str = "",
-                guest: bool = False) -> dict:
+                guest: bool | dict = False) -> dict:
         label = name or (os.path.basename(path) if path != self.pult.home else "home")
         return self.mem_gate(
             lambda: self._open_in(path, profile, person, uid, resume, model, name, mcp_off, effort, guest=guest),
@@ -818,7 +819,7 @@ class SessionsPart:
 
     def _open_in(self, path: str, profile: str = "", person: int | None = None, uid=None, resume: str = "",
                  model: str = "", name: str = "", mcp_off: list | None = None, effort: str = "",
-                 guest: bool = False) -> dict:
+                 guest: bool | dict = False) -> dict:
         """Новое окно с Claude в папке — без правила «одно окно на папку»: у окна свой журнал (``--session-id`` и
         метка ``@gas_pult_sid``) или продолжение выбранного (``resume`` — ``--resume <id>``). ``model`` — модель только
         этого чата (``window_models``), как у «Модель» в меню."""
@@ -869,6 +870,10 @@ class SessionsPart:
         sid = transcripts.valid_sid(resume) or str(uuid.uuid4())     # свой журнал окна: --session-id или --resume
         if mcp_off is not None:                                      # интеграции, выключенные для этого чата
             chatmcp.put(self.CHAT_MCP, sid, mcp_off)
+        if isinstance(guest, dict) and guest.get("only") is not None:
+            self.lab.seal(guest, sid)                                # тестовый профиль: без подключений владельца
+            asked = not guest.get("picked")                          # «Авто» — не выбор человека
+            chosen = profile == "claude"                             # после сна — тоже подписка, а не платная модель
         w = {"sid": sid, "path": path, "harness": harness.DEFAULT}
         if resume:
             go = self.go_on(w, home, profile, model)
@@ -916,7 +921,7 @@ class SessionsPart:
         owners = {int(x) for x in getattr(getattr(self, "cfg", None), "owners", None) or []}
         return not by or (by.isdigit() and int(by) in owners)
 
-    def agent_kw(self, h, person=None, w: dict | None = None, guest: bool = False) -> dict:
+    def agent_kw(self, h, person=None, w: dict | None = None, guest: bool | dict = False) -> dict:
         """Параметры запуска агента со своим входом у каждого человека (``PER_USER``: Antigravity) — папка входа,
         модель, усилие и перенос MCP из настроек человека (``agy_journal.prefs``); ``full`` — «полный доступ»
         (``agy_full``): только у владельца и только у окна владельца — функция «включён ли сейчас» (``sync_mcp``
@@ -1141,6 +1146,7 @@ class SessionsPart:
             if keep:                                     # контекст чата — добавкой к системной инструкции, без хода
                 plan = self.carry.from_agent(old_sid, home, profile, st)
             new_sid = plan.sid if plan else str(uuid.uuid4())
+            self.lab.seal(self.lab.of_window(self.focus, w), new_sid)
             cmd += self.carry.rights(old_sid, new_sid, projects.chat_id_of(self.project_data(), old_sid) if plan else
                                      "")
             cmd += plan.flags() if plan else f" --session-id {new_sid}"

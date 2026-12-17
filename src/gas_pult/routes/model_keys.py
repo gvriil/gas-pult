@@ -344,6 +344,8 @@ def executors_get(self, q: dict):
     if panel.space_info(tu) or rec.get("space") or focus.Focus.is_demo(rec):
         return {"executors": [], "providers": [], "auto": None, "statuses": list(executors.STATUSES),
                 "checked_at": None, "ttl": executors.TTL, "policy": {"file": False, "classes": list(executors.CLASSES)}}
+    if rec.get("only") is not None:                 # тестовый профиль владельца (lab.py): только открытое ему
+        return panel.lab_registry(rec)
     owner = role == "owner" and kind != "focus"     # фокус-ссылка — права выпустившего, но не его вход и ключи
     st = {**panel.setup_status(q.get("fresh") == "1"), "at": panel._setup[0]} if owner else None
     allow_ag = focus.Focus.allowed_agents(rec) if kind == "focus" else None

@@ -144,7 +144,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .chip.space { color: var(--text-secondary); background: var(--bg-subtle); }
   body:not(.tester) .tester-only { display: none; }
   /* Фокус (задача 41): одна сессия — без списка, переключения, создания и общих настроек */
-  body:not(.focus) .focus-only { display: none; }
+  body:not(.focus) .focus-only, body.no-repos [data-act="repos"] { display: none; }
   body:not(.focus):not(.tester) #menuBtn { display: none !important; }   /* «4 квадрата» нет (Gemini №2): режим и подключения — в строке поля */
   body.drafting #modeChip, body.drafting #mcpChip, body.focus-demo #modeChip, body.focus #mcpChip { display: none !important; }
   #modeChip { flex: none; max-width: 40%; } body:not(.split):not(.focus) #target { display: none; }   /* телефон: чат — в шапке */
@@ -6514,7 +6514,7 @@ const FOCUS_PROJ = () => FOCUS && !!meta?.focus?.proj;
 const FOCUS_MULTI = () => FOCUS && !FOCUS_PROJ() && sessions.length > 1;   // ссылка на сессию + окна, открытые агентом
 let focusSeen = null;                               // id чатов по ссылке: новый (агент открыл окно) — сказать человеку
 function focusNew() {
-  document.body.classList.toggle("focus-multi", FOCUS_MULTI());
+  document.body.classList.toggle("focus-multi", FOCUS_MULTI()); document.body.classList.toggle("no-repos", meta?.focus?.repos === false);
   const ids = new Set(sessions.map((x) => x.id));
   if (focusSeen) for (const x of sessions) if (!focusSeen.has(x.id) && !(FOCUS_PROJ() && x.project === meta.focus.proj)) toast(`Агент открыл новый чат «${x.title || x.name}» — он в списке чатов`, 5000);
   focusSeen = ids;
@@ -6575,7 +6575,7 @@ async function focusProjNew(btn) {
     const go = async () => { try { const d = await api("/api/project/session", { id: meta.focus.proj, ...(profile ? { profile } : {}), ...(model ? { model } : {}) }); await refresh(); await openSession(d.id); } catch (e) { toast("Не вышло: " + e.message, 4500); } };
     return btn ? busy(btn, "Запускаю…", go) : go();
   };
-  return (meta.agents || []).length ? pickProfile(start, undefined, { all: true }) : start("");
+  return (meta.agents || []).length || meta.focus.pick ? pickProfile(start, undefined, { all: true }) : start("");
 }
 function focusGone() {                              // сессию завершили: ссылка на сессию гаснет, на проект — живёт
   if (!FOCUS_PROJ()) return focusEnd("Чат завершён.");
