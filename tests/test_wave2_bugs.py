@@ -244,16 +244,22 @@ def test_cross_harness_restart_claude_to_codex_and_back(tmp_path, monkeypatch):
     ctx = re.search(r"в файле (\S+)", delivered[-1][1]).group(1)
     assert "Сделай сводку" in Path(ctx).read_text(encoding="utf-8")
 
-    # 2. Antigravity → Claude/OpenRouter с handoff=True
-    monkeypatch.setattr(webapp.models, "command", lambda *a, **k: "claude-openrouter")
+    # 2. Antigravity → Claude Code у другого поставщика с handoff=True
+    monkeypatch.setattr(webapp.models, "command", lambda *a, **k: "claude-zai")
     monkeypatch.setattr(webapp.models, "check_model", lambda *a, **k: None)
     monkeypatch.setattr(webapp.repos, "flags", lambda *a, **k: "")
     w_agy = {"id": "@20", "name": "tgi", "path": str(tmp_path), "mark": "antigravity", "harness": "antigravity"}
-    r2 = webapp.Panel.restart(p, w_agy, "openrouter", keep=True, uid=1, handoff=True)
+    r2 = webapp.Panel.restart(p, w_agy, "zai", keep=True, uid=1, handoff=True)
     assert r2["id"] == "@77" and r2["handoff"] is True
-    assert made[-1][3]["mark"] == "openrouter"
+    assert made[-1][3]["mark"] == "zai"
     ctx = re.search(r"--append-system-prompt-file (\S+)", made[-1][2]).group(1)     # без лишнего хода агента
     assert "Проверь отчёт" in Path(ctx).read_text(encoding="utf-8") and "Продолжаем" not in made[-1][2]
+
+    # 3. У окна нет своей истории, а новая модель может учиться на данных Google: не передаём и говорим об этом
+    r3 = webapp.Panel.restart(p, w_agy, "deepseek", keep=True, uid=1, handoff=True)
+    ctx = re.search(r"--append-system-prompt-file (\S+)", made[-1][2]).group(1)
+    assert "Проверь отчёт" not in Path(ctx).read_text(encoding="utf-8") and "не получила" in r3["warn"]
+    assert "handoff" not in r3
 
 
 def test_executors_auto_prefers_subscriptions_before_api():

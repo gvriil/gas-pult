@@ -32,6 +32,7 @@ from gas_pult import (
 from gas_pult import (
     handoff as chat_handoff,
 )
+from gas_pult.continuation import WARN
 
 try:
     from gas_pult import agy_journal as _agy
@@ -413,17 +414,18 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
     elif pult.leave(w, force) == "background":
         raise NeedForce(BACKGROUND)
 
+    rep = {}
     if go:                                               # прежний процесс закрыт — журнал дописан
-        go.carry(uid=uid, interrupted=interrupted)
+        rep = go.carry(uid=uid, interrupted=interrupted)
     elif plan:
-        pult.carry.write(plan, chats(), w, home, profile=target_profile, model=model, state=st,
-                         interrupted=interrupted, by=str(uid or ""))
+        rep = pult.carry.write(plan, chats(), w, home, profile=target_profile, model=model, state=st,
+                               interrupted=interrupted, by=str(uid or ""))
     elif keep and old_sid:
-        hfile, _ = pult.carry.for_agent(chats(), w, home, target_profile, state=st, interrupted=interrupted,
-                                        by=str(uid or ""),
-                                        google_ok=target_profile == "codex" and not w.get("focus") and not home)
+        hfile, rep = pult.carry.for_agent(chats(), w, home, target_profile, state=st, interrupted=interrupted,
+                                          by=str(uid or ""),
+                                          google_ok=target_profile == "codex" and not w.get("focus") and not home)
         hprompt = chat_handoff.prompt(hfile, from_title=src_title) if hfile else ""
-    if interrupted and not hprompt:
+    if interrupted and not hprompt and not rep.get("error"):
         hprompt = CONTINUE_TURN
     wid = pult.tmux.new_window(w["name"], path, cmd, mark=mark, by=str(w.get("by") or ""), sid=new_sid)
     if go:
@@ -462,4 +464,4 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
         threading.Thread(target=_deliver, daemon=True).start()
 
     return {"id": wid, "executor": executor, "provider": target_profile, "model": model, "effort": effort,
-            "handoff": bool(hfile or plan)}
+            "handoff": bool(hfile or plan) and not rep.get("error"), **({"warn": WARN} if rep.get("error") else {})}

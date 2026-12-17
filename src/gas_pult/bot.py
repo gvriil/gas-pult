@@ -396,11 +396,13 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
                     [("⛔ Остановить их и переключить", f"mx:{tok}:go:{val}f")], [("‹ Назад", f"mx:{tok}:back")]]))
             except (ValueError, RuntimeError, OSError) as e:
                 return self.edit_or_send(chat, mid, f"Не вышло переключить: {e}")
-            note = "с переносом контекста" if res.get("handoff") or choice["keep"] else "с чистого листа"
+            keep = not res.get("warn") and (res.get("handoff") or choice["keep"])
+            note = "с переносом контекста" if keep else "с чистого листа"
             mtxt = f", модель {res['model']}" if res.get("model") else ""
             etxt = f", усилие {session_ops.EFFORT_RU.get(res['effort'], res['effort'])}" if res.get("effort") else ""
             return self.edit_or_send(
-                chat, mid, f"✅ Переключено ({note}): {res['executor']} ({res['provider']}{mtxt}{etxt}).")
+                chat, mid, f"✅ Переключено ({note}): {res['executor']} ({res['provider']}{mtxt}{etxt})."
+                + (f"\n⚠️ {res['warn']}" if res.get("warn") else ""))
         if kind == "cmd":
             if not (w := self.need_active(chat)):
                 return

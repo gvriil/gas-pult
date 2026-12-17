@@ -281,6 +281,12 @@ class Store:
         self._local.con, self._local.file = con, self.file
         return con
 
+    def close(self):
+        """Закрыть соединение этого потока (временная база, ``continuation.gather``)."""
+        if con := getattr(self._local, "con", None):
+            self._local.con = None
+            con.close()
+
     @staticmethod
     def _migrate(con: sqlite3.Connection):
         have = con.execute("PRAGMA user_version").fetchone()[0]

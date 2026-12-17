@@ -58,7 +58,7 @@ from gas_pult import (
 )
 from gas_pult import handoff as chat_handoff
 from gas_pult.config import write_private
-from gas_pult.continuation import Continuation, GoOn
+from gas_pult.continuation import WARN, Continuation, GoOn
 from gas_pult.humanize import BUSY, DIALOG
 from gas_pult.panel.projects import EFFORTS, effort_flag
 from gas_pult.people import has_telegram
@@ -279,12 +279,20 @@ class SessionsPart:
         return GoOn(self.carry, w, home, profile, model, self.pult.state(), chats=self.project_data,
                     moved=self.chat_moved, gateway=self._handoff_gateway)
 
-    def plain_context(self, w: dict, home, src_title: str) -> str:
-        """Запасной путь для окна без своей истории (старое окно без метки разговора): последние сообщения журнала."""
-        with contextlib.suppress(OSError, ValueError, RuntimeError):
-            items, _ = harness.of(w).history(w["path"], limit=20, home=home, sid=w.get("sid") or "")
-            return chat_handoff.format_context(items, from_title=src_title)
-        return ""
+    def plain_context(self, w: dict, home, src_title: str, rep: dict, google_ok: bool, file: Path) -> Path | None:
+        """Запасной путь для окна без своей истории (старое окно без метки разговора): последние сообщения журнала —
+        файлом ``file``. Что из них — данные Google, тут не понять, поэтому модели, которая может на них учиться, не
+        отдаём ничего и говорим об этом (рецензия 17.12)."""
+        items: list = []
+        if not rep.get("of"):
+            with contextlib.suppress(OSError, ValueError, RuntimeError):
+                items, _ = harness.of(w).history(w["path"], limit=20, home=home, sid=w.get("sid") or "")
+        if items and not google_ok:
+            rep["error"] = "google"
+        if not items or not google_ok:
+            return None
+        write_private(file, chat_handoff.format_context(items, from_title=src_title))
+        return file
 
     def agent_sees_google(self, name: str, kw: dict, w: dict) -> bool:
         """Можно ли передать этому агенту ходы с данными Google. Решение владельца 12.12: своим Codex и Antigravity —
@@ -1124,20 +1132,18 @@ class SessionsPart:
 
         interrupted = keep and self.turn_running(w)
         self.leave(w, force)
-        d, hfile = self.project_data(), None             # прежнее окно закрыто: журнал дописан
+        d, hfile, rep = self.project_data(), None, {}    # прежнее окно закрыто: журнал дописан
         if plan:
             rep = self.carry.write(plan, d, w, home, profile=profile or "claude", model=model_used, state=st,
                                    interrupted=interrupted, by=str(uid or ""))
-            if not rep.get("messages") and (plain := self.plain_context(w, home, src_title)):
-                write_private(plan.file, plain)
-                rep = {"messages": 1}
-            hfile = plan.file if rep.get("messages") else None
+            hfile = plan.file if rep.get("messages") else self.plain_context(
+                w, home, src_title, rep, not models.google_blocked(profile or "claude", st), plan.file)
         elif keep:
-            hfile, _ = self.carry.for_agent(d, w, home, profile, state=st, interrupted=interrupted, by=str(uid or ""),
-                                            google_ok=self.agent_sees_google(profile, kw, w))
-            if not hfile and (plain := self.plain_context(w, home, src_title)):
-                hfile = self.carry.file(f"agent-{uuid.uuid4()}")
-                write_private(hfile, plain)
+            google = self.agent_sees_google(profile, kw, w)
+            hfile, rep = self.carry.for_agent(d, w, home, profile, state=st, interrupted=interrupted,
+                                              by=str(uid or ""), google_ok=google)
+            hfile = hfile or self.plain_context(w, home, src_title, rep, google,
+                                                self.carry.file(f"agent-{uuid.uuid4()}"))
             hprompt = chat_handoff.prompt(hfile, from_title=src_title) if hfile else ""
         failed = ""
         if closed:
@@ -1174,7 +1180,8 @@ class SessionsPart:
         if dst_is_agent and hprompt:
             self._deliver_handoff(wid, hprompt)
         return {"id": wid, **({"model": model_used} if model_used else {}),
-                **({"handoff": True} if hfile else {}), **({"failed": failed} if failed else {})}
+                **({"handoff": True} if hfile else {}), **({"failed": failed} if failed else {}),
+                **({"warn": WARN} if rep.get("error") and not hfile else {})}
 
     def restart(self, w: dict, profile: str, keep: bool = True, uid=None, model: str | None = None,
                 closed=None, **kw) -> dict:
@@ -1280,8 +1287,8 @@ class SessionsPart:
                 if fl := repos.flags(st, path):
                     cmd = cmd.replace(fl, repos.flags(st, w["path"]))
                 failed, path, wname = str(e) or "не вышло", w["path"], ""
-        if go:
-            go.carry(uid=uid, interrupted=interrupted)  # прежнее окно закрыто — журнал дописан, запоздалых ответов нет
+        rep = go.carry(uid=uid, interrupted=interrupted) if go else {}   # прежнее окно закрыто — журнал дописан
+        interrupted = interrupted and not rep.get("error")     # прежней части нет — «закончи ответ» просить не о чем
         wid = self.tmux.new_window(wname or w["name"], path, cmd, mark=profile or "claude",
                                    by=w.get("by", "") if home else "", sid=sid)
         if go:
@@ -1309,7 +1316,8 @@ class SessionsPart:
         if interrupted:
             self._deliver_handoff(wid, self.CONTINUE_TURN, "switch")
         return {"id": wid, **({"model": model} if model else {}), **({"failed": failed} if failed else {}),
-                **({"continued": True} if interrupted else {}), **({"draft": draft} if draft else {})}
+                **({"continued": True} if interrupted else {}), **({"draft": draft} if draft else {}),
+                **({"warn": WARN} if rep.get("error") else {})}
 
     def leave(self, w: dict, force: bool = False):
         """Закрыть окно перед сменой модели (``Pult.leave``). Фоновые задачи останавливает только человек: без ``force``

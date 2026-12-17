@@ -24,6 +24,7 @@ import json
 import shlex
 import sqlite3
 import sys
+import tempfile
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -55,6 +56,12 @@ WHY = {"account": "сменился аккаунт Claude", "provider": "сме�
 
 
 NOTHING = "Прежняя часть этого чата недоступна. Если она нужна — так и скажи человеку.\n"
+WARN = "Прежнюю часть чата новая модель не получила. В ленте она на месте — повторите главное одним сообщением."
+BROKEN = (OSError, ValueError, LookupError, sqlite3.Error)
+
+
+def _failed(e: Exception):
+    print("контекст чата:", type(e).__name__, e, file=sys.stderr, flush=True)
 
 
 @dataclass(frozen=True)
@@ -115,7 +122,11 @@ class Continuation:
             return same
         f = transcripts.current(path, home, sid)
         if not f:
-            known = self.talks.store.conversation_of(CLAUDE, sid)
+            try:
+                known = self.talks.store.conversation_of(CLAUDE, sid)
+            except sqlite3.Error as e:                   # базу не спросить, а без журнала ``--resume`` не откроется
+                _failed(e)
+                known = sid
             return self._fresh(sid, "lost") if known else same
         was, last = transcripts.owner(f), transcripts.last_model(path, home=home, sid=sid)
         by_key = bool(was) and not transcripts.valid_sid(was)            # у входа по ключу вместо id — имя переменной
@@ -137,36 +148,58 @@ class Continuation:
     def write(self, plan: Plan, d: dict, w: dict, home: Path | None = None, *, profile: str = CLAUDE,
               model: str = "", state: dict | None = None, interrupted: bool = False, by: str = "") -> dict:
         """Собрать контекст для новой сессии и записать его файлом. Прежнее окно к этому времени закрыто: журнал
-        дописан. ``d`` — ``projects.json``, ``w`` — окно или ``{"path", "harness"}`` завершённого чата. Возвращает
-        отчёт; база недоступна — файл всё равно есть (новая сессия без него не запустится), в отчёте ``error``."""
+        дописан, а человек без окна — поэтому сбой не останавливает смену: файл есть всегда (новая сессия без него не
+        запустится), в отчёте ``error``, если передать нечего. ``d`` — ``projects.json``, ``w`` — окно или
+        ``{"path", "harness"}`` завершённого чата."""
         w = {**w, "sid": plan.old}
-        try:
-            built, conv, ids = self.build(d, w, home, profile=profile, state=state or {}, interrupted=interrupted)
-            text, report = built.text, built.report
-        except (OSError, ValueError, LookupError, sqlite3.Error) as e:
-            print("контекст чата:", type(e).__name__, e, file=sys.stderr, flush=True)
-            text, report, conv, ids = "", {"error": type(e).__name__}, "", []
+        text, conv, ids, report = self.gather(d, w, home, profile=profile, state=state or {}, interrupted=interrupted)
         write_private(plan.file, text or NOTHING)
         if conv:
-            self.note(plan, conv, ids, w, home, profile, model, report, by)
+            try:
+                self.note(plan, conv, ids, w, home, profile, model, report, by)
+            except BROKEN as e:
+                _failed(e)
         return report
+
+    def gather(self, d: dict, w: dict, home: Path | None, **kw) -> tuple[str, str, list[int], dict]:
+        """``build`` с запасным путём: своя база занята или испорчена — контекст собираем прямо из журналов поставщиков
+        через временную базу. Ответ: текст, номер чата и его сессии (пусто — записать смену некуда), отчёт."""
+        why = ""
+        try:
+            built, conv, ids = self.build(d, w, home, **kw)
+            return built.text, conv, ids, built.report
+        except BROKEN as e:
+            _failed(e)
+            why = type(e).__name__
+        try:
+            with tempfile.TemporaryDirectory(prefix="lagoda-") as tmp:       # 0700, стирается сразу
+                spare = Continuation(Path(tmp))
+                try:
+                    built, _, _ = spare.build(d, w, home, **kw)
+                finally:
+                    spare.talks.store.close()
+            if built.text:
+                return built.text, "", [], {**built.report, "rescued": why}
+        except BROKEN as e:
+            _failed(e)
+        return "", "", [], {"error": why}
 
     def for_agent(self, d: dict, w: dict, home: Path | None, name: str, *, state: dict, google_ok: bool,
                   interrupted: bool = False, by: str = "") -> tuple[Path | None, dict]:
         """Контекст чата для другого агента (Codex, Pi, OpenCode, Hermes, Antigravity): файл и отчёт. Свою сессию такой
         агент заведёт сам — с чатом её свяжет метка окна (``SessionsPart.join_prev``). Истории нет — (None, отчёт)."""
-        try:
-            built, conv, _ = self.build(d, w, home, profile=name, state=state, interrupted=interrupted,
-                                        google_ok=google_ok)
-        except (OSError, ValueError, LookupError, sqlite3.Error) as e:
-            print("контекст чата:", type(e).__name__, e, file=sys.stderr, flush=True)
-            return None, {"error": type(e).__name__}
-        if not built.text:
-            return None, built.report
+        text, conv, _, report = self.gather(d, w, home, profile=name, state=state, interrupted=interrupted,
+                                            google_ok=google_ok)
+        if not text:
+            return None, report
         f = self.data / DIR / f"agent-{uuid.uuid4()}.md"
-        write_private(f, built.text)
-        self.talks.store.switched(conv, str(w.get("sid") or ""), "", "agent", name, "", by, built.report)
-        return f, built.report
+        write_private(f, text)
+        if conv:
+            try:
+                self.talks.store.switched(conv, str(w.get("sid") or ""), "", "agent", name, "", by, report)
+            except BROKEN as e:
+                _failed(e)
+        return f, report
 
     def build(self, d: dict, w: dict, home: Path | None, *, profile: str, state: dict, interrupted: bool = False,
               google_ok: bool | None = None) -> tuple[context.Built, str, list[int]]:

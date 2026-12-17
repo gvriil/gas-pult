@@ -5245,7 +5245,7 @@ function switchProfile(s) {
     const title = profileOf(pid)?.title || (meta.agents || []).find((a) => a.id === pid)?.title || pid;
     const go = async (keep, force) => {
       toast("Перезапускаю…", 6000);
-      try { const d = await api("/api/restart", { w: s.id, profile: pid, keep, ...(model ? { model } : {}), ...(opt?.cross ? { handoff: true } : {}), ...(force ? { force } : {}) }); await refresh(); openSession(d.id); toast(`Готово: ${title}${keep ? " — разговор продолжается" : ""}`); }
+      try { const d = await api("/api/restart", { w: s.id, profile: pid, keep, ...(model ? { model } : {}), ...(opt?.cross ? { handoff: true } : {}), ...(force ? { force } : {}) }); await refresh(); openSession(d.id); toast(d.warn || `Готово: ${title}${keep ? " — разговор продолжается" : ""}`); }
       catch (err) { part("picker").then((m) => m.forceAsk(err, () => go(keep, true))); }
     };
     helpSheet("sheet.switch-provider");

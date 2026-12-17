@@ -216,14 +216,54 @@ def test_who_continues_after_sleep(mark, project, state, who, monkeypatch):
     assert fallback.resume_profile(state, "s", mark, project) == ("openrouter" if who == "claude?" else who)
 
 
-def test_broken_base_does_not_block_the_switch(home, capsys):
-    """База недоступна — чат всё равно переключается: файл есть, в нём честно сказано, что истории нет."""
+def test_broken_base_context_comes_from_journals(home, capsys):
+    """База испорчена или занята — контекст собираем прямо из журналов поставщика: они на диске (рецензия 17.12)."""
     sid = u()
-    journal(sid, owned(OLD), user("а"), bot("б"))
+    journal(sid, owned(OLD), user("Код склада К-17"), bot("Запомнил"))
+    step, _, d = go(home, sid, "openrouter")
+    step.carry()
+    step.join()
+    journal(step.sid, owned(KEY), user("Скидка 12 %"), bot("Записал", KIMI))
     (home / "data" / conversation.DB_NAME).write_bytes(b"not a database" * 400)
-    step, c, _ = go(home, sid, "openrouter")
-    assert step.carry()["error"] and "недоступна" in c.file(step.sid).read_text(encoding="utf-8")
+    for x in (home / "data").glob(conversation.DB_NAME + "-*"):
+        x.unlink()
+    again = GoOn(Continuation(home / "data"), win(step.sid), None, "zai", "", {}, chats=d.read, moved=lambda *a: None,
+                 gateway=lambda path, s, *a: s)
+    rep = again.carry(interrupted=True)
+    text = again._carry.file(again.sid).read_text(encoding="utf-8")
+    assert "К-17" in text and "Скидка 12 %" in text and rep["rescued"] and not rep.get("error") and rep["messages"] == 4
     assert "контекст чата" in capsys.readouterr().err
+
+
+def test_nothing_to_pass_is_said_and_not_continued(home, monkeypatch):
+    """Ни базы, ни журналов: новая сессия всё равно открывается, модель знает, что прежней части у неё нет; просить её
+    «закончить ответ» нельзя — она не знает какой."""
+    sid = u()
+    f = journal(sid, owned(OLD), user("а"), bot("б"))
+    step, c, _ = go(home, sid, "openrouter")
+    f.unlink()
+    (home / "data" / conversation.DB_NAME).write_bytes(b"not a database" * 400)
+    rep = step.carry(interrupted=True)
+    assert rep["error"] and "недоступна" in c.file(step.sid).read_text(encoding="utf-8")
+    lost = Continuation(home / "data").decide(PATH, sid, None, "claude", {})
+    assert lost.why == "lost"                                            # и база, и журнал — новая сессия, а не отказ
+
+
+def test_failed_note_does_not_stop_the_switch(home, monkeypatch, capsys):
+    """Прежнее окно уже закрыто: сбой записи о смене не должен оставить человека без окна."""
+    import sqlite3
+    sid = u()
+    journal(sid, owned(OLD), user("Код склада К-17"), bot("Запомнил"))
+    step, c, _ = go(home, sid, "openrouter")
+
+    def locked(*a, **kw):
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(c.talks.store, "switched", locked)
+    assert step.carry()["messages"] == 2 and "К-17" in c.file(step.sid).read_text(encoding="utf-8")
+    monkeypatch.setattr(c.talks.store, "link", locked)
+    f, rep = c.for_agent({}, win(sid), None, "codex", state={}, google_ok=True)
+    assert f and "К-17" in f.read_text(encoding="utf-8") and rep["messages"] == 2
+    assert "locked" in capsys.readouterr().err
 
 
 def test_another_agent_gets_a_file_and_no_invented_request(home, monkeypatch):
