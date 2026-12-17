@@ -45,6 +45,7 @@ from gas_pult import (
     projects,
     providers,
     repos,
+    session_ops,
     setup,
     space_sessions,
     spaceinbox,
@@ -417,9 +418,8 @@ class SessionsPart:
     def effort(self, w: dict, level: str) -> list[str]:
         if level not in EFFORTS:
             raise ValueError("такого уровня усилий нет")
-        st = self.pult.state()                          # запомнить у чата: перезапуск и «Продолжить» — с ним же
-        ef = {k: v for k, v in (st.get("window_efforts") or {}).items() if k != w["id"]}
-        self.pult.set_state(window_efforts={**ef, w["id"]: level})      # и «авто»: панель покажет выбор человека
+        # запомнить у чата, и «авто» тоже: перезапуск и «Продолжить» — с ним же, панель покажет выбор человека
+        self.pult.edit_state(lambda st: {"window_efforts": {**(st.get("window_efforts") or {}), w["id"]: level}})
         return self.slash(w, f"/effort {level}")
 
     def keep_model(self, w: dict, name: str) -> dict:
@@ -430,8 +430,7 @@ class SessionsPart:
             models.check_model(profile, name)
             if profile != "openrouter" and name not in self.cfg.models:
                 raise ValueError("такой модели нет в настройках (models)")
-        st = self.pult.state()
-        self.pult.set_state(window_models={**(st.get("window_models") or {}), w["id"]: name})
+        self.pult.edit_state(lambda st: {"window_models": {**(st.get("window_models") or {}), w["id"]: name}})
         return {"ok": True, "model_own": name}
 
     def model(self, w: dict, name: str, uid=None, effort: str | None = None) -> dict:
@@ -788,13 +787,11 @@ class SessionsPart:
         wid = self.tmux.new_window(self.free_wname(base), path, cmd,
                                    mark=profile or "claude", by=str(person) if home else "", sid=sid)
         if chosen:
-            self.pult.set_state(claude_pinned=fallback.pin(self.pult.state(), sid))
+            self.pult.edit_state(lambda now: {"claude_pinned": fallback.pin(now, sid)})
         if not home:
             self.mark_by(wid, uid)
-        if model:                                   # активное окно бота не трогаем — только явным выбором (#179)
-            self.pult.set_state(window_models={**(st.get("window_models") or {}), wid: model})
-        if effort_flag(effort):
-            self.pult.set_state(window_efforts={**(self.pult.state().get("window_efforts") or {}), wid: effort})
+        # активное окно бота не трогаем — только явным выбором (#179)
+        session_ops.keep_choice(self.pult, "", wid, model, effort if effort_flag(effort) else "")
         self.focus_adopt_new(path, wid, sid)        # проект клиента: новое окно — сразу и его ссылкам (владелец 25.11)
         return {"id": wid, "sid": sid}
 
@@ -1033,9 +1030,6 @@ class SessionsPart:
         target_path = path or w["path"]
         home = self.pult.home_of(w)
         st = self.pult.state()
-        own = dict(st.get("window_models") or {})
-        efforts = dict(st.get("window_efforts") or {})
-
         hfile = None
         if keep:
             with contextlib.suppress(OSError, ValueError, RuntimeError):
@@ -1093,16 +1087,7 @@ class SessionsPart:
         self.focus.move(w["id"], wid)
         if routes := getattr(self.pult, "routes", None):
             routes.moved(w["id"], wid)
-        own.pop(w["id"], None)
-        if model_used:
-            own[wid] = model_used
-        efforts.pop(w["id"], None)
-        if effort_flag(effort_used):
-            efforts[wid] = effort_used
-        upd = {"window_models": own, "window_efforts": efforts, "notify_levels": notifylevel.moved(st, w["id"], wid)}
-        if st.get("active") == w["id"]:
-            upd["active"] = wid
-        self.pult.set_state(**upd)
+        session_ops.keep_choice(self.pult, w["id"], wid, model_used, effort_used if effort_flag(effort_used) else "")
         if dst_is_agent and hprompt:
             self._deliver_handoff(wid, hprompt)
         return {"id": wid, **({"model": model_used} if model_used else {}),
@@ -1158,8 +1143,7 @@ class SessionsPart:
         home = self.pult.home_of(w)                    # папка того, кто открыл окно, а не того, кто нажал
         st = self.pult.state()
         models.check_model(profile, model or "")
-        own = dict(st.get("window_models") or {})
-        efforts = dict(st.get("window_efforts") or {})
+        own, efforts = st.get("window_models") or {}, st.get("window_efforts") or {}
         same = profile == (w.get("profile") or w.get("mark") or "claude")
         if effort is None:                              # усилие этого чата — прежнее (у того же поставщика)
             effort = efforts.get(w["id"], "") if same else ""
@@ -1202,24 +1186,16 @@ class SessionsPart:
                                    by=w.get("by", "") if home else "", sid=sid)
         if not home:                                    # окно владельца: метка прежняя, иначе — кто нажал
             self.mark_by(wid, w.get("by") or uid)
-        own.pop(w["id"], None)
         if w.get("focus"):
             with contextlib.suppress(OSError, LookupError):
                 self.tmux.set_focus(wid, str(w["focus"]))
         self.focus.move(w["id"], wid)                   # фокус-ссылка — за той же сессией в новом окне
         if profile == "claude":                         # выбор человека: после сна и перезагрузки — тоже подписка
-            self.pult.set_state(claude_pinned=fallback.pin(st, sid))
+            self.pult.edit_state(lambda now: {"claude_pinned": fallback.pin(now, sid)})
         if routes := getattr(self.pult, "routes", None):    # ответы в Telegram на старые сообщения — в новое окно
             routes.moved(w["id"], wid)
-        if model:
-            own[wid] = model                            # выбор — только этого чата: «Продолжить» и перезапуск — с ним
-        efforts.pop(w["id"], None)
-        if effort_flag(effort):
-            efforts[wid] = effort
-        upd = {"window_models": own, "window_efforts": efforts, "notify_levels": notifylevel.moved(st, w["id"], wid)}
-        if st.get("active") == w["id"]:                 # активная в боте — та же сессия, но чужую не делаем активной
-            upd["active"] = wid
-        self.pult.set_state(**upd)
+        # выбор — только этого чата: «Продолжить» и перезапуск — с ним
+        session_ops.keep_choice(self.pult, w["id"], wid, model, effort if effort_flag(effort) else "")
         if interrupted:
             self._deliver_handoff(wid, self.CONTINUE_TURN, "switch")
         return {"id": wid, **({"model": model} if model else {}), **({"failed": failed} if failed else {}),
@@ -1252,11 +1228,8 @@ class SessionsPart:
     def forget_window(self, wid: str):
         """Окно закрыто — его модель и усилие из состояния прочь: id окон tmux после перезапуска сервера начинаются
         заново, и новое окно не должно подхватить чужой выбор (слепая проверка #323)."""
-        st = self.pult.state()
-        upd = {k: {i: v for i, v in (st.get(k) or {}).items() if i != wid}
-               for k in ("window_models", "window_efforts") if wid in (st.get(k) or {})}
-        if upd:
-            self.pult.set_state(**upd)
+        self.pult.edit_state(lambda st: {k: {i: v for i, v in (st.get(k) or {}).items() if i != wid}
+                                         for k in ("window_models", "window_efforts") if wid in (st.get(k) or {})})
 
     def clear_stopped(self) -> dict:
         """«Убрать все остановленные»: закрыть окна сессий пульта, где Claude уже вышел (осталась оболочка).

@@ -217,7 +217,7 @@ def test_cross_harness_restart_claude_to_codex_and_back(tmp_path, monkeypatch):
         "home": str(tmp_path),
         "home_of": lambda self, w: None,
         "state": lambda self: {},
-        "set_state": lambda self, **kw: None,
+        "edit_state": lambda self, change: None,
         "routes": None,
     })()
     p.tmux = type("T", (), {

@@ -97,6 +97,7 @@ def panel(monkeypatch, tmp_path, two):
     state, opened, respawned, labels = {"active": "@2"}, [], [], []
     monkeypatch.setattr(p.pult, "state", lambda: dict(state))
     monkeypatch.setattr(p.pult, "set_state", lambda **kw: state.update(kw))
+    monkeypatch.setattr(p.pult, "edit_state", lambda change: state.update(change(state)))
     monkeypatch.setattr(p.pult, "projects", lambda: ["/p/shop"])
     monkeypatch.setattr(p.pult, "project_window", lambda path: None)
     monkeypatch.setattr(p, "need_claude", lambda: None)

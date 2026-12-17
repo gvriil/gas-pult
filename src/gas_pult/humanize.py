@@ -96,6 +96,10 @@ def account_ask(tail: list[str]) -> dict | None:
 DIALOGS: list[tuple[str, str, re.Pattern]] = [
     # меняет права всех будущих сессий Claude Code, а не этого чата — решает только владелец (``OWNER_ONLY``)
     ("automode", "ctx", re.compile(r"Make auto mode your default permission mode\?", re.I)),
+    # подключённый репозиторий (``--add-dir``) при запуске: Esc здесь закрывает Claude Code, «нет» — только пунктом
+    ("adddir", "ctx", re.compile(r"^Adding a new directory:", re.I | re.M)),
+    # выход из Claude Code при фоновых задачах (2.1.350): сам пульт жмёт Esc — останавливать их решает человек
+    ("exittasks", "ctx", re.compile(r"^Background work is running$", re.I | re.M)),
     ("trust", "ctx", re.compile(r"Do you trust the files in this folder\?|Is this a project you (created|trust)|"
                                 r"Quick safety check|Yes, I trust this folder", re.I)),
     ("plan", "ctx", re.compile(r"Would you like to proceed\?.*|keep planning|auto-accept edits", re.I)),
@@ -123,6 +127,11 @@ OPTIONS: list[tuple[str, re.Pattern, int]] = [
                        re.I), 1),
     ("yes-proceed", re.compile(r"^Yes, (proceed|continue)\.?$", re.I), 1),
     ("trust-yes", re.compile(r"^Yes, I trust (this|the) folder", re.I), 1),
+    ("adddir-yes", re.compile(r"^Yes, add it$", re.I), 1),
+    ("adddir-no", re.compile(r"^No, start without it$", re.I), 1),
+    ("exit-stop", re.compile(r"^Exit and stop tasks$", re.I), 2),
+    ("exit-keep", re.compile(r"^Move to background and exit$", re.I), 1),
+    ("exit-stay", re.compile(r"^Stay$", re.I), 1),
     ("yes-session", re.compile(r"^Yes, and (?:don'?t ask again (?:for )?this session|"
                                r"always allow in this conversation\b)", re.I), 2),
     ("yes-always", re.compile(r"^Yes, and (?:don'?t ask again|always allow for commands\b)", re.I), 2),
