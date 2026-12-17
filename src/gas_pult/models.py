@@ -109,6 +109,10 @@ PROFILES = [
      "oauth": True,                              # вход в одно касание (openrouter.py)
      "about": "Только утверждённые модели, оплата по факту. По умолчанию — DeepSeek Flash",
      "hint": "Только модели из утверждённого списка OpenRouter.",
+     # Каждый запрос — только тем, кто на данных не учится и их не хранит: поля ``provider`` в теле запроса
+     # (openrouter.ai/docs/features/provider-routing; проверено 17.12 на всех утверждённых моделях). Раз это требует
+     # каждый запрос, данные Google этому окну можно (правило владельца 17.11, ``base_mcp.learns_on_data``).
+     "env": {"CLAUDE_CODE_EXTRA_BODY": '{"provider":{"data_collection":"deny","zdr":true}}', "GAS_GOOGLE_OK": "1"},
      # Существующая консервативная политика доступности по странам не меняется.
      "regions": ANTHROPIC, "blocked": NOT_FOR_ANTHROPIC},
     {"id": "zai", "title": "GLM (Z.ai)", "short": "GLM", "key": "zai",
