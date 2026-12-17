@@ -487,7 +487,8 @@ def test_errors_and_interruptions_are_not_facts(home):
     step, c, _ = go(home, sid, "openrouter")
     step.carry()
     text = c.file(step.sid).read_text(encoding="utf-8")
-    assert "529" not in text and "Request interrupted" not in text and "сделал" in text and "Без ответа" in text
+    assert not any(x in text for x in ("Overloaded", "API Error", "Request interrupted"))
+    assert "сделал" in text and "Без ответа" in text
 
 
 def test_find_in_whole_history(home):
