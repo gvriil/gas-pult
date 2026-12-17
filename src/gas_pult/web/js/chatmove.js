@@ -44,6 +44,6 @@ async function go(s, p) {
   if (d.pending) return toast(`${d.text} — «${p.name}»`, 5000);
   haptic("notificationOccurred", d.failed ? "error" : "success");
   projDone = null; await refresh();
-  if (was && d.id) openSession(d.id);                          // человек остаётся в том же чате — уже в новом окне
+  if (was && d.id) { await openSession(d.id); OB?.take(d); }    // человек остаётся в том же чате — уже в новом окне
   toast(d.failed || `Чат теперь в проекте «${p.name}» · переписка та же`, d.failed ? 6000 : 3500);
 }

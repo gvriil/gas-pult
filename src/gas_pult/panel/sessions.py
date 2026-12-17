@@ -1067,17 +1067,7 @@ class SessionsPart:
         return self.pult.turn_running(w)
 
     def unsent_draft(self, w: dict) -> str:
-        """Набранное в поле терминала и не отправленное — перезапуск его сотрёт, вернём в поле панели. На экране вопрос
-        или меню — поля ввода нет: пункты меню не черновик (16.12: в поле попадало «Exit Claude Code»)."""
-        try:
-            h = harness.of(w)
-            if h.name == harness.DEFAULT and DIALOG.search("\n".join(self.tmux.screen(w["id"], 40))):
-                return ""
-            if h.name == harness.DEFAULT:
-                return self.tmux.draft(w["id"])
-            return h.input_box(self.tmux.screen(w["id"], 40)) or ""
-        except (OSError, RuntimeError, ValueError, LookupError, AttributeError, subprocess.SubprocessError):
-            return ""
+        return self.pult.unsent_draft(w)
 
     def _handoff_cross(self, w: dict, profile: str, *, keep: bool = True, uid=None, model: str | None = None,
                        effort: str | None = None, path: str = "", wname: str = "", closed=None,
@@ -1130,7 +1120,7 @@ class SessionsPart:
             chatmcp.put(self.CHAT_MCP, new_sid, off)
             dst_mark = profile or "claude"
 
-        interrupted = keep and self.turn_running(w)
+        interrupted, draft = keep and self.turn_running(w), self.unsent_draft(w)
         self.leave(w, force)
         d, hfile, rep = self.project_data(), None, {}    # прежнее окно закрыто: журнал дописан
         if plan:
@@ -1181,7 +1171,7 @@ class SessionsPart:
             self._deliver_handoff(wid, hprompt)
         return {"id": wid, **({"model": model_used} if model_used else {}),
                 **({"handoff": True} if hfile else {}), **({"failed": failed} if failed else {}),
-                **({"warn": WARN} if rep.get("error") and not hfile else {})}
+                **({"draft": draft} if draft else {}), **({"warn": WARN} if rep.get("error") and not hfile else {})}
 
     def restart(self, w: dict, profile: str, keep: bool = True, uid=None, model: str | None = None,
                 closed=None, **kw) -> dict:

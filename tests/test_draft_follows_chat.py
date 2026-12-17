@@ -63,6 +63,15 @@ def test_two_different_drafts_are_both_kept():
         "набрано сегодня\n\nнабрано вчера", False, "набрано сегодня\n\nнабрано вчера"]
 
 
+def test_terminal_draft_is_added_not_replaced():
+    """Набранное в терминале возвращается в поле, даже если там уже есть свой текст (раньше терялось молча)."""
+    assert page("""
+        sessions = [B]; open_("@2"); take({ draft: "из терминала" }); out.push(els.input.value);
+        els.input.value = "своё"; take({ draft: "из терминала" }); out.push(els.input.value, kept.get("draft:c1"));
+        take({ draft: "из терминала" }); take({}); take(null); out.push(els.input.value);""") == [
+        "из терминала", "своё\n\nиз терминала", "своё\n\nиз терминала", "своё\n\nиз терминала"]
+
+
 def test_open_page_follows_the_chat():
     """Модель сменили на другом устройстве: раньше страница писала «Чат завершён» и уходила на главную (стенд 17.12)."""
     assert page("""

@@ -407,7 +407,7 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
         mark = target_profile
 
     # Штатно закрываем старый процесс (одно правило с панелью) и открываем новое окно с теми же метаданными
-    interrupted = keep and pult.turn_running(w)
+    interrupted, draft = keep and pult.turn_running(w), pult.unsent_draft(w)
     if w.get("stopped") or w.get("sleep"):               # агента в окне уже нет — закрываем оболочку
         with contextlib.suppress(RuntimeError, OSError):
             pult.tmux.kill(w["id"])
@@ -464,4 +464,5 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
         threading.Thread(target=_deliver, daemon=True).start()
 
     return {"id": wid, "executor": executor, "provider": target_profile, "model": model, "effort": effort,
-            "handoff": bool(hfile or plan) and not rep.get("error"), **({"warn": WARN} if rep.get("error") else {})}
+            "handoff": bool(hfile or plan) and not rep.get("error"), **({"warn": WARN} if rep.get("error") else {}),
+            **({"draft": draft} if draft else {})}

@@ -87,6 +87,62 @@ def test_background_tasks_stop_only_with_consent(pult):
     assert p.leave({"id": "@1"}, force=True) == "closed" and p.tmux.killed == ["@1"]
 
 
+@pytest.fixture
+def agent(monkeypatch):
+    """Настоящий процесс «агента»: рядом сервер инструментов и, по желанию, команда в фоне, как у Claude Code."""
+    made = []
+
+    def start(*children):
+        code = "import subprocess as s, sys, time\nfor c in sys.argv[1:]: s.Popen(['bash', '-c', c])\ntime.sleep(60)"
+        p = subprocess.Popen([sys.executable, "-c", code, *children])
+        made.append(p)
+        monkeypatch.setattr(windows, "tty_procs", lambda ttys: {"pts/9": [[str(p.pid), "claude"]]})
+        monkeypatch.setattr(windows.WindowsPart, "_gone", staticmethod(lambda pids: None))
+        end = time.time() + 5
+        while time.time() < end and len(children) > int(subprocess.run(
+                ["pgrep", "-c", "-P", str(p.pid)], capture_output=True, text=True).stdout or 0):
+            time.sleep(0.05)
+        return {"id": "@1", "tty": "/dev/pts/9"}
+    yield start
+    for p in made:
+        subprocess.run(["pkill", "-P", str(p.pid)])
+        p.kill()
+        p.wait()
+
+
+MCP, JOB = "sleep 30; : mcp-server", "source ~/.claude/shell-snapshots/snapshot-bash-1.sh; sleep 30; pwd"
+
+
+@pytest.mark.parametrize("screen,result", [(ASK, "closed"), (IDLE, "busy")])
+def test_running_command_is_never_stopped_silently(pult, agent, screen, result):
+    """Вопрос на экране или Claude Code не отвечает на /exit — спросить его о фоновых задачах нельзя, смотрим сами
+    (рецензия 17.12: сборка в фоне останавливалась без спроса)."""
+    p, w = pult(screen, result), agent(MCP, JOB)
+    assert p.leave(w) == "background" and p.tmux.killed == []
+    assert p.leave(w, force=True) == "closed" and p.tmux.killed == ["@1"]
+    p, w = pult(screen, result), agent(MCP)                              # сервер инструментов — не задача человека
+    assert p.leave(w) == "closed" and p.tmux.killed == ["@1"]
+
+
+def test_terminal_draft_survives_in_panel_and_bot(tmp_path, monkeypatch):
+    """Текст, набранный в самом терминале: смена агента и бот его теряли."""
+    monkeypatch.setenv("GAS_PULT_DATA_DIR", str(tmp_path / "data"))
+    p = pult_with(tmp_path, w := chat_window("@1", ""))
+    p.tmux.screen, p.tmux.draft = lambda wid, n=40: IDLE, lambda wid: "не успел отправить"
+    assert p.unsent_draft(w) == "не успел отправить"
+    p.tmux.screen = lambda wid, n=40: ASK
+    assert p.unsent_draft(w) == ""                                       # пункты меню — не черновик
+    sent, b = [], Pult(Config(token="1:T", owners=[1]))
+    b.api, b.tmux, b.edit_or_send = lambda *a, **kw: {}, p.tmux, lambda chat, mid, text, **kw: sent.append(text)
+    monkeypatch.setattr(session_ops, "apply_bot_choice", lambda *a, **kw: {
+        "executor": "claude", "provider": "zai", "model": "", "effort": "", "draft": "не успел отправить",
+        "warn": "Прежнюю часть не получила."})
+    monkeypatch.setattr(session_ops.BOT_MENU, "step", lambda *a: ("", [], {
+        "wid": "@1", "executor": "claude", "provider": "zai", "model": "", "effort": "", "keep": True, "force": False}))
+    b.on_callback({"id": "1", "from": {"id": 1}, "message": {"message_id": 5, "chat": {"id": 1}}, "data": "mx:aa:go:1"})
+    assert "не успел отправить" in sent[-1] and "Прежнюю часть не получила" in sent[-1] and "чистого листа" in sent[-1]
+
+
 def test_old_process_is_gone_before_the_new_one_starts(pult, monkeypatch):
     """T07/T21: процесс прежней модели живёт после закрытия окна — останавливаем, запоздалого ответа не будет."""
     stubborn = subprocess.Popen([sys.executable, "-c", "import signal, time; signal.signal(signal.SIGHUP, "

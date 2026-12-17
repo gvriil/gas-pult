@@ -49,8 +49,8 @@ from gas_pult.config import write_private
 from gas_pult.humanize import BUSY, DIALOG, account_ask, tidy
 from gas_pult.people import has_telegram
 from gas_pult.telegram import TelegramError, kb
+from gas_pult.tmux import commands_of, prompt_draft, trust_keys, tty_procs
 from gas_pult.tmux import is_ours as tmux_is_ours
-from gas_pult.tmux import prompt_draft, trust_keys, tty_procs
 
 # Меню и панели (/status, /model, /config, /usage…): Esc безопасен — закрываем, иначе текст уйдёт в меню и пропадёт.
 PANEL = re.compile(r"^\s*" + HINT + r"Esc to (cancel|close|exit|go back)|Settings\s+Status\s+Config", re.I | re.M)
@@ -790,6 +790,8 @@ class WindowsPart:
         pids = [int(p[0]) for ps in tty_procs([w.get("tty") or ""]).values() for p in ps]
         scr = "\n".join(self.tmux.screen(w["id"], 40))
         if DIALOG.search(scr):                          # вопрос на экране: ход стоит, отвечать за человека нельзя
+            if not force and commands_of(pids):         # /exit тут не набрать — о фоновых задачах спросить некого
+                return "background"
             self.tmux.kill(w["id"])
         else:
             if BUSY.search(scr):
@@ -798,8 +800,8 @@ class WindowsPart:
                 while time.monotonic() < end and BUSY.search("\n".join(self.tmux.screen(w["id"], 15))):
                     time.sleep(0.2)
             r = self.quit_ex(w, wait=self.SWITCH_WAIT)["result"]
-            if r == "background" and not force:
-                return r
+            if not force and (r == "background" or (r == "busy" and commands_of(pids))):
+                return "background"
             if r in ("background", "busy") and self.tmux.window(w["id"]):
                 self.tmux.kill(w["id"])
         self._gone(pids)
@@ -814,6 +816,19 @@ class WindowsPart:
         for p in left:
             with suppress(OSError):
                 os.kill(p, signal.SIGKILL)
+
+    def unsent_draft(self, w: dict) -> str:
+        """Набранное в поле терминала и не отправленное: перезапуск его сотрёт — вернём человеку. На экране вопрос или
+        меню — поля ввода нет: пункты меню не черновик (16.12: в поле попадало «Exit Claude Code»)."""
+        try:
+            h = harness.of(w)
+            if h.name == harness.DEFAULT and DIALOG.search("\n".join(self.tmux.screen(w["id"], 40))):
+                return ""
+            if h.name == harness.DEFAULT:
+                return self.tmux.draft(w["id"])
+            return h.input_box(self.tmux.screen(w["id"], 40)) or ""
+        except (OSError, RuntimeError, ValueError, LookupError, AttributeError, subprocess.SubprocessError):
+            return ""
 
     def turn_running(self, w: dict) -> bool:
         """Идёт ход прямо сейчас — перезапуск его оборвёт."""

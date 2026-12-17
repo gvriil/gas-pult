@@ -222,6 +222,7 @@ def test_cross_harness_restart_claude_to_codex_and_back(tmp_path, monkeypatch):
         "set_state": lambda self, **kw: None,
         "routes": None,
         "switching": lambda self, w: contextlib.nullcontext(w),
+        "unsent_draft": lambda self, w: "набрано в терминале",
     })()
     p.tmux = type("T", (), {
         "new_window": lambda self, name, path, cmd, **kw: made.append((name, path, cmd, kw)) or "@77",
@@ -238,7 +239,7 @@ def test_cross_harness_restart_claude_to_codex_and_back(tmp_path, monkeypatch):
     # 1. Claude → Codex (с сохранением контекста)
     w_claude = {"id": "@10", "name": "tgi", "path": str(tmp_path), "profile": "claude", "sid": ""}
     r1 = webapp.Panel.restart(p, w_claude, "codex", keep=True, uid=1)
-    assert r1["id"] == "@77" and r1["handoff"] is True
+    assert r1["id"] == "@77" and r1["handoff"] is True and r1["draft"] == "набрано в терминале"
     assert made[-1][3]["mark"] == "codex"
     assert delivered and delivered[-1][0] == "@77"
     ctx = re.search(r"в файле (\S+)", delivered[-1][1]).group(1)

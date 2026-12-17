@@ -164,6 +164,12 @@ export function draftLoad() {                        // открыли друг�
   if (value) write(k, value);
   if (field !== value) { $("input").value = value; grow(); }
 }
+// Набранное в терминале и не отправленное: перезапуск окна его стирает. Вернуть в поле и не затереть то, что там уже есть.
+export function take(d) {
+  const el = $("input"), v = el.value;
+  if (!d?.draft || v.includes(d.draft)) return;
+  el.value = [v.trim() && v, d.draft].filter(Boolean).join("\n\n"); grow(); draftSave();
+}
 function tick() { if (key() !== shown.key) draftLoad(); else draftSave(); simpleSync(); }
 
 export async function init() {

@@ -285,6 +285,14 @@ def tty_procs(ttys: list[str]) -> dict[str, list[list[str]]]:
 
 
 
+def commands_of(pids: list[int]) -> list[str]:
+    """Команды агента, которые ещё идут (сборка или сервер в фоне): дочерние оболочки Claude Code, их узнаём по снимку
+    окружения ``shell-snapshots`` в строке запуска. Серверы инструментов (MCP) — не команды."""
+    ps = subprocess.run(["ps", "-ww", "-e", "-o", "ppid=,args="], capture_output=True, text=True)
+    mine, rows = {str(p) for p in pids}, (line.split(None, 1) for line in ps.stdout.splitlines())
+    return [x[1] for x in rows if len(x) == 2 and x[0] in mine and "shell-snapshots" in x[1]]
+
+
 # Авто-сжатие разговора раньше (владелец 20.11: «контекст 92 %, а договаривались сжимать автоматически»). У моделей
 # с окном 1M Claude Code сжимает сам около 967K (~96,7 %, code.claude.com/docs/en/model-config); переменная
 # CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (1–100, только понижает порог, code.claude.com/docs/en/env-vars) — 80 % окна

@@ -402,7 +402,8 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
             etxt = f", усилие {session_ops.EFFORT_RU.get(res['effort'], res['effort'])}" if res.get("effort") else ""
             return self.edit_or_send(
                 chat, mid, f"✅ Переключено ({note}): {res['executor']} ({res['provider']}{mtxt}{etxt})."
-                + (f"\n⚠️ {res['warn']}" if res.get("warn") else ""))
+                + (f"\n⚠️ {res['warn']}" if res.get("warn") else "")
+                + (f"\n\nЧерновик из поля ввода (не отправлен):\n{res['draft']}" if res.get("draft") else ""))
         if kind == "cmd":
             if not (w := self.need_active(chat)):
                 return

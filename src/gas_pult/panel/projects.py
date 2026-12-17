@@ -683,7 +683,7 @@ class ProjectsPart:
         self.events.event("chat_move", w=w["id"], to=out["id"], project=p["id"], src=old_pid, state="done")
         print(f"перенос чата: окно {w['id']} → {out['id']}, проект {old_pid or '—'} → {p['id']}", flush=True)
         return {"id": out["id"], "sid": sid, "project": p["id"], "project_name": p["name"], "moved": True,
-                "trash": trash, **({"model": out["model"]} if out.get("model") else {})}
+                "trash": trash, **{k: out[k] for k in ("model", "draft") if out.get(k)}}
 
     def move_tick(self, now: float | None = None) -> list[str]:
         """Из фонового цикла панели: отложенные переносы, чьё окно освободилось. Окна нет или ждёт дольше

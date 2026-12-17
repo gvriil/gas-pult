@@ -140,6 +140,7 @@ def test_apply_bot_choice_never_sends_slash_model(tmp_path, monkeypatch):
         home=str(tmp_path),
         turn_running=lambda w: False,
         switching=contextlib.nullcontext,
+        unsent_draft=lambda w: "набрано в терминале",
         leave=lambda w, force=False: left.append((w["id"], force)) or "closed",
         go_on=lambda w, home, prof, model="": types.SimpleNamespace(
             sid=w["sid"], tail=f" --resume {w['sid']}", carry=lambda **kw: {}, join=lambda: None),
@@ -154,7 +155,7 @@ def test_apply_bot_choice_never_sends_slash_model(tmp_path, monkeypatch):
         effort="xhigh",
         keep=True,
     )
-    assert res["id"] == "@42" and states["window_models"]["@42"] == "sonnet"
+    assert res["id"] == "@42" and states["window_models"]["@42"] == "sonnet" and res["draft"] == "набрано в терминале"
     assert states["window_efforts"]["@42"] == "xhigh"
     assert "--model sonnet" in created[0][2] and "--effort xhigh" in created[0][2]
     assert "/model" not in created[0][2] and left == [("@1", False)]
