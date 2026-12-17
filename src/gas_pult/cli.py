@@ -1037,8 +1037,8 @@ def cmd_dedup(a):
 
 
 def cmd_chats(a):
-    """Своя история чатов (``conversation.py``): дочитать журналы агентов, проверить базу, выгрузить чат."""
-    from gas_pult import conversation, projects, talks
+    """Своя история чатов (``conversation.py``): дочитать журналы агентов, проверить базу, выгрузить чат, показатели."""
+    from gas_pult import chatstats, conversation, projects, talks
 
     data = config.data_dir()
     d = projects.Store(data / projects.FILE, os.path.expanduser("~")).read()
@@ -1058,11 +1058,16 @@ def cmd_chats(a):
         print(f"{'✗' if bad else '✓'} Чатов {r['conversations']}, журналов {r['sessions']} (без файла {r['lost']}), "
               f"записей {r['messages']}; целостность {r['integrity']}, расхождений {r['mismatch'] + r['broken']}")
         raise SystemExit(1 if bad else 0)
+    if a.action == "stats":
+        r = chatstats.stats(data, a.days)
+        return print(json.dumps(r, ensure_ascii=False) if a.json else chatstats.report(r))
     if a.action == "account":
         return _chats_account(a, data)
     conv = projects.chat_id_of(d, a.what)
     if not (ses := t.store.sessions(conv)):
         raise SystemExit("Такого чата в истории нет. Номер чата — из «Подробнее» в панели или id разговора")
+    if a.action == "show":
+        return print(chatstats.show(data, conv))
     if a.action == "find":
         found = t.store.find([s["id"] for s in ses], " ".join(a.rest))
         for r in found:
@@ -1243,11 +1248,13 @@ def main(argv: list[str] | None = None):
     s.add_argument("--wait", action="store_true", help="идёт ход — ждать его конца (иначе — в очередь панели)")
     s.add_argument("--timeout", type=int, default=6 * 3600, help="сколько секунд ждать с --wait")
     s.set_defaults(fn=cmd_chat)
-    s = sub.add_parser("chats", help="своя история чатов: import [папка] | check | export <чат> | find <чат> <слова> | "
-                                     "account [approve|revoke]")
-    s.add_argument("action", choices=["import", "check", "export", "find", "account"])
-    s.add_argument("what", nargs="?", default="", help="import: папка с восстановленными журналами; export, find: чат; "
-                                                       "account: approve | revoke")
+    s = sub.add_parser("chats", help="своя история чатов: import [папка] | check | stats | show <чат> | export <чат> | "
+                                     "find <чат> <слова> | account [approve|revoke]")
+    s.add_argument("action", choices=["import", "check", "stats", "show", "export", "find", "account"])
+    s.add_argument("what", nargs="?", default="", help="import: папка с восстановленными журналами; show, export и "
+                                                       "find: чат; account: approve | revoke")
+    s.add_argument("--days", type=float, default=14, help="stats: за сколько дней")
+    s.add_argument("--json", action="store_true", help="stats: JSON")
     s.add_argument("rest", nargs="*", help="find: что искать")
     s.add_argument("--quiet", action="store_true", help="без вывода (для фонового запуска)")
     s.set_defaults(fn=cmd_chats)
