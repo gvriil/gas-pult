@@ -352,7 +352,7 @@ def executors_get(self, q: dict):
     state = panel.lab.mine(panel.pult.state(), owner)
     return executors.registry(state=state, countries=panel.countries(tu), owner=owner, setup_st=st,
                               data=panel.cfg.data, names=list(panel.cfg.models), guest=kind == "focus",
-                              allow_agents=allow_ag)
+                              allow_agents=allow_ag, closed=set() if owner else panel.person_closed(tu))
 
 
 def codex_model(self, b: dict):

@@ -512,10 +512,11 @@ def narrow(reg: dict, may, subs=SUBSCRIPTIONS) -> dict:
 def registry(*, state: dict, countries, owner: bool, setup_st: dict | None = None, data: Path | None = None,
              names: list[str] | None = None, keys: dict | None = None, now: float | None = None,
              policy_file: str = "", run=None, guest: bool = False,
-             allow_agents: set[str] | list[str] | None = None) -> dict:
+             allow_agents: set[str] | list[str] | None = None, closed=frozenset()) -> dict:
     """Реестр для ``GET /api/executors``. ``owner`` — владелец пульта (не фокус-ссылка): ему — вход, лимиты, Codex,
     не установленные агенты и действия с ключами; участнику — только то, чем он может пользоваться; ``guest`` —
-    человек по фокус-ссылке (агенту со своим входом Google по ссылке не быть)."""
+    человек по фокус-ссылке (агенту со своим входом Google по ссылке не быть). ``closed`` — профили и агенты, которые
+    владелец человеку не открыл («Люди» → «Поставщики»): их в реестре нет, «Авто» их не берёт."""
     now = time.time() if now is None else now
     keys = providers.load_keys() if keys is None else keys
     pol = datapolicy.load(Path(policy_file) if policy_file else None)
@@ -526,8 +527,11 @@ def registry(*, state: dict, countries, owner: bool, setup_st: dict | None = Non
         keys_at = 0
     provs = provider_list(countries=countries, owner=owner, setup_st=setup_st, keys=keys, pol=pol, state=state,
                           tests=tests, names=list(names or []), now=now, keys_at=keys_at)
+    provs = [p for p in provs if p["id"] not in closed]
     execs = [claude_executor(provs, setup_st=setup_st, owner=owner, pol=pol, now=now)]
     for name in EXECUTORS[1:]:
+        if name in closed:
+            continue
         if (x := agent(name, countries=countries, owner=owner, pol=pol, state=state, now=now, run=run,
                        guest=guest, allow_agents=allow_agents)) is not None:
             execs.append(x)

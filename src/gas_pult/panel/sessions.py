@@ -727,7 +727,7 @@ class SessionsPart:
         """``person`` — Telegram ID участника: окно с его папкой Claude Code (вход, MCP); None — владелец.
         ``uid`` — кто нажал: по его странам проверяется поставщик и ставится метка окна для запасных."""
         if slug := self.tmux.scoped:                     # тестировщик: окно — только в его пространстве
-            return self.new_in_space(slug)
+            return self.new_in_space(slug, uid=uid)
         if uid is not None:
             self.check(profile, uid)                     # поставщик не для страны — отказ сразу
         dirs = self.pult.projects()
@@ -948,15 +948,18 @@ class SessionsPart:
     CLAUDE_MISSING = ("В пространстве ещё не установлен Claude Code — сессия не запустится. Владелец пульта уже "
                       "знает; попробуйте через несколько минут.")
 
-    def new_in_space(self, slug: str, name: str = "", effort: str = "") -> dict:
+    def new_in_space(self, slug: str, name: str = "", effort: str = "", uid=None) -> dict:
         """Новая сессия в демо-пространстве: своя папка ``home/projects/<имя>`` (``space_sessions.create``) и окно
-        ``tenants.new_window`` в ней — от пользователя пространства, с его CLAUDE_CONFIG_DIR и моделью. Функция
-        выключена (нет настройки) — понятный отказ."""
+        ``tenants.new_window`` в ней — от пользователя пространства, с его CLAUDE_CONFIG_DIR и моделью (поставщик —
+        открытый человеку ``uid``, ``space_profile``; отказ — до создания папки). Функция выключена (нет настройки) —
+        понятный отказ."""
         if not tenants.enabled():
             raise ValueError("демо-пространство ещё не готово — владелец пульта включит его")
+        prof = self.space_profile(slug, uid) if uid is not None else ""
         name = space_sessions.folder_name(name) if str(name or "").strip() else f"Сессия {time.strftime('%d.%m %H-%M')}"
         path = space_sessions.create(slug, name)
-        raw = tenants.new_window(slug, path.name, str(path), args=effort_flag(effort).strip())
+        raw = tenants.new_window(slug, path.name, str(path), args=effort_flag(effort).strip(),
+                                 **({"profile": prof} if prof else {}))
         self.space_claude_check(slug, raw)
         return {"id": spaces.wid_of(slug, raw), "name": path.name, "folder": path.name}
 
@@ -1027,7 +1030,10 @@ class SessionsPart:
                 raise ValueError("пространства уже нет")
             profile, notice = w["mark"] or "claude", ""
             have, kw = tenants.have_profiles(w["space"]), {}
-            if have is not None:                         # файла профиля нет — запасной профиль или понятная ошибка
+            if self.person_closed(uid) if uid is not None else False:   # «Поставщики» человека — только открытое
+                prof = self.space_profile(w["space"], uid, want=profile if profile in models.BY_ID else "")
+                profile, kw = prof or t.get("profile") or profile, ({"profile": prof} if prof else {})
+            elif have is not None:                       # файла профиля нет — запасной профиль или понятная ошибка
                 want = profile if profile in models.BY_ID or (profile == "claude" and t.get("claude_login")) else ""
                 profile, notice = tenants.usable_profile(t, want, have)
                 kw = {"profile": profile}

@@ -25,7 +25,7 @@ from gas_pult import (
     tenants,
     webauth,
 )
-from gas_pult.people import LEVELS, STAFF_ROLES, TITLES
+from gas_pult.people import CLOSED_PROVIDER, LEVELS, PROVIDER_OF, PROVIDERS, STAFF_ROLES, TITLES
 from gas_pult.telegram import TelegramError
 
 
@@ -41,12 +41,17 @@ class PeoplePart:
 
     # ---------- страна человека (country.py) ----------
     def countries(self, uid) -> set[str]:
-        """Страны, по которым проверяем поставщика для этого человека: признаки и страна сервера; не выбрана — пусто."""
+        """Страны, по которым проверяем поставщика для этого человека: признаки и страна сервера; не выбрана — пусто.
+        ``country_check = false`` (время тестов) — только страна сервера."""
+        if not self.cfg.country_check:
+            return country.codes(self.cfg.region)
         return country.check_set(self.people.country(uid), self.cfg.region)
 
     def check(self, profile: str, uid):
         """Поставщик не разрешён для какой-то из стран человека — отказ ровно этим текстом; закрыт политикой данных
         (агент или поставщик) — отказ с её причиной."""
+        if not self.people.provider_ok(uid, profile):     # «Поставщики» человека в «Людях» (владелец 18.12)
+            raise ValueError(CLOSED_PROVIDER)
         name, profile = profile if profile in harness.JOURNAL_ONLY else "", gate.vendor(profile)
         if not models.allowed(profile or "claude", self.countries(uid)):
             raise ValueError(country.DENY)
@@ -54,6 +59,11 @@ class PeoplePart:
             raise ValueError(f"Этот поставщик {why}")
         if name and uid not in self.cfg.owners and (no := gate.why(name, person=uid, state=self.pult.state())):
             raise ValueError(no)                         # один ответ новому чату, смене модели и «Продолжить»
+
+    def person_closed(self, uid) -> set[str]:
+        """Профили и агенты, которые человеку не открыты его «Поставщиками» (``people.PROVIDER_OF``)."""
+        have = self.people.providers(uid)
+        return set() if have is None else {what for what, key in PROVIDER_OF.items() if key not in have}
 
     def mark_by(self, wid: str, uid):
         """Чьё окно — для запасных (``fallback.Switcher``): по странам этого человека."""
@@ -188,7 +198,10 @@ class PeoplePart:
         me = tenants.panel_user()
         return [{**p, "country": country.public(p.get("country")),
                  "linux_user": tenants.linux_user(p.get("tenant"), me),
-                 **({"level": p["level"] if p.get("level") in LEVELS else "tester"} if p.get("tenant") else {})}
+                 **({"level": p["level"] if p.get("level") in LEVELS else "tester"} if p.get("tenant") else {}),
+                 # «Поставщики» человека: нет записи — открыты все; владельцу — всегда все
+                 "providers": p["providers"] if p["role"] != "owner" and isinstance(p.get("providers"), list)
+                 else list(PROVIDERS)}
                 for p in self.people.list()]
 
     def login_methods(self, host: str = "") -> dict:
@@ -285,6 +298,14 @@ class PeoplePart:
         if role == "admin" and (p.get("kind") == "guest" or p.get("tenant")):
             raise ValueError("админ — только человек с Telegram и без демо-пространства")
         self.people.add(uid, role, p.get("name", ""), p.get("username", ""))
+
+    def set_person_providers(self, uid: int, items, by: str | None = "owner") -> list[str]:
+        """«Поставщики» человека: OpenRouter, Claude, Gemini (владелец 18.12). Только владелец: модель и расход — у
+        него. Пустой список можно: человеку не открыт ни один из трёх (другие модели — как раньше)."""
+        if by != "owner":
+            raise ValueError("поставщиков человеку открывает только владелец")
+        self.admin_may(uid, by)
+        return self.people.set_providers(uid, items)
 
     def set_level(self, uid: int, level: str, by: str | None = "owner"):
         """Уровень человека в пространстве: тестировщик или амбассадор (меняет модель чата в своём пространстве).

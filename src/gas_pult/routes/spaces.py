@@ -88,7 +88,7 @@ def space_mcp_change(self, path: str, b: dict):
 def space_resume(self, b: dict):
     """POST /api/space/resume"""
     panel = self.panel
-    return panel.space_resume(self.space_of(b), str(b.get("folder", "")))
+    return panel.space_resume(self.space_of(b), str(b.get("folder", "")), uid=self.terms_uid())
 
 
 def space_delete(self, b: dict):
@@ -119,7 +119,7 @@ def space_models_get(self, q: dict):
     """GET /api/space/models — поставщики и модели пространства для чата ``w``: амбассадор — своего, владелец и
     админ — любого пространства (``SPACE_AMB``)"""
     slug, w = self.space_win(q)
-    return self.panel.space_models(slug, w)
+    return self.panel.space_models(slug, w, uid=self.terms_uid())
 
 
 def space_model_set(self, b: dict):
@@ -130,7 +130,7 @@ def space_model_set(self, b: dict):
         raise ValueError("админ перезапускает сессию без смены модели: модель и расход — у владельца")
     slug, w = self.space_win(b)
     return self.panel.space_model(slug, w, str(b.get("profile") or ""), str(b.get("model") or ""),
-                                  b.get("keep", True) is not False, b.get("force") is True)
+                                  b.get("keep", True) is not False, b.get("force") is True, uid=self.terms_uid())
 
 
 GET = {"/api/spaces": spaces_list, "/api/space/sessions": space_sessions, "/api/space/mcp": space_mcp_list,

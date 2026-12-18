@@ -89,7 +89,8 @@ def project_session(self, b: dict):
     (GAS-38) — окно в его tmux"""
     panel = self.panel
     if (sp := self.sp(b.get("id", "")))[0]:
-        return panel.space_project_session(str(b.get("id", "")), sp[1], str(b.get("effort") or ""))
+        return panel.space_project_session(str(b.get("id", "")), sp[1], str(b.get("effort") or ""),
+                                           uid=self.terms_uid())
     rec, profile = self.focused, str(b.get("profile", ""))
     allow = focus.Focus.allowed_agents(rec) if rec is not None else set()
     guest: bool | dict = rec is not None                           # по ссылке
@@ -109,7 +110,7 @@ def project_resume(self, b: dict):
     tmux"""
     panel = self.panel
     if (sp := self.sp(b.get("id", "")))[0]:         # проект пространства (GAS-38): окно — в его tmux
-        return panel.space_project_resume(str(b.get("id", "")), sp[1], str(b.get("sid", "")))
+        return panel.space_project_resume(str(b.get("id", "")), sp[1], str(b.get("sid", "")), uid=self.terms_uid())
     rec = self.focused                              # по ссылке: запись — только у тестового профиля владельца
     guest = {} if rec is None else {"guest": rec if rec.get("only") is not None else True}
     return panel.project_resume(str(b.get("id", "")), str(b.get("sid", "")), self.person(), self.terms_uid(), **guest)

@@ -728,12 +728,14 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
                     "models": [], "keys": [{"label": t, "key": k} for t, k in KEYS + PANEL_KEYS], "profiles": [],
                     "projects": [], "voices": [{"id": v, "label": catalog.label(v)} for v in voices],
                     "voice": self.voice(voices), "space": sp}
+        shut = self.person_closed(uid) if uid is not None else set()     # «Поставщики» человека (владелец 18.12)
         return {"host": self.cfg.host, "tz": server_tz(),
                 "commands": [t for t, _ in self.pult.command_list()],
-                "models": self.cfg.models,
+                "models": [] if "claude" in shut else self.cfg.models,
                 "keys": [{"label": t, "key": k} for t, k in KEYS + PANEL_KEYS],
-                "profiles": models.public(self.pult.state(), None if uid is None else self.countries(uid)),
-                "agents": harness.available(),           # другие агенты для нового окна (R13): Pi
+                "profiles": [p for p in models.public(self.pult.state(), None if uid is None else self.countries(uid))
+                             if p["id"] not in shut],
+                "agents": [a for a in harness.available() if a.get("id") not in shut],   # другие агенты (R13): Pi
                 "projects": [self.pult.short(p) for p in self.pult.projects()],
                 "voices": [{"id": v, "label": catalog.label(v)} for v in voices],
                 "voice": self.voice(voices)}

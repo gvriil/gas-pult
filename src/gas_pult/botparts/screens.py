@@ -498,6 +498,8 @@ class ScreensPart:
 
     # ---------- страна человека (country.py) ----------
     def countries(self, uid) -> set[str]:
+        if not self.cfg.country_check:                    # время тестов: страна — только регион сервера (config.toml)
+            return country.codes(self.cfg.region)
         return country.check_set(self.people.country(uid), self.cfg.region)
 
     def has_country(self, uid) -> bool:

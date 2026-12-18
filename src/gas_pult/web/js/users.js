@@ -6,7 +6,7 @@
 // Часть по требованию (#191): ядро зовёт open() на адресе /users (POP_KIND "users"); из «Команда и права» — usersGo():
 // на компьютере — новым окном, на телефоне и в Telegram — на весь экран здесь же.
 
-import { LEVEL, personRename, personSheet } from "./people.js";
+import { LEVEL, PROV, personRename, personSheet } from "./people.js";
 
 const ADMINS = ["owner", "admin"];
 const ROLES = [["", "Все"], ["member", "Участники"], ["viewer", "Наблюдатели"], ["admin", "Админы"], ["guest", "Гости"], ["never", "Не входили"]];
@@ -83,6 +83,9 @@ function cols() {
       td: (p) => esc(ROLE[p.role] || p.role) + (ended(p) ? `<small class="warn">доступ закончился</small>` : "") },
     { k: "tenant", l: "Пространство", v: (p) => p.tenant || "", z: (p) => !p.tenant,
       td: (p) => (p.tenant ? esc(p.tenant) + `<small${p.level === "ambassador" ? ' class="amb"' : ""}>${esc(LEVEL[p.level] || LEVEL.tester)}</small>` : "—") },
+    { k: "prov", l: "Поставщики", v: (p) => (p.providers || []).length, z: (p) => p.role === "owner",
+      td: (p) => { const have = p.providers || Object.keys(PROV);
+        return p.role === "owner" || have.length === Object.keys(PROV).length ? "все" : have.length ? esc(have.map((x) => PROV[x] || x).join(", ")) : `<span class="warn">ни одного</span>`; } },
     ...(wide() ? [{ k: "linux", l: "Пользователь Linux", v: (p) => p.linux_user?.name || "", z: (p) => !p.linux_user?.name,
       td: (p) => (p.linux_user?.name ? `<code>${esc(p.linux_user.name)}</code>` + (p.linux_user.via === "panel" ? "<small>ваши окна</small>" : "") : "—") }] : []),
     { k: "last", l: "Последний вход", v: (p) => p.last?.at || 0, z: (p) => p.role === "owner",

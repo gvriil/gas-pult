@@ -82,10 +82,20 @@ export function personRename(p, done) {
 
 // Уровень человека в пространстве (владелец 18.12): тестировщик — как было; амбассадор — ещё и меняет модель чата
 export const LEVEL = { tester: "тестировщик", ambassador: "амбассадор" };
+// «Поставщики» человека (владелец 18.12): что открыто в выборе модели; закрытое пульт не предложит и не запустит
+export const PROV = { openrouter: "OpenRouter", claude: "Claude", gemini: "Gemini" };
 
 export function personSheet(p) {
   const set = (role) => api("/api/people/role", { id: p.id, role }).then(() => toast("Роль: " + ROLE[role])).catch((e) => toast(e.message, 4000));
   const level = (lv) => api("/api/people/level", { id: p.id, level: lv }).then(() => toast("Уровень в пространстве: " + LEVEL[lv])).catch((e) => toast(e.message, 4000));
+  const have = p.providers || Object.keys(PROV);
+  const provs = (id) => {
+    const on = have.includes(id), list = on ? have.filter((x) => x !== id) : [...have, id];
+    api("/api/people/providers", { id: p.id, providers: list }).then((r) => {
+      toast(PROV[id] + (on ? " закрыт" : " открыт"));
+      const nxt = r.people?.find((x) => x.id === p.id); if (nxt) personSheet({ ...nxt, geoip: p.geoip, attribution: p.attribution });
+    }).catch((e) => toast(e.message, 4000));
+  };
   const until = (days) => api("/api/people/access", { id: p.id, days }).then(() => toast(days ? `Доступ продлён на ${days} дней` : "Доступ бессрочный")).catch((e) => toast(e.message, 4000));
   const owner = meta?.role === "owner";
   helpSheet("settings.person");
@@ -106,6 +116,8 @@ export function personSheet(p) {
     ...(p.tenant ? [{ label: "Ссылка для входа на другое устройство", icon: "phone", sub: "одноразовая, 24 часа: QR, ссылка и код", run: () => personDevice(p) }] : []),
     { label: "Участник", icon: "chat", on: p.role === "member", sub: "писать в сессии, отвечать, новые сессии — без «Выполнить» и ключей", run: () => set("member") },
     { label: "Наблюдатель", icon: "eye", on: p.role === "viewer", sub: "только смотреть", run: () => set("viewer") },
+    ...(owner ? [{ info: true, icon: "chip", label: "Поставщики", sub: "что человеку открыто в выборе модели — нажмите, чтобы открыть или закрыть" },
+      ...Object.entries(PROV).map(([id, title]) => ({ label: title, icon: "chip", on: have.includes(id), sub: have.includes(id) ? "открыт" : "закрыт", run: () => provs(id) }))] : []),
     ...(owner && p.tenant ? [
       { label: "Тестировщик", icon: "chat", on: (p.level || "tester") === "tester", sub: "уровень в пространстве " + p.tenant + ": чаты — с моделью, которую задали вы", run: () => level("tester") },
       { label: "Амбассадор", icon: "spark", on: p.level === "ambassador", sub: "уровень в пространстве " + p.tenant + ": ещё и меняет модель чата", run: () => level("ambassador") }] : []),
