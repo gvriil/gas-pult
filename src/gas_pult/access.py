@@ -154,6 +154,11 @@ SPACE_OK |= set(SPACE_MCP)
 DRAFTS = ("/api/drafts", "/api/drafts/yes", "/api/drafts/no", "/api/drafts/retry")   # retry — снова ждёт «Да»
 SPACE_OK |= set(DRAFTS)
 CONFIRM |= {"/api/drafts/yes"}
+# Амбассадор (владелец 18.12, ``people.LEVELS``): тестировщик, которому владелец в «Людях» открыл смену модели чата в
+# своём пространстве. Тестировщику — 403 code=space, как раньше; владельцу — любое пространство; админу — смотреть
+# список (смену модели отказывает маршрут: модель и расход — у владельца). Уровень назначает только владелец.
+SPACE_AMB = {"/api/space/models", "/api/space/model"}
+OWNER_ONLY |= {"/api/people/level"}
 # Что тратит деньги: тестировщику — только пока дневной бюджет пространства не исчерпан (клавиши, Esc — можно).
 BUDGET_PATHS = {"/api/send", "/api/new", "/api/command", "/api/select", "/api/space/resume", "/api/project/session",
                 "/api/project/resume"}

@@ -172,6 +172,7 @@ from gas_pult.access import (  # noqa: F401 — таблица прав пере
     SLINK,
     SLINK_HEADER,
     SLINK_NO,
+    SPACE_AMB,
     SPACE_OK,
     STT_JOB,
     STT_STREAM,
@@ -1566,7 +1567,8 @@ def handler(panel: Panel):
                 self.json({"error": "сначала примите условия использования пульта", "code": "terms"}, 403)
                 return False
             # выбор страны не спрашиваем (решение владельца 20.11, country.check_set) — без шага «страна»
-            if self.space() and path not in SPACE_OK:     # тестировщик — только своё пространство
+            if self.space() and path not in SPACE_OK and not (       # тестировщик — только своё пространство
+                    path in SPACE_AMB and panel.people.level(uid) == "ambassador"):   # амбассадор — и модель чата
                 self.json({"error": "в демо-пространстве этого нет", "code": "space"}, 403)
                 return False
             if method == "POST" and path in BUDGET_PATHS and (slug := self.space()):

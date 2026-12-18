@@ -10,10 +10,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import sys
 import threading
 import time
 from datetime import date, timedelta
+from typing import ClassVar
 
 from gas_pult import (
     country,
@@ -24,10 +26,12 @@ from gas_pult import (
     qr,
     repos,
     space_budget,
+    space_models,
     space_sessions,
     spaces,
     tenants,
     testers,
+    transcripts,
     usage,
     webauth,
 )
@@ -295,7 +299,8 @@ class SpacesPart:
             return None
         t = tenants.load(slug) if tenants.enabled() else None
         return {"slug": slug, "title": (t or {}).get("title") or slug, "ready": t is not None,
-                "persona": (t or {}).get("persona") or tenants.DEFAULT_PERSONA}
+                "persona": (t or {}).get("persona") or tenants.DEFAULT_PERSONA,
+                "level": self.people.level(uid) or "tester"}
 
     FIRST_PROJECT = "Мой проект"
 
@@ -377,6 +382,55 @@ class SpacesPart:
         if draft:
             self.space_draft_set(slug, folder, "")
         return {"id": spaces.wid_of(slug, raw), "draft": draft, "continued": bool(args)}
+
+    # ---------- модель чата пространства — амбассадору (владелец 18.12, space_models.py) ----------
+    def space_models(self, slug: str, w: dict) -> dict:
+        """Из чего выбрать модель чата ``w`` и что сейчас: поставщик и модель, с которыми запущено окно."""
+        return {"profiles": space_models.choices(slug, self.cfg.models),
+                "profile": w.get("profile") or w.get("mark") or "claude", "model": w.get("asked") or ""}
+
+    SWITCHING: ClassVar[set] = set()                    # окна пространств, которым сейчас меняют модель
+    SWITCH_LOCK: ClassVar[threading.Lock] = threading.Lock()
+
+    def space_model(self, slug: str, w: dict, profile: str, model: str, keep: bool = True,
+                    force: bool = False) -> dict:
+        """Сменить модель чата пространства: тот же разговор (``--resume`` его журнала; чат ещё пуст — та же метка;
+        метки нет — ``--continue`` папки) с выбранным поставщиком и моделью. Прежний Claude выходит штатно
+        (``leave``: фоновые задачи — только с ``force``), новое окно — в той же папке под тем же именем; набранное в
+        поле — обратно человеку. Два выбора сразу (второй телефон, двойное касание) — второй получает отказ, а не
+        второе окно того же чата."""
+        with self.SWITCH_LOCK:
+            if w["id"] in self.SWITCHING:
+                raise ValueError("этот чат уже переключают — подождите минуту и попробуйте ещё раз")
+            self.SWITCHING.add(w["id"])
+        try:
+            return self._space_model(slug, w, profile, model, keep, force)
+        finally:
+            with self.SWITCH_LOCK:
+                self.SWITCHING.discard(w["id"])
+
+    def _space_model(self, slug: str, w: dict, profile: str, model: str, keep: bool, force: bool) -> dict:
+        space_models.check(space_models.choices(slug, self.cfg.models), profile, model)
+        home = tenants.paths(slug)["claude"]
+        sid = transcripts.valid_sid(w.get("sid")) if keep else ""
+        said = bool(sid) and (transcripts.project_dir(w["path"], home) / f"{sid}.jsonl").exists()
+        # своя метка — свой разговор: есть журнал — продолжаем его; журнала нет (чат ещё пуст) — та же метка, а не
+        # «последний разговор папки» (там может быть чужой чат того же проекта); метки нет (старое окно) — папка
+        tail = (f"--resume {sid}" if said else f"--session-id {sid}" if sid else
+                "--continue" if keep and space_sessions.has_history(slug, w["path"]) else "")
+        args = " ".join(x for x in (repos.flags(self.pult.state(), w["path"]).strip(),
+                                    f"--model {shlex.quote(model)}" if model else "", tail) if x)
+        draft = "" if w.get("stopped") else self.pult.unsent_draft(w)
+        self.leave(w, force)
+        try:
+            raw = tenants.new_window(slug, w["name"], w["path"], args=args, profile=profile, sid=sid)
+        except (OSError, RuntimeError) as e:            # прежнее окно уже закрыто — сказать, где чат
+            raise ValueError(f"новое окно не открылось: {e}. Переписка цела — чат в «Закрытых», нажмите "
+                             "«Продолжить»" + (f". В поле было набрано: {draft}" if draft else "")) from e
+        self.space_claude_check(slug, raw)
+        return {"id": spaces.wid_of(slug, raw), "profile": profile, "model": model,
+                "continued": said or tail == "--continue",
+                **({"draft": draft} if draft else {})}
 
     def space_delete(self, slug: str, folder: str, confirm: str) -> dict:
         """«Удалить»: только закрытую сессию и только с именем во втором подтверждении — в корзину на KEEP_DAYS."""

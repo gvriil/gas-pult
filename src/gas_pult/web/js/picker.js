@@ -67,7 +67,35 @@ const AGY_EFF = [["low", "Низкое", "быстро"], ["medium", "Средн
   ["xhigh", "Очень высокое", "сложная архитектура"], ["max", "Максимум", "наибольшая глубина"]];
 
 // s — открытый чат; без s — черновик «Нового чата» (DRAFT); full — сразу модель и усилие («Точнее…», разработчик)
+// Чат пространства у амбассадора (владелец 18.12): поставщики и модели — те, что владелец дал пространству (список
+// с сервера, /api/space/models); выбор — перезапуск этого чата с тем же разговором (/api/space/model).
+const ambassador = (s) => !!(s?.space && meta?.space?.level === "ambassador");
+async function spaceOpen(s) {
+  let d;
+  try { d = await api("/api/space/models?w=" + encodeURIComponent(s.id)); } catch (e) { return toast("Не вышло: " + e.message, 4500); }
+  const many = d.profiles.length > 1;
+  helpSheet("sheet.model");
+  sheet("Модель · этот чат", d.profiles.length ? d.profiles.flatMap((p) => [
+    ...(many ? [{ info: true, icon: "chip", label: p.title }] : []),
+    ...p.models.map((m) => ({ label: m.alias ? m.name : (many ? "Авто · " + p.title : "Авто"), sub: m.sub, icon: "chip",
+      on: p.id === d.profile && m.alias === d.model, run: () => spaceApply(s, p, m) })),
+  ]) : [{ info: true, icon: "warn", label: "В пространстве пока нет моделей для выбора", sub: "поставщика подключает владелец пульта" }]);
+}
+async function spaceApply(s, p, m, force) {
+  const shown = m.alias ? m.name : "Авто · " + p.title;
+  toast("Перезапускаю этот чат с " + shown + "…", 6000);
+  try {
+    const d = await api("/api/space/model", { w: s.id, profile: p.id, model: m.alias, ...(force ? { force } : {}) });
+    if (SIM.on) { await sLoad(); sPick(d.id); } else { await refresh(); await openSession(d.id); }
+    toast(`«${shown}» — только для этого чата` + (d.continued ? "; разговор продолжается" : ""), 4500);
+    if (d.draft) setTimeout(() => {                   // набранное и не отправленное — обратно в поле
+      for (const id of ["sInput", "input"]) { const el = document.getElementById(id); if (el && !el.value) { el.value = d.draft; fitLines(el); } }
+    }, 400);
+  } catch (e) { forceAsk(e, () => spaceApply(s, p, m, true)); }
+}
+
 export function open(s, full) {
+  if (ambassador(s)) return spaceOpen(s);
   loadPickLogos();
   const profile = s ? s.profile || "claude" : DRAFT?.profile || projOf(DRAFT?.proj)?.profile || "claude";
   const ag = agentOf(s, profile);

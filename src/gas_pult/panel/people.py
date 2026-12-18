@@ -25,7 +25,7 @@ from gas_pult import (
     tenants,
     webauth,
 )
-from gas_pult.people import STAFF_ROLES, TITLES
+from gas_pult.people import LEVELS, STAFF_ROLES, TITLES
 from gas_pult.telegram import TelegramError
 
 
@@ -187,7 +187,9 @@ class PeoplePart:
         Ubuntu пульт запускает окна человека (``tenants.linux_user``)."""
         me = tenants.panel_user()
         return [{**p, "country": country.public(p.get("country")),
-                 "linux_user": tenants.linux_user(p.get("tenant"), me)} for p in self.people.list()]
+                 "linux_user": tenants.linux_user(p.get("tenant"), me),
+                 **({"level": p["level"] if p.get("level") in LEVELS else "tester"} if p.get("tenant") else {})}
+                for p in self.people.list()]
 
     def login_methods(self, host: str = "") -> dict:
         """Способы входа для экрана входа (без входа): только «включено ли», без настроек. Вход по ключу — только на
@@ -283,6 +285,14 @@ class PeoplePart:
         if role == "admin" and (p.get("kind") == "guest" or p.get("tenant")):
             raise ValueError("админ — только человек с Telegram и без демо-пространства")
         self.people.add(uid, role, p.get("name", ""), p.get("username", ""))
+
+    def set_level(self, uid: int, level: str, by: str | None = "owner"):
+        """Уровень человека в пространстве: тестировщик или амбассадор (меняет модель чата в своём пространстве).
+        Только владелец: модель и расход — у владельца (как в ``/api/restart`` для админа)."""
+        if by != "owner":
+            raise ValueError("уровень в пространстве назначает только владелец")
+        self.admin_may(uid, by)
+        self.people.set_level(uid, level)
 
     # «Пользователь Ubuntu» человека (владелец 18.12: «одному пользователю веб-панели — один пользователь Ubuntu с
     # одним пространством»). Пользователь Ubuntu — пользователь пространства (``tenants.user_of``) или, без
