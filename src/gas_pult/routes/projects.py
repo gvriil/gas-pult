@@ -13,10 +13,23 @@
 """
 
 import contextlib
+import os
 import re
 import time
 
 from gas_pult import ctxsnap, fallback, focus, projects
+
+
+def list_sig(self, role: str):
+    """Отпечаток состава для ``respcache``: окна tmux (в том числе пространств владельца) и файлы данных пульта.
+    Меняется состав — ответ считается заново сразу, не ждёт срока."""
+    panel = self.panel
+    with panel.tmux.all_spaces() if role in ("owner", "admin") else contextlib.nullcontext():
+        wins = tuple((w["id"], w.get("name", ""), w.get("path", ""), w.get("cmd", "")) for w in panel.tmux.windows())
+    files = []
+    with contextlib.suppress(OSError), os.scandir(panel.cfg.data) as it:
+        files = sorted((e.name, e.stat().st_mtime_ns) for e in it if e.name.endswith(".json") and e.is_file())
+    return wins, tuple(files)
 
 
 def projects_list(self, q: dict):
@@ -53,7 +66,7 @@ def projects_list(self, q: dict):
     if self.focused is not None:                # ссылка-фокус — свой разбор прав, общий кэш ей не нужен
         return build_list()
     # один расчёт на все вкладки и людей с тем же видом (respcache.py); «сейчас» — свежее, остальное — до 8 с назад
-    out = panel.resp.get(("projects", qs, archived, pool, pinner, role), build_list)
+    out = panel.resp.get(("projects", qs, archived, pool, pinner, role), build_list, list_sig(self, role))
     return {**out, "now": time.time()}
 
 

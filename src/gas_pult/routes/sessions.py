@@ -40,6 +40,7 @@ from gas_pult import (
 from gas_pult.access import NOTIFY_DONE
 from gas_pult.commands import in_space
 from gas_pult.panel.sessions import find_auth
+from gas_pult.routes.projects import list_sig
 from gas_pult.uploads import MAX_BODY, mark_bare, upload_log
 
 
@@ -69,7 +70,8 @@ def sessions_list(self, q: dict):
                              for x in fallback.recent(panel.pult.state())]}
     if self.focused is not None:
         return build_list()
-    out = panel.resp.get(("sessions", pool, pinner, role), build_list)       # общий кэш списка (respcache.py)
+    # общий кэш списка (respcache.py); состав изменился — считаем сразу
+    out = panel.resp.get(("sessions", pool, pinner, role), build_list, list_sig(self, role))
     return {**out, "now": time.time()}
 
 

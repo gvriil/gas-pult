@@ -81,3 +81,19 @@ def test_background_error_keeps_old_value():
     assert c.get("k", boom) == "ok"
     time.sleep(0.1)
     assert c.get("k", boom) == "ok"                                           # старый ответ жив
+
+
+def test_changed_signature_recalculates_at_once():
+    """Состав (окна, файлы данных) изменился — готовый ответ не годится, даже свежий."""
+    clk, calls = Clock(), []
+    c = respcache.Cache(fresh=1, stale=8, clock=clk)
+
+    def comp():
+        calls.append(1)
+        return {"n": len(calls)}
+    assert c.get("k", comp, sig=("@1",)) == {"n": 1}
+    assert c.get("k", comp, sig=("@1",)) == {"n": 1} and len(calls) == 1      # тот же состав — из кэша
+    assert c.get("k", comp, sig=("@1", "@7")) == {"n": 2}                     # новое окно — сразу заново
+    assert c.get("k", comp, sig=("@1", "@7")) == {"n": 2} and len(calls) == 2
+    clk.t = 0.5
+    assert c.get("k", comp, sig=("@1",)) == {"n": 3}                          # окно закрыли — сразу заново
