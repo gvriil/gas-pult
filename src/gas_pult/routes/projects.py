@@ -30,24 +30,31 @@ def projects_list(self, q: dict):
                 "now": time.time(), "host": sp.get("title", ""), "build": build, "limits": None,
                 "tasks": None, "new_root": "projects", "cost": panel.cost_summary(self.pool()), "fallback": [],
                 "space": sp}
-    pool = self.pool()
-    moving = [w["id"] for w in panel.pult.moving()]
-    with panel.tmux.all_spaces() if self.who()[1] in ("owner", "admin") else contextlib.nullcontext():
-        ss = panel.sessions(pool, self.pinner())
-    # всё, что отдаёт /api/sessions, — чтобы главной «Проекты» хватало одного запроса раз в 3 с
-    return {"projects": panel.projects_list(ss, q.get("q", ""), q.get("archived") == "1", self.pinner()),
-            "order": projects.order_of(panel.project_data(), self.pinner()),   # свой порядок (20.11)
-            "sessions": ss, "moving": moving, "now": time.time(), "host": panel.cfg.host, "build": build,
-            "limits": ctxsnap.limits() if self.who()[1] == "owner" else None,
-            "tasks": panel.tasks.open_count() if self.who()[1] == "owner" else None,   # #203
-            "new_root": projects.tilde(str(panel.pult.module_root()), panel.pult.home),   # «Новый проект»
-            # проекты пространств — владельцу и админу, в группе «Пространства» (GAS-38, добавлено)
-            "space_projects": panel.owner_space_projects(ss) if self.who()[1] in ("owner", "admin")
-            else [],
-            "orphans": panel.orphan_projects(ss, self.pinner()) if self.who()[1] == "owner" else [],
-            "cost": panel.cost_summary(pool),
-            "fallback": [{k: x.get(k) for k in ("ts", "w", "text")}
-                         for x in fallback.recent(panel.pult.state())]}
+    pool, pinner, role = self.pool(), self.pinner(), self.who()[1]
+    qs, archived = q.get("q", ""), q.get("archived") == "1"
+
+    def build_list() -> dict:
+        moving = [w["id"] for w in panel.pult.moving()]
+        with panel.tmux.all_spaces() if role in ("owner", "admin") else contextlib.nullcontext():
+            ss = panel.sessions(pool, pinner)
+        # всё, что отдаёт /api/sessions, — чтобы главной «Проекты» хватало одного запроса раз в 3 с
+        return {"projects": panel.projects_list(ss, qs, archived, pinner),
+                "order": projects.order_of(panel.project_data(), pinner),   # свой порядок (20.11)
+                "sessions": ss, "moving": moving, "now": time.time(), "host": panel.cfg.host, "build": build,
+                "limits": ctxsnap.limits() if role == "owner" else None,
+                "tasks": panel.tasks.open_count() if role == "owner" else None,   # #203
+                "new_root": projects.tilde(str(panel.pult.module_root()), panel.pult.home),   # «Новый проект»
+                # проекты пространств — владельцу и админу, в группе «Пространства» (GAS-38, добавлено)
+                "space_projects": panel.owner_space_projects(ss) if role in ("owner", "admin") else [],
+                "orphans": panel.orphan_projects(ss, pinner) if role == "owner" else [],
+                "cost": panel.cost_summary(pool),
+                "fallback": [{k: x.get(k) for k in ("ts", "w", "text")}
+                             for x in fallback.recent(panel.pult.state())]}
+    if self.focused is not None:                # ссылка-фокус — свой разбор прав, общий кэш ей не нужен
+        return build_list()
+    # один расчёт на все вкладки и людей с тем же видом (respcache.py); «сейчас» — свежее, остальное — до 8 с назад
+    out = panel.resp.get(("projects", qs, archived, pool, pinner, role), build_list)
+    return {**out, "now": time.time()}
 
 
 def project(self, q: dict):

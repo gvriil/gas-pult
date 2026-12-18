@@ -102,6 +102,7 @@ from gas_pult import (
     qr,
     recparts,
     repos,  # noqa: F401 — webapp.* жив (panel/spaces.py)
+    respcache,
     router,
     routes,
     scenarios,  # noqa: F401 — webapp.* жив (routes/sessions.py)
@@ -1830,6 +1831,13 @@ def handler(panel: Panel):
             self.reply(200, done.encode(), "text/html; charset=utf-8")
 
         def do_POST(self):
+            try:
+                return self.post_inner()
+            finally:
+                panel.resp.clear()                       # действие человека — следующий список считается заново
+                                                         # (respcache.py)
+
+        def post_inner(self):
             path = urllib.parse.urlparse(self.path).path
             if path.startswith(V1_PREFIX):               # 1С и CRM: токен, белый список access.V1_* (apitokens.py)
                 return self.v1_call("POST")
@@ -2788,6 +2796,8 @@ def handler(panel: Panel):
                 return self.reply(200, out[1], out[0], headers=out[2] if len(out) > 2 else None)
             return self.json(out)
 
+    if not hasattr(panel, "resp"):
+        panel.resp = respcache.Cache()          # общий кэш списков «Проекты» и «Сессии» (respcache.py)
     H.panel = panel                             # для таблиц маршрутов (routes/): их функции получают обработчик
     H.build = build                             # версия страницы — для таблиц маршрутов («/api/projects»)
     H.whatsnew = whatsnew                       # «Что нового» — для таблиц маршрутов («/api/meta»)
