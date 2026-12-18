@@ -19,6 +19,13 @@ export async function peopleSheet() {
 // Подробности о человеке (было в строке списка): ID, @имя, пространство, устройство, условия, страна и IP — в карточке
 const personDetails = (p) => ROLE[p.role] + (p.kind === "guest" ? " · без Telegram" : "") + (p.tenant ? " · пространство " + p.tenant : "") + (p.last?.at ? " · вошёл " + new Date(p.last.at * 1000).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + ", " + p.last.device : "") + (p.username ? " · @" + p.username : "") + (p.terms && p.terms.version === meta?.terms?.version ? " · условия приняты " + new Date(p.terms.at * 1000).toLocaleDateString("ru-RU") : " · условия не приняты") + countryLine(p.country, p.geoip);
 
+// От какого пользователя Ubuntu пульт запускает окна tmux человека (владелец 18.12: сначала — на чтение)
+const linuxRow = (p) => {
+  const u = p.linux_user || {};
+  return { info: true, icon: "term", label: "Пользователь Ubuntu: " + (u.name || "не определён"),
+    sub: u.via === "space" ? "окна и Claude человека запускаются от него · пространство " + u.space : "как у вас: человек работает в ваших окнах" };
+};
+
 export function personSheet(p) {
   const set = (role) => api("/api/people/role", { id: p.id, role }).then(() => toast("Роль: " + ROLE[role])).catch((e) => toast(e.message, 4000));
   const until = (days) => api("/api/people/access", { id: p.id, days }).then(() => toast(days ? `Доступ продлён на ${days} дней` : "Доступ бессрочный")).catch((e) => toast(e.message, 4000));
@@ -28,6 +35,7 @@ export function personSheet(p) {
   const exp = p.access_until ? new Date(p.access_until * 1000).toLocaleDateString("ru-RU") : "";
   sheet(p.name || "ID " + p.id, [
     ...(owner || dev() ? [{ info: true, icon: "place", label: "ID " + p.id, sub: personDetails(p).replace(/^[^·]*· /, "") }] : []),
+    ...(owner || dev() ? [linuxRow(p)] : []),
     ...(p.geoip && (owner || dev()) ? [{ info: true, icon: "globe", label: "Страна по IP", sub: (p.attribution || "IP Geolocation by DB-IP") + " · db-ip.com, CC BY 4.0" }] : []),
     { info: true, icon: "wait", label: exp ? (p.access_until * 1000 < Date.now() ? "Доступ закончился " : "Доступ до ") + exp : "Доступ бессрочный" },
     ...(exp ? [{ label: "Продлить на 30 дней от сегодня", icon: "plus", run: () => until(30) }, { label: "Сделать бессрочным", icon: "check", run: () => until(0) }]

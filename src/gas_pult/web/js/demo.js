@@ -520,8 +520,8 @@ function demoApi(path, body) {
     "/api/cost/decide": { result: demoApi.pz === "stopped" ? "⏹ «gas-pult» остаётся на паузе по расходу." : "▶️ «gas-pult»: пауза снята, лимит увеличен. Claude продолжает.", limits: demoApi.lim },
     "/api/people": { geoip: true, attribution: "IP Geolocation by DB-IP", attribution_url: "https://db-ip.com", people: [
       { id: 1, role: "owner", name: "", username: "", terms: { version: "2026-11-02", at: 1793491200 }, country: { chosen: "NL", phone: true, phone_cc: "NL", ip_cc: "NL", mismatch: false } },
-      { id: 2, role: "member", name: "Иван", username: "ivan", terms: { version: "2026-11-02", at: 1793491200 }, country: { chosen: "NL", phone: true, phone_cc: "RU", ip_cc: "RU", mismatch: true } },
-      { id: 3, role: "viewer", name: "Анна", username: "", country: { chosen: "" } }] },
+      { id: 2, role: "member", name: "Иван", username: "ivan", terms: { version: "2026-11-02", at: 1793491200 }, country: { chosen: "NL", phone: true, phone_cc: "RU", ip_cc: "RU", mismatch: true }, linux_user: { name: "demo", via: "panel" } },
+      { id: 3, role: "viewer", name: "Анна", username: "", country: { chosen: "" }, tenant: "cafe", linux_user: { name: "pult_t_cafe", via: "space", space: "cafe" } }] },
     "/api/country": { chosen: demoApi.cc || (params.has("country") ? "" : "NL"), phone: !params.has("country"), phone_cc: params.has("country") ? "" : "NL", ip_cc: "NL", ip_at: 1793491200, mismatch: false, effective: ["NL"],
       need: params.has("country") && !demoApi.cc, server: "NL", check: ["NL"], geoip: true, geoip_at: 1793491200, attribution: "IP Geolocation by DB-IP", attribution_url: "https://db-ip.com", bot: "pult_demo_bot",
       options: [["NL", "Нидерланды"], ["DE", "Германия"], ["GB", "Великобритания"], ["FR", "Франция"], ["ES", "Испания"], ["PT", "Португалия"], ["PL", "Польша"], ["CY", "Кипр"], ["RS", "Сербия"],

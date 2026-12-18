@@ -171,8 +171,11 @@ class PeoplePart:
         return {**self.team.policy(), "people": people, "catalog": personas.catalog()}
 
     def people_list(self) -> list[dict]:
-        """Люди для панели: страна — кодами и временем, без хеша номера."""
-        return [{**p, "country": country.public(p.get("country"))} for p in self.people.list()]
+        """Люди для панели: страна — кодами и временем, без хеша номера; ``linux_user`` — от какого пользователя
+        Ubuntu пульт запускает окна человека (``tenants.linux_user``)."""
+        me = tenants.panel_user()
+        return [{**p, "country": country.public(p.get("country")),
+                 "linux_user": tenants.linux_user(p.get("tenant"), me)} for p in self.people.list()]
 
     def login_methods(self, host: str = "") -> dict:
         """Способы входа для экрана входа (без входа): только «включено ли», без настроек. Вход по ключу — только на
