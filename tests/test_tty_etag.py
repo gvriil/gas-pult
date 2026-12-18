@@ -4,8 +4,8 @@ import json
 import urllib.error
 import urllib.request
 
-from test_focus import server as server  # noqa: F401 — фикстура стенда
 from test_focus import owner
+from test_focus import server as server
 
 
 def get(s, headers=None):
@@ -17,7 +17,7 @@ def get(s, headers=None):
         return e.code, b"", e.headers.get("ETag", "")
 
 
-def test_same_output_gives_304_and_change_gives_new_version(server, monkeypatch):  # noqa: F811
+def test_same_output_gives_304_and_change_gives_new_version(server, monkeypatch):
     from gas_pult import termwin
     lines = ["строка 1"]
     monkeypatch.setattr(termwin, "history", lambda *a, **k: {"lines": list(lines), "start": 0, "total": len(lines)})
