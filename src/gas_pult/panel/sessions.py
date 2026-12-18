@@ -1025,7 +1025,14 @@ class SessionsPart:
             t = tenants.load(w["space"])
             if not t:
                 raise ValueError("пространства уже нет")
-            profile, cmd = w["mark"] or "claude", tenants.command(t) + repos.flags(self.pult.state(), w["path"])
+            profile, notice = w["mark"] or "claude", ""
+            have, kw = tenants.have_profiles(w["space"]), {}
+            if have is not None:                         # файла профиля нет — запасной профиль или понятная ошибка
+                want = profile if profile in models.BY_ID or (profile == "claude" and t.get("claude_login")) else ""
+                profile, notice = tenants.usable_profile(t, want, have)
+                kw = {"profile": profile}
+            cmd = (tenants.with_notice(tenants.command(t, **kw), notice)
+                   + repos.flags(self.pult.state(), w["path"]))
             sid, again = transcripts.valid_sid(w.get("sid")), cmd + " --continue"
             if sid and any(x["id"] != wid and x.get("path") == w["path"] for x in self.tmux.windows()):
                 # в папке есть другой чат — «последний разговор папки» мог быть его; своего ещё нет — начинаем его же
