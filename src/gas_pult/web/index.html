@@ -3352,7 +3352,7 @@ function spaceChips(s) {
 }
 function spacesGroup(list) {                          // группа под своими сессиями — только владельцу
   if (!isBoss() || (!list.length && !spacesInfo?.tenants?.length)) return "";
-  return `<div class="sec-h space-h">${ic("flask")}<span>Пространства</span>${spacesInfo?.tenants?.length ? '<button class="chip" data-space-invite>' + ic("mail") + "Пригласить</button>" + '<button class="chip" data-space-task>' + ic("plus") + "Поставить задачу</button>" + '<button class="chip" data-space-closed>' + ic("folder") + "Закрытые</button>" + (meta?.role === "owner" ? '<button class="chip" data-space-link>' + ic("qr") + "Ссылка</button>" + '<button class="chip" data-space-gemini>' + ic("spark") + "Вход Gemini</button>" : "") : ""}</div>`
+  return `<div class="sec-h space-h">${ic("flask")}<span>Пространства</span>${spacesInfo?.tenants?.length ? '<button class="chip" data-space-invite>' + ic("mail") + "Пригласить</button>" + '<button class="chip" data-space-task>' + ic("plus") + "Поставить задачу</button>" + '<button class="chip" data-space-closed>' + ic("folder") + "Закрытые</button>" + (meta?.role === "owner" ? '<button class="chip" data-space-link>' + ic("qr") + "Ссылка</button>" + '<button class="chip" data-space-gemini>Вход Gemini</button>' : "") : ""}</div>`
     + (spacesInfo?.tenants || []).filter((x) => x.budget).map((x) => `<div class="note space-bud${x.budget.pct >= 0.8 ? " warn" : ""}"><b>${esc(x.title || x.slug)}</b> — ${esc(x.budget.text)} <button class="chip" data-space-add="${esc(x.slug)}">${ic("plus")}${esc(T("bud.add"))}</button> <button class="chip" data-space-mcp="${esc(x.slug)}">${ic("puzzle")}Подключения</button></div>`).join("")
     + (projData?.space_projects || []).map(projCard).join("") + (list.length ? list.map(card).join("") : '<div class="empty">В пространствах сессий пока нет.</div>');
 }
@@ -3586,10 +3586,6 @@ async function ssClosed(slug) {                          // «Закрытые �
     });
   });
 }
-async function spaceGemini(slug) {                       // шаг 2: окно «Вход Gemini» — ссылка на экране, код — в поле
-  try { const d = await api("/api/space/agy/login", { space: slug }); await refresh(); openSession(d.id, "screen");
-    toast("Откройте ссылку из окна, войдите в Google и вставьте код в поле", 9000); } catch (e) { toast(e.message, 5000); }
-}
 function ssPickSpace(fn) {                               // владелец: из какого пространства
   const list = spacesInfo?.tenants || [];
   if (list.length === 1) return fn(list[0].slug);
@@ -3794,7 +3790,7 @@ async function refresh() {
 // Шапка и строка «куда пишете» — чтобы никогда не отправить в чужую сессию.
 function paintTools(s) {                              // строка поля: режим (модель) и интеграции чата (Gemini №2)
   // человеку — режим (Авто / Быстро / Обычно / Глубоко), разработчику и другим агентам/поставщикам — агент и модель
-  const amb = !!(s?.space && meta?.space?.level === "ambassador");   // амбассадор пространства выбирает модель — её и видно
+  const amb = !!(s?.space && meta?.space?.level === "ambassador");
   const k = s?.effort === "low" ? 0 : /^(high|xhigh|max)$/.test(s?.effort || "") ? 2 : 1, mode = !dev() && (s?.harness || "claude") === "claude" && !amb;
   const isClaude = (s?.harness || "claude") === "claude" && (s?.profile || "claude") === "claude";
   const autoEff = !s?.effort || s.effort === "auto";
@@ -3837,7 +3833,7 @@ function sessionsClick(e) {
   if (e.target.closest("[data-space-invite]")) return spaceInvite();
   if (e.target.closest("[data-space-closed]")) return ssPickSpace(ssClosed);
   if (e.target.closest("[data-space-link]")) return spaceLink();
-  if (e.target.closest("[data-space-gemini]")) return ssPickSpace(spaceGemini);
+  if (e.target.closest("[data-space-gemini]")) return ssPickSpace((x) => part("spacegemini").then((m) => m.open(x)));
   if (e.target.closest("[data-space-mcp]")) return part("spacemcp").then((m) => m.open(e.target.closest("[data-space-mcp]").dataset.spaceMcp));   // GAS-38 (в): только названия
   if (e.target.closest("[data-space-add]")) return budgetAdd(e.target.closest("[data-space-add]").dataset.spaceAdd);
   if (e.target.closest("[data-scn-home]")) return scenariosView();
