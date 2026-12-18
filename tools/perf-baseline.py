@@ -196,7 +196,7 @@ TIMERS = """
 def browser(a) -> dict:
     from playwright.sync_api import sync_playwright
 
-    out: dict = {"what": "браузер", "url": a.url, "viewport": a.viewport, "idle_s": a.idle}
+    out: dict = {"what": "браузер", "url": a.url, "viewport": a.viewport, "idle_s": a.idle, "cpu_slowdown": a.cpu}
     w, h = (int(x) for x in a.viewport.split("x"))
     with sync_playwright() as p:
         br = p.chromium.launch(args=["--enable-precise-memory-info", "--disable-dev-shm-usage"])
@@ -208,6 +208,8 @@ def browser(a) -> dict:
         reqs: list[tuple[float, str, int, str]] = []
         for label in ("cold", "warm"):
             pg = ctx.new_page()
+            if a.cpu > 1:                                   # слабый телефон: процессор в N раз медленнее
+                ctx.new_cdp_session(pg).send("Emulation.setCPUThrottlingRate", {"rate": a.cpu})
             pg.add_init_script(INIT)
             pg.add_init_script(TIMERS)
             t0 = time.time()
@@ -366,6 +368,7 @@ def main() -> int:
     b.add_argument("--idle", type=int, default=60)
     b.add_argument("--settle", type=int, default=6)
     b.add_argument("--soak", type=int, default=0, help="минут наблюдения за ростом памяти")
+    b.add_argument("--cpu", type=float, default=1, help="замедление процессора в N раз (телефон ≈ 4)")
     sl = sub.add_parser("slow")
     sl.add_argument("url")
     sl.add_argument("--cookie", default="")
