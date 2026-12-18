@@ -65,6 +65,14 @@ def is_note(text: str) -> bool:
     return str(text or "").lstrip().startswith(f"<{NOTE}>")
 
 
+def is_filler(e: dict) -> bool:
+    """«No response requested.» — это пишет сам Claude Code, когда поднимает чат с оборванным ответом (``--resume``), а
+    не модель. Ответа здесь нет: в ленте его не показываем и ход законченным не считаем."""
+    msg = e.get("message") or {}
+    return (e.get("type") == "assistant" and msg.get("model") == "<synthetic>"
+            and text_of(msg.get("content")).strip() == "No response requested.")
+
+
 def is_real_prompt(entry: dict) -> bool:
     """Настоящий запрос пользователя, а не tool_result, ! команда, служебная вставка или сводка после /compact."""
     c = entry.get("message", {}).get("content")
@@ -369,7 +377,7 @@ class Turns:
         self.buf: list[str] = []
 
     def feed(self, e: dict) -> str | None:
-        if e.get("isSidechain"):            # субагенты — не ответ пользователю
+        if e.get("isSidechain") or is_filler(e):            # субагенты — не ответ пользователю
             return None
         if e.get("type") == "user" and (is_real_prompt(e) or is_note(text_of((e.get("message") or {}).get("content")))):
             self.buf = []                   # записка пульта после сбоя — тоже новый ход: ошибку с ответом не шлём
@@ -525,7 +533,8 @@ class _Feed:
         elif kind == "user" and not e.get("isMeta") and (e.get("isCompactSummary") or is_service(
                 text_of((e.get("message") or {}).get("content")).strip())):
             self.cut = True                          # ответ на уведомление агента — не продолжение прежнего ответа
-        elif e.get("type") == "assistant" and (t := text_of((e.get("message") or {}).get("content")).strip()):
+        elif e.get("type") == "assistant" and not is_filler(e) and (
+                t := text_of((e.get("message") or {}).get("content")).strip()):
             err = bool(e.get("isApiErrorMessage"))     # ошибка Claude Code — отдельной репликой с пометкой
             if self.items and self.items[-1]["role"] == "assistant" and not self.cut and not err:
                 self.items[-1]["text"] += "\n\n" + t
@@ -634,7 +643,7 @@ def preview(path: str, tail: int = 262144, home: Path | None = None, sid: str = 
             e = json.loads(line)
         except ValueError:
             continue
-        if e.get("isSidechain"):
+        if e.get("isSidechain") or is_filler(e):
             continue
         content, found = (e.get("message") or {}).get("content"), ""
         if e.get("type") == "assistant":
@@ -716,7 +725,7 @@ def last_answer(path: str, home: Path | None = None, sid: str = "") -> str:
                 pass
     parts = []
     for e in reversed(entries):
-        if e.get("isSidechain"):
+        if e.get("isSidechain") or is_filler(e):
             continue
         if e.get("type") == "assistant":
             if t := text_of(e.get("message", {}).get("content")).strip():

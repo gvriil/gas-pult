@@ -65,6 +65,13 @@ def runs(w: dict) -> str:
     return name if name in harness.JOURNAL_ONLY else w.get("profile") or w.get("mark") or "claude"
 
 
+def shut(w: dict, links, cfg) -> bool:
+    """Окно тестового профиля, модель которого ему уже закрыли. Сам пульт такой чат не поднимает и ответа в нём не
+    просит: откроют или человек сменит модель — продолжится (приёмка 17.12)."""
+    rec = lab.of(cfg).of_window(links, w) if (w or {}).get("focus") else None
+    return bool(rec and why(runs(w), rec=rec))
+
+
 def hidden(agent: str, rec: dict) -> bool:
     """Окно этого агента по ссылке не показываем: оно под аккаунтом Google владельца, а ссылке его не открывали. Чаты
     тестового профиля видны всегда — закрыли модель, переписка остаётся."""

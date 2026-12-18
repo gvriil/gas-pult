@@ -1,12 +1,14 @@
 """Сменили модель посреди ответа: новая заканчивает его сама — и после Codex с Antigravity (приёмка 17.12: Claude после
 Codex получал всю историю и молчал, пока человек не написал)."""
 
+from pathlib import Path
+
 import pytest
 from test_chatstats import put as put_rows
 from test_gate import house as _house  # noqa: F401 — фикстура
 from test_project_chats import call, server  # noqa: F401 — фикстура
 
-from gas_pult import session_ops
+from gas_pult import handoff
 from gas_pult.conversation import Ref
 
 SID = "019b2d1c-0000-7000-8000-000000000009"
@@ -34,7 +36,7 @@ def test_next_model_finishes_the_reply(chat, to, src, words):
     code, d = switch(to)
     assert code == 200 and d["continued"] is True, d
     assert len(said) == 1 and said[0][0] == src and words in said[0][1]
-    assert "не повтор" in said[0][1] and "подтверди готовность" not in said[0][1]        # сделанное сначала проверит
+    assert "не повтор" in said[0][1] and "готов продолжать" not in said[0][1]            # сделанное сначала проверит
 
 
 def test_nothing_to_finish(chat):
@@ -44,5 +46,8 @@ def test_nothing_to_finish(chat):
     assert code == 200 and "continued" not in d and said == []                      # ответ был — Claude ждёт человека
 
 
-def test_the_same_phrase_in_the_bot():
-    assert session_ops.CONTINUE_TURN.startswith("Пульт перезапустил окно")
+def test_new_model_does_not_mention_the_file():
+    """Ответ новой модели человек видит: путь к файлу контекста и смену модели она в нём не упоминает."""
+    for answer in (False, True):
+        ask = handoff.prompt(Path("/srv/data/contexts/agent-1.md"), "Codex", answer=answer)
+        assert ask.startswith(handoff.MARK) and "/srv/data/contexts/agent-1.md" in ask and handoff.QUIET in ask

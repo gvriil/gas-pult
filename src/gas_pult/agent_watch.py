@@ -36,7 +36,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from gas_pult import codex_journal, guest_agents, harness, humanize, teammsg
+from gas_pult import codex_journal, gate, guest_agents, harness, humanize, teammsg, transcripts
 from gas_pult import store as jstore
 from gas_pult.humanize import BUSY
 
@@ -50,9 +50,11 @@ NET_OK = 30.0                   # с подряд без «Reconnecting» — с
                                 # на 2–3 с пишет «Working» (записано 08.12), и пульт слал ложное «вернулась»
 SETTLE = 8.0                    # с после перезапуска, прежде чем просить продолжить
 NUDGE_TRIES = 5                 # попыток отправить просьбу продолжить (окно занято вопросом и т. п.)
-NUDGE = ("Пульт (автоматически): процесс Codex аварийно завершился посреди хода и перезапущен с тем же разговором. "
-         "Проверь, что из последней задачи уже сделано, и продолжи с места обрыва — без повтора сделанного. Если "
-         "задача уже выполнена — коротко ответь «готово» и ничего не делай.")
+NUDGE = transcripts.note(       # записка агенту: в ленте её нет, человек этого не писал
+    "Процесс Codex аварийно завершился посреди хода, пульт запустил его заново, разговор тот же. Проверь, что из "
+    "последней задачи уже сделано, и продолжи с места обрыва — без повтора сделанного. Последнее действие ушло наружу, "
+    "а проверить его нельзя — не повторяй, спроси человека. Если задача уже выполнена — коротко ответь «готово» и "
+    "ничего не делай.")
 REASON = {
     "killed": "процесс Codex завершился аварийно (убит системой или упал)",
     "boot": "Codex не запустился: нет связи с сервером OpenAI",
@@ -218,7 +220,7 @@ def tick(p, now: float | None = None) -> list[tuple]:
     boot, seen, done = boot_id(), set(), []
     for w in p.tmux.windows():
         h = watched(w)
-        if not h:
+        if not h or (w.get("stopped") and gate.shut(w, getattr(p, "focus", None), p.cfg)):
             continue
         seen.add(w["id"])
         e = st.get(w["id"])
@@ -271,7 +273,7 @@ def title(p, w: dict, e: dict, hz) -> str:
         first = next((x["text"] for x in codex_journal.parse(f)[0] if x["role"] == "user"), "") if f else ""
     except (OSError, ValueError):
         first = ""
-    first = " ".join(first.split())
+    first = " ".join(transcripts.shown(first).split())
     return (first[:40] + "…" if len(first) > 40 else first) or w.get("name") or w["id"]
 
 
