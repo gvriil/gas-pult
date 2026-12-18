@@ -63,8 +63,16 @@ def _key_dir() -> Path:
     return Path(os.environ.get("GAS_MAIL_KEY_DIR") or _core.SECRETS_DIR).expanduser()
 
 
+def _no_google() -> bool:
+    """Окно на модели, которой нельзя данные Google: ящики Gmail не показываем и не открываем."""
+    return os.environ.get("GAS_MAIL_SKIP_GOOGLE") == "1" or bool(_core.window_learns())
+
+
 def boxes() -> list[str]:
-    return sorted(p.name[5:-5] for p in _key_dir().glob("mail-*.json") if _BOX.match(p.name[5:-5]))
+    found = [p for p in _key_dir().glob("mail-*.json") if _BOX.match(p.name[5:-5])]
+    if _no_google():
+        found = [p for p in found if not _core.gmail_box(_core.load_json(p))]
+    return sorted(p.name[5:-5] for p in found)
 
 
 def _box(name: str | None) -> tuple[str, dict]:

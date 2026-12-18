@@ -323,3 +323,58 @@ def main(server: dict, svc: str, argv: list[str] | None = None) -> int:
         return 2
     serve(server)
     return 0
+
+
+# ---------- данные Google в папках ключей ----------
+
+def load_json(f) -> dict:
+    try:
+        d = json.loads(Path(f).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def gmail_box(box: dict) -> bool:
+    """Ящик Google: сервер Gmail (в том числе свой домен в Google Workspace) или адрес @gmail.com."""
+    host, user = str(box.get("host") or "").lower(), str(box.get("user") or "").lower()
+    return host.endswith(("gmail.com", "googlemail.com")) or user.endswith(("@gmail.com", "@googlemail.com"))
+
+
+def google_calendar(cal: dict) -> bool:
+    host = (urllib.parse.urlsplit(str(cal.get("url") or "")).hostname or "").lower()
+    return cal.get("google") is True or host == "google.com" or host.endswith((".google.com", ".googleapis.com"))
+
+
+def _account_zdr(env) -> bool:
+    """Свежая строка «ZDR аккаунта OpenRouter: ✓» в ``<данные пульта>/openrouter-zdr.md`` (как base_mcp.account_zdr)."""
+    f = Path(env.get("GAS_PULT_DATA_DIR") or Path.home() / ".local/share/gas-pult") / "openrouter-zdr.md"
+    try:
+        if time.time() - f.stat().st_mtime > 8 * 86400:
+            return False
+        lines = [x for x in f.read_text(encoding="utf-8").splitlines() if "ZDR аккаунта OpenRouter" in x]
+    except (OSError, ValueError):
+        return False
+    return bool(lines) and lines[-1].split("OpenRouter", 1)[1].lstrip(":* ").startswith("✓")
+
+
+def window_learns(env=None) -> str | None:
+    """Почему модели этого окна нельзя данные Google; None — можно. То же правило, что base_mcp.learns_on_data:
+    коннектору ядро пульта импортировать нельзя (tests/test_module_boundaries.py), совпадение держит тест."""
+    env = os.environ if env is None else env
+    keys = ("GAS_PULT_MODEL", "OPENROUTER_MODEL", "ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL",
+            "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_SMALL_FAST_MODEL",
+            "CLAUDE_CODE_SUBAGENT_MODEL")
+    models = [m for k in keys if (m := str(env.get(k) or "").strip().lower())]
+    base = str(env.get("ANTHROPIC_BASE_URL") or env.get("OPENAI_BASE_URL") or "").lower()
+    openrouter = "openrouter" in base or bool(env.get("OPENROUTER_MODEL"))
+    ok = "1" in (env.get("GAS_GOOGLE_OK"), env.get("GAS_CAL_GOOGLE_OK")) or (openrouter and _account_zdr(env))
+    if bad := next((m for m in models if ":free" in m), None):
+        return f"бесплатная модель «{bad}» может учиться на данных"
+    if "nvidia" in base:
+        return "NVIDIA trial может учиться на данных"
+    if "deepseek" in base or (not openrouter and any("deepseek" in m for m in models)):
+        return "DeepSeek напрямую может учиться на данных"
+    if openrouter and not ok:
+        return "OpenRouter — только с data_collection=deny и zdr (пульт не подтвердил: GAS_GOOGLE_OK)"
+    return None

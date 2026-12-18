@@ -69,7 +69,10 @@ def _key_dir() -> Path:
 
 
 def calendars() -> list[str]:
-    return sorted(p.name[9:-5] for p in _key_dir().glob("calendar-*.json") if _NAME.match(p.name[9:-5]))
+    found = [p for p in _key_dir().glob("calendar-*.json") if _NAME.match(p.name[9:-5])]
+    if os.environ.get("GAS_CAL_SKIP_GOOGLE") == "1":
+        found = [p for p in found if not _core.google_calendar(_core.load_json(p))]
+    return sorted(p.name[9:-5] for p in found)
 
 
 def _cal(name: str | None) -> tuple[str, dict]:
@@ -147,19 +150,11 @@ def _tzname(tz: tzinfo) -> str:
 # ---------- Google API Limited Use ----------
 def google_block_reason() -> str | None:
     """Почему данные Google нельзя отдать модели этого окна; None — можно."""
-    models = [os.environ.get(k, "") for k in ("GAS_PULT_MODEL", "OPENROUTER_MODEL", "ANTHROPIC_MODEL")]
-    models = [m.strip().lower() for m in models if m and m.strip()]
-    if any(":free" in m for m in models):
-        bad = next(m for m in models if ":free" in m)
-    elif os.environ.get("GAS_CAL_GOOGLE_OK") == "1":
+    why = _core.window_learns()                        # одно правило с Диском: OpenRouter — только deny и zdr
+    if not why:
         return None
-    else:
-        bad = next((m for m in models if "deepseek" in m or "nvidia" in m), None)
-    if not bad:
-        return None
-    return (f"данные Google нельзя этой модели (Limited Use): «{bad}» может учиться на данных. Нужна модель без "
-            "обучения на данных (Claude; OpenRouter — только с data_collection=deny и zdr); пульт подтверждает "
-            "это переменной GAS_CAL_GOOGLE_OK=1")
+    return (f"данные Google нельзя этой модели (Limited Use): {why}. Нужна модель без обучения на данных (Claude; "
+            "OpenRouter — только с data_collection=deny и zdr)")
 
 
 def _check_google(cfg: dict) -> None:

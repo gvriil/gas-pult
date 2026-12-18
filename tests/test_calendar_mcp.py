@@ -347,8 +347,12 @@ def test_google_limited_use(env):
     assert not [s for s in DAV.seen if s["path"] == "<secret>"]      # данные Google даже не скачивались
     # пульт проверил поставщика окна — можно; :free — никогда
     (r,) = rpc([call("calendar_list_events", {"calendar": "family", **WEEK})],
-               env | {"GAS_PULT_MODEL": "deepseek/deepseek-chat", "GAS_CAL_GOOGLE_OK": "1"})
+               env | {"ANTHROPIC_BASE_URL": "https://openrouter.ai/api", "GAS_PULT_MODEL": "z-ai/glm-4.6",
+                      "GAS_CAL_GOOGLE_OK": "1"})
     assert body(r)["total"] == 7
+    (r,) = rpc([call("calendar_list_events", {"calendar": "family", **WEEK})],     # DeepSeek напрямую — никогда
+               env | {"GAS_PULT_MODEL": "deepseek-chat", "GAS_CAL_GOOGLE_OK": "1"})
+    assert "Limited Use" in err(r)
     (r,) = rpc([call("calendar_list_events", {"calendar": "family", **WEEK})],
                env | {"OPENROUTER_MODEL": "x/y:free", "GAS_CAL_GOOGLE_OK": "1"})
     assert "Limited Use" in err(r)
