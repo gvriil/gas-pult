@@ -178,7 +178,10 @@ def test_panel_button_answers_the_subagent(bot, monkeypatch):
     p.pult, p.tmux = bot, bot.tmux
     p.select(bot.tmux.w, "", "1", go=False)                            # только выделить — ничего не жмём
     assert bot.tmux.pressed == []
-    p.select(bot.tmux.w, "", "1")
+    with pytest.raises(ValueError, match="изменился"):                 # на странице была уже другая просьба
+        p.select(bot.tmux.w, "", "1", sig="0" * 12)
+    assert bot.tmux.pressed == []
+    p.select(bot.tmux.w, "", "1", sig=humanize.subagent(bot.tmux.screen("@5", 60))["sig"])
     assert bot.tmux.pressed == ["C-k"]
 
 
