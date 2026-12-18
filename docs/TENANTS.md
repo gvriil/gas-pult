@@ -153,6 +153,11 @@ remount,hidepid=off /proc`.
 проверяющих (без имени — во все пространства); совпадающие файлы не переписываются. Откат:
 `sudo rm /srv/pult/tenants/demo/config/claude/agents/slepaya-proverka*.md /srv/pult/tenants/demo/config/claude/hooks/slepaya_proverka_storozh.py`.
 
+Права журналов (Claude Code, Antigravity) у существующих пространств выравнивает таймер `pult-share-<имя>` раз в 30 с;
+разовая проверка и починка — `sudo bin/pult-tenant --dry-run repair-journals [имя…]`, затем без `--dry-run` (идемпотентно,
+файлы входа не трогает). В корневой копии `/usr/local/lib/pult-tenant` (`sudo -n …/bin/pult-tenant`) эта команда
+появится только после переустановки: `sudo bin/pult-tenant-root-install`.
+
 Проверить: `sudo bin/pult-tenant list` (смонтирован, tmux `active`, занято на диске);
 `systemctl status pult_t_demo.service`; `systemctl show pult_t_demo.slice -p MemoryMax -p CPUQuotaPerSecUSec -p TasksMax`;
 доступ пульта — от вашего пользователя `sudo -n -u pult_t_demo /usr/bin/tmux -S /srv/pult/tenants/demo/run/tmux/default -V`
