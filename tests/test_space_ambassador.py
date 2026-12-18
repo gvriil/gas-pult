@@ -145,11 +145,36 @@ def test_ambassador_switches_model_same_conversation(world, monkeypatch):  # noq
     assert new["mark"] == "claude" and new["sid"] == SID and new["path"] == win["path"] and new["name"] == win["name"]
     ids = [s["id"] for s in call(w, "/api/sessions")[1]["sessions"]]
     assert d["id"] in ids and wid not in ids                       # один чат — одно окно
-    # «Авто» — без --model; разговор тот же
+    # «Авто» у Claude — явно --model default: продолженный разговор иначе остался бы на Sonnet (проверка 18.12 в
+    # живом пространстве; code.claude.com/docs/en/model-config); в списке это снова «Авто»
     code, d2 = call(w, "/api/space/model", {"w": d["id"], "profile": "claude", "model": ""})
     assert code == 200, d2
-    assert wait(lambda: (raw_win(d2["id"]) or {}).get("cmd") == "claude")
-    assert raw_win(d2["id"])["asked"] == "" and raw_win(d2["id"])["sid"] == SID
+    assert wait(lambda: (raw_win(d2["id"]) or {}).get("asked") == "default")
+    assert raw_win(d2["id"])["sid"] == SID
+    code, d3 = call(w, f"/api/space/models?w={q(d2['id'])}")
+    assert code == 200 and d3["model"] == "" and d3["profile"] == "claude"
+
+
+def test_api_profile_auto_without_model_flag(world, monkeypatch):  # noqa: F811
+    """У поставщика с ключом «Авто» — без флага: модель задаёт его файл настроек (ANTHROPIC_MODEL)."""
+    w = world
+    used = with_profile(w, monkeypatch)
+    args = []
+    real = tenants.new_window
+    monkeypatch.setattr(tenants, "new_window", lambda *a, **kw: args.append(kw.get("args", "")) or real(*a, **kw))
+    wid = open_tester_session(w)
+    w["p"].people.set_level(TESTER, "ambassador")
+    keys = w["root"] / "demo/config/profiles"
+    keys.mkdir(parents=True)
+    (keys / "openrouter.json").write_text("{}")
+    args.clear()
+    code, d = call(w, "/api/space/model", {"w": wid, "profile": "openrouter", "model": ""})
+    assert code == 200, d
+    assert used[-1] == "openrouter" and "--model" not in args[-1]
+    pick = models.OPENROUTER_APPROVED[1]
+    code, d = call(w, "/api/space/model", {"w": d["id"], "profile": "openrouter", "model": pick})
+    assert code == 200, d
+    assert f"--model {pick}" in args[-1]
 
 
 def test_empty_chat_keeps_own_session_not_folder_last(world, monkeypatch):  # noqa: F811
