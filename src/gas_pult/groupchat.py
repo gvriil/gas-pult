@@ -13,7 +13,8 @@
   отдаёт (режим приватности BotFather должен быть включён).
 
 Разговор один на группу (``--resume``): участники уточняют друг за другом. Границы расхода: ``PER_HOUR`` и ``PER_DAY``
-вопросов на группу и ``MAX_USD`` на ответ. Тексты вопросов пульт не хранит — они в журнале агента внутри пространства.
+вопросов на группу и ``MAX_USD`` на ответ. Вопросы владельца могут идти на его подписки — ``groupagents.py``; чтобы
+любая модель знала, о чём речь, пульт помнит начало последних пяти вопросов и ответов (``remember``).
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ PER_HOUR, PER_DAY = 20, 60              # вопросов на группу
 MAX_USD, MAX_TURNS = 3, 24              # на один ответ. Доллары считает Claude Code: незнакомую модель (OpenRouter) —
                                         # по своему дорогому тарифу, настоящий расход в десятки раз меньше (16.12)
 TIMEOUT = 300                           # с
-TEXT_MAX, QUOTE_MAX = 2000, 800         # знаков вопроса и цитаты: команда tmux целиком — не длиннее 16 КБ
+TEXT_MAX, QUOTE_MAX, LOG_MAX = 1500, 500, 1200         # знаков: вся команда tmux — не длиннее 16 КБ
 SID = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 RULES = """Ты — помощник пульта «Лагода» в общей группе Telegram. Тебя спрашивают партнёры: архитектура, код,
 инфраструктура.
@@ -82,6 +83,9 @@ class Groups:
     def get(self, chat: int) -> dict:
         return store.load(self.path).get(str(chat)) or {}
 
+    def all(self) -> dict:
+        return store.load(self.path)
+
     def put(self, chat: int, **kw) -> dict:
         with store.locked(self.path):
             d = store.load(self.path)
@@ -108,8 +112,19 @@ class Groups:
             return ""
 
 
-def prompt(text: str, name: str, quoted: str = "", facts: str = "") -> str:
+def recent(log: list, limit: int = LOG_MAX) -> str:
+    """Последние вопросы и ответы группы — чтобы любая модель знала, о чём речь. Свежее важнее: обрезаем старое."""
+    return "\n".join(f"{x['who']}: {x['q']}\nОтвет: {x['a']}" for x in log or [])[-limit:]
+
+
+def remember(log: list, name: str, q: str, a: str) -> list:
+    return [*(log or []), {"who": name, "q": q[:300], "a": a[:500]}][-5:]
+
+
+def prompt(text: str, name: str, quoted: str = "", facts: str = "", log: str = "") -> str:
     out = [f"Сервер сейчас:\n{facts}"] if facts else []
+    if log:
+        out.append(f"Недавний разговор в группе:\n{log}")
     if quoted:
         out.append(f"Отвечают на сообщение:\n«{quoted[:QUOTE_MAX]}»")
     return "\n\n".join([*out, f"Спрашивает {name}:\n{text[:TEXT_MAX]}"])
