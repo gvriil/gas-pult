@@ -426,8 +426,10 @@ class SpacesPart:
                                     f"--model {shlex.quote(model)}" if model else "", tail) if x)
         draft = "" if w.get("stopped") else self.pult.unsent_draft(w)
         self.leave(w, force)
-        try:
-            raw = tenants.new_window(slug, w["name"], w["path"], args=args, profile=profile, sid=sid)
+        try:                                            # --resume пишет новый журнал (проверено 18.12: --continue
+            # дал 4b3169c0…) — прежняя метка указала бы на старый; метка — только своему новому (--session-id)
+            raw = tenants.new_window(slug, w["name"], w["path"], args=args, profile=profile,
+                                     sid="" if said else sid)
         except (OSError, RuntimeError) as e:            # прежнее окно уже закрыто — сказать, где чат
             raise ValueError(f"новое окно не открылось: {e}. Переписка цела — чат в «Закрытых», нажмите "
                              "«Продолжить»" + (f". В поле было набрано: {draft}" if draft else "")) from e

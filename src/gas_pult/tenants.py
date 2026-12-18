@@ -56,6 +56,7 @@ LAYOUT = {
     "config": (0o710, GROUP_RO),
     "config/claude": (0o710, GROUP_RO),                 # CLAUDE_CONFIG_DIR: вход и настройки — не для пульта
     "config/claude/projects": (0o2750, GROUP_RO),       # журналы сессий: расход и ответы читает пульт
+    "config/agy": (0o2750, GROUP_RO),                   # данные Antigravity (~/.gemini — ссылка сюда): читает пульт
     "config/profiles": (0o700, "own"),                  # файлы настроек профилей с ключом (0600)
     "run": (0o700, "own"),
     "run/tmux": (0o700, "own"),

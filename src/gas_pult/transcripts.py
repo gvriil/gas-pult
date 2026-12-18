@@ -256,18 +256,26 @@ def inside(f: Path, home: Path | None) -> bool:
         return False
 
 
+def readable(f: Path) -> bool:
+    """Пульт может прочитать журнал. Журнал пространства без группы пульта (служба ``pult-share`` ещё не открыла его
+    или права сбились) — не читаем, а не роняем панель ошибкой «Permission denied» (18.12)."""
+    return os.access(f, os.R_OK)
+
+
 def current(path: str, home: Path | None = None, sid: str = "") -> Path | None:
     """Журнал сессии. С ``sid`` (окно запущено с ``--session-id``) — ровно ``<sid>.jsonl`` в папке журналов (или в
     любой папке журналов этой папки Claude: окно могло сменить каталог); его ещё нет — None, а не чужой журнал.
-    Без ``sid`` (старые окна) — как раньше, последний журнал папки. Ссылка наружу из своей папки Claude — None."""
+    Без ``sid`` (старые окна) — как раньше, последний журнал папки. Ссылка наружу из своей папки Claude — None.
+    Журнал, который пульту не прочесть (``readable``), — как будто его нет."""
     if sid := valid_sid(sid):
         f = project_dir(path, home) / f"{sid}.jsonl"
         if f.exists():
-            return f if inside(f, home) else None
+            return f if inside(f, home) and readable(f) else None
         base = home / "projects" if home else CLAUDE_PROJECTS
         f = next(iter(base.glob(f"*/{sid}.jsonl")), None)
-        return f if f is not None and inside(f, home) else None
-    files = [f for f in transcripts(path, home) if inside(f, home) and not is_batch(f)]   # ``claude -p`` — не окно
+        return f if f is not None and inside(f, home) and readable(f) else None
+    files = [f for f in transcripts(path, home)                     # ``claude -p`` — не окно
+             if inside(f, home) and readable(f) and not is_batch(f)]
     return max(files, key=lambda p: p.stat().st_mtime) if files else None
 
 

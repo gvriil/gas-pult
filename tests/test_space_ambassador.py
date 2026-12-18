@@ -142,7 +142,8 @@ def test_ambassador_switches_model_same_conversation(world, monkeypatch):  # noq
     assert used[-1] == "claude" and raw_win(wid) is None              # прежнее окно закрыто штатно
     assert wait(lambda: (raw_win(d["id"]) or {}).get("asked") == "sonnet")
     new = raw_win(d["id"])
-    assert new["mark"] == "claude" and new["sid"] == SID and new["path"] == win["path"] and new["name"] == win["name"]
+    # --resume пишет новый журнал: прежней метки у окна нет — панель берёт свежий журнал папки
+    assert new["mark"] == "claude" and new["sid"] == "" and new["path"] == win["path"] and new["name"] == win["name"]
     ids = [s["id"] for s in call(w, "/api/sessions")[1]["sessions"]]
     assert d["id"] in ids and wid not in ids                       # один чат — одно окно
     # «Авто» у Claude нет: продолженный разговор остаётся на своей модели, и ни пустой флаг, ни --model default его не
@@ -152,7 +153,7 @@ def test_ambassador_switches_model_same_conversation(world, monkeypatch):  # noq
     code, d2 = call(w, "/api/space/model", {"w": d["id"], "profile": "claude", "model": "opus"})
     assert code == 200, d2
     assert wait(lambda: (raw_win(d2["id"]) or {}).get("asked") == "opus")
-    assert raw_win(d2["id"])["sid"] == SID
+    assert raw_win(d2["id"])["sid"] == ""
     code, d3 = call(w, f"/api/space/models?w={q(d2['id'])}")
     assert code == 200 and d3["model"] == "opus" and d3["profile"] == "claude"
 
