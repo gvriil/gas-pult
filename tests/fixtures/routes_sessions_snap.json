@@ -637,7 +637,8 @@
    },
    "terms": {
     "version": "2026-11-17",
-    "accepted": true
+    "accepted": true,
+    "line": false
    },
    "tty": true,
    "desktop": true,
@@ -1034,7 +1035,8 @@
    },
    "terms": {
     "version": "2026-11-17",
-    "accepted": true
+    "accepted": true,
+    "line": false
    },
    "tty": false,
    "desktop": false,
@@ -1353,7 +1355,8 @@
    },
    "terms": {
     "version": "2026-11-17",
-    "accepted": true
+    "accepted": true,
+    "line": false
    },
    "tty": true,
    "desktop": false,
@@ -1745,7 +1748,8 @@
    },
    "terms": {
     "version": "2026-11-17",
-    "accepted": true
+    "accepted": true,
+    "line": false
    },
    "tty": true,
    "desktop": false,
@@ -2137,7 +2141,8 @@
    },
    "terms": {
     "version": "2026-11-17",
-    "accepted": true
+    "accepted": true,
+    "line": false
    },
    "tty": true,
    "desktop": false,
@@ -2590,7 +2595,8 @@
    },
    "terms": {
     "version": "2026-11-17",
-    "accepted": true
+    "accepted": true,
+    "line": false
    },
    "tty": true,
    "desktop": true,

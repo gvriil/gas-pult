@@ -11,6 +11,7 @@ import shutil
 import struct
 import subprocess
 import threading
+import time
 import urllib.error
 import urllib.request
 import zlib
@@ -18,7 +19,7 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from gas_pult import bot, cli, invites, people, qr, tenants, webapp, webauth
+from gas_pult import bot, cli, country, invites, people, qr, tenants, webapp, webauth
 from gas_pult.config import Config
 
 OWNER, TG = 7301, 7302
@@ -115,7 +116,6 @@ def test_link_and_code_burn_together(web):
     inv = invites.new("demo")
     info = req(base, f"/api/invite?code={inv['code']}")[2]
     assert info["ok"] and info["guest"] and info["kind"] == "invite" and info["title"] == "Планета"
-    assert req(base, "/api/invite/enter", {"code": inv["code"], "name": "  "})[0] == 400   # без имени — нельзя
     st, h, d = req(base, "/api/invite/enter", {"code": inv["code"], "name": "Анна"})
     assert st == 200 and d["state"] == "ok"
     tok = cookie(h)
@@ -400,4 +400,114 @@ def test_one_link_is_the_login(web):
     assert sum("нового устройства" in t for t in p.pult.api.texts(OWNER)) == 2
     anon = invites.new("demo", uses=3, name="")["code"]                            # без имени — «Гость»
     st, h3, _ = req(base, "/api/invite/enter", {"code": anon}, ip="198.51.100.12")
-    assert next(x for x in p.people.list() if x["id"] == p.auth.uid(cookie(h3)))["name"] == "Гость"
+    assert next(x for x in p.people.list() if x["id"] == p.auth.uid(cookie(h3)))["name"] == "Гость Планета"
+
+
+# ---------- вход одним нажатием (владелец 18.12, запрос Алексея Собченко) ----------
+# Ссылка на 7 дней; вход — сразу в панель: без «Как вас зовут?», выбора страны и экрана условий. Имя — из приглашения,
+# нет — «Гость <слово пространства>»; страна — юрисдикция пространства, нет — NL; условия — видимая строка, согласие —
+# первое действие. Защита ссылки прежняя; ссылка входа на другое устройство живёт сутки.
+
+def meta_of(base, tok):
+    return req(base, "/api/meta", token=tok)[2]
+
+
+def test_default_invite_lives_seven_days_and_device_link_one_day(web):
+    p, _ = web
+    assert invites.TTL == 7 * 86400 and invites.DEVICE_TTL == 86400
+    rec = invites.new("demo")
+    d = invites._load()[invites._h(rec["code"])]
+    assert d["exp"] - d["created"] == 7 * 86400
+    uid = p.people.add_guest("Анна", "member", "demo")
+    assert p.device_link(uid, None)["ttl"] == 86400
+    dev = next(v for v in invites._load().values() if v.get("uid") == uid)
+    assert dev["exp"] - time.time() <= 86400
+
+
+def test_panel_route_without_ttl_gives_seven_days(web):
+    p, base = web
+    st, _, d = req(base, "/api/invite/new", {"space": "demo"}, p.auth.issue(OWNER))
+    assert st == 200 and d["ttl"] == 7 * 86400
+
+
+def test_link_shows_welcome_without_name_question(web):
+    _, base = web
+    anon, named = invites.new("demo"), invites.new("demo", name="Алексей")
+    a = req(base, f"/api/invite?code={anon['code']}")[2]
+    assert a["welcome"] and a["named"] is False and a["name"] == "Гость Планета" and a["kind"] == "invite"
+    b = req(base, f"/api/invite?code={named['code']}")[2]
+    assert b["welcome"] and b["named"] is True and b["name"] == "Алексей"
+
+
+def test_enter_creates_guest_with_default_name_country_and_no_terms_screen(web):
+    p, base = web
+    inv = invites.new("demo")
+    st, h, d = req(base, "/api/invite/enter", {"code": inv["code"]})        # ни имени, ни страны, ни условий
+    assert st == 200 and d["state"] == "ok"
+    tok = cookie(h)
+    uid = p.auth.uid(tok)
+    rec = next(x for x in p.people.list() if x["id"] == uid)
+    assert rec["name"] == "Гость Планета" and rec["tenant"] == "demo" and rec["role"] == "member"
+    assert p.people.country(uid)["chosen"] == "NL"
+    m = meta_of(base, tok)
+    assert m["country"]["need"] is False and m["country"]["chosen"] == "NL"           # экран региона не показывают
+    assert m["terms"] == {"version": m["terms"]["version"], "accepted": False, "line": True}   # условия — строкой
+
+
+def test_name_from_invitation_wins(web):
+    p, base = web
+    inv = invites.new("demo", name="  Алексей   Собченко ")
+    st, h, _ = req(base, "/api/invite/enter", {"code": inv["code"], "name": "Другой"})
+    assert st == 200
+    assert next(x for x in p.people.list() if x["id"] == p.auth.uid(cookie(h)))["name"] == "Алексей Собченко"
+
+
+def test_space_jurisdiction_is_the_default_country(web, dirs):
+    p, base = web
+    meta = tenants.root() / "cafe" / tenants.META
+    meta.write_text(json.dumps({"title": "Демо для кафе", "jurisdiction": "DE"}))
+    st, h, _ = req(base, "/api/invite/enter", {"code": invites.new("cafe")["code"]})
+    assert st == 200 and p.people.country(p.auth.uid(cookie(h)))["chosen"] == "DE"
+    assert country.for_new("") == "NL" and country.for_new(None) == "NL" and country.for_new("de") == "DE"
+
+
+def test_terms_line_does_not_block_and_first_action_is_the_acceptance(web):
+    p, base = web
+    h = req(base, "/api/invite/enter", {"code": invites.new("demo")["code"]})[1]
+    tok, uid = cookie(h), p.auth.uid(cookie(h))
+    assert not p.people.accepted(uid) and p.people.terms_by_use(uid)
+    assert req(base, "/api/sessions", token=tok)[0] == 200                   # смотреть можно сразу, без «условий»
+    assert not p.people.accepted(uid)                                         # просмотр — ещё не действие
+    req(base, "/api/key", {"key": "Enter"}, token=tok)                       # первое действие
+    assert p.people.accepted(uid)
+    assert meta_of(base, tok)["terms"]["line"] is False                       # строка ушла
+
+
+def test_owner_and_telegram_people_still_get_the_terms_screen(web):
+    p, _ = web
+    uid = p.people.add_guest("Без приглашения", "member", "demo")             # не через ссылку
+    assert not p.people.terms_by_use(uid) and not p.people.terms_by_use(p.cfg.owners[0])
+
+
+def test_link_protection_is_unchanged(web):
+    _, base = web
+    inv = invites.new("demo")
+    assert req(base, "/api/invite/enter", {"code": inv["code"]})[0] == 200
+    assert req(base, "/api/invite/enter", {"code": inv["code"]})[0] == 400    # сгорела после входа
+    assert req(base, f"/api/invite?code={inv['code']}")[2] == {"ok": False}
+    assert inv["code"] not in invites.store().read_text()                     # в файле только хеши
+
+
+def test_robot_preview_does_not_burn_the_link(web):
+    _, base = web
+    inv = invites.new("demo")
+    robots = ("TelegramBot (like TwitterBot)", "WhatsApp/2.23", "facebookexternalhit/1.1", "Slackbot-LinkExpanding 1.0")
+    for ua in robots:
+        r = urllib.request.Request(base + "/api/invite/enter", json.dumps({"code": inv["code"]}).encode(),
+                                   {"User-Agent": ua, "X-Forwarded-For": "198.51.100.9"})
+        try:
+            urllib.request.urlopen(r)
+        except urllib.error.HTTPError as e:
+            assert e.code == 400
+    assert invites.check(inv["code"])                                         # живая: человек ещё не заходил
+    assert req(base, "/api/invite/enter", {"code": inv["code"]})[0] == 200

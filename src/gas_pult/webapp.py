@@ -1606,7 +1606,13 @@ def handler(panel: Panel):
             """Ссылка на пространство «для клиента» (штаб 21.11): вместо экрана условий — строка «Продолжая, вы
             принимаете условия» в панели. Смотреть можно сразу; первое действие (POST) — согласие человека ссылки,
             записывается за ним с датой (``people.accept``)."""
-            rec = self.slink()[0] if self.via() == SLINK else None
+            if self.via() != SLINK:                     # гость по приглашению (18.12): то же, строка «Пользуясь…»
+                if not panel.people.terms_by_use(uid):
+                    return False
+                if method == "POST":
+                    panel.people.accept(uid)
+                return True
+            rec = self.slink()[0]
             if not rec or rec.get("aud") == "self":
                 return False
             if method == "POST":
