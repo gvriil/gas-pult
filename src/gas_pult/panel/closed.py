@@ -197,7 +197,7 @@ class ClosedPart:
         return rec
 
     # ---------- «Удалить» сессию или чат: окно закрыто, журналы — в корзину пульта (chat_trash.py) ----------
-    def chat_delete(self, wid: str = "", pid: str = "", sid: str = "", force: bool = False) -> dict:
+    def chat_delete(self, wid: str = "", pid: str = "", sid: str = "", force: bool = False, batch: str = "") -> dict:
         """«Удалить»: окно сессии (``wid``) или завершённый чат проекта (``pid`` + ``sid``). Окно закрывается (Claude
         выходит штатно; не вышел за 20 с — окно закрываем, разговор уже в журнале), журналы всех сессий чата — в корзину
         пульта, чат помечается скрытым в ``projects.json``: после обновления и перезапуска не возвращается. Журналов на
@@ -238,10 +238,71 @@ class ClosedPart:
         if files or (named and self.talks.known(c.sids)):    # пустое окно без разговора в корзину не кладём
             title = Chat(c.sid, c.sids, files).title(d) or (w or {}).get("name", "")
             out["trash"] = chat_trash.put(self.cfg.data, files[-1] if files else None, title, pid, files[:-1],
-                                          sid=c.sid if transcripts.valid_sid(c.sid) else named)
+                                          sid=c.sid if transcripts.valid_sid(c.sid) else named, batch=batch)
             self.projects.set_chat(c.sid, pid, hidden=True)
             self._proj = (0.0, {})
         return out
+
+    # ---------- «Удалить проект»: выбор из вариантов, счётчики, корзина, восстановление (пакет В, §6) ----------
+    def _mine(self, c: Chat) -> bool:
+        """Чат из папки Claude самого владельца: чужие (участников) при удалении проекта остаются на месте."""
+        return (c.home or transcripts.CLAUDE_PROJECTS.parent) == self.my_claude(None)
+
+    def project_delete_preview(self, pid: str) -> dict:
+        """Что затронет удаление проекта — ничего не меняет: чатов, файлов, открытых окон и окон с идущим ходом."""
+        p = self.project(pid)
+        d = self.project_data()
+        sess = d.get("sessions") or {}
+        chats = [c for c in self.chats_of(p) if not (sess.get(c.sid) or {}).get("hidden")]
+        wins = list(self.open_sids(p)[0].values())
+        own = [c for c in chats if self._mine(c)]
+        return {"id": p["id"], "name": p["name"], "chats": len(own), "others": len(chats) - len(own),
+                "files": len(self.project_info(pid)["files"]),
+                "windows": len({w["id"] for w in wins}), "busy": len({w["id"] for w in wins if self.turn_busy(w)}),
+                "in_trash": len(chat_trash.batch_ids(self.cfg.data, p["id"])),
+                "folder_kept": True}
+
+    def project_delete(self, pid: str, mode: str, force: bool = False) -> dict:
+        """``keep`` — проект в корзину проектов, чаты остаются как есть (журналы не трогаем); ``all`` — проект и все его
+        чаты в корзину (чаты — в корзину чатов с меткой проекта). Папка на диске и файлы проекта НЕ стираются ни в
+        одном варианте. Открытые окна при ``all`` закрываются: без ``force`` — отказ (409, «force»)."""
+        p = self.project(pid)
+        if mode not in ("keep", "all"):
+            raise ValueError("неизвестный вариант удаления")
+        moved = 0
+        if mode == "all":
+            sess = self.project_data().get("sessions") or {}
+            chats = [c for c in self.chats_of(p) if not (sess.get(c.sid) or {}).get("hidden") and self._mine(c)]
+            if self.open_sids(p)[0] and not force:
+                raise NeedForce("у проекта есть открытые чаты — они закроются, переписка уйдёт в корзину")
+            for c in chats:
+                r = self.chat_delete(pid=p["id"], sid=c.sid, force=force, batch=p["id"])
+                moved += bool(r.get("trash"))
+        self.project_update(p["id"], deleted=True)
+        return {"result": "удалено", "mode": mode, "chats_to_trash": moved, "folder_kept": True}
+
+    def project_restore_chats(self, pid: str) -> int:
+        """Проект вернули из корзины — чаты, ушедшие вместе с ним, тоже. Занятое место не затираем (restore откажет)."""
+        n = 0
+        for tid in chat_trash.batch_ids(self.cfg.data, pid):
+            try:
+                self.chat_restore(tid)
+                n += 1
+            except (LookupError, ValueError) as e:
+                print("вернуть чат проекта:", tid, e, flush=True)
+        return n
+
+    def project_purge(self, pid: str, confirm: str) -> dict:
+        """«Стереть переписку навсегда» у проекта в корзине — второе подтверждение: название проекта. Стираются только
+        чаты, ушедшие вместе с ним; запись проекта и папка остаются (иначе проект снова появится из папки)."""
+        p = self.project(pid)
+        if not p.get("deleted_at"):
+            raise ValueError("проект не в корзине — сначала уберите его туда")
+        if " ".join(str(confirm or "").split()) != p["name"]:
+            raise ValueError("название не совпало — ничего не стёрто")
+        gone = chat_trash.purge_batch(self.cfg.data, p["id"])
+        self.forget_purged(gone)
+        return {"result": "стёрто", "chats": len(gone)}
 
     def chat_trash_list(self) -> dict:
         """Корзина чатов и скрытые чаты (их история на месте) — для «Корзина» в панели."""

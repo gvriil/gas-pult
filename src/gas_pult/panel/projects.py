@@ -275,8 +275,9 @@ class ProjectsPart:
             deleted=None if deleted is None else bool(deleted),
         )
         self._proj = (0.0, {})
+        back = self.project_restore_chats(p["id"]) if deleted is False else 0   # вернули проект — и его чаты из корзины
         return {"id": p["id"], "name": rec.get("name"), "archived": bool(rec.get("archived")),
-                "deleted": bool(rec.get("deleted_at"))}
+                "deleted": bool(rec.get("deleted_at")), **({"chats_restored": back} if back else {})}
 
     # ---------- «Закрепить» проект, сессию и чат — свои у каждого человека (projects.json → pins[кто]) ----------
     def pin_key(self, w: dict, sid: str = "") -> str:

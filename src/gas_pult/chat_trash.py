@@ -38,7 +38,7 @@ def _move(f: Path, dst: Path):
 
 
 def put(data: Path, f: Path | None, title: str = "", project: str = "", also: list[Path] | None = None,
-        sid: str = "") -> dict:
+        sid: str = "", batch: str = "") -> dict:
     """Журнал ``f`` (и папку ``<id>/`` рядом) — в корзину, с ним прежние журналы того же чата ``also``. ``sid`` — id
     чата, если он не совпал с журналом: модель сменили, а журнала новой сессии ещё нет. Журналов нет вовсе (``f`` —
     None) — в корзине запись о чате, сам разговор — в своей истории пульта. Возвращает запись корзины (без путей)."""
@@ -56,7 +56,7 @@ def put(data: Path, f: Path | None, title: str = "", project: str = "", also: li
     dst.mkdir(mode=0o700)
     also = [x for x in also or [] if x.is_file() and f and x.name != f.name]
     rec = {"sid": sid, "src": str(f or ""), "title": title, "project": project, "at": int(time.time()),
-           **({"also": [str(x) for x in also]} if also else {})}
+           **({"also": [str(x) for x in also]} if also else {}), **({"batch": batch} if batch else {})}
     (dst / "meta.json").write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
     for x in (f, *also) if f else ():
         _move(x, dst)
@@ -70,7 +70,8 @@ def public(tid: str, rec: dict, now: float | None = None) -> dict:
     purge_at = at + KEEP_DAYS * DAY
     left = max(0, -(-(purge_at - int(time.time() if now is None else now)) // DAY))     # ceil
     return {"id": tid, "sid": rec.get("sid", ""), "title": rec.get("title", ""), "project": rec.get("project", ""),
-            "at": rec.get("at"), "purge_at": purge_at, "days_left": left, "warn": left <= WARN_DAYS}
+            "batch": rec.get("batch", ""), "at": rec.get("at"), "purge_at": purge_at, "days_left": left,
+            "warn": left <= WARN_DAYS}
 
 
 def _meta(d: Path) -> dict | None:
@@ -148,4 +149,30 @@ def purge(data: Path, now: float | None = None) -> list[str]:
                     print("корзина чатов:", d.name, e, flush=True)
                     continue
                 gone.append(d.name)
+    return gone
+
+
+def batch_ids(data: Path, batch: str) -> list[str]:
+    """Записи корзины, положенные вместе с проектом ``batch`` («Удалить проект вместе с чатами»)."""
+    if not batch:
+        return []
+    out = []
+    with contextlib.suppress(OSError):
+        for d in base(data).iterdir():
+            if d.is_dir() and not d.is_symlink() and TID.match(d.name) and (rec := _meta(d)) \
+                    and rec.get("batch") == batch:
+                out.append(d.name)
+    return sorted(out)
+
+
+def purge_batch(data: Path, batch: str) -> list[str]:
+    """Окончательно стереть записи проекта ``batch`` — только те, что положили вместе с ним. Возвращает их id."""
+    gone = []
+    for tid in batch_ids(data, batch):
+        try:
+            shutil.rmtree(base(data) / tid)
+        except OSError as e:
+            print("корзина чатов:", tid, e, flush=True)
+            continue
+        gone.append(tid)
     return gone

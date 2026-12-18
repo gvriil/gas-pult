@@ -121,6 +121,24 @@ def project_update(self, b: dict):
     return panel.project_update(str(b.get("id", "")), b.get("name"), b.get("archived"), **kw)
 
 
+def project_delete_preview(self, q: dict):
+    """GET /api/project/delete-preview — что затронет удаление проекта: чаты, файлы, окна (ничего не меняет)"""
+    panel = self.panel
+    return panel.project_delete_preview(q.get("id", ""))
+
+
+def project_delete(self, b: dict):
+    """POST /api/project/delete — удалить проект: mode keep (чаты остаются) или all (чаты — в корзину); папка цела"""
+    panel = self.panel
+    return panel.project_delete(str(b.get("id", "")), str(b.get("mode", "")), b.get("force") is True)
+
+
+def project_purge(self, b: dict):
+    """POST /api/project/purge — стереть переписку проекта из корзины навсегда (подтверждение — названием)"""
+    panel = self.panel
+    return panel.project_purge(str(b.get("id", "")), str(b.get("confirm", "")))
+
+
 def project_chat(self, b: dict):
     """POST /api/project/chat — переименовать / скрыть чат проекта"""
     panel = self.panel
@@ -166,8 +184,10 @@ def chat_mcp(self, b: dict, w: dict):
 
 
 GET = {"/api/projects": projects_list, "/api/project": project, "/api/project/sessions": project_sessions,
-       "/api/chat/trash": chat_trash, "/api/project/history": project_history}
+       "/api/chat/trash": chat_trash, "/api/project/history": project_history,
+       "/api/project/delete-preview": project_delete_preview}
 POST = {"/api/project/session": project_session, "/api/project/resume": project_resume,
         "/api/project/update": project_update, "/api/project/chat": project_chat, "/api/chat/delete": chat_delete,
-        "/api/chat/move": chat_move, "/api/chat/restore": chat_restore, "/api/project/new": project_new}
+        "/api/chat/move": chat_move, "/api/chat/restore": chat_restore, "/api/project/new": project_new,
+        "/api/project/delete": project_delete, "/api/project/purge": project_purge}
 POST_W = {"/api/chat/mcp": chat_mcp}

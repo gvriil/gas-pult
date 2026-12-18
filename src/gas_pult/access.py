@@ -76,7 +76,8 @@ OWNER_ONLY |= {"/api/calendars/keys", "/api/calendars/key", "/api/calendars/key/
 MESSENGERS = ("/api/messengers", *(f"/api/messengers/{x}" for x in ("consent", "off", "tg/login", "tg/code",
                                                                    "tg/password", "link", "chats", "allow")))
 OWNER_ONLY |= set(MESSENGERS)
-OWNER_ONLY |= {"/api/project/update"}               # название и архив проекта — владельцу (GAS-24)
+OWNER_ONLY |= {"/api/project/update", "/api/project/delete", "/api/project/purge",   # название, архив, удаление —
+               "/api/project/delete-preview"}                                           # владельцу (GAS-24)
 # Брифинг первого лица (GAS-18, brief.py): почта и календарь владельца — только ему
 BRIEF = ("/api/brief", "/api/brief/prefs", "/api/brief/act")
 OWNER_ONLY |= set(BRIEF)
