@@ -181,19 +181,45 @@ def subscription_flag(profile: str, path: str, sid: str = "", home: Path | None 
 
 
 GATEWAY_DROP = {"tool_addition", "tool_removal"}     # служебные блоки Claude Code (отложенные инструменты, ToolSearch)
+TOOL_ID = re.compile(r"^[A-Za-z0-9_-]+$")             # id вызова инструмента, который примет Anthropic (и шлюзы)
 
 
-def _gateway_content(content):
-    """Содержимое сообщения без блоков, которых нет в общем формате Messages API: ``tool_addition`` / ``tool_removal``
-    убрать, ``tool_reference`` внутри ``tool_result`` — текстом. Вернёт (содержимое, менялось ли)."""
+def is_anthropic(target: str) -> bool:
+    """Поставщик говорит на родном формате Anthropic (подписка или ключ Claude), а не через шлюз."""
+    return target in ("", "claude")
+
+
+def safe_tool_id(raw) -> str:
+    """id вызова инструмента чужой модели → вид, который принимают все: Kimi пишет «functions.Read:0», Anthropic
+    отвечает 400 («tool_use.id: String should match pattern», 14.12). Одинаковый вход — одинаковый выход: пара
+    tool_use / tool_result остаётся связанной."""
+    raw = str(raw)
+    if TOOL_ID.match(raw):
+        return raw
+    import hashlib
+    return "toolu_" + re.sub(r"[^A-Za-z0-9_-]", "_", raw)[:40] + "_" + hashlib.sha1(raw.encode()).hexdigest()[:8]
+
+
+def _handoff_content(content, target: str = "gateway"):
+    """Содержимое сообщения в формате, который примет ``target``. Всем: id вызовов инструментов — только
+    ``[A-Za-z0-9_-]``. Не Anthropic: без блоков Claude Code, которых нет в общем формате Messages API
+    (``tool_addition`` / ``tool_removal`` — убрать, ``tool_reference`` внутри ``tool_result`` — текстом).
+    Вернёт (содержимое, менялось ли)."""
     if not isinstance(content, list):
         return content, False
+    gateway = not is_anthropic(target)
     out, changed = [], False
     for b in content:
-        if isinstance(b, dict) and b.get("type") in GATEWAY_DROP:
+        if not isinstance(b, dict):
+            out.append(b)
+            continue
+        if gateway and b.get("type") in GATEWAY_DROP:
             changed = True
             continue
-        if isinstance(b, dict) and b.get("type") == "tool_result" and isinstance(b.get("content"), list):
+        key = "id" if b.get("type") == "tool_use" else "tool_use_id" if b.get("type") == "tool_result" else ""
+        if key and key in b and (fixed := safe_tool_id(b[key])) != b[key]:
+            b, changed = {**b, key: fixed}, True
+        if gateway and b.get("type") == "tool_result" and isinstance(b.get("content"), list):
             inner = []
             for x in b["content"]:
                 if isinstance(x, dict) and x.get("type") == "tool_reference":
@@ -206,12 +232,17 @@ def _gateway_content(content):
     return out, changed
 
 
-def gateway_copy(path: str, sid: str, home: Path | None = None, new_sid: str = "") -> str:
-    """Копия журнала окна для запасного поставщика не Anthropic (OpenRouter, Z.ai, DeepSeek…). Их шлюзы не знают
-    служебных блоков Claude Code и отвечают 422 на продолжение разговора («unknown variant tool_definition», 07.12) —
-    запасной падал сразу после переключения. Оригинал не меняется: рядом новый ``<new_sid>.jsonl`` с теми же записями
-    без этих блоков. Если в журнале таких блоков нет (и ``new_sid`` не задан явно) — копия не нужна, вернёт ``""``
-    чтобы не плодить дубли. Нет журнала — тоже ``""``."""
+def _gateway_content(content):
+    """Совместимость: формат для шлюза не Anthropic (``_handoff_content``)."""
+    return _handoff_content(content, "gateway")
+
+
+def handoff_copy(path: str, sid: str, home: Path | None = None, target: str = "gateway", new_sid: str = "") -> str:
+    """Одно правило для любой смены поставщика (панель, бот, запасной, пробуждение): журнал окна — в формате, который
+    примет ``target``. Чужие шлюзы не знают служебных блоков Claude Code (422 «unknown variant tool_definition»,
+    07.12); Anthropic не принимает id инструментов чужих моделей (400, Kimi, 14.12). Менять нечего — "" (продолжаем
+    тот же журнал, без дублей). Иначе рядом — ``<new_sid>.jsonl`` с исправленными записями, оригинал не трогаем.
+    Вернёт новый id или ""."""
     sid = valid_sid(sid)
     src = current(path, home, sid) if sid else None
     if not src or not src.exists():
@@ -226,7 +257,7 @@ def gateway_copy(path: str, sid: str, home: Path | None = None, new_sid: str = "
         if isinstance(e, dict):
             m = e.get("message")
             if isinstance(m, dict) and "content" in m:
-                c, changed = _gateway_content(m["content"])
+                c, changed = _handoff_content(m["content"], target)
                 if changed:
                     any_changed = True
                 if changed and not c and m.get("role") == "system":
@@ -243,6 +274,11 @@ def gateway_copy(path: str, sid: str, home: Path | None = None, new_sid: str = "
     os.chmod(tmp, 0o600)
     os.replace(tmp, dst)
     return target_sid
+
+
+def gateway_copy(path: str, sid: str, home: Path | None = None, new_sid: str = "") -> str:
+    """Копия журнала для шлюза не Anthropic (OpenRouter, Z.ai, DeepSeek…) — ``handoff_copy`` с ``target="gateway"``."""
+    return handoff_copy(path, sid, home, "gateway", new_sid)
 
 
 def inside(f: Path, home: Path | None) -> bool:

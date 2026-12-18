@@ -126,9 +126,25 @@ class FocusPart:
         shown = [s for s in self.sessions(None) if not gate.hidden(s.get("harness") or "", rec)]
         if rec.get("proj"):
             mine = self.focus_wins(rec)
-            return [s for s in shown if not s.get("space")
-                    and ((s.get("project") == rec["proj"] and s["id"] in mine) or s["id"] in kids)]
-        return [s for s in shown if s["id"] == rec["w"] or s["id"] in kids]
+            out = [s for s in shown if not s.get("space")
+                   and ((s.get("project") == rec["proj"] and s["id"] in mine) or s["id"] in kids)]
+        else:
+            out = [s for s in shown if s["id"] == rec["w"] or s["id"] in kids]
+        self.focus_keep(rec, out)
+        return out
+
+    def focus_keep(self, rec: dict, shown: list[dict]):
+        """Разговор окна, которое ссылка уже видит, — в её список чатов. Иначе чат живёт в ссылке только вместе с
+        окном: копия журнала при смене поставщика или аккаунта Claude, окно Codex или Antigravity — закрыли окно, и
+        чат у человека пропал (papasan 14.12). Видимость не расширяем: только окна из ``shown``."""
+        rid, have = str(rec.get("id") or ""), focus.Focus.chats(rec)
+        if not rid or focus.Focus.is_demo(rec) or focus.Focus.whole_project(rec):
+            return
+        for s in shown:
+            sid = str(s.get("sid") or "")
+            if sid and sid not in have:
+                with contextlib.suppress(OSError, ValueError, LookupError):
+                    self.focus.add_chat(rid, sid)
 
     def focus_moving(self, rec: dict) -> list[str]:
         """Окна этой ссылки, чей чат сейчас меняет модель (``Pult.moving``); о чужих чатах человеку не говорим."""
