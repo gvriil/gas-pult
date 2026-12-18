@@ -15,7 +15,8 @@ WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
 # Поддельный Telegram.WebApp: любые незнакомые методы — пустые; requestFullscreen — счётчик
 STUB = """(() => { window.__fs = 0; window.__ev = {};
   const base = { initData: '', initDataUnsafe: {}, colorScheme: 'light', themeParams: {}, platform: 'ios',
-  version: '8.0', isFullscreen: false, contentSafeAreaInset: { top: 46 }, safeAreaInset: { top: 24 }, isVersionAtLeast: () => true, requestFullscreen() { window.__fs++; },
+  version: '8.0', isFullscreen: false, contentSafeAreaInset: { top: 46 }, safeAreaInset: { top: 24 },
+  isVersionAtLeast: () => true, requestFullscreen() { window.__fs++; },
   exitFullscreen() {}, onEvent(ev, fn) { (window.__ev[ev] = window.__ev[ev] || []).push(fn); }, offEvent() {} };
   const noop = new Proxy(function () {}, { get: () => noop, apply: () => undefined });
   window.Telegram = { WebApp: new Proxy(base, { get: (t, k) => (k in t ? t[k] : noop) }) }; })();"""
