@@ -19,6 +19,43 @@ export async function peopleSheet() {
 // Подробности о человеке (было в строке списка): ID, @имя, пространство, устройство, условия, страна и IP — в карточке
 const personDetails = (p) => ROLE[p.role] + (p.kind === "guest" ? " · без Telegram" : "") + (p.tenant ? " · пространство " + p.tenant : "") + (p.last?.at ? " · вошёл " + new Date(p.last.at * 1000).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + ", " + p.last.device : "") + (p.username ? " · @" + p.username : "") + (p.terms && p.terms.version === meta?.terms?.version ? " · условия приняты " + new Date(p.terms.at * 1000).toLocaleDateString("ru-RU") : " · условия не приняты") + countryLine(p.country, p.geoip);
 
+// «Пользователь Linux» человека (владелец 18.12: один человек — один пользователь Linux и одно пространство): от
+// кого пульт запускает его окна tmux. Владелец меняет: выбор → предпросмотр → «Сменить» → «Вернуть как было».
+const linuxRow = (p, owner) => {
+  const u = p.linux_user || {};
+  return { ...(owner ? { run: () => linuxPick(p) } : { info: true }), icon: "term", label: "Пользователь Linux: " + (u.name || "не определён"),
+    sub: (u.via === "space" ? "окна и Claude человека запускаются от него · пространство " + u.space : "как у вас: человек работает в ваших окнах") + (owner ? " · сменить" : "") };
+};
+const linuxWhere = (u) => (u.via === "space" ? "окна пространства " + u.space : "ваши окна");
+
+async function linuxPick(p) {
+  let d; try { d = await api("/api/people/linux?id=" + p.id); } catch (e) { return toast(e.message, 4000); }
+  sheet("Пользователь Linux: " + (p.name || "ID " + p.id), [
+    { info: true, icon: "lock", label: "Один человек — один пользователь Linux", sub: "его окна и Claude запускаются от выбранного пользователя, в его пространстве" },
+    ...d.choices.map((c) => ({ label: c.name, icon: c.slug ? "place" : "key", on: c.name === d.current.name,
+      sub: [c.title, c.people.length ? "здесь же: " + c.people.join(", ") : "", c.why].filter(Boolean).join(" · "),
+      run: () => (c.name === d.current.name ? toast("Уже так") : c.why ? toast(c.why, 4000) : linuxPreview(p, c.slug)) })),
+  ], "Отмена");
+}
+
+async function linuxPreview(p, slug) {
+  let r; try { r = await api("/api/people/linux", { id: p.id, slug }); } catch (e) { return toast(e.message, 4000); }
+  sheet((p.name || "ID " + p.id) + ": сменить пользователя Linux?", [
+    { info: true, icon: "term", label: r.was.name + " → " + r.now.name, sub: "окна и Claude человека будут запускаться от " + r.now.name },
+    { info: true, icon: "eye", label: "Перестанет видеть", sub: linuxWhere(r.was) + " · сессий сейчас: " + r.lose },
+    { info: true, icon: "eye", label: "Увидит", sub: linuxWhere(r.now) + " · сессий сейчас: " + r.gain + (r.people.length ? " · здесь же: " + r.people.join(", ") : "") },
+    { info: true, icon: "check", label: "Ничего не удаляется", sub: "окна остаются на месте, вы их видите как раньше; вернуть — в карточке, «Вернуть как было»" },
+    { label: "Сменить на " + r.now.name, icon: "check", run: () => linuxApply(p, slug) },
+  ], "Отмена");
+}
+
+async function linuxApply(p, slug) {
+  let r; try { r = await api("/api/people/linux", { id: p.id, slug, apply: true }); } catch (e) { return toast(e.message, 4000); }
+  toast("Пользователь Linux: " + r.now.name);
+  const nxt = r.people?.find((x) => x.id === p.id);
+  if (nxt) personSheet({ ...nxt, geoip: p.geoip, attribution: p.attribution, undo: { slug: r.was.via === "space" ? r.was.space : "", name: r.was.name } });
+}
+
 export function personSheet(p) {
   const set = (role) => api("/api/people/role", { id: p.id, role }).then(() => toast("Роль: " + ROLE[role])).catch((e) => toast(e.message, 4000));
   const until = (days) => api("/api/people/access", { id: p.id, days }).then(() => toast(days ? `Доступ продлён на ${days} дней` : "Доступ бессрочный")).catch((e) => toast(e.message, 4000));
@@ -28,6 +65,8 @@ export function personSheet(p) {
   const exp = p.access_until ? new Date(p.access_until * 1000).toLocaleDateString("ru-RU") : "";
   sheet(p.name || "ID " + p.id, [
     ...(owner || dev() ? [{ info: true, icon: "place", label: "ID " + p.id, sub: personDetails(p).replace(/^[^·]*· /, "") }] : []),
+    ...(owner || dev() ? [linuxRow(p, owner)] : []),
+    ...(owner && p.undo ? [{ label: "Вернуть как было: " + p.undo.name, icon: "back", sub: "сменить обратно сразу", run: () => linuxApply(p, p.undo.slug) }] : []),
     ...(p.geoip && (owner || dev()) ? [{ info: true, icon: "globe", label: "Страна по IP", sub: (p.attribution || "IP Geolocation by DB-IP") + " · db-ip.com, CC BY 4.0" }] : []),
     { info: true, icon: "wait", label: exp ? (p.access_until * 1000 < Date.now() ? "Доступ закончился " : "Доступ до ") + exp : "Доступ бессрочный" },
     ...(exp ? [{ label: "Продлить на 30 дней от сегодня", icon: "plus", run: () => until(30) }, { label: "Сделать бессрочным", icon: "check", run: () => until(0) }]

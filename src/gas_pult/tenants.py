@@ -86,6 +86,28 @@ def user_of(slug: str) -> str:
     return PREFIX + check_slug(slug).replace("-", "_")
 
 
+def panel_user() -> str:
+    """Пользователь Linux, от которого работает сам пульт: окна людей без пространства — окна его сервера tmux."""
+    try:
+        import pwd
+        return pwd.getpwuid(os.geteuid()).pw_name
+    except (ImportError, AttributeError, KeyError):              # Windows или uid без записи в /etc/passwd
+        import getpass
+        return getpass.getuser()
+
+
+def linux_user(tenant: str | None, panel: str) -> dict:
+    """От какого пользователя Ubuntu пульт запускает окна tmux человека (карточка в «Людях»). С пространством —
+    пользователь пространства (``user_of``: окна — ``sudo -n -u <он> tmux``), без пространства — пользователь пульта
+    ``panel``: человек работает в окнах владельца. ``via`` — откуда взялось: ``space`` или ``panel``."""
+    if not tenant:
+        return {"name": panel, "via": "panel"}
+    try:
+        return {"name": user_of(tenant), "via": "space", "space": tenant}
+    except ValueError:                                           # имя пространства испорчено вручную
+        return {"name": "", "via": "space", "space": tenant}
+
+
 def paths(slug: str, base_root: Path | None = None) -> dict[str, Path]:
     base = (base_root or root()) / check_slug(slug)
     p = {k.replace("/", "_"): base / k for k in LAYOUT}

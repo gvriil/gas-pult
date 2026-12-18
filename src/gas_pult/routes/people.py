@@ -295,6 +295,19 @@ def people_access(self, b: dict):
     return {"people": panel.people_list(), **panel.geo.info()}
 
 
+def people_linux_get(self, q: dict):
+    """GET /api/people/linux — «Пользователь Ubuntu» человека: кто сейчас и из кого выбрать (владелец)"""
+    return self.panel.linux_choices(int(q.get("id") or 0))
+
+
+def people_linux(self, b: dict):
+    """POST /api/people/linux — перевести человека к пользователю Ubuntu ``slug`` ("" — ваш); без ``apply`` —
+    предпросмотр, с ``apply`` — смена, журнал админов и новый список людей"""
+    panel = self.panel
+    r = panel.linux_move(int(b.get("id", 0)), str(b.get("slug") or ""), b.get("apply") is True, by=self.who()[2])
+    return {**r, "people": panel.people_list(), **panel.geo.info()} if r.get("applied") else r
+
+
 def logout(self, b: dict):
     """POST /api/logout — «Выйти»: вход стирается (cookie сессии); по ссылке на пространство — её cookie"""
     panel = self.panel
@@ -380,7 +393,8 @@ def meta(self, q: dict):
 GET = {"/api/meta": meta, "/api/terms": terms_get, "/api/prefs": prefs_get, PERSONA: persona_get,
        "/api/team": team_get, TOUR: tour_get,
        "/api/country": country_get, "/api/email": email_get, "/api/passkeys": passkeys_get, "/api/oidc": oidc_get,
-       "/api/people": people_get, "/api/people/debug/log": debug_log, "/api/invite/qr": invite_qr}
+       "/api/people": people_get, "/api/people/debug/log": debug_log, "/api/invite/qr": invite_qr,
+       "/api/people/linux": people_linux_get}
 POST = {"/api/clientlog": clientlog, USES: uses, "/api/prefs": prefs_set, PERSONA: persona_set, "/api/team": team_set,
         "/api/terms/accept": terms_accept, "/api/country": country_set, FEEDBACK: feedback, TOUR: tour_set,
         "/api/passkeys/options": passkeys_options, "/api/passkeys/add": passkeys_add,
@@ -389,6 +403,7 @@ POST = {"/api/clientlog": clientlog, USES: uses, "/api/prefs": prefs_set, PERSON
         "/api/email/options": email_options, "/api/help/ask": help_ask, "/api/help/feedback": help_feedback,
         "/api/people/role": people_role, "/api/people/debug": people_debug,
         "/api/people/remove": people_remove, "/api/people/access": people_access,
+        "/api/people/linux": people_linux,
         "/api/logout": logout, "/api/invite/new": invite_new, "/api/invite/device": invite_device,
         "/api/link/tg": link_tg}
 POST_P = {CONFIRM_API: confirm}
