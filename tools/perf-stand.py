@@ -32,28 +32,46 @@ def main() -> int:
     home, data, sock = root / "home", root / "data", str(root / "tmux.sock")
     for d in (home, data):
         d.mkdir()
-    os.environ.update(HOME=str(home), GAS_PULT_DATA_DIR=str(data), GAS_PULT_TMUX_SOCKET=sock,
-                      XDG_CONFIG_HOME=str(home / ".config"), XDG_STATE_HOME=str(home / ".local/state"))
+    os.environ.update(
+        HOME=str(home),
+        GAS_PULT_DATA_DIR=str(data),
+        GAS_PULT_TMUX_SOCKET=sock,
+        XDG_CONFIG_HOME=str(home / ".config"),
+        XDG_STATE_HOME=str(home / ".local/state"),
+    )
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
     from gas_pult import webapp
     from gas_pult.config import Config
 
     tm = ["tmux", "-S", sock]
-    shell = "printf '%s\\n' 'Агент работает над задачей {i}' '● Читает файл report.md' '? для подсказок'; " \
-            "exec -a claude sleep 100000"
+    shell = (
+        "printf '%s\\n' 'Агент работает над задачей {i}' '● Читает файл report.md' '? для подсказок'; "
+        "exec -a claude sleep 100000"
+    )
     for i in range(a.windows):
         proj = home / "projects" / f"proj-{i % 8}"
         proj.mkdir(parents=True, exist_ok=True)
-        cmd = [*tm, "new-session", "-d", "-s", "gas-pult", "-n", f"chat-{i}", "-c", str(proj)] if i == 0 else \
-            [*tm, "new-window", "-t", "gas-pult", "-n", f"chat-{i}", "-c", str(proj)]
+        cmd = (
+            [*tm, "new-session", "-d", "-s", "gas-pult", "-n", f"chat-{i}", "-c", str(proj)]
+            if i == 0
+            else [*tm, "new-window", "-t", "gas-pult", "-n", f"chat-{i}", "-c", str(proj)]
+        )
         subprocess.run([*cmd, "bash", "-c", shell.format(i=i)], check=True)
     p = webapp.Panel(Config(token="1:T", owners=[1]))
     p.people.accept(1)
     p.people.set_country(1, chosen="NL")
     srv = ThreadingHTTPServer(("127.0.0.1", a.port), webapp.handler(p))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    print(json.dumps({"url": f"http://127.0.0.1:{srv.server_address[1]}/", "cookie": f"{webapp.webauth.COOKIE}={p.auth.issue(1)}",
-                      "windows": a.windows}), flush=True)
+    print(
+        json.dumps(
+            {
+                "url": f"http://127.0.0.1:{srv.server_address[1]}/",
+                "cookie": f"{webapp.webauth.COOKIE}={p.auth.issue(1)}",
+                "windows": a.windows,
+            }
+        ),
+        flush=True,
+    )
     try:
         threading.Event().wait()
     except KeyboardInterrupt:
