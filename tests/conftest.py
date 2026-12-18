@@ -111,3 +111,13 @@ def no_actor_leak():
     Pult.actor.uid = None
     yield
     Pult.actor.uid = None
+
+
+@pytest.fixture(autouse=True)
+def _no_profile_probe(request, monkeypatch):
+    """Проверка файла профиля пространства идёт командой в его tmux; в тестах её нет — запуск «как раньше»
+    (``None``). Сами проверки — tests/test_profile_fallback.py."""
+    if request.module.__name__.endswith("test_profile_fallback"):
+        return
+    from gas_pult import tenants
+    monkeypatch.setattr(tenants, "have_profiles", lambda slug: None)
