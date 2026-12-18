@@ -7895,7 +7895,9 @@ if (!DEMO || params.has("steps")) afterPaint(() => part("steplog").then((m) => m
 afterPaint(() => part("dropfiles").catch(() => {}));   // перетаскивание и вставка файлов (js/dropfiles.js)
 if (tg) { tg.ready(); tg.expand(); try { tg.disableVerticalSwipes?.(); } catch (e) {} tg.BackButton.onClick(back); tg.onEvent?.("themeChanged", applyTheme); tg.onEvent?.("viewportChanged", () => { fitViewport(); keepAnch(); }); }
 // iPad (владелец 17.11): Telegram показывает мини-приложение плавающим окном ~420 px, expand() — только по высоте.
-// Окно намного уже экрана — просим полный экран (Bot API 8.0); выключить — «Настройки» → «Во весь экран на планшете».
+// Полный экран — только по явному выбору человека (владелец 18.12, P0: «приложение не должно само переходить в
+// полноэкранный режим»): «Настройки» → «Во весь экран на планшете» (tgFull = "1"). Раньше он включался сам, если
+// окно уже 60 % экрана, — так открывалась панель в Telegram на компьютере и на iPad. Вышел из полного экрана — запоминаем.
 const tgBig = () => !!tg?.isVersionAtLeast?.("8.0") && screen.width >= 700;
 function tgFull() {
   const a = tg.contentSafeAreaInset || {}, b = tg.safeAreaInset || {};
@@ -7903,7 +7905,8 @@ function tgFull() {
 }
 if (tgBig()) {
   for (const ev of ["fullscreenChanged", "contentSafeAreaChanged", "safeAreaChanged"]) tg.onEvent(ev, tgFull);
-  if (innerWidth < screen.width * 0.6 && store("tgFull") !== "0") try { tg.requestFullscreen(); } catch (e) {}
+  tg.onEvent("fullscreenChanged", () => { if (!tg.isFullscreen && store("tgFull") === "1") store("tgFull", "0"); });
+  if (innerWidth < screen.width * 0.6 && store("tgFull") === "1") try { tg.requestFullscreen(); } catch (e) {}
 }
 fitViewport();
 window.visualViewport?.addEventListener("resize", fitViewport);
