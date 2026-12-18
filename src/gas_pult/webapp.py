@@ -547,8 +547,8 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
                 "focus": {"id": rec["id"], "name": rec.get("name", ""), "w": rec["w"], "space": rec.get("space"),
                           "exp": rec.get("exp"), "proj": rec.get("proj"),     # proj — ссылка на проект (добавлено)
                           "forever": bool(rec.get("forever")),                # «без срока»: срок не показываем
-                          # профиль (lab.py): новый чат — с выбором модели; репозитории GitHub — только владельцу
-                          **({"pick": True, "repos": False} if mine else {}),
+                          **({"pick": True} if mine else {}),                 # новый чат — с выбором модели (lab.py)
+                          "repos": bool(rec.get("space")),                    # репозитории владельца — только ему
                           "browser": bool(rec.get("browser"))}}            # можно подключить свой браузер
 
     # ---------- расход (usage.py) ----------
@@ -1660,7 +1660,7 @@ def handler(panel: Panel):
             w = panel.tmux.window(str(q.get("w") or ""))
             if not w:
                 raise LookupError("окна уже нет")
-            if not w.get("space") and (self.who()[1] != "owner" or (self.focused or {}).get("profile")):
+            if not w.get("space") and (self.focused is not None or self.who()[1] != "owner"):
                 raise ValueError("подключать репозитории к этой сессии может только владелец пульта")
             return w
 
