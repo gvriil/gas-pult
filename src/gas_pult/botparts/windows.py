@@ -200,6 +200,8 @@ class WindowsPart:
                 raise NotReady(why)                     # Codex: вставка ушла бы в вопрос, Enter = «Update now» (GAS-79)
             if w.get("harness") and h.is_ready(lines):
                 return
+            if w.get("harness") and (keys := h.dismiss(lines)):     # известный вопрос программы: не права и не выбор
+                self.tmux.keys(wid, *keys)
             sleep(1)
         raise NotReady(f"{h.title} не показал поле ввода за {h.READY_WAIT} с — сообщение сохранено: посмотрите "
                        "«Экран» и отправьте ещё раз")

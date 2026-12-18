@@ -115,6 +115,10 @@ class Harness:
     def is_ready(self, lines: list[str]) -> bool:
         return self.input_box(lines) is not None
 
+    def dismiss(self, lines: list[str]) -> list[str]:
+        """Клавиши, чтобы закрыть известный вопрос программы: он занял поле ввода и ничего не решает. Нет — пусто."""
+        return []
+
     def blocked(self, screen: str) -> str:
         """На экране вопрос агента, который «съест» вставку пульта, — причина для человека; иначе ""."""
         return ""
@@ -541,6 +545,16 @@ class Codex(Harness):
     # Без вопроса «Update available» при запуске: Enter вставки пульта в нём запускал npm install -g и выход Codex
     # (воспроизведено 08.12, GAS-79). Обновляет Codex владелец, а не сообщение в чат.
     NO_UPDATE_ASK = " -c check_for_update_on_startup=false"
+    # Без вопроса «Approaching rate limits — Switch to …?»: он закрывает поле ввода, и сообщение не доходит, а «1» молча
+    # сменила бы модель (стенд 17.12, 0.167). Настройка самого Codex; остаток лимита он по-прежнему пишет строкой.
+    NO_NUDGE = " -c notice.hide_rate_limit_model_nudge=true"
+    NUDGE = re.compile(r"Approaching rate limits\s.*Keep current model.*esc back\s*$", re.S)
+
+    def dismiss(self, lines):
+        """Тот же вопрос в окне, открытом раньше: Esc закрывает его, модель остаётся прежней."""
+        tail = [x for x in lines if x.strip()][-12:]
+        return ["Escape"] if self.NUDGE.search("\n".join(tail)) else []
+
     MEMORY = ("Память проекта — решения и привычки человека, с которым ты работаешь, — в файле {f}. Прочитай её перед "
               "первым ответом в этом чате и учитывай. Не спрашивай о том, что там уже есть.")
 
@@ -569,7 +583,8 @@ class Codex(Harness):
         b = self.binary()
         if not b:
             raise ValueError("Codex на сервере не установлен")
-        flags = self.NO_UPDATE_ASK + " -a on-request -s workspace-write" + self.knowledge(path, guest_home)
+        flags = self.NO_UPDATE_ASK + " -a on-request -s workspace-write" + self.NO_NUDGE
+        flags += self.knowledge(path, guest_home)
         flags += self.AUTO if auto else ""
         env = ""
         if guest_home:                                  # окно гостя (guest_agents.py)
