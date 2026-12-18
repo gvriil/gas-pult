@@ -45,6 +45,7 @@ from gas_pult import (
     outbox,
     pi_journal,
     projects,
+    provider_accounts,
     providers,
     repos,
     safecmd,
@@ -803,6 +804,13 @@ class SessionsPart:
             lambda: self._open_in(path, profile, person, uid, resume, model, name, mcp_off, effort, guest=guest),
             label, uid)
 
+    def _verify_account(self, profile: str, st: dict, *, path: str, sid: str, home, uid, w: dict | None = None) -> None:
+        """Запуск только под тем аккаунтом поставщика, что выбран в пространстве (``provider_accounts``): старый чат
+        или чужой вход не подхватываются молча — остановка с указанием слоя и что переподключить."""
+        provider_accounts.verify_launch(profile or "claude", st, path=path, sid=sid or "", home=home, w=w, uid=uid,
+                                        owners=getattr(self.cfg, "owners", ()),
+                                        is_client_space=bool(w and w.get("space")))
+
     def _default_profile(self, uid=None, own: bool = False) -> str:
         """Поставщик по умолчанию для пустого профиля («Авто») по цепочке ``fallback_chain`` владельца; ``own`` — чат
         самого владельца (``lab.Lab.mine``: сначала подписки)."""
@@ -865,6 +873,7 @@ class SessionsPart:
         home = self.pult.claude_dir(person) if person is not None else None
         st = self.pult.state()
         models.check_model(profile, model)
+        self._verify_account(profile, st, path=path, sid=resume, home=home, uid=uid)
         cmd = models.command(self.cfg.claude, profile, st, home=home, path=path, model=model)
         if model:
             cmd += f" --model {shlex.quote(model)}"
@@ -1077,6 +1086,7 @@ class SessionsPart:
         if gone := self.no_claude():
             raise ValueError(gone)
         home = self.pult.home_of(w)
+        self._verify_account(profile, st, path=w["path"], sid=str(w.get("sid") or ""), home=home, uid=uid, w=w)
         own, level = self.own_choice({**w, "profile": profile}, st)
         own = models.safe_model(profile, own)
         cmd = models.command(self.cfg.claude, profile, st, home=home, path=w["path"], model=own)  # нет ключа
@@ -1306,8 +1316,17 @@ class SessionsPart:
             effort = level if same else ""
         if model is None:                               # смена поставщика: модель этого чата — его по умолчанию;
             model = models.safe_model(profile, own) if same else ""
-        # нет ключа — ошибка здесь, до закрытия окна
-        cmd = models.command(self.cfg.claude, profile, st, home=home, path=path, model=model)
+        # другой аккаунт, чем выбран в пространстве, и нет ключа — ошибка здесь, до закрытия окна
+        self._verify_account(profile, st, path=path, sid=str(chat.get("sid") or "") if keep else "", home=home,
+                             uid=uid, w=w)
+        try:
+            if profile not in ("", "claude") and profile in balance.marked(st):
+                raise ValueError(f"у поставщика {models.BY_ID[profile]['title']} закончился баланс")
+            cmd = models.command(self.cfg.claude, profile, st, home=home, path=path, model=model)
+        except ValueError as e:                          # причина и что доступно вместо, без тихой подмены на Claude
+            alts = models.available_alternatives(st, countries=self.countries(uid) if uid is not None else None,
+                                                 exclude=profile)
+            raise ValueError(f"{e}. {models.format_alternatives(alts)}") from None
         if gone := self.no_claude():                     # и нет программы — тоже до закрытия: чат остаётся, как был
             raise ValueError(gone)
         cmd += repos.flags(st, path)                     # подключённые репозитории — снова в сессии (задача 43)

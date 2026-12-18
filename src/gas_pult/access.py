@@ -19,7 +19,8 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/focus/browser", "/api/focus/auto",
               "/api/media", "/api/project/file", "/api/run", "/api/commands/run", "/api/commands/mark",
               "/api/commands/output", "/api/close",
-              "/api/restart", "/api/keys", "/api/keys/remove", "/api/providers", "/api/voice/choose",
+              "/api/restart", "/api/keys", "/api/keys/remove", "/api/providers", "/api/provider-accounts",
+              "/api/voice/choose",
               "/api/models", "/api/openrouter/start", "/api/openrouter/info", "/api/openrouter/models",
               "/api/people", "/api/people/role", "/api/people/remove", "/api/people/name", "/api/fallback", "/api/team",
               "/api/cost/limits", "/api/cost/decide",
@@ -262,7 +263,8 @@ V1_NEVER = (CONFIRM | set(TERM) | set(TTY) | set(DRAFTS) | set(BILLING_POST) | s
             {"/api/drafts/check", "/api/bridge/confirm", "/api/bridge/reject", "/api/tasks/run", "/api/tasks/remove",
              "/api/people", "/api/people/role", "/api/people/remove", "/api/people/access", "/api/people/linux",
              "/api/people/name", "/api/keys",
-             "/api/keys/remove", "/api/providers", "/api/prefs", PERSONA, "/api/notify/prefs", "/api/notify/level",
+             "/api/keys/remove", "/api/providers", "/api/provider-accounts", "/api/prefs", PERSONA, "/api/notify/prefs",
+             "/api/notify/level",
              "/api/model/default", "/api/cost/limits", "/api/invite/new", "/api/focus/new", "/api/close",
              "/api/restart", "/api/login/code"}) - {"/api/drafts"}
 assert not ({p for g in V1_POST.values() for p in g} | {p for g in V1_GET.values() for p in g}) & V1_NEVER
