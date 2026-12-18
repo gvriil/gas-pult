@@ -80,7 +80,9 @@ async function spaceOpen(s) {
   sheet("Модель · этот чат", d.profiles.length ? [...(now ? [{ info: true, icon: "chip", label: "Сейчас: " + now }] : []), ...d.profiles.flatMap((p) => [
     ...(many ? [{ info: true, icon: "chip", label: p.title }] : []),
     ...p.models.map((m) => ({ label: m.alias ? m.name : (many ? "Авто · " + p.title : "Авто"), sub: m.sub, icon: "chip",
-      on: p.id === d.profile && m.alias === d.model, run: () => spaceApply(s, p, m) })),
+      // отмечена та, что работает: запущена с --model — по ней, иначе — по строке статуса («Sonnet 5.5» → sonnet)
+      on: p.id === d.profile && (d.model ? m.alias === d.model : !!m.alias && now.toLowerCase().includes(m.alias.toLowerCase())),
+      run: () => spaceApply(s, p, m) })),
   ])] : [{ info: true, icon: "warn", label: "В пространстве пока нет моделей для выбора", sub: "поставщика подключает владелец пульта" }]);
 }
 async function spaceApply(s, p, m, force) {

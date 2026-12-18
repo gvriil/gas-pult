@@ -54,8 +54,9 @@ def choices(slug: str, claude_models, keys_of=keys) -> list[dict]:
     out = []
     if t.get("claude_login") and (not j or models.allowed("claude", j)):
         out.append({"id": "claude", "title": "Claude",
-                    "models": [AUTO, *({"alias": m, "name": m.capitalize(), "sub": SUB.get(m, "")}
-                                       for m in claude_models)]})
+                    # без «Авто»: продолженный разговор Claude Code остаётся на своей модели, и ``--model default`` его
+                    # не переводит (проверено 18.12 в живом пространстве: /status — прежний Sonnet, «Default» — Opus)
+                    "models": [{"alias": m, "name": m.capitalize(), "sub": SUB.get(m, "")} for m in claude_models]})
     have = keys_of(slug)
     for pid in tenants.api_profiles(j):
         if pid in have:

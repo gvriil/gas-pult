@@ -112,7 +112,7 @@ def test_tester_403_ambassador_lists_own_space(world, monkeypatch):  # noqa: F81
     (keys / "openrouter.json").write_text("{}")
     code, d = call(w, f"/api/space/models?w={q(wid)}")
     assert code == 200 and [x["id"] for x in d["profiles"]] == ["claude", "openrouter"], d
-    assert [m["alias"] for m in d["profiles"][0]["models"]] == ["", "opus", "sonnet", "haiku"]
+    assert [m["alias"] for m in d["profiles"][0]["models"]] == ["opus", "sonnet", "haiku"]    # у Claude — без «Авто»
     assert [m["alias"] for m in d["profiles"][1]["models"]] == ["", *models.OPENROUTER_APPROVED]
     assert d["profile"] == "claude" and d["model"] == ""
     for foreign in (w["other_w"], w["owner_w"]):                     # чужое пространство и окно владельца — нет
@@ -145,14 +145,16 @@ def test_ambassador_switches_model_same_conversation(world, monkeypatch):  # noq
     assert new["mark"] == "claude" and new["sid"] == SID and new["path"] == win["path"] and new["name"] == win["name"]
     ids = [s["id"] for s in call(w, "/api/sessions")[1]["sessions"]]
     assert d["id"] in ids and wid not in ids                       # один чат — одно окно
-    # «Авто» у Claude — явно --model default: продолженный разговор иначе остался бы на Sonnet (проверка 18.12 в
-    # живом пространстве; code.claude.com/docs/en/model-config); в списке это снова «Авто»
+    # «Авто» у Claude нет: продолженный разговор остаётся на своей модели, и ни пустой флаг, ни --model default его не
+    # переводят (проверка 18.12 в живом пространстве); модель — только явная
     code, d2 = call(w, "/api/space/model", {"w": d["id"], "profile": "claude", "model": ""})
+    assert code == 400 and "выберите из списка" in d2["error"]
+    code, d2 = call(w, "/api/space/model", {"w": d["id"], "profile": "claude", "model": "opus"})
     assert code == 200, d2
-    assert wait(lambda: (raw_win(d2["id"]) or {}).get("asked") == "default")
+    assert wait(lambda: (raw_win(d2["id"]) or {}).get("asked") == "opus")
     assert raw_win(d2["id"])["sid"] == SID
     code, d3 = call(w, f"/api/space/models?w={q(d2['id'])}")
-    assert code == 200 and d3["model"] == "" and d3["profile"] == "claude"
+    assert code == 200 and d3["model"] == "opus" and d3["profile"] == "claude"
 
 
 def test_api_profile_auto_without_model_flag(world, monkeypatch):  # noqa: F811
