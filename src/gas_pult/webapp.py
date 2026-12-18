@@ -1095,15 +1095,18 @@ def handler(panel: Panel):
     bs_gz = gzip.compress(bs_page, 9)
     bs_parts: dict[str, tuple[bytes, bytes, str]] = {}   # части в бренде Botsmith — по первому запросу
 
-    def page_for(host: str) -> tuple[bytes, bytes]:
+    def page_for(host: str, demo: bool = False) -> tuple[bytes, bytes]:
         """Страница для адреса из запроса: ``og:image`` — полным адресом (так просят Telegram и iMessage). Адрес —
-        только буквы, цифры, точки, дефисы и порт; адресов немного (кэш до 8), остальные — без полного адреса."""
+        только буквы, цифры, точки, дефисы и порт; адресов немного (до 16), остальные — без полного адреса."""
+        plain = (bs_page, bs_gz) if demo else (page_plain, page_gz)
         if not ORIGIN_OK.fullmatch(host or ""):
-            return page_plain, page_gz
-        if host not in origin_pages and len(origin_pages) < 8:
+            return plain
+        key = host + ("|demo" if demo else "")
+        if key not in origin_pages and len(origin_pages) < 16:
             body = page.replace(b"__ORIGIN__", f"https://{host}".encode())
-            origin_pages[host] = (body, gzip.compress(body, 9))
-        return origin_pages.get(host) or (page_plain, page_gz)
+            body = brand.botsmith_page(body) if demo else body
+            origin_pages[key] = (body, gzip.compress(body, 9))
+        return origin_pages.get(key) or plain
     whatsnew = json.loads(resources.files("gas_pult").joinpath("web/whatsnew.json").read_text(encoding="utf-8"))
     offer_page = resources.files("gas_pult").joinpath("web/offer.html").read_bytes()
     q_page = resources.files("gas_pult").joinpath("web/q.html").read_bytes()     # анкета клиента (0010)
@@ -1705,13 +1708,17 @@ def handler(panel: Panel):
                 return self.go(DESKTOP_URL, (desk_cookie(desk_pass(got[0]), tab=True),))
             if POP_PATH.match(url.path) or PAGE_PATH.match(url.path):   # вынос в окно (30.11) и /users: та же страница
                 if "demo" in urllib.parse.parse_qs(url.query, keep_blank_values=True):
-                    return self.reply(200, bs_page, "text/html; charset=utf-8", packed=bs_gz, etag=f'"{build}-bs"')
+                    host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ""
+                    body, packed = page_for(host, demo=True)
+                    return self.reply(200, body, "text/html; charset=utf-8", packed=packed, etag=f'"{build}-bs"')
                 body, packed = page_for(self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "")
                 return self.reply(200, body, "text/html; charset=utf-8", packed=packed, etag=f'"{build}"')
             if url.path in ("/", "/index.html"):
                 qs = urllib.parse.parse_qs(url.query, keep_blank_values=True)
                 if "demo" in qs or qs.get("brand") == ["botsmith"]:     # демо из QR и вход гостя — Botsmith
-                    return self.reply(200, bs_page, "text/html; charset=utf-8", packed=bs_gz, etag=f'"{build}-bs"')
+                    host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ""
+                    body, packed = page_for(host, demo=True)
+                    return self.reply(200, body, "text/html; charset=utf-8", packed=packed, etag=f'"{build}-bs"')
                 body, packed = page_for(self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "")
                 return self.reply(200, body, "text/html; charset=utf-8", packed=packed, etag=f'"{build}"')
             if url.path == "/api/demo/info":            # демо без входа: есть ли ролик «Смотреть, 1 мин» (24.11)

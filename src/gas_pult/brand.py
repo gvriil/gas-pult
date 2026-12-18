@@ -78,7 +78,9 @@ IPHONES = ((440, 956, 3), (430, 932, 3), (428, 926, 3), (402, 874, 3), (393, 852
            (375, 667, 2))
 ICONS.update({f"/splash-{w}x{h}-{t}.png": (f"splash-{w}x{h}-{t}.png", "image/png")
               for w, h, _ in IPHONES for t in ("light", "dark")})
-TAGLINE = "Агент делает рутину — вы подтверждаете «Да». Ответы в телефоне, голосом и кнопкой."
+# Описание для людей — превью ссылки и поиск (владелец 16.12: «правильное описание проекта»); фраза — из правил продукта
+TITLE = "Лагода — личный ИИ-помощник"
+TAGLINE = "Одно окно, где ИИ работает в ваших программах, а важное делает только после вашего «Да»."
 
 # Демо и вход для гостей — бренд Botsmith (владелец 24.11: «и из демо тоже… поставь botsmith»; строка — как в питче).
 # Вариант страницы — только на /?demo и /?brand=botsmith: «Лагода» + «by Botsmith», без знака, своя строка под ним.
@@ -112,7 +114,6 @@ def botsmith_page(page: bytes) -> bytes:
     s = botsmith_text(page.decode("utf-8"))
     s = s.replace("import(`/js/${name}.js`)", "import(`/js/${name}.js?brand=botsmith`)")   # части — тоже Botsmith
     s = s.replace(TAGLINE, BS_TAGLINE).replace('href="/favicon.svg?v=lagoda"', 'href="/brand/botsmith-icon.svg"')
-    s = re.sub(r'<meta property="og:image[^>]*>', "", s)            # превью — прежний знак; своего у демо пока нет
     return s.replace("</head>", BS_CSS + "</head>", 1).encode("utf-8")
 
 
@@ -120,7 +121,7 @@ def head_tags() -> str:
     """Превью ссылки (Telegram, iMessage, WhatsApp), цвет панели браузера по теме и экраны запуска iOS.
     ``__ORIGIN__`` сервер заменяет на адрес панели из запроса (превью требует полный адрес картинки)."""
     og = (f'<meta name="description" content="{TAGLINE}"><meta property="og:type" content="website">'
-          f'<meta property="og:site_name" content="{DEFAULT}"><meta property="og:title" content="{DEFAULT}">'
+          f'<meta property="og:site_name" content="{DEFAULT}"><meta property="og:title" content="{TITLE}">'
           f'<meta property="og:description" content="{TAGLINE}"><meta property="og:url" content="__ORIGIN__/">'
           '<meta property="og:image" content="__ORIGIN__/og.png"><meta property="og:image:width" content="1200">'
           '<meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">'
