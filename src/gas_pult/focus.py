@@ -112,6 +112,12 @@ def _recipient_digest(rid: str, email: str) -> str:
     return _h(f"recipient:{rid}:{email}")
 
 
+def recipient_is(rid: str, expected: str, email) -> bool:
+    """Адрес ``email`` — получатель этой защищённой ссылки? (без раскрытия адреса: хранится только отпечаток)"""
+    addr = emailcode.normalize(email)
+    return bool(addr and expected and hmac.compare_digest(expected, _recipient_digest(rid, addr)))
+
+
 def _recipient_ok(rid: str, expected: str, proof: RecipientProof | None, now: float) -> bool:
     email = emailcode.normalize(proof.verified_email) if isinstance(proof, RecipientProof) else None
     return bool(email and proof.invite_id == rid and proof.second_factor in SECOND_FACTORS

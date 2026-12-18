@@ -24,7 +24,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
 </style>`);
 
 // запрос до входа — без заголовка фокуса и без перехода на экран входа по 401 (как «Попросить доступ»)
-async function open(path, body) {
+export async function open(path, body) {
   if (DEMO) return demoApi(path, body);
   const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify(body) } : { credentials: "same-origin" });
   const d = await r.json().catch(() => ({}));

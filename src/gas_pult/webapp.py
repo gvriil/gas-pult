@@ -1869,6 +1869,10 @@ def handler(panel: Panel):
                 return self.dispatch(self.focus_open)
             if path == "/api/focus/ask":                   # «Попросить доступ»: ссылка не открылась (до входа)
                 return self.dispatch(self.focus_ask)
+            if path == "/api/focus/guard/email":           # защищённая ссылка: код получателю на почту
+                return self.dispatch(self.focus_guard_email)
+            if path == "/api/focus/guard/options":         # защищённая ссылка: запрос ключа входа (passkey)
+                return self.dispatch(lambda: panel.keys.login_options(self.client_ip()))
             if path == "/api/focus/back/email":            # «Войти в свой чат» по почте: код
                 return self.dispatch(lambda: panel.focus_back_email_start(self.small_json().get("email"),
                                                                           self.client_ip()))
@@ -2235,8 +2239,9 @@ def handler(panel: Panel):
         def focus_open(self):
             """Страница прочитала токен из «#focus=…» и отдала сюда: cookie устройства (первое открытие — привязка).
             Ссылка не действует — ``focus.Gone``: ответ 410 даёт ``dispatch`` (один ответ на запрос)."""
-            b = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0) or 0), 4096)) or b"{}")
-            token = str((b if isinstance(b, dict) else {}).get("token") or "")
+            b = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0) or 0), 16384)) or b"{}")
+            b = b if isinstance(b, dict) else {}
+            token = str(b.get("token") or "")
             # владелец 21.11: «по фокус-ссылке должны быть все инструменты такие же, как и без неё». Ссылку открыл
             # сам владелец на устройстве, где он вошёл, — открываем обычную панель на этом чате (все инструменты);
             # устройство к ссылке не привязываем (слоты устройств — для того, кому ссылку отправили). Ссылка тестового
@@ -2259,7 +2264,10 @@ def handler(panel: Panel):
                 if (b if isinstance(b, dict) else {}).get("privacy") is not True:
                     raise consents.DocNeeded(need)
                 docs_accept(f"focus:{r0['id']}")
-            value, rec = panel.focus.open(token, self.focus_cookie(), webauth.device(self.client()[1]))
+            # защищённая ссылка (GAS-90): доказательство — код с почты получателя и его ключ входа; строит сервер
+            proof = (panel.focus_guard_proof(r0["id"], b, self.client_ip())
+                     if r0 and r0.get("recipient") and b.get("pk") else None)
+            value, rec = panel.focus.open(token, self.focus_cookie(), webauth.device(self.client()[1]), proof=proof)
             age = max(60, int(rec["exp"] - time.time()))
             if rec.get("mode") == focus.SPACE and rec.get("space") and not panel.people.accepted(focus.vuid(rec["id"])):
                 # владелец 19.11: «попал по ссылке — значит проверен; не спрашивать ни про страну, ни про что» —
@@ -2276,6 +2284,10 @@ def handler(panel: Panel):
             """Тело до входа: не больше 4 КБ, только объект."""
             b = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0) or 0), 4096)) or b"{}")
             return b if isinstance(b, dict) else {}
+
+        def focus_guard_email(self):
+            b = self.small_json()
+            return panel.focus_guard_start(str(b.get("token") or ""), b.get("email"), self.client_ip())
 
         def focus_back_verify(self):
             b = self.small_json()

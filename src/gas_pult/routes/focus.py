@@ -26,7 +26,7 @@ def focus_new(self, b: dict):
         return panel.focus_space(str(b["space"]), self.terms_uid(), str(b.get("base", "")),
                                  str(b.get("ttl") or "7d"), int(b.get("max", 3) or 0),
                                  str(b.get("rights") or "full"), str(b.get("name") or ""),
-                                 str(b.get("audience") or "client"))
+                                 str(b.get("audience") or "client"), str(b.get("recipient") or ""))
     return panel.focus_new(str(b.get("w", "")), self.terms_uid(), str(b.get("base", "")),
                            str(b.get("proj") or ""), str(b.get("mode") or ""))
 

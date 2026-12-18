@@ -301,8 +301,10 @@
 | `/api/focus/device` | POST | владелец | `FOCUS` | «Открыть на другом устройстве»: одноразовая ссылка той же записи на 15 минут и QR; с фокус-ссылки — своя запись, у владельца — id | `id`, `base` | `url`, `exp`, `used`, `max`, `qr` |
 | `/api/focus/extend` | POST | владелец | — | Продлить фокус-ссылку: та же ссылка и история, срок +1, 7 или 30 дней | `id`, `days` | — |
 | `/api/focus/forever` | POST | владелец | — | Ссылка на проект или чат — без срока (вкл/выкл; владелец) | `id`, `on` | — |
+| `/api/focus/guard/email` | POST | без входа | — | Защищённая ссылка: отправить код получателю на почту; ответ одинаков для любого адреса | `token`, `email` | `sent`, `resend_in`, `ttl`, `message` |
+| `/api/focus/guard/options` | POST | без входа | — | Защищённая ссылка: запрос ключа входа (passkey) получателя | — | `id`, `options` |
 | `/api/focus/list` | GET | владелец | — | Действующие фокус-ссылки — без токенов | — | `links` |
-| `/api/focus/new` | POST | владелец | — | Новая фокус-ссылка: сессия, проект или пространство; права и срок | `space`, `base`, `ttl`, `max`, `rights`, `name`, `audience`, `w`, `proj`, `mode` | — |
+| `/api/focus/new` | POST | владелец | — | Новая фокус-ссылка: сессия, проект или пространство; права и срок | `space`, `base`, `ttl`, `max`, `rights`, `name`, `audience`, `recipient`, `w`, `proj`, `mode` | — |
 | `/api/focus/open` | POST | без входа | — | Первое открытие фокус-ссылки: привязать устройство (cookie). Без согласия с политикой ПДн и условиями — 409 code=privacy, docs; повтор с privacy: true — согласие в журнал | `token`, `privacy` | `ok, name, id, mode; cookie` |
 | `/api/focus/qr` | POST | владелец | — | QR ссылки (POST — адрес с токеном не попадает в журнал прокси) | `url` | — |
 | `/api/focus/revoke` | POST | владелец | — | Погасить фокус-ссылку | `id` | `ok`, `links` |
