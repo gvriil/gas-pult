@@ -75,10 +75,24 @@ def oidc_get(self, q: dict):
     return panel.oidc.info(self.terms_uid())
 
 
+def _list(self) -> list[dict]:
+    """Люди для «Людей»: почта — только владельцу (личные данные — как ID и страна в карточке человека: владельцу или в
+    режиме разработчика). Админ видит людей, но не их адреса."""
+    ppl = self.panel.people_list()
+    return ppl if self.who()[1] == "owner" else [{k: v for k, v in x.items() if k != "email"} for x in ppl]
+
+
+def people_name(self, b: dict):
+    """POST /api/people/name — изменить имя человека (владелец — любого, админ — участника и наблюдателя)"""
+    panel = self.panel
+    panel.rename_person(int(b.get("id", 0)), str(b.get("name") or ""), self.who()[1], by=self.who()[2])
+    return {"people": _list(self), **panel.geo.info()}
+
+
 def people_get(self, q: dict):
     """GET /api/people"""
     panel = self.panel
-    return {"people": panel.people_list(), **panel.geo.info()}
+    return {"people": _list(self), **panel.geo.info()}
 
 
 def invite_qr(self, q: dict):
@@ -256,7 +270,7 @@ def people_role(self, b: dict):
     """POST /api/people/role"""
     panel = self.panel
     panel.set_role(int(b.get("id", 0)), str(b.get("role", "")), by=self.who()[1])
-    return {"people": panel.people_list(), **panel.geo.info()}
+    return {"people": _list(self), **panel.geo.info()}
 
 
 def people_debug(self, b: dict):
@@ -272,7 +286,7 @@ def people_debug(self, b: dict):
             raise ValueError("нет такого пространства — отладчик работает только в песочнице")
         r = panel.people.set_debug(uid, slug, int(b.get("days") or 30))
         adminlog.log(uid, "debug_on", by=self.who()[2], slug=slug, until=r["until"])
-    return {"people": panel.people_list(), **panel.geo.info()}
+    return {"people": _list(self), **panel.geo.info()}
 
 
 def debug_log(self, q: dict):
@@ -285,14 +299,14 @@ def people_remove(self, b: dict):
     panel = self.panel
     panel.admin_may(int(b.get("id", 0)), self.who()[1])
     panel.forget_person(int(b.get("id", 0)))
-    return {"people": panel.people_list(), **panel.geo.info()}
+    return {"people": _list(self), **panel.geo.info()}
 
 
 def people_access(self, b: dict):
     """POST /api/people/access — продлить доступ: дней (0 — бессрочно)"""
     panel = self.panel
     panel.set_access(int(b.get("id", 0)), int(b.get("days", 0)), by=self.who()[1])
-    return {"people": panel.people_list(), **panel.geo.info()}
+    return {"people": _list(self), **panel.geo.info()}
 
 
 def people_linux_get(self, q: dict):
@@ -305,7 +319,7 @@ def people_linux(self, b: dict):
     предпросмотр, с ``apply`` — смена, журнал админов и новый список людей"""
     panel = self.panel
     r = panel.linux_move(int(b.get("id", 0)), str(b.get("slug") or ""), b.get("apply") is True, by=self.who()[2])
-    return {**r, "people": panel.people_list(), **panel.geo.info()} if r.get("applied") else r
+    return {**r, "people": _list(self), **panel.geo.info()} if r.get("applied") else r
 
 
 def logout(self, b: dict):
@@ -405,6 +419,7 @@ POST = {"/api/clientlog": clientlog, USES: uses, "/api/prefs": prefs_set, PERSON
         "/api/people/role": people_role, "/api/people/debug": people_debug,
         "/api/people/remove": people_remove, "/api/people/access": people_access,
         "/api/people/linux": people_linux,
+        "/api/people/name": people_name,
         "/api/logout": logout, "/api/invite/new": invite_new, "/api/invite/device": invite_device,
         "/api/link/tg": link_tg}
 POST_P = {CONFIRM_API: confirm}

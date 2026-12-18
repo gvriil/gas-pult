@@ -46,7 +46,7 @@ def run(base: str):
                 assert pg.evaluate("(() => { const b = document.querySelector('.us-bg'); "
                                    "return b.scrollWidth <= b.clientWidth + 1; })()"), tag
             # поиск и отбор по роли
-            pg.fill("#usQ", "анн")
+            pg.fill("#usQ", "анн")                                            # «Анна» — до и после переименования
             pg.wait_for_function(f"{ROWS} === 1", timeout=5000)
             pg.fill("#usQ", "")
             pg.click(".us-chips [data-f=viewer]")
@@ -54,6 +54,16 @@ def run(base: str):
             assert "Анна" in pg.evaluate("document.querySelector('.us-t tbody').innerText"), tag
             pg.click(".us-chips [data-f=viewer]")                          # второе нажатие — снова все
             assert pg.evaluate(ROWS) == 2, tag
+            if w >= 600:                                                   # почта — столбцом (владельцу)
+                assert "ivan@example.com" in pg.evaluate("document.querySelector('.us-t').innerText"), tag
+            # имя — карандашом в строке, без карточки; таблица — с новым именем
+            pg.click(".us-t tr[data-id='3'] [data-a=name]")
+            pg.wait_for_selector("#personName", timeout=5000)
+            pg.fill("#personName", "Анна Петрова")
+            pg.click("#personNameOk")
+            pg.wait_for_function("!document.querySelector('#personName') && "
+                                 "document.querySelector('.us-t').innerText.includes('Анна Петрова')", timeout=5000)
+            assert pg.evaluate("document.querySelectorAll('.sheet-bg').length") == 0, tag
             if w >= 600:                                                   # сортировка по столбцу
                 pg.click(".us-t th [data-k=name]")
                 assert pg.evaluate("document.querySelector('.us-t th[aria-sort]').innerText").startswith("Человек"), tag

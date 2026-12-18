@@ -509,6 +509,7 @@ function demoApi(path, body) {
   if (path.split("?")[0] === "/api/overview") return demoOverview(path);
   if (path === "/api/subscriptions") return demoSubs();
   if (path.split("?")[0] === "/api/people/linux") return demoLinux(path, body);
+  if (path === "/api/people/name") { (demoApi.pn ||= {})[body.id] = body.name; return demoApi("/api/people"); }   // имя — в памяти демо
   if (path.split("?")[0] === "/api/chat/mcp") return Promise.resolve({ id: body.w, off: body.off || [] });
   if (path.split("?")[0] === "/api/steps") { const t0 = Date.now() / 1000; const all = [
     { at: t0 - 600, dur: 74, prompt: "Проверь сборку и запусти тесты", answer: "Тесты прошли: 58 из 58. Сборку можно запускать командой ниже.", steps: [
@@ -543,8 +544,8 @@ function demoApi(path, body) {
     "/api/cost/decide": { result: demoApi.pz === "stopped" ? "⏹ «gas-pult» остаётся на паузе по расходу." : "▶️ «gas-pult»: пауза снята, лимит увеличен. Claude продолжает.", limits: demoApi.lim },
     "/api/people": { geoip: true, attribution: "IP Geolocation by DB-IP", attribution_url: "https://db-ip.com", people: [
       { id: 1, role: "owner", name: "", username: "", terms: { version: "2026-11-02", at: 1793491200 }, country: { chosen: "NL", phone: true, phone_cc: "NL", ip_cc: "NL", mismatch: false }, linux_user: { name: "demo", via: "panel" } },
-      { id: 2, role: "member", name: "Иван", username: "ivan", terms: { version: "2026-11-02", at: 1793491200 }, country: { chosen: "NL", phone: true, phone_cc: "RU", ip_cc: "RU", mismatch: true }, ...demoLx(2) },
-      { id: 3, role: "viewer", name: "Анна", username: "", country: { chosen: "" }, ...demoLx(3) }] },
+      { id: 2, role: "member", name: (demoApi.pn ||= {})[2] ?? "Иван", username: "ivan", email: { address: "ivan@example.com", second_factor: true }, terms: { version: "2026-11-02", at: 1793491200 }, country: { chosen: "NL", phone: true, phone_cc: "RU", ip_cc: "RU", mismatch: true }, ...demoLx(2) },
+      { id: 3, role: "viewer", name: (demoApi.pn ||= {})[3] ?? "Анна", username: "", country: { chosen: "" }, ...demoLx(3) }] },
     "/api/country": { chosen: demoApi.cc || (params.has("country") ? "" : "NL"), phone: !params.has("country"), phone_cc: params.has("country") ? "" : "NL", ip_cc: "NL", ip_at: 1793491200, mismatch: false, effective: ["NL"],
       need: params.has("country") && !demoApi.cc, server: "NL", check: ["NL"], geoip: true, geoip_at: 1793491200, attribution: "IP Geolocation by DB-IP", attribution_url: "https://db-ip.com", bot: "pult_demo_bot",
       options: [["NL", "Нидерланды"], ["DE", "Германия"], ["GB", "Великобритания"], ["FR", "Франция"], ["ES", "Испания"], ["PT", "Португалия"], ["PL", "Польша"], ["CY", "Кипр"], ["RS", "Сербия"],

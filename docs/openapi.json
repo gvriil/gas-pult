@@ -9559,6 +9559,55 @@
     }
    }
   },
+  "/api/people/name": {
+   "post": {
+    "summary": "Изменить имя человека (владелец — любого, админ — участника и наблюдателя)",
+    "tags": [
+     "Люди, вход, приглашения"
+    ],
+    "operationId": "post_people_name",
+    "x-access": {
+     "role": "admin",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "name": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "people": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/people/remove": {
    "post": {
     "summary": "Убрать человека",
