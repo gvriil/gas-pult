@@ -29,6 +29,7 @@ from gas_pult import (
     projects,
     repos,
     router,
+    space_agy,
     space_projects,
     space_sessions,
     spaces,
@@ -669,6 +670,10 @@ class ProjectsPart:
         if folder not in {x["folder"] for x in space_projects.listing(slug, fresh=True)}:
             raise LookupError(space_projects.NOT_FOUND)
         prof = self.space_profile(slug, uid) if uid is not None else ""
+        if prof == space_agy.MARK:                       # открыт только Gemini: его окно, новый разговор
+            raw = space_agy.new_window(slug, folder, str(path))
+            self.space_claude_check(slug, raw)
+            return raw
         args = (repos.flags(self.pult.state(), str(path)) + " " + args).strip()   # подключённые репозитории
         raw = tenants.new_window(slug, folder, str(path), args=args, **({"profile": prof} if prof else {}))
         with contextlib.suppress(RuntimeError, OSError):

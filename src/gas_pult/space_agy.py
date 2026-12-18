@@ -1,0 +1,99 @@
+"""Google Antigravity (Gemini) в пространстве — шаг 2 (владелец 18.12: «Пространства… Программы agy в пространстве нет,
+окно Antigravity пространство не открывает — надо добавить»; Antigravity — только другим пользователям Ubuntu, изоляция
+на уровне ОС).
+
+- Программа — общая копия ``/usr/local/bin/agy`` (владелец поставил 18.12): её видят все пользователи Ubuntu, папку
+  владельца — нет.
+- Окно — в tmux пространства, от его пользователя Linux; ``HOME`` окна — ``config/agy`` пространства (папку создаёт
+  ``pult-tenant``; служба ``pult-share`` открывает историю группе пульта, файл входа остаётся только пространству).
+- Историю пульт читает тем же кодом, что у участников: ``agy_journal.data_dir`` ищет папку ``agy`` рядом с
+  ``config/claude`` — это и есть ``config/agy``.
+- Вход Google — окно «Вход Gemini» (``login_window``): ``agy login --no-browser`` печатает ссылку и ждёт код. Входит
+  владелец (все учётки — его тестовые профили, decisions/0013).
+
+Чего нет (первая версия): переноса разговора между Claude и Gemini — смена поставщика начинает новый разговор в той же
+папке, прежний остаётся в истории.
+"""
+
+from __future__ import annotations
+
+import shlex
+import shutil
+from pathlib import Path
+
+from gas_pult import agy_journal, tenants
+
+BIN_PATH = "/usr/local/bin:/usr/bin:/bin"       # где пространство находит общую копию (без папок владельца)
+TOKEN = Path(".gemini") / "antigravity-cli" / "antigravity-oauth-token"   # только «есть ли», не читаем
+MARK = "antigravity"
+LOGIN = "Вход Gemini"
+
+
+def binary() -> str:
+    """Общая копия ``agy`` для пространств; нет — пусто."""
+    return shutil.which("agy", path=BIN_PATH) or ""
+
+
+def home(slug: str, base_root: Path | None = None) -> Path:
+    return tenants.paths(slug, base_root)["config_agy"]
+
+
+def logged_in(slug: str, base_root: Path | None = None) -> bool:
+    """Вход Google в пространстве сделан: файл входа есть (содержимое пульт не читает — он 0600 пространства)."""
+    try:
+        return (home(slug, base_root) / TOKEN).exists()
+    except OSError:
+        return False
+
+
+def ready(slug: str, base_root: Path | None = None) -> bool:
+    return bool(binary()) and logged_in(slug, base_root)
+
+
+def command(slug: str, path: str = "", sid: str = "", model: str = "", effort: str = "", args: str = "",
+            base_root: Path | None = None) -> str:
+    """Команда окна: PATH пространства, ``HOME`` — его ``config/agy``; папка окна — доверенная на этот запуск
+    (``--settings``, как у владельца); ``sid`` — продолжить этот разговор (``--conversation``)."""
+    cmd = (f"export PATH={shlex.quote(tenants.path_env(slug, base_root))}; "
+           f"env HOME={shlex.quote(str(home(slug, base_root)))} agy")
+    if m := agy_journal.valid_model(model):
+        cmd += f" --model {shlex.quote(m)}"
+    if e := agy_journal.valid_effort(effort):
+        cmd += f" --effort {e}"
+    if path:
+        cmd += f" --settings {shlex.quote(agy_journal.trust_settings(path))}"
+    if s := agy_journal.valid_sid(sid):
+        cmd += f" --conversation {s}"
+    return cmd + (f" {args}" if args else "")
+
+
+def _tmux(slug: str, base_root: Path | None = None):
+    if not tenants.enabled(base_root):
+        raise RuntimeError("пространства выключены: не сделана настройка (bin/pult-tenant-setup)")
+    if not tenants.load(slug, base_root):
+        raise RuntimeError(f"нет пространства {slug}")
+    if not tenants.ready(slug, base_root):
+        raise RuntimeError(f"sudo не пускает пульт в пространство {slug} — см. docs/TENANTS.md, «Проверка»")
+    if not binary():
+        raise RuntimeError("Gemini для пространств не установлен: нет общей копии /usr/local/bin/agy")
+    return tenants.tmux_of(slug, base_root=base_root)
+
+
+def new_window(slug: str, name: str, path: str, sid: str = "", model: str = "", effort: str = "",
+               base_root: Path | None = None) -> str:
+    """Окно Antigravity в пространстве. ``sid`` — продолжить разговор и пометить им окно; пусто — новый разговор."""
+    tm = _tmux(slug, base_root)
+    return tm.new_window(name, path or str(tenants.paths(slug, base_root)["home"]),
+                         command(slug, path, sid, model, effort, base_root=base_root), mark=MARK,
+                         **({"sid": sid} if agy_journal.valid_sid(sid) else {}))
+
+
+def login_window(slug: str, base_root: Path | None = None) -> str:
+    """Окно «Вход Gemini»: ``agy login --no-browser`` от пользователя пространства — ссылка на экране, код — в поле.
+    Уже открыто — то же окно (второе не нужно)."""
+    tm = _tmux(slug, base_root)
+    if w := next((x for x in tm.windows() if x.get("name") == LOGIN), None):
+        return w["id"]
+    cmd = (f"export PATH={shlex.quote(tenants.path_env(slug, base_root))}; "
+           f"env HOME={shlex.quote(str(home(slug, base_root)))} agy login --no-browser")
+    return tm.new_window(LOGIN, str(tenants.paths(slug, base_root)["home"]), cmd, mark=MARK)
