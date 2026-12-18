@@ -39,6 +39,8 @@ from gas_pult.humanize import BUSY
 from gas_pult.people import TITLES
 from gas_pult.telegram import TelegramError
 
+AUTO_CLAUDE = "default"                        # «Авто» у Claude: модель аккаунта по умолчанию (--model default)
+
 
 class SpacesPart:
     """Пространства, тестировщики, приглашения, вход по приглашению, сессии пространства (примесь к ``Panel``)."""
@@ -387,7 +389,8 @@ class SpacesPart:
     def space_models(self, slug: str, w: dict) -> dict:
         """Из чего выбрать модель чата ``w`` и что сейчас: поставщик и модель, с которыми запущено окно."""
         return {"profiles": space_models.choices(slug, self.cfg.models),
-                "profile": w.get("profile") or w.get("mark") or "claude", "model": w.get("asked") or ""}
+                "profile": w.get("profile") or w.get("mark") or "claude",
+                "model": "" if w.get("asked") == AUTO_CLAUDE else w.get("asked") or ""}
 
     SWITCHING: ClassVar[set] = set()                    # окна пространств, которым сейчас меняют модель
     SWITCH_LOCK: ClassVar[threading.Lock] = threading.Lock()
@@ -418,8 +421,12 @@ class SpacesPart:
         # «последний разговор папки» (там может быть чужой чат того же проекта); метки нет (старое окно) — папка
         tail = (f"--resume {sid}" if said else f"--session-id {sid}" if sid else
                 "--continue" if keep and space_sessions.has_history(slug, w["path"]) else "")
+        # «Авто» у Claude — явно ``--model default``: продолженный разговор иначе остаётся на своей прежней модели
+        # (code.claude.com/docs/en/model-config: «keeps the model it was saved on», ``default`` — модель аккаунта).
+        # У профиля с ключом «Авто» задаёт его файл настроек (ANTHROPIC_MODEL) — флаг не нужен.
+        flag = model or (AUTO_CLAUDE if profile == "claude" else "")
         args = " ".join(x for x in (repos.flags(self.pult.state(), w["path"]).strip(),
-                                    f"--model {shlex.quote(model)}" if model else "", tail) if x)
+                                    f"--model {shlex.quote(flag)}" if flag else "", tail) if x)
         draft = "" if w.get("stopped") else self.pult.unsent_draft(w)
         self.leave(w, force)
         try:
