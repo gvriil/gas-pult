@@ -43,14 +43,15 @@ class PeoplePart:
     def countries(self, uid) -> set[str]:
         """Страны, по которым проверяем поставщика для этого человека: признаки и страна сервера; не выбрана — пусто.
         ``country_check = false`` (время тестов) — только страна сервера."""
-        if not self.cfg.country_check:
+        if not getattr(self.cfg, "country_check", True):
             return country.codes(self.cfg.region)
         return country.check_set(self.people.country(uid), self.cfg.region)
 
     def check(self, profile: str, uid):
         """Поставщик не разрешён для какой-то из стран человека — отказ ровно этим текстом; закрыт политикой данных
         (агент или поставщик) — отказ с её причиной."""
-        if not self.people.provider_ok(uid, profile):     # «Поставщики» человека в «Людях» (владелец 18.12)
+        people = getattr(self, "people", None)
+        if people is not None and not people.provider_ok(uid, profile):   # «Поставщики» человека (владелец 18.12)
             raise ValueError(CLOSED_PROVIDER)
         name, profile = profile if profile in harness.JOURNAL_ONLY else "", gate.vendor(profile)
         if not models.allowed(profile or "claude", self.countries(uid)):

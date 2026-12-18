@@ -395,7 +395,9 @@ class SpacesPart:
             own = ""
         shut = self.person_closed(uid) if uid is not None else set()
         found = None
-        if want and want != own:                         # чат на своём поставщике: он ещё есть и открыт человеку?
+        # чат на своём поставщике, а человеку что-то закрыто: этот поставщик ещё есть в пространстве и открыт ему?
+        # Без ограничений — как было: окно поднимается с профилем пространства (без проверки ключей от его имени)
+        if want and want != own and shut:
             found = space_models.choices(slug, self.cfg.models, closed=shut)
             if any(p["id"] == want for p in found):
                 return want
