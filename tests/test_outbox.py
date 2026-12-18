@@ -170,26 +170,42 @@ def test_model_changed_right_after_sending(monkeypatch, tmp_path, arrived, statu
     assert outbox.get(tmp_path, "m-s")["status"] == status
 
 
-def test_lost_enter_in_agent_box_is_pressed_once(monkeypatch, tmp_path):
-    """agy/Codex: текст остался в поле ввода — пульт нажимает Enter один раз; в диалог и чужой черновик — нет."""
+@pytest.mark.parametrize(("box", "eats", "presses"), [
+    ("Проверь отчёт по навигации и пришли список", 0, 1), ("Проверь отчёт по навигации и пришли список", 1, 2),
+    ("Проверь отчёт по навигации и пришли список", 99, 3), ("чужой черновик", 0, 0)])
+def test_lost_enter_in_agent_box(monkeypatch, tmp_path, box, eats, presses):
+    """agy/Codex: текст остался в поле ввода — пульт нажимает Enter, пока он там (не больше трёх раз: холодный Codex
+    теряет и второй); ушёл — больше не жмёт. В диалог и в чужой черновик — нет."""
     from gas_pult import webapp
     from gas_pult.config import Config
     monkeypatch.setenv("GAS_PULT_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("GAS_PULT_CONFIG_DIR", str(tmp_path / "cfg"))
     text = "Проверь отчёт по навигации и пришли список"
-    for box, presses in ((text, 1), ("чужой черновик", 0)):
-        p = webapp.Panel(Config(token="1:T", owners=[1]))
-        w = {"id": "@7", "path": "/tmp", "sid": "", "harness": "codex"}
-        keys = []
-        monkeypatch.setattr(p.tmux, "window", lambda wid, w=w: w)
-        monkeypatch.setattr(p.tmux, "screen", lambda wid, n=25, box=box: [f"› {box}", "  GPT · ~/p"])
-        monkeypatch.setattr(p.tmux, "keys", lambda wid, k, keys=keys: keys.append(k))
-        monkeypatch.setattr(p, "delivery_items", lambda cur: ([], ""))
-        monkeypatch.setattr(p, "agent_busy", lambda cur: False)
-        monkeypatch.setattr(outbox, "CHECK", (0.0,) * 6)
-        threads = []
-        monkeypatch.setattr("threading.Thread.start", lambda self, threads=threads: threads.append(self))
-        outbox.accept(tmp_path, f"m-{presses}", text, wid="@7")
-        p.confirm_delivery(w, f"m-{presses}", text, 0)
-        threads[0].run()
-        assert keys == ["Enter"] * presses
+    p = webapp.Panel(Config(token="1:T", owners=[1]))
+    w = {"id": "@7", "path": "/tmp", "sid": "", "harness": "codex"}
+    keys = []
+    monkeypatch.setattr(p.tmux, "window", lambda wid: w)
+    monkeypatch.setattr(p.tmux, "screen", lambda wid, n=25: [
+        f"› {box if len(keys) <= eats else 'Ask Codex to do anything'}", "  GPT · ~/p"])
+    monkeypatch.setattr(p.tmux, "keys", lambda wid, k: keys.append(k))
+    monkeypatch.setattr(p, "delivery_items", lambda cur: ([], ""))
+    monkeypatch.setattr(p, "agent_busy", lambda cur: False)
+    monkeypatch.setattr(outbox, "CHECK", (0.0,) * 7)
+    threads = []
+    monkeypatch.setattr("threading.Thread.start", lambda self: threads.append(self))
+    outbox.accept(tmp_path, "m-e", text, wid="@7")
+    p.confirm_delivery(w, "m-e", text, 0)
+    threads[0].run()
+    assert keys == ["Enter"] * presses
+
+
+def test_lost_enter_is_seen_under_the_guest_mark():
+    """Сообщение по ссылке: первую строку поля Codex занимает пометка агенту — текст человека ниже. Экран — как был на
+    стенде 17.12: пульт писал «Не дошло», а текст ждал Enter."""
+    from pathlib import Path
+
+    from gas_pult import harness
+    scr = (Path(__file__).parent / "fixtures/codex_screens/lost_enter.txt").read_text(encoding="utf-8")
+    box = harness.HARNESSES["codex"].input_box([x.rstrip() for x in scr.splitlines() if x.strip()])
+    assert outbox.in_box(box, "Сколько паллет в зале? Ответь одной строкой.") and "GPT-6.3" not in box
+    assert not outbox.in_box(box, "Сколько коробок?")

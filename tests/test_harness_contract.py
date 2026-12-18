@@ -35,7 +35,13 @@ def test_ready_box_keeps_draft():
     draft = agy.input_box([rule, "> мой текст", "  вторая строка", rule, "? for shortcuts"])
     assert draft == "мой текст\n  вторая строка"
     assert agy.input_box(lines("antigravity_busy")) == ""                   # занят — ввод принимает (в очередь)
-    assert harness.HARNESSES["codex"].input_box(["› Сделай отчёт", "  GPT · ~/p"]) == "Сделай отчёт"
+    codex = harness.HARNESSES["codex"]
+    assert codex.input_box(["› Сделай отчёт", "  GPT · ~/p"]) == "Сделай отчёт"
+    foot = ["  GPT · ~/p", "  ← for agents · ? for shortcuts        ⚠ 4 warnings · f2 to view"]
+    assert codex.input_box(["• Готово", "› Сделай отчёт", "  за ноябрь", "  и декабрь", *foot]) == \
+        "Сделай отчёт\nза ноябрь\nи декабрь"                                # черновик — целиком (17.12)
+    assert codex.input_box(["› /mod", "  /model  choose what model to use", *foot]) == "/mod"
+    assert codex.input_box(["› прошлый вопрос", "• ответ", "› Ask Codex to do anything", *foot]) == ""
     assert harness.HARNESSES["pi"].input_box([rule, "черновик", rule, "~/p", "0.0%/1.0M (auto)"]) == "черновик"
 
 

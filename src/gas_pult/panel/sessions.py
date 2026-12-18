@@ -393,6 +393,7 @@ class SessionsPart:
         return self.pult.acts.status(w["path"], home, sid, h).get("phase") in ("started", "thinking", "working")
 
     CONFIRM = True              # в тестах без журналов — выключают
+    PUSHES = 3                  # раз нажимаем Enter, пока наш текст лежит в поле: холодный Codex теряет и второй
 
     def confirm_delivery(self, w: dict, mid: str, text: str, baseline: int):
         """Следить в фоне, появилось ли сообщение в разговоре (не «поле опустело»). Нет за 30 с простоя —
@@ -402,7 +403,7 @@ class SessionsPart:
         self.outbox_mark(mid, "pasted")
         if not self.CONFIRM:
             return
-        wid, seen_sid, looks, pushed = w["id"], str(w.get("sid") or ""), 0, False
+        wid, seen_sid, looks, pushed = w["id"], str(w.get("sid") or ""), 0, 0
 
         def look():
             nonlocal seen_sid, looks, pushed
@@ -416,11 +417,11 @@ class SessionsPart:
             seen_sid = sid or seen_sid
             n, busy, looks = outbox.count(items, text), self.agent_busy(cur), looks + 1
             h = harness.of(cur)                         # у Claude Code это делает recheck (botparts/windows.py)
-            if n <= baseline and not busy and not pushed and looks >= 3 and h.name in harness.JOURNAL_ONLY \
-                    and outbox.in_box(h.input_box(self.tmux.screen(cur["id"], 40)), text):
-                pushed = True                           # длинная вставка «съела» Enter — нажимаем один раз
-                with self.pult.hold(cur["id"]):
-                    self.tmux.keys(cur["id"], "Enter")
+            if n <= baseline and not busy and pushed < self.PUSHES and looks >= 2 and h.name in harness.JOURNAL_ONLY:
+                with self.pult.hold(cur["id"]):          # смотрим и жмём под одним замком: пока ждали, поле сменилось
+                    if outbox.in_box(h.input_box(self.tmux.screen(cur["id"], 40)), text):
+                        pushed += 1                     # длинная вставка или запуск программы «съели» Enter
+                        self.tmux.keys(cur["id"], "Enter")
             return n, busy, sid
 
         def run():

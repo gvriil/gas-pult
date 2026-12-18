@@ -104,6 +104,7 @@ class Harness:
         return ""
 
     ASKS = False                                      # бывают вопросы на экране, которые «съедят» вставку пульта
+    BOX_SURE = False                                  # поле ввода читаем целиком: по нему видно, ушёл ли текст
     READY_WAIT = 45                                   # с: сколько ждать поле ввода после запуска программы
 
     def input_box(self, lines: list[str]) -> str | None:
@@ -510,16 +511,31 @@ class Codex(Harness):
     def waiting(self, screen):
         return codex_journal.screen_kind(screen) in ("approval", "update", "trust") or super().waiting(screen)
 
+    BOX_SURE = True
     COMPOSER = re.compile(r"^›(?!\s*\d{1,2}\.)\s?(.*)$")          # «› 1. Yes…» — пункт вопроса, не поле
+    FOOTER = re.compile(r"^\s+\S.* · [~/]|\? for shortcuts|f2 to view|/status$")        # модель · папка; подсказки
+    BOX_MAX = 40                                                  # строк экрана: длинный текст поля — целиком
     DIALOG = re.compile(r"to confirm|enter continue|esc to go back", re.I)
 
     def input_box(self, lines):
+        """Текст поля — целиком. Раньше брали первую строку: в сообщении по ссылке её занимает пометка агенту, и пульт
+        не видел, что Enter потерялся, а от черновика в несколько строк при смене модели оставалась одна (17.12)."""
         if self.blocked("\n".join(lines[-30:])) or self.DIALOG.search("\n".join(lines[-6:])):
             return None
-        for i in range(len(lines) - 1, max(-1, len(lines) - 9), -1):
-            if m := self.COMPOSER.match(lines[i]):
-                body = m.group(1).strip()
-                return "" if body == "Ask Codex to do anything" else body
+        for i in range(len(lines) - 1, max(-1, len(lines) - self.BOX_MAX), -1):
+            if not (m := self.COMPOSER.match(lines[i])):
+                continue
+            body, more = m.group(1).strip(), lines[i + 1:]
+            if body == "Ask Codex to do anything":
+                return ""
+            if body.startswith("/"):                     # под командой — список подсказок, а не её текст
+                return body
+            for _ in range(2):                           # под полем — одна-две строки состояния
+                if more and self.FOOTER.search(more[-1]):
+                    more = more[:-1]
+            if all(x.startswith("  ") for x in more):
+                return "\n".join([body, *(x.strip() for x in more)])
+            return None                                  # прошлое сообщение: под ним — ответ агента, поля не видно
         return None
 
     # Без вопроса «Update available» при запуске: Enter вставки пульта в нём запускал npm install -g и выход Codex
@@ -586,6 +602,7 @@ class Antigravity(Harness):
     NO_GUEST = True                  # фокус-ссылка — аккаунт владельца: Antigravity по ссылке не открываем
     NOTE = "только открытые данные (PUBLIC) · свой вход Google"
     READY_WAIT = 60                  # вход и keyring при запуске: 5–10 с, на занятом сервере дольше
+    BOX_SURE = True
     # поле — «> …» между двумя чертами; пока идёт вход («Signing in…») и в диалогах разрешения его нет
     DIALOG = re.compile(r"↑/↓ Navigate|Waiting for authentication", re.I)
 
