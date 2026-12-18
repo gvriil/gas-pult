@@ -26,7 +26,7 @@ body.split .us-bg { left: var(--side); } html.popwin .us-bg { left: 0; }
 .us-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 12px; }
 .us-bar input { flex: 1 1 240px; min-width: 0; min-height: 40px; margin: 0; }
 .us-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.us-chips button { width: auto; min-height: 36px; margin: 0; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: 999px;
+.us-chips button { width: auto; min-height: 36px; margin: 0; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill);
   background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: calc(14px * var(--fz, 1)); cursor: pointer; }
 .us-chips button[aria-pressed="true"] { border-color: var(--border-focus); color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--border-focus); }
 .us-chips b { margin-left: 4px; font-weight: 600; font-variant-numeric: tabular-nums; }
