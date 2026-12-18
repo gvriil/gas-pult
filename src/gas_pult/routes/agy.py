@@ -55,7 +55,8 @@ def agy_info(self, q: dict):
     return {**st, "prefs": prefs, "models": ms["models"], "models_checking": ms["checking"],
             "efforts": list(agy_journal.EFFORTS), "mcp_allowed": list(agy_journal.ALLOWED_MCP),
             **({"members": agy_journal.members_allowed(state), "full": full, "full_label": agy_journal.FULL_LABEL,
-                "full_confirm": agy_journal.FULL_CONFIRM, "full_plan": full_plan()}
+                "full_confirm": agy_journal.FULL_CONFIRM, "full_plan": full_plan(),
+                "auto": {**agy_journal.auto_mode(), "cmd": agy_journal.auto_fix(), "on": panel.cfg.auto_approve}}
                if person is None and agy_owner(self) else {})}
 
 

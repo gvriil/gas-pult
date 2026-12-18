@@ -44,6 +44,7 @@ def turns(f: Path | None, q: str = "", limit: int = TURNS) -> list[dict]:
         kind = e.get("type")
         if kind == "user" and transcripts.is_real_prompt(e):
             text = transcripts.PASTED.sub("", transcripts.text_of((e.get("message") or {}).get("content")))
+            text = transcripts.shown(text.strip())
             cur = {"at": at, "prompt": _short(text, PROMPT), "steps": [], "answer": "", "end": at}
             out.append(cur)
             continue

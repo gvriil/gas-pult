@@ -49,6 +49,7 @@ from typing import BinaryIO, ClassVar  # noqa: F401 — webapp.* жив (panel/s
 
 from gas_pult import (
     ago,  # noqa: F401 — webapp.* жив (panel/sessions.py)
+    agy_journal,
     alerts,
     apitokens,
     approvals,
@@ -75,11 +76,13 @@ from gas_pult import (
     fileshare,
     focus,
     funnel,
+    gate,
     harness,
     helper,
     humanize,
     injection_guard,
     invites,
+    lab,
     logins,
     meetings,
     models,
@@ -102,6 +105,7 @@ from gas_pult import (
     router,
     routes,
     scenarios,  # noqa: F401 — webapp.* жив (routes/sessions.py)
+    secrets_guard,
     selftest,  # noqa: F401 — webapp.* жив (routes/model_keys.py, routes/integrations.py)
     setup,
     share,
@@ -210,6 +214,7 @@ from gas_pult.messengers import panel as messengers_panel  # noqa: F401 — ма
 from gas_pult.openrouter import CALLBACK, OpenRouter
 from gas_pult.panel.clients import ClientsPart
 from gas_pult.panel.closed import ClosedPart
+from gas_pult.panel.crash import CrashPart
 from gas_pult.panel.focus import FocusPart
 from gas_pult.panel.people import PeoplePart
 from gas_pult.panel.projects import (  # noqa: F401 — «Проекты» переехали в panel/projects.py; старые имена webapp.* живы
@@ -339,7 +344,7 @@ def sweep_temp(data: Path, now: float, age: float) -> list[Path]:
 
 
 class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, ClientsPart, VoicePart, SpacesPart, PeoplePart,
-            FocusPart):
+            FocusPart, CrashPart):
     """Действия панели поверх того же tmux и state.json, что у бота (окна, активное, голос)."""
 
     def __init__(self, cfg: Config):
@@ -527,19 +532,23 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
                     "voice": self.voice(voices),
                     "focus": {"id": rec["id"], "name": rec.get("name", ""), "w": rec["w"], "space": rec.get("space"),
                               "exp": rec.get("exp"), "proj": rec.get("proj"), "mode": focus.DEMO}}
-        allowed_ag = focus.Focus.allowed_agents(rec)
-        agents = ([a for a in harness.available() if a["id"] in allowed_ag]
-                  if allowed_ag and not rec.get("space") else [])
+        allowed_ag, mine = focus.Focus.allowed_agents(rec), rec.get("only") is not None        # mine — профиль (lab.py)
+        agents = [] if rec.get("space") else [a for a in harness.available() if a["id"] in allowed_ag
+                                              or (mine and not gate.why(a["id"], rec=rec))]
+        profiles = [] if rec.get("space") else [p for p in models.public(self.pult.state(), self.countries(
+            rec.get("by"))) if not gate.why(p["id"], rec=rec)]
         return {"host": rec.get("name", ""), "tz": server_tz(), "projects": [],
                 "commands": [t for t, _ in self.pult.command_list()],                  # команды Claude этой сессии
-                "models": [] if rec.get("space") else self.cfg.models,                 # модель и поставщик этого чата
-                "profiles": [] if rec.get("space") else models.public(self.pult.state(), self.countries(rec.get("by"))),
+                "models": [] if rec.get("space") or gate.why("claude", rec=rec) else self.cfg.models,   # этого чата
+                "profiles": profiles,
                 "agents": agents,
                 "keys": [{"label": t, "key": k} for t, k in KEYS + PANEL_KEYS],
                 "voices": [{"id": v, "label": catalog.label(v)} for v in voices], "voice": self.voice(voices),
                 "focus": {"id": rec["id"], "name": rec.get("name", ""), "w": rec["w"], "space": rec.get("space"),
                           "exp": rec.get("exp"), "proj": rec.get("proj"),     # proj — ссылка на проект (добавлено)
                           "forever": bool(rec.get("forever")),                # «без срока»: срок не показываем
+                          **({"pick": True} if mine else {}),                 # новый чат — с выбором модели (lab.py)
+                          "repos": bool(rec.get("space")),                    # репозитории владельца — только ему
                           "browser": bool(rec.get("browser"))}}            # можно подключить свой браузер
 
     # ---------- расход (usage.py) ----------
@@ -957,7 +966,9 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
     def fallback_info(self, uid=None) -> dict:
         """Запасные для панели: цепочка поставщиков, страны, кто годится, последние переключения, голос (#53)."""
         cs = None if uid is None else self.countries(uid)
-        return {**fallback.public(self.pult.state(), self.cfg.region, countries=cs), "voice_note": self.fallback_note()}
+        return {**fallback.public(self.pult.state(), self.cfg.region, countries=cs), "voice_note": self.fallback_note(),
+                "subs": [lab.WHAT[x] for x in fallback.SUBSCRIPTIONS if x != "antigravity" or agy_journal.full_allowed(
+                    self.pult.state())] if self.lab.on() else []}
 
     def set_fallback(self, chain, uid=None) -> dict:
         cs = self.cfg.region if uid is None else self.countries(uid)
@@ -1655,7 +1666,7 @@ def handler(panel: Panel):
             w = panel.tmux.window(str(q.get("w") or ""))
             if not w:
                 raise LookupError("окна уже нет")
-            if not w.get("space") and self.who()[1] != "owner":
+            if not w.get("space") and (self.focused is not None or self.who()[1] != "owner"):
                 raise ValueError("подключать репозитории к этой сессии может только владелец пульта")
             return w
 
@@ -1667,10 +1678,11 @@ def handler(panel: Panel):
 
         def win(self, wid, stopped: bool = False) -> dict:
             """Окно чата. ``stopped`` — годится и остановленное (программа агента не идёт или её больше нет): читать
-            переписку это не мешает — она своя."""
+            переписку это не мешает — она своя. И окно, где программу как раз запускают: секунду её ещё не видно, и
+            вместо переписки человек получал «окна уже нет» (стенд 17.12)."""
             if not (w := panel.window(str(wid or ""))):
                 t = panel.tmux.window(str(wid or ""))
-                if stopped and t and t.get("stopped"):
+                if stopped and t and (t.get("stopped") or t.get("mark")):
                     return t
                 raise LookupError("Claude в этой сессии остановлен — текст в командную строку не отправляю. "
                                   "Нажмите «Перезапустить»" if t and t.get("stopped") else "окна уже нет")
@@ -2204,19 +2216,22 @@ def handler(panel: Panel):
             token = str((b if isinstance(b, dict) else {}).get("token") or "")
             # владелец 21.11: «по фокус-ссылке должны быть все инструменты такие же, как и без неё». Ссылку открыл
             # сам владелец на устройстве, где он вошёл, — открываем обычную панель на этом чате (все инструменты);
-            # устройство к ссылке не привязываем (слоты устройств — для того, кому ссылку отправили)
+            # устройство к ссылке не привязываем (слоты устройств — для того, кому ссылку отправили). Ссылка тестового
+            # профиля (lab.py) — наоборот: владелец хочет увидеть чат этого человека, в том же браузере — тоже
             ouid = panel.auth.uid(self.session()) if self.session() else None
             if ouid is not None and (ouid == webauth.LEGACY or panel.is_owner(ouid)):
                 r0 = panel.focus.check_token(token)
-                if r0 and r0.get("mode") not in (focus.SPACE, focus.MEETING) and not focus.Focus.is_demo(r0):
+                if r0 and r0.get("mode") not in (focus.SPACE, focus.MEETING) and not focus.Focus.is_demo(r0) \
+                        and not r0.get("profile"):
                     return {"ok": True, "owner_here": True, "w": r0.get("w") or "", "proj": r0.get("proj") or ""}
             # согласие с политикой ПДн и условиями — до первого открытия (24.11): открытие — единственная дверь, через
             # которую проходит каждое новое устройство, и до него сервер не получил от человека ничего (ни сообщений,
             # ни голоса, ни файлов). Отказ не тратит место устройства. Не спрашиваем: демо и протокол встречи (только
-            # просмотр), ссылка на пространство «для себя» (владелец 19.11: свои устройства)
+            # просмотр), ссылка на пространство «для себя» (владелец 19.11: свои устройства) и ссылка тестового профиля:
+            # по ней пишет сам владелец
             r0 = panel.focus.check_token(token)
             ask = r0 and not focus.Focus.is_demo(r0) and not focus.Focus.is_meeting(r0) \
-                and not (r0.get("mode") == focus.SPACE and r0.get("aud") == "self")
+                and not (r0.get("mode") == focus.SPACE and r0.get("aud") == "self") and not r0.get("profile")
             if ask and (need := docs_need(f"focus:{r0['id']}")):
                 if (b if isinstance(b, dict) else {}).get("privacy") is not True:
                     raise consents.DocNeeded(need)
@@ -2324,14 +2339,9 @@ def handler(panel: Panel):
                 sid = str((q if method == "GET" else b).get("sid") or "")
                 if sid not in focus.Focus.chats(rec) and not focus.Focus.whole_project(rec):
                     raise focus.Denied("этот чат начат не по этой ссылке")
+            if no := panel.closed_for(rec, path, b):       # агент или модель этой ссылке не открыты
+                raise focus.Denied(no, "focus_scope" if rec.get("only") is None else "model_closed")
             if path in ("/api/project/session", "/api/project/resume"):
-                prof = str(b.get("profile") or "")
-                ag = harness.HARNESSES.get(prof)
-                if prof not in focus.Focus.allowed_agents(rec):
-                    if getattr(ag, "OWNER_ONLY", False):   # Codex — нет
-                        raise focus.Denied("этот агент — только у владельца пульта")
-                    if getattr(ag, "NO_GUEST", False):     # Antigravity: свой вход Google — аккаунт владельца не даём
-                        raise focus.Denied("этот агент работает под своим входом Google — по ссылке он недоступен")
                 r = self.post(path)
                 if isinstance(r, dict):
                     panel.focus.add_chat(rec["id"], r.get("sid") or "")
@@ -2723,6 +2733,16 @@ def handler(panel: Panel):
             self.win(b.get("w"))   # путь не из таблиц — как раньше: окна нет — 404 «окна уже нет», иначе «нет метода»
             raise KeyError
 
+        def said(self, e: Exception) -> str:
+            """Текст отказа: человеку по ссылке — без команд сервера, путей и строк чужих программ
+            (``humanize.public``); что было на самом деле — в журнал службы и событием владельцу."""
+            s = str(e) or "ошибка"
+            if self.focused is None or (plain := humanize.public(s)) == s:
+                return s
+            print(f"по ссылке {self.path.split('?')[0]}: {s[:300]}", file=sys.stderr, flush=True)
+            panel.events.event("plain_error", path=self.path.split("?")[0][:120], exc=type(e).__name__)
+            return plain
+
         def dispatch(self, fn):
             try:
                 out = fn()
@@ -2733,7 +2753,7 @@ def handler(panel: Panel):
             except focus.Denied as e:                    # демо-ссылке нельзя (403) или уже ответили (409)
                 return self.json({"error": str(e), "code": e.code}, e.status)
             except LookupError as e:
-                return self.json({"error": str(e)}, 404)
+                return self.json({"error": self.said(e)}, 404)
             except NeedForce as e:
                 return self.json({"error": str(e), "code": "force"}, 409)
             except consents.DocNeeded as e:              # нет согласия с политикой ПДн и условиями (24.11)
@@ -2745,7 +2765,7 @@ def handler(panel: Panel):
             except AwaitsChoice as e:                    # Claude ждёт выбора: панель подсветит варианты, текст — в поле
                 return self.json({"error": str(e), "code": e.code}, 400)
             except (ValueError, RuntimeError, OSError, subprocess.TimeoutExpired, providers.ProviderError) as e:
-                return self.json({"error": str(e) or "ошибка"}, 400)
+                return self.json({"error": self.said(e)}, 400)
             except Exception as e:                       # прочее — 500 JSON и событие, а не обрыв (502 у Caddy)
                 return self.crash(e)
             if out is SENT:                              # ответ уже отправлен (свой заголовок: ETag)
@@ -2809,6 +2829,8 @@ def serve(cfg: Config, port: int = 8765, use_tunnel: bool = False, url: str | No
     panel = Panel(cfg)
     panel.owner_space_fix()                         # вид владельца — его выбор, не чужой (см. owner_space_fix)
     getattr(panel.tmux, "spawn_hook", lambda: None)()   # окно из окна — видно по фокус-ссылке (spawned.py)
+    with contextlib.suppress(OSError):
+        secrets_guard.refresh(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")    # хук — этой версии
     menu_for = cfg.owners + [p["id"] for p in panel.people.list()               # кнопка «📱 Панель»; гостям без
                              if p["role"] != "owner" and has_telegram(p["id"])]   # Telegram — некуда
     srv = Server(("127.0.0.1", port), handler(panel))
@@ -2838,6 +2860,15 @@ def serve(cfg: Config, port: int = 8765, use_tunnel: bool = False, url: str | No
             except Exception as e:
                 print("остатки озвучки:", e, flush=True)
     threading.Thread(target=sweep, daemon=True).start()
+
+    def mend():                                            # программа упала посреди ответа — чат поднимается сам
+        while True:
+            time.sleep(panel.CRASH_EVERY)
+            try:
+                panel.crash_tick()
+            except Exception as e:
+                print("сторож чатов:", e, flush=True)
+    threading.Thread(target=mend, daemon=True).start()
 
     def alive():                                           # отметка heartbeat-web и без посетителей: запрос к себе
         while True:                                        # же — сервер отвечает, значит панель жива (#438)

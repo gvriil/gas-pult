@@ -5969,6 +5969,201 @@
     }
    }
   },
+  "/api/lab": {
+   "get": {
+    "summary": "Тестовые профили владельца: включён ли режим, профили, что открыто, ссылки; POST — вкл/выкл (код)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_lab",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "on",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "summary": "Тестовые профили владельца: включён ли режим, профили, что открыто, ссылки; POST — вкл/выкл (код)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_lab",
+    "x-access": {
+     "role": "owner",
+     "tags": [
+      "CONFIRM"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "on": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/lab/link": {
+   "post": {
+    "summary": "Ссылка тестового профиля на проект; проекта нет — свой новый (код)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_lab_link",
+    "x-access": {
+     "role": "owner",
+     "tags": [
+      "CONFIRM"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "base": {},
+         "proj": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "url": {},
+          "id": {},
+          "exp": {},
+          "name": {},
+          "proj": {},
+          "max": {},
+          "forever": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/lab/profile": {
+   "post": {
+    "summary": "Тестовый профиль: создать или изменить — имя, роль, что открыто, Telegram, срок (код)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_lab_profile",
+    "x-access": {
+     "role": "owner",
+     "tags": [
+      "CONFIRM"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/last": {
    "get": {
     "summary": "Последний ответ агента текстом (для «Скопировать» и озвучки)",
@@ -9263,6 +9458,107 @@
     }
    }
   },
+  "/api/people/linux": {
+   "get": {
+    "summary": "Пользователь Ubuntu человека: кто сейчас, из кого выбрать, перевести (владелец)",
+    "tags": [
+     "Люди, вход, приглашения"
+    ],
+    "operationId": "get_people_linux",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "apply",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "slug",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "summary": "Пользователь Ubuntu человека: кто сейчас, из кого выбрать, перевести (владелец)",
+    "tags": [
+     "Люди, вход, приглашения"
+    ],
+    "operationId": "post_people_linux",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "apply": {},
+         "slug": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/people/remove": {
    "post": {
     "summary": "Убрать человека",
@@ -11747,7 +12043,8 @@
          "go": {},
          "w": {},
          "n": {},
-         "text": {}
+         "text": {},
+         "sig": {}
         }
        }
       }

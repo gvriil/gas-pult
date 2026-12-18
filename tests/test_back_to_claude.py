@@ -112,6 +112,9 @@ def test_account_question_has_safe_buttons():
 
 def carrying(panel, root, moved=None):
     """Настоящее решение «та же сессия или новая с контекстом» на заглушке панели (continuation.py)."""
+    from types import SimpleNamespace
+    panel.lab = SimpleNamespace(of_window=lambda *a: None, seal=lambda *a: None)      # не тестовый профиль (lab.py)
+    panel.focus = getattr(panel, "focus", None)
     from gas_pult.continuation import Continuation
     from gas_pult.panel.sessions import SessionsPart
 

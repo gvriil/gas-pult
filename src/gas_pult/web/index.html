@@ -144,7 +144,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .chip.space { color: var(--text-secondary); background: var(--bg-subtle); }
   body:not(.tester) .tester-only { display: none; }
   /* Фокус (задача 41): одна сессия — без списка, переключения, создания и общих настроек */
-  body:not(.focus) .focus-only { display: none; }
+  body:not(.focus) .focus-only, body.no-repos [data-act="repos"] { display: none; }
   body:not(.focus):not(.tester) #menuBtn { display: none !important; }   /* «4 квадрата» нет (Gemini №2): режим и подключения — в строке поля */
   body.drafting #modeChip, body.drafting #mcpChip, body.focus-demo #modeChip, body.focus #mcpChip { display: none !important; }
   #modeChip { flex: none; max-width: 40%; } body:not(.split):not(.focus) #target { display: none; }   /* телефон: чат — в шапке */
@@ -2401,6 +2401,8 @@ async function api(path, body, raw, extra, signal) {
     if (r.status === 403 && err.code === "country") showCountry();  // страна ещё не выбрана
     if (r.status === 403 && err.confirm === "code") { await confirmCode(); return api(path, body, raw, extra, signal); }
     useMark("stuck.err:" + (USE.cur || "home"));   // features.py
+    // модель этого чата больше не открыта: текст остаётся в поле, сразу — выбор другой, чат продолжится
+    if (err.code === "model_closed" && path !== "/api/restart" && cur()) setTimeout(() => { if (!document.querySelector(".sheet-bg")) switchProfile(cur()); }, 60);
     throw Object.assign(new Error(err.error || "ошибка " + r.status), { code: err.code || "" });
   }
   return (r.headers.get("Content-Type") || "").startsWith("application/json") ? r.json() : r.blob();
@@ -4932,7 +4934,7 @@ function renderAsk(lines, auth, ask) {
   // а не «Разрешить / Не разрешать»: смысл вариантов не теряется
   const ruMenu = !ask?.known && (lines || []).some((l) => /^\s*(❯\s*)?\d+\.\s+.*[А-Яа-яЁё]/.test(l));
   if ((ask?.known || (human && ask && !ruMenu)) && !SIM.on) {
-    const h = human ? window.toolCardHuman?.(ask) : window.toolCard?.(ask); if (h) return setAsk(h, "tc" + ask.sig);
+    const h = human ? window.toolCardHuman?.(ask) : window.toolCard?.(ask); if (h) { ASK_SIG = ask.sub ? ask.sig : ""; return setAsk(h, "tc" + ask.sig); }
     if (!window.toolCard) part("toolcard").then(() => renderAsk(lines, auth, ask)).catch(() => {});
   }
   const opts = [], re = /^\s*([❯>])?\s*(\d+)\.\s+(.+?)\s*$/;
@@ -4963,9 +4965,10 @@ $("ask").onclick = (e) => {
   const v = e.target.closest("[data-rewake]"); if (v) { v.disabled = true; return wakeChat(v.dataset.rewake); }
   const t = e.target.closest("button[data-pick]"); if (t) pick(t.dataset.pick, t);
 };
+let ASK_SIG = "";                                   // на какую просьбу субагента отвечают: сменилась — сервер не нажмёт
 async function choose(n, go, btn) {
   const run = async () => {
-    try { const d = await api("/api/select", { w: current, text: "", n, go }); renderAsk(d.lines); if (tab === "screen") renderTerm(d.lines); if (go) setTimeout(refresh, 800); }
+    try { const d = await api("/api/select", { w: current, text: "", n, go, ...(ASK_SIG ? { sig: ASK_SIG } : {}) }); renderAsk(d.lines); if (tab === "screen") renderTerm(d.lines); if (go) setTimeout(refresh, 800); }
     catch (e) { toast(/^Уже ответили/.test(e.message) ? e.message : "Не вышло: " + e.message, 4500); if (/^Уже ответили/.test(e.message)) setTimeout(refresh, 300); }
   };
   return go ? busy(btn, "Выбираю…", run) : run();
@@ -5937,6 +5940,7 @@ function renderFallback() {
   const voice = (k) => fb.voice[k].map(esc).join(" → ");
   $("fbBox").innerHTML = `<div class="section">Запасные</div>
     <p class="note">Поставщик не ответил (ключ, лимит, сбой, нет связи) — сессия сама продолжит разговор у первого подходящего по списку, и вы получите одну строку в Telegram.${fb.countries?.length ? ` Страны проверки — ${esc(fb.countries.join(", "))} (ваша и сервера): поставщики не для этих стран не выбираются.` : fb.region ? ` Страна сервера — ${esc(fb.region)}: поставщики не для этой страны не выбираются.` : ""}</p>
+    ${fb.subs?.length && fb.chain.length ? `<p class="note">В ваших чатах сначала — подписки: ${esc(fb.subs.join(", "))}. Список ниже — после них.</p>` : ""}
     <div class="panel">
       ${fb.chain.length ? fb.chain.map((id, i) => `<div class="fb-row"><span class="fb-n">${i + 1}</span>
         <div class="ctext"><div class="name">${esc(title(id))}</div>${opt[id]?.why ? `<div class="meta fb-why">${esc(opt[id].why)} — пропускается</div>` : ""}</div>
@@ -6517,7 +6521,7 @@ const FOCUS_PROJ = () => FOCUS && !!meta?.focus?.proj;
 const FOCUS_MULTI = () => FOCUS && !FOCUS_PROJ() && sessions.length > 1;   // ссылка на сессию + окна, открытые агентом
 let focusSeen = null;                               // id чатов по ссылке: новый (агент открыл окно) — сказать человеку
 function focusNew() {
-  document.body.classList.toggle("focus-multi", FOCUS_MULTI());
+  document.body.classList.toggle("focus-multi", FOCUS_MULTI()); document.body.classList.toggle("no-repos", meta?.focus?.repos === false);
   const ids = new Set(sessions.map((x) => x.id));
   if (focusSeen) for (const x of sessions) if (!focusSeen.has(x.id) && !(FOCUS_PROJ() && x.project === meta.focus.proj)) toast(`Агент открыл новый чат «${x.title || x.name}» — он в списке чатов`, 5000);
   focusSeen = ids;
@@ -6578,7 +6582,7 @@ async function focusProjNew(btn) {
     const go = async () => { try { const d = await api("/api/project/session", { id: meta.focus.proj, ...(profile ? { profile } : {}), ...(model ? { model } : {}) }); await refresh(); await openSession(d.id); } catch (e) { toast("Не вышло: " + e.message, 4500); } };
     return btn ? busy(btn, "Запускаю…", go) : go();
   };
-  return (meta.agents || []).length ? pickProfile(start, undefined, { all: true }) : start("");
+  return (meta.agents || []).length || meta.focus.pick ? pickProfile(start, undefined, { all: true }) : start("");
 }
 function focusGone() {                              // сессию завершили: ссылка на сессию гаснет, на проект — живёт
   if (!FOCUS_PROJ()) return focusEnd("Чат завершён.");
@@ -7513,7 +7517,7 @@ async function sYesGo(w, btn) {
   const a = SIM.yes[w]?.ask, o = a?.options.find((x) => x.key === "yes" && x.level !== 2);
   if (!o?.send?.n) return sPick(w);
   haptic("impactOccurred", "medium"); btn.disabled = true; btn.textContent = T("s.sending");
-  try { await api("/api/select", { w, text: "", n: o.send.n, go: true }); delete SIM.yes[w]; toast(T("s.sent")); setTimeout(sTick, 600); }
+  try { await api("/api/select", { w, text: "", n: o.send.n, go: true, ...(a.sub ? { sig: a.sig } : {}) }); delete SIM.yes[w]; toast(T("s.sent")); setTimeout(sTick, 600); }
   catch (e) { toast(T("s.fail"), 3500); btn.disabled = false; }
   sYes();
 }
@@ -7656,7 +7660,7 @@ async function sChoose(o, btn) {
   const w = SIM.w, box = $("sAsk");
   box.querySelectorAll("button").forEach((x) => (x.disabled = true)); btn.textContent = T("s.sending");
   try {
-    if (o.send.n) await api("/api/select", { w, text: "", n: o.send.n, go: true });
+    if (o.send.n) await api("/api/select", { w, text: "", n: o.send.n, go: true, ...(SIM.ask?.sub ? { sig: SIM.ask.sig } : {}) });
     else if (o.send.text) await api("/api/select", { w, text: o.send.text });
     else if (o.send.key) await api("/api/key", { w, key: o.send.key });
     SIM.ask = null; SIM.open2 = false; sAsk();

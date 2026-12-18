@@ -32,12 +32,13 @@ from gas_pult import (
     balance,
     chatmcp,
     claude_trust,
-    codex_approve,
     ctxsnap,
     drive_inbox,
     fallback,
+    gate,
     guest_agents,
     harness,
+    humanize,
     logins,
     models,
     notifylevel,
@@ -46,6 +47,7 @@ from gas_pult import (
     projects,
     providers,
     repos,
+    safecmd,
     session_ops,
     setup,
     space_sessions,
@@ -158,8 +160,10 @@ class SessionsPart:
             rev = self.chat_rev({**w, "sid": sid}, home)
             pi = self.pi_row(w, sid) if harness.of(w).name in harness.JOURNAL_ONLY else None   # Pi, OpenCode, Hermes
             out.append({"id": w["id"], "name": w["name"], "path": w["path"], "branch": branch(),
-                        "status": "sleep" if w.get("sleep") else pi["status"] if pi else
-                        "dialog" if DIALOG.search(scr) else "busy" if BUSY.search(scr) else "idle",
+                        "status": "sleep" if w.get("sleep") else
+                        # «ждёт ответа» — у любого агента: раньше Codex и Antigravity оставались «работает» (17.12)
+                        "dialog" if harness.is_agent(w) and harness.of(w).waiting(scr) else
+                        pi["status"] if pi else "busy" if BUSY.search(scr) else "idle",
                         "sleep": bool(w.get("sleep")),                   # 💤 claude-sleep: первое сообщение разбудит
                         # свободно % контекста: снимок строки статуса, иначе — текст экрана (старый способ)
                         "context": pi["context"] if pi else 100 - snap["used"] if snap and snap["used"] is not None
@@ -186,7 +190,7 @@ class SessionsPart:
                         "notify_own": bool(notifylevel.own(st, w["id"])),
                         "title": (ttl := self.chat_title(pd, w["path"], home, sid, harness.of(w))),   # название чата
                         "title_status": projects.is_status(ttl),          # название-статус, смысла ещё нет
-                        "mcp_off": chatmcp.get(self.CHAT_MCP, sid),        # интеграции, выключенные в этом чате
+                        "mcp_off": chatmcp.shown(chatmcp.get(self.CHAT_MCP, sid)),   # интеграции, выключенные в чате
                         "title_own": bool(sid and ((pd.get("sessions") or {}).get(sid) or {}).get("title")),
                         "cost_paused": w["id"] in paused,                 # на паузе по расходу — видно всем
                         "cost": self.cost_of(w, pool, st),                # расход — только хозяину учётки
@@ -283,6 +287,7 @@ class SessionsPart:
 
     def go_on(self, w: dict, home, profile: str, model: str = "", fresh: bool = False) -> GoOn:
         """Как продолжить чат окна у поставщика ``profile``: id сессии, хвост команды и два шага вокруг запуска."""
+        self.lab.seal(self.lab.of_window(self.focus, w), str(w.get("sid") or ""))
         return GoOn(self.carry, w, home, profile, model, self.pult.state(), chats=self.project_data,
                     moved=self.chat_moved, gateway=self._handoff_gateway, fresh=fresh)
 
@@ -388,6 +393,7 @@ class SessionsPart:
         return self.pult.acts.status(w["path"], home, sid, h).get("phase") in ("started", "thinking", "working")
 
     CONFIRM = True              # в тестах без журналов — выключают
+    PUSHES = 3                  # раз нажимаем Enter, пока наш текст лежит в поле: холодный Codex теряет и второй
 
     def confirm_delivery(self, w: dict, mid: str, text: str, baseline: int):
         """Следить в фоне, появилось ли сообщение в разговоре (не «поле опустело»). Нет за 30 с простоя —
@@ -397,7 +403,7 @@ class SessionsPart:
         self.outbox_mark(mid, "pasted")
         if not self.CONFIRM:
             return
-        wid, seen_sid, looks, pushed = w["id"], str(w.get("sid") or ""), 0, False
+        wid, seen_sid, looks, pushed = w["id"], str(w.get("sid") or ""), 0, 0
 
         def look():
             nonlocal seen_sid, looks, pushed
@@ -411,11 +417,11 @@ class SessionsPart:
             seen_sid = sid or seen_sid
             n, busy, looks = outbox.count(items, text), self.agent_busy(cur), looks + 1
             h = harness.of(cur)                         # у Claude Code это делает recheck (botparts/windows.py)
-            if n <= baseline and not busy and not pushed and looks >= 3 and h.name in harness.JOURNAL_ONLY \
-                    and outbox.in_box(h.input_box(self.tmux.screen(cur["id"], 40)), text):
-                pushed = True                           # длинная вставка «съела» Enter — нажимаем один раз
-                with self.pult.hold(cur["id"]):
-                    self.tmux.keys(cur["id"], "Enter")
+            if n <= baseline and not busy and pushed < self.PUSHES and looks >= 2 and h.name in harness.JOURNAL_ONLY:
+                with self.pult.hold(cur["id"]):          # смотрим и жмём под одним замком: пока ждали, поле сменилось
+                    if outbox.in_box(h.input_box(self.tmux.screen(cur["id"], 40)), text):
+                        pushed += 1                     # длинная вставка или запуск программы «съели» Enter
+                        self.tmux.keys(cur["id"], "Enter")
             return n, busy, sid
 
         def run():
@@ -466,7 +472,7 @@ class SessionsPart:
             raise LookupError("окна уже нет")
         scr = self.screens.get(wid)
         if not scr or now - scr[0] >= 2:
-            scr = self.screens[wid] = (now, self.pult.screen_state(wid))
+            scr = self.screens[wid] = (now, self.pult.screen_state(wid, w))
         home = self.pult.home_of(w)
         return {**self.pult.activity(w, scr[1]), "rev": self.chat_rev(w, home)}
 
@@ -667,11 +673,17 @@ class SessionsPart:
             return f"✔ {name} подключён"
         return f"вход не подтвердился: {status['state'] if status else 'сервер не найден'} — попробуйте ещё раз"
 
-    def select(self, w: dict, target: str, n: str = "", go: bool = True) -> list[str]:
+    def select(self, w: dict, target: str, n: str = "", go: bool = True, sig: str = "") -> list[str]:
         """Пункт меню: двигаем ❯ стрелками до строки с этим текстом (или номером n) и жмём Enter; go=False — только
         выделить. Цифрой не выбираем — не всякое меню Claude её принимает. Выше меню бывают прошлые сообщения с «❯»
-        и «1. …» — номер ищем снизу (меню внизу экрана), а выделение — ближайшее к пункту."""
+        и «1. …» — номер ищем снизу (меню внизу экрана), а выделение — ближайшее к пункту. ``sig`` — на какую просьбу
+        субагента отвечают: сменилась, пока человек нажимал, — не нажимаем."""
         target = target.strip()[:200]
+        if harness.of(w).name == "antigravity" and humanize.subagent(self.tmux.screen(w["id"], 60)):
+            if go:                                      # просьба субагента — не меню: у неё свои клавиши
+                self.pult.agy_answer(w["id"], n, sig)
+                time.sleep(1.5)
+            return self.tmux.screen(w["id"], 40)
         mark = "[❯>]" if harness.of(w).name == "antigravity" else "❯"     # выбранный пункт: у Antigravity «> 1. …»
         with self.pult.hold(w["id"]):
             for _ in range(30):
@@ -784,16 +796,17 @@ class SessionsPart:
 
     def open_in(self, path: str, profile: str = "", person: int | None = None, uid=None, resume: str = "",
                 model: str = "", name: str = "", mcp_off: list | None = None, effort: str = "",
-                guest: bool = False) -> dict:
+                guest: bool | dict = False) -> dict:
         label = name or (os.path.basename(path) if path != self.pult.home else "home")
         return self.mem_gate(
             lambda: self._open_in(path, profile, person, uid, resume, model, name, mcp_off, effort, guest=guest),
             label, uid)
 
-    def _default_profile(self, uid=None) -> str:
-        """Поставщик по умолчанию для пустого профиля («Авто») по цепочке ``fallback_chain`` владельца."""
+    def _default_profile(self, uid=None, own: bool = False) -> str:
+        """Поставщик по умолчанию для пустого профиля («Авто») по цепочке ``fallback_chain`` владельца; ``own`` — чат
+        самого владельца (``lab.Lab.mine``: сначала подписки)."""
         cs = self.countries(uid) if uid is not None else self.cfg.region
-        return fallback.default_profile(self.pult.state(), cs)
+        return fallback.default_profile(self.lab.mine(self.pult.state(), own), cs)
 
     def _handoff_gateway(self, path: str, sid: str, home, profile: str, focus_rids=()) -> str:
         """Передача журнала на шлюз не Anthropic без 422 и без дублей: копия создаётся только если в журнале есть
@@ -809,7 +822,7 @@ class SessionsPart:
 
     def _open_in(self, path: str, profile: str = "", person: int | None = None, uid=None, resume: str = "",
                  model: str = "", name: str = "", mcp_off: list | None = None, effort: str = "",
-                 guest: bool = False) -> dict:
+                 guest: bool | dict = False) -> dict:
         """Новое окно с Claude в папке — без правила «одно окно на папку»: у окна свой журнал (``--session-id`` и
         метка ``@gas_pult_sid``) или продолжение выбранного (``resume`` — ``--resume <id>``). ``model`` — модель только
         этого чата (``window_models``), как у «Модель» в меню."""
@@ -824,11 +837,11 @@ class SessionsPart:
         base = name or (os.path.basename(path) if path != self.pult.home else "home")
         if profile in harness.JOURNAL_ONLY:              # Pi, OpenCode, Hermes, Codex, Antigravity: своя команда
             h = harness.HARNESSES[profile]
-            if getattr(h, "OWNER_ONLY", False) and person is not None:   # Codex — подписка владельца, не делим
-                raise ValueError(f"{h.title} — только у владельца пульта")
+            if person is not None and (no := gate.why(profile, person=person, state=self.pult.state())):
+                raise ValueError(no)
             sid = (pi_journal.valid_sid(resume) or str(uuid.uuid4())) if profile == "pi" else resume   # у OC/Hermes id
             kw = self.agent_kw(h, person, guest=guest)          # Antigravity: свой вход, модель, усилие (agy_journal)
-            mine = not (resume and kw) or agy_journal.belongs(path, kw.get("home"), resume)
+            mine = not (resume and getattr(h, "PER_USER", False)) or agy_journal.belongs(path, kw.get("home"), resume)
             if resume and not (mine and h.binary()) and (mine or (person is None and self.talks.known([resume]))):
                 # нет программы или её журнала — чат открываем без неё; чужого участнику не открываем
                 return self._open_idle(path, base, profile, person if kw.get("home") else None, uid, resume)
@@ -846,7 +859,8 @@ class SessionsPart:
         chosen, asked = profile == "claude", bool(profile)      # сам выбрал подписку — запомним у разговора
         if not profile:
             kept = resume and fallback.pinned(self.pult.state(), resume)
-            profile = "claude" if kept else self._default_profile(uid)
+            profile = "claude" if kept else self._default_profile(uid, person is None and not guest
+                                                                  and self.is_owner(uid))
         home = self.pult.claude_dir(person) if person is not None else None
         st = self.pult.state()
         models.check_model(profile, model)
@@ -860,6 +874,10 @@ class SessionsPart:
         sid = transcripts.valid_sid(resume) or str(uuid.uuid4())     # свой журнал окна: --session-id или --resume
         if mcp_off is not None:                                      # интеграции, выключенные для этого чата
             chatmcp.put(self.CHAT_MCP, sid, mcp_off)
+        if isinstance(guest, dict) and guest.get("only") is not None:
+            self.lab.seal(guest, sid)                                # тестовый профиль: без подключений владельца
+            asked = not guest.get("picked")                          # «Авто» — не выбор человека
+            chosen = profile == "claude"                             # после сна — тоже подписка, а не платная модель
         w = {"sid": sid, "path": path, "harness": harness.DEFAULT}
         if resume:
             go = self.go_on(w, home, profile, model)
@@ -907,24 +925,24 @@ class SessionsPart:
         owners = {int(x) for x in getattr(getattr(self, "cfg", None), "owners", None) or []}
         return not by or (by.isdigit() and int(by) in owners)
 
-    def agent_kw(self, h, person=None, w: dict | None = None, guest: bool = False) -> dict:
+    def agent_kw(self, h, person=None, w: dict | None = None, guest: bool | dict = False) -> dict:
         """Параметры запуска агента со своим входом у каждого человека (``PER_USER``: Antigravity) — папка входа,
         модель, усилие и перенос MCP из настроек человека (``agy_journal.prefs``); ``full`` — «полный доступ»
         (``agy_full``): только у владельца и только у окна владельца — функция «включён ли сейчас» (``sync_mcp``
         спросит её под замком), у остальных False. ``w`` — окно: чьё оно. У остальных агентов — пусто."""
         if not getattr(h, "PER_USER", False):                # Codex: окну гостя — свой CODEX_HOME (guest_agents.py)
-            return guest_agents.kw(h.name, getattr(self, "focus", None), w, guest)
+            return guest_agents.kw(h.name, getattr(self, "focus", None), w, guest, getattr(self, "cfg", None))
         if w is not None:
             person = self.window_person(w)
-        if person is not None and not agy_journal.members_allowed(self.pult.state()):
-            raise ValueError(f"{h.title} участникам не открыт: владелец включает его в «Поставщики» → Antigravity")
+        if person is not None and (no := gate.why(h.name, person=person, state=self.pult.state())):
+            raise ValueError(no)
         p = agy_journal.prefs(self.pult.state(), person)
         own = person is None and not guest and not (w and w.get("focus")) and (w is None or self.window_is_owner(w))
         out = {"home": self.pult.claude_dir(person) if person is not None else None, "model": p["model"],
                "effort": p["effort"], "mcp": p["mcp"],
                "full": (lambda: agy_journal.full_allowed(self.pult.state())) if own else False}
         if person is None:                                   # участнику — его HOME; гостю по ссылке — гостевая
-            out.update(guest_agents.kw(h.name, getattr(self, "focus", None), w, guest))
+            out.update(guest_agents.kw(h.name, getattr(self, "focus", None), w, guest, getattr(self, "cfg", None)))
         return out
 
     CLAUDE_MISSING = ("В пространстве ещё не установлен Claude Code — сессия не запустится. Владелец пульта уже "
@@ -1028,8 +1046,10 @@ class SessionsPart:
         # поставщик: кого человек выбрал в этом чате → проект (решение 14.12) → метка окна
         proj_profile = mine or self._project_profile(w["path"])
         profile = proj_profile or (w["mark"] if w["mark"] in models.BY_ID else "claude")
-        if not proj_profile and profile == "claude" and fallback.moves_claude(st, w.get("sid")):
-            profile = self._default_profile(uid) or profile
+        if not proj_profile and profile == "claude":
+            his = self.lab.own(w, self.cfg.owners, self.focus)               # чат владельца — сначала подписки
+            if fallback.moves_claude(self.lab.mine(st, his), w.get("sid")):
+                profile = self._default_profile(uid, his) or profile
         if uid is not None:
             self.check(profile, uid)
         if gone := self.no_claude():
@@ -1132,6 +1152,7 @@ class SessionsPart:
             if keep:                                     # контекст чата — добавкой к системной инструкции, без хода
                 plan = self.carry.from_agent(old_sid, home, profile, st)
             new_sid = plan.sid if plan else str(uuid.uuid4())
+            self.lab.seal(self.lab.of_window(self.focus, w), new_sid)
             cmd += self.carry.rights(old_sid, new_sid, projects.chat_id_of(self.project_data(), old_sid) if plan else
                                      "")
             cmd += plan.flags() if plan else f" --session-id {new_sid}"
@@ -1151,7 +1172,7 @@ class SessionsPart:
                                               by=str(uid or ""), google_ok=google)
             hfile = hfile or self.plain_context(chat, home, src_title, rep, google,
                                                 self.carry.file(f"agent-{uuid.uuid4()}"))
-            hprompt = chat_handoff.prompt(hfile, from_title=src_title) if hfile else ""
+            hprompt = chat_handoff.prompt(hfile, from_title=src_title, answer=interrupted) if hfile else ""
         failed = ""
         if closed:
             try:
@@ -1176,11 +1197,14 @@ class SessionsPart:
             routes.moved(w["id"], wid)
         session_ops.keep_choice(self.pult, w["id"], wid, model_used, effort_used if effort_flag(effort_used) else "")
         self.carry.lead(new_sid or (old_sid if keep else ""), dst_mark, model_used, effort_used, own=uid is not None)
-        if dst_is_agent and hprompt:
-            self._deliver_handoff(wid, hprompt)
+        if not dst_is_agent and interrupted and not rep.get("error"):     # ответ прервали сменой — закончит сама
+            hprompt = self.CONTINUE_TURN
+        if hprompt:
+            self._deliver_handoff(wid, hprompt, "handoff" if dst_is_agent else "switch")
         warn = WARN if rep.get("error") and not hfile else \
             self.carry.off_warning(old_sid, h_dst.title) if dst_is_agent else ""
-        return {"id": wid, **({"model": model_used} if model_used else {}),
+        return {"id": wid, **({"continued": True} if interrupted and hprompt else {}),
+                **({"model": model_used} if model_used else {}),
                 **({"handoff": True} if hfile else {}), **({"failed": failed} if failed else {}),
                 **({"draft": draft} if draft else {}), **({"warn": warn} if warn else {})}
 
@@ -1395,7 +1419,7 @@ class SessionsPart:
     def _doc_secret(cls, rel: Path) -> bool:
         if any(part.startswith(".") for part in rel.parts):
             return True
-        return bool(codex_approve.SECRET_PATH.search(rel.as_posix()))
+        return bool(safecmd.SECRET_PATH.search(rel.as_posix()))
 
     def _find_doc(self, raw: str, roots: list[str]) -> tuple[str, str]:
         """Возвращает ``(realpath, matched_root)`` внутри ``roots`` без выхода по ``..`` и симлинкам."""

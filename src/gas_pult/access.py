@@ -200,6 +200,10 @@ DEMO_GET = {"/api/meta", "/api/sessions", "/api/history", "/api/screen", "/api/a
 DEMO_POST = {"/api/select", "/api/key", "/api/logout"}
 # Фокус на проект (ссылка с ``proj``): весь проект — его окна, «Новая сессия в проекте», завершённые чаты; ``id``
 # проекта в запросе — только её. Ссылке на одну сессию эти пути закрыты (403), как раньше.
+# Ссылка тестового профиля владельца (lab.py): запросы, которые тратят модель чата. Модель ему закрыли — 403
+# ``model_closed``, а читать переписку и сменить модель можно (``H.focus_do``).
+LAB_USES = {"/api/send", "/api/resend", "/api/command", "/api/revive", "/api/model", "/api/effort", "/api/starter",
+            "/api/select", "/api/key"}
 FOCUS_PROJ_GET = {"/api/project", "/api/project/sessions", "/api/project/history"}
 FOCUS_PROJ_POST = {"/api/project/session", "/api/project/resume"}
 # Адрес клиента из заголовков прокси — только если запрос пришёл с этой машины (Caddy, cloudflared).
@@ -245,7 +249,8 @@ V1_POST = {
 APITOKENS = ("/api/apitokens", "/api/apitokens/new", "/api/apitokens/revoke")
 V1_NEVER = (CONFIRM | set(TERM) | set(TTY) | set(DRAFTS) | set(BILLING_POST) | set(APITOKENS) | set(MESSENGERS) |
             {"/api/drafts/check", "/api/bridge/confirm", "/api/bridge/reject", "/api/tasks/run", "/api/tasks/remove",
-             "/api/people", "/api/people/role", "/api/people/remove", "/api/people/access", "/api/keys",
+             "/api/people", "/api/people/role", "/api/people/remove", "/api/people/access", "/api/people/linux",
+             "/api/keys",
              "/api/keys/remove", "/api/providers", "/api/prefs", PERSONA, "/api/notify/prefs", "/api/notify/level",
              "/api/model/default", "/api/cost/limits", "/api/invite/new", "/api/focus/new", "/api/close",
              "/api/restart", "/api/login/code"}) - {"/api/drafts"}
@@ -278,5 +283,11 @@ V1_NEVER |= {CONSENT}
 OWNER_ONLY |= {"/api/people/debug", "/api/people/debug/log"}
 CONFIRM |= {"/api/people/debug", "/api/debug/shell/new"}
 DEBUG_PATHS = ("/api/debug/shells", "/api/debug/shell/new", "/api/debug/shell/end")
+# «Пользователь Ubuntu» человека (владелец 18.12): смотреть и переназначать — только владелец, не через токен API.
+OWNER_ONLY |= {"/api/people/linux"}
 OWNER_ONLY |= {"/api/focus/forever"}                    # «Без срока» у ссылки (01.12)
+# Тестовые профили владельца (lab.py, 17.12): открывают его подписки — только ему, с подтверждённого входа
+LAB = ("/api/lab", "/api/lab/profile", "/api/lab/link")
+OWNER_ONLY |= set(LAB)
+CONFIRM |= set(LAB)
 OWNER_ONLY |= {"/api/connhealth", "/api/connhealth/check", "/api/connhealth/reconnect"}   # подключения (T072 п.8)

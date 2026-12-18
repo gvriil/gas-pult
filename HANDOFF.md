@@ -1,5 +1,18 @@
 # HANDOFF — gas-pult
 
+## P0 «Режим владельца» (17–18.12.2026)
+Решение — `portfolio-hq/decisions/0013-testovye-profili-vladeltsa.md`; устройство — [docs/OWNER-LAB.md](docs/OWNER-LAB.md),
+[ADR 0004](docs/adr/0004-owner-test-profiles.md), подтверждения — [docs/APPROVALS.md](docs/APPROVALS.md).
+- В бою с 18.12 по «да» владельца: #692–#707 (`main` = `abaaba62`), режим включён (`gas-pult lab on`). Откат —
+  `gas-pult-deploy --rollback` (вернёт `627f2041`), режим — `gas-pult lab off`.
+- Проверено живьём: в чатах владельца запасные «codex → claude → платные» (Antigravity учится на запросах — «Авто» и
+  запасные его сами не берут); в чатах гостей и групп порядок прежний; аккаунт Алексея к профилю не привязан; страница
+  входа 390 и 1440 px без ошибок. Сообщения в группу не отправлялись — маршрут проверен на боевом коде.
+- Приёмка — `portfolio-hq/tools/lagoda-stand/own_lab.py`: на итоговом коде 99 из 100 (T14 — хрупкая проверка, повтор
+  4 из 4). Учебные журналы стенда убраны `own_lab_clean.py`; архив и копия истории — `~/.local/share/gas-pult/backup/lab-clean-20261218/`.
+- Ждёт владельца: профиль AppArmor для `agy` (`tools/apparmor/agy`, нужен sudo).
+- Сверить: PR других окон о смене поставщика (#646, #650, #651, #628) — что в них осталось нужного после #692–#707.
+
 ## P0 «чаты не зависят от поставщика» (17.12.2026)
 Читать по порядку: [аудит и приёмка](docs/audit/2026-12-17-provider-independence.md) → [устройство](docs/CONVERSATIONS.md)
 → [решение](docs/adr/0003-chat-independent-of-provider.md).

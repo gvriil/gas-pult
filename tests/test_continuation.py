@@ -354,7 +354,7 @@ def test_failed_note_does_not_stop_the_switch(home, monkeypatch, capsys):
 
 def test_another_agent_gets_a_file_and_no_invented_request(home, monkeypatch):
     """Claude → Codex: файл контекста; служебная просьба «прочитай файл» в ленте не выдаётся за слова человека."""
-    from gas_pult import handoff
+    from gas_pult import agent_watch, handoff
 
     sid, cdx = u(), u()
     journal(sid, owned(OLD), user("Считаем смету"), bot("Итог 120 000 ₽"))
@@ -363,13 +363,15 @@ def test_another_agent_gets_a_file_and_no_invented_request(home, monkeypatch):
     assert "Итог 120 000 ₽" in f.read_text(encoding="utf-8") and rep["messages"] == 2
     ask = handoff.prompt(f, "Claude Code")
     said = [{"role": "user", "text": ask, "ts": "2026-12-16 12:00"},
-            {"role": "assistant", "text": "Готов", "ts": "2026-12-16 12:00"}]
+            {"role": "assistant", "text": "Готов", "ts": "2026-12-16 12:00"},
+            {"role": "user", "text": agent_watch.NUDGE, "ts": "2026-12-16 12:01"},            # и записка после сбоя
+            {"role": "assistant", "text": "Дописал", "ts": "2026-12-16 12:01"}]
     fake = SimpleNamespace(name="codex", title="Codex", revision=lambda *a, **k: "r",
                            last_model=lambda *a, **k: "gpt-5.5", history=lambda *a, **k: (said, False))
     monkeypatch.setitem(harness.HARNESSES, "codex", fake)
     d.supersede(sid, cdx)
     items = c.talks.history(d.read(), {**win(cdx), "harness": "codex"})[0]
-    assert [x["text"] for x in items] == ["Считаем смету", "Итог 120 000 ₽", "Готов"]
+    assert [x["text"] for x in items] == ["Считаем смету", "Итог 120 000 ₽", "Готов", "Дописал"]
     back = c.from_agent(cdx, None, "claude", state_ok())
     c.write(back, d.read(), {**win(cdx), "harness": "codex"}, None, profile="claude", state={})
     assert "Итог 120 000 ₽" in back.file.read_text(encoding="utf-8")

@@ -24,13 +24,16 @@ from pathlib import Path
 from gas_pult import (
     executors,
     fallback,
+    gate,
     guest_agents,
     harness,
+    lab,
     models,
     notifylevel,
     projects,
     repos,
     setup,
+    transcripts,
 )
 from gas_pult import (
     handoff as chat_handoff,
@@ -44,9 +47,12 @@ except ImportError:  # pragma: no cover
 
 # Смена модели закрывает прежнее окно: у него фоновые задачи — спрашиваем; ответ прервался — новое окно его закончит.
 BACKGROUND = "У чата есть фоновые задачи — например, сервер или сборка. Перезапуск их остановит."
-CONTINUE_TURN = ("Пульт перезапустил окно (сменили модель или поставщика), и твой ответ прервался. Закончи ответ "
-                 "на моё последнее сообщение. Если последнее действие (команда, запрос во внешний сервис) могло успеть "
-                 "выполниться — сначала проверь его, не повторяй вслепую.")
+# Записка агенту (``transcripts.note``): в ленте её нет — до 17.12 она стояла там, будто её написал человек.
+CONTINUE_TURN = transcripts.note(
+    "Пульт перезапустил окно (сменили модель или поставщика), и твой ответ прервался. Закончи ответ на последнее "
+    "сообщение человека. Если последнее действие (команда, запрос во внешний сервис) могло успеть выполниться — "
+    "сначала проверь его, не повторяй вслепую; проверить нельзя — спроси человека. О перезапуске и об этой записке не "
+    "пиши.")
 
 
 class NeedForce(ValueError):
@@ -353,7 +359,8 @@ def registry_for_bot(pult, uid=None) -> dict:
     owners = pult.cfg.owners
     who = uid if uid is not None else owners[0]
     st = {**setup.status(pult.cfg.claude), "at": time.time()}
-    return executors.registry(state=pult.state(), countries=pult.countries(who), owner=who in owners, setup_st=st,
+    state = lab.of(pult.cfg).mine(pult.state(), who in owners)
+    return executors.registry(state=state, countries=pult.countries(who), owner=who in owners, setup_st=st,
                               data=pult.cfg.data, names=list(pult.cfg.models))
 
 
@@ -376,11 +383,20 @@ def apply_bot_choice(
         return _apply_bot_choice(pult, now or w, executor, provider, model, effort, keep, uid, force)
 
 
+def take_over(pult, w: dict, to: str) -> dict:
+    """Чат сам продолжает на другой подписке — нынешняя не отвечает (``Pult.lab_next``). Новый агент сразу отвечает на
+    оставшееся без ответа. Замок чата — у вызывающего."""
+    return _apply_bot_choice(pult, w, to, to, "", "", True, None, False, answer=True)
+
+
 def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, effort: str, keep: bool, uid,
-                      force: bool) -> dict:
+                      force: bool, answer: bool = False) -> dict:
     target_profile = provider if executor == "claude" else executor
-    if uid is not None and not models.allowed(target_profile, pult.countries(uid)):
+    if uid is not None and not models.allowed(gate.vendor(target_profile), pult.countries(uid)):
         raise ValueError("этот поставщик запрещён настройками страны")
+    if uid is not None and uid not in pult.cfg.owners and (
+            no := gate.why(target_profile, person=uid, state=pult.state())):
+        raise ValueError(no)
     if target_profile == "openrouter" and model and model not in models.OPENROUTER_APPROVED:
         raise ValueError("эта модель не разрешена для OpenRouter")
 
@@ -394,6 +410,8 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
     hfile, hprompt, go, plan = None, "", None, None
     old_sid, src_title = str(chat.get("sid") or ""), src_h.title or src_h.name
     chats = projects.Store(pult.cfg.data / projects.FILE, pult.home).read
+    rules = lab.of(pult.cfg)                             # чат тестового профиля — без подключений владельца
+    mine = rules.of_window(getattr(pult, "focus", None), w)
 
     if dst_is_agent:
         h_dst = harness.HARNESSES[target_profile]
@@ -401,7 +419,7 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
         kw = {}
         if target_profile == "antigravity" and effort in AGY_EFFORTS:
             kw["effort"] = effort
-        kw.update(guest_agents.kw(target_profile, getattr(pult, "focus", None), w))    # окно по ссылке
+        kw.update(guest_agents.kw(target_profile, getattr(pult, "focus", None), w, cfg=pult.cfg))   # гость или владелец
         cmd = h_dst.launch(new_sid, resume=False, path=path, **kw)
         mark = target_profile
     else:
@@ -419,14 +437,17 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
         elif keep and old_sid:                           # чат вёл другой агент
             plan = pult.carry.from_agent(old_sid, home, target_profile, st)
             new_sid = plan.sid
+            rules.seal(mine, new_sid)
             cmd += pult.carry.rights(old_sid, new_sid, projects.chat_id_of(chats(), old_sid)) + plan.flags()
         else:
             new_sid = str(uuid.uuid4())
+            rules.seal(mine, new_sid)
             cmd += f"{pult.carry.rights(old_sid, new_sid)} --session-id {new_sid}"
         mark = target_profile
 
     # Штатно закрываем старый процесс (одно правило с панелью) и открываем новое окно с теми же метаданными
     interrupted, draft = pult.left_open(w, keep)
+    interrupted = interrupted or answer
     if w.get("stopped") or w.get("sleep"):               # агента в окне уже нет — закрываем оболочку
         with contextlib.suppress(RuntimeError, OSError):
             pult.tmux.kill(w["id"])
@@ -442,8 +463,9 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
     elif keep and old_sid:
         hfile, rep = pult.carry.for_agent(chats(), chat, home, target_profile, state=st, interrupted=interrupted,
                                           by=str(uid or ""),
-                                          google_ok=target_profile == "codex" and not w.get("focus") and not home)
-        hprompt = chat_handoff.prompt(hfile, from_title=src_title) if hfile else ""
+                                          google_ok=target_profile == "codex" and not w.get("focus") and not home
+                                          and not answer)         # сам пульт данные Google другой модели не отдаёт
+        hprompt = chat_handoff.prompt(hfile, from_title=src_title, answer=interrupted) if hfile else ""
     if interrupted and not hprompt and not rep.get("error"):
         hprompt = CONTINUE_TURN
     wid = pult.open_next(draft, w["name"], path, cmd, mark=mark, by=str(w.get("by") or ""), sid=new_sid)
@@ -460,10 +482,10 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
     if routes := getattr(pult, "routes", None):
         routes.moved(w["id"], wid)
 
-    if target_profile == "claude":                       # выбор человека: после сна — тоже подписка
+    if target_profile == "claude":                       # выбор человека (или «Авто» профиля): после сна — подписка
         pult.edit_state(lambda now: {"claude_pinned": fallback.pin(now, new_sid)})
-    keep_choice(pult, w["id"], wid, model, effort, active=True)
-    pult.carry.lead(new_sid or (old_sid if keep else ""), target_profile, model, effort, own=True)
+    keep_choice(pult, w["id"], wid, model, effort, active=not answer)
+    pult.carry.lead(new_sid or (old_sid if keep else ""), target_profile, model, effort, own=not answer)
 
     if hprompt:
         threading.Thread(target=pult.say_when_ready, args=(wid, hprompt, "handoff"), daemon=True).start()

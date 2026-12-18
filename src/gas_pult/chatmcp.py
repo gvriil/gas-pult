@@ -7,6 +7,9 @@
 
 Набор выключенных — у разговора (id сессии Claude Code), файл ``<данные>/chat-mcp.json`` (0600): перезапуск,
 «Продолжить» и смена поставщика его сохраняют. Только Claude Code; у Pi, OpenCode, Hermes — свой способ, здесь нет.
+
+Чат тестового профиля владельца (``lab.py``) — здесь же, пометкой: ``GUEST`` — вместо подключений владельца только
+гостевые, ``NONE`` — никаких. Тут ``--strict-mcp-config`` к месту: он убирает и коннекторы claude.ai.
 """
 
 from __future__ import annotations
@@ -14,13 +17,13 @@ from __future__ import annotations
 import json
 import re
 import shlex
-import threading
 from pathlib import Path
 
+from gas_pult import store
 from gas_pult.config import write_private
 
-_lock = threading.Lock()
 MAX = 64
+GUEST, NONE = "@guest", "@none"
 
 
 def prefix(name: str) -> str:
@@ -51,12 +54,25 @@ def get(path: Path, sid: str) -> list[str]:
     return norm(_load(path).get(str(sid or ""))) if sid else []
 
 
-def put(path: Path, sid: str, off) -> list[str]:
+def shown(off) -> list[str]:
+    """Для панели: выключенное человеком — без пометок пульта."""
+    return [x for x in norm(off) if x not in (GUEST, NONE)]
+
+
+def _mark(off) -> list[str]:
+    return [x for x in norm(off) if x in (GUEST, NONE)][:1]
+
+
+def put(path: Path, sid: str, off, mark: str = "") -> list[str]:
+    """Записать набор разговора. Пометка чата профиля при этом остаётся; новая (``mark``) — только от ``seal``. Бот и
+    панель — разные процессы: читаем и пишем под замком файла."""
     if not sid:
         return []
-    off = norm(off)
-    with _lock:
+    with store.locked(path):
         d = _load(path)
+        was = d.get(str(sid))
+        names = shown(was if off is None else off)
+        off = ([mark] if mark else _mark(was) or _mark(off)) + names
         if off:
             d[str(sid)] = off
         else:
@@ -65,7 +81,16 @@ def put(path: Path, sid: str, off) -> list[str]:
     return off
 
 
+def seal(path: Path, sid: str, tools: bool) -> list[str]:
+    """Чат тестового профиля: подключений владельца в нём нет — только гостевые (``tools``) или никаких."""
+    return put(path, sid, None, GUEST if tools else NONE)
+
+
 def flags(off) -> str:
     """Добавка к команде claude. Значения ``--disallowedTools`` — одним аргументом; дальше идут только флаги."""
-    off = norm(off)
-    return f" --disallowedTools {shlex.quote(' '.join(prefix(x) for x in off))}" if off else ""
+    off, own = norm(off), shown(off)
+    out = f" --disallowedTools {shlex.quote(' '.join(prefix(x) for x in own))}" if own else ""
+    if len(own) < len(off):
+        from gas_pult import guest_agents  # не наверху: он тянет настройки агентов
+        out += f" --strict-mcp-config --mcp-config={shlex.quote(str(guest_agents.claude_mcp(NONE not in off)))}"
+    return out

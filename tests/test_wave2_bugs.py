@@ -236,7 +236,7 @@ def test_cross_harness_restart_claude_to_codex_and_back(tmp_path, monkeypatch):
     p.check = lambda prof, uid: None
     p.mark_by = lambda wid, uid: None
     p.agent_kw = lambda h, w=None: {}
-    p._deliver_handoff = lambda wid, text: delivered.append((wid, text))
+    p._deliver_handoff = lambda wid, text, src="": delivered.append((wid, text))
     p.project_data = dict
 
     # 1. Claude → Codex (с сохранением контекста)

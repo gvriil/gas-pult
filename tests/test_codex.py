@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from gas_pult import access, codex_journal, harness
+from gas_pult import access, codex_journal, gate, harness
 
 SID = "01a22df1-d992-7a92-a7eb-e976f11e06de"
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult"
@@ -68,15 +68,7 @@ def test_harness_registered_owner_only():
 
 def test_owner_only_everywhere():
     assert {"/api/codex", "/api/codex/model"} <= access.OWNER_ONLY
-    people = (WEB / "routes" / "people.py").read_text(encoding="utf-8")
-    assert 'if "agents" in m and (role != "owner" or kind == "focus"):' in people
-    assert 'not a.get("owner_only")' in people
-    web = (WEB / "webapp.py").read_text(encoding="utf-8")
-    assert 'raise focus.Denied("этот агент — только у владельца пульта")' in web
-    proj = (WEB / "panel" / "projects.py").read_text(encoding="utf-8")
-    assert 'if guest and getattr(harness.HARNESSES.get(profile), "OWNER_ONLY", False):' in proj   # агент проекта
-    ses = (WEB / "panel" / "sessions.py").read_text(encoding="utf-8")
-    assert 'if getattr(h, "OWNER_ONLY", False) and person is not None:' in ses
+    assert gate.why("codex", person=2, state={}) == gate.why("codex", rec={}) == gate.OWNER       # пути — test_gate.py
 
 
 def test_login_state_never_reads_auth(tmp_path):

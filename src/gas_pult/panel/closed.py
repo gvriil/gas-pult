@@ -15,6 +15,7 @@ from gas_pult import (
     conversation,
     doctext,
     fallback,
+    gate,
     harness,
     humanize,
     modules,
@@ -126,9 +127,12 @@ class ClosedPart:
         return {"items": items, "more": more, "title": c.title(pd), "sid": c.sid,
                 "chat_id": projects.chat_id_of(pd, c.sid)}
 
-    def project_resume(self, pid: str, sid: str, person: int | None = None, uid=None) -> dict:
+    def project_resume(self, pid: str, sid: str, person: int | None = None, uid=None,
+                       guest: bool | dict = False) -> dict:
         """«Продолжить»: новое окно в папке чата; чат уже открыт — его окно. Продолжить можно только свой чат (он вёлся
-        в своей папке Claude Code): чужая учётка — не наша."""
+        в своей папке Claude Code): чужая учётка — не наша. ``guest`` — продолжает человек по ссылке (запись): Codex и
+        Antigravity получают гостевые подключения, как в новом чате (``guest_agents``). Тестовому профилю модель этого
+        чата закрыли — открываем чат без неё: переписка видна, продолжит та, которую выберут."""
         p = self.project(pid)
         c = self.closed_chat(p, sid)
         by_sid, _ = self.open_sids(p)
@@ -144,11 +148,18 @@ class ClosedPart:
         if not folder:
             folder = c.path if os.path.isdir(c.path) else projects.untilde(p["path"], self.pult.home)
         agent = harness.HARNESSES.get(c.harness)
+        lab = isinstance(guest, dict) and guest.get("only") is not None
+        if lab and c.harness in harness.JOURNAL_ONLY and gate.why(c.harness, rec=guest):
+            return {**self._open_idle(folder, os.path.basename(folder), c.harness, None, uid, c.sid),
+                    "project": p["id"]}
         if c.harness in harness.JOURNAL_ONLY and not (getattr(agent, "OWNER_ONLY", False) and person is not None):
             if uid is not None:
                 self.check(c.harness, uid)
-            return {**self.open_in(folder, c.harness, person, uid, resume=c.sid), "project": p["id"]}
-        profile, model, effort = self.who_goes_on(p, c, uid)
+            return {**self.open_in(folder, c.harness, person, uid, resume=c.sid, guest=guest), "project": p["id"]}
+        profile, model, effort = self.who_goes_on(p, c, uid, person is None and not guest and self.is_owner(uid))
+        if lab and gate.why(profile or "claude", rec=guest):
+            return {**self._open_idle(folder, os.path.basename(folder), profile or "claude", None, uid, c.sid),
+                    "project": p["id"]}
         if uid is not None:
             self.check(profile, uid)
         if ((self.project_data().get("sessions") or {}).get(c.sid) or {}).get("hidden"):
@@ -157,13 +168,13 @@ class ClosedPart:
         sid = c.sid
         if c.files and c.files[-1].stem != sid and not conversation.enabled():
             sid = c.files[-1].stem                       # своя история выключена — продолжаем последний журнал
-        return {**self.open_in(folder, profile, person, uid, resume=sid, model=model, effort=effort),
+        return {**self.open_in(folder, profile, person, uid, resume=sid, model=model, effort=effort, guest=guest),
                 "project": p["id"]}
 
-    def who_goes_on(self, p: dict, c: Chat, uid=None) -> tuple[str, str, str]:
+    def who_goes_on(self, p: dict, c: Chat, uid=None, mine: bool = False) -> tuple[str, str, str]:
         """Кто продолжит завершённый чат: тот, кто его вёл, с той же моделью. Его больше нельзя (убрали ключ, другая
-        страна) — как у нового чата проекта. О смене скажет строка ленты."""
-        st, own = self.pult.state(), p.get("profile") or ""
+        страна) — как у нового чата проекта. О смене скажет строка ленты. ``mine`` — чат самого владельца."""
+        st, own = self.lab.mine(self.pult.state(), mine), p.get("profile") or ""
         last = next((m for f in reversed(c.files) if (m := transcripts.last_model("", home=c.home, sid=f.stem))), "")
         profile, model, effort = self.carry.leader(self.project_data(), c.sid, st, project=own,
                                                    last=c.said.get("model") or last)
