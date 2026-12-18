@@ -2,7 +2,7 @@
 
 <!-- Файл собран генератором: python -m gas_pult.api_spec. Руками не править — правьте src/gas_pult/api_spec.py (описания) или webapp.py (маршруты) и перезапустите генератор. -->
 
-Путей: **345**, пар «путь + метод»: **363**. Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1).
+Путей: **348**, пар «путь + метод»: **366**. Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1).
 
 Все пути — под адресом панели, ответы — JSON (кроме отмеченных). Ошибка — `{"error": "…", "code": …}` с кодом HTTP: 401 — нужен вход, 403 — не хватает прав (`code`: `terms`, `space`, `focus_scope`, `confirm`, `cap`, `dev`, `budget`), 404 — нет метода, 409/410 — конфликт или ссылка погасла, 429 — лимит.
 
@@ -114,14 +114,17 @@
 | `/api/chat/trash` | GET | владелец | — | Корзина чатов и скрытые чаты | — | — |
 | `/api/project` | GET | любой вошедший | `SPACE_OK`, `FOCUS_PROJ` | Карточка проекта: папка, сессии, инструкции | `id` | — |
 | `/api/project/chat` | POST | участник и выше | — | Переименовать или скрыть чат проекта | `title`, `hidden`, `id`, `sid` | — |
+| `/api/project/delete` | POST | владелец | — | Удалить проект: чаты остаются или уходят в корзину вместе с ним; папка цела | `id`, `mode`, `force` | — |
+| `/api/project/delete-preview` | GET | владелец | — | Что затронет удаление проекта: чаты, файлы, открытые окна | `id` | — |
 | `/api/project/file` | GET | владелец | `FOCUS` | Документ из папки проекта (PDF, Office, архив): владелец и фокус — только папки проекта | `p`, `check`, `w` | — |
 | `/api/project/history` | GET | любой вошедший | `SPACE_OK`, `FOCUS_PROJ` | Переписка завершённого чата — без окна | `before`, `id`, `sid` | — |
 | `/api/project/new` | POST | участник и выше | `SPACE_OK`, `cap:cap.dev_sessions` | «Новый проект»: папка, инструкции, первая сессия | `name`, `instructions`, `folder`, `profile`, `model` | — |
+| `/api/project/purge` | POST | владелец | — | Стереть переписку удалённого проекта навсегда (подтверждение названием) | `id`, `confirm` | — |
 | `/api/project/resume` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS_PROJ` | «Продолжить» завершённый чат проекта | `id`, `sid` | — |
 | `/api/project/session` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS_PROJ` | «Новая сессия в проекте» — ещё одно окно со своим журналом | `id`, `effort`, `profile`, `mcp_off`, `model` | — |
 | `/api/project/sessions` | GET | любой вошедший | `SPACE_OK`, `FOCUS_PROJ` | Завершённые чаты проекта (журналы без окна), страницами | `before`, `id`, `q` | — |
 | `/api/project/update` | POST | владелец | — | Меню проекта: название и архив | `deleted`, `name`, `archived`, `id` | — |
-| `/api/projects` | GET | любой вошедший | `SPACE_OK` | «Проекты» для главной: проекты, порядок, сессии, лимиты — одним запросом | `archived`, `q` | `projects`, `order`, `sessions`, `now`, `host`, `build`, `limits`, `tasks`, `new_root`, `cost`, `fallback`, `space`, `moving`, `space_projects` |
+| `/api/projects` | GET | любой вошедший | `SPACE_OK` | «Проекты» для главной: проекты, порядок, сессии, лимиты — одним запросом | `archived`, `q` | `projects`, `order`, `sessions`, `now`, `host`, `build`, `limits`, `tasks`, `new_root`, `cost`, `fallback`, `space`, `moving`, `space_projects`, `orphans` |
 
 ## Команды на сервере и терминал
 
@@ -457,7 +460,7 @@
 | `/api/v1/project` | GET | по токену | `V1`, `v1:sessions` | По токену: `/api/project` — Карточка проекта: папка, сессии, инструкции (белый список `access.V1_*`, docs/API-V1.md) | `id` | — |
 | `/api/v1/project/history` | GET | по токену | `V1`, `v1:sessions` | По токену: `/api/project/history` — Переписка завершённого чата — без окна (белый список `access.V1_*`, docs/API-V1.md) | `before`, `id`, `sid` | — |
 | `/api/v1/project/sessions` | GET | по токену | `V1`, `v1:sessions` | По токену: `/api/project/sessions` — Завершённые чаты проекта (журналы без окна), страницами (белый список `access.V1_*`, docs/API-V1.md) | `before`, `id`, `q` | — |
-| `/api/v1/projects` | GET | по токену | `V1`, `v1:sessions` | По токену: `/api/projects` — «Проекты» для главной: проекты, порядок, сессии, лимиты — одним запросом (белый список `access.V1_*`, docs/API-V1.md) | `archived`, `q` | `projects`, `order`, `sessions`, `now`, `host`, `build`, `limits`, `tasks`, `new_root`, `cost`, `fallback`, `space`, `moving`, `space_projects` |
+| `/api/v1/projects` | GET | по токену | `V1`, `v1:sessions` | По токену: `/api/projects` — «Проекты» для главной: проекты, порядок, сессии, лимиты — одним запросом (белый список `access.V1_*`, docs/API-V1.md) | `archived`, `q` | `projects`, `order`, `sessions`, `now`, `host`, `build`, `limits`, `tasks`, `new_root`, `cost`, `fallback`, `space`, `moving`, `space_projects`, `orphans` |
 | `/api/v1/send` | POST | по токену | `V1`, `v1:send` | По токену: `/api/send` — Отправить текст в сессию; повтор того же текста — `dup` (белый список `access.V1_*`, docs/API-V1.md) | `text`, `w`, `tm`, `id` | `ok`, `dup`, `id`, `state` |
 | `/api/v1/sessions` | GET | по токену | `V1`, `v1:sessions` | По токену: `/api/sessions` — Список сессий (окна tmux) для главной: статус, расход, лимиты (владельцу), задачи (белый список `access.V1_*`, docs/API-V1.md) | — | `sessions`, `moving`, `host`, `build`, `now`, `cost`, `fallback`, `focus`, `space`, `limits`, `tasks` |
 | `/api/v1/tasks` | GET | по токену | `V1`, `v1:tasks` | По токену: `/api/tasks` — Задачи владельца (#203); не менялись — 304 без тела (белый список `access.V1_*`, docs/API-V1.md) | — | — |

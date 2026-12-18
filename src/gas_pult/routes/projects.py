@@ -44,6 +44,7 @@ def projects_list(self, q: dict):
             # проекты пространств — владельцу и админу, в группе «Пространства» (GAS-38, добавлено)
             "space_projects": panel.owner_space_projects(ss) if self.who()[1] in ("owner", "admin")
             else [],
+            "orphans": panel.orphan_projects(ss, self.pinner()) if self.who()[1] == "owner" else [],
             "cost": panel.cost_summary(pool),
             "fallback": [{k: x.get(k) for k in ("ts", "w", "text")}
                          for x in fallback.recent(panel.pult.state())]}

@@ -120,7 +120,7 @@ class ProjectsPart:
         keys = ("id", "name", "path", "paths", "origin", "created", "profile", "model", "effort", "integrations",
                 "repos", "pinned", "archived", "share")
         return {**{k: p.get(k) for k in keys}, "folder": os.path.basename(p["path"].rstrip("/")) or "~",
-                "pinned": bool(at), "pinned_at": at,
+                "pinned": bool(at), "pinned_at": at, "kept_chats": bool(p.get("kept_chats")),
                 "deleted": bool(p.get("deleted_at")), "deleted_at": int(p.get("deleted_at") or 0)}
 
     def projects_list(self, ss: list[dict], q: str = "", archived: bool = False,
@@ -261,7 +261,7 @@ class ProjectsPart:
         self._proj = (0.0, {})
         return {"id": pid, "name": name, "folder": path.name, "path": projects.tilde(str(path), self.pult.home)}
 
-    def project_update(self, pid: str, name=None, archived=None, deleted=None) -> dict:
+    def project_update(self, pid: str, name=None, archived=None, deleted=None, kept=None) -> dict:
         """Меню проекта «⋯» (GAS-24 + Корзина v2): название, архив и мягкое удаление — только в ``projects.json``."""
         p = self.project(pid)
         if name is not None:
@@ -273,6 +273,7 @@ class ProjectsPart:
             name=name,
             archived=None if archived is None else bool(archived),
             deleted=None if deleted is None else bool(deleted),
+            kept=kept,
         )
         self._proj = (0.0, {})
         back = self.project_restore_chats(p["id"]) if deleted is False else 0   # вернули проект — и его чаты из корзины

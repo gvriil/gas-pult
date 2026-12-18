@@ -22,13 +22,29 @@ def test_preview_counts_and_changes_nothing(server):
     assert call(base, f"/api/project/delete-preview?id={pid}", tok=p.auth.issue(2))[0] == 403   # только владелец
 
 
-def test_keep_mode_only_moves_project_to_trash(server):
+def test_keep_mode_chats_stay_visible_and_open(server):
+    """«Чаты оставить»: проект скрыт, а его завершённые чаты — те же sid — видны владельцу вне проекта и открываются."""
     p, base, _, pid, shop = server
     tok = p.auth.issue(1)
+    before = sess(base, tok, pid)
+    assert {NEW, OLD} <= before
+    assert call(base, "/api/projects", tok=tok)[1]["orphans"] == []               # до удаления «без проекта» нет
     assert call(base, "/api/project/delete", {"id": pid, "mode": "keep"}, tok)[0] == 200
     assert call(base, f"/api/project?id={pid}", tok=tok)[1]["deleted"]
     assert chat_trash.listing(p.cfg.data) == [] and shop.is_dir()
+    listing = call(base, "/api/projects", tok=tok)[1]
+    assert pid not in {x["id"] for x in listing["projects"]}                       # в списке проектов его нет
+    (orph,) = listing["orphans"]
+    assert orph["id"] == pid and orph["chats"] == len(before)                     # а чаты — в «Чатах без проекта»
+    assert sess(base, tok, pid) == before                                          # те же sid, ничего не пропало
+    code, h = call(base, f"/api/project/history?id={pid}&sid={OLD}", tok=tok)      # переписка открывается
+    assert code == 200 and h["items"][0]["text"] == "Цены конкурентов"
     assert call(base, "/api/project/delete", {"id": pid, "mode": "wipe"}, tok)[0] == 400
+    # вернули проект — он снова в списке, «без проекта» пусто
+    call(base, "/api/project/update", {"id": pid, "deleted": False}, tok)
+    after = call(base, "/api/projects", tok=tok)[1]
+    assert pid in {x["id"] for x in after["projects"]} and after["orphans"] == []
+    assert call(base, "/api/projects", tok=p.auth.issue(2))[1]["orphans"] == []   # участнику — ничего
 
 
 def test_all_mode_trash_restore_purge(server):

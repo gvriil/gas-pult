@@ -278,8 +278,19 @@ class ClosedPart:
             for c in chats:
                 r = self.chat_delete(pid=p["id"], sid=c.sid, force=force, batch=p["id"])
                 moved += bool(r.get("trash"))
-        self.project_update(p["id"], deleted=True)
+        self.project_update(p["id"], deleted=True, kept=(mode == "keep"))
         return {"result": "удалено", "mode": mode, "chats_to_trash": moved, "folder_kept": True}
+
+    def orphan_projects(self, ss: list[dict], who: str | None = "owner") -> list[dict]:
+        """Проекты, убранные вариантом «чаты оставить»: сами скрыты, а их завершённые чаты видны владельцу в списке
+        «Чаты без проекта» (открываются и продолжаются как прежде). Нет таких — пусто, журналы не читаем."""
+        if not any(p.get("kept_chats") and p.get("deleted_at") for p in self.project_data()["projects"].values()):
+            return []
+        out = []
+        for x in self.projects_list(ss, "", True, who):
+            if x["deleted"] and x["kept_chats"] and (n := len(self.project_chats(x["id"])["chats"])):
+                out.append({**x, "chats": n})            # только завершённые: открытые — в списке «Чаты»
+        return out
 
     def project_restore_chats(self, pid: str) -> int:
         """Проект вернули из корзины — чаты, ушедшие вместе с ним, тоже. Занятое место не затираем (restore откажет)."""

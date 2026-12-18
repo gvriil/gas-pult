@@ -249,18 +249,20 @@ function demoProjects(key, path, body, ses) {
   const chats = (id) => (DONE[id] || []).map(([title, age, msgs], i) => ({ sid: `00000000-0000-4000-8000-${id.length}${String(i).padStart(11, "0")}`, title, mtime: t0 - age, msgs, mine: i !== 2 }))
     .concat(demoApi.pj.extra?.[id] || []).map((c) => ({ ...c, title: demoApi.pj.titles[c.sid] || c.title, pinned: demoApi.pins?.["c:" + c.sid] || 0 })).filter((c) => !demoApi.pj.hidden[c.sid])
     .sort((a, b) => (b.pinned || 0) - (a.pinned || 0));
-  const list = P.map(([id, f, name, origin]) => {
+  const gone = (demoApi.pj.gone ||= new Set());      // «убрать проект, чаты оставить» — проект скрыт, чаты видны вне проекта
+  const list0 = P.map(([id, f, name, origin]) => {
     const mine = ses.sessions.filter((x) => x.project === id), ch = chats(id);
     const last = Math.max(0, ...mine.map((x) => x.changed || 0), ...ch.map((c) => c.mtime)) || null;
     return { id, name, folder: f, path: SP ? "projects/" + f : f === "~" ? "~" : "~/projects/" + f, ...(SP ? { space: "demo", space_title: "Демо для бухгалтерии" } : {}), paths: id === "p-gas-pult" ? ["~/worktrees/gas-pult-fix"] : [], origin, pinned: !!demoApi.pins?.["p:" + id], pinned_at: demoApi.pins?.["p:" + id] || 0, archived: false,
       windows: mine.length, waiting: mine.filter((x) => x.status === "dialog").length, busy: mine.filter((x) => x.status === "busy").length,
       chats: ch.length + mine.length, last, last_title: mine.sort((a, b) => (b.changed || 0) - (a.changed || 0))[0]?.title || ch[0]?.title || "", sessions: mine.map((x) => x.id) };
   }).sort((a, b) => b.pinned_at - a.pinned_at || (b.waiting ? 1 : 0) - (a.waiting ? 1 : 0) || (b.last || 0) - (a.last || 0));
-  if (key === "/api/projects") return Promise.resolve({ ...ses, projects: list, new_root: "~/projects", order: demoApi.order || {} });
-  const id = q.get("id") || body?.id, p = list.find((x) => x.id === id);
+  const list = list0.filter((x) => !gone.has(x.id));
+  if (key === "/api/projects") return Promise.resolve({ ...ses, projects: list, orphans: list0.filter((x) => gone.has(x.id)).map((x) => ({ ...x, deleted: true, kept_chats: true, chats: chats(x.id).length })), new_root: "~/projects", order: demoApi.order || {} });
+  const id = q.get("id") || body?.id, p = list0.find((x) => x.id === id);
   if (!p) return Promise.reject(new Error("проекта нет — обновите список"));
   if (key === "/api/project/delete-preview") return Promise.resolve({ id, name: p.name, chats: p.chats, others: 0, files: id === "p-books" ? 2 : 0, windows: p.windows, busy: p.busy, in_trash: 0, folder_kept: true });
-  if (key === "/api/project/delete") return Promise.resolve({ result: "удалено", mode: body.mode, chats_to_trash: body.mode === "all" ? p.chats : 0, folder_kept: true });
+  if (key === "/api/project/delete") { if (body.mode === "keep") gone.add(id); } if (key === "/api/project/delete") return Promise.resolve({ result: "удалено", mode: body.mode, chats_to_trash: body.mode === "all" ? p.chats : 0, folder_kept: true });
   if (key === "/api/project") return Promise.resolve({ ...p, instructions: id === "p-books" ? "# Бухгалтерия\nОтвечай коротко. Суммы — в рублях, даты — ДД.ММ.ГГГГ." : "", files: id === "p-books" ? [{ name: "выписка-октябрь.xlsx", size: 48213, mtime: t0 - D }] : [], windows: p.sessions });
   if (key === "/api/project/sessions") {
     const s = (q.get("q") || "").toLowerCase(), all = chats(id).filter((c) => !s || c.title.toLowerCase().includes(s));
