@@ -528,19 +528,23 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
                     "voice": self.voice(voices),
                     "focus": {"id": rec["id"], "name": rec.get("name", ""), "w": rec["w"], "space": rec.get("space"),
                               "exp": rec.get("exp"), "proj": rec.get("proj"), "mode": focus.DEMO}}
-        allowed_ag = focus.Focus.allowed_agents(rec)
-        agents = ([a for a in harness.available() if a["id"] in allowed_ag]
-                  if allowed_ag and not rec.get("space") else [])
+        allowed_ag, mine = focus.Focus.allowed_agents(rec), rec.get("only") is not None        # mine — профиль (lab.py)
+        agents = [] if rec.get("space") else [a for a in harness.available() if a["id"] in allowed_ag
+                                              or (mine and not gate.why(a["id"], rec=rec))]
+        profiles = [] if rec.get("space") else [p for p in models.public(self.pult.state(), self.countries(
+            rec.get("by"))) if not gate.why(p["id"], rec=rec)]
         return {"host": rec.get("name", ""), "tz": server_tz(), "projects": [],
                 "commands": [t for t, _ in self.pult.command_list()],                  # команды Claude этой сессии
-                "models": [] if rec.get("space") else self.cfg.models,                 # модель и поставщик этого чата
-                "profiles": [] if rec.get("space") else models.public(self.pult.state(), self.countries(rec.get("by"))),
+                "models": [] if rec.get("space") or gate.why("claude", rec=rec) else self.cfg.models,   # этого чата
+                "profiles": profiles,
                 "agents": agents,
                 "keys": [{"label": t, "key": k} for t, k in KEYS + PANEL_KEYS],
                 "voices": [{"id": v, "label": catalog.label(v)} for v in voices], "voice": self.voice(voices),
                 "focus": {"id": rec["id"], "name": rec.get("name", ""), "w": rec["w"], "space": rec.get("space"),
                           "exp": rec.get("exp"), "proj": rec.get("proj"),     # proj — ссылка на проект (добавлено)
                           "forever": bool(rec.get("forever")),                # «без срока»: срок не показываем
+                          # профиль (lab.py): новый чат — с выбором модели; репозитории GitHub — только владельцу
+                          **({"pick": True, "repos": False} if mine else {}),
                           "browser": bool(rec.get("browser"))}}            # можно подключить свой браузер
 
     # ---------- расход (usage.py) ----------
@@ -1650,7 +1654,7 @@ def handler(panel: Panel):
             w = panel.tmux.window(str(q.get("w") or ""))
             if not w:
                 raise LookupError("окна уже нет")
-            if not w.get("space") and self.who()[1] != "owner":
+            if not w.get("space") and (self.who()[1] != "owner" or (self.focused or {}).get("profile")):
                 raise ValueError("подключать репозитории к этой сессии может только владелец пульта")
             return w
 
@@ -2199,19 +2203,22 @@ def handler(panel: Panel):
             token = str((b if isinstance(b, dict) else {}).get("token") or "")
             # владелец 21.11: «по фокус-ссылке должны быть все инструменты такие же, как и без неё». Ссылку открыл
             # сам владелец на устройстве, где он вошёл, — открываем обычную панель на этом чате (все инструменты);
-            # устройство к ссылке не привязываем (слоты устройств — для того, кому ссылку отправили)
+            # устройство к ссылке не привязываем (слоты устройств — для того, кому ссылку отправили). Ссылка тестового
+            # профиля (lab.py) — наоборот: владелец хочет увидеть чат этого человека, в том же браузере — тоже
             ouid = panel.auth.uid(self.session()) if self.session() else None
             if ouid is not None and (ouid == webauth.LEGACY or panel.is_owner(ouid)):
                 r0 = panel.focus.check_token(token)
-                if r0 and r0.get("mode") not in (focus.SPACE, focus.MEETING) and not focus.Focus.is_demo(r0):
+                if r0 and r0.get("mode") not in (focus.SPACE, focus.MEETING) and not focus.Focus.is_demo(r0) \
+                        and not r0.get("profile"):
                     return {"ok": True, "owner_here": True, "w": r0.get("w") or "", "proj": r0.get("proj") or ""}
             # согласие с политикой ПДн и условиями — до первого открытия (24.11): открытие — единственная дверь, через
             # которую проходит каждое новое устройство, и до него сервер не получил от человека ничего (ни сообщений,
             # ни голоса, ни файлов). Отказ не тратит место устройства. Не спрашиваем: демо и протокол встречи (только
-            # просмотр), ссылка на пространство «для себя» (владелец 19.11: свои устройства)
+            # просмотр), ссылка на пространство «для себя» (владелец 19.11: свои устройства) и ссылка тестового профиля:
+            # по ней пишет сам владелец
             r0 = panel.focus.check_token(token)
             ask = r0 and not focus.Focus.is_demo(r0) and not focus.Focus.is_meeting(r0) \
-                and not (r0.get("mode") == focus.SPACE and r0.get("aud") == "self")
+                and not (r0.get("mode") == focus.SPACE and r0.get("aud") == "self") and not r0.get("profile")
             if ask and (need := docs_need(f"focus:{r0['id']}")):
                 if (b if isinstance(b, dict) else {}).get("privacy") is not True:
                     raise consents.DocNeeded(need)
@@ -2319,10 +2326,8 @@ def handler(panel: Panel):
                 sid = str((q if method == "GET" else b).get("sid") or "")
                 if sid not in focus.Focus.chats(rec) and not focus.Focus.whole_project(rec):
                     raise focus.Denied("этот чат начат не по этой ссылке")
-            if path in ("/api/project/session", "/api/project/resume", "/api/restart"):
-                prof, now = str(b.get("profile") or ""), panel.tmux.window(str(b.get("w") or "")) or {}
-                if (no := gate.why(prof, rec=rec)) and prof != now.get("mark"):     # тот же агент — не смена
-                    raise focus.Denied(no)
+            if no := panel.closed_for(rec, path, b):       # агент или модель этой ссылке не открыты
+                raise focus.Denied(no, "focus_scope" if rec.get("only") is None else "model_closed")
             if path in ("/api/project/session", "/api/project/resume"):
                 r = self.post(path)
                 if isinstance(r, dict):

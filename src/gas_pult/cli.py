@@ -1139,6 +1139,25 @@ def _chats_account(a, data: Path):
         "не одобрен — у чата другого аккаунта решает человек. Одобрить: gas-pult chats account approve"))
 
 
+def cmd_lab(a):
+    """Режим владельца: тестовые профили на его подписках (``lab.py``). Действует сразу, перезапуск не нужен."""
+    from gas_pult import lab
+
+    cfg = config.load()
+    mine = lab.of(cfg)
+    if a.action != "status":
+        try:
+            mine.switch(a.action == "on", "cli")
+        except ValueError as e:
+            raise SystemExit(str(e)) from None
+    print("Режим владельца " + ("включён" if mine.on() else "выключен" if mine.allowed else
+                                "запрещён на этом сервере (owner_lab_mode = false)"))
+    for p in mine.profiles():
+        what = ", ".join(lab.WHAT[x] for x in lab.WHAT if x in p["open"]) or "ничего не открыто"
+        role = f" ({p['role']})" if p["role"] else ""
+        print(f"· {p['name']}{role}: {what if p['live'] else 'выключен'}")
+
+
 def main(argv: list[str] | None = None):
     p = argparse.ArgumentParser(prog="gas-pult", description="Telegram-пульт для сессий Claude Code в tmux.")
     p.add_argument("-V", "--version", action="version", version=f"gas-pult {__version__}")
@@ -1296,6 +1315,9 @@ def main(argv: list[str] | None = None):
     s.add_argument("--wait", action="store_true", help="идёт ход — ждать его конца (иначе — в очередь панели)")
     s.add_argument("--timeout", type=int, default=6 * 3600, help="сколько секунд ждать с --wait")
     s.set_defaults(fn=cmd_chat)
+    s = sub.add_parser("lab", help="режим владельца — тестовые профили на своих подписках: status | on | off")
+    s.add_argument("action", nargs="?", default="status", choices=["status", "on", "off"])
+    s.set_defaults(fn=cmd_lab)
     s = sub.add_parser("chats", help="своя история чатов: import [папка] | check | stats | show <чат> | export <чат> | "
                                      "find <чат> <слова> | account [approve|revoke]")
     s.add_argument("action", choices=["import", "check", "stats", "show", "export", "find", "account"])

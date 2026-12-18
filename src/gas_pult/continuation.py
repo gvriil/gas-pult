@@ -130,11 +130,12 @@ class Continuation:
         off = chatmcp.get(f, sid)
         if new and off:
             chatmcp.put(f, new, off)
+        off = chatmcp.get(f, new) or off                # у нового своя пометка профиля (``lab.seal``) важнее прежней
         return doctext.open_flag(self.data, chat or new) + chatmcp.flags(off)
 
     def off_warning(self, sid: str, agent: str) -> str:
         """Другой агент (Codex, Pi…) о выключенном в чате не знает: у него свои подключения. Говорим человеку сразу."""
-        off = chatmcp.get(self.data / "chat-mcp.json", sid)
+        off = chatmcp.shown(chatmcp.get(self.data / "chat-mcp.json", sid))
         return f"В чате выключено: {', '.join(off)}. У {agent} свои подключения — проверьте их." if off else ""
 
     def lead(self, sid: str, profile: str, model: str = "", effort: str | None = None, own: bool | None = None):

@@ -1,5 +1,13 @@
 # HANDOFF — gas-pult
 
+## P0 «Режим владельца» (17.12.2026)
+Решение — `portfolio-hq/decisions/0013-testovye-profili-vladeltsa.md`; устройство — [docs/OWNER-LAB.md](docs/OWNER-LAB.md),
+[ADR 0004](docs/adr/0004-owner-test-profiles.md), подтверждения — [docs/APPROVALS.md](docs/APPROVALS.md).
+- Код — цепочкой небольших PR, каждый на предыдущем; сливать по порядку. В бою — после «да» владельца и `gas-pult-deploy`.
+- Приёмка на настоящих подписках — `portfolio-hq/tools/lagoda-stand/own_lab.py` (свои данные и tmux, Telegram — заглушка).
+- После выкладки проверить живьём: группа Telegram и Mini App — на стенде их заменяет заглушка.
+- Ждёт владельца: профиль AppArmor для `agy` (`tools/apparmor/agy`, нужен sudo).
+
 ## P0 «чаты не зависят от поставщика» (17.12.2026)
 Читать по порядку: [аудит и приёмка](docs/audit/2026-12-17-provider-independence.md) → [устройство](docs/CONVERSATIONS.md)
 → [решение](docs/adr/0003-chat-independent-of-provider.md).

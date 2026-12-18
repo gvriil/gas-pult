@@ -301,7 +301,8 @@ class Switcher:
     STALE = 300             # ошибка старше 5 минут (старый журнал, повтор истории после --continue) — не повод
 
     def __init__(self, tmux, state, base: str, region: str = "", say=print, log=None, keys=None, clock=time.time,
-                 countries=None, on_rate=None, on_sid_change=None, go_on=None, switching=None):
+                 countries=None, on_rate=None, on_sid_change=None, go_on=None, switching=None, may=None,
+                 cross=None):
         self.tmux, self.state, self.base, self.region = tmux, state, base, (region or "").upper()
         # страны человека, чьё окно (``countries(w) -> set``); не задано — только страна сервера
         self.countries = countries
@@ -312,6 +313,8 @@ class Switcher:
         self.on_sid_change = on_sid_change      # чистая копия журнала с новым sid — добавить в фокус-ссылки
         self.go_on = go_on                      # (окно, папка Claude, поставщик) → continuation.GoOn; None — --resume
         self.switching = switching              # замок чата (``Pult.switching``): человек мог сменить модель сам
+        self.may = may or (lambda w, to: True)  # чат тестового профиля: на неоткрытую ему модель не переводим (lab.py)
+        self.cross = cross or (lambda w, failed, tried: "")      # и «Авто»: продолжает другая его подписка — её имя
         self.pending: dict[str, dict] = {}      # окно → последняя ошибка, ждём, пока сессия остановится
         self.windows: dict[str, dict] = {}      # окно → {"t": когда действовали, "tried": {профиль: когда упал}}
 
@@ -366,7 +369,9 @@ class Switcher:
         st, keys = self.state(), self.keys()
         chain = chain_of(st)
         head = f"Поставщик {name(failed)} не отвечает ({why(kind, code)})"
-        nxt = next_ok(chain, failed, lambda p: not reason(p, region, keys, st), mem["tried"])
+        nxt = next_ok(chain, failed, lambda p: not reason(p, region, keys, st) and self.may(w, p), mem["tried"])
+        if not nxt and (to := self.cross(w, failed, set(mem["tried"]))):
+            return self.tell(w, f"{head} — чат «{w['name']}» продолжает {to}", failed, to, kind, code)
         if not nxt:
             skipped = [f"{name(p)} — {r}" for p in chain.after(failed) if p not in mem["tried"]
                        and (r := reason(p, region, keys, st))]

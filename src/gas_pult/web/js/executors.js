@@ -188,7 +188,7 @@ export async function pick(go, exclude, opt) {
     if (!auto) return "";
     const skip = (auto.skipped || []).map((x) => x.title + " — " + stLabel(x.status).toLowerCase()).join(", ");
     const t = auto.usable ? T("ex.auto.now", { name: auto.title }) + (skip ? " · " + T("ex.auto.skip", { list: skip }) : "") : T("ex.auto.none");
-    return `<button type="button" role="radio" aria-checked="${sel.auto}" class="xp-auto${sel.auto ? " on" : ""}${auto.usable ? "" : " off"}" data-k="auto">${ic("spark")}<span><b>${esc(T("ex.auto"))}</b><small>${esc(t)}${full ? " · " + esc(T("ex.auto.note")) : ""}</small></span>${sel.auto ? ic("check") : ""}</button>`;
+    return `<button type="button" role="radio" aria-checked="${sel.auto}" class="xp-auto${sel.auto ? " on" : ""}${auto.usable ? "" : " off"}" data-k="auto">${ic("spark")}<span><b>${esc(T(FOCUS ? "ex.auto.short" : "ex.auto"))}</b><small>${esc(t)}${full && !FOCUS ? " · " + esc(T("ex.auto.note")) : ""}</small></span>${sel.auto ? ic("check") : ""}</button>`;
   };
   const exNote = (x) => (!sw ? "" : x.id === curEx ? T("ex.current") : x.usable ? "с сохранением контекста" : "");
   const prNote = (x) => (sw && !agentWin && x.id === exclude ? T("ex.current") : "");

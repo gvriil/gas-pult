@@ -143,7 +143,7 @@ def test_owner_switches_to_any_agent_in_the_bot(house, monkeypatch, agent):
 def test_nobody_writes_the_rule_again():
     """Признаки агентов читают только gate.py и сами адаптеры: вторая копия условия — снова дыра."""
     src = Path(gate.__file__).parent
-    bad = [f"{f.relative_to(src)}:{n}" for f in src.rglob("*.py") if f.name not in ("gate.py", "harness.py")
-           for n, line in enumerate(f.read_text().splitlines(), 1)
+    bad = [str(f.relative_to(src)) for f in src.rglob("*.py") if f.name not in ("gate.py", "harness.py")
+           for line in f.read_text().splitlines()
            if re.search(r"""getattr\([^)]*\)?,\s*["'](OWNER_ONLY|NO_GUEST)["']""", line)]
-    assert bad == ["panel/closed.py:148"], bad                         # участнику чат Codex продолжает Claude
+    assert bad == ["panel/closed.py"], bad                             # участнику чат Codex продолжает Claude

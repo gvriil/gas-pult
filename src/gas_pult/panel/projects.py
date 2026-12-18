@@ -206,16 +206,18 @@ class ProjectsPart:
         return {**out, "route": {**r, "effort": place.EFFORT.get(r["type"], "")} if r else None}
 
     def project_session(self, pid: str, profile: str = "", person: int | None = None, uid=None,
-                        model: str = "", mcp_off: list | None = None, effort: str = "", guest: bool = False,
-                        allowed_agents: set[str] | None = None) -> dict:
+                        model: str = "", mcp_off: list | None = None, effort: str = "",
+                        guest: bool | dict = False, allowed_agents: set[str] | None = None) -> dict:
         """«Новая сессия в проекте»: ещё одно окно в главной папке проекта, даже если там уже работает чат — у каждого
-        свой журнал (``--session-id``). Поставщик и модель — по умолчанию проекта, если не выбраны."""
+        свой журнал (``--session-id``). Поставщик и модель — по умолчанию проекта, если не выбраны. ``guest`` —
+        открывает человек по ссылке (у тестового профиля — её запись), ``allowed_agents`` — что ссылке открыто."""
         p = self.project(pid)
         path = projects.untilde(p["path"], self.pult.home)
         if not os.path.isdir(path):
             raise ValueError("папки проекта нет на сервере")
         profile = profile or p.get("profile") or ""
-        if guest and (no := gate.why(profile, rec={"agents": list(allowed_agents or ())})):
+        if guest and (no := gate.why(profile, rec=guest if isinstance(guest, dict) else
+                                     {"agents": list(allowed_agents or ())})):
             raise ValueError(no)
         if uid is not None:
             self.check(profile, uid)
@@ -478,6 +480,7 @@ class ProjectsPart:
             trash = chat_trash.put(self.cfg.data, f, (title or projects.title_of(copied[0]) or w.get("name", ""))
                                    + f" (до переноса в «{p['name']}»)", old_pid)
         self.projects.set_chat(sid, p["id"], hidden=False)
+        self.focus_follow(w, out["id"], sid, p["id"])
         self._proj = (0.0, {})
         self.events.event("chat_move", w=w["id"], to=out["id"], project=p["id"], src=old_pid, state="done")
         print(f"перенос чата: окно {w['id']} → {out['id']}, проект {old_pid or '—'} → {p['id']}", flush=True)
