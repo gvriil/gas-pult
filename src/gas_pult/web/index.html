@@ -1700,14 +1700,14 @@ async function copyText(text, what = "Скопировано", quiet = false) {
 const copyLbl = () => LT("link.copy", "Копировать");
 const mCopyBtn = () => `<button type="button" class="mcopy" data-mcopy="1" aria-label="${esc(LT("copy.msg", "Копировать сообщение"))}" title="${esc(copyLbl())}">${ic("copy", "s16")}</button>`;
 const cCopyBtn = () => `<button type="button" class="ccopy" data-cpcode="1" aria-label="${esc(LT("copy.code", "Копировать код"))}" title="${esc(LT("copy.code", "Копировать код"))}">${ic("copy", "s16")}<span>${esc(copyLbl())}</span></button>`;
-function codeCopy(root) {                            // pre и образец текста (цитата) в ответе → обёртка с «Копировать» справа сверху
+function codeCopy(root) {  // pre и образец текста (цитата) в ответе → обёртка с «Копировать» справа сверху
   root.querySelectorAll(".md pre, .md > blockquote").forEach((pre) => {
     if (pre.closest(".log, .codebox")) return;
     const w = document.createElement("div"); w.className = "codebox";
     pre.replaceWith(w); w.append(pre); w.insertAdjacentHTML("beforeend", cCopyBtn());
   });
 }
-function copiedFlash(b) {                            // «Скопировано» на 1,5 с: значок — галочка, у кнопки с подписью — и текст
+function copiedFlash(b) {  // «Скопировано» на 1,5 с: значок — галочка, у кнопки с подписью — и текст
   clearTimeout(b.__ct); if (b.__html == null) b.__html = b.innerHTML;
   b.innerHTML = ic("check", "s16") + `<span>${esc(LT("copy.done", "Скопировано"))}</span>`; b.classList.add("done");
   b.__ct = setTimeout(() => { b.innerHTML = b.__html; b.__html = null; b.classList.remove("done"); }, 1500);
@@ -1788,8 +1788,8 @@ function linkify(root) {
   return root;
 }
 // link:end
-const LT = (k, ru) => (DICT[k] ? T(k) : ru);         // строки ссылок — из словаря (ru/en), пока он грузится — по-русски
-function openLink(href) {                             // в Telegram — его методом (браузер телефона); иначе false — обычный переход
+const LT = (k, ru) => (DICT[k] ? T(k) : ru);  // строки ссылок — из словаря (ru/en), пока он грузится — по-русски
+function openLink(href) {  // в Telegram — его методом (браузер телефона); иначе false — обычный переход
   if (tg?.initData && typeof tg.openLink === "function") { tg.openLink(href); return true; }
   return false;
 }
@@ -1823,7 +1823,7 @@ document.addEventListener("pointerdown", (e) => {
 const linkUnhold = () => { if (linkHold) clearTimeout(linkHold.t); linkHold = null; };
 document.addEventListener("pointerup", linkUnhold); document.addEventListener("pointercancel", linkUnhold);
 document.addEventListener("pointermove", (e) => { if (linkHold && Math.hypot(e.clientX - linkHold.x, e.clientY - linkHold.y) > 10) linkUnhold(); });
-document.addEventListener("contextmenu", (e) => {     // долгое нажатие пальцем (Android) — наше меню; правая кнопка мыши — меню браузера
+document.addEventListener("contextmenu", (e) => {  // долгое нажатие пальцем (Android) — наше меню; правая кнопка мыши — меню браузера
   const a = e.target.closest?.("a.clink"); if (!a || !linkTouch) return;
   e.preventDefault(); linkUnhold(); linkHeld = true; linkMenu(a);
 });
@@ -2475,19 +2475,19 @@ function show(v) {
   document.body.classList.toggle("clean-top", v === "session" && (FOCUS || !dev()));   // человеку — только название и ⋯
   if (DRAFT && (v !== "session" || current)) { DRAFT = null; paintDraft(); }   // ушли из нового чата
   applyWide(); renderRail(); queueMicrotask(agoTick);   // «N назад» на открывшемся экране — сразу свежие
-  $("pick").hidden = true;                           // компьютер: без открытой сессии — главная в основной колонке
+  $("pick").hidden = true;  // компьютер: без открытой сессии — главная в основной колонке
   $("dock").hidden = v !== "session";
-  $("homeBar").hidden = true;      // 19.11: «Новый чат» — в панели чатов и ✎ в шапке; нижняя кнопка закрывала карточки
+  $("homeBar").hidden = true;  // 19.11: «Новый чат» — в панели чатов и ✎ в шапке; нижняя кнопка закрывала карточки
   closePop(); navOpen(false); renderNav();
   placeNotices();
   syncBack();
-  $("switchBtn").hidden = true;                       // переключатель — само имя сессии с ▾ (телефон) или список слева
+  $("switchBtn").hidden = true;  // переключатель — само имя сессии с ▾ (телефон) или список слева
   $("screenBtn").hidden = v !== "session" || two;
   $("title").classList.toggle("sw", v === "session" && !two);
   $("settingsBtn").hidden = $("navSet").hidden = gate;
   $("title").classList.toggle("brand-text", v === "home" || gate);   // «Пульт» — фирменным градиентом
   noDup();
-  $("toBottom").hidden = true; voiceUi();           // ушли с сообщения — мини-плеер, вернулись — состояние в сообщении
+  $("toBottom").hidden = true; voiceUi();  // ушли с сообщения — мини-плеер, вернулись — состояние в сообщении
   $("tabsBar").hidden = v !== "session" || !two;     // на компьютере — вкладки; на телефоне — кнопка «Экран» в шапке
   setBars(true); scrollToY(0);
   // телефон: сессия въезжает справа — когда её открыл человек (не при запуске панели сразу в последнюю сессию)
@@ -4211,7 +4211,7 @@ function sessionSheet(id) {
     ...(meta?.role !== "viewer" && !FOCUS && !s.space ? [pinItem(s, { w: id }, s.title || s.name)] : []),
     ...(meta?.role !== "viewer" && !FOCUS_DEMO() ? [{ label: "Переименовать", icon: "edit", run: () => renameSession(s) }] : []),
     ...(meta?.role === "owner" && !FOCUS && !s.space && (s.harness || "claude") === "claude" && projOn() ? [{ label: "Перенести в проект…", icon: "folder", sub: "переписка та же — чат продолжится в папке другого проекта", run: () => part("chatmove").then((m) => m.open(s)) }] : []),
-    ...(FOCUS && !FOCUS_DEMO() ? [{ label: "Сохранить вход", icon: "lock", sub: "почта, Telegram", run: () => part("focusauth").then((m) => m.save()) }] : []),
+    ...(FOCUS && !FOCUS_DEMO() ? [{ label: "Сохранить вход", icon: "lock", run: () => part("focusauth").then((m) => m.save()) }] : []),
     ...(FOCUS && !FOCUS_DEMO() ? [{ label: "Открыть на другом устройстве", icon: "qr", sub: "компьютер или планшет — QR и ссылка на 15 минут", run: focusDev }] : []),
     ...(FOCUS && meta?.focus?.browser ? [{ label: "Подключить браузер", icon: "monitor", sub: "пульт будет работать в Chrome/Edge на вашем компьютере", run: () => part("bridge").then(() => bridgeSheet()) }] : []),
     ...(meta?.role === "owner" && !FOCUS ? [{ label: "Создать фокус-ссылку", icon: "qr", sub: "только этот чат на другом устройстве — ссылка и QR, без входа в пульт", run: () => focusLink(id) }] : []),
