@@ -9,17 +9,17 @@ JS = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/people.js").rea
 
 
 def test_with_space_is_space_user():
-    assert tenants.linux_user("vasilchuk-test", "gavriil") == {
-        "name": "pult_t_vasilchuk_test", "via": "space", "space": "vasilchuk-test"}
+    assert tenants.linux_user("demo-space", "owner") == {
+        "name": "pult_t_demo_space", "via": "space", "space": "demo-space"}
 
 
 def test_without_space_is_panel_user():
-    assert tenants.linux_user(None, "gavriil") == {"name": "gavriil", "via": "panel"}
-    assert tenants.linux_user("", "gavriil") == {"name": "gavriil", "via": "panel"}
+    assert tenants.linux_user(None, "owner") == {"name": "owner", "via": "panel"}
+    assert tenants.linux_user("", "owner") == {"name": "owner", "via": "panel"}
 
 
 def test_broken_space_name_is_not_guessed():
-    assert tenants.linux_user("Bad Name", "gavriil") == {"name": "", "via": "space", "space": "Bad Name"}
+    assert tenants.linux_user("Bad Name", "owner") == {"name": "", "via": "space", "space": "Bad Name"}
 
 
 def test_panel_user_is_process_user():
