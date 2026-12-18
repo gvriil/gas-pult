@@ -60,7 +60,7 @@ function form(p) {
   });
   $("labName").value = p?.name || ""; $("labRole").value = p?.role || "";
   $("labRole").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); bg.querySelector("[data-go]").click(); } };
-  setTimeout(() => $("labName")?.focus(), 50);
+  $("labName").focus();                             // сразу, без таймера: он уводил курсор из «Роли» обратно в «Имя»
 }
 
 function accounts(p) {

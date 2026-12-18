@@ -117,6 +117,38 @@ def test_profile_sees_an_ordinary_chat(place, browser, look):                   
     assert not pg.errs, pg.errs
 
 
+@pytest.mark.parametrize("look", [LOOKS[0], LOOKS[3]])
+def test_closed_model_offers_another_and_keeps_the_text(place, browser, look):      # noqa: F811
+    """Модель чата закрыли посреди работы: текст человека на месте, сразу — выбор другой, после него чат идёт дальше."""
+    who = place.new("Мария", open=["claude", "codex"])
+    w = who.start("codex")[1]["id"]
+    pg = page(browser, place.url, look, (focus.COOKIE, who.cookie), "/?focus")
+    pg.wait_for_function("typeof sessions !== 'undefined' && sessions.length === 1")
+    pg.evaluate("(w) => openSession(w)", w)
+    pg.wait_for_timeout(400)
+    place.panel.lab.put({"open": ["claude"]}, who.id)
+    pg.fill("#input", "Сколько паллет на складе?")
+    pg.press("#input", "Enter")
+    pg.wait_for_selector(".xpick")
+    shot(pg, "chat-closed", look)
+    assert "Codex" not in pg.inner_text(".xpick") and "Claude" in pg.inner_text(".xpick")
+    page_text = pg.inner_text("#content") + pg.input_value("#input")
+    assert "Сколько паллет на складе?" in page_text and "Эта модель вам не открыта" in pg.inner_text("body")
+    assert not pg.errs, pg.errs
+
+
+def test_profile_without_claude_picks_what_is_open(place, browser):                 # noqa: F811
+    """Профилю открыты только Codex и Antigravity: в выборе — они, первый уже отмечен, чат открывается в два касания."""
+    who = place.new("Мария", open=["codex", "antigravity"])
+    pg = page(browser, place.url, LOOKS[0], (focus.COOKIE, who.cookie), "/?focus")
+    pg.get_by_role("button", name="Новый чат в проекте").click()
+    pg.wait_for_selector(".xpick")
+    assert "Codex" in pg.inner_text(".xpick [data-ok]") and "Claude" not in pg.inner_text(".xpick")
+    pg.click(".xpick [data-ok]")
+    pg.wait_for_function("sessions.length === 1")
+    assert "/bin/codex" in place.cmd() and not pg.errs, pg.errs
+
+
 def test_demo_shows_the_screen(place, browser):                                     # noqa: F811
     """Демо панели отвечает на те же запросы примером: экран открывается и переключатели живые."""
     pg = page(browser, place.url, LOOKS[0], (webauth.COOKIE, place.owner), "/?demo")

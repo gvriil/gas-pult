@@ -254,7 +254,7 @@ class Pi(Harness):
     def preview(self, path, home=None, sid=""):
         f = self.journal(path, home, sid)
         items = pi_journal.parse(f)[0] if f else []
-        return transcripts._line(items[-1]["text"]) if items else ""
+        return transcripts._line(transcripts.shown(items[-1]["text"])) if items else ""
 
     def last_model(self, path, home=None, sid=""):
         f = self.journal(path, home, sid)
@@ -329,7 +329,7 @@ class _DbAgent(Harness):
 
     def preview(self, path, home=None, sid=""):
         items = agent_dbs.items(self._rows(path, sid))
-        return transcripts._line(items[-1]["text"]) if items else ""
+        return transcripts._line(transcripts.shown(items[-1]["text"])) if items else ""
 
     def last_model(self, path, home=None, sid=""):
         return agent_dbs.last_model(self._rows(path, sid))
@@ -474,7 +474,7 @@ class Codex(Harness):
 
     def preview(self, path, home=None, sid=""):
         items = self._items(path, sid)[0]
-        return transcripts._line(items[-1]["text"]) if items else ""
+        return transcripts._line(transcripts.shown(items[-1]["text"])) if items else ""
 
     def last_model(self, path, home=None, sid=""):
         return self._items(path, sid)[1]
@@ -631,7 +631,7 @@ class Antigravity(Harness):
 
     def preview(self, path, home=None, sid=""):
         items = self._items(path, home, sid)[0]
-        return transcripts._line(items[-1]["text"]) if items else ""
+        return transcripts._line(transcripts.shown(items[-1]["text"])) if items else ""
 
     def last_model(self, path, home=None, sid=""):
         return self._items(path, home, sid)[1]

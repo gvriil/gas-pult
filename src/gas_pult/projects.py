@@ -669,7 +669,7 @@ def _head_title(f: Path, st, head: int) -> dict:
         elif e.get("type") == "summary" and e.get("summary"):
             summary = str(e["summary"])
         elif not meaning and e.get("type") == "user" and not e.get("isSidechain") and transcripts.is_real_prompt(e):
-            text = transcripts.PASTED.sub("", transcripts.text_of(e["message"]["content"]))
+            text = transcripts.shown(transcripts.PASTED.sub("", transcripts.text_of(e["message"]["content"])).strip())
             first = first or text
             meaning = text if len(text.split()) >= 3 else ""     # первое сообщение со смыслом («привет» — нет)
     t = {k: " ".join(v.split()) for k, v in (("ai", ai), ("summary", summary), ("first", first), ("meaning", meaning))}

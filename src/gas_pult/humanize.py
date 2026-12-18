@@ -520,6 +520,31 @@ def mark_errors(items: list[dict], raw: bool = True) -> list[dict]:
     return items
 
 
+# Что человеку по ссылке не говорит ничего: команды сервера, пути, имена программ и файлов, строки чужих программ
+TECH = re.compile(r"gas-pult |\btmux\b|\bsudo\b|systemctl|npm |codex login|\bagy |\bstderr\b|Traceback|Exception|Errno|"
+                  r"\bexit (?:code|status)\b|config\.toml|\.(?:py|jsonl|sock)\b|терминал|\b[0-9a-f]{8}-[0-9a-f]{4}-|"
+                  r"\bHTTP \d{3}\b|\bE(?:CONN\w+|NOTFOUND|TIMEDOUT|AI_AGAIN|PIPE|ACCES|NOENT|PERM)\b|"
+                  r"(?:^|[\s«(\"'])/(?:home|srv|tmp|usr|etc|proc|run|var|opt)/", re.I)
+CYRILLIC = re.compile(r"[а-яё]", re.I)
+
+
+def public(message: str) -> str:
+    """Текст отказа для человека по ссылке: понятный — как есть; с командой, путём или строкой чужой программы — общими
+    словами и с тем, что делать. Подробности остаются владельцу (``webapp.H.dispatch`` — в журнал)."""
+    s = str(message or "")
+    return s if s and CYRILLIC.search(s) and not TECH.search(s) else text("err.plain")["ru"]
+
+
+# Сторож агентов (``agent_watch``) говорит владельцу причину и команду; в чате по ссылке — то же простыми словами.
+AGENT_SAYS = {"📡 связь": "back", "📡": "net", "🔑": "off", "⏳": "limit", "⛔": "off", "⚠️": "late"}
+
+
+def agent_says(line: str) -> str:
+    """Сообщение сторожа → строка для чата по ссылке; неизвестное (например «снова работает») — пусто: промолчать."""
+    key = next((k for head, k in AGENT_SAYS.items() if line.startswith(head)), "")
+    return text(f"err.agent.{key}")["ru"] if key else ""
+
+
 def error_key(message: str, code: str = "") -> str:
     """Вид ошибки поставщика (``err.<вид>``, ``fail.<вид>``): по тексту; текст общий — по коду записи журнала."""
     s = str(message or "")[:600]

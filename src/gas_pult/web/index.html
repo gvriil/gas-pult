@@ -2401,6 +2401,8 @@ async function api(path, body, raw, extra, signal) {
     if (r.status === 403 && err.code === "country") showCountry();  // страна ещё не выбрана
     if (r.status === 403 && err.confirm === "code") { await confirmCode(); return api(path, body, raw, extra, signal); }
     useMark("stuck.err:" + (USE.cur || "home"));   // features.py
+    // модель этого чата больше не открыта: текст остаётся в поле, сразу — выбор другой, чат продолжится
+    if (err.code === "model_closed" && path !== "/api/restart" && cur()) setTimeout(() => { if (!document.querySelector(".sheet-bg")) switchProfile(cur()); }, 60);
     throw Object.assign(new Error(err.error || "ошибка " + r.status), { code: err.code || "" });
   }
   return (r.headers.get("Content-Type") || "").startsWith("application/json") ? r.json() : r.blob();
