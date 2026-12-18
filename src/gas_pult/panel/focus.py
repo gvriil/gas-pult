@@ -17,7 +17,21 @@ import threading
 import time
 from typing import ClassVar
 
-from gas_pult import access, brand, emailcode, executors, focus, gate, harness, lab, projects, qr, tenants, transcripts, webauth
+from gas_pult import (
+    access,
+    brand,
+    emailcode,
+    executors,
+    focus,
+    gate,
+    harness,
+    lab,
+    projects,
+    qr,
+    tenants,
+    transcripts,
+    webauth,
+)
 from gas_pult.humanize import DIALOG
 
 
