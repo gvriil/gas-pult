@@ -61,9 +61,12 @@ class SpacesPart:
         t = tenants.load(rec["tenant"]) if tenants.enabled() else None
         out = {"ok": True, "title": (t or {}).get("title") or rec["tenant"], "guest": tenants.enabled(),
                "kind": "device" if "uid" in rec and not rec.get("person") else "invite"}
-        if "name" in rec or rec.get("person"):         # одна ссылка: «Здравствуйте, <имя>!» → «Начать»
+        if out["kind"] == "invite":                    # новый гость: имя не спрашиваем (владелец 18.12)
+            out["welcome"], out["named"] = True, bool(rec.get("name"))
+            out["name"] = rec.get("name") or invites.default_name(rec["tenant"])
+        elif rec.get("person"):                        # та же ссылка на другом устройстве: «Здравствуйте, <имя>!»
             p = next((x for x in self.people.list() if x["id"] == rec.get("uid")), {}) if "uid" in rec else {}
-            out["welcome"], out["name"] = True, rec.get("name") or p.get("name") or "Гость"
+            out["welcome"], out["name"] = True, p.get("name") or rec.get("name") or "Гость"
         elif "uid" in rec:
             p = next((x for x in self.people.list() if x["id"] == rec["uid"]), {})
             out["name"] = p.get("name") or ""
@@ -87,7 +90,7 @@ class SpacesPart:
     def invite_miss(self, code: str, ip: str):
         self.invite_misses.miss(ip)
         emailcode.log("invite_failed", ip=ip, hint=invites.norm_short(code)[:3] + "…" if code else "")
-        raise ValueError("Код не подошёл: проверьте буквы и цифры. Код работает один раз и 24 часа — если он уже "
+        raise ValueError("Код не подошёл: проверьте буквы и цифры. Код ограничен по сроку и числу входов — если он уже "
                          "использован, попросите новый.")
 
     def invite_enter(self, code: str, name: str, ip: str, ua: str) -> int:
@@ -105,17 +108,17 @@ class SpacesPart:
             how = "с нового устройства по ссылке-приглашению" if rec.get("person") else \
                 "по ссылке для входа на другое устройство"
         else:
-            name = rec.get("name") or name                    # одна ссылка: имя дал владелец (или «Гость»)
-            name = " ".join(str(name or "").split())[:60]
-            if not name:
-                raise ValueError("Напишите, как вас зовут — так вас увидит владелец пульта")
+            if invites.looks_like_robot(ua):                  # превью и сканеры ссылку не тратят
+                raise ValueError("Откройте ссылку в обычном браузере телефона или компьютера.")
+            name = rec.get("name") or name                    # имя дал владелец; нет — «Гость <слово пространства>»
+            name = " ".join(str(name or "").split())[:60] or invites.default_name(rec["tenant"])
             uid = self.people.add_guest(name, rec["role"], rec["tenant"], until=invites.until_of(rec),
-                                        plan=rec.get("plan", ""))
+                                        plan=rec.get("plan", ""), terms_by_use=True)
             if not invites.redeem(code, uid, bind="uses" in rec):   # v2: ссылка привязывается к человеку
                 self.people.remove(uid)
                 self.invite_miss(code, ip)
             how = "по приглашению, без Telegram"
-            self.space_welcome(uid, rec["tenant"])
+            self.space_welcome(uid, rec["tenant"], accept=False)      # условия — строкой, не экраном
         self.people.seen(uid, dev)
         p = next((x for x in self.people.list() if x["id"] == uid), {})
         emailcode.log("invite_ok", uid=uid, ip=ip, hint=rec.get("hint", ""), kind="device" if "uid" in rec else "guest")
@@ -138,8 +141,8 @@ class SpacesPart:
         slug = self.people.tenant(uid)
         if not slug or not tenants.enabled():
             raise ValueError("ссылка для входа — для тестировщиков демо-пространства")
-        inv = invites.new(slug, role, by=by, uid=int(uid))
-        return {"path": f"/invite/{inv['code']}", "code": inv["short"], "ttl": invites.TTL}
+        inv = invites.new(slug, role, ttl=invites.DEVICE_TTL, by=by, uid=int(uid))
+        return {"path": f"/invite/{inv['code']}", "code": inv["short"], "ttl": invites.DEVICE_TTL}
 
     def invite_qr(self, url: str, owner: bool, uid) -> bytes:
         """PNG с QR ссылки ``…/invite/<код>``: только для действующего приглашения; не владельцу — только своей ссылки
@@ -299,13 +302,14 @@ class SpacesPart:
     def space_welcome(self, uid: int, slug: str, accept: bool = True):
         """Вход по приглашению в пространство — сразу внутри (владелец 19.11: «онбординг простой — не спрашивать ни про
         страну, ни про что: если человек по ссылке попал — он уже проверен; он должен сразу начинать пользоваться»):
-        условия отмечены приглашением владельца, страна — юрисдикция пространства (нет — регион сервера), первая
-        сессия «Мой проект» — если в пространстве ещё нет ни одной. Сбой сессии не мешает входу."""
+        страна — юрисдикция пространства, нет — ``country.DEFAULT_NEW`` (NL; 18.12), первая сессия «Мой проект» —
+        если в пространстве ещё нет ни одной. Условия: ``accept`` — отмечены приглашением (так было с 19.11); без
+        него (вход по ссылке, 18.12) — видимая строка в панели, согласие — первое действие (``people.terms_by_use``).
+        Сбой сессии не мешает входу."""
         t = tenants.load(slug) or {}
-        if accept:                                      # ссылка «для клиента» — соглашается сам (terms_line)
+        if accept:
             self.people.accept(uid)
-        code = country.norm(t.get("jurisdiction")) or country.norm(self.cfg.region) or "NL"
-        self.people.set_country(uid, chosen=code)
+        self.people.set_country(uid, chosen=country.for_new(t.get("jurisdiction")))   # выбор страны не показываем
         try:
             with self.tmux.all_spaces():
                 if not self.space_windows(slug) and not space_sessions.listing(slug):

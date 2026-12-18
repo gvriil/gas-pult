@@ -307,7 +307,7 @@ def logout(self, b: dict):
 
 def invite_new(self, b: dict):
     """POST /api/invite/new — владелец: ссылка, короткий код и QR — одно приглашение"""
-    ttl = invites.TTLS.get(str(b.get("ttl") or "1d"))
+    ttl = invites.TTLS.get(str(b.get("ttl") or "7d"))
     if not ttl:
         raise ValueError("срок ссылки: " + ", ".join(invites.TTLS))
     inv = invites.new(str(b.get("space", "")), str(b.get("role") or "member"), ttl=ttl, by=self.terms_uid(),
@@ -366,7 +366,8 @@ def meta(self, q: dict):
                              else a for a in m.get("agents") or []]}
     return {**m, "via": kind, "role": role, "uid": uid, "build": build,
             "whatsnew": whatsnew[:1], "prefs": panel.prefs(tu, role), "ui": panel.ui(tu, role),
-            "terms": {"version": terms.VERSION, "accepted": panel.people.accepted(tu)},
+            "terms": {"version": terms.VERSION, "accepted": (acc := panel.people.accepted(tu)),
+                      "line": panel.people.terms_by_use(tu) and not acc},   # гость по приглашению: строкой
             "tty": bool(role) and self.dev_tty(),         # живой терминал (задача 50) — кнопка в панели
             "desktop": role == "owner" and kind != "focus" and desktop_up(),   # рабочий стол (#206)
             "projects_ui": True,      # «Проекты» (docs/PROJECTS.md): и в пространстве (GAS-38)

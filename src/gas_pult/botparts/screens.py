@@ -943,7 +943,7 @@ class ScreensPart:
 
     def send_invite(self, chat: int, slug: str):
         """/invite <пространство> [срок 1d|7d|30d|90d|365d] [входов N, 0 — без лимита] [доступ дней] (владелец):
-        приглашение — QR картинкой, ссылка и короткий код в подписи. По умолчанию — 24 часа, один вход, бессрочно."""
+        приглашение — QR картинкой, ссылка и короткий код в подписи. По умолчанию — 7 дней, один вход, бессрочно."""
         slug, *opt = (slug or "").split() or [""]
         ttl = next((invites.TTLS[x] for x in opt if x in invites.TTLS), invites.TTL)
         nums = [int(x) for x in opt if x.isdigit()]

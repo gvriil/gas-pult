@@ -2880,12 +2880,15 @@ async function inviteShow(code, r) {              // экран «Как вас 
   $("invNameBox").hidden = dev || wel; $("invTg").hidden = dev || wel || code !== INVITE;      // Telegram — только по ссылке
   $("invWelcome").hidden = !wel; document.querySelector('#login [data-l="login.title"]').hidden = wel; $("invEnter").textContent = wel ? LL("login.inv.start", "Начать") : LL("login.inv.enter", "Войти");
   if (!dev && !wel) setTimeout(() => $("invName").focus(), 50);
+  // ссылка или QR — вход сам, без кнопки (владелец 18.12); код, набранный руками, и демо — с кнопкой «Начать»
+  if (wel && !dev && code === INVITE && !DEMO && !params.has("noauto")) setTimeout(() => $("invEnter").click(), 0);
 }
 function invTitle() {                             // и после смены языка (paintLoginLang)
   if (!invInfo) return;
   if (invInfo.welcome) {
     $("invWelcome").textContent = LL("login.inv.welcome", "Вас пригласили в «{t}». Это ваш помощник: напишите задачу словами — он её сделает.").replace("{t}", invInfo.title);
-    return $("invTitle").textContent = LL("login.inv.hello", "Здравствуйте, {n}!").replace("{n}", invInfo.name);
+    return $("invTitle").textContent = invInfo.named === false ? LL("login.inv.hello.anon", "Добро пожаловать!")
+      : LL("login.inv.hello", "Здравствуйте, {n}!").replace("{n}", invInfo.name);
   }
   $("invTitle").textContent = invInfo.kind === "device" ? LL("login.inv.device", "Вход для «{n}»").replace("{n}", invInfo.name || "")
     : LL("login.inv.title", "Вас пригласили в «{t}»").replace("{t}", invInfo.title);
@@ -7117,7 +7120,8 @@ async function tourOffer() {                           // один раз: се�
 async function start() {
   try { meta = await api("/api/meta"); BUILD = meta.build; } catch (e) { if (view !== "login") setSub(`<span>нет связи: ${esc(e.message)}</span>`); return; }
   loadSpaces().then(() => { if (spacesInfo?.tenants?.length && view === "home") refreshShared(); });   // группа «Пространства»
-  if (meta.terms && !meta.terms.accepted && !meta.slink?.terms_line) return showTerms();   // ссылка «для клиента» — строкой
+  if (meta.terms && !meta.terms.accepted && !meta.slink?.terms_line && !meta.terms.line) return showTerms();   // ссылка «для клиента» и гость по приглашению — строкой
+  if (meta.terms?.line || document.querySelector(".terms-line")) part("invite").then((m) => m.termsLine(!!meta.terms?.line)).catch(() => {});
   if (meta.country?.need) return showCountry();                   // потом — страна
   UI = meta.ui || null; applyCaps();
   document.body.classList.toggle("tester", !!meta.space);         // тестировщик демо-пространства (задача 31)

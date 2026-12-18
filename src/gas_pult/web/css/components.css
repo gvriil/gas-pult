@@ -666,3 +666,7 @@
 /* Строка статуса: отказ, повтор, обрыв — фраза целиком (на телефоне в две строки), а не с многоточием */
 .act.bad, .act.wait { height: auto; min-height: calc(30px * var(--fz, 1)); }
 .act.bad .t, .act.wait .t { white-space: normal; line-height: 1.35; }
+
+/* ===== Условия строкой для гостя по приглашению (18.12) ===== */
+.terms-line { margin: 0; padding: 6px 16px; text-align: center; font-size: calc(12px * var(--fz, 1)); line-height: 1.4; color: var(--text-secondary); }
+.terms-line a { color: var(--accent-primary); text-underline-offset: 2px; }

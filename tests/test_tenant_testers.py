@@ -350,13 +350,16 @@ def test_guest_without_telegram_sees_only_own_space(world):
         tok = r.headers["Set-Cookie"].split(";")[0].split("=", 1)[1]
     uid = w["p"].auth.uid(tok)
     assert people.is_guest(uid) and w["p"].people.tenant(uid) == "demo"
-    # владелец 19.11: по приглашению — без условий и страны, сразу первая сессия «Мой проект»
-    assert w["p"].people.accepted(uid) and w["p"].people.country(uid).get("chosen")
+    # владелец 19.11: по приглашению — без вопроса о стране, сразу первая сессия «Мой проект»; 18.12: условия — строкой,
+    # согласие записывается первым действием гостя (ниже — «Новый чат»)
+    assert w["p"].people.country(uid).get("chosen") == "NL"
+    assert w["p"].people.terms_by_use(uid) and not w["p"].people.accepted(uid)
     w["tok"]["guest"] = tok
     assert wait(lambda: [s["name"] for s in call(w, "/api/sessions", who="guest")[1]["sessions"]] == ["Мой проект"])
     first = call(w, "/api/sessions", who="guest")[1]["sessions"][0]["id"]
     code, d = call(w, "/api/new", {"i": 0}, who="guest")
     assert code == 200 and d["id"].startswith("t:demo:@")
+    assert w["p"].people.accepted(uid)                                          # первое действие — согласие
     assert wait(lambda: {s["id"] for s in call(w, "/api/sessions", who="guest")[1]["sessions"]} == {first, d["id"]})
     for wid in (w["owner_w"], w["other_w"]):
         assert call(w, f"/api/screen?w={q(wid)}", who="guest")[0] == 404

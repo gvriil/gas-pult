@@ -70,7 +70,7 @@ function inviteSend(r, who, title) {
 
 // Подпись условий словами — и для готового приглашения, и для ссылки входа (inviteReady в ядре)
 export function inviteTerms(r) {
-  const ttl = TTL_TEXT[r.ttl] || "24 часа";
+  const ttl = TTL_TEXT[r.ttl] || "7 дней";
   const dev = r.uses === 0 ? "на любом числе устройств" : r.uses === 1 ? "на одном устройстве" : `на ${r.uses} устройствах`;
   const acc = r.access ? `доступ — ${r.access} дней после входа` : "доступ бессрочный";
   return `Ссылка работает ${ttl}, ${dev}; ${acc}.`;
@@ -84,4 +84,19 @@ export function tgOffer() {
     Можно пропустить: позже — «Настройки» → «Вход с другого устройства».</p>
     <div class="scn-opts tg-offer">${sChip(true, 'data-tgy="1"', "Подключить Telegram", ic("send"))}</div>
     <div id="tgOfferOut"></div>`, (b) => { if (b.dataset.tgy) linkTelegram($("tgOfferOut"), bg); }, "Не сейчас");
+}
+
+// Гость по приглашению (владелец 18.12): отдельного экрана условий нет — видимая строка, без кнопки и блокировки.
+// Согласие записывается при первом действии (сервер: people.terms_by_use), после него строка уходит.
+export function termsLine(on) {
+  let el = document.querySelector(".terms-line");
+  if (!on) return el?.remove();
+  if (!el) {
+    el = document.createElement("div"); el.className = "terms-line";
+    el.innerHTML = `${esc(LL("terms.line", "Пользуясь Лагодой, вы принимаете"))} <a href="/terms" target="_blank" rel="noopener">${esc(LL("terms.line.link", "условия использования"))}</a>`;
+  }
+  // простой режим — свой экран (#simple), полный — под шапкой (#scroller): ставим туда, что сейчас на виду
+  const simple = document.body.classList.contains("simple-on") && document.getElementById("simple");
+  const top = document.querySelector(".top");
+  if (simple) simple.prepend(el); else if (top) top.after(el); else document.body.prepend(el);
 }

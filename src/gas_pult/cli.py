@@ -409,7 +409,7 @@ def invite_qr(link: str, hint: str) -> Path:
 
 
 def cmd_invite(a):
-    """Одноразовые приглашения тестировщиков (invites.py, docs/TENANTS.md): ссылка на 24 часа, пространство и роль;
+    """Одноразовые приглашения тестировщиков (invites.py, docs/TENANTS.md): ссылка на 7 дней, пространство и роль;
     вход по ней (или по короткому коду, или по QR) — без Telegram, именем, или через Telegram. list — какие есть;
     revoke — отозвать."""
     from gas_pult import invites
@@ -421,7 +421,7 @@ def cmd_invite(a):
             inv = invites.new(a.arg, a.role)
             base = (a.url or "").rstrip("/")
             link = f"{base}/invite/{inv['code']}"
-            print(f"✓ Приглашение в «{a.arg}» ({a.role}), 24 часа, один вход — ссылкой, QR или кодом.")
+            print(f"✓ Приглашение в «{a.arg}» ({a.role}), 7 дней, один вход — ссылкой, QR или кодом.")
             print(f"  Ссылка: {link}" if base else
                   f"  Путь: /invite/{inv['code']} — перед ним адрес панели (--url https://…)")
             print(f"  Код:    {inv['short']}  (экран входа → «Есть код приглашения?»)")

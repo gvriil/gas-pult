@@ -772,7 +772,6 @@
  "s.conn.ask": "Ask the administrator",
  "s.conn.ask.text": "Please connect my email or messenger to Lagoda.",
  "s.conn.asked": "Request sent to the administrator",
- "theme.to.light": "Light theme",
  "help.tour": "Show the tour",
  "tour.offer.title": "Want a quick look around?",
  "tour.offer.text": "One minute, five steps. The last one shows how to add Lagoda to your Home Screen.",
@@ -898,5 +897,8 @@
  "status.unfinished": "The work was cut off in the middle of an action — check its result",
  "act.switch": "Change the model",
  "act.continue": "Continue",
- "act.continue.text": "Continue from where you stopped. Do not repeat what is done; check the result of the last action first."
+ "act.continue.text": "Continue from where you stopped. Do not repeat what is done; check the result of the last action first.",
+ "terms.line": "By using Lagoda, you accept the",
+ "terms.line.link": "terms of use",
+ "login.inv.hello.anon": "Welcome!"
 }
