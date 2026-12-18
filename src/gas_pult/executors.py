@@ -450,12 +450,20 @@ def claude_executor(provs: list[dict], *, setup_st: dict | None, owner: bool, po
 
 
 # ---------- «Авто»: по умолчанию сначала подписки (Codex/GPT → Antigravity → Claude), затем API-поставщики ----------
-SUBSCRIPTIONS = ("codex", "antigravity", "claude")
+SUBSCRIPTIONS = fallback.SUBSCRIPTIONS
+
+
+def learns(x: dict) -> bool:
+    """Только для открытых данных: поставщик читает запросы и учится на них (Antigravity под личным входом Google).
+    Рабочий чат владельца сам туда не уходит — такую модель выбирает человек."""
+    return (x.get("policy") or {}).get("class") == "PUBLIC"
 
 
 def auto(provs: list[dict], state: dict, execs: list[dict] | None = None) -> dict:
     """Политика выбора: если задана явная ``fallback_chain`` — строго по ней; иначе по умолчанию сначала подписки
-    (``codex`` → ``antigravity`` → ``claude``), и только после их отказа — API-поставщики (OpenRouter, Z.ai, …)."""
+    (``codex`` → ``antigravity`` → ``claude``), и только после их отказа — API-поставщики (OpenRouter, Z.ai, …).
+    Чат владельца в его режиме (``subs_first``, lab.py): подписка, которой можно пользоваться, — раньше любой платной
+    модели; та, что учится на запросах (``learns``), сама не выбирается."""
     by = {p["id"]: p for p in provs}
     for x in execs or ():
         if x.get("id") in ("codex", "antigravity"):
@@ -471,8 +479,12 @@ def auto(provs: list[dict], state: dict, execs: list[dict] | None = None) -> dic
         apis = [p["id"] for p in provs if p["id"] not in SUBSCRIPTIONS and p.get("connectable")]
         chain = subs + apis or ["claude"]
         source = "subscriptions_first"
-    pick = next((x for x in chain if by[x]["status"] == "available"), None) or \
-        next((x for x in chain if by[x]["usable"]), None)
+    parts = [chain]
+    if (state or {}).get("subs_first"):
+        chain = [x for x in chain if not learns(by[x])]
+        parts = [[x for x in chain if x in SUBSCRIPTIONS], [x for x in chain if x not in SUBSCRIPTIONS]]
+    pick = next((x for part in parts for ok in (lambda x: x["status"] == "available", lambda x: x["usable"])
+                 for x in part if ok(by[x])), None)
     skipped = [{"id": x, "title": by[x]["title"], "status": by[x]["status"], "why": by[x]["why"]}
                for x in chain[:chain.index(pick) if pick else len(chain)]]
     picked_exec = pick if pick in ("codex", "antigravity") else "claude"

@@ -14,7 +14,7 @@ from test_project_chats import call, server  # noqa: F401 — фикстура
 
 from gas_pult import access, agent_watch, chatmcp, executors, fallback, focus, gate, guest_agents, lab, session_ops
 from gas_pult.config import config_dir
-from gas_pult.continuation import Continuation
+from gas_pult.continuation import Continuation, script_command
 from gas_pult.conversation import Ref
 
 ALL = list(lab.WHAT)
@@ -36,6 +36,7 @@ def place(_house, monkeypatch):                                                 
     monkeypatch.setattr(guest_agents, "agy_home", lambda tools=True: f"/guest/agy{'' if tools else '-bare'}")
     monkeypatch.setattr(executors, "codex_login", lambda b, now, run=None: (True, now))
     ready = {"claude": "available", "codex": "available", "antigravity": "available"}
+    classes = {"antigravity": "PUBLIC"}                          # как у личного входа Google (agy_journal.DATA_CLASS)
 
     def reg(**kw):
         def row(kind, i, title):
@@ -43,7 +44,8 @@ def place(_house, monkeypatch):                                                 
             return {"kind": kind, "id": i, "title": title, "status": st, "usable": st in executors.USABLE,
                     "why": "ready", "action": None,
                     "reason": "Лимит подписки исчерпан" if st == "limit_exhausted" else "готов",
-                    "policy": {"class": "", "why": "x", "source": "y"}, "connectable": True, "models": []}
+                    "policy": {"class": classes.get(i, ""), "why": "x", "source": "y"}, "connectable": True,
+                    "models": []}
         return {"executors": [row("executor", i, executors.TITLES[i]) for i in executors.EXECUTORS],
                 "providers": [row("provider", i, t) for i, t in (("claude", "Claude"), ("openrouter", "OpenRouter"),
                                                                  ("zai", "Z.ai"))], "auto": {}, "ttl": 30}
@@ -58,7 +60,7 @@ def place(_house, monkeypatch):                                                 
         {"codex": {"search": {"url": "http://127.0.0.1:1/s", "headers": {"Authorization": "Bearer G"}}}}))
 
     class Place:
-        panel, url, w, project, folder, gone, status = p, base, wins, pid, shop, left, ready
+        panel, url, w, project, folder, gone, status, cls = p, base, wins, pid, shop, left, ready, classes
         owner = p.auth.issue(1)
 
         def new(self, name="Мария", **kw):
@@ -249,11 +251,15 @@ def started_by_auto(place, who, agent):
 def pult(place, monkeypatch):
     """Бот панели: закрытие окна и ожидание программы — поддельные, сказанное новому агенту — в ``told``."""
     p, told = place.panel.pult, []
+    monkeypatch.setattr(p, "send", lambda chat, text, **kw: None)                      # в сеть тесты не ходят
     monkeypatch.setattr(p, "leave", lambda w, *a: "closed")
     monkeypatch.setattr(p, "say_when_ready", lambda wid, text, src="": told.append(text) or "")
     monkeypatch.setattr(session_ops, "registry_for_bot", lambda pult, uid=None: executors.registry())
-    monkeypatch.setattr(fallback.providers, "load_keys", lambda: {"OPENROUTER_API_KEY": "k"})
+    fallback.providers.save_key("openrouter", "k")                                     # платный запасной готов всегда
     p.set_state(fallback_chain=["openrouter"])
+    place.w.respawn = lambda wid, path, cmd, mark="", sid=None: next(
+        w for w in place.w.wins if w["id"] == wid).update(mark=mark, profile=mark)
+    monkeypatch.setattr(p.fallback, "tmux", place.w)
     p.told = told
     return p
 
@@ -288,9 +294,107 @@ def test_auto_never_replaces_a_choice_or_takes_paid(place, pult):
     assert "запасных нет" in pult.fallback.act(mine, "rate", 429, "hit your limit")
     only = place.new("Пётр", open=["claude", "codex"])                                # «Авто» профилю не открыто
     assert pult.lab_next(started_by_auto(place, only, "claude"), "claude") == ""
-    n = len(place.w.opened)
-    usual = place.w.window(place.panel.open_in(str(place.folder), "claude", None, 1)["id"])    # чат владельца
-    assert pult.lab_next(usual, "claude") == "" and len(place.w.opened) == n + 1
+    assert len(place.w.opened) == 2
+
+
+# ---------- обычные чаты владельца: сначала подписки, платное — после них ----------
+def own(place, pult, profile="claude", **marks):
+    """Обычный чат владельца (или, с метками, чужой)."""
+    place.w.wins[:] = [w for w in place.w.wins if not marks or w.get("focus")]
+    d = place.panel.open_in(str(place.folder), profile, None, 1)
+    next(w for w in place.w.wins if w["id"] == d["id"]).update(marks)
+    return place.w.window(d["id"])
+
+
+def test_owner_chat_goes_on_with_a_subscription_not_a_paid_model(place, pult):
+    """Лимит Claude в своём чате: раньше чат уходил на OpenRouter по ключу, хотя Codex свободен."""
+    said = pult.fallback.act(own(place, pult), "rate", 429, "hit your limit")
+    new = place.w.wins[-1]
+    assert said.endswith("продолжает Codex") and new["mark"] == "codex" and not new.get("focus")
+    assert place.cmd().startswith("/bin/codex") and "/guest/" not in place.cmd()       # с подключениями владельца
+    place.status.update(codex="limit_exhausted")
+    assert "переключена на OpenRouter" in pult.fallback.act(own(place, pult), "rate", 429)      # платное — последним
+
+
+def test_work_chat_never_moves_to_a_model_that_learns(place, pult):
+    """Antigravity под личным входом учится на запросах: рабочий чат сам туда не уходит. Открыл владелец — можно."""
+    place.status.update(codex="limit_exhausted")
+    place.cls["antigravity"] = "PUBLIC"
+    assert pult.lab_next(own(place, pult), "claude") == ""
+    place.cls["antigravity"] = "CONFIDENTIAL"
+    assert pult.lab_next(own(place, pult), "claude") == "Google Antigravity"
+    place.cls["antigravity"] = "PUBLIC"                                # а в тестовом профиле данные учебные
+    who = place.new(open=["claude", "antigravity", "auto"])
+    assert pult.lab_next(started_by_auto(place, who, "claude"), "claude") == "Google Antigravity"
+
+
+def test_owner_chat_keeps_the_old_order_when_off_or_not_his(place, pult):
+    link = place.panel.focus.new({"id": "", "path": str(place.folder), "name": "Магазин"}, 1, proj=place.project)
+    for marks in ({"by": "777"}, {"focus": link["id"]}, {"space": "demo"}):
+        assert pult.lab_next(own(place, pult, **marks), "claude") == "", marks
+    back = own(place, pult)                                            # чат, который владелец вернул человеку по ссылке
+    place.panel.focus.add_chat(link["id"], back["sid"])
+    assert pult.lab_next(back, "claude") == ""
+    pult.set_state(fallback_chain=[])                                  # пустой список — «не переключать сам»
+    assert pult.lab_next(own(place, pult), "claude") == ""
+    pult.set_state(fallback_chain=["openrouter"])
+    place.panel.lab.switch(False)
+    assert "переключена на OpenRouter" in pult.fallback.act(own(place, pult), "rate", 429)
+
+
+def test_new_owner_chat_starts_on_a_subscription(place, pult):
+    """«Авто» в новом своём чате — подписка, хотя в списке запасных только платные (в бою так с 11.12)."""
+    def mark(**kw):
+        return place.w.window(place.panel.open_in(str(place.folder), "", kw.pop("person", None), **kw)["id"])["mark"]
+    assert mark(uid=1) == "claude"
+    assert mark(uid=2) == "openrouter" and mark(uid=1, guest=True) == "openrouter"     # не его чат — как было
+    place.panel.lab.switch(False)
+    assert mark(uid=1) == "openrouter"
+
+
+def test_auto_offers_subscriptions_first(tmp_path):
+    def pick(state, agy="PUBLIC", **status):
+        def row(i):
+            s = status.get(i, "available")
+            return {"id": i, "title": i, "status": s, "usable": s in executors.USABLE, "why": "",
+                    "policy": {"class": agy if i == "antigravity" else ""}}
+        return executors.auto([row(i) for i in ("claude", "openrouter", "zai")], state,
+                              [row(i) for i in ("codex", "antigravity")])
+    st, x = {"fallback_chain": ["openrouter", "zai"]}, lab.Lab(tmp_path)
+    assert pick(x.mine(st, True))["provider"] == "openrouter"                      # режим выключен
+    x.switch(True)
+    mine = x.mine(st, True)
+    assert pick(mine)["chain"] == ["codex", "claude", "openrouter", "zai"] and pick(mine)["provider"] == "codex"
+    assert pick(mine, codex="limit_exhausted")["provider"] == "claude"             # не Antigravity: учится на запросах
+    assert pick(mine, codex="needs_auth", claude="unknown")["provider"] == "claude"          # «не проверено» — тоже она
+    assert pick(mine, codex="needs_auth", claude="limit_exhausted")["provider"] == "openrouter"
+    assert pick(mine, "CONFIDENTIAL", codex="needs_auth")["provider"] == "antigravity"       # «полный доступ» владельца
+    assert pick(x.mine({}, True), codex="needs_auth")["provider"] == "claude"      # списка запасных нет
+    assert x.mine(st, False) is st and st == {"fallback_chain": ["openrouter", "zai"]}       # чужой чат; список цел
+
+
+def test_chat_stays_on_claude_after_sleep(place, pult, monkeypatch, tmp_path):
+    """Разбудили или подняли после перезагрузки: чат Claude не уходит на платный OpenRouter."""
+    w, data = own(place, pult), place.panel.cfg.data
+    pult.set_state(claude_pinned=[])
+    wake = {"sid": w["sid"], "path": w["path"], "profile": "claude", "focus": "", "by": ""}
+    assert script_command(data, "claude", wake)[1] == "claude"
+    assert script_command(data, "claude", {**wake, "by": "777"})[1] == "openrouter"
+    place.panel.lab.switch(False)
+    assert script_command(data, "claude", wake)[1] == "openrouter"
+
+
+def test_telegram_is_down_but_the_phone_still_rings(place, monkeypatch):
+    """Нет связи с Telegram — уведомление всё равно уходит на телефон и почту (CI 17.12: обрыв сети ронял переход)."""
+    p, got = place.panel.pult, []
+    def down(*a, **k):
+        raise OSError("Connection reset by peer")
+    monkeypatch.setattr(p, "send", down)
+    monkeypatch.setattr(p, "channels", lambda *a, **k: {"telegram", "push", "email"})
+    monkeypatch.setattr(p, "push_one", lambda uid, text: got.append("push"))
+    monkeypatch.setattr(p, "mail_one", lambda uid, text: got.append("email"))
+    p.broadcast("чат продолжает Codex")
+    assert got == ["push", "email"]
     assert all("openrouter" not in x["cmd"] for x in place.w.opened)
 
 

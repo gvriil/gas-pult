@@ -191,12 +191,16 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         return self.lab.may_move(self.focus, w, to, bool(own.get("own")))
 
     def lab_next(self, w: dict, failed: str, tried=()) -> str:
-        """«Авто» тестового профиля: ``failed`` не отвечает (лимит, вход) — чат продолжает другая открытая ему подписка.
-        Ответ — её имя; пусто — некому, модель выбрал сам человек или это не чат профиля. Замок чата — у вызывающего."""
-        if self.lab.of_window(self.focus, w) is None:
+        """``failed`` не отвечает (лимит, вход) — чат продолжает другая подписка: у тестового профиля с «Авто» — из
+        открытых ему; у самого владельца — та, что не учится на запросах (режим включён, список запасных не пуст).
+        Ответ — её имя; пусто — некому, модель профиля выбрал человек или чат чужой. Замок чата — у вызывающего."""
+        own = self.lab.of_window(self.focus, w) is None
+        if own and not (self.lab.on() and self.state().get("fallback_chain") != []
+                        and self.lab.own(w, self.cfg.owners, self.focus)):
             return ""
         reg = session_ops.registry_for_bot(self)
-        ready = {x["id"]: x for x in (*reg["executors"], *reg["providers"]) if x["status"] == "available"}
+        ready = {x["id"]: x for x in (*reg["executors"], *reg["providers"])
+                 if x["status"] == "available" and not (own and executors.learns(x))}
         ready["claude"] = next((p for p in reg["providers"] if p["id"] == "claude"
                                 and p["status"] == "available"), None)
         for to in executors.SUBSCRIPTIONS:

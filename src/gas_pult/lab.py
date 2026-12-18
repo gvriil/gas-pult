@@ -18,7 +18,7 @@ import secrets
 import time
 from pathlib import Path
 
-from gas_pult import chatmcp, store
+from gas_pult import chatmcp, fallback, store
 
 FILE, CHAT_MCP = "lab.json", "chat-mcp.json"
 SUBS = ("claude", "codex", "antigravity")             # подписки владельца
@@ -157,6 +157,20 @@ class Lab:
         подменённая модель испортит сравнение, а платную включает только он."""
         rec = self.of_window(links, w)
         return rec is None or ("auto" in rec["only"] and not own and to in SUBS and to in rec["only"])
+
+    # ---------- обычные чаты владельца ----------
+    @staticmethod
+    def own(w: dict, owners, links=None) -> bool:
+        """Чат самого владельца: окно не участника и не пространства, никому не открыто ссылкой."""
+        by = str(w.get("by") or "")
+        return (not by or by in {str(x) for x in owners or ()}) and not (w.get("space") or w.get("focus")) and not (
+            links is not None and links.given(w))
+
+    def mine(self, state: dict, own: bool) -> dict:
+        """Настройки выбора модели для чата владельца (``own``). Режим включён — «Авто» и запасные сначала берут его
+        подписки (кроме той, что учится на запросах), а модели по ключу — после них и только из его списка «Запасные»
+        (ТЗ 17.12: платные API вместо подписок сами не подключаются). Чужой чат или режим выключен — как есть."""
+        return fallback.subs_first(state) if own and self.on() else state
 
     def by_account(self, uid) -> dict | None:
         """Профиль, от имени которого владелец пишет в группу с этого аккаунта Telegram; ``None`` — не его аккаунт."""

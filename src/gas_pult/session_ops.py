@@ -359,7 +359,8 @@ def registry_for_bot(pult, uid=None) -> dict:
     owners = pult.cfg.owners
     who = uid if uid is not None else owners[0]
     st = {**setup.status(pult.cfg.claude), "at": time.time()}
-    return executors.registry(state=pult.state(), countries=pult.countries(who), owner=who in owners, setup_st=st,
+    state = lab.of(pult.cfg).mine(pult.state(), who in owners)
+    return executors.registry(state=state, countries=pult.countries(who), owner=who in owners, setup_st=st,
                               data=pult.cfg.data, names=list(pult.cfg.models))
 
 
@@ -383,9 +384,8 @@ def apply_bot_choice(
 
 
 def take_over(pult, w: dict, to: str) -> dict:
-    """Чат продолжает другая подписка — нынешняя не отвечает (лимит, вход), а человек модель не выбирал: «Авто»
-    тестового профиля (``Pult.lab_next``). Новый агент сразу отвечает на оставшееся без ответа. Замок чата — у
-    вызывающего."""
+    """Чат сам продолжает на другой подписке — нынешняя не отвечает (``Pult.lab_next``). Новый агент сразу отвечает на
+    оставшееся без ответа. Замок чата — у вызывающего."""
     return _apply_bot_choice(pult, w, to, to, "", "", True, None, False, answer=True)
 
 
@@ -463,7 +463,8 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
     elif keep and old_sid:
         hfile, rep = pult.carry.for_agent(chats(), chat, home, target_profile, state=st, interrupted=interrupted,
                                           by=str(uid or ""),
-                                          google_ok=target_profile == "codex" and not w.get("focus") and not home)
+                                          google_ok=target_profile == "codex" and not w.get("focus") and not home
+                                          and not answer)         # сам пульт данные Google другой модели не отдаёт
         hprompt = chat_handoff.prompt(hfile, from_title=src_title, answer=interrupted) if hfile else ""
     if interrupted and not hprompt and not rep.get("error"):
         hprompt = CONTINUE_TURN

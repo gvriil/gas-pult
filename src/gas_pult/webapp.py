@@ -49,6 +49,7 @@ from typing import BinaryIO, ClassVar  # noqa: F401 — webapp.* жив (panel/s
 
 from gas_pult import (
     ago,  # noqa: F401 — webapp.* жив (panel/sessions.py)
+    agy_journal,
     alerts,
     apitokens,
     approvals,
@@ -81,6 +82,7 @@ from gas_pult import (
     humanize,
     injection_guard,
     invites,
+    lab,
     logins,
     meetings,
     models,
@@ -964,7 +966,9 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
     def fallback_info(self, uid=None) -> dict:
         """Запасные для панели: цепочка поставщиков, страны, кто годится, последние переключения, голос (#53)."""
         cs = None if uid is None else self.countries(uid)
-        return {**fallback.public(self.pult.state(), self.cfg.region, countries=cs), "voice_note": self.fallback_note()}
+        return {**fallback.public(self.pult.state(), self.cfg.region, countries=cs), "voice_note": self.fallback_note(),
+                "subs": [lab.WHAT[x] for x in fallback.SUBSCRIPTIONS if x != "antigravity" or agy_journal.full_allowed(
+                    self.pult.state())] if self.lab.on() else []}
 
     def set_fallback(self, chain, uid=None) -> dict:
         cs = self.cfg.region if uid is None else self.countries(uid)
