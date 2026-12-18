@@ -1831,13 +1831,6 @@ def handler(panel: Panel):
             self.reply(200, done.encode(), "text/html; charset=utf-8")
 
         def do_POST(self):
-            try:
-                return self.post_inner()
-            finally:
-                panel.resp.clear()                       # действие человека — следующий список считается заново
-                                                         # (respcache.py)
-
-        def post_inner(self):
             path = urllib.parse.urlparse(self.path).path
             if path.startswith(V1_PREFIX):               # 1С и CRM: токен, белый список access.V1_* (apitokens.py)
                 return self.v1_call("POST")
@@ -2798,6 +2791,15 @@ def handler(panel: Panel):
 
     if not hasattr(panel, "resp"):
         panel.resp = respcache.Cache()          # общий кэш списков «Проекты» и «Сессии» (respcache.py)
+
+    _post = H.do_POST
+
+    def _post_clearing(self):                   # действие человека — следующий список считается заново (respcache.py)
+        try:
+            return _post(self)
+        finally:
+            panel.resp.clear()
+    H.do_POST = _post_clearing
     H.panel = panel                             # для таблиц маршрутов (routes/): их функции получают обработчик
     H.build = build                             # версия страницы — для таблиц маршрутов («/api/projects»)
     H.whatsnew = whatsnew                       # «Что нового» — для таблиц маршрутов («/api/meta»)
