@@ -398,7 +398,7 @@ class Store:
             self.write(d)
             return new_rec
 
-    def set_project(self, pid: str, name=None, archived=None, deleted=None) -> dict:
+    def set_project(self, pid: str, name=None, archived=None, deleted=None, kept=None) -> dict:
         """Название, архив и мягкое удаление (Корзина) — только в ``projects.json``: папку на диске не трогаем."""
         with jstore.locked(self.file):
             d = self.read()
@@ -414,6 +414,9 @@ class Store:
                     p["deleted_at"] = int(time.time())
                 else:
                     p.pop("deleted_at", None)
+                    p.pop("kept_chats", None)
+            if kept is not None and p.get("deleted_at"):
+                p["kept_chats"] = bool(kept)             # «чаты оставить»: завершённые чаты видны вне проекта
             self.write(d)
             return p
 

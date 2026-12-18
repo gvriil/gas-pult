@@ -170,6 +170,8 @@ def test_apply_bot_choice_never_sends_slash_model(tmp_path, monkeypatch):
 def test_web_has_project_badge_and_trash_ui():
     html = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
     assert 'class="proj-badge"' in html and "data-open-proj" in html
-    assert "function projDelete(" in html and "deleted: true" in html
+    part = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/projdelete.js").read_text(encoding="utf-8")
+    assert 'projDelete = (p) => part("projdelete")' in html and "export async function del(" in part   # окно — в части
+    assert "/api/project/delete" in part and "deleted: false" in html
     assert "Архив и корзина проектов" in html
     assert json.dumps({"deleted": True})  # sanity
