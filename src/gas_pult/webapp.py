@@ -259,6 +259,7 @@ CSS_PATH = re.compile(r"/css/([a-z0-9][a-z0-9-]{0,40})\.css")
 LOCAL_FONT = re.compile(r"/local-fonts/([A-Za-z0-9][A-Za-z0-9_-]{0,60}\.(?:css|woff2?|ttf|otf))")
 FILE_LINK = re.compile(r"/f/([A-Za-z0-9_-]{1,64})")
 POP_PATH = re.compile(r"^/w/(terminal|chat|browser|overview)(/[^/]{1,80})?/?$")   # /w/<панель>/<окно> — вынос в окно
+PAGE_PATH = re.compile(r"^/users/?$")     # страница «Люди» (владелец 18.12): та же страница, таблицу рисует js/users.js
 BRIDGE_MAX = 16 << 20                      # сообщение моста: base64 снимка экрана или страницы
 BRIDGE_IDLE = 120                          # с без единого кадра от моста — связь мертва (сон Мака, обрыв сети)
 BRIDGE_PING = 30                           # с между PING: мост ждёт браузер дольше 2 минут — связь не рвётся (30.11)
@@ -1694,7 +1695,7 @@ def handler(panel: Panel):
                 if not got or got[1] < time.time():
                     return self.oidc_page(403, "Ссылка устарела", "Откройте рабочий стол заново кнопкой в пульте.")
                 return self.go(DESKTOP_URL, (desk_cookie(desk_pass(got[0]), tab=True),))
-            if POP_PATH.match(url.path):                 # вынос панели в окно (30.11): та же страница
+            if POP_PATH.match(url.path) or PAGE_PATH.match(url.path):   # вынос в окно (30.11) и /users: та же страница
                 if "demo" in urllib.parse.parse_qs(url.query, keep_blank_values=True):
                     return self.reply(200, bs_page, "text/html; charset=utf-8", packed=bs_gz, etag=f'"{build}-bs"')
                 body, packed = page_for(self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "")
