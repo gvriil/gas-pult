@@ -365,7 +365,7 @@ def standalone(data: Path, w: dict, profile: str, state: dict, *, home: Path | N
         focus.Focus(Path(data) / "focus.json").adopt_copy(old, new, rids)
 
     def gateway(path, sid, home, profile, rids):
-        new = transcripts.gateway_copy(path, sid, home) if profile not in ("", CLAUDE) else ""
+        new = transcripts.handoff_copy(path, sid, home, profile or CLAUDE)   # в формат нового поставщика, в обе стороны
         if new and new != sid:
             moved(path, sid, new, rids)
         return new or sid

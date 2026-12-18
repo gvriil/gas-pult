@@ -284,8 +284,8 @@ def test_gateway_copy_strips_claude_only_blocks(tmp_path, monkeypatch):
 def test_switch_to_gateway_resumes_clean_copy(sw, monkeypatch):
     from gas_pult import transcripts
     calls = {}
-    monkeypatch.setattr(transcripts, "gateway_copy", lambda path, sid, home=None: calls.setdefault("sid", sid) and
-                        "11111111-2222-3333-4444-555555555555")
+    monkeypatch.setattr(transcripts, "handoff_copy", lambda path, sid, home=None, target="gateway":
+                        calls.setdefault("sid", sid) and "11111111-2222-3333-4444-555555555555")
     sw.tmux.respawn = lambda wid, path, cmd, mark="claude", sid=None: sw.tmux.calls.append((wid, path, cmd, mark, sid))
     w = {**W, "sid": "0e80a522-eb39-4ed8-a4bb-40620386452e"}
     sw.seen("@1", entry("API Error: 429 rate_limit", 429, "rate_limit"))
