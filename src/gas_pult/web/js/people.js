@@ -57,6 +57,29 @@ async function linuxApply(p, slug) {
   if (nxt) personSheet({ ...nxt, geoip: p.geoip, attribution: p.attribution, undo: { slug: r.was.via === "space" ? r.was.space : "", name: r.was.name } });
 }
 
+// Имя человека (владелец 18.12: «дать возможность редактировать имя пользователя»): своё поле — prompt() в Telegram на
+// iPhone ненадёжен. Кого можно — проверяет сервер (/api/people/name: владелец — любого, админ — участника и
+// наблюдателя); done(r) — новый список людей.
+export function personRename(p, done) {
+  const bg = document.createElement("div"); bg.className = "sheet-bg";
+  bg.innerHTML = `<div class="sheet" role="dialog"><h3>Имя: ${esc(p.name || p.username || "ID " + p.id)}</h3>
+    <div class="field" style="margin:4px 16px 0"><input id="personName" maxlength="60" autocomplete="off" value="${esc(p.name || "")}" placeholder="Как зовут человека" aria-label="Имя человека"></div>
+    <p class="note" style="margin:6px 16px 0">До 60 знаков. @имя в Telegram не меняется.</p>
+    <div class="row2"><button class="btn ghost" data-close>Отмена</button><button class="btn" id="personNameOk">Сохранить</button></div></div>`;
+  document.body.append(bg);
+  const inp = bg.querySelector("#personName"); inp.focus(); inp.select();
+  const save = async () => {
+    const t = inp.value.trim().replace(/\s+/g, " ");
+    if (!t) return inp.focus();
+    if (t === (p.name || "")) return bg.remove();
+    try { const r = await api("/api/people/name", { id: p.id, name: t }); bg.remove(); toast("Имя: " + t); done?.(r); }
+    catch (e) { toast(e.message, 4000); }
+  };
+  bg.querySelector("#personNameOk").onclick = save;
+  inp.onkeydown = (e) => { if (e.key === "Enter") save(); if (e.key === "Escape") bg.remove(); };
+  bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-close]")) bg.remove(); });
+}
+
 export function personSheet(p) {
   const set = (role) => api("/api/people/role", { id: p.id, role }).then(() => toast("Роль: " + ROLE[role])).catch((e) => toast(e.message, 4000));
   const until = (days) => api("/api/people/access", { id: p.id, days }).then(() => toast(days ? `Доступ продлён на ${days} дней` : "Доступ бессрочный")).catch((e) => toast(e.message, 4000));
@@ -65,6 +88,8 @@ export function personSheet(p) {
   if (!owner && p.role === "admin") return sheet(p.name || "ID " + p.id, [{ info: true, icon: "lock", label: "Админ", sub: "менять админа может только владелец" }]);
   const exp = p.access_until ? new Date(p.access_until * 1000).toLocaleDateString("ru-RU") : "";
   sheet(p.name || "ID " + p.id, [
+    { label: "Имя: " + (p.name || "не задано"), icon: "edit", sub: "изменить" + (p.email?.address && (owner || dev()) ? " · " + p.email.address : ""),
+      run: () => personRename(p, (r) => { const nxt = r.people?.find((x) => x.id === p.id); if (nxt) personSheet({ ...nxt, geoip: p.geoip, attribution: p.attribution }); }) },
     ...(owner || dev() ? [{ info: true, icon: "place", label: "ID " + p.id, sub: personDetails(p).replace(/^[^·]*· /, "") }] : []),
     ...(owner || dev() ? [linuxRow(p, owner)] : []),
     ...(owner && p.undo ? [{ label: "Вернуть как было: " + p.undo.name, icon: "back", sub: "сменить обратно сразу", run: () => linuxApply(p, p.undo.slug) }] : []),

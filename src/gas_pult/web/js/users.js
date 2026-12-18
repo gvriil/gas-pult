@@ -6,7 +6,7 @@
 // Часть по требованию (#191): ядро зовёт open() на адресе /users (POP_KIND "users"); из «Команда и права» — usersGo():
 // на компьютере — новым окном, на телефоне и в Telegram — на весь экран здесь же.
 
-import { personSheet } from "./people.js";
+import { personRename, personSheet } from "./people.js";
 
 const ADMINS = ["owner", "admin"];
 const ROLES = [["", "Все"], ["member", "Участники"], ["viewer", "Наблюдатели"], ["admin", "Админы"], ["guest", "Гости"], ["never", "Не входили"]];
@@ -17,7 +17,7 @@ let D = null, err = "";
 const STYLE = `body:has(.us-bg) .notices { z-index: 63; } body:has(.us-bg) .sheet-bg { z-index: 62; }
 .us-bg { position: fixed; inset: 0; z-index: 60; background: var(--bg-canvas); overflow-y: auto; overscroll-behavior: contain; }
 body.split .us-bg { left: var(--side); } html.popwin .us-bg { left: 0; }
-.us { max-width: 1240px; margin: 0 auto; padding: calc(6px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));
+.us { max-width: 1480px; margin: 0 auto; padding: calc(6px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));
   color: var(--text-primary); font-size: calc(15px * var(--fz, 1)); line-height: 1.45; }
 .us-h { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; min-height: 52px; margin: 0 -16px; padding: 0 12px 0 16px; background: var(--bg-canvas); }
 .us-h h2 { margin: 0; font-size: calc(22px * var(--fz, 1)); font-weight: 600; } .us-h h2:focus { outline: none; }
@@ -36,12 +36,16 @@ body.split .us-bg { left: var(--side); } html.popwin .us-bg { left: 0; }
 .us-t th button { width: 100%; min-height: 40px; margin: 0; padding: 0 10px; border: 0; background: none; color: var(--text-secondary);
   font: inherit; font-size: calc(13px * var(--fz, 1)); font-weight: 600; text-align: left; cursor: pointer; }
 .us-t th[aria-sort] button { color: var(--text-primary); }
-.us-t td { padding: 10px; border-bottom: 1px solid var(--border-subtle); vertical-align: top; overflow-wrap: anywhere; }
+.us-t td { padding: 10px; border-bottom: 1px solid var(--border-subtle); vertical-align: top; overflow-wrap: break-word; }
+@media (min-width: 761px) { .us-t td[data-k="email"], .us-t .nm { white-space: nowrap; } }   /* слова и адреса — не рвать посередине */
 .us-t tr[data-id] { cursor: pointer; } .us-t tr[data-id]:hover td, .us-t tr[data-id]:focus-visible td { background: var(--bg-surface); }
 .us-t tr[data-id]:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 .us-t td small, .us .m { display: block; color: var(--text-muted); font-size: calc(13px * var(--fz, 1)); }
 .us-t .warn { color: var(--status-danger); }
 .us-t code { font-size: calc(13px * var(--fz, 1)); }
+.us-ed { display: inline-flex; align-items: center; justify-content: center; width: 28px; min-height: 28px; margin: -4px 0 -4px 4px; padding: 0;
+  border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-muted); vertical-align: middle; cursor: pointer; }
+.us-ed:hover, .us-ed:focus-visible { color: var(--text-primary); background: var(--bg-surface); }
 .us .empty { padding: 24px 0; color: var(--text-muted); }
 @media (max-width: 760px) {
   .us-t thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -63,12 +67,17 @@ const nameOf = (p) => p.name || (p.username ? "@" + p.username : p.role === "own
 const day = (t) => new Date(t * 1000).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" });
 const when = (t) => new Date(t * 1000).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const ended = (p) => p.access_until && p.access_until * 1000 < Date.now();
+const editable = (p) => p.role !== "owner" && (meta?.role === "owner" || ["member", "viewer"].includes(p.role));
 const terms = (p) => p.role === "owner" || (p.terms && p.terms.version === meta?.terms?.version);
 
 function cols() {
   return [
     { k: "name", l: "Человек", v: (p) => nameOf(p).toLowerCase(),
-      td: (p) => esc(nameOf(p)) + (p.name && p.username ? `<small>@${esc(p.username)}</small>` : "") + (p.kind === "guest" ? "<small>без Telegram</small>" : "") },
+      td: (p) => `<span class="nm">${esc(nameOf(p))}` + (editable(p) ? `<button class="us-ed" type="button" data-a="name" data-id="${esc(String(p.id))}" aria-label="${esc("Изменить имя: " + nameOf(p))}" title="Изменить имя">${ic("edit", "s16")}</button>` : "") + "</span>"
+        + (p.name && p.username ? `<small>@${esc(p.username)}</small>` : "") + (p.kind === "guest" ? "<small>без Telegram</small>" : "") },
+    ...(wide() ? [{ k: "email", l: "Email", v: (p) => p.email?.address || "", z: (p) => !p.email?.address,
+      td: (p) => (p.email?.address ? esc(p.email.address) + (p.email.second_factor ? "<small>второй фактор входа</small>" : "")
+        : `<span class="m" title="человек привязывает почту сам: «Настройки» → «Почта для входа и оповещений»">нет</span>`) }] : []),
     { k: "role", l: "Роль", v: (p) => ["owner", "admin", "member", "viewer"].indexOf(p.role),
       td: (p) => esc(ROLE[p.role] || p.role) + (ended(p) ? `<small class="warn">доступ закончился</small>` : "") },
     { k: "tenant", l: "Пространство", v: (p) => p.tenant || "", z: (p) => !p.tenant, td: (p) => (p.tenant ? esc(p.tenant) : "—") },
@@ -88,7 +97,7 @@ function cols() {
 
 function rows() {
   const q = S.q.trim().toLowerCase();
-  const hit = (p) => !q || [nameOf(p), p.username, p.tenant, p.linux_user?.name, String(p.id), ROLE[p.role]].some((x) => x && String(x).toLowerCase().includes(q));
+  const hit = (p) => !q || [nameOf(p), p.username, p.tenant, p.linux_user?.name, p.email?.address, String(p.id), ROLE[p.role]].some((x) => x && String(x).toLowerCase().includes(q));
   const by = (p) => !S.f || (S.f === "guest" ? p.kind === "guest" : S.f === "never" ? !p.last?.at && p.role !== "owner" : p.role === S.f);
   const col = cols().find((c) => c.k === S.sort) || cols()[0];
   return (D?.people || []).filter((p) => hit(p) && by(p)).sort((a, b) => {
@@ -119,7 +128,7 @@ function paint(bg) {
   box.innerHTML = `<table class="us-t"><thead><tr>${cs.map((c) => `<th scope="col"${c.k === S.sort ? ` aria-sort="${S.desc ? "descending" : "ascending"}"` : ""}>`
       + `<button type="button" data-a="sort" data-k="${c.k}">${esc(c.l)}${c.k === S.sort ? (S.desc ? " ↓" : " ↑") : ""}</button></th>`).join("")}</tr></thead>
     <tbody>${list.map((p) => `<tr${p.role === "owner" ? "" : ` data-id="${esc(String(p.id))}" tabindex="0" aria-label="${esc(nameOf(p) + ": открыть карточку")}"`}>`
-      + cs.map((c) => `<td data-l="${esc(c.l)}"${c.opt || c.z?.(p) ? ` class="${c.opt ? "opt" : "z"}"` : ""}>${c.td(p)}</td>`).join("")
+      + cs.map((c) => `<td data-k="${c.k}" data-l="${esc(c.l)}"${c.opt || c.z?.(p) ? ` class="${c.opt ? "opt" : "z"}"` : ""}>${c.td(p)}</td>`).join("")
       + "</tr>").join("")}</tbody></table>`;
 }
 
@@ -158,14 +167,17 @@ export async function open() {
       <button class="icon" type="button" data-a="re" aria-label="Обновить" title="Обновить">${ic("refresh")}</button>
       ${pop ? `<button class="icon" type="button" data-a="pop" aria-label="Открыть отдельной страницей" title="Открыть отдельной страницей">${ic("ext")}</button>` : ""}
       ${POP_KIND ? "" : `<button class="icon" type="button" data-a="x" aria-label="Закрыть" title="Закрыть">${ic("x")}</button>`}</div>
-    <div class="us-bar"><input type="search" id="usQ" placeholder="Поиск: имя, @имя, пространство, ID" aria-label="Поиск людей" autocomplete="off">
+    <div class="us-bar"><input type="search" id="usQ" placeholder="Поиск: имя, @имя, email, пространство, ID" aria-label="Поиск людей" autocomplete="off">
       <div class="us-chips" role="group" aria-label="Отбор по роли"></div></div>
     <div class="us-err" id="usErr" role="alert" hidden></div>
     <div id="usBody"></div></div>`;
   const q = bg.querySelector("#usQ"); q.value = S.q;
   q.addEventListener("input", () => { S.q = q.value; paint(bg); });
   bg.addEventListener("click", (e) => click(bg, e));
-  bg.addEventListener("keydown", (e) => { const tr = e.target.closest?.("tr[data-id]"); if (tr && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); card(bg, tr.dataset.id); } });
+  bg.addEventListener("keydown", (e) => {                     // Enter и пробел на строке — карточка; на кнопке в ней — сама кнопка
+    const tr = e.target.closest?.("tr[data-id]");
+    if (tr && !e.target.closest("button") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); card(bg, tr.dataset.id); }
+  });
   const onKey = (e) => { if (e.key === "Escape" && !POP_KIND && !document.querySelector(".sheet-bg") && bg.isConnected) close(); };
   document.addEventListener("keydown", onKey);
   // карточка человека закрылась — в таблице свежие роль, доступ и пользователь Linux; ссылка — снова на всю страницу
@@ -190,6 +202,7 @@ function click(bg, e) {
   if (!b) { const tr = e.target.closest("tr[data-id]"); return tr && card(bg, tr.dataset.id); }
   const a = b.dataset.a;
   if (a === "x") return close();
+  if (a === "name") { const p = D?.people.find((x) => String(x.id) === b.dataset.id); return p && personRename(p, () => load(bg)); }
   if (a === "re") return load(bg);
   if (a === "pop") { window.open("/users", "_blank"); return close(); }
   if (a === "f") { S.f = S.f === b.dataset.f ? "" : b.dataset.f; return paint(bg); }

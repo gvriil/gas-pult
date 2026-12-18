@@ -21,7 +21,7 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/commands/output", "/api/close",
               "/api/restart", "/api/keys", "/api/keys/remove", "/api/providers", "/api/voice/choose",
               "/api/models", "/api/openrouter/start", "/api/openrouter/info", "/api/openrouter/models",
-              "/api/people", "/api/people/role", "/api/people/remove", "/api/fallback", "/api/team",
+              "/api/people", "/api/people/role", "/api/people/remove", "/api/people/name", "/api/fallback", "/api/team",
               "/api/cost/limits", "/api/cost/decide",
               "/api/model/default", "/api/balance/clear", "/api/module/delete", *TERM,
               "/api/chat/delete", "/api/chat/restore", "/api/chat/trash", "/api/stopped/clear", "/api/notify/level",
@@ -37,7 +37,8 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/login/code", "/api/login/check"}          # шторка «Нужен вход» (logins.py) — только владельцу
 # Админ (people.py, владелец 17.11): из владельческого — только люди, приглашения, пространства (смотреть и
 # подключаться) и перезапуск сессий без смены модели. Ключи, деньги, команды на сервере, пространства — нет.
-ADMIN_OK = {"/api/people", "/api/people/role", "/api/people/remove", "/api/people/access", "/api/spaces",
+ADMIN_OK = {"/api/people", "/api/people/role", "/api/people/remove", "/api/people/access", "/api/people/name",
+            "/api/spaces",
             "/api/invite/new", "/api/space/connect", "/api/restart"}
 OWNER_ONLY |= {"/api/people/access"}
 OWNER_ONLY |= {"/api/q/new", "/api/q/list", "/api/q/answers"}   # анкеты клиентов (0010) — только владелец
@@ -250,7 +251,7 @@ APITOKENS = ("/api/apitokens", "/api/apitokens/new", "/api/apitokens/revoke")
 V1_NEVER = (CONFIRM | set(TERM) | set(TTY) | set(DRAFTS) | set(BILLING_POST) | set(APITOKENS) | set(MESSENGERS) |
             {"/api/drafts/check", "/api/bridge/confirm", "/api/bridge/reject", "/api/tasks/run", "/api/tasks/remove",
              "/api/people", "/api/people/role", "/api/people/remove", "/api/people/access", "/api/people/linux",
-             "/api/keys",
+             "/api/people/name", "/api/keys",
              "/api/keys/remove", "/api/providers", "/api/prefs", PERSONA, "/api/notify/prefs", "/api/notify/level",
              "/api/model/default", "/api/cost/limits", "/api/invite/new", "/api/focus/new", "/api/close",
              "/api/restart", "/api/login/code"}) - {"/api/drafts"}

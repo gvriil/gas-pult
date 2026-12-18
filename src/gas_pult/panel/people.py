@@ -338,6 +338,19 @@ class PeoplePart:
         пользователя пульта — окна владельца. Служебная оболочка tmux не считается."""
         return sum(1 for w in (tenants.tmux_of(slug).windows() if slug else self.tmux.windows()) if harness.is_agent(w))
 
+    def rename_person(self, uid: int, name: str, role: str | None = "owner", by=None):
+        """Имя человека в пульте (владелец 18.12: «дать возможность редактировать имя пользователя»): до 60 знаков,
+        пробелы схлопнуты, без управляющих символов. Кого можно — как для роли (``admin_may``); @имя Telegram не
+        меняется. Запись в журнал админов: было и стало."""
+        p = self.admin_may(uid, role)
+        new = " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", str(name or "")).split())[:60]
+        if not new:
+            raise ValueError("напишите имя")
+        old = p.get("name") or ""
+        if new != old:
+            self.people.add(uid, p["role"], new, p.get("username", ""))
+            adminlog.log(uid, "name", by=by, was=old, now=new)
+
     def set_access(self, uid: int, days: int, by: str | None = "owner"):
         """Продлить доступ человека: на ``days`` дней от сейчас (0 — бессрочно)."""
         p = self.admin_may(uid, by)
