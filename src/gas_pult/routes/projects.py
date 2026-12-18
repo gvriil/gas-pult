@@ -104,8 +104,8 @@ def project_resume(self, b: dict):
     panel = self.panel
     if (sp := self.sp(b.get("id", "")))[0]:         # проект пространства (GAS-38): окно — в его tmux
         return panel.space_project_resume(str(b.get("id", "")), sp[1], str(b.get("sid", "")))
-    return panel.project_resume(str(b.get("id", "")), str(b.get("sid", "")), self.person(),
-                                self.terms_uid())
+    return panel.project_resume(str(b.get("id", "")), str(b.get("sid", "")), self.person(), self.terms_uid(),
+                                **({"guest": True} if self.focused is not None else {}))        # по ссылке
 
 
 def project_update(self, b: dict):
