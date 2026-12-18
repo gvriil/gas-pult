@@ -436,7 +436,7 @@ function demoSubs() {
   return Promise.resolve({ access: closed ? { state: "closed", at: t - 5400, text: "Подписка Claude не оплачена — Claude Code не может ей пользоваться", url: "https://claude.ai/settings/billing" } : { state: "ok" },
     week: { used: 71, proj: 112, resets_at: t + 2 * 86400 + 3600, out_at: t + 86400, level: "bad" }, items, worst: "bad" });
 }
-// «Пользователь Ubuntu» человека (people.js): кто от какого пользователя работает — в памяти демо, до перезагрузки
+// «Пользователь Linux» человека (people.js): кто от какого пользователя работает — в памяти демо, до перезагрузки
 const DEMO_LX = [{ slug: "", name: "demo", title: "ваш пользователь — окна владельца" }, { slug: "cafe", name: "pult_t_cafe", title: "Демо для кафе" },
   { slug: "shop", name: "pult_t_shop", title: "Магазин" }];
 const DEMO_LX_NAMES = { 2: "Иван", 3: "Анна" };

@@ -1,5 +1,5 @@
-"""Владелец 18.12: в карточке человека в «Людях» — от какого пользователя Ubuntu пульт запускает его окна tmux, и
-переназначение («одному пользователю веб-панели — один пользователь Ubuntu с одним пространством»): выбор,
+"""Владелец 18.12: в карточке человека в «Людях» — от какого пользователя Linux пульт запускает его окна tmux, и
+переназначение («одному пользователю веб-панели — один пользователь Linux с одним пространством»): выбор,
 предпросмотр, перевод, журнал, «Вернуть как было». Окна при переводе не закрываются и не удаляются."""
 import json
 import os
@@ -35,7 +35,7 @@ def test_card_shows_it_owner_changes_it():
     card = JS[JS.index("export function personSheet(p)"):]
     assert "...(owner || dev() ? [linuxRow(p, owner)] : [])," in card
     row = JS[JS.index("const linuxRow"):JS.index("const linuxWhere")]
-    assert '"Пользователь Ubuntu: "' in row and "owner ? { run: () => linuxPick(p) } : { info: true }" in row
+    assert '"Пользователь Linux: "' in row and "owner ? { run: () => linuxPick(p) } : { info: true }" in row
     assert 'label: "Вернуть как было: " + p.undo.name' in card                  # откат — в той же карточке
 
 
