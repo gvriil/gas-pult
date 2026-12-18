@@ -17,7 +17,7 @@
     --tq-red: #C5221F; --tq-orange: #C45A00; --tq-yellow: #9A7400; --tq-green: #137333;   /* задачи (17.11), к фону ≥3,9:1 */
     --border-subtle: #D9D6CF; --border-focus: #4A4843; --field-border: #6E6B64; --field-ph: #66635C;
     --text-primary: #111111; --text-secondary: #4A4843; --text-muted: #5C5A54;
-    --accent-primary: #C2361A; --accent-soft: #F9E1D8; --on-accent: #FFFFFF;
+    --accent-primary: #C2361A; --accent-soft: #E8E5DE; --on-accent: #FFFFFF;   /* выбранное — тёплый серый, без розового (владелец 18.12) */
     --status-idle: #5C5A54; --status-running: #137333; --status-approval: #A85300; --status-approval-bg: #FFF4D6; --on-approval: #FFFFFF;
     --status-success: #137333; --status-danger: #B42318; --status-stopped: #B42318;
     --brand: linear-gradient(90deg, #111111, #111111);   /* знак «Лад» (25.11): название — графитом, без градиента «ИИ» */
@@ -25,22 +25,25 @@
     --shadow-sm: 0 1px 2px rgba(31,31,31,.06); --shadow-lg: 0 -6px 24px rgba(31,31,31,.10);
     --qr-bg: #FFFFFF;                                 /* фон QR-кода: камера читает тёмное на светлом при любой теме */
     /* Значки проектов в узкой полосе: фон и буквы (контраст ≥ 4,5:1 в обеих темах) */
-    --pj1-bg: #E6E2DA; --pj1-fg: #3D3A34; --pj2-bg: #C4EED0; --pj2-fg: #0D652D; --pj3-bg: #F6DDD3; --pj3-fg: #8A2A12;
-    --pj4-bg: #FFDDB8; --pj4-fg: #7A4100; --pj5-bg: #FFD8E4; --pj5-fg: #8C1D48; --pj6-bg: #C2E8E7; --pj6-fg: #00504F;
+    --pj1-bg: #E6E2DA; --pj1-fg: #3D3A34; --pj2-bg: #C4EED0; --pj2-fg: #0D652D; --pj3-bg: #E4DED3; --pj3-fg: #5A4A33;
+    --pj4-bg: #FFDDB8; --pj4-fg: #7A4100; --pj5-bg: #DDE5D6; --pj5-fg: #3F5233; --pj6-bg: #C2E8E7; --pj6-fg: #00504F;
   }
+  :root { color-scheme: light; --sel-bg: #D9D6CF; --sel-fg: #111111; }
+  :root[data-theme="dark"] { color-scheme: dark; --sel-bg: #4A4843; --sel-fg: #F4F4F2; }
+  ::selection { background: var(--sel-bg); color: var(--sel-fg); }
   :root[data-theme="dark"] { --row-hv: 7%;
     --bg-canvas: #0C0C0B; --bg-surface: #181816; --bg-subtle: #22221F; --bg-terminal: #0E0E0F;
     --tq-red: #F28B82; --tq-orange: #FCAD70; --tq-yellow: #FDD663; --tq-green: #81C995;   /* к фону ≥6,9:1 */
     --border-subtle: #2C2B28; --border-focus: #B9B7B0; --field-border: #78766F; --field-ph: #9A988F;
     --text-primary: #F4F4F2; --text-secondary: #B9B7B0; --text-muted: #9A988F;
-    --accent-primary: #FF5A2D; --accent-soft: #3A1A10; --on-accent: #111111;
+    --accent-primary: #FF5A2D; --accent-soft: #2B2A27; --on-accent: #111111;
     --brand: linear-gradient(90deg, #F4F4F2, #F4F4F2);
     --status-idle: #9A988F; --status-running: #22C55E; --status-approval: #F59E0B; --status-approval-bg: #3A2E00; --on-approval: #1F1300;
     --status-success: #4ADE80; --status-danger: #F87171; --status-stopped: #F87171;
     --shadow-sm: none; --shadow-lg: 0 -6px 24px rgba(0,0,0,.5);
     --qr-bg: #FFFFFF;
-    --pj1-bg: #2A2824; --pj1-fg: #D9D5CC; --pj2-bg: #0F3D22; --pj2-fg: #81C995; --pj3-bg: #3A1E14; --pj3-fg: #FFB59C;
-    --pj4-bg: #4A2C00; --pj4-fg: #FFB870; --pj5-bg: #4A1730; --pj5-fg: #FFB0CB; --pj6-bg: #003D3C; --pj6-fg: #80D5D2;
+    --pj1-bg: #2A2824; --pj1-fg: #D9D5CC; --pj2-bg: #0F3D22; --pj2-fg: #81C995; --pj3-bg: #332C22; --pj3-fg: #D8C3A3;
+    --pj4-bg: #4A2C00; --pj4-fg: #FFB870; --pj5-bg: #24301F; --pj5-fg: #B5CDA4; --pj6-bg: #003D3C; --pj6-fg: #80D5D2;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   /* Каркас приложения, как в Telegram и ChatGPT: документ не прокручивается — прокручивается только лента (#scroller).
