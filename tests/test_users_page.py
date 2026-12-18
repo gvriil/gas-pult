@@ -50,7 +50,8 @@ def test_only_owner_and_admins():
 
 
 def test_card_link_and_refresh():
-    assert 'import { personRename, personSheet } from "./people.js";' in JS  # та же карточка, что во всплывающем
+    assert 'import { LEVEL, personRename, personSheet } from "./people.js";' in JS   # карточка — как во всплывающем
+    assert "LEVEL[p.level] || LEVEL.tester" in JS                          # уровень в пространстве (амбассадор, 18.12)
     assert 'history.replaceState(null, "", "/users?id=" + encodeURIComponent(p.id));' in JS   # ссылка на человека
     assert "body:has(.us-bg) .sheet-bg { z-index: 62; }" in JS            # карточка — поверх таблицы
     assert "if (had && !has)" in JS and "load(bg);" in JS                  # закрыли карточку — данные свежие

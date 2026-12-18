@@ -9458,6 +9458,55 @@
     }
    }
   },
+  "/api/people/level": {
+   "post": {
+    "summary": "Уровень человека в пространстве: тестировщик или амбассадор (владелец)",
+    "tags": [
+     "Люди, вход, приглашения"
+    ],
+    "operationId": "post_people_level",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "level": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "people": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/people/linux": {
    "get": {
     "summary": "Пользователь Ubuntu человека: кто сейчас, из кого выбрать, перевести (владелец)",
@@ -13383,6 +13432,87 @@
       }
      }
     },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/space/model": {
+   "post": {
+    "summary": "Сменить модель чата пространства: перезапуск с тем же разговором (амбассадор, владелец)",
+    "tags": [
+     "Пространства"
+    ],
+    "operationId": "post_space_model",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "keep": {},
+         "force": {},
+         "profile": {},
+         "model": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/space/models": {
+   "get": {
+    "summary": "Поставщики и модели пространства для чата: что выбрано и из чего выбрать (амбассадор)",
+    "tags": [
+     "Пространства"
+    ],
+    "operationId": "get_space_models",
+    "x-access": {
+     "role": "viewer",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
     "responses": {
      "200": {
       "description": "успех",
