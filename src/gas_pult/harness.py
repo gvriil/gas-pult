@@ -30,6 +30,7 @@ from gas_pult import (
     codex_journal,
     deliveries,
     guest_agents,
+    humanize,
     pi_journal,
     transcripts,
 )
@@ -115,6 +116,11 @@ class Harness:
     def blocked(self, screen: str) -> str:
         """На экране вопрос агента, который «съест» вставку пульта, — причина для человека; иначе ""."""
         return ""
+
+    def waiting(self, screen: str) -> bool:
+        """Ждут человека: на экране вопрос, меню или просьба разрешить. По нему — «ждёт ответа» в списке чатов, в строке
+        статуса и уведомление; «можно ли вставить текст» решают ``input_box`` и ``blocked``."""
+        return bool(humanize.DIALOG.search(screen))
 
 
 class ClaudeCode(Harness):
@@ -500,6 +506,9 @@ class Codex(Harness):
     def blocked(self, screen):
         return codex_journal.blocked(screen)
 
+    def waiting(self, screen):
+        return codex_journal.screen_kind(screen) in ("approval", "update", "trust") or super().waiting(screen)
+
     COMPOSER = re.compile(r"^›(?!\s*\d{1,2}\.)\s?(.*)$")          # «› 1. Yes…» — пункт вопроса, не поле
     DIALOG = re.compile(r"to confirm|enter continue|esc to go back", re.I)
 
@@ -571,10 +580,16 @@ class Antigravity(Harness):
     # поле — «> …» между двумя чертами; пока идёт вход («Signing in…») и в диалогах разрешения его нет
     DIALOG = re.compile(r"↑/↓ Navigate|Waiting for authentication", re.I)
 
+    def waiting(self, screen):
+        return humanize.subagent(screen) is not None or super().waiting(screen)
+
     def input_box(self, lines):
         if self.DIALOG.search("\n".join(lines[-15:])):
             return None
-        found = re.findall(r"^─{10,}[^\n]*\n>[ ]?((?:(?!─{10})[^\n]*\n)*?)─{10,}", "\n".join(lines) + "\n", re.M)
+        # Нижнюю черту поля только смотрим: над прошлым сообщением человека такая же черта с «> …», и если её «съесть»,
+        # полем оказывался кусок переписки от этого сообщения до настоящего поля (17.12).
+        found = re.findall(r"^─{10,}[^\n]*\n>[ ]?((?:(?!─{10})[^\n]*\n)*?)(?=─{10,})", "\n".join(lines) + "\n",
+                           re.M)
         if not found:
             return None
         body = found[-1].strip()

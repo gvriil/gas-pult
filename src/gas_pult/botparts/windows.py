@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -211,6 +212,51 @@ class WindowsPart:
         with open(self.locks / (re.sub(r"[^\w@-]", "_", wid) + ".lock"), "a") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
             yield
+
+    # ---------- ответ на просьбу Antigravity ----------
+    CHANGED = "Этот запрос уже изменился — обновите экран"
+
+    @staticmethod
+    def agy_ask(lines: list[str]) -> dict | None:
+        """Просьба Antigravity на экране — главного агента или субагента: разбор ``humanize`` с отпечатком ``sig`` по
+        самой просьбе. Бегущие секунды («Blocked · Bash · 7s») его не меняют, другая команда — меняет."""
+        ask = humanize.parse(lines, target=True)
+        if not ask or ask["kind"] not in humanize.TARGET_KINDS:
+            return None
+        if not ask.get("sub"):
+            what = json.dumps([ask["kind"], ask.get("target", ""), [o["send"] for o in ask["options"]]])
+            ask["sig"] = hashlib.sha256(what.encode()).hexdigest()[:12]
+        return ask
+
+    def agy_answer(self, wid: str, n: str, sig: str = "") -> None:
+        """Нажать пункт ``n`` в просьбе Antigravity, пока на экране именно она (``sig``). Субагенту отвечают клавишами
+        программы (antigravity.google/docs/subagents): «Да» — ctrl+k, «Нет» — alt+j, пункт 2, Esc — назад к чату."""
+        with self.hold(wid):
+            ask = self.agy_ask(self.tmux.screen(wid, 60))
+            if not ask or (sig and sig != ask["sig"]) or {"n": n} not in [o["send"] for o in ask["options"]]:
+                raise ValueError(self.CHANGED)
+            if not ask.get("sub"):
+                return self.tmux.keys(wid, n)
+            if n == "1":
+                return self.tmux.keys(wid, "C-k")
+            self.tmux.keys(wid, "M-j")
+            if not self._agy_wait(wid, True):
+                raise ValueError("Antigravity не открыл запрос субагента — попробуйте ещё раз")
+            self.tmux.keys(wid, "2")
+            self._agy_wait(wid, False)
+            self.tmux.keys(wid, "Escape")                 # из карточки субагента — назад к чату
+            return None
+
+    AGY_WAIT = 4.0                                  # с: карточка субагента открывается и закрывается сразу
+
+    def _agy_wait(self, wid: str, shown: bool) -> bool:
+        """Дождаться, пока на экране появится (или пропадёт) «Approval Required»."""
+        end = time.time() + self.AGY_WAIT
+        while time.time() < end:
+            if any("Approval Required" in x for x in self.tmux.screen(wid, 60)) == shown:
+                return True
+            time.sleep(0.2)
+        return False
 
     CHAT_WAIT = 45.0                                # с: смена модели укладывается в 5–15 с
 
@@ -505,12 +551,13 @@ class WindowsPart:
     NOTIFY_TTL = 3600           # «Сообщить по готовности» ждёт конца хода не дольше часа
     FOLLOW_MAX = 3600           # с: дольше часа не следим — строка остаётся последней известной
 
-    def screen_state(self, wid: str) -> dict:
-        """Экран окна для строки статуса: занят ли Claude, вопрос/меню, текст спиннера."""
+    def screen_state(self, wid: str, w: dict | None = None) -> dict:
+        """Экран окна для строки статуса: занят ли агент, ждёт ли человека (вопрос, меню, просьба), текст спиннера."""
         lines = self.tmux.screen(wid)
         scr = "\n".join(lines)
         busy = bool(BUSY.search(scr))
-        return {"busy": busy, "dialog": bool(DIALOG.search(scr)), "spinner": activity.spinner(lines) if busy else "",
+        return {"busy": busy, "dialog": harness.of(w or self.tmux.window(wid)).waiting(scr),
+                "spinner": activity.spinner(lines) if busy else "",
                 "tokens": activity.tokens(lines) if busy else 0.0, "retry": activity.retrying(lines) if busy else None}
 
     def activity(self, w: dict, screen: dict | None = None) -> dict:
@@ -521,7 +568,7 @@ class WindowsPart:
             j = h.status(h.journal(w["path"], home=home, sid=w.get("sid") or ""))
         else:
             j = self.acts.status(w["path"], self.home_of(w), w.get("sid") or "", harness.of(w))
-        scr = screen if screen is not None else self.screen_state(w["id"])
+        scr = screen if screen is not None else self.screen_state(w["id"], w)
         rec = self.sends.get(w["id"])
         if rec and rec.get("unsent_at") and not self.still_unsent(w["id"]):   # отправили руками или стёрли
             self.sends.taken(w["id"])
@@ -690,7 +737,7 @@ class WindowsPart:
             w, scr = by_id.get(wid), screens.get(wid, "")
             if not w or now - rec.get("at", 0) > self.NOTIFY_TTL:
                 continue
-            dialog, busy = bool(DIALOG.search(scr)), bool(BUSY.search(scr))
+            dialog, busy = harness.of(w).waiting(scr), bool(BUSY.search(scr))
             if busy:
                 seen.add(wid)
             if (busy or wid not in seen) and not dialog:

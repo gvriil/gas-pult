@@ -72,11 +72,13 @@ class MonitorPart:
 
     def show_dialog(self, w: dict, scr: str, shown: dict, ask: dict | None = None):
         """Открытое меню/вопрос = одно сообщение каждому владельцу; изменилось — правим его, без новых уведомлений."""
-        h = ask["signature"] if ask else dialog_hash(scr)
+        agy = self.agy_ask(scr.splitlines()) if not ask and harness.of(w).name == "antigravity" else None
+        h = ask["signature"] if ask else agy["sig"] if agy else dialog_hash(scr)
         ep, now = shown.get(w["id"]), time.time()
         if ep and (ep["hash"] == h or now - ep["t"] < 4):
             return
-        text, kw = self.codex_card(w, ask) if ask else self.screen_msg(w, ask_title(scr))
+        text, kw = (self.codex_card(w, ask) if ask else self.agy_card(w, agy) if agy else
+                    self.screen_msg(w, ask_title(scr)))
         msgs = ep["msgs"] if ep else {}
         for chat in self.cfg.owners:
             ch = self.channels(chat, "dialog")
@@ -114,6 +116,19 @@ class MonitorPart:
         row = [(label, f"key:{w['id']}|{key}|{ask['signature']}") for label, key in buttons]
         return text, {"parse_mode": "HTML", "reply_markup": kb([row])}
 
+    def agy_card(self, w: dict, ask: dict) -> tuple[str, dict]:
+        """Просьба Antigravity (и его субагента) — словами, без экрана терминала: что хочет сделать, «Да» и «Нет»."""
+        what = codex_approve.public_text(ask.get("target") or "")
+        what = what if len(what) <= 300 else what[:299] + "…"
+        title = html.escape(self.label(w)[:100], quote=False)
+        who = "помощник Antigravity" if ask.get("sub") else "Antigravity"
+        text = f"❓ {title}: {who} просит разрешения\n{html.escape(ask['title_ru'], quote=False)}"
+        if what:
+            text += f":\n<code>{html.escape(what, quote=False)}</code>"
+        row = [(("✅ " if o["key"] == "yes" else "⛔ ") + o["label_ru"], f"key:{w['id']}|{o['send']['n']}|{ask['sig']}")
+               for o in ask["options"] if o["key"] in ("yes", "no") and o["send"].get("n")]
+        return text, {"parse_mode": "HTML", "reply_markup": kb([row])}
+
     def codex_owner_window(self, w: dict) -> bool:
         by = str(w.get("by") or "")
         if ((by and (not by.isascii() or not by.isdigit() or int(by) not in self.cfg.owners))
@@ -136,7 +151,7 @@ class MonitorPart:
     def watch_dialog(self, w: dict, scr: str, shown: dict, quiet: bool):
         codex = harness.of(w).name == "codex" and codex_journal.screen_kind(scr) == "approval"
         wid = w["id"]
-        if not codex and not DIALOG.search(scr):
+        if not codex and not harness.of(w).waiting(scr):
             shown.pop(wid, None)
             return
         ask = codex_approve.parse(scr) if codex else None
@@ -364,7 +379,7 @@ class MonitorPart:
                 self.tmux.kill(w["id"])
             else:
                 scr = "\n".join(self.tmux.screen(w["id"]))
-                if BUSY.search(scr) or DIALOG.search(scr):
+                if BUSY.search(scr) or harness.of(w).waiting(scr):
                     continue
                 if self.quit_ex(w)["result"] != "closed":
                     continue                                # фоновые задачи или не вышла — оставляем

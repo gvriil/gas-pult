@@ -441,6 +441,12 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
                 return
             if not (w := self.tmux.window(wid)):
                 return send("Этого окна уже нет.")
+            if signature and harness.of(w).name == "antigravity":   # карточка просьбы: нажать, пока на экране она же
+                self.product_pick(q["from"]["id"], wid, n=key)
+                try:
+                    return self.agy_answer(wid, key, signature)
+                except ValueError as e:
+                    return send(str(e))
             if signature or key in ("y", "p"):
                 with self.hold(wid):
                     scr = "\n".join(self.tmux.screen(wid)) if harness.of(w).name == "codex" else ""

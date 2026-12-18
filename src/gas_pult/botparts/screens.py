@@ -46,7 +46,7 @@ from gas_pult import (
 from gas_pult.botparts.base import Denied, NotReady
 from gas_pult.botparts.telegram import MENU
 from gas_pult.commands import DANGER, SPACE_RUN, TAIL, fail_key, in_space, triage_text
-from gas_pult.humanize import BUSY, DIALOG
+from gas_pult.humanize import BUSY
 from gas_pult.people import TITLES, is_guest
 from gas_pult.telegram import TelegramError, kb
 from gas_pult.voice import catalog
@@ -328,7 +328,7 @@ class ScreensPart:
             if harness.is_agent(w):
                 lines = self.tmux.screen(w["id"])
                 self.changes.look(w["id"], lines)
-                info[w["id"]] = (bool(DIALOG.search("\n".join(lines))), self.stamps(w)["changed"] or 0.0)
+                info[w["id"]] = (harness.of(w).waiting("\n".join(lines)), self.stamps(w)["changed"] or 0.0)
         ws = sorted(ws, key=lambda w: (not info.get(w["id"], (0, 0))[0], -info.get(w["id"], (0, 0))[1]))
 
         def label(w: dict) -> str:
@@ -360,7 +360,7 @@ class ScreensPart:
                 continue
             scr = "\n".join(self.tmux.screen(w["id"], 40))
             h = harness.of(w)
-            status = "⏸ ждёт выбора" if DIALOG.search(scr) else "⚙️ работает" if BUSY.search(scr) else "✅ свободен"
+            status = "⏸ ждёт выбора" if h.waiting(scr) else "⚙️ работает" if BUSY.search(scr) else "✅ свободен"
             ch = self.stamps(w)["changed"]                 # экран отмечает монитор — по своим 25 строкам
             ctx = re.search(r"left [\d.]+k? \((\d+)%\)", scr)
             place = self.project_of(w) or self.short(w["path"])

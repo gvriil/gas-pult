@@ -283,7 +283,7 @@ def test_bot_activity_uses_pi_journal(tmp_path, monkeypatch):
     sid = "11111111-1111-4111-8111-111111111111"
     _pi_journal(root, rows=_pi_rows({"role": "user", "content": "x"}), sid=sid)
     p = bot.Pult.__new__(bot.Pult)
-    p.screen_state = lambda wid: {}
+    p.screen_state = lambda wid, w=None: {}
     p.sends = type("S", (), {"get": lambda self, wid: None})()
     seen = {}
     monkeypatch.setattr(bot.activity, "combine", lambda j, rec, scr, **k: seen.setdefault("j", j))
