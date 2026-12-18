@@ -17,8 +17,8 @@ function groups() {
     { title: "Внешний вид и язык", icon: "eye", items: [
     { label: "Тема", icon: "eye", seg: [["auto", "Система"], ["light", "Светлая"], ["dark", "Тёмная"]], cur: mode,   // Gemini №11
       run: (v) => { if (!v || v === mode) return open(0); store("theme", v); applyTheme(); open(0); } },
-    ...(tgBig() ? [{ label: "Во весь экран на планшете: " + (store("tgFull") === "0" ? "нет" : "да"), icon: "expand", run: () => {
-      const on = store("tgFull") === "0"; store("tgFull", on ? "1" : "0"); try { on ? tg.requestFullscreen() : tg.exitFullscreen(); } catch (e) {} } }] : []),
+    ...(tgBig() ? [{ label: "Во весь экран на планшете: " + (store("tgFull") === "1" ? "да" : "нет"), icon: "expand", run: () => {
+      const on = store("tgFull") !== "1"; store("tgFull", on ? "1" : "0"); try { on ? tg.requestFullscreen() : tg.exitFullscreen(); } catch (e) {} } }] : []),
     { label: `Размер текста: ${Math.round(fontPx / FONT.def * 100)} %`, icon: "edit", sub: "A− / A+", run: () => part("zoom").then(() => fontSheet()) },
     { label: "Язык: " + (LANG === "en" ? "English" : "русский"), icon: "globe", sub: "простого режима и экрана входа — нажмите, чтобы сменить", run: () => setLang(LANG === "en" ? "ru" : "en") },
     ] },
