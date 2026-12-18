@@ -316,6 +316,43 @@ def command(t: dict, base: str = "claude", base_root: Path | None = None, profil
     return f"export PATH={shlex.quote(path_env(t['slug'], base_root))}; {models.with_home(base, p['claude'])}"
 
 
+def usable_profile(t: dict, wanted: str, have: set[str]) -> tuple[str, str]:
+    """Профиль, с которым окно пространства реально запустится: ``wanted`` (профиль окна; пусто — профиль
+    пространства), если его файл настроек есть (``have`` — профили с файлом, ``space_models.keys``); иначе запасной —
+    профиль пространства, затем другие с файлом, затем «claude» (только если владелец вошёл). Возвращает профиль и
+    пояснение человеку («» — всё в порядке). Ничего подходящего нет — ``RuntimeError`` с понятным текстом: окно с
+    ``--settings`` на несуществующий файл Claude Code закрывает сразу, остаётся пустая оболочка (18.12, alexey-354)."""
+    j = t.get("jurisdiction", "")
+    want = wanted or t.get("profile") or default_profile(j)
+    if want == "claude" or want in have:
+        return want, ""
+    order = [t.get("profile") or "", *api_profiles(j)]
+    for p in order:
+        if p and p != want and p in have:
+            return p, (f"Профиль {want} в этом пространстве не настроен (нет файла настроек) — чат запущен на "
+                       f"профиле {p}. Чтобы вернуть {want}, попросите владельца добавить ключ.")
+    if t.get("claude_login") and (not j or models.allowed("claude", j)):
+        return "claude", (f"Профиль {want} в этом пространстве не настроен (нет файла настроек) — чат запущен на "
+                          "Claude.")
+    raise RuntimeError(f"Профиль {want} в этом пространстве не настроен: нет файла настроек, и запасного профиля нет. "
+                       f"Владельцу: sudo bin/pult-tenant key {t.get('slug', '<имя>')} {want} (ключ — со стандартного "
+                       "ввода).")
+
+
+def with_notice(cmd: str, notice: str) -> str:
+    """Пояснение человеку — строкой в самом окне перед запуском (``cmd`` начинается с ``export PATH=…; ``)."""
+    return f"echo {shlex.quote(notice)}; {cmd}" if notice else cmd
+
+
+def have_profiles(slug: str) -> set[str] | None:
+    """Профили пространства с файлом настроек; ``None`` — проверить не вышло (тогда запуск как раньше)."""
+    from gas_pult import space_models
+    try:
+        return space_models.keys(slug)
+    except (RuntimeError, OSError):
+        return None
+
+
 def new_window(slug: str, name: str, path: str = "", session: str = "main", base_root: Path | None = None,
                args: str = "", profile: str = "", sid: str = "") -> str:
     """Открыть окно с Claude Code в пространстве. Выключено или sudo не пускает — ошибка, окно не открывается.
@@ -329,6 +366,10 @@ def new_window(slug: str, name: str, path: str = "", session: str = "main", base
     if not ready(slug, base_root):
         raise RuntimeError(f"sudo не пускает пульт в пространство {slug} — см. docs/TENANTS.md, «Проверка»")
     tm = tmux_of(slug, session, base_root)
-    cmd = command(t, base_root=base_root, **({"profile": profile} if profile else {})) + (f" {args}" if args else "")
+    have, notice = have_profiles(slug), ""
+    if have is not None:                                # файла профиля нет — запасной профиль или понятная ошибка
+        profile, notice = usable_profile(t, profile, have)
+    cmd = with_notice(command(t, base_root=base_root, **({"profile": profile} if profile else {})), notice)
+    cmd += f" {args}" if args else ""
     return tm.new_window(name, path or str(paths(slug, base_root)["home"]), cmd,
                          mark=profile or t.get("profile") or "claude", **({"sid": sid} if sid else {}))

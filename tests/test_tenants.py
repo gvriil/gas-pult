@@ -105,6 +105,7 @@ def test_tmux_of_and_new_window(tmp_path, monkeypatch):
         return subprocess.CompletedProcess(args, 0, "@3\n", "")
     monkeypatch.setattr(tenants.subprocess, "run", fake)
     monkeypatch.setattr(tmux.subprocess, "run", fake)
+    monkeypatch.setattr(tenants, "have_profiles", lambda slug: {"openrouter"})      # файл профиля на месте
     assert tenants.new_window("demo-1", "w", base_root=root) == "@3"
     runs = [r for r in runs if r[:1] == ["sudo"]]   # фоновые потоки других тестов зовут tmux напрямую — не наши
     assert runs[0][:4] == ["sudo", "-n", "-u", "pult_t_demo_1"] and runs[0][-1] == "-V"    # проверка sudo
