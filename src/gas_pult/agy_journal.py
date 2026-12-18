@@ -1315,6 +1315,56 @@ def sync_mcp(claude_home: Path | None, home: Path | None = None, path: str = "",
         return len(mine)
 
 
+# ---------- вопросы о безопасном: хук пульта и свой режим ``auto`` ----------
+def sync_hook(home: Path | None = None) -> bool:
+    """Записать хук пульта (``approve_hook``) в ``hooks.json``. Чужие хуки в файле остаются; нечитаемый файл не трогаем:
+    тогда программа просто спрашивает, как раньше. True — хук на месте."""
+    from gas_pult import approve_hook
+    f = Path(os.environ.get("GAS_PULT_AGY_HOOKS") or config_dir(home) / "hooks.json")      # переменная — для тестов
+    mine = approve_hook.entry()
+    with store.locked(f.with_name(".gas_pult_mcp.lock")):
+        try:
+            cur = json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+        except (OSError, ValueError):
+            return False
+        if not isinstance(cur, dict):
+            return False
+        if cur.get(approve_hook.NAME) != mine:
+            write_private(f, json.dumps({**cur, approve_hook.NAME: mine}, ensure_ascii=False, indent=2) + "\n")
+    return True
+
+
+USERNS = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+APPARMOR = Path("/etc/apparmor.d")
+
+
+def auto_mode(binary: str = "") -> dict:
+    """Доступен ли ``agy`` его режим ``auto`` (сам решает о безопасном): {ok, why}. Режиму нужна песочница ядра. Ubuntu
+    с 23.10 запрещает её программам без профиля AppArmor. Общее «разрешить всем» (``sysctl … = 0``) обновление системы
+    возвращает назад: так 15.12 все новые окна снова начали спрашивать о каждой команде. Держится только профиль на
+    саму программу — ``tools/apparmor/agy``."""
+    try:
+        closed = USERNS.read_text().strip() == "1"
+    except OSError:
+        return {"ok": True, "why": ""}                          # такого запрета в этой системе нет
+    if not closed:
+        return {"ok": True, "why": ""}
+    b = binary or find_binary()
+    names = {b, os.path.realpath(b)} if b else set()
+    for f in APPARMOR.glob("*") if APPARMOR.is_dir() else ():
+        with contextlib.suppress(OSError, UnicodeDecodeError):
+            if f.is_file() and "userns" in (t := f.read_text(encoding="utf-8")) and (
+                    any(n in t for n in names) or re.search(r"^profile\s+\S+\s+\S*/bin/agy\b", t, re.M)):
+                return {"ok": True, "why": ""}
+    return {"ok": False, "why": "userns"}
+
+
+def auto_fix() -> str:
+    """Команда владельцу (нужен sudo): поставить профиль песочницы. Выполняет только он, в терминале."""
+    f = Path(__file__).resolve().parents[2] / "tools" / "apparmor" / "agy"
+    return f"sudo install -m 644 {f} /etc/apparmor.d/agy && sudo apparmor_parser -r /etc/apparmor.d/agy"
+
+
 def trust_settings(path: str) -> str:
     """JSON для ``agy --settings``: папка окна доверенная — вопрос «доверять папке?» не появится. Только на этот запуск:
     ``settings.json`` человека пульт не меняет (проверено 08.12: ``agy --settings '{"trustedWorkspaces":[…]}'``)."""

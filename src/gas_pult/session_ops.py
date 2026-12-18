@@ -401,7 +401,7 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
         kw = {}
         if target_profile == "antigravity" and effort in AGY_EFFORTS:
             kw["effort"] = effort
-        kw.update(guest_agents.kw(target_profile, getattr(pult, "focus", None), w))    # окно по ссылке
+        kw.update(guest_agents.kw(target_profile, getattr(pult, "focus", None), w, cfg=pult.cfg))   # гость или владелец
         cmd = h_dst.launch(new_sid, resume=False, path=path, **kw)
         mark = target_profile
     else:

@@ -788,7 +788,7 @@ class FakeH:
 
     def __init__(self, tmp_path, kind="owner", person=None, space=None, state=None):
         self.panel = type("P", (), {"pult": FakePult(tmp_path, state),
-                                    "cfg": type("C", (), {"data": tmp_path})()})()
+                                    "cfg": type("C", (), {"data": tmp_path, "auto_approve": True})()})()
         self._kind, self._person, self._space = kind, person, space
 
     def who(self):

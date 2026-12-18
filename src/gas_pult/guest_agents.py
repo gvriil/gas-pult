@@ -19,6 +19,7 @@ import re
 import tomllib
 from pathlib import Path
 
+from gas_pult import approve_hook
 from gas_pult.config import config_dir, data_dir, write_private
 
 AGENTS = ("codex", "antigravity")
@@ -101,10 +102,22 @@ def agy_home() -> Path:
     return dst
 
 
-def kw(agent: str, links, w: dict | None = None, guest: bool = False) -> dict:
-    """Добавка к запуску агента: ``guest_home`` — окну гостя (``guest`` — запускает гость; ``w`` — окно открыто по
-    действующей ссылке, ``links.shares``). Остальным — пусто."""
+def own(w: dict | None, owners) -> bool:
+    """Окно владельца: нового ещё нет (``None``) или в метке его ID. Непонятная метка — не владелец."""
+    by = str((w or {}).get("by") or "")
+    return not by or (by.isascii() and by.isdigit() and int(by) in {int(x) for x in owners or ()})
+
+
+def kw(agent: str, links, w: dict | None = None, guest: bool = False, cfg=None) -> dict:
+    """Добавка к запуску агента. Окну гостя (``guest`` — запускает гость; ``w`` — окно открыто по действующей ссылке,
+    ``links.shares``) — ``guest_home``. Окну владельца — ``auto``: безопасное программа решает сама, без вопроса
+    (Codex — своей автопроверкой, Antigravity — хуком ``approve_hook``). Остальным — пусто; и окну с меткой прежней
+    ссылки: в его разговоре есть слова гостя."""
     shares = getattr(links, "shares", None)                    # нет реестра ссылок (бот без панели) — не гость
-    if agent not in AGENTS or not (guest or (w is not None and shares is not None and shares(w))):
+    if agent not in AGENTS:
         return {}
-    return {"guest_home": codex_home() if agent == "codex" else agy_home()}
+    if guest or (w is not None and shares is not None and shares(w)):
+        return {"guest_home": codex_home() if agent == "codex" else agy_home()}
+    if not getattr(cfg, "auto_approve", False) or (w or {}).get("focus") or not own(w, getattr(cfg, "owners", ())):
+        return {}
+    return {"auto": approve_hook.launch_env(cfg.data, cfg.roots() if hasattr(cfg, "roots") else ())}

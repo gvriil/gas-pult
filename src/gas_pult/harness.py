@@ -15,6 +15,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -541,11 +542,19 @@ class Codex(Harness):
             keys.append("developer_instructions=" + json.dumps(self.MEMORY.format(f=mem), ensure_ascii=False))
         return "".join(f" -c {shlex.quote(k)}" for k in keys)
 
-    def launch(self, sid: str, resume: bool = False, path: str = "", guest_home: Path | None = None) -> str:
+    # Запросы «разрешить?» проверяет сам Codex (``approvals_reviewer``, то же, что ключ ``--approve-for-me``):
+    # безопасное выполняет, опасному отказывает с причиной, и агент идёт дальше или спрашивает человека словами в чате.
+    # Проверено 17.12 на 0.167: сеть — разрешил; скрипт из сети с отправкой файла — отказал; вопроса в окне нет.
+    AUTO = " -c " + shlex.quote('approvals_reviewer="auto_review"')
+
+    def launch(self, sid: str, resume: bool = False, path: str = "", guest_home: Path | None = None,
+               auto: str = "") -> str:
+        """``auto`` — окно владельца (``guest_agents.kw``): запросы проверяет сам Codex; без него решает человек."""
         b = self.binary()
         if not b:
             raise ValueError("Codex на сервере не установлен")
         flags = self.NO_UPDATE_ASK + " -a on-request -s workspace-write" + self.knowledge(path, guest_home)
+        flags += self.AUTO if auto else ""
         env = ""
         if guest_home:                                  # окно гостя (guest_agents.py)
             env = f"env CODEX_HOME={shlex.quote(str(guest_home))} "
@@ -652,13 +661,14 @@ class Antigravity(Harness):
 
     def launch(self, sid: str = "", resume: bool = False, path: str = "", home: Path | None = None,
                model: str = "", effort: str = "", mcp: bool = False, full: bool = False,
-               guest_home: Path | None = None) -> str:
+               guest_home: Path | None = None, auto: str = "") -> str:
         """Команда окна. ``home`` — папка Claude участника (вход ``agy`` — рядом, ``HOME``); ``model`` / ``effort`` —
         выбор человека (``agy_journal.prefs``); ``mcp`` — перенести проверенные MCP без Google (по умолчанию нет);
         ``full`` — «полный доступ» владельца (все его MCP, включая Google, без секретов; можно функцией «включён ли
         сейчас», её спросят под замком файла настроек): только для окна владельца, у участника (``home`` задан)
         игнорируется. Доверие к папке — ``--settings`` на этот запуск, ``settings.json``
-        человека не меняем."""
+        человека не меняем. ``auto`` — окном управляет владелец: переменные хука пульта (``approve_hook``), безопасное —
+        без вопроса."""
         b = self.binary()
         if not b:
             raise ValueError("Antigravity на сервере не установлен")
@@ -667,7 +677,11 @@ class Antigravity(Harness):
         else:
             ah = agy_journal.agy_home(home, create=True) if home else None
             agy_journal.sync_mcp(home, ah, path, enabled=mcp, full=False if home else full)
-        cmd = (f"env HOME={shlex.quote(str(ah))} " if ah else "") + shlex.quote(b)
+        if auto:
+            with contextlib.suppress(OSError):                  # не записался — программа спрашивает, как раньше
+                agy_journal.sync_hook()
+        env = " ".join(x for x in (f"HOME={shlex.quote(str(ah))}" if ah else "", auto) if x)
+        cmd = (f"env {env} " if env else "") + shlex.quote(b)
         if m := agy_journal.valid_model(model):
             cmd += f" --model {shlex.quote(m)}"
         if e := agy_journal.valid_effort(effort):

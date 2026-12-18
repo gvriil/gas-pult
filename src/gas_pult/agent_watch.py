@@ -284,7 +284,8 @@ def run(p, w: dict, e: dict, hz, a: tuple) -> bool:
             cur = p.tmux.window(w["id"])                    # человек мог уже нажать «Продолжить» — не перебиваем
             if not cur or not cur.get("stopped"):
                 return True
-            cmd = hz.launch(arg, resume=True, path=w["path"], **guest_agents.kw(hz.name, getattr(p, "focus", None), w))
+            kw = guest_agents.kw(hz.name, getattr(p, "focus", None), w, cfg=p.cfg)
+            cmd = hz.launch(arg, resume=True, path=w["path"], **kw)
             p.tmux.respawn(w["id"], w["path"], cmd, mark=hz.name, sid=arg)
         elif what == "nudge":
             with p.via("watch"):
