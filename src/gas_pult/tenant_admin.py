@@ -206,16 +206,27 @@ def service_unit(lay: Layout, slug: str, tmux: str) -> str:
             "[Install]\nWantedBy=multi-user.target\n")
 
 
+# файлы входа (Antigravity, другие агенты) — только у пространства: служба их не открывает группе пульта
+SECRET_NAMES = ("*token*", "*credential*", "*oauth*")
+
+
 def share_units(lay: Layout, slug: str) -> tuple[str, str]:
-    """Claude Code пишет журналы 0600 — группа пульта их не прочтёт. Раз в 30 секунд пользователь пространства сам
-    открывает группе ``pult-ro`` чтение новых журналов (только в ``config/claude/projects``; папка — setgid pult-ro)."""
+    """Журналы Claude Code (``config/claude/projects``) и история Antigravity (``config/agy``) — на чтение пульту.
+    Claude Code пишет журналы 0600, новые папки — 0700. Раз в 30 секунд служба от имени пользователя пространства
+    возвращает файлам и папкам группу ``pult-ro``, папкам — флаг setgid, и открывает группе чтение. Служба — в группе
+    ``pult-ro`` (``SupplementaryGroups``): без этого ``chmod`` от пользователя пространства молча снимал с папки setgid
+    (chmod(2): «the S_ISGID bit will be turned off»), и следующий журнал этой папки получал группу пространства — пульт
+    его не читал (18.12). Файлы входа (``SECRET_NAMES``) служба не трогает — они остаются только у пространства."""
     p = tenants.paths(slug, lay.tenants)
-    u, proj = tenants.user_of(slug), p["config_claude_projects"]
+    u, dirs = tenants.user_of(slug), f"{p['config_claude_projects']} {p['config_agy']}"
+    keep = "( " + " -o ".join(f"-name {n}" for n in SECRET_NAMES) + " ) -prune -o"
     service = (f"# gas-pult: журналы пространства {slug} — на чтение пульту. Создано pult-tenant\n"
                f"[Unit]\nDescription=gas-pult: журналы {slug} — группе {GROUP_RO}\nRequiresMountsFor={p['base']}\n\n"
-               f"[Service]\nType=oneshot\nUser={u}\nGroup={u}\nSlice={u}.slice\nNoNewPrivileges=yes\n"
-               f"ExecStart=/usr/bin/find {proj} ( -type d ! -perm -g=rx -exec chmod g+rx {{}} + ) -o "
-               f"( -type f ! -perm -g=r -exec chmod g+r {{}} + )\n")
+               f"[Service]\nType=oneshot\nUser={u}\nGroup={u}\nSupplementaryGroups={GROUP_RO}\nSlice={u}.slice\n"
+               "NoNewPrivileges=yes\n"
+               f"ExecStart=/usr/bin/find {dirs} {keep} ! -group {GROUP_RO} -exec chgrp -h {GROUP_RO} {{}} +\n"
+               f"ExecStart=/usr/bin/find {dirs} -type d ! -perm -2050 -exec chmod g+rxs {{}} +\n"
+               f"ExecStart=/usr/bin/find {dirs} {keep} -type f ! -perm -g=r -exec chmod g+r {{}} +\n")
     timer = (f"# gas-pult: см. pult-share-{slug}.service\n[Unit]\nDescription=gas-pult: журналы {slug} — пульту\n\n"
              "[Timer]\nOnBootSec=1min\nOnUnitActiveSec=30s\nAccuracySec=5s\n\n[Install]\nWantedBy=timers.target\n")
     return service, timer

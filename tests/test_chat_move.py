@@ -27,7 +27,7 @@ def mv(server, monkeypatch):
     monkeypatch.setattr(p.pult, "tmux", kw)
     quits = []
 
-    def quit_ex(w):
+    def quit_ex(w, wait=None):
         quits.append(w["id"])
         kw.kill(w["id"])
         return {"result": "closed", "draft": ""}
@@ -75,6 +75,29 @@ def test_move_copies_journal_and_resumes_in_new_folder(mv):
     assert "Своё" not in json.dumps([e for e in ev if e["ev"] == "chat_move"])   # без текста переписки
     tid = chat_trash.listing(p.cfg.data)[0]["id"]                          # «Вернуть» — журнал снова на старом месте
     assert call(base, "/api/chat/restore", {"id": tid}, tok)[0] == 200 and old.read_bytes() == before
+
+
+def test_chat_of_a_profile_follows_it_to_the_new_project(mv, monkeypatch):
+    """Чат тестового профиля перенесли: ссылка этого профиля на новый проект показывает его дальше, прежняя — уже нет.
+    Обычной ссылке чат не открывается, даже если имя то же: это ещё не тот же человек (приёмка 17.12, T09)."""
+    p, base, kw, pid, bid, shop, *_ = mv
+    p.lab.switch(True, 1)
+    me = p.lab.put({"name": "Мария"})["id"]
+
+    def link(proj, **more):
+        return p.focus.new({"id": "", "path": str(shop), "name": "Мария"}, 1, proj=proj, **more)["id"]
+    here, there, gone = link(pid, profile=me), link(bid, profile=me), link(bid, profile=me)
+    plain, plain_there = link(pid), link(bid)
+    p.focus.revoke(gone)
+    kw.wins[0]["focus"] = f"{here} {plain}"
+    monkeypatch.setattr(kw, "set_focus", lambda wid, v: next(w for w in kw.wins if w["id"] == wid).update(focus=v),
+                        raising=False)
+    code, d = call(base, "/api/chat/move", {"w": "@1", "project": bid}, p.auth.issue(1))
+    assert code == 200 and d["moved"], d
+    recs = {k: {**v, "id": k} for k, v in p.focus._load().items()}
+    sees = {k: [s["id"] for s in p.focus_sessions(p.lab.rights(recs[k]))] for k in (here, there, plain, plain_there)}
+    assert sees == {here: [], there: [d["id"]], plain: [], plain_there: []}
+    assert OPEN in recs[there]["sids"] and OPEN not in (recs[plain_there].get("sids") or [])
 
 
 def test_move_refusals_change_nothing(mv):

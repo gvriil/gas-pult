@@ -390,15 +390,15 @@ def test_drive_allows_models_that_do_not_learn(drive, model_env):
 
 
 def test_drive_guard_sees_pult_profiles():
-    """Окна пульта получают модель и шлюз из профиля (models.env_of): охранник узнаёт DeepSeek, FCC (:free) и
-    OpenRouter по тем же переменным."""
+    """Окна пульта получают модель и шлюз из профиля (models.env_of): охранник узнаёт DeepSeek и FCC (:free) по тем же
+    переменным; OpenRouter требует «не обучать, не хранить» в каждом запросе — ему можно."""
     import importlib.util
 
     from gas_pult import models
     spec = importlib.util.spec_from_file_location("base_mcp_g", SERVER)
     bm = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bm)
-    for pid, blocked in (("deepseek", True), ("fcc", True), ("openrouter", True)):
+    for pid, blocked in (("deepseek", True), ("fcc", True), ("openrouter", False)):
         p = next(x for x in models.PROFILES if x["id"] == pid)
         env = models.env_of(p, "k", {})
         old = dict(os.environ)

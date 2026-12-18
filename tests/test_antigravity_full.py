@@ -84,7 +84,8 @@ class H:
     """Обработчик запроса для routes/agy.py: роль, откуда пришёл, журнал подтверждений."""
 
     def __init__(self, tmp_path, kind="browser", role="owner", person=None, space=None, state=None):
-        self.panel = type("P", (), {"pult": FakePult(tmp_path, state), "cfg": type("C", (), {"data": tmp_path})()})()
+        cfg = type("C", (), {"data": tmp_path, "auto_approve": True})()
+        self.panel = type("P", (), {"pult": FakePult(tmp_path, state), "cfg": cfg})()
         self._kind, self._role, self._person, self._space = kind, role, person, space
         self.events: list = []
 

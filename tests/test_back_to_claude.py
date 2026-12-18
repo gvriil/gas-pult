@@ -1,8 +1,10 @@
 """Возврат на подписку Claude после другого поставщика (12.12): чужая модель из разговора, выбор человека после сна,
 вопрос Claude Code про другой аккаунт. Ни сети, ни tmux, ни настоящего claude."""
 
+import contextlib
 import json
 import uuid
+from functools import partial
 from pathlib import Path
 
 import pytest
@@ -108,14 +110,45 @@ def test_account_question_has_safe_buttons():
     assert humanize.DIALOG.search(SCREEN)
 
 
+def carrying(panel, root, moved=None):
+    """Настоящее решение «та же сессия или новая с контекстом» на заглушке панели (continuation.py)."""
+    from types import SimpleNamespace
+    panel.lab = SimpleNamespace(of_window=lambda *a: None, seal=lambda *a: None)      # не тестовый профиль (lab.py)
+    panel.focus = getattr(panel, "focus", None)
+    from gas_pult.continuation import Continuation
+    from gas_pult.panel.sessions import SessionsPart
+
+    panel.carry, panel.no_claude = Continuation(root), lambda: ""
+    panel.chat_moved = lambda *a: (moved if moved is not None else []).append(a)
+    panel._handoff_gateway = lambda path, sid, *a: sid
+    if not hasattr(panel, "project_data"):
+        panel.project_data = dict
+    panel.go_on = lambda *a: SessionsPart.go_on(panel, *a)
+    panel.pult.switching, panel.pult.as_chat = contextlib.nullcontext, lambda w: w
+    panel.pult.left_open = lambda w, keep=True: (False, "")
+    panel.pult.open_next = lambda draft, *a, **kw: panel.tmux.new_window(*a, **kw)
+    for name in ("_restart", "_revive", "own_choice"):
+        setattr(panel, name, partial(getattr(SessionsPart, name), panel))
+    return panel
+
+
+def started(cmd: str, root) -> str:
+    """Новая сессия с контекстом чата: её id; прежний журнал команда не открывает."""
+    sid = cmd.split("--session-id ")[1].split()[0]
+    assert "--resume" not in cmd and f"--append-system-prompt-file {root / 'contexts' / sid}.md" in cmd
+    assert (root / "contexts" / f"{sid}.md").stat().st_mode & 0o777 == 0o600
+    return sid
+
+
 def test_quoted_account_question_is_not_a_dialog():
     quoted = SCREEN + "\n● Это было раньше, сейчас всё в порядке.\n" + "\n".join(["строка"] * 15) + "\n❯ \n"
     ask = humanize.parse(quoted)
     assert ask is None or ask["kind"] != "account"
 
 
-def test_restart_back_to_claude_adds_model_and_remembers_choice(tmp_path, monkeypatch):
-    """«Сменить поставщика → Claude → продолжить»: команда с --resume и своей моделью, разговор запомнен."""
+def test_restart_back_to_claude_starts_own_session_and_remembers_choice(tmp_path, monkeypatch):
+    """«Сменить поставщика → Claude → продолжить»: чужой журнал Claude не получает — новая сессия того же чата с
+    контекстом; выбор человека запомнен за ней (16.12: --resume чужого журнала останавливался на вопросе)."""
     from types import SimpleNamespace
 
     from gas_pult.panel.sessions import SessionsPart
@@ -126,16 +159,18 @@ def test_restart_back_to_claude_adds_model_and_remembers_choice(tmp_path, monkey
     tmux = SimpleNamespace(new_window=lambda name, p, cmd, **kw: opened.append(cmd) or "@9",
                            window=lambda wid: None, windows=list)
     pult = SimpleNamespace(state=lambda: state, set_state=lambda **kw: state.update(kw), home_of=lambda w: None,
+                           edit_state=lambda change: state.update(change(state)),
                            routes=None)
     panel = SimpleNamespace(tmux=tmux, pult=pult, cfg=SimpleNamespace(claude="claude", data=tmp_path),
                             focus=SimpleNamespace(move=lambda a, b: None), CHAT_MCP=tmp_path / "chat-mcp.json",
-                            busy_sid=lambda *a: None, close=lambda w: "закрыто",
-                            turn_running=lambda w: False, unsent_draft=lambda w: "", mark_by=lambda *a: None)
+                            busy_sid=lambda *a: None, leave=lambda w, *a: "закрыто",
+                            mark_by=lambda *a: None)
     w = {"id": "@1", "name": "shop", "path": path, "sid": sid, "profile": "openrouter", "mark": "openrouter",
          "harness": "claude"}
+    carrying(panel, tmp_path, moved := [])
     SessionsPart.restart(panel, w, "claude")
-    assert f"--resume {sid}" in opened[0] and "--model sonnet" in opened[0]
-    assert state["claude_pinned"] == [sid]
+    new = started(opened[0], tmp_path)
+    assert moved == [(path, sid, new, [])] and state["claude_pinned"] == [new]
 
 
 def test_bot_menu_gets_the_registry(tmp_path, monkeypatch):
@@ -181,11 +216,13 @@ def test_revive_uses_project_profile_over_old_mark_and_chain(tmp_path, monkeypat
         project_data=lambda: {"projects": {"p1": {"id": "p1", "profile": "claude"}}},
     )
     panel._project_profile = lambda p: SessionsPart._project_profile(panel, p)
+    carrying(panel, tmp_path, moved := [])
     SessionsPart.revive(panel, "@11", uid=1)
     assert len(respawned) == 1
     wid, cmd, kw = respawned[0]
     assert wid == "@11" and kw["mark"] == "claude"
-    assert f"--resume {sid}" in cmd and "--model sonnet" in cmd
+    new = started(cmd, tmp_path)
+    assert kw["sid"] == new and moved == [(path, sid, new, [])]
 
 
 def test_restart_route_accepts_stopped_window(tmp_path, monkeypatch):
@@ -206,21 +243,23 @@ def test_restart_route_accepts_stopped_window(tmp_path, monkeypatch):
         kill=lambda wid: killed.append(wid),
         new_window=lambda name, p, cmd, **kw: opened.append((cmd, kw)) or "@19",
     )
-    pult = SimpleNamespace(state=lambda: state, set_state=lambda **kw: state.update(kw),
+    pult = SimpleNamespace(state=lambda: state, edit_state=lambda change: state.update(change(state)),
                            home_of=lambda _w: None, routes=None)
     panel = SimpleNamespace(
         tmux=tmux, pult=pult, cfg=SimpleNamespace(claude="claude", data=tmp_path),
         focus=SimpleNamespace(move=lambda a, b: None), CHAT_MCP=tmp_path / "chat-mcp.json",
         busy_sid=lambda *a: None, mark_by=lambda *a: None, check=lambda *a: None,
-        forget_window=lambda wid: None, turn_running=lambda w: False, unsent_draft=lambda w: "",
+        forget_window=lambda wid: None,
     )
     panel.window = lambda wid: None
     panel.session_window = lambda wid: w if wid == "@11" else (_ for _ in ()).throw(LookupError("окна уже нет"))
     panel.close = lambda win: SessionsPart.close_ex(panel, win)["result"]
+    panel.leave = lambda win, *a: SessionsPart.leave(panel, win, *a)
     panel.restart = lambda *a, **kw: SessionsPart.restart(panel, *a, **kw)
+    carrying(panel, tmp_path)
     handler = SimpleNamespace(panel=panel, who=lambda: ("browser", "owner", 1), terms_uid=lambda: 1)
     res = ses_routes.restart(handler, {"w": "@11", "profile": "claude", "keep": True})
     assert res["id"] == "@19" and killed == ["@11"]
-    assert f"--resume {sid}" in opened[0][0] and "--model sonnet" in opened[0][0]
-    assert opened[0][1]["mark"] == "claude" and state["claude_pinned"] == [sid]
+    new = started(opened[0][0], tmp_path)
+    assert opened[0][1]["mark"] == "claude" and opened[0][1]["sid"] == new and state["claude_pinned"] == [new]
 

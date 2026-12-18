@@ -52,6 +52,10 @@ def tasks_update(self, b: dict):
     """POST /api/tasks/update — статус, «что дальше» и поля задачи"""
     panel = self.panel
     tid = str(b.get("id") or "")
+    if what := str(b.get("act") or ""):     # исполнитель взял, отметил, закончил, оставил (taskruns.py); и через API v1
+        return panel.tasks.act(tid, what, {"who": str(b.get("who") or "человек"), "chat": ""},
+                               text=str(b.get("text") or ""), proof=str(b.get("proof") or ""),
+                               files=b.get("files") or (), force=b.get("force") is True)
     x = panel.tasks.update(tid, {k: v for k, v in b.items() if k != "id"})
     if "answer" in b:                       # ответ на решение — в журнал подтверждений (Н9): кто, где, итог
         self.audit("decision", tid, kind=str(x.get("kind") or ""), status=str(x.get("status") or ""),

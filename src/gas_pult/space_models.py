@@ -1,0 +1,73 @@
+"""Модель чата в пространстве — для амбассадора (владелец 18.12: «уровень пользователя, расширенный по отношению к
+тестировщику… доступно изменение модели в пространстве, к которому у него есть доступ»).
+
+Из чего выбирать — только то, что владелец уже дал пространству:
+
+- Claude — если владелец сам вошёл в Claude в пространстве (``claude_login``, ``pult-tenant login``) и Claude разрешён
+  для его юрисдикции; модели — как у владельца (``Config.models``: opus, sonnet, haiku);
+- поставщик с ключом API — если его файл настроек ``config/profiles/<id>.json`` (пишет ``pult-tenant key``) читает
+  сам пользователь пространства. Пульт эту папку не читает (0700), поэтому проверяет её командой от имени
+  пространства (``space_sessions.sh``). Модели: у OpenRouter — одобренные (``models.OPENROUTER_APPROVED``), у других —
+  основная и быстрая из профиля.
+
+Ключи, подписка владельца и его поставщики сюда не попадают: выбор — внутри пространства.
+"""
+
+from __future__ import annotations
+
+import shlex
+
+from gas_pult import models, space_sessions, tenants
+
+AUTO = {"alias": "", "name": "Авто", "sub": "модель по умолчанию"}
+SUB = {"opus": "самая сильная", "sonnet": "баланс скорости и качества", "haiku": "самая быстрая"}
+
+
+def keys(slug: str) -> set[str]:
+    """Профили с ключом API, файл настроек которых читает пользователь пространства."""
+    t = tenants.load(slug) or {}
+    ids = tenants.api_profiles(t.get("jurisdiction", ""))
+    if not ids:
+        return set()
+    d = tenants.paths(slug)["config_profiles"]
+    script = "; ".join(f"test -r {shlex.quote(str(d / f'{i}.json'))} && echo {i}" for i in ids) + "; true"
+    return {x.strip() for x in space_sessions.sh(slug, script).splitlines()} & set(ids)
+
+
+def _api_models(pid: str) -> list[dict]:
+    if pid == "openrouter":
+        return [AUTO, *({"alias": m, "name": m, "sub": ""} for m in models.OPENROUTER_APPROVED)]
+    p = models.BY_ID[pid]
+    out = [AUTO]
+    for alias, name, sub in (("opus", p.get("main", ""), "основная"), ("haiku", p.get("fast", ""), "быстрая")):
+        if name and all(x["name"] != name.removesuffix("[1m]") for x in out):
+            out.append({"alias": alias, "name": name.removesuffix("[1m]"), "sub": sub})
+    return out
+
+
+def choices(slug: str, claude_models, keys_of=keys) -> list[dict]:
+    """Поставщики пространства и их модели: [{id, title, models: [{alias, name, sub}]}]. Пусто — выбрать нечего."""
+    t = tenants.load(slug)
+    if not t:
+        raise LookupError("пространства уже нет")
+    j = t.get("jurisdiction", "")
+    out = []
+    if t.get("claude_login") and (not j or models.allowed("claude", j)):
+        out.append({"id": "claude", "title": "Claude",
+                    # без «Авто»: продолженный разговор Claude Code остаётся на своей модели, и ``--model default`` его
+                    # не переводит (проверено 18.12 в живом пространстве: /status — прежний Sonnet, «Default» — Opus)
+                    "models": [{"alias": m, "name": m.capitalize(), "sub": SUB.get(m, "")} for m in claude_models]})
+    have = keys_of(slug)
+    for pid in tenants.api_profiles(j):
+        if pid in have:
+            out.append({"id": pid, "title": models.BY_ID[pid]["title"], "models": _api_models(pid)})
+    return out
+
+
+def check(found: list[dict], profile: str, model: str) -> None:
+    """Выбор — только из ``choices``: поставщик пространства и его модель (или «Авто»)."""
+    p = next((x for x in found if x["id"] == profile), None)
+    if not p:
+        raise ValueError("этого поставщика в пространстве нет — выберите из списка")
+    if all(m["alias"] != model for m in p["models"]):
+        raise ValueError("этой модели у поставщика нет — выберите из списка")

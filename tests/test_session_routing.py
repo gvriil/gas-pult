@@ -259,6 +259,7 @@ def panel(monkeypatch, tmp_path):
     state = {"active": "@2"}
     monkeypatch.setattr(p.pult, "state", lambda: dict(state))
     monkeypatch.setattr(p.pult, "set_state", lambda **kw: state.update(kw))
+    monkeypatch.setattr(p.pult, "edit_state", lambda change: state.update(change(state)))
     monkeypatch.setattr(p, "need_claude", lambda: None)
     opened = []
     monkeypatch.setattr(p.tmux, "new_window", lambda name, path, cmd, **kw: opened.append(cmd) or "@11")
@@ -306,7 +307,7 @@ def test_restart_keep_refuses_conversation_live_in_other_window(panel, monkeypat
             {"id": "@33", "name": "штаб · 09:39", "cmd": "claude", "mark": "claude", "path": "/p", "sid": A}]
     wins_panel(panel, monkeypatch, wins)
     closed = []
-    monkeypatch.setattr(panel, "close", lambda w: closed.append(w["id"]) or "закрыто")
+    monkeypatch.setattr(panel, "leave", lambda w, force=False: closed.append(w["id"]))
     with pytest.raises(ValueError, match="уже открыт"):
         panel.restart(dict(wins[0]), "claude")
     assert closed == [] and panel.t["opened"] == []                   # окно не закрыто, второй процесс не запущен

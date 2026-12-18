@@ -31,12 +31,13 @@ def projects_list(self, q: dict):
                 "tasks": None, "new_root": "projects", "cost": panel.cost_summary(self.pool()), "fallback": [],
                 "space": sp}
     pool = self.pool()
+    moving = [w["id"] for w in panel.pult.moving()]
     with panel.tmux.all_spaces() if self.who()[1] in ("owner", "admin") else contextlib.nullcontext():
         ss = panel.sessions(pool, self.pinner())
     # всё, что отдаёт /api/sessions, — чтобы главной «Проекты» хватало одного запроса раз в 3 с
     return {"projects": panel.projects_list(ss, q.get("q", ""), q.get("archived") == "1", self.pinner()),
             "order": projects.order_of(panel.project_data(), self.pinner()),   # свой порядок (20.11)
-            "sessions": ss, "now": time.time(), "host": panel.cfg.host, "build": build,
+            "sessions": ss, "moving": moving, "now": time.time(), "host": panel.cfg.host, "build": build,
             "limits": ctxsnap.limits() if self.who()[1] == "owner" else None,
             "tasks": panel.tasks.open_count() if self.who()[1] == "owner" else None,   # #203
             "new_root": projects.tilde(str(panel.pult.module_root()), panel.pult.home),   # «Новый проект»
@@ -88,10 +89,15 @@ def project_session(self, b: dict):
     panel = self.panel
     if (sp := self.sp(b.get("id", "")))[0]:
         return panel.space_project_session(str(b.get("id", "")), sp[1], str(b.get("effort") or ""))
-    allow = focus.Focus.allowed_agents(self.focused) if self.focused is not None else set()
-    return panel.project_session(str(b.get("id", "")), str(b.get("profile", "")), self.person(),
+    rec, profile = self.focused, str(b.get("profile", ""))
+    allow = focus.Focus.allowed_agents(rec) if rec is not None else set()
+    guest: bool | dict = rec is not None                           # по ссылке
+    if guest and rec.get("only") is not None:                      # тестовый профиль: модель не выбрана — что доступно
+        guest = {**rec, "picked": not profile and "auto" in rec["only"]}
+        profile = profile or panel.lab_pick(rec)
+    return panel.project_session(str(b.get("id", "")), profile, self.person(),
                                  self.terms_uid(), model=str(b.get("model") or ""),
-                                 **({"guest": True} if self.focused is not None else {}),   # по ссылке
+                                 **({"guest": guest} if guest else {}),
                                  **({"allowed_agents": allow} if allow else {}),
                                  mcp_off=b.get("mcp_off") if isinstance(b.get("mcp_off"), list) else None,
                                  effort=str(b.get("effort") or ""))
@@ -103,8 +109,9 @@ def project_resume(self, b: dict):
     panel = self.panel
     if (sp := self.sp(b.get("id", "")))[0]:         # проект пространства (GAS-38): окно — в его tmux
         return panel.space_project_resume(str(b.get("id", "")), sp[1], str(b.get("sid", "")))
-    return panel.project_resume(str(b.get("id", "")), str(b.get("sid", "")), self.person(),
-                                self.terms_uid())
+    rec = self.focused                              # по ссылке: запись — только у тестового профиля владельца
+    guest = {} if rec is None else {"guest": rec if rec.get("only") is not None else True}
+    return panel.project_resume(str(b.get("id", "")), str(b.get("sid", "")), self.person(), self.terms_uid(), **guest)
 
 
 def project_update(self, b: dict):

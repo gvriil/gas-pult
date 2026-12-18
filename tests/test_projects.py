@@ -161,6 +161,9 @@ class Wins:
     def windows(self):
         return list(self.wins)
 
+    def forget(self):
+        pass
+
     def window(self, wid):
         return next((w for w in self.wins if w["id"] == wid), None)
 

@@ -45,20 +45,24 @@ from gas_pult import (
     chatlog,
     chatmcp,
     codex_approve,
+    continuation,
     country,  # noqa: F401 — bot.country: в botparts/windows.py и botparts/screens.py, имя живо
     ctxsnap,  # noqa: F401 — bot.ctxsnap: монитор в botparts/monitor.py, имя живо
     deliveries,
     digest,
-    drive_inbox,
+    drive_inbox,  # noqa: F401 — bot.drive_inbox: файлы — botparts/windows.py (settle_file), имя живо
     emailcode,
+    executors,
     fallback,
     features,  # noqa: F401 — bot.features: монитор в botparts/monitor.py, имя живо
     focus,
     funnel,
+    groupchat,
     harness,
     humanize,  # noqa: F401 — bot.humanize: в botparts/windows.py, имя живо
     injection_guard,  # noqa: F401 — bot.injection_guard: Telegram в botparts/telegram.py, имя живо
     invites,  # noqa: F401 — bot.invites: в botparts/screens.py, имя живо
+    lab,
     limitretry,
     meetings,
     models,
@@ -87,7 +91,7 @@ from gas_pult import (
     testers,  # noqa: F401 — bot.testers: в botparts/screens.py, имя живо
     tglinks,  # noqa: F401 — bot.tglinks: Telegram в botparts/telegram.py, имя живо
     tgroutes,
-    transcripts,  # noqa: F401 — bot.transcripts: в botparts/windows.py и botparts/screens.py, имя живо
+    transcripts,
     uploads,
     usage,
     voice,
@@ -95,6 +99,7 @@ from gas_pult import (
 )
 from gas_pult import tmux as tmux_mod  # noqa: F401 — bot.tmux_mod: монитор в botparts/monitor.py, имя живо
 from gas_pult.botparts.base import HINT, QUESTION, AwaitsChoice, Denied, NotReady  # noqa: F401 — окна и экраны в botparts/; bot.<имя> живы
+from gas_pult.botparts.group import GroupPart
 from gas_pult.botparts.meetings import MeetingsPart
 from gas_pult.botparts.monitor import NOISE, MonitorPart, dialog_hash  # noqa: F401 — bot.NOISE, bot.dialog_hash живы
 from gas_pult.botparts.screens import (  # noqa: F401 — bot.<имя>: экраны в botparts/screens.py, имена живы
@@ -144,7 +149,7 @@ PROMPTS = {"handoff": "Прочитай HANDOFF.md (или README) этого п
                       "следующий шаг."}
 
 
-class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, VoicePart):
+class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, VoicePart, GroupPart):
     BURST = 3                  # больше ответов окна за один обход монитора — шлём последний и счётчик
     actor = threading.local()  # кто сейчас действует (Telegram ID; у каждого потока свой) — для проверки страны
 
@@ -154,18 +159,70 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         return focus.Focus(self.cfg.data / "focus.json")
 
     def _on_sid_change(self, w: dict, old: str, new: str):
-        """Запасной поставщик создал чистую копию журнала: фиксируем цепочку в projects.json (единый chat_id,
-        перенос названия и закреплений, старый скрыт), переносим chat-mcp.json и заменяем sid в фокус-ссылках."""
+        """Запасной поставщик создал чистую копию журнала — это тот же чат (``chat_moved``)."""
+        self.chat_moved(w.get("path") or "", old, new, str(w.get("focus") or "").split())
+
+    def chat_moved(self, path: str, old: str, new: str, rids=()):
+        """Чат продолжился в другой сессии поставщика: фиксируем цепочку в projects.json (единый chat_id, перенос
+        названия и закреплений, старый скрыт), переносим chat-mcp.json и заменяем sid в фокус-ссылках."""
         if not new or old == new:
             return
         st = projects.Store(self.cfg.data / projects.FILE, self.home)
-        pid = st.of_path(st.read(), w.get("path") or "") or ""
+        pid = st.of_path(st.read(), path) or ""
         if old:
             st.supersede(old, new, pid)
             mcp_file = self.cfg.data / "chat-mcp.json"
             if (off := chatmcp.get(mcp_file, old)) and not chatmcp.get(mcp_file, new):
                 chatmcp.put(mcp_file, new, off)
-        self.focus.adopt_copy(old, new, str(w.get("focus") or "").split())
+        self.focus.adopt_copy(old, new, rids)
+
+    @cached_property
+    def carry(self) -> continuation.Continuation:
+        """Одно решение «та же сессия поставщика или новая с контекстом чата» — как в панели."""
+        return continuation.Continuation(self.cfg.data)
+
+    @property
+    def lab(self) -> lab.Lab:
+        return lab.of(self.cfg)
+
+    def may_move(self, w: dict, to: str) -> bool:
+        """Пускает ли чат тестового профиля на запасную модель (``lab.may_move``); обычный чат — всегда."""
+        own = projects.lead_of(projects.Store(self.cfg.data / projects.FILE, self.home).read(), w.get("sid") or "")
+        return self.lab.may_move(self.focus, w, to, bool(own.get("own")))
+
+    def lab_next(self, w: dict, failed: str, tried=()) -> str:
+        """``failed`` не отвечает (лимит, вход) — чат продолжает другая подписка: у тестового профиля с «Авто» — из
+        открытых ему; у самого владельца — та, что не учится на запросах (режим включён, список запасных не пуст).
+        Ответ — её имя; пусто — некому, модель профиля выбрал человек или чат чужой. Замок чата — у вызывающего."""
+        own = self.lab.of_window(self.focus, w) is None
+        if own and not (self.lab.on() and self.state().get("fallback_chain") != []
+                        and self.lab.own(w, self.cfg.owners, self.focus)):
+            return ""
+        reg = session_ops.registry_for_bot(self)
+        ready = {x["id"]: x for x in (*reg["executors"], *reg["providers"])
+                 if x["status"] == "available" and not (own and executors.learns(x))}
+        ready["claude"] = next((p for p in reg["providers"] if p["id"] == "claude"
+                                and p["status"] == "available"), None)
+        for to in executors.SUBSCRIPTIONS:
+            if to != failed and to not in tried and ready.get(to) and self.may_move(w, to):
+                try:
+                    session_ops.take_over(self, w, to)
+                    return harness.HARNESSES[to].title
+                except (ValueError, RuntimeError, OSError) as e:
+                    print(f"авто {w['id']} → {to}: {e}", flush=True)
+        return ""
+
+    def go_on(self, w: dict, home, profile: str, model: str = "", fresh: bool = False) -> continuation.GoOn:
+        self.lab.seal(self.lab.of_window(self.focus, w), str(w.get("sid") or ""))
+
+        def gateway(path, sid, home, profile, rids):
+            new = transcripts.gateway_copy(path, sid, home) if profile not in ("", "claude") else ""
+            if new and new != sid:
+                self.chat_moved(path, sid, new, rids)
+            return new or sid
+        return continuation.GoOn(self.carry, w, home, profile, model, self.state(), gateway=gateway,
+                                 chats=projects.Store(self.cfg.data / projects.FILE, self.home).read,
+                                 moved=self.chat_moved, fresh=fresh)
 
     def __init__(self, cfg: Config):
         self.cfg = cfg
@@ -202,7 +259,8 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         self.fallback = fallback.Switcher(self.tmux, self.state, cfg.claude, cfg.region,
                                           say=lambda line: self.broadcast("🔁 " + line), log=self.fallback_logged,
                                           countries=self.window_countries, on_rate=self.limit_wait,
-                                          on_sid_change=self._on_sid_change)
+                                          on_sid_change=self._on_sid_change, go_on=self.go_on,
+                                          switching=self.switching, may=self.may_move, cross=self.lab_next)
         # вход в Claude Code из пульта (setup.py); config_dir/env — когда у каждого человека будет своя папка Claude
         self.login = setup.Login(cfg.session, cfg.claude, home=self.home)
         self.meter = usage.Meter()                         # расход сессий по журналам (usage.py)
@@ -265,6 +323,8 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
             return self.link_done(chat, q["from"], verdict, nonce)
         if kind == "dm":                                   # демо предложения — изолированно, кому угодно
             return self.on_demo(q, arg)
+        if kind == "gr":                                   # «Включить» ответы в группе — только владелец
+            return self.group_button(chat, arg) if q["from"]["id"] in self.cfg.owners else None
         if q["from"]["id"] not in self.cfg.owners and kind not in ("tm", "cc"):
             return                                         # участникам кнопки бота — только условия и страна
         if kind == "pp":                                   # владелец решает, пускать ли человека
@@ -364,15 +424,21 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
                     self, w,
                     executor=choice["executor"], provider=choice["provider"],
                     model=choice["model"], effort=choice["effort"],
-                    keep=choice["keep"], uid=uid,
+                    keep=choice["keep"], uid=uid, force=choice["force"],
                 )
+            except session_ops.NeedForce as e:
+                return self.edit_or_send(chat, mid, f"{e}\nИстория чата останется.", reply_markup=kb([
+                    [("⛔ Остановить их и переключить", f"mx:{tok}:go:{val}f")], [("‹ Назад", f"mx:{tok}:back")]]))
             except (ValueError, RuntimeError, OSError) as e:
                 return self.edit_or_send(chat, mid, f"Не вышло переключить: {e}")
-            note = "с переносом контекста" if res.get("handoff") or choice["keep"] else "с чистого листа"
+            keep = not res.get("warn") and (res.get("handoff") or choice["keep"])
+            note = "с переносом контекста" if keep else "с чистого листа"
             mtxt = f", модель {res['model']}" if res.get("model") else ""
             etxt = f", усилие {session_ops.EFFORT_RU.get(res['effort'], res['effort'])}" if res.get("effort") else ""
             return self.edit_or_send(
-                chat, mid, f"✅ Переключено ({note}): {res['executor']} ({res['provider']}{mtxt}{etxt}).")
+                chat, mid, f"✅ Переключено ({note}): {res['executor']} ({res['provider']}{mtxt}{etxt})."
+                + (f"\n⚠️ {res['warn']}" if res.get("warn") else "")
+                + (f"\n\nЧерновик из поля ввода (не отправлен):\n{res['draft']}" if res.get("draft") else ""))
         if kind == "cmd":
             if not (w := self.need_active(chat)):
                 return
@@ -410,6 +476,12 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
                 return
             if not (w := self.tmux.window(wid)):
                 return send("Этого окна уже нет.")
+            if signature and harness.of(w).name == "antigravity":   # карточка просьбы: нажать, пока на экране она же
+                self.product_pick(q["from"]["id"], wid, n=key)
+                try:
+                    return self.agy_answer(wid, key, signature)
+                except ValueError as e:
+                    return send(str(e))
             if signature or key in ("y", "p"):
                 with self.hold(wid):
                     scr = "\n".join(self.tmux.screen(wid)) if harness.of(w).name == "codex" else ""
@@ -438,7 +510,7 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
             if not self.tmux.window(wid):
                 return send("Этого окна уже нет.")
             try:
-                self.set_state(notify_levels=notifylevel.updated(self.state(), wid, lv))
+                self.edit_state(lambda st: {"notify_levels": notifylevel.updated(st, wid, lv)})
             except ValueError as e:
                 return send(str(e))
             return send(f"🔔 Уведомления этой сессии: {notifylevel.TITLES.get(lv, 'как в настройках')}.")
@@ -539,6 +611,8 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
             return self.send_invite(chat, t.removeprefix("/invite").strip())
         if t == "/modules":
             return self.show_modules(chat)
+        if t == "/group":                                  # бот в группах: на какой подписке отвечать владельцу
+            return self.show_groups(chat)
         if t == "/tasks":
             return self.show_tasks(chat)
         if t in ("/start", "/menu", "/help"):
@@ -588,8 +662,9 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
             if w.get("space"):      # пространство клиента — своя папка входящих (T072 п.7); нет её — прежний inbox
                 path = spaceinbox.place(path, slug=w["space"], chat=w.get("id")) or path
             else:
-                path = drive_inbox.place(path, folder=self.cfg.drive_folder(w.get("path", "")))
+                path = self.settle_file(path, w)
             t = uploads.mark_bare(f"{t or uploads.DEFAULT}\n\nФайл из Telegram: {path}")   # без подписи — пометка
+            t = self.with_files(w, t)                                                        # и текст документа
         if not t:
             return send("Пришли текст, голосовое или файл.")
         self.to_claude_live(chat, w, t)
@@ -630,6 +705,12 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         return text, str(path)
 
     def handle(self, u: dict):
+        if groupchat.is_group(u):                          # общая группа: ни окон, ни меню, ни команд — даже владельцу
+            try:
+                self.on_group(u)
+            except Exception as e:
+                print("group:", self.api.redact(e), flush=True)
+            return
         chat = (u.get("message") or u.get("callback_query", {}).get("message") or {}).get("chat", {}).get("id")
         try:
             src = u.get("message") or u.get("callback_query") or {}
@@ -652,6 +733,8 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
     def admitted(self, u: dict) -> bool:
         """Что бот вообще обрабатывает: владельцы — всё; незнакомые — вход в панель и демо предложения (``public``);
         люди с ролью — ещё и страну."""
+        if groupchat.is_group(u):                          # дальше handle → on_group: отвечает только во включённых
+            return True
         src = u.get("message") or u.get("callback_query") or {}
         uid = src.get("from", {}).get("id")
         return uid in self.cfg.owners or public(u) or bool(self.people.role(uid) and self.country_update(u)) or \
@@ -686,6 +769,7 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         threading.Thread(target=self.digest_loop, daemon=True).start()
         threading.Thread(target=self.selftest_loop, daemon=True).start()
         threading.Thread(target=self.modules_loop, daemon=True).start()
+        threading.Thread(target=self.talks_loop, daemon=True).start()
         offset = None
         while True:
             try:

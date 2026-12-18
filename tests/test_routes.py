@@ -1243,7 +1243,7 @@ class _Harness:
 
     def history(self, path, n, before, home="", sid=""):
         return ([{"role": "user", "text": "привет"},
-                 {"role": "assistant", "text": "API Error: 529 Overloaded"},
+                 {"role": "assistant", "text": "API Error: 529 Overloaded", "error": 1},   # пометка из журнала (17.12)
                  {"role": "assistant", "text": f"готово {sid} {before}"}], before is None)
 
 
@@ -1296,7 +1296,7 @@ def ses(ppl, monkeypatch):
              "session_window": session_window, "new": ok({"w": "@2"}), "new_in_space": ok({"w": "@7"}),
              "new_folder": ok({"w": "@2"}), "route": ok({"profile": "claude"}),
              "pin": ok({"ok": True}), "clear_stopped": {"closed": 1}, "check": ok(None),
-             "upload": lambda name, data, size=None, w="": f"/tmp/in/{name}{'@' + w if w else ''}",
+             "upload": lambda name, data, size=None, w="", who="": f"/tmp/in/{name}{'@' + w if w else ''}",
              "starters_for": {"starters": [{"id": "s1"}]}, "meta": {"name": "пульт"},
              "focus_meta": {"name": "фокус"}, "focus_sessions": [{"id": "@5"}],
              "country_info": {"chosen": "NL", "need": False, "mismatch": False, "phone": "", "ip_cc": "",
@@ -1310,6 +1310,7 @@ def ses(ppl, monkeypatch):
     for obj, names in subs.items():
         for name, out in names.items():
             monkeypatch.setattr(getattr(p, obj), name, rec(f"{obj}.{name}", out))
+    monkeypatch.setattr(p.pult, "edit_state", lambda change: p.pult.set_state(**change(p.pult.state())))
     monkeypatch.setattr(harness, "of", _Harness)
     monkeypatch.setattr(transcripts, "current", rec("transcripts.current", "/tmp/t.jsonl"))
     monkeypatch.setattr(steps, "turns", rec("steps.turns", [{"n": 1}]))

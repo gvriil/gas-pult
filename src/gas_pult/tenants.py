@@ -56,6 +56,7 @@ LAYOUT = {
     "config": (0o710, GROUP_RO),
     "config/claude": (0o710, GROUP_RO),                 # CLAUDE_CONFIG_DIR: вход и настройки — не для пульта
     "config/claude/projects": (0o2750, GROUP_RO),       # журналы сессий: расход и ответы читает пульт
+    "config/agy": (0o2750, GROUP_RO),                   # данные Antigravity (~/.gemini — ссылка сюда): читает пульт
     "config/profiles": (0o700, "own"),                  # файлы настроек профилей с ключом (0600)
     "run": (0o700, "own"),
     "run/tmux": (0o700, "own"),
@@ -84,6 +85,28 @@ def check_slug(slug) -> str:
 def user_of(slug: str) -> str:
     """Пользователь Linux пространства; он же имя slice и службы (дефис в имени юнита systemd — уровень вложенности)."""
     return PREFIX + check_slug(slug).replace("-", "_")
+
+
+def panel_user() -> str:
+    """Пользователь Linux, от которого работает сам пульт: окна людей без пространства — окна его сервера tmux."""
+    try:
+        import pwd
+        return pwd.getpwuid(os.geteuid()).pw_name
+    except (ImportError, AttributeError, KeyError):              # Windows или uid без записи в /etc/passwd
+        import getpass
+        return getpass.getuser()
+
+
+def linux_user(tenant: str | None, panel: str) -> dict:
+    """От какого пользователя Ubuntu пульт запускает окна tmux человека (карточка в «Людях»). С пространством —
+    пользователь пространства (``user_of``: окна — ``sudo -n -u <он> tmux``), без пространства — пользователь пульта
+    ``panel``: человек работает в окнах владельца. ``via`` — откуда взялось: ``space`` или ``panel``."""
+    if not tenant:
+        return {"name": panel, "via": "panel"}
+    try:
+        return {"name": user_of(tenant), "via": "space", "space": tenant}
+    except ValueError:                                           # имя пространства испорчено вручную
+        return {"name": "", "via": "space", "space": tenant}
 
 
 def paths(slug: str, base_root: Path | None = None) -> dict[str, Path]:
@@ -277,15 +300,16 @@ def path_env(slug: str, base_root: Path | None = None) -> str:
     return f"{paths(slug, base_root)['home']}/.local/bin:/usr/local/bin:/usr/bin:/bin"
 
 
-def command(t: dict, base: str = "claude", base_root: Path | None = None) -> str:
+def command(t: dict, base: str = "claude", base_root: Path | None = None, profile: str = "") -> str:
     """Команда запуска Claude Code в пространстве: своя папка Claude и файл настроек профиля с ключом (его пишет
     ``pult-tenant key`` в ``config/profiles/<id>.json``, 0600). «claude» — только после ручного входа владельца.
+    ``profile`` — поставщик этого чата (амбассадор выбрал, ``space_models``); пусто — профиль пространства.
 
     Сначала — ``export PATH=<home>/.local/bin:…``: окно получает окружение клиента tmux, а это ``sudo`` с его
     ``secure_path`` без папки пространства — без этого «claude: command not found». ``export`` — чтобы тот же PATH
     был у программ, которые запускает Claude, и у оболочки, что остаётся в окне после его выхода."""
     p = paths(t["slug"], base_root)
-    profile = check_profile(t.get("profile") or default_profile(t.get("jurisdiction", "")),
+    profile = check_profile(profile or t.get("profile") or default_profile(t.get("jurisdiction", "")),
                             t.get("jurisdiction", ""), bool(t.get("claude_login")))
     if profile != "claude":
         base = f"{base} --settings {shlex.quote(str(p['config_profiles'] / f'{profile}.json'))}"
@@ -293,9 +317,10 @@ def command(t: dict, base: str = "claude", base_root: Path | None = None) -> str
 
 
 def new_window(slug: str, name: str, path: str = "", session: str = "main", base_root: Path | None = None,
-               args: str = "") -> str:
+               args: str = "", profile: str = "", sid: str = "") -> str:
     """Открыть окно с Claude Code в пространстве. Выключено или sudo не пускает — ошибка, окно не открывается.
-    ``args`` — к команде claude (``--continue`` — продолжить разговор папки)."""
+    ``args`` — к команде claude (``--continue`` — продолжить разговор папки). ``profile`` — поставщик этого окна
+    (пусто — профиль пространства), ``sid`` — метка разговора окна (``--resume``)."""
     if not enabled(base_root):
         raise RuntimeError("пространства выключены: не сделана настройка (bin/pult-tenant-setup)")
     t = load(slug, base_root)
@@ -304,5 +329,6 @@ def new_window(slug: str, name: str, path: str = "", session: str = "main", base
     if not ready(slug, base_root):
         raise RuntimeError(f"sudo не пускает пульт в пространство {slug} — см. docs/TENANTS.md, «Проверка»")
     tm = tmux_of(slug, session, base_root)
-    cmd = command(t, base_root=base_root) + (f" {args}" if args else "")
-    return tm.new_window(name, path or str(paths(slug, base_root)["home"]), cmd, mark=t.get("profile") or "claude")
+    cmd = command(t, base_root=base_root, **({"profile": profile} if profile else {})) + (f" {args}" if args else "")
+    return tm.new_window(name, path or str(paths(slug, base_root)["home"]), cmd,
+                         mark=profile or t.get("profile") or "claude", **({"sid": sid} if sid else {}))

@@ -41,6 +41,7 @@ def parse(d: dict, at: float) -> dict:
         if (p := _num(x.get("used_percentage"))) is not None:
             limits[k] = {"used": round(p), "resets_at": _num(x.get("resets_at"))}
     return {"model": str(model.get("display_name") or model.get("id") or "")[:40],
+            "model_id": str(model.get("id") or "")[:80],               # имя у поставщика: «Sonnet 5.5» бывает и чужим
             "effort": str(effort or d.get("effort_fallback") or "")[:12],
             "effort_guess": not effort and bool(d.get("effort_fallback")),   # уровень из настроек, а не от Claude
             "used": None if used is None else max(0, min(100, round(used))),

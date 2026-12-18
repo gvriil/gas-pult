@@ -234,6 +234,18 @@ async function taskGo(t) {                            // «провалитьс�
   taskSheet(t);
 }
 
+// Кто делает, что уже сделано и чем подтверждено (taskruns.py) — только то, что заполнено. Главное — над кнопками,
+// файлы и прежние попытки — под ними.
+const infoRow = (icon, label, sub) => ({ info: true, icon, label, sub });
+function runRows(t) {
+  const run = (t.tries || []).at(-1);
+  return [run && !run.end && infoRow("term", "Делает: " + run.who, "взял " + when(run.at) + " · последняя отметка " + when(run.seen)),
+    t.point && infoRow("edit", "Уже сделано: " + t.point.text, t.point.who + " · " + when(t.point.at)),
+    t.proof ? infoRow("check", "Подтверждено: " + t.proof) : t.accept && infoRow("check", "Готово, когда: " + t.accept)].filter(Boolean);
+}
+const runMore = (t) => [t.files?.length && infoRow("file", "Файлы и ссылки", t.files.join(" · ")),
+  t.tries?.length > 1 && infoRow("refresh", "Попытки: " + t.tries.length, t.tries.map((r) => r.who + (r.note ? " — " + r.note : "")).join("; "))].filter(Boolean);
+
 function taskSheet(t) {
   if (t.kind === "decision") {                          // карточка решения и словарь терминов (решение 0012) — своя часть
     return part("decision").then((m) => m.open(t, { set: taskSet, back, chatName,
@@ -260,7 +272,9 @@ function taskSheet(t) {
   if (t.chat_now) a.push({ label: "Открыть чат «" + chatName(t) + "»", icon: "chat", sub: "откуда пришла задача", run: () => t.chat_now !== current && openSession(t.chat_now) });
   if (!t.chat_now) a.push({ label: "Продолжить в чате", icon: "chat", sub: "новый чат — задача уже в поле ввода", run: () => {   // чата нет — новый
     document.querySelectorAll(".sheet-bg").forEach((x) => x.remove());
-    chatWith(["Задача: " + t.title, t.next && "Дальше: " + t.next, t.due && "Срок: " + t.due, t.link && "Источник: " + t.link, t.shot && "Снимок экрана: " + t.shot].filter(Boolean).join("\n") + "\n");
+    chatWith(["Задача: " + t.title, t.next && "Дальше: " + t.next, t.due && "Срок: " + t.due, t.link && "Источник: " + t.link, t.shot && "Снимок экрана: " + t.shot,
+      t.accept && "Готово, когда: " + t.accept, t.point && "Уже сделано: " + t.point.text, ...(t.files || []).map((f) => "Файл: " + f),
+      (t.accept || t.tries) && `Возьми её: gas-pult task take ${t.id}`].filter(Boolean).join("\n") + "\n");
   } });
   a.push(t.status === "done" ? { label: "Вернуть в работу", icon: "refresh", run: () => taskSet(t, { status: "todo" }, "Задача снова в работе") }
     : { label: "Отметить выполненным", icon: "check", run: () => taskSet(t, { status: "done" }, "Выполнено") });
@@ -270,7 +284,7 @@ function taskSheet(t) {
   a.push({ label: "Удалить задачу", icon: "trash", danger: true, run: () => confirmDanger("Удалить задачу «" + t.title + "»?", () => taskSet(t, null, "Задача удалена")) });
   helpSheet("sheet.tasks");
   sheet(t.title, [{ label: "К списку задач", icon: "back", sub: "на то же место", run: back }, { info: true, icon: KIND_IC[t.kind] || "tasks", label: "Дальше: " + (t.next || "—"),
-    sub: [Q_SHORT[t.q || 0], ST_T[t.status], KIND_T[t.kind], t.due ? "срок " + t.due : "", t.by ? "поставил: " + t.by : "", t.result ? "последний запуск: код " + t.result.code : ""].filter(Boolean).join(" · ") }, ...a]);
+    sub: [Q_SHORT[t.q || 0], ST_T[t.status], KIND_T[t.kind], t.due ? "срок " + t.due : "", t.by ? "поставил: " + t.by : "", t.result ? "последний запуск: код " + t.result.code : ""].filter(Boolean).join(" · ") }, ...runRows(t), ...a.slice(0, -1), ...runMore(t), a.at(-1)]);
 }
 
 function taskQ(t) {                                     // квадрант руками: 1–4

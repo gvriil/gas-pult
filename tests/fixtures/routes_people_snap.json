@@ -117,7 +117,7 @@
   "115 POST /api/people/access (admin)": [400, "application/json", {"error": "invalid literal for int() with base 10: 'x'"}, [], []],
   "116 POST /api/invite/new": [200, "application/json", {"path": "/invite/C1", "code": "123456", "hint": "h", "ttl": 86400, "uses": 2, "access": 30}, [["invites.new", ["alpha", "member"], [["access", 30], ["by", 1], ["name", "Иван"], ["plan", "p"], ["ttl", 86400], ["uses", 2]]]], []],
   "117 POST /api/invite/new": [400, "application/json", {"error": "срок ссылки: 1d, 7d, 30d, 90d, 365d"}, [], []],
-  "118 POST /api/invite/new": [400, "application/json", {"error": "неверный ввод"}, [["invites.new", ["bad", "member"], [["access", 0], ["by", 1], ["name", ""], ["plan", ""], ["ttl", 86400], ["uses", 1]]]], []],
+  "118 POST /api/invite/new": [400, "application/json", {"error": "неверный ввод"}, [["invites.new", ["bad", "member"], [["access", 0], ["by", 1], ["name", ""], ["plan", ""], ["ttl", 604800], ["uses", 1]]]], []],
   "119 POST /api/invite/new": [400, "application/json", {"error": "invalid literal for int() with base 10: 'x'"}, [], []],
   "120 POST /api/invite/new": [400, "application/json", {"error": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"}, [], []],
   "121 POST /api/invite/new (member)": [403, "application/json", {"error": "это могут владелец и админ"}, [], []],

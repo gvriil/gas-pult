@@ -12,8 +12,20 @@ import re
 import sys
 import time
 
-from gas_pult import country, datapolicy, emailcode, harness, invites, models, personas, tenants, webauth
-from gas_pult.people import STAFF_ROLES, TITLES
+from gas_pult import (
+    adminlog,
+    country,
+    datapolicy,
+    emailcode,
+    gate,
+    harness,
+    invites,
+    models,
+    personas,
+    tenants,
+    webauth,
+)
+from gas_pult.people import LEVELS, STAFF_ROLES, TITLES
 from gas_pult.telegram import TelegramError
 
 
@@ -35,13 +47,13 @@ class PeoplePart:
     def check(self, profile: str, uid):
         """Поставщик не разрешён для какой-то из стран человека — отказ ровно этим текстом; закрыт политикой данных
         (агент или поставщик) — отказ с её причиной."""
-        name = profile if profile in harness.JOURNAL_ONLY else ""
-        if profile in harness.JOURNAL_ONLY:              # Pi, OpenCode, Hermes — по правилам поставщика их модели
-            profile = harness.HARNESSES[profile].COUNTRY_AS
+        name, profile = profile if profile in harness.JOURNAL_ONLY else "", gate.vendor(profile)
         if not models.allowed(profile or "claude", self.countries(uid)):
             raise ValueError(country.DENY)
         if why := datapolicy.blocked(name or profile or "claude"):   # файл политики штаба (datapolicy.py, GAS-79)
             raise ValueError(f"Этот поставщик {why}")
+        if name and uid not in self.cfg.owners and (no := gate.why(name, person=uid, state=self.pult.state())):
+            raise ValueError(no)                         # один ответ новому чату, смене модели и «Продолжить»
 
     def mark_by(self, wid: str, uid):
         """Чьё окно — для запасных (``fallback.Switcher``): по странам этого человека."""
@@ -171,8 +183,13 @@ class PeoplePart:
         return {**self.team.policy(), "people": people, "catalog": personas.catalog()}
 
     def people_list(self) -> list[dict]:
-        """Люди для панели: страна — кодами и временем, без хеша номера."""
-        return [{**p, "country": country.public(p.get("country"))} for p in self.people.list()]
+        """Люди для панели: страна — кодами и временем, без хеша номера; ``linux_user`` — от какого пользователя
+        Ubuntu пульт запускает окна человека (``tenants.linux_user``)."""
+        me = tenants.panel_user()
+        return [{**p, "country": country.public(p.get("country")),
+                 "linux_user": tenants.linux_user(p.get("tenant"), me),
+                 **({"level": p["level"] if p.get("level") in LEVELS else "tester"} if p.get("tenant") else {})}
+                for p in self.people.list()]
 
     def login_methods(self, host: str = "") -> dict:
         """Способы входа для экрана входа (без входа): только «включено ли», без настроек. Вход по ключу — только на
@@ -268,6 +285,81 @@ class PeoplePart:
         if role == "admin" and (p.get("kind") == "guest" or p.get("tenant")):
             raise ValueError("админ — только человек с Telegram и без демо-пространства")
         self.people.add(uid, role, p.get("name", ""), p.get("username", ""))
+
+    def set_level(self, uid: int, level: str, by: str | None = "owner"):
+        """Уровень человека в пространстве: тестировщик или амбассадор (меняет модель чата в своём пространстве).
+        Только владелец: модель и расход — у владельца (как в ``/api/restart`` для админа)."""
+        if by != "owner":
+            raise ValueError("уровень в пространстве назначает только владелец")
+        self.admin_may(uid, by)
+        self.people.set_level(uid, level)
+
+    # «Пользователь Ubuntu» человека (владелец 18.12: «одному пользователю веб-панели — один пользователь Ubuntu с
+    # одним пространством»). Пользователь Ubuntu — пользователь пространства (``tenants.user_of``) или, без
+    # пространства, пользователь пульта: человек работает в окнах владельца. Переназначение — смена ``tenant``.
+    def linux_choices(self, uid: int) -> dict:
+        """Кто сейчас и из кого выбрать: пользователь пульта и пользователи пространств. ``why`` — почему пункт
+        выбрать нельзя (пусто — можно), ``people`` — кто ещё работает от этого пользователя."""
+        p = self.admin_may(uid, "owner")
+        me, everyone = tenants.panel_user(), self.people.list()
+
+        def mates(slug: str) -> list[str]:
+            return [x.get("name") or (f"@{x['username']}" if x.get("username") else f"ID {x['id']}")
+                    for x in everyone if x["id"] != uid and x["role"] != "owner" and (x.get("tenant") or "") == slug]
+        out = [{"slug": "", "name": me, "title": "ваш пользователь — окна владельца", "ready": True,
+                "people": mates(""), "why": self._linux_why(p, "", True)}]
+        for t in tenants.status(check=True)["tenants"]:
+            out.append({"slug": t["slug"], "name": t["user"], "title": t["title"], "ready": bool(t["ready"]),
+                        "people": mates(t["slug"]), "why": self._linux_why(p, t["slug"], bool(t["ready"]))})
+        return {"current": tenants.linux_user(p.get("tenant"), me), "choices": out}
+
+    @staticmethod
+    def _linux_why(p: dict, slug: str, ready: bool) -> str:
+        if not slug:
+            return "гость без Telegram работает только в пространстве" if p.get("kind") == "guest" else ""
+        if p["role"] == "admin":
+            return "у админа нет пространства — сначала сделайте его участником или наблюдателем"
+        return "" if ready else "пульт не может открыть окна от этого пользователя: нет правила sudo"
+
+    def linux_move(self, uid: int, slug: str, apply: bool = False, by=None) -> dict:
+        """Перевести человека к пользователю Ubuntu ``slug`` (пространство; "" — пользователь пульта). Без ``apply`` —
+        предпросмотр: был, станет, сколько окон человек перестанет видеть и сколько увидит (окна не закрываются и не
+        удаляются — владелец видит их как раньше), кто ещё работает от нового пользователя. С ``apply`` — смена
+        (действует с его следующего запроса) и запись в журнал админов; откат — тот же вызов со старым ``slug``."""
+        p, slug = self.admin_may(uid, "owner"), str(slug or "")
+        if slug and (not tenants.enabled() or slug not in tenants.slugs()):
+            raise ValueError("нет такого пространства — обновите список")
+        if why := self._linux_why(p, slug, not slug or tenants.ready(slug)):
+            raise ValueError(why)
+        old, me = p.get("tenant") or "", tenants.panel_user()
+        was, now = tenants.linux_user(old, me), tenants.linux_user(slug, me)
+        mates = [x.get("name") or f"ID {x['id']}" for x in self.people.list()
+                 if x["id"] != uid and x["role"] != "owner" and (x.get("tenant") or "") == slug]
+        out = {"was": was, "now": now, "same": old == slug, "people": mates,
+               "lose": self._linux_windows(old), "gain": self._linux_windows(slug)}
+        if apply and old != slug:
+            self.people.add(uid, p["role"], p.get("name", ""), p.get("username", ""), tenant=slug)
+            adminlog.log(uid, "linux_user", by=by, was=was["name"], now=now["name"], was_space=old, space=slug)
+            out["applied"] = True
+        return out
+
+    def _linux_windows(self, slug: str) -> int:
+        """Сколько сессий видно у пользователя: окна агентов (как в списке сессий) — у пространства в его tmux, у
+        пользователя пульта — окна владельца. Служебная оболочка tmux не считается."""
+        return sum(1 for w in (tenants.tmux_of(slug).windows() if slug else self.tmux.windows()) if harness.is_agent(w))
+
+    def rename_person(self, uid: int, name: str, role: str | None = "owner", by=None):
+        """Имя человека в пульте (владелец 18.12: «дать возможность редактировать имя пользователя»): до 60 знаков,
+        пробелы схлопнуты, без управляющих символов. Кого можно — как для роли (``admin_may``); @имя Telegram не
+        меняется. Запись в журнал админов: было и стало."""
+        p = self.admin_may(uid, role)
+        new = " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", str(name or "")).split())[:60]
+        if not new:
+            raise ValueError("напишите имя")
+        old = p.get("name") or ""
+        if new != old:
+            self.people.add(uid, p["role"], new, p.get("username", ""))
+            adminlog.log(uid, "name", by=by, was=old, now=new)
 
     def set_access(self, uid: int, days: int, by: str | None = "owner"):
         """Продлить доступ человека: на ``days`` дней от сейчас (0 — бессрочно)."""

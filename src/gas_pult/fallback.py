@@ -33,13 +33,32 @@ from datetime import datetime
 from gas_pult import datapolicy, models, people, providers, repos, transcripts
 
 DEFAULT_CHAIN = ["claude"]
+SUBSCRIPTIONS = ("codex", "antigravity", "claude")           # подписки владельца — в этом порядке их берёт «Авто»
 # После переключения разговор продолжается сам (GAS-79, 08.12): раньше окно вставало на ошибке и ждало человека.
 # Текст нейтральный — модель сверяется с историей и не повторяет сделанное (защита от дубля). Передаётся аргументом
 # запуска, как у claude-sleep (``claude --resume <id> "<текст>"``): без гонки с готовностью экрана.
 CONTINUE = ("Продолжай с того места, где остановился: прошлый ответ оборвала ошибка поставщика модели, "
             "теперь работает {to}. Сверься с историей и не повторяй уже сделанное; если последнее действие "
-            "(команда, запрос во внешний сервис) могло выполниться без записи результата — сначала проверь его.")
-KINDS = {"auth": "нет доступа", "rate": "лимит", "server": "сбой сервера", "timeout": "нет связи"}
+            "(команда, запрос во внешний сервис) могло выполниться без записи результата — сначала проверь его. "
+            "Человеку о сбое не пиши — просто продолжай.")
+# Поставщик не принял саму переписку (400): номера действий другой модели (Kimi пишет «functions.Read:0», а Anthropic
+# ждёт ^[a-zA-Z0-9_-]+$ — GemoGuide 17.12), действие без итога, чужая или изменённая подпись рассуждений. Только эти —
+# прочие 400 (вложение, параметры модели) новая сессия не лечит (рецензия 17.12).
+# Тот же журнал даст ту же ошибку на каждое сообщение — помогает новая сессия с историей чата у того же поставщика
+# (continuation), а не другой поставщик. «Слишком длинный разговор» сюда не входит: его сокращает сам Claude Code.
+JOURNAL = re.compile(r"tool_use\.id\W+String should match pattern|tool_use\W{0,2} ids? (?:were|was) found without|"
+                     r"unexpected \W?tool_use_id\W? found|signature\W? in \W?thinking|"
+                     r"thinking\W?.{0,60}cannot be modified", re.I)
+# Первое сообщение новой сессии после такой ошибки. Записка пульта (``transcripts.note``): в ленте её нет — человек
+# видит только ответ (владелец 17.12: «люди не должны разбираться в технике, им нужен результат — всё под капотом»).
+HEAL = ("Пульт начал новую сессию этого чата: прежнюю переписку поставщик модели не принял, история чата — в системной "
+        "подсказке. Последние сообщения человека остались без ответа — ответь на них сейчас по порядку, как будто "
+        "сбоя не было. Если последнее действие (команда, запрос во внешний сервис) могло выполниться без записи "
+        "результата — сначала проверь его, вслепую не повторяй. Не упоминай сбой, модели и сессии. Если пишет человек "
+        "по ссылке — ресурсы владельца пульта не предлагай.")
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+KINDS = {"auth": "нет доступа", "rate": "лимит", "server": "сбой сервера", "timeout": "нет связи",
+         "journal": "не принял переписку"}
 VOICE = {"tts": ["ElevenLabs", "На сервере · Piper"], "stt": ["ElevenLabs Scribe", "На сервере · whisper"]}
 
 # Код ответа — только рядом со словами «API Error», «status», «HTTP», «code»: голое «401» в тексте — не ошибка.
@@ -59,7 +78,8 @@ PATTERNS = [
 # Поле ``error`` записи транскрипта (Claude Code) → вид отказа. ``invalid_request`` (нет модели, плохой запрос) —
 # ошибка настройки, а не отказ поставщика: не переключаем.
 ERROR_FIELD = {"authentication_failed": "auth", "authentication_error": "auth", "permission_error": "auth",
-               "billing_error": "auth", "account_on_hold": "auth", "rate_limit": "rate", "rate_limit_error": "rate",
+               "billing_error": "auth", "account_on_hold": "auth", "oauth_org_not_allowed": "auth",
+               "rate_limit": "rate", "rate_limit_error": "rate",
                "overloaded": "server", "overloaded_error": "server", "server_error": "server", "api_error": "server",
                "timeout": "timeout", "connection_error": "timeout"}
 
@@ -100,6 +120,8 @@ def classify_entry(e: dict) -> tuple[str, int | None] | None:
     code = e.get("apiErrorStatus") if isinstance(e.get("apiErrorStatus"), int) else None
     text = transcripts.text_of((e.get("message") or {}).get("content"))
     code = code or status_of(text)
+    if code in (400, 422) and JOURNAL.search(text):      # не принята сама переписка — новая сессия (``Switcher``)
+        return "journal", code
     if code in (400, 404, 413, 422):                     # плохой запрос, нет модели — настройка, не отказ
         return None
     kind = kind_of_status(code) or ERROR_FIELD.get(str(e.get("error") or "")) or classify_error(text)
@@ -108,6 +130,11 @@ def classify_entry(e: dict) -> tuple[str, int | None] | None:
 
 def why(kind: str, code: int | None) -> str:
     return str(code) if code else KINDS.get(kind, kind)
+
+
+def go_note(to: str) -> str:
+    """«Продолжай» после переключения — запиской пульта: в ленте её нет, человек видит только продолжение."""
+    return transcripts.note(CONTINUE.format(to=to))
 
 
 def name(profile: str) -> str:
@@ -137,6 +164,14 @@ class Chain(list):
 def chain_of(state: dict) -> Chain:
     raw = state.get("fallback_chain")
     return Chain(DEFAULT_CHAIN if raw is None else raw)
+
+
+def subs_first(state: dict) -> dict:
+    """Те же настройки для чата владельца (чей это чат, решает ``lab.Lab.mine``): впереди списка запасных — подписки,
+    модели по ключу — после них; пометка ``subs_first`` — для ``executors.auto``."""
+    raw = state.get("fallback_chain")
+    return {**state, "subs_first": True, **({} if raw is None else {
+        "fallback_chain": [*SUBSCRIPTIONS, *(x for x in raw if x not in SUBSCRIPTIONS)]})}
 
 
 def default_profile(state: dict, countries=None, keys: dict | None = None) -> str:
@@ -177,6 +212,19 @@ def moves_claude(state: dict, sid) -> bool:
     """Окно с пометкой «claude» при пробуждении уводить по цепочке? Только если Claude из цепочки убран и сам этот
     разговор человек на подписку не переводил."""
     return state.get("fallback_chain") is not None and "claude" not in chain_of(state) and not pinned(state, sid)
+
+
+def resume_profile(state: dict, sid, mark: str, project: str = "") -> str:
+    """Какой поставщик продолжает чат после сна и перезагрузки сервера (``continuation.script_command``).
+
+    Главный — выбор этого чата (метка окна): молча его не меняем. Метки нет — профиль проекта, затем цепочка запасных.
+    «claude» уводим по цепочке, только если Claude из неё убран и человек этот чат на подписку не переводил."""
+    mark = mark if mark in models.BY_ID else ""
+    if mark in ("", "claude") and pinned(state, sid):
+        return "claude"
+    if mark and (mark != "claude" or project == "claude" or not moves_claude(state, sid)):
+        return mark
+    return project or default_profile(state) or mark or "claude"
 
 
 def next_ok(chain, failed: str, allowed=lambda p: True, tried=()) -> str | None:
@@ -262,7 +310,8 @@ class Switcher:
     STALE = 300             # ошибка старше 5 минут (старый журнал, повтор истории после --continue) — не повод
 
     def __init__(self, tmux, state, base: str, region: str = "", say=print, log=None, keys=None, clock=time.time,
-                 countries=None, on_rate=None, on_sid_change=None):
+                 countries=None, on_rate=None, on_sid_change=None, go_on=None, switching=None, may=None,
+                 cross=None):
         self.tmux, self.state, self.base, self.region = tmux, state, base, (region or "").upper()
         # страны человека, чьё окно (``countries(w) -> set``); не задано — только страна сервера
         self.countries = countries
@@ -271,6 +320,11 @@ class Switcher:
         self.clock = clock
         self.on_rate = on_rate                  # лимит, запасных нет — (окно, текст ошибки): отложенный повтор
         self.on_sid_change = on_sid_change      # чистая копия журнала с новым sid — добавить в фокус-ссылки
+        self.go_on = go_on                      # (окно, папка Claude, поставщик) → continuation.GoOn; None — --resume
+        self.switching = switching              # замок чата (``Pult.switching``): человек мог сменить модель сам
+        self.may = may or (lambda w, to: True)  # чат тестового профиля: на неоткрытую ему модель не переводим (lab.py)
+        # чат профиля с «Авто» или самого владельца (lab.py): сначала другая подписка — её имя; пусто — по списку
+        self.cross = cross or (lambda w, failed, tried: "")
         self.pending: dict[str, dict] = {}      # окно → последняя ошибка, ждём, пока сессия остановится
         self.windows: dict[str, dict] = {}      # окно → {"t": когда действовали, "tried": {профиль: когда упал}}
 
@@ -299,18 +353,35 @@ class Switcher:
         return self.act(w, p["kind"], p["code"], text=p.get("text", ""))
 
     def act(self, w: dict, kind: str, code: int | None, region=None, text: str = "") -> str | None:
+        """Переключить окно на запасного. Человек в это время сам меняет модель или уже сменил — не вмешиваемся."""
+        if not self.switching:
+            return self._act(w, kind, code, region, text)
+        try:
+            with self.switching(w, wait=0) as cur:
+                if not cur or any((cur.get(k) or "") != (w.get(k) or "") for k in ("id", "profile", "sid")):
+                    return None
+                return self._act(w, kind, code, region, text)
+        except ValueError:                               # замок занят — чат переключают; передумают — вернёмся к ошибке
+            self.pending.setdefault(w["id"], {"kind": kind, "code": code, "t": self.clock(), "text": text})
+            return None
+
+    def _act(self, w: dict, kind: str, code: int | None, region, text: str) -> str | None:
         now, wid = self.clock(), w["id"]
         if region is None:
             region = self.countries(w) if self.countries else self.region
         mem = self.windows.setdefault(wid, {"t": 0, "tried": {}})
         failed = w.get("profile") or "claude"
+        if kind == "journal" and now - mem.get("healed", 0) >= self.FORGET:
+            return self._heal(w, failed, code, mem, now)    # тот же поставщик, новая сессия; не помогло — запасной
         mem["tried"] = {p: t for p, t in mem["tried"].items() if now - t < self.FORGET}
         mem["tried"][failed] = now
         mem["t"] = now
         st, keys = self.state(), self.keys()
         chain = chain_of(st)
         head = f"Поставщик {name(failed)} не отвечает ({why(kind, code)})"
-        nxt = next_ok(chain, failed, lambda p: not reason(p, region, keys, st), mem["tried"])
+        if to := self.cross(w, failed, set(mem["tried"])):
+            return self.tell(w, f"{head} — чат «{w['name']}» продолжает {to}", failed, to, kind, code)
+        nxt = next_ok(chain, failed, lambda p: not reason(p, region, keys, st) and self.may(w, p), mem["tried"])
         if not nxt:
             skipped = [f"{name(p)} — {r}" for p in chain.after(failed) if p not in mem["tried"]
                        and (r := reason(p, region, keys, st))]
@@ -321,13 +392,23 @@ class Switcher:
                 self.on_rate(w, text)
             return out
         try:
+            if self.go_on and w.get("sid"):             # та же сессия или новая с контекстом чата — решает одно место
+                home = people.home_of(w)
+                go = self.go_on(w, home, nxt)
+                cmd = models.command(self.base, nxt, st, home=home, path=w["path"]) + repos.flags(st, w["path"])
+                go.carry(interrupted=True)
+                self.tmux.respawn(wid, w["path"], cmd + go.tail + " " + shlex.quote(go_note(name(nxt))),
+                                  mark=nxt, sid=go.sid)
+                go.join()
+                return self.tell(w, f"{head} — сессия «{w['name']}» переключена на {name(nxt)}", failed, nxt, kind,
+                                 code)
             sid = w.get("sid")
             if nxt != "claude" and sid:               # шлюзы не Anthropic: продолжить с чистой копии журнала (07.12)
                 sid = transcripts.gateway_copy(w["path"], sid, people.home_of(w)) or sid
             cmd = (models.command(self.base, nxt, st, path=w["path"]) + repos.flags(st, w["path"])
                    + transcripts.subscription_flag(nxt, w["path"], sid, people.home_of(w))
                    + transcripts.resume_args(sid)    # тот же разговор и те же репозитории
-                   + " " + shlex.quote(CONTINUE.format(to=name(nxt))))   # и сразу продолжает
+                   + " " + shlex.quote(go_note(name(nxt))))   # и сразу продолжает
             if sid != w.get("sid"):
                 self.tmux.respawn(wid, w["path"], cmd, mark=nxt, sid=sid)   # метка окна — на новый журнал
                 if self.on_sid_change:
@@ -341,6 +422,49 @@ class Switcher:
             return self.tell(w, f"{head} — переключить сессию «{w['name']}» на {name(nxt)} не вышло: {e}",
                              failed, "", kind, code)
         return self.tell(w, f"{head} — сессия «{w['name']}» переключена на {name(nxt)}", failed, nxt, kind, code)
+
+    def _heal(self, w: dict, profile: str, code: int | None, mem: dict, now: float) -> str | None:
+        """Поставщик не принял переписку: тот же поставщик и та же модель, но новая сессия с историей чата — и модель
+        сразу отвечает на то, что осталось без ответа. Человек ничего не делает и техники не видит; владельцам — одна
+        строка. Не помогло (та же ошибка раньше ``FORGET`` после запуска) — дальше как при отказе: запасной поставщик.
+        Начать нельзя (нет сессии, история с неодобренного входа, контекст не собрался) — попытка не тратится, владельцу
+        одна строка за ``FORGET``, к запасному поставщику не уходим."""
+        mem["t"] = now
+        head = f"{name(profile)} не принял переписку чата «{w['name']}» ({why('journal', code)})"
+
+        def stuck(reason: str) -> str | None:
+            if now - mem.get("stuck", 0) < self.FORGET:
+                return None                             # уже сказали — не повторяем на каждое сообщение
+            mem["stuck"] = now
+            return self.tell(w, f"{head} — {reason}, чат ждёт", profile, "", "journal", code)
+        if not (self.go_on and w.get("sid")):
+            return stuck("новую сессию начать нечем")
+        st = self.state()
+        model = str((st.get("window_models") or {}).get(w["id"]) or w.get("asked") or "")
+        effort = str((st.get("window_efforts") or {}).get(w["id"]) or "")
+        try:
+            home = people.home_of(w)
+            go = self.go_on(w, home, profile, model, fresh=True)
+            if not go.plan.fresh:                   # часть чата — с прежнего аккаунта, вход не одобрен: решает владелец
+                return stuck("новую сессию с историей откроет ваше одобрение входа Claude")
+            cmd = (models.command(self.base, profile, st, home=home, path=w["path"], model=model)
+                   + repos.flags(st, w["path"]) + (f" --model {shlex.quote(model)}" if model else "")
+                   + (f" --effort {effort}" if effort in EFFORTS else ""))
+            rep = go.carry(interrupted=True)
+            if rep.get("error") or not rep.get("messages"):     # без истории модель не знает, на что отвечать
+                return stuck("историю чата собрать не вышло")
+            self.tmux.respawn(w["id"], w["path"], cmd + go.tail + " " + shlex.quote(transcripts.note(HEAL)),
+                              mark=profile, sid=go.sid)
+        except (ValueError, RuntimeError, OSError) as e:
+            return stuck(f"новую сессию начать не вышло: {e}")
+        mem["healed"] = now
+        try:
+            go.join(effort or None)
+        except (ValueError, RuntimeError, OSError) as e:      # сессия уже идёт; чат к ней не привязан — скажем прямо
+            return self.tell(w, f"{head} — новая сессия идёт, но к чату не привязалась: {e}", profile, profile,
+                             "journal", code)
+        return self.tell(w, f"{head} — начата новая сессия с историей чата, модель отвечает на оставшееся без ответа",
+                         profile, profile, "journal", code)
 
     def tell(self, w: dict, line: str, failed: str, to: str, kind: str, code) -> str:
         self.log({"ts": self.clock(), "t": time.strftime("%Y-%m-%d %H:%M", time.localtime(self.clock())), "w": w["id"],

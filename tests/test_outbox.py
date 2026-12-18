@@ -1,6 +1,7 @@
 """«Чёрный ящик» сообщений (P0 14.12: 33 тысячи знаков расшифровки пропали — пульт хранил только длину и отпечаток):
 текст на диске до вставки, повтор не вставляется дважды и после перезапуска, подтверждение — по разговору агента."""
 
+import json
 import sqlite3
 import stat
 
@@ -142,26 +143,69 @@ def test_unconfirmed_clears_delivered_status(monkeypatch, tmp_path):
     assert outbox.get(tmp_path, "m-u")["status"] == "unconfirmed" and sends.get("@7") is None
 
 
-def test_lost_enter_in_agent_box_is_pressed_once(monkeypatch, tmp_path):
-    """agy/Codex: текст остался в поле ввода — пульт нажимает Enter один раз; в диалог и чужой черновик — нет."""
+@pytest.mark.parametrize("arrived, status", [(True, "confirmed"), (False, "unconfirmed")])
+def test_model_changed_right_after_sending(monkeypatch, tmp_path, arrived, status):
+    """Отправили и сразу сменили модель: чат ведёт уже другая сессия. Сообщение ищем в той, куда отправили: иначе —
+    ложное «Не дошло», «Отправить ещё раз» и второе действие (стенд 17.12: 30 из 88)."""
+    from gas_pult import transcripts, webapp
+    from gas_pult.config import Config
+    monkeypatch.setenv("GAS_PULT_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("GAS_PULT_CONFIG_DIR", str(tmp_path / "cfg"))
+    monkeypatch.setattr(transcripts, "CLAUDE_PROJECTS", tmp_path / "projects")
+    old, new = "0cf4a7d2-3b1e-4f5a-9c86-2d7e8f901a2b", "1df5b8e3-4c2f-4a6b-8d97-3e8f9a012b3c"
+    journal = transcripts.project_dir("/p/a") / f"{old}.jsonl"
+    journal.parent.mkdir(parents=True)
+    said = {"type": "user", "uuid": new, "timestamp": "2026-12-17T10:00:00Z", "message": {
+        "role": "user", "content": "Заплати поставщику" if arrived else "другое"}}
+    journal.write_text(json.dumps(said, ensure_ascii=False) + "\n", encoding="utf-8")
+    p = webapp.Panel(Config(token="1:T", owners=[1]))
+    monkeypatch.setattr(p.tmux, "window", lambda wid: None)
+    monkeypatch.setattr(p.tmux, "windows", lambda: [{"id": "@8", "path": "/p/a", "sid": new}])
+    monkeypatch.setattr(outbox, "CHECK", (0.0,))
+    threads = []
+    monkeypatch.setattr("threading.Thread.start", lambda self: threads.append(self))
+    outbox.accept(tmp_path, "m-s", "Заплати поставщику", wid="@7")
+    p.confirm_delivery({"id": "@7", "path": "/p/a", "sid": old}, "m-s", "Заплати поставщику", 0)
+    threads[0].run()
+    assert outbox.get(tmp_path, "m-s")["status"] == status
+
+
+@pytest.mark.parametrize(("box", "eats", "presses"), [
+    ("Проверь отчёт по навигации и пришли список", 0, 1), ("Проверь отчёт по навигации и пришли список", 1, 2),
+    ("Проверь отчёт по навигации и пришли список", 99, 3), ("чужой черновик", 0, 0)])
+def test_lost_enter_in_agent_box(monkeypatch, tmp_path, box, eats, presses):
+    """agy/Codex: текст остался в поле ввода — пульт нажимает Enter, пока он там (не больше трёх раз: холодный Codex
+    теряет и второй); ушёл — больше не жмёт. В диалог и в чужой черновик — нет."""
     from gas_pult import webapp
     from gas_pult.config import Config
     monkeypatch.setenv("GAS_PULT_DATA_DIR", str(tmp_path))
     monkeypatch.setenv("GAS_PULT_CONFIG_DIR", str(tmp_path / "cfg"))
     text = "Проверь отчёт по навигации и пришли список"
-    for box, presses in ((text, 1), ("чужой черновик", 0)):
-        p = webapp.Panel(Config(token="1:T", owners=[1]))
-        w = {"id": "@7", "path": "/tmp", "sid": "", "harness": "codex"}
-        keys = []
-        monkeypatch.setattr(p.tmux, "window", lambda wid, w=w: w)
-        monkeypatch.setattr(p.tmux, "screen", lambda wid, n=25, box=box: [f"› {box}", "  GPT · ~/p"])
-        monkeypatch.setattr(p.tmux, "keys", lambda wid, k, keys=keys: keys.append(k))
-        monkeypatch.setattr(p, "delivery_items", lambda cur: ([], ""))
-        monkeypatch.setattr(p, "agent_busy", lambda cur: False)
-        monkeypatch.setattr(outbox, "CHECK", (0.0,) * 6)
-        threads = []
-        monkeypatch.setattr("threading.Thread.start", lambda self, threads=threads: threads.append(self))
-        outbox.accept(tmp_path, f"m-{presses}", text, wid="@7")
-        p.confirm_delivery(w, f"m-{presses}", text, 0)
-        threads[0].run()
-        assert keys == ["Enter"] * presses
+    p = webapp.Panel(Config(token="1:T", owners=[1]))
+    w = {"id": "@7", "path": "/tmp", "sid": "", "harness": "codex"}
+    keys = []
+    monkeypatch.setattr(p.tmux, "window", lambda wid: w)
+    monkeypatch.setattr(p.tmux, "screen", lambda wid, n=25: [
+        f"› {box if len(keys) <= eats else 'Ask Codex to do anything'}", "  GPT · ~/p"])
+    monkeypatch.setattr(p.tmux, "keys", lambda wid, k: keys.append(k))
+    monkeypatch.setattr(p, "delivery_items", lambda cur: ([], ""))
+    monkeypatch.setattr(p, "agent_busy", lambda cur: False)
+    monkeypatch.setattr(outbox, "CHECK", (0.0,) * 7)
+    threads = []
+    monkeypatch.setattr("threading.Thread.start", lambda self: threads.append(self))
+    outbox.accept(tmp_path, "m-e", text, wid="@7")
+    p.confirm_delivery(w, "m-e", text, 0)
+    threads[0].run()
+    assert keys == ["Enter"] * presses
+
+
+def test_lost_enter_is_seen_under_the_guest_mark():
+    """Сообщение по ссылке: первую строку поля Codex занимает пометка агенту — текст человека ниже. Экран — как был на
+    стенде 17.12: пульт писал «Не дошло», а текст ждал Enter."""
+    from pathlib import Path
+
+    from gas_pult import harness
+    scr = (Path(__file__).parent / "fixtures/codex_screens/lost_enter.txt").read_text(encoding="utf-8")
+    box = harness.HARNESSES["codex"].input_box([x.rstrip() for x in scr.splitlines() if x.strip()])
+    assert outbox.in_box(box, "Сколько паллет в зале? Ответь одной строкой.") and "GPT-6.3" not in box
+    assert not outbox.in_box(box, "Сколько коробок?")

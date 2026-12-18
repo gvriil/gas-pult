@@ -22,7 +22,7 @@ from pathlib import Path
 from gas_pult import terms
 from gas_pult.config import config_dir
 
-VERSION = "2026-11-24"                 # поменяли смысл политики — новая дата
+VERSION = "2026-12-16"                 # поменяли смысл политики — новая дата (16.12: срок истории чатов)
 PUBLISHED = False                      # «да» владельца после проверки юристом — True (плашка «Черновик» исчезнет)
 FILE = "operator.toml"
 FIELDS = ("name", "inn", "ogrnip", "address", "email", "phone")

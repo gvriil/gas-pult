@@ -14,8 +14,8 @@ import pytest
 from gas_pult import focus, webapp, webauth
 from gas_pult.config import Config
 
-W1 = {"id": "@1", "name": "shop", "path": "/srv/shop", "cmd": "claude"}
-W2 = {"id": "@2", "name": "other", "path": "/srv/other", "cmd": "claude"}
+W1 = {"id": "@1", "name": "shop", "path": "/srv/shop", "cmd": "claude", "sid": "chat-shop", "tm": "100"}
+W2 = {"id": "@2", "name": "other", "path": "/srv/other", "cmd": "claude", "sid": "chat-other", "tm": "100"}
 
 
 def test_store_binds_first_device_and_keeps_only_hashes(tmp_path, stored):
@@ -222,13 +222,78 @@ def test_close_from_panel_or_window_gone_ends_link(server, monkeypatch):
     assert not s["p"].focus.listing()
 
 
-def test_restart_keeps_link_on_same_folder(server):
+def test_restart_keeps_link_on_same_chat(server):
     s = server
     _, _, cookie = open_link(s)
-    s["wins"].w["@5"] = {**s["wins"].w.pop("@1"), "id": "@5"}                      # перезапуск: новое окно, та же папка
+    s["wins"].w["@5"] = {**s["wins"].w.pop("@1"), "id": "@5"}                      # перезапуск: новое окно, тот же чат
     code, d, _ = call(s["base"], "/api/sessions", None, cookie, FX)
     assert code == 200 and [x["id"] for x in d["sessions"]] == ["@5"]
     assert call(s["base"], "/api/send", {"w": "@5", "text": "x"}, cookie, FX)[0] == 200
+
+
+def test_link_never_shows_another_chat_of_the_folder(server):
+    """В папке два чата, ссылка — на один. Он меняет модель: окна на миг нет — гость ждёт, а не попадает в другой чат
+    владельца (было: видел его и мог туда писать; опыт 17.12). Потом — свой чат в новом окне, у другой модели."""
+    s = server
+    private = {**W1, "id": "@7", "name": "личное", "sid": "chat-private"}
+    s["wins"].w["@7"] = private
+    _, _, cookie = open_link(s)
+    old = s["wins"].w.pop("@1")
+    for path, body in (("/api/sessions", None), ("/api/history?w=@7", None), ("/api/send", {"w": "@7", "text": "x"})):
+        code, r, _ = call(s["base"], path, body, cookie, FX)
+        assert code == 503 and r["code"] == "focus_wait", (path, r)
+    s["p"].projects.supersede("chat-shop", "chat-shop-on-kimi")                     # модель другая — чат тот же
+    s["wins"].w["@8"] = {**old, "id": "@8", "sid": "chat-shop-on-kimi"}
+    code, d, _ = call(s["base"], "/api/sessions", None, cookie, FX)
+    assert code == 200 and [x["id"] for x in d["sessions"]] == ["@8"]
+    assert call(s["base"], "/api/send", {"w": "@7", "text": "x"}, cookie, FX)[0] == 403 and not s["sent"]
+
+
+def test_long_switch_does_not_end_the_link(server, monkeypatch):
+    """Длинный чат меняет модель дольше полуминуты: ссылка ждёт, пока сервер его переключает, а не гаснет насовсем."""
+    s = server
+    _, _, cookie = open_link(s)
+    w = s["wins"].w.pop("@1")
+    monkeypatch.setattr(s["p"].pult, "moving", lambda: [w])
+    monkeypatch.setattr(focus, "GRACE", -1)
+    assert call(s["base"], "/api/sessions", None, cookie, FX)[0] == 503 and s["p"].focus.listing()
+    monkeypatch.setattr(s["p"].pult, "moving", list)
+    assert call(s["base"], "/api/sessions", None, cookie, FX)[0] == 410 and not s["p"].focus.listing()
+
+
+def test_window_numbers_start_over_after_tmux_restart(server):
+    """Сервер перезагрузили: окна открыты заново, номер окна гостя теперь у другого чата той же папки."""
+    s = server
+    _, _, cookie = open_link(s)
+    s["wins"].w = {"@1": {**W1, "sid": "chat-private", "tm": "200"}, "@2": {**W1, "id": "@2", "tm": "200"}}
+    code, d, _ = call(s["base"], "/api/sessions", None, cookie, FX)
+    assert code == 200 and [x["id"] for x in d["sessions"]] == ["@2"]
+    s["wins"].w = {"@1": {**W1, "sid": "chat-private", "tm": "300"}}               # чат гостя не открыт — ждём
+    assert call(s["base"], "/api/sessions", None, cookie, FX)[0] == 503
+
+
+def test_old_link_without_marks_trusts_only_the_same_tmux(server):
+    """Ссылка выдана до правки: разговора и метки tmux в записи нет. Tmux тот же — окно её; запущен позже ссылки — номер
+    окна мог достаться другому чату, и гость его не видит."""
+    s = server
+    _, _, cookie = open_link(s)
+    rid = s["p"].focus.listing()[0]["id"]
+    s["p"].focus.know(rid, {"sid": "", "tm": ""})
+    s["wins"].w["@1"]["tm"] = str(int(time.time()) + 60)
+    assert call(s["base"], "/api/sessions", None, cookie, FX)[0] == 503
+    s["wins"].w["@1"]["tm"] = "100"
+    assert [x["id"] for x in call(s["base"], "/api/sessions", None, cookie, FX)[1]["sessions"]] == ["@1"]
+    assert s["p"].focus._load()[rid]["sid"] == "chat-shop"                         # запомнила — дальше по номеру чата
+
+
+def test_new_talk_in_the_same_window_stays_with_the_guest(server):
+    """Гость начал разговор заново (/clear) — окно то же; после перезапуска ссылка идёт уже за новым разговором."""
+    s = server
+    _, _, cookie = open_link(s)
+    s["wins"].w["@1"]["sid"] = "chat-shop-2"
+    assert call(s["base"], "/api/sessions", None, cookie, FX)[0] == 200
+    s["wins"].w = {"@3": {**W1, "id": "@3", "sid": "chat-shop-2", "tm": "200"}}
+    assert [x["id"] for x in call(s["base"], "/api/sessions", None, cookie, FX)[1]["sessions"]] == ["@3"]
 
 
 def test_restart_gap_keeps_link(server):
@@ -364,7 +429,8 @@ def proj_server(s, monkeypatch):
         return {"chats": [{"sid": x} for x in done if only is None or x in only], "more": False}
     monkeypatch.setattr(p, "project_chats", project_chats)
     monkeypatch.setattr(p, "project_history", lambda pid, sid, before=None: {"items": [], "sid": sid})
-    monkeypatch.setattr(p, "project_resume", lambda pid, sid, person=None, uid=None: {"id": "@9", "sid": sid})
+    monkeypatch.setattr(p, "project_resume", lambda pid, sid, person=None, uid=None, guest=False:
+                        {"id": "@9", "sid": sid, "guest": guest})
     return data, made
 
 
@@ -417,6 +483,16 @@ def test_project_link_sees_its_project_only(server, monkeypatch):
     assert code == 410 and "Проект" in r3["error"]
 
 
+def test_guest_is_told_only_about_own_chats_moving(server, monkeypatch):
+    s = server
+    proj_server(s, monkeypatch)
+    d, cookie = proj_link(s)
+    mine = {**W1, "id": "@8", "focus": d["id"]}
+    monkeypatch.setattr(s["p"].pult, "moving", lambda: [dict(W1), dict(W2), mine])
+    assert call(s["base"], "/api/sessions", None, cookie, FX)[1]["moving"] == ["@8"]
+    assert call(s["base"], "/api/sessions", None, owner(s))[1]["moving"] == ["@1", "@2", "@8"]
+
+
 def test_project_link_finished_chats_only_its_own(server, monkeypatch):
     """Штаб 25.11 (GemoGuide): по ссылке на проект — завершённые чаты, начатые по ней; чаты владельца в той же папке
     (его серверы, почта, задачи) — не видны, не читаются и не продолжаются."""
@@ -435,7 +511,7 @@ def test_project_link_finished_chats_only_its_own(server, monkeypatch):
     assert [c["sid"] for c in r["chats"]] == ["sid-3"]                               # свой — виден, чужой — нет
     assert call(s["base"], "/api/project/history?id=p-shop&sid=sid-3", None, cookie, FX)[0] == 200
     code, rr, _ = call(s["base"], "/api/project/resume", {"id": "p-shop", "sid": "sid-3"}, cookie, FX)
-    assert code == 200 and rr["sid"] == "sid-3"
+    assert code == 200 and rr["sid"] == "sid-3" and rr["guest"] is True              # окно — гостя, не владельца
     code, r, _ = call(s["base"], "/api/project/sessions?id=p-shop", None, owner(s))   # владелец видит всё
     assert [c["sid"] for c in r["chats"]] == ["owner-old", "sid-3"]
 
@@ -847,3 +923,24 @@ def test_extend_keeps_history(tmp_path):
 def test_extend_owner_only():
     from gas_pult import access
     assert "/api/focus/extend" in access.OWNER_ONLY
+
+
+def test_labeled_window_chat_survives_link_change(server, monkeypatch):
+    """GemoGuide 17.12: окно видно ссылке по метке, потом перешло на новую сессию (ветка, /clear). Разговор окна должен
+    попасть в ссылку и в реестр человека — иначе с концом этой ссылки чат пропадает, а новая ссылка его не наследует."""
+    s = server
+    proj_server(s, monkeypatch)
+    d, cookie = proj_link(s)
+    rid, branch = d["id"], "6f4c4809-d28c-4bd0-8ea1-7aee32e6a0b2"
+    s["wins"].w["@5"] = {"id": "@5", "name": "shop-5", "path": "/srv/shop", "cmd": "claude", "sid": branch,
+                         "focus": rid}                                    # видно только по метке
+    assert branch not in focus.Focus.chats(s["p"].focus._load()[rid])
+    code, r, _ = call(s["base"], "/api/sessions", None, cookie, FX)
+    assert code == 200 and "@5" in [x["id"] for x in r["sessions"]]
+    assert branch in focus.Focus.chats(s["p"].focus._load()[rid])           # записан в ссылку
+    d2, _ = proj_link(s)                                                    # тому же человеку — новая ссылка
+    assert branch in focus.Focus.chats(s["p"].focus._load()[d2["id"]])      # и чат с ним
+    s["wins"].w["@6"] = {"id": "@6", "name": "shop-6", "path": "/srv/shop", "cmd": "claude",
+                         "sid": "7f5e1d2a-0000-4000-8000-000000000006"}     # окно без метки — не наше
+    call(s["base"], "/api/sessions", None, cookie, FX)
+    assert "7f5e1d2a-0000-4000-8000-000000000006" not in focus.Focus.chats(s["p"].focus._load()[rid])

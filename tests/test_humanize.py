@@ -5,6 +5,7 @@
 ошибки и неизвестное. Неизвестное — общая фраза и три чипа, без сырого текста."""
 
 import re
+from pathlib import Path
 
 import pytest
 
@@ -242,6 +243,11 @@ def test_fetch_and_mcp_wider_permissions():
     m = h.parse(MCP)
     assert keys(m) == ["yes", "yes-always", "no-tell", "details"] and "notion" not in str(m).lower()
     assert chip(h.parse(READ), "yes-read-dir")["level"] == 2
+    # 2.1.350: папка — не «сайт», авторежим — не общее «расширенное разрешение» (проверено на стенде 16.12)
+    out = h.parse((Path(__file__).parent / "fixtures/cc_screens/outside.txt").read_text(encoding="utf-8").splitlines())
+    assert [(o["key"], o["level"]) for o in out["options"][:4]] == [("yes", 1), ("yes-dir", 2), ("yes-auto", 2),
+                                                                   ("no", 1)]
+    assert "папк" in chip(out, "yes-dir")["label_ru"] and "В этом чате" in chip(out, "yes-auto")["note_ru"]
 
 
 def test_trust_and_plan():
@@ -253,6 +259,26 @@ def test_trust_and_plan():
     assert chip(p, "plan-auto")["level"] == 2 and chip(p, "plan-manual")["level"] == 1
     plain = h.parse(PLAIN)                                   # меню без номеров — выбираем пункт по тексту
     assert chip(plain, "yes-proceed")["send"] == {"text": "Yes, proceed"}
+
+
+def test_connected_folder_at_start():
+    """Подключённый репозиторий: Claude Code 2.1.350 спрашивает о нём при каждом запуске. Esc закрыл бы чат — «нет»
+    отправляем пунктом меню (стенд 17.12)."""
+    out = h.parse((Path(__file__).parent / "fixtures/cc_screens/adddir.txt").read_text(encoding="utf-8").splitlines())
+    assert out["known"] and "подключённую папку" in out["title_ru"] and out["selected"] == "adddir-no"
+    assert [(o["key"], o["send"]) for o in out["options"]] == [
+        ("adddir-no", {"text": "No, start without it"}), ("adddir-yes", {"text": "Yes, add it"}),
+        ("details", {"show": "details"})]
+
+
+def test_background_tasks_on_exit():
+    """Claude Code 2.1.350 переписал вопрос о фоновых задачах (стенд 17.12): подсказка — со строчной буквы."""
+    out = h.parse((Path(__file__).parent / "fixtures/cc_screens/exit_tasks.txt").read_text(
+        encoding="utf-8").splitlines())
+    assert out["known"] and "фоновые задачи" in out["title_ru"]
+    assert [(o["key"], o["send"]) for o in out["options"]] == [
+        ("exit-stop", {"n": "1"}), ("exit-keep", {"n": "2"}), ("exit-stay", {"n": "3"}),
+        ("details", {"show": "details"})]
 
 
 def test_agent_question_keeps_model_text_and_translates_service_items():
@@ -309,11 +335,32 @@ def test_no_dialog_no_question():
     ("Context low (8% remaining) · Run /compact to compact & continue", "context"),
     ("[Request interrupted by user]", "interrupted"),
     ("Interrupted by user", "interrupted"),
-    ("API Error: 400 invalid_request_error", "api"),
+    ("API Error: 400 invalid_request_error", "request"),
+    # 16.12: виды из журналов сервера за месяц — раньше часть была «неизвестна», и человек видел английский текст
+    ("Login expired · Please run /login", "auth"),
+    ("Failed to authenticate: OAuth session expired and could not be refreshed", "auth"),
+    ("Your account is on hold and can't use Claude Code. View details or appeal: https://claude.ai/restricted", "hold"),
+    ("Claude Code can't use your Claude subscription, usually because a payment is past due", "unpaid"),
+    ("You've hit your 5-hour limit · resets 3pm (Europe/Amsterdam)", "limit"),
+    ("There's an issue with the selected model (deepseek/x). It may not exist or you may not have access", "model"),
+    ("API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)", "network"),
+    ("API Error: Connection lost mid-response. The response above may be incomplete.", "network"),
+    ("API Error: 422 Failed to deserialize the JSON body into the target type", "request"),
+    ("This session belongs to another account, so nothing was sent.", "account"),
+    ("API Error: something new", "api"),
 ])
 def test_errors_human(text, key):
     e = h.error(text)
     assert e and e["key"] == key and not LATIN.search(e["ru"]) and not CYR.search(e["en"]), (text, e)
+
+
+def test_error_kind_by_code_and_short_phrase():
+    """Текст общий — вид берём из кода записи; у каждого вида есть короткая фраза для строки статуса."""
+    assert h.error_key("что-то новое", "account_on_hold") == "hold" and h.error_key("", "rate_limit") == "limit"
+    assert h.error_key("API Error: Connection refused (ECONNREFUSED)", "server_error") == "network"     # текст точнее
+    assert h.error_key("что-то новое", "unknown") == "api"
+    for key in {k for k, _ in h.ERRORS} - {"interrupted"} | set(h.ERROR_CODES.values()):
+        assert h.text(f"fail.{key}")["ru"] and h.text(f"err.{key}")["en"]
 
 
 def test_plain_text_is_not_an_error():

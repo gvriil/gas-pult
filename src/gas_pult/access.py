@@ -21,7 +21,7 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/commands/output", "/api/close",
               "/api/restart", "/api/keys", "/api/keys/remove", "/api/providers", "/api/voice/choose",
               "/api/models", "/api/openrouter/start", "/api/openrouter/info", "/api/openrouter/models",
-              "/api/people", "/api/people/role", "/api/people/remove", "/api/fallback", "/api/team",
+              "/api/people", "/api/people/role", "/api/people/remove", "/api/people/name", "/api/fallback", "/api/team",
               "/api/cost/limits", "/api/cost/decide",
               "/api/model/default", "/api/balance/clear", "/api/module/delete", *TERM,
               "/api/chat/delete", "/api/chat/restore", "/api/chat/trash", "/api/stopped/clear", "/api/notify/level",
@@ -37,7 +37,8 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/login/code", "/api/login/check"}          # шторка «Нужен вход» (logins.py) — только владельцу
 # Админ (people.py, владелец 17.11): из владельческого — только люди, приглашения, пространства (смотреть и
 # подключаться) и перезапуск сессий без смены модели. Ключи, деньги, команды на сервере, пространства — нет.
-ADMIN_OK = {"/api/people", "/api/people/role", "/api/people/remove", "/api/people/access", "/api/spaces",
+ADMIN_OK = {"/api/people", "/api/people/role", "/api/people/remove", "/api/people/access", "/api/people/name",
+            "/api/spaces",
             "/api/invite/new", "/api/space/connect", "/api/restart"}
 OWNER_ONLY |= {"/api/people/access"}
 OWNER_ONLY |= {"/api/q/new", "/api/q/list", "/api/q/answers"}   # анкеты клиентов (0010) — только владелец
@@ -153,6 +154,11 @@ SPACE_OK |= set(SPACE_MCP)
 DRAFTS = ("/api/drafts", "/api/drafts/yes", "/api/drafts/no", "/api/drafts/retry")   # retry — снова ждёт «Да»
 SPACE_OK |= set(DRAFTS)
 CONFIRM |= {"/api/drafts/yes"}
+# Амбассадор (владелец 18.12, ``people.LEVELS``): тестировщик, которому владелец в «Людях» открыл смену модели чата в
+# своём пространстве. Тестировщику — 403 code=space, как раньше; владельцу — любое пространство; админу — смотреть
+# список (смену модели отказывает маршрут: модель и расход — у владельца). Уровень назначает только владелец.
+SPACE_AMB = {"/api/space/models", "/api/space/model"}
+OWNER_ONLY |= {"/api/people/level"}
 # Что тратит деньги: тестировщику — только пока дневной бюджет пространства не исчерпан (клавиши, Esc — можно).
 BUDGET_PATHS = {"/api/send", "/api/new", "/api/command", "/api/select", "/api/space/resume", "/api/project/session",
                 "/api/project/resume"}
@@ -200,6 +206,10 @@ DEMO_GET = {"/api/meta", "/api/sessions", "/api/history", "/api/screen", "/api/a
 DEMO_POST = {"/api/select", "/api/key", "/api/logout"}
 # Фокус на проект (ссылка с ``proj``): весь проект — его окна, «Новая сессия в проекте», завершённые чаты; ``id``
 # проекта в запросе — только её. Ссылке на одну сессию эти пути закрыты (403), как раньше.
+# Ссылка тестового профиля владельца (lab.py): запросы, которые тратят модель чата. Модель ему закрыли — 403
+# ``model_closed``, а читать переписку и сменить модель можно (``H.focus_do``).
+LAB_USES = {"/api/send", "/api/resend", "/api/command", "/api/revive", "/api/model", "/api/effort", "/api/starter",
+            "/api/select", "/api/key"}
 FOCUS_PROJ_GET = {"/api/project", "/api/project/sessions", "/api/project/history"}
 FOCUS_PROJ_POST = {"/api/project/session", "/api/project/resume"}
 # Адрес клиента из заголовков прокси — только если запрос пришёл с этой машины (Caddy, cloudflared).
@@ -245,7 +255,8 @@ V1_POST = {
 APITOKENS = ("/api/apitokens", "/api/apitokens/new", "/api/apitokens/revoke")
 V1_NEVER = (CONFIRM | set(TERM) | set(TTY) | set(DRAFTS) | set(BILLING_POST) | set(APITOKENS) | set(MESSENGERS) |
             {"/api/drafts/check", "/api/bridge/confirm", "/api/bridge/reject", "/api/tasks/run", "/api/tasks/remove",
-             "/api/people", "/api/people/role", "/api/people/remove", "/api/people/access", "/api/keys",
+             "/api/people", "/api/people/role", "/api/people/remove", "/api/people/access", "/api/people/linux",
+             "/api/people/name", "/api/keys",
              "/api/keys/remove", "/api/providers", "/api/prefs", PERSONA, "/api/notify/prefs", "/api/notify/level",
              "/api/model/default", "/api/cost/limits", "/api/invite/new", "/api/focus/new", "/api/close",
              "/api/restart", "/api/login/code"}) - {"/api/drafts"}
@@ -278,5 +289,11 @@ V1_NEVER |= {CONSENT}
 OWNER_ONLY |= {"/api/people/debug", "/api/people/debug/log"}
 CONFIRM |= {"/api/people/debug", "/api/debug/shell/new"}
 DEBUG_PATHS = ("/api/debug/shells", "/api/debug/shell/new", "/api/debug/shell/end")
+# «Пользователь Ubuntu» человека (владелец 18.12): смотреть и переназначать — только владелец, не через токен API.
+OWNER_ONLY |= {"/api/people/linux"}
 OWNER_ONLY |= {"/api/focus/forever"}                    # «Без срока» у ссылки (01.12)
+# Тестовые профили владельца (lab.py, 17.12): открывают его подписки — только ему, с подтверждённого входа
+LAB = ("/api/lab", "/api/lab/profile", "/api/lab/link")
+OWNER_ONLY |= set(LAB)
+CONFIRM |= set(LAB)
 OWNER_ONLY |= {"/api/connhealth", "/api/connhealth/check", "/api/connhealth/reconnect"}   # подключения (T072 п.8)

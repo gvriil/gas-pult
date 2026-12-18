@@ -10,6 +10,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 
 import pytest
+from launch import bare
 
 from gas_pult import mcp, models, people, tmux, transcripts, webapp, webauth
 from gas_pult.config import Config
@@ -107,11 +108,12 @@ def panel(monkeypatch, tmp_path):
 
 
 def test_new_restart_revive_keep_who_opened(panel, monkeypatch, tmp_path):
+    monkeypatch.setattr(panel.tmux, "windows", lambda: [])              # без настоящего tmux: на macOS в CI его нет
     opened, respawned = [], []
     monkeypatch.setattr(webapp.setup, "installed", lambda *a, **k: True)   # в CI нет claude
     # новое окно — со своим журналом (--session-id, задача 49): сверяем команду без него
     monkeypatch.setattr(panel.tmux, "new_window", lambda name, path, cmd, mark="claude", by="", sid="":
-                        opened.append((cmd.split(" --session-id ")[0], by)) or "@9")
+                        opened.append((bare(cmd).split(" --session-id ")[0], by)) or "@9")
     home = tmp_path / "people" / str(MEMBER) / "claude"
     panel.new(0, "", person=MEMBER)
     assert opened[-1] == (f"CLAUDE_CONFIG_DIR={home} claude", str(MEMBER)) and home.is_dir()

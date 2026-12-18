@@ -66,6 +66,11 @@ STAFF_ROLES = ("member", "viewer")               # кого админ може�
 FIELDS = ("chosen", "phone_cc", "phone_hash", "phone_at", "ip_cc", "ip_at")
 RANK = {"viewer": 1, "member": 2, "admin": 3, "owner": 4}
 TITLES = {"owner": "владелец", "admin": "админ", "member": "участник", "viewer": "наблюдатель"}
+# Уровень человека в пространстве (владелец 18.12): «тестировщик» — как было; «амбассадор» — ещё и меняет модель чата
+# в своём пространстве (``access.SPACE_AMB``). Уровень есть только у людей с пространством; назначает владелец
+# в «Людях» (/users).
+LEVELS = ("tester", "ambassador")
+LEVEL_TITLES = {"tester": "тестировщик", "ambassador": "амбассадор"}
 LANGS = ("ru", "en")
 PREFS = {"simple": False, "lang": "ru"}            # по умолчанию — полный режим и русский: у текущих ничего не меняется
 RATES = (1.0, 1.25, 1.5, 2.0)                      # скорость озвучки в панели
@@ -165,10 +170,13 @@ class People:
             space = old.get("tenant", "") if tenant is None else tenant
             if space:                                    # имя — по тем же правилам, что у pult-tenant
                 rec["tenant"] = tenants.check_slug(space)
+                if old.get("level") in LEVELS and space == old.get("tenant"):   # уровень — в том же пространстве
+                    rec["level"] = old["level"]
             d[str(int(uid))] = rec
             self._save(d)
 
-    def add_guest(self, name: str, role: str, tenant: str, until: int | None = None, plan: str = "") -> int:
+    def add_guest(self, name: str, role: str, tenant: str, until: int | None = None, plan: str = "",
+                  terms_by_use: bool = False) -> int:
         """Новый гость без Telegram — тестировщик пространства ``tenant``. Возвращает его внутренний ID."""
         name = " ".join(str(name or "").split())[:60]
         if not name:
@@ -182,9 +190,17 @@ class People:
                 pass
             d[str(uid)] = {"role": role, "name": name, "username": "", "added": int(time.time()), "tenant": tenant,
                            "kind": "guest", **({"access_until": int(until)} if until else {}),
-                           **({"plan": plan} if plan else {})}
+                           **({"plan": plan} if plan else {}),
+                           **({"terms_use": True} if terms_by_use else {})}
             self._save(d)
         return uid
+
+    def terms_by_use(self, uid) -> bool:
+        """Гость по приглашению: условия — строкой на экране, согласие — первое действие (как у ссылки «клиента»)."""
+        try:
+            return bool((self._get(int(uid)) or {}).get("terms_use"))
+        except (TypeError, ValueError):
+            return False
 
     def seen(self, uid, device: str = ""):
         """Вход в панель: когда и с какого устройства (коротко, без IP) — владелец видит это в «Людях»."""
@@ -266,6 +282,35 @@ class People:
             return v["tenant"]
         p = self._get(uid) or {}
         return p.get("tenant") or None if p.get("role") in ROLES and not expired(p) else None
+
+    def level(self, uid) -> str | None:
+        """Уровень в пространстве: «tester» или «ambassador»; человек без пространства — None. Ссылка на пространство
+        (фокус, ``virtual``) — всегда тестировщик: уровень назначают человеку, а не ссылке."""
+        if not (slug := self.tenant(uid)):
+            return None
+        uid = int(uid)
+        if uid < 0 and self.virtual and self.virtual(uid):
+            return "tester"
+        p = self._get(uid) or {}
+        return p["level"] if p.get("level") in LEVELS and p.get("tenant") == slug else "tester"
+
+    def set_level(self, uid: int, level: str) -> str:
+        """Назначить уровень в пространстве. Только человеку с пространством; «tester» — уровень по умолчанию."""
+        if level not in LEVELS:
+            raise ValueError("уровень: тестировщик или амбассадор")
+        with self._locked():
+            d = self._load()
+            rec = d.get(str(int(uid)))
+            if not rec or rec.get("role") not in ROLES:
+                raise ValueError("такого человека нет в списке")
+            if not rec.get("tenant"):
+                raise ValueError("уровень — только у человека с пространством")
+            if level == "tester":
+                rec.pop("level", None)
+            else:
+                rec["level"] = level
+            self._save(d)
+        return level
 
     def remove(self, uid: int):
         """Отключить человека: роль и согласие удаляются, любой его вход перестаёт работать сразу."""
@@ -512,7 +557,7 @@ def claude_dir(data: Path, uid, owners) -> Path | None:
     for x in (d, d.parent, d.parent.parent):
         x.chmod(0o700)
     try:                                                # скрытие секретов — в каждой папке человека (secrets_guard)
-        secrets_guard.install(d, out=None)
+        secrets_guard.install(d, out=None, files=str(data / secrets_guard.FILES_DIR))
         injection_guard.install(d, out=None)             # ловушки в данных и ПДн (GAS-16, слой 5)
     except (OSError, ValueError) as e:
         print(f"secrets_guard: {d}: {type(e).__name__}", file=sys.stderr, flush=True)

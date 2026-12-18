@@ -9,9 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from gas_pult import agent_watch, codex_journal, harness, tmux
+from gas_pult import agent_watch, codex_journal, focus, harness, lab, tmux
 from gas_pult.botparts import monitor
 from gas_pult.botparts.base import NotReady
+from gas_pult.botparts.windows import WindowsPart
 
 SCR = Path(__file__).parent / "fixtures" / "codex_screens"
 SID = "01a254e5-05e9-7333-9462-9d1a4fb3c65f"
@@ -78,6 +79,33 @@ def test_ready_for_text_refuses_codex_question():
     assert p.ready_for_text("@3") is None                              # поле ввода свободно — вставляем
 
 
+def test_model_nudge_is_closed_and_the_message_goes_on(monkeypatch):
+    """Лимит Codex кончается — он предлагает модель дешевле и закрывает поле ввода (стенд 17.12). Сообщение человека не
+    ждёт: вопрос закрываем Esc, модель остаётся прежней. Новые окна этого вопроса не показывают вовсе."""
+    h, scr, sent = harness.HARNESSES["codex"], [screen("nudge")], []
+
+    class Tm:
+        def window(self, wid):
+            return {"id": wid, "harness": "codex"}
+
+        def screen(self, wid, n=40):
+            return scr[0].splitlines()
+
+        def keys(self, wid, *keys):
+            sent.append(keys)
+            scr[0] = screen("idle")
+    pult = WindowsPart.__new__(WindowsPart)
+    pult.tmux = Tm()
+    assert h.input_box(screen("nudge").splitlines()) is None
+    pult.ready_agent("@1", h, sleep=lambda s: None)
+    assert sent == [("Escape",)]
+    for other in ("approval", "trust", "update", "idle", "network", "lost_enter"):
+        assert h.dismiss(screen(other).splitlines()) == [], other                  # чужие вопросы не трогаем
+    assert h.dismiss([*screen("nudge").splitlines(), "", *screen("idle").splitlines()]) == []      # вопрос уже закрыли
+    monkeypatch.setattr(h, "binary", lambda: "/bin/codex")
+    assert " -c notice.hide_rate_limit_model_nudge=true" in h.launch("")
+
+
 def test_trust_answered_for_codex_too():
     """Решение владельца 18.11 («папку выбрал человек — пульт отвечает «да» сам») — и для вопроса Codex."""
     assert tmux.trust_keys(screen("trust")) == ["Enter"]
@@ -91,8 +119,11 @@ def test_launch_without_update_question(monkeypatch, tmp_path):
     fake.write_text("#!/bin/sh\n")
     fake.chmod(0o755)
     monkeypatch.setenv("GAS_PULT_CODEX", str(fake))
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "home"))
     h = harness.HARNESSES["codex"]
-    cmd = f"{fake} -c check_for_update_on_startup=false -a on-request -s workspace-write"
+    cmd = (f"{fake} -c check_for_update_on_startup=false -a on-request -s workspace-write"
+           " -c notice.hide_rate_limit_model_nudge=true"
+           """ -c 'project_doc_fallback_filenames=["CLAUDE.md"]'""")          # правила проекта, если нет AGENTS.md
     assert h.launch("") == cmd
     assert h.launch(SID, resume=True) == f"{cmd} resume {SID}"
 
@@ -370,14 +401,33 @@ def test_tick_restarts_killed_window_and_keeps_state(tmp_path, monkeypatch):
     assert oct((tmp_path / agent_watch.FILE).stat().st_mode & 0o777) == "0o600"
     del p._aw_at                                                        # служба пульта перезапущена — состояние с диска
     agent_watch.tick(p, now=1016.0)
-    cmd = f"{codex} -c check_for_update_on_startup=false -a on-request -s workspace-write resume {SID}"
-    assert p.tmux.did == [("respawn", "@3", cmd, "codex", SID)]
+    (did,) = p.tmux.did
+    assert (did[0], did[1], *did[3:]) == ("respawn", "@3", "codex", SID)
+    assert did[2].startswith(f"{codex} -c check_for_update_on_startup=false ") and did[2].endswith(f" resume {SID}")
     p.tmux.ws, p.tmux.screens = [win(tag=SID)], {"@3": screen("idle")}
     agent_watch.tick(p, now=1030.0)
     assert ("agent_watch", {"w": "@3", "act": "note", "why": "", "tries": 1}) in p.events
     p.tmux.ws = []                                                      # окно закрыли — запись прочь
     agent_watch.tick(p, now=1040.0)
     assert json.loads((tmp_path / agent_watch.FILE).read_text()) == {}
+
+
+@pytest.mark.parametrize("opened", [True, False])
+def test_codex_closed_to_a_profile_is_not_restarted(tmp_path, monkeypatch, opened):
+    """Codex тестовому профилю закрыли, пока его чат лежал упавшим, — сторож его не поднимает (приёмка 17.12)."""
+    monkeypatch.setattr(agent_watch, "boot_id", lambda: "b1")
+    p = FakePult(tmp_path, [win(tag=SID)], {"@3": screen("idle")})
+    p.focus = focus.Focus(tmp_path / "focus.json")
+    rules = lab.of(p.cfg)
+    rules.switch(True, 1)
+    me = rules.put({"name": "Мария", "open": ["codex"] if opened else ["claude"]})["id"]
+    link = p.focus.new({"id": "", "path": "/p", "name": "Мария"}, 1, proj="p1", profile=me)["id"]
+    p.tmux.ws[0]["focus"] = link
+    agent_watch.tick(p, now=990.0)
+    p.tmux.ws, p.tmux.screens = [{**win(stopped=True, tag=SID), "focus": link}], {"@3": screen("killed")}
+    del p._aw_at
+    agent_watch.tick(p, now=1000.0)
+    assert bool(p.told) is opened
 
 
 def test_tick_ignores_other_agents_and_spaces(tmp_path):

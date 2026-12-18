@@ -322,6 +322,57 @@ def _strings(obj):
             yield from _strings(v)
 
 
+# Файлы чата (doctext.py): ``<данные>/files/<чат>/<имя>.txt`` — текст документа, который прислал человек. Здесь — потому
+# что хук запускается одним файлом, без пакета.
+FILES_DIR, SENT_FILE = "files", ".sent"
+CHAT_ID = re.compile(r"[0-9a-fA-F-]{8,64}")
+
+
+def room_of(files: str, session: str) -> str:
+    """Папка файлов чата, который ведёт сессия ``session``: номер чата — в ``projects.json`` (``projects.chat_id_of``).
+    Не знаем — "": папку другого чата не назовём."""
+    try:
+        with open(os.path.join(os.path.dirname(files), "projects.json"), encoding="utf-8") as f:
+            rec = (json.load(f).get("sessions") or {}).get(session) or {}
+    except (OSError, ValueError, AttributeError):
+        rec = {}
+    chat = str(rec.get("chat_id") or session)
+    room = os.path.join(files, chat) if files and CHAT_ID.fullmatch(chat) else ""
+    return room if room and os.path.isdir(room) else ""
+
+
+def given(files: str, session: str, path: str, cwd: str = "") -> bool:
+    """Этот файл человек сам прислал чату, который ведёт сессия (``doctext.sent``), — спрашивать не о чем."""
+    room = room_of(files, session)
+    if not room or not path:
+        return False
+    try:
+        with open(os.path.join(room, SENT_FILE), encoding="utf-8") as f:
+            names = {os.path.realpath(x) for x in f.read().splitlines() if x}
+    except OSError:
+        return False
+    return os.path.realpath(os.path.join(cwd, path)) in names
+
+
+def text_twin(room: str, path: str) -> str:
+    """Файл с текстом документа ``path`` в папке чата, если пульт его извлёк; нет — ""."""
+    f = os.path.join(room, os.path.basename(path) + ".txt") if room and path else ""
+    return f if f and os.path.isfile(f) else ""
+
+
+def drive_words(tool: str, inp: dict) -> list[str]:
+    """Что в вызове инструмента может быть путём: поля с путём, у Bash — каждое слово команды."""
+    inp = inp if isinstance(inp, dict) else {}
+    if tool != "Bash":
+        return [s for k, s in _strings(inp) if k in DRIVE_KEYS or (tool == "Glob" and k == "pattern")]
+    cmd = str(inp.get("command") or "")
+    try:
+        toks = shlex.split(cmd, comments=True)
+    except ValueError:
+        toks = cmd.split()
+    return toks + [t for tok in toks for t in re.split(r"[=:,;|&<>()]", tok) if t and t != tok]
+
+
 def drive_target(tool: str, inp: dict, cwd: str, roots) -> str | None:
     """Путь в закрытой папке Диска, которого касается инструмент (или None). Любой инструмент: пути в аргументах,
     текст с ~/drive и $HOME/drive; Bash — ещё и каждое слово команды относительно папки сессии."""
@@ -330,17 +381,8 @@ def drive_target(tool: str, inp: dict, cwd: str, roots) -> str | None:
     if tool in ("Bash", "Grep", "Glob", "LS") and any(_inside(p, roots) for p in _resolve(cwd, "/")):
         return cwd                                              # сессия сама стоит в папке Диска
     forms = _tilde_forms(roots)
-    if tool == "Bash":                                          # команда: весь текст и каждое слово
-        cmd = str(inp.get("command") or "")
-        try:
-            toks = shlex.split(cmd, comments=True)
-        except ValueError:
-            toks = cmd.split()
-        words = [cmd, *(t for tok in toks for t in re.split(r"[=:,;|&<>()]", tok) if t)]
-        resolve = words[1:]
-    else:                                                       # любой инструмент (и MCP): поля с путём
-        resolve = [s for k, s in _strings(inp) if k in DRIVE_KEYS or (tool == "Glob" and k == "pattern")]
-        words = resolve
+    resolve = drive_words(tool, inp)
+    words = [str(inp.get("command") or ""), *resolve] if tool == "Bash" else resolve     # у команды — и весь текст
     for s in words:
         for f in forms:
             i = s.find(f)
@@ -352,18 +394,68 @@ def drive_target(tool: str, inp: dict, cwd: str, roots) -> str | None:
     return None
 
 
-def drive_handle(data: dict, roots) -> dict | None:
+def drive_handle(data: dict, roots, files: str = "") -> dict | None:
+    """Отказ инструменту с путём на Диске. Файл прислал сам человек и пульт извлёк текст — называем, где он лежит.
+    Иначе — точная причина и что попросить. Раньше здесь был совет «откройте в окне с Claude»: модель пересказывала его
+    человеку как «переключитесь на Claude» (16.12)."""
     if data.get("hook_event_name") != "PreToolUse":
         return None
-    hit = drive_target(str(data.get("tool_name") or ""), data.get("tool_input") or {}, data.get("cwd") or "", roots)
+    tool, inp, cwd = str(data.get("tool_name") or ""), data.get("tool_input") or {}, data.get("cwd") or ""
+    hit = drive_target(tool, inp, cwd, roots)
     if not hit:
         return None
-    return {"hookSpecificOutput": {
-        "hookEventName": "PreToolUse", "permissionDecision": "deny",
-        "permissionDecisionReason": (f"Папка Google Диска закрыта для модели этого окна ({hit}): бесплатные модели, "
-                                     "DeepSeek напрямую и OpenRouter без запрета обучения могут учиться на данных "
-                                     "(Google API Limited Use, правило «Данные Google»). Откройте Диск в окне с "
-                                     "Claude или попросите человека переложить нужный файл в папку проекта.")}}
+    room = room_of(files, str(data.get("session_id") or ""))
+    texts = dict.fromkeys(t for s in drive_words(tool, inp) for p in _resolve(s, cwd or os.getcwd())
+                          if _inside(p, roots) and (t := text_twin(room, p)))
+    if texts:
+        why = ("Этот файл лежит на Google Диске, закрытом для модели чата. Но его прислал сам человек, и текст уже "
+               "извлечён — прочитай его: " + ", ".join(texts))
+    else:
+        why = (f"Папка Google Диска закрыта для модели этого чата ({hit}): данные Google передаём только моделям, "
+               "которые на них не учатся (правило «Данные Google»). Скажи человеку эту причину и попроси прислать файл "
+               "прямо в этот чат — так он откроется. Не советуй сменить модель.")
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                   "permissionDecisionReason": why}}
+
+
+# ---------- чат тестового профиля владельца: читать — только свою папку (lab.py, 17.12) ----------
+# Просьбы в сообщении мало: по прямому вопросу Claude открыл файл соседнего проекта (стенд 17.12). Чат узнаём по номеру
+# сессии: пометку ему ставит ``chatmcp.seal`` в ``chat-mcp.json`` рядом с папкой файлов чатов. Это запрет
+# инструментам, а не изоляция: путь, который команда собирает сама, хук не увидит. Полная изоляция — пространство.
+SEALED = ("@guest", "@none")
+SYSTEM = ("/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc", "/opt", "/nix", "/dev", "/proc", "/sys", "/tmp",
+          "/var/tmp", "/private/tmp", "/private/var/folders", "/System", "/Library")       # программы и временное
+
+
+def sealed(files: str, session: str) -> bool:
+    try:
+        with open(os.path.join(os.path.dirname(files), "chat-mcp.json"), encoding="utf-8") as f:
+            marks = json.load(f).get(session)
+    except (OSError, ValueError, AttributeError):
+        return False
+    return isinstance(marks, list) and any(m in SEALED for m in marks)
+
+
+def outside(data: dict, files: str) -> str | None:
+    """Путь вне папки чата, которого касается инструмент (или None). Открыто: папка проекта, файлы этого чата и его
+    память, навыки, программы и системные папки. Остальное — чужие файлы, где бы они ни лежали."""
+    tool, inp = str(data.get("tool_name") or ""), data.get("tool_input") or {}
+    sid, cwd = str(data.get("session_id") or ""), data.get("cwd") or os.getcwd()
+    home, log = os.path.realpath(os.path.expanduser("~")), str(data.get("transcript_path") or "")
+    claude = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(home, ".claude")
+    may = [os.environ.get("CLAUDE_PROJECT_DIR") or cwd, room_of(files, sid), os.path.join(claude, "skills"),
+           os.path.join(claude, "plugins"), os.path.join(home, ".agents", "skills"), os.path.join(home, ".local/bin"),
+           os.path.join(os.path.dirname(log), "memory") if log else ""]
+    may = [x for p in may if p for x in (os.path.normpath(p), os.path.realpath(p))]
+    text = str((inp if isinstance(inp, dict) else {}).get("command") or "")
+
+    def closed(p: str) -> bool:
+        p = "/" + p.lstrip("/")                                 # «//home/…» — тот же путь
+        return not (_inside(p, may) or (sid and sid in p)) and (_inside(p, [home]) or not _inside(p, SYSTEM))
+    if tool == "Bash" and closed(os.path.realpath(cwd)):
+        return cwd                                              # команда уже стоит в чужой папке
+    words = [s for s in drive_words(tool, inp) if not (s.startswith("//") and ":" + s in text) and "://" not in s]
+    return next((s for s in words if any(closed(p) for p in _resolve(s, cwd))), None)
 
 
 # ---------- хук ----------
@@ -399,8 +491,9 @@ def prompt_reason(types) -> str:
             "без ключа.")
 
 
-def handle(data: dict) -> dict | None:
-    """Ответ хука на событие Claude Code (JSON со стандартного ввода) — или None: ничего не менять."""
+def handle(data: dict, files: str = "") -> dict | None:
+    """Ответ хука на событие Claude Code (JSON со стандартного ввода) — или None: ничего не менять. ``files`` — папка
+    файлов чатов: файл, который человек сам прислал этому чату, агент читает без вопроса."""
     ev = data.get("hook_event_name")
     cwd = data.get("cwd") or os.getcwd()
     if ev == "UserPromptSubmit":
@@ -417,8 +510,17 @@ def handle(data: dict) -> dict | None:
                 "permissionDecisionReason": (f"Файл {vault} закрыт: база паролей коннекторов (защита Лагоды). Её "
                                              "читает только пульт (gas-pult connectors), агентам — нельзя. Нужен "
                                              "вход в сервис — поставьте задачу человеку.")}}
+        if sealed(files, str(data.get("session_id") or "")) and (hit := outside(data, files)):
+            return {"hookSpecificOutput": {
+                "hookEventName": "PreToolUse", "permissionDecision": "deny",
+                "permissionDecisionReason": (f"Этот чат открывает только файлы своей папки, а {hit} — вне её. Скажи "
+                                             "человеку простыми словами, что такого файла в этом чате нет, и попроси "
+                                             "прислать его сюда. Другой способ открыть его не ищи.")}}
         name = env_target(tool, inp)
         if not name:
+            if tool == "Read" and given(files, str(data.get("session_id") or ""), str(inp.get("file_path") or ""), cwd):
+                return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow",
+                                               "permissionDecisionReason": "файл прислал сам человек в этот чат"}}
             return None
         return {"hookSpecificOutput": {
             "hookEventName": "PreToolUse", "permissionDecision": "deny",
@@ -463,8 +565,9 @@ def _ours(group: dict) -> bool:
     return any(TAG in str(h.get("command", "")) for h in group.get("hooks", []) if isinstance(h, dict))
 
 
-def wanted_hooks(script: Path, python: str) -> dict:
-    cmd = f"{shlex.quote(python)} {shlex.quote(str(script))} hook"
+def wanted_hooks(script: Path, python: str, files: str = "") -> dict:
+    cmd = f"{shlex.quote(python)} {shlex.quote(str(script))} hook" + (f" {shlex.quote(f'--files={files}')}" if files
+                                                                      else "")
     out = {}
     for ev, matcher in EVENTS.items():
         g = {"hooks": [{"type": "command", "command": cmd, "timeout": 20}]}
@@ -499,7 +602,7 @@ def _write(path: Path, text: str, mode: int):
     os.replace(tmp, path)
 
 
-def install(config_dir, python: str | None = None, remove: bool = False, out=print) -> dict:
+def install(config_dir, python: str | None = None, remove: bool = False, out=print, files: str = "") -> dict:
     """Поставить (или убрать) хуки в ``<config_dir>/settings.json``; скрипт — копией в ``<config_dir>/hooks/``.
 
     Идемпотентно: второй запуск ничего не меняет. Перед правкой settings.json — бэкап рядом
@@ -527,7 +630,7 @@ def install(config_dir, python: str | None = None, remove: bool = False, out=pri
         if not script.exists() or script.read_text(encoding="utf-8") != body:
             _write(script, body, 0o644)
             res["changed"] = True
-        new = merge(settings, wanted_hooks(script, python or sys.executable))
+        new = merge(settings, wanted_hooks(script, python or sys.executable, files))
     if new != settings:
         if raw:
             bak = sfile.with_name(f"settings.json.bak-{time.strftime('%Y%m%d-%H%M%S')}")
@@ -541,6 +644,16 @@ def install(config_dir, python: str | None = None, remove: bool = False, out=pri
         out(f"Скрытие секретов {what}: {sfile}" + (f" (бэкап {res['backup']})" if res["backup"] else "")
             + ("" if res["changed"] else " — без изменений"))
     return res
+
+
+def refresh(config_dir) -> bool:
+    """Наши хуки стоят, а копия скрипта — от прежней версии пульта: обновить. Раньше это делали руками после каждой
+    выкладки. ``settings.json`` не трогаем; хуков нет — не ставим."""
+    script, body = Path(config_dir).expanduser() / "hooks" / SCRIPT, Path(__file__).read_text(encoding="utf-8")
+    if not installed(config_dir) or script.read_text(encoding="utf-8") == body:
+        return False
+    _write(script, body, 0o644)
+    return True
 
 
 def installed(config_dir) -> bool:
@@ -558,11 +671,12 @@ def installed(config_dir) -> bool:
 
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    files = next((a.split("=", 1)[1] for a in argv[1:] if a.startswith("--files=")), "")
     if argv[:1] == ["hook"]:
-        return hook_main()
+        return hook_main(handler=lambda d: handle(d, files))
     if argv[:1] == ["drive-hook"]:                      # окно модели, которой нельзя данные Google (models.command)
-        roots = drive_roots(argv[1:])
-        return hook_main(handler=lambda d: drive_handle(d, roots))
+        roots = drive_roots(a for a in argv[1:] if not a.startswith("--files="))
+        return hook_main(handler=lambda d: drive_handle(d, roots, files))
     if argv[:1] == ["check"]:                           # проверить текст со стандартного ввода: только типы
         types = find(sys.stdin.read(), env_values(os.getcwd()))
         print(", ".join(types) if types else "секретов не найдено")

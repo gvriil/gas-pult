@@ -258,6 +258,39 @@ def test_units_limits_and_sandbox():
     assert "RestrictSUIDSGID" not in sv and "NoNewPrivileges=yes" in sv
     share, timer = tenant_admin.share_units(lay, "demo")
     assert "User=pult_t_demo" in share and "chmod g+r" in share and "OnUnitActiveSec=30s" in timer
+    # служба — в группе пульта: иначе chmod от пользователя пространства снимал setgid (журнал 18.12 — не прочесть)
+    assert "SupplementaryGroups=pult-ro" in share and "chgrp -h pult-ro" in share and "chmod g+rxs" in share
+    assert "/srv/pult/tenants/demo/config/agy" in share and "-name *token* -o" in share
+
+
+def test_share_unit_runs_and_keeps_secrets(tmp_path):
+    """Команды службы — настоящий ``find`` на временной папке (группа — своя: pult-ro в CI нет): журнал и папка
+    открываются группе, папке — setgid, файл входа Antigravity остаётся 0600."""
+    import grp
+    import shlex
+    root = tmp_path / "srv"
+    lay = tenant_admin.Layout(root, tmp_path / "etc")
+    p = tenants.paths("demo", lay.tenants)
+    chat = p["config_claude_projects"] / "-srv-demo-home-projects-x"
+    agy = p["config_agy"] / ".gemini" / "antigravity-cli"
+    for d in (chat, agy / "brain"):
+        d.mkdir(parents=True)
+    os.chmod(chat, 0o700)
+    (chat / "a.jsonl").write_text("{}\n")
+    os.chmod(chat / "a.jsonl", 0o600)
+    for name in ("antigravity-oauth-token", "conversation_summaries.db"):
+        (agy / name).write_text("x")
+        os.chmod(agy / name, 0o600)
+    mine = grp.getgrgid(os.getgid()).gr_name
+    share, _ = tenant_admin.share_units(lay, "demo")
+    for line in share.splitlines():
+        if line.startswith("ExecStart="):
+            argv = [mine if a == "pult-ro" else a for a in shlex.split(line.split("=", 1)[1])]
+            assert subprocess.run(argv, capture_output=True).returncode == 0, argv
+    mode = lambda q: os.stat(q).st_mode & 0o7777            # noqa: E731
+    assert mode(chat) & 0o2050 == 0o2050                                    # папка: g+rx и setgid
+    assert mode(chat / "a.jsonl") & 0o040 and mode(agy / "conversation_summaries.db") & 0o040
+    assert mode(agy / "antigravity-oauth-token") == 0o600                   # вход — только у пространства
 
 
 class FakeSystem:

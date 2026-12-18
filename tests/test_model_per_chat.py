@@ -25,10 +25,12 @@ def panel(monkeypatch, tmp_path):
     state = {"active": "@2"}
     monkeypatch.setattr(p.pult, "state", lambda: dict(state))
     monkeypatch.setattr(p.pult, "set_state", lambda **kw: state.update(kw))
+    monkeypatch.setattr(p.pult, "edit_state", lambda change: state.update(change(state)))
     opened, sent = [], []
     monkeypatch.setattr(p.tmux, "new_window",
                         lambda name, path, cmd, **kw: opened.append(cmd) or f"@{10 + len(opened)}")
     monkeypatch.setattr(p, "close", lambda w: "закрыто")
+    monkeypatch.setattr(p, "need_claude", lambda: None)                      # в CI программы Claude Code нет
     monkeypatch.setattr(p, "slash", lambda w, cmd: sent.append(cmd) or [])
     monkeypatch.setattr(webapp.models, "command", lambda base, profile, st, **kw: f"claude [{profile or 'claude'}]")
     p.t = {"state": state, "opened": opened, "sent": sent}
@@ -69,6 +71,7 @@ def test_provider_switch_drops_model_restart_keeps_it(panel):
 
 
 def test_revive_keeps_chat_model_and_bot_active(panel, monkeypatch):
+    monkeypatch.setattr(panel.tmux, "windows", lambda: [])              # без настоящего tmux: на macOS в CI его нет
     panel.t["state"]["window_models"] = {"@7": "sonnet"}
     respawned = []
     monkeypatch.setattr(panel.tmux, "window",
@@ -170,3 +173,30 @@ def test_switch_during_answer_continues_and_keeps_draft(panel, monkeypatch, tmp_
     monkeypatch.setattr(panel.tmux, "screen", lambda wid, n=25: ["● Готово.", "❯ "])
     said.clear()
     assert "continued" not in panel.model(w, "haiku") and said == []       # ответ закончен — ничего не шлём
+
+
+def test_two_chats_switching_at_once_keep_their_models(tmp_path, monkeypatch):
+    """Смена модели идёт 5–15 с. Список моделей всех чатов читали в начале и писали в конце целиком: чат, сменивший
+    модель в это же время, терял свой выбор — выбрали Kimi, а после перезапуска отвечал DeepSeek (стенд 17.12)."""
+    from gas_pult import session_ops
+    p = webapp.Panel(Config(token="1:T", owners=[1]))
+    p.pult.set_state(window_models={"@1": "sonnet", "@2": "sonnet", "@7": "haiku"}, window_efforts={"@2": "high"},
+                     notify_levels={"@1": "quiet"}, active="@1")
+    opened = iter(["@11", "@12"])
+
+    def slow_window(name, path, cmd, **kw):
+        wid = next(opened)
+        if wid == "@11":                                                 # пока открывается первое — сменился второй чат
+            session_ops.keep_choice(p.pult, "@2", "@12", "opus", "max")
+            p.effort({"id": "@7", "name": "c", "path": "/p/c"}, "low")
+        return wid
+    monkeypatch.setattr(p.tmux, "new_window", slow_window)
+    monkeypatch.setattr(p, "need_claude", lambda: None)                  # в CI программы Claude Code нет
+    monkeypatch.setattr(p, "slash", lambda w, cmd: [])
+    monkeypatch.setattr(p, "close", lambda w: "закрыто")
+    monkeypatch.setattr(webapp.models, "command", lambda base, profile, st, **kw: "claude")
+    p.model({"id": "@1", "name": "a", "path": "/p/a", "profile": "claude", "mark": "claude"}, "haiku")
+    st = p.pult.state()
+    assert st["window_models"] == {"@7": "haiku", "@11": "haiku", "@12": "opus"}
+    assert st["window_efforts"] == {"@7": "low", "@12": "max"}
+    assert st["notify_levels"] == {"@11": "quiet"} and st["active"] == "@11"

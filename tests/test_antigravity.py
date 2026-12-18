@@ -3,6 +3,7 @@
 вход у каждого человека. Образцы — реальные ответы agy 1.5.26 от 08.12 (tests/fixtures/agy, agy_screens); настоящий
 ``agy`` тесты не запускают."""
 
+import contextlib
 import json
 import re
 import sqlite3
@@ -14,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from gas_pult import agy_journal, harness, humanize
+from gas_pult import agy_journal, gate, harness, humanize
 
 FIX = Path(__file__).parent / "fixtures" / "agy"
 SCREENS = Path(__file__).parent / "fixtures" / "agy_screens"
@@ -673,6 +674,9 @@ def test_activity_note_in_window(monkeypatch):
 
 # ---------- панель: окна, права, маршруты ----------
 class FakePult:
+    as_chat = staticmethod(lambda w: w)
+    left_open = staticmethod(lambda w, keep=True: (False, ""))
+    switching = staticmethod(lambda w, wait=None: contextlib.nullcontext(w if w.get("id") else None))
     home = "/home/u"
 
     def __init__(self, data: Path, state=None):
@@ -700,11 +704,13 @@ def panel(tmp_path, made, state=None):
                        "windows": lambda self: []})()
     p = webapp.Panel.__new__(webapp.Panel)
     p.tmux, p.pult = t, FakePult(tmp_path, state)
+    p.pult.open_next = lambda draft, *a, **kw: t.new_window(*a, **kw)
     marks = []
     p.mark_by = lambda wid, uid: marks.append((wid, uid))
     p.check = lambda profile, uid: None
-    p.close = lambda w: "закрыто"
+    p.close = p.leave = lambda w, *a: "закрыто"
     p.focus = type("F", (), {"move": lambda self, a, b: None})()
+    p.talks = type("H", (), {"known": lambda self, sids: False})()           # своя история о разговоре не знает
     p.marks = marks
     return p
 
@@ -757,20 +763,14 @@ def test_country_rule_for_antigravity_is_openrouter(monkeypatch):
     seen = []
     monkeypatch.setattr(webapp.models, "allowed", lambda prof, c: seen.append(prof) or True)
     p = webapp.Panel.__new__(webapp.Panel)
-    p.countries = lambda uid: ["NL"]
+    p.countries, p.cfg = lambda uid: ["NL"], type("C", (), {"owners": [1]})()
     webapp.Panel.check(p, "antigravity", 1)
     assert seen == ["openrouter"]
 
 
 def test_focus_guests_never_get_antigravity():
     """У человека по ссылке нет своего входа Google — окно пошло бы под аккаунтом владельца."""
-    people = (WEB / "routes" / "people.py").read_text(encoding="utf-8")
-    assert 'a.get("no_guest")' in people and 'kind == "focus"' in people
-    web = (WEB / "webapp.py").read_text(encoding="utf-8")
-    assert 'getattr(ag, "NO_GUEST", False)' in web and "по ссылке он недоступен" in web
-    proj = (WEB / "panel" / "projects.py").read_text(encoding="utf-8")
-    assert 'if guest and getattr(harness.HARNESSES.get(profile), "NO_GUEST", False):' in proj
-    from gas_pult.panel.projects import ProjectsPart
+    from gas_pult.panel.projects import ProjectsPart  # остальные пути — tests/test_gate.py
     me = type("P", (), {"project": lambda self, pid: {"path": "/tmp", "profile": "antigravity"},
                         "pult": FakePult(Path("/tmp"))})()
     with pytest.raises(ValueError, match="своим входом Google"):
@@ -782,7 +782,7 @@ class FakeH:
 
     def __init__(self, tmp_path, kind="owner", person=None, space=None, state=None):
         self.panel = type("P", (), {"pult": FakePult(tmp_path, state),
-                                    "cfg": type("C", (), {"data": tmp_path})()})()
+                                    "cfg": type("C", (), {"data": tmp_path, "auto_approve": True})()})()
         self._kind, self._person, self._space = kind, person, space
 
     def who(self):
@@ -984,8 +984,8 @@ def test_members_are_off_by_default_everywhere(agy_bin, tmp_path):
     assert made == []
     webapp.Panel.open_in(p, str(tmp_path), "antigravity", uid=1)             # владельцу — можно
     assert made
-    people = (WEB / "routes" / "people.py").read_text(encoding="utf-8")
-    assert 'get("agy_members") is True' in people and 'a.get("per_user")' in people
+    assert gate.why("antigravity", person=77, state={}) and not gate.why("antigravity", person=77,
+                                                                         state={"agy_members": True})
     assert next(a for a in harness.available() if a["id"] == "antigravity")["per_user"] is True
     assert agy_journal.members_allowed({}) is False and agy_journal.members_allowed({"agy_members": "yes"}) is False
     assert agy_journal.members_allowed({"agy_members": True}) is True
@@ -999,6 +999,29 @@ def test_resume_of_foreign_conversation_is_refused(agy_bin, tmp_path):
     with pytest.raises(ValueError, match="не найден"):
         webapp.Panel.open_in(p, str(tmp_path), "antigravity", uid=1, resume="11111111-1111-4111-8111-111111111111")
     assert made == []
+
+
+def test_without_the_program_only_own_conversations_open(tmp_path, monkeypatch):
+    """Программы Antigravity нет (17.12): чат открываем без неё, но чужой — нет: участнику — только его разговор по
+    журналу программы, владельцу — и тот, что есть в своей истории."""
+    from gas_pult import webapp
+    sid, made = "11111111-1111-4111-8111-111111111111", []
+    p = panel(tmp_path, made, {"agy_members": True})
+    p.focus_adopt_new = lambda *a: []
+    p._open_idle = lambda *a: webapp.Panel._open_idle(p, *a)
+    monkeypatch.setattr(type(harness.HARNESSES["antigravity"]), "binary", lambda self: "")
+    monkeypatch.setattr(agy_journal, "members_allowed", lambda st: True)
+    run = lambda person: webapp.Panel._launch_in(p, str(tmp_path), "antigravity", person, 1, sid, "", "", None, "",  # noqa: E731
+                                                 False)
+    for person in (None, 7):                                                       # никто о разговоре не знает
+        with pytest.raises(ValueError, match="не найден"):
+            run(person)
+    p.talks = type("H", (), {"known": lambda self, sids: True})()
+    with pytest.raises(ValueError, match="не найден"):
+        run(7)                                                                     # участнику истории мало: чей — ?
+    assert made == [] and run(None)["idle"] and made[-1][1] == "true"
+    monkeypatch.setattr(agy_journal, "belongs", lambda path, home, s: s == sid)
+    assert run(7)["idle"] and made[-1][2]["by"] == "7"
 
 
 def test_focus_link_on_antigravity_window_is_refused():

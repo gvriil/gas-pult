@@ -311,12 +311,13 @@ def test_secrets_status_install(home, monkeypatch, capsys):
         cli.cmd_secrets(ns(action="status", config_dir=str(home / ".claude"), python=None))
     assert e.value.code == 1 and "не стоит" in capsys.readouterr().out
     did = []
-    monkeypatch.setattr(secrets_guard, "install", lambda d, python=None, remove=False: did.append(("s", remove)))
+    monkeypatch.setattr(secrets_guard, "install", lambda d, python=None, remove=False, files="": did.append(
+        ("s", remove, files.endswith("/files"))))
     monkeypatch.setattr(injection_guard, "install", lambda d, python=None, remove=False: did.append(("i", remove)))
     cli.cmd_secrets(ns(action="install", config_dir=str(home / ".claude"), python=None))
-    assert did == [("s", False), ("i", False)] and "со скрытием" in capsys.readouterr().out
+    assert did == [("s", False, True), ("i", False)] and "со скрытием" in capsys.readouterr().out
 
-    def bad(d, python=None, remove=False):
+    def bad(d, python=None, remove=False, files=""):
         raise ValueError("папки нет")
     monkeypatch.setattr(secrets_guard, "install", bad)
     with pytest.raises(SystemExit, match="папки нет"):

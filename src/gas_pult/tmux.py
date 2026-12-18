@@ -120,6 +120,16 @@ def live_sid(pid: int | str, proc: str = "/proc") -> str:
     return sid if UUID.match(sid) else ""
 
 
+def model_arg(argv: list[str]) -> str:
+    """Модель из аргументов запуска (``--model X`` или ``--model=X``); не задана — ""."""
+    for i, a in enumerate(argv):
+        if a == "--model" and i + 1 < len(argv):
+            return argv[i + 1]
+        if a.startswith("--model="):
+            return a.split("=", 1)[1]
+    return ""
+
+
 def is_claude(argv: list[str]) -> bool:
     """claude (нативный установщик), node …/@anthropic-ai/claude-code/cli.js (npm), bash /path/claude (обёртка)."""
     return any(os.path.basename(a) == "claude" or "/@anthropic-ai/claude-code/" in a for a in argv[:2])
@@ -129,7 +139,7 @@ SHELLS = {"bash", "zsh", "sh", "fish", "dash", "ksh"}
 
 
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
-HINT = re.compile(r"❯[\s\u00a0]*\x1b\[2m(.*?)(?:\x1b\[|$)")
+HINT = re.compile(r"❯[\s\u00a0]*\x1b\[(?:2|38;5;(?:23[89]|24[0-2]))m(.*?)(?:\x1b\[|$)")
 
 
 def prompt_hint(lines: list[str]) -> str:
@@ -154,26 +164,39 @@ def _rule(line: str) -> bool:
     return bool(t.strip()) and bool(BOX.match(t)) and bool(RULE.search(t))
 
 
+def _ghost(kind: str, n: list[str]) -> bool:
+    """Тёмно-серый, которым Claude Code рисует подсказку в светлой теме (2.1.350; набранное — обычным цветом)."""
+    v = [int(x or 0) for x in n]
+    return 238 <= v[0] <= 242 if kind == "5" else max(v) == min(v) and 80 <= v[0] <= 109
+
+
 def _first_dim(after: str) -> bool:
-    """Первый видимый знак после «❯» — бледный (ESC[2m)? Курсор (инверсия ESC[7m на пробеле) и пробелы пропускаем:
-    пустое поле Claude Code рисует как «❯ <курсор><бледная заглушка>»."""
-    dim, i = False, 0
+    """Первый видимый знак после «❯» — бледный (ESC[2m, в светлой теме — серый)? Курсор (инверсия ESC[7m на пробеле) и
+    пробелы пропускаем: пустое поле Claude Code рисует как «❯ <курсор><бледная заглушка>»."""
+    dim, grey, i = False, False, 0
     while i < len(after):
         m = SGR.match(after, i)
         if m:
-            for code in (m.group(1) or "0").split(";"):
-                if code in ("0", ""):
-                    dim = False
+            codes = iter((m.group(1) or "0").split(";"))
+            for code in codes:
+                if code in ("38", "48"):                # цвет: 38;5;N или 38;2;R;G;B — эти числа не коды
+                    kind = next(codes, "")
+                    n = [next(codes, "") for _ in range(1 if kind == "5" else 3)]
+                    grey = _ghost(kind, n) if code == "38" else grey
+                elif code in ("0", ""):
+                    dim = grey = False
                 elif code == "2":
                     dim = True
                 elif code == "22":
                     dim = False
+                elif code == "39":
+                    grey = False
             i = m.end()
             continue
         if after[i] in " \u00a0":
             i += 1
             continue
-        return dim
+        return dim or grey
     return False
 
 
@@ -218,13 +241,17 @@ def prompt_draft(lines: list[str], dim: bool = False) -> str:
 
 
 def is_ours(draft: str, text: str) -> bool:
-    """Черновик в поле ввода — это наш вставленный текст: свёрнутая вставка Claude Code («[Pasted text #1 …]») или
-    начало текста (пробелы и переносы не считаем). Чужой черновик (человек печатает в окне сам) — не трогаем."""
-    if re.search(r"\[Pasted text #\d+", draft):
+    """Черновик в поле ввода — это наш вставленный текст: свёрнутая вставка («[Pasted text #1 …]» у Claude Code) или
+    начало текста (пробелы и переносы не считаем). Чужой черновик (человек печатает в окне сам) — не трогаем.
+
+    Длинный текст (стенд 17.12): Codex сворачивает его в «[Pasted Content 2520 chars]», часто вместе с несвёрнутым
+    началом, а Antigravity показывает с середины — видимый кусок ищем внутри нашего текста."""
+    m = re.search(r"\[Pasted (?:text #\d+|Content (\d+) chars)", draft)
+    if m and (not m[1] or abs(int(m[1]) - len(text.strip())) <= 2):
         return True
     a, b = (re.sub(r"\s+", "", x) for x in (draft, text))
     n = min(len(a), len(b), 40)
-    return n > 0 and a[:n] == b[:n]
+    return n > 0 and (a[:n] == b[:n] or (n == 40 and a[:n] in b))
 
 
 def window_name(name: str) -> str:
@@ -260,6 +287,14 @@ def tty_procs(ttys: list[str]) -> dict[str, list[list[str]]]:
             out.setdefault(parts[0], []).append(parts[1:])
     return out
 
+
+
+def commands_of(pids: list[int]) -> list[str]:
+    """Команды агента, которые ещё идут (сборка или сервер в фоне): дочерние оболочки Claude Code, их узнаём по снимку
+    окружения ``shell-snapshots`` в строке запуска. Серверы инструментов (MCP) — не команды."""
+    ps = subprocess.run(["ps", "-ww", "-e", "-o", "ppid=,args="], capture_output=True, text=True)
+    mine, rows = {str(p) for p in pids}, (line.split(None, 1) for line in ps.stdout.splitlines())
+    return [x[1] for x in rows if len(x) == 2 and x[0] in mine and "shell-snapshots" in x[1]]
 
 
 # Авто-сжатие разговора раньше (владелец 20.11: «контекст 92 %, а договаривались сжимать автоматически»). У моделей
@@ -328,11 +363,13 @@ class Tmux:
     def _windows(self) -> list[dict]:
         out = self.run("list-windows", "-t", self.session, "-F", "#{window_id}\t#{window_index}\t#{window_name}\t"
                        "#{pane_current_command}\t#{pane_current_path}\t#{pane_tty}\t#{@gas_pult}\t#{@gas_pult_by}\t"
-                       "#{@gas_pult_sid}\t#{@gas_pult_from}\t#{@gas_pult_focus}")
+                       "#{@gas_pult_sid}\t#{@gas_pult_from}\t#{@gas_pult_focus}\t#{@gas_pult_prev}\t#{start_time}")
         # from — окно, из которого это открыли командой tmux (spawned.py): видно по фокус-ссылке родителя
         # sid — id сессии Claude Code (``--session-id``): у окна свой журнал, а не «последний в папке»
         # focus — id фокус-ссылки, по которой окно открыли (``set_focus``): по ссылке на проект видны только такие
-        keys = ("id", "idx", "name", "cmd", "path", "tty", "mark", "by", "sid", "from", "focus")
+        # prev — id прежней сессии чата: агент окна сменился, своей сессии у нового ещё нет (``set_prev``)
+        # tm — когда запущен этот tmux: после перезапуска те же номера окон — у других чатов (``focus_window``)
+        keys = ("id", "idx", "name", "cmd", "path", "tty", "mark", "by", "sid", "from", "focus", "prev", "tm")
         ws = [dict(zip(keys, line.split("\t"), strict=False)) for line in out.splitlines()]
         procs = tty_procs([w.get("tty", "") for w in ws])
         for w in ws:  # Claude может быть запущен через bash -c — смотрим все процессы терминала окна
@@ -364,6 +401,7 @@ class Tmux:
                     if sid := next((s for p, x in other if x is h and (s := h.live_sid(p[0]))), ""):
                         w["tag"], w["sid"], w["live"] = w.get("sid", ""), sid, True
             w["profile"] = profile_of(claude[0]) if claude else ""   # у какого поставщика модели (models.py)
+            w["asked"] = model_arg(claude[0]) if claude else ""      # с какой моделью запущен (--model)
             w["channel"] = any("--channels" in p for p in claude)   # у окна свой Telegram — не дублируем
             # окно открыл пульт (метка — поставщик), а Claude в нём завершился и осталась оболочка — «остановлена»
             w["stopped"] = not w["harness"] and bool(w.get("mark")) and w["cmd"] in SHELLS
@@ -401,17 +439,19 @@ class Tmux:
         return [line.rstrip() for line in out.splitlines() if line.strip()][-n:]
 
     SUBMIT_TRIES = (1.0, 2.0, 3.5)      # с после вставки: проверить, ушёл ли текст; не ушёл — Enter ещё раз
+    AGENT_TRIES = (1.0, 2.0, 3.5, 6.0, 10.0)        # Codex на холодном старте теряет Enter до 10 с (стенд 17.12)
+    BLIND = 3.5                         # с: столько ждём поле, которого не видно; дальше на экране вопрос агента
 
-    def paste(self, wid: str, text: str, sleep=time.sleep) -> bool:
+    def paste(self, wid: str, text: str, sleep=time.sleep, box=None) -> bool:
         """Bracketed paste: многострочный текст не отправится раньше времени; Enter — отдельно. Ушёл — True; так и
         висит в поле ввода после повторов Enter — False. Подробности (сколько повторов, что в поле) — ``paste_ex``;
         итог последней вставки этого потока — ``last_paste.r`` (для журнала доставок)."""
-        r = self.last_paste.r = self.paste_ex(wid, text, sleep)
+        r = self.last_paste.r = self.paste_ex(wid, text, sleep, box)
         return r["ok"]
 
     last_paste = threading.local()
 
-    def paste_ex(self, wid: str, text: str, sleep=time.sleep) -> dict:
+    def paste_ex(self, wid: str, text: str, sleep=time.sleep, box=None) -> dict:
         """Под нагрузкой Claude Code ещё разбирает длинную вставку («[Pasted text #1 +N lines]»), когда приходит
         Enter, — и Enter теряется: текст остаётся в поле ввода неотправленным, а пульт пишет «Доставлено». Поэтому
         после Enter смотрим поле ввода (``field``, вместе с бледным текстом — поле не в фокусе рисуется бледным): там
@@ -420,6 +460,9 @@ class Tmux:
         Текст — та самая подсказка Claude Code в строке ввода (💡 в боте и в панели) — принимаем её клавишей Tab, а не
         вставкой: так Claude Code засчитывает подсказку использованной. Вставку он считает «неиспользованной», и после
         20 таких подряд показывает подсказки реже (Claude Code 2.1.332: «Showing fewer prompt suggestions»; 27.11).
+
+        ``box`` — что в поле ввода другого агента (``harness.input_box``); без него поле Codex и Antigravity всегда
+        казалось пустым: просьба пульта ждала Enter 10 с, и следующее сообщение человека приклеивалось к ней (17.12).
 
         ``{"ok": bool, "result": "sent" | "retried N" | "stuck", "after": "empty" | "ours" | "other"}``."""
         if self.hint(wid) == " ".join(text.split()):
@@ -438,15 +481,24 @@ class Tmux:
             return {"ok": True, "result": f"retried {tries}" if tries else "sent",
                     "after": "other" if plain else "empty"}
 
-        for at in self.SUBMIT_TRIES:
+        def look(last: bool = False) -> tuple[str, str] | None:
+            """None — поля на экране нет (вопрос агента, перерисовка): смотрим ещё раз, Enter вслепую не жмём."""
+            if not box:
+                return self.field(wid)
+            now = box()
+            return None if now is None and not last else (now or "",) * 2
+
+        for at in self.AGENT_TRIES if box else self.SUBMIT_TRIES:
             sleep(at - waited)
             waited = at
-            if r := done(self.field(wid)):
+            if (seen := look(last=at >= self.BLIND)) is None:
+                continue
+            if r := done(seen):
                 return r
             self.keys(wid, "Enter")
             tries += 1
         sleep(0.8)
-        return done(self.field(wid)) or {"ok": False, "result": "stuck", "after": "ours"}
+        return done(look(last=True)) or {"ok": False, "result": "stuck", "after": "ours"}
 
     def wake(self, wid: str, text: str):
         """Разбудить спящее окно сообщением: заглушка читает строки, а не вставку (маркеры bracketed paste попали бы
@@ -571,6 +623,13 @@ class Tmux:
         """Метка окна ``@gas_pult_focus`` — фокус-ссылка, по которой его открыли. Живёт и гаснет вместе с окном: новое
         окно с тем же номером (после перезапуска tmux) метки не получит."""
         self.run("set-option", "-w", "-t", wid, "@gas_pult_focus", rid)
+
+    def set_prev(self, wid: str, sid: str):
+        """Метка окна ``@gas_pult_prev`` — чей чат продолжает новый агент; пусто — снять (сессию связали с чатом)."""
+        if sid:
+            self.run("set-option", "-w", "-t", wid, "@gas_pult_prev", sid)
+        else:
+            self.run("set-option", "-w", "-u", "-t", wid, "@gas_pult_prev")
 
     def set_sid(self, wid: str, sid: str):
         """Метка окна ``@gas_pult_sid`` — id сессии Claude Code, чей журнал читать; пусто — снять (старый способ)."""

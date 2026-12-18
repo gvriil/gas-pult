@@ -133,7 +133,7 @@ def test_panel_terms_api(server):
     member, viewer = panel.auth.issue(2), panel.auth.issue(3)
     assert call(base, "/api/terms")[0] == 401
     code, meta, _ = call(base, "/api/meta", None, member)
-    assert code == 200 and meta["terms"] == {"version": terms.VERSION, "accepted": False}
+    assert code == 200 and meta["terms"] == {"version": terms.VERSION, "accepted": False, "line": False}
     code, d, _ = call(base, "/api/send", {"w": "@1", "text": "x"}, member)
     assert code == 403 and d["code"] == "terms"                        # до согласия — 403 с понятным кодом
     assert call(base, "/api/sessions", None, member)[1]["code"] == "terms"

@@ -1,4 +1,4 @@
-"""Одноразовые приглашения тестировщиков (задача 31): ссылка ``/invite/<код>`` на 24 часа.
+"""Приглашения тестировщиков (задача 31): ссылка ``/invite/<код>`` на 7 дней (владелец 18.12; было 24 часа).
 
 Приглашение привязано к демо-пространству и роли. Человек открывает ссылку → экран входа панели с пометкой
 «приглашение в …» → «Войти через Telegram» → в боте «Start» → доступ выдаётся сразу (без кнопки владельца), владельцу
@@ -37,7 +37,8 @@ from gas_pult import store as jstore
 from gas_pult import tenants
 from gas_pult.config import data_dir
 
-TTL = 24 * 3600
+TTL = 7 * 86400                              # срок приглашения по умолчанию (владелец 18.12)
+DEVICE_TTL = 24 * 3600                       # ссылка для входа на другое устройство — по-прежнему сутки
 TTLS = {"1d": 86400, "7d": 7 * 86400, "30d": 30 * 86400, "90d": 90 * 86400, "365d": 365 * 86400}
 ACCESS = (0, 1, 7, 30, 60, 90, 365)          # дней доступа человека после входа; 0 — бессрочно
 PLANS = ("", "trial", "pilot", "paid")       # задел на подписку: только пометка, без оплаты
@@ -100,6 +101,23 @@ def word_of(tenant: str) -> str:
     return WORDS[secrets.randbelow(len(WORDS))]
 
 
+ROBOT = re.compile(r"bot\b|crawl|spider|preview|facebookexternalhit|slackbot|whatsapp|curl/|wget|python-requests|"
+                   r"go-http-client|java/|okhttp/\d|scanner", re.I)     # HeadlessChrome — не робот: им снимаем экраны
+
+
+def looks_like_robot(ua: str) -> bool:
+    """Превью ссылки в мессенджере и сканеры почты: вход по ссылке открывается сам, и они бы сожгли приглашение."""
+    return not ua or bool(ROBOT.search(ua))
+
+
+def default_name(tenant: str) -> str:
+    """Имя гостя, когда при создании приглашения его не написали: «Гость» и слово пространства («Гость Планета»).
+    Владелец видит его в «Людях» и может узнать, из какого пространства человек."""
+    t = tenants.load(tenant) if tenants.enabled() else None
+    first = next(iter(re.split(r"[^\w]+", str((t or {}).get("title") or tenant).strip())), "")
+    return f"Гость {first[:20].capitalize()}".strip() if first else "Гость"
+
+
 def short_code(tenant: str) -> str:
     return word_of(tenant) + "-" + "".join(secrets.choice(DIGITS) for _ in range(SHORT_DIGITS))
 
@@ -136,7 +154,7 @@ def new(tenant: str, role: str = "member", ttl: int = TTL, by: int | None = None
                        "hint": code[:HINT], "short": _h("s:" + norm_short(short)), "used": None, "revoked": False,
                        "uses": int(uses), "n": 0, **({"access": int(access)} if access else {}),
                        **({"plan": plan} if plan else {}),
-                       **({"name": " ".join(str(name).split())[:60] or "Гость"} if name is not None else {}),
+                       **({"name": n} if (n := " ".join(str(name or "").split())[:60]) else {}),
                        **({"by": int(by)} if by else {}), **({"uid": int(uid)} if uid is not None else {})}
         _save(d)
     return {"code": code, "short": short, "hint": code[:HINT]}

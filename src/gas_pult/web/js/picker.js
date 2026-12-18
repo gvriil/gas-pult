@@ -67,7 +67,39 @@ const AGY_EFF = [["low", "Низкое", "быстро"], ["medium", "Средн
   ["xhigh", "Очень высокое", "сложная архитектура"], ["max", "Максимум", "наибольшая глубина"]];
 
 // s — открытый чат; без s — черновик «Нового чата» (DRAFT); full — сразу модель и усилие («Точнее…», разработчик)
+// Чат пространства у амбассадора (владелец 18.12): поставщики и модели — те, что владелец дал пространству (список
+// с сервера, /api/space/models); выбор — перезапуск этого чата с тем же разговором (/api/space/model).
+const ambassador = (s) => !!(s?.space && meta?.space?.level === "ambassador");
+async function spaceOpen(s) {
+  let d;
+  try { d = await api("/api/space/models?w=" + encodeURIComponent(s.id)); } catch (e) { return toast("Не вышло: " + e.message, 4500); }
+  const many = d.profiles.length > 1;
+  helpSheet("sheet.model");
+  // какая модель работает сейчас — по строке статуса чата: продолженный разговор мог остаться на своей прежней
+  const now = String(s.model || "").replace(/^claude-?/i, "").trim();
+  sheet("Модель · этот чат", d.profiles.length ? [...(now ? [{ info: true, icon: "chip", label: "Сейчас: " + now }] : []), ...d.profiles.flatMap((p) => [
+    ...(many ? [{ info: true, icon: "chip", label: p.title }] : []),
+    ...p.models.map((m) => ({ label: m.alias ? m.name : (many ? "Авто · " + p.title : "Авто"), sub: m.sub, icon: "chip",
+      // отмечена та, что работает: запущена с --model — по ней, иначе — по строке статуса («Sonnet 5.5» → sonnet)
+      on: p.id === d.profile && (d.model ? m.alias === d.model : !!m.alias && now.toLowerCase().includes(m.alias.toLowerCase())),
+      run: () => spaceApply(s, p, m) })),
+  ])] : [{ info: true, icon: "warn", label: "В пространстве пока нет моделей для выбора", sub: "поставщика подключает владелец пульта" }]);
+}
+async function spaceApply(s, p, m, force) {
+  const shown = m.alias ? m.name : "Авто · " + p.title;
+  toast("Перезапускаю этот чат с " + shown + "…", 6000);
+  try {
+    const d = await api("/api/space/model", { w: s.id, profile: p.id, model: m.alias, ...(force ? { force } : {}) });
+    if (SIM.on) { await sLoad(); sPick(d.id); } else { await refresh(); await openSession(d.id); }
+    toast(`«${shown}» — только для этого чата` + (d.continued ? "; разговор продолжается" : ""), 4500);
+    if (d.draft) setTimeout(() => {                   // набранное и не отправленное — обратно в поле
+      for (const id of ["sInput", "input"]) { const el = document.getElementById(id); if (el && !el.value) { el.value = d.draft; fitLines(el); } }
+    }, 400);
+  } catch (e) { forceAsk(e, () => spaceApply(s, p, m, true)); }
+}
+
 export function open(s, full) {
+  if (ambassador(s)) return spaceOpen(s);
   loadPickLogos();
   const profile = s ? s.profile || "claude" : DRAFT?.profile || projOf(DRAFT?.proj)?.profile || "claude";
   const ag = agentOf(s, profile);
@@ -177,7 +209,14 @@ export function open(s, full) {
 // Выбор из «Чем работать» (js/executors.js) в черновик: поставщик или агент, модель (алиас и имя), «Авто»
 const draftPick = (pid, model, auto, mname) => { if (DRAFT) { Object.assign(DRAFT, { profile: pid, model: model || "", mname: mname || "", auto: !!auto }); paintDraft(); } };
 
-async function apply(s, alias, name, effort, cur) {
+// Смена модели закрывает прежнее окно. Есть фоновые задачи (сервер, сборка) — останавливать ли их, решает человек.
+export function forceAsk(e, again) {
+  if (e.code !== "force") return toast("Не вышло: " + e.message, 5000);
+  sheet("Остановить фоновые задачи?", [{ info: true, icon: "warn", label: e.message, sub: "История чата и файлы останутся" },
+    { label: "Остановить и продолжить", icon: "power", danger: true, run: again }], "Оставить как есть");
+}
+
+async function apply(s, alias, name, effort, cur, force) {
   if (!s) {                                            // «Новый чат»: только запомнить — запуск при первой отправке
     if (DRAFT) { DRAFT.model = alias; DRAFT.mname = alias ? (name || alias) : ""; DRAFT.effort = effort || ""; paintDraft(); }
     return;
@@ -193,12 +232,12 @@ async function apply(s, alias, name, effort, cur) {
   try {
     const d = s.status === "stopped"
       ? await api("/api/restart", { w: s.id, profile: s.profile || "claude", keep: true, ...(alias ? { model: alias } : {}) })
-      : await api("/api/model", { w: s.id, name: alias, ...(effort ? { effort } : {}) });
+      : await api("/api/model", { w: s.id, name: alias, ...(effort ? { effort } : {}), ...(force ? { force } : {}) });
     await refresh(); await openSession(d.id);
-    if (d.draft && !$("input").value.trim()) { $("input").value = d.draft; grow(); }   // набранное в терминале — не пропало
-    toast(d.continued ? `«${shown}» — прерванный ответ продолжу этой моделью`
-      : `«${shown}»${effort && effort !== "auto" ? " · усилия: " + label : ""} — только для этого чата`, 4500);
-  } catch (e) { toast("Не вышло: " + e.message, 5000); }
+    OB?.take(d);
+    toast(d.warn || (d.continued ? `«${shown}» — прерванный ответ продолжу этой моделью`
+      : `«${shown}»${effort && effort !== "auto" ? " · усилия: " + label : ""} — только для этого чата`), d.warn ? 9000 : 4500);
+  } catch (e) { forceAsk(e, () => apply(s, alias, name, effort, cur, true)); }
 }
 
 document.head.insertAdjacentHTML("beforeend", `<style>

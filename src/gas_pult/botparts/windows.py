@@ -10,14 +10,18 @@
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
 import re
+import shutil
+import signal
 import subprocess
 import threading
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
+from functools import cached_property
 from pathlib import Path
 
 from gas_pult import (
@@ -28,6 +32,8 @@ from gas_pult import (
     country,
     ctxsnap,
     deliveries,
+    doctext,
+    drive_inbox,
     funnel,
     harness,
     humanize,
@@ -37,20 +43,25 @@ from gas_pult import (
     secrets_guard,
     session_ops,
     setup,
+    store,
     teammsg,
     transcripts,
+    uploads,
 )
 from gas_pult.botparts.base import HINT, QUESTION, AwaitsChoice, Denied, NotReady
 from gas_pult.botparts.telegram import MENU
+from gas_pult.config import write_private
 from gas_pult.humanize import BUSY, DIALOG, account_ask, tidy
 from gas_pult.people import has_telegram
 from gas_pult.telegram import TelegramError, kb
+from gas_pult.tmux import commands_of, prompt_draft, trust_keys, tty_procs
 from gas_pult.tmux import is_ours as tmux_is_ours
-from gas_pult.tmux import prompt_draft, trust_keys
 
 # Меню и панели (/status, /model, /config, /usage…): Esc безопасен — закрываем, иначе текст уйдёт в меню и пропадёт.
 PANEL = re.compile(r"^\s*" + HINT + r"Esc to (cancel|close|exit|go back)|Settings\s+Status\s+Config", re.I | re.M)
 PROMPT = re.compile(r"^\s*❯(?!\s*\d\.)", re.M)
+# Вопрос Claude Code о фоновых задачах после /exit; с 2.1.350 подсказка — со строчной буквы («enter to confirm»)
+EXIT_ASK = re.compile(r"^\s*" + HINT + r"enter to confirm\b", re.I | re.M)
 
 
 def free(scr: str) -> bool:
@@ -59,6 +70,7 @@ def free(scr: str) -> bool:
 
 
 KEYS = [("1", "1"), ("2", "2"), ("3", "3"), ("↑", "Up"), ("↓", "Down"), ("⏎", "Enter"), ("Esc", "Escape")]
+MOVE_KEYS = ("id", "sid", "path", "focus", "harness", "space")    # что хранит метка «чат переезжает» (``moving``)
 DEFAULTS = {"notify": "all", "voice_always": False}
 
 
@@ -84,10 +96,28 @@ class WindowsPart:
             return {**DEFAULTS, "voice": self.cfg.voice}
 
     def set_state(self, **kw):
-        with self.lock:
-            s = {**self.state(), **kw}
-            self.state_file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            self.state_file.write_text(json.dumps(s))
+        self.edit_state(lambda st: kw)
+
+    def edit_state(self, change):
+        """Настройки пульта пишут два процесса — бот и панель: замок файла общий (``store.locked``), запись — целиком
+        (``write_private``). Раньше файл на миг становился пустым: второй процесс читал умолчания и записывал их
+        поверх — пропадали модели чатов, цепочка запасных и «закреплён за Claude» (16.12). Файл есть, но не читается —
+        оставляем его рядом (``state.json.bad-…``), а не затираем молча.
+
+        ``change(нынешние настройки)`` — что поменять; пусто — не пишем. Списки по чатам меняем только так: прочитанный
+        до перезапуска окна (5–15 с) и записанный после целиком, список стирал выбор соседнего чата (стенд 17.12)."""
+        with self.lock, store.locked(self.state_file):
+            try:
+                json.loads(self.state_file.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                pass
+            except (OSError, ValueError) as e:
+                bad = self.state_file.with_name(f"{self.state_file.name}.bad-{time.strftime('%Y%m%d-%H%M%S')}")
+                print(f"state.json не читается ({type(e).__name__}) — копия: {bad.name}", flush=True)
+                shutil.copy2(self.state_file, bad)
+            st = self.state()
+            if new := change(st):
+                write_private(self.state_file, json.dumps({**st, **new}, ensure_ascii=False))
 
     def fallback_logged(self, entry: dict):
         """Переключение на запасной — в state.json (последние 20): панель показывает его строкой."""
@@ -170,6 +200,8 @@ class WindowsPart:
                 raise NotReady(why)                     # Codex: вставка ушла бы в вопрос, Enter = «Update now» (GAS-79)
             if w.get("harness") and h.is_ready(lines):
                 return
+            if w.get("harness") and (keys := h.dismiss(lines)):     # известный вопрос программы: не права и не выбор
+                self.tmux.keys(wid, *keys)
             sleep(1)
         raise NotReady(f"{h.title} не показал поле ввода за {h.READY_WAIT} с — сообщение сохранено: посмотрите "
                        "«Экран» и отправьте ещё раз")
@@ -182,6 +214,137 @@ class WindowsPart:
         with open(self.locks / (re.sub(r"[^\w@-]", "_", wid) + ".lock"), "a") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
             yield
+
+    # ---------- ответ на просьбу Antigravity ----------
+    CHANGED = "Этот запрос уже изменился — обновите экран"
+
+    @staticmethod
+    def agy_ask(lines: list[str]) -> dict | None:
+        """Просьба Antigravity на экране — главного агента или субагента: разбор ``humanize`` с отпечатком ``sig`` по
+        самой просьбе. Бегущие секунды («Blocked · Bash · 7s») его не меняют, другая команда — меняет."""
+        ask = humanize.parse(lines, target=True)
+        if not ask or ask["kind"] not in humanize.TARGET_KINDS:
+            return None
+        if not ask.get("sub"):
+            what = json.dumps([ask["kind"], ask.get("target", ""), [o["send"] for o in ask["options"]]])
+            ask["sig"] = hashlib.sha256(what.encode()).hexdigest()[:12]
+        return ask
+
+    def agy_answer(self, wid: str, n: str, sig: str = "") -> None:
+        """Нажать пункт ``n`` в просьбе Antigravity, пока на экране именно она (``sig``). Субагенту отвечают клавишами
+        программы (antigravity.google/docs/subagents): «Да» — ctrl+k, «Нет» — alt+j, пункт 2, Esc — назад к чату."""
+        with self.hold(wid):
+            ask = self.agy_ask(self.tmux.screen(wid, 60))
+            if not ask or (sig and sig != ask["sig"]) or {"n": n} not in [o["send"] for o in ask["options"]]:
+                raise ValueError(self.CHANGED)
+            if not ask.get("sub"):
+                return self.tmux.keys(wid, n)
+            if n == "1":
+                return self.tmux.keys(wid, "C-k")
+            self.tmux.keys(wid, "M-j")
+            if not self._agy_wait(wid, True):
+                raise ValueError("Antigravity не открыл запрос субагента — попробуйте ещё раз")
+            self.tmux.keys(wid, "2")
+            self._agy_wait(wid, False)
+            self.tmux.keys(wid, "Escape")                 # из карточки субагента — назад к чату
+            return None
+
+    AGY_WAIT = 4.0                                  # с: карточка субагента открывается и закрывается сразу
+
+    def _agy_wait(self, wid: str, shown: bool) -> bool:
+        """Дождаться, пока на экране появится (или пропадёт) «Approval Required»."""
+        end = time.time() + self.AGY_WAIT
+        while time.time() < end:
+            if any("Approval Required" in x for x in self.tmux.screen(wid, 60)) == shown:
+                return True
+            time.sleep(0.2)
+        return False
+
+    CHAT_WAIT = 45.0                                # с: смена модели укладывается в 5–15 с
+
+    @contextmanager
+    def switching(self, w: dict, wait: float | None = None):
+        """Чат меняет модель, агента или открывается после закрытия — кто-то один: панель, второй телефон, бот,
+        запасной поставщик. Без замка два выбора сразу открывали два окна одного чата, и разговор раздваивался (опыт на
+        стенде 17.12). Второй ждёт (до ``wait`` с) и получает окно, где чат теперь: побеждает последний выбор человека.
+        Отдаёт нынешнее окно чата или None — чат ни в каком окне не открыт."""
+        if w.get("space"):
+            yield w
+            return
+        key = self.chat_key(w)
+        self.locks.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with open(self.locks / ("chat-" + re.sub(r"[^\w@-]", "_", key) + ".lock"), "a") as f:
+            end = time.monotonic() + (self.CHAT_WAIT if wait is None else wait)
+            while True:
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= end:
+                        raise ValueError("этот чат уже переключают — подождите минуту и попробуйте ещё раз") from None
+                    time.sleep(0.2)
+            self.tmux.forget()                              # окна мог поменять другой процесс
+            cur = self.tmux.window(w["id"]) if w.get("id") else None
+            if cur and key != w["id"] and self.chat_key(cur) != key:
+                cur = None                                  # tmux запустили заново — номер окна уже у другого чата
+            cur = cur or self.window_of(key)
+            with self._moves(cur):
+                yield cur
+
+    @contextmanager
+    def _moves(self, w: dict | None):
+        """Метка «чат этого окна переезжает» — пока идёт смена. Не записалась — смене это не мешает."""
+        f = self.locks / "moving" / f"{w['id']}.json" if w else None
+        if f:
+            with suppress(OSError):
+                write_private(f, json.dumps({k: w[k] for k in MOVE_KEYS if w.get(k)}, ensure_ascii=False))
+        try:
+            yield
+        finally:
+            if f:
+                f.unlink(missing_ok=True)
+
+    def moving(self) -> list[dict]:
+        """Окна, чей чат прямо сейчас переходит в новое окно. Страницам: окно исчезло не потому, что чат закрыли.
+        Раньше страница гадала — ждала 10 с: длинную смену считала закрытием, а о закрытом чате узнавала через
+        полминуты (17.12). Процесс убили посреди смены — метке старше ``CHAT_WAIT`` × 2 не верим."""
+        out = []
+        for f in (self.locks / "moving").glob("*.json"):
+            with suppress(OSError, ValueError):
+                if time.time() - f.stat().st_mtime < self.CHAT_WAIT * 2:
+                    out.append(json.loads(f.read_text(encoding="utf-8")))
+        return out
+
+    def window_of(self, key: str) -> dict | None:
+        """Окно, где чат с номером ``key`` сейчас."""
+        return next((x for x in self.tmux.windows() if not x.get("space") and self.chat_key(x) == key), None)
+
+    def settled(self, w: dict) -> dict:
+        """Окно чата для нового сообщения. Чат прямо сейчас меняет модель — ждём и отдаём его новое окно: сообщение,
+        вставленное в закрываемое окно, оставалось без ответа (рецензия 17.12)."""
+        if w.get("space") or not w.get("id"):
+            return w
+        key, end = "", time.monotonic() + self.CHAT_WAIT
+        while any(x.get("id") == w["id"] for x in self.moving()):
+            key = key or self.chat_key(w)
+            if time.monotonic() >= end:
+                raise NotReady("этот чат сейчас меняет модель — сообщение сохранено, отправьте его через минуту")
+            time.sleep(0.3)
+        if not key:
+            return w
+        self.tmux.forget()
+        return self.tmux.window(w["id"]) or self.window_of(key) or w
+
+    def as_chat(self, w: dict) -> dict:
+        """Чей разговор в окне (``Talks.as_chat``)."""
+        return self.carry.talks.as_chat(w)
+
+    def chat_key(self, w: dict) -> str:
+        """Номер чата окна — один при любой модели (``projects.chat_id_of``); разговора ещё нет — id окна. ``prev`` —
+        у нового агента своей сессии пока нет, чат — прежний."""
+        sid = str(w.get("prev") or w.get("sid") or "")
+        d = projects.Store(self.cfg.data / projects.FILE, self.home).read() if sid else {}
+        return projects.chat_id_of(d, sid) or str(w.get("id") or "")
 
     source = threading.local()  # откуда текст (``via``): panel, focus, scheduler… — для журнала доставок
 
@@ -217,7 +380,7 @@ class WindowsPart:
             if BUSY.search("\n".join(self.tmux.screen(w["id"]))):
                 return False                                # занят — переведём при следующем ходе
             self.run_slash(w["id"], "/model sonnet")
-            self.set_state(window_econ={**econ, w["id"]: wk["resets_at"]})
+            self.edit_state(lambda st: {"window_econ": {**(st.get("window_econ") or {}), w["id"]: wk["resets_at"]}})
             ahead = f", к сбросу ≈ {wk['proj']} %" if (wk.get("proj") or 0) > 100 else ""
             teammsg.TeamMsgs(self.cfg.data / teammsg.FILE).say(
                 {"w": w["id"], "sid": w.get("sid") or ""},
@@ -232,6 +395,7 @@ class WindowsPart:
         """Текст в окно (вставка и Enter) — одно для бота, панели, фокус-ссылок и расписания. ``src`` — откуда
         (panel, focus, bot, scheduler…; пусто — бот, если действует человек из Telegram, иначе «pult»): пишется в журнал
         доставок ``sends.jsonl`` вместе с итогом вставки. После удачной вставки — перепроверка в фоне (``recheck``)."""
+        w = self.settled(w)                                # чат меняет модель — сообщение в новое окно, а не в прежнее
         uid = getattr(self.actor, "uid", None)             # из бота — человек; из панели и монитора — проверено там
         src = src or getattr(self.source, "v", "") or ("bot" if uid is not None else "pult")
         if uid is not None and not models.allowed(w.get("profile") or "claude", self.countries(uid)):
@@ -257,7 +421,9 @@ class WindowsPart:
                 last = getattr(self.tmux, "last_paste", None)
                 if last is not None:
                     last.r = None
-                ok = self.tmux.paste(w["id"], text) is not False
+                h = harness.of(w)
+                box = {"box": lambda: h.input_box(self.tmux.screen(w["id"], 40))} if h.BOX_SURE else {}
+                ok = self.tmux.paste(w["id"], text, **box) is not False
                 r = dict(getattr(last, "r", None) or {"ok": ok, "result": "sent" if ok else "stuck"})
                 if deliv:
                     deliv.record(w["id"], src, text, res=r["result"], after=r.get("after"))
@@ -389,13 +555,14 @@ class WindowsPart:
     NOTIFY_TTL = 3600           # «Сообщить по готовности» ждёт конца хода не дольше часа
     FOLLOW_MAX = 3600           # с: дольше часа не следим — строка остаётся последней известной
 
-    def screen_state(self, wid: str) -> dict:
-        """Экран окна для строки статуса: занят ли Claude, вопрос/меню, текст спиннера."""
+    def screen_state(self, wid: str, w: dict | None = None) -> dict:
+        """Экран окна для строки статуса: занят ли агент, ждёт ли человека (вопрос, меню, просьба), текст спиннера."""
         lines = self.tmux.screen(wid)
         scr = "\n".join(lines)
         busy = bool(BUSY.search(scr))
-        return {"busy": busy, "dialog": bool(DIALOG.search(scr)), "spinner": activity.spinner(lines) if busy else "",
-                "tokens": activity.tokens(lines) if busy else 0.0}
+        return {"busy": busy, "dialog": harness.of(w or self.tmux.window(wid)).waiting(scr),
+                "spinner": activity.spinner(lines) if busy else "",
+                "tokens": activity.tokens(lines) if busy else 0.0, "retry": activity.retrying(lines) if busy else None}
 
     def activity(self, w: dict, screen: dict | None = None) -> dict:
         """Статус окна: журнал (последний ход), запись об отправке и экран (``screen``; нет — читаем сами)."""
@@ -405,12 +572,12 @@ class WindowsPart:
             j = h.status(h.journal(w["path"], home=home, sid=w.get("sid") or ""))
         else:
             j = self.acts.status(w["path"], self.home_of(w), w.get("sid") or "", harness.of(w))
-        scr = screen if screen is not None else self.screen_state(w["id"])
+        scr = screen if screen is not None else self.screen_state(w["id"], w)
         rec = self.sends.get(w["id"])
         if rec and rec.get("unsent_at") and not self.still_unsent(w["id"]):   # отправили руками или стёрли
             self.sends.taken(w["id"])
             rec = None
-        st = activity.combine(j, rec, scr, sends=self.sends, wid=w["id"])
+        st = activity.combine(j, rec, scr, sends=self.sends, wid=w["id"], sure=h.name == harness.DEFAULT)
         return self.agy_note(w, st, j) if h.name == "antigravity" else st
 
     def agy_note(self, w: dict, st: dict, j: dict) -> dict:
@@ -512,20 +679,23 @@ class WindowsPart:
                     prog, prog_at = key2, now
                 took = took or st["phase"] not in ("sent", "delivered", "queued", "stuck")
                 end = took and st["phase"] in ("done", "idle")
-                failed = st["phase"] == "failed"             # ход не начался за 5 мин — сбой, дальше не следим
+                failed = st["phase"] in activity.NO_ANSWER and (took or st["phase"] == "failed")
                 if end:
                     text = f"✅ Готово · {activity.elapsed(now - t0)}"
-                elif failed:
-                    text = f"⚠️ {st['text']}. Посмотрите экран: Esc — остановить, потом отправьте ещё раз"
+                elif failed:                             # ответа не будет — говорим почему и что сделать
+                    text = {"failed": f"⚠️ {st['text']}. История сохранена — выберите другую модель или напишите позже",
+                            "stopped": f"⏹ {st['text']}"}.get(st["phase"], f"⚠️ {st['text']}. Напишите «продолжай»")
                 else:
                     since = st.get("since") or now               # таймер — шагом 5 с: меньше правок
                     text = activity.line({**st, "since": now - (now - since) // 5 * 5}, now, started=took)
                 text = head + text
-                lv = 0 if end or failed or st["phase"] in ("done", "idle", "waiting") else \
+                lv = 0 if end or failed or st["phase"] in ("done", "idle", "waiting", "retrying") else \
                     sum(now - prog_at >= x for x in self.ESCALATE)
                 if (text != shown or lv != level) and self.pause_until <= now:
                     rows = escalate_rows(w["id"], lv)
-                    if st["phase"] in ("stuck", "failed") and not rows:
+                    if st.get("action") == "switch" and not rows:
+                        rows = [[("🎛 Сменить модель", f"mx:open:{w['id']}")], [("📺 Экран", f"scr:{w['id']}")]]
+                    elif st["phase"] == "stuck" and not rows:
                         rows = [[("📺 Экран", f"scr:{w['id']}")]]
                     kw = {"reply_markup": kb(rows)} if rows else {}
                     try:
@@ -571,15 +741,15 @@ class WindowsPart:
             w, scr = by_id.get(wid), screens.get(wid, "")
             if not w or now - rec.get("at", 0) > self.NOTIFY_TTL:
                 continue
-            dialog, busy = bool(DIALOG.search(scr)), bool(BUSY.search(scr))
+            dialog, busy = harness.of(w).waiting(scr), bool(BUSY.search(scr))
             if busy:
                 seen.add(wid)
             if (busy or wid not in seen) and not dialog:
                 left[wid] = rec
                 continue
             seen.discard(wid)
-            text = f"🔔 «{self.label(w)}»: " + ("ждёт вашего ответа" if dialog
-                                                 else "ход закончен — ответ в панели и здесь")
+            text = f"🔔 «{self.label(w)}»: " + ("ждёт вашего ответа" if dialog else self.no_answer(w, scr)
+                                                 or "ход закончен — ответ в панели и здесь")
             said += [(c, text) for c in rec.get("to", [])]
         if left != nd:
             self.set_state(notify_done=left)
@@ -587,6 +757,16 @@ class WindowsPart:
             self.notify(chat, text)
         if said:
             self.push_owners(said[-1][1])
+
+    def no_answer(self, w: dict, scr: str) -> str:
+        """Ход кончился без ответа — почему, одной строкой; ответ есть или не узнали — ""."""
+        try:
+            st = self.activity(w, {"busy": bool(BUSY.search(scr)), "dialog": False})
+        except Exception as e:                           # журнал не прочитался — сообщение всё равно нужно
+            print("notify:", type(e).__name__, flush=True)
+            return ""
+        return f"ответа нет — {st['text'][:1].lower()}{st['text'][1:]}. История сохранена" \
+            if st.get("phase") in activity.NO_ANSWER else ""
 
     def cost_paused(self, wid: str) -> bool:
         return getattr(self, "cfg", None) is not None and wid in (self.state().get("cost_paused") or {})
@@ -682,8 +862,8 @@ class WindowsPart:
         try:
             home = self.claude_dir(chat)                # чат с ботом — личный: chat = Telegram ID того, кто открыл
             sid = str(uuid.uuid4())                     # свой журнал окна (--session-id, метка @gas_pult_sid)
-            wid = self.tmux.new_window(name, path, models.with_home(self.cfg.claude, home) + f" --session-id {sid}",
-                                       by=str(chat) if home else "", sid=sid)
+            cmd = models.with_home(self.cfg.claude, home) + doctext.open_flag(self.cfg.data, sid)
+            wid = self.tmux.new_window(name, path, cmd + f" --session-id {sid}", by=str(chat) if home else "", sid=sid)
             if uid is not None and not home:            # окно владельца — тоже с меткой: запасные по его странам
                 self.tmux.run("set-option", "-w", "-t", wid, "@gas_pult_by", str(uid))
         except (RuntimeError, OSError) as e:
@@ -702,10 +882,10 @@ class WindowsPart:
         «closed» — закрыто; «background» — у сессии фоновые задачи, не закрываем; «busy» — Claude не вышел."""
         return self.quit_ex(w)["result"]
 
-    def quit_ex(self, w: dict) -> dict:
+    def quit_ex(self, w: dict, wait: float | None = None) -> dict:
         """То же, что ``quit``, плюс ``draft`` — неотправленный текст из поля ввода (Ctrl+C его стирает): его
-        возвращаем, чтобы показать человеку, а не потерять молча. Выход ждём до ``QUIT_WAIT`` с, опрос — раз в
-        ``QUIT_STEP`` с; Claude вышел, а окно с оболочкой осталось — окно закрываем."""
+        возвращаем, чтобы показать человеку, а не потерять молча. Выход ждём до ``wait`` (``QUIT_WAIT``) с, опрос — раз
+        в ``QUIT_STEP`` с; Claude вышел, а окно с оболочкой осталось — окно закрываем."""
         with self.hold(w["id"]):
             try:
                 draft = self.tmux.draft(w["id"])
@@ -714,13 +894,13 @@ class WindowsPart:
             self.tmux.keys(w["id"], "C-c")
             self.tmux.type(w["id"], "/exit")
             self.tmux.keys(w["id"], "Enter")
-            end = time.monotonic() + self.QUIT_WAIT
+            end = time.monotonic() + (self.QUIT_WAIT if wait is None else wait)
             while True:
                 time.sleep(self.QUIT_STEP)
                 cur = self.tmux.window(w["id"])
                 if cur is None:                            # окно закрылось вместе с Claude
                     return {"result": "closed", "draft": draft}
-                if "Enter to confirm" in "\n".join(self.tmux.screen(w["id"])):
+                if EXIT_ASK.search("\n".join(self.tmux.screen(w["id"]))):
                     self.tmux.keys(w["id"], "Escape")
                     return {"result": "background", "draft": draft}
                 if not harness.is_agent(cur):
@@ -728,6 +908,150 @@ class WindowsPart:
                     return {"result": "closed", "draft": draft}
                 if time.monotonic() >= end:
                     return {"result": "busy", "draft": draft}
+
+    def chat_of(self, w: dict) -> str:
+        """Номер чата окна; разговора ещё нет — ""."""
+        sid = transcripts.valid_sid(w.get("sid"))
+        return projects.chat_id_of(projects.Store(self.cfg.data / projects.FILE, self.home).read(), sid) if sid else ""
+
+    def settle_file(self, local: Path, w: dict | None) -> Path:
+        """Файл от человека — туда, где модель этого чата его прочитает, и текст документа — в папку чата; одно для
+        панели и бота (``drive_inbox.settle``)."""
+        w = w or {}
+        folder = self.cfg.drive_folder(w["path"]) if w.get("path") else None
+        prof = (w.get("profile") or w.get("mark") or "claude") if harness.of(w).name == harness.DEFAULT else ""
+        return drive_inbox.settle(local, folder, data=self.cfg.data, chat=self.chat_of(w),
+                                  eyes=not prof or models.sees(prof),
+                                  google_ok=not prof or not models.google_blocked(prof, self.state()))
+
+    @cached_property
+    def loose(self) -> dict[str, str]:
+        """Файлы, загруженные до чата: путь в папке входящих → кто загрузил. Только в памяти: перезапустили пульт —
+        агент откроет такой файл сам, без готового текста."""
+        return {}
+
+    def with_files(self, w: dict, text: str, who: str = "") -> str:
+        """Сообщение агенту: под каждым файлом — где текст документа. Новый чат: файл загрузили раньше, чем появилось
+        окно, — извлекаем сейчас, из нашей папки входящих, и только если его прислал тот же человек (``who``): путь
+        в сообщении может написать кто угодно."""
+        if not uploads.FILE_LINE.search(text) or w.get("space"):
+            return text
+        chat, inbox = self.chat_of(w), self.cfg.data / "inbox"
+        prof = (w.get("profile") or w.get("mark") or "claude") if harness.of(w).name == harness.DEFAULT else ""
+
+        def twin(path: str) -> Path | None:
+            f = Path(path)
+            if f.suffix.lower() in doctext.IMAGES and prof and models.sees(prof):
+                return None                              # снимок модель видит сама: распознанное — для следующей
+            mine = who and self.loose.get(path) == who and f.parent == inbox
+            return doctext.twin(self.cfg.data, chat, f) or (doctext.keep(
+                self.cfg.data, chat, f, blind=bool(prof) and not models.sees(prof)) if mine else None)
+        return uploads.with_text(text, twin)
+
+    SWITCH_WAIT = 6.0                               # с: сколько ждать штатного выхода при смене модели
+
+    def leave(self, w: dict, force: bool = False) -> str:
+        """Закрыть окно, чтобы чат продолжила другая модель, поставщик или агент, — одно для панели и бота. Человек уже
+        выбрал — прежний процесс обязан уйти. Раньше смена отказывала «Claude не вышел за 20 с» ровно тогда, когда
+        нужна: поставщик не отвечает и Claude Code минутами повторяет запрос, или окно стоит на вопросе (16.12). Теперь:
+        прерываем ответ (Esc), просим выйти, не вышел — закрываем окно и ждём конца процесса: запоздалый ответ прежней
+        модели в чат не попадёт. Ответ: «closed» или «background» — фоновые задачи без ``force`` не трогаем."""
+        pids = [int(p[0]) for ps in tty_procs([w.get("tty") or ""]).values() for p in ps]
+        scr = "\n".join(self.tmux.screen(w["id"], 40))
+        if DIALOG.search(scr):                          # вопрос на экране: ход стоит, отвечать за человека нельзя
+            if not force and commands_of(pids):         # /exit тут не набрать — о фоновых задачах спросить некого
+                return "background"
+            self.tmux.kill(w["id"])
+        else:
+            if BUSY.search(scr):
+                self.tmux.keys(w["id"], "Escape")
+                end = time.monotonic() + 2
+                while time.monotonic() < end and BUSY.search("\n".join(self.tmux.screen(w["id"], 15))):
+                    time.sleep(0.2)
+            r = self.quit_ex(w, wait=self.SWITCH_WAIT)["result"]
+            if not force and (r == "background" or (r == "busy" and commands_of(pids))):
+                return "background"
+            if r in ("background", "busy") and self.tmux.window(w["id"]):
+                self.tmux.kill(w["id"])
+        self._gone(pids)
+        return "closed"
+
+    def open_next(self, draft: str, *a, **kw) -> str:
+        """Новое окно вместо только что закрытого (``tmux.new_window``). Не открылось — чат цел: говорим, где он, и
+        отдаём набранное в прежнем."""
+        try:
+            return self.tmux.new_window(*a, **kw)
+        except (OSError, RuntimeError) as e:
+            raise ValueError(f"новое окно не открылось: {e}. Переписка цела — чат в «Завершённых», нажмите «Продолжить»"
+                             + (f". В терминале было набрано: {draft}" if draft else "")) from e
+
+    @staticmethod
+    def _gone(pids: list[int], wait: float = 3.0):
+        """Дождаться конца процессов закрытого окна; кто не ушёл сам — остановить."""
+        end = time.monotonic() + wait
+        while (left := [p for p in pids if os.path.exists(f"/proc/{p}")]) and time.monotonic() < end:
+            time.sleep(0.1)
+        for p in left:
+            with suppress(OSError):
+                os.kill(p, signal.SIGKILL)
+
+    def unsent_draft(self, w: dict) -> str:
+        """Набранное в поле терминала и не отправленное: перезапуск его сотрёт — вернём человеку. На экране вопрос или
+        меню — поля ввода нет: пункты меню не черновик (16.12: в поле попадало «Exit Claude Code»)."""
+        try:
+            h = harness.of(w)
+            if h.name == harness.DEFAULT and DIALOG.search("\n".join(self.tmux.screen(w["id"], 40))):
+                return ""
+            if h.name == harness.DEFAULT:
+                return self.tmux.draft(w["id"])
+            return h.input_box(self.tmux.screen(w["id"], 40)) or ""
+        except (OSError, RuntimeError, ValueError, LookupError, AttributeError, subprocess.SubprocessError):
+            return ""
+
+    def left_open(self, w: dict, keep: bool = True) -> tuple[bool, str]:
+        """Что останется незаконченным, если закрыть окно: идёт ли ход и что набрано, но не отправлено. Под замком окна:
+        сообщение, которое туда как раз вставляют, сначала уйдёт агенту и попадёт в «идёт ход»."""
+        if w.get("space"):
+            return keep and self.turn_running(w), self.unsent_draft(w)
+        with self.hold(w["id"]):
+            return keep and self.turn_running(w), self.unsent_draft(w)
+
+    def say_when_ready(self, wid: str, text: str, src: str = "switch") -> str:
+        """Текст в только что открытое окно: ждём программу, затем ``to_claude`` — он ждёт её поле ввода. Раньше бот
+        искал на экране любой «>» и мог вставить текст в оболочку, если агент не запустился (рецензия 17.12).
+        Ответ — почему не вышло."""
+        for _ in range(60):
+            w = self.tmux.window(wid)
+            if not w:
+                return "окна нет"
+            if w.get("harness"):
+                break
+            time.sleep(0.5)
+        if not harness.is_agent(w):
+            return "агент не запустился"
+        try:
+            with self.via(src):
+                self.to_claude(w, text)
+        except Exception as e:                              # окно занято или остановлено — в журнал, человек видит чат
+            print(f"{src} {wid}: {e}", flush=True)
+            return type(e).__name__
+        return ""
+
+    def turn_running(self, w: dict) -> bool:
+        """Идёт ход прямо сейчас — перезапуск его оборвёт."""
+        if w.get("sleep") or w.get("stopped"):
+            return False
+        try:
+            if BUSY.search("\n".join(self.tmux.screen(w["id"], 15))):
+                return True
+            h = harness.of(w)
+            if h.name not in harness.JOURNAL_ONLY:
+                return False
+            home = self.home_of(w) if getattr(h, "PER_USER", False) else None
+            return h.status(h.journal(w["path"], home=home, sid=w.get("sid") or "")).get("phase") in (
+                "started", "thinking", "working")
+        except (OSError, RuntimeError, ValueError, LookupError, AttributeError, subprocess.SubprocessError):
+            return False
 
     def close(self, chat: int, w: dict):
         if not harness.is_agent(w):

@@ -17,7 +17,7 @@ import threading
 import time
 from typing import ClassVar
 
-from gas_pult import focus, harness, qr, tenants
+from gas_pult import access, executors, focus, gate, harness, lab, projects, qr, tenants, transcripts
 from gas_pult.humanize import DIALOG
 
 
@@ -40,7 +40,7 @@ class FocusPart:
                 w = self.tmux.window(str(wid or ""))
             if not w:
                 raise LookupError("окна уже нет")
-            if getattr(harness.of(w), "NO_GUEST", False):            # Antigravity: у гостя нет своего входа Google
+            if gate.hidden(harness.of(w).name, {}):                  # Antigravity: у гостя нет своего входа Google
                 raise ValueError("Antigravity по ссылке недоступен: окно работает под вашим аккаунтом Google")
         base = (self.public_url or base or "").rstrip("/")
         if not self.FOCUS_BASE.match(base):
@@ -123,14 +123,17 @@ class FocusPart:
         """Сессии, видимые по ссылке: одна её сессия или окна её проекта, открытые по этой ссылке (``focus_wins``), —
         и окна, которые агент открыл из них (``focus_spawned``). Окна владельца в той же папке не видны (штаб 25.11)."""
         kids = self.focus_spawned(rec)
-        allowed_ag = focus.Focus.allowed_agents(rec)
-        shown = [s for s in self.sessions(None) if (s.get("harness") or "") in allowed_ag
-                 or not getattr(harness.HARNESSES.get(s.get("harness") or ""), "NO_GUEST", False)]
+        shown = [s for s in self.sessions(None) if not gate.hidden(s.get("harness") or "", rec)]
         if rec.get("proj"):
             mine = self.focus_wins(rec)
             return [s for s in shown if not s.get("space")
                     and ((s.get("project") == rec["proj"] and s["id"] in mine) or s["id"] in kids)]
         return [s for s in shown if s["id"] == rec["w"] or s["id"] in kids]
+
+    def focus_moving(self, rec: dict) -> list[str]:
+        """Окна этой ссылки, чей чат сейчас меняет модель (``Pult.moving``); о чужих чатах человеку не говорим."""
+        moving = self.pult.moving()
+        return sorted(self.focus_wins(rec, moving) if rec.get("proj") else {rec["w"]} & {w["id"] for w in moving})
 
     def focus_wins(self, rec: dict, wins: list[dict] | None = None) -> set[str]:
         """Окна, открытые по ссылке на проект: метка окна ``@gas_pult_focus`` = id ссылки (ставит новый чат и
@@ -141,12 +144,21 @@ class FocusPart:
             wins = self.tmux.windows() if wins is None else wins
         except (OSError, LookupError):
             return set()
-        allowed_ag = focus.Focus.allowed_agents(rec)
-        wins = [w for w in wins if harness.of(w).name in allowed_ag or not getattr(harness.of(w), "NO_GUEST", False)]
+        wins = [w for w in wins if not gate.hidden(harness.of(w).name, rec)]
         if focus.Focus.whole_project(rec):               # демо и личная ссылка владельца — весь проект
             pd = self.project_data()
             return {w["id"] for w in wins if not w.get("space") and self.project_of(pd, w) == rec["proj"]}
-        return {w["id"] for w in wins if rid and not w.get("space") and focus.Focus.owns_window(rec, w)}
+        mine = {w["id"] for w in wins if rid and not w.get("space") and focus.Focus.owns_window(rec, w)}
+        # Окно видно по метке, а его разговора в ссылке нет: окно перешло на новую сессию (ветка, /clear, смена модели)
+        # уже после того, как его открыли по ссылке. Записываем разговор в ссылку и через неё — всем ссылкам человека
+        # (``add_chat``). Иначе с концом ссылки из метки чат пропадёт, а новая ссылка его не унаследует (GemoGuide
+        # 17.12: пропал чат с расчётом к встрече). Видимость не расширяем — чат и так виден этой ссылке.
+        have = focus.Focus.chats(rec)
+        for w in wins:
+            if w["id"] in mine and (sid := transcripts.valid_sid(w.get("sid"))) and sid not in have:
+                with contextlib.suppress(OSError, LookupError, ValueError):
+                    self.focus.add_chat(rid, sid)
+        return mine
 
     def focus_adopt_new(self, path: str, wid: str, sid: str) -> list[str]:
         """Окно, открытое в папке проекта, у которого есть живые ссылки людей, — сразу видно этим ссылкам (владелец
@@ -166,6 +178,22 @@ class FocusPart:
                 self.focus.add_chat(rid, sid)
             if rids:
                 self.tmux.set_focus(wid, " ".join(rids))
+            return rids
+        except (OSError, LookupError, ValueError):
+            return []
+
+    def focus_follow(self, w: dict, wid: str, sid: str, pid: str) -> list[str]:
+        """Чат тестового профиля перенесли в проект ``pid`` — ссылки этого же профиля на новый проект показывают его
+        дальше. Обычным ссылкам — нет: одинаковое имя в двух проектах ещё не один человек."""
+        try:
+            recs, marks = self.focus._load(), str(w.get("focus") or "").split()
+            who = {recs[m]["profile"] for m in marks if (recs.get(m) or {}).get("profile")}
+            rids = [k for k, v in recs.items() if v.get("profile") in who and v.get("proj") == pid
+                    and focus.Focus.live(v)] if who else []
+            for rid in rids:
+                self.focus.add_chat(rid, sid)
+            if rids:
+                self.tmux.set_focus(wid, " ".join(dict.fromkeys([*marks, *rids])))
             return rids
         except (OSError, LookupError, ValueError):
             return []
@@ -263,8 +291,7 @@ class FocusPart:
             return False
         with self.tmux.all_spaces():
             w = self.tmux.window(wid)
-        if w and getattr(harness.of(w), "NO_GUEST", False) and harness.of(w).name not in focus.Focus.allowed_agents(
-                rec):
+        if w and gate.hidden(harness.of(w).name, rec):
             return False
         if not rec.get("proj"):
             return wid == rec["w"] or wid in self.focus_spawned(rec)
@@ -305,10 +332,47 @@ class FocusPart:
                                                         [{"text": "Открыть в Telegram", "web_app": {"url": url}}]]})
         return {"ok": True}
 
+    @property
+    def lab(self) -> lab.Lab:
+        return lab.of(self.cfg)
+
+    def closed_for(self, rec: dict, path: str, b: dict) -> str:
+        """Почему запрос по ссылке не выполняем: агент или модель, которых он запустит, ей не открыты; пусто — можно.
+        Обычной ссылке — только новый чат и смена агента (тот же агент чата — не смена). Тестовому профилю — всё, что
+        тратит модель чата (``access.LAB_USES``): закрыли — действует сразу, остановить идущий ответ можно."""
+        w, mine = self.tmux.window(str(b.get("w") or "")) or {}, rec.get("only") is not None
+        if path in ("/api/project/session", "/api/project/resume", "/api/restart"):
+            to = str(b.get("profile") or "") or (gate.runs(w) if mine and w else "")
+            return gate.why(to, rec=rec) if mine or to != w.get("mark") else ""
+        stop = path == "/api/key" and b.get("key") in ("Escape", "C-c")
+        return gate.why(gate.runs(w), rec=rec) if mine and w and path in access.LAB_USES and not stop else ""
+
+    def lab_registry(self, rec: dict) -> dict:
+        """«Чем работать» для ссылки тестового профиля: открытое ему, с настоящим состоянием подписок владельца."""
+        st = {**self.setup_status(), "at": self._setup[0]}
+        reg = executors.registry(state=self.pult.state(), countries=self.countries(rec.get("by")), owner=True,
+                                 setup_st=st, data=self.cfg.data, names=list(self.cfg.models))
+        reg = executors.narrow(reg, lambda x: not gate.why(x, rec=rec), lab.SUBS)
+        return reg if "auto" in rec["only"] else {**reg, "auto": None}
+
+    def lab_pick(self, rec: dict) -> str:
+        """Новый чат профиля без выбора модели: доступная сейчас подписка из открытых ему. Платную модель за человека не
+        выбираем — только он сам."""
+        subs = sorted({*rec["only"]} & set(lab.SUBS))
+        if not subs:
+            raise ValueError("Выберите модель для нового чата." if "more" in rec["only"] else gate.NOTHING)
+        reg = self.lab_registry({**rec, "only": [*subs, "auto"]})
+        if not (reg["auto"] or {}).get("usable"):
+            why = {x["id"]: x["reason"] for x in (*reg["executors"], *reg["providers"]) if x["id"] in subs}
+            raise ValueError("Сейчас недоступно всё, что вам открыто. " + "; ".join(
+                f"{lab.WHAT[k]}: {v[:1].lower()}{v[1:]}" for k, v in why.items()))
+        return reg["auto"]["provider"]
+
     def focus_rec(self, cookie: str) -> dict:
         """Запрос из фокуса: действующая ссылка этого устройства и живое окно её сессии; иначе ``focus.Gone``.
-        Окна нет (сессию завершили из панели или бота) — ссылка гаснет сразу."""
-        rec = self.focus.by_cookie(cookie)
+        Окна нет (сессию завершили из панели или бота) — ссылка гаснет сразу. У ссылки тестового профиля — его права на
+        сейчас (``lab.rights``)."""
+        rec = self.lab.rights(self.focus.by_cookie(cookie))
         if focus.Focus.is_meeting(rec):                     # ссылка на протокол: окна нет, живёт до срока и отзыва
             return rec
         if rec.get("mode") == focus.SPACE:                   # ссылка на пространство — полная панель, не режим фокуса
@@ -319,25 +383,39 @@ class FocusPart:
                 raise focus.Gone("Проект удалён.")
             return rec
         with self.tmux.scope(rec.get("space")):
-            w = self.tmux.window(rec["w"])
-            if not w or w.get("path") != rec.get("path"):   # перезапустили из бота — то же окно папки (одно на проект)
-                w = next((x for x in self.tmux.windows() if x.get("path") == rec.get("path")
-                          and (harness.is_agent(x) or x.get("stopped"))), None)
-                if w:
-                    self.focus.move(rec["w"], w["id"])
-                    rec = {**rec, "w": w["id"]}
+            w = self.focus_window(rec)
         if not w:
             # перезапуск (модель, поставщик — из фокуса, из панели или из бота) закрывает окно раньше, чем открывает
             # новое: между ними окна нет. Гасим ссылку, только если окна нет дольше ``focus.GRACE``; «Завершить»
             # гасит её сразу (``end_window``)
             first = self.focus_gap.setdefault(rec["id"], time.time())
-            if time.time() - first < focus.GRACE:
+            if time.time() - first < focus.GRACE or self.focus_moving(rec):
                 raise focus.Wait("сессия перезапускается — подождите несколько секунд")
             self.focus_gap.pop(rec["id"], None)
             self.focus.end(rec["id"])
             raise focus.Gone("Чат завершён.")
         self.focus_gap.pop(rec["id"], None)
-        return rec
+        return {**rec, "w": w["id"]}
+
+    def focus_window(self, rec: dict) -> dict | None:
+        """Окно чата, на который дана ссылка: то же окно, а если его нет или tmux запускали заново (номера окон теперь у
+        других чатов) — окно с тем же номером чата. Раньше брали любое окно той же папки («одно на проект»): пока чат
+        менял модель, гость попадал в другой чат владельца — видел его и мог туда писать (опыт 17.12).
+        У ссылки, выданной до этой правки, метки tmux нет: номеру окна верим, только если tmux старше ссылки."""
+        w, path = self.tmux.window(rec["w"]), rec.get("path")
+        tm = str((w or {}).get("tm") or "")
+        again = tm and (rec["tm"] != tm if rec.get("tm") else tm.isdigit() and int(tm) > rec.get("created", 0))
+        if not w or w.get("path") != path or again:
+            d = self.projects.read()
+            chat = projects.chat_id_of(d, rec.get("sid") or "")
+            wins = [x for x in self.tmux.windows() if harness.is_agent(x) or x.get("stopped")]
+            w = next((x for x in wins if chat and x.get("path") == path
+                      and projects.chat_id_of(d, x.get("prev") or x.get("sid") or "") == chat), None)
+        if w:
+            now = {"w": w["id"], "sid": w.get("sid") or rec.get("sid") or "", "tm": w.get("tm") or ""}
+            if any(rec.get(k, "") != v for k, v in now.items()):     # в том же окне начали новый разговор (/clear)
+                self.focus.know(rec["id"], now)
+        return w
 
     DEMO_KEYS = frozenset({"Up", "Down", "Enter"})   # демо-ссылка: клавиши — только чтобы выбрать пункт меню
     DEMO_GAP = 3                            # с: после ответа гостя остальные нажатия — «уже ответили»

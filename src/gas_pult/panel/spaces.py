@@ -10,10 +10,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import sys
 import threading
 import time
 from datetime import date, timedelta
+from typing import ClassVar
 
 from gas_pult import (
     country,
@@ -24,10 +26,12 @@ from gas_pult import (
     qr,
     repos,
     space_budget,
+    space_models,
     space_sessions,
     spaces,
     tenants,
     testers,
+    transcripts,
     usage,
     webauth,
 )
@@ -61,9 +65,12 @@ class SpacesPart:
         t = tenants.load(rec["tenant"]) if tenants.enabled() else None
         out = {"ok": True, "title": (t or {}).get("title") or rec["tenant"], "guest": tenants.enabled(),
                "kind": "device" if "uid" in rec and not rec.get("person") else "invite"}
-        if "name" in rec or rec.get("person"):         # одна ссылка: «Здравствуйте, <имя>!» → «Начать»
+        if out["kind"] == "invite":                    # новый гость: имя не спрашиваем (владелец 18.12)
+            out["welcome"], out["named"] = True, bool(rec.get("name"))
+            out["name"] = rec.get("name") or invites.default_name(rec["tenant"])
+        elif rec.get("person"):                        # та же ссылка на другом устройстве: «Здравствуйте, <имя>!»
             p = next((x for x in self.people.list() if x["id"] == rec.get("uid")), {}) if "uid" in rec else {}
-            out["welcome"], out["name"] = True, rec.get("name") or p.get("name") or "Гость"
+            out["welcome"], out["name"] = True, p.get("name") or rec.get("name") or "Гость"
         elif "uid" in rec:
             p = next((x for x in self.people.list() if x["id"] == rec["uid"]), {})
             out["name"] = p.get("name") or ""
@@ -87,7 +94,7 @@ class SpacesPart:
     def invite_miss(self, code: str, ip: str):
         self.invite_misses.miss(ip)
         emailcode.log("invite_failed", ip=ip, hint=invites.norm_short(code)[:3] + "…" if code else "")
-        raise ValueError("Код не подошёл: проверьте буквы и цифры. Код работает один раз и 24 часа — если он уже "
+        raise ValueError("Код не подошёл: проверьте буквы и цифры. Код ограничен по сроку и числу входов — если он уже "
                          "использован, попросите новый.")
 
     def invite_enter(self, code: str, name: str, ip: str, ua: str) -> int:
@@ -105,17 +112,17 @@ class SpacesPart:
             how = "с нового устройства по ссылке-приглашению" if rec.get("person") else \
                 "по ссылке для входа на другое устройство"
         else:
-            name = rec.get("name") or name                    # одна ссылка: имя дал владелец (или «Гость»)
-            name = " ".join(str(name or "").split())[:60]
-            if not name:
-                raise ValueError("Напишите, как вас зовут — так вас увидит владелец пульта")
+            if invites.looks_like_robot(ua):                  # превью и сканеры ссылку не тратят
+                raise ValueError("Откройте ссылку в обычном браузере телефона или компьютера.")
+            name = rec.get("name") or name                    # имя дал владелец; нет — «Гость <слово пространства>»
+            name = " ".join(str(name or "").split())[:60] or invites.default_name(rec["tenant"])
             uid = self.people.add_guest(name, rec["role"], rec["tenant"], until=invites.until_of(rec),
-                                        plan=rec.get("plan", ""))
+                                        plan=rec.get("plan", ""), terms_by_use=True)
             if not invites.redeem(code, uid, bind="uses" in rec):   # v2: ссылка привязывается к человеку
                 self.people.remove(uid)
                 self.invite_miss(code, ip)
             how = "по приглашению, без Telegram"
-            self.space_welcome(uid, rec["tenant"])
+            self.space_welcome(uid, rec["tenant"], accept=False)      # условия — строкой, не экраном
         self.people.seen(uid, dev)
         p = next((x for x in self.people.list() if x["id"] == uid), {})
         emailcode.log("invite_ok", uid=uid, ip=ip, hint=rec.get("hint", ""), kind="device" if "uid" in rec else "guest")
@@ -138,8 +145,8 @@ class SpacesPart:
         slug = self.people.tenant(uid)
         if not slug or not tenants.enabled():
             raise ValueError("ссылка для входа — для тестировщиков демо-пространства")
-        inv = invites.new(slug, role, by=by, uid=int(uid))
-        return {"path": f"/invite/{inv['code']}", "code": inv["short"], "ttl": invites.TTL}
+        inv = invites.new(slug, role, ttl=invites.DEVICE_TTL, by=by, uid=int(uid))
+        return {"path": f"/invite/{inv['code']}", "code": inv["short"], "ttl": invites.DEVICE_TTL}
 
     def invite_qr(self, url: str, owner: bool, uid) -> bytes:
         """PNG с QR ссылки ``…/invite/<код>``: только для действующего приглашения; не владельцу — только своей ссылки
@@ -292,20 +299,22 @@ class SpacesPart:
             return None
         t = tenants.load(slug) if tenants.enabled() else None
         return {"slug": slug, "title": (t or {}).get("title") or slug, "ready": t is not None,
-                "persona": (t or {}).get("persona") or tenants.DEFAULT_PERSONA}
+                "persona": (t or {}).get("persona") or tenants.DEFAULT_PERSONA,
+                "level": self.people.level(uid) or "tester"}
 
     FIRST_PROJECT = "Мой проект"
 
     def space_welcome(self, uid: int, slug: str, accept: bool = True):
         """Вход по приглашению в пространство — сразу внутри (владелец 19.11: «онбординг простой — не спрашивать ни про
         страну, ни про что: если человек по ссылке попал — он уже проверен; он должен сразу начинать пользоваться»):
-        условия отмечены приглашением владельца, страна — юрисдикция пространства (нет — регион сервера), первая
-        сессия «Мой проект» — если в пространстве ещё нет ни одной. Сбой сессии не мешает входу."""
+        страна — юрисдикция пространства, нет — ``country.DEFAULT_NEW`` (NL; 18.12), первая сессия «Мой проект» —
+        если в пространстве ещё нет ни одной. Условия: ``accept`` — отмечены приглашением (так было с 19.11); без
+        него (вход по ссылке, 18.12) — видимая строка в панели, согласие — первое действие (``people.terms_by_use``).
+        Сбой сессии не мешает входу."""
         t = tenants.load(slug) or {}
-        if accept:                                      # ссылка «для клиента» — соглашается сам (terms_line)
+        if accept:
             self.people.accept(uid)
-        code = country.norm(t.get("jurisdiction")) or country.norm(self.cfg.region) or "NL"
-        self.people.set_country(uid, chosen=code)
+        self.people.set_country(uid, chosen=country.for_new(t.get("jurisdiction")))   # выбор страны не показываем
         try:
             with self.tmux.all_spaces():
                 if not self.space_windows(slug) and not space_sessions.listing(slug):
@@ -373,6 +382,59 @@ class SpacesPart:
         if draft:
             self.space_draft_set(slug, folder, "")
         return {"id": spaces.wid_of(slug, raw), "draft": draft, "continued": bool(args)}
+
+    # ---------- модель чата пространства — амбассадору (владелец 18.12, space_models.py) ----------
+    def space_models(self, slug: str, w: dict) -> dict:
+        """Из чего выбрать модель чата ``w`` и что сейчас: поставщик и модель, с которыми запущено окно."""
+        return {"profiles": space_models.choices(slug, self.cfg.models),
+                "profile": w.get("profile") or w.get("mark") or "claude",
+                "model": "" if w.get("asked") == "default" else w.get("asked") or ""}   # «default» — окна #714
+
+    SWITCHING: ClassVar[set] = set()                    # окна пространств, которым сейчас меняют модель
+    SWITCH_LOCK: ClassVar[threading.Lock] = threading.Lock()
+
+    def space_model(self, slug: str, w: dict, profile: str, model: str, keep: bool = True,
+                    force: bool = False) -> dict:
+        """Сменить модель чата пространства: тот же разговор (``--resume`` его журнала; чат ещё пуст — та же метка;
+        метки нет — ``--continue`` папки) с выбранным поставщиком и моделью. Прежний Claude выходит штатно
+        (``leave``: фоновые задачи — только с ``force``), новое окно — в той же папке под тем же именем; набранное в
+        поле — обратно человеку. Два выбора сразу (второй телефон, двойное касание) — второй получает отказ, а не
+        второе окно того же чата."""
+        with self.SWITCH_LOCK:
+            if w["id"] in self.SWITCHING:
+                raise ValueError("этот чат уже переключают — подождите минуту и попробуйте ещё раз")
+            self.SWITCHING.add(w["id"])
+        try:
+            return self._space_model(slug, w, profile, model, keep, force)
+        finally:
+            with self.SWITCH_LOCK:
+                self.SWITCHING.discard(w["id"])
+
+    def _space_model(self, slug: str, w: dict, profile: str, model: str, keep: bool, force: bool) -> dict:
+        space_models.check(space_models.choices(slug, self.cfg.models), profile, model)
+        home = tenants.paths(slug)["claude"]
+        sid = transcripts.valid_sid(w.get("sid")) if keep else ""
+        said = bool(sid) and (transcripts.project_dir(w["path"], home) / f"{sid}.jsonl").exists()
+        # своя метка — свой разговор: есть журнал — продолжаем его; журнала нет (чат ещё пуст) — та же метка, а не
+        # «последний разговор папки» (там может быть чужой чат того же проекта); метки нет (старое окно) — папка
+        tail = (f"--resume {sid}" if said else f"--session-id {sid}" if sid else
+                "--continue" if keep and space_sessions.has_history(slug, w["path"]) else "")
+        # продолженный разговор остаётся на своей модели (code.claude.com/docs/en/model-config: «keeps the model it was
+        # saved on»): у Claude модель всегда явная (``choices`` — без «Авто»); у профиля с ключом «Авто» задаёт его файл
+        # настроек (ANTHROPIC_MODEL) — флаг не нужен
+        args = " ".join(x for x in (repos.flags(self.pult.state(), w["path"]).strip(),
+                                    f"--model {shlex.quote(model)}" if model else "", tail) if x)
+        draft = "" if w.get("stopped") else self.pult.unsent_draft(w)
+        self.leave(w, force)
+        try:
+            raw = tenants.new_window(slug, w["name"], w["path"], args=args, profile=profile, sid=sid)
+        except (OSError, RuntimeError) as e:            # прежнее окно уже закрыто — сказать, где чат
+            raise ValueError(f"новое окно не открылось: {e}. Переписка цела — чат в «Закрытых», нажмите "
+                             "«Продолжить»" + (f". В поле было набрано: {draft}" if draft else "")) from e
+        self.space_claude_check(slug, raw)
+        return {"id": spaces.wid_of(slug, raw), "profile": profile, "model": model,
+                "continued": said or tail == "--continue",
+                **({"draft": draft} if draft else {})}
 
     def space_delete(self, slug: str, folder: str, confirm: str) -> dict:
         """«Удалить»: только закрытую сессию и только с именем во втором подтверждении — в корзину на KEEP_DAYS."""

@@ -5,7 +5,10 @@
 
 from __future__ import annotations
 
+import contextlib
+import itertools
 import json
+import mmap
 import os
 import re
 import shlex
@@ -47,6 +50,27 @@ SERVICE = re.compile(r"\s*<(bash-|local-command|command-|system-reminder|task-no
 def is_service(text: str) -> bool:
     """Текст — служебная вставка Claude Code, а не слова человека."""
     return bool(SERVICE.match(str(text or "")))
+
+
+# Записка пульта агенту (``<pult-note>…``): модель её читает, а лента — нет (тег через дефис — ``is_service``).
+# Так пульт сам продолжает чат после сбоя, и человек видит только ответ.
+NOTE = "pult-note"
+
+
+def note(text: str) -> str:
+    return f"<{NOTE}>{text}</{NOTE}>"
+
+
+def is_note(text: str) -> bool:
+    return str(text or "").lstrip().startswith(f"<{NOTE}>")
+
+
+def is_filler(e: dict) -> bool:
+    """«No response requested.» — это пишет сам Claude Code, когда поднимает чат с оборванным ответом (``--resume``), а
+    не модель. Ответа здесь нет: в ленте его не показываем и ход законченным не считаем."""
+    msg = e.get("message") or {}
+    return (e.get("type") == "assistant" and msg.get("model") == "<synthetic>"
+            and text_of(msg.get("content")).strip() == "No response requested.")
 
 
 def is_real_prompt(entry: dict) -> bool:
@@ -232,18 +256,26 @@ def inside(f: Path, home: Path | None) -> bool:
         return False
 
 
+def readable(f: Path) -> bool:
+    """Пульт может прочитать журнал. Журнал пространства без группы пульта (служба ``pult-share`` ещё не открыла его
+    или права сбились) — не читаем, а не роняем панель ошибкой «Permission denied» (18.12)."""
+    return os.access(f, os.R_OK)
+
+
 def current(path: str, home: Path | None = None, sid: str = "") -> Path | None:
     """Журнал сессии. С ``sid`` (окно запущено с ``--session-id``) — ровно ``<sid>.jsonl`` в папке журналов (или в
     любой папке журналов этой папки Claude: окно могло сменить каталог); его ещё нет — None, а не чужой журнал.
-    Без ``sid`` (старые окна) — как раньше, последний журнал папки. Ссылка наружу из своей папки Claude — None."""
+    Без ``sid`` (старые окна) — как раньше, последний журнал папки. Ссылка наружу из своей папки Claude — None.
+    Журнал, который пульту не прочесть (``readable``), — как будто его нет."""
     if sid := valid_sid(sid):
         f = project_dir(path, home) / f"{sid}.jsonl"
         if f.exists():
-            return f if inside(f, home) else None
+            return f if inside(f, home) and readable(f) else None
         base = home / "projects" if home else CLAUDE_PROJECTS
         f = next(iter(base.glob(f"*/{sid}.jsonl")), None)
-        return f if f is not None and inside(f, home) else None
-    files = [f for f in transcripts(path, home) if inside(f, home) and not is_batch(f)]   # ``claude -p`` — не окно
+        return f if f is not None and inside(f, home) and readable(f) else None
+    files = [f for f in transcripts(path, home)                     # ``claude -p`` — не окно
+             if inside(f, home) and readable(f) and not is_batch(f)]
     return max(files, key=lambda p: p.stat().st_mtime) if files else None
 
 
@@ -295,6 +327,45 @@ def follow(path: str, home: Path | None, sid: str, taken: set[str]) -> str:
     return max(newer, key=lambda p: p.stat().st_mtime).stem if newer else ""
 
 
+def owner(f: Path, first: bool = False) -> str:
+    """Чей это разговор для Claude Code: id аккаунта из последней (``first`` — первой) записи ``session-owner``.
+    Вход по ключу — одно и то же слово для любого ключа. Записи нет (старый журнал) — ""."""
+    mark = b'"session-owner"'
+    try:
+        with open(f, "rb") as fh, mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as m:
+            at = m.find(mark) if first else m.rfind(mark)
+            while at >= 0:
+                a, z = m.rfind(b"\n", 0, at) + 1, m.find(b"\n", at)
+                with contextlib.suppress(ValueError, AttributeError):
+                    r = json.loads(m[a:z if z >= 0 else len(m)])
+                    if r.get("type") == "session-owner" and r.get("accountUuid"):
+                        return str(r["accountUuid"])
+                at = m.find(mark, at + 1) if first else m.rfind(mark, 0, a)
+    except (OSError, ValueError):                       # пустой файл mmap не открывает
+        pass
+    return ""
+
+
+def account_copy(path: str, old: str, new: str, home: Path | None = None) -> bool:
+    """Журнал ``new`` — копия ``old``, которую Claude Code сделал для другого аккаунта («Copy to … and continue»):
+    записи помнят прежний разговор (``forkedFrom``), а владелец — другой. У ветки (``/branch``) владелец тот же, у
+    нового разговора (``/clear``) нет ``forkedFrom`` — это другие чаты."""
+    old, new = valid_sid(old), valid_sid(new)
+    if not old or not new or old == new:
+        return False
+    src, dst = current(path, home, old), current(path, home, new)
+    if not src or not dst:
+        return False
+    try:
+        with open(dst, encoding="utf-8", errors="replace") as fh:
+            head = next((x for x in itertools.islice(fh, 400) if '"forkedFrom"' in x), "")
+        came = str((json.loads(head).get("forkedFrom") or {}).get("sessionId") or "") if head else ""
+    except (OSError, ValueError, AttributeError):
+        return False
+    was, now = owner(src), owner(dst, first=True)
+    return came == old and bool(was and now) and was != now
+
+
 def clean(md: str) -> str:
     """Markdown → текст для синтеза речи: код и разделители таблиц не читаются, ссылки — подписью или «ссылка»."""
     md = re.sub(r"```.*?```", " Блок кода пропущен. ", md, flags=re.S)
@@ -314,10 +385,10 @@ class Turns:
         self.buf: list[str] = []
 
     def feed(self, e: dict) -> str | None:
-        if e.get("isSidechain"):            # субагенты — не ответ пользователю
+        if e.get("isSidechain") or is_filler(e):            # субагенты — не ответ пользователю
             return None
-        if e.get("type") == "user" and is_real_prompt(e):
-            self.buf = []
+        if e.get("type") == "user" and (is_real_prompt(e) or is_note(text_of((e.get("message") or {}).get("content")))):
+            self.buf = []                   # записка пульта после сбоя — тоже новый ход: ошибку с ответом не шлём
         elif e.get("type") == "assistant":
             msg = e.get("message") or {}
             if t := text_of(msg.get("content")).strip():
@@ -470,12 +541,14 @@ class _Feed:
         elif kind == "user" and not e.get("isMeta") and (e.get("isCompactSummary") or is_service(
                 text_of((e.get("message") or {}).get("content")).strip())):
             self.cut = True                          # ответ на уведомление агента — не продолжение прежнего ответа
-        elif e.get("type") == "assistant" and (t := text_of((e.get("message") or {}).get("content")).strip()):
-            if self.items and self.items[-1]["role"] == "assistant" and not self.cut:
+        elif e.get("type") == "assistant" and not is_filler(e) and (
+                t := text_of((e.get("message") or {}).get("content")).strip()):
+            err = bool(e.get("isApiErrorMessage"))     # ошибка Claude Code — отдельной репликой с пометкой
+            if self.items and self.items[-1]["role"] == "assistant" and not self.cut and not err:
                 self.items[-1]["text"] += "\n\n" + t
             else:
-                self.items.append({"role": "assistant", "text": t, "ts": ts})
-            self.cut = False
+                self.items.append({"role": "assistant", "text": t, "ts": ts, **({"error": 1} if err else {})})
+            self.cut = err
 
     BLOCK = 4 << 20       # читаем кусками: журнал в 170 МБ целиком занимал ~360 МБ памяти на разбор (штаб 23.11, OOM)
 
@@ -578,7 +651,7 @@ def preview(path: str, tail: int = 262144, home: Path | None = None, sid: str = 
             e = json.loads(line)
         except ValueError:
             continue
-        if e.get("isSidechain"):
+        if e.get("isSidechain") or is_filler(e):
             continue
         content, found = (e.get("message") or {}).get("content"), ""
         if e.get("type") == "assistant":
@@ -591,10 +664,13 @@ def preview(path: str, tail: int = 262144, home: Path | None = None, sid: str = 
                 verb = TOOLS.get(use.get("name", ""), use.get("name", "").split("__")[-1])
                 found = _line(f"{verb[:1].upper()}{verb[1:]}: {what}" if what else verb)
         elif e.get("type") == "user" and is_real_prompt(e) and not text_of(content).startswith("[Request interrupted"):
-            found = _line("Вы: " + PASTED.sub("", text_of(content)))
+            found = _line("Вы: " + shown(PASTED.sub("", text_of(content)).strip()))
         if found:
             return found
-    return ""
+    return preview(path, 16 * tail, home, sid) if start and tail < FAR else ""
+
+
+FAR = 4 << 20              # байт: ответа нет в обычном хвосте — смотрим до этого предела (служебные записи 2.1.350)
 
 
 def last_model(path: str, tail: int = 262144, home: Path | None = None, sid: str = "") -> str:
@@ -620,7 +696,7 @@ def last_model(path: str, tail: int = 262144, home: Path | None = None, sid: str
         m = (e.get("message") or {}).get("model") if e.get("type") == "assistant" and not e.get("isSidechain") else ""
         if m and not m.startswith("<"):              # «<synthetic>» — служебные ответы Claude Code, не модель
             return m
-    return ""
+    return last_model(path, 16 * tail, home, sid) if start and tail < FAR else ""
 
 
 def model_title(model_id: str) -> str:
@@ -657,7 +733,7 @@ def last_answer(path: str, home: Path | None = None, sid: str = "") -> str:
                 pass
     parts = []
     for e in reversed(entries):
-        if e.get("isSidechain"):
+        if e.get("isSidechain") or is_filler(e):
             continue
         if e.get("type") == "assistant":
             if t := text_of(e.get("message", {}).get("content")).strip():

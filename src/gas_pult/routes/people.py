@@ -17,7 +17,7 @@
 тело)``, как в цепочке (``H.dispatch``). Таблицы и подписи — ``routes/__init__.py``.
 """
 
-from gas_pult import adminlog, agy_journal, desktop, focus, invites, personas, tenants, terms, webauth
+from gas_pult import adminlog, agy_journal, desktop, focus, gate, invites, personas, tenants, terms, webauth
 from gas_pult.access import CONFIRM_API, FEEDBACK, PERSONA, SLINK, TOUR, USES
 from gas_pult.people import is_guest
 
@@ -75,10 +75,24 @@ def oidc_get(self, q: dict):
     return panel.oidc.info(self.terms_uid())
 
 
+def _list(self) -> list[dict]:
+    """Люди для «Людей»: почта — только владельцу (личные данные — как ID и страна в карточке человека: владельцу или в
+    режиме разработчика). Админ видит людей, но не их адреса."""
+    ppl = self.panel.people_list()
+    return ppl if self.who()[1] == "owner" else [{k: v for k, v in x.items() if k != "email"} for x in ppl]
+
+
+def people_name(self, b: dict):
+    """POST /api/people/name — изменить имя человека (владелец — любого, админ — участника и наблюдателя)"""
+    panel = self.panel
+    panel.rename_person(int(b.get("id", 0)), str(b.get("name") or ""), self.who()[1], by=self.who()[2])
+    return {"people": _list(self), **panel.geo.info()}
+
+
 def people_get(self, q: dict):
     """GET /api/people"""
     panel = self.panel
-    return {"people": panel.people_list(), **panel.geo.info()}
+    return {"people": _list(self), **panel.geo.info()}
 
 
 def invite_qr(self, q: dict):
@@ -256,7 +270,14 @@ def people_role(self, b: dict):
     """POST /api/people/role"""
     panel = self.panel
     panel.set_role(int(b.get("id", 0)), str(b.get("role", "")), by=self.who()[1])
-    return {"people": panel.people_list(), **panel.geo.info()}
+    return {"people": _list(self), **panel.geo.info()}
+
+
+def people_level(self, b: dict):
+    """POST /api/people/level — уровень человека в пространстве: «tester» или «ambassador» (только владелец)"""
+    panel = self.panel
+    panel.set_level(int(b.get("id", 0)), str(b.get("level", "")), by=self.who()[1])
+    return {"people": _list(self), **panel.geo.info()}
 
 
 def people_debug(self, b: dict):
@@ -272,7 +293,7 @@ def people_debug(self, b: dict):
             raise ValueError("нет такого пространства — отладчик работает только в песочнице")
         r = panel.people.set_debug(uid, slug, int(b.get("days") or 30))
         adminlog.log(uid, "debug_on", by=self.who()[2], slug=slug, until=r["until"])
-    return {"people": panel.people_list(), **panel.geo.info()}
+    return {"people": _list(self), **panel.geo.info()}
 
 
 def debug_log(self, q: dict):
@@ -285,14 +306,27 @@ def people_remove(self, b: dict):
     panel = self.panel
     panel.admin_may(int(b.get("id", 0)), self.who()[1])
     panel.forget_person(int(b.get("id", 0)))
-    return {"people": panel.people_list(), **panel.geo.info()}
+    return {"people": _list(self), **panel.geo.info()}
 
 
 def people_access(self, b: dict):
     """POST /api/people/access — продлить доступ: дней (0 — бессрочно)"""
     panel = self.panel
     panel.set_access(int(b.get("id", 0)), int(b.get("days", 0)), by=self.who()[1])
-    return {"people": panel.people_list(), **panel.geo.info()}
+    return {"people": _list(self), **panel.geo.info()}
+
+
+def people_linux_get(self, q: dict):
+    """GET /api/people/linux — «Пользователь Ubuntu» человека: кто сейчас и из кого выбрать (владелец)"""
+    return self.panel.linux_choices(int(q.get("id") or 0))
+
+
+def people_linux(self, b: dict):
+    """POST /api/people/linux — перевести человека к пользователю Ubuntu ``slug`` ("" — ваш); без ``apply`` —
+    предпросмотр, с ``apply`` — смена, журнал админов и новый список людей"""
+    panel = self.panel
+    r = panel.linux_move(int(b.get("id", 0)), str(b.get("slug") or ""), b.get("apply") is True, by=self.who()[2])
+    return {**r, "people": _list(self), **panel.geo.info()} if r.get("applied") else r
 
 
 def logout(self, b: dict):
@@ -307,7 +341,7 @@ def logout(self, b: dict):
 
 def invite_new(self, b: dict):
     """POST /api/invite/new — владелец: ссылка, короткий код и QR — одно приглашение"""
-    ttl = invites.TTLS.get(str(b.get("ttl") or "1d"))
+    ttl = invites.TTLS.get(str(b.get("ttl") or "7d"))
     if not ttl:
         raise ValueError("срок ссылки: " + ", ".join(invites.TTLS))
     inv = invites.new(str(b.get("space", "")), str(b.get("role") or "member"), ttl=ttl, by=self.terms_uid(),
@@ -356,17 +390,16 @@ def meta(self, q: dict):
     cinfo = panel.country_info(tu)
     m = panel.meta(tu)
     if "agents" in m and (role != "owner" or kind == "focus"):   # Codex — подписка владельца (30.11): другим — нет
-        seats = role == "owner" or (panel.pult.state() or {}).get("agy_members") is True   # Antigravity: по «да»
-        m = {**m, "agents": [a for a in m.get("agents") or [] if not a.get("owner_only")
-                             and not (kind == "focus" and a.get("no_guest"))     # Antigravity: по ссылке нет
-                             and (seats or not a.get("per_user"))]}
+        who = {"rec": {}} if kind == "focus" else {"person": uid or 0, "state": panel.pult.state()}
+        m = {**m, "agents": [a for a in m.get("agents") or [] if not gate.why(a["id"], **who)]}
     if "agents" in m and role == "owner" and kind not in ("focus", "apitoken") and agy_journal.full_allowed(
             panel.pult.state()):                  # Antigravity: владелец включил «полный доступ» — пометка в выборе
         m = {**m, "agents": [{**a, "note": agy_journal.FULL_NOTE_SHORT, "full": True} if a.get("id") == "antigravity"
                              else a for a in m.get("agents") or []]}
     return {**m, "via": kind, "role": role, "uid": uid, "build": build,
             "whatsnew": whatsnew[:1], "prefs": panel.prefs(tu, role), "ui": panel.ui(tu, role),
-            "terms": {"version": terms.VERSION, "accepted": panel.people.accepted(tu)},
+            "terms": {"version": terms.VERSION, "accepted": (acc := panel.people.accepted(tu)),
+                      "line": panel.people.terms_by_use(tu) and not acc},   # гость по приглашению: строкой
             "tty": bool(role) and self.dev_tty(),         # живой терминал (задача 50) — кнопка в панели
             "desktop": role == "owner" and kind != "focus" and desktop_up(),   # рабочий стол (#206)
             "projects_ui": True,      # «Проекты» (docs/PROJECTS.md): и в пространстве (GAS-38)
@@ -382,15 +415,18 @@ def meta(self, q: dict):
 GET = {"/api/meta": meta, "/api/terms": terms_get, "/api/prefs": prefs_get, PERSONA: persona_get,
        "/api/team": team_get, TOUR: tour_get,
        "/api/country": country_get, "/api/email": email_get, "/api/passkeys": passkeys_get, "/api/oidc": oidc_get,
-       "/api/people": people_get, "/api/people/debug/log": debug_log, "/api/invite/qr": invite_qr}
+       "/api/people": people_get, "/api/people/debug/log": debug_log, "/api/invite/qr": invite_qr,
+       "/api/people/linux": people_linux_get}
 POST = {"/api/clientlog": clientlog, USES: uses, "/api/prefs": prefs_set, PERSONA: persona_set, "/api/team": team_set,
         "/api/terms/accept": terms_accept, "/api/country": country_set, FEEDBACK: feedback, TOUR: tour_set,
         "/api/passkeys/options": passkeys_options, "/api/passkeys/add": passkeys_add,
         "/api/passkeys/remove": passkeys_remove, "/api/oidc/link": oidc_link, "/api/oidc/unlink": oidc_unlink,
         "/api/email/bind": email_bind, "/api/email/confirm": email_confirm, "/api/email/remove": email_remove,
         "/api/email/options": email_options, "/api/help/ask": help_ask, "/api/help/feedback": help_feedback,
-        "/api/people/role": people_role, "/api/people/debug": people_debug,
+        "/api/people/role": people_role, "/api/people/level": people_level, "/api/people/debug": people_debug,
         "/api/people/remove": people_remove, "/api/people/access": people_access,
+        "/api/people/linux": people_linux,
+        "/api/people/name": people_name,
         "/api/logout": logout, "/api/invite/new": invite_new, "/api/invite/device": invite_device,
         "/api/link/tg": link_tg}
 POST_P = {CONFIRM_API: confirm}

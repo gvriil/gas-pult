@@ -36,15 +36,17 @@ CYRILLIC_OK = ("Русский",)
 # ---------- признаки диалога ----------
 BOX = re.compile(r"^[\s│┃|╭╮╰╯─━┌┐└┘]+|[\s│┃|╭╮╰╯─━┌┐└┘]+$")
 HINT = r"(?:[^·\n]{1,40}·\s*)*"
-FOOT = re.compile(r"^\s*" + HINT + r"(Enter to (confirm|select)|Esc to (cancel|close|exit|go back)|"
-                  r"↑/↓ (?:to )?navigate)", re.I)
+FOOT = re.compile(r"^\s*" + HINT + r"(Enter to (confirm|select)|Esc to (cancel|close|exit|go back|decline)|"
+                  r"↑/↓ to choose|↑/↓ (?:to )?navigate)", re.I)
 # Меню и вопросы Claude Code узнаём по подсказке внизу («Enter to confirm/select», «Esc to …»). Нумерованная строка
 # сама по себе — не признак: Claude Code показывает ваши прошлые сообщения с «❯», и «❯ 1. Сделай…» — это вы, не меню.
 # Antigravity (agy): любой запрос (команда, правка, новый файл, вопрос) — строка «↑/↓ Navigate · …» над «esc to cancel»;
 # сама «esc to cancel» есть и у рабочего экрана — по ней не узнаём. Образцы: tests/fixtures/agy_screens.
+# Подсказка со строчной буквы («enter to confirm · esc to cancel») — меню Claude Code 2.1.349 (вопросы про аккаунт)
 DIALOG = re.compile(r"^\s*(Do you (want|trust)|Select model|Review your answers\s*$|↑/↓ Navigate\b|"
-                    r"This session belongs to another account\s*$)|^\s*" + HINT +
-                    r"(Enter to (confirm|select)|Esc to (cancel|close|go back))", re.M)
+                    r"⚠ Approval Required\s*$|This session belongs to another account\s*$)|^\s*" + HINT +
+                    r"(Enter to (confirm|select)|Esc to (cancel|close|go back)|"
+                    r"(?:enter to confirm|↑/↓ to choose) · esc to \w+\s*$)", re.M)
 # Claude работает (из bot.py, 22.11: нужен panel/*); Antigravity — спиннер из точек Брайля («⣽  Generating...»)
 BUSY = re.compile(r"esc to interrupt|^\s*[\u2800-\u28ff]\s+\S.*(?:\.\.\.|…)\s*$", re.I | re.M)
 OPT = re.compile(r"^([❯>]\s*)?(\d{1,2})\.\s+(?:\[[ ✔✓x×]\]\s*)?(.+?)$")      # «>» — выбранный пункт у Antigravity
@@ -57,30 +59,93 @@ ASKS = re.compile(r"^(Do you (want|trust)|Would you like to proceed|Ready to sub
 TABS = re.compile(r"[☐☒✔✓]\s+\S")                       # шапка вопросов агента: «☐ Формат  ☐ Срок  ✔ Submit»
 # Разговор начат под одним аккаунтом Claude, вход — под другим (Claude Code 2.1, образец cc_screens/account.txt).
 # Выбран по умолчанию «Exit»: Enter и Esc закрывают Claude, поэтому «Разрешить / Не разрешать» сюда не годятся.
+# Вопроса два: после «Copy to …» Claude Code просит подтвердить, что история станет доступна другому аккаунту
+# (account_copy.txt), и там выбран «Go Back». На каждый отвечает человек своим нажатием — сам пульт не соглашается.
 ACCOUNT = re.compile(r"^\s*This session belongs to another account\s*$", re.M)
-ACCOUNT_OPTIONS = (("account-copy", re.compile(r"^(?:❯\s*)?(Copy to \S+ and continue)$"), 1),
+ACCOUNT_COPY = re.compile(r"^\s*Copy this session to \S", re.M)
+# «Copy to <почта> and continue» или «Copy to API key (ANTHROPIC_AUTH_TOKEN) and continue» (подписка → ключ)
+ACCOUNT_OPTIONS = (("account-copy", re.compile(r"^(?:❯\s*)?(Copy to \S.*)$"), 1),
                    ("account-always", re.compile(r"^(?:❯\s*)?(Continue, and don['’]t ask again)\b"), 2),
                    ("account-exit", re.compile(r"^(?:❯\s*)?(Exit Claude Code)$"), 1))
+ACCOUNT_COPY_OPTIONS = (("account-share", re.compile(r"^(?:❯\s*)?(Continue)$"), 1),
+                        ("account-back", re.compile(r"^(?:❯\s*)?(Go Back)$", re.I), 1))
 
 
 def account_ask(tail: list[str]) -> dict | None:
-    """Вопрос про другой аккаунт → понятные кнопки; None — на экране другое. Пункт выбираем по его тексту (стрелками),
+    """Вопросы про другой аккаунт → понятные кнопки; None — на экране другое. Пункт выбираем по его тексту (стрелками),
     адреса почты в подписи не выносим."""
-    head = next((i for i in range(len(tail) - 1, -1, -1) if ACCOUNT.match(tail[i])), -1)
-    if head < 0 or not any(FOOT.search(x) for x in tail[head:]):
+    for kind, rx_head, rows in (("account-copy", ACCOUNT_COPY, ACCOUNT_COPY_OPTIONS),
+                                ("account", ACCOUNT, ACCOUNT_OPTIONS)):
+        head = next((i for i in range(len(tail) - 1, -1, -1) if rx_head.match(tail[i])), -1)
+        if head < 0 or not any(FOOT.search(x) for x in tail[head:]):
+            continue
+        options = []
+        for key, rx, level in rows:
+            if found := next((m for x in tail[head:] if (m := rx.match(x))), None):
+                lab, note = text(f"opt.{key}.label"), text(f"opt.{key}.note")
+                options.append({"key": key, "label_ru": lab["ru"], "label_en": lab["en"],
+                                "send": {"text": found.group(1)}, "level": level, "note_ru": note["ru"],
+                                "note_en": note["en"]})
+        if options:
+            return _result(kind, options)
+    return None
+
+
+# ---------- субагент Antigravity просит разрешения ----------
+# Блок над полем ввода (agy 1.5.32, образцы tests/fixtures/agy_screens/sub_*.txt): «self needs approval for Bash», сама
+# команда, внизу «ctrl+k approve · alt+j manage». Это не меню: поле ввода свободно, главному агенту можно писать —
+# ``DIALOG`` здесь молчит, а субагент стоит, пока не ответят (17.12 два субагента простояли 37 минут: пульт показывал
+# «работает»). Ответ — клавишами самой программы, ``Pult.agy_answer``.
+SUB_FOOT = re.compile(r"^[\s┃│]*ctrl\+k approve\b.*\balt\+j manage\s*$", re.I)
+SUB_HEAD = re.compile(r"^\s*[┃│]\s*(\S.*?) needs approval for (\S.*?)\s*$")
+SUB_KIND = {"bash": "bash", "edit": "edit", "write": "create", "create": "create", "read": "read", "fetch": "fetch",
+            "webfetch": "fetch", "websearch": "search"}
+
+
+def subagent(screen: list[str] | str) -> dict | None:
+    """Запрос субагента на экране: {who, tool, kind, target, sig} или None. ``sig`` — отпечаток самого запроса: перед
+    нажатием сверяем, что на экране всё ещё он."""
+    lines = screen.splitlines() if isinstance(screen, str) else list(screen)
+    foot = next((i for i in range(len(lines) - 1, -1, -1) if SUB_FOOT.match(lines[i])), -1)
+    head = next((i for i in range(foot - 1, max(-1, foot - 40), -1) if SUB_HEAD.match(lines[i])), -1)
+    if foot < 0 or head < 0:
         return None
-    options = []
-    for key, rx, level in ACCOUNT_OPTIONS:
-        if found := next((m for x in tail[head:] if (m := rx.match(x))), None):
-            lab, note = text(f"opt.{key}.label"), text(f"opt.{key}.note")
-            options.append({"key": key, "label_ru": lab["ru"], "label_en": lab["en"], "send": {"text": found.group(1)},
-                            "level": level, "note_ru": note["ru"], "note_en": note["en"]})
-    return _result("account", options) if options else None
+    m = SUB_HEAD.match(lines[head])
+    body = [re.sub(r"^\s*[┃│]\s?", "", x).rstrip() for x in lines[head + 1:foot]]
+    body = [x for x in body if x.strip() and not re.match(r"^\s*─{5,}\s*$", x)]
+    said = " ".join(x.strip() for x in body)
+    if call := re.match(r"^●\s*[\w ]+\((.*)\)$", said, re.S):     # «● Bash(команда)» → команда
+        said = call[1]
+    tool = m[2].strip()
+    return {"who": m[1], "tool": tool, "kind": SUB_KIND.get(tool.lower().replace(" ", ""), "mcp"), "target": said[:500],
+            "sig": hashlib.sha256("\n".join([m[1], tool, said]).encode()).hexdigest()[:12]}
+
+
+def sub_ask(screen: list[str] | str, target: bool = False) -> dict | None:
+    """Запрос субагента — таким же вопросом, как остальные: «Да», «Нет», подробности."""
+    s = subagent(screen)
+    if not s:
+        return None
+    chips = []
+    for key, n in (("yes", "1"), ("no", "2")):
+        lab, note = text(f"opt.{key}.label"), text(f"opt.{key}.note")
+        chips.append({"key": key, "label_ru": lab["ru"], "label_en": lab["en"], "send": {"n": n}, "level": 1,
+                      "note_ru": note["ru"], "note_en": note["en"]})
+    out = {**_result(s["kind"], chips), "sub": True, "sig": s["sig"]}
+    if target:
+        out["target"] = s["target"]
+    return out
 
 
 # ---------- словарь шаблонов ----------
 # Вопрос диалога: (kind, где искать: "q" — строка-вопрос, "ctx" — блок над пунктами, регулярка). Порядок важен.
 DIALOGS: list[tuple[str, str, re.Pattern]] = [
+    # меняет права всех будущих сессий Claude Code, а не этого чата — решает только владелец (``OWNER_ONLY``)
+    ("automode", "ctx", re.compile(r"Make auto mode your default permission mode\?", re.I)),
+    # подключённый репозиторий (``--add-dir``) при запуске: Esc здесь закрывает Claude Code, «нет» — только пунктом
+    ("adddir", "ctx", re.compile(r"^Adding a new directory:", re.I | re.M)),
+    # выход из Claude Code при фоновых задачах (2.1.350): сам пульт жмёт Esc — останавливать их решает человек
+    ("exittasks", "ctx", re.compile(r"^Background work is running$", re.I | re.M)),
     ("trust", "ctx", re.compile(r"Do you trust the files in this folder\?|Is this a project you (created|trust)|"
                                 r"Quick safety check|Yes, I trust this folder", re.I)),
     ("plan", "ctx", re.compile(r"Would you like to proceed\?.*|keep planning|auto-accept edits", re.I)),
@@ -93,8 +158,9 @@ DIALOGS: list[tuple[str, str, re.Pattern]] = [
                                 r"Claude wants to fetch content", re.I | re.M)),
     ("search", "ctx", re.compile(r"^Web ?Search$", re.I | re.M)),
     ("bash", "q", re.compile(r"^Run this command\?$", re.I)),
-    ("bash", "ctx", re.compile(r"^(Bash|Shell|PowerShell) command$", re.I | re.M)),
-    ("mcp", "ctx", re.compile(r"\(MCP\)|^Tool use$|mcp__|^Requesting permission for:$", re.I | re.M)),
+    ("bash", "ctx", re.compile(r"^(Bash|Shell|PowerShell) command$|^⚠ Approval Required\n> Bash$", re.I | re.M)),
+    ("mcp", "ctx", re.compile(r"\(MCP\)|^Tool use$|mcp__|^Requesting permission for:$|^⚠ Approval Required$",
+                              re.I | re.M)),
     ("read", "ctx", re.compile(r"^Read (file|files)$|allow reading from", re.I | re.M)),
     ("notebook", "ctx", re.compile(r"^Edit notebook$|Do you want to make this edit to .+\.ipynb", re.I | re.M)),
     ("proceed", "q", re.compile(r"^Do you want to proceed\?$", re.I)),
@@ -102,13 +168,22 @@ DIALOGS: list[tuple[str, str, re.Pattern]] = [
 
 # Пункты: (key, регулярка по тексту пункта, уровень). Ключ → подписи opt.<key>.label / .note в словарях.
 OPTIONS: list[tuple[str, re.Pattern, int]] = [
-    ("yes", re.compile(r"^Yes(?:\.?|, (?:run command|accept this change|allow creation|allow(?: once| this)?))$",
-                       re.I), 1),
+    ("automode-yes", re.compile(r"^Yes, set auto mode", re.I), 2),
+    ("automode-no", re.compile(r"^No, keep manual mode", re.I), 1),
+    ("yes", re.compile(r"^Yes(?:\.?|, (?:run command|accept this change|allow creation|allow(?: once| this)?|"
+                       r"approve))$", re.I), 1),
     ("yes-proceed", re.compile(r"^Yes, (proceed|continue)\.?$", re.I), 1),
     ("trust-yes", re.compile(r"^Yes, I trust (this|the) folder", re.I), 1),
+    ("adddir-yes", re.compile(r"^Yes, add it$", re.I), 1),
+    ("adddir-no", re.compile(r"^No, start without it$", re.I), 1),
+    ("exit-stop", re.compile(r"^Exit and stop tasks$", re.I), 2),
+    ("exit-keep", re.compile(r"^Move to background and exit$", re.I), 1),
+    ("exit-stay", re.compile(r"^Stay$", re.I), 1),
     ("yes-session", re.compile(r"^Yes, and (?:don'?t ask again (?:for )?this session|"
                                r"always allow in this conversation\b)", re.I), 2),
     ("yes-always", re.compile(r"^Yes, and (?:don'?t ask again|always allow for commands\b)", re.I), 2),
+    ("yes-dir", re.compile(r"^Yes, and (?:always )?allow access to\b", re.I), 2),
+    ("yes-auto", re.compile(r"^Yes, and (?:switch to|use) auto mode\b", re.I), 2),      # только этот чат, не настройка
     ("yes-domain", re.compile(r"^Yes, and always allow", re.I), 2),
     ("yes-all-edits", re.compile(r"^Yes, allow all edits", re.I), 2),
     ("yes-read-dir", re.compile(r"^Yes, allow reading from", re.I), 2),
@@ -126,28 +201,38 @@ OPTIONS: list[tuple[str, re.Pattern, int]] = [
     ("other", re.compile(r"^Other$", re.I), 1),
     ("chat", re.compile(r"^Chat about this$", re.I), 1),
 ]
+OWNER_ONLY = {"automode-yes"}
 # Служебные пункты вопроса агента, которые значат «ответить своими словами»: Esc закрывает вопрос, курсор — в поле
 # ввода (иначе пульт не примет текст, пока на экране вопрос).
 COMPOSE = {"type", "other", "chat", "plan-change"}
 
 # Ошибки и служебные строки Claude Code (журнал и экран) → err.<key>.
 ERRORS: list[tuple[str, re.Pattern]] = [
+    ("account", re.compile(r"session belongs to another account", re.I)),
+    ("hold", re.compile(r"account is on hold|account_on_hold", re.I)),
+    ("unpaid", re.compile(r"payment is past due|can['’]t use your Claude subscription|oauth_org_not_allowed", re.I)),
+    ("model", re.compile(r"issue with the selected model|model_not_found", re.I)),
     ("credit", re.compile(r"Credit balance is too low", re.I)),
     # у поставщика закончились деньги: Z.ai — 429 с кодом 1113, DeepSeek — 402 (balance.py); раньше «limit» (429)
     ("balance", re.compile(r'"code"\s*:\s*"?1113\b|insufficient[ _](account[ _])?balance|API Error:\s*402\b|'
                            r"Payment Required", re.I)),
-    ("limit", re.compile(r"usage limit reached|limit reached\b|hit your (usage )?limit|rate[_ ]limit|"
-                         r"API Error:\s*429|Too many requests", re.I)),
+    ("limit", re.compile(r"usage limit reached|limit reached\b|hit your (?:[\w-]+ )?limit|rate[_ ]limit|"
+                         r"API Error:\s*429|Request rejected \(429\)|Too many requests", re.I)),
     ("overloaded", re.compile(r"Overloaded|API Error:\s*5\d\d|overloaded_error|internal server error", re.I)),
-    ("auth", re.compile(r"Invalid API key|Please run /login|OAuth token (has )?expired|API Error:\s*40[13]|"
-                        r"authentication_error|Not logged in", re.I)),
-    ("network", re.compile(r"Connection error|Request timed out|ECONNRESET|ETIMEDOUT|fetch failed|"
-                           r"socket hang up", re.I)),
+    ("auth", re.compile(r"Invalid API key|Please run /login|(?:OAuth|Login|session)[\w ]* expired|API Error:\s*40[13]|"
+                        r"authentication_error|Failed to authenticate|Not logged in", re.I)),
+    ("network", re.compile(r"Connection (?:error|refused|lost|reset)|Request timed out|ECONNRE(?:SET|FUSED)|ETIMEDOUT|"
+                           r"ENOTFOUND|fetch failed|socket hang up", re.I)),
     ("context", re.compile(r"Prompt is too long|Context low|Context left until auto-compact|"
                            r"context (window|length) exceeded", re.I)),
     ("interrupted", re.compile(r"Interrupted by user|Request interrupted|^\s*Interrupted\b", re.I | re.M)),
+    ("request", re.compile(r"API Error:\s*4(?:00|04|13|22)\b", re.I)),
     ("api", re.compile(r"^\s*API Error\b", re.I | re.M)),
 ]
+# Поле ``error`` записи-ошибки в журнале Claude Code — когда по тексту вид не узнали
+ERROR_CODES = {"account_on_hold": "hold", "oauth_org_not_allowed": "unpaid", "authentication_failed": "auth",
+               "model_not_found": "model", "rate_limit": "limit", "billing_error": "credit", "overloaded": "overloaded",
+               "server_error": "overloaded", "invalid_request": "request"}
 
 # Строка статуса: инструмент Claude Code → обобщённое действие (status.<key>): имена файлов и команды в простом
 # режиме не показываем. Тот же список — в index.html (SIMPLE_TOOL), тест сверяет.
@@ -157,7 +242,8 @@ TOOLS = {"Read": "reads", "Grep": "reads", "Glob": "reads", "LS": "reads",
          "WebSearch": "web", "WebFetch": "web", "Task": "helper", "Agent": "helper",
          "TodoWrite": "plans", "TaskCreate": "plans", "TaskUpdate": "plans",
          "AskUserQuestion": "waiting", "ExitPlanMode": "waiting"}
-PHASES = ("sent", "delivered", "started", "working", "thinking", "waiting", "done", "queued", "stuck", "idle")
+PHASES = ("sent", "delivered", "started", "working", "thinking", "waiting", "done", "queued", "stuck", "idle",
+          "stopped", "interrupted")
 
 
 @functools.cache
@@ -292,10 +378,30 @@ def _result(kind: str, options: list[dict], known: bool = True, title: str | Non
             "detail_en": d["en"], "options": options, "sig": sig}
 
 
+AFFIRM = re.compile(r"^(Yes|Continue|Allow|Proceed|OK|Accept|Confirm|Approve|Trust|Run)\b", re.I)
+
+
+def picked(ask: dict | None, n: str = "", key: str = "", text: str = "") -> str:
+    """Ключ пункта, который нажмёт этот запрос: номер, текст пункта или Enter на выделенном (для ``OWNER_ONLY``)."""
+    if not ask:
+        return ""
+    if key == "Enter":
+        return str(ask.get("selected") or "")
+    want = {"n": str(n)} if n else {"text": text}
+    return next((o["key"] for o in ask["options"] if (o.get("send") or {}) == want), "")
+
+
 def unknown(opts: list[dict] | None = None) -> dict:
     """Незнакомый диалог: «Агент спрашивает разрешение» и три чипа. «Разрешить» — первый пункт (обычно «Yes»),
-    без пунктов — Enter; «Не разрешать» — Esc (в вопросах Claude Code это «нет»)."""
-    allow = {"n": "1"} if opts and opts[0]["n"] == 1 else {"key": "Enter"}
+    без пунктов — Enter; «Не разрешать» — Esc (в вопросах Claude Code это «нет»). В меню без номеров Enter жмёт
+    выделенный пункт, а это бывает «Go Back» или «Exit»: «Разрешить» — только пункт, который звучит как согласие;
+    нет такого — не гадаем и ведём человека на «Экран»."""
+    allow: dict | None = {"n": "1"} if opts and opts[0]["n"] == 1 else {"key": "Enter"}
+    if opts and not opts[0]["n"]:
+        yes = next((o["text"] for o in opts if AFFIRM.match(o["text"])), "")
+        allow = {"text": yes} if yes else None
+    if not allow:
+        return _result("choose", [_details_chip()], known=False)
     a, n = text("opt.allow.label"), text("opt.deny.label")
     return _result("unknown", [
         {"key": "allow", "label_ru": a["ru"], "label_en": a["en"], "send": allow, "level": 1, "note_ru": "",
@@ -329,6 +435,8 @@ def parse(lines: list[str] | str, target: bool = False) -> dict | None:
     if not tail:
         return None
     if ask := account_ask(tail[-14:]):               # вопрос внизу экрана, не цитата из переписки выше
+        return ask
+    if ask := sub_ask(raw[-45:], target):            # субагент Antigravity ждёт разрешения (поле ввода свободно)
         return ask
     if any(CONTINUE.search(x) for x in tail[-4:]):
         lab = text("opt.continue.label")
@@ -364,6 +472,8 @@ def parse(lines: list[str] | str, target: bool = False) -> dict | None:
                 out["header"] = head                     # заголовок вкладки: «Раунд» (☐ Раунд)
             return out
     out = _result(kind, chips)
+    if sel := next((o for o in opts if o["sel"]), None):
+        out["selected"] = (_option(sel, kind) or {}).get("key", "")      # что сделает Enter
     if target and kind in TARGET_KINDS:                  # что именно: команда, файл, адрес (режим кода, #258)
         out["target"] = _target(kind, above, q)
     return out
@@ -373,7 +483,9 @@ def parse(lines: list[str] | str, target: bool = False) -> dict | None:
 # ответ агента про «rate limit» ошибкой не считаем).
 ERROR_LINE = re.compile(r"^\s*(API Error|Credit balance|Claude AI usage limit|\d+-hour limit|You'?ve hit your|"
                         r"Invalid API key|OAuth token|\[?Request interrupted|Interrupted by user|Prompt is too long|"
-                        r"Context low|Please run /login|Not logged in)", re.I)
+                        r"Context low|Please run /login|Not logged in|Login expired|Failed to authenticate|"
+                        r"Your account is on hold|Claude Code can['’]t use your|There['’]s an issue with the selected|"
+                        r"This session belongs to another account)", re.I)
 
 
 def error(message: str, strict: bool = False) -> dict | None:
@@ -387,6 +499,57 @@ def error(message: str, strict: bool = False) -> dict | None:
             t = text(f"err.{key}")
             return {"key": key, "ru": t["ru"], "en": t["en"]}
     return None
+
+
+def mark_errors(items: list[dict], raw: bool = True) -> list[dict]:
+    """Ошибки Claude Code в ленте (реплика с пометкой ``error`` — из журнала, а не по тексту: ответ модели с примером
+    ошибки остаётся ответом) → простые слова (``human``). Ниже уже есть ответ модели — «ответ задержался», без совета
+    что-то делать: пульт справился сам (владелец 17.12: люди не должны разбираться в технике). ``raw`` — исходный текст
+    ошибки оставить (владельцу); остальным он не уходит вовсе."""
+    went_on = False
+    for it in reversed(items):
+        if it.get("role") != "assistant" or it.get("note"):
+            continue
+        h = error(it.get("text") or "") if it.get("error") else None
+        if h:
+            it["human"] = {"key": "healed", **text("err.healed")} if went_on else h
+            if not raw:
+                it["text"] = ""
+        else:
+            went_on = True                              # настоящий ответ модели после ошибки — чат продолжился
+    return items
+
+
+# Что человеку по ссылке не говорит ничего: команды сервера, пути, имена программ и файлов, строки чужих программ
+TECH = re.compile(r"gas-pult |\btmux\b|\bsudo\b|systemctl|npm |codex login|\bagy |\bstderr\b|Traceback|Exception|Errno|"
+                  r"\bexit (?:code|status)\b|config\.toml|\.(?:py|jsonl|sock)\b|терминал|\b[0-9a-f]{8}-[0-9a-f]{4}-|"
+                  r"\bHTTP \d{3}\b|\bE(?:CONN\w+|NOTFOUND|TIMEDOUT|AI_AGAIN|PIPE|ACCES|NOENT|PERM)\b|"
+                  r"(?:^|[\s«(\"'])/(?:home|srv|tmp|usr|etc|proc|run|var|opt)/", re.I)
+CYRILLIC = re.compile(r"[а-яё]", re.I)
+
+
+def public(message: str) -> str:
+    """Текст отказа для человека по ссылке: понятный — как есть; с командой, путём или строкой чужой программы — общими
+    словами и с тем, что делать. Подробности остаются владельцу (``webapp.H.dispatch`` — в журнал)."""
+    s = str(message or "")
+    return s if s and CYRILLIC.search(s) and not TECH.search(s) else text("err.plain")["ru"]
+
+
+# Сторож агентов (``agent_watch``) говорит владельцу причину и команду; в чате по ссылке — то же простыми словами.
+AGENT_SAYS = {"📡 связь": "back", "📡": "net", "🔑": "off", "⏳": "limit", "⛔": "off", "⚠️": "late"}
+
+
+def agent_says(line: str) -> str:
+    """Сообщение сторожа → строка для чата по ссылке; неизвестное (например «снова работает») — пусто: промолчать."""
+    key = next((k for head, k in AGENT_SAYS.items() if line.startswith(head)), "")
+    return text(f"err.agent.{key}")["ru"] if key else ""
+
+
+def error_key(message: str, code: str = "") -> str:
+    """Вид ошибки поставщика (``err.<вид>``, ``fail.<вид>``): по тексту; текст общий — по коду записи журнала."""
+    s = str(message or "")[:600]
+    key = next((k for k, rx in ERRORS if rx.search(s)), "api")
+    return key if key != "api" else ERROR_CODES.get(str(code or ""), "api")
 
 
 def status_key(phase: str, tool: str = "") -> str:

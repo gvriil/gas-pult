@@ -175,6 +175,8 @@ def test_for_window_space_and_restart(tmp_path):
     assert [x["text"] for x in m.for_window({"id": "@3", "sid": "conv-b", "space": "alpha"})] == ["пространству"]
     assert [x["text"] for x in m.for_window({"id": "@9", "sid": "conv-a"})] == ["владельцу"]   # перезапуск окна
     assert m.for_window({"id": "@3", "sid": "conv-z"}) == []            # тот же номер окна, другой разговор
+    moved = m.for_window({"id": "@9", "sid": "conv-new"}, sids=["conv-a", "conv-new"])
+    assert [x["text"] for x in moved] == ["владельцу"]                  # сменили модель: сессия другая, чат тот же
 
 
 def test_cli_chat_say(monkeypatch, tmp_path, capsys):

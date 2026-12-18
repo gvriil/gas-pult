@@ -188,7 +188,7 @@ export async function chatMcp(s) {
     b.onclick = () => { undone = true; el.remove(); toast("Отменено"); }; el.append(b); notice(el);
     setTimeout(async () => {
       el.remove(); if (undone) return;
-      try { const d = await api("/api/chat/mcp", { w: s.id, off }); toast("Чат перезапущен: " + (off.length ? "выключено " + off.length : "все подключения включены")); await refresh(); if (d.id) openSession(d.id); }
+      try { const d = await api("/api/chat/mcp", { w: s.id, off }); toast("Чат перезапущен: " + (off.length ? "выключено " + off.length : "все подключения включены")); await refresh(); if (d.id) await openSession(d.id); OB?.take(d); }
       catch (e) { toast("Не вышло: " + e.message, 5000); }
     }, 5000);
   };

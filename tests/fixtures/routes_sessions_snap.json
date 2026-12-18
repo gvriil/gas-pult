@@ -8,6 +8,7 @@
      "id": "@1"
     }
    ],
+   "moving": [],
    "host": "pult-test",
    "build": 0,
    "now": 0,
@@ -65,6 +66,7 @@
      "id": "@1"
     }
    ],
+   "moving": [],
    "host": "pult-test",
    "build": 0,
    "now": 0,
@@ -122,6 +124,7 @@
      "id": "@1"
     }
    ],
+   "moving": [],
    "host": "pult-test",
    "build": 0,
    "now": 0,
@@ -167,6 +170,7 @@
      "id": "@1"
     }
    ],
+   "moving": [],
    "host": "pult-test",
    "build": 0,
    "now": 0,
@@ -304,6 +308,7 @@
      "id": "@1"
     }
    ],
+   "moving": [],
    "host": "pult-test",
    "build": 0,
    "now": 0,
@@ -361,6 +366,7 @@
      "id": "@5"
     }
    ],
+   "moving": [],
    "host": "Фокус",
    "build": 0,
    "now": 0,
@@ -388,6 +394,7 @@
      "id": "@5"
     }
    ],
+   "moving": [],
    "host": "Демо",
    "build": 0,
    "now": 0,
@@ -630,7 +637,8 @@
    },
    "terms": {
     "version": "2026-11-17",
-    "accepted": true
+    "accepted": true,
+    "line": false
    },
    "tty": true,
    "desktop": true,
@@ -1027,7 +1035,8 @@
    },
    "terms": {
     "version": "2026-11-17",
-    "accepted": true
+    "accepted": true,
+    "line": false
    },
    "tty": false,
    "desktop": false,
@@ -1346,7 +1355,8 @@
    },
    "terms": {
     "version": "2026-11-17",
-    "accepted": true
+    "accepted": true,
+    "line": false
    },
    "tty": true,
    "desktop": false,
@@ -1738,7 +1748,8 @@
    },
    "terms": {
     "version": "2026-11-17",
-    "accepted": true
+    "accepted": true,
+    "line": false
    },
    "tty": true,
    "desktop": false,
@@ -2130,7 +2141,8 @@
    },
    "terms": {
     "version": "2026-11-17",
-    "accepted": true
+    "accepted": true,
+    "line": false
    },
    "tty": true,
    "desktop": false,
@@ -2583,7 +2595,8 @@
    },
    "terms": {
     "version": "2026-11-17",
-    "accepted": true
+    "accepted": true,
+    "line": false
    },
    "tty": true,
    "desktop": true,
@@ -3892,10 +3905,11 @@
     {
      "role": "assistant",
      "text": "API Error: 529 Overloaded",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -3921,9 +3935,35 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/o",
+     "PosixPath",
+     "s1"
     ],
     []
    ],
@@ -3949,10 +3989,11 @@
     {
      "role": "assistant",
      "text": "API Error: 529 Overloaded",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -3978,9 +4019,35 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/o",
+     "PosixPath",
+     "s1"
     ],
     []
    ],
@@ -4016,6 +4083,11 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
@@ -4037,10 +4109,11 @@
     {
      "role": "assistant",
      "text": "API Error: 529 Overloaded",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4066,9 +4139,35 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/o",
+     "PosixPath",
+     "s1"
     ],
     []
    ],
@@ -4094,10 +4193,11 @@
     {
      "role": "assistant",
      "text": "API Error: 529 Overloaded",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4113,6 +4213,32 @@
     "pult.home_of",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/o",
+     "PosixPath",
+     "s1"
     ],
     []
    ],
@@ -4138,10 +4264,11 @@
     {
      "role": "assistant",
      "text": "API Error: 529 Overloaded",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4167,9 +4294,35 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/o",
+     "PosixPath",
+     "s1"
     ],
     []
    ],
@@ -4203,11 +4356,12 @@
     },
     {
      "role": "assistant",
-     "text": "API Error: 529 Overloaded",
+     "text": "",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4233,9 +4387,35 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/o",
+     "PosixPath",
+     "s1"
     ],
     []
    ],
@@ -4260,11 +4440,12 @@
     },
     {
      "role": "assistant",
-     "text": "API Error: 529 Overloaded",
+     "text": "",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4290,10 +4471,27 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
     ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
     []
    ],
    [
@@ -4326,11 +4524,12 @@
     },
     {
      "role": "assistant",
-     "text": "API Error: 529 Overloaded",
+     "text": "",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4356,10 +4555,27 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
     ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
     []
    ],
    [
@@ -4384,10 +4600,11 @@
     {
      "role": "assistant",
      "text": "API Error: 529 Overloaded",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4413,9 +4630,35 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/o",
+     "PosixPath",
+     "s1"
     ],
     []
    ],
@@ -4450,11 +4693,12 @@
     },
     {
      "role": "assistant",
-     "text": "API Error: 529 Overloaded",
+     "text": "",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4480,9 +4724,35 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/m",
+     "PosixPath",
+     "s5"
     ],
     []
    ]
@@ -4500,11 +4770,12 @@
     },
     {
      "role": "assistant",
-     "text": "API Error: 529 Overloaded",
+     "text": "",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4530,9 +4801,35 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/o",
+     "PosixPath",
+     "s1"
     ],
     []
    ]
@@ -4550,11 +4847,12 @@
     },
     {
      "role": "assistant",
-     "text": "API Error: 529 Overloaded",
+     "text": "",
+     "error": 1,
      "human": {
-      "key": "overloaded",
-      "ru": "Сервис модели сейчас перегружен. Подождите минуту и напишите ещё раз.",
-      "en": "The model service is overloaded right now. Wait a minute and write again."
+      "key": "healed",
+      "ru": "Ответ задержался — чат продолжен.",
+      "en": "The reply was delayed — the chat went on."
      }
     },
     {
@@ -4580,9 +4878,35 @@
     []
    ],
    [
+    "project_data",
+    [],
+    []
+   ],
+   [
     "team_for",
     [
      "dict"
+    ],
+    []
+   ],
+   [
+    "pult.home_of",
+    [
+     "dict"
+    ],
+    []
+   ],
+   [
+    "project_data",
+    [],
+    []
+   ],
+   [
+    "transcripts.current",
+    [
+     "/tmp/m",
+     "PosixPath",
+     "s5"
     ],
     []
    ]

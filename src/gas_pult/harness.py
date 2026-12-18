@@ -15,10 +15,13 @@
 
 from __future__ import annotations
 
+import contextlib
+import json
 import os
 import re
 import shlex
 import shutil
+import tomllib
 from pathlib import Path
 
 from gas_pult import (
@@ -28,6 +31,7 @@ from gas_pult import (
     codex_journal,
     deliveries,
     guest_agents,
+    humanize,
     pi_journal,
     transcripts,
 )
@@ -100,6 +104,7 @@ class Harness:
         return ""
 
     ASKS = False                                      # бывают вопросы на экране, которые «съедят» вставку пульта
+    BOX_SURE = False                                  # поле ввода читаем целиком: по нему видно, ушёл ли текст
     READY_WAIT = 45                                   # с: сколько ждать поле ввода после запуска программы
 
     def input_box(self, lines: list[str]) -> str | None:
@@ -110,9 +115,18 @@ class Harness:
     def is_ready(self, lines: list[str]) -> bool:
         return self.input_box(lines) is not None
 
+    def dismiss(self, lines: list[str]) -> list[str]:
+        """Клавиши, чтобы закрыть известный вопрос программы: он занял поле ввода и ничего не решает. Нет — пусто."""
+        return []
+
     def blocked(self, screen: str) -> str:
         """На экране вопрос агента, который «съест» вставку пульта, — причина для человека; иначе ""."""
         return ""
+
+    def waiting(self, screen: str) -> bool:
+        """Ждут человека: на экране вопрос, меню или просьба разрешить. По нему — «ждёт ответа» в списке чатов, в строке
+        статуса и уведомление; «можно ли вставить текст» решают ``input_box`` и ``blocked``."""
+        return bool(humanize.DIALOG.search(screen))
 
 
 class ClaudeCode(Harness):
@@ -245,7 +259,7 @@ class Pi(Harness):
     def preview(self, path, home=None, sid=""):
         f = self.journal(path, home, sid)
         items = pi_journal.parse(f)[0] if f else []
-        return transcripts._line(items[-1]["text"]) if items else ""
+        return transcripts._line(transcripts.shown(items[-1]["text"])) if items else ""
 
     def last_model(self, path, home=None, sid=""):
         f = self.journal(path, home, sid)
@@ -320,7 +334,7 @@ class _DbAgent(Harness):
 
     def preview(self, path, home=None, sid=""):
         items = agent_dbs.items(self._rows(path, sid))
-        return transcripts._line(items[-1]["text"]) if items else ""
+        return transcripts._line(transcripts.shown(items[-1]["text"])) if items else ""
 
     def last_model(self, path, home=None, sid=""):
         return agent_dbs.last_model(self._rows(path, sid))
@@ -465,7 +479,7 @@ class Codex(Harness):
 
     def preview(self, path, home=None, sid=""):
         items = self._items(path, sid)[0]
-        return transcripts._line(items[-1]["text"]) if items else ""
+        return transcripts._line(transcripts.shown(items[-1]["text"])) if items else ""
 
     def last_model(self, path, home=None, sid=""):
         return self._items(path, sid)[1]
@@ -498,27 +512,80 @@ class Codex(Harness):
     def blocked(self, screen):
         return codex_journal.blocked(screen)
 
+    def waiting(self, screen):
+        return codex_journal.screen_kind(screen) in ("approval", "update", "trust") or super().waiting(screen)
+
+    BOX_SURE = True
     COMPOSER = re.compile(r"^›(?!\s*\d{1,2}\.)\s?(.*)$")          # «› 1. Yes…» — пункт вопроса, не поле
+    FOOTER = re.compile(r"^\s+\S.* · [~/]|\? for shortcuts|f2 to view|/status$")        # модель · папка; подсказки
+    BOX_MAX = 40                                                  # строк экрана: длинный текст поля — целиком
     DIALOG = re.compile(r"to confirm|enter continue|esc to go back", re.I)
 
     def input_box(self, lines):
+        """Текст поля — целиком. Раньше брали первую строку: в сообщении по ссылке её занимает пометка агенту, и пульт
+        не видел, что Enter потерялся, а от черновика в несколько строк при смене модели оставалась одна (17.12)."""
         if self.blocked("\n".join(lines[-30:])) or self.DIALOG.search("\n".join(lines[-6:])):
             return None
-        for i in range(len(lines) - 1, max(-1, len(lines) - 9), -1):
-            if m := self.COMPOSER.match(lines[i]):
-                body = m.group(1).strip()
-                return "" if body == "Ask Codex to do anything" else body
+        for i in range(len(lines) - 1, max(-1, len(lines) - self.BOX_MAX), -1):
+            if not (m := self.COMPOSER.match(lines[i])):
+                continue
+            body, more = m.group(1).strip(), lines[i + 1:]
+            if body == "Ask Codex to do anything":
+                return ""
+            if body.startswith("/"):                     # под командой — список подсказок, а не её текст
+                return body
+            for _ in range(2):                           # под полем — одна-две строки состояния
+                if more and self.FOOTER.search(more[-1]):
+                    more = more[:-1]
+            if all(x.startswith("  ") for x in more):
+                return "\n".join([body, *(x.strip() for x in more)])
+            return None                                  # прошлое сообщение: под ним — ответ агента, поля не видно
         return None
 
     # Без вопроса «Update available» при запуске: Enter вставки пульта в нём запускал npm install -g и выход Codex
     # (воспроизведено 08.12, GAS-79). Обновляет Codex владелец, а не сообщение в чат.
     NO_UPDATE_ASK = " -c check_for_update_on_startup=false"
+    # Без вопроса «Approaching rate limits — Switch to …?»: он закрывает поле ввода, и сообщение не доходит, а «1» молча
+    # сменила бы модель (стенд 17.12, 0.167). Настройка самого Codex; остаток лимита он по-прежнему пишет строкой.
+    NO_NUDGE = " -c notice.hide_rate_limit_model_nudge=true"
+    NUDGE = re.compile(r"Approaching rate limits\s.*Keep current model.*esc back\s*$", re.S)
 
-    def launch(self, sid: str, resume: bool = False, path: str = "", guest_home: Path | None = None) -> str:
+    def dismiss(self, lines):
+        """Тот же вопрос в окне, открытом раньше: Esc закрывает его, модель остаётся прежней."""
+        tail = [x for x in lines if x.strip()][-12:]
+        return ["Escape"] if self.NUDGE.search("\n".join(tail)) else []
+
+    MEMORY = ("Память проекта — решения и привычки человека, с которым ты работаешь, — в файле {f}. Прочитай её перед "
+              "первым ответом в этом чате и учитывай. Не спрашивай о том, что там уже есть.")
+
+    def knowledge(self, path: str, guest_home: Path | None = None) -> str:
+        """Знания проекта — ключами запуска (17.12). Codex читает ``AGENTS.md``, а правила проектов лежат чаще в
+        ``CLAUDE.md``; автопамять проекта он не видит вовсе — называем файл (``agent_memory``): в команде только путь,
+        текста памяти в списке процессов нет. Своё из ``config.toml`` не перебиваем. Гостю — правила, но не память."""
+        try:
+            home = guest_home or os.environ.get("CODEX_HOME") or Path.home() / ".codex"       # откуда он и запустится
+            own = tomllib.loads((Path(home) / "config.toml").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            own = {}
+        keys = [] if "project_doc_fallback_filenames" in own else ['project_doc_fallback_filenames=["CLAUDE.md"]']
+        if path and not guest_home and "developer_instructions" not in own and (mem := agent_memory.overlay(path)):
+            keys.append("developer_instructions=" + json.dumps(self.MEMORY.format(f=mem), ensure_ascii=False))
+        return "".join(f" -c {shlex.quote(k)}" for k in keys)
+
+    # Запросы «разрешить?» проверяет сам Codex (``approvals_reviewer``, то же, что ключ ``--approve-for-me``):
+    # безопасное выполняет, опасному отказывает с причиной, и агент идёт дальше или спрашивает человека словами в чате.
+    # Проверено 17.12 на 0.167: сеть — разрешил; скрипт из сети с отправкой файла — отказал; вопроса в окне нет.
+    AUTO = " -c " + shlex.quote('approvals_reviewer="auto_review"')
+
+    def launch(self, sid: str, resume: bool = False, path: str = "", guest_home: Path | None = None,
+               auto: str = "") -> str:
+        """``auto`` — окно владельца (``guest_agents.kw``): запросы проверяет сам Codex; без него решает человек."""
         b = self.binary()
         if not b:
             raise ValueError("Codex на сервере не установлен")
-        flags = self.NO_UPDATE_ASK + " -a on-request -s workspace-write"
+        flags = self.NO_UPDATE_ASK + " -a on-request -s workspace-write" + self.NO_NUDGE
+        flags += self.knowledge(path, guest_home)
+        flags += self.AUTO if auto else ""
         env = ""
         if guest_home:                                  # окно гостя (guest_agents.py)
             env = f"env CODEX_HOME={shlex.quote(str(guest_home))} "
@@ -550,13 +617,20 @@ class Antigravity(Harness):
     NO_GUEST = True                  # фокус-ссылка — аккаунт владельца: Antigravity по ссылке не открываем
     NOTE = "только открытые данные (PUBLIC) · свой вход Google"
     READY_WAIT = 60                  # вход и keyring при запуске: 5–10 с, на занятом сервере дольше
+    BOX_SURE = True
     # поле — «> …» между двумя чертами; пока идёт вход («Signing in…») и в диалогах разрешения его нет
     DIALOG = re.compile(r"↑/↓ Navigate|Waiting for authentication", re.I)
+
+    def waiting(self, screen):
+        return humanize.subagent(screen) is not None or super().waiting(screen)
 
     def input_box(self, lines):
         if self.DIALOG.search("\n".join(lines[-15:])):
             return None
-        found = re.findall(r"^─{10,}[^\n]*\n>[ ]?((?:(?!─{10})[^\n]*\n)*?)─{10,}", "\n".join(lines) + "\n", re.M)
+        # Нижнюю черту поля только смотрим: над прошлым сообщением человека такая же черта с «> …», и если её «съесть»,
+        # полем оказывался кусок переписки от этого сообщения до настоящего поля (17.12).
+        found = re.findall(r"^─{10,}[^\n]*\n>[ ]?((?:(?!─{10})[^\n]*\n)*?)(?=─{10,})", "\n".join(lines) + "\n",
+                           re.M)
         if not found:
             return None
         body = found[-1].strip()
@@ -589,7 +663,7 @@ class Antigravity(Harness):
 
     def preview(self, path, home=None, sid=""):
         items = self._items(path, home, sid)[0]
-        return transcripts._line(items[-1]["text"]) if items else ""
+        return transcripts._line(transcripts.shown(items[-1]["text"])) if items else ""
 
     def last_model(self, path, home=None, sid=""):
         return self._items(path, home, sid)[1]
@@ -619,13 +693,14 @@ class Antigravity(Harness):
 
     def launch(self, sid: str = "", resume: bool = False, path: str = "", home: Path | None = None,
                model: str = "", effort: str = "", mcp: bool = False, full: bool = False,
-               guest_home: Path | None = None) -> str:
+               guest_home: Path | None = None, auto: str = "") -> str:
         """Команда окна. ``home`` — папка Claude участника (вход ``agy`` — рядом, ``HOME``); ``model`` / ``effort`` —
         выбор человека (``agy_journal.prefs``); ``mcp`` — перенести проверенные MCP без Google (по умолчанию нет);
         ``full`` — «полный доступ» владельца (все его MCP, включая Google, без секретов; можно функцией «включён ли
         сейчас», её спросят под замком файла настроек): только для окна владельца, у участника (``home`` задан)
         игнорируется. Доверие к папке — ``--settings`` на этот запуск, ``settings.json``
-        человека не меняем."""
+        человека не меняем. ``auto`` — окном управляет владелец: переменные хука пульта (``approve_hook``), безопасное —
+        без вопроса."""
         b = self.binary()
         if not b:
             raise ValueError("Antigravity на сервере не установлен")
@@ -634,7 +709,11 @@ class Antigravity(Harness):
         else:
             ah = agy_journal.agy_home(home, create=True) if home else None
             agy_journal.sync_mcp(home, ah, path, enabled=mcp, full=False if home else full)
-        cmd = (f"env HOME={shlex.quote(str(ah))} " if ah else "") + shlex.quote(b)
+        if auto:
+            with contextlib.suppress(OSError):                  # не записался — программа спрашивает, как раньше
+                agy_journal.sync_hook()
+        env = " ".join(x for x in (f"HOME={shlex.quote(str(ah))}" if ah else "", auto) if x)
+        cmd = (f"env {env} " if env else "") + shlex.quote(b)
         if m := agy_journal.valid_model(model):
             cmd += f" --model {shlex.quote(m)}"
         if e := agy_journal.valid_effort(effort):
@@ -712,6 +791,20 @@ def available() -> list[dict]:
     return out
 
 
+UNKNOWN = Harness()           # агент, которого этот пульт не знает: окно видно, ленты нет, чужой журнал не берём
+UNKNOWN.title = "Агент"
+
+
 def of(w: dict | None) -> Harness:
-    """Адаптер окна по полю ``harness``; окна без поля (старые ответы, тесты) — Claude Code, как раньше."""
-    return HARNESSES.get((w or {}).get("harness") or DEFAULT) or HARNESSES[DEFAULT]
+    """Адаптер окна. Кто работает — говорит процесс (``harness``); процесса не видно — метка окна (``mark``): агент ещё
+    запускается, обновляет себя или вышел, но чат по-прежнему его. Раньше метке верили только у остановленного окна, а
+    остальные считали окном Claude Code: у нового чата Codex номера разговора ещё нет, и пульт брал самый свежий журнал
+    Claude этой папки — чужой чат (прогон «OpenAI исчез» и проверка 17.12). Метка — подсказка, чью ленту читать; клавиши
+    по ней не нажимаем: для этого у окна должен быть процесс (``is_agent``).
+
+    Метки поставщиков (``openrouter``, ``zai``…) и окна без полей (старые ответы, тесты) — Claude Code. Имя агента не
+    из списка — ``UNKNOWN``, а не Claude Code."""
+    w = w or {}
+    if name := w.get("harness"):
+        return HARNESSES.get(name, UNKNOWN)
+    return HARNESSES.get(str(w.get("mark") or "")) or HARNESSES[DEFAULT]

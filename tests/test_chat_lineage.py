@@ -233,8 +233,9 @@ def test_bot_fallback_on_sid_change_updates_projects_focus_and_chatmcp(tmp_path,
 
     from test_fallback import entry
     p.fallback.seen("@1", entry("API Error: 401 authentication_error", 401, "authentication_error"))
-    p.fallback.step({"id": "@1", "name": "alpha-1", "path": str(proj), "profile": "claude",
-                     "sid": old_sid, "focus": lnk["id"]}, idle=True)
+    w = {"id": "@1", "name": "alpha-1", "path": str(proj), "profile": "claude", "sid": old_sid, "focus": lnk["id"]}
+    monkeypatch.setattr(p.tmux, "windows", lambda: [w])
+    p.fallback.step(w, idle=True)
 
     assert len(respawned) == 1
     new_sid = respawned[0][2]

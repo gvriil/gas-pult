@@ -20,6 +20,27 @@ def pytest_collection_finish(session):
 
 
 @pytest.fixture(autouse=True)
+def tmux_absent_is_no_server(monkeypatch):
+    """Нет программы tmux (macOS в CI) — вызов отвечает как Linux без запущенного сервера: пустым выводом. Тесты с
+    настоящим tmux по-прежнему пропускаются по ``shutil.which("tmux")``. PR проверяется только на Ubuntu, поэтому
+    без этого новый тест, дошедший до списка окон, краснит main уже после слияния (13.12, 17.12)."""
+    if shutil.which("tmux"):
+        return
+    from gas_pult.tmux import Tmux
+    real = Tmux.run
+
+    def run(self, *args, **kw):
+        try:
+            return real(self, *args, **kw)
+        except FileNotFoundError as e:
+            if e.filename != "tmux":
+                raise
+            return ""
+
+    monkeypatch.setattr(Tmux, "run", run)
+
+
+@pytest.fixture(autouse=True)
 def no_default_tmux(monkeypatch):
     """Любой вызов tmux из кода пульта уходит на пустой сокет в /tmp (сервера там нет), а не в боевой `main`."""
     d = tempfile.mkdtemp(prefix="gp-", dir="/tmp")
@@ -40,6 +61,7 @@ def no_default_tmux(monkeypatch):
     monkeypatch.setenv("GAS_PULT_CDP", "http://127.0.0.1:9")   # автовход коннекторов — не боевой Chrome агента
     monkeypatch.setenv("GAS_GUARD_LOG", os.path.join(d, "guard.jsonl"))   # журнал охранника Диска — не боевой
     monkeypatch.setenv("GAS_PULT_CLAUDE_JSON", os.path.join(d, "claude.json"))   # MCP — не боевой ~/.claude.json
+    monkeypatch.setenv("GAS_PULT_AGY_HOOKS", os.path.join(d, "agy-hooks.json"))   # хук — не боевой ~/.gemini/config
     os.makedirs(os.path.join(d, "data"))
     from gas_pult import alerts  # CI main (брифинг, бот) — без настоящего gh: тест подставит свой
     monkeypatch.setattr(alerts, "RUN", None)

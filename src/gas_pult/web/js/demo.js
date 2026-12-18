@@ -262,7 +262,7 @@ function demoProjects(key, path, body, ses) {
   if (key === "/api/project") return Promise.resolve({ ...p, instructions: id === "p-books" ? "# Бухгалтерия\nОтвечай коротко. Суммы — в рублях, даты — ДД.ММ.ГГГГ." : "", files: id === "p-books" ? [{ name: "выписка-октябрь.xlsx", size: 48213, mtime: t0 - D }] : [], windows: p.sessions });
   if (key === "/api/project/sessions") {
     const s = (q.get("q") || "").toLowerCase(), all = chats(id).filter((c) => !s || c.title.toLowerCase().includes(s));
-    return Promise.resolve({ chats: all, more: false, before: null, cut: false, keep_days: 30, active: p.windows });
+    return Promise.resolve({ chats: all, more: false, before: null, cut: false, keep_days: 3650, active: p.windows });
   }
   if (key === "/api/project/history") return Promise.resolve({ sid: q.get("sid"), title: chats(id).find((c) => c.sid === q.get("sid"))?.title || "", more: false, items: [
     { i: 0, role: "user", text: L2("Собери акт сверки за октябрь по выписке из папки файлов", "Prepare the October reconciliation from the statement in the files folder"), ts: "2026-11-06 10:02" },
@@ -436,6 +436,28 @@ function demoSubs() {
   return Promise.resolve({ access: closed ? { state: "closed", at: t - 5400, text: "Подписка Claude не оплачена — Claude Code не может ей пользоваться", url: "https://claude.ai/settings/billing" } : { state: "ok" },
     week: { used: 71, proj: 112, resets_at: t + 2 * 86400 + 3600, out_at: t + 86400, level: "bad" }, items, worst: "bad" });
 }
+// «Пользователь Linux» человека (people.js): кто от какого пользователя работает — в памяти демо, до перезагрузки
+const DEMO_LX = [{ slug: "", name: "demo", title: "ваш пользователь — окна владельца" }, { slug: "cafe", name: "pult_t_cafe", title: "Демо для кафе" },
+  { slug: "shop", name: "pult_t_shop", title: "Магазин" }];
+const DEMO_LX_NAMES = { 2: "Иван", 3: "Анна" };
+function demoLx(id) {
+  const slug = (demoApi.lx ||= { 2: "", 3: "cafe" })[id] ?? "", u = DEMO_LX.find((c) => c.slug === slug);
+  return { ...(slug ? { tenant: slug } : {}), linux_user: slug ? { name: u.name, via: "space", space: slug } : { name: u.name, via: "panel" } };
+}
+function demoLinux(path, body) {
+  const mates = (id, slug) => Object.entries(demoApi.lx).filter(([k, s]) => +k !== id && s === slug).map(([k]) => DEMO_LX_NAMES[k]);
+  if (!body) {
+    const id = +new URLSearchParams(path.split("?")[1] || "").get("id"), cur = demoLx(id).linux_user;
+    return Promise.resolve({ current: cur, choices: DEMO_LX.map((c) => ({ ...c, ready: true, why: "", people: mates(id, c.slug) })) });
+  }
+  const was = demoLx(body.id).linux_user, old = was.space || "", slug = body.slug || "";
+  const u = DEMO_LX.find((c) => c.slug === slug), now = slug ? { name: u.name, via: "space", space: slug } : { name: u.name, via: "panel" };
+  const r = { was, now, same: old === slug, people: mates(body.id, slug), lose: old ? 1 : 3, gain: slug ? 1 : 3 };
+  if (!body.apply) return Promise.resolve(r);
+  demoApi.lx[body.id] = slug;
+  return demoApi("/api/people").then((d) => ({ ...r, applied: true, ...d }));
+}
+
 function demoApi(path, body) {
   // когда менялись: шкала «N назад» видна целиком — секунды, минуты, часы, «вчера», давняя (>7 дн) остановленная
   const t0 = demoApi.t0 ||= Math.floor(Date.now() / 1000) - 8, H = 3600, D = 86400;
@@ -486,6 +508,8 @@ function demoApi(path, body) {
   if (path.split("?")[0] === "/api/spend") return demoSpend(path);
   if (path.split("?")[0] === "/api/overview") return demoOverview(path);
   if (path === "/api/subscriptions") return demoSubs();
+  if (path.split("?")[0] === "/api/people/linux") return demoLinux(path, body);
+  if (path === "/api/people/name") { (demoApi.pn ||= {})[body.id] = body.name; return demoApi("/api/people"); }   // имя — в памяти демо
   if (path.split("?")[0] === "/api/chat/mcp") return Promise.resolve({ id: body.w, off: body.off || [] });
   if (path.split("?")[0] === "/api/steps") { const t0 = Date.now() / 1000; const all = [
     { at: t0 - 600, dur: 74, prompt: "Проверь сборку и запусти тесты", answer: "Тесты прошли: 58 из 58. Сборку можно запускать командой ниже.", steps: [
@@ -505,7 +529,7 @@ function demoApi(path, body) {
   const R = {
     "/api/meta": { desktop: true, agents: [{ id: "pi", title: "Pi", model: "deepseek/deepseek-v4-pro" }], ui: demoUi(), host: "ubuntu", tz: "Europe/Amsterdam", via: "telegram", commands: ["🧠 Модель", "🔌 MCP", "📏 Контекст", "🗜 Сжать", "🧹 Очистить", "ℹ️ Статус"], models: ["opus", "sonnet", "haiku"],
                    keys: [["1","1"],["2","2"],["3","3"],["↑","Up"],["↓","Down"],["⏎","Enter"],["Esc","Escape"],["Ctrl+C","C-c"]].map(([label, key]) => ({ label, key })),
-                   projects: ["домашняя (~)", "tgi", "icon", "gas-pult"], voices: [{ id: "irina", label: "Ирина" }], voice: "irina", role: params.get("role") || "owner", tty: params.get("role") !== "viewer" && !params.has("tester"), terms: { version: "2026-11-02", accepted: !params.has("terms") || !!demoApi.terms },
+                   projects: ["домашняя (~)", "tgi", "icon", "gas-pult"], voices: [{ id: "irina", label: "Ирина" }], voice: "irina", role: params.get("role") || "owner", tty: params.get("role") !== "viewer" && !params.has("tester"), terms: { version: "2026-11-02", accepted: (!params.has("terms") && !params.has("termsline")) || !!demoApi.terms, line: params.has("termsline") && !demoApi.terms },
                    country: { chosen: demoApi.cc || (params.has("country") ? "" : "NL"), need: params.has("country") && !demoApi.cc, mismatch: false, phone: !params.has("country"), ip_cc: "NL", check: ["NL"] },
                    profiles: [{ id: "claude", title: "Claude", short: "Claude", about: "Anthropic — как сейчас: подписка или ключ сервера", needs_key: false, main: "", fast: "" },
                      { id: "openrouter", title: "OpenRouter", short: "OpenRouter", about: "Один ключ — сотни моделей, оплата по факту", needs_key: true, oauth: true, key: params.get("orkey") ? { set: true, tail: "…b7e2" } : null, key_url: "https://openrouter.ai/settings/keys", main: "", fast: "", default_main: "", default_fast: "", hint: "id модели из каталога openrouter.ai/models" },
@@ -519,9 +543,9 @@ function demoApi(path, body) {
     "/api/cost/limits": { limits: demoApi.lim, paused: {}, prices_checked: "2026-11-02" },
     "/api/cost/decide": { result: demoApi.pz === "stopped" ? "⏹ «gas-pult» остаётся на паузе по расходу." : "▶️ «gas-pult»: пауза снята, лимит увеличен. Claude продолжает.", limits: demoApi.lim },
     "/api/people": { geoip: true, attribution: "IP Geolocation by DB-IP", attribution_url: "https://db-ip.com", people: [
-      { id: 1, role: "owner", name: "", username: "", terms: { version: "2026-11-02", at: 1793491200 }, country: { chosen: "NL", phone: true, phone_cc: "NL", ip_cc: "NL", mismatch: false } },
-      { id: 2, role: "member", name: "Иван", username: "ivan", terms: { version: "2026-11-02", at: 1793491200 }, country: { chosen: "NL", phone: true, phone_cc: "RU", ip_cc: "RU", mismatch: true } },
-      { id: 3, role: "viewer", name: "Анна", username: "", country: { chosen: "" } }] },
+      { id: 1, role: "owner", name: "", username: "", terms: { version: "2026-11-02", at: 1793491200 }, country: { chosen: "NL", phone: true, phone_cc: "NL", ip_cc: "NL", mismatch: false }, linux_user: { name: "demo", via: "panel" } },
+      { id: 2, role: "member", name: (demoApi.pn ||= {})[2] ?? "Иван", username: "ivan", email: { address: "ivan@example.com", second_factor: true }, terms: { version: "2026-11-02", at: 1793491200 }, country: { chosen: "NL", phone: true, phone_cc: "RU", ip_cc: "RU", mismatch: true }, ...demoLx(2) },
+      { id: 3, role: "viewer", name: (demoApi.pn ||= {})[3] ?? "Анна", username: "", country: { chosen: "" }, ...demoLx(3) }] },
     "/api/country": { chosen: demoApi.cc || (params.has("country") ? "" : "NL"), phone: !params.has("country"), phone_cc: params.has("country") ? "" : "NL", ip_cc: "NL", ip_at: 1793491200, mismatch: false, effective: ["NL"],
       need: params.has("country") && !demoApi.cc, server: "NL", check: ["NL"], geoip: true, geoip_at: 1793491200, attribution: "IP Geolocation by DB-IP", attribution_url: "https://db-ip.com", bot: "pult_demo_bot",
       options: [["NL", "Нидерланды"], ["DE", "Германия"], ["GB", "Великобритания"], ["FR", "Франция"], ["ES", "Испания"], ["PT", "Португалия"], ["PL", "Польша"], ["CY", "Кипр"], ["RS", "Сербия"],
@@ -570,6 +594,23 @@ function demoApi(path, body) {
   // «Открыть на другом устройстве» и «Просят доступ» (22.11): ?demo&focusask=a1 — владелец открыл кнопку из сообщения
   R["/api/focus/device"] = { url: location.origin + "/#focus=demo-extra-demo-extra-demo-extra", exp: Math.floor(Date.now() / 1000) + 900, used: 1, max: 3, qr: demoQr() };
   R["/api/focus/ask"] = { ok: true };
+  // «Тестовые профили» (lab.py, 17.12): пример — два профиля, у второго открыт только Claude
+  const labKey = path.split("?")[0];
+  if (labKey.startsWith("/api/lab")) {
+    const L = demoApi.lab ||= { allowed: true, on: true, projects: [{ id: "p-shop", name: "Магазин" }], people: [{ id: 101, name: "Мой второй аккаунт" }],
+      what: [["claude", "Claude", "Claude Code на вашей подписке"], ["codex", "Codex", "Codex на вашей подписке ChatGPT"], ["antigravity", "Antigravity", "Antigravity под вашим входом Google"],
+        ["auto", "Авто", "Пульт сам берёт доступную модель, а когда у Claude или Codex кончился лимит — продолжает на другой"], ["more", "Другие модели", "Модели по ключу API: OpenRouter, GLM и другие. Они платные — только по выбору в чате"],
+        ["groups", "Группы Telegram", "На вопросы с аккаунтов профиля бот в группе отвечает по подписке"], ["tools", "Инструменты", "Поиск в интернете и документация — для новых и перезапущенных чатов. Ваши почта, Диск и Telegram профилю не видны никогда"]].map(([id, title, about]) => ({ id, title, about })),
+      profiles: [{ id: "d1", name: "Мария", role: "руководитель отдела", open: ["claude", "codex", "antigravity", "auto", "groups", "tools"], tg: [101], live: true, links: [{ id: "l1", proj: "p-shop", project: "Магазин", devices: 1, max: 10 }] },
+        { id: "d2", name: "Пётр", role: "клиент", open: ["claude"], tg: [], live: true, links: [] }] };
+    if (labKey === "/api/lab" && body) L.on = !!body.on;
+    if (labKey === "/api/lab/link") return Promise.resolve({ url: FURL, id: "l9", name: "Магазин", proj: "p-shop", max: 10, forever: true });
+    if (labKey === "/api/lab/profile") {
+      let q = L.profiles.find((x) => x.id === body.id); if (!q) L.profiles.push(q = { id: "d" + (L.profiles.length + 1), role: "", open: ["claude", "codex", "antigravity", "auto", "groups", "tools"], tg: [], live: true, links: [] });
+      Object.assign(q, body, { id: q.id, live: "off" in body ? !body.off : q.live }); return Promise.resolve({ ...L, id: q.id });
+    }
+    return Promise.resolve({ ...L });
+  }
   R["/api/focus/asks"] = { id: "a1", rid: "f1", name: "gas-pult", why: "nodevice", note: "Ольга, ноутбук в офисе", device: "Mac · Chrome", at: Math.floor(Date.now() / 1000) - 120,
     link: { id: "f1", name: "gas-pult", w: "@1", proj: null, mode: "", used: 1, max: 3, live: true, why: "" } };
   if (FOCUS) {
@@ -874,6 +915,10 @@ function demoApi(path, body) {
     const A = { "@1": { phase: "working", text: "Выполняет команду: npm run test:rooms", tool: "Bash", since: t0 - 42, spinner: "Running…" },
                 "@2": demoApi.answered ? { phase: "working", text: "Выполняет команду", tool: "Bash", since: demoApi.answered } : { phase: "waiting", text: "Ждёт вашего ответа", action: "answer", since: t0 - 95 },
                 "@3": { phase: "done", text: "Готово", since: t0 - 1500 }, "@4": { phase: "done", text: "Готово", since: t0 - 7200 } };
+    // &act=retry|auth|limit|cut|half|stop — поставщик отказал, ответ прервался, остановили (activity.phrase)
+    const B = { retry: ["retrying", "status.retrying", "switch", { n: 4, m: 10 }], auth: ["failed", "fail.auth", "switch"], limit: ["failed", "fail.limit", "switch"],
+                cut: ["interrupted", "status.interrupted", "continue"], half: ["interrupted", "status.unfinished", "continue"], stop: ["stopped", "status.stopped", ""] }[params.get("act")];
+    if (B && !r) return Promise.resolve({ ...base, phase: B[0], key: B[1], text: B[1], action: B[2], args: B[3] || {}, since: t0 - 42 });
     return Promise.resolve({ ...base, phase: "idle", text: "", since: 0, ...(A[w] || {}) });
   }
   // сообщения команды (teammsg.py) в чате @1: «Команда» пишет тестировщику — карточкой, не в Claude
@@ -988,8 +1033,8 @@ function demoApi(path, body) {
   if (key === "/api/login/code") { demoApi.loginCode = body?.code || ""; return Promise.resolve({ ok: true }); }
   if (key === "/api/login/check") return Promise.resolve(demoApi.loginCode ? { ok: true, text: "вход выполнен", login: null } : { ok: false, text: "окно всё ещё просит войти" });
   if (key === "/api/login/methods") return Promise.resolve({ telegram: true, owner_code: true, email: true, passkey: true, google: true, yandex: true, invite: true });
-  if (key === "/api/invite") return Promise.resolve(params.get("invite") === "bad" ? { ok: false } : { ok: true, guest: true, title: "Планета", kind: params.get("invite") === "device" ? "device" : "invite", name: "Анна",
-    ...(params.get("invite") === "named" ? { welcome: true, name: "Алексей", title: "Демо" } : {}) });
+  if (key === "/api/invite") return Promise.resolve(params.get("invite") === "bad" ? { ok: false } : { ok: true, guest: true, title: "Планета", kind: params.get("invite") === "device" ? "device" : "invite", name: "Гость Планета", ...(params.get("invite") === "device" ? { name: "Анна" } : { welcome: true, named: false }),
+    ...(params.get("invite") === "named" ? { welcome: true, named: true, name: "Алексей", title: "Демо" } : {}) });
   if (key === "/api/invite/check") return /^\s*planeta[\s-]*482157\s*$/i.test(body?.code || "") ? Promise.resolve({ ok: true, guest: true, title: "Планета", kind: "invite" })
     : Promise.reject(new Error("Код не подошёл: проверьте буквы и цифры. Код работает один раз и 24 часа — если он уже использован, попросите новый."));
   if (key === "/api/invite/new" || key === "/api/invite/device") return Promise.resolve({ path: "/invite/demo-AbCdEfGhIjKlMnOpQr", code: "PLANETA-482157", hint: "demo-A", ttl: { "7d": 604800, "30d": 2592000, "90d": 7776000, "365d": 31536000 }[body?.ttl] || 86400,

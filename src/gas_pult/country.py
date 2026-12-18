@@ -181,6 +181,14 @@ def is_mismatch(rec: dict | None) -> bool:
     return any(not (a & b) for i, a in enumerate(s) for b in s[i + 1:])
 
 
+DEFAULT_NEW = "NL"              # страна новых участников по приглашению (владелец 18.12): выбор страны не показываем
+
+
+def for_new(jurisdiction: str | None = "") -> str:
+    """Страна нового участника: юрисдикция его пространства (``--jurisdiction``), нет — ``DEFAULT_NEW``."""
+    return norm(jurisdiction) or DEFAULT_NEW
+
+
 def check_set(rec: dict | None, region: str = "") -> set[str]:
     """Страны для проверки поставщика: признаки человека и страна сервера (``region`` из config.toml).
 
