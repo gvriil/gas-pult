@@ -6,7 +6,7 @@
 // Часть по требованию (#191): ядро зовёт open() на адресе /users (POP_KIND "users"); из «Команда и права» — usersGo():
 // на компьютере — новым окном, на телефоне и в Telegram — на весь экран здесь же.
 
-import { personRename, personSheet } from "./people.js";
+import { LEVEL, personRename, personSheet } from "./people.js";
 
 const ADMINS = ["owner", "admin"];
 const ROLES = [["", "Все"], ["member", "Участники"], ["viewer", "Наблюдатели"], ["admin", "Админы"], ["guest", "Гости"], ["never", "Не входили"]];
@@ -42,6 +42,7 @@ body.split .us-bg { left: var(--side); } html.popwin .us-bg { left: 0; }
 .us-t tr[data-id]:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 .us-t td small, .us .m { display: block; color: var(--text-muted); font-size: calc(13px * var(--fz, 1)); }
 .us-t .warn { color: var(--status-danger); }
+.us-t small.amb { color: var(--accent-primary); font-weight: 600; }
 .us-t code { font-size: calc(13px * var(--fz, 1)); }
 .us-ed { display: inline-flex; align-items: center; justify-content: center; width: 28px; min-height: 28px; margin: -4px 0 -4px 4px; padding: 0;
   border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-muted); vertical-align: middle; cursor: pointer; }
@@ -80,7 +81,8 @@ function cols() {
         : `<span class="m" title="человек привязывает почту сам: «Настройки» → «Почта для входа и оповещений»">нет</span>`) }] : []),
     { k: "role", l: "Роль", v: (p) => ["owner", "admin", "member", "viewer"].indexOf(p.role),
       td: (p) => esc(ROLE[p.role] || p.role) + (ended(p) ? `<small class="warn">доступ закончился</small>` : "") },
-    { k: "tenant", l: "Пространство", v: (p) => p.tenant || "", z: (p) => !p.tenant, td: (p) => (p.tenant ? esc(p.tenant) : "—") },
+    { k: "tenant", l: "Пространство", v: (p) => p.tenant || "", z: (p) => !p.tenant,
+      td: (p) => (p.tenant ? esc(p.tenant) + `<small${p.level === "ambassador" ? ' class="amb"' : ""}>${esc(LEVEL[p.level] || LEVEL.tester)}</small>` : "—") },
     ...(wide() ? [{ k: "linux", l: "Пользователь Linux", v: (p) => p.linux_user?.name || "", z: (p) => !p.linux_user?.name,
       td: (p) => (p.linux_user?.name ? `<code>${esc(p.linux_user.name)}</code>` + (p.linux_user.via === "panel" ? "<small>ваши окна</small>" : "") : "—") }] : []),
     { k: "last", l: "Последний вход", v: (p) => p.last?.at || 0, z: (p) => p.role === "owner",
@@ -97,7 +99,7 @@ function cols() {
 
 function rows() {
   const q = S.q.trim().toLowerCase();
-  const hit = (p) => !q || [nameOf(p), p.username, p.tenant, p.linux_user?.name, p.email?.address, String(p.id), ROLE[p.role]].some((x) => x && String(x).toLowerCase().includes(q));
+  const hit = (p) => !q || [nameOf(p), p.username, p.tenant, p.tenant && LEVEL[p.level || "tester"], p.linux_user?.name, p.email?.address, String(p.id), ROLE[p.role]].some((x) => x && String(x).toLowerCase().includes(q));
   const by = (p) => !S.f || (S.f === "guest" ? p.kind === "guest" : S.f === "never" ? !p.last?.at && p.role !== "owner" : p.role === S.f);
   const col = cols().find((c) => c.k === S.sort) || cols()[0];
   return (D?.people || []).filter((p) => hit(p) && by(p)).sort((a, b) => {

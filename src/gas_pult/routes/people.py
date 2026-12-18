@@ -273,6 +273,13 @@ def people_role(self, b: dict):
     return {"people": _list(self), **panel.geo.info()}
 
 
+def people_level(self, b: dict):
+    """POST /api/people/level — уровень человека в пространстве: «tester» или «ambassador» (только владелец)"""
+    panel = self.panel
+    panel.set_level(int(b.get("id", 0)), str(b.get("level", "")), by=self.who()[1])
+    return {"people": _list(self), **panel.geo.info()}
+
+
 def people_debug(self, b: dict):
     """POST /api/people/debug — выдать («on», пространство ``slug``, ``days`` 1/7/30) или снять «отладчика»"""
     panel = self.panel
@@ -416,7 +423,7 @@ POST = {"/api/clientlog": clientlog, USES: uses, "/api/prefs": prefs_set, PERSON
         "/api/passkeys/remove": passkeys_remove, "/api/oidc/link": oidc_link, "/api/oidc/unlink": oidc_unlink,
         "/api/email/bind": email_bind, "/api/email/confirm": email_confirm, "/api/email/remove": email_remove,
         "/api/email/options": email_options, "/api/help/ask": help_ask, "/api/help/feedback": help_feedback,
-        "/api/people/role": people_role, "/api/people/debug": people_debug,
+        "/api/people/role": people_role, "/api/people/level": people_level, "/api/people/debug": people_debug,
         "/api/people/remove": people_remove, "/api/people/access": people_access,
         "/api/people/linux": people_linux,
         "/api/people/name": people_name,

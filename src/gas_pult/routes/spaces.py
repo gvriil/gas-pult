@@ -115,10 +115,30 @@ def space_connect(self, b: dict, w: dict):
     return panel.owner_join(w)
 
 
-GET = {"/api/spaces": spaces_list, "/api/space/sessions": space_sessions, "/api/space/mcp": space_mcp_list}
+def space_models_get(self, q: dict):
+    """GET /api/space/models — поставщики и модели пространства для чата ``w``: амбассадор — своего, владелец и
+    админ — любого пространства (``SPACE_AMB``)"""
+    slug, w = self.space_win(q)
+    return self.panel.space_models(slug, w)
+
+
+def space_model_set(self, b: dict):
+    """POST /api/space/model — сменить модель чата пространства (``profile``, ``model``; ``keep`` — тот же разговор,
+    ``force`` — остановить фоновые задачи): амбассадор — в своём, владелец — в любом. Админу — нет: модель и расход
+    — у владельца"""
+    if self.who()[1] == "admin":
+        raise ValueError("админ перезапускает сессию без смены модели: модель и расход — у владельца")
+    slug, w = self.space_win(b)
+    return self.panel.space_model(slug, w, str(b.get("profile") or ""), str(b.get("model") or ""),
+                                  b.get("keep", True) is not False, b.get("force") is True)
+
+
+GET = {"/api/spaces": spaces_list, "/api/space/sessions": space_sessions, "/api/space/mcp": space_mcp_list,
+       "/api/space/models": space_models_get}
 GET_P = {("/api/space/files", "/api/space/download"): space_files_get}
 POST_RAW = {"/api/space/upload": space_upload}
 POST = {"/api/space/budget/add": space_budget_add, "/api/space/close": space_close, "/api/space/resume": space_resume,
-        "/api/space/delete": space_delete, "/api/space/restore": space_restore, "/api/space/task": space_task}
+        "/api/space/delete": space_delete, "/api/space/restore": space_restore, "/api/space/task": space_task,
+        "/api/space/model": space_model_set}
 POST_P = {("/api/space/mcp/add", "/api/space/mcp/remove"): space_mcp_change}
 POST_W = {"/api/space/connect": space_connect}
