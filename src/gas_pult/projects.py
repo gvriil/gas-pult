@@ -31,11 +31,12 @@ from gas_pult.config import write_private
 # а проектов с путями — десятки (замер T165: 100 тыс. вызовов на 5 запросов, треть времени ``/api/sessions``).
 # Ссылки меняются редко — результат помнится на ``REAL_TTL`` секунд.
 REAL_TTL, _REAL = 3.0, {}
+_mono = time.monotonic          # свои часы: тесты подменяют ``projects.time`` целиком
 
 
 def real_cached(path: str, now: float | None = None) -> str:
     """``os.path.realpath`` с памятью на ``REAL_TTL`` секунд (путь тот же — ответ тот же, пока ссылки не менялись)."""
-    now = time.monotonic() if now is None else now
+    now = _mono() if now is None else now
     hit = _REAL.get(path)
     if hit and now - hit[0] < REAL_TTL:
         return hit[1]
