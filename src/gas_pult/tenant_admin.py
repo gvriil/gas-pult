@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import getpass
 import grp
 import json
@@ -23,6 +24,7 @@ import pwd
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -230,6 +232,77 @@ def share_units(lay: Layout, slug: str) -> tuple[str, str]:
     timer = (f"# gas-pult: см. pult-share-{slug}.service\n[Unit]\nDescription=gas-pult: журналы {slug} — пульту\n\n"
              "[Timer]\nOnBootSec=1min\nOnUnitActiveSec=30s\nAccuracySec=5s\n\n[Install]\nWantedBy=timers.target\n")
     return service, timer
+
+
+def _journal_secret(name: str) -> bool:
+    return any(fnmatch.fnmatch(name, n) for n in SECRET_NAMES)
+
+
+def journal_fixes(lay: Layout, slug: str, gid: int) -> tuple[list[tuple[Path, str]], str]:
+    """Что не так с журналами пространства: [(путь, что исправить)] и пометка («» или причина, почему не смотрели).
+    То же правило, что у службы ``pult-share-<slug>`` (``share_units``): группа ``pult-ro`` у всех, папкам — g+rx и
+    setgid, файлам — g+r; файлы входа (``SECRET_NAMES``) и ссылки не трогаем. Только чтение."""
+    p, out = tenants.paths(slug, lay.tenants), []
+    for top in (p["config_claude_projects"], p["config_agy"]):
+        try:
+            if not top.is_dir():
+                continue
+            for dirpath, dirnames, filenames in os.walk(top):
+                dirnames[:] = [d for d in dirnames if not _journal_secret(d)]
+                items = [(Path(dirpath), True), *((Path(dirpath, n), False) for n in filenames
+                                                   if not _journal_secret(n))]
+                for q, is_dir in items:
+                    st = q.lstat()
+                    if stat.S_ISLNK(st.st_mode):
+                        continue
+                    why = []
+                    if st.st_gid != gid:
+                        why.append("группа")
+                    if is_dir and st.st_mode & 0o2050 != 0o2050:
+                        why.append("g+rx и setgid")
+                    if not is_dir and not st.st_mode & 0o040:
+                        why.append("g+r")
+                    if why:
+                        out.append((q, ", ".join(why)))
+        except PermissionError:
+            return out, "нет доступа к папке — запустите через sudo"
+    return out, ""
+
+
+def repair_journals(lay: Layout, s: Sys, slugs: list[str] | None = None) -> int:
+    """Разовая починка прав журналов существующих пространств (18.12, alexey-354: журнал ``…projects/<папка>`` без
+    setgid и в группе пространства — пульт его не читал, Errno 13). Для каждого пространства: группа ``pult-ro``,
+    папкам g+rx и setgid, файлам g+r. Идемпотентно: что в порядке — не трогает. ``--dry-run`` — только список.
+    Возвращает число исправленных (или найденных, если сухой прогон) путей."""
+    gid = _gid(GROUP_RO)
+    if gid is None:
+        raise ValueError(f"нет группы {GROUP_RO}: сначала sudo bin/pult-tenant-setup install")
+    names = slugs or tenants.slugs(lay.tenants)
+    total = 0
+    for slug in names:
+        tenants.check_slug(slug)
+        if not tenants.load(slug, lay.tenants):
+            s.out(f"{slug}: нет такого пространства — пропуск")
+            continue
+        fixes, note = journal_fixes(lay, slug, gid)
+        if note:
+            s.out(f"{slug}: {note}")
+            continue
+        s.out(f"{slug}: {'исправить' if s.dry else 'исправлено'} путей: {len(fixes)}")
+        for q, why in fixes[:20 if s.dry else 0]:
+            s.out(f"  {q}  [{why}]")
+        if s.dry and len(fixes) > 20:
+            s.out(f"  … и ещё {len(fixes) - 20}")
+        for q, _ in fixes:
+            if s.dry:
+                break
+            st = q.lstat()
+            os.lchown(q, -1, gid)                                   # chown сбрасывает setgid — режим ставим после
+            os.chmod(q, st.st_mode & 0o7777 | (0o2050 if q.is_dir() else 0o040))
+        total += len(fixes)
+    s.out(f"Итого {'нужно исправить' if s.dry else 'исправлено'}: {total}. Откат не нужен: права только расширены "
+          "для группы pult-ro; снять — chmod g-rwx и chgrp <группа пространства> вручную.")
+    return total
 
 
 def meta_of(old: dict | None, slug: str, title=None, jurisdiction=None, persona=None, profile=None) -> dict:
@@ -986,6 +1059,9 @@ def parser() -> argparse.ArgumentParser:
     cl = sub.add_parser("claude", help="поставить Claude Code в пространство (от имени его пользователя)")
     cl.add_argument("slug")
     cl.add_argument("--update", action="store_true", help="поставить заново (свежую версию)")
+    rj = sub.add_parser("repair-journals", help="починить права журналов Claude Code и Antigravity у пространств "
+                        "(группа pult-ro, setgid); без имён — у всех; с --dry-run — только список")
+    rj.add_argument("slugs", nargs="*")
     ls = sub.add_parser("login-screen", help="окно login с Claude в пространстве — для /login через панель")
     ls.add_argument("slug")
     ck = sub.add_parser("check", help="автотест изоляции: из A — к файлам, процессам и tmux B и к ~владельца")
@@ -1043,6 +1119,8 @@ def main(argv: list[str] | None = None) -> int:
             repair_sudo(lay, s, a.owner, a.tmux)
         elif a.cmd == "claude":
             install_claude(lay, s, a.slug, a.update)
+        elif a.cmd == "repair-journals":
+            repair_journals(lay, s, a.slugs)
         elif a.cmd == "login-screen":
             login_screen(lay, s, a.slug)
         elif a.cmd == "check":

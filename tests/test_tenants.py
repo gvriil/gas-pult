@@ -789,3 +789,62 @@ def test_repair_sudo_via_sudo_only_for_caller(tmp_path, monkeypatch):
         tenant_admin.repair_sudo(lay, s, owner="mallory")
     with pytest.raises(SystemExit, match="--tmux"):
         tenant_admin.repair_sudo(lay, s, tmux="/bin/bash")
+
+
+# --- repair-journals: разовая починка прав журналов (18.12, alexey-354: Errno 13) -----------------------------------
+
+def _broken_journals(tmp_path):
+    lay = lay_of(tmp_path)
+    make_tenant(lay.tenants, "demo")
+    p = tenants.paths("demo", lay.tenants)
+    chat = p["config_claude_projects"] / "-srv-demo-home-projects-x"
+    chat.mkdir(parents=True)
+    os.chmod(chat, 0o750)                                                   # без setgid
+    (chat / "a.jsonl").write_text("{}\n")
+    os.chmod(chat / "a.jsonl", 0o600)                                       # группе не открыт
+    agy = p["config_agy"] / ".gemini"
+    agy.mkdir(parents=True)
+    (agy / "oauth-token").write_text("x")
+    os.chmod(agy / "oauth-token", 0o600)
+    return lay, chat, agy
+
+
+def test_repair_journals_dry_run_only_lists(tmp_path, monkeypatch):
+    lay, chat, _agy = _broken_journals(tmp_path)
+    monkeypatch.setattr(tenant_admin, "_gid", lambda g: os.getgid())
+    out = []
+    n = tenant_admin.repair_journals(lay, tenant_admin.Sys(dry=True, out=out.append))
+    assert n == 5                                          # 4 папки (с корневыми) и журнал; файл входа не в счёте
+    text = "\n".join(out)
+    assert "исправить путей: 5" in text and "a.jsonl" in text and "oauth-token" not in text
+    assert os.stat(chat).st_mode & 0o7777 == 0o750 and os.stat(chat / "a.jsonl").st_mode & 0o7777 == 0o600
+
+
+def test_repair_journals_fixes_and_is_idempotent(tmp_path, monkeypatch):
+    lay, chat, agy = _broken_journals(tmp_path)
+    monkeypatch.setattr(tenant_admin, "_gid", lambda g: os.getgid())
+    s = tenant_admin.Sys(out=lambda *_: None)
+    assert tenant_admin.repair_journals(lay, s, ["demo"]) == 5
+    assert os.stat(chat).st_mode & 0o2050 == 0o2050 and os.stat(chat / "a.jsonl").st_mode & 0o040
+    assert os.stat(agy / "oauth-token").st_mode & 0o7777 == 0o600           # вход — только у пространства
+    assert tenant_admin.repair_journals(lay, s, ["demo"]) == 0              # второй запуск — менять нечего
+
+
+def test_repair_journals_sets_group_of_pult(tmp_path, monkeypatch):
+    lay, chat, _ = _broken_journals(tmp_path)
+    monkeypatch.setattr(tenant_admin, "_gid", lambda g: 4242)
+    seen = []
+    monkeypatch.setattr(os, "lchown", lambda path, uid, gid: seen.append((Path(path).name, gid)))
+    tenant_admin.repair_journals(lay, tenant_admin.Sys(out=lambda *_: None))
+    assert {("a.jsonl", 4242), (chat.name, 4242)} <= set(seen)
+
+
+def test_repair_journals_needs_group_and_known_space(tmp_path, monkeypatch):
+    lay, _, _ = _broken_journals(tmp_path)
+    monkeypatch.setattr(tenant_admin, "_gid", lambda g: None)
+    with pytest.raises(ValueError, match="pult-ro"):
+        tenant_admin.repair_journals(lay, tenant_admin.Sys(dry=True, out=lambda *_: None))
+    monkeypatch.setattr(tenant_admin, "_gid", lambda g: os.getgid())
+    out = []
+    tenant_admin.repair_journals(lay, tenant_admin.Sys(dry=True, out=out.append), ["no-such"])
+    assert any("нет такого пространства" in x for x in out)
