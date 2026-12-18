@@ -612,7 +612,7 @@ def wide(srv, monkeypatch):
     monkeypatch.setattr(p.cfg, "host", "pult-test")      # имя сервера — не машины, где идёт тест
     fakes = {"sessions": [{"id": "@1"}], "cost_summary": {"usd": 0}, "space_info": {"title": "Пространство A"},
              "projects_list": [{"id": "pr1"}], "space_projects_list": [{"id": "s:alpha:p1"}],
-             "owner_space_projects": [], "project_data": {}, "check_budget": None,
+             "owner_space_projects": [], "orphan_projects": [], "project_data": {}, "check_budget": None,
              "project_info": ok({"id": "pr1"}), "space_project_info": ok({"id": "s:alpha:p1"}),
              "project_chats": ok({"chats": []}), "space_project_chats": ok({"chats": []}),
              "chat_trash_list": {"items": []}, "project_history": ok({"items": []}),
