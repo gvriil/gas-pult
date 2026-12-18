@@ -909,7 +909,8 @@ def cmd_chat(a, panel=None, sleep=time.sleep):
     deadline = time.time() + a.timeout
     while True:
         try:
-            r = panel.chat_move(wid, pid, defer=not a.wait)
+            owner = next(iter(panel.cfg.owners), None)     # команда — из терминала владельца сервера: действует он
+            r = panel.chat_move(wid, pid, uid=owner, defer=not a.wait)
             break
         except chat_move.Busy:
             if time.time() > deadline:
