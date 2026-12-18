@@ -203,7 +203,7 @@ def test_pi_country_rule_is_deepseek(monkeypatch):
     seen = []
     monkeypatch.setattr(webapp.models, "allowed", lambda prof, c: seen.append(prof) or True)
     p = webapp.Panel.__new__(webapp.Panel)
-    p.countries = lambda uid: ["NL"]
+    p.countries, p.cfg = lambda uid: ["NL"], type("C", (), {"owners": [1]})()
     webapp.Panel.check(p, "pi", 1)
     assert seen == ["deepseek"]
 

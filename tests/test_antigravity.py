@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from gas_pult import agy_journal, harness, humanize
+from gas_pult import agy_journal, gate, harness, humanize
 
 FIX = Path(__file__).parent / "fixtures" / "agy"
 SCREENS = Path(__file__).parent / "fixtures" / "agy_screens"
@@ -763,20 +763,14 @@ def test_country_rule_for_antigravity_is_openrouter(monkeypatch):
     seen = []
     monkeypatch.setattr(webapp.models, "allowed", lambda prof, c: seen.append(prof) or True)
     p = webapp.Panel.__new__(webapp.Panel)
-    p.countries = lambda uid: ["NL"]
+    p.countries, p.cfg = lambda uid: ["NL"], type("C", (), {"owners": [1]})()
     webapp.Panel.check(p, "antigravity", 1)
     assert seen == ["openrouter"]
 
 
 def test_focus_guests_never_get_antigravity():
     """У человека по ссылке нет своего входа Google — окно пошло бы под аккаунтом владельца."""
-    people = (WEB / "routes" / "people.py").read_text(encoding="utf-8")
-    assert 'a.get("no_guest")' in people and 'kind == "focus"' in people
-    web = (WEB / "webapp.py").read_text(encoding="utf-8")
-    assert 'getattr(ag, "NO_GUEST", False)' in web and "по ссылке он недоступен" in web
-    proj = (WEB / "panel" / "projects.py").read_text(encoding="utf-8")
-    assert 'if guest and getattr(harness.HARNESSES.get(profile), "NO_GUEST", False):' in proj
-    from gas_pult.panel.projects import ProjectsPart
+    from gas_pult.panel.projects import ProjectsPart  # остальные пути — tests/test_gate.py
     me = type("P", (), {"project": lambda self, pid: {"path": "/tmp", "profile": "antigravity"},
                         "pult": FakePult(Path("/tmp"))})()
     with pytest.raises(ValueError, match="своим входом Google"):
@@ -990,8 +984,8 @@ def test_members_are_off_by_default_everywhere(agy_bin, tmp_path):
     assert made == []
     webapp.Panel.open_in(p, str(tmp_path), "antigravity", uid=1)             # владельцу — можно
     assert made
-    people = (WEB / "routes" / "people.py").read_text(encoding="utf-8")
-    assert 'get("agy_members") is True' in people and 'a.get("per_user")' in people
+    assert gate.why("antigravity", person=77, state={}) and not gate.why("antigravity", person=77,
+                                                                         state={"agy_members": True})
     assert next(a for a in harness.available() if a["id"] == "antigravity")["per_user"] is True
     assert agy_journal.members_allowed({}) is False and agy_journal.members_allowed({"agy_members": "yes"}) is False
     assert agy_journal.members_allowed({"agy_members": True}) is True

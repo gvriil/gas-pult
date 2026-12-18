@@ -75,6 +75,7 @@ from gas_pult import (
     fileshare,
     focus,
     funnel,
+    gate,
     harness,
     helper,
     humanize,
@@ -2318,14 +2319,11 @@ def handler(panel: Panel):
                 sid = str((q if method == "GET" else b).get("sid") or "")
                 if sid not in focus.Focus.chats(rec) and not focus.Focus.whole_project(rec):
                     raise focus.Denied("этот чат начат не по этой ссылке")
+            if path in ("/api/project/session", "/api/project/resume", "/api/restart"):
+                prof, now = str(b.get("profile") or ""), panel.tmux.window(str(b.get("w") or "")) or {}
+                if (no := gate.why(prof, rec=rec)) and prof != now.get("mark"):     # тот же агент — не смена
+                    raise focus.Denied(no)
             if path in ("/api/project/session", "/api/project/resume"):
-                prof = str(b.get("profile") or "")
-                ag = harness.HARNESSES.get(prof)
-                if prof not in focus.Focus.allowed_agents(rec):
-                    if getattr(ag, "OWNER_ONLY", False):   # Codex — нет
-                        raise focus.Denied("этот агент — только у владельца пульта")
-                    if getattr(ag, "NO_GUEST", False):     # Antigravity: свой вход Google — аккаунт владельца не даём
-                        raise focus.Denied("этот агент работает под своим входом Google — по ссылке он недоступен")
                 r = self.post(path)
                 if isinstance(r, dict):
                     panel.focus.add_chat(rec["id"], r.get("sid") or "")

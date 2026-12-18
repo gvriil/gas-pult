@@ -35,6 +35,7 @@ from gas_pult import (
     ctxsnap,
     drive_inbox,
     fallback,
+    gate,
     guest_agents,
     harness,
     humanize,
@@ -832,8 +833,8 @@ class SessionsPart:
         base = name or (os.path.basename(path) if path != self.pult.home else "home")
         if profile in harness.JOURNAL_ONLY:              # Pi, OpenCode, Hermes, Codex, Antigravity: своя команда
             h = harness.HARNESSES[profile]
-            if getattr(h, "OWNER_ONLY", False) and person is not None:   # Codex — подписка владельца, не делим
-                raise ValueError(f"{h.title} — только у владельца пульта")
+            if person is not None and (no := gate.why(profile, person=person, state=self.pult.state())):
+                raise ValueError(no)
             sid = (pi_journal.valid_sid(resume) or str(uuid.uuid4())) if profile == "pi" else resume   # у OC/Hermes id
             kw = self.agent_kw(h, person, guest=guest)          # Antigravity: свой вход, модель, усилие (agy_journal)
             mine = not (resume and getattr(h, "PER_USER", False)) or agy_journal.belongs(path, kw.get("home"), resume)
@@ -924,8 +925,8 @@ class SessionsPart:
             return guest_agents.kw(h.name, getattr(self, "focus", None), w, guest, getattr(self, "cfg", None))
         if w is not None:
             person = self.window_person(w)
-        if person is not None and not agy_journal.members_allowed(self.pult.state()):
-            raise ValueError(f"{h.title} участникам не открыт: владелец включает его в «Поставщики» → Antigravity")
+        if person is not None and (no := gate.why(h.name, person=person, state=self.pult.state())):
+            raise ValueError(no)
         p = agy_journal.prefs(self.pult.state(), person)
         own = person is None and not guest and not (w and w.get("focus")) and (w is None or self.window_is_owner(w))
         out = {"home": self.pult.claude_dir(person) if person is not None else None, "model": p["model"],

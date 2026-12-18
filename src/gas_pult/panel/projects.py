@@ -21,6 +21,7 @@ from gas_pult import (
     chatlist,
     chatmcp,
     claude_trust,
+    gate,
     harness,
     humanize,
     models,
@@ -214,12 +215,8 @@ class ProjectsPart:
         if not os.path.isdir(path):
             raise ValueError("папки проекта нет на сервере")
         profile = profile or p.get("profile") or ""
-        if guest and getattr(harness.HARNESSES.get(profile), "OWNER_ONLY", False):   # noqa: SIM102 — Codex (30.11)
-            if profile not in (allowed_agents or ()):
-                raise ValueError("этот агент — только у владельца пульта")
-        if guest and getattr(harness.HARNESSES.get(profile), "NO_GUEST", False):     # noqa: SIM102 — Antigravity
-            if profile not in (allowed_agents or ()):
-                raise ValueError("этот агент работает под своим входом Google — по ссылке он недоступен")
+        if guest and (no := gate.why(profile, rec={"agents": list(allowed_agents or ())})):
+            raise ValueError(no)
         if uid is not None:
             self.check(profile, uid)
         out = self.open_in(path, profile, person, uid, model=router.valid_model(model) or p.get("model") or "",
