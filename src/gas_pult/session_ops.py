@@ -460,7 +460,7 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
         hfile, rep = pult.carry.for_agent(chats(), chat, home, target_profile, state=st, interrupted=interrupted,
                                           by=str(uid or ""),
                                           google_ok=target_profile == "codex" and not w.get("focus") and not home)
-        hprompt = chat_handoff.prompt(hfile, from_title=src_title, answer=answer) if hfile else ""
+        hprompt = chat_handoff.prompt(hfile, from_title=src_title, answer=interrupted) if hfile else ""
     if interrupted and not hprompt and not rep.get("error"):
         hprompt = CONTINUE_TURN
     wid = pult.open_next(draft, w["name"], path, cmd, mark=mark, by=str(w.get("by") or ""), sid=new_sid)

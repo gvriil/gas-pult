@@ -1166,7 +1166,7 @@ class SessionsPart:
                                               by=str(uid or ""), google_ok=google)
             hfile = hfile or self.plain_context(chat, home, src_title, rep, google,
                                                 self.carry.file(f"agent-{uuid.uuid4()}"))
-            hprompt = chat_handoff.prompt(hfile, from_title=src_title) if hfile else ""
+            hprompt = chat_handoff.prompt(hfile, from_title=src_title, answer=interrupted) if hfile else ""
         failed = ""
         if closed:
             try:
@@ -1191,11 +1191,14 @@ class SessionsPart:
             routes.moved(w["id"], wid)
         session_ops.keep_choice(self.pult, w["id"], wid, model_used, effort_used if effort_flag(effort_used) else "")
         self.carry.lead(new_sid or (old_sid if keep else ""), dst_mark, model_used, effort_used, own=uid is not None)
-        if dst_is_agent and hprompt:
-            self._deliver_handoff(wid, hprompt)
+        if not dst_is_agent and interrupted and not rep.get("error"):     # ответ прервали сменой — закончит сама
+            hprompt = self.CONTINUE_TURN
+        if hprompt:
+            self._deliver_handoff(wid, hprompt, "handoff" if dst_is_agent else "switch")
         warn = WARN if rep.get("error") and not hfile else \
             self.carry.off_warning(old_sid, h_dst.title) if dst_is_agent else ""
-        return {"id": wid, **({"model": model_used} if model_used else {}),
+        return {"id": wid, **({"continued": True} if interrupted and hprompt else {}),
+                **({"model": model_used} if model_used else {}),
                 **({"handoff": True} if hfile else {}), **({"failed": failed} if failed else {}),
                 **({"draft": draft} if draft else {}), **({"warn": warn} if warn else {})}
 
