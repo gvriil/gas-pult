@@ -8,6 +8,7 @@ export async function peopleSheet() {
   const when = (t) => new Date(t * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "short" });
   sheet("Команда и права", [
     ...(meta?.role === "admin" && meta?.tty ? [{ label: "Терминал отладки", icon: "term", sub: "командная строка в вашей песочнице — не на сервере владельца", run: () => part("debugterm").then((m) => m.open()) }] : []),
+    { label: "Таблица людей", icon: "grid", sub: "отдельная страница /users: поиск, сортировка, ссылка на человека", run: () => part("users").then((m) => m.usersGo()) },
     ...d.people.map((p) => ({
       info: p.role === "owner",
       label: p.name || (p.username ? "@" + p.username : p.role === "owner" ? "Вы" : "Без имени"), icon: p.country?.mismatch ? "warn" : "place",
