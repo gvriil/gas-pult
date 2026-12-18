@@ -1482,7 +1482,8 @@ const params = new URLSearchParams(location.search);
 const DEMO = params.has("demo");
 // Вынос в окно (владелец 30.11, терминал v2): /w/terminal/<окно>, /w/chat/<окно>, /w/browser — та же панель с тем же
 // входом и теми же данными, в своём окне браузера; главное окно с чатом остаётся рабочим. Права — на сервере, как всегда.
-const POP = /^\/w\/(terminal|chat|browser|overview)(?:\/([^/?#]+))?\/?$/.exec(location.pathname) || [];
+const POP = /^\/w\/(terminal|chat|browser|overview)(?:\/([^/?#]+))?\/?$/.exec(location.pathname)
+  || /^\/(users)\/?$/.exec(location.pathname) || [];       // /users — страница «Люди» (js/users.js)
 const POP_KIND = POP[1] || "", POP_ID = POP[2] ? decodeURIComponent(POP[2]) : "";
 if (POP_KIND) document.documentElement.classList.add("popwin", "popwin-" + POP_KIND);
 // Части интерфейса по требованию (#191, образец bb — docs/ui-code-splitting.md): нативные ES-модули /js/<имя>.js без
@@ -7199,6 +7200,7 @@ async function start() {
   if (POP_KIND === "chat" && POP_ID) { await openSession(POP_ID); document.title = (cur()?.title || cur()?.name || "Чат") + " — пульт"; }
   if (POP_KIND === "browser") part("desktop").then(() => deskOpen(), (e) => toast("Браузер агентов не загрузился: " + e.message, 4500));
   if (POP_KIND === "overview") part("overview").then((m) => m.open());
+  if (POP_KIND === "users") part("users").then((m) => m.open());
   if (DEMO && params.has("modules")) { await modulesView(); if (params.get("modules")) moduleView(modData.modules.find((m) => m.id === params.get("modules"))); }
   if (DEMO && params.has("repos")) { if (!sessions.length) await refresh(); repoSheet(params.get("repos") || "@3"); }   // ?repos[=@1|t:demo:@1&spaces] — репозитории сессии
   if (DEMO && params.get("conn")) { mcpData = await api("/api/mcp"); connectorView(mcpData.connectors.find((c) => c.id === params.get("conn"))); }
