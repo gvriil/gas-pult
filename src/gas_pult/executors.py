@@ -36,7 +36,19 @@ import threading
 import time
 from pathlib import Path
 
-from gas_pult import balance, codex_journal, ctxsnap, datapolicy, fallback, harness, models, providers, selftest, setup
+from gas_pult import (
+    balance,
+    codex_journal,
+    ctxsnap,
+    datapolicy,
+    fallback,
+    gate,
+    harness,
+    models,
+    providers,
+    selftest,
+    setup,
+)
 
 try:                                    # экран «Подписки и лимиты» (PR #607): нет модуля — подписку не проверяем
     from gas_pult import subscriptions as _subs
@@ -339,12 +351,9 @@ def agent(name: str, *, countries, owner: bool, pol: dict, state: dict, now: flo
     («да» — ``agy_members``), как в ``/api/meta``; не установленный агент — участнику (ставит только владелец).
     ``allow_agents`` — агенты, явно разрешённые владельцем для конкретной фокус-ссылки."""
     h = harness.HARNESSES.get(name)
-    allowed = name in (allow_agents or ())
-    owner_only = bool(getattr(h, "OWNER_ONLY", name == "codex"))
-    if owner_only and not owner and not allowed:
-        return None
-    seat = not getattr(h, "PER_USER", False) or (state or {}).get("agy_members") is True or allowed
-    if not owner and h is not None and ((guest and getattr(h, "NO_GUEST", False) and not allowed) or not seat):
+    allowed, owner_only = name in (allow_agents or ()), gate.has(name, "OWNER_ONLY")
+    who = {} if owner else {"rec": {"agents": list(allow_agents or ())}} if guest else {"person": 0, "state": state}
+    if gate.why(name, **who):
         return None
     b = binary(name)
     title = TITLES[name]
@@ -441,12 +450,20 @@ def claude_executor(provs: list[dict], *, setup_st: dict | None, owner: bool, po
 
 
 # ---------- «Авто»: по умолчанию сначала подписки (Codex/GPT → Antigravity → Claude), затем API-поставщики ----------
-SUBSCRIPTIONS = ("codex", "antigravity", "claude")
+SUBSCRIPTIONS = fallback.SUBSCRIPTIONS
+
+
+def learns(x: dict) -> bool:
+    """Только для открытых данных: поставщик читает запросы и учится на них (Antigravity под личным входом Google).
+    Рабочий чат владельца сам туда не уходит — такую модель выбирает человек."""
+    return (x.get("policy") or {}).get("class") == "PUBLIC"
 
 
 def auto(provs: list[dict], state: dict, execs: list[dict] | None = None) -> dict:
     """Политика выбора: если задана явная ``fallback_chain`` — строго по ней; иначе по умолчанию сначала подписки
-    (``codex`` → ``antigravity`` → ``claude``), и только после их отказа — API-поставщики (OpenRouter, Z.ai, …)."""
+    (``codex`` → ``antigravity`` → ``claude``), и только после их отказа — API-поставщики (OpenRouter, Z.ai, …).
+    Чат владельца в его режиме (``subs_first``, lab.py): подписка, которой можно пользоваться, — раньше любой платной
+    модели; та, что учится на запросах (``learns``), сама не выбирается."""
     by = {p["id"]: p for p in provs}
     for x in execs or ():
         if x.get("id") in ("codex", "antigravity"):
@@ -462,14 +479,33 @@ def auto(provs: list[dict], state: dict, execs: list[dict] | None = None) -> dic
         apis = [p["id"] for p in provs if p["id"] not in SUBSCRIPTIONS and p.get("connectable")]
         chain = subs + apis or ["claude"]
         source = "subscriptions_first"
-    pick = next((x for x in chain if by[x]["status"] == "available"), None) or \
-        next((x for x in chain if by[x]["usable"]), None)
+    parts = [chain]
+    if (state or {}).get("subs_first"):
+        chain = [x for x in chain if not learns(by[x])]
+        parts = [[x for x in chain if x in SUBSCRIPTIONS], [x for x in chain if x not in SUBSCRIPTIONS]]
+    pick = next((x for part in parts for ok in (lambda x: x["status"] == "available", lambda x: x["usable"])
+                 for x in part if ok(by[x])), None)
     skipped = [{"id": x, "title": by[x]["title"], "status": by[x]["status"], "why": by[x]["why"]}
                for x in chain[:chain.index(pick) if pick else len(chain)]]
     picked_exec = pick if pick in ("codex", "antigravity") else "claude"
     return {"id": "auto", "executor": picked_exec, "provider": pick or "", "title": by[pick]["title"] if pick else "",
             "status": by[pick]["status"] if pick else "temporarily_unavailable", "usable": bool(pick),
             "chain": chain, "skipped": skipped, "source": source}
+
+
+def narrow(reg: dict, may, subs=SUBSCRIPTIONS) -> dict:
+    """Реестр тестового профиля (``lab.py``): только то, что ему открыто (``may(id)``). Состояние подписок — настоящее,
+    как у владельца; подключать, входить и платить отсюда нельзя — это в настройках владельца. «Авто» — только из
+    подписок ``subs``: платную модель за человека не выбираем."""
+    def row(x: dict) -> dict:
+        a = x.get("action")
+        return {**x, "action": a if not a or a.get("do") == "wait" else act("ask_owner", owner=False),
+                "policy": {"class": x["policy"]["class"], "why": "", "source": ""}}
+    provs = [row(p) for p in reg["providers"] if may(p["id"])]
+    execs = [row(x) for x in reg["executors"] if (provs if x["id"] == "claude" else may(x["id"]))]
+    own = [p for p in provs if p["id"] in subs]
+    pick = auto(own, {}, execs) if own or any(x["id"] in subs and x["id"] != "claude" for x in execs) else None
+    return {**reg, "providers": provs, "executors": execs, "auto": pick}
 
 
 # ---------- всё вместе ----------

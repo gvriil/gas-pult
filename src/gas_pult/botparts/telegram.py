@@ -82,6 +82,8 @@ class TelegramPart:
                     self.send(chat, text, **kw)
                 except TelegramError as e:
                     print("send:", e, flush=True)
+                except OSError as e:                     # нет связи с Telegram — телефон и почта всё равно узнают
+                    print("send:", type(e).__name__, flush=True)
             if "push" in ch:
                 self.push_one(chat, text)
             if "email" in ch:

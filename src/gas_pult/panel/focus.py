@@ -17,7 +17,7 @@ import threading
 import time
 from typing import ClassVar
 
-from gas_pult import focus, harness, projects, qr, tenants, transcripts
+from gas_pult import access, executors, focus, gate, harness, lab, projects, qr, tenants, transcripts
 from gas_pult.humanize import DIALOG
 
 
@@ -40,7 +40,7 @@ class FocusPart:
                 w = self.tmux.window(str(wid or ""))
             if not w:
                 raise LookupError("окна уже нет")
-            if getattr(harness.of(w), "NO_GUEST", False):            # Antigravity: у гостя нет своего входа Google
+            if gate.hidden(harness.of(w).name, {}):                  # Antigravity: у гостя нет своего входа Google
                 raise ValueError("Antigravity по ссылке недоступен: окно работает под вашим аккаунтом Google")
         base = (self.public_url or base or "").rstrip("/")
         if not self.FOCUS_BASE.match(base):
@@ -123,9 +123,7 @@ class FocusPart:
         """Сессии, видимые по ссылке: одна её сессия или окна её проекта, открытые по этой ссылке (``focus_wins``), —
         и окна, которые агент открыл из них (``focus_spawned``). Окна владельца в той же папке не видны (штаб 25.11)."""
         kids = self.focus_spawned(rec)
-        allowed_ag = focus.Focus.allowed_agents(rec)
-        shown = [s for s in self.sessions(None) if (s.get("harness") or "") in allowed_ag
-                 or not getattr(harness.HARNESSES.get(s.get("harness") or ""), "NO_GUEST", False)]
+        shown = [s for s in self.sessions(None) if not gate.hidden(s.get("harness") or "", rec)]
         if rec.get("proj"):
             mine = self.focus_wins(rec)
             return [s for s in shown if not s.get("space")
@@ -146,8 +144,7 @@ class FocusPart:
             wins = self.tmux.windows() if wins is None else wins
         except (OSError, LookupError):
             return set()
-        allowed_ag = focus.Focus.allowed_agents(rec)
-        wins = [w for w in wins if harness.of(w).name in allowed_ag or not getattr(harness.of(w), "NO_GUEST", False)]
+        wins = [w for w in wins if not gate.hidden(harness.of(w).name, rec)]
         if focus.Focus.whole_project(rec):               # демо и личная ссылка владельца — весь проект
             pd = self.project_data()
             return {w["id"] for w in wins if not w.get("space") and self.project_of(pd, w) == rec["proj"]}
@@ -181,6 +178,22 @@ class FocusPart:
                 self.focus.add_chat(rid, sid)
             if rids:
                 self.tmux.set_focus(wid, " ".join(rids))
+            return rids
+        except (OSError, LookupError, ValueError):
+            return []
+
+    def focus_follow(self, w: dict, wid: str, sid: str, pid: str) -> list[str]:
+        """Чат тестового профиля перенесли в проект ``pid`` — ссылки этого же профиля на новый проект показывают его
+        дальше. Обычным ссылкам — нет: одинаковое имя в двух проектах ещё не один человек."""
+        try:
+            recs, marks = self.focus._load(), str(w.get("focus") or "").split()
+            who = {recs[m]["profile"] for m in marks if (recs.get(m) or {}).get("profile")}
+            rids = [k for k, v in recs.items() if v.get("profile") in who and v.get("proj") == pid
+                    and focus.Focus.live(v)] if who else []
+            for rid in rids:
+                self.focus.add_chat(rid, sid)
+            if rids:
+                self.tmux.set_focus(wid, " ".join(dict.fromkeys([*marks, *rids])))
             return rids
         except (OSError, LookupError, ValueError):
             return []
@@ -278,8 +291,7 @@ class FocusPart:
             return False
         with self.tmux.all_spaces():
             w = self.tmux.window(wid)
-        if w and getattr(harness.of(w), "NO_GUEST", False) and harness.of(w).name not in focus.Focus.allowed_agents(
-                rec):
+        if w and gate.hidden(harness.of(w).name, rec):
             return False
         if not rec.get("proj"):
             return wid == rec["w"] or wid in self.focus_spawned(rec)
@@ -320,10 +332,47 @@ class FocusPart:
                                                         [{"text": "Открыть в Telegram", "web_app": {"url": url}}]]})
         return {"ok": True}
 
+    @property
+    def lab(self) -> lab.Lab:
+        return lab.of(self.cfg)
+
+    def closed_for(self, rec: dict, path: str, b: dict) -> str:
+        """Почему запрос по ссылке не выполняем: агент или модель, которых он запустит, ей не открыты; пусто — можно.
+        Обычной ссылке — только новый чат и смена агента (тот же агент чата — не смена). Тестовому профилю — всё, что
+        тратит модель чата (``access.LAB_USES``): закрыли — действует сразу, остановить идущий ответ можно."""
+        w, mine = self.tmux.window(str(b.get("w") or "")) or {}, rec.get("only") is not None
+        if path in ("/api/project/session", "/api/project/resume", "/api/restart"):
+            to = str(b.get("profile") or "") or (gate.runs(w) if mine and w else "")
+            return gate.why(to, rec=rec) if mine or to != w.get("mark") else ""
+        stop = path == "/api/key" and b.get("key") in ("Escape", "C-c")
+        return gate.why(gate.runs(w), rec=rec) if mine and w and path in access.LAB_USES and not stop else ""
+
+    def lab_registry(self, rec: dict) -> dict:
+        """«Чем работать» для ссылки тестового профиля: открытое ему, с настоящим состоянием подписок владельца."""
+        st = {**self.setup_status(), "at": self._setup[0]}
+        reg = executors.registry(state=self.pult.state(), countries=self.countries(rec.get("by")), owner=True,
+                                 setup_st=st, data=self.cfg.data, names=list(self.cfg.models))
+        reg = executors.narrow(reg, lambda x: not gate.why(x, rec=rec), lab.SUBS)
+        return reg if "auto" in rec["only"] else {**reg, "auto": None}
+
+    def lab_pick(self, rec: dict) -> str:
+        """Новый чат профиля без выбора модели: доступная сейчас подписка из открытых ему. Платную модель за человека не
+        выбираем — только он сам."""
+        subs = sorted({*rec["only"]} & set(lab.SUBS))
+        if not subs:
+            raise ValueError("Выберите модель для нового чата." if "more" in rec["only"] else gate.NOTHING)
+        reg = self.lab_registry({**rec, "only": [*subs, "auto"]})
+        if not (reg["auto"] or {}).get("usable"):
+            why = {x["id"]: x["reason"] for x in (*reg["executors"], *reg["providers"]) if x["id"] in subs}
+            raise ValueError("Сейчас недоступно всё, что вам открыто. " + "; ".join(
+                f"{lab.WHAT[k]}: {v[:1].lower()}{v[1:]}" for k, v in why.items()))
+        return reg["auto"]["provider"]
+
     def focus_rec(self, cookie: str) -> dict:
         """Запрос из фокуса: действующая ссылка этого устройства и живое окно её сессии; иначе ``focus.Gone``.
-        Окна нет (сессию завершили из панели или бота) — ссылка гаснет сразу."""
-        rec = self.focus.by_cookie(cookie)
+        Окна нет (сессию завершили из панели или бота) — ссылка гаснет сразу. У ссылки тестового профиля — его права на
+        сейчас (``lab.rights``)."""
+        rec = self.lab.rights(self.focus.by_cookie(cookie))
         if focus.Focus.is_meeting(rec):                     # ссылка на протокол: окна нет, живёт до срока и отзыва
             return rec
         if rec.get("mode") == focus.SPACE:                   # ссылка на пространство — полная панель, не режим фокуса

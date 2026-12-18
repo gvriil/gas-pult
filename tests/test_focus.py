@@ -429,7 +429,8 @@ def proj_server(s, monkeypatch):
         return {"chats": [{"sid": x} for x in done if only is None or x in only], "more": False}
     monkeypatch.setattr(p, "project_chats", project_chats)
     monkeypatch.setattr(p, "project_history", lambda pid, sid, before=None: {"items": [], "sid": sid})
-    monkeypatch.setattr(p, "project_resume", lambda pid, sid, person=None, uid=None: {"id": "@9", "sid": sid})
+    monkeypatch.setattr(p, "project_resume", lambda pid, sid, person=None, uid=None, guest=False:
+                        {"id": "@9", "sid": sid, "guest": guest})
     return data, made
 
 
@@ -510,7 +511,7 @@ def test_project_link_finished_chats_only_its_own(server, monkeypatch):
     assert [c["sid"] for c in r["chats"]] == ["sid-3"]                               # свой — виден, чужой — нет
     assert call(s["base"], "/api/project/history?id=p-shop&sid=sid-3", None, cookie, FX)[0] == 200
     code, rr, _ = call(s["base"], "/api/project/resume", {"id": "p-shop", "sid": "sid-3"}, cookie, FX)
-    assert code == 200 and rr["sid"] == "sid-3"
+    assert code == 200 and rr["sid"] == "sid-3" and rr["guest"] is True              # окно — гостя, не владельца
     code, r, _ = call(s["base"], "/api/project/sessions?id=p-shop", None, owner(s))   # владелец видит всё
     assert [c["sid"] for c in r["chats"]] == ["owner-old", "sid-3"]
 

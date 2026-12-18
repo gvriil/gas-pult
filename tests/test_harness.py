@@ -18,7 +18,7 @@ def test_detect_claude_and_unknown():
 def test_of_defaults_to_claude():
     assert harness.of(None).name == "claude" and harness.of({}).name == "claude"
     assert harness.of({"harness": "claude"}) is harness.HARNESSES["claude"]
-    assert harness.of({"harness": "нет-такого"}).name == "claude"
+    assert harness.of({"harness": "нет-такого"}) is harness.UNKNOWN      # не Claude Code: чужой журнал не берём (17.12)
 
 
 def test_claude_adapter_same_as_transcripts(tmp_path):
@@ -203,7 +203,7 @@ def test_pi_country_rule_is_deepseek(monkeypatch):
     seen = []
     monkeypatch.setattr(webapp.models, "allowed", lambda prof, c: seen.append(prof) or True)
     p = webapp.Panel.__new__(webapp.Panel)
-    p.countries = lambda uid: ["NL"]
+    p.countries, p.cfg = lambda uid: ["NL"], type("C", (), {"owners": [1]})()
     webapp.Panel.check(p, "pi", 1)
     assert seen == ["deepseek"]
 
@@ -283,7 +283,7 @@ def test_bot_activity_uses_pi_journal(tmp_path, monkeypatch):
     sid = "11111111-1111-4111-8111-111111111111"
     _pi_journal(root, rows=_pi_rows({"role": "user", "content": "x"}), sid=sid)
     p = bot.Pult.__new__(bot.Pult)
-    p.screen_state = lambda wid: {}
+    p.screen_state = lambda wid, w=None: {}
     p.sends = type("S", (), {"get": lambda self, wid: None})()
     seen = {}
     monkeypatch.setattr(bot.activity, "combine", lambda j, rec, scr, **k: seen.setdefault("j", j))

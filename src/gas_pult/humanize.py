@@ -44,7 +44,7 @@ FOOT = re.compile(r"^\s*" + HINT + r"(Enter to (confirm|select)|Esc to (cancel|c
 # сама «esc to cancel» есть и у рабочего экрана — по ней не узнаём. Образцы: tests/fixtures/agy_screens.
 # Подсказка со строчной буквы («enter to confirm · esc to cancel») — меню Claude Code 2.1.349 (вопросы про аккаунт)
 DIALOG = re.compile(r"^\s*(Do you (want|trust)|Select model|Review your answers\s*$|↑/↓ Navigate\b|"
-                    r"This session belongs to another account\s*$)|^\s*" + HINT +
+                    r"⚠ Approval Required\s*$|This session belongs to another account\s*$)|^\s*" + HINT +
                     r"(Enter to (confirm|select)|Esc to (cancel|close|go back)|"
                     r"(?:enter to confirm|↑/↓ to choose) · esc to \w+\s*$)", re.M)
 # Claude работает (из bot.py, 22.11: нужен panel/*); Antigravity — спиннер из точек Брайля («⣽  Generating...»)
@@ -91,6 +91,52 @@ def account_ask(tail: list[str]) -> dict | None:
     return None
 
 
+# ---------- субагент Antigravity просит разрешения ----------
+# Блок над полем ввода (agy 1.5.32, образцы tests/fixtures/agy_screens/sub_*.txt): «self needs approval for Bash», сама
+# команда, внизу «ctrl+k approve · alt+j manage». Это не меню: поле ввода свободно, главному агенту можно писать —
+# ``DIALOG`` здесь молчит, а субагент стоит, пока не ответят (17.12 два субагента простояли 37 минут: пульт показывал
+# «работает»). Ответ — клавишами самой программы, ``Pult.agy_answer``.
+SUB_FOOT = re.compile(r"^[\s┃│]*ctrl\+k approve\b.*\balt\+j manage\s*$", re.I)
+SUB_HEAD = re.compile(r"^\s*[┃│]\s*(\S.*?) needs approval for (\S.*?)\s*$")
+SUB_KIND = {"bash": "bash", "edit": "edit", "write": "create", "create": "create", "read": "read", "fetch": "fetch",
+            "webfetch": "fetch", "websearch": "search"}
+
+
+def subagent(screen: list[str] | str) -> dict | None:
+    """Запрос субагента на экране: {who, tool, kind, target, sig} или None. ``sig`` — отпечаток самого запроса: перед
+    нажатием сверяем, что на экране всё ещё он."""
+    lines = screen.splitlines() if isinstance(screen, str) else list(screen)
+    foot = next((i for i in range(len(lines) - 1, -1, -1) if SUB_FOOT.match(lines[i])), -1)
+    head = next((i for i in range(foot - 1, max(-1, foot - 40), -1) if SUB_HEAD.match(lines[i])), -1)
+    if foot < 0 or head < 0:
+        return None
+    m = SUB_HEAD.match(lines[head])
+    body = [re.sub(r"^\s*[┃│]\s?", "", x).rstrip() for x in lines[head + 1:foot]]
+    body = [x for x in body if x.strip() and not re.match(r"^\s*─{5,}\s*$", x)]
+    said = " ".join(x.strip() for x in body)
+    if call := re.match(r"^●\s*[\w ]+\((.*)\)$", said, re.S):     # «● Bash(команда)» → команда
+        said = call[1]
+    tool = m[2].strip()
+    return {"who": m[1], "tool": tool, "kind": SUB_KIND.get(tool.lower().replace(" ", ""), "mcp"), "target": said[:500],
+            "sig": hashlib.sha256("\n".join([m[1], tool, said]).encode()).hexdigest()[:12]}
+
+
+def sub_ask(screen: list[str] | str, target: bool = False) -> dict | None:
+    """Запрос субагента — таким же вопросом, как остальные: «Да», «Нет», подробности."""
+    s = subagent(screen)
+    if not s:
+        return None
+    chips = []
+    for key, n in (("yes", "1"), ("no", "2")):
+        lab, note = text(f"opt.{key}.label"), text(f"opt.{key}.note")
+        chips.append({"key": key, "label_ru": lab["ru"], "label_en": lab["en"], "send": {"n": n}, "level": 1,
+                      "note_ru": note["ru"], "note_en": note["en"]})
+    out = {**_result(s["kind"], chips), "sub": True, "sig": s["sig"]}
+    if target:
+        out["target"] = s["target"]
+    return out
+
+
 # ---------- словарь шаблонов ----------
 # Вопрос диалога: (kind, где искать: "q" — строка-вопрос, "ctx" — блок над пунктами, регулярка). Порядок важен.
 DIALOGS: list[tuple[str, str, re.Pattern]] = [
@@ -112,8 +158,9 @@ DIALOGS: list[tuple[str, str, re.Pattern]] = [
                                 r"Claude wants to fetch content", re.I | re.M)),
     ("search", "ctx", re.compile(r"^Web ?Search$", re.I | re.M)),
     ("bash", "q", re.compile(r"^Run this command\?$", re.I)),
-    ("bash", "ctx", re.compile(r"^(Bash|Shell|PowerShell) command$", re.I | re.M)),
-    ("mcp", "ctx", re.compile(r"\(MCP\)|^Tool use$|mcp__|^Requesting permission for:$", re.I | re.M)),
+    ("bash", "ctx", re.compile(r"^(Bash|Shell|PowerShell) command$|^⚠ Approval Required\n> Bash$", re.I | re.M)),
+    ("mcp", "ctx", re.compile(r"\(MCP\)|^Tool use$|mcp__|^Requesting permission for:$|^⚠ Approval Required$",
+                              re.I | re.M)),
     ("read", "ctx", re.compile(r"^Read (file|files)$|allow reading from", re.I | re.M)),
     ("notebook", "ctx", re.compile(r"^Edit notebook$|Do you want to make this edit to .+\.ipynb", re.I | re.M)),
     ("proceed", "q", re.compile(r"^Do you want to proceed\?$", re.I)),
@@ -123,8 +170,8 @@ DIALOGS: list[tuple[str, str, re.Pattern]] = [
 OPTIONS: list[tuple[str, re.Pattern, int]] = [
     ("automode-yes", re.compile(r"^Yes, set auto mode", re.I), 2),
     ("automode-no", re.compile(r"^No, keep manual mode", re.I), 1),
-    ("yes", re.compile(r"^Yes(?:\.?|, (?:run command|accept this change|allow creation|allow(?: once| this)?))$",
-                       re.I), 1),
+    ("yes", re.compile(r"^Yes(?:\.?|, (?:run command|accept this change|allow creation|allow(?: once| this)?|"
+                       r"approve))$", re.I), 1),
     ("yes-proceed", re.compile(r"^Yes, (proceed|continue)\.?$", re.I), 1),
     ("trust-yes", re.compile(r"^Yes, I trust (this|the) folder", re.I), 1),
     ("adddir-yes", re.compile(r"^Yes, add it$", re.I), 1),
@@ -389,6 +436,8 @@ def parse(lines: list[str] | str, target: bool = False) -> dict | None:
         return None
     if ask := account_ask(tail[-14:]):               # вопрос внизу экрана, не цитата из переписки выше
         return ask
+    if ask := sub_ask(raw[-45:], target):            # субагент Antigravity ждёт разрешения (поле ввода свободно)
+        return ask
     if any(CONTINUE.search(x) for x in tail[-4:]):
         lab = text("opt.continue.label")
         return _result("continue", [{"key": "continue", "label_ru": lab["ru"], "label_en": lab["en"],
@@ -469,6 +518,31 @@ def mark_errors(items: list[dict], raw: bool = True) -> list[dict]:
         else:
             went_on = True                              # настоящий ответ модели после ошибки — чат продолжился
     return items
+
+
+# Что человеку по ссылке не говорит ничего: команды сервера, пути, имена программ и файлов, строки чужих программ
+TECH = re.compile(r"gas-pult |\btmux\b|\bsudo\b|systemctl|npm |codex login|\bagy |\bstderr\b|Traceback|Exception|Errno|"
+                  r"\bexit (?:code|status)\b|config\.toml|\.(?:py|jsonl|sock)\b|терминал|\b[0-9a-f]{8}-[0-9a-f]{4}-|"
+                  r"\bHTTP \d{3}\b|\bE(?:CONN\w+|NOTFOUND|TIMEDOUT|AI_AGAIN|PIPE|ACCES|NOENT|PERM)\b|"
+                  r"(?:^|[\s«(\"'])/(?:home|srv|tmp|usr|etc|proc|run|var|opt)/", re.I)
+CYRILLIC = re.compile(r"[а-яё]", re.I)
+
+
+def public(message: str) -> str:
+    """Текст отказа для человека по ссылке: понятный — как есть; с командой, путём или строкой чужой программы — общими
+    словами и с тем, что делать. Подробности остаются владельцу (``webapp.H.dispatch`` — в журнал)."""
+    s = str(message or "")
+    return s if s and CYRILLIC.search(s) and not TECH.search(s) else text("err.plain")["ru"]
+
+
+# Сторож агентов (``agent_watch``) говорит владельцу причину и команду; в чате по ссылке — то же простыми словами.
+AGENT_SAYS = {"📡 связь": "back", "📡": "net", "🔑": "off", "⏳": "limit", "⛔": "off", "⚠️": "late"}
+
+
+def agent_says(line: str) -> str:
+    """Сообщение сторожа → строка для чата по ссылке; неизвестное (например «снова работает») — пусто: промолчать."""
+    key = next((k for head, k in AGENT_SAYS.items() if line.startswith(head)), "")
+    return text(f"err.agent.{key}")["ru"] if key else ""
 
 
 def error_key(message: str, code: str = "") -> str:

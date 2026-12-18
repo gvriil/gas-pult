@@ -57,7 +57,47 @@ def test_someone_elses_draft_untouched():
     assert enters(t) == 1
 
 
+@pytest.mark.parametrize(("boxes", "ok", "presses"), [
+    ([""], True, 1), ([TEXT, TEXT, TEXT, TEXT, ""], True, 5), ([TEXT] * 9, False, 6),
+    (["человек печатает своё"], True, 1), ([None] * 3, True, 1), ([None, TEXT, ""], True, 2)])   # None — поля не видно
+def test_other_agents_are_checked_too(boxes, ok, presses):
+    """Codex на холодном старте теряет Enter до 10 секунд (стенд 17.12): жмём, пока наш текст в поле, но не дольше."""
+    t = FakeTmux([TEXT] * 9)                      # поле Claude здесь ни при чём
+    assert t.paste("@1", TEXT, sleep=lambda s: None, box=lambda: boxes.pop(0)) is ok
+    assert enters(t) == presses
+
+
+def test_agent_box_is_read_from_the_screen(monkeypatch, tmp_path):
+    """Сообщение в окно Codex: поле читаем с экрана целиком (снимок стенда 17.12 — текст ждёт Enter)."""
+    from pathlib import Path
+
+    from gas_pult import harness
+    scr = (Path(__file__).parent / "fixtures/codex_screens/lost_enter.txt").read_text(encoding="utf-8")
+    p, seen = bot.Pult.__new__(bot.Pult), []
+    p.locks, p.actor = tmp_path / "locks", None
+
+    class T:
+        def paste(self, wid, text, box=None):
+            seen.append(box())
+            return True
+
+        def screen(self, wid, n):
+            return [x.rstrip() for x in scr.splitlines() if x.strip()][-n:]
+    p.tmux = T()
+    monkeypatch.setattr(p, "cost_paused", lambda wid: False, raising=False)
+    monkeypatch.setattr(p, "ready_for_text", lambda wid: None, raising=False)
+    p.to_claude({"id": "@1", "profile": "codex", "harness": "codex"}, TEXT)
+    assert seen[0].startswith("[Пульт: пишет") and seen[0].endswith("Сколько паллет в зале? Ответь одной строкой.")
+    assert [x.name for x in harness.HARNESSES.values() if x.BOX_SURE] == ["codex", "antigravity"]
+
+
 def test_is_ours():
+    assert tmux.is_ours("[Pasted Content 2400 chars]", "x" * 2400)                        # Codex сворачивает иначе
+    assert not tmux.is_ours("[Pasted Content 900 chars]", "x" * 2400)                     # это вставил человек
+    long = "Это учебный список слов. Ответь одним словом — последним словом списка. " + "слово " * 600
+    assert tmux.is_ours("Это учебный список слов. Ответь одним словом — последн[Pasted Content 2520 chars]", long)
+    assert tmux.is_ours("в. Ответь одним словом — последним словом списка.\n  слово слово", long)     # Antigravity
+    assert not tmux.is_ours("слово", long) and not tmux.is_ours("Ответь", long)        # короткое — мог набрать человек
     assert tmux.is_ours("NORVEX скрыть,\nfocus-projects", TEXT)
     assert tmux.is_ours("[Pasted text #2 +40 lines]", "x")
     assert not tmux.is_ours("другое", TEXT) and not tmux.is_ours("", TEXT)

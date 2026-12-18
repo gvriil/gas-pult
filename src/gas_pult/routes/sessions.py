@@ -206,8 +206,8 @@ def starter(self, b: dict):
         win = next((x for x in panel.tmux.windows() if x["id"] == wid), None) if wid else None
     except OSError:
         win = None
-    return {"prompt": starters.prompt(sid, tasks=self.who()[1] == "owner" and not (win and in_space(win)),
-                                      **starter_lang(b.get("lang")))}
+    mine = self.who()[1] == "owner" and self.focused is None             # задачи — владельца, а не гостя по ссылке
+    return {"prompt": starters.prompt(sid, tasks=mine and not (win and in_space(win)), **starter_lang(b.get("lang")))}
 
 
 def new(self, b: dict):
@@ -429,7 +429,8 @@ def select(self, b: dict, w: dict):
     owner_decides(self, w, n=str(b.get("n", "")), text=str(b.get("text", "")))
     go = b.get("go", True) is not False            # go: false — только выделить пункт
     done = self.product_pick(w, n=str(b.get("n", "")), text=str(b.get("text", ""))) if go else None
-    lines = panel.select(w, str(b.get("text", "")), str(b.get("n", "")), go)
+    sig = {"sig": str(b["sig"])[:40]} if b.get("sig") else {}
+    lines = panel.select(w, str(b.get("text", "")), str(b.get("n", "")), go, **sig)
     if done:
         done()                                      # ответ — в журнал, только если выбор прошёл (Н9)
     return {"lines": lines}

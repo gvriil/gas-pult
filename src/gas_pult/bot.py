@@ -52,6 +52,7 @@ from gas_pult import (
     digest,
     drive_inbox,  # noqa: F401 — bot.drive_inbox: файлы — botparts/windows.py (settle_file), имя живо
     emailcode,
+    executors,
     fallback,
     features,  # noqa: F401 — bot.features: монитор в botparts/monitor.py, имя живо
     focus,
@@ -61,6 +62,7 @@ from gas_pult import (
     humanize,  # noqa: F401 — bot.humanize: в botparts/windows.py, имя живо
     injection_guard,  # noqa: F401 — bot.injection_guard: Telegram в botparts/telegram.py, имя живо
     invites,  # noqa: F401 — bot.invites: в botparts/screens.py, имя живо
+    lab,
     limitretry,
     meetings,
     models,
@@ -179,7 +181,40 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         """Одно решение «та же сессия поставщика или новая с контекстом чата» — как в панели."""
         return continuation.Continuation(self.cfg.data)
 
+    @property
+    def lab(self) -> lab.Lab:
+        return lab.of(self.cfg)
+
+    def may_move(self, w: dict, to: str) -> bool:
+        """Пускает ли чат тестового профиля на запасную модель (``lab.may_move``); обычный чат — всегда."""
+        own = projects.lead_of(projects.Store(self.cfg.data / projects.FILE, self.home).read(), w.get("sid") or "")
+        return self.lab.may_move(self.focus, w, to, bool(own.get("own")))
+
+    def lab_next(self, w: dict, failed: str, tried=()) -> str:
+        """``failed`` не отвечает (лимит, вход) — чат продолжает другая подписка: у тестового профиля с «Авто» — из
+        открытых ему; у самого владельца — та, что не учится на запросах (режим включён, список запасных не пуст).
+        Ответ — её имя; пусто — некому, модель профиля выбрал человек или чат чужой. Замок чата — у вызывающего."""
+        own = self.lab.of_window(self.focus, w) is None
+        if own and not (self.lab.on() and self.state().get("fallback_chain") != []
+                        and self.lab.own(w, self.cfg.owners, self.focus)):
+            return ""
+        reg = session_ops.registry_for_bot(self)
+        ready = {x["id"]: x for x in (*reg["executors"], *reg["providers"])
+                 if x["status"] == "available" and not (own and executors.learns(x))}
+        ready["claude"] = next((p for p in reg["providers"] if p["id"] == "claude"
+                                and p["status"] == "available"), None)
+        for to in executors.SUBSCRIPTIONS:
+            if to != failed and to not in tried and ready.get(to) and self.may_move(w, to):
+                try:
+                    session_ops.take_over(self, w, to)
+                    return harness.HARNESSES[to].title
+                except (ValueError, RuntimeError, OSError) as e:
+                    print(f"авто {w['id']} → {to}: {e}", flush=True)
+        return ""
+
     def go_on(self, w: dict, home, profile: str, model: str = "", fresh: bool = False) -> continuation.GoOn:
+        self.lab.seal(self.lab.of_window(self.focus, w), str(w.get("sid") or ""))
+
         def gateway(path, sid, home, profile, rids):
             new = transcripts.gateway_copy(path, sid, home) if profile not in ("", "claude") else ""
             if new and new != sid:
@@ -225,7 +260,7 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
                                           say=lambda line: self.broadcast("🔁 " + line), log=self.fallback_logged,
                                           countries=self.window_countries, on_rate=self.limit_wait,
                                           on_sid_change=self._on_sid_change, go_on=self.go_on,
-                                          switching=self.switching)
+                                          switching=self.switching, may=self.may_move, cross=self.lab_next)
         # вход в Claude Code из пульта (setup.py); config_dir/env — когда у каждого человека будет своя папка Claude
         self.login = setup.Login(cfg.session, cfg.claude, home=self.home)
         self.meter = usage.Meter()                         # расход сессий по журналам (usage.py)
@@ -441,6 +476,12 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
                 return
             if not (w := self.tmux.window(wid)):
                 return send("Этого окна уже нет.")
+            if signature and harness.of(w).name == "antigravity":   # карточка просьбы: нажать, пока на экране она же
+                self.product_pick(q["from"]["id"], wid, n=key)
+                try:
+                    return self.agy_answer(wid, key, signature)
+                except ValueError as e:
+                    return send(str(e))
             if signature or key in ("y", "p"):
                 with self.hold(wid):
                     scr = "\n".join(self.tmux.screen(wid)) if harness.of(w).name == "codex" else ""
@@ -570,6 +611,8 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
             return self.send_invite(chat, t.removeprefix("/invite").strip())
         if t == "/modules":
             return self.show_modules(chat)
+        if t == "/group":                                  # бот в группах: на какой подписке отвечать владельцу
+            return self.show_groups(chat)
         if t == "/tasks":
             return self.show_tasks(chat)
         if t in ("/start", "/menu", "/help"):

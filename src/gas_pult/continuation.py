@@ -31,6 +31,7 @@ from pathlib import Path
 
 from gas_pult import (
     chatmcp,
+    config,
     context,
     conversation,
     doctext,
@@ -38,6 +39,7 @@ from gas_pult import (
     focus,
     google_guard,
     harness,
+    lab,
     models,
     people,
     projects,
@@ -130,11 +132,12 @@ class Continuation:
         off = chatmcp.get(f, sid)
         if new and off:
             chatmcp.put(f, new, off)
+        off = chatmcp.get(f, new) or off                # у нового своя пометка профиля (``lab.seal``) важнее прежней
         return doctext.open_flag(self.data, chat or new) + chatmcp.flags(off)
 
     def off_warning(self, sid: str, agent: str) -> str:
         """Другой агент (Codex, Pi…) о выключенном в чате не знает: у него свои подключения. Говорим человеку сразу."""
-        off = chatmcp.get(self.data / "chat-mcp.json", sid)
+        off = chatmcp.shown(chatmcp.get(self.data / "chat-mcp.json", sid))
         return f"В чате выключено: {', '.join(off)}. У {agent} свои подключения — проверьте их." if off else ""
 
     def lead(self, sid: str, profile: str, model: str = "", effort: str | None = None, own: bool | None = None):
@@ -377,6 +380,13 @@ def script_command(data: Path, claude: str, w: dict, text: str = "") -> tuple[st
     data, sid, path = Path(data), transcripts.valid_sid(w.get("sid")), w["path"]
     st, lst = store.load(data / "state.json"), projects.Store(data / projects.FILE, str(Path.home()))
     d, home = lst.read(), people.home_of(w, data)
+    try:
+        cfg = config.load()
+        rules, owners = lab.Lab(data, cfg.owner_lab_mode), cfg.owners
+    except config.ConfigError:
+        rules, owners = lab.Lab(data), ()
+    links = focus.Focus(data / "focus.json")
+    st = rules.mine(st, not home and rules.own(w, owners, links))                  # чат владельца: сначала подписки
     own = str((d["projects"].get(lst.of_path(d, path) or "") or {}).get("profile") or "")
     profile, model, effort = Continuation(data).leader(d, sid, st, mark=str(w.get("profile") or ""), project=own,
                                                        last=transcripts.last_model(path, home=home, sid=sid))

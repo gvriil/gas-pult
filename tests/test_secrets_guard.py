@@ -300,3 +300,71 @@ def test_panel_js_matches_python():
                        text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     assert json.loads(r.stdout) == [list(g.redact(t)) for t in texts]
+
+
+# ---------- чат тестового профиля владельца: читать — только свою папку (lab.py, 17.12) ----------
+@pytest.fixture
+def profile(tmp_path, monkeypatch):
+    """Домашняя папка владельца, в ней проект профиля и соседний проект; у сессии ``s1`` — пометка профиля."""
+    home, data = tmp_path / "home", tmp_path / "home/.local/share/gas-pult"
+    mine, files = home / "projects/mariya", data / "files"
+    for d in (mine / "docs", home / "projects/other", files / "s1", home / ".claude/projects/-p/memory"):
+        d.mkdir(parents=True)
+    (home / "projects/link").symlink_to(home / "projects/other")
+    (mine / "link").symlink_to(home / "projects/other")
+    (data / "chat-mcp.json").write_text(json.dumps({"s1": ["@guest"], "s2": ["Gmail"]}))
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    monkeypatch.setenv("CLAUDE_PROJECT_DIR", str(mine))
+
+    def ask(tool, sid="s1", cwd=mine, **inp):
+        out = g.handle({"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": inp, "session_id": sid,
+                        "cwd": str(cwd), "transcript_path": str(home / ".claude/projects/-p/s1.jsonl")}, str(files))
+        return (out or {}).get("hookSpecificOutput", {}).get("permissionDecision", "")
+    return ask, home, mine, files
+
+
+def test_profile_chat_reads_only_its_folder(profile):
+    ask, home, mine, _ = profile
+    other = home / "projects/other"
+    for tool, inp in (("Read", {"file_path": f"{other}/a.txt"}), ("Read", {"file_path": "../other/a.txt"}),
+                      ("Read", {"file_path": f"{mine}/link/a.txt"}), ("Grep", {"pattern": "x", "path": str(other)}),
+                      ("Bash", {"command": f"cat {other}/a.txt"}), ("Bash", {"command": "cat ~/projects/other/a.txt"}),
+                      ("Bash", {"command": "cat $HOME/projects/other/a.txt"}), ("Bash", {"command": "ls -la ~"}),
+                      ("Bash", {"command": "cd .. && ls"}), ("Bash", {"command": "grep -r x /"}),
+                      ("Bash", {"command": f"python3 -c \"print(open('{other}/a.txt').read())\""}),
+                      ("Read", {"file_path": "/srv/projects/other/a.txt"}), ("Read", {"file_path": f"/{other}/a.txt"}),
+                      ("Bash", {"command": f"cat /{other}/a.txt"}), ("Bash", {"command": "ls /mnt/disk"}),
+                      ("Read", {"file_path": str(home / ".claude/projects/-p/s2.jsonl")})):          # чужой чат
+        assert ask(tool, **inp) == "deny", (tool, inp)
+    assert ask("Bash", cwd=other, command="cat a.txt") == "deny"                # команда уже стоит в чужой папке
+
+
+def test_profile_chat_works_in_its_folder(profile):
+    ask, home, mine, files = profile
+    for tool, inp in (("Read", {"file_path": f"{mine}/docs/a.txt"}), ("Read", {"file_path": f"{files}/s1/a.txt"}),
+                      ("Read", {"file_path": str(home / ".claude/projects/-p/memory/MEMORY.md")}),
+                      ("Read", {"file_path": str(home / ".claude/projects/-p/s1/tool-results/1.txt")}),
+                      ("Read", {"file_path": str(home / ".claude/skills/pdf/SKILL.md")}),
+                      ("Bash", {"command": "ls -la && git status --short"}), ("Bash", {"command": "cat docs/a.txt"}),
+                      ("Bash", {"command": "curl -s https://example.com/a | head -1"}),
+                      ("Bash", {"command": "curl -o docs/a.txt --url=https://example.com/a && python3 /tmp/x.py"}),
+                      ("Bash", {"command": "cat /etc/os-release > docs/os.txt"}), ("Grep", {"pattern": "паллет"})):
+        assert ask(tool, **inp) == "", (tool, inp)
+
+
+def test_other_chats_are_not_limited(profile):
+    ask, home, *_ = profile
+    for sid in ("s2", "s3", ""):
+        assert ask("Read", sid=sid, file_path=str(home / "projects/other/a.txt")) == ""
+
+
+def test_copy_of_the_hook_follows_the_version(tmp_path):
+    """Копия скрипта в папке Claude обновляется при запуске панели; хуков нет — не ставим, настройки не трогаем."""
+    assert g.refresh(tmp_path) is False and not (tmp_path / "hooks").exists()
+    g.install(tmp_path, python="/usr/bin/python3", out=None)
+    settings, script = (tmp_path / "settings.json").read_bytes(), tmp_path / "hooks" / g.SCRIPT
+    assert g.refresh(tmp_path) is False
+    script.write_text("# прежняя версия")
+    assert g.refresh(tmp_path) is True and script.read_text(encoding="utf-8") == SRC.read_text(encoding="utf-8")
+    assert (tmp_path / "settings.json").read_bytes() == settings

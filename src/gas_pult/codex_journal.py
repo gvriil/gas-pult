@@ -15,6 +15,8 @@ import re
 import threading
 from pathlib import Path
 
+from gas_pult.transcripts import is_note, shown
+
 _lock = threading.Lock()
 _cache: dict[str, tuple] = {}
 _meta: dict[str, tuple] = {}
@@ -357,7 +359,7 @@ def exit_kind(text: str) -> str:
 def last_user(f: Path | None) -> str:
     """Последнее сообщение человека в разговоре — кратко, для уведомления «какая задача прервалась»."""
     items = parse(f)[0] if f else []
-    return next((x["text"] for x in reversed(items) if x["role"] == "user"), "")
+    return shown(next((x["text"] for x in reversed(items) if x["role"] == "user" and not is_note(x["text"])), ""))
 
 
 def models(base: Path | None = None) -> list[str]:

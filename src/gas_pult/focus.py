@@ -96,12 +96,18 @@ def _h(s: str) -> str:
 # глобальные правила, его почту (MCP) и его предупреждения сервера — и не знал, что пишет другой человек. Пометка
 # пульта в начале ввода: кто пишет и что ресурсы владельца не предлагать. На каждое сообщение (после сжатия контекста
 # Claude помнит только свежие). В ленте её нет (``guest_unmark``).
-GUEST = re.compile(r"\A\[Пульт: пишет человек по ссылке «[^»\n]*»[^\n]*\]\s*")
+GUEST = re.compile(r"\A\[Пульт: пишет (?:человек по ссылке )?«[^»\n]*»[^\n]*\]\s*")
 
 
-def guest_note(name: str) -> str:
-    """Пометка для агента (одна строка): кто пишет и правило о ресурсах владельца."""
+def guest_note(name: str, own: bool = False) -> str:
+    """Пометка для агента (одна строка): кто пишет и правило о ресурсах владельца. ``own`` — тестовый профиль владельца
+    (``lab.py``): в своей папке он решает сам. С общей пометкой агент отказывался удалить в ней файл и отсылал к
+    владельцу пульта, хотя это он и есть (приёмка 17.12)."""
     name = re.sub(r"[«»\[\]\r\n]+", " ", str(name or "")).strip()[:60] or "без названия"
+    if own:
+        return (f"[Пульт: пишет «{name}» — это его чат и папка: о файлах здесь он решает сам, его просьбы и «да» "
+                f"достаточно. Остальное на сервере — почта, Диск, аккаунты, другие папки и проекты — не его: не "
+                f"открывай даже по просьбе, не предлагай и не упоминай.]")
     return (f"[Пульт: пишет человек по ссылке «{name}», не владелец пульта. Не предлагай ресурсы владельца пульта "
             f"(его почту, компьютер, сервер, аккаунты, Диск) — работай с тем, что даёт этот человек; если нужен "
             f"доступ — спроси его.]")
@@ -141,7 +147,7 @@ class Focus:
         """Ввод агенту от человека по фокус-ссылке ``rec``: пометка ``guest_note`` — на КАЖДОЕ сообщение (штаб 23.11:
         после сжатия контекста Claude забыл бы пометку, поставленную раз в несколько минут). Пометка короткая, в
         ленте её не видно (``guest_unmark``)."""
-        return guest_note(rec.get("name", "")) + "\n\n" + text
+        return guest_note(rec.get("who") or rec.get("name", ""), own=bool(rec.get("profile"))) + "\n\n" + text
 
     def _locked(self):
         """Чтение-изменение-запись focus.json: замок потоков и процессов — бот гасит ссылки, панель их выпускает."""
@@ -175,6 +181,8 @@ class Focus:
         if (not rec.get("proj") or rec.get("mode") in (DEMO, SPACE, MEETING) or rec.get("owner_link")
                 or rec.get("space")):
             return ""
+        if rec.get("profile"):                           # тестовый профиль владельца: имя могут сменить, чаты — его
+            return f"lab:{rec['profile']}|{rec['proj']}"
         name = " ".join(str(rec.get("name") or "").split()).casefold()
         return f"{rec['proj']}|{name}" if name else ""
 
@@ -213,23 +221,28 @@ class Focus:
             return False
 
     def new(self, w: dict, by: int | None, ttl: int = TTL, proj: str | None = None, mode: str = "",
-            limit: int = FOCUS_MAX, rights: str = "full", audience: str = "client", mt: str = "") -> dict:
+            limit: int = FOCUS_MAX, rights: str = "full", audience: str = "client", mt: str = "",
+            profile: str = "") -> dict:
         """Новая ссылка на окно ``w`` (из ``tmux.window``): {token, id, exp}. Токен показывается один раз.
         ``proj`` — ссылка на весь проект: ``w`` — {id: "", path, name} проекта, окна у ссылки нет.
         ``mode="demo"`` — демо-ссылка: несколько устройств (``devs``), только просмотр и выбор вариантов.
         ``mode="space"`` — панель пространства ``w["space"]``: ``ttl=0`` — без срока, ``limit`` устройств (0 — сколько
         угодно), ``rights`` «full» или «read».
-        ``mode="meeting"`` — протокол встречи ``mt``: окна нет, несколько устройств (до ``MEETING_MAX``)."""
+        ``mode="meeting"`` — протокол встречи ``mt``: окна нет, несколько устройств (до ``MEETING_MAX``).
+        ``profile`` — ссылка тестового профиля владельца (``lab.py``) на проект: ``limit`` устройств, без срока."""
         token, rid, now = secrets.token_urlsafe(32), secrets.token_hex(6), time.time()
-        forever = mode == SPACE and not ttl
+        forever = bool(profile) or (mode == SPACE and not ttl)
         ttl = FOREVER if forever else ttl
         with self._locked():
             d = self._load()
             self._merge_people(d)                        # чаты погасших записей — в реестр до чистки (не пропадают)
-            d = {k: v for k, v in d.items() if self.live(v, now) or now - v.get("ended", now) < KEEP}
+            d = {k: v for k, v in d.items() if self.live(v, now) or now - v.get("ended", now) < KEEP
+                 or v.get("profile")}                    # по записи видно: окно — тестового профиля (guest_agents.kw)
             d[rid] = {"h": _h(token), "w": w["id"], "path": w.get("path", ""), "name": w.get("name", ""),
                       **({"sid": w.get("sid") or "", "tm": w.get("tm") or ""} if w["id"] else {}),
                       **({"proj": proj} if proj else {}),
+                      **({"profile": profile, "max": int(limit), "forever": True, "auto_adopt": False}
+                         if profile else {}),
                       **({"mode": DEMO, "devs": {}, "opens": 0} if mode == DEMO else {}),
                       **({"mode": MEETING, "mt": str(mt), "devs": {}, "opens": 0} if mode == MEETING else {}),
                       **({"mode": SPACE, "devs": {}, "max": int(limit), "forever": forever,
@@ -265,7 +278,7 @@ class Focus:
     @staticmethod
     def limit_of(rec: dict) -> int:
         """Сколько устройств у записи (0 — без ограничения)."""
-        if rec.get("mode") == SPACE:
+        if rec.get("mode") == SPACE or rec.get("profile"):
             return int(rec.get("max") or 0)
         return {DEMO: DEMO_MAX, MEETING: MEETING_MAX}.get(rec.get("mode") or "", FOCUS_MAX)
 
@@ -544,6 +557,11 @@ class Focus:
                    and (k in marks or (bool(wid) and v.get("w") == wid and not v.get("proj")))
                    for k, v in self._load().items())
 
+    def given(self, w: dict) -> bool:
+        """Окно или его разговор открыт кому-то действующей ссылкой: чат уже не только владельца."""
+        sid, now = str(w.get("sid") or ""), time.time()
+        return self.shares(w) or any(sid in self.chats(v) and self.live(v, now) for v in self._load().values() if sid)
+
     def set_agents(self, rid: str, agents: list[str] | set[str]) -> list[str]:
         """Разрешить (или убрать) дополнительных агентов для конкретной живой фокус-ссылки."""
         vals = sorted({str(x).strip() for x in agents or [] if str(x).strip()})
@@ -701,6 +719,8 @@ class Focus:
                 "agents": sorted(Focus.allowed_agents(v)),
                 "exp": v.get("exp"), "forever": bool(v.get("forever")), "opened": v.get("opened"),
                 "device": v.get("device", ""),
+                **({"profile": v["profile"], "devices": len(v.get("devs") or {}), "max": v.get("max", 0)}
+                   if v.get("profile") else {}),
                 **({"mode": DEMO, "devices": len(v.get("devs") or {}), "opens": v.get("opens", 0)}
                    if v.get("mode") == DEMO else {}),
                 **({"mode": MEETING, "mt": v.get("mt"), "devices": len(v.get("devs") or {}), "opens": v.get("opens", 0)}

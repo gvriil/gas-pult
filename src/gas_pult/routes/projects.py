@@ -89,10 +89,15 @@ def project_session(self, b: dict):
     panel = self.panel
     if (sp := self.sp(b.get("id", "")))[0]:
         return panel.space_project_session(str(b.get("id", "")), sp[1], str(b.get("effort") or ""))
-    allow = focus.Focus.allowed_agents(self.focused) if self.focused is not None else set()
-    return panel.project_session(str(b.get("id", "")), str(b.get("profile", "")), self.person(),
+    rec, profile = self.focused, str(b.get("profile", ""))
+    allow = focus.Focus.allowed_agents(rec) if rec is not None else set()
+    guest: bool | dict = rec is not None                           # по ссылке
+    if guest and rec.get("only") is not None:                      # тестовый профиль: модель не выбрана — что доступно
+        guest = {**rec, "picked": not profile and "auto" in rec["only"]}
+        profile = profile or panel.lab_pick(rec)
+    return panel.project_session(str(b.get("id", "")), profile, self.person(),
                                  self.terms_uid(), model=str(b.get("model") or ""),
-                                 **({"guest": True} if self.focused is not None else {}),   # по ссылке
+                                 **({"guest": guest} if guest else {}),
                                  **({"allowed_agents": allow} if allow else {}),
                                  mcp_off=b.get("mcp_off") if isinstance(b.get("mcp_off"), list) else None,
                                  effort=str(b.get("effort") or ""))
@@ -104,8 +109,9 @@ def project_resume(self, b: dict):
     panel = self.panel
     if (sp := self.sp(b.get("id", "")))[0]:         # проект пространства (GAS-38): окно — в его tmux
         return panel.space_project_resume(str(b.get("id", "")), sp[1], str(b.get("sid", "")))
-    return panel.project_resume(str(b.get("id", "")), str(b.get("sid", "")), self.person(),
-                                self.terms_uid())
+    rec = self.focused                              # по ссылке: запись — только у тестового профиля владельца
+    guest = {} if rec is None else {"guest": rec if rec.get("only") is not None else True}
+    return panel.project_resume(str(b.get("id", "")), str(b.get("sid", "")), self.person(), self.terms_uid(), **guest)
 
 
 def project_update(self, b: dict):

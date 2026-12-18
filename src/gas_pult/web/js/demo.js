@@ -593,6 +593,23 @@ function demoApi(path, body) {
   // «Открыть на другом устройстве» и «Просят доступ» (22.11): ?demo&focusask=a1 — владелец открыл кнопку из сообщения
   R["/api/focus/device"] = { url: location.origin + "/#focus=demo-extra-demo-extra-demo-extra", exp: Math.floor(Date.now() / 1000) + 900, used: 1, max: 3, qr: demoQr() };
   R["/api/focus/ask"] = { ok: true };
+  // «Тестовые профили» (lab.py, 17.12): пример — два профиля, у второго открыт только Claude
+  const labKey = path.split("?")[0];
+  if (labKey.startsWith("/api/lab")) {
+    const L = demoApi.lab ||= { allowed: true, on: true, projects: [{ id: "p-shop", name: "Магазин" }], people: [{ id: 101, name: "Мой второй аккаунт" }],
+      what: [["claude", "Claude", "Claude Code на вашей подписке"], ["codex", "Codex", "Codex на вашей подписке ChatGPT"], ["antigravity", "Antigravity", "Antigravity под вашим входом Google"],
+        ["auto", "Авто", "Пульт сам берёт доступную модель, а когда у Claude или Codex кончился лимит — продолжает на другой"], ["more", "Другие модели", "Модели по ключу API: OpenRouter, GLM и другие. Они платные — только по выбору в чате"],
+        ["groups", "Группы Telegram", "На вопросы с аккаунтов профиля бот в группе отвечает по подписке"], ["tools", "Инструменты", "Поиск в интернете и документация — для новых и перезапущенных чатов. Ваши почта, Диск и Telegram профилю не видны никогда"]].map(([id, title, about]) => ({ id, title, about })),
+      profiles: [{ id: "d1", name: "Мария", role: "руководитель отдела", open: ["claude", "codex", "antigravity", "auto", "groups", "tools"], tg: [101], live: true, links: [{ id: "l1", proj: "p-shop", project: "Магазин", devices: 1, max: 10 }] },
+        { id: "d2", name: "Пётр", role: "клиент", open: ["claude"], tg: [], live: true, links: [] }] };
+    if (labKey === "/api/lab" && body) L.on = !!body.on;
+    if (labKey === "/api/lab/link") return Promise.resolve({ url: FURL, id: "l9", name: "Магазин", proj: "p-shop", max: 10, forever: true });
+    if (labKey === "/api/lab/profile") {
+      let q = L.profiles.find((x) => x.id === body.id); if (!q) L.profiles.push(q = { id: "d" + (L.profiles.length + 1), role: "", open: ["claude", "codex", "antigravity", "auto", "groups", "tools"], tg: [], live: true, links: [] });
+      Object.assign(q, body, { id: q.id, live: "off" in body ? !body.off : q.live }); return Promise.resolve({ ...L, id: q.id });
+    }
+    return Promise.resolve({ ...L });
+  }
   R["/api/focus/asks"] = { id: "a1", rid: "f1", name: "gas-pult", why: "nodevice", note: "Ольга, ноутбук в офисе", device: "Mac · Chrome", at: Math.floor(Date.now() / 1000) - 120,
     link: { id: "f1", name: "gas-pult", w: "@1", proj: null, mode: "", used: 1, max: 3, live: true, why: "" } };
   if (FOCUS) {
