@@ -1152,7 +1152,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .dchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; flex: 1; }
   .dchip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; max-width: 100%; padding: 3px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill);
            background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: calc(13px * var(--fz, 1)); cursor: pointer; }
-  @media (max-width: 520px) { #modeChip { max-width: 30%; } }          /* длинная модель с усилием не вытесняет имя чата */
+  /* длинная модель с усилием не вытесняет имя чата: лимит прежний, а тексту — место: без значка поставщика, поля 6 px */
+  @media (max-width: 520px) { #modeChip { max-width: 30%; padding: 3px 6px; gap: 4px; } #modeChip > .i:first-child { display: none; } }
   .dchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dchip .i { width: 15px; height: 15px; color: var(--text-secondary); flex: none; }
   body.drafting #target, body.drafting #live, body.drafting #menuBtn, body.drafting #hintBtn, body.drafting #chatMoreBtn { display: none !important; }
   /* Новый чат как у claude.ai (19.11): на компьютере поле — посередине, бейджики под ним; на телефоне — внизу у клавиатуры */
