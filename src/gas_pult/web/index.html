@@ -4107,7 +4107,7 @@ async function chatUndo(t, live, label) {
   projDone = null; await refresh(); if (proj && projTab === "done") loadDone();
 }
 async function chatRestore(id) {
-  try { const r = await api("/api/chat/restore", { id }); toast("Вернул: «" + (r.title || "чат") + "» — в «Завершённых»", 4000); projDone = null; await refresh(); if (proj && projTab === "done") loadDone(); }
+  try { const r = await api("/api/chat/restore", { id }); toast("Вернул: «" + (r.title || "чат") + "» — в «Завершённых»" + (r.project_restored ? ". Проект «" + r.project_restored + "» тоже вернулся." : ""), 4500); projDone = null; await refresh(); if (proj && projTab === "done") loadDone(); }
   catch (e) { toast("Не вернул: " + e.message, 5000); }
 }
 async function chatTrash() {  // «Корзина чатов»: удалённые (вернуть) и скрытые (показать снова)

@@ -457,5 +457,10 @@ class ClosedPart:
         только свой чат; чужого для него в корзине нет."""
         rec = chat_trash.restore(self.cfg.data, tid, None if person is None else self.my_claude(person))
         self.projects.set_chat(rec["sid"], rec["project"], hidden=False)
+        back = ""                       # проект чата удалён (в корзине) — возвращается вместе с чатом, одним действием
+        p = self.project_data(fresh=True)["projects"].get(rec["project"] or "")
+        if p and p.get("deleted_at"):
+            self.projects.set_project(p["id"], deleted=False)
+            back = p.get("name") or ""
         self._proj = (0.0, {})
-        return rec
+        return {**rec, "project_restored": back} if back else rec
