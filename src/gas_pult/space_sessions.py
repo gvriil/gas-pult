@@ -256,7 +256,8 @@ def drop_journal(slug: str, folder: str, sid: str) -> None:
     sh(slug, f"rm -f -- {q(str(jdir / (sid + '.jsonl')))}; rm -rf -- {q(str(jdir / sid))}; true")
 
 
-def trash_agy_chat(slug: str, folder: str, cid: str, title: str = "", now: float | None = None) -> dict:
+def trash_agy_chat(slug: str, folder: str, cid: str, title: str = "", now: float | None = None,
+                    chain: list[str] | tuple = ()) -> dict:
     """«Удалить» чат Gemini (Antigravity): разговор лежит в истории ``agy`` пространства (``config/agy``) и не
     перекладывается — в корзине чатов запись-метка (папка, название, id разговора, ``agy``). «Вернуть» открывает окно
     ``agy`` с этим разговором. Ничего не стирается: данные agy остаются на месте. Возвращает {id, until}."""
@@ -266,7 +267,8 @@ def trash_agy_chat(slug: str, folder: str, cid: str, title: str = "", now: float
     now = time.time() if now is None else now
     tid = time.strftime("%Y%m%d-%H%M%S", time.localtime(now)) + "__" + cid
     dst, q = chat_trash_dir(slug) / tid, shlex.quote
-    meta = f"{folder}\n{' '.join(str(title).split())[:120]}\nagy\n"
+    ids = ",".join(x for x in (transcripts.valid_sid(c) for c in chain) if x)        # сессии прежних агентов чата
+    meta = f"{folder}\n{' '.join(str(title).split())[:120]}\nagy\n{ids}\n"
     sh(slug, f"mkdir -p {q(str(dst))} && printf '%s' {q(meta)} > {q(str(dst / '.meta'))} && "
              f"touch -- {q(str(dst / '.agy'))} {q(str(dst))}")
     return {"id": tid, "until": int(now + KEEP_DAYS * 86400)}
@@ -280,16 +282,18 @@ def chat_trash_list(slug: str, now: float | None = None) -> list[dict]:
                    "-exec rm -rf -- {} + ; "
                    'for x in */; do x="${x%/}"; [ -e "$x/.hidden" ] && continue; '
                    '[ -d "$x" ] && printf "%s\\t%s\\t%s\\n" "$(stat -c %Y -- "$x")" "$x" '
-                   '"$(head -n 3 -- "$x/.meta" 2>/dev/null | tr \'\\n\' \'\\t\')"; done; true')
+                   '"$(head -n 4 -- "$x/.meta" 2>/dev/null | tr \'\\n\' \'\\t\')"; done; true')
     rows = []
     for line in out.splitlines():
         ts, _, rest = line.partition("\t")
         tid, _, meta = rest.partition("\t")
         if ts.isdigit() and CHAT_ID.match(tid):
             folder, _, rest2 = meta.partition("\t")
-            title, _, flag = rest2.partition("\t")
+            title, _, rest3 = rest2.partition("\t")
+            flag, _, ids = rest3.partition("\t")
             rows.append({"id": tid, "sid": tid.split("__", 1)[1], "folder": folder.strip(), "title": title.strip(),
-                         "deleted": int(ts), "until": int(ts) + KEEP_DAYS * 86400, "agy": flag.strip() == "agy"})
+                         "deleted": int(ts), "until": int(ts) + KEEP_DAYS * 86400, "agy": flag.strip() == "agy",
+                         "chain": [x for x in ids.strip().split(",") if transcripts.valid_sid(x)]})
     return sorted(rows, key=lambda x: -x["deleted"])
 
 
@@ -320,7 +324,7 @@ def chat_restore(slug: str, tid: str) -> dict:
     sid, src = row["sid"], chat_trash_dir(slug) / tid
     if row.get("agy"):                              # чат Gemini: данные не двигались — метка долой, окно — панель
         sh(slug, f"rm -rf -- {shlex.quote(str(src))}")
-        out = {"folder": folder, "title": row["title"], "sid": sid, "agy": True}
+        out = {"folder": folder, "title": row["title"], "sid": sid, "agy": True, "chain": row.get("chain") or []}
         return {**out, "project_restored": with_project} if with_project else out
     jdir, q = transcripts.project_dir(str(path), tenants.paths(slug)["claude"]), shlex.quote
     sh(slug, f"[ -d {q(str(path))} ] || {{ echo 'проекта уже нет — сначала верните проект'; exit 1; }}; "
