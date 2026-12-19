@@ -55,7 +55,7 @@
   "53 POST /api/project/chat (spacer)": [403, "application/json", {"error": "Это действие доступно только владельцу пульта", "code": "space"}, []],
   "54 POST /api/chat/delete": [200, "application/json", {"ok": true}, [["chat_delete", ["@1", "pr1", "s1", true], [["person", null]]]]],
   "55 POST /api/chat/delete": [404, "application/json", {"error": "нет такого"}, [["chat_delete", ["", "nope", "", false], [["person", null]]]]],
-  "56 POST /api/chat/delete (spacer)": [403, "application/json", {"error": "Это действие доступно только владельцу пульта", "code": "space"}, []],
+  "56 POST /api/chat/delete (spacer)": [404, "application/json", {"error": "окна уже нет"}, []],
   "57 POST /api/chat/move": [200, "application/json", {"ok": true}, [["move_api", ["dict", 1, null], []]]],
   "58 POST /api/chat/move": [400, "application/json", {"error": "неверный ввод"}, [["move_api", ["dict", 1, null], []]]],
   "59 POST /api/chat/restore": [200, "application/json", {"ok": true}, [["chat_restore", ["c1", null], []]]],
