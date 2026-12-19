@@ -24,3 +24,11 @@ def test_ask_part_and_styles():
     assert "export function open" in js and "no.focus()" in js and "textContent" in js   # без innerHTML от текста
     css = (WEB / "css" / "components.css").read_text(encoding="utf-8")
     assert ".sheet.ask" in css and ".btn-danger" in css
+
+
+def test_ask_is_above_every_screen():
+    css = (WEB / "css" / "components.css").read_text(encoding="utf-8")
+    ask_js = (WEB / "js" / "ask.js").read_text(encoding="utf-8")
+    brief_js = (WEB / "js" / "brief.js").read_text(encoding="utf-8")
+    assert ".sheet-bg.ask-bg { z-index: 90; }" in css and "ask-bg" in ask_js
+    assert "z-index: 60" in brief_js                                       # «Сегодня» ниже окна подтверждения

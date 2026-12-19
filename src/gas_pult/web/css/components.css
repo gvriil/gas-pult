@@ -715,3 +715,5 @@
 .sheet.ask .ask-btns { display: flex; gap: 8px; margin-top: 20px; }
 .sheet.ask .ask-btns button { flex: 1 1 0; width: auto; margin: 0; }
 @media (min-width: 900px) { .sheet.ask { width: min(420px, 100%); } .sheet.ask .ask-btns { justify-content: flex-end; } .sheet.ask .ask-btns button { flex: 0 0 auto; min-width: 112px; } }
+/* Окно подтверждения — поверх любых экранов («Сегодня» 60, сообщения 61), как было у системного confirm() */
+.sheet-bg.ask-bg { z-index: 90; }
