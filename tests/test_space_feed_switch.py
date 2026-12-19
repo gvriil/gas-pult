@@ -189,3 +189,23 @@ def test_feed_does_not_ask_owner_databases(monkeypatch):
     monkeypatch.setattr(harness, "of", lambda w: new)
     items, _ = Part().chat_history({"space": "s", "path": "/p", "sid": "g1", "prev": "c1"})
     assert [i["text"] for i in items] == ["раз", "раз.", "Модель сменена на Google Antigravity", "два?", "два"]
+
+
+def test_space_window_gets_the_same_label_as_owner_window(monkeypatch):
+    """Окно пространства получает метку сессии тем же кодом, что окно владельца: ``follow_sid`` → ``label_sid`` →
+    tmux пространства (а не tmux владельца)."""
+    from types import SimpleNamespace
+
+    from gas_pult import tenants
+    from gas_pult.panel.sessions import SessionsPart
+
+    put = []
+    space_tmux = SimpleNamespace(set_sid=lambda wid, sid: put.append(("space", wid, sid)))
+    monkeypatch.setattr(tenants, "tmux_of", lambda slug, *a, **k: space_tmux)
+
+    class P(SessionsPart):
+        tmux = SimpleNamespace(set_sid=lambda wid, sid: put.append(("owner", wid, sid)))
+
+    P().label_sid({"id": "t:alexey:@45", "space": "alexey"}, "g1")
+    P().label_sid({"id": "@7"}, "c1")
+    assert put == [("space", "@45", "g1"), ("owner", "@7", "c1")]

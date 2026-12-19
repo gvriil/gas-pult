@@ -218,6 +218,14 @@ class SessionsPart:
             item["own"] = who == "owner" or (bool(who) and by_of.get(item["id"]) == str(who))
         return out
 
+    def label_sid(self, w: dict, sid: str):
+        """Метка окна ``@gas_pult_sid``: окно владельца — в tmux пульта, окно пространства — в tmux пространства (он
+        свой, номера окон ``t:<slug>:@N``). Метка переживает перезапуск пульта и закрытие окна; без неё разговор окна
+        каждый раз приходилось бы угадывать."""
+        slug, raw = spaces.split(w["id"]) if w.get("space") else (None, w["id"])
+        with contextlib.suppress(OSError, LookupError, AttributeError, RuntimeError, ValueError):
+            (tenants.tmux_of(slug) if slug else self.tmux).set_sid(raw, sid)
+
     def follow_sid(self, w: dict, wins: list[dict], home) -> str:
         """Метка окна ``@gas_pult_sid`` с поправкой на ``/clear`` (новый журнал — новый id): окно — единственное в
         папке, появился более новый ничей журнал — метка переезжает на него (``transcripts.follow``). Для других
@@ -232,9 +240,8 @@ class SessionsPart:
                 deliv = getattr(self.pult, "deliv", None)
                 sid = harness.bind(w, wins, deliv.recent if deliv else None)
                 stale = bool(sid)
-            if stale and not w.get("space"):
-                with contextlib.suppress(OSError, LookupError, AttributeError):
-                    self.tmux.set_sid(w["id"], sid)
+            if stale:
+                self.label_sid(w, sid)                       # метка — у владельца и в пространстве, одним кодом
                 w["tag"] = sid
             w["sid"] = sid
             if sid and w.get("prev") and not w.get("space"):
@@ -1057,7 +1064,10 @@ class SessionsPart:
         else:
             flags = (effort_flag(effort).strip(), f"--model {shlex.quote(model)}" if model else "")
             args = " ".join(x for x in flags if x)
-            raw = tenants.new_window(slug, path.name, str(path), args=args, **({"profile": prof} if prof else {}))
+            sid = str(uuid.uuid4())                      # свой журнал и метка — как у владельца (open_session)
+            args = f"{args} --session-id {sid}".strip()
+            raw = tenants.new_window(slug, path.name, str(path), args=args, sid=sid,
+                                     **({"profile": prof} if prof else {}))
         self.space_claude_check(slug, raw)
         return {"id": spaces.wid_of(slug, raw), "name": path.name, "folder": path.name}
 
