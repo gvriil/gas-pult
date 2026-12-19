@@ -179,7 +179,7 @@ class SessionsPart:
                         "context": pi["context"] if pi else 100 - snap["used"] if snap and snap["used"] is not None
                         else int(ctx.group(1)) if ctx else None,
                         # на чём работает сессия: снимок строки статуса, «🤖 …» на экране, иначе — модель из журнала
-                        "model": pi["model"] if pi else self.shown_model(
+                        "model": self.human_model(w, pi["model"]) if pi else self.shown_model(
                             w, st, snap, mdl.group(1).strip() if mdl else "", rev, home, sid),
                         "harness": harness.of(w).name if harness.is_agent(w) else "",     # какой агент (добавлено)
                         "usage": pi["usage"] if pi else None,     # окно Pi: ↑↓ токены, $, контекст (добавлено)
@@ -335,6 +335,14 @@ class SessionsPart:
         full = kw.get("full")
         return own and (name == "codex" or (name == "antigravity" and bool(full() if callable(full) else full)))
 
+    def human_model(self, w: dict, raw: str) -> str:
+        """Имя модели для человека — ОДНО на чип у поля, «Сейчас:» и список чатов. В журнале Gemini id
+        («google/gemini-4-neon-medium»), человеку — «Gemini Neon (Medium)»; у остальных агентов — как есть."""
+        if harness.of(w).name != "antigravity" or not raw:
+            return raw
+        have = space_agy.models(w["space"]) if w.get("space") else agy_journal.models_cached().get("models") or []
+        return agy_journal.title_of(raw, have)
+
     def shown_model(self, w: dict, st: dict, snap: dict | None, on_screen: str, rev: str, home, sid: str) -> str:
         """Модель окна для человека. Строка статуса и журнал помнят и прежнего поставщика этого разговора: окно стояло
         на подписке Claude, а подпись была «Kimi» (16.12). Чужую для нынешнего поставщика модель не показываем —
@@ -342,9 +350,8 @@ class SessionsPart:
         h, profile, snap = harness.of(w), w.get("profile") or "claude", snap or {}
         seen = snap.get("model") or on_screen or self.model_of(w["path"], rev, home, sid, h)
         name = (snap.get("model_id") or seen) if snap.get("model") else seen
-        if h.name == "antigravity":                       # в журнале id («google/gemini-4-neon-medium») — человеку имя
-            have = space_agy.models(w["space"]) if w.get("space") else agy_journal.models_cached().get("models") or []
-            return agy_journal.title_of(seen, have)
+        if h.name == "antigravity":
+            return self.human_model(w, seen)
         if h.name != harness.DEFAULT or w.get("sleep") or models.fits(profile, name):
             return seen
         return transcripts.model_title(str(w.get("asked") or models.main_model(profile, st)))

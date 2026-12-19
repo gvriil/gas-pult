@@ -275,3 +275,22 @@ def test_space_connectable_is_in_the_space_answer(monkeypatch):
     for answer in (new, old):
         ids = [x["id"] for x in answer["connect"]]
         assert ids[0] == "openrouter" and "zai" not in ids
+
+
+def test_one_human_model_name_for_chip_now_and_list(monkeypatch):
+    """Штаб 19.12 (живьём, второй раз): кнопка «Выбрать» с именем, а чип и «Сейчас:» с id — окно агента шло через
+    ``pi_row`` в обход ``shown_model``. Теперь имя даёт одна функция ``human_model``; список окон — только через неё."""
+    import inspect
+
+    from gas_pult import space_agy
+    from gas_pult.panel.sessions import SessionsPart
+    have = [{"id": "google/gemini-4-neon-medium", "title": "Gemini Neon (Medium)", "effort": "medium"}]
+    monkeypatch.setattr(space_agy, "models", lambda slug, *a, **k: have)
+    p = SessionsPart.__new__(SessionsPart)
+    gem = {"id": "t:alpha:@1", "space": "alpha", "harness": "antigravity", "mark": "antigravity"}
+    assert p.human_model(gem, "google/gemini-4-neon-medium") == "Gemini Neon (Medium)"        # чип, «Сейчас», список
+    claude = {**gem, "harness": "claude", "mark": "claude"}
+    assert p.human_model(claude, "Opus 5.5") == "Opus 5.5"                                    # у Claude — как есть
+    assert p.human_model(gem, "") == ""
+    src = inspect.getsource(SessionsPart.sessions)
+    assert 'self.human_model(w, pi["model"])' in src and 'pi["model"] if pi' not in src       # в обход — нельзя
