@@ -52,9 +52,14 @@ def srv(monkeypatch, tmp_path):
         p.people.accept(uid)
         p.people.set_country(uid, chosen="NL")
     log: list = []
+    # потоки, пережившие соседние тесты (поток бота из test_session_routing и др.): их вызовы подменённых функций —
+    # не запросы этого теста; без фильтра снимок ловил чужой transcripts.current (xdist, 19.12)
+    stale = set(threading.enumerate()) - {threading.main_thread()}
 
     def rec(name, out):
         def f(*a, **kw):
+            if threading.current_thread() in stale:
+                return out(*a, **kw) if callable(out) else out
             log.append([name, [x if isinstance(x, (str, int, bool, type(None))) else type(x).__name__ for x in a],
                         sorted((k, type(v).__name__ if callable(v) else v) for k, v in kw.items())])
             return out(*a, **kw) if callable(out) else out
