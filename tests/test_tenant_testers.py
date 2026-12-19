@@ -174,7 +174,7 @@ def test_tester_works_in_own_window(world):
     ("/api/modules/create", {"id": "night-shift", "name": "x"}),
     ("/api/upload", {}), ("/api/active", {"w": "@1"}), ("/api/model", {"w": "@1", "name": "x"}),
     ("/api/mcp/add", {"preset": "github"}), ("/api/keys", {"provider": "openrouter", "key": "x"}),
-    ("/api/revive", {"w": "@1"}), ("/api/restart", {"w": "@1"}),
+    ("/api/restart", {"w": "@1"}),
 ])
 def test_tester_blocked_paths(world, path, body):
     code, d = call(world, path, body)
@@ -388,7 +388,6 @@ def test_owner_revives_space_window_with_space_command(world, monkeypatch):
     real = tenants.command
     monkeypatch.setattr(tenants, "command", lambda t, base="claude", base_root=None: used.append(t) or real(t))
     active = w["p"].pult.state().get("active")
-    assert call(w, "/api/revive", {"w": wid}, who=TESTER)[0] == 403         # тестировщику — нет
     code, d = call(w, "/api/revive", {"w": wid}, who=OWNER)
     assert code == 200 and d["id"] == wid, d
     assert [t.get("title") for t in used] == ["Демо для кафе"]
@@ -803,3 +802,23 @@ def test_new_chat_probes_get_empty_answer_not_403(world):
         code, d = call(world, path, body)
         assert code == 200 and d == {key: empty}, (path, code, d)
     assert call(world, "/api/mcp/add", {"preset": "github"})[1].get("code") == "space"
+
+
+def test_space_revive_own_sleeping_window_only(world, monkeypatch):
+    """Н1: спящий чат пространства просыпается (раньше /api/revive — 403 «этого нет»). Своё окно — да;
+    чужое пространство и окно владельца — «окна уже нет»; владелец — как прежде."""
+    w, p = world, world["p"]
+    code, d = call(w, "/api/new", {"i": 0, "name": "Спящий"})
+    assert code == 200, d
+    wid = d["id"]
+    code, r = call(w, "/api/revive", {"w": wid})
+    assert code == 400 and "не остановлена" in r["error"]                    # доступ есть: дошли до самой логики
+    woke, orig = [], p.tmux.window
+    monkeypatch.setattr(p.tmux, "window", lambda x: ({**orig(x), "sleep": True} if orig(x) else None))
+    monkeypatch.setattr(p.tmux, "wake_open", lambda x: woke.append(x))
+    code, r = call(w, "/api/revive", {"w": wid})
+    assert code == 200 and r == {"id": wid, "woke": True} and woke == [wid]           # своё спящее окно разбужено
+    woke.clear()
+    assert call(w, "/api/revive", {"w": w["other_w"]})[0] == 404                      # окно другого пространства
+    assert call(w, "/api/revive", {"w": w["owner_w"]})[0] == 404                      # окно владельца
+    assert call(w, "/api/revive", {"w": "нет-такого"})[0] == 404 and woke == []       # ничего не разбужено

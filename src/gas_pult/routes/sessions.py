@@ -277,8 +277,10 @@ def folder(self, b: dict):
 
 
 def revive(self, b: dict):
-    """POST /api/revive"""
+    """POST /api/revive — разбудить спящий / поднять остановленный чат. Участник пространства — только своё окно"""
     panel = self.panel
+    if self.space():
+        self.space_win(b)                      # чужое окно и окно другого пространства — «окна уже нет» (404)
     return panel.revive(str(b.get("w", "")), self.terms_uid(), focus_rec=self.active_focus())
 
 
