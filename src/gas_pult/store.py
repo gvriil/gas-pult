@@ -46,7 +46,7 @@ def _same(d):
 MIGRATIONS: dict[str, list[tuple[int, Callable]]] = {
     name: [(1, _same)] for name in ("people.json", "terms.json", "countries.json", "prefs.json", "emails.json",
                                     "tours.json", "ui.json", "focus.json", "invites.json", "offer_tg.json",
-                                    "passkeys.json", "brief_prefs.json")
+                                    "passkeys.json", "brief_prefs.json", "memory.json")
 }
 
 _guard = threading.Lock()
