@@ -35,7 +35,10 @@ def test_toggles_in_new_chat_and_open_chat():
     nc = (web / "js/newchat.js").read_text(encoding="utf-8")
     assert "mcp_off: off" in nc and 'store("lastMcpOff"' in nc and "function mcpMenu" in nc
     assert '"/api/chat/mcp"' in nc and "через 5 с" in nc and "Отменить" in nc
-    page = (web / "index.html").read_text(encoding="utf-8")
+    page = (
+        (web / "index.html").read_text(encoding="utf-8")
+        + (web / "index.html").with_name("js").joinpath("sheets.js").read_text(encoding="utf-8")
+    )
     assert 'label: "Интеграции чата"' in page and 'm.chatMcp(s)' in page
 
 

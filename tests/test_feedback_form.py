@@ -92,7 +92,10 @@ def test_stuck_in_report(tmp_path):
 def test_entry_points_and_marks():
     st = (WEB / "js/settings.js").read_text(encoding="utf-8")
     assert '{ label: "Отзыв", icon: "chat"' in st and 'part("feedback")' in st
-    html = (WEB / "index.html").read_text(encoding="utf-8")
+    html = (
+        (WEB / "index.html").read_text(encoding="utf-8")
+        + (WEB / "index.html").with_name("js").joinpath("sheets.js").read_text(encoding="utf-8")
+    )
     assert 'id: "feedback", label: "Отзыв"' in html
     assert 'useMark("stuck.err:" + (USE.cur || "home"))' in html
     assert 'useMark("stuck.help:" + (USE.cur || "home"))' in html

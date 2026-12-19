@@ -2,7 +2,8 @@
 список чатов (дубль боковой панели); «куда пишете» у поля — панель чатов. «Подсказать» — первым пунктом «⋯»."""
 from pathlib import Path
 
-PAGE = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+_WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
+PAGE = (_WEB / "index.html").read_text(encoding="utf-8") + (_WEB / "js/sheets.js").read_text(encoding="utf-8")
 
 
 def test_header():

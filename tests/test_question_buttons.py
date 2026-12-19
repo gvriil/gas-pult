@@ -201,7 +201,10 @@ def test_focus_link_can_answer_question(server):
 # ---------- панель: код на месте ----------
 
 def test_panel_keeps_text_and_nudges():
-    html = (WEB / "index.html").read_text(encoding="utf-8")
+    html = (
+        (WEB / "index.html").read_text(encoding="utf-8")
+        + (WEB / "index.html").with_name("js").joinpath("sheets.js").read_text(encoding="utf-8")
+    )
     send = html[html.index("async function sendText()"):html.index("const msgId = ")]
     assert send.index("if (askWaits()) return askNudge();") < send.index("pending.push(p)")    # до очереди и до поля
     assert 'e.code === "question"' in html and "Выберите вариант выше" in html

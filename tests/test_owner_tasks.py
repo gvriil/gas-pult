@@ -156,7 +156,10 @@ def test_bot_tasks(tmp_path, monkeypatch):
 def test_ui_static():
     from pathlib import Path
     web = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
-    index = (web / "index.html").read_text(encoding="utf-8")
+    index = (
+        (web / "index.html").read_text(encoding="utf-8")
+        + (web / "index.html").with_name("js").joinpath("sheets.js").read_text(encoding="utf-8")
+    )
     part = (web / "js" / "tasks.js").read_text(encoding="utf-8")
     assert 'data-space="tasks"' in index and 'data-space="demo"' not in index      # «Демо и тесты» — не наверху
     assert "data-demo-here" in index and "return demoSheet();" in index            # а в «Подсказать»

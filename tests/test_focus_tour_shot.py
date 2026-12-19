@@ -18,7 +18,10 @@ import pytest
 from gas_pult import access, webapp
 
 WEB = Path(webapp.__file__).resolve().parent / "web"
-CORE = (WEB / "index.html").read_text(encoding="utf-8")
+CORE = (
+    (WEB / "index.html").read_text(encoding="utf-8")
+    + (WEB / "index.html").with_name("js").joinpath("sheets.js").read_text(encoding="utf-8")
+)
 TOUR = (WEB / "js/focustour.js").read_text(encoding="utf-8")
 BUG = (WEB / "js/bugreport.js").read_text(encoding="utf-8")
 

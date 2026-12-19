@@ -9,7 +9,10 @@ import pytest
 from test_project_chats import server as server
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
-HTML = (WEB / "index.html").read_text(encoding="utf-8")
+HTML = (
+    (WEB / "index.html").read_text(encoding="utf-8")
+    + (WEB / "index.html").with_name("js").joinpath("sheets.js").read_text(encoding="utf-8")
+)
 TTY = (WEB / "js" / "tty.js").read_text(encoding="utf-8")
 
 
