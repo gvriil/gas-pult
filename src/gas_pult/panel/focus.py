@@ -64,7 +64,7 @@ class FocusPart:
                 "proj": proj or None, **({"mode": focus.DEMO, "max": focus.DEMO_MAX} if mode else {})}
 
     def focus_space(self, slug: str, by, base: str, ttl: str = "7d", limit: int = 3, rights: str = "full",
-                    name: str = "", audience: str = "client") -> dict:
+                    name: str = "", audience: str = "client", recipient: str = "") -> dict:
         """«Ссылка на пространство» (владелец, GAS-38): полная панель пространства ``slug`` — как у его тестировщика.
         Срок ``ttl`` (``focus.SPACE_TTLS``), устройств ``limit`` (1, 3, 0 — без ограничения), права «full» / «read»."""
         slug = tenants.check_slug(slug)
@@ -83,11 +83,38 @@ class FocusPart:
         if not self.FOCUS_BASE.match(base):
             raise ValueError("не знаю адрес панели снаружи — откройте панель по её адресу и повторите")
         title = str(name or "").strip()[:60] or t.get("title") or slug
+        if recipient:                      # защищённая ссылка (GAS-90): только человеку пульта с почтой и ключом входа
+            addr = emailcode.normalize(recipient)
+            uid = self.people.by_email(addr) if addr else None
+            if uid is None or not self.keys.list(uid):
+                raise ValueError("Защищённая ссылка — для человека пульта с почтой и ключом входа (passkey).")
         f = self.focus.new({"id": "", "path": "", "name": title, "space": slug}, by, ttl=focus.SPACE_TTLS[ttl],
-                           mode=focus.SPACE, limit=limit, rights=rights, audience=audience)
+                           mode=focus.SPACE, limit=limit, rights=rights, audience=audience, recipient=recipient)
         return {"url": f"{base}/#focus={f['token']}", "id": f["id"], "exp": f["exp"], "name": title, "space": slug,
                 "space_title": t.get("title") or slug, "mode": focus.SPACE, "max": limit, "rights": rights,
-                "forever": ttl == "none", "audience": audience}
+                "forever": ttl == "none", "audience": audience, **({"protected": True} if recipient else {})}
+
+    def focus_guard_start(self, token: str, email, ip: str) -> dict:
+        """Защищённая ссылка: код на почту получателя. Ответ один для любого адреса и любого токена."""
+        rec = self.focus.check_token(token) or {}
+        known = bool(rec.get("recipient") and focus.recipient_is(rec["id"], rec["recipient"], email)
+                     and self.people.by_email(emailcode.normalize(email)) is not None)
+        return {**self.email.scoped_start(f"focus-open:{rec.get('id', '-')}", email,
+                                          "для открытия защищённой ссылки в " + brand.NAME_RU, ip, known=known),
+                "message": "Если это адрес получателя, мы отправили на него код. Он действует 10 минут."}
+
+    def focus_guard_proof(self, rid: str, b: dict, ip: str) -> focus.RecipientProof:
+        """Доказательство получателя из тела запроса: код с почты и ключ входа (passkey) того же человека пульта.
+        Строит только сервер — из проверенных кода и ключа, не из полей запроса."""
+        pk = b.get("pk") if isinstance(b.get("pk"), dict) else {}
+        try:
+            addr = self.email.scoped_verify(f"focus-open:{rid}", b.get("email"), b.get("code"))
+            uid = self.keys.login_verify(str(pk.get("id") or ""), pk.get("credential"), ip)
+        except ValueError:
+            raise ValueError("Не удалось подтвердить: проверьте код из письма и ключ входа.") from None
+        if self.people.by_email(addr) != uid:
+            raise ValueError("Не удалось подтвердить: проверьте код из письма и ключ входа.")
+        return focus.RecipientProof(rid, addr, "webauthn", time.time())
 
     def focus_device(self, rid: str, base: str) -> dict:
         """«Открыть на другом устройстве» (владелец 22.11): одноразовая ссылка той же записи на 15 минут и её QR —

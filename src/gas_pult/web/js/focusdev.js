@@ -46,6 +46,9 @@ const SCREENS = {
     text: "Ссылка больше не работает.", steps: ["Нажмите «Попросить новую ссылку» — владелец получит сообщение."] },
   revoked: { icon: "lock", title: "Владелец отозвал ссылку", ask: "Попросить доступ",
     text: "Ссылка больше не работает.", steps: ["Нужен доступ снова? Нажмите «Попросить доступ»."] },
+  identity: { icon: "lock", title: "Эта ссылка — только для вас", ask: "Попросить доступ",
+    text: "Ссылку выпустили на конкретного человека. Подтвердите, что это вы: код с почты и ключ входа (Face ID, отпечаток).",
+    steps: ["Введите свою почту и код из письма.", "Подтвердите ключом входа на этом устройстве.", "Не получается? Нажмите «Попросить доступ»."] },
   bad: { icon: "warn", title: "Ссылка не найдена", ask: "Попросить доступ",
     text: "Возможно, ссылку скопировали не целиком или она устарела.",
     steps: ["Откройте ссылку из сообщения ещё раз — целиком.", "Не помогло? Нажмите «Попросить доступ»."] },
@@ -60,6 +63,7 @@ export function gone(text, why) {
     <div data-fd-ask><button class="btn" type="button" data-fd-open>${ic("send", "s16")}${esc(s.ask)}</button></div></div>`;
   d.querySelector("[data-fd-open]").onclick = () => askForm(d.querySelector("[data-fd-ask]"), why);
   // без ссылки можно вернуться по сохранённому входу (js/focusauth.js) — только когда ссылка сама жива
+  if (why === "identity") part("focusguard").then((m) => m.form(d.querySelector(".fd-end"))).catch(() => {});
   if (["nodevice", "limit", "bad"].includes(why)) part("focusauth").then((m) => m.back(d.querySelector(".fd-end"))).catch(() => {});
 }
 

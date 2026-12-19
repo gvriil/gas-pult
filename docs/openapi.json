@@ -5328,6 +5328,85 @@
     }
    }
   },
+  "/api/focus/guard/email": {
+   "post": {
+    "summary": "Защищённая ссылка: отправить код получателю на почту; ответ одинаков для любого адреса",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "post_focus_guard_email",
+    "x-access": {
+     "role": "open",
+     "tags": []
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "token": {},
+         "email": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "sent": {},
+          "resend_in": {},
+          "ttl": {},
+          "message": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/focus/guard/options": {
+   "post": {
+    "summary": "Защищённая ссылка: запрос ключа входа (passkey) получателя",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "post_focus_guard_options",
+    "x-access": {
+     "role": "open",
+     "tags": []
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {},
+          "options": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/focus/list": {
    "get": {
     "summary": "Действующие фокус-ссылки — без токенов",
@@ -5393,6 +5472,7 @@
          "rights": {},
          "name": {},
          "audience": {},
+         "recipient": {},
          "w": {},
          "proj": {},
          "mode": {}
