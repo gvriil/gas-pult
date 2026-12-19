@@ -338,7 +338,7 @@ def test_message_waits_for_the_switch_and_goes_to_the_new_window(tmp_path):
     t = threading.Thread(target=switch)
     t.start()
     inside.wait(5)
-    assert p.settled(x) is x and p.settled({"id": "@1", "space": "alpha"})["id"] == "@1"
+    assert p.settled(x) is x and p.settled({"id": "@7", "space": "alpha"})["id"] == "@7"
     assert p.settled(a)["id"] == "@2"
     t.join()
     p.CHAT_WAIT = 1.0          # не меньше: метке верят CHAT_WAIT × 2, а пауза в 0,3 с на macOS бывает длиннее
@@ -447,3 +447,23 @@ def test_fallback_stands_aside_when_a_person_switches(tmp_path):
     assert switcher(now=None).act(w, "overload", 529) is None
     assert switcher(now={**w, "profile": "openrouter"}).act(w, "overload", 529) is None and not spawned
     assert switcher(now=w).act(w, "overload", 529)
+
+
+def test_space_message_waits_for_the_switch_and_goes_to_the_new_window(tmp_path):
+    """В пространстве Claude → Gemini: сообщение, написанное во время смены, уходило в закрываемое окно и пропадало
+    (стенд 19.12). Теперь ждёт и уходит в новое окно."""
+    a = {**chat_window("@1", str(uuid.UUID(int=1))), "space": "alpha"}
+    p, inside = pult_with(tmp_path, a), threading.Event()
+
+    def switch():
+        with p.switching(a):
+            inside.set()
+            time.sleep(0.5)
+            p.tmux.wins = [{**chat_window("@2", ""), "space": "alpha"}]
+            p.note_moved("@1", "@2")
+
+    t = threading.Thread(target=switch)
+    t.start()
+    inside.wait(5)
+    assert p.settled(a)["id"] == "@2"
+    t.join()

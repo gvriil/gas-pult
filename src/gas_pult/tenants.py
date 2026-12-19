@@ -235,6 +235,29 @@ def default_profile(jurisdiction: str = "") -> str:
     return ok[0]
 
 
+# Часовой пояс по стране пространства (штаб 19.12): «Напомни …» ставится по поясу человека; новое пространство получает
+# его сразу, без вопроса. Ключ ``--tz`` у ``pult-tenant create`` важнее таблицы.
+TZ_BY_COUNTRY = {"RU": "Europe/Moscow", "AE": "Asia/Dubai", "NL": "Europe/Amsterdam", "DE": "Europe/Berlin",
+                 "ES": "Europe/Madrid", "GB": "Europe/London", "US": "America/New_York", "CA": "America/Toronto"}
+
+
+def check_tz(tz) -> str:
+    """Часовой пояс IANA («Europe/Moscow») или пусто."""
+    tz = str(tz or "").strip()
+    if tz:
+        import zoneinfo
+        try:
+            zoneinfo.ZoneInfo(tz)
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError, OSError):
+            raise ValueError(f"нет такого часового пояса: {tz!r} (пример: Europe/Moscow)") from None
+    return tz
+
+
+def tz_of(meta: dict) -> str:
+    """Пояс пространства: заданный явно (``tz`` в tenant.json), иначе по стране; неизвестная страна — пусто."""
+    return meta.get("tz") or TZ_BY_COUNTRY.get(str(meta.get("jurisdiction") or "").upper(), "")
+
+
 def check_jurisdiction(j) -> str:
     j = str(j or "").strip().upper()
     if j and not JURISDICTION.match(j):

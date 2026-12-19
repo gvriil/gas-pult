@@ -201,16 +201,14 @@ def test_focus_link_can_answer_question(server):
 # ---------- панель: код на месте ----------
 
 def test_panel_keeps_text_and_nudges():
-    html = (
-        (WEB / "index.html").read_text(encoding="utf-8")
-        + (WEB / "index.html").with_name("js").joinpath("sheets.js").read_text(encoding="utf-8")
-    )
+    core = (WEB / "index.html").read_text(encoding="utf-8")
+    html = core + (WEB / "index.html").with_name("js").joinpath("sheets.js").read_text(encoding="utf-8")
     send = html[html.index("async function sendText()"):html.index("const msgId = ")]
     assert send.index("if (askWaits()) return askNudge();") < send.index("pending.push(p)")    # до очереди и до поля
     assert 'e.code === "question"' in html and "Выберите вариант выше" in html
     assert 'if (SIM.ask) return sNudge();' in html and 'data-act="bug"' in html and "data-bug" in html
     assert "body.focus:not(.split) #bugBtn" in html
-    assert len(html.encode()) < 770000
+    assert len(core.encode()) < 760000                      # одна мера: только index.html (js/*.js — по требованию)
     for lang in ("ru", "en"):
         d = json.loads((WEB / "i18n" / f"{lang}.json").read_text(encoding="utf-8"))
         assert d["s.answer.wait"] and d["set.bug"]

@@ -424,10 +424,14 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .chat .state { font-size: calc(12px * var(--fz, 1)); margin: 4px 4px 0; text-align: right; color: var(--text-secondary); }
   .chat .state.ok { color: var(--status-success); } .chat .state.wait { color: var(--status-approval); } .chat .state.bad { color: var(--status-danger); }
   .chat .state button.link { border: 0; background: none; padding: 0 0 0 6px; font: inherit; font-weight: 600; color: var(--accent-primary); text-decoration: underline; cursor: pointer; }
-  .chat .acts { display: flex; gap: 4px; align-items: center; margin: 6px 0 0; flex-wrap: wrap; }
+  .chat .acts { display: flex; gap: 4px; align-items: center; margin: 4px 0 0; flex-wrap: nowrap; min-width: 0; }   /* одна строка, не растёт */
+  .chat .acts .when { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat .acts button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--text-secondary);
                        border-radius: var(--radius-pill); padding: 5px 9px; font-size: calc(13px * var(--fz, 1)); }
   .chat .acts button:active { background: var(--bg-subtle); }
+  .chat .acts .btn.sm { width: auto; flex: none; margin: 0; min-height: 28px; padding: 0 10px; gap: 4px; font-weight: 400;
+                        font-size: calc(12.5px * var(--fz, 1)); border-radius: var(--radius-pill); }   /* роль «тихая малая» (#780), ниже обычной */
+  .chat .acts .btn.sm .i { width: 14px; height: 14px; }
   .chat .acts [data-say] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }   /* долгое нажатие — выбор голоса */
   /* «Копировать» у сообщения (внизу справа) и у блока кода (справа сверху), как в ChatGPT. У вашего сообщения на ПК —
      при наведении, на телефоне видна всегда, но приглушённо. После нажатия — галочка «Скопировано» на 1,5 с. */
@@ -1064,6 +1068,11 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .nav-h .icon:hover, .nav-h .icon[aria-expanded="true"] { background: color-mix(in srgb, var(--text-primary) 8%, transparent); color: var(--text-primary); }
   .nav-new { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; margin: 0 0 6px; padding: 8px 10px; border: 0; border-radius: var(--radius-sm);
              background: transparent; color: var(--text-primary); font: inherit; font-size: calc(14px * var(--fz, 1)); font-weight: 600; cursor: pointer; text-align: left; }
+  .nav-grp { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; margin: 4px 0 2px; padding: 0 12px; border: 0; background: none; border-radius: var(--radius-sm);
+             color: var(--text-secondary); font: inherit; font-size: calc(13px * var(--fz, 1)); font-weight: 600; cursor: pointer; text-align: left; }
+  .nav-grp:hover { background: color-mix(in srgb, var(--text-primary) 7%, transparent); } .nav-grp .i { width: 16px; height: 16px; margin-left: auto; transition: transform .15s var(--ease-out); }
+  .nav:not(:has(.nav-row:not([hidden]))) .nav-grp { display: none; }
+  body.nav-rows-off .nav-grp .i { transform: rotate(-90deg); } body.nav-rows-off .nav .nav-row { display: none !important; }
   .nav-row { font-weight: 500; margin: 0 0 2px; min-height: 36px; } .nav-row .tqs { margin-left: auto; } .nav-row + .nav-list { margin-top: 6px; }
   .nav-new:hover { background: color-mix(in srgb, var(--text-primary) 7%, transparent); } .nav-new .i { color: var(--text-secondary); }
   .nav-q { padding: 0 2px 6px; } .nav-q input { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
@@ -1173,6 +1182,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
     <button class="icon sidebtn" id="sideBtn" aria-label="Свернуть список" title="Свернуть список"></button>
     <button class="icon" id="navCloseBtn" type="button" aria-label="Закрыть"></button></div>
   <button class="nav-new" id="navNew" type="button"></button>
+  <button class="nav-grp" id="navGrp" type="button" aria-expanded="true" aria-controls="navToday"></button>
   <button class="nav-new nav-row" id="navToday" type="button" hidden></button><button class="nav-new nav-row" id="navTasks" type="button" hidden></button><button class="nav-new nav-row" id="navBoard" type="button" hidden></button><button class="nav-new nav-row" id="navMeet" type="button" hidden></button><button class="nav-new nav-row" id="navSys" type="button" hidden></button>
   <div class="nav-q" id="navQBox" hidden><input id="navQ" type="search" placeholder="Чаты, проекты, команды…" autocomplete="off" aria-label="Поиск по чатам, проектам и командам (Ctrl+K)"></div>
   <div class="nav-list" id="navList" role="list"></div>
@@ -1645,7 +1655,7 @@ function paintIcons() {
   $("pickIcon").innerHTML = ic("chat"); $("toBottom").innerHTML = ic("down"); $("helpBtn").innerHTML = ic("help") + `<span>${esc(typeof LL === "function" ? LL("s.help", "Подсказать") : "Подсказать")}</span>`;
   $("newBtn").innerHTML = ic("compose") + "Новый чат";
   $("navBtn").innerHTML = ic("burger"); $("composeBtn").innerHTML = ic("compose"); $("navSearchBtn").innerHTML = ic("search");
-  $("navMoreBtn").innerHTML = $("chatMoreBtn").innerHTML = ic("more"); $("navFoldBtn").innerHTML = ic("fold"); $("navSet").innerHTML = ic("settings") + "<span>Настройки</span>"; $("navCloseBtn").innerHTML = ic("x"); $("navNew").innerHTML = ic("compose") + "<span>Новый чат</span>";
+  $("navMoreBtn").innerHTML = $("chatMoreBtn").innerHTML = ic("more"); $("navFoldBtn").innerHTML = ic("fold"); $("navGrp").innerHTML = `<span>${esc(L("nav.sections", "Разделы"))}</span>` + ic("chev", "s16"); $("navSet").innerHTML = ic("settings") + "<span>Настройки</span>"; $("navCloseBtn").innerHTML = ic("x"); $("navNew").innerHTML = ic("compose") + "<span>Новый чат</span>";
   // Две строки по четыре; «Завершить» — в верхнем левом углу, дальше всего от большого пальца, и с подтверждением.
   // «Быстрые функции» (разбор Gemini и таблица отладочного, «да» владельца 20.11): только то, что меняет следующее
   // сообщение — модель и усилие, интеграции чата, «/команды» (режим разработчика). «Прослушать» — под каждым
@@ -1951,7 +1961,7 @@ const og = (grp, k) => ` data-og="${esc(grp + "|" + k)}"`;
 function navRow(s, sub, grp) {
   const st = ST[s.status] || ST.idle, name = dn(s), nw = isNew(s), mt = navMeta(s), tip = name + (s.title && s.title !== name ? " — «" + s.title + "»" : "") + " — " + st.label + (nw ? " · новый ответ" : "") + (mt ? " · " + mt : "");   // модель, контекст — в подсказке
   return `<div class="nrow${s.id === current && view === "session" ? " on" : ""}${s.pinned ? " pinned" : ""}${sub ? " sub" : ""}${nw ? " new" : ""}" data-nw="${esc(s.id)}"${grp ? og(grp, skey(s)) : ""} role="listitem" tabindex="0" title="${esc(tip)}">`
-    + `<span class="sdot ${st.cls}"></span><span class="ntx"><span class="nm">${esc(name)}</span></span>${nw ? '<span class="nnew"></span>' : ""}<span class="tm">${esc(navTime(lastMsg(s)))}</span>${navBtns(s, canPin(s))}</div>`;
+    + `<span class="sdot ${st.cls}" title="${esc(st.label)}"></span><span class="ntx"><span class="nm">${esc(name)}</span></span>${nw ? '<span class="nnew" title="Новый ответ"></span>' : ""}<span class="tm">${esc(navTime(lastMsg(s)))}</span>${navBtns(s, canPin(s))}</div>`;
 }
 function navProj(p, list, open, grp) {
   const n = p.waiting ? p.waiting + " ждут" : String(list.length || p.chats || "");
@@ -2078,6 +2088,10 @@ $("navBg").onclick = () => navOpen(false);
 $("navNew").onclick = () => newChat();
 $("navToday").onclick = () => { navOpen(false); briefGo(); };              // «Сегодня» — брифинг (Gemini №8)
 $("navTasks").onclick = () => { navOpen(false); part("tasks").then(() => tasksOpen()); };
+// «Разделы» (Сегодня, Задачи, Штаб…) сворачиваются одной группой со стрелкой; выбор помнится на этом устройстве
+const navRowsFold = (off) => { document.body.classList.toggle("nav-rows-off", off); $("navGrp").setAttribute("aria-expanded", String(!off)); };
+navRowsFold(store("navRowsOff") === "1");
+$("navGrp").onclick = () => { const off = !document.body.classList.contains("nav-rows-off"); store("navRowsOff", off ? "1" : "0"); navRowsFold(off); };
 $("navBoard").onclick = () => { navOpen(false); part("board").then((m) => m.open(), (e) => toast(e.message)); };   // «Штаб» (29.11)
 $("navMeet").onclick = () => { navOpen(false); part("meeting").then((m) => m.open()); };   // протоколы встреч (22.11)
 $("navSys").onclick = () => { navOpen(false); part("system").then((m) => m.open(), (e) => toast(e.message)); };   // «Система» (0012, п. 5.4)
@@ -4664,7 +4678,7 @@ function renderChat(toBottom) {
   if (!document.hidden && hist.length) store(jk, hist.at(-1).i);
   const aiMsg = (m) => m.human ? `<div class="msg ai" data-i="${m.i}"><div class="s-err"${meta?.role === "owner" ? ` title="${esc(m.text)}"` : ""}>${ic("warn")}<span>${esc(m.human[LANG] || m.human.ru)}</span></div></div>`
     : `<div class="msg ai" data-i="${m.i}"><div class="bubble md">${md(m.text)}</div>
-        <div class="acts">${canSay ? `<button data-say="${m.i}">${ic("vol", "s16")}Прослушать</button>` : ""}<span class="when" style="margin-left:auto">${esc(localTs(m.ts))}</span><button type="button" data-mcopy="1">${ic("copy", "s16")}${esc(copyLbl())}</button></div>${voiceRow(m)}</div>`;
+        <div class="acts">${canSay ? `<button class="btn quiet sm" data-say="${m.i}">${ic("vol", "s16")}Прослушать</button>` : ""}<span class="when" style="margin-left:auto">${esc(localTs(m.ts))}</span><button type="button" data-mcopy="1">${ic("copy", "s16")}${esc(copyLbl())}</button></div>${voiceRow(m)}</div>`;
   // GAS-29: ход Claude дописывается в журнал по блоку — последний ответ растёт. Тот же узел, новое содержимое на месте:
   // morph его не пересоздаёт (не «появляется» заново, не мигает), дообработка — как у новых.
   const gm = lastAi != null && box.querySelector(`.msg.ai[data-i="${lastAi}"]`), grown = [];
@@ -5043,7 +5057,8 @@ async function say(full, btn, msg) {
   const saved = voiceSaved(w, msg, full);
   stopPlayer(true); const v = voice = { w, name, msg, full, state: "prep" }; renderChat(false); voiceUi();
   try {
-    const url = `/api/tts?w=${encodeURIComponent(w)}&full=${full ? 1 : 0}${msg == null ? "" : "&msg=" + msg}`;
+    const lead = " ".join(String(hist.find((m) => m.i === msg)?.text || "").split()).slice(0, 60);   // отпечаток сообщения: номера сдвигаются
+    const url = `/api/tts?w=${encodeURIComponent(w)}&full=${full ? 1 : 0}${msg == null ? "" : "&msg=" + msg}${lead ? "&k=" + encodeURIComponent(lead) : ""}`;
     const blob = DEMO ? demoTone() : await ttsFetch(url, v, saved?.t > 1);
     if (voice !== v) return;                        // пока готовили — остановили, начали другое или сменили режим
     const fromHead = !!v.head; v.head = false;     // дальше играет полный ответ: его конец — настоящий конец
@@ -7096,12 +7111,13 @@ function tasksLabel(t) {                                 // «Задачи: ср
   const u = t.urgent ? "срочно " + t.urgent + (t.waiting ? ` (из них ждут вас ${t.waiting})` : "") : "";
   return "Задачи: " + ([u, t.doing ? "в работе " + t.doing : ""].filter(Boolean).join(", ") || (t.open ? t.open + " открыто" : "всё решено"));
 }
+const TQ_TIP = { "tq-r": "Срочно", "tq-o": "Из срочных — ждут вас", "tq-y": "В работе", "tq-g": "Открытых задач нет", open: "Открытых задач" };   // подсказки к цветным числам «Задач»
 function tasksCount() {
   // Сводка (владелец 17.11): красный — срочно, оранжевый — из них ждут вас, жёлтый — в работе; нет открытых — зелёный
   const b = $("spaces").querySelector(".sp-tasks"), t = taskNums(), n = t.open;
   const parts = [["tq-r", t.urgent], ["tq-o", t.waiting], ["tq-y", t.doing]].filter((x) => x[1]);
-  const html = ic("tasks") + '<span class="lbl">Задачи</span><span class="tqs">' + (parts.length ? parts.map(([c, k]) => `<b><i class="sdot ${c}"></i>${k}</b>`).join("")
-    : n ? `<b>${n}</b>` : '<b><i class="sdot tq-g"></i>0</b>') + "</span>";
+  const html = ic("tasks") + '<span class="lbl">Задачи</span><span class="tqs">' + (parts.length ? parts.map(([c, k]) => `<b title="${TQ_TIP[c]}"><i class="sdot ${c}"></i>${k}</b>`).join("")
+    : n ? `<b title="${TQ_TIP.open}">${n}</b>` : `<b title="${TQ_TIP["tq-g"]}"><i class="sdot tq-g"></i>0</b>`) + "</span>";
   if (b.innerHTML !== html) b.innerHTML = html;
   if ($("navTasks").innerHTML !== html) $("navTasks").innerHTML = html;
   const lab = tasksLabel(t);
@@ -7572,55 +7588,7 @@ function sAgents() {
       else if (b.dataset.sffiles) { bg.remove(); sfFiles(SIM.w); }
     });
 }
-// Проекты и чаты (задача 49): проект → открытые чаты, «Новый чат», «Прошлые чаты» (перечитать и продолжить).
-function sProjects(pid) {
-  const cur = SIM.list.find((x) => x.id === SIM.w);
-  let pick = pid || cur?.project || SIM.projects[0]?.id, past = null;
-  const bg = sSheet(hv("simple.agents"), T("pj.sheet"), "", async (b) => {
-    if (b.dataset.pj) { pick = b.dataset.pj; past = null; haptic("selectionChanged"); return paint(); }
-    if (b.dataset.w) { bg.remove(); return sPick(b.dataset.w); }
-    if (b.dataset.ssclosed) { bg.remove(); return ssClosed(); }
-    if (b.dataset.pjnew) return busy(b, T("pj.new.wait"), async () => {
-      try { const r = await api("/api/project/session", { id: pick }); bg.remove(); toast(T("pj.new.done"), 3000); await sLoad(); sPick(r.id); }
-      catch (e) { toast(failText(e, T("s.fail")), 5000); }
-    });
-    if (b.dataset.pjpast) return busy(b, T("s.loading"), async () => {
-      try { past = await api("/api/project/sessions?id=" + encodeURIComponent(pick)); paint(); } catch (e) { toast(T("s.fail"), 3500); }
-    });
-    if (b.dataset.past) { const c = past?.chats.find((x) => x.sid === b.dataset.past); if (c) sPast(pick, c, bg); return; }
-    if (b.dataset.snew) { bg.remove(); return sNewAgent(); }
-  });
-  const body = bg.querySelector(".s-body");
-  function paint() {
-    const p = SIM.projects.find((x) => x.id === pick), chats = SIM.list.filter((x) => x.project === pick);
-    body.innerHTML = `<p class="note">${esc(T("pj.hint"))}</p><p class="s-lbl">${esc(T("pj.projects"))}</p>
-      <div class="scn-opts">${SIM.projects.map((x) => sChip(x.id === pick, `data-pj="${esc(x.id)}"`, x.name, x.waiting ? '<i class="sdot s-approval"></i>' : "")).join("")}</div>`
-      + (p ? `<p class="s-lbl">${esc(T("pj.chats", { p: p.name }))}</p>`
-        + (chats.length ? `<div class="scn-opts">${chats.map((x) => sChip(x.id === SIM.w, `data-w="${esc(x.id)}"`, sName(x), sDot(x))).join("")}</div>` : `<p class="note">${esc(T("pj.none"))}</p>`)
-        + `<div class="scn-opts">${canNew() ? sChip(true, 'data-pjnew="1"', T("pj.new"), ic("plus")) : ""}${sChip(false, 'data-pjpast="1"', T("pj.past"), ic("folder"))}</div>`
-        + (past ? (past.chats.length ? `<div class="scn-opts">${past.chats.map((c) => sChip(false, `data-past="${esc(c.sid)}"`, c.title)).join("")}</div>` : `<p class="note">${esc(T("pj.past.none"))}</p>`)
-          + (past.keep_days < 366 ? `<p class="note">${esc(T("pj.past.keep", { n: past.keep_days }))}</p>` : "") : "") : "")
-      + (canNew() || meta?.space ? `<div class="scn-opts">${canNew() ? sChip(false, 'data-snew="1"', T("s.new"), ic("plus")) : ""}${meta?.space ? sChip(false, 'data-ssclosed="1"', T("ss.trash"), ic("trash")) : ""}</div>` : "");
-  }
-  paint();
-}
-async function sPast(pid, c, parent) {                // прошлый чат — только чтение; «Продолжить» откроет его снова
-  const bg = sSheet(hv("simple.past"), c.title || T("pj.past.title"), `<div class="chat s-past"><p class="note">${esc(T("s.loading"))}</p></div>`
-    + (canNew() && c.mine ? `<div class="scn-opts">${sChip(true, 'data-resume="1"', T("pj.resume"), ic("play"))}</div>` : ""), (b) => {
-    if (b.dataset.resume) return busy(b, T("pj.resume.wait"), async () => {
-      try { const r = await api("/api/project/resume", { id: pid, sid: c.sid }); bg.remove(); parent?.remove(); await sLoad(); sPick(r.id); }
-      catch (e) { toast(T("s.fail"), 3500); }
-    });
-  });
-  try {
-    const d = await api(`/api/project/history?id=${encodeURIComponent(pid)}&sid=${encodeURIComponent(c.sid)}`);
-    const box = bg.querySelector(".s-past");
-    box.innerHTML = d.items.map(sMsg).join("") || `<p class="note">${esc(T("pj.past.none"))}</p>`;
-    box.querySelectorAll(".bubble").forEach(linkify);    // ссылки — и в завершённом чате простого режима
-    box.querySelectorAll("table").forEach((t) => { const w = document.createElement("div"); w.className = "tbl"; t.replaceWith(w); w.append(t); });
-    codeCopy(box);
-  } catch (e) { bg.querySelector(".s-past").innerHTML = `<p class="note">${esc(T("s.fail"))}</p>`; }
-}
+function sProjects(...a) { return part("sheets").then(() => sProjects(...a)); }   // «Проекты и чаты» — js/sheets.js
 function sNewAgent(...a) { return part("sheets").then(() => sNewAgent(...a)); }   // тело — js/sheets.js
 function sSettings(...a) { return part("sheets").then(() => sSettings(...a)); }   // тело — js/sheets.js
 async function sReply() {                             // только по нажатию: одна строка агенту — отвечать на выбранном языке

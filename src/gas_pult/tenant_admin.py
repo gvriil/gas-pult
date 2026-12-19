@@ -306,7 +306,7 @@ def repair_journals(lay: Layout, s: Sys, slugs: list[str] | None = None) -> int:
 
 
 def meta_of(old: dict | None, slug: str, title=None, jurisdiction=None, persona=None, profile=None,
-            assistant=None) -> dict:
+            assistant=None, tz=None) -> dict:
     """Описание пространства: старое + то, что передали явно; всё проверено. Профиль по умолчанию — с ключом API."""
     m = dict(old or {})
     if title is not None:
@@ -326,6 +326,8 @@ def meta_of(old: dict | None, slug: str, title=None, jurisdiction=None, persona=
     m["profile"] = prof or tenants.default_profile(m["jurisdiction"])
     if assistant is not None:
         m["assistant"] = space_claudemd.check_name(assistant)
+    if tz is not None:
+        m["tz"] = tenants.check_tz(tz)
     m.setdefault("created", time.strftime("%Y-%m-%dT%H:%M:%S"))
     return m
 
@@ -379,13 +381,14 @@ def need_setup(lay: Layout, s: Sys):
 
 def create(lay: Layout, s: Sys, slug: str, title=None, jurisdiction=None, persona=None, profile=None,
            budget: float | None = None, size: str = DEFAULT_SIZE, period: int | None = None,
-           day_cap: float | None = None, start: str | None = None, assistant: str | None = None) -> dict:
+           day_cap: float | None = None, start: str | None = None, assistant: str | None = None,
+           tz: str | None = None) -> dict:
     slug, size = tenants.check_slug(slug), check_size(size)
     need_setup(lay, s)
     p = tenants.paths(slug, lay.tenants)
     u = tenants.user_of(slug)
     old = tenants.load(slug, lay.tenants)
-    meta = meta_of(old, slug, title, jurisdiction, persona, profile, assistant)
+    meta = meta_of(old, slug, title, jurisdiction, persona, profile, assistant, tz)
     if budget is not None and not 0 <= float(budget) <= 1000:
         raise ValueError("бюджет — от 0 до 1000 USD в день")
     if period is not None and not 1 <= int(period) <= 366:
@@ -479,6 +482,26 @@ def create(lay: Layout, s: Sys, slug: str, title=None, jurisdiction=None, person
     return meta
 
 
+def install_tz(lay: Layout, s: Sys, slug: str, meta: dict | None = None):
+    """Часовой пояс для «Напомни …» (``napomni``: ``~/.lagoda/settings.json`` пользователя пространства): из ``tz``
+    пространства или по стране (``tenants.tz_of``). Уже выбранный человеком пояс не трогаем — только пустое место."""
+    t = meta or tenants.load(slug, lay.tenants) or {}
+    tz = tenants.tz_of(t)
+    if not tz:
+        return
+    p, u = tenants.paths(slug, lay.tenants), tenants.user_of(slug)
+    d = p["home"] / ".lagoda"
+    f = d / "settings.json"
+    try:
+        cur = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        cur = {}
+    if not isinstance(cur, dict) or cur.get("tz"):
+        return
+    s.mkdir(d, 0o700, u, u)
+    s.write(f, json.dumps({**cur, "tz": tz}, ensure_ascii=False) + "\n", 0o600, u, u)
+
+
 def install_persona(lay: Layout, s: Sys, slug: str, meta: dict | None = None):
     """Памятка агенту в ``CLAUDE.md`` папки Claude пространства (``space_claudemd``) — для персоны «владелец бизнеса».
     Существующий текст (блок ``napomni``, свои правки) не перезаписывается: блок между метками обновляется, нет —
@@ -508,6 +531,7 @@ def install_agents(lay: Layout, s: Sys, slug: str, meta: dict | None = None):
         else:
             s.write(p["claude"] / rel, text, 0o644, "root", u)
     install_persona(lay, s, slug, meta)
+    install_tz(lay, s, slug, meta)
 
 
 def agents(lay: Layout, s: Sys, slugs: list[str]):
@@ -1034,6 +1058,9 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--day-cap", type=float,
                    help="потолок дня в нормах, например 3 (по умолчанию выключен; 0 — выключить)")
     c.add_argument("--start", help="первый день периода ГГГГ-ММ-ДД (по умолчанию — прежний или сегодня)")
+    c.add_argument("--tz", help="часовой пояс пространства для напоминаний, например Europe/Moscow (по умолчанию — по "
+                   "стране: RU Москва, AE Дубай, NL Амстердам, DE Берлин, ES Мадрид, GB Лондон, US Нью-Йорк, "
+                   "CA Торонто)")
     c.add_argument("--assistant", help=f"имя помощника в CLAUDE.md персоны business_owner (по умолчанию "
                    f"{space_claudemd.DEFAULT_NAME})")
     c.add_argument("--size", default=DEFAULT_SIZE, help="диск пространства (по умолчанию 2G)")
@@ -1110,7 +1137,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if a.cmd == "create":
             create(lay, s, a.slug, a.title, a.jurisdiction, a.persona, a.profile, a.budget, a.size, a.period,
-                   a.day_cap, a.start, a.assistant)
+                   a.day_cap, a.start, a.assistant, a.tz)
         elif a.cmd == "list":
             listing(lay, s)
         elif a.cmd == "agents":

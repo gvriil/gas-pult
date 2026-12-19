@@ -690,6 +690,8 @@
 .sheet.ask .ask-btns .btn { flex: 0 0 auto; margin: 0; }
 @media (min-width: 900px) { .sheet.ask { width: min(420px, 100%); } }
 
+/* Окно подтверждения — поверх любых экранов («Сегодня» 60, сообщения 61), как было у системного confirm() */
+.sheet-bg.ask-bg { z-index: 90; }
 /* ===== «Инструкции»: файлы-контекст уровня (js/projabout.js) ===== */
 .pa-files { list-style: none; margin: 0 0 8px; padding: 0; }
 .pa-files:empty { display: none; }

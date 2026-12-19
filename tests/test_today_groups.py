@@ -97,11 +97,11 @@ def test_yes_asks_and_chat_opens_new_chat(page):
     pg, _ = page
     pg.evaluate("window.__api && (window.api = window.__api); delete window.demoApi.brief")
     _open(pg)
-    asked = []
-    pg.once("dialog", lambda d: (asked.append(d.message), d.dismiss()))
     pg.click('.brief .dec:nth-of-type(2) [data-a="yes"]')                         # PR — слияние после подтверждения
+    pg.wait_for_selector(".sheet.ask")                                            # общее окно подтверждения (js/ask.js)
+    assert "shop/site#42" in pg.inner_text(".sheet.ask")                          # спросили «Слить …?»
+    pg.click(".sheet.ask [data-no]")                                              # отказались
     pg.wait_for_timeout(300)
-    assert asked and "shop/site#42" in asked[0]                                   # спросили «Слить …?», отказались
     assert pg.locator(".brief .dec").count() == 3                                 # без подтверждения ничего не ушло
     pg.keyboard.press("Escape")
     _open(pg)

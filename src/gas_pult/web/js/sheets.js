@@ -89,7 +89,7 @@ function openHelp() {
   if (document.querySelector(".help-bg")) return;
   const bg = document.createElement("div"); bg.className = "sheet-bg help-bg"; bg.ctx = helpContext();
   bg.innerHTML = `<div class="sheet help" role="dialog" aria-label="${esc(L("help.title", "Помощник"))}"><h3>${ic("help", "s16")}${esc(L("help.title", "Помощник"))}</h3><div class="hwhere"></div>
-    <div class="hmsgs" aria-live="polite"></div><div class="hchips"></div>${view === "login" ? "" : `<button class="htour" data-tour-here>${ic("spark", "s16")}${SIM.on ? esc(L("help.tour", "Показать тур")) : "Показать тур по этому экрану"}</button>`}${meta?.role === "owner" && !SIM.on && view !== "login" ? `<button class="htour" data-demo-here>${ic("flask", "s16")}Демо и тесты</button>` : ""}
+    <div class="hmsgs" aria-live="polite"></div><div class="hchips"></div>${view === "login" ? "" : `<button class="htour" data-tour-here>${ic("spark", "s16")}${SIM.on ? esc(L("help.tour", "Показать тур")) : "Показать тур по этому экрану"}</button>`}${view === "login" ? "" : `<button class="htour" data-legend-here>${ic("help", "s16")}${esc(L("help.legend", "Что значат значки и точки"))}</button>`}${meta?.role === "owner" && !SIM.on && view !== "login" ? `<button class="htour" data-demo-here>${ic("flask", "s16")}Демо и тесты</button>` : ""}
     <form class="hrow"><input name="q" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="${esc(L("help.ask", "Спросите, что непонятно…"))}" aria-label="${esc(L("help.ask.aria", "Вопрос помощнику"))}">
       <button class="hsend" type="submit" aria-label="${esc(L("help.send", "Спросить"))}">${ic("send")}</button></form>
     <button class="cancel" data-close>${esc(L("help.close", "Закрыть"))}</button></div>`;
@@ -97,6 +97,7 @@ function openHelp() {
     const b = e.target.closest("button");
     if (e.target === bg || b?.hasAttribute("data-close")) return bg.remove();   // лист под ним остаётся
     if (!b) return;
+    if (b.hasAttribute("data-legend-here")) { bg.remove(); return legend(); }
     if (b.hasAttribute("data-tour-here")) { bg.remove(); return SIM.on ? part("ladtour").then((m) => m.start()) : startTour(tourKind(), true); }
     if (b.hasAttribute("data-demo-here")) { bg.remove(); return demoSheet(); }   // «Демо и тесты» — здесь (#203)
     const id = b.closest(".ha")?.dataset.id;
@@ -380,4 +381,54 @@ function sSettings() {
   });
 }
 
-Object.assign(window, { sessionSheet, loginSheet, openHelp, moduleView, keysSheet, costSheet, capsSheet, newFolder, codexCard, renderFallback, sNewAgent, sSettings });
+// Проекты и чаты (задача 49): проект → открытые чаты, «Новый чат», «Прошлые чаты» (перечитать и продолжить).
+function sProjects(pid) {
+  const cur = SIM.list.find((x) => x.id === SIM.w);
+  let pick = pid || cur?.project || SIM.projects[0]?.id, past = null;
+  const bg = sSheet(hv("simple.agents"), T("pj.sheet"), "", async (b) => {
+    if (b.dataset.pj) { pick = b.dataset.pj; past = null; haptic("selectionChanged"); return paint(); }
+    if (b.dataset.w) { bg.remove(); return sPick(b.dataset.w); }
+    if (b.dataset.ssclosed) { bg.remove(); return ssClosed(); }
+    if (b.dataset.pjnew) return busy(b, T("pj.new.wait"), async () => {
+      try { const r = await api("/api/project/session", { id: pick }); bg.remove(); toast(T("pj.new.done"), 3000); await sLoad(); sPick(r.id); }
+      catch (e) { toast(failText(e, T("s.fail")), 5000); }
+    });
+    if (b.dataset.pjpast) return busy(b, T("s.loading"), async () => {
+      try { past = await api("/api/project/sessions?id=" + encodeURIComponent(pick)); paint(); } catch (e) { toast(T("s.fail"), 3500); }
+    });
+    if (b.dataset.past) { const c = past?.chats.find((x) => x.sid === b.dataset.past); if (c) sPast(pick, c, bg); return; }
+    if (b.dataset.snew) { bg.remove(); return sNewAgent(); }
+  });
+  const body = bg.querySelector(".s-body");
+  function paint() {
+    const p = SIM.projects.find((x) => x.id === pick), chats = SIM.list.filter((x) => x.project === pick);
+    body.innerHTML = `<p class="note">${esc(T("pj.hint"))}</p><p class="s-lbl">${esc(T("pj.projects"))}</p>
+      <div class="scn-opts">${SIM.projects.map((x) => sChip(x.id === pick, `data-pj="${esc(x.id)}"`, x.name, x.waiting ? '<i class="sdot s-approval"></i>' : "")).join("")}</div>`
+      + (p ? `<p class="s-lbl">${esc(T("pj.chats", { p: p.name }))}</p>`
+        + (chats.length ? `<div class="scn-opts">${chats.map((x) => sChip(x.id === SIM.w, `data-w="${esc(x.id)}"`, sName(x), sDot(x))).join("")}</div>` : `<p class="note">${esc(T("pj.none"))}</p>`)
+        + `<div class="scn-opts">${canNew() ? sChip(true, 'data-pjnew="1"', T("pj.new"), ic("plus")) : ""}${sChip(false, 'data-pjpast="1"', T("pj.past"), ic("folder"))}</div>`
+        + (past ? (past.chats.length ? `<div class="scn-opts">${past.chats.map((c) => sChip(false, `data-past="${esc(c.sid)}"`, c.title)).join("")}</div>` : `<p class="note">${esc(T("pj.past.none"))}</p>`)
+          + (past.keep_days < 366 ? `<p class="note">${esc(T("pj.past.keep", { n: past.keep_days }))}</p>` : "") : "") : "")
+      + (canNew() || meta?.space ? `<div class="scn-opts">${canNew() ? sChip(false, 'data-snew="1"', T("s.new"), ic("plus")) : ""}${meta?.space ? sChip(false, 'data-ssclosed="1"', T("ss.trash"), ic("trash")) : ""}</div>` : "");
+  }
+  paint();
+}
+async function sPast(pid, c, parent) {                // прошлый чат — только чтение; «Продолжить» откроет его снова
+  const bg = sSheet(hv("simple.past"), c.title || T("pj.past.title"), `<div class="chat s-past"><p class="note">${esc(T("s.loading"))}</p></div>`
+    + (canNew() && c.mine ? `<div class="scn-opts">${sChip(true, 'data-resume="1"', T("pj.resume"), ic("play"))}</div>` : ""), (b) => {
+    if (b.dataset.resume) return busy(b, T("pj.resume.wait"), async () => {
+      try { const r = await api("/api/project/resume", { id: pid, sid: c.sid }); bg.remove(); parent?.remove(); await sLoad(); sPick(r.id); }
+      catch (e) { toast(T("s.fail"), 3500); }
+    });
+  });
+  try {
+    const d = await api(`/api/project/history?id=${encodeURIComponent(pid)}&sid=${encodeURIComponent(c.sid)}`);
+    const box = bg.querySelector(".s-past");
+    box.innerHTML = d.items.map(sMsg).join("") || `<p class="note">${esc(T("pj.past.none"))}</p>`;
+    box.querySelectorAll(".bubble").forEach(linkify);    // ссылки — и в завершённом чате простого режима
+    box.querySelectorAll("table").forEach((t) => { const w = document.createElement("div"); w.className = "tbl"; t.replaceWith(w); w.append(t); });
+    codeCopy(box);
+  } catch (e) { bg.querySelector(".s-past").innerHTML = `<p class="note">${esc(T("s.fail"))}</p>`; }
+}
+
+Object.assign(window, { sessionSheet, loginSheet, openHelp, moduleView, keysSheet, costSheet, capsSheet, newFolder, codexCard, renderFallback, sNewAgent, sSettings, sProjects });

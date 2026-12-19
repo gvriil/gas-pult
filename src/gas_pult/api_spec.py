@@ -978,8 +978,24 @@ def outputs() -> dict[Path, str]:
     return {DOCS / "API.md": markdown(), DOCS / "openapi.json": openapi_json()}
 
 
+def unlabeled(spec: dict | None = None) -> list[str]:
+    """Адреса без метки для пространства (``access``: SPACE_OK / SPACE_EMPTY / OWNER_ONLY / SPACE_CLOSED) и адреса с
+    двумя противоречащими метками. Пусто — всё размечено."""
+    from gas_pult import access
+    spec = spec if spec is not None else scan()
+    member, closed = set(access.SPACE_OK) | set(access.SPACE_EMPTY), set(access.OWNER_ONLY) | set(access.SPACE_CLOSED)
+    bad = [f"{p}: нет метки для пространства (access.SPACE_OK / SPACE_EMPTY / SPACE_CLOSED)"
+           for p in sorted(spec) if p not in member | closed]
+    return bad + [f"{p}: и открыт участнику, и закрыт" for p in sorted(member & closed)]
+
+
 def main(argv: list[str] | None = None) -> int:
-    check = "--check" in (sys.argv[1:] if argv is None else argv)
+    args = sys.argv[1:] if argv is None else argv
+    if "--space-labels" in args:                 # проверка rules: у каждого адреса — метка для пространства
+        bad = unlabeled()
+        print("\n".join(bad))
+        return 1 if bad else 0
+    check = "--check" in args
     stale = []
     for path, text in outputs().items():
         if path.exists() and path.read_text(encoding="utf-8") == text:
