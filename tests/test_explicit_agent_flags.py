@@ -95,9 +95,10 @@ def test_chat_choice_only_for_the_same_agent():
     assert SessionsPart.chat_choice(me, codex, {}) == {} and SessionsPart.chat_choice(me, codex, None) == {}
 
 
-def test_space_gemini_is_explicit_by_default():
+def test_space_gemini_is_explicit_by_default(monkeypatch):
     """Окно Gemini в пространстве: усилие всегда явное (``--effort high`` по умолчанию), выбор человека — как выбран."""
     from gas_pult import space_agy
+    monkeypatch.setattr(space_agy, "models", lambda *a, **k: [])               # список моделей — отдельный тест
     assert " --effort high " in space_agy.command("alpha", "/p")
     assert " --effort low " in space_agy.command("alpha", "/p", effort="low")
     assert " --model gemini-4-neon-high " in space_agy.command("alpha", "/p", model="gemini-4-neon-high")
@@ -140,3 +141,29 @@ def test_restart_remembers_model_and_effort_of_an_open_agent_chat(monkeypatch):
     p.remember_agent_choice("claude", {"sid": "s1"}, "opus", "high")               # у Claude свой путь — не пишем
     p.remember_agent_choice("codex", {"sid": ""}, "gpt-6.3-astra", "low")          # чата ещё нет — писать некуда
     assert put == [("s1", "codex", "gpt-6.3-astra", "low", True), ("s1", "codex", "gpt-6.2-sol", "high", True)]
+
+
+AGY_OUT = "Fetching available models…\ngemini-4-neon-high\tGemini Neon (High)\ngemini-4-neon-low\tGemini Neon (Low)\n"
+
+
+def test_space_gemini_models_come_from_the_space_user(monkeypatch):
+    """Gemini в пространстве: список ``agy models`` — от пользователя пространства (его вход), кэш как у владельца;
+    по умолчанию — явная первая модель, а не «Авто» программы (владелец 19.12)."""
+    from gas_pult import agy_journal, space_agy, space_models
+    agy_journal._bg.forget()
+    ran = []
+    got = space_agy.models("alpha", wait=True, run=lambda slug, script, t=30: (ran.append(script), AGY_OUT)[1])
+    assert [m["id"] for m in got] == ["gemini-4-neon-high", "gemini-4-neon-low"] and "agy models" in ran[0]
+    space_agy.models("alpha", run=lambda *a: pytest_fail())                    # кэш: второй раз не ходим
+    cmd = space_agy.command("alpha", "/p")
+    assert " --model gemini-4-neon-high " in cmd and " --effort high " in cmd
+    monkeypatch.setattr(space_models.tenants, "load", lambda slug: {"claude_login": False, "jurisdiction": ""})
+    found = space_models.choices("alpha", [], keys_of=lambda s: set(), gemini=lambda s: True)
+    gem = next(p for p in found if p["id"] == "antigravity")
+    assert [m["alias"] for m in gem["models"]] == ["gemini-4-neon-high", "gemini-4-neon-low"]
+    space_models.check(found, "antigravity", "")                              # «по умолчанию» — допустимо
+    agy_journal._bg.forget()
+
+
+def pytest_fail():
+    raise AssertionError("кэш не сработал: agy models запущен повторно")
