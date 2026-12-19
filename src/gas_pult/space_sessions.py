@@ -27,6 +27,7 @@ from gas_pult import tenants, transcripts
 KEEP_DAYS = 30                            # как корзина чатов владельца (chat_trash.KEEP_DAYS)
 NAME_MAX = 60
 TRASH = "sessions"                        # trash/sessions/<время>__<папка>
+MTIME = ".mtime"                          # рядом с записью корзины проектов: прежнее время папки (для «Вернуть»)
 CHAT_TRASH = "chats"                      # trash/chats/<время>__<id чата>: журнал и «.meta» (папка, название)
 CHAT_ID = re.compile(r"^\d{8}-\d{6}__[0-9a-f-]{36}$")
 JOURNAL = ".journal"                      # журнал разговора внутри записи корзины
@@ -137,7 +138,8 @@ def trash(slug: str, folder: str, now: float | None = None) -> dict:
     dst, jdir = trash_dir(slug) / tid, transcripts.project_dir(str(src), tenants.paths(slug)["claude"])
     q = shlex.quote
     sh(slug, f"[ -d {q(str(src))} ] && [ ! -L {q(str(src))} ] || {{ echo 'нет такой сессии'; exit 1; }}; "
-             f"mkdir -p {q(str(trash_dir(slug)))} && mv -- {q(str(src))} {q(str(dst))} && "
+             f"mkdir -p {q(str(trash_dir(slug)))} && stat -c %Y -- {q(str(src))} > {q(str(dst) + MTIME)} && "
+             f"mv -- {q(str(src))} {q(str(dst))} && "
              f"if [ -d {q(str(jdir))} ]; then mv -- {q(str(jdir))} {q(str(dst / JOURNAL))}; fi && "
              f"touch -- {q(str(dst))}")
     return {"id": tid, "until": int(now + KEEP_DAYS * 86400)}
@@ -149,6 +151,7 @@ def trash_list(slug: str, now: float | None = None) -> list[dict]:
     d = shlex.quote(str(trash_dir(slug)))
     out = sh(slug, f"cd {d} 2>/dev/null || exit 0; find . -mindepth 1 -maxdepth 1 -type d -mtime +{KEEP_DAYS} "
                    "-exec rm -rf -- {} + ; "
+                   f"find . -mindepth 1 -maxdepth 1 -type f -name '*{MTIME}' -mtime +{KEEP_DAYS} -delete; "
                    'for x in */; do [ -d "$x" ] && printf "%s\\t%s\\n" "$(stat -c %Y -- "$x")" "${x%/}"; done; true')
     rows = []
     for line in out.splitlines():
@@ -167,7 +170,11 @@ def restore(slug: str, tid: str) -> str:
     q = shlex.quote
     out = sh(slug, f"[ -d {q(str(src))} ] || {{ echo 'нет такой записи в корзине'; exit 1; }}; mkdir -p {q(str(root))} "
                    f"&& cd {q(str(root))} && n={q(base)}; i=2; while [ -e \"$n\" ]; do n={q(base)}\" $i\"; i=$((i+1)); "
-                   f"done; mv -- {q(str(src))} \"$n\" && printf '%s' \"$n\"")
+                   f"done; mv -- {q(str(src))} \"$n\" && "
+                   # время изменения папки — прежнее (до «Удалить»): проект возвращается на своё место в списке, а не
+                   # первым («changed» — по mtime папки; корзина метит удаление через touch)
+                   f"if [ -f {q(str(src) + MTIME)} ]; then touch -d \"@$(cat -- {q(str(src) + MTIME)})\" -- \"$n\" "
+                   f"2>/dev/null; rm -f -- {q(str(src) + MTIME)}; fi; printf '%s' \"$n\"")
     name = out.strip().splitlines()[-1]
     path, home = root / name, tenants.paths(slug)["claude"]
     jsrc, jdst = path / JOURNAL, transcripts.project_dir(str(path), home)
