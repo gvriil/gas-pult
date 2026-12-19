@@ -113,3 +113,35 @@ def test_undo_works_right_after_move_even_if_window_reports_other_id(chat):  # n
     assert code == 200 and back["project_name"] == "Меню", back
     assert journal_in(w, "Меню").is_file() and not journal_in(w, "Касса").exists()
     assert tenants.tmux_of("demo").window(spaces.split(back["id"])[1])["sid"] == SID    # метка нового окна — сразу
+
+
+def test_undo_right_after_move_when_pult_cannot_yet_read_new_journal(chat, monkeypatch):  # noqa: F811
+    """Финальный прогон: у только что скопированного журнала группа pult-ro ставится таймером раз в 30 с — «Отменить»
+    сразу после переноса не видело файл («у чата ещё нет разговора»). Теперь права выставляет сам перенос, а наличие
+    журнала проверяется и от имени пространства."""
+    import pathlib
+    w = chat["w"]
+    new_project(w, "Касса")
+    r = call(w, "/api/chat/move", {"w": chat["wid"], "project": "s:demo:Касса"})[1]
+    real = pathlib.Path.is_file
+    hide = str(journal_in(w, "Касса"))
+    monkeypatch.setattr(pathlib.Path, "is_file", lambda self: False if str(self) == hide else real(self))
+    code, back = call(w, "/api/chat/move", {"w": r["id"], "project": "s:demo:Меню"})
+    assert code == 200 and back["project_name"] == "Меню", back
+
+
+def test_move_script_gives_pult_group_access_and_keeps_existing_dir_mode(monkeypatch):
+    from gas_pult import space_sessions, tenants
+    seen = []
+    monkeypatch.setattr(space_sessions, "sh", lambda slug, script, timeout=30: seen.append(script) or "")
+    paths = {"claude": pathlib_path("/c"), "home": pathlib_path("/h")}
+    monkeypatch.setattr(tenants, "paths", lambda slug, base=None: paths)
+    space_sessions.move_journal("demo", "Меню", "Касса", SID)
+    script = seen[0]
+    assert "chgrp -- pult-ro" in script and "chmod g+rxs" in script and "chmod g+r " in script
+    assert "chmod 700" not in script                                     # права уже существующей папки не сужаем
+
+
+def pathlib_path(p):
+    import pathlib
+    return pathlib.Path(p)
