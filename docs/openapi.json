@@ -9713,9 +9713,9 @@
        "schema": {
         "type": "object",
         "properties": {
+         "mode": {},
          "id": {},
          "effort": {},
-         "mode": {},
          "profile": {},
          "model": {},
          "mcp_off": {}

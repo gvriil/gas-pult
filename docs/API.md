@@ -463,7 +463,7 @@
 
 - Кто: участник и выше · метки: `SPACE_OK`, `BUDGET`, `FOCUS_PROJ`
 - Что делает: «Новая сессия в проекте» — ещё одно окно со своим журналом
-- Вход: `id`, `effort`, `mode`, `profile`, `model`, `mcp_off` · выход: —
+- Вход: `mode`, `id`, `effort`, `profile`, `model`, `mcp_off` · выход: —
 
 ### `GET /api/project/delete-preview`
 
