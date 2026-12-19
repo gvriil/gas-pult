@@ -45,6 +45,7 @@
 }
 .icon-btn:hover:not(:disabled) { background: color-mix(in srgb, currentColor 8%, transparent); color: var(--text-primary); }
 .icon-btn.on { background: var(--accent-soft); color: var(--accent-primary); }
+.icon-btn.sm { width: 32px; height: 32px; min-width: 32px; }   /* значок малый: «Копировать», «Изменить» в переписке */
 
 /* Гармонизация базовых кнопок во всех подменю и формах */
 /* Роли: основная (.btn), вторичная (.ghost), тихая (.quiet), опасная (.danger); размеры 44 / .sm 36 px, радиус 8 px (DESIGN.md) */
