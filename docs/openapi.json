@@ -4309,6 +4309,57 @@
    }
   },
 
+  "/api/retry/check": {
+   "get": {
+    "summary": "что агент сделал вовне и какие файлы правил в последнем ходе (для «Ответить ещё раз»)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_retry_check",
+    "x-access": {
+     "role": "viewer",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "w",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "supported": {},
+          "external": {},
+          "files": {},
+          "prompt": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/space/mcp": {
    "get": {
     "summary": "Свои интеграции пространства — без ключей",

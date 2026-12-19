@@ -263,7 +263,7 @@ STT_JOB = ("/api/stt/job", "/api/stt/retry")       # фоновое распоз
 STT_PICK = ("/api/stt/engines", "/api/stt/engine")  # какой движок распознаёт диктовку: свой выбор каждого человека
 SPACE_OK |= set(STT_JOB) | set(STT_PICK) | {"/api/tts/about", "/api/clientlog", "/api/starters", "/api/starter",
                                             "/api/title",
-                            "/api/steps"}
+                            "/api/steps", "/api/retry/check"}
 FOCUS_GET |= {"/api/tts/about", "/api/starters"}
 # Фокус-ссылка — удобства своей сессии (владелец 19.11: «переименования, тёмный/светлый и все остальные»; GAS-13 п.4)
 FOCUS_POST |= {"/api/rename", "/api/starter", "/api/title"}
