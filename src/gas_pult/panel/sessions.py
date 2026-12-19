@@ -1322,6 +1322,7 @@ class SessionsPart:
             with contextlib.suppress(OSError, LookupError):
                 self.tmux.set_focus(wid, str(w["focus"]))
         self.focus.move(w["id"], wid)
+        getattr(self.pult, "note_moved", lambda *a: None)(w["id"], wid)
         if routes := getattr(self.pult, "routes", None):
             routes.moved(w["id"], wid)
         session_ops.keep_choice(self.pult, w["id"], wid, model_used, effort_used if effort_flag(effort_used) else "")
@@ -1393,6 +1394,7 @@ class SessionsPart:
                 with contextlib.suppress(OSError, LookupError):
                     self.tmux.set_focus(wid, str(w["focus"]))
             self.focus.move(w["id"], wid)
+            getattr(self.pult, "note_moved", lambda *a: None)(w["id"], wid)
             if routes := getattr(self.pult, "routes", None):
                 routes.moved(w["id"], wid)
             if interrupted:
@@ -1471,6 +1473,7 @@ class SessionsPart:
         self.focus.move(w["id"], wid)                   # фокус-ссылка — за той же сессией в новом окне
         if profile == "claude":                         # выбор человека: после сна и перезагрузки — тоже подписка
             self.pult.edit_state(lambda now: {"claude_pinned": fallback.pin(now, sid)})
+        getattr(self.pult, "note_moved", lambda *a: None)(w["id"], wid)
         if routes := getattr(self.pult, "routes", None):    # ответы в Telegram на старые сообщения — в новое окно
             routes.moved(w["id"], wid)
         # выбор — только этого чата: «Продолжить» и перезапуск — с ним
