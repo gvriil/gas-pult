@@ -7142,7 +7142,7 @@ async function start() {
   if (meta.role === "viewer" && !$("viewOnly")) $("composer").insertAdjacentHTML("afterend", '<div class="viewonly" id="viewOnly">Доступ только на просмотр</div>');
   $("keys").innerHTML = meta.keys.map((k) => `<button data-key="${esc(k.key)}"${k.key === "C-c" ? ' class="ctrlc" aria-label="Прервать команду: Ctrl+C"' : ""}>${esc(k.label)}</button>`).join("");
   if (!meta.voices.length) document.querySelectorAll("#menu [data-act^=say]").forEach((b) => (b.hidden = true));
-  if (meta.role === "owner") await loadSetup();
+  if (meta.role === "owner") loadSetup();                         // проверка «Claude готов?» не держит первый экран (T165)
   show("home"); setHome(params.get("view") === "integrations" ? "integrations" : "sessions");
   const wn = meta.whatsnew?.[0];
   if (wn && store("whatsnew") !== wn.id && !DEMO) {
@@ -7896,7 +7896,6 @@ afterPaint(() => part("look").then((m) => m.init()).catch(() => {}));
 if (!DEMO || params.has("steps")) afterPaint(() => part("steplog").then((m) => m.init()).catch(() => {}));   // «Ход работы» (26.11)
 afterPaint(() => part("dropfiles").catch(() => {}));   // перетаскивание и вставка файлов (js/dropfiles.js)
 if (tg) { tg.ready(); tg.expand(); try { tg.disableVerticalSwipes?.(); } catch (e) {} tg.BackButton.onClick(back); tg.onEvent?.("themeChanged", applyTheme); tg.onEvent?.("viewportChanged", () => { fitViewport(); keepAnch(); }); }
-// Полный экран Telegram — только по выбору (tgFull = "1", 18.12); вышел — выбор снят. test_tg_fullscreen.py
 const tgBig = () => !!tg?.isVersionAtLeast?.("8.0") && screen.width >= 700;
 function tgFull() {
   const a = tg.contentSafeAreaInset || {}, b = tg.safeAreaInset || {};

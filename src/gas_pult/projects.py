@@ -27,6 +27,25 @@ from gas_pult import chatmcp, harness, modules, transcripts
 from gas_pult import store as jstore
 from gas_pult.config import write_private
 
+# ``realpath`` обходит каждый компонент пути (lstat): ``of_path`` вызывается для каждого окна на каждый запрос списка,
+# а проектов с путями — десятки (замер T165: 100 тыс. вызовов на 5 запросов, треть времени ``/api/sessions``).
+# Ссылки меняются редко — результат помнится на ``REAL_TTL`` секунд.
+REAL_TTL, _REAL = 3.0, {}
+_mono = time.monotonic          # свои часы: тесты подменяют ``projects.time`` целиком
+
+
+def real_cached(path: str, now: float | None = None) -> str:
+    """``os.path.realpath`` с памятью на ``REAL_TTL`` секунд (путь тот же — ответ тот же, пока ссылки не менялись)."""
+    now = _mono() if now is None else now
+    hit = _REAL.get(path)
+    if hit and now - hit[0] < REAL_TTL:
+        return hit[1]
+    if len(_REAL) > 4096:
+        _REAL.clear()
+    out = os.path.realpath(path)
+    _REAL[path] = (now, out)
+    return out
+
 VERSION = 1
 FILE = "projects.json"
 HOME_NAME = "Домашняя"
@@ -291,12 +310,12 @@ class Store:
         только точное совпадение (иначе в неё попало бы всё)."""
         if not path:
             return None
-        real = os.path.realpath(path)
-        home_real = os.path.realpath(self.home)
+        real = real_cached(path)
+        home_real = real_cached(str(self.home))
         best, n = None, -1
         for pid, p in d["projects"].items():
             for x in [p["path"], *(p.get("paths") or [])]:
-                r = os.path.realpath(untilde(x, self.home))
+                r = real_cached(untilde(x, self.home))
                 inside = real == r or (r != home_real and real.startswith(r.rstrip("/") + "/"))
                 if inside and len(r) > n:
                     best, n = pid, len(r)

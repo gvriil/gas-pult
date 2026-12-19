@@ -12,13 +12,13 @@ export async function peopleSheet() {
     ...d.people.map((p) => ({
       info: p.role === "owner",
       label: p.name || (p.username ? "@" + p.username : p.role === "owner" ? "Вы" : "Без имени"), icon: p.country?.mismatch ? "warn" : "place",
-      sub: ROLE[p.role] + (p.kind === "guest" ? " · без Telegram" : "") + (p.last?.at ? " · входил " + when(p.last.at) : " · ещё не входил"),
+      sub: (ROLE[p.role] || p.role || "") + (p.kind === "guest" ? " · без Telegram" : "") + (p.last?.at ? " · входил " + when(p.last.at) : " · ещё не входил"),
       run: () => p.role !== "owner" && personSheet({ ...p, geoip: d.geoip, attribution: d.attribution }) })),
     ...(meta?.role === "owner" && UI?.can_team ? [{ label: "Что видят сотрудники", icon: "tasks", sub: "разделы и возможности по ролям", run: () => teamSheet() }] : []),
     { info: true, label: "Как добавить человека", icon: "plus", sub: "пусть откроет панель и нажмёт «Войти через Telegram» — бот спросит вас, кем его пустить" }]);
 }
 // Подробности о человеке (было в строке списка): ID, @имя, пространство, устройство, условия, страна и IP — в карточке
-const personDetails = (p) => ROLE[p.role] + (p.kind === "guest" ? " · без Telegram" : "") + (p.tenant ? " · пространство " + p.tenant : "") + (p.last?.at ? " · вошёл " + new Date(p.last.at * 1000).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + ", " + p.last.device : "") + (p.username ? " · @" + p.username : "") + (p.terms && p.terms.version === meta?.terms?.version ? " · условия приняты " + new Date(p.terms.at * 1000).toLocaleDateString("ru-RU") : " · условия не приняты") + countryLine(p.country, p.geoip);
+const personDetails = (p) => (ROLE[p.role] || p.role || "") + (p.kind === "guest" ? " · без Telegram" : "") + (p.tenant ? " · пространство " + p.tenant : "") + (p.last?.at ? " · вошёл " + new Date(p.last.at * 1000).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + (p.last.device ? ", " + p.last.device : "") : "") + (p.username ? " · @" + p.username : "") + (p.terms && p.terms.version === meta?.terms?.version ? " · условия приняты" + (p.terms.at ? " " + new Date(p.terms.at * 1000).toLocaleDateString("ru-RU") : "") : " · условия не приняты") + countryLine(p.country, p.geoip);
 
 // «Пользователь Linux» человека (владелец 18.12: один человек — один пользователь Linux и одно пространство): от
 // кого пульт запускает его окна tmux. Владелец меняет: выбор → предпросмотр → «Сменить» → «Вернуть как было».

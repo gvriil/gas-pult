@@ -11,7 +11,11 @@
 ``/api/gate/desktop`` — до входа, в ``do_GET``. Таблицы и подписи — ``routes/__init__.py``.
 """
 
+import hashlib
+import json
+
 from gas_pult import adminlog, desktop, harness, session_ops, spaces, tenants, termwin
+from gas_pult.routes import SENT
 
 
 def commands_list(self, q: dict):
@@ -50,8 +54,13 @@ def tty_history(self, q: dict):
         extra["chat_id"] = w["id"]
     if proj := session_ops.project_name_of(panel.cfg.data, w.get("path") or "", getattr(panel.pult, "home", "")):
         extra["project"] = proj
-    return {**d, "w": w["id"], "name": w.get("name", ""), "kind": panel.tty_kind(w),
-            "path": w.get("path", ""), "login": self.login_of(w, d.get("lines") or []), **extra}   # низ — экран
+    out = {**d, "w": w["id"], "name": w.get("name", ""), "kind": panel.tty_kind(w),
+           "path": w.get("path", ""), "login": self.login_of(w, d.get("lines") or []), **extra}   # низ — экран
+    # Терминал опрашивает раз в 1,5 с, а вывод чаще не меняется: версия — отпечаток ответа, не изменился — 304 без
+    # тела (замер боя T165: 22 запроса в минуту по 8 КБ — 17 % трафика панели). Браузер спрашивает версию сам.
+    body = json.dumps(out, ensure_ascii=False).encode()
+    self.reply(200, body, etag='"' + hashlib.md5(body).hexdigest()[:20] + '"')
+    return SENT
 
 
 def commands_run(self, b: dict):
