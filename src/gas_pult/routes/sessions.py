@@ -25,6 +25,7 @@ import urllib.parse
 
 from gas_pult import (
     chatlog,
+    chatmode,
     ctxsnap,
     fallback,
     harness,
@@ -228,9 +229,10 @@ def new(self, b: dict):
     if (slug := self.space()):
         return panel.new_in_space(slug, str(b.get("name", "")), str(b.get("effort") or ""),
                                   uid=self.terms_uid(), focus_rec=self.active_focus(),
-                                  profile=str(b.get("profile") or ""), model=str(b.get("model") or ""))
+                                  profile=str(b.get("profile") or ""), model=str(b.get("model") or ""),
+                                  mode=chatmode.check(b["mode"]) if b.get("mode") else "")
     return panel.new(int(b.get("i", -1)), str(b.get("profile", "")), self.person(), self.terms_uid(),
-                     focus_rec=self.active_focus())
+                     focus_rec=self.active_focus(), mode=chatmode.check(b["mode"]) if b.get("mode") else "")
 
 
 def default_model_set(self, b: dict):

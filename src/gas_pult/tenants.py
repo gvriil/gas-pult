@@ -29,7 +29,7 @@ import time
 from datetime import date
 from pathlib import Path
 
-from gas_pult import models, personas, space_budget
+from gas_pult import chatmode, models, personas, space_budget
 from gas_pult.tmux import Tmux
 
 ROOT = "/srv/pult/tenants"
@@ -347,6 +347,17 @@ def command(t: dict, base: str = "claude", base_root: Path | None = None, profil
     return f"export PATH={shlex.quote(path_env(t['slug'], base_root))}; {models.with_home(base, p['claude'])}"
 
 
+def with_mode(cmd: str, sid: str) -> str:
+    """Режим чата (``chatmode``; память, инструкции, подключения) — в команду окна пространства: переменные — после
+    ``export PATH=…;`` и перед ``claude``, пустой набор MCP — в конце. Один код с окнами владельца (0015). Без режима
+    (и без ``sid``) команда как была."""
+    mode = chatmode.of_data(sid)
+    if mode == chatmode.NORMAL:
+        return cmd
+    head, sep, rest = cmd.partition("; ") if cmd.startswith("export PATH=") else ("", "", cmd)
+    return f"{head}{sep}{chatmode.env(mode)}{rest}{chatmode.space_flags(mode)}"
+
+
 def usable_profile(t: dict, wanted: str, have: set[str]) -> tuple[str, str]:
     """Профиль, с которым окно пространства реально запустится: ``wanted`` (профиль окна; пусто — профиль
     пространства), если его файл настроек есть (``have`` — профили с файлом, ``space_models.keys``); иначе запасной —
@@ -400,7 +411,8 @@ def new_window(slug: str, name: str, path: str = "", session: str = "main", base
     have, notice = have_profiles(slug), ""
     if have is not None:                                # файла профиля нет — запасной профиль или понятная ошибка
         profile, notice = usable_profile(t, profile, have)
-    cmd = with_notice(command(t, base_root=base_root, **({"profile": profile} if profile else {})), notice)
+    cmd = with_mode(with_notice(command(t, base_root=base_root, **({"profile": profile} if profile else {})), notice),
+                    sid)
     cmd += f" {args}" if args else ""
     return tm.new_window(name, path or str(paths(slug, base_root)["home"]), cmd,
                          mark=profile or t.get("profile") or "claude", **({"sid": sid} if sid else {}))

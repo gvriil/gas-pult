@@ -32,6 +32,7 @@ from gas_pult import (
     agy_journal,
     balance,
     chatmcp,
+    chatmode,
     claude_trust,
     codex_journal,
     ctxsnap,
@@ -201,6 +202,7 @@ class SessionsPart:
                         "title": (ttl := self.chat_title(pd, w["path"], home, sid, harness.of(w))),   # название чата
                         "title_status": projects.is_status(ttl),          # название-статус, смысла ещё нет
                         "mcp_off": chatmcp.shown(chatmcp.get(self.CHAT_MCP, sid)),   # интеграции, выключенные в чате
+                        "mode": chatmode.of(pd, sid),                    # режим чата: память, инструкции, подключения
                         "title_own": bool(sid and ((pd.get("sessions") or {}).get(sid) or {}).get("title")),
                         "cost_paused": w["id"] in paused,                 # на паузе по расходу — видно всем
                         "cost": self.cost_of(w, pool, st),                # расход — только хозяину учётки
@@ -790,11 +792,11 @@ class SessionsPart:
         )
 
     def new(self, i: int, profile: str = "", person: int | None = None, uid=None,
-            focus_rec: dict | None = None) -> dict:
+            focus_rec: dict | None = None, mode: str = "") -> dict:
         """``person`` — Telegram ID участника: окно с его папкой Claude Code (вход, MCP); None — владелец.
         ``uid`` — кто нажал: по его странам проверяется поставщик и ставится метка окна для запасных."""
         if slug := self.tmux.scoped:                     # тестировщик: окно — только в его пространстве
-            return self.new_in_space(slug, uid=uid, focus_rec=focus_rec)
+            return self.new_in_space(slug, uid=uid, focus_rec=focus_rec, mode=mode)
         if uid is not None:
             self.check(profile, uid)                     # поставщик не для страны — отказ сразу
         dirs = self.pult.projects()
@@ -803,7 +805,7 @@ class SessionsPart:
         path = dirs[i]
         if w := self.pult.project_window(path):             # одно окно на проект: открываем уже работающее
             return {"id": w["id"], "existing": w["name"]}   # активное окно бота — только явным выбором (#179)
-        return {"id": self.open_in(path, profile, person, uid, focus_rec=focus_rec)["id"]}
+        return {"id": self.open_in(path, profile, person, uid, focus_rec=focus_rec, mode=mode)["id"]}
 
     # ---------- пропуск новой сессии по памяти (GAS-25 п.1; зависание сервера 18.11, GAS-22) ----------
     # Свободной памяти меньше ``tmux.LOW_MB`` и после усыпления простаивающих (``tmux.make_room``) — новое окно не
@@ -863,11 +865,11 @@ class SessionsPart:
 
     def open_in(self, path: str, profile: str = "", person: int | None = None, uid=None, resume: str = "",
                 model: str = "", name: str = "", mcp_off: list | None = None, effort: str = "",
-                guest: bool | dict = False, focus_rec: dict | None = None) -> dict:
+                guest: bool | dict = False, focus_rec: dict | None = None, mode: str = "") -> dict:
         label = name or (os.path.basename(path) if path != self.pult.home else "home")
         return self.mem_gate(
             lambda: self._open_in(path, profile, person, uid, resume, model, name, mcp_off, effort,
-                                  guest=guest, focus_rec=focus_rec),
+                                  guest=guest, focus_rec=focus_rec, mode=mode),
             label, uid)
 
     def _verify_account(self, profile: str, st: dict, *, path: str, sid: str, home, uid, w: dict | None = None) -> None:
@@ -897,7 +899,7 @@ class SessionsPart:
 
     def _open_in(self, path: str, profile: str = "", person: int | None = None, uid=None, resume: str = "",
                  model: str = "", name: str = "", mcp_off: list | None = None, effort: str = "",
-                 guest: bool | dict = False, focus_rec: dict | None = None) -> dict:
+                 guest: bool | dict = False, focus_rec: dict | None = None, mode: str = "") -> dict:
         """Новое окно с Claude в папке — без правила «одно окно на папку»: у окна свой журнал (``--session-id`` и
         метка ``@gas_pult_sid``) или продолжение выбранного (``resume`` — ``--resume <id>``). ``model`` — модель только
         этого чата (``window_models``), как у «Модель» в меню."""
@@ -906,11 +908,11 @@ class SessionsPart:
                 if cur and harness.is_agent(cur):
                     return {"id": cur["id"], "sid": resume, "existing": True}
                 return self._launch_in(path, profile, person, uid, resume, model, name, mcp_off, effort, guest,
-                                       focus_rec)
-        return self._launch_in(path, profile, person, uid, "", model, name, mcp_off, effort, guest, focus_rec)
+                                       focus_rec, mode)
+        return self._launch_in(path, profile, person, uid, "", model, name, mcp_off, effort, guest, focus_rec, mode)
 
     def _launch_in(self, path, profile, person, uid, resume, model, name, mcp_off, effort, guest,
-                   focus_rec=None) -> dict:
+                   focus_rec=None, mode: str = "") -> dict:
         base = name or (os.path.basename(path) if path != self.pult.home else "home")
         if profile in harness.JOURNAL_ONLY:              # Pi, OpenCode, Hermes, Codex, Antigravity: своя команда
             h = harness.HARNESSES[profile]
@@ -955,6 +957,8 @@ class SessionsPart:
         cmd += effort_flag(effort)                                   # усилие нового чата — сразу при запуске
         cmd += repos.flags(st, path)                                 # подключённые к папке репозитории (задача 43)
         sid = transcripts.valid_sid(resume) or str(uuid.uuid4())     # свой журнал окна: --session-id или --resume
+        if mode:                                                     # режим чата — до сборки команды (env — по sid)
+            self.projects.set_mode(sid, mode)
         if mcp_off is not None:                                      # интеграции, выключенные для этого чата
             chatmcp.put(self.CHAT_MCP, sid, mcp_off)
         if isinstance(guest, dict) and guest.get("only") is not None:
@@ -964,10 +968,10 @@ class SessionsPart:
         w = {"sid": sid, "path": path, "harness": harness.DEFAULT}
         if resume:
             go = self.go_on(w, home, profile, model)
-            sid, cmd = go.sid, cmd + go.tail
+            sid, cmd = go.sid, go.env + cmd + go.tail
             go.carry()                                               # новая сессия — её контекст до запуска
         else:
-            cmd += f"{self.carry.rights(sid, chat=sid)} --session-id {sid}"
+            cmd = self.carry.env(sid) + cmd + f"{self.carry.rights(sid, chat=sid)} --session-id {sid}"
         claude_trust.ensure(path, self.cfg.roots(), home)            # папка пульта — без вопроса «доверять?» (25.11)
         wid = self.tmux.new_window(self.free_wname(base), path, cmd,
                                    mark=profile or "claude", by=str(person) if home else "", sid=sid)
@@ -1047,7 +1051,7 @@ class SessionsPart:
                       "знает; попробуйте через несколько минут.")
 
     def new_in_space(self, slug: str, name: str = "", effort: str = "", uid=None,
-                     focus_rec: dict | None = None, profile: str = "", model: str = "") -> dict:
+                     focus_rec: dict | None = None, profile: str = "", model: str = "", mode: str = "") -> dict:
         """Новая сессия в демо-пространстве: своя папка ``home/projects/<имя>`` (``space_sessions.create``) и окно
         ``tenants.new_window`` в ней — от пользователя пространства, с его CLAUDE_CONFIG_DIR и моделью (поставщик —
         открытый человеку ``uid``, ``space_profile``; отказ — до создания папки). Функция выключена (нет настройки) —
@@ -1065,6 +1069,8 @@ class SessionsPart:
             flags = (effort_flag(effort).strip(), f"--model {shlex.quote(model)}" if model else "")
             args = " ".join(x for x in flags if x)
             sid = str(uuid.uuid4())                      # свой журнал и метка — как у владельца (open_session)
+            if mode:                                     # режим чата — до запуска: tenants.command читает его по sid
+                self.projects.set_mode(sid, mode)
             args = f"{args} --session-id {sid}".strip()
             raw = tenants.new_window(slug, path.name, str(path), args=args, sid=sid,
                                      **({"profile": prof} if prof else {}))
@@ -1156,7 +1162,8 @@ class SessionsPart:
                 kw = {"profile": profile}
             self._verify_paid_launch(profile, uid, focus_rec=focus_rec, window_profile=w.get("mark") or "",
                                      tenant_slug=w["space"])
-            cmd = (tenants.with_notice(tenants.command(t, **kw), notice)
+            cmd = (tenants.with_mode(tenants.with_notice(tenants.command(t, **kw), notice),
+                                     transcripts.valid_sid(w.get("sid")))
                    + repos.flags(self.pult.state(), w["path"]))
             sid, again = transcripts.valid_sid(w.get("sid")), cmd + " --continue"
             if sid and any(x["id"] != wid and x.get("path") == w["path"] for x in self.tmux.windows()):
@@ -1203,9 +1210,9 @@ class SessionsPart:
         go = self.go_on(w, home, profile, own)
         go.carry(uid=uid)
         if go.sid and go.sid != w.get("sid"):
-            self.tmux.respawn(wid, w["path"], cmd + go.tail, mark=profile, sid=go.sid)
+            self.tmux.respawn(wid, w["path"], go.env + cmd + go.tail, mark=profile, sid=go.sid)
         else:
-            self.tmux.respawn(wid, w["path"], cmd + go.tail, mark=profile)
+            self.tmux.respawn(wid, w["path"], go.env + cmd + go.tail, mark=profile)
         go.join()
         return {"id": wid}
 
@@ -1222,6 +1229,19 @@ class SessionsPart:
         chatmcp.put(self.CHAT_MCP, w["sid"], off)
         return {**self.restart(w, w.get("profile") or w.get("mark") or "claude", True, uid), "off": chatmcp.get(
             self.CHAT_MCP, w["sid"])}
+
+    def chat_mode(self, w: dict, mode, uid=None) -> dict:
+        """Режим чата (``chatmode``): память, инструкции, подключения. Запоминается у чата и вступает в силу при
+        перезапуске окна — разговор продолжается (``--resume``). Только Claude Code; ничего не стирается."""
+        mode = chatmode.check(mode)
+        if harness.of(w).name != "claude":
+            raise ValueError("режимы чата — только у Claude Code; у этого агента память — в его настройках")
+        sid = transcripts.valid_sid(w.get("sid"))
+        if not sid:
+            raise ValueError("у чата ещё нет разговора — напишите первое сообщение")
+        self.projects.set_mode(sid, mode)
+        return {**self.restart(w, w.get("profile") or w.get("mark") or "claude", True, uid), "mode": mode,
+                "label": chatmode.LABEL[mode], "about": chatmode.ABOUT[mode]}
 
     def free_wname(self, base: str) -> str:
         """Имя нового окна ``<папка>-ЧЧММ``; занято (два окна за минуту) — ``-2``, ``-3``…: штаб и люди зовут окна
@@ -1453,7 +1473,7 @@ class SessionsPart:
             self.busy_sid(chat.get("sid"), w["id"])     # метка окна могла указывать на чужой живой разговор
             go = self.go_on(chat, home, profile, model)    # другой поставщик или аккаунт — новая сессия того же чата
             sid = go.sid
-            cmd += go.tail
+            cmd = go.env + cmd + go.tail
         else:                                           # чистый лист — новый журнал со своей меткой
             sid = str(uuid.uuid4())
             cmd += f"{self.carry.rights(str(w.get('sid') or ''), sid)} --session-id {sid}"

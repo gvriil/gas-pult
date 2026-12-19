@@ -336,6 +336,13 @@ def chat_mcp(self, b: dict, w: dict):
     return panel.chat_mcp(w, b.get("off"), self.terms_uid())
 
 
+def chat_mode(self, b: dict, w: dict):
+    """POST_W /api/chat/mode — режим чата (обычный / временный / только контекст проекта / изолированный): память,
+    инструкции и подключения; вступает в силу сразу перезапуском окна с --resume, ничего не стирается"""
+    panel = self.panel
+    return panel.chat_mode(w, b.get("mode"), self.terms_uid())
+
+
 GET = {"/api/projects": projects_list, "/api/project": project, "/api/project/sessions": project_sessions,
        "/api/chat/trash": chat_trash, "/api/project/history": project_history,
        "/api/project/delete-preview": project_delete_preview, "/api/instr": instr_get}
@@ -345,4 +352,4 @@ POST = {"/api/project/session": project_session, "/api/project/resume": project_
         "/api/project/delete": project_delete, "/api/project/bind": project_bind,
         "/api/project/about": project_about, "/api/instr/file": instr_file,
         "/api/instr/file/remove": instr_file_remove, "/api/instr/text": instr_text, "/api/project/purge": project_purge}
-POST_W = {"/api/chat/mcp": chat_mcp}
+POST_W = {"/api/chat/mcp": chat_mcp, "/api/chat/mode": chat_mode}

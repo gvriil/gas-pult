@@ -433,7 +433,7 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
         if keep and src_h.name == "claude" and old_sid:  # та же сессия или новая с контекстом — решает одно место
             go = pult.go_on(chat, home, target_profile, model)
             new_sid = go.sid
-            cmd += go.tail
+            cmd = getattr(go, "env", "") + cmd + go.tail
         elif keep and old_sid:                           # чат вёл другой агент
             plan = pult.carry.from_agent(old_sid, home, target_profile, st)
             new_sid = plan.sid

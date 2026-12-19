@@ -31,6 +31,7 @@ from pathlib import Path
 
 from gas_pult import (
     chatmcp,
+    chatmode,
     config,
     context,
     conversation,
@@ -123,6 +124,16 @@ class Continuation:
         f = self.file(sid) if transcripts.valid_sid(sid) else None
         return f" --append-system-prompt-file {shlex.quote(str(f))}" if f and f.is_file() else ""
 
+    def mode_of(self, *sids: str) -> str:
+        """Режим чата (``chatmode``) по ``projects.json``: первый не «обычный» среди ``sids`` (новая сессия чата идёт за
+        старой)."""
+        chats = projects.Store(self.data / projects.FILE, "").read()
+        return next((m for s in sids if s and (m := chatmode.of(chats, s)) != chatmode.NORMAL), chatmode.NORMAL)
+
+    def env(self, *sids: str) -> str:
+        """Переменные окружения запуска по режиму чата — строкой перед командой (``chatmode.env``)."""
+        return chatmode.env(self.mode_of(*sids))
+
     def rights(self, sid: str, new: str = "", chat: str = "") -> str:
         """Права чата — ключами запуска, одно место на все пути: читать файлы, которые человек прислал этому чату
         (``doctext.open_flag``), и не видеть интеграции, которые он в нём выключил. Бот и запасной поставщик второе
@@ -133,6 +144,8 @@ class Continuation:
         if new and off:
             chatmcp.put(f, new, off)
         off = chatmcp.get(f, new) or off                # у нового своя пометка профиля (``lab.seal``) важнее прежней
+        if chatmode.no_integrations(self.mode_of(new, sid)):        # режим чата: без подключений (ничего не стираем)
+            off = [chatmcp.NONE, *chatmcp.shown(off)]
         return doctext.open_flag(self.data, chat or new) + chatmcp.flags(off)
 
     def off_warning(self, sid: str, agent: str) -> str:
@@ -339,6 +352,11 @@ class GoOn:
         self.tail = rights + ("" if model else transcripts.subscription_flag(self.profile, path, self.sid, home))
         self.tail += transcripts.resume_args(self.sid) + carry.flags(self.sid)
 
+    @property
+    def env(self) -> str:
+        """Режим чата (``chatmode``) → переменные окружения перед командой: ``go.env + cmd + go.tail``."""
+        return self._carry.env(self.sid, transcripts.valid_sid(self.w.get("sid")))
+
     def carry(self, uid=None, interrupted: bool = False) -> dict:
         if not self.plan.fresh:
             return {}
@@ -394,7 +412,7 @@ def script_command(data: Path, claude: str, w: dict, text: str = "") -> tuple[st
     cmd = models.command(claude, profile, st, home=home, path=path, model=go.model) + repos.flags(st, path)
     cmd += f" --model {shlex.quote(model)}" if model else ""
     cmd += f" --effort {effort}" if effort in EFFORTS and profile == CLAUDE else ""
-    cmd += go.tail
+    cmd = go.env + cmd + go.tail
     go.carry(uid="script")
     go.join()
     return cmd + (f" {shlex.quote(text)}" if text else ""), profile, go.sid
