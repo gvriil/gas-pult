@@ -7,11 +7,11 @@ export async function del(p) {                      // удаление прое
     <ul class="note del-count"><li>Чатов: <b>${c.chats}</b>${c.others ? ` (ещё ${c.others} чужих — останутся на месте)` : ""}</li><li>Файлов проекта: <b>${c.files}</b></li>
     <li>Открытых окон: <b>${c.windows}</b>${c.busy ? ` (в ${c.busy} сейчас идёт ответ)` : ""}</li></ul>
     <p class="note">Папка на диске <code>${esc(p.path || p.folder || "")}</code> и файлы <b>не стираются</b> ни в одном варианте. Вернуть проект можно в «⋯» → «Открыть архив проектов».</p>
-    <button class="btn wide" type="button" data-pdel="keep">Убрать проект, чаты оставить</button>
+    <button class="btn ghost" type="button" data-pdel="keep">Убрать проект, чаты оставить</button>
     <p class="note" style="margin:2px 2px 10px">Чаты останутся как были: их можно открыть и продолжить.</p>
-    <button class="btn wide" type="button" data-pdel="move">Перенести чаты в другой проект…</button>
+    <button class="btn ghost" type="button" data-pdel="move">Перенести чаты в другой проект…</button>
     <p class="note" style="margin:2px 2px 10px">Выберете проект — увидите, сколько чатов перенесётся; потом проект уйдёт в корзину.</p>
-    <button class="btn wide danger" type="button" data-pdel="all">Убрать проект вместе с чатами</button>
+    <button class="btn danger" type="button" data-pdel="all">Убрать проект вместе с чатами</button>
     <p class="note" style="margin:2px 2px 0">Чаты уйдут в корзину на ${30} дней${c.windows ? "; открытые окна закроются" : ""}. «Вернуть» проект вернёт и чаты.</p>`, async (b) => {
     const mode = b.dataset.pdel; if (!mode) return;
     if (mode === "move") return moveStep(p, bg, c);
@@ -30,7 +30,7 @@ function moveStep(p, bg, c) {                        // вариант «пер�
   body.innerHTML = `<p class="note">Чаты проекта <b>${esc(p.name)}</b> (${c.chats}) переедут в выбранный проект с той же перепиской. Открытые окна и чужие чаты останутся на месте, прежние журналы лягут в корзину чатов на 30 дней.</p>
     <div class="field"><label for="pdTarget">Куда перенести</label><select id="pdTarget"><option value="">— выберите проект —</option>${to.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("")}</select></div>
     <div id="pdPreview" class="note" aria-live="polite" hidden></div>
-    <button class="btn wide danger" type="button" id="pdGo" disabled>Перенести и убрать проект</button>`;
+    <button class="btn danger" type="button" id="pdGo" disabled>Перенести и убрать проект</button>`;
   const sel = $("pdTarget"), pv = $("pdPreview"), go = $("pdGo");
   sel.onchange = async () => {
     go.disabled = true; pv.hidden = !sel.value;
@@ -64,7 +64,7 @@ export async function orphans() {                       // чаты проект
 export function purge(p) {                              // второе подтверждение: название проекта; стирается только переписка из корзины
   const bg = sSheet(hv("sheet.project-delete"), "Стереть переписку навсегда?", `<p class="note">Чаты проекта <b>${esc(p.name)}</b>, лежащие в корзине, будут стёрты без возврата. Папка и файлы на диске останутся.</p>
     <div class="field"><label for="ppName">Чтобы подтвердить, введите название проекта</label><input id="ppName" autocomplete="off"></div>
-    <button class="btn wide danger" type="button" data-ppok="1">Стереть навсегда</button>`, async (b) => {
+    <button class="btn danger" type="button" data-ppok="1">Стереть навсегда</button>`, async (b) => {
     if (!b.dataset.ppok) return;
     try { const d = await api("/api/project/purge", { id: p.id, confirm: $("ppName").value }); bg.remove(); toast("Стёрто чатов: " + d.chats, 4000); }
     catch (e) { toast("Не стёрто: " + e.message, 5000); }

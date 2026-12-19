@@ -7,7 +7,7 @@ export function profileForm(p, connected) {
   $("mcpForm").innerHTML = `<div class="panel">
     <div class="hero">${mono(p.title, p.id)}<h2 class="serif">${esc(p.title)}</h2><p>${esc(p.about)}</p></div>
     ${connected ? `<div class="result ok">${ic("check")}<span>${esc(p.title)} подключён — ключ сохранён на сервере.</span></div>
-      <button class="btn" id="profStart0">${ic("newsess")}Новый чат с ${esc(p.title)}</button>` : ""}
+      <button class="btn ghost" id="profStart0">${ic("newsess")}Новый чат с ${esc(p.title)}</button>` : ""}
     <div class="result wait">${ic("warn")}<span>${p.gateway ? `Код и переписка сессий уходят на ваш шлюз и дальше — ${esc(p.short)}; оплата — по тарифу поставщика. Только для России: шлюз и сервер пульта — в России.`
       : `Код и переписка сессий с ${esc(p.title)} уходят ${esc(p.title)}; оплата — по их тарифу.`}</span></div>
     ${gapsHtml(p)}
@@ -54,7 +54,7 @@ export function profileForm(p, connected) {
       const d = await api("/api/keys", { provider: p.id, key: $("profKey").value });
       await reloadProfiles(); haptic("notificationOccurred", "success");
       $("profResult").innerHTML = `<div class="result ok">${ic("check")}<span>${d.checked ? "Ключ работает" : "Ключ сохранён — проверится при первом запуске сессии"}.</span></div>
-        <button class="btn" id="profStart">${ic("newsess")}Новый чат с ${esc(p.title)}</button>`;
+        <button class="btn ghost" id="profStart">${ic("newsess")}Новый чат с ${esc(p.title)}</button>`;
       $("profStart").onclick = () => newSession(p.id); $("profKey").value = "";
     } catch (err) { $("profResult").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(err.message)}</span></div>`; haptic("notificationOccurred", "error"); }
   }); };

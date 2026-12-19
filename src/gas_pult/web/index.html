@@ -564,7 +564,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .ask .ask-more { margin: 0 0 10px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); } .ask .ask-more summary { cursor: pointer; }
   .ask .ask-more pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: calc(12px * var(--fz, 1)); }
   .ask button.opt { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; border: 1px solid var(--border-subtle); background: var(--bg-surface);
-                    border-radius: var(--radius-md); padding: 11px 12px; margin: 0 0 6px; min-height: 48px; }
+                    border-radius: var(--radius-sm); padding: 10px 12px; margin: 0 0 6px; min-height: 44px; font-size: calc(14px * var(--fz, 1)); font-weight: 500; }
   .ask button.opt.sel { border-color: var(--status-approval); }
   .ask button.opt { touch-action: manipulation; }   /* без задержки и увеличения от двойного касания на iPhone */
   .ask .tip { margin: 8px 0 0; font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); }
@@ -6607,7 +6607,7 @@ function setupSheet() {
   sheet(d?.ready ? "Claude Code готов" : "Claude не готов", [
     ...(d?.checks || []).map((c) => ({ info: true, icon: c.ok ? "check" : "warn", label: c.name, sub: c.hint })),
     ...(d && !d.ready && d.claude?.installed ? [{ label: "Войти в Claude", icon: "key", run: () => { show("home"); setHome("sessions"); setupAct("login"); } }] : []),
-    ...(d?.claude?.installed ? [{ label: "Выйти везде и войти заново", icon: "power", danger: true, sub: "мягко закроет подписочные процессы Claude во всех проектах с бэкапом и сразу откроет новый вход", run: () => confirmDanger("Выйти из аккаунта Claude во всех проектах (окна, история и фокус-ссылки сохранятся, бэкап создастся автоматически) и сразу открыть новый вход?", async () => {
+    ...(d?.claude?.installed ? [{ label: "Выйти везде и войти заново", icon: "power", sub: "мягко закроет подписочные процессы Claude во всех проектах с бэкапом и сразу откроет новый вход", run: () => confirmDanger("Выйти из аккаунта Claude во всех проектах (окна, история и фокус-ссылки сохранятся, бэкап создастся автоматически) и сразу открыть новый вход?", async () => {
       try {
         const r = await api("/api/setup/logout", {});
         toast(`Выход выполнен (окон: ${r.exited || 0}). Готовлю новый вход…`, 4500);

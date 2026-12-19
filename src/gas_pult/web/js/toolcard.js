@@ -72,7 +72,7 @@ css.textContent = `.ask.tc .tc-target { margin: 0 0 10px; padding: 8px 10px; bac
   border-radius: var(--radius-sm); font: calc(13px * var(--fz, 1))/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
   white-space: pre-wrap; word-break: break-word; max-height: 9.5em; overflow: auto; }
 .ask.tc .tc-row { display: flex; gap: 8px; min-width: 0; }
-.ask.tc .tc-row button.opt { width: auto; min-width: 0; flex: 1 1 0; justify-content: center; margin: 0; font-weight: 600; }
+.ask.tc .tc-row button.opt { width: auto; min-width: 0; flex: 1 1 0; justify-content: center; margin: 0; font-weight: 500; }
 .ask.tc .tc-row button.opt.tc-more { flex: 0 0 auto; font-weight: 400; }
 .ask.tc button.opt.tc-yes { background: var(--accent-primary); color: var(--on-accent); border-color: var(--accent-primary); }
 .ask.tc .tc-rest { margin-top: 8px; }
