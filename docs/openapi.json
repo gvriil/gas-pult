@@ -334,10 +334,10 @@
        "schema": {
         "type": "object",
         "properties": {
-         "on": {},
          "project": {},
-         "w": {},
          "id": {},
+         "on": {},
+         "w": {},
          "sid": {}
         }
        }

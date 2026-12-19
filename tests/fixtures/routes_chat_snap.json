@@ -650,13 +650,25 @@
   []
  ],
  "28 POST /api/pin (spacer)": [
-  403,
+  200,
   "application/json",
   {
-   "error": "Это действие доступно только владельцу пульта",
-   "code": "space"
+   "ok": true
   },
-  [],
+  [
+   [
+    "pin",
+    [
+     "3",
+     true,
+     "",
+     "@7",
+     "",
+     ""
+    ],
+    []
+   ]
+  ],
   []
  ],
  "29 POST /api/stopped/clear": [

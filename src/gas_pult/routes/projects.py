@@ -16,6 +16,7 @@ import base64
 import contextlib
 import os
 import re
+import subprocess
 import time
 
 from gas_pult import ctxsnap, fallback, focus, instr_space, projects, space_projects, spaces
@@ -94,7 +95,10 @@ def chat_trash(self, q: dict):
     """GET /api/chat/trash — корзина чатов и скрытые чаты; человеку пространства — корзина его пространства"""
     panel = self.panel
     if self.space() or (q.get("space") and self.who()[1] in ("owner", "admin")):     # корзина пространства — тот же вид
-        return panel.space_chat_trash(self.space_of(q))
+        try:
+            return panel.space_chat_trash(self.space_of(q))
+        except (subprocess.SubprocessError, OSError) as e:        # пространство не отвечает — понятный отказ
+            raise ValueError("корзина пространства сейчас недоступна — попробуйте ещё раз") from e
     return panel.chat_trash_list(self.person())
 
 
