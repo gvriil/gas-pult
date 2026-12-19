@@ -49,7 +49,7 @@
 | `/api/close` | POST | владелец | `FOCUS` | «Завершить» сессию; модулю — расписание (оставить, приостановить, выключить) | `w`, `schedule`, `force` | — |
 | `/api/cmds` | GET | любой вошедший | `FOCUS`, `cap:cap.dev_sessions` | Команды из ответов агента, которые можно выполнить кнопкой | `w` | `cmds`, `host` |
 | `/api/command` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS`, `cap:cap.dev_sessions` | Выполнить команду из списка `/api/cmds` по номеру | `w`, `i` | — |
-| `/api/effort` | POST | участник и выше | `FOCUS`, `cap:cap.dev_models_mcp` | Уровень усилий модели (/effort) в сессии | `w`, `level` | `lines` |
+| `/api/effort` | POST | участник и выше | `SPACE_OK`, `FOCUS`, `cap:cap.dev_models_mcp` | Уровень усилий модели (/effort) в сессии | `w`, `level` | `lines` |
 | `/api/folder` | POST | участник и выше | `cap:cap.dev_sessions` | «Новая папка» и сессия в ней (как папка в боте) | `name`, `profile` | — |
 | `/api/hint` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO`, `cap:cap.dev_terminal` | Подсказка ввода из строки окна (что предлагает Claude Code) | `w` | `hint` |
 | `/api/history` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO` | Переписка сессии страницами (новые сверху, `before` — раньше); `team` — сообщения команды | `w`, `before`, `rev` | `team`, `same`, `rev`, `items`, `more` |
@@ -60,8 +60,8 @@
 | `/api/model/default` | GET | владелец | — | Модель Claude по умолчанию для новых сессий | `model` | — |
 | `/api/model/default` | POST | владелец | — | Модель Claude по умолчанию для новых сессий | `model` | — |
 | `/api/new` | POST | участник и выше | `SPACE_OK`, `BUDGET` | Новая сессия (окно) в папке; тестировщику — в его пространстве (поставщик и модель — из его профилей) | `name`, `effort`, `profile`, `model`, `i` | — |
-| `/api/notify-done` | POST | любой вошедший | `SLINK_NO` | «Сообщить по готовности»: одно сообщение в бот, когда ход закончится | `w` | `result` |
-| `/api/notify/level` | POST | участник и выше | — | Уровень уведомлений этой сессии (notifylevel.py) | `w`, `level` | `notify`, `own` |
+| `/api/notify-done` | POST | любой вошедший | `SPACE_OK`, `SLINK_NO` | «Сообщить по готовности»: одно сообщение в бот, когда ход закончится | `w` | `result` |
+| `/api/notify/level` | POST | участник и выше | `SPACE_OK` | Уровень уведомлений этой сессии (notifylevel.py) | `w`, `level` | `notify`, `own` |
 | `/api/order` | POST | участник и выше | — | Свой порядок закреплённых, проектов и чатов | `ids`, `grp` | `ok`, `ids` |
 | `/api/pin` | POST | участник и выше | — | «Закрепить» / «Открепить» проект, сессию или чат | `on`, `project`, `w`, `id`, `sid` | — |
 | `/api/rename` | POST | участник и выше | `SPACE_OK`, `FOCUS`, `cap:cap.dev_sessions` | Переименовать окно сессии | `w`, `name` | `name` |
