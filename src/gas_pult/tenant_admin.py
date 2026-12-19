@@ -321,7 +321,7 @@ def meta_of(old: dict | None, slug: str, title=None, jurisdiction=None, persona=
         if profile:                              # явно попросили неподходящий — ошибка
             tenants.check_profile(prof, m["jurisdiction"])
         prof = None                              # сменилась юрисдикция — профиль по умолчанию для новой
-    if prof == "claude" and not m.get("claude_login"):
+    if prof == "claude" and not tenants.claude_ready({**m, "slug": slug}):
         tenants.check_profile(prof, m["jurisdiction"])
     m["profile"] = prof or tenants.default_profile(m["jurisdiction"])
     if assistant is not None:
