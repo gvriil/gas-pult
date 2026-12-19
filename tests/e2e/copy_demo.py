@@ -53,10 +53,11 @@ def run(base: str, shots: str = ""):
             # (а) ответ Claude: кнопка — последняя в строке действий, после времени; текст — исходный markdown
             ai = pg.locator("#content .msg.ai[data-i='8']")
             order = ai.locator(".acts > *").evaluate_all("els => els.map((e) => e.className || e.tagName)")
-            assert order[-2:] == ["when", "BUTTON"], f"{tag}: порядок в строке ответа {order}"
+            assert order[-2:] == ["when", "icon-btn sm mcopy"], f"{tag}: порядок в строке ответа {order}"
             ai.locator(".acts [data-mcopy]").click()
             assert clip(pg) == pg.evaluate("() => hist.find((m) => m.i === 8).text"), f"{tag}: ответ скопирован не тот"
-            assert "Скопировано" in ai.locator(".acts [data-mcopy]").inner_text(), f"{tag}: нет «Скопировано» у ответа"
+            # значок без подписи (#876): «Скопировано» — класс done и галочка
+            assert "done" in ai.locator(".acts [data-mcopy]").get_attribute("class"), f"{tag}: нет галочки у ответа"
 
             # (б) ваше сообщение: значок справа внизу; на ПК — по наведению
             me = pg.locator("#content .msg.me[data-i='7']")
@@ -86,11 +87,12 @@ def run(base: str, shots: str = ""):
                 cb.hover()
             cbtn.click()
             assert clip(pg) == "npm test", f"{tag}: блок {clip(pg)!r}"
-            assert "Скопировано" in cbtn.inner_text(), f"{tag}: нет «Скопировано» у блока"
+            assert "done" in cbtn.get_attribute("class"), f"{tag}: нет галочки у блока"
             if shots:
                 pg.locator("#content .msg.ai[data-i='10']").screenshot(path=f"{shots}/copy-code-{dev}-{theme}.png")
             pg.wait_for_timeout(1700)
-            assert "Скопировано" not in cbtn.inner_text() and cbtn.locator("svg").count() == 1, f"{tag}: не вернулась"
+            assert "done" not in cbtn.get_attribute("class"), f"{tag}: не вернулась"
+            assert cbtn.locator("svg").count() == 1, f"{tag}: не вернулась"
 
             # (г) длинный свёрнутый блок: копирует всё, не раскрывается
             lg = pg.locator("#content .msg.ai[data-i='10'] details.log")
