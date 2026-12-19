@@ -324,7 +324,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .terms ol { margin: 0 0 12px; padding-left: 22px; } .terms li { margin: 0 0 10px; color: var(--text-primary); }
   .terms li::marker { color: var(--text-muted); }
   .terms .full { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-primary); text-decoration: none; font-size: calc(14px * var(--fz, 1)); margin: 0 0 14px; }
-  .terms .btn { margin: 0 0 8px; } #terms, #country, #persona { max-width: 620px; margin: 8px auto 0; }
+  .terms .btn { margin: 0; } #terms, #country, #persona { max-width: 620px; margin: 8px auto 0; }
+  .btn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 8px; } .btn-row .btn { margin: 0; }   /* «Принимаю» + «Не принимаю» — рядом, по содержимому */
   /* Роли интерфейса (personas.py): экран выбора роли и скрытие частей по возможностям (body.nocap-…) */
   .pcards { display: grid; gap: 10px; margin: 0 0 12px; } .pcard { display: flex; gap: 12px; align-items: flex-start; text-align: left; width: 100%;
     padding: 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; cursor: pointer; }
@@ -342,7 +343,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .cc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin: 0 0 14px; }
   .cc-grid button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle);
     background: var(--bg-surface); color: var(--text-primary); font-size: calc(14px * var(--fz, 1)); text-align: left; cursor: pointer; }
-  .cc-grid button.on { border-color: var(--accent-primary); background: var(--accent-soft); }
+  .cc-grid button.on { border-color: var(--accent-primary); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-primary); }
   .cc-grid button:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 1px; }
   .cc-grid .code { color: var(--text-muted); font-size: calc(12px * var(--fz, 1)); font-variant-numeric: tabular-nums; margin-left: auto; }
   .cc-sig { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--border-subtle); font-size: calc(14px * var(--fz, 1)); }
@@ -734,7 +735,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .oa-row { display: flex; gap: 8px; margin: 8px 0; } .oa-row:not(:has(button:not([hidden]))) { display: none; }
   .oa-row .btn { flex: 1; margin: 0; min-height: 44px; }   /* вход: ряд «Google · Яндекс · Почта» (Gemini №5) */
   .login-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin-top: 12px; }
-  .linkbtn { border: 0; background: none; padding: 8px 4px; min-height: 40px; color: var(--accent-primary); font: inherit; cursor: pointer; }
+  .linkbtn { border: 0; background: none; padding: 6px 4px; min-height: 36px; color: var(--text-secondary); font: inherit; font-size: calc(14px * var(--fz, 1)); font-weight: 500; cursor: pointer; }
+  .linkbtn:hover { color: var(--text-primary); }
   .linkbtn.small { font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); }
   .sseg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; } .sseg-row > span { flex: 1; }
   .sseg { display: flex; flex: 1 1 260px; max-width: 340px; padding: 2px; gap: 2px; border-radius: var(--radius-sm); background: var(--bg-subtle); }
@@ -1034,8 +1036,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   #login .inv-big { font-size: calc(19px * var(--fz, 1)); font-weight: 600; color: var(--text-primary); }
   #login .inv-in { font-size: calc(21px * var(--fz, 1)) !important; min-height: 52px; }
   #login .inv-code { letter-spacing: .08em; text-transform: uppercase; text-align: center; }
-  #login .inv-alt { display: block; width: 100%; margin: 6px 0 0; padding: 10px 4px; border: 0; background: none; cursor: pointer;
-    font: inherit; font-size: calc(15px * var(--fz, 1)); color: var(--text-secondary); text-decoration: underline; text-underline-offset: 3px; }
+  #login .inv-alt { display: inline-flex; width: auto; margin: 6px 0 0; padding: 6px 4px; min-height: 36px; align-items: center; border: 0; background: none; cursor: pointer;
+    font: inherit; font-size: calc(14px * var(--fz, 1)); font-weight: 500; color: var(--text-secondary); text-decoration: underline; text-underline-offset: 3px; }
   .inv-qr { display: block; width: min(240px, 70vw); height: auto; margin: 6px auto 10px; padding: 8px; background: var(--qr-bg); border-radius: var(--radius-md); image-rendering: pixelated; }
   div.inv-qr { aspect-ratio: 1; display: grid; place-items: center; color: var(--text-muted); } div.inv-qr .i { width: 55%; height: 55%; }
   .inv-codebig { margin: 4px 0 6px; text-align: center; font: 700 calc(24px * var(--fz, 1))/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; color: var(--text-primary); }
@@ -3016,8 +3018,8 @@ async function showTerms() {
     <ol>${d.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ol>
     <a class="full" href="/terms" target="_blank" rel="noopener">${ic("book", "s16")}Соглашение простым языком (RU, EN)</a>
     <a class="full" href="${esc(d.url)}" target="_blank" rel="noopener">${ic("book", "s16")}Полный текст условий</a>
-    <button class="btn" id="termsOk">${ic("check")}Принимаю</button>
-    ${meta?.via === "browser" ? '<button class="btn ghost" id="termsOut">Не принимаю — выйти</button>' : ""}
+    <div class="btn-row"><button class="btn" id="termsOk">${ic("check")}Принимаю</button>
+    ${meta?.via === "browser" ? '<button class="btn ghost" id="termsOut">Не принимаю — выйти</button>' : ""}</div>
     <div id="termsResult"></div>`;
   $("termsOk").onclick = (e) => busy(e.currentTarget, "Сохраняю…", async () => {
     try { await api("/api/terms/accept", { version: d.version }); haptic("notificationOccurred", "success"); await start(); }
@@ -7083,7 +7085,7 @@ async function showPersona(change) {                  // первый вход �
   const list = UI?.catalog?.personas || [];
   $("personaBox").innerHTML = `<h2 class="serif">${esc(T("persona.title"))}</h2><p class="ver">${esc(T(change ? "persona.change.sub" : "persona.sub"))}</p>
     <div class="pcards" role="group" aria-label="${esc(T("persona.title"))}">${list.map((p) => `<button class="pcard${change && p.id === UI.persona ? " on" : ""}" data-persona="${esc(p.id)}" aria-pressed="${!!change && p.id === UI.persona}">${ic(PERSONA_ICON[p.id] || "spark")}<span><b>${esc(p.title)}</b><small>${esc(p.sub)}</small></span></button>`).join("")}</div>
-    ${change ? `<button class="btn ghost" id="personaBack">${esc(T("s.close"))}</button>` : ""}<div id="personaResult"></div>`;
+    ${change ? `<div class="btn-row"><button class="btn ghost" id="personaBack">${esc(T("s.close"))}</button></div>` : ""}<div id="personaResult"></div>`;
   $("personaBox").querySelectorAll("[data-persona]").forEach((b) => (b.onclick = () => pickPersona(b.dataset.persona, b)));
   $("personaBack")?.addEventListener("click", () => location.reload());
 }
