@@ -67,7 +67,7 @@
 | `/api/rename` | POST | участник и выше | `SPACE_OK`, `FOCUS`, `cap:cap.dev_sessions` | Переименовать окно сессии | `w`, `name` | `name` |
 | `/api/resend` | POST | участник и выше | `SPACE_OK`, `FOCUS` | «Отправить» у строки «Не отправлено» — Enter после проверки | `w`, `sha` | `result` |
 | `/api/restart` | POST | участник и выше | `FOCUS` | Перезапустить сессию с профилем модели; `keep` — продолжить разговор | `w`, `profile`, `model`, `handoff`, `force`, `keep` | — |
-| `/api/revive` | POST | участник и выше | `FOCUS` | Оживить сессию, окно которой пропало (продолжить по журналу) | `w` | — |
+| `/api/revive` | POST | участник и выше | `SPACE_OK`, `FOCUS` | Оживить сессию, окно которой пропало (продолжить по журналу) | `w` | — |
 | `/api/route` | POST | участник и выше | — | Подсказка модели по первому сообщению (router.py) | `text` | — |
 | `/api/scenarios` | GET | любой вошедший | `SPACE_OK` | «Примерить на себя»: роли, день с агентом, польза | — | `errors` |
 | `/api/screen` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO`, `cap:cap.dev_terminal` | Последние строки экрана окна; вход в сервис и вопрос, если на экране | `w` | `lines`, `auth`, `login`, `ask` |

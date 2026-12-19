@@ -12820,6 +12820,7 @@
     "x-access": {
      "role": "member",
      "tags": [
+      "SPACE_OK",
       "FOCUS"
      ]
     },
