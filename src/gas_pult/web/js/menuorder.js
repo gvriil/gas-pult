@@ -67,12 +67,12 @@ export function edit(title, items, closeLabel, orig = items, opt = {}) {
     try { if (!DEMO && meta) await api("/api/prefs", { menu_order: { [mkey]: reset ? null : labels } }); }
     catch (err) { toast(err.message || T("s.fail"), 4000); }
     bg.remove(); if (opt.pop) return toast(reset ? L("menu.order.reset.done", "Порядок сброшен") : L("menu.order.saved", "Порядок сохранён"), 2500);
-    sheet(title, reset ? orig : rows.map((r) => r.it), closeLabel);
+    sheet(title, reset ? orig : rows.map((r) => r.it), closeLabel, mkey);
   };
   bg.addEventListener("click", (e) => {
     if (e.target.closest("[data-done]")) return finish(false);
     if (e.target.closest("[data-reset]")) return finish(true);
-    if (e.target === bg) { bg.remove(); if (!opt.pop) sheet(title, orig, closeLabel); }
+    if (e.target === bg) { bg.remove(); if (!opt.pop) sheet(title, orig, closeLabel, mkey); }
   });
   paint(); document.body.append(bg);
 }
