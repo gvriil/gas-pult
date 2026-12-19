@@ -1125,6 +1125,9 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .nrow .nb:hover { background: color-mix(in srgb, var(--text-primary) 10%, transparent); color: var(--text-primary); }
   @media (hover: hover) { .nrow:hover .nb, .nrow:focus-within .nb { display: grid; } .nrow:hover .tm, .nrow:focus-within .tm { display: none; } }
   @media (hover: none) { .nrow .nadd { display: grid; opacity: .7; } }
+  /* телефон и узкое окно: «⋯» в строке видна всегда, зона нажатия 44 px (раньше меню открывалось только долгим нажатием) */
+  @media (hover: none), (max-width: 520px) { .nrow .nmore { display: grid; width: 44px; height: 44px; margin: -8px -6px -8px -2px; }
+    .nrow .nmore .i { width: 18px; height: 18px; } }
   .nrow.pinned .npin { display: grid; color: var(--accent-primary); } .nrow.menu-on .nb { display: grid; } .nrow.menu-on .tm { display: none; }
   .nav-empty { margin: 6px 10px; color: var(--text-muted); font-size: calc(13px * var(--fz, 1)); }
   /* Меню строки — у самой строки (не шторкой снизу) */
