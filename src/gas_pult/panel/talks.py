@@ -21,7 +21,12 @@ class TalksPart:
     def space_filled(self, w: dict) -> dict:
         """Окно пространства с агентом без метки сессии — с найденным разговором (``space_window_sid``)."""
         if w.get("space") and not w.get("sid") and harness.of(w).name in harness.JOURNAL_ONLY:
-            return {**w, "sid": self.space_window_sid(w)}
+            sid = self.space_window_sid(w)
+            done = self.__dict__.setdefault("_labeled", set())     # (окно, разговор): метку уже ставили
+            if sid and (w["id"], sid) not in done:               # метка окна — как у владельца (0015), один раз на пару
+                done.add((w["id"], sid))
+                self.label_sid(w, sid)
+            return {**w, "sid": sid}
         return w
 
     def chat_history(self, w: dict, limit: int = 30, before: int | None = None) -> tuple[list[dict], bool]:
