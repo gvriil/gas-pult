@@ -2997,3 +2997,6 @@
 [Не выпущено]: https://github.com/gvriil/gas-pult/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/gvriil/gas-pult/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/gvriil/gas-pult/releases/tag/v0.1.0
+- [инструмент] Единое окно подтверждения вместо системного `confirm()` и окна Telegram: «Удалить», «Отозвать», «Отключить»,
+  «Выйти» (27 мест через `confirmDanger`) показывают один вид — заголовок, пояснение, «Отмена» и опасная кнопка; фокус на
+  «Отмена». Код — `js/ask.js`, стили — `css/components.css`; новая роль кнопки `.btn-danger`. Проверка — `tests/test_ask_dialog.py`.
