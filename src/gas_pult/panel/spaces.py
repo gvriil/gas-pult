@@ -552,10 +552,23 @@ class SpacesPart:
         except (OSError, RuntimeError) as e:
             raise ValueError(f"новое окно не открылось: {e}. Переписка цела — чат в «Закрытых», нажмите "
                              "«Продолжить»" + (f". В поле было набрано: {draft}" if draft else "")) from e
+        prev = self._switch_prev(w, profile, gemini_was)
+        if prev:                                        # новый агент продолжает чат: лента покажет обе части
+            with contextlib.suppress(OSError, RuntimeError, ValueError):
+                tenants.tmux_of(slug).set_prev(raw, prev)
         if profile != space_agy.MARK:
             self.space_claude_check(slug, raw)
         return {"id": spaces.wid_of(slug, raw), "profile": profile, "model": model, "continued": continued,
                 **({"draft": draft} if draft else {})}
+
+    @staticmethod
+    def _switch_prev(w: dict, profile: str, gemini_was: bool) -> str:
+        """Чей разговор продолжает новое окно: при смене агента — прежняя сессия окна; Gemini → Gemini — та, что была
+        прежней у окна (общей ленте нужна вся цепочка, а не только нынешняя сессия)."""
+        gemini_now = profile == space_agy.MARK
+        if gemini_now and gemini_was:
+            return str(w.get("prev") or "")
+        return str(w.get("sid") or w.get("prev") or "")
 
     def space_delete(self, slug: str, folder: str, confirm: str) -> dict:
         """«Удалить»: только закрытую сессию и только с именем во втором подтверждении — в корзину на KEEP_DAYS."""
