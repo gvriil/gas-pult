@@ -12,7 +12,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
     border: 1px solid var(--border-subtle); border-radius: 8px; background: var(--bg-subtle); color: var(--text-primary); }
   .pv-agree input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--accent-primary); cursor: pointer; }
   .pv-box a { color: var(--accent-primary); }
-  .pv-box .btn { width: 100%; margin: 4px 0 0; }
+  .pv-box .btn { margin: 4px 0 0; }
   .pv-box .err { color: var(--status-danger); margin: 8px 0 0; }
 </style>`);
 
