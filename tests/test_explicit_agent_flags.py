@@ -217,6 +217,7 @@ def test_models_are_warmed_before_the_first_chat(monkeypatch):
     from gas_pult import agy_journal, space_agy, spaces
     from gas_pult.panel.spaces import SpacesPart
     agy_journal._bg.forget()
+    agy_journal._warm.clear()
     asked = []
     monkeypatch.setattr(agy_journal, "models_cached", lambda *a, **k: asked.append("owner") or {"models": []})
     monkeypatch.setattr(spaces.Routed, "ready_slugs", staticmethod(lambda: ["one", "two"]))
@@ -224,3 +225,19 @@ def test_models_are_warmed_before_the_first_chat(monkeypatch):
     monkeypatch.setattr(space_agy, "models", lambda slug, *a, **k: asked.append(slug) or [])
     SpacesPart.__new__(SpacesPart).warm_agy_models()
     assert asked == ["owner", "one"]                                          # у «two» Gemini ещё не готов — не трогаем
+
+
+def test_warm_up_backs_off_after_failures():
+    """Вход в Gemini не сделан — ``agy models`` падает: пауза 1, 5, 15 минут, дальше 30, а не запрос раз в минуту вечно.
+    Список пришёл или открыли лист — счёт сброшен."""
+    from gas_pult import agy_journal
+    agy_journal._warm.clear()
+    k, t = ("space", "alpha"), 1000.0
+    asked = []
+    for minute in range(0, 130):
+        if agy_journal.warm_due(k, False, t + minute * 60):
+            asked.append(minute)
+    assert asked == [0, 1, 6, 21, 51, 81, 111]                         # паузы 1, 5, 15, 30, 30, 30 минут
+    agy_journal.warm_reset(k)
+    assert agy_journal.warm_due(k, False, t + 200 * 60)                # открыли лист — сразу
+    assert not agy_journal.warm_due(k, True, t + 201 * 60) and k not in agy_journal._warm   # список пришёл

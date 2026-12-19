@@ -1048,6 +1048,10 @@ def forget_status():
     _bg.forget()
 
 
+def models_key(home: Path | None = None, binary: str | None = None) -> tuple:
+    return ("models", find_binary() if binary is None else binary, str(agy_home(home) or ""))
+
+
 def models_cached(home: Path | None = None, binary: str | None = None, now: float | None = None, run=None,
                   wait: bool = False) -> dict:
     """{"models": [...], "checking": bool} — список моделей из кэша (``MODELS_TTL``); обновление — в фоне."""
@@ -1057,6 +1061,31 @@ def models_cached(home: Path | None = None, binary: str | None = None, now: floa
         return {"models": [], "checking": False}
     val, _, busy = _bg.get(("models", b, str(ah or "")), MODELS_TTL, lambda: models(b, home, run) or None, now, wait)
     return {"models": val or [], "checking": busy}
+
+
+# Прогрев списка моделей: не получилось (нет входа, сеть) — пауза растёт 1, 5, 15, затем 30 минут, а не запрос раз в
+# минуту вечно («новое не должно грузить сервер»). Сброс — открыли лист выбора (``warm_reset``) или список пришёл.
+WARM_PAUSES = (60.0, 300.0, 900.0, 1800.0)
+_warm: dict[tuple, tuple[int, float]] = {}                 # ключ → (неудач подряд, когда можно снова)
+
+
+def warm_due(key: tuple, have: bool, now: float | None = None) -> bool:
+    """Пора ли греть список ``key``. Список есть — нет (и счёт неудач сброшен). Прошлая попытка кончилась ничем — это
+    неудача: следующая попытка позже. Потоки прогрева вызывают раз в минуту."""
+    now = time.time() if now is None else now
+    if have:
+        _warm.pop(key, None)
+        return False
+    fails, at = _warm.get(key, (-1, 0.0))                  # -1: ещё ни разу не пробовали
+    if now < at:
+        return False
+    fails += 1
+    _warm[key] = (fails, now + WARM_PAUSES[min(fails, len(WARM_PAUSES) - 1)])
+    return True
+
+
+def warm_reset(key: tuple):
+    _warm.pop(key, None)
 
 
 # ---------- настройки человека: модель, усилие, MCP ----------
