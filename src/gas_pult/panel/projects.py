@@ -448,12 +448,17 @@ class ProjectsPart:
     def pin(self, who: str, on: bool, project: str = "", wid: str = "", pid: str = "", sid: str = "") -> dict:
         """«Закрепить» / «Открепить»: проект (``project``), окно сессии (``wid``) или завершённый чат (``pid`` +
         ``sid``). Свои у каждого человека (``who``); хранится на сервере — одинаково на телефоне и в браузере."""
+        if str(project or pid).startswith("s:"):
+            raise ValueError("закрепить проект или чат проекта пространства пока нельзя — закрепляется открытый чат")
         if project:
             self.project(project)
             ts = self.projects.set_pin(who, on, pid=project)
         elif wid:
-            w = self.tmux.window(wid)
-            if not w or w.get("space") or not (harness.is_agent(w) or w.get("stopped")):
+            # окно владельца или своего пространства (0015: один адрес): ``tmux.window`` видит человеку только своё —
+            # тестировщику его пространство, владельцу окна всех (``all_spaces``); закрепление хранится у человека
+            with self.tmux.all_spaces() if who == "owner" else contextlib.nullcontext():
+                w = self.tmux.window(wid)
+            if not w or not (harness.is_agent(w) or w.get("stopped")):
                 raise LookupError("окна уже нет")
             ts = self.projects.set_pin(who, on, key=self.pin_key(w))
         else:
