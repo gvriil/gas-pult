@@ -421,6 +421,53 @@ def live_sid(pid, proc: str = "/proc") -> str:
     return ""
 
 
+_FRAC = re.compile(r"(\.\d{6})\d+")
+
+
+def _stamp(text) -> float:
+    """Время из индекса ``agy`` («2026-12-19 10:41:20.295790897+00:00», доли до наносекунд) → секунды эпохи; пусто и
+    «0001-01-01» — 0."""
+    try:
+        t = datetime.datetime.fromisoformat(_FRAC.sub(r"\1", str(text or "").strip()))
+    except ValueError:
+        return 0.0
+    return t.timestamp() if t.year > 1971 else 0.0
+
+
+def started(path: str, since: float, home: Path | None = None) -> list[tuple[str, float]]:
+    """Разговоры папки ``path`` (не субагенты и не закрытые), где человек писал не раньше ``since``: [(id, когда)].
+    Для ``harness.bind``: окно пространства работает от другого пользователя Linux, ``/proc`` его процесса пульту закрыт
+    (``live_sid`` пуст) — разговор берём по индексу ``agy`` и времени запуска окна. Чужой разговор папки не берём."""
+    want = os.path.realpath(path) if path else ""
+    con = _open_ro(data_dir(home) / "conversation_summaries.db") if want else None
+    if con is None:
+        return []
+    where = ("FROM conversation_summaries WHERE coalesce(parent_conversation_id, '') = '' "
+             "AND coalesce(killed, 0) = 0 ORDER BY last_modified_time DESC LIMIT 200")
+    try:
+        try:
+            rows = con.execute("SELECT conversation_id, workspace_uris, last_user_input_time, last_modified_time "
+                               + where).fetchall()
+        except sqlite3.OperationalError:                       # в индексе нет времени ввода — берём время изменения
+            rows = con.execute("SELECT conversation_id, workspace_uris, '', last_modified_time " + where).fetchall()
+    except sqlite3.Error:
+        return []
+    finally:
+        con.close()
+    out = []
+    for cid, uris_raw, asked, changed in rows:
+        at = _stamp(asked) or _stamp(changed)
+        if not valid_sid(cid) or at < since:
+            continue
+        try:
+            uris = json.loads(uris_raw or "[]")
+        except ValueError:
+            continue
+        if isinstance(uris, list) and any(_uri_path(u) == want for u in uris):
+            out.append((str(cid), at))
+    return out
+
+
 def belongs(path: str, home: Path | None, sid: str) -> bool:
     """Разговор ``sid`` — из папки ``path`` у этого человека (по ``workspace_uris`` в индексе ``agy``)."""
     sid, want = valid_sid(sid), (os.path.realpath(path) if path else "")

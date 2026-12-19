@@ -42,6 +42,22 @@ def wants(st: dict, wid: str, kind: str) -> bool:
     return level(st, wid) in WANTS[kind]
 
 
+def key_of(w: dict) -> str:
+    """Чат человека для его уровня: id разговора (переживает перезапуск окна), иначе id окна."""
+    from gas_pult import transcripts
+    return transcripts.valid_sid(w.get("sid")) or str(w.get("id") or "")
+
+
+def person_level(levels: dict, w: dict) -> str:
+    """Уровень уведомлений ЧЕЛОВЕКУ по его окну: свой, иначе «все» (подписка на телефон — его собственный выбор)."""
+    lv = (levels or {}).get(key_of(w))
+    return lv if lv in LEVELS else "all"
+
+
+def person_wants(levels: dict, w: dict, kind: str) -> bool:
+    return person_level(levels, w) in WANTS[kind]
+
+
 def updated(st: dict, wid: str, lv: str) -> dict:
     """Новый словарь ``notify_levels``: свой уровень окна; ``inherit`` — убрать свой (как у общего режима)."""
     if lv not in (*LEVELS, "inherit"):

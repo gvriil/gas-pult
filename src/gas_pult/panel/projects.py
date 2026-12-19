@@ -125,6 +125,7 @@ class ProjectsPart:
         return {**{k: p.get(k) for k in keys},
                 "folder": os.path.basename((p.get("path") or "").rstrip("/")) or ("~" if p.get("path") else ""),
                 "no_folder": not p.get("path"),
+                "own": who == "owner" or str(p.get("by") or "") == str(who),    # «мой»: создан этим человеком
                 "pinned": bool(at), "pinned_at": at, "kept_chats": bool(p.get("kept_chats")),
                 "deleted": bool(p.get("deleted_at")), "deleted_at": int(p.get("deleted_at") or 0)}
 
@@ -316,9 +317,21 @@ class ProjectsPart:
         self._proj = (0.0, {})
         return {**out, "applied": True}
 
-    def project_update(self, pid: str, name=None, archived=None, deleted=None, kept=None) -> dict:
-        """Меню проекта «⋯» (GAS-24 + Корзина v2): название, архив и мягкое удаление — только в ``projects.json``."""
+    def own_project(self, pid: str, person: int | None = None) -> dict:
+        """Проект ``pid``; не владельцу — только свой: создан этим человеком (``by`` в projects.json). Чужой, владельца
+        (``by`` пусто — все прежние) и несуществующий отвечают одинаково: «проекта нет»."""
         p = self.project(pid)
+        if person is not None and str(p.get("by") or "") != str(person):
+            raise LookupError("проекта нет — обновите список")
+        return p
+
+    def project_update(self, pid: str, name=None, archived=None, deleted=None, kept=None,
+                       person: int | None = None) -> dict:
+        """Меню проекта «⋯» (GAS-24 + Корзина v2): название, архив и мягкое удаление — только в ``projects.json``.
+        ``person`` — не владелец: только название своего проекта; архив и удаление — владельцу."""
+        p = self.own_project(pid, person)
+        if person is not None and (archived is not None or deleted is not None or kept is not None):
+            raise ValueError("архив и удаление проекта — у владельца")
         if name is not None:
             name = " ".join(str(name).split())[:projects.TITLE_MAX]
             if not name:
@@ -337,12 +350,12 @@ class ProjectsPart:
 
     ABOUT_MAX = 2000
 
-    def project_about(self, pid: str, about=None, instructions=None) -> dict:
+    def project_about(self, pid: str, about=None, instructions=None, person: int | None = None) -> dict:
         """«О проекте и инструкции» после создания: описание — в ``projects.json`` (``about``), инструкции — в
         ``CLAUDE.md`` главной папки. Прежний ``CLAUDE.md`` перед заменой — копией в
         ``<данные>/backups/project-instructions`` (откат — вернуть файл оттуда).
-        Пустые инструкции — файл не стираем, а очищаем."""
-        p = self.project(pid)
+        Пустые инструкции — файл не стираем, а очищаем. ``person`` — не владелец: только свой проект."""
+        p = self.own_project(pid, person)
         root = Path(projects.untilde(p["path"], self.pult.home)) if p.get("path") else None
         if about is not None:
             about = str(about).strip()

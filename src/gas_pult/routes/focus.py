@@ -10,25 +10,35 @@
 ``routes/__init__.py``.
 """
 
-from gas_pult import qr
+from gas_pult import focus, qr
+
+
+def own_link(self, rid):
+    """Не владелец — только ссылка, которую выпустил он сам; чужая и несуществующая — одинаково «ссылки нет»."""
+    person = self.person()
+    if person is not None and not self.panel.focus.owns(rid, person):
+        raise LookupError("ссылки нет — обновите список")
 
 
 def focus_list(self, q: dict):
-    """GET /api/focus/list — «Настройки» → «Фокус-ссылки»: действующие и истёкшие за 30 дней (продлить), без токенов"""
+    """GET /api/focus/list — «Настройки» → «Фокус-ссылки»: действующие и истёкшие за 30 дней (продлить), без токенов;
+    не владельцу — только свои"""
     panel = self.panel
-    return {"links": panel.focus.listing(expired=True)}
+    return {"links": panel.focus.listing(expired=True, by=self.person())}
 
 
 def focus_new(self, b: dict):
     """POST /api/focus/new — «Ссылка на пространство» (GAS-38); «Фокус-ссылка» из меню сессии"""
     panel = self.panel
-    if b.get("space"):   # «Ссылка на пространство» (GAS-38)
+    if b.get("space"):   # «Ссылка на пространство» (GAS-38) — владельцу
+        if self.person() is not None:
+            raise focus.Denied("ссылку на пространство выпускает владелец", "owner_only")
         return panel.focus_space(str(b["space"]), self.terms_uid(), str(b.get("base", "")),
                                  str(b.get("ttl") or "7d"), int(b.get("max", 3) or 0),
                                  str(b.get("rights") or "full"), str(b.get("name") or ""),
                                  str(b.get("audience") or "client"), str(b.get("recipient") or ""))
     return panel.focus_new(str(b.get("w", "")), self.terms_uid(), str(b.get("base", "")),
-                           str(b.get("proj") or ""), str(b.get("mode") or ""))
+                           str(b.get("proj") or ""), str(b.get("mode") or ""), self.person())
 
 
 def focus_send(self, b: dict):
@@ -59,12 +69,14 @@ def focus_auto(self, b: dict):
 def focus_revoke(self, b: dict):
     """POST /api/focus/revoke"""
     panel = self.panel
-    return {"ok": panel.focus.revoke(str(b.get("id", ""))), "links": panel.focus.listing()}
+    own_link(self, b.get("id", ""))
+    return {"ok": panel.focus.revoke(str(b.get("id", ""))), "links": panel.focus.listing(by=self.person())}
 
 
 def focus_extend(self, b: dict):
     """POST /api/focus/extend — «Продлить»: та же ссылка и вся её история, срок +1, 7 или 30 дней"""
     panel = self.panel
+    own_link(self, b.get("id", ""))
     return panel.focus.extend(str(b.get("id", "")), int(b.get("days") or 7))
 
 
@@ -84,6 +96,7 @@ def focus_device(self, b: dict):
     """POST /api/focus/device — «Добавить устройство»: одноразовая ссылка той же записи на 15 минут и QR.
     С устройства по фокус-ссылке тот же путь обрабатывает ``H.focus_do`` — только своя запись."""
     panel = self.panel
+    own_link(self, b.get("id", ""))
     return panel.focus_device(str(b.get("id", "")), str(b.get("base", "")))
 
 

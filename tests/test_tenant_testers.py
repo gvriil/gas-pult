@@ -168,7 +168,7 @@ def test_tester_works_in_own_window(world):
 
 
 @pytest.mark.parametrize("path,body", [
-    ("/api/mcp", None), ("/api/modules", None), ("/api/people", None), ("/api/providers", None),
+    ("/api/modules", None), ("/api/people", None), ("/api/providers", None),
     ("/api/setup/status", None), ("/api/commands", None), ("/api/fallback", None), ("/api/team", None),
     ("/api/folder", {"name": "x"}), ("/api/project/update", {"id": "x", "name": "x"}),   # «Новый проект» — GAS-38
     ("/api/modules/create", {"id": "night-shift", "name": "x"}),
@@ -207,7 +207,7 @@ def test_disabled_hides_everything(world):
     assert call(w, "/api/sessions")[1]["sessions"] == []
     code, d = call(w, "/api/new", {"i": 0})
     assert code == 400 and "не готово" in d["error"]
-    assert call(w, "/api/mcp")[0] == 403                       # и по-прежнему ничего чужого
+    assert call(w, "/api/people")[0] == 403                    # и по-прежнему ничего чужого
     assert len(w["own"].windows()) == w["own_n"]
 
 
@@ -370,7 +370,7 @@ def test_guest_without_telegram_sees_only_own_space(world):
     for wid in (w["owner_w"], w["other_w"]):
         assert call(w, f"/api/screen?w={q(wid)}", who="guest")[0] == 404
         assert call(w, "/api/send", {"w": wid, "text": "x"}, who="guest")[0] == 404
-    for path in ("/api/mcp", "/api/people", "/api/modules", "/api/providers", "/api/notify-done"):
+    for path in ("/api/people", "/api/modules", "/api/providers", "/api/notify-done"):
         assert call(w, path, who="guest")[1].get("code") == "space", path
     assert call(w, "/api/meta", who="guest")[1]["projects"] == []
 
@@ -793,3 +793,13 @@ def test_space_delete_chat_and_project_in_one_step_to_trash(world, monkeypatch, 
     assert call(w, "/api/space/trash", {"kind": "wipe", "folder": "Меню"})[0] == 400
     assert call(w, "/api/space/trash", {"kind": "chat", "w": w["owner_w"]})[0] == 404      # окно владельца — не наше
     assert space_sessions.KEEP_DAYS == 30
+
+
+def test_new_chat_probes_get_empty_answer_not_403(world):
+    """19.12, alexey-354: экран нового чата зовёт /api/mcp и /api/route — в пространстве пустой ответ вместо 403;
+    чужих интеграций не видно, остальное закрыто как было."""
+    probes = (("/api/mcp", None, "servers", []), ("/api/route", {"text": "собери отчёт по кассе"}, "route", None))
+    for path, body, key, empty in probes:
+        code, d = call(world, path, body)
+        assert code == 200 and d == {key: empty}, (path, code, d)
+    assert call(world, "/api/mcp/add", {"preset": "github"})[1].get("code") == "space"

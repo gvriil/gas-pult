@@ -128,7 +128,9 @@ def test_panel_api(server, monkeypatch):
     assert code == 200 and d == {"notify": "input"} and state["notify_levels"] == {"@1": "input"}
     s = next(x for x in call(base, "/api/sessions", tok=tok)[1]["sessions"] if x["id"] == "@1")
     assert s["notify"] == "input" and s["notify_own"] is True
-    assert call(base, "/api/notify/level", {"w": "@1", "level": "all"}, p.auth.issue(2))[0] == 403   # участнику — нет
+    # участнику — только свои окна (tests/test_person_notify.py): окно владельца для него «окна уже нет», бот не тронут
+    assert call(base, "/api/notify/level", {"w": "@1", "level": "all"}, p.auth.issue(2))[0] == 404
+    assert state["notify_levels"] == {"@1": "input"}
     assert call(base, "/api/notify/level", {"w": "@1", "level": "x"}, tok)[0] == 400
 
 

@@ -582,7 +582,13 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .ctools { display: flex; align-items: center; gap: 2px; min-width: 0; }
   .tool { width: 40px; height: 40px; border-radius: var(--radius-sm); border: 0; background: transparent; display: grid; place-items: center; color: var(--text-secondary); flex: none; }
   .tool:active, .tool.on { background: color-mix(in srgb, var(--text-primary) 9%, transparent); }
-  .tool.send { background: var(--accent-primary); color: var(--on-accent); }
+  /* «Отправить» (владелец 19.12, вариант C «чернильная»): круг цвета текста, без акцента; пустое поле — тонкая рамка */
+  .tool.send { width: 36px; height: 36px; margin: 2px; border-radius: 50%; background: var(--text-primary); color: var(--bg-canvas);
+               transition: background-color .14s var(--ease-out), box-shadow .14s var(--ease-out), color .14s var(--ease-out), transform .1s var(--ease-out); }
+  .tool.send:active { transform: scale(.94); background: var(--text-primary); }
+  .tool.send .i { width: 18px; height: 18px; color: inherit; }
+  .tool.send.is-empty:active { background: color-mix(in srgb, var(--text-primary) 9%, transparent); }
+  .tool.send.is-empty { background: transparent; color: var(--text-muted); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-muted) 45%, transparent); }
   .ctools .target { padding: 0 4px 0 6px; font-size: calc(12px * var(--fz, 1)); }
   .ctools .live { font-size: calc(11.5px * var(--fz, 1)); padding-right: 2px; }
   .target { flex: 1; display: flex; align-items: center; gap: 6px; font-size: calc(12.5px * var(--fz, 1)); color: var(--text-secondary); min-width: 0; white-space: nowrap;
@@ -1124,7 +1130,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   body.drafting #target, body.drafting #live, body.drafting #menuBtn, body.drafting #hintBtn, body.drafting #chatMoreBtn { display: none !important; }
   /* Новый чат как у claude.ai (19.11): на компьютере поле — посередине, бейджики под ним; на телефоне — внизу у клавиатуры */
   body.drafting #sinfo { display: none !important; }
-  @media (max-width: 899px) { body.drafting #draftBar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } }
+  /* телефон: бейджики переносятся на вторую строку, а не прячутся за краем; длинное имя папки сжимается с многоточием */
+  @media (max-width: 899px) { body.drafting #draftBar { flex-wrap: wrap; } body.drafting #draftBar .dchip { flex: 0 1 auto; min-width: 0; } body.drafting #ctools { align-items: flex-end; } }
   @media (min-width: 900px) { body.drafting .draft { padding-top: 8vh; } body.drafting #draftNote { display: none; }
     body.drafting .dock { bottom: auto; top: calc(12vh + 160px); } body.drafting #starters { margin-top: 224px; } body.drafting #input { min-height: 72px; } }
   /* что работает у поставщика (задача 38): плашка сессии, списки, автотест */
@@ -1921,6 +1928,7 @@ const dn = (s) => s.name;
 const named = (x) => { if (x.wname) return x; const ok = !!x.title && !x.title_status; return { ...x, wname: x.name, name: ok ? x.title : "Новый чат", title: ok ? x.title : "" }; };            // фокус: название чата, не служебное имя окна (19.11)
 const navOn = () => (!FOCUS || meta?.focus?.mode !== "demo") && !SIM.on && !!meta && !["login", "terms", "country", "persona"].includes(view);
 const lastMsg = (s) => Math.max(+s.said || 0, +s.asked || 0) || +s.changed || 0;
+const projMine = (p) => !FOCUS && (meta?.role === "owner" || (meta?.role !== "viewer" && !!p?.own));   // «Переименовать», «О проекте»: свой проект
 const canPin = (s) => meta?.role !== "viewer" && !FOCUS && !s?.space;
 function navTime(ts) {  // сегодня — время, вчера — «вчера», раньше — дата
   if (!ts) return "";
@@ -2148,12 +2156,14 @@ function navItems0(row) {
       ...(meta?.role !== "viewer" ? [{ label: "Новый чат в проекте", icon: "compose", run: () => newChat(p.id) }] : []),
       { label: "Открыть проект", icon: "folder", run: () => navProject(p.id) },
       ...(String(p.id).startsWith("s:") && meta?.role !== "owner" && meta?.role !== "viewer" && !FOCUS ? [{ label: "Удалить проект…", icon: "trash", danger: true, sub: "со всеми чатами; в корзину на 30 дней", run: () => projDelete(p) }] : []),
-      ...(meta?.role === "owner" && !FOCUS ? [{ label: "О проекте и инструкции", icon: "edit", run: () => part("projabout").then((m) => m.open(p)) },
+      ...(projMine(p) ? [{ label: "О проекте и инструкции", icon: "edit", run: () => part("projabout").then((m) => m.open(p)) }] : []),
+      ...(meta?.role === "owner" && !FOCUS ? [
         { label: p.no_folder ? "Привязать к папке…" : "Папка проекта…", icon: "folder", sub: p.no_folder ? "у проекта пока нет папки" : "сменить или отвязать; чаты и id остаются", run: () => part("projbind").then((m) => m.open(p)) }] : []),
-      ...(meta?.role === "owner" && !FOCUS ? [{ label: "Переименовать", icon: "edit", sub: "название в списке; папка на диске не меняется", run: () => projRename(p) },
+      ...(projMine(p) ? [{ label: "Переименовать", icon: "edit", sub: "название в списке; папка на диске не меняется", run: () => projRename(p) }] : []),
+      ...(meta?.role === "owner" && !FOCUS ? [
         { label: "Убрать в архив", icon: "archive", sub: "скрыть из списка; папка и чаты не меняются", run: () => projUpdate(p.id, { archived: true }, "«" + p.name + "» — в архиве") },
         { label: "Удалить проект…", icon: "trash", danger: true, sub: "в корзину; папка на диске цела", run: () => projDelete(p) }] : []),
-      ...(meta?.role === "owner" && !FOCUS ? [{ label: "Создать фокус-ссылку на проект", icon: "qr", run: () => focusLink(null, p.id) },
+      ...(projMine(p) ? [{ label: "Создать фокус-ссылку на проект", icon: "qr", run: () => focusLink(null, p.id) },
         { label: "Создать демо-ссылку", icon: "eye", sub: "несколько устройств, только просмотр и выбор вариантов", run: () => focusLink(null, p.id, "demo") }] : [])];
   }
   const s = sessions.find((x) => x.id === row.dataset.nw); if (!s) return [];
@@ -3254,9 +3264,10 @@ function projSheet(id) {
     ...(meta?.role !== "viewer" ? [{ label: "Новый чат в проекте", icon: "compose", run: () => newChat(id) }] : []),
     { label: "Открыть", icon: "folder", run: () => openProject(id) },
     ...(canPin(p) ? [pinItem(p, { project: id }, p.name)] : []),
-    ...(meta?.role === "owner" && !FOCUS ? [{ label: "Переименовать", icon: "edit", sub: "папка на диске не меняется", run: () => projRename(p) },
-      { label: "Убрать в архив", icon: "file", sub: "скрыть из списка; папка и чаты сохранятся", run: () => projUpdate(id, { archived: true }, "«" + p.name + "» — в архиве") },
-      { label: "Создать фокус-ссылку на проект", icon: "qr", sub: "одно устройство: все сессии проекта", run: () => focusLink(null, id) },
+    ...(projMine(p) ? [{ label: "Переименовать", icon: "edit", sub: "папка на диске не меняется", run: () => projRename(p) }] : []),
+    ...(meta?.role === "owner" && !FOCUS ? [
+      { label: "Убрать в архив", icon: "file", sub: "скрыть из списка; папка и чаты сохранятся", run: () => projUpdate(id, { archived: true }, "«" + p.name + "» — в архиве") }] : []),
+    ...(projMine(p) ? [{ label: "Создать фокус-ссылку на проект", icon: "qr", sub: "одно устройство: все сессии проекта", run: () => focusLink(null, id) },
       { label: "Создать демо-ссылку", icon: "eye", sub: "несколько устройств, только просмотр", run: () => focusLink(null, id, "demo") }] : []),
   ]);
 }
@@ -4163,11 +4174,13 @@ const NOTIFY_T = { all: "все", input: "только вопросы", muted: "
 function notifySheet(s) {
   helpSheet("sheet.session");
   const set = (level) => api("/api/notify/level", { w: s.id, level }).then((d) => { toast("Уведомления: " + NOTIFY_T[d.notify]); refresh(); }, (e) => toast(e.message, 4000));
+  const me = meta?.role !== "owner";                 // человек: свои уведомления на телефон (people.json), не бот владельца
   sheet("Уведомления: " + (s.title || s.name), [
-    { label: "Все", sub: "ответы, вопросы и ошибки", icon: "bell", on: s.notify_own && s.notify === "all", run: () => set("all") },
-    { label: "Только вопросы и ошибки", sub: "Claude спрашивает или что-то сломалось", icon: "bell", on: s.notify_own && s.notify === "input", run: () => set("input") },
-    { label: "Тихо", sub: "ничего в Telegram; в панели всё видно", icon: "bell", on: s.notify_own && s.notify === "muted", run: () => set("muted") },
-    { label: "Как в настройках бота", sub: "убрать свою настройку", icon: "refresh", on: !s.notify_own, run: () => set("inherit") }]);
+    { label: "Все", sub: me ? "ответы и вопросы — приходят на телефон" : "ответы, вопросы и ошибки", icon: "bell", on: s.notify_own && s.notify === "all", run: () => set("all") },
+    { label: me ? "Только вопросы" : "Только вопросы и ошибки", sub: me ? "когда Claude ждёт вашего ответа" : "Claude спрашивает или что-то сломалось", icon: "bell", on: s.notify_own && s.notify === "input", run: () => set("input") },
+    { label: "Тихо", sub: me ? "ничего на телефон; в панели всё видно" : "ничего в Telegram; в панели всё видно", icon: "bell", on: s.notify_own && s.notify === "muted", run: () => set("muted") },
+    { label: me ? "Как обычно (все)" : "Как в настройках бота", sub: "убрать свою настройку", icon: "refresh", on: !s.notify_own, run: () => set("inherit") },
+    ...(me ? [{ label: "Включите уведомления на телефоне", sub: "Настройки → Уведомления: без этого пуши не придут", icon: "phone", run: () => part("push").then((m) => m.open()) }] : [])]);
 }
 function confirmClose(id) {
   const s = sessions.find((x) => x.id === id);
@@ -6897,8 +6910,8 @@ async function start() {
   show("home"); setHome(params.get("view") === "integrations" ? "integrations" : "sessions");
   const wn = meta.whatsnew?.[0];
   if (wn && store("whatsnew") !== wn.id && !DEMO) {
-    store("whatsnew", wn.id);
-    if (store("seenAny")) { helpSheet("whatsnew"); sheet(wn.title, wn.items.map((t) => ({ info: true, label: t, icon: "check" })), "Понятно"); }
+    store("wnPrev", store("whatsnew") || ""); store("whatsnew", wn.id);   // прежняя последняя — для отметки «новое» (js/whatsnew.js)
+    if (store("seenAny")) { helpSheet("whatsnew"); sheet(wn.title, [...wn.items.map((t) => ({ info: true, label: t, icon: "check" })), { label: "Что нового", sub: "все обновления: что и когда", icon: "spark", run: () => part("whatsnew").then((m) => m.open()) }], "Понятно"); }
   }
   store("seenAny", "1");
   start.poll ||= () => tourOn || refreshShared();          // общий секундный тик (tick, pollDue); во время тура экран не перерисовываем
@@ -7422,8 +7435,10 @@ function sNudge() {
   c.classList.remove("nudge"); void c.offsetWidth; c.classList.add("nudge"); haptic("notificationOccurred", "warning");
   c.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
-function sGrow() { fitLines($("sInput")); }
+const sEmpty = () => $("sSend").classList.toggle("is-empty", !$("sInput").value.trim());   // пустое поле — «Отправить» тонкой рамкой
+function sGrow() { fitLines($("sInput")); sEmpty(); }
 $("sInput").addEventListener("input", sGrow);
+sEmpty();                                                // кнопка «Отправить» с первого кадра — по состоянию поля
 onEnter($("sInput"), () => sSend(), sGrow);              // те же правила Enter, что в полном режиме
 $("simple").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || b.disabled) return;
