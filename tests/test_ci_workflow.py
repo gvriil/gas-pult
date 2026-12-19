@@ -21,11 +21,15 @@ def jobs(text: str) -> dict[str, str]:
     return dict(zip(parts[1::2], parts[2::2], strict=True))
 
 
-def test_cancel_in_progress_only_for_pull_requests():
+def test_new_push_cancels_old_run_of_same_branch_but_not_nightly():
+    """19.12: новый пуш в PR и в main отменяет прежний прогон ветки (раннеры не копят полные прогоны main);
+    ночной и ручной прогон — своя группа и не отменяются."""
     ci = (WF / "ci.yml").read_text()
-    assert "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n" in ci
+    cancel = "github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'"
+    assert f"  cancel-in-progress: ${{{{ {cancel} }}}}\n" in ci
     group = re.search(r"^  group: (.+)$", ci, re.M).group(1)
-    assert "github.run_id" in group and "pull_request.number" in group          # main — своя группа у прогона
+    assert "github.run_id" in group and "github.ref" in group
+    assert "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.run_id" in group
     assert "cancel-in-progress: true" not in ci
 
 
