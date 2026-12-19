@@ -1148,12 +1148,12 @@ class SessionsPart:
             his = self.lab.own(w, self.cfg.owners, self.focus)               # чат владельца — сначала подписки
             if fallback.moves_claude(self.lab.mine(st, his), w.get("sid")):
                 profile = self._default_profile(uid, his) or profile
-        self._verify_paid_launch(profile, uid, focus_rec=focus_rec,
-                                 window_profile=w.get("profile") or w.get("mark") or "")
         if uid is not None:
             self.check(profile, uid)
-        if gone := self.no_claude():
+        if gone := self.no_claude():                     # нет программы — сперва выход («Сменить модель»)
             raise ValueError(gone)
+        self._verify_paid_launch(profile, uid, focus_rec=focus_rec, own_home=self.pult.home_of(w) is not None,
+                                 window_profile=w.get("profile") or w.get("mark") or "")
         home = self.pult.home_of(w)
         self._verify_account(profile, st, path=w["path"], sid=str(w.get("sid") or ""), home=home, uid=uid, w=w)
         own, level = self.own_choice({**w, "profile": profile}, st)
@@ -1222,6 +1222,7 @@ class SessionsPart:
         src_h = harness.of(chat)
         dst_is_agent = profile in harness.JOURNAL_ONLY
         self._verify_paid_launch(profile or "claude", uid, focus_rec=focus_rec,
+                                 own_home=self.pult.home_of(w) is not None,
                                  window_profile=w.get("profile") or w.get("mark") or "")
         if uid is not None:
             self.check(profile or "claude", uid)
@@ -1376,6 +1377,7 @@ class SessionsPart:
             return self._handoff_cross(w, profile, keep=keep, uid=uid, model=model, effort=effort,
                                        path=path, wname=wname, closed=closed, force=force, focus_rec=focus_rec)
         self._verify_paid_launch(profile or "claude", uid, focus_rec=focus_rec,
+                                 own_home=self.pult.home_of(w) is not None,
                                  window_profile=w.get("profile") or w.get("mark") or "")
         if uid is not None:
             self.check(profile, uid)                                          # не для страны — до закрытия
