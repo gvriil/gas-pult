@@ -10,8 +10,8 @@ import subprocess
 from pathlib import Path
 
 WF = Path(__file__).resolve().parents[1] / ".github/workflows"
-PR_OS = "${{ fromJSON(github.event_name == 'pull_request' && '[\"ubuntu-latest\"]' || " \
-        "'[\"ubuntu-latest\", \"macos-latest\"]') }}"
+PR_OS = "${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && " \
+        "'[\"ubuntu-latest\", \"macos-latest\"]' || '[\"ubuntu-latest\"]') }}"
 
 
 def jobs(text: str) -> dict[str, str]:
@@ -21,11 +21,15 @@ def jobs(text: str) -> dict[str, str]:
     return dict(zip(parts[1::2], parts[2::2], strict=True))
 
 
-def test_cancel_in_progress_only_for_pull_requests():
+def test_new_push_cancels_old_run_of_same_branch_but_not_nightly():
+    """19.12: новый пуш в PR и в main отменяет прежний прогон ветки (раннеры не копят полные прогоны main);
+    ночной и ручной прогон — своя группа и не отменяются."""
     ci = (WF / "ci.yml").read_text()
-    assert "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n" in ci
+    cancel = "github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'"
+    assert f"  cancel-in-progress: ${{{{ {cancel} }}}}\n" in ci
     group = re.search(r"^  group: (.+)$", ci, re.M).group(1)
-    assert "github.run_id" in group and "pull_request.number" in group          # main — своя группа у прогона
+    assert "github.run_id" in group and "github.ref" in group
+    assert "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.run_id" in group
     assert "cancel-in-progress: true" not in ci
 
 
@@ -38,7 +42,7 @@ def test_every_job_has_timeout():
             assert m and 0 < int(m.group(1)) <= 40, (name, job)                # 20.11: браузерным — 40
 
 
-def test_macos_not_in_pull_requests_but_daily_and_on_main():
+def test_macos_only_in_nightly_and_manual_runs():
     ci = (WF / "ci.yml").read_text()
     head = ci.split("\njobs:\n", 1)[0]
     assert "  push:\n    branches: [main]\n  pull_request:\n" in head
@@ -48,7 +52,8 @@ def test_macos_not_in_pull_requests_but_daily_and_on_main():
         assert f"        os: {PR_OS}\n" in js[job], job
     for job in ("lint", "build"):
         assert "    runs-on: ubuntu-latest\n" in js[job]
-    assert "macos-latest" not in ci.replace(PR_OS, "")       # macOS — только в матрице не для PR
+    assert "macos-latest" not in ci.replace(PR_OS, "")       # macOS — только в матрице ночного и ручного прогона
+    assert "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[" in PR_OS      # не push
 
 
 def test_retry_once_only_runner_not_acquired():
@@ -56,6 +61,8 @@ def test_retry_once_only_runner_not_acquired():
     assert "  workflow_run:\n    workflows: [CI]\n    types: [completed]\n" in r
     assert "  actions: write\n" in r
     assert "github.event.workflow_run.run_attempt == 1" in r                       # один раз
+    only = "fromJSON('[\"schedule\", \"workflow_dispatch\"]'), github.event.workflow_run.event"
+    assert only in r                                    # отмены новым пушем не повторяем
     script = r.split("        run: |\n", 1)[1]
     script = "\n".join(line[10:] for line in script.splitlines())
     assert '.conclusion == "cancelled" and (.steps | length) == 0' in script      # только «раннер не взял»

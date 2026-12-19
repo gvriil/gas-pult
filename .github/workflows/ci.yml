@@ -12,13 +12,16 @@ on:
 permissions:
   contents: read
 
-# Новый пуш в PR отменяет прежний прогон этого PR. На main и по расписанию — своя группа у каждого прогона: иначе
-# слияния подряд отменяют друг друга (даже без cancel-in-progress GitHub держит в группе один ожидающий прогон).
+# Новый пуш в ветку отменяет прежний прогон этой ветки — и в PR, и в main (19.12: выкладка не ждёт тесты, они идут в
+# фоне; слияния подряд забивали раннеры девятью полными прогонами main в очереди — проверяется последний main, а
+# упавший тест всё равно попадает в issue по последнему коммиту). По расписанию и вручную — своя группа у каждого
+# прогона: ночной полный прогон не должен отменять и не должен отменяться.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
 
-# macOS — только на main, раз в сутки и вручную: раннеров macOS arm64 у GitHub не хватает, задание по 15 минут ждёт
+# macOS — только раз в сутки (schedule) и вручную (19.12: на push в main — только ubuntu, иначе каждое слияние стояло
+# и в очереди macOS): раннеров macOS arm64 у GitHub не хватает, задание по 15 минут ждёт
 # в очереди и отменяется без шагов («The job was not acquired by Runner of type hosted even after multiple attempts»).
 # В PR обязательная проверка — ubuntu. Отменённое без шагов перезапускает ci-retry.yml — один раз.
 
@@ -139,7 +142,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
         python: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v7
@@ -161,7 +164,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
