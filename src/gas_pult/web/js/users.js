@@ -44,9 +44,7 @@ body.split .us-bg { left: var(--side); } html.popwin .us-bg { left: 0; }
 .us-t .warn { color: var(--status-danger); }
 .us-t small.amb { color: var(--accent-primary); font-weight: 600; }
 .us-t code { font-size: calc(13px * var(--fz, 1)); }
-.us-ed { display: inline-flex; align-items: center; justify-content: center; width: 28px; min-height: 28px; margin: -4px 0 -4px 4px; padding: 0;
-  border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-muted); vertical-align: middle; cursor: pointer; }
-.us-ed:hover, .us-ed:focus-visible { color: var(--text-primary); background: var(--bg-surface); }
+.us-ed { width: 32px; height: 32px; min-width: 32px; margin: -6px 0 -6px 4px; vertical-align: middle; color: var(--text-muted); }
 .us .empty { padding: 24px 0; color: var(--text-muted); }
 @media (max-width: 760px) {
   .us-t thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -74,7 +72,7 @@ const terms = (p) => p.role === "owner" || (p.terms && p.terms.version === meta?
 function cols() {
   return [
     { k: "name", l: "Человек", v: (p) => nameOf(p).toLowerCase(),
-      td: (p) => `<span class="nm">${esc(nameOf(p))}` + (editable(p) ? `<button class="us-ed" type="button" data-a="name" data-id="${esc(String(p.id))}" aria-label="${esc("Изменить имя: " + nameOf(p))}" title="Изменить имя">${ic("edit", "s16")}</button>` : "") + "</span>"
+      td: (p) => `<span class="nm">${esc(nameOf(p))}` + (editable(p) ? `<button class="icon-btn us-ed" type="button" data-a="name" data-id="${esc(String(p.id))}" aria-label="${esc("Изменить имя: " + nameOf(p))}" title="Изменить имя">${ic("edit", "s16")}</button>` : "") + "</span>"
         + (p.name && p.username ? `<small>@${esc(p.username)}</small>` : "") + (p.kind === "guest" ? "<small>без Telegram</small>" : "") },
     ...(wide() ? [{ k: "email", l: "Email", v: (p) => p.email?.address || "", z: (p) => !p.email?.address,
       td: (p) => (p.email?.address ? esc(p.email.address) + (p.email.second_factor ? "<small>второй фактор входа</small>" : "")
