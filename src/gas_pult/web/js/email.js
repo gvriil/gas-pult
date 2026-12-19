@@ -12,7 +12,7 @@ async function emailSheet() {
           ${tog("second_factor", "lock", "Код с почты после входа через Telegram", "второй фактор: без кода из письма вход не завершится")}
           ${tog("notify", "bell", "Уведомления на почту", "что выбрано в «Уведомлениях», кроме ответов чатов")}
           <button data-em="change">${ic("edit")}<span>Сменить адрес</span></button>
-          <button data-em="remove" class="danger">${ic("power")}<span>Отвязать почту<small>вход по почте и письма перестанут работать</small></span></button>`
+          <button data-em="remove">${ic("power")}<span>Отвязать почту<small>вход по почте и письма перестанут работать</small></span></button>`
       : `<div class="field" style="margin:4px 16px 10px"><label for="emsAddr">Адрес почты</label><input id="emsAddr" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" placeholder="name@example.com" value="${esc(addr)}"></div>
          ${step === "code" ? `<div class="field" style="margin:0 16px 0"><label for="emsCode">Код из письма</label><input id="emsCode" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"></div>` : ""}
          <p class="note" id="emsErr" style="margin:8px 16px 0">${step === "code" ? "Код отправлен на " + esc(addr) + ". Он действует 10 минут." : "Пришлём код, чтобы убедиться, что адрес ваш."}</p>

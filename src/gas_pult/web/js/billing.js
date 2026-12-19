@@ -30,7 +30,7 @@ async function card(id) {
   const act = {
     issued: { label: "Выставить", icon: "send", sub: "счёт уйдёт в журнал, строки и сумма больше не меняются", run: () => step(d, "issue", {}) },
     paid: { label: "Отметить оплату вручную", icon: "check", sub: "с основанием: выписка, платёжное поручение", run: () => reasonForm(d, "pay") },
-    void: { label: "Аннулировать", icon: "x", danger: true, sub: d.status === "paid" ? "встречные записи к выставлению и оплате" : "встречная запись — журнал не правится", run: () => reasonForm(d, "void") },
+    void: { label: "Аннулировать", icon: "x", sub: d.status === "paid" ? "встречные записи к выставлению и оплате" : "встречная запись — журнал не правится", run: () => reasonForm(d, "void") },
   };
   sheet(`${d.number} · ${ST[d.status][0]}`, [
     { info: true, icon: "place", label: d.client, sub: `${d.space ? d.space + " · " : ""}создан ${day(d.created)}${d.issued ? " · выставлен " + day(d.issued) + " · оплатить за " + d.due_days + " дн." : ""}` },

@@ -42,7 +42,7 @@ function card(p) {
     { head: "Профиль" },
     { label: "Аккаунты Telegram", icon: "send", sub: names || "для групп: отметьте аккаунты, с которых пишете вы", run: () => accounts(p) },
     { label: "Имя и роль", icon: "edit", sub: [p.name, p.role].filter(Boolean).join(" · "), run: () => form(p) },
-    { label: p.live ? "Выключить профиль" : "Включить профиль", icon: p.live ? "x" : "check", danger: p.live, sub: p.live ? "закроется сразу; чаты и ссылки останутся" : "всё, что открыто выше, снова заработает",
+    { label: p.live ? "Выключить профиль" : "Включить профиль", icon: p.live ? "x" : "check", sub: p.live ? "закроется сразу; чаты и ссылки останутся" : "всё, что открыто выше, снова заработает",
       run: () => save({ id: p.id, off: p.live, ...(p.live ? {} : { until: 0 }) }, card) },
   ]);
 }

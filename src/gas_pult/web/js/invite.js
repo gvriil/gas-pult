@@ -22,7 +22,7 @@ export function inviteForm(list) {
       <input id="invWho" class="inv-in" maxlength="60" autocomplete="off" placeholder="Например, Алексей" enterkeyhint="go">
       <div class="hint">Он увидит: «Здравствуйте, Алексей!». Можно оставить пустым — будет «Гость».</div></div>
     ${spaces}
-    <button class="btn wide" type="button" data-igo="1">${ic("mail")}Создать ссылку</button>
+    <button class="btn" type="button" data-igo="1">${ic("mail")}Создать ссылку</button>
     <details class="inv-more"><summary>Ещё настройки — роль, срок, устройства</summary>
       ${group("role", "Роль", ROLES, o.role)}${group("ttl", "Ссылка работает", TTLS, o.ttl)}
       ${group("uses", "На скольких устройствах", USES, o.uses)}${group("access", "Доступ человека", ACCESS, o.access)}
