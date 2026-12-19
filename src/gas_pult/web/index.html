@@ -2462,8 +2462,10 @@ async function api(path, body, raw, extra, signal) {
   if (body && !raw) headers["Content-Type"] = "application/json";
   if (raw) headers["Content-Type"] = raw;
   let r;
-  try { r = await fetch(path, { method: body ? "POST" : "GET", headers, credentials: "same-origin", body: body ? (raw ? body : JSON.stringify(body)) : undefined, signal }); }
+  const send = () => fetch(path, { method: body ? "POST" : "GET", headers, credentials: "same-origin", body: body ? (raw ? body : JSON.stringify(body)) : undefined, signal });
+  try { r = await send(); }
   catch (e) { if (signal?.aborted) throw e; throw Object.assign(new Error("нет связи с сервером"), { net: true }); }   // сеть, а не ошибка сервера
+  if (r.status === 404 || r.status === 502 || r.status === 503 || r.status === 504) r = await part("retry").then((m) => m.again(send, r));   // служба перезапускается — js/retry.js
   if ((FOCUS || SLINK) && r.status === 410) { const err = await r.json().catch(() => ({})); focusEnd(err.error, err.why); throw new Error(err.error || "Чат завершён"); }
   if (r.status === 401 && !path.startsWith("/api/login")) { showLogin(); throw new Error("нужен вход"); }   // 403 — не хватает прав: просто ошибка
   lastOk = Date.now();                              // сервер ответил — связь есть, даже если ответ «ошибка»
