@@ -14,7 +14,7 @@
 
 import urllib.parse
 
-from gas_pult import mcp, space_agy, space_files, space_mcp, spaces, tenants
+from gas_pult import mcp, space_agy, space_files, space_mcp, space_remind, spaces, tenants
 from gas_pult.routes import consent
 
 
@@ -83,6 +83,16 @@ def space_mcp_change(self, path: str, b: dict):
             consent.require(self, "mcp:" + str(b.get("preset", "")))
         return space_mcp.add(slug, str(b.get("preset", "")), str(b.get("name", "")), b.get("values") or {})
     return space_mcp.remove(slug, str(b.get("name", "")))
+
+
+def space_remind_add(self, b: dict):
+    """POST /api/space/remind — «В напоминание…» у сообщения: напоминание в napomni своего пространства (как у агента);
+    текст, время «ГГГГ-ММ-ДД ЧЧ:ММ», пояс из настроек человека, «личное»"""
+    if not (slug := self.space()):
+        raise ValueError("это напоминание — для человека в пространстве; у владельца — «Задачи»")
+    msg = " ".join(str(b.get("text") or "").split())
+    out = space_remind.add(slug, msg, str(b.get("at") or ""), str(b.get("tz") or ""), b.get("personal") is True)
+    return {"ok": True, "text": out}
 
 
 def space_resume(self, b: dict):
@@ -160,7 +170,7 @@ GET = {"/api/spaces": spaces_list, "/api/space/sessions": space_sessions, "/api/
 GET_P = {("/api/space/files", "/api/space/download"): space_files_get}
 POST_RAW = {"/api/space/upload": space_upload}
 POST = {"/api/space/budget/add": space_budget_add, "/api/space/close": space_close, "/api/space/resume": space_resume,
-        "/api/space/delete": space_delete,
+        "/api/space/delete": space_delete, "/api/space/remind": space_remind_add,
         "/api/space/restore": space_restore,
         "/api/space/task": space_task,
         "/api/space/model": space_model_set, "/api/space/agy/login": space_agy_login}

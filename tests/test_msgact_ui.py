@@ -12,13 +12,14 @@ JS = Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/msgact.js"
 pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="нужен node")
 
 DRIVER = """
-import { titleOf, taskBody, remindBody, menu } from %(url)s;
+import { titleOf, taskBody, remindBody, spaceRemindBody, hasBoard, menu } from %(url)s;
 const calls = [], menus = [], toasts = [];
 globalThis.api = async (p, b) => {
   calls.push([p, b]); if (globalThis.FAIL) throw new Error("нет"); return { id: "t1" };
 };
 globalThis.popMenu = (a, items) => menus.push(items);
 globalThis.toast = (t) => toasts.push(t);
+globalThis.meta = { role: "owner", space: "" };
 const s = { id: "@7", sid: "11111111-1111-4111-8111-111111111111", title: "Магазин" };
 const long = "## Итог\\n\\n**Нужно** позвонить `поставщику` и " + "очень ".repeat(40) + "срочно";
 const out = {};
@@ -32,6 +33,15 @@ out.labels = menus[0].map((x) => x.label);
 await menus[0][0].run();
 out.call = calls[0]; out.done = toasts.at(-1);
 globalThis.FAIL = true; await menus[0][0].run(); out.fail = toasts.at(-1);
+out.spaceBody = spaceRemindBody("## Позвонить\\nвечером", "2026-12-21T10:00", true, "Europe/Moscow");
+out.spaceBodyNoTz = spaceRemindBody("Позвонить", "2026-12-21T10:00", false, "");
+out.ownerBoard = hasBoard();
+globalThis.meta = { role: "member", space: "demo-1" };
+out.spaceBoard = hasBoard();
+menu({}, "Позвонить в 10", s);
+out.spaceLabels = menus.at(-1).map((x) => x.label);
+globalThis.meta = { role: "owner", space: "demo-1" };           // владелец в пространстве: доски нет
+out.ownerInSpaceBoard = hasBoard();
 console.log(JSON.stringify(out));
 """
 
@@ -68,3 +78,12 @@ def test_menu_adds_task_and_reports_errors():
     assert o["labels"] == ["В задачу", "В напоминание…"]
     assert o["call"][0] == "/api/tasks/add" and o["call"][1]["title"] == "Позвонить в 10"
     assert o["done"].startswith("Задача добавлена") and o["fail"].startswith("Не вышло: нет")
+
+
+def test_person_in_space_gets_only_reminder_into_their_own_napomni():
+    o = run()
+    assert o["ownerBoard"] is True and o["spaceBoard"] is False and o["ownerInSpaceBoard"] is False
+    assert o["labels"] == ["В задачу", "В напоминание…"]               # владелец: оба пункта
+    assert o["spaceLabels"] == ["В напоминание…"]                      # доски нет — пункта нет, а не ошибка
+    assert o["spaceBody"] == {"text": "Позвонить", "at": "2026-12-21 10:00", "personal": True, "tz": "Europe/Moscow"}
+    assert o["spaceBodyNoTz"] == {"text": "Позвонить", "at": "2026-12-21 10:00", "personal": False}

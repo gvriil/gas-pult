@@ -1727,7 +1727,7 @@ async function copyText(text, what = "Скопировано", quiet = false) {
 // morph сравнивал её как есть; блоки кода получают кнопку дообработкой новых узлов (codeCopy) — как ссылки (linkify).
 const copyLbl = () => LT("link.copy", "Копировать");
 const mRemBtn = () => (meta?.role === "viewer" || FOCUS ? "" : `<button type="button" class="icon-btn sm mrem" data-mrem="1" aria-label="Запомнить это" title="Запомнить это">${ic("book", "s16")}</button>`);
-const mTaskBtn = () => (meta?.role === "owner" && !FOCUS && !meta?.space ? `<button type="button" class="icon-btn sm mtask" data-mtask="1" aria-label="В задачу или напоминание" title="В задачу или напоминание">${ic("tasks", "s16")}</button>` : "");
+const mTaskBtn = () => (!FOCUS && ((meta?.role === "owner" && !meta?.space) || (meta?.space && meta?.role !== "viewer")) ? `<button type="button" class="icon-btn sm mtask" data-mtask="1" aria-label="В напоминание или задачу" title="В напоминание или задачу">${ic("tasks", "s16")}</button>` : "");
 const mCopyBtn = () => `<button type="button" class="icon-btn sm mcopy" data-mcopy="1" aria-label="${esc(LT("copy.msg", "Копировать сообщение"))}" title="${esc(copyLbl())}">${ic("copy", "s16")}</button>`;
 const cCopyBtn = () => `<button type="button" class="icon-btn sm ccopy" data-cpcode="1" aria-label="${esc(LT("copy.code", "Копировать код"))}" title="${esc(LT("copy.code", "Копировать код"))}">${ic("copy", "s16")}</button>`;
 function codeCopy(root) {  // pre и образец текста (цитата) в ответе → обёртка с «Копировать» справа сверху
