@@ -19,7 +19,7 @@ def chat(world, monkeypatch, tmp_path):  # noqa: F811
     fake.write_text("#!/usr/bin/env bash\necho \"args: $*\"\nwhile true; do printf '❯ '; IFS= read -r line || exit 0; "
                     "case \"$line\" in /exit) exit 0;; *) echo \"got: $line\";; esac; done\n")
     fake.chmod(0o755)
-    monkeypatch.setattr(tenants, "command", lambda t, base="claude", base_root=None: str(fake))
+    monkeypatch.setattr(tenants, "command", lambda t, base="claude", base_root=None, **kw: str(fake))
     monkeypatch.setattr(type(w["p"].pult), "QUIT_WAIT", 3.0)
     code, d = call(w, "/api/new", {"i": 0, "name": "Меню"})
     assert code == 200, d

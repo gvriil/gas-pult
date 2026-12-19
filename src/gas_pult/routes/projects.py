@@ -285,6 +285,15 @@ def chat_delete(self, b: dict):
 def chat_move(self, b: dict):
     """POST /api/chat/move — «Перенести в проект…» (chat_move.py)"""
     panel = self.panel
+    slug, _ = chat_where(self, {"w": b.get("w")})
+    if slug:                                      # чат пространства: один адрес, проект — того же пространства (0015)
+        with panel.tmux.all_spaces() if not self.space() else contextlib.nullcontext():
+            if b.get("cancel") is True:           # отложенных переносов в пространстве нет: идёт ход — отказ сразу
+                w = panel.tmux.window(str(b.get("w") or ""))
+                if not w or w.get("space") != slug:
+                    raise LookupError("окна уже нет")
+                return {"cancelled": False}
+            return panel.space_chat_move(slug, str(b.get("w") or ""), str(b.get("project") or ""), self.terms_uid())
     return panel.move_api(b, self.terms_uid(), self.person())
 
 

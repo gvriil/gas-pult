@@ -681,6 +681,71 @@ class SpacesPart:
         out = space_sessions.trash_chat(slug, folder, sid, title)
         return {**out, "kind": "chat", "keep_days": space_sessions.KEEP_DAYS, "title": title}
 
+    def space_chat_move(self, slug: str, wid: str, pid: str, uid=None) -> dict:
+        """«Перенести в проект…» чата пространства: тот же разговор продолжается в папке другого проекта своего
+        пространства (0015: как у владельца). Порядок безопасный: окно закрывается штатно → копия журнала от имени
+        пользователя пространства, сверка → окно открывается в новой папке с ``--resume`` → только после этого старый
+        журнал уходит в корзину чатов (30 дней). Ошибка на любом шаге — прежнее окно открывается обратно, ничего не
+        потеряно. Идёт ход — отказ «чат отвечает» (отложенного переноса, как у владельца, в пространстве пока нет)."""
+        w = self.tmux.window(wid)
+        if not w or w.get("space") != slug:
+            raise LookupError("окна уже нет")
+        if not harness.is_agent(w) or harness.of(w).name != harness.DEFAULT:
+            raise ValueError("переносить можно только чаты Claude Code")
+        _, dst_folder, dst = space_projects.parse(pid, slug)
+        src_folder = os.path.basename(w.get("path", ""))
+        if dst_folder == src_folder:
+            raise ValueError("чат уже в этом проекте")
+        claude = tenants.paths(slug)["claude"]
+        jdir = transcripts.project_dir(str(space_sessions.check_folder(slug, src_folder)), claude)
+        sid = transcripts.valid_sid(w.get("sid") or w.get("prev")) or self.window_journal_sid(slug, w, jdir)
+        if not sid or not (jdir / f"{sid}.jsonl").is_file():
+            raise ValueError("у чата ещё нет разговора — напишите первое сообщение, потом переносите")
+        if any(x["id"] != w["id"] and transcripts.valid_sid(x.get("sid") or x.get("prev")) == sid
+               for x in self.space_windows(slug)):
+            raise ValueError("этот разговор открыт ещё и в другом окне — закройте его, потом переносите")
+        if self.turn_busy(w):
+            raise ValueError("чат сейчас отвечает — подождите, пока закончит, и перенесите")
+        if not space_sessions.exists(slug, dst):                     # до закрытия окна: что можно проверить — проверяем
+            raise LookupError(space_projects.NOT_FOUND)
+        if (transcripts.project_dir(str(dst), claude) / f"{sid}.jsonl").exists():
+            raise ValueError("в новой папке уже есть журнал этого разговора — перенос остановлен, ничего не изменено")
+        title = ""
+        with contextlib.suppress(OSError):
+            title = projects.title_of(jdir / f"{sid}.jsonl")
+        prof = w.get("profile") or w.get("mark") or ""
+
+        def open_at(path, extra: str):
+            flags = repos.flags(self.pult.state(), str(path)).strip()
+            args = " ".join(x for x in (flags, f"--resume {sid}", extra) if x)
+            return tenants.new_window(slug, w["name"], str(path), args=args, profile=prof, sid=sid)
+
+        r = self.space_close(slug, wid, False)
+        if r.get("result") == "busy":
+            raise ValueError("чат сейчас отвечает — подождите, пока закончит, и перенесите")
+        try:
+            space_sessions.move_journal(slug, src_folder, dst_folder, sid)
+        except (RuntimeError, ValueError, OSError) as e:
+            raw = open_at(w.get("path", ""), "")                     # ничего не изменено — чат на прежнем месте
+            raise ValueError(f"не перенёс: {e}. Чат остался на месте ({spaces.wid_of(slug, raw)})") from e
+        try:
+            raw = open_at(dst, "")
+        except (RuntimeError, ValueError, OSError) as e:
+            with contextlib.suppress(RuntimeError, ValueError, OSError):
+                space_sessions.drop_journal(slug, dst_folder, sid)   # копию убираем, оригинал на месте
+            raw = open_at(w.get("path", ""), "")
+            raise ValueError(f"не перенёс: {e}. Чат остался на месте ({spaces.wid_of(slug, raw)})") from e
+        warn = ""
+        try:
+            space_sessions.trash_chat(slug, src_folder, sid, title)    # старый журнал — в корзину (вернуть можно)
+        except (RuntimeError, ValueError, LookupError, OSError) as e:
+            warn = f"старая копия журнала осталась в прежнем проекте: {e}"
+        if r.get("draft"):
+            self.space_draft_set(slug, dst_folder, r["draft"])
+        return {"id": spaces.wid_of(slug, raw), "project": pid, "project_name": dst_folder,
+                "from": space_projects.pid_of(slug, src_folder), "from_name": src_folder,
+                **({"warn": warn} if warn else {})}
+
     def window_journal_sid(self, slug: str, w: dict, jdir) -> str:
         """Окно пространства без метки сессии (создано через /api/new): его журнал — самый новый в папке окна из
         незанятых другими окнами (не запуск ``claude -p``). Нет — ""."""
