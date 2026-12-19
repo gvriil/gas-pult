@@ -26,7 +26,7 @@ function sessionSheet(id) {
     ...(s.space && meta?.role === "owner" ? [{ label: "Подключиться", sub: "читать и писать в сессию тестировщика; он увидит «Владелец подключился»", icon: "flask", run: () => spaceConnect(id) }] : []),
     ...((meta?.role === "owner" || (meta?.role !== "viewer" && s.own)) && !FOCUS && s.notify ? [{ label: "Уведомления: " + NOTIFY_T[s.notify], sub: s.notify_own ? "своя настройка этого чата" : "как в настройках бота", icon: "bell", run: () => notifySheet(s) }] : []),
     ...(meta?.role !== "viewer" && !FOCUS && !s.space ? [pinItem(s, { w: id }, s.title || s.name)] : []),
-    ...(meta?.role !== "viewer" && !FOCUS && !s.space ? [{ label: "Корзина чатов", icon: "trash", sub: "удалённые чаты — вернуть; скрытые — показать снова", run: () => chatTrash() }] : []),
+    ...(meta?.role !== "viewer" && !FOCUS ? [{ label: "Корзина чатов", icon: "trash", sub: "удалённые чаты — вернуть; скрытые — показать снова", run: () => chatTrash() }] : []),
     ...(meta?.role !== "viewer" && !FOCUS_DEMO() ? [{ label: "Переименовать", icon: "edit", run: () => renameSession(s) }] : []),
     ...((meta?.role === "owner" || (meta?.role !== "viewer" && (s.own || s.space))) && !FOCUS && (s.harness || "claude") === "claude" && projOn() ? [{ label: "Перенести в проект…", icon: "folder", sub: "переписка та же — чат продолжится в папке другого проекта", run: () => part("chatmove").then((m) => m.open(s)) }] : []),
     ...(FOCUS && !FOCUS_DEMO() ? [{ label: "Открыть на другом устройстве", icon: "qr", sub: "компьютер или планшет — QR и ссылка на 15 минут", run: focusDev }] : []),
