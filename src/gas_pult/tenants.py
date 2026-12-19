@@ -426,5 +426,7 @@ def new_window(slug: str, name: str, path: str = "", session: str = "main", base
     cmd = with_mode(with_notice(command(t, base_root=base_root, **({"profile": profile} if profile else {})), notice),
                     sid)
     cmd += f" {args}" if args else ""
+    from gas_pult import claude_trust  # «доверять папке?» не должен появляться (как у владельца, 25.11)
+    claude_trust.ensure_space(slug, path or str(paths(slug, base_root)["home"]), base_root=base_root)
     return tm.new_window(name, path or str(paths(slug, base_root)["home"]), cmd,
                          mark=profile or t.get("profile") or "claude", **({"sid": sid} if sid else {}))
