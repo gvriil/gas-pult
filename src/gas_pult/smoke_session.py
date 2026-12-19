@@ -4,8 +4,9 @@
 участника (гость без Telegram и почты, пометка ``synthetic``, имя «<пространство> · проверка») и выпускает ему сеанс
 панели на 90 дней в файл куки 0600. Приглашение для этого не годится: первое же открытие ссылки ботом гасит её. Куки
 на экран не выводятся. Повторный запуск — тот же участник и новый сеанс; прежние сеансы синтетика гасятся (живой один).
-«Завершить» в «Сеансах» (#843) гасит и этот. Пространство должно существовать (папка пользователя на сервере): чужих
-не создаём."""
+«Завершить» в «Сеансах» (#843) гасит и этот. Уровень участника — амбассадор: тот же путь панели, что у живого
+человека (список поставщиков ``/api/space/models`` открыт только ему). Пространство должно существовать (папка
+пользователя на сервере): чужих не создаём."""
 
 from __future__ import annotations
 
@@ -18,6 +19,7 @@ from gas_pult.people import People
 TTL = webauth.ABSOLUTE_MAX                     # 90 дней: дольше сессия жить не вправе
 UA = "space-smoke (синтетический участник)"
 COOKIE_FILE = "space-smoke.cookie"
+LEVEL = "ambassador"                           # как у живого участника пространства, чей путь проверяем
 
 
 def ensure_person(people: People, slug: str) -> tuple[int, bool]:
@@ -25,9 +27,14 @@ def ensure_person(people: People, slug: str) -> tuple[int, bool]:
     slug = tenants.check_slug(slug)
     if not tenants.paths(slug)["home"].is_dir():
         raise ValueError(f"пространства «{slug}» на сервере нет — сначала создайте его (pult-tenant)")
-    if (uid := people.synthetic_of(slug)) is not None:
-        return uid, False
-    return people.add_guest(f"{slug} · проверка", "member", slug, terms_by_use=True, synthetic=True), True
+    made = (uid := people.synthetic_of(slug)) is None
+    if made:
+        uid = people.add_guest(f"{slug} · проверка", "member", slug, terms_by_use=True, synthetic=True)
+    # Уровень — как у живого участника, которого проверка изображает: амбассадор (его путь — «Модели» пространства,
+    # ``access.SPACE_AMB``). Тестировщик видел бы другой путь: ``/api/space/models`` ему закрыт.
+    if people.level(uid) != LEVEL:
+        people.set_level(uid, LEVEL)
+    return uid, made
 
 
 def issue(auth: webauth.Auth, uid: int) -> str:

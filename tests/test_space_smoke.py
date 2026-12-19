@@ -297,3 +297,36 @@ def test_other_new_chat_errors_stay_red(panel, monkeypatch):
     monkeypatch.setattr(Fake, "do_POST", post)
     rep = smoke.run(smoke.Smoke(panel, "sid=ok", "e2e-smoke", wait=3, poll=0.05))
     assert not rep["ok"] and rep["failed"]["name"] == "новый чат Gemini и ответ"
+
+
+def test_models_list_forbidden_for_the_participant_is_a_real_red_failure(panel, monkeypatch):
+    """403 на /api/space/models у участника — поломка прав, а не «Gemini не настроен»: шаг красный."""
+    orig = Fake.do_GET
+
+    def get(self):
+        if self.path.split("?")[0] == "/api/space/models":
+            return self.reply(403, {"error": "Это действие доступно только владельцу пульта", "code": "space"})
+        return orig(self)
+    monkeypatch.setattr(Fake, "do_GET", get)
+    rep = smoke.run(smoke.Smoke(panel, "sid=ok", "e2e-smoke", wait=3, poll=0.05))
+    assert not rep["ok"] and rep["failed"]["name"] == "новый чат Gemini и ответ" and "403" in rep["failed"]["why"]
+
+
+def test_models_list_down_and_server_says_no_such_provider_is_skipped(panel, monkeypatch):
+    """Список не получили, а запуск ответил «этого поставщика в пространстве нет» — тоже «не настроено»."""
+    orig_get, orig_post = Fake.do_GET, Fake.do_POST
+
+    def get(self):
+        if self.path.split("?")[0] == "/api/space/models":
+            return self.reply(500, {"error": "сбой"})
+        return orig_get(self)
+
+    def post(self):
+        if self.path.split("?")[0] == "/api/new" and b"antigravity" in self.rfile.peek(200):
+            return self.reply(400, {"error": "этого поставщика в пространстве нет — выберите из списка"})
+        return orig_post(self)
+    monkeypatch.setattr(Fake, "do_GET", get)
+    monkeypatch.setattr(Fake, "do_POST", post)
+    rep = smoke.run(smoke.Smoke(panel, "sid=ok", "e2e-smoke", wait=3, poll=0.05))
+    assert rep["ok"], rep
+    assert {s["name"]: s["state"] for s in rep["steps"]}["новый чат Gemini и ответ"] == "не настроено: вход Gemini"
