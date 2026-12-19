@@ -24,9 +24,11 @@ from pathlib import Path
 
 from gas_pult import tenants, transcripts
 
-KEEP_DAYS = 14
+KEEP_DAYS = 30                            # как корзина чатов владельца (chat_trash.KEEP_DAYS)
 NAME_MAX = 60
 TRASH = "sessions"                        # trash/sessions/<время>__<папка>
+CHAT_TRASH = "chats"                      # trash/chats/<время>__<id чата>: журнал и «.meta» (папка, название)
+CHAT_ID = re.compile(r"^\d{8}-\d{6}__[0-9a-f-]{36}$")
 JOURNAL = ".journal"                      # журнал разговора внутри записи корзины
 TRASH_ID = re.compile(r"^\d{8}-\d{6}__[^/\x00]+$")
 RETURNED = re.compile(r"' returned \d+$")
@@ -172,3 +174,69 @@ def restore(slug: str, tid: str) -> str:
     sh(slug, f"if [ -d {q(str(jsrc))} ]; then mkdir -p {q(str(jdst.parent))} && "
              f"mv -- {q(str(jsrc))} {q(str(jdst))}; fi")
     return name
+
+
+# ---------- корзина чатов: журнал одного чата уходит в корзину, проект и его файлы остаются ----------
+def chat_trash_dir(slug: str) -> Path:
+    return tenants.paths(slug)["trash"] / CHAT_TRASH
+
+
+def trash_chat(slug: str, folder: str, sid: str, title: str = "", now: float | None = None) -> dict:
+    """«Удалить чат»: журнал разговора (и папка рядом с ним — журналы субагентов) — в корзину чатов пространства.
+    Сама папка проекта и её файлы не трогаются. Возвращает {id, until}; журнала нет — LookupError."""
+    src = check_folder(slug, folder)
+    if not transcripts.valid_sid(sid):
+        raise ValueError("нет такого чата")
+    now = time.time() if now is None else now
+    tid = time.strftime("%Y%m%d-%H%M%S", time.localtime(now)) + "__" + sid
+    jdir = transcripts.project_dir(str(src), tenants.paths(slug)["claude"])
+    dst, q = chat_trash_dir(slug) / tid, shlex.quote
+    meta = f"{folder}\n{' '.join(str(title).split())[:120]}\n"
+    try:
+        sh(slug, f"[ -f {q(str(jdir / (sid + '.jsonl')))} ] || {{ echo 'журнала чата нет'; exit 1; }}; "
+                 f"mkdir -p {q(str(dst))} && mv -- {q(str(jdir / (sid + '.jsonl')))} {q(str(dst))}/ && "
+                 f"if [ -d {q(str(jdir / sid))} ]; then mv -- {q(str(jdir / sid))} {q(str(dst))}/; fi && "
+                 f"printf '%s' {q(meta)} > {q(str(dst / '.meta'))} && touch -- {q(str(dst))}")
+    except RuntimeError as e:
+        if "журнала чата нет" in str(e):
+            raise LookupError("журнала чата нет — нечего переносить") from None
+        raise
+    return {"id": tid, "until": int(now + KEEP_DAYS * 86400)}
+
+
+def chat_trash_list(slug: str, now: float | None = None) -> list[dict]:
+    """Корзина чатов: [{id, sid, folder, title, deleted, until}]; старше ``KEEP_DAYS`` — стираются здесь же."""
+    now = time.time() if now is None else now
+    d = shlex.quote(str(chat_trash_dir(slug)))
+    out = sh(slug, f"cd {d} 2>/dev/null || exit 0; find . -mindepth 1 -maxdepth 1 -type d -mtime +{KEEP_DAYS} "
+                   "-exec rm -rf -- {} + ; "
+                   'for x in */; do x="${x%/}"; [ -d "$x" ] && printf "%s\\t%s\\t%s\\n" "$(stat -c %Y -- "$x")" "$x" '
+                   '"$(head -n 2 -- "$x/.meta" 2>/dev/null | tr \'\\n\' \'\\t\')"; done; true')
+    rows = []
+    for line in out.splitlines():
+        ts, _, rest = line.partition("\t")
+        tid, _, meta = rest.partition("\t")
+        if ts.isdigit() and CHAT_ID.match(tid):
+            folder, _, title = meta.partition("\t")
+            rows.append({"id": tid, "sid": tid.split("__", 1)[1], "folder": folder.strip(), "title": title.strip(),
+                         "deleted": int(ts), "until": int(ts) + KEEP_DAYS * 86400})
+    return sorted(rows, key=lambda x: -x["deleted"])
+
+
+def chat_restore(slug: str, tid: str) -> dict:
+    """«Вернуть» чат: журнал — на прежнее место. Проекта (папки) уже нет — отказ: сначала вернуть проект. Журнал с
+    тем же id на месте — не затираем."""
+    if not CHAT_ID.match(tid or ""):
+        raise ValueError("нет такой записи в корзине")
+    row = next((x for x in chat_trash_list(slug) if x["id"] == tid), None)
+    if not row:
+        raise ValueError("нет такой записи в корзине")
+    path = check_folder(slug, row["folder"])
+    sid, src = row["sid"], chat_trash_dir(slug) / tid
+    jdir, q = transcripts.project_dir(str(path), tenants.paths(slug)["claude"]), shlex.quote
+    sh(slug, f"[ -d {q(str(path))} ] || {{ echo 'проекта уже нет — сначала верните проект'; exit 1; }}; "
+             f"[ ! -e {q(str(jdir / (sid + '.jsonl')))} ] || {{ echo 'такой чат уже на месте'; exit 1; }}; "
+             f"mkdir -p {q(str(jdir))} && mv -- {q(str(src / (sid + '.jsonl')))} {q(str(jdir))}/ && "
+             f"if [ -d {q(str(src / sid))} ]; then mv -- {q(str(src / sid))} {q(str(jdir))}/; fi && "
+             f"rm -rf -- {q(str(src))}")
+    return {"folder": row["folder"], "title": row["title"], "sid": sid}

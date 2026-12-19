@@ -609,7 +609,7 @@ def test_space_sessions_close_resume_delete_restore(world, monkeypatch, tmp_path
     assert path.is_dir() and (jdir / "s.jsonl").exists()                     # файлы и разговор остались
     lst = call(w, "/api/space/sessions")[1]
     mine = {x["folder"]: x for x in lst["closed"]}
-    assert mine["Сверка актов"]["history"] and mine["Сверка актов"]["draft"] and lst["keep_days"] == 14
+    assert mine["Сверка актов"]["history"] and mine["Сверка актов"]["draft"] and lst["keep_days"] == 30
     assert "path" not in mine["Сверка актов"]                               # путей сервера тестировщику не отдаём
     # «Продолжить» — тот же разговор, черновик — обратно
     code, d = call(w, "/api/space/resume", {"folder": "Сверка актов"})
@@ -622,10 +622,10 @@ def test_space_sessions_close_resume_delete_restore(world, monkeypatch, tmp_path
     # «Удалить» — второе подтверждение именем
     assert call(w, "/api/space/delete", {"folder": "Сверка актов", "confirm": "да"})[0] == 400
     code, d = call(w, "/api/space/delete", {"folder": "Сверка актов", "confirm": "Сверка актов"})
-    assert code == 200 and d["keep_days"] == 14, d
+    assert code == 200 and d["keep_days"] == 30, d
     assert not path.exists() and not jdir.exists()
     tr = call(w, "/api/space/sessions")[1]["trash"]
-    assert [x["folder"] for x in tr] == ["Сверка актов"] and tr[0]["until"] - tr[0]["deleted"] == 14 * 86400
+    assert [x["folder"] for x in tr] == ["Сверка актов"] and tr[0]["until"] - tr[0]["deleted"] == 30 * 86400
     entry = root / "demo" / "trash" / "sessions" / tr[0]["id"]
     assert (entry / ".journal" / "s.jsonl").exists()
     # «Восстановить» — папка и разговор на месте
@@ -744,3 +744,52 @@ def test_space_files_upload_download_and_escape(world, tmp_path, monkeypatch):
     for bad in ("/etc/passwd", "../x", "a/../../b", ""):
         with pytest.raises(ValueError):
             space_files.check_rel(bad)
+
+
+def test_space_delete_chat_and_project_in_one_step_to_trash(world, monkeypatch, tmp_path):
+    """T188: «Удалить» в пространстве — одно действие в корзину на 30 дней. Чат: уходит только журнал, проект и файлы
+    остаются; проект: папка со всеми чатами и открытыми окнами. «Вернуть» — обратно. Открытое окно закрывается само."""
+    from gas_pult import space_sessions, transcripts
+    w, root = world, world["root"]
+    fake = tmp_path / "bin3" / "claude"
+    fake.parent.mkdir()
+    fake.write_text("#!/usr/bin/env bash\necho \"args: $*\"\nwhile true; do printf '❯ '; IFS= read -r line || exit 0; "
+                    "case \"$line\" in /exit) exit 0;; *) echo \"got: $line\";; esac; done\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(tenants, "command", lambda t, base="claude", base_root=None: str(fake))
+    monkeypatch.setattr(type(w["p"].pult), "QUIT_WAIT", 3.0)
+    code, d = call(w, "/api/new", {"i": 0, "name": "Меню"})
+    assert code == 200, d
+    wid, path = d["id"], root / "demo" / "home" / "projects" / "Меню"
+    sid = "11111111-1111-4111-8111-111111111111"
+    jdir = transcripts.project_dir(str(path), root / "demo" / "config/claude")
+    jdir.mkdir(parents=True)
+    (jdir / f"{sid}.jsonl").write_text('{"type":"user","message":{"content":"составь меню"}}\n')
+    (path / "menu.txt").write_text("суп\n")
+    raw = spaces.split(wid)[1]
+    tm = tenants.tmux_of("demo")
+    assert wait(lambda: tm.window(raw) is not None)
+    # чат: окно открыто, журнал выбираем по папке и id (окно без метки сессии)
+    code, r = call(w, "/api/space/trash", {"kind": "chat", "folder": "Меню", "sid": sid, "w": ""})
+    assert code == 200 and r["kind"] == "chat" and r["keep_days"] == 30, r
+    assert not (jdir / f"{sid}.jsonl").exists() and (path / "menu.txt").exists()          # проект и файлы на месте
+    lst = call(w, "/api/space/sessions")[1]
+    assert [x["sid"] for x in lst["chat_trash"]] == [sid] and lst["chat_trash"][0]["folder"] == "Меню"
+    assert lst["chat_trash"][0]["until"] - lst["chat_trash"][0]["deleted"] == 30 * 86400
+    assert call(w, "/api/space/trash", {"kind": "chat", "folder": "Меню", "sid": sid})[0] == 404   # журнала уже нет
+    code, _ = call(w, "/api/space/chat/restore", {"id": lst["chat_trash"][0]["id"]})
+    assert code == 200 and (jdir / f"{sid}.jsonl").exists() and call(w, "/api/space/sessions")[1]["chat_trash"] == []
+    assert call(w, "/api/space/chat/restore", {"id": lst["chat_trash"][0]["id"]})[0] == 400   # второй раз — нет записи
+    # проект: открытое окно закрывается само, папка и журнал — в корзину проектов
+    code, r = call(w, "/api/space/trash", {"kind": "project", "folder": "Меню"})
+    assert code == 200 and r["kind"] == "project" and r["closed"] >= 1 and r["keep_days"] == 30, r
+    assert not path.exists() and wait(lambda: tm.window(raw) is None)
+    tr = call(w, "/api/space/sessions")[1]["trash"]
+    assert [x["folder"] for x in tr] == ["Меню"]
+    assert call(w, "/api/space/restore", {"id": tr[0]["id"]})[1]["folder"] == "Меню"
+    assert (path / "menu.txt").exists() and (jdir / f"{sid}.jsonl").exists()                # всё вернулось
+    # чужое и неправильное
+    assert call(w, "/api/space/trash", {"kind": "project", "folder": "../x"})[0] in (400, 404)
+    assert call(w, "/api/space/trash", {"kind": "wipe", "folder": "Меню"})[0] == 400
+    assert call(w, "/api/space/trash", {"kind": "chat", "w": w["owner_w"]})[0] == 404      # окно владельца — не наше
+    assert space_sessions.KEEP_DAYS == 30

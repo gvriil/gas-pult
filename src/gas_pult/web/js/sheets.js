@@ -36,7 +36,7 @@ function sessionSheet(id) {
     ...(meta?.role === "owner" && s.status === "stopped" && !FOCUS ? [stoppedItem()] : []),
     ...(s.space && meta?.role !== "viewer" ? [
       { label: T("ss.close.item"), sub: T("ss.close.sub"), icon: "power", run: () => ssClose(s) },
-      { label: T("ss.del.item"), sub: T("ss.del.sub"), icon: "trash", danger: true, run: () => ssClose(s, (f) => ssDelete(s.space, f)) },
+      { label: T("ss.del.item"), sub: T("ss.del.sub"), icon: "trash", danger: true, run: () => part("spacedel").then((m) => m.chat(s)) },
       { label: T("ss.list.title"), sub: T("ss.list.sub"), icon: "folder", run: () => ssClosed(s.space) },
       { label: T("sf.title"), sub: T("sf.sub"), icon: "file", run: () => sfFiles(s.id) }] : []),
   ]));
