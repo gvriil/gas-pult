@@ -232,7 +232,9 @@ def test_panel_stt_uses_service_and_falls_back(service_sock, monkeypatch):
 # ---------- прокси панели: /api/stt/stream ----------
 
 @pytest.fixture
-def panel_srv():
+def panel_srv(monkeypatch):
+    from gas_pult.asr import giga
+    monkeypatch.setattr(giga, "installed", lambda: False)         # GigaAM на этой машине не должен менять поток T-one
     panel = webapp.Panel(Config(token="1:T", owners=[1]))
     panel.people.add(2, "viewer")
     for uid in (1, 2):

@@ -14,6 +14,8 @@ def panel(tmp_path, monkeypatch):
     p = webapp.Panel(Config(token="1:T", owners=[1]))
     monkeypatch.setattr(p, "voice_settings", lambda: {"stt": "local", "tts": "local"})
     monkeypatch.setattr(webapp.providers, "key_info", lambda: {})
+    from gas_pult.asr import giga
+    monkeypatch.setattr(giga, "installed", lambda: False)         # на этой машине GigaAM мог быть установлен
     return p
 
 
