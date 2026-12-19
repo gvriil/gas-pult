@@ -72,3 +72,30 @@ def test_panel_drops_only_the_deleted_row():
     sd, pd = (js / "spacedel.js").read_text(encoding="utf-8"), (js / "projdelete.js").read_text(encoding="utf-8")
     assert "projData = null" not in sd and "projData = null" not in pd                 # весь список не сбрасываем
     assert "projects.filter((x) => x.id !== p.id)" in sd and "projects.filter((x) => x.id !== p.id)" in pd
+
+
+def test_restored_project_returns_to_its_place_not_first(chat):  # noqa: F811
+    """Финальный прогон: вернувшийся проект вставал первым (корзина метит удаление через touch — «changed» = время
+    удаления). Теперь прежнее время папки сохраняется в корзине и возвращается при «Вернуть»."""
+    import os
+    import time
+    w = chat["w"]
+    for name in ("Старый", "Новый"):
+        call(w, "/api/project/new", {"name": name})
+    base = w["root"] / "demo" / "home" / "projects"
+    now = time.time()
+    os.utime(base / "Старый", (now - 7 * 86400, now - 7 * 86400))
+    os.utime(base / "Новый", (now - 3600, now - 3600))
+    os.utime(base / "Меню", (now - 86400, now - 86400))
+    os.utime(chat["path"], (now - 86400, now - 86400))
+    from gas_pult import space_projects
+    space_projects.forget("demo")
+    before = folders(w)
+    assert before.index("Новый") < before.index("Меню") < before.index("Старый"), before
+    assert call(w, "/api/project/delete", {"id": "s:demo:Старый", "mode": "all"})[0] == 200
+    tr = call(w, "/api/space/sessions")[1]["trash"]
+    assert call(w, "/api/space/restore", {"id": tr[0]["id"]})[0] == 200
+    after = folders(w)
+    assert after == before, (before, after)                                       # на своём месте, не первым
+    assert abs(os.stat(base / "Старый").st_mtime - (now - 7 * 86400)) < 3         # время папки — прежнее
+    assert not list((w["root"] / "demo" / "trash" / "sessions").glob("*.mtime"))   # метка убрана
