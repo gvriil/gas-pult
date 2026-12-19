@@ -171,6 +171,13 @@ def project_about(self, b: dict):
     return panel.project_about(str(b.get("id", "")), b.get("about"), b.get("instructions"))
 
 
+def project_bind(self, b: dict):
+    """POST /api/project/bind — «Привязать к папке» / «Отвязать»; без ``apply`` — только предпросмотр"""
+    panel = self.panel
+    return panel.project_bind(str(b.get("id", "")), str(b.get("folder") or ""), b.get("create") is True,
+                              b.get("apply") is True)
+
+
 def project_chat(self, b: dict):
     """POST /api/project/chat — переименовать / скрыть чат проекта"""
     panel = self.panel
@@ -206,7 +213,7 @@ def project_new(self, b: dict):
         return panel.space_project_new(slug, str(b.get("name") or ""), str(b.get("instructions") or ""))
     return panel.project_new(str(b.get("name") or ""), str(b.get("folder") or ""),
                              str(b.get("instructions") or ""), str(b.get("profile") or ""),
-                             str(b.get("model") or ""), self.person())
+                             str(b.get("model") or ""), self.person(), no_folder=b.get("no_folder") is True)
 
 
 def chat_mcp(self, b: dict, w: dict):
@@ -221,5 +228,6 @@ GET = {"/api/projects": projects_list, "/api/project": project, "/api/project/se
 POST = {"/api/project/session": project_session, "/api/project/resume": project_resume,
         "/api/project/update": project_update, "/api/project/chat": project_chat, "/api/chat/delete": chat_delete,
         "/api/chat/move": chat_move, "/api/chat/restore": chat_restore, "/api/project/new": project_new,
-        "/api/project/delete": project_delete, "/api/project/about": project_about, "/api/project/purge": project_purge}
+        "/api/project/delete": project_delete, "/api/project/bind": project_bind,
+        "/api/project/about": project_about, "/api/project/purge": project_purge}
 POST_W = {"/api/chat/mcp": chat_mcp}
