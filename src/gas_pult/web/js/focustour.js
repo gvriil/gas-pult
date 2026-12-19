@@ -55,6 +55,7 @@ export async function start() {
 
 // Предложение один раз: «Пройти короткий тур?» — над полем ввода, как у общего тура (класс .tour-offer)
 export function offer() {
+  if (!FOCUS_DEMO()) part("focusauth").then((m) => m.offer(), () => {});   // «Сохраните вход в этот чат» (T107; свой экран, не тур)
   if (mark() || document.getElementById("ftourOffer") || FOCUS_DEMO()) return;
   const box = document.createElement("div"); box.className = "tour-offer"; box.id = "ftourOffer";
   box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Предложение пройти тур");

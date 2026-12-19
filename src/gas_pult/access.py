@@ -19,7 +19,8 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/focus/browser", "/api/focus/auto",
               "/api/media", "/api/project/file", "/api/run", "/api/commands/run", "/api/commands/mark",
               "/api/commands/output", "/api/close",
-              "/api/restart", "/api/keys", "/api/keys/remove", "/api/providers", "/api/voice/choose",
+              "/api/restart", "/api/keys", "/api/keys/remove", "/api/providers", "/api/provider-accounts",
+              "/api/voice/choose",
               "/api/models", "/api/openrouter/start", "/api/openrouter/info", "/api/openrouter/models",
               "/api/people", "/api/people/role", "/api/people/remove", "/api/people/name", "/api/fallback", "/api/team",
               "/api/cost/limits", "/api/cost/decide",
@@ -191,10 +192,17 @@ FOCUS_GET |= {"/api/focus/bridge"}                  # фокус-ссылка с
 FOCUS_POST |= {"/api/focus/bridge/pair", "/api/focus/bridge/revoke", "/api/focus/bridge/private"}
 # «Открыть на другом устройстве» (владелец 22.11): одноразовая ссылка своей записи — H.focus_do, id из записи
 FOCUS_POST |= {"/api/focus/device"}
+# «Сохранить вход» по фокус-ссылке (владелец 12.12): почта или свой Telegram — только своя запись (H.focus_do);
+# демо-ссылке этих путей нет
+FOCUS_AUTH_GET = {"/api/focus/auth", "/api/focus/auth/tg"}
+FOCUS_AUTH_POST = {"/api/focus/auth/email", "/api/focus/auth/email/verify", "/api/focus/auth/tg"}
+FOCUS_GET |= FOCUS_AUTH_GET
+FOCUS_POST |= FOCUS_AUTH_POST
 FOCUS_NO_W = {"/api/meta", "/api/sessions", "/api/upload", "/api/stt", "/api/logout", "/api/mcp",
               "/api/focus/bridge", "/api/focus/bridge/pair", "/api/focus/bridge/revoke", "/api/focus/bridge/private",
               "/api/mcp/connected", "/api/uses", "/api/focus/device"}   # без окна в запросе
 FOCUS_NO_W |= set(STT_JOB) | {"/api/tts/about", "/api/starters", "/api/media", "/api/project/file"}
+FOCUS_NO_W |= FOCUS_AUTH_GET | FOCUS_AUTH_POST
 FOCUS_GET |= {"/api/media", "/api/project/file"}           # картинки и документы из папок этой ссылки
 # Единый реестр исполнителей и поставщиков (GAS-79): права как у /api/meta — любому вошедшему, без владельческого
 # (вход, ключи, Codex) не владельцу; фокус-ссылке — как участнику; тестировщику пространства — пустые списки.
@@ -262,7 +270,8 @@ V1_NEVER = (CONFIRM | set(TERM) | set(TTY) | set(DRAFTS) | set(BILLING_POST) | s
             {"/api/drafts/check", "/api/bridge/confirm", "/api/bridge/reject", "/api/tasks/run", "/api/tasks/remove",
              "/api/people", "/api/people/role", "/api/people/remove", "/api/people/access", "/api/people/linux",
              "/api/people/name", "/api/keys",
-             "/api/keys/remove", "/api/providers", "/api/prefs", PERSONA, "/api/notify/prefs", "/api/notify/level",
+             "/api/keys/remove", "/api/providers", "/api/provider-accounts", "/api/prefs", PERSONA, "/api/notify/prefs",
+             "/api/notify/level",
              "/api/model/default", "/api/cost/limits", "/api/invite/new", "/api/focus/new", "/api/close",
              "/api/restart", "/api/login/code"}) - {"/api/drafts"}
 assert not ({p for g in V1_POST.values() for p in g} | {p for g in V1_GET.values() for p in g}) & V1_NEVER

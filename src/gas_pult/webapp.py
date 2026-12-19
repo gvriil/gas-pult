@@ -1798,6 +1798,10 @@ def handler(panel: Panel):
                 return self.bridge_ws()
             if url.path == "/api/login/tg":              # браузер ждёт подтверждения из Telegram (по своему rid)
                 return self.dispatch(lambda: self.tg_poll(q))
+            if url.path == "/api/focus/back":            # «Войти в свой чат» (фокус-ссылка): какими способами
+                return self.dispatch(panel.focus_auth_methods)
+            if url.path == "/api/focus/back/tg":         # ждём подтверждения из Telegram (по своему rid)
+                return self.dispatch(lambda: self.focus_back_tg(q))
             if url.path == "/api/login/methods":         # экран входа: какие способы включены на этом пульте
                 host = (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").split(",")[0].strip()
                 return self.json(panel.login_methods(host))
@@ -1865,6 +1869,17 @@ def handler(panel: Panel):
                 return self.dispatch(self.focus_open)
             if path == "/api/focus/ask":                   # «Попросить доступ»: ссылка не открылась (до входа)
                 return self.dispatch(self.focus_ask)
+            if path == "/api/focus/guard/email":           # защищённая ссылка: код получателю на почту
+                return self.dispatch(self.focus_guard_email)
+            if path == "/api/focus/guard/options":         # защищённая ссылка: запрос ключа входа (passkey)
+                return self.dispatch(lambda: panel.keys.login_options(self.client_ip()))
+            if path == "/api/focus/back/email":            # «Войти в свой чат» по почте: код
+                return self.dispatch(lambda: panel.focus_back_email_start(self.small_json().get("email"),
+                                                                          self.client_ip()))
+            if path == "/api/focus/back/email/verify":
+                return self.dispatch(self.focus_back_verify)
+            if path == "/api/focus/back/tg":               # «Войти в свой чат» через Telegram: ссылка на бота
+                return self.dispatch(lambda: panel.focus_tg_start(*self.client(), back=True))
             if path == "/share":                           # «Поделиться» Android (share_target): форма, кука входа
                 return self.share_post()
             if path == "/api/share":                       # «Поделиться» iPhone: токен устройства, не кука
@@ -2224,8 +2239,9 @@ def handler(panel: Panel):
         def focus_open(self):
             """Страница прочитала токен из «#focus=…» и отдала сюда: cookie устройства (первое открытие — привязка).
             Ссылка не действует — ``focus.Gone``: ответ 410 даёт ``dispatch`` (один ответ на запрос)."""
-            b = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0) or 0), 4096)) or b"{}")
-            token = str((b if isinstance(b, dict) else {}).get("token") or "")
+            b = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0) or 0), 16384)) or b"{}")
+            b = b if isinstance(b, dict) else {}
+            token = str(b.get("token") or "")
             # владелец 21.11: «по фокус-ссылке должны быть все инструменты такие же, как и без неё». Ссылку открыл
             # сам владелец на устройстве, где он вошёл, — открываем обычную панель на этом чате (все инструменты);
             # устройство к ссылке не привязываем (слоты устройств — для того, кому ссылку отправили). Ссылка тестового
@@ -2248,7 +2264,10 @@ def handler(panel: Panel):
                 if (b if isinstance(b, dict) else {}).get("privacy") is not True:
                     raise consents.DocNeeded(need)
                 docs_accept(f"focus:{r0['id']}")
-            value, rec = panel.focus.open(token, self.focus_cookie(), webauth.device(self.client()[1]))
+            # защищённая ссылка (GAS-90): доказательство — код с почты получателя и его ключ входа; строит сервер
+            proof = (panel.focus_guard_proof(r0["id"], b, self.client_ip())
+                     if r0 and r0.get("recipient") and b.get("pk") else None)
+            value, rec = panel.focus.open(token, self.focus_cookie(), webauth.device(self.client()[1]), proof=proof)
             age = max(60, int(rec["exp"] - time.time()))
             if rec.get("mode") == focus.SPACE and rec.get("space") and not panel.people.accepted(focus.vuid(rec["id"])):
                 # владелец 19.11: «попал по ссылке — значит проверен; не спрашивать ни про страну, ни про что» —
@@ -2260,6 +2279,31 @@ def handler(panel: Panel):
             return ("cookie", cookie, {"ok": True, "name": rec.get("name", ""), "id": rec["id"],
                                        **({"mode": rec["mode"]} if rec.get("mode") in (focus.SPACE, focus.MEETING)
                                           else {})})
+
+        def small_json(self) -> dict:
+            """Тело до входа: не больше 4 КБ, только объект."""
+            b = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0) or 0), 4096)) or b"{}")
+            return b if isinstance(b, dict) else {}
+
+        def focus_guard_email(self):
+            b = self.small_json()
+            return panel.focus_guard_start(str(b.get("token") or ""), b.get("email"), self.client_ip())
+
+        def focus_back_verify(self):
+            b = self.small_json()
+            return self.focus_cookie_reply(*panel.focus_back_email_verify(b.get("email"), b.get("code"),
+                                                                          webauth.device(self.client()[1])))
+
+        def focus_back_tg(self, q: dict):
+            r = panel.focus_back_tg(q.get("id", ""), webauth.device(self.client()[1]))
+            return {"state": r} if isinstance(r, str) else self.focus_cookie_reply(*r)
+
+        @staticmethod
+        def focus_cookie_reply(value: str, rec: dict):
+            """Cookie фокуса новому устройству человека, подтвердившего почту или Telegram."""
+            age = max(60, int(rec["exp"] - time.time()))
+            cookie = f"{focus.COOKIE}={value}; Path=/; Max-Age={age}; HttpOnly; Secure; SameSite=Strict"
+            return ("cookie", cookie, {"state": "ok"})
 
         def focus_ask(self):
             """«Попросить доступ» со страницы, где ссылка не открылась: ``{token?, id?, why, note}`` — владельцам.
@@ -2339,6 +2383,16 @@ def handler(panel: Panel):
                 return panel.demo_answer(str(b.get("w") or ""), b.get("go", True) is not False, lambda: self.post(path))
             if path.startswith("/api/focus/bridge"):
                 return panel.focus_bridge(rec, path, b)
+            if path == "/api/focus/auth" and method == "GET":  # «Сохранить вход»: что можно и что уже сохранено
+                return panel.focus_auth_info(rec)
+            if path == "/api/focus/auth/tg" and method == "GET":
+                return panel.focus_tg_poll(rec, q.get("id", ""))
+            if path == "/api/focus/auth/tg":
+                return panel.focus_tg_start(*self.client(), focus_id=rec["id"])
+            if path == "/api/focus/auth/email":
+                return panel.focus_email_bind(rec, b.get("email"), self.client_ip())
+            if path == "/api/focus/auth/email/verify":
+                return panel.focus_email_confirm(rec, b.get("email"), b.get("code"))
             if path == "/api/focus/device":                # «Открыть на другом устройстве»: только своя запись
                 return panel.focus_device(rec["id"], str(b.get("base") or ""))
             # Завершённые чаты по ссылке на проект — только начатые по ней (штаб 25.11: в чатах владельца в той же

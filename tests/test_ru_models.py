@@ -59,7 +59,9 @@ def test_command_uses_client_gateway(cfgdir):
     st = {"model_profiles": models.set_models({}, "gigachat", "", "", GW + "/")}
     cmd = models.command("claude", "gigachat", st)
     f = cfgdir / "profiles" / "gigachat.json"
-    assert cmd == f"claude --settings {f}" and "gw-secret" not in cmd and GW not in cmd
+    head, _, tail = cmd.partition(" --strict-mcp-config ")        # шлюз клиента — закрыт для Google: только серверы MCP
+    assert head == f"claude --settings {f}" and "gw-secret" not in cmd and GW not in cmd
+    assert tail.startswith("--mcp-config ") and "mcp-no-google" in tail            # профиль и шлюз остаются как есть
     env = json.loads(f.read_text())["env"]
     assert env["ANTHROPIC_BASE_URL"] == GW                        # слэш в конце убран
     assert env["ANTHROPIC_AUTH_TOKEN"] == "gw-secret-key-0123456789" and env["ANTHROPIC_API_KEY"] == ""
@@ -192,7 +194,8 @@ def test_panel_ru_owner_sees_only_ru_and_sets_gateway(panel_srv, monkeypatch):
     monkeypatch.setattr(panel.tmux, "new_window", lambda name, path, cmd, **kw: got.append(cmd) or "@9")
     monkeypatch.setattr(panel, "mark_by", lambda *a: None)
     assert call("/api/new", {"i": 0, "profile": "gigachat"})["id"] == "@9"
-    assert bare(got[0]).split(" --session-id ")[0].endswith("profiles/gigachat.json")   # свой журнал окна (задача 49)
+    assert (bare(got[0]).split(" --session-id ")[0].split(" --strict-mcp-config ")[0]
+            .endswith("profiles/gigachat.json"))                # свой журнал окна (задача 49)
     with pytest.raises(urllib.error.HTTPError) as e:              # Claude для России — отказ по стране, как было
         call("/api/new", {"i": 0, "profile": "claude"})
     assert e.value.code in (400, 403) and models.DENY in json.load(e.value)["error"]

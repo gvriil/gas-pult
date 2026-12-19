@@ -17,7 +17,21 @@ import threading
 import time
 from typing import ClassVar
 
-from gas_pult import access, executors, focus, gate, harness, lab, projects, qr, tenants, transcripts
+from gas_pult import (
+    access,
+    brand,
+    emailcode,
+    executors,
+    focus,
+    gate,
+    harness,
+    lab,
+    projects,
+    qr,
+    tenants,
+    transcripts,
+    webauth,
+)
 from gas_pult.humanize import DIALOG
 
 
@@ -50,7 +64,7 @@ class FocusPart:
                 "proj": proj or None, **({"mode": focus.DEMO, "max": focus.DEMO_MAX} if mode else {})}
 
     def focus_space(self, slug: str, by, base: str, ttl: str = "7d", limit: int = 3, rights: str = "full",
-                    name: str = "", audience: str = "client") -> dict:
+                    name: str = "", audience: str = "client", recipient: str = "") -> dict:
         """«Ссылка на пространство» (владелец, GAS-38): полная панель пространства ``slug`` — как у его тестировщика.
         Срок ``ttl`` (``focus.SPACE_TTLS``), устройств ``limit`` (1, 3, 0 — без ограничения), права «full» / «read»."""
         slug = tenants.check_slug(slug)
@@ -69,11 +83,38 @@ class FocusPart:
         if not self.FOCUS_BASE.match(base):
             raise ValueError("не знаю адрес панели снаружи — откройте панель по её адресу и повторите")
         title = str(name or "").strip()[:60] or t.get("title") or slug
+        if recipient:                      # защищённая ссылка (GAS-90): только человеку пульта с почтой и ключом входа
+            addr = emailcode.normalize(recipient)
+            uid = self.people.by_email(addr) if addr else None
+            if uid is None or not self.keys.list(uid):
+                raise ValueError("Защищённая ссылка — для человека пульта с почтой и ключом входа (passkey).")
         f = self.focus.new({"id": "", "path": "", "name": title, "space": slug}, by, ttl=focus.SPACE_TTLS[ttl],
-                           mode=focus.SPACE, limit=limit, rights=rights, audience=audience)
+                           mode=focus.SPACE, limit=limit, rights=rights, audience=audience, recipient=recipient)
         return {"url": f"{base}/#focus={f['token']}", "id": f["id"], "exp": f["exp"], "name": title, "space": slug,
                 "space_title": t.get("title") or slug, "mode": focus.SPACE, "max": limit, "rights": rights,
-                "forever": ttl == "none", "audience": audience}
+                "forever": ttl == "none", "audience": audience, **({"protected": True} if recipient else {})}
+
+    def focus_guard_start(self, token: str, email, ip: str) -> dict:
+        """Защищённая ссылка: код на почту получателя. Ответ один для любого адреса и любого токена."""
+        rec = self.focus.check_token(token) or {}
+        known = bool(rec.get("recipient") and focus.recipient_is(rec["id"], rec["recipient"], email)
+                     and self.people.by_email(emailcode.normalize(email)) is not None)
+        return {**self.email.scoped_start(f"focus-open:{rec.get('id', '-')}", email,
+                                          "для открытия защищённой ссылки в " + brand.NAME_RU, ip, known=known),
+                "message": "Если это адрес получателя, мы отправили на него код. Он действует 10 минут."}
+
+    def focus_guard_proof(self, rid: str, b: dict, ip: str) -> focus.RecipientProof:
+        """Доказательство получателя из тела запроса: код с почты и ключ входа (passkey) того же человека пульта.
+        Строит только сервер — из проверенных кода и ключа, не из полей запроса."""
+        pk = b.get("pk") if isinstance(b.get("pk"), dict) else {}
+        try:
+            addr = self.email.scoped_verify(f"focus-open:{rid}", b.get("email"), b.get("code"))
+            uid = self.keys.login_verify(str(pk.get("id") or ""), pk.get("credential"), ip)
+        except ValueError:
+            raise ValueError("Не удалось подтвердить: проверьте код из письма и ключ входа.") from None
+        if self.people.by_email(addr) != uid:
+            raise ValueError("Не удалось подтвердить: проверьте код из письма и ключ входа.")
+        return focus.RecipientProof(rid, addr, "webauthn", time.time())
 
     def focus_device(self, rid: str, base: str) -> dict:
         """«Открыть на другом устройстве» (владелец 22.11): одноразовая ссылка той же записи на 15 минут и её QR —
@@ -118,6 +159,69 @@ class FocusPart:
         with contextlib.suppress(Exception):
             self.pult.broadcast("\n".join(lines), kind="people", **({"reply_markup": kb} if kb else {}))
         return {"ok": True}
+
+    # ---------- «Сохранить вход» по фокус-ссылке и вход обратно (владелец 12.12) ----------
+    def focus_auth_methods(self) -> dict:
+        """Какими способами можно сохранить вход: почта — когда настроена отправка писем ([email])."""
+        return {"email": self.email.enabled, "tg": bool(self.cfg.token)}
+
+    def focus_auth_info(self, rec: dict) -> dict:
+        """Что можно и что уже сохранено — устройству по ссылке. Адрес — скрытый: ссылку могли переслать."""
+        saved = focus.Focus.saved(rec)
+        if "email" in saved:
+            saved["email"] = emailcode.mask(saved["email"])
+        may = self.focus_auth_methods() if focus.Focus.may_auth(rec) else {"email": False, "tg": False}
+        return {**may, "saved": saved}
+
+    def focus_email_bind(self, rec: dict, email, ip: str) -> dict:
+        if not focus.Focus.may_auth(rec):
+            raise focus.Denied("по этой ссылке вход не сохраняется")
+        return self.email.scoped_start(f"focus:{rec['id']}", email, "для сохранения входа в ваш чат в " + brand.NAME_RU,
+                                       ip)
+
+    def focus_email_confirm(self, rec: dict, email, code) -> dict:
+        addr = self.email.scoped_verify(f"focus:{rec['id']}", email, code)
+        if self.focus.bind_auth(rec["id"], "email", addr, addr):
+            with contextlib.suppress(Exception):
+                self.pult.broadcast(f"🔗 По фокус-ссылке «{rec.get('name') or 'без названия'}» сохранили вход: почта "
+                                    f"{addr}. Убрать — «Настройки» → «Фокус-ссылки» → «Отозвать».", kind="people")
+        return self.focus_auth_info(self.focus.record(rec["id"]) or rec)
+
+    def focus_tg_start(self, ip: str, ua: str, focus_id: str = "", back: bool = False) -> dict:
+        """Ссылка на бота: «Сохранить вход» (``focus_id``) или вход обратно (``back``). Входа в пульт не даёт."""
+        rid, nonce = self.logins.start(ip, ua, focus=focus_id, back=back)
+        bot = self.bot_username()
+        link = f"https://t.me/{bot}?start=login_{nonce}"
+        return {"id": rid, "link": link, "app": f"tg://resolve?domain={bot}&start=login_{nonce}",
+                "ttl": webauth.LOGIN_TTL,
+                "qr": "data:image/png;base64," + base64.b64encode(qr.png_of(link, 6)).decode()}
+
+    def focus_tg_poll(self, rec: dict, login_id: str) -> dict:
+        state, _ = self.logins.poll(login_id, "focus")
+        return {"state": state, **({"info": self.focus_auth_info(self.focus.record(rec["id"]) or rec)}
+                                   if state == "ok" else {})}
+
+    def focus_back_email_start(self, email, ip: str) -> dict:
+        """«Войти по почте» с нового устройства. Ответ одинаков для сохранённого и чужого адреса."""
+        addr = emailcode.normalize(email)
+        known = bool(addr and self.focus.by_auth("email", addr))
+        return {**self.email.scoped_start("focus-back", email, "для входа в ваш чат в " + brand.NAME_RU, ip,
+                                          known=known),
+                "message": "Если с этим адресом сохранён вход, мы отправили на него код. Он действует 10 минут."}
+
+    def focus_back_email_verify(self, email, code, device: str) -> tuple[str, dict]:
+        addr = self.email.scoped_verify("focus-back", email, code)
+        if not (rid := self.focus.by_auth("email", addr)):
+            raise ValueError("Код устарел — запросите новый.")
+        return self.focus.grant(rid, device)
+
+    def focus_back_tg(self, login_id: str, device: str) -> str | tuple[str, dict]:
+        """Опрос после «Войти через Telegram»: состояние или (cookie, запись)."""
+        state, uid = self.logins.poll(login_id, "back")
+        if state != "ok":
+            return state
+        rid = self.focus.by_auth("tg", uid)
+        return self.focus.grant(rid, device) if rid else "no"
 
     def focus_sessions(self, rec: dict) -> list[dict]:
         """Сессии, видимые по ссылке: одна её сессия или окна её проекта, открытые по этой ссылке (``focus_wins``), —

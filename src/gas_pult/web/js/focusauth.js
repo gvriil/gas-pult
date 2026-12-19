@@ -1,0 +1,141 @@
+// «Сохранить вход» по фокус-ссылке и вход обратно (владелец 12.12: «чтобы пользователей была возможность авторизоваться
+// по емейлу или по телеграмм аккаунту»). Человек по ссылке один раз подтверждает почту (код из письма) или свой
+// Telegram (бот) — и открывает тот же чат на любом устройстве без ссылки. Не вход в пульт: прав это не добавляет.
+//  • save()      — шторка «Сохранить вход» (меню чата по ссылке);
+//  • offer()     — строка над полем ввода, пока вход не сохранён (закрыл «×» — больше не показываем);
+//  • back(el)    — «Уже сохраняли вход?» на экране «Ссылка не открылась» и на экране входа.
+
+const HIDE = "gp.focusauth.hide";                    // id записи ссылки, для которой строку закрыли
+const hidden = () => { try { return localStorage.getItem(HIDE) || ""; } catch (e) { return ""; } };
+const hide = () => { try { localStorage.setItem(HIDE, meta?.focus?.id || "1"); } catch (e) { /* приватный режим */ } };
+
+document.head.insertAdjacentHTML("beforeend", `<style>
+  .fa-bar { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+  .fa-bar .gapline { flex: 1; }
+  .fa-back { margin: 0 0 14px; }
+  .fa-back .btn { margin-top: 8px; }
+  .fa-box { text-align: left; }
+  .fa-box .btn { margin-top: 8px; text-decoration: none; }
+  .fa-box > .note { margin: 8px 0 0; }
+  .fa-box img { display: block; margin: 10px auto 0; width: 180px; height: 180px; background: #fff; padding: 6px; border-radius: 12px; }
+  .fa-code { letter-spacing: .3em; }
+  .sheet.fa-sheet .fa-box, .sheet.fa-sheet > .result { margin: 8px 16px; }
+  @media (max-width: 640px) { .fa-box img { display: none; } }
+</style>`);
+
+// запрос до входа — без заголовка фокуса и без перехода на экран входа по 401 (как «Попросить доступ»)
+export async function open(path, body) {
+  if (DEMO) return demoApi(path, body);
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify(body) } : { credentials: "same-origin" });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "ошибка " + r.status);
+  return d;
+}
+
+const bad = (res, text) => (res.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(text)}</span></div>`);
+
+// ---------- почта: адрес → код ----------
+function emailForm(box, { start, verify, done }) {
+  box.innerHTML = `<div class="fa-box"><div class="field"><label for="faMail">Ваша почта</label>
+    <input id="faMail" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="name@example.com"></div>
+    <button class="btn" type="button" data-fa-send>${ic("send", "s16")}Прислать код</button><div data-fa-res></div></div>`;
+  const inp = box.querySelector("#faMail"), res = box.querySelector("[data-fa-res]"), send = box.querySelector("[data-fa-send]");
+  inp.focus();
+  send.onclick = () => busy(send, "Отправляю…", async () => {
+    const email = inp.value.trim();
+    if (!email) return inp.focus();
+    let r; try { r = await start(email); } catch (e) { return bad(res, e.message); }
+    box.innerHTML = `<div class="fa-box"><p class="note">${esc(r.message || "Мы отправили код на " + email + ". Он действует 10 минут.")}</p>
+      <div class="field"><label for="faCode">Код из письма</label>
+      <input id="faCode" class="fa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="000000"></div>
+      <button class="btn" type="button" data-fa-ok>${ic("check", "s16")}Подтвердить</button><div data-fa-res></div></div>`;
+    const code = box.querySelector("#faCode"), res2 = box.querySelector("[data-fa-res]"), ok = box.querySelector("[data-fa-ok]");
+    code.focus();
+    ok.onclick = () => busy(ok, "Проверяю…", async () => {
+      try { done(await verify(email, code.value.trim())); } catch (e) { bad(res2, e.message); }
+    });
+    code.oninput = () => { if (code.value.replace(/\D/g, "").length === 6) ok.click(); };
+    code.onkeydown = (e) => { if (e.key === "Enter") ok.click(); };
+  });
+  inp.onkeydown = (e) => { if (e.key === "Enter") send.click(); };
+}
+
+// ---------- Telegram: кнопка на бота → «✅» в боте → страница узнаёт сама ----------
+async function tgForm(box, { start, poll, done }) {
+  box.innerHTML = `<div class="fa-box"><p class="note">Готовлю ссылку…</p></div>`;
+  let d; try { d = await start(); } catch (e) { return bad(box, e.message); }
+  box.innerHTML = `<div class="fa-box"><a class="btn" href="${esc(d.link)}" target="_blank" rel="noopener">${ic("send", "s16")}Открыть Telegram</a>
+    <p class="note">В Telegram нажмите «Начать», затем кнопку с ✅. Эта страница поймёт сама.</p>
+    ${d.qr ? `<img alt="QR-код: открыть бота на телефоне" src="${esc(d.qr)}">` : ""}<div data-fa-res></div></div>`;
+  const res = box.querySelector("[data-fa-res]"), till = Date.now() + (d.ttl || 600) * 1000;
+  const tick = async () => {
+    if (!box.isConnected) return;                     // шторку закрыли
+    let r; try { r = await poll(d.id); } catch (e) { r = { state: "wait" }; }
+    if (r.state === "ok") return done(r);
+    if (r.state === "no") return bad(res, "Вход отменён в Telegram.");
+    if (r.state === "expired" || Date.now() > till) return bad(res, "Ссылка устарела — нажмите кнопку ещё раз.");
+    setTimeout(tick, 2000);
+  };
+  setTimeout(tick, 2000);
+}
+
+// ---------- на устройстве по ссылке: сохранить вход ----------
+const savedLine = (s) => [s.email && "почта " + s.email, s.tg && "Telegram " + s.tg].filter(Boolean).join(" · ");
+
+export async function save() {
+  let d; try { d = await api("/api/focus/auth"); } catch (e) { return toast(e.message, 5000); }
+  if (!d.email && !d.tg) return toast("По этой ссылке вход не сохраняется", 5000);
+  const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.focus");
+  bg.innerHTML = `<div class="sheet fa-sheet" role="dialog" aria-label="Сохранить вход"><h3>Сохранить вход</h3>
+    <p class="note row-note">Один раз подтвердите почту или Telegram — и открывайте этот чат на любом устройстве без ссылки.</p>
+    ${savedLine(d.saved) ? `<div class="result ok">${ic("check")}<span>Сохранено: ${esc(savedLine(d.saved))}</span></div>` : ""}
+    ${d.tg && !d.saved.tg ? `<button data-fa="tg">${ic("send")}<span>Через Telegram<small>одно нажатие в боте</small></span></button>` : ""}
+    ${d.email && !d.saved.email ? `<button data-fa="email">${ic("file")}<span>По почте<small>пришлём код из 6 цифр</small></span></button>` : ""}
+    <div data-fa-body></div>
+    <button class="cancel" data-close>Закрыть</button></div>`;
+  document.body.append(bg);
+  const body = bg.querySelector("[data-fa-body]");
+  const saved = () => { bg.remove(); $("faBar")?.remove(); toast("Вход сохранён — теперь этот чат откроется и без ссылки", 6000); };
+  bg.addEventListener("click", (e) => {
+    if (e.target === bg || e.target.closest("[data-close]")) return bg.remove();
+    const b = e.target.closest("button[data-fa]"); if (!b) return;
+    bg.querySelectorAll("button[data-fa]").forEach((x) => (x.hidden = true));
+    if (b.dataset.fa === "email") return emailForm(body, { start: (email) => api("/api/focus/auth/email", { email }),
+      verify: (email, code) => api("/api/focus/auth/email/verify", { email, code }), done: saved });
+    tgForm(body, { start: () => api("/api/focus/auth/tg", {}), poll: (id) => api("/api/focus/auth/tg?id=" + encodeURIComponent(id)), done: saved });
+  });
+}
+
+export async function offer() {
+  if ($("faBar") || hidden() === (meta?.focus?.id || "1")) return;
+  let d; try { d = await api("/api/focus/auth"); } catch (e) { return; }
+  if ((!d.email && !d.tg) || savedLine(d.saved)) return;
+  const el = document.createElement("div"); el.id = "faBar"; el.className = "gapbar fa-bar";
+  el.innerHTML = `<button class="gapline" type="button" data-fa-open>${ic("lock", "s16")}<span>Сохраните вход в этот чат</span>${ic("chevron", "s16")}</button>
+    <button class="icon" type="button" data-fa-hide aria-label="Не показывать" title="Не показывать">${ic("x", "s16")}</button>`;
+  $("dock").insertBefore(el, $("costPause"));
+  el.querySelector("[data-fa-open]").onclick = save;
+  el.querySelector("[data-fa-hide]").onclick = () => { hide(); el.remove(); };
+}
+
+// ---------- без ссылки: вернуться в свой чат ----------
+export async function back(el) {
+  if (!el || el.querySelector(".fa-back")) return;
+  let d; try { d = await open("/api/focus/back"); } catch (e) { return; }
+  if (!d.email && !d.tg) return;
+  const box = document.createElement("div"); box.className = "fa-back";
+  box.innerHTML = `<p><b>Уже сохраняли вход?</b></p>
+    ${d.tg ? `<button class="btn" type="button" data-fa="tg">${ic("send", "s16")}Войти через Telegram</button>` : ""}
+    ${d.email ? `<button class="btn ghost" type="button" data-fa="email">${ic("file", "s16")}Войти по почте</button>` : ""}
+    <div data-fa-body></div>`;
+  el.insertBefore(box, el.querySelector("[data-fa-before]"));   // на экране «не открылась» — выше «Что сделать»
+  const body = box.querySelector("[data-fa-body]");
+  const done = () => location.replace(location.pathname + "?focus" + (DEMO ? "&demo" : ""));
+  box.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-fa]"); if (!b) return;
+    box.querySelectorAll("button[data-fa]").forEach((x) => (x.hidden = true));
+    if (b.dataset.fa === "email") return emailForm(body, { start: (email) => open("/api/focus/back/email", { email }),
+      verify: (email, code) => open("/api/focus/back/email/verify", { email, code }), done });
+    tgForm(body, { start: () => open("/api/focus/back/tg", {}), poll: (id) => open("/api/focus/back/tg?id=" + encodeURIComponent(id)), done });
+  });
+}

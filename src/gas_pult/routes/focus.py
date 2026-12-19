@@ -5,7 +5,9 @@
 его ``Panel``. Две ветки ``/api/focus/new`` — одна функция (``if path == P and X`` → ``if X``). Права (``access.py``:
 ``OWNER_ONLY`` — все пути области) проверены до вызова — ``H.permit``. Свой компьютер гостя по фокус-ссылке
 (``/api/focus/bridge*``) — ``Panel.focus_bridge`` (``panel/focus.py``) из ``H.focus_do``: этих путей нет вне ссылки;
-вход по ссылке ``/api/focus/open`` — до входа, в ``do_POST``. Таблицы и подписи — ``routes/__init__.py``.
+вход по ссылке ``/api/focus/open`` и возврат в свой чат ``/api/focus/back*`` — до входа, в ``do_GET``/``do_POST``;
+«Сохранить вход» ``/api/focus/auth*`` — с устройства по ссылке (``H.focus_do``). Таблицы и подписи —
+``routes/__init__.py``.
 """
 
 from gas_pult import qr
@@ -24,7 +26,7 @@ def focus_new(self, b: dict):
         return panel.focus_space(str(b["space"]), self.terms_uid(), str(b.get("base", "")),
                                  str(b.get("ttl") or "7d"), int(b.get("max", 3) or 0),
                                  str(b.get("rights") or "full"), str(b.get("name") or ""),
-                                 str(b.get("audience") or "client"))
+                                 str(b.get("audience") or "client"), str(b.get("recipient") or ""))
     return panel.focus_new(str(b.get("w", "")), self.terms_uid(), str(b.get("base", "")),
                            str(b.get("proj") or ""), str(b.get("mode") or ""))
 

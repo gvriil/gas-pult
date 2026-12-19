@@ -25,6 +25,7 @@ from gas_pult import (
     brand,
     country,
     fallback,
+    focus,
     harness,
     invites,
     models,
@@ -63,10 +64,10 @@ TESTER_HELLO = ("🧪 Вы — тестировщик демо-простран�
 def public(u: dict) -> bool:
     """Что принимаем и от незнакомых: начало входа в панель и кнопки подтверждения входа; демо предложения
     (``/start demo_<токен>`` и его кнопки ``dm:``) — изолированно, без роли и без доступа к пульту; ``lk:`` — гость
-    привязывает свой Telegram (у этого Telegram роли ещё нет)."""
+    привязывает свой Telegram (у этого Telegram роли ещё нет); ``fa:`` — «Сохранить вход» по фокус-ссылке."""
     if m := u.get("message"):
         return (m.get("text") or "").startswith(("/start login_", "/start demo_"))
-    return (u.get("callback_query") or {}).get("data", "").startswith(("lg:", "lk:", "dm:"))
+    return (u.get("callback_query") or {}).get("data", "").startswith(("lg:", "lk:", "fa:", "dm:"))
 
 
 DEMO_GONE = "Демо закончилось — откройте ссылку на странице предложения снова."
@@ -751,6 +752,8 @@ class ScreensPart:
             return send("Ссылка входа устарела — нажмите «Войти через Telegram» в браузере ещё раз.")
         if info.get("link") is not None:                   # гость без Telegram привязывает этот Telegram
             return self.link_request(m, nonce, info)
+        if info.get("focus") or info.get("back"):          # фокус-ссылка: сохранить вход или вернуться в свой чат
+            return self.focus_login_request(m, nonce, info)
         role = self.people.role(u["id"])
         if not role and info.get("invite") and (inv := invites.redeem(info["invite"], u["id"])):
             role = self.invited(u, inv)                    # приглашение: доступ сразу, владельцу — уведомление
@@ -761,6 +764,54 @@ class ScreensPart:
         send("У вас пока нет доступа к пульту. Я спросил владельца — когда он ответит, нажмите «Войти через Telegram» "
              "в браузере ещё раз.")
         self.ask_owner(u, info.get("offer"))
+
+    def focus_login_request(self, m: dict, nonce: str, info: dict):
+        """«Сохранить вход» по фокус-ссылке или вход обратно с нового устройства: спросить человека. Роли в пульте не
+        даёт и владельцу запрос «пустить ли» не шлёт."""
+        u, send = m["from"], self.to(m["chat"]["id"])
+        if info.get("focus"):
+            rec = self.focus.record(info["focus"])
+            if not rec:
+                self.logins.decide(nonce, u["id"], False)
+                return send("Эта ссылка уже не действует — попросите новую.")
+            q = (f"Сохранить вход в чат «{rec.get('name') or 'без названия'}» через этот Telegram?\n\nПотом этот чат "
+                 "откроется на любом вашем устройстве: «Войти через Telegram».")
+            yes = "✅ Сохранить"
+        elif not self.focus.by_auth("tg", u["id"]):
+            self.logins.decide(nonce, u["id"], False)
+            return send("У этого Telegram нет сохранённого чата. Откройте ссылку из сообщения и нажмите «Сохранить "
+                        "вход».")
+        else:
+            q, yes = "Открыть ваш чат в этом браузере?", "✅ Открыть"
+        send(f"{q}\n\nБраузер: {info['ua'] or '—'}\nАдрес: {info['ip'] or '—'}\n\n"
+             "Если это не вы — нажмите «Это не я».",
+             reply_markup=kb([[(yes, f"fa:ok:{nonce}"), ("✖️ Это не я", f"fa:no:{nonce}")]]))
+
+    def focus_login_done(self, chat: int, u: dict, verdict: str, nonce: str):
+        """fa:ok|no:<nonce> — ответ человека: записать Telegram в ссылку или подтвердить вход с нового устройства."""
+        send = self.to(chat)
+        info = self.logins.info(nonce)
+        if not info or self.logins.kind(info) == "panel":
+            return send("Ссылка устарела — нажмите кнопку на странице ещё раз.")
+        if verdict != "ok":
+            self.logins.decide(nonce, u["id"], False)
+            return send("Хорошо, отменил.")
+        if info.get("focus"):
+            label = "@" + u["username"] if u.get("username") else " ".join(
+                x for x in (u.get("first_name"), u.get("last_name")) if x) or str(u["id"])
+            try:
+                fresh = self.focus.bind_auth(info["focus"], "tg", u["id"], label)
+            except (focus.Gone, focus.Denied) as e:
+                self.logins.decide(nonce, u["id"], False)
+                return send(str(e))
+            self.logins.decide(nonce, u["id"], True)
+            if fresh:
+                name = (self.focus.record(info["focus"]) or {}).get("name") or "без названия"
+                self.broadcast(f"🔗 По фокус-ссылке «{name}» сохранили вход: Telegram {label}. Убрать — «Настройки» → "
+                               "«Фокус-ссылки» → «Отозвать».", kind="people")
+            return send("✅ Вход сохранён — вернитесь в браузер.")
+        self.logins.decide(nonce, u["id"], True)
+        send("✅ Готово — вернитесь в браузер.")
 
     def link_request(self, m: dict, nonce: str, info: dict):
         """«Привязать Telegram» из панели гостя: спросить человека, затем перенести запись (``People.adopt``)."""

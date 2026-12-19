@@ -259,6 +259,12 @@ MODEL_KEYS = ("GAS_PULT_MODEL", "OPENROUTER_MODEL", "ANTHROPIC_MODEL", "ANTHROPI
               "CLAUDE_CODE_SUBAGENT_MODEL")       # окно пульта: models.env_of — основная, быстрая, помощники
 
 
+# Закрыто по умолчанию (владелец 19.12): профиль, которого нет в этом списке, — «учится на данных», пока не доказано
+# обратное. Claude — подписка Anthropic; Z.ai — по договору; OpenRouter — только с deny и zdr (проверка ниже).
+GOOGLE_SAFE_PROFILES = ("claude", "openrouter", "zai")
+PROFILE_KEY = "GAS_PULT_PROFILE"                  # метка профиля в окружении окна (models.env_of)
+
+
 def _judge(env) -> tuple[list, str, bool, bool, str | None]:
     found = [(k, str(env.get(k) or "").strip().lower()) for k in MODEL_KEYS]
     found = [(k, m) for k, m in found if m]
@@ -275,6 +281,8 @@ def _judge(env) -> tuple[list, str, bool, bool, str | None]:
         why = "DeepSeek напрямую может учиться на данных"
     elif openrouter and not ok:
         why = "OpenRouter — только с data_collection=deny и zdr (пульт не подтвердил: GAS_GOOGLE_OK)"
+    elif (prof := str(env.get(PROFILE_KEY) or "").strip().lower()) and prof not in GOOGLE_SAFE_PROFILES:
+        why = f"профиль «{prof}» не в списке моделей, которые на данных не учатся"
     return found, base, openrouter, ok, why
 
 
