@@ -95,13 +95,21 @@ def space_resume(self, b: dict):
 def space_delete(self, b: dict):
     """POST /api/space/delete"""
     panel = self.panel
-    return panel.space_delete(self.space_of(b), str(b.get("folder", "")), str(b.get("confirm", "")))
+    slug = self.space_of(b)
+    try:
+        return panel.space_delete(slug, str(b.get("folder", "")), str(b.get("confirm", "")))
+    finally:
+        panel.space_changed(slug)
 
 
 def space_restore(self, b: dict):
     """POST /api/space/restore"""
     panel = self.panel
-    return panel.space_restore(self.space_of(b), str(b.get("id", "")))
+    slug = self.space_of(b)
+    try:
+        return panel.space_restore(slug, str(b.get("id", "")))
+    finally:
+        panel.space_changed(slug)
 
 
 def space_task(self, b: dict):

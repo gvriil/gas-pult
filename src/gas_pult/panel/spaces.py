@@ -671,6 +671,15 @@ class SpacesPart:
         self.space_draft_set(slug, folder, "")
         return {**out, "keep_days": space_sessions.KEEP_DAYS}
 
+    def space_changed(self, slug: str) -> None:
+        """Состав проектов или чатов пространства изменился (удаление, возврат, перенос): список папок
+        (``space_projects.listing``, кэш ``LIST_TTL`` = 20 с) и готовый ответ «Проекты» — заново, сразу."""
+        space_projects.forget(slug)
+        self._proj = (0.0, {})
+        resp = getattr(self, "resp", None)
+        if resp is not None:
+            resp.clear()
+
     def space_trash(self, slug: str, kind: str, folder: str = "", wid: str = "", sid: str = "") -> dict:
         """«Удалить» в пространстве одним действием (T188): ``chat`` — журнал одного чата (окно ``wid`` или завершённый
         чат ``folder`` + ``sid``) в корзину чатов, проект и файлы остаются; ``project`` — папка проекта со всеми чатами

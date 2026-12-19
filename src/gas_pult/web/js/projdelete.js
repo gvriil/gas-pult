@@ -2,12 +2,17 @@
 // «оставить чаты» — необязательные ссылки; «стереть навсегда» и «Чаты без проекта» — часть, а не ядро (из index.html).
 // Папку проекта на диске не стираем ни в одном варианте.
 
+// Убираем из открытого списка только удалённую строку: остальные проекты не пропадают, пока список обновляется
+function dropRow(p) {
+  if (projData?.projects) { projData = { ...projData, projects: projData.projects.filter((x) => x.id !== p.id) }; renderNav(); }
+}
+
 export async function del(p) {                      // удаление проекта: одно подтверждение, всё — в корзину на 30 дней (T188)
   let c; try { c = await api("/api/project/delete-preview?id=" + encodeURIComponent(p.id)); } catch (e) { return toast(e.message, 4500); }
   const send = async (mode) => {
     try {
       const d = await api("/api/project/delete", { id: p.id, mode, force: c.windows > 0 && mode === "all" });
-      projData = null; await refresh();
+      dropRow(p); await refresh();
       toast(mode === "all" ? `«${p.name}» — в корзине на 30 дней вместе с чатами (${d.chats_to_trash})` : `«${p.name}» — в корзине, чаты остались без проекта`, 4500);
     } catch (e) { toast("Не вышло: " + e.message, 5000); }
   };
@@ -43,7 +48,7 @@ function moveStep(p, bg, c) {                        // вариант «пер�
     go.disabled = true;
     try {
       const d = await api("/api/project/delete", { id: p.id, mode: "move", target: sel.value });
-      bg.remove(); projData = null; await refresh();
+      bg.remove(); dropRow(p); await refresh();
       toast(`«${p.name}» убран, чатов перенесено: ${d.chats_moved} → «${d.to_name}»`, 4500);
     } catch (e) { go.disabled = false; toast("Не вышло: " + e.message, 6000); }
   };

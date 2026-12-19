@@ -170,8 +170,11 @@ def project_delete(self, b: dict):
         if str(b.get("mode") or "all") != "all":
             raise ValueError("проект пространства удаляется целиком — папка и чаты в корзину на 30 дней")
         slug, folder, _ = space_projects.parse(b.get("id", ""), sp[1])
-        with panel.tmux.all_spaces() if not self.space() else contextlib.nullcontext():     # владелец видит окна всех
-            return panel.space_trash(slug, "project", folder)
+        try:
+            with panel.tmux.all_spaces() if not self.space() else contextlib.nullcontext():   # владелец — окна всех
+                return panel.space_trash(slug, "project", folder)
+        finally:
+            panel.space_changed(slug)                 # список проектов — свежий сразу, не через 20 с
     return panel.project_delete(str(b.get("id", "")), str(b.get("mode", "")), b.get("force") is True,
                                 str(b.get("target") or ""))
 
@@ -277,7 +280,10 @@ def chat_delete(self, b: dict):
     panel = self.panel
     slug, folder = chat_where(self, b)
     if slug:
-        return panel.space_trash(slug, "chat", folder, str(b.get("w") or ""), str(b.get("sid") or ""))
+        try:
+            return panel.space_trash(slug, "chat", folder, str(b.get("w") or ""), str(b.get("sid") or ""))
+        finally:
+            panel.space_changed(slug)
     return panel.chat_delete(str(b.get("w") or ""), str(b.get("id") or ""), str(b.get("sid") or ""),
                              b.get("force") is True, person=self.person())
 
@@ -293,7 +299,10 @@ def chat_move(self, b: dict):
                 if not w or w.get("space") != slug:
                     raise LookupError("окна уже нет")
                 return {"cancelled": False}
-            return panel.space_chat_move(slug, str(b.get("w") or ""), str(b.get("project") or ""), self.terms_uid())
+            try:
+                return panel.space_chat_move(slug, str(b.get("w") or ""), str(b.get("project") or ""), self.terms_uid())
+            finally:
+                panel.space_changed(slug)
     return panel.move_api(b, self.terms_uid(), self.person())
 
 
@@ -302,7 +311,11 @@ def chat_restore(self, b: dict):
     владельцу — ``space``)"""
     panel = self.panel
     if self.space() or (b.get("space") and self.who()[1] in ("owner", "admin")):
-        return panel.space_chat_restore(self.space_of(b), str(b.get("id") or ""))
+        slug = self.space_of(b)
+        try:
+            return panel.space_chat_restore(slug, str(b.get("id") or ""))
+        finally:
+            panel.space_changed(slug)
     return panel.chat_restore(str(b.get("id") or ""), self.person())
 
 
