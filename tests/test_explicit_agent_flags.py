@@ -93,3 +93,19 @@ def test_chat_choice_only_for_the_same_agent():
     assert SessionsPart.chat_choice(me, codex, {"sid": sid})["model"] == "gpt-6.2-sol"
     assert SessionsPart.chat_choice(me, agy, {"sid": sid}) == {}                  # выбор Codex Antigravity не достаётся
     assert SessionsPart.chat_choice(me, codex, {}) == {} and SessionsPart.chat_choice(me, codex, None) == {}
+
+
+def test_space_gemini_is_explicit_by_default():
+    """Окно Gemini в пространстве: усилие всегда явное (``--effort high`` по умолчанию), выбор человека — как выбран."""
+    from gas_pult import space_agy
+    assert " --effort high " in space_agy.command("alpha", "/p")
+    assert " --effort low " in space_agy.command("alpha", "/p", effort="low")
+    assert " --model gemini-4-neon-high " in space_agy.command("alpha", "/p", model="gemini-4-neon-high")
+
+
+def test_effort_is_on_the_model_button():
+    """Кнопка модели в чате показывает усилие: «Opus 5.5 · высокое»; «Авто» — без хвоста."""
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+    assert 'const EFFORT_ONE = { low: "низкое", medium: "среднее", high: "высокое"' in html
+    assert "[pn, rawM, eff].filter(Boolean).join" in html
