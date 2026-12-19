@@ -61,7 +61,14 @@ def test_browser_command_saves_choice(tmp_path):
 def test_status_shows_how_bridge_runs(tmp_path):
     """Штаб 24.11: команда для LaunchAgent у владельца создала пустой plist — мост шёл из Терминала. status говорит,
     есть ли автозапуск, какие процессы моста работают, где файл моста и node, какой браузер выбран."""
-    r = subprocess.run(["node", str(BRIDGE), "status"], capture_output=True, text=True, timeout=30, env=_env(tmp_path))
+    # pgrep общий на машину: соседний тест (xdist) запускает node с этим файлом в строке команды, status его находил.
+    # Пустой pgrep впереди PATH — «процессов моста нет» не зависит от того, что идёт рядом.
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    (stub / "pgrep").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    (stub / "pgrep").chmod(0o755)
+    env = {**_env(tmp_path), "PATH": f"{stub}:" + _env(tmp_path)["PATH"]}
+    r = subprocess.run(["node", str(BRIDGE), "status"], capture_output=True, text=True, timeout=30, env=env)
     assert r.returncode == 0, r.stderr
     for k in ("autostart:", "running:", "script:", "node:", "using:", "browser:"):
         assert k in r.stdout, (k, r.stdout)
