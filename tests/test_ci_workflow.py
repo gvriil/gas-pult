@@ -76,8 +76,9 @@ def test_browser_tests_run_in_ci_without_skips():
     """13.11: 25 браузерных тестов в CI молча пропускались — playwright не ставился. Теперь — задание «browser»."""
     js = jobs((WF / "ci.yml").read_text())
     b = js["browser"]
-    assert '.[dev,browser]' in b and "playwright install --with-deps chromium" in b
-    assert '! grep -E "SKIPPED.*(playwright' in b and "--cov=gas_pult" in b
+    assert '.[dev,browser]' in b and "playwright install --with-deps $ENGINES" in b
+    assert "'chromium webkit' || 'chromium firefox webkit'" in b      # в PR без firefox (19.12)
+    assert '[ -z "$bad" ]' in b and "SKIPPED.*(playwright" in b and "--cov=gas_pult" in b
     # 08.12 (GAS-85): задание берёт файлы с playwright или помощником из tests/e2e — ни один браузерный не выпал
     assert """files=$(grep -l -E 'playwright|"e2e"' tests/test_*.py)""" in b and "$files | tee browser.log" in b
     tests_dir = WF.parents[1] / "tests"
