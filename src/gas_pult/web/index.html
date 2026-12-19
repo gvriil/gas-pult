@@ -241,8 +241,9 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .card { position: relative; display: block; width: 100%; text-align: left; border: 1px solid var(--border-subtle); margin: 0 0 8px; padding: 12px 8px 12px 14px;
           background: var(--bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); cursor: pointer; transition: border-color .15s; }
   .card:active { transform: scale(.99); }
-  .card.s-approval { border-color: color-mix(in srgb, var(--status-approval) 55%, var(--border-subtle)); background: color-mix(in srgb, var(--status-approval-bg) 55%, var(--bg-surface)); }
-  .card.active::before { content: ""; position: absolute; left: -1px; top: 12px; bottom: 12px; width: 3px; border-radius: 3px; background: var(--accent-primary); }
+  /* статус карточки — одна полоса слева цветом статуса, без рамки и заливки (решение штаба 19.12) */
+  .card.active::before, .card.s-approval::before { content: ""; position: absolute; left: -1px; top: 12px; bottom: 12px; width: 3px; border-radius: 3px; background: var(--status-running); }
+  .card.s-approval::before { background: var(--status-approval); }
   .row { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .ctext { flex: 1; min-width: 0; }
   .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
