@@ -226,9 +226,19 @@ def test_tester_cannot_reach_owner_projects(world):
             assert code in (403, 404) and "Тайна" not in json.dumps(d, ensure_ascii=False), (path, code, d)
         assert call(w, "/api/project/session", {"id": oid})[0] in (403, 404)
         assert call(w, "/api/project/resume", {"id": oid, "sid": OWN_SID})[0] in (403, 404)
-    for path, body in (("/api/project/update", {"id": owner_ids[0], "name": "взлом"}), ("/api/pin", {"project": "x"}),
+    for path, body in (("/api/project/update", {"id": owner_ids[0], "name": "взлом"}),
                        ("/api/project/chat", {"id": owner_ids[0], "sid": OWN_SID, "hidden": True})):
-        assert call(w, path, body)[0] == 403, path                 # меню проекта и закрепления — не в пространстве
+        assert call(w, path, body)[0] == 403, path                 # меню проекта — не в пространстве
+    # закрепление (#899): открытый чат своего пространства можно, проект и чат по id — нет, ничего не сохраняется
+    for oid in owner_ids:
+        for body in ({"project": oid, "on": True}, {"id": oid, "sid": OWN_SID, "on": True}, {"project": "x"},
+                     {"project": "s:other:Меню", "on": True}, {"id": "s:other:Меню", "sid": OWN_SID, "on": True}):
+            code, d = call(w, "/api/pin", body)
+            assert code == 404 and "Тайна" not in json.dumps(d, ensure_ascii=False), (body, code, d)
+    pins = w["p"].projects.read().get("pins", {}).get(str(TESTER), {})
+    assert not pins.get("projects") and not pins.get("chats")      # у человека пространства ничего не появилось
+    assert not [k for u, v in w["p"].projects.read().get("pins", {}).items() if u != str(TESTER)
+                for k in (v.get("chats") or {}) if OWN_SID in k]    # и у других тоже
 
 
 @pytest.mark.parametrize("sid", ["../" + FOREIGN, FOREIGN, OWN_SID, "/etc/passwd", "*", OLD.upper() + "x"])

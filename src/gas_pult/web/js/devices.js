@@ -46,3 +46,21 @@ export async function open(who = {}) {
   helpSheet("settings.devices");
   sheet(cur.uid ? "Сеансы: " + (cur.name || "человек") : "Сеансы", rows(d, cur.uid ? (cur.name || "человека") : ""), "Закрыть", "devices");
 }
+
+// Устройства ссылки (на пространство, проект, чат): «Отозвать устройство» — ссылка остаётся, это устройство теряет доступ.
+export function linkRows(d, name, drop) {
+  const items = (d.devices || []).map((v) => ({ icon: "phone", label: v.device,
+    sub: `первый раз ${when(v.first)} · последний раз ${when(v.last)} · IP скрыт — нажмите, чтобы отозвать`,
+    run: () => confirmDanger(`Отозвать устройство «${v.device}»? Ссылка «${name}» останется, но с этого устройства работать перестанет.`, () => drop(v.id)) }));
+  return [{ head: "Где открыта ссылка" },
+    ...(items.length ? items : [{ info: true, icon: "lock", label: "Ни одного устройства", sub: "ссылку ещё не открывали или все устройства отозваны" }])];
+}
+
+export async function link(x) {
+  const drop = async (dev) => {
+    try { await api("/api/focus/device/drop", { id: x.id, dev }); toast("Устройство отозвано"); } catch (e) { toast(e.message, 4000); }
+    link(x);
+  };
+  let d; try { d = await api("/api/focus/devices?id=" + encodeURIComponent(x.id)); } catch (e) { return toast(e.message, 4000); }
+  sheet("Устройства: " + (x.name || "ссылка"), linkRows(d, x.name || "ссылка", drop), "Закрыть", "devices.link");
+}

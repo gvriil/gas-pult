@@ -37,7 +37,7 @@ def test_native_1_2_step_connections_and_zero_terminal_auth_ui():
     assert "mcpAutoLogin" in INDEX and "Подключить и войти" in INDEX
     assert "/api/setup/logout" in INDEX and "Выйти везде и войти заново" in INDEX
     assert "data-codex-login" in EXEC and "data-agy-open" in EXEC and 'class="xp-cli"' in EXEC
-    assert "data-agy-eff" in PICK and "командой <code>/model</code>" not in PICK
+    assert "AGY_EFFORTS" in PICK and "командой <code>/model</code>" not in PICK
     assert 'o.note_ru ? `<small>' in TC and 'Напишите ${tcWho()}' in TC
 
 

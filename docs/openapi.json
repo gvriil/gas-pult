@@ -355,7 +355,9 @@
     "operationId": "post_pin",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {
@@ -368,10 +370,10 @@
        "schema": {
         "type": "object",
         "properties": {
-         "on": {},
          "project": {},
-         "w": {},
          "id": {},
+         "on": {},
+         "w": {},
          "sid": {}
         }
        }
@@ -3539,6 +3541,7 @@
          "w": {},
          "profile": {},
          "model": {},
+         "effort": {},
          "handoff": {},
          "force": {},
          "keep": {}
@@ -4157,6 +4160,7 @@
     "x-access": {
      "role": "member",
      "tags": [
+      "SPACE_OK",
       "FOCUS"
      ]
     },
@@ -5707,57 +5711,6 @@
    }
   },
 
-  "/api/space/trash": {
-   "post": {
-    "summary": "Удалить чат или проект пространства одним действием (в корзину, 30 дней)",
-    "tags": [
-     "Пространства"
-    ],
-    "operationId": "post_space_trash",
-    "x-access": {
-     "role": "member",
-     "tags": [
-      "SPACE_OK"
-     ]
-    },
-    "security": [
-     {
-      "session": []
-     }
-    ],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object",
-        "properties": {
-         "kind": {},
-         "folder": {},
-         "w": {},
-         "sid": {}
-        }
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "успех",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      }
-     },
-     "default": {
-      "$ref": "#/components/responses/Error"
-     }
-    }
-   }
-  },
-
   "/api/keys": {
    "post": {
     "summary": "Сохранить ключ поставщика модели",
@@ -6828,6 +6781,56 @@
    }
   },
 
+  "/api/focus/device/drop": {
+   "post": {
+    "summary": "«Отозвать устройство»: убрать одно устройство ссылки, ссылка остаётся",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "post_focus_device_drop",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "dev": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "devices": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/focus/new": {
    "post": {
     "summary": "Новая фокус-ссылка: сессия, проект или пространство; права и срок",
@@ -7841,7 +7844,9 @@
     "operationId": "post_project_delete",
     "x-access": {
      "role": "owner",
-     "tags": []
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {
@@ -8128,11 +8133,22 @@
     "operationId": "get_chat_trash",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {
       "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "space",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -9677,20 +9693,39 @@
     "operationId": "post_chat_move",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {
       "session": []
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "w": {},
+         "cancel": {},
+         "project": {}
+        }
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "description": "успех",
       "content": {
        "application/json": {
         "schema": {
-         "type": "object"
+         "type": "object",
+         "properties": {
+          "cancelled": {}
+         }
         }
        }
       }
@@ -9762,6 +9797,7 @@
        "schema": {
         "type": "object",
         "properties": {
+         "mode": {},
          "id": {},
          "effort": {},
          "profile": {},
@@ -10833,6 +10869,51 @@
          "properties": {
           "drafts": {}
          }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/chat/modes": {
+   "get": {
+    "summary": "режимы чата для выбора: подписи и поддерживает ли их агент (?profile=)",
+    "tags": [
+     "Проекты и чаты"
+    ],
+    "operationId": "get_chat_modes",
+    "x-access": {
+     "role": "viewer",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "profile",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
         }
        }
       }
@@ -13778,6 +13859,52 @@
    }
   },
 
+  "/api/focus/devices": {
+   "get": {
+    "summary": "«Сеансы» ссылки: её устройства (название, первый раз, последний раз); свои ссылки",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "get_focus_devices",
+    "x-access": {
+     "role": "viewer",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "devices": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/billing/invoice/void": {
    "post": {
     "summary": "Платежи: аннулировать счёт",
@@ -14712,7 +14839,9 @@
     "operationId": "post_order",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {
@@ -14892,6 +15021,7 @@
         "properties": {
          "name": {},
          "effort": {},
+         "mode": {},
          "profile": {},
          "model": {},
          "i": {}
@@ -18193,6 +18323,55 @@
       "session": []
      }
     ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/chat/mode": {
+   "post": {
+    "summary": "режим чата (обычный / временный / только контекст проекта / изолированный): память, инструкции и подключения; вступает в силу сразу перезапуском окна с --resume, ничего не стирается",
+    "tags": [
+     "Проекты и чаты"
+    ],
+    "operationId": "post_chat_mode",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "w": {},
+         "mode": {}
+        }
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "description": "успех",

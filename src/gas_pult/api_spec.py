@@ -251,7 +251,8 @@ def _doc_summary(fn: ast.FunctionDef) -> str:
     """Описание пути из docstring обработчика: «GET /api/x — что делает» → «что делает». Нет «—» — пусто."""
     doc = ast.get_docstring(fn) or ""
     first = doc.split("\n\n")[0].replace("\n", " ").strip()
-    return first.split(" — ", 1)[1].strip() if " — " in first and first.split(" ", 1)[0] in ("GET", "POST") else ""
+    kind = first.split(" ", 1)[0]
+    return first.split(" — ", 1)[1].strip() if " — " in first and kind.startswith(("GET", "POST")) else ""
 
 
 def scan(src: str | None = None, routes=None) -> dict[str, dict]:
@@ -801,7 +802,6 @@ DESCR: dict[str, str | tuple[str, str, str]] = {
     "/api/space/model": "Сменить модель чата пространства: перезапуск с тем же разговором (амбассадор, владелец)",
     "/api/space/agy/login": "Окно «Вход Gemini» в пространстве: agy login от его пользователя (владелец)",
     "/api/space/delete": "Удалить сессию пространства (в корзину)",
-    "/api/space/trash": "Удалить чат или проект пространства одним действием (в корзину, 30 дней)",
     "/api/space/restore": "Вернуть сессию пространства из корзины",
     "/api/space/files": "Файлы папки сессии пространства",
     "/api/space/download": ("Скачать файл из папки сессии пространства", "", "файл"),
@@ -1026,7 +1026,8 @@ def unlabeled(spec: dict | None = None) -> list[str]:
     двумя противоречащими метками. Пусто — всё размечено."""
     from gas_pult import access
     spec = spec if spec is not None else scan()
-    member, closed = set(access.SPACE_OK) | set(access.SPACE_EMPTY), set(access.OWNER_ONLY) | set(access.SPACE_CLOSED)
+    member = set(access.SPACE_OK) | set(access.SPACE_EMPTY)
+    closed = (set(access.OWNER_ONLY) - set(access.SPACE_SHARED)) | set(access.SPACE_CLOSED)
     bad = [f"{p}: нет метки для пространства (access.SPACE_OK / SPACE_EMPTY / SPACE_CLOSED)"
            for p in sorted(spec) if p not in member | closed]
     return bad + [f"{p}: и открыт участнику, и закрыт" for p in sorted(member & closed)]

@@ -29,6 +29,7 @@ import re
 import secrets
 import shlex  # noqa: F401 — webapp.* жив (panel/sessions.py)
 import shutil  # noqa: F401 — webapp.* жив (panel/sessions.py)
+import signal
 import socket  # noqa: F401 — webapp.* жив (desktop.py)
 import stat
 import subprocess
@@ -181,6 +182,7 @@ from gas_pult.access import (  # noqa: F401 — таблица прав пере
     SPACE_DENIED,
     SPACE_EMPTY,
     SPACE_OK,
+    SPACE_SHARED,
     STT_JOB,
     STT_STREAM,
     TERM,
@@ -1608,7 +1610,8 @@ def handler(panel: Panel):
                     FEEDBACK, "/api/clientlog", BUG,
                     *HELP_OPEN, *EMAIL_OWN, *PASSKEY_OWN, *DEVICES_OWN, *OIDC_OWN, *INVITE_OWN,
                     *PUSH_OWN)   # и наблюдателю
-            need = (("admin" if path in ADMIN_OK else "owner") if path in OWNER_ONLY else
+            shared = bool(self.space()) and path in SPACE_SHARED      # владельческий, но общий для своего пространства
+            need = (("admin" if path in ADMIN_OK else "owner") if path in OWNER_ONLY and not shared else
                     "member" if (method == "POST" and path not in free) or path in MEMBER_ONLY else "viewer")
             if not allowed(role, need):
                 why = ("это может только владелец" if need == "owner" else "это могут владелец и админ"
@@ -1719,8 +1722,18 @@ def handler(panel: Panel):
                                   "Нажмите «Перезапустить»" if t and t.get("stopped") else "окна уже нет")
             return w
 
+        def restarting(self, path: str) -> bool:
+            """Служба останавливается (SIGTERM, автовыкладка): API отвечает 503 «обновляюсь, повторю» — страница сама
+            повторит запрос (js/retry.js), человек видит «Пульт обновляется…». Проверка жизни и страницы — как были."""
+            if STOPPING.is_set() and path.startswith("/api/") and path != "/api/alive":
+                self.json({"error": "обновляюсь, повторю", "code": "restarting"}, 503)
+                return True
+            return False
+
         def do_GET(self):
             url = urllib.parse.urlparse(self.path)
+            if self.restarting(url.path):
+                return
             if url.path.startswith(V1_PREFIX):           # 1С и CRM: токен, белый список access.V1_* (apitokens.py)
                 return self.v1_call("GET")
             if url.path == "/api/gate/desktop":         # Caddy forward_auth рабочего стола (#206): только владелец
@@ -1858,6 +1871,8 @@ def handler(panel: Panel):
 
         def do_POST(self):
             path = urllib.parse.urlparse(self.path).path
+            if self.restarting(path):
+                return
             if path.startswith(V1_PREFIX):               # 1С и CRM: токен, белый список access.V1_* (apitokens.py)
                 return self.v1_call("POST")
             if path == "/api/bridge/claim":             # мост: одноразовый код из панели → токен устройства
@@ -2937,6 +2952,10 @@ def demo_video(data) -> Path:
     """Ролик для демо (/?demo, QR в питче): ``<данные пульта>/media/demo.mp4`` — вне git, кладёт владелец."""
     return Path(data) / "media" / "demo.mp4"
 
+STOPPING = threading.Event()        # служба получила SIGTERM: новые запросы API — 503, через DRAIN с — выход
+DRAIN = 1.5
+
+
 class Server(ThreadingHTTPServer):
     """Сервер панели. Очередь входящих соединений — 128, а не 5 (по умолчанию в socketserver): при сотне клиентов
     сразу лишние соединения ядро отбрасывало, браузер повторял через 1, 3, 7 с — хвост p99 до 30 с и обрывы
@@ -2954,6 +2973,12 @@ def serve(cfg: Config, port: int = 8765, use_tunnel: bool = False, url: str | No
     menu_for = cfg.owners + [p["id"] for p in panel.people.list()               # кнопка «📱 Панель»; гостям без
                              if p["role"] != "owner" and has_telegram(p["id"])]   # Telegram — некуда
     srv = Server(("127.0.0.1", port), handler(panel))
+
+    def stopping(signum, frame):                           # автовыкладка: не обрывать запрос, а попросить повторить
+        STOPPING.set()
+        threading.Timer(DRAIN, srv.shutdown).start()       # shutdown — не из потока, что держит serve_forever
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, stopping)
 
     def learn_bot():                                       # имя бота — для ссылки «подтвердите номер в боте»
         panel.geo.lookup("192.0.2.1")                      # и база GeoIP — в память заранее, не на первом входе

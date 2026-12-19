@@ -370,10 +370,10 @@ def test_logout_ends_only_own_session(iso):
 
 
 def test_space_cannot_move_chats(iso):
-    """«Перенести в проект…» (chat_move.py) — только владельцу: человек пространства не переносит ни свой чат в чужой
-    проект, ни чужой чат; очередь переносов не меняется."""
+    """«Перенести в проект…» (chat_move.py): человек пространства переносит только свой чат и только в проект своего
+    пространства (0015); чужой чат и чужой проект — «нет» (не 403), без утечек; очередь переносов не меняется."""
     w = iso
     for body in ({"w": w["other_w"], "project": "pnone"}, {"w": w["other_w"], "cancel": True},
                  {"w": "@1", "project": "p0"}):
         code, out = call(w, "/api/chat/move", body)
-        assert code == 403 and not leaks(out)
+        assert code in (400, 404) and not leaks(out), (body, code)

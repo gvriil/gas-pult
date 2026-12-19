@@ -43,8 +43,8 @@ def page(js_open):
                         " ? (__calls.push(b), { ok: true }) : __api(u, b); 0")
             pg.wait_for_timeout(800)
             pg.evaluate(js_open)
-            pg.wait_for_selector(".mpick #mpModels [data-m='opus']", timeout=5000)
-            out["checked"] = pg.get_attribute("#mpModels [data-m='opus']", "aria-checked")
+            pg.wait_for_selector(".mpick #spBody [data-p='claude'][data-m='opus']", timeout=5000)
+            out["checked"] = pg.get_attribute("#spBody [data-p='claude'][data-m='opus']", "aria-checked")
             out["warn"] = pg.inner_text("#mpWarn") if pg.locator("#mpWarn").count() else ""
             if out["warn"]:
                 pg.click("#mpWarn [data-keep=live]")

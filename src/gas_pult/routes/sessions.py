@@ -25,6 +25,7 @@ import urllib.parse
 
 from gas_pult import (
     chatlog,
+    chatmode,
     ctxsnap,
     fallback,
     harness,
@@ -194,13 +195,16 @@ def upload(self):
     w = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(self.path).query)).get("w", "")
     if w and self.focused and not panel.focus_owns(self.focused, w):
         w = ""                               # фокус-ссылка — только её сессия; чужая — в inbox
+    space = self.space() or ""               # человек пространства: файл — в inbox его пространства, один обработчик
     if self.raw is not None:
-        return {"path": panel.upload(self.headers.get("X-File-Name", "file"), self.raw, w=w, who=self.rec_owner())}
+        return {"path": panel.upload(self.headers.get("X-File-Name", "file"), self.raw, w=w, who=self.rec_owner(),
+                                     **({"space": space} if space else {}))}
     n = int(self.headers.get("Content-Length", 0))
     if n > MAX_BODY:
         raise ValueError("слишком большой запрос")
     t0 = time.monotonic()
-    out = {"path": panel.upload(self.headers.get("X-File-Name", "file"), self.rfile, size=n, w=w, who=self.rec_owner())}
+    out = {"path": panel.upload(self.headers.get("X-File-Name", "file"), self.rfile, size=n, w=w, who=self.rec_owner(),
+                                **({"space": space} if space else {}))}
     upload_log(n, time.monotonic() - t0, "focus" if self.focused else self.via())
     return out
 
@@ -225,9 +229,10 @@ def new(self, b: dict):
     if (slug := self.space()):
         return panel.new_in_space(slug, str(b.get("name", "")), str(b.get("effort") or ""),
                                   uid=self.terms_uid(), focus_rec=self.active_focus(),
-                                  profile=str(b.get("profile") or ""), model=str(b.get("model") or ""))
+                                  profile=str(b.get("profile") or ""), model=str(b.get("model") or ""),
+                                  mode=chatmode.check(b["mode"]) if b.get("mode") else "")
     return panel.new(int(b.get("i", -1)), str(b.get("profile", "")), self.person(), self.terms_uid(),
-                     focus_rec=self.active_focus())
+                     focus_rec=self.active_focus(), mode=chatmode.check(b["mode"]) if b.get("mode") else "")
 
 
 def default_model_set(self, b: dict):
@@ -259,6 +264,10 @@ def order(self, b: dict):
 def pin(self, b: dict):
     """POST /api/pin — «Закрепить» / «Открепить»: проект, сессия или чат"""
     panel = self.panel
+    if self.space() and (b.get("project") or b.get("id")):
+        # человеку пространства — только открытый чат своего пространства (окно ``w``): проект и завершённый чат
+        # по id — не его (проект владельца и чужого пространства не подтверждаем и не сохраняем: «нет»)
+        raise LookupError("проекта нет — обновите список")
     return panel.pin(self.pinner(), b.get("on", True) is not False, str(b.get("project") or ""),
                      str(b.get("w") or ""), str(b.get("id") or ""), str(b.get("sid") or ""))
 
@@ -476,6 +485,8 @@ def restart(self, b: dict):
     kw: dict = {}
     if b.get("model"):
         kw["model"] = str(b["model"])
+    if b.get("effort") is not None:                 # усилие — у Codex и Antigravity применяется перезапуском окна
+        kw["effort"] = str(b["effort"])
     if b.get("handoff"):
         kw["handoff"] = True
     if b.get("force") is True:                      # человек согласился остановить фоновые задачи сессии

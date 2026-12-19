@@ -318,7 +318,6 @@ def simple_case(br, base, ready, case, shots, errs):
     pg.evaluate("newChat()")
     pg.wait_for_selector("#draftBar [data-dmodel]", timeout=8000)
     pg.click("#draftBar [data-dmodel]")
-    pg.click(".sheet button:has-text('Точнее…')")                       # три режима → «Точнее…» → «Другой…»
     pg.wait_for_selector("#mpOther", timeout=8000)
     pg.click("#mpOther")
     pg.wait_for_selector(".xpick .xp-it", timeout=10000)

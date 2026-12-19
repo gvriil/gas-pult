@@ -77,3 +77,31 @@ def test_end_one_end_others_and_other_person_requests():
 def test_when_formats():
     o = run()
     assert o["when0"] == "—" and o["whenNow"] == "только что"
+
+
+LINK_DRIVER = """
+import { linkRows, link } from %(url)s;
+const calls = [], sheets = [], asks = [];
+globalThis.api = async (p, b) => { calls.push([p, b || null]); return p.startsWith("/api/focus/devices") ? { devices: [
+  { id: "f".repeat(16), device: "iPhone · Safari", first: 1700000000, last: 1700000500 }] } : { devices: [] }; };
+globalThis.sheet = (title, items, close, sid) => sheets.push({ title, items, sid });
+globalThis.confirmDanger = (text, go) => { asks.push(text); return go(); };
+globalThis.toast = () => {};
+const none = linkRows({ devices: [] }, "Анна", () => {});
+await link({ id: "rid1", name: "Анна" });
+await sheets[0].items.find((x) => x.label === "iPhone · Safari").run();
+console.log(JSON.stringify({ none: none.map((x) => x.label || x.head), title: sheets[0].title, sid: sheets[0].sid,
+  calls: calls.map((c) => c[0] + " " + JSON.stringify(c[1])), asks }));
+"""
+
+
+def test_link_devices_sheet_lists_and_drops_one_device():
+    code = LINK_DRIVER % {"url": json.dumps(JS.as_uri())}
+    r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    o = json.loads(r.stdout.strip().splitlines()[-1])
+    assert o["none"] == ["Где открыта ссылка", "Ни одного устройства"]
+    assert o["title"] == "Устройства: Анна" and o["sid"] == "devices.link"
+    assert "/api/focus/devices?id=rid1 null" in o["calls"]
+    assert '/api/focus/device/drop {"id":"rid1","dev":"' + "f" * 16 + '"}' in o["calls"]
+    assert any("Отозвать устройство «iPhone · Safari»" in a and "Ссылка «Анна» останется" in a for a in o["asks"])

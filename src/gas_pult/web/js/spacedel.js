@@ -5,13 +5,14 @@
 
 const slugOf = (p) => (String(p?.id || "").startsWith("s:") ? p.id.split(":")[1] : p?.space || meta?.space_slug || "");
 
-async function run(body, label, restore, after) {
+async function run(body, label, restore, after, drop) {
   let d;
-  // чат — единый адрес «Удалить чат» (0015: сам находит, где чат); проект пространства пока своим адресом
-  const one = body.kind === "chat";
-  const payload = one ? { w: body.w || "", id: body.folder ? `s:${body.space}:${body.folder}` : "", sid: body.sid || "" } : body;
-  try { d = await api(one ? "/api/chat/delete" : "/api/space/trash", ssBody(body.space, payload)); }
+  // чат и проект — единые адреса «Удалить» (0015: сами находят, чьё это — владельца или пространства)
+  const chat = body.kind === "chat", pid = body.folder ? `s:${body.space}:${body.folder}` : "";
+  const payload = chat ? { w: body.w || "", id: pid, sid: body.sid || "" } : { id: pid, mode: "all" };
+  try { d = await api(chat ? "/api/chat/delete" : "/api/project/delete", ssBody(body.space, payload)); }
   catch (e) { return toast(T("sd.fail", { e: e.message }), 6000); }
+  drop?.();                                           // убрать из списка только эту строку — остальные не мигают
   await refresh(); after?.(d);
   if (!d.id) return toast(T("sd.empty", { n: label }), 3500);      // разговора ещё не было — чат просто закрыт, возвращать нечего
   undoBar(T("sd.done", { n: label, d: d.keep_days || 30 }), async () => {
@@ -39,7 +40,9 @@ export function project(p) {                               // p — проект
   const [, space, folder] = String(p.id).split(":");
   confirmDanger(T("sd.proj.q", { n: p.name || folder, c: p.chats || 0 }) + "\n" + T("sd.proj.note"), () => {
     run({ kind: "project", folder, space: slugOf(p) || space }, p.name || folder, { url: "/api/space/restore" }, () => {
-      if (proj === p.id) closeProject(); projData = null;
+      if (proj === p.id) closeProject();
+    }, () => {
+      if (projData?.projects) { projData = { ...projData, projects: projData.projects.filter((x) => x.id !== p.id) }; renderNav(); }
     });
   }, { yes: T("sd.yes"), no: T("sd.no") });
 }

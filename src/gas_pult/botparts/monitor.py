@@ -524,10 +524,23 @@ class MonitorPart:
         return self.send(chat, text, reply_markup=kbd) if chat else self.broadcast(text, kind="brief", reply_markup=kbd)
 
     # ---------- утренний брифинг первого лица (brief.py, GAS-18) ----------
+    def brief_zone_name(self, uid) -> str:
+        """Пояс человека для «Сегодня» (#831): расписание брифинга → «Настройки → Часовой пояс» → пояс его пространства;
+        нет — "" (пояс сервера)."""
+        slug = self.people.tenant(uid)
+        return brief.zone_name((self.brief_prefs.get(uid) or {}).get("tz"), self.people.prefs(uid).get("tz"),
+                               slug and tenants.tz_of(tenants.load(slug) or {}))
+
+    def brief_zone(self, uid):
+        name = self.brief_zone_name(uid)
+        return brief._zone(name) if name else None
+
     def brief_now(self, now: datetime | None = None, uid: int | None = None) -> dict:
         """Брифинг человека по его выбору источников; решения — пункты сводки и письма (кнопки dg:…)."""
-        now = now or datetime.now()
-        sel = brief.chosen(self.brief_prefs.get(uid or self.cfg.owners[0]), brief.available(self.cfg))
+        who = uid or self.cfg.owners[0]
+        zone = self.brief_zone(who)
+        now = (now.astimezone(zone) if now else datetime.now(zone)) if zone else (now or datetime.now())
+        sel = brief.chosen(self.brief_prefs.get(who), brief.available(self.cfg))
         return brief.collect(self.cfg, sel=sel, digest_items=self.digest_items(), tasks_list=self.tasks.list(),
                              now=now, night=self.alerts.night(now),
                              fresh=lambda xs: self.digest.fresh(xs, now.timestamp()))
@@ -577,7 +590,9 @@ class MonitorPart:
         if self.cfg.brief_at:
             for uid in self.cfg.owners:
                 rec = self.brief_prefs.get(uid)
-                if day := brief.due(brief.schedule(rec, self.cfg.brief_at), now, rec.get("sent", "")):
+                sched = brief.schedule(rec, self.cfg.brief_at)
+                sched["tz"] = sched["tz"] or self.brief_zone_name(uid)       # утро — по поясу человека, не сервера
+                if day := brief.due(sched, now, rec.get("sent", "")):
                     self.brief_prefs.mark_sent(uid, day)         # сначала отметка — не слать дважды
                     self.send_brief(uid)
                     sent = True

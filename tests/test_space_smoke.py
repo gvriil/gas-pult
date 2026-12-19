@@ -65,7 +65,7 @@ class Fake(BaseHTTPRequestHandler):
             return self.reply(200, {"w": w})
         if p in ("/api/send", "/api/effort"):
             return self.reply(200, {"ok": True})
-        if p == "/api/space/trash":
+        if p == "/api/chat/delete":
             st["trash"].append({"id": f"id-{b['w']}"})
             return self.reply(200, {"ok": True})
         if p == "/api/chat/restore":

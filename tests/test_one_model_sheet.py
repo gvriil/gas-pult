@@ -1,0 +1,72 @@
+"""19.12, владелец: «не должно быть отличие в меню выбора моделей — унифицировано у всех». Один лист для владельца и
+пространства: те же группы («Подписки», затем «OpenRouter и другие ключи»), логотипы, модель и усилие в одном листе и
+одна кнопка «Выбрать» — применение только по ней."""
+import json
+import threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
+SPACE = {"profile": "claude", "model": "opus", "profiles": [
+    {"id": "claude", "title": "Claude", "group": "subscription", "efforts": ["auto", "low", "high"],
+     "models": [{"alias": "opus", "name": "Opus", "sub": ""}, {"alias": "haiku", "name": "Haiku", "sub": ""}]},
+    {"id": "openrouter", "title": "OpenRouter", "group": "api", "efforts": [],
+     "models": [{"alias": "", "name": "Авто", "sub": ""}, {"alias": "x/y", "name": "x/y", "sub": ""}]}]}
+
+
+class Quiet(SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+
+def shape(pg):
+    return pg.evaluate("""() => { const q = (s) => document.querySelectorAll('.mpick ' + s).length;
+      const heads = [...document.querySelectorAll('.mpick .mp-h')].map((x) => x.textContent);
+      return { groups: heads.filter((t) => /Подписки|OpenRouter/i.test(t)), provs: q('.mp-prov'), models: q('[data-m]'),
+               efforts: q('.mp-eff'), ok: /^Выбрать: /.test(document.querySelector('#spOk').textContent) } }""")
+
+
+def test_e2e_same_sheet_for_owner_and_space():
+    sync_api = pytest.importorskip("playwright.sync_api")
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(WEB)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with sync_api.sync_playwright() as p:
+            br = p.chromium.launch()
+            pg = br.new_page(viewport={"width": 390, "height": 844})
+            errs = []
+            pg.on("pageerror", lambda e: errs.append(str(e)))
+            pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/index.html?demo&dev&open=@1&noscroll")
+            pg.wait_for_selector("#content .msg")
+            mock = ("window.__calls = []; const __api = api; window.api = async (u, b) =>"
+                    " ['/api/model', '/api/restart', '/api/space/model'].includes(u)"
+                    " ? (__calls.push([u, b]), { id: b.w })"
+                    " : u.startsWith('/api/space/models') ? " + json.dumps(SPACE) +
+                    " : __api(u, b); cur().profile = 'claude'; 0")
+            pg.evaluate(mock)
+            pg.evaluate("ACTIONS.models()")                                       # владелец
+            pg.wait_for_selector(".mpick #spBody [data-m]", timeout=5000)
+            owner = shape(pg)
+            assert owner["groups"] and owner["groups"][0] == "Подписки" and owner["ok"] and owner["provs"] >= 1
+            assert owner["efforts"] >= 1 and not pg.evaluate("__calls.length")        # по касанию ничего не применяется
+            pg.locator("#spBody [data-p='zai'][data-m]").first.click()            # другой поставщик — тот же «Выбрать»
+            pg.locator("#spOk").click()
+            pg.wait_for_function("__calls.length === 1", timeout=5000)
+            url, body = pg.evaluate("__calls[0]")
+            assert url == "/api/restart" and body["profile"] == "zai" and body["keep"] is True and "handoff" not in body
+            pg.evaluate("ACTIONS.models()")
+            pg.wait_for_selector(".mpick #spBody [data-m]", timeout=5000)
+            pg.locator(".mpick [data-close]").click()
+            pg.evaluate("meta.space = { level: 'ambassador' }; cur().space = 'demo'; ACTIONS.models()")   # пространство
+            pg.wait_for_selector(".mpick #spBody [data-m]", timeout=5000)
+            space = shape(pg)
+            assert space["groups"] == ["Подписки", "OpenRouter и другие ключи"]
+            assert space["ok"] and space["efforts"] >= 1
+            assert owner["groups"][0] == space["groups"][0] and owner["ok"] == space["ok"]    # тот же лист
+            assert not errs, errs
+            br.close()
+    finally:
+        srv.shutdown()

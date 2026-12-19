@@ -172,7 +172,7 @@ def test_tester_works_in_own_window(world):
     ("/api/setup/status", None), ("/api/commands", None), ("/api/fallback", None), ("/api/team", None),
     ("/api/folder", {"name": "x"}), ("/api/project/update", {"id": "x", "name": "x"}),   # «Новый проект» — GAS-38
     ("/api/modules/create", {"id": "night-shift", "name": "x"}),
-    ("/api/upload", {}), ("/api/active", {"w": "@1"}), ("/api/model", {"w": "@1", "name": "x"}),
+    ("/api/active", {"w": "@1"}), ("/api/model", {"w": "@1", "name": "x"}),
     ("/api/mcp/add", {"preset": "github"}), ("/api/keys", {"provider": "openrouter", "key": "x"}),
     ("/api/restart", {"w": "@1"}),
 ])
@@ -771,18 +771,18 @@ def test_space_delete_chat_and_project_in_one_step_to_trash(world, monkeypatch, 
     tm = tenants.tmux_of("demo")
     assert wait(lambda: tm.window(raw) is not None)
     # чат: окно открыто, журнал выбираем по папке и id (окно без метки сессии)
-    code, r = call(w, "/api/space/trash", {"kind": "chat", "folder": "Меню", "sid": sid, "w": ""})
+    code, r = call(w, "/api/chat/delete", {"id": "s:demo:Меню", "sid": sid})
     assert code == 200 and r["kind"] == "chat" and r["keep_days"] == 30, r
     assert not (jdir / f"{sid}.jsonl").exists() and (path / "menu.txt").exists()          # проект и файлы на месте
     lst = call(w, "/api/space/sessions")[1]
     assert [x["sid"] for x in lst["chat_trash"]] == [sid] and lst["chat_trash"][0]["folder"] == "Меню"
     assert lst["chat_trash"][0]["until"] - lst["chat_trash"][0]["deleted"] == 30 * 86400
-    assert call(w, "/api/space/trash", {"kind": "chat", "folder": "Меню", "sid": sid})[0] == 404   # журнала уже нет
+    assert call(w, "/api/chat/delete", {"id": "s:demo:Меню", "sid": sid})[0] == 404   # журнала уже нет
     code, _ = call(w, "/api/chat/restore", {"id": lst["chat_trash"][0]["id"]})
     assert code == 200 and (jdir / f"{sid}.jsonl").exists() and call(w, "/api/space/sessions")[1]["chat_trash"] == []
     assert call(w, "/api/chat/restore", {"id": lst["chat_trash"][0]["id"]})[0] == 400   # второй раз — нет записи
     # проект: открытое окно закрывается само, папка и журнал — в корзину проектов
-    code, r = call(w, "/api/space/trash", {"kind": "project", "folder": "Меню"})
+    code, r = call(w, "/api/project/delete", {"id": "s:demo:Меню", "mode": "all"})
     assert code == 200 and r["kind"] == "project" and r["closed"] >= 1 and r["keep_days"] == 30, r
     assert not path.exists() and wait(lambda: tm.window(raw) is None)
     tr = call(w, "/api/space/sessions")[1]["trash"]
@@ -790,9 +790,8 @@ def test_space_delete_chat_and_project_in_one_step_to_trash(world, monkeypatch, 
     assert call(w, "/api/space/restore", {"id": tr[0]["id"]})[1]["folder"] == "Меню"
     assert (path / "menu.txt").exists() and (jdir / f"{sid}.jsonl").exists()                # всё вернулось
     # чужое и неправильное
-    assert call(w, "/api/space/trash", {"kind": "project", "folder": "../x"})[0] in (400, 404)
-    assert call(w, "/api/space/trash", {"kind": "wipe", "folder": "Меню"})[0] == 400
-    assert call(w, "/api/space/trash", {"kind": "chat", "w": w["owner_w"]})[0] == 404      # окно владельца — не наше
+    assert call(w, "/api/project/delete", {"id": "s:demo:../x", "mode": "all"})[0] in (400, 404)
+    assert call(w, "/api/chat/delete", {"w": w["owner_w"]})[0] == 404      # окно владельца — не наше
     assert space_sessions.KEEP_DAYS == 30
 
 
@@ -866,25 +865,27 @@ def test_space_delete_chat_finds_journal_of_window_without_sid_mark(world, monke
     wid, raw = d["id"], spaces.split(d["id"])[1]
     path = root / "demo" / "home" / "projects" / "Сессия 19.12 13-28"
     tm = tenants.tmux_of("demo")
-    assert not (tm.window(raw) or {}).get("sid")                                       # метки сессии у окна нет
+    assert (tm.window(raw) or {}).get("sid")                       # новое окно метку получает (как у владельца)
+    tm.set_sid(raw, "")                                            # старое окно — метки сессии нет
     # разговора ещё нет: чат закрывается, в корзину класть нечего, ответ без 404
-    code, r = call(w, "/api/space/trash", {"kind": "chat", "w": wid})
+    code, r = call(w, "/api/chat/delete", {"w": wid})
     assert code == 200 and r["empty"] is True and r["id"] is None, r
     assert wait(lambda: tm.window(raw) is None) and path.is_dir()
     # теперь с журналом: окно снова, журнал есть, метки нет — журнал найден и уходит в корзину чатов
     code, d = call(w, "/api/new", {"i": 0, "name": "Сессия 19.12 13-28"})
     wid2, raw2 = d["id"], spaces.split(d["id"])[1]
+    tm.set_sid(raw2, "")
     folder = d["folder"]
     path2 = root / "demo" / "home" / "projects" / folder
     sid = "f5ce0a5c-5fe2-41e3-99b3-c583f237e4b9"
     jdir = transcripts.project_dir(str(path2), root / "demo" / "config/claude")
     jdir.mkdir(parents=True, exist_ok=True)
     (jdir / f"{sid}.jsonl").write_text('{"type":"user","message":{"content":"составь меню"}}\n')
-    code, r = call(w, "/api/space/trash", {"kind": "chat", "w": wid2})
+    code, r = call(w, "/api/chat/delete", {"w": wid2})
     assert code == 200 and r["id"] and r["kind"] == "chat" and not r.get("empty"), r
     assert not (jdir / f"{sid}.jsonl").exists() and path2.is_dir()  # журнал в корзине, проект на месте
     assert wait(lambda: tm.window(raw2) is None)
     assert [x["sid"] for x in call(w, "/api/space/sessions")[1]["chat_trash"]] == [sid]
     assert call(w, "/api/chat/restore", {"id": r["id"]})[0] == 200 and (jdir / f"{sid}.jsonl").exists()
     # чужое окно (другое пространство) — по-прежнему «окна уже нет», ничего не закрыто
-    assert call(w, "/api/space/trash", {"kind": "chat", "w": w["other_w"]})[0] == 404
+    assert call(w, "/api/chat/delete", {"w": w["other_w"]})[0] == 404

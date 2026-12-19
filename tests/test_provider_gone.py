@@ -157,6 +157,8 @@ def test_e2e_stopped_chat_shows_the_talk_and_the_way_out(gone, monkeypatch):
         next(x for x in wins.wins if x["id"] == wid)["by"] = "2"       # его чат: чужие окна участник не будит (#783)
         ctx, two = br.new_context(viewport={"width": 390, "height": 844}), p.auth.issue(2)
         assert call(base, "/api/prefs", {"simple": True}, two)[1]["simple"]                  # участник, простой режим
+        # после #882 роль простой режим не включает: без выбора роли участник сначала видит её выбор, а не чат
+        assert call(base, "/api/persona", {"persona": "developer"}, two)[0] == 200
         ctx.add_cookies([{"name": webauth.COOKIE, "value": two, "url": base}])
         ctx.route(lambda url: not url.startswith(base), lambda r: r.abort())
         pg = ctx.new_page()

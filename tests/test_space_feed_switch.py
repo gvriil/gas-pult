@@ -150,6 +150,9 @@ def live_part(wins, data=None):
         def project_data(self):
             return {}
 
+        def label_sid(self, w, sid):
+            pass
+
         talks = SimpleNamespace(history=lambda *a: None)          # общая история в пространствах не участвует
 
     return P()
@@ -170,3 +173,121 @@ def test_agent_window_in_space_without_label_shows_its_conversation(monkeypatch,
     assert [i["text"] for i in items] == ["два?", "два"]
     other = {"id": "t:s:@46", "space": "s", "mark": "antigravity", "path": "/p", "sid": "g1"}
     assert live_part([w, other], tmp_path).space_window_sid(w) == ""      # занят другим окном — не берём
+
+
+def test_feed_does_not_ask_owner_databases(monkeypatch):
+    """Стенд 19.12: ``journal()`` у OpenCode и Hermes отвечает путём на любой id и стояла раньше Antigravity — лента
+    Gemini брала их пустой «журнал». В пространстве нужны только агенты пространства (и базы владельца там читать
+    нельзя вообще)."""
+    class Greedy(Fake):
+        name = "opencode"
+
+        def journal(self, path, home=None, sid=""):
+            return Path("/owner/opencode.db#" + sid)
+
+    old = Fake("Claude Code", {"c1": msgs(("user", "раз"), ("assistant", "раз."))})
+    new = Fake("Google Antigravity", {"g1": msgs(("user", "два?"), ("assistant", "два"))})
+    new.name = "antigravity"
+    monkeypatch.setattr(harness, "HARNESSES", {"claude": old, "opencode": Greedy("OpenCode", {}), "antigravity": new})
+    monkeypatch.setattr(harness, "of", lambda w: new)
+    items, _ = Part().chat_history({"space": "s", "path": "/p", "sid": "g1", "prev": "c1"})
+    assert [i["text"] for i in items] == ["раз", "раз.", "Модель сменена на Google Antigravity", "два?", "два"]
+
+
+def test_space_window_gets_the_same_label_as_owner_window(monkeypatch):
+    """Окно пространства получает метку сессии тем же кодом, что окно владельца: ``follow_sid`` → ``label_sid`` →
+    tmux пространства (а не tmux владельца)."""
+    from types import SimpleNamespace
+
+    from gas_pult import tenants
+    from gas_pult.panel.sessions import SessionsPart
+
+    put = []
+    space_tmux = SimpleNamespace(set_sid=lambda wid, sid: put.append(("space", wid, sid)))
+    monkeypatch.setattr(tenants, "tmux_of", lambda slug, *a, **k: space_tmux)
+
+    class P(SessionsPart):
+        tmux = SimpleNamespace(set_sid=lambda wid, sid: put.append(("owner", wid, sid)))
+
+    P().label_sid({"id": "t:alexey:@45", "space": "alexey"}, "g1")
+    P().label_sid({"id": "@7"}, "c1")
+    assert put == [("space", "@45", "g1"), ("owner", "@7", "c1")]
+
+
+def test_found_conversation_is_labelled_once(monkeypatch, tmp_path):
+    """Окно Gemini после смены: разговор найден при чтении ленты — метка ``@gas_pult_sid`` ставится (0015),
+    один раз на пару «окно — разговор»."""
+    from gas_pult import tenants
+    monkeypatch.setattr(tenants, "paths", lambda slug, base_root=None: {"claude": tmp_path})
+    agy = Agent("Gemini", {"g1": msgs(("user", "два?"), ("assistant", "два"))}, [("g1", 100.0)])
+    monkeypatch.setattr(harness, "HARNESSES", {"claude": Fake("Claude Code", {}), "antigravity": agy})
+    monkeypatch.setattr(harness, "JOURNAL_ONLY", ("antigravity",))
+    w = {"id": "t:s:@47", "space": "s", "mark": "antigravity", "path": "/p"}
+    p = live_part([w], tmp_path)
+    put = []
+    p.label_sid = lambda win, sid: put.append((win["id"], sid))
+    p.chat_history(w)
+    p.chat_history(w)
+    assert put == [("t:s:@47", "g1")]
+
+
+def test_new_agent_gets_the_conversation_before_the_switch(monkeypatch, tmp_path):
+    """P1 (стенд 19.12): Gemini после смены с Claude не знал, какое слово просили запомнить, — лента полная, а сам агент
+    прежнего разговора не видел. Теперь первый ход нового агента несёт переписку до смены; секреты вычищены."""
+    from gas_pult import handoff, tenants
+    monkeypatch.setattr(tenants, "paths", lambda slug, base_root=None: {"claude": tmp_path})
+    leaked = "мой ключ sk-ant-api03-" + "x" * 40
+    claude = Fake("Claude Code", {"c1": msgs(("user", "Запомни слово: БАРХАТ"), ("assistant", "Запомнил: БАРХАТ"),
+                                            ("user", leaked), ("assistant", "не показываю"))})
+    gem = Fake("Gemini", {})
+    monkeypatch.setattr(harness, "HARNESSES", {"claude": claude, "antigravity": gem})
+    monkeypatch.setattr(harness, "of", lambda w: claude)
+    w = {"id": "t:s:@1", "space": "s", "mark": "claude", "path": "/p"}
+    text = live_part([w], tmp_path).space_context("s", w, "c1")
+    assert text.startswith(handoff.MARK) and "разговор до смены модели" in text
+    assert "БАРХАТ" in text and "sk-ant-api03" not in text
+    assert live_part([w], tmp_path).space_context("s", w, "") == ""              # переписки нет — нечего передавать
+
+
+def test_feed_hides_what_the_pult_passed_to_the_new_agent():
+    from gas_pult import handoff
+    from gas_pult.panel.talks import TalksPart
+    items = [{"role": "user", "text": handoff.MARK + " Это разговор до смены модели …"},
+             {"role": "assistant", "text": "Готов продолжать."},
+             {"role": "user", "text": "Какое слово я просил запомнить?"}, {"role": "assistant", "text": "БАРХАТ"}]
+    assert [i["text"] for i in TalksPart.without_handoff(items)] == ["Какое слово я просил запомнить?", "БАРХАТ"]
+
+
+def switch_part(tmp_path, monkeypatch, got):
+    from types import SimpleNamespace
+
+    from gas_pult import space_agy, tenants
+
+    p = live_part([], tmp_path)
+    p.pult = SimpleNamespace(home_of=lambda w: None, deliv=None, unsent_draft=lambda w: "", state=lambda: {})
+    p.leave = lambda w, force: None
+    p.space_window_sid = lambda w: "c1"
+    p.space_context = lambda slug, w, sid: "CTX"
+    p._deliver_handoff = lambda wid, text, src="": got.append((wid, text))
+    p.space_claude_check = lambda slug, raw: None
+    p.space_chain_move = lambda *a: None
+    monkeypatch.setattr(space_agy, "new_window", lambda *a, **k: "@9")
+    monkeypatch.setattr(tenants, "new_window", lambda *a, **k: "@9")
+    monkeypatch.setattr(tenants, "tmux_of", lambda *a, **k: SimpleNamespace(set_prev=lambda *x: None))
+    return p
+
+
+def test_switch_delivers_the_conversation_to_the_new_agent(monkeypatch, tmp_path):
+    from gas_pult import space_agy
+    got = []
+    p = switch_part(tmp_path, monkeypatch, got)
+    w = {"id": "t:sp:@1", "space": "sp", "name": "n", "path": "/p", "mark": "claude", "sid": "c1"}
+    p._space_switch_agent("sp", w, space_agy.MARK, "", True, False, False)                # Claude → Gemini
+    assert got == [("t:sp:@9", "CTX")]
+    got.clear()
+    g = {**w, "mark": space_agy.MARK, "sid": "5b0c8f49-5d3a-4f0e-9a9e-3c1d3b9e0a11"}
+    p._space_switch_agent("sp", g, "claude", "", True, False, True)                       # Gemini → Claude
+    assert got == [("t:sp:@9", "CTX")]
+    got.clear()
+    p._space_switch_agent("sp", g, space_agy.MARK, "", True, False, True)  # Gemini → Gemini: тот же
+    assert got == []

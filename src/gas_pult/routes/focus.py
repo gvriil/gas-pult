@@ -92,6 +92,22 @@ def focus_asks(self, q: dict):
     return panel.focus.ask_get(str(q.get("id", "")))
 
 
+def focus_devices(self, q: dict):
+    """GET /api/focus/devices — «Сеансы» ссылки: её устройства (название, первый раз, последний раз); свои ссылки"""
+    panel = self.panel
+    own_link(self, q.get("id", ""))
+    return {"devices": panel.focus.devices_of(str(q.get("id", "")))}
+
+
+def focus_device_drop(self, b: dict):
+    """POST /api/focus/device/drop — «Отозвать устройство»: убрать одно устройство ссылки, ссылка остаётся"""
+    panel = self.panel
+    own_link(self, b.get("id", ""))
+    if not panel.focus.drop_device(str(b.get("id", "")), str(b.get("dev", ""))):
+        raise LookupError("такого устройства уже нет")
+    return {"devices": panel.focus.devices_of(str(b.get("id", "")))}
+
+
 def focus_device(self, b: dict):
     """POST /api/focus/device — «Добавить устройство»: одноразовая ссылка той же записи на 15 минут и QR.
     С устройства по фокус-ссылке тот же путь обрабатывает ``H.focus_do`` — только своя запись."""
@@ -100,8 +116,9 @@ def focus_device(self, b: dict):
     return panel.focus_device(str(b.get("id", "")), str(b.get("base", "")))
 
 
-GET = {"/api/focus/list": focus_list, "/api/focus/asks": focus_asks}
+GET = {"/api/focus/list": focus_list, "/api/focus/asks": focus_asks, "/api/focus/devices": focus_devices}
 POST = {"/api/focus/new": focus_new, "/api/focus/send": focus_send, "/api/focus/qr": focus_qr,
         "/api/focus/browser": focus_browser, "/api/focus/auto": focus_auto, "/api/focus/revoke": focus_revoke,
+        "/api/focus/device/drop": focus_device_drop,
         "/api/focus/extend": focus_extend, "/api/focus/forever": focus_forever,
         "/api/focus/device": focus_device}

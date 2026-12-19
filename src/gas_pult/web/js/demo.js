@@ -525,6 +525,15 @@ function demoApi(path, body) {
   if (path === "/api/subscriptions") return demoSubs();
   if (path.split("?")[0] === "/api/people/linux") return demoLinux(path, body);
   if (path === "/api/people/name") { (demoApi.pn ||= {})[body.id] = body.name; return demoApi("/api/people"); }   // имя — в памяти демо
+  if (path.split("?")[0] === "/api/chat/modes") {          // режимы чата: подписи как на сервере (chatmode.py)
+    const prof = decodeURIComponent((path.split("profile=")[1] || "claude").split("&")[0]), ok = !["antigravity", "codex", "pi", "opencode", "hermes"].includes(prof);
+    return Promise.resolve({ supported: ok, note: ok ? "" : "этот агент не поддерживает режим чата — выберите Claude", modes: [
+      { id: "normal", label: "Обычный", about: "Чат помнит и использует память и подключения, как обычно." },
+      { id: "temporary", label: "Временный", about: "Память не читается и не пишется: чат ничего не запомнит и не возьмёт из прежнего. Подключения — те же." },
+      { id: "project_only", label: "Только контекст проекта", about: "Только файлы и инструкции проекта: без памяти и без подключений (почта, календарь, поиск)." },
+      { id: "isolated", label: "Изолированный", about: "Только файлы папки и этот разговор: без памяти, без инструкций и без подключений." }] });
+  }
+  if (path === "/api/chat/mode") return Promise.resolve({ id: body.w, mode: body.mode });
   if (path.split("?")[0] === "/api/chat/mcp") return Promise.resolve({ id: body.w, off: body.off || [] });
   if (path.split("?")[0] === "/api/steps") { const t0 = Date.now() / 1000; const all = [
     { at: t0 - 600, dur: 74, prompt: "Проверь сборку и запусти тесты", answer: "Тесты прошли: 58 из 58. Сборку можно запускать командой ниже.", steps: [
@@ -788,7 +797,6 @@ function demoApi(path, body) {
   if (path === "/api/space/close") return body.force || params.get("ss") !== "busy" ? { result: "closed", folder: "Сверка счетов", draft: "" } : { result: "busy", folder: "Сверка счетов" };
   R["/api/space/resume"] = { id: "t:demo:@1", continued: true, draft: "А что со счётом №14?" };
   R["/api/space/delete"] = { id: "x", until: t0 + 30 * D, keep_days: 30 };
-  R["/api/space/trash"] = { id: "x", until: t0 + 30 * D, keep_days: 30, kind: body?.kind || "project", title: "" };
   R["/api/space/restore"] = { folder: "Черновик реестра" };
   R["/api/space/files"] = { free: 1600 * 1024 * 1024, files: [{ name: "Реестр входящих.xlsx", size: 48213, changed: t0 - 300 },
     { name: "Акт сверки №14.pdf", size: 1288490, changed: t0 - 2 * H }, { name: "data/выгрузка 1С.xml", size: 913, changed: t0 - D }] };
@@ -1133,6 +1141,7 @@ function demoApi(path, body) {
     if (key === "/api/passkeys/remove") demoApi.pk = demoApi.pk.filter((k) => k.id !== body.id);
     return Promise.resolve({ enabled: true, keys: demoApi.pk });
   }
+  if (key === "/api/focus/devices") return Promise.resolve({ devices: [{ id: "f1f2f3f4f5f60001", device: "iPhone · Safari", first: (Date.now() / 1000 | 0) - 86400 * 2, last: (Date.now() / 1000 | 0) - 600 }, { id: "f1f2f3f4f5f60002", device: "Windows · Chrome", first: (Date.now() / 1000 | 0) - 3600 * 7, last: (Date.now() / 1000 | 0) - 3600 * 7 }] });
   if (key.startsWith("/api/devices")) {              // демо: «Сеансы» — три входа, завершение работает на месте
     const now = Date.now() / 1000 | 0;
     demoApi.dv ||= [{ id: "a1b2c3d4e5f60001", device: "iPhone · Safari", current: true, first: now - 86400 * 9, last: now, place: "IP скрыт" },

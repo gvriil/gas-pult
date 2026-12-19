@@ -1,18 +1,16 @@
-"""Gemini 21.11, топ-15 №7: три режима «Быстро / Обычно / Глубоко» для всех, «Точнее…» — модель и усилие; модель и
-шесть усилий — в режиме разработчика. Штаб 21.11, вариант А: режим = усилие на текущей модели (словарь MODES)."""
+"""Gemini 21.11, топ-15 №7: подписи «Быстро / Обычно / Глубоко» в чате и в новом чате (словарь MODES). Выбор — один лист
+модели и усилия для всех (19.12): отдельный лист режимов убран."""
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
 
 
-def test_modes_in_one_place():
+def test_one_sheet_for_everyone():
+    """19.12: «должно быть унифицировано у всех» — отдельного листа режимов нет, модель и усилие — один лист."""
     js = (WEB / "js/picker.js").read_text(encoding="utf-8")
-    assert 'export const MODES = [["low", "Быстро",' in js
-    assert '["medium", "Обычно",' in js and '["high", "Глубоко",' in js
-    assert js.count('", ""]') >= 3                                        # модель режима пустая — вариант А
-    assert ("if (!full && !dev() && hasEffort(profile, sel) && !differ && !foreign && !stopped) "
-            "return openModes(s, profile, sel, cur);") in js
-    assert '{ label: "Точнее…", icon: "settings", sub: "модель и усилие", run: () => open(s, true) }' in js
+    assert "openModes" not in js and "Точнее…" not in js
+    assert js.count("choiceSheet(") >= 3
+    assert 'export const MODES = [["low", "Быстро",' in js                                # MODES — для подписей чата
 
 
 def test_labels_in_new_chat_and_chat_row():

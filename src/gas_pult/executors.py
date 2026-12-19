@@ -30,6 +30,7 @@ Code (``setup.status``, кэш панели 20 с), вход Codex (``codex logi
 
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import threading
@@ -363,7 +364,17 @@ def agent(name: str, *, countries, owner: bool, pol: dict, state: dict, now: flo
             if model else [], "pick_model": False}
     if name == "codex" and owner:
         hidden = set(state.get("codex_hidden") or [])
-        base["models"] = [{"id": m, "name": m, "role": ""} for m in codex_journal.models() if m not in hidden]
+        cat = [m for m in codex_journal.catalog() if m["id"] not in hidden]
+        # модель и усилие — в одном листе для всех (picker.js): уровни свои у каждой модели, по умолчанию — её
+        base["models"] = ([{"id": m["id"], "name": m["name"], "role": "", "efforts": m["efforts"],
+                            "effort": m["effort"]} for m in cat]
+                          or [{"id": m, "name": m, "role": ""} for m in codex_journal.models() if m not in hidden])
+        base["pick_model"] = bool(cat)
+    if name == "antigravity" and owner and _agy is not None and hasattr(_agy, "models_cached"):
+        with contextlib.suppress(OSError, ValueError, RuntimeError):      # список — из кэша адаптера
+            base["models"] = [{"id": m["id"], "name": m["title"], "role": "", "effort": m.get("effort") or ""}
+                              for m in _agy.models_cached().get("models") or []]
+            base["pick_model"] = bool(base["models"])
     if h is None:                                  # Antigravity: адаптера в пульте ещё нет
         if not b:
             return None

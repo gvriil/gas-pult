@@ -1,5 +1,5 @@
-"""Владелец 17.11: «после того как выбрал модель — обязательно дать выбрать усилия». Выбор модели → сразу шторка
-«Усилие для …» с отметкой текущего; у поставщика без усилий (не Claude) — шага нет. Демо панели в Chromium."""
+"""Владелец 17.11: «после того как выбрал модель — обязательно дать выбрать усилия». Один лист (19.12): модель и усилие
+выбираются за один заход, применяется одной кнопкой «Выбрать». Демо панели в Chromium."""
 
 import threading
 from functools import partial
@@ -34,21 +34,17 @@ def test_e2e_effort_step_after_model():
                         " cur().profile = 'claude'; 0")
             # 19.11: модель и усилие — одно окно (js/picker.js): слева модели, справа усилия выбранной модели
             pg.evaluate("ACTIONS.models()")
-            pg.wait_for_selector(".mpick #mpModels [data-m='sonnet']", timeout=5000)
-            pg.locator("#mpModels [data-m='haiku']").click()
-            assert pg.locator("#mpEff [data-e='low']").count() == 1           # 20.11: у Haiku усилия есть
-            pg.locator("#mpModels [data-m='sonnet']").click()
-            assert pg.evaluate("__calls.length") == 0                 # смена модели — по выбору усилия
-            pg.locator("#mpEff [data-e='max']").click()
+            pg.wait_for_selector(".mpick #spBody [data-p='claude'][data-m='sonnet']", timeout=5000)
+            pg.locator("#spBody [data-p='claude'][data-m='haiku']").click()
+            assert pg.locator("#spBody [data-e='low']").count() == 1          # 20.11: у Haiku усилия есть
+            pg.locator("#spBody [data-p='claude'][data-m='sonnet']").click()
+            pg.locator("#spBody [data-e='max']").click()
+            assert pg.evaluate("__calls.length") == 0                 # по касанию не применяется — только «Выбрать»
+            assert "Выбрать: Claude · Sonnet · максимум" in pg.inner_text("#spOk")
+            pg.locator("#spOk").click()
             pg.wait_for_function("__calls.length === 1", timeout=5000)
             assert pg.evaluate("__calls[0]") == {"w": "@1", "name": "sonnet", "effort": "max"}
             assert pg.locator(".mpick").count() == 0 and pg.evaluate("tab") == "chat"   # «Экран» не открывается
-            # другой поставщик (свой ключ) — усилий нет, модель — кнопкой
-            pg.evaluate("cur().profile = 'deepseek'; ACTIONS.models()")
-            pg.wait_for_selector(".mpick #mpEff .mp-none", timeout=5000)
-            pg.locator("#mpEff [data-e]").click()
-            pg.wait_for_function("__calls.length === 2", timeout=5000)
-            assert "effort" not in pg.evaluate("__calls[1]")
             assert not errs, errs
             br.close()
     finally:

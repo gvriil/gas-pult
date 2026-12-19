@@ -89,8 +89,76 @@ def project_dir(path: str, home: Path | None = None) -> Path:
     return (home / "projects" if home else CLAUDE_PROJECTS) / re.sub(r"[^A-Za-z0-9]", "-", path)
 
 
+_cwds: dict[tuple, tuple[str, str]] = {}                    # (файл, mtime, размер) → (cwd первой записи, cwd последней)
+CWD_SAMPLE = 32768                                          # сколько байт с начала и с конца журнала читаем
+
+
+def _cwd_in(chunk: str, last: bool) -> str:
+    found = ""
+    for line in chunk.splitlines():
+        if '"cwd"' not in line:
+            continue
+        with contextlib.suppress(ValueError, AttributeError):
+            c = json.loads(line).get("cwd")
+            if isinstance(c, str) and c:
+                found = c
+                if not last:
+                    return found
+    return found
+
+
+def cwds_of(f: Path) -> tuple[str, str]:
+    """``cwd`` первой и последней записи журнала (поле Claude Code): откуда начат разговор и где идёт сейчас. Читаем
+    только начало и конец файла; результат помним по (файл, mtime, размер). Нет поля или файл не прочесть — ""."""
+    try:
+        st = f.stat()
+    except OSError:
+        return "", ""
+    key = (str(f), st.st_mtime_ns, st.st_size)
+    if key in _cwds:
+        return _cwds[key]
+    first = last = ""
+    try:
+        with open(f, "rb") as fh:
+            head = fh.read(CWD_SAMPLE).decode("utf-8", "replace")
+            first = _cwd_in(head, False)
+            if st.st_size > CWD_SAMPLE:
+                fh.seek(max(0, st.st_size - CWD_SAMPLE))
+                tail = fh.read().decode("utf-8", "replace")
+                last = _cwd_in(tail.split("\n", 1)[-1], True) or first
+            else:
+                last = _cwd_in(head, True) or first
+    except OSError:
+        return "", ""
+    if len(_cwds) > 20000:
+        _cwds.clear()
+    _cwds[key] = (first, last)
+    return first, last
+
+
+def owns(f: Path, path: str) -> bool:
+    """Журнал ``f`` — разговор папки ``path``. Claude Code называет каталог журналов, заменяя всё, кроме латиницы и
+    цифр, на «-» (``project_dir``): «Корзина А» и «Корзина Б» — один каталог, и журналы смешались бы. Каждая запись
+    несёт ``cwd``: разговор папки, если идёт в ней сейчас (последняя запись), а если ушёл в другое место —
+    начат в ней (первая; ``cd`` в разговоре, перенос в соседнюю папку с тем же каталогом — не считается «ушёл»).
+    Папка внутри ``path`` — тоже его. Нет поля — по каталогу, как раньше."""
+    want = os.path.normpath(path)
+
+    def hit(c: str) -> bool:
+        n = os.path.normpath(c)
+        return n == want or n.startswith(want + os.sep)
+    first, last = cwds_of(f)
+    if last and hit(last):
+        return True
+    if last and re.sub(r"[^A-Za-z0-9]", "-", os.path.normpath(last)) == re.sub(r"[^A-Za-z0-9]", "-", want):
+        return False                                        # чат теперь в соседней папке с тем же каталогом журналов
+    if first and hit(first):
+        return True
+    return not (first or last)
+
+
 def transcripts(path: str, home: Path | None = None) -> list[Path]:
-    return sorted(project_dir(path, home).glob("*.jsonl"))
+    return [f for f in sorted(project_dir(path, home).glob("*.jsonl")) if owns(f, path)]
 
 
 SID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")

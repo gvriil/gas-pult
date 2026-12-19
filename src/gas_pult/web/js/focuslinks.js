@@ -28,6 +28,7 @@ function spaceCard(x, sl) {
   sheet("Пространство «" + x.name + "»", [
     { info: true, icon: "flask", label: x.space, sub: sl.terms(x, x.devices) },
     { label: "Новая ссылка на это пространство", icon: "qr", run: () => sl.form(x.space) },
+    { label: `Устройства: ${x.devices || 0}`, icon: "phone", sub: "когда открывали и в последний раз; отозвать одно устройство", run: () => part("devices").then((m) => m.link(x)) },
     { label: "Отозвать", icon: "x", danger: true, sub: "все устройства сразу потеряют доступ, чаты пространства продолжат работать",
       run: async () => { try { await api("/api/focus/revoke", { id: x.id }); toast("Ссылка отозвана"); open(); } catch (e) { toast(e.message, 5000); } } },
   ]);

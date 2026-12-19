@@ -16,9 +16,10 @@ import base64
 import contextlib
 import os
 import re
+import subprocess
 import time
 
-from gas_pult import ctxsnap, fallback, focus, instr_space, projects, space_projects, spaces
+from gas_pult import chatmode, ctxsnap, fallback, focus, instr_space, projects, space_projects, spaces
 
 
 def list_sig(self, role: str = ""):
@@ -91,8 +92,13 @@ def project_sessions(self, q: dict):
 
 
 def chat_trash(self, q: dict):
-    """GET /api/chat/trash — корзина чатов и скрытые чаты"""
+    """GET /api/chat/trash — корзина чатов и скрытые чаты; человеку пространства — корзина его пространства"""
     panel = self.panel
+    if self.space() or (q.get("space") and self.who()[1] in ("owner", "admin")):     # корзина пространства — тот же вид
+        try:
+            return panel.space_chat_trash(self.space_of(q))
+        except (subprocess.SubprocessError, OSError) as e:        # пространство не отвечает — понятный отказ
+            raise ValueError("корзина пространства сейчас недоступна — попробуйте ещё раз") from e
     return panel.chat_trash_list(self.person())
 
 
@@ -110,10 +116,12 @@ def project_session(self, b: dict):
     """POST /api/project/session — «Новая сессия в проекте» — ещё одно окно, свой журнал; проект пространства
     (GAS-38) — окно в его tmux"""
     panel = self.panel
+    mode = {"mode": chatmode.check(b["mode"])} if b.get("mode") else {}   # прежний вызов — без mode
     if (sp := self.sp(b.get("id", "")))[0]:
         return panel.space_project_session(str(b.get("id", "")), sp[1], str(b.get("effort") or ""),
                                            uid=self.terms_uid(), focus_rec=self.active_focus(),
-                                           profile=str(b.get("profile") or ""), model=str(b.get("model") or ""))
+                                           profile=str(b.get("profile") or ""), model=str(b.get("model") or ""),
+                                           **mode)
     rec, profile = self.focused, str(b.get("profile", ""))
     allow = focus.Focus.allowed_agents(rec) if rec is not None else set()
     guest: bool | dict = rec is not None                           # по ссылке
@@ -126,7 +134,7 @@ def project_session(self, b: dict):
                                  **({"allowed_agents": allow} if allow else {}),
                                  mcp_off=b.get("mcp_off") if isinstance(b.get("mcp_off"), list) else None,
                                  effort=str(b.get("effort") or ""),
-                                 focus_rec=self.active_focus())
+                                 focus_rec=self.active_focus(), **mode)
 
 
 def project_resume(self, b: dict):
@@ -157,8 +165,18 @@ def project_delete_preview(self, q: dict):
 
 def project_delete(self, b: dict):
     """POST /api/project/delete — удалить проект: mode keep (чаты остаются), all (чаты — в корзину) или move (чаты — в
-    проект ``target``); папка цела"""
+    проект ``target``); папка цела. Проект пространства (``s:<имя>:<папка>``) — один адрес и для владельца, и для
+    участника (0015): папка со всеми чатами уходит в корзину пространства на 30 дней; другие режимы там не бывают"""
     panel = self.panel
+    if (sp := self.sp(b.get("id", "")))[0]:
+        if str(b.get("mode") or "all") != "all":
+            raise ValueError("проект пространства удаляется целиком — папка и чаты в корзину на 30 дней")
+        slug, folder, _ = space_projects.parse(b.get("id", ""), sp[1])
+        try:
+            with panel.tmux.all_spaces() if not self.space() else contextlib.nullcontext():   # владелец — окна всех
+                return panel.space_trash(slug, "project", folder)
+        finally:
+            panel.space_changed(slug)                 # список проектов — свежий сразу, не через 20 с
     return panel.project_delete(str(b.get("id", "")), str(b.get("mode", "")), b.get("force") is True,
                                 str(b.get("target") or ""))
 
@@ -264,7 +282,10 @@ def chat_delete(self, b: dict):
     panel = self.panel
     slug, folder = chat_where(self, b)
     if slug:
-        return panel.space_trash(slug, "chat", folder, str(b.get("w") or ""), str(b.get("sid") or ""))
+        try:
+            return panel.space_trash(slug, "chat", folder, str(b.get("w") or ""), str(b.get("sid") or ""))
+        finally:
+            panel.space_changed(slug)
     return panel.chat_delete(str(b.get("w") or ""), str(b.get("id") or ""), str(b.get("sid") or ""),
                              b.get("force") is True, person=self.person())
 
@@ -272,6 +293,18 @@ def chat_delete(self, b: dict):
 def chat_move(self, b: dict):
     """POST /api/chat/move — «Перенести в проект…» (chat_move.py)"""
     panel = self.panel
+    slug, _ = chat_where(self, {"w": b.get("w")})
+    if slug:                                      # чат пространства: один адрес, проект — того же пространства (0015)
+        with panel.tmux.all_spaces() if not self.space() else contextlib.nullcontext():
+            if b.get("cancel") is True:           # отложенных переносов в пространстве нет: идёт ход — отказ сразу
+                w = panel.tmux.window(str(b.get("w") or ""))
+                if not w or w.get("space") != slug:
+                    raise LookupError("окна уже нет")
+                return {"cancelled": False}
+            try:
+                return panel.space_chat_move(slug, str(b.get("w") or ""), str(b.get("project") or ""), self.terms_uid())
+            finally:
+                panel.space_changed(slug)
     return panel.move_api(b, self.terms_uid(), self.person())
 
 
@@ -280,7 +313,11 @@ def chat_restore(self, b: dict):
     владельцу — ``space``)"""
     panel = self.panel
     if self.space() or (b.get("space") and self.who()[1] in ("owner", "admin")):
-        return panel.space_chat_restore(self.space_of(b), str(b.get("id") or ""))
+        slug = self.space_of(b)
+        try:
+            return panel.space_chat_restore(slug, str(b.get("id") or ""))
+        finally:
+            panel.space_changed(slug)
     return panel.chat_restore(str(b.get("id") or ""), self.person())
 
 
@@ -301,7 +338,20 @@ def chat_mcp(self, b: dict, w: dict):
     return panel.chat_mcp(w, b.get("off"), self.terms_uid())
 
 
-GET = {"/api/projects": projects_list, "/api/project": project, "/api/project/sessions": project_sessions,
+def chat_mode(self, b: dict, w: dict):
+    """POST_W /api/chat/mode — режим чата (обычный / временный / только контекст проекта / изолированный): память,
+    инструкции и подключения; вступает в силу сразу перезапуском окна с --resume, ничего не стирается"""
+    panel = self.panel
+    return panel.chat_mode(w, b.get("mode"), self.terms_uid())
+
+
+def chat_modes(self, q: dict):
+    """GET /api/chat/modes — режимы чата для выбора: подписи и поддерживает ли их агент (?profile=)"""
+    return chatmode.options(q.get("profile", ""))
+
+
+GET = {"/api/chat/modes": chat_modes,
+       "/api/projects": projects_list, "/api/project": project, "/api/project/sessions": project_sessions,
        "/api/chat/trash": chat_trash, "/api/project/history": project_history,
        "/api/project/delete-preview": project_delete_preview, "/api/instr": instr_get}
 POST = {"/api/project/session": project_session, "/api/project/resume": project_resume,
@@ -310,4 +360,4 @@ POST = {"/api/project/session": project_session, "/api/project/resume": project_
         "/api/project/delete": project_delete, "/api/project/bind": project_bind,
         "/api/project/about": project_about, "/api/instr/file": instr_file,
         "/api/instr/file/remove": instr_file_remove, "/api/instr/text": instr_text, "/api/project/purge": project_purge}
-POST_W = {"/api/chat/mcp": chat_mcp}
+POST_W = {"/api/chat/mcp": chat_mcp, "/api/chat/mode": chat_mode}

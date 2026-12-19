@@ -122,7 +122,7 @@ class Smoke:
 
     def s_delete(self):
         w = self.chats["smoke-gemini"]
-        self.j("POST", "/api/space/trash", {"kind": "chat", "w": w})
+        self.j("POST", "/api/chat/delete", {"w": w})
         tr = self.j("GET", "/api/space/sessions") or {}
         if not (tr.get("chat_trash") or tr.get("trash")):
             raise Fail("после удаления в корзине пусто")
@@ -161,7 +161,7 @@ class Smoke:
     def cleanup(self):
         for w in list(self.chats.values()):
             try:
-                self.call("POST", "/api/space/trash", body={"kind": "chat", "w": w})
+                self.call("POST", "/api/chat/delete", body={"w": w})
             except Fail:
                 pass
 

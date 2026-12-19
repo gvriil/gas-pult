@@ -77,10 +77,11 @@ def test_member_choice_still_saved():
     p = panel()
     srv, base = serve(p)
     tok = p.auth.issue(MEMBER)
-    assert call(base, "/api/persona", {"persona": "business_owner"}, tok)[1]["simple"] is True
+    # #882: роль сохраняется, простой режим она не включает (личная настройка prefs.simple)
+    assert call(base, "/api/persona", {"persona": "business_owner"}, tok)[1]["simple"] is False
     m = call(base, "/api/meta", token=tok)[1]
     srv.shutdown()
-    assert m["ui"]["persona"] == "business_owner" and m["prefs"]["simple"] is True and m["ui"]["own_space"] is False
+    assert m["ui"]["persona"] == "business_owner" and m["prefs"]["simple"] is False and m["ui"]["own_space"] is False
 
 
 def test_migration_resets_once_with_backup(tmp_path, capsys):

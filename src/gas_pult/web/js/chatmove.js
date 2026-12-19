@@ -8,7 +8,8 @@ const word = (n) => { const f = agoPlural(n); return n + " " + (f === "one" ? "�
 export async function open(s) {
   let list = projData?.projects;
   if (!list) { try { projData = await api("/api/projects"); list = projData.projects; } catch (e) { return toast(e.message, 4000); } }
-  list = (list || []).filter((p) => p.id !== s.project && !p.archived && !p.space);
+  const mine = (p) => (s.space ? p.space === s.space && p.folder !== String(s.path || "").split("/").pop() : !p.space);   // чат пространства — проекты его пространства
+  list = (list || []).filter((p) => p.id !== s.project && !p.archived && mine(p));
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.chat-move");
   bg.innerHTML = `<div class="sheet" role="dialog" aria-label="Перенести в проект"><h3>Перенести в проект</h3>
     <p class="note" style="margin:0 16px 8px">«${esc(s.title || s.name)}» продолжится в папке выбранного проекта — с той же перепиской.</p>
@@ -45,5 +46,15 @@ async function go(s, p) {
   haptic("notificationOccurred", d.failed ? "error" : "success");
   projDone = null; await refresh();
   if (was && d.id) { await openSession(d.id); OB?.take(d); }    // человек остаётся в том же чате — уже в новом окне
+  if (d.from && !d.failed) {                                      // чат пространства: «Отменить» — обратно тем же адресом
+    undoBar(`Чат теперь в проекте «${p.name}» · переписка та же`, async () => {
+      try {
+        const b = await api("/api/chat/move", { w: d.id, project: d.from });
+        projDone = null; await refresh(); if (current === d.id && b.id) { await openSession(b.id); OB?.take(b); }
+        toast(`Чат снова в «${d.from_name}»`, 3500);
+      } catch (e) { toast("Не вернул: " + e.message, 5000); }
+    }, () => {}, 9000);
+    return;
+  }
   toast(d.failed || `Чат теперь в проекте «${p.name}» · переписка та же`, d.failed ? 6000 : 3500);
 }
