@@ -116,10 +116,11 @@ def test_link_opens_full_space_panel_and_isolates(world):  # noqa: F811
         assert sl(w, "/api/project/session", {"id": oid}, ck)[0] in (403, 404)
     assert all(space_projects.is_space(x["id"]) for x in sl(w, "/api/projects", ck=ck)[1]["projects"])
     # люди, ключи, интеграции владельца, вход на другое устройство, ключи входа, уведомления — нет
-    for path, body in (("/api/people", None), ("/api/keys", {"provider": "x", "key": "x"}), ("/api/mcp", None),
+    for path, body in (("/api/people", None), ("/api/keys", {"provider": "x", "key": "x"}),
                        ("/api/focus/list", None), ("/api/spaces", None), ("/api/invite/device", {}),
                        ("/api/passkeys/options", {}), ("/api/push/subscribe", {}), ("/api/link/tg", {})):
         assert sl(w, path, body, ck)[0] == 403, path
+    assert sl(w, "/api/mcp", None, ck)[1] == {"servers": []}      # чужих интеграций не видно (#772)
     # и без заголовка страницы (адрес открыли закладкой) — то же пространство
     assert raw(w, "/api/sessions", cookie=ck)[1]["space"]["slug"] == "demo"
 
