@@ -2,6 +2,7 @@
 чата (``projects.json``), исполняет его запуск окна — переменные окружения и подключения, а не подсказка модели; один
 код для владельца, участника и пространства (0015). Режимы хранения: ``GAS_PULT_TEST_STORAGE=json|dual|sqlite``."""
 
+import shlex
 import uuid
 
 import pytest
@@ -22,8 +23,8 @@ def test_modes_and_their_levers():
     assert chatmode.env("temporary") == "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 "
     assert chatmode.env("project_only") == "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 "
     assert chatmode.env("isolated") == "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 CLAUDE_CODE_DISABLE_CLAUDE_MDS=1 "
-    assert [chatmode.no_integrations(m) for m in chatmode.MODES] == [False, False, True, True]
-    assert [chatmode.memory_off(m) for m in chatmode.MODES] == [False, True, True, True]
+    assert [chatmode.no_integrations(m) for m in chatmode.MODES] == [False, False, True, True, True]
+    assert [chatmode.memory_off(m) for m in chatmode.MODES] == [False, True, True, True, False]
     assert all(chatmode.LABEL[m] and chatmode.ABOUT[m] for m in chatmode.MODES)
     with pytest.raises(ValueError, match="такого режима"):
         chatmode.check("secret")
@@ -152,3 +153,30 @@ def test_agent_without_modes_says_so_instead_of_ignoring(tmp_path, monkeypatch, 
 
 def test_modes_list_route_is_open_to_everyone():
     assert "/api/chat/modes" in access.SPACE_OK and "/api/chat/modes" not in access.OWNER_ONLY
+
+
+def test_text_only_mode_switches_tools_off_but_keeps_memory(tmp_path, monkeypatch):
+    """«Только текст» (жёсткий повтор ответа, GAS-122 PR3d): инструменты, меняющие мир, выключены одним
+    --disallowedTools вместе с подключениями (у Claude Code побеждает последний такой ключ); память — как задано."""
+    assert chatmode.check("text_only") == "text_only" and chatmode.LABEL["text_only"] and chatmode.ABOUT["text_only"]
+    assert chatmode.env("text_only") == "" and chatmode.memory_off("text_only") is False
+    assert chatmode.no_integrations("text_only") and chatmode.denied_tools("normal") == ()
+    c = Continuation(tmp_path)
+    chatmcp.put(tmp_path / "chat-mcp.json", SID_A, ["claude.ai Gmail"])               # выключено руками — остаётся
+    store(tmp_path).set_mode(SID_A, "text_only")
+    flags = c.rights(SID_A, chat=SID_A)
+    assert flags.count("--disallowedTools") == 1 and "--strict-mcp-config" in flags
+    denied = shlex.split(flags[flags.index("--disallowedTools"):])[1].split()
+    assert {"Bash", "Write", "Edit", "Task", "NotebookEdit"} <= set(denied)
+    assert any(x.startswith("mcp__") for x in denied)
+    assert "Read" not in denied and "Grep" not in denied                                # чтение остаётся
+    store(tmp_path).set_mode(SID_A, "normal")
+    assert "Bash" not in c.rights(SID_A, chat=SID_A)                      # вернули обычный — инструменты на месте
+    monkeypatch.setenv("GAS_PULT_DATA_DIR", str(tmp_path / "data"))
+    (tmp_path / "data").mkdir()
+    projects.Store(tmp_path / "data" / projects.FILE, "").set_mode(SID_B, "text_only")
+    root = tmp_path / "tenants"
+    root.mkdir()
+    cmd = tenants.with_mode(tenants.command({"slug": "demo-1", "jurisdiction": "", "profile": "openrouter"},
+                                            base_root=root), SID_B)
+    assert "--disallowedTools" in cmd and "'Bash PowerShell Write" in cmd and "DISABLE_AUTO_MEMORY" not in cmd

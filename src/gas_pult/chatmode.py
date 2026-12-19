@@ -17,15 +17,21 @@ OpenCode, Hermes пульт не отдаёт автопамять (``agent_memo
 from __future__ import annotations
 
 NORMAL, TEMPORARY, PROJECT_ONLY, ISOLATED = "normal", "temporary", "project_only", "isolated"
-MODES = (NORMAL, TEMPORARY, PROJECT_ONLY, ISOLATED)
+TEXT_ONLY = "text_only"        # «Только текст» (GAS-122 PR3d): инструменты выключены — жёсткий повтор без действий
+MODES = (NORMAL, TEMPORARY, PROJECT_ONLY, ISOLATED, TEXT_ONLY)
 LABEL = {NORMAL: "Обычный", TEMPORARY: "Временный", PROJECT_ONLY: "Только контекст проекта",
-         ISOLATED: "Изолированный"}
+         ISOLATED: "Изолированный", TEXT_ONLY: "Только текст"}
 ABOUT = {
     NORMAL: "Чат помнит и использует память и подключения, как обычно.",
     TEMPORARY: "Память не читается и не пишется: чат ничего не запомнит и не возьмёт из прежнего. Подключения — те же.",
     PROJECT_ONLY: "Только файлы и инструкции проекта: без памяти и без подключений (почта, календарь, поиск).",
     ISOLATED: "Только файлы папки и этот разговор: без памяти, без инструкций и без подключений.",
+    TEXT_ONLY: "Агент отвечает только текстом: читает и ищет, но не запускает команды, не правит файлы и ничего не "
+               "отправляет; подключений нет. Память — как обычно.",
 }
+# Инструменты, которых в режиме «Только текст» у агента нет (``--disallowedTools``): всё, что меняет файлы или мир.
+# Чтение (Read, Grep, Glob, WebSearch, WebFetch) остаётся; подключения выключены целиком (пустой набор MCP).
+DENY = ("Bash", "PowerShell", "Write", "Edit", "MultiEdit", "NotebookEdit", "Task")
 MEMORY_OFF = "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1"
 MDS_OFF = "CLAUDE_CODE_DISABLE_CLAUDE_MDS=1"
 
@@ -73,19 +79,24 @@ def check(mode) -> str:
 def env(mode) -> str:
     """Переменные окружения для запуска окна — строкой перед командой («A=1 B=1 »); обычный режим — пусто."""
     m = clean(mode)
-    if m == NORMAL:
+    if m in (NORMAL, TEXT_ONLY):                 # «Только текст» — про инструменты, память как обычно
         return ""
     return MEMORY_OFF + " " + (MDS_OFF + " " if m == ISOLATED else "")
 
 
 def no_integrations(mode) -> bool:
     """Режим без подключений: ``chatmcp.NONE`` (``--strict-mcp-config`` с пустым набором)."""
-    return clean(mode) in (PROJECT_ONLY, ISOLATED)
+    return clean(mode) in (PROJECT_ONLY, ISOLATED, TEXT_ONLY)
+
+
+def denied_tools(mode) -> tuple[str, ...]:
+    """Инструменты, выключенные режимом (``--disallowedTools``); обычно — никаких."""
+    return DENY if clean(mode) == TEXT_ONLY else ()
 
 
 def memory_off(mode) -> bool:
     """Память (автопамять и добавка ``agent_memory``) не читается и не пишется."""
-    return clean(mode) != NORMAL
+    return clean(mode) not in (NORMAL, TEXT_ONLY)
 
 
 def of_data(sid: str) -> str:
@@ -101,8 +112,10 @@ def of_data(sid: str) -> str:
 
 
 def space_flags(mode) -> str:
-    """Добавка к команде окна пространства: режим без подключений — пустой набор MCP одним флагом (файл не нужен)."""
-    return " --strict-mcp-config --mcp-config '{\"mcpServers\":{}}'" if no_integrations(mode) else ""
+    """Добавка к команде окна пространства: режим без подключений — пустой набор MCP одним флагом (файл не нужен);
+    выключенные инструменты — одним ``--disallowedTools``."""
+    out = " --strict-mcp-config --mcp-config '{\"mcpServers\":{}}'" if no_integrations(mode) else ""
+    return out + (f" --disallowedTools '{' '.join(d)}'" if (d := denied_tools(mode)) else "")
 
 
 def of(chats: dict, sid: str) -> str:

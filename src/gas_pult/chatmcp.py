@@ -86,10 +86,13 @@ def seal(path: Path, sid: str, tools: bool) -> list[str]:
     return put(path, sid, None, GUEST if tools else NONE)
 
 
-def flags(off) -> str:
-    """Добавка к команде claude. Значения ``--disallowedTools`` — одним аргументом; дальше идут только флаги."""
+def flags(off, deny=()) -> str:
+    """Добавка к команде claude. Значения ``--disallowedTools`` — одним аргументом (у Claude Code действует последний
+    такой ключ, поэтому и выключенные подключения, и ``deny`` — инструменты режима «Только текст» — идут вместе);
+    дальше идут только флаги."""
     off, own = norm(off), shown(off)
-    out = f" --disallowedTools {shlex.quote(' '.join(prefix(x) for x in own))}" if own else ""
+    names = [*(prefix(x) for x in own), *deny]
+    out = f" --disallowedTools {shlex.quote(' '.join(names))}" if names else ""
     if len(own) < len(off):
         from gas_pult import guest_agents  # не наверху: он тянет настройки агентов
         out += f" --strict-mcp-config --mcp-config={shlex.quote(str(guest_agents.claude_mcp(NONE not in off)))}"
