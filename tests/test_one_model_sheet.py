@@ -70,3 +70,37 @@ def test_e2e_same_sheet_for_owner_and_space():
             br.close()
     finally:
         srv.shutdown()
+
+
+def test_e2e_participant_sees_what_can_be_connected():
+    """Штаб 19.12: у участника нет «Другой поставщик…» — показать то, что ему доступно («Подключить ключ OpenRouter»);
+    нечего подключать — пункта нет. Пространство (амбассадор) и владелец."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(WEB)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with sync_api.sync_playwright() as p:
+            br = p.chromium.launch()
+            pg = br.new_page(viewport={"width": 390, "height": 844})
+            pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/index.html?demo&dev&open=@1&noscroll")
+            pg.wait_for_selector("#content .msg")
+            mock = ("const __api = api; window.api = async (u, b) => u.startsWith('/api/space/models') ? "
+                    + json.dumps(SPACE) + " : __api(u, b); meta.space = { level: 'ambassador' }; cur().space = 'demo';"
+                    " meta.profiles = (meta.profiles || []).filter((x) => x.id !== 'openrouter')"
+                    ".concat([{ id: 'openrouter', title: 'OpenRouter', needs_key: true, key: null }]); 0")
+            pg.evaluate(mock)
+            pg.evaluate("ACTIONS.models()")
+            pg.wait_for_selector(".mpick #spBody [data-m]", timeout=5000)
+            assert pg.locator("#mpConnect").count() == 0                # OpenRouter уже в листе — подключать нечего
+            pg.locator(".mpick [data-close]").click()
+            pg.evaluate("meta.profiles.find((x) => x.id === 'openrouter').id = 'deepseek';"
+                        " meta.profiles.find((x) => x.id === 'deepseek').title = 'DeepSeek'; ACTIONS.models()")
+            pg.wait_for_selector(".mpick #spBody [data-m]", timeout=5000)
+            assert "Подключить ключ" in pg.inner_text("#mpConnect")     # доступное — видно
+            pg.locator(".mpick [data-close]").click()
+            pg.evaluate("meta.profiles.forEach((x) => { x.key = 'sk-…xyz'; }); ACTIONS.models()")
+            pg.wait_for_selector(".mpick #spBody [data-m]", timeout=5000)
+            assert pg.locator("#mpConnect").count() == 0                # всё подключено — пункта нет
+            br.close()
+    finally:
+        srv.shutdown()
