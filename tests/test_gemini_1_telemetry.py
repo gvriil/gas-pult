@@ -10,7 +10,8 @@ PAGE = (
 
 
 def test_details_and_ago_only_for_developer():
-    assert PAGE.count('...(dev() ? [{ label: "Показать подробности", icon: "eye"') == 2
+    assert PAGE.count('...(dev() ? [{ label: "Показать подробности", icon: "eye"') == 1
+    assert '...[{ label: "Показать подробности", icon: "eye"' in PAGE
     assert 'const ag = dev() ? agoSpan(s, true) : "";' in PAGE
 
 
@@ -32,7 +33,8 @@ def test_home_quiet_for_user():                                         # №4
 
 def test_chat_menu_short_for_user():                                    # №10
     assert "sheet(dn(s), shortMenu([" in PAGE
-    assert '...(s.space || !dev() || FOCUS ? [] : [{ label: "Сделать активной",'   # по ссылке /api/active — 403 in PAGE
-    assert '...(canRepos(s) && dev() ? [{ label: "Подключить репозитории",' in PAGE
+    assert '...(s.space || FOCUS ? [] : [{ label: "Сделать чат активным",' in PAGE      # по ссылке /api/active — 403
+    assert '...(canRepos(s) ? [{ label: "Репозитории GitHub",' in PAGE            # внутри «Для разработчика»
+    assert '...(dev() && devItems.length ? [{ label: "Для разработчика"' in PAGE
     assert "return dev() ? out : out.map(({ sub, ...x }) => x);" in PAGE
     assert "it.sep ? '<hr class=\"ssep\">'" in PAGE

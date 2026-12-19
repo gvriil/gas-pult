@@ -126,6 +126,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sub > .chip { flex: none; overflow: visible; }
   #screenBtn { position: relative; } #screenBtn.busy::after { content: ""; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--status-running); box-shadow: 0 0 0 2px var(--bg-canvas); }
   .icon { width: 40px; height: 40px; border: 0; border-radius: var(--radius-sm); background: transparent; display: grid; place-items: center; flex: none; color: var(--text-primary); }
+  .top .icon-btn, #sSet + .icon-btn, .theme-btn { color: var(--text-primary); }   /* значок темы в шапке — того же цвета, что соседние */
   .icon:active { background: var(--bg-subtle); }
 
   main { padding: 4px 12px 24px; }
@@ -152,7 +153,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   body:not(.focus) .focus-only, body.no-repos [data-act="repos"] { display: none; }
   body:not(.focus):not(.tester) #menuBtn { display: none !important; }   /* «4 квадрата» нет (Gemini №2): режим и подключения — в строке поля */
   body.drafting #modeChip, body.drafting #mcpChip, body.focus-demo #modeChip, body.focus #mcpChip { display: none !important; }
-  #modeChip { flex: none; max-width: 40%; } body:not(.split):not(.focus) #target { display: none; }   /* телефон: чат — в шапке */
+  #modeChip { flex: none; max-width: 40%; } body:not(.focus) #target { display: none; }   /* чат — в шапке и слева в списке: подпись в поле дублировала их (19.12) */
+  body.split:not(.focus) #modeChip { margin-left: auto; }   /* без подписи сессии правая группа остаётся справа */
   body:not(.split):not(.focus) #modeChip { margin-left: auto; }
   body.focus #backBtn, body.focus #settingsBtn, body.focus #switchBtn, body.focus-demo #rail, body.focus #railNew, body.focus #railSettings, body.focus #home, body.focus #homeBar,
   body.focus #pick, body.focus #title .caret, body.focus #title .sig, body.focus #target .caret,
@@ -240,8 +242,9 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .card { position: relative; display: block; width: 100%; text-align: left; border: 1px solid var(--border-subtle); margin: 0 0 8px; padding: 12px 8px 12px 14px;
           background: var(--bg-surface); border-radius: var(--radius-md); box-shadow: var(--shadow-sm); cursor: pointer; transition: border-color .15s; }
   .card:active { transform: scale(.99); }
-  .card.s-approval { border-color: color-mix(in srgb, var(--status-approval) 55%, var(--border-subtle)); background: color-mix(in srgb, var(--status-approval-bg) 55%, var(--bg-surface)); }
-  .card.active::before { content: ""; position: absolute; left: -1px; top: 12px; bottom: 12px; width: 3px; border-radius: 3px; background: var(--accent-primary); }
+  /* статус карточки — одна полоса слева цветом статуса, без рамки и заливки (решение штаба 19.12) */
+  .card.active::before, .card.s-approval::before { content: ""; position: absolute; left: -1px; top: 12px; bottom: 12px; width: 3px; border-radius: 3px; background: var(--status-running); }
+  .card.s-approval::before { background: var(--status-approval); }
   .row { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .ctext { flex: 1; min-width: 0; }
   .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -301,7 +304,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
 
   /* ===== Кнопки и формы ===== */
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: auto; max-width: 100%; border: 0; border-radius: var(--radius-sm); padding: 0 16px;
-         font-weight: 500; background: var(--accent-primary); color: var(--on-accent); margin: 8px 0; min-height: 44px; }
+         font-weight: 500; background: var(--text-primary); color: var(--bg-canvas); margin: 8px 0; min-height: 44px; }   /* основная — чернильная, как «Отправить»; акцент бренда — для выделения (19.12) */
   .btn.ghost { background: transparent; color: var(--text-primary); border: 1px solid var(--border-subtle); }
   .btn.quiet { background: var(--bg-subtle); color: var(--text-primary); }
   .btn.danger { background: transparent; color: var(--status-danger); border: 1px solid color-mix(in srgb, var(--status-danger) 35%, var(--border-subtle)); }
@@ -432,17 +435,13 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
                        border-radius: var(--radius-sm); padding: 5px 9px; min-height: 32px; font-size: calc(13px * var(--fz, 1)); font-weight: 500; }
   @media (pointer: coarse) { .chat .acts button { min-height: 36px; } }
   .chat .acts button:active { background: var(--bg-subtle); }
-  .chat .acts .btn.sm { width: auto; flex: none; margin: 0; min-height: 32px; padding: 0 10px; gap: 4px; font-weight: 500;
-                        font-size: calc(13px * var(--fz, 1)); border-radius: var(--radius-sm); }   /* роль «тихая малая» (#780), ниже обычной */
-  .chat .acts .btn.sm .i { width: 14px; height: 14px; }
+  .chat .acts .btn.sm { width: auto; flex: none; margin: 0; }   /* «Прослушать» — общая роль .btn.quiet.sm: 36 px, 14/500 (19.12) */
   .chat .acts [data-say] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }   /* долгое нажатие — выбор голоса */
   /* «Копировать» у сообщения (внизу справа) и у блока кода (справа сверху), как в ChatGPT. У вашего сообщения на ПК —
      при наведении, на телефоне видна всегда, но приглушённо. После нажатия — галочка «Скопировано» на 1,5 с. */
   .chat .macts { display: flex; align-items: center; justify-content: flex-end; gap: 2px; margin: 2px 0 0; min-height: 28px; }
   .chat .macts .when { margin: 0 2px; }
-  .mcopy, .ccopy, .medit { display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none; min-width: 30px; height: 30px; min-height: 0;
-                   padding: 0 7px; border: 0; background: transparent; color: var(--text-muted); border-radius: var(--radius-pill); cursor: pointer;
-                   font-size: calc(12px * var(--fz, 1)); white-space: nowrap; }
+  .mcopy, .ccopy, .medit { flex: none; }   /* вид — общий .icon-btn.sm */
   .mcopy:active, .ccopy:active, .medit:active { background: var(--bg-subtle); }
   .mcopy:focus-visible, .ccopy:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 1px; }
   .mcopy.done, .ccopy.done, .chat .acts button.done { color: var(--status-success); }
@@ -451,9 +450,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
     .mcopy:hover, .ccopy:hover { color: var(--text-primary); background: var(--bg-subtle); } }
   .codebox { position: relative; margin: 8px 0; } .codebox > pre, .md .codebox > pre { margin: 0; padding-top: 36px; } .md .codebox > blockquote { margin: 0; padding-top: 32px; } .codebox > blockquote > :first-child { margin-top: 0; }
   .fgot { display: flex; align-items: center; gap: 6px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); } .fgot .i { flex: none; }
-  .codebox .ccopy { position: absolute; top: 4px; right: 4px; height: 28px; border-radius: var(--radius-sm); background: var(--bg-surface);
-                    box-shadow: 0 0 0 1px var(--border-subtle); color: var(--text-secondary); }
-  .log summary .ccopy { margin-left: auto; height: 26px; } @media (max-width: 600px) { .log summary .ccopy:not(.done) span { display: none; } }
+  .codebox .ccopy { position: absolute; top: 4px; right: 4px; background: var(--bg-surface); box-shadow: 0 0 0 1px var(--border-subtle); }
+  .log summary .ccopy { margin-left: auto; }
   /* Голос: карточки. Нажатие на карточку — сразу выбрать (галочка), ▶ — послушать короткую фразу (кеш на сервере) */
   .vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 2px 0 8px; }
   .vcard { display: flex; align-items: center; gap: 2px; min-width: 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); padding: 0 6px 0 0; }
@@ -727,6 +725,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
     .sheet { width: min(480px, 100%); max-height: min(80vh, 760px); border-radius: var(--radius-lg); padding-bottom: 8px; box-shadow: 0 24px 64px rgba(0,0,0,.28); animation: popin .14s var(--ease-out); }
     .sheet::before { display: none; }
     .sheet button[data-i] { border-radius: var(--radius-sm); margin: 0 6px; width: calc(100% - 12px); }
+    .sheet .sseg-row { margin: 0 6px; }
     .sheet button.cancel { margin-top: 4px; }
   }
   .sheet button.info { cursor: default; }
@@ -779,6 +778,11 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   /* демо смотрят инвесторы и клиенты: полоска закреплена сверху и не уезжает при прокрутке (штаб 22.11); шапка — под ней */
   .demo { position: sticky; top: 0; z-index: 6; }
   body.demo-on .top { top: var(--demo-h, 0px); }
+  /* телефон: плашка демо — одна строка с многоточием, полный текст — по нажатию (19.12) */
+  @media (max-width: 520px) { #demoBar { display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+    #demoBar > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+    #demoBar.open { white-space: normal; flex-wrap: wrap; } #demoBar.open > span { overflow: visible; flex-basis: 100%; }
+    #demoBar > :not(span) { flex: none; } }
   .brand { display: none; } .brand h1 { margin: 0; font-size: calc(20px * var(--fz, 1)); font-weight: 600; }
   .pick { text-align: center; color: var(--text-secondary); padding: 16vh 24px 0; } .pick .i { width: 40px; height: 40px; margin: 0 auto 12px; color: var(--text-muted); }
   .pick h2 { color: var(--text-primary); font-size: calc(22px * var(--fz, 1)); font-weight: 600; margin: 0 0 6px; }
@@ -858,7 +862,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sheet:not(.help) { position: relative; }
   .sheet .hpill.insheet { position: absolute; top: 10px; right: 12px; width: auto; min-height: 0; height: 30px; padding: 0 10px 0 7px; gap: 4px; font-size: calc(13px * var(--fz, 1)); z-index: 1; }
   .sheet .hpill.insheet .i { color: var(--text-secondary); }
-  .sheet.hp > h3:first-of-type, .sheet.hp > .sback + h3 { padding-right: 116px; }
+  .sheet.hp > h3:first-of-type, .sheet.hp > .sback + h3 { padding-right: 116px;  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* длинное имя — одна строка, пилюля «Подсказать» не наезжает (19.12) */
   @media (max-width: 480px) { .top .hpill span { display: none; } .top .hpill { padding: 0 7px; } }   /* 20.11: название чата не обрезается */
   .help-bg { z-index: 35; }
   .help-bg { justify-content: center; }
@@ -1718,8 +1722,8 @@ async function copyText(text, what = "Скопировано", quiet = false) {
 // Кнопки «Копировать» в переписке (полный и простой режим, переписка завершённого чата). Разметка — строкой, чтобы
 // morph сравнивал её как есть; блоки кода получают кнопку дообработкой новых узлов (codeCopy) — как ссылки (linkify).
 const copyLbl = () => LT("link.copy", "Копировать");
-const mCopyBtn = () => `<button type="button" class="mcopy" data-mcopy="1" aria-label="${esc(LT("copy.msg", "Копировать сообщение"))}" title="${esc(copyLbl())}">${ic("copy", "s16")}</button>`;
-const cCopyBtn = () => `<button type="button" class="ccopy" data-cpcode="1" aria-label="${esc(LT("copy.code", "Копировать код"))}" title="${esc(LT("copy.code", "Копировать код"))}">${ic("copy", "s16")}<span>${esc(copyLbl())}</span></button>`;
+const mCopyBtn = () => `<button type="button" class="icon-btn sm mcopy" data-mcopy="1" aria-label="${esc(LT("copy.msg", "Копировать сообщение"))}" title="${esc(copyLbl())}">${ic("copy", "s16")}</button>`;
+const cCopyBtn = () => `<button type="button" class="icon-btn sm ccopy" data-cpcode="1" aria-label="${esc(LT("copy.code", "Копировать код"))}" title="${esc(LT("copy.code", "Копировать код"))}">${ic("copy", "s16")}</button>`;
 function codeCopy(root) {  // pre и образец текста (цитата) в ответе → обёртка с «Копировать» справа сверху
   root.querySelectorAll(".md pre, .md > blockquote").forEach((pre) => {
     if (pre.closest(".log, .codebox")) return;
@@ -1729,7 +1733,7 @@ function codeCopy(root) {  // pre и образец текста (цитата) 
 }
 function copiedFlash(b) {  // «Скопировано» на 1,5 с: значок — галочка, у кнопки с подписью — и текст
   clearTimeout(b.__ct); if (b.__html == null) b.__html = b.innerHTML;
-  b.innerHTML = ic("check", "s16") + `<span>${esc(LT("copy.done", "Скопировано"))}</span>`; b.classList.add("done");
+  b.innerHTML = ic("check", "s16") + (b.classList.contains("icon-btn") ? "" : `<span>${esc(LT("copy.done", "Скопировано"))}</span>`); b.classList.add("done");
   b.__ct = setTimeout(() => { b.innerHTML = b.__html; b.__html = null; b.classList.remove("done"); }, 1500);
 }
 const canEdit = () => meta?.role !== "viewer" && !FOCUS_DEMO();       // «Изменить» своё сообщение (#258, js/edit.js)
@@ -4711,7 +4715,7 @@ function renderChat(toBottom) {
   if (!document.hidden && hist.length) store(jk, hist.at(-1).i);
   const aiMsg = (m) => m.human ? `<div class="msg ai" data-i="${m.i}"><div class="s-err"${meta?.role === "owner" ? ` title="${esc(m.text)}"` : ""}>${ic("warn")}<span>${esc(m.human[LANG] || m.human.ru)}</span></div></div>`
     : `<div class="msg ai" data-i="${m.i}"><div class="bubble md">${md(m.text)}</div>
-        <div class="acts">${canSay ? `<button class="btn quiet sm" data-say="${m.i}">${ic("vol", "s16")}Прослушать</button>` : ""}<span class="when" style="margin-left:auto">${esc(localTs(m.ts))}</span><button type="button" data-mcopy="1">${ic("copy", "s16")}${esc(copyLbl())}</button></div>${voiceRow(m)}</div>`;
+        <div class="acts">${canSay ? `<button class="btn quiet sm" data-say="${m.i}">${ic("vol", "s16")}Прослушать</button>` : ""}<span class="when" style="margin-left:auto">${esc(localTs(m.ts))}</span><button type="button" class="icon-btn sm mcopy" data-mcopy="1" aria-label="${esc(LT("copy.msg", "Копировать сообщение"))}" title="${esc(copyLbl())}">${ic("copy", "s16")}</button></div>${voiceRow(m)}</div>`;
   // GAS-29: ход Claude дописывается в журнал по блоку — последний ответ растёт. Тот же узел, новое содержимое на месте:
   // morph его не пересоздаёт (не «появляется» заново, не мигает), дообработка — как у новых.
   const gm = lastAi != null && box.querySelector(`.msg.ai[data-i="${lastAi}"]`), grown = [];
@@ -7674,6 +7678,7 @@ wideMQ.addEventListener?.("change", () => { show(view); refresh(); });
 termWrap = store("termWrap") === "1";
 if (DEMO) {
   $("demoBar").hidden = false; document.body.classList.add("demo-on");
+  $("demoBar").querySelector("span").onclick = () => { $("demoBar").classList.toggle("open"); document.documentElement.style.setProperty("--demo-h", $("demoBar").offsetHeight + "px"); };
   const dh = () => document.documentElement.style.setProperty("--demo-h", $("demoBar").offsetHeight + "px");
   dh(); addEventListener("resize", dh);
   part("demovideo").then((m) => m.init()).catch(() => {});   // «Смотреть, 1 мин» (js/demovideo.js)

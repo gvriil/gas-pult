@@ -12,8 +12,8 @@ PAGE = WEB.read_text(encoding="utf-8")
 def test_every_message_gets_copy_button():
     feed = PAGE[PAGE.index("function renderChat("):PAGE.index("voiceUi();", PAGE.index("function renderChat("))]
     assert feed.count("mCopyBtn()") == 2                   # ваше сообщение и неотправленное
-    assert 'data-mcopy="1">${ic("copy", "s16")}${esc(copyLbl())}' in feed      # ответ — с подписью, после времени
-    assert feed.index('class="when" style="margin-left:auto"') < feed.index('data-mcopy="1">')
+    assert 'class="icon-btn sm mcopy" data-mcopy="1"' in feed      # ответ — значок с подсказкой, после времени
+    assert feed.index('class="when" style="margin-left:auto"') < feed.index('data-mcopy="1"')
     smsg = PAGE[PAGE.index("function sMsg("):PAGE.index("function sRender(")]
     assert smsg.count("mCopyBtn()") == 2                   # простой режим: и ваше, и ответ
     assert "msgs.forEach(codeCopy)" in PAGE and "fresh.forEach(codeCopy)" in PAGE and "codeCopy(list)" in PAGE

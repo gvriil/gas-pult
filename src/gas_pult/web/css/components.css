@@ -45,6 +45,7 @@
 }
 .icon-btn:hover:not(:disabled) { background: color-mix(in srgb, currentColor 8%, transparent); color: var(--text-primary); }
 .icon-btn.on { background: var(--accent-soft); color: var(--accent-primary); }
+.icon-btn.sm { width: 32px; height: 32px; min-width: 32px; }   /* значок малый: «Копировать», «Изменить» в переписке */
 
 /* Гармонизация базовых кнопок во всех подменю и формах */
 /* Роли: основная (.btn), вторичная (.ghost), тихая (.quiet), опасная (.danger); размеры 44 / .sm 36 px, радиус 8 px (DESIGN.md) */
@@ -59,7 +60,7 @@
 .btn:disabled { opacity: .5; cursor: default; }
 .btn:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
 .sheet button.btn:not(.ghost):not(.quiet):not(.danger) .i {
-  color: var(--on-accent);
+  color: var(--bg-canvas);
 }
 .sheet .sseg-row .sseg button, .sheet .sseg-row .sseg button[data-i] {
   flex: 1 1 0;
@@ -71,7 +72,7 @@
 }
 @media (hover: hover) {
   .btn:not(.ghost):not(.quiet):not(.danger):not(:disabled):hover {
-    background: color-mix(in srgb, var(--accent-primary) 90%, #000);
+    background: color-mix(in srgb, var(--text-primary) 86%, var(--bg-canvas));
   }
   .btn.ghost:not(:disabled):hover {
     background: color-mix(in srgb, var(--text-primary) 5%, var(--bg-surface));
