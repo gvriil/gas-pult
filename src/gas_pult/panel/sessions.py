@@ -778,6 +778,7 @@ class SessionsPart:
             spent_usd=spent,
             require_os_isolation=True,
             own_home=own_home,
+            test_phase=bool(getattr(getattr(self, "cfg", None), "test_phase", False)),
         )
 
     def new(self, i: int, profile: str = "", person: int | None = None, uid=None,
