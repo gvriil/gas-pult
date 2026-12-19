@@ -777,6 +777,55 @@
    }
   },
 
+  "/api/memory/add": {
+   "post": {
+    "summary": "«Запомнить это»: новое сведение (до 500 знаков; пароли и ключи не принимаются)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_memory_add",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "text": {},
+         "src": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/connhealth/check": {
    "post": {
     "summary": "«Проверить» подключение или «Проверить все»: список и журналы вызовов (владелец)",
@@ -1374,6 +1423,54 @@
          "properties": {
           "ok": {}
          }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/memory/toggle": {
+   "post": {
+    "summary": "выключить или включить память: ничего не стирается, не читается и не пишется",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_memory_toggle",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "on": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
         }
        }
       }
@@ -3445,6 +3542,54 @@
      "tags": [
       "SPACE_OK"
      ]
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/memory/delete": {
+   "post": {
+    "summary": "удалить сведение в корзину (не стирание; «Вернуть» — обратно)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_memory_delete",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
     },
     "responses": {
      "200": {
@@ -9685,6 +9830,55 @@
    }
   },
 
+  "/api/memory/edit": {
+   "post": {
+    "summary": "исправить текст сведения",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_memory_edit",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "text": {},
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/mt/audio": {
    "get": {
     "summary": "По ссылке на протокол: запись встречи",
@@ -12213,6 +12407,54 @@
           "code": {},
           "note": {}
          }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/memory/restore": {
+   "post": {
+    "summary": "вернуть сведение из корзины",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_memory_restore",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
         }
        }
       }
@@ -16088,6 +16330,42 @@
       }
      }
     },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/memory": {
+   "get": {
+    "summary": "«Что пульт помнит обо мне»: включена ли память, сведения и корзина (только свои)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_memory",
+    "x-access": {
+     "role": "viewer",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
     "responses": {
      "200": {
       "description": "успех",

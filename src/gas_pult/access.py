@@ -143,9 +143,11 @@ REPOS = ("/api/repos", "/api/repos/add", "/api/repos/remove")
 # Тестировщик демо-пространства (задача 31): только это — и только с окнами своего пространства (spaces.Routed.scope).
 # Остальное (папки и модули владельца, файлы, интеграции, ключи, люди, модели, расход владельца) — 403 code=space.
 USES = "/api/uses"                      # панель отмечает открытые экраны и листы (features.py): только id, без людей
+MEMORY = ("/api/memory", "/api/memory/add", "/api/memory/edit", "/api/memory/delete", "/api/memory/restore",
+          "/api/memory/toggle")       # «Что пульт помнит обо мне» (personal_memory): свои сведения, человек с аккаунтом
 SPACE_OK = TERMS_FREE | set(PUSH_OWN) | set(DEVICES_OWN) | set(TTY) | {USES, FEEDBACK,
     "/api/sessions", "/api/country", "/api/prefs", TOUR, "/api/activity", "/api/last", "/api/screen", "/api/ask",
-    "/api/hint", "/api/history", "/api/chat/mode", "/api/chat/modes",
+    "/api/hint", "/api/history", "/api/chat/mode", "/api/chat/modes", *MEMORY,
     "/api/tts", "/api/tts/warm", "/api/stt", "/api/voice/cards",
     "/api/scenarios",
     "/api/new",
