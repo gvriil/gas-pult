@@ -16370,6 +16370,13 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "k",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
