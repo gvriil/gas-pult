@@ -32,7 +32,7 @@ def test_ready_needs_binary_and_login(tmp_path, monkeypatch):
     root = tmp_path / "tenants"
     monkeypatch.setattr(space_agy, "binary", lambda: "/usr/local/bin/agy")
     assert not space_agy.ready("demo", root)                                         # входа нет
-    tok = root / "demo/config/agy" / space_agy.TOKEN
+    tok = (root / "demo/config/agy" / space_agy.TOKEN).with_name("antigravity-oauth-token-unified")   # agy 1.6
     tok.parent.mkdir(parents=True)
     tok.write_text("x")
     assert space_agy.ready("demo", root)
@@ -122,3 +122,32 @@ def test_login_window_only_owner(world, monkeypatch):  # noqa: F811
     code, d2 = call(w, "/api/space/agy/login", {"space": "demo"}, who=OWNER)
     assert code == 200 and d2["id"] == d["id"]                                        # второе окно не нужно
     assert call(w, "/api/space/agy/login", {"space": "nope"}, who=OWNER)[0] == 404
+
+
+def test_history_db_read_from_readonly_folder(tmp_path):
+    """База истории Antigravity в папке пространства (пульту — только чтение) в режиме WAL на месте не открывается
+    («attempt to write a readonly database», 19.12) — пульт читает её копию, вместе с журналом WAL."""
+    import os
+    import sqlite3
+
+    import pytest
+
+    from gas_pult import agy_journal
+    if os.geteuid() == 0:
+        pytest.skip("root пишет всюду")
+    d = tmp_path / "agy"
+    d.mkdir()
+    db = d / "conversation_summaries.db"
+    w = sqlite3.connect(str(db))
+    w.execute("PRAGMA journal_mode=WAL")
+    w.execute("CREATE TABLE conversation_summaries (conversation_id TEXT)")
+    w.execute("INSERT INTO conversation_summaries VALUES ('a')")
+    w.commit()
+    w.close()                                       # закрыта — -shm и -wal убраны, как у вышедшей программы
+    os.chmod(d, 0o555)
+    try:
+        con = agy_journal._open_ro(db)
+        assert con is not None and con.execute("SELECT count(*) FROM conversation_summaries").fetchone()[0] == 1
+        con.close()
+    finally:
+        os.chmod(d, 0o755)

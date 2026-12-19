@@ -38,6 +38,7 @@ import re
 import shutil
 import sqlite3
 import subprocess
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -289,12 +290,40 @@ def _uri_path(uri: str) -> str:
 
 
 def _open_ro(db: Path) -> sqlite3.Connection | None:
+    """Индекс разговоров на чтение. База пространства (папка ``config/agy`` чужого пользователя, группа пульта — только
+    чтение) в режиме WAL на месте не открывается даже на чтение: SQLite хочет создать рядом ``-shm`` («attempt to write
+    a readonly database», 19.12) — тогда читаем её копию с журналом WAL во временной папке, в памяти."""
     if not db.is_file():
         return None
+    con = None
     try:
         uri = f"file:{urllib.parse.quote(str(db))}?mode=ro"
-        return sqlite3.connect(uri, uri=True, timeout=0.5)
+        con = sqlite3.connect(uri, uri=True, timeout=0.5)
+        con.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchall()      # открытие ленивое: ошибка — здесь
+        return con
     except sqlite3.Error:
+        if con is not None:
+            with contextlib.suppress(sqlite3.Error):
+                con.close()
+    return _open_copy(db)
+
+
+def _open_copy(db: Path) -> sqlite3.Connection | None:
+    try:
+        with tempfile.TemporaryDirectory(prefix="agy-db-") as tmp:
+            dst = Path(tmp) / db.name
+            shutil.copyfile(db, dst)
+            wal = db.with_name(db.name + "-wal")
+            with contextlib.suppress(OSError):
+                if wal.is_file():
+                    shutil.copyfile(wal, dst.with_name(dst.name + "-wal"))
+            src, mem = sqlite3.connect(str(dst)), sqlite3.connect(":memory:", check_same_thread=False)
+            try:
+                src.backup(mem)
+            finally:
+                src.close()
+            return mem
+    except (OSError, sqlite3.Error):
         return None
 
 
