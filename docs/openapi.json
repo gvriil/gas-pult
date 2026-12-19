@@ -10125,6 +10125,53 @@
     }
    }
   },
+  "/api/project/about": {
+   "post": {
+    "summary": "«О проекте и инструкции»: описание и CLAUDE.md проекта (прежний файл — в бэкап)",
+    "tags": [
+     "Проекты и чаты"
+    ],
+    "operationId": "post_project_about",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "about": {},
+         "instructions": {},
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/project/chat": {
    "post": {
     "summary": "Переименовать или скрыть чат проекта",

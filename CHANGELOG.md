@@ -28,6 +28,11 @@
   открыты все. Плюс `country_check = false` в config.toml — не проверять страну людей на время тестов (по умолчанию —
   как было). `POST /api/people/providers`. Подробно — `docs/MINI_APP.md`, «Страница „Люди“»; проверка —
   `tests/test_person_providers.py`.
+- [общее] «О проекте и инструкции» после создания (пакет В, §3/§5): в «⋯» у проекта и по ссылке «Инструкции…» на экране
+  проекта (владельцу) — описание проекта (`projects.json`, до 2000 знаков) и инструкции (`CLAUDE.md` главной папки, до
+  20 000). Прежний `CLAUDE.md` перед заменой копируется в `<данные>/backups/project-instructions/<id проекта>/`
+  (откат — вернуть файл); окно с правками не закрывается по клику мимо. `POST /api/project/about`, поле `about` в
+  `GET /api/project`. Код — `js/projabout.js`.
 - [продукт] Превью ссылки на «Лагоду» (Telegram, WhatsApp, iMessage): понятное описание продукта вместо «агент делает рутину»;
   у ссылки на демо появились картинка и полный адрес. Проверка — `tests/test_pwa_preview.py`.
 - [общее] `sudo bin/pult-tenant repair-journals [имя…]` — разовая починка прав журналов Claude Code и Antigravity у

@@ -141,6 +141,12 @@ def project_purge(self, b: dict):
     return panel.project_purge(str(b.get("id", "")), str(b.get("confirm", "")))
 
 
+def project_about(self, b: dict):
+    """POST /api/project/about — «О проекте и инструкции»: описание и CLAUDE.md (владельцу; прежний файл — в бэкап)"""
+    panel = self.panel
+    return panel.project_about(str(b.get("id", "")), b.get("about"), b.get("instructions"))
+
+
 def project_chat(self, b: dict):
     """POST /api/project/chat — переименовать / скрыть чат проекта"""
     panel = self.panel
@@ -191,5 +197,5 @@ GET = {"/api/projects": projects_list, "/api/project": project, "/api/project/se
 POST = {"/api/project/session": project_session, "/api/project/resume": project_resume,
         "/api/project/update": project_update, "/api/project/chat": project_chat, "/api/chat/delete": chat_delete,
         "/api/chat/move": chat_move, "/api/chat/restore": chat_restore, "/api/project/new": project_new,
-        "/api/project/delete": project_delete, "/api/project/purge": project_purge}
+        "/api/project/delete": project_delete, "/api/project/about": project_about, "/api/project/purge": project_purge}
 POST_W = {"/api/chat/mcp": chat_mcp}
