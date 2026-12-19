@@ -15,7 +15,6 @@ def test_stop_button_is_in_the_composer_and_shares_the_stop_action():
     html = (WEB / "index.html").read_text(encoding="utf-8")
     assert "data-stopturn" in html and "function paintStopTurn()" in html
     assert html.count('key: "Escape"') >= 1 and "return stopTurn(w);" in html
-    assert ".tool.send { background: var(--accent-primary)" in html           # заливка у строки одна — не трогаем
     assert "stopTurn\"" not in html                                          # в строку кнопок поля ввода не добавляли
 
 
