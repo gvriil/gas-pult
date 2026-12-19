@@ -195,7 +195,7 @@ def test_human_question_is_left_on_screen(tmp_path):
     assert tm.sent == [] and told == []
 
 
-def test_off_by_default():
+def test_on_by_default_in_test_phase():
     from gas_pult.config import Config
 
-    assert Config(token="t", owners=[1]).autopilot_spaces is False
+    assert Config(token="t", owners=[1]).autopilot_spaces is True       # фаза теста (decisions/0014)
