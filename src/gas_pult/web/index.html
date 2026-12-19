@@ -6346,6 +6346,7 @@ function deviceName() {                           // название ключа
   return /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Mac/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /Linux/.test(ua) ? "Linux" : "Устройство";
 }
 function keysSheet(...a) { return part("sheets").then(() => keysSheet(...a)); }   // тело — js/sheets.js
+function devicesSheet(who) { return part("devices").then((m) => m.open(who)); }   // «Сеансы» — js/devices.js
 
 // ---------- способы входа: Google и Яндекс ID (oidc.py) ----------
 // Привязка — переходом на сайт провайдера по одноразовой ссылке (5 минут); из Telegram — во внешнем браузере.
