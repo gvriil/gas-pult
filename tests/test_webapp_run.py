@@ -90,8 +90,8 @@ def test_new_reuses_window_in_same_folder(panel, monkeypatch):
                         lambda path: {"id": "@7", "name": "a-0900"} if path == "/p/a" else None)
     monkeypatch.setattr(panel.tmux, "new_window", lambda name, path, cmd, **kw: "@9")
     monkeypatch.setattr(panel.pult, "set_state", lambda **kw: None)
-    assert panel.new(0) == {"id": "@7", "existing": "a-0900"}
-    assert panel.new(1) == {"id": "@9"}
+    assert panel.new(0, uid=1) == {"id": "@7", "existing": "a-0900"}
+    assert panel.new(1, uid=1) == {"id": "@9"}
 
 
 def test_new_session_in_profile_and_restart(panel, monkeypatch):
@@ -102,16 +102,16 @@ def test_new_session_in_profile_and_restart(panel, monkeypatch):
     monkeypatch.setattr(panel.tmux, "new_window",
                         lambda name, path, cmd, **kw: opened.append((name, path, bare(cmd))) or "@9")
     monkeypatch.setattr(webapp.models, "command", lambda base, profile, st, **kw: f"{base} [{profile or 'claude'}]")
-    assert panel.new(0, "zai") == {"id": "@9"} and opened[-1][2].startswith("claude [zai] --session-id ")  # задача 49
+    assert panel.new(0, "zai", uid=1) == {"id": "@9"} and opened[-1][2].startswith("claude [zai] --session-id ")
     monkeypatch.setattr(panel.pult, "leave", lambda w, force=False: "closed" if force else "background")
     was = len(opened)
     with pytest.raises(webapp.NeedForce, match="фоновые задачи"):                  # останавливать их — решает человек
-        panel.restart({"id": "@1", "name": "a-0900", "path": "/p/a"}, "deepseek")
+        panel.restart({"id": "@1", "name": "a-0900", "path": "/p/a"}, "deepseek", uid=1)
     assert len(opened) == was
     monkeypatch.setattr(panel.pult, "leave", lambda w, force=False: "closed")
-    assert panel.restart({"id": "@1", "name": "a-0900", "path": "/p/a"}, "deepseek") == {"id": "@9"}
+    assert panel.restart({"id": "@1", "name": "a-0900", "path": "/p/a"}, "deepseek", uid=1) == {"id": "@9"}
     assert opened[-1] == ("a-0900", "/p/a", "claude [deepseek] --continue")      # по умолчанию разговор продолжается
-    panel.restart({"id": "@1", "name": "a-0900", "path": "/p/a"}, "zai", keep=False)
+    panel.restart({"id": "@1", "name": "a-0900", "path": "/p/a"}, "zai", keep=False, uid=1)
     assert opened[-1][2].startswith("claude [zai] --session-id ")                   # чистый лист — свой журнал
 
 
@@ -160,10 +160,10 @@ def test_stopped_session_listed_and_revived(panel, monkeypatch):
     monkeypatch.setattr(webapp.models, "command", lambda base, profile, st, **kw: f"claude [{profile}]")
     monkeypatch.setattr(panel.tmux, "respawn", lambda wid, path, cmd, mark: calls.append((wid, cmd, mark)))
     monkeypatch.setattr(panel.pult, "set_state", lambda **kw: None)
-    assert panel.revive("@3") == {"id": "@3"}
+    assert panel.revive("@3", uid=1) == {"id": "@3"}
     assert calls == [("@3", "claude [zai] --continue", "zai")]     # тот же поставщик, разговор продолжается
     with pytest.raises(ValueError):
-        panel.revive("@9")
+        panel.revive("@9", uid=1)
 
 
 class Menu:

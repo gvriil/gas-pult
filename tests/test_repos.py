@@ -205,7 +205,8 @@ def test_space_list_parses_output(monkeypatch):
 def panel(monkeypatch, tmp_path):
     monkeypatch.setenv("GAS_PULT_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("GAS_PULT_CONFIG_DIR", str(tmp_path / "cfg"))
-    p = webapp.Panel(Config(token="1:T", owners=[1], models=["opus"]))
+    p = webapp.Panel(Config(token="1:T", owners=[1], region="NL", models=["opus"]))
+    p.people.set_country(1, chosen="NL")
     state: dict = {}
     monkeypatch.setattr(p.pult, "state", lambda: json.loads(json.dumps(state)))
     monkeypatch.setattr(p.pult, "set_state", lambda **kw: state.update(kw))
@@ -235,7 +236,7 @@ def test_add_sends_add_dir_and_restart_passes_it(panel):
     assert d["path"] == path and d["action"] == "clone" and d["sent"] is True
     assert panel.t["sent"] == [("@1", f"/add-dir {path}")]
     assert d["added"] == [{"path": path, "name": "shop"}]
-    panel.restart(w, "claude")
+    panel.restart(w, "claude", uid=1)
     assert panel.t["opened"][-1] == f"claude --add-dir {path} --continue"
 
 
@@ -248,7 +249,7 @@ def test_revive_passes_add_dir(panel, monkeypatch):
     monkeypatch.setattr(panel.tmux, "respawn", lambda wid, path, cmd, mark="": respawned.append(cmd))
     monkeypatch.setattr(panel.pult, "home_of", lambda w: None)
     monkeypatch.setattr(panel, "need_claude", lambda: None)
-    panel.revive("@7")
+    panel.revive("@7", uid=1)
     assert respawned == ["claude --add-dir /r/one --add-dir /r/two --continue"]
 
 
@@ -261,7 +262,7 @@ def test_space_resume_and_revive_pass_add_dir(panel, monkeypatch):
     monkeypatch.setattr(panel, "space_windows", lambda slug: [])
     got = []
     monkeypatch.setattr(webapp.tenants, "new_window", lambda slug, name, path, args="": got.append(args) or "@3")
-    panel.space_resume("demo", "s1")
+    panel.space_resume("demo", "s1", uid=1)
     assert got == ["--add-dir /srv/demo/home/projects/shop --continue"]
     monkeypatch.setattr(webapp.tenants, "load", lambda slug: {"slug": slug})
     monkeypatch.setattr(webapp.tenants, "command", lambda t: "claude-space")
@@ -269,7 +270,7 @@ def test_space_resume_and_revive_pass_add_dir(panel, monkeypatch):
     monkeypatch.setattr(panel.tmux, "window", lambda wid: {"id": wid, "stopped": True, "mark": "glm", "space": "demo",
                                                            "path": "/srv/demo/home/projects/s1"})
     monkeypatch.setattr(panel.tmux, "respawn", lambda wid, path, cmd, mark="": respawned.append(cmd))
-    panel.revive("t:demo:@3")
+    panel.revive("t:demo:@3", uid=1)
     assert respawned == ["claude-space --add-dir /srv/demo/home/projects/shop --continue"]
 
 
@@ -278,7 +279,7 @@ def test_detach_keeps_folder(panel):
     path = panel.repo_add(w, "acme/shop")["path"]
     assert panel.repo_remove(w, path) == {"added": []}
     assert Path(path).is_dir()                                              # папка с репозиторием осталась
-    panel.restart(w, "claude")
+    panel.restart(w, "claude", uid=1)
     assert "--add-dir" not in panel.t["opened"][-1]
     with pytest.raises(LookupError):
         panel.repo_remove(w, path)

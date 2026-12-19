@@ -115,17 +115,17 @@ def test_new_restart_revive_keep_who_opened(panel, monkeypatch, tmp_path):
     monkeypatch.setattr(panel.tmux, "new_window", lambda name, path, cmd, mark="claude", by="", sid="":
                         opened.append((bare(cmd).split(" --session-id ")[0], by)) or "@9")
     home = tmp_path / "people" / str(MEMBER) / "claude"
-    panel.new(0, "", person=MEMBER)
+    panel.new(0, "", person=MEMBER, uid=MEMBER)
     assert opened[-1] == (f"CLAUDE_CONFIG_DIR={home} claude", str(MEMBER)) and home.is_dir()
-    panel.new(0, "")
+    panel.new(0, "", uid=OWNER)
     assert opened[-1] == ("claude", "")                                 # владелец — как раньше
     monkeypatch.setattr(panel, "close", lambda w: "закрыто")
-    panel.restart({"id": "@1", "name": "a", "path": "/p/a", "by": str(MEMBER)}, "")   # нажал владелец — папка участника
+    panel.restart({"id": "@1", "name": "a", "path": "/p/a", "by": str(MEMBER)}, "", uid=OWNER)  # папка участника
     assert opened[-1] == (f"CLAUDE_CONFIG_DIR={home} claude --continue", str(MEMBER))
     w = {"id": "@3", "name": "a", "path": "/p/a", "mark": "claude", "stopped": True, "by": str(MEMBER)}
     monkeypatch.setattr(panel.tmux, "window", lambda wid: w)
     monkeypatch.setattr(panel.tmux, "respawn", lambda wid, path, cmd, mark, sid=None: respawned.append(cmd))
-    panel.revive("@3")
+    panel.revive("@3", uid=OWNER)
     assert respawned == [f"CLAUDE_CONFIG_DIR={home} claude --continue"]
 
 

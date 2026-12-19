@@ -112,6 +112,19 @@ export function personSheet(p) {
     ...(exp ? [{ label: "Продлить на 30 дней от сегодня", icon: "plus", run: () => until(30) }, { label: "Сделать бессрочным", icon: "check", run: () => until(0) }]
       : [{ label: "Ограничить доступ: 30 дней", icon: "wait", run: () => until(30) }]),
     ...(owner && p.role === "admin" ? [{ label: "Отладчик: терминал в песочнице", icon: "term", sub: p.debug?.until * 1000 > Date.now() ? "выдан · журнал, снять" : "выдать на срок, журнал действий", run: () => part("debugterm").then((m) => m.grant(p)) }] : []),
+    ...(owner ? [{
+      label: "Разрешить использовать оплаченные модели",
+      icon: "coin",
+      on: !!p.paid_models,
+      sub: p.paid_models
+        ? `включено · OpenRouter / Z.ai до $${p.paid_daily_usd ?? 1}/день · личный Claude Max не передаётся`
+        : "выключено · оплаченные подключения владельца недоступны",
+      run: () => api("/api/people/paid-models", { id: p.id, allow: !p.paid_models }).then((r) => {
+        toast(!p.paid_models ? "Оплаченные модели разрешены" : "Оплаченные модели отключены");
+        const nxt = r.people.find((x) => x.id === p.id);
+        if (nxt) personSheet({ ...nxt, geoip: p.geoip, attribution: p.attribution });
+      }).catch((e) => toast(e.message, 4000)),
+    }] : []),
     ...(p.role === "member" ? [{ label: "Что видит в пульте", icon: "tasks", sub: "разделы и возможности — экран «Команда»", run: () => teamSheet(p.id) }] : []),
     ...(p.tenant ? [{ label: "Ссылка для входа на другое устройство", icon: "phone", sub: "одноразовая, 24 часа: QR, ссылка и код", run: () => personDevice(p) }] : []),
     { label: "Участник", icon: "chat", on: p.role === "member", sub: "писать в сессии, отвечать, новые сессии — без «Выполнить» и ключей", run: () => set("member") },

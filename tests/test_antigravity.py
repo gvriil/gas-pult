@@ -698,11 +698,15 @@ class FakePult:
 
 
 def panel(tmp_path, made, state=None):
-    from gas_pult import webapp
+    from gas_pult import people, webapp
+    from gas_pult.config import Config
     t = type("T", (), {"new_window": lambda self, name, path, cmd, **k: made.append((name, cmd, k)) or "@9",
                        "respawn": lambda self, wid, path, cmd, mark="": made.append(("respawn", cmd, {"mark": mark})),
                        "windows": lambda self: []})()
     p = webapp.Panel.__new__(webapp.Panel)
+    p.cfg = Config(token="1:T", owners=[1])
+    p.people = people.People(tmp_path / "people.json", [1])
+    p.people.add(77, "member", "Участник")
     p.tmux, p.pult = t, FakePult(tmp_path, state)
     p.pult.open_next = lambda draft, *a, **kw: t.new_window(*a, **kw)
     marks = []
@@ -744,18 +748,18 @@ def test_panel_revives_and_restarts_same_conversation(agy_bin, tmp_path):
     p = panel(tmp_path, made)
     w = {"id": "@9", "mark": "antigravity", "path": str(tmp_path), "name": "agy-1", "sid": SID, "stopped": True}
     p.tmux.window = lambda wid: w
-    webapp.Panel.revive(p, "@9", uid=None)
+    webapp.Panel.revive(p, "@9", uid=1)
     cmd = made[-1][1]
     assert cmd.endswith(f" --conversation {SID}") and made[-1][2]["mark"] == "antigravity"
     made.clear()
-    r = webapp.Panel.restart(p, {**w, "harness": "antigravity", "by": ""}, "claude", keep=True)
+    r = webapp.Panel.restart(p, {**w, "harness": "antigravity", "by": ""}, "claude", keep=True, uid=1)
     assert r == {"id": "@9"} and made[0][1].endswith(f" --conversation {SID}")
     assert made[0][2]["mark"] == "antigravity"
     made.clear()
-    webapp.Panel.restart(p, {**w, "harness": "antigravity", "by": ""}, "claude", keep=False)   # «чистый лист»
+    webapp.Panel.restart(p, {**w, "harness": "antigravity", "by": ""}, "claude", keep=False, uid=1)   # «чистый лист»
     assert "--conversation" not in made[0][1]
     with pytest.raises(ValueError, match="/model"):
-        webapp.Panel.restart(p, {**w, "harness": "antigravity"}, "deepseek")
+        webapp.Panel.restart(p, {**w, "harness": "antigravity"}, "deepseek", uid=1)
 
 
 def test_country_rule_for_antigravity_is_openrouter(monkeypatch):
@@ -971,7 +975,7 @@ def test_window_owner_is_by_mark_not_by_folder(agy_bin, tmp_path):
     w = {"id": "@9", "mark": "antigravity", "path": str(tmp_path), "name": "a", "sid": SID, "by": "77",
          "harness": "antigravity", "stopped": True}
     p.tmux.window = lambda wid: w
-    webapp.Panel.revive(p, "@9", uid=None)
+    webapp.Panel.revive(p, "@9", uid=1)
     assert f"env HOME={tmp_path / 'people' / '77' / 'agy'}" in made[-1][1]
 
 

@@ -365,6 +365,7 @@
 | `/api/people/linux` | GET | владелец | — | Пользователь Ubuntu человека: кто сейчас, из кого выбрать, перевести (владелец) | `id`, `apply`, `slug` | — |
 | `/api/people/linux` | POST | владелец | — | Пользователь Ubuntu человека: кто сейчас, из кого выбрать, перевести (владелец) | `id`, `apply`, `slug` | — |
 | `/api/people/name` | POST | владелец и админ | — | Изменить имя человека (владелец — любого, админ — участника и наблюдателя) | `id`, `name` | `people` |
+| `/api/people/paid-models` | POST | владелец | — | Разрешить или запретить пользователю использовать оплаченные API-модели владельца (OpenRouter, Z.ai; личный Claude Max не передаётся; владелец) | `id`, `allow`, `daily_usd` | `people` |
 | `/api/people/providers` | POST | владелец | — | Поставщики человека: OpenRouter, Claude, Gemini — что ему открыто (владелец) | `providers`, `id` | `people` |
 | `/api/people/remove` | POST | владелец и админ | — | Убрать человека | `id` | `people` |
 | `/api/people/role` | POST | владелец и админ | — | Назначить роль | `id`, `role` | `people` |

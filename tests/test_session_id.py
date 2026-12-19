@@ -94,7 +94,9 @@ def test_usage_by_session(two, monkeypatch):
 
 @pytest.fixture
 def panel(monkeypatch, tmp_path, two):
-    p = webapp.Panel(Config(token="1:T", owners=[1]))
+    monkeypatch.setenv("GAS_PULT_DATA_DIR", str(tmp_path / "data"))
+    p = webapp.Panel(Config(token="1:T", owners=[1], region="NL"))
+    p.people.set_country(1, chosen="NL")
     state, opened, respawned, labels = {"active": "@2"}, [], [], []
     monkeypatch.setattr(p.pult, "state", lambda: dict(state))
     monkeypatch.setattr(p.pult, "set_state", lambda **kw: state.update(kw))
@@ -113,7 +115,7 @@ def panel(monkeypatch, tmp_path, two):
 
 
 def test_new_window_gets_own_session_id(panel):
-    panel.new(0)
+    panel.new(0, uid=1)
     cmd, sid = panel.t["opened"][-1]
     assert transcripts.valid_sid(sid) and cmd == f"claude --session-id {sid}"   # и метка окна — тот же id
 
@@ -121,17 +123,17 @@ def test_new_window_gets_own_session_id(panel):
 @pytest.mark.skipif(not shutil.which("tmux"), reason="нужен tmux")
 def test_restart_and_revive_resume_own_session(panel, monkeypatch):
     w = {"id": "@1", "name": "a", "path": "/p/shop", "profile": "claude", "sid": A}
-    panel.restart(w, "claude")
+    panel.restart(w, "claude", uid=1)
     assert panel.t["opened"][-1] == (f"claude --resume {A}", A)                  # тот же разговор, та же метка
-    panel.restart(w, "claude", keep=False)
+    panel.restart(w, "claude", keep=False, uid=1)
     cmd, sid = panel.t["opened"][-1]
     assert sid != A and cmd == f"claude --session-id {sid}"                      # чистый лист — новый журнал
-    panel.restart({**w, "sid": ""}, "claude")
+    panel.restart({**w, "sid": ""}, "claude", uid=1)
     assert panel.t["opened"][-1] == ("claude --continue", "")                    # старое окно — как раньше
     monkeypatch.setattr(panel.tmux, "window", lambda wid: {"id": wid, "stopped": True, "mark": "claude",
                                                            "path": "/p/shop", "sid": A})
     monkeypatch.setattr(panel.pult, "home_of", lambda w: None)
-    panel.revive("@7")
+    panel.revive("@7", uid=1)
     assert panel.t["respawned"][-1] == f"claude --resume {A}"
 
 
@@ -205,19 +207,19 @@ def test_chat_mcp_off_survives_open_restart_revive(panel, monkeypatch):
     """Интеграции на чат (19.11): выключенные — в команде при запуске, перезапуске, чистом листе и «оживлении»."""
     from gas_pult import chatmcp
     deny = " --disallowedTools mcp__claude_ai_Gmail"
-    panel._open_in("/p/shop", mcp_off=["claude.ai Gmail"])
+    panel._open_in("/p/shop", uid=1, mcp_off=["claude.ai Gmail"])
     cmd, sid = panel.t["opened"][-1]
     assert cmd == f"claude{deny} --session-id {sid}" and chatmcp.get(panel.CHAT_MCP, sid)
     w = {"id": "@1", "name": "a", "path": "/p/shop", "profile": "claude", "sid": sid}
-    panel.restart(w, "claude")
+    panel.restart(w, "claude", uid=1)
     assert panel.t["opened"][-1] == (f"claude{deny} --resume {sid}", sid)
-    panel.restart(w, "claude", keep=False)
+    panel.restart(w, "claude", keep=False, uid=1)
     cmd2, sid2 = panel.t["opened"][-1]
     assert cmd2 == f"claude{deny} --session-id {sid2}"                         # чистый лист — тот же набор
     monkeypatch.setattr(panel.tmux, "window", lambda wid: {"id": wid, "stopped": True, "mark": "claude",
                                                            "path": "/p/shop", "sid": sid})
     monkeypatch.setattr(panel.pult, "home_of", lambda w: None)
-    panel.revive("@7")
+    panel.revive("@7", uid=1)
     assert panel.t["respawned"][-1] == f"claude{deny} --resume {sid}"
 
 
@@ -227,19 +229,19 @@ def test_model_and_effort_one_restart_and_kept(panel, monkeypatch):
     живёт у чата: перезапуск, «оживление» и новый чат — с ним; «auto» — без флага."""
     panel.cfg.models = ["opus", "sonnet", "haiku"]
     w = {"id": "@1", "name": "a", "path": "/p/shop", "profile": "claude", "sid": A}
-    panel.model(w, "opus", effort="high")
+    panel.model(w, "opus", uid=1, effort="high")
     cmd, _ = panel.t["opened"][-1]
     assert " --model opus" in cmd and " --effort high" in cmd and cmd.endswith(f"--resume {A}")
     wid = f"@{10 + len(panel.t['opened'])}"
     st = panel.pult.state()
     assert st["window_efforts"] == {wid: "high"} and st["window_models"][wid] == "opus"
-    panel.restart({**w, "id": wid}, "claude")                                         # обычный перезапуск
+    panel.restart({**w, "id": wid}, "claude", uid=1)                                         # обычный перезапуск
     assert " --effort high" in panel.t["opened"][-1][0]
-    panel.model(w, "sonnet", effort="auto")
+    panel.model(w, "sonnet", uid=1, effort="auto")
     assert "--effort" not in panel.t["opened"][-1][0]
     with pytest.raises(ValueError):
-        panel.model(w, "opus", effort="turbo")
-    panel._open_in("/p/shop", effort="max")
+        panel.model(w, "opus", uid=1, effort="turbo")
+    panel._open_in("/p/shop", uid=1, effort="max")
     assert " --effort max" in panel.t["opened"][-1][0]
 
 
@@ -253,11 +255,11 @@ def test_effort_review_fixes(panel, monkeypatch):
     """Слепая проверка #323: чужой поставщик — без --effort (Haiku — с ним, 20.11); закрытое окно забывает модель."""
     panel.cfg.models = ["opus", "haiku"]
     w = {"id": "@1", "name": "a", "path": "/p/shop", "profile": "claude", "sid": A}
-    panel.model(w, "opus", effort="high")
+    panel.model(w, "opus", uid=1, effort="high")
     wid = f"@{10 + len(panel.t['opened'])}"
-    panel.model({**w, "id": wid}, "haiku")                                  # 20.11: у Haiku усилие есть — переносится
+    panel.model({**w, "id": wid}, "haiku", uid=1)                        # 20.11: у Haiku усилие есть — переносится
     assert "--effort high" in panel.t["opened"][-1][0]
-    panel._open_in("/p/shop", profile="deepseek", effort="max")
+    panel._open_in("/p/shop", profile="deepseek", uid=1, effort="max")
     assert "--effort" not in panel.t["opened"][-1][0]
     st = panel.pult.state()
     panel.pult.set_state(window_models={"@5": "opus"}, window_efforts={"@5": "max"})

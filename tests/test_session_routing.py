@@ -255,7 +255,8 @@ def test_two_sessions_one_project_messages_do_not_mix(live):
 def panel(monkeypatch, tmp_path):
     monkeypatch.setenv("GAS_PULT_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("GAS_PULT_CONFIG_DIR", str(tmp_path / "cfg"))
-    p = webapp.Panel(Config(token="1:T", owners=[1]))
+    p = webapp.Panel(Config(token="1:T", owners=[1], region="NL"))
+    p.people.set_country(1, chosen="NL")
     state = {"active": "@2"}
     monkeypatch.setattr(p.pult, "state", lambda: dict(state))
     monkeypatch.setattr(p.pult, "set_state", lambda **kw: state.update(kw))
@@ -270,8 +271,8 @@ def panel(monkeypatch, tmp_path):
 
 
 def test_new_session_does_not_steal_bot_active(panel, tmp_path):
-    panel.open_in(str(tmp_path), "", None, None)
-    panel.open_in(str(tmp_path), "", None, None, model="opus")
+    panel.open_in(str(tmp_path), "", None, 1)
+    panel.open_in(str(tmp_path), "", None, 1, model="opus")
     assert panel.t["state"]["active"] == "@2"
 
 
@@ -296,10 +297,10 @@ def test_revive_refuses_conversation_live_in_other_window(panel, monkeypatch):
     respawned = []
     monkeypatch.setattr(panel.tmux, "respawn", lambda *a, **kw: respawned.append(a))
     with pytest.raises(ValueError, match="уже открыт в окне «штаб · 09:39»"):
-        panel.revive("@1")
+        panel.revive("@1", uid=1)
     assert respawned == []
     wins[1]["sid"] = B                                                # разговоры разные — перезапуск можно
-    assert panel.revive("@1") == {"id": "@1"} and respawned
+    assert panel.revive("@1", uid=1) == {"id": "@1"} and respawned
 
 
 def test_restart_keep_refuses_conversation_live_in_other_window(panel, monkeypatch):
@@ -309,9 +310,9 @@ def test_restart_keep_refuses_conversation_live_in_other_window(panel, monkeypat
     closed = []
     monkeypatch.setattr(panel, "leave", lambda w, force=False: closed.append(w["id"]))
     with pytest.raises(ValueError, match="уже открыт"):
-        panel.restart(dict(wins[0]), "claude")
+        panel.restart(dict(wins[0]), "claude", uid=1)
     assert closed == [] and panel.t["opened"] == []                   # окно не закрыто, второй процесс не запущен
-    panel.restart(dict(wins[0]), "claude", keep=False)                # чистый лист — можно
+    panel.restart(dict(wins[0]), "claude", keep=False, uid=1)                # чистый лист — можно
     assert closed == ["@1"]
 
 
@@ -363,7 +364,7 @@ def test_bot_routes_follow_restarted_window(panel, monkeypatch, tmp_path):
     monkeypatch.setattr(panel, "close", lambda w: "закрыто")
     panel.pult.routes = tgroutes.Routes(tmp_path / "r.json")
     panel.pult.routes.bind(1, 5, "@1")
-    panel.restart(dict(wins[0]), "claude")
+    panel.restart(dict(wins[0]), "claude", uid=1)
     assert panel.pult.routes.get(1, 5) == "@11"
 
 

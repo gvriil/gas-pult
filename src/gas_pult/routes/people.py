@@ -337,6 +337,21 @@ def people_linux(self, b: dict):
     return {**r, "people": _list(self), **panel.geo.info()} if r.get("applied") else r
 
 
+def people_paid_models(self, b: dict):
+    """POST /api/people/paid-models — владелец: разрешить/запретить оплаченные API-модели пользователю"""
+    panel = self.panel
+    uid = int(b.get("id", 0))
+    allow = b.get("allow") is True
+    raw_lim = b.get("daily_usd")
+    if isinstance(raw_lim, bool):
+        raise ValueError("дневной лимит должен быть числом в USD")
+    daily = None if raw_lim is None else float(raw_lim)
+    r = panel.people.set_paid_models(uid, allow, daily_usd=daily)
+    adminlog.log(uid, "paid_models_on" if r["paid_models"] else "paid_models_off",
+                 by=self.who()[2], daily_usd=r["paid_daily_usd"])
+    return {"people": panel.people_list(), **panel.geo.info()}
+
+
 def logout(self, b: dict):
     """POST /api/logout — «Выйти»: вход стирается (cookie сессии); по ссылке на пространство — её cookie"""
     panel = self.panel
@@ -436,6 +451,7 @@ POST = {"/api/clientlog": clientlog, USES: uses, "/api/prefs": prefs_set, PERSON
         "/api/people/remove": people_remove, "/api/people/access": people_access,
         "/api/people/linux": people_linux,
         "/api/people/name": people_name,
+        "/api/people/paid-models": people_paid_models,
         "/api/logout": logout, "/api/invite/new": invite_new, "/api/invite/device": invite_device,
         "/api/link/tg": link_tg}
 POST_P = {CONFIRM_API: confirm}

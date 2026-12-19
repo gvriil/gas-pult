@@ -223,8 +223,10 @@ def new(self, b: dict):
     """POST /api/new"""
     panel = self.panel
     if (slug := self.space()):
-        return panel.new_in_space(slug, str(b.get("name", "")), str(b.get("effort") or ""), uid=self.terms_uid())
-    return panel.new(int(b.get("i", -1)), str(b.get("profile", "")), self.person(), self.terms_uid())
+        return panel.new_in_space(slug, str(b.get("name", "")), str(b.get("effort") or ""),
+                                  uid=self.terms_uid(), focus_rec=self.active_focus())
+    return panel.new(int(b.get("i", -1)), str(b.get("profile", "")), self.person(), self.terms_uid(),
+                     focus_rec=self.active_focus())
 
 
 def default_model_set(self, b: dict):
@@ -270,13 +272,13 @@ def folder(self, b: dict):
     """POST /api/folder — «Новая папка» → сессия в ней (как 📁 в боте)"""
     panel = self.panel
     return panel.new_folder(str(b.get("name", "")), str(b.get("profile", "")), self.person(),
-                            self.terms_uid())
+                            self.terms_uid(), focus_rec=self.active_focus())
 
 
 def revive(self, b: dict):
     """POST /api/revive"""
     panel = self.panel
-    return panel.revive(str(b.get("w", "")), self.terms_uid())
+    return panel.revive(str(b.get("w", "")), self.terms_uid(), focus_rec=self.active_focus())
 
 
 def close(self, b: dict):
@@ -396,7 +398,8 @@ def model(self, b: dict, w: dict):
         return panel.keep_model(w, str(b.get("name", "")))
     return panel.model(w, str(b.get("name", "")), self.terms_uid(),
                        effort=str(b["effort"]) if b.get("effort") is not None else None,
-                       **({"force": True} if b.get("force") is True else {}))
+                       **({"force": True} if b.get("force") is True else {}),
+                       focus_rec=self.active_focus())
 
 
 def effort(self, b: dict, w: dict):
@@ -459,7 +462,8 @@ def restart(self, b: dict):
         kw["handoff"] = True
     if b.get("force") is True:                      # человек согласился остановить фоновые задачи сессии
         kw["force"] = True
-    return panel.restart(w, str(b.get("profile", "")), b.get("keep", True) is not False, self.terms_uid(), **kw)
+    return panel.restart(w, str(b.get("profile", "")), b.get("keep", True) is not False, self.terms_uid(),
+                         focus_rec=self.active_focus(), **kw)
 
 
 GET = {"/api/sessions": sessions_list, "/api/starters": starters_get, "/api/scenarios": scenarios_get,
