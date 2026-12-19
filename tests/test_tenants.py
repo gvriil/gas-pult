@@ -849,3 +849,22 @@ def test_repair_journals_needs_group_and_known_space(tmp_path, monkeypatch):
     out = []
     tenant_admin.repair_journals(lay, tenant_admin.Sys(dry=True, out=out.append), ["no-such"])
     assert any("нет такого пространства" in x for x in out)
+
+def test_command_uses_long_lived_token_file_when_present(tmp_path):
+    """Владелец 19.12: долгий вход подписки (claude setup-token) — файл config/claude/oauth-token пространства. Пульт
+    файл не читает (он 0600 пользователя пространства): токен берёт оболочка окна, в команде — только путь."""
+    t = {"slug": "demo", "jurisdiction": "NL", "profile": "claude", "claude_login": True}
+    plain = tenants.command(t, base_root=tmp_path)
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in plain                       # файла нет — как раньше
+    tok = tmp_path / "demo/config/claude" / tenants.OAUTH_FILE
+    tok.parent.mkdir(parents=True)
+    tok.write_text("sk-ant-oat01-ПРИМЕР\n")
+    cmd = tenants.command(t, base_root=tmp_path)
+    assert f'CLAUDE_CODE_OAUTH_TOKEN="$(cat {tok})"' in cmd and "ПРИМЕР" not in cmd
+    echo = " sh -c 'echo \"$CLAUDE_CODE_OAUTH_TOKEN\"'"
+    r = subprocess.run(["sh", "-c", cmd.split("; ", 1)[1].replace(" claude", echo)], capture_output=True, text=True)
+    assert r.stdout.strip() == "sk-ant-oat01-ПРИМЕР"
+    other = tenants.command(t | {"profile": "openrouter"}, base_root=tmp_path, profile="openrouter") \
+        if "openrouter" in tenants.api_profiles("NL") else ""
+    assert "CLAUDE_CODE_OAUTH_TOKEN" not in other                      # профили с ключом API токен не берут
+
