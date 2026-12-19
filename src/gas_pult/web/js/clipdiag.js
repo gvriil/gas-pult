@@ -52,7 +52,7 @@ export function start() {
 #clipdiag .row{display:flex;flex-direction:column;gap:4px;margin:0 0 10px}
 #clipdiag button{width:100%;min-height:44px;padding:0 14px;border-radius:var(--radius-sm,8px);border:1px solid var(--line,rgba(17,17,17,.15));
   background:var(--card,#fff);color:inherit;font:inherit;cursor:pointer;text-align:left}
-#clipdiag button.main{background:var(--accent,#C2361A);color:var(--on-accent,#fff);border:0;width:100%;text-align:center;font-weight:600}
+#clipdiag button.main{background:var(--accent,#C2361A);color:var(--on-accent,#fff);border:0;width:auto;text-align:center;font-weight:500}
 #clipdiag .res{font-size:13px;padding:0 4px;overflow-wrap:anywhere}
 #clipdiag .ok{color:var(--ok,#1F7A3A)}#clipdiag .bad{color:var(--accent,#C2361A)}
 #clipdiag textarea{width:100%;min-height:56px;box-sizing:border-box;border-radius:var(--radius-sm,8px);border:1px solid var(--line,rgba(17,17,17,.15));
