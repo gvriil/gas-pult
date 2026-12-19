@@ -94,6 +94,12 @@ def _zone(name: str | None):
         return None
 
 
+def zone_name(*names: str | None) -> str:
+    """Имя пояса человека для «Сегодня»: первое известное из ``names`` (расписание брифинга → «Часовой пояс» в
+    настройках → пояс пространства); нет ни одного — "" (пояс сервера, как было)."""
+    return next((n for n in names if n and _zone(n) is not None), "")
+
+
 def schedule(rec: dict, default_time: str = DEFAULT_TIME) -> dict:
     """Расписание человека: {time, days, tz, every}; чего нет — 07:30 по рабочим дням в поясе сервера."""
     t = rec.get("time") if _HHMM.match(str(rec.get("time") or "")) else default_time or DEFAULT_TIME
@@ -401,7 +407,7 @@ def assemble(*, now: datetime, done=(), failed=(), today=(), decisions=(), statu
     dec.sort(key=lambda r: 0 if r.get("cat") else 1)              # срочное — первым
     cut = lambda xs: rows(xs)[:MAX_ROWS]                           # noqa: E731
     more = {k: max(0, len(rows(v)) - MAX_ROWS) for k, v in (("done", done), ("failed", failed), ("today", today))}
-    return {"at": now.isoformat(timespec="minutes"), "headline": headline(len(dec), night),
+    return {"at": now.replace(tzinfo=None).isoformat(timespec="minutes"), "headline": headline(len(dec), night),
             "done": cut(done), "failed": cut(failed), "today": sorted(cut(today), key=lambda r: r.get("at") or ""),
             "decisions": dec, "more": {k: v for k, v in more.items() if v}, "sources": list(status),
             "sel": sel or {}}
