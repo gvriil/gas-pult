@@ -210,13 +210,14 @@ jobs:
           files=$(grep -l -E 'playwright|"e2e"' tests/test_*.py)
           echo "браузерных файлов: $(echo "$files" | wc -l)"
           if [ -n "$PR" ]; then
-            skip="SKIPPED.*(playwright|браузер|chromium|webkit)"      # firefox в PR не ставится — пропуск законен
+            allow="firefox"                                   # firefox в PR не ставится — его пропуск законен
             pytest -q -rs -n 3 --dist loadfile $files | tee browser.log
           else
-            skip="SKIPPED.*(playwright|браузер|chromium|firefox|webkit)"
+            allow="^$"                                        # на main и ночью — пропусков из-за браузера нет
             pytest -q -rs -n 3 --dist loadfile --cov=gas_pult --cov-report=term:skip-covered $files | tee browser.log
           fi
-          ! grep -E "$skip" browser.log
+          bad=$(grep -E "SKIPPED.*(playwright|браузер|chromium|firefox|webkit)" browser.log | grep -v -E "$allow" || true)
+          [ -z "$bad" ] || { echo "пропущены браузерные тесты:"; echo "$bad"; exit 1; }
 
   build:
     runs-on: ubuntu-latest
