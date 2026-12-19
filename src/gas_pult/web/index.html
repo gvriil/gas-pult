@@ -4504,10 +4504,13 @@ function paintStopTurn() {                           // «Остановить»
   const on = !!st && ACT_RUN.includes(st.phase) && meta?.role !== "viewer" && cur()?.status !== "stopped";
   if (b.hidden === on) b.hidden = !on;
 }
+const NO_ESC_CHECK = ["pi", "opencode", "hermes"];   // Esc прерывает ход у Claude Code, Codex и Antigravity (проверено 19.12); у этих — не проверяли
 function stopTurn(w = current) {
-  return confirmDanger("Остановить текущий ход? Claude получит Esc — как кнопка Esc на «Экране». Переписка и окно останутся.", async () => {
+  const h = (sessions.find((x) => x.id === w) || cur())?.harness;
+  return confirmDanger("Остановить текущий ход?\nПереписка и окно останутся: агент получит Esc, как от кнопки Esc на «Экране»."
+    + (NO_ESC_CHECK.includes(h) ? "\nУ этого агента остановка может не сработать — откройте окно." : ""), async () => {
     try { await api("/api/key", { w, key: "Escape" }); toast("Остановлено (Esc)"); pollAct(true); } catch (err) { toast(err.message, 4000); }
-  });
+  }, { yes: "Остановить" });
 }
 function paintEsc() {
   paintStopTurn();
