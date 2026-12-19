@@ -65,6 +65,7 @@ def test_panel_reads_whatsnew_fragments_first(tmp_path, monkeypatch):
     base = whatsnew.load()
     assert base and all(e.get("id") for e in base)
     frag_dir = Path(whatsnew.__file__).parent / "web" / "whatsnew.d"
+    frag_dir.mkdir(exist_ok=True)
     f = frag_dir / "9999-12-31тест-фрагмента.json"
     f.write_text(json.dumps({"id": f.stem, "title": "т", "items": ["п"]}, ensure_ascii=False), encoding="utf-8")
     try:
