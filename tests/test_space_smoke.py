@@ -202,3 +202,31 @@ def test_shot_is_optional_and_named_by_step(monkeypatch, tmp_path):
                  "steps": [{"n": 2, "name": "n", "state": "красный", "why": "w"}]})
     create = next(c for c in calls if c[:3] == ["gh", "issue", "create"])
     assert "step2-1.png" in create[create.index("--body") + 1]
+
+
+def test_gemini_not_set_up_is_skipped_not_red(panel, monkeypatch):
+    """Входа Gemini в пространстве нет: шаг «не настроено», прогон зелёный, удаление идёт запасным чатом."""
+    orig = Fake.do_POST
+
+    def post(self):
+        if self.path.split("?")[0] == "/api/new" and b"antigravity" in self.rfile.peek(200):
+            return self.reply(400, {"error": "Antigravity: вход Google в этом пространстве не сделан"})
+        return orig(self)
+    monkeypatch.setattr(Fake, "do_POST", post)
+    rep = smoke.run(smoke.Smoke(panel, "sid=ok", "e2e-smoke", wait=3, poll=0.05))
+    assert rep["ok"], rep
+    states = {s["name"]: s["state"] for s in rep["steps"]}
+    assert states["новый чат Gemini и ответ"] == "не настроено: вход Gemini"
+    assert states["удаление чата"] == "ok" and states["возврат чата"] == "ok"
+
+
+def test_other_new_chat_errors_stay_red(panel, monkeypatch):
+    orig = Fake.do_POST
+
+    def post(self):
+        if self.path.split("?")[0] == "/api/new" and b"antigravity" in self.rfile.peek(200):
+            return self.reply(500, {"error": "сбой сервера"})
+        return orig(self)
+    monkeypatch.setattr(Fake, "do_POST", post)
+    rep = smoke.run(smoke.Smoke(panel, "sid=ok", "e2e-smoke", wait=3, poll=0.05))
+    assert not rep["ok"] and rep["failed"]["name"] == "новый чат Gemini и ответ"

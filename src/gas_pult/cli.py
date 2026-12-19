@@ -444,6 +444,26 @@ def cmd_invite(a):
         raise SystemExit(f"Приглашение: {e}") from None
 
 
+def cmd_smoke(a):
+    """Сеанс для ночной проверки пространства (smoke_session.py): синтетический участник без Telegram и почты и его
+    сеанс панели на 90 дней — в файл 0600 (по умолчанию ``<config>/space-smoke.cookie``). Куки на экран не выводятся."""
+    from gas_pult import config, smoke_session, webauth
+    from gas_pult.people import People
+
+    try:
+        cfg = config.load()
+        people = People(cfg.data / "people.json", cfg.owners)
+        uid, made = smoke_session.ensure_person(people, a.space)
+        token = smoke_session.issue(webauth.Auth(cfg.data / "web_sessions.json"), uid)
+        f = Path(a.out).expanduser() if a.out else config.config_dir() / smoke_session.COOKIE_FILE
+        smoke_session.write_cookie(f, token)
+    except (ValueError, OSError) as e:
+        raise SystemExit(f"Сеанс проверки: {e}") from None
+    who = "Заведён синтетический участник" if made else "Участник уже есть"
+    print(f"✓ {who} пространства «{a.space}»; сеанс на 90 дней записан в {f} (0600).")
+    print("  Куки на экран не выводятся; «Завершить» в «Сеансах» гасит сеанс.")
+
+
 def cmd_offer(a):
     """Предложения GASTECH (offers.py, docs/OFFERS.md): new — новый неугадываемый код и файл 0600 в
     ``<config>/offers/``; list — какие есть; revoke — отозвать (страница сразу отвечает 404)."""
@@ -1212,6 +1232,11 @@ def main(argv: list[str] | None = None):
     s.add_argument("--role", choices=["member", "viewer"], default="member", help="роль (по умолчанию участник)")
     s.add_argument("--url", help="адрес панели снаружи — чтобы напечатать готовую ссылку")
     s.set_defaults(fn=cmd_invite)
+    s = sub.add_parser("smoke", help="проверка пространства: session <пространство> — сеанс синтетического участника")
+    s.add_argument("action", choices=["session"])
+    s.add_argument("space", help="имя пространства (например, e2e-smoke)")
+    s.add_argument("--out", help="куда записать куки (по умолчанию ~/.config/gas-pult/space-smoke.cookie)")
+    s.set_defaults(fn=cmd_smoke)
     s = sub.add_parser("email", help="почта для входа по коду: status | password | test <адрес>")
     s.add_argument("action", choices=["status", "password", "test"], nargs="?", default="status")
     s.add_argument("to", nargs="?", help="test — куда отправить пробное письмо")

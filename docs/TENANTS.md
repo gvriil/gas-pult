@@ -307,8 +307,11 @@ https://claude.ai/install.sh | bash'`): ваши переменные, PATH и �
 выкладки, в фоне. Красное — GitHub issue «Пространство сломано: шаг N — …» (повтор — комментарий).
 
 Настройка на сервере (один раз; синтетическое пространство, не человек):
-1. Пространство для проверки (`pult-tenant`, слово `e2e-smoke`) и приглашение в него; вход по ссылке в отдельном
-   профиле браузера; куки сессии — строкой `имя=значение` в `~/.config/gas-pult/space-smoke.cookie` (0600).
+1. Пространство для проверки (`pult-tenant`, слово `e2e-smoke`) и сеанс синтетического участника: команда владельца на
+   сервере `gas-pult smoke session e2e-smoke` заводит участника (без Telegram и почты, пометка `synthetic`) и пишет сеанс
+   на 90 дней строкой `имя=значение` в `~/.config/gas-pult/space-smoke.cookie` (0600), куки на экран не выводит. Приглашение
+   не годится: первое открытие ссылки ботом гасит её. «Завершить» в «Сеансах» гасит и этот сеанс; повторный запуск
+   команды выдаёт новый. Шаг Gemini без входа agy в пространстве — «не настроено: вход Gemini», не красное.
 2. `~/.config/gas-pult/space-smoke.env` (0600): `GAS_SMOKE_BASE`, `GAS_SMOKE_COOKIE_FILE`, `GAS_SMOKE_SPACE`.
 3. Юниты из `tools/systemd/` — в `~/.config/systemd/user/`, затем `systemctl --user enable --now
    gas-pult-space-smoke.timer gas-pult-space-smoke-after-deploy.path`. Путь следит за журналом выкладки

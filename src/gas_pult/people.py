@@ -217,8 +217,9 @@ class People:
             self._save(d)
 
     def add_guest(self, name: str, role: str, tenant: str, until: int | None = None, plan: str = "",
-                  terms_by_use: bool = False) -> int:
-        """Новый гость без Telegram — тестировщик пространства ``tenant``. Возвращает его внутренний ID."""
+                  terms_by_use: bool = False, synthetic: bool = False) -> int:
+        """Новый гость без Telegram — тестировщик пространства ``tenant``. Возвращает его внутренний ID. ``synthetic`` —
+        не человек, а проверочный участник (``smoke_session``): так его отличают в списках."""
         name = " ".join(str(name or "").split())[:60]
         if not name:
             raise ValueError("напишите, как вас зовут")
@@ -232,9 +233,17 @@ class People:
             d[str(uid)] = {"role": role, "name": name, "username": "", "added": int(time.time()), "tenant": tenant,
                            "kind": "guest", **({"access_until": int(until)} if until else {}),
                            **({"plan": plan} if plan else {}),
-                           **({"terms_use": True} if terms_by_use else {})}
+                           **({"terms_use": True} if terms_by_use else {}),
+                           **({"synthetic": True} if synthetic else {})}
             self._save(d)
         return uid
+
+    def synthetic_of(self, tenant: str) -> int | None:
+        """Проверочный участник пространства (``add_guest(synthetic=True)``), если уже заведён."""
+        for uid, rec in self._load().items():
+            if rec.get("synthetic") and rec.get("tenant") == tenant:
+                return int(uid)
+        return None
 
     def terms_by_use(self, uid) -> bool:
         """Гость по приглашению: условия — строкой на экране, согласие — первое действие (как у ссылки «клиента»)."""

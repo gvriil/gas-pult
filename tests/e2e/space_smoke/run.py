@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -31,6 +32,10 @@ WORD = "готово"
 
 class Fail(Exception):
     pass
+
+
+class Skip(Exception):
+    """Шаг не настроен в пространстве (например, нет входа Gemini): не красное, прогон идёт дальше."""
 
 
 class Smoke:
@@ -105,7 +110,12 @@ class Smoke:
         self.ctx["reply_claude"] = self.wait_reply(self.chats["smoke-claude"], WORD)
 
     def s_chat_gemini(self):
-        w = self.new_chat("smoke-gemini", "antigravity")
+        try:
+            w = self.new_chat("smoke-gemini", "antigravity")
+        except Fail as e:                # входа Gemini в пространстве нет — не поломка пульта, а «не настроено»
+            if NO_GEMINI.search(str(e)):
+                raise Skip("не настроено: вход Gemini") from None
+            raise
         self.say(w, f"Проверка пульта. Ответь одним словом: {WORD}.")
         self.wait_reply(w, WORD)
 
@@ -121,7 +131,8 @@ class Smoke:
             raise Fail(f"усилие не сменилось: {mine['effort']}")
 
     def s_delete(self):
-        w = self.chats["smoke-gemini"]
+        # Gemini не настроен — удаляем запасной чат, а не чат Claude (он нужен следующим шагам)
+        w = self.chats.get("smoke-gemini") or self.new_chat("smoke-trash", "claude")
         self.j("POST", "/api/chat/delete", {"w": w})
         tr = self.j("GET", "/api/space/sessions") or {}
         if not (tr.get("chat_trash") or tr.get("trash")):
@@ -166,6 +177,9 @@ class Smoke:
                 pass
 
 
+NO_GEMINI = re.compile(r"вход|login|не открыт|не установлен|не настро|antigravity|gemini", re.I)
+
+
 STEPS = [
     ("вход участника", "s_login"), ("новый чат Claude", "s_chat_claude"),
     ("ответ Claude виден в панели", "s_reply_claude"),
@@ -186,6 +200,8 @@ def run(sm: Smoke, only: set[int] | None = None, skip: set[int] = frozenset()) -
         try:
             getattr(sm, fn)()
             results.append({"n": n, "name": name, "state": "ok", "sec": round(time.monotonic() - t0, 1)})
+        except Skip as e:                # «не настроено» — не красное, следующие шаги идут
+            results.append({"n": n, "name": name, "state": str(e)})
         except Fail as e:
             failed = {"n": n, "name": name, "why": str(e)}
             results.append({**failed, "state": "красный", "sec": round(time.monotonic() - t0, 1)})
