@@ -5,12 +5,13 @@ from pathlib import Path
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
 INDEX = (WEB / "index.html").read_text(encoding="utf-8")
 NEWCHAT = (WEB / "js" / "newchat.js").read_text(encoding="utf-8")
+CARDS = (WEB / "js" / "cards.js").read_text(encoding="utf-8")       # строка ошибки — часть по требованию (размер ядра)
 
 
 def test_simple_send_shows_error_line_with_retry():
     body = INDEX.split("async function sSend()", 1)[1].split("function sNudge", 1)[0]
     assert "sendError(e, sSend, true)" in body and "t.value = text" in body        # текст вернулся в поле
-    fn = INDEX.split("function sendError", 1)[1].split("\n}\n", 1)[0]
+    fn = CARDS.split("function sendError", 1)[1].split("\n}\n", 1)[0]
     assert "textContent = msg" in fn and "se-retry" in fn and "${msg}" not in fn           # текст — не HTML
 
 

@@ -5,12 +5,15 @@ export function open(text, go, opt = {}) {
   const bg = document.createElement("div"); bg.className = "sheet-bg ask-bg";
   bg.innerHTML = `<div class="sheet ask hp" role="alertdialog" aria-modal="true" aria-labelledby="askT">
     <h4 id="askT"></h4><p class="ask-note" hidden></p>
-    <div class="ask-btns"><button type="button" class="btn-outlined" data-no></button><button type="button" class="btn-filled btn-danger" data-yes></button></div></div>`;
+    <div class="ask-btns"><button type="button" class="btn ghost" data-no></button><button type="button" class="btn" data-yes></button></div></div>`;
   bg.querySelector("#askT").textContent = head;
   const note = bg.querySelector(".ask-note"), more = rest.join("\n").trim();
   if (more) { note.textContent = more; note.hidden = false; }
   const no = bg.querySelector("[data-no]"), yes = bg.querySelector("[data-yes]");
   no.textContent = opt.no || "Отмена"; yes.textContent = opt.yes || "Подтвердить";
+  // красная — только когда что-то удаляется или теряется (владелец 19.12); «Выйти», «Завершить» — обычная главная
+  const bad = opt.danger ?? /удал|отзов|отключ|убра|отвяз|меняет/i.test(String(text));
+  yes.classList.toggle("danger", bad);
   bg.addEventListener("click", (e) => {
     if (e.target === bg || e.target.closest("[data-no]")) return bg.remove();
     if (e.target.closest("[data-yes]")) { bg.remove(); go(); }

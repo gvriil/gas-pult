@@ -1,7 +1,7 @@
 {
   "00 GET /api/spaces": [200, "application/json", {"tenants": [{"slug": "alpha", "budget": {"usd": 5}}, {"slug": "beta", "budget": {"usd": 5}}]}, [["tenants.status", [], [["check", true]]], ["space_budget", ["alpha"], []], ["space_budget", ["beta"], []]]],
   "01 GET /api/spaces (viewer)": [403, "application/json", {"error": "это могут владелец и админ"}, []],
-  "02 GET /api/spaces (spacer)": [403, "application/json", {"error": "в демо-пространстве этого нет", "code": "space"}, []],
+  "02 GET /api/spaces (spacer)": [403, "application/json", {"error": "Это действие доступно только владельцу пульта", "code": "space"}, []],
   "03 GET /api/space/sessions?space=beta": [200, "application/json", {"sessions": []}, [["space_list", ["beta"], []]]],
   "04 GET /api/space/sessions?space=..": [400, "application/json", {"error": "имя пространства — 2–24 знака: латиница a–z, цифры и дефис, начинается с буквы"}, []],
   "05 GET /api/space/sessions": [400, "application/json", {"error": "это действие — для сессий демо-пространства"}, []],
@@ -27,7 +27,7 @@
   "25 POST /api/space/budget/add": [200, "application/json", {"usd": 6}, [["budget_add", ["beta", "float", 1], []]]],
   "26 POST /api/space/budget/add": [400, "application/json", {"error": "имя пространства — 2–24 знака: латиница a–z, цифры и дефис, начинается с буквы"}, []],
   "27 POST /api/space/budget/add": [400, "application/json", {"error": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"}, []],
-  "28 POST /api/space/budget/add (spacer)": [403, "application/json", {"error": "в демо-пространстве этого нет", "code": "space"}, []],
+  "28 POST /api/space/budget/add (spacer)": [403, "application/json", {"error": "Это действие доступно только владельцу пульта", "code": "space"}, []],
   "29 POST /api/space/close": [200, "application/json", {"result": "closed"}, [["space_close", ["beta", "@8", true], []], ["focus.end_window", ["@8"], []]]],
   "30 POST /api/space/close": [404, "application/json", {"error": "нет такого"}, [["space_close", ["beta", "nope", false], []]]],
   "31 POST /api/space/close": [400, "application/json", {"error": "это действие — для сессий демо-пространства"}, []],
@@ -56,11 +56,11 @@
   "54 POST /api/space/task": [200, "application/json", {"ok": true}, [["space_task", ["beta", "Задача", "Сделай"], [["uid", 1]]]]],
   "55 POST /api/space/task": [404, "application/json", {"error": "нет такого"}, [["space_task", ["nope", "", ""], [["uid", 1]]]]],
   "56 POST /api/space/task": [400, "application/json", {"error": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"}, []],
-  "57 POST /api/space/task (spacer)": [403, "application/json", {"error": "в демо-пространстве этого нет", "code": "space"}, []],
+  "57 POST /api/space/task (spacer)": [403, "application/json", {"error": "Это действие доступно только владельцу пульта", "code": "space"}, []],
   "58 POST /api/space/connect": [200, "application/json", {"ok": true}, [["owner_join", ["dict"], []]]],
   "59 POST /api/space/connect": [404, "application/json", {"error": "окна уже нет"}, []],
   "60 POST /api/space/connect": [404, "application/json", {"error": "окна уже нет"}, []],
   "61 POST /api/space/connect": [400, "application/json", {"error": "Expecting property name enclosed in double quotes: line 1 column 2 (char 1)"}, []],
-  "62 POST /api/space/connect (spacer)": [403, "application/json", {"error": "в демо-пространстве этого нет", "code": "space"}, []],
+  "62 POST /api/space/connect (spacer)": [403, "application/json", {"error": "Это действие доступно только владельцу пульта", "code": "space"}, []],
   "63 POST /api/space/connect (viewer)": [403, "application/json", {"error": "это могут владелец и админ"}, []]
 }
