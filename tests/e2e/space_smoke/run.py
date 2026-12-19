@@ -196,6 +196,27 @@ def run(sm: Smoke, only: set[int] | None = None, skip: set[int] = frozenset()) -
     return {"ok": failed is None, "failed": failed, "steps": results}
 
 
+def shot(base: str, cookie: str, folder: Path, name: str) -> str:
+    """Снимок панели (390 px) под сессией участника при красном шаге — в папку проверки; вернёт имя файла или «».
+    Нужен Playwright с Chromium (``pip install playwright``); нет — проверка не падает, снимка просто нет."""
+    try:
+        from playwright.sync_api import sync_playwright
+        key, _, val = cookie.partition("=")
+        folder.mkdir(parents=True, exist_ok=True)
+        file = folder / name
+        with sync_playwright() as p:
+            br = p.chromium.launch(headless=True)
+            ctx = br.new_context(viewport={"width": 390, "height": 844})
+            ctx.add_cookies([{"name": key.strip(), "value": val.strip(), "url": base}])
+            page = ctx.new_page()
+            page.goto(base + "/", wait_until="networkidle", timeout=30000)
+            page.screenshot(path=str(file))
+            br.close()
+        return name
+    except Exception:         # нет браузера, панель недоступна — снимок необязателен
+        return ""
+
+
 def issue(report: dict) -> str:
     """GitHub issue «Пространство сломано: шаг N — …»; повтор того же шага — комментарий в открытый issue."""
     f = report["failed"]
@@ -204,6 +225,8 @@ def issue(report: dict) -> str:
     lines = [f"- {s['n']}. {s['name']}: {s['state']}" + (f" ({s['why']})" if s.get("why") else "")
              for s in report["steps"]]
     body = "Ночная проверка или проверка после выкладки тестового пространства упала.\n\n" + "\n".join(lines)
+    if report.get("shot"):
+        body += f"\n\nСнимок экрана (390 px, сессия участника): файл `{report['shot']}` в папке проверки на сервере."
     subprocess.run(["gh", "label", "create", label, "--color", "B60205",
                     "--description", "Сквозная проверка пространства"], capture_output=True)
     found = subprocess.run(["gh", "issue", "list", "--label", label, "--state", "open", "--limit", "50", "--json",
@@ -223,6 +246,7 @@ def main(argv=None) -> int:
     ap.add_argument("--cookie-file", default=os.environ.get("GAS_SMOKE_COOKIE_FILE", ""))
     ap.add_argument("--space", default=os.environ.get("GAS_SMOKE_SPACE", ""))
     ap.add_argument("--issue", action="store_true")
+    ap.add_argument("--shot-dir", default=os.environ.get("GAS_SMOKE_SHOT_DIR", ""))
     ap.add_argument("--only", default="")
     ap.add_argument("--skip", default="")
     a = ap.parse_args(argv)
@@ -234,7 +258,11 @@ def main(argv=None) -> int:
         print("файл с куки должен быть 0600", file=sys.stderr)
         return 2
     parse = lambda s: {int(x) for x in s.split(",") if x.strip()}      # noqa: E731
-    rep = run(Smoke(a.base, cf.read_text().strip(), a.space), parse(a.only) or None, parse(a.skip))
+    cookie = cf.read_text().strip()
+    rep = run(Smoke(a.base, cookie, a.space), parse(a.only) or None, parse(a.skip))
+    if not rep["ok"] and a.shot_dir:
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        rep["shot"] = shot(a.base, cookie, Path(a.shot_dir).expanduser(), f"step{rep['failed']['n']}-{stamp}.png")
     print(json.dumps(rep, ensure_ascii=False, indent=1))
     if not rep["ok"] and a.issue:
         print(issue(rep), file=sys.stderr)

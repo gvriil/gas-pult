@@ -187,3 +187,18 @@ def test_systemd_units_point_to_the_wrapper_and_watch_deploy_log():
     path = (d / "gas-pult-space-smoke-after-deploy.path").read_text()
     assert "PathChanged=%h/.local/state/gas-pult-deploy/log" in path
     assert "OnCalendar=*-*-* 03:40" in (d / "gas-pult-space-smoke.timer").read_text()
+
+
+def test_shot_is_optional_and_named_by_step(monkeypatch, tmp_path):
+    """Нет Playwright или панели — снимка нет, прогон не падает; issue упоминает файл, если снимок сделан."""
+    assert smoke.shot("http://127.0.0.1:9", "sid=ok", tmp_path / "s", "x.png") == ""
+    calls = []
+
+    class R:
+        stdout, stderr = "", ""
+
+    monkeypatch.setattr(smoke.subprocess, "run", lambda cmd, **kw: calls.append(cmd) or R())
+    smoke.issue({"ok": False, "failed": {"n": 2, "name": "n", "why": "w"}, "shot": "step2-1.png",
+                 "steps": [{"n": 2, "name": "n", "state": "красный", "why": "w"}]})
+    create = next(c for c in calls if c[:3] == ["gh", "issue", "create"])
+    assert "step2-1.png" in create[create.index("--body") + 1]

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Сквозная проверка тестового пространства (tests/e2e/space_smoke/run.py) — ночью и после каждой выкладки.
 # Настройка — файл ~/.config/gas-pult/space-smoke.env (0600, в git не попадает):
+#   (необязательно: GAS_SMOKE_PYTHON=путь к python с Playwright — снимок экрана при красном шаге)
 #   GAS_SMOKE_BASE=https://<адрес панели>   GAS_SMOKE_COOKIE_FILE=~/.config/gas-pult/space-smoke.cookie   GAS_SMOKE_SPACE=<слово пространства>
 # Не настроено — тихо выходит (0). Выкладку не держит: после выкладки таймер/путь запускает его отдельной службой.
 #   tools/space_smoke.sh               — один прогон (ночной)
@@ -21,7 +22,7 @@ fi
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/gas-pult-space-smoke.lock"
 flock -n 9 || { echo "space_smoke: прогон уже идёт"; exit 0; }
 out="$STATE/last.json"
-python3 "$HERE/../tests/e2e/space_smoke/run.py" --base "$GAS_SMOKE_BASE" --cookie-file "${GAS_SMOKE_COOKIE_FILE/#\~/$HOME}" \
+"${GAS_SMOKE_PYTHON:-python3}" "$HERE/../tests/e2e/space_smoke/run.py" --shot-dir "$STATE/shots" --base "$GAS_SMOKE_BASE" --cookie-file "${GAS_SMOKE_COOKIE_FILE/#\~/$HOME}" \
   --space "${GAS_SMOKE_SPACE:-}" --issue > "$out" 2> "$STATE/last.err"
 rc=$?
 printf '%s\t%s\t%s\n' "$(date -Is)" "$rc" "${1:-nightly}" >> "$STATE/history.log"
