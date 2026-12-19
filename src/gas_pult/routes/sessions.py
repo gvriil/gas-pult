@@ -454,7 +454,7 @@ def restart(self, b: dict):
     wid = str(b.get("w") or "")
     w = panel.window(wid) or panel.session_window(wid)
     role = self.who()[1]
-    mine = self.focused is not None or str(w.get("by") or "") == str(self.terms_uid())
+    mine = getattr(self, "focused", None) is not None or str(w.get("by") or "") == str(self.terms_uid())
     change = str(b.get("profile", "")) not in ("", w.get("profile") or w.get("mark") or "")
     if role == "member" and not mine:
         raise PermissionError("участник перезапускает только свои чаты")   # чужое окно — владельца или другого человека
