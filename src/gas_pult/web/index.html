@@ -298,7 +298,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   #home { padding-bottom: 16px; }
 
   /* ===== Кнопки и формы ===== */
-  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 0; border-radius: var(--radius-sm); padding: 0 16px;
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: auto; max-width: 100%; border: 0; border-radius: var(--radius-sm); padding: 0 16px;
          font-weight: 500; background: var(--accent-primary); color: var(--on-accent); margin: 8px 0; min-height: 44px; }
   .btn.ghost { background: transparent; color: var(--text-primary); border: 1px solid var(--border-subtle); }
   .btn.quiet { background: var(--bg-subtle); color: var(--text-primary); }
@@ -753,11 +753,9 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sheet button:focus-visible, .scn-opt:focus-visible, .toast-undo:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
   .sheet button.just { background: color-mix(in srgb, var(--accent-primary) 14%, transparent); }
   .toast-undo { border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; padding: 8px; min-height: 44px; }
-  .sheet .row2 { display: flex; gap: 8px; padding: 12px 16px 4px; }
-  .sheet .row2 .btn { flex: 1; margin: 0; min-height: 0; justify-content: center; font-size: calc(15px * var(--fz, 1)); }   /* .btn, а не пункт шторки */
+  .sheet .row2 { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px 4px; }
+  .sheet .row2 .btn { flex: 0 0 auto; margin: 0; }   /* .btn, а не пункт шторки; по содержимому, справа */
   .sheet .row2 input { flex: 3; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; }
-  .sheet .row2 .btn:not(.ghost) { background: var(--accent-primary); color: var(--on-accent); }
-  .sheet .row2 .btn.ghost { border: 1px solid var(--border-subtle); }
   /* Чат прежде всего (телефон): имя сессии с ▾ — переключатель; тихая точка — что-то ждёт в другой сессии */
   .top h1.sw { cursor: pointer; display: flex; align-items: center; gap: 4px; }
   .top h1.sw .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -991,9 +989,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .pin-h .i { width: 16px; height: 16px; }
   #home .card { -webkit-touch-callout: none; }        /* долгое нажатие — наше меню, не системное */
   .name .pinmark .i { display: inline-block; width: 14px; height: 14px; color: var(--accent-primary); vertical-align: -2px; margin-right: 4px; }
-  .sheet.s-sheet .btn.wide { width: 100%; min-height: 48px; margin: 6px 0 4px; justify-content: center; border-radius: var(--radius-pill);
-    background: var(--accent-primary); color: var(--on-accent); font-weight: 600; }
-  .sheet.s-sheet .btn.wide:disabled { opacity: .45; } .sheet.s-sheet .btn.wide.danger { background: transparent; border: 1px solid var(--status-danger); color: var(--status-danger); } .sheet.s-sheet .field input { width: 100%; }
+  .sheet.s-sheet .btn.wide:disabled { opacity: .5; } .sheet.s-sheet .field input { width: 100%; }
   .sheet.s-sheet .ss-row { padding: 10px 0; border-top: 1px solid var(--border-subtle); } .sheet.s-sheet .ss-row b { display: block; overflow-wrap: anywhere; }
   .sheet.s-sheet .ss-row small { display: block; color: var(--text-secondary); margin: 2px 0 6px; }
   /* Репозитории сессии (задача 43): строка на карточке и список в шторке с поиском */
@@ -7463,7 +7459,7 @@ function sendError(e, retry, simple) {
   clearSendError();
   const msg = failText(e, L("send.err.net", "Не отправилось: нет связи с пультом. Текст сохранён."));
   const n = document.createElement("div"); n.className = "send-err"; n.setAttribute("role", "alert");
-  n.innerHTML = `${ic("warn", "s16")}<span class="se-t"></span><button type="button" class="btn-outlined se-retry"></button>`;
+  n.innerHTML = `${ic("warn", "s16")}<span class="se-t"></span><button type="button" class="btn ghost sm se-retry"></button>`;
   n.querySelector(".se-t").textContent = msg; n.querySelector(".se-retry").textContent = L("send.retry", "Повторить");
   n.querySelector(".se-retry").onclick = () => { clearSendError(); retry(); };
   box.before(n);
