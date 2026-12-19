@@ -1129,7 +1129,8 @@ def families(models: list[dict]) -> list[dict]:
 def title_of(model_id: str, models: list[dict]) -> str:
     """Имя модели из журнала для человека («google/gemini-4-neon-medium» → «Gemini Neon (Medium)»); иначе как есть."""
     slug = str(model_id or "").rsplit("/", 1)[-1]
-    return next((str(m.get("title") or slug) for m in models or () if m.get("id") == slug), str(model_id or ""))
+    return next((str(m.get("title") or slug) for m in models or ()
+                 if str(m.get("id") or "").rsplit("/", 1)[-1] == slug), str(model_id or ""))
 
 
 def explicit(p: dict, models: list[dict]) -> dict:

@@ -459,11 +459,16 @@ class SpacesPart:
         человеку («Поставщики») в списке нет. ``w`` нет — выбор для НОВОГО чата: только то, что человеку можно запустить
         (``space_launchable``), «сейчас» пусто."""
         if w is None:
-            return {"profiles": self.space_launchable(slug, uid), "profile": "", "model": "", "effort": ""}
+            return {"profiles": self.space_launchable(slug, uid), "profile": "", "model": "", "effort": "",
+                    "connect": self.space_connectable(slug, uid)}
         shut = self.person_closed(uid) if uid is not None else set()
         return {"profiles": space_models.choices(slug, self.cfg.models, closed=shut),
+                "connect": space_models.connectable(slug, closed=shut),
                 "profile": w.get("profile") or w.get("mark") or "claude", "effort": "",
                 "model": "" if w.get("asked") == "default" else w.get("asked") or ""}   # «default» — окна #714
+
+    def space_connectable(self, slug: str, uid=None) -> list[dict]:
+        return space_models.connectable(slug, closed=self.person_closed(uid) if uid is not None else set())
 
     SWITCHING: ClassVar[set] = set()                    # окна пространств, которым сейчас меняют модель
     SWITCH_LOCK: ClassVar[threading.Lock] = threading.Lock()

@@ -40,13 +40,15 @@ const otherItem = (s) => meta.role === "viewer" ? [] : [{ label: "Другой �
   run: () => (s ? switchProfile(s) : pickProfile(draftPick, undefined, { all: true })) }];
 // Участнику и пространству «Другой поставщик…» не нужен (набор задаёт владелец), но что можно подключить самому — видно:
 // ключ поставщика, которого в листе ещё нет («Подключить ключ OpenRouter»). Подключать нечего — пункта нет.
-const connectable = (profs) => {
+const connectable = (profs, d) => {
   const have = new Set(profs.map((p) => p.id));
-  const list = (meta?.profiles || []).filter((p) => p.needs_key && !p.key && !p.gateway && !p.oauth_only && !p.denied && !p.not_ready && !have.has(p.id));
+  // участнику пространства /api/meta отдаёт profiles: [] — подключаемое приходит в ответе самого листа (``d.connect``)
+  const list = (d?.connect || (meta?.profiles || []).filter((p) => p.needs_key && !p.key && !p.gateway && !p.oauth_only
+    && !p.denied && !p.not_ready)).filter((p) => !have.has(p.id));
   return list.find((p) => p.id === "openrouter") || list[0] || null;
 };
-const connectBtn = (profs) => meta?.role === "viewer" || !connectable(profs) ? ""
-  : `<button class="mp-other" type="button" id="mpConnect">${ic("key")}<span>Подключить ключ ${esc(connectable(profs).title)}</span></button>`;
+const connectBtn = (profs, d) => meta?.role === "viewer" || !connectable(profs, d) ? ""
+  : `<button class="mp-other" type="button" id="mpConnect">${ic("key")}<span>Подключить ключ ${esc(connectable(profs, d).title)}</span></button>`;
 const otherBtn = (s) => meta.role === "viewer" ? ""
   : `<button class="mp-other" type="button" id="mpOther">${ic("swap")}<span>Другой поставщик или агент…</span></button>`;
 
@@ -93,7 +95,7 @@ function choiceSheet(s, d, onApply, owner) {
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.model");
   bg.innerHTML = `<div class="sheet mpick" role="dialog" aria-label="Модель"><h3>Модель · ${s ? "этот чат" : "новый чат"}</h3>
     <div class="mp-sub">${s && now ? "Сейчас: <b>" + esc(now) + "</b>" : "Подписки — первыми, затем OpenRouter и другие ключи"}</div>
-    <div class="mp-body" id="spBody"></div><div class="mp-foot"><button class="btn" type="button" id="spOk"></button>${owner ? otherBtn(s) : connectBtn(profs)}</div>
+    <div class="mp-body" id="spBody"></div><div class="mp-foot"><button class="btn" type="button" id="spOk"></button>${owner ? otherBtn(s) : connectBtn(profs, d)}</div>
     <button class="cancel" data-close>Закрыть</button></div>`;
   document.body.append(bg);
   let warned = false;                                      // расхождение «работает одно, при перезапуске — другое» решено
@@ -131,7 +133,7 @@ function choiceSheet(s, d, onApply, owner) {
     }
     if (eb) { sel.e = eb.dataset.e; return draw(); }
     if (e.target.closest("#mpOther")) { bg.remove(); return s ? switchProfile(s) : pickProfile(draftPick, undefined, { all: true }); }
-    if (e.target.closest("#mpConnect")) { const p = connectable(profs); bg.remove(); return p && profileForm(p); }
+    if (e.target.closest("#mpConnect")) { const p = connectable(profs, d); bg.remove(); return p && profileForm(p); }
     if (e.target.closest("#spOk")) {
       const p = cur(), m = mod(); if (!p || !m) return;
       bg.remove();
