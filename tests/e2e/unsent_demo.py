@@ -34,6 +34,7 @@ def run(base: str):
         pg.evaluate(f"openSession({sid!r})")
         pg.clock.run_for(1500)
         pg.evaluate(FAIL)
+        pg.evaluate("turnRunning = () => false")       # здесь — отправка и её сбои; «Добавить» — test_add_to_turn
 
         def send(t):
             pg.fill("#input", t)

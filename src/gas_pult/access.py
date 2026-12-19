@@ -170,7 +170,7 @@ CONFIRM |= {"/api/drafts/yes"}
 SPACE_AMB = {"/api/space/models", "/api/space/model"}
 # Экран нового чата зовёт список интеграций владельца и подсказку «куда отнести задачу» — в пространстве их нет, но и
 # ошибки человеку не нужны (19.12, alexey-354: 403 в консоли и сети при каждом новом чате): отдаём пустой ответ.
-SPACE_EMPTY = {"/api/mcp": {"servers": []}, "/api/route": {"route": None}}
+SPACE_EMPTY = {"/api/mcp": {"servers": []}, "/api/route": {"route": None}, "/api/cmds": {"cmds": [], "host": ""}}
 OWNER_ONLY |= {"/api/people/level"}
 # «Поставщики» человека (владелец 18.12): OpenRouter, Claude, Gemini — открывает только владелец (модель и расход).
 OWNER_ONLY |= {"/api/people/providers"}

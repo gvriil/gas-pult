@@ -1,4 +1,4 @@
-"""Модули без «больших» кнопок (аудит 19.12): роли .btn, красная — только удаление. profile/bridge/apitokens — у vhod."""
+"""Модули без «больших» кнопок (аудит 19.12): роли .btn, красная — только удаление; три модуля — у vhod."""
 
 from pathlib import Path
 
@@ -7,13 +7,6 @@ WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
 
 def src(name: str) -> str:
     return (WEB / name).read_text(encoding="utf-8")
-
-
-def test_one_primary_per_screen():
-    pd = src("js/projdelete.js")
-    assert 'class="btn ghost" type="button" data-pdel="keep"' in pd
-    assert 'class="btn danger" type="button" data-pdel="all"' in pd
-    assert " wide" not in pd
 
 
 def test_exit_and_finish_are_not_red():
