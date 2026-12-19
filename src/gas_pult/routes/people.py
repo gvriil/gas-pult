@@ -26,7 +26,6 @@ from gas_pult import (
     focus,
     gate,
     invites,
-    personas,
     space_remind,
     tenants,
     terms,
@@ -137,11 +136,7 @@ def prefs_set(self, b: dict):
     lang, uid, role = b.get("lang"), self.terms_uid(), self.who()[1]
     if b.get("simple") is True and panel.is_owner(uid):
         raise ValueError("ваше пространство — всегда полный пульт; простой режим — в «Демо и тестах»")
-    if b.get("simple") is not None and not panel.is_owner(uid):   # прежний переключатель — смена роли
-        cur = panel.ui(uid, role)["persona"]
-        want = b.get("simple") is True
-        if want != (cur in personas.SIMPLE):
-            panel.set_ui(uid, role, {"persona": "business_owner" if want else "developer"})
+    # простой режим — личная настройка (ниже, set_prefs); роль он не меняет (19.12: роль — только подпись)
     rate = b.get("rate")
     if rate is not None and (isinstance(rate, bool) or not isinstance(rate, int | float)):
         raise ValueError("скорость — 1, 1.25, 1.5 или 2")

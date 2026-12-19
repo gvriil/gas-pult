@@ -187,7 +187,9 @@ def test_tester_meta_and_view(world):
     assert m["projects"] == [] and m["host"] == "Демо для кафе" and m["profiles"] == []
     # владелец 19.11 и 20.11: в пространстве — та же панель пульта (вид разработчика), «весь функционал»: терминал
     # (своё пространство) и расход (бюджет пространства) — есть; журнала действий — нет (GAS-38)
-    assert m["space"]["slug"] == "demo" and m["ui"]["persona"] == "developer" and m["ui"]["space"]["slug"] == "demo"
+    # роль пространства — подпись (persona из tenant.json), вид — полный, как у владельца (19.12)
+    assert m["space"]["slug"] == "demo" and m["ui"]["persona"] == "point_admin" and m["ui"]["space"]["slug"] == "demo"
+    assert "cap.dev_sessions" in m["ui"]["caps"] and m["ui"]["simple"] is False
     caps = set(m["ui"]["caps"])
     assert {"cap.dev_sessions", "cap.dev_terminal", "cap.dev_cost_tokens"} <= caps and "cap.audit_journal" not in caps
     assert m["tty"] is True
