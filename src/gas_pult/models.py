@@ -407,7 +407,7 @@ def env_of(p: dict, key: str, state: dict) -> dict:
         env.update(ANTHROPIC_DEFAULT_HAIKU_MODEL=fast, CLAUDE_CODE_SUBAGENT_MODEL=fast)
     if main in WINDOWS:
         env[WINDOW_ENV] = str(WINDOWS[main])
-    return {**env, **p.get("env", {})}
+    return {**env, **p.get("env", {}), base_mcp.PROFILE_KEY: p["id"]}   # метка профиля: Google закрыт по умолчанию
 
 
 def with_home(cmd: str, home: Path | None) -> str:

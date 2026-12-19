@@ -99,6 +99,34 @@ def test_models_that_do_not_learn_keep_their_servers(home, monkeypatch):
     assert "hooks" not in json.loads((models.profiles_dir() / "zai.json").read_text())
 
 
+GATEWAY = {"model_profiles": {"gigachat": {"base_url": "http://gw.example:4000"},
+                              "yandexgpt": {"base_url": "http://gw.example:4001"}}}
+
+
+@pytest.mark.parametrize("profile", ["gigachat", "yandexgpt"])
+def test_gateway_profiles_are_closed_by_default(home, profile):
+    """Владелец 19.12: шлюз клиента без «deepseek» в адресе всё равно не в списке разрешённых — фильтр включён."""
+    providers.save_key(profile, "gw-test-key-123456")
+    cmd = models.command("claude", profile, GATEWAY, path=str(home / "proj"))
+    names = set(json.loads(Path(_mcp_file(cmd)).read_text())["mcpServers"])
+    assert not names & {"gdrive", "google-drive", "my-disk", "sheets", "docs", "gmail"}
+    s = json.loads((models.profiles_dir() / f"{profile}.json").read_text())
+    assert "drive-hook" in s["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+    assert s["env"]["GAS_PULT_PROFILE"] == profile
+
+
+def test_unknown_new_profile_is_closed_and_allowed_stay_open(home, monkeypatch):
+    fake = {"id": "newmodel", "title": "N", "short": "N", "key": "newmodel", "base_url": "http://gw.example/v1",
+            "main": "m", "fast": "m", "works": [], "env": {}}
+    monkeypatch.setattr(models, "BY_ID", {**models.BY_ID, "newmodel": fake})
+    providers.save_key("zai", "zai-test-key-123456")
+    monkeypatch.setattr(providers, "load_keys", lambda: {"newmodel": "k", "zai": "z", "openrouter": "o"})
+    assert "--strict-mcp-config" in models.command("claude", "newmodel", {}, path=str(home / "proj"))
+    for ok in ("zai", "openrouter"):
+        assert "--strict-mcp-config" not in models.command("claude", ok, {}, path=str(home / "proj")), ok
+    assert models.command("claude", "claude", {}) == "claude"
+
+
 def test_deepseek_also_closed(home):
     providers.save_key("deepseek", "ds-test-key-123456")
     assert "--strict-mcp-config" in models.command("claude", "deepseek", {})

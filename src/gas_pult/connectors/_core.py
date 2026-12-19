@@ -377,4 +377,7 @@ def window_learns(env=None) -> str | None:
         return "DeepSeek напрямую может учиться на данных"
     if openrouter and not ok:
         return "OpenRouter — только с data_collection=deny и zdr (пульт не подтвердил: GAS_GOOGLE_OK)"
+    prof = str(env.get("GAS_PULT_PROFILE") or "").strip().lower()      # закрыто по умолчанию (как base_mcp)
+    if prof and prof not in ("claude", "openrouter", "zai"):
+        return f"профиль «{prof}» не в списке моделей, которые на данных не учатся"
     return None
