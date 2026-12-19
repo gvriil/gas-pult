@@ -1955,7 +1955,7 @@ const named = (x) => { if (x.wname) return x; const ok = !!x.title && !x.title_s
 const navOn = () => (!FOCUS || meta?.focus?.mode !== "demo") && !SIM.on && !!meta && !["login", "terms", "country", "persona"].includes(view);
 const lastMsg = (s) => Math.max(+s.said || 0, +s.asked || 0) || +s.changed || 0;
 const projMine = (p) => !FOCUS && (meta?.role === "owner" || (meta?.role !== "viewer" && !!p?.own));   // «Переименовать», «О проекте»: свой проект
-const canPin = (s) => meta?.role !== "viewer" && !FOCUS && !s?.space;
+const canPin = (s) => meta?.role !== "viewer" && !FOCUS && !(s?.space && String(s?.id || "").startsWith("s:"));   // чат пространства — да (личное закрепление); проект пространства — пока нет
 function navTime(ts) {  // сегодня — время, вчера — «вчера», раньше — дата
   if (!ts) return "";
   const d = new Date(ts * 1000), now = new Date(), p = (x) => String(x).padStart(2, "0");

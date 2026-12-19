@@ -319,7 +319,9 @@
     "operationId": "post_pin",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {
@@ -14726,7 +14728,9 @@
     "operationId": "post_order",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {

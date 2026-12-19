@@ -172,6 +172,11 @@ SPACE_OK |= set(SPACE_CHAT)
 # СВОЁМ пространстве роль-ворота его пропускают (``SPACE_SHARED``), а свой проект проверяет сам маршрут.
 SPACE_SHARED = frozenset({"/api/project/delete"})
 SPACE_OK |= SPACE_SHARED
+# Закрепить открытый чат и свой порядок в списке — личные настройки человека (``pins[uid]``, ``order[uid]``): один
+# адрес для владельца и участника (0015). Окно берётся общим разрешением — только своё; закрепление проектов
+# пространства — позже.
+SPACE_PERSONAL = ("/api/pin", "/api/order")
+SPACE_OK |= set(SPACE_PERSONAL)
 SPACE_OK |= set(SPACE_PROJ)
 # «Инструкции» пространства и его проектов (instr_space.py): описание, файлы-контекст — только своего пространства.
 SPACE_OK |= {"/api/instr", "/api/instr/file", "/api/instr/file/remove", "/api/instr/text"}
@@ -207,16 +212,15 @@ SPACE_CLOSED = frozenset({
     "/api/focus/auth/email/verify", "/api/focus/auth/tg", "/api/focus/back", "/api/focus/back/email",
     "/api/focus/back/email/verify", "/api/focus/back/tg", "/api/focus/bridge", "/api/focus/bridge/pair",
     "/api/focus/bridge/private", "/api/focus/bridge/revoke", "/api/focus/device", "/api/focus/device/drop",
-    "/api/focus/devices", "/api/focus/extend",
-    "/api/focus/guard/email", "/api/focus/guard/options", "/api/focus/list", "/api/focus/new", "/api/focus/open",
-    "/api/focus/qr", "/api/focus/revoke", "/api/focus/send", "/api/folder", "/api/gate/desktop", "/api/invite",
-    "/api/invite/check", "/api/invite/enter", "/api/login/2fa", "/api/login/email/start", "/api/login/email/verify",
-    "/api/login/methods", "/api/login/oidc/{provider}/{step}", "/api/login/passkey/options",
-    "/api/login/passkey/verify", "/api/login/start", "/api/login/tg", "/api/login/verify", "/api/mcp/add",
-    "/api/mcp/connected", "/api/mcp/finish", "/api/mcp/login", "/api/mcp/remove", "/api/model",
-    "/api/module/schedule", "/api/modules", "/api/modules/create", "/api/mt", "/api/mt/audio", "/api/mt/card",
-    "/api/offer/{code}", "/api/offer/{code}/{act}", "/api/oidc", "/api/oidc/link", "/api/oidc/unlink", "/api/order",
-    "/api/pin", "/api/project/about", "/api/project/chat", "/api/project/update", "/api/q/{code}",
+    "/api/focus/devices", "/api/focus/extend", "/api/focus/guard/email", "/api/focus/guard/options",
+    "/api/focus/list", "/api/focus/new", "/api/focus/open", "/api/focus/qr", "/api/focus/revoke", "/api/focus/send",
+    "/api/folder", "/api/gate/desktop", "/api/invite", "/api/invite/check", "/api/invite/enter", "/api/login/2fa",
+    "/api/login/email/start", "/api/login/email/verify", "/api/login/methods", "/api/login/oidc/{provider}/{step}",
+    "/api/login/passkey/options", "/api/login/passkey/verify", "/api/login/start", "/api/login/tg",
+    "/api/login/verify", "/api/mcp/add", "/api/mcp/connected", "/api/mcp/finish", "/api/mcp/login",
+    "/api/mcp/remove", "/api/model", "/api/module/schedule", "/api/modules", "/api/modules/create", "/api/mt",
+    "/api/mt/audio", "/api/mt/card", "/api/offer/{code}", "/api/offer/{code}/{act}", "/api/oidc", "/api/oidc/link",
+    "/api/oidc/unlink", "/api/project/about", "/api/project/chat", "/api/project/update", "/api/q/{code}",
     "/api/q/{code}/live", "/api/q/{code}/open", "/api/q/{code}/save", "/api/q/{code}/stt", "/api/q/{code}/submit",
     "/api/restart", "/api/share", "/api/share/devices", "/api/share/devices/new", "/api/share/devices/revoke",
     "/api/share/done", "/api/share/file", "/api/share/list", "/api/space/model", "/api/space/models", "/api/upload",
