@@ -101,3 +101,41 @@ def test_panel_offers_trash_command_in_space():
     from pathlib import Path
     html = (Path(__file__).parent.parent / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
     assert '(own || rw && !FOCUS) && { id: "trash"' in html
+
+
+AGY_CID = "22222222-2222-4222-8222-222222222222"
+
+
+def test_gemini_chat_delete_goes_to_trash_and_restore_reopens_it(chat, monkeypatch):
+    """Финальный прогон alexey-354: удаление чата Gemini (agy) не давало записи в корзине. Разговор лежит в истории agy
+    (данные не двигаем) — в корзине метка на 30 дней, «Вернуть» открывает окно agy с тем же разговором."""
+    from gas_pult import space_agy
+    w = chat["w"]
+    tm = tenants.tmux_of("demo")
+    tm.run("set-option", "-w", "-t", chat["raw"], "@gas_pult", space_agy.MARK)         # окно — Gemini
+    tm.set_sid(chat["raw"], AGY_CID)
+    opened = []
+    monkeypatch.setattr(space_agy, "new_window",
+                        lambda slug, name, path, sid="", **k: opened.append((name, path, sid)) or "@77")
+    code, r = call(w, "/api/chat/delete", {"w": chat["wid"]})
+    assert code == 200 and r["kind"] == "chat" and r["agy"] is True and r["id"] and r["keep_days"] == 30, r
+    assert wait(lambda: tm.window(chat["raw"]) is None)
+    assert chat["jfile"].exists()                                  # журнал Claude этой папки не тронут
+    trash = call(w, "/api/chat/trash")[1]["trash"]
+    assert [x["sid"] for x in trash] == [AGY_CID] and trash[0]["agy"] is True and trash[0]["project"] == "s:demo:Меню"
+    assert call(w, "/api/space/sessions")[1]["chat_trash"][0]["agy"] is True
+    code, back = call(w, "/api/chat/restore", {"id": trash[0]["id"]})
+    assert code == 200 and back["agy"] is True and back["id"] == "t:demo:@77" and back["sid"] == AGY_CID, back
+    assert opened and opened[0][2] == AGY_CID and opened[0][1].endswith("/Меню")
+    assert call(w, "/api/chat/trash")[1]["trash"] == []   # метка убрана
+    assert call(w, "/api/chat/restore", {"id": trash[0]["id"]})[0] == 400   # второй раз — записи нет
+
+
+def test_gemini_window_without_conversation_is_just_closed(chat):
+    from gas_pult import space_agy
+    w = chat["w"]
+    tm = tenants.tmux_of("demo")
+    tm.run("set-option", "-w", "-t", chat["raw"], "@gas_pult", space_agy.MARK)
+    tm.set_sid(chat["raw"], "")
+    code, r = call(w, "/api/chat/delete", {"w": chat["wid"]})
+    assert code == 200 and r.get("empty") is True and r["id"] is None
