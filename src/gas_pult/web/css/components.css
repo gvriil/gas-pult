@@ -715,3 +715,9 @@
 .sheet.ask .ask-btns { display: flex; gap: 8px; margin-top: 20px; }
 .sheet.ask .ask-btns button { flex: 1 1 0; width: auto; margin: 0; }
 @media (min-width: 900px) { .sheet.ask { width: min(420px, 100%); } .sheet.ask .ask-btns { justify-content: flex-end; } .sheet.ask .ask-btns button { flex: 0 0 auto; min-width: 112px; } }
+
+/* ===== Карточка «Чат не проснулся» (js/cards.js) ===== */
+.ask .ask-why { margin: 0 0 10px; color: var(--text-secondary); line-height: 1.45; }
+.ask .ask-acts { display: flex; flex-wrap: wrap; gap: 8px; } .ask .ask-acts .btn { width: auto; flex: 0 0 auto; margin: 0; } .ask .ask-acts .btn.ghost { background: var(--bg-surface); }
+.ask .ask-more { margin: 0 0 10px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); } .ask .ask-more summary { cursor: pointer; }
+.ask .ask-more pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: calc(12px * var(--fz, 1)); }
