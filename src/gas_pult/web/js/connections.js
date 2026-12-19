@@ -45,8 +45,11 @@ export function remember(d) {
 // ---------- каталог ----------
 // Сегменты (владелец 19.12): что человеку нужно, а не как устроен каталог. Раздел каталога (cat) → сегмент; неизвестный → «Данные»
 export const SEGS = [["models", "Модели и подписки", ["ai"]], ["link", "Связь", ["messengers", "mail"]],
-  ["data", "Данные", ["docs", "research", "other"]], ["pc", "Компьютеры", []], ["biz", "Для бизнеса", []]];
-export const segOf = (cat) => (SEGS.find((s) => s[2].includes(cat)) || SEGS[2])[0];
+  ["data", "Данные", ["docs", "research", "other"]], ["pc", "Компьютеры", []], ["biz", "Для бизнеса", []], ["dev", "Для разработчика", []]];
+// Разработческое — отдельная группа (решение 0015): серверы MCP, трекеры и репозитории, свой сервер; видна в режиме разработчика
+const DEV_IDS = new Set(["github", "linear", "atlassian", "context7", "http", "stdio"]);
+export const segOf = (cat, id = "") => DEV_IDS.has(id) ? "dev" : (SEGS.find((s) => s[2].includes(cat)) || SEGS[2])[0];
+export const devOn = () => typeof dev !== "function" || dev("dev_models_mcp");
 const low = (s) => String(s || "").toLowerCase().replace(/ё/g, "е");
 // Поиск без задержки: все слова запроса — в названии, назначении (описании), id или названии раздела.
 export const hay = (x, catTitle = "") => low([x.title, x.about, x.id, catTitle].join(" "));
@@ -119,6 +122,11 @@ export function skeleton() {
 const entry = (go, title, about, hay) => `<button class="tile" data-go="${go}" data-s="${esc(low(title + " " + about + " " + hay))}"><div class="tl-head">${mono(title, go)}<span class="tl-title">${esc(title)}</span></div><small>${esc(about)}</small></button>`;
 export function goTiles(id, d) {
   if (d.focus) return "";
+  if (id === "link" && meta?.role !== "viewer") return [
+    typeof isGuest === "function" && isGuest() ? entry("tg", "Telegram", "ответы помощника — в телефон, даже когда страница закрыта", "бот уведомления") : "",
+    entry("email", "Почта для входа и оповещений", "вход по коду из письма, второй фактор, письма о важном", "email письмо вход"),
+    entry("push", "Уведомления на телефон", "когда помощник ответил или ждёт вас", "пуш уведомления телефон")].join("");
+  if (id === "dev" && meta?.space && meta?.role !== "viewer") return entry("smcp", "Серверы пространства", "GitHub, Linear, поиск, свой сервер — ключи хранятся у пространства", "mcp github linear сервер");
   if (id === "pc" && meta?.role === "owner") return entry("bridge", "Компьютеры — ваш браузер", "пульт управляет Chrome на вашем компьютере", "мост chrome браузер компьютер");
   if (id === "biz" && ((meta?.role === "owner" && !meta?.space) || (meta?.space && ["member", "admin"].includes(meta?.role))))
     return entry("apitokens", "Токены для 1С и CRM", "доступ к задачам и чатам по API; по умолчанию только чтение", "токен api 1с crm ключ доступа");
@@ -132,6 +140,10 @@ export function render(box, d, keep) {
       const g = e.target.closest("[data-go]"); if (!g) return;
       if (g.dataset.go === "bridge") part("bridge").then(() => bridgeSheet());
       else if (g.dataset.go === "apitokens") part("apitokens").then((m) => m.open());
+      else if (g.dataset.go === "email") part("email").then(() => emailSheet());
+      else if (g.dataset.go === "push") part("push").then((m) => m.open());
+      else if (g.dataset.go === "tg") part("invite").then((m) => m.tgConnect());
+      else if (g.dataset.go === "smcp") part("spacemcp").then((m) => m.open());
     });
   }
   if (!box.__ex) {                                     // «Как включить» у исполнителя или поставщика без ключа
@@ -140,7 +152,7 @@ export function render(box, d, keep) {
   }
   const q = keep ? box.querySelector("#connQ")?.value || "" : "";
   const srv = d.servers || [], ok = srv.filter((s) => s.ok), bad = srv.filter((s) => !s.ok && s.removable);
-  const all = items(d).map((x) => ({ ...x, seg: segOf(x.cat) }));
+  const all = items(d).map((x) => ({ ...x, seg: segOf(x.cat, x.id) }));
   const note = d.focus ? (d.space ? "Здесь — подключения вашего пространства. Ресурсы владельца пульта по этой ссылке не видны."
       : "По этой ссылке видны только ваши подключения. Своё пространство с подключениями выдаёт владелец пульта.")
     : d.personal ? "Подключения у каждого свои: здесь — ваши, они работают в сессиях, которые открыли вы. Аккаунт и правила сервиса — на вас."
@@ -160,6 +172,7 @@ export function render(box, d, keep) {
       const extra = id === "link" ? '<div id="msgKeys" class="cn-sub"></div>' : id === "data" ? '<div id="calKeys" class="cn-sub"></div>' : "";
       const more = id === "data" && !d.focus ? `<button class="tile" data-more="1" data-s="другой сервис каталог вручную адрес программа mcp"><span class="mono">${ic("plus")}</span><span>Другой сервис</span><small>каталог claude.ai или вручную</small></button>` : "";
       if (!mine.length && !extra && !more && !go) return "";
+      if (id === "dev" && !devOn()) return "";          // режим разработчика выключен — группы нет
       const models = id === "models" && meta?.role === "owner" && !FOCUS;   // ключи моделей — здесь (бывший блок «Модели»)
       return `<section class="cn-cat" data-cat="${esc(id)}" data-t="${esc(low(title))}"${models ? ' id="modelsBox" data-tour="models"' : ""}><div class="section">${esc(title)}</div>
         ${models ? `<p class="note">${EX ? esc(T("ex.conn.note")) : "Кроме Claude сессия может работать на моделях других поставщиков — по их ключу. Поставщик выбирается при «Новой сессии»."}</p>` : ""}
