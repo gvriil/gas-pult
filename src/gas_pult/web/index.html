@@ -349,7 +349,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .cc-sig .i { flex: none; color: var(--text-secondary); margin-top: 1px; } .cc-sig b { font-weight: 600; }
   .cc-sig .hint { margin-top: 2px; } .cc-sig a { color: var(--accent-primary); }
   .chip.sched { border: 0; cursor: pointer; } .chip.sched.off { opacity: .7; }
-  .panel.money { margin: 0 0 8px; padding: 10px 12px; border-color: var(--status-danger); } .money-act { display: flex; flex-wrap: wrap; gap: 8px; } .money-act .btn { width: auto; flex: 1 1 160px; margin: 0; }
+  .panel.money { margin: 0 0 8px; padding: 10px 12px; border-color: var(--status-danger); } .money-act { display: flex; flex-wrap: wrap; gap: 8px; } .money-act .btn { width: auto; flex: 0 0 auto; margin: 0; }
   .panel { background: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 14px; box-shadow: var(--shadow-sm); min-width: 0; }
   /* «Запасные»: порядок поставщиков, на которые сессия переходит сама */
   .fb-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px 0; border-top: 1px solid var(--border-subtle); }
@@ -410,28 +410,30 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .act .actstop ~ button { margin-left: 0; }          /* рядом с «Показать экран» и др.: отступ один — у «Остановить» */
   /* Нет нового хода и смены фазы 12/20/60 с — кнопки: проверить, сообщить по готовности, остановить */
   .actx { display: flex; flex-wrap: wrap; gap: 6px; margin: -10px 2px 16px; }
-  .actx button { border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--accent-primary); border-radius: var(--radius-pill); padding: 5px 11px;
-                 font: inherit; font-size: calc(13px * var(--fz, 1)); font-weight: 600; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .actx button { border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); border-radius: var(--radius-sm); padding: 0 12px; min-height: 36px;
+                 font: inherit; font-size: calc(14px * var(--fz, 1)); font-weight: 500; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
   .actx button.stop { color: var(--status-danger); }
-  .act button { flex: none; margin-left: auto; border: 0; background: var(--bg-subtle); color: var(--accent-primary); border-radius: var(--radius-pill); padding: 4px 10px; font: inherit; font-size: calc(13px * var(--fz, 1)); font-weight: 600; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .act button { flex: none; margin-left: auto; border: 0; background: var(--bg-subtle); color: var(--text-primary); border-radius: var(--radius-sm); padding: 0 12px; min-height: 32px; font: inherit; font-size: calc(14px * var(--fz, 1)); font-weight: 500; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .notice { display: flex; gap: 10px; align-items: center; background: var(--bg-subtle); border-radius: var(--radius-lg); padding: 10px 12px; margin: 0 0 14px; font-size: calc(14px * var(--fz, 1)); }
   .setup { cursor: default; padding: 14px; } .setup .meta { white-space: normal; }
   .setup .chk { display: flex; gap: 8px; align-items: flex-start; font-size: calc(14px * var(--fz, 1)); margin: 6px 0; } .setup .chk .i { flex: none; }
   .setup .chk.bad { color: var(--status-danger); } .setup .chk small { display: block; color: var(--text-secondary); }
   .setup .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .setup .acts .btn { width: auto; flex: 1 1 140px; white-space: nowrap; }
-  .notice span { flex: 1; } .notice button { border: 0; background: none; color: var(--accent-primary); font-weight: 600; padding: 6px; }
+  .notice span { flex: 1; } .notice button { border: 0; background: none; color: var(--text-primary); font-weight: 500; padding: 6px; min-height: 36px; }
   .chat .when { color: var(--text-muted); font-size: calc(12px * var(--fz, 1)); margin: 4px 4px 0; }
   .chat .state { font-size: calc(12px * var(--fz, 1)); margin: 4px 4px 0; text-align: right; color: var(--text-secondary); }
   .chat .state.ok { color: var(--status-success); } .chat .state.wait { color: var(--status-approval); } .chat .state.bad { color: var(--status-danger); }
-  .chat .state button.link { border: 0; background: none; padding: 0 0 0 6px; font: inherit; font-weight: 600; color: var(--accent-primary); text-decoration: underline; cursor: pointer; }
+  .chat .state button.link, .edit-bar .link { border: 0; background: none; padding: 0 0 0 6px; min-height: 32px; font: inherit; font-weight: 500; color: var(--text-primary); text-decoration: underline; cursor: pointer; }
+  #older, [data-solder] { display: flex; margin: 8px auto; }   /* «Показать ранее» — по содержимому, по центру */
   .chat .acts { display: flex; gap: 4px; align-items: center; margin: 4px 0 0; flex-wrap: nowrap; min-width: 0; }   /* одна строка, не растёт */
   .chat .acts .when { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat .acts button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--text-secondary);
-                       border-radius: var(--radius-pill); padding: 5px 9px; font-size: calc(13px * var(--fz, 1)); }
+                       border-radius: var(--radius-sm); padding: 5px 9px; min-height: 32px; font-size: calc(13px * var(--fz, 1)); font-weight: 500; }
+  @media (pointer: coarse) { .chat .acts button { min-height: 36px; } }
   .chat .acts button:active { background: var(--bg-subtle); }
-  .chat .acts .btn.sm { width: auto; flex: none; margin: 0; min-height: 28px; padding: 0 10px; gap: 4px; font-weight: 400;
-                        font-size: calc(12.5px * var(--fz, 1)); border-radius: var(--radius-pill); }   /* роль «тихая малая» (#780), ниже обычной */
+  .chat .acts .btn.sm { width: auto; flex: none; margin: 0; min-height: 32px; padding: 0 10px; gap: 4px; font-weight: 500;
+                        font-size: calc(13px * var(--fz, 1)); border-radius: var(--radius-sm); }   /* роль «тихая малая» (#780), ниже обычной */
   .chat .acts .btn.sm .i { width: 14px; height: 14px; }
   .chat .acts [data-say] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }   /* долгое нажатие — выбор голоса */
   /* «Копировать» у сообщения (внизу справа) и у блока кода (справа сверху), как в ChatGPT. У вашего сообщения на ПК —
@@ -613,7 +615,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   @media (max-width: 440px) { .live .lw { display: none; } }
   .target b { color: var(--text-primary); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .menu { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 2px 0 8px; animation: up .18s var(--ease-out); }
-  .menu button { border: 1px solid var(--border-subtle); background: var(--bg-surface); border-radius: var(--radius-md); padding: 7px 2px 6px; min-height: 52px; font-size: calc(12px * var(--fz, 1));
+  .menu button { border: 1px solid var(--border-subtle); background: var(--bg-surface); border-radius: var(--radius-sm); padding: 7px 2px 6px; min-height: 52px; font-size: calc(12px * var(--fz, 1));
                  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--text-primary); line-height: 1.15; }
   .menu button .i { width: 18px; height: 18px; color: var(--text-secondary); }
   .menu .danger { color: var(--status-danger); border-color: color-mix(in srgb, var(--status-danger) 35%, var(--border-subtle)); }
@@ -627,7 +629,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .voice { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; row-gap: 0; margin: 6px 0 0; padding: 4px 8px 2px; border-radius: var(--radius-md, 12px);
            background: var(--bg-surface); border: 1px solid var(--border-subtle); font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); }
   .voice button { border: 0; background: none; color: var(--text-primary); padding: 4px; display: grid; place-items: center; cursor: pointer; }
-  .voice .vb { min-width: 44px; min-height: 44px; border-radius: var(--radius-pill); }
+  .voice .vb { min-width: 44px; min-height: 44px; border-radius: var(--radius-sm); }
   .voice .vb:active { background: var(--border-subtle); }
   .voice .vb .i { width: 26px; height: 26px; }
   .voice .vb.play { color: var(--accent-primary); }
@@ -655,7 +657,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .recbar .dotrec { width: 9px; height: 9px; border-radius: 50%; background: var(--status-danger); animation: pulse 1s infinite; flex: none; }
   .recbar canvas { flex: 1; min-width: 0; height: 28px; }
   .recbar .t { font-variant-numeric: tabular-nums; font-size: calc(14px * var(--fz, 1)); color: var(--status-danger); flex: none; }
-  .recbar button { border: 0; border-radius: var(--radius-pill); height: 36px; padding: 0 12px; font-size: calc(13px * var(--fz, 1)); font-weight: 600; flex: none; display: grid; place-items: center; }
+  .recbar button { border: 0; border-radius: var(--radius-sm); height: 36px; padding: 0 12px; font-size: calc(14px * var(--fz, 1)); font-weight: 500; flex: none; display: grid; place-items: center; }
   .recbar .ok { background: var(--accent-primary); color: var(--on-accent); width: 36px; padding: 0; } .recbar .no { background: var(--bg-subtle); width: 36px; padding: 0; }
   .recbar .txt { background: var(--bg-subtle); color: var(--text-primary); display: inline-flex; align-items: center; gap: 5px; padding: 0 11px 0 9px; }
   /* Распознавание и ошибка — в той же строке, пока сервер не ответит или пока не нажмут */
@@ -685,7 +687,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .cmd .acts, .cmd .cmdacts { display: flex; gap: 6px; flex-wrap: wrap; }
   .cmd .cmdacts { margin-top: 6px; }
   .cmd .cmdacts .btn { width: auto; }
-  .cmd .acts .btn { width: auto; flex: 1 1 auto; }
+  .cmd .acts .btn { width: auto; flex: 0 0 auto; }
   .cmd .acts .btn.ghost { flex: 0 1 auto; }
   .cmd .meta .chips { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
   .cmd .chip .sdot { width: 7px; height: 7px; }
@@ -1004,7 +1006,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .repos { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 18px; color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
   .repos .i { width: 15px; height: 15px; } .repos .rp { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 4px 2px 10px; border-radius: var(--radius-pill);
     background: var(--bg-subtle); color: var(--text-primary); overflow-wrap: anywhere; }
-  .repos .rp button { border: 0; background: transparent; color: var(--accent-primary); font: inherit; font-size: calc(12px * var(--fz, 1)); padding: 4px 6px; min-height: 28px; cursor: pointer; }
+  .repos .rp button { border: 0; background: transparent; color: var(--text-secondary); font: inherit; font-size: calc(13px * var(--fz, 1)); font-weight: 500; padding: 4px 8px; min-height: 32px; cursor: pointer; }
   .rp-list { max-height: 46vh; overflow-y: auto; margin: 0 0 6px; } .sheet .rp-pick { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; gap: 2px;
     border: 0; border-top: 1px solid var(--border-subtle); background: transparent; color: var(--text-primary); padding: 10px 2px; min-height: 48px; cursor: pointer; overflow-wrap: anywhere; }
   .sheet .rp-pick small { color: var(--text-secondary); } .sheet .rp-pick:disabled { opacity: .5; } .sheet .rp-pick b { font-weight: 600; }
@@ -1146,7 +1148,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .draft { text-align: center; padding: 16vh 16px 0; color: var(--text-secondary); } .draft h2 { margin: 6px 0 6px; color: var(--text-primary); }
   .draft > .i { width: 34px; height: 34px; color: var(--text-muted); } .draft p { max-width: 420px; margin: 0 auto; }
   .dchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; flex: 1; }
-  .dchip { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; max-width: 100%; padding: 3px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill);
+  .dchip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; max-width: 100%; padding: 3px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill);
            background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: calc(13px * var(--fz, 1)); cursor: pointer; }
   .dchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dchip .i { width: 15px; height: 15px; color: var(--text-secondary); flex: none; }
   body.drafting #target, body.drafting #live, body.drafting #menuBtn, body.drafting #hintBtn, body.drafting #chatMoreBtn { display: none !important; }
@@ -4720,7 +4722,7 @@ function renderChat(toBottom) {
   }
   const had =!!box.querySelector(".msg[data-i]"), wasPending = !!box.querySelector(".msg[data-key^='p:']");
   box.querySelectorAll(".msg.enter").forEach((el) => el.classList.remove("enter"));   // прошлые уже появились — при перестановке не повторять
-  const fresh = morph(box, (histMore || cut ? '<button class="btn ghost" id="older">Показать ранее</button>' : "") + vis.map((m) => tOut(m.ts) + (m.role === "user"
+  const fresh = morph(box, (histMore || cut ? '<button class="btn quiet sm" id="older">Показать ранее</button>' : "") + vis.map((m) => tOut(m.ts) + (m.role === "user"
     ? `<div class="msg me" data-i="${m.i}">${userMsg(m)}${m.queued ? `<div class="state ${QS[m.queued][0]}">${QS[m.queued][1]}</div>` : ""}<div class="macts"><span class="when">${esc(localTs(m.ts))}</span>${canEdit() ? `<button type="button" class="medit" data-medit="1" aria-label="Изменить и отправить заново" title="Изменить">${ic("edit", "s16")}</button>` : ""}${mCopyBtn()}</div></div>`
     : (m.i === NEWI.at ? '<div class="newdiv" data-key="newdiv" role="separator">Новое</div>' : "") + (m.role === "note" ? sysLine(m) : aiMsg(m)))).join("") + tOut(null)
     + pending.filter((p) => OB ? OB.mine(p) : !p.w || p.w === current).map((p) => `<div class="msg me" data-key="p:${esc(p.id)}"><div class="bubble">${fileTxt(p.text)}</div>${OB ? OB.stateHtml(p) : ""}<div class="macts">${mCopyBtn()}</div></div>`).join("")
@@ -4791,9 +4793,9 @@ async function renderCmds() {                          // в место .cmds п
     <pre>${esc(c.cmd)}</pre>${FOCUS
       ? `<div class="hint">${ic("copy", "s16")}по фокус-ссылке команды не выполняются — скопируйте и выполните в пульте или терминале</div>`
       : c.kind === "local" && meta?.role === "owner"
-      ? `<button class="btn sm ${c.danger ? "danger" : ""}" data-run="${c.i}" data-sha="${c.sha}">${c.danger ? ic("warn") : ic("play")}Выполнить на ${esc(d.host)}</button>`
+      ? `<button class="btn sm"${c.danger ? ' data-danger="1"' : ""} data-run="${c.i}" data-sha="${c.sha}">${c.danger ? ic("warn") : ic("play")}Выполнить на ${esc(d.host)}</button>`
       : c.kind === "tty" && meta?.role === "owner"
-      ? `<div class="hint">${ic("key", "s16")}нужен ввод (пароль) — кнопкой не выполнится</div><button class="btn sm ${c.danger ? "danger" : ""}" data-term="${c.i}" data-sha="${c.sha}">${ic("term")}Открыть в терминале</button>`
+      ? `<div class="hint">${ic("key", "s16")}нужен ввод (пароль) — кнопкой не выполнится</div><button class="btn sm"${c.danger ? ' data-danger="1"' : ""} data-term="${c.i}" data-sha="${c.sha}">${ic("term")}Открыть в терминале</button>`
       : `<div class="hint">${{ sudo: ic("lock", "s16") + "sudo вне разрешённого списка — выполните вручную в терминале",
           tty: ic("key", "s16") + "нужен ввод (пароль) — выполняет владелец в терминале панели" }[c.kind] || ic("monitor", "s16") + "команда для другой машины — скопируйте и выполните там"}</div>`}
     <div class="cmdacts"><button class="btn sm ghost" data-cpcmd>${ic("copy")}Копировать</button></div>
@@ -4818,7 +4820,7 @@ $("content").addEventListener("click", (e) => {
     } catch (err) { outBox.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(err.message)}</span></div>`; }
   });
   const ask = () => confirmDanger("Команда меняет или удаляет данные:\n\n" + cmd.slice(0, 600) + "\n\nВыполнить?", () => go(true));
-  b.classList.contains("danger") ? ask() : go(false);
+  b.hasAttribute("data-danger") ? ask() : go(false);
 });
 
 // ---------- вкладка «Команды»: все команды из ответов всех сессий, новые сверху; хранятся на сервере ----------
@@ -7434,7 +7436,7 @@ function sRender(toBottom) {
   const had = !!box.querySelector(".msg[data-i]"), wasPending = !!box.querySelector(".msg[data-key^='sp:']");
   box.querySelectorAll(".msg.enter").forEach((el) => el.classList.remove("enter"));
   const items = SIM.hist.map(sMsg).join("") + (SIM.hist.at(-1)?.role === "assistant" && canEdit() ? `<div class="nextq" data-key="nq:${SIM.hist.at(-1).i}"></div>` : "") + SIM.pending.map((p, i) => `<div class="msg me" data-key="sp:${i}"><div class="bubble">${fileTxt(p.text)}</div>${p.hold ? sHoldHtml(p) : ""}<div class="macts">${mCopyBtn()}</div></div>`).join("");
-  const fresh = morph(box, (SIM.more ? `<button class="btn ghost" type="button" data-solder="1">${esc(T("s.older"))}</button>` : "")
+  const fresh = morph(box, (SIM.more ? `<button class="btn quiet sm" type="button" data-solder="1">${esc(T("s.older"))}</button>` : "")
     + (items || (SIM.got === SIM.w ? `<div class="s-empty"><p>${esc(T("s.empty"))}</p></div>` : skelMsgs())));
   const first = !items && SIM.got === SIM.w;          // пустой чат — «Что поручим сегодня?» (js/firstscreen.js, 26.11)
   $("sFirst").hidden = !(first && SIM.fs);

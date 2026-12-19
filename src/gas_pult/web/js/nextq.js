@@ -68,7 +68,7 @@ if (!document.getElementById("nqCss")) document.head.insertAdjacentHTML("beforee
   .nextq .nq-h { margin: 0 0 6px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); font-weight: 600; }
   .nextq .nq-row { display: flex; flex-wrap: wrap; gap: 8px; }
   .nextq .nq { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 44px; padding: 8px 14px; text-align: left;
-    border: 1px solid var(--border-subtle); border-radius: var(--radius-md, 8px); background: var(--bg-surface); color: var(--text-primary);
+    border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary);
     font: inherit; font-size: calc(14px * var(--fz, 1)); cursor: pointer; }
   .nextq .nq .i { flex: none; color: var(--accent-primary); }
   .nextq .nq span { overflow-wrap: anywhere; }
