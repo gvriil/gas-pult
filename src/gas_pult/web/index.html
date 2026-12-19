@@ -152,7 +152,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   body:not(.focus) .focus-only, body.no-repos [data-act="repos"] { display: none; }
   body:not(.focus):not(.tester) #menuBtn { display: none !important; }   /* «4 квадрата» нет (Gemini №2): режим и подключения — в строке поля */
   body.drafting #modeChip, body.drafting #mcpChip, body.focus-demo #modeChip, body.focus #mcpChip { display: none !important; }
-  #modeChip { flex: none; max-width: 40%; } body:not(.split):not(.focus) #target { display: none; }   /* телефон: чат — в шапке */
+  #modeChip { flex: none; max-width: 40%; } body:not(.focus) #target { display: none; }   /* чат — в шапке и слева в списке: подпись в поле дублировала их (19.12) */
+  body.split:not(.focus) #modeChip { margin-left: auto; }   /* без подписи сессии правая группа остаётся справа */
   body:not(.split):not(.focus) #modeChip { margin-left: auto; }
   body.focus #backBtn, body.focus #settingsBtn, body.focus #switchBtn, body.focus-demo #rail, body.focus #railNew, body.focus #railSettings, body.focus #home, body.focus #homeBar,
   body.focus #pick, body.focus #title .caret, body.focus #title .sig, body.focus #target .caret,
