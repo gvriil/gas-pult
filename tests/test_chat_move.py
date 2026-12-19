@@ -166,8 +166,9 @@ def test_cli_move_and_wait(mv, monkeypatch, capsys):
 
 def test_rights_and_spaces(mv):
     p, base, kw, _pid, bid, *_ = mv
-    for uid in (2, 3):                                                     # участник и наблюдатель — нет
-        assert call(base, "/api/chat/move", {"w": "@1", "project": bid}, p.auth.issue(uid))[0] == 403
+    # чужое окно участнику — «окна уже нет» (свои он переносит: tests/test_own_chat_move.py), наблюдателю — 403
+    assert call(base, "/api/chat/move", {"w": "@1", "project": bid}, p.auth.issue(2))[0] == 404
+    assert call(base, "/api/chat/move", {"w": "@1", "project": bid}, p.auth.issue(3))[0] == 403
     kw.wins.append({"id": "@5", "name": "s-1", "cmd": "claude", "mark": "claude", "path": "/srv/x", "by": "",
                     "sid": OPEN, "channel": False, "profile": "claude", "space": "demo"})
     with pytest.raises(ValueError, match="В пространстве перенос чата пока недоступен"):
