@@ -90,7 +90,9 @@ def test_link_opens_full_space_panel_and_isolates(world):  # noqa: F811
     m = sl(w, "/api/meta", ck=ck)[1]
     assert m["role"] == "member" and m["via"] == "slink" and m["space"]["slug"] == "demo"
     assert m["slink"]["name"] == "Кафе — показ" and m["slink"]["rights"] == "full"
-    assert m["ui"]["persona"] == "developer" and m["prefs"]["simple"] is False   # как у тестировщика
+    # #882: подпись роли — persona пространства из tenant.json (point_admin), вид — полный, как у тестировщика
+    assert m["ui"]["persona"] == "point_admin" and m["prefs"]["simple"] is False
+    assert "cap.dev_sessions" in m["ui"]["caps"] and m["ui"]["simple"] is False
     code, d = sl(w, "/api/new", {"i": 0}, ck)
     assert code == 200 and d["id"].startswith("t:demo:@"), d
     wid = d["id"]
