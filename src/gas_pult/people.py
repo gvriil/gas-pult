@@ -91,7 +91,7 @@ def check_zone(tz) -> str:
     return tz
 
 
-STT_CHOICES = ("auto", "tone", "whisper", "elevenlabs")   # чем распознавать диктовку; auto — как раньше
+STT_CHOICES = ("auto", "gigaam", "tone", "whisper", "elevenlabs")   # чем распознавать диктовку; auto — как раньше
 PREFS = {"simple": False, "lang": "ru"}            # по умолчанию — полный режим и русский: у текущих ничего не меняется
 RATES = (1.0, 1.25, 1.5, 2.0)                      # скорость озвучки в панели
 MENU_KEYS, MENU_ITEMS, MENU_LEN = 40, 80, 80        # порядок пунктов меню: меню, пунктов в меню, длина названия
@@ -574,7 +574,7 @@ class People:
             raise ValueError("скорость — 1, 1.25, 1.5 или 2")
         tz = None if tz is None else check_zone(tz)
         if stt is not None and stt not in STT_CHOICES:
-            raise ValueError("движок диктовки: auto, tone, whisper или elevenlabs")
+            raise ValueError("движок диктовки: auto, gigaam, tone, whisper или elevenlabs")
         uid = int(uid)
         with self._locked():
             d = self._load()

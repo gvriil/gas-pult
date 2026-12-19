@@ -16,6 +16,7 @@ import uuid
 from pathlib import Path
 
 from gas_pult import asr, datapolicy, harness, providers, speech, transcripts, voice
+from gas_pult.asr import giga
 from gas_pult.config import write_private
 from gas_pult.voice import catalog
 
@@ -90,7 +91,7 @@ def pick_message(items: list[dict], i: int, key: str) -> dict | None:
 
 # Движки диктовки «на сервере» (id, название, пояснение); ElevenLabs добавляется отдельно (``stt_engines``).
 # Новый движок (например GigaAM) — ещё одна строка здесь и ветка в ``voice.transcribe_any``.
-STT_LIST = (("auto", "Автоматически", "быстрый на сервере; не получилось — Whisper"),
+STT_LIST = (("auto", "Автоматически", "как рекомендует пульт: итог после «Стоп» — со знаками; не успел — быстрый"),
             ("tone", "Быстрый · на сервере", "текст появляется, пока вы говорите; без знаков препинания"),
             ("whisper", "Точнее · на сервере (Whisper)", "текст — после «Стоп», со знаками; ждать дольше"))
 
@@ -201,6 +202,9 @@ class VoicePart:
         голос уходит в чужой сервис, тестировщику пространства он закрыт."""
         has_key = "elevenlabs" in providers.key_info()
         out = [{"id": e, "name": n, "sub": sub, "ok": True, "why": ""} for e, n, sub in STT_LIST]
+        if giga.installed():                                # GigaAM-v4: итог после «Стоп» со знаками (asr/giga.py)
+            out.insert(1, {"id": "gigaam", "name": "Точнее · GigaAM (рекомендуем)", "ok": True, "why": "",
+                           "sub": "живой текст, как сейчас; итог после «Стоп» — со знаками и заглавными буквами"})
         if cloud:
             out.append({"id": "elevenlabs", "name": "ElevenLabs Scribe", "ok": has_key,
                         "sub": "облако: голос уходит в ElevenLabs; со знаками, быстро",
@@ -219,10 +223,12 @@ class VoicePart:
 
     def stt_engine(self, uid, cloud: bool = True) -> str:
         """Чем распознать запись этого человека: ``tone`` (служба на сервере, при сбое — whisper), ``whisper`` или
-        ``elevenlabs``. ``auto`` — прежнее правило: ElevenLabs, если владелец включил его для всех; иначе ``tone``."""
+        ``elevenlabs``, а если на сервере есть GigaAM, — ``gigaam`` (T-one живьём + пересчёт итога). ``auto`` —
+        ElevenLabs, если владелец включил его для всех (прежнее правило); иначе ``gigaam`` (установлен) или ``tone``."""
         cur = self.stt_engines(uid, cloud)["current"]
         if cur == "auto":
-            cur = "elevenlabs" if self.voice_settings()["stt"] == "elevenlabs" else "tone"
+            cur = ("elevenlabs" if self.voice_settings()["stt"] == "elevenlabs"
+                   else "gigaam" if giga.installed() else "tone")
         if cur == "elevenlabs" and not (cloud and self.el_ok()):
             return "tone"                                  # закрыт политикой данных или недавно отказал — локально
         return cur
@@ -231,13 +237,37 @@ class VoicePart:
         """Файл → текст на сервере: служба T-one (при сбое — whisper) или, по выбору человека, сразу whisper."""
         if engine == "whisper":
             return voice.transcribe_any(path, self.cfg.whisper_model, timeout, self.cfg.data, engine="whisper")
+        if engine == "gigaam":                              # файл (запись целиком): GigaAM; не вышло — как у «Быстрого»
+            try:
+                pcm = asr.decode(path, 16000, min(timeout, 60))
+                if text := giga.recognize(pcm, 16000, deadline=min(timeout, 30 + 0.3 * len(pcm) / 32000),
+                                          data=self.cfg.data):
+                    return text
+            except asr.Unavailable as e:
+                print(f"GigaAM: {e} — текст быстрого распознавания", file=sys.stderr, flush=True)
         return voice.transcribe_any(path, self.cfg.whisper_model, timeout, self.cfg.data)
+
+    def stt_refine(self, pcm: bytes, uid, cloud: bool = True) -> str | None:
+        """Итог диктовки потоком: GigaAM пересчитывает запись со знаками и заглавными. Не выбран, не успел или упал —
+        ``None``: пульт отдаёт текст T-one, человек не ждёт дольше срока (``giga.deadline_for``)."""
+        if self.stt_engine(uid, cloud) != "gigaam" or not pcm:
+            return None
+        try:
+            return giga.recognize(pcm, 16000, data=self.cfg.data) or None
+        except asr.Unavailable as e:
+            print(f"GigaAM: {e} — текст быстрого распознавания", file=sys.stderr, flush=True)
+            return None
+
+    def stt_warm(self, uid, cloud: bool = True) -> None:
+        """Началась запись: GigaAM грузится (~9 с), пока человек говорит, — к «Стоп» он уже готов."""
+        if self.stt_engine(uid, cloud) == "gigaam":
+            giga.warm(self.cfg.data)
 
     def stt_live(self, uid, cloud: bool = True) -> bool:
         """Нужен ли живой текст потоком (служба T-one). «Автоматически» и «Быстрый» — да, как раньше; выбрал Whisper
         или ElevenLabs — запись уйдёт файлом после «Стоп»."""
         cur = self.stt_engines(uid, cloud)["current"]
-        return cur in ("auto", "tone") or (cur == "elevenlabs" and not (cloud and self.el_ok()))
+        return cur in ("auto", "tone", "gigaam") or (cur == "elevenlabs" and not (cloud and self.el_ok()))
 
     def stt(self, data: bytes, ctype: str, cloud: bool = True, uid=None) -> str:
         """Голос из панели → текст. Пустая запись или пустой результат — понятная ошибка (400), не пустая строка."""
