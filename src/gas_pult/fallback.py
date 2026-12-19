@@ -398,8 +398,8 @@ class Switcher:
                 go = self.go_on(w, home, nxt)
                 cmd = models.command(self.base, nxt, st, home=home, path=w["path"]) + repos.flags(st, w["path"])
                 go.carry(interrupted=True)
-                self.tmux.respawn(wid, w["path"], (getattr(go, "env", "") + cmd + go.tail
-                                      + " " + shlex.quote(go_note(name(nxt)))),
+                self.tmux.respawn(wid, w["path"], models.join(getattr(go, "env", ""), cmd, go.tail)
+                                  + " " + shlex.quote(go_note(name(nxt))),
                                   mark=nxt, sid=go.sid)
                 go.join()
                 return self.tell(w, f"{head} — сессия «{w['name']}» переключена на {name(nxt)}", failed, nxt, kind,
@@ -456,8 +456,8 @@ class Switcher:
             rep = go.carry(interrupted=True)
             if rep.get("error") or not rep.get("messages"):     # без истории модель не знает, на что отвечать
                 return stuck("историю чата собрать не вышло")
-            self.tmux.respawn(w["id"], w["path"], (getattr(go, "env", "") + cmd + go.tail
-                                      + " " + shlex.quote(transcripts.note(HEAL))),
+            self.tmux.respawn(w["id"], w["path"], models.join(getattr(go, "env", ""), cmd, go.tail)
+                              + " " + shlex.quote(transcripts.note(HEAL)),
                               mark=profile, sid=go.sid)
         except (ValueError, RuntimeError, OSError) as e:
             return stuck(f"новую сессию начать не вышло: {e}")

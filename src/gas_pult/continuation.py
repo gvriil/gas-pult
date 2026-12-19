@@ -43,6 +43,7 @@ from gas_pult import (
     lab,
     models,
     people,
+    personal_memory,
     projects,
     repos,
     secrets_guard,
@@ -146,7 +147,10 @@ class Continuation:
         off = chatmcp.get(f, new) or off                # у нового своя пометка профиля (``lab.seal``) важнее прежней
         if chatmode.no_integrations(self.mode_of(new, sid)):        # режим чата: без подключений (ничего не стираем)
             off = [chatmcp.NONE, *chatmcp.shown(off)]
-        return doctext.open_flag(self.data, chat or new) + chatmcp.flags(off)
+        mode = self.mode_of(new, sid)
+        mem = personal_memory.flag(self.data, personal_memory.owner_of(new, self.data)
+                                   or personal_memory.owner_of(sid, self.data), mode)   # личные сведения владельца чата
+        return doctext.open_flag(self.data, chat or new) + chatmcp.flags(off) + mem
 
     def off_warning(self, sid: str, agent: str) -> str:
         """Другой агент (Codex, Pi…) о выключенном в чате не знает: у него свои подключения. Говорим человеку сразу."""
@@ -412,7 +416,7 @@ def script_command(data: Path, claude: str, w: dict, text: str = "") -> tuple[st
     cmd = models.command(claude, profile, st, home=home, path=path, model=go.model) + repos.flags(st, path)
     cmd += f" --model {shlex.quote(model)}" if model else ""
     cmd += f" --effort {effort}" if effort in EFFORTS and profile == CLAUDE else ""
-    cmd = go.env + cmd + go.tail
+    cmd = models.join(go.env, cmd, go.tail)
     go.carry(uid="script")
     go.join()
     return cmd + (f" {shlex.quote(text)}" if text else ""), profile, go.sid

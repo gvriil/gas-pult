@@ -971,6 +971,8 @@ class SessionsPart:
         sid = transcripts.valid_sid(resume) or str(uuid.uuid4())     # свой журнал окна: --session-id или --resume
         if mode:                                                     # режим чата — до сборки команды (env — по sid)
             self.projects.set_mode(sid, mode)
+        if not resume:                                               # чей чат — по нему берутся личные сведения (PR2b)
+            self.projects.set_owner(sid, uid)
         if mcp_off is not None:                                      # интеграции, выключенные для этого чата
             chatmcp.put(self.CHAT_MCP, sid, mcp_off)
         if isinstance(guest, dict) and guest.get("only") is not None:
@@ -980,10 +982,10 @@ class SessionsPart:
         w = {"sid": sid, "path": path, "harness": harness.DEFAULT}
         if resume:
             go = self.go_on(w, home, profile, model)
-            sid, cmd = go.sid, go.env + cmd + go.tail
+            sid, cmd = go.sid, models.join(go.env, cmd, go.tail)
             go.carry()                                               # новая сессия — её контекст до запуска
         else:
-            cmd = self.carry.env(sid) + cmd + f"{self.carry.rights(sid, chat=sid)} --session-id {sid}"
+            cmd = models.join(self.carry.env(sid), cmd, f"{self.carry.rights(sid, chat=sid)} --session-id {sid}")
         claude_trust.ensure(path, self.cfg.roots(), home)            # папка пульта — без вопроса «доверять?» (25.11)
         wid = self.tmux.new_window(self.free_wname(base), path, cmd,
                                    mark=profile or "claude", by=str(person) if home else "", sid=sid)
@@ -1096,6 +1098,7 @@ class SessionsPart:
             sid = str(uuid.uuid4())                      # свой журнал и метка — как у владельца (open_session)
             if mode:                                     # режим чата — до запуска: tenants.command читает его по sid
                 self.projects.set_mode(sid, mode)
+            self.projects.set_owner(sid, uid)            # чей чат — по нему берутся личные сведения (PR2b)
             args = f"{args} --session-id {sid}".strip()
             raw = tenants.new_window(slug, path.name, str(path), args=args, sid=sid,
                                      **({"profile": prof} if prof else {}))
@@ -1235,9 +1238,9 @@ class SessionsPart:
         go = self.go_on(w, home, profile, own)
         go.carry(uid=uid)
         if go.sid and go.sid != w.get("sid"):
-            self.tmux.respawn(wid, w["path"], go.env + cmd + go.tail, mark=profile, sid=go.sid)
+            self.tmux.respawn(wid, w["path"], models.join(go.env, cmd, go.tail), mark=profile, sid=go.sid)
         else:
-            self.tmux.respawn(wid, w["path"], go.env + cmd + go.tail, mark=profile)
+            self.tmux.respawn(wid, w["path"], models.join(go.env, cmd, go.tail), mark=profile)
         go.join()
         return {"id": wid}
 
@@ -1337,9 +1340,9 @@ class SessionsPart:
                 plan = self.carry.from_agent(old_sid, home, profile, st)
             new_sid = plan.sid if plan else str(uuid.uuid4())
             self.lab.seal(self.lab.of_window(self.focus, w), new_sid)
-            cmd += self.carry.rights(old_sid, new_sid, projects.chat_id_of(self.project_data(), old_sid) if plan else
-                                     "")
-            cmd += plan.flags() if plan else f" --session-id {new_sid}"
+            chat_id = projects.chat_id_of(self.project_data(), old_sid) if plan else ""
+            tail = self.carry.rights(old_sid, new_sid, chat_id)
+            cmd = models.join("", cmd, tail + (plan.flags() if plan else f" --session-id {new_sid}"))
             dst_mark = profile or "claude"
 
         interrupted, draft = self.pult.left_open(w, keep)
@@ -1497,10 +1500,10 @@ class SessionsPart:
             self.busy_sid(chat.get("sid"), w["id"])     # метка окна могла указывать на чужой живой разговор
             go = self.go_on(chat, home, profile, model)    # другой поставщик или аккаунт — новая сессия того же чата
             sid = go.sid
-            cmd = go.env + cmd + go.tail
+            cmd = models.join(go.env, cmd, go.tail)
         else:                                           # чистый лист — новый журнал со своей меткой
             sid = str(uuid.uuid4())
-            cmd += f"{self.carry.rights(str(w.get('sid') or ''), sid)} --session-id {sid}"
+            cmd = models.join("", cmd, f"{self.carry.rights(str(w.get('sid') or ''), sid)} --session-id {sid}")
         interrupted, draft = self.pult.left_open(w, keep)
         self.leave(w, force)
         failed = ""

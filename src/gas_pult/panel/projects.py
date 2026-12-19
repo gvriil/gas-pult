@@ -863,6 +863,7 @@ class ProjectsPart:
         sid = str(uuid.uuid4())
         if mode != "normal" and mode:                    # режим — до запуска: tenants.with_mode читает его по sid
             self.projects.set_mode(sid, mode)
+        self.projects.set_owner(sid, uid)                # чей чат — по нему берутся личные сведения (PR2b)
         flag = f" --model {shlex.quote(model)}" if model else ""
         args = f"--session-id {sid}{effort_flag(effort)}{flag}"
         raw = self.space_project_open(slug, folder, path, args, sid, uid=uid, profile=pick)

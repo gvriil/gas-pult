@@ -29,7 +29,7 @@ import time
 from datetime import date
 from pathlib import Path
 
-from gas_pult import chatmode, models, personas, space_budget
+from gas_pult import chatmode, models, personal_memory, personas, space_budget
 from gas_pult.tmux import Tmux
 
 ROOT = "/srv/pult/tenants"
@@ -361,13 +361,14 @@ def command(t: dict, base: str = "claude", base_root: Path | None = None, profil
 
 def with_mode(cmd: str, sid: str) -> str:
     """Режим чата (``chatmode``; память, инструкции, подключения) — в команду окна пространства: переменные — после
-    ``export PATH=…;`` и перед ``claude``, пустой набор MCP — в конце. Один код с окнами владельца (0015). Без режима
-    (и без ``sid``) команда как была."""
+    ``export PATH=…;`` и перед ``claude``, пустой набор MCP и личные сведения владельца чата (``personal_memory``) — в
+    конце. Один код с окнами владельца (0015). Без режима, сведений и ``sid`` команда как была."""
     mode = chatmode.of_data(sid)
-    if mode == chatmode.NORMAL:
+    mem = personal_memory.flag_for_chat(sid)         # личные сведения владельца чата (PR2b); режимы выше — пусто
+    if mode == chatmode.NORMAL and not mem:
         return cmd
     head, sep, rest = cmd.partition("; ") if cmd.startswith("export PATH=") else ("", "", cmd)
-    return f"{head}{sep}{chatmode.env(mode)}{rest}{chatmode.space_flags(mode)}"
+    return f"{head}{sep}{chatmode.env(mode)}{rest}{chatmode.space_flags(mode)}{mem}"
 
 
 def usable_profile(t: dict, wanted: str, have: set[str]) -> tuple[str, str]:
