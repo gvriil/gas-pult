@@ -670,3 +670,10 @@
 /* ===== Условия строкой для гостя по приглашению (18.12) ===== */
 .terms-line { margin: 0; padding: 6px 16px; text-align: center; font-size: calc(12px * var(--fz, 1)); line-height: 1.4; color: var(--text-secondary); }
 .terms-line a { color: var(--accent-primary); text-underline-offset: 2px; }
+
+/* ===== Касание: «⋯» у чата и проекта в списке виден всегда (на телефоне нет наведения; пакет В, §5) ===== */
+@media (hover: none) {
+  .nrow .nb.nmore { display: grid; width: 34px; height: 34px; }
+  .nrow .nb.nmore .i { width: 18px; height: 18px; }
+  .nrow .nb.nadd { width: 34px; height: 34px; }
+}
