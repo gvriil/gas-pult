@@ -17566,6 +17566,65 @@
      }
     }
    }
+  },
+  "/api/whatsnew": {
+   "get": {
+    "summary": "«Что нового»: все обновления постранично, новее — выше; публично, всем ролям и гостю",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_whatsnew",
+    "x-access": {
+     "role": "viewer",
+     "tags": [
+      "TERMS_FREE",
+      "SPACE_OK",
+      "FOCUS",
+      "DEMO"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "offset",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {},
+          "total": {},
+          "next": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
   }
  }
 }
