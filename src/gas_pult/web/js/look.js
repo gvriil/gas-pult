@@ -7,7 +7,7 @@
 const CSS = `
 .bb-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity .24s ease;
   --bb-mono: #EFEEEA; --bb-red: #E7E4DD; }   /* к фону 1,05:1 — 5 %; «красная» струна — на тон темнее, без розового (владелец 18.12) */
-:root[data-theme="dark"] .bb-bg { --bb-mono: #131312; --bb-red: #1B1A18; }
+:root[data-theme="dark"] .bb-bg { --bb-mono: #0F0F0E; --bb-red: #151514; }   /* к фону #0C0C0B: 1,02 и 1,07 — едва заметно, как в светлой теме (19.12) */
 body.bb-on .bb-bg { opacity: 1; }
 .bb-bg svg { position: absolute; right: max(-6vw, calc(50vw - 640px)); bottom: -4vh; height: min(86vh, 820px); width: auto; }
 .bb-bg .m { fill: var(--bb-mono); }
