@@ -237,16 +237,15 @@ def _gateway_content(content):
     return _handoff_content(content, "gateway")
 
 
-def handoff_copy(path: str, sid: str, home: Path | None = None, target: str = "gateway", new_sid: str = "") -> str:
-    """Одно правило для любой смены поставщика (панель, бот, запасной, пробуждение): журнал окна — в формате, который
-    примет ``target``. Чужие шлюзы не знают служебных блоков Claude Code (422 «unknown variant tool_definition»,
-    07.12); Anthropic не принимает id инструментов чужих моделей (400, Kimi, 14.12). Менять нечего — "" (продолжаем
-    тот же журнал, без дублей). Иначе рядом — ``<new_sid>.jsonl`` с исправленными записями, оригинал не трогаем.
-    Вернёт новый id или ""."""
+def handoff_build(path: str, sid: str, home: Path | None = None, target: str = "gateway",
+                  new_sid: str = "") -> tuple[str, str, Path] | None:
+    """Журнал окна в формате, который примет ``target``, — без записи: (новый id, текст, куда класть) или ``None``,
+    если менять нечего. Нужен, когда писать в папку журналов пульт не может (пространство клиента: писать может
+    только его пользователь). Остальное — ``handoff_copy``."""
     sid = valid_sid(sid)
     src = current(path, home, sid) if sid else None
     if not src or not src.exists():
-        return ""
+        return None
     target_sid = valid_sid(new_sid) or str(uuid.uuid4())
     dst, lines, any_changed = src.with_name(f"{target_sid}.jsonl"), [], False
     for raw in src.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -268,9 +267,22 @@ def handoff_copy(path: str, sid: str, home: Path | None = None, target: str = "g
                 e["sessionId"] = target_sid
         lines.append(json.dumps(e, ensure_ascii=False))
     if not any_changed and not valid_sid(new_sid):
+        return None
+    return target_sid, "\n".join(lines) + "\n", dst
+
+
+def handoff_copy(path: str, sid: str, home: Path | None = None, target: str = "gateway", new_sid: str = "") -> str:
+    """Одно правило для любой смены поставщика (панель, бот, запасной, пробуждение): журнал окна — в формате, который
+    примет ``target``. Чужие шлюзы не знают служебных блоков Claude Code (422 «unknown variant tool_definition»,
+    07.12); Anthropic не принимает id инструментов чужих моделей (400, Kimi, 14.12). Менять нечего — "" (продолжаем
+    тот же журнал, без дублей). Иначе рядом — ``<new_sid>.jsonl`` с исправленными записями, оригинал не трогаем.
+    Вернёт новый id или ""."""
+    built = handoff_build(path, sid, home, target, new_sid)
+    if not built:
         return ""
+    target_sid, text, dst = built
     tmp = dst.with_suffix(".tmp")
-    tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    tmp.write_text(text, encoding="utf-8")
     os.chmod(tmp, 0o600)
     os.replace(tmp, dst)
     return target_sid

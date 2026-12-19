@@ -12,11 +12,14 @@
 
 from __future__ import annotations
 
+import json
 import re
+import secrets
 import shlex
+import subprocess
 import time
 
-from gas_pult import fallback, tenants, transcripts
+from gas_pult import fallback, space_mcp, space_sessions, tenants, transcripts
 
 EXPIRED = re.compile(r"Login expired|Please run /login|Not logged in|OAuth token (?:has )?expired", re.I)
 TAIL = 15                    # смотрим последние строки экрана: старое сообщение выше — не повод
@@ -25,6 +28,41 @@ COOLDOWN = 600               # окно перезапускаем не чаще
 
 def expired(lines: list[str]) -> bool:
     return bool(EXPIRED.search("\n".join(lines[-TAIL:])))
+
+
+# Запись журнала внутри пространства: пульт читает журналы пространства (группа pult-ro), но писать в них не может.
+WRITE = r"""
+import json, os, sys
+p = json.load(sys.stdin)
+d = os.path.dirname(p["dst"])
+tmp = p["dst"] + ".tmp"
+fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w", encoding="utf-8") as f:
+    f.write(p["text"])
+os.replace(tmp, p["dst"])
+print("GPJRN:ok")
+"""
+
+
+def write_journal(slug: str, tm, dst, text: str, timeout: int = 60) -> None:
+    """Положить журнал ``dst`` в папку Claude пространства от имени его пользователя (данные — через буфер tmux)."""
+    home = tenants.paths(slug)["claude"]
+    if not str(dst).startswith(str(home) + "/projects/") or not str(dst).endswith(".jsonl"):
+        raise ValueError("журнал вне папки Claude пространства")
+    buf = "gp-jrn-" + secrets.token_hex(8)
+    try:
+        r = subprocess.run([*tm.tmux, "load-buffer", "-b", buf, "-"], input=json.dumps({"dst": str(dst), "text": text}),
+                           capture_output=True, text=True, timeout=timeout)
+        if r.returncode != 0:
+            raise RuntimeError("пространство не ответило")
+        t = " ".join(shlex.quote(x) for x in space_mcp._inner(tm))
+        b = shlex.quote(buf)
+        out = space_sessions.sh(slug, f"{t} save-buffer -b {b} - | python3 -c {shlex.quote(WRITE)}; r=$?; "
+                                      f"{t} delete-buffer -b {b} 2>/dev/null; exit $r", timeout=timeout)
+    finally:
+        subprocess.run([*tm.tmux, "delete-buffer", "-b", buf], capture_output=True, timeout=10)
+    if "GPJRN:ok" not in out:
+        raise RuntimeError("журнал не записался")
 
 
 class Watch:
@@ -87,9 +125,17 @@ class Watch:
             return (f"В пространстве {title} выпал вход Claude, ключа API для запасного профиля нет — "
                     f"окно «{w['name']}» ждёт")
         sid = w.get("sid") or ""
+        home = tenants.paths(slug)["claude"]
+        built = transcripts.handoff_build(w["path"], sid, home, prof) if sid else None
+        if built:                                                    # журнал подписки — в формат нового поставщика
+            try:
+                write_journal(slug, tm, built[2], built[1])
+                sid = built[0]
+            except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
+                print(f"журнал для перехода в {slug}:", e, flush=True)   # не вышло — пробуем прежний журнал
         cmd = (tenants.with_notice(tenants.command(t, profile=prof), notice) + transcripts.resume_args(sid)
                + " " + shlex.quote(fallback.go_note(fallback.name(prof))))
         self.done[key] = self.clock()
-        tm.respawn(w["id"], w["path"], cmd, mark=prof)
+        tm.respawn(w["id"], w["path"], cmd, mark=prof, sid=sid or None)
         return (f"В пространстве {title} выпал вход Claude — окно «{w['name']}» переведено на {fallback.name(prof)}, "
                 "разговор продолжается")

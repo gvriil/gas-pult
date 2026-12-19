@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from gas_pult import space_login, tenants
+from gas_pult import space_login, tenants, transcripts
 
 SID = "11111111-2222-3333-4444-555555555555"
 EXP = ["❯ привет", "  ⎿  Login expired · Please run /login", ""]
@@ -88,3 +88,50 @@ def test_cooldown_and_api_windows_left_alone(space):
 def test_cannot_check_profiles_means_no_action(space):
     tm = FakeTmux(EXP)
     assert watch(tm, None, []).tick() == [] and not tm.respawned
+
+
+def _space_journal(root, path="/p"):
+    """Журнал окна в папке Claude пространства: ответ Claude со служебным блоком, который чужой шлюз не принимает
+    (422, как в test_provider_switch_matrix)."""
+    home = tenants.paths("demo", root)["claude"]
+    d = transcripts.project_dir(path, home)
+    d.mkdir(parents=True)
+    rows = [{"type": "user", "sessionId": SID, "message": {"role": "user", "content": "привет"}},
+            {"type": "assistant", "sessionId": SID, "message": {"role": "assistant", "model": "m", "content": [
+                {"type": "tool_use", "id": "toolu_01abc", "name": "Read", "input": {}},
+                {"type": "tool_addition", "tools": []}]}}]
+    (d / f"{SID}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    return d
+
+
+def test_journal_is_converted_for_key_profile_and_written_as_tenant(space, monkeypatch):
+    d = _space_journal(space)
+    written = []
+    monkeypatch.setattr(space_login, "write_journal",
+                        lambda slug, tm, dst, text: (written.append((slug, dst, text)), dst.write_text(text)))
+    tm, said = FakeTmux(EXP), []
+    watch(tm, {"openrouter"}, said).tick()
+    (slug, dst, text), = written
+    new = dst.stem
+    assert slug == "demo" and dst.parent == d and new != SID and "tool_addition" not in text
+    assert "tool_addition" in (d / f"{SID}.jsonl").read_text()                  # оригинал не тронут
+    cmd = tm.respawned[0][2]
+    assert f"--resume {new}" in cmd and SID not in cmd
+
+
+def test_journal_write_failure_falls_back_to_old_journal(space, monkeypatch):
+    _space_journal(space)
+
+    def boom(*a, **k):
+        raise RuntimeError("пространство не ответило")
+    monkeypatch.setattr(space_login, "write_journal", boom)
+    tm = FakeTmux(EXP)
+    watch(tm, {"openrouter"}, []).tick()
+    assert f"--resume {SID}" in tm.respawned[0][2]                              # окно всё равно поднято
+
+
+def test_write_journal_refuses_path_outside_space_claude_dir(space):
+    with pytest.raises(ValueError):
+        space_login.write_journal("demo", None, "/etc/passwd.jsonl", "x")
+    with pytest.raises(ValueError):
+        space_login.write_journal("demo", None, str(tenants.paths("demo", space)["claude"] / "x.txt"), "x")
