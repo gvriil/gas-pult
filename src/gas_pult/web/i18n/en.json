@@ -925,5 +925,6 @@
  "sd.noback": "Could not restore: {e}",
  "sd.fail": "Not deleted: {e}",
  "sd.trash.chat": "Chat “{t}”",
- "sd.trash.chat.sub": "from project “{f}” · gone on {d}"
+ "sd.trash.chat.sub": "from project “{f}” · gone on {d}",
+ "sd.empty": "“{n}” deleted (no conversation yet)"
 }

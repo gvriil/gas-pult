@@ -582,8 +582,15 @@ class SpacesPart:
             w = self.tmux.window(wid)
             if not w or w.get("space") != slug:
                 raise LookupError("окна уже нет")
-            folder, sid = os.path.basename(w.get("path", "")), str(w.get("sid") or w.get("prev") or "")
-            self.space_close(slug, wid, True)
+            folder = os.path.basename(w.get("path", ""))
+            path = space_sessions.check_folder(slug, folder)
+            jdir = transcripts.project_dir(str(path), tenants.paths(slug)["claude"])
+            sid = transcripts.valid_sid(w.get("sid") or w.get("prev")) or self.window_journal_sid(slug, w, jdir)
+            have = bool(sid) and (jdir / f"{sid}.jsonl").is_file()
+            self.space_close(slug, wid, True)        # окно закрываем после того, как журнал найден (агент допишет его)
+            if not have:                             # разговора ещё нет — удалять нечего: чат просто закрыт
+                return {"id": None, "until": None, "kind": "chat", "empty": True, "title": "",
+                        "keep_days": space_sessions.KEEP_DAYS}
         path = space_sessions.check_folder(slug, folder)
         if not transcripts.valid_sid(sid):
             raise LookupError("у чата нет журнала — удалять нечего")
@@ -593,6 +600,15 @@ class SpacesPart:
             title = projects.title_of(jdir / f"{sid}.jsonl")
         out = space_sessions.trash_chat(slug, folder, sid, title)
         return {**out, "kind": "chat", "keep_days": space_sessions.KEEP_DAYS, "title": title}
+
+    def window_journal_sid(self, slug: str, w: dict, jdir) -> str:
+        """Окно пространства без метки сессии (создано через /api/new): его журнал — самый новый в папке окна из
+        незанятых другими окнами (не запуск ``claude -p``). Нет — ""."""
+        taken = {transcripts.valid_sid(x.get("sid") or x.get("prev")) for x in self.space_windows(slug)
+                 if x["id"] != w["id"]}
+        files = [f for f in jdir.glob("*.jsonl") if transcripts.valid_sid(f.stem) and f.stem not in taken
+                 and transcripts.readable(f) and not transcripts.is_batch(f)]
+        return max(files, key=lambda f: f.stat().st_mtime).stem if files else ""
 
     def space_chat_restore(self, slug: str, tid: str) -> dict:
         return space_sessions.chat_restore(slug, tid)
