@@ -87,8 +87,7 @@ def verify_focus(
     """Серверная проверка прав, явно выданных конкретной действующей фокус-ссылке.
 
     Не принимает никаких булевых флагов обхода: проверяет живую запись ``focus_rec`` (``Focus.live``),
-    запрещает демо/протокол/режим только чтения, сверяет пространство ссылки и разрешённый именно этой ссылке
-    профиль/агента.
+    запрещает демо/протокол/режим только чтения, сверяет пространство ссылки. Какой агент открыт — решает ``gate.why``.
     """
     if not isinstance(focus_rec, dict) or not focus.Focus.live(focus_rec):
         raise ValueError("Фокус-ссылка недействительна или отозвана — запуск запрещён.")
@@ -99,17 +98,11 @@ def verify_focus(
         raise ValueError("Эта ссылка выдана только на чтение — запуск моделей запрещён.")
     if tenant_slug and focus_rec.get("space") != tenant_slug:
         raise ValueError("Эта фокус-ссылка не даёт прав на запуск в указанном пространстве.")
-    p = (profile or "claude").strip()
-    if p in harness.JOURNAL_ONLY:
-        if p not in focus.Focus.allowed_agents(focus_rec):
-            raise ValueError(f"Агент «{p}» не выдан этой фокус-ссылке.")
-        return
-    explicit = focus_rec.get("profiles")
-    if explicit is not None:
-        if p not in explicit:
-            raise ValueError(f"Профиль «{p}» не выдан этой фокус-ссылке.")
-        return
-    if window_profile and p != window_profile and p == "claude":
+    # Какой агент (Codex, Antigravity…) и какая модель открыты гостю, решает одно правило ``gate.why``: гостям по
+    # ссылкам доступны все поставщики. Здесь — только что ссылка жива и что чат по ссылке не уводят на личный Claude Max
+    # владельца. Тестовый профиль владельца (``only`` в записи, lab.py) открывает его подписки сознательно.
+    if (profile or "claude").strip() == "claude" and window_profile and window_profile != "claude" \
+            and focus_rec.get("only") is None:
         raise ValueError("По фокус-ссылке нельзя самостоятельно переключить чат на личный Claude Max владельца.")
 
 
@@ -167,6 +160,9 @@ def verify_launch(
     # CLAUDE_CONFIG_DIR=<data>/people/<uid>/claude) или Antigravity со своим входом Google (PER_USER) —
     # не использует ни личный Claude Max, ни API-ключи владельца.
     if own_home and p in ("", "claude", "antigravity") and not rec.get("tenant") and not tenant_slug:
+        return
+
+    if p in harness.JOURNAL_ONLY:          # Codex, Antigravity, Pi…: кому открыт агент — решает ``gate.why``
         return
 
     if p in PERSONAL_PROFILES:

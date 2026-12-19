@@ -342,8 +342,10 @@ def test_owner_chat_keeps_the_old_order_when_off_or_not_his(place, pult):
     assert "переключена на OpenRouter" in pult.fallback.act(own(place, pult), "rate", 429)
 
 
-def test_new_owner_chat_starts_on_a_subscription(place, pult):
-    """«Авто» в новом своём чате — подписка, хотя в списке запасных только платные (в бою так с 11.12)."""
+def test_new_owner_chat_starts_on_a_subscription(place, pult, monkeypatch):
+    """«Авто» в новом своём чате — подписка, хотя в списке запасных только платные (в бою так с 11.12). Допуск
+    участника к платным моделям (paid_access, GAS-84) здесь не предмет проверки — выбор поставщика."""
+    monkeypatch.setattr(place.panel, "_verify_paid_launch", lambda *a, **k: None)
     def mark(**kw):
         return place.w.window(place.panel.open_in(str(place.folder), "", kw.pop("person", None), **kw)["id"])["mark"]
     assert mark(uid=1) == "claude"

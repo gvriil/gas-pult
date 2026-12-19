@@ -307,5 +307,5 @@ def test_space_window_is_raised_with_its_own_talk(place, monkeypatch, mates, wan
                         raising=False)
     w = {"id": "@1", "sid": sid, "path": "/srv/alpha/shop", "space": "alpha", "mark": "claude", "stopped": True}
     place.wins.wins += [w] + [{**w, "id": "@2", "sid": u()}] * mates
-    place.panel._revive(w)
+    place.panel._revive(w, uid=1)
     assert want in raised[0] and (sid in raised[0]) is bool(mates)

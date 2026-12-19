@@ -97,9 +97,11 @@ def test_personal_subscriptions_never_shared_even_with_toggle(tmp_path):
     store.add(USER_B, "member", "Тест B", tenant="test-b")
     store.set_paid_models(USER_B, True, daily_usd=5.0)
 
-    for personal in ("", "claude", "codex", "antigravity"):
-        with pytest.raises(ValueError, match=r"Claude Max|Личное подключение"):
+    for personal in ("", "claude"):
+        with pytest.raises(ValueError, match=r"Claude Max"):
             paid_access.verify_launch(store, USER_B, [OWNER], personal, tenant_slug="test-b")
+    for agent in ("codex", "antigravity"):             # кому открыт агент — решает ``gate.why`` (test_gate.py)
+        paid_access.verify_launch(store, USER_B, [OWNER], agent, tenant_slug="test-b")
 
     # Разрешённые API-поставщики проходят в изолированном пространстве в пределах лимита
     paid_access.verify_launch(store, USER_B, [OWNER], "openrouter", tenant_slug="test-b", spent_usd=0.25)
@@ -136,13 +138,12 @@ def test_focus_rec_checked_strictly_on_server(tmp_path):
     with pytest.raises(ValueError, match="указанном пространстве"):
         paid_access.verify_launch(store, None, [OWNER], "openrouter", focus_rec=space_rec, tenant_slug="test-b")
 
-    # Чат-ссылка на openrouter: оставить openrouter можно, переключить на личный claude или невыданный codex — нет
+    # Чат-ссылка на openrouter: оставить openrouter можно, переключить на личный claude — нет (codex — по gate.why)
     chat_rec = {"id": "fc1", "state": "active", "exp": now + 3600, "w": "@1", "by": OWNER}
     paid_access.verify_launch(store, None, [OWNER], "openrouter", focus_rec=chat_rec, window_profile="openrouter")
     with pytest.raises(ValueError, match="личный Claude Max"):
         paid_access.verify_launch(store, None, [OWNER], "claude", focus_rec=chat_rec, window_profile="openrouter")
-    with pytest.raises(ValueError, match="не выдан"):
-        paid_access.verify_launch(store, None, [OWNER], "codex", focus_rec=chat_rec, window_profile="openrouter")
+    paid_access.verify_launch(store, None, [OWNER], "codex", focus_rec=chat_rec, window_profile="openrouter")  # gate
 
 
 def test_access_tables_keep_toggle_strictly_owner_only():
