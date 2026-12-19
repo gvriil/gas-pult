@@ -51,6 +51,16 @@ def test_e2e_stop_button_follows_the_turn():
                         pg.evaluate(show, phase)
                         assert pg.is_visible(btn) is shown, (w, simple, phase)
                     pg.evaluate(show, "working")
+                    assert pg.inner_text(btn).strip() in ("Остановить", "Stop")       # подпись, не только значок
+                    pg.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                    pg.locator(btn).scroll_into_view_if_needed()
+                    box = pg.locator(btn).bounding_box()
+                    row = pg.locator(btn + " >> xpath=..").bounding_box()
+                    assert row["height"] <= 31, (w, simple, row)                      # высота строки статуса прежняя
+                    cx, cy = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+                    for dy in (-20, 12):                                              # зона нажатия — не меньше 44 px
+                        assert pg.evaluate("([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-stopturn]')",
+                                           [cx, cy + dy]), (w, simple, dy)
                     asked = []
                     pg.once("dialog", lambda d, asked=asked: (asked.append(d.message), d.dismiss()))
                     pg.click(btn)

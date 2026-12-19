@@ -388,7 +388,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .chat .msg { margin-bottom: 20px; }
   /* Живая строка статуса под последним сообщением (activity.py): одна строка постоянной высоты — на телефоне не прыгает,
      текст меняется только при смене фазы, таймер — отдельно. Пусто — место остаётся (visibility), лента не дёргается. */
-  .act { display: flex; align-items: center; gap: 8px; height: calc(30px * var(--fz, 1)); margin: 0 2px 16px; color: var(--text-secondary); font-size: calc(14px * var(--fz, 1)); overflow: hidden; }
+  .act { display: flex; align-items: center; gap: 8px; height: calc(30px * var(--fz, 1)); margin: 0 2px 16px; color: var(--text-secondary); font-size: calc(14px * var(--fz, 1)); overflow: visible; }   /* visible — зона нажатия «Остановить» шире строки */
   .act.off { visibility: hidden; }
   .act .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--status-idle); transition: background .2s; }
   .act.run .dot { background: var(--status-running); animation: pulse 1.4s infinite; }
@@ -398,8 +398,10 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .act.run .t { color: var(--text-primary); }
   .act .tm { flex: none; font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: calc(13px * var(--fz, 1)); }
   .act .tm:empty { display: none; }
-  .act .actstop { margin-left: auto; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; background: transparent; color: var(--status-danger); border-radius: var(--radius-sm); }
+  .act .actstop { position: relative; margin-left: auto; height: calc(30px * var(--fz, 1)); padding: 0 8px; display: inline-flex; align-items: center; gap: 6px; background: transparent; color: var(--status-danger); border-radius: var(--radius-sm); }
+  .act .actstop::after { content: ""; position: absolute; inset: -14px -8px 0; }       /* зона нажатия 44 px по высоте (вверх — снизу поле ввода), строка прежней высоты */
   .act .actstop[hidden] { display: none; }
+  @media (max-width: 480px) { .act[data-btn]:not([data-btn=""]) .actstop .lbl { display: none; } }   /* рядом с кнопкой действия — только значок: фраза статуса целиком */
   .act .actstop:active { background: color-mix(in srgb, var(--text-primary) 9%, transparent); }
   .act .actstop ~ button { margin-left: 0; }          /* рядом с «Показать экран» и др.: отступ один — у «Остановить» */
   /* Нет нового хода и смены фазы 12/20/60 с — кнопки: проверить, сообщить по готовности, остановить */
@@ -4647,7 +4649,7 @@ function renderChat(toBottom) {
     + pending.filter((p) => OB ? OB.mine(p) : !p.w || p.w === current).map((p) => `<div class="msg me" data-key="p:${esc(p.id)}"><div class="bubble">${fileTxt(p.text)}</div>${OB ? OB.stateHtml(p) : ""}<div class="macts">${mCopyBtn()}</div></div>`).join("")
     + (lastAi == null || !canEdit() ? "" : `<div class="nextq" data-key="nq:${lastAi}"></div>`)
     + (lastAi == null ? "" : `<div class="cmds" data-key="cmds:${lastAi}"></div>`)       // команды из последнего ответа (renderCmds)
-    + '<div class="act off" id="act" data-tour="status" role="status" aria-live="polite"><span class="dot"></span><span class="t"></span><span class="tm"></span><button class="actstop" type="button" data-stopturn hidden aria-label="Остановить ход" title="Остановить ход: переписка и окно останутся">' + ic("stop", "s16") + '</button></div><div class="actx" id="actx" hidden></div><div class="steplog" id="actLog" hidden></div>');
+    + '<div class="act off" id="act" data-tour="status" role="status" aria-live="polite"><span class="dot"></span><span class="t"></span><span class="tm"></span><button class="actstop" type="button" data-stopturn hidden aria-label="Остановить ход" title="Остановить ход: переписка и окно останутся">' + ic("stop", "s16") + '<span class="lbl">Остановить</span></button></div><div class="actx" id="actx" hidden></div><div class="steplog" id="actLog" hidden></div>');
   voiceUi();
   const msgs = fresh.filter((el) => el.classList.contains("msg"));   // дообработка — только новых и изменившихся
   if (had) msgs.forEach((el) => !el.classList.contains("mupd") && !(wasPending && el.classList.contains("me") && el.dataset.i) && el.classList.add("enter"));
@@ -7189,7 +7191,7 @@ function sPaint() {                                   // постоянные с
   $("sHelp").innerHTML = ic("help") + `<span>${esc(T("s.help"))}</span>`; $("sHelp").setAttribute("aria-label", T("s.help.aria"));
   $("sSet").innerHTML = ic("settings"); $("sSet").setAttribute("aria-label", T("s.settings"));
   const sStop = $("sAct").querySelector("[data-stopturn]");
-  sStop.innerHTML = ic("stop", "s16"); sStop.setAttribute("aria-label", T("s.stop")); sStop.title = T("s.stop.title");
+  sStop.innerHTML = ic("stop", "s16") + `<span class="lbl">${esc(T("s.stop.label"))}</span>`; sStop.setAttribute("aria-label", T("s.stop")); sStop.title = T("s.stop.title");
   $("sSend").innerHTML = ic("send"); $("sSend").setAttribute("aria-label", T("s.send"));
   $("sMic").innerHTML = ic("mic"); $("sMic").setAttribute("aria-label", T("mic.hold")); $("sMic").title = T("mic.hold");
   $("sInput").placeholder = T("s.placeholder"); $("sInput").setAttribute("aria-label", T("s.placeholder"));
