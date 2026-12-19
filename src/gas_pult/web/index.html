@@ -940,7 +940,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .s-scroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
   .s-scroll .s-col { padding-top: 16px; padding-bottom: 8px; }
   .s-empty { color: var(--text-secondary); text-align: center; padding: 32px 8px; }
-  .s-empty .scn-opts { justify-content: center; }
+  .s-empty .scn-opts { justify-content: center; } .s-empty .scn-opt { display: inline-flex; align-items: center; gap: 6px; }
   .s-err { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: var(--radius-md); background: var(--status-approval-bg); }
   .s-err > .i { color: var(--status-approval); margin-top: 2px; }
   .s-ask { background: var(--status-approval-bg); border: 1px solid color-mix(in srgb, var(--status-approval) 45%, transparent); border-radius: var(--radius-lg);
@@ -7361,7 +7361,9 @@ function sRender(toBottom) {
   const box = $("sFeed");
   if (SIM.hist?.some?.((m) => m.role === "assistant")) tgOffer();
   if (!SIM.w) {
-    box.innerHTML = `<div class="s-empty"><p>${esc(T(canNew() ? "s.none" : "s.none.viewer"))}</p>${canNew() ? `<div class="scn-opts">${sChip(true, 'data-snew="1"', T("s.new"), ic("plus"))}</div>` : ""}</div>`;
+    // пространство: человек без единого чата должен найти корзину — удалённые лежат там 30 дней
+    const sp = meta?.space;
+    box.innerHTML = `<div class="s-empty"><p>${esc(T(sp ? "ss.none.trash" : canNew() ? "s.none" : "s.none.viewer"))}</p><div class="scn-opts">${canNew() ? sChip(true, 'data-snew="1"', T("s.new"), ic("plus")) : ""}${sp ? sChip(false, 'data-ssclosed="1"', T("ss.trash"), ic("trash")) : ""}</div></div>`;
     return sAct();
   }
   const had = !!box.querySelector(".msg[data-i]"), wasPending = !!box.querySelector(".msg[data-key^='sp:']");
@@ -7501,6 +7503,7 @@ $("simple").addEventListener("click", (e) => {
   if (b.dataset.sec) { SIM.sec = SIM.sec === b.dataset.sec ? null : b.dataset.sec; haptic("selectionChanged"); return sHead(); }
   if (b.dataset.tip) { const t = $("sInput"); t.value = T(b.dataset.tip); sGrow(); t.focus(); return; }
   if (b.dataset.snew) return sNewAgent();
+  if (b.dataset.ssclosed) return ssClosed();
   if (b.dataset.solder) return sOlder(b);
   if (b.id === "sWho") return sAgents();
   if (b.id === "sSet") return sSettings();
@@ -7532,7 +7535,7 @@ function sAgents() {
   sSheet(hv("simple.agents"), T("s.agents"), `<p class="note">${esc(T("s.agents.hint"))}</p>${rows ? `<div class="scn-opts">${rows}</div>` : ""}
     ${canNew() ? `<div class="scn-opts">${sChip(false, 'data-snew="1"', T("s.new"), ic("plus"))}</div>` : ""}
     ${meta?.space && costInfo?.budget ? `<p class="note">${esc(costInfo.budget.text)}</p>` : ""}
-    ${meta?.space ? `<div class="scn-opts">${SIM.w ? sChip(false, 'data-ssclose="1"', T("ss.close.item"), ic("power")) : ""}${sChip(false, 'data-ssclosed="1"', T("ss.list.title"), ic("folder"))}${SIM.w ? sChip(false, 'data-sffiles="1"', T("sf.title"), ic("file")) : ""}</div>
+    ${meta?.space ? `<div class="scn-opts">${SIM.w ? sChip(false, 'data-ssclose="1"', T("ss.close.item"), ic("power")) : ""}${sChip(false, 'data-ssclosed="1"', T("ss.trash"), ic("trash"))}${SIM.w ? sChip(false, 'data-sffiles="1"', T("sf.title"), ic("file")) : ""}</div>
       <div class="scn-opts">${sChip(false, 'data-sos="1"', T("s.sos"), ic("bell"))}</div>` : ""}`,
     (b, bg) => {
       if (b.dataset.w) { bg.remove(); sPick(b.dataset.w); } else if (b.dataset.snew) { bg.remove(); sNewAgent(); } else if (b.dataset.sos) { bg.remove(); callHelp(SIM.w); }
@@ -7548,6 +7551,7 @@ function sProjects(pid) {
   const bg = sSheet(hv("simple.agents"), T("pj.sheet"), "", async (b) => {
     if (b.dataset.pj) { pick = b.dataset.pj; past = null; haptic("selectionChanged"); return paint(); }
     if (b.dataset.w) { bg.remove(); return sPick(b.dataset.w); }
+    if (b.dataset.ssclosed) { bg.remove(); return ssClosed(); }
     if (b.dataset.pjnew) return busy(b, T("pj.new.wait"), async () => {
       try { const r = await api("/api/project/session", { id: pick }); bg.remove(); toast(T("pj.new.done"), 3000); await sLoad(); sPick(r.id); }
       catch (e) { toast(failText(e, T("s.fail")), 5000); }
@@ -7568,7 +7572,7 @@ function sProjects(pid) {
         + `<div class="scn-opts">${canNew() ? sChip(true, 'data-pjnew="1"', T("pj.new"), ic("plus")) : ""}${sChip(false, 'data-pjpast="1"', T("pj.past"), ic("folder"))}</div>`
         + (past ? (past.chats.length ? `<div class="scn-opts">${past.chats.map((c) => sChip(false, `data-past="${esc(c.sid)}"`, c.title)).join("")}</div>` : `<p class="note">${esc(T("pj.past.none"))}</p>`)
           + (past.keep_days < 366 ? `<p class="note">${esc(T("pj.past.keep", { n: past.keep_days }))}</p>` : "") : "") : "")
-      + (canNew() ? `<div class="scn-opts">${sChip(false, 'data-snew="1"', T("s.new"), ic("plus"))}</div>` : "");
+      + (canNew() || meta?.space ? `<div class="scn-opts">${canNew() ? sChip(false, 'data-snew="1"', T("s.new"), ic("plus")) : ""}${meta?.space ? sChip(false, 'data-ssclosed="1"', T("ss.trash"), ic("trash")) : ""}</div>` : "");
   }
   paint();
 }
