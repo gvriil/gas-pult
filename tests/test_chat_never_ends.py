@@ -25,7 +25,7 @@ def test_message_wakes_the_chat():
     assert body.index("if (!await wakeChat(p.w))") < body.index('await api("/api/send"')
     outbox = (WEB / "js" / "outbox.js").read_text(encoding="utf-8")         # подписи состояний — там
     assert 'waking: "чат просыпается' in outbox and "Попробовать ещё" in outbox
-    assert 'Попробовать ещё</button>' in INDEX and "data-rewake" in INDEX
+    assert 'Разбудить снова</button>' in INDEX and "data-rewake" in INDEX        # карточка «не проснулся» (#782)
     assert "if (WAKING.has(id)) return WAKING.get(id);" in INDEX        # одно пробуждение на окно
 
 
