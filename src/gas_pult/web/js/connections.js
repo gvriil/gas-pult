@@ -196,6 +196,13 @@ function facts(it) {
 let C = null;
 export function reset() { C = null; }
 export async function given(what) { try { C ||= await api("/api/consent"); return C.given.includes(what); } catch (e) { return false; } }
+// Согласие без отдельного листа: человек поставил галочку в карточке (js/connectcard.js) — записываем то же, что и лист
+export async function consentLine() { C ||= await api("/api/consent"); return { check: C.check, points: C.points, given: C.given }; }
+export async function agree(it) {
+  C ||= await api("/api/consent");
+  if (!C.given.includes(it.what)) { await api("/api/consent", { what: it.what, title: it.title, accepted: true }); C.given.push(it.what); }
+  return true;
+}
 export async function ask(it) {
   try { C ||= await api("/api/consent"); } catch (e) { toast(e.message, 4500); return false; }
   if (C.given.includes(it.what)) return true;
