@@ -24,3 +24,15 @@ def test_ask_part_and_styles():
     assert "export function open" in js and "no.focus()" in js and "textContent" in js   # без innerHTML от текста
     css = (WEB / "css" / "components.css").read_text(encoding="utf-8")
     assert ".sheet.ask" in css and ".btn-danger" in css
+
+
+def test_ask_alts_and_owner_delete_flows_use_one_dialog():
+    """T188: у владельца чат и проект удаляются тем же окном, что в пространствах; «перенести чаты» — необязательная ссылка."""
+    js = (WEB / "js" / "ask.js").read_text(encoding="utf-8")
+    assert "opt.alts" in js and "linkish" in js and "textContent = a.label" in js
+    chat = (WEB / "js" / "chatdel.js").read_text(encoding="utf-8")
+    proj = (WEB / "js" / "projdelete.js").read_text(encoding="utf-8")
+    assert "confirmDanger(" in chat and "Он будет в корзине 30 дней" in chat and "confirmed: true" in chat
+    body = proj.split("export async function del", 1)[1].split("function moveStep", 1)[0]
+    assert "confirmDanger(" in body and "со всеми чатами" in body and "alts:" in body and "sSheet(" in body
+    assert 'data-pdel="keep"' not in proj                                                    # трёх кнопок больше нет
