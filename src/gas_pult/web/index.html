@@ -1102,7 +1102,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .np-models { display: flex; flex-wrap: wrap; gap: 6px; }
   .np-models button, .sheet .np-models button { width: auto; min-height: 36px; flex: none; display: inline-flex; align-items: center; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); border-radius: var(--radius-pill);
                       padding: 7px 12px; font: inherit; font-size: calc(14px * var(--fz, 1)); cursor: pointer; }
-  .np-models button[aria-pressed="true"] { border-color: var(--accent-primary); background: var(--accent-soft); color: var(--accent-primary); font-weight: 600; }
+  .np-models button[aria-pressed="true"] { border-color: var(--accent-primary); background: var(--accent-soft); color: var(--text-primary); font-weight: 500; box-shadow: inset 0 0 0 1px var(--accent-primary); }
   .nrow { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 4px 4px 4px 10px; border-radius: var(--radius-sm);
           color: var(--text-primary); font-size: calc(14px * var(--fz, 1)); cursor: pointer; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .nrow { transition: background-color .12s ease; }
@@ -2137,7 +2137,7 @@ async function projUpdate(id, body, done) {
 }
 function projRename(p) {
   const bg = sSheet(hv("sheet.project-rename"), "Переименовать проект", `<div class="field"><input id="prName" maxlength="60" autocomplete="off" value="${esc(p.name)}"></div>
-    <p class="note">До 60 знаков. Папка на диске не меняется.</p><button class="btn wide" type="button" data-prok="1">Сохранить</button>`, (b) => {
+    <p class="note">До 60 знаков. Папка на диске не меняется.</p><button class="btn" type="button" data-prok="1">Сохранить</button>`, (b) => {
     const name = $("prName").value.trim().replace(/\s+/g, " ");
     if (b.dataset.prok && name) { bg.remove(); projUpdate(p.id, { name }, "Теперь: " + name); }
   });
@@ -3582,7 +3582,7 @@ function ssErr(bg, e) { const er = bg.querySelector(".ss-err"); if (er) { er.tex
 function ssNew(after) {                                  // имя → своя папка → сессия
   const bg = sSheet(hv("sheet.space-new"), T("ss.new.title"), `<p>${esc(T("ss.new.text"))}</p>
     <div class="field"><input id="ssName" maxlength="60" autocomplete="off" placeholder="${esc(T("ss.new.ph"))}"></div><p class="note ss-err"></p>
-    <button class="btn wide" type="button" data-ssgo="1">${ic("plus")}${esc(T("ss.new.go"))}</button>`, (b) => b.dataset.ssgo && go(b));
+    <button class="btn" type="button" data-ssgo="1">${ic("plus")}${esc(T("ss.new.go"))}</button>`, (b) => b.dataset.ssgo && go(b));
   const inp = bg.querySelector("#ssName"); setTimeout(() => inp.focus(), 50);
   inp.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); go(bg.querySelector("[data-ssgo]")); } });
   function go(b) {
@@ -3595,7 +3595,7 @@ function ssNew(after) {                                  // имя → своя 
 function ssClose(s, done) {                              // s: {id, name, space}; done — после закрытия (например, «Удалить»)
   sSheet(hv("sheet.space-close"), T("ss.close.title", { n: s.name }), `<ul class="s-notes"><li>${esc(T("ss.close.what"))}</li>
     <li>${esc(T("ss.close.keep"))}</li><li>${esc(T("ss.close.lost"))}</li></ul>
-    <button class="btn wide" type="button" data-ssok="1">${ic("power")}${esc(T("ss.close.go"))}</button>`, (b, bg) => b.dataset.ssok && run(b, bg, false));
+    <button class="btn" type="button" data-ssok="1">${ic("power")}${esc(T("ss.close.go"))}</button>`, (b, bg) => b.dataset.ssok && run(b, bg, false));
   function run(b, bg, force) {
     return busy(b, T("ss.close.wait"), async () => {
       try {
@@ -3603,7 +3603,7 @@ function ssClose(s, done) {                              // s: {id, name, space}
         bg.remove();
         if (d.result === "busy" && !force) {          // агент работает — спросить «прервать работу?»
           return sSheet(hv("sheet.space-close"), T("ss.busy.title"), `<p>${esc(T("ss.busy.text"))}</p>
-            <button class="btn danger wide" type="button" data-ssforce="1">${ic("stop")}${esc(T("ss.busy.go"))}</button>`, (b2, bg2) => b2.dataset.ssforce && run(b2, bg2, true), T("ss.busy.no"));
+            <button class="btn danger" type="button" data-ssforce="1">${ic("stop")}${esc(T("ss.busy.go"))}</button>`, (b2, bg2) => b2.dataset.ssforce && run(b2, bg2, true), T("ss.busy.no"));
         }
         if (d.result !== "closed") return toast(T("ss.close.not"), 5000);
         toast(d.draft ? T("ss.close.draft") : T("ss.close.done"), 5000);
@@ -3684,7 +3684,7 @@ async function sfFiles(w) {
   const rows = (d.files || []).map((x) => `<div class="ss-row"><b>${esc(x.name)}</b><small>${esc(sfSize(x.size))} · ${esc(agoText(x.changed, now, true))}</small>
       <div class="scn-opts">${sChip(false, `data-sfget="${esc(x.name)}"`, T("sf.get"), ic("down"))}</div></div>`).join("");
   const bg = sSheet(hv("sheet.space-files"), T("sf.title"), `<p class="note">${esc(T("sf.hint"))}${d.free != null ? " " + esc(T("sf.free", { n: sfSize(d.free) })) : ""}</p>
-    <button class="btn wide" type="button" data-sfup="1">${ic("attach")}${esc(T("sf.up"))}</button><input type="file" multiple hidden data-sfin>
+    <button class="btn" type="button" data-sfup="1">${ic("attach")}${esc(T("sf.up"))}</button><input type="file" multiple hidden data-sfin>
     ${rows || `<p class="note">${esc(T("sf.empty"))}</p>`}`, (b) => {
     if (b.dataset.sfget) return sfGet(w, b.dataset.sfget, b);
     if (b.dataset.sfup) bg.querySelector("[data-sfin]").click();
@@ -3963,7 +3963,7 @@ function renderProject() {
   const box = $("projectsView"), p = projOf(proj); if (!p) return;
   if (box.dataset.mode !== "proj:" + proj) {
     box.dataset.mode = "proj:" + proj;
-    box.innerHTML = `<div class="phead"><button class="chip" data-pback>${ic("back")}Все проекты</button></div>
+    box.innerHTML = `<div class="phead"><button class="btn quiet sm" data-pback>${ic("back", "s16")}Все проекты</button></div>
       <h2 class="serif ptitle" id="projName"></h2><div class="note pinfo" id="projInfo"></div>
       <div class="field psearch"><input id="projSearch" type="search" placeholder="Поиск в чатах проекта" autocomplete="off"></div>
       <div class="seg" id="projSeg"><button data-pt="active"></button><button data-pt="done"></button></div>
@@ -4116,7 +4116,7 @@ async function chatTrash() {  // «Корзина чатов»: удалённы
   helpSheet("sheet.chat-trash");
   sheet("Корзина чатов", [
     { info: true, icon: "help", label: "Удалённые чаты лежат в корзине пульта", sub: `через ${d.keep_days || 30} дней удаляются окончательно; «Вернуть» — переписка снова в проекте` },
-    ...(d.trash.length ? [{ head: "Удалённые" }, ...d.trash.map((x) => ({ label: x.title || "Без названия", icon: x.warn ? "warn" : "chat", danger: !!x.warn,
+    ...(d.trash.length ? [{ head: "Удалённые" }, ...d.trash.map((x) => ({ label: x.title || "Без названия", icon: x.warn ? "warn" : "chat",
       sub: [x.warn ? (x.days_left > 0 ? `удалится через ${x.days_left} дн.` : "удалится сегодня") : "", x.project_name, "удалён " + when(x.at), x.warn ? "нажмите — «Вернуть»" : "нажмите — вернуть"].filter(Boolean).join(" · "), run: () => chatRestore(x.id) }))] : [{ info: true, icon: "trash", label: "Удалённых нет" }]),
     ...(d.hidden.length ? [{ head: "Скрытые" }, ...d.hidden.map((x) => ({ label: x.title || "Без названия", icon: "chat", sub: [x.project_name, "нажмите — показать в списке"].filter(Boolean).join(" · "),
       run: () => api("/api/project/chat", { id: x.project, sid: x.sid, hidden: false }).then(() => { toast("Чат снова в списке"); projDone = null; if (proj && projTab === "done") loadDone(); }, (e) => toast(e.message, 4000)) }))] : []),
