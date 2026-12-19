@@ -15,6 +15,7 @@ GitHub issue «Пространство сломано: шаг N — …» (по
 from __future__ import annotations
 
 import argparse
+import calendar
 import json
 import os
 import re
@@ -38,10 +39,30 @@ class Skip(Exception):
     """Шаг не настроен в пространстве (например, нет входа Gemini): не красное, прогон идёт дальше."""
 
 
+def ts_epoch(v) -> float | None:
+    """Время элемента переписки в секундах эпохи. В /api/history ``ts`` — строка «ГГГГ-ММ-ДД ЧЧ:ММ» (UTC, до минуты) или
+    ISO; бывает число. Не разобралось (например, «ЧЧ:ММ») — None: сравнение тогда по порядку, не по времени."""
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    t = str(v or "").strip().replace("T", " ").rstrip("Z")[:19]
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
+        try:
+            return calendar.timegm(time.strptime(t, fmt))
+        except ValueError:
+            continue
+    return None
+
+
+MINUTE = 60                            # ``ts`` в журнале — до минуты: раньше нашего вопроса на целую минуту — не ответ
+
+
 class Smoke:
     def __init__(self, base: str, cookie: str, space: str = "", wait: float = REPLY_WAIT, poll: float = POLL):
         self.base, self.cookie, self.space, self.wait, self.poll = base.rstrip("/"), cookie.strip(), space, wait, poll
         self.chats: dict[str, str] = {}     # название → w созданного чата
+        self.folders: dict[str, str] = {}   # название → папка проекта, которую создал чат (для уборки)
         self.ctx: dict = {}
 
     # ---- HTTP ----
@@ -84,6 +105,8 @@ class Smoke:
         if not w:
             raise Fail(f"/api/new не вернул окно: {str(out)[:120]}")
         self.chats[name] = w
+        if (out or {}).get("folder"):
+            self.folders[name] = out["folder"]
         return w
 
     def say(self, w: str, text: str):
@@ -94,9 +117,13 @@ class Smoke:
         while time.monotonic() < end:
             h = self.j("GET", f"/api/history?w={w}") or {}
             items = h.get("items") or []
-            for it in items:
+            last_user = max((n for n, x in enumerate(items) if x.get("role") == "user"), default=-1)
+            for n, it in enumerate(items):
                 said = str(it.get("text", "")).lower()
-                if it.get("role") == "assistant" and needle in said and it.get("ts", 0) >= after:
+                if it.get("role") != "assistant" or needle not in said:
+                    continue
+                t = ts_epoch(it.get("ts"))
+                if not after or (t + MINUTE >= after if t is not None else n > last_user):   # время или порядок
                     return it
             time.sleep(self.poll)
         raise Fail(f"ответа со словом «{needle}» нет за {int(self.wait)} с")
@@ -170,9 +197,14 @@ class Smoke:
             raise Fail("файл загружен, но его нет в списке")
 
     def cleanup(self):
-        for w in list(self.chats.values()):
+        """Свои следы — в корзину теми же адресами, что у человека: проект (папка и чаты — на 30 дней), а чат без
+        своей папки — отдельно. Чужого не трогаем: только то, что создал этот прогон."""
+        for name, w in list(self.chats.items()):
             try:
-                self.call("POST", "/api/chat/delete", body={"w": w})
+                if folder := self.folders.get(name):
+                    self.call("POST", "/api/project/delete", body={"id": f"s:{self.space}:{folder}", "mode": "all"})
+                else:
+                    self.call("POST", "/api/chat/delete", body={"w": w})
             except Fail:
                 pass
 

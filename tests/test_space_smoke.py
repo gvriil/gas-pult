@@ -4,6 +4,7 @@
 import importlib.util
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import ClassVar
@@ -41,8 +42,11 @@ class Fake(BaseHTTPRequestHandler):
             return self.reply(200, {"space": {"slug": "e2e-smoke", "level": "tester"}})
         if p == "/api/history":
             w = self.path.split("w=")[1].split("&")[0]
-            said = {"role": "assistant", "text": "Готово. Напоминание поставлено.", "ts": 4102444800, "id": 3}
-            items = [said] if w in st["chats"] and not st.get("mute") else []
+            # настоящий вид /api/history: ts — строка «ГГГГ-ММ-ДД ЧЧ:ММ» (UTC), у элемента — номер ``i``
+            me = {"role": "user", "text": "Проверка пульта", "ts": st.get("ts_user", "2099-01-01 00:00"), "i": 1}
+            said = {"role": "assistant", "text": "Готово. Напоминание поставлено.", "i": 2,
+                    "ts": st.get("ts", "2099-01-01 00:01")}
+            items = [me, said] if w in st["chats"] and not st.get("mute") else []
             return self.reply(200, {"items": items, "more": False})
         if p == "/api/sessions":
             return self.reply(200, {"sessions": [{"id": w, "effort": "low"} for w in st["chats"]]})
@@ -62,7 +66,10 @@ class Fake(BaseHTTPRequestHandler):
         if p == "/api/new":
             w = f"@{len(st['chats']) + 1}"
             st["chats"].append(w)
-            return self.reply(200, {"w": w})
+            return self.reply(200, {"id": w, "name": f"smoke-{w}", "folder": f"smoke-{w[1:]}"})      # как у сервера
+        if p == "/api/project/delete":
+            st.setdefault("projects_deleted", []).append(b)
+            return self.reply(200, {"ok": True})
         if p in ("/api/send", "/api/effort"):
             return self.reply(200, {"ok": True})
         if p == "/api/chat/delete":
@@ -104,6 +111,39 @@ def test_file_step_detects_missing_file(panel):
     Fake.state["upload_ok"] = False
     rep = smoke.run(smoke.Smoke(panel, "sid=ok", "e2e-smoke", wait=3, poll=0.05))
     assert rep["failed"]["n"] == len(smoke.STEPS) and "нет в списке" in rep["failed"]["why"]
+
+
+def test_history_ts_formats_are_understood():
+    t = smoke.ts_epoch
+    assert t("2026-12-19 21:30") == t("2026-12-19T21:30:00Z") == t("2026-12-19T21:30:00") > 1.7e9
+    assert t(1234567890) == 1234567890.0 and t(12.5) == 12.5
+    assert t("21:30") is None and t("") is None and t(None) is None and t(True) is None
+
+
+@pytest.mark.parametrize("ts", ["2099-01-01 00:01", "2099-01-01T00:01:00Z", "21:30", "", None])
+def test_reply_found_with_any_ts_format(panel, ts):
+    """Живой /api/history отдаёт ts строкой; число, ISO, «ЧЧ:ММ» и пусто — не «TypeError», а ответ найден (по
+    времени или по порядку: после нашего вопроса)."""
+    Fake.state["ts"] = ts
+    Fake.state["chats"].append("@1")
+    sm = smoke.Smoke(panel, "sid=ok", "e2e-smoke", wait=1, poll=0.05)
+    assert sm.wait_reply("@1", "готово", after=int(time.time()))["role"] == "assistant"
+
+
+def test_old_reply_before_our_question_is_not_taken(panel):
+    Fake.state["ts"] = "2020-01-01 00:00"
+    Fake.state["chats"].append("@1")
+    sm = smoke.Smoke(panel, "sid=ok", "e2e-smoke", wait=0.3, poll=0.05)
+    with pytest.raises(smoke.Fail, match="ответа со словом"):
+        sm.wait_reply("@1", "готово", after=int(time.time()))
+
+
+def test_cleanup_removes_only_own_projects_through_the_human_address(panel):
+    rep = smoke.run(smoke.Smoke(panel, "sid=ok", "e2e-smoke", wait=3, poll=0.05))
+    assert rep["ok"], rep
+    gone = Fake.state["projects_deleted"]
+    assert gone and all(x["mode"] == "all" and x["id"].startswith("s:e2e-smoke:smoke-") for x in gone)
+    assert len(gone) == len(Fake.state["chats"])                  # каждый созданный чат — его проект убран
 
 
 def test_wrong_cookie_fails_login_and_wrong_space_is_rejected(panel):
