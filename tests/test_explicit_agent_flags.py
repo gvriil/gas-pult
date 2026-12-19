@@ -209,3 +209,18 @@ def test_space_choices_accept_a_variant_of_the_family(monkeypatch):
     space_models.check(found, "antigravity", "gemini-4-neon-low")                # выбранный уровень — конкретная модель
     with pytest.raises(ValueError):
         space_models.check(found, "antigravity", "gemini-4-other-low")
+
+
+def test_models_are_warmed_before_the_first_chat(monkeypatch):
+    """Штаб 19.12: первые ~3 минуты после создания чата у Gemini в листе только «Авто». Панель греет список при старте
+    и раз в минуту — тем пространствам, у кого его ещё нет."""
+    from gas_pult import agy_journal, space_agy, spaces
+    from gas_pult.panel.spaces import SpacesPart
+    agy_journal._bg.forget()
+    asked = []
+    monkeypatch.setattr(agy_journal, "models_cached", lambda *a, **k: asked.append("owner") or {"models": []})
+    monkeypatch.setattr(spaces.Routed, "ready_slugs", staticmethod(lambda: ["one", "two"]))
+    monkeypatch.setattr(space_agy, "ready", lambda slug, *a, **k: slug == "one")
+    monkeypatch.setattr(space_agy, "models", lambda slug, *a, **k: asked.append(slug) or [])
+    SpacesPart.__new__(SpacesPart).warm_agy_models()
+    assert asked == ["owner", "one"]                                          # у «two» Gemini ещё не готов — не трогаем

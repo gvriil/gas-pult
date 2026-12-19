@@ -626,6 +626,15 @@ class SpacesPart:
             with contextlib.suppress(OSError):
                 webauth.write_private(self.cfg.data / self.CHAINS, json.dumps(d, ensure_ascii=False))
 
+    def warm_agy_models(self):
+        """Список ``agy models`` — заранее: у владельца и у каждого пространства с готовым Gemini, у кого его ещё нет
+        (штаб 19.12: первые минуты чата в листе были только «Авто»). Пока кэш свежий, не трогаем; обновляет сам кэш."""
+        with contextlib.suppress(OSError, ValueError, RuntimeError):
+            agy_journal.models_cached()                           # у владельца — кэш на час, не чаще раза в MIN_GAP
+        for slug in spaces.Routed.ready_slugs():
+            if agy_journal._bg.peek(("space-models", slug)) is None and space_agy.ready(slug):
+                space_agy.models(slug)
+
     def space_window_sid(self, w: dict) -> str:
         """Разговор окна пространства. Метки сессии у окна нет (пространство метку не ставит), а ``/proc`` процесса
         другого пользователя пульту закрыт (стенд 19.12: лента Gemini после смены была пустой): Claude — свежий

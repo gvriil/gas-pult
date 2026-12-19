@@ -2989,8 +2989,14 @@ def serve(cfg: Config, port: int = 8765, use_tunnel: bool = False, url: str | No
     threading.Thread(target=learn_bot, daemon=True).start()
 
     def sweep():                                           # отчёты демо-страниц — удалить точно в срок
+        first = True
         while True:
-            time.sleep(60)
+            time.sleep(5 if first else 60)                 # список моделей Gemini — сразу после запуска
+            first = False
+            try:
+                panel.warm_agy_models()                    # потом раз в минуту — только тем, у кого списка ещё нет
+            except Exception as e:
+                print("список моделей Gemini:", e, flush=True)
             panel.offer_demos.sweep()
             try:
                 panel.trash_tick()                         # корзина чатов: старше 30 дней — раз в час окончательно
