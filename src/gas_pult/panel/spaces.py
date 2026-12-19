@@ -25,6 +25,7 @@ from gas_pult import (
     invites,
     qr,
     repos,
+    space_agy,
     space_budget,
     space_models,
     space_sessions,
@@ -378,7 +379,10 @@ class SpacesPart:
         args = "--continue" if space_sessions.has_history(slug, path) else ""
         args = (repos.flags(self.pult.state(), str(path)) + " " + args).strip()   # подключённые репозитории
         prof = self.space_profile(slug, uid)
-        raw = tenants.new_window(slug, folder, str(path), args=args, **({"profile": prof} if prof else {}))
+        if prof == space_agy.MARK:                       # открыт только Gemini: новый разговор в той же папке
+            raw, args = space_agy.new_window(slug, folder, str(path)), ""
+        else:
+            raw = tenants.new_window(slug, folder, str(path), args=args, **({"profile": prof} if prof else {}))
         draft = self.space_drafts().get(slug, {}).get(folder, "")
         if draft:
             self.space_draft_set(slug, folder, "")
@@ -397,7 +401,7 @@ class SpacesPart:
         found = None
         # чат на своём поставщике, а человеку что-то закрыто: этот поставщик ещё есть в пространстве и открыт ему?
         # Без ограничений — как было: окно поднимается с профилем пространства (без проверки ключей от его имени)
-        if want and want != own and shut:
+        if want and want != own and (shut or want == space_agy.MARK):   # Gemini — другая программа: проверить всегда
             found = space_models.choices(slug, self.cfg.models, closed=shut)
             if any(p["id"] == want for p in found):
                 return want
@@ -440,6 +444,9 @@ class SpacesPart:
     def _space_model(self, slug: str, w: dict, profile: str, model: str, keep: bool, force: bool, uid=None) -> dict:
         shut = self.person_closed(uid) if uid is not None else set()
         space_models.check(space_models.choices(slug, self.cfg.models, closed=shut), profile, model)
+        gemini_was = space_agy.MARK in (w.get("mark"), w.get("harness"))
+        if profile == space_agy.MARK or gemini_was:
+            return self._space_switch_agent(slug, w, profile, model, keep, force, gemini_was)
         home = tenants.paths(slug)["claude"]
         sid = transcripts.valid_sid(w.get("sid")) if keep else ""
         said = bool(sid) and (transcripts.project_dir(w["path"], home) / f"{sid}.jsonl").exists()
@@ -462,6 +469,32 @@ class SpacesPart:
         self.space_claude_check(slug, raw)
         return {"id": spaces.wid_of(slug, raw), "profile": profile, "model": model,
                 "continued": said or tail == "--continue",
+                **({"draft": draft} if draft else {})}
+
+    def _space_switch_agent(self, slug: str, w: dict, profile: str, model: str, keep: bool, force: bool,
+                            gemini_was: bool) -> dict:
+        """Смена с участием Gemini (Antigravity). Gemini → Gemini — тот же разговор (``--conversation``); Claude ↔
+        Gemini — переноса разговора пока нет: Gemini начинает новый в той же папке, Claude продолжает свой прежний
+        разговор папки (``--continue``), если он был."""
+        draft = "" if w.get("stopped") else self.pult.unsent_draft(w)
+        sid = transcripts.valid_sid(w.get("sid")) if keep and gemini_was else ""
+        self.leave(w, force)
+        try:
+            if profile == space_agy.MARK:
+                raw = space_agy.new_window(slug, w["name"], w["path"], sid=sid, model=model)
+                continued = bool(sid)
+            else:                                       # Gemini → Claude: прежний разговор Claude этой папки
+                continued = keep and space_sessions.has_history(slug, w["path"])
+                args = " ".join(x for x in (repos.flags(self.pult.state(), w["path"]).strip(),
+                                            f"--model {shlex.quote(model)}" if model else "",
+                                            "--continue" if continued else "") if x)
+                raw = tenants.new_window(slug, w["name"], w["path"], args=args, profile=profile)
+        except (OSError, RuntimeError) as e:
+            raise ValueError(f"новое окно не открылось: {e}. Переписка цела — чат в «Закрытых», нажмите "
+                             "«Продолжить»" + (f". В поле было набрано: {draft}" if draft else "")) from e
+        if profile != space_agy.MARK:
+            self.space_claude_check(slug, raw)
+        return {"id": spaces.wid_of(slug, raw), "profile": profile, "model": model, "continued": continued,
                 **({"draft": draft} if draft else {})}
 
     def space_delete(self, slug: str, folder: str, confirm: str) -> dict:

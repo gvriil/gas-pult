@@ -45,7 +45,13 @@ def _api_models(pid: str) -> list[dict]:
     return out
 
 
-def choices(slug: str, claude_models, keys_of=keys, closed=frozenset()) -> list[dict]:
+def gemini_ready(slug: str) -> bool:
+    """Gemini (Antigravity) в пространстве: общая копия ``agy`` есть и вход Google сделан (``space_agy``)."""
+    from gas_pult import space_agy
+    return space_agy.ready(slug)
+
+
+def choices(slug: str, claude_models, keys_of=keys, closed=frozenset(), gemini=None) -> list[dict]:
     """Поставщики пространства и их модели: [{id, title, models: [{alias, name, sub}]}]. Пусто — выбрать нечего.
     ``closed`` — что человеку не открыто его «Поставщиками» («Люди», владелец 18.12): этого в списке нет."""
     t = tenants.load(slug)
@@ -62,6 +68,10 @@ def choices(slug: str, claude_models, keys_of=keys, closed=frozenset()) -> list[
     for pid in tenants.api_profiles(j):
         if pid in have and pid not in closed:
             out.append({"id": pid, "title": models.BY_ID[pid]["title"], "models": _api_models(pid)})
+    # Gemini — Google Antigravity от пользователя пространства (шаг 2, владелец 18.12); модель выбирает сама программа
+    if "antigravity" not in closed and (gemini or gemini_ready)(slug):
+        out.append({"id": "antigravity", "title": "Gemini",
+                    "models": [{"alias": "", "name": "Авто", "sub": "модель по умолчанию Antigravity"}]})
     return out
 
 

@@ -50,6 +50,7 @@ from gas_pult import (
     safecmd,
     session_ops,
     setup,
+    space_agy,
     space_sessions,
     spaceinbox,
     spaces,
@@ -958,8 +959,11 @@ class SessionsPart:
         prof = self.space_profile(slug, uid) if uid is not None else ""
         name = space_sessions.folder_name(name) if str(name or "").strip() else f"Сессия {time.strftime('%d.%m %H-%M')}"
         path = space_sessions.create(slug, name)
-        raw = tenants.new_window(slug, path.name, str(path), args=effort_flag(effort).strip(),
-                                 **({"profile": prof} if prof else {}))
+        if prof == space_agy.MARK:                       # человеку открыт только Gemini (Antigravity)
+            raw = space_agy.new_window(slug, path.name, str(path), effort=effort)
+        else:
+            raw = tenants.new_window(slug, path.name, str(path), args=effort_flag(effort).strip(),
+                                     **({"profile": prof} if prof else {}))
         self.space_claude_check(slug, raw)
         return {"id": spaces.wid_of(slug, raw), "name": path.name, "folder": path.name}
 
@@ -1029,6 +1033,11 @@ class SessionsPart:
             if not t:
                 raise ValueError("пространства уже нет")
             profile, notice = w["mark"] or "claude", ""
+            if profile == space_agy.MARK and self.space_profile(w["space"], uid, want=profile) == space_agy.MARK:
+                # окно Gemini (Antigravity) — тот же разговор (--conversation), если Gemini ещё есть и открыт
+                self.tmux.respawn(wid, w["path"], space_agy.command(w["space"], w["path"], sid=w.get("sid") or ""),
+                                  mark=space_agy.MARK)
+                return {"id": wid}
             have, kw = tenants.have_profiles(w["space"]), {}
             if self.person_closed(uid) if uid is not None else False:   # «Поставщики» человека — только открытое
                 prof = self.space_profile(w["space"], uid, want=profile if profile in models.BY_ID else "")

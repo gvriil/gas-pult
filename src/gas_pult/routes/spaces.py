@@ -14,7 +14,7 @@
 
 import urllib.parse
 
-from gas_pult import mcp, space_files, space_mcp, tenants
+from gas_pult import mcp, space_agy, space_files, space_mcp, spaces, tenants
 from gas_pult.routes import consent
 
 
@@ -133,12 +133,21 @@ def space_model_set(self, b: dict):
                                   b.get("keep", True) is not False, b.get("force") is True, uid=self.terms_uid())
 
 
+def space_agy_login(self, b: dict):
+    """POST /api/space/agy/login — окно «Вход Gemini» в пространстве ``space``: ``agy login --no-browser`` от его
+    пользователя (ссылка на экране, код — в поле). Только владелец (шаг 2, владелец 18.12)"""
+    slug = tenants.check_slug(str(b.get("space") or ""))
+    if slug not in tenants.slugs():
+        raise LookupError("нет такого пространства")
+    return {"id": spaces.wid_of(slug, space_agy.login_window(slug))}
+
+
 GET = {"/api/spaces": spaces_list, "/api/space/sessions": space_sessions, "/api/space/mcp": space_mcp_list,
        "/api/space/models": space_models_get}
 GET_P = {("/api/space/files", "/api/space/download"): space_files_get}
 POST_RAW = {"/api/space/upload": space_upload}
 POST = {"/api/space/budget/add": space_budget_add, "/api/space/close": space_close, "/api/space/resume": space_resume,
         "/api/space/delete": space_delete, "/api/space/restore": space_restore, "/api/space/task": space_task,
-        "/api/space/model": space_model_set}
+        "/api/space/model": space_model_set, "/api/space/agy/login": space_agy_login}
 POST_P = {("/api/space/mcp/add", "/api/space/mcp/remove"): space_mcp_change}
 POST_W = {"/api/space/connect": space_connect}

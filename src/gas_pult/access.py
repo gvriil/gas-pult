@@ -162,6 +162,8 @@ SPACE_AMB = {"/api/space/models", "/api/space/model"}
 OWNER_ONLY |= {"/api/people/level"}
 # «Поставщики» человека (владелец 18.12): OpenRouter, Claude, Gemini — открывает только владелец (модель и расход).
 OWNER_ONLY |= {"/api/people/providers"}
+# Gemini в пространстве (шаг 2): окно «Вход Gemini» открывает владелец — вход Google делает он сам.
+OWNER_ONLY |= {"/api/space/agy/login"}
 # Что тратит деньги: тестировщику — только пока дневной бюджет пространства не исчерпан (клавиши, Esc — можно).
 BUDGET_PATHS = {"/api/send", "/api/new", "/api/command", "/api/select", "/api/space/resume", "/api/project/session",
                 "/api/project/resume"}
