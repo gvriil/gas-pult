@@ -9,7 +9,7 @@ import pytest
 from test_project_chats import OPEN, call
 from test_project_chats import server as server
 
-from gas_pult import notifylevel, people
+from gas_pult import fallback, notifylevel, people
 from gas_pult.botparts.monitor import MonitorPart
 
 
@@ -110,3 +110,31 @@ def test_dialog_push_once_per_screen(tmp_path):
     for scr, waiting in (("меню А", True), ("меню А", True), ("меню Б", True), ("", False), ("меню Б", True)):
         MonitorPart.person_dialog(m, w, scr, waiting)
     assert len(m.sent) == 3 and all(t == "Нужен ваш ответ в чате" for _, t, _ in m.sent)   # без текста экрана
+
+
+def test_fallback_error_goes_to_the_person_by_level_and_in_plain_words(tmp_path):
+    m = Pushes(tmp_path)
+    m.person_fallback = lambda w, line: MonitorPart.person_fallback(m, w, line)
+    sw = fallback.Switcher(None, lambda: {}, "claude", say=lambda line: None, on_tell=m.person_fallback)
+    line = "Поставщик Claude не отвечает (лимит) — чат «чат» продолжает OpenRouter"
+    sw.tell(win("2"), line, "claude", "openrouter", "limit", 429)
+    assert [(u, t) for u, t, _ in m.sent] == [(2, line)]                       # понятное — как есть
+    m.sent.clear()
+    sw.tell(win("2"), "Новую сессию начать не вышло: OSError: [Errno 2] /usr/bin/claude", "claude", "", "journal", 0)
+    assert len(m.sent) == 1 and "/usr/bin" not in m.sent[0][1] and "OSError" not in m.sent[0][1]   # без строк программ
+    m.sent.clear()
+    m.people.set_notify_level(2, notifylevel.key_of(win("2")), "muted")
+    sw.tell(win("2"), line, "claude", "openrouter", "limit", 429)
+    sw.tell(win(""), line, "claude", "openrouter", "limit", 429)                # окно владельца — ему свой say
+    sw.tell(win("1"), line, "claude", "openrouter", "limit", 429)
+    assert m.sent == []
+    m.people.set_notify_level(2, notifylevel.key_of(win("2")), "input")         # «вопросы и ошибки» — ошибка идёт
+    sw.tell(win("2"), line, "claude", "openrouter", "limit", 429)
+    assert [u for u, _, _ in m.sent] == [2]
+
+
+def test_owner_say_is_unchanged_without_hook():
+    said = []
+    sw = fallback.Switcher(None, lambda: {}, "claude", say=said.append)
+    sw.tell(win("2"), "строка", "claude", "openrouter", "limit", 429)
+    assert said == ["строка"]

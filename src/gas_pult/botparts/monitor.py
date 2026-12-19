@@ -162,6 +162,11 @@ class MonitorPart:
         if notifylevel.person_wants(people.notify_levels(int(by)), w, kind):
             self.push_one(int(by), text, w["id"], title=self.label(w))
 
+    def person_fallback(self, w: dict, line: str):
+        """Сбой поставщика и запасной путь в окне человека — ему тем же уровнем «ошибки» (all и input), понятными
+        словами: строки чужих программ и пути ``humanize.public`` заменяет общим текстом. Владельцу — свой ``say``."""
+        self.person_notify(w, "error", humanize.public(line))
+
     def person_dialog(self, w: dict, scr: str, waiting: bool):
         """Вопрос или меню в окне человека — одно уведомление на один вид экрана (без текста экрана)."""
         seen = self.__dict__.setdefault("_pdlg", {})

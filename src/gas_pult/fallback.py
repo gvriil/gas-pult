@@ -311,11 +311,12 @@ class Switcher:
 
     def __init__(self, tmux, state, base: str, region: str = "", say=print, log=None, keys=None, clock=time.time,
                  countries=None, on_rate=None, on_sid_change=None, go_on=None, switching=None, may=None,
-                 cross=None):
+                 cross=None, on_tell=None):
         self.tmux, self.state, self.base, self.region = tmux, state, base, (region or "").upper()
         # страны человека, чьё окно (``countries(w) -> set``); не задано — только страна сервера
         self.countries = countries
         self.say, self.log = say, log or (lambda entry: None)
+        self.on_tell = on_tell                  # (окно, строка): то же — хозяину окна, если он не владелец
         self.keys = keys or providers.load_keys
         self.clock = clock
         self.on_rate = on_rate                  # лимит, запасных нет — (окно, текст ошибки): отложенный повтор
@@ -471,4 +472,6 @@ class Switcher:
         self.log({"ts": self.clock(), "t": time.strftime("%Y-%m-%d %H:%M", time.localtime(self.clock())), "w": w["id"],
                   "name": w["name"], "from": failed, "to": to, "kind": kind, "code": code, "text": line})
         self.say(line)
+        if self.on_tell:
+            self.on_tell(w, line)
         return line
