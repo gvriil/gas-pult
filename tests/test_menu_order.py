@@ -40,7 +40,7 @@ def test_pop_menus_and_counters_use_stable_key():
     web = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
     core = (web / "index.html").read_text(encoding="utf-8")
     part = (web / "js" / "menuorder.js").read_text(encoding="utf-8")
-    assert "const menuKey = (it) => String(it.id ??" in core and "menuKey(a[0])" in core           # id, иначе название без счётчика
+    assert "const menuKey = (it) => String(it.id ??" in core and "menuKey(a[0])" in core
     assert "if (opt.key) items = menuSorted(opt.key, items)" in core and "button[data-ord]" in core
     assert core.count('key: "nav.row"') == 4 and 'key: "nav.more"' in core
     assert "key: menuFixed(it) ? null : menuKey(it)" in part and "opt.key || title" in part
