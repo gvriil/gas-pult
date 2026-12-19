@@ -2,7 +2,7 @@
 
 <!-- Файл собран генератором: python -m gas_pult.api_spec. Руками не править — правьте src/gas_pult/api_spec.py (описания) или webapp.py (маршруты) и перезапустите генератор. -->
 
-Путей: **364**, пар «путь + метод»: **385**. Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1).
+Путей: **365**, пар «путь + метод»: **386**. Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1).
 
 Все пути — под адресом панели, ответы — JSON (кроме отмеченных). Ошибка — `{"error": "…", "code": …}` с кодом HTTP: 401 — нужен вход, 403 — не хватает прав (`code`: `terms`, `space`, `focus_scope`, `confirm`, `cap`, `dev`, `budget`), 404 — нет метода, 409/410 — конфликт или ссылка погасла, 429 — лимит.
 
@@ -518,3 +518,4 @@
 | `/api/provider-accounts` | POST | владелец | — | Выбранные аккаунты поставщиков рабочего пространства; POST — зафиксировать/снять | `provider`, `action`, `account_id`, `org_id`, `email`, `key_fp`, `tail` | — |
 | `/api/subscriptions` | GET | владелец | — | Подписки и лимиты: доступ Claude Code, неделя подписки, сроки из реестра (subscriptions.py) | — | — |
 | `/api/tracks` | GET | владелец | — | «Поручения»: что отправлено, кому и в каком состоянии — файл команды track, только чтение | — | — |
+| `/api/whatsnew` | GET | любой вошедший | `TERMS_FREE`, `SPACE_OK`, `FOCUS`, `DEMO` | «Что нового»: все обновления постранично, новее — выше; публично, всем ролям и гостю | `offset`, `limit` | `items (id, title, date, items), total, next`, `items`, `total`, `next` |

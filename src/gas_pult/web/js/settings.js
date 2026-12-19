@@ -52,6 +52,7 @@ function groups() {
     ...(meta?.role === "owner" && !FOCUS && !meta?.space ? [{ label: "Платежи", icon: "coin", sub: "счета и тарифы; оплата онлайн — когда будет юрлицо", run: () => part("billing").then((m) => m.open()) }] : []),
     ] },
     { title: "Система и справка", icon: "help", items: [
+    { label: "Что нового", icon: "spark", sub: "все обновления пульта: что и когда", run: () => part("whatsnew").then((m) => m.open()) },
     { label: "Отзыв", icon: "chat", sub: "что не так или что улучшить — текстом или голосом, со снимком экрана", run: () => part("feedback").then((m) => m.open()) },
     ...(meta?.role === "owner" && dev("dev_models_mcp") ? [{ label: T("st.title"), icon: "chip", sub: T("st.sub"), run: providersView }] : []),   // инженерный экран [У] (Gemini №13)
     ...(!FOCUS && !meta?.space && (meta?.agents || []).some((a) => a.id === "antigravity") ? [{ label: "Antigravity", icon: "chip", sub: "агент Google: вход, квота, модель — " + ((meta.agents || []).find((a) => a.id === "antigravity")?.full ? "полный доступ (решение владельца)" : "только открытые данные"), run: () => part("agy").then((m) => m.open()) }] : []),   // у каждого свой вход (agy.js)

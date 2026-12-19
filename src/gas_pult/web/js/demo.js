@@ -629,6 +629,14 @@ function demoApi(path, body) {
   // «Сохранить вход» (владелец 12.12): на демо — оба способа; ?saved=1 — уже сохранён
   const faSaved = params.get("saved") ? { email: "a***@example.com", tg: "@anna" } : {};
   R["/api/focus/auth"] = { email: true, tg: true, saved: faSaved };
+  {   // «Что нового» (js/whatsnew.js): записи по дням, постранично; ?wn=1 — первые две «новые» (прежняя виденная — третья)
+    const d = (n) => { const x = new Date(Date.now() - n * 86400000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
+    const rows = [[0, "Корзина чатов — у каждого своя", ["Участник и админ видят и возвращают только свои чаты"]], [0, "Перенос чата в другой проект", ["Для своих чатов, без потери истории"]],
+      [1, "Уведомления чата на телефон", ["Свой уровень: все, только вопросы или тихо", "Пуш приходит только по вашим чатам"]], [3, "Фокус-ссылка не отнимает роль", ["Вошедший участник остаётся участником"]],
+      [20, "Новый вход по приглашению", ["Одна кнопка, без шагов"]], [400, "Первый запуск", ["Панель и бот"]]].map(([n, title, items], i) => ({ id: d(n) + "x" + i, title, date: d(n), items }));
+    R["/api/whatsnew"] = { items: rows, total: rows.length, next: null };
+    if (params.get("wn")) { try { localStorage.setItem("wnPrev", rows[2].id); } catch (e) { /* приватный режим */ } }
+  }
   R["/api/focus/guard/email"] = { sent: true, resend_in: 60, ttl: 600, message: "Если это адрес получателя, мы отправили на него код. Он действует 10 минут." };
   R["/api/focus/guard/options"] = { id: "demo", options: {} };
   R["/api/focus/back"] = { email: true, tg: true };

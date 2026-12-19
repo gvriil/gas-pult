@@ -17,6 +17,8 @@
 тело)``, как в цепочке (``H.dispatch``). Таблицы и подписи — ``routes/__init__.py``.
 """
 
+import re
+
 from gas_pult import adminlog, agy_journal, desktop, focus, gate, invites, personas, tenants, terms, webauth
 from gas_pult.access import CONFIRM_API, FEEDBACK, PERSONA, SLINK, TOUR, USES
 from gas_pult.people import is_guest
@@ -435,7 +437,26 @@ def meta(self, q: dict):
                if kind == SLINK else {})}       # вход по ссылке на пространство: срок и права (GAS-38)
 
 
-GET = {"/api/meta": meta, "/api/terms": terms_get, "/api/prefs": prefs_get, PERSONA: persona_get,
+_DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})")
+
+
+def whatsnew_get(self, q: dict):
+    """GET /api/whatsnew — «Что нового»: все записи (whatsnew.json и фрагменты whatsnew.d/), новее — выше, постранично
+    (``offset``, ``limit`` ≤ 50). Публичный текст о продукте, без данных людей: всем ролям, гостю по ссылке, демо.
+    ``date`` — из префикса id ``ГГГГ-ММ-ДД``; нет даты — пусто."""
+    try:
+        off, lim = max(0, int(q.get("offset") or 0)), min(50, max(1, int(q.get("limit") or 20)))
+    except ValueError:
+        raise ValueError("offset и limit — числа") from None
+    rows = self.whatsnew
+    page = [{"id": str(e.get("id", "")), "title": str(e.get("title", "")), "date": (m.group(1) if (
+                m := _DATE.match(str(e.get("id", "")))) else ""),
+             "items": [str(t) for t in e.get("items") or []]} for e in rows[off:off + lim]]
+    return {"items": page, "total": len(rows), "next": off + lim if off + lim < len(rows) else None}
+
+
+GET = {"/api/meta": meta, "/api/whatsnew": whatsnew_get, "/api/terms": terms_get, "/api/prefs": prefs_get,
+       PERSONA: persona_get,
        "/api/team": team_get, TOUR: tour_get,
        "/api/country": country_get, "/api/email": email_get, "/api/passkeys": passkeys_get, "/api/oidc": oidc_get,
        "/api/people": people_get, "/api/people/debug/log": debug_log, "/api/invite/qr": invite_qr,

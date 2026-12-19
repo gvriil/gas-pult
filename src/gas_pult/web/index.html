@@ -6894,8 +6894,8 @@ async function start() {
   show("home"); setHome(params.get("view") === "integrations" ? "integrations" : "sessions");
   const wn = meta.whatsnew?.[0];
   if (wn && store("whatsnew") !== wn.id && !DEMO) {
-    store("whatsnew", wn.id);
-    if (store("seenAny")) { helpSheet("whatsnew"); sheet(wn.title, wn.items.map((t) => ({ info: true, label: t, icon: "check" })), "Понятно"); }
+    store("wnPrev", store("whatsnew") || ""); store("whatsnew", wn.id);   // прежняя последняя — для отметки «новое» (js/whatsnew.js)
+    if (store("seenAny")) { helpSheet("whatsnew"); sheet(wn.title, [...wn.items.map((t) => ({ info: true, label: t, icon: "check" })), { label: "Что нового", sub: "все обновления: что и когда", icon: "spark", run: () => part("whatsnew").then((m) => m.open()) }], "Понятно"); }
   }
   store("seenAny", "1");
   start.poll ||= () => tourOn || refreshShared();          // общий секундный тик (tick, pollDue); во время тура экран не перерисовываем

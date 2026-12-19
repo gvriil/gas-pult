@@ -109,8 +109,8 @@ OWNER_ONLY |= {FUNNEL}
 # Вид панели (роль интерфейса и тумблеры возможностей) — своя настройка человека; потолок задаёт владелец.
 PERSONA = "/api/persona"
 # До согласия с условиями использования (terms.py) — только это; остальное API отвечает 403 с code="terms".
-TERMS_FREE = {"/api/meta", "/api/terms", "/api/terms/accept", "/api/logout", "/api/help/ask", "/api/help/feedback",
-              "/api/prefs", PERSONA}
+TERMS_FREE = {"/api/meta", "/api/whatsnew", "/api/terms", "/api/terms/accept", "/api/logout", "/api/help/ask",
+              "/api/help/feedback", "/api/prefs", PERSONA}
 # Помощник «? Подсказать» — любому вошедшему (и наблюдателю), а на экране входа — и до входа.
 HELP_OPEN = ("/api/help/ask", "/api/help/feedback")
 # Почта для входа и оповещений (emailcode.py) — своя у каждого вошедшего, в том числе у наблюдателя.
@@ -188,7 +188,8 @@ INVITE_OWN = ("/api/invite/device", "/api/invite/qr", "/api/link/tg")
 # Настройки самой сессии — тоже здесь: модель, поставщик, усилия, файлы, интеграции (список и вход из её экрана).
 # Нет: другие сессии, их создание и переключение, общие настройки пульта (ключи, люди, добавление интеграций).
 # Нет и команд на сервере пульта (решение владельца 10.11): ни «Выполнить» (/api/run), ни терминала — только копировать.
-FOCUS_GET = {"/api/meta", "/api/sessions", "/api/history", "/api/screen", "/api/ask", "/api/hint", "/api/cmds",
+FOCUS_GET = {"/api/meta", "/api/whatsnew", "/api/sessions", "/api/history", "/api/screen", "/api/ask", "/api/hint",
+             "/api/cmds",
              "/api/tts", "/api/tts/warm", "/api/last", "/api/activity", "/api/space/files", "/api/space/download",
              "/api/mcp", "/api/mcp/connected", "/api/repos"}
 FOCUS_POST = {"/api/send", "/api/resend", "/api/key", "/api/select", "/api/command", "/api/revive", "/api/upload",
@@ -212,7 +213,7 @@ FOCUS_AUTH_GET = {"/api/focus/auth", "/api/focus/auth/tg"}
 FOCUS_AUTH_POST = {"/api/focus/auth/email", "/api/focus/auth/email/verify", "/api/focus/auth/tg"}
 FOCUS_GET |= FOCUS_AUTH_GET
 FOCUS_POST |= FOCUS_AUTH_POST
-FOCUS_NO_W = {"/api/meta", "/api/sessions", "/api/upload", "/api/stt", "/api/logout", "/api/mcp",
+FOCUS_NO_W = {"/api/meta", "/api/whatsnew", "/api/sessions", "/api/upload", "/api/stt", "/api/logout", "/api/mcp",
               "/api/focus/bridge", "/api/focus/bridge/pair", "/api/focus/bridge/revoke", "/api/focus/bridge/private",
               "/api/mcp/connected", "/api/uses", "/api/focus/device"}   # без окна в запросе
 FOCUS_NO_W |= set(STT_JOB) | {"/api/tts/about", "/api/starters", "/api/media", "/api/project/file"}
@@ -228,8 +229,8 @@ SPACE_OK |= {EXECUTORS}
 # экран, статус, «Прослушать») и отвечать на вопрос Claude кнопками (/api/select, /api/key — стрелки и Enter, только
 # когда на экране вопрос: ``Panel.demo_answer``). Нет: текста, файлов, голоса, модели, усилий, перезапуска,
 # завершения, новых сессий, интеграций, репозиториев, команд — 403 focus_scope.
-DEMO_GET = {"/api/meta", "/api/sessions", "/api/history", "/api/screen", "/api/activity", "/api/hint", "/api/tts",
-            "/api/tts/warm", "/api/ask", "/api/last"}
+DEMO_GET = {"/api/meta", "/api/whatsnew", "/api/sessions", "/api/history", "/api/screen", "/api/activity", "/api/hint",
+            "/api/tts", "/api/tts/warm", "/api/ask", "/api/last"}
 DEMO_POST = {"/api/select", "/api/key", "/api/logout"}
 # Фокус на проект (ссылка с ``proj``): весь проект — его окна, «Новая сессия в проекте», завершённые чаты; ``id``
 # проекта в запросе — только её. Ссылке на одну сессию эти пути закрыты (403), как раньше.
