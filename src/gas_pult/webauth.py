@@ -174,13 +174,15 @@ class Auth:
             self._save(d)
             return True
 
-    def issue(self, uid: int, ua: str = "") -> str:
-        """Новая сессия человека ``uid`` (её значение — в cookie браузера)."""
+    def issue(self, uid: int, ua: str = "", ttl: int = SESSION_TTL) -> str:
+        """Новая сессия человека ``uid`` (её значение — в cookie браузера). ``ttl`` — срок с выдачи, не больше
+        ``ABSOLUTE_MAX`` (проверочный сеанс на 90 дней, ``smoke_session``)."""
         token = secrets.token_urlsafe(32)
         with self._locked():
             d = {k: v for k, v in self._load().items() if v["exp"] > time.time()}
             now = time.time()
-            d[_h(token)] = {"exp": now + SESSION_TTL, "ua": ua[:120], "created": now, "born": now, "uid": uid}
+            d[_h(token)] = {"exp": now + min(int(ttl), ABSOLUTE_MAX), "ua": ua[:120], "created": now, "born": now,
+                              "uid": uid}
             self._save(d)
         return token
 
