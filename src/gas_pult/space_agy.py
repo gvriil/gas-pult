@@ -25,6 +25,8 @@ from gas_pult import agy_journal, tenants
 
 BIN_PATH = "/usr/local/bin:/usr/bin:/bin"       # где пространство находит общую копию (без папок владельца)
 TOKEN = Path(".gemini") / "antigravity-cli" / "antigravity-oauth-token"   # только «есть ли», не читаем
+# agy 1.6 пишет вход в «…-token-unified» (и «…-unified-session»), прежние версии — в «…-token»: годится любой
+TOKENS = "antigravity-oauth-token*"
 MARK = "antigravity"
 LOGIN = "Вход Gemini"
 
@@ -41,7 +43,7 @@ def home(slug: str, base_root: Path | None = None) -> Path:
 def logged_in(slug: str, base_root: Path | None = None) -> bool:
     """Вход Google в пространстве сделан: файл входа есть (содержимое пульт не читает — он 0600 пространства)."""
     try:
-        return (home(slug, base_root) / TOKEN).exists()
+        return any((home(slug, base_root) / TOKEN.parent).glob(TOKENS))
     except OSError:
         return False
 

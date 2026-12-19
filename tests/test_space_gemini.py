@@ -32,7 +32,7 @@ def test_ready_needs_binary_and_login(tmp_path, monkeypatch):
     root = tmp_path / "tenants"
     monkeypatch.setattr(space_agy, "binary", lambda: "/usr/local/bin/agy")
     assert not space_agy.ready("demo", root)                                         # входа нет
-    tok = root / "demo/config/agy" / space_agy.TOKEN
+    tok = (root / "demo/config/agy" / space_agy.TOKEN).with_name("antigravity-oauth-token-unified")   # agy 1.6
     tok.parent.mkdir(parents=True)
     tok.write_text("x")
     assert space_agy.ready("demo", root)
