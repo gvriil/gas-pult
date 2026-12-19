@@ -1951,7 +1951,7 @@ const og = (grp, k) => ` data-og="${esc(grp + "|" + k)}"`;
 function navRow(s, sub, grp) {
   const st = ST[s.status] || ST.idle, name = dn(s), nw = isNew(s), mt = navMeta(s), tip = name + (s.title && s.title !== name ? " — «" + s.title + "»" : "") + " — " + st.label + (nw ? " · новый ответ" : "") + (mt ? " · " + mt : "");   // модель, контекст — в подсказке
   return `<div class="nrow${s.id === current && view === "session" ? " on" : ""}${s.pinned ? " pinned" : ""}${sub ? " sub" : ""}${nw ? " new" : ""}" data-nw="${esc(s.id)}"${grp ? og(grp, skey(s)) : ""} role="listitem" tabindex="0" title="${esc(tip)}">`
-    + `<span class="sdot ${st.cls}"></span><span class="ntx"><span class="nm">${esc(name)}</span></span>${nw ? '<span class="nnew"></span>' : ""}<span class="tm">${esc(navTime(lastMsg(s)))}</span>${navBtns(s, canPin(s))}</div>`;
+    + `<span class="sdot ${st.cls}" title="${esc(st.label)}"></span><span class="ntx"><span class="nm">${esc(name)}</span></span>${nw ? '<span class="nnew" title="Новый ответ"></span>' : ""}<span class="tm">${esc(navTime(lastMsg(s)))}</span>${navBtns(s, canPin(s))}</div>`;
 }
 function navProj(p, list, open, grp) {
   const n = p.waiting ? p.waiting + " ждут" : String(list.length || p.chats || "");
@@ -7095,12 +7095,13 @@ function tasksLabel(t) {                                 // «Задачи: ср
   const u = t.urgent ? "срочно " + t.urgent + (t.waiting ? ` (из них ждут вас ${t.waiting})` : "") : "";
   return "Задачи: " + ([u, t.doing ? "в работе " + t.doing : ""].filter(Boolean).join(", ") || (t.open ? t.open + " открыто" : "всё решено"));
 }
+const TQ_TIP = { "tq-r": "Срочно", "tq-o": "Из срочных — ждут вас", "tq-y": "В работе", "tq-g": "Открытых задач нет", open: "Открытых задач" };   // подсказки к цветным числам «Задач»
 function tasksCount() {
   // Сводка (владелец 17.11): красный — срочно, оранжевый — из них ждут вас, жёлтый — в работе; нет открытых — зелёный
   const b = $("spaces").querySelector(".sp-tasks"), t = taskNums(), n = t.open;
   const parts = [["tq-r", t.urgent], ["tq-o", t.waiting], ["tq-y", t.doing]].filter((x) => x[1]);
-  const html = ic("tasks") + '<span class="lbl">Задачи</span><span class="tqs">' + (parts.length ? parts.map(([c, k]) => `<b><i class="sdot ${c}"></i>${k}</b>`).join("")
-    : n ? `<b>${n}</b>` : '<b><i class="sdot tq-g"></i>0</b>') + "</span>";
+  const html = ic("tasks") + '<span class="lbl">Задачи</span><span class="tqs">' + (parts.length ? parts.map(([c, k]) => `<b title="${TQ_TIP[c]}"><i class="sdot ${c}"></i>${k}</b>`).join("")
+    : n ? `<b title="${TQ_TIP.open}">${n}</b>` : `<b title="${TQ_TIP["tq-g"]}"><i class="sdot tq-g"></i>0</b>`) + "</span>";
   if (b.innerHTML !== html) b.innerHTML = html;
   if ($("navTasks").innerHTML !== html) $("navTasks").innerHTML = html;
   const lab = tasksLabel(t);
