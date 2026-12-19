@@ -97,7 +97,7 @@ def chat_trash(self, q: dict):
     if self.space() or (q.get("space") and self.who()[1] in ("owner", "admin")):     # корзина пространства — тот же вид
         try:
             return panel.space_chat_trash(self.space_of(q))
-        except (subprocess.SubprocessError, OSError) as e:        # пространство не отвечает — понятно, не «ошибка сервера»
+        except (subprocess.SubprocessError, OSError) as e:        # пространство не отвечает — понятный отказ
             raise ValueError("корзина пространства сейчас недоступна — попробуйте ещё раз") from e
     return panel.chat_trash_list(self.person())
 
