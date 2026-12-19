@@ -866,6 +866,7 @@ class SessionsPart:
     def open_in(self, path: str, profile: str = "", person: int | None = None, uid=None, resume: str = "",
                 model: str = "", name: str = "", mcp_off: list | None = None, effort: str = "",
                 guest: bool | dict = False, focus_rec: dict | None = None, mode: str = "") -> dict:
+        chatmode.require(profile, mode)                  # агент без режимов — отказ, не молчание
         label = name or (os.path.basename(path) if path != self.pult.home else "home")
         return self.mem_gate(
             lambda: self._open_in(path, profile, person, uid, resume, model, name, mcp_off, effort,
@@ -1072,6 +1073,7 @@ class SessionsPart:
             raise ValueError("демо-пространство ещё не готово — владелец пульта включит его")
         pick, model = self.space_pick(slug, uid, profile, model)  # из профилей пространства
         prof = pick or (self.space_profile(slug, uid) if uid is not None else "")
+        chatmode.require("antigravity" if prof == space_agy.MARK else prof, mode)
         self._verify_paid_launch(prof or self._space_profile(slug), uid, focus_rec=focus_rec, tenant_slug=slug)
         name = space_sessions.folder_name(name) if str(name or "").strip() else f"Сессия {time.strftime('%d.%m %H-%M')}"
         path = space_sessions.create(slug, name)
@@ -1247,7 +1249,7 @@ class SessionsPart:
         перезапуске окна — разговор продолжается (``--resume``). Только Claude Code; ничего не стирается."""
         mode = chatmode.check(mode)
         if harness.of(w).name != "claude":
-            raise ValueError("режимы чата — только у Claude Code; у этого агента память — в его настройках")
+            raise ValueError(chatmode.UNSUPPORTED)
         sid = transcripts.valid_sid(w.get("sid"))
         if not sid:
             raise ValueError("у чата ещё нет разговора — напишите первое сообщение")

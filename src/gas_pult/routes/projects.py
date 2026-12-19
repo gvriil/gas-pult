@@ -19,7 +19,7 @@ import re
 import subprocess
 import time
 
-from gas_pult import ctxsnap, fallback, focus, instr_space, projects, space_projects, spaces
+from gas_pult import chatmode, ctxsnap, fallback, focus, instr_space, projects, space_projects, spaces
 
 
 def list_sig(self, role: str = ""):
@@ -116,10 +116,12 @@ def project_session(self, b: dict):
     """POST /api/project/session — «Новая сессия в проекте» — ещё одно окно, свой журнал; проект пространства
     (GAS-38) — окно в его tmux"""
     panel = self.panel
+    mode = {"mode": chatmode.check(b["mode"])} if b.get("mode") else {}   # прежний вызов — без mode
     if (sp := self.sp(b.get("id", "")))[0]:
         return panel.space_project_session(str(b.get("id", "")), sp[1], str(b.get("effort") or ""),
                                            uid=self.terms_uid(), focus_rec=self.active_focus(),
-                                           profile=str(b.get("profile") or ""), model=str(b.get("model") or ""))
+                                           profile=str(b.get("profile") or ""), model=str(b.get("model") or ""),
+                                           **mode)
     rec, profile = self.focused, str(b.get("profile", ""))
     allow = focus.Focus.allowed_agents(rec) if rec is not None else set()
     guest: bool | dict = rec is not None                           # по ссылке
@@ -132,7 +134,7 @@ def project_session(self, b: dict):
                                  **({"allowed_agents": allow} if allow else {}),
                                  mcp_off=b.get("mcp_off") if isinstance(b.get("mcp_off"), list) else None,
                                  effort=str(b.get("effort") or ""),
-                                 focus_rec=self.active_focus())
+                                 focus_rec=self.active_focus(), **mode)
 
 
 def project_resume(self, b: dict):
@@ -343,7 +345,13 @@ def chat_mode(self, b: dict, w: dict):
     return panel.chat_mode(w, b.get("mode"), self.terms_uid())
 
 
-GET = {"/api/projects": projects_list, "/api/project": project, "/api/project/sessions": project_sessions,
+def chat_modes(self, q: dict):
+    """GET /api/chat/modes — режимы чата для выбора: подписи и поддерживает ли их агент (?profile=)"""
+    return chatmode.options(q.get("profile", ""))
+
+
+GET = {"/api/chat/modes": chat_modes,
+       "/api/projects": projects_list, "/api/project": project, "/api/project/sessions": project_sessions,
        "/api/chat/trash": chat_trash, "/api/project/history": project_history,
        "/api/project/delete-preview": project_delete_preview, "/api/instr": instr_get}
 POST = {"/api/project/session": project_session, "/api/project/resume": project_resume,

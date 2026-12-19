@@ -30,6 +30,32 @@ MEMORY_OFF = "CLAUDE_CODE_DISABLE_AUTO_MEMORY=1"
 MDS_OFF = "CLAUDE_CODE_DISABLE_CLAUDE_MDS=1"
 
 
+# Агенты, у которых пульт режим исполнить не может. Antigravity (agy): у него есть память и ``GEMINI.md``/``AGENTS.md``,
+# но выключателя в документации и в ``agy --help`` нет (проверено 19.12), а «ввести режим словами» — подделка. Поэтому
+# говорим прямо и ничего не включаем молча. Когда рычаг появится — снять имя отсюда и добавить тесты.
+NO_MODES = frozenset({"pi", "opencode", "hermes", "codex", "antigravity"})
+UNSUPPORTED = "этот агент не поддерживает режим чата — выберите Claude"
+
+
+def supported(profile) -> bool:
+    """Исполняет ли пульт режимы у этого поставщика/агента (всё, что идёт через Claude Code — да)."""
+    return str(profile or "").strip().lower() not in NO_MODES
+
+
+def require(profile, mode) -> str:
+    """Режим для запуска у ``profile``: не «обычный» у агента без режимов — отказ (не молчаливое игнорирование)."""
+    m = clean(mode)
+    if m != NORMAL and not supported(profile):
+        raise ValueError(UNSUPPORTED)
+    return m
+
+
+def options(profile="") -> dict:
+    """Для выбора в интерфейсе: режимы, подписи и поддерживает ли их этот агент."""
+    return {"modes": [{"id": m, "label": LABEL[m], "about": ABOUT[m]} for m in MODES],
+            "supported": supported(profile), "note": "" if supported(profile) else UNSUPPORTED}
+
+
 def clean(mode) -> str:
     """Известный режим или ``normal``; пустое — как «не задан»."""
     m = str(mode or "").strip().lower()

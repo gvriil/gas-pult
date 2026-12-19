@@ -100,7 +100,7 @@ def test_panel_sets_mode_restarts_with_resume_and_lists_it(tmp_path, monkeypatch
         p.chat_mode(w, "secret", 1)
     with pytest.raises(ValueError, match="ещё нет разговора"):
         p.chat_mode({**w, "sid": ""}, "temporary", 1)
-    with pytest.raises(ValueError, match="только у Claude Code"):
+    with pytest.raises(ValueError, match="не поддерживает режим"):
         p.chat_mode({**w, "mark": "codex", "harness": "codex"}, "temporary", 1)
 
 
@@ -132,3 +132,23 @@ def test_new_chat_window_is_launched_with_the_chosen_mode(tmp_path, monkeypatch)
     out2 = p.open_in(str(d), "claude", None, 1)                                 # без режима — как всегда
     assert not seen["cmd"].startswith("CLAUDE_CODE_DISABLE") and "--strict-mcp-config" not in seen["cmd"]
     assert chatmode.of(projects.Store(tmp_path / projects.FILE, "").read(), out2["sid"]) == "normal"
+
+
+@pytest.mark.parametrize("agent", ["antigravity", "codex", "pi", "opencode", "hermes"])
+def test_agent_without_modes_says_so_instead_of_ignoring(tmp_path, monkeypatch, agent):
+    """Агент, у которого пульт режим исполнить не может, получает отказ с понятным текстом — на запуске нового чата
+    и при смене режима; «обычный» работает как раньше."""
+    p = panel(tmp_path, monkeypatch)
+    for mode in ("temporary", "project_only", "isolated"):
+        with pytest.raises(ValueError, match="не поддерживает режим чата"):
+            p.open_in(str(tmp_path), agent, None, 1, mode=mode)
+    assert chatmode.require(agent, "normal") == "normal" and chatmode.require(agent, "") == "normal"
+    assert chatmode.require("zai", "isolated") == "isolated"                   # через Claude Code — поддерживается
+    assert chatmode.options(agent)["supported"] is False
+    assert chatmode.UNSUPPORTED in chatmode.options(agent)["note"]
+    o = chatmode.options("claude")
+    assert o["supported"] is True and o["note"] == "" and [m["id"] for m in o["modes"]] == list(chatmode.MODES)
+
+
+def test_modes_list_route_is_open_to_everyone():
+    assert "/api/chat/modes" in access.SPACE_OK and "/api/chat/modes" not in access.OWNER_ONLY

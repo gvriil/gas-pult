@@ -525,6 +525,15 @@ function demoApi(path, body) {
   if (path === "/api/subscriptions") return demoSubs();
   if (path.split("?")[0] === "/api/people/linux") return demoLinux(path, body);
   if (path === "/api/people/name") { (demoApi.pn ||= {})[body.id] = body.name; return demoApi("/api/people"); }   // имя — в памяти демо
+  if (path.split("?")[0] === "/api/chat/modes") {          // режимы чата: подписи как на сервере (chatmode.py)
+    const prof = decodeURIComponent((path.split("profile=")[1] || "claude").split("&")[0]), ok = !["antigravity", "codex", "pi", "opencode", "hermes"].includes(prof);
+    return Promise.resolve({ supported: ok, note: ok ? "" : "этот агент не поддерживает режим чата — выберите Claude", modes: [
+      { id: "normal", label: "Обычный", about: "Чат помнит и использует память и подключения, как обычно." },
+      { id: "temporary", label: "Временный", about: "Память не читается и не пишется: чат ничего не запомнит и не возьмёт из прежнего. Подключения — те же." },
+      { id: "project_only", label: "Только контекст проекта", about: "Только файлы и инструкции проекта: без памяти и без подключений (почта, календарь, поиск)." },
+      { id: "isolated", label: "Изолированный", about: "Только файлы папки и этот разговор: без памяти, без инструкций и без подключений." }] });
+  }
+  if (path === "/api/chat/mode") return Promise.resolve({ id: body.w, mode: body.mode });
   if (path.split("?")[0] === "/api/chat/mcp") return Promise.resolve({ id: body.w, off: body.off || [] });
   if (path.split("?")[0] === "/api/steps") { const t0 = Date.now() / 1000; const all = [
     { at: t0 - 600, dur: 74, prompt: "Проверь сборку и запусти тесты", answer: "Тесты прошли: 58 из 58. Сборку можно запускать командой ниже.", steps: [

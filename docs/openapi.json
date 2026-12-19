@@ -9715,6 +9715,7 @@
         "properties": {
          "id": {},
          "effort": {},
+         "mode": {},
          "profile": {},
          "model": {},
          "mcp_off": {}
@@ -10784,6 +10785,51 @@
          "properties": {
           "drafts": {}
          }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/chat/modes": {
+   "get": {
+    "summary": "режимы чата для выбора: подписи и поддерживает ли их агент (?profile=)",
+    "tags": [
+     "Проекты и чаты"
+    ],
+    "operationId": "get_chat_modes",
+    "x-access": {
+     "role": "viewer",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "profile",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
         }
        }
       }

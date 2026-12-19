@@ -158,7 +158,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   body:not(.split):not(.focus) #modeChip { margin-left: auto; }
   body.focus #backBtn, body.focus #settingsBtn, body.focus #switchBtn, body.focus-demo #rail, body.focus #railNew, body.focus #railSettings, body.focus #home, body.focus #homeBar,
   body.focus #pick, body.focus #title .caret, body.focus #title .sig, body.focus #target .caret,
-  body.focus #menu [data-act=switch], body.focus #menu [data-act=active], body.focus #menu [data-act=chatmcp], body.focus #composeBtn, body.focus #navMoreBtn, body.focus #navNew, body.focus #navSet { display: none !important; }
+  body.focus #menu [data-act=switch], body.focus #menu [data-act=active], body.focus #menu [data-act=chatmcp], body.focus #menu [data-act=chatmode], body.focus #composeBtn, body.focus #navMoreBtn, body.focus #navNew, body.focus #navSet { display: none !important; }
   /* Фокус на проект: шторка его сессий — по имени в шапке и «куда пишете»; срок входа — строкой под шапкой */
   body.focus.focus-proj #title .caret, body.focus.focus-proj #target .caret { display: inline-grid !important; }
   body.focus.focus-proj #menu [data-act=switch] { display: flex !important; }
@@ -1677,6 +1677,7 @@ function paintIcons() {
   $("menu").innerHTML = `<button data-act="close" class="danger focus-only">${ic("power")}Завершить</button>`
     + [["models", "chip", "Модель и усилие"], ["commands", "bolt", "Команды"]].map(([a, i, t]) => `<button data-act="${a}">${ic(i)}${t}</button>`).join("")
     + `<button data-act="chatmcp" data-owner>${ic("puzzle")}Интеграции чата</button>`           // переключатели для этого чата
+    + `<button data-act="chatmode">${ic("lock")}Режим чата</button>`                           // память, инструкции, подключения
     + `<button data-act="sos" class="tester-only">${ic("bell")}Позвать на помощь</button>`      // тестировщик пространства
     + `<button data-act="mcp" class="focus-only">${ic("puzzle")}Подключено у поставщика</button>`   // фокус: только просмотр
     + `<button data-act="repos" class="focus-only">${ic("folder")}Репозитории</button>`
@@ -5230,6 +5231,7 @@ const ACTIONS = {
   effort: () => part("picker").then((m) => m.open(cur())),
   mcp: () => focusMcp(),
   chatmcp: () => { const s = cur(); if (s) part("newchat").then((m) => m.chatMcp(s)); },
+  chatmode: () => { const s = cur(); if (s) part("newchat").then((m) => m.chatMode(s)); },
   repos: () => repoSheet(current),
   switch: () => $("switchBtn").onclick(),
   active: () => act("/api/active", {}, "Теперь ответы в чате бота — от этого чата").then(refresh),
