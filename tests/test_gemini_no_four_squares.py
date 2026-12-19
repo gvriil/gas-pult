@@ -15,4 +15,4 @@ def test_layout():
 
 
 def test_commands_for_developer():
-    assert '...(dev() && meta?.role !== "viewer" && !FOCUS_DEMO() ? [{ label: "Команды Claude", icon: "bolt"' in PAGE
+    assert '...(meta?.role !== "viewer" && !FOCUS_DEMO() ? [{ label: "Команды агента", icon: "bolt"' in PAGE
