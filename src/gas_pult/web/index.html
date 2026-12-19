@@ -2068,7 +2068,7 @@ function palCmds() {
     view === "session" && current && { id: "chat", label: "Показать переписку", icon: "chat", run: () => go("go:session.chat") },
     { id: "settings", label: "Открыть настройки", icon: "settings", kw: "тема шрифт язык", run: () => go("go:settings") },
     own && { id: "cost", label: "Показать расход", icon: "coin", kw: "деньги бюджет лимит", run: () => go("go:settings.cost") },
-    (own || rw && !FOCUS) && { id: "trash", label: "Открыть корзину чатов", icon: "trash", kw: "удалённые вернуть", run: () => chatTrash() },
+    (own || rw && !FOCUS) && { id: "trash", label: "Корзина чатов", icon: "trash", kw: "корзина удалённые удалённый вернуть восстановить", run: () => chatTrash() },
     { id: "legend", label: "Показать обозначения", icon: "eye", kw: "значки цвета", run: () => go("go:settings.legend") },
     { id: "help", label: "Открыть подсказки", icon: "help", kw: "справка помощь", run: () => $("helpBtn").click() },
   ].filter(Boolean);
