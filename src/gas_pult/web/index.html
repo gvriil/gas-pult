@@ -2124,10 +2124,11 @@ $("navSet").onclick = () => { navOpen(false); $("settingsBtn").click(); };
 // в свёрнутой панели — только владельцу. Сумма за сегодня — todayText() (одно число с главной); экран — js/spend.js.
 function spendOn() { return meta?.role === "owner" && !FOCUS && !SLINK; }
 function spendText() { return costInfo?.today ? todayText() : "Расход"; }   // «Сегодня $8.36 · оценка» — как чип на главной
-const spendTip = () => costInfo?.today ? "Расход: " + todayText() : "Расход";
+const SUBS_DO = " · Красная точка: подписка Claude не оплачена или срок вышел — откройте «Расход» → «Подписки и лимиты»";
+const spendTip = () => (costInfo?.today ? "Расход: " + todayText() : "Расход") + (document.documentElement.dataset.subs === "bad" ? SUBS_DO : "");
 function spendLabel() {
   $("navSpend").innerHTML = ic("coin") + `<span>${esc(spendText())}</span>`;
-  $("navSpend").title = "Расход за сегодня: " + COST_WHAT;
+  $("navSpend").title = "Расход за сегодня: " + COST_WHAT + (document.documentElement.dataset.subs === "bad" ? SUBS_DO : "");
   const r = $("railSpend"); if (r) r.title = r.ariaLabel = spendTip();
   part("subs").then((m) => m.poll()).catch(() => {});   // красная точка «срочное в подписках» — js/subs.js (GAS-78)
 }

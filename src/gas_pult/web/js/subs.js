@@ -10,6 +10,8 @@ let at = 0;
 export function set(worst) {
   if (!document.getElementById("subsCss")) document.head.insertAdjacentHTML("beforeend", `<style id="subsCss">${CSS}</style>`);
   document.documentElement.dataset.subs = worst || "";
+  const tip = " · Красная точка: подписка Claude не оплачена или срок вышел — откройте «Расход» → «Подписки и лимиты»";   // что сделать (обзор 19.12, E)
+  for (const id of ["navSpend", "railSpend"]) { const el = document.getElementById(id); if (el) el.title = el.title.replace(tip, "") + (worst === "bad" ? tip : ""); }
   at = Date.now();
 }
 
