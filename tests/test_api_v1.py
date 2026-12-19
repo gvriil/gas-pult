@@ -217,4 +217,4 @@ def test_ui_part_wiring():
     js = (web / "js/apitokens.js").read_text(encoding="utf-8")
     assert "/api/apitokens/new" in js and "/api/apitokens/revoke" in js and "export async function open" in js
     assert 'part("apitokens")' in (web / "js/settings.js").read_text(encoding="utf-8")
-    assert len((web / "index.html").read_bytes()) < 770000
+    assert len((web / "index.html").read_bytes()) < 760000

@@ -124,6 +124,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sub { color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); display: flex; align-items: center; gap: 6px; min-width: 0; }
   .sub > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .sub > .chip { flex: none; overflow: visible; }
+  #screenBtn { position: relative; } #screenBtn.busy::after { content: ""; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--status-running); box-shadow: 0 0 0 2px var(--bg-canvas); }
   .icon { width: 40px; height: 40px; border: 0; border-radius: var(--radius-sm); background: transparent; display: grid; place-items: center; flex: none; color: var(--text-primary); }
   .icon:active { background: var(--bg-subtle); }
 
@@ -561,10 +562,6 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
          padding: 12px; margin: 0 0 8px; animation: up .2s var(--ease-out); }
   .ask .q { font-weight: 600; margin: 0 0 8px; display: flex; gap: 8px; align-items: flex-start; color: var(--text-primary); }
   .ask .q .i { color: var(--status-approval); margin-top: 1px; }
-  .ask .ask-why { margin: 0 0 10px; color: var(--text-secondary); line-height: 1.45; }
-  .ask .ask-acts { display: flex; flex-wrap: wrap; gap: 8px; } .ask .ask-acts .btn { width: auto; flex: 0 0 auto; margin: 0; } .ask .ask-acts .btn.ghost { background: var(--bg-surface); }
-  .ask .ask-more { margin: 0 0 10px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); } .ask .ask-more summary { cursor: pointer; }
-  .ask .ask-more pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: calc(12px * var(--fz, 1)); }
   .ask button.opt { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; border: 1px solid var(--border-subtle); background: var(--bg-surface);
                     border-radius: var(--radius-sm); padding: 10px 12px; margin: 0 0 6px; min-height: 44px; font-size: calc(14px * var(--fz, 1)); font-weight: 500; }
   .ask button.opt.sel { border-color: var(--status-approval); }
@@ -594,7 +591,6 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .ctools { display: flex; align-items: center; gap: 2px; min-width: 0; }
   .tool { width: 40px; height: 40px; border-radius: var(--radius-sm); border: 0; background: transparent; display: grid; place-items: center; color: var(--text-secondary); flex: none; }
   .tool:active, .tool.on { background: color-mix(in srgb, var(--text-primary) 9%, transparent); }
-  /* «Отправить» (владелец 19.12, вариант C «чернильная»): круг цвета текста, без акцента; пустое поле — тонкая рамка */
   .tool.send { width: 36px; height: 36px; margin: 2px; border-radius: 50%; background: var(--text-primary); color: var(--bg-canvas);
                transition: background-color .14s var(--ease-out), box-shadow .14s var(--ease-out), color .14s var(--ease-out), transform .1s var(--ease-out); }
   .tool.send:active { transform: scale(.94); background: var(--text-primary); }
@@ -1145,7 +1141,6 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   body.drafting #target, body.drafting #live, body.drafting #menuBtn, body.drafting #hintBtn, body.drafting #chatMoreBtn { display: none !important; }
   /* Новый чат как у claude.ai (19.11): на компьютере поле — посередине, бейджики под ним; на телефоне — внизу у клавиатуры */
   body.drafting #sinfo { display: none !important; }
-  /* телефон: бейджики переносятся на вторую строку, а не прячутся за краем; длинное имя папки сжимается с многоточием */
   @media (max-width: 899px) { body.drafting #draftBar { flex-wrap: wrap; } body.drafting #draftBar .dchip { flex: 0 1 auto; min-width: 0; } body.drafting #ctools { align-items: flex-end; } }
   @media (min-width: 900px) { body.drafting .draft { padding-top: 8vh; } body.drafting #draftNote { display: none; }
     body.drafting .dock { bottom: auto; top: calc(12vh + 160px); } body.drafting #starters { margin-top: 224px; } body.drafting #input { min-height: 72px; } }
@@ -1209,7 +1204,6 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
     <button class="icon" id="chatMoreBtn" aria-label="Действия с чатом"></button>
   </div>
   <div class="focus-exp" id="focusExp" hidden role="status"></div>
-  <div class="tabsbar" id="tabsBar" data-tour="tabs" hidden><div class="seg" id="tabs"><button data-tab="chat" class="on"></button><button data-tab="screen"></button></div></div>
 </header>
 
 <main>
@@ -1658,8 +1652,6 @@ function paintIcons() {
   $("newBtn").innerHTML = ic("compose") + "Новый чат";
   $("navBtn").innerHTML = ic("burger"); $("composeBtn").innerHTML = ic("compose"); $("navSearchBtn").innerHTML = ic("search");
   $("navMoreBtn").innerHTML = $("chatMoreBtn").innerHTML = ic("more"); $("navFoldBtn").innerHTML = ic("fold"); $("navGrp").innerHTML = `<span>${esc(L("nav.sections", "Разделы"))}</span>` + ic("chev", "s16"); $("navSet").innerHTML = ic("settings") + "<span>Настройки</span>"; $("navCloseBtn").innerHTML = ic("x"); $("navNew").innerHTML = ic("compose") + "<span>Новый чат</span>";
-  document.querySelector('[data-tab="chat"]').innerHTML = ic("chat", "s16") + "Переписка";
-  document.querySelector('[data-tab="screen"]').innerHTML = ic("term", "s16") + "Экран";
   // Две строки по четыре; «Завершить» — в верхнем левом углу, дальше всего от большого пальца, и с подтверждением.
   // «Быстрые функции» (разбор Gemini и таблица отладочного, «да» владельца 20.11): только то, что меняет следующее
   // сообщение — модель и усилие, интеграции чата, «/команды» (режим разработчика). «Прослушать» — под каждым
@@ -2356,7 +2348,7 @@ function newChat(pid) {
   if (!p && !meta?.space) return newSession();        // без проектов (старый сервер) — прежний выбор папки
   current = null; closeMenu(); hint = ""; DRAFT = { proj: p?.id || "", profile: store("lastProfile") || "", effort: store("lastEffort") || "", place: !pid && meta?.role === "owner" };
   show("session");
-  $("tabsBar").hidden = true; $("screenBtn").hidden = true; $("keys").hidden = true; setAsk("");
+  $("screenBtn").hidden = true; $("keys").hidden = true; setAsk("");
   $("content").className = "";
   $("content").innerHTML = `<div class="draft"><h2 class="serif">Чем займёмся?</h2><p id="draftNote"></p><div id="starters"></div></div>`;
   starters(); paintDraft(); renderNav(); padDock(); sync();
@@ -2511,7 +2503,6 @@ function sheet(title, items, closeLabel = "Закрыть") {
   });
   document.body.append(bg);
 }
-// Своё окно (js/ask.js) и в браузере, и в Telegram: один вид у всех «Удалить / Отозвать / Отключить» — не системное confirm().
 function confirmDanger(text, go, opt) {
   part("ask").then((m) => m.open(text, go, opt));
 }
@@ -2535,13 +2526,12 @@ function show(v) {
   placeNotices();
   syncBack();
   $("switchBtn").hidden = true;                       // переключатель — само имя сессии с ▾ (телефон) или список слева
-  $("screenBtn").hidden = v !== "session" || two;
+  $("screenBtn").hidden = v !== "session";           // «Экран» — значок в шапке справа, на телефоне и на компьютере; вкладок «Переписка / Экран» нет
   $("title").classList.toggle("sw", v === "session" && !two);
   $("settingsBtn").hidden = $("navSet").hidden = gate;
   $("title").classList.toggle("brand-text", v === "home" || gate);   // «Пульт» — фирменным градиентом
   noDup();
   $("toBottom").hidden = true; voiceUi();           // ушли с сообщения — мини-плеер, вернулись — состояние в сообщении
-  $("tabsBar").hidden = v !== "session" || !two;     // на компьютере — вкладки; на телефоне — кнопка «Экран» в шапке
   setBars(true); scrollToY(0);
   // телефон: сессия въезжает справа — когда её открыл человек (не при запуске панели сразу в последнюю сессию)
   if (v === "session" && was && was !== "session" && !two && !backDrag && navigator.userActivation?.hasBeenActive !== false) slideIn();
@@ -4246,16 +4236,6 @@ async function openSession(id, startTab) {
 }
 // Открыли спящую или остановленную сессию — она просыпается сама, без вопросов и кнопок (владелец 18.11: «кликнул —
 // значит пробуждается»). Спящая — пустой Enter заглушке claude-sleep; остановленная — Claude заново с продолжением.
-// Карточка «Чат не проснулся»: причина человеческим языком с заглавной буквы, техническое — под «Подробнее»;
-// главная кнопка — «Разбудить снова», «Сменить модель» — вторичная; кнопки в ряд по содержимому.
-function wakeCard(why, id) {
-  const raw = String(why || "").trim().replace(/^чат не проснулся[.:—\s-]*/i, "");
-  const tech = !raw || /[\/\\]|errno|traceback|exception|exit code|код \d|\.py\b|not found|\bat \w+\(|^\W*\{/i.test(raw) || raw.length > 140;
-  const human = tech ? "Не удалось запустить программу чата. Можно разбудить его снова или сменить модель." : raw.charAt(0).toUpperCase() + raw.slice(1) + (/[.!?]$/.test(raw) ? "" : ".");
-  const btns = meta?.role === "viewer" ? "" : `<div class="ask-acts"><button class="btn" data-rewake="${esc(id)}">Разбудить снова</button><button class="btn ghost" data-askswitch>${esc(T("act.switch"))}</button></div>`;
-  return `<div class="ask"><p class="q">${ic("warn")}<span>Чат не проснулся</span></p><p class="ask-why">${esc(human)}</p>`
-    + (tech && raw ? `<details class="ask-more"><summary>Подробнее</summary><pre>${esc(raw)}</pre></details>` : "") + btns + `</div>`;
-}
 // Одно пробуждение на окно (WAKING: id → промис true/false); причина неудачи — WAKE_ERR, без всплывашек.
 const WAKING = new Map(), WAKE_ERR = new Map();
 const asleep = (id) => ["sleep", "stopped"].includes(sessions.find((x) => x.id === id)?.status);
@@ -4280,12 +4260,10 @@ function wakeChat(id) {
 const wakeOnOpen = (id) => { wakeChat(id); };
 function setTab(t) {
   tab = t; document.body.classList.toggle("tab-screen", t !== "chat");
-  $("screenBtn").innerHTML = ic(t === "chat" ? "term" : "chat"); $("screenBtn").setAttribute("aria-label", t === "chat" ? "Экран терминала" : "Переписка");
-  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === t));
+  $("screenBtn").innerHTML = ic(t === "chat" ? "term" : "chat"); $("screenBtn").setAttribute("aria-label", t === "chat" ? "Экран терминала" : "Переписка"); $("screenBtn").title = $("screenBtn").getAttribute("aria-label");
   $("live").hidden = t !== "chat";
   loadContent();
 }
-$("tabs").onclick = (e) => { const b = e.target.closest("button"); if (b) setTab(b.dataset.tab); };
 
 async function loadContent() {
   if (!current) return;
@@ -4299,7 +4277,7 @@ async function loadContent() {
     // чат не проснулся (нет программы, ключа, входа): переписка своя — она на экране, под ней причина и «Сменить модель»
     const why = asleep(id) && !WAKING.has(id) && WAKE_ERR.get(id);
     loginNotice(scr.login, current); if (!why) renderAsk(scr.lines, scr.auth, scr.ask);
-    else setAsk(wakeCard(why, current));
+    else part("cards").then((m) => id === current && setAsk(m.wakeCard(why, id)));
     $("keys").hidden = tab !== "screen";                    // клавиши — на «Экране»; в переписке вопрос — карточкой
     if (tab === "chat") {
       const grew = !hist.length || h.items.at(-1)?.i !== hist.at(-1)?.i || h.items.at(-1)?.text.length !== hist.at(-1)?.text.length;
@@ -4593,6 +4571,7 @@ function paintAct() {
   const fresh = st && st.phase !== "idle" && !(["done", "stopped"].includes(st.phase) && now - (st.since || 0) > 12 * 3600);
   const cls = "act " + (fresh ? ACT_CLS[st.phase] || "" : "off");
   if (row.className !== cls) row.className = cls;
+  $("screenBtn").classList.toggle("busy", /\brun\b/.test(cls));         // точка у значка «Экран»: в окне идёт работа
   let text = "";
   if (fresh) text = st.phase === "done" ? "Готово" + (st.since ? " · " + new Date(st.since * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : "")
     : DICT[st.key] ? T(st.key, st.args) : st.action === "screen" && st.phase !== "failed" ? "Не видно реакции" : !dev() && st.phase !== "failed" && humanAct(st) || st.text + (st.spinner ? ` (${st.spinner.split(" · ")[0]})` : "");   // кнопка рядом
@@ -7411,7 +7390,6 @@ function sRender(toBottom) {
   const box = $("sFeed");
   if (SIM.hist?.some?.((m) => m.role === "assistant")) tgOffer();
   if (!SIM.w) {
-    // пространство: человек без единого чата должен найти корзину — удалённые лежат там 30 дней
     const sp = meta?.space;
     box.innerHTML = `<div class="s-empty"><p>${esc(T(sp ? "ss.none.trash" : canNew() ? "s.none" : "s.none.viewer"))}</p><div class="scn-opts">${canNew() ? sChip(true, 'data-snew="1"', T("s.new"), ic("plus")) : ""}${sp ? sChip(false, 'data-ssclosed="1"', T("ss.trash"), ic("trash")) : ""}</div></div>`;
     return sAct();
@@ -7503,25 +7481,12 @@ async function sChoose(o, btn) {
     setTimeout(sTick, 600);
   } catch (e) { toast(T("s.fail"), 3500); box.dataset.sig = ""; sAsk(); }
 }
-// Ошибка отправки — у поля ввода, а не мимолётной плашкой: текст ответа сервера человеческим языком и «Повторить».
-// Текст в поле сохраняется (вызывающий возвращает его сам); строка уходит, когда человек правит текст или повторяет.
-// Текст отказа для человека: ответ сервера как есть; пусто или обрыв связи — общая фраза.
 function failText(e, fallback) {
   const raw = String(e?.wake || e?.message || "").trim();
   return !raw || /failed to fetch|networkerror|load failed|\b\d{3}$/i.test(raw) ? fallback : raw;
 }
 function clearSendError() { document.querySelectorAll(".send-err").forEach((n) => n.remove()); }
-function sendError(e, retry, simple) {
-  const box = simple ? $("sComp") : $("composer"); if (!box) return;
-  clearSendError();
-  const msg = failText(e, L("send.err.net", "Не отправилось: нет связи с пультом. Текст сохранён."));
-  const n = document.createElement("div"); n.className = "send-err"; n.setAttribute("role", "alert");
-  n.innerHTML = `${ic("warn", "s16")}<span class="se-t"></span><button type="button" class="btn ghost sm se-retry"></button>`;
-  n.querySelector(".se-t").textContent = msg; n.querySelector(".se-retry").textContent = L("send.retry", "Повторить");
-  n.querySelector(".se-retry").onclick = () => { clearSendError(); retry(); };
-  box.before(n);
-  const f = $(simple ? "sInput" : "input"); f?.addEventListener("input", clearSendError, { once: true });
-}
+function sendError(...a) { return part("cards").then((m) => m.sendError(...a)); }
 async function sSend() {
   if (micSendNow(MIC_SIMPLE)) return;               // Enter во время записи — «Стоп и отправить» (#208)
   const t = $("sInput"), text = t.value.trim(), w = SIM.w;   // чат — тот, где писали: пока он просыпается, могут открыть другой

@@ -103,7 +103,7 @@ console.log(JSON.stringify(r));""", encoding="utf-8")
 
 
 def test_core_size_and_demo():
-    assert len((WEB / "index.html").read_bytes()) < 770000
+    assert len((WEB / "index.html").read_bytes()) < 760000
     demo = (WEB / "js" / "demo.js").read_text(encoding="utf-8")
     assert 'params.get("nq")' in demo and "/home/u/drive/demo/" in demo
 

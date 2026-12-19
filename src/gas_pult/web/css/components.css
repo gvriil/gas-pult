@@ -701,3 +701,9 @@
 .sheet.ask .ask-alt { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 14px 0 0; }
 .sheet.ask .linkish { background: none; border: 0; padding: 4px 0; color: var(--text-secondary); font: inherit; font-size: calc(14px * var(--fz, 1)); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; width: auto; min-height: 0; }
 .sheet.ask .linkish:hover { color: var(--text-primary); }
+
+/* ===== Карточка «Чат не проснулся» (js/cards.js) ===== */
+.ask .ask-why { margin: 0 0 10px; color: var(--text-secondary); line-height: 1.45; }
+.ask .ask-acts { display: flex; flex-wrap: wrap; gap: 8px; } .ask .ask-acts .btn { width: auto; flex: 0 0 auto; margin: 0; } .ask .ask-acts .btn.ghost { background: var(--bg-surface); }
+.ask .ask-more { margin: 0 0 10px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); } .ask .ask-more summary { cursor: pointer; }
+.ask .ask-more pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: calc(12px * var(--fz, 1)); }

@@ -1,84 +1,96 @@
 // Форма поставщика моделей (ключ, адрес шлюза, модели, вход в OpenRouter, каталог моделей) — часть по требованию:
 // ядро держит только вызов (бюджет ядра index.html, test_ui_parts).
+import * as connectCard from "./connectcard.js";
 let orLink = null, orTimer = null;
 export function profileForm(p, connected) {
   show("mcpForm"); formHelp = hv("form.provider"); helpModule = ""; $("title").textContent = p.title; setSub("<span>модели поставщика</span>");
   clearInterval(orTimer);
-  $("mcpForm").innerHTML = `<div class="panel">
-    <div class="hero">${mono(p.title, p.id)}<h2 class="serif">${esc(p.title)}</h2><p>${esc(p.about)}</p></div>
-    ${connected ? `<div class="result ok">${ic("check")}<span>${esc(p.title)} подключён — ключ сохранён на сервере.</span></div>
-      <button class="btn" id="profStart0">${ic("newsess")}Новый чат с ${esc(p.title)}</button>` : ""}
-    <div class="result wait">${ic("warn")}<span>${p.gateway ? `Код и переписка сессий уходят на ваш шлюз и дальше — ${esc(p.short)}; оплата — по тарифу поставщика. Только для России: шлюз и сервер пульта — в России.`
-      : `Код и переписка сессий с ${esc(p.title)} уходят ${esc(p.title)}; оплата — по их тарифу.`}</span></div>
-    ${gapsHtml(p)}
-    ${p.gateway ? `<div class="section">Шлюз</div>
-      <p class="note">У ${esc(p.short)} нет API, совместимого с Anthropic, а Claude Code говорит только на нём. Нужен ваш шлюз-переводчик (gpt2giga, LiteLLM) со своим ключом поставщика — как его поднять, в инструкции.</p>
-      <button class="btn ghost" id="profGuide">${ic("ext")}Инструкция: шлюз и что работает</button>
-      <div class="field"><label for="profUrl">Адрес шлюза</label><input id="profUrl" type="url" autocapitalize="off" spellcheck="false" value="${esc(p.base_url || "")}" placeholder="https://шлюз.пример:8090">
-        <div class="hint">${p.base_url ? "Задан — действует для новых сессий." : `Пока не задан — сессии с ${esc(p.short)} не запускаются.`} Шлюз — ваш и в России; ключ шлюза — ниже.</div></div>
-      <button class="btn quiet" id="profUrlSave">Сохранить адрес</button>` : ""}
-    <div class="section">${p.oauth ? "Аккаунт" : p.gateway ? "Ключ шлюза" : "Ключ API"}</div>
-    ${p.oauth ? `${p.key ? `<div class="panel" id="orAcct" style="box-shadow:none"><span class="note">Проверяю аккаунт…</span></div>` : ""}
-      <button class="btn${p.key ? " quiet" : ""}" id="orLogin">${ic("ext")}${p.key ? "Войти заново" : "Войти через " + esc(p.title)}</button>
-      <div class="hint" style="margin:0 2px 8px">Откроется ${esc(p.title)}: войдите (Google, GitHub или почта) и нажмите «Authorize». Ключ сам вернётся на сервер — копировать ничего не нужно.</div>
-      <div id="orWait" hidden></div>
-      <details class="manual"><summary class="note" style="display:inline">Или вставить ключ вручную</summary>` : ""}
-    ${p.key_url && !p.gateway ? `<button class="btn ghost" id="profKeyPage">${ic("ext")}Где взять ключ</button>` : ""}
-    <div class="field"><label for="profKey">${p.key ? "Заменить ключ (сейчас " + esc(p.key.tail) + ")" : "Ключ"}</label>
+  const what = "key:" + p.id, on = !!(connected || p.key), bad = on && p.not_ready;
+  // Один-два шага и ссылка «куда зайти» (js/connectcard.js): вход, шлюз или ключ — главное действие одно
+  const how = p.oauth ? [`Нажмите «Войти через ${p.title}» — откроется сайт: войдите (Google, GitHub или почта) и нажмите «Authorize»`, "Ключ вернётся сам — копировать ничего не нужно"]
+    : p.gateway ? [{ text: `Поднимите свой шлюз для ${p.short} и впишите его адрес`, link: p.guide ? { url: p.guide, label: "Как поднять шлюз" } : null }, "Вставьте ключ шлюза и нажмите «Подключить»"]
+    : [{ text: `Создайте ключ у ${p.title}`, link: p.key_url ? { url: p.key_url, label: "Где взять ключ" } : null }, "Вставьте ключ ниже и нажмите «Подключить»"];
+  const keyField = `<div class="field"><label for="profKey">${p.key ? "Заменить ключ (сейчас " + esc(p.key.tail) + ")" : p.gateway ? "Ключ шлюза" : "Ключ"}</label>
       <div class="inp"><input id="profKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="вставьте ключ">
       <button class="icon" type="button" data-eye="profKey" aria-label="Показать">${ic("eye")}</button></div>
-      <div class="hint">Хранится только на сервере (права 600) и в панель больше не возвращается — копию держите в менеджере паролей.</div></div>
-    <button class="btn" id="profSave">Сохранить ключ</button>
-    ${p.oauth ? "</details>" : ""}
-    ${p.key ? '<button class="btn danger" id="profDel">Удалить ключ</button>' : ""}
+      <div class="hint">Хранится только на сервере (права 600) и в панель больше не возвращается — копию держите в менеджере паролей.</div></div>`;
+  $("mcpForm").innerHTML = `<div class="panel">
+    <div class="hero">${mono(p.title, p.id)}<h2 class="serif">${esc(p.title)}</h2><p>${esc(p.about)}</p></div>
+    <div class="cc-st" id="ccStatus"></div>
+    ${connected ? `<div class="result ok">${ic("check")}<span>${esc(p.title)} подключён — ключ сохранён на сервере.</span></div>
+      <button class="btn ghost" id="profStart0">${ic("newsess")}Новый чат с ${esc(p.title)}</button>` : ""}
+    <div class="result wait">${ic("warn")}<span>${p.gateway ? `Код и переписка сессий уходят на ваш шлюз и дальше — ${esc(p.short)}; оплата — по тарифу поставщика. Только для России: шлюз и сервер пульта — в России.`
+      : `Код и переписка сессий с ${esc(p.title)} уходят ${esc(p.title)}; оплата — по их тарифу.`}</span></div>
+    <div class="section">${on ? "Заменить" : "Как подключить"}</div>
+    ${p.oauth && p.key ? `<div class="panel" id="orAcct" style="box-shadow:none"><span class="note">Проверяю аккаунт…</span></div>` : ""}
+    ${p.gateway ? `<div class="field"><label for="profUrl">Адрес шлюза</label><input id="profUrl" type="url" autocapitalize="off" spellcheck="false" value="${esc(p.base_url || "")}" placeholder="https://шлюз.пример:8090">
+        <div class="hint">${p.base_url ? "Задан — действует для новых сессий." : `Пока не задан — сессии с ${esc(p.short)} не запускаются.`}</div></div>
+      <button class="btn quiet sm" id="profUrlSave">Сохранить адрес</button>` : ""}
+    ${p.oauth ? `<div id="orWait" hidden></div>` : ""}
+    ${p.oauth ? `${connectCard.agreeRow("profAgree")}<button class="btn cc-main" id="orLogin" disabled>${ic("ext")}${p.key ? "Войти заново" : "Войти через " + esc(p.title)}</button>
+      <details class="manual"><summary class="note" style="display:inline">Или вставить ключ вручную</summary>${keyField}
+        <button class="btn ghost" id="profSave" disabled>Сохранить ключ</button></details>`
+      : `${keyField}${connectCard.agreeRow("profAgree")}<button class="btn cc-main" id="profSave" disabled>Подключить</button>`}
     <div id="profResult"></div>
-    <div class="section">Модели</div>
-    <div class="field"><label for="profMain">Основная</label><input id="profMain" autocapitalize="off" spellcheck="false" ${p.id === "openrouter" ? "readonly" : ""} value="${esc(p.main)}" placeholder="${esc(p.default_main || "пусто — по умолчанию поставщика")}">
-      <div class="hint">Для opus и sonnet. ${esc(p.hint || "")}</div>
-      ${p.oauth ? `<button class="btn quiet sm" style="margin-top:8px" data-cat="profMain">${ic("grid", "s16")}Выбрать из каталога</button>` : ""}</div>
-    <div class="field"><label for="profFast">Быстрая</label><input id="profFast" autocapitalize="off" spellcheck="false" ${p.id === "openrouter" ? "readonly" : ""} value="${esc(p.fast)}" placeholder="${esc(p.default_fast || "пусто — по умолчанию поставщика")}">
-      <div class="hint">Для haiku, фоновых задач и субагентов.</div>
-      ${p.oauth ? `<button class="btn quiet sm" style="margin-top:8px" data-cat="profFast">${ic("grid", "s16")}Выбрать из каталога</button>` : ""}</div>
-    <button class="btn quiet" id="profModels">Сохранить модели</button>
-    <button class="btn ghost" id="profDefaults">Вернуть по умолчанию</button>
-    <p class="note">Изменения моделей и ключа действуют для новых сессий и после «Сменить поставщика».</p></div>`;
+    ${p.key ? '<button class="btn danger sm" id="profDel">Удалить ключ</button>' : ""}
+    ${p.limits?.length || p.unsure?.length ? `<details class="cc-adv"><summary>Что работает на этом поставщике</summary>${gapsHtml(p)}</details>` : ""}
+    <details class="cc-adv"><summary>Модели</summary>
+      <div class="field"><label for="profMain">Основная</label><input id="profMain" autocapitalize="off" spellcheck="false" ${p.id === "openrouter" ? "readonly" : ""} value="${esc(p.main)}" placeholder="${esc(p.default_main || "")}">
+        <div class="hint">Для opus и sonnet. ${esc(p.hint || "")}</div>
+        ${p.oauth ? `<button class="btn quiet sm" style="margin-top:8px" data-cat="profMain">${ic("grid", "s16")}Выбрать из каталога</button>` : ""}</div>
+      <div class="field"><label for="profFast">Быстрая</label><input id="profFast" autocapitalize="off" spellcheck="false" ${p.id === "openrouter" ? "readonly" : ""} value="${esc(p.fast)}" placeholder="${esc(p.default_fast || "")}">
+        <div class="hint">Для haiku, фоновых задач и субагентов.</div>
+        ${p.oauth ? `<button class="btn quiet sm" style="margin-top:8px" data-cat="profFast">${ic("grid", "s16")}Выбрать из каталога</button>` : ""}</div>
+      <button class="btn ghost sm" id="profModels">Сохранить модели</button>
+      <button class="btn quiet sm" id="profDefaults">Вернуть по умолчанию</button>
+      <p class="note">Изменения моделей и ключа действуют для новых сессий и после «Сменить поставщика».</p></details></div>`;
+  $("ccStatus").innerHTML = connectCard.status(bad ? "err" : on ? "on" : "off");
+  if (!on) $("mcpForm").querySelector(".section").insertAdjacentHTML("afterend", connectCard.steps(how));
   $("mcpForm").querySelectorAll("[data-eye]").forEach((b) => b.onclick = () => { const i = $(b.dataset.eye); i.type = i.type === "password" ? "text" : "password"; });
-  $("profKeyPage")?.addEventListener("click", () => { openUrl(p.key_url); });
-  $("profGuide")?.addEventListener("click", () => { openUrl(p.guide); });
   $("profUrlSave")?.addEventListener("click", () => api("/api/models", { profile: p.id, main: p.main, fast: p.fast, base_url: $("profUrl").value.trim() })
-    .then((d) => { meta.profiles = d.profiles; toast($("profUrl").value.trim() ? "Адрес шлюза сохранён" : "Адрес шлюза убран"); profileForm(profileOf(p.id)); }).catch((err) => toast(err.message, 4500)));
-  $("profSave").onclick = async (e) => { const btn = e.currentTarget;   // согласие — перед подключением ключа (consents.py)
-    if (!(await consentOk({ what: "key:" + p.id, id: p.id, title: p.title, about: p.about, kind: "ключ API поставщика модели", can: "работать в ваших сессиях на модели " + p.title + " по вашему ключу: тексты сессий уходят этому поставщику" }))) return;
+    .then((d) => { meta.profiles = d.profiles; toast($("profUrl").value.trim() ? "Адрес шлюза сохранён" : "Адрес шлюза убран"); profileForm(profileOf(p.id)); }).catch((err) => toast(connectCard.human(err.message), 4500)));
+  // согласие — галочкой над главной кнопкой (один экран вместо отдельного листа); нет согласия — кнопка не нажимается
+  const main = $(p.oauth ? "orLogin" : "profSave"), item = { what, id: p.id, title: p.title };
+  let agree = { ok: () => false };
+  const ready = () => p.oauth || !!$("profKey").value.trim() || p.gateway && !!p.key;
+  connectCard.wireAgree(what, main, { id: "profAgree", ready }).then((a) => { agree = a; });
+  $("profKey")?.addEventListener("input", () => { agree.sync?.(); if (p.oauth) $("profSave").disabled = !$("profKey").value.trim(); });
+  $("profSave").onclick = (e) => { const btn = e.currentTarget;
+    if (!agree.ok()) return toast("Поставьте галочку «Принимаю» над кнопкой", 3500);
     busy(btn, "Проверяю ключ…", async () => {
     try {
+      await (await part("connections")).agree(item);
       const d = await api("/api/keys", { provider: p.id, key: $("profKey").value });
       await reloadProfiles(); haptic("notificationOccurred", "success");
       $("profResult").innerHTML = `<div class="result ok">${ic("check")}<span>${d.checked ? "Ключ работает" : "Ключ сохранён — проверится при первом запуске сессии"}.</span></div>
-        <button class="btn" id="profStart">${ic("newsess")}Новый чат с ${esc(p.title)}</button>`;
+        <button class="btn ghost" id="profStart">${ic("newsess")}Новый чат с ${esc(p.title)}</button>`;
       $("profStart").onclick = () => newSession(p.id); $("profKey").value = "";
-    } catch (err) { $("profResult").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(err.message)}</span></div>`; haptic("notificationOccurred", "error"); }
+    } catch (err) { $("profResult").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(connectCard.human(err.message))}</span></div>`; haptic("notificationOccurred", "error"); }
   }); };
   $("profDel")?.addEventListener("click", () => confirmDanger(`Удалить ключ ${p.title}? Уже открытые сессии доработают, новые с ним не запустятся.`, async () => {
     await api("/api/keys/remove", { provider: p.id }); await reloadProfiles(); toast("Ключ удалён"); profileForm(profileOf(p.id));
   }));
-  const saveModels = (main, fast) => api("/api/models", { profile: p.id, main, fast }).then((d) => { meta.profiles = d.profiles; toast("Модели сохранены"); profileForm(profileOf(p.id)); }).catch((err) => toast(err.message, 4500));
+  const saveModels = (main, fast) => api("/api/models", { profile: p.id, main, fast }).then((d) => { meta.profiles = d.profiles; toast("Модели сохранены"); profileForm(profileOf(p.id)); }).catch((err) => toast(connectCard.human(err.message), 4500));
   $("profModels").onclick = () => saveModels($("profMain").value.trim(), $("profFast").value.trim());
   $("profDefaults").onclick = () => saveModels(p.default_main, p.default_fast);
   $("profStart0")?.addEventListener("click", () => newSession(p.id));
   $("mcpForm").querySelectorAll("[data-cat]").forEach((b) => b.onclick = () => openCatalog($(b.dataset.cat)));
-  if (p.oauth) oauthWire(p);
+  if (p.oauth) oauthWire(p, () => agree);
 }
 // Вход в OpenRouter: ссылку готовим заранее, чтобы открыть её прямо в нажатии (браузеры не любят окна после ожидания).
-function oauthWire(p) {
+function oauthWire(p, getAgree) {
   const fetchLink = () => api("/api/openrouter/start", {}).then((d) => (orLink = { url: d.url, t: Date.now() }));
-  const what = "key:openrouter", ask = () => consentOk({ what, id: p.id, title: p.title, about: p.about, kind: "вход в ваш аккаунт OpenRouter", can: "получить ключ вашего аккаунта OpenRouter и работать на его моделях: тексты сессий уходят в OpenRouter и к выбранным моделям" });
+  const what = "key:openrouter", ask = async () => {   // согласие — галочкой в карточке (js/connectcard.js), без отдельного листа
+    if (!getAgree().ok()) { toast("Поставьте галочку «Принимаю» над кнопкой", 3500); return false; }
+    return (await part("connections")).agree({ what, id: p.id, title: p.title });
+  };
   if (!orLink || Date.now() - orLink.t > 8 * 60000) part("connections").then((m) => m.given(what)).then((ok) => ok && fetchLink()).catch(() => {});   // без согласия ссылку не готовим
   if (p.key) api("/api/openrouter/info").then((a) => {
     const usd = (v) => v == null ? "—" : "$" + (+v).toFixed(2);
     document.getElementById("orAcct").innerHTML = `<div class="row"><span class="name" style="flex:1">${esc(a.label || "ключ " + p.key.tail)}</span>
       <span class="chip ok">${a.is_free_tier ? "бесплатный тариф" : "подключён"}</span></div>
       <p class="note" style="margin:8px 0 0">Потрачено всего ${usd(a.usage)}, за месяц ${usd(a.usage_monthly)} · ${a.limit == null ? "без лимита на ключ" : "лимит " + usd(a.limit) + ", осталось " + usd(a.limit_remaining)}</p>`;
-  }).catch((e) => { document.getElementById("orAcct").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(e.message)}</span></div>`; });
+  }).catch((e) => { document.getElementById("orAcct").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(connectCard.human(e.message))}</span></div>`; });
   $("orLogin").onclick = async () => {
     if (!(await ask())) return;
     let url = orLink && Date.now() - orLink.t < 9 * 60000 ? orLink.url : null;

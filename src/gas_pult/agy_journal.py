@@ -1073,6 +1073,18 @@ def prefs(state: dict | None, person=None) -> dict:
             "mcp": raw.get("mcp") is True}
 
 
+def explicit(p: dict, models: list[dict]) -> dict:
+    """Явные модель и усилие для запуска (без молчаливого «Авто» программы): выбор человека; нет — первая модель из
+    ``agy models`` и её уровень (он в конце названия: ``…-high``), иначе ``high``. Списка нет — как выбрано."""
+    model, effort = p.get("model") or "", p.get("effort") or ""
+    if not model and models:
+        model = models[0]["id"]
+        effort = effort or models[0].get("effort") or ""
+    if model and not effort:
+        effort = next((m.get("effort") for m in models if m["id"] == model), "") or "high"
+    return {**p, "model": model, "effort": effort}
+
+
 def set_prefs(state: dict | None, person, model=None, effort=None, mcp=None) -> dict:
     """Новое значение ``agy_prefs`` для ``set_state``: меняются только переданные поля."""
     allp = dict((state or {}).get("agy_prefs") or {})
