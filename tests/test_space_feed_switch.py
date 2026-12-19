@@ -35,7 +35,8 @@ def test_feed_joins_both_agents_with_switch_note(monkeypatch):
     monkeypatch.setattr(harness, "of", lambda w: new)
     w = {"space": "s", "path": "/p", "sid": "g1", "prev": "c1"}
     items, more = Part().chat_history(w)
-    assert [i["text"] for i in items] == ["привет", "здравствуйте", "Модель сменена на Gemini", "а теперь ты", "я Gemini"]
+    texts = ["привет", "здравствуйте", "Модель сменена на Gemini", "а теперь ты", "я Gemini"]
+    assert [i["text"] for i in items] == texts
     assert items[2]["role"] == "note" and items[2]["note"] == "switch"
     assert [i["i"] for i in items] == [0, 1, 2, 3, 4] and more is False
     page, more = Part().chat_history(w, 2, 3)
