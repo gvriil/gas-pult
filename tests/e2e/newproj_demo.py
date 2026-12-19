@@ -47,6 +47,8 @@ def one(br, base: str, sep: str, w: int, mob: bool, th: str, shots: str, errs: l
     pg.wait_for_selector("#npName", state="visible")
     assert pg.evaluate("() => document.querySelector('.sheet-bg').dataset.help") == "sheet.new-project"
     pg.fill("#npName", "Магазин книг")
+    assert not pg.locator("#npFolder").is_visible(), f"{tag}: папка видна сразу — нужно только название"   # пакет В, §3
+    pg.click(".np-more summary")                                                                     # «Дополнительно»
     assert pg.input_value("#npFolder") == "magazin-knig", f"{tag}: папка из названия {pg.input_value('#npFolder')!r}"
     pg.fill("#npInstr", "Отвечай коротко.")
     pg.click("[data-npm='sonnet']")

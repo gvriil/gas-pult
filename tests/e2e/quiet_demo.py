@@ -7,7 +7,8 @@
   (б) нет связи (``&offline``) — плашка «Нет связи» и «нет связи · N с» у поля;
   (в) 1366, главная: «Пульт / хост» справа скрыт — «Пульт» уже в панели чатов; без панели (свёрнута) — виден;
   (г) меню «⋯» панели и строки — глаголы;
-  (д) «Удалить» в меню строки — без окна «Вы уверены?»: плашка «Отменить», отмена возвращает строку.
+  (д) «Удалить» в меню строки — понятное окно (что будет, как вернуть; не «Вы уверены?»), затем плашка «Отменить»,
+      отмена возвращает строку.
 390 и 1366, светлая и тёмная; консоль без ошибок.
 """
 
@@ -71,9 +72,12 @@ def run(base: str, shots: str = ""):
                     labels = pg.locator(".pop button span").all_inner_texts()
                     assert all(x.split()[0] in VERBS for x in labels), f"{tag}: «⋯» строки не глаголами: {labels}"
                     pg.locator(".pop button", has_text="Удалить").click()
+                    pg.wait_for_selector("[data-cdel]")           # пакет В, §6: подтверждение — что будет, как вернуть
+                    sheet = pg.locator(".sheet-bg").inner_text()
+                    assert "корзин" in sheet and "Вы уверены" not in sheet, f"{tag}: не объясняет: {sheet!r}"
+                    assert not dialogs, f"{tag}: «Удалить» спросило окном браузера: {dialogs}"
+                    pg.click("[data-cdel]")
                     pg.wait_for_selector(".toast.undo")
-                    asked = dialogs or pg.locator(".sheet-bg").count()
-                    assert not asked, f"{tag}: «Удалить» спросило окном: {dialogs}"
                     assert pg.locator(f"#navList .nrow[data-nw='{wid}']").count() == 0, f"{tag}: строка не ушла сразу"
                     if shots:
                         pg.screenshot(path=f"{shots}/quiet-undo-{th}.png")
