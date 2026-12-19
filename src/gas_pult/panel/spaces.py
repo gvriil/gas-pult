@@ -723,7 +723,10 @@ class SpacesPart:
             raise ValueError("чат сейчас отвечает — подождите, пока закончит, и перенесите")
         if not space_sessions.exists(slug, dst):                     # до закрытия окна: что можно проверить — проверяем
             raise LookupError(space_projects.NOT_FOUND)
-        if (transcripts.project_dir(str(dst), claude) / f"{sid}.jsonl").exists():
+        # «Корзина А» и «Корзина Б» — один каталог журналов (Claude Code заменяет всё, кроме латиницы и цифр, на «-»):
+        # журнал уже там, переносить файл не нужно — чат просто открывается в другой папке с тем же ``--resume``
+        same = transcripts.project_dir(str(dst), claude) == jdir
+        if not same and (transcripts.project_dir(str(dst), claude) / f"{sid}.jsonl").exists():
             raise ValueError("в новой папке уже есть журнал этого разговора — перенос остановлен, ничего не изменено")
         title = ""
         with contextlib.suppress(OSError):
@@ -739,7 +742,8 @@ class SpacesPart:
         if r.get("result") == "busy":
             raise ValueError("чат сейчас отвечает — подождите, пока закончит, и перенесите")
         try:
-            space_sessions.move_journal(slug, src_folder, dst_folder, sid)
+            if not same:
+                space_sessions.move_journal(slug, src_folder, dst_folder, sid)
         except (RuntimeError, ValueError, OSError) as e:
             raw = open_at(w.get("path", ""), "")                     # ничего не изменено — чат на прежнем месте
             raise ValueError(f"не перенёс: {e}. Чат остался на месте ({spaces.wid_of(slug, raw)})") from e
@@ -747,13 +751,14 @@ class SpacesPart:
             raw = open_at(dst, "")
         except (RuntimeError, ValueError, OSError) as e:
             with contextlib.suppress(RuntimeError, ValueError, OSError):
-                space_sessions.drop_journal(slug, dst_folder, sid)   # копию убираем, оригинал на месте
+                if not same:
+                    space_sessions.drop_journal(slug, dst_folder, sid)   # копию убираем, оригинал на месте
             raw = open_at(w.get("path", ""), "")
             raise ValueError(f"не перенёс: {e}. Чат остался на месте ({spaces.wid_of(slug, raw)})") from e
         warn = ""
         try:
-            # старый журнал — страховочная копия на 30 дней: в списке корзины её нет (чат не удалён, а перенесён)
-            space_sessions.trash_chat(slug, src_folder, sid, title, hidden=True)
+            if not same:   # старый журнал — страховочная копия на 30 дней: в списке корзины её нет (чат перенесён)
+                space_sessions.trash_chat(slug, src_folder, sid, title, hidden=True)
         except (RuntimeError, ValueError, LookupError, OSError) as e:
             warn = f"старая копия журнала осталась в прежнем проекте: {e}"
         with contextlib.suppress(RuntimeError, OSError, ValueError):
@@ -769,7 +774,8 @@ class SpacesPart:
         незанятых другими окнами (не запуск ``claude -p``). Нет — ""."""
         taken = {transcripts.valid_sid(x.get("sid") or x.get("prev")) for x in self.space_windows(slug)
                  if x["id"] != w["id"]}
-        files = [f for f in jdir.glob("*.jsonl") if transcripts.valid_sid(f.stem) and f.stem not in taken
+        files = [f for f in transcripts.transcripts(str(w.get("path", "")), tenants.paths(slug)["claude"])
+                 if transcripts.valid_sid(f.stem) and f.stem not in taken
                  and transcripts.readable(f) and not transcripts.is_batch(f)]
         return max(files, key=lambda f: f.stat().st_mtime).stem if files else ""
 
