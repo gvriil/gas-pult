@@ -71,6 +71,13 @@ TITLES = {"owner": "владелец", "admin": "админ", "member": "уча�
 # в «Людях» (/users).
 LEVELS = ("tester", "ambassador")
 LEVEL_TITLES = {"tester": "тестировщик", "ambassador": "амбассадор"}
+# Поставщики человека (владелец 18.12: «для каждого пользователя список доступных провайдеров — OpenRouter / Claude /
+# Gemini»; доступ к моделям ограничивает панель). Нет поля ``providers`` — открыты все (как было); владельцу — всегда
+# все. Пункт → что в пульте к нему относится: профиль модели или агент (Gemini — Google Antigravity).
+PROVIDERS = ("openrouter", "claude", "gemini")
+PROVIDER_TITLES = {"openrouter": "OpenRouter", "claude": "Claude", "gemini": "Gemini"}
+PROVIDER_OF = {"openrouter": "openrouter", "claude": "claude", "antigravity": "gemini"}
+CLOSED_PROVIDER = "Этот поставщик вам не открыт — выберите другую модель или спросите владельца пульта."
 LANGS = ("ru", "en")
 PREFS = {"simple": False, "lang": "ru"}            # по умолчанию — полный режим и русский: у текущих ничего не меняется
 RATES = (1.0, 1.25, 1.5, 2.0)                      # скорость озвучки в панели
@@ -158,7 +165,7 @@ class People:
             rec = {"role": role, "name": name[:60], "username": username[:40],
                    "added": old.get("added") or int(time.time())}
             for k in ("terms", "country", "email", "tour", "prefs", "ui", "kind", "last", "access_until", "plan",
-                      "debug"):
+                      "debug", "providers"):
                 if old.get(k):                           # смена роли — не сброс
                     rec[k] = old[k]
             if until is not None:
@@ -311,6 +318,40 @@ class People:
                 rec["level"] = level
             self._save(d)
         return level
+
+    def providers(self, uid) -> set[str] | None:
+        """Открытые человеку поставщики (``PROVIDERS``); None — все (владелец, ссылка, нет поля в записи)."""
+        try:
+            uid = int(uid)
+        except (TypeError, ValueError):
+            return None
+        if uid in self.owners or (uid < 0 and self.virtual and self.virtual(uid)):
+            return None
+        got = (self._get(uid) or {}).get("providers")
+        return None if not isinstance(got, list) else {x for x in got if x in PROVIDERS}
+
+    def provider_ok(self, uid, what: str) -> bool:
+        """Можно ли человеку ``what`` — профиль модели или агента; к пунктам ``PROVIDERS`` не относится — как было."""
+        key = PROVIDER_OF.get(what or "claude")
+        have = self.providers(uid)
+        return key is None or have is None or key in have
+
+    def set_providers(self, uid: int, items) -> list[str]:
+        """Задать открытые поставщики. Все три — поле убираем (открыто всё, как у людей без настройки)."""
+        if not isinstance(items, list | tuple) or any(x not in PROVIDERS for x in items):
+            raise ValueError("поставщики: " + ", ".join(PROVIDER_TITLES[x] for x in PROVIDERS))
+        got = [x for x in PROVIDERS if x in set(items)]
+        with self._locked():
+            d = self._load()
+            rec = d.get(str(int(uid)))
+            if not rec or rec.get("role") not in ROLES:
+                raise ValueError("такого человека нет в списке")
+            if len(got) == len(PROVIDERS):
+                rec.pop("providers", None)
+            else:
+                rec["providers"] = got
+            self._save(d)
+        return got
 
     def remove(self, uid: int):
         """Отключить человека: роль и согласие удаляются, любой его вход перестаёт работать сразу."""

@@ -663,27 +663,29 @@ class ProjectsPart:
         humanize.mark_errors(items, raw=False)   # ошибка — простыми словами; пространство — не владелец (17.12)
         return {"items": items, "more": more, "title": projects.title_of(f), "sid": f.stem}
 
-    def space_project_open(self, slug: str, folder: str, path: Path, args: str, sid: str) -> str:
-        """Окно пространства в папке проекта; метка разговора — чтобы чат знал свой журнал."""
+    def space_project_open(self, slug: str, folder: str, path: Path, args: str, sid: str, uid=None) -> str:
+        """Окно пространства в папке проекта; метка разговора — чтобы чат знал свой журнал. Поставщик — открытый
+        человеку ``uid`` («Люди» → «Поставщики», ``space_profile``)."""
         if folder not in {x["folder"] for x in space_projects.listing(slug, fresh=True)}:
             raise LookupError(space_projects.NOT_FOUND)
+        prof = self.space_profile(slug, uid) if uid is not None else ""
         args = (repos.flags(self.pult.state(), str(path)) + " " + args).strip()   # подключённые репозитории
-        raw = tenants.new_window(slug, folder, str(path), args=args)
+        raw = tenants.new_window(slug, folder, str(path), args=args, **({"profile": prof} if prof else {}))
         with contextlib.suppress(RuntimeError, OSError):
             tenants.tmux_of(slug).set_sid(raw, sid)
         self.space_claude_check(slug, raw)
         return raw
 
-    def space_project_session(self, pid: str, allowed: str | None, effort: str = "") -> dict:
+    def space_project_session(self, pid: str, allowed: str | None, effort: str = "", uid=None) -> dict:
         """«Новый чат в проекте»: ещё одно окно пространства в ЭТОЙ папке, свой журнал (``--session-id``)."""
         if not tenants.enabled():
             raise ValueError("демо-пространство ещё не готово — владелец пульта включит его")
         slug, folder, path = space_projects.parse(pid, allowed)
         sid = str(uuid.uuid4())
-        raw = self.space_project_open(slug, folder, path, f"--session-id {sid}{effort_flag(effort)}", sid)
+        raw = self.space_project_open(slug, folder, path, f"--session-id {sid}{effort_flag(effort)}", sid, uid=uid)
         return {"id": spaces.wid_of(slug, raw), "sid": sid, "project": pid}
 
-    def space_project_resume(self, pid: str, allowed: str | None, sid: str) -> dict:
+    def space_project_resume(self, pid: str, allowed: str | None, sid: str, uid=None) -> dict:
         """«Продолжить» завершённый чат проекта пространства (``--resume``); уже открыт — его окно."""
         slug, folder, path = space_projects.parse(pid, allowed)
         f = space_projects.chat_file(slug, path, sid)
@@ -692,7 +694,7 @@ class ProjectsPart:
             return {"id": w["id"], "existing": True, "sid": f.stem}
         if str(f) in legacy:
             raise ValueError("этот чат уже открыт — откройте его в списке активных")
-        raw = self.space_project_open(slug, folder, path, f"--resume {f.stem}", f.stem)
+        raw = self.space_project_open(slug, folder, path, f"--resume {f.stem}", f.stem, uid=uid)
         return {"id": spaces.wid_of(slug, raw), "sid": f.stem, "project": pid}
 
     def space_project_new(self, slug: str, name: str, instructions: str = "") -> dict:

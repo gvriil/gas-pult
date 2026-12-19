@@ -45,21 +45,22 @@ def _api_models(pid: str) -> list[dict]:
     return out
 
 
-def choices(slug: str, claude_models, keys_of=keys) -> list[dict]:
-    """Поставщики пространства и их модели: [{id, title, models: [{alias, name, sub}]}]. Пусто — выбрать нечего."""
+def choices(slug: str, claude_models, keys_of=keys, closed=frozenset()) -> list[dict]:
+    """Поставщики пространства и их модели: [{id, title, models: [{alias, name, sub}]}]. Пусто — выбрать нечего.
+    ``closed`` — что человеку не открыто его «Поставщиками» («Люди», владелец 18.12): этого в списке нет."""
     t = tenants.load(slug)
     if not t:
         raise LookupError("пространства уже нет")
     j = t.get("jurisdiction", "")
     out = []
-    if t.get("claude_login") and (not j or models.allowed("claude", j)):
+    if t.get("claude_login") and (not j or models.allowed("claude", j)) and "claude" not in closed:
         out.append({"id": "claude", "title": "Claude",
                     # без «Авто»: продолженный разговор Claude Code остаётся на своей модели, и ``--model default`` его
                     # не переводит (проверено 18.12 в живом пространстве: /status — прежний Sonnet, «Default» — Opus)
                     "models": [{"alias": m, "name": m.capitalize(), "sub": SUB.get(m, "")} for m in claude_models]})
     have = keys_of(slug)
     for pid in tenants.api_profiles(j):
-        if pid in have:
+        if pid in have and pid not in closed:
             out.append({"id": pid, "title": models.BY_ID[pid]["title"], "models": _api_models(pid)})
     return out
 

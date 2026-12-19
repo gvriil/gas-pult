@@ -273,6 +273,14 @@ def people_role(self, b: dict):
     return {"people": _list(self), **panel.geo.info()}
 
 
+def people_providers(self, b: dict):
+    """POST /api/people/providers — поставщики человека: список из openrouter, claude, gemini (только владелец)"""
+    panel = self.panel
+    items = b.get("providers")
+    panel.set_person_providers(int(b.get("id", 0)), items if isinstance(items, list) else None, by=self.who()[1])
+    return {"people": _list(self), **panel.geo.info()}
+
+
 def people_level(self, b: dict):
     """POST /api/people/level — уровень человека в пространстве: «tester» или «ambassador» (только владелец)"""
     panel = self.panel
@@ -424,6 +432,7 @@ POST = {"/api/clientlog": clientlog, USES: uses, "/api/prefs": prefs_set, PERSON
         "/api/email/bind": email_bind, "/api/email/confirm": email_confirm, "/api/email/remove": email_remove,
         "/api/email/options": email_options, "/api/help/ask": help_ask, "/api/help/feedback": help_feedback,
         "/api/people/role": people_role, "/api/people/level": people_level, "/api/people/debug": people_debug,
+        "/api/people/providers": people_providers,
         "/api/people/remove": people_remove, "/api/people/access": people_access,
         "/api/people/linux": people_linux,
         "/api/people/name": people_name,

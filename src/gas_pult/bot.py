@@ -186,7 +186,11 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         return lab.of(self.cfg)
 
     def may_move(self, w: dict, to: str) -> bool:
-        """Пускает ли чат тестового профиля на запасную модель (``lab.may_move``); обычный чат — всегда."""
+        """Пускает ли чат на запасную модель: тестовый профиль — только на открытое ему (``lab.may_move``), чат
+        человека — только на его «Поставщиков» («Люди», владелец 18.12); обычный чат владельца — всегда."""
+        by = str(w.get("by") or "")
+        if by.lstrip("-").isdigit() and not self.people.provider_ok(int(by), to):
+            return False
         own = projects.lead_of(projects.Store(self.cfg.data / projects.FILE, self.home).read(), w.get("sid") or "")
         return self.lab.may_move(self.focus, w, to, bool(own.get("own")))
 

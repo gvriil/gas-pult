@@ -36,7 +36,7 @@ from gas_pult import (
     webauth,
 )
 from gas_pult.humanize import BUSY
-from gas_pult.people import TITLES
+from gas_pult.people import CLOSED_PROVIDER, TITLES
 from gas_pult.telegram import TelegramError
 
 
@@ -318,7 +318,7 @@ class SpacesPart:
         try:
             with self.tmux.all_spaces():
                 if not self.space_windows(slug) and not space_sessions.listing(slug):
-                    self.new_in_space(slug, self.FIRST_PROJECT)
+                    self.new_in_space(slug, self.FIRST_PROJECT, uid=uid)
         except Exception as e:                          # sudo, tmux, диск — вход всё равно состоялся
             print(f"пространство {slug}: первая сессия не открылась: {e}", file=sys.stderr, flush=True)
 
@@ -368,7 +368,7 @@ class SpacesPart:
             self.space_draft_set(slug, folder, r["draft"])
         return {"result": r["result"], "folder": folder, "draft": r.get("draft", "")}
 
-    def space_resume(self, slug: str, folder: str) -> dict:
+    def space_resume(self, slug: str, folder: str, uid=None) -> dict:
         """«Продолжить»: окно в папке сессии — ``claude --continue`` (тот же разговор); черновик — обратно в поле."""
         path = space_sessions.check_folder(slug, folder)
         if any(w.get("path") == str(path) for w in self.space_windows(slug)) or space_sessions.is_open(slug, path):
@@ -377,16 +377,43 @@ class SpacesPart:
             raise LookupError("нет такой сессии")
         args = "--continue" if space_sessions.has_history(slug, path) else ""
         args = (repos.flags(self.pult.state(), str(path)) + " " + args).strip()   # подключённые репозитории
-        raw = tenants.new_window(slug, folder, str(path), args=args)
+        prof = self.space_profile(slug, uid)
+        raw = tenants.new_window(slug, folder, str(path), args=args, **({"profile": prof} if prof else {}))
         draft = self.space_drafts().get(slug, {}).get(folder, "")
         if draft:
             self.space_draft_set(slug, folder, "")
         return {"id": spaces.wid_of(slug, raw), "draft": draft, "continued": bool(args)}
 
+    def space_profile(self, slug: str, uid=None, want: str = "") -> str:
+        """Поставщик окна пространства для человека ``uid`` («Люди» → «Поставщики», владелец 18.12): ``want`` (метка
+        окна), если он есть в пространстве и открыт человеку, иначе профиль пространства, иначе первый открытый из тех,
+        что есть в пространстве. "" — профиль пространства (как было). Открытого нет — отказ."""
+        t = tenants.load(slug) or {}
+        try:
+            own = t.get("profile") or tenants.default_profile(t.get("jurisdiction", ""))
+        except ValueError:
+            own = ""
+        shut = self.person_closed(uid) if uid is not None else set()
+        found = None
+        # чат на своём поставщике, а человеку что-то закрыто: этот поставщик ещё есть в пространстве и открыт ему?
+        # Без ограничений — как было: окно поднимается с профилем пространства (без проверки ключей от его имени)
+        if want and want != own and shut:
+            found = space_models.choices(slug, self.cfg.models, closed=shut)
+            if any(p["id"] == want for p in found):
+                return want
+        if own not in shut:
+            return ""
+        found = space_models.choices(slug, self.cfg.models, closed=shut) if found is None else found
+        if not found:
+            raise ValueError(CLOSED_PROVIDER)
+        return "" if found[0]["id"] == own else found[0]["id"]
+
     # ---------- модель чата пространства — амбассадору (владелец 18.12, space_models.py) ----------
-    def space_models(self, slug: str, w: dict) -> dict:
-        """Из чего выбрать модель чата ``w`` и что сейчас: поставщик и модель, с которыми запущено окно."""
-        return {"profiles": space_models.choices(slug, self.cfg.models),
+    def space_models(self, slug: str, w: dict, uid=None) -> dict:
+        """Из чего выбрать модель чата ``w`` и что сейчас: поставщик и модель, с которыми запущено окно; закрытого
+        человеку («Поставщики») в списке нет."""
+        shut = self.person_closed(uid) if uid is not None else set()
+        return {"profiles": space_models.choices(slug, self.cfg.models, closed=shut),
                 "profile": w.get("profile") or w.get("mark") or "claude",
                 "model": "" if w.get("asked") == "default" else w.get("asked") or ""}   # «default» — окна #714
 
@@ -394,7 +421,7 @@ class SpacesPart:
     SWITCH_LOCK: ClassVar[threading.Lock] = threading.Lock()
 
     def space_model(self, slug: str, w: dict, profile: str, model: str, keep: bool = True,
-                    force: bool = False) -> dict:
+                    force: bool = False, uid=None) -> dict:
         """Сменить модель чата пространства: тот же разговор (``--resume`` его журнала; чат ещё пуст — та же метка;
         метки нет — ``--continue`` папки) с выбранным поставщиком и моделью. Прежний Claude выходит штатно
         (``leave``: фоновые задачи — только с ``force``), новое окно — в той же папке под тем же именем; набранное в
@@ -405,13 +432,14 @@ class SpacesPart:
                 raise ValueError("этот чат уже переключают — подождите минуту и попробуйте ещё раз")
             self.SWITCHING.add(w["id"])
         try:
-            return self._space_model(slug, w, profile, model, keep, force)
+            return self._space_model(slug, w, profile, model, keep, force, uid)
         finally:
             with self.SWITCH_LOCK:
                 self.SWITCHING.discard(w["id"])
 
-    def _space_model(self, slug: str, w: dict, profile: str, model: str, keep: bool, force: bool) -> dict:
-        space_models.check(space_models.choices(slug, self.cfg.models), profile, model)
+    def _space_model(self, slug: str, w: dict, profile: str, model: str, keep: bool, force: bool, uid=None) -> dict:
+        shut = self.person_closed(uid) if uid is not None else set()
+        space_models.check(space_models.choices(slug, self.cfg.models, closed=shut), profile, model)
         home = tenants.paths(slug)["claude"]
         sid = transcripts.valid_sid(w.get("sid")) if keep else ""
         said = bool(sid) and (transcripts.project_dir(w["path"], home) / f"{sid}.jsonl").exists()

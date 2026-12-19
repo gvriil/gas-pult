@@ -9657,6 +9657,55 @@
     }
    }
   },
+  "/api/people/providers": {
+   "post": {
+    "summary": "Поставщики человека: OpenRouter, Claude, Gemini — что ему открыто (владелец)",
+    "tags": [
+     "Люди, вход, приглашения"
+    ],
+    "operationId": "post_people_providers",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "providers": {},
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "people": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/people/remove": {
    "post": {
     "summary": "Убрать человека",
