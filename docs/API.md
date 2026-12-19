@@ -372,8 +372,8 @@
 | `/api/people/role` | POST | владелец и админ | — | Назначить роль | `id`, `role` | `people` |
 | `/api/persona` | GET | любой вошедший | `TERMS_FREE`, `SPACE_OK` | Вид панели и тумблеры возможностей — свои; потолок задаёт владелец | — | — |
 | `/api/persona` | POST | любой вошедший | `TERMS_FREE`, `SPACE_OK` | Вид панели и тумблеры возможностей — свои; потолок задаёт владелец | — | — |
-| `/api/prefs` | GET | любой вошедший | `TERMS_FREE`, `SPACE_OK` | Свои настройки: простой режим, язык, скорость речи | `lang`, `simple`, `rate` | `simple` |
-| `/api/prefs` | POST | любой вошедший | `TERMS_FREE`, `SPACE_OK` | Свои настройки: простой режим, язык, скорость речи | `lang`, `simple`, `rate` | `simple` |
+| `/api/prefs` | GET | любой вошедший | `TERMS_FREE`, `SPACE_OK` | Свои настройки: простой режим, язык, скорость речи, часовой пояс | `lang`, `simple`, `rate`, `tz` | `simple` |
+| `/api/prefs` | POST | любой вошедший | `TERMS_FREE`, `SPACE_OK` | Свои настройки: простой режим, язык, скорость речи, часовой пояс | `lang`, `simple`, `rate`, `tz` | `simple` |
 | `/api/team` | GET | владелец | — | Возможности людей (потолок разделов); POST — сохранить | `id`, `caps`, `sections`, `reset` | — |
 | `/api/team` | POST | владелец | — | Возможности людей (потолок разделов); POST — сохранить | `id`, `caps`, `sections`, `reset` | — |
 | `/api/team/say` | POST | владелец | — | Сообщение команды в чат окна или проекта (карточка «Команда»; в Claude не уходит) | `w`, `proj`, `text`, `kind` | `ok`, `msg` |

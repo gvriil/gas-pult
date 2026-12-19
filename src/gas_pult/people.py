@@ -79,6 +79,18 @@ PROVIDER_TITLES = {"openrouter": "OpenRouter", "claude": "Claude", "gemini": "Ge
 PROVIDER_OF = {"openrouter": "openrouter", "claude": "claude", "antigravity": "gemini"}
 CLOSED_PROVIDER = "Этот поставщик вам не открыт — выберите другую модель или спросите владельца пульта."
 LANGS = ("ru", "en")
+def check_zone(tz) -> str:
+    """Часовой пояс IANA или "" (сбросить). Не из справочника — ``ValueError``."""
+    tz = str(tz or "").strip()
+    if tz:
+        import zoneinfo
+        try:
+            zoneinfo.ZoneInfo(tz)
+        except (zoneinfo.ZoneInfoNotFoundError, ValueError, OSError):
+            raise ValueError("нет такого часового пояса — выберите из списка") from None
+    return tz
+
+
 PREFS = {"simple": False, "lang": "ru"}            # по умолчанию — полный режим и русский: у текущих ничего не меняется
 RATES = (1.0, 1.25, 1.5, 2.0)                      # скорость озвучки в панели
 TOURS = ("business", "dev", "brief", "simple")   # бизнес, разработчик, брифинг (GAS-18), простой режим (25.11)
@@ -525,28 +537,38 @@ class People:
         p = None if uid in self.owners else self._get(uid)
         rec = (p or {}).get("prefs") if p else store.get(self.prefs_store, str(uid))
         rec = rec if isinstance(rec, dict) else {}
-        return {"simple": rec.get("simple") is True, "lang": rec.get("lang") if rec.get("lang") in LANGS else "ru",
-                "rate": rec.get("rate") if rec.get("rate") in RATES else 1.0, "saved": bool(rec)}
+        out = {"simple": rec.get("simple") is True, "lang": rec.get("lang") if rec.get("lang") in LANGS else "ru",
+               "rate": rec.get("rate") if rec.get("rate") in RATES else 1.0, "saved": bool(rec)}
+        if rec.get("tz"):                                   # свой часовой пояс человека — важнее страны
+            out["tz"] = rec["tz"]
+        return out
 
-    def set_prefs(self, uid: int, simple=None, lang=None, rate=None) -> dict:
-        """Поменять настройки: ``None`` — оставить как было. Язык — только ru или en; скорость озвучки — из RATES."""
+    def set_prefs(self, uid: int, simple=None, lang=None, rate=None, tz=None) -> dict:
+        """Поменять настройки: ``None`` — оставить как было. Язык — только ru или en; скорость озвучки — из RATES;
+        часовой пояс — IANA («Europe/Moscow»), "" — сбросить (вернуться к значению по стране)."""
         if lang is not None and lang not in LANGS:
             raise ValueError("язык — ru или en")
         if rate is not None and rate not in RATES:
             raise ValueError("скорость — 1, 1.25, 1.5 или 2")
+        tz = None if tz is None else check_zone(tz)
         uid = int(uid)
         with self._locked():
             d = self._load()
             mine = uid not in self.owners and str(uid) in d
             side = {} if mine else self._load_side(self.prefs_store)
             old = dict((d[str(uid)].get("prefs") if mine else side.get(str(uid))) or {})
-            rec = {**PREFS, **{k: v for k, v in old.items() if k in PREFS or k == "rate"}}
+            rec = {**PREFS, **{k: v for k, v in old.items() if k in PREFS or k in ("rate", "tz")}}
             if simple is not None:
                 rec["simple"] = bool(simple)
             if lang is not None:
                 rec["lang"] = lang
             if rate is not None:
                 rec["rate"] = float(rate)
+            if tz is not None:
+                if tz:
+                    rec["tz"] = tz
+                else:
+                    rec.pop("tz", None)
             if mine:
                 d[str(uid)]["prefs"] = rec
                 self._save(d)

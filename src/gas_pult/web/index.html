@@ -1850,11 +1850,12 @@ document.addEventListener("click", (e) => {
 // раньше — «ДД.ММ ЧЧ:ММ». Раньше было время сервера: у сообщения «16:47», а у статуса рядом «18:47» — путало.
 const localTs = (t) => {
   const d = new Date(String(t).replace(" ", "T") + ":00Z"); if (isNaN(d)) return t;
-  const hm = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-  const day = (x) => x.toLocaleDateString("sv-SE"), now = new Date(), y = new Date(now - 864e5);
+  const tz = meta?.prefs?.tz ? { timeZone: meta.prefs.tz } : {};      // пояс, выбранный человеком (js/timezone.js)
+  const hm = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", ...tz });
+  const day = (x) => x.toLocaleDateString("sv-SE", tz), now = new Date(), y = new Date(now - 864e5);
   if (day(d) === day(now)) return hm;
   if (day(d) === day(y)) return "вчера " + hm;
-  return d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }) + " " + hm;
+  return d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", ...tz, ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }) + " " + hm;
 };
 function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
 

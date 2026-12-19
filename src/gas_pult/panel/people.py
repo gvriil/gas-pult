@@ -164,6 +164,8 @@ class PeoplePart:
     def prefs(self, uid, role: str | None) -> dict:
         """Настройки панели; ``simple`` — по виду, если человек выбрал роль или владелец закрыл ему инженерное."""
         p, v = self.people.prefs(uid), self.ui(uid, role)
+        if (slug := self.people.tenant(uid)) and (zone := tenants.tz_of(tenants.load(slug) or {})):
+            p = {**p, "tz_default": zone}                  # пояс по стране пространства — только начальное значение
         if self.is_owner(uid) or self.people.tenant(uid):
             return {**p, "simple": False}              # владелец и тестировщик пространства — полный пульт (19.11)
         return {**p, "simple": v["simple"] if v["chosen"] or "cap.dev_sessions" not in v["ceiling"]
