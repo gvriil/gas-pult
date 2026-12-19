@@ -91,9 +91,13 @@ def pick_message(items: list[dict], i: int, key: str) -> dict | None:
 class VoicePart:
     """Голос: настройки, карточки, распознавание, озвучка (примесь к ``Panel``)."""
 
-    def voice(self, voices: list[str] | None = None, personal: bool = False) -> str | None:
-        """Голос из настроек, если он доступен этому человеку; иначе — первый доступный (Silero → Piper)."""
+    def voice(self, voices: list[str] | None = None, personal: bool = False, space: bool = False) -> str | None:
+        """Голос из настроек, если он доступен этому человеку; иначе — первый доступный (Silero → Piper).
+        ``space`` — человек пространства: в фазе теста голос по умолчанию — Ксения (``catalog.SPACE_VOICE``,
+        владелец 19.12), выбора у человека нет."""
         voices = catalog.installed(personal) if voices is None else voices
+        if space and catalog.SPACE_VOICE in voices:
+            return catalog.SPACE_VOICE
         v = self.pult.state().get("voice")
         return v if v in voices else (voices[0] if voices else None)
 
@@ -440,7 +444,7 @@ class VoicePart:
         return hit["text"]
 
     def tts(self, w: dict, full: bool, msg: int | None = None, personal: bool = False, cloud: bool = True,
-            head: bool = False, key: str = "") -> bytes:
+            head: bool = False, key: str = "", space: bool = False) -> bytes:
         """``head`` — только начало ответа (первые предложения): панель играет его сразу, пока готовится весь
         ответ, — первый звук через доли секунды, а не после синтеза всего текста (#190)."""
         text = transcripts.clean(self.message(w, msg, key) if key else self.message(w, msg))
@@ -449,9 +453,9 @@ class VoicePart:
             text = head_of(text)
         if not text:
             raise ValueError("нечего озвучивать")
-        return self.tts_text(text, personal, cloud)
+        return self.tts_text(text, personal, cloud, **({"space": True} if space else {}))
 
-    def tts_text(self, text: str, personal: bool = False, cloud: bool = True) -> bytes:
+    def tts_text(self, text: str, personal: bool = False, cloud: bool = True, space: bool = False) -> bytes:
         """Озвучить готовый текст: ElevenLabs (если выбран и отвечает) или локальный голос."""
         vs = self.voice_settings()
         el = cloud and vs["tts"] == "elevenlabs" and self.el_ok()
@@ -464,7 +468,8 @@ class VoicePart:
                 return providers.el_tts(providers.load_keys()["elevenlabs"], voice_id, text)
             except (providers.ProviderError, KeyError) as e:     # запасной путь — локальный голос
                 self.voice_fallback("озвучка", e)
-        v = self.voice(personal=personal)                # Silero — только владельцу лично, остальным — Piper
+        # Silero — владельцу лично и пространствам в фазе теста
+        v = self.voice(personal=personal, **({"space": True} if space else {}))
         if not v:
             raise ValueError("голоса не установлены: gas-pult voices install irina")
         out = self.cfg.data / f"web-{uuid.uuid4().hex}.mp3"
@@ -474,12 +479,12 @@ class VoicePart:
         finally:
             out.unlink(missing_ok=True)
 
-    def tts_warm(self, personal: bool = False) -> dict:
+    def tts_warm(self, personal: bool = False, space: bool = False) -> dict:
         """Человек открыл сессию — поднять службу озвучки и загрузить голос заранее (в фоне, ответ сразу)."""
         vs = self.voice_settings()
         if vs["tts"] == "elevenlabs" and self.el_ok():
             return {"ok": True, "voice": "elevenlabs"}
-        v = self.voice(personal=personal)
+        v = self.voice(personal=personal, **({"space": True} if space else {}))
         if v:
             voice.warm(v, self.cfg.data)
         return {"ok": bool(v), "voice": v or ""}

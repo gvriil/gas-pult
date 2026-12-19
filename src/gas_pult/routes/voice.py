@@ -10,12 +10,24 @@ import urllib.parse
 from gas_pult.uploads import KEEP_CAP, MAX_VOICE
 
 
+def personal(self) -> bool:
+    """Некоммерческие голоса Silero (CC BY-NC-SA): владельцу при ``personal_voices``; в фазе теста
+    (``test_phase``, decisions/0014, владелец 19.12) — и людям пространств. Людям вне пространств — нет."""
+    cfg = self.panel.cfg
+    return bool(cfg.personal_voices and (self.who()[1] == "owner" or (getattr(cfg, "test_phase", False)
+                                                                       and self.space())))
+
+
+def _sp(self) -> dict:
+    """``space=True`` — только людям пространства (голос по умолчанию — Ксения); остальным вызов как раньше."""
+    return {"space": True} if self.space() else {}
+
+
 def tts_about(self, q: dict):
     """GET /api/tts/about — «Что здесь умеет» — голосом (текст из карты помощника)"""
     panel = self.panel
     return ("audio/mpeg", panel.tts_text(panel.about_text(q.get("screen", "")),
-                                         panel.cfg.personal_voices and self.who()[1] == "owner",
-                                         cloud=not self.space()))
+                                         personal(self), cloud=not self.space(), **_sp(self)))
 
 
 def rec_status(self, q: dict):
@@ -54,15 +66,14 @@ def tts(self, q: dict, w: dict):
     panel = self.panel
     msg = int(q["msg"]) if q.get("msg", "").isdigit() else None
     return ("audio/mpeg", panel.tts(w, q.get("full") == "1", msg,
-                                     panel.cfg.personal_voices and self.who()[1] == "owner",
-                                     cloud=not self.space(), head=q.get("head") == "1",
-                                     key=str(q.get("k") or "")[:200]))
+                                     personal(self), cloud=not self.space(), head=q.get("head") == "1",
+                                     key=str(q.get("k") or "")[:200], **_sp(self)))
 
 
 def tts_warm(self, q: dict, w: dict):
     """GET_W /api/tts/warm — открыли сессию — голос загрузится заранее (#190)"""
     panel = self.panel
-    return panel.tts_warm(panel.cfg.personal_voices and self.who()[1] == "owner")
+    return panel.tts_warm(personal(self), **_sp(self))
 
 
 def rec_chunk(self):

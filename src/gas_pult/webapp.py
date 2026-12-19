@@ -722,9 +722,12 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
         return {"ok": True, "task": t["id"], "ack": teammsg.public(ack)}
 
     def personal(self, uid) -> bool:
-        """Некоммерческие голоса (Silero) — только владельцу и только при ``personal_voices = true``."""
+        """Некоммерческие голоса (Silero) — владельцу при ``personal_voices = true``; в фазе теста (``test_phase``,
+        decisions/0014) — и людям пространств. Людям вне пространств — нет."""
         try:
-            return self.cfg.personal_voices and int(uid) in self.cfg.owners
+            if not self.cfg.personal_voices:
+                return False
+            return int(uid) in self.cfg.owners or bool(getattr(self.cfg, "test_phase", False) and self.space_info(uid))
         except (TypeError, ValueError):
             return False
 
@@ -734,7 +737,7 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
             return {"host": sp["title"], "tz": server_tz(), "commands": [t for t, _ in self.pult.command_list()],
                     "models": [], "keys": [{"label": t, "key": k} for t, k in KEYS + PANEL_KEYS], "profiles": [],
                     "projects": [], "voices": [{"id": v, "label": catalog.label(v)} for v in voices],
-                    "voice": self.voice(voices), "space": sp}
+                    "voice": self.voice(voices, space=True), "space": sp}
         shut = self.person_closed(uid) if uid is not None else set()     # «Поставщики» человека (владелец 18.12)
         return {"host": self.cfg.host, "tz": server_tz(),
                 "commands": [t for t, _ in self.pult.command_list()],
