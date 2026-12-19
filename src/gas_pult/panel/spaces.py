@@ -710,9 +710,11 @@ class SpacesPart:
         jdir = transcripts.project_dir(str(space_sessions.check_folder(slug, src_folder)), claude)
         # id разговора: метка окна, id живого процесса, прежний; сразу после переноса у нового окна «живой» id ещё не
         # тот, что в журнале — берём первый, чей журнал есть в папке («Отменить» должно работать с первой секунды)
-        sid = next((s for c in (w.get("sid"), w.get("tag"), w.get("prev")) if (s := transcripts.valid_sid(c))
-                    and (jdir / f"{s}.jsonl").is_file()), "") or self.window_journal_sid(slug, w, jdir)
-        if not sid or not (jdir / f"{sid}.jsonl").is_file():
+        def has(s: str) -> bool:                    # файл виден пульту — или есть по проверке от имени пространства
+            return (jdir / f"{s}.jsonl").is_file() or space_sessions.has_journal(slug, src_folder, s)
+        sid = next((s for c in (w.get("sid"), w.get("tag"), w.get("prev"))
+                    if (s := transcripts.valid_sid(c)) and has(s)), "") or self.window_journal_sid(slug, w, jdir)
+        if not sid or not has(sid):
             raise ValueError("у чата ещё нет разговора — напишите первое сообщение, потом переносите")
         if any(x["id"] != w["id"] and transcripts.valid_sid(x.get("sid") or x.get("prev")) == sid
                for x in self.space_windows(slug)):

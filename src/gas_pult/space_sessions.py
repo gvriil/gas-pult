@@ -221,14 +221,29 @@ def move_journal(slug: str, src_folder: str, dst_folder: str, sid: str) -> None:
     sh(slug, f"[ -f {q(str(sdir / name))} ] || {{ echo 'журнала чата нет — переносить нечего'; exit 1; }}; "
              f"[ -d {q(str(dst))} ] || {{ echo 'проекта-назначения нет'; exit 1; }}; "
              f"[ ! -e {q(str(ddir / name))} ] || {{ echo 'в новой папке уже есть журнал этого разговора — ничего не "
-             f"изменено'; exit 1; }}; mkdir -p -- {q(str(ddir))} && chmod 700 -- {q(str(ddir))}; "
+             f"изменено'; exit 1; }}; mkdir -p -- {q(str(ddir))}; "
              f"cp -p -- {q(str(sdir / name))} {q(str(ddir / ('.' + name + '.part')))} && "
              f"cmp -s -- {q(str(sdir / name))} {q(str(ddir / ('.' + name + '.part')))} && "
              f"mv -- {q(str(ddir / ('.' + name + '.part')))} {q(str(ddir / name))} || "
              f"{{ rm -f -- {q(str(ddir / ('.' + name + '.part')))}; "
              f"echo 'копия журнала не сошлась — ничего не изменено'; exit 1; }}; "
              f"if [ -d {q(str(sdir / sid))} ] && [ ! -e {q(str(ddir / sid))} ]; then cp -a -- {q(str(sdir / sid))} "
-             f"{q(str(ddir))}/ || true; fi", timeout=120)
+             f"{q(str(ddir))}/ || true; fi; "
+             # пульт читает журналы через группу pult-ro: сразу, не дожидаясь таймера pult-share (раз в 30 с) — иначе
+             # «Отменить» и лента сразу после переноса не видят файл
+             f"chgrp -- {tenants.GROUP_RO} {q(str(ddir))} {q(str(ddir / name))} 2>/dev/null; "
+             f"chmod g+rxs -- {q(str(ddir))} 2>/dev/null; chmod g+r -- {q(str(ddir / name))} 2>/dev/null; "
+             f"if [ -d {q(str(ddir / sid))} ]; then chgrp -R -- {tenants.GROUP_RO} {q(str(ddir / sid))} 2>/dev/null; "
+             f"chmod -R g+rX -- {q(str(ddir / sid))} 2>/dev/null; fi; true", timeout=120)
+
+
+def has_journal(slug: str, folder: str, sid: str) -> bool:
+    """Есть ли журнал разговора ``sid`` в папке проекта — проверка от имени пользователя пространства (пульт может не
+    видеть только что созданный файл: группа и права выставляются таймером раз в 30 с)."""
+    if not transcripts.valid_sid(sid):
+        return False
+    jdir = transcripts.project_dir(str(check_folder(slug, folder)), tenants.paths(slug)["claude"])
+    return sh(slug, f"[ -f {shlex.quote(str(jdir / (sid + '.jsonl')))} ] && echo yes; true").strip() == "yes"
 
 
 def drop_journal(slug: str, folder: str, sid: str) -> None:
