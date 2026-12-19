@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from gas_pult import base_mcp, google_guard
+from gas_pult import base_mcp, google_guard, models
 from gas_pult.connectors import _core, calendar_mcp, mail_mcp
 
 OPENROUTER = {"ANTHROPIC_BASE_URL": "https://openrouter.ai/api", "ANTHROPIC_MODEL": "vendor/model"}
@@ -125,3 +125,36 @@ def test_connector_copy_of_the_rule_matches_the_core(keys, tmp_path):
                     env = {"ANTHROPIC_BASE_URL": base, "ANTHROPIC_MODEL": name, **mark,
                            "GAS_PULT_DATA_DIR": str(tmp_path / "data")}
                     assert bool(_core.window_learns(env)) == bool(base_mcp.learns_on_data(env)), (zdr, env)
+                    for prof in ("claude", "zai", "gigachat", "openrouter"):
+                        env2 = {**env, "GAS_PULT_PROFILE": prof}
+                        assert bool(_core.window_learns(env2)) == bool(base_mcp.learns_on_data(env2)), (zdr, env2)
+
+
+def test_google_filter_is_closed_by_default(keys, tmp_path, monkeypatch):
+    """Владелец 19.12: фильтр включён у любого профиля, кроме claude, zai и openrouter с deny+zdr; новый — тоже."""
+    base = {"ANTHROPIC_BASE_URL": "http://gw.example/v1", "ANTHROPIC_MODEL": "some-model"}
+    for prof in ("gigachat", "yandexgpt", "deepseek", "fcc", "invented-profile"):   # шлюзы без метки не ловились
+        env = {**base, "GAS_PULT_PROFILE": prof}
+        assert base_mcp.learns_on_data(env), prof
+        assert _core.window_learns(env), prof
+    for prof in ("claude", "zai"):
+        assert base_mcp.learns_on_data({**base, "GAS_PULT_PROFILE": prof}) is None, prof
+        assert _core.window_learns({**base, "GAS_PULT_PROFILE": prof}) is None, prof
+    # openrouter: как прежде — только при deny+zdr
+    orr = {"ANTHROPIC_BASE_URL": "https://openrouter.ai/api", "GAS_PULT_PROFILE": "openrouter"}
+    assert base_mcp.learns_on_data(orr)
+    assert base_mcp.learns_on_data({**orr, "GAS_GOOGLE_OK": "1"}) is None
+    # реальные профили пульта: метку ставит models.env_of, у всех, кроме разрешённых, окно получает фильтр
+    for p in models.PROFILES:
+        env = models.env_of(p, "k", {})
+        assert env["GAS_PULT_PROFILE"] == p["id"]
+        if p["id"] in ("gigachat", "yandexgpt"):
+            assert base_mcp.learns_on_data(env), p["id"]
+        if p["id"] == "zai":
+            assert base_mcp.learns_on_data(env) is None
+    fake = {"id": "newmodel", "title": "N", "key": "n", "env": {"ANTHROPIC_BASE_URL": "http://x"}}
+    assert base_mcp.learns_on_data(models.env_of(fake, "k", {}))
+    # то, что получает окно: метка пропуска у почты/календаря и сервера Диска нет
+    monkeypatch.setenv("GAS_PULT_PROFILE", "gigachat")
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://gw.example/v1")
+    assert base_mcp.google_block_reason()
