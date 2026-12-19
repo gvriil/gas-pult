@@ -107,13 +107,16 @@ def one(br, base: str, sep: str, w: int, h: int, mob: bool, th: str, shots, errs
     def delete(rid: str):
         menu(pg.locator(f"#navList .nrow[data-nw='{rid}']").first)
         pg.locator(".pop button", has_text="Удалить").click()
+        pg.wait_for_selector("[data-cdel]")                    # сначала понятное подтверждение (пакет В, §6)
+        assert pg.evaluate(CALLS, "/api/chat/delete") == [], f"{tag}: удаление ушло без подтверждения"
+        pg.click("[data-cdel]")
         pg.wait_for_function(f"!document.querySelector(\"#navList .nrow[data-nw='{rid}']\")")
         pg.wait_for_selector(".toast.undo")
 
     rid = pg.locator("#navList .nrow[data-nw]:not(.pinned)").first.get_attribute("data-nw")
     delete(rid)
     dl = pg.evaluate(CALLS, "/api/chat/delete")
-    assert len(dl) == 1 and dl[0][1] == {"w": rid}, f"{tag}: удаление не ушло сразу: {dl}"
+    assert len(dl) == 1 and dl[0][1] == {"w": rid, "confirmed": True}, f"{tag}: удаление не ушло сразу: {dl}"
     if shots:
         pg.screenshot(path=f"{shots}/nav-undo-{w}-{th}.png")
     pg.click(".toast.undo button")

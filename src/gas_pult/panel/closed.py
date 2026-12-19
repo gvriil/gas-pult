@@ -128,7 +128,7 @@ class ClosedPart:
                 "chat_id": projects.chat_id_of(pd, c.sid)}
 
     def project_resume(self, pid: str, sid: str, person: int | None = None, uid=None,
-                       guest: bool | dict = False) -> dict:
+                       guest: bool | dict = False, focus_rec: dict | None = None) -> dict:
         """«Продолжить»: новое окно в папке чата; чат уже открыт — его окно. Продолжить можно только свой чат (он вёлся
         в своей папке Claude Code): чужая учётка — не наша. ``guest`` — продолжает человек по ссылке (запись): Codex и
         Antigravity получают гостевые подключения, как в новом чате (``guest_agents``). Тестовому профилю модель этого
@@ -155,7 +155,8 @@ class ClosedPart:
         if c.harness in harness.JOURNAL_ONLY and not (getattr(agent, "OWNER_ONLY", False) and person is not None):
             if uid is not None:
                 self.check(c.harness, uid)
-            return {**self.open_in(folder, c.harness, person, uid, resume=c.sid, guest=guest), "project": p["id"]}
+            return {**self.open_in(folder, c.harness, person, uid, resume=c.sid, guest=guest,
+                                    focus_rec=focus_rec), "project": p["id"]}
         profile, model, effort = self.who_goes_on(p, c, uid, person is None and not guest and self.is_owner(uid))
         if lab and gate.why(profile or "claude", rec=guest):
             return {**self._open_idle(folder, os.path.basename(folder), profile or "claude", None, uid, c.sid),
@@ -168,7 +169,8 @@ class ClosedPart:
         sid = c.sid
         if c.files and c.files[-1].stem != sid and not conversation.enabled():
             sid = c.files[-1].stem                       # своя история выключена — продолжаем последний журнал
-        return {**self.open_in(folder, profile, person, uid, resume=sid, model=model, effort=effort, guest=guest),
+        return {**self.open_in(folder, profile, person, uid, resume=sid, model=model, effort=effort, guest=guest,
+                               focus_rec=focus_rec),
                 "project": p["id"]}
 
     def who_goes_on(self, p: dict, c: Chat, uid=None, mine: bool = False) -> tuple[str, str, str]:

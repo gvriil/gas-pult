@@ -161,15 +161,15 @@ def test_restart_back_to_claude_starts_own_session_and_remembers_choice(tmp_path
     pult = SimpleNamespace(state=lambda: state, set_state=lambda **kw: state.update(kw), home_of=lambda w: None,
                            edit_state=lambda change: state.update(change(state)),
                            routes=None)
-    panel = SimpleNamespace(tmux=tmux, pult=pult, cfg=SimpleNamespace(claude="claude", data=tmp_path),
+    panel = SimpleNamespace(tmux=tmux, pult=pult, cfg=SimpleNamespace(claude="claude", data=tmp_path, owners=[1]),
                             focus=SimpleNamespace(move=lambda a, b: None), CHAT_MCP=tmp_path / "chat-mcp.json",
-                            busy_sid=lambda *a: None,
-        _verify_account=lambda *a, **k: None, leave=lambda w, *a: "закрыто",
-                            mark_by=lambda *a: None)
+                            busy_sid=lambda *a: None, _verify_account=lambda *a, **k: None,
+                            leave=lambda w, *a: "закрыто", mark_by=lambda *a: None, check=lambda *a: None,
+                            _verify_paid_launch=lambda *a, **k: None)
     w = {"id": "@1", "name": "shop", "path": path, "sid": sid, "profile": "openrouter", "mark": "openrouter",
          "harness": "claude"}
     carrying(panel, tmp_path, moved := [])
-    SessionsPart.restart(panel, w, "claude")
+    SessionsPart.restart(panel, w, "claude", uid=1)
     new = started(opened[0], tmp_path)
     assert moved == [(path, sid, new, [])] and state["claude_pinned"] == [new]
 
@@ -214,6 +214,7 @@ def test_revive_uses_project_profile_over_old_mark_and_chain(tmp_path, monkeypat
         CHAT_MCP=tmp_path / "chat-mcp.json", need_claude=lambda: None, busy_sid=lambda *a: None,
         _verify_account=lambda *a, **k: None,
         check=lambda *a: None, _default_profile=lambda uid=None: "openrouter",
+        _verify_paid_launch=lambda *a, **k: None,
         projects=SimpleNamespace(of_path=lambda pd, p: "p1"),
         project_data=lambda: {"projects": {"p1": {"id": "p1", "profile": "claude"}}},
     )
@@ -260,7 +261,9 @@ def test_restart_route_accepts_stopped_window(tmp_path, monkeypatch):
     panel.leave = lambda win, *a: SessionsPart.leave(panel, win, *a)
     panel.restart = lambda *a, **kw: SessionsPart.restart(panel, *a, **kw)
     carrying(panel, tmp_path)
-    handler = SimpleNamespace(panel=panel, who=lambda: ("browser", "owner", 1), terms_uid=lambda: 1)
+    handler = SimpleNamespace(panel=panel, who=lambda: ("browser", "owner", 1), terms_uid=lambda: 1,
+                             active_focus=lambda: None)
+    panel._verify_paid_launch = lambda *a, **k: None
     res = ses_routes.restart(handler, {"w": "@11", "profile": "claude", "keep": True})
     assert res["id"] == "@19" and killed == ["@11"]
     new = started(opened[0][0], tmp_path)

@@ -41,7 +41,7 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
 ADMIN_OK = {"/api/people", "/api/people/role", "/api/people/remove", "/api/people/access", "/api/people/name",
             "/api/spaces",
             "/api/invite/new", "/api/space/connect", "/api/restart"}
-OWNER_ONLY |= {"/api/people/access"}
+OWNER_ONLY |= {"/api/people/access", "/api/people/paid-models"}
 OWNER_ONLY |= {"/api/q/new", "/api/q/list", "/api/q/answers"}   # анкеты клиентов (0010) — только владелец
 OWNER_ONLY |= {"/api/outbox", "/api/voice/recent"}      # тексты сообщений и расшифровок — только владелец
 # Интеграции на чат посреди чата — перезапуск окна, как /api/restart: владелец и админ (включить выключенное = доступ)
@@ -270,7 +270,7 @@ APITOKENS = ("/api/apitokens", "/api/apitokens/new", "/api/apitokens/revoke")
 V1_NEVER = (CONFIRM | set(TERM) | set(TTY) | set(DRAFTS) | set(BILLING_POST) | set(APITOKENS) | set(MESSENGERS) |
             {"/api/drafts/check", "/api/bridge/confirm", "/api/bridge/reject", "/api/tasks/run", "/api/tasks/remove",
              "/api/people", "/api/people/role", "/api/people/remove", "/api/people/access", "/api/people/linux",
-             "/api/people/name", "/api/keys",
+             "/api/people/name", "/api/people/paid-models", "/api/keys",
              "/api/keys/remove", "/api/providers", "/api/provider-accounts", "/api/prefs", PERSONA, "/api/notify/prefs",
              "/api/notify/level",
              "/api/model/default", "/api/cost/limits", "/api/invite/new", "/api/focus/new", "/api/close",

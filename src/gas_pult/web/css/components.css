@@ -670,3 +670,13 @@
 /* ===== Условия строкой для гостя по приглашению (18.12) ===== */
 .terms-line { margin: 0; padding: 6px 16px; text-align: center; font-size: calc(12px * var(--fz, 1)); line-height: 1.4; color: var(--text-secondary); }
 .terms-line a { color: var(--accent-primary); text-underline-offset: 2px; }
+
+/* ===== Касание: «⋯» у чата и проекта в списке виден всегда (на телефоне нет наведения; пакет В, §5) ===== */
+@media (hover: none) {
+  .nrow .nb.nmore { display: grid; }
+  .nrow .nb.nmore::after { content: ""; position: absolute; inset: -8px -6px; }   /* зона нажатия больше значка, строка не растёт */
+  .nrow .nb.nmore { position: relative; }
+}
+/* ===== «Новый проект»: сначала только название, остальное свёрнуто (пакет В, §3) ===== */
+.np-more > summary { cursor: pointer; padding: 6px 2px 10px; color: var(--text-secondary); font-size: calc(14px * var(--fz, 1)); }
+.np-more[open] > summary { padding-bottom: 4px; }

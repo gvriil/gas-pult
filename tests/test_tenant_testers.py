@@ -68,6 +68,7 @@ def world(tmp_path, monkeypatch):
     p = webapp.Panel(Config(token="1:T", owners=[OWNER], region="NL", claude=str(fake), session="test",
                             project_roots=[str(tmp_path / "projects")]))
     p.people.add(TESTER, "member", "Тестировщик", tenant="demo")
+    p.people.set_paid_models(TESTER, True, daily_usd=100.0)
     p.people.add(MEMBER, "member", "Сотрудник")
     for uid in (OWNER, TESTER, MEMBER):
         p.people.accept(uid)
@@ -355,8 +356,13 @@ def test_guest_without_telegram_sees_only_own_space(world):
     assert w["p"].people.country(uid).get("chosen") == "NL"
     assert w["p"].people.terms_by_use(uid) and not w["p"].people.accepted(uid)
     w["tok"]["guest"] = tok
-    assert wait(lambda: [s["name"] for s in call(w, "/api/sessions", who="guest")[1]["sessions"]] == ["Мой проект"])
-    first = call(w, "/api/sessions", who="guest")[1]["sessions"][0]["id"]
+    # по умолчанию оплаченные модели владельца гостю недоступны до включения галочки владельцем
+    code, d = call(w, "/api/new", {"i": 0}, who="guest")
+    assert code == 400 and "отключены" in d["error"], (code, d)
+    w["p"].people.set_paid_models(uid, True, daily_usd=100.0)
+    code, first_d = call(w, "/api/new", {"i": 0, "name": "Мой проект"}, who="guest")
+    assert code == 200 and first_d["id"].startswith("t:demo:@"), first_d
+    first = first_d["id"]
     code, d = call(w, "/api/new", {"i": 0}, who="guest")
     assert code == 200 and d["id"].startswith("t:demo:@")
     assert w["p"].people.accepted(uid)                                          # первое действие — согласие

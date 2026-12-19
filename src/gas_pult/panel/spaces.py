@@ -260,7 +260,7 @@ class SpacesPart:
         self.owner_seen[w["id"]] = time.time()
         return {"ok": True, "space": w["space"]}
 
-    def space_task(self, slug: str, name: str, task: str) -> dict:
+    def space_task(self, slug: str, name: str, task: str, uid=None) -> dict:
         """«Поставить задачу» владельцем: новая сессия в пространстве с понятным именем; первое сообщение —
         задание (уходит, когда Claude в окне готов принять текст). Тестировщик видит её у себя этой сессией."""
         slug, name, task = tenants.check_slug(slug), name.strip()[:60], task.strip()
@@ -268,7 +268,7 @@ class SpacesPart:
             raise ValueError("нет такого пространства")
         if not name:
             raise ValueError("назовите сессию — так её увидит тестировщик")
-        wid = self.new_in_space(slug, name)["id"]       # своя папка, как у сессий тестировщика
+        wid = self.new_in_space(slug, name, uid=uid)["id"]       # своя папка, как у сессий тестировщика
         self.owner_seen[wid] = time.time()
         if task:
             threading.Thread(target=self.first_message, args=(wid, task), daemon=True).start()
@@ -305,7 +305,7 @@ class SpacesPart:
 
     FIRST_PROJECT = "Мой проект"
 
-    def space_welcome(self, uid: int, slug: str, accept: bool = True):
+    def space_welcome(self, uid: int, slug: str, accept: bool = True, focus_rec: dict | None = None):
         """Вход по приглашению в пространство — сразу внутри (владелец 19.11: «онбординг простой — не спрашивать ни про
         страну, ни про что: если человек по ссылке попал — он уже проверен; он должен сразу начинать пользоваться»):
         страна — юрисдикция пространства, нет — ``country.DEFAULT_NEW`` (NL; 18.12), первая сессия «Мой проект» —
@@ -319,7 +319,7 @@ class SpacesPart:
         try:
             with self.tmux.all_spaces():
                 if not self.space_windows(slug) and not space_sessions.listing(slug):
-                    self.new_in_space(slug, self.FIRST_PROJECT, uid=uid)
+                    self.new_in_space(slug, self.FIRST_PROJECT, uid=uid, focus_rec=focus_rec)
         except Exception as e:                          # sudo, tmux, диск — вход всё равно состоялся
             print(f"пространство {slug}: первая сессия не открылась: {e}", file=sys.stderr, flush=True)
 
@@ -369,8 +369,9 @@ class SpacesPart:
             self.space_draft_set(slug, folder, r["draft"])
         return {"result": r["result"], "folder": folder, "draft": r.get("draft", "")}
 
-    def space_resume(self, slug: str, folder: str, uid=None) -> dict:
+    def space_resume(self, slug: str, folder: str, uid=None, focus_rec: dict | None = None) -> dict:
         """«Продолжить»: окно в папке сессии — ``claude --continue`` (тот же разговор); черновик — обратно в поле."""
+        self._verify_paid_launch(self._space_profile(slug), uid, focus_rec=focus_rec, tenant_slug=slug)
         path = space_sessions.check_folder(slug, folder)
         if any(w.get("path") == str(path) for w in self.space_windows(slug)) or space_sessions.is_open(slug, path):
             raise ValueError("эта сессия уже открыта")

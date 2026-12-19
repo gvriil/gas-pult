@@ -1548,6 +1548,14 @@ def handler(panel: Panel):
             uid = self.who()[2]
             return (panel.cfg.owners or [None])[0] if uid == webauth.LEGACY else uid
 
+        def active_focus(self) -> dict | None:
+            """Живая серверная запись действующей фокус-ссылки (или None для обычного пользователя)."""
+            if self.focused is not None:
+                return self.focused
+            if self.via() == SLINK:
+                return self.slink()[0]
+            return None
+
         def permit(self, path: str, method: str) -> bool:
             """Не вошёл — 401 (панель покажет вход); не принял условия — 403 code=terms; не хватает роли — 403."""
             role = self.who()[1]
@@ -2275,7 +2283,8 @@ def handler(panel: Panel):
                 # страна — пространства, первая сессия; условия: «для себя» — отмечены выпуском ссылки, «для
                 # клиента» — человек соглашается сам строкой «Продолжая, вы принимаете условия» (штаб 21.11)
                 with contextlib.suppress(Exception):
-                    panel.space_welcome(focus.vuid(rec["id"]), rec["space"], accept=rec.get("aud") == "self")
+                    panel.space_welcome(focus.vuid(rec["id"]), rec["space"],
+                                        accept=rec.get("aud") == "self", focus_rec=rec)
             cookie = f"{focus.COOKIE}={value}; Path=/; Max-Age={age}; HttpOnly; Secure; SameSite=Strict"
             return ("cookie", cookie, {"ok": True, "name": rec.get("name", ""), "id": rec["id"],
                                        **({"mode": rec["mode"]} if rec.get("mode") in (focus.SPACE, focus.MEETING)

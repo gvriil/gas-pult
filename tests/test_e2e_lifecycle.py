@@ -96,7 +96,7 @@ def test_closed_does_not_come_back_after_reload_or_restart(env):
     start, proj = env
     p, base = start()
     tok = p.auth.issue(1)
-    w = p.open_in(str(proj))
+    w = p.open_in(str(proj), uid=1)
     assert wait(lambda: w["id"] in ids(base, tok))
     code, d = call(base, "/api/close", {"w": w["id"]}, tok)
     assert code == 200 and d["result"] == "закрыто", d
@@ -111,7 +111,7 @@ def test_deleted_is_gone_after_service_restart_and_can_be_restored(env):
     start, proj = env
     p, base = start()
     tok = p.auth.issue(1)
-    w = p.open_in(str(proj))
+    w = p.open_in(str(proj), uid=1)
     f = journal(proj, w["sid"])
     assert wait(lambda: w["id"] in ids(base, tok))
     code, d = call(base, "/api/chat/delete", {"w": w["id"]}, tok)
@@ -129,7 +129,7 @@ def test_two_sessions_of_one_project_from_panel(env):
     start, proj = env
     p, base = start()
     tok = p.auth.issue(1)
-    a, b = p.open_in(str(proj), name="штаб"), p.open_in(str(proj), name="штаб2")
+    a, b = p.open_in(str(proj), name="штаб", uid=1), p.open_in(str(proj), name="штаб2", uid=1)
     assert wait(lambda: {a["id"], b["id"]} <= ids(base, tok))
     assert p.pult.state().get("active") in (None, "")                  # панель активное окно бота не трогала
     for w, text in ((a, "в первое"), (b, "во второе"), (a, "снова в первое")):

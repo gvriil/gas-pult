@@ -198,6 +198,7 @@ def run(shots: str = ""):
             # (б2) «Удалить» → «Отменить»: ничего не ушло на сервер
             pg.evaluate(f"sessionSheet({json.dumps(w['shop'])})")
             sheet_click(pg, "Удалить")
+            pg.click("[data-cdel]")                                   # подтверждение (пакет В, §6)
             pg.wait_for_selector(".toast.undo", timeout=5000)
             assert pg.locator(".sheet-bg").count() == 0, "после «Удалить» осталось окно"
             pg.click(".toast.undo button")
@@ -208,6 +209,7 @@ def run(shots: str = ""):
 
             pg.evaluate(f"sessionSheet({json.dumps(w['shop'])})")
             sheet_click(pg, "Удалить")
+            pg.click("[data-cdel]")                                   # подтверждение (пакет В, §6)
             pg.wait_for_selector(".toast.undo", timeout=5000)
             shot(pg, "b-deleted-390-light")
             assert "Удалено" in pg.inner_text(".toast.undo")
@@ -228,6 +230,7 @@ def run(shots: str = ""):
             # (в) завершённый чат → «Удалить»
             pg.click(f".card[data-chat='{w['old_sid']}'] [data-chat-more]")
             sheet_click(pg, "Удалить")
+            pg.click("[data-cdel]")                                   # подтверждение (пакет В, §6)
             pg.wait_for_selector(".toast.undo", timeout=5000)
             gone = f"!document.querySelector(\".card[data-chat='{w['old_sid']}']\")"
             pg.wait_for_function(gone, timeout=2000)
