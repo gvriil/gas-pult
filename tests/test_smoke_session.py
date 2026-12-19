@@ -30,7 +30,10 @@ def test_person_is_created_once_and_marked_synthetic(env):
     uid, made = smoke_session.ensure_person(people, "e2e-smoke")
     assert made and people.tenant(uid) == "e2e-smoke" and people.role(uid) == "member"
     assert people._get(uid).get("synthetic") is True and people._get(uid).get("kind") == "guest"
+    assert people.level(uid) == "ambassador"                  # как у живого участника: ему открыт /api/space/models
+    people.set_level(uid, "tester")                           # заведён раньше тестировщиком — повторный запуск чинит
     assert smoke_session.ensure_person(people, "e2e-smoke") == (uid, False)
+    assert people.level(uid) == "ambassador"
 
 
 def test_unknown_space_is_refused_and_nothing_created(env):

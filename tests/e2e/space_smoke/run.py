@@ -141,7 +141,9 @@ class Smoke:
         Список не получили — не знаем: True, пусть решает сам запуск чата."""
         try:
             d = self.j("GET", "/api/space/models") or {}
-        except Fail:
+        except Fail as e:
+            if "→ 403" in str(e):         # участнику список закрыт — поломка прав (проверка идёт как амбассадор)
+                raise
             return True
         return any(isinstance(p, dict) and p.get("id") == "antigravity" for p in d.get("profiles") or [])
 
@@ -220,7 +222,7 @@ class Smoke:
                 pass
 
 
-NO_GEMINI = re.compile(r"вход|login|не открыт|не установлен|не настро|antigravity|gemini", re.I)
+NO_GEMINI = re.compile(r"вход|login|не открыт|не установлен|не настро|поставщик|antigravity|gemini", re.I)
 
 
 STEPS = [
