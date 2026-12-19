@@ -293,4 +293,35 @@ def test_one_human_model_name_for_chip_now_and_list(monkeypatch):
     assert p.human_model(claude, "Opus 5.5") == "Opus 5.5"                                    # у Claude — как есть
     assert p.human_model(gem, "") == ""
     src = inspect.getsource(SessionsPart.sessions)
-    assert 'self.human_model(w, pi["model"])' in src and 'pi["model"] if pi' not in src       # в обход — нельзя
+    assert 'self.human_model(w, pi["model"]' in src and 'pi["model"] if pi' not in src       # в обход — нельзя
+
+
+def test_model_and_effort_are_read_from_the_agent_launch():
+    """До первого сообщения журнала нет, а окно уже запущено с флагами: модель и усилие берём из его аргументов."""
+    from gas_pult.tmux import agent_model_arg, effort_arg
+    agy = ["agy", "--model", "gemini-4-neon-medium", "--effort", "medium", "--settings", "{}"]
+    assert agent_model_arg(agy) == "gemini-4-neon-medium" and effort_arg(agy) == "medium"
+    codex = ["codex", "-m", "gpt-6.3-astra", "-c", 'model_reasoning_effort="low"']
+    assert agent_model_arg(codex) == "gpt-6.3-astra" and effort_arg(codex) == "low"
+    assert effort_arg(["claude", "--effort=high"]) == "high" and effort_arg(["claude"]) == ""
+    assert agent_model_arg(["agy"]) == ""
+
+
+def test_space_answer_carries_the_current_effort():
+    """Лист пространства открывается с усилием окна, а не с умолчанием («Выбрать» не должно молча менять усилие)."""
+    from types import SimpleNamespace
+
+    from gas_pult import space_models
+    from gas_pult.panel.spaces import SpacesPart
+    p = SpacesPart.__new__(SpacesPart)
+    p.cfg = SimpleNamespace(models=[])
+    p.person_closed = lambda uid: set()
+    got = None
+    orig = (space_models.choices, space_models.connectable)
+    space_models.choices, space_models.connectable = (lambda *a, **k: []), (lambda *a, **k: [])
+    try:
+        got = p.space_models("alpha", {"profile": "antigravity", "asked": "gemini-4-neon-medium",
+                                       "asked_effort": "medium"}, uid=1)
+    finally:
+        space_models.choices, space_models.connectable = orig
+    assert got["model"] == "gemini-4-neon-medium" and got["effort"] == "medium"

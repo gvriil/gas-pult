@@ -464,7 +464,7 @@ class SpacesPart:
         shut = self.person_closed(uid) if uid is not None else set()
         return {"profiles": space_models.choices(slug, self.cfg.models, closed=shut),
                 "connect": space_models.connectable(slug, closed=shut),
-                "profile": w.get("profile") or w.get("mark") or "claude", "effort": "",
+                "profile": w.get("profile") or w.get("mark") or "claude", "effort": w.get("asked_effort") or "",
                 "model": "" if w.get("asked") == "default" else w.get("asked") or ""}   # «default» — окна #714
 
     def space_connectable(self, slug: str, uid=None) -> list[dict]:

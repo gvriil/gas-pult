@@ -179,12 +179,13 @@ class SessionsPart:
                         "context": pi["context"] if pi else 100 - snap["used"] if snap and snap["used"] is not None
                         else int(ctx.group(1)) if ctx else None,
                         # на чём работает сессия: снимок строки статуса, «🤖 …» на экране, иначе — модель из журнала
-                        "model": self.human_model(w, pi["model"]) if pi else self.shown_model(
+                        "model": self.human_model(w, pi["model"] or w.get("asked") or "") if pi else self.shown_model(
                             w, st, snap, mdl.group(1).strip() if mdl else "", rev, home, sid),
                         "harness": harness.of(w).name if harness.is_agent(w) else "",     # какой агент (добавлено)
                         "usage": pi["usage"] if pi else None,     # окно Pi: ↑↓ токены, $, контекст (добавлено)
                         # уровень усилий: выбранный в пульте (и «авто») важнее того, что Claude Code показал в строке
-                        "effort": (own := self.own_choice({**w, "sid": sid}, st))[1] or (snap or {}).get("effort", ""),
+                        "effort": (own := self.own_choice({**w, "sid": sid}, st))[1] or (snap or {}).get("effort", "")
+                        or w.get("asked_effort") or "",           # до первого сообщения — с чем запущено окно
                         "effort_guess": bool((snap or {}).get("effort_guess")),
                         "ctx_at": (snap or {}).get("at"),                # когда строка статуса обновлялась
                         "active": w["id"] == act, "channel": w["channel"], "profile": w.get("profile") or "claude",

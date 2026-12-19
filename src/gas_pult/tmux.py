@@ -130,6 +130,26 @@ def model_arg(argv: list[str]) -> str:
     return ""
 
 
+def effort_arg(argv: list[str]) -> str:
+    """Усилие из запуска: ``--effort X`` (Claude Code, Antigravity) или ``-c model_reasoning_effort="x"`` (Codex)."""
+    for i, a in enumerate(argv):
+        if a == "--effort" and i + 1 < len(argv):
+            return argv[i + 1]
+        if a.startswith("--effort="):
+            return a.split("=", 1)[1]
+        if a.startswith("model_reasoning_effort=") or (a == "-c" and i + 1 < len(argv)
+                                                       and argv[i + 1].startswith("model_reasoning_effort=")):
+            return (a if a.startswith("model_") else argv[i + 1]).split("=", 1)[1].strip("\"'")
+    return ""
+
+
+def agent_model_arg(argv: list[str]) -> str:
+    """Модель агента из запуска: ``--model X`` (Claude Code, Antigravity) или ``-m X`` (Codex)."""
+    if m := model_arg(argv):
+        return m
+    return next((argv[i + 1] for i, a in enumerate(argv[:-1]) if a == "-m"), "")
+
+
 def is_claude(argv: list[str]) -> bool:
     """claude (нативный установщик), node …/@anthropic-ai/claude-code/cli.js (npm), bash /path/claude (обёртка)."""
     return any(os.path.basename(a) == "claude" or "/@anthropic-ai/claude-code/" in a for a in argv[:2])
@@ -398,10 +418,14 @@ class Tmux:
                     (pid, *_), h = other[0]
                     w["harness"], w["cmd"] = h.name, h.name
                     w["born"] = proc_started(pid)             # разговор окна — не раньше (harness.bind)
+                    argv = other[0][0][1:]
+                    w["asked"], w["asked_effort"] = agent_model_arg(argv), effort_arg(argv)
                     if sid := next((s for p, x in other if x is h and (s := h.live_sid(p[0]))), ""):
                         w["tag"], w["sid"], w["live"] = w.get("sid", ""), sid, True
             w["profile"] = profile_of(claude[0]) if claude else ""   # у какого поставщика модели (models.py)
-            w["asked"] = model_arg(claude[0]) if claude else ""      # с какой моделью запущен (--model)
+            if claude or "asked" not in w:                           # у другого агента — из его запуска (выше)
+                w["asked"] = model_arg(claude[0]) if claude else ""  # с какой моделью запущен (--model)
+                w["asked_effort"] = effort_arg(claude[0]) if claude else ""     # и с каким усилием (--effort)
             w["channel"] = any("--channels" in p for p in claude)   # у окна свой Telegram — не дублируем
             # окно открыл пульт (метка — поставщик), а Claude в нём завершился и осталась оболочка — «остановлена»
             w["stopped"] = not w["harness"] and bool(w.get("mark")) and w["cmd"] in SHELLS
