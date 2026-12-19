@@ -442,6 +442,22 @@ def overlay_flag(profile: str, src: Path | None = None) -> str:
     return f" --append-system-prompt {shlex.quote(f.read_text(encoding='utf-8'))}"
 
 
+APPEND = " --append-system-prompt "
+_QUOTED = re.compile(r"( --append-system-prompt )('(?:[^']|'\"'\"')*'|[^\s']+)")
+
+
+def join(env: str, cmd: str, tail: str) -> str:
+    """``env + cmd + tail`` — одна команда окна. У Claude Code ``--append-system-prompt`` берётся последний: два ключа —
+    первый (оверлей поставщика, ``overlay_flag``) пропал бы. Ключ из хвоста (личные сведения, ``personal_memory.flag``)
+    поэтому вливается в ключ команды одним текстом через пустую строку; ключа в команде нет — хвост как есть."""
+    if APPEND in cmd and (m := _QUOTED.search(tail)):
+        have = list(_QUOTED.finditer(cmd))[-1]
+        merged = shlex.split(have.group(2))[0] + "\n\n" + shlex.split(m.group(2))[0]
+        cmd = cmd[:have.start()] + APPEND + shlex.quote(merged) + cmd[have.end():]
+        tail = tail[:m.start()] + tail[m.end():]
+    return env + cmd + tail
+
+
 # Окно модели меньше 1 млн токенов. Незнакомой модели Claude Code приписывает 1 млн и сжимает разговор слишком поздно:
 # окно переполнено — чат отказывает на каждом ходу (его журнал изменений). Настоящий размер — переменной, которую он сам
 # и советует. Проверено 16.12 на openrouter.ai/api/v1/models: у остальных разрешённых моделей — 1 048 576.

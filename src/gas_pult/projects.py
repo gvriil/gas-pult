@@ -414,6 +414,20 @@ class Store:
                 d["sessions"][sid] = {**rec, "lead": new}
                 self.write(d)
 
+    def set_owner(self, sid: str, uid):
+        """Чей это чат (id человека): по нему запуск берёт личные сведения («Что пульт помнит обо мне»,
+        ``personal_memory``). Задаётся один раз при создании чата и идёт за разговором (``supersede``); не задан —
+        сведения чату не отдаются. Чужого владельца не перезаписываем."""
+        if not sid or uid in (None, ""):
+            return
+        with jstore.locked(self.file):
+            d = self.read()
+            rec = dict(d["sessions"].get(sid) or {})
+            if rec.get("owner") in (None, ""):
+                rec["owner"] = int(uid)
+                d["sessions"][sid] = rec
+                self.write(d)
+
     def set_mode(self, sid: str, mode: str):
         """Режим чата (``chatmode``): память, инструкции, подключения. Хранится у чата — переживает сон, «Продолжить» и
         смену поставщика (``supersede`` переносит его на новую сессию). Обычный — поле убирается."""
@@ -464,6 +478,8 @@ class Store:
                 new_rec["title"] = old_rec["title"]
             if old_rec.get("lead") and not new_rec.get("lead"):
                 new_rec["lead"] = old_rec["lead"]
+            if old_rec.get("owner") not in (None, "") and new_rec.get("owner") in (None, ""):
+                new_rec["owner"] = old_rec["owner"]          # чей чат — тоже идёт за разговором
             if old_rec.get("mode") and not new_rec.get("mode"):
                 new_rec["mode"] = old_rec["mode"]            # режим чата (chatmode) идёт за разговором
             sessions[new_sid] = new_rec
