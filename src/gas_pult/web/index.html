@@ -4023,6 +4023,7 @@ function chatSheet(sid) {
 // сессия «возвращалась»). «Отменить» — вернуть переписку из корзины пульта. Фоновые задачи — «Удалить
 // принудительно»; другая причина отказа — текстом сервера, не молча.
 async function chatDelete(body, name) {
+  if (!body.confirmed) return part("chatdel").then((m) => m.ask(body, name, body.w ? "open" : ""));   // сначала понятное «да»
   const label = name || "чат", done = () => proj && projTab === "done" && loadDone();
   if (body.w) { NAV.gone.add(body.w); sessions = sessions.filter((x) => x.id !== body.w); }
   else if (projDone?.chats) { projDone = { ...projDone, chats: projDone.chats.filter((c) => c.sid !== body.sid) }; renderProject(); }

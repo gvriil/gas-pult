@@ -677,3 +677,6 @@
   .nrow .nb.nmore::after { content: ""; position: absolute; inset: -8px -6px; }   /* зона нажатия больше значка, строка не растёт */
   .nrow .nb.nmore { position: relative; }
 }
+/* ===== «Новый проект»: сначала только название, остальное свёрнуто (пакет В, §3) ===== */
+.np-more > summary { cursor: pointer; padding: 6px 2px 10px; color: var(--text-secondary); font-size: calc(14px * var(--fz, 1)); }
+.np-more[open] > summary { padding-bottom: 4px; }
