@@ -86,6 +86,23 @@ def choices(slug: str, claude_models, keys_of=keys, closed=frozenset(), gemini=N
     return out
 
 
+def connectable(slug: str, keys_of=keys, closed=frozenset()) -> list[dict]:
+    """Что человек в пространстве может подключить сам: поставщики с ключом API, которых у пространства ещё нет (и
+    которых «Поставщики» не закрыли). Поля — только то, что нужно карточке подключения; ключей владельца здесь нет."""
+    t = tenants.load(slug)
+    if not t:
+        return []
+    have = keys_of(slug)
+    out = []
+    for pid in tenants.api_profiles(t.get("jurisdiction", "")):
+        if pid in have or pid in closed:
+            continue
+        p = models.BY_ID[pid]
+        out.append({k: p[k] for k in ("id", "title", "short", "about", "key_url", "hint", "guide") if k in p}
+                   | {"needs_key": True, "key": None, "oauth": bool(p.get("oauth")), "gateway": bool(p.get("gateway"))})
+    return sorted(out, key=lambda x: x["id"] != "openrouter")           # OpenRouter первым
+
+
 def check_effort(found: list[dict], profile: str, effort: str) -> None:
     """Усилие — только то, что есть у этого поставщика (пусто — как было)."""
     if effort and effort not in next((p["efforts"] for p in found if p["id"] == profile), []):

@@ -131,3 +131,26 @@ def test_e2e_chip_says_switching_until_the_window_is_back():
             br.close()
     finally:
         srv.shutdown()
+
+
+def test_e2e_connect_comes_from_the_space_answer_not_from_meta():
+    """Участнику пространства ``meta.profiles`` пуст: подключаемое — из ответа ``/api/space/models`` (штаб 19.12)."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(WEB)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    answer = {**SPACE, "connect": [{"id": "zai", "title": "Z.ai", "needs_key": True, "key": None, "key_url": ""}]}
+    try:
+        with sync_api.sync_playwright() as p:
+            br = p.chromium.launch()
+            pg = br.new_page(viewport={"width": 390, "height": 844})
+            pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/index.html?demo&dev&open=@1&noscroll")
+            pg.wait_for_selector("#content .msg")
+            pg.evaluate("const __api = api; window.api = async (u, b) => u.startsWith('/api/space/models') ? "
+                        + json.dumps(answer) + " : __api(u, b); 0")
+            pg.evaluate("meta.profiles = []; meta.space = { level: 'ambassador' }; cur().space = 'demo';")
+            pg.evaluate("ACTIONS.models()")
+            pg.wait_for_selector(".mpick #spBody [data-m]", timeout=5000)
+            assert "Подключить ключ Z.ai" in pg.inner_text("#mpConnect")
+            br.close()
+    finally:
+        srv.shutdown()

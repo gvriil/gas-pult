@@ -3859,7 +3859,7 @@ function paintTools(s) {                              // строка поля: 
   const k = s?.effort === "low" ? 0 : /^(high|xhigh|max)$/.test(s?.effort || "") ? 2 : 1, mode = !dev() && (s?.harness || "claude") === "claude" && !amb;
   const isClaude = (s?.harness || "claude") === "claude" && (s?.profile || "claude") === "claude";
   const autoEff = !s?.effort || s.effort === "auto";
-  const ag = (meta?.agents || []).find((a) => a.id === s?.harness), pn = isClaude ? "" : (ag?.title || profileOf(s?.profile)?.title || s?.harness || "");
+  const ag = (meta?.agents || []).find((a) => a.id === s?.harness), pn = isClaude ? "" : (ag?.title || profileOf(s?.profile)?.title || (s?.harness === "antigravity" ? "Gemini" : s?.harness) || "");
   const rawM = String(s?.model || "").replace(/^claude-?/i, "").trim();
   const tail = (/\((low|medium|high|xhigh|max)\)\s*$/i.exec(rawM) || [])[1];               // Gemini: уровень в названии модели
   const eff = autoEff && !tail ? "" : EFFORT_ONE[autoEff ? tail.toLowerCase() : s.effort] || "";             // усилие видно на кнопке: «Opus 5.5 · высокое»

@@ -6,6 +6,7 @@ Codex — ``-m`` и ``model_reasoning_effort`` (каталог ``models_cache.js
 import json
 import re
 import shlex
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -241,3 +242,36 @@ def test_warm_up_backs_off_after_failures():
     agy_journal.warm_reset(k)
     assert agy_journal.warm_due(k, False, t + 200 * 60)                # открыли лист — сразу
     assert not agy_journal.warm_due(k, True, t + 201 * 60) and k not in agy_journal._warm   # список пришёл
+
+
+def test_gemini_title_is_found_when_agy_ids_carry_a_vendor_prefix():
+    """Стенд 19.12: в пространстве «Сейчас: google/gemini-4-neon-medium» — id в списке ``agy models`` с префиксом."""
+    from gas_pult import agy_journal
+    have = [{"id": "google/gemini-4-neon-medium", "title": "Gemini Neon (Medium)", "effort": "medium"}]
+    assert agy_journal.title_of("google/gemini-4-neon-medium", have) == "Gemini Neon (Medium)"
+    assert agy_journal.title_of("gemini-4-neon-medium", have) == "Gemini Neon (Medium)"
+
+
+def test_space_connectable_is_in_the_space_answer(monkeypatch):
+    """Участнику пространства ``/api/meta`` отдаёт ``profiles: []`` — что можно подключить, приходит в ответе листа."""
+    from types import SimpleNamespace
+
+    from gas_pult import space_models
+    from gas_pult.panel.spaces import SpacesPart
+    monkeypatch.setattr(space_models.tenants, "load", lambda slug: {"jurisdiction": ""})
+    got = space_models.connectable("alpha", keys_of=lambda s: {"zai"})
+    ids = [p["id"] for p in got]
+    assert "zai" not in ids and ids[0] == "openrouter" and "deepseek" in ids
+    assert got[0]["needs_key"] is True and got[0]["key"] is None and got[0]["title"]
+    p = SpacesPart.__new__(SpacesPart)
+    p.cfg = SimpleNamespace(models=["opus"])
+    p.person_closed = lambda uid: set()
+    p.space_launchable = lambda slug, uid: []
+    monkeypatch.setattr(space_models, "choices", lambda *a, **k: [])
+    monkeypatch.setattr(space_models.space_sessions, "sh", lambda slug, script, *a: "zai\n")   # ключ Z.ai есть
+    monkeypatch.setattr(space_models.tenants, "paths", lambda slug, base_root=None: {"config_profiles": Path("/x")})
+    new = p.space_models("alpha", None, uid=5)
+    old = p.space_models("alpha", {"id": "t:alpha:@1", "profile": "claude"}, uid=5)
+    for answer in (new, old):
+        ids = [x["id"] for x in answer["connect"]]
+        assert ids[0] == "openrouter" and "zai" not in ids
