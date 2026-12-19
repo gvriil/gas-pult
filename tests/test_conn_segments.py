@@ -2,6 +2,7 @@
 Один код для владельца, участника и пространства — разница только в правах: входы «Компьютеры» и «Токены 1С и CRM»
 показываются при тех же условиях, что были у пунктов настроек. Проверяем в node на каталоге пульта (mcp.CATS,
 PRESETS, CONNECTORS)."""
+# ruff: noqa: E501  (в строках node — JavaScript)
 import json
 import shutil
 import subprocess
@@ -19,6 +20,7 @@ pytestmark = pytest.mark.skipif(not NODE, reason="нужен node")
 def node(tmp_path, body: str):
     (tmp_path / "c.mjs").write_text((WEB / "js/connections.js").read_text(encoding="utf-8"), encoding="utf-8")
     code = ("globalThis.esc = (x) => String(x); globalThis.mono = (t, id) => `<i>${id}</i>`;\n"
+            "globalThis.isGuest = () => globalThis.__guest === true;\n"
             f"const C = await import('{tmp_path / 'c.mjs'}');\n" + body)
     r = subprocess.run([NODE, "--input-type=module", "-e", code], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
@@ -31,9 +33,9 @@ def test_every_catalog_section_lands_in_a_segment(tmp_path):
                          "console.log(JSON.stringify(Object.fromEntries(L.map((c) => [c, C.segOf(c)]))));")
     assert got["ai"] == "models" and got["messengers"] == "link" and got["mail"] == "link"
     assert got["docs"] == "data" and got["research"] == "data" and got["other"] == "data"
-    assert set(got.values()) <= {"models", "link", "data", "pc", "biz"}
+    assert set(got.values()) <= {"models", "link", "data", "pc", "biz", "dev"}
     segs = node(tmp_path, "console.log(JSON.stringify(C.SEGS.map((s) => s[1])));")
-    assert segs == ["Модели и подписки", "Связь", "Данные", "Компьютеры", "Для бизнеса"]
+    assert segs == ["Модели и подписки", "Связь", "Данные", "Компьютеры", "Для бизнеса", "Для разработчика"]
     unknown = node(tmp_path, "console.log(JSON.stringify(C.segOf('новый-раздел-сервера')));")
     assert unknown == "data"                                                                   # неизвестный — «Данные»
 
@@ -54,3 +56,48 @@ def test_entry_tiles_follow_the_old_settings_rules(tmp_path, role, space, focus,
             " biz: C.goTiles('biz', d).includes('data-go=\"apitokens\"'), other: C.goTiles('data', d) }));")
     got = node(tmp_path, body)
     assert got == {"pc": pc, "biz": biz, "other": ""}, (role, space, focus, got)
+
+
+def test_developer_things_go_to_their_own_group(tmp_path):
+    got = node(tmp_path, "console.log(JSON.stringify(Object.fromEntries("
+                         "[['github', 'other'], ['linear', 'other'], ['http', 'other'], ['stdio', 'other'], ['context7', 'research'],"
+                         " ['notion', 'docs'], ['gdrive', 'docs'], ['gmail', 'mail']].map(([i, c]) => [i, C.segOf(c, i)]))));")
+    assert [got[i] for i in ("github", "linear", "http", "stdio", "context7")] == ["dev"] * 5
+    assert [got[i] for i in ("notion", "gdrive", "gmail")] == ["data", "data", "link"]       # не разработческое — на месте
+
+
+@pytest.mark.parametrize("role,space,guest", [("owner", False, False), ("admin", False, False), ("member", False, False),
+                                              ("member", True, False), ("member", True, True), ("owner", True, False)])
+def test_link_group_is_the_same_for_every_role(tmp_path, role, space, guest):
+    """Связь: почта и уведомления — всем, кроме наблюдателя; Telegram — тому, у кого его ещё нет (гостю)."""
+    body = (f"globalThis.meta = {{ role: '{role}', space: {str(space).lower()} }}; globalThis.__guest = {str(guest).lower()};\n"
+            "const t = C.goTiles('link', { focus: false });\n"
+            "console.log(JSON.stringify({ email: t.includes('data-go=\"email\"'), push: t.includes('data-go=\"push\"'),"
+            " tg: t.includes('data-go=\"tg\"') }));")
+    assert node(tmp_path, body) == {"email": True, "push": True, "tg": guest}
+
+
+def test_link_group_has_nothing_for_viewer_and_focus(tmp_path):
+    for meta, focus in (("viewer", "false"), ("member", "true")):
+        body = (f"globalThis.meta = {{ role: '{meta}' }}; console.log(JSON.stringify(C.goTiles('link', {{ focus: {focus} }})));")
+        assert node(tmp_path, body) == ""
+
+
+@pytest.mark.parametrize("space,role,shown", [(True, "member", True), (False, "member", False), (True, "viewer", False)])
+def test_space_servers_tile_is_in_developer_group(tmp_path, space, role, shown):
+    body = (f"globalThis.meta = {{ role: '{role}', space: {str(space).lower()} }};\n"
+            "console.log(JSON.stringify(C.goTiles('dev', { focus: false }).includes('data-go=\"smcp\"')));")
+    assert node(tmp_path, body) is shown
+
+
+@pytest.mark.parametrize("stub,want", [("globalThis.dev = (c) => c === 'dev_models_mcp';", True),
+                                       ("globalThis.dev = () => false;", False), ("", True)])
+def test_developer_group_follows_the_personal_dev_mode_in_both_modes(tmp_path, stub, want):
+    """Режим разработчика включён — группа «Для разработчика» видна; выключен — её нет; нет признака — как у владельца."""
+    assert node(tmp_path, stub + "\nconsole.log(JSON.stringify(C.devOn()));") is want
+
+
+def test_developer_group_follows_the_personal_dev_mode():
+    js = (WEB / "js/connections.js").read_text(encoding="utf-8")
+    assert 'const devOn = () => typeof dev !== "function" || dev("dev_models_mcp");' in js
+    assert 'if (id === "dev" && !devOn()) return "";' in js                      # режим разработчика выключен — группы нет

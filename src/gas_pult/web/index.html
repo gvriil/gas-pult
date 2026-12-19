@@ -631,7 +631,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .voice .vb:active { background: var(--border-subtle); }
   .voice .vb .i { width: 26px; height: 26px; }
   .voice .vb.play { color: var(--accent-primary); }
-  .voice .vb.rate { width: auto; height: 36px; min-width: 48px; min-height: 36px; padding: 0 8px; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+  .voice .vb.rate { width: auto; height: 44px; min-width: 48px; min-height: 44px; padding: 0 8px; background: transparent;   /* зона нажатия 44, как у соседних значков */ font-variant-numeric: tabular-nums; color: var(--text-secondary); }
   .voice .vb.play .i { width: 30px; height: 30px; }
   /* Полоса — отдельной строкой во всю ширину; высота касания 44 px, сама линия 4 px, кружок — куда тянуть. */
   .voice .bar { order: 10; flex: 1 0 100%; position: relative; box-sizing: content-box; height: 4px; padding: 20px 0; margin: -12px 0 -8px; background-clip: content-box;
@@ -1151,6 +1151,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .dchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; flex: 1; }
   .dchip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; max-width: 100%; padding: 3px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill);
            background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: calc(13px * var(--fz, 1)); cursor: pointer; }
+  @media (max-width: 520px) { #modeChip { max-width: 30%; } }          /* длинная модель с усилием не вытесняет имя чата */
   .dchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dchip .i { width: 15px; height: 15px; color: var(--text-secondary); flex: none; }
   body.drafting #target, body.drafting #live, body.drafting #menuBtn, body.drafting #hintBtn, body.drafting #chatMoreBtn { display: none !important; }
   /* Новый чат как у claude.ai (19.11): на компьютере поле — посередине, бейджики под ним; на телефоне — внизу у клавиатуры */
@@ -3212,6 +3213,7 @@ const ctxWarn = (s) => (ctxUsed(s) ?? 0) > 85 ? `<span class="ctx warn" title="�
 const chatDetails = (id) => part("details").then((m) => m.open(id));   // «Подробнее» — разработчику (js/details.js)
 const ctxUsed = (s) => s.context == null ? null : 100 - s.context;       // сервер отдаёт «свободно %»
 // Под полем ввода: контекст и лимиты (ctxsnap.py); нет данных — строки нет.
+const EFFORT_ONE = { low: "низкое", medium: "среднее", high: "высокое", xhigh: "очень высокое", max: "максимум" };   // на кнопке модели
 const EFFORT_RU = { auto: "авто", low: "низкие", medium: "средние", high: "высокие", xhigh: "очень высокие", max: "максимум" };
 function resetAt(ts) {                               // «до вс 00:30» / «до 14:30» — когда лимит обнулится
   if (!ts) return "";
@@ -3853,9 +3855,11 @@ function paintTools(s) {                              // строка поля: 
   const autoEff = !s?.effort || s.effort === "auto";
   const ag = (meta?.agents || []).find((a) => a.id === s?.harness), pn = isClaude ? "" : (ag?.title || profileOf(s?.profile)?.title || s?.harness || "");
   const rawM = String(s?.model || "").replace(/^claude-?/i, "").trim();
-  const m = mode && isClaude ? (autoEff ? "Авто" : ["Быстро", "Обычно", "Глубоко"][k]) : [pn, rawM].filter(Boolean).join(" · ") || "Авто";
+  const eff = autoEff ? "" : EFFORT_ONE[s.effort] || "";             // усилие видно на кнопке: «Opus 5.5 · высокое»
+  const m = mode && isClaude ? (autoEff ? "Авто" : ["Быстро", "Обычно", "Глубоко"][k]) : [pn, rawM, eff].filter(Boolean).join(" · ") || "Авто";
   const mIc = mode && isClaude ? (autoEff ? "spark" : ["bolt", "chat", "spark"][k]) : (ag ? "term" : "chip");
   setHTML($("modeChip"), ic(mIc, "s16") + `<span>${esc(m)}</span>` + ic("chev", "s16"));
+  $("modeChip").title = mode && isClaude ? "Режим этого чата: быстро, обычно или глубоко" : "Модель и усилие этого чата: " + m;   // полностью — когда в кнопке обрезано
   const mcpOk = ["owner", "admin"].includes(meta?.role) && !s?.space && (s?.harness || "claude") === "claude";
   setHidden($("mcpChip"), !mcpOk); setHidden($("modeChip"), !s || meta?.role === "viewer");
 }

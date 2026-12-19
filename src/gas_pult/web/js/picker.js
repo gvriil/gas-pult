@@ -92,6 +92,7 @@ async function spaceOpen(s) {
   const here = (p, m) => s && p.id === d.profile && (d.model ? m.alias === d.model : !!m.alias && now.toLowerCase().includes(m.alias.toLowerCase()));
   const first = profs.find((p) => p.id === (s ? d.profile : DRAFT?.profile)) || profs[0];
   const sel = { p: first?.id || "", m: s ? (d.model || "") : (DRAFT?.model || ""), e: s ? "" : (DRAFT?.effort || "") };
+  const dflt = (p) => (p?.efforts || []).includes("auto") ? "auto" : (p?.efforts || []).includes("high") ? "high" : "";   // что применится, если не выбирали
   if (s && first && !first.models.some((m) => m.alias === sel.m)) sel.m = first.models.find((m) => here(first, m))?.alias ?? first.models[0]?.alias ?? "";
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.model");
   bg.innerHTML = `<div class="sheet mpick" role="dialog" aria-label="Модель"><h3>Модель · ${s ? "этот чат" : "новый чат"}</h3>
@@ -110,9 +111,9 @@ async function spaceOpen(s) {
         <div class="mp-list" role="radiogroup" aria-label="${esc(p.title)}">${p.models.map((m) => {
           const on = p.id === sel.p && m.alias === sel.m;
           return `<button type="button" role="radio" aria-checked="${on}" class="mp-it${on ? " on" : ""}" data-p="${esc(p.id)}" data-m="${esc(m.alias)}">${ic(m.alias ? "chip" : "spark")}<span><b>${esc(m.alias ? m.name : "Авто")}</b><small>${esc(m.sub || "")}</small></span></button>`; }).join("")}</div>
-        ${p.id === sel.p && p.efforts?.length ? `<div class="mp-h" style="margin-top:6px">Усилие</div><div class="mp-effs" role="radiogroup" aria-label="Усилие">${p.efforts.map((e) => `<button type="button" role="radio" aria-checked="${sel.e === e || (!sel.e && e === "auto")}" class="mp-eff${sel.e === e || (!sel.e && e === "auto") ? " on" : ""}" data-e="${esc(e)}" title="${esc((EFF_L[e] || [e, ""])[1])}">${esc((EFF_L[e] || [e])[0])}</button>`).join("")}</div>` : ""}</div>`).join("");
+        ${p.id === sel.p && p.efforts?.length ? `<div class="mp-h" style="margin-top:6px">Усилие</div><div class="mp-effs" role="radiogroup" aria-label="Усилие">${p.efforts.map((e) => `<button type="button" role="radio" aria-checked="${(sel.e || dflt(p)) === e}" class="mp-eff${(sel.e || dflt(p)) === e ? " on" : ""}" data-e="${esc(e)}" title="${esc((EFF_L[e] || [e, ""])[1])}">${esc((EFF_L[e] || [e])[0])}</button>`).join("")}</div>` : ""}</div>`).join("");
     }).join("");
-    const m = mod(), eff = cur()?.efforts?.length && sel.e && sel.e !== "auto" ? " · " + (EFF_L[sel.e] || [sel.e])[0].toLowerCase() : "";
+    const m = mod(), shownE = sel.e || dflt(cur()), eff = cur()?.efforts?.length && shownE && shownE !== "auto" ? " · " + (EFF_L[shownE] || [shownE])[0].toLowerCase() : "";
     bg.querySelector("#spOk").textContent = "Выбрать: " + [cur()?.title, m ? (m.alias ? m.name : "Авто") : ""].filter(Boolean).join(" · ") + eff;
   };
   draw();

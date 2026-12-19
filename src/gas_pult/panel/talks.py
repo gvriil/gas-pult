@@ -18,9 +18,16 @@ class TalksPart:
     def talks(self) -> Talks:
         return Talks(self.cfg.data)
 
+    def space_filled(self, w: dict) -> dict:
+        """Окно пространства с агентом без метки сессии — с найденным разговором (``space_window_sid``)."""
+        if w.get("space") and not w.get("sid") and harness.of(w).name in harness.JOURNAL_ONLY:
+            return {**w, "sid": self.space_window_sid(w)}
+        return w
+
     def chat_history(self, w: dict, limit: int = 30, before: int | None = None) -> tuple[list[dict], bool]:
         """Страница ленты окна. База недоступна или выключена — журнал нынешнего агента, как раньше."""
         home = self.pult.home_of(w)
+        w = self.space_filled(w)
         if w.get("space") and w.get("prev") and w["prev"] != w.get("sid"):
             return self.space_feed(w, home, limit, before)
         got = self.talks.history(self.project_data(), w, home, limit, before)
@@ -82,7 +89,7 @@ class TalksPart:
     def chat_rev(self, w: dict, home=None) -> str:
         """Версия ленты чата — версия журнала его нынешней сессии и сколько сессий до неё: связали прежнюю — лента уже
         другая, хотя журнал не менялся (агент Codex получает свою сессию после первого ответа)."""
-        sid = str(w.get("sid") or "")
+        sid = str((w := self.space_filled(w)).get("sid") or "")
         rev = harness.of(w).revision(w["path"], home, sid)
         older = len(projects.chain(self.project_data(), sid)) - 1 if rev and sid else 0
         return f"{older}~{rev}" if older > 0 else rev

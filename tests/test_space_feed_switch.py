@@ -6,6 +6,8 @@ from gas_pult.panel.talks import TalksPart
 
 
 class Fake:
+    name = ""
+
     def __init__(self, title, logs):
         self.title, self.logs = title, logs
 
@@ -114,3 +116,57 @@ def test_chain_is_kept_from_window_to_window(tmp_path):
     assert p.space_chain({"id": "t:s:@3", "prev": "g1"}) == ["c1", "g1"]
     assert p.space_chain({"id": "t:s:@3", "prev": "zzz"}) == ["zzz"]        # чужая запись — не верим
     assert p.space_chain({"id": "t:s:@2", "prev": "c1"}) == ["c1"]          # прежнюю запись убрали — только prev
+
+
+class Agent(Fake):
+    """Агент без метки сессии: журнал открывается только по id (как у Antigravity), id — из ``started``."""
+
+    def __init__(self, title, logs, found):
+        super().__init__(title, logs)
+        self.found, self.name = found, "antigravity"
+
+    def journal(self, path, home=None, sid=""):
+        return super().journal(path, home, sid) if sid else None
+
+    def started(self, path, since, home=None):
+        return self.found
+
+
+def live_part(wins, data=None):
+    from types import SimpleNamespace
+
+    from gas_pult.panel.spaces import SpacesPart
+
+    class P(SpacesPart, Part):
+        cfg = SimpleNamespace(data=data)
+        pult = SimpleNamespace(home_of=lambda w: None, deliv=None)
+
+        def space_windows(self, slug):
+            return wins
+
+        def window_journal_sid(self, *a):
+            return ""
+
+        def project_data(self):
+            return {}
+
+        talks = SimpleNamespace(history=lambda *a: None)          # общая история в пространствах не участвует
+
+    return P()
+
+
+def test_agent_window_in_space_without_label_shows_its_conversation(monkeypatch, tmp_path):
+    """Стенд 19.12: окно Gemini в пространстве метки сессии не имеет, ``/proc`` его процесса пульту закрыт — лента была
+    пустой (``journal`` без id у Antigravity — None). Разговор берём из индекса программы: новейший в папке окна."""
+    from gas_pult import tenants
+    monkeypatch.setattr(tenants, "paths", lambda slug, base_root=None: {"claude": tmp_path})
+    agy = Agent("Gemini", {"g1": msgs(("user", "два?"), ("assistant", "два"))}, [("g1", 100.0)])
+    monkeypatch.setattr(harness, "HARNESSES", {"claude": Fake("Claude Code", {}), "antigravity": agy})
+    monkeypatch.setattr(harness, "JOURNAL_ONLY", ("antigravity",))
+    w = {"id": "t:s:@45", "space": "s", "mark": "antigravity", "path": "/p"}
+    p = live_part([w], tmp_path)
+    assert p.space_window_sid(w) == "g1"
+    items, _ = p.chat_history(w)
+    assert [i["text"] for i in items] == ["два?", "два"]
+    other = {"id": "t:s:@46", "space": "s", "mark": "antigravity", "path": "/p", "sid": "g1"}
+    assert live_part([w, other], tmp_path).space_window_sid(w) == ""      # занят другим окном — не берём

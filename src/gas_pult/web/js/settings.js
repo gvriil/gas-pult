@@ -51,10 +51,10 @@ function groups() {
     ...(meta?.role !== "viewer" && !meta?.space && !FOCUS ? [{ label: "Устройства для «Поделиться»", icon: "share", sub: "фото, ссылки и файлы из других приложений — в Лагоду; iPhone и Android", run: () => part("share").then((m) => m.devicesSheet()) }] : []),
     ] },
     { title: "Подключения и оплата", icon: "chip", items: [   // таблица 2 (владелец 25.11: «да»)
+    // один набор для всех (решение 0015), разница — в правах; разработческое — отдельная группа внутри
     ...quick(),   // «Подключить почту или мессенджер» — здесь, одинаково на телефоне и на ПК (19.12)
-    ...(meta?.role !== "viewer" && !meta?.space ? [{ label: "Подключения", icon: "puzzle", sub: "почта, календарь, документы, ВкусВилл, MCP — подключить и отключить", run: () => go("go:integrations") }] : []),
+    ...(meta?.role !== "viewer" ? [{ label: "Подключения", icon: "puzzle", sub: "Telegram, почта, календарь, документы и сервисы — по группам; ключи только у вас", run: () => go("go:integrations") }] : []),
     ...(meta?.space && meta?.role !== "owner" && meta?.role !== "viewer" ? [{ label: "Инструкции", icon: "edit", sub: "для агента во всём пространстве: описание и файлы", run: () => part("instr").then((m) => m.open({ level: "space" })) }] : []),
-    ...(meta?.space && meta?.role !== "owner" ? [{ label: "Подключения", icon: "puzzle", sub: "свои подключения пространства: GitHub, Linear, поиск, свой сервер — ключи только у вас", run: () => part("spacemcp").then((m) => m.open()) }] : []),
     // 1С и CRM (apitokens.py, владелец 22.11): владелец пульта — свои токены; человек пространства (не наблюдатель) — свои
     ...(!FOCUS && ((meta?.role === "owner" && !meta?.space) || (meta?.space && ["member", "admin"].includes(meta?.role))) ? [{ label: "Токены для 1С и CRM", icon: "key", sub: "доступ к задачам и чатам по API; по умолчанию только чтение", run: () => part("apitokens").then((m) => m.open()) }] : []),
     ...(meta?.role === "owner" ? [{ label: "Модель по умолчанию", icon: "chip", sub: "для всех новых сессий Claude; модель одного чата — в самом чате", run: defaultModelSheet }] : []),
