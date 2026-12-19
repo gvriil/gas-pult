@@ -9,9 +9,12 @@ DOCS = Path(__file__).resolve().parents[1] / "docs"
 
 
 def test_every_route_described_and_back():
-    code = {p for p, r in api_spec.scan().items() if not r.get("v1")}   # /api/v1/… — описание исходного пути
+    spec = api_spec.scan()
+    code = {p for p, r in spec.items() if not r.get("v1")}              # /api/v1/… — описание исходного пути
     descr = set(api_spec.DESCR)
-    assert not code - descr, "новые пути без описания — допишите api_spec.DESCR: " + ", ".join(sorted(code - descr))
+    undocumented = {p for p in code - descr if not spec[p].get("doc")}
+    assert not undocumented, ("новые пути без описания — первой строкой docstring обработчика «GET /api/x — что "
+                              "делает» (api_spec.DESCR — только переопределение): " + ", ".join(sorted(undocumented)))
     assert not descr - code, "описаны пути, которых в коде нет — уберите из DESCR: " + ", ".join(sorted(descr - code))
 
 
@@ -126,3 +129,47 @@ def test_openapi_shape():
     assert all("200" in op["responses"] and op["summary"] for op in ops)
     assert doc["paths"]["/api/q/{code}"]["get"]["parameters"][0] == {
         "name": "code", "in": "path", "required": True, "schema": {"type": "string"}}
+
+
+# ---------- опись без конфликтов (владелец 19.12: ноль ручных конфликтов в openapi.json и API.md) ----------
+def _spec(paths: list[str]) -> dict:
+    base = api_spec.openapi()
+    op = {"get": {"summary": "x", "responses": {"200": {"description": "ok"}}}}
+    return {**base, "paths": {**{p: op for p in paths}, api_spec.ANCHOR: op}}
+
+
+def test_openapi_text_is_valid_json_with_blank_line_between_path_blocks():
+    spec = _spec([f"/api/p{i}" for i in range(20)])
+    text = api_spec.openapi_text(spec)
+    assert json.loads(text) == spec
+    assert text.index(f'"{api_spec.ANCHOR}"') > max(text.index(f'"/api/p{i}"') for i in range(20))   # якорь — последний
+    assert text.count("\n\n  \"/api/") == 21                            # перед каждым блоком (и якорем) — пустая строка
+
+
+def test_two_prs_adding_paths_merge_without_conflict(tmp_path):
+    """Два PR добавляют по пути в описи: ``git merge-file`` сливает без конфликта (в алфавитном порядке и в одном
+    месте файла это был бы конфликт); результат равен сборке с обоими путями."""
+    import shutil
+    import subprocess
+    if not shutil.which("git"):
+        return
+    base_paths = [f"/api/x{i}" for i in range(60)]
+    texts = {k: api_spec.openapi_text(_spec(base_paths + extra)) for k, extra in
+             (("base", []), ("a", ["/api/space/aaa"]), ("b", ["/api/space/aab"]),
+              ("ab", ["/api/space/aaa", "/api/space/aab"]))}
+    files = {}
+    for k, t in texts.items():
+        files[k] = tmp_path / f"{k}.json"
+        files[k].write_text(t, encoding="utf-8")
+    r = subprocess.run(["git", "merge-file", "-p", str(files["a"]), str(files["base"]), str(files["b"])],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout[:300]
+    assert r.stdout == texts["ab"]
+    md_a, md_b = api_spec.markdown(), api_spec.markdown()
+    assert md_a == md_b                                                      # сборка детерминирована
+
+
+def test_list_command_prints_counts_and_sorted_rows(capsys):
+    assert api_spec.main(["--list"]) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0].startswith("Путей: ") and len(out) > 100

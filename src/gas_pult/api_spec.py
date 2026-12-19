@@ -5,20 +5,24 @@
 (словари ``GET``, ``GET_W``, ``GET_P``, ``POST_RAW``, ``POST``, ``POST_P``, ``POST_W``: путь или кортеж путей →
 функция, поля — из её тела).
 Права — из таблиц ``access.py`` по той же формуле,
-что ``Handler.permit``. Описания — вручную, коротко, в ``DESCR`` (поля, которых разбор не видит, — там же).
+что ``Handler.permit``. Описание пути — первая строка docstring обработчика маршрута: «GET /api/x — что делает»
+(``DESCR`` — только переопределение и поля, которых разбор не видит); новый путь — правка одного файла области.
 
 Обновить документы после правки маршрутов или описаний::
 
     python -m gas_pult.api_spec          # пишет docs/API.md и docs/openapi.json
     python -m gas_pult.api_spec --check  # только сверка (как в CI), код 1 при расхождении
 
-Тест ``tests/test_api_spec.py``: каждый путь из кода есть в ``DESCR`` и наоборот, документы совпадают с генератором.
+Тест ``tests/test_api_spec.py``: у каждого пути из кода есть описание (docstring или ``DESCR``), документы совпадают с
+генератором. Порядок блоков в обоих документах — по хэшу пути (``_spread``), блок на путь, пустая строка между блоками:
+PR, добавляющие пути, не конфликтуют; читаемый список — ``--list``.
 Только стандартная библиотека; OpenAPI 3.1 — собран словарём.
 """
 
 from __future__ import annotations
 
 import ast
+import hashlib
 import importlib
 import importlib.util
 import json
@@ -243,6 +247,13 @@ def _route_tables(files, env: dict[str, list[str]], with_w: set[int]) -> list[tu
     return out
 
 
+def _doc_summary(fn: ast.FunctionDef) -> str:
+    """Описание пути из docstring обработчика: «GET /api/x — что делает» → «что делает». Нет «—» — пусто."""
+    doc = ast.get_docstring(fn) or ""
+    first = doc.split("\n\n")[0].replace("\n", " ").strip()
+    return first.split(" — ", 1)[1].strip() if " — " in first and first.split(" ", 1)[0] in ("GET", "POST") else ""
+
+
 def scan(src: str | None = None, routes=None) -> dict[str, dict]:
     """Маршруты из кода: путь → {methods, open, focus_only, in, out, calls}. ``routes`` — файлы таблиц маршрутов;
     по умолчанию ``routes/*.py`` и ``Panel.focus_bridge`` (``panel/focus.py``), если ``src`` не задан (с ``src`` —
@@ -264,6 +275,8 @@ def scan(src: str | None = None, routes=None) -> dict[str, dict]:
 
     def put(path: str, method: str, fn: str, branch: ast.AST | None):
         r = out.setdefault(path, {"methods": set(), "open": set(), "src": set(), "in": [], "out": [], "calls": []})
+        if isinstance(branch, ast.FunctionDef) and (doc := _doc_summary(branch)):
+            r.setdefault("doc", doc)                     # описание из docstring обработчика: «GET /api/x — что делает»
         r["methods"].add(method)
         r["src"].add(fn)
         if fn in OPEN_FN:
@@ -863,8 +876,10 @@ def entries() -> list[dict]:
     tree = ast.parse(src)
     free = _free(tree, _env(tree))
     out = []
-    for path, r in scan().items():
-        d = DESCR.get(r.get("v1") or path, "")
+    spec = scan()
+    for path, r in spec.items():
+        base = r.get("v1") or path
+        d = DESCR.get(base) or spec.get(base, {}).get("doc", "")    # DESCR — переопределение; иначе docstring
         text, more_in, more_out = (d, "", "") if isinstance(d, str) else d
         if r.get("v1"):                                  # псевдоним: описание исходного пути + откуда права
             text = f"По токену: `{r['v1']}` — {text} (белый список `access.V1_*`, docs/API-V1.md)"
@@ -875,6 +890,12 @@ def entries() -> list[dict]:
             out.append({"path": path, "method": m, "group": group(path), "summary": text, "in": ins, "out": outs,
                         "calls": r["calls"], **who(path, m, r, free)})
     return out
+
+
+def _spread(key: str) -> str:
+    """Порядок блоков описи: по хэшу ключа, а не по алфавиту — новые пути ложатся в случайные места файла, и два PR,
+    добавивших пути рядом по имени, не правят одно и то же место (владелец 19.12: ноль ручных конфликтов в описи)."""
+    return hashlib.sha1(key.encode()).hexdigest()
 
 
 def _cell(xs: list[str]) -> str:
@@ -889,8 +910,9 @@ def markdown() -> str:
         "<!-- Файл собран генератором: python -m gas_pult.api_spec. Руками не править — правьте "
         "src/gas_pult/api_spec.py (описания) или webapp.py (маршруты) и перезапустите генератор. -->",
         "",
-        f"Путей: **{len({e['path'] for e in es})}**, пар «путь + метод»: **{len(es)}**. Машиночитаемо — "
-        "[`openapi.json`](openapi.json) (OpenAPI 3.1).",
+        "Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1). Порядок блоков внутри раздела — по хэшу пути "
+        "(19.12): два PR, что добавляют пути, не конфликтуют; поиск — по тексту, список по порядку и счётчики — "
+        "`python -m gas_pult.api_spec --list`.",
         "",
         "Все пути — под адресом панели, ответы — JSON (кроме отмеченных). Ошибка — `{\"error\": \"…\", \"code\": …}` "
         "с кодом HTTP: 401 — нужен вход, 403 — не хватает прав (`code`: `terms`, `space`, `focus_scope`, `confirm`, "
@@ -919,15 +941,15 @@ def markdown() -> str:
         "",
     ]
     for name in [g for g, _ in GROUPS] + ["Прочее"]:
-        rows = [e for e in es if e["group"] == name]
+        rows = sorted((e for e in es if e["group"] == name), key=lambda e: _spread(e["path"] + " " + e["method"]))
         if not rows:
             continue
-        lines += [f"## {name}", "", "| Путь | Метод | Кто | Метки | Что делает | Вход | Выход |",
-                  "|---|---|---|---|---|---|---|"]
-        for e in rows:
-            lines.append(f"| `{e['path']}` | {e['method']} | {ROLE_RU[e['role']]} | {_cell(e['tags'])} | "
-                         f"{e['summary'].replace('|', '/')} | {_cell(e['in'])} | {_cell(e['out'])} |")
-        lines.append("")
+        lines += [f"## {name}", ""]
+        for e in rows:                                  # блок на путь и метод, пустая строка между — git сливает сам
+            lines += [f"### `{e['method']} {e['path']}`", "",
+                      f"- Кто: {ROLE_RU[e['role']]}" + (f" · метки: {_cell(e['tags'])}" if e["tags"] else ""),
+                      f"- Что делает: {e['summary'].replace('|', '/')}",
+                      f"- Вход: {_cell(e['in'])} · выход: {_cell(e['out'])}", ""]
     return "\n".join(lines)
 
 
@@ -973,8 +995,24 @@ def openapi() -> dict:
     }
 
 
+ANCHOR = "/api/meta"            # последний блок: у остальных запятая всегда стоит, у нового последнего — не меняется
+
+
+def openapi_text(spec: dict) -> str:
+    """JSON описи: шапка, затем ``paths`` — блок на путь в порядке хэша, между блоками пустая строка (``_spread``);
+    последним — ``ANCHOR``. Разбирается обычным ``json.loads``; git сливает добавления соседних PR без конфликтов."""
+    paths = spec["paths"]
+    head = json.dumps({k: v for k, v in spec.items() if k != "paths"}, ensure_ascii=False, indent=1)[:-2]
+    order = sorted((p for p in paths if p != ANCHOR), key=_spread) + ([ANCHOR] if ANCHOR in paths else [])
+    blocks = []
+    for p in order:
+        body = json.dumps(paths[p], ensure_ascii=False, indent=1).replace("\n", "\n  ")
+        blocks.append(f"  {json.dumps(p, ensure_ascii=False)}: {body}")
+    return head + ',\n "paths": {\n\n' + ",\n\n".join(blocks) + "\n\n }\n}\n"
+
+
 def openapi_json() -> str:
-    return json.dumps(openapi(), ensure_ascii=False, indent=1) + "\n"
+    return openapi_text(openapi())
 
 
 def outputs() -> dict[Path, str]:
@@ -998,6 +1036,12 @@ def main(argv: list[str] | None = None) -> int:
         bad = unlabeled()
         print("\n".join(bad))
         return 1 if bad else 0
+    if "--list" in args:                         # читаемый список: по разделам и алфавиту, со счётчиками
+        es = entries()
+        print(f"Путей: {len({e['path'] for e in es})}, пар «путь + метод»: {len(es)}")
+        for e in sorted(es, key=lambda e: (e["group"], e["path"], e["method"])):
+            print(f"{e['group']:<28} {e['method']:<5} {e['path']:<45} {e['summary'][:70]}")
+        return 0
     check = "--check" in args
     stale = []
     for path, text in outputs().items():
