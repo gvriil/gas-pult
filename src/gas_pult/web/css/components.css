@@ -718,3 +718,8 @@
 .sheet.ask .ask-btns { display: flex; gap: 8px; margin-top: 20px; }
 .sheet.ask .ask-btns button { flex: 1 1 0; width: auto; margin: 0; }
 @media (min-width: 900px) { .sheet.ask { width: min(420px, 100%); } .sheet.ask .ask-btns { justify-content: flex-end; } .sheet.ask .ask-btns button { flex: 0 0 auto; min-width: 112px; } }
+
+/* ===== Окно подтверждения: необязательные ссылки под кнопками (js/ask.js, удаление проекта) ===== */
+.sheet.ask .ask-alt { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 14px 0 0; }
+.sheet.ask .linkish { background: none; border: 0; padding: 4px 0; color: var(--text-secondary); font: inherit; font-size: calc(14px * var(--fz, 1)); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; width: auto; min-height: 0; }
+.sheet.ask .linkish:hover { color: var(--text-primary); }
