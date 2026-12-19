@@ -2799,7 +2799,7 @@ def handler(panel: Panel):
             return _post(self)
         finally:
             panel.resp.clear()
-            projects.real_clear()                # переименование и переезд папок — пути считаются заново
+            getattr(projects, "real_clear", lambda: None)()   # кэш путей (#717, если есть): папки переехали — заново
     H.do_POST = _post_clearing
     H.panel = panel                             # для таблиц маршрутов (routes/): их функции получают обработчик
     H.build = build                             # версия страницы — для таблиц маршрутов («/api/projects»)
