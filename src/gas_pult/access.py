@@ -29,9 +29,7 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/desktop/open",
               "/api/tasks", "/api/tracks", "/api/deadlines", "/api/board", "/api/overview",
               "/api/tasks/add", "/api/tasks/update", "/api/tasks/remove", "/api/tasks/run",
-              "/api/focus/new", "/api/focus/send", "/api/focus/qr", "/api/focus/list", "/api/focus/revoke",
-              "/api/focus/extend",
-              "/api/focus/device", "/api/focus/asks",
+              "/api/focus/asks",
               "/api/spaces", "/api/invite/new", "/api/space/task", "/api/space/connect", "/api/space/budget/add",
               "/api/setup/status", "/api/setup/login", "/api/setup/code", "/api/setup/cancel", "/api/setup/logout",
               "/api/login/code", "/api/login/check"}          # шторка «Нужен вход» (logins.py) — только владельцу
@@ -66,7 +64,7 @@ MEMBER_ONLY = {"/api/mcp", "/api/mcp/connected"}
 # Живой терминал (задача 50): клавиши и текст прямо в окно, вся история tmux. Только в режиме разработчика (владелец
 # и участник с «Экраном терминала» не в простом режиме — ``H.dev_tty``); наблюдателю, пространству и фокусу — нет.
 TTY = ("/api/tty", "/api/tty/type", "/api/tty/key", "/api/tty/size")
-MEMBER_ONLY |= set(TTY)
+MEMBER_ONLY |= set(TTY) | {"/api/focus/list"}     # «Фокус-ссылки»: свои — участнику и выше
 # «Корзина чатов» (владелец 19.12): участнику и админу — только свои чаты (журнал в их папке Claude Code); сервер
 # фильтрует
 # по человеку (``Panel.chat_trash_list / chat_restore / chat_delete(person=)``): чужого нет ни в списке, ни по id
@@ -82,9 +80,11 @@ OWNER_ONLY |= {"/api/calendars/keys", "/api/calendars/key", "/api/calendars/key/
 MESSENGERS = ("/api/messengers", *(f"/api/messengers/{x}" for x in ("consent", "off", "tg/login", "tg/code",
                                                                    "tg/password", "link", "chats", "allow")))
 OWNER_ONLY |= set(MESSENGERS)
-OWNER_ONLY |= {"/api/project/update", "/api/project/delete", "/api/project/purge",   # название, архив, удаление —
-               "/api/project/delete-preview",
-               "/api/project/about", "/api/project/bind"}                                           # владельцу (GAS-24)
+OWNER_ONLY |= {"/api/project/delete", "/api/project/purge",   # удаление, архив и привязка папки —
+               "/api/project/delete-preview", "/api/project/bind"}                                 # владельцу (GAS-24)
+# «Переименовать» и «О проекте» (владелец 19.12): и у человека — для проекта, который он создал (``by`` в
+# projects.json); чужой и прежний (владельческий) — «проекта нет» (``Panel.own_project``); архив и удаление —
+# по-прежнему владельцу
 # Брифинг первого лица (GAS-18, brief.py): почта и календарь владельца — только ему
 BRIEF = ("/api/brief", "/api/brief/prefs", "/api/brief/act")
 OWNER_ONLY |= set(BRIEF)
@@ -173,6 +173,9 @@ OWNER_ONLY |= {"/api/people/providers"}
 OWNER_ONLY |= {"/api/space/agy/login"}
 # «Перенести в проект…» (владелец 19.12): участнику и админу — свои чаты (окно с их ``by``) в любой проект
 # списка; сервер проверяет окно (``Panel.move_api(person=)``), чужое окно — «окна уже нет»
+# «Фокус-ссылки» (владелец 19.12): не владелец (участник, админ) выпускает ссылку на своё окно или свой проект и видит,
+# продлевает, отзывает только свои (``by`` записи ссылки, routes/focus.py: ``own_link``). Ссылки на пространство, на
+# окна и проекты владельца, «Просят доступ» (asks), «Браузер», «Новые окна папки» и «Без срока» — по-прежнему владельцу
 # Что тратит деньги: тестировщику — только пока дневной бюджет пространства не исчерпан (клавиши, Esc — можно).
 BUDGET_PATHS = {"/api/send", "/api/new", "/api/command", "/api/select", "/api/space/resume", "/api/project/session",
                 "/api/project/resume"}

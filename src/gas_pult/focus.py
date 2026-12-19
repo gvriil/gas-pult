@@ -820,9 +820,15 @@ class Focus:
             self._save(d)
             return {"ok": True, "forever": bool(on), "exp": rec["exp"]}
 
-    def listing(self, expired: bool = False) -> list[dict]:
+    def owns(self, rid: str, by) -> bool:
+        """Ссылку ``rid`` выпустил ``by`` (поле ``by`` записи): человеку — только свои ссылки."""
+        rec = self._load().get(str(rid or ""))
+        return bool(rec) and by is not None and str(rec.get("by")) == str(by)
+
+    def listing(self, expired: bool = False, by=None) -> list[dict]:
         """Действующие ссылки для «Настройки» → «Фокус-ссылки»: без токенов и секретов. ``expired`` — и истёкшие за
-        ``EXPIRED_SHOW`` (не отозванные), с ``expired: True``: их можно продлить с той же историей."""
+        ``EXPIRED_SHOW`` (не отозванные), с ``expired: True``: их можно продлить с той же историей. ``by`` — только
+        ссылки этого человека (не владелец видит свои)."""
         now = time.time()
         out = [{"id": k, "name": v.get("name", ""), "w": v.get("w"), "space": v.get("space"), "proj": v.get("proj"),
                 "created": v.get("created"), "browser": bool(v.get("browser")), "auto_adopt": Focus.auto_adopt(v),
@@ -840,6 +846,6 @@ class Focus:
                     "rights": v.get("rights", "full"), "forever": bool(v.get("forever"))}
                    if v.get("mode") == SPACE else {}),
                 **({"expired": True} if not self.live(v, now) else {})}
-               for k, v in self._load().items() if self.live(v, now)
-               or (expired and v.get("state") == "active" and now - v.get("exp", 0) < self.EXPIRED_SHOW)]
+               for k, v in self._load().items() if (by is None or str(v.get("by")) == str(by)) and (self.live(v, now)
+               or (expired and v.get("state") == "active" and now - v.get("exp", 0) < self.EXPIRED_SHOW))]
         return sorted(out, key=lambda x: -(x["created"] or 0))

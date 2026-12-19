@@ -113,7 +113,7 @@
 | `/api/chat/restore` | POST | участник и выше | — | «Вернуть» чат из корзины | `id` | — |
 | `/api/chat/trash` | GET | участник и выше | — | Корзина чатов и скрытые чаты | — | — |
 | `/api/project` | GET | любой вошедший | `SPACE_OK`, `FOCUS_PROJ` | Карточка проекта: папка, сессии, инструкции | `id` | — |
-| `/api/project/about` | POST | владелец | — | «О проекте и инструкции»: описание и CLAUDE.md проекта (прежний файл — в бэкап) | `about`, `instructions`, `id` | — |
+| `/api/project/about` | POST | участник и выше | — | «О проекте и инструкции»: описание и CLAUDE.md проекта (прежний файл — в бэкап) | `about`, `instructions`, `id` | — |
 | `/api/project/bind` | POST | владелец | — | «Привязать к папке» / «Отвязать»: id проекта не меняется; без apply — предпросмотр | `id`, `create`, `apply`, `folder` | — |
 | `/api/project/chat` | POST | участник и выше | — | Переименовать или скрыть чат проекта | `title`, `hidden`, `id`, `sid` | — |
 | `/api/project/delete` | POST | владелец | — | Удалить проект: чаты остаются или уходят в корзину вместе с ним; папка цела | `id`, `mode`, `force`, `target` | — |
@@ -125,7 +125,7 @@
 | `/api/project/resume` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS_PROJ` | «Продолжить» завершённый чат проекта | `id`, `sid` | — |
 | `/api/project/session` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS_PROJ` | «Новая сессия в проекте» — ещё одно окно со своим журналом | `id`, `effort`, `profile`, `model`, `mcp_off` | — |
 | `/api/project/sessions` | GET | любой вошедший | `SPACE_OK`, `FOCUS_PROJ` | Завершённые чаты проекта (журналы без окна), страницами | `before`, `id`, `q` | — |
-| `/api/project/update` | POST | владелец | — | Меню проекта: название и архив | `deleted`, `name`, `archived`, `id` | — |
+| `/api/project/update` | POST | участник и выше | — | Меню проекта: название и архив | `deleted`, `name`, `archived`, `id` | — |
 | `/api/projects` | GET | любой вошедший | `SPACE_OK` | «Проекты» для главной: проекты, порядок, сессии, лимиты — одним запросом | `archived`, `q` | `projects`, `order`, `sessions`, `now`, `host`, `build`, `limits`, `tasks`, `new_root`, `cost`, `fallback`, `space`, `moving`, `space_projects`, `orphans` |
 
 ## Команды на сервере и терминал
@@ -300,17 +300,17 @@
 | `/api/focus/bridge/private` | POST | только по фокус-ссылке | `FOCUS` | Фокус-ссылка: «Личные данные не уходят модели» | `id`, `on` | `ok` |
 | `/api/focus/bridge/revoke` | POST | только по фокус-ссылке | `FOCUS` | Фокус-ссылка: отключить свой компьютер | `id` | `ok` |
 | `/api/focus/browser` | POST | владелец | — | Разрешить фокус-ссылке подключить свой браузер | `id`, `on` | `ok` |
-| `/api/focus/device` | POST | владелец | `FOCUS` | «Открыть на другом устройстве»: одноразовая ссылка той же записи на 15 минут и QR; с фокус-ссылки — своя запись, у владельца — id | `id`, `base` | `url`, `exp`, `used`, `max`, `qr` |
-| `/api/focus/extend` | POST | владелец | — | Продлить фокус-ссылку: та же ссылка и история, срок +1, 7 или 30 дней | `id`, `days` | — |
+| `/api/focus/device` | POST | участник и выше | `FOCUS` | «Открыть на другом устройстве»: одноразовая ссылка той же записи на 15 минут и QR; с фокус-ссылки — своя запись, у владельца — id | `id`, `base` | `url`, `exp`, `used`, `max`, `qr` |
+| `/api/focus/extend` | POST | участник и выше | — | Продлить фокус-ссылку: та же ссылка и история, срок +1, 7 или 30 дней | `id`, `days` | — |
 | `/api/focus/forever` | POST | владелец | — | Ссылка на проект или чат — без срока (вкл/выкл; владелец) | `id`, `on` | — |
 | `/api/focus/guard/email` | POST | без входа | — | Защищённая ссылка: отправить код получателю на почту; ответ одинаков для любого адреса | `token`, `email` | `sent`, `resend_in`, `ttl`, `message` |
 | `/api/focus/guard/options` | POST | без входа | — | Защищённая ссылка: запрос ключа входа (passkey) получателя | — | `id`, `options` |
-| `/api/focus/list` | GET | владелец | — | Действующие фокус-ссылки — без токенов | — | `links` |
-| `/api/focus/new` | POST | владелец | — | Новая фокус-ссылка: сессия, проект или пространство; права и срок | `space`, `base`, `ttl`, `max`, `rights`, `name`, `audience`, `recipient`, `w`, `proj`, `mode` | — |
+| `/api/focus/list` | GET | участник и выше | — | Действующие фокус-ссылки — без токенов | — | `links` |
+| `/api/focus/new` | POST | участник и выше | — | Новая фокус-ссылка: сессия, проект или пространство; права и срок | `space`, `base`, `ttl`, `max`, `rights`, `name`, `audience`, `recipient`, `w`, `proj`, `mode` | — |
 | `/api/focus/open` | POST | без входа | — | Первое открытие фокус-ссылки: привязать устройство (cookie). Без согласия с политикой ПДн и условиями — 409 code=privacy, docs; повтор с privacy: true — согласие в журнал | `token`, `privacy` | `ok, name, id, mode; cookie` |
-| `/api/focus/qr` | POST | владелец | — | QR ссылки (POST — адрес с токеном не попадает в журнал прокси) | `url` | — |
-| `/api/focus/revoke` | POST | владелец | — | Погасить фокус-ссылку | `id` | `ok`, `links` |
-| `/api/focus/send` | POST | владелец | — | Отправить ссылку себе в Telegram | `url` | — |
+| `/api/focus/qr` | POST | участник и выше | — | QR ссылки (POST — адрес с токеном не попадает в журнал прокси) | `url` | — |
+| `/api/focus/revoke` | POST | участник и выше | — | Погасить фокус-ссылку | `id` | `ok`, `links` |
+| `/api/focus/send` | POST | участник и выше | — | Отправить ссылку себе в Telegram | `url` | — |
 
 ## Люди, вход, приглашения
 

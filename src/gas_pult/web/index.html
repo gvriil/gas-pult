@@ -1921,6 +1921,7 @@ const dn = (s) => s.name;
 const named = (x) => { if (x.wname) return x; const ok = !!x.title && !x.title_status; return { ...x, wname: x.name, name: ok ? x.title : "Новый чат", title: ok ? x.title : "" }; };            // фокус: название чата, не служебное имя окна (19.11)
 const navOn = () => (!FOCUS || meta?.focus?.mode !== "demo") && !SIM.on && !!meta && !["login", "terms", "country", "persona"].includes(view);
 const lastMsg = (s) => Math.max(+s.said || 0, +s.asked || 0) || +s.changed || 0;
+const projMine = (p) => !FOCUS && (meta?.role === "owner" || (meta?.role !== "viewer" && !!p?.own));   // «Переименовать», «О проекте»: свой проект
 const canPin = (s) => meta?.role !== "viewer" && !FOCUS && !s?.space;
 function navTime(ts) {  // сегодня — время, вчера — «вчера», раньше — дата
   if (!ts) return "";
@@ -2147,12 +2148,14 @@ function navItems0(row) {
     return [...(canPin() ? [{ label: p.pinned ? "Открепить" : "Закрепить", icon: "pin", on: !!p.pinned, run: () => pinSet({ project: p.id }, !p.pinned, p.name) }] : []),
       ...(meta?.role !== "viewer" ? [{ label: "Новый чат в проекте", icon: "compose", run: () => newChat(p.id) }] : []),
       { label: "Открыть проект", icon: "folder", run: () => navProject(p.id) },
-      ...(meta?.role === "owner" && !FOCUS ? [{ label: "О проекте и инструкции", icon: "edit", run: () => part("projabout").then((m) => m.open(p)) },
+      ...(projMine(p) ? [{ label: "О проекте и инструкции", icon: "edit", run: () => part("projabout").then((m) => m.open(p)) }] : []),
+      ...(meta?.role === "owner" && !FOCUS ? [
         { label: p.no_folder ? "Привязать к папке…" : "Папка проекта…", icon: "folder", sub: p.no_folder ? "у проекта пока нет папки" : "сменить или отвязать; чаты и id остаются", run: () => part("projbind").then((m) => m.open(p)) }] : []),
-      ...(meta?.role === "owner" && !FOCUS ? [{ label: "Переименовать", icon: "edit", sub: "название в списке; папка на диске не меняется", run: () => projRename(p) },
+      ...(projMine(p) ? [{ label: "Переименовать", icon: "edit", sub: "название в списке; папка на диске не меняется", run: () => projRename(p) }] : []),
+      ...(meta?.role === "owner" && !FOCUS ? [
         { label: "Убрать в архив", icon: "archive", sub: "скрыть из списка; папка и чаты не меняются", run: () => projUpdate(p.id, { archived: true }, "«" + p.name + "» — в архиве") },
         { label: "Удалить проект…", icon: "trash", danger: true, sub: "в корзину; папка на диске цела", run: () => projDelete(p) }] : []),
-      ...(meta?.role === "owner" && !FOCUS ? [{ label: "Создать фокус-ссылку на проект", icon: "qr", run: () => focusLink(null, p.id) },
+      ...(projMine(p) ? [{ label: "Создать фокус-ссылку на проект", icon: "qr", run: () => focusLink(null, p.id) },
         { label: "Создать демо-ссылку", icon: "eye", sub: "несколько устройств, только просмотр и выбор вариантов", run: () => focusLink(null, p.id, "demo") }] : [])];
   }
   const s = sessions.find((x) => x.id === row.dataset.nw); if (!s) return [];
@@ -3253,9 +3256,10 @@ function projSheet(id) {
     ...(meta?.role !== "viewer" ? [{ label: "Новый чат в проекте", icon: "compose", run: () => newChat(id) }] : []),
     { label: "Открыть", icon: "folder", run: () => openProject(id) },
     ...(canPin(p) ? [pinItem(p, { project: id }, p.name)] : []),
-    ...(meta?.role === "owner" && !FOCUS ? [{ label: "Переименовать", icon: "edit", sub: "папка на диске не меняется", run: () => projRename(p) },
-      { label: "Убрать в архив", icon: "file", sub: "скрыть из списка; папка и чаты сохранятся", run: () => projUpdate(id, { archived: true }, "«" + p.name + "» — в архиве") },
-      { label: "Создать фокус-ссылку на проект", icon: "qr", sub: "одно устройство: все сессии проекта", run: () => focusLink(null, id) },
+    ...(projMine(p) ? [{ label: "Переименовать", icon: "edit", sub: "папка на диске не меняется", run: () => projRename(p) }] : []),
+    ...(meta?.role === "owner" && !FOCUS ? [
+      { label: "Убрать в архив", icon: "file", sub: "скрыть из списка; папка и чаты сохранятся", run: () => projUpdate(id, { archived: true }, "«" + p.name + "» — в архиве") }] : []),
+    ...(projMine(p) ? [{ label: "Создать фокус-ссылку на проект", icon: "qr", sub: "одно устройство: все сессии проекта", run: () => focusLink(null, id) },
       { label: "Создать демо-ссылку", icon: "eye", sub: "несколько устройств, только просмотр", run: () => focusLink(null, id, "demo") }] : []),
   ]);
 }

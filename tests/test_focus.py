@@ -384,8 +384,10 @@ def test_owner_list_revoke_qr_and_send_to_telegram(server):
 
 def test_only_owner_issues_links(server):
     s = server
-    assert {"/api/focus/new", "/api/focus/send", "/api/focus/qr", "/api/focus/list",
-            "/api/focus/revoke"} <= webapp.OWNER_ONLY
+    # с 19.12 ссылку на своё окно/проект выпускает и человек (свои — tests/test_own_focus_links.py); владельцу остались
+    # «Просят доступ», «Браузер», «Новые окна папки» и «Без срока»
+    assert {"/api/focus/asks", "/api/focus/browser", "/api/focus/auto", "/api/focus/forever"} <= webapp.OWNER_ONLY
+    assert not {"/api/focus/new", "/api/focus/list", "/api/focus/revoke"} & webapp.OWNER_ONLY
     code, _, _ = call(s["base"], "/api/focus/new", {"w": "@1", "base": s["base"]})
     assert code == 401
 
@@ -958,7 +960,7 @@ def test_extend_keeps_history(tmp_path):
 
 def test_extend_owner_only():
     from gas_pult import access
-    assert "/api/focus/extend" in access.OWNER_ONLY
+    assert "/api/focus/extend" not in access.OWNER_ONLY        # с 19.12 — своя ссылка человека (own_link), чужая — 404
 
 
 def test_labeled_window_chat_survives_link_change(server, monkeypatch):

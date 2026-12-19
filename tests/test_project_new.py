@@ -151,7 +151,8 @@ def test_project_rename_and_archive(server, tmp_path):
     owner, member = p.auth.issue(1), p.auth.issue(2)
     d = call(base, "/api/project/new", {"name": "Магазин книг"}, owner)[1]
     folder = tmp_path / "projects" / d["folder"]
-    assert call(base, "/api/project/update", {"id": d["id"], "name": "  Книги  онлайн "}, member)[0] == 403
+    # проект владельца: участнику — «проекта нет» (свои он переименовывает: tests/test_own_project_edit.py)
+    assert call(base, "/api/project/update", {"id": d["id"], "name": "  Книги  онлайн "}, member)[0] == 404
     st, r = call(base, "/api/project/update", {"id": d["id"], "name": "  Книги  онлайн "}, owner)[:2]
     assert st == 200 and r["name"] == "Книги онлайн" and folder.is_dir()
     assert call(base, "/api/project/update", {"id": d["id"], "name": "   "}, owner)[0] == 400
