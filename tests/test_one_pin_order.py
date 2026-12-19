@@ -21,9 +21,8 @@ def test_member_cannot_pin_foreign_window_or_space_project(chat):  # noqa: F811
     w = chat["w"]
     for bad in (w["owner_w"], w["other_w"]):
         assert call(w, "/api/pin", {"w": bad, "on": True})[0] == 404, bad
-    code, d = call(w, "/api/pin", {"project": "s:demo:Меню", "on": True})
-    assert code == 400 and "пока нельзя" in d["error"]
-    assert call(w, "/api/pin", {"id": "s:demo:Меню", "sid": "x", "on": True})[0] == 400
+    assert call(w, "/api/pin", {"project": "s:demo:Меню", "on": True})[0] == 404       # проект пространства — позже
+    assert call(w, "/api/pin", {"id": "s:demo:Меню", "sid": "x", "on": True})[0] == 404
 
 
 def test_pins_are_personal(chat):  # noqa: F811

@@ -23,7 +23,7 @@
   "21 GET /api/project/sessions?id=pr1 (focusp)": [200, "application/json", {"chats": []}, [["project_chats", ["pr1", "", null, null], [["only", []]]]]],
   "22 GET /api/chat/trash": [200, "application/json", {"items": []}, [["chat_trash_list", [null], []]]],
   "23 GET /api/chat/trash (viewer)": [403, "application/json", {"error": "у вас доступ только на просмотр"}, []],
-  "24 GET /api/chat/trash (spacer)": [403, "application/json", {"error": "Это действие доступно только владельцу пульта", "code": "space"}, []],
+  "24 GET /api/chat/trash (spacer)": [400, "application/json", {"error": "корзина пространства сейчас недоступна — попробуйте ещё раз"}, []],
   "25 GET /api/project/history?id=pr1&sid=s1&before=5": [200, "application/json", {"items": []}, [["project_history", ["pr1", "s1", 5], []]]],
   "26 GET /api/project/history?id=nope&sid=s1": [404, "application/json", {"error": "нет такого"}, [["project_history", ["nope", "s1", null], []]]],
   "27 GET /api/project/history?id=s:beta:secret&sid=s1 (spacer)": [200, "application/json", {"items": []}, [["space_project_history", ["s:beta:secret", "alpha", "s1", null], []]]],

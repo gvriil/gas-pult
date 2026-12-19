@@ -259,6 +259,10 @@ def order(self, b: dict):
 def pin(self, b: dict):
     """POST /api/pin — «Закрепить» / «Открепить»: проект, сессия или чат"""
     panel = self.panel
+    if self.space() and (b.get("project") or b.get("id")):
+        # человеку пространства — только открытый чат своего пространства (окно ``w``): проект и завершённый чат
+        # по id — не его (проект владельца и чужого пространства не подтверждаем и не сохраняем: «нет»)
+        raise LookupError("проекта нет — обновите список")
     return panel.pin(self.pinner(), b.get("on", True) is not False, str(b.get("project") or ""),
                      str(b.get("w") or ""), str(b.get("id") or ""), str(b.get("sid") or ""))
 
