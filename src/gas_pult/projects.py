@@ -50,7 +50,8 @@ def real_cached(path: str, now: float | None = None) -> str:
 VERSION = 1
 FILE = "projects.json"
 HOME_NAME = "Домашняя"
-TITLE_MAX = 60
+TITLE_MAX = 60                                      # своё название («Переименовать»)
+AUTO_MAX = 40                                       # название, которое пульт придумал сам: короткое, по смыслу
 
 
 def pid_of(real: str) -> str:
@@ -695,9 +696,21 @@ def title_of(f: Path, head: int = 262144) -> str:
         h = _head_title(f, st, head)
         good = next((x for x in (h["ai"], h["summary"]) if x and not is_status(x)), "")
         status = ai or h["ai"]                      # Claude Code назвал чат статусом — смысл из сообщений человека
-        t = good or ((first_words(h["meaning"]) or status) if status else h["summary"] or h["first"])
-    t = " ".join(t.split())
-    return t[:TITLE_MAX - 1].rstrip() + "…" if len(t) > TITLE_MAX else t
+        t = good or ((first_words(h["meaning"]) or status) if status else h["summary"] or first_words(h["meaning"], 6)
+                     or h["first"])
+    return short(t)
+
+
+def short(t: str, n: int = AUTO_MAX) -> str:
+    """Название, придуманное не человеком: до ``n`` знаков, по границе слова («Проверка пульта: какая ты модель?
+    Ответь одной строкой.» → «Проверка пульта: какая ты модель?»). Одно правило для списка, шапки и корзины."""
+    t = " ".join(str(t or "").split())
+    if len(t) <= n:
+        return t
+    cut = t[:n - 1]
+    if " " in cut and not t[n - 1:n].isspace():
+        cut = cut.rsplit(" ", 1)[0]
+    return cut.rstrip(" .,:;!?—-") + "…"
 
 
 # Название по смыслу, а не состояние (владелец 19.11: «никаких непонятных автонаименований — по общему смыслу

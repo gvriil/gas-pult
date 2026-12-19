@@ -101,7 +101,7 @@ class ProjectsPart:
         if h.name == harness.DEFAULT:
             return projects.title_of(f)
         first = next((m["text"] for m in h.history(path, 200, home=home, sid=sid)[0] if m.get("role") == "user"), "")
-        return " ".join(transcripts.shown(str(first)).split())[:projects.TITLE_MAX]        # без пометки «кто пишет»
+        return projects.short(transcripts.shown(str(first)))        # без пометки «кто пишет»
 
     def project_of(self, d: dict, w: dict) -> str:
         """Проект окна: окно пространства — его папка ``home/projects/<имя>`` (``s:<пространство>:<имя>``, GAS-38)."""
