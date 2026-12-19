@@ -155,6 +155,12 @@ SPACE_OK = TERMS_FREE | set(PUSH_OWN) | set(TTY) | {USES, FEEDBACK,
 # проект» — только в своём пространстве (Handler.sp, space_projects.parse). Меню проекта, закрепления — нет.
 SPACE_PROJ = ("/api/projects", "/api/project", "/api/project/sessions", "/api/project/history", "/api/project/session",
               "/api/project/resume", "/api/project/new")
+# Действия над СВОИМ окном (владелец 19.12: «интерфейс и подменю у всех как у хозяина»): усилие, «сообщить, когда ответ
+# готов», уровень уведомлений. Окно берётся общим разрешением ``w`` — только окна своего пространства; чужое окно — 404
+# (test_space_isolation). Модель и перезапуск здесь нет: модель — деньги владельца, их открывает уровень «амбассадор»
+# (``SPACE_AMB``), перезапуск чужого чата — отказ внутри маршрута.
+SPACE_OWN_WINDOW = ("/api/effort", "/api/notify-done", "/api/notify/level")
+SPACE_OK |= set(SPACE_OWN_WINDOW)
 SPACE_OK |= set(SPACE_PROJ)
 # Свои интеграции пространства (GAS-38 (в), space_mcp.py): список, «Подключить», «Отключить» — только своего.
 SPACE_MCP = ("/api/space/mcp", "/api/space/mcp/add", "/api/space/mcp/remove")
@@ -183,7 +189,7 @@ SPACE_CLOSED = frozenset({
     "/api/bridge/install.ps1", "/api/bridge/install.sh", "/api/bridge/rpc", "/api/bridge/ws", "/api/chat/delete",
     "/api/chat/move", "/api/chat/restore", "/api/chat/trash", "/api/commands", "/api/confirm/check",
     "/api/confirm/start", "/api/confirm/verify", "/api/debug/shell/end", "/api/debug/shell/new", "/api/debug/shells",
-    "/api/demo/info", "/api/drafts/check", "/api/effort", "/api/email", "/api/email/bind", "/api/email/confirm",
+    "/api/demo/info", "/api/drafts/check", "/api/email", "/api/email/bind", "/api/email/confirm",
     "/api/email/options", "/api/email/remove", "/api/files", "/api/files/revoke", "/api/focus/ask",
     "/api/focus/auth", "/api/focus/auth/email", "/api/focus/auth/email/verify", "/api/focus/auth/tg",
     "/api/focus/back", "/api/focus/back/email", "/api/focus/back/email/verify", "/api/focus/back/tg",
@@ -196,15 +202,14 @@ SPACE_CLOSED = frozenset({
     "/api/login/passkey/verify", "/api/login/start", "/api/login/tg", "/api/login/verify", "/api/mcp/add",
     "/api/mcp/connected", "/api/mcp/finish", "/api/mcp/login", "/api/mcp/remove", "/api/model",
     "/api/module/schedule", "/api/modules", "/api/modules/create", "/api/mt", "/api/mt/audio", "/api/mt/card",
-    "/api/notify-done", "/api/notify/level", "/api/offer/{code}", "/api/offer/{code}/{act}", "/api/oidc",
-    "/api/oidc/link", "/api/oidc/unlink", "/api/order", "/api/pin", "/api/project/about", "/api/project/chat",
-    "/api/project/update", "/api/q/{code}", "/api/q/{code}/live", "/api/q/{code}/open", "/api/q/{code}/save",
-    "/api/q/{code}/stt", "/api/q/{code}/submit", "/api/restart", "/api/share", "/api/share/devices",
-    "/api/share/devices/new", "/api/share/devices/revoke", "/api/share/done", "/api/share/file", "/api/share/list",
-    "/api/space/model", "/api/space/models", "/api/upload", "/api/v1/activity", "/api/v1/drafts", "/api/v1/files",
-    "/api/v1/files/revoke", "/api/v1/history", "/api/v1/last", "/api/v1/project", "/api/v1/project/history",
-    "/api/v1/project/sessions", "/api/v1/projects", "/api/v1/send", "/api/v1/sessions", "/api/v1/tasks",
-    "/api/v1/tasks/add", "/api/v1/tasks/update", "/api/voice/preview",
+    "/api/offer/{code}", "/api/offer/{code}/{act}", "/api/oidc", "/api/oidc/link", "/api/oidc/unlink", "/api/order",
+    "/api/pin", "/api/project/about", "/api/project/chat", "/api/project/update", "/api/q/{code}",
+    "/api/q/{code}/live", "/api/q/{code}/open", "/api/q/{code}/save", "/api/q/{code}/stt", "/api/q/{code}/submit",
+    "/api/restart", "/api/share", "/api/share/devices", "/api/share/devices/new", "/api/share/devices/revoke",
+    "/api/share/done", "/api/share/file", "/api/share/list", "/api/space/model", "/api/space/models", "/api/upload",
+    "/api/v1/activity", "/api/v1/drafts", "/api/v1/files", "/api/v1/files/revoke", "/api/v1/history", "/api/v1/last",
+    "/api/v1/project", "/api/v1/project/history", "/api/v1/project/sessions", "/api/v1/projects", "/api/v1/send",
+    "/api/v1/sessions", "/api/v1/tasks", "/api/v1/tasks/add", "/api/v1/tasks/update", "/api/voice/preview",
 })
 OWNER_ONLY |= {"/api/people/level"}
 # «Поставщики» человека (владелец 18.12): OpenRouter, Claude, Gemini — открывает только владелец (модель и расход).
@@ -273,7 +278,7 @@ DEMO_POST = {"/api/select", "/api/key", "/api/logout"}
 # проекта в запросе — только её. Ссылке на одну сессию эти пути закрыты (403), как раньше.
 # Ссылка тестового профиля владельца (lab.py): запросы, которые тратят модель чата. Модель ему закрыли — 403
 # ``model_closed``, а читать переписку и сменить модель можно (``H.focus_do``).
-LAB_USES = {"/api/send", "/api/resend", "/api/command", "/api/revive", "/api/model", "/api/effort", "/api/starter",
+LAB_USES = {"/api/send", "/api/resend", "/api/command", "/api/revive", "/api/effort", "/api/starter",
             "/api/select", "/api/key"}
 FOCUS_PROJ_GET = {"/api/project", "/api/project/sessions", "/api/project/history"}
 FOCUS_PROJ_POST = {"/api/project/session", "/api/project/resume"}

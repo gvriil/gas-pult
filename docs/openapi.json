@@ -3812,6 +3812,7 @@
     "x-access": {
      "role": "member",
      "tags": [
+      "SPACE_OK",
       "FOCUS",
       "cap:cap.dev_models_mcp"
      ]
@@ -9096,6 +9097,7 @@
     "x-access": {
      "role": "viewer",
      "tags": [
+      "SPACE_OK",
       "SLINK_NO"
      ]
     },
@@ -9145,7 +9147,9 @@
     "operationId": "post_notify_level",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {
