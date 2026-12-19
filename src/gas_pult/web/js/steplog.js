@@ -12,7 +12,7 @@ const L = {
 };
 const CSS = `
 .steplog { margin: 4px 0 8px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); }
-.steplog > button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border: 0;
+.steplog > button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border: 0;
   border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .steplog > button:hover { background: var(--bg-hover, rgba(128,128,128,.08)); }
 .steplog > button .i { width: 16px; height: 16px; transition: transform .15s; }
