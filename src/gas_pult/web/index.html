@@ -7141,7 +7141,7 @@ async function start() {
   if (meta.role === "viewer" && !$("viewOnly")) $("composer").insertAdjacentHTML("afterend", '<div class="viewonly" id="viewOnly">Доступ только на просмотр</div>');
   $("keys").innerHTML = meta.keys.map((k) => `<button data-key="${esc(k.key)}"${k.key === "C-c" ? ' class="ctrlc" aria-label="Прервать команду: Ctrl+C"' : ""}>${esc(k.label)}</button>`).join("");
   if (!meta.voices.length) document.querySelectorAll("#menu [data-act^=say]").forEach((b) => (b.hidden = true));
-  if (meta.role === "owner") await loadSetup();
+  if (meta.role === "owner") loadSetup();                         // проверка «Claude готов?» не держит первый экран (T165)
   show("home"); setHome(params.get("view") === "integrations" ? "integrations" : "sessions");
   const wn = meta.whatsnew?.[0];
   if (wn && store("whatsnew") !== wn.id && !DEMO) {
