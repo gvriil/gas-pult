@@ -64,7 +64,8 @@ def test_feed_shows_file_received_not_path():
 # ---------- 2. «Копировать» у кода и образца текста ----------
 def test_copy_on_code_and_quote_with_label():
     assert 'root.querySelectorAll(".md pre, .md > blockquote")' in PAGE
-    assert '${ic("copy", "s16")}<span>${esc(copyLbl())}</span></button>`' in PAGE   # подпись видна, не только значок
+    assert 'class="icon-btn sm ccopy" data-cpcode="1"' in PAGE   # один значок с подсказкой везде (#876)
+    assert 'title="${esc(LT("copy.code", "Копировать код"))}"' in PAGE
     assert 'querySelector("pre, blockquote")' in PAGE
     assert ".md .codebox > pre { margin: 0; padding-top: 36px; }" in PAGE.replace(".codebox > pre, ", "")
 
