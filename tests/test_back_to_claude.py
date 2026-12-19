@@ -262,7 +262,7 @@ def test_restart_route_accepts_stopped_window(tmp_path, monkeypatch):
     panel.restart = lambda *a, **kw: SessionsPart.restart(panel, *a, **kw)
     carrying(panel, tmp_path)
     handler = SimpleNamespace(panel=panel, who=lambda: ("browser", "owner", 1), terms_uid=lambda: 1,
-                             active_focus=lambda: None)
+                             active_focus=lambda: None, focused=None)
     panel._verify_paid_launch = lambda *a, **k: None
     res = ses_routes.restart(handler, {"w": "@11", "profile": "claude", "keep": True})
     assert res["id"] == "@19" and killed == ["@11"]
