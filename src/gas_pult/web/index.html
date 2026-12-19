@@ -7397,17 +7397,37 @@ async function sChoose(o, btn) {
     setTimeout(sTick, 600);
   } catch (e) { toast(T("s.fail"), 3500); box.dataset.sig = ""; sAsk(); }
 }
+// Ошибка отправки — у поля ввода, а не мимолётной плашкой: текст ответа сервера человеческим языком и «Повторить».
+// Текст в поле сохраняется (вызывающий возвращает его сам); строка уходит, когда человек правит текст или повторяет.
+// Текст отказа для человека: ответ сервера как есть; пусто или обрыв связи — общая фраза.
+function failText(e, fallback) {
+  const raw = String(e?.wake || e?.message || "").trim();
+  return !raw || /failed to fetch|networkerror|load failed|^ошибка \d+$/i.test(raw) ? fallback : raw;
+}
+function clearSendError() { document.querySelectorAll(".send-err").forEach((n) => n.remove()); }
+function sendError(e, retry, simple) {
+  const box = simple ? $("sComp") : $("composer"); if (!box) return;
+  clearSendError();
+  const msg = failText(e, L("send.err.net", "Не отправилось: нет связи с пультом. Текст сохранён."));
+  const n = document.createElement("div"); n.className = "send-err"; n.setAttribute("role", "alert");
+  n.innerHTML = `${ic("warn", "s16")}<span class="se-t"></span><button type="button" class="btn-outlined se-retry"></button>`;
+  n.querySelector(".se-t").textContent = msg; n.querySelector(".se-retry").textContent = L("send.retry", "Повторить");
+  n.querySelector(".se-retry").onclick = () => { clearSendError(); retry(); };
+  box.before(n);
+  const f = $(simple ? "sInput" : "input"); f?.addEventListener("input", clearSendError, { once: true });
+}
 async function sSend() {
   if (micSendNow(MIC_SIMPLE)) return;               // Enter во время записи — «Стоп и отправить» (#208)
   const t = $("sInput"), text = t.value.trim(), w = SIM.w;   // чат — тот, где писали: пока он просыпается, могут открыть другой
   if (!text || !w) return;
+  clearSendError();
   if (SIM.ask) return sNudge();                     // текст остаётся в поле, варианты подсвечены (22.11)
   const p = { text, id: msgId(), after: lastNo(SIM.hist, SIM.got === SIM.w) }; SIM.pending.push(p); t.value = ""; sGrow(); sRender(true);
   try {
     if (sessions.find((x) => x.id === w)?.status === "stopped" && !await wakeChat(w)) throw { wake: WAKE_ERR.get(w) };
     await api("/api/send", { w, text, id: p.id });
     if (w === SIM.w) { SIM.act = { phase: "sent", since: Date.now() / 1000 + SIM.skew }; sAct(); setTimeout(sTick, 800); }
-  } catch (e) { SIM.pending = SIM.pending.filter((x) => x !== p); if (OB) OB.giveBack(w, text); else t.value = text; sGrow(); sRender(); if (e.code === "question") { sTick(); return toast(T("s.answer.wait"), 4000); } toast(e.wake || T("s.fail.send"), e.wake ? 7000 : 4000); }
+  } catch (e) { SIM.pending = SIM.pending.filter((x) => x !== p); if (OB) OB.giveBack(w, text); else t.value = text; sGrow(); sRender(); if (e.code === "question") { sTick(); return toast(T("s.answer.wait"), 4000); } sendError(e, sSend, true); }
 }
 function sNudge() {
   const c = $("sAsk").querySelector(".s-ask"); if (!c) return toast(T("s.answer.wait"), 3500);
@@ -7476,7 +7496,7 @@ function sProjects(pid) {
     if (b.dataset.w) { bg.remove(); return sPick(b.dataset.w); }
     if (b.dataset.pjnew) return busy(b, T("pj.new.wait"), async () => {
       try { const r = await api("/api/project/session", { id: pick }); bg.remove(); toast(T("pj.new.done"), 3000); await sLoad(); sPick(r.id); }
-      catch (e) { toast(T("s.fail"), 3500); }
+      catch (e) { toast(failText(e, T("s.fail")), 5000); }
     });
     if (b.dataset.pjpast) return busy(b, T("s.loading"), async () => {
       try { past = await api("/api/project/sessions?id=" + encodeURIComponent(pick)); paint(); } catch (e) { toast(T("s.fail"), 3500); }

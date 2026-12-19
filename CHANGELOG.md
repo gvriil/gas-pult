@@ -2997,3 +2997,7 @@
 [Не выпущено]: https://github.com/gvriil/gas-pult/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/gvriil/gas-pult/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/gvriil/gas-pult/releases/tag/v0.1.0
+- [инструмент] Ошибка отправки видна у поля ввода: строка с текстом ответа сервера человеческим языком и кнопкой «Повторить»;
+  текст в поле сохраняется. Работает в простом режиме и при первой отправке в новом чате; окна создания чата показывают
+  отказ сервера, а не общее «не вышло». Код — `sendError`/`failText` в `index.html`, стили — `css/components.css`;
+  проверка — `tests/test_send_error.py`.
