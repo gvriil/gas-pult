@@ -11,15 +11,14 @@ const STYLE = `
 .xp-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 8px; }
 .xp-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .xp-col { display: grid; gap: 2px; align-content: start; min-width: 0; }
-.xp-h { margin: 12px 8px 4px; font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.xp-h { margin: 14px 8px 4px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); font-weight: 600; text-transform: none; letter-spacing: 0; }
 .xpick .xp-it, .xpick .xp-auto { display: flex; align-items: center; gap: 12px; min-height: 52px; margin: 0; width: 100%; padding: 8px 12px;
-  border-radius: var(--radius-sm); font-size: calc(14.5px * var(--fz, 1)); color: var(--text-primary); transition: background-color .12s ease; }
+  border: 1px solid transparent; border-radius: var(--radius-sm); font-size: calc(14px * var(--fz, 1)); color: var(--text-primary); transition: background-color .12s ease, border-color .12s ease, box-shadow .12s ease; }
 .xpick .xp-it > span:not(.brand-ic), .xpick .xp-auto > span:not(.brand-ic) { display: grid; flex: 1; min-width: 0; gap: 2px; }
-.xpick .xp-it b, .xpick .xp-auto b { font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.xpick .xp-it b, .xpick .xp-auto b { font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
 .xpick .xp-it small, .xpick .xp-auto small { font-size: calc(12.5px * var(--fz, 1)); line-height: 1.35; color: var(--text-secondary); overflow-wrap: anywhere; }
 .xpick .xp-auto { border: 1px solid var(--border-subtle); margin-top: 2px; }
-.xpick .xp-it.on, .xpick .xp-auto.on { background: var(--accent-soft); color: var(--accent-primary); border-color: transparent; }
-.xpick .xp-it.on .i, .xpick .xp-auto.on .i { color: var(--accent-primary); }
+.xpick .xp-it.on, .xpick .xp-auto.on { background: var(--accent-soft); color: var(--text-primary); border-color: var(--accent-primary); box-shadow: inset 0 0 0 1px var(--accent-primary); }
 .xpick .xp-it .i, .xpick .xp-auto .i { flex: none; color: var(--text-secondary); }
 .xpick .xp-it.off { color: var(--text-secondary); }
 .xpick .xp-it.off b { font-weight: 500; }
@@ -34,13 +33,11 @@ const STYLE = `
   font-size: calc(14px * var(--fz, 1)); }
 .xp-how p { margin: 0 0 8px; } .xp-how p:last-child { margin-bottom: 0; }
 .xp-how code { display: block; margin: 0 0 8px; padding: 6px 8px; border-radius: 6px; background: var(--bg-surface); font-size: calc(13px * var(--fz, 1)); overflow-wrap: anywhere; }
-.sheet .xp-how .btn.ghost { justify-content: center; width: auto; margin: 0; min-height: 40px; padding: 8px 14px; background: transparent;
-  color: var(--accent-primary); border: 1px solid var(--border-subtle); border-radius: var(--radius-pill); font-size: calc(15px * var(--fz, 1)); }
+.sheet .xp-how .btn.ghost { width: auto; margin: 0; min-height: 36px; }
 .xp-src { color: var(--text-muted); font-size: calc(12px * var(--fz, 1)); }
 .xp-info { padding: 8px 10px; color: var(--text-secondary); font-size: calc(14px * var(--fz, 1)); }
 .xp-foot { padding: 10px 14px 4px; background: var(--bg-surface); border-top: 1px solid var(--border-subtle); }
-.xpick .xp-foot .btn { justify-content: center; text-align: center; width: 100%; margin: 0; min-height: 48px; padding: 12px 18px; font-weight: 600;
-  background: var(--accent-primary); color: var(--on-accent); border-radius: var(--radius-pill); }
+.xpick .xp-foot .btn { width: 100%; margin: 0; }
 .xpick .xp-foot .btn:disabled { opacity: .5; cursor: default; }
 .xpick .xp-it:focus-visible, .xpick .xp-auto:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
 @media (hover: hover) { .xpick .xp-it:hover, .xpick .xp-auto:hover { background: var(--bg-subtle); } .xpick .xp-it.on:hover, .xpick .xp-auto.on:hover { background: var(--accent-soft); } }
@@ -88,9 +85,9 @@ function howHtml(x, inline) {
   const nativeAgy = x.id === "antigravity" && x.status !== "available";
   const btn = a && !NO_BTN.includes(a.do) && (a.url || a.cmd || !["pay", "topup", "install"].includes(a.do));
   const nativeBtn = nativeCodex
-    ? `<p><button class="btn sm" type="button" data-codex-login="1" style="width:auto">${ic("key")}Войти в Codex</button></p><div class="xp-cx-out"></div>`
+    ? `<p><button class="btn ghost sm" type="button" data-codex-login="1" style="width:auto">${ic("key")}Войти в Codex</button></p><div class="xp-cx-out"></div>`
     : nativeAgy
-      ? `<p><button class="btn sm" type="button" data-agy-open="1" style="width:auto">${ic("settings")}Открыть настройки Antigravity</button></p>`
+      ? `<p><button class="btn ghost sm" type="button" data-agy-open="1" style="width:auto">${ic("settings")}Открыть настройки Antigravity</button></p>`
       : "";
   const cli = a?.cmd ? `<details class="xp-cli"><summary>Команда для терминала</summary><code>${esc(a.cmd)}</code></details>` : "";
   return (inline ? "" : `<p>${esc(whyText(x))}</p>`) + nativeBtn
@@ -181,7 +178,7 @@ export async function pick(go, exclude, opt) {
   };
   // недоступное — не радиокнопка, а кнопка «Как включить» (раскрывает причину под строкой)
   const row = (x, on, extra = "") => `<button type="button" ${x.usable ? `role="radio" aria-checked="${on}"` : `aria-expanded="${sel.open === k(x)}"`} class="xp-it st-${esc(x.status)}${on ? " on" : ""}${x.usable ? "" : " off"}"
-      data-k="${esc(k(x))}">${brandBadge(x)}<span><b>${esc(x.title)}</b><small>${esc(sub(x, extra))}</small></span><i class="xp-dot" aria-hidden="true"></i></button>`
+      data-k="${esc(k(x))}">${brandBadge(x)}<span><b>${esc(x.title)}</b><small>${esc(sub(x, extra))}</small></span><i class="xp-dot" title="${esc(stLabel(x.status))}" aria-hidden="true"></i></button>`
     + (sel.open === k(x) ? `<div class="xp-how" role="note">${howHtml(x, true)}</div>` : "");
   const col = (head, rows) => `<div class="xp-col" role="radiogroup" aria-label="${esc(T(head))}"><div class="xp-h">${esc(T(head))}</div>${rows}</div>`;
   const info = (t) => `<div class="xp-info">${esc(t)}</div>`;
