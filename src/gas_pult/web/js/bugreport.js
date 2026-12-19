@@ -112,8 +112,8 @@ export function attachMic(micB, host, text, msg) {
     };
     bar = document.createElement("div"); bar.className = "recbar"; bar.style.margin = "8px 16px 0";
     bar.innerHTML = `<span class="dotrec"></span><canvas aria-hidden="true"></canvas><span class="t">0:00</span>
-      <button class="no" type="button" aria-label="Отменить запись" title="Отменить">${ic("x", "s16")}</button>
-      <button class="txt" type="button" aria-label="Остановить запись">${ic("stop", "s16")}Стоп</button>`;
+      <button class="icon-btn no" type="button" aria-label="Отменить запись" title="Отменить">${ic("x", "s16")}</button>
+      <button class="btn quiet sm txt" type="button" aria-label="Остановить запись">${ic("stop", "s16")}Стоп</button>`;
     host.after(bar);
     bar.querySelector(".no").onclick = () => stop(true);
     bar.querySelector(".txt").onclick = () => stop(false);
