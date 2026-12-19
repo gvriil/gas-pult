@@ -673,7 +673,7 @@
 
 /* ===== Касание: «⋯» у чата и проекта в списке виден всегда (на телефоне нет наведения; пакет В, §5) ===== */
 @media (hover: none) {
-  .nrow .nb.nmore { display: grid; width: 34px; height: 34px; }
-  .nrow .nb.nmore .i { width: 18px; height: 18px; }
-  .nrow .nb.nadd { width: 34px; height: 34px; }
+  .nrow .nb.nmore { display: grid; }
+  .nrow .nb.nmore::after { content: ""; position: absolute; inset: -8px -6px; }   /* зона нажатия больше значка, строка не растёт */
+  .nrow .nb.nmore { position: relative; }
 }
