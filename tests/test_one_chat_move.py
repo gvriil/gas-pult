@@ -27,7 +27,10 @@ def test_member_moves_chat_to_other_project_and_back(chat):  # noqa: F811
     assert code == 200 and r["project_name"] == "Касса" and r["from_name"] == "Меню", r
     assert r["id"].startswith("t:demo:@")
     assert journal_in(w, "Касса").is_file() and not journal_in(w, "Меню").exists()  # новое место; старый — в корзине
-    assert [x["sid"] for x in call(w, "/api/space/sessions")[1]["chat_trash"]] == [SID]
+    # страховочная копия старого журнала — 30 дней в корзине, но в списке удалённых её нет (чат перенесён, не удалён)
+    assert call(w, "/api/space/sessions")[1]["chat_trash"] == []
+    hidden = list((w["root"] / "demo" / "trash" / "chats").glob("*__" + SID + "/.hidden"))
+    assert len(hidden) == 1 and (hidden[0].parent / f"{SID}.jsonl").is_file()
     assert wait(lambda: tenants.tmux_of("demo").window(chat["raw"]) is None)  # прежнее окно закрыто
     new_raw = spaces.split(r["id"])[1]
     assert wait(lambda: (tenants.tmux_of("demo").window(new_raw) or {}).get("path", "").endswith("/Касса"))
@@ -96,3 +99,17 @@ def test_panel_offers_move_for_space_chat_with_undo():
     assert "(s.own || s.space)" in menu and "!s.space &&" not in menu.split("Перенести в проект")[0][-400:]
     js = (src / "web/js/chatmove.js").read_text(encoding="utf-8")
     assert "p.space === s.space" in js and "undoBar(" in js and 'project: d.from' in js         # «Отменить» — обратно
+
+
+def test_undo_works_right_after_move_even_if_window_reports_other_id(chat):  # noqa: F811
+    """Сразу после переноса «живой» id окна ещё не тот, что в журнале (Claude Code при --resume создаёт свой) —
+    «Отменить» всё равно находит журнал и работает (было: «у чата ещё нет разговора»)."""
+    w = chat["w"]
+    new_project(w, "Касса")
+    r = call(w, "/api/chat/move", {"w": chat["wid"], "project": "s:demo:Касса"})[1]
+    raw = spaces.split(r["id"])[1]
+    tenants.tmux_of("demo").set_sid(raw, "99999999-9999-4999-8999-999999999999")      # метка окна — не id журнала
+    code, back = call(w, "/api/chat/move", {"w": r["id"], "project": "s:demo:Меню"})
+    assert code == 200 and back["project_name"] == "Меню", back
+    assert journal_in(w, "Меню").is_file() and not journal_in(w, "Касса").exists()
+    assert tenants.tmux_of("demo").window(spaces.split(back["id"])[1])["sid"] == SID    # метка нового окна — сразу
