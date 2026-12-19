@@ -20,6 +20,7 @@ from datetime import date, timedelta
 from typing import ClassVar
 
 from gas_pult import (
+    chat_trash,
     country,
     emailcode,
     focus,
@@ -32,6 +33,7 @@ from gas_pult import (
     space_budget,
     space_login,
     space_models,
+    space_projects,
     space_sessions,
     spaces,
     tenants,
@@ -687,6 +689,15 @@ class SpacesPart:
         files = [f for f in jdir.glob("*.jsonl") if transcripts.valid_sid(f.stem) and f.stem not in taken
                  and transcripts.readable(f) and not transcripts.is_batch(f)]
         return max(files, key=lambda f: f.stat().st_mtime).stem if files else ""
+
+    def space_chat_trash(self, slug: str) -> dict:
+        """Корзина чатов пространства в том же виде, что у владельца (``chat_trash_list``): один адрес
+        ``/api/chat/trash`` (0015). Проект — ``s:<имя>:<папка>``, «осталось дней» и «скоро удалится» — те же правила."""
+        now = time.time()
+        items = [{**chat_trash.public(x["id"], {"sid": x["sid"], "title": x["title"] or x["folder"], "at": x["deleted"],
+                                                 "project": space_projects.pid_of(slug, x["folder"])}, now),
+                  "project_name": x["folder"]} for x in space_sessions.chat_trash_list(slug)]
+        return {"trash": items, "hidden": [], "keep_days": chat_trash.KEEP_DAYS, "warn_days": chat_trash.WARN_DAYS}
 
     def space_chat_restore(self, slug: str, tid: str) -> dict:
         return space_sessions.chat_restore(slug, tid)

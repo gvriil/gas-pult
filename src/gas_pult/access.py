@@ -164,7 +164,7 @@ SPACE_OWN_WINDOW = ("/api/effort", "/api/notify-done", "/api/notify/level")
 SPACE_OK |= set(SPACE_OWN_WINDOW)
 # Удалить чат и вернуть из корзины — один адрес и для владельца, и для участника (0015): обработчик сам находит, чей чат
 # (``routes.projects.chat_where``); участнику — только своё пространство, чужое окно и проект — «нет».
-SPACE_CHAT = ("/api/chat/delete", "/api/chat/restore")
+SPACE_CHAT = ("/api/chat/delete", "/api/chat/restore", "/api/chat/trash")
 SPACE_OK |= set(SPACE_CHAT)
 # Удалить проект — тот же один адрес (``routes.projects.project_delete`` узнаёт проект пространства по id
 # ``s:<имя>:<папка>``). Он же в OWNER_ONLY: не-владельцу вне пространства по-прежнему «только владелец»; человеку в
@@ -204,9 +204,9 @@ SPACE_EMPTY = {"/api/mcp": {"servers": []}, "/api/route": {"route": None}, "/api
 SPACE_CLOSED = frozenset({
     "/api/active", "/api/agy", "/api/agy/prefs", "/api/bridge/bridge.mjs", "/api/bridge/claim", "/api/bridge/code",
     "/api/bridge/install.ps1", "/api/bridge/install.sh", "/api/bridge/rpc", "/api/bridge/ws", "/api/chat/move",
-    "/api/chat/trash", "/api/commands", "/api/confirm/check", "/api/confirm/start", "/api/confirm/verify",
-    "/api/debug/shell/end", "/api/debug/shell/new", "/api/debug/shells", "/api/demo/info", "/api/drafts/check",
-    "/api/email", "/api/email/bind", "/api/email/confirm", "/api/email/options", "/api/email/remove", "/api/files",
+    "/api/commands", "/api/confirm/check", "/api/confirm/start", "/api/confirm/verify", "/api/debug/shell/end",
+    "/api/debug/shell/new", "/api/debug/shells", "/api/demo/info", "/api/drafts/check", "/api/email",
+    "/api/email/bind", "/api/email/confirm", "/api/email/options", "/api/email/remove", "/api/files",
     "/api/files/revoke", "/api/focus/ask", "/api/focus/auth", "/api/focus/auth/email",
     "/api/focus/auth/email/verify", "/api/focus/auth/tg", "/api/focus/back", "/api/focus/back/email",
     "/api/focus/back/email/verify", "/api/focus/back/tg", "/api/focus/bridge", "/api/focus/bridge/pair",

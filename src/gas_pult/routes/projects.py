@@ -91,8 +91,10 @@ def project_sessions(self, q: dict):
 
 
 def chat_trash(self, q: dict):
-    """GET /api/chat/trash — корзина чатов и скрытые чаты"""
+    """GET /api/chat/trash — корзина чатов и скрытые чаты; человеку пространства — корзина его пространства"""
     panel = self.panel
+    if self.space() or (q.get("space") and self.who()[1] in ("owner", "admin")):     # корзина пространства — тот же вид
+        return panel.space_chat_trash(self.space_of(q))
     return panel.chat_trash_list(self.person())
 
 

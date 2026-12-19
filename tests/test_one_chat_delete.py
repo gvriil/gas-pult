@@ -78,3 +78,25 @@ def test_panel_uses_the_one_address_for_chats():
     assert gone not in access.SPACE_OK and gone not in api_spec.scan()
     html = (Path(__file__).parent.parent / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
     assert 'api("/api/chat/restore", ssBody(slug' in html and "/api/space/chat/restore" not in html
+
+
+def test_one_trash_list_for_member_and_owner(chat):
+    w = chat["w"]
+    assert call(w, "/api/chat/trash")[1]["trash"] == []
+    assert call(w, "/api/chat/delete", {"id": "s:demo:Меню", "sid": SID})[0] == 200
+    d = call(w, "/api/chat/trash")[1]                                       # тот же вид, что у владельца
+    assert d["keep_days"] == 30 and d["hidden"] == [] and d["warn_days"] == 3
+    (x,) = d["trash"]
+    assert x["sid"] == SID and x["project"] == "s:demo:Меню" and x["project_name"] == "Меню" and x["days_left"] == 30
+    assert x["warn"] is False and x["title"] and x["at"]
+    # владелец: свой список не содержит чужого, а с ``space`` — корзина пространства
+    assert all(i["sid"] != SID for i in call(w, "/api/chat/trash", who=OWNER)[1]["trash"])
+    assert [i["sid"] for i in call(w, "/api/chat/trash?space=demo", who=OWNER)[1]["trash"]] == [SID]
+    assert call(w, "/api/chat/restore", {"id": x["id"]})[0] == 200 and call(w, "/api/chat/trash")[1]["trash"] == []
+    assert chat["jfile"].exists()
+
+
+def test_panel_offers_trash_command_in_space():
+    from pathlib import Path
+    html = (Path(__file__).parent.parent / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+    assert '(own || rw && !FOCUS) && { id: "trash"' in html
