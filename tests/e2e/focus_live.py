@@ -356,6 +356,7 @@ def run(shots: str = ""):
             po.wait_for_selector(".sheet >> text=Ваши ссылки")
             po.locator(".sheet button[data-i]:not(.info)").first.click()   # 19.11: в списке — название чата, не «shop»
             po.locator(".sheet button", has_text="Отозвать эту ссылку").click()   # 21.11: сначала карточка ссылки
+            po.locator(".sheet.ask [data-yes]").click()           # единое окно подтверждения вместо confirm() (4ddb0f17)
             po.wait_for_selector("text=Ссылка отозвана", timeout=5000)
             pa.wait_for_selector("#focusEnd", timeout=10000)
             assert "отозвал" in pa.inner_text("#focusEnd")
@@ -374,6 +375,7 @@ def run(shots: str = ""):
             pc.wait_for_selector("#session:not([hidden])", timeout=15000)
             pc.click("#menuBtn")
             pc.click("#menu [data-act=close]")
+            pc.locator(".sheet.ask [data-yes]").click()           # подтверждение «Завершить» (4ddb0f17)
             pc.wait_for_selector("#focusEnd", timeout=40000)
             assert "Чат завершён" in pc.inner_text("#focusEnd")
             code, d = pc.evaluate(FETCH, ["/api/sessions", None])
