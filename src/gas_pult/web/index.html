@@ -305,7 +305,6 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .btn.ghost { background: transparent; color: var(--text-primary); border: 1px solid var(--border-subtle); }
   .btn.quiet { background: var(--bg-subtle); color: var(--text-primary); }
   .btn.danger { background: transparent; color: var(--status-danger); border: 1px solid color-mix(in srgb, var(--status-danger) 35%, var(--border-subtle)); }
-  .btn.approval { background: var(--status-approval); color: var(--on-approval); }
   .btn.sm { min-height: 36px; padding: 0 12px; margin: 0; }
   .field { margin: 0 0 14px; }
   .field label { display: block; font-weight: 600; font-size: calc(14px * var(--fz, 1)); margin: 0 0 4px; } .field .opt { color: var(--text-secondary); font-weight: 400; }
@@ -372,7 +371,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
          background: var(--status-approval-bg); color: var(--text-primary); border: 1px solid color-mix(in srgb, var(--status-approval) 45%, transparent);
          border-radius: var(--radius-md); padding: 6px 6px 6px 12px; font-size: calc(14px * var(--fz, 1)); box-shadow: var(--shadow-lg); animation: fade .2s ease; }
   .net > .i { color: var(--status-approval); } .net span { flex: 1; min-width: 0; }
-  .net button { border: 0; background: var(--bg-surface); border-radius: var(--radius-pill); padding: 7px 12px; font-weight: 600; font-size: calc(13px * var(--fz, 1)); display: inline-flex; gap: 6px; align-items: center; flex: none; }
+  .net button { border: 0; background: var(--bg-surface); border-radius: var(--radius-pill); padding: 7px 12px; min-height: 36px; font-weight: 500; font-size: calc(13px * var(--fz, 1)); display: inline-flex; gap: 6px; align-items: center; flex: none; }
   .chat .msg { margin: 0 0 14px; }
   /* GAS-29: своя привязка прокрутки браузера в ленте выключена — она «прыгала» вместе с растущим ответом. Место чтения
      держит mergeChat (якорь — первое видимое сообщение), низ — follow/stickRO. */
@@ -844,7 +843,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
          font-size: calc(13px * var(--fz, 1)); animation: fade .2s ease; }
   .upd > .i { width: 16px; height: 16px; color: var(--accent-primary); margin-right: 6px; }
   .upd > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
-  .upd button { border: 0; background: transparent; border-radius: var(--radius-pill); padding: 6px 10px; min-height: 30px; font-weight: 600; flex: none; }
+  .upd button { border: 0; background: transparent; border-radius: var(--radius-pill); padding: 6px 10px; min-height: 36px; font-weight: 500; flex: none; }
   .upd .go { color: var(--accent-primary); } .upd .later { color: var(--text-secondary); font-weight: 500; }
 
   /* ===== Дежурный помощник «? Подсказать» (helper.py, docs/HELPER.md): пилюля в шапке и в каждом листе; шторка на 55 %
@@ -1012,8 +1011,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .s-langsw { justify-content: flex-end; margin: 0 0 6px; }
   /* Пространство владельца: «Моё пространство» (его настоящий пульт) и «Демо и тесты» — разными цветами. Просмотр
      другой роли — временный, на вкладку: яркая полоса сверху, перезагрузка возвращает в своё пространство. */
-  .spaces { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 6px; } .spaces button { white-space: nowrap; } .spaces button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 3px 12px;
-    border-radius: var(--radius-pill); font: inherit; font-size: calc(13px * var(--fz, 1)); font-weight: 600; cursor: pointer; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); }
+  .spaces { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 6px; } .spaces button { white-space: nowrap; } .spaces button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 3px 12px;
+    border-radius: var(--radius-pill); font: inherit; font-size: calc(13px * var(--fz, 1)); font-weight: 500; cursor: pointer; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); }
   .sdot.tq-r { background: var(--tq-red); } .sdot.tq-o { background: var(--tq-orange); } .sdot.tq-y { background: var(--tq-yellow); } .sdot.tq-g { background: var(--tq-green); }
   .spaces .tqs, .nav-row .tqs { display: inline-flex; gap: 8px; } .spaces .tqs b, .nav-row .tqs b { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--text-primary); }
   @media (max-width: 520px) { .spaces { flex-wrap: nowrap; } .spaces button { padding: 3px 10px; } .spaces .lbl { display: none; } }   /* телефон: одна строка */
@@ -3370,7 +3369,7 @@ function card(s, chat) {                              // chat — в проек�
     <div class="cfoot">${loud(s) ? `<span class="chip ${st.cls}">${st.label}</span>` : ""}${isNew(s) && dev() ? '<span class="chip new">новый ответ</span>' : ""}${spaceChips(s)}${dev() ? schedChip(s) : ""}${s.retry_at ? `<span class="chip" title="Упёрлась в лимит подписки — продолжит сама один раз">${ic("refresh", "s16")}продолжит в ${new Date(s.retry_at * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}</span>` : ""}${costNear(s) ? costChip(s) : ""}
       ${ctxWarn(s)}</div>
     ${costBar(s)}
-    ${s.status === "dialog" ? `<button class="btn approval sm reply" data-reply="${esc(s.id)}">Ответить</button>` : ""}
+    ${s.status === "dialog" ? `<button class="btn sm reply" data-reply="${esc(s.id)}">Ответить</button>` : ""}
   </div>`;
 }
 // ---------- демо-пространства (задача 31, docs/TENANTS.md) ----------
