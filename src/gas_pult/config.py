@@ -42,7 +42,7 @@ def data_dir() -> Path:
 
 # Секции-таблицы config.toml и их допустимые ключи (лишний ключ — ошибка, как и на верхнем уровне).
 SECTIONS = {
-    "email": {"provider", "host", "port", "user", "from", "name", "password", "timeout"},
+    "email": {"provider", "host", "port", "user", "from", "name", "password", "timeout", "connect"},
     "passkeys": {"rp_id", "origin", "rp_name"},
     "google": {"client_id", "client_secret", "redirect_uri"},
     "yandex": {"client_id", "client_secret", "redirect_uri"},
