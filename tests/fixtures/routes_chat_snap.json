@@ -133,13 +133,38 @@
   []
  ],
  "05 POST /api/upload (spacer)": [
-  403,
+  200,
   "application/json",
   {
-   "error": "Это действие доступно только владельцу пульта",
-   "code": "space"
+   "path": "/tmp/in/file"
   },
-  [],
+  [
+   [
+    "upload",
+    [
+     "file",
+     "BufferedReader"
+    ],
+    [
+     [
+      "size",
+      4
+     ],
+     [
+      "space",
+      "alpha"
+     ],
+     [
+      "w",
+      ""
+     ],
+     [
+      "who",
+      "3:alpha:"
+     ]
+    ]
+   ]
+  ],
   []
  ],
  "06 POST /api/starter": [
