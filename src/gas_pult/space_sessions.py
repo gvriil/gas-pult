@@ -204,6 +204,40 @@ def trash_chat(slug: str, folder: str, sid: str, title: str = "", now: float | N
     return {"id": tid, "until": int(now + KEEP_DAYS * 86400)}
 
 
+def move_journal(slug: str, src_folder: str, dst_folder: str, sid: str) -> None:
+    """«Перенести чат в проект»: копия журнала разговора (и папки ``<sid>/`` рядом) из папки Claude Code проекта
+    ``src_folder`` в папку проекта ``dst_folder`` — от имени пользователя пространства, во временный файл, сверка
+    (``cmp``) и только потом на место. Оригинал не трогается: его убирает ``trash_chat`` после того, как чат открыт на
+    новом месте. Там уже есть журнал с этим id — отказ, ничего не меняется."""
+    if not transcripts.valid_sid(sid):
+        raise ValueError("нет такого чата")
+    src, dst = check_folder(slug, src_folder), check_folder(slug, dst_folder)
+    claude = tenants.paths(slug)["claude"]
+    sdir, ddir = transcripts.project_dir(str(src), claude), transcripts.project_dir(str(dst), claude)
+    q, name = shlex.quote, f"{sid}.jsonl"
+    sh(slug, f"[ -f {q(str(sdir / name))} ] || {{ echo 'журнала чата нет — переносить нечего'; exit 1; }}; "
+             f"[ -d {q(str(dst))} ] || {{ echo 'проекта-назначения нет'; exit 1; }}; "
+             f"[ ! -e {q(str(ddir / name))} ] || {{ echo 'в новой папке уже есть журнал этого разговора — ничего не "
+             f"изменено'; exit 1; }}; mkdir -p -- {q(str(ddir))} && chmod 700 -- {q(str(ddir))}; "
+             f"cp -p -- {q(str(sdir / name))} {q(str(ddir / ('.' + name + '.part')))} && "
+             f"cmp -s -- {q(str(sdir / name))} {q(str(ddir / ('.' + name + '.part')))} && "
+             f"mv -- {q(str(ddir / ('.' + name + '.part')))} {q(str(ddir / name))} || "
+             f"{{ rm -f -- {q(str(ddir / ('.' + name + '.part')))}; "
+             f"echo 'копия журнала не сошлась — ничего не изменено'; exit 1; }}; "
+             f"if [ -d {q(str(sdir / sid))} ] && [ ! -e {q(str(ddir / sid))} ]; then cp -a -- {q(str(sdir / sid))} "
+             f"{q(str(ddir))}/ || true; fi", timeout=120)
+
+
+def drop_journal(slug: str, folder: str, sid: str) -> None:
+    """Убрать копию журнала из папки проекта (перенос не удался после копирования): только файл ``<sid>.jsonl`` и
+    папку ``<sid>/`` рядом — то, что положил ``move_journal``."""
+    if not transcripts.valid_sid(sid):
+        return
+    jdir = transcripts.project_dir(str(check_folder(slug, folder)), tenants.paths(slug)["claude"])
+    q = shlex.quote
+    sh(slug, f"rm -f -- {q(str(jdir / (sid + '.jsonl')))}; rm -rf -- {q(str(jdir / sid))}; true")
+
+
 def chat_trash_list(slug: str, now: float | None = None) -> list[dict]:
     """Корзина чатов: [{id, sid, folder, title, deleted, until}]; старше ``KEEP_DAYS`` — стираются здесь же."""
     now = time.time() if now is None else now
@@ -221,6 +255,10 @@ def chat_trash_list(slug: str, now: float | None = None) -> list[dict]:
             rows.append({"id": tid, "sid": tid.split("__", 1)[1], "folder": folder.strip(), "title": title.strip(),
                          "deleted": int(ts), "until": int(ts) + KEEP_DAYS * 86400})
     return sorted(rows, key=lambda x: -x["deleted"])
+
+
+def exists(slug: str, path: Path) -> bool:
+    return _exists(slug, path)
 
 
 def _exists(slug: str, path: Path) -> bool:

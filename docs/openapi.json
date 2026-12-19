@@ -9608,20 +9608,39 @@
     "operationId": "post_chat_move",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {
       "session": []
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "w": {},
+         "cancel": {},
+         "project": {}
+        }
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "description": "успех",
       "content": {
        "application/json": {
         "schema": {
-         "type": "object"
+         "type": "object",
+         "properties": {
+          "cancelled": {}
+         }
         }
        }
       }
