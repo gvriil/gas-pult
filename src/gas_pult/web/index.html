@@ -3634,7 +3634,7 @@ async function ssClosed(slug) {                          // «Закрытые �
     if (b.dataset.ssres) return ssResume(slug, b.dataset.ssres, b);
     if (b.dataset.ssdel) { bg.remove(); return part("spacedel").then((m) => m.project({ id: `s:${slug || ""}:${b.dataset.ssdel}`, name: b.dataset.ssdel })); }
     if (b.dataset.sscrest) return busy(b, T("ss.res.wait"), async () => {
-      try { const r = await api("/api/space/chat/restore", ssBody(slug, { id: b.dataset.sscrest })); bg.remove(); toast(T("sd.back", { n: r.title || r.folder }), 4000); await refresh(); ssClosed(slug); }
+      try { const r = await api("/api/chat/restore", ssBody(slug, { id: b.dataset.sscrest })); bg.remove(); toast(T("sd.back", { n: r.title || r.folder }), 4000); await refresh(); ssClosed(slug); }
       catch (e) { toast(e.message, 5000); }
     });
     if (b.dataset.ssrest) return busy(b, T("ss.res.wait"), async () => {
