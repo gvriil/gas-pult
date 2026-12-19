@@ -192,6 +192,10 @@
   занята ли папка) и привязка/отвязка без потери чатов (прежняя папка остаётся у проекта). `POST /api/project/bind`
   (владелец), поля `no_folder` в `GET /api/projects`, `no_folder` в `POST /api/project/new`. Код — `js/projbind.js`.
 
+- [общее] Пространства: долгий вход подписки (`claude setup-token`, владелец 19.12, decisions/0014). Если в
+  `config/claude/oauth-token` пространства есть токен (файл 0600 его пользователя), окно Claude получает его переменной
+  `CLAUDE_CODE_OAUTH_TOKEN` — вход не истекает, как `/login`. Пульт файл не читает, токена в команде нет — только путь.
+  Нет файла — как раньше. Проверка — `tests/test_tenants.py::test_command_uses_long_lived_token_file_when_present`.
 ### Исправлено
 - [общее] Окно пространства не открывается с профилем, файла настроек которого нет (18.12, alexey-354: окна с
   openrouter при отсутствующем `config/profiles/openrouter.json` сразу выходили в пустую оболочку). Пульт проверяет

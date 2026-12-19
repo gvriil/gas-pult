@@ -300,6 +300,9 @@ def path_env(slug: str, base_root: Path | None = None) -> str:
     return f"{paths(slug, base_root)['home']}/.local/bin:/usr/local/bin:/usr/bin:/bin"
 
 
+OAUTH_FILE = "oauth-token"   # долгий токен подписки в config/claude пространства (0600 его пользователя)
+
+
 def command(t: dict, base: str = "claude", base_root: Path | None = None, profile: str = "") -> str:
     """Команда запуска Claude Code в пространстве: своя папка Claude и файл настроек профиля с ключом (его пишет
     ``pult-tenant key`` в ``config/profiles/<id>.json``, 0600). «claude» — только после ручного входа владельца.
@@ -313,6 +316,11 @@ def command(t: dict, base: str = "claude", base_root: Path | None = None, profil
                             t.get("jurisdiction", ""), bool(t.get("claude_login")))
     if profile != "claude":
         base = f"{base} --settings {shlex.quote(str(p['config_profiles'] / f'{profile}.json'))}"
+    elif (p["claude"] / OAUTH_FILE).exists():
+        # Долгий вход подписки (``claude setup-token``, владелец 19.12, decisions/0014): файл 0600 пользователя
+        # пространства, пульт его не читает — только проверяет, что он есть. Токен читает сама оболочка окна и отдаёт
+        # Claude Code переменной: в командной строке процесса его нет, вход не истекает, как /login.
+        base = f'CLAUDE_CODE_OAUTH_TOKEN="$(cat {shlex.quote(str(p["claude"] / OAUTH_FILE))})" {base}'
     return f"export PATH={shlex.quote(path_env(t['slug'], base_root))}; {models.with_home(base, p['claude'])}"
 
 
