@@ -1073,6 +1073,36 @@ def prefs(state: dict | None, person=None) -> dict:
             "mcp": raw.get("mcp") is True}
 
 
+_LEVEL = re.compile(r"\s*\((?:low|medium|high|xhigh|max)\)\s*$", re.I)
+
+
+def families(models: list[dict]) -> list[dict]:
+    """Модели ``agy models`` по семействам: Neon, Carbon, Helium… — одна строка на модель, Low/Medium/High — усилие.
+
+    Раньше уровень был зашит в название: 17 строк вместо пяти. ``[{id, name, efforts, effort, variants}]``: ``id`` —
+    вариант по умолчанию (первый в списке), ``variants`` — уровень → id модели. Без уровня в конце — своя строка."""
+    out: dict[str, dict] = {}
+    for m in models or ():
+        slug, level = str(m.get("id") or ""), str(m.get("effort") or "")
+        if not slug:
+            continue
+        base = slug[:-len(level) - 1] if level and slug.endswith("-" + level) else slug
+        name = _LEVEL.sub("", str(m.get("title") or slug)).strip() if level else str(m.get("title") or slug)
+        fam = out.setdefault(base, {"id": slug, "name": name, "efforts": [], "effort": level, "variants": {}})
+        if level and level not in fam["variants"]:
+            fam["variants"][level] = slug
+            fam["efforts"].append(level)
+    for fam in out.values():
+        fam["efforts"].sort(key=lambda e: EFFORTS.index(e) if e in EFFORTS else 99)
+    return list(out.values())
+
+
+def title_of(model_id: str, models: list[dict]) -> str:
+    """Имя модели из журнала для человека («google/gemini-4-neon-medium» → «Gemini Neon (Medium)»); иначе как есть."""
+    slug = str(model_id or "").rsplit("/", 1)[-1]
+    return next((str(m.get("title") or slug) for m in models or () if m.get("id") == slug), str(model_id or ""))
+
+
 def explicit(p: dict, models: list[dict]) -> dict:
     """Явные модель и усилие для запуска (без молчаливого «Авто» программы): выбор человека; нет — первая модель из
     ``agy models`` и её уровень (он в конце названия: ``…-high``), иначе ``high``. Списка нет — как выбрано."""

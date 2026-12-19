@@ -372,8 +372,9 @@ def agent(name: str, *, countries, owner: bool, pol: dict, state: dict, now: flo
         base["pick_model"] = bool(cat)
     if name == "antigravity" and owner and _agy is not None and hasattr(_agy, "models_cached"):
         with contextlib.suppress(OSError, ValueError, RuntimeError):      # список — из кэша адаптера
-            base["models"] = [{"id": m["id"], "name": m["title"], "role": "", "effort": m.get("effort") or ""}
-                              for m in _agy.models_cached().get("models") or []]
+            base["models"] = [{"id": m["id"], "name": m["name"], "role": "", "effort": m["effort"],
+                               "efforts": m["efforts"], "variants": m["variants"]}
+                              for m in _agy.families(_agy.models_cached().get("models") or [])]
             base["pick_model"] = bool(base["models"])
     if h is None:                                  # Antigravity: адаптера в пульте ещё нет
         if not b:

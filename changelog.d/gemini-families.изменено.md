@@ -1,0 +1,1 @@
+Список Gemini — по семействам (Neon, Carbon, Helium, Hydrogen, Orchestrator): одна строка на модель, уровни Low/Medium/High — чипами «Усилие», как у Claude. В чипе и в «Сейчас» — человеческое имя («Gemini Neon (Medium) · среднее»), а не технический id.
