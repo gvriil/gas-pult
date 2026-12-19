@@ -2997,3 +2997,5 @@
 [Не выпущено]: https://github.com/gvriil/gas-pult/compare/v0.2.0...HEAD
 [0.2.0]: https://github.com/gvriil/gas-pult/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/gvriil/gas-pult/releases/tag/v0.1.0
+- [инструмент] Новый чат на телефоне: бейджики папки, модели и подключений переносятся на вторую строку, а не уезжают за
+  правый край; длинное имя папки сжимается с многоточием. Проверка — `tests/test_draft_chips.py`, снимок 390×844.
