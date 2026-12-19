@@ -4570,7 +4570,7 @@ function stopTurn(w = current) {
   return confirmDanger("Остановить текущий ход?\nПереписка и окно останутся: агент получит Esc, как от кнопки Esc на «Экране»."
     + (NO_ESC_CHECK.includes(h) ? "\nУ этого агента остановка может не сработать — откройте окно." : ""), async () => {
     try { await api("/api/key", { w, key: "Escape" }); toast("Остановлено (Esc)"); pollAct(true); } catch (err) { toast(err.message, 4000); }
-  }, { yes: "Остановить" });
+  }, { yes: "Остановить", danger: true });
 }
 function paintEsc() {
   paintStopTurn();

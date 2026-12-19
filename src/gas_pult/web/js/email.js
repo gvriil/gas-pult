@@ -34,7 +34,7 @@ async function emailSheet() {
     const k = b.dataset.em;
     try {
       if (k === "change") { step = "addr"; addr = ""; return paint(); }
-      if (k === "remove") return confirmDanger("Отвязать почту? Вход по почте и письма перестанут работать.", async () => { try { d = await api("/api/email/remove", {}); step = "addr"; paint(); toast("Почта отвязана"); } catch (x) { toast(x.message, 4000); } });
+      if (k === "remove") return confirmDanger("Отвязать почту? Вход по почте и письма перестанут работать.", async () => { try { d = await api("/api/email/remove", {}); step = "addr"; paint(); toast("Почта отвязана"); } catch (x) { toast(x.message, 4000); } }, { danger: false, yes: "Отвязать" });
       d = await api("/api/email/options", { [k]: !d[k] }); paint();
     } catch (x) { toast(x.message, 4000); }
   });
