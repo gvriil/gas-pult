@@ -5090,7 +5090,7 @@ async function say(full, btn, msg) {
   const saved = voiceSaved(w, msg, full);
   stopPlayer(true); const v = voice = { w, name, msg, full, state: "prep" }; renderChat(false); voiceUi();
   try {
-    const lead = " ".join(String(hist.find((m) => m.i === msg)?.text || "").split()).slice(0, 60);   // отпечаток сообщения: номера сдвигаются
+    const lead = String(hist.find((m) => m.i === msg)?.text || "").trim().split(/\s+/).join(" ").slice(0, 60);   // отпечаток сообщения: номера сдвигаются
     const url = `/api/tts?w=${encodeURIComponent(w)}&full=${full ? 1 : 0}${msg == null ? "" : "&msg=" + msg}${lead ? "&k=" + encodeURIComponent(lead) : ""}`;
     const blob = DEMO ? demoTone() : await ttsFetch(url, v, saved?.t > 1);
     if (voice !== v) return;                        // пока готовили — остановили, начали другое или сменили режим
