@@ -158,7 +158,8 @@ Golos, при отсутствии — системный шрифт. Кегль
 
 ## Components
 
-- **Кнопки** — `.btn-filled`, `.btn-tonal`, `.btn-outlined`, `.btn-text`, `.icon-btn`. Нажатие сжимает кнопку
+- **Кнопки** — `.btn-filled`, `.btn-tonal`, `.btn-outlined`, `.btn-text`, `.icon-btn`. Прежняя `.btn` (около 250 мест) — те же роли:
+  основная `.btn`, вторичная `.btn.ghost`, тихая `.btn.quiet`, опасная `.btn.danger`; высота 44 px (`.sm` — 36), радиус 8 px, 14 px / 500. Нажатие сжимает кнопку
   до 0.97. Выключенная — прозрачность 0.5. Фокус с клавиатуры — контур 2 px `border-focus`.
 - **Поля** — рамка `border-subtle`, в фокусе `border-focus`.
 - **Чипы** — 12 px, 500, отступы 2×8 px.
