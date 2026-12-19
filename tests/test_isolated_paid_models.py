@@ -202,7 +202,7 @@ def stand(tmp_path, monkeypatch):
     launches: list[tuple[str, str, str]] = []
     respawns: list[tuple[str, str]] = []
 
-    def fake_new_window(slug, name, path="", session="main", base_root=None, args=""):
+    def fake_new_window(slug, name, path="", session="main", base_root=None, args="", **kw):
         launches.append((slug, tenants.user_of(slug), name))
         return f"@{10 + len(launches)}"
 
