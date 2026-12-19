@@ -211,6 +211,9 @@ def test_e2e_chip_is_short_on_a_phone():
                 pg.evaluate("const s = cur(); s.harness = 'antigravity'; s.profile = 'antigravity';"
                             " s.model = 'Gemini Neon (Medium)'; s.effort = 'medium'; paintTools(s); 0")
                 assert pg.inner_text("#modeChip").strip() == want, (width, pg.inner_text("#modeChip"))
+                fit = pg.evaluate("(() => { const e = document.querySelector('#modeChip span');"
+                                  " return [e.scrollWidth, e.clientWidth]; })()")
+                assert fit[0] <= fit[1], (width, fit)                         # видно целиком, не «Neo…»
                 pg.close()
             br.close()
     finally:
