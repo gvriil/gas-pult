@@ -14552,7 +14552,8 @@
          "keep": {},
          "force": {},
          "profile": {},
-         "model": {}
+         "model": {},
+         "effort": {}
         }
        }
       }
@@ -14589,6 +14590,15 @@
     "security": [
      {
       "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "w",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
