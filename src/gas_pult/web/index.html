@@ -3635,14 +3635,15 @@ async function ssClosed(slug) {                          // «Закрытые �
       <div class="scn-opts">${sChip(true, `data-ssres="${esc(x.folder)}"`, T(x.history ? "ss.res.go" : "ss.res.open"), ic("refresh"))}${sChip(false, `data-ssdel="${esc(x.folder)}"`, T("ss.del.short"), ic("trash"))}</div></div>`).join("");
   const trash = (d.trash || []).map((x) => `<div class="ss-row"><b>${esc(x.folder)}</b><small>${esc(T("ss.trash.until", { d: ssDate(x.until) }))}</small>
       <div class="scn-opts">${sChip(false, `data-ssrest="${esc(x.id)}"`, T("ss.trash.restore"), ic("refresh"))}</div></div>`).join("");
+  const gone = new Set((d.trash || []).map((x) => x.folder)), live = new Set((d.closed || []).map((x) => x.folder));
   const ctrash = (d.chat_trash || []).map((x) => `<div class="ss-row"><b>${esc(T("sd.trash.chat", { t: x.title || x.folder }))}</b><small>${esc(T("sd.trash.chat.sub", { f: x.folder, d: ssDate(x.until) }))}</small>
-      <div class="scn-opts">${sChip(false, `data-sscrest="${esc(x.id)}"`, T("ss.trash.restore"), ic("refresh"))}</div></div>`).join("");
+      <div class="scn-opts">${sChip(false, `data-sscrest="${esc(x.id)}"`, T(gone.has(x.folder) && !live.has(x.folder) ? "ss.trash.restore.with" : "ss.trash.restore"), ic("refresh"))}</div></div>`).join("");
   sSheet(hv("sheet.space-closed"), T("ss.list.title"), `<p class="note">${esc(T("ss.list.hint"))}</p>${closed || `<p class="note">${esc(T("ss.list.empty"))}</p>`}
     ${trash || ctrash ? `<p class="s-lbl">${esc(T("ss.trash.title", { d: d.keep_days }))}</p>${trash}${ctrash}` : ""}`, async (b, bg) => {
     if (b.dataset.ssres) return ssResume(slug, b.dataset.ssres, b);
     if (b.dataset.ssdel) { bg.remove(); return part("spacedel").then((m) => m.project({ id: `s:${slug || ""}:${b.dataset.ssdel}`, name: b.dataset.ssdel })); }
     if (b.dataset.sscrest) return busy(b, T("ss.res.wait"), async () => {
-      try { const r = await api("/api/chat/restore", ssBody(slug, { id: b.dataset.sscrest })); bg.remove(); toast(T("sd.back", { n: r.title || r.folder }), 4000); await refresh(); ssClosed(slug); }
+      try { const r = await api("/api/chat/restore", ssBody(slug, { id: b.dataset.sscrest })); bg.remove(); toast(T("sd.back", { n: r.title || r.folder }) + (r.project_restored ? " " + T("ss.trash.with", { f: r.project_restored }) : ""), 4000); await refresh(); ssClosed(slug); }
       catch (e) { toast(e.message, 5000); }
     });
     if (b.dataset.ssrest) return busy(b, T("ss.res.wait"), async () => {
