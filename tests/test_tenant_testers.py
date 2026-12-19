@@ -822,3 +822,26 @@ def test_space_revive_own_sleeping_window_only(world, monkeypatch):
     assert call(w, "/api/revive", {"w": w["other_w"]})[0] == 404                      # окно другого пространства
     assert call(w, "/api/revive", {"w": w["owner_w"]})[0] == 404                      # окно владельца
     assert call(w, "/api/revive", {"w": "нет-такого"})[0] == 404 and woke == []       # ничего не разбужено
+
+
+def test_revive_member_only_own_window(world, monkeypatch):
+    """Участник без пространства будит только свои окна: окно владельца и чужое — отказ, ничего не разбужено; своё — да;
+    владелец — любое (как прежде)."""
+    w, p = world, world["p"]
+    woke, orig = [], p.tmux.window
+    monkeypatch.setattr(p.tmux, "window", lambda x: ({**orig(x), "sleep": True} if orig(x) else None))
+    monkeypatch.setattr(p.tmux, "wake_open", lambda x: woke.append(x))
+    owner_win = w["owner_w"]
+    assert call(w, "/api/revive", {"w": owner_win}, who=MEMBER)[0] == 404 and woke == []     # чужое (окно владельца)
+    assert call(w, "/api/revive", {"w": "нет-такого"}, who=MEMBER)[0] == 404 and woke == []
+    real = p.tmux.window(owner_win)
+    mine = {**real, "sleep": True, "by": str(MEMBER)}
+    monkeypatch.setattr(p.tmux, "window", lambda x: mine if x == owner_win else None)
+    code, r = call(w, "/api/revive", {"w": owner_win}, who=MEMBER)                          # своё (метка «кто открыл»)
+    assert code == 200 and r == {"id": owner_win, "woke": True} and woke == [owner_win]
+    woke.clear()
+    foreign = {**real, "sleep": True, "by": "999"}
+    monkeypatch.setattr(p.tmux, "window", lambda x: foreign if x == owner_win else None)
+    assert call(w, "/api/revive", {"w": owner_win}, who=MEMBER)[0] == 404 and woke == []    # чужая метка — отказ
+    code, r = call(w, "/api/revive", {"w": owner_win}, who=OWNER)                           # владелец — любое
+    assert code == 200 and r["woke"] is True and woke == [owner_win]

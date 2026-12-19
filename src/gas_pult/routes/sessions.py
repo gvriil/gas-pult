@@ -277,10 +277,16 @@ def folder(self, b: dict):
 
 
 def revive(self, b: dict):
-    """POST /api/revive — разбудить спящий / поднять остановленный чат. Участник пространства — только своё окно"""
+    """POST /api/revive — разбудить спящий / поднять остановленный чат. Участник — только своё окно (как «Закрыть» и
+    «Удалить» своих, GAS-126); участник пространства — окно своего пространства; владелец и админ — любое"""
     panel = self.panel
+    _, role, uid = self.who()
     if self.space():
         self.space_win(b)                      # чужое окно и окно другого пространства — «окна уже нет» (404)
+    elif role not in ("owner", "admin") and getattr(self, "focused", None) is None:
+        w = panel.tmux.window(str(b.get("w", "")))
+        if not w or str(w.get("by") or "") != str(uid):
+            raise LookupError("окна уже нет")  # чужое окно не будим и не поднимаем
     return panel.revive(str(b.get("w", "")), self.terms_uid(), focus_rec=self.active_focus())
 
 
