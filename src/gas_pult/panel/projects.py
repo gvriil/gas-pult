@@ -21,6 +21,7 @@ from gas_pult import (
     chat_trash,
     chatlist,
     chatmcp,
+    chatmode,
     claude_trust,
     config,
     gate,
@@ -215,7 +216,7 @@ class ProjectsPart:
     def project_session(self, pid: str, profile: str = "", person: int | None = None, uid=None,
                         model: str = "", mcp_off: list | None = None, effort: str = "",
                         guest: bool | dict = False, allowed_agents: set[str] | None = None,
-                        focus_rec: dict | None = None) -> dict:
+                        focus_rec: dict | None = None, mode: str = "") -> dict:
         """«Новая сессия в проекте»: ещё одно окно в главной папке проекта, даже если там уже работает чат — у каждого
         свой журнал (``--session-id``). Поставщик и модель — по умолчанию проекта, если не выбраны. ``guest`` —
         открывает человек по ссылке (у тестового профиля — её запись), ``allowed_agents`` — что ссылке открыто."""
@@ -233,7 +234,8 @@ class ProjectsPart:
             self.check(profile, uid)
         out = self.open_in(path, profile, person, uid, model=router.valid_model(model) or p.get("model") or "",
                            mcp_off=chatmcp.norm(mcp_off) if mcp_off else None,
-                           effort=effort if effort in EFFORTS else "", guest=guest, focus_rec=focus_rec)
+                           effort=effort if effort in EFFORTS else "", guest=guest, focus_rec=focus_rec,
+                           mode=chatmode.check(mode) if mode else "")
         return {**out, "project": p["id"]}
 
     INSTR_MAX = 20000
@@ -846,14 +848,19 @@ class ProjectsPart:
         return raw
 
     def space_project_session(self, pid: str, allowed: str | None, effort: str = "", uid=None,
-                              focus_rec: dict | None = None, profile: str = "", model: str = "") -> dict:
+                              focus_rec: dict | None = None, profile: str = "", model: str = "",
+                              mode: str = "") -> dict:
         """«Новый чат в проекте»: ещё одно окно пространства в ЭТОЙ папке, свой журнал (``--session-id``)."""
         if not tenants.enabled():
             raise ValueError("демо-пространство ещё не готово — владелец пульта включит его")
         slug, folder, path = space_projects.parse(pid, allowed)
         self._verify_paid_launch(self._space_profile(slug), uid, focus_rec=focus_rec, tenant_slug=slug)
         pick, model = self.space_pick(slug, uid, profile, model)  # из профилей пространства
+        prof = pick or (self.space_profile(slug, uid) if uid is not None else "")
+        mode = chatmode.require("antigravity" if prof == space_agy.MARK else prof, mode) if mode else ""
         sid = str(uuid.uuid4())
+        if mode != "normal" and mode:                    # режим — до запуска: tenants.with_mode читает его по sid
+            self.projects.set_mode(sid, mode)
         flag = f" --model {shlex.quote(model)}" if model else ""
         args = f"--session-id {sid}{effort_flag(effort)}{flag}"
         raw = self.space_project_open(slug, folder, path, args, sid, uid=uid, profile=pick)

@@ -463,7 +463,7 @@
 
 - Кто: участник и выше · метки: `SPACE_OK`, `BUDGET`, `FOCUS_PROJ`
 - Что делает: «Новая сессия в проекте» — ещё одно окно со своим журналом
-- Вход: `id`, `effort`, `profile`, `model`, `mcp_off` · выход: —
+- Вход: `mode`, `id`, `effort`, `profile`, `model`, `mcp_off` · выход: —
 
 ### `GET /api/project/delete-preview`
 
@@ -482,6 +482,12 @@
 - Кто: участник и выше · метки: `SPACE_OK`, `cap:cap.dev_sessions`
 - Что делает: «Новый проект»: папка, инструкции, первая сессия
 - Вход: `name`, `instructions`, `folder`, `profile`, `model`, `no_folder` · выход: —
+
+### `GET /api/chat/modes`
+
+- Кто: любой вошедший · метки: `SPACE_OK`
+- Что делает: режимы чата для выбора: подписи и поддерживает ли их агент (?profile=)
+- Вход: `profile` · выход: —
 
 ### `GET /api/chat/trash`
 

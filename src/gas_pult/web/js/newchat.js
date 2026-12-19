@@ -56,10 +56,28 @@ export function paint() {
   $("draftBar").innerHTML = (p ? chip("data-dfold", "folder", DRAFT.place ? "Проект: подберу" : p.name, DRAFT.place ? "Проект и чат предложу по тексту — отправите вы" : "Проект: куда положить чат") : "")
     + (DRAFT.route ? `<button class="dchip${DRAFT.model ? " on" : ""}" type="button" data-droute aria-pressed="${!!DRAFT.model}" title="${esc("Почему: " + DRAFT.route.why)}">${ic(DRAFT.model ? "check" : "spark")}<span>${esc((DRAFT.model ? "" : "Подходит: ") + DRAFT.route.label)}</span></button>` : "")
     + chip("data-dmodel", mIcon, mText, claude && !dev() ? "Авто, быстро, обычно или глубоко; «Точнее…» — модель и усилие" : "Модель и усилие — один выбор", !!(DRAFT.model || DRAFT.effort || DRAFT.auto))
+    + chip("data-dmode", MODE_ICON[DRAFT.mode || "normal"], "Режим: " + (MODES[DRAFT.mode || "normal"]?.label || "Обычный").toLowerCase(),
+      "Память, инструкции и подключения этого чата", !!DRAFT.mode)
     + (MCP?.length ? chip("data-dmcp", "puzzle", "Подключения: " + onCount(DRAFT.mcpOff) + (DRAFT.mcpOff.length ? " из " + okCount() : ""),
       claude ? "Какие подключения доступны этому чату" : "У другого агента подключения — в его настройках", DRAFT.mcpOff.length > 0) : "");
   $("input").placeholder = "Напишите, что нужно…";
   if (MCP === null) { MCP = []; Promise.all([api("/api/mcp"), part("logos").catch(() => null)]).then(([d, l]) => { MCP = d.servers || []; LG = l; if (DRAFT) paint(); }).catch(() => {}); }
+}
+
+// Режимы чата (GAS-122): подписи — с сервера (chatmode.py); у агента без режимов — так и написано, не молча.
+const MODE_ICON = { normal: "chat", temporary: "wait", project_only: "folder", isolated: "lock" };
+let MODES = { normal: { label: "Обычный" } }, MODES_NOTE = "";
+const loadModes = (profile) => api("/api/chat/modes?profile=" + encodeURIComponent(profile || "claude")).then((d) => {
+  MODES = Object.fromEntries((d.modes || []).map((m) => [m.id, m])); MODES_NOTE = d.supported ? "" : d.note || "этот агент не поддерживает режим чата — выберите Claude"; return d;
+});
+const draftProfile = () => DRAFT?.profile || projOf(DRAFT?.proj)?.profile || "claude";
+function modeMenu(anchor) {
+  loadModes(draftProfile()).then(() => {
+    const off = !!MODES_NOTE;
+    popMenu(anchor, [...Object.values(MODES).map((m) => ({ icon: MODE_ICON[m.id] || "chat", label: m.label, on: (DRAFT.mode || "normal") === m.id,
+      sub: off && m.id !== "normal" ? MODES_NOTE : m.about,
+      run: () => { if (off && m.id !== "normal") return toast(MODES_NOTE, 4500); DRAFT.mode = m.id === "normal" ? "" : m.id; paint(); } }))]);
+  }).catch((e) => toast("Режимы: " + e.message, 4000));
 }
 
 const okCount = () => (MCP || []).filter((x) => x.ok).length;
@@ -79,7 +97,8 @@ function mcpMenu(anchor) {
 $("draftBar").onclick = (e) => {
   if (!DRAFT) return;
   const f = e.target.closest("[data-dfold]"), m = e.target.closest("[data-dmodel]"), r = e.target.closest("[data-droute]");
-  const mc = e.target.closest("[data-dmcp]");
+  const mc = e.target.closest("[data-dmcp]"), md = e.target.closest("[data-dmode]");
+  if (md) return modeMenu(md);
   const back = () => { paint(); $("input").focus(); };
   if (r && DRAFT.route) {                              // роутер (router.py): подсказка — нажал, чат запустится с этой моделью
     const on = !DRAFT.model; Object.assign(DRAFT, on ? { profile: DRAFT.route.profile, model: DRAFT.route.model } : { profile: "", model: "" });
@@ -164,9 +183,10 @@ export async function send() {
     }
     if (DRAFT !== dr) return;
     const off = isClaude() ? (dr.mcpOff || []) : [];
+    const mode = dr.mode ? { mode: dr.mode } : {};     // режим — запросом; сервер откажет агенту без режимов, текст остаётся
     const d = dr.opened || (p
-      ? await api("/api/project/session", { id: dr.proj, profile: dr.profile, model: dr.model || "", mcp_off: off, effort: dr.effort || "" })
-      : await api("/api/new", { name: "", effort: dr.effort || "", ...(meta?.space ? { profile: dr.profile || "", model: dr.model || "" } : {}) }));
+      ? await api("/api/project/session", { id: dr.proj, profile: dr.profile, model: dr.model || "", mcp_off: off, effort: dr.effort || "", ...mode })
+      : await api("/api/new", { name: "", effort: dr.effort || "", ...mode, ...(meta?.space ? { profile: dr.profile || "", model: dr.model || "" } : {}) }));
     if (!d.id) throw new Error("Пульт не вернул идентификатор нового чата.");
     dr.opened = d;  // timeout from discovery must never create a second window
     if (!await waitForDraftWindow(d.id, () => DRAFT === dr, refresh,
@@ -213,4 +233,21 @@ export async function chatMcp(s) {
     }, 5000);
   };
   show();
+}
+
+
+// Режим открытого чата: выбор → «Перезапущу чат» (память и подключения — при запуске; переписка та же, ничего не стирается).
+export async function chatMode(s) {
+  let d;
+  try { d = await loadModes(s.harness || s.profile || "claude"); } catch (e) { return toast("Режимы: " + e.message, 4000); }
+  const now = s.mode || "normal", off = !d.supported;
+  sheet("Режим чата", [...(d.modes || []).map((m) => ({ label: m.label, icon: MODE_ICON[m.id] || "chat", on: now === m.id,
+    sub: off && m.id !== "normal" ? d.note : m.about,
+    run: async () => {
+      if (off && m.id !== "normal") return toast(d.note, 4500);
+      if (m.id === now) return toast("Без изменений");
+      try { const r = await api("/api/chat/mode", { w: s.id, mode: m.id }); toast("Режим: " + m.label.toLowerCase() + " · чат перезапущен, переписка та же", 3500); await refresh(); if (r.id) await openSession(r.id); }
+      catch (e) { toast("Не вышло: " + e.message, 5000); }
+    } })),
+    ...(off ? [{ label: "Режимы недоступны у этого агента", icon: "warn", sub: d.note, run: () => toast(d.note, 4500) }] : [])]);
 }
