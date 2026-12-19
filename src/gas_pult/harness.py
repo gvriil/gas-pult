@@ -62,14 +62,16 @@ class Harness:
         """id разговора по его журналу."""
         return getattr(f, "sid", "") or f.stem
 
-    def started(self, path: str, since: float) -> list[tuple[str, float]]:
+    def started(self, path: str, since: float, home: Path | None = None) -> list[tuple[str, float]]:
         """Разговоры папки, начатые не раньше ``since``: [(sid, когда)] — для ``bind`` там, где процесс свой разговор
-        не называет (OpenCode, Hermes)."""
+        не называет (OpenCode, Hermes; Antigravity в пространстве — чужой пользователь, ``/proc`` его не открывает).
+        ``home`` — папка Claude того, чьё окно (журнал Antigravity лежит рядом)."""
         return []
 
-    def first_user(self, path: str, sid: str) -> str:
+    def first_user(self, path: str, sid: str, home: Path | None = None) -> str:
         """Первое сообщение человека в разговоре — по нему ``bind`` узнаёт, чьё это окно."""
-        return next((m["text"] for m in self.history(path, 10**6, sid=sid)[0] if m.get("role") == "user"), "")
+        items = self.history(path, 10**6, home=home, sid=sid)[0]
+        return next((m["text"] for m in items if m.get("role") == "user"), "")
 
     def history(self, path: str, limit: int = 30, before: int | None = None, home: Path | None = None,
                 sid: str = "", file: Path | None = None) -> tuple[list[dict], bool]:
@@ -319,7 +321,7 @@ class _DbAgent(Harness):
     def latest(self, path, home=None):
         return self.store.ref(path)
 
-    def started(self, path, since):
+    def started(self, path, since, home=None):
         return self.store.started(path, since)
 
     def _rows(self, path, sid="", ref=None):
@@ -691,6 +693,9 @@ class Antigravity(Harness):
     def live_sid(self, pid):
         return agy_journal.live_sid(pid)                     # замок разговора, открытый процессом, иначе аргументы
 
+    def started(self, path, since, home=None):
+        return agy_journal.started(path, since, home)        # окно пространства: ``/proc`` чужого пользователя закрыт
+
     def launch(self, sid: str = "", resume: bool = False, path: str = "", home: Path | None = None,
                model: str = "", effort: str = "", mcp: bool = False, full: bool = False,
                guest_home: Path | None = None, auto: str = "") -> str:
@@ -750,7 +755,9 @@ def bind(w: dict, wins: list[dict], sends=None) -> str:
     if not born or not w.get("path"):
         return ""
     taken = {str(x.get("sid") or "") for x in wins if x.get("id") != w.get("id")}
-    cands = sorted((c for c in h.started(w["path"], born - BORN_SLACK) if c[0] not in taken), key=lambda c: c[1])
+    from gas_pult import people
+    home = people.home_of(w)
+    cands = sorted((c for c in h.started(w["path"], born - BORN_SLACK, home) if c[0] not in taken), key=lambda c: c[1])
     if not cands:
         return ""
     real = os.path.realpath(w["path"])
@@ -759,7 +766,7 @@ def bind(w: dict, wins: list[dict], sends=None) -> str:
     heads = {r["head"]: r.get("w") for r in (sends() if sends else []) if r.get("head") and r.get("res")}
     free = []
     for sid, at in cands:
-        owner = heads.get(deliveries.head(h.first_user(w["path"], sid))) if heads else None
+        owner = heads.get(deliveries.head(h.first_user(w["path"], sid, home))) if heads else None
         if owner == w.get("id"):
             return sid
         if owner is None:
