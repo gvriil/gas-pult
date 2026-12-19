@@ -161,6 +161,10 @@ SPACE_PROJ = ("/api/projects", "/api/project", "/api/project/sessions", "/api/pr
 # (``SPACE_AMB``), перезапуск чужого чата — отказ внутри маршрута.
 SPACE_OWN_WINDOW = ("/api/effort", "/api/notify-done", "/api/notify/level")
 SPACE_OK |= set(SPACE_OWN_WINDOW)
+# Удалить чат и вернуть из корзины — один адрес и для владельца, и для участника (0015): обработчик сам находит, чей чат
+# (``routes.projects.chat_where``); участнику — только своё пространство, чужое окно и проект — «нет».
+SPACE_CHAT = ("/api/chat/delete", "/api/chat/restore")
+SPACE_OK |= set(SPACE_CHAT)
 SPACE_OK |= set(SPACE_PROJ)
 # Свои интеграции пространства (GAS-38 (в), space_mcp.py): список, «Подключить», «Отключить» — только своего.
 SPACE_MCP = ("/api/space/mcp", "/api/space/mcp/add", "/api/space/mcp/remove")
@@ -186,30 +190,30 @@ SPACE_EMPTY = {"/api/mcp": {"servers": []}, "/api/route": {"route": None}, "/api
 # перенести его в SPACE_OK (его тут же проверит test_space_isolation).
 SPACE_CLOSED = frozenset({
     "/api/active", "/api/agy", "/api/agy/prefs", "/api/bridge/bridge.mjs", "/api/bridge/claim", "/api/bridge/code",
-    "/api/bridge/install.ps1", "/api/bridge/install.sh", "/api/bridge/rpc", "/api/bridge/ws", "/api/chat/delete",
-    "/api/chat/move", "/api/chat/restore", "/api/chat/trash", "/api/commands", "/api/confirm/check",
-    "/api/confirm/start", "/api/confirm/verify", "/api/debug/shell/end", "/api/debug/shell/new", "/api/debug/shells",
-    "/api/demo/info", "/api/drafts/check", "/api/email", "/api/email/bind", "/api/email/confirm",
-    "/api/email/options", "/api/email/remove", "/api/files", "/api/files/revoke", "/api/focus/ask",
-    "/api/focus/auth", "/api/focus/auth/email", "/api/focus/auth/email/verify", "/api/focus/auth/tg",
-    "/api/focus/back", "/api/focus/back/email", "/api/focus/back/email/verify", "/api/focus/back/tg",
-    "/api/focus/bridge", "/api/focus/bridge/pair", "/api/focus/bridge/private", "/api/focus/bridge/revoke",
-    "/api/focus/device", "/api/focus/extend", "/api/focus/guard/email", "/api/focus/guard/options",
-    "/api/focus/list", "/api/focus/new", "/api/focus/open", "/api/focus/qr", "/api/focus/revoke", "/api/focus/send",
-    "/api/folder", "/api/gate/desktop", "/api/instr", "/api/instr/file", "/api/instr/file/remove", "/api/invite",
-    "/api/invite/check", "/api/invite/enter", "/api/login/2fa", "/api/login/email/start", "/api/login/email/verify",
-    "/api/login/methods", "/api/login/oidc/{provider}/{step}", "/api/login/passkey/options",
-    "/api/login/passkey/verify", "/api/login/start", "/api/login/tg", "/api/login/verify", "/api/mcp/add",
-    "/api/mcp/connected", "/api/mcp/finish", "/api/mcp/login", "/api/mcp/remove", "/api/model",
-    "/api/module/schedule", "/api/modules", "/api/modules/create", "/api/mt", "/api/mt/audio", "/api/mt/card",
-    "/api/offer/{code}", "/api/offer/{code}/{act}", "/api/oidc", "/api/oidc/link", "/api/oidc/unlink", "/api/order",
-    "/api/pin", "/api/project/about", "/api/project/chat", "/api/project/update", "/api/q/{code}",
-    "/api/q/{code}/live", "/api/q/{code}/open", "/api/q/{code}/save", "/api/q/{code}/stt", "/api/q/{code}/submit",
-    "/api/restart", "/api/share", "/api/share/devices", "/api/share/devices/new", "/api/share/devices/revoke",
-    "/api/share/done", "/api/share/file", "/api/share/list", "/api/space/model", "/api/space/models", "/api/upload",
-    "/api/v1/activity", "/api/v1/drafts", "/api/v1/files", "/api/v1/files/revoke", "/api/v1/history", "/api/v1/last",
-    "/api/v1/project", "/api/v1/project/history", "/api/v1/project/sessions", "/api/v1/projects", "/api/v1/send",
-    "/api/v1/sessions", "/api/v1/tasks", "/api/v1/tasks/add", "/api/v1/tasks/update", "/api/voice/preview",
+    "/api/bridge/install.ps1", "/api/bridge/install.sh", "/api/bridge/rpc", "/api/bridge/ws", "/api/chat/move",
+    "/api/chat/trash", "/api/commands", "/api/confirm/check", "/api/confirm/start", "/api/confirm/verify",
+    "/api/debug/shell/end", "/api/debug/shell/new", "/api/debug/shells", "/api/demo/info", "/api/drafts/check",
+    "/api/email", "/api/email/bind", "/api/email/confirm", "/api/email/options", "/api/email/remove", "/api/files",
+    "/api/files/revoke", "/api/focus/ask", "/api/focus/auth", "/api/focus/auth/email",
+    "/api/focus/auth/email/verify", "/api/focus/auth/tg", "/api/focus/back", "/api/focus/back/email",
+    "/api/focus/back/email/verify", "/api/focus/back/tg", "/api/focus/bridge", "/api/focus/bridge/pair",
+    "/api/focus/bridge/private", "/api/focus/bridge/revoke", "/api/focus/device", "/api/focus/extend",
+    "/api/focus/guard/email", "/api/focus/guard/options", "/api/focus/list", "/api/focus/new", "/api/focus/open",
+    "/api/focus/qr", "/api/focus/revoke", "/api/focus/send", "/api/folder", "/api/gate/desktop", "/api/instr",
+    "/api/instr/file", "/api/instr/file/remove", "/api/invite", "/api/invite/check", "/api/invite/enter",
+    "/api/login/2fa", "/api/login/email/start", "/api/login/email/verify", "/api/login/methods",
+    "/api/login/oidc/{provider}/{step}", "/api/login/passkey/options", "/api/login/passkey/verify",
+    "/api/login/start", "/api/login/tg", "/api/login/verify", "/api/mcp/add", "/api/mcp/connected",
+    "/api/mcp/finish", "/api/mcp/login", "/api/mcp/remove", "/api/model", "/api/module/schedule", "/api/modules",
+    "/api/modules/create", "/api/mt", "/api/mt/audio", "/api/mt/card", "/api/offer/{code}",
+    "/api/offer/{code}/{act}", "/api/oidc", "/api/oidc/link", "/api/oidc/unlink", "/api/order", "/api/pin",
+    "/api/project/about", "/api/project/chat", "/api/project/update", "/api/q/{code}", "/api/q/{code}/live",
+    "/api/q/{code}/open", "/api/q/{code}/save", "/api/q/{code}/stt", "/api/q/{code}/submit", "/api/restart",
+    "/api/share", "/api/share/devices", "/api/share/devices/new", "/api/share/devices/revoke", "/api/share/done",
+    "/api/share/file", "/api/share/list", "/api/space/model", "/api/space/models", "/api/upload", "/api/v1/activity",
+    "/api/v1/drafts", "/api/v1/files", "/api/v1/files/revoke", "/api/v1/history", "/api/v1/last", "/api/v1/project",
+    "/api/v1/project/history", "/api/v1/project/sessions", "/api/v1/projects", "/api/v1/send", "/api/v1/sessions",
+    "/api/v1/tasks", "/api/v1/tasks/add", "/api/v1/tasks/update", "/api/voice/preview",
 })
 OWNER_ONLY |= {"/api/people/level"}
 # «Поставщики» человека (владелец 18.12): OpenRouter, Claude, Gemini — открывает только владелец (модель и расход).
