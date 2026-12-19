@@ -146,8 +146,12 @@ def prefs_set(self, b: dict):
     if rate is not None and (isinstance(rate, bool) or not isinstance(rate, int | float)):
         raise ValueError("скорость — 1, 1.25, 1.5 или 2")
     tz = None if b.get("tz") is None else str(b.get("tz"))
+    mo = b.get("menu_order")
+    if mo is not None and not isinstance(mo, dict):
+        raise ValueError("порядок меню — словарь «меню → пункты»")
     p = panel.people.set_prefs(uid, None if b.get("simple") is None else b.get("simple") is True,
-                               None if lang is None else str(lang), None if rate is None else float(rate), tz)
+                               None if lang is None else str(lang), None if rate is None else float(rate),
+                               tz, menu_order=mo)
     if tz and (slug := self.space()):                       # пояс человека пространства — и в его «Напомни …»
         try:
             space_remind.set_tz(slug, tz)
