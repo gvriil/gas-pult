@@ -34,6 +34,7 @@ const STYLE = `
 .xp-how p { margin: 0 0 8px; } .xp-how p:last-child { margin-bottom: 0; }
 .xp-how code { display: block; margin: 0 0 8px; padding: 6px 8px; border-radius: 6px; background: var(--bg-surface); font-size: calc(13px * var(--fz, 1)); overflow-wrap: anywhere; }
 .sheet .xp-how .btn.ghost { width: auto; margin: 0; min-height: 36px; }
+.xp-h.xp-g { margin-top: 8px; }
 .xp-src { color: var(--text-muted); font-size: calc(12px * var(--fz, 1)); }
 .xp-info { padding: 8px 10px; color: var(--text-secondary); font-size: calc(14px * var(--fz, 1)); }
 .xp-foot { padding: 10px 14px 4px; background: var(--bg-surface); border-top: 1px solid var(--border-subtle); }
@@ -210,10 +211,20 @@ export async function pick(go, exclude, opt) {
     return (exOf("claude")?.usable ?? true) && !!prOf(sel.pr)?.usable
       && !(sw && !agentWin && sel.pr === exclude && !sel.model && !foreignClaude && !stoppedWin);
   };
+  // группы (владелец 19.12): сначала подписки — Claude, Codex, Antigravity, потом остальное; у поставщиков — Claude, затем
+  // OpenRouter и другие ключи API. Один порядок у владельца и в пространстве.
+  const SUBS = ["claude", "codex", "antigravity"];
+  const head = (k) => `<div class="xp-h xp-g">${esc(T(k))}</div>`;
+  const grouped = (list, isSub, kSub, kOther, render) => {
+    const a = list.filter(isSub), b = list.filter((x) => !isSub(x));
+    return (a.length ? head(kSub) + a.map(render).join("") : "") + (b.length ? head(kOther) + b.map(render).join("") : "");
+  };
   const draw = () => {
     const ex = exOf(sel.ex), claude = sel.ex === "claude";
-    const cols = [col("ex.executor", execs.map((x) => row(x, !sel.auto && x.id === sel.ex, exNote(x))).join("")),
-      col("ex.provider", claude ? provs.map((x) => row(x, !sel.auto && x.id === sel.pr, prNote(x))).join("") : own(ex))];
+    const cols = [col("ex.executor", grouped(execs, (x) => SUBS.includes(x.id), "ex.group.sub", "ex.group.agents",
+        (x) => row(x, !sel.auto && x.id === sel.ex, exNote(x)))),
+      col("ex.provider", claude ? grouped(provs, (x) => x.id === "claude", "ex.group.sub", "ex.group.api",
+        (x) => row(x, !sel.auto && x.id === sel.pr, prNote(x))) : own(ex))];
     if (sw || (full && opt?.all)) cols.push(col("ex.model", sel.auto ? info(T("ex.model.auto")) : claude ? modelRows(prOf(sel.pr)) : ownModels(ex)));
     body.innerHTML = autoRow() + `<div class="xp-cols" style="--xp-n:${cols.length}">${cols.join("")}</div>`;
     ok.textContent = T("ex.pick") + ": " + name(); ok.disabled = !can();
