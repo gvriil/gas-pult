@@ -443,7 +443,7 @@ class VoicePart:
             head: bool = False, key: str = "") -> bytes:
         """``head`` — только начало ответа (первые предложения): панель играет его сразу, пока готовится весь
         ответ, — первый звук через доли секунды, а не после синтеза всего текста (#190)."""
-        text = transcripts.clean(self.message(w, msg, key))
+        text = transcripts.clean(self.message(w, msg, key) if key else self.message(w, msg))
         text = (text if full else brief(text))[:3500]   # «кратко» (full=0) — для старых панелей; новая шлёт full=1
         if head:
             text = head_of(text)
