@@ -715,3 +715,10 @@
 .sheet.ask .ask-btns { display: flex; gap: 8px; margin-top: 20px; }
 .sheet.ask .ask-btns button { flex: 1 1 0; width: auto; margin: 0; }
 @media (min-width: 900px) { .sheet.ask { width: min(420px, 100%); } .sheet.ask .ask-btns { justify-content: flex-end; } .sheet.ask .ask-btns button { flex: 0 0 auto; min-width: 112px; } }
+
+/* ===== «Инструкции»: файлы-контекст уровня (js/projabout.js) ===== */
+.pa-files { list-style: none; margin: 0 0 8px; padding: 0; }
+.pa-files:empty { display: none; }
+.pa-files li { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+.pa-files small { color: var(--text-muted); }
+.pa-files .btn { flex: none; width: auto; min-height: 36px; padding: 0 12px; }
