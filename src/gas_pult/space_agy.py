@@ -25,9 +25,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import shlex
 import shutil
+import subprocess
 from pathlib import Path
 
 from gas_pult import agy_journal, tenants
@@ -37,6 +39,7 @@ TOKEN = Path(".gemini") / "antigravity-cli" / "antigravity-oauth-token"   # то
 # agy 1.6 пишет вход в «…-token-unified» (и «…-unified-session»), прежние версии — в «…-token»: годится любой
 TOKENS = "antigravity-oauth-token*"
 MARK = "antigravity"
+DEFAULT_EFFORT = "high"           # усилие по умолчанию — явное, не «Авто» программы
 LOGIN = "Вход Gemini"
 # Удаление и необратимое — всегда вопрос (agy: слово или начало команды, docs/permissions «command(prefix)»)
 ASK = tuple(f"command({c})" for c in (
@@ -78,10 +81,13 @@ def command(slug: str, path: str = "", sid: str = "", model: str = "", effort: s
     (``--conversation``)."""
     cmd = (f"export PATH={shlex.quote(tenants.path_env(slug, base_root))}; "
            f"env HOME={shlex.quote(str(home(slug, base_root)))} agy")
-    if m := agy_journal.valid_model(model):
+    pick = {"model": agy_journal.valid_model(model), "effort": agy_journal.valid_effort(effort)}
+    with contextlib.suppress(OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+        # явные модель и усилие, а не «Авто» программы (владелец 19.12): первая модель списка, если человек не выбрал
+        pick = agy_journal.explicit(pick, agy_journal.models_cached(home(slug, base_root))["models"])
+    if m := pick["model"]:
         cmd += f" --model {shlex.quote(m)}"
-    if e := agy_journal.valid_effort(effort):
-        cmd += f" --effort {e}"
+    cmd += f" --effort {pick['effort'] or DEFAULT_EFFORT}"
     cmd += f" --settings {shlex.quote(settings(path))}"
     if s := agy_journal.valid_sid(sid):
         cmd += f" --conversation {s}"
