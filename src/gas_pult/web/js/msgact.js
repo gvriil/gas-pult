@@ -1,6 +1,7 @@
-// Действия с сообщением чата (GAS-122 PR3a, docs/MEMORY-MATRIX.md §11): «В задачу» и «В напоминание» — владельцу, где есть
-// доска задач (/api/tasks/add — только владелец). Ничего не отправляется людям; задача помнит чат и разговор, откуда она.
-// Прочим ролям кнопки нет: у них свои напоминания — словами агенту пространства («Напомни завтра в десять …»).
+// Действия с сообщением чата (GAS-122 PR3a/3b, docs/MEMORY-MATRIX.md §11): одна кнопка у всех, разница — куда она пишет
+// (0015). Владелец: «В задачу» (/api/tasks/add) и «В напоминание» (та же доска). Человек в пространстве: «В напоминание»
+// (/api/space/remind → его napomni, пояс из его настроек); доски задач у него нет — пункта «В задачу» тоже нет.
+// Наблюдателю и гостю ссылки кнопки нет. Ничего не отправляется людям; задача помнит чат и разговор, откуда она.
 
 const clean = (t) => String(t || "").replace(/[#*_`>|]/g, "").replace(/\s+/g, " ").trim();
 export const titleOf = (text) => {
@@ -10,12 +11,16 @@ export const titleOf = (text) => {
 export const taskBody = (text, s) => ({ title: titleOf(text), text: String(text || "").trim().slice(0, 2000), next: "открыть чат и разобрать сообщение",
   chat: s?.id ? String(s.id).slice(0, 20) : "", sid: s?.sid || "", chat_title: s?.title || "", by: "owner" });
 
-async function add(body, done) {
-  try { await api("/api/tasks/add", body); toast(done, 3500); } catch (e) { toast("Не вышло: " + e.message, 5000); }
+async function send(path, body, done) {
+  try { await api(path, body); toast(done, 3500); } catch (e) { toast("Не вышло: " + e.message, 5000); }
 }
+const add = (body, done) => send("/api/tasks/add", body, done);
 
 export const remindBody = (text, s, at, mine, tz) => ({ ...taskBody(text, s), remind_at: at, ...(tz ? { tz } : {}),
   scope: mine ? "personal" : "work", next: "напомнить" });
+
+export const spaceRemindBody = (text, at, mine, tz) => ({ text: titleOf(text), at: at.replace("T", " "), personal: !!mine, ...(tz ? { tz } : {}) });
+export const hasBoard = () => meta?.role === "owner" && !meta?.space;     // доска задач — у владельца
 
 const pad = (n) => String(n).padStart(2, "0");
 const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -35,7 +40,9 @@ function remindSheet(text, s) {                                // своё по�
     if (!at.value) return toast("Выберите день и время");
     const tz = meta?.prefs?.tz || meta?.prefs?.tz_default || Intl.DateTimeFormat().resolvedOptions().timeZone || "";
     bg.remove();
-    await add(remindBody(text, s, at.value, bg.querySelector("#remMine").checked, tz), "Напомню " + at.value.replace("T", " в "));
+    const mine = bg.querySelector("#remMine").checked, done = "Напомню " + at.value.replace("T", " в ");
+    if (hasBoard()) await add(remindBody(text, s, at.value, mine, tz), done);
+    else await send("/api/space/remind", spaceRemindBody(text, at.value, mine, tz), done);
   };
   bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-close]")) bg.remove(); });
 }
@@ -43,6 +50,6 @@ function remindSheet(text, s) {                                // своё по�
 export function menu(anchor, text, s) {
   if (!String(text || "").trim()) return toast("В сообщении нет текста");
   popMenu(anchor, [
-    { label: "В задачу", icon: "tasks", sub: "появится в «Задачах» с этим чатом", run: () => add(taskBody(text, s), "Задача добавлена — «Задачи»") },
+    ...(hasBoard() ? [{ label: "В задачу", icon: "tasks", sub: "появится в «Задачах» с этим чатом", run: () => add(taskBody(text, s), "Задача добавлена — «Задачи»") }] : []),
     { label: "В напоминание…", icon: "bell", sub: "пульт напомнит в нужное время", run: () => remindSheet(text, s) }]);
 }

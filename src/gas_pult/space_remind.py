@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import shlex
 import subprocess
@@ -261,6 +262,33 @@ def set_tz(slug: str, tz: str, timeout: int = 30) -> bool:
         return False
     out = space_sessions.sh(slug, f"python3 -c {shlex.quote(SET_TZ)} {shlex.quote(tz)}", timeout=timeout)
     return bool(_parse(out).get("ok"))
+
+
+AT = re.compile(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}")
+
+
+def add(slug: str, title: str, at: str, tz: str = "", personal: bool = False, timeout: int = 30) -> str:
+    """Поставить напоминание в ``napomni`` пространства (кнопка «В напоминание…» у сообщения; та же команда, что у
+    агента, — один путь на людей и агента). ``at`` — «ГГГГ-ММ-ДД ЧЧ:ММ» по поясу человека, ``tz`` — его пояс из настроек
+    (только из справочника; пусто — пояс, записанный в пространстве). Команды нет — ставим сами. Время прошло и прочие
+    отказы ``napomni`` — ``ValueError`` с его текстом. Возвращает его ответ («напомню: …»)."""
+    from gas_pult.people import check_zone
+    title = " ".join(str(title or "").split())[:200]
+    at = str(at or "").strip().replace("T", " ")
+    if not title:
+        raise ValueError("нечего напоминать — в сообщении нет текста")
+    if not AT.fullmatch(at):
+        raise ValueError("когда напомнить: ГГГГ-ММ-ДД ЧЧ:ММ")
+    zone = check_zone(tz) if tz else ""
+    if "NO" in space_sessions.sh(slug, f'[ -x "{BIN}" ] && echo OK || echo NO', timeout=timeout).split():
+        install(slug, timeout)
+    cmd = f'"{BIN}" {shlex.quote(title)} --at {shlex.quote(at)}' + (f" --tz {shlex.quote(zone)}" if zone else "") \
+        + (" --personal" if personal else "")
+    try:
+        out = space_sessions.sh(slug, cmd, timeout=timeout)
+    except RuntimeError as e:
+        raise ValueError(str(e).removeprefix("не записал: ")) from None
+    return out.strip().splitlines()[-1] if out.strip() else "напомню"
 
 
 def _parse(out: str) -> dict:

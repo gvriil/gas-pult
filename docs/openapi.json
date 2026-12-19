@@ -2598,6 +2598,61 @@
    }
   },
 
+  "/api/space/remind": {
+   "post": {
+    "summary": "«В напоминание…» у сообщения: напоминание в napomni своего пространства (как у агента); текст, время «ГГГГ-ММ-ДД ЧЧ:ММ», пояс из настроек человека, «личное»",
+    "tags": [
+     "Пространства"
+    ],
+    "operationId": "post_space_remind",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "text": {},
+         "personal": {},
+         "at": {},
+         "tz": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {},
+          "text": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/project": {
    "get": {
     "summary": "Карточка проекта: папка, сессии, инструкции",

@@ -147,7 +147,7 @@ MEMORY = ("/api/memory", "/api/memory/add", "/api/memory/edit", "/api/memory/del
           "/api/memory/toggle")       # «Что пульт помнит обо мне» (personal_memory): свои сведения, человек с аккаунтом
 SPACE_OK = TERMS_FREE | set(PUSH_OWN) | set(DEVICES_OWN) | set(TTY) | {USES, FEEDBACK,
     "/api/sessions", "/api/country", "/api/prefs", TOUR, "/api/activity", "/api/last", "/api/screen", "/api/ask",
-    "/api/hint", "/api/history", "/api/chat/mode", "/api/chat/modes", *MEMORY,
+    "/api/hint", "/api/history", "/api/chat/mode", "/api/chat/modes", *MEMORY, "/api/space/remind",
     "/api/tts", "/api/tts/warm", "/api/stt", "/api/voice/cards",
     "/api/scenarios",
     "/api/new",
