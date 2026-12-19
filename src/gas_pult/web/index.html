@@ -3131,10 +3131,23 @@ async function emailSend(btn) {
   await busy(btn, "Отправляю…", async () => {
     try {
       const d = await api("/api/login/email/start", { email });
-      $("emCodeBox").hidden = false; $("emSend").classList.add("ghost"); $("emCode").value = ""; $("emCode").focus();   // главной остаётся «Войти»
-      loginMsg(true, d.message); emCountdown(d.resend_in || 60);
+      $("emCodeBox").hidden = false; $("emSend").classList.add("ghost"); $("emResend").classList.add("ghost"); $("emEnter").classList.remove("ghost"); $("emCode").value = ""; $("emCode").focus();   // главной остаётся «Войти»
+      loginMsg(true, d.message); emCountdown(d.resend_in || 60); emWatch();
     } catch (e) { loginMsg(false, e.message); }
   });
+}
+// Письмо уходит в фоне: если почтовый сервер не принял его, честно говорим и сразу даём «Прислать ещё раз».
+let emWatchT = [];
+function emWatch() {
+  emWatchT.forEach(clearTimeout);
+  emWatchT = [5000, 12000, 24000].map((ms) => setTimeout(async () => {
+    try {
+      if (!(await api("/api/login/methods")).email_down) return;
+      emWatchT.forEach(clearTimeout); clearInterval(emTimer);
+      $("emResend").disabled = false; $("emResend").textContent = "Прислать ещё раз"; $("emResend").classList.remove("ghost"); $("emEnter").classList.add("ghost");   // главная — «Прислать ещё раз»
+      loginMsg(false, "Письмо не ушло — попробуйте ещё раз через минуту или войдите другим способом.");
+    } catch (e) { /* сеть: ждём следующей проверки */ }
+  }, ms));
 }
 $("emSend").onclick = (e) => emailSend(e.currentTarget);
 $("emResend").onclick = (e) => emailSend(e.currentTarget);

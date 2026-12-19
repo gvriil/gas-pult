@@ -27,6 +27,7 @@ import math
 import re
 import secrets
 import smtplib
+import socket
 import ssl
 import sys
 import threading
@@ -96,6 +97,7 @@ class Smtp:
     name: str
     password: str
     timeout: float = TIMEOUT
+    connect: str = ""        # куда подключаться вместо host (шлюз ВМ); сертификат — по host
 
 
 def smtp_settings(section: dict | None, keys: dict | None = None) -> Smtp | None:
@@ -111,7 +113,8 @@ def smtp_settings(section: dict | None, keys: dict | None = None) -> Smtp | None
         port, timeout = int(s.get("port") or port), float(s.get("timeout") or TIMEOUT)
     except (TypeError, ValueError):
         return None
-    return Smtp(host, port, user, str(s.get("from") or user), str(s.get("name") or "gas-pult"), password, timeout)
+    return Smtp(host, port, user, str(s.get("from") or user), str(s.get("name") or "gas-pult"), password, timeout,
+                str(s.get("connect") or "").strip())
 
 
 def message(smtp: Smtp, to: str, subject: str, text: str) -> EmailMessage:
@@ -127,9 +130,22 @@ def message(smtp: Smtp, to: str, subject: str, text: str) -> EmailMessage:
     return msg
 
 
+class _SmtpSSL(smtplib.SMTP_SSL):
+    """SMTP_SSL, который подключается к ``connect``, а сертификат проверяет по имени ``host``.
+
+    Нужен, когда публичный адрес почтового сервера изнутри ВМ недоступен (hairpin NAT): ходим через шлюз."""
+
+    connect_to = ""
+
+    def _get_socket(self, host, port, timeout):
+        sock = socket.create_connection((self.connect_to or host, port), timeout, self.source_address)
+        return self.context.wrap_socket(sock, server_hostname=self._host)
+
+
 def send(smtp: Smtp, msg: EmailMessage):
-    """SMTP_SSL (порт 465) с проверкой сертификата сервера и таймаутом."""
-    with smtplib.SMTP_SSL(smtp.host, smtp.port, context=ssl.create_default_context(), timeout=smtp.timeout) as s:
+    """SMTP_SSL (порт 465) с проверкой сертификата сервера (по ``host``) и таймаутом."""
+    cls = type("SmtpSSL", (_SmtpSSL,), {"connect_to": smtp.connect}) if smtp.connect else smtplib.SMTP_SSL
+    with cls(smtp.host, smtp.port, context=ssl.create_default_context(), timeout=smtp.timeout) as s:
         s.login(smtp.user, smtp.password)
         s.send_message(msg)
 
@@ -252,6 +268,8 @@ class Service:
         self.section, self.people, self.background = dict(section or {}), people, background
         self.codes = Codes(store, key, clock)
         self.sender: Callable[[Smtp, EmailMessage], None] = send
+        self.clock = clock
+        self.fail_at = self.ok_at = 0.0     # последние сбой и успех отправки: экран входа скажет «письмо не ушло»
 
     def smtp(self) -> Smtp | None:
         return smtp_settings(self.section)
@@ -259,6 +277,10 @@ class Service:
     @property
     def enabled(self) -> bool:
         return self.smtp() is not None
+
+    def down(self) -> bool:
+        """Последняя отправка не удалась (за последние 10 минут). Ответ один для любого адреса."""
+        return self.fail_at > self.ok_at and self.clock() - self.fail_at < CODE_TTL
 
     def need(self) -> Smtp:
         if not (s := self.smtp()):
@@ -273,8 +295,10 @@ class Service:
         def go():
             try:
                 self.sender(smtp, msg)
+                self.ok_at = self.clock()
                 return True
             except (OSError, smtplib.SMTPException) as e:
+                self.fail_at = self.clock()
                 log("email_send_failed", to=mask(to), error=type(e).__name__)
                 if on_fail:
                     on_fail()

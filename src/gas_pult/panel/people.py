@@ -214,6 +214,7 @@ class PeoplePart:
         named = bool(h) and h != "localhost" and not re.fullmatch(r"[\d.]+", h)    # имя домена, не адрес машины
         here = not named or not rp or h == rp or h.endswith("." + rp)
         return {"telegram": True, "owner_code": True, "email": self.email.enabled,
+                "email_down": self.email.enabled and self.email.down(),   # письмо с кодом только что не ушло
                 "passkey": self.keys.enabled and here,
                 "invite": tenants.enabled(),                                         # «Есть код приглашения?»
                 **self.oidc.methods()}                                              # google, yandex
