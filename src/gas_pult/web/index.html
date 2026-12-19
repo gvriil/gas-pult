@@ -107,7 +107,7 @@
   #tasksTop { position: relative; } body.focus #tasksTop { display: none !important; }   /* «Задачи» справа сверху (21.11) */
   #tasksTop b { position: absolute; top: 3px; right: 2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--tq-red);
     color: var(--bg-surface); font: 600 11px/17px system-ui, sans-serif; text-align: center; }
-  body.in-chat:not(.split):not(.focus) #helpBtn, body.in-chat:not(.split):not(.focus) #settingsBtn,
+  body.in-chat:not(.split):not(.focus) #settingsBtn,
   body:not(.focus) #title .caret { display: none; }
   /* Шапка чата у человека (фокус-ссылка, роль без терминала): только название и ⋯ (владелец 21.11); остальное — в ⋯ */
   body.clean-top #subtitle, body.clean-top #helpBtn, body.clean-top #settingsBtn, body.clean-top #tabsBar,
@@ -850,8 +850,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
 
   /* ===== Дежурный помощник «? Подсказать» (helper.py, docs/HELPER.md): пилюля в шапке и в каждом листе; шторка на 55 %
      высоты — поверх экрана или листа, закрылась — вы там же. */
-  /* Обзор UI 21.11 (В): в открытом чате на компьютере «Подсказать» — 0 нажатий из 4; в шапке — ⋯, подсказка — в нём */
-  body.in-chat.split:not(.focus) #helpBtn { display: none; } body.in-chat.split:not(.focus) #chatMoreBtn { display: grid; }
+  /* «Подсказать» — всегда справа в шапке, в чате тоже (решение штаба 19.12); в меню чата его нет */
+  body.in-chat.split:not(.focus) #chatMoreBtn { display: grid; }
   .hpill { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 32px; padding: 0 10px 0 7px; border: 1px solid var(--border-subtle);
            border-radius: var(--radius-pill); background: var(--bg-surface); color: var(--text-primary); font-size: calc(13px * var(--fz, 1)); font-weight: 500; white-space: nowrap; }
   .hpill .i { width: 18px; height: 18px; }
