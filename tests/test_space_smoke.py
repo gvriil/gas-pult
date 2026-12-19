@@ -54,6 +54,9 @@ class Fake(BaseHTTPRequestHandler):
             return self.reply(200, {"closed": [], "trash": [], "chat_trash": st["trash"]})
         if p == "/api/tts":
             return self.reply(200, raw=b"\0" * 4000, ctype="audio/mpeg")
+        if p == "/api/space/models":
+            ids = ["claude"] + ([] if st.get("no_gemini") else ["antigravity"])
+            return self.reply(200, {"profiles": [{"id": i, "title": i, "models": []} for i in ids], "profile": ""})
         if p == "/api/space/files":
             return self.reply(200, {"files": [{"name": "smoke.txt"}] if st["file"] else []})
         self.reply(404, {"error": "нет такого"})
@@ -258,6 +261,30 @@ def test_gemini_not_set_up_is_skipped_not_red(panel, monkeypatch):
     states = {s["name"]: s["state"] for s in rep["steps"]}
     assert states["новый чат Gemini и ответ"] == "не настроено: вход Gemini"
     assert states["удаление чата"] == "ok" and states["возврат чата"] == "ok"
+
+
+def test_gemini_missing_from_models_list_is_skipped_without_trying(panel):
+    """Gemini нет в /api/space/models — шаг «не настроено», чат Gemini не создаётся, остальное идёт на Claude."""
+    Fake.state["no_gemini"] = True
+    rep = smoke.run(smoke.Smoke(panel, "sid=ok", "e2e-smoke", wait=3, poll=0.05))
+    assert rep["ok"], rep
+    states = {s["name"]: s["state"] for s in rep["steps"]}
+    assert states["новый чат Gemini и ответ"] == "не настроено: Gemini в пространстве не подключён"
+    assert all(v == "ok" for k, v in states.items() if k != "новый чат Gemini и ответ")
+    assert len(Fake.state["chats"]) == 2          # Claude и запасной для удаления; Gemini не создавали
+
+
+def test_models_list_unavailable_falls_back_to_trying_the_chat(panel, monkeypatch):
+    orig = Fake.do_GET
+
+    def get(self):
+        if self.path.split("?")[0] == "/api/space/models":
+            return self.reply(500, {"error": "сбой"})
+        return orig(self)
+    monkeypatch.setattr(Fake, "do_GET", get)
+    rep = smoke.run(smoke.Smoke(panel, "sid=ok", "e2e-smoke", wait=3, poll=0.05))
+    assert rep["ok"], rep
+    assert {s["name"]: s["state"] for s in rep["steps"]}["новый чат Gemini и ответ"] == "ok"
 
 
 def test_other_new_chat_errors_stay_red(panel, monkeypatch):

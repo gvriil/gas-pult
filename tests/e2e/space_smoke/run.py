@@ -136,7 +136,18 @@ class Smoke:
     def s_reply_claude(self):
         self.ctx["reply_claude"] = self.wait_reply(self.chats["smoke-claude"], WORD)
 
+    def gemini_listed(self) -> bool:
+        """Есть ли Gemini среди поставщиков пространства (``/api/space/models`` — то, что человеку можно запустить).
+        Список не получили — не знаем: True, пусть решает сам запуск чата."""
+        try:
+            d = self.j("GET", "/api/space/models") or {}
+        except Fail:
+            return True
+        return any(isinstance(p, dict) and p.get("id") == "antigravity" for p in d.get("profiles") or [])
+
     def s_chat_gemini(self):
+        if not self.gemini_listed():      # вход делает владелец своим Google; пока его нет — «не настроено», не красное
+            raise Skip("не настроено: Gemini в пространстве не подключён")
         try:
             w = self.new_chat("smoke-gemini", "antigravity")
         except Fail as e:                # входа Gemini в пространстве нет — не поломка пульта, а «не настроено»
