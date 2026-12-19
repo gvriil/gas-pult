@@ -910,5 +910,18 @@
  "act.continue.text": "Continue from where you stopped. Do not repeat what is done; check the result of the last action first.",
  "terms.line": "By using Lagoda, you accept the",
  "terms.line.link": "terms of use",
- "login.inv.hello.anon": "Welcome!"
+ "login.inv.hello.anon": "Welcome!",
+ "sd.yes": "Delete",
+ "sd.no": "Cancel",
+ "sd.chat.q": "Delete chat “{n}”?",
+ "sd.chat.note": "It stays in the bin for 30 days, then it is gone. Restore it from “Closed and bin”. The project and its files stay.",
+ "sd.busy": "Work is in progress — it will be interrupted.",
+ "sd.proj.q": "Delete project “{n}” with all its chats ({c})?",
+ "sd.proj.note": "It stays in the bin for 30 days, then it is gone with its files. Until then you can restore it whole.",
+ "sd.done": "“{n}” is in the bin for {d} days",
+ "sd.back": "“{n}” is back",
+ "sd.noback": "Could not restore: {e}",
+ "sd.fail": "Not deleted: {e}",
+ "sd.trash.chat": "Chat “{t}”",
+ "sd.trash.chat.sub": "from project “{f}” · gone on {d}"
 }

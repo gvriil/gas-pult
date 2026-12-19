@@ -14109,6 +14109,53 @@
     }
    }
   },
+  "/api/space/chat/restore": {
+   "post": {
+    "summary": "Вернуть чат пространства из корзины",
+    "tags": [
+     "Пространства"
+    ],
+    "operationId": "post_space_chat_restore",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/space/close": {
    "post": {
     "summary": "Завершить сессию пространства",
@@ -14715,6 +14762,56 @@
          "space": {},
          "name": {},
          "task": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/space/trash": {
+   "post": {
+    "summary": "Удалить чат или проект пространства одним действием (в корзину, 30 дней)",
+    "tags": [
+     "Пространства"
+    ],
+    "operationId": "post_space_trash",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "kind": {},
+         "folder": {},
+         "w": {},
+         "sid": {}
         }
        }
       }

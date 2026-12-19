@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -24,6 +25,7 @@ from gas_pult import (
     focus,
     harness,
     invites,
+    projects,
     qr,
     repos,
     space_agy,
@@ -335,7 +337,8 @@ class SpacesPart:
         drafts = self.space_drafts().get(slug, {})
         closed = [{**x, "draft": bool(drafts.get(x["folder"]))} for x in space_sessions.closed(slug, open_paths)]
         return {"closed": [{k: v for k, v in x.items() if k != "path"} for x in closed],
-                "trash": space_sessions.trash_list(slug), "keep_days": space_sessions.KEEP_DAYS}
+                "trash": space_sessions.trash_list(slug), "chat_trash": space_sessions.chat_trash_list(slug),
+                "keep_days": space_sessions.KEEP_DAYS}
 
     def space_drafts(self) -> dict:
         try:
@@ -555,6 +558,44 @@ class SpacesPart:
         out = space_sessions.trash(slug, folder)
         self.space_draft_set(slug, folder, "")
         return {**out, "keep_days": space_sessions.KEEP_DAYS}
+
+    def space_trash(self, slug: str, kind: str, folder: str = "", wid: str = "", sid: str = "") -> dict:
+        """«Удалить» в пространстве одним действием (T188): ``chat`` — журнал одного чата (окно ``wid`` или завершённый
+        чат ``folder`` + ``sid``) в корзину чатов, проект и файлы остаются; ``project`` — папка проекта со всеми чатами
+        в корзину проектов. Открытые окна закрываются (работа прерывается), черновик из поля сохраняется. Навсегда
+        ничего не стирается: корзина ``KEEP_DAYS`` дней, «Вернуть» — ``space_restore`` / ``space_chat_restore``."""
+        if kind == "project":
+            path = space_sessions.check_folder(slug, folder)
+            closed = 0
+            for w in self.space_windows(slug):
+                if w.get("path") == str(path) or str(w.get("path", "")).startswith(str(path) + "/"):
+                    self.space_close(slug, w["id"], True)
+                    closed += 1
+            if space_sessions.is_open(slug, path):
+                raise ValueError("в проекте ещё работает окно — закройте его и повторите")
+            out = space_sessions.trash(slug, folder)
+            self.space_draft_set(slug, folder, "")
+            return {**out, "kind": "project", "keep_days": space_sessions.KEEP_DAYS, "closed": closed}
+        if kind != "chat":
+            raise ValueError("неизвестное действие")
+        if wid:
+            w = self.tmux.window(wid)
+            if not w or w.get("space") != slug:
+                raise LookupError("окна уже нет")
+            folder, sid = os.path.basename(w.get("path", "")), str(w.get("sid") or w.get("prev") or "")
+            self.space_close(slug, wid, True)
+        path = space_sessions.check_folder(slug, folder)
+        if not transcripts.valid_sid(sid):
+            raise LookupError("у чата нет журнала — удалять нечего")
+        title = ""
+        with contextlib.suppress(OSError):
+            jdir = transcripts.project_dir(str(path), tenants.paths(slug)["claude"])
+            title = projects.title_of(jdir / f"{sid}.jsonl")
+        out = space_sessions.trash_chat(slug, folder, sid, title)
+        return {**out, "kind": "chat", "keep_days": space_sessions.KEEP_DAYS, "title": title}
+
+    def space_chat_restore(self, slug: str, tid: str) -> dict:
+        return space_sessions.chat_restore(slug, tid)
 
     def space_restore(self, slug: str, tid: str) -> dict:
         return {"folder": space_sessions.restore(slug, tid)}

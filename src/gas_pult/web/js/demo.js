@@ -768,12 +768,14 @@ function demoApi(path, body) {
   demoApi.fb ||= ["openrouter", "claude"];
   if (path === "/api/fallback" && body) demoApi.fb = body.chain;
   // сессии пространства (space-sessions): закрытые и корзина; закрыть — сначала «агент работает», потом закрыто
-  R["/api/space/sessions"] = { keep_days: 14, closed: [{ folder: "Сверка актов за октябрь", changed: t0 - 5 * H, history: true, draft: true },
+  R["/api/space/sessions"] = { keep_days: 30, chat_trash: [{ id: "20261118-091500__11111111-1111-4111-8111-111111111111", sid: "11111111-1111-4111-8111-111111111111", folder: "Сверка актов за октябрь", title: "Цены на супы", deleted: t0 - 2 * D, until: t0 + 28 * D }], closed: [{ folder: "Сверка актов за октябрь", changed: t0 - 5 * H, history: true, draft: true },
                                                       { folder: "Пустая проба", changed: t0 - 2 * D, history: false, draft: false }],
                                trash: [{ id: "20261101-101500__Черновик реестра", folder: "Черновик реестра", deleted: t0 - D, until: t0 + 13 * D }] };
   if (path === "/api/space/close") return body.force || params.get("ss") !== "busy" ? { result: "closed", folder: "Сверка счетов", draft: "" } : { result: "busy", folder: "Сверка счетов" };
   R["/api/space/resume"] = { id: "t:demo:@1", continued: true, draft: "А что со счётом №14?" };
-  R["/api/space/delete"] = { id: "x", until: t0 + 14 * D, keep_days: 14 };
+  R["/api/space/delete"] = { id: "x", until: t0 + 30 * D, keep_days: 30 };
+  R["/api/space/trash"] = { id: "x", until: t0 + 30 * D, keep_days: 30, kind: body?.kind || "project", title: "" };
+  R["/api/space/chat/restore"] = { folder: "Сверка актов за октябрь", title: "Цены на супы", sid: "11111111-1111-4111-8111-111111111111" };
   R["/api/space/restore"] = { folder: "Черновик реестра" };
   R["/api/space/files"] = { free: 1600 * 1024 * 1024, files: [{ name: "Реестр входящих.xlsx", size: 48213, changed: t0 - 300 },
     { name: "Акт сверки №14.pdf", size: 1288490, changed: t0 - 2 * H }, { name: "data/выгрузка 1С.xml", size: 913, changed: t0 - D }] };

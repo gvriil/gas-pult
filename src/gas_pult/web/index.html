@@ -2104,7 +2104,7 @@ async function projArchive() {                       // «⋯» → «Архив
   })).flatMap((x, i) => ps[i].deleted ? [x, { label: "Стереть переписку «" + ps[i].name + "» навсегда", icon: "trash", danger: true, sub: "только чаты из корзины; папка цела", run: () => part("projdelete").then((m) => m.purge(ps[i])) }] : [x])
     : [{ info: true, icon: "archive", label: "Архив и корзина пусты", sub: "убрать проект — «⋯» у проекта в панели чатов" }]);
 }
-const projDelete = (p) => part("projdelete").then((m) => m.del(p));          // удаление проекта: выбор, счётчики — js/projdelete.js
+const projDelete = (p) => String(p.id).startsWith("s:") ? part("spacedel").then((m) => m.project(p)) : part("projdelete").then((m) => m.del(p));   // js/spacedel.js, js/projdelete.js
 const orphanChats = () => part("projdelete").then((m) => m.orphans());       // «Чаты без проекта» (после «чаты оставить»)
 $("navMoreBtn").onclick = (e) => popMenu(e.currentTarget, [
   ...(meta?.role !== "viewer" ? [{ label: "Создать проект", icon: "plus", run: () => newProject() }] : []),
@@ -2161,6 +2161,7 @@ function navItems0(row) {
     return [...(canPin() ? [{ label: p.pinned ? "Открепить" : "Закрепить", icon: "pin", on: !!p.pinned, run: () => pinSet({ project: p.id }, !p.pinned, p.name) }] : []),
       ...(meta?.role !== "viewer" ? [{ label: "Новый чат в проекте", icon: "compose", run: () => newChat(p.id) }] : []),
       { label: "Открыть проект", icon: "folder", run: () => navProject(p.id) },
+      ...(String(p.id).startsWith("s:") && meta?.role !== "owner" && meta?.role !== "viewer" && !FOCUS ? [{ label: "Удалить проект…", icon: "trash", danger: true, sub: "со всеми чатами; в корзину на 30 дней", run: () => projDelete(p) }] : []),
       ...(projMine(p) ? [{ label: "О проекте и инструкции", icon: "edit", run: () => part("projabout").then((m) => m.open(p)) }] : []),
       ...(meta?.role === "owner" && !FOCUS ? [
         { label: p.no_folder ? "Привязать к папке…" : "Папка проекта…", icon: "folder", sub: p.no_folder ? "у проекта пока нет папки" : "сменить или отвязать; чаты и id остаются", run: () => part("projbind").then((m) => m.open(p)) }] : []),
@@ -2180,7 +2181,7 @@ function navItems0(row) {
     ...((meta?.role === "owner" || (meta?.role !== "viewer" && s.own)) && !FOCUS && !s.space && (s.harness || "claude") === "claude" && projOn() ? [{ label: "Перенести в проект…", icon: "folder", sub: "переписка та же — чат продолжится в папке другого проекта", run: () => part("chatmove").then((m) => m.open(s)) }] : []),
     ...((meta?.role === "owner" || (meta?.role !== "viewer" && s.own)) && !s.space && !s.schedule ? [{ label: "Удалить", icon: "trash", danger: true, run: () => navDelete(s) }] : []),
     ...(meta?.role === "owner" && s.schedule && !s.space ? [{ label: "Удалить", icon: "trash", danger: true, sub: "расписание выключится, папка — в корзину", run: () => moduleDelete(s) }] : []),
-    ...(s.space && meta?.role !== "viewer" ? [{ label: T("ss.del.item"), icon: "trash", danger: true, run: () => ssClose(s, (f) => ssDelete(s.space, f)) }] : []),
+    ...(s.space && meta?.role !== "viewer" ? [{ label: T("ss.del.item"), icon: "trash", danger: true, run: () => part("spacedel").then((m) => m.chat(s)) }] : []),
     ...(meta?.role === "owner" && s.status === "stopped" ? [stoppedItem()] : []),
     ...(dev() ? [{ label: "Показать подробности", icon: "eye", run: () => chatDetails(s.id) }] : []),   // телеметрия [У] (Gemini №1)
     { sep: true }, { label: "Показать все действия…", icon: "more", run: () => sessionSheet(s.id) }];
@@ -3585,10 +3586,16 @@ async function ssClosed(slug) {                          // «Закрытые �
       <div class="scn-opts">${sChip(true, `data-ssres="${esc(x.folder)}"`, T(x.history ? "ss.res.go" : "ss.res.open"), ic("refresh"))}${sChip(false, `data-ssdel="${esc(x.folder)}"`, T("ss.del.short"), ic("trash"))}</div></div>`).join("");
   const trash = (d.trash || []).map((x) => `<div class="ss-row"><b>${esc(x.folder)}</b><small>${esc(T("ss.trash.until", { d: ssDate(x.until) }))}</small>
       <div class="scn-opts">${sChip(false, `data-ssrest="${esc(x.id)}"`, T("ss.trash.restore"), ic("refresh"))}</div></div>`).join("");
+  const ctrash = (d.chat_trash || []).map((x) => `<div class="ss-row"><b>${esc(T("sd.trash.chat", { t: x.title || x.folder }))}</b><small>${esc(T("sd.trash.chat.sub", { f: x.folder, d: ssDate(x.until) }))}</small>
+      <div class="scn-opts">${sChip(false, `data-sscrest="${esc(x.id)}"`, T("ss.trash.restore"), ic("refresh"))}</div></div>`).join("");
   sSheet(hv("sheet.space-closed"), T("ss.list.title"), `<p class="note">${esc(T("ss.list.hint"))}</p>${closed || `<p class="note">${esc(T("ss.list.empty"))}</p>`}
-    ${trash ? `<p class="s-lbl">${esc(T("ss.trash.title", { d: d.keep_days }))}</p>${trash}` : ""}`, async (b, bg) => {
+    ${trash || ctrash ? `<p class="s-lbl">${esc(T("ss.trash.title", { d: d.keep_days }))}</p>${trash}${ctrash}` : ""}`, async (b, bg) => {
     if (b.dataset.ssres) return ssResume(slug, b.dataset.ssres, b);
-    if (b.dataset.ssdel) { bg.remove(); return ssDelete(slug, b.dataset.ssdel, d.keep_days); }
+    if (b.dataset.ssdel) { bg.remove(); return part("spacedel").then((m) => m.project({ id: `s:${slug || ""}:${b.dataset.ssdel}`, name: b.dataset.ssdel })); }
+    if (b.dataset.sscrest) return busy(b, T("ss.res.wait"), async () => {
+      try { const r = await api("/api/space/chat/restore", ssBody(slug, { id: b.dataset.sscrest })); bg.remove(); toast(T("sd.back", { n: r.title || r.folder }), 4000); await refresh(); ssClosed(slug); }
+      catch (e) { toast(e.message, 5000); }
+    });
     if (b.dataset.ssrest) return busy(b, T("ss.res.wait"), async () => {
       try { const r = await api("/api/space/restore", ssBody(slug, { id: b.dataset.ssrest })); bg.remove(); toast(T("ss.trash.done", { n: r.folder }), 4000); ssClosed(slug); }
       catch (e) { toast(e.message, 5000); }
@@ -4010,7 +4017,7 @@ function chatSheet(sid) {
     ...(canPin(p) ? [pinItem(c, { id: p.id, sid }, c.title),
       { label: "Переименовать", icon: "edit", run: () => chatRename(c, (t) => set({ title: t }, "Теперь: " + t)) },
       { label: "Скрыть", sub: "из списка; журнал Claude Code остаётся", icon: "x", run: () => set({ hidden: true }, "Чат скрыт") }] : []),
-    ...(meta?.role === "owner" || (meta?.role !== "viewer" && c.mine) ? [{ label: "Удалить", icon: "trash", danger: true, sub: "переписка — в корзину пульта; можно вернуть", run: () => chatDelete({ id: p.id, sid }, c.title) }] : []),
+    ...(meta?.role === "owner" || (meta?.role !== "viewer" && c.mine) ? [{ label: "Удалить", icon: "trash", danger: true, sub: "переписка — в корзину пульта; можно вернуть", run: () => String(p.id).startsWith("s:") ? part("spacedel").then((m) => m.finished(p, c)) : chatDelete({ id: p.id, sid }, c.title) }] : []),
   ]);
 }
 // «Удалить» сессию (окно) или завершённый чат — плашкой «Отменить» вместо окна «Вы уверены?» (план UX, пункт 9).
