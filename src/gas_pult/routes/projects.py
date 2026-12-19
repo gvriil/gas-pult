@@ -144,7 +144,7 @@ def project_update(self, b: dict):
     """POST /api/project/update — меню проекта: название, архив и мягкое удаление (projects.json)"""
     panel = self.panel
     kw = {"deleted": b.get("deleted")} if "deleted" in b else {}
-    return panel.project_update(str(b.get("id", "")), b.get("name"), b.get("archived"), **kw)
+    return panel.project_update(str(b.get("id", "")), b.get("name"), b.get("archived"), person=self.person(), **kw)
 
 
 def project_delete_preview(self, q: dict):
@@ -170,7 +170,7 @@ def project_purge(self, b: dict):
 def project_about(self, b: dict):
     """POST /api/project/about — «О проекте и инструкции»: описание и CLAUDE.md (владельцу; прежний файл — в бэкап)"""
     panel = self.panel
-    return panel.project_about(str(b.get("id", "")), b.get("about"), b.get("instructions"))
+    return panel.project_about(str(b.get("id", "")), b.get("about"), b.get("instructions"), self.person())
 
 
 def project_bind(self, b: dict):

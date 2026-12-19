@@ -10691,7 +10691,7 @@
     ],
     "operationId": "post_project_about",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -11309,7 +11309,7 @@
     ],
     "operationId": "post_project_update",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
