@@ -79,6 +79,7 @@ class TalksPart:
         got = items[start:end]
         return (got + self.on_the_way(w, got), start > 0) if before is None else (got, start > 0)
 
+    SETTLE = 20.0                                       # с: раньше фоновая проверка доставки ещё работает сама
     ON_THE_WAY = 2 * 3600.0                             # с: дольше не ждём — у сообщения уже есть «Не дошло»
 
     def on_the_way(self, w: dict, items: list[dict]) -> list[dict]:
@@ -89,6 +90,9 @@ class TalksPart:
         except (OSError, sqlite3.Error):
             return []
         now, last = time.time(), [x for x in items if x.get("role") == "user"][-10:]
+        for r in rows:               # служба перезапустилась (выкладка) посреди проверки: текст уже в разговоре
+            if now - r["created_at"] > self.SETTLE and outbox.watchable(r["text"]) and outbox.count(last, r["text"]):
+                self.outbox_mark(r["mid"], "confirmed")
         rows = [r for r in rows if now - r["created_at"] < self.ON_THE_WAY and outbox.watchable(r["text"])
                 and (not r["sid"] or r["sid"] == w.get("sid")) and not outbox.count(last, r["text"])]
         n = items[-1]["i"] + 1 if items and "i" in items[-1] else len(items)
