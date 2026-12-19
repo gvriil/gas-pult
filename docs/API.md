@@ -59,7 +59,7 @@
 | `/api/model` | POST | участник и выше | `FOCUS`, `cap:cap.dev_models_mcp` | Сменить модель сессии; `keep` — только запомнить для перезапуска | `w`, `keep`, `name`, `effort`, `force` | — |
 | `/api/model/default` | GET | владелец | — | Модель Claude по умолчанию для новых сессий | `model` | — |
 | `/api/model/default` | POST | владелец | — | Модель Claude по умолчанию для новых сессий | `model` | — |
-| `/api/new` | POST | участник и выше | `SPACE_OK`, `BUDGET` | Новая сессия (окно) в папке; тестировщику — в его пространстве | `name`, `effort`, `i`, `profile` | — |
+| `/api/new` | POST | участник и выше | `SPACE_OK`, `BUDGET` | Новая сессия (окно) в папке; тестировщику — в его пространстве (поставщик и модель — из его профилей) | `name`, `effort`, `profile`, `model`, `i` | — |
 | `/api/notify-done` | POST | любой вошедший | `SLINK_NO` | «Сообщить по готовности»: одно сообщение в бот, когда ход закончится | `w` | `result` |
 | `/api/notify/level` | POST | владелец | — | Уровень уведомлений этой сессии (notifylevel.py) | `w`, `level` | `notify` |
 | `/api/order` | POST | участник и выше | — | Свой порядок закреплённых, проектов и чатов | `ids`, `grp` | `ok`, `ids` |
@@ -109,7 +109,7 @@
 |---|---|---|---|---|---|---|
 | `/api/chat/delete` | POST | участник и выше | — | «Удалить» сессию или чат: окно закрыто, журнал — в корзину | `force`, `w`, `id`, `sid` | — |
 | `/api/chat/mcp` | POST | владелец и админ | — | Интеграции посреди чата: запомнить и перезапустить с --resume | `w`, `off` | — |
-| `/api/chat/move` | POST | владелец | — | «Перенести в проект…»: журнал и окно (--resume) — в папку проекта; идёт ход — после | — | — |
+| `/api/chat/move` | POST | участник и выше | — | «Перенести в проект…»: журнал и окно (--resume) — в папку проекта; идёт ход — после | — | — |
 | `/api/chat/restore` | POST | участник и выше | — | «Вернуть» чат из корзины | `id` | — |
 | `/api/chat/trash` | GET | участник и выше | — | Корзина чатов и скрытые чаты | — | — |
 | `/api/project` | GET | любой вошедший | `SPACE_OK`, `FOCUS_PROJ` | Карточка проекта: папка, сессии, инструкции | `id` | — |
@@ -123,7 +123,7 @@
 | `/api/project/new` | POST | участник и выше | `SPACE_OK`, `cap:cap.dev_sessions` | «Новый проект»: папка, инструкции, первая сессия | `name`, `instructions`, `folder`, `profile`, `model`, `no_folder` | — |
 | `/api/project/purge` | POST | владелец | — | Стереть переписку удалённого проекта навсегда (подтверждение названием) | `id`, `confirm` | — |
 | `/api/project/resume` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS_PROJ` | «Продолжить» завершённый чат проекта | `id`, `sid` | — |
-| `/api/project/session` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS_PROJ` | «Новая сессия в проекте» — ещё одно окно со своим журналом | `id`, `effort`, `profile`, `mcp_off`, `model` | — |
+| `/api/project/session` | POST | участник и выше | `SPACE_OK`, `BUDGET`, `FOCUS_PROJ` | «Новая сессия в проекте» — ещё одно окно со своим журналом | `id`, `effort`, `profile`, `model`, `mcp_off` | — |
 | `/api/project/sessions` | GET | любой вошедший | `SPACE_OK`, `FOCUS_PROJ` | Завершённые чаты проекта (журналы без окна), страницами | `before`, `id`, `q` | — |
 | `/api/project/update` | POST | владелец | — | Меню проекта: название и архив | `deleted`, `name`, `archived`, `id` | — |
 | `/api/projects` | GET | любой вошедший | `SPACE_OK` | «Проекты» для главной: проекты, порядок, сессии, лимиты — одним запросом | `archived`, `q` | `projects`, `order`, `sessions`, `now`, `host`, `build`, `limits`, `tasks`, `new_root`, `cost`, `fallback`, `space`, `moving`, `space_projects`, `orphans` |

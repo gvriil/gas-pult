@@ -26,7 +26,6 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/cost/limits", "/api/cost/decide",
               "/api/model/default", "/api/balance/clear", "/api/module/delete", *TERM,
               "/api/stopped/clear", "/api/notify/level",
-              "/api/chat/move",
               "/api/desktop/open",
               "/api/tasks", "/api/tracks", "/api/deadlines", "/api/board", "/api/overview",
               "/api/tasks/add", "/api/tasks/update", "/api/tasks/remove", "/api/tasks/run",
@@ -172,6 +171,8 @@ OWNER_ONLY |= {"/api/people/level"}
 OWNER_ONLY |= {"/api/people/providers"}
 # Gemini в пространстве (шаг 2): окно «Вход Gemini» открывает владелец — вход Google делает он сам.
 OWNER_ONLY |= {"/api/space/agy/login"}
+# «Перенести в проект…» (владелец 19.12): участнику и админу — свои чаты (окно с их ``by``) в любой проект
+# списка; сервер проверяет окно (``Panel.move_api(person=)``), чужое окно — «окна уже нет»
 # Что тратит деньги: тестировщику — только пока дневной бюджет пространства не исчерпан (клавиши, Esc — можно).
 BUDGET_PATHS = {"/api/send", "/api/new", "/api/command", "/api/select", "/api/space/resume", "/api/project/session",
                 "/api/project/resume"}

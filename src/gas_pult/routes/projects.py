@@ -111,7 +111,8 @@ def project_session(self, b: dict):
     panel = self.panel
     if (sp := self.sp(b.get("id", "")))[0]:
         return panel.space_project_session(str(b.get("id", "")), sp[1], str(b.get("effort") or ""),
-                                           uid=self.terms_uid(), focus_rec=self.active_focus())
+                                           uid=self.terms_uid(), focus_rec=self.active_focus(),
+                                           profile=str(b.get("profile") or ""), model=str(b.get("model") or ""))
     rec, profile = self.focused, str(b.get("profile", ""))
     allow = focus.Focus.allowed_agents(rec) if rec is not None else set()
     guest: bool | dict = rec is not None                           # по ссылке
@@ -198,7 +199,7 @@ def chat_delete(self, b: dict):
 def chat_move(self, b: dict):
     """POST /api/chat/move — «Перенести в проект…» (chat_move.py)"""
     panel = self.panel
-    return panel.move_api(b, self.terms_uid())
+    return panel.move_api(b, self.terms_uid(), self.person())
 
 
 def chat_restore(self, b: dict):
