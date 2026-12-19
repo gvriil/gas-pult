@@ -537,6 +537,7 @@ class SpacesPart:
         Gemini — переноса разговора пока нет: Gemini начинает новый в той же папке, Claude продолжает свой прежний
         разговор папки (``--continue``), если он был."""
         draft = "" if w.get("stopped") else self.pult.unsent_draft(w)
+        old_sid = self.space_window_sid(w)              # до закрытия окна: связь нового чата с прежним
         sid = transcripts.valid_sid(w.get("sid")) if keep and gemini_was else ""
         self.leave(w, force)
         try:
@@ -552,7 +553,7 @@ class SpacesPart:
         except (OSError, RuntimeError) as e:
             raise ValueError(f"новое окно не открылось: {e}. Переписка цела — чат в «Закрытых», нажмите "
                              "«Продолжить»" + (f". В поле было набрано: {draft}" if draft else "")) from e
-        prev = self._switch_prev(w, profile, gemini_was)
+        prev = self._switch_prev({**w, "sid": w.get("sid") or old_sid}, profile, gemini_was)
         self.space_chain_move(w, spaces.wid_of(slug, raw), prev)
         if prev:                                        # новый агент продолжает чат: лента покажет обе части
             with contextlib.suppress(OSError, RuntimeError, ValueError):
@@ -590,6 +591,31 @@ class SpacesPart:
                 d[new_id] = chain[-40:]
             with contextlib.suppress(OSError):
                 webauth.write_private(self.cfg.data / self.CHAINS, json.dumps(d, ensure_ascii=False))
+
+    def space_window_sid(self, w: dict) -> str:
+        """Разговор окна пространства. Метки сессии у окна нет (пространство метку не ставит), а ``/proc`` процесса
+        другого пользователя пульту закрыт (стенд 19.12: лента Gemini после смены была пустой): Claude — свежий
+        журнал папки, не занятый другим окном; другой агент — привязка ``harness.bind`` по времени запуска, иначе —
+        новейший разговор папки, не занятый другим окном. Чужой разговор не берём. Только чтение."""
+        if sid := transcripts.valid_sid(w.get("sid")):
+            return sid
+        slug, h = str(w.get("space") or ""), harness.of(w)
+        if not slug or not w.get("path"):
+            return ""
+        if h.name == "claude":
+            jdir = transcripts.project_dir(str(w["path"]), tenants.paths(slug)["claude"])
+            return self.window_journal_sid(slug, w, jdir)
+        if h.name not in harness.JOURNAL_ONLY:
+            return ""
+        wins = self.space_windows(slug)
+        deliv = getattr(self.pult, "deliv", None)
+        if w.get("born") and (sid := harness.bind(w, wins, deliv.recent if deliv else None)):
+            return sid
+        taken = {str(x.get("sid") or "") for x in wins if x["id"] != w["id"]}
+        rivals = [x for x in wins if x["id"] != w["id"] and x.get("path") == w["path"] and not x.get("sid")
+                  and harness.of(x).name == h.name]
+        found = [c for c in h.started(str(w["path"]), 0, tenants.paths(slug)["claude"]) if c[0] not in taken]
+        return max(found, key=lambda c: c[1])[0] if found and not rivals else ""
 
     @staticmethod
     def _switch_prev(w: dict, profile: str, gemini_was: bool) -> str:
