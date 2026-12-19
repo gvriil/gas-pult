@@ -7,7 +7,10 @@ const slugOf = (p) => (String(p?.id || "").startsWith("s:") ? p.id.split(":")[1]
 
 async function run(body, label, restore, after) {
   let d;
-  try { d = await api("/api/space/trash", ssBody(body.space, body)); }
+  // чат — единый адрес «Удалить чат» (0015: сам находит, где чат); проект пространства пока своим адресом
+  const one = body.kind === "chat";
+  const payload = one ? { w: body.w || "", id: body.folder ? `s:${body.space}:${body.folder}` : "", sid: body.sid || "" } : body;
+  try { d = await api(one ? "/api/chat/delete" : "/api/space/trash", ssBody(body.space, payload)); }
   catch (e) { return toast(T("sd.fail", { e: e.message }), 6000); }
   await refresh(); after?.(d);
   if (!d.id) return toast(T("sd.empty", { n: label }), 3500);      // разговора ещё не было — чат просто закрыт, возвращать нечего
@@ -21,14 +24,14 @@ export function chat(s) {                                  // s — окно (с
   const name = s.title || s.name || "";
   confirmDanger(T("sd.chat.q", { n: name }) + "\n" + T("sd.chat.note") + (s.status === "busy" ? "\n" + T("sd.busy") : ""), () => {
     if (s.id === current && view === "session") back();
-    run({ kind: "chat", w: s.id, space: s.space }, name, { url: "/api/space/chat/restore" });
+    run({ kind: "chat", w: s.id, space: s.space }, name, { url: "/api/chat/restore" });
   }, { yes: T("sd.yes"), no: T("sd.no") });
 }
 
 export function finished(p, c) {                           // завершённый чат проекта пространства
   confirmDanger(T("sd.chat.q", { n: c.title || "" }) + "\n" + T("sd.chat.note"), () => {
     const [, space, folder] = String(p.id).split(":");
-    run({ kind: "chat", folder, sid: c.sid, space }, c.title || "", { url: "/api/space/chat/restore" }, () => { projDone = null; });
+    run({ kind: "chat", folder, sid: c.sid, space }, c.title || "", { url: "/api/chat/restore" }, () => { projDone = null; });
   }, { yes: T("sd.yes"), no: T("sd.no") });
 }
 

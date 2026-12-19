@@ -781,7 +781,6 @@ function demoApi(path, body) {
   R["/api/space/resume"] = { id: "t:demo:@1", continued: true, draft: "А что со счётом №14?" };
   R["/api/space/delete"] = { id: "x", until: t0 + 30 * D, keep_days: 30 };
   R["/api/space/trash"] = { id: "x", until: t0 + 30 * D, keep_days: 30, kind: body?.kind || "project", title: "" };
-  R["/api/space/chat/restore"] = { folder: "Сверка актов за октябрь", title: "Цены на супы", sid: "11111111-1111-4111-8111-111111111111" };
   R["/api/space/restore"] = { folder: "Черновик реестра" };
   R["/api/space/files"] = { free: 1600 * 1024 * 1024, files: [{ name: "Реестр входящих.xlsx", size: 48213, changed: t0 - 300 },
     { name: "Акт сверки №14.pdf", size: 1288490, changed: t0 - 2 * H }, { name: "data/выгрузка 1С.xml", size: 913, changed: t0 - D }] };

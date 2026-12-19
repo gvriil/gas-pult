@@ -1,12 +1,12 @@
 """Один адрес «Удалить чат» и «Вернуть» для владельца и участника (0015, владелец 19.12: «один обработчик на действие»):
 /api/chat/delete и /api/chat/restore сами находят, где чат — у владельца или в пространстве. Участнику — только своё
-пространство; окно владельца и чужого пространства — «нет». Дубли /api/space/trash и /api/space/chat/restore работают
-как прежде, пока панель не переведена на единый адрес."""
+пространство; окно владельца и чужого пространства — «нет». Дубль /api/space/chat/restore убран (панель на едином
+адресе); /api/space/trash остаётся для проектов, пока они не переведены."""
 
 import pytest
 from test_tenant_testers import OWNER, call, wait, world  # noqa: F401
 
-from gas_pult import spaces, tenants, transcripts
+from gas_pult import access, api_spec, spaces, tenants, transcripts
 
 SID = "11111111-1111-4111-8111-111111111111"
 
@@ -68,3 +68,13 @@ def test_owner_reaches_space_chat_and_own_path_is_unchanged(chat, monkeypatch):
     assert code == 200 and r["kind"] == "chat" and not seen
     code, r = call(w, "/api/chat/delete", {"w": w["owner_w"], "sid": SID}, who=OWNER)   # свой чат — прежний
     assert code == 200 and r == {"ok": True} and seen and seen[0][0] == w["owner_w"]
+
+
+def test_panel_uses_the_one_address_for_chats():
+    from pathlib import Path
+    js = (Path(__file__).parent.parent / "src/gas_pult/web/js/spacedel.js").read_text(encoding="utf-8")
+    assert '"/api/chat/delete"' in js and '{ url: "/api/chat/restore" }' in js and "/api/space/chat/restore" not in js
+    gone = "/api/space/chat/restore"
+    assert gone not in access.SPACE_OK and gone not in api_spec.scan()
+    html = (Path(__file__).parent.parent / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+    assert 'api("/api/chat/restore", ssBody(slug' in html and "/api/space/chat/restore" not in html
