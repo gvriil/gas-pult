@@ -1701,12 +1701,21 @@ class SessionsPart:
             raise LookupError("файл не найден") from None
         return (ctype, data, {"Cache-Control": "private, max-age=3600"})
 
-    def upload(self, name: str, data: bytes | BinaryIO, size: int | None = None, w: str = "", who: str = "") -> str:
+    def upload(self, name: str, data: bytes | BinaryIO, size: int | None = None, w: str = "", who: str = "",
+               space: str = "") -> str:
         """Файл из панели → папка проекта сессии ``w`` на Google Диске (``<проект>/Входящие``, #217); нет Диска или
-        папки проекта — inbox пульта, как раньше. Claude получает путь (как файлы из чата бота). Поток — кусками."""
+        папки проекта — inbox пульта, как раньше. Claude получает путь (как файлы из чата бота). Поток — кусками.
+        ``space`` — человек пространства (0015, один обработчик на всех): файл — только в inbox его пространства
+        (``spaceinbox``), чужое окно — «окна уже нет»; у пространства нет inbox — отказ, к владельцу не уходит."""
         safe = re.sub(r"[^\w.\-]+", "_", os.path.basename(urllib.parse.unquote(name)))[-80:].lstrip(".") or "file"
         win = self.tmux.window(w) if w else None
         src = io.BytesIO(data) if isinstance(data, bytes | bytearray) else data
+        if space:
+            if w and (not win or win.get("space") != space):
+                raise LookupError("окна уже нет")
+            if own := spaceinbox.save(src, safe, slug=space, chat=w or "new", size=size):
+                return str(own)
+            raise ValueError("у пространства нет папки для файлов — напишите владельцу")
         if win and win.get("space") and (own := spaceinbox.save(src, safe, slug=win["space"], chat=w, size=size)):
             return str(own)                    # пространство клиента: своя папка входящих (T072 п.7)
         local = drive_inbox.save(src, safe, folder=None, inbox=self.cfg.data / "inbox", size=size,

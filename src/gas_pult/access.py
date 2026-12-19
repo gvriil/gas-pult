@@ -148,7 +148,7 @@ SPACE_OK = TERMS_FREE | set(PUSH_OWN) | set(DEVICES_OWN) | set(TTY) | {USES, FEE
     "/api/send", "/api/resend", "/api/key", "/api/select", "/api/command", "/api/rename", "/api/help/call",
     "/api/revive",
     "/api/space/sessions", "/api/space/close", "/api/space/resume", "/api/space/delete", "/api/space/restore",
-    "/api/space/files", "/api/space/upload", "/api/space/download", STT_STREAM, *REPOS,
+    "/api/space/files", "/api/space/upload", "/api/space/download", "/api/upload", STT_STREAM, *REPOS,
     "/api/invite/device", "/api/invite/qr", "/api/link/tg", *("/api/passkeys", "/api/passkeys/options",
                                                             "/api/passkeys/add", "/api/passkeys/remove"),
 }
@@ -222,7 +222,7 @@ SPACE_CLOSED = frozenset({
     "/api/oidc/unlink", "/api/project/about", "/api/project/chat", "/api/project/update", "/api/q/{code}",
     "/api/q/{code}/live", "/api/q/{code}/open", "/api/q/{code}/save", "/api/q/{code}/stt", "/api/q/{code}/submit",
     "/api/restart", "/api/share", "/api/share/devices", "/api/share/devices/new", "/api/share/devices/revoke",
-    "/api/share/done", "/api/share/file", "/api/share/list", "/api/space/model", "/api/space/models", "/api/upload",
+    "/api/share/done", "/api/share/file", "/api/share/list", "/api/space/model", "/api/space/models",
     "/api/v1/activity", "/api/v1/drafts", "/api/v1/files", "/api/v1/files/revoke", "/api/v1/history", "/api/v1/last",
     "/api/v1/project", "/api/v1/project/history", "/api/v1/project/sessions", "/api/v1/projects", "/api/v1/send",
     "/api/v1/sessions", "/api/v1/tasks", "/api/v1/tasks/add", "/api/v1/tasks/update", "/api/voice/preview",

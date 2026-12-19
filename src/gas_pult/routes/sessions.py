@@ -194,13 +194,16 @@ def upload(self):
     w = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(self.path).query)).get("w", "")
     if w and self.focused and not panel.focus_owns(self.focused, w):
         w = ""                               # фокус-ссылка — только её сессия; чужая — в inbox
+    space = self.space() or ""               # человек пространства: файл — в inbox его пространства, один обработчик
     if self.raw is not None:
-        return {"path": panel.upload(self.headers.get("X-File-Name", "file"), self.raw, w=w, who=self.rec_owner())}
+        return {"path": panel.upload(self.headers.get("X-File-Name", "file"), self.raw, w=w, who=self.rec_owner(),
+                                     **({"space": space} if space else {}))}
     n = int(self.headers.get("Content-Length", 0))
     if n > MAX_BODY:
         raise ValueError("слишком большой запрос")
     t0 = time.monotonic()
-    out = {"path": panel.upload(self.headers.get("X-File-Name", "file"), self.rfile, size=n, w=w, who=self.rec_owner())}
+    out = {"path": panel.upload(self.headers.get("X-File-Name", "file"), self.rfile, size=n, w=w, who=self.rec_owner(),
+                                **({"space": space} if space else {}))}
     upload_log(n, time.monotonic() - t0, "focus" if self.focused else self.via())
     return out
 

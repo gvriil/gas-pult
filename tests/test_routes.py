@@ -1303,7 +1303,7 @@ def ses(ppl, monkeypatch):
              "session_window": session_window, "new": ok({"w": "@2"}), "new_in_space": ok({"w": "@7"}),
              "new_folder": ok({"w": "@2"}), "route": ok({"profile": "claude"}),
              "pin": ok({"ok": True}), "clear_stopped": {"closed": 1}, "check": ok(None),
-             "upload": lambda name, data, size=None, w="", who="": f"/tmp/in/{name}{'@' + w if w else ''}",
+             "upload": lambda name, data, size=None, w="", who="", space="": f"/tmp/in/{name}{'@' + w if w else ''}",
              "starters_for": {"starters": [{"id": "s1"}]}, "meta": {"name": "пульт"},
              "focus_meta": {"name": "фокус"}, "focus_sessions": [{"id": "@5"}],
              "country_info": {"chosen": "NL", "need": False, "mismatch": False, "phone": "", "ip_cc": "",

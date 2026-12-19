@@ -172,7 +172,7 @@ def test_tester_works_in_own_window(world):
     ("/api/setup/status", None), ("/api/commands", None), ("/api/fallback", None), ("/api/team", None),
     ("/api/folder", {"name": "x"}), ("/api/project/update", {"id": "x", "name": "x"}),   # «Новый проект» — GAS-38
     ("/api/modules/create", {"id": "night-shift", "name": "x"}),
-    ("/api/upload", {}), ("/api/active", {"w": "@1"}), ("/api/model", {"w": "@1", "name": "x"}),
+    ("/api/active", {"w": "@1"}), ("/api/model", {"w": "@1", "name": "x"}),
     ("/api/mcp/add", {"preset": "github"}), ("/api/keys", {"provider": "openrouter", "key": "x"}),
     ("/api/restart", {"w": "@1"}),
 ])
