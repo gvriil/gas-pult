@@ -15,7 +15,7 @@ export async function open(change) {
     <p class="ver">Модели доступны по спискам стран их поставщиков: пульт покажет то, что разрешено для вашей страны.</p>
     <div class="cc-grid" role="group" aria-label="Страна">${d.options.map((o) => `<button data-cc="${esc(o.code)}" class="${o.code === d.chosen ? "on" : ""}" aria-pressed="${o.code === d.chosen}">${esc(o.name)}<span class="code">${esc(o.code)}</span></button>`).join("")}</div>
     <div class="field"><label for="ccCode">Другая страна <span class="opt">— код из двух букв (ISO 3166-1)</span></label>
-      <div class="inp"><input id="ccCode" maxlength="2" autocomplete="off" autocapitalize="characters" placeholder="например, CH" value="${d.chosen && !d.options.some((o) => o.code === d.chosen) ? esc(d.chosen) : ""}"><button class="btn sm" id="ccGo" style="width:auto">Выбрать</button></div></div>
+      <div class="inp"><input id="ccCode" maxlength="2" autocomplete="off" autocapitalize="characters" placeholder="например, CH" value="${d.chosen && !d.options.some((o) => o.code === d.chosen) ? esc(d.chosen) : ""}"><button class="btn sm" id="ccGo">Выбрать</button></div></div>
     <div class="cc-sig">${ic("phone")}<div><b>Номер телефона:</b> ${d.phone ? `подтверждён · код страны ${esc(d.phone_cc || "не определён")}` : "не подтверждён"}
       <div class="hint">Подтвердите номер в боте: «Поделиться номером» — хранится только код страны и хеш номера.${bot ? ` <a href="${bot}" target="_blank" rel="noopener">Открыть бота</a>` : ""}</div></div></div>
     <div class="cc-sig">${ic("globe")}<div><b>Страна по IP:</b> ${ipMark(d)}<div class="hint">Сверяется при каждом входе; адрес не сохраняется — только код страны.</div></div></div>

@@ -33,7 +33,7 @@ export async function open(win) {
   const s = find(sessions, win);
   if (s) return openSession(s.id);
   const near = similar(sessions, win);
-  helpSheet("session");
+  helpSheet("sheet.session");
   sheet("Окно не найдено", [
     { info: true, icon: "warn", label: "«" + parse(win).name + "»", sub: near.length ? "Возможно, вы искали:" : "Такого окна нет среди ваших чатов." },
     ...near.map((x) => ({ label: x.title || x.name, sub: x.name, icon: "chat", run: () => openSession(x.id) })),

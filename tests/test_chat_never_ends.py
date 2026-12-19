@@ -25,7 +25,8 @@ def test_message_wakes_the_chat():
     assert body.index("if (!await wakeChat(p.w))") < body.index('await api("/api/send"')
     outbox = (WEB / "js" / "outbox.js").read_text(encoding="utf-8")         # подписи состояний — там
     assert 'waking: "чат просыпается' in outbox and "Попробовать ещё" in outbox
-    assert 'Разбудить снова</button>' in INDEX and "data-rewake" in INDEX        # карточка «не проснулся» (#782)
+    cards = (WEB / "js" / "cards.js").read_text(encoding="utf-8")        # карточка «не проснулся» — часть cards.js
+    assert 'Разбудить снова</button>' in cards and "data-rewake" in INDEX
     assert "if (WAKING.has(id)) return WAKING.get(id);" in INDEX        # одно пробуждение на окно
 
 
@@ -37,6 +38,6 @@ def test_review_fixes():
     r = INDEX[INDEX.index("async function resumeWith("):INDEX.index("async function chatView(")]
     assert r.index("catch (e)") < r.index("bg?.remove()")                    # шторка закрывается только после успеха
     c = INDEX[INDEX.index("async function loadContent() {"):INDEX.index("// Экран — контрастный терминал")]
-    assert c.index("else setAsk(") < c.index("renderChat(true)")                # причина — под перепиской, а не вместо
+    assert c.index('else part("cards")') < c.index("renderChat(true)")      # причина — под перепиской, а не вместо
     assert "Чат не проснулся" not in c[c.index("} catch (e) {"):]               # неё: сообщения видны (17.12)
     assert "Убрать все спящие (" in INDEX and "</b> спят</span>" in INDEX and 'label: "Продолжить", sub' not in INDEX

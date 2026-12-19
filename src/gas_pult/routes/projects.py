@@ -18,7 +18,7 @@ import os
 import re
 import time
 
-from gas_pult import ctxsnap, fallback, focus, instr_space, projects, space_projects
+from gas_pult import ctxsnap, fallback, focus, instr_space, projects, space_projects, spaces
 
 
 def list_sig(self, role: str = ""):
@@ -241,9 +241,30 @@ def project_chat(self, b: dict):
                               b.get("hidden"), **kw)
 
 
+def chat_where(self, b: dict) -> tuple[str | None, str]:
+    """Где этот чат: (пространство, папка) для чата пространства, иначе (None, "") — чат владельца. Один адрес на
+    действие (решение 0015): участник пространства попадает только в своё — окно чужого и чужой проект дают «нет»;
+    владелец и админ — в любое пространство: по префиксу окна (``t:<имя>:@N``) или проекта (``s:<имя>:<папка>``)."""
+    mine = self.space()
+    wid, pid = str(b.get("w") or ""), str(b.get("id") or "")
+    if wid:
+        slug = spaces.split(wid)[0]
+        if mine:
+            return mine, ""                       # окно проверит space_trash: чужое — «окна нет»
+        return (slug, "") if slug and self.who()[1] in ("owner", "admin") else (None, "")
+    if mine or space_projects.is_space(pid):
+        slug, folder, _ = space_projects.parse(pid, mine)      # чужое пространство и проект владельца — «проекта нет»
+        return slug, folder
+    return None, ""
+
+
 def chat_delete(self, b: dict):
-    """POST /api/chat/delete — «Удалить» сессию или чат: окно закрыто, журнал — в корзину"""
+    """POST /api/chat/delete — «Удалить» сессию или чат: окно закрыто, журнал — в корзину. Чат пространства — туда же,
+    в его корзину (``space_trash``): один адрес и для владельца, и для участника (0015)"""
     panel = self.panel
+    slug, folder = chat_where(self, b)
+    if slug:
+        return panel.space_trash(slug, "chat", folder, str(b.get("w") or ""), str(b.get("sid") or ""))
     return panel.chat_delete(str(b.get("w") or ""), str(b.get("id") or ""), str(b.get("sid") or ""),
                              b.get("force") is True, person=self.person())
 
@@ -255,8 +276,11 @@ def chat_move(self, b: dict):
 
 
 def chat_restore(self, b: dict):
-    """POST /api/chat/restore — «Вернуть» из корзины"""
+    """POST /api/chat/restore — «Вернуть» из корзины; в пространстве — из его корзины чатов (участнику — только своей;
+    владельцу — ``space``)"""
     panel = self.panel
+    if self.space() or (b.get("space") and self.who()[1] in ("owner", "admin")):
+        return panel.space_chat_restore(self.space_of(b), str(b.get("id") or ""))
     return panel.chat_restore(str(b.get("id") or ""), self.person())
 
 

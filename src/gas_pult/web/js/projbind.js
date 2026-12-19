@@ -15,7 +15,7 @@ export function open(p) {
     <div id="pbPreview" class="note" aria-live="polite" style="margin:4px 2px 8px" hidden></div>
     <p class="note" id="pbErr" role="alert" style="margin:0 2px;color:var(--status-danger)" hidden></p></div>
     <div class="row2"><button class="btn ghost" data-close>Отмена</button><button class="btn" id="pbGo">Показать, что изменится</button></div>
-    ${p.path ? `<button class="btn wide ghost" type="button" id="pbUnbind" style="margin:8px 16px 0;width:calc(100% - 32px)">Отвязать от папки</button>` : ""}</div>`;
+    ${p.path ? `<button class="btn ghost" type="button" id="pbUnbind" style="margin:8px 16px 0">Отвязать от папки</button>` : ""}</div>`;
   document.body.append(bg);
   const folder = $("pbFolder"), go = $("pbGo"), pv = $("pbPreview"), err = $("pbErr");
   let ready = null;                                              // тело запроса, которое показали в предпросмотре

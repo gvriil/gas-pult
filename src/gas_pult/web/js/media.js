@@ -148,7 +148,7 @@ function lightbox(paths, i) {
   el.style.cssText = "position:fixed;inset:0;z-index:40;background:rgb(0 0 0/.92);touch-action:none;overflow:hidden;"
     + "display:grid;place-items:center;user-select:none";
   el.innerHTML = `<img alt="" style="max-width:100%;max-height:100%;transform-origin:0 0;will-change:transform">
-    <button class="lb-x" aria-label="Закрыть" style="position:absolute;top:calc(10px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border:0;border-radius:22px;background:rgb(255 255 255/.15);color:#fff;font-size:22px">✕</button>
+    <button class="lb-x" aria-label="Закрыть" style="position:absolute;top:calc(10px + env(safe-area-inset-top));right:10px;width:44px;height:44px;border:0;border-radius:8px;background:rgb(255 255 255/.15);color:#fff;display:grid;place-items:center">${ic("x")}</button>
     <span class="lb-n" style="position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#ddd;font:13px system-ui"></span>`;
   document.body.append(el);
   const img = el.querySelector("img"), n = el.querySelector(".lb-n");

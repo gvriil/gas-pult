@@ -89,7 +89,7 @@ function openHelp() {
   if (document.querySelector(".help-bg")) return;
   const bg = document.createElement("div"); bg.className = "sheet-bg help-bg"; bg.ctx = helpContext();
   bg.innerHTML = `<div class="sheet help" role="dialog" aria-label="${esc(L("help.title", "Помощник"))}"><h3>${ic("help", "s16")}${esc(L("help.title", "Помощник"))}</h3><div class="hwhere"></div>
-    <div class="hmsgs" aria-live="polite"></div><div class="hchips"></div>${view === "login" ? "" : `<button class="htour" data-tour-here>${ic("spark", "s16")}${SIM.on ? esc(L("help.tour", "Показать тур")) : "Показать тур по этому экрану"}</button>`}${meta?.role === "owner" && !SIM.on && view !== "login" ? `<button class="htour" data-demo-here>${ic("flask", "s16")}Демо и тесты</button>` : ""}
+    <div class="hmsgs" aria-live="polite"></div><div class="hchips"></div>${view === "login" ? "" : `<button class="btn ghost sm htour" data-tour-here>${ic("spark", "s16")}${SIM.on ? esc(L("help.tour", "Показать тур")) : "Показать тур по этому экрану"}</button>`}${view === "login" ? "" : `<button class="btn ghost sm htour" data-legend-here>${ic("help", "s16")}${esc(L("help.legend", "Что значат значки и точки"))}</button>`}${meta?.role === "owner" && !SIM.on && view !== "login" ? `<button class="btn ghost sm htour" data-demo-here>${ic("flask", "s16")}Демо и тесты</button>` : ""}
     <form class="hrow"><input name="q" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="${esc(L("help.ask", "Спросите, что непонятно…"))}" aria-label="${esc(L("help.ask.aria", "Вопрос помощнику"))}">
       <button class="hsend" type="submit" aria-label="${esc(L("help.send", "Спросить"))}">${ic("send")}</button></form>
     <button class="cancel" data-close>${esc(L("help.close", "Закрыть"))}</button></div>`;
@@ -97,6 +97,7 @@ function openHelp() {
     const b = e.target.closest("button");
     if (e.target === bg || b?.hasAttribute("data-close")) return bg.remove();   // лист под ним остаётся
     if (!b) return;
+    if (b.hasAttribute("data-legend-here")) { bg.remove(); return legend(); }
     if (b.hasAttribute("data-tour-here")) { bg.remove(); return SIM.on ? part("ladtour").then((m) => m.start()) : startTour(tourKind(), true); }
     if (b.hasAttribute("data-demo-here")) { bg.remove(); return demoSheet(); }   // «Демо и тесты» — здесь (#203)
     const id = b.closest(".ha")?.dataset.id;
@@ -137,7 +138,7 @@ function moduleView(m) {
     <div class="section">Что будет в папке</div><div class="panel"><div class="conn">${[...m.files, ...(m.skills.length ? [".claude/skills/"] : []), ...(m.agents?.length ? [".claude/agents/"] : [])].map((f) => `<span class="chip">${esc(f)}</span>`).join("")}</div>
       ${m.skills.length ? `<p class="note" style="margin:8px 0 0">Навыки: ${esc(m.skills.join(", "))}${m.uses?.length ? " · общие блоки: " + esc(m.uses.map((u) => u.title).join(", ")) : ""}</p>` : ""}
       ${m.agents?.length ? `<p class="note" style="margin:8px 0 0">Проверяющие: ${m.agents.map((a) => `<b>${esc(a.title)}</b> — ${esc(a.about)}`).join(" ")} Позовите словами: «отдай на слепую проверку».</p>` : ""}</div>
-    ${can && m.existing?.length ? `<div class="section">Уже есть</div><div class="panel">${m.existing.map((x) => `<button class="btn" data-mopen="${x.i ?? ""}" data-mw="${esc(x.open || "")}">${ic("folder")}Открыть «${esc(x.folder)}»</button>
+    ${can && m.existing?.length ? `<div class="section">Уже есть</div><div class="panel">${m.existing.map((x) => `<button class="btn ghost" data-mopen="${x.i ?? ""}" data-mw="${esc(x.open || "")}">${ic("folder")}Открыть «${esc(x.folder)}»</button>
       <p class="note" style="margin:-2px 0 10px">${esc(x.path)}${x.changed && agoText(x.changed) ? " · изменено " + esc(agoText(x.changed, nowSec(), true)) : ""}${x.open ? " · чат открыт" : ""}${x.schedule ? " · расписание: " + esc(x.schedule.text) + " — " + esc(schedLabel(x.schedule)) : ""}</p>`).join("")}</div>` : ""}
     ${can ? `<div class="section">${m.existing?.length ? "Создать ещё одно" : "Создать пространство"}</div><div class="panel">
       <div class="field"><label for="modName">Имя папки</label><input id="modName" value="${esc(m.folder)}" autocapitalize="off" spellcheck="false" autocomplete="off">
@@ -215,7 +216,7 @@ function newFolder(profile) {
   bg.innerHTML = `<div class="sheet" role="dialog"><h3>Новая папка</h3>
     <div class="field" style="margin:4px 16px 0"><input id="nfName" maxlength="41" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="например, shop-bot"></div>
     <p class="note" id="nfErr" style="margin:6px 16px 0">Латиница в нижнем регистре, цифры, дефис. Папка — в первом корне проектов, сразу с git.</p>
-    <button class="btn" id="nfOpen" hidden style="margin:8px 16px 0;width:calc(100% - 32px)"></button>
+    <button class="btn" id="nfOpen" hidden style="margin:8px 16px 0"></button>
     <div class="row2"><button class="btn ghost" data-close>Отмена</button><button class="btn" id="nfOk">Создать и открыть</button></div></div>`;
   document.body.append(bg);
   const inp = $("nfName"); inp.focus();

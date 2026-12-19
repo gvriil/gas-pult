@@ -48,8 +48,8 @@ function renderCommands() {
     + (items.length ? items.map((c) => {
       const st = cmdState(c), d = c.done;
       const run = c.kind === "local" && owner && st !== "running"
-        ? `<button class="btn sm ${c.danger ? "danger" : ""}" data-crun="${c.id}">${c.danger ? ic("warn") : ic("play")}${d ? "Выполнить снова" : "Выполнить на " + esc(cmdLog.host)}</button>`
-        : c.kind === "tty" && owner ? `<button class="btn sm ${c.danger ? "danger" : ""}" data-cterm="${c.id}">${ic("term")}Открыть в терминале</button>` : "";
+        ? `<button class="btn sm" data-crun="${c.id}">${c.danger ? ic("warn") : ic("play")}${d ? "Выполнить снова" : "Выполнить на " + esc(cmdLog.host)}</button>`
+        : c.kind === "tty" && owner ? `<button class="btn sm" data-cterm="${c.id}">${ic("term")}Открыть в терминале</button>` : "";
       const hint = c.kind !== "local" && !d ? `<div class="hint">${ic(KIND_HINT[c.kind][0], "s16")}${KIND_HINT[c.kind][1]}</div>` : "";
       const out = d ? `<div class="result ${d.code === 0 ? "ok" : "bad"}"><div style="width:100%">${d.code === 0 ? "Готово" : "Ошибка"} · код ${esc(d.code)} · ${d.seconds} с · ${esc(localTs(d.at))}${d.by === "bot" ? " · кнопкой в боте" : ""}${d.cut ? " · показан конец вывода" : ""}
           ${d.out ? `<pre class="out">${esc(d.out)}</pre><button class="btn sm ghost cpout" data-cout="${c.id}">${ic("copy")}Копировать вывод${d.cut ? " целиком" : ""}</button>` : " · вывода нет"}</div></div>${triageNote(d.triage, d.triage_to)}`

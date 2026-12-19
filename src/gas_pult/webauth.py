@@ -38,6 +38,7 @@ START_LIMIT = (5, 600)                   # не больше 5 кодов за 1
 SESSION_TTL = 30 * 86400
 ABSOLUTE_MAX = 90 * 86400                # жёсткий предел сессии с входа (T072 п.4, 04.12): скольжение его не двигает
 RENEW_EVERY = 86400                      # продлить срок сессии не чаще раза в сутки (меньше записей на диск)
+SEEN_EVERY = 600                         # «последний раз» в сеансе — не чаще раза в 10 минут (список «Сеансы», 19.12)
 COOKIE = "gp_session"
 LOGIN_TTL = 300
 LEGACY = -1                              # сессия по коду владельцу (до входа через Telegram): права владельца
@@ -75,16 +76,21 @@ class Auth:
         now = time.time() if now is None else now
         h = _h(token)
         s = self._load().get(h)
-        if not s or not self._alive(s, now) or s["exp"] - now > SESSION_TTL - RENEW_EVERY:
+        if not s or not self._alive(s, now):
+            return False
+        renew = s["exp"] - now <= SESSION_TTL - RENEW_EVERY
+        if not renew and now - s.get("last", s.get("created", 0)) < SEEN_EVERY:
             return False
         with self._locked():
             d = self._load()
             if not (s := d.get(h)) or not self._alive(s, now):
                 return False
-            born = s.setdefault("born", now)                # запись без даты входа (до 04.12) — предел с этого дня
-            s["exp"] = min(now + SESSION_TTL, born + ABSOLUTE_MAX)
+            s["last"] = now                                  # «последний раз» для списка сеансов (не чаще SEEN_EVERY)
+            if renew:
+                born = s.setdefault("born", now)            # запись без даты входа (до 04.12) — предел с этого дня
+                s["exp"] = min(now + SESSION_TTL, born + ABSOLUTE_MAX)
             self._save(d)
-        return True
+        return renew
 
     @staticmethod
     def _alive(s: dict, now: float) -> bool:
@@ -196,6 +202,49 @@ class Auth:
             if len(keep) != len(d):
                 self._save(keep)
         return len(d) - len(keep)
+
+    def sessions_of(self, uids, token: str = "", now: float | None = None) -> list[dict]:
+        """Живые входы из браузера человека (``uids`` — его Telegram ID, у владельца ещё и LEGACY): для «Сеансы».
+        Только то, что можно показать: хэш-идентификатор (не сам токен), устройство, первый и последний вход."""
+        now = time.time() if now is None else now
+        ids = {int(u) for u in (uids if isinstance(uids, (list, tuple, set)) else [uids])}
+        mine = _h(token) if token else ""
+        out = []
+        for h, s in self._load().items():
+            if int(s.get("uid", LEGACY)) in ids and self._alive(s, now):
+                first = s.get("born") or s.get("created") or 0
+                out.append({"id": h[:16], "device": device(s.get("ua", "")), "os": device_parts(s.get("ua", ""))[0],
+                            "browser": device_parts(s.get("ua", ""))[1], "first": int(first),
+                            "last": int(s.get("last") or s.get("created") or first), "current": h == mine})
+        return sorted(out, key=lambda x: (not x["current"], -x["last"]))
+
+    def end_session(self, uids, sid: str) -> bool:
+        """Завершить один вход человека по идентификатору из ``sessions_of``. Чужой или неизвестный — False."""
+        sid = str(sid or "")
+        ids = {int(u) for u in (uids if isinstance(uids, (list, tuple, set)) else [uids])}
+        if len(sid) < 12:
+            return False
+        with self._locked():
+            d = self._load()
+            hit = [h for h, s in d.items() if h.startswith(sid) and int(s.get("uid", LEGACY)) in ids]
+            for h in hit:
+                d.pop(h)
+            if hit:
+                self._save(d)
+        return bool(hit)
+
+    def end_others(self, uids, token: str = "") -> int:
+        """Завершить все входы человека, кроме текущего (``token``); без токена — все. Сколько завершено."""
+        ids = {int(u) for u in (uids if isinstance(uids, (list, tuple, set)) else [uids])}
+        keep_h = _h(token) if token else ""
+        with self._locked():
+            d = self._load()
+            hit = [h for h, s in d.items() if int(s.get("uid", LEGACY)) in ids and h != keep_h]
+            for h in hit:
+                d.pop(h)
+            if hit:
+                self._save(d)
+        return len(hit)
 
     def logout(self, token: str):
         with self._locked():

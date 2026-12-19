@@ -1762,7 +1762,9 @@
     "operationId": "post_chat_delete",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {
@@ -1775,10 +1777,10 @@
        "schema": {
         "type": "object",
         "properties": {
-         "force": {},
          "w": {},
-         "id": {},
-         "sid": {}
+         "sid": {},
+         "force": {},
+         "id": {}
         }
        }
       }
@@ -1889,7 +1891,9 @@
     "operationId": "post_chat_restore",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {
@@ -1902,6 +1906,7 @@
        "schema": {
         "type": "object",
         "properties": {
+         "space": {},
          "id": {}
         }
        }
@@ -3570,6 +3575,154 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/devices": {
+   "get": {
+    "summary": "Активные сеансы человека: входы, ключи входа, приложения (чужие — владелец и админ)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_devices",
+    "x-access": {
+     "role": "viewer",
+     "tags": [
+      "SPACE_OK",
+      "SLINK_NO"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "uid",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/devices/end": {
+   "post": {
+    "summary": "Завершить один сеанс",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_devices_end",
+    "x-access": {
+     "role": "viewer",
+     "tags": [
+      "SPACE_OK",
+      "SLINK_NO"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "uid": {},
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ended": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/devices/end-others": {
+   "post": {
+    "summary": "Завершить все сеансы, кроме этого",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_devices_end_others",
+    "x-access": {
+     "role": "viewer",
+     "tags": [
+      "SPACE_OK",
+      "SLINK_NO"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "uid": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ended": {}
+         }
         }
        }
       }
@@ -10732,7 +10885,7 @@
   },
   "/api/prefs": {
    "get": {
-    "summary": "Свои настройки: простой режим, язык, скорость речи",
+    "summary": "Свои настройки: простой режим, язык, скорость речи, часовой пояс, порядок пунктов меню (menu_order)",
     "tags": [
      "Люди, вход, приглашения"
     ],
@@ -10770,6 +10923,20 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "tz",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "menu_order",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -10792,7 +10959,7 @@
     }
    },
    "post": {
-    "summary": "Свои настройки: простой режим, язык, скорость речи",
+    "summary": "Свои настройки: простой режим, язык, скорость речи, часовой пояс, порядок пунктов меню (menu_order)",
     "tags": [
      "Люди, вход, приглашения"
     ],
@@ -10817,7 +10984,9 @@
         "properties": {
          "lang": {},
          "simple": {},
-         "rate": {}
+         "rate": {},
+         "tz": {},
+         "menu_order": {}
         }
        }
       }
@@ -14291,53 +14460,6 @@
         "properties": {
          "space": {},
          "usd": {}
-        }
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "успех",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      }
-     },
-     "default": {
-      "$ref": "#/components/responses/Error"
-     }
-    }
-   }
-  },
-  "/api/space/chat/restore": {
-   "post": {
-    "summary": "Вернуть чат пространства из корзины",
-    "tags": [
-     "Пространства"
-    ],
-    "operationId": "post_space_chat_restore",
-    "x-access": {
-     "role": "member",
-     "tags": [
-      "SPACE_OK"
-     ]
-    },
-    "security": [
-     {
-      "session": []
-     }
-    ],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object",
-        "properties": {
-         "id": {}
         }
        }
       }
