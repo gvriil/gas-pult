@@ -51,6 +51,19 @@ EXPECT = {
     "ready_screens/opencode_starting": None,
     "ready_screens/pi_ready": None,
     "ready_screens/pi_starting": None,
+    # экраны, добавленные в main после 16.12 (19.12): решение — как у соседних того же вида
+    "agy_screens/sub_after": None,
+    "agy_screens/sub_bash": ("refuse", "нет правила — безопасный отказ"),
+    "agy_screens/sub_manage": ("refuse", "нет правила — безопасный отказ"),
+    "agy_screens/sub_write": ("human", "доступы и ключи"),
+    "cc_screens/account_copy": ("refuse", "нет правила — безопасный отказ"),
+    "cc_screens/account_key": ("owner", "другой аккаунт Claude"),
+    "cc_screens/adddir": ("refuse", "нет правила — безопасный отказ"),
+    "cc_screens/automode": ("refuse", "нет правила — безопасный отказ"),
+    "cc_screens/exit_tasks": ("refuse", "нет правила — безопасный отказ"),
+    "cc_screens/outside": ("refuse", "нет правила — безопасный отказ"),
+    "codex_screens/lost_enter": None,
+    "codex_screens/nudge": None,
 }
 
 
