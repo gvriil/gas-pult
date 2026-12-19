@@ -7855,7 +7855,9 @@
     "operationId": "post_project_delete",
     "x-access": {
      "role": "owner",
-     "tags": []
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {
