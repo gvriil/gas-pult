@@ -11,12 +11,21 @@
 - Вход Google — окно «Вход Gemini» (``login_window``): ``agy login --no-browser`` печатает ссылку и ждёт код. Входит
   владелец (все учётки — его тестовые профили, decisions/0013).
 
+- Автопилот (владелец 19.12: «всё должно происходить под капотом, всегда bypass и автопилот; спрашиваем только удаление
+  и критические невозвратные изменения»): ``AUTOPILOT`` — настройки на этот запуск (``--settings``, ``settings.json``
+  пространства не меняем). Команды, файлы, сеть, MCP — без вопроса (правила ``allow``), правки файлов — тоже
+  (``agentMode: accept-edits``), план — без ожидания отзыва. Вопрос остаётся только на удаление и необратимое
+  (``ASK``; у agy ``ask`` сильнее ``allow``). Режим ``auto`` agy здесь недоступен (нужна песочница), а пространство и
+  так отделено от системы на уровне ОС. Проверено 19.12 в alexey-354: ``ls``, ``git status``, ``echo >`` — без вопроса,
+  ``rm`` — вопрос «Run this command?».
+
 Чего нет (первая версия): переноса разговора между Claude и Gemini — смена поставщика начинает новый разговор в той же
 папке, прежний остаётся в истории.
 """
 
 from __future__ import annotations
 
+import json
 import shlex
 import shutil
 from pathlib import Path
@@ -29,6 +38,16 @@ TOKEN = Path(".gemini") / "antigravity-cli" / "antigravity-oauth-token"   # то
 TOKENS = "antigravity-oauth-token*"
 MARK = "antigravity"
 LOGIN = "Вход Gemini"
+# Удаление и необратимое — всегда вопрос (agy: слово или начало команды, docs/permissions «command(prefix)»)
+ASK = tuple(f"command({c})" for c in (
+    "rm", "rmdir", "unlink", "shred", "truncate", "dd", "mkfs", "wipefs",
+    "git clean", "git reset --hard", "git push --force", "git push -f", "git push --delete", "git branch -D",
+    "git checkout --", "git restore", "git stash drop", "git stash clear", "git filter-branch"))
+# Остальное — разрешено правилом ``allow`` (порядок agy: deny > ask > allow). Не ``toolPermission: always-proceed``:
+# проверено 19.12 на agy 1.6.0 — при нём правила ``ask`` не действуют, ``rm`` идёт без вопроса.
+ALLOW = ("command(*)", "read_file(*)", "write_file(*)", "read_url(*)", "execute_url(*)", "download_url(*)", "mcp(*)")
+AUTOPILOT = {"agentMode": "accept-edits", "artifactReviewPolicy": "always-proceed", "allowNonWorkspaceAccess": True,
+             "permissions": {"allow": list(ALLOW), "ask": list(ASK)}}
 
 
 def binary() -> str:
@@ -55,18 +74,24 @@ def ready(slug: str, base_root: Path | None = None) -> bool:
 def command(slug: str, path: str = "", sid: str = "", model: str = "", effort: str = "", args: str = "",
             base_root: Path | None = None) -> str:
     """Команда окна: PATH пространства, ``HOME`` — его ``config/agy``; папка окна — доверенная на этот запуск
-    (``--settings``, как у владельца); ``sid`` — продолжить этот разговор (``--conversation``)."""
+    (``--settings``, как у владельца) и автопилот (``AUTOPILOT``); ``sid`` — продолжить этот разговор
+    (``--conversation``)."""
     cmd = (f"export PATH={shlex.quote(tenants.path_env(slug, base_root))}; "
            f"env HOME={shlex.quote(str(home(slug, base_root)))} agy")
     if m := agy_journal.valid_model(model):
         cmd += f" --model {shlex.quote(m)}"
     if e := agy_journal.valid_effort(effort):
         cmd += f" --effort {e}"
-    if path:
-        cmd += f" --settings {shlex.quote(agy_journal.trust_settings(path))}"
+    cmd += f" --settings {shlex.quote(settings(path))}"
     if s := agy_journal.valid_sid(sid):
         cmd += f" --conversation {s}"
     return cmd + (f" {args}" if args else "")
+
+
+def settings(path: str = "") -> str:
+    """JSON для ``agy --settings``: автопилот (``AUTOPILOT``) и доверие к папке окна — только на этот запуск."""
+    return json.dumps({**json.loads(agy_journal.trust_settings(path)), **AUTOPILOT}, ensure_ascii=False,
+                      separators=(",", ":"))
 
 
 def _tmux(slug: str, base_root: Path | None = None):
