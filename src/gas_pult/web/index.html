@@ -862,7 +862,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sheet:not(.help) { position: relative; }
   .sheet .hpill.insheet { position: absolute; top: 10px; right: 12px; width: auto; min-height: 0; height: 30px; padding: 0 10px 0 7px; gap: 4px; font-size: calc(13px * var(--fz, 1)); z-index: 1; }
   .sheet .hpill.insheet .i { color: var(--text-secondary); }
-  .sheet.hp > h3:first-of-type, .sheet.hp > .sback + h3 { padding-right: 116px; }
+  .sheet.hp > h3:first-of-type, .sheet.hp > .sback + h3 { padding-right: 116px;  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* длинное имя — одна строка, пилюля «Подсказать» не наезжает (19.12) */
   @media (max-width: 480px) { .top .hpill span { display: none; } .top .hpill { padding: 0 7px; } }   /* 20.11: название чата не обрезается */
   .help-bg { z-index: 35; }
   .help-bg { justify-content: center; }
