@@ -170,3 +170,22 @@ def test_agent_window_in_space_without_label_shows_its_conversation(monkeypatch,
     assert [i["text"] for i in items] == ["два?", "два"]
     other = {"id": "t:s:@46", "space": "s", "mark": "antigravity", "path": "/p", "sid": "g1"}
     assert live_part([w, other], tmp_path).space_window_sid(w) == ""      # занят другим окном — не берём
+
+
+def test_feed_does_not_ask_owner_databases(monkeypatch):
+    """Стенд 19.12: ``journal()`` у OpenCode и Hermes отвечает путём на любой id и стояла раньше Antigravity — лента
+    Gemini брала их пустой «журнал». В пространстве нужны только агенты пространства (и базы владельца там читать
+    нельзя вообще)."""
+    class Greedy(Fake):
+        name = "opencode"
+
+        def journal(self, path, home=None, sid=""):
+            return Path("/owner/opencode.db#" + sid)
+
+    old = Fake("Claude Code", {"c1": msgs(("user", "раз"), ("assistant", "раз."))})
+    new = Fake("Google Antigravity", {"g1": msgs(("user", "два?"), ("assistant", "два"))})
+    new.name = "antigravity"
+    monkeypatch.setattr(harness, "HARNESSES", {"claude": old, "opencode": Greedy("OpenCode", {}), "antigravity": new})
+    monkeypatch.setattr(harness, "of", lambda w: new)
+    items, _ = Part().chat_history({"space": "s", "path": "/p", "sid": "g1", "prev": "c1"})
+    assert [i["text"] for i in items] == ["раз", "раз.", "Модель сменена на Google Antigravity", "два?", "два"]

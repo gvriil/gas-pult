@@ -35,6 +35,15 @@ class TalksPart:
             got = harness.of(w).history(w["path"], limit, before, home=home, sid=w.get("sid") or "")
         return got if before is not None else (got[0] + self.on_the_way(w, got[0]), got[1])
 
+    SPACE_AGENTS = ("claude", "antigravity")          # агенты, чьи журналы лежат в папке пространства
+
+    def space_agents(self, w: dict) -> list:
+        """Чей журнал искать у сессии окна пространства. Журналы OpenCode и Hermes — базы владельца на сервере:
+        их ``journal()`` отвечает путём на любой id (стенд 19.12: лента Gemini брала пустой «журнал» OpenCode, а в
+        пространстве читать базу владельца вообще нельзя), поэтому — только агенты пространства и агент самого окна."""
+        names = dict.fromkeys([*self.SPACE_AGENTS, harness.of(w).name])
+        return [harness.HARNESSES[n] for n in names if n in harness.HARNESSES]
+
     def space_feed(self, w: dict, home, limit: int, before: int | None) -> tuple[list[dict], bool]:
         """Чат пространства после смены агента: журналы всех его сессий одной лентой по времени записей, в точках смены
         агента — отметка «Модель сменена на …». Общую историю (``talks``) пространства не используют — их данные не
@@ -43,10 +52,11 @@ class TalksPart:
         cur, sids = str(w.get("sid") or ""), self.space_chain(w)
         parts: list[tuple[str, list[dict]]] = []              # (название агента, записи) по сессиям
         for sid in dict.fromkeys([*sids, *([cur] if cur else [])]):
-            for h in (harness.HARNESSES["claude"], *(x for n, x in harness.HARNESSES.items() if n != "claude")):
+            for h in self.space_agents(w):
                 with contextlib.suppress(OSError, ValueError, LookupError, sqlite3.Error):
-                    if h.journal(w["path"], home, sid):
-                        parts.append((h.title, h.history(w["path"], 10**6, home=home, sid=sid)[0]))
+                    if h.journal(w["path"], home, sid) and (
+                            items := h.history(w["path"], 10**6, home=home, sid=sid)[0]):
+                        parts.append((h.title, items))
                         break
         keyed = []                                            # запись без времени остаётся за предыдущей своей сессии
         for n, (_, items) in enumerate(parts):
