@@ -3862,7 +3862,9 @@ function paintTools(s) {                              // строка поля: 
   const rawM = String(s?.model || "").replace(/^claude-?/i, "").trim();
   const tail = (/\((low|medium|high|xhigh|max)\)\s*$/i.exec(rawM) || [])[1];               // Gemini: уровень в названии модели
   const eff = autoEff && !tail ? "" : EFFORT_ONE[autoEff ? tail.toLowerCase() : s.effort] || "";             // усилие видно на кнопке: «Opus 5.5 · высокое»
-  const m = mode && isClaude ? (autoEff ? "Авто" : ["Быстро", "Обычно", "Глубоко"][k]) : [pn, rawM, eff].filter(Boolean).join(" · ") || "Авто";
+  const sw = window.PICK_SWITCH;                                       // выбрали модель, окно перезапускается — не старое имя
+  const m = sw && s && sw.w === s.id && sw.until > Date.now() ? sw.text
+    : mode && isClaude ? (autoEff ? "Авто" : ["Быстро", "Обычно", "Глубоко"][k]) : [pn, rawM, eff].filter(Boolean).join(" · ") || "Авто";
   const mIc = mode && isClaude ? (autoEff ? "spark" : ["bolt", "chat", "spark"][k]) : (ag ? "term" : "chip");
   setHTML($("modeChip"), ic(mIc, "s16") + `<span>${esc(m)}</span>` + ic("chev", "s16"));
   const mTip = mode && isClaude ? "Режим этого чата: быстро, обычно или глубоко" : "Модель и усилие этого чата: " + m;   // полностью — когда в кнопке обрезано

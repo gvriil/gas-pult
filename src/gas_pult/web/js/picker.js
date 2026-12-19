@@ -143,17 +143,27 @@ function choiceSheet(s, d, onApply, owner) {
   });
   bg.querySelector(".mp-it.on, .mp-it")?.focus();
 }
+// Пока окно перезапускается, чип у поля говорит «Переключаю на …», а не показывает прежнюю модель (штаб 19.12)
+function markSwitching(s, label) {
+  if (!s) return;
+  window.PICK_SWITCH = { w: s.id, text: "Переключаю на " + label + "…", until: Date.now() + 45000 };
+  if (typeof paintTools === "function") paintTools(s);
+}
+const unmarkSwitching = () => { window.PICK_SWITCH = null; };
+
 async function spaceApply(s, p, m, force, effort) {
   const shown = m.alias ? m.name : "Авто · " + p.title;
   toast("Перезапускаю этот чат с " + shown + "…", 6000);
+  markSwitching(s, shown);
   try {
     const d = await api("/api/space/model", { w: s.id, profile: p.id, model: m.alias, ...(effort ? { effort } : {}), ...(force ? { force } : {}) });
+    unmarkSwitching();
     if (SIM.on) { await sLoad(); sPick(d.id); } else { await refresh(); await openSession(d.id); }
     toast(`«${shown}»${effort && effort !== "auto" ? " · усилия: " + (EFF_L[effort] || [effort])[0].toLowerCase() : ""} — только для этого чата` + (d.continued ? "; разговор продолжается" : ""), 4500);
     if (d.draft) setTimeout(() => {                   // набранное и не отправленное — обратно в поле
       for (const id of ["sInput", "input"]) { const el = document.getElementById(id); if (el && !el.value) { el.value = d.draft; fitLines(el); } }
     }, 400);
-  } catch (e) { forceAsk(e, () => spaceApply(s, p, m, true, effort)); }
+  } catch (e) { unmarkSwitching(); if (s) paintTools(s); forceAsk(e, () => spaceApply(s, p, m, true, effort)); }
 }
 
 export function open(s) {
@@ -198,13 +208,15 @@ async function ownerOpen(s) {
   const run = async (p, m, effort, force) => {
     if (p.id === cur && !AGENTS.includes(p.id)) return apply(s, m.alias, m.name, effort, cs(p), force);   // тот же поставщик: модель и усилие без смены окна
     toast("Перезапускаю этот чат с " + label(p, m) + "…", 6000);
+    markSwitching(s, label(p, m));
     const cross = p.id !== cur && (AGENTS.includes(cur) || AGENTS.includes(p.id));
     try {
       const d = await api("/api/restart", { w: s.id, profile: p.id, keep: true, ...(m.alias ? { model: m.alias } : {}),
         ...(effort && effort !== "auto" ? { effort } : {}), ...(cross ? { handoff: true } : {}), ...(force ? { force: true } : {}) });
+      unmarkSwitching();
       await refresh(); await openSession(d.id); OB?.take(d);
       toast(d.warn || `«${label(p, m)}» — разговор продолжается`, d.warn ? 9000 : 4500);
-    } catch (e) { forceAsk(e, () => run(p, m, effort, true)); }
+    } catch (e) { unmarkSwitching(); paintTools(s); forceAsk(e, () => run(p, m, effort, true)); }
   };
   return choiceSheet(s, { profiles, profile: cur, model: alias, differ, effort: curEffort }, run, true);
 }
@@ -232,15 +244,17 @@ async function apply(s, alias, name, effort, cur, force) {
   }
   const shown = alias ? name : "Авто (по умолчанию)";
   toast("Перезапускаю этот чат с " + shown + "…", 6000);
+  markSwitching(s, shown);
   try {
     const d = s.status === "stopped"
       ? await api("/api/restart", { w: s.id, profile: s.profile || "claude", keep: true, ...(alias ? { model: alias } : {}) })
       : await api("/api/model", { w: s.id, name: alias, ...(effort ? { effort } : {}), ...(force ? { force } : {}) });
+    unmarkSwitching();
     await refresh(); await openSession(d.id);
     OB?.take(d);
     toast(d.warn || (d.continued ? `«${shown}» — прерванный ответ продолжу этой моделью`
       : `«${shown}»${effort && effort !== "auto" ? " · усилия: " + label : ""} — только для этого чата`), d.warn ? 9000 : 4500);
-  } catch (e) { forceAsk(e, () => apply(s, alias, name, effort, cur, true)); }
+  } catch (e) { unmarkSwitching(); paintTools(s); forceAsk(e, () => apply(s, alias, name, effort, cur, true)); }
 }
 
 document.head.insertAdjacentHTML("beforeend", `<style>
