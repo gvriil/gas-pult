@@ -2155,7 +2155,7 @@ function navItems0(row) {
       ...(meta?.role === "owner" && !FOCUS ? [
         { label: "Убрать в архив", icon: "archive", sub: "скрыть из списка; папка и чаты не меняются", run: () => projUpdate(p.id, { archived: true }, "«" + p.name + "» — в архиве") },
         { label: "Удалить проект…", icon: "trash", danger: true, sub: "в корзину; папка на диске цела", run: () => projDelete(p) }] : []),
-      ...(meta?.role === "owner" && !FOCUS ? [{ label: "Создать фокус-ссылку на проект", icon: "qr", run: () => focusLink(null, p.id) },
+      ...(projMine(p) ? [{ label: "Создать фокус-ссылку на проект", icon: "qr", run: () => focusLink(null, p.id) },
         { label: "Создать демо-ссылку", icon: "eye", sub: "несколько устройств, только просмотр и выбор вариантов", run: () => focusLink(null, p.id, "demo") }] : [])];
   }
   const s = sessions.find((x) => x.id === row.dataset.nw); if (!s) return [];
@@ -3258,8 +3258,8 @@ function projSheet(id) {
     ...(canPin(p) ? [pinItem(p, { project: id }, p.name)] : []),
     ...(projMine(p) ? [{ label: "Переименовать", icon: "edit", sub: "папка на диске не меняется", run: () => projRename(p) }] : []),
     ...(meta?.role === "owner" && !FOCUS ? [
-      { label: "Убрать в архив", icon: "file", sub: "скрыть из списка; папка и чаты сохранятся", run: () => projUpdate(id, { archived: true }, "«" + p.name + "» — в архиве") },
-      { label: "Создать фокус-ссылку на проект", icon: "qr", sub: "одно устройство: все сессии проекта", run: () => focusLink(null, id) },
+      { label: "Убрать в архив", icon: "file", sub: "скрыть из списка; папка и чаты сохранятся", run: () => projUpdate(id, { archived: true }, "«" + p.name + "» — в архиве") }] : []),
+    ...(projMine(p) ? [{ label: "Создать фокус-ссылку на проект", icon: "qr", sub: "одно устройство: все сессии проекта", run: () => focusLink(null, id) },
       { label: "Создать демо-ссылку", icon: "eye", sub: "несколько устройств, только просмотр", run: () => focusLink(null, id, "demo") }] : []),
   ]);
 }

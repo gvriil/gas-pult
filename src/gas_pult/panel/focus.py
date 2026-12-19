@@ -40,19 +40,19 @@ class FocusPart:
 
     FOCUS_BASE = re.compile(r"^https?://[A-Za-z0-9.:\[\]-]{1,200}$")
 
-    def focus_new(self, wid: str, by, base: str, proj: str = "", mode: str = "") -> dict:
+    def focus_new(self, wid: str, by, base: str, proj: str = "", mode: str = "", person: int | None = None) -> dict:
         """«Фокус-ссылка» из меню сессии (владелец): ссылка ``…/#focus=<токен>`` — токен показывается один раз.
         ``proj`` — «Фокус-ссылка на проект» из меню проекта: все его сессии, окна у ссылки нет.
         ``mode="demo"`` — «Демо-ссылка»: несколько устройств, только просмотр и выбор вариантов (focus.py)."""
         if mode not in ("", focus.DEMO):
             raise ValueError("неизвестный вид ссылки")
         if proj:
-            p = self.project(proj)
+            p = self.own_project(proj, person)               # не владелец — только свой проект
             w = {"id": "", "path": p["path"], "name": p["name"]}
         else:
-            with self.tmux.all_spaces():
+            with self.tmux.all_spaces() if person is None else contextlib.nullcontext():
                 w = self.tmux.window(str(wid or ""))
-            if not w:
+            if not w or (person is not None and str(w.get("by") or "") != str(person)):   # не владелец — своё окно
                 raise LookupError("окна уже нет")
             if gate.hidden(harness.of(w).name, {}):                  # Antigravity: у гостя нет своего входа Google
                 raise ValueError("Antigravity по ссылке недоступен: окно работает под вашим аккаунтом Google")

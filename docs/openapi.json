@@ -5189,7 +5189,7 @@
     ],
     "operationId": "post_focus_device",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": [
       "FOCUS"
      ]
@@ -5244,7 +5244,7 @@
     ],
     "operationId": "post_focus_extend",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -5415,7 +5415,7 @@
     ],
     "operationId": "get_focus_list",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -5451,7 +5451,7 @@
     ],
     "operationId": "post_focus_new",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -5547,7 +5547,7 @@
     ],
     "operationId": "post_focus_qr",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -5592,7 +5592,7 @@
     ],
     "operationId": "post_focus_revoke",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -5641,7 +5641,7 @@
     ],
     "operationId": "post_focus_send",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
