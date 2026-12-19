@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import shlex
 
-from gas_pult import models, space_sessions, tenants
+from gas_pult import agy_journal, models, space_sessions, tenants
 
 AUTO = {"alias": "", "name": "Авто", "sub": "модель по умолчанию"}
 # Усилие: у Claude Code — ``--effort`` (``auto`` — без флага), у Antigravity — ``--effort``; у поставщиков по ключу API
@@ -77,8 +77,8 @@ def choices(slug: str, claude_models, keys_of=keys, closed=frozenset(), gemini=N
     # Gemini — Google Antigravity от пользователя пространства (шаг 2, владелец 18.12); модель выбирает сама программа
     if "antigravity" not in closed and (gemini or gemini_ready)(slug):
         from gas_pult import space_agy
-        listed = [{"alias": m["id"], "name": m["title"], "sub": "", "effort": m.get("effort") or ""}
-                  for m in space_agy.models(slug)]
+        listed = [{"alias": m["id"], "name": m["name"], "sub": "", "effort": m["effort"], "efforts": m["efforts"],
+                   "variants": m["variants"]} for m in agy_journal.families(space_agy.models(slug))]
         out.append({"id": "antigravity", "title": "Gemini", "group": "subscription", "efforts": EFFORTS["antigravity"],
                     "models": listed or [{"alias": "", "name": "Авто", "sub": "модель по умолчанию Antigravity"}]})
     out.sort(key=lambda p: p["group"] != "subscription")      # сначала подписки, затем ключи API (OpenRouter…)
@@ -98,5 +98,5 @@ def check(found: list[dict], profile: str, model: str) -> None:
         raise ValueError("этого поставщика в пространстве нет — выберите из списка")
     if profile == "antigravity" and not model:         # без выбора — первая модель списка (``space_agy.command``)
         return
-    if all(m["alias"] != model for m in p["models"]):
+    if all(model != m["alias"] and model not in (m.get("variants") or {}).values() for m in p["models"]):
         raise ValueError("этой модели у поставщика нет — выберите из списка")

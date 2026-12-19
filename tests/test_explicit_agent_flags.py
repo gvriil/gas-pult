@@ -160,10 +160,52 @@ def test_space_gemini_models_come_from_the_space_user(monkeypatch):
     monkeypatch.setattr(space_models.tenants, "load", lambda slug: {"claude_login": False, "jurisdiction": ""})
     found = space_models.choices("alpha", [], keys_of=lambda s: set(), gemini=lambda s: True)
     gem = next(p for p in found if p["id"] == "antigravity")
-    assert [m["alias"] for m in gem["models"]] == ["gemini-4-neon-high", "gemini-4-neon-low"]
+    assert [m["alias"] for m in gem["models"]] == ["gemini-4-neon-high"]          # одно семейство, уровни — чипами
+    assert gem["models"][0]["efforts"] == ["low", "high"]
     space_models.check(found, "antigravity", "")                              # «по умолчанию» — допустимо
     agy_journal._bg.forget()
 
 
 def pytest_fail():
     raise AssertionError("кэш не сработал: agy models запущен повторно")
+
+
+AGY_FAMILIES = [
+    {"id": "gemini-4-neon-high", "title": "Gemini Neon (High)", "effort": "high"},
+    {"id": "gemini-4-neon-low", "title": "Gemini Neon (Low)", "effort": "low"},
+    {"id": "gemini-4-neon-medium", "title": "Gemini Neon (Medium)", "effort": "medium"},
+    {"id": "gemini-4-carbon-high", "title": "Gemini Carbon (High)", "effort": "high"},
+    {"id": "orchestrator", "title": "Gemini Orchestrator", "effort": ""},
+]
+
+
+def test_gemini_models_by_family_with_effort_chips():
+    """Список Gemini — по семействам: одна строка на модель, High/Medium/Low — усилием (раньше 17+ строк)."""
+    from gas_pult import agy_journal
+    fam = agy_journal.families(AGY_FAMILIES)
+    assert [f["name"] for f in fam] == ["Gemini Neon", "Gemini Carbon", "Gemini Orchestrator"]
+    neon = fam[0]
+    assert neon["efforts"] == ["low", "medium", "high"] and neon["effort"] == "high"
+    assert neon["id"] == "gemini-4-neon-high"
+    assert neon["variants"] == {"high": "gemini-4-neon-high", "low": "gemini-4-neon-low",
+                                "medium": "gemini-4-neon-medium"}
+    assert fam[2]["efforts"] == [] and fam[2]["variants"] == {}                  # без уровня — своя строка, чипов нет
+
+
+def test_gemini_model_has_a_human_name():
+    """«google/gemini-4-neon-medium» → «Gemini Neon (Medium)» в чипе и в «Сейчас»."""
+    from gas_pult import agy_journal
+    assert agy_journal.title_of("google/gemini-4-neon-medium", AGY_FAMILIES) == "Gemini Neon (Medium)"
+    assert agy_journal.title_of("unknown-model", AGY_FAMILIES) == "unknown-model"
+
+
+def test_space_choices_accept_a_variant_of_the_family(monkeypatch):
+    from gas_pult import space_agy, space_models
+    monkeypatch.setattr(space_agy, "models", lambda slug, *a, **k: AGY_FAMILIES)
+    monkeypatch.setattr(space_models.tenants, "load", lambda slug: {"claude_login": False, "jurisdiction": ""})
+    found = space_models.choices("alpha", [], keys_of=lambda s: set(), gemini=lambda s: True)
+    gem = next(p for p in found if p["id"] == "antigravity")
+    assert [m["name"] for m in gem["models"]] == ["Gemini Neon", "Gemini Carbon", "Gemini Orchestrator"]
+    space_models.check(found, "antigravity", "gemini-4-neon-low")                # выбранный уровень — конкретная модель
+    with pytest.raises(ValueError):
+        space_models.check(found, "antigravity", "gemini-4-other-low")

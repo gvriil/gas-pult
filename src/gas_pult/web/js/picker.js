@@ -126,8 +126,9 @@ function choiceSheet(s, d, onApply, owner) {
       const p = cur(), m = mod(); if (!p || !m) return;
       bg.remove();
       const effort = sel.e || dflt(p, m);
-      if (s) return onApply(p, m, effort, false);
-      Object.assign(DRAFT, { profile: p.id, model: m.alias, mname: m.alias ? m.name : "", effort: effort === "auto" ? "" : effort, auto: false }); paintDraft();
+      const pm = m.variants?.[effort] ? { ...m, alias: m.variants[effort] } : m;      // семейство Gemini: уровень выбирает конкретную модель
+      if (s) return onApply(p, pm, effort, false);
+      Object.assign(DRAFT, { profile: p.id, model: pm.alias, mname: pm.alias ? pm.name : "", effort: effort === "auto" ? "" : effort, auto: false }); paintDraft();
     }
   });
   bg.querySelector(".mp-it.on, .mp-it")?.focus();
@@ -168,14 +169,17 @@ async function ownerOpen(s) {
   }
   for (const x of execs) {
     if (!AGENTS.includes(x.id) || !x.usable) continue;
-    const ms = (x.models || []).map((m) => ({ alias: m.id, name: m.name || m.id, sub: "", efforts: m.efforts, effort: m.effort }));
+    const ms = (x.models || []).map((m) => ({ alias: m.id, name: m.name || m.id, sub: "", efforts: m.efforts, effort: m.effort, variants: m.variants }));
     profiles.push({ id: x.id, title: x.title, group: "subscription",
       efforts: x.id === "antigravity" ? AGY_EFFORTS : [...new Set(ms.flatMap((m) => m.efforts || []))],
       models: ms.length ? ms : [{ alias: "", name: "Авто", sub: "модель по умолчанию программы" }] });
   }
   for (const x of provs) if (x.id !== "claude" && x.usable) profiles.push({ id: x.id, title: x.title, group: "api", efforts: [], models: models(x.id) });
   const cur = s ? (s.harness && s.harness !== "claude" ? s.harness : s.profile || "claude") : DRAFT?.profile || "claude";
-  const alias = s ? (cur === "claude" ? aliasOf(s.model, real) || s.model_own || "" : AGENTS.includes(cur) ? s.model || "" : s.model_own || "") : "";
+  let alias = s ? (cur === "claude" ? aliasOf(s.model, real) || s.model_own || "" : AGENTS.includes(cur) ? s.model || "" : s.model_own || "") : "";
+  let curEffort = s?.effort && s.effort !== "auto" ? s.effort : "";
+  const fam = AGENTS.includes(cur) ? profiles.find((p) => p.id === cur)?.models.find((m) => alias && String(alias).toLowerCase().startsWith(String(m.name).toLowerCase())) : null;
+  if (fam) { curEffort = curEffort || (/\((\w+)\)\s*$/.exec(alias)?.[1] || "").toLowerCase(); alias = fam.alias; }   // «Gemini Neon (Medium)» → семейство + усилие
   const nm = (a) => { const n = real.find((m) => m.alias === a)?.name || a || "Авто"; return n.charAt(0).toUpperCase() + n.slice(1); };
   const saved = s?.model_own && real.some((m) => m.alias === s.model_own) ? s.model_own : "";
   const differ = s && cur === "claude" && alias && saved && alias !== saved ? { live: alias, saved, liveName: nm(alias), savedName: nm(saved) } : null;
@@ -192,7 +196,7 @@ async function ownerOpen(s) {
       toast(d.warn || `«${label(p, m)}» — разговор продолжается`, d.warn ? 9000 : 4500);
     } catch (e) { forceAsk(e, () => run(p, m, effort, true)); }
   };
-  return choiceSheet(s, { profiles, profile: cur, model: alias, differ, effort: s?.effort && s.effort !== "auto" ? s.effort : "" }, run, true);
+  return choiceSheet(s, { profiles, profile: cur, model: alias, differ, effort: curEffort }, run, true);
 }
 
 // Выбор из «Чем работать» (js/executors.js) в черновик: поставщик или агент, модель (алиас и имя), «Авто»

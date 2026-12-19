@@ -342,6 +342,9 @@ class SessionsPart:
         h, profile, snap = harness.of(w), w.get("profile") or "claude", snap or {}
         seen = snap.get("model") or on_screen or self.model_of(w["path"], rev, home, sid, h)
         name = (snap.get("model_id") or seen) if snap.get("model") else seen
+        if h.name == "antigravity":                       # в журнале id («google/gemini-4-neon-medium») — человеку имя
+            have = space_agy.models(w["space"]) if w.get("space") else agy_journal.models_cached().get("models") or []
+            return agy_journal.title_of(seen, have)
         if h.name != harness.DEFAULT or w.get("sleep") or models.fits(profile, name):
             return seen
         return transcripts.model_title(str(w.get("asked") or models.main_model(profile, st)))
