@@ -86,7 +86,7 @@ const CARD_CSS = `.sheet.tsk { padding-bottom: calc(10px + env(safe-area-inset-b
 .sheet .tsk-add .tsk-due { width: auto; min-width: 40px; background: transparent; gap: 4px; padding: 0 8px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); }
 .sheet .tsk-add .tsk-due .i { color: var(--text-secondary); } .sheet .tsk-add .tsk-due:hover { background: var(--bg-subtle); }
 .sheet .tsk-add .tsk-due span:empty { display: none; }
-.sheet .tsk-add button[type=submit] { width: 40px; min-height: 40px; padding: 0; justify-content: center; border-radius: 9px; background: var(--accent-primary); flex: none; }
+.sheet .tsk-add button[type=submit] { width: 40px; min-height: 40px; padding: 0; justify-content: center; border-radius: var(--radius-sm); background: var(--accent-primary); flex: none; }
 .sheet .tsk-add button[type=submit] .i { color: var(--on-accent); }
 .sheet .tsk-g { min-height: 40px; padding: 8px 16px; gap: 8px; font-size: calc(13px * var(--fz, 1)); font-weight: 600; color: var(--text-secondary); }
 .sheet .tsk-g span { flex: 0 1 auto; } .sheet .tsk-g em { font-style: normal; font-weight: 500; color: var(--text-muted); }
@@ -112,7 +112,7 @@ const CARD_CSS = `.sheet.tsk { padding-bottom: calc(10px + env(safe-area-inset-b
 .sheet .tsk-c .tsk-chat .i { width: 14px; height: 14px; color: inherit; }
 .tsk-chat span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tsk-acts { display: flex; flex: none; align-items: center; padding: 6px 6px 0 0; }
-.sheet .tsk-acts button { width: 40px; height: 40px; justify-content: center; border-radius: 10px; }
+.sheet .tsk-acts button { width: 40px; height: 40px; justify-content: center; border-radius: var(--radius-sm); }
 .sheet .tsk-acts button:hover { background: var(--bg-subtle); }
 .tsk-ok { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1.8px solid var(--text-muted); }
 .tsk-ok .i { width: 14px; height: 14px; opacity: 0; }

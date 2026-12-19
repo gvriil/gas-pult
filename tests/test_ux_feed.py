@@ -12,7 +12,7 @@ PAGE = WEB.read_text(encoding="utf-8")
 def test_feed_column_and_enter_animation():
     assert "body.split #session, body.split .dock > *, body.split .tabsbar .seg { max-width: 1120px; }" in PAGE
     assert "@keyframes msgin { from { opacity: 0; transform: translateY(8px); }" in PAGE
-    assert ".chat .msg.enter { animation: msgin .15s ease-out; }" in PAGE
+    assert ".chat .msg.enter { animation: msgin .15s var(--ease-out); }" in PAGE
     assert ".chat .msg { margin: 0 0 14px; }" in PAGE                 # без анимации у каждого сообщения
     assert PAGE.count('el.classList.add("enter")') == 2               # полный и простой режим
 

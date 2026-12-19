@@ -149,7 +149,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .mt-head h2 { margin: 4px 0 2px; font-size: calc(22px * var(--fz, 1)); color: var(--text-primary); } .mt-sub { margin: 0; color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
   .mt-gist { margin: 10px 0 0; padding: 10px 12px; border-left: 3px solid var(--accent-primary); background: var(--accent-soft); color: var(--text-primary); border-radius: 0 8px 8px 0; }
   .mt-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; } .mt-tools .btn { min-height: 44px; width: auto; flex: 1 1 0; margin: 0; justify-content: center; gap: 8px; padding: 8px 12px; font-size: calc(15px * var(--fz, 1)); }
-  .sheet .mt-tools button.btn, .sheet .mt-act button.btn, .sheet .mt-player button.btn { width: auto; border: 1px solid var(--border-subtle); border-radius: 10px; }
+  .sheet .mt-tools button.btn, .sheet .mt-act button.btn, .sheet .mt-player button.btn { width: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
   .mt-bg .btn:not(.ghost), .mt-card-bg .btn:not(.ghost), .mt-page .btn:not(.ghost) { background: var(--accent-primary); color: var(--on-accent); border-color: var(--accent-primary); }
   .mt-player { margin: 12px 0; } .mt-player audio { width: 100%; } .mt-player .btn { min-height: 44px; }
   .mt-sec { margin: 16px 0; } .mt-sec h3 { margin: 0 0 8px; font-size: calc(15px * var(--fz, 1)); color: var(--text-primary); }
