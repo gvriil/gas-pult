@@ -66,7 +66,7 @@
 | `/api/pin` | POST | участник и выше | — | «Закрепить» / «Открепить» проект, сессию или чат | `on`, `project`, `w`, `id`, `sid` | — |
 | `/api/rename` | POST | участник и выше | `SPACE_OK`, `FOCUS`, `cap:cap.dev_sessions` | Переименовать окно сессии | `w`, `name` | `name` |
 | `/api/resend` | POST | участник и выше | `SPACE_OK`, `FOCUS` | «Отправить» у строки «Не отправлено» — Enter после проверки | `w`, `sha` | `result` |
-| `/api/restart` | POST | владелец и админ | `FOCUS` | Перезапустить сессию с профилем модели; `keep` — продолжить разговор | `w`, `profile`, `model`, `handoff`, `force`, `keep` | — |
+| `/api/restart` | POST | участник и выше | `FOCUS` | Перезапустить сессию с профилем модели; `keep` — продолжить разговор | `w`, `profile`, `model`, `handoff`, `force`, `keep` | — |
 | `/api/revive` | POST | участник и выше | `FOCUS` | Оживить сессию, окно которой пропало (продолжить по журналу) | `w` | — |
 | `/api/route` | POST | участник и выше | — | Подсказка модели по первому сообщению (router.py) | `text` | — |
 | `/api/scenarios` | GET | любой вошедший | `SPACE_OK` | «Примерить на себя»: роли, день с агентом, польза | — | `errors` |

@@ -19,7 +19,7 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/focus/browser", "/api/focus/auto",
               "/api/media", "/api/project/file", "/api/run", "/api/commands/run", "/api/commands/mark",
               "/api/commands/output", "/api/close",
-              "/api/restart", "/api/keys", "/api/keys/remove", "/api/providers", "/api/provider-accounts",
+              "/api/keys", "/api/keys/remove", "/api/providers", "/api/provider-accounts",
               "/api/voice/choose",
               "/api/models", "/api/openrouter/start", "/api/openrouter/info", "/api/openrouter/models",
               "/api/people", "/api/people/role", "/api/people/remove", "/api/people/name", "/api/fallback", "/api/team",
@@ -40,7 +40,9 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
 # подключаться) и перезапуск сессий без смены модели. Ключи, деньги, команды на сервере, пространства — нет.
 ADMIN_OK = {"/api/people", "/api/people/role", "/api/people/remove", "/api/people/access", "/api/people/name",
             "/api/spaces",
-            "/api/invite/new", "/api/space/connect", "/api/restart"}
+            "/api/invite/new", "/api/space/connect"}
+# «/api/restart» — участнику и выше (владелец 19.12: «Другой поставщик…» у своего чата): поставщика проверяет сам
+# маршрут — свой чат, открытые человеку «Поставщики», деньги (``_verify_paid_launch``); админу — без смены модели
 OWNER_ONLY |= {"/api/people/access", "/api/people/paid-models"}
 OWNER_ONLY |= {"/api/q/new", "/api/q/list", "/api/q/answers"}   # анкеты клиентов (0010) — только владелец
 OWNER_ONLY |= {"/api/outbox", "/api/voice/recent"}      # тексты сообщений и расшифровок — только владелец

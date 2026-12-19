@@ -12707,7 +12707,7 @@
     ],
     "operationId": "post_restart",
     "x-access": {
-     "role": "admin",
+     "role": "member",
      "tags": [
       "FOCUS"
      ]

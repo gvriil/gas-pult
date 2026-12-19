@@ -44,10 +44,20 @@ function openModes(s, profile, sel, cur) {
       const alias = model || sel, name = models(profile).find((x) => x.alias === alias)?.name || alias;
       return apply(s, alias, name, e, { ...cur, model: sel });
     } })),
-    ...(meta.role === "owner" || !s ? [{ label: "Другой поставщик или агент…", icon: "swap", sub: "авто, Claude, OpenRouter, Codex, Antigravity…",
-      run: () => (s ? switchProfile(s) : pickProfile(draftPick, undefined, { all: true })) }] : []),
+    ...otherItem(s),
     { label: "Точнее…", icon: "settings", sub: "модель и усилие", run: () => open(s, true) }]);
 }
+
+// «Другой поставщик или агент…»: всем, кроме наблюдателя (владелец 19.12). Админу у существующего чата — с замком: модель и
+// расход у владельца (правило 17.11, сервер откажет). Какие поставщики открыты человеку — решает сервер («Поставщики» на /users).
+const adminLock = (s) => meta.role === "admin" && !!s;
+const otherItem = (s) => meta.role === "viewer" ? [] : adminLock(s)
+  ? [{ info: true, icon: "lock", label: "Другой поставщик или агент…", sub: "у владельца: смена поставщика в чате — только у него" }]
+  : [{ label: "Другой поставщик или агент…", icon: "swap", sub: "авто, Claude, OpenRouter, Codex, Antigravity…",
+      run: () => (s ? switchProfile(s) : pickProfile(draftPick, undefined, { all: true })) }];
+const otherBtn = (s) => meta.role === "viewer" ? "" : adminLock(s)
+  ? `<button class="mp-other" type="button" disabled title="Смена поставщика в чате — у владельца">${ic("lock")}<span>Другой поставщик или агент… · у владельца</span></button>`
+  : `<button class="mp-other" type="button" id="mpOther">${ic("swap")}<span>Другой поставщик или агент…</span></button>`;
 
 // Другой агент (Codex, Antigravity, Pi, OpenCode, Hermes): не показываем ему модели Claude Code
 function agentOf(s, profile) {
@@ -115,7 +125,7 @@ export function open(s, full) {
         <button class="btn ghost sm" type="button" id="mpAgyOpen" style="margin-top:8px">${ic("settings")}Все настройки Antigravity</button>`
         : `<p class="note">Чат работает на <b>${esc(ag.title)}</b>. Вы можете переключить этот разговор на любого другого исполнителя с сохранением контекста кнопкой ниже.</p>`}
       </div></div>
-      <div class="mp-foot">${meta.role === "owner" || !s ? '<button class="mp-other" type="button" id="mpOther">' + ic("swap") + "<span>Другой поставщик или агент…</span></button>" : ""}</div>
+      <div class="mp-foot">${otherBtn(s)}</div>
       <button class="cancel" data-close>Закрыть</button></div>`;
     document.body.append(bg);
     loadPickLogos().then(() => {
@@ -165,7 +175,7 @@ export function open(s, full) {
       <div class="mp-col"><div class="mp-h">Модель</div><div class="mp-list" id="mpModels" role="radiogroup" aria-label="Модель"></div></div>
       <div class="mp-col"><div class="mp-h">Усилие</div><div class="mp-list" id="mpEff" role="radiogroup" aria-label="Усилие"></div></div>
     </div></div>
-    <div class="mp-foot">${meta.role === "owner" || !s ? '<button class="mp-other" type="button" id="mpOther">' + ic("swap") + "<span>Другой поставщик или агент…</span></button>" : ""}</div>
+    <div class="mp-foot">${otherBtn(s)}</div>
     <button class="cancel" data-close>Закрыть</button></div>`;
   document.body.append(bg);
   loadPickLogos().then(() => {
@@ -260,6 +270,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .mp-it small { color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); overflow-wrap: anywhere; }
   .mp-it .i { color: var(--text-secondary); flex: none; } .sheet.mpick .mp-it.on { background: var(--accent-soft); color: var(--accent-primary); } .sheet.mpick .mp-it.on .i { color: var(--accent-primary); }
   @media (hover: hover) { .sheet.mpick .mp-it:hover { background: var(--bg-subtle); } .sheet.mpick .mp-it.on:hover { background: var(--accent-soft); } }
+  .sheet.mpick .mp-other[disabled] { color: var(--text-secondary); cursor: default; opacity: 1; }
   .mp-it:focus-visible, .mp-other:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
   .mp-warn { margin: 0 4px 8px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--bg-subtle); }
   .mp-warn p { margin: 0 0 8px; } .mp-wb { display: flex; gap: 8px; flex-wrap: wrap; }
