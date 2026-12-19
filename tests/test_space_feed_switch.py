@@ -291,3 +291,29 @@ def test_switch_delivers_the_conversation_to_the_new_agent(monkeypatch, tmp_path
     got.clear()
     p._space_switch_agent("sp", g, space_agy.MARK, "", True, False, True)  # Gemini → Gemini: тот же
     assert got == []
+
+
+def test_chat_title_skips_the_handoff_the_pult_passed_on(tmp_path):
+    """Стенд 19.12: после смены модели чат назывался «[Пульт: чат продолжает другой агент]…» — передача #922 попала в
+    название и в список «Чаты». Название — из первого сообщения человека; служебные передачи пропускаются."""
+    import json
+
+    from gas_pult import handoff, projects
+    log = tmp_path / "a.jsonl"
+    rows = [{"type": "user", "message": {"content": handoff.MARK + " Это разговор до смены модели. Читайте ниже"}},
+            {"type": "user", "message": {"content": "Составь меню на неделю для кафе"}}]
+    log.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
+    assert projects.title_of(log) == "Составь меню на неделю для кафе"
+
+
+def test_chat_title_of_an_agent_skips_the_handoff():
+    from types import SimpleNamespace
+
+    from gas_pult import handoff
+    from gas_pult.panel.projects import ProjectsPart
+    items = [{"role": "user", "text": handoff.MARK + " Это разговор до смены модели"},
+             {"role": "assistant", "text": "Готов продолжать."},
+             {"role": "user", "text": "Какое слово я просил запомнить?"}]
+    h = SimpleNamespace(name="antigravity", journal=lambda *a: "/f", history=lambda *a, **k: (items, False))
+    p = ProjectsPart.__new__(ProjectsPart)
+    assert p.chat_title({}, "/p", None, "5b0c8f49-5d3a-4f0e-9a9e-3c1d3b9e0a11", h) == "Какое слово я просил запомнить?"

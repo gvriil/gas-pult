@@ -25,6 +25,7 @@ from gas_pult import (
     claude_trust,
     config,
     gate,
+    handoff,
     harness,
     humanize,
     models,
@@ -101,7 +102,8 @@ class ProjectsPart:
             return chatlist.title_over([], self.talks.first([sid])) if sid else ""
         if h.name == harness.DEFAULT:
             return projects.title_of(f)
-        first = next((m["text"] for m in h.history(path, 200, home=home, sid=sid)[0] if m.get("role") == "user"), "")
+        first = next((m["text"] for m in h.history(path, 200, home=home, sid=sid)[0]
+                      if m.get("role") == "user" and not str(m.get("text") or "").startswith(handoff.MARK)), "")
         return projects.short(transcripts.shown(str(first)))        # без пометки «кто пишет»
 
     def project_of(self, d: dict, w: dict) -> str:

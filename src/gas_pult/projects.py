@@ -24,7 +24,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from gas_pult import chatmcp, chatmode, harness, modules, transcripts
+from gas_pult import chatmcp, chatmode, handoff, harness, modules, transcripts
 from gas_pult import store as jstore
 from gas_pult.config import write_private
 
@@ -786,6 +786,8 @@ def _head_title(f: Path, st, head: int) -> dict:
             summary = str(e["summary"])
         elif not meaning and e.get("type") == "user" and not e.get("isSidechain") and transcripts.is_real_prompt(e):
             text = transcripts.shown(transcripts.PASTED.sub("", transcripts.text_of(e["message"]["content"])).strip())
+            if text.startswith(handoff.MARK):              # передача новому агенту — слова пульта
+                continue
             first = first or text
             meaning = text if len(text.split()) >= 3 else ""     # первое сообщение со смыслом («привет» — нет)
     t = {k: " ".join(v.split()) for k, v in (("ai", ai), ("summary", summary), ("first", first), ("meaning", meaning))}
