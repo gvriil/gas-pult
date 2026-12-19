@@ -6225,14 +6225,16 @@
   },
   "/api/instr": {
    "get": {
-    "summary": "«Инструкции» уровня (проект): описание и файлы-контекст",
+    "summary": "«Инструкции» уровня (проект, пространство, проект пространства): описание и файлы-контекст",
     "tags": [
      "Прочее"
     ],
     "operationId": "get_instr",
     "x-access": {
      "role": "viewer",
-     "tags": []
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {
@@ -6281,7 +6283,9 @@
     "operationId": "post_instr_file",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {
@@ -6329,7 +6333,9 @@
     "operationId": "post_instr_file_remove",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {
@@ -6345,6 +6351,55 @@
          "level": {},
          "id": {},
          "file": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/instr/text": {
+   "post": {
+    "summary": "Описание уровня «пространство» в «Инструкциях»",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_instr_text",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "text": {},
+         "level": {},
+         "id": {}
         }
        }
       }

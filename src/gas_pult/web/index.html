@@ -2216,6 +2216,7 @@ function navItems0(row) {
       { label: "Открыть проект", icon: "folder", run: () => navProject(p.id) },
       ...(String(p.id).startsWith("s:") && meta?.role !== "owner" && meta?.role !== "viewer" && !FOCUS ? [{ label: "Удалить проект…", icon: "trash", danger: true, sub: "со всеми чатами; в корзину на 30 дней", run: () => projDelete(p) }] : []),
       ...(projMine(p) ? [{ label: "О проекте и инструкции", icon: "edit", run: () => part("projabout").then((m) => m.open(p)) }] : []),
+      ...(String(p.id).startsWith("s:") && meta?.role !== "viewer" && !FOCUS ? [{ label: "Инструкции проекта…", icon: "edit", sub: "описание и файлы для агента", run: () => part("instr").then((m) => m.open({ level: "project", id: p.id, title: p.name })) }] : []),
       ...(meta?.role === "owner" && !FOCUS ? [
         { label: p.no_folder ? "Привязать к папке…" : "Папка проекта…", icon: "folder", sub: p.no_folder ? "у проекта пока нет папки" : "сменить или отвязать; чаты и id остаются", run: () => part("projbind").then((m) => m.open(p)) }] : []),
       ...(projMine(p) ? [{ label: "Переименовать", icon: "edit", sub: "название в списке; папка на диске не меняется", run: () => projRename(p) }] : []),
@@ -3431,7 +3432,7 @@ function spaceChips(s) {
 function spacesGroup(list) {                          // группа под своими сессиями — только владельцу
   if (!isBoss() || (!list.length && !spacesInfo?.tenants?.length)) return "";
   return `<div class="sec-h space-h">${ic("flask")}<span>Пространства</span>${spacesInfo?.tenants?.length ? '<button class="chip" data-space-invite>' + ic("mail") + "Пригласить</button>" + '<button class="chip" data-space-task>' + ic("plus") + "Поставить задачу</button>" + '<button class="chip" data-space-closed>' + ic("folder") + "Закрытые</button>" + (meta?.role === "owner" ? '<button class="chip" data-space-link>' + ic("qr") + "Ссылка</button>" + '<button class="chip" data-space-gemini>Вход Gemini</button>' : "") : ""}</div>`
-    + (spacesInfo?.tenants || []).filter((x) => x.budget).map((x) => `<div class="note space-bud${x.budget.pct >= 0.8 ? " warn" : ""}"><b>${esc(x.title || x.slug)}</b> — ${esc(x.budget.text)} <button class="chip" data-space-add="${esc(x.slug)}">${ic("plus")}${esc(T("bud.add"))}</button> <button class="chip" data-space-mcp="${esc(x.slug)}">${ic("puzzle")}Подключения</button></div>`).join("")
+    + (spacesInfo?.tenants || []).filter((x) => x.budget).map((x) => `<div class="note space-bud${x.budget.pct >= 0.8 ? " warn" : ""}"><b>${esc(x.title || x.slug)}</b> — ${esc(x.budget.text)} <button class="chip" data-space-add="${esc(x.slug)}">${ic("plus")}${esc(T("bud.add"))}</button> <button class="chip" data-space-mcp="${esc(x.slug)}">${ic("puzzle")}Подключения</button> <button class="chip" data-space-instr="${esc(x.slug)}" data-t="${esc(x.title || x.slug)}">${ic("edit")}Инструкции</button></div>`).join("")
     + (projData?.space_projects || []).map(projCard).join("") + (list.length ? list.map(card).join("") : '<div class="empty">В пространствах сессий пока нет.</div>');
 }
 const isBoss = () => meta?.role === "owner" || meta?.role === "admin";   // админ: люди, приглашения, пространства
@@ -3885,6 +3886,7 @@ function sessionsClick(e) {
   if (e.target.closest("[data-space-closed]")) return ssPickSpace(ssClosed);
   if (e.target.closest("[data-space-link]")) return spaceLink();
   if (e.target.closest("[data-space-gemini]")) return ssPickSpace((x) => part("spacegemini").then((m) => m.open(x)));
+  if (e.target.closest("[data-space-instr]")) { const b = e.target.closest("[data-space-instr]"); return part("instr").then((m) => m.open({ level: "space", id: b.dataset.spaceInstr, title: b.dataset.t })); }
   if (e.target.closest("[data-space-mcp]")) return part("spacemcp").then((m) => m.open(e.target.closest("[data-space-mcp]").dataset.spaceMcp));   // GAS-38 (в): только названия
   if (e.target.closest("[data-space-add]")) return budgetAdd(e.target.closest("[data-space-add]").dataset.spaceAdd);
   if (e.target.closest("[data-scn-home]")) return scenariosView();
