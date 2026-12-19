@@ -7,10 +7,10 @@ const slugOf = (p) => (String(p?.id || "").startsWith("s:") ? p.id.split(":")[1]
 
 async function run(body, label, restore, after) {
   let d;
-  // чат — единый адрес «Удалить чат» (0015: сам находит, где чат); проект пространства пока своим адресом
-  const one = body.kind === "chat";
-  const payload = one ? { w: body.w || "", id: body.folder ? `s:${body.space}:${body.folder}` : "", sid: body.sid || "" } : body;
-  try { d = await api(one ? "/api/chat/delete" : "/api/space/trash", ssBody(body.space, payload)); }
+  // чат и проект — единые адреса «Удалить» (0015: сами находят, чьё это — владельца или пространства)
+  const chat = body.kind === "chat", pid = body.folder ? `s:${body.space}:${body.folder}` : "";
+  const payload = chat ? { w: body.w || "", id: pid, sid: body.sid || "" } : { id: pid, mode: "all" };
+  try { d = await api(chat ? "/api/chat/delete" : "/api/project/delete", ssBody(body.space, payload)); }
   catch (e) { return toast(T("sd.fail", { e: e.message }), 6000); }
   await refresh(); after?.(d);
   if (!d.id) return toast(T("sd.empty", { n: label }), 3500);      // разговора ещё не было — чат просто закрыт, возвращать нечего

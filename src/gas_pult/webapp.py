@@ -181,6 +181,7 @@ from gas_pult.access import (  # noqa: F401 — таблица прав пере
     SPACE_DENIED,
     SPACE_EMPTY,
     SPACE_OK,
+    SPACE_SHARED,
     STT_JOB,
     STT_STREAM,
     TERM,
@@ -1607,7 +1608,8 @@ def handler(panel: Panel):
                     FEEDBACK, "/api/clientlog", BUG,
                     *HELP_OPEN, *EMAIL_OWN, *PASSKEY_OWN, *DEVICES_OWN, *OIDC_OWN, *INVITE_OWN,
                     *PUSH_OWN)   # и наблюдателю
-            need = (("admin" if path in ADMIN_OK else "owner") if path in OWNER_ONLY else
+            shared = bool(self.space()) and path in SPACE_SHARED      # владельческий, но общий для своего пространства
+            need = (("admin" if path in ADMIN_OK else "owner") if path in OWNER_ONLY and not shared else
                     "member" if (method == "POST" and path not in free) or path in MEMBER_ONLY else "viewer")
             if not allowed(role, need):
                 why = ("это может только владелец" if need == "owner" else "это могут владелец и админ"

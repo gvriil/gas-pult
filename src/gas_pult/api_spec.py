@@ -1024,7 +1024,8 @@ def unlabeled(spec: dict | None = None) -> list[str]:
     двумя противоречащими метками. Пусто — всё размечено."""
     from gas_pult import access
     spec = spec if spec is not None else scan()
-    member, closed = set(access.SPACE_OK) | set(access.SPACE_EMPTY), set(access.OWNER_ONLY) | set(access.SPACE_CLOSED)
+    member = set(access.SPACE_OK) | set(access.SPACE_EMPTY)
+    closed = (set(access.OWNER_ONLY) - set(access.SPACE_SHARED)) | set(access.SPACE_CLOSED)
     bad = [f"{p}: нет метки для пространства (access.SPACE_OK / SPACE_EMPTY / SPACE_CLOSED)"
            for p in sorted(spec) if p not in member | closed]
     return bad + [f"{p}: и открыт участнику, и закрыт" for p in sorted(member & closed)]

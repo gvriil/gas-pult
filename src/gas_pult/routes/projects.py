@@ -157,8 +157,15 @@ def project_delete_preview(self, q: dict):
 
 def project_delete(self, b: dict):
     """POST /api/project/delete — удалить проект: mode keep (чаты остаются), all (чаты — в корзину) или move (чаты — в
-    проект ``target``); папка цела"""
+    проект ``target``); папка цела. Проект пространства (``s:<имя>:<папка>``) — один адрес и для владельца, и для
+    участника (0015): папка со всеми чатами уходит в корзину пространства на 30 дней; другие режимы там не бывают"""
     panel = self.panel
+    if (sp := self.sp(b.get("id", "")))[0]:
+        if str(b.get("mode") or "all") != "all":
+            raise ValueError("проект пространства удаляется целиком — папка и чаты в корзину на 30 дней")
+        slug, folder, _ = space_projects.parse(b.get("id", ""), sp[1])
+        with panel.tmux.all_spaces() if not self.space() else contextlib.nullcontext():     # владелец видит окна всех
+            return panel.space_trash(slug, "project", folder)
     return panel.project_delete(str(b.get("id", "")), str(b.get("mode", "")), b.get("force") is True,
                                 str(b.get("target") or ""))
 
