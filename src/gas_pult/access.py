@@ -156,6 +156,8 @@ SPACE_OK = TERMS_FREE | set(PUSH_OWN) | set(TTY) | {USES, FEEDBACK,
 SPACE_PROJ = ("/api/projects", "/api/project", "/api/project/sessions", "/api/project/history", "/api/project/session",
               "/api/project/resume", "/api/project/new")
 SPACE_OK |= set(SPACE_PROJ)
+# «Инструкции» пространства и его проектов (instr_space.py): описание, файлы-контекст — только своего пространства.
+SPACE_OK |= {"/api/instr", "/api/instr/file", "/api/instr/file/remove", "/api/instr/text"}
 # Свои интеграции пространства (GAS-38 (в), space_mcp.py): список, «Подключить», «Отключить» — только своего.
 SPACE_MCP = ("/api/space/mcp", "/api/space/mcp/add", "/api/space/mcp/remove")
 SPACE_OK |= set(SPACE_MCP)
