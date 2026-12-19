@@ -41,6 +41,7 @@ from gas_pult import (
     webauth,
 )
 from gas_pult.humanize import BUSY
+from gas_pult.panel.projects import effort_flag
 from gas_pult.people import CLOSED_PROVIDER, TITLES
 from gas_pult.telegram import TelegramError
 
@@ -448,19 +449,22 @@ class SpacesPart:
         return profile, ("" if profile == space_agy.MARK else model)
 
     # ---------- модель чата пространства — амбассадору (владелец 18.12, space_models.py) ----------
-    def space_models(self, slug: str, w: dict, uid=None) -> dict:
+    def space_models(self, slug: str, w: dict | None, uid=None) -> dict:
         """Из чего выбрать модель чата ``w`` и что сейчас: поставщик и модель, с которыми запущено окно; закрытого
-        человеку («Поставщики») в списке нет."""
+        человеку («Поставщики») в списке нет. ``w`` нет — выбор для НОВОГО чата: только то, что человеку можно запустить
+        (``space_launchable``), «сейчас» пусто."""
+        if w is None:
+            return {"profiles": self.space_launchable(slug, uid), "profile": "", "model": "", "effort": ""}
         shut = self.person_closed(uid) if uid is not None else set()
         return {"profiles": space_models.choices(slug, self.cfg.models, closed=shut),
-                "profile": w.get("profile") or w.get("mark") or "claude",
+                "profile": w.get("profile") or w.get("mark") or "claude", "effort": "",
                 "model": "" if w.get("asked") == "default" else w.get("asked") or ""}   # «default» — окна #714
 
     SWITCHING: ClassVar[set] = set()                    # окна пространств, которым сейчас меняют модель
     SWITCH_LOCK: ClassVar[threading.Lock] = threading.Lock()
 
     def space_model(self, slug: str, w: dict, profile: str, model: str, keep: bool = True,
-                    force: bool = False, uid=None) -> dict:
+                    force: bool = False, uid=None, effort: str = "") -> dict:
         """Сменить модель чата пространства: тот же разговор (``--resume`` его журнала; чат ещё пуст — та же метка;
         метки нет — ``--continue`` папки) с выбранным поставщиком и моделью. Прежний Claude выходит штатно
         (``leave``: фоновые задачи — только с ``force``), новое окно — в той же папке под тем же именем; набранное в
@@ -471,17 +475,21 @@ class SpacesPart:
                 raise ValueError("этот чат уже переключают — подождите минуту и попробуйте ещё раз")
             self.SWITCHING.add(w["id"])
         try:
-            return self._space_model(slug, w, profile, model, keep, force, uid)
+            return self._space_model(slug, w, profile, model, keep, force, uid, effort)
         finally:
             with self.SWITCH_LOCK:
                 self.SWITCHING.discard(w["id"])
 
-    def _space_model(self, slug: str, w: dict, profile: str, model: str, keep: bool, force: bool, uid=None) -> dict:
+    def _space_model(self, slug: str, w: dict, profile: str, model: str, keep: bool, force: bool, uid=None,
+                     effort: str = "") -> dict:
         shut = self.person_closed(uid) if uid is not None else set()
-        space_models.check(space_models.choices(slug, self.cfg.models, closed=shut), profile, model)
+        found = space_models.choices(slug, self.cfg.models, closed=shut)
+        space_models.check(found, profile, model)
+        space_models.check_effort(found, profile, effort)
+        effort = "" if effort == "auto" else effort
         gemini_was = space_agy.MARK in (w.get("mark"), w.get("harness"))
         if profile == space_agy.MARK or gemini_was:
-            return self._space_switch_agent(slug, w, profile, model, keep, force, gemini_was)
+            return self._space_switch_agent(slug, w, profile, model, keep, force, gemini_was, effort)
         home = tenants.paths(slug)["claude"]
         sid = transcripts.valid_sid(w.get("sid")) if keep else ""
         said = bool(sid) and (transcripts.project_dir(w["path"], home) / f"{sid}.jsonl").exists()
@@ -495,7 +503,8 @@ class SpacesPart:
         # saved on»): у Claude модель всегда явная (``choices`` — без «Авто»); у профиля с ключом «Авто» задаёт его файл
         # настроек (ANTHROPIC_MODEL) — флаг не нужен
         args = " ".join(x for x in (repos.flags(self.pult.state(), w["path"]).strip(),
-                                    f"--model {shlex.quote(model)}" if model else "", tail) if x)
+                                    f"--model {shlex.quote(model)}" if model else "", effort_flag(effort).strip(), tail)
+                        if x)
         draft = "" if w.get("stopped") else self.pult.unsent_draft(w)
         self.leave(w, force)
         try:
@@ -523,7 +532,7 @@ class SpacesPart:
             return sid
 
     def _space_switch_agent(self, slug: str, w: dict, profile: str, model: str, keep: bool, force: bool,
-                            gemini_was: bool) -> dict:
+                            gemini_was: bool, effort: str = "") -> dict:
         """Смена с участием Gemini (Antigravity). Gemini → Gemini — тот же разговор (``--conversation``); Claude ↔
         Gemini — переноса разговора пока нет: Gemini начинает новый в той же папке, Claude продолжает свой прежний
         разговор папки (``--continue``), если он был."""
@@ -532,13 +541,13 @@ class SpacesPart:
         self.leave(w, force)
         try:
             if profile == space_agy.MARK:
-                raw = space_agy.new_window(slug, w["name"], w["path"], sid=sid, model=model)
+                raw = space_agy.new_window(slug, w["name"], w["path"], sid=sid, model=model, effort=effort)
                 continued = bool(sid)
             else:                                       # Gemini → Claude: прежний разговор Claude этой папки
                 continued = keep and space_sessions.has_history(slug, w["path"])
                 args = " ".join(x for x in (repos.flags(self.pult.state(), w["path"]).strip(),
                                             f"--model {shlex.quote(model)}" if model else "",
-                                            "--continue" if continued else "") if x)
+                                            effort_flag(effort).strip(), "--continue" if continued else "") if x)
                 raw = tenants.new_window(slug, w["name"], w["path"], args=args, profile=profile)
         except (OSError, RuntimeError) as e:
             raise ValueError(f"новое окно не открылось: {e}. Переписка цела — чат в «Закрытых», нажмите "
