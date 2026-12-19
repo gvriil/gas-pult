@@ -150,13 +150,15 @@ def project_update(self, b: dict):
 def project_delete_preview(self, q: dict):
     """GET /api/project/delete-preview — что затронет удаление проекта: чаты, файлы, окна (ничего не меняет)"""
     panel = self.panel
-    return panel.project_delete_preview(q.get("id", ""))
+    return panel.project_delete_preview(q.get("id", ""), q.get("target", ""))
 
 
 def project_delete(self, b: dict):
-    """POST /api/project/delete — удалить проект: mode keep (чаты остаются) или all (чаты — в корзину); папка цела"""
+    """POST /api/project/delete — удалить проект: mode keep (чаты остаются), all (чаты — в корзину) или move (чаты — в
+    проект ``target``); папка цела"""
     panel = self.panel
-    return panel.project_delete(str(b.get("id", "")), str(b.get("mode", "")), b.get("force") is True)
+    return panel.project_delete(str(b.get("id", "")), str(b.get("mode", "")), b.get("force") is True,
+                                str(b.get("target") or ""))
 
 
 def project_purge(self, b: dict):

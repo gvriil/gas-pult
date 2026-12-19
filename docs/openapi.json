@@ -10850,7 +10850,8 @@
         "properties": {
          "id": {},
          "mode": {},
-         "force": {}
+         "force": {},
+         "target": {}
         }
        }
       }
@@ -10875,7 +10876,7 @@
   },
   "/api/project/delete-preview": {
    "get": {
-    "summary": "Что затронет удаление проекта: чаты, файлы, открытые окна",
+    "summary": "Что затронет удаление проекта: чаты, файлы, окна; с target — и перенос чатов",
     "tags": [
      "Проекты и чаты"
     ],
@@ -10892,6 +10893,13 @@
     "parameters": [
      {
       "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "target",
       "in": "query",
       "schema": {
        "type": "string"
