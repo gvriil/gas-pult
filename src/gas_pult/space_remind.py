@@ -234,6 +234,35 @@ print("GPREM:" + json.dumps({"ok": True}))
 """
 
 
+# Часовой пояс человека → настройка napomni его пространства (``~/.lagoda/settings.json``): то же, что ``napomni tz``.
+SET_TZ = r"""
+import json, os, sys
+f = os.path.expanduser("~/.lagoda/settings.json")
+os.makedirs(os.path.dirname(f), mode=0o700, exist_ok=True)
+try:
+    d = json.load(open(f, encoding="utf-8"))
+    d = d if isinstance(d, dict) else {}
+except (OSError, ValueError):
+    d = {}
+d["tz"] = sys.argv[1]
+tmp = f + ".tmp"
+with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as fh:
+    json.dump(d, fh, ensure_ascii=False)
+os.replace(tmp, f)
+print("GPREM:" + json.dumps({"ok": True}))
+"""
+
+
+def set_tz(slug: str, tz: str, timeout: int = 30) -> bool:
+    """Поставить часовой пояс в napomni пространства (от имени его пользователя). Пояс — только из справочника."""
+    from gas_pult.people import check_zone
+    tz = check_zone(tz)
+    if not tz:
+        return False
+    out = space_sessions.sh(slug, f"python3 -c {shlex.quote(SET_TZ)} {shlex.quote(tz)}", timeout=timeout)
+    return bool(_parse(out).get("ok"))
+
+
 def _parse(out: str) -> dict:
     line = next((x for x in reversed(out.splitlines()) if x.startswith(TAG)), "")
     try:

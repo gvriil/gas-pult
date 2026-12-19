@@ -647,6 +647,7 @@
  "nav.sections": "Sections",
  "send.err.net": "Not sent: no connection to the panel. Your text is kept.",
  "send.retry": "Retry",
+ "help.legend": "What the icons and dots mean",
  "menu.order": "Change order",
  "menu.order.done": "Done",
  "menu.order.reset": "Reset to default",
