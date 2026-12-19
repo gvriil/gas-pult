@@ -146,7 +146,7 @@ def test_e2e_connect_comes_from_the_space_answer_not_from_meta():
             pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/index.html?demo&dev&open=@1&noscroll")
             pg.wait_for_selector("#content .msg")
             pg.evaluate("const __api = api; window.api = async (u, b) => u.startsWith('/api/space/models') ? "
-                        + json.dumps(answer) + " : __api(u, b);")
+                        + json.dumps(answer) + " : __api(u, b); 0")
             pg.evaluate("meta.profiles = []; meta.space = { level: 'ambassador' }; cur().space = 'demo';")
             pg.evaluate("ACTIONS.models()")
             pg.wait_for_selector(".mpick #spBody [data-m]", timeout=5000)
