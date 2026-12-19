@@ -378,6 +378,10 @@ def notify_level(self, b: dict, w: dict):
     """POST_W /api/notify/level — уровень уведомлений этой сессии (notifylevel.py)"""
     panel = self.panel
     lv = str(b.get("level") or "")
+    if (person := self.person()) is not None:       # человек: своя настройка своего окна (people.json); бот — нет
+        if str(w.get("by") or "") != str(person):
+            raise LookupError("окна уже нет")
+        return {"notify": panel.people.set_notify_level(person, notifylevel.key_of(w), lv), "own": lv != "inherit"}
     panel.pult.edit_state(lambda st: {"notify_levels": notifylevel.updated(st, w["id"], lv)})
     return {"notify": notifylevel.level(panel.pult.state(), w["id"])}
 

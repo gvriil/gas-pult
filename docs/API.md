@@ -61,7 +61,7 @@
 | `/api/model/default` | POST | владелец | — | Модель Claude по умолчанию для новых сессий | `model` | — |
 | `/api/new` | POST | участник и выше | `SPACE_OK`, `BUDGET` | Новая сессия (окно) в папке; тестировщику — в его пространстве | `name`, `effort`, `i`, `profile` | — |
 | `/api/notify-done` | POST | любой вошедший | `SLINK_NO` | «Сообщить по готовности»: одно сообщение в бот, когда ход закончится | `w` | `result` |
-| `/api/notify/level` | POST | владелец | — | Уровень уведомлений этой сессии (notifylevel.py) | `w`, `level` | `notify` |
+| `/api/notify/level` | POST | участник и выше | — | Уровень уведомлений этой сессии (notifylevel.py) | `w`, `level` | `notify`, `own` |
 | `/api/order` | POST | участник и выше | — | Свой порядок закреплённых, проектов и чатов | `ids`, `grp` | `ok`, `ids` |
 | `/api/pin` | POST | участник и выше | — | «Закрепить» / «Открепить» проект, сессию или чат | `on`, `project`, `w`, `id`, `sid` | — |
 | `/api/rename` | POST | участник и выше | `SPACE_OK`, `FOCUS`, `cap:cap.dev_sessions` | Переименовать окно сессии | `w`, `name` | `name` |

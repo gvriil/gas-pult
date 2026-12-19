@@ -4156,11 +4156,13 @@ const NOTIFY_T = { all: "все", input: "только вопросы", muted: "
 function notifySheet(s) {
   helpSheet("sheet.session");
   const set = (level) => api("/api/notify/level", { w: s.id, level }).then((d) => { toast("Уведомления: " + NOTIFY_T[d.notify]); refresh(); }, (e) => toast(e.message, 4000));
+  const me = meta?.role !== "owner";                 // человек: свои уведомления на телефон (people.json), не бот владельца
   sheet("Уведомления: " + (s.title || s.name), [
-    { label: "Все", sub: "ответы, вопросы и ошибки", icon: "bell", on: s.notify_own && s.notify === "all", run: () => set("all") },
-    { label: "Только вопросы и ошибки", sub: "Claude спрашивает или что-то сломалось", icon: "bell", on: s.notify_own && s.notify === "input", run: () => set("input") },
-    { label: "Тихо", sub: "ничего в Telegram; в панели всё видно", icon: "bell", on: s.notify_own && s.notify === "muted", run: () => set("muted") },
-    { label: "Как в настройках бота", sub: "убрать свою настройку", icon: "refresh", on: !s.notify_own, run: () => set("inherit") }]);
+    { label: "Все", sub: me ? "ответы и вопросы — приходят на телефон" : "ответы, вопросы и ошибки", icon: "bell", on: s.notify_own && s.notify === "all", run: () => set("all") },
+    { label: me ? "Только вопросы" : "Только вопросы и ошибки", sub: me ? "когда Claude ждёт вашего ответа" : "Claude спрашивает или что-то сломалось", icon: "bell", on: s.notify_own && s.notify === "input", run: () => set("input") },
+    { label: "Тихо", sub: me ? "ничего на телефон; в панели всё видно" : "ничего в Telegram; в панели всё видно", icon: "bell", on: s.notify_own && s.notify === "muted", run: () => set("muted") },
+    { label: me ? "Как обычно (все)" : "Как в настройках бота", sub: "убрать свою настройку", icon: "refresh", on: !s.notify_own, run: () => set("inherit") },
+    ...(me ? [{ label: "Включите уведомления на телефоне", sub: "Настройки → Уведомления: без этого пуши не придут", icon: "phone", run: () => part("push").then((m) => m.open()) }] : [])]);
 }
 function confirmClose(id) {
   const s = sessions.find((x) => x.id === id);

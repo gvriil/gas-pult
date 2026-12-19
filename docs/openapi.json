@@ -8999,7 +8999,7 @@
     ],
     "operationId": "post_notify_level",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -9028,7 +9028,8 @@
         "schema": {
          "type": "object",
          "properties": {
-          "notify": {}
+          "notify": {},
+          "own": {}
          }
         }
        }

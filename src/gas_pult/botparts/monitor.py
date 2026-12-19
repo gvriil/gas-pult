@@ -149,9 +149,34 @@ class MonitorPart:
                     return False
         return True
 
+    def person_notify(self, w: dict, kind: str, text: str):
+        """Уведомление САМОМУ человеку о его чате (владелец 19.12): окно с ``by`` — не владелец; свой уровень из
+        people.json (``notifylevel.person_level``), доставка — телефон и «ящик» (webpush). Владельцам рассылка прежняя
+        (``deliver``/``broadcast``) — это отдельный путь, сюда не заходит."""
+        by = str(w.get("by") or "")
+        if not by.lstrip("-").isdigit() or int(by) in self.cfg.owners:
+            return
+        people = getattr(self, "people", None)
+        if people is None or not people.role(int(by)):
+            return
+        if notifylevel.person_wants(people.notify_levels(int(by)), w, kind):
+            self.push_one(int(by), text, w["id"], title=self.label(w))
+
+    def person_dialog(self, w: dict, scr: str, waiting: bool):
+        """Вопрос или меню в окне человека — одно уведомление на один вид экрана (без текста экрана)."""
+        seen = self.__dict__.setdefault("_pdlg", {})
+        if not waiting:
+            seen.pop(w["id"], None)
+            return
+        sig = hash(scr)
+        if seen.get(w["id"]) != sig:
+            seen[w["id"]] = sig
+            self.person_notify(w, "dialog", "Нужен ваш ответ в чате")
+
     def watch_dialog(self, w: dict, scr: str, shown: dict, quiet: bool):
         codex = harness.of(w).name == "codex" and codex_journal.screen_kind(scr) == "approval"
         wid = w["id"]
+        self.person_dialog(w, scr, codex or harness.of(w).waiting(scr))
         if not codex and not harness.of(w).waiting(scr):
             shown.pop(wid, None)
             return
@@ -218,6 +243,7 @@ class MonitorPart:
                             if text := turns.setdefault(f, transcripts.Turns()).feed(e):
                                 got.setdefault(w["id"], (w, []))[1].append(text)
                     for w, texts in got.values():
+                        self.person_notify(w, "answer", texts[-1])         # человеку — по его окну и его уровню
                         if not notifylevel.wants(st, w["id"], "answer"):    # уровень окна: «все» — с ответами
                             continue
                         if len(texts) > self.BURST:            # пачка за 3 с — сбой, а не переписка
@@ -309,6 +335,8 @@ class MonitorPart:
             # взглядами — первый ответ новый, его шлём; раньше считался «старым» и терялся)
             n = seen.get(str(f), sum(ts and ts < start - 5 for ts, _ in at))
             seen[str(f)] = len(got)
+            if len(got) > n:
+                self.person_notify(w, "answer", got[-1])
             if len(got) <= n or not notifylevel.wants(st, w["id"], "answer"):
                 continue
             new = got[n:]
