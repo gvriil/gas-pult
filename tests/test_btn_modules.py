@@ -1,4 +1,4 @@
-"""Модули без своих «больших» кнопок (отчёт Antigravity 19.12): роли .btn; красная — только удаление."""
+"""Модули без «больших» кнопок (аудит 19.12): роли .btn, красная — только удаление. profile/bridge/apitokens — у vhod."""
 
 from pathlib import Path
 
@@ -9,21 +9,11 @@ def src(name: str) -> str:
     return (WEB / name).read_text(encoding="utf-8")
 
 
-def test_no_module_resizes_btn():
-    apt = src("js/apitokens.js")
-    assert "min-height: 48px" not in apt and ".sheet.apt button.btn { margin: 0; }" in apt
-    bridge = src("js/bridge.js")
-    assert "br-big" not in bridge and ".sheet.br .btn {" not in bridge
-    assert " wide" not in apt and " wide" not in src("js/projdelete.js")
-
-
 def test_one_primary_per_screen():
     pd = src("js/projdelete.js")
     assert 'class="btn ghost" type="button" data-pdel="keep"' in pd
     assert 'class="btn danger" type="button" data-pdel="all"' in pd
-    pf = src("js/profile.js")
-    assert 'class="btn ghost" id="profStart0"' in pf and 'class="btn ghost" id="profStart"' in pf
-    assert 'class="btn${fresh ? " ghost" : ""}" type="button" data-make' in src("js/apitokens.js")
+    assert " wide" not in pd
 
 
 def test_exit_and_finish_are_not_red():

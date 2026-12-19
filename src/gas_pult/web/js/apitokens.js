@@ -21,7 +21,13 @@ const CSS = `.apt .note { margin: 6px 16px 4px; }
 .apt .apt-row small { display: block; color: var(--text-secondary); }
 .apt .apt-row.off { opacity: .6; }
 .apt .row2 { margin: 12px 16px 0; padding: 0; }
-.sheet.apt button.btn { margin: 0; } .sheet.apt .apt-form button.btn { align-self: flex-start; }
+.sheet.apt button.btn { justify-content: center; gap: 8px; min-height: 48px; margin: 0; padding: 10px 18px; border-radius: var(--radius-pill);
+  background: var(--accent-primary); color: var(--on-accent); font-weight: 600; font-size: calc(15px * var(--fz, 1)); text-align: center; }
+.sheet.apt button.btn .i { color: inherit; }
+.sheet.apt button.btn.ghost { background: transparent; color: var(--accent-primary); border: 1px solid var(--border-subtle); }
+.sheet.apt button.btn.danger { background: transparent; color: var(--status-danger); border: 1px solid var(--status-danger); }
+.sheet.apt button.btn.sm { width: auto; flex: none; min-height: 40px; padding: 8px 12px; }
+.sheet.apt button.btn:disabled { opacity: .45; }
 .sheet.apt button.scn-opt { width: auto; min-height: 44px; padding: 8px 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill);
   background: var(--bg-surface); color: var(--text-primary); font-size: calc(14px * var(--fz, 1)); }
 .sheet.apt button.scn-opt.on { border-color: var(--accent-primary); color: var(--accent-primary); background: var(--accent-soft); }
@@ -67,14 +73,14 @@ export async function open(fresh) {
       <input type="text" id="aptName" maxlength="60" autocomplete="off" placeholder="Например, 1С Бухгалтерия" aria-label="Название токена" enterkeyhint="go">
       <label class="apt-chk"><input type="checkbox" id="aptWrite"><span>Запись<small>создавать задачи и писать агенту в чат. Без галочки — только чтение</small></span></label>
       <div class="apt-days" role="radiogroup" aria-label="Срок">${DAYS.map(([d, l]) => sChip(d === o.days, `data-days="${d}"`, l)).join("")}</div>
-      <button class="btn${fresh ? " ghost" : ""}" type="button" data-make="1">${ic("key")}Выпустить токен</button>
+      <button class="btn wide" type="button" data-make="1">${ic("key")}Выпустить токен</button>
     </div>
     <div class="section" style="margin:12px 16px 0">Выпущенные</div>
     <div class="apt-list">${toks.length ? toks.map((t) => `<div class="apt-row${t.state === "active" ? "" : " off"}">${ic("key", "s16")}
       <span><b>${esc(t.name)}</b><small>${esc(rights(t))} · ${esc(state(t))}</small></span>
       ${t.state === "active" ? `<button class="btn danger sm" type="button" data-revoke="${esc(t.id)}">Отозвать</button>` : ""}</div>`).join("")
       : '<p class="note" style="margin:0">Пока ни одного.</p>'}</div>
-    <div class="row2"><button class="btn ghost" type="button" data-close>Закрыть</button></div>`);
+    <div class="row2"><button class="btn ghost wide" type="button" data-close>Закрыть</button></div>`);
   bg.addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (e.target === bg || b?.hasAttribute("data-close")) return bg.remove();

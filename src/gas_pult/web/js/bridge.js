@@ -34,7 +34,11 @@ css.textContent = `
   .br-tag { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; padding: 2px 8px; border-radius: var(--radius-pill);
     background: var(--accent-soft); color: var(--text-primary); font-size: calc(12px * var(--fz, 1)); }
   .br-tag svg { width: 14px; height: 14px; }
+  .sheet.br .btn { justify-content: center; text-align: center; border-radius: var(--radius-pill); background: var(--accent-primary); color: var(--on-accent); font-weight: 600; }
+  .sheet.br .btn.ghost { background: transparent; color: var(--accent-primary); border: 1px solid var(--border-subtle); }
   .sheet.br .btn svg { width: 20px; height: 20px; } .sheet.br .btn .i { color: inherit; }
+  .sheet.br .br-big { font-size: calc(17px * var(--fz, 1)); padding: 16px 18px; margin: 8px 0 4px; }
+  .sheet.br > .br-big { margin: 8px 12px 4px; width: calc(100% - 24px); }
   .br-wait { border: 1px solid var(--status-approval); background: var(--status-approval-bg); border-radius: var(--radius-md); padding: 12px; margin: 0 0 8px; }
   .br-wait p { margin: 0 0 4px; line-height: 1.4; word-break: break-word; } .br-wait small { color: var(--text-secondary); }
   .br-wait .row2 { margin: 10px 0 0; padding: 0; }
@@ -115,7 +119,7 @@ async function bridgeSheet() {
     <p class="br-lead">${FOCUS ? "Пульт будет работать в Chrome или Edge на вашем компьютере — только в этой сессии. " : "Пульт работает в Chrome или Edge на вашем компьютере — там, где вы уже вошли в почту и сервисы. "}Банки и госуслуги выключены.</p>
     ${drafts.length ? `<h4>Ждут вашего «Да»</h4>${drafts.map(wait).join("")}` : ""}
     ${devs.length ? devs.map(card).join("") : `<p class="br-empty">Компьютеров пока нет</p>`}
-    <button class="btn" data-pair>${ic("plus")}Подключить компьютер</button>`, async (e, close) => {
+    <button class="btn br-big" data-pair>${ic("plus")}Подключить компьютер</button>`, async (e, close) => {
     const dv = e.target.closest("[data-dev]"), yes = e.target.closest("[data-yes]"), no = e.target.closest("[data-no]");
     if (dv) { close(); return deviceSheet(devs[+dv.dataset.dev]); }
     if (e.target.closest("[data-pair]")) { close(); return bridgePair(); }
@@ -175,7 +179,7 @@ async function bridgePair() {
         : "Откройте <b>Терминал</b>: нажмите <b>⌘ и Пробел</b>, напишите «Терминал», нажмите <b>Enter</b>."}</p>${win ? ILL.win1 : ILL.mac1}</div>
       <div class="br-step"><span class="br-num">2</span><p>Скопируйте команду и вставьте её в окно: ${win ? "<b>Ctrl и V</b> (или правая кнопка мыши)" : "<b>⌘ и V</b>"}.</p>
         <div class="br-cmd">${esc(win ? k.win : k.mac)}</div>
-        <button class="btn" data-copy>${ic("copy")}Скопировать команду</button>${ILL.paste(win)}</div>
+        <button class="btn br-big" data-copy>${ic("copy")}Скопировать команду</button>${ILL.paste(win)}</div>
       <div class="br-step"><span class="br-num">3</span><p>Нажмите <b>Enter</b> и подождите 1–3 минуты, пока не появится «Готово!». Пароль не нужен.</p>${ILL.enter}</div>
       <p class="br-lead">Потом в ${win ? "Chrome или Edge" : "Chrome"} откроется страница расширения «Playwright Extension» — нажмите <b>«Установить»</b>. Больше ничего делать не нужно: мост будет запускаться сам.</p>
       <div class="br-live" id="brLive"><i class="br-dot"></i><span>Жду компьютер… Команда действует 10 минут и один раз.</span></div>
