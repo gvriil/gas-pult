@@ -43,6 +43,14 @@ const DEMO_FAMILY = [["grave-search", "Найти место захоронен�
 // Бизнес-демо (framewatcher и владелец 25.11, QR в колоде для ритейла): /?demo — простой режим, бизнес-сценарий «вход →
 // работа → выход», у чатов — источник данных (МойСклад, Битрикс24, Telegram, почта), расход и лимиты скрыты.
 // &dev — прежнее демо разработчика (на нём автотесты); &simple=0 — сразу полный режим.
+// Даты сообщений демо — от сегодня (самое позднее — сегодня, остальные — на столько же раньше), не «25.11» (обзор 19.12, A)
+const dts = (s, base = "2026-11-25") => {   // base — самый поздний день этого чата: он становится «сегодня»
+  const [d, t] = s.split(" "), [y, m, dd] = d.split("-").map(Number), [hh, mm] = t.split(":").map(Number), [by, bm, bd] = base.split("-").map(Number);
+  const back = Math.round((Date.UTC(by, bm - 1, bd) - Date.UTC(y, m - 1, dd)) / 864e5), n = new Date();
+  let r = new Date(n.getFullYear(), n.getMonth(), n.getDate() - back, hh, mm); if (r > n) r = new Date(r - 864e5);
+  const z = (v) => String(v).padStart(2, "0");
+  return `${r.getFullYear()}-${z(r.getMonth() + 1)}-${z(r.getDate())} ${z(r.getHours())}:${z(r.getMinutes())}`;
+};
 const BIZ = !params.has("dev");
 const BIZ_S = {   // окно: название ru/en, источник, строка-превью ru/en, папка
   "@1": ["Заказы и остатки", "Orders and stock", "МойСклад", "Сверяю остатки по 214 товарам: 8 заказов ждут сборки", "Checking stock for 214 items: 8 orders wait for picking", "sklad"],
@@ -56,12 +64,12 @@ const BIZ_SRC_EN = { "МойСклад": "MoySklad", "Битрикс24": "Bitrix
 function bizHist() {
   const en = LANG === "en";
   return en ? [
-    { i: 1, role: "user", text: "Send me the morning numbers for the store", ts: "2026-11-25 07:58" },
-    { i: 2, role: "assistant", ts: "2026-11-25 08:00", text: "Good morning! Yesterday: revenue 1,240,000 — 97% of plan. 386 receipts, average 3,210.\n\n| Category | Revenue | Plan |\n|---|---|---|\n| Smartphones | 512,000 | 104% |\n| Laptops | 318,000 | 91% |\n| Home appliances | 314,000 | 99% |\n| Accessories | 96,000 | 78% |\n\nSource: MoySklad. Accessories are behind: 12 customers bought a smartphone this week without a case or a screen protector. I prepared a personal offer for them in Telegram: 10% off until Sunday." },
-    { i: 3, role: "user", text: "Good, show me the text and send it", ts: "2026-11-25 08:02" }] : [
-    { i: 1, role: "user", text: "Пришли утренние цифры по магазину", ts: "2026-11-25 07:58" },
-    { i: 2, role: "assistant", ts: "2026-11-25 08:00", text: "Доброе утро! Вчера выручка 1 240 000 ₽ — 97 % плана. Чеков 386, средний чек 3 210 ₽.\n\n| Категория | Выручка | План |\n|---|---|---|\n| Смартфоны | 512 000 ₽ | 104 % |\n| Ноутбуки | 318 000 ₽ | 91 % |\n| Бытовая техника | 314 000 ₽ | 99 % |\n| Аксессуары | 96 000 ₽ | 78 % |\n\nИсточник: МойСклад. Аксессуары отстают: 12 покупателей за неделю купили смартфон без чехла и стекла. Подготовил им персональное предложение в Telegram — скидка 10 % до воскресенья." },
-    { i: 3, role: "user", text: "Хорошо, покажи текст и отправь", ts: "2026-11-25 08:02" }];
+    { i: 1, role: "user", text: "Send me the morning numbers for the store", ts: dts("2026-11-25 07:58") },
+    { i: 2, role: "assistant", ts: dts("2026-11-25 08:00"), text: "Good morning! Yesterday: revenue 1,240,000 — 97% of plan. 386 receipts, average 3,210.\n\n| Category | Revenue | Plan |\n|---|---|---|\n| Smartphones | 512,000 | 104% |\n| Laptops | 318,000 | 91% |\n| Home appliances | 314,000 | 99% |\n| Accessories | 96,000 | 78% |\n\nSource: MoySklad. Accessories are behind: 12 customers bought a smartphone this week without a case or a screen protector. I prepared a personal offer for them in Telegram: 10% off until Sunday." },
+    { i: 3, role: "user", text: "Good, show me the text and send it", ts: dts("2026-11-25 08:02") }] : [
+    { i: 1, role: "user", text: "Пришли утренние цифры по магазину", ts: dts("2026-11-25 07:58") },
+    { i: 2, role: "assistant", ts: dts("2026-11-25 08:00"), text: "Доброе утро! Вчера выручка 1 240 000 ₽ — 97 % плана. Чеков 386, средний чек 3 210 ₽.\n\n| Категория | Выручка | План |\n|---|---|---|\n| Смартфоны | 512 000 ₽ | 104 % |\n| Ноутбуки | 318 000 ₽ | 91 % |\n| Бытовая техника | 314 000 ₽ | 99 % |\n| Аксессуары | 96 000 ₽ | 78 % |\n\nИсточник: МойСклад. Аксессуары отстают: 12 покупателей за неделю купили смартфон без чехла и стекла. Подготовил им персональное предложение в Telegram — скидка 10 % до воскресенья." },
+    { i: 3, role: "user", text: "Хорошо, покажи текст и отправь", ts: dts("2026-11-25 08:02") }];
 }
 const BIZ_ASK = { kind: "question", known: true, sig: "biz-offer",
   title_ru: "Отправить персональное предложение 12 покупателям?", title_en: "Send a personal offer to 12 customers?",
@@ -280,9 +288,9 @@ function demoProjects(key, path, body, ses) {
     return Promise.resolve({ chats: all, more: false, before: null, cut: false, keep_days: 3650, active: p.windows });
   }
   if (key === "/api/project/history") return Promise.resolve({ sid: q.get("sid"), title: chats(id).find((c) => c.sid === q.get("sid"))?.title || "", more: false, items: [
-    { i: 0, role: "user", text: L2("Собери акт сверки за октябрь по выписке из папки файлов", "Prepare the October reconciliation from the statement in the files folder"), ts: "2026-11-06 10:02" },
+    { i: 0, role: "user", text: L2("Собери акт сверки за октябрь по выписке из папки файлов", "Prepare the October reconciliation from the statement in the files folder"), ts: dts("2026-11-06 10:02", "2026-11-06") },
     { i: 1, role: "assistant", text: L2("Готово: **акт сверки** — расхождений два.\n\n| Дата | Сумма | Что |\n|---|---|---|\n| 12.10 | 14 200 ₽ | нет первички |\n| 27.10 | 3 150 ₽ | двойная оплата |",
-      "Done: **reconciliation** — two differences.\n\n| Date | Amount | What |\n|---|---|---|\n| 12.10 | 14,200 | no source document |\n| 27.10 | 3,150 | paid twice |"), ts: "2026-11-06 10:05" }] });
+      "Done: **reconciliation** — two differences.\n\n| Date | Amount | What |\n|---|---|---|\n| 12.10 | 14,200 | no source document |\n| 27.10 | 3,150 | paid twice |"), ts: dts("2026-11-06 10:05", "2026-11-06") }] });
   if (key === "/api/project/chat") { if (body.hidden) demoApi.pj.hidden[body.sid] = 1; else if (body.hidden === false) delete demoApi.pj.hidden[body.sid]; if (body.title) demoApi.pj.titles[body.sid] = body.title; return Promise.resolve({ project: id }); }
   if (key === "/api/project/session" || key === "/api/project/resume") return Promise.resolve({ id: p.sessions[0] || (SP ? "t:demo:@1" : "@3"), sid: body.sid || "", project: id });
   return Promise.reject(new Error("демо: нет такого запроса"));
@@ -938,19 +946,19 @@ function demoApi(path, body) {
   // rev — как у сервера: меняется и когда растёт последний ответ (ход Claude дописывается в журнал по блоку)
   const demoRev = () => "demo0000-" + demoApi.h.length + "-" + (demoApi.h.at(-1)?.text.length || 0);
   if (!demoApi.h) demoApi.h = params.has("first") ? [] : BIZ ? bizHist() : params.get("simple") === "1" ? simpleDemoHist() : [
-    { i: 7, role: "user", text: "Сделай панель удобнее: тёмная тема и кнопки диалога", ts: "2026-10-29 09:12" },
-    { i: 8, role: "assistant", text: answer, ts: "2026-10-29 09:14" },
-    { i: 9, role: "user", text: "Проверь сборку и запусти тесты. Вот что было на сервере:\nLast login: Thu Oct 29 09:18:02 2026 from 203.0.113.11\nWARNING: connection is not using a post-quantum key exchange algorithm.\n$ lsof -i :8443\nCOMMAND   PID    USER   FD   TYPE DEVICE SIZE/OFF NODE NAME\ncaddy   1834 user       7u  IPv6  31337      0t0  TCP *:8443 (LISTEN)\n$ ssh hv uptime\n 09:18:40 up 12 days,  3:02,  1 user,  load average: 0.08, 0.05, 0.01", ts: "2026-10-29 09:20" },
-    { i: 10, role: "assistant", text: "Тесты прошли: **58 из 58**. Сборку можно запускать командой ниже.\n\n```bash\nnpm test\n```\n\nПолный отчёт:\n\n```\n" + Array.from({ length: 24 }, (_, k) => `PASS  tests/rooms/case-${String(k + 1).padStart(2, "0")}.test.ts  (${(0.2 + k / 37).toFixed(2)} s)`).join("\n") + "\n```", ts: "2026-10-29 09:21" },
-    { i: 11, role: "user", text: "И добавь кнопку обновления", ts: "2026-10-29 09:22", queued: "read" }];
+    { i: 7, role: "user", text: "Сделай панель удобнее: тёмная тема и кнопки диалога", ts: dts("2026-10-29 09:12", "2026-10-29") },
+    { i: 8, role: "assistant", text: answer, ts: dts("2026-10-29 09:14", "2026-10-29") },
+    { i: 9, role: "user", text: "Проверь сборку и запусти тесты. Вот что было на сервере:\nLast login: Thu Oct 29 09:18:02 2026 from 203.0.113.11\nWARNING: connection is not using a post-quantum key exchange algorithm.\n$ lsof -i :8443\nCOMMAND   PID    USER   FD   TYPE DEVICE SIZE/OFF NODE NAME\ncaddy   1834 user       7u  IPv6  31337      0t0  TCP *:8443 (LISTEN)\n$ ssh hv uptime\n 09:18:40 up 12 days,  3:02,  1 user,  load average: 0.08, 0.05, 0.01", ts: dts("2026-10-29 09:20", "2026-10-29") },
+    { i: 10, role: "assistant", text: "Тесты прошли: **58 из 58**. Сборку можно запускать командой ниже.\n\n```bash\nnpm test\n```\n\nПолный отчёт:\n\n```\n" + Array.from({ length: 24 }, (_, k) => `PASS  tests/rooms/case-${String(k + 1).padStart(2, "0")}.test.ts  (${(0.2 + k / 37).toFixed(2)} s)`).join("\n") + "\n```", ts: dts("2026-10-29 09:21", "2026-10-29") },
+    { i: 11, role: "user", text: "И добавь кнопку обновления", ts: dts("2026-10-29 09:22", "2026-10-29"), queued: "read" }];
   // &nq=1 — последний ответ с фразами «Можно спросить» и образцом текста (отзыв 22.11, js/nextq.js); &nq=file — ещё
   // ваш снимок без подписи и документ с подписью (строки «Снимок получен» / «Файл получен»)
   if (params.get("nq") && !demoApi.nqAdded) {
     demoApi.nqAdded = true;
     const H = demoApi.h, n = (H.at(-1)?.i || 0) + 1;
-    if (params.get("nq") === "file") H.push({ i: n, role: "user", text: "Посмотри файл.\n\nФайл из панели: /home/u/drive/demo/Входящие/таблица-клиентов.png", ts: "2026-10-29 09:23" },
-      { i: n + 1, role: "user", text: "Сверь с прошлым месяцем\n\nФайл из панели: /home/u/drive/demo/Входящие/клиенты-октябрь.xlsx", ts: "2026-10-29 09:23" });
-    H.push({ i: n + 2, role: "assistant", ts: "2026-10-29 09:24", text: "Нашёл **12 дублей** в таблице клиентов: одинаковые телефоны у разных карточек.\n\nОбразец письма клиенту:\n\n> Здравствуйте! Мы объединили ваши записи — теперь все бонусы на одной карте.\n\nМожно спросить дальше:\n\n- «Сколько дублей нашлось по телефону?»\n- «Покажи дубли списком»\n- «Объедини дубли, но сначала покажи, что изменится»" });
+    if (params.get("nq") === "file") H.push({ i: n, role: "user", text: "Посмотри файл.\n\nФайл из панели: /home/u/drive/demo/Входящие/таблица-клиентов.png", ts: dts("2026-10-29 09:23", "2026-10-29") },
+      { i: n + 1, role: "user", text: "Сверь с прошлым месяцем\n\nФайл из панели: /home/u/drive/demo/Входящие/клиенты-октябрь.xlsx", ts: dts("2026-10-29 09:23", "2026-10-29") });
+    H.push({ i: n + 2, role: "assistant", ts: dts("2026-10-29 09:24", "2026-10-29"), text: "Нашёл **12 дублей** в таблице клиентов: одинаковые телефоны у разных карточек.\n\nОбразец письма клиенту:\n\n> Здравствуйте! Мы объединили ваши записи — теперь все бонусы на одной карте.\n\nМожно спросить дальше:\n\n- «Сколько дублей нашлось по телефону?»\n- «Покажи дубли списком»\n- «Объедини дубли, но сначала покажи, что изменится»" });
   }
   if (key === "/api/send") {                         // демо: вставка ~0,7 с, потом фазы строки статуса и ответ (&act=stuck — реакции нет)
     const now = new Date().toLocaleString("sv-SE").slice(0, 16), n = demoApi.h.length + 20, stuck = params.get("act") === "stuck" || params.get("act") === "unsent";
@@ -1032,15 +1040,15 @@ function demoApi(path, body) {
   }
   if (key.startsWith("/api/commands")) {            // демо: команды трёх сессий, одна уже выполнена
     demoApi.cl ||= [
-      { id: "k0", win: "shop-bot", ts: "2026-11-01 09:30", about: "Собрать образ и выложить", cmd: "docker compose build && docker compose up -d", kind: "local", danger: false, done: null,
+      { id: "k0", win: "shop-bot", ts: dts("2026-11-01 09:30", "2026-11-01"), about: "Собрать образ и выложить", cmd: "docker compose build && docker compose up -d", kind: "local", danger: false, done: null,
         running: new Date(Date.now() - 90000).toISOString().slice(0, 16).replace("T", " ") },
-      { id: "k6", win: "gas-pult", ts: "2026-11-01 09:25", about: "Достать пароль почты из KeePassXC", cmd: "keepassxc-cli show -s ~/vault/demo.kdbx Сервисы/почта", kind: "tty", danger: false, done: null },
-      { id: "k1", win: "tgi-0904", ts: "2026-11-01 09:21", about: "Прогнать тесты комнат перед сборкой", cmd: "npm test", kind: "local", danger: false, done: null },
-      { id: "k2", win: "icon-1146", ts: "2026-11-01 09:05", about: "Пересобрать проект с нуля", cmd: "rm -rf dist && npm run build", kind: "local", danger: true, done: null },
-      { id: "k3", win: "gas-pult", ts: "2026-11-01 08:40", about: "перезапуск панели после обновления", cmd: "# перезапуск панели после обновления\nsystemctl --user restart gas-pult-webapp", kind: "local", danger: false,
+      { id: "k6", win: "gas-pult", ts: dts("2026-11-01 09:25", "2026-11-01"), about: "Достать пароль почты из KeePassXC", cmd: "keepassxc-cli show -s ~/vault/demo.kdbx Сервисы/почта", kind: "tty", danger: false, done: null },
+      { id: "k1", win: "tgi-0904", ts: dts("2026-11-01 09:21", "2026-11-01"), about: "Прогнать тесты комнат перед сборкой", cmd: "npm test", kind: "local", danger: false, done: null },
+      { id: "k2", win: "icon-1146", ts: dts("2026-11-01 09:05", "2026-11-01"), about: "Пересобрать проект с нуля", cmd: "rm -rf dist && npm run build", kind: "local", danger: true, done: null },
+      { id: "k3", win: "gas-pult", ts: dts("2026-11-01 08:40", "2026-11-01"), about: "перезапуск панели после обновления", cmd: "# перезапуск панели после обновления\nsystemctl --user restart gas-pult-webapp", kind: "local", danger: false,
         done: { code: 0, seconds: 1, at: "2026-11-01 08:42", by: "panel", out: "" } },
-      { id: "k4", win: "gas-pult", ts: "2026-11-01 08:31", about: "Проверить правила DNAT на гипервизоре", cmd: "ssh hv 'iptables -t nat -S PREROUTING'", kind: "foreign", danger: false, done: null, manual: { at: "2026-11-01 08:36" } },
-      { id: "k5", win: "digest-0716", ts: "2026-10-31 22:10", about: "", cmd: "git status --short", kind: "local", danger: false,
+      { id: "k4", win: "gas-pult", ts: dts("2026-11-01 08:31", "2026-11-01"), about: "Проверить правила DNAT на гипервизоре", cmd: "ssh hv 'iptables -t nat -S PREROUTING'", kind: "foreign", danger: false, done: null, manual: { at: "2026-11-01 08:36" } },
+      { id: "k5", win: "digest-0716", ts: dts("2026-10-31 22:10", "2026-11-01"), about: "", cmd: "git status --short", kind: "local", danger: false,
         done: { code: 128, seconds: 0, at: "2026-10-31 22:11", by: "panel", out: "…\nfatal: not a git repository (or any of the parent directories): .git", cut: true, triage: "sent", triage_to: "digest-0716" } }];
     if (path.includes("/output")) return Promise.resolve({ out: Array.from({ length: 300 }, (_, k) => `строка вывода ${k + 1}`).join("\n") + "\nfatal: not a git repository (or any of the parent directories): .git" });
     if (path.includes("/run")) {                    // демо: опасная сборка падает и уходит на разбор, остальное — успех
