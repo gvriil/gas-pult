@@ -20,7 +20,8 @@ concurrency:
   group: ci-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name != 'schedule' && github.event_name != 'workflow_dispatch' }}
 
-# macOS — только на main, раз в сутки и вручную: раннеров macOS arm64 у GitHub не хватает, задание по 15 минут ждёт
+# macOS — только раз в сутки (schedule) и вручную (19.12: на push в main — только ubuntu, иначе каждое слияние стояло
+# и в очереди macOS): раннеров macOS arm64 у GitHub не хватает, задание по 15 минут ждёт
 # в очереди и отменяется без шагов («The job was not acquired by Runner of type hosted even after multiple attempts»).
 # В PR обязательная проверка — ubuntu. Отменённое без шагов перезапускает ci-retry.yml — один раз.
 
@@ -141,7 +142,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
         python: ["3.11", "3.12", "3.13", "3.14"]
     steps:
       - uses: actions/checkout@v7
@@ -162,7 +163,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

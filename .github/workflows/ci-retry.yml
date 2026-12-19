@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   retry:
-    if: github.event.workflow_run.run_attempt == 1 && contains(fromJSON('["cancelled", "failure"]'), github.event.workflow_run.conclusion)
+    if: github.event.workflow_run.run_attempt == 1 && contains(fromJSON('["schedule", "workflow_dispatch"]'), github.event.workflow_run.event) && contains(fromJSON('["cancelled", "failure"]'), github.event.workflow_run.conclusion)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
