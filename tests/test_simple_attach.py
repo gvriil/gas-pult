@@ -16,4 +16,4 @@ def test_simple_attach_part():
 
 def test_connect_first_in_settings():
     assert 'label: "Подключить почту или мессенджер"' in SET and 'go("go:integrations")' in SET
-    assert "...quick()," in SET and "[...quick(), ...gs[0].items]" in SET
+    assert "...quick()," in SET and "[...quick(), ...gs[0].items]" not in SET   # теперь в «Подключения и оплата»
