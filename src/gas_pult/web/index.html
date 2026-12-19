@@ -884,20 +884,17 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
                             color: var(--accent-primary); font-weight: 600; font-size: calc(14px * var(--fz, 1)); text-align: left; }
   .sheet.help .hfoot { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
   .sheet.help .hmark { font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); padding: 2px 8px; border-radius: var(--radius-pill); background: var(--bg-surface); }
-  .sheet.help .hfb { width: 32px; height: 32px; border-radius: var(--radius-sm); justify-content: center; background: transparent; border: 1px solid var(--border-subtle); color: var(--text-secondary); }
-  .sheet.help .hfb .i { width: 16px; height: 16px; } .sheet.help .hfb.on { color: var(--accent-primary); border-color: var(--accent-primary); background: var(--accent-soft); }
+  .sheet.help .hfb.on { color: var(--accent-primary); border-color: var(--accent-primary); background: var(--accent-soft); }
   .sheet.help .hchips { display: flex; gap: 6px; overflow-x: auto; padding: 10px 16px 2px; scrollbar-width: none; flex: none; }
   .sheet.help .hchips::-webkit-scrollbar { display: none; }
-  .sheet.help .hchips button { flex: none; padding: 7px 12px; border-radius: var(--radius-pill); background: var(--bg-subtle); border: 1px solid var(--border-subtle);
-                               color: var(--text-primary); font-size: calc(13px * var(--fz, 1)); white-space: nowrap; }
+  .sheet.help .hchips .btn { flex: none; white-space: nowrap; }
   .sheet.help .hrow { display: flex; gap: 8px; padding: 8px 16px 2px; flex: none; }
   .sheet.help .hrow input { flex: 1; min-width: 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill); padding: 10px 14px; background: var(--bg-canvas);
                             color: var(--text-primary); outline: none; font: inherit; font-size: calc(16px * var(--fz, 1)); }
   .sheet.help .hrow input:focus { border-color: var(--border-focus); }
   .sheet.help .hrow .hsend { width: 44px; height: 44px; flex: none; border-radius: 50%; justify-content: center; border: 0; background: var(--accent-primary); color: var(--on-accent); }
   .sheet.help .cancel { width: 100%; justify-content: center; padding: 12px 16px; min-height: 44px; margin-top: 6px; }
-  .sheet.help .htour { margin: 8px 16px 0; padding: 8px 12px; border-radius: var(--radius-pill); border: 1px dashed var(--border-subtle);
-                       background: transparent; color: var(--accent-primary); font-weight: 600; font-size: calc(13px * var(--fz, 1)); align-self: flex-start; }
+  .sheet.help .htour { margin: 8px 16px 0; align-self: flex-start; }
 
   /* ===== Короткий тур (driver.js 1.8.0 с cdnjs — грузится только при старте тура): попап — токенами панели ===== */
   .tour-offer { align-self: flex-end; width: min(340px, 100%);
@@ -6802,7 +6799,7 @@ function helpAnswer(r) {
   box.innerHTML = `<p>${esc(r.text)}</p>
     ${r.actions.length ? `<div class="hgo">${r.actions.map((a) => `<button data-go="${esc(a.id)}"${a.enable ? ` data-enable="${esc(a.enable)}"` : ""}>${ic(a.enable ? "bolt" : "chevron", "s16")}${esc((a.enable ? L("help.enable", "Включить и перейти: {t}") : L("help.go", "Перейти: {t}")).replace("{t}", a.title))}</button>`).join("")}</div>` : ""}
     <div class="hfoot"><span class="hmark">${esc(L("help.mark", "Подсказка из карты"))}</span>
-      <button class="hfb" data-fb="1" aria-label="${esc(L("help.useful", "Помогло"))}">${ic("check")}</button><button class="hfb" data-fb="0" aria-label="${esc(L("help.useless", "Не помогло"))}">${ic("x")}</button></div>`;
+      <button class="icon-btn hfb" data-fb="1" aria-label="${esc(L("help.useful", "Помогло"))}">${ic("check")}</button><button class="icon-btn hfb" data-fb="0" aria-label="${esc(L("help.useless", "Не помогло"))}">${ic("x")}</button></div>`;
   return box;
 }
 async function helpAsk(bg, body, label) {
@@ -6814,7 +6811,7 @@ async function helpAsk(bg, body, label) {
     const r = await api("/api/help/ask", { ctx, ...body, ...(SIM.on || view === "login" ? { lang: LANG } : {}) });
     wait.replaceWith(helpAnswer(r));
     bg.querySelector(".hwhere").textContent = L("help.where", "Экран: {t}").replace("{t}", r.title);
-    bg.querySelector(".hchips").innerHTML = r.chips.filter((c) => c.id !== body.chip).map((c) => `<button data-chip="${esc(c.id)}">${esc(c.label)}</button>`).join("");
+    bg.querySelector(".hchips").innerHTML = r.chips.filter((c) => c.id !== body.chip).map((c) => `<button class="btn quiet sm" data-chip="${esc(c.id)}">${esc(c.label)}</button>`).join("");
   } catch (e) { wait.className = "ha"; wait.innerHTML = `<p class="hnote">${esc(e.message)}</p>`; }
   msgs.scrollTop = msgs.scrollHeight;
 }
