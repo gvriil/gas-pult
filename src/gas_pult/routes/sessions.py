@@ -27,6 +27,7 @@ from gas_pult import (
     chatlog,
     chatmode,
     ctxsnap,
+    external,
     fallback,
     harness,
     humanize,
@@ -172,6 +173,15 @@ def steps_get(self, q: dict, w: dict):
         return {"turns": [], "note": "шаги видны только у Claude Code"}
     f = transcripts.current(w["path"], panel.pult.home_of(w), w.get("sid") or "")
     return {"turns": steps.turns(f, q.get("q", ""))}
+
+
+def retry_check(self, q: dict, w: dict):
+    """GET_W /api/retry/check — что агент сделал вовне и какие файлы правил в последнем ходе (для «Ответить ещё раз»)"""
+    panel = self.panel
+    if harness.of(w).name != "claude":
+        return {"supported": False, "external": [], "files": [], "prompt": ""}
+    f = transcripts.current(w["path"], panel.pult.home_of(w), w.get("sid") or "")
+    return {"supported": True, **external.last_turn(f, w["path"])}
 
 
 def history(self, q: dict):
@@ -499,7 +509,7 @@ GET = {"/api/sessions": sessions_list, "/api/starters": starters_get, "/api/scen
        "/api/media": media, "/api/project/file": project_file, "/api/model/default": default_model_get,
        "/api/activity": activity, "/api/outbox": outbox_get, "/api/history": history}
 GET_W = {"/api/last": last, "/api/screen": screen, "/api/ask": ask, "/api/hint": hint, "/api/cmds": cmds,
-         "/api/steps": steps_get}
+         "/api/steps": steps_get, "/api/retry/check": retry_check}
 POST_RAW = {"/api/upload": upload}
 POST = {"/api/starter": starter, "/api/new": new, "/api/model/default": default_model_set, "/api/route": route,
         "/api/place": place,
