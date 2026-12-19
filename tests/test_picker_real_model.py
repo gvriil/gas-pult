@@ -13,8 +13,8 @@ WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
 
 def test_code():
     js = (WEB / "js/picker.js").read_text(encoding="utf-8")
-    assert "let sel = (s ? live || saved : DRAFT?.model)" in js   # реальная модель первой (вариант A, 20.11)
-    assert 'const hasEffort = (profile) => (profile || "claude") === "claude";' in js
+    assert 'aliasOf(s.model, real) || s.model_own || ""' in js     # реальная модель чата первой (вариант A, 20.11)
+    assert "function choiceSheet(" in js and "ownerOpen" in js     # один лист для владельца и пространства (19.12)
 
 
 def test_e2e_picker_highlights_chat_model():
@@ -34,10 +34,10 @@ def test_e2e_picker_highlights_chat_model():
             pg.wait_for_timeout(1000)
             pg.evaluate("(() => { const s = { ...cur(), model: 'Haiku 5.5', model_own: '', profile: 'claude' };"
                         " part('picker').then((m) => m.open(s)); })(); 0")
-            pg.wait_for_selector(".mpick #mpModels [data-m='haiku']", timeout=5000)
-            on = pg.get_attribute("#mpModels [data-m='haiku']", "aria-checked")
+            pg.wait_for_selector(".mpick #spBody [data-p='claude'][data-m='haiku']", timeout=5000)
+            on = pg.get_attribute("#spBody [data-p='claude'][data-m='haiku']", "aria-checked")
             assert on == "true"                                                  # модель чата, а не умолчание
-            assert pg.locator("#mpEff [data-e='low']").count() == 1                         # у Haiku — усилия
+            assert pg.locator("#spBody [data-e='low']").count() == 1                        # у Haiku — усилия
             b.close()
     finally:
         srv.shutdown()

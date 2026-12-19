@@ -212,8 +212,8 @@ def test_e2e_switch_line_is_not_an_answer_and_background_is_asked(web):
                 assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 if "dev" in q:
                     pg.evaluate("() => ACTIONS.models()")
-                    pg.click(".mpick #mpModels [data-m='sonnet']")
-                    pg.click(".mpick [data-apply]")
+                    pg.click(".mpick #spBody [data-p='claude'][data-m='sonnet']")
+                    pg.click(".mpick #spOk")
                     pg.click("button.danger:has-text('Остановить и продолжить')")
                     pg.wait_for_function("() => __sent.length === 2")
                     assert pg.evaluate("__sent.map((b) => !!b.force)") == [False, True]

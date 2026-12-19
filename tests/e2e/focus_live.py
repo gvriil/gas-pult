@@ -324,8 +324,9 @@ def run(shots: str = ""):
             assert code == 200 and any("effort level to high" in x for x in d["lines"]), d
             pa.click("#menuBtn")
             pa.click("#menu [data-act=models]")
-            pa.locator(".mpick #mpModels [data-m='sonnet']").click()   # 19.11: модель и усилие — одно окно
-            pa.locator(".mpick #mpEff [data-e='high']").click()
+            pa.locator(".mpick #spBody [data-p='claude'][data-m='sonnet']").click()   # один лист (19.12)
+            pa.locator(".mpick #spBody [data-e='high']").click()
+            pa.locator(".mpick #spOk").click()
             pa.wait_for_function(f"current && current !== {json.dumps(shop)}", timeout=40000)
             moved = pa.evaluate("current")
             pa.fill("#input", "после смены модели")
