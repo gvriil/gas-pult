@@ -31,7 +31,7 @@ import time
 from datetime import date
 from pathlib import Path
 
-from gas_pult import models, reviewers, secrets_guard, space_claudemd, tenants
+from gas_pult import autopilot, models, reviewers, secrets_guard, space_claudemd, tenants
 from gas_pult.tenants import GROUP_RO, GROUP_TENANTS, LAYOUT, LOGIN_WARNING
 
 SIZE = re.compile(r"^(\d{1,4})([MG])$")
@@ -369,6 +369,23 @@ def guard(s: Sys, claude: Path, u: str, lay: Layout | None = None, python: str =
     s.write(sfile, json.dumps(new, ensure_ascii=False, indent=2) + "\n", 0o600, u, u)
 
 
+def grant(s: Sys, claude: Path, home: Path, u: str, lay: Layout | None = None):
+    """Права пространства заранее: безопасное разрешено в ``settings.json`` папки Claude — вопроса о нём нет. Имеющиеся
+    настройки и хуки остаются; перед правкой — бэкап. Идемпотентно."""
+    sfile = claude / "settings.json"
+    try:
+        old = json.loads(sfile.read_text(encoding="utf-8") or "{}") if sfile.exists() else {}
+    except ValueError:
+        s.out(f"! {sfile}: не JSON — права не выданы")
+        return
+    new = autopilot.merge(old, str(home), str(claude))
+    if new == old:
+        return
+    if sfile.exists() and lay is not None:
+        backup_file(s, lay, sfile)
+    s.write(sfile, json.dumps(new, ensure_ascii=False, indent=2) + "\n", 0o600, u, u)
+
+
 def need_setup(lay: Layout, s: Sys):
     if not tenants.marker(lay.tenants):
         msg = "не сделана настройка: сначала sudo bin/pult-tenant-setup install (docs/TENANTS.md, шаг 1)"
@@ -379,7 +396,8 @@ def need_setup(lay: Layout, s: Sys):
 
 def create(lay: Layout, s: Sys, slug: str, title=None, jurisdiction=None, persona=None, profile=None,
            budget: float | None = None, size: str = DEFAULT_SIZE, period: int | None = None,
-           day_cap: float | None = None, start: str | None = None, assistant: str | None = None) -> dict:
+           day_cap: float | None = None, start: str | None = None, assistant: str | None = None,
+           auto: bool = False) -> dict:
     slug, size = tenants.check_slug(slug), check_size(size)
     need_setup(lay, s)
     p = tenants.paths(slug, lay.tenants)
@@ -458,6 +476,8 @@ def create(lay: Layout, s: Sys, slug: str, title=None, jurisdiction=None, person
     # 4б. скрытие секретов (secrets_guard): хуки в settings.json папки Claude, скрипт — копией в неё же
     #     (домашнюю папку владельца пространство не видит — ProtectHome)
     guard(s, p["claude"], u, lay)
+    if auto:                                            # права заранее для автопилота (autopilot.py)
+        grant(s, p["claude"], p["home"], u, lay)
     # 5. slice с лимитами, служба tmux пространства, таймер «журналы — группе пульта»
     un = lay.units(slug)
     s.write(un["slice"], slice_unit(slug), 0o644)
@@ -1037,6 +1057,8 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--assistant", help=f"имя помощника в CLAUDE.md персоны business_owner (по умолчанию "
                    f"{space_claudemd.DEFAULT_NAME})")
     c.add_argument("--size", default=DEFAULT_SIZE, help="диск пространства (по умолчанию 2G)")
+    c.add_argument("--autopilot", action="store_true",
+                   help="выдать права заранее, чтобы агент не спрашивал о безопасном (docs/AUTOPILOT.md)")
     sub.add_parser("list", help="пространства, их состояние и корзина")
     ag = sub.add_parser("agents", help="разложить слепых проверяющих в пространства (без имён — во все)")
     ag.add_argument("slugs", nargs="*")
@@ -1110,7 +1132,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if a.cmd == "create":
             create(lay, s, a.slug, a.title, a.jurisdiction, a.persona, a.profile, a.budget, a.size, a.period,
-                   a.day_cap, a.start, a.assistant)
+                   a.day_cap, a.start, a.assistant, a.autopilot)
         elif a.cmd == "list":
             listing(lay, s)
         elif a.cmd == "agents":
