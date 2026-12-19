@@ -333,7 +333,7 @@ async function sNewAgent() {                          // отрасль → аг
       try {
         const r = x.open ? { id: x.open } : await api("/api/new", { i: x.i, profile: "" });
         bg.remove(); await sLoad(); if (r.id) sPick(r.id);
-      } catch (e) { toast(T("s.fail"), 3500); }
+      } catch (e) { toast(failText(e, T("s.fail")), 5000); }
     });
   }
   async function create(b) {
@@ -342,7 +342,7 @@ async function sNewAgent() {                          // отрасль → аг
         const r = await api("/api/modules/create", { id: pick, name: "", lang: LANG, again: sure });
         bg.remove(); toast(T("s.new.done"), 3500);
         await sLoad(); if (r.id) sPick(r.id);
-      } catch (e) { toast(T("s.fail"), 3500); }
+      } catch (e) { toast(failText(e, T("s.fail")), 5000); }
     });
   }
   paint();

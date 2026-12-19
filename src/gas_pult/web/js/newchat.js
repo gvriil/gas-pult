@@ -131,6 +131,7 @@ export async function send() {
   const text = $("input").value.trim();
   if (!text && !files.length) return toast("Напишите первое сообщение");
   if (DRAFT?.opening) return;
+  clearSendError();
   if (whereOn(DRAFT, text)) return where(DRAFT, text);
   const dr = DRAFT;
   dr.opening = true;
@@ -158,7 +159,7 @@ export async function send() {
     if (current !== d.id) return;
     $("input").value = text; files = keep; renderFiles(); grow();
     await sendText();
-  } catch (e) { toast("Не вышло: " + e.message, 5000); }
+  } catch (e) { sendError(e, send); }               // текст — в поле; строка ошибки у поля и «Повторить»
   finally { dr.opening = false; if (!DRAFT || DRAFT === dr) $("send").disabled = false; }
 }
 
