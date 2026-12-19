@@ -27,7 +27,7 @@ BUG = (WEB / "js/bugreport.js").read_text(encoding="utf-8")
 
 
 def test_core_under_limit_and_tour_item_in_chat_menu():
-    assert (WEB / "index.html").stat().st_size < 770000          # ядро — сама страница; sheets.js — по требованию
+    assert (WEB / "index.html").stat().st_size < 760000          # ядро — сама страница; sheets.js — по требованию
     item = next(x for x in CORE.splitlines() if 'label: "Тур по экрану"' in x)
     assert 'part("focustour").then((m) => m.start())' in item and "startTour(tourKind(), true)" in item
     assert 'part("focustour").then((m) => m.offer())' in CORE          # предложение — один раз, по ссылке

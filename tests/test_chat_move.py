@@ -201,4 +201,4 @@ def test_ui_has_move_item():
     assert html.count('part("chatmove")') >= 2                            # «⋯» чата и меню строки в списке
     js = (web / "js" / "chatmove.js").read_text(encoding="utf-8")
     assert "/api/chat/move" in js and "Перенесу, как только закончит" not in js   # текст — с сервера
-    assert len((web / "index.html").read_bytes()) < 770000
+    assert len((web / "index.html").read_bytes()) < 760000

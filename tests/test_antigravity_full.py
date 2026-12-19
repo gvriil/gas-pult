@@ -539,6 +539,6 @@ def test_card_has_switch_text_from_server_and_core_does_not_grow():
     assert "Открытые окна Antigravity перезапустите" in js                        # выключили — честно про открытые окна
     assert 'meta.agents = (await api("/api/meta")).agents' in js                  # меню «Настройки» — свежая подпись
     core = (WEB / "web" / "index.html").read_text(encoding="utf-8")
-    assert "agyFull" not in core and "full_confirm" not in core and len(core.encode()) < 770000
+    assert "agyFull" not in core and "full_confirm" not in core and len(core.encode()) < 760000
     settings = (WEB / "web" / "js" / "settings.js").read_text(encoding="utf-8")
     assert "полный доступ (решение владельца)" in settings and "только открытые данные" in settings
