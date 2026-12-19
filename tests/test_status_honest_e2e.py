@@ -15,6 +15,9 @@ CASES = {"retry": ("Модель временно недоступна. Повт
 
 
 @pytest.fixture
+ACT_BTN = "#act button:not([data-stopturn])"                         # «Остановить» — отдельная кнопка (stop_turn)
+
+
 def web():
     class Quiet(SimpleHTTPRequestHandler):
         def log_message(self, *a):
@@ -38,9 +41,9 @@ def test_e2e_status_row_tells_the_truth(web):
                 pg.wait_for_function("(t) => document.querySelector('#act .t')?.textContent === t", arg=text)
                 assert pg.evaluate("(() => { const t = document.querySelector('#act .t'); "
                                    "return t.scrollWidth <= t.clientWidth + 1; })()"), (w, act)       # фраза целиком
-                assert [b.inner_text().strip() for b in pg.locator("#act button").all()] == ([button] if button else [])
+                assert [b.inner_text().strip() for b in pg.locator(ACT_BTN).all()] == ([button] if button else [])
                 if act == "half":                                               # «Продолжить» — обычное сообщение в чат
-                    pg.click("#act button")
+                    pg.click(ACT_BTN)
                     pg.wait_for_selector(".msg.me:has-text('итог последнего действия сначала проверь')")
                 assert not errs, (w, act, errs)
                 pg.close()

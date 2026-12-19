@@ -398,6 +398,10 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .act.run .t { color: var(--text-primary); }
   .act .tm { flex: none; font-variant-numeric: tabular-nums; color: var(--text-muted); font-size: calc(13px * var(--fz, 1)); }
   .act .tm:empty { display: none; }
+  .act .actstop { margin-left: auto; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; background: transparent; color: var(--status-danger); border-radius: var(--radius-sm); }
+  .act .actstop[hidden] { display: none; }
+  .act .actstop:active { background: color-mix(in srgb, var(--text-primary) 9%, transparent); }
+  .act .actstop ~ button { margin-left: 0; }          /* рядом с «Показать экран» и др.: отступ один — у «Остановить» */
   /* Нет нового хода и смены фазы 12/20/60 с — кнопки: проверить, сообщить по готовности, остановить */
   .actx { display: flex; flex-wrap: wrap; gap: 6px; margin: -10px 2px 16px; }
   .actx button { border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--accent-primary); border-radius: var(--radius-pill); padding: 5px 11px;
@@ -1341,7 +1345,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
     <div class="s-tips" id="sTips" hidden></div>
     <div id="sFirst" hidden></div>
     <div class="chat" id="sFeed"></div>
-    <div class="act off" id="sAct" role="status" aria-live="polite"><span class="dot"></span><span class="t"></span><span class="tm"></span></div>
+    <div class="act off" id="sAct" role="status" aria-live="polite"><span class="dot"></span><span class="t"></span><span class="tm"></span><button class="actstop" type="button" data-stopturn hidden></button></div>
     <div class="steplog" id="sLog" hidden></div>
     <div id="sAsk" aria-live="polite"></div>
   </div></div>
@@ -4480,7 +4484,19 @@ function actLevel(now = Date.now()) {                // 0 — всё идёт; 1
   const sec = (now - actProg.at) / 1000;
   return ACT_ESC.filter((x) => sec >= x).length;
 }
+function paintStopTurn() {                           // «Остановить» в строке хода — пока ход идёт, не через минуту (задача 19.12)
+  const b = $("act")?.querySelector("[data-stopturn]"); if (!b) return;
+  const st = actShow?.w === current ? actShow.st : null;
+  const on = !!st && ACT_RUN.includes(st.phase) && meta?.role !== "viewer" && cur()?.status !== "stopped";
+  if (b.hidden === on) b.hidden = !on;
+}
+function stopTurn(w = current) {
+  return confirmDanger("Остановить текущий ход? Claude получит Esc — как кнопка Esc на «Экране». Переписка и окно останутся.", async () => {
+    try { await api("/api/key", { w, key: "Escape" }); toast("Остановлено (Esc)"); pollAct(true); } catch (err) { toast(err.message, 4000); }
+  });
+}
 function paintEsc() {
+  paintStopTurn();
   const box = $("actx"); if (!box) return;
   const lv = actLevel(); if (String(lv) === box.dataset.lv) return;
   box.dataset.lv = String(lv); box.hidden = !lv;
@@ -4519,7 +4535,7 @@ function paintAct() {
   if (t.textContent !== text) { t.textContent = text; row.title = text; }   // без мигания: только при смене фазы
   const btn = fresh && (["screen", "answer", "enter"].includes(st.action) || ["switch", "continue"].includes(st.action) && meta?.role !== "viewer") ? st.action : "";
   if ((row.dataset.btn || "") !== btn) {
-    row.dataset.btn = btn; row.querySelector("button")?.remove();
+    row.dataset.btn = btn; row.querySelector("button[data-actbtn]")?.remove();
     if (btn) row.insertAdjacentHTML("beforeend", btn === "screen" ? `<button data-actbtn="screen">${ic("term", "s16")}Показать экран</button>`
       : btn === "enter" ? `<button data-actbtn="enter">${ic("send", "s16")}Отправить</button>`
       : btn === "switch" || btn === "continue" ? `<button data-actbtn="${btn}">${ic(btn === "switch" ? "swap" : "play", "s16")}${esc(T("act." + btn))}</button>` : `<button data-actbtn="answer">${ic("chat", "s16")}Ответить</button>`);
@@ -4568,10 +4584,9 @@ $("content").addEventListener("click", async (e) => {
       catch (err) { toast(err.message, 4000); }
       return;
     }
-    return confirmDanger("Остановить текущий ход? Claude получит Esc — как кнопка Esc на «Экране».", async () => {
-      try { await api("/api/key", { w, key: "Escape" }); toast("Остановлено (Esc)"); pollAct(true); } catch (err) { toast(err.message, 4000); }
-    });
+    return stopTurn(w);
   }
+  if (e.target.closest("[data-stopturn]")) return stopTurn();
   const b = e.target.closest("[data-actbtn]"); if (!b) return;
   if (b.dataset.actbtn === "screen") return setTab("screen");
   if (b.dataset.actbtn === "switch") return switchProfile(cur());
@@ -4632,7 +4647,7 @@ function renderChat(toBottom) {
     + pending.filter((p) => OB ? OB.mine(p) : !p.w || p.w === current).map((p) => `<div class="msg me" data-key="p:${esc(p.id)}"><div class="bubble">${fileTxt(p.text)}</div>${OB ? OB.stateHtml(p) : ""}<div class="macts">${mCopyBtn()}</div></div>`).join("")
     + (lastAi == null || !canEdit() ? "" : `<div class="nextq" data-key="nq:${lastAi}"></div>`)
     + (lastAi == null ? "" : `<div class="cmds" data-key="cmds:${lastAi}"></div>`)       // команды из последнего ответа (renderCmds)
-    + '<div class="act off" id="act" data-tour="status" role="status" aria-live="polite"><span class="dot"></span><span class="t"></span><span class="tm"></span></div><div class="actx" id="actx" hidden></div><div class="steplog" id="actLog" hidden></div>');
+    + '<div class="act off" id="act" data-tour="status" role="status" aria-live="polite"><span class="dot"></span><span class="t"></span><span class="tm"></span><button class="actstop" type="button" data-stopturn hidden aria-label="Остановить ход" title="Остановить ход: переписка и окно останутся">' + ic("stop", "s16") + '</button></div><div class="actx" id="actx" hidden></div><div class="steplog" id="actLog" hidden></div>');
   voiceUi();
   const msgs = fresh.filter((el) => el.classList.contains("msg"));   // дообработка — только новых и изменившихся
   if (had) msgs.forEach((el) => !el.classList.contains("mupd") && !(wasPending && el.classList.contains("me") && el.dataset.i) && el.classList.add("enter"));
@@ -7173,6 +7188,8 @@ function simpleHide() {
 function sPaint() {                                   // постоянные строки экрана — из словаря
   $("sHelp").innerHTML = ic("help") + `<span>${esc(T("s.help"))}</span>`; $("sHelp").setAttribute("aria-label", T("s.help.aria"));
   $("sSet").innerHTML = ic("settings"); $("sSet").setAttribute("aria-label", T("s.settings"));
+  const sStop = $("sAct").querySelector("[data-stopturn]");
+  sStop.innerHTML = ic("stop", "s16"); sStop.setAttribute("aria-label", T("s.stop")); sStop.title = T("s.stop.title");
   $("sSend").innerHTML = ic("send"); $("sSend").setAttribute("aria-label", T("s.send"));
   $("sMic").innerHTML = ic("mic"); $("sMic").setAttribute("aria-label", T("mic.hold")); $("sMic").title = T("mic.hold");
   $("sInput").placeholder = T("s.placeholder"); $("sInput").setAttribute("aria-label", T("s.placeholder"));
@@ -7344,6 +7361,8 @@ function sAct() {
   if (row.className !== cls) row.className = cls;
   const t = fresh ? T(sKey(st), st.args) : "", tt = row.querySelector(".t");
   if (tt.textContent !== t) tt.textContent = t;
+  const stop = row.querySelector("[data-stopturn]"), run = !!fresh && ACT_RUN.includes(st.phase) && meta?.role !== "viewer";
+  if (stop.hidden === run) stop.hidden = !run;       // «Остановить» в строке хода — пока ход идёт
   const live = fresh && !ACT_OVER.includes(st.phase) && st.since, v = live ? sDur(now - st.since) : "";
   const tm = row.querySelector(".tm"); if (tm.textContent !== v) tm.textContent = v;
 }
@@ -7420,6 +7439,7 @@ $("sInput").addEventListener("input", sGrow);
 onEnter($("sInput"), () => sSend(), sGrow);              // те же правила Enter, что в полном режиме
 $("simple").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || b.disabled) return;
+  if ("stopturn" in b.dataset) return stopTurn(SIM.w);
   if (b.dataset.sopt) return sChoose(SIM.ask?.options[+b.dataset.sopt], b);
   if (b.dataset.smore) { SIM.open2 = !SIM.open2; haptic("selectionChanged"); return sAsk(); }
   if (b.dataset.w) return sPick(b.dataset.w);
