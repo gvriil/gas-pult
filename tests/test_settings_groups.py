@@ -37,7 +37,9 @@ def test_role_conditions_kept():
                         ('meta?.role === "owner"', '"Проверка"'),
                         ('meta?.role === "owner" && dev("dev_models_mcp")', 'T("st.title")'),
                         ("isBoss()", '"Команда и права"'),
-                        ('meta?.role === "owner"', "Корзина чатов"), ('meta?.role === "owner"', "Фокус-ссылки"),
+                        # корзина своих чатов (GAS-126): не наблюдателю, не в пространстве и не по фокус-ссылке
+                        ('meta?.role !== "viewer" && !meta?.space && !FOCUS', "Корзина чатов"),
+                        ('meta?.role === "owner"', "Фокус-ссылки"),
                         ('meta?.role === "owner"', "Модель по умолчанию"),
                         ('meta?.role !== "viewer"', "Расход и лимиты"),
                         ("UI", 'T("caps.title")'), ('meta?.via === "browser"', "Выйти на этом устройстве"),
