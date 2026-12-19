@@ -69,6 +69,7 @@ ignore = ["RUF001", "RUF002", "RUF003", "SIM105"]   # кириллица в ст
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["trust_watcher: тест запускает настоящий поток Tmux.watch_trust (в остальных он выключен)"]
 
 # Покрытие (docs/MONOLITH-PLAN.md): коннекторы и base_mcp тесты запускают отдельным процессом, как их запускает
 # Claude Code; coverage учитывает такие процессы сама (patch = subprocess), данные — `coverage combine`.

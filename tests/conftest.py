@@ -41,6 +41,18 @@ def tmux_absent_is_no_server(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_background_trust_watcher(monkeypatch, request):
+    """``Tmux.watch_trust`` запускает поток, который до 30 с опрашивает окно через ``subprocess.run``. Тест, подменивший
+    ``subprocess.run`` (он общий на весь процесс), ловил вызовы этого потока от соседнего теста: списки вызовов
+    расходились, и test_api_v1, test_pult_ro_group, test_chat_lineage, test_routes краснели через раз (19.12). В тестах
+    поток не нужен: ``accept_trust`` проверяют прямым вызовом."""
+    if request.node.get_closest_marker("trust_watcher"):      # тест самого потока — настоящий
+        return
+    from gas_pult.tmux import Tmux
+    monkeypatch.setattr(Tmux, "watch_trust", lambda self, wid: None)
+
+
+@pytest.fixture(autouse=True)
 def no_default_tmux(monkeypatch):
     """Любой вызов tmux из кода пульта уходит на пустой сокет в /tmp (сервера там нет), а не в боевой `main`."""
     d = tempfile.mkdtemp(prefix="gp-", dir="/tmp")
