@@ -109,3 +109,34 @@ def test_effort_is_on_the_model_button():
     html = (Path(__file__).parent.parent / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
     assert 'const EFFORT_ONE = { low: "низкое", medium: "среднее", high: "высокое"' in html
     assert "[pn, rawM, eff].filter(Boolean).join" in html
+
+
+def test_registry_gives_catalog_with_efforts(monkeypatch, tmp_path):
+    """Единый лист выбора (picker.js) берёт у реестра модели Codex со своими уровнями усилия и модели Antigravity."""
+    from gas_pult import agy_journal, codex_journal, executors
+    cat = [{"id": "gpt-6.3-astra", "name": "GPT 6.3 Astra", "efforts": ["low", "high"], "effort": "low"}]
+    monkeypatch.setattr(codex_journal, "catalog", lambda base=None: cat)
+    monkeypatch.setattr(agy_journal, "models_cached", lambda *a, **k: {"models": [
+        {"id": "gemini-4-neon-high", "title": "Gemini Neon (High)", "effort": "high"}], "checking": False})
+    monkeypatch.setattr(executors, "_agy", agy_journal)
+    monkeypatch.setattr(executors, "binary", lambda name: "/bin/true")
+    got = executors.agent("codex", countries=set(), owner=True, pol={}, state={}, now=0, run=lambda *a, **k: None)
+    assert got["models"] == [{"id": "gpt-6.3-astra", "name": "GPT 6.3 Astra", "role": "", "efforts": ["low", "high"],
+                              "effort": "low"}] and got["pick_model"] is True
+
+
+def test_restart_remembers_model_and_effort_of_an_open_agent_chat(monkeypatch):
+    """Открытый чат Codex / Antigravity: выбор модели и усилия записывается у чата (``lead``) и применяется перезапуском
+    окна с теми же флагами, а не «меняется в самой программе»."""
+    from types import SimpleNamespace
+
+    from gas_pult.panel.sessions import SessionsPart
+    put = []
+    p = SessionsPart.__new__(SessionsPart)
+    p.carry = SimpleNamespace(lead=lambda sid, prof, model, effort, own=None: put.append((sid, prof, model, effort, own)))
+    p.chat_choice = lambda h, w: {"model": "gpt-6.2-sol"}
+    p.remember_agent_choice("codex", {"sid": "s1"}, "gpt-6.3-astra", "low", uid=7)
+    p.remember_agent_choice("codex", {"sid": "s1"}, None, "high", uid=7)           # только усилие — прежняя модель
+    p.remember_agent_choice("claude", {"sid": "s1"}, "opus", "high")               # у Claude свой путь — не пишем
+    p.remember_agent_choice("codex", {"sid": ""}, "gpt-6.3-astra", "low")          # чата ещё нет — писать некуда
+    assert put == [("s1", "codex", "gpt-6.3-astra", "low", True), ("s1", "codex", "gpt-6.2-sol", "high", True)]
