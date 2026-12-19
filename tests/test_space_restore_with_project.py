@@ -15,8 +15,8 @@ def test_chat_comes_back_with_its_project(world):  # noqa: F811
     jdir.mkdir(parents=True)
     (jdir / f"{SID}.jsonl").write_text('{"type":"user","message":{"content":"составь меню на зиму"}}\n')
     (path / "menu.txt").write_text("суп\n")
-    assert call(w, "/api/space/trash", {"kind": "chat", "folder": "Меню", "sid": SID, "w": ""})[0] == 200
-    assert call(w, "/api/space/trash", {"kind": "project", "folder": "Меню"})[0] == 200
+    assert call(w, "/api/chat/delete", {"id": "s:demo:Меню", "sid": SID})[0] == 200
+    assert call(w, "/api/project/delete", {"id": "s:demo:Меню", "mode": "all"})[0] == 200
     assert not path.exists()
     tid = space_sessions.chat_trash_list("demo")[0]["id"]
     code, r = call(w, "/api/chat/restore", {"id": tid})                 # раньше: 400 «сначала верните проект»
@@ -32,7 +32,7 @@ def test_chat_without_any_project_in_trash_still_refuses(world):  # noqa: F811
     jdir = transcripts.project_dir(str(path), root / "demo" / "config/claude")
     jdir.mkdir(parents=True)
     (jdir / f"{SID}.jsonl").write_text('{"type":"user","message":{"content":"привет всем"}}\n')
-    assert call(w, "/api/space/trash", {"kind": "chat", "folder": "Меню", "sid": SID, "w": ""})[0] == 200
+    assert call(w, "/api/chat/delete", {"id": "s:demo:Меню", "sid": SID})[0] == 200
     import shutil
     shutil.rmtree(path)                                                  # проекта нет и в корзине его нет
     tid = space_sessions.chat_trash_list("demo")[0]["id"]

@@ -51,6 +51,6 @@ def test_space_chat_title_same_in_list_and_trash(world):  # noqa: F811
     home = root / "demo" / "config/claude"
     head = p.chat_title(p.project_data(), str(path), home, SID, harness.of(None))      # шапка и список окна
     assert head == want
-    code, r = call(w, "/api/space/trash", {"kind": "chat", "folder": "Меню", "sid": SID, "w": ""})
+    code, r = call(w, "/api/chat/delete", {"id": "s:demo:Меню", "sid": SID})
     assert code == 200 and r["title"] == want and len(want) <= projects.AUTO_MAX          # корзина
     assert space_sessions.chat_trash_list("demo")[0]["title"] == want

@@ -5673,57 +5673,6 @@
    }
   },
 
-  "/api/space/trash": {
-   "post": {
-    "summary": "Удалить чат или проект пространства одним действием (в корзину, 30 дней)",
-    "tags": [
-     "Пространства"
-    ],
-    "operationId": "post_space_trash",
-    "x-access": {
-     "role": "member",
-     "tags": [
-      "SPACE_OK"
-     ]
-    },
-    "security": [
-     {
-      "session": []
-     }
-    ],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object",
-        "properties": {
-         "kind": {},
-         "folder": {},
-         "w": {},
-         "sid": {}
-        }
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "успех",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      }
-     },
-     "default": {
-      "$ref": "#/components/responses/Error"
-     }
-    }
-   }
-  },
-
   "/api/keys": {
    "post": {
     "summary": "Сохранить ключ поставщика модели",
