@@ -22,7 +22,8 @@ def test_message_found_in_the_conversation_is_confirmed(tmp_path):
     p = part(tmp_path)
     t0 = time.time() - 60
     outbox.accept(tmp_path, "m1", "Ответь одним словом: два.", wid="@1", clock=lambda: t0)
-    items = [{"role": "user", "text": "Ответь одним словом: два.", "i": 0}, {"role": "assistant", "text": "два", "i": 1}]
+    items = [{"role": "user", "text": "Ответь одним словом: два.", "i": 0},
+             {"role": "assistant", "text": "два", "i": 1}]
     assert p.on_the_way({"id": "@1", "sid": ""}, items) == []                  # в разговоре есть — «в очереди» нет
     assert outbox.get(tmp_path, "m1")["status"] == "confirmed"
 
