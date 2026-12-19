@@ -2466,13 +2466,9 @@ function sheet(title, items, closeLabel = "Закрыть") {
   });
   document.body.append(bg);
 }
-// В Telegram — его окно подтверждения; в браузере скрипт Telegram тоже загружен, но showConfirm там бросает
-// WebAppMethodUnsupported — поэтому смотрим, открыта ли панель из Telegram на самом деле (initData).
-function confirmDanger(text, go) {
-  if (tg?.initData && tg.showConfirm) {
-    try { return tg.showConfirm(text, (ok) => ok && go()); } catch (e) {}
-  }
-  if (confirm(text)) go();
+// Своё окно (js/ask.js) и в браузере, и в Telegram: один вид у всех «Удалить / Отозвать / Отключить» — не системное confirm().
+function confirmDanger(text, go, opt) {
+  part("ask").then((m) => m.open(text, go, opt));
 }
 
 // ---------- навигация ----------
