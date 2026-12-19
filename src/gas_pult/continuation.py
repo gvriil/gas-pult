@@ -150,7 +150,7 @@ class Continuation:
         mode = self.mode_of(new, sid)
         mem = personal_memory.flag(self.data, personal_memory.owner_of(new, self.data)
                                    or personal_memory.owner_of(sid, self.data), mode)   # личные сведения владельца чата
-        return doctext.open_flag(self.data, chat or new) + chatmcp.flags(off) + mem
+        return doctext.open_flag(self.data, chat or new) + chatmcp.flags(off, chatmode.denied_tools(mode)) + mem
 
     def off_warning(self, sid: str, agent: str) -> str:
         """Другой агент (Codex, Pi…) о выключенном в чате не знает: у него свои подключения. Говорим человеку сразу."""

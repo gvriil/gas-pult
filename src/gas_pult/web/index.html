@@ -153,7 +153,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   /* Фокус (задача 41): одна сессия — без списка, переключения, создания и общих настроек */
   body:not(.focus) .focus-only, body.no-repos [data-act="repos"] { display: none; }
   body:not(.focus):not(.tester) #menuBtn { display: none !important; }   /* «4 квадрата» нет (Gemini №2): режим и подключения — в строке поля */
-  body.drafting #modeChip, body.drafting #mcpChip, body.focus-demo #modeChip, body.focus #mcpChip { display: none !important; }
+  body.drafting #tonly, body.drafting #modeChip, body.drafting #mcpChip, body.focus-demo #modeChip, body.focus #mcpChip { display: none !important; }
   #modeChip { flex: none; max-width: 40%; } body:not(.focus) #target { display: none; }   /* чат — в шапке и слева в списке: подпись в поле дублировала их (19.12) */
   body.split:not(.focus) #modeChip { margin-left: auto; }   /* без подписи сессии правая группа остаётся справа */
   body:not(.split):not(.focus) #modeChip { margin-left: auto; }
@@ -442,6 +442,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
      при наведении, на телефоне видна всегда, но приглушённо. После нажатия — галочка «Скопировано» на 1,5 с. */
   .chat .macts { display: flex; align-items: center; justify-content: flex-end; gap: 2px; margin: 2px 0 0; min-height: 28px; }
   .chat .macts .when { margin: 0 2px; }
+  .tonly { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .tonly[hidden] { display: none; }
   .mcopy, .ccopy, .medit, .mrem, .mtask, .magain { flex: none; }   /* вид — общий .icon-btn.sm */
   .mcopy:active, .ccopy:active, .medit:active, .mrem:active, .mtask:active, .magain:active { background: var(--bg-subtle); }
   .mcopy:focus-visible, .ccopy:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 1px; }
@@ -1345,6 +1347,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
       <button class="tool" id="menuBtn" data-tour="menu" aria-label="Меню действий"></button>
       <button class="target" id="target" data-tour="target" type="button" aria-label="Сменить чат"></button>
       <button class="dchip mode" id="modeChip" type="button" title="Режим этого чата: быстро, обычно или глубоко"></button><button class="tool" id="mcpChip" type="button" aria-label="Интеграции чата" title="Интеграции чата"></button>
+      <div class="dchip tonly" id="tonly" role="status" hidden><span id="tonlyText"></span><button type="button" class="btn quiet sm" id="tonlyBack">Вернуть обычный</button></div>
       <div class="dchips" id="draftBar" hidden></div>
       <div class="live" id="live"><i></i><span>обновляется</span></div>
       <button class="tool" id="hintBtn" hidden aria-label="Вставить подсказку Claude"></button>
@@ -1665,7 +1668,7 @@ const P = {
 const ic = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ""}</svg>`;
 function paintIcons() {
   $("hintBtn").innerHTML = ic("bulb"); $("backBtn").innerHTML = ic("back"); $("switchBtn").innerHTML = ic("swap"); $("settingsBtn").innerHTML = ic("settings");
-  $("menuBtn").innerHTML = ic("menu"); $("mcpChip").innerHTML = ic("puzzle"); $("plus").innerHTML = ic("attach"); $("mic").innerHTML = ic("mic"); $("send").innerHTML = ic("send"); $("bugBtn").innerHTML = ic("bug");
+  $("menuBtn").innerHTML = ic("menu"); $("mcpChip").innerHTML = ic("puzzle"); $("tonlyText").innerHTML = ic("eye", "s16") + "Только текст · инструменты выключены"; $("plus").innerHTML = ic("attach"); $("mic").innerHTML = ic("mic"); $("send").innerHTML = ic("send"); $("bugBtn").innerHTML = ic("bug");
   $("netIcon").innerHTML = ic("warn"); $("updateBar").insertAdjacentHTML("afterbegin", ic("refresh", "s16")); $("ptr").innerHTML = ic("refresh"); $("netRetry").innerHTML = ic("refresh", "s16") + "Переподключить";
   $("pickIcon").innerHTML = ic("chat"); $("toBottom").innerHTML = ic("down"); $("helpBtn").innerHTML = ic("help") + `<span>${esc(typeof LL === "function" ? LL("s.help", "Подсказать") : "Подсказать")}</span>`;
   $("newBtn").innerHTML = ic("compose") + "Новый чат";
@@ -3898,6 +3901,7 @@ function paintTools(s) {                              // строка поля: 
   if ($("modeChip").title !== mTip) $("modeChip").title = mTip;     // тот же текст — не трогаем: опрос не мигает шапкой
   const mcpOk = ["owner", "admin"].includes(meta?.role) && !s?.space && (s?.harness || "claude") === "claude";
   setHidden($("mcpChip"), !mcpOk); setHidden($("modeChip"), !s || meta?.role === "viewer");
+  setHidden($("tonly"), !s || s.mode !== "text_only" || meta?.role === "viewer");   // режим «Только текст» виден сразу (GAS-122 PR3d)
 }
 function paintSession(s) {
   paintTools(s);
@@ -5249,6 +5253,7 @@ function padDock() { requestAnimationFrame(() => { const h = $("dock").offsetHei
 function closeMenu() { $("menu").hidden = true; $("menuBtn").classList.remove("on"); $("menuBtn").innerHTML = ic("menu"); padDock(); }
 $("modeChip").onclick = () => ACTIONS.models();
 $("mcpChip").onclick = () => ACTIONS.chatmcp();
+$("tonlyBack").onclick = () => part("again").then((m) => m.backToNormal(cur()));     // «Вернуть обычный» (js/again.js)
 $("bugBtn").onclick = () => part("bugreport").then((m) => m.open(current));   // «Сообщить об ошибке» (js/bugreport.js)
 $("menuBtn").onclick = () => { const o = $("menu").hidden; $("menu").hidden = !o; $("menuBtn").classList.toggle("on", o); $("menuBtn").innerHTML = ic(o ? "x" : "menu"); padDock(); };
 

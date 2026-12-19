@@ -65,7 +65,7 @@ export function paint() {
 }
 
 // Режимы чата (GAS-122): подписи — с сервера (chatmode.py); у агента без режимов — так и написано, не молча.
-const MODE_ICON = { normal: "chat", temporary: "wait", project_only: "folder", isolated: "lock" };
+const MODE_ICON = { normal: "chat", temporary: "wait", project_only: "folder", isolated: "lock", text_only: "eye" };
 let MODES = { normal: { label: "Обычный" } }, MODES_NOTE = "";
 const loadModes = (profile) => api("/api/chat/modes?profile=" + encodeURIComponent(profile || "claude")).then((d) => {
   MODES = Object.fromEntries((d.modes || []).map((m) => [m.id, m])); MODES_NOTE = d.supported ? "" : d.note || "этот агент не поддерживает режим чата — выберите Claude"; return d;
