@@ -11,6 +11,7 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 import threading
 import time
@@ -27,6 +28,7 @@ from gas_pult import (
     repos,
     space_agy,
     space_budget,
+    space_login,
     space_models,
     space_sessions,
     spaces,
@@ -451,6 +453,8 @@ class SpacesPart:
         home = tenants.paths(slug)["claude"]
         sid = transcripts.valid_sid(w.get("sid")) if keep else ""
         said = bool(sid) and (transcripts.project_dir(w["path"], home) / f"{sid}.jsonl").exists()
+        if said:                                        # журнал — в формат нового поставщика (без 400/422)
+            sid = self._space_handoff(slug, w, sid, home, profile)
         # своя метка — свой разговор: есть журнал — продолжаем его; журнала нет (чат ещё пуст) — та же метка, а не
         # «последний разговор папки» (там может быть чужой чат того же проекта); метки нет (старое окно) — папка
         tail = (f"--resume {sid}" if said else f"--session-id {sid}" if sid else
@@ -471,6 +475,20 @@ class SpacesPart:
         return {"id": spaces.wid_of(slug, raw), "profile": profile, "model": model,
                 "continued": said or tail == "--continue",
                 **({"draft": draft} if draft else {})}
+
+    def _space_handoff(self, slug: str, w: dict, sid: str, home, profile: str) -> str:
+        """Журнал разговора окна — в формате поставщика ``profile`` (``transcripts.handoff_build``, правило всех смен
+        поставщика). Писать в папку журналов пространства может только его пользователь — запись через
+        ``space_login.write_journal``. Менять нечего или не вышло — прежний ``sid`` (разговор продолжается как был)."""
+        try:
+            built = transcripts.handoff_build(w["path"], sid, home, profile)
+            if not built:
+                return sid
+            space_login.write_journal(slug, tenants.tmux_of(slug), built[2], built[1])
+            return built[0]
+        except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
+            print(f"журнал для смены модели в {slug}:", e, flush=True)
+            return sid
 
     def _space_switch_agent(self, slug: str, w: dict, profile: str, model: str, keep: bool, force: bool,
                             gemini_was: bool) -> dict:
