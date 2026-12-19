@@ -155,7 +155,7 @@
 | `/api/term/close` | POST | владелец | — | Закрыть окно терминала | `id` | `ok` |
 | `/api/term/key` | POST | владелец | `CONFIRM` | Клавиша в окно терминала (Ctrl+C, Ctrl+D, Enter) | `id`, `key` | `ok` |
 | `/api/term/type` | POST | владелец | `CONFIRM` | Строка (в том числе пароль) в окно терминала; из Mini App — нет | `id`, `text` | `ok` |
-| `/api/tty` | GET | участник и выше | `TTY`, `SPACE_OK`, `cap:cap.dev_terminal` | Живой терминал: история окна страницами (задача 50) | `w`, `start`, `end`, `all`, `color` | `w`, `name`, `kind`, `path`, `login` |
+| `/api/tty` | GET | участник и выше | `TTY`, `SPACE_OK`, `cap:cap.dev_terminal` | Живой терминал: история окна страницами (задача 50); версия ответа — ETag, тот же вывод — 304 | `w`, `start`, `end`, `all`, `color` | `w`, `name`, `kind`, `path`, `login` |
 | `/api/tty/key` | POST | участник и выше | `CONFIRM`, `TTY`, `SPACE_OK`, `cap:cap.dev_terminal` | Живой терминал: клавиша | `w`, `text`, `key`, `cols`, `rows`, `reset` | `ok` |
 | `/api/tty/size` | POST | участник и выше | `TTY`, `SPACE_OK` | Живой терминал: размер окна | `w`, `text`, `key`, `cols`, `rows`, `reset` | `ok` |
 | `/api/tty/type` | POST | участник и выше | `CONFIRM`, `TTY`, `SPACE_OK`, `cap:cap.dev_terminal` | Живой терминал: текст в окно | `w`, `text`, `key`, `cols`, `rows`, `reset` | `ok` |
