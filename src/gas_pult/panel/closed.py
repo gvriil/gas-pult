@@ -201,7 +201,8 @@ class ClosedPart:
         return rec
 
     # ---------- «Удалить» сессию или чат: окно закрыто, журналы — в корзину пульта (chat_trash.py) ----------
-    def chat_delete(self, wid: str = "", pid: str = "", sid: str = "", force: bool = False, batch: str = "") -> dict:
+    def chat_delete(self, wid: str = "", pid: str = "", sid: str = "", force: bool = False, batch: str = "",
+                    person: int | None = None) -> dict:
         """«Удалить»: окно сессии (``wid``) или завершённый чат проекта (``pid`` + ``sid``). Окно закрывается (Claude
         выходит штатно; не вышел за 20 с — окно закрываем, разговор уже в журнале), журналы всех сессий чата — в корзину
         пульта, чат помечается скрытым в ``projects.json``: после обновления и перезапуска не возвращается. Журналов на
@@ -210,9 +211,11 @@ class ClosedPart:
         d = self.project_data(fresh=True)
         c: Chat | None = None
         w = self.session_window(wid) if wid else None
+        if person is not None and w is not None and str(w.get("by") or "") != str(person):
+            raise LookupError("чата нет — обновите список")      # не владелец: только своё окно
         if w is None:
             p = self.project(pid)
-            c, open_ = self.closed_chat(p, sid), self.open_sids(p)[0]
+            c, open_ = self.closed_chat(p, sid, person, person is not None), self.open_sids(p)[0]
             w = next((open_[s] for s in c.sids if s in open_), None)     # чат ещё открыт в окне — закрыть и его
         draft = ""
         if w:
@@ -388,11 +391,13 @@ class ClosedPart:
         self.forget_purged(gone)
         return {"result": "стёрто", "chats": len(gone)}
 
-    def chat_trash_list(self) -> dict:
-        """Корзина чатов и скрытые чаты (их история на месте) — для «Корзина» в панели."""
+    def chat_trash_list(self, person: int | None = None) -> dict:
+        """Корзина чатов и скрытые чаты (их история на месте) — для «Корзина» в панели. ``person`` — не владелец:
+        только его чаты (журнал в его папке Claude Code), чужих — ни в списке, ни в счётчиках."""
         self.purge_trash()                              # старше 30 дней — в списке не показываем, стираем сразу
         d = self.project_data()
-        items = chat_trash.listing(self.cfg.data)
+        home = None if person is None else self.my_claude(person)
+        items = chat_trash.listing(self.cfg.data, home=home)
         gone, meta = {x["sid"] for x in items}, d.get("sessions") or {}
         want: dict[str, set[str]] = {}
         for sid, rec in meta.items():
@@ -400,7 +405,8 @@ class ClosedPart:
                     d["projects"]:
                 want.setdefault(rec["project"], set()).add(sid)
         hidden = [{"sid": c.sid, "project": pid, "project_name": d["projects"][pid]["name"], "title": c.title(d)}
-                  for pid, sids in want.items() for c in self.chats_of(d["projects"][pid]) if c.sid in sids]
+                  for pid, sids in want.items() for c in self.chats_of(d["projects"][pid]) if c.sid in sids
+                  and (home is None or c.home == home)]
         names = {pid: p["name"] for pid, p in d["projects"].items()}
         return {"trash": [{**x, "project_name": names.get(x["project"], "")} for x in items], "hidden": hidden,
                 "keep_days": chat_trash.KEEP_DAYS, "warn_days": chat_trash.WARN_DAYS}   # добавлено
@@ -446,9 +452,10 @@ class ClosedPart:
             self.talks.store.forget(chat)
             doctext.forget(self.cfg.data, chat)          # и присланные этому чату файлы
 
-    def chat_restore(self, tid: str) -> dict:
-        """«Вернуть» из корзины: журналы — на место, чат снова в «Завершённых» своего проекта."""
-        rec = chat_trash.restore(self.cfg.data, tid)
+    def chat_restore(self, tid: str, person: int | None = None) -> dict:
+        """«Вернуть» из корзины: журналы — на место, чат снова в «Завершённых» своего проекта. ``person`` — не владелец:
+        только свой чат; чужого для него в корзине нет."""
+        rec = chat_trash.restore(self.cfg.data, tid, None if person is None else self.my_claude(person))
         self.projects.set_chat(rec["sid"], rec["project"], hidden=False)
         self._proj = (0.0, {})
         return rec

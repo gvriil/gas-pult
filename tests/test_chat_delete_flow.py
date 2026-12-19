@@ -33,9 +33,10 @@ def test_deleted_chat_does_not_come_back_after_sync_and_restores(server):
 
 
 def test_delete_chat_owner_only(server):
+    """Чужой чат — только владельцу (с 19.12 участник удаляет свои: tests/test_own_chat_trash.py); наблюдателю — нет."""
     p, base, _, pid, _ = server
-    for uid in (2, 3):
-        assert call(base, "/api/chat/delete", {"id": pid, "sid": OLD}, p.auth.issue(uid))[0] == 403
+    assert call(base, "/api/chat/delete", {"id": pid, "sid": OLD}, p.auth.issue(2))[0] == 404      # чужой — «чата нет»
+    assert call(base, "/api/chat/delete", {"id": pid, "sid": OLD}, p.auth.issue(3))[0] == 403
     assert OLD in sids(base, p.auth.issue(1), pid)
 
 
