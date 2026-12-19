@@ -74,6 +74,24 @@ def ready(slug: str, base_root: Path | None = None) -> bool:
     return bool(binary()) and logged_in(slug, base_root)
 
 
+def models(slug: str, base_root: Path | None = None, wait: bool = False, run=None) -> list[dict]:
+    """Модели Gemini (``agy models``) для пространства: запуск от его пользователя (``space_sessions.sh``: его HOME и
+    вход Google), кэш на час и обновление в фоне — как у владельца (``agy_journal.models_cached``). Список ещё не
+    получен или вход не сделан — пусто (окно запустится с усилием по умолчанию, без догадок о модели)."""
+    script = (f"export PATH={shlex.quote(tenants.path_env(slug, base_root))}; "
+              f"env HOME={shlex.quote(str(home(slug, base_root)))} agy models")
+
+    def load():
+        from gas_pult import space_sessions  # лениво: space_sessions тяжелее и нужен только здесь
+        try:
+            return agy_journal.parse_models_output((run or space_sessions.sh)(slug, script, 60)) or None
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+            return None
+
+    val, _, _ = agy_journal._bg.get(("space-models", slug), agy_journal.MODELS_TTL, load, None, wait)
+    return val or []
+
+
 def command(slug: str, path: str = "", sid: str = "", model: str = "", effort: str = "", args: str = "",
             base_root: Path | None = None) -> str:
     """Команда окна: PATH пространства, ``HOME`` — его ``config/agy``; папка окна — доверенная на этот запуск
@@ -84,7 +102,7 @@ def command(slug: str, path: str = "", sid: str = "", model: str = "", effort: s
     pick = {"model": agy_journal.valid_model(model), "effort": agy_journal.valid_effort(effort)}
     with contextlib.suppress(OSError, ValueError, RuntimeError, subprocess.SubprocessError):
         # явные модель и усилие, а не «Авто» программы (владелец 19.12): первая модель списка, если человек не выбрал
-        pick = agy_journal.explicit(pick, agy_journal.models_cached(home(slug, base_root))["models"])
+        pick = agy_journal.explicit(pick, models(slug, base_root))
     if m := pick["model"]:
         cmd += f" --model {shlex.quote(m)}"
     cmd += f" --effort {pick['effort'] or DEFAULT_EFFORT}"
