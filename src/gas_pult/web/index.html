@@ -1064,6 +1064,11 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .nav-h .icon:hover, .nav-h .icon[aria-expanded="true"] { background: color-mix(in srgb, var(--text-primary) 8%, transparent); color: var(--text-primary); }
   .nav-new { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; margin: 0 0 6px; padding: 8px 10px; border: 0; border-radius: var(--radius-sm);
              background: transparent; color: var(--text-primary); font: inherit; font-size: calc(14px * var(--fz, 1)); font-weight: 600; cursor: pointer; text-align: left; }
+  .nav-grp { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; margin: 4px 0 2px; padding: 0 12px; border: 0; background: none; border-radius: var(--radius-sm);
+             color: var(--text-secondary); font: inherit; font-size: calc(13px * var(--fz, 1)); font-weight: 600; cursor: pointer; text-align: left; }
+  .nav-grp:hover { background: color-mix(in srgb, var(--text-primary) 7%, transparent); } .nav-grp .i { width: 16px; height: 16px; margin-left: auto; transition: transform .15s var(--ease-out); }
+  .nav:not(:has(.nav-row:not([hidden]))) .nav-grp { display: none; }
+  body.nav-rows-off .nav-grp .i { transform: rotate(-90deg); } body.nav-rows-off .nav .nav-row { display: none !important; }
   .nav-row { font-weight: 500; margin: 0 0 2px; min-height: 36px; } .nav-row .tqs { margin-left: auto; } .nav-row + .nav-list { margin-top: 6px; }
   .nav-new:hover { background: color-mix(in srgb, var(--text-primary) 7%, transparent); } .nav-new .i { color: var(--text-secondary); }
   .nav-q { padding: 0 2px 6px; } .nav-q input { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
@@ -1173,6 +1178,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
     <button class="icon sidebtn" id="sideBtn" aria-label="Свернуть список" title="Свернуть список"></button>
     <button class="icon" id="navCloseBtn" type="button" aria-label="Закрыть"></button></div>
   <button class="nav-new" id="navNew" type="button"></button>
+  <button class="nav-grp" id="navGrp" type="button" aria-expanded="true" aria-controls="navToday"></button>
   <button class="nav-new nav-row" id="navToday" type="button" hidden></button><button class="nav-new nav-row" id="navTasks" type="button" hidden></button><button class="nav-new nav-row" id="navBoard" type="button" hidden></button><button class="nav-new nav-row" id="navMeet" type="button" hidden></button><button class="nav-new nav-row" id="navSys" type="button" hidden></button>
   <div class="nav-q" id="navQBox" hidden><input id="navQ" type="search" placeholder="Чаты, проекты, команды…" autocomplete="off" aria-label="Поиск по чатам, проектам и командам (Ctrl+K)"></div>
   <div class="nav-list" id="navList" role="list"></div>
@@ -1645,7 +1651,7 @@ function paintIcons() {
   $("pickIcon").innerHTML = ic("chat"); $("toBottom").innerHTML = ic("down"); $("helpBtn").innerHTML = ic("help") + `<span>${esc(typeof LL === "function" ? LL("s.help", "Подсказать") : "Подсказать")}</span>`;
   $("newBtn").innerHTML = ic("compose") + "Новый чат";
   $("navBtn").innerHTML = ic("burger"); $("composeBtn").innerHTML = ic("compose"); $("navSearchBtn").innerHTML = ic("search");
-  $("navMoreBtn").innerHTML = $("chatMoreBtn").innerHTML = ic("more"); $("navFoldBtn").innerHTML = ic("fold"); $("navSet").innerHTML = ic("settings") + "<span>Настройки</span>"; $("navCloseBtn").innerHTML = ic("x"); $("navNew").innerHTML = ic("compose") + "<span>Новый чат</span>";
+  $("navMoreBtn").innerHTML = $("chatMoreBtn").innerHTML = ic("more"); $("navFoldBtn").innerHTML = ic("fold"); $("navGrp").innerHTML = `<span>${esc(L("nav.sections", "Разделы"))}</span>` + ic("chev", "s16"); $("navSet").innerHTML = ic("settings") + "<span>Настройки</span>"; $("navCloseBtn").innerHTML = ic("x"); $("navNew").innerHTML = ic("compose") + "<span>Новый чат</span>";
   // Две строки по четыре; «Завершить» — в верхнем левом углу, дальше всего от большого пальца, и с подтверждением.
   // «Быстрые функции» (разбор Gemini и таблица отладочного, «да» владельца 20.11): только то, что меняет следующее
   // сообщение — модель и усилие, интеграции чата, «/команды» (режим разработчика). «Прослушать» — под каждым
@@ -2078,6 +2084,10 @@ $("navBg").onclick = () => navOpen(false);
 $("navNew").onclick = () => newChat();
 $("navToday").onclick = () => { navOpen(false); briefGo(); };              // «Сегодня» — брифинг (Gemini №8)
 $("navTasks").onclick = () => { navOpen(false); part("tasks").then(() => tasksOpen()); };
+// «Разделы» (Сегодня, Задачи, Штаб…) сворачиваются одной группой со стрелкой; выбор помнится на этом устройстве
+const navRowsFold = (off) => { document.body.classList.toggle("nav-rows-off", off); $("navGrp").setAttribute("aria-expanded", String(!off)); };
+navRowsFold(store("navRowsOff") === "1");
+$("navGrp").onclick = () => { const off = !document.body.classList.contains("nav-rows-off"); store("navRowsOff", off ? "1" : "0"); navRowsFold(off); };
 $("navBoard").onclick = () => { navOpen(false); part("board").then((m) => m.open(), (e) => toast(e.message)); };   // «Штаб» (29.11)
 $("navMeet").onclick = () => { navOpen(false); part("meeting").then((m) => m.open()); };   // протоколы встреч (22.11)
 $("navSys").onclick = () => { navOpen(false); part("system").then((m) => m.open(), (e) => toast(e.message)); };   // «Система» (0012, п. 5.4)
