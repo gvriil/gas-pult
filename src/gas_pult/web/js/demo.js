@@ -261,6 +261,7 @@ function demoProjects(key, path, body, ses) {
   if (key === "/api/projects") return Promise.resolve({ ...ses, projects: list, orphans: list0.filter((x) => gone.has(x.id)).map((x) => ({ ...x, deleted: true, kept_chats: true, chats: chats(x.id).length })), new_root: "~/projects", order: demoApi.order || {} });
   const id = q.get("id") || body?.id, p = list0.find((x) => x.id === id);
   if (!p) return Promise.reject(new Error("проекта нет — обновите список"));
+  if (key === "/api/project/about") return Promise.resolve({ id, saved: true });
   if (key === "/api/project/delete-preview") return Promise.resolve({ id, name: p.name, chats: p.chats, others: 0, files: id === "p-books" ? 2 : 0, windows: p.windows, busy: p.busy, in_trash: 0, folder_kept: true });
   if (key === "/api/project/delete") { if (body.mode === "keep") gone.add(id); } if (key === "/api/project/delete") return Promise.resolve({ result: "удалено", mode: body.mode, chats_to_trash: body.mode === "all" ? p.chats : 0, folder_kept: true });
   if (key === "/api/project") return Promise.resolve({ ...p, instructions: id === "p-books" ? "# Бухгалтерия\nОтвечай коротко. Суммы — в рублях, даты — ДД.ММ.ГГГГ." : "", files: id === "p-books" ? [{ name: "выписка-октябрь.xlsx", size: 48213, mtime: t0 - D }] : [], windows: p.sessions });

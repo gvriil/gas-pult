@@ -102,6 +102,7 @@ from gas_pult import (
     qr,
     recparts,
     repos,  # noqa: F401 — webapp.* жив (panel/spaces.py)
+    respcache,
     router,
     routes,
     scenarios,  # noqa: F401 — webapp.* жив (routes/sessions.py)
@@ -2842,6 +2843,18 @@ def handler(panel: Panel):
                 return self.reply(200, out[1], out[0], headers=out[2] if len(out) > 2 else None)
             return self.json(out)
 
+    if not hasattr(panel, "resp"):
+        panel.resp = respcache.Cache()          # общий кэш списков «Проекты» и «Сессии» (respcache.py)
+
+    _post = H.do_POST
+
+    def _post_clearing(self):                   # действие человека — следующий список считается заново (respcache.py)
+        try:
+            return _post(self)
+        finally:
+            panel.resp.clear()
+            getattr(projects, "real_clear", lambda: None)()   # кэш путей (#717, если есть): папки переехали — заново
+    H.do_POST = _post_clearing
     H.panel = panel                             # для таблиц маршрутов (routes/): их функции получают обработчик
     H.build = build                             # версия страницы — для таблиц маршрутов («/api/projects»)
     H.whatsnew = whatsnew                       # «Что нового» — для таблиц маршрутов («/api/meta»)

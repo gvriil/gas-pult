@@ -1249,8 +1249,10 @@ class _Harness:
 
 @pytest.fixture
 def ses(ppl, monkeypatch):
-    from gas_pult import bot, deskmobile, desktabs, harness, scenarios, starters, steps, transcripts
+    from gas_pult import bot, deskmobile, desktabs, harness, respcache, scenarios, starters, steps, transcripts
     p, rec, ok = ppl["p"], ppl["rec"], ppl["ok"]
+    # снимки пишут вызовы панели на каждый запрос — кэш списков (respcache.py) здесь не должен прятать повторный
+    p.resp = respcache.Cache(fresh=0, stale=0)
 
     def scoped(wid):                                     # граница пространств: в запросе пространства — только его окна
         w = SES_WINS.get(str(wid or ""))

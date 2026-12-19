@@ -21,6 +21,7 @@ from gas_pult import (
     chatlist,
     chatmcp,
     claude_trust,
+    config,
     gate,
     harness,
     humanize,
@@ -280,6 +281,45 @@ class ProjectsPart:
         back = self.project_restore_chats(p["id"]) if deleted is False else 0   # вернули проект — и его чаты из корзины
         return {"id": p["id"], "name": rec.get("name"), "archived": bool(rec.get("archived")),
                 "deleted": bool(rec.get("deleted_at")), **({"chats_restored": back} if back else {})}
+
+    ABOUT_MAX = 2000
+
+    def project_about(self, pid: str, about=None, instructions=None) -> dict:
+        """«О проекте и инструкции» после создания: описание — в ``projects.json`` (``about``), инструкции — в
+        ``CLAUDE.md`` главной папки. Прежний ``CLAUDE.md`` перед заменой — копией в
+        ``<данные>/backups/project-instructions`` (откат — вернуть файл оттуда).
+        Пустые инструкции — файл не стираем, а очищаем."""
+        p = self.project(pid)
+        root = Path(projects.untilde(p["path"], self.pult.home))
+        if about is not None:
+            about = str(about).strip()
+            if len(about) > self.ABOUT_MAX:
+                raise ValueError(f"описание длиннее {self.ABOUT_MAX} знаков — сократите")
+        saved = False
+        if instructions is not None:
+            text = str(instructions).replace("\r\n", "\n").strip()
+            if len(text) > self.INSTR_MAX:
+                raise ValueError(f"инструкции длиннее {self.INSTR_MAX} знаков — сократите")
+            f = root / "CLAUDE.md"
+            old = ""
+            with contextlib.suppress(OSError):
+                old = f.read_text(encoding="utf-8", errors="replace")
+            new = text + "\n" if text else ""
+            if new != old:
+                if not root.is_dir():
+                    raise ValueError("папки проекта нет на диске — сохранить инструкции некуда")
+                if old.strip():
+                    bak = self.cfg.data / "backups" / "project-instructions" / p["id"]
+                    bak.mkdir(parents=True, exist_ok=True, mode=0o700)
+                    config.write_private(bak / f"{time.strftime('%Y%m%d-%H%M%S')}.md", old)
+                tmp = f.with_name(f".CLAUDE.md.{os.getpid()}.part")
+                tmp.write_text(new, encoding="utf-8")
+                os.replace(tmp, f)
+                saved = True
+        if about is not None:
+            self.projects.set_project(p["id"], about=about)
+        self._proj = (0.0, {})
+        return {"id": p["id"], "saved": saved or about is not None}
 
     # ---------- «Закрепить» проект, сессию и чат — свои у каждого человека (projects.json → pins[кто]) ----------
     def pin_key(self, w: dict, sid: str = "") -> str:
@@ -561,7 +601,8 @@ class ProjectsPart:
                                                                                w.get("mark"))
                 and self.projects.of_path(d, w.get("path", "")) == p["id"]]
         return {**self.project_public(p, who), "instructions": text, "instructions_cut": cut,
-                "has_instructions": bool(text), "files": files, "files_dir": p.get("files") or "files",
+                "has_instructions": bool(text), "about": str(p.get("about") or ""), "files": files,
+                "files_dir": p.get("files") or "files",
                 "chats": st["total"], "last": st["last"], "windows": wins}
 
     # ---------- «Проекты» пространства (GAS-38 п.1, space_projects.py): папки home/projects/<имя> ----------
