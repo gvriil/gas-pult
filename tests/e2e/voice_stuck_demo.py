@@ -39,6 +39,7 @@ def run(base: str):
             pg.goto(f"{base}{sep}open=@1&noscroll{q}")
             pg.wait_for_selector("#content .msg")
             pg.evaluate(SLOW_MIC)
+            pg.evaluate("turnRunning = () => false")       # здесь — запись и отправка; «Добавить» — test_add_to_turn
             pg.evaluate(SPY)
             b = pg.locator("#mic").bounding_box()
             x, y = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2

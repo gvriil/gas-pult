@@ -400,6 +400,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .act .tm:empty { display: none; }
   .act .actstop { position: relative; margin-left: auto; height: calc(30px * var(--fz, 1)); padding: 0 8px; display: inline-flex; align-items: center; gap: 6px; background: transparent; color: var(--status-danger); border-radius: var(--radius-sm); }
   .act .actstop::after { content: ""; position: absolute; inset: -14px -8px 0; }       /* зона нажатия 44 px по высоте (вверх — снизу поле ввода), строка прежней высоты */
+  #send[data-add], #sSend[data-add] { position: relative; }
+  #send[data-add]::after, #sSend[data-add]::after { content: "+"; position: absolute; right: -3px; top: -3px; width: 15px; height: 15px; border-radius: 50%; background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-subtle); font: 700 12px/13px sans-serif; text-align: center; }
   .act .actstop[hidden] { display: none; }
   @media (max-width: 480px) { .act[data-btn]:not([data-btn=""]) .actstop .lbl { display: none; } }   /* рядом с кнопкой действия — только значок: фраза статуса целиком */
   .act .actstop:active { background: color-mix(in srgb, var(--text-primary) 9%, transparent); }
@@ -4516,7 +4518,16 @@ function actLevel(now = Date.now()) {                // 0 — всё идёт; 1
   const sec = (now - actProg.at) / 1000;
   return ACT_ESC.filter((x) => sec >= x).length;
 }
-function paintStopTurn() {                           // «Остановить» в строке хода — пока ход идёт, не через минуту (задача 19.12)
+// Ход идёт (агент работает) — писать можно, сообщение «добавляется» в него; отправка — с 4-секундной отменой (holdSend)
+function turnRunning() { const st = actShow?.w === current ? actShow.st : null; return !!st && ACT_RUN.includes(st.phase) && meta?.role !== "viewer"; }
+function paintAdd() {                                // «Отправить» → «Добавить» (значок + подсказка, не цвет): ход идёт
+  const b = $("send"), on = turnRunning() && cur()?.status !== "stopped" && !DRAFT;
+  if (b.hasAttribute("data-add") === on) return;
+  b.toggleAttribute("data-add", on); b.setAttribute("aria-label", on ? "Добавить" : "Отправить");
+  b.title = on ? "Добавить: сообщение уйдёт в текущий ход" : "";
+}
+function paintStopTurn() {
+  paintAdd();                           // «Остановить» в строке хода — пока ход идёт, не через минуту (задача 19.12)
   const b = $("act")?.querySelector("[data-stopturn]"); if (!b) return;
   const st = actShow?.w === current ? actShow.st : null;
   const on = !!st && ACT_RUN.includes(st.phase) && meta?.role !== "viewer" && cur()?.status !== "stopped";
@@ -5307,7 +5318,21 @@ async function sendText() {
     if (lost.length) toast("Не загрузился: " + lost.map((f) => "«" + f.name + "»").join(", ") + " — сообщение уходит без него", 5000);
     p.text = withPaths(); renderChat(true);
   }
-  await deliver(p, () => { if (!$("input").value.trim()) { $("input").value = typed; files = sent.filter((f) => f.path); renderFiles(); grow(); } });
+  const back = () => { if (!$("input").value.trim()) { $("input").value = typed; files = sent.filter((f) => f.path); renderFiles(); grow(); } };
+  if (turnRunning() && cur()?.status !== "stopped") return holdSend(p, back);   // ход идёт: 4 с на «Отменить» или «Изменить»
+  await deliver(p, back);
+}
+const ADD_HOLD_MS = 4000;                        // «Добавить»: сколько секунд можно передумать
+function holdSend(p, restore) {
+  p.state = "hold"; p.holdAt = Date.now() + ADD_HOLD_MS; renderChat(true);
+  const left = () => document.querySelector(`[data-holdleft="${CSS.escape(p.id)}"]`);
+  const tick = setInterval(() => { if (p.state !== "hold") return clearInterval(tick); const el = left(); if (el) el.textContent = Math.max(1, Math.ceil((p.holdAt - Date.now()) / 1000)); }, 250);
+  p._hold = setTimeout(() => { clearInterval(tick); if (p.state !== "hold" || !pending.includes(p)) return; p.state = "sending"; renderChat(true); deliver(p, restore); }, ADD_HOLD_MS);
+}
+function holdBack(p, edit) {                         // «Отменить» / «Изменить»: текст вернулся в поле, ничего не ушло
+  clearTimeout(p._hold); pending = pending.filter((x) => x !== p);
+  const t = $("input"); t.value = t.value.trim() ? p.text + "\n\n" + t.value : p.text; grow(); OB?.persist(); renderChat(false);
+  t.focus(); if (edit) t.setSelectionRange(t.value.length, t.value.length);
 }
 const msgId = () => crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
 // Обрыв связи — не «не отправлено»: текст мог уже дойти. Повторяем с тем же id (сервер второй раз не вставит), а
@@ -5350,6 +5375,8 @@ async function deliver(p, restore) {
   p.state = "lost"; haptic("notificationOccurred", "warning"); renderChat(true);
 }
 $("content").addEventListener("click", (e) => {
+  const hc = e.target.closest("[data-holdcancel], [data-holdedit]");     // 4 с до отправки: вернуть в поле
+  if (hc) { const hp = pending.find((x) => x.id === (hc.dataset.holdcancel || hc.dataset.holdedit)); if (hp?.state === "hold") holdBack(hp, "holdedit" in hc.dataset); return; }
   const u = e.target.closest("[data-unsend]");          // GAS-21: «Удалить» неотправленное
   if (u) { pending = pending.filter((x) => x.id !== u.dataset.unsend); return renderChat(false); }
   const b = e.target.closest("[data-resend]"), p = b && pending.find((x) => x.id === b.dataset.resend);
@@ -7368,7 +7395,7 @@ function sRender(toBottom) {
   }
   const had = !!box.querySelector(".msg[data-i]"), wasPending = !!box.querySelector(".msg[data-key^='sp:']");
   box.querySelectorAll(".msg.enter").forEach((el) => el.classList.remove("enter"));
-  const items = SIM.hist.map(sMsg).join("") + (SIM.hist.at(-1)?.role === "assistant" && canEdit() ? `<div class="nextq" data-key="nq:${SIM.hist.at(-1).i}"></div>` : "") + SIM.pending.map((p, i) => `<div class="msg me" data-key="sp:${i}"><div class="bubble">${fileTxt(p.text)}</div><div class="macts">${mCopyBtn()}</div></div>`).join("");
+  const items = SIM.hist.map(sMsg).join("") + (SIM.hist.at(-1)?.role === "assistant" && canEdit() ? `<div class="nextq" data-key="nq:${SIM.hist.at(-1).i}"></div>` : "") + SIM.pending.map((p, i) => `<div class="msg me" data-key="sp:${i}"><div class="bubble">${fileTxt(p.text)}</div>${p.hold ? sHoldHtml(p) : ""}<div class="macts">${mCopyBtn()}</div></div>`).join("");
   const fresh = morph(box, (SIM.more ? `<button class="btn ghost" type="button" data-solder="1">${esc(T("s.older"))}</button>` : "")
     + (items || (SIM.got === SIM.w ? `<div class="s-empty"><p>${esc(T("s.empty"))}</p></div>` : skelMsgs())));
   const first = !items && SIM.got === SIM.w;          // пустой чат — «Что поручим сегодня?» (js/firstscreen.js, 26.11)
@@ -7397,6 +7424,9 @@ function sAct() {
   if (tt.textContent !== t) tt.textContent = t;
   const stop = row.querySelector("[data-stopturn]"), run = !!fresh && ACT_RUN.includes(st.phase) && meta?.role !== "viewer";
   if (stop.hidden === run) stop.hidden = !run;       // «Остановить» в строке хода — пока ход идёт
+  const sb = $("sSend"); if (sb.hasAttribute("data-add") !== run) {           // «Отправить» → «Добавить», пока ход идёт
+    sb.toggleAttribute("data-add", run); sb.setAttribute("aria-label", T(run ? "s.add" : "s.send")); sb.title = run ? T("s.add.title") : "";
+  }
   const live = fresh && !ACT_OVER.includes(st.phase) && st.since, v = live ? sDur(now - st.since) : "";
   const tm = row.querySelector(".tm"); if (tm.textContent !== v) tm.textContent = v;
 }
@@ -7476,6 +7506,24 @@ async function sSend() {
   clearSendError();
   if (SIM.ask) return sNudge();                     // текст остаётся в поле, варианты подсвечены (22.11)
   const p = { text, id: msgId(), after: lastNo(SIM.hist, SIM.got === SIM.w) }; SIM.pending.push(p); t.value = ""; sGrow(); sRender(true);
+  if (sTurnRunning()) {                              // ход идёт: сообщение «добавляется»; 4 с на «Отменить» или «Изменить»
+    p.hold = Date.now() + ADD_HOLD_MS; sRender(true);
+    const tick = setInterval(() => { if (!p.hold) return clearInterval(tick); const el = document.querySelector("[data-sholdleft]"); if (el) el.textContent = Math.max(1, Math.ceil((p.hold - Date.now()) / 1000)); }, 250);
+    p.timer = setTimeout(() => { clearInterval(tick); if (!p.hold || !SIM.pending.includes(p)) return; p.hold = 0; sRender(true); sDeliver(p, w, text, t); }, ADD_HOLD_MS);
+    return;
+  }
+  return sDeliver(p, w, text, t);
+}
+function sTurnRunning() { const st = SIM.on && SIM.w ? SIM.act : null; return !!st && ACT_RUN.includes(st.phase) && meta?.role !== "viewer"; }
+const sHoldHtml = (p) => `<div class="state wait">${esc(T("s.hold", { n: "\u0001" })).replace("\u0001", `<b data-sholdleft>${Math.max(1, Math.ceil((p.hold - Date.now()) / 1000))}</b>`)}
+  <button class="link" type="button" data-sholdcancel>${esc(T("s.hold.cancel"))}</button> <button class="link" type="button" data-sholdedit>${esc(T("s.hold.edit"))}</button></div>`;
+function sHoldBack(edit) {                           // текст вернулся в поле, ничего не ушло
+  const p = SIM.pending.find((x) => x.hold); if (!p) return;
+  clearTimeout(p.timer); p.hold = 0; SIM.pending = SIM.pending.filter((x) => x !== p);
+  const t = $("sInput"); t.value = t.value.trim() ? p.text + "\n\n" + t.value : p.text; sGrow(); sRender(); t.focus();
+  if (edit) t.setSelectionRange(t.value.length, t.value.length);
+}
+async function sDeliver(p, w, text, t) {
   try {
     if (sessions.find((x) => x.id === w)?.status === "stopped" && !await wakeChat(w)) throw { wake: WAKE_ERR.get(w) };
     await api("/api/send", { w, text, id: p.id });
@@ -7496,6 +7544,7 @@ onEnter($("sInput"), () => sSend(), sGrow);              // те же прави
 $("simple").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || b.disabled) return;
   if ("stopturn" in b.dataset) return stopTurn(SIM.w);
+  if ("sholdcancel" in b.dataset || "sholdedit" in b.dataset) return sHoldBack("sholdedit" in b.dataset);
   if (b.dataset.sopt) return sChoose(SIM.ask?.options[+b.dataset.sopt], b);
   if (b.dataset.smore) { SIM.open2 = !SIM.open2; haptic("selectionChanged"); return sAsk(); }
   if (b.dataset.w) return sPick(b.dataset.w);
