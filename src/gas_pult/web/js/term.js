@@ -22,7 +22,7 @@ export function termSheet(id) {
     <p class="note" id="twErr" style="margin:6px 16px 0"></p>
     <div class="row2"><button class="btn ghost" id="twCc">Ctrl+C</button><button class="btn" id="twSend">${ic("key")}Отправить</button></div>`}
     ${ttyOk() ? `<div class="row2"><button class="btn ghost" id="twLive">${ic("term")}Живой терминал: клавиши и вся история</button></div>` : ""}
-    <div class="row2"><button class="btn ghost danger" id="twKill">Закрыть окно на сервере</button><button class="btn ghost" data-close>Свернуть</button></div></div>`;
+    <div class="row2"><button class="btn ghost" id="twKill">Закрыть окно на сервере</button><button class="btn ghost" data-close>Свернуть</button></div></div>`;
   document.body.append(bg);
   let timer = null, alive = true;
   const stop = () => { clearInterval(timer); const i = $("twIn"); if (i) i.value = ""; bg.remove(); };

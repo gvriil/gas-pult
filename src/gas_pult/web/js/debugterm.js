@@ -26,7 +26,7 @@ export async function grant(p) {
     { info: true, icon: live ? "check" : "lock", label: live ? "Выдан до " + when(live.until) + " · песочница «" + live.slug + "»" : "Не выдан",
       sub: "терминал и просмотр браузера — только в песочнице (отдельный пользователь Linux), не на вашем сервере" },
     ...d.spaces.map((s) => ({ label: live ? "Сменить песочницу: " + s : "Выдать: песочница «" + s + "»", icon: "term", run: () => give(s) })),
-    ...(live ? [{ label: "Снять отладчик", icon: "power", danger: true, sub: "терминал закроется сразу, чаты останутся",
+    ...(live ? [{ label: "Снять отладчик", icon: "power", sub: "терминал закроется сразу, чаты останутся",
       run: () => api("/api/people/debug", { id: p.id, on: false }).then(() => { toast("Отладчик снят"); grant({ ...p, debug: null }); }).catch((e) => toast(e.message, 4500)) }] : []),
     { head: "Журнал действий" },
     ...(d.log.length ? d.log.map((r) => ({ info: true, icon: "file", label: (WHAT[r.what] || r.what) + (r.text ? ": " + r.text : r.key ? ": " + r.key : ""), sub: when(r.at) + (r.w ? " · " + r.w : "") }))

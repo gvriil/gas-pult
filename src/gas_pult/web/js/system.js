@@ -67,7 +67,7 @@ body:has(.sys-bg) .notices { z-index: 61; }
 .sys .nm small { font-weight: 400; color: var(--text-muted); margin-left: 6px; }
 .sys .st { font-size: calc(14px * var(--fz, 1)); line-height: 20px; }
 .sys .pv { font-size: calc(13px * var(--fz, 1)); line-height: 18px; color: var(--text-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.sys .go { flex: none; width: auto; min-height: 40px; padding: 0 14px; }
+.sys .go { flex: none; width: auto; min-height: 36px; padding: 0 14px; }
 .sys .empty { padding: 24px 0; color: var(--text-muted); }`;
 document.head.append(css);
 

@@ -7,7 +7,7 @@
 
 const CSS = `.spend .sseg { display: flex; max-width: none; gap: 4px; margin: 4px 16px 0; padding: 3px; background: var(--bg-subtle); border-radius: var(--radius-sm); }
 .spend .sseg button { flex: 1; min-height: 36px; border: 0; border-radius: 6px; background: none; color: var(--text-secondary); font: inherit; font-size: calc(14px * var(--fz, 1)); cursor: pointer; }
-.spend .sseg button.on { background: var(--bg-surface); color: var(--text-primary); font-weight: 600; box-shadow: var(--shadow-sm); }
+.spend .sseg button.on { background: var(--bg-surface); color: var(--text-primary); font-weight: 500; box-shadow: var(--shadow-sm); }
 .spend .sp-sum { margin: 14px 16px 0; font-size: calc(34px * var(--fz, 1)); font-weight: 700; line-height: 1.1; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .spend .sp-note { margin: 2px 16px 0; color: var(--text-muted); font-size: calc(13px * var(--fz, 1)); }
 .spend .sp-bars { display: flex; align-items: flex-end; gap: 2px; height: 96px; margin: 14px 16px 0; padding-bottom: 1px; border-bottom: 1px solid var(--border-subtle); }
