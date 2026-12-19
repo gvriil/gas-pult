@@ -34,7 +34,10 @@ def test_no_external_scripts_and_no_blue():
     assert not re.search(r"#(2563EB|4285F4|60A5FA)", TOUR, re.I)
 
 
-INDEX = (WEB / "index.html").read_text(encoding="utf-8")
+INDEX = (
+    (WEB / "index.html").read_text(encoding="utf-8")
+    + (WEB / "index.html").with_name("js").joinpath("sheets.js").read_text(encoding="utf-8")
+)
 
 
 def test_simple_mode_help_and_first_entry_offer():

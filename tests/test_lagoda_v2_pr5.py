@@ -7,7 +7,10 @@ from gas_pult import access
 from gas_pult.routes import model_keys
 
 WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
-INDEX = (WEB / "index.html").read_text(encoding="utf-8")
+INDEX = (
+    (WEB / "index.html").read_text(encoding="utf-8")
+    + (WEB / "index.html").with_name("js").joinpath("sheets.js").read_text(encoding="utf-8")
+)
 EXEC = (WEB / "js/executors.js").read_text(encoding="utf-8")
 PICK = (WEB / "js/picker.js").read_text(encoding="utf-8")
 CONN = (WEB / "js/connections.js").read_text(encoding="utf-8")

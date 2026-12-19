@@ -381,7 +381,10 @@ def test_closed_with_pause_waits_until_enabled(server, tmp_path, monkeypatch):
 
 
 # ---------- «Новая папка»: в боте (🆕 → 📁) и в панели («Новый чат» → «Новая папка») ----------
-INDEX = (Path(__file__).parent.parent / "src" / "gas_pult" / "web" / "index.html").read_text(encoding="utf-8")
+INDEX = (
+    (Path(__file__).parent.parent / "src" / "gas_pult" / "web" / "index.html").read_text(encoding="utf-8")
+    + (Path(__file__).parent.parent / "src" / "gas_pult" / "web" / "js" / "sheets.js").read_text(encoding="utf-8")
+)
 
 
 def test_panel_new_session_sheet_has_new_folder():
@@ -553,7 +556,10 @@ def test_panel_module_offers_existing_then_confirmed_another(server, tmp_path):
     assert code == 400 and "уже есть" in d["error"] and not (tmp_path / "projects" / "night-shift-2").exists()
     code, d = call(base, "/api/modules/create", {"id": "night-shift", "again": True}, owner)
     assert code == 200 and d["folder"] == "night-shift-2"
-    html = (Path(webapp.__file__).with_name("web") / "index.html").read_text(encoding="utf-8")
+    html = (
+        (Path(webapp.__file__).with_name("web") / "index.html").read_text(encoding="utf-8")
+        + (Path(webapp.__file__).with_name("web") / "js" / "sheets.js").read_text(encoding="utf-8")
+    )
     assert "data-mopen" in html and "Создать ещё одно пространство" in html and "again" in html
 
 

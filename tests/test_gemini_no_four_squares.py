@@ -2,7 +2,8 @@
 «Команды» — разработчику, в «⋯» чата. В фокус-ссылке и у тестировщика меню остаётся (там «Завершить», «Позвать»)."""
 from pathlib import Path
 
-PAGE = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+_WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
+PAGE = (_WEB / "index.html").read_text(encoding="utf-8") + (_WEB / "js/sheets.js").read_text(encoding="utf-8")
 
 
 def test_layout():

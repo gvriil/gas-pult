@@ -193,7 +193,10 @@ def test_copy_journal_unit(tmp_path):
 def test_ui_has_move_item():
     from pathlib import Path
     web = Path(projects.__file__).with_name("web")
-    html = (web / "index.html").read_text(encoding="utf-8")
+    html = (
+        (web / "index.html").read_text(encoding="utf-8")
+        + (web / "index.html").with_name("js").joinpath("sheets.js").read_text(encoding="utf-8")
+    )
     assert html.count('part("chatmove")') >= 2                            # «⋯» чата и меню строки в списке
     js = (web / "js" / "chatmove.js").read_text(encoding="utf-8")
     assert "/api/chat/move" in js and "Перенесу, как только закончит" not in js   # текст — с сервера

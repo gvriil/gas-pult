@@ -3,7 +3,10 @@ N назад» в шапке и у поля, метки «все поставщ�
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
-PAGE = (WEB / "index.html").read_text(encoding="utf-8")
+PAGE = (
+    (WEB / "index.html").read_text(encoding="utf-8")
+    + (WEB / "index.html").with_name("js").joinpath("sheets.js").read_text(encoding="utf-8")
+)
 
 
 def test_details_and_ago_only_for_developer():
