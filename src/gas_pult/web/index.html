@@ -1870,9 +1870,12 @@ document.addEventListener("click", (e) => {
 // Время в журналах — UTC «ГГГГ-ММ-ДД ЧЧ:ММ» (как в транскрипте Claude Code). Показываем в часовом поясе зрителя
 // (телефона или компьютера) — как строка статуса и как в ChatGPT/Claude: сегодня — «ЧЧ:ММ», вчера — «вчера ЧЧ:ММ»,
 // раньше — «ДД.ММ ЧЧ:ММ». Раньше было время сервера: у сообщения «16:47», а у статуса рядом «18:47» — путало.
+// Один порядок пояса для всех (0015): выбор человека (prefs.tz) → пояс его пространства (tz_default: страна или napomni) →
+// пояс браузера — только подсказка «Поставить» (js/timezone.js), в расчёт времени не идёт, пока есть что-то из первых двух.
+const effTz = () => meta?.prefs?.tz || meta?.prefs?.tz_default || "";
 const localTs = (t) => {
   const d = new Date(String(t).replace(" ", "T") + ":00Z"); if (isNaN(d)) return t;
-  const tz = meta?.prefs?.tz ? { timeZone: meta.prefs.tz } : {};      // пояс, выбранный человеком (js/timezone.js)
+  const tz = effTz() ? { timeZone: effTz() } : {};                    // пояс человека или его пространства (js/timezone.js)
   const hm = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", ...tz });
   const day = (x) => x.toLocaleDateString("sv-SE", tz), now = new Date(), y = new Date(now - 864e5);
   if (day(d) === day(now)) return hm;

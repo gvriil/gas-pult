@@ -294,7 +294,10 @@ function pickView(bg, first) {
     briefOpen("fresh");
   };
 }
-const tzName = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { return ""; } };
+const tzName = () => {          // пояс человека → пространства (effTz, 0015); пояс телефона — только если больше ничего нет
+  if (typeof effTz === "function" && effTz()) return effTz();
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { return ""; }
+};
 
 // ---------- тур по брифингу: механизм тура пульта (driver.js, отметка на сервере — /api/tour, вид «brief») ----------
 const STEPS = [

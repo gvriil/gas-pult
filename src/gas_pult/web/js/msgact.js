@@ -23,7 +23,14 @@ export const spaceRemindBody = (text, at, mine, tz) => ({ text: titleOf(text), a
 export const hasBoard = () => meta?.role === "owner" && !meta?.space;     // доска задач — у владельца
 
 const pad = (n) => String(n).padStart(2, "0");
-const local = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+// «ГГГГ-ММ-ДДTЧЧ:ММ» в поясе человека (prefs.tz → пояс пространства), а не телефона: иначе поле «когда» стартует с чужого часа
+export function local(d, tz = (typeof effTz === "function" ? effTz() : "")) {
+  if (tz) {
+    try { return d.toLocaleString("sv-SE", { timeZone: tz, hour12: false }).slice(0, 16).replace(" ", "T"); } catch (e) { /* неизвестный пояс — по часам телефона */ }
+  }
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+export const zoneOf = () => (typeof effTz === "function" ? effTz() : "") || Intl.DateTimeFormat().resolvedOptions().timeZone || "";
 
 function remindSheet(text, s) {                                // своё поле: время и «личное»; пояс — как в настройках
   const bg = document.createElement("div"); bg.className = "sheet-bg";
@@ -32,13 +39,13 @@ function remindSheet(text, s) {                                // своё по�
     <div class="field" style="margin:4px 16px 0"><input id="remAt" type="datetime-local"></div>
     <label class="note" style="display:flex;gap:8px;align-items:center;margin:8px 16px 0"><input id="remMine" type="checkbox"> личное (не в рабочей сводке)</label>
     <div class="row2"><button class="btn ghost" data-close>Отмена</button><button class="btn" id="remOk">Напомнить</button></div></div>`;
-  bg.querySelector(".note").textContent = titleOf(text);
+  bg.querySelector(".note").textContent = titleOf(text) + " · пояс: " + zoneOf().replace(/_/g, " ");
   document.body.append(bg);
   const at = bg.querySelector("#remAt"), soon = new Date(Date.now() + 3600e3); soon.setMinutes(0, 0, 0);
   at.value = local(soon); at.min = local(new Date()); setTimeout(() => at.focus(), 50);
   bg.querySelector("#remOk").onclick = async () => {
     if (!at.value) return toast("Выберите день и время");
-    const tz = meta?.prefs?.tz || meta?.prefs?.tz_default || Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+    const tz = zoneOf();
     bg.remove();
     const mine = bg.querySelector("#remMine").checked, done = "Напомню " + at.value.replace("T", " в ");
     if (hasBoard()) await add(remindBody(text, s, at.value, mine, tz), done);
