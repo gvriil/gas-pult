@@ -106,9 +106,11 @@ def test_delete_done_chat_and_stopped(srv):
 
 def test_delete_rights_and_refusals(srv, monkeypatch):
     p, base, kw, _pid, shop, _quits = srv
-    for uid in (2, 3):                                                        # участник и наблюдатель — нет
-        assert call(base, "/api/chat/delete", {"w": "@1"}, p.auth.issue(uid))[0] == 403
-        assert call(base, "/api/chat/trash", tok=p.auth.issue(uid))[0] == 403
+    # чужое окно: участнику — «чата нет» (свои окна он удаляет, tests/test_own_chat_trash.py), наблюдателю — 403
+    assert call(base, "/api/chat/delete", {"w": "@1"}, p.auth.issue(2))[0] == 404
+    assert call(base, "/api/chat/delete", {"w": "@1"}, p.auth.issue(3))[0] == 403
+    assert call(base, "/api/chat/trash", tok=p.auth.issue(2))[0] == 200            # своя корзина — пустая
+    assert call(base, "/api/chat/trash", tok=p.auth.issue(3))[0] == 403
     tok = p.auth.issue(1)
     f = transcripts.project_dir(str(shop)) / f"{OPEN}.jsonl"
     monkeypatch.setattr(p.pult, "quit_ex", lambda w: {"result": "background", "draft": ""})

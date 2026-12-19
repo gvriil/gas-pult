@@ -56,7 +56,7 @@ function groups() {
     ...(meta?.role === "owner" && dev("dev_models_mcp") ? [{ label: T("st.title"), icon: "chip", sub: T("st.sub"), run: providersView }] : []),   // инженерный экран [У] (Gemini №13)
     ...(!FOCUS && !meta?.space && (meta?.agents || []).some((a) => a.id === "antigravity") ? [{ label: "Antigravity", icon: "chip", sub: "агент Google: вход, квота, модель — " + ((meta.agents || []).find((a) => a.id === "antigravity")?.full ? "полный доступ (решение владельца)" : "только открытые данные"), run: () => part("agy").then((m) => m.open()) }] : []),   // у каждого свой вход (agy.js)
     ...(meta?.role === "owner" ? [{ label: "Проверка", icon: "check", sub: "Claude Code установлен, вход выполнен, ключи", run: setupSheet }] : []),
-    ...(meta?.role === "owner" ? [{ label: "Корзина чатов", icon: "trash", sub: "удалённые сессии и чаты — вернуть; скрытые — показать снова", run: chatTrash }] : []),
+    ...(meta?.role !== "viewer" && !meta?.space && !FOCUS ? [{ label: "Корзина чатов", icon: "trash", sub: "удалённые сессии и чаты — вернуть; скрытые — показать снова", run: chatTrash }] : []),
     { label: "Обозначения", icon: "help", sub: "что значат точки, цвета и значки", run: legend },
     ...[tourKind(), ...TOUR_KINDS.filter((k) => k !== tourKind())].map((k) => ({ label: "Пройти тур: " + TOUR_TITLES[k], icon: "spark", sub: k === "dev" ? "сессии, экран, команды, модели, подключения, расход" : "простыми словами: агенты, «Из модуля», «Примерить на себя», расход", run: () => { store("tourKind", k); startTour(k); } })),
     { label: "Перезагрузить панель", icon: "refresh", sub: "если что-то выглядит старым или зависло", run: reloadPanel },

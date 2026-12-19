@@ -128,6 +128,7 @@ class SessionsPart:
         act, out, paused = st.get("active"), [], st.get("cost_paused") or {}
         wins = self.tmux.windows()
         pd = self.project_data(wins)
+        by_of = {w["id"]: str(w.get("by") or "") for w in wins}
         for w in wins:
             def branch(path=w["path"]) -> str:
                 return self.branch_of(path)
@@ -209,6 +210,8 @@ class SessionsPart:
                         "repos": repos.public(repos.of(st, w["path"])),     # подключённые репозитории (задача 43)
                         "pinned": self.pinned_of(pd, w, sid, who),             # закреплена: время закрепления, 0 — нет
                         **when})                                          # когда менялась (ago.py)
+        for item in out:                                 # «моё»: владельцу — всё; человеку — окна с его ``by``
+            item["own"] = who == "owner" or (bool(who) and by_of.get(item["id"]) == str(who))
         return out
 
     def follow_sid(self, w: dict, wins: list[dict], home) -> str:

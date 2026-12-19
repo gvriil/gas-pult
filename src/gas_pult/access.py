@@ -25,7 +25,7 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/people", "/api/people/role", "/api/people/remove", "/api/people/name", "/api/fallback", "/api/team",
               "/api/cost/limits", "/api/cost/decide",
               "/api/model/default", "/api/balance/clear", "/api/module/delete", *TERM,
-              "/api/chat/delete", "/api/chat/restore", "/api/chat/trash", "/api/stopped/clear", "/api/notify/level",
+              "/api/stopped/clear", "/api/notify/level",
               "/api/chat/move",
               "/api/desktop/open",
               "/api/tasks", "/api/tracks", "/api/deadlines", "/api/board", "/api/overview",
@@ -68,6 +68,10 @@ MEMBER_ONLY = {"/api/mcp", "/api/mcp/connected"}
 # и участник с «Экраном терминала» не в простом режиме — ``H.dev_tty``); наблюдателю, пространству и фокусу — нет.
 TTY = ("/api/tty", "/api/tty/type", "/api/tty/key", "/api/tty/size")
 MEMBER_ONLY |= set(TTY)
+# «Корзина чатов» (владелец 19.12): участнику и админу — только свои чаты (журнал в их папке Claude Code); сервер
+# фильтрует
+# по человеку (``Panel.chat_trash_list / chat_restore / chat_delete(person=)``): чужого нет ни в списке, ни по id
+MEMBER_ONLY |= {"/api/chat/trash"}
 OWNER_PRESETS = {"stdio"}               # своя программа на сервере — только владельцу
 SELFTEST = "/api/selftest"               # автотест поставщиков (selftest.py): итог и «Проверить сейчас» — владельцу
 OWNER_ONLY |= {SELFTEST}

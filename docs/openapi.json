@@ -1761,7 +1761,7 @@
     ],
     "operationId": "post_chat_delete",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -1888,7 +1888,7 @@
     ],
     "operationId": "post_chat_restore",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -1933,7 +1933,7 @@
     ],
     "operationId": "get_chat_trash",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [

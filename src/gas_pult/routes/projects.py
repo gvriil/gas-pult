@@ -92,7 +92,7 @@ def project_sessions(self, q: dict):
 def chat_trash(self, q: dict):
     """GET /api/chat/trash — корзина чатов и скрытые чаты"""
     panel = self.panel
-    return panel.chat_trash_list()
+    return panel.chat_trash_list(self.person())
 
 
 def project_history(self, q: dict):
@@ -190,7 +190,7 @@ def chat_delete(self, b: dict):
     """POST /api/chat/delete — «Удалить» сессию или чат: окно закрыто, журнал — в корзину"""
     panel = self.panel
     return panel.chat_delete(str(b.get("w") or ""), str(b.get("id") or ""), str(b.get("sid") or ""),
-                             b.get("force") is True)
+                             b.get("force") is True, person=self.person())
 
 
 def chat_move(self, b: dict):
@@ -202,7 +202,7 @@ def chat_move(self, b: dict):
 def chat_restore(self, b: dict):
     """POST /api/chat/restore — «Вернуть» из корзины"""
     panel = self.panel
-    return panel.chat_restore(str(b.get("id") or ""))
+    return panel.chat_restore(str(b.get("id") or ""), self.person())
 
 
 def project_new(self, b: dict):
