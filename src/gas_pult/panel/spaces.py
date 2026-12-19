@@ -20,6 +20,7 @@ from datetime import date, timedelta
 from typing import ClassVar
 
 from gas_pult import (
+    agy_journal,
     chat_trash,
     country,
     emailcode,
@@ -664,6 +665,15 @@ class SpacesPart:
                 raise LookupError("окна уже нет")
             folder = os.path.basename(w.get("path", ""))
             path = space_sessions.check_folder(slug, folder)
+            if space_agy.MARK in (w.get("mark"), w.get("harness")):      # чат Gemini: метка в корзине
+                cid = agy_journal.valid_sid(w.get("sid") or w.get("tag") or w.get("prev"))
+                self.space_close(slug, wid, True)
+                if not cid:
+                    return {"id": None, "until": None, "kind": "chat", "empty": True, "title": "",
+                            "keep_days": space_sessions.KEEP_DAYS}
+                out = space_sessions.trash_agy_chat(slug, folder, cid, w.get("name", ""))
+                return {**out, "kind": "chat", "keep_days": space_sessions.KEEP_DAYS, "title": w.get("name", ""),
+                        "agy": True}
             jdir = transcripts.project_dir(str(path), tenants.paths(slug)["claude"])
             sid = transcripts.valid_sid(w.get("sid") or w.get("prev")) or self.window_journal_sid(slug, w, jdir)
             have = bool(sid) and (jdir / f"{sid}.jsonl").is_file()
@@ -767,11 +777,17 @@ class SpacesPart:
         now = time.time()
         items = [{**chat_trash.public(x["id"], {"sid": x["sid"], "title": x["title"] or x["folder"], "at": x["deleted"],
                                                  "project": space_projects.pid_of(slug, x["folder"])}, now),
-                  "project_name": x["folder"]} for x in space_sessions.chat_trash_list(slug)]
+                  "project_name": x["folder"], **({"agy": True} if x.get("agy") else {})}
+                 for x in space_sessions.chat_trash_list(slug)]
         return {"trash": items, "hidden": [], "keep_days": chat_trash.KEEP_DAYS, "warn_days": chat_trash.WARN_DAYS}
 
     def space_chat_restore(self, slug: str, tid: str) -> dict:
-        return space_sessions.chat_restore(slug, tid)
+        out = space_sessions.chat_restore(slug, tid)
+        if out.get("agy"):                              # чат Gemini: открываем окно agy с тем же разговором
+            raw = space_agy.new_window(slug, out["title"] or out["folder"],
+                                       str(space_sessions.check_folder(slug, out["folder"])), sid=out["sid"])
+            out = {**out, "id": spaces.wid_of(slug, raw)}
+        return out
 
     def space_restore(self, slug: str, tid: str) -> dict:
         return {"folder": space_sessions.restore(slug, tid)}
