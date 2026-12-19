@@ -40,4 +40,4 @@ def test_limits_carry_week(tmp_path):
 def test_panel_chip_and_model_label():
     page = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
     assert "function weekChip()" in page and "weekChip() + costSum()" in page
-    assert '|| "Авто";' in page and '|| "Модель";' not in page
+    assert '|| "Авто", small' in page and '|| "Модель";' not in page

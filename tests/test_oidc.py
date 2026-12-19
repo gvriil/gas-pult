@@ -545,7 +545,8 @@ def test_http_off_without_settings(server):
     panel.oidc.sections = {"google": {}, "yandex": {}}
     assert json.loads(req(port, "/api/login/methods")[3]) | {} == {
         "telegram": True, "owner_code": True, "email": False, "passkey": panel.keys.enabled,
-        "google": False, "yandex": False, "invite": tenants.enabled()}   # поле invite — задача 34
+        "google": False, "yandex": False, "invite": tenants.enabled(),   # поле invite — задача 34
+        "email_down": False}                                      # шлюз почты доступен (#T272, 2b586c35)
     st, _, ck, body = req(port, "/api/login/oidc/google/start")
     assert st == 503 and "выключен" in body.decode() and not ck
     assert req(port, "/api/login/oidc/yandex/back?code=x&state=y")[0] == 503
