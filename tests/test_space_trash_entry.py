@@ -14,9 +14,10 @@ def test_empty_list_in_space_offers_trash_link():
 
 
 def test_trash_item_is_always_in_menus_and_clickable():
-    assert INDEX.count('data-ssclosed="1"') >= 3          # пустой список, лист «Агенты», «Проекты и чаты»
+    sheets = (WEB / "js" / "sheets.js").read_text(encoding="utf-8")                  # «Проекты и чаты» — в sheets.js
+    assert (INDEX + sheets).count('data-ssclosed="1"') >= 3          # пустой список, лист «Агенты», «Проекты и чаты»
     assert "if (b.dataset.ssclosed) return ssClosed();" in INDEX           # из ленты
-    assert "if (b.dataset.ssclosed) { bg.remove(); return ssClosed(); }" in INDEX   # из листа «Проекты и чаты»
+    assert "if (b.dataset.ssclosed) { bg.remove(); return ssClosed(); }" in sheets   # из листа «Проекты и чаты»
 
 
 def test_trash_texts_in_both_languages():

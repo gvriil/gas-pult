@@ -766,18 +766,12 @@ function demoApi(path, body) {
     R["/api/voice/cards"] = R["/api/voice/choose"] = { can_choose: own, current: own ? (demoApi.vcur || "xenia") : "irina", fallback: own ? "" : "Ирина",
       cards: [{ id: "elevenlabs", name: "Ксения (клон)", kind: "облачный", ok: true, why: "", install: "" }, ...loc] }; }
   // Диктовка (js/settings.js → sttSheet): движки — как у человека с ключом ElevenLabs (владелец) или без него (пространство)
-  if (path === "/api/prefs" && body?.stt) demoApi.stt = body.stt;
-  R["/api/prefs"] = { lang: "ru", simple: false, rate: 1, saved: true, stt: demoApi.stt || "auto", stt_engines: [
+  if (path === "/api/stt/engine" && body?.id) demoApi.stt = body.id;
+  R["/api/stt/engines"] = R["/api/stt/engine"] = { current: demoApi.stt || "auto", engines: [
     { id: "auto", name: "Автоматически", sub: "быстрый на сервере; не получилось — Whisper", ok: true, why: "" },
     { id: "tone", name: "Быстрый · на сервере", sub: "текст появляется, пока вы говорите; без знаков препинания", ok: true, why: "" },
     { id: "whisper", name: "Точнее · на сервере (Whisper)", sub: "текст — после «Стоп», со знаками; ждать дольше", ok: true, why: "" },
     ...((params.get("role") || "owner") === "owner" ? [{ id: "elevenlabs", name: "ElevenLabs Scribe", sub: "облако: голос уходит в ElevenLabs; со знаками, быстро", ok: true, why: "" }] : [])] };
-  if (path.startsWith("/api/instr")) {                  // «Инструкции»: файлы-контекст уровня (в памяти страницы)
-    const L = (demoApi.instr ||= [{ id: "a1", name: "Меню на зиму.md", size: 3400, chars: 3100 }]), out = () => ({ text: "", level: "project", files: L, has_folder: true, limits: { files: 6, file_mb: 3 } });
-    if (path.startsWith("/api/instr/file/remove")) { const i = L.findIndex((f) => f.id === body.file); if (i >= 0) L.splice(i, 1); return out(); }
-    if (path === "/api/instr/file") { L.push({ id: "n" + L.length, name: body.name, size: Math.round(String(body.data).length * 0.75), chars: 1000 }); return out(); }
-    return out();
-  }
   demoApi.fb ||= ["openrouter", "claude"];
   if (path === "/api/fallback" && body) demoApi.fb = body.chain;
   // сессии пространства (space-sessions): закрытые и корзина; закрыть — сначала «агент работает», потом закрыто
@@ -788,7 +782,6 @@ function demoApi(path, body) {
   R["/api/space/resume"] = { id: "t:demo:@1", continued: true, draft: "А что со счётом №14?" };
   R["/api/space/delete"] = { id: "x", until: t0 + 30 * D, keep_days: 30 };
   R["/api/space/trash"] = { id: "x", until: t0 + 30 * D, keep_days: 30, kind: body?.kind || "project", title: "" };
-  R["/api/space/chat/restore"] = { folder: "Сверка актов за октябрь", title: "Цены на супы", sid: "11111111-1111-4111-8111-111111111111" };
   R["/api/space/restore"] = { folder: "Черновик реестра" };
   R["/api/space/files"] = { free: 1600 * 1024 * 1024, files: [{ name: "Реестр входящих.xlsx", size: 48213, changed: t0 - 300 },
     { name: "Акт сверки №14.pdf", size: 1288490, changed: t0 - 2 * H }, { name: "data/выгрузка 1С.xml", size: 913, changed: t0 - D }] };

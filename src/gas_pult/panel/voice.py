@@ -201,10 +201,17 @@ class VoicePart:
             out.append({"id": "elevenlabs", "name": "ElevenLabs Scribe", "ok": has_key,
                         "sub": "облако: голос уходит в ElevenLabs; со знаками, быстро",
                         "why": "" if has_key else "нужен ключ ElevenLabs"})
-        cur = self.people.prefs(uid)["stt"] if uid is not None else "auto"
+        cur = self.people.prefs(uid).get("stt", "auto") if uid is not None else "auto"
         if cur not in {e["id"] for e in out if e["ok"]}:
             cur = "auto"                                   # выбранное ушло (ключ удалён, человек в пространстве)
         return {"current": cur, "engines": out}
+
+    def set_stt_engine(self, uid, engine: str, cloud: bool = True) -> dict:
+        """Выбор человека: чем распознавать его диктовку. Недоступный ему движок — ``ValueError``."""
+        if uid is None or engine not in {e["id"] for e in self.stt_engines(uid, cloud)["engines"] if e["ok"]}:
+            raise ValueError("этот движок диктовки вам недоступен")
+        self.people.set_prefs(uid, stt=engine)
+        return self.stt_engines(uid, cloud)
 
     def stt_engine(self, uid, cloud: bool = True) -> str:
         """Чем распознать запись этого человека: ``tone`` (служба на сервере, при сбое — whisper), ``whisper`` или

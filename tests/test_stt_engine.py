@@ -35,7 +35,7 @@ def test_elevenlabs_listed_outside_space_but_needs_key(panel, monkeypatch):
 
 
 def test_choice_is_per_person_and_validated(panel):
-    panel.people.set_prefs(1, stt="whisper")
+    panel.set_stt_engine(1, "whisper", cloud=False)
     assert panel.stt_engines(1, cloud=False)["current"] == "whisper"
     assert panel.stt_engines(2, cloud=False)["current"] == "auto"            # у другого — своё
     assert panel.people.prefs(1)["stt"] == "whisper"
@@ -63,7 +63,7 @@ def test_whisper_choice_skips_the_fast_service(panel, monkeypatch):
     monkeypatch.setattr(voice, "transcribe",
                         lambda path, model, timeout: seen.append(("whisper", model)) or "точный текст.")
     monkeypatch.setattr(voice.asr, "transcribe", lambda *a, **k: seen.append(("tone",)) or "быстрый текст")
-    panel.people.set_prefs(1, stt="whisper")
+    panel.set_stt_engine(1, "whisper", cloud=False)
     assert panel.stt(b"audio", "audio/webm", cloud=False, uid=1) == "точный текст."
     assert seen == [("whisper", panel.cfg.whisper_model)]                    # служба T-one не трогалась
     panel.people.set_prefs(1, stt="tone")
@@ -72,7 +72,7 @@ def test_whisper_choice_skips_the_fast_service(panel, monkeypatch):
 
 def test_live_stream_only_for_fast_choices(panel):
     assert panel.stt_live(1, cloud=False)                                    # по умолчанию — как раньше
-    panel.people.set_prefs(1, stt="whisper")
+    panel.set_stt_engine(1, "whisper", cloud=False)
     assert not panel.stt_live(1, cloud=False)                                # Whisper — файлом после «Стоп»
     panel.people.set_prefs(1, stt="tone")
     assert panel.stt_live(1, cloud=False)

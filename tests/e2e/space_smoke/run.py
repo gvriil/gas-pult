@@ -130,7 +130,7 @@ class Smoke:
 
     def s_restore(self):
         t = self.ctx["trash"]
-        self.j("POST", "/api/space/chat/restore", {"id": t.get("id") or t.get("folder")})
+        self.j("POST", "/api/chat/restore", {"id": t.get("id") or t.get("folder")})
         tr = self.j("GET", "/api/space/sessions") or {}
         key = t.get("id") or t.get("folder")
         if any((x.get("id") or x.get("folder")) == key for x in tr.get("chat_trash") or []):

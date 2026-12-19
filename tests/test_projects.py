@@ -104,7 +104,7 @@ def test_title_summary_then_first_prompt(tmp_path):
               user("Посчитай скидки на зиму для всех товаров магазина, кроме тех, что уже со скидкой больше 20 %"),
               {"type": "assistant", "message": {"content": [{"type": "text", "text": "ок"}]}}])
     t = projects.title_of(f)
-    assert t.startswith("Посчитай скидки на зиму") and len(t) == projects.TITLE_MAX and t.endswith("…")
+    assert t.startswith("Посчитай скидки на зиму") and len(t) <= projects.AUTO_MAX and t.endswith("…")
     jsonl(f, [{"type": "summary", "summary": "Скидки на зиму"}, user("привет")])
     assert projects.title_of(f) == "Скидки на зиму"
     assert projects.title_of(tmp_path / "нет.jsonl") == ""

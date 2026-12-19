@@ -1762,7 +1762,9 @@
     "operationId": "post_chat_delete",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {
@@ -1775,10 +1777,10 @@
        "schema": {
         "type": "object",
         "properties": {
-         "force": {},
          "w": {},
-         "id": {},
-         "sid": {}
+         "sid": {},
+         "force": {},
+         "id": {}
         }
        }
       }
@@ -1889,7 +1891,9 @@
     "operationId": "post_chat_restore",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {
@@ -1902,6 +1906,7 @@
        "schema": {
         "type": "object",
         "properties": {
+         "space": {},
          "id": {}
         }
        }
@@ -10677,7 +10682,7 @@
   },
   "/api/prefs": {
    "get": {
-    "summary": "Свои настройки: простой режим, язык, скорость речи, движок диктовки (stt)",
+    "summary": "Свои настройки: простой режим, язык, скорость речи, часовой пояс, порядок пунктов меню (menu_order)",
     "tags": [
      "Люди, вход, приглашения"
     ],
@@ -10717,7 +10722,14 @@
       }
      },
      {
-      "name": "stt",
+      "name": "tz",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "menu_order",
       "in": "query",
       "schema": {
        "type": "string"
@@ -10732,7 +10744,6 @@
         "schema": {
          "type": "object",
          "properties": {
-          "stt_engines": {},
           "simple": {}
          }
         }
@@ -10745,7 +10756,7 @@
     }
    },
    "post": {
-    "summary": "Свои настройки: простой режим, язык, скорость речи, движок диктовки (stt)",
+    "summary": "Свои настройки: простой режим, язык, скорость речи, часовой пояс, порядок пунктов меню (menu_order)",
     "tags": [
      "Люди, вход, приглашения"
     ],
@@ -10771,7 +10782,8 @@
          "lang": {},
          "simple": {},
          "rate": {},
-         "stt": {}
+         "tz": {},
+         "menu_order": {}
         }
        }
       }
@@ -10785,7 +10797,6 @@
         "schema": {
          "type": "object",
          "properties": {
-          "stt_engines": {},
           "simple": {}
          }
         }
@@ -14268,53 +14279,6 @@
     }
    }
   },
-  "/api/space/chat/restore": {
-   "post": {
-    "summary": "Вернуть чат пространства из корзины",
-    "tags": [
-     "Пространства"
-    ],
-    "operationId": "post_space_chat_restore",
-    "x-access": {
-     "role": "member",
-     "tags": [
-      "SPACE_OK"
-     ]
-    },
-    "security": [
-     {
-      "session": []
-     }
-    ],
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "type": "object",
-        "properties": {
-         "id": {}
-        }
-       }
-      }
-     }
-    },
-    "responses": {
-     "200": {
-      "description": "успех",
-      "content": {
-       "application/json": {
-        "schema": {
-         "type": "object"
-        }
-       }
-      }
-     },
-     "default": {
-      "$ref": "#/components/responses/Error"
-     }
-    }
-   }
-  },
   "/api/space/close": {
    "post": {
     "summary": "Завершить сессию пространства",
@@ -15341,6 +15305,88 @@
           "text": {},
           "fallback": {}
          }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/stt/engine": {
+   "post": {
+    "summary": "Свой выбор движка диктовки (у каждого человека свой, в пространстве тоже)",
+    "tags": [
+     "Голос"
+    ],
+    "operationId": "post_stt_engine",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/stt/engines": {
+   "get": {
+    "summary": "Чем можно распознавать диктовку этому человеку и что выбрано",
+    "tags": [
+     "Голос"
+    ],
+    "operationId": "get_stt_engines",
+    "x-access": {
+     "role": "viewer",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
         }
        }
       }

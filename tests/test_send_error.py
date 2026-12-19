@@ -22,5 +22,5 @@ def test_new_chat_error_is_not_a_toast():
 
 def test_create_chat_sheets_show_server_text():
     sheets = (WEB / "js" / "sheets.js").read_text(encoding="utf-8")
-    assert "failText(e, T(" in sheets and "failText(e, T(" in INDEX
+    assert "failText(e, T(" in sheets and "function failText(" in INDEX               # sProjects — в sheets.js
     assert ".send-err" in (WEB / "css" / "components.css").read_text(encoding="utf-8")

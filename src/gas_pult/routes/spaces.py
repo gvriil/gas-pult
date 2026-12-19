@@ -105,12 +105,6 @@ def space_trash(self, b: dict):
                              str(b.get("sid", "")))
 
 
-def space_chat_restore(self, b: dict):
-    """POST /api/space/chat/restore — вернуть чат из корзины пространства"""
-    panel = self.panel
-    return panel.space_chat_restore(self.space_of(b), str(b.get("id", "")))
-
-
 def space_restore(self, b: dict):
     """POST /api/space/restore"""
     panel = self.panel
@@ -166,7 +160,7 @@ GET_P = {("/api/space/files", "/api/space/download"): space_files_get}
 POST_RAW = {"/api/space/upload": space_upload}
 POST = {"/api/space/budget/add": space_budget_add, "/api/space/close": space_close, "/api/space/resume": space_resume,
         "/api/space/delete": space_delete, "/api/space/trash": space_trash,
-        "/api/space/chat/restore": space_chat_restore, "/api/space/restore": space_restore,
+        "/api/space/restore": space_restore,
         "/api/space/task": space_task,
         "/api/space/model": space_model_set, "/api/space/agy/login": space_agy_login}
 POST_P = {("/api/space/mcp/add", "/api/space/mcp/remove"): space_mcp_change}
