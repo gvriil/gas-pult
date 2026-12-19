@@ -129,6 +129,8 @@ class SessionsPart:
         wins = self.tmux.windows()
         pd = self.project_data(wins)
         by_of = {w["id"]: str(w.get("by") or "") for w in wins}
+        mine = (self.people.notify_levels(int(who))                  # свои уровни уведомлений человека
+                if str(who or "").lstrip("-").isdigit() else None)
         for w in wins:
             def branch(path=w["path"]) -> str:
                 return self.branch_of(path)
@@ -190,10 +192,11 @@ class SessionsPart:
                         # номер чата — тот же и после смены модели; tm — когда запущен tmux: номера окон — до его конца
                         "chat": projects.chat_id_of(pd, sid or w.get("prev") or ""), "tm": w.get("tm") or "",
                         "twin": ((o := self.sid_owner(sid, w["id"], wins, running=True)) and o["name"]) or "",
-                        "notify": notifylevel.level(st, w["id"]),        # уровень уведомлений окна (добавлено)
+                        "notify": notifylevel.level(st, w["id"]) if mine is None else notifylevel.person_level(mine, w),
                         # один повтор после лимита подписки — когда (limitretry.py); нет — None
                         "retry_at": ((st.get("limit_retries") or {}).get(w["id"]) or {}).get("at"),
-                        "notify_own": bool(notifylevel.own(st, w["id"])),
+                        "notify_own": bool(notifylevel.own(st, w["id"])) if mine is None
+                        else notifylevel.key_of(w) in mine,
                         "title": (ttl := self.chat_title(pd, w["path"], home, sid, harness.of(w))),   # название чата
                         "title_status": projects.is_status(ttl),          # название-статус, смысла ещё нет
                         "mcp_off": chatmcp.shown(chatmcp.get(self.CHAT_MCP, sid)),   # интеграции, выключенные в чате

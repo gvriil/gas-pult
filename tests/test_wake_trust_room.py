@@ -89,6 +89,7 @@ def _run_dialog(tm, tmp_path, cur):
     return wid, got
 
 
+@pytest.mark.trust_watcher
 def test_trust_dialog_answered_yes_by_itself(tm, tmp_path):
     _wid, got = _run_dialog(tm, tmp_path, "❯")
     end = time.time() + 10

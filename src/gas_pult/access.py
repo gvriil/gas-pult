@@ -25,13 +25,11 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/people", "/api/people/role", "/api/people/remove", "/api/people/name", "/api/fallback", "/api/team",
               "/api/cost/limits", "/api/cost/decide",
               "/api/model/default", "/api/balance/clear", "/api/module/delete", *TERM,
-              "/api/stopped/clear", "/api/notify/level",
+              "/api/stopped/clear",
               "/api/desktop/open",
               "/api/tasks", "/api/tracks", "/api/deadlines", "/api/board", "/api/overview",
               "/api/tasks/add", "/api/tasks/update", "/api/tasks/remove", "/api/tasks/run",
-              "/api/focus/new", "/api/focus/send", "/api/focus/qr", "/api/focus/list", "/api/focus/revoke",
-              "/api/focus/extend",
-              "/api/focus/device", "/api/focus/asks",
+              "/api/focus/asks",
               "/api/spaces", "/api/invite/new", "/api/space/task", "/api/space/connect", "/api/space/budget/add",
               "/api/setup/status", "/api/setup/login", "/api/setup/code", "/api/setup/cancel", "/api/setup/logout",
               "/api/login/code", "/api/login/check"}          # шторка «Нужен вход» (logins.py) — только владельцу
@@ -66,7 +64,7 @@ MEMBER_ONLY = {"/api/mcp", "/api/mcp/connected"}
 # Живой терминал (задача 50): клавиши и текст прямо в окно, вся история tmux. Только в режиме разработчика (владелец
 # и участник с «Экраном терминала» не в простом режиме — ``H.dev_tty``); наблюдателю, пространству и фокусу — нет.
 TTY = ("/api/tty", "/api/tty/type", "/api/tty/key", "/api/tty/size")
-MEMBER_ONLY |= set(TTY)
+MEMBER_ONLY |= set(TTY) | {"/api/focus/list"}     # «Фокус-ссылки»: свои — участнику и выше
 # «Корзина чатов» (владелец 19.12): участнику и админу — только свои чаты (журнал в их папке Claude Code); сервер
 # фильтрует
 # по человеку (``Panel.chat_trash_list / chat_restore / chat_delete(person=)``): чужого нет ни в списке, ни по id
@@ -82,9 +80,11 @@ OWNER_ONLY |= {"/api/calendars/keys", "/api/calendars/key", "/api/calendars/key/
 MESSENGERS = ("/api/messengers", *(f"/api/messengers/{x}" for x in ("consent", "off", "tg/login", "tg/code",
                                                                    "tg/password", "link", "chats", "allow")))
 OWNER_ONLY |= set(MESSENGERS)
-OWNER_ONLY |= {"/api/project/update", "/api/project/delete", "/api/project/purge",   # название, архив, удаление —
-               "/api/project/delete-preview",
-               "/api/project/about", "/api/project/bind"}                                           # владельцу (GAS-24)
+OWNER_ONLY |= {"/api/project/delete", "/api/project/purge",   # удаление, архив и привязка папки —
+               "/api/project/delete-preview", "/api/project/bind"}                                 # владельцу (GAS-24)
+# «Переименовать» и «О проекте» (владелец 19.12): и у человека — для проекта, который он создал (``by`` в
+# projects.json); чужой и прежний (владельческий) — «проекта нет» (``Panel.own_project``); архив и удаление —
+# по-прежнему владельцу
 # Брифинг первого лица (GAS-18, brief.py): почта и календарь владельца — только ему
 BRIEF = ("/api/brief", "/api/brief/prefs", "/api/brief/act")
 OWNER_ONLY |= set(BRIEF)
@@ -109,8 +109,8 @@ OWNER_ONLY |= {FUNNEL}
 # Вид панели (роль интерфейса и тумблеры возможностей) — своя настройка человека; потолок задаёт владелец.
 PERSONA = "/api/persona"
 # До согласия с условиями использования (terms.py) — только это; остальное API отвечает 403 с code="terms".
-TERMS_FREE = {"/api/meta", "/api/terms", "/api/terms/accept", "/api/logout", "/api/help/ask", "/api/help/feedback",
-              "/api/prefs", PERSONA}
+TERMS_FREE = {"/api/meta", "/api/whatsnew", "/api/terms", "/api/terms/accept", "/api/logout", "/api/help/ask",
+              "/api/help/feedback", "/api/prefs", PERSONA}
 # Помощник «? Подсказать» — любому вошедшему (и наблюдателю), а на экране входа — и до входа.
 HELP_OPEN = ("/api/help/ask", "/api/help/feedback")
 # Почта для входа и оповещений (emailcode.py) — своя у каждого вошедшего, в том числе у наблюдателя.
@@ -166,6 +166,9 @@ CONFIRM |= {"/api/drafts/yes"}
 # своём пространстве. Тестировщику — 403 code=space, как раньше; владельцу — любое пространство; админу — смотреть
 # список (смену модели отказывает маршрут: модель и расход — у владельца). Уровень назначает только владелец.
 SPACE_AMB = {"/api/space/models", "/api/space/model"}
+# Экран нового чата зовёт список интеграций владельца и подсказку «куда отнести задачу» — в пространстве их нет, но и
+# ошибки человеку не нужны (19.12, alexey-354: 403 в консоли и сети при каждом новом чате): отдаём пустой ответ.
+SPACE_EMPTY = {"/api/mcp": {"servers": []}, "/api/route": {"route": None}}
 OWNER_ONLY |= {"/api/people/level"}
 # «Поставщики» человека (владелец 18.12): OpenRouter, Claude, Gemini — открывает только владелец (модель и расход).
 OWNER_ONLY |= {"/api/people/providers"}
@@ -173,6 +176,9 @@ OWNER_ONLY |= {"/api/people/providers"}
 OWNER_ONLY |= {"/api/space/agy/login"}
 # «Перенести в проект…» (владелец 19.12): участнику и админу — свои чаты (окно с их ``by``) в любой проект
 # списка; сервер проверяет окно (``Panel.move_api(person=)``), чужое окно — «окна уже нет»
+# «Фокус-ссылки» (владелец 19.12): не владелец (участник, админ) выпускает ссылку на своё окно или свой проект и видит,
+# продлевает, отзывает только свои (``by`` записи ссылки, routes/focus.py: ``own_link``). Ссылки на пространство, на
+# окна и проекты владельца, «Просят доступ» (asks), «Браузер», «Новые окна папки» и «Без срока» — по-прежнему владельцу
 # Что тратит деньги: тестировщику — только пока дневной бюджет пространства не исчерпан (клавиши, Esc — можно).
 BUDGET_PATHS = {"/api/send", "/api/new", "/api/command", "/api/select", "/api/space/resume", "/api/project/session",
                 "/api/project/resume"}
@@ -182,7 +188,8 @@ INVITE_OWN = ("/api/invite/device", "/api/invite/qr", "/api/link/tg")
 # Настройки самой сессии — тоже здесь: модель, поставщик, усилия, файлы, интеграции (список и вход из её экрана).
 # Нет: другие сессии, их создание и переключение, общие настройки пульта (ключи, люди, добавление интеграций).
 # Нет и команд на сервере пульта (решение владельца 10.11): ни «Выполнить» (/api/run), ни терминала — только копировать.
-FOCUS_GET = {"/api/meta", "/api/sessions", "/api/history", "/api/screen", "/api/ask", "/api/hint", "/api/cmds",
+FOCUS_GET = {"/api/meta", "/api/whatsnew", "/api/sessions", "/api/history", "/api/screen", "/api/ask", "/api/hint",
+             "/api/cmds",
              "/api/tts", "/api/tts/warm", "/api/last", "/api/activity", "/api/space/files", "/api/space/download",
              "/api/mcp", "/api/mcp/connected", "/api/repos"}
 FOCUS_POST = {"/api/send", "/api/resend", "/api/key", "/api/select", "/api/command", "/api/revive", "/api/upload",
@@ -206,7 +213,7 @@ FOCUS_AUTH_GET = {"/api/focus/auth", "/api/focus/auth/tg"}
 FOCUS_AUTH_POST = {"/api/focus/auth/email", "/api/focus/auth/email/verify", "/api/focus/auth/tg"}
 FOCUS_GET |= FOCUS_AUTH_GET
 FOCUS_POST |= FOCUS_AUTH_POST
-FOCUS_NO_W = {"/api/meta", "/api/sessions", "/api/upload", "/api/stt", "/api/logout", "/api/mcp",
+FOCUS_NO_W = {"/api/meta", "/api/whatsnew", "/api/sessions", "/api/upload", "/api/stt", "/api/logout", "/api/mcp",
               "/api/focus/bridge", "/api/focus/bridge/pair", "/api/focus/bridge/revoke", "/api/focus/bridge/private",
               "/api/mcp/connected", "/api/uses", "/api/focus/device"}   # без окна в запросе
 FOCUS_NO_W |= set(STT_JOB) | {"/api/tts/about", "/api/starters", "/api/media", "/api/project/file"}
@@ -222,8 +229,8 @@ SPACE_OK |= {EXECUTORS}
 # экран, статус, «Прослушать») и отвечать на вопрос Claude кнопками (/api/select, /api/key — стрелки и Enter, только
 # когда на экране вопрос: ``Panel.demo_answer``). Нет: текста, файлов, голоса, модели, усилий, перезапуска,
 # завершения, новых сессий, интеграций, репозиториев, команд — 403 focus_scope.
-DEMO_GET = {"/api/meta", "/api/sessions", "/api/history", "/api/screen", "/api/activity", "/api/hint", "/api/tts",
-            "/api/tts/warm", "/api/ask", "/api/last"}
+DEMO_GET = {"/api/meta", "/api/whatsnew", "/api/sessions", "/api/history", "/api/screen", "/api/activity", "/api/hint",
+            "/api/tts", "/api/tts/warm", "/api/ask", "/api/last"}
 DEMO_POST = {"/api/select", "/api/key", "/api/logout"}
 # Фокус на проект (ссылка с ``proj``): весь проект — его окна, «Новая сессия в проекте», завершённые чаты; ``id``
 # проекта в запросе — только её. Ссылке на одну сессию эти пути закрыты (403), как раньше.

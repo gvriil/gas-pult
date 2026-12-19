@@ -72,7 +72,7 @@ class OpenCodeDB:
             return ""
         return r[0] if r else ""
 
-    def started(self, path: str, since: float) -> list[tuple[str, float]]:
+    def started(self, path: str, since: float, home=None) -> list[tuple[str, float]]:
         """Сессии папки, начатые не раньше ``since`` (секунды эпохи): [(id, когда)]."""
         if not self.db.is_file():
             return []
@@ -142,7 +142,7 @@ class HermesDB:
             return ""
         return r[0] if r else ""
 
-    def started(self, path: str, since: float) -> list[tuple[str, float]]:
+    def started(self, path: str, since: float, home=None) -> list[tuple[str, float]]:
         """Сессии папки, начатые не раньше ``since`` (секунды эпохи): [(id, когда)]."""
         if not self.db.is_file():
             return []

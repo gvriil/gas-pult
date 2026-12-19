@@ -5189,7 +5189,7 @@
     ],
     "operationId": "post_focus_device",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": [
       "FOCUS"
      ]
@@ -5244,7 +5244,7 @@
     ],
     "operationId": "post_focus_extend",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -5415,7 +5415,7 @@
     ],
     "operationId": "get_focus_list",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -5451,7 +5451,7 @@
     ],
     "operationId": "post_focus_new",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -5547,7 +5547,7 @@
     ],
     "operationId": "post_focus_qr",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -5592,7 +5592,7 @@
     ],
     "operationId": "post_focus_revoke",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -5641,7 +5641,7 @@
     ],
     "operationId": "post_focus_send",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -9000,7 +9000,7 @@
     ],
     "operationId": "post_notify_level",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -9029,7 +9029,8 @@
         "schema": {
          "type": "object",
          "properties": {
-          "notify": {}
+          "notify": {},
+          "own": {}
          }
         }
        }
@@ -10692,7 +10693,7 @@
     ],
     "operationId": "post_project_about",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -11310,7 +11311,7 @@
     ],
     "operationId": "post_project_update",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -17557,6 +17558,65 @@
          "type": "object",
          "properties": {
           "items": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/whatsnew": {
+   "get": {
+    "summary": "«Что нового»: все обновления постранично, новее — выше; публично, всем ролям и гостю",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_whatsnew",
+    "x-access": {
+     "role": "viewer",
+     "tags": [
+      "TERMS_FREE",
+      "SPACE_OK",
+      "FOCUS",
+      "DEMO"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "offset",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {},
+          "total": {},
+          "next": {}
          }
         }
        }

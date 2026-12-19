@@ -1,0 +1,20 @@
+// Окно подтверждения: одно на все «Удалить / Отозвать / Отключить / Выйти». Заменяет системное confirm() и окно Telegram.
+// Первая строка текста — заголовок, остальное — пояснение (переносы сохраняются). Фокус — на «Отмена»: случайный Enter ничего не удалит.
+export function open(text, go, opt = {}) {
+  const [head, ...rest] = String(text).split("\n");
+  const bg = document.createElement("div"); bg.className = "sheet-bg";
+  bg.innerHTML = `<div class="sheet ask hp" role="alertdialog" aria-modal="true" aria-labelledby="askT">
+    <h4 id="askT"></h4><p class="ask-note" hidden></p>
+    <div class="ask-btns"><button type="button" class="btn-outlined" data-no></button><button type="button" class="btn-filled btn-danger" data-yes></button></div></div>`;
+  bg.querySelector("#askT").textContent = head;
+  const note = bg.querySelector(".ask-note"), more = rest.join("\n").trim();
+  if (more) { note.textContent = more; note.hidden = false; }
+  const no = bg.querySelector("[data-no]"), yes = bg.querySelector("[data-yes]");
+  no.textContent = opt.no || "Отмена"; yes.textContent = opt.yes || "Подтвердить";
+  bg.addEventListener("click", (e) => {
+    if (e.target === bg || e.target.closest("[data-no]")) return bg.remove();
+    if (e.target.closest("[data-yes]")) { bg.remove(); go(); }
+  });
+  document.body.append(bg);
+  no.focus();
+}

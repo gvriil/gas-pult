@@ -696,3 +696,14 @@
 .send-err > .i { flex: none; color: var(--status-danger); }
 .send-err .se-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .send-err .se-retry { flex: none; min-height: 32px; padding: 0 12px; }
+/* ===== Окно подтверждения (js/ask.js) и опасная кнопка ===== */
+.btn-danger { background: var(--status-danger); border-color: var(--status-danger); color: #fff; }
+:root[data-theme="dark"] .btn-danger { color: #1A0907; }
+.btn-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--status-danger) 90%, #000); }
+.sheet.ask { padding: 20px 20px calc(16px + env(safe-area-inset-bottom)); }
+.sheet.ask::before { display: none; }
+.sheet.ask h4 { margin: 0; font-size: calc(17px * var(--fz, 1)); font-weight: 600; line-height: 1.35; color: var(--text-primary); overflow-wrap: anywhere; }
+.sheet.ask .ask-note { margin: 8px 0 0; font-size: calc(14px * var(--fz, 1)); line-height: 1.45; color: var(--text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; }
+.sheet.ask .ask-btns { display: flex; gap: 8px; margin-top: 20px; }
+.sheet.ask .ask-btns button { flex: 1 1 0; width: auto; margin: 0; }
+@media (min-width: 900px) { .sheet.ask { width: min(420px, 100%); } .sheet.ask .ask-btns { justify-content: flex-end; } .sheet.ask .ask-btns button { flex: 0 0 auto; min-width: 112px; } }

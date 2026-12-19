@@ -165,7 +165,7 @@ class People:
             rec = {"role": role, "name": name[:60], "username": username[:40],
                    "added": old.get("added") or int(time.time())}
             for k in ("terms", "country", "email", "tour", "prefs", "ui", "kind", "last", "access_until", "plan",
-                      "debug", "providers"):
+                      "debug", "providers", "notify"):
                 if old.get(k):                           # смена роли — не сброс
                     rec[k] = old[k]
             for k in ("paid_models", "paid_daily_usd"):
@@ -413,6 +413,39 @@ class People:
                 rec["providers"] = got
             self._save(d)
         return got
+
+    def notify_levels(self, uid) -> dict:
+        """Свои уровни уведомлений человека по чатам: {ключ чата: all|input|muted} (``notifylevel.key_of``). Бот
+        владельца и общий ``state.json`` — отдельно; тут только то, что человек выбрал для себя."""
+        try:
+            got = (self._get(int(uid)) or {}).get("notify")
+        except (TypeError, ValueError):
+            return {}
+        return {k: v for k, v in got.items() if v in ("all", "input", "muted")} if isinstance(got, dict) else {}
+
+    def set_notify_level(self, uid: int, key: str, level: str) -> str:
+        """Уровень уведомлений чата ``key`` для человека ``uid``; ``inherit`` — вернуть обычный (все)."""
+        if level not in ("all", "input", "muted", "inherit"):
+            raise ValueError("уровень: all, input, muted или inherit")
+        key = str(key or "")[:64]
+        if not key:
+            raise ValueError("не знаю, о каком чате речь")
+        with self._locked():
+            d = self._load()
+            rec = d.get(str(int(uid)))
+            if not rec or rec.get("role") not in ROLES:
+                raise ValueError("такого человека нет в списке")
+            levels = dict(rec.get("notify") or {})
+            if level == "inherit":
+                levels.pop(key, None)
+            else:
+                levels[key] = level
+            if levels:
+                rec["notify"] = levels
+            else:
+                rec.pop("notify", None)
+            self._save(d)
+        return "all" if level == "inherit" else level
 
     def remove(self, uid: int):
         """Отключить человека: роль и согласие удаляются, любой его вход перестаёт работать сразу."""

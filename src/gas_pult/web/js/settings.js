@@ -46,12 +46,13 @@ function groups() {
     // «Люди» и «Команда» — один пункт (Gemini №12): список людей, внутри — «Что видят сотрудники»
     ...(isBoss() ? [{ label: "Команда и права", icon: "place", sub: "кто входит в пульт, роли и что видят сотрудники", run: peopleSheet }] : []),
     ...(UI ? [{ label: T("caps.title"), icon: "settings", sub: T("caps.entry.sub", { role: personaTitle(UI.persona) }), run: capsSheet }] : []),
-    ...(meta?.role === "owner" ? [{ label: "Фокус-ссылки", icon: "qr", sub: "какие сессии открыты по фокус-ссылке; отозвать", run: focusList }] : []),
+    ...(meta?.role !== "viewer" && !meta?.space && !FOCUS ? [{ label: "Фокус-ссылки", icon: "qr", sub: "какие сессии открыты по фокус-ссылке; отозвать", run: focusList }] : []),
     ...(meta?.role === "owner" && !FOCUS && !meta?.space ? [{ label: "Тестовые профили", icon: "flask", sub: "писать от лица сотрудника или клиента — на своих подписках", run: () => part("lab").then((m) => m.open()) }] : []),
     ...(meta?.role === "owner" && !FOCUS ? [{ label: "Анкеты клиентов", icon: "file", sub: "ссылка клиенту — ответы сюда и в бот", run: () => part("forms").then((m) => m.open()) }] : []),
     ...(meta?.role === "owner" && !FOCUS && !meta?.space ? [{ label: "Платежи", icon: "coin", sub: "счета и тарифы; оплата онлайн — когда будет юрлицо", run: () => part("billing").then((m) => m.open()) }] : []),
     ] },
     { title: "Система и справка", icon: "help", items: [
+    { label: "Что нового", icon: "spark", sub: "все обновления пульта: что и когда", run: () => part("whatsnew").then((m) => m.open()) },
     { label: "Отзыв", icon: "chat", sub: "что не так или что улучшить — текстом или голосом, со снимком экрана", run: () => part("feedback").then((m) => m.open()) },
     ...(meta?.role === "owner" && dev("dev_models_mcp") ? [{ label: T("st.title"), icon: "chip", sub: T("st.sub"), run: providersView }] : []),   // инженерный экран [У] (Gemini №13)
     ...(!FOCUS && !meta?.space && (meta?.agents || []).some((a) => a.id === "antigravity") ? [{ label: "Antigravity", icon: "chip", sub: "агент Google: вход, квота, модель — " + ((meta.agents || []).find((a) => a.id === "antigravity")?.full ? "полный доступ (решение владельца)" : "только открытые данные"), run: () => part("agy").then((m) => m.open()) }] : []),   // у каждого свой вход (agy.js)

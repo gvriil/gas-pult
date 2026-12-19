@@ -38,6 +38,7 @@ def test_about_limits_and_roles(server):
     assert call(base, "/api/project/about", {"id": pid, "instructions": "x" * 20001}, tok)[0] == 400
     assert not (shop / "CLAUDE.md").exists()                                            # отказ — файл не создан
     assert call(base, "/api/project/about", {"id": "pnone", "about": "a"}, tok)[0] == 404
-    for uid in (2, 3):
-        assert call(base, "/api/project/about", {"id": pid, "about": "a"}, p.auth.issue(uid))[0] == 403
+    # проект владельца: участнику — «проекта нет» (свои правит сам, test_own_project_edit.py), наблюдателю — 403
+    assert call(base, "/api/project/about", {"id": pid, "about": "a"}, p.auth.issue(2))[0] == 404
+    assert call(base, "/api/project/about", {"id": pid, "about": "a"}, p.auth.issue(3))[0] == 403
     assert not (shop / "CLAUDE.md").exists()
