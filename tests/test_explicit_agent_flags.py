@@ -325,3 +325,23 @@ def test_space_answer_carries_the_current_effort():
     finally:
         space_models.choices, space_models.connectable = orig
     assert got["model"] == "gemini-4-neon-medium" and got["effort"] == "medium"
+
+
+def test_claude_is_available_by_login_or_by_the_long_token(monkeypatch, tmp_path):
+    """Стенд 19.12 (e2e-smoke): долгий токен подписки лежит в config/claude/oauth-token, а в выборе Claude нет — выбор
+    смотрел только на ``claude_login``. Один признак ``claude_ready`` для выбора, запуска и платного доступа (0015)."""
+    from gas_pult import paid_access, space_models, tenants
+    claude = tmp_path / "claude"
+    claude.mkdir()
+    monkeypatch.setattr(tenants, "paths", lambda slug, base_root=None: {"claude": claude})
+    t = {"slug": "e2e-smoke", "jurisdiction": ""}
+    assert tenants.claude_ready(t) is False and paid_access.space_token("e2e-smoke") is False
+    (claude / tenants.OAUTH_FILE).write_text("секрет")                         # токен есть, входа владельца нет
+    assert tenants.claude_ready(t) is True and paid_access.space_token("e2e-smoke") is True
+    assert tenants.claude_ready({**t, "claude_login": True}) is True
+    monkeypatch.setattr(space_models.tenants, "load", lambda slug: t)
+    found = space_models.choices("e2e-smoke", ["opus", "sonnet"], keys_of=lambda s: set(), gemini=lambda s: False)
+    assert [p["id"] for p in found] == ["claude"]                                         # Claude в выборе есть
+    assert tenants.check_profile("claude", "", tenants.claude_ready(t)) == "claude"
+    (claude / tenants.OAUTH_FILE).unlink()
+    assert space_models.choices("e2e-smoke", ["opus"], keys_of=lambda s: set(), gemini=lambda s: False) == []

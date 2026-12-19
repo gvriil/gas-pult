@@ -326,6 +326,18 @@ def path_env(slug: str, base_root: Path | None = None) -> str:
 OAUTH_FILE = "oauth-token"   # долгий токен подписки в config/claude пространства (0600 его пользователя)
 
 
+def claude_ready(t: dict, base_root: Path | None = None) -> bool:
+    """Claude в пространстве доступен: вход владельца (``claude_login``) ИЛИ долгий токен подписки пространства
+    (``oauth-token``, #756). Один признак для выбора модели, запуска окна и проверки платного доступа (0015):
+    раньше выбор смотрел только на ``claude_login`` и у пространства с токеном Claude в листе не было."""
+    if t.get("claude_login"):
+        return True
+    try:
+        return (paths(t["slug"], base_root)["claude"] / OAUTH_FILE).exists()
+    except (OSError, ValueError, KeyError):
+        return False
+
+
 def command(t: dict, base: str = "claude", base_root: Path | None = None, profile: str = "") -> str:
     """Команда запуска Claude Code в пространстве: своя папка Claude и файл настроек профиля с ключом (его пишет
     ``pult-tenant key`` в ``config/profiles/<id>.json``, 0600). «claude» — только после ручного входа владельца.
@@ -336,7 +348,7 @@ def command(t: dict, base: str = "claude", base_root: Path | None = None, profil
     был у программ, которые запускает Claude, и у оболочки, что остаётся в окне после его выхода."""
     p = paths(t["slug"], base_root)
     profile = check_profile(profile or t.get("profile") or default_profile(t.get("jurisdiction", "")),
-                            t.get("jurisdiction", ""), bool(t.get("claude_login")))
+                            t.get("jurisdiction", ""), claude_ready(t, base_root))
     if profile != "claude":
         base = f"{base} --settings {shlex.quote(str(p['config_profiles'] / f'{profile}.json'))}"
     elif (p["claude"] / OAUTH_FILE).exists():
@@ -373,7 +385,7 @@ def usable_profile(t: dict, wanted: str, have: set[str]) -> tuple[str, str]:
         if p and p != want and p in have:
             return p, (f"Профиль {want} в этом пространстве не настроен (нет файла настроек) — чат запущен на "
                        f"профиле {p}. Чтобы вернуть {want}, попросите владельца добавить ключ.")
-    if t.get("claude_login") and (not j or models.allowed("claude", j)):
+    if claude_ready(t) and (not j or models.allowed("claude", j)):
         return "claude", (f"Профиль {want} в этом пространстве не настроен (нет файла настроек) — чат запущен на "
                           "Claude.")
     raise RuntimeError(f"Профиль {want} в этом пространстве не настроен: нет файла настроек, и запасного профиля нет. "
