@@ -150,6 +150,9 @@ def live_part(wins, data=None):
         def project_data(self):
             return {}
 
+        def label_sid(self, w, sid):
+            pass
+
         talks = SimpleNamespace(history=lambda *a: None)          # общая история в пространствах не участвует
 
     return P()
@@ -209,3 +212,20 @@ def test_space_window_gets_the_same_label_as_owner_window(monkeypatch):
     P().label_sid({"id": "t:alexey:@45", "space": "alexey"}, "g1")
     P().label_sid({"id": "@7"}, "c1")
     assert put == [("space", "@45", "g1"), ("owner", "@7", "c1")]
+
+
+def test_found_conversation_is_labelled_once(monkeypatch, tmp_path):
+    """Окно Gemini после смены: разговор найден при чтении ленты — метка ``@gas_pult_sid`` ставится (0015),
+    один раз на пару «окно — разговор»."""
+    from gas_pult import tenants
+    monkeypatch.setattr(tenants, "paths", lambda slug, base_root=None: {"claude": tmp_path})
+    agy = Agent("Gemini", {"g1": msgs(("user", "два?"), ("assistant", "два"))}, [("g1", 100.0)])
+    monkeypatch.setattr(harness, "HARNESSES", {"claude": Fake("Claude Code", {}), "antigravity": agy})
+    monkeypatch.setattr(harness, "JOURNAL_ONLY", ("antigravity",))
+    w = {"id": "t:s:@47", "space": "s", "mark": "antigravity", "path": "/p"}
+    p = live_part([w], tmp_path)
+    put = []
+    p.label_sid = lambda win, sid: put.append((win["id"], sid))
+    p.chat_history(w)
+    p.chat_history(w)
+    assert put == [("t:s:@47", "g1")]
