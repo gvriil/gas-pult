@@ -95,7 +95,7 @@
 | `/api/stt/job` | GET | любой вошедший | `SPACE_OK`, `FOCUS` | Фоновое распознавание: состояние и текст | `id` | — |
 | `/api/stt/retry` | POST | участник и выше | `SPACE_OK`, `FOCUS` | Повторить нераспознанную запись (она хранится на сервере) | `id` | — |
 | `/api/stt/stream` | GET | без входа | `SPACE_OK` | Голос потоком: WebSocket к службе T-one; вход — первым сообщением | `WebSocket` | — |
-| `/api/tts` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO` | Озвучить ответ: звук (audio/mpeg) | `w`, `msg`, `full`, `head` | `audio/mpeg` |
+| `/api/tts` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO` | Озвучить ответ: звук (audio/mpeg) | `w`, `msg`, `full`, `head`, `k` | `audio/mpeg` |
 | `/api/tts/about` | GET | любой вошедший | `SPACE_OK`, `FOCUS` | «Что здесь умеет» — голосом (текст из карты помощника) | `screen` | — |
 | `/api/tts/warm` | GET | любой вошедший | `SPACE_OK`, `FOCUS`, `DEMO` | Прогреть синтез речи, когда открыли сессию (#190) | `w` | — |
 | `/api/voice/cards` | GET | любой вошедший | `SPACE_OK` | Карточки голосов для выбора | — | — |
