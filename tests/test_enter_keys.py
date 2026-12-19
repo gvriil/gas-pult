@@ -75,7 +75,7 @@ def test_both_fields_use_the_same_rules():
 def test_grow_up_to_six_lines():
     assert "const MAX_LINES = 6;" in SCRIPT
     assert 'function grow() { fitLines($("input"));' in SCRIPT
-    assert 'function sGrow() { fitLines($("sInput")); }' in SCRIPT
+    assert 'function sGrow() { fitLines($("sInput"));' in SCRIPT
     fit = SCRIPT[SCRIPT.index("function fitLines"):SCRIPT.index("\n}\n", SCRIPT.index("function fitLines"))]
     assert "lh * MAX_LINES" in fit and 'overflowY = h > max ? "auto" : "hidden"' in fit
 

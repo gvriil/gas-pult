@@ -1,0 +1,95 @@
+"""Модель и усилие — явно при запуске каждого агента (владелец 19.12: у Antigravity и GPT молчаливый дефолт «Авто»).
+
+Codex — ``-m`` и ``model_reasoning_effort`` (каталог ``models_cache.json``); Antigravity — ``--model`` и ``--effort``;
+выбор человека для чата (``lead``) важнее настроек, настройки — важнее первой модели каталога."""
+
+import json
+import re
+import shlex
+from types import SimpleNamespace
+
+import pytest
+
+from gas_pult import agy_journal, codex_journal, harness
+from gas_pult.panel.sessions import SessionsPart
+
+CACHE = {"models": [
+    {"slug": "gpt-hide", "visibility": "hide", "priority": 1, "default_reasoning_level": "low",
+     "supported_reasoning_levels": [{"effort": "low"}]},
+    {"slug": "gpt-6.3-astra", "display_name": "GPT-6.3-Astra", "visibility": "list", "priority": 2,
+     "default_reasoning_level": "low",
+     "supported_reasoning_levels": [{"effort": e} for e in ("low", "medium", "high")]},
+    {"slug": "gpt-6.2-sol", "visibility": "list", "priority": 3, "default_reasoning_level": "medium",
+     "supported_reasoning_levels": [{"effort": e} for e in ("medium", "high", "xhigh")]}]}
+
+
+@pytest.fixture
+def cx(tmp_path, monkeypatch):
+    (tmp_path / "models_cache.json").write_text(json.dumps(CACHE), encoding="utf-8")
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    monkeypatch.setattr(harness.Codex, "binary", lambda self: "/bin/codex")
+    return harness.HARNESSES["codex"]
+
+
+def flags(cmd):
+    t = shlex.split(cmd)
+    return {"m": t[t.index("-m") + 1] if "-m" in t else None,
+            "e": next((re.search(r'"(.*)"', x).group(1) for x in t if x.startswith("model_reasoning_effort=")), None)}
+
+
+def test_codex_catalog_hides_hidden_and_keeps_levels(cx):
+    cat = codex_journal.catalog()
+    assert [m["id"] for m in cat] == ["gpt-6.3-astra", "gpt-6.2-sol"]
+    assert cat[1]["efforts"] == ["medium", "high", "xhigh"] and cat[1]["effort"] == "medium" and cat[0]["name"]
+
+
+def test_codex_launch_is_explicit_by_default_and_by_choice(cx):
+    assert flags(cx.launch("", False, "/p")) == {"m": "gpt-6.3-astra", "e": "low"}      # первая модель и её уровень
+    assert flags(cx.launch("", False, "/p", model="gpt-6.2-sol", effort="xhigh")) == {"m": "gpt-6.2-sol", "e": "xhigh"}
+    assert flags(cx.launch("", False, "/p", model="gpt-6.2-sol", effort="low")) == {"m": "gpt-6.2-sol", "e": "medium"}
+    assert flags(cx.launch("", False, "/p", model="нет такой", effort="high")) == {"m": "gpt-6.3-astra", "e": "high"}
+    assert "resume " in cx.launch("11111111-1111-4111-8111-111111111111", True, "/p")        # и при «Продолжить»
+    resumed = cx.launch("11111111-1111-4111-8111-111111111111", True, "/p", model="gpt-6.2-sol")
+    assert flags(resumed)["m"] == "gpt-6.2-sol"
+
+
+def test_codex_without_catalog_adds_no_guesses(tmp_path, monkeypatch):
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path))
+    monkeypatch.setattr(harness.Codex, "binary", lambda self: "/bin/codex")
+    assert flags(harness.HARNESSES["codex"].launch("", False, "/p")) == {"m": None, "e": None}
+
+
+def test_codex_prefs_roundtrip():
+    st = {}
+    assert codex_journal.prefs(st) == {"model": "", "effort": ""}
+    st["codex_prefs"] = codex_journal.set_prefs(st, model="gpt-6.2-sol")
+    st["codex_prefs"] = codex_journal.set_prefs(st, effort="high")
+    assert codex_journal.prefs(st) == {"model": "gpt-6.2-sol", "effort": "high"}
+
+
+MODELS = [{"id": "gemini-4-neon-high", "title": "Gemini Neon (High)", "group": "gemini", "effort": "high"},
+          {"id": "gemini-4-neon-low", "title": "Gemini Neon (Low)", "group": "gemini", "effort": "low"}]
+
+
+def test_antigravity_explicit_defaults_and_launch(monkeypatch):
+    monkeypatch.setattr(harness.Antigravity, "binary", lambda self: "/bin/agy")
+    assert agy_journal.explicit({"model": "", "effort": ""}, MODELS)["model"] == "gemini-4-neon-high"
+    assert agy_journal.explicit({"model": "", "effort": ""}, MODELS)["effort"] == "high"
+    assert agy_journal.explicit({"model": "gemini-4-neon-low", "effort": ""}, MODELS)["effort"] == "low"
+    assert agy_journal.explicit({"model": "", "effort": "medium"}, MODELS)["effort"] == "medium"
+    # списка моделей нет — без догадок
+    assert agy_journal.explicit({"model": "", "effort": ""}, []) == {"model": "", "effort": ""}
+    ex = agy_journal.explicit({"model": "", "effort": "", "mcp": False}, MODELS)
+    cmd = harness.HARNESSES["antigravity"].launch("", False, "/p", model=ex["model"], effort=ex["effort"])
+    t = shlex.split(cmd)
+    assert t[t.index("--model") + 1] == "gemini-4-neon-high" and t[t.index("--effort") + 1] == "high"
+
+
+def test_chat_choice_only_for_the_same_agent():
+    sid = "22222222-2222-4222-8222-222222222222"
+    data = {"sessions": {sid: {"lead": {"profile": "codex", "model": "gpt-6.2-sol", "effort": "high"}}}}
+    me = SimpleNamespace(projects=object(), project_data=lambda: data)
+    codex, agy = harness.HARNESSES["codex"], harness.HARNESSES["antigravity"]
+    assert SessionsPart.chat_choice(me, codex, {"sid": sid})["model"] == "gpt-6.2-sol"
+    assert SessionsPart.chat_choice(me, agy, {"sid": sid}) == {}                  # выбор Codex Antigravity не достаётся
+    assert SessionsPart.chat_choice(me, codex, {}) == {} and SessionsPart.chat_choice(me, codex, None) == {}

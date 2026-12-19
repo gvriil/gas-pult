@@ -2,7 +2,7 @@
   "00 GET /api/commands": [200, "application/json", {"items": [{"id": "c1"}]}, [["command_log", [true], []]], []],
   "01 GET /api/commands (viewer)": [200, "application/json", {"items": [{"id": "c1"}]}, [["command_log", [false], []]], []],
   "02 GET /api/commands (member)": [200, "application/json", {"items": [{"id": "c1"}]}, [["command_log", [false], []]], []],
-  "03 GET /api/commands (spacer)": [403, "application/json", {"error": "в демо-пространстве этого нет", "code": "space"}, [], []],
+  "03 GET /api/commands (spacer)": [403, "application/json", {"error": "Это действие доступно только владельцу пульта", "code": "space"}, [], []],
   "04 GET /api/commands (anon)": [401, "application/json", {"error": "нужен вход"}, [], []],
   "05 GET /api/commands/output?id=c1": [200, "application/json", {"out": "вывод"}, [["journal.output", ["c1"], []]], []],
   "06 GET /api/commands/output?id=nope": [404, "application/json", {"error": "вывода этой команды уже нет"}, [["journal.output", ["nope"], []]], []],

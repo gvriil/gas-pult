@@ -210,7 +210,7 @@ def test_ui_bug_button_and_team_card():
     html = (web / "index.html").read_text(encoding="utf-8")
     assert 'id="bugBtn"' in html and "bug: '" in html and 'part("bugreport")' in html
     assert "class=\"tmsg" in html and "setTeam(h.team)" in html
-    assert len(html.encode()) < 770000
+    assert len(html.encode()) < 760000
     js = (web / "js/bugreport.js").read_text(encoding="utf-8")
     assert '"/api/bug"' in js and "import " not in js                       # без зависимостей
 

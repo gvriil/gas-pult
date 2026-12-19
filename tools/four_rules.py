@@ -153,6 +153,17 @@ def check_api_spec(root: Path) -> dict:
                 "python -m gas_pult.api_spec --check", out if r.returncode else [])
 
 
+def check_space_labels(root: Path) -> dict:
+    """Каждый адрес API размечен для пространства (access.py): участник в своих границах, пусто или владельцу.
+    Новый адрес без метки — ОШИБКА: иначе клиент в пространстве молча получает 403 (19.12: /api/revive, /api/mcp)."""
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, [str(root / "src"), os.environ.get("PYTHONPATH")])))
+    r = subprocess.run([sys.executable, "-m", "gas_pult.api_spec", "--space-labels"], cwd=root, env=env,
+                       capture_output=True, text=True, timeout=120)
+    out = [s for s in (r.stdout + r.stderr).strip().splitlines() if s]
+    return item(3, "каждый адрес API размечен для пространства", OK if r.returncode == 0 else ERR,
+                "src/gas_pult/access.py", out[:12] if r.returncode else [])
+
+
 # ── правило 4: экономить с умом (не на деньгах) ──────────────────────────────────────────────────────────────────
 
 
@@ -251,7 +262,7 @@ RULES = {1: "MVP на фундаменте", 2: "модульный моноли
 
 def collect(root: Path = ROOT, run_tests: bool = True) -> list[dict]:
     rows = [check_sizes(root), check_store(root), check_ci(root), check_known_violations(root),
-            check_api_spec(root), check_billing_float(root), check_journal_append_only(root),
+            check_api_spec(root), check_space_labels(root), check_billing_float(root), check_journal_append_only(root),
             *check_tests(root, run_tests)]
     return sorted(rows, key=lambda r: r["rule"])
 

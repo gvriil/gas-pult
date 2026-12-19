@@ -33,6 +33,7 @@ from gas_pult import (
     balance,
     chatmcp,
     claude_trust,
+    codex_journal,
     ctxsnap,
     drive_inbox,
     fallback,
@@ -1006,12 +1007,21 @@ class SessionsPart:
         (``agy_full``): только у владельца и только у окна владельца — функция «включён ли сейчас» (``sync_mcp``
         спросит её под замком), у остальных False. ``w`` — окно: чьё оно. У остальных агентов — пусто."""
         if not getattr(h, "PER_USER", False):                # Codex: окну гостя — свой CODEX_HOME (guest_agents.py)
-            return guest_agents.kw(h.name, getattr(self, "focus", None), w, guest, getattr(self, "cfg", None))
+            out = guest_agents.kw(h.name, getattr(self, "focus", None), w, guest, getattr(self, "cfg", None))
+            if h.name == "codex":                            # модель и усилие — явно: выбор чата → настройки → каталог
+                lead = self.chat_choice(h, w)
+                p = codex_journal.prefs(self.pult.state())
+                out = {**out, "model": lead.get("model") or p["model"], "effort": lead.get("effort") or p["effort"]}
+            return out
         if w is not None:
             person = self.window_person(w)
         if person is not None and (no := gate.why(h.name, person=person, state=self.pult.state())):
             raise ValueError(no)
         p = agy_journal.prefs(self.pult.state(), person)
+        lead = self.chat_choice(h, w)                        # выбор этого чата важнее настроек человека
+        p = {**p, "model": lead.get("model") or p["model"], "effort": lead.get("effort") or p["effort"]}
+        home = self.pult.claude_dir(person) if person is not None else None
+        p = agy_journal.explicit(p, agy_journal.models_cached(home).get("models") or [])
         own = person is None and not guest and not (w and w.get("focus")) and (w is None or self.window_is_owner(w))
         out = {"home": self.pult.claude_dir(person) if person is not None else None, "model": p["model"],
                "effort": p["effort"], "mcp": p["mcp"],
@@ -1019,6 +1029,12 @@ class SessionsPart:
         if person is None:                                   # участнику — его HOME; гостю по ссылке — гостевая
             out.update(guest_agents.kw(h.name, getattr(self, "focus", None), w, guest, getattr(self, "cfg", None)))
         return out
+
+    def chat_choice(self, h, w: dict | None) -> dict:
+        """Модель и усилие, выбранные человеком для ЭТОГО чата у этого агента (``lead`` чата), иначе пусто."""
+        sid = str((w or {}).get("sid") or "")
+        lead = projects.lead_of(self.project_data(), sid) if sid and getattr(self, "projects", None) is not None else {}
+        return lead if lead.get("profile") == h.name else {}
 
     CLAUDE_MISSING = ("В пространстве ещё не установлен Claude Code — сессия не запустится. Владелец пульта уже "
                       "знает; попробуйте через несколько минут.")
@@ -1306,6 +1322,7 @@ class SessionsPart:
             with contextlib.suppress(OSError, LookupError):
                 self.tmux.set_focus(wid, str(w["focus"]))
         self.focus.move(w["id"], wid)
+        getattr(self.pult, "note_moved", lambda *a: None)(w["id"], wid)
         if routes := getattr(self.pult, "routes", None):
             routes.moved(w["id"], wid)
         session_ops.keep_choice(self.pult, w["id"], wid, model_used, effort_used if effort_flag(effort_used) else "")
@@ -1377,6 +1394,7 @@ class SessionsPart:
                 with contextlib.suppress(OSError, LookupError):
                     self.tmux.set_focus(wid, str(w["focus"]))
             self.focus.move(w["id"], wid)
+            getattr(self.pult, "note_moved", lambda *a: None)(w["id"], wid)
             if routes := getattr(self.pult, "routes", None):
                 routes.moved(w["id"], wid)
             if interrupted:
@@ -1455,6 +1473,7 @@ class SessionsPart:
         self.focus.move(w["id"], wid)                   # фокус-ссылка — за той же сессией в новом окне
         if profile == "claude":                         # выбор человека: после сна и перезагрузки — тоже подписка
             self.pult.edit_state(lambda now: {"claude_pinned": fallback.pin(now, sid)})
+        getattr(self.pult, "note_moved", lambda *a: None)(w["id"], wid)
         if routes := getattr(self.pult, "routes", None):    # ответы в Telegram на старые сообщения — в новое окно
             routes.moved(w["id"], wid)
         # выбор — только этого чата: «Продолжить» и перезапуск — с ним

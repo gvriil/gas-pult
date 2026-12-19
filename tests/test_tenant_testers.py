@@ -370,7 +370,7 @@ def test_guest_without_telegram_sees_only_own_space(world):
     for wid in (w["owner_w"], w["other_w"]):
         assert call(w, f"/api/screen?w={q(wid)}", who="guest")[0] == 404
         assert call(w, "/api/send", {"w": wid, "text": "x"}, who="guest")[0] == 404
-    for path in ("/api/people", "/api/modules", "/api/providers", "/api/notify-done"):
+    for path in ("/api/people", "/api/modules", "/api/providers"):
         assert call(w, path, who="guest")[1].get("code") == "space", path
     assert call(w, "/api/meta", who="guest")[1]["projects"] == []
 
