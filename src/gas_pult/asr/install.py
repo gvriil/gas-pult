@@ -74,7 +74,39 @@ def systemctl(*args: str, check: bool = True) -> subprocess.CompletedProcess:
     return subprocess.run(["systemctl", "--user", *args], check=check, capture_output=True, text=True)
 
 
-def install(python: str | None = None, model: Path | None = None, enable: bool = False, say=print) -> None:
+def giga_unit_text(python: Path, src: Path, sock: Path, hf: Path, threads: int = 4,
+                   idle: int | None = None) -> str:
+    from gas_pult.asr import giga
+    tpl = resources.files("gas_pult.asr").joinpath("gas-pult-asr-giga.service").read_text(encoding="utf-8")
+    return tpl.format(python=python, src=src, socket=sock, hf=hf, threads=threads,
+                      idle=giga.IDLE if idle is None else idle)
+
+
+def install_giga(py: Path, root: Path, say=print) -> None:
+    """GigaAM-v4: пакеты onnx-asr в тот же venv, модель и голосовой детектор — в ``asr/hf`` (сеть нужна один раз),
+    юнит ``gas-pult-asr-giga.service`` (по требованию, без автозапуска, ``MemoryMax=3G``)."""
+    from gas_pult.asr import giga
+    tmp, hf = root / "tmp", root / "hf"
+    tmp.mkdir(exist_ok=True)
+    req = resources.files("gas_pult.asr").joinpath("requirements-giga.txt")
+    with resources.as_file(req) as rp:
+        say("• пакеты: onnx-asr, huggingface_hub")
+        subprocess.run([str(py), "-m", "pip", "install", "-q", "--disable-pip-version-check", "-r", str(rp)],
+                       check=True, env={**os.environ, "TMPDIR": str(tmp)})
+    shutil.rmtree(tmp, ignore_errors=True)
+    say("• модель GigaAM-v4 E2E и детектор речи — с Hugging Face (один раз, ~0,5 ГБ)")
+    code = "import onnx_asr; onnx_asr.load_model('gigaam-v4-e2e-rnnt'); onnx_asr.load_vad('silero')"
+    subprocess.run([str(py), "-c", code], check=True, env={**os.environ, "HF_HOME": str(hf)})
+    src = Path(gas_pult.__file__).resolve().parent.parent
+    unit = giga.unit_file()
+    unit.parent.mkdir(parents=True, exist_ok=True)
+    unit.write_text(giga_unit_text(py, src, giga.socket_path(), hf))
+    systemctl("daemon-reload")
+    say(f"• юнит: {unit} (по требованию, выходит после {giga.IDLE} с простоя, MemoryMax=3G, без свопа)")
+
+
+def install(python: str | None = None, model: Path | None = None, enable: bool = False, say=print,
+            giga: bool = False) -> None:
     root = asr.home()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(root, 0o700)                                       # сокет и модель — только владельцу
@@ -92,6 +124,8 @@ def install(python: str | None = None, model: Path | None = None, enable: bool =
     shutil.rmtree(tmp, ignore_errors=True)
     dest = root / "model" / "model.onnx"
     say("• " + fetch_model(dest, model))
+    if giga:
+        install_giga(py, root, say)
     src = Path(gas_pult.__file__).resolve().parent.parent     # откуда взят пакет: боевая копия или venv
     unit = unit_path()
     unit.parent.mkdir(parents=True, exist_ok=True)

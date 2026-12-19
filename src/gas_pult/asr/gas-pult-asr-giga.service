@@ -1,0 +1,16 @@
+# Шаблон юнита GigaAM-v4 (gas-pult asr install --giga подставляет пути). Поднимается по требованию (asr.giga),
+# после простоя {idle} с выходит сам (код 0) — память свободна.
+[Unit]
+Description=gas-pult-asr-giga — пересчёт итога диктовки (GigaAM-v4, CPU)
+
+[Service]
+ExecStart={python} -m gas_pult.asr.giga_service --socket {socket} --threads {threads} --idle {idle}
+Environment=PYTHONPATH={src}
+Environment=OMP_NUM_THREADS={threads}
+Environment=HF_HOME={hf}
+Environment=HF_HUB_OFFLINE=1
+Restart=no
+# Модель в памяти ≈ 2 ГБ (замер 19.12: пик 2,0 ГБ). Больше 3 ГБ — служба падает, своп не трогает: пульт не страдает.
+MemoryMax=3G
+MemorySwapMax=0
+OOMScoreAdjust=500
