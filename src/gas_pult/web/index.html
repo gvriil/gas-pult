@@ -6778,8 +6778,9 @@ function goFromLink() {                                // #go=<id> из бота
   if (!FOCUS && params.get("focusask") && meta?.role === "owner") part("focusdev").then((m) => m.ask(params.get("focusask"), params.get("do"))).catch(() => {});   // «Просят доступ» (22.11)
   const id = new URLSearchParams(location.hash.slice(1)).get("go") || params.get("go");
   if (id && /^go:[a-z0-9.\-]+$/.test(id)) setTimeout(() => go(id), 300);
-  const sid = params.get("session");                  // «📱 Открыть сессию» из бота (зов тестировщика на помощь)
+  const sid = params.get("session"), win = params.get("win");   // «📱 Открыть сессию» из бота; «?win=<имя окна>» — js/winlink.js
   if (sid && !DEMO && !SIM.on) setTimeout(async () => { await refresh(); if (sessions.some((x) => x.id === sid)) openSession(sid); }, 300);
+  else if (win && !FOCUS && !SIM.on) setTimeout(() => part("winlink").then((m) => m.open(win)).catch(() => {}), 300);
   // Вход — сразу пустой чат, как в claude.ai (владелец 19.11: «один чат с полем ввода и настройками»); список — в панели
   else if (!id && !DEMO && !FOCUS && !SIM.on && !params.get("open") && meta?.role !== "viewer")
     setTimeout(async () => { await refresh(); if (view === "home" && !current && (projOn() && projData?.projects?.length || meta?.space)) newChat(); }, 300);
