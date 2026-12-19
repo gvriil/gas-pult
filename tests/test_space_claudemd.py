@@ -80,3 +80,43 @@ def test_meta_keeps_assistant_name_between_updates():
     assert tenant_admin.meta_of(m, "demo")["assistant"] == "Мира"                  # create без --assistant — прежнее
     assert "assistant" not in tenant_admin.meta_of(None, "demo")
     assert tenants.check_persona("business_owner") == "business_owner"
+
+
+# --- часовой пояс нового пространства (штаб 19.12): из страны, ключ --tz важнее ---------------------------------------
+
+def test_tz_table_and_override():
+    assert tenants.tz_of({"jurisdiction": "RU"}) == "Europe/Moscow"
+    assert tenants.tz_of({"jurisdiction": "ae"}) == "Asia/Dubai"
+    assert tenants.tz_of({"jurisdiction": "RU", "tz": "Asia/Yekaterinburg"}) == "Asia/Yekaterinburg"   # --tz важнее
+    assert tenants.tz_of({"jurisdiction": "XX"}) == "" and tenants.tz_of({}) == ""
+    assert tenants.check_tz("Europe/Berlin") == "Europe/Berlin" and tenants.check_tz("") == ""
+    with pytest.raises(ValueError, match="часового пояса"):
+        tenants.check_tz("Mars/Olympus")
+
+
+def test_meta_keeps_tz():
+    m = tenant_admin.meta_of(None, "demo", tz="Europe/Madrid")
+    assert m["tz"] == "Europe/Madrid" and tenant_admin.meta_of(m, "demo")["tz"] == "Europe/Madrid"
+    with pytest.raises(ValueError):
+        tenant_admin.meta_of(None, "demo", tz="nope")
+
+
+def test_install_tz_writes_once_and_never_overwrites_choice(tmp_path, monkeypatch):
+    lay, _ = _space(tmp_path, monkeypatch, jurisdiction="DE")
+    s = tenant_admin.Sys(out=lambda *_: None)
+    f = tenants.paths("demo", lay.tenants)["home"] / ".lagoda/settings.json"
+    tenant_admin.install_tz(lay, s, "demo")
+    assert json.loads(f.read_text()) == {"tz": "Europe/Berlin"} and os.stat(f).st_mode & 0o777 == 0o600
+    f.write_text(json.dumps({"tz": "Asia/Tokyo", "x": 1}))                    # человек выбрал сам
+    tenant_admin.install_tz(lay, s, "demo")
+    assert json.loads(f.read_text()) == {"tz": "Asia/Tokyo", "x": 1}
+
+
+def test_install_tz_without_country_or_dry_run_writes_nothing(tmp_path, monkeypatch):
+    lay, _ = _space(tmp_path, monkeypatch)                                   # страны нет
+    f = tenants.paths("demo", lay.tenants)["home"] / ".lagoda/settings.json"
+    tenant_admin.install_tz(lay, tenant_admin.Sys(out=lambda *_: None), "demo")
+    assert not f.exists()
+    lay2, _ = _space(tmp_path / "b", monkeypatch, jurisdiction="NL")
+    tenant_admin.install_tz(lay2, tenant_admin.Sys(dry=True, out=lambda *_: None), "demo")
+    assert not (tenants.paths("demo", lay2.tenants)["home"] / ".lagoda").exists()
