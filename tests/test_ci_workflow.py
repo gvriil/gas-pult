@@ -65,6 +65,17 @@ def test_retry_once_only_runner_not_acquired():
         assert subprocess.run(["bash", "-n"], input=script, text=True).returncode == 0
 
 
+def test_failed_main_run_opens_or_comments_issue():
+    """19.12: выкладка не ждёт тесты; упали на main — issue «тесты-упали», повтор — комментарий в открытый issue."""
+    ci = (WF / "ci.yml").read_text()
+    r = jobs(ci)["report"]
+    assert "github.event_name != 'pull_request'" in r and "contains(needs.*.result, 'failure')" in r
+    assert "needs: [test, passkeys, browser]" in r and "issues: write" in r
+    assert "gh issue create" in r and "gh issue comment" in r
+    assert 'label="тесты-упали"' in r
+    assert "report" not in jobs(ci)["build"].split("needs:")[1].splitlines()[0]          # build не ждёт отчёт
+
+
 def test_browser_tests_run_in_ci_without_skips():
     """13.11: 25 браузерных тестов в CI молча пропускались — playwright не ставился. Теперь — задание «browser»."""
     js = jobs((WF / "ci.yml").read_text())
