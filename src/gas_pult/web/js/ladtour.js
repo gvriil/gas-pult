@@ -34,7 +34,7 @@ const CSS = `
 .lt-card p { margin: 0 0 14px; color: var(--text-secondary); font-size: calc(15px * var(--fz, 1)); line-height: 1.45; }
 .lt-row { display: flex; align-items: center; gap: 8px; }
 .lt-row .n { margin-right: auto; color: var(--text-muted); font-size: calc(13px * var(--fz, 1)); }
-.lt-card .btn { width: auto; min-height: 44px; padding: 0 18px; margin: 0; }
+.lt-card .btn { width: auto; margin: 0; }
 .lt-tabs { display: flex; gap: 6px; margin: 0 0 12px; }
 .lt-tabs button { min-height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border-subtle); background: transparent;
   color: var(--text-secondary); font-weight: 500; }

@@ -32,7 +32,7 @@ body:has(.bd-bg) .notices { z-index: 61; }
 .bd li .who { font-weight: 600; }
 .bd .warn { color: var(--status-approval); } .bd .bad { color: var(--status-danger); }
 .bd .acts { flex: none; display: flex; gap: 4px; }
-.bd .acts button { width: auto; min-height: 40px; margin: 0; padding: 0 12px; }
+.bd .acts button { width: auto; min-height: 36px; margin: 0; padding: 0 12px; }
 @media (max-width: 600px) { .bd li { flex-wrap: wrap; row-gap: 6px; } .bd li .acts { width: 100%; justify-content: flex-end; } }
 .bd a { color: var(--accent-primary); }
 .bd .empty { color: var(--text-muted); padding: 6px 0; }

@@ -83,7 +83,7 @@ const CARD_CSS = `.sheet.tsk { padding-bottom: calc(10px + env(safe-area-inset-b
 .tsk-add input::placeholder { color: var(--field-ph); }
 .tsk-add input[type=date] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .tsk-add { position: relative; }
-.sheet .tsk-add .tsk-due { width: auto; min-width: 40px; background: transparent; gap: 4px; padding: 0 8px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); }
+.sheet .tsk-add .tsk-due { flex: none; min-width: 36px; gap: 4px; margin: 0; padding: 0 8px; background: transparent; color: var(--text-secondary); }
 .sheet .tsk-add .tsk-due .i { color: var(--text-secondary); } .sheet .tsk-add .tsk-due:hover { background: var(--bg-subtle); }
 .sheet .tsk-add .tsk-due span:empty { display: none; }
 .sheet .tsk-add button[type=submit] { width: 40px; min-height: 40px; padding: 0; justify-content: center; border-radius: var(--radius-sm); background: var(--accent-primary); flex: none; }
@@ -180,7 +180,7 @@ function tasksSheet(keep) {
   styles();
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.tasks");
   bg.innerHTML = `<div class="sheet tsk" role="dialog" aria-label="Задачи" data-tasks="1"><h3>Задачи${open.length ? " · не решено " + open.length : ""}</h3>
-    <form class="tsk-add" autocomplete="off"><input id="tskNew" maxlength="200" placeholder="Добавить задачу" aria-label="Новая задача — Enter, чтобы добавить" enterkeyhint="done"><button type="button" class="tsk-due" data-due aria-label="Срок — по желанию" title="Срок — по желанию">${ic("cal")}<span></span></button><input id="tskDue" type="date" tabindex="-1" aria-hidden="true"><button type="submit" aria-label="Добавить">${ic("plus")}</button></form>
+    <form class="tsk-add" autocomplete="off"><input id="tskNew" maxlength="200" placeholder="Добавить задачу" aria-label="Новая задача — Enter, чтобы добавить" enterkeyhint="done"><button type="button" class="btn quiet sm tsk-due" data-due aria-label="Срок — по желанию" title="Срок — по желанию">${ic("cal")}<span></span></button><input id="tskDue" type="date" tabindex="-1" aria-hidden="true"><button type="submit" aria-label="Добавить">${ic("plus")}</button></form>
     ${open.length ? "" : `<p class="tsk-empty">Всё решено. Скажите агенту в чате «добавь задачу …» — она появится здесь.</p>`}
     <div id="trkBox">${trkHtml(f)}</div>${body}<button class="cancel" data-close>Закрыть</button></div>`;
   document.body.append(bg);

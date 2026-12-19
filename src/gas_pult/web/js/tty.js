@@ -99,10 +99,10 @@ function ttyOpenX(wid) {
   const baseHint = () => hint(fine ? "Щёлкните по экрану и печатайте: клавиши уходят прямо в окно. Ctrl+F — поиск по истории." : "Текст — в строке внизу, Enter отправит; спецклавиши — над ней. Ctrl — нажмите, затем букву.");
   function top() {                                         // что выше загруженного: ещё страницы, начало истории, журнал
     const t = $$("ttyTop"), canLog = st.kind === "session" || st.kind === "stopped";
-    const logBtn = canLog && st.mode === "tmux" ? `<button type="button" data-tlog>Раньше — журнал сессии</button>` : "";
-    if (st.mode === "log") t.innerHTML = st.logMore ? `<button type="button" data-tolder>Показать раньше</button>` : "Начало журнала сессии.";
+    const logBtn = canLog && st.mode === "tmux" ? `<button type="button" class="btn ghost sm" data-tlog>Раньше — журнал сессии</button>` : "";
+    if (st.mode === "log") t.innerHTML = st.logMore ? `<button type="button" class="btn ghost sm" data-tolder>Показать раньше</button>` : "Начало журнала сессии.";
     else if (!st.alive) t.innerHTML = `Окна больше нет — истории tmux нет.${logBtn}`;
-    else if (st.lo > st.floor) t.innerHTML = `Выше ещё ${st.lo - st.floor} строк <button type="button" data-tolder>Показать</button>`;
+    else if (st.lo > st.floor) t.innerHTML = `Выше ещё ${st.lo - st.floor} строк <button type="button" class="btn ghost sm" data-tolder>Показать</button>`;
     else t.innerHTML = (st.floor > 0 ? "Глубже 20 000 строк история окна не показывается." : "Это начало истории — раньше ничего не сохранилось.") + logBtn;
   }
   function render(how = {}) {                               // how: {stick: вниз, prepend: сохранить место}
@@ -190,7 +190,7 @@ function ttyOpenX(wid) {
         icon: "eye", sub: t.busy ? "занята: " + t.cmd : "свободна", run: async () => { await tabHide(t.id, false); tabGo(t.id); } }))]
         : [{ info: true, icon: "eye", label: "Скрытых вкладок нет" }]),
       { sep: true },
-      { label: "Завершить эту вкладку", icon: "x", danger: true, sub: "окно терминала закроется вместе с тем, что в нём запущено",
+      { label: "Завершить эту вкладку", icon: "x", sub: "окно терминала закроется вместе с тем, что в нём запущено",
         run: () => confirmDanger("Завершить вкладку? Окно закроется, запущенная в нём программа остановится.", async () => {
           try { await api("/api/shell/end", { id: wid }); } catch (e) { return toast(e.message, 5000); }
           const next = (st.tabs || []).find((t) => t.id !== wid && !t.hidden);
