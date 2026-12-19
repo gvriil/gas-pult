@@ -155,11 +155,11 @@ def test_asr_status_check_uninstall(home, monkeypatch, capsys):
     cli.cmd_asr(ns(action="uninstall"))
     assert done == [1]
 
-    def broken(*a):
+    def broken(*a, **kw):
         raise OSError("нет места")
     monkeypatch.setattr(install, "install", broken)
     with pytest.raises(SystemExit, match="нет места"):
-        cli.cmd_asr(ns(action="install", python="python3", model=None, enable=False))
+        cli.cmd_asr(ns(action="install", python="python3", model=None, enable=False, giga=False))
 
 
 def test_webapp_and_run(home, monkeypatch):
