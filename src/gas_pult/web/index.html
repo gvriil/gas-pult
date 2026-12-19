@@ -1969,6 +1969,34 @@ function navProj(p, list, open, grp) {
   return `<div class="nrow proj${p.pinned ? " pinned" : ""}" data-np="${esc(p.id)}"${og(grp || "proj", "P" + p.id)} role="listitem" tabindex="0" aria-expanded="${open}" title="${esc(p.name)}">${ic("chevron", "nchev")}<span class="nm">${esc(p.name)}</span><span class="tm">${esc(n)}</span>${add}${navBtns(p, canPin(p))}</div>`
     + (open ? ordBy("p:" + p.id, list, skey).map((s) => navRow(s, true, "p:" + p.id)).join("") + `<div class="nrow sub all" data-nall="${esc(p.id)}" role="listitem" tabindex="0"><span class="nm">Все чаты проекта${p.chats ? " · " + p.chats : ""}</span></div>` : "");
 }
+// FINDER:begin — поиск чатов и окон (GAS-123 У4): латиница и кириллица — одно и то же («газ пульт» = gas-pult), «гп»/«gp» —
+// первые буквы слов, число находит окна, где оно есть в имени. Порядок: слово целиком → начало слова → вхождение.
+const FOLD_MAP = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", э: "e", ж: "j", з: "s", и: "i", й: "i", ы: "i", к: "k",
+  л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "k", ч: "c", ш: "h", щ: "h",
+  ъ: "", ь: "", ю: "u", я: "a", z: "s", c: "k", q: "k", w: "v", y: "i", x: "ks" };
+function foldText(s) {                                    // нижний регистр, одна «азбука», слова через пробел
+  return String(s || "").toLowerCase().replace(/[^a-zа-яё0-9]+/g, " ").replace(/[а-яё]|[zcqwyx]/g, (c) => FOLD_MAP[c] ?? c).replace(/\s+/g, " ").trim();
+}
+function finderScore(query, fields) {                 // 0 — лучше всего; Infinity — не подходит. Все слова запроса — в одном поле
+  const qs = foldText(query).split(" ").filter(Boolean);
+  if (!qs.length) return 0;
+  let best = Infinity;
+  for (const raw of fields) {
+    const text = foldText(raw), words = text.split(" ").filter(Boolean);
+    if (!words.length) continue;
+    const initials = words.filter((w) => /^[a-z]/.test(w)).map((w) => w[0]).join("");
+    let sum = 0;
+    for (const q of qs) {
+      const s = words.includes(q) ? 0 : words.some((w) => w.startsWith(q)) ? 1 : /^[a-z]{2,}$/.test(q) && initials.startsWith(q) ? 1 : text.includes(q) ? 2 : Infinity;
+      sum += s;
+      if (s === Infinity) break;
+    }
+    best = Math.min(best, sum - (sum < Infinity && text === qs.join(" ") ? 0.5 : 0));        // имя целиком совпало — выше всех
+  }
+  return best;
+}
+const sessionFields = (x) => [x.name, x.wname, x.title, x.path ? String(x.path).split("/").pop() : "", [x.name, x.wname, x.title].filter(Boolean).join(" ")];
+// FINDER:end
 function renderNav() {
   if (NAV.drag) return;                               // тянут строку — список не трогаем (js/order.js)
   const on = navOn();
@@ -1978,18 +2006,20 @@ function renderNav() {
   setHidden($("composeBtn"), !on || meta?.role === "viewer" || two || view !== "home");
   setHidden($("navCloseBtn"), two); syncBack(); $("nav").inert = !on || (!two && !NAV.open) || (two && sideMini);
   if (!on) { if (NAV.open) navOpen(false); return; }
-  const q = NAV.q.trim().toLowerCase(), hit = (t) => !q || String(t || "").toLowerCase().includes(q);
+  const q = NAV.q.trim().toLowerCase(), hit = (t) => !q || finderScore(q, [t]) < Infinity;
   const ss = sessions.filter((x) => !NAV.gone.has(x.id)), nm = (x) => x.name + " " + (x.wname || "");
+  const sc = (x) => (q ? finderScore(q, sessionFields(x)) : 0), shit = (x) => sc(x) < Infinity;      // чат найден по имени, окну, названию
+  const byFound = (a, b) => sc(a) - sc(b) || lastMsg(b) - lastMsg(a);
   const projs = projOn() ? projData?.projects || [] : [];
   const ofProj = (p) => ss.filter((x) => x.project === p.id).sort((a, b) => lastMsg(b) - lastMsg(a));
-  const pv = (p, grp) => { const l = ofProj(p).filter((x) => !q || hit(nm(x)) || hit(p.name)); return (hit(p.name) || l.length) ? navProj(p, l, !!q || NAV.exp.has(p.id), grp) : ""; };
+  const pv = (p, grp) => { const l = ofProj(p).filter((x) => !q || shit(x) || hit(p.name)); return (hit(p.name) || l.length) ? navProj(p, l, !!q || NAV.exp.has(p.id), grp) : ""; };
   const sec = (t) => `<div class="nav-sec" role="presentation">${t}</div>`;
   const shut = (k) => !q && NAV.shut.has(k);
   const fold = (k, t) => `<button type="button" class="nav-sec fold" data-nsec="${k}" aria-expanded="${!shut(k)}">${ic("chevron", "nchev")}<span>${t}</span></button>`;
   const pins = ordBy("pins", [...projs.filter((p) => p.pinned).map((p) => ({ k: "P" + p.id, h: () => pv(p, "pins") })),
-    ...ss.filter((x) => x.pinned && hit(nm(x))).sort((a, b) => lastMsg(b) - lastMsg(a)).map((x) => ({ k: skey(x), h: () => navRow(x, false, "pins") }))], (x) => x.k).map((x) => x.h()).join("");
+    ...ss.filter((x) => x.pinned && shit(x)).sort(byFound).map((x) => ({ k: skey(x), h: () => navRow(x, false, "pins") }))], (x) => x.k).map((x) => x.h()).join("");
   const groups = ordBy("proj", projs.filter((p) => !p.pinned), (p) => "P" + p.id).map((p) => pv(p)).join("");
-  const recent = ordBy("chats", ss.filter((x) => !x.pinned && hit(nm(x))).sort((a, b) => lastMsg(b) - lastMsg(a)), skey);
+  const recent = ordBy("chats", ss.filter((x) => !x.pinned && shit(x)).sort(byFound), skey);
   const cmds = q ? palCmds().filter((c) => hit(c.label + " " + (c.kw || ""))) : [];   // палитра: при поиске — и команды
   const orphN = (projData?.orphans || []).reduce((n, x) => n + (x.chats || 0), 0);
   const orph = orphN && !q ? `<div class="nrow" role="listitem" tabindex="0" data-norph>${ic("chat", "ncmd")}<span class="nm">Чаты без проекта</span><span class="tm">${orphN}</span></div>` : "";
