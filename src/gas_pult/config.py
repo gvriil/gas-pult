@@ -88,6 +88,9 @@ class Config:
     # false — не проверять страну людей (владелец 18.12, время тестов): поставщиков открывает панель («Люди» →
     # «Поставщики»), страна — только регион сервера. Условия поставщиков по странам при этом не меняются.
     country_check: bool = True
+    # Фаза теста (decisions/0014, владелец 19.12): участник пространства запускает Claude на долгом входе подписки
+    # этого пространства (config/claude/oauth-token). false — прежний запрет («подписка только владельца»).
+    test_phase: bool = True
     auto_close_days: int = 0                                # закрыть сессию без активности N дней (0 — никогда)
     email: dict = field(default_factory=dict)               # [email]: SMTP входа по коду (emailcode.py); {} — выкл.
     passkeys: dict = field(default_factory=dict)            # [passkeys]: rp_id и origin (passkeys.py); {} — выкл.
@@ -155,7 +158,7 @@ def load() -> Config:
         raise ConfigError(f"В {path} region — код страны из двух букв, например \"NL\"")
     if raw.get("storage", "json") not in ("json", "dual", "sqlite"):
         raise ConfigError(f"В {path} storage — \"json\", \"dual\" или \"sqlite\"")
-    for name in ("personal_voices", "auto_approve", "owner_lab_mode", "country_check"):
+    for name in ("personal_voices", "auto_approve", "owner_lab_mode", "country_check", "test_phase"):
         if not isinstance(raw.get(name, False), bool):
             raise ConfigError(f"В {path} {name} — true или false")
     for sec, keys in SECTIONS.items():
