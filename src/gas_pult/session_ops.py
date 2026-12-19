@@ -479,6 +479,7 @@ def _apply_bot_choice(pult, w: dict, executor: str, provider: str, model: str, e
         with contextlib.suppress(OSError, LookupError):
             pult.tmux.set_focus(wid, str(w["focus"]))
     pult.focus.move(w["id"], wid)
+    getattr(pult, "note_moved", lambda *a: None)(w["id"], wid)
     if routes := getattr(pult, "routes", None):
         routes.moved(w["id"], wid)
 
