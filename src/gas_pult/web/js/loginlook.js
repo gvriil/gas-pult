@@ -75,7 +75,7 @@ body.lg-look #login .lg-ctrl .scn-opts button[aria-pressed="true"], body.lg-look
 body.lg-look #login h2 { font: 600 28px/1.15 var(--lg-font); letter-spacing: -.025em; margin: 0 0 8px !important; color: var(--lg-text); }
 body.lg-look #login .note, body.lg-look #login .hint, body.lg-look #login label { color: var(--lg-text2); }
 body.lg-look #login h2 + .note { font-size: 15px; line-height: 1.45; margin: 0 0 24px !important; }
-body.lg-look #login .btn { width: 100%; min-height: 52px; border-radius: var(--radius-sm); font: 600 15px/1.2 var(--lg-font); margin: 0 0 10px;
+body.lg-look #login .btn { width: 100%; min-height: 44px; border-radius: var(--radius-sm); font: 500 14px/1.25 var(--lg-font); margin: 0 0 10px;
   background: var(--lg-accent); color: #111111; border: 0; box-shadow: none; transition: background .15s, transform .1s; }
 body.lg-look #login .btn:not(.ghost):hover { background: var(--lg-accent-h); color: var(--lg-interact-fg); }
 body.lg-look #login .btn:not(.ghost):active { background: var(--lg-accent-a); color: var(--lg-interact-fg); transform: scale(.985); }
@@ -110,7 +110,7 @@ function build() {
   top.querySelector(".lg-brand").append(brandNameplate(nm));
   const ctrl = top.querySelector(".lg-ctrl"), lang = $("loginLang");
   if (lang) ctrl.append(lang);                              // тот же переключатель языка — переносим, обработчики на месте
-  const tb = document.createElement("button"); tb.type = "button"; tb.className = "lg-theme";
+  const tb = document.createElement("button"); tb.type = "button"; tb.className = "icon-btn lg-theme";   // значок: роль .icon-btn, вид — «Лагода-скин»
   tb.onclick = () => { store("theme", dark() ? "light" : "dark"); applyTheme(); };
   ctrl.append(tb); paintTheme(tb);
   new MutationObserver(() => paintTheme(tb)).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
