@@ -73,12 +73,17 @@
 .icon-btn.on { background: var(--accent-soft); color: var(--accent-primary); }
 
 /* Гармонизация базовых кнопок во всех подменю и формах */
+/* Роли: основная (.btn), вторичная (.ghost), тихая (.quiet), опасная (.danger); размеры 44 / .sm 36 px, радиус 8 px (DESIGN.md) */
 .btn {
-  font-size: calc(14.5px * var(--fz, 1));
-  font-weight: 600;
-  letter-spacing: -.005em;
-  transition: background-color .14s ease, border-color .14s ease, color .14s ease;
+  font-size: calc(14px * var(--fz, 1));
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+  transition: background-color .14s ease, border-color .14s ease, color .14s ease, transform .1s ease;
 }
+.btn:active:not(:disabled) { transform: scale(.97); }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
 .sheet button.btn:not(.ghost):not(.quiet) .i {
   color: var(--on-accent);
 }
@@ -95,8 +100,11 @@
     background: color-mix(in srgb, var(--accent-primary) 90%, #000);
   }
   .btn.ghost:not(:disabled):hover {
-    background: color-mix(in srgb, var(--accent-primary) 7%, var(--bg-surface));
-    border-color: color-mix(in srgb, var(--accent-primary) 35%, var(--border-subtle));
+    background: color-mix(in srgb, var(--text-primary) 5%, var(--bg-surface));
+    border-color: color-mix(in srgb, var(--text-primary) 25%, var(--border-subtle));
+  }
+  .btn.danger:not(:disabled):hover {
+    background: color-mix(in srgb, var(--status-danger) 7%, var(--bg-surface));
   }
   .btn.quiet:not(:disabled):hover {
     background: color-mix(in srgb, var(--bg-subtle) 88%, var(--text-primary));
