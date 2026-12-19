@@ -204,7 +204,8 @@ def cmd_asr(a):
 
     if a.action == "install":
         try:
-            return install.install(a.python, Path(a.model).expanduser() if a.model else None, a.enable, giga=getattr(a, "giga", False))
+            extra = {"giga": True} if getattr(a, "giga", False) else {}      # GigaAM — только по флагу
+            return install.install(a.python, Path(a.model).expanduser() if a.model else None, a.enable, **extra)
         except (OSError, ValueError, subprocess.CalledProcessError) as e:
             raise SystemExit(f"Ошибка: {e}") from None
     if a.action == "uninstall":
