@@ -1130,7 +1130,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   body.drafting #target, body.drafting #live, body.drafting #menuBtn, body.drafting #hintBtn, body.drafting #chatMoreBtn { display: none !important; }
   /* Новый чат как у claude.ai (19.11): на компьютере поле — посередине, бейджики под ним; на телефоне — внизу у клавиатуры */
   body.drafting #sinfo { display: none !important; }
-  @media (max-width: 899px) { body.drafting #draftBar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } }
+  /* телефон: бейджики переносятся на вторую строку, а не прячутся за краем; длинное имя папки сжимается с многоточием */
+  @media (max-width: 899px) { body.drafting #draftBar { flex-wrap: wrap; } body.drafting #draftBar .dchip { flex: 0 1 auto; min-width: 0; } body.drafting #ctools { align-items: flex-end; } }
   @media (min-width: 900px) { body.drafting .draft { padding-top: 8vh; } body.drafting #draftNote { display: none; }
     body.drafting .dock { bottom: auto; top: calc(12vh + 160px); } body.drafting #starters { margin-top: 224px; } body.drafting #input { min-height: 72px; } }
   /* что работает у поставщика (задача 38): плашка сессии, списки, автотест */
