@@ -19,7 +19,7 @@ function bar(on) {
   b = document.createElement("div");
   b.id = "updBar"; b.setAttribute("role", "status"); b.textContent = "Пульт обновляется…";
   b.style.cssText = "position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:99999;"
-    + "padding:8px 16px;border-radius:999px;background:var(--bg-surface,#fff);color:var(--text-primary,#111);"
+    + "padding:8px 16px;border-radius:8px;background:var(--bg-surface,#fff);color:var(--text-primary,#111);"
     + "border:1px solid var(--border-subtle,#ccc);box-shadow:0 2px 10px rgba(0,0,0,.18);font:600 14px system-ui,sans-serif";
   document.body.append(b);
 }
