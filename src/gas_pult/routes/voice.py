@@ -110,6 +110,18 @@ def stt(self):
     return {"text": text, "fallback": now if now and now != before else ""}
 
 
+def stt_engines(self, q: dict):
+    """GET /api/stt/engines — чем можно распознавать диктовку этому человеку и что выбрано"""
+    panel = self.panel
+    return panel.stt_engines(self.terms_uid(), cloud=not self.space())
+
+
+def stt_engine_set(self, b: dict):
+    """POST /api/stt/engine — свой выбор движка диктовки (в пространстве тоже)"""
+    panel = self.panel
+    return panel.set_stt_engine(self.terms_uid(), str(b.get("id") or ""), cloud=not self.space())
+
+
 def rec_finish(self, b: dict):
     """POST /api/rec/finish — «Стоп»: куски с сервера — в распознавание"""
     panel = self.panel
@@ -137,8 +149,9 @@ def voice_choose(self, b: dict):
 
 
 GET = {"/api/tts/about": tts_about, "/api/rec/status": rec_status, "/api/stt/job": stt_job,
-       "/api/voice/cards": voice_cards, "/api/voice/preview": voice_preview, "/api/voice/recent": voice_recent}
+       "/api/voice/cards": voice_cards, "/api/voice/preview": voice_preview, "/api/voice/recent": voice_recent,
+       "/api/stt/engines": stt_engines}
 GET_W = {"/api/tts": tts, "/api/tts/warm": tts_warm}
 POST_RAW = {"/api/rec/chunk": rec_chunk, "/api/stt": stt}
 POST = {"/api/rec/finish": rec_finish, "/api/rec/drop": rec_drop, "/api/stt/retry": stt_retry,
-        "/api/voice/choose": voice_choose}
+        "/api/voice/choose": voice_choose, "/api/stt/engine": stt_engine_set}

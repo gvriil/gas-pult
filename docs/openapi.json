@@ -213,6 +213,42 @@
    }
   },
 
+  "/api/stt/engines": {
+   "get": {
+    "summary": "Чем можно распознавать диктовку этому человеку и что выбрано",
+    "tags": [
+     "Голос"
+    ],
+    "operationId": "get_stt_engines",
+    "x-access": {
+     "role": "viewer",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/rec/chunk": {
    "post": {
     "summary": "Кусок записи (~10 с) на сервер: не теряется при блокировке телефона",
@@ -9228,6 +9264,54 @@
          "properties": {
           "lines": {}
          }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/stt/engine": {
+   "post": {
+    "summary": "Свой выбор движка диктовки (у каждого человека свой, в пространстве тоже)",
+    "tags": [
+     "Голос"
+    ],
+    "operationId": "post_stt_engine",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
         }
        }
       }

@@ -781,6 +781,13 @@ function demoApi(path, body) {
     if (path === "/api/instr/file") { L.push({ id: "n" + L.length, name: body.name, size: Math.round(String(body.data).length * 0.75), chars: 1000 }); return out(); }
     return out();
   }
+  // Диктовка (js/settings.js → sttSheet): движки — как у человека с ключом ElevenLabs (владелец) или без него (пространство)
+  if (path === "/api/stt/engine" && body?.id) demoApi.stt = body.id;
+  R["/api/stt/engines"] = R["/api/stt/engine"] = { current: demoApi.stt || "auto", engines: [
+    { id: "auto", name: "Автоматически", sub: "быстрый на сервере; не получилось — Whisper", ok: true, why: "" },
+    { id: "tone", name: "Быстрый · на сервере", sub: "текст появляется, пока вы говорите; без знаков препинания", ok: true, why: "" },
+    { id: "whisper", name: "Точнее · на сервере (Whisper)", sub: "текст — после «Стоп», со знаками; ждать дольше", ok: true, why: "" },
+    ...((params.get("role") || "owner") === "owner" ? [{ id: "elevenlabs", name: "ElevenLabs Scribe", sub: "облако: голос уходит в ElevenLabs; со знаками, быстро", ok: true, why: "" }] : [])] };
   demoApi.fb ||= ["openrouter", "claude"];
   if (path === "/api/fallback" && body) demoApi.fb = body.chain;
   // сессии пространства (space-sessions): закрытые и корзина; закрыть — сначала «агент работает», потом закрыто

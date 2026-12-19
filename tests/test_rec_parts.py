@@ -74,7 +74,7 @@ def srv(monkeypatch):
     p.people.set_country(1, chosen="NL")
     heard = []
 
-    def fake(f, cloud):
+    def fake(f, cloud, uid=None):
         heard.append(f.read_bytes())
         return f"отрезок {len(heard)}"
     monkeypatch.setattr(p, "_stt_file", fake)

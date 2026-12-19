@@ -256,7 +256,9 @@ FOCUS_POST = {"/api/send", "/api/resend", "/api/key", "/api/select", "/api/comma
               "/api/stt", "/api/space/upload", "/api/close", "/api/space/close", "/api/logout", "/api/model",
               "/api/effort", "/api/restart", "/api/mcp/finish", "/api/repos/add", "/api/repos/remove", "/api/uses"}
 STT_JOB = ("/api/stt/job", "/api/stt/retry")       # фоновое распознавание (GAS-34): там же, где /api/stt
-SPACE_OK |= set(STT_JOB) | {"/api/tts/about", "/api/clientlog", "/api/starters", "/api/starter", "/api/title",
+STT_PICK = ("/api/stt/engines", "/api/stt/engine")  # какой движок распознаёт диктовку: свой выбор каждого человека
+SPACE_OK |= set(STT_JOB) | set(STT_PICK) | {"/api/tts/about", "/api/clientlog", "/api/starters", "/api/starter",
+                                            "/api/title",
                             "/api/steps"}
 FOCUS_GET |= {"/api/tts/about", "/api/starters"}
 # Фокус-ссылка — удобства своей сессии (владелец 19.11: «переименования, тёмный/светлый и все остальные»; GAS-13 п.4)
@@ -345,7 +347,8 @@ V1_NEVER = (CONFIRM | set(TERM) | set(TTY) | set(DRAFTS) | set(BILLING_POST) | s
             {"/api/drafts/check", "/api/bridge/confirm", "/api/bridge/reject", "/api/tasks/run", "/api/tasks/remove",
              "/api/people", "/api/people/role", "/api/people/remove", "/api/people/access", "/api/people/linux",
              "/api/people/name", "/api/people/paid-models", "/api/keys",
-             "/api/keys/remove", "/api/providers", "/api/provider-accounts", "/api/prefs", PERSONA, "/api/notify/prefs",
+             "/api/keys/remove", "/api/providers", "/api/provider-accounts", "/api/prefs",
+             "/api/stt/engine", PERSONA, "/api/notify/prefs",
              "/api/notify/level",
              "/api/model/default", "/api/cost/limits", "/api/invite/new", "/api/focus/new", "/api/close",
              "/api/restart", "/api/login/code"}) - {"/api/drafts"}

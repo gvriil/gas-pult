@@ -91,6 +91,7 @@ def check_zone(tz) -> str:
     return tz
 
 
+STT_CHOICES = ("auto", "tone", "whisper", "elevenlabs")   # чем распознавать диктовку; auto — как раньше
 PREFS = {"simple": False, "lang": "ru"}            # по умолчанию — полный режим и русский: у текущих ничего не меняется
 RATES = (1.0, 1.25, 1.5, 2.0)                      # скорость озвучки в панели
 MENU_KEYS, MENU_ITEMS, MENU_LEN = 40, 80, 80        # порядок пунктов меню: меню, пунктов в меню, длина названия
@@ -560,9 +561,11 @@ class People:
                "menu_order": menu_order_clean(rec.get("menu_order"))}
         if rec.get("tz"):                                   # свой часовой пояс человека — важнее страны
             out["tz"] = rec["tz"]
+        if rec.get("stt") in STT_CHOICES and rec["stt"] != "auto":   # выбор движка диктовки (иначе — «Автоматически»)
+            out["stt"] = rec["stt"]
         return out
 
-    def set_prefs(self, uid: int, simple=None, lang=None, rate=None, tz=None, menu_order=None) -> dict:
+    def set_prefs(self, uid: int, simple=None, lang=None, rate=None, tz=None, menu_order=None, stt=None) -> dict:
         """Поменять настройки: ``None`` — оставить как было. Язык — только ru или en; скорость озвучки — из RATES;
         часовой пояс — IANA («Europe/Moscow»), "" — сбросить (вернуться к значению по стране)."""
         if lang is not None and lang not in LANGS:
@@ -570,19 +573,23 @@ class People:
         if rate is not None and rate not in RATES:
             raise ValueError("скорость — 1, 1.25, 1.5 или 2")
         tz = None if tz is None else check_zone(tz)
+        if stt is not None and stt not in STT_CHOICES:
+            raise ValueError("движок диктовки: auto, tone, whisper или elevenlabs")
         uid = int(uid)
         with self._locked():
             d = self._load()
             mine = uid not in self.owners and str(uid) in d
             side = {} if mine else self._load_side(self.prefs_store)
             old = dict((d[str(uid)].get("prefs") if mine else side.get(str(uid))) or {})
-            rec = {**PREFS, **{k: v for k, v in old.items() if k in PREFS or k in ("rate", "tz", "menu_order")}}
+            rec = {**PREFS, **{k: v for k, v in old.items() if k in PREFS or k in ("rate", "tz", "menu_order", "stt")}}
             if simple is not None:
                 rec["simple"] = bool(simple)
             if lang is not None:
                 rec["lang"] = lang
             if rate is not None:
                 rec["rate"] = float(rate)
+            if stt is not None:
+                rec["stt"] = stt
             if tz is not None:
                 if tz:
                     rec["tz"] = tz
