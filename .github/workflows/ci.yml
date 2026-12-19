@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, labeled]    # labeled — чтобы метка full-tests запускала полный набор
   schedule:
     - cron: "17 3 * * *"        # раз в сутки — полная матрица, с macOS
   workflow_dispatch:
@@ -21,6 +22,9 @@ concurrency:
 # в очереди и отменяется без шагов («The job was not acquired by Runner of type hosted even after multiple attempts»).
 # В PR обязательная проверка — ubuntu. Отменённое без шагов перезапускает ci-retry.yml — один раз.
 
+# 19.12 (владелец: «выкладываем сразу, тестирование в фоне, баги — в задачу»): в PR идут только быстрые проверки —
+# lint, rules, openapi, security. Полный набор (test, passkeys, browser, build) — на push в main, по расписанию, вручную
+# и в PR с меткой `full-tests`. Упал полный прогон — issue «тесты-упали» (задание report).
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -129,6 +133,7 @@ jobs:
           semgrep scan --config p/python --config p/javascript --severity ERROR --error --metrics off src bridge
 
   test:
+    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-tests') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -150,6 +155,7 @@ jobs:
   # Вход по ключу (passkeys.py) — необязательная зависимость webauthn: в обычной задаче её тесты пропускаются,
   # здесь пакет стоит и пропусков быть не должно.
   passkeys:
+    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-tests') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -173,6 +179,7 @@ jobs:
   # Браузерные тесты панели (Playwright + Chromium): в задании «test» их нет (playwright не ставится) — здесь
   # он стоит, и ни один тест не должен пропуститься из-за браузера. Плюс замер покрытия Python (отчёт в логе).
   browser:
+    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-tests') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40                 # 20.11: 30 мин кончились на 93 % — тестов больше, ни один не упал
     steps:
@@ -195,7 +202,65 @@ jobs:
           pytest -q -rs --cov=gas_pult --cov-report=term:skip-covered $files | tee browser.log
           ! grep -E "SKIPPED.*(playwright|браузер|chromium|firefox|webkit)" browser.log
 
+  # Выкладка и тесты разделены (владелец 19.12): код выкладывается сразу после слияния, полный набор идёт в фоне на
+  # push в main (4 Python, passkeys, browser с тремя движками и покрытием). Упало — issue с меткой «тесты-упали»:
+  # коммит, PR, имена упавших тестов и ссылка на прогон; тот же тест упал снова — комментарий в открытый issue.
+  report:
+    if: ${{ always() && github.event_name != 'pull_request' && contains(needs.*.result, 'failure') }}
+    needs: [test, passkeys, browser]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.run_id }}
+      SHA: ${{ github.sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      EVENT: ${{ github.event_name }}
+    steps:
+      - name: issue об упавших тестах
+        run: |
+          set -u
+          label="тесты-упали"
+          gh label create "$label" --color D93F0B --description "Тесты упали на main (создаёт CI)" 2>/dev/null || true
+          jobs=$(gh run view "$RUN_ID" --json jobs --jq '[.jobs[]|select(.conclusion=="failure")|.name]|join(", ")')
+          # логи упавших заданий — по id задания: прогон ещё идёт (мы — его последнее задание), --log-failed тут не работает
+          tests=""
+          for id in $(gh run view "$RUN_ID" --json jobs --jq '.jobs[]|select(.conclusion=="failure")|.databaseId'); do
+            log=$(gh api --allow-escape-sequences "repos/$GH_REPO/actions/jobs/$id/logs" 2>/dev/null \
+                  || gh api "repos/$GH_REPO/actions/jobs/$id/logs" 2>/dev/null || true)
+            tests="$tests
+          $(printf '%s\n' "$log" | sed 's/\x1b\[[0-9;]*m//g' | grep -oE 'FAILED [^ ]+::[^ ]+' | sed 's/^FAILED //')"
+          done
+          tests=$(printf '%s\n' "$tests" | sed '/^[[:space:]]*$/d' | sort -u | head -30)
+          pr=$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --jq '.[0].number // empty' 2>/dev/null || true)
+          subject=$(gh api "repos/$GH_REPO/commits/$SHA" --jq '.commit.message|split("\n")[0]')
+          key=$(printf '%s\n' "$tests" | head -1)
+          [ -n "$key" ] || key="задание: ${jobs%%,*}"
+          body=$(printf '%s\n' \
+            "Тесты упали после слияния (событие: $EVENT)." "" \
+            "- Коммит: \`${SHA:0:8}\` — $subject" \
+            "- PR: ${pr:+#$pr}${pr:-не найден}" \
+            "- Упавшие задания: $jobs" \
+            "- Прогон: $RUN_URL" "" "Упавшие тесты:" \
+            "$( [ -n "$tests" ] && printf '%s\n' "$tests" | sed 's/^/- /' || echo '- имена не найдены в логе — смотрите прогон')")
+          found=$(gh issue list --label "$label" --state open --limit 100 --json number,title 2>/dev/null \
+                  | jq -r --arg k "$key" '[.[]|select(.title|contains($k))][0].number // empty' || true)
+          if [ -n "$found" ]; then
+            gh issue comment "$found" --body "Снова упало.
+          $body"
+            echo "комментарий в #$found"
+          else
+            gh issue create --label "$label" --title "Тесты упали на main: $key" --body "$body"
+          fi
+
   build:
+    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-tests') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: [lint, rules, test, passkeys, browser]

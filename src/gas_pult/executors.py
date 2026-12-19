@@ -449,6 +449,28 @@ def claude_executor(provs: list[dict], *, setup_st: dict | None, owner: bool, po
                 checked_at=now, **base)
 
 
+def space_registry(found: list[dict], now: float | None = None) -> dict:
+    """Реестр для участника пространства: только то, что владелец дал его пространству (``space_models.choices``:
+    Claude после входа, поставщики с ключом, Gemini) — выбор модели НОВОГО чата, как ``/api/space/models`` у открытого.
+    Чужих поставщиков и исполнителей владельца здесь нет; «Авто» по политике нет — выбор внутри пространства."""
+    now = time.time() if now is None else now
+    pol = {"class": "", "why": "", "source": ""}
+    base = {"policy": pol, "owner_only": False, "vendor": "", "installed": True}
+    provs = [item("provider", p["id"], p["title"], "available", "service_up", source="space", checked_at=now,
+                  executor="claude", policy=pol,
+                  models=[{"id": m["alias"], "name": m["name"], "role": ""} for m in p["models"] if m["alias"]])
+             for p in found if p["id"] != "antigravity"]
+    execs = []
+    if provs:
+        execs.append(item("executor", "claude", TITLES["claude"], "available", "providers", source="space",
+                          checked_at=now, n=len(provs), models=[], pick_model=True, **base))
+    if any(p["id"] == "antigravity" for p in found):
+        execs.append(item("executor", "antigravity", TITLES["antigravity"], "available", "providers", source="space",
+                          checked_at=now, n=1, models=[], pick_model=False, **base))
+    return {"executors": execs, "providers": provs, "auto": None, "statuses": list(STATUSES),
+            "checked_at": int(now), "ttl": TTL, "policy": {"file": False, "classes": list(CLASSES)}}
+
+
 # ---------- «Авто»: по умолчанию сначала подписки (Codex/GPT → Antigravity → Claude), затем API-поставщики ----------
 SUBSCRIPTIONS = fallback.SUBSCRIPTIONS
 
