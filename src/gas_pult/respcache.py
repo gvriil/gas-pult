@@ -23,7 +23,7 @@ from collections.abc import Callable, Hashable
 
 
 class Cache:
-    def __init__(self, fresh: float = 1.0, stale: float = 8.0, clock: Callable[[], float] = time.monotonic):
+    def __init__(self, fresh: float = 1.0, stale: float = 45.0, clock: Callable[[], float] = time.monotonic):
         self.fresh, self.stale, self.clock = fresh, stale, clock
         self._v: dict[Hashable, tuple[float, object, Hashable]] = {}
         self._busy: set[Hashable] = set()

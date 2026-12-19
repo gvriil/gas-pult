@@ -97,3 +97,24 @@ def test_changed_signature_recalculates_at_once():
     assert c.get("k", comp, sig=("@1", "@7")) == {"n": 2} and len(calls) == 2
     clk.t = 0.5
     assert c.get("k", comp, sig=("@1",)) == {"n": 3}                          # окно закрыли — сразу заново
+
+
+def test_list_sig_is_cheap_and_does_not_walk_spaces(tmp_path):
+    """Замер боя T165 после #718: отпечаток с обходом пространств стоил ≈0,3 с — как сам расчёт, кэш не срабатывал."""
+    from types import SimpleNamespace
+
+    from gas_pult.routes.projects import list_sig
+
+    class Tmux:
+        def windows(self):
+            return [{"id": "@1", "name": "a", "path": "/x", "cmd": "claude"}]
+
+        def all_spaces(self):
+            raise AssertionError("отпечаток не должен обходить пространства")
+
+    (tmp_path / "projects.json").write_text("{}")
+    h = SimpleNamespace(panel=SimpleNamespace(tmux=Tmux(), cfg=SimpleNamespace(data=tmp_path)))
+    a = list_sig(h, "owner")
+    assert a[0] == (("@1", "a", "/x", "claude"),) and a[1][0][0] == "projects.json"
+    (tmp_path / "projects.json").write_text('{"pins": 1}')
+    assert list_sig(h, "owner") != a                                          # запись в данные — другой отпечаток
