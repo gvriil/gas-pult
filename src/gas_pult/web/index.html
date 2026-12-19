@@ -548,7 +548,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .tty .tbox mark { background: var(--status-approval-bg); color: var(--text-primary); border-radius: 2px; }
   .tty .tbox mark.cur { background: var(--status-approval); color: var(--on-approval); }
   .tty .ttop { color: #9E9B93; font: 12px/1.45 ui-monospace, monospace; padding: 6px 12px 0; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .sheet.tty .ttop button { width: auto; min-height: 0; padding: 3px 10px; border: 1px solid #57544E; border-radius: var(--radius-pill); color: #E8E6DE; font-size: calc(12px * var(--fz, 1)); }
+  .sheet.tty .ttop .btn { width: auto; border-color: #57544E; color: #E8E6DE; }
   .tty .thint { color: var(--text-secondary); font-size: calc(12px * var(--fz, 1)); margin: 4px 14px 0; min-height: 1em; }
   .tty .thint.bad { color: var(--status-danger); }
   .tty .tk { display: flex; gap: 5px; overflow-x: auto; padding: 6px 8px; scrollbar-width: none; }
@@ -562,7 +562,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
                     font-family: ui-monospace, "SF Mono", Menlo, monospace; }
   .sheet.tty .tin button { width: 48px; min-height: 44px; padding: 0; justify-content: center; border-radius: var(--radius-sm); background: var(--accent-primary); flex: none; }
   .sheet.tty .tin button .i { color: var(--on-accent); }
-  .term .more { display: block; width: calc(100% - 24px); margin: 10px 12px 0; border: 1px solid #2E2D2A; background: transparent; color: #9E9B93; border-radius: var(--radius-sm); padding: 8px; font-size: calc(13px * var(--fz, 1)); }
+  .term .more { display: flex; width: calc(100% - 24px); margin: 10px 12px 0; border-color: #2E2D2A; color: #9E9B93; }
 
   /* ===== Вопрос Claude — у большого пальца ===== */
   .ask { background: var(--status-approval-bg); border: 1px solid color-mix(in srgb, var(--status-approval) 45%, transparent); border-radius: var(--radius-lg);
@@ -629,11 +629,11 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .voice { display: flex; flex-wrap: wrap; align-items: center; column-gap: 4px; row-gap: 0; margin: 6px 0 0; padding: 4px 8px 2px; border-radius: var(--radius-md, 12px);
            background: var(--bg-surface); border: 1px solid var(--border-subtle); font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); }
   .voice button { border: 0; background: none; color: var(--text-primary); padding: 4px; display: grid; place-items: center; cursor: pointer; }
-  .voice .vb { min-width: 44px; min-height: 44px; border-radius: var(--radius-sm); }
+  .voice .vb { width: 44px; height: 44px; min-width: 44px; min-height: 44px; color: var(--text-primary); }
   .voice .vb:active { background: var(--border-subtle); }
   .voice .vb .i { width: 26px; height: 26px; }
   .voice .vb.play { color: var(--accent-primary); }
-  .voice .vb.rate { min-width: 48px; padding: 0 6px; font-weight: 600; font-size: calc(13px * var(--fz, 1)); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+  .voice .vb.rate { width: auto; height: 36px; min-width: 48px; min-height: 36px; padding: 0 8px; font-variant-numeric: tabular-nums; color: var(--text-secondary); }
   .voice .vb.play .i { width: 30px; height: 30px; }
   /* Полоса — отдельной строкой во всю ширину; высота касания 44 px, сама линия 4 px, кружок — куда тянуть. */
   .voice .bar { order: 10; flex: 1 0 100%; position: relative; box-sizing: content-box; height: 4px; padding: 20px 0; margin: -12px 0 -8px; background-clip: content-box;
@@ -657,9 +657,9 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .recbar .dotrec { width: 9px; height: 9px; border-radius: 50%; background: var(--status-danger); animation: pulse 1s infinite; flex: none; }
   .recbar canvas { flex: 1; min-width: 0; height: 28px; }
   .recbar .t { font-variant-numeric: tabular-nums; font-size: calc(14px * var(--fz, 1)); color: var(--status-danger); flex: none; }
-  .recbar button { border: 0; border-radius: var(--radius-sm); height: 36px; padding: 0 12px; font-size: calc(14px * var(--fz, 1)); font-weight: 500; flex: none; display: grid; place-items: center; }
-  .recbar .ok { background: var(--accent-primary); color: var(--on-accent); width: 36px; padding: 0; } .recbar .no { background: var(--bg-subtle); width: 36px; padding: 0; }
-  .recbar .txt { background: var(--bg-subtle); color: var(--text-primary); display: inline-flex; align-items: center; gap: 5px; padding: 0 11px 0 9px; }
+  .recbar button { flex: none; margin: 0; }
+  .recbar .ok, .recbar .no { width: 36px; height: 36px; min-width: 36px; min-height: 36px; padding: 0; }
+  .recbar .txt { gap: 5px; padding: 0 11px 0 9px; }
   /* Распознавание и ошибка — в той же строке, пока сервер не ответит или пока не нажмут */
   .recbar.stt { border-color: var(--accent-primary); background: var(--accent-soft); }
   .recbar.stt .t { color: var(--text-secondary); }
@@ -4329,7 +4329,7 @@ async function loadContent() {
 function renderTerm(lines) {
   const box = $("content"); box.className = "";
   const shown = termAll ? lines : lines.slice(-18);
-  box.innerHTML = `<div class="term${termWrap ? " wrap" : ""}"><div class="termbar"><button id="termWrap" class="${termWrap ? "on" : ""}">Перенос строк: ${termWrap ? "вкл" : "выкл"}</button>${ttyOk() ? `<button id="termLive" class="on">Живой терминал</button>` : ""}</div><pre>${esc(shown.join("\n"))}</pre>${lines.length > 18 ? `<button class="more" id="termMore">${termAll ? "Свернуть" : "Показать весь экран · " + lines.length + " строк"}</button>` : ""}</div>`;
+  box.innerHTML = `<div class="term${termWrap ? " wrap" : ""}"><div class="termbar"><button id="termWrap" class="${termWrap ? "on" : ""}">Перенос строк: ${termWrap ? "вкл" : "выкл"}</button>${ttyOk() ? `<button id="termLive" class="on">Живой терминал</button>` : ""}</div><pre>${esc(shown.join("\n"))}</pre>${lines.length > 18 ? `<button class="btn ghost sm more" id="termMore">${termAll ? "Свернуть" : "Показать весь экран · " + lines.length + " строк"}</button>` : ""}</div>`;
   $("termMore")?.addEventListener("click", () => { termAll = !termAll; renderTerm(lines); });
   $("termLive")?.addEventListener("click", () => ttyOpen(current));
   $("termWrap").addEventListener("click", () => { termWrap = !termWrap; store("termWrap", termWrap ? "1" : ""); renderTerm(lines); });
@@ -5014,13 +5014,13 @@ function voiceInner(mini) {
   const pct = dur ? (100 * t / dur).toFixed(1) : 0;
   return (mini ? `<button class="name" data-vgo>${esc(voice.name)}</button>` : "")
     + (prep ? `${ic("wait", "s16")}<span>Готовлю…</span><span class="bar"><i></i></span>`
-      : `<button class="vb" data-vseek="-${SEEK}" aria-label="Назад на ${SEEK} секунд">${ic("rew15")}</button>
-         <button class="vb play" data-vtoggle aria-label="${voice.state === "play" ? "Пауза" : "Играть"}">${ic(voice.state === "play" ? "pause" : "play")}</button>
-         <button class="vb" data-vseek="${SEEK}" aria-label="Вперёд на ${SEEK} секунд">${ic("fwd15")}</button>
-         <button class="vb rate" data-vrate aria-label="Скорость ${rateLabel(voiceRate())}, нажмите — быстрее">${rateLabel(voiceRate())}</button>
+      : `<button class="icon-btn vb" data-vseek="-${SEEK}" aria-label="Назад на ${SEEK} секунд">${ic("rew15")}</button>
+         <button class="icon-btn vb play" data-vtoggle aria-label="${voice.state === "play" ? "Пауза" : "Играть"}">${ic(voice.state === "play" ? "pause" : "play")}</button>
+         <button class="icon-btn vb" data-vseek="${SEEK}" aria-label="Вперёд на ${SEEK} секунд">${ic("fwd15")}</button>
+         <button class="btn quiet sm vb rate" data-vrate aria-label="Скорость ${rateLabel(voiceRate())}, нажмите — быстрее">${rateLabel(voiceRate())}</button>
          <span class="t">${clock(t, dur)}</span>
          <span class="bar" role="slider" tabindex="0" aria-label="Перемотка" aria-valuemin="0" aria-valuemax="${Math.round(dur || 0)}" aria-valuenow="${Math.round(t || 0)}" aria-valuetext="${clock(t, dur)}"><i style="width:${pct}%"></i><b style="left:${pct}%"></b></span>`)
-    + `<button class="vb" data-vstop aria-label="Остановить">${ic("x", "s16")}</button>`;
+    + `<button class="icon-btn vb" data-vstop aria-label="Остановить">${ic("x", "s16")}</button>`;
 }
 function voiceUi() {                                // перерисовать состояние везде, где оно видно
   document.querySelectorAll("[data-voice]").forEach((el) => voice ? (el.className = "voice " + voice.state, el.innerHTML = voiceInner(false)) : el.remove());
@@ -5580,9 +5580,9 @@ async function toggleMic() {
   setBars(true);                                     // идёт запись — панель с записью не прячем
   const bar = micBarOpen(); bar.className = "recbar";
   bar.innerHTML = `<span class="dotrec"></span><canvas title="Остановить и вставить текст"></canvas><span class="t">0:00</span>
-    <button class="no" aria-label="Отменить запись" title="Отменить">${ic("x", "s16")}</button>
-    <button class="txt" aria-label="Стоп: распознать и вставить текст в поле" title="Остановить запись, текст — в поле">${ic("stop", "s16")}Стоп</button>
-    <button class="ok" aria-label="Стоп и отправить сразу" title="Остановить и отправить сразу">${ic("send", "s16")}</button>`;
+    <button class="icon-btn no" aria-label="Отменить запись" title="Отменить">${ic("x", "s16")}</button>
+    <button class="btn quiet sm txt" aria-label="Стоп: распознать и вставить текст в поле" title="Остановить запись, текст — в поле">${ic("stop", "s16")}Стоп</button>
+    <button class="btn sm ok" aria-label="Стоп и отправить сразу" title="Остановить и отправить сразу">${ic("send", "s16")}</button>`;
   const cv = bar.querySelector("canvas"), g = cv.getContext("2d"), t0 = Date.now();
   const ac = new (window.AudioContext || window.webkitAudioContext)(), an = ac.createAnalyser();
   an.fftSize = 256; ac.createMediaStreamSource(stream).connect(an);
@@ -5617,7 +5617,7 @@ async function sttRun(blob, sendNow, where = MIC_FULL) {
   const bar = micBarOpen(where), ctl = new AbortController(), t0 = Date.now(), inp = $(where.inp);
   bar.className = "recbar stt";
   bar.innerHTML = `<span class="spin"></span><span class="msg" role="status">Распознаю…</span><span class="t">0:00</span>
-    <button class="no" aria-label="Отменить распознавание" title="Отменить">${ic("x", "s16")}</button>`;
+    <button class="icon-btn no" aria-label="Отменить распознавание" title="Отменить">${ic("x", "s16")}</button>`;
   const tick = setInterval(() => {
     const ms = Date.now() - t0; bar.querySelector(".t").textContent = mmss(ms / 1000);
     if (ms > 15000) bar.querySelector(".msg").textContent = "Распознаю… ещё немного";
@@ -5646,8 +5646,8 @@ async function sttRun(blob, sendNow, where = MIC_FULL) {
 function sttFail(text, blob, sendNow, where = MIC_FULL) {
   const bar = micBarOpen(where); bar.className = "recbar err"; haptic("notificationOccurred", "error");
   bar.innerHTML = `${ic("warn", "s16")}<span class="msg" role="alert">${esc(text)}</span>
-    <button class="txt again">${ic(blob ? "refresh" : "mic", "s16")}${blob ? "Повторить" : "Записать"}</button>${blob ? (tg?.platform && tg.platform !== "unknown" ? `<button class="txt keep">${ic("down", "s16")}Сохранить на сервере</button>` : `<a class="txt" download="запись.webm" href="${URL.createObjectURL(blob)}">${ic("down", "s16")}Скачать</a>`) : ""}
-    <button class="no" aria-label="Закрыть" title="Закрыть">${ic("x", "s16")}</button>`;
+    <button class="btn quiet sm txt again">${ic(blob ? "refresh" : "mic", "s16")}${blob ? "Повторить" : "Записать"}</button>${blob ? (tg?.platform && tg.platform !== "unknown" ? `<button class="btn quiet sm txt keep">${ic("down", "s16")}Сохранить на сервере</button>` : `<a class="txt" download="запись.webm" href="${URL.createObjectURL(blob)}">${ic("down", "s16")}Скачать</a>`) : ""}
+    <button class="icon-btn no" aria-label="Закрыть" title="Закрыть">${ic("x", "s16")}</button>`;
   bar.querySelector(".no").onclick = micBarClose;
   bar.querySelector(".again").onclick = () => { if (blob) return sttRun(blob, sendNow, where); micBarClose(); micTap(where); };
   const keep = bar.querySelector(".keep");             // Telegram Mini App: «Скачать» не работает — запись на сервер (27.11)
@@ -5778,9 +5778,9 @@ function voiceBar(s) {
   const bar = micBarOpen(s.where, true); bar.className = "recbar live";
   s.inp.readOnly = true; s.inp.classList.add("dictating");
   bar.innerHTML = `<span class="dotrec"></span><canvas aria-hidden="true"></canvas><span class="t">0:00</span>
-    <button class="no" aria-label="${esc(LT("mic.cancel", "Отменить запись"))}" title="${esc(LT("mic.cancel", "Отменить запись"))}">${ic("x", "s16")}</button>
-    <button class="txt" aria-label="${esc(LT("mic.stop.title", "Остановить запись, текст — в поле"))}">${ic("stop", "s16")}${esc(LT("mic.stop", "Стоп"))}</button>
-    <button class="ok" aria-label="${esc(LT("mic.send", "Остановить и отправить сразу"))}" title="${esc(LT("mic.send", "Остановить и отправить сразу"))}">${ic("send", "s16")}</button>`;
+    <button class="icon-btn no" aria-label="${esc(LT("mic.cancel", "Отменить запись"))}" title="${esc(LT("mic.cancel", "Отменить запись"))}">${ic("x", "s16")}</button>
+    <button class="btn quiet sm txt" aria-label="${esc(LT("mic.stop.title", "Остановить запись, текст — в поле"))}">${ic("stop", "s16")}${esc(LT("mic.stop", "Стоп"))}</button>
+    <button class="btn sm ok" aria-label="${esc(LT("mic.send", "Остановить и отправить сразу"))}" title="${esc(LT("mic.send", "Остановить и отправить сразу"))}">${ic("send", "s16")}</button>`;
   const cv = bar.querySelector("canvas"), g = cv.getContext("2d"), lv = new Uint8Array(s.cap.an.frequencyBinCount), levels = [];
   const color = getComputedStyle(document.documentElement).getPropertyValue("--status-danger").trim();
   (function draw() {
