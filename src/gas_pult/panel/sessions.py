@@ -1041,6 +1041,18 @@ class SessionsPart:
             out.update(guest_agents.kw(h.name, getattr(self, "focus", None), w, guest, getattr(self, "cfg", None)))
         return out
 
+    def remember_agent_choice(self, name: str, chat: dict, model, effort, uid=None):
+        """Выбор модели и (или) усилия открытого чата Codex / Antigravity — записать у чата (``lead``).
+
+        Запуск возьмёт их явно (``agent_kw``): ``-m`` и ``model_reasoning_effort``, ``--model`` и ``--effort``.
+        Меняются они только перезапуском с тем же разговором: в самой программе пульту их не сменить."""
+        sid = str(chat.get("sid") or "")
+        if name not in ("codex", "antigravity") or not sid or not (model or effort):
+            return
+        was = self.chat_choice(harness.HARNESSES[name], {"sid": sid})
+        self.carry.lead(sid, name, str(model or was.get("model") or ""), None if effort is None else str(effort),
+                        own=uid is not None)
+
     def chat_choice(self, h, w: dict | None) -> dict:
         """Модель и усилие, выбранные человеком для ЭТОГО чата у этого агента (``lead`` чата), иначе пусто."""
         sid = str((w or {}).get("sid") or "")
@@ -1411,9 +1423,8 @@ class SessionsPart:
             if uid is not None:
                 self.check(name, uid)
             sid = (chat.get("sid") or "") if keep else (str(uuid.uuid4()) if name == "pi" else "")
-            kw = self.agent_kw(h, w=w)
-            if name == "antigravity" and effort and effort != "auto":
-                kw["effort"] = effort
+            self.remember_agent_choice(name, chat, model, effort, uid)   # модель и усилие этого чата — до запуска
+            kw = self.agent_kw(h, w={**w, "sid": sid} if sid else w)
             cmd = h.launch(sid, resume=keep, path=w["path"], **kw)
             interrupted, draft = self.pult.left_open(w, keep)
             self.leave(w, force)

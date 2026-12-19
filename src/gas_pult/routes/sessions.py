@@ -485,6 +485,8 @@ def restart(self, b: dict):
     kw: dict = {}
     if b.get("model"):
         kw["model"] = str(b["model"])
+    if b.get("effort") is not None:                 # усилие — у Codex и Antigravity применяется перезапуском окна
+        kw["effort"] = str(b["effort"])
     if b.get("handoff"):
         kw["handoff"] = True
     if b.get("force") is True:                      # человек согласился остановить фоновые задачи сессии
