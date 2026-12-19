@@ -2382,8 +2382,14 @@ def handler(panel: Panel):
             if path == "/api/media":                       # картинки ленты — только из папок этой ссылки (19.11)
                 return panel.media(str(q.get("p") or ""), roots=panel.focus_roots(rec))
             if path == "/api/meta":                        # демо — роль «наблюдатель»: интерфейс прячет действия
-                return {**panel.focus_meta(rec), "via": "focus", "role": "viewer" if demo else "owner", "uid": None,
-                        "build": build}
+                # фокус-ссылка только ДОБАВЛЯЕТ доступ к своей сессии (владелец 19.12): у человека, который вошёл в этом
+                # браузере, остаётся его роль и его uid; фокус — отдельное поле ``focus`` (``focus_meta``). Наблюдателю
+                # ссылка даёт запись — как раньше; демо — «наблюдатель»
+                me = self.login_who()
+                keep = me[1] in ("owner", "admin", "member") and not demo
+                role = me[1] if keep else "viewer" if demo else "owner"
+                return {**panel.focus_meta(rec), "via": "focus", "role": role, "uid": me[2] if keep else None,
+                        **({"own_role": me[1]} if me[1] else {}), "build": build}
             if demo and path == "/api/key":
                 key = str(b.get("key", ""))
                 if key not in panel.DEMO_KEYS:
