@@ -6,7 +6,8 @@ import stat
 
 import pytest
 
-from gas_pult import access, personal_memory as pm, routes
+from gas_pult import access, routes
+from gas_pult import personal_memory as pm
 
 
 def test_add_list_edit_delete_to_trash_and_restore(tmp_path):

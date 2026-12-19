@@ -525,6 +525,16 @@ function demoApi(path, body) {
   if (path === "/api/subscriptions") return demoSubs();
   if (path.split("?")[0] === "/api/people/linux") return demoLinux(path, body);
   if (path === "/api/people/name") { (demoApi.pn ||= {})[body.id] = body.name; return demoApi("/api/people"); }   // имя — в памяти демо
+  if (path.split("?")[0].startsWith("/api/memory")) {       // «Что пульт помнит обо мне»: живёт до перезагрузки демо
+    const M = (demoApi.mem ||= { on: true, items: [{ id: "m1", text: "Пишу коротко, по-русски, без канцелярита", at: Date.now() / 1000 - 86400 * 3 | 0, src: "me" }, { id: "m2", text: "Работаю с магазином бытовой техники", at: Date.now() / 1000 - 86400 | 0, src: "chat" }], trash: [], text_max: 500, items_max: 200 });
+    const k = path.split("?")[0].slice("/api/memory".length);
+    if (k === "/toggle") M.on = body.on !== false;
+    if (k === "/add") { if (!M.on) return Promise.reject(new Error("память выключена — включите её, чтобы пульт запоминал")); M.items.push({ id: "m" + Date.now(), text: String(body.text), at: Date.now() / 1000 | 0, src: body.src || "me" }); }
+    if (k === "/edit") M.items.forEach((x) => { if (x.id === body.id) x.text = String(body.text); });
+    if (k === "/delete") { const x = M.items.find((i) => i.id === body.id); M.items = M.items.filter((i) => i.id !== body.id); if (x) M.trash.push({ ...x, deleted: Date.now() / 1000 | 0 }); }
+    if (k === "/restore") { const x = M.trash.find((i) => i.id === body.id); M.trash = M.trash.filter((i) => i.id !== body.id); if (x) M.items.push(x); }
+    return Promise.resolve(JSON.parse(JSON.stringify(M)));
+  }
   if (path.split("?")[0] === "/api/chat/modes") {          // режимы чата: подписи как на сервере (chatmode.py)
     const prof = decodeURIComponent((path.split("profile=")[1] || "claude").split("&")[0]), ok = !["antigravity", "codex", "pi", "opencode", "hermes"].includes(prof);
     return Promise.resolve({ supported: ok, note: ok ? "" : "этот агент не поддерживает режим чата — выберите Claude", modes: [

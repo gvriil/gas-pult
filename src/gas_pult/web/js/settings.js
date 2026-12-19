@@ -43,6 +43,7 @@ function groups() {
     ] },
     { title: "Аккаунт и вход", icon: "lock", items: [
     ...(!FOCUS ? [{ label: "Сеансы", icon: "phone", sub: "где вы вошли, когда в последний раз — завершить один или все", run: () => devicesSheet() }] : []),
+    ...(!FOCUS ? [{ label: "Что пульт помнит обо мне", icon: "book", sub: "личные сведения: посмотреть, исправить, удалить, выключить память", run: () => part("memory").then((m) => m.open()) }] : []),
     { label: "Ключи входа — Face ID", icon: "key", sub: "вход без Telegram: Face ID, отпечаток или PIN устройства", run: keysSheet },
     ...(meta?.space && meta?.role !== "owner" ? [{ label: T("dev.title"), icon: "phone", sub: T("dev.sub"), run: deviceSheet }] : []),
     { label: "Способы входа — Google, Яндекс ID", icon: "lock", sub: "войти своим аккаунтом Google или Яндекса вместо Telegram", run: oidcSheet },
