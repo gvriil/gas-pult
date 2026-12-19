@@ -27,26 +27,12 @@ function models(profile) {
 }
 
 // Три режима (разбор Gemini, №7; владелец: «по всем пунктам да»): человеку — «Авто / Быстро / Обычно / Глубоко»,
-// модель и шесть усилий — разработчику и по «Точнее…». Штаб 21.11, вариант А: режим = усилие на текущей модели чата.
+// модель и усилия — в одном листе для всех (choiceSheet). Штаб 21.11, вариант А: режим = усилие на текущей модели чата.
 export const MODES = [["low", "Быстро", "коротко и быстро — простые вопросы", "bolt", ""],
   ["medium", "Обычно", "для большинства задач", "chat", ""], ["high", "Глубоко", "сложные задачи — дольше и тщательнее", "spark", ""]];
 const AUTO_MODE = ["auto", "Авто", "автоматический выбор уровня", "spark", ""];
 export const modeOf = (effort) => (!effort || effort === "auto" ? AUTO_MODE
   : MODES.find(([e]) => e === effort) || (/^(high|xhigh|max)$/.test(effort || "") ? MODES[2] : MODES[1]));
-
-function openModes(s, profile, sel, cur) {
-  const now = modeOf(cur.effort)[0];
-  const prov = profileOf(profile || "claude")?.title || "Claude";
-  helpSheet("sheet.model");
-  sheet("Режим" + (s ? " · этот чат" : ""), [
-    { info: true, icon: "chip", label: (DRAFT?.auto && !s ? "Авто · " : "") + prov, sub: s?.model || DRAFT?.mname || DRAFT?.model || "модель по умолчанию" },
-    ...[AUTO_MODE, ...MODES].map(([e, label, sub, icon, model]) => ({ label, sub, icon, on: e === now, run: () => {
-      const alias = model || sel, name = models(profile).find((x) => x.alias === alias)?.name || alias;
-      return apply(s, alias, name, e, { ...cur, model: sel });
-    } })),
-    ...otherItem(s),
-    { label: "Точнее…", icon: "settings", sub: "модель и усилие", run: () => open(s, true) }]);
-}
 
 // «Другой поставщик или агент…»: всем, кроме наблюдателя (владелец 19.12). Какие поставщики открыты человеку и чей это
 // чат — решает сервер («Поставщики» на /users, свой чат, деньги).
@@ -54,13 +40,6 @@ const otherItem = (s) => meta.role === "viewer" ? [] : [{ label: "Другой �
   run: () => (s ? switchProfile(s) : pickProfile(draftPick, undefined, { all: true })) }];
 const otherBtn = (s) => meta.role === "viewer" ? ""
   : `<button class="mp-other" type="button" id="mpOther">${ic("swap")}<span>Другой поставщик или агент…</span></button>`;
-
-// Другой агент (Codex, Antigravity, Pi, OpenCode, Hermes): не показываем ему модели Claude Code
-function agentOf(s, profile) {
-  const id = s?.harness && s.harness !== "claude" ? s.harness : profile;
-  if (!id || id === "claude" || profileOf(id)) return null;
-  return (meta.agents || []).find((a) => a.id === id) || { id, title: id.charAt(0).toUpperCase() + id.slice(1) };
-}
 
 let PLG = null;
 const loadPickLogos = () => (PLG ? Promise.resolve(PLG) : part("logos").then((m) => (PLG = m)).catch(() => null));
@@ -72,7 +51,7 @@ const pLogo = (id, title) => {
 const AGY_EFF = [["low", "Низкое", "быстро"], ["medium", "Среднее", "баланс"], ["high", "Высокое", "глубокий разбор"],
   ["xhigh", "Очень высокое", "сложная архитектура"], ["max", "Максимум", "наибольшая глубина"]];
 
-// s — открытый чат; без s — черновик «Нового чата» (DRAFT); full — сразу модель и усилие («Точнее…», разработчик)
+// s — открытый чат; без s — черновик «Нового чата» (DRAFT)
 // Чат пространства у амбассадора (владелец 18.12): поставщики и модели — те, что владелец дал пространству (список
 // с сервера, /api/space/models); выбор — перезапуск этого чата с тем же разговором (/api/space/model).
 const ambassador = (s) => !!(s?.space && meta?.space?.level === "ambassador");
@@ -86,47 +65,69 @@ async function spaceOpen(s) {
   let d;
   try { [d] = await Promise.all([api("/api/space/models" + (s ? "?w=" + encodeURIComponent(s.id) : "")), loadPickLogos()]); }
   catch (e) { return toast("Не вышло: " + e.message, 4500); }
+  return choiceSheet(s, d, (p, m, effort, force) => spaceApply(s, p, m, force, effort));
+}
+
+// Один лист выбора модели и усилия — для всех (владелец 19.12: «должно быть унифицировано у всех»): владелец, участник,
+// амбассадор, пространство, фокус-ссылка. Разница — только в том, что открыто (данные ``d``); применение — ``onApply``.
+// Всегда одно действие «Выбрать»: смена модели перезапускает окно, поэтому не по касанию, а по явной кнопке.
+function choiceSheet(s, d, onApply, owner) {
   const profs = d.profiles || [];
   helpSheet("sheet.model");
   const now = String(s?.model || "").replace(/^claude-?/i, "").trim();
   const here = (p, m) => s && p.id === d.profile && (d.model ? m.alias === d.model : !!m.alias && now.toLowerCase().includes(m.alias.toLowerCase()));
   const first = profs.find((p) => p.id === (s ? d.profile : DRAFT?.profile)) || profs[0];
-  const sel = { p: first?.id || "", m: s ? (d.model || "") : (DRAFT?.model || ""), e: s ? "" : (DRAFT?.effort || "") };
-  const dflt = (p) => (p?.efforts || []).includes("auto") ? "auto" : (p?.efforts || []).includes("high") ? "high" : "";   // что применится, если не выбирали
+  const sel = { p: first?.id || "", m: s ? (d.model || "") : (DRAFT?.model || ""), e: s ? (d.effort || "") : (DRAFT?.effort || "") };
+  const effsOf = (p, m) => m?.efforts?.length ? m.efforts : p?.efforts || [];       // у модели свои уровни (Codex) или у поставщика
+  const dflt = (p, m) => { const l = effsOf(p, m); return m?.effort && l.includes(m.effort) ? m.effort : l.includes("auto") ? "auto" : l.includes("high") ? "high" : l[0] || ""; };   // что применится, если не выбирали
   if (s && first && !first.models.some((m) => m.alias === sel.m)) sel.m = first.models.find((m) => here(first, m))?.alias ?? first.models[0]?.alias ?? "";
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.model");
   bg.innerHTML = `<div class="sheet mpick" role="dialog" aria-label="Модель"><h3>Модель · ${s ? "этот чат" : "новый чат"}</h3>
     <div class="mp-sub">${s && now ? "Сейчас: <b>" + esc(now) + "</b>" : "Подписки — первыми, затем OpenRouter и другие ключи"}</div>
-    <div class="mp-body" id="spBody"></div><div class="mp-foot"><button class="btn" type="button" id="spOk"></button></div>
+    <div class="mp-body" id="spBody"></div><div class="mp-foot"><button class="btn" type="button" id="spOk"></button>${owner ? otherBtn(s) : ""}</div>
     <button class="cancel" data-close>Закрыть</button></div>`;
   document.body.append(bg);
+  let warned = false;                                      // расхождение «работает одно, при перезапуске — другое» решено
   const cur = () => profs.find((p) => p.id === sel.p), mod = () => cur()?.models.find((m) => m.alias === sel.m);
   const draw = () => {
     const body = bg.querySelector("#spBody");
     if (!profs.length) { body.innerHTML = `<p class="note" style="padding:8px 12px">В пространстве пока нет моделей для выбора — поставщика подключает владелец пульта.</p>`; bg.querySelector("#spOk").hidden = true; return; }
-    body.innerHTML = GROUPS.map(([g, title]) => {
+    const df = d.differ && !warned ? `<div class="mp-warn" id="mpWarn"><p>После перезапуска чат запустится на ${esc(d.differ.savedName)}.</p><div class="mp-wb"><button class="btn" type="button" data-keep="live">Оставить ${esc(d.differ.liveName)}</button><button class="btn ghost" type="button" data-keep="saved">Запускать ${esc(d.differ.savedName)}</button></div></div>` : "";
+    body.innerHTML = df + GROUPS.map(([g, title]) => {
       const list = profs.filter((p) => (p.group || "api") === g); if (!list.length) return "";
       return `<div class="mp-h">${esc(title)}</div>` + list.map((p) => `<div class="mp-prov${p.id === sel.p ? " on" : ""}">
         <div class="mp-ph">${pLogo(p.id, p.title)}<b>${esc(p.title)}</b>${s && p.id === d.profile ? `<small>сейчас</small>` : ""}</div>
         <div class="mp-list" role="radiogroup" aria-label="${esc(p.title)}">${p.models.map((m) => {
           const on = p.id === sel.p && m.alias === sel.m;
           return `<button type="button" role="radio" aria-checked="${on}" class="mp-it${on ? " on" : ""}" data-p="${esc(p.id)}" data-m="${esc(m.alias)}">${ic(m.alias ? "chip" : "spark")}<span><b>${esc(m.alias ? m.name : "Авто")}</b><small>${esc(m.sub || "")}</small></span></button>`; }).join("")}</div>
-        ${p.id === sel.p && p.efforts?.length ? `<div class="mp-h" style="margin-top:6px">Усилие</div><div class="mp-effs" role="radiogroup" aria-label="Усилие">${p.efforts.map((e) => `<button type="button" role="radio" aria-checked="${(sel.e || dflt(p)) === e}" class="mp-eff${(sel.e || dflt(p)) === e ? " on" : ""}" data-e="${esc(e)}" title="${esc((EFF_L[e] || [e, ""])[1])}">${esc((EFF_L[e] || [e])[0])}</button>`).join("")}</div>` : ""}</div>`).join("");
+        ${p.id === sel.p && effsOf(p, mod()).length ? `<div class="mp-h" style="margin-top:6px">Усилие</div><div class="mp-effs" role="radiogroup" aria-label="Усилие">${effsOf(p, mod()).map((e) => `<button type="button" role="radio" aria-checked="${(sel.e || dflt(p, mod())) === e}" class="mp-eff${(sel.e || dflt(p, mod())) === e ? " on" : ""}" data-e="${esc(e)}" title="${esc((EFF_L[e] || [e, ""])[1])}">${esc((EFF_L[e] || [e])[0])}</button>`).join("")}</div>` : ""}</div>`).join("");
     }).join("");
-    const m = mod(), shownE = sel.e || dflt(cur()), eff = cur()?.efforts?.length && shownE && shownE !== "auto" ? " · " + (EFF_L[shownE] || [shownE])[0].toLowerCase() : "";
+    const m = mod(), shownE = sel.e || dflt(cur(), m), eff = effsOf(cur(), m).length && shownE && shownE !== "auto" ? " · " + (EFF_L[shownE] || [shownE])[0].toLowerCase() : "";
     bg.querySelector("#spOk").textContent = "Выбрать: " + [cur()?.title, m ? (m.alias ? m.name : "Авто") : ""].filter(Boolean).join(" · ") + eff;
   };
   draw();
   bg.addEventListener("click", (e) => {
     if (e.target === bg || e.target.closest("[data-close]")) return bg.remove();
+    const k = e.target.closest("[data-keep]");
+    if (k) {                                        // оставить реальную модель (запомнить) или прежнюю: ничего без решения человека
+      if (k.dataset.keep === "saved") { warned = true; draw(); return toast("После перезапуска — " + d.differ.savedName, 3000); }
+      return api("/api/model", { w: s.id, name: d.differ.live, keep: true }).then(() => { s.model_own = d.differ.live; warned = true; draw(); toast("Будет запускаться " + d.differ.liveName, 3000); },
+        (err) => toast("Не сохранилось: " + err.message, 5000));
+    }
     const mb = e.target.closest("[data-m]"), eb = e.target.closest("[data-e]");
-    if (mb) { if (mb.dataset.p !== sel.p) sel.e = ""; sel.p = mb.dataset.p; sel.m = mb.dataset.m; return draw(); }
+    if (mb) {
+      sel.p = mb.dataset.p; sel.m = mb.dataset.m;
+      if (!effsOf(cur(), mod()).includes(sel.e)) sel.e = "";                 // у другой модели уровни другие — берём её по умолчанию
+      return draw();
+    }
     if (eb) { sel.e = eb.dataset.e; return draw(); }
+    if (e.target.closest("#mpOther")) { bg.remove(); return s ? switchProfile(s) : pickProfile(draftPick, undefined, { all: true }); }
     if (e.target.closest("#spOk")) {
       const p = cur(), m = mod(); if (!p || !m) return;
       bg.remove();
-      if (s) return spaceApply(s, p, m, false, sel.e);
-      Object.assign(DRAFT, { profile: p.id, model: m.alias, mname: m.alias ? m.name : "", effort: sel.e === "auto" ? "" : sel.e, auto: false }); paintDraft();
+      const effort = sel.e || dflt(p, m);
+      if (s) return onApply(p, m, effort, false);
+      Object.assign(DRAFT, { profile: p.id, model: m.alias, mname: m.alias ? m.name : "", effort: effort === "auto" ? "" : effort, auto: false }); paintDraft();
     }
   });
   bg.querySelector(".mp-it.on, .mp-it")?.focus();
@@ -144,113 +145,54 @@ async function spaceApply(s, p, m, force, effort) {
   } catch (e) { forceAsk(e, () => spaceApply(s, p, m, true, effort)); }
 }
 
-export function open(s, full) {
+export function open(s) {
   if (ambassador(s)) return spaceOpen(s);
   if (!s && meta?.space) return meta.space.level === "ambassador" ? spaceOpen(null) : pickProfile(draftPick, undefined, { all: true });
-  loadPickLogos();
-  const profile = s ? s.profile || "claude" : DRAFT?.profile || projOf(DRAFT?.proj)?.profile || "claude";
-  const ag = agentOf(s, profile);
-  if (ag) {
-    const curM = s?.model || ag.model || "по умолчанию программы";
-    const isAgy = ag.id === "antigravity";
-    const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.model");
-    bg.innerHTML = `<div class="sheet mpick" role="dialog" aria-label="Агент и модель"><h3>${esc(ag.title)}${s ? " — этот чат" : ""}</h3>
-      <div class="mp-sub" style="display:flex;align-items:center;gap:8px">${pLogo(ag.id, ag.title)}<span>Текущая модель: <b>${esc(curM)}</b></span></div>
-      <div class="mp-body"><div class="mp-agent">
-      ${isAgy ? `<div class="mp-h" style="margin:0 0 6px">Усилие (глубина размышления)</div>
-        <div class="mp-list">${AGY_EFF.map(([v, l, sub]) => `<button type="button" class="mp-it" data-agy-eff="${v}">${ic("bolt")}<span><b>${esc(l)}</b><small>${esc(sub)}</small></span></button>`).join("")}</div>
-        <button class="btn ghost sm" type="button" id="mpAgyOpen" style="margin-top:8px">${ic("settings")}Все настройки Antigravity</button>`
-        : `<p class="note">Чат работает на <b>${esc(ag.title)}</b>. Вы можете переключить этот разговор на любого другого исполнителя с сохранением контекста кнопкой ниже.</p>`}
-      </div></div>
-      <div class="mp-foot">${otherBtn(s)}</div>
-      <button class="cancel" data-close>Закрыть</button></div>`;
-    document.body.append(bg);
-    loadPickLogos().then(() => {
-      const sub = bg.querySelector(".mp-sub");
-      if (sub && !sub.querySelector(".brand-ic")) {
-        const lg = pLogo(ag.id, ag.title);
-        if (lg) sub.insertAdjacentHTML("afterbegin", lg);
-      }
-    });
-    const close = () => bg.remove();
-    bg.addEventListener("click", async (e) => {
-      if (e.target === bg || e.target.closest("[data-close]")) return close();
-      const ae = e.target.closest("[data-agy-eff]");
-      if (ae) {
-        try { await api("/api/agy/prefs", { effort: ae.dataset.agyEff }); toast("Усилие Antigravity сохранено"); close(); }
-        catch (err) { toast("Не вышло: " + err.message, 4500); }
-        return;
-      }
-      if (e.target.closest("#mpAgyOpen")) { close(); return part("agy").then((m) => m.open()); }
-      if (e.target.closest("#mpOther")) { close(); return s ? switchProfile(s) : pickProfile(draftPick, undefined, { all: true }); }
-    });
-    bg.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
-    bg.querySelector("#mpOther, [data-agy-eff], [data-close]")?.focus();
-    return;
+  return ownerOpen(s);
+}
+
+// Владелец, участник, фокус-ссылка: тот же лист, данные — из реестра «Чем работать» (executors.js): только то, что человеку
+// открыто. Codex и Antigravity — со своими моделями и уровнями усилия; остальное (Pi, OpenCode…) — «Другой поставщик…».
+const AGENTS = ["codex", "antigravity"];
+const AGY_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+const CLAUDE_EFFORTS = ["auto", "low", "medium", "high", "xhigh", "max"];
+async function ownerOpen(s) {
+  let reg;
+  try { const ex = await part("executors"); [reg] = await Promise.all([ex.load(true), loadPickLogos()]); }
+  catch (e) { return toast("Не вышло: " + e.message, 4500); }
+  const execs = reg.executors || [], provs = reg.providers || [], profiles = [];
+  const real = models("claude").filter((m) => m.alias);
+  if (!provs.length || provs.find((x) => x.id === "claude")?.usable !== false) {
+    profiles.push({ id: "claude", title: "Claude", group: "subscription", efforts: CLAUDE_EFFORTS,
+      models: real.map((m) => ({ alias: m.alias, name: m.name.charAt(0).toUpperCase() + m.name.slice(1), sub: m.sub })) });
   }
-  const list = models(profile);
-  const realList = list.filter((m) => m.alias);
-  // Реальная модель чата (строка статуса) — первой; сохранённая для перезапуска (window_models) — если реальной нет.
-  // Расходятся — одна строка и выбор (владелец 20.11, вариант A: «Ничего не меняется без решения человека»).
-  const live = s ? aliasOf(s.model, realList) : "", stored = s?.model_own || "";
-  const saved = stored && !realList.some((m) => m.alias === stored) ? "" : stored;
-  let sel = (s ? live || saved : DRAFT?.model) || "";
-  if (sel && !realList.some((m) => m.alias === sel)) sel = "";
-  const foreign = !!s && profile === "claude" && !!s.model && !live;
-  const stopped = !!s && s.status === "stopped";
-  const nm = (a) => { const n = list.find((m) => m.alias === a)?.name || a || "Авто"; return n.charAt(0).toUpperCase() + n.slice(1); };
-  const differ = !!(live && saved && live !== saved);
-  const cur = { model: sel, effort: (s ? s.effort : DRAFT?.effort) || "auto", foreign };
-  if (!full && !dev() && hasEffort(profile, sel) && !differ && !foreign && !stopped) return openModes(s, profile, sel, cur);   // человеку — режимы
-  const provName = (DRAFT?.auto && !s ? "Авто · " : "") + (profileOf(profile)?.title || "Claude");
-  const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.model");
-  bg.innerHTML = `<div class="sheet mpick" role="dialog" aria-label="Модель и усилие"><h3>Модель и усилие${s ? " — этот чат" : ""}</h3>
-    <div class="mp-sub" style="display:flex;align-items:center;gap:8px">${pLogo(profile, provName)}<span>Поставщик: <b>${esc(provName)}</b></span></div>
-    <div class="mp-body">
-    ${differ ? `<div class="mp-warn" id="mpWarn"><p>После перезапуска чат запустится на ${esc(nm(saved))}.</p><div class="mp-wb"><button class="btn" type="button" data-keep="live">Оставить ${esc(nm(live))}</button><button class="btn ghost" type="button" data-keep="saved">Запускать ${esc(nm(saved))}</button></div></div>` : ""}
-    <div class="mp-cols">
-      <div class="mp-col"><div class="mp-h">Модель</div><div class="mp-list" id="mpModels" role="radiogroup" aria-label="Модель"></div></div>
-      <div class="mp-col"><div class="mp-h">Усилие</div><div class="mp-list" id="mpEff" role="radiogroup" aria-label="Усилие"></div></div>
-    </div></div>
-    <div class="mp-foot">${otherBtn(s)}</div>
-    <button class="cancel" data-close>Закрыть</button></div>`;
-  document.body.append(bg);
-  loadPickLogos().then(() => {
-    const sub = bg.querySelector(".mp-sub");
-    if (sub && !sub.querySelector(".brand-ic")) {
-      const lg = pLogo(profile, provName);
-      if (lg) sub.insertAdjacentHTML("afterbegin", lg);
-    }
-  });
-  const close = () => { bg.remove(); document.removeEventListener("keydown", onEsc); };
-  const onEsc = (e) => { if (e.key === "Escape") close(); };
-  document.addEventListener("keydown", onEsc);
-  const draw = () => {
-    bg.querySelector("#mpModels").innerHTML = list.map((m) => `<button type="button" role="radio" aria-checked="${m.alias === sel}" class="mp-it${m.alias === sel ? " on" : ""}" data-m="${esc(m.alias)}">${ic(m.alias ? "chip" : "spark")}<span><b>${esc(m.name)}</b><small>${esc(m.sub)}</small></span></button>`).join("");
-    const ok = hasEffort(profile, sel);
-    const chosenName = list.find((m) => m.alias === sel)?.name || sel || "Авто";
-    bg.querySelector("#mpEff").innerHTML = ok
-      ? EFFORT.map(([v, label, sub]) => `<button type="button" role="radio" aria-checked="${sel === cur.model && cur.effort === v}" class="mp-it${sel === cur.model && cur.effort === v ? " on" : ""}" data-e="${v}">${ic(v === "auto" ? "spark" : "bolt")}<span><b>${esc(label)}</b><small>${esc(sub)}</small></span></button>`).join("")
-        + (sel !== cur.model || cur.foreign || stopped ? `<button type="button" class="btn mp-apply" data-apply="${esc(cur.effort || "auto")}">Применить ${esc(chosenName)}</button>` : "")
-      : `<p class="note mp-none">У этого поставщика уровней усилий нет.</p><button type="button" class="btn mp-apply" data-e="">Выбрать ${esc(chosenName)}</button>`;
+  for (const x of execs) {
+    if (!AGENTS.includes(x.id) || !x.usable) continue;
+    const ms = (x.models || []).map((m) => ({ alias: m.id, name: m.name || m.id, sub: "", efforts: m.efforts, effort: m.effort }));
+    profiles.push({ id: x.id, title: x.title, group: "subscription",
+      efforts: x.id === "antigravity" ? AGY_EFFORTS : [...new Set(ms.flatMap((m) => m.efforts || []))],
+      models: ms.length ? ms : [{ alias: "", name: "Авто", sub: "модель по умолчанию программы" }] });
+  }
+  for (const x of provs) if (x.id !== "claude" && x.usable) profiles.push({ id: x.id, title: x.title, group: "api", efforts: [], models: models(x.id) });
+  const cur = s ? (s.harness && s.harness !== "claude" ? s.harness : s.profile || "claude") : DRAFT?.profile || "claude";
+  const alias = s ? (cur === "claude" ? aliasOf(s.model, real) || s.model_own || "" : AGENTS.includes(cur) ? s.model || "" : s.model_own || "") : "";
+  const nm = (a) => { const n = real.find((m) => m.alias === a)?.name || a || "Авто"; return n.charAt(0).toUpperCase() + n.slice(1); };
+  const saved = s?.model_own && real.some((m) => m.alias === s.model_own) ? s.model_own : "";
+  const differ = s && cur === "claude" && alias && saved && alias !== saved ? { live: alias, saved, liveName: nm(alias), savedName: nm(saved) } : null;
+  const label = (p, m) => (m.alias ? m.name : "Авто · " + p.title);
+  const cs = (p) => ({ model: alias, effort: s?.effort || "auto", foreign: false });
+  const run = async (p, m, effort, force) => {
+    if (p.id === cur && !AGENTS.includes(p.id)) return apply(s, m.alias, m.name, effort, cs(p), force);   // тот же поставщик: модель и усилие без смены окна
+    toast("Перезапускаю этот чат с " + label(p, m) + "…", 6000);
+    const cross = p.id !== cur && (AGENTS.includes(cur) || AGENTS.includes(p.id));
+    try {
+      const d = await api("/api/restart", { w: s.id, profile: p.id, keep: true, ...(m.alias ? { model: m.alias } : {}),
+        ...(effort && effort !== "auto" ? { effort } : {}), ...(cross ? { handoff: true } : {}), ...(force ? { force: true } : {}) });
+      await refresh(); await openSession(d.id); OB?.take(d);
+      toast(d.warn || `«${label(p, m)}» — разговор продолжается`, d.warn ? 9000 : 4500);
+    } catch (e) { forceAsk(e, () => run(p, m, effort, true)); }
   };
-  draw();
-  bg.addEventListener("click", (e) => {
-    if (e.target === bg || e.target.closest("[data-close]")) return close();
-    const k = e.target.closest("[data-keep]");
-    if (k) {                                            // расхождение: оставить реальную (запомнить) или прежнюю
-      const warn = bg.querySelector("#mpWarn");
-      if (k.dataset.keep === "saved") { warn?.remove(); return toast("После перезапуска — " + nm(saved), 3000); }
-      return api("/api/model", { w: s.id, name: live, keep: true }).then(() => { s.model_own = live; warn?.remove(); toast("Будет запускаться " + nm(live), 3000); },
-        (err) => toast("Не сохранилось: " + err.message, 5000));
-    }
-    const m = e.target.closest("[data-m]");
-    if (m) { sel = m.dataset.m; return draw(); }
-    const ef = e.target.closest("[data-e], [data-apply]");
-    if (ef) { close(); return apply(s, sel, list.find((x) => x.alias === sel)?.name || sel, (ef.dataset.e ?? ef.dataset.apply) || null, cur); }
-    if (e.target.closest("#mpOther")) { close(); return s ? switchProfile(s) : pickProfile(draftPick, undefined, { all: true }); }
-  });
-  bg.querySelector(".mp-it.on, .mp-it")?.focus();
+  return choiceSheet(s, { profiles, profile: cur, model: alias, differ, effort: s?.effort && s.effort !== "auto" ? s.effort : "" }, run, true);
 }
 
 // Выбор из «Чем работать» (js/executors.js) в черновик: поставщик или агент, модель (алиас и имя), «Авто»
