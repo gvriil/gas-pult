@@ -2500,15 +2500,18 @@ function menuSorted(title, items) {
   flush(); return out;
 }
 const menuMovable = (items) => { let n = 0, best = 0; for (const it of items) { if (menuFixed(it)) n = 0; else best = Math.max(best, ++n); } return best >= 2; };
-function sheet(title, items, closeLabel = "Закрыть") {
-  navOpen(false); const orig = items; items = menuSorted(title, items);
+function sheet(title, items, closeLabel = "Закрыть", sid = "") {
+  navOpen(false); const orig = items;
+  const help = helpNext; helpNext = "";
+  const skey = sid || help;                          // порядок пунктов — по стабильному id листа (не по заголовку: он меняется с языком); нет id — порядка нет
+  items = skey ? menuSorted(skey, items) : items;
   const bg = document.createElement("div"); bg.className = "sheet-bg";
-  const help = helpNext; helpNext = ""; if (help) bg.dataset.help = help;
+  if (help) bg.dataset.help = help;
   const rawParent = sheetFrom && Date.now() - sheetFrom.t < 15000 ? sheetFrom : null; sheetFrom = null;
   const parent = rawParent?.title === title ? rawParent.parent : rawParent;
   bg.innerHTML = `<div class="sheet" role="dialog">${parent ? `<button class="sback" data-back="1">${ic("back", "s16")}Назад</button>` : ""}<h3>${esc(title)}</h3>${items.map((it, i) => it.sep ? '<hr class="ssep">' : it.head ? `<h3 class="sub">${esc(it.head)}</h3>` : it.seg ? `<div class="sseg-row">${ic(it.icon)}<span>${esc(it.label)}</span><div class="sseg" role="radiogroup">${it.seg.map(([v, l]) => `<button data-i="${i}" data-sv="${v}" role="radio" aria-checked="${v === it.cur}" class="${v === it.cur ? "on" : ""}">${esc(l)}</button>`).join("")}</div></div>` :
     `<button data-i="${i}" class="${it.danger ? "danger" : ""} ${it.on ? "on" : ""} ${it.info ? "info" : ""}">${it.vis ? `<span class="vis">${it.vis}</span>` : it.dot ? `<i class="sdot ${it.dot}"></i>` : it.icon ? ic(it.icon) : ""}<span>${esc(clean(it.label))}${it.sub ? `<small>${esc(it.sub)}</small>` : ""}</span>${it.toggle != null ? `<i class="tgl${it.toggle ? " on" : ""}" role="switch" aria-checked="${!!it.toggle}"></i>` : it.on ? ic("check") : ""}</button>`).join("")}
-    ${menuMovable(items) && !FOCUS ? `<button class="ordlink" data-ord>${ic("sort", "s16")}${esc(L("menu.order", "Изменить порядок"))}</button>` : ""}
+    ${skey && menuMovable(items) && !FOCUS ? `<button class="ordlink" data-ord>${ic("sort", "s16")}${esc(L("menu.order", "Изменить порядок"))}</button>` : ""}
     <button class="cancel" data-close>${esc(closeLabel)}</button></div>`;
   let hold = null, held = false;
   bg.addEventListener("pointerdown", (e) => {
@@ -2523,10 +2526,10 @@ function sheet(title, items, closeLabel = "Закрыть") {
     if (held) { held = false; return; }
     const b = e.target.closest("button");
     if (b?.dataset.i && items[+b.dataset.i].info) return;
-    if (b?.hasAttribute("data-ord")) { bg.remove(); return part("menuorder").then((m) => m.edit(title, items, closeLabel, orig)); }
+    if (b?.hasAttribute("data-ord")) { bg.remove(); return part("menuorder").then((m) => m.edit(title, items, closeLabel, orig, { key: skey })); }
     if (e.target === bg || b) bg.remove();
     if (b?.dataset.back) return parent.open();
-    if (b && b.dataset.i) { sheetFrom = { t: Date.now(), title, parent, open: () => { sheetFrom = parent && { ...parent, t: Date.now() }; helpNext = help; sheet(title, items, closeLabel); } }; items[+b.dataset.i].run(b.dataset.sv); }
+    if (b && b.dataset.i) { sheetFrom = { t: Date.now(), title, parent, open: () => { sheetFrom = parent && { ...parent, t: Date.now() }; helpNext = help; sheet(title, items, closeLabel, sid); } }; items[+b.dataset.i].run(b.dataset.sv); }
   });
   document.body.append(bg);
 }
