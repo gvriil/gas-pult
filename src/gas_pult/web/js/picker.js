@@ -76,36 +76,76 @@ const AGY_EFF = [["low", "Низкое", "быстро"], ["medium", "Средн
 // Чат пространства у амбассадора (владелец 18.12): поставщики и модели — те, что владелец дал пространству (список
 // с сервера, /api/space/models); выбор — перезапуск этого чата с тем же разговором (/api/space/model).
 const ambassador = (s) => !!(s?.space && meta?.space?.level === "ambassador");
+const GROUPS = [["subscription", "Подписки"], ["api", "OpenRouter и другие ключи"]];       // сначала подписки, потом ключи API
+const EFF_L = { auto: ["Авто", "поставщик решает сам"], low: ["Низкое", "быстро"], medium: ["Среднее", "баланс"], high: ["Высокое", "глубокий разбор"],
+  xhigh: ["Очень высокое", "сложная архитектура"], max: ["Максимум", "наибольшая глубина"] };
+// Один выбор модели для чата пространства (открытый — ``s``, новый — ``s`` нет): логотипы, группы «Подписки» → «OpenRouter и
+// ключи API», у каждого поставщика своя модель и (где есть) усилие. Данные — /api/space/models (space_models.choices):
+// только то, что владелец дал пространству и открыл человеку. Открытый чат — перезапуск с тем же разговором, новый — в черновик.
 async function spaceOpen(s) {
   let d;
-  try { d = await api("/api/space/models?w=" + encodeURIComponent(s.id)); } catch (e) { return toast("Не вышло: " + e.message, 4500); }
-  const many = d.profiles.length > 1;
+  try { [d] = await Promise.all([api("/api/space/models" + (s ? "?w=" + encodeURIComponent(s.id) : "")), loadPickLogos()]); }
+  catch (e) { return toast("Не вышло: " + e.message, 4500); }
+  const profs = d.profiles || [];
   helpSheet("sheet.model");
-  // какая модель работает сейчас — по строке статуса чата: продолженный разговор мог остаться на своей прежней
-  const now = String(s.model || "").replace(/^claude-?/i, "").trim();
-  sheet("Модель · этот чат", d.profiles.length ? [...(now ? [{ info: true, icon: "chip", label: "Сейчас: " + now }] : []), ...d.profiles.flatMap((p) => [
-    ...(many ? [{ info: true, icon: "chip", label: p.title }] : []),
-    ...p.models.map((m) => ({ label: m.alias ? m.name : (many ? "Авто · " + p.title : "Авто"), sub: m.sub, icon: "chip",
-      // отмечена та, что работает: запущена с --model — по ней, иначе — по строке статуса («Sonnet 5.5» → sonnet)
-      on: p.id === d.profile && (d.model ? m.alias === d.model : !!m.alias && now.toLowerCase().includes(m.alias.toLowerCase())),
-      run: () => spaceApply(s, p, m) })),
-  ])] : [{ info: true, icon: "warn", label: "В пространстве пока нет моделей для выбора", sub: "поставщика подключает владелец пульта" }]);
+  const now = String(s?.model || "").replace(/^claude-?/i, "").trim();
+  const here = (p, m) => s && p.id === d.profile && (d.model ? m.alias === d.model : !!m.alias && now.toLowerCase().includes(m.alias.toLowerCase()));
+  const first = profs.find((p) => p.id === (s ? d.profile : DRAFT?.profile)) || profs[0];
+  const sel = { p: first?.id || "", m: s ? (d.model || "") : (DRAFT?.model || ""), e: s ? "" : (DRAFT?.effort || "") };
+  if (s && first && !first.models.some((m) => m.alias === sel.m)) sel.m = first.models.find((m) => here(first, m))?.alias ?? first.models[0]?.alias ?? "";
+  const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.model");
+  bg.innerHTML = `<div class="sheet mpick" role="dialog" aria-label="Модель"><h3>Модель · ${s ? "этот чат" : "новый чат"}</h3>
+    <div class="mp-sub">${s && now ? "Сейчас: <b>" + esc(now) + "</b>" : "Подписки — первыми, затем OpenRouter и другие ключи"}</div>
+    <div class="mp-body" id="spBody"></div><div class="mp-foot"><button class="btn" type="button" id="spOk"></button></div>
+    <button class="cancel" data-close>Закрыть</button></div>`;
+  document.body.append(bg);
+  const cur = () => profs.find((p) => p.id === sel.p), mod = () => cur()?.models.find((m) => m.alias === sel.m);
+  const draw = () => {
+    const body = bg.querySelector("#spBody");
+    if (!profs.length) { body.innerHTML = `<p class="note" style="padding:8px 12px">В пространстве пока нет моделей для выбора — поставщика подключает владелец пульта.</p>`; bg.querySelector("#spOk").hidden = true; return; }
+    body.innerHTML = GROUPS.map(([g, title]) => {
+      const list = profs.filter((p) => (p.group || "api") === g); if (!list.length) return "";
+      return `<div class="mp-h">${esc(title)}</div>` + list.map((p) => `<div class="mp-prov${p.id === sel.p ? " on" : ""}">
+        <div class="mp-ph">${pLogo(p.id, p.title)}<b>${esc(p.title)}</b>${s && p.id === d.profile ? `<small>сейчас</small>` : ""}</div>
+        <div class="mp-list" role="radiogroup" aria-label="${esc(p.title)}">${p.models.map((m) => {
+          const on = p.id === sel.p && m.alias === sel.m;
+          return `<button type="button" role="radio" aria-checked="${on}" class="mp-it${on ? " on" : ""}" data-p="${esc(p.id)}" data-m="${esc(m.alias)}">${ic(m.alias ? "chip" : "spark")}<span><b>${esc(m.alias ? m.name : "Авто")}</b><small>${esc(m.sub || "")}</small></span></button>`; }).join("")}</div>
+        ${p.id === sel.p && p.efforts?.length ? `<div class="mp-h" style="margin-top:6px">Усилие</div><div class="mp-effs" role="radiogroup" aria-label="Усилие">${p.efforts.map((e) => `<button type="button" role="radio" aria-checked="${sel.e === e || (!sel.e && e === "auto")}" class="mp-eff${sel.e === e || (!sel.e && e === "auto") ? " on" : ""}" data-e="${esc(e)}" title="${esc((EFF_L[e] || [e, ""])[1])}">${esc((EFF_L[e] || [e])[0])}</button>`).join("")}</div>` : ""}</div>`).join("");
+    }).join("");
+    const m = mod(), eff = cur()?.efforts?.length && sel.e && sel.e !== "auto" ? " · " + (EFF_L[sel.e] || [sel.e])[0].toLowerCase() : "";
+    bg.querySelector("#spOk").textContent = "Выбрать: " + [cur()?.title, m ? (m.alias ? m.name : "Авто") : ""].filter(Boolean).join(" · ") + eff;
+  };
+  draw();
+  bg.addEventListener("click", (e) => {
+    if (e.target === bg || e.target.closest("[data-close]")) return bg.remove();
+    const mb = e.target.closest("[data-m]"), eb = e.target.closest("[data-e]");
+    if (mb) { if (mb.dataset.p !== sel.p) sel.e = ""; sel.p = mb.dataset.p; sel.m = mb.dataset.m; return draw(); }
+    if (eb) { sel.e = eb.dataset.e; return draw(); }
+    if (e.target.closest("#spOk")) {
+      const p = cur(), m = mod(); if (!p || !m) return;
+      bg.remove();
+      if (s) return spaceApply(s, p, m, false, sel.e);
+      Object.assign(DRAFT, { profile: p.id, model: m.alias, mname: m.alias ? m.name : "", effort: sel.e === "auto" ? "" : sel.e, auto: false }); paintDraft();
+    }
+  });
+  bg.querySelector(".mp-it.on, .mp-it")?.focus();
 }
-async function spaceApply(s, p, m, force) {
+async function spaceApply(s, p, m, force, effort) {
   const shown = m.alias ? m.name : "Авто · " + p.title;
   toast("Перезапускаю этот чат с " + shown + "…", 6000);
   try {
-    const d = await api("/api/space/model", { w: s.id, profile: p.id, model: m.alias, ...(force ? { force } : {}) });
+    const d = await api("/api/space/model", { w: s.id, profile: p.id, model: m.alias, ...(effort ? { effort } : {}), ...(force ? { force } : {}) });
     if (SIM.on) { await sLoad(); sPick(d.id); } else { await refresh(); await openSession(d.id); }
-    toast(`«${shown}» — только для этого чата` + (d.continued ? "; разговор продолжается" : ""), 4500);
+    toast(`«${shown}»${effort && effort !== "auto" ? " · усилия: " + (EFF_L[effort] || [effort])[0].toLowerCase() : ""} — только для этого чата` + (d.continued ? "; разговор продолжается" : ""), 4500);
     if (d.draft) setTimeout(() => {                   // набранное и не отправленное — обратно в поле
       for (const id of ["sInput", "input"]) { const el = document.getElementById(id); if (el && !el.value) { el.value = d.draft; fitLines(el); } }
     }, 400);
-  } catch (e) { forceAsk(e, () => spaceApply(s, p, m, true)); }
+  } catch (e) { forceAsk(e, () => spaceApply(s, p, m, true, effort)); }
 }
 
 export function open(s, full) {
   if (ambassador(s)) return spaceOpen(s);
+  if (!s && meta?.space) return meta.space.level === "ambassador" ? spaceOpen(null) : pickProfile(draftPick, undefined, { all: true });
   loadPickLogos();
   const profile = s ? s.profile || "claude" : DRAFT?.profile || projOf(DRAFT?.proj)?.profile || "claude";
   const ag = agentOf(s, profile);
@@ -259,6 +299,11 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   @media (min-width: 640px) { .mp-col + .mp-col { border-top: 0; padding-top: 0; } }
   .mp-h { margin: 4px 10px 4px; font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
   .mp-list { display: grid; gap: 2px; min-width: 0; }
+  .mp-prov { margin: 0 0 10px; } .mp-ph { display: flex; align-items: center; gap: 8px; margin: 6px 10px 2px; } .mp-ph b { font-weight: 600; } .mp-ph small { color: var(--text-secondary); }
+  .mp-effs { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 4px; }
+  .sheet.mpick .mp-eff { width: auto; margin: 0; flex: 0 0 auto; }
+  .mp-eff { min-height: 44px; padding: 0 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill); background: none; color: var(--text-primary); font: inherit; font-size: calc(14px * var(--fz, 1)); }
+  .mp-eff.on { background: var(--accent-soft); color: var(--accent-primary); border-color: transparent; font-weight: 600; }
   .sheet.mpick .mp-it { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0; box-sizing: border-box; min-height: 48px; padding: 8px 10px; border: 0; border-radius: var(--radius-sm); background: none;
            color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
   .mp-it span { display: grid; flex: 1; min-width: 0; }

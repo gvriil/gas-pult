@@ -13,6 +13,9 @@
 5. Отдельная папка ``0700`` под общим пользователем ОС **не считается изоляцией**: запуск оплаченного агента
    для не-владельца требует пространства с отдельным пользователем Linux (``tenants.user_of(slug)``, отличным от
    текущего Linux-пользователя пульта) и проверяет дневной лимит расхода.
+4а. Фаза теста (decisions/0014, ``test_phase``): участник пространства может запускать Claude (``""``,
+   ``claude``) только на долгом входе подписки **этого** пространства (``config/claude/oauth-token``) и только
+   при отдельном пользователе Linux; нет файла — прежний отказ. Флаг выключен — правило 4 как было.
 6. После снятия галочки новые запуски и оживления (``new_in_space``, ``revive``, ``open_in``, ``restart``)
    блокируются немедленно.
 """
@@ -55,6 +58,14 @@ def current_os_user() -> str:
         return pwd.getpwuid(os.geteuid()).pw_name
     except KeyError:
         return str(os.geteuid())
+
+
+def space_token(slug: str) -> bool:
+    """Есть ли в пространстве свой долгий вход подписки (``config/claude/oauth-token``, #756). Файл не читаем."""
+    try:
+        return (tenants.paths(slug)["claude"] / tenants.OAUTH_FILE).exists()
+    except (OSError, ValueError):
+        return False
 
 
 def verify_os_isolation(slug: str | None, *, os_user: str | None = None) -> str:
@@ -119,6 +130,7 @@ def verify_launch(
     require_os_isolation: bool = True,
     os_user: str | None = None,
     own_home: bool = False,
+    test_phase: bool = False,
 ) -> None:
     """Fail-closed проверка запуска модели/сессии на сервере.
 
@@ -166,6 +178,11 @@ def verify_launch(
         return
 
     if p in PERSONAL_PROFILES:
+        slug = tenant_slug or rec.get("tenant")
+        if p in ("", "claude") and test_phase and slug and space_token(slug):
+            if require_os_isolation:
+                verify_os_isolation(slug, os_user=os_user)
+            return
         if p in ("", "claude"):
             raise ValueError(
                 "Личная подписка Claude Max используется только владельцем и не передаётся другому аккаунту. "

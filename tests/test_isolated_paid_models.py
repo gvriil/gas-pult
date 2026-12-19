@@ -278,7 +278,7 @@ def test_two_test_accounts_toggle_limit_revoke_and_isolation(stand):
     code, d = http_call(base, "/api/new", {"name": "a1"}, ck[USER_A])
     assert code == 400 and "отключены" in d["error"], (code, d)
     code, d = http_call(base, "/api/revive", {"w": stand["stopped_a"]["id"]}, ck[USER_A])
-    assert code == 403, (code, d)
+    assert code == 400 and "отключены" in d["error"], (code, d)     # #781: оживление своего окна — до проверки оплаты
     with pytest.raises(ValueError, match="отключены"):
         p.revive(stand["stopped_a"]["id"], uid=USER_A)
     code, d = http_call(base, "/api/space/resume", {"folder": "old-chat"}, ck[USER_A])
@@ -348,7 +348,7 @@ def test_two_test_accounts_toggle_limit_revoke_and_isolation(stand):
     code, d = http_call(base, "/api/new", {"name": "b-after-revoke"}, ck[USER_B])
     assert code == 400 and "отключены" in d["error"], (code, d)
     code, d = http_call(base, "/api/revive", {"w": stand["stopped_b"]["id"]}, ck[USER_B])
-    assert code == 403, (code, d)
+    assert code == 400 and "отключены" in d["error"], (code, d)     # #781: оживление своего окна — до проверки оплаты
     with pytest.raises(ValueError, match="отключены"):
         p.revive(stand["stopped_b"]["id"], uid=USER_B)
     code, d = http_call(base, "/api/space/resume", {"folder": "old-chat"}, ck[USER_B])
@@ -376,3 +376,33 @@ def test_focus_link_preserves_granted_rights_and_blocks_escalation(stand, monkey
     p.focus.revoke(f["id"])
     code, _ = http_call(base, "/api/restart", {"w": "@1", "profile": "openrouter", "keep": True}, fck, fx)
     assert code == 410
+
+
+def test_test_phase_allows_claude_only_with_space_token(tmp_path, monkeypatch):
+    """decisions/0014 (Б1): в фазе теста Claude участнику — только на долгом входе своего пространства."""
+    root = tmp_path / "tenants"
+    monkeypatch.setenv("GAS_PULT_TENANTS_ROOT", str(root))
+    (root / "test-b" / "config/claude").mkdir(parents=True)
+    store = people.People(tmp_path / "people.json", [OWNER])
+    store.add(USER_B, "member", "Тест B", tenant="test-b")
+
+    for personal in ("", "claude"):        # файла входа нет — прежний отказ и в фазе теста
+        with pytest.raises(ValueError, match=r"Claude Max"):
+            paid_access.verify_launch(store, USER_B, [OWNER], personal, tenant_slug="test-b", test_phase=True)
+
+    (root / "test-b" / "config/claude" / tenants.OAUTH_FILE).write_text("x")
+    for personal in ("", "claude"):        # вход пространства есть, фаза теста — запуск разрешён
+        paid_access.verify_launch(store, USER_B, [OWNER], personal, tenant_slug="test-b", test_phase=True)
+        with pytest.raises(ValueError, match=r"Claude Max"):          # фаза теста выключена — отказ
+            paid_access.verify_launch(store, USER_B, [OWNER], personal, tenant_slug="test-b")
+
+    with pytest.raises(ValueError, match="того же пользователя Linux"):   # изоляция ОС по-прежнему нужна
+        paid_access.verify_launch(store, USER_B, [OWNER], "claude", tenant_slug="test-b", test_phase=True,
+                                  os_user=tenants.user_of("test-b"))
+    store.add(VIEWER_A, "viewer", "Наблюдатель", tenant="test-b")
+    with pytest.raises(ValueError, match="Наблюдатель"):               # наблюдатель — нет и в фазе теста
+        paid_access.verify_launch(store, VIEWER_A, [OWNER], "claude", tenant_slug="test-b", test_phase=True)
+
+
+def test_config_test_phase_defaults_on():
+    assert Config(token="t", owners=[OWNER]).test_phase is True

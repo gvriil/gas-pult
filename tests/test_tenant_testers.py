@@ -845,3 +845,44 @@ def test_revive_member_only_own_window(world, monkeypatch):
     assert call(w, "/api/revive", {"w": owner_win}, who=MEMBER)[0] == 404 and woke == []    # чужая метка — отказ
     code, r = call(w, "/api/revive", {"w": owner_win}, who=OWNER)                           # владелец — любое
     assert code == 200 and r["woke"] is True and woke == [owner_win]
+
+
+def test_space_delete_chat_finds_journal_of_window_without_sid_mark(world, monkeypatch, tmp_path):
+    """P0 (alexey-354): окно, созданное через /api/new, метки sid не имеет — журнал ищем в папке окна до закрытия; окно
+    закрываем после того, как журнал найден. Кириллическая папка. Нет разговора — чат просто закрывается (не 404)."""
+    from gas_pult import transcripts
+    w, root = world, world["root"]
+    fake = tmp_path / "bin4" / "claude"
+    fake.parent.mkdir()
+    fake.write_text("#!/usr/bin/env bash\nwhile true; do printf '❯ '; IFS= read -r line || exit 0; "
+                    "case \"$line\" in /exit) exit 0;; *) echo \"got: $line\";; esac; done\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(tenants, "command", lambda t, base="claude", base_root=None: str(fake))
+    monkeypatch.setattr(type(w["p"].pult), "QUIT_WAIT", 3.0)
+    code, d = call(w, "/api/new", {"i": 0, "name": "Сессия 19.12 13-28"})
+    assert code == 200, d
+    wid, raw = d["id"], spaces.split(d["id"])[1]
+    path = root / "demo" / "home" / "projects" / "Сессия 19.12 13-28"
+    tm = tenants.tmux_of("demo")
+    assert not (tm.window(raw) or {}).get("sid")                                       # метки сессии у окна нет
+    # разговора ещё нет: чат закрывается, в корзину класть нечего, ответ без 404
+    code, r = call(w, "/api/space/trash", {"kind": "chat", "w": wid})
+    assert code == 200 and r["empty"] is True and r["id"] is None, r
+    assert wait(lambda: tm.window(raw) is None) and path.is_dir()
+    # теперь с журналом: окно снова, журнал есть, метки нет — журнал найден и уходит в корзину чатов
+    code, d = call(w, "/api/new", {"i": 0, "name": "Сессия 19.12 13-28"})
+    wid2, raw2 = d["id"], spaces.split(d["id"])[1]
+    folder = d["folder"]
+    path2 = root / "demo" / "home" / "projects" / folder
+    sid = "f5ce0a5c-5fe2-41e3-99b3-c583f237e4b9"
+    jdir = transcripts.project_dir(str(path2), root / "demo" / "config/claude")
+    jdir.mkdir(parents=True, exist_ok=True)
+    (jdir / f"{sid}.jsonl").write_text('{"type":"user","message":{"content":"составь меню"}}\n')
+    code, r = call(w, "/api/space/trash", {"kind": "chat", "w": wid2})
+    assert code == 200 and r["id"] and r["kind"] == "chat" and not r.get("empty"), r
+    assert not (jdir / f"{sid}.jsonl").exists() and path2.is_dir()  # журнал в корзине, проект на месте
+    assert wait(lambda: tm.window(raw2) is None)
+    assert [x["sid"] for x in call(w, "/api/space/sessions")[1]["chat_trash"]] == [sid]
+    assert call(w, "/api/space/chat/restore", {"id": r["id"]})[0] == 200 and (jdir / f"{sid}.jsonl").exists()
+    # чужое окно (другое пространство) — по-прежнему «окна уже нет», ничего не закрыто
+    assert call(w, "/api/space/trash", {"kind": "chat", "w": w["other_w"]})[0] == 404

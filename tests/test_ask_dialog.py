@@ -32,3 +32,15 @@ def test_ask_is_above_every_screen():
     brief_js = (WEB / "js" / "brief.js").read_text(encoding="utf-8")
     assert ".sheet-bg.ask-bg { z-index: 90; }" in css and "ask-bg" in ask_js
     assert "z-index: 60" in brief_js                                       # «Сегодня» ниже окна подтверждения
+
+
+def test_ask_alts_and_owner_delete_flows_use_one_dialog():
+    """T188: у владельца чат и проект удаляются тем же окном, что в пространствах; «перенести чаты» — ссылка."""
+    js = (WEB / "js" / "ask.js").read_text(encoding="utf-8")
+    assert "opt.alts" in js and "linkish" in js and "textContent = a.label" in js
+    chat = (WEB / "js" / "chatdel.js").read_text(encoding="utf-8")
+    proj = (WEB / "js" / "projdelete.js").read_text(encoding="utf-8")
+    assert "confirmDanger(" in chat and "Он будет в корзине 30 дней" in chat and "confirmed: true" in chat
+    body = proj.split("export async function del", 1)[1].split("function moveStep", 1)[0]
+    assert "confirmDanger(" in body and "со всеми чатами" in body and "alts:" in body and "sSheet(" in body
+    assert 'data-pdel="keep"' not in proj                                                    # трёх кнопок больше нет

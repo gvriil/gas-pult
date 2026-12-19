@@ -323,7 +323,8 @@ def simple_case(br, base, ready, case, shots, errs):
     pg.click("#mpOther")
     pg.wait_for_selector(".xpick .xp-it", timeout=10000)
     heads = pg.eval_on_selector_all(".xpick .xp-h", "els => els.map((e) => e.textContent.trim())")
-    assert heads == ["Исполнитель задачи", "Поставщик модели"], f"(ж) {tag}: {heads}"
+    assert heads == ["Исполнитель задачи", "Подписки", "Другие агенты", "Поставщик модели", "Подписки",
+                     "OpenRouter и другие ключи"], f"(ж) {tag}: {heads}"          # группы: сначала подписки (19.12)
     small = pg.inner_text(".xpick [data-k='provider:openrouter'] small").strip()
     assert small == "Доступен", f"(ж) лишние подробности: {small!r}"
     assert "Откуда:" not in pg.evaluate(TEXT) and pg.evaluate(WIDE) <= 1

@@ -15,6 +15,15 @@ export function open(text, go, opt = {}) {
     if (e.target === bg || e.target.closest("[data-no]")) return bg.remove();
     if (e.target.closest("[data-yes]")) { bg.remove(); go(); }
   });
+  if (opt.alts?.length) {                                // необязательные ссылки под кнопками (например, «Перенести чаты…»)
+    const alt = document.createElement("p"); alt.className = "ask-alt";
+    for (const a of opt.alts) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "linkish"; b.textContent = a.label;
+      b.onclick = () => { bg.remove(); a.run(); };
+      alt.append(b);
+    }
+    bg.querySelector(".sheet").append(alt);
+  }
   document.body.append(bg);
   no.focus();
 }
