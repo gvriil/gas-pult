@@ -14,10 +14,10 @@ CASES = {"retry": ("Модель временно недоступна. Повт
          "stop": ("Выполнение остановлено", "")}
 
 
-@pytest.fixture
 ACT_BTN = "#act button:not([data-stopturn])"                         # «Остановить» — отдельная кнопка (stop_turn)
 
 
+@pytest.fixture
 def web():
     class Quiet(SimpleHTTPRequestHandler):
         def log_message(self, *a):
