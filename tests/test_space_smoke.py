@@ -44,8 +44,8 @@ class Fake(BaseHTTPRequestHandler):
             w = self.path.split("w=")[1].split("&")[0]
             # настоящий вид /api/history: ts — строка «ГГГГ-ММ-ДД ЧЧ:ММ» (UTC), у элемента — номер ``i``
             me = {"role": "user", "text": "Проверка пульта", "ts": st.get("ts_user", "2099-01-01 00:00"), "i": 1}
-            said = {"role": "assistant", "text": "Готово. Напоминание поставлено.", "ts": st.get("ts", "2099-01-01 00:01"),
-                    "i": 2}
+            said = {"role": "assistant", "text": "Готово. Напоминание поставлено.", "i": 2,
+                    "ts": st.get("ts", "2099-01-01 00:01")}
             items = [me, said] if w in st["chats"] and not st.get("mute") else []
             return self.reply(200, {"items": items, "more": False})
         if p == "/api/sessions":
