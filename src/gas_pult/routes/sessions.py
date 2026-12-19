@@ -454,10 +454,12 @@ def restart(self, b: dict):
     wid = str(b.get("w") or "")
     w = panel.window(wid) or panel.session_window(wid)
     role = self.who()[1]
-    if role == "admin" and str(b.get("profile", "")) not in ("", w.get("profile") or w.get("mark") or ""):
-        raise ValueError("админ перезапускает сессию без смены модели: модель и расход — у владельца")
-    if role == "member" and self.focused is None and str(w.get("by") or "") != str(self.terms_uid()):
+    mine = self.focused is not None or str(w.get("by") or "") == str(self.terms_uid())
+    change = str(b.get("profile", "")) not in ("", w.get("profile") or w.get("mark") or "")
+    if role == "member" and not mine:
         raise PermissionError("участник перезапускает только свои чаты")   # чужое окно — владельца или другого человека
+    if role == "admin" and change and not mine:   # владелец 19.12: админ меняет поставщика у своих чатов, как участник
+        raise PermissionError("админ меняет поставщика только у своих чатов")
     kw: dict = {}
     if b.get("model"):
         kw["model"] = str(b["model"])

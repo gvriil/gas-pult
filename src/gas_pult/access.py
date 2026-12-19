@@ -42,7 +42,7 @@ ADMIN_OK = {"/api/people", "/api/people/role", "/api/people/remove", "/api/peopl
             "/api/spaces",
             "/api/invite/new", "/api/space/connect"}
 # «/api/restart» — участнику и выше (владелец 19.12: «Другой поставщик…» у своего чата): поставщика проверяет сам
-# маршрут — свой чат, открытые человеку «Поставщики», деньги (``_verify_paid_launch``); админу — без смены модели
+# маршрут — свой чат, открытые человеку «Поставщики», деньги (``_verify_paid_launch``); админу то же (владелец 19.12)
 OWNER_ONLY |= {"/api/people/access", "/api/people/paid-models"}
 OWNER_ONLY |= {"/api/q/new", "/api/q/list", "/api/q/answers"}   # анкеты клиентов (0010) — только владелец
 OWNER_ONLY |= {"/api/outbox", "/api/voice/recent"}      # тексты сообщений и расшифровок — только владелец

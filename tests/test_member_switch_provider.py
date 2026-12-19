@@ -1,6 +1,6 @@
 """Владелец 19.12: «Другой поставщик…» — всем, кроме наблюдателя. Участник меняет поставщика у СВОЕГО чата (окно с его
 ``by``), только среди открытых ему «Поставщиков» и без обхода денег (``_verify_paid_launch``). Чужое окно — отказ.
-Админу правило 17.11 остаётся: перезапуск без смены модели — «модель и расход у владельца»."""
+Админу — то же (владелец 19.12 отменил правило 17.11): свой чат — меняет, чужой — только перезапуск без смены."""
 import pytest
 from test_focus import FX, call, server  # noqa: F401
 
@@ -52,12 +52,15 @@ def test_viewer_cannot_restart(world):
     assert code == 403 and world["got"] == [], d
 
 
-def test_admin_restarts_without_model_change_only(world):
+def test_admin_switches_own_chat_not_foreign(world):
     c = cookie(world, 9, "admin")
+    world["wins"].w["@3"] = {"id": "@3", "name": "adm", "path": "/tmp/adm", "by": "9"}
+    code, d, _ = call(world["base"], "/api/restart", {"w": "@3", "profile": "openrouter"}, c)
+    assert code == 200 and world["got"] == [("@3", "openrouter", 9)], d          # владелец 19.12: админ — как участник
     code, d, _ = call(world["base"], "/api/restart", {"w": "@2", "profile": "openrouter"}, c)
-    assert code == 400 and "у владельца" in d["error"] and world["got"] == [], d
+    assert code == 400 and "только у своих" in d["error"], d                      # чужой чат — отказ
     code, d, _ = call(world["base"], "/api/restart", {"w": "@2", "profile": ""}, c)
-    assert code == 200, d
+    assert code == 200, d                                                         # перезапуск без смены — как прежде
 
 
 def test_owner_still_switches_any_chat(world):
