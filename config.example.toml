@@ -94,6 +94,7 @@ events_keep_days = 400
 # from = "pult@example.com"    # отправитель, если отличается от user
 # name = "gas-pult"            # имя отправителя
 # host = "smtp.example.com"    # другой поставщик: свой сервер (SSL) вместо provider
+# connect = "192.168.122.1"    # куда подключаться, если имя host изнутри недоступно (шлюз ВМ); сертификат проверяется по host
 # port = 465
 
 # Вход по ключу — Face ID, отпечаток, PIN (docs/AUTH.md). Нужен пакет: pip install "gas-pult[passkeys]".
