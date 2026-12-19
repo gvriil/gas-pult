@@ -582,7 +582,13 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .ctools { display: flex; align-items: center; gap: 2px; min-width: 0; }
   .tool { width: 40px; height: 40px; border-radius: var(--radius-sm); border: 0; background: transparent; display: grid; place-items: center; color: var(--text-secondary); flex: none; }
   .tool:active, .tool.on { background: color-mix(in srgb, var(--text-primary) 9%, transparent); }
-  .tool.send { background: var(--accent-primary); color: var(--on-accent); }
+  /* «Отправить» (владелец 19.12, вариант C «чернильная»): круг цвета текста, без акцента; пустое поле — тонкая рамка */
+  .tool.send { width: 36px; height: 36px; margin: 2px; border-radius: 50%; background: var(--text-primary); color: var(--bg-canvas);
+               transition: background-color .14s var(--ease-out), box-shadow .14s var(--ease-out), color .14s var(--ease-out), transform .1s var(--ease-out); }
+  .tool.send:active { transform: scale(.94); background: var(--text-primary); }
+  .tool.send .i { width: 18px; height: 18px; color: inherit; }
+  .tool.send.is-empty:active { background: color-mix(in srgb, var(--text-primary) 9%, transparent); }
+  .tool.send.is-empty { background: transparent; color: var(--text-muted); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text-muted) 45%, transparent); }
   .ctools .target { padding: 0 4px 0 6px; font-size: calc(12px * var(--fz, 1)); }
   .ctools .live { font-size: calc(11.5px * var(--fz, 1)); padding-right: 2px; }
   .target { flex: 1; display: flex; align-items: center; gap: 6px; font-size: calc(12.5px * var(--fz, 1)); color: var(--text-secondary); min-width: 0; white-space: nowrap;
@@ -7415,8 +7421,10 @@ function sNudge() {
   c.classList.remove("nudge"); void c.offsetWidth; c.classList.add("nudge"); haptic("notificationOccurred", "warning");
   c.scrollIntoView({ block: "nearest", behavior: "smooth" });
 }
-function sGrow() { fitLines($("sInput")); }
+const sEmpty = () => $("sSend").classList.toggle("is-empty", !$("sInput").value.trim());   // пустое поле — «Отправить» тонкой рамкой
+function sGrow() { fitLines($("sInput")); sEmpty(); }
 $("sInput").addEventListener("input", sGrow);
+sEmpty();                                                // кнопка «Отправить» с первого кадра — по состоянию поля
 onEnter($("sInput"), () => sSend(), sGrow);              // те же правила Enter, что в полном режиме
 $("simple").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || b.disabled) return;
