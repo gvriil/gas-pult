@@ -251,7 +251,8 @@ def _doc_summary(fn: ast.FunctionDef) -> str:
     """Описание пути из docstring обработчика: «GET /api/x — что делает» → «что делает». Нет «—» — пусто."""
     doc = ast.get_docstring(fn) or ""
     first = doc.split("\n\n")[0].replace("\n", " ").strip()
-    return first.split(" — ", 1)[1].strip() if " — " in first and first.split(" ", 1)[0] in ("GET", "POST") else ""
+    kind = first.split(" ", 1)[0]
+    return first.split(" — ", 1)[1].strip() if " — " in first and kind.startswith(("GET", "POST")) else ""
 
 
 def scan(src: str | None = None, routes=None) -> dict[str, dict]:

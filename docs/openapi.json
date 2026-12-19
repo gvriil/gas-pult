@@ -14890,6 +14890,7 @@
         "properties": {
          "name": {},
          "effort": {},
+         "mode": {},
          "profile": {},
          "model": {},
          "i": {}
@@ -18191,6 +18192,55 @@
       "session": []
      }
     ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/chat/mode": {
+   "post": {
+    "summary": "режим чата (обычный / временный / только контекст проекта / изолированный): память, инструкции и подключения; вступает в силу сразу перезапуском окна с --resume, ничего не стирается",
+    "tags": [
+     "Проекты и чаты"
+    ],
+    "operationId": "post_chat_mode",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "w": {},
+         "mode": {}
+        }
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "description": "успех",

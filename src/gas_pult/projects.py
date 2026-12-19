@@ -24,7 +24,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from gas_pult import chatmcp, harness, modules, transcripts
+from gas_pult import chatmcp, chatmode, harness, modules, transcripts
 from gas_pult import store as jstore
 from gas_pult.config import write_private
 
@@ -414,6 +414,23 @@ class Store:
                 d["sessions"][sid] = {**rec, "lead": new}
                 self.write(d)
 
+    def set_mode(self, sid: str, mode: str):
+        """Режим чата (``chatmode``): память, инструкции, подключения. Хранится у чата — переживает сон, «Продолжить» и
+        смену поставщика (``supersede`` переносит его на новую сессию). Обычный — поле убирается."""
+        if not sid:
+            return
+        mode = chatmode.check(mode)
+        with jstore.locked(self.file):
+            d = self.read()
+            rec = dict(d["sessions"].get(sid) or {})
+            if mode == chatmode.NORMAL:
+                rec.pop("mode", None)
+            else:
+                rec["mode"] = mode
+            if rec != (d["sessions"].get(sid) or {}):
+                d["sessions"][sid] = rec
+                self.write(d)
+
     def supersede(self, old_sid: str, new_sid: str, pid: str = "", title: str | None = None) -> dict:
         """Чат перешёл на чистую копию журнала ``new_sid`` (переключение поставщика / дедупликация):
         - старый ``old_sid`` помечается ``replaced_by`` + ``hidden=True`` (файл на диске НЕ удаляется);
@@ -447,6 +464,8 @@ class Store:
                 new_rec["title"] = old_rec["title"]
             if old_rec.get("lead") and not new_rec.get("lead"):
                 new_rec["lead"] = old_rec["lead"]
+            if old_rec.get("mode") and not new_rec.get("mode"):
+                new_rec["mode"] = old_rec["mode"]            # режим чата (chatmode) идёт за разговором
             sessions[new_sid] = new_rec
 
             old_key, new_key = f"sid:{old_sid}", f"sid:{new_sid}"
