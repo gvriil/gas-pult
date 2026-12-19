@@ -40,7 +40,7 @@ def test_choice_is_per_person_and_validated(panel):
     assert panel.stt_engines(2, cloud=False)["current"] == "auto"            # у другого — своё
     assert panel.people.prefs(1)["stt"] == "whisper"
     with pytest.raises(ValueError):
-        panel.people.set_prefs(1, stt="gigaam")                              # неизвестный движок
+        panel.people.set_prefs(1, stt="vosk")                                # неизвестный движок
 
 
 def test_elevenlabs_choice_falls_back_inside_space(panel, monkeypatch):
@@ -76,3 +76,49 @@ def test_live_stream_only_for_fast_choices(panel):
     assert not panel.stt_live(1, cloud=False)                                # Whisper — файлом после «Стоп»
     panel.people.set_prefs(1, stt="tone")
     assert panel.stt_live(1, cloud=False)
+
+
+# ---------- GigaAM-v4: итог после «Стоп» (asr/giga.py) ----------
+
+def test_gigaam_row_appears_only_when_installed_and_auto_uses_it(panel, monkeypatch):
+    from gas_pult.asr import giga
+    monkeypatch.setattr(giga, "installed", lambda: False)
+    assert "gigaam" not in ids(panel.stt_engines(1, cloud=False))
+    assert panel.stt_engine(1, cloud=False) == "tone"                        # не установлен — как раньше
+    monkeypatch.setattr(giga, "installed", lambda: True)
+    assert ids(panel.stt_engines(1, cloud=False)) == ["auto", "gigaam", "tone", "whisper"]
+    assert panel.stt_engine(1, cloud=False) == "gigaam"                      # «Автоматически» = рекомендуемый
+    panel.people.set_prefs(1, stt="tone")
+    assert panel.stt_engine(1, cloud=False) == "tone"                        # «Быстрый» — без пересчёта
+
+
+def test_refine_uses_gigaam_or_returns_none_for_fallback(panel, monkeypatch):
+    from gas_pult.asr import giga
+    monkeypatch.setattr(giga, "installed", lambda: True)
+    calls = []
+    monkeypatch.setattr(giga, "recognize", lambda pcm, rate=16000, deadline=None, data=None:
+                        calls.append(len(pcm)) or "Привет, мир.")
+    assert panel.stt_refine(b"\0\0" * 16000, 1, cloud=False) == "Привет, мир." and calls == [32000]
+    panel.people.set_prefs(1, stt="whisper")
+    assert panel.stt_refine(b"\0\0" * 16000, 1, cloud=False) is None         # выбрал другой движок — пересчёта нет
+
+    def late(*a, **k):
+        raise webapp.asr.Unavailable("GigaAM не успел")
+    monkeypatch.setattr(giga, "recognize", late)
+    panel.people.set_prefs(1, stt="gigaam")
+    assert panel.stt_refine(b"\0\0" * 16000, 1, cloud=False) is None         # не успел — пульт отдаст текст T-one
+    assert panel.stt_refine(b"", 1, cloud=False) is None
+
+
+def test_file_route_falls_back_to_fast_text_when_gigaam_is_late(panel, monkeypatch, tmp_path):
+    from gas_pult.asr import giga
+    monkeypatch.setattr(giga, "installed", lambda: True)
+    monkeypatch.setattr(webapp.asr, "decode", lambda *a, **k: b"\0\0" * 16000)
+
+    def late(*a, **k):
+        raise webapp.asr.Unavailable("GigaAM не успел")
+    monkeypatch.setattr(giga, "recognize", late)
+    monkeypatch.setattr(voice.asr, "transcribe", lambda *a, **k: "быстрый текст")
+    assert panel.stt(b"audio", "audio/webm", cloud=False, uid=1) == "быстрый текст"
+    monkeypatch.setattr(giga, "recognize", lambda *a, **k: "Точный текст.")
+    assert panel.stt(b"audio", "audio/webm", cloud=False, uid=1) == "Точный текст."

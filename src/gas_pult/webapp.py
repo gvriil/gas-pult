@@ -192,6 +192,7 @@ from gas_pult.access import (  # noqa: F401 — таблица прав пере
     V1_POST,
     V1_PREFIX,
 )
+from gas_pult.asr import giga
 from gas_pult.billing import api as billing_api  # noqa: F401 — платежи: маршруты в routes/billing.py; имя живо
 from gas_pult.bot import BUSY, DIALOG, KEYS, PROMPTS, AwaitsChoice, Pult  # noqa: F401 — webapp.BUSY жив (panel/spaces.py)
 from gas_pult.commands import DANGER, FULL, SPACE_RUN, TAIL, execute, extract, in_space  # noqa: F401 — реэкспорт
@@ -2204,6 +2205,8 @@ def handler(panel: Panel):
                     return fail(data.get("error") or "нет доступа", data.get("code") or str(code), 4000 + code)
             if not b.get("focus") and not panel.stt_live(self.terms_uid(), cloud=not self.space()):
                 return fail("человек выбрал другой движок диктовки — запись уйдёт файлом", "asr_off", 4503)
+            self.stt_who = (self.terms_uid(), not self.space()) if not b.get("focus") else (None, False)
+            threading.Thread(target=panel.stt_warm, args=self.stt_who, daemon=True, name="giga-warm").start()
             try:
                 return panel.stt_stream(int(b.get("rate") or 16000))
             except asr.Unavailable as e:
@@ -2212,7 +2215,8 @@ def handler(panel: Panel):
         def stt_stream_pump(self, ws: wsock.Conn, st: asr.Stream):
             """Звук панели → служба; ответы службы → панели (свой поток). Итог — и соединение закрывается."""
             ws.send_text('{"ready": true}')
-            done = threading.Event()
+            done, pcm = threading.Event(), bytearray()        # pcm — вся запись: после «Стоп» её пересчитает GigaAM
+            who = getattr(self, "stt_who", (None, False))
 
             def back():
                 final = False
@@ -2221,6 +2225,12 @@ def handler(panel: Panel):
                         final = final or "final" in ev
                         if "error" in ev:                  # любой отказ службы — панель распознает запись по-старому
                             ev = {"error": ev["error"], "code": ev.get("code") or "asr_off"}
+                        elif "final" in ev and who[0] is not None and panel.stt_engine(who[0], who[1]) == "gigaam":
+                            # итог T-one уже есть: показать его и сказать «уточняю», затем — текст GigaAM со знаками;
+                            # не успел или упал — остаётся текст T-one (человек ждёт не дольше срока)
+                            ws.send_text(json.dumps({"refining": True, "text": ev["final"]}, ensure_ascii=False))
+                            better = panel.stt_refine(bytes(pcm), *who)
+                            ev = {**ev, "final": better, "engine": "gigaam"} if better else ev
                         ws.send_text(json.dumps(ev, ensure_ascii=False))
                 except (asr.Unavailable, OSError, ValueError, wsock.Closed):
                     if not final:
@@ -2238,13 +2248,14 @@ def handler(panel: Panel):
                     got += len(msg)
                     if got <= cap:
                         st.audio(msg)
+                        pcm += msg
                     continue
                 b = json.loads(msg)
                 if not isinstance(b, dict) or b.get("cancel"):
                     break
                 if b.get("end"):
                     st.end()
-                    done.wait(15)
+                    done.wait(15 + giga.MAX_DEADLINE)        # итог T-one (секунды) и пересчёт GigaAM (до срока)
                     break
             ws.close(1000)
 

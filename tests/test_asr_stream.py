@@ -299,6 +299,39 @@ def test_ws_stream_through_panel(panel_srv, service_sock):
     c.close()
 
 
+def test_ws_final_refined_by_gigaam_or_falls_back_to_tone(panel_srv, service_sock, monkeypatch):
+    from gas_pult.asr import giga
+    panel, port = panel_srv
+    monkeypatch.setattr(giga, "installed", lambda: True)
+    monkeypatch.setattr(giga, "warm", lambda data=None: True)
+    got = []
+
+    def refine(pcm, rate=16000, deadline=None, data=None):
+        got.append(len(pcm))
+        if len(got) == 2:
+            raise asr.Unavailable("GigaAM не успел")
+        return "Покажи, что изменилось."
+    monkeypatch.setattr(giga, "recognize", refine)
+
+    def dictate():
+        c = Client(port, cookie(panel), origin=f"http://127.0.0.1:{port}")
+        c.send({"init": "", "focus": False, "rate": 16000})
+        assert c.recv() == {"ready": True}
+        c.send(audio=b"\0" * 16000)
+        assert c.recv() == {"partial": "покажи"}
+        c.send({"end": True})
+        out = [c.recv(), c.recv()]
+        assert c.recv() == (wsock.CLOSE, 1000)
+        c.close()
+        return out
+    refining, fin = dictate()
+    assert refining == {"refining": True, "text": "покажи итог"}              # быстрый текст — сразу, запасным
+    assert fin["final"] == "Покажи, что изменилось." and fin["engine"] == "gigaam"
+    assert got == [16000]                                                     # пересчитана вся запись
+    refining, fin = dictate()                                                 # GigaAM не успел — текст T-one
+    assert fin["final"] == "покажи итог" and "engine" not in fin
+
+
 def test_ws_rejects(panel_srv, service_sock, monkeypatch):
     panel, port = panel_srv
     c = Client(port, cookie(panel), origin="https://evil.example")             # чужая страница с нашей cookie
