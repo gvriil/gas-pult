@@ -373,6 +373,54 @@ def models(base: Path | None = None) -> list[str]:
             and (m.get("slug") or m.get("id"))]
 
 
+def catalog(base: Path | None = None) -> list[dict]:
+    """Модели подписки Codex для выбора: ``[{id, name, efforts, effort}]`` по порядку программы (``priority``), без
+    скрытых (``visibility`` не ``list``). ``efforts`` — уровни ``model_reasoning_effort`` этой модели, ``effort`` — её
+    уровень по умолчанию. Из ``~/.codex/models_cache.json`` (его пишет сам Codex)."""
+    f = (base or root().parent) / "models_cache.json"
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    rows = [m for m in d.get("models") or [] if isinstance(m, dict) and (m.get("slug") or m.get("id"))
+            and m.get("visibility", "list") == "list"]
+    rows.sort(key=lambda m: m.get("priority") if isinstance(m.get("priority"), (int, float)) else 10**6)
+    out = []
+    for m in rows:
+        levels = [str(x.get("effort")) for x in m.get("supported_reasoning_levels") or [] if isinstance(x, dict)
+                  and x.get("effort")]
+        slug = str(m.get("slug") or m.get("id"))
+        out.append({"id": slug, "name": str(m.get("display_name") or slug), "efforts": levels,
+                    "effort": str(m.get("default_reasoning_level") or (levels[0] if levels else ""))})
+    return out
+
+
+def prefs(state: dict | None) -> dict:
+    """Настройки Codex владельца из состояния пульта (``codex_prefs``): ``{"model", "effort"}``, пусто — не выбрано."""
+    raw = (state or {}).get("codex_prefs") or {}
+    return {"model": str(raw.get("model") or ""), "effort": str(raw.get("effort") or "")}
+
+
+def set_prefs(state: dict | None, model=None, effort=None) -> dict:
+    """Новое значение ``codex_prefs``: меняются только переданные поля (проверка — при запуске, ``choose``)."""
+    cur = prefs(state)
+    if model is not None:
+        cur["model"] = str(model or "")
+    if effort is not None:
+        cur["effort"] = str(effort or "")
+    return cur
+
+
+def choose(model: str = "", effort: str = "", base: Path | None = None) -> tuple[str, str]:
+    """Явные модель и усилие для запуска: выбор человека, если он есть в каталоге Codex; иначе первая модель каталога
+    и её уровень по умолчанию (без молчаливого «как у программы»). Каталога нет (кэша ещё нет) — ("", "")."""
+    cat = catalog(base)
+    if not cat:
+        return "", ""
+    m = next((x for x in cat if x["id"] == model), cat[0])
+    return m["id"], effort if effort in m["efforts"] else m["effort"]
+
+
 def login_check(binary: str, run=None) -> tuple[bool | None, str]:
     """``codex login status``: (вошли ли, первая строка ответа без ключей). True — вошли; False — Codex ответил
     «не вошли» (код не 0); None — проверить не удалось (нет программы, не запустилась, не ответила за 10 с). Файл

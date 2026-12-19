@@ -269,7 +269,8 @@ class WindowsPart:
         стенде 17.12). Второй ждёт (до ``wait`` с) и получает окно, где чат теперь: побеждает последний выбор человека.
         Отдаёт нынешнее окно чата или None — чат ни в каком окне не открыт."""
         if w.get("space"):
-            yield w
+            with self._moves(w):                            # метка «чат переезжает»: сообщение дождётся нового окна
+                yield w
             return
         key = self.chat_key(w)
         self.locks.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -322,7 +323,7 @@ class WindowsPart:
     def settled(self, w: dict) -> dict:
         """Окно чата для нового сообщения. Чат прямо сейчас меняет модель — ждём и отдаём его новое окно: сообщение,
         вставленное в закрываемое окно, оставалось без ответа (рецензия 17.12)."""
-        if w.get("space") or not w.get("id"):
+        if not w.get("id"):
             return w
         key, end = "", time.monotonic() + self.CHAT_WAIT
         while any(x.get("id") == w["id"] for x in self.moving()):
@@ -333,7 +334,25 @@ class WindowsPart:
         if not key:
             return w
         self.tmux.forget()
+        if w.get("space"):                                  # номера чата нет — новое окно из записи о смене
+            return self.tmux.window(w["id"]) or self.moved_window(w["id"]) or w
         return self.tmux.window(w["id"]) or self.window_of(key) or w
+
+    MOVED_TTL = 120.0                                       # с: запись «окно → новое окно» живёт не дольше
+
+    def note_moved(self, old: str, new: str):
+        """Запись «чат из окна ``old`` теперь в окне ``new``» — сообщения, адресованные старому, дойдут до нового."""
+        with suppress(OSError):
+            write_private(self.locks / "moved" / (re.sub(r"[^\w@-]", "_", old) + ".json"),
+                          json.dumps({"to": new, "at": time.time()}))
+
+    def moved_window(self, old: str) -> dict | None:
+        f = self.locks / "moved" / (re.sub(r"[^\w@-]", "_", old) + ".json")
+        with suppress(OSError, ValueError):
+            rec = json.loads(f.read_text(encoding="utf-8"))
+            if time.time() - float(rec.get("at") or 0) < self.MOVED_TTL:
+                return self.tmux.window(str(rec.get("to") or ""))
+        return None
 
     def as_chat(self, w: dict) -> dict:
         """Чей разговор в окне (``Talks.as_chat``)."""

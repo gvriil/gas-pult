@@ -6,21 +6,24 @@
 function sessionSheet(id) {
   const s = sessions.find((x) => x.id === id); if (!s) return;
   helpSheet("sheet.session");
+  const devItems = [
+    ...[{ label: "Показать подробности", icon: "eye", sub: "модель, папка, контекст, расход, экран", run: () => chatDetails(id) }],
+    ...(meta?.role !== "viewer" && !FOCUS_DEMO() ? [{ label: "Команды агента", icon: "bolt", sub: "сжать разговор, очистить, статус — /compact, /clear, /status", run: () => ACTIONS.commands() }] : []),   // из «4 квадратов» (Gemini №2)
+    ...(!FOCUS && !POP_KIND ? [{ label: "Открыть в отдельном окне", icon: "ext", sub: "этот чат в новом окне браузера — здесь всё остаётся",
+      run: () => window.open("/w/chat/" + encodeURIComponent(id), "_blank") }] : []),
+    ...(!FOCUS && (s.harness || "claude") === "claude" ? [{ label: "Шаги агента", icon: "tasks", sub: "что делал агент: сообщение → инструменты → ответ", run: () => part("steps").then((m) => m.open(s)) }] : []),
+    ...(canRepos(s) ? [{ label: "Репозитории GitHub", icon: "folder", sub: s.repos?.length ? "подключено: " + s.repos.map((r) => r.name).join(", ") : "подключить репозиторий GitHub к этому чату — без перезапуска", run: () => repoSheet(id) }] : []),
+    ...(s.space || FOCUS ? [] : [{ label: "Сделать чат активным", sub: "ответы в чате бота будут от этого чата", icon: "place", run: () => api("/api/active", { w: id }).then(() => { toast("Теперь активная: " + s.name); refresh(); }) }]),
+  ];
   sheet(dn(s), shortMenu([
-    ...(!FOCUS ? [{ label: "Подсказать", icon: "help", run: () => $("helpBtn").click() }] : []),   // в шапке чата «?» нет (Gemini №3, обзор UI 21.11)
     { label: "Тур по экрану", icon: "spark", sub: "что есть на этом экране — по шагам", run: () => FOCUS ? part("focustour").then((m) => m.start()) : startTour(tourKind(), true) },
     ...(!FOCUS_DEMO() ? [{ label: "Сообщить об ошибке", icon: "bug", sub: "команда получит задачу и снимок экрана", run: () => part("bugreport").then((m) => m.open(id)) }] : []),   // и в «⋯» — рядом с туром (владелец 23.11: все функции видны)
     ...(cleanTop() && dev() && tab === "chat" ? [{ label: "Экран терминала", icon: "term", run: () => setTab("screen") }] : []),
     ...(cleanTop() && (FOCUS_PROJ() || FOCUS_MULTI()) ? [{ label: FOCUS_PROJ() ? `Чаты проекта «${meta.focus.name}»` : "Чаты по ссылке", icon: "folder", run: () => focusProjSheet() }] : []),
     ...(cleanTop() && FOCUS && meta?.focus?.exp ? [{ info: true, label: (FOCUS_DEMO() ? "Демо до " : "Вход по ссылке — до ") + new Date(meta.focus.exp * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "long" }), icon: "lock" }] : []),
-    ...(dev() ? [{ label: "Показать подробности", icon: "eye", sub: "модель, папка, контекст, расход, экран", run: () => chatDetails(id) }] : []),
-    ...(dev() && meta?.role !== "viewer" && !FOCUS_DEMO() ? [{ label: "Команды Claude", icon: "bolt", sub: "/compact, /clear, /status …", run: () => ACTIONS.commands() }] : []),   // из «4 квадратов» (Gemini №2)
-    ...(!FOCUS && !POP_KIND ? [{ label: "В отдельное окно", icon: "ext", sub: "этот чат в новом окне браузера — здесь всё остаётся",
-      run: () => window.open("/w/chat/" + encodeURIComponent(id), "_blank") }] : []),
-    ...(!FOCUS && (s.harness || "claude") === "claude" ? [{ label: "Шаги", icon: "tasks", sub: "что делал агент: сообщение → инструменты → ответ", run: () => part("steps").then((m) => m.open(s)) }] : []),
+    ...(dev() && devItems.length ? [{ label: "Для разработчика", icon: "term", sub: "подробности, команды агента, шаги, репозитории", run: () => sheet("Для разработчика", shortMenu(devItems), undefined, "sheet.session.dev") }] : []),
     ...(["owner", "admin"].includes(meta?.role) && !FOCUS && !s.space && (s.harness || "claude") === "claude" ? [{ label: "Интеграции чата", icon: "puzzle", sub: s.mcp_off?.length ? "выключено: " + s.mcp_off.length : "все включены", run: () => part("newchat").then((m) => m.chatMcp(s)) }] : []),
     ...(s.space && meta?.role === "owner" ? [{ label: "Подключиться", sub: "читать и писать в сессию тестировщика; он увидит «Владелец подключился»", icon: "flask", run: () => spaceConnect(id) }] : []),
-    ...(s.space || !dev() || FOCUS ? [] : [{ label: "Сделать активной", sub: "ответы в чате бота будут от этого чата", icon: "place", run: () => api("/api/active", { w: id }).then(() => { toast("Теперь активная: " + s.name); refresh(); }) }]),
     ...((meta?.role === "owner" || (meta?.role !== "viewer" && s.own)) && !FOCUS && s.notify ? [{ label: "Уведомления: " + NOTIFY_T[s.notify], sub: s.notify_own ? "своя настройка этого чата" : "как в настройках бота", icon: "bell", run: () => notifySheet(s) }] : []),
     ...(meta?.role !== "viewer" && !FOCUS && !s.space ? [pinItem(s, { w: id }, s.title || s.name)] : []),
     ...(meta?.role !== "viewer" && !FOCUS_DEMO() ? [{ label: "Переименовать", icon: "edit", run: () => renameSession(s) }] : []),
@@ -28,7 +31,6 @@ function sessionSheet(id) {
     ...(FOCUS && !FOCUS_DEMO() ? [{ label: "Открыть на другом устройстве", icon: "qr", sub: "компьютер или планшет — QR и ссылка на 15 минут", run: focusDev }] : []),
     ...(FOCUS && meta?.focus?.browser ? [{ label: "Подключить браузер", icon: "monitor", sub: "пульт будет работать в Chrome/Edge на вашем компьютере", run: () => part("bridge").then(() => bridgeSheet()) }] : []),
     ...((meta?.role === "owner" || (meta?.role !== "viewer" && s.own)) && !FOCUS ? [{ label: "Создать фокус-ссылку", icon: "qr", sub: "только этот чат на другом устройстве — ссылка и QR, без входа в пульт", run: () => focusLink(id) }] : []),
-    ...(canRepos(s) && dev() ? [{ label: "Подключить репозитории", icon: "folder", sub: s.repos?.length ? "подключено: " + s.repos.map((r) => r.name).join(", ") : "подключить репозиторий GitHub к этому чату — без перезапуска", run: () => repoSheet(id) }] : []),
     ...(s.schedule && meta?.role !== "viewer" ? [{ label: "Настроить расписание", icon: "cal", sub: s.schedule.text + " · " + schedLabel(s.schedule), run: () => scheduleSheet(s) }] : []),
     ...(meta?.role === "owner" && !s.space ? [{ label: "Завершить чат", sub: "Claude выйдет штатно, переписка сохранится", icon: "power", run: () => confirmClose(id) }] : []),
     ...(meta?.role === "owner" && s.schedule ? [{ label: "Удалить", icon: "x", danger: true, sub: "расписание выключится навсегда, папка — в корзину", run: () => moduleDelete(s) }] : []),
@@ -89,7 +91,7 @@ function openHelp() {
   if (document.querySelector(".help-bg")) return;
   const bg = document.createElement("div"); bg.className = "sheet-bg help-bg"; bg.ctx = helpContext();
   bg.innerHTML = `<div class="sheet help" role="dialog" aria-label="${esc(L("help.title", "Помощник"))}"><h3>${ic("help", "s16")}${esc(L("help.title", "Помощник"))}</h3><div class="hwhere"></div>
-    <div class="hmsgs" aria-live="polite"></div><div class="hchips"></div>${view === "login" ? "" : `<button class="htour" data-tour-here>${ic("spark", "s16")}${SIM.on ? esc(L("help.tour", "Показать тур")) : "Показать тур по этому экрану"}</button>`}${meta?.role === "owner" && !SIM.on && view !== "login" ? `<button class="htour" data-demo-here>${ic("flask", "s16")}Демо и тесты</button>` : ""}
+    <div class="hmsgs" aria-live="polite"></div><div class="hchips"></div>${view === "login" ? "" : `<button class="btn ghost sm htour" data-tour-here>${ic("spark", "s16")}${SIM.on ? esc(L("help.tour", "Показать тур")) : "Показать тур по этому экрану"}</button>`}${view === "login" ? "" : `<button class="btn ghost sm htour" data-legend-here>${ic("help", "s16")}${esc(L("help.legend", "Что значат значки и точки"))}</button>`}${meta?.role === "owner" && !SIM.on && view !== "login" ? `<button class="btn ghost sm htour" data-demo-here>${ic("flask", "s16")}Демо и тесты</button>` : ""}
     <form class="hrow"><input name="q" maxlength="500" autocomplete="off" enterkeyhint="send" placeholder="${esc(L("help.ask", "Спросите, что непонятно…"))}" aria-label="${esc(L("help.ask.aria", "Вопрос помощнику"))}">
       <button class="hsend" type="submit" aria-label="${esc(L("help.send", "Спросить"))}">${ic("send")}</button></form>
     <button class="cancel" data-close>${esc(L("help.close", "Закрыть"))}</button></div>`;
@@ -97,6 +99,7 @@ function openHelp() {
     const b = e.target.closest("button");
     if (e.target === bg || b?.hasAttribute("data-close")) return bg.remove();   // лист под ним остаётся
     if (!b) return;
+    if (b.hasAttribute("data-legend-here")) { bg.remove(); return legend(); }
     if (b.hasAttribute("data-tour-here")) { bg.remove(); return SIM.on ? part("ladtour").then((m) => m.start()) : startTour(tourKind(), true); }
     if (b.hasAttribute("data-demo-here")) { bg.remove(); return demoSheet(); }   // «Демо и тесты» — здесь (#203)
     const id = b.closest(".ha")?.dataset.id;
@@ -137,7 +140,7 @@ function moduleView(m) {
     <div class="section">Что будет в папке</div><div class="panel"><div class="conn">${[...m.files, ...(m.skills.length ? [".claude/skills/"] : []), ...(m.agents?.length ? [".claude/agents/"] : [])].map((f) => `<span class="chip">${esc(f)}</span>`).join("")}</div>
       ${m.skills.length ? `<p class="note" style="margin:8px 0 0">Навыки: ${esc(m.skills.join(", "))}${m.uses?.length ? " · общие блоки: " + esc(m.uses.map((u) => u.title).join(", ")) : ""}</p>` : ""}
       ${m.agents?.length ? `<p class="note" style="margin:8px 0 0">Проверяющие: ${m.agents.map((a) => `<b>${esc(a.title)}</b> — ${esc(a.about)}`).join(" ")} Позовите словами: «отдай на слепую проверку».</p>` : ""}</div>
-    ${can && m.existing?.length ? `<div class="section">Уже есть</div><div class="panel">${m.existing.map((x) => `<button class="btn" data-mopen="${x.i ?? ""}" data-mw="${esc(x.open || "")}">${ic("folder")}Открыть «${esc(x.folder)}»</button>
+    ${can && m.existing?.length ? `<div class="section">Уже есть</div><div class="panel">${m.existing.map((x) => `<button class="btn ghost" data-mopen="${x.i ?? ""}" data-mw="${esc(x.open || "")}">${ic("folder")}Открыть «${esc(x.folder)}»</button>
       <p class="note" style="margin:-2px 0 10px">${esc(x.path)}${x.changed && agoText(x.changed) ? " · изменено " + esc(agoText(x.changed, nowSec(), true)) : ""}${x.open ? " · чат открыт" : ""}${x.schedule ? " · расписание: " + esc(x.schedule.text) + " — " + esc(schedLabel(x.schedule)) : ""}</p>`).join("")}</div>` : ""}
     ${can ? `<div class="section">${m.existing?.length ? "Создать ещё одно" : "Создать пространство"}</div><div class="panel">
       <div class="field"><label for="modName">Имя папки</label><input id="modName" value="${esc(m.folder)}" autocapitalize="off" spellcheck="false" autocomplete="off">
@@ -215,7 +218,7 @@ function newFolder(profile) {
   bg.innerHTML = `<div class="sheet" role="dialog"><h3>Новая папка</h3>
     <div class="field" style="margin:4px 16px 0"><input id="nfName" maxlength="41" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="например, shop-bot"></div>
     <p class="note" id="nfErr" style="margin:6px 16px 0">Латиница в нижнем регистре, цифры, дефис. Папка — в первом корне проектов, сразу с git.</p>
-    <button class="btn" id="nfOpen" hidden style="margin:8px 16px 0;width:calc(100% - 32px)"></button>
+    <button class="btn" id="nfOpen" hidden style="margin:8px 16px 0"></button>
     <div class="row2"><button class="btn ghost" data-close>Отмена</button><button class="btn" id="nfOk">Создать и открыть</button></div></div>`;
   document.body.append(bg);
   const inp = $("nfName"); inp.focus();
@@ -380,4 +383,54 @@ function sSettings() {
   });
 }
 
-Object.assign(window, { sessionSheet, loginSheet, openHelp, moduleView, keysSheet, costSheet, capsSheet, newFolder, codexCard, renderFallback, sNewAgent, sSettings });
+// Проекты и чаты (задача 49): проект → открытые чаты, «Новый чат», «Прошлые чаты» (перечитать и продолжить).
+function sProjects(pid) {
+  const cur = SIM.list.find((x) => x.id === SIM.w);
+  let pick = pid || cur?.project || SIM.projects[0]?.id, past = null;
+  const bg = sSheet(hv("simple.agents"), T("pj.sheet"), "", async (b) => {
+    if (b.dataset.pj) { pick = b.dataset.pj; past = null; haptic("selectionChanged"); return paint(); }
+    if (b.dataset.w) { bg.remove(); return sPick(b.dataset.w); }
+    if (b.dataset.ssclosed) { bg.remove(); return ssClosed(); }
+    if (b.dataset.pjnew) return busy(b, T("pj.new.wait"), async () => {
+      try { const r = await api("/api/project/session", { id: pick }); bg.remove(); toast(T("pj.new.done"), 3000); await sLoad(); sPick(r.id); }
+      catch (e) { toast(failText(e, T("s.fail")), 5000); }
+    });
+    if (b.dataset.pjpast) return busy(b, T("s.loading"), async () => {
+      try { past = await api("/api/project/sessions?id=" + encodeURIComponent(pick)); paint(); } catch (e) { toast(T("s.fail"), 3500); }
+    });
+    if (b.dataset.past) { const c = past?.chats.find((x) => x.sid === b.dataset.past); if (c) sPast(pick, c, bg); return; }
+    if (b.dataset.snew) { bg.remove(); return sNewAgent(); }
+  });
+  const body = bg.querySelector(".s-body");
+  function paint() {
+    const p = SIM.projects.find((x) => x.id === pick), chats = SIM.list.filter((x) => x.project === pick);
+    body.innerHTML = `<p class="note">${esc(T("pj.hint"))}</p><p class="s-lbl">${esc(T("pj.projects"))}</p>
+      <div class="scn-opts">${SIM.projects.map((x) => sChip(x.id === pick, `data-pj="${esc(x.id)}"`, x.name, x.waiting ? '<i class="sdot s-approval"></i>' : "")).join("")}</div>`
+      + (p ? `<p class="s-lbl">${esc(T("pj.chats", { p: p.name }))}</p>`
+        + (chats.length ? `<div class="scn-opts">${chats.map((x) => sChip(x.id === SIM.w, `data-w="${esc(x.id)}"`, sName(x), sDot(x))).join("")}</div>` : `<p class="note">${esc(T("pj.none"))}</p>`)
+        + `<div class="scn-opts">${canNew() ? sChip(true, 'data-pjnew="1"', T("pj.new"), ic("plus")) : ""}${sChip(false, 'data-pjpast="1"', T("pj.past"), ic("folder"))}</div>`
+        + (past ? (past.chats.length ? `<div class="scn-opts">${past.chats.map((c) => sChip(false, `data-past="${esc(c.sid)}"`, c.title)).join("")}</div>` : `<p class="note">${esc(T("pj.past.none"))}</p>`)
+          + (past.keep_days < 366 ? `<p class="note">${esc(T("pj.past.keep", { n: past.keep_days }))}</p>` : "") : "") : "")
+      + (canNew() || meta?.space ? `<div class="scn-opts">${canNew() ? sChip(false, 'data-snew="1"', T("s.new"), ic("plus")) : ""}${meta?.space ? sChip(false, 'data-ssclosed="1"', T("ss.trash"), ic("trash")) : ""}</div>` : "");
+  }
+  paint();
+}
+async function sPast(pid, c, parent) {                // прошлый чат — только чтение; «Продолжить» откроет его снова
+  const bg = sSheet(hv("simple.past"), c.title || T("pj.past.title"), `<div class="chat s-past"><p class="note">${esc(T("s.loading"))}</p></div>`
+    + (canNew() && c.mine ? `<div class="scn-opts">${sChip(true, 'data-resume="1"', T("pj.resume"), ic("play"))}</div>` : ""), (b) => {
+    if (b.dataset.resume) return busy(b, T("pj.resume.wait"), async () => {
+      try { const r = await api("/api/project/resume", { id: pid, sid: c.sid }); bg.remove(); parent?.remove(); await sLoad(); sPick(r.id); }
+      catch (e) { toast(T("s.fail"), 3500); }
+    });
+  });
+  try {
+    const d = await api(`/api/project/history?id=${encodeURIComponent(pid)}&sid=${encodeURIComponent(c.sid)}`);
+    const box = bg.querySelector(".s-past");
+    box.innerHTML = d.items.map(sMsg).join("") || `<p class="note">${esc(T("pj.past.none"))}</p>`;
+    box.querySelectorAll(".bubble").forEach(linkify);    // ссылки — и в завершённом чате простого режима
+    box.querySelectorAll("table").forEach((t) => { const w = document.createElement("div"); w.className = "tbl"; t.replaceWith(w); w.append(t); });
+    codeCopy(box);
+  } catch (e) { bg.querySelector(".s-past").innerHTML = `<p class="note">${esc(T("s.fail"))}</p>`; }
+}
+
+Object.assign(window, { sessionSheet, loginSheet, openHelp, moduleView, keysSheet, costSheet, capsSheet, newFolder, codexCard, renderFallback, sNewAgent, sSettings, sProjects });

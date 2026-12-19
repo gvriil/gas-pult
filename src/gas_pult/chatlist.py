@@ -57,7 +57,7 @@ def title_over(files: list[Path], first: str = "") -> str:
     named = [f for f in reversed(files) if (ai := projects.tail_info(f)["ai"]) and not projects.is_status(ai)]
     first = " ".join(str(first or "").split())
     return next((t for f in named if (t := projects.title_of(f))), "") or projects.first_words(first) or \
-        first[:projects.TITLE_MAX] or next((t for f in files if (t := projects.title_of(f))), "")
+        projects.short(first) or next((t for f in files if (t := projects.title_of(f))), "")
 
 
 def age(f: Path) -> float:

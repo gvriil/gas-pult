@@ -15,13 +15,14 @@ function pushState() {
 // Список приходит с сервера (GET /api/prefs → stt_engines): новый движок появляется там, здесь ничего не меняется.
 export async function sttSheet() {
   let d;
-  try { d = await api("/api/prefs"); } catch (e) { return toast("Нет связи — выбор диктовки не загрузился", 4000); }
-  const cur = d.stt || "auto";
-  sheet("Чем распознавать диктовку", (d.stt_engines || []).map((e) => ({
+  try { d = await api("/api/stt/engines"); } catch (e) { return toast("Нет связи — выбор диктовки не загрузился", 4000); }
+  const cur = d.current || "auto";
+  helpSheet("settings.stt");
+  sheet("Чем распознавать диктовку", (d.engines || []).map((e) => ({
     label: e.name, sub: e.ok ? e.sub : `${e.sub} — ${e.why}`, icon: "mic", on: e.id === cur,
     run: async () => {
       if (!e.ok) return toast(e.why || "Недоступно", 3500);
-      try { await api("/api/prefs", { stt: e.id }); if (meta?.prefs) meta.prefs.stt = e.id; toast("Диктовка: " + e.name, 3000); }
+      try { await api("/api/stt/engine", { id: e.id }); if (meta?.prefs) { if (e.id === "auto") delete meta.prefs.stt; else meta.prefs.stt = e.id; } toast("Диктовка: " + e.name, 3000); }
       catch (err) { toast(err?.message || "Не сохранилось — попробуйте ещё раз", 4000); }
     } })), "Закрыть");
 }
@@ -36,9 +37,12 @@ function groups() {
       const on = store("tgFull") !== "1"; store("tgFull", on ? "1" : "0"); try { on ? tg.requestFullscreen() : tg.exitFullscreen(); } catch (e) {} } }] : []),
     { label: `Размер текста: ${Math.round(fontPx / FONT.def * 100)} %`, icon: "edit", sub: "A− / A+", run: () => part("zoom").then(() => fontSheet()) },
     ...(!FOCUS && meta?.role !== "viewer" ? [{ label: "Диктовка голосом", icon: "mic", sub: "чем распознавать вашу речь: быстро на сервере или точнее, со знаками", run: sttSheet }] : []),
+    { label: "Часовой пояс: " + (meta?.prefs?.tz || meta?.prefs?.tz_default || "из браузера").replace(/_/g, " "), icon: "globe",
+      sub: "для напоминаний и времени в чатах — как вам удобно, не привязано к стране", run: () => part("timezone").then((m) => m.open()) },
     { label: "Язык: " + (LANG === "en" ? "English" : "русский"), icon: "globe", sub: "простого режима и экрана входа — нажмите, чтобы сменить", run: () => setLang(LANG === "en" ? "ru" : "en") },
     ] },
     { title: "Аккаунт и вход", icon: "lock", items: [
+    ...(!FOCUS ? [{ label: "Сеансы", icon: "phone", sub: "где вы вошли, когда в последний раз — завершить один или все", run: () => devicesSheet() }] : []),
     { label: "Ключи входа — Face ID", icon: "key", sub: "вход без Telegram: Face ID, отпечаток или PIN устройства", run: keysSheet },
     ...(meta?.space && meta?.role !== "owner" ? [{ label: T("dev.title"), icon: "phone", sub: T("dev.sub"), run: deviceSheet }] : []),
     { label: "Способы входа — Google, Яндекс ID", icon: "lock", sub: "войти своим аккаунтом Google или Яндекса вместо Telegram", run: oidcSheet },
@@ -47,7 +51,9 @@ function groups() {
     ...(meta?.role !== "viewer" && !meta?.space && !FOCUS ? [{ label: "Устройства для «Поделиться»", icon: "share", sub: "фото, ссылки и файлы из других приложений — в Лагоду; iPhone и Android", run: () => part("share").then((m) => m.devicesSheet()) }] : []),
     ] },
     { title: "Подключения и оплата", icon: "chip", items: [   // таблица 2 (владелец 25.11: «да»)
+    ...quick(),   // «Подключить почту или мессенджер» — здесь, одинаково на телефоне и на ПК (19.12)
     ...(meta?.role !== "viewer" && !meta?.space ? [{ label: "Подключения", icon: "puzzle", sub: "почта, календарь, документы, ВкусВилл, MCP — подключить и отключить", run: () => go("go:integrations") }] : []),
+    ...(meta?.space && meta?.role !== "owner" && meta?.role !== "viewer" ? [{ label: "Инструкции", icon: "edit", sub: "для агента во всём пространстве: описание и файлы", run: () => part("instr").then((m) => m.open({ level: "space" })) }] : []),
     ...(meta?.space && meta?.role !== "owner" ? [{ label: "Подключения", icon: "puzzle", sub: "свои подключения пространства: GitHub, Linear, поиск, свой сервер — ключи только у вас", run: () => part("spacemcp").then((m) => m.open()) }] : []),
     // 1С и CRM (apitokens.py, владелец 22.11): владелец пульта — свои токены; человек пространства (не наблюдатель) — свои
     ...(!FOCUS && ((meta?.role === "owner" && !meta?.space) || (meta?.space && ["member", "admin"].includes(meta?.role))) ? [{ label: "Токены для 1С и CRM", icon: "key", sub: "доступ к задачам и чатам по API; по умолчанию только чтение", run: () => part("apitokens").then((m) => m.open()) }] : []),
@@ -100,13 +106,15 @@ const WIDE_CSS = `.sheet.setwide { width: min(720px, calc(100vw - 32px)); max-wi
 .setwide .hpill.insheet { right: 52px; }
 .setwide .setnav button.on { background: var(--bg-surface); color: var(--text-primary); font-weight: 600; box-shadow: var(--shadow-sm); }
 .setwide .setpane { flex: 1; min-width: 0; overflow-y: auto; padding: 8px 4px 12px; position: relative; }
+.setwide .setpane > h3:first-of-type { margin: 12px 16px 8px; padding: 0 124px 0 0; font-size: calc(17px * var(--fz, 1)); color: var(--text-primary);
+  text-transform: none; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .setwide .cancel, .setwide .sback { display: none; }
 .setwide .setx { position: absolute; top: 8px; right: 8px; z-index: 3; width: 32px; height: 32px; min-height: 0; padding: 0;
   border: 0; border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-secondary); display: grid; place-items: center; }`;
 const wide = () => split() && innerWidth >= 900;
 function openWide(at, gs) {
   if (!document.getElementById("setwideCss")) document.head.insertAdjacentHTML("beforeend", `<style id="setwideCss">${WIDE_CSS}</style>`);
-  const g = at === 0 ? { ...gs[0], items: [...quick(), ...gs[0].items] } : gs[at];
+  const g = gs[at];
   const back = (run) => (v) => { if (sheetFrom) sheetFrom.open = () => open(at); return run(v); };   // «‹ Назад» — в это окно
   helpSheet("settings");
   sheet(g.title, g.items.map((x) => (x.run ? { ...x, run: back(x.run) } : x)));
@@ -136,7 +144,6 @@ export function open(at) {                            // at — номер ра�
   if (at != null && gs[at]) { helpSheet("settings"); return sheet(gs[at].title, gs[at].items); }
   helpSheet("settings");
   sheet("Настройки", [
-    ...quick(),
     ...gs.map((g) => ({ label: g.title, icon: g.icon, sub: brief(g.items),
       run: () => { helpSheet("settings"); sheet(g.title, g.items); } })),
     ...(meta?.via === "browser" ? [{ label: "Выйти на этом устройстве", icon: "power", run: () => confirmDanger("Выйти из пульта на этом устройстве?", async () => { await api("/api/logout", {}); showLogin(); }) }] : []),
@@ -152,6 +159,12 @@ export function legend() {
     { info: true, dot: "s-approval", label: "Жёлтая — ждёт вашего ответа", sub: "Claude задал вопрос или просит разрешения — ответьте кнопками на экране" },
     { info: true, dot: "s-idle", label: "Серая — свободна", sub: "готова к новому сообщению" },
     { info: true, dot: "s-sleep", label: "Пустая серая — спит", sub: "чат отдыхает; напишите — проснётся сам и продолжит разговор" },
+    { head: "Боковая панель и шапка" },
+    { info: true, vis: '<i class="sdot s-running"></i>', label: "Точка у чата в списке слева", sub: "то же, что цвет у имени сессии: работает, ждёт ответа, свободна, спит; подсказка — при наведении" },
+    { info: true, vis: '<i class="sdot" style="background:var(--status-danger)"></i>', label: "Красная точка у «Обзора»", sub: "в «Обзоре» есть сбой или то, что ждёт вашего решения — откройте, чтобы посмотреть" },
+    { info: true, vis: '<span class="chip s-approval" style="font-size:11px;padding:1px 6px">2</span>', label: "Числа у «Задач»", sub: "красное — срочно, оранжевое — из них ждут вас, жёлтое — в работе, зелёное — открытых задач нет" },
+    { info: true, icon: "term", label: "Значок экрана справа вверху (с зелёной точкой)", sub: "терминал окна как есть; точка — в окне идёт работа; нажмите ещё раз — вернётесь в переписку" },
+    { info: true, icon: "chev", label: "«Разделы» со стрелкой", sub: "Обзор, Сегодня, Задачи, Штаб и другие пункты сворачиваются одним нажатием; выбор запоминается" },
     { head: "Метки" },
     { info: true, vis: '<i class="sdot s-approval"></i>', label: "Точка у имени сессии ▾", sub: "в другой сессии вопрос или новый ответ — нажмите имя, чтобы перейти" },
     { info: true, vis: chip("new", "новый"), label: "Новый ответ", sub: "ответ, который вы ещё не открывали" },

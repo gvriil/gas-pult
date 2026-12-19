@@ -135,7 +135,7 @@ export function personSheet(p) {
       { label: "Тестировщик", icon: "chat", on: (p.level || "tester") === "tester", sub: "уровень в пространстве " + p.tenant + ": чаты — с моделью, которую задали вы", run: () => level("tester") },
       { label: "Амбассадор", icon: "spark", on: p.level === "ambassador", sub: "уровень в пространстве " + p.tenant + ": ещё и меняет модель чата", run: () => level("ambassador") }] : []),
     ...(owner && p.kind !== "guest" && !p.tenant ? [{ label: "Админ", icon: "key", on: p.role === "admin", sub: "приглашает людей, меняет роли, продлевает доступ, помогает в пространствах — без ключей, денег и команд на сервере", run: () => set("admin") }] : []),
-    { label: "Отключить", icon: "power", danger: true, sub: "доступ прекратится сразу: вход перестанет работать на всех устройствах", run: () => confirmDanger(`Отключить ${p.name || "ID " + p.id}? Доступ к пульту прекратится сразу.`, () => api("/api/people/remove", { id: p.id }).then(() => toast("Отключён: " + (p.name || "ID " + p.id))).catch((e) => toast(e.message, 4000))) },
+    { label: "Отключить", icon: "power", sub: "доступ прекратится сразу: вход перестанет работать на всех устройствах", run: () => confirmDanger(`Отключить ${p.name || "ID " + p.id}? Доступ к пульту прекратится сразу.`, () => api("/api/people/remove", { id: p.id }).then(() => toast("Отключён: " + (p.name || "ID " + p.id))).catch((e) => toast(e.message, 4000)), { danger: false, yes: "Отключить" }) },
   ]);
 }
 

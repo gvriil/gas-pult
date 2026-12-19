@@ -19,7 +19,18 @@
 
 import re
 
-from gas_pult import adminlog, agy_journal, desktop, focus, gate, invites, personas, tenants, terms, webauth
+from gas_pult import (
+    adminlog,
+    agy_journal,
+    desktop,
+    focus,
+    gate,
+    invites,
+    space_remind,
+    tenants,
+    terms,
+    webauth,
+)
 from gas_pult.access import CONFIRM_API, FEEDBACK, PERSONA, SLINK, TOUR, USES
 from gas_pult.people import is_guest
 
@@ -30,10 +41,9 @@ def terms_get(self, q: dict):
 
 
 def prefs_get(self, q: dict):
-    """GET /api/prefs — свои настройки; ``stt_engines`` — чем этому человеку можно распознавать диктовку"""
+    """GET /api/prefs"""
     panel = self.panel
-    uid = self.terms_uid()
-    return {**panel.prefs(uid, self.who()[1]), "stt_engines": panel.stt_engines(uid, cloud=not self.space())["engines"]}
+    return panel.prefs(self.terms_uid(), self.who()[1])
 
 
 def persona_get(self, q: dict):
@@ -121,25 +131,27 @@ def uses(self, b: dict):
 
 
 def prefs_set(self, b: dict):
-    """POST /api/prefs — простой режим, язык, скорость речи и движок диктовки (``stt``) — у каждого свои"""
+    """POST /api/prefs — простой режим и язык — у каждого свои"""
     panel = self.panel
     lang, uid, role = b.get("lang"), self.terms_uid(), self.who()[1]
     if b.get("simple") is True and panel.is_owner(uid):
         raise ValueError("ваше пространство — всегда полный пульт; простой режим — в «Демо и тестах»")
-    if b.get("simple") is not None and not panel.is_owner(uid):   # прежний переключатель — смена роли
-        cur = panel.ui(uid, role)["persona"]
-        want = b.get("simple") is True
-        if want != (cur in personas.SIMPLE):
-            panel.set_ui(uid, role, {"persona": "business_owner" if want else "developer"})
+    # простой режим — личная настройка (ниже, set_prefs); роль он не меняет (19.12: роль — только подпись)
     rate = b.get("rate")
     if rate is not None and (isinstance(rate, bool) or not isinstance(rate, int | float)):
         raise ValueError("скорость — 1, 1.25, 1.5 или 2")
-    stt = b.get("stt")
-    if stt is not None and (not isinstance(stt, str) or stt not in
-                            {e["id"] for e in panel.stt_engines(uid, cloud=not self.space())["engines"] if e["ok"]}):
-        raise ValueError("этот движок диктовки вам недоступен")
+    tz = None if b.get("tz") is None else str(b.get("tz"))
+    mo = b.get("menu_order")
+    if mo is not None and not isinstance(mo, dict):
+        raise ValueError("порядок меню — словарь «меню → пункты»")
     p = panel.people.set_prefs(uid, None if b.get("simple") is None else b.get("simple") is True,
-                               None if lang is None else str(lang), None if rate is None else float(rate), stt)
+                               None if lang is None else str(lang), None if rate is None else float(rate),
+                               tz, menu_order=mo)
+    if tz and (slug := self.space()):                       # пояс человека пространства — и в его «Напомни …»
+        try:
+            space_remind.set_tz(slug, tz)
+        except (RuntimeError, ValueError, OSError):
+            pass                                            # пояс сохранён у человека; napomni — при следующем входе
     return {**p, "simple": panel.prefs(uid, role)["simple"]}
 
 

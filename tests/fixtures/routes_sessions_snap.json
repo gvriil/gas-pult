@@ -436,7 +436,8 @@
     "simple": false,
     "lang": "ru",
     "rate": 1.0,
-    "saved": false
+    "saved": false,
+    "menu_order": {}
    },
    "ui": {
     "persona": "developer",
@@ -836,7 +837,8 @@
     "simple": false,
     "lang": "ru",
     "rate": 1.0,
-    "saved": false
+    "saved": false,
+    "menu_order": {}
    },
    "ui": {
     "persona": "developer",
@@ -1156,7 +1158,8 @@
     "simple": false,
     "lang": "ru",
     "rate": 1.0,
-    "saved": false
+    "saved": false,
+    "menu_order": {}
    },
    "ui": {
     "persona": "developer",
@@ -1549,7 +1552,8 @@
     "simple": false,
     "lang": "ru",
     "rate": 1.0,
-    "saved": false
+    "saved": false,
+    "menu_order": {}
    },
    "ui": {
     "persona": "developer",
@@ -1942,7 +1946,8 @@
     "simple": false,
     "lang": "ru",
     "rate": 1.0,
-    "saved": false
+    "saved": false,
+    "menu_order": {}
    },
    "ui": {
     "persona": "developer",
@@ -2394,7 +2399,8 @@
     "simple": false,
     "lang": "ru",
     "rate": 1.0,
-    "saved": false
+    "saved": false,
+    "menu_order": {}
    },
    "ui": {
     "persona": "developer",

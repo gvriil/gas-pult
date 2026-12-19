@@ -102,9 +102,9 @@ body.biz-demo #simple .s-ask .q .i { display: none; }
 body.biz-demo #simple .s-ask .q::before { content: "Требует решения"; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px;
   font-weight: 500; letter-spacing: 0; color: var(--bz-pending-t); }
 body.biz-demo #simple .s-ask .scn-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
-body.biz-demo #simple .s-ask .scn-opt { width: 100%; min-height: 48px; border-radius: 8px; border: 1px solid var(--bz-control); background: var(--bz-surface);
-  color: var(--text-primary); font-size: 16px; font-weight: 600; box-shadow: none; }
-body.biz-demo #simple .s-ask .scn-opt[data-sopt="0"] { grid-column: 1 / -1; min-height: 52px; border: 0; background: var(--bz-accent); color: var(--bz-on); }
+body.biz-demo #simple .s-ask .scn-opt { width: 100%; min-height: 44px; border-radius: 8px; border: 1px solid var(--bz-control); background: var(--bz-surface);
+  color: var(--text-primary); font-size: 14px; font-weight: 500; box-shadow: none; }
+body.biz-demo #simple .s-ask .scn-opt[data-sopt="0"] { grid-column: 1 / -1; min-height: 44px; border: 0; background: var(--bz-accent); color: var(--bz-on); }
 body.biz-demo #simple .s-ask .scn-opt[data-sopt="0"]:hover { background: var(--bz-accent-h); }
 body.biz-demo #simple .md table { font-variant-numeric: tabular-nums; border-collapse: separate; border-spacing: 0; border: 1px solid var(--bz-line); border-radius: 12px; overflow: hidden; }
 body.biz-demo #simple .md th, body.biz-demo #simple .md td { border: 0; box-shadow: inset 0 -1px 0 var(--bz-line); padding: 10px 12px; }
@@ -765,19 +765,20 @@ function demoApi(path, body) {
       return { id, name, kind, ok, demo: true, why: ok ? "" : "не установлен", install: ok ? "" : "gas-pult voices install " + id }; }) : [];
     R["/api/voice/cards"] = R["/api/voice/choose"] = { can_choose: own, current: own ? (demoApi.vcur || "xenia") : "irina", fallback: own ? "" : "Ирина",
       cards: [{ id: "elevenlabs", name: "Ксения (клон)", kind: "облачный", ok: true, why: "", install: "" }, ...loc] }; }
+  if (path.startsWith("/api/instr")) {                  // «Инструкции»: файлы-контекст уровня (в памяти страницы)
+    const L = (demoApi.instr ||= [{ id: "a1", name: "Меню на зиму.md", size: 3400, chars: 3100 }]), out = () => ({ text: demoApi.instrText || "", level: "project", files: L, has_folder: true, limits: { files: 6, file_mb: 3 } });
+    if (path.startsWith("/api/instr/file/remove")) { const i = L.findIndex((f) => f.id === body.file); if (i >= 0) L.splice(i, 1); return out(); }
+    if (path === "/api/instr/text") { demoApi.instrText = String(body.text || ""); return out(); }
+    if (path === "/api/instr/file") { L.push({ id: "n" + L.length, name: body.name, size: Math.round(String(body.data).length * 0.75), chars: 1000 }); return out(); }
+    return out();
+  }
   // Диктовка (js/settings.js → sttSheet): движки — как у человека с ключом ElevenLabs (владелец) или без него (пространство)
-  if (path === "/api/prefs" && body?.stt) demoApi.stt = body.stt;
-  R["/api/prefs"] = { lang: "ru", simple: false, rate: 1, saved: true, stt: demoApi.stt || "auto", stt_engines: [
+  if (path === "/api/stt/engine" && body?.id) demoApi.stt = body.id;
+  R["/api/stt/engines"] = R["/api/stt/engine"] = { current: demoApi.stt || "auto", engines: [
     { id: "auto", name: "Автоматически", sub: "быстрый на сервере; не получилось — Whisper", ok: true, why: "" },
     { id: "tone", name: "Быстрый · на сервере", sub: "текст появляется, пока вы говорите; без знаков препинания", ok: true, why: "" },
     { id: "whisper", name: "Точнее · на сервере (Whisper)", sub: "текст — после «Стоп», со знаками; ждать дольше", ok: true, why: "" },
     ...((params.get("role") || "owner") === "owner" ? [{ id: "elevenlabs", name: "ElevenLabs Scribe", sub: "облако: голос уходит в ElevenLabs; со знаками, быстро", ok: true, why: "" }] : [])] };
-  if (path.startsWith("/api/instr")) {                  // «Инструкции»: файлы-контекст уровня (в памяти страницы)
-    const L = (demoApi.instr ||= [{ id: "a1", name: "Меню на зиму.md", size: 3400, chars: 3100 }]), out = () => ({ text: "", level: "project", files: L, has_folder: true, limits: { files: 6, file_mb: 3 } });
-    if (path.startsWith("/api/instr/file/remove")) { const i = L.findIndex((f) => f.id === body.file); if (i >= 0) L.splice(i, 1); return out(); }
-    if (path === "/api/instr/file") { L.push({ id: "n" + L.length, name: body.name, size: Math.round(String(body.data).length * 0.75), chars: 1000 }); return out(); }
-    return out();
-  }
   demoApi.fb ||= ["openrouter", "claude"];
   if (path === "/api/fallback" && body) demoApi.fb = body.chain;
   // сессии пространства (space-sessions): закрытые и корзина; закрыть — сначала «агент работает», потом закрыто
@@ -788,7 +789,6 @@ function demoApi(path, body) {
   R["/api/space/resume"] = { id: "t:demo:@1", continued: true, draft: "А что со счётом №14?" };
   R["/api/space/delete"] = { id: "x", until: t0 + 30 * D, keep_days: 30 };
   R["/api/space/trash"] = { id: "x", until: t0 + 30 * D, keep_days: 30, kind: body?.kind || "project", title: "" };
-  R["/api/space/chat/restore"] = { folder: "Сверка актов за октябрь", title: "Цены на супы", sid: "11111111-1111-4111-8111-111111111111" };
   R["/api/space/restore"] = { folder: "Черновик реестра" };
   R["/api/space/files"] = { free: 1600 * 1024 * 1024, files: [{ name: "Реестр входящих.xlsx", size: 48213, changed: t0 - 300 },
     { name: "Акт сверки №14.pdf", size: 1288490, changed: t0 - 2 * H }, { name: "data/выгрузка 1С.xml", size: 913, changed: t0 - D }] };
@@ -1132,6 +1132,16 @@ function demoApi(path, body) {
     if (key === "/api/passkeys/add") demoApi.pk.push({ id: "k" + Date.now(), name: body.name, created: Date.now() / 1000 | 0, last_used: null });
     if (key === "/api/passkeys/remove") demoApi.pk = demoApi.pk.filter((k) => k.id !== body.id);
     return Promise.resolve({ enabled: true, keys: demoApi.pk });
+  }
+  if (key.startsWith("/api/devices")) {              // демо: «Сеансы» — три входа, завершение работает на месте
+    const now = Date.now() / 1000 | 0;
+    demoApi.dv ||= [{ id: "a1b2c3d4e5f60001", device: "iPhone · Safari", current: true, first: now - 86400 * 9, last: now, place: "IP скрыт" },
+      { id: "a1b2c3d4e5f60002", device: "Windows · Chrome", current: false, first: now - 86400 * 20, last: now - 3600 * 5, place: "IP скрыт" },
+      { id: "a1b2c3d4e5f60003", device: "Mac · Firefox", current: false, first: now - 86400 * 2, last: now - 86400, place: "IP скрыт" }];
+    if (key === "/api/devices/end") { demoApi.dv = demoApi.dv.filter((x) => x.id !== body.id || x.current); return Promise.resolve({ ended: 1 }); }
+    if (key === "/api/devices/end-others") { const n = demoApi.dv.filter((x) => !x.current).length; demoApi.dv = demoApi.dv.filter((x) => x.current); return Promise.resolve({ ended: n }); }
+    return Promise.resolve({ uid: 1, sessions: demoApi.dv, keys: (demoApi.pk ||= [{ id: "k1", name: "iPhone", created: now - 86400 * 3, last_used: now - 3600 }]),
+      apps: [{ kind: "miniapp", name: "Telegram (Mini App)" }], others: demoApi.dv.filter((x) => !x.current).length });
   }
   if (key === "/api/login/email/start") return /.+@.+\..+/.test(body?.email || "") ? Promise.resolve({ sent: true, message: "Если адрес привязан к пульту, мы отправили на него код. Он действует 10 минут.", resend_in: 60, ttl: 600 }) : Promise.reject(new Error("Укажите адрес почты целиком, например name@example.com"));
   if (key.startsWith("/api/login/")) return Promise.resolve({ state: "ok" });

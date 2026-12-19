@@ -73,6 +73,22 @@ def brief(text: str, limit: int = 700) -> str:
     return out.strip()
 
 
+LEAD = 60                  # сколько знаков начала сообщения панель присылает как его «отпечаток»
+HISTORY_ALL = 5000
+
+
+def lead(text: str) -> str:
+    """Начало сообщения без лишних пробелов — по нему панель и пульт узнают одно и то же сообщение."""
+    return " ".join(str(text or "").split())[:LEAD]
+
+
+def pick_message(items: list[dict], i: int, key: str) -> dict | None:
+    """Ответ ассистента с началом ``key``; таких несколько или номер сдвинулся — ближайший к ``i``; нет — ``None``."""
+    key = lead(key)
+    ok = [x for x in items if x.get("role") == "assistant" and key and lead(x.get("text")) == key]
+    return min(ok, key=lambda x: (abs(x["i"] - i), x["i"]), default=None)
+
+
 # Движки диктовки «на сервере» (id, название, пояснение); ElevenLabs добавляется отдельно (``stt_engines``).
 # Новый движок (например GigaAM) — ещё одна строка здесь и ветка в ``voice.transcribe_any``.
 STT_LIST = (("auto", "Автоматически", "как рекомендует пульт: итог после «Стоп» — со знаками; не успел — быстрый"),
@@ -189,10 +205,17 @@ class VoicePart:
             out.append({"id": "elevenlabs", "name": "ElevenLabs Scribe", "ok": has_key,
                         "sub": "облако: голос уходит в ElevenLabs; со знаками, быстро",
                         "why": "" if has_key else "нужен ключ ElevenLabs"})
-        cur = self.people.prefs(uid)["stt"] if uid is not None else "auto"
+        cur = self.people.prefs(uid).get("stt", "auto") if uid is not None else "auto"
         if cur not in {e["id"] for e in out if e["ok"]}:
             cur = "auto"                                   # выбранное ушло (ключ удалён, человек в пространстве)
         return {"current": cur, "engines": out}
+
+    def set_stt_engine(self, uid, engine: str, cloud: bool = True) -> dict:
+        """Выбор человека: чем распознавать его диктовку. Недоступный ему движок — ``ValueError``."""
+        if uid is None or engine not in {e["id"] for e in self.stt_engines(uid, cloud)["engines"] if e["ok"]}:
+            raise ValueError("этот движок диктовки вам недоступен")
+        self.people.set_prefs(uid, stt=engine)
+        return self.stt_engines(uid, cloud)
 
     def stt_engine(self, uid, cloud: bool = True) -> str:
         """Чем распознать запись этого человека: ``tone`` (служба на сервере, при сбое — whisper), ``whisper`` или
@@ -479,20 +502,31 @@ class VoicePart:
         asr.ensure_service(self.cfg.data)
         return asr.Stream(rate, partials=True, path=asr.socket_path(self.cfg.data))
 
-    def message(self, w: dict, i: int | None) -> str:
+    def message(self, w: dict, i: int | None, key: str = "") -> str:
+        """Текст сообщения для озвучки. ``i`` — номер в журнале на экране, ``key`` — начало текста (``lead``). Номера
+        сдвигаются (сообщение, надиктованное, пока Claude работал, встаёт в очередь и меняет порядок; сессию могли
+        перезапустить), поэтому по номеру одному брать нельзя: ответ — только ассистента и только с этим началом; номер
+        сдвинулся — берём ближайшее сообщение с таким началом; такого нет — понятная ошибка, а не чужой текст."""
         home, sid = self.pult.home_of(w), w.get("sid") or ""
         if i is None:
             return harness.of(w).last_answer(w["path"], home, sid)
-        items, _ = harness.of(w).history(w["path"], limit=1, before=i + 1, home=home, sid=sid)
-        if not items or items[0]["i"] != i:
-            raise ValueError("сообщение не найдено — обновите переписку")
-        return items[0]["text"]
+        h = harness.of(w)
+        if not key:                                    # старая панель: только номер, как раньше
+            items, _ = h.history(w["path"], limit=1, before=i + 1, home=home, sid=sid)
+            if not items or items[0]["i"] != i:
+                raise ValueError("сообщение не найдено — обновите переписку")
+            return items[0]["text"]
+        items, _ = h.history(w["path"], limit=HISTORY_ALL, before=None, home=home, sid=sid)
+        hit = pick_message(items, i, key)
+        if not hit:
+            raise ValueError("это сообщение изменилось или его уже нет — обновите переписку")
+        return hit["text"]
 
     def tts(self, w: dict, full: bool, msg: int | None = None, personal: bool = False, cloud: bool = True,
-            head: bool = False) -> bytes:
+            head: bool = False, key: str = "") -> bytes:
         """``head`` — только начало ответа (первые предложения): панель играет его сразу, пока готовится весь
         ответ, — первый звук через доли секунды, а не после синтеза всего текста (#190)."""
-        text = transcripts.clean(self.message(w, msg))
+        text = transcripts.clean(self.message(w, msg, key) if key else self.message(w, msg))
         text = (text if full else brief(text))[:3500]   # «кратко» (full=0) — для старых панелей; новая шлёт full=1
         if head:
             text = head_of(text)

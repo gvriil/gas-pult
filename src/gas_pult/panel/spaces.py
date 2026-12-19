@@ -552,10 +552,53 @@ class SpacesPart:
         except (OSError, RuntimeError) as e:
             raise ValueError(f"новое окно не открылось: {e}. Переписка цела — чат в «Закрытых», нажмите "
                              "«Продолжить»" + (f". В поле было набрано: {draft}" if draft else "")) from e
+        prev = self._switch_prev(w, profile, gemini_was)
+        self.space_chain_move(w, spaces.wid_of(slug, raw), prev)
+        if prev:                                        # новый агент продолжает чат: лента покажет обе части
+            with contextlib.suppress(OSError, RuntimeError, ValueError):
+                tenants.tmux_of(slug).set_prev(raw, prev)
         if profile != space_agy.MARK:
             self.space_claude_check(slug, raw)
         return {"id": spaces.wid_of(slug, raw), "profile": profile, "model": model, "continued": continued,
                 **({"draft": draft} if draft else {})}
+
+    CHAINS = "space-chains.json"
+
+    def _chains(self) -> dict:
+        with contextlib.suppress(OSError, ValueError):
+            d = json.loads((self.cfg.data / self.CHAINS).read_text(encoding="utf-8"))
+            if isinstance(d, dict):
+                return d
+        return {}
+
+    def space_chain(self, w: dict) -> list[str]:
+        """Сессии прежних агентов окна по порядку (последняя — ``prev`` окна). Записи нет или она устарела — только
+        ``prev``: номер окна мог достаться другому чату после перезапуска tmux."""
+        prev = str(w.get("prev") or "")
+        got = [str(x) for x in self._chains().get(str(w.get("id")), []) if isinstance(x, str)]
+        return got if got and got[-1] == prev else ([prev] if prev else [])
+
+    def space_chain_move(self, old: dict, new_id: str, prev: str):
+        """Окно сменило агента: цепочка прежнего окна плюс его сессия — записью нового окна."""
+        with self.SWITCH_LOCK:
+            d = self._chains()
+            chain = [x for x in self.space_chain(old) if x != prev]
+            if prev:
+                chain.append(prev)
+            d.pop(str(old.get("id")), None)
+            if chain:
+                d[new_id] = chain[-40:]
+            with contextlib.suppress(OSError):
+                webauth.write_private(self.cfg.data / self.CHAINS, json.dumps(d, ensure_ascii=False))
+
+    @staticmethod
+    def _switch_prev(w: dict, profile: str, gemini_was: bool) -> str:
+        """Чей разговор продолжает новое окно: при смене агента — прежняя сессия окна; Gemini → Gemini — та, что была
+        прежней у окна (общей ленте нужна вся цепочка, а не только нынешняя сессия)."""
+        gemini_now = profile == space_agy.MARK
+        if gemini_now and gemini_was:
+            return str(w.get("prev") or "")
+        return str(w.get("sid") or w.get("prev") or "")
 
     def space_delete(self, slug: str, folder: str, confirm: str) -> dict:
         """«Удалить»: только закрытую сессию и только с именем во втором подтверждении — в корзину на KEEP_DAYS."""

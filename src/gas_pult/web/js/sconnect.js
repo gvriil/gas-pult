@@ -11,7 +11,7 @@ export async function open() {
     return;
   }
   sSheet("simple.settings", T("s.conn.title"), `<p class="note">${esc(T("s.conn.admin"))}</p>
-    ${FOCUS ? "" : `<div class="scn-opts"><button class="scn-opt" type="button" data-ask="1">${ic("mail")}<span>${esc(T("s.conn.ask"))}</span></button></div>`}`,
+    ${FOCUS ? "" : `<div class="scn-opts"><button class="btn ghost" type="button" data-ask="1">${ic("mail")}<span>${esc(T("s.conn.ask"))}</span></button></div>`}`,
   async (b, bg) => {
     if (!b.dataset.ask) return;
     b.disabled = true;

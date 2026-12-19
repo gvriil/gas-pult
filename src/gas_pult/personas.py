@@ -84,7 +84,8 @@ PERSONAS: dict[str, dict] = {
                            "cap.dev_terminal", "cap.dev_models_mcp", "cap.dev_cost_tokens")},
 }
 DEFAULT = "developer"                   # нет выбора — прежний полный интерфейс
-SIMPLE = ("business_owner", "point_admin", "student")   # простой режим из #80
+# роли, которым подходит простой режим (#80); сама роль простой режим не включает (19.12)
+SIMPLE = ("business_owner", "point_admin", "student")
 SPACE_FIXED = frozenset({"cap.dev_sessions"})          # «Моё пространство» владельца: всегда с сессиями
 
 # Права пульта → access_role.
@@ -120,8 +121,11 @@ def preset(persona: str) -> set[str]:
 
 
 def effective(persona: str, added, hidden, ceiling) -> set[str]:
-    """(пресет роли ∪ добавленные) − скрытые, ∩ потолок по access_role."""
-    return ((preset(persona) | norm(added)) - norm(hidden)) & set(ceiling)
+    """(полный пресет ∪ пресет роли ∪ добавленные) − скрытые, ∩ потолок по access_role.
+
+    Роль («кто я») — подпись и подсказки: возможности она добавляет, но не убирает (владелец 19.12: «интерфейс и
+    все подменю у всех как у хозяина», 0015). Простой режим — отдельная личная настройка (``prefs.simple``)."""
+    return ((preset(DEFAULT) | preset(persona) | norm(added)) - norm(hidden)) & set(ceiling)
 
 
 def simple(caps) -> bool:

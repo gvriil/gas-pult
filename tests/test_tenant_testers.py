@@ -187,7 +187,9 @@ def test_tester_meta_and_view(world):
     assert m["projects"] == [] and m["host"] == "Демо для кафе" and m["profiles"] == []
     # владелец 19.11 и 20.11: в пространстве — та же панель пульта (вид разработчика), «весь функционал»: терминал
     # (своё пространство) и расход (бюджет пространства) — есть; журнала действий — нет (GAS-38)
-    assert m["space"]["slug"] == "demo" and m["ui"]["persona"] == "developer" and m["ui"]["space"]["slug"] == "demo"
+    # роль пространства — подпись (persona из tenant.json), вид — полный, как у владельца (19.12)
+    assert m["space"]["slug"] == "demo" and m["ui"]["persona"] == "point_admin" and m["ui"]["space"]["slug"] == "demo"
+    assert "cap.dev_sessions" in m["ui"]["caps"] and m["ui"]["simple"] is False
     caps = set(m["ui"]["caps"])
     assert {"cap.dev_sessions", "cap.dev_terminal", "cap.dev_cost_tokens"} <= caps and "cap.audit_journal" not in caps
     assert m["tty"] is True
@@ -370,7 +372,7 @@ def test_guest_without_telegram_sees_only_own_space(world):
     for wid in (w["owner_w"], w["other_w"]):
         assert call(w, f"/api/screen?w={q(wid)}", who="guest")[0] == 404
         assert call(w, "/api/send", {"w": wid, "text": "x"}, who="guest")[0] == 404
-    for path in ("/api/people", "/api/modules", "/api/providers", "/api/notify-done"):
+    for path in ("/api/people", "/api/modules", "/api/providers"):
         assert call(w, path, who="guest")[1].get("code") == "space", path
     assert call(w, "/api/meta", who="guest")[1]["projects"] == []
 
@@ -776,9 +778,9 @@ def test_space_delete_chat_and_project_in_one_step_to_trash(world, monkeypatch, 
     assert [x["sid"] for x in lst["chat_trash"]] == [sid] and lst["chat_trash"][0]["folder"] == "Меню"
     assert lst["chat_trash"][0]["until"] - lst["chat_trash"][0]["deleted"] == 30 * 86400
     assert call(w, "/api/space/trash", {"kind": "chat", "folder": "Меню", "sid": sid})[0] == 404   # журнала уже нет
-    code, _ = call(w, "/api/space/chat/restore", {"id": lst["chat_trash"][0]["id"]})
+    code, _ = call(w, "/api/chat/restore", {"id": lst["chat_trash"][0]["id"]})
     assert code == 200 and (jdir / f"{sid}.jsonl").exists() and call(w, "/api/space/sessions")[1]["chat_trash"] == []
-    assert call(w, "/api/space/chat/restore", {"id": lst["chat_trash"][0]["id"]})[0] == 400   # второй раз — нет записи
+    assert call(w, "/api/chat/restore", {"id": lst["chat_trash"][0]["id"]})[0] == 400   # второй раз — нет записи
     # проект: открытое окно закрывается само, папка и журнал — в корзину проектов
     code, r = call(w, "/api/space/trash", {"kind": "project", "folder": "Меню"})
     assert code == 200 and r["kind"] == "project" and r["closed"] >= 1 and r["keep_days"] == 30, r
@@ -883,6 +885,6 @@ def test_space_delete_chat_finds_journal_of_window_without_sid_mark(world, monke
     assert not (jdir / f"{sid}.jsonl").exists() and path2.is_dir()  # журнал в корзине, проект на месте
     assert wait(lambda: tm.window(raw2) is None)
     assert [x["sid"] for x in call(w, "/api/space/sessions")[1]["chat_trash"]] == [sid]
-    assert call(w, "/api/space/chat/restore", {"id": r["id"]})[0] == 200 and (jdir / f"{sid}.jsonl").exists()
+    assert call(w, "/api/chat/restore", {"id": r["id"]})[0] == 200 and (jdir / f"{sid}.jsonl").exists()
     # чужое окно (другое пространство) — по-прежнему «окна уже нет», ничего не закрыто
     assert call(w, "/api/space/trash", {"kind": "chat", "w": w["other_w"]})[0] == 404

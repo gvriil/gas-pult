@@ -211,3 +211,54 @@ def apply_folder(folder: Path, blocks: dict[str, str]) -> list[str]:
 def split_own(text: str) -> str:
     """Текст файла без нашего блока — то, что написал человек (``CLAUDE.md`` → описание проекта для ``GEMINI.md``)."""
     return BLOCK.sub("", text).strip()
+
+
+def has(data: Path, level: str, key: str) -> bool:
+    """На уровне есть что-то (описание или файл)."""
+    m = _meta(_dir(data, level, key))
+    return bool(m["text"] or m["files"])
+
+
+# Команда в пространство: home пространства закрыт для пульта (0700), файлы папки правит только его команда.
+# Скрипт самодостаточный (стандартная библиотека Python 3): ставит блок в один файл так же, как ``merge_block``.
+# ``{{OWN}}`` в блоке — то, что человек написал сам в ``CLAUDE.md`` папки (описание проекта; нужно для ``GEMINI.md``).
+# Текст — zlib+base64: в команду tmux попадают только буквы, цифры, «+», «/», «=».
+TENANT_PY = r"""
+import base64, os, re, sys, zlib
+path, name, blob = sys.argv[1], sys.argv[2], sys.argv[3]
+comp = zlib.decompress(base64.b64decode(blob)).decode("utf-8").strip()
+B, E = "<!-- lagoda:instructions -->", "<!-- /lagoda:instructions -->"
+rx = re.compile(re.escape(B) + r".*?" + re.escape(E) + r"\n?", re.S)
+def read(n):
+    f = os.path.join(path, n)
+    return open(f, encoding="utf-8").read() if os.path.exists(f) else ""
+own = rx.sub("", read("CLAUDE.md")).strip()
+comp = comp.replace("### Проект\n{{OWN}}", ("### Проект\n" + own) if own else "").replace("{{OWN}}", own).strip()
+old = read(name)
+rest = rx.sub("", old)
+if not comp:
+    new = (rest.rstrip("\n") + "\n") if rest.strip() else ""
+else:
+    head = "## Инструкции (задаются в Лагоде: пространство → проект → чат; правьте там, не здесь)"
+    blk = B + "\n" + head + "\n" + comp + "\n" + E + "\n"
+    pre = (rest.rstrip("\n") + "\n\n") if rest.strip() else ""
+    new = rx.sub(lambda m: blk, old, count=1) if B in old else pre + blk
+if new != old:
+    f = os.path.join(path, name)
+    if not new and name != "CLAUDE.md":
+        os.path.exists(f) and os.remove(f)
+    else:
+        tmp = f + ".part"
+        open(tmp, "w", encoding="utf-8").write(new)
+        os.replace(tmp, f)
+"""
+
+
+def tenant_script(path: str, name: str, composed: str) -> str:
+    """Команда оболочки пространства: блок ``composed`` — в файл ``name`` папки ``path`` (пусто — блок убрать)."""
+    import base64
+    import shlex
+    import zlib
+    code = base64.b64encode(TENANT_PY.encode("utf-8")).decode()
+    blob = base64.b64encode(zlib.compress(composed.encode("utf-8"), 9)).decode()
+    return f'python3 -c "$(printf %s {code} | base64 -d)" {shlex.quote(path)} {shlex.quote(name)} {blob}'

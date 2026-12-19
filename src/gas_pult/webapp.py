@@ -149,6 +149,7 @@ from gas_pult.access import (  # noqa: F401 — таблица прав пере
     DEBUG_PATHS,
     DEMO_GET,
     DEMO_POST,
+    DEVICES_OWN,
     EMAIL_LOGIN,
     EMAIL_OWN,
     FEEDBACK,
@@ -1602,7 +1603,8 @@ def handler(panel: Panel):
                     return False
             free = ("/api/logout", "/api/terms/accept", "/api/country", "/api/prefs", NOTIFY_DONE, TOUR, PERSONA, USES,
                     FEEDBACK, "/api/clientlog", BUG,
-                    *HELP_OPEN, *EMAIL_OWN, *PASSKEY_OWN, *OIDC_OWN, *INVITE_OWN, *PUSH_OWN)   # и наблюдателю
+                    *HELP_OPEN, *EMAIL_OWN, *PASSKEY_OWN, *DEVICES_OWN, *OIDC_OWN, *INVITE_OWN,
+                    *PUSH_OWN)   # и наблюдателю
             need = (("admin" if path in ADMIN_OK else "owner") if path in OWNER_ONLY else
                     "member" if (method == "POST" and path not in free) or path in MEMBER_ONLY else "viewer")
             if not allowed(role, need):

@@ -35,7 +35,7 @@ export async function form(slug) {
       <div class="hint">Видно вам в списке ссылок и человеку — над панелью.</div></div>
     ${group("ttl", "Срок", TTLS, o.ttl)}${group("max", "Сколько устройств", MAXES, o.max)}${group("rights", "Права", RIGHTS, o.rights)}${group("audience", "Для кого", AUD, o.audience)}
     <p class="note" id="slNote"></p>
-    <button class="btn wide" type="button" data-sgo="1">${ic("qr")}Создать ссылку</button>`;
+    <button class="btn" type="button" data-sgo="1">${ic("qr")}Создать ссылку</button>`;
   const note = () => { $("slNote").textContent = o.rights === "read" ? "Только чтение: человек видит проекты и переписку, но не пишет и не создаёт чаты." : "Полные права: пишет помощнику, создаёт чаты и проекты — только в этом пространстве."; };
   const bg = sSheet("sheet.focus", "Ссылка на пространство", html, async (b) => {
     if (b.dataset.sg) {

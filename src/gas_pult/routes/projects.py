@@ -18,7 +18,7 @@ import os
 import re
 import time
 
-from gas_pult import ctxsnap, fallback, focus, projects
+from gas_pult import ctxsnap, fallback, focus, instr_space, projects, space_projects, spaces
 
 
 def list_sig(self, role: str = ""):
@@ -182,9 +182,22 @@ def project_bind(self, b: dict):
                               b.get("apply") is True)
 
 
+def _instr_space(self, level, key):
+    """Уровень «пространство» или проект пространства → где править (слаг; None — владелец/админ, любое)."""
+    if not (str(level) == "space" or space_projects.is_space(key)):
+        return False, None
+    if slug := self.space():
+        return True, slug
+    if self.who()[1] in ("owner", "admin"):
+        return True, None
+    raise LookupError(space_projects.NOT_FOUND)
+
+
 def instr_get(self, q: dict):
-    """GET /api/instr — «Инструкции» уровня: описание и файлы (пока уровень проекта; свой проект участника — тоже)"""
+    """GET /api/instr — «Инструкции» уровня: описание и файлы (проект; пространство; проект пространства)"""
     panel = self.panel
+    if (sp := _instr_space(self, q.get("level", ""), q.get("id", "")))[0]:
+        return instr_space.get(panel.cfg.data, q.get("level", ""), q.get("id", ""), sp[1])
     return panel.instr_get(q.get("level", ""), q.get("id", ""), self.person())
 
 
@@ -195,6 +208,9 @@ def instr_file(self, b: dict):
         raw = base64.b64decode(str(b.get("data") or ""), validate=True)
     except ValueError:
         raise ValueError("файл не разобрать — выберите его заново") from None
+    if (sp := _instr_space(self, b.get("level", ""), b.get("id", "")))[0]:
+        return instr_space.file_add(panel.cfg.data, str(b.get("level", "")), str(b.get("id", "")),
+                                    str(b.get("name", "")), raw, sp[1])
     return panel.instr_file_add(str(b.get("level", "")), str(b.get("id", "")), str(b.get("name", "")), raw,
                                 self.person())
 
@@ -202,7 +218,19 @@ def instr_file(self, b: dict):
 def instr_file_remove(self, b: dict):
     """POST /api/instr/file/remove — убрать файл-контекст уровня"""
     panel = self.panel
+    if (sp := _instr_space(self, b.get("level", ""), b.get("id", "")))[0]:
+        return instr_space.file_remove(panel.cfg.data, str(b.get("level", "")), str(b.get("id", "")),
+                                       str(b.get("file", "")), sp[1])
     return panel.instr_file_remove(str(b.get("level", "")), str(b.get("id", "")), str(b.get("file", "")), self.person())
+
+
+def instr_text(self, b: dict):
+    """POST /api/instr/text — описание уровня «пространство» (проект — в «О проекте и инструкции»)"""
+    panel = self.panel
+    if (sp := _instr_space(self, b.get("level", ""), b.get("id", "")))[0]:
+        return instr_space.set_text(panel.cfg.data, str(b.get("level", "")), str(b.get("id", "")),
+                                    b.get("text"), sp[1])
+    raise ValueError("описание проекта — в «О проекте и инструкции»")
 
 
 def project_chat(self, b: dict):
@@ -213,9 +241,30 @@ def project_chat(self, b: dict):
                               b.get("hidden"), **kw)
 
 
+def chat_where(self, b: dict) -> tuple[str | None, str]:
+    """Где этот чат: (пространство, папка) для чата пространства, иначе (None, "") — чат владельца. Один адрес на
+    действие (решение 0015): участник пространства попадает только в своё — окно чужого и чужой проект дают «нет»;
+    владелец и админ — в любое пространство: по префиксу окна (``t:<имя>:@N``) или проекта (``s:<имя>:<папка>``)."""
+    mine = self.space()
+    wid, pid = str(b.get("w") or ""), str(b.get("id") or "")
+    if wid:
+        slug = spaces.split(wid)[0]
+        if mine:
+            return mine, ""                       # окно проверит space_trash: чужое — «окна нет»
+        return (slug, "") if slug and self.who()[1] in ("owner", "admin") else (None, "")
+    if mine or space_projects.is_space(pid):
+        slug, folder, _ = space_projects.parse(pid, mine)      # чужое пространство и проект владельца — «проекта нет»
+        return slug, folder
+    return None, ""
+
+
 def chat_delete(self, b: dict):
-    """POST /api/chat/delete — «Удалить» сессию или чат: окно закрыто, журнал — в корзину"""
+    """POST /api/chat/delete — «Удалить» сессию или чат: окно закрыто, журнал — в корзину. Чат пространства — туда же,
+    в его корзину (``space_trash``): один адрес и для владельца, и для участника (0015)"""
     panel = self.panel
+    slug, folder = chat_where(self, b)
+    if slug:
+        return panel.space_trash(slug, "chat", folder, str(b.get("w") or ""), str(b.get("sid") or ""))
     return panel.chat_delete(str(b.get("w") or ""), str(b.get("id") or ""), str(b.get("sid") or ""),
                              b.get("force") is True, person=self.person())
 
@@ -227,8 +276,11 @@ def chat_move(self, b: dict):
 
 
 def chat_restore(self, b: dict):
-    """POST /api/chat/restore — «Вернуть» из корзины"""
+    """POST /api/chat/restore — «Вернуть» из корзины; в пространстве — из его корзины чатов (участнику — только своей;
+    владельцу — ``space``)"""
     panel = self.panel
+    if self.space() or (b.get("space") and self.who()[1] in ("owner", "admin")):
+        return panel.space_chat_restore(self.space_of(b), str(b.get("id") or ""))
     return panel.chat_restore(str(b.get("id") or ""), self.person())
 
 
@@ -257,5 +309,5 @@ POST = {"/api/project/session": project_session, "/api/project/resume": project_
         "/api/chat/move": chat_move, "/api/chat/restore": chat_restore, "/api/project/new": project_new,
         "/api/project/delete": project_delete, "/api/project/bind": project_bind,
         "/api/project/about": project_about, "/api/instr/file": instr_file,
-        "/api/instr/file/remove": instr_file_remove, "/api/project/purge": project_purge}
+        "/api/instr/file/remove": instr_file_remove, "/api/instr/text": instr_text, "/api/project/purge": project_purge}
 POST_W = {"/api/chat/mcp": chat_mcp}

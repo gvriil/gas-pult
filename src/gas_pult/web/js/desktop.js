@@ -35,8 +35,11 @@ const DESK_CSS = `
   .desk-bar::-webkit-scrollbar, .desk-keys::-webkit-scrollbar { display: none; }
   .desk-name { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px 0 4px; flex: none; color: var(--text-secondary); }
   .desk-st { font-size: 12px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
-  .desk-b { flex: none; min-width: 36px; height: 34px; padding: 0 9px; border: 0; border-radius: var(--radius-sm); background: transparent;
-    color: var(--text-primary); font: inherit; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; cursor: pointer; }
+  .desk-b { flex: none; min-width: 36px; height: 40px; padding: 0 9px; border: 0; border-radius: var(--radius-sm); background: transparent;
+    color: var(--text-primary); font: inherit; font-size: 14px; font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 4px; cursor: pointer; }
+  .desk-t { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-surface);
+    color: var(--text-primary); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }   /* текстовые кнопки буфера: «Взять из буфера», «Вставить», «Скопировать» */
+  .desk-t:hover { background: var(--bg-subtle); } .desk-t:disabled { opacity: .5; cursor: default; }
   .desk-b:hover { background: var(--bg-subtle); } .desk-b:active { background: var(--accent-soft); }
   .desk-b[aria-pressed="true"], .desk-b[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-primary); }
   .desk-b .i { width: 18px; height: 18px; }
@@ -68,12 +71,10 @@ const DESK_CSS = `
     padding: 6px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); box-shadow: 0 6px 24px rgb(0 0 0 / .35); white-space: normal; }
   .desk.desk-compact.desk-menu .desk-bar { display: flex; }
   .desk.desk-compact .desk-bar .desk-name { flex: 1 0 100%; padding: 4px 6px; }
-  .desk.desk-compact .desk-bar .desk-b { height: 40px; }
   .desk.desk-compact .desk-keys { position: absolute; z-index: 3; left: env(safe-area-inset-left); right: calc(60px + env(safe-area-inset-right));
     bottom: calc(8px + env(safe-area-inset-bottom)); margin-left: 8px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
     box-shadow: 0 2px 10px rgb(0 0 0 / .3); padding: 3px; }
   .desk.desk-compact .desk-keys[hidden] { display: none; }
-  .desk.desk-compact .desk-keys .desk-b { height: 38px; }
   .desk.desk-compact .desk-stage { padding-bottom: 0; }
   /* Вкладки как в мобильных браузерах (владелец 22.11: «вкладки превращаются в мелкие точки … как в Safari»): своя строка
      адреса и экран вкладок; полосу вкладок и адресную строку Chrome в картинке стола прячем (--desk-crop, desktabs.py) */
@@ -124,8 +125,8 @@ const DESK_CSS = `
   .dt-x .i { position: relative; width: 16px; height: 16px; margin: -6px -6px 0 0; }
   .desk-tabs-f { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex: none;
     padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border-subtle); }
-  .desk-tabs-f .desk-b { height: 44px; font-size: 15px; padding: 0 14px; }
-  .desk-tabs-f .desk-b.on { color: var(--accent-primary); font-weight: 600; }
+  .desk-tabs-f .desk-b { height: 44px; padding: 0 14px; }
+  .desk-tabs-f .desk-b.on { color: var(--text-primary); font-weight: 500; background: var(--accent-soft); }
   .desk-tabs-e { grid-column: 1 / -1; color: var(--text-secondary); text-align: center; padding: 32px 0; }
 `;
 if (!document.getElementById("desk-css")) {

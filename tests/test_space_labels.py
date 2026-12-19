@@ -71,3 +71,17 @@ def test_closed_routes_answer_with_clear_refusal(iso):  # noqa: F811
     w = iso
     code, body = request(w, "GET", "/api/people", {}, cookie_of(w))
     assert code == 403 and body.get("code") == "space" and body["error"] == access.SPACE_DENIED
+
+
+def test_own_window_actions_open_to_space_member(world):  # noqa: F811
+    """Усилие, «сообщить, когда готово», уровень уведомлений — у человека пространства на его окне, как у владельца;
+    чужое окно (владельца, другого пространства) — 404."""
+    from test_tenant_testers import call, open_tester_session, q  # noqa: F401
+    w = world
+    mine = open_tester_session(w)
+    assert call(w, "/api/effort", {"w": mine, "level": "high"})[0] == 200
+    assert call(w, "/api/notify-done", {"w": mine})[0] == 200
+    for foreign in (w["owner_w"], w["other_w"]):
+        for path, body in (("/api/effort", {"level": "high"}), ("/api/notify-done", {}),
+                           ("/api/notify/level", {"level": "all"})):
+            assert call(w, path, {"w": foreign, **body})[0] == 404, (path, foreign)
