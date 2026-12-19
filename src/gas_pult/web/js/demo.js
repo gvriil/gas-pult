@@ -765,6 +765,12 @@ function demoApi(path, body) {
       return { id, name, kind, ok, demo: true, why: ok ? "" : "не установлен", install: ok ? "" : "gas-pult voices install " + id }; }) : [];
     R["/api/voice/cards"] = R["/api/voice/choose"] = { can_choose: own, current: own ? (demoApi.vcur || "xenia") : "irina", fallback: own ? "" : "Ирина",
       cards: [{ id: "elevenlabs", name: "Ксения (клон)", kind: "облачный", ok: true, why: "", install: "" }, ...loc] }; }
+  if (path.startsWith("/api/instr")) {                  // «Инструкции»: файлы-контекст уровня (в памяти страницы)
+    const L = (demoApi.instr ||= [{ id: "a1", name: "Меню на зиму.md", size: 3400, chars: 3100 }]), out = () => ({ text: "", level: "project", files: L, has_folder: true, limits: { files: 6, file_mb: 3 } });
+    if (path.startsWith("/api/instr/file/remove")) { const i = L.findIndex((f) => f.id === body.file); if (i >= 0) L.splice(i, 1); return out(); }
+    if (path === "/api/instr/file") { L.push({ id: "n" + L.length, name: body.name, size: Math.round(String(body.data).length * 0.75), chars: 1000 }); return out(); }
+    return out();
+  }
   // Диктовка (js/settings.js → sttSheet): движки — как у человека с ключом ElevenLabs (владелец) или без него (пространство)
   if (path === "/api/stt/engine" && body?.id) demoApi.stt = body.id;
   R["/api/stt/engines"] = R["/api/stt/engine"] = { current: demoApi.stt || "auto", engines: [
@@ -1125,6 +1131,16 @@ function demoApi(path, body) {
     if (key === "/api/passkeys/add") demoApi.pk.push({ id: "k" + Date.now(), name: body.name, created: Date.now() / 1000 | 0, last_used: null });
     if (key === "/api/passkeys/remove") demoApi.pk = demoApi.pk.filter((k) => k.id !== body.id);
     return Promise.resolve({ enabled: true, keys: demoApi.pk });
+  }
+  if (key.startsWith("/api/devices")) {              // демо: «Сеансы» — три входа, завершение работает на месте
+    const now = Date.now() / 1000 | 0;
+    demoApi.dv ||= [{ id: "a1b2c3d4e5f60001", device: "iPhone · Safari", current: true, first: now - 86400 * 9, last: now, place: "IP скрыт" },
+      { id: "a1b2c3d4e5f60002", device: "Windows · Chrome", current: false, first: now - 86400 * 20, last: now - 3600 * 5, place: "IP скрыт" },
+      { id: "a1b2c3d4e5f60003", device: "Mac · Firefox", current: false, first: now - 86400 * 2, last: now - 86400, place: "IP скрыт" }];
+    if (key === "/api/devices/end") { demoApi.dv = demoApi.dv.filter((x) => x.id !== body.id || x.current); return Promise.resolve({ ended: 1 }); }
+    if (key === "/api/devices/end-others") { const n = demoApi.dv.filter((x) => !x.current).length; demoApi.dv = demoApi.dv.filter((x) => x.current); return Promise.resolve({ ended: n }); }
+    return Promise.resolve({ uid: 1, sessions: demoApi.dv, keys: (demoApi.pk ||= [{ id: "k1", name: "iPhone", created: now - 86400 * 3, last_used: now - 3600 }]),
+      apps: [{ kind: "miniapp", name: "Telegram (Mini App)" }], others: demoApi.dv.filter((x) => !x.current).length });
   }
   if (key === "/api/login/email/start") return /.+@.+\..+/.test(body?.email || "") ? Promise.resolve({ sent: true, message: "Если адрес привязан к пульту, мы отправили на него код. Он действует 10 минут.", resend_in: 60, ttl: 600 }) : Promise.reject(new Error("Укажите адрес почты целиком, например name@example.com"));
   if (key.startsWith("/api/login/")) return Promise.resolve({ state: "ok" });
