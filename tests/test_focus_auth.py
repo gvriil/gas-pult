@@ -1,0 +1,216 @@
+"""«Сохранить вход» по фокус-ссылке (владелец 12.12): почта или свой Telegram, потом тот же чат на новом устройстве
+без ссылки. Это не вход в пульт: ни роли, ни прав сверх самой ссылки."""
+
+import contextlib
+import json
+import re
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from gas_pult import bot, focus, webapp, webauth
+from gas_pult.botparts.screens import public
+from gas_pult.config import Config
+
+SMTP = {"host": "smtp.example.test", "user": "u@example.test", "password": "x", "from": "u@example.test"}
+FX = {focus.HEADER: "1"}
+
+
+class Wins:
+    """Два окна tmux — без настоящего tmux."""
+
+    def __init__(self):
+        self.w = {"@1": {"id": "@1", "name": "shop", "path": "/tmp/shop"},
+                  "@2": {"id": "@2", "name": "other", "path": "/tmp/other"}}
+
+    def window(self, wid):
+        if wid not in self.w:
+            raise LookupError("нет окна")
+        return self.w[wid]
+
+    def windows(self):
+        return list(self.w.values())
+
+    scope = staticmethod(lambda slug=None: contextlib.nullcontext())
+    all_spaces = contextlib.nullcontext
+
+
+@pytest.fixture
+def server(tmp_path, monkeypatch):
+    p = webapp.Panel(Config(token="1:T", owners=[1], email=dict(SMTP)))
+    p.people.accept(1)
+    p.people.set_country(1, chosen="NL")
+    wins = Wins()
+    monkeypatch.setattr(p, "tmux", wins)
+    monkeypatch.setattr(p, "window", wins.window)
+    monkeypatch.setattr(p, "bot_username", lambda: "test_bot")
+    outbox, tg = [], []
+    p.email.background = False
+    p.email.sender = lambda smtp, msg: outbox.append(msg)
+    monkeypatch.setattr(p.pult, "broadcast", lambda text, **kw: tg.append(text))
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), webapp.handler(p))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield {"p": p, "base": f"http://127.0.0.1:{srv.server_address[1]}", "tok": p.auth.issue(1), "outbox": outbox,
+           "tg": tg}
+    srv.shutdown()
+
+
+def call(base, path, body=None, cookie="", headers=None):
+    req = urllib.request.Request(base + path, json.dumps(body).encode() if body is not None else None,
+                                 {"Content-Type": "application/json", "Cookie": cookie, **(headers or {})})
+    try:
+        with urllib.request.urlopen(req) as r:
+            return r.status, json.loads(r.read()), r.headers.get("Set-Cookie", "").split(";")[0]
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}"), ""
+
+
+def open_link(s, wid="@1"):
+    code, d, _ = call(s["base"], "/api/focus/new", {"w": wid, "base": s["base"]}, f"{webauth.COOKIE}={s['tok']}")
+    assert code == 200, d
+    token = d["url"].split("#focus=")[1]
+    code, r, cookie = call(s["base"], "/api/focus/open", {"token": token, "privacy": True}, "", FX)
+    assert code == 200 and r["ok"], r
+    return d["id"], cookie
+
+
+def code_of(msg) -> str:
+    return re.search(r"\b(\d{6})\b", msg.get_content()).group(1)
+
+
+def test_email_saved_then_new_device_opens_the_same_chat(server):
+    s, base = server, server["base"]
+    rid, dev = open_link(s)
+    assert call(base, "/api/focus/auth", None, dev, FX)[1] == {"email": True, "tg": True, "saved": {}}
+    assert call(base, "/api/focus/auth/email", {"email": "Ann@Example.test"}, dev, FX)[0] == 200
+    code, d, _ = call(base, "/api/focus/auth/email/verify",
+                      {"email": "ann@example.test", "code": code_of(s["outbox"][-1])}, dev, FX)
+    assert code == 200 and d["saved"] == {"email": "a***@example.test"}, d            # гостю — скрытый адрес
+    assert any("ann@example.test" in t for t in s["tg"])                             # владельцу — кто сохранил
+    _, links, _ = call(base, "/api/focus/list", None, f"{webauth.COOKIE}={s['tok']}")
+    assert links["links"][0]["saved"] == {"email": "ann@example.test"}
+
+    # новое устройство: ни ссылки, ни cookie
+    assert call(base, "/api/focus/back")[1] == {"email": True, "tg": True}
+    s["p"].email.codes.clock = lambda: time.time() + 120        # минута между кодами на адрес прошла
+    code, d, _ = call(base, "/api/focus/back/email", {"email": "ann@example.test"})
+    assert code == 200, d
+    code, d, new = call(base, "/api/focus/back/email/verify",
+                        {"email": "ann@example.test", "code": code_of(s["outbox"][-1])})
+    assert code == 200 and new.startswith(focus.COOKIE + "="), d
+    code, sessions, _ = call(base, "/api/meta", None, new, FX)
+    assert code == 200 and sessions["focus"]["id"] == rid and sessions["via"] == "focus"
+    # прав не прибавилось: чужая сессия и пульт закрыты
+    assert call(base, "/api/history?w=@2", None, new, FX)[0] == 403
+    assert call(base, "/api/people", None, new, FX)[0] == 403
+    assert call(base, "/api/focus/list", None, new)[0] == 403
+
+
+def test_unknown_address_gets_same_answer_and_no_mail(server):
+    s, base = server, server["base"]
+    _, dev = open_link(s)
+    call(base, "/api/focus/auth/email", {"email": "ann@example.test"}, dev, FX)
+    call(base, "/api/focus/auth/email/verify", {"email": "ann@example.test", "code": code_of(s["outbox"][-1])}, dev, FX)
+    s["p"].email.codes.clock = lambda: time.time() + 120
+    before = len(s["outbox"])
+    known = call(base, "/api/focus/back/email", {"email": "ann@example.test"})
+    stranger = call(base, "/api/focus/back/email", {"email": "eve@example.test"})
+    assert known[:2] == stranger[:2] and len(s["outbox"]) == before + 1
+    code, _, cookie = call(base, "/api/focus/back/email/verify", {"email": "eve@example.test", "code": "000000"})
+    assert code == 400 and not cookie
+
+
+def test_second_address_is_refused(server):
+    s, base = server, server["base"]
+    _, dev = open_link(s)
+    call(base, "/api/focus/auth/email", {"email": "ann@example.test"}, dev, FX)
+    call(base, "/api/focus/auth/email/verify", {"email": "ann@example.test", "code": code_of(s["outbox"][-1])}, dev, FX)
+    call(base, "/api/focus/auth/email", {"email": "eve@example.test"}, dev, FX)
+    code, d, _ = call(base, "/api/focus/auth/email/verify",
+                      {"email": "eve@example.test", "code": code_of(s["outbox"][-1])}, dev, FX)
+    assert code == 409 and d["code"] == "auth_taken"
+
+
+def test_revoked_link_stops_saved_login(server):
+    s, base = server, server["base"]
+    rid, dev = open_link(s)
+    call(base, "/api/focus/auth/email", {"email": "ann@example.test"}, dev, FX)
+    call(base, "/api/focus/auth/email/verify", {"email": "ann@example.test", "code": code_of(s["outbox"][-1])}, dev, FX)
+    assert s["p"].focus.revoke(rid)
+    s["p"].email.codes.clock = lambda: time.time() + 120
+    before = len(s["outbox"])
+    assert call(base, "/api/focus/back/email", {"email": "ann@example.test"})[0] == 200
+    assert len(s["outbox"]) == before                                  # письма по отозванной ссылке нет
+
+
+def test_devices_never_exceed_the_limit(tmp_path):
+    f = focus.Focus(tmp_path / "focus.json")
+    made = f.new({"id": "@1", "name": "shop"}, by=1)
+    cookies = [f.open(made["token"], "", f"d{i}")[0] for i in range(focus.FOCUS_MAX)]
+    f.bind_auth(made["id"], "tg", 77, "@ann")
+    new, _ = f.grant(made["id"], "новое")
+    assert f.by_cookie(new) and f.seats(made["id"])["used"] == focus.FOCUS_MAX
+    with pytest.raises(focus.Gone):
+        f.by_cookie(cookies[0])                                        # вытеснено самое давнее устройство
+
+
+def test_demo_and_space_links_do_not_save_login(tmp_path):
+    f = focus.Focus(tmp_path / "focus.json")
+    for kw in ({"mode": focus.DEMO}, {"mode": focus.SPACE}, {"mode": focus.MEETING, "mt": "m1"}):
+        made = f.new({"id": "@1", "name": "x"}, by=1, **kw)
+        with pytest.raises(focus.Denied):
+            f.bind_auth(made["id"], "tg", 77, "@ann")
+
+
+def test_telegram_entry_of_one_kind_cannot_be_spent_as_another(tmp_path):
+    """Подтверждение «открыть чат по ссылке» нельзя обменять на вход в пульт с ролью человека."""
+    logins = webauth.TgLogins(tmp_path / "tg_logins.json")
+    for kw, kind in (({"back": True}, "back"), ({"focus": "abc"}, "focus")):
+        rid, nonce = logins.start(**kw)
+        assert logins.decide(nonce, 1, True)
+        assert logins.poll(rid) == ("expired", None)                  # вход в пульт — нет
+        assert logins.poll(rid, kind) == ("ok", 1)
+    rid, nonce = logins.start()
+    logins.decide(nonce, 1, True)
+    assert logins.poll(rid, "back") == ("expired", None) and logins.poll(rid) == ("ok", 1)
+
+
+def pult(tmp_path):
+    """Бот без сети: только то, что нужно для «Сохранить вход»."""
+    p = bot.Pult.__new__(bot.Pult)
+    p.cfg = Config(token="1:T", owners=[1])                  # данные — в папке теста (conftest)
+    p.logins = webauth.TgLogins(tmp_path / "tg_logins.json")
+    sent, broad = [], []
+    p.to = lambda chat: lambda text, **kw: sent.append((chat, text, kw))
+    p.broadcast = lambda text, **kw: broad.append(text)
+    return p, sent, broad
+
+
+def test_bot_saves_telegram_and_lets_back_in_without_a_role(tmp_path):
+    p, sent, broad = pult(tmp_path)
+    made = p.focus.new({"id": "@1", "name": "shop"}, by=1)
+    guest = {"id": 555, "username": "ann"}
+    assert public({"message": {"text": "/start login_x"}})
+    assert public({"callback_query": {"data": "fa:ok:x"}})
+
+    rid, nonce = p.logins.start(focus=made["id"])
+    p.login_request({"from": guest, "chat": {"id": 555}}, nonce)
+    assert "Сохранить вход в чат «shop»" in sent[-1][1]
+    p.focus_login_done(555, guest, "ok", nonce)
+    assert p.focus.record(made["id"])["auth"]["tg"] == 555 and "@ann" in broad[-1]
+    assert p.logins.poll(rid, "focus") == ("ok", 555)
+
+    rid, nonce = p.logins.start(back=True)
+    p.login_request({"from": guest, "chat": {"id": 555}}, nonce)
+    assert "Открыть ваш чат" in sent[-1][1]
+    p.focus_login_done(555, guest, "ok", nonce)
+    assert p.logins.poll(rid, "back") == ("ok", 555)
+
+    stranger = {"id": 666}
+    rid, nonce = p.logins.start(back=True)
+    p.login_request({"from": stranger, "chat": {"id": 666}}, nonce)
+    assert "нет сохранённого чата" in sent[-1][1] and p.logins.poll(rid, "back")[0] == "no"

@@ -251,10 +251,12 @@ class TgLogins:
         write_private(self.store, json.dumps(d))
 
     def start(self, ip: str = "", ua: str = "", offer: dict | None = None, invite: str = "",
-              link: int | None = None) -> tuple[str, str]:
+              link: int | None = None, focus: str = "", back: bool = False) -> tuple[str, str]:
         """(rid — браузеру для опроса, nonce — в ссылку на бота). ``offer`` — вход с предложения (offers.py): имя
         бизнеса, начало кода, выбранный модуль, страна, версия условий — без ПДн; бот покажет это владельцу.
-        ``link`` — гость без Telegram привязывает свой Telegram (``People.adopt``): бот переносит запись."""
+        ``link`` — гость без Telegram привязывает свой Telegram (``People.adopt``): бот переносит запись.
+        ``focus`` — «Сохранить вход» по фокус-ссылке (id записи), ``back`` — возврат в свой чат с нового устройства:
+        ни то, ни другое не даёт входа в панель — ``poll`` отдаёт такие записи только своему виду."""
         rid, nonce = secrets.token_urlsafe(24), secrets.token_urlsafe(12)
         with self.lock:
             d = self._load()
@@ -263,7 +265,8 @@ class TgLogins:
             d[nonce] = {"rid": _h(rid), "exp": time.time() + LOGIN_TTL, "ip": ip[:45], "ua": ua[:120],
                         "uid": None, "state": "wait", **({"offer": offer} if offer else {}),
                         **({"invite": invite} if invite else {}),      # приглашение (invites.py): доступ — сразу
-                        **({"link": int(link)} if link is not None else {})}
+                        **({"link": int(link)} if link is not None else {}),
+                        **({"focus": focus} if focus else {}), **({"back": True} if back else {})}
             self._save(d)
         return rid, nonce
 
@@ -282,13 +285,20 @@ class TgLogins:
             self._save(d)
         return True
 
-    def poll(self, rid: str) -> tuple[str, int | None]:
-        """«wait», («ok», uid) — вход подтверждён (запись гасится), «no» — отказ, «expired» — ссылка устарела."""
+    @staticmethod
+    def kind(entry: dict) -> str:
+        """Зачем вход: ``panel`` (в пульт), ``focus`` (сохранить вход по ссылке), ``back`` (вернуться в свой чат)."""
+        return "focus" if entry.get("focus") else "back" if entry.get("back") else "panel"
+
+    def poll(self, rid: str, kind: str = "panel") -> tuple[str, int | None]:
+        """«wait», («ok», uid) — вход подтверждён (запись гасится), «no» — отказ, «expired» — ссылка устарела.
+        ``kind`` обязан совпасть с видом записи: подтверждение «открыть чат по ссылке» нельзя обменять на вход в
+        пульт с ролью этого человека."""
         h = _h(rid or "")
         with self.lock:
             d = self._load()
             nonce = next((k for k, v in d.items() if hmac.compare_digest(v["rid"], h)), None)
-            if not nonce:
+            if not nonce or self.kind(d[nonce]) != kind:
                 return "expired", None
             e = d[nonce]
             if e["state"] == "wait":

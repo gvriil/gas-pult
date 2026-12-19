@@ -325,6 +325,9 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         if kind == "lk":                                   # гость привязывает свой Telegram (из панели)
             verdict, _, nonce = arg.partition(":")
             return self.link_done(chat, q["from"], verdict, nonce)
+        if kind == "fa":                                   # «Сохранить вход» по фокус-ссылке (botparts/screens.py)
+            verdict, _, nonce = arg.partition(":")
+            return self.focus_login_done(chat, q["from"], verdict, nonce)
         if kind == "dm":                                   # демо предложения — изолированно, кому угодно
             return self.on_demo(q, arg)
         if kind == "gr":                                   # «Включить» ответы в группе — только владелец

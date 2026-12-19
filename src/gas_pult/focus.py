@@ -34,6 +34,12 @@ SHA-256 от токена и секрета устройства (``focus.json``
 одноразовый, живёт ``EXTRA_TTL`` (15 минут) и не даёт устройств сверх лимита записи (``limit_of``). Ответ «не действует»
 несёт причину (``Gone.why``): ``nodevice`` — на этом устройстве ссылку не открывали, ``limit`` — все места заняты,
 ``expired``/``revoked``/``closed``/``bad`` — по записи. По ней страница показывает свой экран и «Попросить доступ».
+
+«Сохранить вход» (владелец 12.12): человек по ссылке на чат или проект подтверждает свою почту (код) или свой Telegram
+(бот) — это записывается в саму ссылку (``auth``). Потом тот же чат открывается на новом устройстве без ссылки:
+«Войти по почте» / «Войти через Telegram» на экране «Ссылка не открылась». Это не роль в пульте: даёт ровно то же, что
+ссылка, и гаснет вместе с ней (отзыв, срок). Одна почта и один Telegram на ссылку; демо, протокол, пространство и
+личные ссылки владельца входа не сохраняют.
 """
 
 from __future__ import annotations
@@ -322,6 +328,71 @@ class Focus:
         h = _h(str(token or ""))
         if h in (rec.get("extra") or {}):
             rec["extra"].pop(h)
+
+    # ---------- «Сохранить вход»: почта или свой Telegram ----------
+    @staticmethod
+    def may_auth(rec: dict) -> bool:
+        return rec.get("mode") not in (DEMO, SPACE, MEETING) and not rec.get("space") and not rec.get("owner_link")
+
+    def record(self, rid: str) -> dict | None:
+        """Действующая запись по id — {..., id}; нет или погасла — None."""
+        rec = self._load().get(str(rid or ""))
+        return {**rec, "id": str(rid)} if rec and self.live(rec) else None
+
+    def bind_auth(self, rid: str, kind: str, value, label: str) -> bool:
+        """Записать подтверждённый адрес (``email``) или Telegram ID (``tg``). True — записан впервые. Другой уже
+        записан — ``Denied``: чужой, получивший ссылку позже, не подменит вход того, для кого она."""
+        what = {"email": "адрес почты", "tg": "Telegram"}[kind]
+        with self._locked():
+            d = self._load()
+            rec = d.get(str(rid or ""))
+            if not rec or not self.live(rec):
+                raise Gone(self.why(rec) if rec else "Ссылки уже нет.", self.reason(rec) if rec else "bad")
+            if not self.may_auth(rec):
+                raise Denied("по этой ссылке вход не сохраняется")
+            auth = rec.setdefault("auth", {})
+            if auth.get(kind) not in (None, value):
+                raise Denied(f"По этой ссылке уже сохранён другой {what}. Попросите у владельца новую ссылку.",
+                             "auth_taken", 409)
+            fresh = auth.get(kind) is None
+            auth[kind], auth[kind + "_label"] = value, str(label)[:80]
+            self._save(d)
+            return fresh
+
+    def by_auth(self, kind: str, value) -> str | None:
+        """id новейшей действующей ссылки, где сохранён этот адрес или Telegram; нет — None."""
+        now = time.time()
+        found = [(v.get("created") or 0, k) for k, v in self._load().items()
+                 if self.live(v, now) and self.may_auth(v) and (v.get("auth") or {}).get(kind) == value]
+        return max(found)[1] if found else None
+
+    def grant(self, rid: str, device: str = "") -> tuple[str, dict]:
+        """Новое устройство человеку, подтвердившему почту или Telegram: (значение cookie, запись). Мест нет — самое
+        давнее устройство отключается: человек тот же, а устройств по-прежнему не больше лимита ссылки."""
+        with self._locked():
+            d = self._load()
+            rec = d.get(str(rid or ""))
+            if not rec or not self.live(rec):
+                raise Gone(self.why(rec) if rec else "Ссылки уже нет.", self.reason(rec) if rec else "bad")
+            if not self.may_auth(rec):
+                raise Denied("по этой ссылке вход не сохраняется")
+            devs, lim = self._devs(rec), self.limit_of(rec)
+            while lim and len(devs) >= lim:
+                oldest = min(devs, key=lambda h: devs[h].get("opened") or 0)
+                devs.pop(oldest)
+                if rec.get("dev") == oldest:
+                    rec["dev"] = None
+            secret, now = secrets.token_urlsafe(32), int(time.time())
+            devs[_h(secret)] = {"device": device[:60], "opened": now}
+            rec.update(device=device[:60], opened=now)
+            self._save(d)
+            return f"{rid}.{secret}", {**rec, "id": str(rid)}
+
+    @staticmethod
+    def saved(rec: dict) -> dict:
+        """Что сохранено: {email: адрес, tg: имя} — только подписи."""
+        auth = rec.get("auth") or {}
+        return {k: auth[k + "_label"] for k in ("email", "tg") if auth.get(k) is not None}
 
     # ---------- «Попросить доступ» (страница без действующей ссылки) ----------
     def _asks_path(self) -> Path:
@@ -721,6 +792,7 @@ class Focus:
                 "device": v.get("device", ""),
                 **({"profile": v["profile"], "devices": len(v.get("devs") or {}), "max": v.get("max", 0)}
                    if v.get("profile") else {}),
+                **({"saved": Focus.saved(v)} if v.get("auth") else {}),
                 **({"mode": DEMO, "devices": len(v.get("devs") or {}), "opens": v.get("opens", 0)}
                    if v.get("mode") == DEMO else {}),
                 **({"mode": MEETING, "mt": v.get("mt"), "devices": len(v.get("devs") or {}), "opens": v.get("opens", 0)}

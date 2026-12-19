@@ -320,6 +320,30 @@ class Service:
         log("email_login_ok", uid=uid, ip=ip)
         return int(uid)
 
+    # --- код для узкой области, не для входа в пульт (фокус-ссылка: «Сохранить вход») ---
+    def scoped_start(self, scope: str, raw, why: str, ip: str = "", known: bool = True) -> dict:
+        """Код на адрес в области ``scope``. ``known=False`` — пустышка: ответ тот же, письма нет."""
+        self.need()
+        addr = normalize(raw)
+        if not addr:
+            raise ValueError("Укажите адрес почты целиком, например name@example.com")
+        slot = f"{scope}:{addr}"
+        code = self.codes.issue(slot, addr, ip, decoy=not known)
+        if code:
+            subject, text = code_text(code, why)
+            self.deliver(addr, subject, text, on_fail=lambda: self.codes.forget(slot, addr))
+        log("email_scoped_code", scope=scope.partition(":")[0], to=mask(addr), ip=ip)
+        return {"sent": True, "resend_in": RESEND_AFTER, "ttl": CODE_TTL}
+
+    def scoped_verify(self, scope: str, raw, code) -> str:
+        """Верный код → адрес (в нижнем регистре); иначе ValueError."""
+        self.need()
+        addr = normalize(raw)
+        if not addr:
+            raise ValueError("Укажите адрес почты целиком, например name@example.com")
+        self.codes.check(f"{scope}:{addr}", code)
+        return addr
+
     # --- привязка адреса из настроек ---
     def info(self, uid) -> dict:
         rec = self.people.email(uid)

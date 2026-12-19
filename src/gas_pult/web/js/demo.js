@@ -615,13 +615,20 @@ function demoApi(path, body) {
     }
     return Promise.resolve({ ...L });
   }
+  // «Сохранить вход» (владелец 12.12): на демо — оба способа; ?saved=1 — уже сохранён
+  const faSaved = params.get("saved") ? { email: "a***@example.com", tg: "@anna" } : {};
+  R["/api/focus/auth"] = { email: true, tg: true, saved: faSaved };
+  R["/api/focus/back"] = { email: true, tg: true };
+  R["/api/focus/auth/email"] = R["/api/focus/back/email"] = { sent: true, resend_in: 60, ttl: 600 };
+  R["/api/focus/auth/email/verify"] = R["/api/focus/back/email/verify"] = { email: true, tg: true, saved: { email: "a***@example.com" }, state: "ok" };
+  R["/api/focus/auth/tg"] = R["/api/focus/back/tg"] = { id: "demo", link: "https://t.me/example_bot?start=login_demo", ttl: 600, qr: demoQr(), state: "wait" };
   R["/api/focus/asks"] = { id: "a1", rid: "f1", name: "gas-pult", why: "nodevice", note: "Ольга, ноутбук в офисе", device: "Mac · Chrome", at: Math.floor(Date.now() / 1000) - 120,
     link: { id: "f1", name: "gas-pult", w: "@1", proj: null, mode: "", used: 1, max: 3, live: true, why: "" } };
   if (FOCUS) {
     if (params.get("focus") === "gone") { focusEnd("Чат завершён."); return Promise.reject(new Error("Чат завершён.")); }
     // &focus=nodevice | limit | expired | revoked | bad — ссылка не открылась: свой экран и «Попросить доступ» (22.11)
     const FWHY = { nodevice: "Фокус-ссылка не открыта на этом устройстве.", limit: "Ссылку уже открыли на 3 устройствах.", expired: "Срок фокус-ссылки вышел.", revoked: "Владелец отозвал эту фокус-ссылку.", bad: "Ссылка неверна или устарела." };
-    if (FWHY[params.get("focus")] && path !== "/api/focus/ask") { focusEnd(FWHY[params.get("focus")], params.get("focus")); return Promise.reject(new Error(FWHY[params.get("focus")])); }
+    if (FWHY[params.get("focus")] && path !== "/api/focus/ask" && !path.startsWith("/api/focus/back")) { focusEnd(FWHY[params.get("focus")], params.get("focus")); return Promise.reject(new Error(FWHY[params.get("focus")])); }
     // &focus=proj — ссылка на проект сессии @1 (все его окна); &fexp=1 — до конца срока сутки (предупреждение)
     const fp = params.get("focus") === "proj", pw = "p-" + folder(R["/api/sessions"].sessions.find((x) => x.id === "@1")?.path || "");
     const fexp = Math.floor(Date.now() / 1000) + (params.has("fexp") ? +params.get("fexp") || 1 : 7) * 86400 - 600;
