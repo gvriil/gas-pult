@@ -865,7 +865,8 @@ def test_space_delete_chat_finds_journal_of_window_without_sid_mark(world, monke
     wid, raw = d["id"], spaces.split(d["id"])[1]
     path = root / "demo" / "home" / "projects" / "Сессия 19.12 13-28"
     tm = tenants.tmux_of("demo")
-    assert not (tm.window(raw) or {}).get("sid")                                       # метки сессии у окна нет
+    assert (tm.window(raw) or {}).get("sid")                       # новое окно метку получает (как у владельца)
+    tm.set_sid(raw, "")                                            # старое окно — метки сессии нет
     # разговора ещё нет: чат закрывается, в корзину класть нечего, ответ без 404
     code, r = call(w, "/api/chat/delete", {"w": wid})
     assert code == 200 and r["empty"] is True and r["id"] is None, r
@@ -873,6 +874,7 @@ def test_space_delete_chat_finds_journal_of_window_without_sid_mark(world, monke
     # теперь с журналом: окно снова, журнал есть, метки нет — журнал найден и уходит в корзину чатов
     code, d = call(w, "/api/new", {"i": 0, "name": "Сессия 19.12 13-28"})
     wid2, raw2 = d["id"], spaces.split(d["id"])[1]
+    tm.set_sid(raw2, "")
     folder = d["folder"]
     path2 = root / "demo" / "home" / "projects" / folder
     sid = "f5ce0a5c-5fe2-41e3-99b3-c583f237e4b9"
