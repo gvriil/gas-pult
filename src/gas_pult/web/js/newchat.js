@@ -147,7 +147,7 @@ export async function send() {
     const off = isClaude() ? (dr.mcpOff || []) : [];
     const d = dr.opened || (p
       ? await api("/api/project/session", { id: dr.proj, profile: dr.profile, model: dr.model || "", mcp_off: off, effort: dr.effort || "" })
-      : await api("/api/new", { name: "", effort: dr.effort || "" }));
+      : await api("/api/new", { name: "", effort: dr.effort || "", ...(meta?.space ? { profile: dr.profile || "", model: dr.model || "" } : {}) }));
     if (!d.id) throw new Error("Пульт не вернул идентификатор нового чата.");
     dr.opened = d;  // timeout from discovery must never create a second window
     if (!await waitForDraftWindow(d.id, () => DRAFT === dr, refresh,
