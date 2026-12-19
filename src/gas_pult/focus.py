@@ -525,6 +525,54 @@ class Focus:
             return True
         return rec.get("mode") not in (DEMO, MEETING) and bool(rec.get("dev")) and hmac.compare_digest(rec["dev"], h)
 
+    SEEN_EVERY = 600                                 # «последний раз» устройства ссылки — не чаще раза в 10 минут
+
+    def _seen(self, rid: str, cookie: str):
+        """Отметить «последний раз» устройства ссылки (список «Сеансы», 19.12): пишем редко, чтобы не гонять файл
+        на каждый запрос; ошибка записи ссылку не ломает."""
+        h, now = _h(str(cookie).partition(".")[2]), time.time()
+        try:
+            dev = ((self._load().get(rid) or {}).get("devs") or {}).get(h)
+            if dev is None or now - (dev.get("last") or dev.get("opened") or 0) < self.SEEN_EVERY:
+                return
+            with self._locked():
+                d = self._load()
+                if (dev := ((d.get(rid) or {}).get("devs") or {}).get(h)) is not None:
+                    dev["last"] = int(now)
+                    self._save(d)
+        except (OSError, ValueError):
+            pass
+
+    def devices_of(self, rid: str, now: float | None = None) -> list[dict]:
+        """Устройства ссылки для «Сеансы»: идентификатор — 16 знаков хэша (не секрет cookie), название, первый раз
+        открыто, последний раз. Новее — выше."""
+        rec = self._load().get(str(rid or ""))
+        if not rec:
+            raise LookupError("ссылки нет — обновите список")
+        out = [{"id": h[:16], "device": v.get("device", "") or "устройство", "first": int(v.get("opened") or 0),
+                "last": int(v.get("last") or v.get("opened") or 0)} for h, v in self._devs(dict(rec)).items()]
+        return sorted(out, key=lambda x: -x["last"])
+
+    def drop_device(self, rid: str, dev: str) -> bool:
+        """«Отозвать устройство»: убрать одно устройство ссылки (ссылка остаётся, место освобождается). Нет — False."""
+        dev = str(dev or "")
+        if len(dev) < 12:
+            return False
+        with self._locked():
+            d = self._load()
+            rec = d.get(str(rid or ""))
+            if not rec:
+                return False
+            devs = self._devs(rec)
+            hit = [h for h in devs if h.startswith(dev)]
+            for h in hit:
+                devs.pop(h)
+                if rec.get("dev") == h:
+                    rec["dev"] = None
+            if hit:
+                self._save(d)
+            return bool(hit)
+
     def by_cookie(self, cookie: str) -> dict:
         """Запись по cookie устройства: действующая — {..., id}; погасла — ``Gone``; cookie чужой или нет — ``Gone``."""
         rid = str(cookie or "").partition(".")[0]
@@ -533,6 +581,7 @@ class Focus:
             raise Gone("Фокус-ссылка не открыта на этом устройстве. Откройте ссылку ещё раз.", "nodevice")
         if not self.live(rec):
             raise Gone(self.why(rec), self.reason(rec), rid)
+        self._seen(rid, cookie)
         return {**rec, "id": rid}
 
     def space_by_cookie(self, cookie: str) -> dict | None:
@@ -543,6 +592,7 @@ class Focus:
             return None
         if not self.live(rec):
             raise Gone(self.why(rec), self.reason(rec), rid)
+        self._seen(rid, cookie)
         return {**rec, "id": rid}
 
     def person(self, uid) -> dict | None:
