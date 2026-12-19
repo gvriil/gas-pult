@@ -698,7 +698,10 @@ class SpacesPart:
             raise ValueError("чат уже в этом проекте")
         claude = tenants.paths(slug)["claude"]
         jdir = transcripts.project_dir(str(space_sessions.check_folder(slug, src_folder)), claude)
-        sid = transcripts.valid_sid(w.get("sid") or w.get("prev")) or self.window_journal_sid(slug, w, jdir)
+        # id разговора: метка окна, id живого процесса, прежний; сразу после переноса у нового окна «живой» id ещё не
+        # тот, что в журнале — берём первый, чей журнал есть в папке («Отменить» должно работать с первой секунды)
+        sid = next((s for c in (w.get("sid"), w.get("tag"), w.get("prev")) if (s := transcripts.valid_sid(c))
+                    and (jdir / f"{s}.jsonl").is_file()), "") or self.window_journal_sid(slug, w, jdir)
         if not sid or not (jdir / f"{sid}.jsonl").is_file():
             raise ValueError("у чата ещё нет разговора — напишите первое сообщение, потом переносите")
         if any(x["id"] != w["id"] and transcripts.valid_sid(x.get("sid") or x.get("prev")) == sid
@@ -737,9 +740,12 @@ class SpacesPart:
             raise ValueError(f"не перенёс: {e}. Чат остался на месте ({spaces.wid_of(slug, raw)})") from e
         warn = ""
         try:
-            space_sessions.trash_chat(slug, src_folder, sid, title)    # старый журнал — в корзину (вернуть можно)
+            # старый журнал — страховочная копия на 30 дней: в списке корзины её нет (чат не удалён, а перенесён)
+            space_sessions.trash_chat(slug, src_folder, sid, title, hidden=True)
         except (RuntimeError, ValueError, LookupError, OSError) as e:
             warn = f"старая копия журнала осталась в прежнем проекте: {e}"
+        with contextlib.suppress(RuntimeError, OSError, ValueError):
+            tenants.tmux_of(slug).set_sid(raw, sid)                  # метка разговора сразу: лента и «Отменить»
         if r.get("draft"):
             self.space_draft_set(slug, dst_folder, r["draft"])
         return {"id": spaces.wid_of(slug, raw), "project": pid, "project_name": dst_folder,

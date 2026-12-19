@@ -181,9 +181,11 @@ def chat_trash_dir(slug: str) -> Path:
     return tenants.paths(slug)["trash"] / CHAT_TRASH
 
 
-def trash_chat(slug: str, folder: str, sid: str, title: str = "", now: float | None = None) -> dict:
+def trash_chat(slug: str, folder: str, sid: str, title: str = "", now: float | None = None,
+               hidden: bool = False) -> dict:
     """«Удалить чат»: журнал разговора (и папка рядом с ним — журналы субагентов) — в корзину чатов пространства.
-    Сама папка проекта и её файлы не трогаются. Возвращает {id, until}; журнала нет — LookupError."""
+    Сама папка проекта и её файлы не трогаются. Возвращает {id, until}; журнала нет — LookupError. ``hidden`` —
+    страховочная копия (после успешного переноса чата): данные лежат те же 30 дней, но в списке корзины её нет."""
     src = check_folder(slug, folder)
     if not transcripts.valid_sid(sid):
         raise ValueError("нет такого чата")
@@ -196,7 +198,8 @@ def trash_chat(slug: str, folder: str, sid: str, title: str = "", now: float | N
         sh(slug, f"[ -f {q(str(jdir / (sid + '.jsonl')))} ] || {{ echo 'журнала чата нет'; exit 1; }}; "
                  f"mkdir -p {q(str(dst))} && mv -- {q(str(jdir / (sid + '.jsonl')))} {q(str(dst))}/ && "
                  f"if [ -d {q(str(jdir / sid))} ]; then mv -- {q(str(jdir / sid))} {q(str(dst))}/; fi && "
-                 f"printf '%s' {q(meta)} > {q(str(dst / '.meta'))} && touch -- {q(str(dst))}")
+                 f"printf '%s' {q(meta)} > {q(str(dst / '.meta'))} && "
+                 + (f"touch -- {q(str(dst / '.hidden'))} && " if hidden else "") + f"touch -- {q(str(dst))}")
     except RuntimeError as e:
         if "журнала чата нет" in str(e):
             raise LookupError("журнала чата нет — нечего переносить") from None
@@ -244,7 +247,8 @@ def chat_trash_list(slug: str, now: float | None = None) -> list[dict]:
     d = shlex.quote(str(chat_trash_dir(slug)))
     out = sh(slug, f"cd {d} 2>/dev/null || exit 0; find . -mindepth 1 -maxdepth 1 -type d -mtime +{KEEP_DAYS} "
                    "-exec rm -rf -- {} + ; "
-                   'for x in */; do x="${x%/}"; [ -d "$x" ] && printf "%s\\t%s\\t%s\\n" "$(stat -c %Y -- "$x")" "$x" '
+                   'for x in */; do x="${x%/}"; [ -e "$x/.hidden" ] && continue; '
+                   '[ -d "$x" ] && printf "%s\\t%s\\t%s\\n" "$(stat -c %Y -- "$x")" "$x" '
                    '"$(head -n 2 -- "$x/.meta" 2>/dev/null | tr \'\\n\' \'\\t\')"; done; true')
     rows = []
     for line in out.splitlines():
