@@ -3544,26 +3544,6 @@ function ssClose(s, done) {                              // s: {id, name, space}
     });
   }
 }
-function ssDelete(slug, folder, keep) {                  // два шага: что произойдёт → ввести имя
-  sSheet(hv("sheet.space-delete"), T("ss.del.title", { n: folder }), `<ul class="s-notes"><li>${esc(T("ss.del.what", { d: keep || 14 }))}</li>
-    <li>${esc(T("ss.del.after"))}</li><li>${esc(T("ss.del.lost"))}</li></ul>
-    <button class="btn danger wide" type="button" data-ssnext="1">${ic("trash")}${esc(T("ss.del.next"))}</button>`, (b, bg) => { if (b.dataset.ssnext) { bg.remove(); step2(); } });
-  function step2() {
-    const bg = sSheet(hv("sheet.space-delete"), T("ss.del.confirm"), `<p>${esc(T("ss.del.type", { n: folder }))}</p>
-      <div class="field"><input id="ssConfirm" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false"></div><p class="note ss-err"></p>
-      <button class="btn danger wide" type="button" data-ssdel="1" disabled>${ic("trash")}${esc(T("ss.del.go"))}</button>`, (b) => b.dataset.ssdel && go(b));
-    const inp = bg.querySelector("#ssConfirm"), btn = bg.querySelector("[data-ssdel]");
-    inp.addEventListener("input", () => { btn.disabled = inp.value.trim() !== folder; });
-    setTimeout(() => inp.focus(), 50);
-    function go(b) {
-      return busy(b, T("ss.del.wait"), async () => {
-        try { const d = await api("/api/space/delete", ssBody(slug, { folder, confirm: inp.value.trim() })); bg.remove();
-              toast(T("ss.del.done", { d: ssDate(d.until) }), 5000); refresh(); }
-        catch (e) { ssErr(bg, e); }
-      });
-    }
-  }
-}
 async function ssResume(slug, folder, b) {
   const go = async () => {
     try {

@@ -27,7 +27,7 @@ def test_ask_part_and_styles():
 
 
 def test_ask_alts_and_owner_delete_flows_use_one_dialog():
-    """T188: у владельца чат и проект удаляются тем же окном, что в пространствах; «перенести чаты» — необязательная ссылка."""
+    """T188: у владельца чат и проект удаляются тем же окном, что в пространствах; «перенести чаты» — ссылка."""
     js = (WEB / "js" / "ask.js").read_text(encoding="utf-8")
     assert "opt.alts" in js and "linkish" in js and "textContent = a.label" in js
     chat = (WEB / "js" / "chatdel.js").read_text(encoding="utf-8")
