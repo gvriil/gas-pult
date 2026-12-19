@@ -79,7 +79,7 @@ MESSENGERS = ("/api/messengers", *(f"/api/messengers/{x}" for x in ("consent", "
 OWNER_ONLY |= set(MESSENGERS)
 OWNER_ONLY |= {"/api/project/update", "/api/project/delete", "/api/project/purge",   # название, архив, удаление —
                "/api/project/delete-preview",
-               "/api/project/about"}                                           # владельцу (GAS-24)
+               "/api/project/about", "/api/project/bind"}                                           # владельцу (GAS-24)
 # Брифинг первого лица (GAS-18, brief.py): почта и календарь владельца — только ему
 BRIEF = ("/api/brief", "/api/brief/prefs", "/api/brief/act")
 OWNER_ONLY |= set(BRIEF)

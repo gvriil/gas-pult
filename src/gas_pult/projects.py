@@ -20,6 +20,7 @@ import os
 import re
 import shutil
 import time
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -55,6 +56,9 @@ TITLE_MAX = 60
 def pid_of(real: str) -> str:
     """Детерминированный id проекта по ``realpath`` папки: повторная миграция даёт те же id."""
     return "p" + hashlib.sha1(real.encode("utf-8", "surrogatepass")).hexdigest()[:10]
+
+
+NEW_PREFIX = "pr"           # id нового проекта: «pr» + 12 знаков, от папки не зависит (docs/PROJECT_IDS.md)
 
 
 def tilde(path: str, home: str) -> str:
@@ -211,7 +215,7 @@ class Store:
             return ()
 
     def real(self, p: dict) -> str:
-        return os.path.realpath(untilde(p["path"], self.home))
+        return os.path.realpath(untilde(p["path"], self.home)) if p.get("path") else ""   # проект бывает без папки
 
     def exists(self) -> bool:
         return self.file.exists()
@@ -258,35 +262,88 @@ class Store:
                 self.write(d)
             return d
 
+    def new_id(self, d: dict) -> str:
+        """Постоянный id нового проекта: случайный, от папки не зависит — её можно сменить; проект бывает без папки."""
+        while (pid := NEW_PREFIX + uuid.uuid4().hex[:12]) in d["projects"]:
+            pass
+        return pid
+
+    def by_path(self, d: dict, real: str) -> str | None:
+        """Проект, у которого эта папка — главная или дополнительная (поиск по пути, а не по хэшу в id)."""
+        if not real:
+            return None
+        for pid, p in d["projects"].items():
+            for x in filter(None, [p.get("path"), *(p.get("paths") or [])]):
+                if real_cached(untilde(x, self.home)) == real:
+                    return pid
+        return None
+
     def create(self, folder: str, name: str, by: int | None = None, profile: str = "", model: str = "") -> str:
         """«Новый проект»: запись для только что созданной папки — имя человека, кто создал, поставщик и модель по
-        умолчанию (пусто — как у пульта). Проект с этой папкой уже есть — его id, запись не трогаем."""
+        умолчанию (пусто — как у пульта). Id — новый случайный (``pr…``). Проект с этой папкой уже есть — его id,
+        запись не трогаем (папку ищем по пути)."""
         with jstore.locked(self.file):
             d = self.read()
             real = os.path.realpath(folder)
-            pid = pid_of(real)
-            if pid not in d["projects"]:
-                self._add(d, real, os.path.realpath(self.home))
-                d["projects"][pid].update({"name": (name.strip() or os.path.basename(real))[:NAME_MAX],
-                                           "origin": "new", "by": by, "profile": profile, "model": model})
-                d["v"] = VERSION
-                self.write(d)
+            if pid := self.by_path(d, real):
+                return pid
+            pid = self._add(d, real, os.path.realpath(self.home), pid=self.new_id(d))
+            d["projects"][pid].update({"name": (name.strip() or os.path.basename(real))[:NAME_MAX],
+                                       "origin": "new", "by": by, "profile": profile, "model": model})
+            d["v"] = VERSION
+            self.write(d)
             return pid
 
-    def _add(self, d: dict, folder: str, home_real: str) -> str:
-        real = os.path.realpath(folder)
-        pid = pid_of(real)
+    def create_folderless(self, name: str, by: int | None = None, profile: str = "", model: str = "") -> str:
+        """Проект без папки: живёт в списке, чаты — после «Привязать к папке» (``set_folder``)."""
+        with jstore.locked(self.file):
+            d = self.read()
+            pid = self._add(d, "", os.path.realpath(self.home), pid=self.new_id(d))
+            d["projects"][pid].update({"name": (name.strip() or "Проект")[:NAME_MAX], "origin": "new", "by": by,
+                                       "profile": profile, "model": model})
+            d["v"] = VERSION
+            self.write(d)
+            return pid
+
+    def _add(self, d: dict, folder: str, home_real: str, pid: str = "") -> str:
+        """Запись проекта. Папка уже у какого-то проекта — его id (повторная синхронизация ничего не дублирует);
+        найденная автоматически папка (без ``pid``) получает прежний id-хэш (``pid_of``) — стабилен между запусками."""
+        real = os.path.realpath(folder) if folder else ""
+        if not pid:
+            if existing := self.by_path(d, real):
+                return existing
+            pid = pid_of(real)
         if pid in d["projects"]:
             return pid
-        mk = modules.mark_of(Path(real)) or {}
-        name = HOME_NAME if real == home_real else (str(mk.get("title") or "") or os.path.basename(real))
+        mk = (modules.mark_of(Path(real)) or {}) if real else {}
+        name = HOME_NAME if real and real == home_real else (str(mk.get("title") or "") or os.path.basename(real))
         d["projects"][pid] = {
-            "id": pid, "name": name[:80], "path": tilde(real, self.home), "paths": [],
+            "id": pid, "name": name[:80], "path": tilde(real, self.home) if real else "", "paths": [],
             "owner": {"kind": "person", "uid": None}, "share": [],
             "origin": f"module:{mk['id']}" if mk.get("id") else "auto",
             "created": int(time.time()), "by": None, "profile": "", "model": "", "effort": "",
             "integrations": [], "files": "files", "repos": [], "pinned": False, "archived": False}
         return pid
+
+    def set_folder(self, pid: str, real: str) -> dict:
+        """«Привязать к папке» (``real`` — realpath) или «Отвязать» (пусто): главная папка проекта меняется, id — нет.
+        Прежняя главная папка остаётся в ``paths``: её журналы чатов по-прежнему в проекте, ничего не теряется. Папка
+        уже у другого проекта — отказ (проекты не сливаем)."""
+        with jstore.locked(self.file):
+            d = self.read()
+            p = d["projects"].get(pid)
+            if p is None:
+                raise LookupError("проекта нет — обновите список")
+            if real and (other := self.by_path(d, real)) not in (None, pid):
+                raise ValueError(f"эта папка уже у проекта «{d['projects'][other].get('name', '')}»")
+            old = p.get("path") or ""
+            new = tilde(real, self.home) if real else ""
+            paths = [x for x in (p.get("paths") or []) if x != new]
+            if old and old != new and old not in paths:
+                paths.append(old)
+            p["path"], p["paths"] = new, paths
+            self.write(d)
+            return p
 
     def _attach(self, d: dict, folder: str, home_real: str):
         """Рабочая копия → ``paths`` проекта основного репозитория; основного нет среди проектов — свой проект."""
@@ -314,7 +371,7 @@ class Store:
         home_real = real_cached(str(self.home))
         best, n = None, -1
         for pid, p in d["projects"].items():
-            for x in [p["path"], *(p.get("paths") or [])]:
+            for x in filter(None, [p.get("path"), *(p.get("paths") or [])]):
                 r = real_cached(untilde(x, self.home))
                 inside = real == r or (r != home_real and real.startswith(r.rstrip("/") + "/"))
                 if inside and len(r) > n:
@@ -484,7 +541,7 @@ class Store:
 
     def folders_of(self, p: dict) -> list[str]:
         """Все папки проекта (главная и рабочие копии) — полными путями."""
-        return [untilde(x, self.home) for x in [p["path"], *(p.get("paths") or [])]]
+        return [untilde(x, self.home) for x in [p.get("path"), *(p.get("paths") or [])] if x]
 
 
 # ---------- сессии проекта из журналов Claude Code ----------

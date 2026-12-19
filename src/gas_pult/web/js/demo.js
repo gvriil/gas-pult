@@ -261,6 +261,12 @@ function demoProjects(key, path, body, ses) {
   if (key === "/api/projects") return Promise.resolve({ ...ses, projects: list, orphans: list0.filter((x) => gone.has(x.id)).map((x) => ({ ...x, deleted: true, kept_chats: true, chats: chats(x.id).length })), new_root: "~/projects", order: demoApi.order || {} });
   const id = q.get("id") || body?.id, p = list0.find((x) => x.id === id);
   if (!p) return Promise.reject(new Error("проекта нет — обновите список"));
+  if (key === "/api/project/bind") {               // «Привязать к папке»: предпросмотр и подтверждение (ничего не меняет)
+    const f = String(body?.folder || "").trim().toLowerCase();
+    return Promise.resolve({ id, name: p.name, from: p.path === "~" ? "~" : p.path, to: f ? "~/projects/" + f : "", create: !!body?.create,
+      conflict: f === "gas-pult" && id !== "p-gas-pult" ? "Пульт" : "", chats_before: p.chats, chats_after: p.chats, chats_lost: 0,
+      kept_folders: p.path && p.path !== "~" ? [p.path] : [], applied: !!body?.apply });
+  }
   if (key === "/api/project/about") return Promise.resolve({ id, saved: true });
   if (key === "/api/project/delete-preview") return Promise.resolve({ id, name: p.name, chats: p.chats, others: 0, files: id === "p-books" ? 2 : 0, windows: p.windows, busy: p.busy, in_trash: 0, folder_kept: true });
   if (key === "/api/project/delete") { if (body.mode === "keep") gone.add(id); } if (key === "/api/project/delete") return Promise.resolve({ result: "удалено", mode: body.mode, chats_to_trash: body.mode === "all" ? p.chats : 0, folder_kept: true });

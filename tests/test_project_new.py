@@ -66,7 +66,8 @@ def test_project_new_creates_folder_record_and_no_window(server, tmp_path):
                                               "model": "sonnet"}, owner)
     assert code == 200, d
     dst = tmp_path / "projects" / "magazin-knig"                       # первый из project_roots
-    assert d["folder"] == "magazin-knig" and d["name"] == "Магазин книг" and d["id"] == projects.pid_of(str(dst))
+    assert d["folder"] == "magazin-knig" and d["name"] == "Магазин книг" and d["id"].startswith("pr")
+    assert d["id"] != projects.pid_of(str(dst)) and len(d["id"]) == 14   # id не зависит от папки (docs/PROJECT_IDS.md)
     assert (dst / ".git").is_dir()                                     # git init — как у «Новой папки»
     assert (dst / "CLAUDE.md").read_text(encoding="utf-8") == "# Магазин\nОтвечай коротко.\n"
     assert panel.opened == []                                          # окно — только при первой отправке

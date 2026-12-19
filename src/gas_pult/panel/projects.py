@@ -121,7 +121,9 @@ class ProjectsPart:
         at = int(projects.pins_of(self.project_data(), who)[0].get(p["id"]) or 0)
         keys = ("id", "name", "path", "paths", "origin", "created", "profile", "model", "effort", "integrations",
                 "repos", "pinned", "archived", "share")
-        return {**{k: p.get(k) for k in keys}, "folder": os.path.basename(p["path"].rstrip("/")) or "~",
+        return {**{k: p.get(k) for k in keys},
+                "folder": os.path.basename((p.get("path") or "").rstrip("/")) or ("~" if p.get("path") else ""),
+                "no_folder": not p.get("path"),
                 "pinned": bool(at), "pinned_at": at, "kept_chats": bool(p.get("kept_chats")),
                 "deleted": bool(p.get("deleted_at")), "deleted_at": int(p.get("deleted_at") or 0)}
 
@@ -141,7 +143,7 @@ class ProjectsPart:
         for pid, p in d["projects"].items():
             mine = by.get(pid, [])
             folders = self.projects.folders_of(p)
-            if not mine and not any(os.path.isdir(f) for f in folders):
+            if not mine and folders and not any(os.path.isdir(f) for f in folders):
                 continue                                  # папку удалили — проект не показываем (запись остаётся)
             is_hidden = bool(p.get("archived")) or bool(p.get("deleted_at"))
             if is_hidden != archived:
@@ -195,7 +197,7 @@ class ProjectsPart:
             chats = sorted((x for x in ss if x.get("project") == p["id"] and not str(x["id"]).startswith("t:")),
                            key=lambda x: -int(x.get("changed") or 0))
             rows.append({"id": p["id"], "name": p["name"],
-                         "about": place.about(projects.untilde(p["path"], self.pult.home)),
+                         "about": place.about(projects.untilde(p["path"], self.pult.home)) if p.get("path") else "",
                          "chats": [{"w": x["id"], "title": str(x.get("title") or x.get("name") or "")[:80]}
                                    for x in chats[:place.CHATS_MAX]]})
         ready = {p["id"] for p in models.public(self.pult.state(), None if uid is None else self.countries(uid))
@@ -215,6 +217,8 @@ class ProjectsPart:
         свой журнал (``--session-id``). Поставщик и модель — по умолчанию проекта, если не выбраны. ``guest`` —
         открывает человек по ссылке (у тестового профиля — её запись), ``allowed_agents`` — что ссылке открыто."""
         p = self.project(pid)
+        if not p.get("path"):
+            raise ValueError("у проекта нет папки — привяжите её: «⋯» → «Привязать к папке»")
         path = projects.untilde(p["path"], self.pult.home)
         if not os.path.isdir(path):
             raise ValueError("папки проекта нет на сервере")
@@ -232,7 +236,7 @@ class ProjectsPart:
     INSTR_MAX = 20000
 
     def project_new(self, name: str, folder: str = "", instructions: str = "", profile: str = "", model: str = "",
-                    person: int | None = None) -> dict:
+                    person: int | None = None, no_folder: bool = False) -> dict:
         """«Новый проект» (панель чатов → «Проекты» → «+»): папка в первом корне проектов с ``git init`` — как «Новая
         папка» (``Pult.make_folder``), ``CLAUDE.md`` из инструкций, запись в ``projects.json`` с поставщиком и моделью
         по умолчанию. Окно не открываем: чат запустится при первой отправке (``/api/project/session``). Папка уже
@@ -240,6 +244,14 @@ class ProjectsPart:
         name = " ".join(str(name or "").split())[:projects.NAME_MAX]
         if not name:
             raise ValueError("назовите проект")
+        if no_folder:                                    # проект без папки: id случайный, папку привяжут позже
+            if str(instructions or "").strip():
+                raise ValueError("инструкции хранятся в папке проекта — сначала привяжите папку")
+            if profile and profile not in models.BY_ID:
+                raise ValueError("такого поставщика нет")
+            pid = self.projects.create_folderless(name, by=person, profile=profile, model=model)
+            self._proj = (0.0, {})
+            return {"id": pid, "name": name, "folder": "", "path": "", "no_folder": True}
         folder = str(folder or "").strip().lower() or projects.folder_of(name)
         if not projects.FOLDER_OK.match(folder):
             raise ValueError("имя папки: латиница в нижнем регистре, цифры, дефис (2–41 знак), без «/» и «..»")
@@ -263,6 +275,45 @@ class ProjectsPart:
         pid = self.projects.create(str(path), name, by=person, profile=profile, model=model)
         self._proj = (0.0, {})
         return {"id": pid, "name": name, "folder": path.name, "path": projects.tilde(str(path), self.pult.home)}
+
+    # ---------- «Привязать к папке» / «Отвязать»: id не меняется, чаты не теряются (docs/PROJECT_IDS.md) ----------
+    def project_bind(self, pid: str, folder: str = "", create: bool = False, apply: bool = False) -> dict:
+        """Предпросмотр (``apply=False``) и привязка проекта к папке: ``folder`` — имя папки в корне проектов; пусто —
+        «Отвязать». Прежняя главная папка остаётся в ``paths`` проекта — её чаты по-прежнему в проекте. Папка уже у
+        другого проекта — отказ. ``create`` — создать папку (с ``git init``, как при создании проекта)."""
+        p = self.project(pid)
+        d = self.project_data()
+        name = str(folder or "").strip().lower()
+        real, exists = "", False
+        if name:
+            if not projects.FOLDER_OK.match(name):
+                raise ValueError("имя папки: латиница в нижнем регистре, цифры, дефис (2–41 знак), без «/» и «..»")
+            roots = self.cfg.roots() if self.cfg.project_roots else [Path(self.pult.home) / "projects"]
+            found = next((r / name for r in roots if (r / name).is_dir()), None)
+            exists = found is not None
+            if not exists and not create:
+                raise ValueError(f"папки «{name}» нет — выберите существующую или отметьте «создать папку»")
+            real = os.path.realpath(found if found else self.pult.module_root() / name)
+        other = self.projects.by_path(d, real) if real else None
+        conflict = d["projects"][other]["name"] if other not in (None, p["id"]) else ""
+        homes = self.claude_homes()
+        before = projects.stats(projects.session_files(self.projects.folders_of(p), homes))["total"]
+        kept = [x for x in [p.get("path"), *(p.get("paths") or [])] if x and x != projects.tilde(real, self.pult.home)]
+        after_folders = ([real] if real else []) + [projects.untilde(x, self.pult.home) for x in kept]
+        after = projects.stats(projects.session_files(after_folders, homes))["total"] if after_folders else 0
+        out = {"id": p["id"], "name": p["name"], "from": p.get("path") or "",
+               "to": projects.tilde(real, self.pult.home) if real else "", "create": bool(real and not exists),
+               "conflict": conflict, "chats_before": before, "chats_after": after, "chats_lost": max(0, before - after),
+               "kept_folders": kept, "applied": False}
+        if not apply:
+            return out
+        if conflict:
+            raise ValueError(f"эта папка уже у проекта «{conflict}» — проекты не сливаются")
+        if real and not exists:
+            self.pult.make_folder(name)
+        self.projects.set_folder(p["id"], real)
+        self._proj = (0.0, {})
+        return {**out, "applied": True}
 
     def project_update(self, pid: str, name=None, archived=None, deleted=None, kept=None) -> dict:
         """Меню проекта «⋯» (GAS-24 + Корзина v2): название, архив и мягкое удаление — только в ``projects.json``."""
@@ -291,12 +342,14 @@ class ProjectsPart:
         ``<данные>/backups/project-instructions`` (откат — вернуть файл оттуда).
         Пустые инструкции — файл не стираем, а очищаем."""
         p = self.project(pid)
-        root = Path(projects.untilde(p["path"], self.pult.home))
+        root = Path(projects.untilde(p["path"], self.pult.home)) if p.get("path") else None
         if about is not None:
             about = str(about).strip()
             if len(about) > self.ABOUT_MAX:
                 raise ValueError(f"описание длиннее {self.ABOUT_MAX} знаков — сократите")
         saved = False
+        if instructions is not None and root is None:
+            raise ValueError("у проекта нет папки на диске — инструкции сохранить некуда: привяжите папку")
         if instructions is not None:
             text = str(instructions).replace("\r\n", "\n").strip()
             if len(text) > self.INSTR_MAX:
@@ -307,8 +360,8 @@ class ProjectsPart:
                 old = f.read_text(encoding="utf-8", errors="replace")
             new = text + "\n" if text else ""
             if new != old:
-                if not root.is_dir():
-                    raise ValueError("папки проекта нет на диске — сохранить инструкции некуда")
+                if root is None or not root.is_dir():
+                    raise ValueError("у проекта нет папки на диске — инструкции сохранить некуда: привяжите папку")
                 if old.strip():
                     bak = self.cfg.data / "backups" / "project-instructions" / p["id"]
                     bak.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -474,6 +527,8 @@ class ProjectsPart:
         p = self.project(pid)
         if p.get("space"):
             raise ValueError(self.MOVE_SPACE)
+        if not p.get("path"):
+            raise ValueError("у проекта нет папки — привяжите её: «⋯» → «Привязать к папке»")
         folder = os.path.realpath(projects.untilde(p["path"], self.pult.home))
         if not os.path.isdir(folder):
             raise LookupError("папки проекта нет — обновите список")
@@ -582,14 +637,14 @@ class ProjectsPart:
         p = d["projects"].get(str(pid or ""))
         if not p:
             raise LookupError("проекта нет — обновите список")
-        root = Path(projects.untilde(p["path"], self.pult.home))
+        root = Path(projects.untilde(p["path"], self.pult.home)) if p.get("path") else None
         text, cut = "", False
-        with contextlib.suppress(OSError):
+        with contextlib.suppress(OSError, TypeError):
             raw = (root / "CLAUDE.md").read_text(encoding="utf-8", errors="replace")
             text, cut = raw[:self.INSTR_MAX], len(raw) > self.INSTR_MAX
         files = []
-        fdir = root / (p.get("files") or "files")
-        with contextlib.suppress(OSError):
+        fdir = root / (p.get("files") or "files") if root else None
+        with contextlib.suppress(OSError, AttributeError):
             for f in sorted(fdir.iterdir(), key=lambda x: x.name.lower()):
                 if f.is_file() and not f.name.startswith("."):
                     st = f.stat()

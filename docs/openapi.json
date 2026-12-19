@@ -10730,6 +10730,54 @@
     }
    }
   },
+  "/api/project/bind": {
+   "post": {
+    "summary": "«Привязать к папке» / «Отвязать»: id проекта не меняется; без apply — предпросмотр",
+    "tags": [
+     "Проекты и чаты"
+    ],
+    "operationId": "post_project_bind",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "create": {},
+         "apply": {},
+         "folder": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/project/chat": {
    "post": {
     "summary": "Переименовать или скрыть чат проекта",
@@ -11013,7 +11061,8 @@
          "instructions": {},
          "folder": {},
          "profile": {},
-         "model": {}
+         "model": {},
+         "no_folder": {}
         }
        }
       }

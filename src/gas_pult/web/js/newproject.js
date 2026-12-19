@@ -10,6 +10,7 @@ export function open() {
   bg.innerHTML = `<div class="sheet" role="dialog" aria-labelledby="npTitle"><h3 id="npTitle">Новый проект</h3><div style="padding:4px 16px 0">
     <div class="field"><label for="npName">Название</label><input id="npName" maxlength="80" autocomplete="off" placeholder="например, Магазин книг"></div>
     <details class="np-more"><summary>Дополнительно <span class="opt">· папка, инструкции, модель — можно позже</span></summary>
+    ${sp ? "" : `<label class="note" style="display:flex;gap:8px;align-items:center;margin:0 2px 10px"><input type="checkbox" id="npNoFolder"> пока без папки — привяжу позже</label>`}
     <div class="field"${sp ? " hidden" : ""}><label for="npFolder">Папка <span class="opt">· в ${esc(root)}</span></label><input id="npFolder" maxlength="41" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="из названия">
       <p class="note" style="margin:4px 2px 0">Латиница в нижнем регистре, цифры, дефис. Сразу с git.</p></div>
     <div class="field"><label for="npInstr">Инструкции <span class="opt">· необязательно, в CLAUDE.md</span></label><textarea id="npInstr" rows="3"${sp ? ' maxlength="4000"' : ""} placeholder="Как работать в этом проекте: тон, правила, что важно"></textarea></div>
@@ -26,6 +27,16 @@ export function open() {
   const save = () => busy($("npOk"), "Создаю…", async () => {
     const n = name.value.trim(), f = folder.value.trim().toLowerCase() || npFolder(n);
     if (!n) { name.focus(); return bad("Назовите проект."); }
+    const none = !!$("npNoFolder")?.checked;
+    if (none) {                                               // проект без папки: id постоянный, чат — после «Привязать к папке»
+      try {
+        const d = await api("/api/project/new", { name: n, no_folder: true, model });
+        bg.remove(); haptic("notificationOccurred", "success");
+        projData = await api("/api/projects").catch(() => projData); NAV.exp.add(d.id); store("lastProj", d.id); renderNav();
+        toast(`Проект «${d.name}» создан без папки`, 3500);
+        return part("projbind").then((m) => m.open(projOf(d.id) || { id: d.id, name: d.name, path: "", no_folder: true }));
+      } catch (e) { return bad(e.message); }
+    }
     if (!sp && !/^[a-z0-9][a-z0-9-]{1,40}$/.test(f)) { bad("Имя папки: латиница в нижнем регистре, цифры, дефис (2–41 знак).", true); return folder.focus(); }
     try {
       const d = await api("/api/project/new", { name: n, folder: f, instructions: $("npInstr").value, model });

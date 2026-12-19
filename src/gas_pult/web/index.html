@@ -2153,7 +2153,8 @@ function navItems0(row) {
     return [...(canPin() ? [{ label: p.pinned ? "Открепить" : "Закрепить", icon: "pin", on: !!p.pinned, run: () => pinSet({ project: p.id }, !p.pinned, p.name) }] : []),
       ...(meta?.role !== "viewer" ? [{ label: "Новый чат в проекте", icon: "compose", run: () => newChat(p.id) }] : []),
       { label: "Открыть проект", icon: "folder", run: () => navProject(p.id) },
-      ...(meta?.role === "owner" && !FOCUS ? [{ label: "О проекте и инструкции", icon: "edit", run: () => part("projabout").then((m) => m.open(p)) }] : []),
+      ...(meta?.role === "owner" && !FOCUS ? [{ label: "О проекте и инструкции", icon: "edit", run: () => part("projabout").then((m) => m.open(p)) },
+        { label: p.no_folder ? "Привязать к папке…" : "Папка проекта…", icon: "folder", sub: p.no_folder ? "у проекта пока нет папки" : "сменить или отвязать; чаты и id остаются", run: () => part("projbind").then((m) => m.open(p)) }] : []),
       ...(meta?.role === "owner" && !FOCUS ? [{ label: "Переименовать", icon: "edit", sub: "название в списке; папка на диске не меняется", run: () => projRename(p) },
         { label: "Убрать в архив", icon: "archive", sub: "скрыть из списка; папка и чаты не меняются", run: () => projUpdate(p.id, { archived: true }, "«" + p.name + "» — в архиве") },
         { label: "Удалить проект…", icon: "trash", danger: true, sub: "в корзину; папка на диске цела", run: () => projDelete(p) }] : []),
@@ -3909,7 +3910,7 @@ function renderProject() {
   if (view === "home" && !split()) $("title").textContent = p.name;
   const inf = projInfo && projInfo.id === proj ? projInfo : null;
   const first = inf?.instructions?.split("\n").map((x) => x.replace(/^[#>*\-\s]+/, "").trim()).find(Boolean) || "";
-  setHTML($("projInfo"), inf ? `<a href="#" data-pabout>${first ? "Инструкции: «" + esc(first.slice(0, 80)) + "»" : "Инструкций нет — добавить"}</a> · <span>Файлы: ${inf.files.length}</span> · <span class="ppath">${esc(p.path)}</span>` : "");
+  setHTML($("projInfo"), inf ? `<a href="#" data-pabout>${first ? "Инструкции: «" + esc(first.slice(0, 80)) + "»" : "Инструкций нет — добавить"}</a> · <span>Файлы: ${inf.files.length}</span> · <span class="ppath">${p.path ? esc(p.path) : "без папки"}</span>` : "");
   const act = sessions.filter((s) => s.project === proj).sort(byChange), q = projQ.trim().toLowerCase();
   const doneN = projDone && projDoneQ === "" ? projDone.chats.length + (projDone.more ? "+" : "") : p.chats - act.filter((s) => s.sid).length;
   setHTML($("projSeg"), `<button data-pt="active" class="${projTab === "active" ? "on" : ""}">Активные ${act.length}</button><button data-pt="done" class="${projTab === "done" ? "on" : ""}">Завершённые ${Math.max(0, +doneN || 0) || doneN || 0}</button>`);
