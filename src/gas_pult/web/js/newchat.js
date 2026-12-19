@@ -11,8 +11,22 @@ const lastOff = () => { try { return JSON.parse(store("lastMcpOff") || "[]"); } 
 
 const agents = () => meta?.agents || [];
 const choices = () => readyProfiles().length + agents().length;
-const profTitle = (id) => agents().find((a) => a.id === id)?.title || profileOf(id || "claude")?.title || "Claude";
-const okProfile = (id) => !id || agents().some((a) => a.id === id) || readyProfiles().some((p) => p.id === id);
+// В пространстве у человека нет ни своих поставщиков, ни агентов владельца (meta.agents и profiles пусты): выбор берётся из
+// реестра «Чем работать» (js/executors.js, GET /api/executors → профили пространства), иначе paint() сбрасывал бы любой
+// выбор в «по умолчанию» (Н2, 19.12: Antigravity не доходил до /api/new).
+let EX = null;                                            // null — не грузили, false — грузится, иначе модуль executors.js
+const spaceRows = () => { const r = EX ? EX.cached() : null; return r ? [...(r.providers || []), ...(r.executors || [])] : []; };
+const profTitle = (id) => agents().find((a) => a.id === id)?.title || spaceRows().find((x) => x.id === id)?.title || profileOf(id || "claude")?.title || "Claude";
+const okProfile = (id) => !id || agents().some((a) => a.id === id) || readyProfiles().some((p) => p.id === id)
+  || (!!meta?.space && spaceRows().some((x) => x.id === id && x.usable));
+// По умолчанию в пространстве — первый разрешённый профиль из реестра, а не пустой (пустой — Claude, его запуск отклонит
+// проверка платных моделей)
+function spaceDefault() {
+  if (!meta?.space || !DRAFT || DRAFT.profile) return;
+  const r = EX ? EX.cached() : null; if (!r) return;
+  const first = (r.providers || []).find((x) => x.usable) || (r.executors || []).find((x) => x.usable && x.id !== "claude");
+  if (first) DRAFT.profile = first.id;
+}
 // три режима (Gemini №7; соответствие — MODES в js/picker.js; здесь — только подпись чипа)
 const modeKey = (e) => (e === "low" ? "low" : /^(high|xhigh|max)$/.test(e || "") ? "high" : "medium");
 const MODE_T = { low: "Быстро", medium: "Обычно", high: "Глубоко" }, MODE_IC = { low: "bolt", medium: "chat", high: "spark" };
@@ -20,6 +34,11 @@ const chip = (attr, icon, text, title, on) => `<button class="dchip${on ? " on" 
 
 export function paint() {
   if (!DRAFT) return;
+  if (meta?.space && EX === null) {
+    EX = false;
+    part("executors").then((m) => m.load().then(() => { EX = m; spaceDefault(); paint(); })).catch(() => { EX = 0; });
+  }
+  spaceDefault();
   DRAFT.mcpOff ??= lastOff();                          // интеграции, выключенные для нового чата (по умолчанию — как в прошлый раз)
   if (!okProfile(DRAFT.profile)) DRAFT.profile = "";    // прежний выбор больше недоступен — по умолчанию проекта
   const p = projOf(DRAFT.proj), prof = DRAFT.profile || (!DRAFT.place && p?.profile) || "claude", claude = !agents().some((a) => a.id === prof) && prof === "claude";

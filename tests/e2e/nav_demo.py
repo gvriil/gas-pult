@@ -107,9 +107,9 @@ def one(br, base: str, sep: str, w: int, h: int, mob: bool, th: str, shots, errs
     def delete(rid: str):
         menu(pg.locator(f"#navList .nrow[data-nw='{rid}']").first)
         pg.locator(".pop button", has_text="Удалить").click()
-        pg.wait_for_selector("[data-cdel]")                    # сначала понятное подтверждение (пакет В, §6)
+        pg.wait_for_selector(".ask [data-yes]")                    # сначала понятное подтверждение (пакет В, §6)
         assert pg.evaluate(CALLS, "/api/chat/delete") == [], f"{tag}: удаление ушло без подтверждения"
-        pg.click("[data-cdel]")
+        pg.click(".ask [data-yes]")
         pg.wait_for_function(f"!document.querySelector(\"#navList .nrow[data-nw='{rid}']\")")
         pg.wait_for_selector(".toast.undo")
 

@@ -99,7 +99,7 @@ function openWide(at, gs) {
   pane.append(...[...s.childNodes]);
   const nav = document.createElement("nav"); nav.className = "setnav"; nav.setAttribute("aria-label", "Разделы настроек");
   nav.innerHTML = gs.map((x, i) => `<button type="button" data-sec="${i}" class="${i === at ? "on" : ""}">${ic(x.icon)}<span>${esc(x.title)}</span></button>`).join("")
-    + (meta?.via === "browser" ? `<button type="button" data-out class="danger" style="margin-top:auto">${ic("power")}<span>Выйти</span></button>` : "");
+    + (meta?.via === "browser" ? `<button type="button" data-out style="margin-top:auto">${ic("power")}<span>Выйти</span></button>` : "");
   nav.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.out) return confirmDanger("Выйти из пульта на этом устройстве?", () => void api("/api/logout", {}).then(showLogin));
@@ -123,7 +123,7 @@ export function open(at) {                            // at — номер ра�
     ...quick(),
     ...gs.map((g) => ({ label: g.title, icon: g.icon, sub: brief(g.items),
       run: () => { helpSheet("settings"); sheet(g.title, g.items); } })),
-    ...(meta?.via === "browser" ? [{ label: "Выйти на этом устройстве", icon: "power", danger: true, run: () => confirmDanger("Выйти из пульта на этом устройстве?", async () => { await api("/api/logout", {}); showLogin(); }) }] : []),
+    ...(meta?.via === "browser" ? [{ label: "Выйти на этом устройстве", icon: "power", run: () => confirmDanger("Выйти из пульта на этом устройстве?", async () => { await api("/api/logout", {}); showLogin(); }) }] : []),
   ]);
 }
 

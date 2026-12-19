@@ -20,6 +20,11 @@ import shlex
 from gas_pult import models, space_sessions, tenants
 
 AUTO = {"alias": "", "name": "Авто", "sub": "модель по умолчанию"}
+# Усилие: у Claude Code — ``--effort`` (``auto`` — без флага), у Antigravity — ``--effort``; у поставщиков по ключу API
+# (OpenRouter, Z.ai…) флаг ничего не меняет — не предлагаем. Группа — порядок в окне выбора: подписки, затем ключи API.
+EFFORTS = {"claude": ["auto", "low", "medium", "high", "xhigh", "max"],
+           "antigravity": ["low", "medium", "high", "xhigh", "max"]}
+SUBSCRIPTIONS = ("claude", "antigravity")
 SUB = {"opus": "самая сильная", "sonnet": "баланс скорости и качества", "haiku": "самая быстрая"}
 
 
@@ -60,19 +65,27 @@ def choices(slug: str, claude_models, keys_of=keys, closed=frozenset(), gemini=N
     j = t.get("jurisdiction", "")
     out = []
     if t.get("claude_login") and (not j or models.allowed("claude", j)) and "claude" not in closed:
-        out.append({"id": "claude", "title": "Claude",
+        out.append({"id": "claude", "title": "Claude", "group": "subscription", "efforts": EFFORTS["claude"],
                     # без «Авто»: продолженный разговор Claude Code остаётся на своей модели, и ``--model default`` его
                     # не переводит (проверено 18.12 в живом пространстве: /status — прежний Sonnet, «Default» — Opus)
                     "models": [{"alias": m, "name": m.capitalize(), "sub": SUB.get(m, "")} for m in claude_models]})
     have = keys_of(slug)
     for pid in tenants.api_profiles(j):
         if pid in have and pid not in closed:
-            out.append({"id": pid, "title": models.BY_ID[pid]["title"], "models": _api_models(pid)})
+            out.append({"id": pid, "title": models.BY_ID[pid]["title"], "group": "api", "efforts": [],
+                        "models": _api_models(pid)})
     # Gemini — Google Antigravity от пользователя пространства (шаг 2, владелец 18.12); модель выбирает сама программа
     if "antigravity" not in closed and (gemini or gemini_ready)(slug):
-        out.append({"id": "antigravity", "title": "Gemini",
+        out.append({"id": "antigravity", "title": "Gemini", "group": "subscription", "efforts": EFFORTS["antigravity"],
                     "models": [{"alias": "", "name": "Авто", "sub": "модель по умолчанию Antigravity"}]})
+    out.sort(key=lambda p: p["group"] != "subscription")      # сначала подписки, затем ключи API (OpenRouter…)
     return out
+
+
+def check_effort(found: list[dict], profile: str, effort: str) -> None:
+    """Усилие — только то, что есть у этого поставщика (пусто — как было)."""
+    if effort and effort not in next((p["efforts"] for p in found if p["id"] == profile), []):
+        raise ValueError("такого усилия у этого поставщика нет — выберите из списка")
 
 
 def check(found: list[dict], profile: str, model: str) -> None:

@@ -15,7 +15,7 @@ body.bb-on .bb-bg { opacity: 1; }
 body.bb-on:not(.bb-done) .bb-bg .r { animation: bb-rise 2.4s cubic-bezier(.2,.7,.1,1) .15s both; }
 @keyframes bb-rise { from { transform: translate3d(0, 100%, 0); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .bb-bg .r { animation: none !important; } .bb-bg { transition: none; } }
-.ask .q + button.opt:not([data-esc]) { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--on-accent); font-weight: 600; }
+.ask .q + button.opt:not([data-esc]) { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--on-accent); font-weight: 500; }
 .ask .q + button.opt:not([data-esc]) b { color: inherit; opacity: .8; }
 .ask .q + button.opt:not([data-esc]):hover { filter: brightness(.94); }
 .act button { color: var(--text-primary); }

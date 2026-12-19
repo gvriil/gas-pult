@@ -6,7 +6,7 @@ export function sendError(e, retry, simple) {
   clearSendError();
   const msg = failText(e, L("send.err.net", "Не отправилось: нет связи с пультом. Текст сохранён."));
   const n = document.createElement("div"); n.className = "send-err"; n.setAttribute("role", "alert");
-  n.innerHTML = `${ic("warn", "s16")}<span class="se-t"></span><button type="button" class="btn-outlined se-retry"></button>`;
+  n.innerHTML = `${ic("warn", "s16")}<span class="se-t"></span><button type="button" class="btn ghost sm se-retry"></button>`;
   n.querySelector(".se-t").textContent = msg; n.querySelector(".se-retry").textContent = L("send.retry", "Повторить");
   n.querySelector(".se-retry").onclick = () => { clearSendError(); retry(); };
   box.before(n);

@@ -298,7 +298,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   #home { padding-bottom: 16px; }
 
   /* ===== Кнопки и формы ===== */
-  .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; border: 0; border-radius: var(--radius-sm); padding: 0 16px;
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: auto; max-width: 100%; border: 0; border-radius: var(--radius-sm); padding: 0 16px;
          font-weight: 500; background: var(--accent-primary); color: var(--on-accent); margin: 8px 0; min-height: 44px; }
   .btn.ghost { background: transparent; color: var(--text-primary); border: 1px solid var(--border-subtle); }
   .btn.quiet { background: var(--bg-subtle); color: var(--text-primary); }
@@ -400,6 +400,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .act .tm:empty { display: none; }
   .act .actstop { position: relative; margin-left: auto; height: calc(30px * var(--fz, 1)); padding: 0 8px; display: inline-flex; align-items: center; gap: 6px; background: transparent; color: var(--status-danger); border-radius: var(--radius-sm); }
   .act .actstop::after { content: ""; position: absolute; inset: -14px -8px 0; }       /* зона нажатия 44 px по высоте (вверх — снизу поле ввода), строка прежней высоты */
+  #send[data-add], #sSend[data-add] { position: relative; }
+  #send[data-add]::after, #sSend[data-add]::after { content: "+"; position: absolute; right: -3px; top: -3px; width: 15px; height: 15px; border-radius: 50%; background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-subtle); font: 700 12px/13px sans-serif; text-align: center; }
   .act .actstop[hidden] { display: none; }
   @media (max-width: 480px) { .act[data-btn]:not([data-btn=""]) .actstop .lbl { display: none; } }   /* рядом с кнопкой действия — только значок: фраза статуса целиком */
   .act .actstop:active { background: color-mix(in srgb, var(--text-primary) 9%, transparent); }
@@ -560,7 +562,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .ask .q { font-weight: 600; margin: 0 0 8px; display: flex; gap: 8px; align-items: flex-start; color: var(--text-primary); }
   .ask .q .i { color: var(--status-approval); margin-top: 1px; }
   .ask button.opt { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; border: 1px solid var(--border-subtle); background: var(--bg-surface);
-                    border-radius: var(--radius-md); padding: 11px 12px; margin: 0 0 6px; min-height: 48px; }
+                    border-radius: var(--radius-sm); padding: 10px 12px; margin: 0 0 6px; min-height: 44px; font-size: calc(14px * var(--fz, 1)); font-weight: 500; }
   .ask button.opt.sel { border-color: var(--status-approval); }
   .ask button.opt { touch-action: manipulation; }   /* без задержки и увеличения от двойного касания на iPhone */
   .ask .tip { margin: 8px 0 0; font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); }
@@ -738,6 +740,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sheet .vis .sdot, .sheet button.info > .sdot { width: 10px; height: 10px; }
   .sheet button.info > .sdot, .sheet button.info > .i { margin: 0 9px; }
   .sheet h3 { margin: 8px 16px 6px; font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+  /* заголовок листа — не подпись раздела: обычный регистр, 17 px (DESIGN.md); подписи разделов внутри остаются малыми */
+  .sheet > h3:first-of-type { margin: 10px 16px 8px; padding: 0; font-size: calc(17px * var(--fz, 1)); color: var(--text-primary); text-transform: none; letter-spacing: -.01em; }
   :where(.sheet button:not(.btn):not(.setx)) { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: none; padding: 12px 16px; font-size: calc(16px * var(--fz, 1)); min-height: 52px; }
   .sheet button .i { color: var(--text-secondary); }
   .sheet button span { flex: 1; min-width: 0; } .sheet button small { display: block; color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
@@ -748,11 +752,9 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sheet button:focus-visible, .scn-opt:focus-visible, .toast-undo:focus-visible { outline: 2px solid var(--border-focus); outline-offset: -2px; }
   .sheet button.just { background: color-mix(in srgb, var(--accent-primary) 14%, transparent); }
   .toast-undo { border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; padding: 8px; min-height: 44px; }
-  .sheet .row2 { display: flex; gap: 8px; padding: 12px 16px 4px; }
-  .sheet .row2 .btn { flex: 1; margin: 0; min-height: 0; justify-content: center; font-size: calc(15px * var(--fz, 1)); }   /* .btn, а не пункт шторки */
+  .sheet .row2 { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px 4px; }
+  .sheet .row2 .btn { flex: 0 0 auto; margin: 0; }   /* .btn, а не пункт шторки; по содержимому, справа */
   .sheet .row2 input { flex: 3; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-primary); font: inherit; }
-  .sheet .row2 .btn:not(.ghost) { background: var(--accent-primary); color: var(--on-accent); }
-  .sheet .row2 .btn.ghost { border: 1px solid var(--border-subtle); }
   /* Чат прежде всего (телефон): имя сессии с ▾ — переключатель; тихая точка — что-то ждёт в другой сессии */
   .top h1.sw { cursor: pointer; display: flex; align-items: center; gap: 4px; }
   .top h1.sw .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -955,11 +957,11 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .s-view { text-align: center; color: var(--text-secondary); padding: 8px; }
   /* Чат бизнес-ролей: 4 чипа-фильтра (Поиск, Цифры, Бумаги, Общение) и «Ждут вашего Да» — сверху (personas.py) */
   .s-secs { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 6px; scrollbar-width: none; } .s-secs::-webkit-scrollbar { display: none; }
-  .s-secs .scn-opt { flex: none; width: auto; min-height: 34px; padding: 5px 12px; font-size: calc(14px * var(--fz, 1)); }
+  .s-secs .scn-opt { flex: none; width: auto; min-height: 36px; padding: 5px 12px; font-size: calc(14px * var(--fz, 1)); }
   .s-yes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 2px 0 8px; } .s-yes .s-lbl { margin: 0; font-size: calc(12px * var(--fz, 1)); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--status-approval); }
   .s-yc { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius-md); background: var(--status-approval-bg); border: 1px solid var(--status-approval); }
   .s-yc .t { flex: 1; min-width: 0; } .s-yc b { display: block; font-size: calc(14px * var(--fz, 1)); } .s-yc small { display: block; color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .s-yc .scn-opt { flex: none; width: auto; min-height: 34px; padding: 5px 12px; font-size: calc(14px * var(--fz, 1)); }
+  .s-yc .scn-opt { flex: none; width: auto; min-height: 36px; padding: 5px 12px; font-size: calc(14px * var(--fz, 1)); }
   .s-yc .scn-opt.yes { background: var(--status-approval); border-color: var(--status-approval); color: var(--on-approval); }
   /* черновик коннектора (js/drafts.js): что именно случится — целиком, кнопки — строкой ниже */
   .s-yc.drf { flex-wrap: wrap; align-items: flex-start; } .s-yc.drf > .i { margin-top: 2px; } .s-yc.drf .t { flex: 1 1 calc(100% - 40px); }
@@ -975,9 +977,9 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sheet.s-sheet .s-body p { margin: 0 0 10px; }
   .sheet.s-sheet .s-lbl { margin: 14px 0 8px; font-weight: 600; }
   .sheet.s-sheet .scn-opts { margin: 0 0 8px; }
-  .sheet.s-sheet .scn-opt { display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 40px; padding: 8px 14px; font-size: calc(15px * var(--fz, 1));
+  .sheet.s-sheet .scn-opt { display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 36px; padding: 6px 14px; font-size: calc(14px * var(--fz, 1));
                            border: 1px solid var(--border-subtle); background: var(--bg-surface); border-radius: var(--radius-pill); color: var(--text-primary); }
-  .sheet.s-sheet .scn-opt.on { border-color: var(--accent-primary); color: var(--accent-primary); background: var(--accent-soft); }
+  
   .sheet.s-sheet .scn-opt .i { width: 16px; height: 16px; }
   .sheet.s-sheet .s-notes { margin: 0 0 10px; padding: 0 0 0 18px; } .sheet.s-sheet .s-notes li { margin: 0 0 6px; }
   .space-bud { margin: 2px 16px 8px; line-height: 1.45; } .space-bud .chip { margin-left: 4px; vertical-align: middle; } .space-bud.warn b { color: var(--status-danger); }
@@ -986,9 +988,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .pin-h .i { width: 16px; height: 16px; }
   #home .card { -webkit-touch-callout: none; }        /* долгое нажатие — наше меню, не системное */
   .name .pinmark .i { display: inline-block; width: 14px; height: 14px; color: var(--accent-primary); vertical-align: -2px; margin-right: 4px; }
-  .sheet.s-sheet .btn.wide { width: 100%; min-height: 48px; margin: 6px 0 4px; justify-content: center; border-radius: var(--radius-pill);
-    background: var(--accent-primary); color: var(--on-accent); font-weight: 600; }
-  .sheet.s-sheet .btn.wide:disabled { opacity: .45; } .sheet.s-sheet .btn.wide.danger { background: transparent; border: 1px solid var(--status-danger); color: var(--status-danger); } .sheet.s-sheet .field input { width: 100%; }
+  .sheet.s-sheet .btn.wide:disabled { opacity: .5; } .sheet.s-sheet .field input { width: 100%; }
   .sheet.s-sheet .ss-row { padding: 10px 0; border-top: 1px solid var(--border-subtle); } .sheet.s-sheet .ss-row b { display: block; overflow-wrap: anywhere; }
   .sheet.s-sheet .ss-row small { display: block; color: var(--text-secondary); margin: 2px 0 6px; }
   /* Репозитории сессии (задача 43): строка на карточке и список в шторке с поиском */
@@ -1020,7 +1020,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
     padding: calc(6px + env(safe-area-inset-top)) 12px 6px; background: var(--status-approval); color: var(--on-approval); font-size: calc(13.5px * var(--fz, 1)); font-weight: 600; text-align: center; }
   .pvbar button { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; text-decoration: underline; cursor: pointer; padding: 2px 4px; }
   body.previewing { padding-top: var(--pv, 40px); } body.previewing #simple { top: var(--pv, 40px); }
-  .s-langsw .scn-opt { min-height: 34px; padding: 4px 12px; font-size: calc(13px * var(--fz, 1)); }
+  .s-langsw .scn-opt { min-height: 36px; padding: 4px 12px; font-size: calc(13px * var(--fz, 1)); }
   /* Лёгкий вход по приглашению (задача 34): крупно, одна главная кнопка на экран; QR — на белом при любой теме. */
   #login .inv-title { margin: 4px 0 14px; font-size: calc(22px * var(--fz, 1)); line-height: 1.3; }
   #login .inv-big { font-size: calc(19px * var(--fz, 1)); font-weight: 600; color: var(--text-primary); }
@@ -1961,6 +1961,34 @@ function navProj(p, list, open, grp) {
   return `<div class="nrow proj${p.pinned ? " pinned" : ""}" data-np="${esc(p.id)}"${og(grp || "proj", "P" + p.id)} role="listitem" tabindex="0" aria-expanded="${open}" title="${esc(p.name)}">${ic("chevron", "nchev")}<span class="nm">${esc(p.name)}</span><span class="tm">${esc(n)}</span>${add}${navBtns(p, canPin(p))}</div>`
     + (open ? ordBy("p:" + p.id, list, skey).map((s) => navRow(s, true, "p:" + p.id)).join("") + `<div class="nrow sub all" data-nall="${esc(p.id)}" role="listitem" tabindex="0"><span class="nm">Все чаты проекта${p.chats ? " · " + p.chats : ""}</span></div>` : "");
 }
+// FINDER:begin — поиск чатов и окон (GAS-123 У4): латиница и кириллица — одно и то же («газ пульт» = gas-pult), «гп»/«gp» —
+// первые буквы слов, число находит окна, где оно есть в имени. Порядок: слово целиком → начало слова → вхождение.
+const FOLD_MAP = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", э: "e", ж: "j", з: "s", и: "i", й: "i", ы: "i", к: "k",
+  л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "k", ч: "c", ш: "h", щ: "h",
+  ъ: "", ь: "", ю: "u", я: "a", z: "s", c: "k", q: "k", w: "v", y: "i", x: "ks" };
+function foldText(s) {                                    // нижний регистр, одна «азбука», слова через пробел
+  return String(s || "").toLowerCase().replace(/[^a-zа-яё0-9]+/g, " ").replace(/[а-яё]|[zcqwyx]/g, (c) => FOLD_MAP[c] ?? c).replace(/\s+/g, " ").trim();
+}
+function finderScore(query, fields) {                 // 0 — лучше всего; Infinity — не подходит. Все слова запроса — в одном поле
+  const qs = foldText(query).split(" ").filter(Boolean);
+  if (!qs.length) return 0;
+  let best = Infinity;
+  for (const raw of fields) {
+    const text = foldText(raw), words = text.split(" ").filter(Boolean);
+    if (!words.length) continue;
+    const initials = words.filter((w) => /^[a-z]/.test(w)).map((w) => w[0]).join("");
+    let sum = 0;
+    for (const q of qs) {
+      const s = words.includes(q) ? 0 : words.some((w) => w.startsWith(q)) ? 1 : /^[a-z]{2,}$/.test(q) && initials.startsWith(q) ? 1 : text.includes(q) ? 2 : Infinity;
+      sum += s;
+      if (s === Infinity) break;
+    }
+    best = Math.min(best, sum - (sum < Infinity && text === qs.join(" ") ? 0.5 : 0));        // имя целиком совпало — выше всех
+  }
+  return best;
+}
+const sessionFields = (x) => [x.name, x.wname, x.title, x.path ? String(x.path).split("/").pop() : "", [x.name, x.wname, x.title].filter(Boolean).join(" ")];
+// FINDER:end
 function renderNav() {
   if (NAV.drag) return;                               // тянут строку — список не трогаем (js/order.js)
   const on = navOn();
@@ -1970,18 +1998,20 @@ function renderNav() {
   setHidden($("composeBtn"), !on || meta?.role === "viewer" || two || view !== "home");
   setHidden($("navCloseBtn"), two); syncBack(); $("nav").inert = !on || (!two && !NAV.open) || (two && sideMini);
   if (!on) { if (NAV.open) navOpen(false); return; }
-  const q = NAV.q.trim().toLowerCase(), hit = (t) => !q || String(t || "").toLowerCase().includes(q);
+  const q = NAV.q.trim().toLowerCase(), hit = (t) => !q || finderScore(q, [t]) < Infinity;
   const ss = sessions.filter((x) => !NAV.gone.has(x.id)), nm = (x) => x.name + " " + (x.wname || "");
+  const sc = (x) => (q ? finderScore(q, sessionFields(x)) : 0), shit = (x) => sc(x) < Infinity;      // чат найден по имени, окну, названию
+  const byFound = (a, b) => sc(a) - sc(b) || lastMsg(b) - lastMsg(a);
   const projs = projOn() ? projData?.projects || [] : [];
   const ofProj = (p) => ss.filter((x) => x.project === p.id).sort((a, b) => lastMsg(b) - lastMsg(a));
-  const pv = (p, grp) => { const l = ofProj(p).filter((x) => !q || hit(nm(x)) || hit(p.name)); return (hit(p.name) || l.length) ? navProj(p, l, !!q || NAV.exp.has(p.id), grp) : ""; };
+  const pv = (p, grp) => { const l = ofProj(p).filter((x) => !q || shit(x) || hit(p.name)); return (hit(p.name) || l.length) ? navProj(p, l, !!q || NAV.exp.has(p.id), grp) : ""; };
   const sec = (t) => `<div class="nav-sec" role="presentation">${t}</div>`;
   const shut = (k) => !q && NAV.shut.has(k);
   const fold = (k, t) => `<button type="button" class="nav-sec fold" data-nsec="${k}" aria-expanded="${!shut(k)}">${ic("chevron", "nchev")}<span>${t}</span></button>`;
   const pins = ordBy("pins", [...projs.filter((p) => p.pinned).map((p) => ({ k: "P" + p.id, h: () => pv(p, "pins") })),
-    ...ss.filter((x) => x.pinned && hit(nm(x))).sort((a, b) => lastMsg(b) - lastMsg(a)).map((x) => ({ k: skey(x), h: () => navRow(x, false, "pins") }))], (x) => x.k).map((x) => x.h()).join("");
+    ...ss.filter((x) => x.pinned && shit(x)).sort(byFound).map((x) => ({ k: skey(x), h: () => navRow(x, false, "pins") }))], (x) => x.k).map((x) => x.h()).join("");
   const groups = ordBy("proj", projs.filter((p) => !p.pinned), (p) => "P" + p.id).map((p) => pv(p)).join("");
-  const recent = ordBy("chats", ss.filter((x) => !x.pinned && hit(nm(x))).sort((a, b) => lastMsg(b) - lastMsg(a)), skey);
+  const recent = ordBy("chats", ss.filter((x) => !x.pinned && shit(x)).sort(byFound), skey);
   const cmds = q ? palCmds().filter((c) => hit(c.label + " " + (c.kw || ""))) : [];   // палитра: при поиске — и команды
   const orphN = (projData?.orphans || []).reduce((n, x) => n + (x.chats || 0), 0);
   const orph = orphN && !q ? `<div class="nrow" role="listitem" tabindex="0" data-norph>${ic("chat", "ncmd")}<span class="nm">Чаты без проекта</span><span class="tm">${orphN}</span></div>` : "";
@@ -3541,26 +3571,6 @@ function ssClose(s, done) {                              // s: {id, name, space}
     });
   }
 }
-function ssDelete(slug, folder, keep) {                  // два шага: что произойдёт → ввести имя
-  sSheet(hv("sheet.space-delete"), T("ss.del.title", { n: folder }), `<ul class="s-notes"><li>${esc(T("ss.del.what", { d: keep || 14 }))}</li>
-    <li>${esc(T("ss.del.after"))}</li><li>${esc(T("ss.del.lost"))}</li></ul>
-    <button class="btn danger wide" type="button" data-ssnext="1">${ic("trash")}${esc(T("ss.del.next"))}</button>`, (b, bg) => { if (b.dataset.ssnext) { bg.remove(); step2(); } });
-  function step2() {
-    const bg = sSheet(hv("sheet.space-delete"), T("ss.del.confirm"), `<p>${esc(T("ss.del.type", { n: folder }))}</p>
-      <div class="field"><input id="ssConfirm" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false"></div><p class="note ss-err"></p>
-      <button class="btn danger wide" type="button" data-ssdel="1" disabled>${ic("trash")}${esc(T("ss.del.go"))}</button>`, (b) => b.dataset.ssdel && go(b));
-    const inp = bg.querySelector("#ssConfirm"), btn = bg.querySelector("[data-ssdel]");
-    inp.addEventListener("input", () => { btn.disabled = inp.value.trim() !== folder; });
-    setTimeout(() => inp.focus(), 50);
-    function go(b) {
-      return busy(b, T("ss.del.wait"), async () => {
-        try { const d = await api("/api/space/delete", ssBody(slug, { folder, confirm: inp.value.trim() })); bg.remove();
-              toast(T("ss.del.done", { d: ssDate(d.until) }), 5000); refresh(); }
-        catch (e) { ssErr(bg, e); }
-      });
-    }
-  }
-}
 async function ssResume(slug, folder, b) {
   const go = async () => {
     try {
@@ -4179,6 +4189,7 @@ function notifySheet(s) {
     { label: me ? "Только вопросы" : "Только вопросы и ошибки", sub: me ? "когда Claude ждёт вашего ответа" : "Claude спрашивает или что-то сломалось", icon: "bell", on: s.notify_own && s.notify === "input", run: () => set("input") },
     { label: "Тихо", sub: me ? "ничего на телефон; в панели всё видно" : "ничего в Telegram; в панели всё видно", icon: "bell", on: s.notify_own && s.notify === "muted", run: () => set("muted") },
     { label: me ? "Как обычно (все)" : "Как в настройках бота", sub: "убрать свою настройку", icon: "refresh", on: !s.notify_own, run: () => set("inherit") },
+    ...(isGuest() ? [{ label: "Получать ответы в Telegram", sub: "подключить — ответы придут, даже когда страница закрыта", icon: "send", run: () => part("invite").then((m) => m.tgConnect()) }] : []),
     ...(me ? [{ label: "Включите уведомления на телефоне", sub: "Настройки → Уведомления: без этого пуши не придут", icon: "phone", run: () => part("push").then((m) => m.open()) }] : [])]);
 }
 function confirmClose(id) {
@@ -4499,16 +4510,28 @@ function actLevel(now = Date.now()) {                // 0 — всё идёт; 1
   const sec = (now - actProg.at) / 1000;
   return ACT_ESC.filter((x) => sec >= x).length;
 }
-function paintStopTurn() {                           // «Остановить» в строке хода — пока ход идёт, не через минуту (задача 19.12)
+// Ход идёт (агент работает) — писать можно, сообщение «добавляется» в него; отправка — с 4-секундной отменой (holdSend)
+function turnRunning() { const st = actShow?.w === current ? actShow.st : null; return !!st && ACT_RUN.includes(st.phase) && meta?.role !== "viewer"; }
+function paintAdd() {                                // «Отправить» → «Добавить» (значок + подсказка, не цвет): ход идёт
+  const b = $("send"), on = turnRunning() && cur()?.status !== "stopped" && !DRAFT;
+  if (b.hasAttribute("data-add") === on) return;
+  b.toggleAttribute("data-add", on); b.setAttribute("aria-label", on ? "Добавить" : "Отправить");
+  b.title = on ? "Добавить: сообщение уйдёт в текущий ход" : "";
+}
+function paintStopTurn() {
+  paintAdd();                           // «Остановить» в строке хода — пока ход идёт, не через минуту (задача 19.12)
   const b = $("act")?.querySelector("[data-stopturn]"); if (!b) return;
   const st = actShow?.w === current ? actShow.st : null;
   const on = !!st && ACT_RUN.includes(st.phase) && meta?.role !== "viewer" && cur()?.status !== "stopped";
   if (b.hidden === on) b.hidden = !on;
 }
+const NO_ESC_CHECK = ["pi", "opencode", "hermes"];   // Esc прерывает ход у Claude Code, Codex и Antigravity (проверено 19.12); у этих — не проверяли
 function stopTurn(w = current) {
-  return confirmDanger("Остановить текущий ход? Claude получит Esc — как кнопка Esc на «Экране». Переписка и окно останутся.", async () => {
+  const h = (sessions.find((x) => x.id === w) || cur())?.harness;
+  return confirmDanger("Остановить текущий ход?\nПереписка и окно останутся: агент получит Esc, как от кнопки Esc на «Экране»."
+    + (NO_ESC_CHECK.includes(h) ? "\nУ этого агента остановка может не сработать — откройте окно." : ""), async () => {
     try { await api("/api/key", { w, key: "Escape" }); toast("Остановлено (Esc)"); pollAct(true); } catch (err) { toast(err.message, 4000); }
-  });
+  }, { yes: "Остановить" });
 }
 function paintEsc() {
   paintStopTurn();
@@ -5290,7 +5313,21 @@ async function sendText() {
     if (lost.length) toast("Не загрузился: " + lost.map((f) => "«" + f.name + "»").join(", ") + " — сообщение уходит без него", 5000);
     p.text = withPaths(); renderChat(true);
   }
-  await deliver(p, () => { if (!$("input").value.trim()) { $("input").value = typed; files = sent.filter((f) => f.path); renderFiles(); grow(); } });
+  const back = () => { if (!$("input").value.trim()) { $("input").value = typed; files = sent.filter((f) => f.path); renderFiles(); grow(); } };
+  if (turnRunning() && cur()?.status !== "stopped") return holdSend(p, back);   // ход идёт: 4 с на «Отменить» или «Изменить»
+  await deliver(p, back);
+}
+const ADD_HOLD_MS = 4000;                        // «Добавить»: сколько секунд можно передумать
+function holdSend(p, restore) {
+  p.state = "hold"; p.holdAt = Date.now() + ADD_HOLD_MS; renderChat(true);
+  const left = () => document.querySelector(`[data-holdleft="${CSS.escape(p.id)}"]`);
+  const tick = setInterval(() => { if (p.state !== "hold") return clearInterval(tick); const el = left(); if (el) el.textContent = Math.max(1, Math.ceil((p.holdAt - Date.now()) / 1000)); }, 250);
+  p._hold = setTimeout(() => { clearInterval(tick); if (p.state !== "hold" || !pending.includes(p)) return; p.state = "sending"; renderChat(true); deliver(p, restore); }, ADD_HOLD_MS);
+}
+function holdBack(p, edit) {                         // «Отменить» / «Изменить»: текст вернулся в поле, ничего не ушло
+  clearTimeout(p._hold); pending = pending.filter((x) => x !== p);
+  const t = $("input"); t.value = t.value.trim() ? p.text + "\n\n" + t.value : p.text; grow(); OB?.persist(); renderChat(false);
+  t.focus(); if (edit) t.setSelectionRange(t.value.length, t.value.length);
 }
 const msgId = () => crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
 // Обрыв связи — не «не отправлено»: текст мог уже дойти. Повторяем с тем же id (сервер второй раз не вставит), а
@@ -5333,6 +5370,8 @@ async function deliver(p, restore) {
   p.state = "lost"; haptic("notificationOccurred", "warning"); renderChat(true);
 }
 $("content").addEventListener("click", (e) => {
+  const hc = e.target.closest("[data-holdcancel], [data-holdedit]");     // 4 с до отправки: вернуть в поле
+  if (hc) { const hp = pending.find((x) => x.id === (hc.dataset.holdcancel || hc.dataset.holdedit)); if (hp?.state === "hold") holdBack(hp, "holdedit" in hc.dataset); return; }
   const u = e.target.closest("[data-unsend]");          // GAS-21: «Удалить» неотправленное
   if (u) { pending = pending.filter((x) => x.id !== u.dataset.unsend); return renderChat(false); }
   const b = e.target.closest("[data-resend]"), p = b && pending.find((x) => x.id === b.dataset.resend);
@@ -6594,7 +6633,7 @@ function setupSheet() {
   sheet(d?.ready ? "Claude Code готов" : "Claude не готов", [
     ...(d?.checks || []).map((c) => ({ info: true, icon: c.ok ? "check" : "warn", label: c.name, sub: c.hint })),
     ...(d && !d.ready && d.claude?.installed ? [{ label: "Войти в Claude", icon: "key", run: () => { show("home"); setHome("sessions"); setupAct("login"); } }] : []),
-    ...(d?.claude?.installed ? [{ label: "Выйти везде и войти заново", icon: "power", danger: true, sub: "мягко закроет подписочные процессы Claude во всех проектах с бэкапом и сразу откроет новый вход", run: () => confirmDanger("Выйти из аккаунта Claude во всех проектах (окна, история и фокус-ссылки сохранятся, бэкап создастся автоматически) и сразу открыть новый вход?", async () => {
+    ...(d?.claude?.installed ? [{ label: "Выйти везде и войти заново", icon: "power", sub: "мягко закроет подписочные процессы Claude во всех проектах с бэкапом и сразу откроет новый вход", run: () => confirmDanger("Выйти из аккаунта Claude во всех проектах (окна, история и фокус-ссылки сохранятся, бэкап создастся автоматически) и сразу открыть новый вход?", async () => {
       try {
         const r = await api("/api/setup/logout", {});
         toast(`Выход выполнен (окон: ${r.exited || 0}). Готовлю новый вход…`, 4500);
@@ -6761,8 +6800,9 @@ function goFromLink() {                                // #go=<id> из бота
   if (!FOCUS && params.get("focusask") && meta?.role === "owner") part("focusdev").then((m) => m.ask(params.get("focusask"), params.get("do"))).catch(() => {});   // «Просят доступ» (22.11)
   const id = new URLSearchParams(location.hash.slice(1)).get("go") || params.get("go");
   if (id && /^go:[a-z0-9.\-]+$/.test(id)) setTimeout(() => go(id), 300);
-  const sid = params.get("session");                  // «📱 Открыть сессию» из бота (зов тестировщика на помощь)
+  const sid = params.get("session"), win = params.get("win");   // «📱 Открыть сессию» из бота; «?win=<имя окна>» — js/winlink.js
   if (sid && !DEMO && !SIM.on) setTimeout(async () => { await refresh(); if (sessions.some((x) => x.id === sid)) openSession(sid); }, 300);
+  else if (win && !FOCUS && !SIM.on) setTimeout(() => part("winlink").then((m) => m.open(win)).catch(() => {}), 300);
   // Вход — сразу пустой чат, как в claude.ai (владелец 19.11: «один чат с полем ввода и настройками»); список — в панели
   else if (!id && !DEMO && !FOCUS && !SIM.on && !params.get("open") && meta?.role !== "viewer")
     setTimeout(async () => { await refresh(); if (view === "home" && !current && (projOn() && projData?.projects?.length || meta?.space)) newChat(); }, 300);
@@ -7350,7 +7390,7 @@ function sRender(toBottom) {
   }
   const had = !!box.querySelector(".msg[data-i]"), wasPending = !!box.querySelector(".msg[data-key^='sp:']");
   box.querySelectorAll(".msg.enter").forEach((el) => el.classList.remove("enter"));
-  const items = SIM.hist.map(sMsg).join("") + (SIM.hist.at(-1)?.role === "assistant" && canEdit() ? `<div class="nextq" data-key="nq:${SIM.hist.at(-1).i}"></div>` : "") + SIM.pending.map((p, i) => `<div class="msg me" data-key="sp:${i}"><div class="bubble">${fileTxt(p.text)}</div><div class="macts">${mCopyBtn()}</div></div>`).join("");
+  const items = SIM.hist.map(sMsg).join("") + (SIM.hist.at(-1)?.role === "assistant" && canEdit() ? `<div class="nextq" data-key="nq:${SIM.hist.at(-1).i}"></div>` : "") + SIM.pending.map((p, i) => `<div class="msg me" data-key="sp:${i}"><div class="bubble">${fileTxt(p.text)}</div>${p.hold ? sHoldHtml(p) : ""}<div class="macts">${mCopyBtn()}</div></div>`).join("");
   const fresh = morph(box, (SIM.more ? `<button class="btn ghost" type="button" data-solder="1">${esc(T("s.older"))}</button>` : "")
     + (items || (SIM.got === SIM.w ? `<div class="s-empty"><p>${esc(T("s.empty"))}</p></div>` : skelMsgs())));
   const first = !items && SIM.got === SIM.w;          // пустой чат — «Что поручим сегодня?» (js/firstscreen.js, 26.11)
@@ -7379,6 +7419,9 @@ function sAct() {
   if (tt.textContent !== t) tt.textContent = t;
   const stop = row.querySelector("[data-stopturn]"), run = !!fresh && ACT_RUN.includes(st.phase) && meta?.role !== "viewer";
   if (stop.hidden === run) stop.hidden = !run;       // «Остановить» в строке хода — пока ход идёт
+  const sb = $("sSend"); if (sb.hasAttribute("data-add") !== run) {           // «Отправить» → «Добавить», пока ход идёт
+    sb.toggleAttribute("data-add", run); sb.setAttribute("aria-label", T(run ? "s.add" : "s.send")); sb.title = run ? T("s.add.title") : "";
+  }
   const live = fresh && !ACT_OVER.includes(st.phase) && st.since, v = live ? sDur(now - st.since) : "";
   const tm = row.querySelector(".tm"); if (tm.textContent !== v) tm.textContent = v;
 }
@@ -7445,6 +7488,24 @@ async function sSend() {
   clearSendError();
   if (SIM.ask) return sNudge();                     // текст остаётся в поле, варианты подсвечены (22.11)
   const p = { text, id: msgId(), after: lastNo(SIM.hist, SIM.got === SIM.w) }; SIM.pending.push(p); t.value = ""; sGrow(); sRender(true);
+  if (sTurnRunning()) {                              // ход идёт: сообщение «добавляется»; 4 с на «Отменить» или «Изменить»
+    p.hold = Date.now() + ADD_HOLD_MS; sRender(true);
+    const tick = setInterval(() => { if (!p.hold) return clearInterval(tick); const el = document.querySelector("[data-sholdleft]"); if (el) el.textContent = Math.max(1, Math.ceil((p.hold - Date.now()) / 1000)); }, 250);
+    p.timer = setTimeout(() => { clearInterval(tick); if (!p.hold || !SIM.pending.includes(p)) return; p.hold = 0; sRender(true); sDeliver(p, w, text, t); }, ADD_HOLD_MS);
+    return;
+  }
+  return sDeliver(p, w, text, t);
+}
+function sTurnRunning() { const st = SIM.on && SIM.w ? SIM.act : null; return !!st && ACT_RUN.includes(st.phase) && meta?.role !== "viewer"; }
+const sHoldHtml = (p) => `<div class="state wait">${esc(T("s.hold", { n: "\u0001" })).replace("\u0001", `<b data-sholdleft>${Math.max(1, Math.ceil((p.hold - Date.now()) / 1000))}</b>`)}
+  <button class="link" type="button" data-sholdcancel>${esc(T("s.hold.cancel"))}</button> <button class="link" type="button" data-sholdedit>${esc(T("s.hold.edit"))}</button></div>`;
+function sHoldBack(edit) {                           // текст вернулся в поле, ничего не ушло
+  const p = SIM.pending.find((x) => x.hold); if (!p) return;
+  clearTimeout(p.timer); p.hold = 0; SIM.pending = SIM.pending.filter((x) => x !== p);
+  const t = $("sInput"); t.value = t.value.trim() ? p.text + "\n\n" + t.value : p.text; sGrow(); sRender(); t.focus();
+  if (edit) t.setSelectionRange(t.value.length, t.value.length);
+}
+async function sDeliver(p, w, text, t) {
   try {
     if (sessions.find((x) => x.id === w)?.status === "stopped" && !await wakeChat(w)) throw { wake: WAKE_ERR.get(w) };
     await api("/api/send", { w, text, id: p.id });
@@ -7465,6 +7526,7 @@ onEnter($("sInput"), () => sSend(), sGrow);              // те же прави
 $("simple").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || b.disabled) return;
   if ("stopturn" in b.dataset) return stopTurn(SIM.w);
+  if ("sholdcancel" in b.dataset || "sholdedit" in b.dataset) return sHoldBack("sholdedit" in b.dataset);
   if (b.dataset.sopt) return sChoose(SIM.ask?.options[+b.dataset.sopt], b);
   if (b.dataset.smore) { SIM.open2 = !SIM.open2; haptic("selectionChanged"); return sAsk(); }
   if (b.dataset.w) return sPick(b.dataset.w);
