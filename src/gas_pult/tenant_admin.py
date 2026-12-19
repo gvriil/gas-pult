@@ -31,7 +31,7 @@ import time
 from datetime import date
 from pathlib import Path
 
-from gas_pult import models, reviewers, secrets_guard, space_claudemd, tenants
+from gas_pult import claude_trust, models, reviewers, secrets_guard, space_claudemd, tenants
 from gas_pult.tenants import GROUP_RO, GROUP_TENANTS, LAYOUT, LOGIN_WARNING
 
 SIZE = re.compile(r"^(\d{1,4})([MG])$")
@@ -502,6 +502,22 @@ def install_tz(lay: Layout, s: Sys, slug: str, meta: dict | None = None):
     s.write(f, json.dumps({**cur, "tz": tz}, ensure_ascii=False) + "\n", 0o600, u, u)
 
 
+def install_trust(lay: Layout, s: Sys, slug: str):
+    """Корень ``home/projects`` пространства — доверенная папка Claude Code с самого начала (ночная проверка e2e-smoke
+    19.12: у нового пространства нет ``.claude.json``, первое сообщение нажимало «No, exit»). Файл — собственный конфиг
+    пространства (0600, его пользователь): нет — создаётся минимальным, есть — дописывается только флаг доверия.
+    Повторный запуск ничего не меняет."""
+    p, u = tenants.paths(slug, lay.tenants), tenants.user_of(slug)
+    f = p["claude"] / ".claude.json"
+    try:
+        cur = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        cur = {}
+    d, changed = claude_trust.merge(cur, [str(p["home"] / "projects")])
+    if changed or not f.exists():
+        s.write(f, json.dumps(d, ensure_ascii=False, indent=2) + "\n", 0o600, u, u)
+
+
 def install_persona(lay: Layout, s: Sys, slug: str, meta: dict | None = None):
     """Памятка агенту в ``CLAUDE.md`` папки Claude пространства (``space_claudemd``) — для персоны «владелец бизнеса».
     Существующий текст (блок ``napomni``, свои правки) не перезаписывается: блок между метками обновляется, нет —
@@ -532,6 +548,7 @@ def install_agents(lay: Layout, s: Sys, slug: str, meta: dict | None = None):
             s.write(p["claude"] / rel, text, 0o644, "root", u)
     install_persona(lay, s, slug, meta)
     install_tz(lay, s, slug, meta)
+    install_trust(lay, s, slug)
 
 
 def agents(lay: Layout, s: Sys, slugs: list[str]):
