@@ -1,0 +1,70 @@
+"""Один адрес «Удалить чат» и «Вернуть» для владельца и участника (0015, владелец 19.12: «один обработчик на действие»):
+/api/chat/delete и /api/chat/restore сами находят, где чат — у владельца или в пространстве. Участнику — только своё
+пространство; окно владельца и чужого пространства — «нет». Дубли /api/space/trash и /api/space/chat/restore работают
+как прежде, пока панель не переведена на единый адрес."""
+
+import pytest
+from test_tenant_testers import OWNER, call, wait, world  # noqa: F401
+
+from gas_pult import spaces, tenants, transcripts
+
+SID = "11111111-1111-4111-8111-111111111111"
+
+
+@pytest.fixture
+def chat(world, monkeypatch, tmp_path):  # noqa: F811
+    w, root = world, world["root"]
+    fake = tmp_path / "bin3" / "claude"
+    fake.parent.mkdir()
+    fake.write_text("#!/usr/bin/env bash\necho \"args: $*\"\nwhile true; do printf '❯ '; IFS= read -r line || exit 0; "
+                    "case \"$line\" in /exit) exit 0;; *) echo \"got: $line\";; esac; done\n")
+    fake.chmod(0o755)
+    monkeypatch.setattr(tenants, "command", lambda t, base="claude", base_root=None: str(fake))
+    monkeypatch.setattr(type(w["p"].pult), "QUIT_WAIT", 3.0)
+    code, d = call(w, "/api/new", {"i": 0, "name": "Меню"})
+    assert code == 200, d
+    path = root / "demo" / "home" / "projects" / "Меню"
+    jdir = transcripts.project_dir(str(path), root / "demo" / "config/claude")
+    jdir.mkdir(parents=True)
+    (jdir / f"{SID}.jsonl").write_text('{"type":"user","message":{"content":"составь меню"}}\n')
+    raw = spaces.split(d["id"])[1]
+    assert wait(lambda: tenants.tmux_of("demo").window(raw) is not None)
+    return {"w": w, "wid": d["id"], "raw": raw, "jfile": jdir / f"{SID}.jsonl", "path": path}
+
+
+def test_member_deletes_and_restores_own_chat_through_one_address(chat):
+    w = chat["w"]
+    code, r = call(w, "/api/chat/delete", {"id": "s:demo:Меню", "sid": SID})   # завершённый чат — по проекту
+    assert code == 200 and r["kind"] == "chat" and r["keep_days"] == 30, r
+    assert not chat["jfile"].exists() and chat["path"].is_dir()      # журнал в корзине, папка на месте
+    trash = call(w, "/api/space/sessions")[1]["chat_trash"]
+    assert [x["sid"] for x in trash] == [SID]
+    code, _ = call(w, "/api/chat/restore", {"id": trash[0]["id"]})
+    assert code == 200 and chat["jfile"].exists()
+    assert call(w, "/api/chat/restore", {"id": trash[0]["id"]})[0] == 400                 # второй раз — записи нет
+
+
+def test_member_deletes_open_window_by_id(chat):
+    w = chat["w"]
+    code, r = call(w, "/api/chat/delete", {"w": chat["wid"], "sid": SID})
+    assert code == 200 and r["kind"] == "chat", r
+    assert wait(lambda: tenants.tmux_of("demo").window(chat["raw"]) is None) and not chat["jfile"].exists()
+
+
+def test_member_cannot_reach_foreign_chat(chat):
+    w = chat["w"]
+    for bad in ({"w": w["owner_w"]}, {"w": w["other_w"]}, {"id": "s:other:Меню", "sid": SID},
+                {"id": "owner-project", "sid": SID}, {"id": "s:demo:../x", "sid": SID}):
+        code, _ = call(w, "/api/chat/delete", bad)
+        assert code in (400, 404), bad
+    assert chat["jfile"].exists() and call(w, "/api/chat/restore", {"id": "owner-trash-id"})[0] in (400, 404)
+
+
+def test_owner_reaches_space_chat_and_own_path_is_unchanged(chat, monkeypatch):
+    w = chat["w"]
+    seen = []
+    monkeypatch.setattr(type(w["p"]), "chat_delete", lambda self, *a, **k: seen.append(a) or {"ok": True})
+    code, r = call(w, "/api/chat/delete", {"w": chat["wid"], "sid": SID}, who=OWNER)   # владелец — в любое
+    assert code == 200 and r["kind"] == "chat" and not seen
+    code, r = call(w, "/api/chat/delete", {"w": w["owner_w"], "sid": SID}, who=OWNER)   # свой чат — прежний
+    assert code == 200 and r == {"ok": True} and seen and seen[0][0] == w["owner_w"]
