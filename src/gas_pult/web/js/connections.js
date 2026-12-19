@@ -43,8 +43,10 @@ export function remember(d) {
 }
 
 // ---------- каталог ----------
-const CATS = [["ai", "ИИ-модели и агенты"], ["messengers", "Мессенджеры"], ["mail", "Почта"], ["docs", "Документы и диски"],
-  ["research", "Исследования"], ["other", "Прочее"]];
+// Сегменты (владелец 19.12): что человеку нужно, а не как устроен каталог. Раздел каталога (cat) → сегмент; неизвестный → «Данные»
+export const SEGS = [["models", "Модели и подписки", ["ai"]], ["link", "Связь", ["messengers", "mail"]],
+  ["data", "Данные", ["docs", "research", "other"]], ["pc", "Компьютеры", []], ["biz", "Для бизнеса", []]];
+export const segOf = (cat) => (SEGS.find((s) => s[2].includes(cat)) || SEGS[2])[0];
 const low = (s) => String(s || "").toLowerCase().replace(/ё/g, "е");
 // Поиск без задержки: все слова запроса — в названии, назначении (описании), id или названии раздела.
 export const hay = (x, catTitle = "") => low([x.title, x.about, x.id, catTitle].join(" "));
@@ -109,17 +111,36 @@ export function skeleton() {
   const sk = '<div class="tile skel"><i></i><i></i><i></i></div>';
   return `<div class="cn-search"><div class="inp"><input type="search" placeholder="Найти сервис" disabled aria-label="Найти сервис"></div></div>
     <div class="section">Подключено</div><div class="card skel"><i class="sk-name"></i><i class="sk-meta"></i></div>
-    <div class="section">${CATS[0][1]}</div><div class="tiles">${sk.repeat(4)}</div>`;
+    <div class="section">${SEGS[0][1]}</div><div class="tiles">${sk.repeat(4)}</div>`;
+}
+
+// Плитки-входы в «Компьютеры» и «Для бизнеса»: те же условия, что у прежних пунктов настроек (settings.js) — одна логика
+// для владельца, участника и пространства, разница только в правах
+const entry = (go, title, about, hay) => `<button class="tile" data-go="${go}" data-s="${esc(low(title + " " + about + " " + hay))}"><div class="tl-head">${mono(title, go)}<span class="tl-title">${esc(title)}</span></div><small>${esc(about)}</small></button>`;
+export function goTiles(id, d) {
+  if (d.focus) return "";
+  if (id === "pc" && meta?.role === "owner") return entry("bridge", "Компьютеры — ваш браузер", "пульт управляет Chrome на вашем компьютере", "мост chrome браузер компьютер");
+  if (id === "biz" && ((meta?.role === "owner" && !meta?.space) || (meta?.space && ["member", "admin"].includes(meta?.role))))
+    return entry("apitokens", "Токены для 1С и CRM", "доступ к задачам и чатам по API; по умолчанию только чтение", "токен api 1с crm ключ доступа");
+  return "";
 }
 
 export function render(box, d, keep) {
+  if (!box.__go) {                                     // входы в «Компьютеры» и «Токены» — свои листы
+    box.__go = 1;
+    box.addEventListener("click", (e) => {
+      const g = e.target.closest("[data-go]"); if (!g) return;
+      if (g.dataset.go === "bridge") part("bridge").then(() => bridgeSheet());
+      else if (g.dataset.go === "apitokens") part("apitokens").then((m) => m.open());
+    });
+  }
   if (!box.__ex) {                                     // «Как включить» у исполнителя или поставщика без ключа
     box.__ex = 1;
     box.addEventListener("click", (e) => { const x = e.target.closest("[data-ex]"); if (x) part("executors").then((m) => m.how(x.dataset.ex)); });
   }
   const q = keep ? box.querySelector("#connQ")?.value || "" : "";
   const srv = d.servers || [], ok = srv.filter((s) => s.ok), bad = srv.filter((s) => !s.ok && s.removable);
-  const all = items(d), cats = (d.cats?.length ? d.cats.map((c) => [c.id, c.title]) : CATS);
+  const all = items(d).map((x) => ({ ...x, seg: segOf(x.cat) }));
   const note = d.focus ? (d.space ? "Здесь — подключения вашего пространства. Ресурсы владельца пульта по этой ссылке не видны."
       : "По этой ссылке видны только ваши подключения. Своё пространство с подключениями выдаёт владелец пульта.")
     : d.personal ? "Подключения у каждого свои: здесь — ваши, они работают в сессиях, которые открыли вы. Аккаунт и правила сервиса — на вас."
@@ -133,15 +154,16 @@ export function render(box, d, keep) {
     ${connected}
     ${bad.map((s) => `<div class="card cn-bad" data-s="${esc(low(s.name))}" style="margin-top:8px;cursor:default"><div class="row">${LOGOS?.byName(s.name) || ""}<span class="name" style="flex:1">${esc(pname(s))}</span><span class="chip bad">${/auth/i.test(s.state) ? "нужен вход" : "ошибка"}</span>
       <button class="btn danger sm rm-inline" data-rm="${srv.indexOf(s)}">Отключить</button></div></div>`).join("")}
-    ${cats.map(([id, title]) => {
-      const mine = all.filter((x) => x.cat === id);
-      const extra = id === "messengers" ? '<div id="msgKeys" class="cn-sub"></div>' : id === "other" ? '<div id="calKeys" class="cn-sub"></div>' : "";
-      const more = id === "other" && !d.focus ? `<button class="tile" data-more="1" data-s="другой сервис каталог вручную адрес программа mcp"><span class="mono">${ic("plus")}</span><span>Другой сервис</span><small>каталог claude.ai или вручную</small></button>` : "";
-      if (!mine.length && !extra && !more) return "";
-      const models = id === "ai" && meta?.role === "owner" && !FOCUS;   // ключи моделей — здесь (бывший блок «Модели»)
+    ${SEGS.map(([id, title]) => {
+      const mine = all.filter((x) => x.seg === id);
+      const go = goTiles(id, d);
+      const extra = id === "link" ? '<div id="msgKeys" class="cn-sub"></div>' : id === "data" ? '<div id="calKeys" class="cn-sub"></div>' : "";
+      const more = id === "data" && !d.focus ? `<button class="tile" data-more="1" data-s="другой сервис каталог вручную адрес программа mcp"><span class="mono">${ic("plus")}</span><span>Другой сервис</span><small>каталог claude.ai или вручную</small></button>` : "";
+      if (!mine.length && !extra && !more && !go) return "";
+      const models = id === "models" && meta?.role === "owner" && !FOCUS;   // ключи моделей — здесь (бывший блок «Модели»)
       return `<section class="cn-cat" data-cat="${esc(id)}" data-t="${esc(low(title))}"${models ? ' id="modelsBox" data-tour="models"' : ""}><div class="section">${esc(title)}</div>
         ${models ? `<p class="note">${EX ? esc(T("ex.conn.note")) : "Кроме Claude сессия может работать на моделях других поставщиков — по их ключу. Поставщик выбирается при «Новой сессии»."}</p>` : ""}
-        ${mine.length || more ? `<div class="tiles">${mine.map(tile).join("")}${more}</div>` : ""}${extra}</section>`;
+        ${mine.length || more || go ? `<div class="tiles">${mine.map(tile).join("")}${go}${more}</div>` : ""}${extra}</section>`;
     }).join("")}
     <div class="cn-empty" id="connNone" hidden>Ничего не нашлось<br><button class="btn ghost sm" id="connReset">${ic("x")}Сбросить поиск</button></div>
     ${d.focus ? "" : `<button class="btn ghost" id="mcpRefresh" style="margin-top:12px">${ic("refresh")}Обновить список</button>`}`;

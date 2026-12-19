@@ -144,7 +144,7 @@ def test_e2e_stopped_chat_shows_the_talk_and_the_way_out(gone, monkeypatch):
             pg.wait_for_timeout(500)                                                         # страница открыла своё
             pg.evaluate("(w) => openSession(w)", wid)
             pg.wait_for_function("""() => [...document.querySelectorAll('#ask button')].map((b) => b.innerText.trim())
-                .join('|') === 'Сменить модель|Попробовать ещё' && !WAKING.size""", timeout=10000)
+                .join('|') === 'Разбудить снова|Сменить модель' && !WAKING.size""", timeout=10000)
             assert "Переписка сохранена" in pg.inner_text("#ask")
             assert pg.locator("#content .msg").count() == 4, (w, pg.inner_text("#content"))      # переписка — на экране
             pg.evaluate("document.querySelector('#ask button').dataset.same = '1'; loadContent()")
@@ -154,6 +154,7 @@ def test_e2e_stopped_chat_shows_the_talk_and_the_way_out(gone, monkeypatch):
             pg.wait_for_selector(".sheet-bg")                                                # выбор, кто продолжит
             assert not errs, (w, errs)
             ctx.close()
+        next(x for x in wins.wins if x["id"] == wid)["by"] = "2"       # его чат: чужие окна участник не будит (#783)
         ctx, two = br.new_context(viewport={"width": 390, "height": 844}), p.auth.issue(2)
         assert call(base, "/api/prefs", {"simple": True}, two)[1]["simple"]                  # участник, простой режим
         ctx.add_cookies([{"name": webauth.COOKIE, "value": two, "url": base}])

@@ -6069,6 +6069,150 @@
     }
    }
   },
+  "/api/instr": {
+   "get": {
+    "summary": "«Инструкции» уровня (проект): описание и файлы-контекст",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_instr",
+    "x-access": {
+     "role": "viewer",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "level",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/instr/file": {
+   "post": {
+    "summary": "Загрузить файл-контекст уровня «Инструкции» (md, txt, pdf, docx; base64)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_instr_file",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "data": {},
+         "level": {},
+         "id": {},
+         "name": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/instr/file/remove": {
+   "post": {
+    "summary": "Убрать файл-контекст уровня «Инструкции»",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_instr_file_remove",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "level": {},
+         "id": {},
+         "file": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/invite": {
    "get": {
     "summary": "Экран входа: «приглашение в …» — только для действующего кода",
@@ -14552,7 +14696,8 @@
          "keep": {},
          "force": {},
          "profile": {},
-         "model": {}
+         "model": {},
+         "effort": {}
         }
        }
       }
@@ -14589,6 +14734,15 @@
     "security": [
      {
       "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "w",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {

@@ -12,10 +12,11 @@ const CSS = `.pal-bg { position: fixed; inset: 0; z-index: 40; background: rgba(
 .pal .grp { padding: 8px 10px 4px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
   color: var(--text-muted); cursor: default; } .pal .none { color: var(--text-muted); cursor: default; }`;
 
+const GRP = ["Чаты", "Проекты", "Действия"];           // группы идут подряд, внутри — по близости совпадения
 function items() {
   // действия — тот же список, что у поиска в панели (palCmds в ядре): один источник команд, не второй поиск
   const acts = palCmds().map((c) => ({ g: "Действия", t: c.label, i: c.icon, kw: c.kw || "", run: c.run }));
-  const chats = sessions.map((s) => ({ g: "Чаты", t: s.title || s.name, i: "chat", sub: ST[s.status]?.label || "", run: () => openSession(s.id) }));
+  const chats = sessions.map((s) => ({ g: "Чаты", t: s.title || s.name, f: sessionFields(s), i: "chat", sub: ST[s.status]?.label || "", run: () => openSession(s.id) }));
   const projs = (projData?.projects || []).filter((p) => !p.archived)
     .map((p) => ({ g: "Проекты", t: p.name, i: "folder", run: () => navProject(p.id) }));
   return { acts, rest: [...chats, ...projs] };
@@ -35,7 +36,9 @@ export function open() {
   const go = (x) => { close(); x?.run(); };
   const draw = () => {
     const q = inp.value.trim().toLowerCase();
-    shown = (q ? [...rest, ...acts].filter((x) => (x.t + " " + (x.kw || "")).toLowerCase().includes(q)) : [...acts, ...rest]).slice(0, 40);
+    const rank = (x) => finderScore(q, [x.t, ...(x.f || []), x.t + " " + (x.kw || "")]);       // тот же поиск, что в панели чатов
+    shown = (q ? [...rest, ...acts].map((x) => [GRP.indexOf(x.g), rank(x), x]).filter((r) => r[1] < Infinity).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((r) => r[2])
+      : [...acts, ...rest]).slice(0, 40);
     at = Math.min(at, Math.max(0, shown.length - 1));
     let g = "";
     ul.innerHTML = shown.length ? shown.map((x, i) => (x.g !== g ? `<li class="grp" aria-hidden="true">${esc((g = x.g))}</li>` : "")

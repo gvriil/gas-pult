@@ -765,6 +765,12 @@ function demoApi(path, body) {
       return { id, name, kind, ok, demo: true, why: ok ? "" : "не установлен", install: ok ? "" : "gas-pult voices install " + id }; }) : [];
     R["/api/voice/cards"] = R["/api/voice/choose"] = { can_choose: own, current: own ? (demoApi.vcur || "xenia") : "irina", fallback: own ? "" : "Ирина",
       cards: [{ id: "elevenlabs", name: "Ксения (клон)", kind: "облачный", ok: true, why: "", install: "" }, ...loc] }; }
+  if (path.startsWith("/api/instr")) {                  // «Инструкции»: файлы-контекст уровня (в памяти страницы)
+    const L = (demoApi.instr ||= [{ id: "a1", name: "Меню на зиму.md", size: 3400, chars: 3100 }]), out = () => ({ text: "", level: "project", files: L, has_folder: true, limits: { files: 6, file_mb: 3 } });
+    if (path.startsWith("/api/instr/file/remove")) { const i = L.findIndex((f) => f.id === body.file); if (i >= 0) L.splice(i, 1); return out(); }
+    if (path === "/api/instr/file") { L.push({ id: "n" + L.length, name: body.name, size: Math.round(String(body.data).length * 0.75), chars: 1000 }); return out(); }
+    return out();
+  }
   demoApi.fb ||= ["openrouter", "claude"];
   if (path === "/api/fallback" && body) demoApi.fb = body.chain;
   // сессии пространства (space-sessions): закрытые и корзина; закрыть — сначала «агент работает», потом закрыто

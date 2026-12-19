@@ -307,7 +307,8 @@ def test_every_owner_path_is_closed_to_space(iso):
     spec = routes()
     bad = []
     for path, r in sorted(spec.items()):
-        if path in access.SPACE_OK or r.get("v1") or "{" in path or path.startswith(("/api/focus/bridge", "/api/mt")):
+        if (path in access.SPACE_OK or path in access.SPACE_EMPTY or r.get("v1") or "{" in path
+                or path.startswith(("/api/focus/bridge", "/api/mt"))):
             continue
         for method in sorted(set(r["methods"]) - set(r["open"])):
             code, body = request(w, method, path, {"space": "other", "w": w["other_w"], "id": w["task"]["id"]},
@@ -315,6 +316,10 @@ def test_every_owner_path_is_closed_to_space(iso):
             if code != 403 or leaks(body):
                 bad.append((method, path, code, leaks(body) or body))
     assert not bad, "\n".join(map(repr, bad))
+    # экран нового чата зовёт эти два адреса — пространству пустой ответ (#772), без данных владельца и других
+    for path, body in (("/api/mcp", {}), ("/api/route", {"text": "собери отчёт по кассе"})):
+        code, d = request(w, "POST" if path == "/api/route" else "GET", path, body, cookie_of(w))
+        assert code == 200 and d == access.SPACE_EMPTY[path] and not leaks(d), (path, code, d)
 
 
 def bearer(tok) -> dict:

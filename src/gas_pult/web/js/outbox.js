@@ -112,10 +112,11 @@ export function stateHtml(p) {
   const bad = /fail|lost|nodeliver/.test(p.state), again = btn("data-resend", p.id, "Отправить ещё раз"), drop = btn("data-unsend", p.id, "Удалить");
   const text = {
     sending: Date.now() - (p.born || Date.now()) > 5000 ? "жду, пока агент будет готов принять…" : "отправляется…",
+    hold: `отправится через <b data-holdleft="${esc(p.id)}">${Math.max(1, Math.ceil(((p.holdAt || 0) - Date.now()) / 1000))}</b> с…` + btn("data-holdcancel", p.id, "Отменить") + btn("data-holdedit", p.id, "Изменить"),
     waking: "чат просыпается — сообщение уйдёт через несколько секунд…",
     wfail: "чат не проснулся — " + esc(p.err || "") + btn("data-resend", p.id, "Попробовать ещё") + drop,
     unsure: "связь прервалась — проверяю, дошло ли…",
-    sent: cur()?.status === "busy" ? `доставлено · ${esc(who())} занят и прочитает по ходу работы` : "передано в " + esc(cur()?.name || "сессию"),
+    sent: cur()?.status === "busy" ? `доставлено · ${esc(who())} занят и прочитает по ходу работы (убрать уже нельзя)` : "передано в " + esc(cur()?.name || "сессию"),
     fail: "не отправлено — " + esc(p.err || "") + again,
     lost: "нет связи — не знаю, дошло ли" + again,
     nodeliver: "Не дошло до агента" + again,
@@ -199,7 +200,7 @@ export async function init() {
   let old = [];
   try { old = await tx("readonly", (s) => s.getAll()) || []; } catch (e) { /* нет IndexedDB — очередь только в памяти */ }
   old.sort((a, b) => (a.born || 0) - (b.born || 0));
-  for (const p of old) if (["sending", "waking", "unsure"].includes(p.state)) p.state = "lost";   // вкладку закрыли посреди отправки
+  for (const p of old) if (["sending", "waking", "unsure", "hold"].includes(p.state)) p.state = "lost";   // вкладку закрыли посреди отправки
   saved = new Map(old.map((p) => [p.id, JSON.stringify(slim(p))]));
   pending = [...old.filter((p) => !pending.some((x) => x.id === p.id)), ...pending];
   ready = true; tick(); persist();

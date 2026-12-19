@@ -72,11 +72,11 @@ def run(base: str, shots: str = ""):
                     labels = pg.locator(".pop button span").all_inner_texts()
                     assert all(x.split()[0] in VERBS for x in labels), f"{tag}: «⋯» строки не глаголами: {labels}"
                     pg.locator(".pop button", has_text="Удалить").click()
-                    pg.wait_for_selector("[data-cdel]")           # пакет В, §6: подтверждение — что будет, как вернуть
+                    pg.wait_for_selector(".ask [data-yes]")           # подтверждение: что будет, как вернуть
                     sheet = pg.locator(".sheet-bg").inner_text()
                     assert "корзин" in sheet and "Вы уверены" not in sheet, f"{tag}: не объясняет: {sheet!r}"
                     assert not dialogs, f"{tag}: «Удалить» спросило окном браузера: {dialogs}"
-                    pg.click("[data-cdel]")
+                    pg.click(".ask [data-yes]")
                     pg.wait_for_selector(".toast.undo")
                     assert pg.locator(f"#navList .nrow[data-nw='{wid}']").count() == 0, f"{tag}: строка не ушла сразу"
                     if shots:

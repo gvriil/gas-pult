@@ -61,11 +61,11 @@ def test_e2e_stop_button_follows_the_turn():
                     for dy in (-20, 12):                                              # зона нажатия — не меньше 44 px
                         assert pg.evaluate("([x, y]) => !!document.elementFromPoint(x, y)?.closest('[data-stopturn]')",
                                            [cx, cy + dy]), (w, simple, dy)
-                    asked = []
-                    pg.once("dialog", lambda d, asked=asked: (asked.append(d.message), d.dismiss()))
                     pg.click(btn)
-                    pg.wait_for_timeout(300)
-                    assert asked and "Остановить текущий ход" in asked[0], (w, simple, asked)   # подтверждение остаётся
+                    pg.wait_for_selector(".sheet.ask")                                     # подтверждение остаётся
+                    assert "Остановить текущий ход" in pg.inner_text("#askT"), (w, simple)
+                    assert pg.inner_text(".ask [data-yes]") == "Остановить"
+                    pg.click(".ask [data-no]")
                     assert not errs, (w, simple, errs)
                     pg.close()
             b.close()
