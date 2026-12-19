@@ -25,11 +25,12 @@ def dirs(monkeypatch, tmp_path):
 
 # ---------- формула ----------
 def test_formula():
-    bo = set(PERSONAS["business_owner"]["caps"])
-    assert effective("business_owner", [], [], ALL) == bo
-    # (пресет ∪ добавленные) − скрытые
+    bo, dev = set(PERSONAS["business_owner"]["caps"]), set(PERSONAS["developer"]["caps"])
+    # роль добавляет, но не убирает: полный пресет ∪ пресет роли (19.12: «интерфейс у всех как у хозяина»)
+    assert effective("business_owner", [], [], ALL) == bo | dev
+    # (полный пресет ∪ пресет роли ∪ добавленные) − скрытые
     assert effective("business_owner", ["cap.pm_tasks_deadlines"], ["cap.scenarios_try"], ALL) == \
-        bo - {"cap.scenarios_try"} | {"cap.pm_tasks_deadlines"}
+        (bo | dev) - {"cap.scenarios_try"} | {"cap.pm_tasks_deadlines"}
     # скрытое побеждает добавленное
     assert "cap.dev_terminal" not in effective("developer", ["cap.dev_terminal"], ["cap.dev_terminal"], ALL)
     # ∩ потолок
@@ -37,7 +38,7 @@ def test_formula():
     assert effective("business_owner", ["cap.dev_terminal"], [], bo) == bo
     # мусор отбрасывается, неизвестная роль — разработчик (прежний интерфейс)
     assert effective("x", ["cap.nope", 5], None, ALL) == set(PERSONAS["developer"]["caps"])
-    assert effective("student", "cap.four_tabs", [], ALL) == set(PERSONAS["student"]["caps"])
+    assert effective("student", "cap.four_tabs", [], ALL) == set(PERSONAS["student"]["caps"]) | dev
 
 
 def test_presets_and_catalog():
@@ -145,13 +146,17 @@ def test_persona_api(server):
     assert st == 200 and m["ui"]["persona"] == "developer" and m["ui"]["onboarded"] is False   # ещё не выбирал
     assert m["ui"]["access"] == "staff" and m["prefs"]["simple"] is False
     st, v = call(base, "/api/persona", {"persona": "business_owner"}, member)
-    assert st == 200 and v["simple"] is True and v["onboarded"] is True
-    assert call(base, "/api/meta", token=member)[1]["prefs"]["simple"] is True         # простой режим — за ролью
+    assert st == 200 and v["simple"] is False and v["onboarded"] is True
+    assert "cap.dev_sessions" in v["caps"] and "cap.four_tabs" in v["caps"]          # роль добавляет, не убирает
+    assert call(base, "/api/meta", token=member)[1]["prefs"]["simple"] is False        # роль простой режим не включает
     st, v = call(base, "/api/persona", {"add": {"cap.dev_terminal": True}}, member)
     assert "cap.dev_terminal" in v["caps"] and v["persona"] == "business_owner"
-    # прежний переключатель «Простой режим» = смена роли целиком
+    # «Простой режим» — личная настройка: включается и выключается сам, роль не меняет
+    assert call(base, "/api/prefs", {"simple": True}, member)[1]["simple"] is True
+    assert call(base, "/api/meta", token=member)[1]["prefs"]["simple"] is True
+    assert call(base, "/api/persona", token=member)[1]["persona"] == "business_owner"
     assert call(base, "/api/prefs", {"simple": False}, member)[1]["simple"] is False
-    assert call(base, "/api/persona", token=member)[1]["persona"] == "developer"
+    assert call(base, "/api/persona", token=member)[1]["persona"] == "business_owner"
     # владелец — всегда «Моё пространство»: экран роли ему не показывается, сменить вид на сервере нельзя
     m = call(base, "/api/meta", token=owner)[1]
     assert m["ui"]["onboarded"] is True and m["ui"]["own_space"] is True and m["prefs"]["simple"] is False
