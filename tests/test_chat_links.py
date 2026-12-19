@@ -121,8 +121,9 @@ def test_both_modes_linkify_bubbles():
 
 
 def test_finished_chats_linkify():
-    for fn in ("async function chatView(", "async function sPast("):
-        body = SCRIPT[SCRIPT.index(fn):SCRIPT.index("\n}\n", SCRIPT.index(fn))]
+    sheets = (WEB / "js" / "sheets.js").read_text(encoding="utf-8")
+    for fn, text in (("async function chatView(", SCRIPT), ("async function sPast(", sheets)):   # sPast — в sheets.js
+        body = text[text.index(fn):text.index("\n}\n", text.index(fn))]
         assert '.querySelectorAll(".bubble").forEach(linkify)' in body, fn
 
 
