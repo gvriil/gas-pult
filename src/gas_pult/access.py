@@ -119,6 +119,8 @@ EMAIL_OWN = ("/api/email", "/api/email/bind", "/api/email/confirm", "/api/email/
 EMAIL_LOGIN = ("/api/login/email/start", "/api/login/email/verify", "/api/login/2fa")
 # Ключи входа (passkeys.py): свои у каждого вошедшего; вход по ключу — до входа (лимит по IP).
 PASSKEY_OWN = ("/api/passkeys", "/api/passkeys/options", "/api/passkeys/add", "/api/passkeys/remove")
+# Активные сеансы (devices.py, 19.12): свои — у каждого вошедшего; чужие (uid) — владелец и админ (проверяет маршрут).
+DEVICES_OWN = ("/api/devices", "/api/devices/end", "/api/devices/end-others")
 PASSKEY_LOGIN = ("/api/login/passkey/options", "/api/login/passkey/verify")
 # Вход через Google и Яндекс ID (oidc.py): привязки — свои у каждого вошедшего; сам вход — переходами браузера.
 OIDC_OWN = ("/api/oidc", "/api/oidc/link", "/api/oidc/unlink")
@@ -139,7 +141,7 @@ REPOS = ("/api/repos", "/api/repos/add", "/api/repos/remove")
 # Тестировщик демо-пространства (задача 31): только это — и только с окнами своего пространства (spaces.Routed.scope).
 # Остальное (папки и модули владельца, файлы, интеграции, ключи, люди, модели, расход владельца) — 403 code=space.
 USES = "/api/uses"                      # панель отмечает открытые экраны и листы (features.py): только id, без людей
-SPACE_OK = TERMS_FREE | set(PUSH_OWN) | set(TTY) | {USES, FEEDBACK,
+SPACE_OK = TERMS_FREE | set(PUSH_OWN) | set(DEVICES_OWN) | set(TTY) | {USES, FEEDBACK,
     "/api/sessions", "/api/country", "/api/prefs", TOUR, "/api/activity", "/api/last", "/api/screen", "/api/ask",
     "/api/hint", "/api/history", "/api/tts", "/api/tts/warm", "/api/stt", "/api/voice/cards", "/api/scenarios",
     "/api/new",
@@ -291,7 +293,7 @@ FOCUS_PROJ_POST = {"/api/project/session", "/api/project/resume"}
 # без того, что привязывает устройство или человека мимо ссылки: вход на другом устройстве, ключи входа, уведомления.
 SLINK = "slink"                                     # who()[0] для входа по ссылке на пространство
 SLINK_HEADER = "X-Gp-Slink"                         # страница ссылки: проверяется только её cookie (не вход владельца)
-SLINK_NO = set(INVITE_OWN) | set(PASSKEY_OWN) | set(PUSH_OWN) | {NOTIFY_DONE}
+SLINK_NO = set(INVITE_OWN) | set(PASSKEY_OWN) | set(DEVICES_OWN) | set(PUSH_OWN) | {NOTIFY_DONE}
 # Протоколы встреч (meetings.py, владелец 22.11): список, протокол, запись, карточка, ссылка — только владельцу.
 MEETINGS = ("/api/meetings", "/api/meeting", "/api/meeting/audio", "/api/meeting/card", "/api/meeting/share")
 OWNER_ONLY |= set(MEETINGS)
