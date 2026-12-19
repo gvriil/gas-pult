@@ -133,7 +133,7 @@ def test_restart_remembers_model_and_effort_of_an_open_agent_chat(monkeypatch):
     from gas_pult.panel.sessions import SessionsPart
     put = []
     p = SessionsPart.__new__(SessionsPart)
-    p.carry = SimpleNamespace(lead=lambda sid, prof, model, effort, own=None: put.append((sid, prof, model, effort, own)))
+    p.carry = SimpleNamespace(lead=lambda sid, prof, m, e, own=None: put.append((sid, prof, m, e, own)))
     p.chat_choice = lambda h, w: {"model": "gpt-6.2-sol"}
     p.remember_agent_choice("codex", {"sid": "s1"}, "gpt-6.3-astra", "low", uid=7)
     p.remember_agent_choice("codex", {"sid": "s1"}, None, "high", uid=7)           # только усилие — прежняя модель
