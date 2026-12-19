@@ -424,10 +424,14 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .chat .state { font-size: calc(12px * var(--fz, 1)); margin: 4px 4px 0; text-align: right; color: var(--text-secondary); }
   .chat .state.ok { color: var(--status-success); } .chat .state.wait { color: var(--status-approval); } .chat .state.bad { color: var(--status-danger); }
   .chat .state button.link { border: 0; background: none; padding: 0 0 0 6px; font: inherit; font-weight: 600; color: var(--accent-primary); text-decoration: underline; cursor: pointer; }
-  .chat .acts { display: flex; gap: 4px; align-items: center; margin: 6px 0 0; flex-wrap: wrap; }
+  .chat .acts { display: flex; gap: 4px; align-items: center; margin: 4px 0 0; flex-wrap: nowrap; min-width: 0; }   /* одна строка, не растёт */
+  .chat .acts .when { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat .acts button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--text-secondary);
                        border-radius: var(--radius-pill); padding: 5px 9px; font-size: calc(13px * var(--fz, 1)); }
   .chat .acts button:active { background: var(--bg-subtle); }
+  .chat .acts .btn.sm { width: auto; flex: none; margin: 0; min-height: 28px; padding: 0 10px; gap: 4px; font-weight: 400;
+                        font-size: calc(12.5px * var(--fz, 1)); border-radius: var(--radius-pill); }   /* роль «тихая малая» (#780), ниже обычной */
+  .chat .acts .btn.sm .i { width: 14px; height: 14px; }
   .chat .acts [data-say] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }   /* долгое нажатие — выбор голоса */
   /* «Копировать» у сообщения (внизу справа) и у блока кода (справа сверху), как в ChatGPT. У вашего сообщения на ПК —
      при наведении, на телефоне видна всегда, но приглушённо. После нажатия — галочка «Скопировано» на 1,5 с. */
@@ -4674,7 +4678,7 @@ function renderChat(toBottom) {
   if (!document.hidden && hist.length) store(jk, hist.at(-1).i);
   const aiMsg = (m) => m.human ? `<div class="msg ai" data-i="${m.i}"><div class="s-err"${meta?.role === "owner" ? ` title="${esc(m.text)}"` : ""}>${ic("warn")}<span>${esc(m.human[LANG] || m.human.ru)}</span></div></div>`
     : `<div class="msg ai" data-i="${m.i}"><div class="bubble md">${md(m.text)}</div>
-        <div class="acts">${canSay ? `<button data-say="${m.i}">${ic("vol", "s16")}Прослушать</button>` : ""}<span class="when" style="margin-left:auto">${esc(localTs(m.ts))}</span><button type="button" data-mcopy="1">${ic("copy", "s16")}${esc(copyLbl())}</button></div>${voiceRow(m)}</div>`;
+        <div class="acts">${canSay ? `<button class="btn quiet sm" data-say="${m.i}">${ic("vol", "s16")}Прослушать</button>` : ""}<span class="when" style="margin-left:auto">${esc(localTs(m.ts))}</span><button type="button" data-mcopy="1">${ic("copy", "s16")}${esc(copyLbl())}</button></div>${voiceRow(m)}</div>`;
   // GAS-29: ход Claude дописывается в журнал по блоку — последний ответ растёт. Тот же узел, новое содержимое на месте:
   // morph его не пересоздаёт (не «появляется» заново, не мигает), дообработка — как у новых.
   const gm = lastAi != null && box.querySelector(`.msg.ai[data-i="${lastAi}"]`), grown = [];
@@ -5053,7 +5057,8 @@ async function say(full, btn, msg) {
   const saved = voiceSaved(w, msg, full);
   stopPlayer(true); const v = voice = { w, name, msg, full, state: "prep" }; renderChat(false); voiceUi();
   try {
-    const url = `/api/tts?w=${encodeURIComponent(w)}&full=${full ? 1 : 0}${msg == null ? "" : "&msg=" + msg}`;
+    const lead = " ".join(String(hist.find((m) => m.i === msg)?.text || "").split()).slice(0, 60);   // отпечаток сообщения: номера сдвигаются
+    const url = `/api/tts?w=${encodeURIComponent(w)}&full=${full ? 1 : 0}${msg == null ? "" : "&msg=" + msg}${lead ? "&k=" + encodeURIComponent(lead) : ""}`;
     const blob = DEMO ? demoTone() : await ttsFetch(url, v, saved?.t > 1);
     if (voice !== v) return;                        // пока готовили — остановили, начали другое или сменили режим
     const fromHead = !!v.head; v.head = false;     // дальше играет полный ответ: его конец — настоящий конец
