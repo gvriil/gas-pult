@@ -226,12 +226,12 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .chip.prov { color: var(--text-primary); background: transparent; border: 1px solid var(--border-subtle); }
   /* Расход (usage.py): сумма и токены сессии на карточке, итог дня в сводке, плашка «на паузе по расходу» */
   .chip.cost { color: var(--text-secondary); } .chip.cost .i { width: 14px; height: 14px; }
-  button.chip { border: 0; font: inherit; font-size: calc(13px * var(--fz, 1)); cursor: pointer; }
+  button.chip { border: 0; font: inherit; font-size: calc(13px * var(--fz, 1)); font-weight: 500; min-height: 32px; cursor: pointer; }
   .chip.cost.warn { color: var(--status-approval); background: var(--status-approval-bg); }
   .costbar { display: flex; gap: 8px; align-items: flex-start; margin: 10px 6px 0 18px; padding: 10px 12px; border-radius: var(--radius-md);
              background: var(--status-approval-bg); color: var(--text-primary); font-size: calc(13px * var(--fz, 1)); line-height: 1.45; cursor: default; }
   .costbar > .i { color: var(--status-approval); margin-top: 1px; } .costbar .t { flex: 1; min-width: 0; }
-  .costbar .acts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; } .costbar .acts .btn { width: auto; flex: 1 1 150px; }
+  .costbar .acts { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; } .costbar .acts .btn { width: auto; flex: 0 0 auto; }
   #costPause .costbar { margin: 8px 12px 0; }
 
   /* ===== Список сессий ===== */
@@ -419,7 +419,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .setup { cursor: default; padding: 14px; } .setup .meta { white-space: normal; }
   .setup .chk { display: flex; gap: 8px; align-items: flex-start; font-size: calc(14px * var(--fz, 1)); margin: 6px 0; } .setup .chk .i { flex: none; }
   .setup .chk.bad { color: var(--status-danger); } .setup .chk small { display: block; color: var(--text-secondary); }
-  .setup .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .setup .acts .btn { width: auto; flex: 1 1 140px; white-space: nowrap; }
+  .setup .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; } .setup .acts .btn { width: auto; flex: 0 0 auto; white-space: nowrap; }
   .notice span { flex: 1; } .notice button { border: 0; background: none; color: var(--text-primary); font-weight: 500; padding: 6px; min-height: 36px; }
   .chat .when { color: var(--text-muted); font-size: calc(12px * var(--fz, 1)); margin: 4px 4px 0; }
   .chat .state { font-size: calc(12px * var(--fz, 1)); margin: 4px 4px 0; text-align: right; color: var(--text-secondary); }
@@ -973,7 +973,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .s-yc { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius-md); background: var(--status-approval-bg); border: 1px solid var(--status-approval); }
   .s-yc .t { flex: 1; min-width: 0; } .s-yc b { display: block; font-size: calc(14px * var(--fz, 1)); } .s-yc small { display: block; color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .s-yc .scn-opt { flex: none; width: auto; min-height: 36px; padding: 5px 12px; font-size: calc(14px * var(--fz, 1)); }
-  .s-yc .scn-opt.yes { background: var(--status-approval); border-color: var(--status-approval); color: var(--on-approval); }
+  .s-yc .scn-opt.yes { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--on-accent); }   /* «Да» — главная, цвет бренда */
   /* черновик коннектора (js/drafts.js): что именно случится — целиком, кнопки — строкой ниже */
   .s-yc.drf { flex-wrap: wrap; align-items: flex-start; } .s-yc.drf > .i { margin-top: 2px; } .s-yc.drf .t { flex: 1 1 calc(100% - 40px); }
   .s-yc.drf small { white-space: normal; overflow-wrap: anywhere; } .s-yc.drf small.from { color: var(--text-muted); }
@@ -1029,7 +1029,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .spaces .sp-tasks.wait { border-color: var(--status-approval); color: var(--status-approval); }   /* есть «ждут вас» */ .spaces .i { width: 15px; height: 15px; }
   .pvbar { position: fixed; left: 0; right: 0; top: 0; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 10px;
     padding: calc(6px + env(safe-area-inset-top)) 12px 6px; background: var(--status-approval); color: var(--on-approval); font-size: calc(13.5px * var(--fz, 1)); font-weight: 600; text-align: center; }
-  .pvbar button { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; text-decoration: underline; cursor: pointer; padding: 2px 4px; }
+  .pvbar button { font: inherit; font-weight: 500; color: inherit; background: none; border: 0; text-decoration: underline; cursor: pointer; padding: 0 8px; min-height: 36px; }
   body.previewing { padding-top: var(--pv, 40px); } body.previewing #simple { top: var(--pv, 40px); }
   .s-langsw .scn-opt { min-height: 36px; padding: 4px 12px; font-size: calc(13px * var(--fz, 1)); }
   /* Лёгкий вход по приглашению (задача 34): крупно, одна главная кнопка на экран; QR — на белом при любой теме. */
@@ -1073,7 +1073,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .nav-h .icon { width: 36px; height: 36px; color: var(--text-secondary); border-radius: var(--radius-sm); }
   .nav-h .icon:hover, .nav-h .icon[aria-expanded="true"] { background: color-mix(in srgb, var(--text-primary) 8%, transparent); color: var(--text-primary); }
   .nav-new { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; margin: 0 0 6px; padding: 8px 10px; border: 0; border-radius: var(--radius-sm);
-             background: transparent; color: var(--text-primary); font: inherit; font-size: calc(14px * var(--fz, 1)); font-weight: 600; cursor: pointer; text-align: left; }
+             background: transparent; color: var(--text-primary); font: inherit; font-size: calc(14px * var(--fz, 1)); font-weight: 500; cursor: pointer; text-align: left; }
   .nav-grp { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 30px; margin: 4px 0 2px; padding: 0 12px; border: 0; background: none; border-radius: var(--radius-sm);
              color: var(--text-secondary); font: inherit; font-size: calc(13px * var(--fz, 1)); font-weight: 600; cursor: pointer; text-align: left; }
   .nav-grp:hover { background: color-mix(in srgb, var(--text-primary) 7%, transparent); } .nav-grp .i { width: 16px; height: 16px; margin-left: auto; transition: transform .15s var(--ease-out); }
@@ -3109,7 +3109,7 @@ function oidcReturn() {
 }
 // Вход по коду на почту: адрес → код из письма. Ответ одинаковый, привязан адрес или нет.
 let emTimer = null;
-$("emailLogin").onclick = () => { loginPane("loginEmail"); $("emCodeBox").hidden = true; $("emAddr").focus(); };
+$("emailLogin").onclick = () => { loginPane("loginEmail"); $("emCodeBox").hidden = true; $("emSend").classList.remove("ghost"); $("emAddr").focus(); };
 document.querySelectorAll("[data-login-back]").forEach((b) => (b.onclick = () => loginPane("loginStep1")));
 function emCountdown(sec) {                       // «Прислать новый код» — не раньше чем через минуту
   clearInterval(emTimer); const b = $("emResend"), until = Date.now() + sec * 1000;
@@ -3122,7 +3122,7 @@ async function emailSend(btn) {
   await busy(btn, "Отправляю…", async () => {
     try {
       const d = await api("/api/login/email/start", { email });
-      $("emCodeBox").hidden = false; $("emCode").value = ""; $("emCode").focus();
+      $("emCodeBox").hidden = false; $("emSend").classList.add("ghost"); $("emCode").value = ""; $("emCode").focus();   // главной остаётся «Войти»
       loginMsg(true, d.message); emCountdown(d.resend_in || 60);
     } catch (e) { loginMsg(false, e.message); }
   });
