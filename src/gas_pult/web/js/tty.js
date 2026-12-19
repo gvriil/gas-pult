@@ -190,7 +190,7 @@ function ttyOpenX(wid) {
         icon: "eye", sub: t.busy ? "занята: " + t.cmd : "свободна", run: async () => { await tabHide(t.id, false); tabGo(t.id); } }))]
         : [{ info: true, icon: "eye", label: "Скрытых вкладок нет" }]),
       { sep: true },
-      { label: "Завершить эту вкладку", icon: "x", danger: true, sub: "окно терминала закроется вместе с тем, что в нём запущено",
+      { label: "Завершить эту вкладку", icon: "x", sub: "окно терминала закроется вместе с тем, что в нём запущено",
         run: () => confirmDanger("Завершить вкладку? Окно закроется, запущенная в нём программа остановится.", async () => {
           try { await api("/api/shell/end", { id: wid }); } catch (e) { return toast(e.message, 5000); }
           const next = (st.tabs || []).find((t) => t.id !== wid && !t.hidden);
