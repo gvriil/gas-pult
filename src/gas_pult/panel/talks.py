@@ -7,7 +7,7 @@ import sqlite3
 import time
 from functools import cached_property
 
-from gas_pult import harness, outbox, projects, transcripts
+from gas_pult import handoff, harness, outbox, projects, transcripts
 from gas_pult.talks import Talks
 
 
@@ -49,6 +49,22 @@ class TalksPart:
         names = dict.fromkeys([*self.SPACE_AGENTS, harness.of(w).name])
         return [harness.HARNESSES[n] for n in names if n in harness.HARNESSES]
 
+    @staticmethod
+    def without_handoff(items: list[dict]) -> list[dict]:
+        """Переписка, которую пульт передал новому агенту при смене модели (``space_context``), и его короткое «готов» —
+        не слова человека и не ответ ему: в ленте их нет."""
+        out, skip = [], False
+        for it in items:
+            if it.get("role") == "user" and str(it.get("text") or "").startswith(handoff.MARK):
+                skip = True
+                continue
+            if skip and it.get("role") == "assistant":
+                skip = False
+                continue
+            skip = skip and it.get("role") != "user"
+            out.append(it)
+        return out
+
     def space_feed(self, w: dict, home, limit: int, before: int | None) -> tuple[list[dict], bool]:
         """Чат пространства после смены агента: журналы всех его сессий одной лентой по времени записей, в точках смены
         агента — отметка «Модель сменена на …». Общую историю (``talks``) пространства не используют — их данные не
@@ -61,7 +77,7 @@ class TalksPart:
                 with contextlib.suppress(OSError, ValueError, LookupError, sqlite3.Error):
                     if h.journal(w["path"], home, sid) and (
                             items := h.history(w["path"], 10**6, home=home, sid=sid)[0]):
-                        parts.append((h.title, items))
+                        parts.append((h.title, self.without_handoff(items)))
                         break
         keyed = []                                            # запись без времени остаётся за предыдущей своей сессии
         for n, (_, items) in enumerate(parts):

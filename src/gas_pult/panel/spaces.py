@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shlex
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -25,6 +26,7 @@ from gas_pult import (
     country,
     emailcode,
     focus,
+    handoff,
     harness,
     invites,
     projects,
@@ -542,6 +544,10 @@ class SpacesPart:
         draft = "" if w.get("stopped") else self.pult.unsent_draft(w)
         old_sid = self.space_window_sid(w)              # до закрытия окна: связь нового чата с прежним
         sid = transcripts.valid_sid(w.get("sid")) if keep and gemini_was else ""
+        # Gemini → Gemini продолжает свой разговор (--conversation); иначе новый агент прежнего разговора не видит —
+        # передаём его сами (``space_context``): последние сообщения в первый ход нового агента
+        same = gemini_was and profile == space_agy.MARK and bool(sid)
+        carry = self.space_context(slug, w, old_sid) if keep and not same else ""
         self.leave(w, force)
         try:
             if profile == space_agy.MARK:
@@ -563,8 +569,33 @@ class SpacesPart:
                 tenants.tmux_of(slug).set_prev(raw, prev)
         if profile != space_agy.MARK:
             self.space_claude_check(slug, raw)
+        if carry:
+            self._deliver_handoff(spaces.wid_of(slug, raw), carry, "handoff")
         return {"id": spaces.wid_of(slug, raw), "profile": profile, "model": model, "continued": continued,
                 **({"draft": draft} if draft else {})}
+
+    def space_context(self, slug: str, w: dict, old_sid: str) -> str:
+        """Первый ход нового агента в пространстве: переписка до смены модели — последние сообщения, без секретов
+        (``handoff.format_context``), с пометкой, что это разговор до смены. Данные пространства не покидают его
+        сервера: берутся из журналов окна на месте и уходят только его же новому агенту. Пусто — переписки нет."""
+        home = tenants.paths(slug)["claude"]
+        wc = {**w, "sid": old_sid}
+        try:
+            if wc.get("prev") and wc["prev"] != old_sid:
+                items = self.space_feed(wc, home, 10**6, None)[0]     # у окна уже была смена — вся цепочка по времени
+            else:
+                items = harness.of(wc).history(w["path"], 10**6, home=home, sid=old_sid)[0] if old_sid else []
+        except (OSError, ValueError, LookupError, sqlite3.Error):
+            return ""
+        body = handoff.format_context(items, from_title=harness.of(w).title, max_chars=self.CARRY_CHARS)
+        if not body:
+            return ""
+        was = harness.of(w).title
+        return (f"{handoff.MARK} Это разговор до смены модели (переключили с {was}): вы продолжаете его "
+                f"с того места, где он остановился. Прочитайте переписку ниже — это контекст, помните из неё всё. "
+                f"Ответьте одной короткой фразой, что готовы продолжать. {handoff.QUIET}\n\n{body}")
+
+    CARRY_CHARS = 7000                                  # знаков переписки в первом ходе нового агента
 
     CHAINS = "space-chains.json"
 

@@ -229,3 +229,65 @@ def test_found_conversation_is_labelled_once(monkeypatch, tmp_path):
     p.chat_history(w)
     p.chat_history(w)
     assert put == [("t:s:@47", "g1")]
+
+
+def test_new_agent_gets_the_conversation_before_the_switch(monkeypatch, tmp_path):
+    """P1 (стенд 19.12): Gemini после смены с Claude не знал, какое слово просили запомнить, — лента полная, а сам агент
+    прежнего разговора не видел. Теперь первый ход нового агента несёт переписку до смены; секреты вычищены."""
+    from gas_pult import handoff, tenants
+    monkeypatch.setattr(tenants, "paths", lambda slug, base_root=None: {"claude": tmp_path})
+    leaked = "мой ключ sk-ant-api03-" + "x" * 40
+    claude = Fake("Claude Code", {"c1": msgs(("user", "Запомни слово: БАРХАТ"), ("assistant", "Запомнил: БАРХАТ"),
+                                            ("user", leaked), ("assistant", "не показываю"))})
+    gem = Fake("Gemini", {})
+    monkeypatch.setattr(harness, "HARNESSES", {"claude": claude, "antigravity": gem})
+    monkeypatch.setattr(harness, "of", lambda w: claude)
+    w = {"id": "t:s:@1", "space": "s", "mark": "claude", "path": "/p"}
+    text = live_part([w], tmp_path).space_context("s", w, "c1")
+    assert text.startswith(handoff.MARK) and "разговор до смены модели" in text
+    assert "БАРХАТ" in text and "sk-ant-api03" not in text
+    assert live_part([w], tmp_path).space_context("s", w, "") == ""              # переписки нет — нечего передавать
+
+
+def test_feed_hides_what_the_pult_passed_to_the_new_agent():
+    from gas_pult import handoff
+    from gas_pult.panel.talks import TalksPart
+    items = [{"role": "user", "text": handoff.MARK + " Это разговор до смены модели …"},
+             {"role": "assistant", "text": "Готов продолжать."},
+             {"role": "user", "text": "Какое слово я просил запомнить?"}, {"role": "assistant", "text": "БАРХАТ"}]
+    assert [i["text"] for i in TalksPart.without_handoff(items)] == ["Какое слово я просил запомнить?", "БАРХАТ"]
+
+
+def switch_part(tmp_path, monkeypatch, got):
+    from types import SimpleNamespace
+
+    from gas_pult import space_agy, tenants
+
+    p = live_part([], tmp_path)
+    p.pult = SimpleNamespace(home_of=lambda w: None, deliv=None, unsent_draft=lambda w: "", state=lambda: {})
+    p.leave = lambda w, force: None
+    p.space_window_sid = lambda w: "c1"
+    p.space_context = lambda slug, w, sid: "CTX"
+    p._deliver_handoff = lambda wid, text, src="": got.append((wid, text))
+    p.space_claude_check = lambda slug, raw: None
+    p.space_chain_move = lambda *a: None
+    monkeypatch.setattr(space_agy, "new_window", lambda *a, **k: "@9")
+    monkeypatch.setattr(tenants, "new_window", lambda *a, **k: "@9")
+    monkeypatch.setattr(tenants, "tmux_of", lambda *a, **k: SimpleNamespace(set_prev=lambda *x: None))
+    return p
+
+
+def test_switch_delivers_the_conversation_to_the_new_agent(monkeypatch, tmp_path):
+    from gas_pult import space_agy
+    got = []
+    p = switch_part(tmp_path, monkeypatch, got)
+    w = {"id": "t:sp:@1", "space": "sp", "name": "n", "path": "/p", "mark": "claude", "sid": "c1"}
+    p._space_switch_agent("sp", w, space_agy.MARK, "", True, False, False)                # Claude → Gemini
+    assert got == [("t:sp:@9", "CTX")]
+    got.clear()
+    g = {**w, "mark": space_agy.MARK, "sid": "5b0c8f49-5d3a-4f0e-9a9e-3c1d3b9e0a11"}
+    p._space_switch_agent("sp", g, "claude", "", True, False, True)                       # Gemini → Claude
+    assert got == [("t:sp:@9", "CTX")]
+    got.clear()
+    p._space_switch_agent("sp", g, space_agy.MARK, "", True, False, True)  # Gemini → Gemini: тот же
+    assert got == []
