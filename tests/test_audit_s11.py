@@ -19,7 +19,7 @@ def test_module_card_and_scenarios():
 def test_help_tour_clipdiag():
     core = src("index.html")
     assert "radius-md" not in core.split(".sheet.help .hgo button {", 1)[1].split("}", 1)[0]
-    assert "border-radius: 50%" not in core.split(".sheet.help .hfb {", 1)[1].split("}", 1)[0]
+    assert 'class="icon-btn hfb"' in core and ".sheet.help .hfb {" not in core
     assert ".tour-offer .acts .btn { flex: 0 0 auto;" in core
     assert "padding: 0 18px" not in src("js/ladtour.js").split(".lt-card .btn {", 1)[1].split("}", 1)[0]
     clip = src("js/clipdiag.js").split("button.main{", 1)[1].split("}", 1)[0]
