@@ -449,7 +449,10 @@
 .scn-msg { background: var(--bg-subtle); border-radius: 14px 14px 14px 4px; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: calc(14px * var(--fz, 1)); }
 .scn-opts { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
 .scn-opt { border: 1px solid var(--border-subtle); background: var(--bg-surface); border-radius: var(--radius-pill); padding: 8px 14px; font-size: calc(14px * var(--fz, 1)); color: var(--text-primary); min-height: 44px; }
-.scn-opt.on { border-color: var(--accent-primary); color: var(--accent-primary); background: var(--accent-soft); }
+/* выбранная плитка: акцент — в рамке (2 px), текст обычного цвета; нажатие сжимает до 0,97 */
+.scn-opt { cursor: pointer; font-weight: 500; transition: background-color .14s ease, border-color .14s ease, box-shadow .14s ease, transform .1s ease; }
+.scn-opt:active:not(:disabled) { transform: scale(.97); }
+.scn-opt.on, .sheet.s-sheet .scn-opt.on { border-color: var(--accent-primary); color: var(--text-primary); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-primary); }
 .scn-res { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); font-size: calc(14px * var(--fz, 1)); }
 .scn-res > .i { color: var(--accent-primary); margin-top: 1px; }
 .scn-nav { display: flex; gap: 8px; margin: 12px 0 0; }
