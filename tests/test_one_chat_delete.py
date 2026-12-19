@@ -139,3 +139,32 @@ def test_gemini_window_without_conversation_is_just_closed(chat):
     tm.set_sid(chat["raw"], "")
     code, r = call(w, "/api/chat/delete", {"w": chat["wid"]})
     assert code == 200 and r.get("empty") is True and r["id"] is None
+
+
+def test_gemini_restore_brings_back_chain_of_previous_agents(chat, monkeypatch):
+    """Б3: «Вернуть» чат Gemini — лента как была: цепочка сессий прежних агентов (Claude до смены) и метка prev."""
+    import json
+
+    from gas_pult import space_agy
+    w = chat["w"]
+    tm = tenants.tmux_of("demo")
+    tm.run("set-option", "-w", "-t", chat["raw"], "@gas_pult", space_agy.MARK)
+    tm.set_sid(chat["raw"], AGY_CID)
+    tm.set_prev(chat["raw"], SID)
+    chain = ["33333333-3333-4333-8333-333333333333", SID]                      # последняя — prev окна
+    data = w["p"].cfg.data
+    (data / w["p"].CHAINS).write_text(json.dumps({chat["wid"]: chain}))
+    made = []
+
+    def reopen(slug, name, path, sid="", **k):
+        raw = tm.new_window(name, path, "sleep 600", mark=space_agy.MARK, **({"sid": sid} if sid else {}))
+        made.append(raw)
+        return raw
+    monkeypatch.setattr(space_agy, "new_window", reopen)
+    assert call(w, "/api/chat/delete", {"w": chat["wid"]})[0] == 200
+    (x,) = call(w, "/api/space/sessions")[1]["chat_trash"]
+    assert x["agy"] is True and x["chain"] == chain       # цепочка — в метке корзины
+    code, back = call(w, "/api/chat/restore", {"id": x["id"]})
+    assert code == 200 and back["id"] == f"t:demo:{made[0]}", back
+    assert json.loads((data / w["p"].CHAINS).read_text())[back["id"]] == chain          # цепочка восстановлена
+    assert wait(lambda: (tm.window(made[0]) or {}).get("prev") == chain[-1])               # и метка @gas_pult_prev

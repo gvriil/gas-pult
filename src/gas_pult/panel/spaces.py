@@ -671,7 +671,7 @@ class SpacesPart:
                 if not cid:
                     return {"id": None, "until": None, "kind": "chat", "empty": True, "title": "",
                             "keep_days": space_sessions.KEEP_DAYS}
-                out = space_sessions.trash_agy_chat(slug, folder, cid, w.get("name", ""))
+                out = space_sessions.trash_agy_chat(slug, folder, cid, w.get("name", ""), chain=self.space_chain(w))
                 return {**out, "kind": "chat", "keep_days": space_sessions.KEEP_DAYS, "title": w.get("name", ""),
                         "agy": True}
             jdir = transcripts.project_dir(str(path), tenants.paths(slug)["claude"])
@@ -788,7 +788,17 @@ class SpacesPart:
         if out.get("agy"):                              # чат Gemini: открываем окно agy с тем же разговором
             raw = space_agy.new_window(slug, out["title"] or out["folder"],
                                        str(space_sessions.check_folder(slug, out["folder"])), sid=out["sid"])
-            out = {**out, "id": spaces.wid_of(slug, raw)}
+            new_id = spaces.wid_of(slug, raw)
+            chain = [x for x in out.get("chain") or [] if transcripts.valid_sid(x)]
+            if chain:                                   # лента — как была: сессии прежних агентов чата и «чей разговор»
+                with self.SWITCH_LOCK:
+                    d = self._chains()
+                    d[new_id] = chain[-40:]
+                    with contextlib.suppress(OSError):
+                        webauth.write_private(self.cfg.data / self.CHAINS, json.dumps(d, ensure_ascii=False))
+                with contextlib.suppress(OSError, RuntimeError, ValueError):
+                    tenants.tmux_of(slug).set_prev(raw, chain[-1])
+            out = {**out, "id": new_id}
         return out
 
     def space_restore(self, slug: str, tid: str) -> dict:
