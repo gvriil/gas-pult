@@ -629,11 +629,13 @@ class SpacesPart:
     def warm_agy_models(self):
         """Список ``agy models`` — заранее: у владельца и у каждого пространства с готовым Gemini, у кого его ещё нет
         (штаб 19.12: первые минуты чата в листе были только «Авто»). Пока кэш свежий, не трогаем; обновляет сам кэш."""
-        with contextlib.suppress(OSError, ValueError, RuntimeError):
-            agy_journal.models_cached()                           # у владельца — кэш на час, не чаще раза в MIN_GAP
+        if agy_journal.warm_due(("owner",), agy_journal._bg.peek(agy_journal.models_key()) is not None):
+            with contextlib.suppress(OSError, ValueError, RuntimeError):
+                agy_journal.models_cached()                       # у владельца — кэш на час
         for slug in spaces.Routed.ready_slugs():
-            if agy_journal._bg.peek(("space-models", slug)) is None and space_agy.ready(slug):
-                space_agy.models(slug)
+            if space_agy.ready(slug) and agy_journal.warm_due(
+                    ("space", slug), agy_journal._bg.peek(("space-models", slug)) is not None):
+                space_agy.models(slug)                            # нет входа или сети — пауза 1, 5, 15, 30 минут
 
     def space_window_sid(self, w: dict) -> str:
         """Разговор окна пространства. Метки сессии у окна нет (пространство метку не ставит), а ``/proc`` процесса

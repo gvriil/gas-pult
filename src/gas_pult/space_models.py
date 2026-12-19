@@ -77,6 +77,7 @@ def choices(slug: str, claude_models, keys_of=keys, closed=frozenset(), gemini=N
     # Gemini — Google Antigravity от пользователя пространства (шаг 2, владелец 18.12); модель выбирает сама программа
     if "antigravity" not in closed and (gemini or gemini_ready)(slug):
         from gas_pult import space_agy
+        agy_journal.warm_reset(("space", slug))                      # открыли лист — снова пробуем без паузы
         listed = [{"alias": m["id"], "name": m["name"], "sub": "", "effort": m["effort"], "efforts": m["efforts"],
                    "variants": m["variants"]} for m in agy_journal.families(space_agy.models(slug))]
         out.append({"id": "antigravity", "title": "Gemini", "group": "subscription", "efforts": EFFORTS["antigravity"],
