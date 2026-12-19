@@ -76,13 +76,26 @@ export function inviteTerms(r) {
   return `Ссылка работает ${ttl}, ${dev}; ${acc}.`;
 }
 
-// Гость без Telegram, после первого ответа помощника — один раз: «ответы в телефон?»
+// Гость без Telegram, после первого ответа помощника: тихая строка-подсказка под ответом (владелец 19.12: «без системных
+// вопросов» — лист поверх работы больше не всплывает). Закрыли крестиком или нажали — больше не показываем; то же — в
+// «Уведомления чата» (tgConnect).
 export function tgOffer() {
-  store("tgOffer", "1");
+  if (store("tgOffer") || document.querySelector(".tg-offer")) return;
+  const el = document.createElement("div"); el.className = "gapbar tg-offer quiet sm";
+  el.innerHTML = `<button class="gapline" type="button" data-tg-open>${ic("send", "s16")}<span>Получать ответы в телефон — подключить Telegram</span>${ic("chevron", "s16")}</button>
+    <button class="icon" type="button" data-tg-hide aria-label="Не показывать" title="Не показывать">${ic("x", "s16")}</button>`;
+  const done = () => { store("tgOffer", "1"); el.remove(); };
+  el.querySelector("[data-tg-open]").onclick = () => { done(); tgConnect(); };
+  el.querySelector("[data-tg-hide]").onclick = done;
+  const dock = $("dock"); if (dock) dock.insertBefore(el, $("costPause") || dock.firstChild);
+}
+
+// «Подключить Telegram» — по нажатию (строка-подсказка, «Уведомления чата»); сам лист не всплывает
+export function tgConnect() {
   const bg = sSheet(hv("settings.device"), "Получать ответы помощника в телефон?", `
     <p class="note">Подключите Telegram — ответы будут приходить туда, даже когда эта страница закрыта.
     Можно пропустить: позже — «Настройки» → «Вход с другого устройства».</p>
-    <div class="scn-opts tg-offer">${sChip(true, 'data-tgy="1"', "Подключить Telegram", ic("send"))}</div>
+    <div class="scn-opts tg-offer-chips">${sChip(true, 'data-tgy="1"', "Подключить Telegram", ic("send"))}</div>
     <div id="tgOfferOut"></div>`, (b) => { if (b.dataset.tgy) linkTelegram($("tgOfferOut"), bg); }, "Не сейчас");
 }
 

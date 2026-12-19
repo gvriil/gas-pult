@@ -38,6 +38,7 @@ from gas_pult import (
     tenants,
     transcripts,
 )
+from gas_pult import instructions as instr_store
 
 EFFORTS = ("auto", "low", "medium", "high", "xhigh", "max")   # /effort <уровень> — Claude Code принимает аргументом
 
@@ -350,6 +351,47 @@ class ProjectsPart:
 
     ABOUT_MAX = 2000
 
+    # ---------- «Инструкции»: описание и файлы-контекст по уровням (instr_store.py; уровень проекта — здесь) ----------
+    def instr_project(self, pid: str, person: int | None = None) -> tuple[dict, Path | None]:
+        p = self.own_project(pid, person)
+        root = Path(projects.untilde(p["path"], self.pult.home)) if p.get("path") else None
+        return p, root if root and root.is_dir() else None
+
+    def instr_apply(self, p: dict, root: Path | None) -> list[str]:
+        """Собрать инструкции проекта и положить блоком в ``CLAUDE.md`` и ``GEMINI.md`` его папки: Claude Code и
+        Antigravity прочтут их при запуске чата. Описание проекта — сам ``CLAUDE.md`` (в ``GEMINI.md`` копируется)."""
+        if root is None:
+            return []
+        data = self.cfg.data
+        own = ""
+        with contextlib.suppress(OSError):
+            own = instr_store.split_own((root / "CLAUDE.md").read_text(encoding="utf-8", errors="replace"))
+        blocks = {"CLAUDE.md": instr_store.compose(data, [("project", p["id"])], project_text=""),
+                  "GEMINI.md": instr_store.compose(data, [("project", p["id"])], project_text=own)}
+        return instr_store.apply_folder(root, blocks)
+
+    def instr_get(self, level: str, pid: str, person: int | None = None) -> dict:
+        if level != "project":
+            raise ValueError("пока доступны инструкции проекта")
+        p, root = self.instr_project(pid, person)
+        return {**instr_store.get(self.cfg.data, "project", p["id"]), "level": "project", "id": p["id"],
+                "has_folder": root is not None, "limits": {"files": instr_store.FILES_MAX,
+                                                           "file_mb": instr_store.FILE_RAW // 1048576}}
+
+    def instr_file_add(self, level: str, pid: str, name: str, raw: bytes, person: int | None = None) -> dict:
+        if level != "project":
+            raise ValueError("пока доступны инструкции проекта")
+        p, root = self.instr_project(pid, person)
+        rec = instr_store.add_file(self.cfg.data, "project", p["id"], name, raw)
+        return {"file": rec, "applied": self.instr_apply(p, root), **self.instr_get(level, pid, person)}
+
+    def instr_file_remove(self, level: str, pid: str, fid: str, person: int | None = None) -> dict:
+        if level != "project":
+            raise ValueError("пока доступны инструкции проекта")
+        p, root = self.instr_project(pid, person)
+        instr_store.remove_file(self.cfg.data, "project", p["id"], fid)
+        return {"applied": self.instr_apply(p, root), **self.instr_get(level, pid, person)}
+
     def project_about(self, pid: str, about=None, instructions=None, person: int | None = None) -> dict:
         """«О проекте и инструкции» после создания: описание — в ``projects.json`` (``about``), инструкции — в
         ``CLAUDE.md`` главной папки. Прежний ``CLAUDE.md`` перед заменой — копией в
@@ -387,6 +429,9 @@ class ProjectsPart:
         if about is not None:
             self.projects.set_project(p["id"], about=about)
         self._proj = (0.0, {})
+        if saved:                                       # CLAUDE.md изменился — копия описания в GEMINI.md тоже
+            with contextlib.suppress(OSError):
+                self.instr_apply(p, root)
         return {"id": p["id"], "saved": saved or about is not None}
 
     # ---------- «Закрепить» проект, сессию и чат — свои у каждого человека (projects.json → pins[кто]) ----------

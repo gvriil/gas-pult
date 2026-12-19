@@ -30,6 +30,8 @@ const renderFiles = () => {};
 const grow = () => {};
 const notes = [];
 const toast = t => notes.push(t);
+const sendError = e => notes.push(e.message);       // строка ошибки у поля — как прежняя плашка для этой проверки
+const clearSendError = () => {};
 let files = [], sessions = [], current, calls = 0, polls = 0;
 const sent = [];
 const api = async path => {

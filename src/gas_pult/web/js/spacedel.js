@@ -10,6 +10,7 @@ async function run(body, label, restore, after) {
   try { d = await api("/api/space/trash", ssBody(body.space, body)); }
   catch (e) { return toast(T("sd.fail", { e: e.message }), 6000); }
   await refresh(); after?.(d);
+  if (!d.id) return toast(T("sd.empty", { n: label }), 3500);      // разговора ещё не было — чат просто закрыт, возвращать нечего
   undoBar(T("sd.done", { n: label, d: d.keep_days || 30 }), async () => {
     try { await api(restore.url, ssBody(body.space, { id: d.id })); await refresh(); toast(T("sd.back", { n: label }), 3500); }
     catch (e) { toast(T("sd.noback", { e: e.message }), 6000); }
