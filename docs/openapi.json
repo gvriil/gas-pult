@@ -6792,6 +6792,56 @@
    }
   },
 
+  "/api/focus/device/drop": {
+   "post": {
+    "summary": "«Отозвать устройство»: убрать одно устройство ссылки, ссылка остаётся",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "post_focus_device_drop",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "dev": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "devices": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/focus/new": {
    "post": {
     "summary": "Новая фокус-ссылка: сессия, проект или пространство; права и срок",
@@ -13683,6 +13733,52 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/focus/devices": {
+   "get": {
+    "summary": "«Сеансы» ссылки: её устройства (название, первый раз, последний раз); свои ссылки",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "get_focus_devices",
+    "x-access": {
+     "role": "viewer",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "devices": {}
+         }
         }
        }
       }

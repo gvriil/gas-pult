@@ -1126,6 +1126,7 @@ function demoApi(path, body) {
     if (key === "/api/passkeys/remove") demoApi.pk = demoApi.pk.filter((k) => k.id !== body.id);
     return Promise.resolve({ enabled: true, keys: demoApi.pk });
   }
+  if (key === "/api/focus/devices") return Promise.resolve({ devices: [{ id: "f1f2f3f4f5f60001", device: "iPhone · Safari", first: (Date.now() / 1000 | 0) - 86400 * 2, last: (Date.now() / 1000 | 0) - 600 }, { id: "f1f2f3f4f5f60002", device: "Windows · Chrome", first: (Date.now() / 1000 | 0) - 3600 * 7, last: (Date.now() / 1000 | 0) - 3600 * 7 }] });
   if (key.startsWith("/api/devices")) {              // демо: «Сеансы» — три входа, завершение работает на месте
     const now = Date.now() / 1000 | 0;
     demoApi.dv ||= [{ id: "a1b2c3d4e5f60001", device: "iPhone · Safari", current: true, first: now - 86400 * 9, last: now, place: "IP скрыт" },
