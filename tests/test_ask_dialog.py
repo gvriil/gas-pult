@@ -32,6 +32,14 @@ def test_ask_uses_button_roles_and_red_only_for_loss():
     assert 'yes.classList.toggle("danger", bad)' in js and "удал|отзов|отключ|убра|отвяз" in js
 
 
+def test_ask_is_above_every_screen():
+    css = (WEB / "css" / "components.css").read_text(encoding="utf-8")
+    ask_js = (WEB / "js" / "ask.js").read_text(encoding="utf-8")
+    brief_js = (WEB / "js" / "brief.js").read_text(encoding="utf-8")
+    assert ".sheet-bg.ask-bg { z-index: 90; }" in css and "ask-bg" in ask_js
+    assert "z-index: 60" in brief_js                                       # «Сегодня» ниже окна подтверждения
+
+
 def test_ask_alts_and_owner_delete_flows_use_one_dialog():
     """T188: у владельца чат и проект удаляются тем же окном, что в пространствах; «перенести чаты» — ссылка."""
     js = (WEB / "js" / "ask.js").read_text(encoding="utf-8")
