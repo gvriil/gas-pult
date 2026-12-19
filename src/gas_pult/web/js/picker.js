@@ -91,6 +91,11 @@ function choiceSheet(s, d, onApply, owner) {
   const sel = { p: first?.id || "", m: s ? (d.model || "") : (DRAFT?.model || ""), e: s ? (d.effort || "") : (DRAFT?.effort || "") };
   const effsOf = (p, m) => m?.efforts?.length ? m.efforts : p?.efforts || [];       // у модели свои уровни (Codex) или у поставщика
   const dflt = (p, m) => { const l = effsOf(p, m); return m?.effort && l.includes(m.effort) ? m.effort : l.includes("auto") ? "auto" : l.includes("high") ? "high" : l[0] || ""; };   // что применится, если не выбирали
+  // Лист открывается с ТЕКУЩИМИ моделью и усилием окна (штаб 19.12): иначе «Выбрать» молча сменит усилие. Модель Gemini
+  // в окне — id конкретного уровня («google/gemini-4-neon-medium»): находим семейство и его уровень.
+  const last = (x) => String(x || "").split("/").pop();
+  const famOf = first?.models.find((m) => d.model && Object.values(m.variants || {}).some((id) => last(id) === last(d.model)));
+  if (famOf) { sel.m = famOf.alias; sel.e = sel.e || Object.entries(famOf.variants).find(([, id]) => last(id) === last(d.model))[0]; }
   if (s && first && !first.models.some((m) => m.alias === sel.m)) sel.m = first.models.find((m) => here(first, m))?.alias ?? first.models[0]?.alias ?? "";
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.model");
   bg.innerHTML = `<div class="sheet mpick" role="dialog" aria-label="Модель"><h3>Модель · ${s ? "этот чат" : "новый чат"}</h3>

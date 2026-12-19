@@ -154,3 +154,64 @@ def test_e2e_connect_comes_from_the_space_answer_not_from_meta():
             br.close()
     finally:
         srv.shutdown()
+
+
+GEM = {"profile": "antigravity", "model": "google/gemini-4-neon-medium", "effort": "medium", "profiles": [
+    {"id": "antigravity", "title": "Gemini", "group": "subscription", "efforts": ["low", "medium", "high"],
+     "models": [{"alias": "gemini-4-neon-high", "name": "Gemini Neon", "sub": "", "effort": "high",
+                 "efforts": ["low", "medium", "high"],
+                 "variants": {"low": "gemini-4-neon-low", "medium": "gemini-4-neon-medium",
+                              "high": "gemini-4-neon-high"}},
+                {"alias": "gemini-4-carbon-high", "name": "Gemini Carbon", "sub": "", "effort": "high",
+                 "efforts": ["medium", "high"], "variants": {"medium": "gemini-4-carbon-medium",
+                                                              "high": "gemini-4-carbon-high"}}]}]}
+
+
+def test_e2e_sheet_opens_with_the_current_model_and_effort_in_both_modes():
+    """Штаб 19.12: лист показывал «Высокое», а чат работал на medium — «Выбрать» молча сменил бы усилие. Теперь лист
+    открывается с моделью и усилием окна: пространство (Gemini) и владелец (Claude)."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(WEB)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with sync_api.sync_playwright() as p:
+            br = p.chromium.launch()
+            pg = br.new_page(viewport={"width": 1440, "height": 900})
+            pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/index.html?demo&dev&open=@1&noscroll")
+            pg.wait_for_selector("#content .msg")
+            pg.evaluate("cur().effort = 'medium'; cur().profile = 'claude'; 0")
+            pg.evaluate("ACTIONS.models()")                                              # владелец, Claude
+            pg.wait_for_selector(".mpick #spBody [data-m]", timeout=5000)
+            assert pg.inner_text("#spOk").strip() == "Выбрать: Claude · Opus · среднее"
+            pg.locator(".mpick [data-close]").click()
+            pg.evaluate("const __api = api; window.api = async (u, b) => u.startsWith('/api/space/models') ? "
+                        + json.dumps(GEM) + " : __api(u, b); 0")
+            pg.evaluate("meta.space = { level: 'ambassador' }; cur().space = 'demo';")
+            pg.evaluate("ACTIONS.models()")                                              # пространство, Gemini
+            pg.wait_for_selector(".mpick #spBody [data-m]", timeout=5000)
+            assert pg.inner_text("#spOk").strip() == "Выбрать: Gemini · Gemini Neon · среднее"
+            assert pg.get_attribute("#spBody [data-e='medium']", "aria-checked") == "true"
+            br.close()
+    finally:
+        srv.shutdown()
+
+
+def test_e2e_chip_is_short_on_a_phone():
+    """На 390 px чип был 107 px, видно «Gem…»: короткое имя без поставщика и скобок, усилие сокращённо."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(WEB)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with sync_api.sync_playwright() as p:
+            br = p.chromium.launch()
+            for width, want in ((390, "Neon · ср."), (1440, "Gemini · Gemini Neon (Medium) · среднее")):
+                pg = br.new_page(viewport={"width": width, "height": 844})
+                pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/index.html?demo&dev&open=@1&noscroll")
+                pg.wait_for_selector("#content .msg")
+                pg.evaluate("const s = cur(); s.harness = 'antigravity'; s.profile = 'antigravity';"
+                            " s.model = 'Gemini Neon (Medium)'; s.effort = 'medium'; paintTools(s); 0")
+                assert pg.inner_text("#modeChip").strip() == want, (width, pg.inner_text("#modeChip"))
+                pg.close()
+            br.close()
+    finally:
+        srv.shutdown()
