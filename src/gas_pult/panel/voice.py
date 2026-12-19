@@ -72,6 +72,13 @@ def brief(text: str, limit: int = 700) -> str:
     return out.strip()
 
 
+# Движки диктовки «на сервере» (id, название, пояснение); ElevenLabs добавляется отдельно (``stt_engines``).
+# Новый движок (например GigaAM) — ещё одна строка здесь и ветка в ``voice.transcribe_any``.
+STT_LIST = (("auto", "Автоматически", "быстрый на сервере; не получилось — Whisper"),
+            ("tone", "Быстрый · на сервере", "текст появляется, пока вы говорите; без знаков препинания"),
+            ("whisper", "Точнее · на сервере (Whisper)", "текст — после «Стоп», со знаками; ждать дольше"))
+
+
 class VoicePart:
     """Голос: настройки, карточки, распознавание, озвучка (примесь к ``Panel``)."""
 
@@ -167,12 +174,51 @@ class VoicePart:
         t, note = getattr(self, "last_fallback", (0, ""))
         return note if time.time() - t < 3600 else ""
 
+    # ---------- чем распознавать диктовку: выбор человека (``people.prefs()["stt"]``) ----------
+    def stt_engines(self, uid, cloud: bool = True) -> dict:
+        """Движки диктовки, доступные этому человеку, и его выбор. ``auto`` — как раньше (быстрый на сервере; у
+        владельца — ещё общая настройка ElevenLabs). ElevenLabs — только вне пространства (``cloud``) и с ключом:
+        голос уходит в чужой сервис, тестировщику пространства он закрыт."""
+        has_key = "elevenlabs" in providers.key_info()
+        out = [{"id": e, "name": n, "sub": sub, "ok": True, "why": ""} for e, n, sub in STT_LIST]
+        if cloud:
+            out.append({"id": "elevenlabs", "name": "ElevenLabs Scribe", "ok": has_key,
+                        "sub": "облако: голос уходит в ElevenLabs; со знаками, быстро",
+                        "why": "" if has_key else "нужен ключ ElevenLabs"})
+        cur = self.people.prefs(uid)["stt"] if uid is not None else "auto"
+        if cur not in {e["id"] for e in out if e["ok"]}:
+            cur = "auto"                                   # выбранное ушло (ключ удалён, человек в пространстве)
+        return {"current": cur, "engines": out}
+
+    def stt_engine(self, uid, cloud: bool = True) -> str:
+        """Чем распознать запись этого человека: ``tone`` (служба на сервере, при сбое — whisper), ``whisper`` или
+        ``elevenlabs``. ``auto`` — прежнее правило: ElevenLabs, если владелец включил его для всех; иначе ``tone``."""
+        cur = self.stt_engines(uid, cloud)["current"]
+        if cur == "auto":
+            cur = "elevenlabs" if self.voice_settings()["stt"] == "elevenlabs" else "tone"
+        if cur == "elevenlabs" and not (cloud and self.el_ok()):
+            return "tone"                                  # закрыт политикой данных или недавно отказал — локально
+        return cur
+
+    def _transcribe(self, path: Path, timeout: int, engine: str) -> str:
+        """Файл → текст на сервере: служба T-one (при сбое — whisper) или, по выбору человека, сразу whisper."""
+        if engine == "whisper":
+            return voice.transcribe_any(path, self.cfg.whisper_model, timeout, self.cfg.data, engine="whisper")
+        return voice.transcribe_any(path, self.cfg.whisper_model, timeout, self.cfg.data)
+
+    def stt_live(self, uid, cloud: bool = True) -> bool:
+        """Нужен ли живой текст потоком (служба T-one). «Автоматически» и «Быстрый» — да, как раньше; выбрал Whisper
+        или ElevenLabs — запись уйдёт файлом после «Стоп»."""
+        cur = self.stt_engines(uid, cloud)["current"]
+        return cur in ("auto", "tone") or (cur == "elevenlabs" and not (cloud and self.el_ok()))
+
     def stt(self, data: bytes, ctype: str, cloud: bool = True, uid=None) -> str:
         """Голос из панели → текст. Пустая запись или пустой результат — понятная ошибка (400), не пустая строка."""
         if not data:
             raise ValueError(STT_EMPTY)
         ext = AUDIO_EXT.get(ctype.split(";")[0], "webm")
-        if cloud and self.voice_settings()["stt"] == "elevenlabs" and self.el_ok():
+        engine = self.stt_engine(uid, cloud)
+        if engine == "elevenlabs":
             try:
                 text = (providers.el_stt(providers.load_keys()["elevenlabs"], data, f"voice.{ext}") or "").strip()
                 if not text:
@@ -185,7 +231,7 @@ class VoicePart:
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         path.write_bytes(data)
         try:                                             # служба T-one, нет её — whisper (voice.transcribe_any)
-            text = (voice.transcribe_any(path, self.cfg.whisper_model, STT_TIMEOUT, self.cfg.data) or "").strip()
+            text = (self._transcribe(path, STT_TIMEOUT, engine) or "").strip()
         except subprocess.TimeoutExpired:            # панель ждёт 90 с — сервер сдаётся чуть раньше и говорит почему
             raise RuntimeError(f"распознавание не уложилось в {STT_TIMEOUT} с — длинная запись или сервер занят") \
                 from None
@@ -342,7 +388,7 @@ class VoicePart:
         try:
             parts = []
             for x in fs:                                  # отрезки записи (после обрыва) — по отдельности
-                parts.append(self._stt_file(x, job["cloud"]))
+                parts.append(self._stt_file(x, job["cloud"], job.get("uid")))
             text = " ".join(t for t in parts if t).strip()
             if not text:
                 raise ValueError(STT_EMPTY)
@@ -359,16 +405,16 @@ class VoicePart:
             self._job_save(jid)
             print(f"распознавание {jid}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
 
-    def _stt_file(self, f: Path, cloud: bool) -> str:
-        text = ""
-        if cloud and self.voice_settings()["stt"] == "elevenlabs" and self.el_ok():
+    def _stt_file(self, f: Path, cloud: bool, uid=None) -> str:
+        text, engine = "", self.stt_engine(uid, cloud)
+        if engine == "elevenlabs":
             try:
                 ext = f.suffix.lstrip(".")
                 text = (providers.el_stt(providers.load_keys()["elevenlabs"], f.read_bytes(), f"voice.{ext}")
                         or "").strip()
             except (providers.ProviderError, KeyError) as e:
                 self.voice_fallback("распознавание", e)
-        return text or (voice.transcribe_any(f, self.cfg.whisper_model, STT_JOB_TIMEOUT, self.cfg.data) or "").strip()
+        return text or (self._transcribe(f, STT_JOB_TIMEOUT, engine) or "").strip()
 
     def rec_finish(self, owner: str, rid: str, uid, cloud: bool = True) -> dict:
         """«Стоп» записи по кускам: куски с сервера — в фоновое распознавание (как ``/api/stt?job=1``); сеанс — прочь.

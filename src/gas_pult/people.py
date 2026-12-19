@@ -79,6 +79,7 @@ PROVIDER_TITLES = {"openrouter": "OpenRouter", "claude": "Claude", "gemini": "Ge
 PROVIDER_OF = {"openrouter": "openrouter", "claude": "claude", "antigravity": "gemini"}
 CLOSED_PROVIDER = "Этот поставщик вам не открыт — выберите другую модель или спросите владельца пульта."
 LANGS = ("ru", "en")
+STT_CHOICES = ("auto", "tone", "whisper", "elevenlabs")   # чем распознавать диктовку; auto — как раньше
 PREFS = {"simple": False, "lang": "ru"}            # по умолчанию — полный режим и русский: у текущих ничего не меняется
 RATES = (1.0, 1.25, 1.5, 2.0)                      # скорость озвучки в панели
 TOURS = ("business", "dev", "brief", "simple")   # бизнес, разработчик, брифинг (GAS-18), простой режим (25.11)
@@ -521,15 +522,19 @@ class People:
         try:
             uid = int(uid)
         except (TypeError, ValueError):
-            return {**PREFS, "rate": 1.0, "saved": False}
+            return {**PREFS, "rate": 1.0, "stt": "auto", "saved": False}
         p = None if uid in self.owners else self._get(uid)
         rec = (p or {}).get("prefs") if p else store.get(self.prefs_store, str(uid))
         rec = rec if isinstance(rec, dict) else {}
         return {"simple": rec.get("simple") is True, "lang": rec.get("lang") if rec.get("lang") in LANGS else "ru",
-                "rate": rec.get("rate") if rec.get("rate") in RATES else 1.0, "saved": bool(rec)}
+                "rate": rec.get("rate") if rec.get("rate") in RATES else 1.0,
+                "stt": rec.get("stt") if rec.get("stt") in STT_CHOICES else "auto", "saved": bool(rec)}
 
-    def set_prefs(self, uid: int, simple=None, lang=None, rate=None) -> dict:
-        """Поменять настройки: ``None`` — оставить как было. Язык — только ru или en; скорость озвучки — из RATES."""
+    def set_prefs(self, uid: int, simple=None, lang=None, rate=None, stt=None) -> dict:
+        """Поменять настройки: ``None`` — оставить как было. Язык — только ru или en; скорость озвучки — из RATES;
+        движок диктовки ``stt`` — из STT_CHOICES (доступность его человеку проверяет маршрут)."""
+        if stt is not None and stt not in STT_CHOICES:
+            raise ValueError("движок диктовки: auto, tone, whisper или elevenlabs")
         if lang is not None and lang not in LANGS:
             raise ValueError("язык — ru или en")
         if rate is not None and rate not in RATES:
@@ -540,20 +545,22 @@ class People:
             mine = uid not in self.owners and str(uid) in d
             side = {} if mine else self._load_side(self.prefs_store)
             old = dict((d[str(uid)].get("prefs") if mine else side.get(str(uid))) or {})
-            rec = {**PREFS, **{k: v for k, v in old.items() if k in PREFS or k == "rate"}}
+            rec = {**PREFS, **{k: v for k, v in old.items() if k in PREFS or k in ("rate", "stt")}}
             if simple is not None:
                 rec["simple"] = bool(simple)
             if lang is not None:
                 rec["lang"] = lang
             if rate is not None:
                 rec["rate"] = float(rate)
+            if stt is not None:
+                rec["stt"] = stt
             if mine:
                 d[str(uid)]["prefs"] = rec
                 self._save(d)
             else:
                 side[str(uid)] = rec
                 store.save(self.prefs_store, side)
-        return {**rec, "rate": rec.get("rate", 1.0), "saved": True}
+        return {**rec, "rate": rec.get("rate", 1.0), "stt": rec.get("stt", "auto"), "saved": True}
 
     def tour(self, uid) -> dict:
         """Отметки тура человека: ``{business, dev, brief, at}``; чего нет — None."""

@@ -5693,7 +5693,8 @@ async function voiceStart(where) {
   } catch (e) { ac.close().catch(() => {}); vs = null; micPark(); return where === MIC_FULL ? toggleMic() : toast(LT("mic.none", "Этот Telegram не даёт панели микрофон — диктуйте кнопкой микрофона на клавиатуре"), 5000); }
   if (vs !== s) { s.cap.close(); return; }
   setBars(true); voiceBar(s); haptic("impactOccurred", "medium");
-  try { s.ws = sttSocket(); } catch (e) { s.ws = null; }
+  // Человек выбрал движок без живого текста (Whisper, ElevenLabs) — потока нет: запись уйдёт файлом после «Стоп»
+  try { s.ws = !FOCUS && ["whisper", "elevenlabs"].includes(meta?.prefs?.stt) ? null : sttSocket(); } catch (e) { s.ws = null; }
   if (!s.ws) return;
   s.ws.onopen = () => s.ws.send(JSON.stringify({ init: tg?.initData || "", focus: FOCUS, rate: STT_RATE }));
   s.ws.onmessage = (e) => {

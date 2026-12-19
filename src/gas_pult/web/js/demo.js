@@ -765,6 +765,13 @@ function demoApi(path, body) {
       return { id, name, kind, ok, demo: true, why: ok ? "" : "не установлен", install: ok ? "" : "gas-pult voices install " + id }; }) : [];
     R["/api/voice/cards"] = R["/api/voice/choose"] = { can_choose: own, current: own ? (demoApi.vcur || "xenia") : "irina", fallback: own ? "" : "Ирина",
       cards: [{ id: "elevenlabs", name: "Ксения (клон)", kind: "облачный", ok: true, why: "", install: "" }, ...loc] }; }
+  // Диктовка (js/settings.js → sttSheet): движки — как у человека с ключом ElevenLabs (владелец) или без него (пространство)
+  if (path === "/api/prefs" && body?.stt) demoApi.stt = body.stt;
+  R["/api/prefs"] = { lang: "ru", simple: false, rate: 1, saved: true, stt: demoApi.stt || "auto", stt_engines: [
+    { id: "auto", name: "Автоматически", sub: "быстрый на сервере; не получилось — Whisper", ok: true, why: "" },
+    { id: "tone", name: "Быстрый · на сервере", sub: "текст появляется, пока вы говорите; без знаков препинания", ok: true, why: "" },
+    { id: "whisper", name: "Точнее · на сервере (Whisper)", sub: "текст — после «Стоп», со знаками; ждать дольше", ok: true, why: "" },
+    ...((params.get("role") || "owner") === "owner" ? [{ id: "elevenlabs", name: "ElevenLabs Scribe", sub: "облако: голос уходит в ElevenLabs; со знаками, быстро", ok: true, why: "" }] : [])] };
   demoApi.fb ||= ["openrouter", "claude"];
   if (path === "/api/fallback" && body) demoApi.fb = body.chain;
   // сессии пространства (space-sessions): закрытые и корзина; закрыть — сначала «агент работает», потом закрыто

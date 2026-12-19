@@ -2201,6 +2201,8 @@ def handler(panel: Panel):
                 if not ok:
                     code, data = errs[0] if errs else (403, {})
                     return fail(data.get("error") or "нет доступа", data.get("code") or str(code), 4000 + code)
+            if not b.get("focus") and not panel.stt_live(self.terms_uid(), cloud=not self.space()):
+                return fail("человек выбрал другой движок диктовки — запись уйдёт файлом", "asr_off", 4503)
             try:
                 return panel.stt_stream(int(b.get("rate") or 16000))
             except asr.Unavailable as e:

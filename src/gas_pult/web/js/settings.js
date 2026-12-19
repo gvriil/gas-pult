@@ -11,6 +11,21 @@ function pushState() {
   return Notification.permission === "granted" ? "на этом устройстве включены · проверить, устройства" : "на этом устройстве выключены — включить";
 }
 
+// «Диктовка голосом»: человек сам выбирает, чем распознавать его речь (у каждого своё; общее правило — «Автоматически»).
+// Список приходит с сервера (GET /api/prefs → stt_engines): новый движок появляется там, здесь ничего не меняется.
+export async function sttSheet() {
+  let d;
+  try { d = await api("/api/prefs"); } catch (e) { return toast("Нет связи — выбор диктовки не загрузился", 4000); }
+  const cur = d.stt || "auto";
+  sheet("Чем распознавать диктовку", (d.stt_engines || []).map((e) => ({
+    label: e.name, sub: e.ok ? e.sub : `${e.sub} — ${e.why}`, icon: "mic", on: e.id === cur,
+    run: async () => {
+      if (!e.ok) return toast(e.why || "Недоступно", 3500);
+      try { await api("/api/prefs", { stt: e.id }); if (meta?.prefs) meta.prefs.stt = e.id; toast("Диктовка: " + e.name, 3000); }
+      catch (err) { toast(err?.message || "Не сохранилось — попробуйте ещё раз", 4000); }
+    } })), "Закрыть");
+}
+
 function groups() {
   const mode = store("theme") || "auto", THEME = { auto: "как в системе", light: "светлая", dark: "тёмная" };
   return [
@@ -20,6 +35,7 @@ function groups() {
     ...(tgBig() ? [{ label: "Во весь экран на планшете: " + (store("tgFull") === "1" ? "да" : "нет"), icon: "expand", run: () => {
       const on = store("tgFull") !== "1"; store("tgFull", on ? "1" : "0"); try { on ? tg.requestFullscreen() : tg.exitFullscreen(); } catch (e) {} } }] : []),
     { label: `Размер текста: ${Math.round(fontPx / FONT.def * 100)} %`, icon: "edit", sub: "A− / A+", run: () => part("zoom").then(() => fontSheet()) },
+    ...(!FOCUS && meta?.role !== "viewer" ? [{ label: "Диктовка голосом", icon: "mic", sub: "чем распознавать вашу речь: быстро на сервере или точнее, со знаками", run: sttSheet }] : []),
     { label: "Язык: " + (LANG === "en" ? "English" : "русский"), icon: "globe", sub: "простого режима и экрана входа — нажмите, чтобы сменить", run: () => setLang(LANG === "en" ? "ru" : "en") },
     ] },
     { title: "Аккаунт и вход", icon: "lock", items: [

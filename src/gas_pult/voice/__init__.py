@@ -173,9 +173,13 @@ def transcribe(path: Path, model: str = "small", timeout: int = 300) -> str:
     return r.stdout.strip()
 
 
-def transcribe_any(path: Path, model: str = "small", timeout: int = 300, data: Path | None = None) -> str:
+def transcribe_any(path: Path, model: str = "small", timeout: int = 300, data: Path | None = None,
+                   engine: str = "auto") -> str:
     """Голосовое → текст: служба T-one (задача 46), если запущена, — за доли секунды; нет её или сбой — whisper,
-    как раньше. ``data`` — папка данных пульта (там сокет службы)."""
+    как раньше. ``data`` — папка данных пульта (там сокет службы). ``engine="whisper"`` — человек выбрал Whisper
+    (текст со знаками, дольше): служба T-one не трогается."""
+    if engine == "whisper":
+        return transcribe(path, model, timeout)
     try:
         # ``timeout`` у службы — на кусок (до 10 мин звука): фоновому заданию даём до 15 мин, запросу — его 85 с
         return asr.transcribe(path, data, timeout=min(timeout, 900))

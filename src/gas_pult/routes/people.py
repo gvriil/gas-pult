@@ -30,9 +30,10 @@ def terms_get(self, q: dict):
 
 
 def prefs_get(self, q: dict):
-    """GET /api/prefs"""
+    """GET /api/prefs — свои настройки; ``stt_engines`` — чем этому человеку можно распознавать диктовку"""
     panel = self.panel
-    return panel.prefs(self.terms_uid(), self.who()[1])
+    uid = self.terms_uid()
+    return {**panel.prefs(uid, self.who()[1]), "stt_engines": panel.stt_engines(uid, cloud=not self.space())["engines"]}
 
 
 def persona_get(self, q: dict):
@@ -120,7 +121,7 @@ def uses(self, b: dict):
 
 
 def prefs_set(self, b: dict):
-    """POST /api/prefs — простой режим и язык — у каждого свои"""
+    """POST /api/prefs — простой режим, язык, скорость речи и движок диктовки (``stt``) — у каждого свои"""
     panel = self.panel
     lang, uid, role = b.get("lang"), self.terms_uid(), self.who()[1]
     if b.get("simple") is True and panel.is_owner(uid):
@@ -133,8 +134,12 @@ def prefs_set(self, b: dict):
     rate = b.get("rate")
     if rate is not None and (isinstance(rate, bool) or not isinstance(rate, int | float)):
         raise ValueError("скорость — 1, 1.25, 1.5 или 2")
+    stt = b.get("stt")
+    if stt is not None and (not isinstance(stt, str) or stt not in
+                            {e["id"] for e in panel.stt_engines(uid, cloud=not self.space())["engines"] if e["ok"]}):
+        raise ValueError("этот движок диктовки вам недоступен")
     p = panel.people.set_prefs(uid, None if b.get("simple") is None else b.get("simple") is True,
-                               None if lang is None else str(lang), None if rate is None else float(rate))
+                               None if lang is None else str(lang), None if rate is None else float(rate), stt)
     return {**p, "simple": panel.prefs(uid, role)["simple"]}
 
 
