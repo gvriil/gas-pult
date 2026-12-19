@@ -1147,6 +1147,7 @@ function demoApi(path, body) {
     demoApi.dv ||= [{ id: "a1b2c3d4e5f60001", device: "iPhone · Safari", current: true, first: now - 86400 * 9, last: now, place: "IP скрыт" },
       { id: "a1b2c3d4e5f60002", device: "Windows · Chrome", current: false, first: now - 86400 * 20, last: now - 3600 * 5, place: "IP скрыт" },
       { id: "a1b2c3d4e5f60003", device: "Mac · Firefox", current: false, first: now - 86400 * 2, last: now - 86400, place: "IP скрыт" }];
+    if (key === "/api/devices/counts") return Promise.resolve({ counts: { "2": 3, "3": 1 } });
     if (key === "/api/devices/end") { demoApi.dv = demoApi.dv.filter((x) => x.id !== body.id || x.current); return Promise.resolve({ ended: 1 }); }
     if (key === "/api/devices/end-others") { const n = demoApi.dv.filter((x) => !x.current).length; demoApi.dv = demoApi.dv.filter((x) => x.current); return Promise.resolve({ ended: n }); }
     return Promise.resolve({ uid: 1, sessions: demoApi.dv, keys: (demoApi.pk ||= [{ id: "k1", name: "iPhone", created: now - 86400 * 3, last_used: now - 3600 }]),

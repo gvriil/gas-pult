@@ -48,5 +48,15 @@ def devices_end_others(self, b: dict):
     return {"ended": panel.auth.end_others(uids, self.session() if mine else "")}
 
 
-GET = {"/api/devices": devices_get}
+def devices_counts(self, q: dict):
+    """GET /api/devices/counts — сколько сеансов у каждого человека («Пользователи», «Сеансы»); владелец и админ"""
+    panel = self.panel
+    counts = panel.auth.counts()
+    legacy = counts.pop(webauth.LEGACY, 0)            # вход кодом владельцу — первому владельцу
+    if legacy and panel.cfg.owners:
+        counts[panel.cfg.owners[0]] = counts.get(panel.cfg.owners[0], 0) + legacy
+    return {"counts": {str(k): v for k, v in counts.items()}}
+
+
+GET = {"/api/devices": devices_get, "/api/devices/counts": devices_counts}
 POST = {"/api/devices/end": devices_end, "/api/devices/end-others": devices_end_others}

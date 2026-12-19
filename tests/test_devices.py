@@ -142,3 +142,13 @@ def test_listing_without_keys_module_has_no_keys_group(tmp_path):
 
     d = devices.listing(a, NoKeys(), 2, miniapp=False)
     assert d["keys"] == [] and d["apps"] == [] and len(d["sessions"]) == 1
+
+
+def test_counts_for_users_table_owner_and_admin_only(srv):
+    login(srv, 2), login(srv, 2), login(srv, 3)
+    srv["p"].auth.issue(webauth.LEGACY, IPHONE)                        # вход кодом владельцу — первому владельцу
+    code, d = call(srv, "/api/devices/counts", login(srv, 1))
+    assert code == 200 and d["counts"]["2"] == 2 and d["counts"]["3"] == 1 and d["counts"]["1"] == 2
+    assert call(srv, "/api/devices/counts", login(srv, 4))[0] == 200  # админ
+    assert call(srv, "/api/devices/counts", login(srv, 2))[0] == 403  # участник — нет (путь владельца и админа)
+    assert call(srv, "/api/devices/counts", login(srv, 3))[0] == 403

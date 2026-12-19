@@ -12,7 +12,7 @@ const ADMINS = ["owner", "admin"];
 const ROLES = [["", "Все"], ["member", "Участники"], ["viewer", "Наблюдатели"], ["admin", "Админы"], ["guest", "Гости"], ["never", "Не входили"]];
 const RELOAD = 60000;
 const S = { q: "", f: "", sort: "last", desc: true };       // поиск, отбор и сортировка — переживают перерисовку
-let D = null, err = "";
+let D = null, err = "", SESS = {};
 
 const STYLE = `body:has(.us-bg) .notices { z-index: 63; } body:has(.us-bg) .sheet-bg { z-index: 62; }
 .us-bg { position: fixed; inset: 0; z-index: 60; background: var(--bg-canvas); overflow-y: auto; overscroll-behavior: contain; }
@@ -86,6 +86,8 @@ function cols() {
         return p.role === "owner" || have.length === Object.keys(PROV).length ? "все" : have.length ? esc(have.map((x) => PROV[x] || x).join(", ")) : `<span class="warn">ни одного</span>`; } },
     ...(wide() ? [{ k: "linux", l: "Пользователь Linux", v: (p) => p.linux_user?.name || "", z: (p) => !p.linux_user?.name,
       td: (p) => (p.linux_user?.name ? `<code>${esc(p.linux_user.name)}</code>` + (p.linux_user.via === "panel" ? "<small>ваши окна</small>" : "") : "—") }] : []),
+    { k: "sess", l: "Сеансы", v: (p) => SESS[String(p.id)] || 0, z: (p) => p.role === "owner",
+      td: (p) => (p.role === "owner" ? "—" : `<button class="us-ed us-n" type="button" data-a="sess" data-id="${esc(String(p.id))}" aria-label="${esc("Сеансы: " + nameOf(p))}" title="Где вошёл — завершить сеансы">${SESS[String(p.id)] || 0}${ic("phone", "s16")}</button>`) },
     { k: "last", l: "Последний вход", v: (p) => p.last?.at || 0, z: (p) => p.role === "owner",
       td: (p) => (p.last?.at ? esc(when(p.last.at)) + (p.last.device ? `<small>${esc(p.last.device)}</small>` : "")
         : p.role === "owner" ? "—" : `<span class="m">ещё не входил</span>`) },
@@ -137,6 +139,7 @@ function paint(bg) {
 
 async function load(bg) {
   try { D = await api("/api/people"); err = ""; } catch (e) { err = e.message; }
+  try { SESS = (await api("/api/devices/counts")).counts || {}; } catch { SESS = {}; }     // «Сеансы» — не мешает таблице
   paint(bg);
 }
 
@@ -206,6 +209,7 @@ function click(bg, e) {
   const a = b.dataset.a;
   if (a === "x") return close();
   if (a === "name") { const p = D?.people.find((x) => String(x.id) === b.dataset.id); return p && personRename(p, () => load(bg)); }
+  if (a === "sess") { const p = D?.people.find((x) => String(x.id) === b.dataset.id); return p && part("devices").then((m) => m.open({ uid: p.id, name: nameOf(p) })); }
   if (a === "re") return load(bg);
   if (a === "pop") { window.open("/users", "_blank"); return close(); }
   if (a === "f") { S.f = S.f === b.dataset.f ? "" : b.dataset.f; return paint(bg); }

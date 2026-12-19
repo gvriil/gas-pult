@@ -218,6 +218,16 @@ class Auth:
                             "last": int(s.get("last") or s.get("created") or first), "current": h == mine})
         return sorted(out, key=lambda x: (not x["current"], -x["last"]))
 
+    def counts(self, now: float | None = None) -> dict[int, int]:
+        """Живых входов из браузера у каждого человека (Telegram ID → число; вход кодом владельцу — под LEGACY)."""
+        now = time.time() if now is None else now
+        out: dict[int, int] = {}
+        for s in self._load().values():
+            if self._alive(s, now):
+                u = int(s.get("uid", LEGACY))
+                out[u] = out.get(u, 0) + 1
+        return out
+
     def end_session(self, uids, sid: str) -> bool:
         """Завершить один вход человека по идентификатору из ``sessions_of``. Чужой или неизвестный — False."""
         sid = str(sid or "")

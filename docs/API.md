@@ -2261,6 +2261,12 @@
 - Что делает: Единый реестр (GAS-79): исполнители задачи и поставщики моделей со статусом (available, not_connected, needs_auth, limit_exhausted, temporarily_unavailable, connection_error, blocked_by_policy, unknown), причиной, действием для восстановления, источником и временем проверки; «Авто» — первый доступный по «Запасным». Владельцу — всё, остальным — без входа, ключей и Codex; ?fresh=1 — вход Claude Code проверить заново
 - Вход: `fresh` · выход: `executors`, `providers`, `auto`, `statuses`, `checked_at`, `ttl`, `policy`
 
+### `GET /api/devices/counts`
+
+- Кто: владелец и админ
+- Что делает: Сколько сеансов у каждого человека (столбец «Сеансы» в «Пользователях»)
+- Вход: — · выход: `counts`
+
 ### `POST /api/files/revoke`
 
 - Кто: участник и выше

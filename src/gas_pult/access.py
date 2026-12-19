@@ -35,7 +35,9 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/login/code", "/api/login/check"}          # шторка «Нужен вход» (logins.py) — только владельцу
 # Админ (people.py, владелец 17.11): из владельческого — только люди, приглашения, пространства (смотреть и
 # подключаться) и перезапуск сессий без смены модели. Ключи, деньги, команды на сервере, пространства — нет.
-ADMIN_OK = {"/api/people", "/api/people/role", "/api/people/remove", "/api/people/access", "/api/people/name",
+OWNER_ONLY |= {"/api/devices/counts"}        # столбец «Сеансы» в «Пользователях» (devices.py, 19.12): владелец и админ
+ADMIN_OK = {"/api/devices/counts", "/api/people", "/api/people/role", "/api/people/remove", "/api/people/access",
+            "/api/people/name",
             "/api/spaces",
             "/api/invite/new", "/api/space/connect"}
 # «/api/restart» — участнику и выше (владелец 19.12: «Другой поставщик…» у своего чата): поставщика проверяет сам
