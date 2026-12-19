@@ -49,3 +49,23 @@ def test_feed_without_old_journal_has_no_note(monkeypatch):
     monkeypatch.setattr(harness, "of", lambda w: new)
     items, _ = Part().chat_history({"space": "s", "path": "/p", "sid": "g1", "prev": "c1"})
     assert [i["text"] for i in items] == ["вопрос"]
+
+
+def test_feed_before_new_agent_has_its_own_session(monkeypatch):
+    """Только что сменили агента: у Gemini своей сессии ещё нет — видна прежняя переписка, а не «Сообщений пока нет»."""
+    old = Fake("Claude Code", {"c1": msgs(("user", "привет"), ("assistant", "здравствуйте"))})
+    new = Fake("Gemini", {})
+    monkeypatch.setattr(harness, "HARNESSES", {"claude": old, "antigravity": new})
+    monkeypatch.setattr(harness, "of", lambda w: new)
+    items, _ = Part().chat_history({"space": "s", "path": "/p", "sid": "", "prev": "c1"})
+    assert [i["text"] for i in items] == ["привет", "здравствуйте", "Модель сменена на Gemini"]
+
+
+def test_switch_prev_follows_the_chat():
+    from gas_pult import space_agy
+    from gas_pult.panel.spaces import SpacesPart
+    f = SpacesPart._switch_prev
+    assert f({"sid": "c1"}, space_agy.MARK, False) == "c1"                       # Claude → Gemini
+    assert f({"sid": "g1", "prev": "c1"}, "claude", True) == "g1"                # Gemini → Claude
+    assert f({"sid": "g1", "prev": "c1"}, space_agy.MARK, True) == "c1"          # Gemini → Gemini: цепочка прежняя
+    assert f({}, space_agy.MARK, False) == ""
