@@ -18,4 +18,4 @@ def test_no_second_list():
     assert "else if (FOCUS) openSwitcher();" in title                 # только фокус-ссылка на проект
     target = PAGE[PAGE.index('$("target").onclick'):].split("\n")[0]
     assert "FOCUS ? openSwitcher() : split() ? navSearch(true) : navOpen(true)" in target
-    assert '{ label: "Подсказать", icon: "help", run: () => $("helpBtn").click() }' not in PAGE   # «?» — в шапке (19.12)
+    assert '{ label: "Подсказать", icon: "help", run: () => $("helpBtn").click() }' not in PAGE
