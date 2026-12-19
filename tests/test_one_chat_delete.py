@@ -29,6 +29,7 @@ def chat(world, monkeypatch, tmp_path):  # noqa: F811
     (jdir / f"{SID}.jsonl").write_text('{"type":"user","message":{"content":"составь меню"}}\n')
     raw = spaces.split(d["id"])[1]
     assert wait(lambda: tenants.tmux_of("demo").window(raw) is not None)
+    tenants.tmux_of("demo").set_sid(raw, SID)          # у нового окна своя метка сессии — журнал разговора этой метки
     return {"w": w, "wid": d["id"], "raw": raw, "jfile": jdir / f"{SID}.jsonl", "path": path}
 
 
