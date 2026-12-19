@@ -17,8 +17,9 @@ if (typeof document !== "undefined" && !document.getElementById("ordCss")) {
   const s = document.createElement("style"); s.id = "ordCss"; s.textContent = STYLE; document.head.append(s);
 }
 
-export function edit(title, items, closeLabel, orig = items) {
-  const rows = items.map((it) => ({ it, key: menuFixed(it) ? null : it.label }));       // порядок — только у пунктов; заголовки и разделители стоят на месте
+export function edit(title, items, closeLabel, orig = items, opt = {}) {
+  const mkey = opt.key || title;                                  // стабильный ключ меню (id), а не показанное название
+  const rows = items.map((it) => ({ it, key: menuFixed(it) ? null : menuKey(it) }));       // порядок — только у пунктов; заголовки и разделители стоят на месте
   const bg = document.createElement("div"); bg.className = "sheet-bg";
   bg.innerHTML = `<div class="sheet ord hp" role="dialog" aria-labelledby="ordT"><h3 id="ordT"></h3><p class="ord-hint"></p><div class="ord-list"></div>
     <div class="ord-acts"><button type="button" class="btn ghost" data-reset></button><button type="button" class="btn" data-done></button></div></div>`;
@@ -62,15 +63,16 @@ export function edit(title, items, closeLabel, orig = items) {
   list.addEventListener("dragend", () => { dragIdx = -1; paint(); });
   const finish = async (reset) => {
     const labels = rows.filter((r) => r.key !== null).map((r) => r.key);
-    const o = menuOrder(); if (reset) delete o[title]; else o[title] = labels;
-    try { if (!DEMO && meta) await api("/api/prefs", { menu_order: { [title]: reset ? null : labels } }); }
+    const o = menuOrder(); if (reset) delete o[mkey]; else o[mkey] = labels;
+    try { if (!DEMO && meta) await api("/api/prefs", { menu_order: { [mkey]: reset ? null : labels } }); }
     catch (err) { toast(err.message || T("s.fail"), 4000); }
-    bg.remove(); sheet(title, reset ? orig : rows.map((r) => r.it), closeLabel);
+    bg.remove(); if (opt.pop) return toast(reset ? L("menu.order.reset.done", "Порядок сброшен") : L("menu.order.saved", "Порядок сохранён"), 2500);
+    sheet(title, reset ? orig : rows.map((r) => r.it), closeLabel);
   };
   bg.addEventListener("click", (e) => {
     if (e.target.closest("[data-done]")) return finish(false);
     if (e.target.closest("[data-reset]")) return finish(true);
-    if (e.target === bg) { bg.remove(); sheet(title, orig, closeLabel); }
+    if (e.target === bg) { bg.remove(); if (!opt.pop) sheet(title, orig, closeLabel); }
   });
   paint(); document.body.append(bg);
 }

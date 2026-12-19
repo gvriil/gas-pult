@@ -33,3 +33,14 @@ def test_panel_wires_order_editor():
     assert "draggable" in part and "data-up" in part and "data-down" in part and "data-reset" in part
     assert 'api("/api/prefs", { menu_order:' in part and "reset ? null : labels" in part
     assert 'querySelector(".t").textContent = clean(r.it.label)' in part and "${clean(" not in part
+
+
+def test_pop_menus_and_counters_use_stable_key():
+    from pathlib import Path
+    web = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
+    core = (web / "index.html").read_text(encoding="utf-8")
+    part = (web / "js" / "menuorder.js").read_text(encoding="utf-8")
+    assert "const menuKey = (it) => String(it.id ??" in core and "menuKey(a[0])" in core
+    assert "if (opt.key) items = menuSorted(opt.key, items)" in core and "button[data-ord]" in core
+    assert core.count('key: "nav.row"') == 4 and 'key: "nav.more"' in core
+    assert "key: menuFixed(it) ? null : menuKey(it)" in part and "opt.key || title" in part

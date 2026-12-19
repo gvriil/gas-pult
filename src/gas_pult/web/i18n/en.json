@@ -652,6 +652,8 @@
  "menu.order.done": "Done",
  "menu.order.reset": "Reset to default",
  "menu.order.hint": "Drag an item or use ↑ ↓. The order is saved only for you.",
+ "menu.order.saved": "Order saved",
+ "menu.order.reset.done": "Order reset",
  "ss.list.empty": "No closed sessions.",
  "ss.list.when": "last change {t}",
  "ss.list.draft": "has a draft",

@@ -2158,14 +2158,15 @@ $("navMoreBtn").onclick = (e) => popMenu(e.currentTarget, [
   ...(isBoss() ? [{ label: "Пригласить человека", icon: "mail", run: spaceInvite }] : []),
   ...(meta?.role === "owner" && projOn() ? [{ label: "Открыть архив проектов", icon: "archive", run: projArchive }] : []),
   ...(!document.body.classList.contains("nocap-dev_terminal") && meta?.role !== "viewer" ? [{ label: "Показать команды из ответов", icon: "bolt", run: () => go("go:commands") }] : []),
-]);
+], { key: "nav.more", title: "Меню «Ещё»" });
 // Меню у строки (поповер): закрыть — щелчок мимо, Esc, прокрутка
 function closePop() { document.querySelectorAll(".pop").forEach((x) => { x.anchor?.classList.remove("menu-on"); x.btn?.setAttribute("aria-expanded", "false"); x.remove(); }); }
 function popMenu(anchor, items, opt = {}) {
+  const orig = items; if (opt.key) items = menuSorted(opt.key, items);
   const had = [...document.querySelectorAll(".pop")].some((x) => x.btn === anchor || x.anchor === anchor);
   closePop(); if (had) return;
   const box = document.createElement("div"); box.className = "pop"; box.setAttribute("role", "menu"); box.anchor = anchor;
-  box.innerHTML = items.map((x, i) => x.sep ? "<hr>" : `<button type="button" role="menuitem" data-i="${i}" class="${x.danger ? "danger" : ""}${x.on ? " on" : ""}">${x.vis ? `<span class="vis">${x.vis}</span><span class="pl">${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span>${ic(x.icon, "ps")}` : ic(x.icon || "chevron") + `<span>${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span>`}</button>`).join("");
+  box.innerHTML = items.map((x, i) => x.sep ? "<hr>" : `<button type="button" role="menuitem" data-i="${i}" class="${x.danger ? "danger" : ""}${x.on ? " on" : ""}">${x.vis ? `<span class="vis">${x.vis}</span><span class="pl">${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span>${ic(x.icon, "ps")}` : ic(x.icon || "chevron") + `<span>${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span>`}</button>`).join("") + (opt.key && menuMovable(items) && !FOCUS ? `<hr><button type="button" role="menuitem" data-ord>${ic("sort", "s16")}<span class="pl">${esc(L("menu.order", "Изменить порядок"))}</span></button>` : "");
   document.body.append(box);
   const row = anchor.closest(".nrow") || anchor; row.classList.add("menu-on"); box.anchor = row;
   if (anchor.hasAttribute("aria-haspopup")) { anchor.setAttribute("aria-expanded", "true"); box.btn = anchor; }
@@ -2176,7 +2177,10 @@ function popMenu(anchor, items, opt = {}) {
     : r.bottom + 4 + h <= innerHeight - 8 ? r.bottom + 4 : Math.max(8, r.top - h - 4);
   box.style.left = left + "px"; box.style.top = top + "px";
   box.style.transformOrigin = `${Math.round(r.left + r.width / 2 - left)}px ${top < r.top ? "bottom" : "top"}`;   // меню растёт из своей кнопки
-  box.onclick = (e) => { const b = e.target.closest("button[data-i]"); if (!b) return; closePop(); items[+b.dataset.i].run(); };
+  box.onclick = (e) => {
+    const o = e.target.closest("button[data-ord]"); if (o) { closePop(); return part("menuorder").then((m) => m.edit(opt.title || opt.key, items, "", orig, { key: opt.key, pop: true })); }
+    const b = e.target.closest("button[data-i]"); if (!b) return; closePop(); items[+b.dataset.i].run();
+  };
   box.onkeydown = (e) => {
     const bs = [...box.querySelectorAll("button")], k = bs.indexOf(document.activeElement);
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); bs[(k + (e.key === "ArrowDown" ? 1 : bs.length - 1)) % bs.length]?.focus(); }
@@ -2259,7 +2263,7 @@ $("navList").addEventListener("click", (e) => {
   const sb = e.target.closest("[data-nsec]");
   if (sb) { const k = sb.dataset.nsec; NAV.shut.has(k) ? NAV.shut.delete(k) : NAV.shut.add(k); navSave(); return $("navList").querySelector(`[data-nsec=${k}]`)?.focus(); }
   const row = e.target.closest(".nrow"); if (!row) return;
-  if (e.target.closest("[data-nmore]")) return popMenu(e.target.closest("[data-nmore]"), navItems(row));
+  if (e.target.closest("[data-nmore]")) return popMenu(e.target.closest("[data-nmore]"), navItems(row), { key: "nav.row", title: "Меню чата в списке" });
   if (e.target.closest("[data-nnew]")) { navOpen(false); return newChat(row.dataset.np); }   // «+» у проекта — новый чат в нём
   if (e.target.closest("[data-npin]")) {
     const p = row.dataset.np && projOf(row.dataset.np), s = sessions.find((x) => x.id === row.dataset.nw);
@@ -2280,11 +2284,11 @@ $("navList").addEventListener("keydown", (e) => {
     e.preventDefault(); const rs = [...$("navList").querySelectorAll(".nrow")], k = rs.indexOf(row);
     rs[k + (e.key === "ArrowDown" ? 1 : -1)]?.focus();
   }
-  if ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") { e.preventDefault(); popMenu(row, navItems(row)); }
+  if ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") { e.preventDefault(); popMenu(row, navItems(row), { key: "nav.row", title: "Меню чата в списке" }); }
 });
 $("navList").addEventListener("contextmenu", (e) => {   // правая кнопка — то же меню
   const row = e.target.closest(".nrow[data-nw], .nrow[data-np]"); if (!row) return;
-  e.preventDefault(); popMenu(row, navItems(row));
+  e.preventDefault(); popMenu(row, navItems(row), { key: "nav.row", title: "Меню чата в списке" });
 });
 { // долгое нажатие (телефон) — меню у строки; повели пальцем после него — перетаскивание (js/order.js)
   let lp = null, held = null;
@@ -2295,7 +2299,7 @@ $("navList").addEventListener("contextmenu", (e) => {   // правая кноп
     const key = row.dataset.nw ? `[data-nw="${CSS.escape(row.dataset.nw)}"]` : `[data-np="${CSS.escape(row.dataset.np)}"]`;
     lp = { x: e.clientX, y: e.clientY, t: setTimeout(() => {                 // строку могли перерисовать — берём живую
       lp = null; const r = row.isConnected ? row : $("navList").querySelector(".nrow" + key); if (!r) return;
-      NAV.held = true; haptic("impactOccurred", "medium"); popMenu(r, navItems(r)); held = r.dataset.og && meta?.role !== "viewer" ? { r, y: e.clientY } : null;
+      NAV.held = true; haptic("impactOccurred", "medium"); popMenu(r, navItems(r), { key: "nav.row", title: "Меню чата в списке" }); held = r.dataset.og && meta?.role !== "viewer" ? { r, y: e.clientY } : null;
     }, 480) };
   });
   const stop = () => { if (lp) clearTimeout(lp.t); lp = null; };
@@ -2487,10 +2491,11 @@ document.addEventListener("keydown", (e) => {
 // Порядок пунктов — у каждого свой (/api/prefs → menu_order, приходит в meta.prefs): внутри группы пункты идут, как их расставил человек
 const menuOrder = () => meta ? ((meta.prefs ||= {}).menu_order ||= {}) : {};
 const menuFixed = (it) => it.sep || it.head || it.info || it.seg;
+const menuKey = (it) => String(it.id ?? clean(String(it.label ?? ""))).replace(/\s*[(·]?\s*\d[\d\s%.,·)]*$/u, "").replace(/\d+/g, "#").trim();   // «Спящие (3)» и «Спящие (5)» — один пункт
 function menuSorted(title, items) {
   const o = menuOrder()[title]; if (!o) return items;
   const out = []; let g = [];
-  const flush = () => { out.push(...g.map((x, i) => [x, i]).sort((a, b) => { const ia = o.indexOf(a[0].label), ib = o.indexOf(b[0].label); return (ia < 0 ? 1e6 + a[1] : ia) - (ib < 0 ? 1e6 + b[1] : ib); }).map((x) => x[0])); g = []; };
+  const flush = () => { out.push(...g.map((x, i) => [x, i]).sort((a, b) => { const ia = o.indexOf(menuKey(a[0])), ib = o.indexOf(menuKey(b[0])); return (ia < 0 ? 1e6 + a[1] : ia) - (ib < 0 ? 1e6 + b[1] : ib); }).map((x) => x[0])); g = []; };
   for (const it of items) { if (menuFixed(it)) { flush(); out.push(it); } else g.push(it); }
   flush(); return out;
 }
