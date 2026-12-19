@@ -224,7 +224,8 @@ def new(self, b: dict):
     panel = self.panel
     if (slug := self.space()):
         return panel.new_in_space(slug, str(b.get("name", "")), str(b.get("effort") or ""),
-                                  uid=self.terms_uid(), focus_rec=self.active_focus())
+                                  uid=self.terms_uid(), focus_rec=self.active_focus(),
+                                  profile=str(b.get("profile") or ""), model=str(b.get("model") or ""))
     return panel.new(int(b.get("i", -1)), str(b.get("profile", "")), self.person(), self.terms_uid(),
                      focus_rec=self.active_focus())
 
