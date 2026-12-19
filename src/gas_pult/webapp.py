@@ -177,6 +177,7 @@ from gas_pult.access import (  # noqa: F401 — таблица прав пере
     SLINK_HEADER,
     SLINK_NO,
     SPACE_AMB,
+    SPACE_DENIED,
     SPACE_EMPTY,
     SPACE_OK,
     STT_JOB,
@@ -1590,7 +1591,7 @@ def handler(panel: Panel):
                 return False
             if self.space() and path not in SPACE_OK and not (       # тестировщик — только своё пространство
                     path in SPACE_AMB and panel.people.level(uid) == "ambassador"):   # амбассадор — и модель чата
-                self.json({"error": "в демо-пространстве этого нет", "code": "space"}, 403)
+                self.json({"error": SPACE_DENIED, "code": "space"}, 403)
                 return False
             if method == "POST" and path in BUDGET_PATHS and (slug := self.space()):
                 try:
