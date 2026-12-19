@@ -1498,7 +1498,7 @@ function part(name) {
   const go = (n) => import(`/js/${name}.js`).catch((e) => n < 2 ? new Promise((r) => setTimeout(r, [500, 1500][n])).then(() => go(n + 1)) : Promise.reject(e));
   return PARTS[name] = go(0).catch((e) => { delete PARTS[name]; throw e; });
 }
-if (DEMO) part("demo");                               // демо — сразу, параллельно с остальной загрузкой
+if (DEMO) part("demo");  // демо — сразу, параллельно с остальной загрузкой
 let OB = null; part("outbox").then((m) => { OB = m; m.init(); }).catch(() => {});   // очередь отправки и черновики на диске
 if (params.has("clipdiag")) part("clipdiag").then((m) => m.start());   // самопроверка буфера обмена (25.11)
 // Фокус (задача 41): ссылка «…/#focus=<токен>» — только чат одной сессии. Токен — после «#»: на сервер и в журналы он
@@ -1515,9 +1515,9 @@ const ST = { idle: { label: "свободна", cls: "s-idle" }, busy: { label: 
              sleep: { label: "спит", cls: "s-idle s-sleep" } };         // и спит — для человека одно; сообщение разбудит
 const ORDER = { dialog: 0, busy: 1, idle: 2, sleep: 2, stopped: 3 };
 let lastY = 0, autoUntil = 0, barsShown = true, barsDir = 0, barsRun = 0, barsHidDir = 0;   // прячущиеся панели
-let drag = null;                                    // перемотка пальцем: { id, bar, t }
-let voice = null;                                   // озвучка: { w, name, msg, full, state: "prep" | "play" | "pause", at? }
-let hint = "";                                       // подсказка Claude Code для пустого поля ввода
+let drag = null;  // перемотка пальцем: { id, bar, t }
+let voice = null;  // озвучка: { w, name, msg, full, state: "prep" | "play" | "pause", at? }
+let hint = "";  // подсказка Claude Code для пустого поля ввода
 let histRev = "", BUILD = null, pending = [], sessions = [], MOVING = [], meta = null, current = null, tab = "chat", files = [], hist = [], histMore = false,
     lastStatus = null, rec = null, view = "home", homeView = "sessions", loginId = null, mcpData = null, termAll = false,
     termWrap = false, lastOk = Date.now(), openLogs = new Set(),
@@ -1700,21 +1700,21 @@ async function copyText(text, what = "Скопировано", quiet = false) {
 const copyLbl = () => LT("link.copy", "Копировать");
 const mCopyBtn = () => `<button type="button" class="mcopy" data-mcopy="1" aria-label="${esc(LT("copy.msg", "Копировать сообщение"))}" title="${esc(copyLbl())}">${ic("copy", "s16")}</button>`;
 const cCopyBtn = () => `<button type="button" class="ccopy" data-cpcode="1" aria-label="${esc(LT("copy.code", "Копировать код"))}" title="${esc(LT("copy.code", "Копировать код"))}">${ic("copy", "s16")}<span>${esc(copyLbl())}</span></button>`;
-function codeCopy(root) {                            // pre и образец текста (цитата) в ответе → обёртка с «Копировать» справа сверху
+function codeCopy(root) {  // pre и образец текста (цитата) в ответе → обёртка с «Копировать» справа сверху
   root.querySelectorAll(".md pre, .md > blockquote").forEach((pre) => {
     if (pre.closest(".log, .codebox")) return;
     const w = document.createElement("div"); w.className = "codebox";
     pre.replaceWith(w); w.append(pre); w.insertAdjacentHTML("beforeend", cCopyBtn());
   });
 }
-function copiedFlash(b) {                            // «Скопировано» на 1,5 с: значок — галочка, у кнопки с подписью — и текст
+function copiedFlash(b) {  // «Скопировано» на 1,5 с: значок — галочка, у кнопки с подписью — и текст
   clearTimeout(b.__ct); if (b.__html == null) b.__html = b.innerHTML;
   b.innerHTML = ic("check", "s16") + `<span>${esc(LT("copy.done", "Скопировано"))}</span>`; b.classList.add("done");
   b.__ct = setTimeout(() => { b.innerHTML = b.__html; b.__html = null; b.classList.remove("done"); }, 1500);
 }
 const canEdit = () => meta?.role !== "viewer" && !FOCUS_DEMO();       // «Изменить» своё сообщение (#258, js/edit.js)
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-medit]"); if (b) part("edit").then(() => editMsg(msgText(b.closest(".msg")) || "")); });
-function msgText(el) {                               // исходный текст сообщения (markdown как есть, без разметки)
+function msgText(el) {  // исходный текст сообщения (markdown как есть, без разметки)
   const k = el.dataset.key || "", src = el.closest("#sFeed") ? SIM.hist : el.closest(".chatv-list")?.__items || hist;
   if (k.startsWith("p:")) return pending.find((p) => "p:" + p.id === k)?.text;
   if (k.startsWith("sp:")) return SIM.pending[+k.slice(3)]?.text;
@@ -1723,7 +1723,7 @@ function msgText(el) {                               // исходный тек�
 }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-mcopy], [data-cpcode]"); if (!b) return;
-  e.preventDefault();                                // кнопка в заголовке свёрнутого блока — не раскрывать его
+  e.preventDefault();  // кнопка в заголовке свёрнутого блока — не раскрывать его
   let text = "";
   if (b.dataset.mcopy) { const m = b.closest(".msg"); text = (m && msgText(m)) || ""; }
   else { const el = b.closest(".codebox, .log")?.querySelector("pre, blockquote"); text = el?.tagName === "PRE" ? el.textContent.replace(/\n$/, "") : (el?.innerText || "").trim(); }
@@ -1740,7 +1740,7 @@ const LINK_TLD = "ru|su|com|net|org|io|ai|dev|app|me|co|рф|info|biz|xyz|tech|p
 const LINK_RE = new RegExp("\\bhttps?:\\/\\/[^\\s<>\"'`]+|(?:[\\p{L}\\p{N}][\\p{L}\\p{N}-]{0,62}\\.)+(?:" + LINK_TLD
   + ")(?![\\p{L}\\p{N}_-]|\\.[\\p{L}\\p{N}])(?::\\d{1,5})?(?:[/?#][^\\s<>\"'`]*)?", "giu");
 const LINK_BEFORE = /[\p{L}\p{N}_@.\/\\-]/u;          // «a@mail.ru», «x/site.com», «a.b.site.com» с середины — не адрес
-function safeUrl(u) {                                // адрес для href или "" — javascript:, data:, mailto: и прочее не проходят
+function safeUrl(u) {  // адрес для href или "" — javascript:, data:, mailto: и прочее не проходят
   try { const x = new URL(String(u)); return (x.protocol === "http:" || x.protocol === "https:") && x.hostname ? x.href : ""; }
   catch (e) { return ""; }
 }
@@ -1753,7 +1753,7 @@ function trimUrl(u) {
   }
 }
 // code — текст из кода: там «self.app», «req.me» — не адреса; адрес без схемы — только с путём, портом или поддоменом
-function linkParts(text, code) {                     // "см. https://a.b/c." → ["см. ", { url: "https://a.b/c", href }, "."]
+function linkParts(text, code) {  // "см. https://a.b/c." → ["см. ", { url: "https://a.b/c", href }, "."]
   const s = String(text ?? ""), out = []; let last = 0;
   for (const m of s.matchAll(LINK_RE)) {
     const bare = !/^https?:/i.test(m[0]);
@@ -1789,7 +1789,7 @@ function linkify(root) {
 }
 // link:end
 const LT = (k, ru) => (DICT[k] ? T(k) : ru);         // строки ссылок — из словаря (ru/en), пока он грузится — по-русски
-function openLink(href) {                             // в Telegram — его методом (браузер телефона); иначе false — обычный переход
+function openLink(href) {  // в Telegram — его методом (браузер телефона); иначе false — обычный переход
   if (tg?.initData && typeof tg.openLink === "function") { tg.openLink(href); return true; }
   return false;
 }
@@ -4021,6 +4021,7 @@ function chatSheet(sid) {
 // сессия «возвращалась»). «Отменить» — вернуть переписку из корзины пульта. Фоновые задачи — «Удалить
 // принудительно»; другая причина отказа — текстом сервера, не молча.
 async function chatDelete(body, name) {
+  if (!body.confirmed) return part("chatdel").then((m) => m.ask(body, name, body.w ? "open" : ""));   // сначала понятное «да»
   const label = name || "чат", done = () => proj && projTab === "done" && loadDone();
   if (body.w) { NAV.gone.add(body.w); sessions = sessions.filter((x) => x.id !== body.w); }
   else if (projDone?.chats) { projDone = { ...projDone, chats: projDone.chats.filter((c) => c.sid !== body.sid) }; renderProject(); }
