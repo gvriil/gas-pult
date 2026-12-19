@@ -26,6 +26,7 @@ from gas_pult import (
     harness,
     logins,
     models,
+    provider_accounts,
     selftest,
     spend,
     subscriptions,
@@ -366,13 +367,41 @@ def codex_model(self, b: dict):
     return {"ok": True}
 
 
+def provider_accounts_get(self, q: dict):
+    """GET /api/provider-accounts — выбранные аккаунты поставщиков рабочего пространства"""
+    return provider_accounts.public(self.panel.pult.state())
+
+
+def provider_accounts_set(self, b: dict):
+    """POST /api/provider-accounts — зафиксировать или снять выбранный аккаунт поставщика для рабочего пространства"""
+    panel = self.panel
+    prov = str(b.get("provider") or "").strip()
+    action = str(b.get("action") or "select").strip()
+    st = panel.pult.state()
+    if action == "clear":
+        upd = provider_accounts.clear(st, prov)
+    else:
+        upd = provider_accounts.select(
+            st, prov,
+            account_id=str(b.get("account_id") or ""),
+            org_id=str(b.get("org_id") or ""),
+            email=str(b.get("email") or ""),
+            key_fp=str(b.get("key_fp") or ""),
+            tail=str(b.get("tail") or ""),
+        )
+    panel.pult.set_state(provider_accounts=upd)
+    return provider_accounts.public(panel.pult.state())
+
+
 GET = {"/api/codex": codex_info, "/api/executors": executors_get, "/api/setup/status": setup_status,
        "/api/openrouter/info": openrouter_info, "/api/openrouter/models": openrouter_models,
        "/api/fallback": fallback_get, SELFTEST: selftest_get,
        "/api/cost/limits": cost_limits, "/api/spend": spend_get, "/api/providers": providers_get,
+       "/api/provider-accounts": provider_accounts_get,
        "/api/funnel": funnel_get, "/api/subscriptions": subscriptions_get}
 POST = {"/api/codex/model": codex_model, "/api/codex/login": codex_login,
         "/api/keys": keys_set, "/api/keys/remove": keys_remove, "/api/providers": providers_set,
+        "/api/provider-accounts": provider_accounts_set,
         "/api/setup/login": setup_login, "/api/setup/code": setup_code, "/api/setup/logout": setup_logout,
         "/api/login/code": login_code,
         "/api/login/check": login_check, "/api/setup/cancel": setup_cancel, "/api/balance/clear": balance_clear,

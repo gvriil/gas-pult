@@ -163,7 +163,8 @@ def test_restart_back_to_claude_starts_own_session_and_remembers_choice(tmp_path
                            routes=None)
     panel = SimpleNamespace(tmux=tmux, pult=pult, cfg=SimpleNamespace(claude="claude", data=tmp_path),
                             focus=SimpleNamespace(move=lambda a, b: None), CHAT_MCP=tmp_path / "chat-mcp.json",
-                            busy_sid=lambda *a: None, leave=lambda w, *a: "закрыто",
+                            busy_sid=lambda *a: None,
+        _verify_account=lambda *a, **k: None, leave=lambda w, *a: "закрыто",
                             mark_by=lambda *a: None)
     w = {"id": "@1", "name": "shop", "path": path, "sid": sid, "profile": "openrouter", "mark": "openrouter",
          "harness": "claude"}
@@ -211,6 +212,7 @@ def test_revive_uses_project_profile_over_old_mark_and_chain(tmp_path, monkeypat
     panel = SimpleNamespace(
         tmux=tmux, pult=pult, cfg=SimpleNamespace(claude="claude", data=tmp_path),
         CHAT_MCP=tmp_path / "chat-mcp.json", need_claude=lambda: None, busy_sid=lambda *a: None,
+        _verify_account=lambda *a, **k: None,
         check=lambda *a: None, _default_profile=lambda uid=None: "openrouter",
         projects=SimpleNamespace(of_path=lambda pd, p: "p1"),
         project_data=lambda: {"projects": {"p1": {"id": "p1", "profile": "claude"}}},
@@ -248,7 +250,8 @@ def test_restart_route_accepts_stopped_window(tmp_path, monkeypatch):
     panel = SimpleNamespace(
         tmux=tmux, pult=pult, cfg=SimpleNamespace(claude="claude", data=tmp_path),
         focus=SimpleNamespace(move=lambda a, b: None), CHAT_MCP=tmp_path / "chat-mcp.json",
-        busy_sid=lambda *a: None, mark_by=lambda *a: None, check=lambda *a: None,
+        busy_sid=lambda *a: None,
+        _verify_account=lambda *a, **k: None, mark_by=lambda *a: None, check=lambda *a: None,
         forget_window=lambda wid: None,
     )
     panel.window = lambda wid: None

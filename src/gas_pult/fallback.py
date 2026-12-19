@@ -405,7 +405,8 @@ class Switcher:
             sid = w.get("sid")
             if sid:                                   # журнал — в формат нового поставщика (07.12, 14.12)
                 sid = transcripts.handoff_copy(w["path"], sid, people.home_of(w), nxt) or sid
-            cmd = (models.command(self.base, nxt, st, path=w["path"]) + repos.flags(st, w["path"])
+            cmd = (models.command(self.base, nxt, st, home=people.home_of(w), path=w["path"])
+                   + repos.flags(st, w["path"])
                    + transcripts.subscription_flag(nxt, w["path"], sid, people.home_of(w))
                    + transcripts.resume_args(sid)    # тот же разговор и те же репозитории
                    + " " + shlex.quote(go_note(name(nxt))))   # и сразу продолжает

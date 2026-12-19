@@ -33,7 +33,7 @@ import socket
 from itertools import pairwise
 from pathlib import Path
 
-from gas_pult import balance, base_mcp, google_guard, mcp, providers
+from gas_pult import balance, base_mcp, datapolicy, google_guard, mcp, providers
 from gas_pult.config import config_dir, write_private
 
 # Санкционные страны: запрещены у всех поставщиков (Z.ai и DeepSeek запрещают санкционные регионы без перечня;
@@ -541,3 +541,57 @@ def check_url(url: str) -> str:
     if url and (len(url) > 200 or not URL.match(url)):
         raise ValueError("адрес шлюза — вида https://шлюз.пример:8090, без логина, пароля и параметров")
     return url
+
+
+def unavailable_reason(profile: str, state: dict | None = None, *, countries=None, model: str = "",
+                       keys: dict | None = None) -> str:
+    """Почему выбранный поставщик или модель сейчас недоступны; ``""`` — доступен."""
+    pid = (profile or "claude").strip()
+    p = BY_ID.get(pid)
+    if not p:
+        return f"неизвестный поставщик «{pid}»"
+    if countries is not None and not allowed(pid, countries):
+        return f"{p['title']}: {DENY}"
+    if why := datapolicy.blocked(pid):
+        return f"{p['title']}: {why}"
+    if pid != "claude":
+        if not has_gateway(pid, state):
+            return no_gateway(p)
+        if not has_key(pid, keys):
+            return f"нет ключа {p['title']} — добавьте его в «Подключения» → «Модели»"
+        if pid in balance.marked(state or {}):
+            return f"у поставщика {p['title']} закончился баланс — пополните счёт или выберите другой вариант"
+    if model:
+        try:
+            check_model(pid, model)
+        except ValueError as e:
+            return str(e)
+    return ""
+
+
+def available_alternatives(state: dict | None = None, *, countries=None, exclude: str = "",
+                           keys: dict | None = None, include_claude: bool = False) -> list[dict]:
+    """Доступные сейчас разрешённые поставщики и их модели (без тихого подсовывания Claude или заблокированных)."""
+    st = state or {}
+    kmap = providers.load_keys() if keys is None else keys
+    out: list[dict] = []
+    for p in PROFILES:
+        pid = p["id"]
+        if pid == exclude or (pid == "claude" and not include_claude):
+            continue
+        if unavailable_reason(pid, st, countries=countries, keys=kmap):
+            continue
+        if pid == "openrouter":
+            ms = list(OPENROUTER_APPROVED)
+        else:
+            main, fast = models_of(p, st)
+            ms = [m for m in dict.fromkeys((main, fast)) if m]
+        out.append({"id": pid, "title": p["title"], "models": ms})
+    return out
+
+
+def format_alternatives(alts: list[dict]) -> str:
+    if not alts:
+        return "Доступных разрешённых поставщиков сейчас нет — проверьте ключи и баланс в «Подключения» → «Модели»."
+    parts = [f"{a['title']} ({', '.join(a['models'])})" if a["models"] else a["title"] for a in alts]
+    return "Доступные варианты: " + "; ".join(parts) + "."
