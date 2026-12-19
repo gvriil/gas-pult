@@ -3862,7 +3862,8 @@ function paintTools(s) {                              // строка поля: 
   const m = mode && isClaude ? (autoEff ? "Авто" : ["Быстро", "Обычно", "Глубоко"][k]) : [pn, rawM, eff].filter(Boolean).join(" · ") || "Авто";
   const mIc = mode && isClaude ? (autoEff ? "spark" : ["bolt", "chat", "spark"][k]) : (ag ? "term" : "chip");
   setHTML($("modeChip"), ic(mIc, "s16") + `<span>${esc(m)}</span>` + ic("chev", "s16"));
-  $("modeChip").title = mode && isClaude ? "Режим этого чата: быстро, обычно или глубоко" : "Модель и усилие этого чата: " + m;   // полностью — когда в кнопке обрезано
+  const mTip = mode && isClaude ? "Режим этого чата: быстро, обычно или глубоко" : "Модель и усилие этого чата: " + m;   // полностью — когда в кнопке обрезано
+  if ($("modeChip").title !== mTip) $("modeChip").title = mTip;     // тот же текст — не трогаем: опрос не мигает шапкой
   const mcpOk = ["owner", "admin"].includes(meta?.role) && !s?.space && (s?.harness || "claude") === "claude";
   setHidden($("mcpChip"), !mcpOk); setHidden($("modeChip"), !s || meta?.role === "viewer");
 }
