@@ -62,7 +62,7 @@ def test_retry_once_only_runner_not_acquired():
     assert "  actions: write\n" in r
     assert "github.event.workflow_run.run_attempt == 1" in r                       # один раз
     only = "fromJSON('[\"schedule\", \"workflow_dispatch\"]'), github.event.workflow_run.event"
-    assert only in r                                                  # отмены новым пушем (одна группа ветки) не повторяем
+    assert only in r                                    # отмены новым пушем не повторяем
     script = r.split("        run: |\n", 1)[1]
     script = "\n".join(line[10:] for line in script.splitlines())
     assert '.conclusion == "cancelled" and (.steps | length) == 0' in script      # только «раннер не взял»
