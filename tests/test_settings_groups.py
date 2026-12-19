@@ -48,14 +48,12 @@ def test_role_conditions_kept():
         assert f"...({cond} ? [" in line, (label, line[:100])
 
 
-def test_space_has_own_connections_not_owner():
-    """GAS-38: интеграции владельца (/api/mcp не в SPACE_OK) — без пространства; в пространстве — свои (GAS-38 (в),
-    js/spacemcp.js, /api/space/mcp)."""
+def test_one_connections_entry_for_everyone():
+    """0015 + владелец 19.12: набор один для всех, разница — в правах. Один пункт «Подключения» — не наблюдателю, всем
+    остальным (владелец, админ, участник, человек пространства); у пространства своего листа больше нет."""
     lines = [x for x in SET.splitlines() if 'label: "Подключения"' in x]
-    assert len(lines) == 2
-    owner = next(x for x in lines if "go:integrations" in x)
-    space = next(x for x in lines if "spacemcp" in x)
-    assert "!meta?.space" in owner and "meta?.space &&" in space
+    assert len(lines) == 1 and 'go("go:integrations")' in lines[0] and "spacemcp" not in lines[0]
+    assert '...(meta?.role !== "viewer" ? [{ label: "Подключения"' in lines[0]
 
 
 def test_no_country_item():
