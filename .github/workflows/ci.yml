@@ -193,11 +193,11 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pyproject.toml') }}
       # 22.11: фокус-ссылка на нескольких устройствах — три движка (tests/e2e/focus_devices_live.py): chromium (он же
-      # Chrome и Edge), firefox, webkit (Safari, iPhone). В PR (19.12) — только chromium: три движка и покрытие
-      # удлиняли проверку на минуты; firefox и webkit — после слияния в main и по ночам.
+      # Chrome и Edge), firefox, webkit (Safari, iPhone). В PR (19.12) — chromium и webkit (на webkit сами идут снимки
+      # 390 px в двух e2e-сценариях); firefox и покрытие — после слияния в main и по ночам.
       - name: браузеры Playwright
         env:
-          ENGINES: ${{ github.event_name == 'pull_request' && 'chromium' || 'chromium firefox webkit' }}
+          ENGINES: ${{ github.event_name == 'pull_request' && 'chromium webkit' || 'chromium firefox webkit' }}
         run: python -m playwright install --with-deps $ENGINES
       - name: браузерные тесты — без пропусков (остальные идут в задании test на 3.11–3.14)
         # pipefail: без него код шага — код tee (0), и упавшие тесты не валили задание (16.11: 35 упавших — «зелёный»)
@@ -210,7 +210,7 @@ jobs:
           files=$(grep -l -E 'playwright|"e2e"' tests/test_*.py)
           echo "браузерных файлов: $(echo "$files" | wc -l)"
           if [ -n "$PR" ]; then
-            skip="SKIPPED.*(playwright|браузер|chromium)"      # firefox и webkit в PR не ставятся — пропуск законен
+            skip="SKIPPED.*(playwright|браузер|chromium|webkit)"      # firefox в PR не ставится — пропуск законен
             pytest -q -rs -n 3 --dist loadfile $files | tee browser.log
           else
             skip="SKIPPED.*(playwright|браузер|chromium|firefox|webkit)"
