@@ -418,6 +418,35 @@ class SpacesPart:
             raise ValueError(CLOSED_PROVIDER)
         return "" if found[0]["id"] == own else found[0]["id"]
 
+    def space_choices(self, slug: str, uid=None) -> list[dict]:
+        """Поставщики и модели пространства, открытые человеку ``uid`` («Люди» → «Поставщики»)."""
+        shut = self.person_closed(uid) if uid is not None else set()
+        return space_models.choices(slug, self.cfg.models, closed=shut)
+
+    def space_launchable(self, slug: str, uid=None) -> list[dict]:
+        """То же, но только то, что человеку разрешено ЗАПУСТИТЬ (``paid_access``: личный Claude Max не передаётся,
+        платные модели — по галочке владельца): в окне выбора нет пунктов, которые потом откажут."""
+        out = []
+        for p in self.space_choices(slug, uid):
+            try:
+                self._verify_paid_launch(p["id"], uid, tenant_slug=slug)
+            except ValueError:
+                continue
+            out.append(p)
+        return out
+
+    def space_pick(self, slug: str, uid=None, profile: str = "", model: str = "") -> tuple[str, str]:
+        """Выбор поставщика и модели НОВОГО чата (окно «Чем работать»): только из ``space_choices`` — чужого и закрытого
+        человеку нет. Пусто — как было (профиль пространства). Модель пуста — по умолчанию поставщика."""
+        if not profile:
+            return "", ""
+        found = self.space_launchable(slug, uid)
+        if not any(p["id"] == profile for p in found):
+            raise ValueError("этого поставщика в пространстве нет — выберите из списка")
+        if model:
+            space_models.check(found, profile, model)
+        return profile, ("" if profile == space_agy.MARK else model)
+
     # ---------- модель чата пространства — амбассадору (владелец 18.12, space_models.py) ----------
     def space_models(self, slug: str, w: dict, uid=None) -> dict:
         """Из чего выбрать модель чата ``w`` и что сейчас: поставщик и модель, с которыми запущено окно; закрытого

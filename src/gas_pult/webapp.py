@@ -135,6 +135,9 @@ from gas_pult import (
     wsock,
 )
 from gas_pult import brief as morning_brief  # noqa: F401 — «brief» ниже — «Кратко» для озвучки; webapp.morning_brief жив
+from gas_pult import (
+    whatsnew as whatsnew_mod,  # «Что нового»: whatsnew.json + фрагменты whatsnew.d/
+)
 from gas_pult.access import (  # noqa: F401 — таблица прав переехала в access.py; старые имена webapp.* живы
     ADMIN_OK,
     BRIEF,
@@ -1110,7 +1113,7 @@ def handler(panel: Panel):
             body = brand.botsmith_page(body) if demo else body
             origin_pages[key] = (body, gzip.compress(body, 9))
         return origin_pages.get(key) or plain
-    whatsnew = json.loads(resources.files("gas_pult").joinpath("web/whatsnew.json").read_text(encoding="utf-8"))
+    whatsnew = whatsnew_mod.load()          # whatsnew.json + фрагменты whatsnew.d/ (по одному на изменение)
     offer_page = resources.files("gas_pult").joinpath("web/offer.html").read_bytes()
     q_page = resources.files("gas_pult").joinpath("web/q.html").read_bytes()     # анкета клиента (0010)
     # /terms — без входа (17.11); версия и дата — из terms.VERSION (одно место, аудит 24.11)
