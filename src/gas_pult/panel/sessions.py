@@ -812,9 +812,9 @@ class SessionsPart:
         """Передача журнала на шлюз не Anthropic без 422 и без дублей: копия создаётся только если в журнале есть
         служебные блоки Claude Code; если создана — старый sid помечается ``replaced_by``, название/закрепления/MCP/
         фокус переносятся на новый."""
-        if not sid or profile in ("", "claude"):
+        if not sid:
             return sid
-        new_sid = transcripts.gateway_copy(path, sid, home)
+        new_sid = transcripts.handoff_copy(path, sid, home, profile or "claude")   # формат нового поставщика
         if not new_sid or new_sid == sid:
             return sid
         self.chat_moved(path, sid, new_sid, focus_rids)

@@ -1978,12 +1978,15 @@ function renderNav() {
   const groups = ordBy("proj", projs.filter((p) => !p.pinned), (p) => "P" + p.id).map((p) => pv(p)).join("");
   const recent = ordBy("chats", ss.filter((x) => !x.pinned && hit(nm(x))).sort((a, b) => lastMsg(b) - lastMsg(a)), skey);
   const cmds = q ? palCmds().filter((c) => hit(c.label + " " + (c.kw || ""))) : [];   // палитра: при поиске — и команды
+  const orphN = (projData?.orphans || []).reduce((n, x) => n + (x.chats || 0), 0);
+  const orph = orphN && !q ? `<div class="nrow" role="listitem" tabindex="0" data-norph>${ic("chat", "ncmd")}<span class="nm">Чаты без проекта</span><span class="tm">${orphN}</span></div>` : "";
   const canNewP = projOn() && meta?.role !== "viewer" && !q;           // «+» — «Новый проект» (и когда проектов ещё нет)
   const secP = `<div class="nav-sec has-add" role="presentation">${fold("proj", "Проекты")}<button type="button" class="nav-add" data-nnewp aria-label="Новый проект" title="Новый проект">${ic("plus")}</button></div>`;
   const h = (pins ? fold("pins", "Закреплённые") + (shut("pins") ? "" : pins) : "")
     + (groups ? (canNewP ? secP : fold("proj", "Проекты")) + (shut("proj") ? "" : groups) : canNewP ? secP : "")
-    + (recent.length || !cmds.length ? fold("chats", "Чаты") : "") + (shut("chats") ? ""
-    : recent.length ? recent.map((x) => navRow(x, false, "chats")).join("") : cmds.length ? "" : `<p class="nav-empty">${q ? "Ничего не нашлось" : "Чатов пока нет — «Новый чат» вверху"}</p>`)
+    + (recent.length || !cmds.length || orph ? fold("chats", "Чаты") : "")
+    + (shut("chats") ? ""
+    : orph + (recent.length ? recent.map((x) => navRow(x, false, "chats")).join("") : cmds.length || orph ? "" : `<p class="nav-empty">${q ? "Ничего не нашлось" : "Чатов пока нет — «Новый чат» вверху"}</p>`))
     + (cmds.length ? sec("Команды") + cmds.map((c) => `<div class="nrow cmd" data-ncmd="${c.id}" role="listitem" tabindex="0">${ic(c.icon, "ncmd")}<span class="nm">${esc(c.label)}</span></div>`).join("") : "");
   if (NAV.html !== h) { NAV.html = h; $("navList").innerHTML = h; }   // опрос раз в 3–10 с — DOM только при изменении
   const allShut = !NAV.exp.size && [...$("navList").querySelectorAll("[data-nsec]")].every((b) => NAV.shut.has(b.dataset.nsec));
@@ -2090,18 +2093,12 @@ async function projArchive() {                       // «⋯» → «Архив
     label: p.name,
     icon: p.deleted ? "trash" : "folder",
     sub: p.deleted ? "в корзине — вернуть в список (папка на диске цела)" : "в архиве — вернуть в список",
-    run: () => projUpdate(p.id, { archived: false, deleted: false }, "«" + p.name + "» — снова в списке"),
-  }))
+    run: () => projUpdate(p.id, { archived: false, deleted: false }, "«" + p.name + "» — снова в списке (чаты из корзины вернулись)"),
+  })).flatMap((x, i) => ps[i].deleted ? [x, { label: "Стереть переписку «" + ps[i].name + "» навсегда", icon: "trash", danger: true, sub: "только чаты из корзины; папка цела", run: () => part("projdelete").then((m) => m.purge(ps[i])) }] : [x])
     : [{ info: true, icon: "archive", label: "Архив и корзина пусты", sub: "убрать проект — «⋯» у проекта в панели чатов" }]);
 }
-function projDelete(p) {                             // мягкое удаление в корзину (правило 25.11: диск не трогаем)
-  const wins = (p.sessions || []).length;
-  const bg = sSheet(hv("sheet.project-delete"), "Убрать проект из пульта?", `<p class="note">Проект <b>${esc(p.name)}</b> скроется из списка пульта и попадёт в корзину (хранится бессрочно).</p>
-    <p class="note">${wins ? `Живых окон: ${wins} — они продолжат работать. ` : ""}Папка на диске <code>${esc(p.path || p.folder || "")}</code> и журналы чатов НЕ удаляются. Вернуть можно в любой момент через «⋯» → «Открыть архив проектов».</p>
-    <button class="btn wide danger" type="button" data-pdel="1">Убрать в корзину</button>`, (b) => {
-    if (b.dataset.pdel) { bg.remove(); projUpdate(p.id, { deleted: true }, "«" + p.name + "» — в корзине"); }
-  });
-}
+const projDelete = (p) => part("projdelete").then((m) => m.del(p));          // удаление проекта: выбор, счётчики — js/projdelete.js
+const orphanChats = () => part("projdelete").then((m) => m.orphans());       // «Чаты без проекта» (после «чаты оставить»)
 $("navMoreBtn").onclick = (e) => popMenu(e.currentTarget, [
   ...(meta?.role !== "viewer" ? [{ label: "Создать проект", icon: "plus", run: () => newProject() }] : []),
   ...(meta?.role !== "viewer" && !meta?.space ? [{ label: "Создать из модуля", icon: "puzzle", run: () => modulesView() }] : []),
@@ -2158,7 +2155,7 @@ function navItems0(row) {
       { label: "Открыть проект", icon: "folder", run: () => navProject(p.id) },
       ...(meta?.role === "owner" && !FOCUS ? [{ label: "Переименовать", icon: "edit", sub: "название в списке; папка на диске не меняется", run: () => projRename(p) },
         { label: "Убрать в архив", icon: "archive", sub: "скрыть из списка; папка и чаты не меняются", run: () => projUpdate(p.id, { archived: true }, "«" + p.name + "» — в архиве") },
-        { label: "Убрать проект из пульта", icon: "trash", danger: true, sub: "в корзину бессрочно; папка на диске цела", run: () => projDelete(p) }] : []),
+        { label: "Удалить проект…", icon: "trash", danger: true, sub: "в корзину; папка на диске цела", run: () => projDelete(p) }] : []),
       ...(meta?.role === "owner" && !FOCUS ? [{ label: "Создать фокус-ссылку на проект", icon: "qr", run: () => focusLink(null, p.id) },
         { label: "Создать демо-ссылку", icon: "eye", sub: "несколько устройств, только просмотр и выбор вариантов", run: () => focusLink(null, p.id, "demo") }] : [])];
   }
@@ -2200,6 +2197,7 @@ function undoBar(text, undo, commit, ms = 5000) {
 $("navList").addEventListener("click", (e) => {
   if (NAV.held) { NAV.held = false; return; }          // долгое нажатие уже открыло меню
   if (e.target.closest("[data-nnewp]")) return newProject();
+  if (e.target.closest("[data-norph]")) { navOpen(false); return orphanChats(); }
   const sb = e.target.closest("[data-nsec]");
   if (sb) { const k = sb.dataset.nsec; NAV.shut.has(k) ? NAV.shut.delete(k) : NAV.shut.add(k); navSave(); return $("navList").querySelector(`[data-nsec=${k}]`)?.focus(); }
   const row = e.target.closest(".nrow"); if (!row) return;
@@ -3858,7 +3856,7 @@ let projData = null, proj = null, projInfo = null, projTab = "active", projQ = "
 let projDone = null, projDoneQ = null;                // завершённые чаты открытого проекта и поиск, по которому загружены
 const projOn = () => !!meta?.projects_ui && !FOCUS;   // и в пространстве клиента (GAS-38)
 const projMode = () => projOn() && homeMode === "projects";
-const projOf = (id) => [...projData?.projects || [], ...projData?.space_projects || []].find((p) => p.id === id);   // и проекты пространств
+const projOf = (id) => [...projData?.projects || [], ...projData?.space_projects || [], ...projData?.orphans || []].find((p) => p.id === id);   // и проекты пространств
 function setMode(m) { homeMode = m; store("homeMode", m); if (m !== "projects") proj = null; }
 const chatWord = (n) => { const f = agoPlural(n); return n + " " + (f === "one" ? "чат" : f === "few" ? "чата" : "чатов"); };
 const msgWord = (n) => { const f = agoPlural(n); return n + " " + (f === "one" ? "сообщение" : f === "few" ? "сообщения" : "сообщений"); };
@@ -3969,7 +3967,7 @@ async function projectResume(sid, btn) {
 // Завершённый чат не заканчивается (владелец 20.11): пишете — окно поднимается с этим разговором (--resume), сообщение
 // уходит, когда Claude готов; пустое — просто открыть чат.
 async function resumeWith(sid, text, bg) {
-  const p0 = projOf(proj), btn = bg?.querySelector("[data-go-resume]"); if (!p0) return;
+  const p0 = projOf(bg?.dataset.pid || proj), btn = bg?.querySelector("[data-go-resume]"); if (!p0) return;
   if (btn) btn.disabled = true;
   let d; try { d = await api("/api/project/resume", { id: p0.id, sid }); }
   catch (e) { if (btn) btn.disabled = false; return toast("Не вышло: " + e.message, 5000); }   // шторка и текст на месте
@@ -3979,9 +3977,9 @@ async function resumeWith(sid, text, bg) {
   for (let n = 0; n < 12 && !["idle", "dialog"].includes(sessions.find((x) => x.id === id)?.status); n++) { await new Promise((r) => setTimeout(r, 1500)); await refresh(); }
   p.after = lastNo(hist, histRev); p.state = "sending"; renderChat(true); deliver(p);   // лента уже загружена
 }
-async function chatView(sid) {                         // переписка завершённого чата — без окна, внизу «Продолжить»
-  const p = projOf(proj), c = projDone?.chats.find((x) => x.sid === sid); if (!p) return;
-  const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.project-chat");
+async function chatView(sid, pid, chat) {              // переписка завершённого чата — без окна, внизу «Продолжить»; pid и chat — чат убранного проекта
+  const p = projOf(pid || proj), c = chat || projDone?.chats.find((x) => x.sid === sid); if (!p) return;
+  const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.pid = pid || ""; bg.dataset.help = hv("sheet.project-chat");
   bg.innerHTML = `<div class="sheet chatv" role="dialog"><h3></h3><div class="chatv-list chat">${skelMsgs()}</div>
     <div class="row2">${c?.mine && meta?.role !== "viewer" ? `<input id="cvIn" autocomplete="off" placeholder="Напишите — чат продолжится" aria-label="Сообщение"><button class="btn" data-go-resume>Отправить</button>` : ""}</div><button class="cancel" data-close>Закрыть</button></div>`;
   bg.querySelector("h3").textContent = c?.title || "Чат";
@@ -7897,8 +7895,7 @@ afterPaint(() => part("look").then((m) => m.init()).catch(() => {}));
 if (!DEMO || params.has("steps")) afterPaint(() => part("steplog").then((m) => m.init()).catch(() => {}));   // «Ход работы» (26.11)
 afterPaint(() => part("dropfiles").catch(() => {}));   // перетаскивание и вставка файлов (js/dropfiles.js)
 if (tg) { tg.ready(); tg.expand(); try { tg.disableVerticalSwipes?.(); } catch (e) {} tg.BackButton.onClick(back); tg.onEvent?.("themeChanged", applyTheme); tg.onEvent?.("viewportChanged", () => { fitViewport(); keepAnch(); }); }
-// Плавающее окно Telegram (iPad, компьютер): полный экран — только по выбору (tgFull = "1", владелец 18.12);
-// вышел из него — выбор снят. tests/test_tg_fullscreen.py
+// Полный экран Telegram — только по выбору (tgFull = "1", 18.12); вышел — выбор снят. test_tg_fullscreen.py
 const tgBig = () => !!tg?.isVersionAtLeast?.("8.0") && screen.width >= 700;
 function tgFull() {
   const a = tg.contentSafeAreaInset || {}, b = tg.safeAreaInset || {};

@@ -216,7 +216,7 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         self.lab.seal(self.lab.of_window(self.focus, w), str(w.get("sid") or ""))
 
         def gateway(path, sid, home, profile, rids):
-            new = transcripts.gateway_copy(path, sid, home) if profile not in ("", "claude") else ""
+            new = transcripts.handoff_copy(path, sid, home, profile or "claude")   # формат нового поставщика
             if new and new != sid:
                 self.chat_moved(path, sid, new, rids)
             return new or sid

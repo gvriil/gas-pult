@@ -403,8 +403,8 @@ class Switcher:
                 return self.tell(w, f"{head} — сессия «{w['name']}» переключена на {name(nxt)}", failed, nxt, kind,
                                  code)
             sid = w.get("sid")
-            if nxt != "claude" and sid:               # шлюзы не Anthropic: продолжить с чистой копии журнала (07.12)
-                sid = transcripts.gateway_copy(w["path"], sid, people.home_of(w)) or sid
+            if sid:                                   # журнал — в формат нового поставщика (07.12, 14.12)
+                sid = transcripts.handoff_copy(w["path"], sid, people.home_of(w), nxt) or sid
             cmd = (models.command(self.base, nxt, st, path=w["path"]) + repos.flags(st, w["path"])
                    + transcripts.subscription_flag(nxt, w["path"], sid, people.home_of(w))
                    + transcripts.resume_args(sid)    # тот же разговор и те же репозитории

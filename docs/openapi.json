@@ -10124,6 +10124,95 @@
     }
    }
   },
+  "/api/project/delete": {
+   "post": {
+    "summary": "Удалить проект: чаты остаются или уходят в корзину вместе с ним; папка цела",
+    "tags": [
+     "Проекты и чаты"
+    ],
+    "operationId": "post_project_delete",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "mode": {},
+         "force": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/project/delete-preview": {
+   "get": {
+    "summary": "Что затронет удаление проекта: чаты, файлы, открытые окна",
+    "tags": [
+     "Проекты и чаты"
+    ],
+    "operationId": "get_project_delete_preview",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
   "/api/project/file": {
    "get": {
     "summary": "Документ из папки проекта (PDF, Office, архив): владелец и фокус — только папки проекта",
@@ -10271,6 +10360,52 @@
          "folder": {},
          "profile": {},
          "model": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+  "/api/project/purge": {
+   "post": {
+    "summary": "Стереть переписку удалённого проекта навсегда (подтверждение названием)",
+    "tags": [
+     "Проекты и чаты"
+    ],
+    "operationId": "post_project_purge",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "confirm": {}
         }
        }
       }
@@ -10558,7 +10693,8 @@
           "fallback": {},
           "space": {},
           "moving": {},
-          "space_projects": {}
+          "space_projects": {},
+          "orphans": {}
          }
         }
        }
@@ -16127,7 +16263,8 @@
           "fallback": {},
           "space": {},
           "moving": {},
-          "space_projects": {}
+          "space_projects": {},
+          "orphans": {}
          }
         }
        }
