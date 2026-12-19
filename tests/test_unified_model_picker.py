@@ -1,4 +1,4 @@
-"""Единый выбор модели в пространстве (владелец 19.12): логотипы, группы «Подписки» → «OpenRouter и ключи API», у
+"""Единый выбор модели в пространстве (владелец 19.12): логотипы, группы «Подписки» → «OpenRouter и другие ключи», у
 поставщика — модель и усилие (где оно есть); открытый чат — перезапуск с выбранным, новый — в черновик."""
 
 import os
@@ -50,7 +50,7 @@ def test_e2e_groups_logos_efforts_and_apply(w, h):
                         "model: 'Opus 5.5' }))")
             pg.wait_for_selector(".mpick .mp-prov")
             heads = [x.lower() for x in pg.locator(".mpick .mp-body > .mp-h").all_inner_texts()]
-            assert heads == ["подписки", "openrouter и ключи api"], heads                # сначала подписки
+            assert heads == ["подписки", "openrouter и другие ключи"], heads                # сначала подписки
             titles = [t.strip().split("\n")[0] for t in pg.locator(".mpick .mp-ph").all_inner_texts()]
             assert titles == ["Claude", "Gemini", "OpenRouter"], titles
             assert pg.locator(".mpick .mp-ph .brand-ic").count() == 3                   # у каждого поставщика логотип
