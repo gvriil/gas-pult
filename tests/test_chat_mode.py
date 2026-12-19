@@ -74,12 +74,12 @@ def test_launch_of_space_window_follows_the_same_mode(tmp_path, monkeypatch, mod
     root = tmp_path / "tenants"
     root.mkdir()
     t = {"slug": "demo-1", "jurisdiction": "", "profile": "openrouter"}
-    cmd = tenants.command(t, base_root=root, sid=SID_A)
+    cmd = tenants.with_mode(tenants.command(t, base_root=root), SID_A)
     assert ("CLAUDE_CODE_DISABLE_AUTO_MEMORY=1" in cmd) is env
     assert ('--strict-mcp-config --mcp-config \'{"mcpServers":{}}\'' in cmd) is empty_mcp
     assert ("CLAUDE_CODE_DISABLE_CLAUDE_MDS=1" in cmd) is (mode == "isolated")
     assert cmd.startswith("export PATH=")                                 # env — после export, перед claude
-    plain = tenants.command(t, base_root=root)                            # без sid (старые пути) — как было
+    plain = tenants.with_mode(tenants.command(t, base_root=root), "")     # без sid (старые пути) — как было
     assert "DISABLE_AUTO_MEMORY" not in plain and "--strict-mcp-config" not in plain
 
 

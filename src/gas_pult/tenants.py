@@ -326,7 +326,7 @@ def path_env(slug: str, base_root: Path | None = None) -> str:
 OAUTH_FILE = "oauth-token"   # долгий токен подписки в config/claude пространства (0600 его пользователя)
 
 
-def command(t: dict, base: str = "claude", base_root: Path | None = None, profile: str = "", sid: str = "") -> str:
+def command(t: dict, base: str = "claude", base_root: Path | None = None, profile: str = "") -> str:
     """Команда запуска Claude Code в пространстве: своя папка Claude и файл настроек профиля с ключом (его пишет
     ``pult-tenant key`` в ``config/profiles/<id>.json``, 0600). «claude» — только после ручного входа владельца.
     ``profile`` — поставщик этого чата (амбассадор выбрал, ``space_models``); пусто — профиль пространства.
@@ -344,9 +344,18 @@ def command(t: dict, base: str = "claude", base_root: Path | None = None, profil
         # пространства, пульт его не читает — только проверяет, что он есть. Токен читает сама оболочка окна и отдаёт
         # Claude Code переменной: в командной строке процесса его нет, вход не истекает, как /login.
         base = f'CLAUDE_CODE_OAUTH_TOKEN="$(cat {shlex.quote(str(p["claude"] / OAUTH_FILE))})" {base}'
-    mode = chatmode.of_data(sid)                 # режим чата (память, инструкции, подключения) — как у владельца
-    return (f"export PATH={shlex.quote(path_env(t['slug'], base_root))}; "
-            f"{chatmode.env(mode)}{models.with_home(base, p['claude'])}{chatmode.space_flags(mode)}")
+    return f"export PATH={shlex.quote(path_env(t['slug'], base_root))}; {models.with_home(base, p['claude'])}"
+
+
+def with_mode(cmd: str, sid: str) -> str:
+    """Режим чата (``chatmode``; память, инструкции, подключения) — в команду окна пространства: переменные — после
+    ``export PATH=…;`` и перед ``claude``, пустой набор MCP — в конце. Один код с окнами владельца (0015). Без режима
+    (и без ``sid``) команда как была."""
+    mode = chatmode.of_data(sid)
+    if mode == chatmode.NORMAL:
+        return cmd
+    head, sep, rest = cmd.partition("; ") if cmd.startswith("export PATH=") else ("", "", cmd)
+    return f"{head}{sep}{chatmode.env(mode)}{rest}{chatmode.space_flags(mode)}"
 
 
 def usable_profile(t: dict, wanted: str, have: set[str]) -> tuple[str, str]:
@@ -402,7 +411,8 @@ def new_window(slug: str, name: str, path: str = "", session: str = "main", base
     have, notice = have_profiles(slug), ""
     if have is not None:                                # файла профиля нет — запасной профиль или понятная ошибка
         profile, notice = usable_profile(t, profile, have)
-    cmd = with_notice(command(t, base_root=base_root, sid=sid, **({"profile": profile} if profile else {})), notice)
+    cmd = with_mode(with_notice(command(t, base_root=base_root, **({"profile": profile} if profile else {})), notice),
+                    sid)
     cmd += f" {args}" if args else ""
     return tm.new_window(name, path or str(paths(slug, base_root)["home"]), cmd,
                          mark=profile or t.get("profile") or "claude", **({"sid": sid} if sid else {}))

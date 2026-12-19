@@ -575,7 +575,7 @@ def test_fork_tables_keep_chain_paths():
                                     "/api/space/mcp/add", "/api/space/mcp/remove", *webapp.CONFIRM_API,
                                     "/api/tty/type", "/api/tty/key", "/api/tty/size", "/api/desktop/tabs",
                                     "/api/desktop/tabs/shot", "/api/desktop/tabs/act"}
-    assert set(routes.POST_W) == {"/api/mcp/finish", "/api/chat/mcp", "/api/space/connect", "/api/help/call",
+    assert set(routes.POST_W) == {"/api/mcp/finish", "/api/chat/mcp", "/api/chat/mode", "/api/space/connect", "/api/help/call",
                                   "/api/run", "/api/run/term", "/api/bug", webapp.NOTIFY_DONE, "/api/send",
                                   "/api/resend", "/api/rename", "/api/title", "/api/active", "/api/notify/level",
                                   "/api/command", "/api/model", "/api/effort", "/api/key", "/api/select"}

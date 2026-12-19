@@ -133,7 +133,7 @@ class Watch:
                 sid = built[0]
             except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
                 print(f"журнал для перехода в {slug}:", e, flush=True)   # не вышло — пробуем прежний журнал
-        cmd = (tenants.with_notice(tenants.command(t, profile=prof, sid=sid or ""), notice)
+        cmd = (tenants.with_mode(tenants.with_notice(tenants.command(t, profile=prof), notice), sid or "")
                + transcripts.resume_args(sid) + " " + shlex.quote(fallback.go_note(fallback.name(prof))))
         self.done[key] = self.clock()
         tm.respawn(w["id"], w["path"], cmd, mark=prof, sid=sid or None)

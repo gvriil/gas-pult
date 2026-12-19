@@ -1162,7 +1162,8 @@ class SessionsPart:
                 kw = {"profile": profile}
             self._verify_paid_launch(profile, uid, focus_rec=focus_rec, window_profile=w.get("mark") or "",
                                      tenant_slug=w["space"])
-            cmd = (tenants.with_notice(tenants.command(t, sid=transcripts.valid_sid(w.get("sid")), **kw), notice)
+            cmd = (tenants.with_mode(tenants.with_notice(tenants.command(t, **kw), notice),
+                                     transcripts.valid_sid(w.get("sid")))
                    + repos.flags(self.pult.state(), w["path"]))
             sid, again = transcripts.valid_sid(w.get("sid")), cmd + " --continue"
             if sid and any(x["id"] != wid and x.get("path") == w["path"] for x in self.tmux.windows()):
