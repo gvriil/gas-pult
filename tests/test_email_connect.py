@@ -79,3 +79,17 @@ def test_down_after_failed_send_same_for_any_address(tmp_path):
     s.sender = lambda smtp, msg: None
     s.deliver("ivan@example.test", "т", "т")
     assert s.down() is False
+
+
+def test_config_with_connect_loads_and_emailcode_sees_it(monkeypatch, tmp_path):
+    from gas_pult import config
+    d = tmp_path / "cfg"
+    d.mkdir()
+    monkeypatch.setenv("GAS_PULT_CONFIG_DIR", str(d))
+    (d / "token").write_text("1:T")
+    (d / "config.toml").write_text('owners = [1]\n\n[email]\nhost = "mail.example.test"\nuser = "a@example.test"\n'
+                                   'connect = "192.0.2.1"\n')
+    cfg = config.load()
+    assert cfg.email["connect"] == "192.0.2.1"
+    smtp = emailcode.smtp_settings(cfg.email, {"smtp": "x"})
+    assert smtp.connect == "192.0.2.1" and smtp.host == "mail.example.test"
