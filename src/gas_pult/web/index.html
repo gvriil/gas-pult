@@ -559,6 +559,10 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
          padding: 12px; margin: 0 0 8px; animation: up .2s var(--ease-out); }
   .ask .q { font-weight: 600; margin: 0 0 8px; display: flex; gap: 8px; align-items: flex-start; color: var(--text-primary); }
   .ask .q .i { color: var(--status-approval); margin-top: 1px; }
+  .ask .ask-why { margin: 0 0 10px; color: var(--text-secondary); line-height: 1.45; }
+  .ask .ask-acts { display: flex; flex-wrap: wrap; gap: 8px; } .ask .ask-acts .btn { width: auto; flex: 0 0 auto; margin: 0; } .ask .ask-acts .btn.ghost { background: var(--bg-surface); }
+  .ask .ask-more { margin: 0 0 10px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); } .ask .ask-more summary { cursor: pointer; }
+  .ask .ask-more pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: calc(12px * var(--fz, 1)); }
   .ask button.opt { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; border: 1px solid var(--border-subtle); background: var(--bg-surface);
                     border-radius: var(--radius-md); padding: 11px 12px; margin: 0 0 6px; min-height: 48px; }
   .ask button.opt.sel { border-color: var(--status-approval); }
@@ -4221,6 +4225,16 @@ async function openSession(id, startTab) {
 }
 // Открыли спящую или остановленную сессию — она просыпается сама, без вопросов и кнопок (владелец 18.11: «кликнул —
 // значит пробуждается»). Спящая — пустой Enter заглушке claude-sleep; остановленная — Claude заново с продолжением.
+// Карточка «Чат не проснулся»: причина человеческим языком с заглавной буквы, техническое — под «Подробнее»;
+// главная кнопка — «Разбудить снова», «Сменить модель» — вторичная; кнопки в ряд по содержимому.
+function wakeCard(why, id) {
+  const raw = String(why || "").trim().replace(/^чат не проснулся[.:—\s-]*/i, "");
+  const tech = !raw || /[\/\\]|errno|traceback|exception|exit code|код \d|\.py\b|not found|\bat \w+\(|^\W*\{/i.test(raw) || raw.length > 140;
+  const human = tech ? "Не удалось запустить программу чата. Можно разбудить его снова или сменить модель." : raw.charAt(0).toUpperCase() + raw.slice(1) + (/[.!?]$/.test(raw) ? "" : ".");
+  const btns = meta?.role === "viewer" ? "" : `<div class="ask-acts"><button class="btn" data-rewake="${esc(id)}">Разбудить снова</button><button class="btn ghost" data-askswitch>${esc(T("act.switch"))}</button></div>`;
+  return `<div class="ask"><p class="q">${ic("warn")}<span>Чат не проснулся</span></p><p class="ask-why">${esc(human)}</p>`
+    + (tech && raw ? `<details class="ask-more"><summary>Подробнее</summary><pre>${esc(raw)}</pre></details>` : "") + btns + `</div>`;
+}
 // Одно пробуждение на окно (WAKING: id → промис true/false); причина неудачи — WAKE_ERR, без всплывашек.
 const WAKING = new Map(), WAKE_ERR = new Map();
 const asleep = (id) => ["sleep", "stopped"].includes(sessions.find((x) => x.id === id)?.status);
@@ -4264,7 +4278,7 @@ async function loadContent() {
     // чат не проснулся (нет программы, ключа, входа): переписка своя — она на экране, под ней причина и «Сменить модель»
     const why = asleep(id) && !WAKING.has(id) && WAKE_ERR.get(id);
     loginNotice(scr.login, current); if (!why) renderAsk(scr.lines, scr.auth, scr.ask);
-    else setAsk(`<div class="ask"><p class="q">${ic("warn")}<span>Чат не проснулся. ${esc(why)}</span></p>${meta?.role === "viewer" ? "" : `<button class="btn" data-askswitch>${esc(T("act.switch"))}</button><button class="btn quiet" data-rewake="${esc(current)}">Попробовать ещё</button>`}</div>`);
+    else setAsk(wakeCard(why, current));
     $("keys").hidden = tab !== "screen";                    // клавиши — на «Экране»; в переписке вопрос — карточкой
     if (tab === "chat") {
       const grew = !hist.length || h.items.at(-1)?.i !== hist.at(-1)?.i || h.items.at(-1)?.text.length !== hist.at(-1)?.text.length;
