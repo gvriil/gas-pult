@@ -41,3 +41,34 @@ def test_not_in_space_member_still_cannot_delete_owner_project(world):  # noqa: 
     from test_tenant_testers import MEMBER
     assert call(world, "/api/project/delete", {"id": "p-1", "mode": "all"}, who=MEMBER)[0] == 403   # без пространства
     assert "/api/project/delete" in access.OWNER_ONLY and "/api/project/delete" in access.SPACE_SHARED
+
+
+def folders(w, who=None):
+    kw = {"who": who} if who is not None else {}
+    d = call(w, "/api/projects", **kw)[1]
+    rows = d.get("projects", []) + d.get("space_projects", [])
+    return [x["folder"] if "folder" in x else x.get("name") for x in rows if str(x.get("id", "")).startswith("s:")]
+
+
+def test_project_list_is_fresh_right_after_delete_and_restore(chat):  # noqa: F811
+    """Финальный прогон alexey-354: удалённый проект ещё ~20 с оставался в /api/projects (кэш списка папок
+    пространства). Сразу после удаления, возврата и переноса список — свежий, и у участника, и у владельца."""
+    w = chat["w"]
+    call(w, "/api/project/new", {"name": "Касса"})
+    assert {"Меню", "Касса"} <= set(folders(w))                                        # список прогрет и закэширован
+    assert {"Меню", "Касса"} <= set(folders(w, OWNER))
+    assert call(w, "/api/project/delete", {"id": "s:demo:Касса", "mode": "all"})[0] == 200
+    assert "Касса" not in folders(w) and "Меню" in folders(w)                         # сразу, не через 20 секунд
+    tr = call(w, "/api/space/sessions")[1]["trash"]
+    assert call(w, "/api/space/restore", {"id": tr[0]["id"]})[0] == 200
+    assert "Касса" in folders(w)                                                      # вернули — сразу виден
+    assert call(w, "/api/project/delete", {"id": "s:demo:Касса", "mode": "all"}, who=OWNER)[0] == 200   # владелец
+    assert "Касса" not in folders(w, OWNER) and "Касса" not in folders(w)
+
+
+def test_panel_drops_only_the_deleted_row():
+    from pathlib import Path
+    js = Path(__file__).parent.parent / "src/gas_pult/web/js"
+    sd, pd = (js / "spacedel.js").read_text(encoding="utf-8"), (js / "projdelete.js").read_text(encoding="utf-8")
+    assert "projData = null" not in sd and "projData = null" not in pd                 # весь список не сбрасываем
+    assert "projects.filter((x) => x.id !== p.id)" in sd and "projects.filter((x) => x.id !== p.id)" in pd
