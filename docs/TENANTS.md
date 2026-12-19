@@ -158,6 +158,10 @@ remount,hidepid=off /proc`.
 файлы входа не трогает). В корневой копии `/usr/local/lib/pult-tenant` (`sudo -n …/bin/pult-tenant`) эта команда
 появится только после переустановки: `sudo bin/pult-tenant-root-install`.
 
+Персона `business_owner`: `create` и `agents` кладут в `config/claude/CLAUDE.md` блок «кто ты и как отвечаешь»
+(русский, роль, имя помощника — `--assistant Имя`, по умолчанию «Лагода», правило «людям ничего без «да» владельца»)
+между метками `lagoda:persona`; остальной текст файла и блок `napomni` не трогаются. Откат — убрать блок между метками.
+
 Проверить: `sudo bin/pult-tenant list` (смонтирован, tmux `active`, занято на диске);
 `systemctl status pult_t_demo.service`; `systemctl show pult_t_demo.slice -p MemoryMax -p CPUQuotaPerSecUSec -p TasksMax`;
 доступ пульта — от вашего пользователя `sudo -n -u pult_t_demo /usr/bin/tmux -S /srv/pult/tenants/demo/run/tmux/default -V`

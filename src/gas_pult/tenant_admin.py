@@ -31,7 +31,7 @@ import time
 from datetime import date
 from pathlib import Path
 
-from gas_pult import models, reviewers, secrets_guard, tenants
+from gas_pult import models, reviewers, secrets_guard, space_claudemd, tenants
 from gas_pult.tenants import GROUP_RO, GROUP_TENANTS, LAYOUT, LOGIN_WARNING
 
 SIZE = re.compile(r"^(\d{1,4})([MG])$")
@@ -305,7 +305,8 @@ def repair_journals(lay: Layout, s: Sys, slugs: list[str] | None = None) -> int:
     return total
 
 
-def meta_of(old: dict | None, slug: str, title=None, jurisdiction=None, persona=None, profile=None) -> dict:
+def meta_of(old: dict | None, slug: str, title=None, jurisdiction=None, persona=None, profile=None,
+            assistant=None) -> dict:
     """Описание пространства: старое + то, что передали явно; всё проверено. Профиль по умолчанию — с ключом API."""
     m = dict(old or {})
     if title is not None:
@@ -323,6 +324,8 @@ def meta_of(old: dict | None, slug: str, title=None, jurisdiction=None, persona=
     if prof == "claude" and not m.get("claude_login"):
         tenants.check_profile(prof, m["jurisdiction"])
     m["profile"] = prof or tenants.default_profile(m["jurisdiction"])
+    if assistant is not None:
+        m["assistant"] = space_claudemd.check_name(assistant)
     m.setdefault("created", time.strftime("%Y-%m-%dT%H:%M:%S"))
     return m
 
@@ -376,13 +379,13 @@ def need_setup(lay: Layout, s: Sys):
 
 def create(lay: Layout, s: Sys, slug: str, title=None, jurisdiction=None, persona=None, profile=None,
            budget: float | None = None, size: str = DEFAULT_SIZE, period: int | None = None,
-           day_cap: float | None = None, start: str | None = None) -> dict:
+           day_cap: float | None = None, start: str | None = None, assistant: str | None = None) -> dict:
     slug, size = tenants.check_slug(slug), check_size(size)
     need_setup(lay, s)
     p = tenants.paths(slug, lay.tenants)
     u = tenants.user_of(slug)
     old = tenants.load(slug, lay.tenants)
-    meta = meta_of(old, slug, title, jurisdiction, persona, profile)
+    meta = meta_of(old, slug, title, jurisdiction, persona, profile, assistant)
     if budget is not None and not 0 <= float(budget) <= 1000:
         raise ValueError("бюджет — от 0 до 1000 USD в день")
     if period is not None and not 1 <= int(period) <= 366:
@@ -441,7 +444,7 @@ def create(lay: Layout, s: Sys, slug: str, title=None, jurisdiction=None, person
         s.fix(p["secrets"], 0o600, u, u)
     if not p["audit"].exists():
         s.write(p["audit"], "", 0o640, "root", GROUP_RO)
-    install_agents(lay, s, slug)
+    install_agents(lay, s, slug, meta)
     # бюджет — запас на период (space_budget.py): норма в день × дни; прежние значения — если не заданы заново
     bo = (old or {}).get("budget") or {}
     daily = float(budget) if budget is not None else bo.get("daily", tenants.DEFAULT_BUDGET)
@@ -476,7 +479,23 @@ def create(lay: Layout, s: Sys, slug: str, title=None, jurisdiction=None, person
     return meta
 
 
-def install_agents(lay: Layout, s: Sys, slug: str):
+def install_persona(lay: Layout, s: Sys, slug: str, meta: dict | None = None):
+    """Памятка агенту в ``CLAUDE.md`` папки Claude пространства (``space_claudemd``) — для персоны «владелец бизнеса».
+    Существующий текст (блок ``napomni``, свои правки) не перезаписывается: блок между метками обновляется, нет —
+    дописывается в конец. Файл остаётся у пользователя пространства, 0600, как его пишет ``napomni``."""
+    t = meta or tenants.load(slug, lay.tenants) or {}
+    if not space_claudemd.applies(t):
+        return
+    p, u = tenants.paths(slug, lay.tenants), tenants.user_of(slug)
+    md = p["claude"] / "CLAUDE.md"
+    try:
+        old = md.read_text(encoding="utf-8")
+    except OSError:
+        old = ""
+    s.write(md, space_claudemd.merge(old, space_claudemd.block(t)), 0o600, u, u)
+
+
+def install_agents(lay: Layout, s: Sys, slug: str, meta: dict | None = None):
     """Слепые проверяющие (``reviewers.py``) — в папку Claude Code пространства: ``agents/`` (папка — пользователя
     пространства: свои агенты он может добавить) и сторож в ``hooks/`` (папка и файл — root: агент в пространстве
     сторожа не перепишет). Повторный запуск ничего не меняет; обновлённые в пакете файлы — переписывает."""
@@ -488,6 +507,7 @@ def install_agents(lay: Layout, s: Sys, slug: str):
             s.write(p["claude"] / rel, text, 0o755)
         else:
             s.write(p["claude"] / rel, text, 0o644, "root", u)
+    install_persona(lay, s, slug, meta)
 
 
 def agents(lay: Layout, s: Sys, slugs: list[str]):
@@ -1014,6 +1034,8 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("--day-cap", type=float,
                    help="потолок дня в нормах, например 3 (по умолчанию выключен; 0 — выключить)")
     c.add_argument("--start", help="первый день периода ГГГГ-ММ-ДД (по умолчанию — прежний или сегодня)")
+    c.add_argument("--assistant", help=f"имя помощника в CLAUDE.md персоны business_owner (по умолчанию "
+                   f"{space_claudemd.DEFAULT_NAME})")
     c.add_argument("--size", default=DEFAULT_SIZE, help="диск пространства (по умолчанию 2G)")
     sub.add_parser("list", help="пространства, их состояние и корзина")
     ag = sub.add_parser("agents", help="разложить слепых проверяющих в пространства (без имён — во все)")
@@ -1088,7 +1110,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if a.cmd == "create":
             create(lay, s, a.slug, a.title, a.jurisdiction, a.persona, a.profile, a.budget, a.size, a.period,
-                   a.day_cap, a.start)
+                   a.day_cap, a.start, a.assistant)
         elif a.cmd == "list":
             listing(lay, s)
         elif a.cmd == "agents":
