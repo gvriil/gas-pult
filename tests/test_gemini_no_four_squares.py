@@ -11,7 +11,7 @@ def test_layout():
     assert '<button class="dchip mode" id="modeChip" type="button"' in PAGE and 'id="mcpChip"' in PAGE
     assert '$("modeChip").onclick = () => ACTIONS.models();' in PAGE
     assert '$("mcpChip").onclick = () => ACTIONS.chatmcp();' in PAGE
-    assert "body:not(.split):not(.focus) #target { display: none; }" in PAGE
+    assert "body:not(.focus) #target { display: none; }" in PAGE
 
 
 def test_commands_for_developer():
