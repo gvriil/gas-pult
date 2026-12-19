@@ -580,14 +580,19 @@ class Codex(Harness):
     AUTO = " -c " + shlex.quote('approvals_reviewer="auto_review"')
 
     def launch(self, sid: str, resume: bool = False, path: str = "", guest_home: Path | None = None,
-               auto: str = "") -> str:
-        """``auto`` — окно владельца (``guest_agents.kw``): запросы проверяет сам Codex; без него решает человек."""
+               auto: str = "", model: str = "", effort: str = "") -> str:
+        """``auto`` — окно владельца (``guest_agents.kw``): запросы проверяет сам Codex; без него решает человек.
+        Модель и усилие — всегда явно (``-m``, ``model_reasoning_effort``): выбор человека или первая из каталога."""
         b = self.binary()
         if not b:
             raise ValueError("Codex на сервере не установлен")
         flags = self.NO_UPDATE_ASK + " -a on-request -s workspace-write" + self.NO_NUDGE
         flags += self.knowledge(path, guest_home)
         flags += self.AUTO if auto else ""
+        home = guest_home if guest_home and (Path(guest_home) / "models_cache.json").is_file() else None
+        m, e = codex_journal.choose(model, effort, home)
+        if m:
+            flags += f" -m {shlex.quote(m)}" + (" -c " + shlex.quote(f'model_reasoning_effort="{e}"') if e else "")
         env = ""
         if guest_home:                                  # окно гостя (guest_agents.py)
             env = f"env CODEX_HOME={shlex.quote(str(guest_home))} "
