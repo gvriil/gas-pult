@@ -27,33 +27,7 @@
   }
 }
 
-/* ===== 2. Единая система кнопок (5 ролей Material 3 + 8 px) ===== */
-.btn-filled, .btn-tonal, .btn-outlined, .btn-text {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 0 16px;
-  border-radius: var(--radius-sm);
-  font: inherit;
-  font-size: calc(14px * var(--fz, 1));
-  font-weight: 500;
-  line-height: 1.25;
-  cursor: pointer;
-  border: 1px solid transparent;
-  transition: background-color .14s ease, border-color .14s ease, color .14s ease, box-shadow .14s ease;
-}
-
-.btn-filled { background: var(--accent-primary); color: var(--on-accent); }
-.btn-filled:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-primary) 90%, #000); }
-.btn-tonal { background: var(--accent-soft); color: var(--accent-primary); }
-.btn-tonal:hover:not(:disabled) { background: color-mix(in srgb, var(--accent-soft) 88%, var(--accent-primary)); }
-.btn-outlined { background: var(--bg-surface); border-color: var(--border-subtle); color: var(--text-primary); }
-.btn-outlined:hover:not(:disabled) { background: color-mix(in srgb, var(--bg-surface) 92%, var(--text-primary)); }
-.btn-text { background: transparent; color: var(--text-secondary); padding: 0 12px; }
-.btn-text:hover:not(:disabled) { background: color-mix(in srgb, currentColor 8%, transparent); color: var(--text-primary); }
-
+/* ===== 2. Кнопки: роли .btn / .ghost / .quiet / .danger — в index.html и ниже; .icon-btn — только значок ===== */
 .icon-btn {
   display: inline-flex;
   align-items: center;
@@ -84,7 +58,7 @@
 .btn:active:not(:disabled) { transform: scale(.97); }
 .btn:disabled { opacity: .5; cursor: default; }
 .btn:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
-.sheet button.btn:not(.ghost):not(.quiet) .i {
+.sheet button.btn:not(.ghost):not(.quiet):not(.danger) .i {
   color: var(--on-accent);
 }
 .sheet .sseg-row .sseg button, .sheet .sseg-row .sseg button[data-i] {
@@ -707,17 +681,14 @@
 .send-err > .i { flex: none; color: var(--status-danger); }
 .send-err .se-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .send-err .se-retry { flex: none; min-height: 32px; padding: 0 12px; }
-/* ===== Окно подтверждения (js/ask.js) и опасная кнопка ===== */
-.btn-danger { background: var(--status-danger); border-color: var(--status-danger); color: #fff; }
-:root[data-theme="dark"] .btn-danger { color: #1A0907; }
-.btn-danger:hover:not(:disabled) { background: color-mix(in srgb, var(--status-danger) 90%, #000); }
+/* ===== Окно подтверждения (js/ask.js) ===== */
 .sheet.ask { padding: 20px 20px calc(16px + env(safe-area-inset-bottom)); }
 .sheet.ask::before { display: none; }
 .sheet.ask h4 { margin: 0; font-size: calc(17px * var(--fz, 1)); font-weight: 600; line-height: 1.35; color: var(--text-primary); overflow-wrap: anywhere; }
 .sheet.ask .ask-note { margin: 8px 0 0; font-size: calc(14px * var(--fz, 1)); line-height: 1.45; color: var(--text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; }
-.sheet.ask .ask-btns { display: flex; gap: 8px; margin-top: 20px; }
-.sheet.ask .ask-btns button { flex: 1 1 0; width: auto; margin: 0; }
-@media (min-width: 900px) { .sheet.ask { width: min(420px, 100%); } .sheet.ask .ask-btns { justify-content: flex-end; } .sheet.ask .ask-btns button { flex: 0 0 auto; min-width: 112px; } }
+.sheet.ask .ask-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.sheet.ask .ask-btns .btn { flex: 0 0 auto; margin: 0; }
+@media (min-width: 900px) { .sheet.ask { width: min(420px, 100%); } }
 
 /* ===== «Инструкции»: файлы-контекст уровня (js/projabout.js) ===== */
 .pa-files { list-style: none; margin: 0 0 8px; padding: 0; }
