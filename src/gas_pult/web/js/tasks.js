@@ -129,7 +129,8 @@ const TRK_CSS = `.trk-c { margin: 0 16px 8px; padding: 10px 12px; border: 1px so
 .trk-c b { display: block; font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
 .trk-c .m { margin-top: 4px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); }
 .trk-c .m .st { color: var(--text-primary); font-weight: 600; } .trk-c.r .m .st, .trk-c .m .old { color: var(--status-error, #C2361A); }
-.trk-c .n { margin-top: 4px; font-size: calc(12px * var(--fz, 1)); color: var(--text-muted); overflow-wrap: anywhere; }`;
+.trk-c .n { margin-top: 4px; font-size: calc(12px * var(--fz, 1)); color: var(--text-muted); overflow-wrap: anywhere; }
+.trk-c .n summary { cursor: pointer; min-height: 24px; color: var(--text-secondary); }`;
 let TRK = null;
 const trkRed = (t) => t.stale || t.state === "провал" || t.state === "нужно_решение";
 function trkCard(t) {
@@ -137,7 +138,7 @@ function trkCard(t) {
     `обновлено ${esc(t.updated.slice(8, 10) + "." + t.updated.slice(5, 7) + " " + t.updated.slice(11, 16))}`,
     t.stale ? '<span class="old">без движения больше суток</span>' : ""].filter(Boolean).join(" · ");
   return `<div class="trk-c${trkRed(t) ? " r" : ""}" title="${esc(t.id)}"><b>${esc(t.what)}</b><div class="m">${meta}</div>`
-    + `<div class="n">Проверка: ${esc(t.check)}${t.last ? " · " + esc(t.last) : ""}</div></div>`;
+    + `<details class="n"><summary>Подробнее</summary>Проверка: ${esc(t.check)}${t.last ? " · " + esc(t.last) : ""}</details></div>`;
 }
 function trkHtml(f) {
   if (!TRK?.tasks?.length) return "";
@@ -145,7 +146,7 @@ function trkHtml(f) {
   for (const [k, title, list] of [["trk", "Поручения", TRK.tasks.filter((t) => t.open)], ["trkdone", "Закрытые поручения", TRK.tasks.filter((t) => !t.open)]]) {
     if (!list.length) continue;
     const off = k === "trkdone" ? !f[k] : !!f[k], red = list.filter(trkRed).length;
-    h += `<button type="button" class="tsk-g${off ? " off" : ""}${red ? " r" : ""}" data-fold="${k}" aria-expanded="${!off}">${ic("chev")}<span>${title}</span><em>${list.length}${red ? " · красных " + red : ""}</em></button>`;
+    h += `<button type="button" class="tsk-g${off ? " off" : ""}${red ? " r" : ""}" data-fold="${k}" aria-expanded="${!off}">${ic("chev")}<span>${title}</span></button>`;
     if (!off) h += list.map(trkCard).join("");
   }
   return h;
@@ -179,7 +180,7 @@ function tasksSheet(keep) {
   }
   styles();
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.tasks");
-  bg.innerHTML = `<div class="sheet tsk" role="dialog" aria-label="Задачи" data-tasks="1"><h3>Задачи${open.length ? " · не решено " + open.length : ""}</h3>
+  bg.innerHTML = `<div class="sheet tsk" role="dialog" aria-label="Задачи" data-tasks="1"><h3>Задачи</h3>
     <form class="tsk-add" autocomplete="off"><input id="tskNew" maxlength="200" placeholder="Добавить задачу" aria-label="Новая задача — Enter, чтобы добавить" enterkeyhint="done"><button type="button" class="btn quiet sm tsk-due" data-due aria-label="Срок — по желанию" title="Срок — по желанию">${ic("cal")}<span></span></button><input id="tskDue" type="date" tabindex="-1" aria-hidden="true"><button type="submit" aria-label="Добавить">${ic("plus")}</button></form>
     ${open.length ? "" : `<p class="tsk-empty">Всё решено. Скажите агенту в чате «добавь задачу …» — она появится здесь.</p>`}
     <div id="trkBox">${trkHtml(f)}</div>${body}<button class="cancel" data-close>Закрыть</button></div>`;
