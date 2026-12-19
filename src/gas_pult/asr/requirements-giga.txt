@@ -1,0 +1,3 @@
+# GigaAM-v4 для пересчёта итога диктовки (gas-pult asr install --giga): поверх requirements.txt, тот же venv.
+onnx-asr[hub]==0.13.0
+huggingface_hub==2.8.0

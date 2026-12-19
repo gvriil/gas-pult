@@ -1,0 +1,8 @@
+[Unit]
+Description=Пульт: сквозная проверка тестового пространства (ночью)
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/gas-pult-live/tools/space_smoke.sh
+Nice=10
+TimeoutStartSec=20min

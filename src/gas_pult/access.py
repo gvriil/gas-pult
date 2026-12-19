@@ -170,7 +170,42 @@ CONFIRM |= {"/api/drafts/yes"}
 SPACE_AMB = {"/api/space/models", "/api/space/model"}
 # Экран нового чата зовёт список интеграций владельца и подсказку «куда отнести задачу» — в пространстве их нет, но и
 # ошибки человеку не нужны (19.12, alexey-354: 403 в консоли и сети при каждом новом чате): отдаём пустой ответ.
+SPACE_DENIED = "Это действие доступно только владельцу пульта"            # отказ человеку пространства (code=space)
 SPACE_EMPTY = {"/api/mcp": {"servers": []}, "/api/route": {"route": None}, "/api/cmds": {"cmds": [], "host": ""}}
+
+# Адреса, закрытые человеку пространства, — каждый с явной меткой (владелец 19.12: «новое пространство — не
+# прорабатывать заново»). Метки: «участник в своих границах» — SPACE_OK; «пусто» — SPACE_EMPTY (200 без данных);
+# «владельцу» — OWNER_ONLY и SPACE_CLOSED (вход, ссылки, интеграции владельца, /api/v1 — свои пути). Адрес без
+# метки — красная проверка rules (``api_spec.unlabeled``), а не молчаливый 403 у клиента. Открыть адрес участнику —
+# перенести его в SPACE_OK (его тут же проверит test_space_isolation).
+SPACE_CLOSED = frozenset({
+    "/api/active", "/api/agy", "/api/agy/prefs", "/api/bridge/bridge.mjs", "/api/bridge/claim", "/api/bridge/code",
+    "/api/bridge/install.ps1", "/api/bridge/install.sh", "/api/bridge/rpc", "/api/bridge/ws", "/api/chat/delete",
+    "/api/chat/move", "/api/chat/restore", "/api/chat/trash", "/api/commands", "/api/confirm/check",
+    "/api/confirm/start", "/api/confirm/verify", "/api/debug/shell/end", "/api/debug/shell/new", "/api/debug/shells",
+    "/api/demo/info", "/api/drafts/check", "/api/effort", "/api/email", "/api/email/bind", "/api/email/confirm",
+    "/api/email/options", "/api/email/remove", "/api/files", "/api/files/revoke", "/api/focus/ask",
+    "/api/focus/auth", "/api/focus/auth/email", "/api/focus/auth/email/verify", "/api/focus/auth/tg",
+    "/api/focus/back", "/api/focus/back/email", "/api/focus/back/email/verify", "/api/focus/back/tg",
+    "/api/focus/bridge", "/api/focus/bridge/pair", "/api/focus/bridge/private", "/api/focus/bridge/revoke",
+    "/api/focus/device", "/api/focus/extend", "/api/focus/guard/email", "/api/focus/guard/options",
+    "/api/focus/list", "/api/focus/new", "/api/focus/open", "/api/focus/qr", "/api/focus/revoke", "/api/focus/send",
+    "/api/folder", "/api/gate/desktop", "/api/instr", "/api/instr/file", "/api/instr/file/remove", "/api/invite",
+    "/api/invite/check", "/api/invite/enter", "/api/login/2fa", "/api/login/email/start", "/api/login/email/verify",
+    "/api/login/methods", "/api/login/oidc/{provider}/{step}", "/api/login/passkey/options",
+    "/api/login/passkey/verify", "/api/login/start", "/api/login/tg", "/api/login/verify", "/api/mcp/add",
+    "/api/mcp/connected", "/api/mcp/finish", "/api/mcp/login", "/api/mcp/remove", "/api/model",
+    "/api/module/schedule", "/api/modules", "/api/modules/create", "/api/mt", "/api/mt/audio", "/api/mt/card",
+    "/api/notify-done", "/api/notify/level", "/api/offer/{code}", "/api/offer/{code}/{act}", "/api/oidc",
+    "/api/oidc/link", "/api/oidc/unlink", "/api/order", "/api/pin", "/api/project/about", "/api/project/chat",
+    "/api/project/update", "/api/q/{code}", "/api/q/{code}/live", "/api/q/{code}/open", "/api/q/{code}/save",
+    "/api/q/{code}/stt", "/api/q/{code}/submit", "/api/restart", "/api/share", "/api/share/devices",
+    "/api/share/devices/new", "/api/share/devices/revoke", "/api/share/done", "/api/share/file", "/api/share/list",
+    "/api/space/model", "/api/space/models", "/api/upload", "/api/v1/activity", "/api/v1/drafts", "/api/v1/files",
+    "/api/v1/files/revoke", "/api/v1/history", "/api/v1/last", "/api/v1/project", "/api/v1/project/history",
+    "/api/v1/project/sessions", "/api/v1/projects", "/api/v1/send", "/api/v1/sessions", "/api/v1/tasks",
+    "/api/v1/tasks/add", "/api/v1/tasks/update", "/api/voice/preview",
+})
 OWNER_ONLY |= {"/api/people/level"}
 # «Поставщики» человека (владелец 18.12): OpenRouter, Claude, Gemini — открывает только владелец (модель и расход).
 OWNER_ONLY |= {"/api/people/providers"}

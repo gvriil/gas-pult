@@ -1,0 +1,9 @@
+[Unit]
+Description=Пульт: журнал выкладки изменился — проверить тестовое пространство
+
+[Path]
+PathChanged=%h/.local/state/gas-pult-deploy/log
+Unit=gas-pult-space-smoke-after-deploy.service
+
+[Install]
+WantedBy=default.target

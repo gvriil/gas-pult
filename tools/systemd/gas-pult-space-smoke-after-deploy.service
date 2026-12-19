@@ -1,0 +1,8 @@
+[Unit]
+Description=Пульт: проверка тестового пространства после выкладки (в фоне, выкладку не держит)
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/gas-pult-live/tools/space_smoke.sh --after-deploy
+Nice=10
+TimeoutStartSec=20min

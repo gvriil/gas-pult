@@ -204,7 +204,7 @@ def cmd_asr(a):
 
     if a.action == "install":
         try:
-            return install.install(a.python, Path(a.model).expanduser() if a.model else None, a.enable)
+            return install.install(a.python, Path(a.model).expanduser() if a.model else None, a.enable, giga=a.giga)
         except (OSError, ValueError, subprocess.CalledProcessError) as e:
             raise SystemExit(f"Ошибка: {e}") from None
     if a.action == "uninstall":
@@ -1179,6 +1179,7 @@ def main(argv: list[str] | None = None):
     s.add_argument("action", choices=["install", "uninstall", "status", "check"], nargs="?", default="status")
     s.add_argument("file", nargs="?", help="check — файл со звуком (ogg, wav, …)")
     s.add_argument("--enable", action="store_true", help="install — сразу включить и запустить службу")
+    s.add_argument("--giga", action="store_true", help="install — ещё GigaAM-v4 для итога после «Стоп» (по требованию)")
     s.add_argument("--python", help="install — каким Python создать venv службы (по умолчанию этот)")
     s.add_argument("--model", help="install — готовый model.onnx вместо скачивания (проверяется sha256)")
     s.add_argument("--realtime", action="store_true", help="check — подавать звук в темпе речи, как микрофон")
