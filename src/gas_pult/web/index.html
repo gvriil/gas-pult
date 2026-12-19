@@ -778,6 +778,11 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   /* демо смотрят инвесторы и клиенты: полоска закреплена сверху и не уезжает при прокрутке (штаб 22.11); шапка — под ней */
   .demo { position: sticky; top: 0; z-index: 6; }
   body.demo-on .top { top: var(--demo-h, 0px); }
+  /* телефон: плашка демо — одна строка с многоточием, полный текст — по нажатию (19.12) */
+  @media (max-width: 520px) { #demoBar { display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+    #demoBar > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+    #demoBar.open { white-space: normal; flex-wrap: wrap; } #demoBar.open > span { overflow: visible; flex-basis: 100%; }
+    #demoBar > :not(span) { flex: none; } }
   .brand { display: none; } .brand h1 { margin: 0; font-size: calc(20px * var(--fz, 1)); font-weight: 600; }
   .pick { text-align: center; color: var(--text-secondary); padding: 16vh 24px 0; } .pick .i { width: 40px; height: 40px; margin: 0 auto 12px; color: var(--text-muted); }
   .pick h2 { color: var(--text-primary); font-size: calc(22px * var(--fz, 1)); font-weight: 600; margin: 0 0 6px; }
@@ -7672,6 +7677,7 @@ wideMQ.addEventListener?.("change", () => { show(view); refresh(); });
 termWrap = store("termWrap") === "1";
 if (DEMO) {
   $("demoBar").hidden = false; document.body.classList.add("demo-on");
+  $("demoBar").querySelector("span").onclick = () => { $("demoBar").classList.toggle("open"); document.documentElement.style.setProperty("--demo-h", $("demoBar").offsetHeight + "px"); };
   const dh = () => document.documentElement.style.setProperty("--demo-h", $("demoBar").offsetHeight + "px");
   dh(); addEventListener("resize", dh);
   part("demovideo").then((m) => m.init()).catch(() => {});   // «Смотреть, 1 мин» (js/demovideo.js)
