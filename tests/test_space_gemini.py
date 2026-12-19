@@ -28,6 +28,18 @@ def test_command_home_path_trust_and_resume(tmp_path):
     assert "--conversation" not in space_agy.command("demo", "/x", base_root=root)     # без id — новый разговор
 
 
+def test_autopilot_asks_only_before_delete(tmp_path):
+    """Владелец 19.12: всё — без вопроса, спрашиваем только удаление и необратимое."""
+    import re
+    cmd = space_agy.command("demo", "/srv/x/home/projects/a", base_root=tmp_path / "tenants")
+    s = json.loads(re.search(r"--settings '(\{.*\})'", cmd).group(1))
+    assert s["trustedWorkspaces"] == ["/srv/x/home/projects/a"] and s["agentMode"] == "accept-edits"
+    assert "command(*)" in s["permissions"]["allow"] and "write_file(*)" in s["permissions"]["allow"]
+    assert {"command(rm)", "command(git reset --hard)", "command(git push --force)"} <= set(s["permissions"]["ask"])
+    assert "toolPermission" not in s           # always-proceed в agy 1.6 не слушает ask — rm шёл бы без вопроса
+    assert "--settings" in space_agy.command("demo", "", base_root=tmp_path / "tenants")   # без папки — тоже автопилот
+
+
 def test_ready_needs_binary_and_login(tmp_path, monkeypatch):
     root = tmp_path / "tenants"
     monkeypatch.setattr(space_agy, "binary", lambda: "/usr/local/bin/agy")
