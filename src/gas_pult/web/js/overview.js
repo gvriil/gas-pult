@@ -241,7 +241,9 @@ function attBlock() {                                    // «Требует в�
     return `<h3>${esc(title)}<span class="n">0</span></h3><p class="empty">${esc(u ? t("e.att.u", { n: u }) : t("e.att"))}</p>`;
   }
   const all = S.more.has("att"), shown = all ? xs : xs.slice(0, 8);
-  return `<h3>${esc(title)}<span class="n">${xs.length}</span></h3>${shown.length ? shown.map(({ it, sec }) => itRow(it, sec, "att:")).join("") : `<p class="empty">${esc(t("e.none"))}</p>`}
+  const first = xs.length ? "att:" + key(xs[0].sec, xs[0].it) : "";   // что сделать — одной строкой со ссылкой на действие (обзор 19.12, E)
+  const doit = first ? `<p class="m ov-do">${esc(t("do.att"))} <button type="button" class="btn quiet sm" data-a="it" data-k="${esc(first)}">${esc(t("do.first"))}</button></p>` : "";
+  return `<h3>${esc(title)}<span class="n">${xs.length}</span></h3>${doit}${shown.length ? shown.map(({ it, sec }) => itRow(it, sec, "att:")).join("") : `<p class="empty">${esc(t("e.none"))}</p>`}
     ${xs.length > 8 ? `<button class="more" type="button" data-a="more" data-m="att">${esc(all ? t("btn.less") : t("btn.all", { n: xs.length }))}</button>` : ""}`;
 }
 function decBlock() {

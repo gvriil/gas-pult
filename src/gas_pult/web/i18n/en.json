@@ -33,6 +33,8 @@
  "ov.src.deps": "Which windows run on which provider: the provider comes from the window's session, its state is the worst of its items.",
  "ov.title": "Overview",
  "ov.s.ok": "Working",
+ "ov.do.att": "What to do: open a row — the action is under it (enable, pay, check).",
+ "ov.do.first": "Open the first one",
  "ov.s.bad": "Not working",
  "ov.s.warn": "Unstable",
  "ov.s.unknown": "Not checked",
