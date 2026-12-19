@@ -639,6 +639,8 @@
  "ss.list.hint": "A closed session keeps its files and conversation. “Continue” opens it where it stopped.",
  "ss.trash": "Trash",
  "ss.none.trash": "No chats. Deleted ones stay in the trash for 30 days.",
+ "send.err.net": "Not sent: no connection to the panel. Your text is kept.",
+ "send.retry": "Retry",
  "ss.list.empty": "No closed sessions.",
  "ss.list.when": "last change {t}",
  "ss.list.draft": "has a draft",

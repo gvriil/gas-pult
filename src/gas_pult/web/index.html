@@ -7470,7 +7470,7 @@ async function sChoose(o, btn) {
 // Текст отказа для человека: ответ сервера как есть; пусто или обрыв связи — общая фраза.
 function failText(e, fallback) {
   const raw = String(e?.wake || e?.message || "").trim();
-  return !raw || /failed to fetch|networkerror|load failed|^ошибка \d+$/i.test(raw) ? fallback : raw;
+  return !raw || /failed to fetch|networkerror|load failed|\b\d{3}$/i.test(raw) ? fallback : raw;
 }
 function clearSendError() { document.querySelectorAll(".send-err").forEach((n) => n.remove()); }
 function sendError(e, retry, simple) {
