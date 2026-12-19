@@ -342,7 +342,9 @@ def executors_get(self, q: dict):
     rec = (self.focused or {}) if kind == "focus" else {}
     # тестировщик и фокус-ссылка на окно пространства: модель задаёт пространство — пусто, как profiles в /api/meta и
     # focus_meta (демо-ссылке путь закрыт ещё в DEMO_GET — проверка здесь на случай, если его туда добавят)
-    if panel.space_info(tu) or rec.get("space") or focus.Focus.is_demo(rec):
+    if (info := panel.space_info(tu)) and info.get("ready") and not rec:   # участник пространства: профили пространства
+        return executors.space_registry(panel.space_launchable(info["slug"], tu))
+    if info or rec.get("space") or focus.Focus.is_demo(rec):
         return {"executors": [], "providers": [], "auto": None, "statuses": list(executors.STATUSES),
                 "checked_at": None, "ttl": executors.TTL, "policy": {"file": False, "classes": list(executors.CLASSES)}}
     if rec.get("only") is not None:                 # тестовый профиль владельца (lab.py): только открытое ему
