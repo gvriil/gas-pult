@@ -25,8 +25,7 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/people", "/api/people/role", "/api/people/remove", "/api/people/name", "/api/fallback", "/api/team",
               "/api/cost/limits", "/api/cost/decide",
               "/api/model/default", "/api/balance/clear", "/api/module/delete", *TERM,
-              "/api/chat/delete", "/api/chat/restore", "/api/chat/trash", "/api/stopped/clear", "/api/notify/level",
-              "/api/chat/move",
+              "/api/stopped/clear", "/api/notify/level",
               "/api/desktop/open",
               "/api/tasks", "/api/tracks", "/api/deadlines", "/api/board", "/api/overview",
               "/api/tasks/add", "/api/tasks/update", "/api/tasks/remove", "/api/tasks/run",
@@ -68,6 +67,10 @@ MEMBER_ONLY = {"/api/mcp", "/api/mcp/connected"}
 # и участник с «Экраном терминала» не в простом режиме — ``H.dev_tty``); наблюдателю, пространству и фокусу — нет.
 TTY = ("/api/tty", "/api/tty/type", "/api/tty/key", "/api/tty/size")
 MEMBER_ONLY |= set(TTY)
+# «Корзина чатов» (владелец 19.12): участнику и админу — только свои чаты (журнал в их папке Claude Code); сервер
+# фильтрует
+# по человеку (``Panel.chat_trash_list / chat_restore / chat_delete(person=)``): чужого нет ни в списке, ни по id
+MEMBER_ONLY |= {"/api/chat/trash"}
 OWNER_PRESETS = {"stdio"}               # своя программа на сервере — только владельцу
 SELFTEST = "/api/selftest"               # автотест поставщиков (selftest.py): итог и «Проверить сейчас» — владельцу
 OWNER_ONLY |= {SELFTEST}
@@ -168,6 +171,8 @@ OWNER_ONLY |= {"/api/people/level"}
 OWNER_ONLY |= {"/api/people/providers"}
 # Gemini в пространстве (шаг 2): окно «Вход Gemini» открывает владелец — вход Google делает он сам.
 OWNER_ONLY |= {"/api/space/agy/login"}
+# «Перенести в проект…» (владелец 19.12): участнику и админу — свои чаты (окно с их ``by``) в любой проект
+# списка; сервер проверяет окно (``Panel.move_api(person=)``), чужое окно — «окна уже нет»
 # Что тратит деньги: тестировщику — только пока дневной бюджет пространства не исчерпан (клавиши, Esc — можно).
 BUDGET_PATHS = {"/api/send", "/api/new", "/api/command", "/api/select", "/api/space/resume", "/api/project/session",
                 "/api/project/resume"}

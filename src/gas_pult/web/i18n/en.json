@@ -816,6 +816,7 @@
  "ex.source.policy": "data policy",
  "ex.source.adapter": "panel integration",
  "ex.source.providers": "model providers",
+ "ex.source.space": "space settings",
  "ex.source.none": "no data",
  "ex.copied": "Command copied — run it in the server terminal",
  "ex.load.fail": "The list did not load: {err}",

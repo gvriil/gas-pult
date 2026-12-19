@@ -92,25 +92,32 @@ def _at(d: Path, rec: dict) -> int:
     return 0
 
 
-def listing(data: Path, now: float | None = None) -> list[dict]:
-    """Что в корзине — новые сверху."""
+def owned_by(rec: dict, home: Path) -> bool:
+    """Журнал чата лежал в папке Claude Code ``home`` — это чат того, чья она (владелец или участник). Записи без
+    журнала (``src`` пуст) не принадлежат никому, кроме владельца: у них нет следа, по которому это проверить."""
+    src = str(rec.get("src") or "")
+    return bool(src) and Path(src).is_relative_to(home)
+
+
+def listing(data: Path, now: float | None = None, home: Path | None = None) -> list[dict]:
+    """Что в корзине — новые сверху. ``home`` — только чаты из этой папки Claude Code (участник видит своё)."""
     out = []
     with contextlib.suppress(OSError):
         for d in base(data).iterdir():
-            if d.is_dir() and (rec := _meta(d)):
+            if d.is_dir() and (rec := _meta(d)) and (home is None or owned_by(rec, home)):
                 out.append(public(d.name, {**rec, "at": _at(d, rec)}, now))
     out.sort(key=lambda x: -(x["at"] or 0))
     return out
 
 
-def restore(data: Path, tid: str) -> dict:
+def restore(data: Path, tid: str, home: Path | None = None) -> dict:
     """«Вернуть»: журнал (и папку рядом) — на прежнее место. Там уже есть файл с тем же id — не затираем."""
     tid = str(tid or "")
     if not TID.match(tid):
         raise LookupError("в корзине такого чата нет")
     d = base(data) / tid
     rec = _meta(d) if d.is_dir() else None
-    if not rec:
+    if not rec or (home is not None and not owned_by(rec, home)):      # чужое — как будто его нет
         raise LookupError("в корзине такого чата нет")
     src = Path(rec["src"]) if rec["src"] else None
     if src and src.exists():

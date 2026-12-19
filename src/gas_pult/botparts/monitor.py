@@ -33,6 +33,7 @@ from gas_pult import (
     projects,
     reminders,
     selftest,
+    space_login,
     space_remind,
     teammsg,
     tenants,
@@ -636,6 +637,13 @@ class MonitorPart:
                 n += 1
         return n
 
+    def space_login_tick(self):
+        """Окно пространства с выпавшим входом Claude — на запасной профиль с ключом; владельцам — одна строка."""
+        w = getattr(self, "login_watch", None)
+        if w is None:
+            w = self.login_watch = space_login.Watch(say=lambda line: self.broadcast("🔁 " + line))
+        w.tick()
+
     def digest_loop(self):
         while True:
             try:
@@ -648,6 +656,10 @@ class MonitorPart:
                     self.space_remind_tick(now)                  # и в пространствах клиентов
                 except Exception as e:
                     print("напоминания пространств:", e, flush=True)
+                try:
+                    self.space_login_tick()                      # выпавший вход в окнах пространств (space_login.py)
+                except Exception as e:
+                    print("вход пространств:", e, flush=True)
                 self.morning_tick(now)
                 if now.timestamp() - getattr(self, "slept_at", 0) >= tmux_mod.SLEEP_EVERY:   # ждут ответа — спать
                     self.slept_at = now.timestamp()

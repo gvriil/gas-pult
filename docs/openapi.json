@@ -1761,7 +1761,7 @@
     ],
     "operationId": "post_chat_delete",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -1855,7 +1855,7 @@
     ],
     "operationId": "post_chat_move",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -1888,7 +1888,7 @@
     ],
     "operationId": "post_chat_restore",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -1933,7 +1933,7 @@
     ],
     "operationId": "get_chat_trash",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -8892,7 +8892,7 @@
   },
   "/api/new": {
    "post": {
-    "summary": "Новая сессия (окно) в папке; тестировщику — в его пространстве",
+    "summary": "Новая сессия (окно) в папке; тестировщику — в его пространстве (поставщик и модель — из его профилей)",
     "tags": [
      "Сессии и чат"
     ],
@@ -8917,8 +8917,9 @@
         "properties": {
          "name": {},
          "effort": {},
-         "i": {},
-         "profile": {}
+         "profile": {},
+         "model": {},
+         "i": {}
         }
        }
       }
@@ -10850,7 +10851,8 @@
         "properties": {
          "id": {},
          "mode": {},
-         "force": {}
+         "force": {},
+         "target": {}
         }
        }
       }
@@ -10875,7 +10877,7 @@
   },
   "/api/project/delete-preview": {
    "get": {
-    "summary": "Что затронет удаление проекта: чаты, файлы, открытые окна",
+    "summary": "Что затронет удаление проекта: чаты, файлы, окна; с target — и перенос чатов",
     "tags": [
      "Проекты и чаты"
     ],
@@ -10892,6 +10894,13 @@
     "parameters": [
      {
       "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "target",
       "in": "query",
       "schema": {
        "type": "string"
@@ -11210,8 +11219,8 @@
          "id": {},
          "effort": {},
          "profile": {},
-         "mcp_off": {},
-         "model": {}
+         "model": {},
+         "mcp_off": {}
         }
        }
       }

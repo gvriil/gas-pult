@@ -6,10 +6,12 @@
 from __future__ import annotations
 
 import os
+import shutil
 import time
 from pathlib import Path
 
 from gas_pult import (
+    chat_move,
     chat_trash,
     chatlist,
     conversation,
@@ -199,7 +201,8 @@ class ClosedPart:
         return rec
 
     # ---------- «Удалить» сессию или чат: окно закрыто, журналы — в корзину пульта (chat_trash.py) ----------
-    def chat_delete(self, wid: str = "", pid: str = "", sid: str = "", force: bool = False, batch: str = "") -> dict:
+    def chat_delete(self, wid: str = "", pid: str = "", sid: str = "", force: bool = False, batch: str = "",
+                    person: int | None = None) -> dict:
         """«Удалить»: окно сессии (``wid``) или завершённый чат проекта (``pid`` + ``sid``). Окно закрывается (Claude
         выходит штатно; не вышел за 20 с — окно закрываем, разговор уже в журнале), журналы всех сессий чата — в корзину
         пульта, чат помечается скрытым в ``projects.json``: после обновления и перезапуска не возвращается. Журналов на
@@ -208,9 +211,11 @@ class ClosedPart:
         d = self.project_data(fresh=True)
         c: Chat | None = None
         w = self.session_window(wid) if wid else None
+        if person is not None and w is not None and str(w.get("by") or "") != str(person):
+            raise LookupError("чата нет — обновите список")      # не владелец: только своё окно
         if w is None:
             p = self.project(pid)
-            c, open_ = self.closed_chat(p, sid), self.open_sids(p)[0]
+            c, open_ = self.closed_chat(p, sid, person, person is not None), self.open_sids(p)[0]
             w = next((open_[s] for s in c.sids if s in open_), None)     # чат ещё открыт в окне — закрыть и его
         draft = ""
         if w:
@@ -250,28 +255,97 @@ class ClosedPart:
         """Чат из папки Claude самого владельца: чужие (участников) при удалении проекта остаются на месте."""
         return (c.home or transcripts.CLAUDE_PROJECTS.parent) == self.my_claude(None)
 
-    def project_delete_preview(self, pid: str) -> dict:
-        """Что затронет удаление проекта — ничего не меняет: чатов, файлов, открытых окон и окон с идущим ходом."""
+    def move_target(self, pid: str, target: str) -> dict:
+        """Проект, куда переносим чаты: другой, живой (не в архиве и не в корзине), с папкой на диске."""
+        t = self.project(target)
+        if t["id"] == str(pid):
+            raise ValueError("выберите другой проект")
+        if t.get("deleted_at") or t.get("archived") or t.get("space"):
+            raise ValueError("в архив, корзину и пространства чаты не переносим — выберите рабочий проект")
+        if not t.get("path") or not os.path.isdir(projects.untilde(t["path"], self.pult.home)):
+            raise ValueError("у проекта-получателя нет папки на диске — привяжите её или выберите другой проект")
+        return t
+
+    def project_delete_preview(self, pid: str, target: str = "") -> dict:
+        """Что затронет удаление проекта — ничего не меняет: чатов, файлов, открытых окон и окон с идущим ходом.
+        ``target`` — проект для варианта «перенести чаты»: проверяется и показывается, куда и сколько."""
         p = self.project(pid)
         d = self.project_data()
         sess = d.get("sessions") or {}
         chats = [c for c in self.chats_of(p) if not (sess.get(c.sid) or {}).get("hidden")]
         wins = list(self.open_sids(p)[0].values())
         own = [c for c in chats if self._mine(c)]
-        return {"id": p["id"], "name": p["name"], "chats": len(own), "others": len(chats) - len(own),
-                "files": len(self.project_info(pid)["files"]),
-                "windows": len({w["id"] for w in wins}), "busy": len({w["id"] for w in wins if self.turn_busy(w)}),
-                "in_trash": len(chat_trash.batch_ids(self.cfg.data, p["id"])),
-                "folder_kept": True}
+        open_ = self.open_sids(p)[0]
+        stay = [c for c in own if any(s in open_ for s in c.sids)]
+        finished = [c for c in own if c not in stay and c.files and c.title(d)]
+        out = {"id": p["id"], "name": p["name"], "chats": len(own), "others": len(chats) - len(own),
+               "files": len(self.project_info(pid)["files"]),
+               "windows": len({w["id"] for w in wins}), "busy": len({w["id"] for w in wins if self.turn_busy(w)}),
+               "in_trash": len(chat_trash.batch_ids(self.cfg.data, p["id"])),
+               "folder_kept": True, "movable": len(finished)}
+        if target:
+            t = self.move_target(pid, target)
+            out["move"] = {"target": t["id"], "target_name": t["name"], "chats": len(finished),
+                           "open_stay": len(stay)}
+        return out
 
-    def project_delete(self, pid: str, mode: str, force: bool = False) -> dict:
+    def move_finished_chats(self, p: dict, t: dict) -> tuple[int, int]:
+        """Завершённые чаты владельца из проекта ``p`` — в проект ``t``: журналы копируются в папку журналов его
+        папки, прежние — в корзину чатов (вернуть можно), чат закрепляется за ``t``. Открытые окна и чужие чаты на
+        месте. Сбой на чате — остановка с понятной причиной (уже перенесённые остаются перенесёнными, повтор
+        безопасен: журнал, уже лежащий в цели с тем же размером, считается скопированным). Возвращает (перенесено,
+        осталось открытых)."""
+        sess = self.project_data().get("sessions") or {}
+        open_ = self.open_sids(p)[0]
+        tfolder = os.path.realpath(projects.untilde(t["path"], self.pult.home))
+        moved = stay = 0
+        for c in self.chats_of(p):
+            if (sess.get(c.sid) or {}).get("hidden") or not self._mine(c):
+                continue
+            if any(s in open_ for s in c.sids):
+                stay += 1
+                continue
+            files = [f for f in c.files if f.is_file()]
+            if not files or not c.title(self.project_data()):
+                continue                                         # журнала нет или ни одного сообщения человека — не чат
+            dst_dir = transcripts.project_dir(tfolder, c.home or transcripts.CLAUDE_PROJECTS.parent)
+            made: list[Path] = []
+            try:
+                for f in files:
+                    dst = dst_dir / f.name
+                    if dst.is_file() and dst.stat().st_size == f.stat().st_size:
+                        continue                                 # уже скопирован прошлым запуском
+                    made.append(chat_move.copy_journal(f, dst_dir))
+            except (ValueError, LookupError, OSError) as e:
+                for x in made:                                   # этот чат не перенесён — наши копии убираем
+                    x.unlink(missing_ok=True)
+                    if (side := x.with_suffix("")).is_dir():
+                        shutil.rmtree(side, ignore_errors=True)
+                raise ValueError(f"не перенёс чат «{Chat(c.sid, c.sids, files).title(self.project_data())}»: {e}. "
+                                 f"Уже перенесено: {moved}; проект не удалён — повторите.") from e
+            title = Chat(c.sid, c.sids, files).title(self.project_data())
+            chat_trash.put(self.cfg.data, files[-1], f"{title} (до переноса в «{t['name']}»)", p["id"], files[:-1],
+                           sid=c.sid if transcripts.valid_sid(c.sid) else "")
+            self.projects.set_chat(c.sid, t["id"])
+            moved += 1
+        self._proj = (0.0, {})
+        return moved, stay
+
+    def project_delete(self, pid: str, mode: str, force: bool = False, target: str = "") -> dict:
         """``keep`` — проект в корзину проектов, чаты остаются как есть (журналы не трогаем); ``all`` — проект и все его
         чаты в корзину (чаты — в корзину чатов с меткой проекта). Папка на диске и файлы проекта НЕ стираются ни в
         одном варианте. Открытые окна при ``all`` закрываются: без ``force`` — отказ (409, «force»)."""
         p = self.project(pid)
-        if mode not in ("keep", "all"):
+        if mode not in ("keep", "all", "move"):
             raise ValueError("неизвестный вариант удаления")
         moved = 0
+        if mode == "move":
+            t = self.move_target(p["id"], target)
+            moved, stay = self.move_finished_chats(p, t)
+            self.project_update(p["id"], deleted=True, kept=False)
+            self.events.event("project_delete", project=p["id"], mode="move", to=t["id"], moved=moved)
+            return {"result": "удалено", "mode": mode, "chats_moved": moved, "open_stay": stay, "to": t["id"],
+                    "to_name": t["name"], "folder_kept": True}
         if mode == "all":
             sess = self.project_data().get("sessions") or {}
             chats = [c for c in self.chats_of(p) if not (sess.get(c.sid) or {}).get("hidden") and self._mine(c)]
@@ -317,11 +391,13 @@ class ClosedPart:
         self.forget_purged(gone)
         return {"result": "стёрто", "chats": len(gone)}
 
-    def chat_trash_list(self) -> dict:
-        """Корзина чатов и скрытые чаты (их история на месте) — для «Корзина» в панели."""
+    def chat_trash_list(self, person: int | None = None) -> dict:
+        """Корзина чатов и скрытые чаты (их история на месте) — для «Корзина» в панели. ``person`` — не владелец:
+        только его чаты (журнал в его папке Claude Code), чужих — ни в списке, ни в счётчиках."""
         self.purge_trash()                              # старше 30 дней — в списке не показываем, стираем сразу
         d = self.project_data()
-        items = chat_trash.listing(self.cfg.data)
+        home = None if person is None else self.my_claude(person)
+        items = chat_trash.listing(self.cfg.data, home=home)
         gone, meta = {x["sid"] for x in items}, d.get("sessions") or {}
         want: dict[str, set[str]] = {}
         for sid, rec in meta.items():
@@ -329,7 +405,8 @@ class ClosedPart:
                     d["projects"]:
                 want.setdefault(rec["project"], set()).add(sid)
         hidden = [{"sid": c.sid, "project": pid, "project_name": d["projects"][pid]["name"], "title": c.title(d)}
-                  for pid, sids in want.items() for c in self.chats_of(d["projects"][pid]) if c.sid in sids]
+                  for pid, sids in want.items() for c in self.chats_of(d["projects"][pid]) if c.sid in sids
+                  and (home is None or c.home == home)]
         names = {pid: p["name"] for pid, p in d["projects"].items()}
         return {"trash": [{**x, "project_name": names.get(x["project"], "")} for x in items], "hidden": hidden,
                 "keep_days": chat_trash.KEEP_DAYS, "warn_days": chat_trash.WARN_DAYS}   # добавлено
@@ -375,9 +452,10 @@ class ClosedPart:
             self.talks.store.forget(chat)
             doctext.forget(self.cfg.data, chat)          # и присланные этому чату файлы
 
-    def chat_restore(self, tid: str) -> dict:
-        """«Вернуть» из корзины: журналы — на место, чат снова в «Завершённых» своего проекта."""
-        rec = chat_trash.restore(self.cfg.data, tid)
+    def chat_restore(self, tid: str, person: int | None = None) -> dict:
+        """«Вернуть» из корзины: журналы — на место, чат снова в «Завершённых» своего проекта. ``person`` — не владелец:
+        только свой чат; чужого для него в корзине нет."""
+        rec = chat_trash.restore(self.cfg.data, tid, None if person is None else self.my_claude(person))
         self.projects.set_chat(rec["sid"], rec["project"], hidden=False)
         self._proj = (0.0, {})
         return rec

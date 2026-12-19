@@ -128,6 +128,7 @@ class SessionsPart:
         act, out, paused = st.get("active"), [], st.get("cost_paused") or {}
         wins = self.tmux.windows()
         pd = self.project_data(wins)
+        by_of = {w["id"]: str(w.get("by") or "") for w in wins}
         for w in wins:
             def branch(path=w["path"]) -> str:
                 return self.branch_of(path)
@@ -209,6 +210,8 @@ class SessionsPart:
                         "repos": repos.public(repos.of(st, w["path"])),     # подключённые репозитории (задача 43)
                         "pinned": self.pinned_of(pd, w, sid, who),             # закреплена: время закрепления, 0 — нет
                         **when})                                          # когда менялась (ago.py)
+        for item in out:                                 # «моё»: владельцу — всё; человеку — окна с его ``by``
+            item["own"] = who == "owner" or (bool(who) and by_of.get(item["id"]) == str(who))
         return out
 
     def follow_sid(self, w: dict, wins: list[dict], home) -> str:
@@ -1017,22 +1020,24 @@ class SessionsPart:
                       "знает; попробуйте через несколько минут.")
 
     def new_in_space(self, slug: str, name: str = "", effort: str = "", uid=None,
-                     focus_rec: dict | None = None) -> dict:
+                     focus_rec: dict | None = None, profile: str = "", model: str = "") -> dict:
         """Новая сессия в демо-пространстве: своя папка ``home/projects/<имя>`` (``space_sessions.create``) и окно
         ``tenants.new_window`` в ней — от пользователя пространства, с его CLAUDE_CONFIG_DIR и моделью (поставщик —
         открытый человеку ``uid``, ``space_profile``; отказ — до создания папки). Функция выключена (нет настройки) —
         понятный отказ."""
         if not tenants.enabled():
             raise ValueError("демо-пространство ещё не готово — владелец пульта включит его")
-        prof = self.space_profile(slug, uid) if uid is not None else ""
+        pick, model = self.space_pick(slug, uid, profile, model)  # из профилей пространства
+        prof = pick or (self.space_profile(slug, uid) if uid is not None else "")
         self._verify_paid_launch(prof or self._space_profile(slug), uid, focus_rec=focus_rec, tenant_slug=slug)
         name = space_sessions.folder_name(name) if str(name or "").strip() else f"Сессия {time.strftime('%d.%m %H-%M')}"
         path = space_sessions.create(slug, name)
         if prof == space_agy.MARK:                       # человеку открыт только Gemini (Antigravity)
             raw = space_agy.new_window(slug, path.name, str(path), effort=effort)
         else:
-            raw = tenants.new_window(slug, path.name, str(path), args=effort_flag(effort).strip(),
-                                     **({"profile": prof} if prof else {}))
+            flags = (effort_flag(effort).strip(), f"--model {shlex.quote(model)}" if model else "")
+            args = " ".join(x for x in flags if x)
+            raw = tenants.new_window(slug, path.name, str(path), args=args, **({"profile": prof} if prof else {}))
         self.space_claude_check(slug, raw)
         return {"id": spaces.wid_of(slug, raw), "name": path.name, "folder": path.name}
 

@@ -92,7 +92,7 @@ def project_sessions(self, q: dict):
 def chat_trash(self, q: dict):
     """GET /api/chat/trash — корзина чатов и скрытые чаты"""
     panel = self.panel
-    return panel.chat_trash_list()
+    return panel.chat_trash_list(self.person())
 
 
 def project_history(self, q: dict):
@@ -111,7 +111,8 @@ def project_session(self, b: dict):
     panel = self.panel
     if (sp := self.sp(b.get("id", "")))[0]:
         return panel.space_project_session(str(b.get("id", "")), sp[1], str(b.get("effort") or ""),
-                                           uid=self.terms_uid(), focus_rec=self.active_focus())
+                                           uid=self.terms_uid(), focus_rec=self.active_focus(),
+                                           profile=str(b.get("profile") or ""), model=str(b.get("model") or ""))
     rec, profile = self.focused, str(b.get("profile", ""))
     allow = focus.Focus.allowed_agents(rec) if rec is not None else set()
     guest: bool | dict = rec is not None                           # по ссылке
@@ -150,13 +151,15 @@ def project_update(self, b: dict):
 def project_delete_preview(self, q: dict):
     """GET /api/project/delete-preview — что затронет удаление проекта: чаты, файлы, окна (ничего не меняет)"""
     panel = self.panel
-    return panel.project_delete_preview(q.get("id", ""))
+    return panel.project_delete_preview(q.get("id", ""), q.get("target", ""))
 
 
 def project_delete(self, b: dict):
-    """POST /api/project/delete — удалить проект: mode keep (чаты остаются) или all (чаты — в корзину); папка цела"""
+    """POST /api/project/delete — удалить проект: mode keep (чаты остаются), all (чаты — в корзину) или move (чаты — в
+    проект ``target``); папка цела"""
     panel = self.panel
-    return panel.project_delete(str(b.get("id", "")), str(b.get("mode", "")), b.get("force") is True)
+    return panel.project_delete(str(b.get("id", "")), str(b.get("mode", "")), b.get("force") is True,
+                                str(b.get("target") or ""))
 
 
 def project_purge(self, b: dict):
@@ -190,19 +193,19 @@ def chat_delete(self, b: dict):
     """POST /api/chat/delete — «Удалить» сессию или чат: окно закрыто, журнал — в корзину"""
     panel = self.panel
     return panel.chat_delete(str(b.get("w") or ""), str(b.get("id") or ""), str(b.get("sid") or ""),
-                             b.get("force") is True)
+                             b.get("force") is True, person=self.person())
 
 
 def chat_move(self, b: dict):
     """POST /api/chat/move — «Перенести в проект…» (chat_move.py)"""
     panel = self.panel
-    return panel.move_api(b, self.terms_uid())
+    return panel.move_api(b, self.terms_uid(), self.person())
 
 
 def chat_restore(self, b: dict):
     """POST /api/chat/restore — «Вернуть» из корзины"""
     panel = self.panel
-    return panel.chat_restore(str(b.get("id") or ""))
+    return panel.chat_restore(str(b.get("id") or ""), self.person())
 
 
 def project_new(self, b: dict):
