@@ -107,6 +107,7 @@
   #tasksTop { position: relative; } body.focus #tasksTop { display: none !important; }   /* «Задачи» справа сверху (21.11) */
   #tasksTop b { position: absolute; top: 3px; right: 2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--tq-red);
     color: var(--bg-surface); font: 600 11px/17px system-ui, sans-serif; text-align: center; }
+  body.split.has-nav:not(.focus) #settingsBtn { display: none; }   /* на ПК «Настройки» — в панели слева и в узкой колонке; в шапке второй кнопки нет (обзор 19.12, B) */
   body.in-chat:not(.split):not(.focus) #settingsBtn,
   body:not(.focus) #title .caret { display: none; }
   /* Шапка чата у человека (фокус-ссылка, роль без терминала): только название и ⋯ (владелец 21.11); остальное — в ⋯ */
