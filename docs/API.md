@@ -116,8 +116,8 @@
 | `/api/project/about` | POST | владелец | — | «О проекте и инструкции»: описание и CLAUDE.md проекта (прежний файл — в бэкап) | `about`, `instructions`, `id` | — |
 | `/api/project/bind` | POST | владелец | — | «Привязать к папке» / «Отвязать»: id проекта не меняется; без apply — предпросмотр | `id`, `create`, `apply`, `folder` | — |
 | `/api/project/chat` | POST | участник и выше | — | Переименовать или скрыть чат проекта | `title`, `hidden`, `id`, `sid` | — |
-| `/api/project/delete` | POST | владелец | — | Удалить проект: чаты остаются или уходят в корзину вместе с ним; папка цела | `id`, `mode`, `force` | — |
-| `/api/project/delete-preview` | GET | владелец | — | Что затронет удаление проекта: чаты, файлы, открытые окна | `id` | — |
+| `/api/project/delete` | POST | владелец | — | Удалить проект: чаты остаются или уходят в корзину вместе с ним; папка цела | `id`, `mode`, `force`, `target` | — |
+| `/api/project/delete-preview` | GET | владелец | — | Что затронет удаление проекта: чаты, файлы, окна; с target — и перенос чатов | `id`, `target` | — |
 | `/api/project/file` | GET | владелец | `FOCUS` | Документ из папки проекта (PDF, Office, архив): владелец и фокус — только папки проекта | `p`, `check`, `w` | — |
 | `/api/project/history` | GET | любой вошедший | `SPACE_OK`, `FOCUS_PROJ` | Переписка завершённого чата — без окна | `before`, `id`, `sid` | — |
 | `/api/project/new` | POST | участник и выше | `SPACE_OK`, `cap:cap.dev_sessions` | «Новый проект»: папка, инструкции, первая сессия | `name`, `instructions`, `folder`, `profile`, `model`, `no_folder` | — |

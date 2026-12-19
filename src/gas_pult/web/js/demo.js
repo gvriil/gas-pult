@@ -257,7 +257,7 @@ function demoProjects(key, path, body, ses) {
       windows: mine.length, waiting: mine.filter((x) => x.status === "dialog").length, busy: mine.filter((x) => x.status === "busy").length,
       chats: ch.length + mine.length, last, last_title: mine.sort((a, b) => (b.changed || 0) - (a.changed || 0))[0]?.title || ch[0]?.title || "", sessions: mine.map((x) => x.id) };
   }).sort((a, b) => b.pinned_at - a.pinned_at || (b.waiting ? 1 : 0) - (a.waiting ? 1 : 0) || (b.last || 0) - (a.last || 0));
-  const list = list0.filter((x) => !gone.has(x.id));
+  const list = list0.filter((x) => !gone.has(x.id) && !demoApi.pj.del?.has(x.id));
   if (key === "/api/projects") return Promise.resolve({ ...ses, projects: list, orphans: list0.filter((x) => gone.has(x.id)).map((x) => ({ ...x, deleted: true, kept_chats: true, chats: chats(x.id).length })), new_root: "~/projects", order: demoApi.order || {} });
   const id = q.get("id") || body?.id, p = list0.find((x) => x.id === id);
   if (!p) return Promise.reject(new Error("проекта нет — обновите список"));
@@ -268,8 +268,12 @@ function demoProjects(key, path, body, ses) {
       kept_folders: p.path && p.path !== "~" ? [p.path] : [], applied: !!body?.apply });
   }
   if (key === "/api/project/about") return Promise.resolve({ id, saved: true });
-  if (key === "/api/project/delete-preview") return Promise.resolve({ id, name: p.name, chats: p.chats, others: 0, files: id === "p-books" ? 2 : 0, windows: p.windows, busy: p.busy, in_trash: 0, folder_kept: true });
-  if (key === "/api/project/delete") { if (body.mode === "keep") gone.add(id); } if (key === "/api/project/delete") return Promise.resolve({ result: "удалено", mode: body.mode, chats_to_trash: body.mode === "all" ? p.chats : 0, folder_kept: true });
+  if (key === "/api/project/delete-preview") {
+    const tg = list.find((x) => x.id === q.get("target"));
+    return Promise.resolve({ id, name: p.name, chats: p.chats, others: 0, files: id === "p-books" ? 2 : 0, windows: p.windows, busy: p.busy,
+      in_trash: 0, folder_kept: true, movable: p.chats, ...(tg ? { move: { target: tg.id, target_name: tg.name, chats: p.chats, open_stay: p.windows } } : {}) });
+  }
+  if (key === "/api/project/delete") { if (body.mode === "keep") gone.add(id); if (body.mode === "move") { const tg = list.find((x) => x.id === body.target); (demoApi.pj.del ||= new Set()).add(id); return Promise.resolve({ result: "удалено", mode: "move", chats_moved: p.chats, open_stay: p.windows, to: body.target, to_name: tg?.name || "", folder_kept: true }); } } if (key === "/api/project/delete") return Promise.resolve({ result: "удалено", mode: body.mode, chats_to_trash: body.mode === "all" ? p.chats : 0, folder_kept: true });
   if (key === "/api/project") return Promise.resolve({ ...p, instructions: id === "p-books" ? "# Бухгалтерия\nОтвечай коротко. Суммы — в рублях, даты — ДД.ММ.ГГГГ." : "", files: id === "p-books" ? [{ name: "выписка-октябрь.xlsx", size: 48213, mtime: t0 - D }] : [], windows: p.sessions });
   if (key === "/api/project/sessions") {
     const s = (q.get("q") || "").toLowerCase(), all = chats(id).filter((c) => !s || c.title.toLowerCase().includes(s));
