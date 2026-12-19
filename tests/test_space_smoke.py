@@ -1,0 +1,137 @@
+"""Сквозная проверка пространства (tests/e2e/space_smoke/run.py): шаги и отчёт — на поддельной панели, без сети и без
+настоящих моделей (владелец 19.12). Настоящий прогон — по таймеру и после выкладки на тестовом пространстве."""
+
+import importlib.util
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+from typing import ClassVar
+
+import pytest
+
+spec = importlib.util.spec_from_file_location("space_smoke", Path(__file__).parent / "e2e/space_smoke/run.py")
+smoke = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(smoke)
+
+
+class Fake(BaseHTTPRequestHandler):
+    state: ClassVar[dict] = {}
+
+    def log_message(self, *a):
+        pass
+
+    def reply(self, code, obj=None, raw=None, ctype="application/json"):
+        data = raw if raw is not None else json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def body(self):
+        n = int(self.headers.get("Content-Length", 0))
+        return self.rfile.read(n) if n else b""
+
+    def do_GET(self):
+        st, p = self.state, self.path.split("?")[0]
+        if self.headers.get("Cookie") != "sid=ok":
+            return self.reply(401, {"error": "нужен вход"})
+        if p == "/api/meta":
+            return self.reply(200, {"space": {"slug": "e2e-smoke", "level": "tester"}})
+        if p == "/api/history":
+            w = self.path.split("w=")[1].split("&")[0]
+            said = {"role": "assistant", "text": "Готово. Напоминание поставлено.", "ts": 4102444800, "id": 3}
+            items = [said] if w in st["chats"] and not st.get("mute") else []
+            return self.reply(200, {"items": items, "more": False})
+        if p == "/api/sessions":
+            return self.reply(200, {"sessions": [{"id": w, "effort": "low"} for w in st["chats"]]})
+        if p == "/api/space/sessions":
+            return self.reply(200, {"closed": [], "trash": [], "chat_trash": st["trash"]})
+        if p == "/api/tts":
+            return self.reply(200, raw=b"\0" * 4000, ctype="audio/mpeg")
+        if p == "/api/space/files":
+            return self.reply(200, {"files": [{"name": "smoke.txt"}] if st["file"] else []})
+        self.reply(404, {"error": "нет такого"})
+
+    def do_POST(self):
+        st, p, raw = self.state, self.path.split("?")[0], self.body()
+        if self.headers.get("Cookie") != "sid=ok":
+            return self.reply(401, {"error": "нужен вход"})
+        b = json.loads(raw or b"{}") if self.headers.get("Content-Type") == "application/json" else {}
+        if p == "/api/new":
+            w = f"@{len(st['chats']) + 1}"
+            st["chats"].append(w)
+            return self.reply(200, {"w": w})
+        if p in ("/api/send", "/api/effort"):
+            return self.reply(200, {"ok": True})
+        if p == "/api/space/trash":
+            st["trash"].append({"id": f"id-{b['w']}"})
+            return self.reply(200, {"ok": True})
+        if p == "/api/space/chat/restore":
+            st["trash"][:] = [x for x in st["trash"] if x["id"] != b["id"]]
+            return self.reply(200, {"ok": True})
+        if p == "/api/space/upload":
+            st["file"] = bool(st.get("upload_ok", True))
+            return self.reply(200, {"path": "x"})
+        self.reply(404, {"error": "нет такого"})
+
+
+@pytest.fixture
+def panel():
+    Fake.state = {"chats": [], "trash": [], "file": False}
+    srv = HTTPServer(("127.0.0.1", 0), Fake)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{srv.server_port}"
+    srv.shutdown()
+
+
+def test_all_steps_green_on_healthy_panel(panel):
+    rep = smoke.run(smoke.Smoke(panel, "sid=ok", "e2e-smoke", wait=3, poll=0.05))
+    assert rep["ok"], rep
+    assert [s["state"] for s in rep["steps"]] == ["ok"] * len(smoke.STEPS)
+
+
+def test_red_step_has_number_and_name_and_later_steps_do_not_run(panel):
+    Fake.state["mute"] = True                                  # модель не отвечает
+    rep = smoke.run(smoke.Smoke(panel, "sid=ok", "e2e-smoke", wait=0.3, poll=0.05))
+    assert not rep["ok"] and rep["failed"]["n"] == 3 and rep["failed"]["name"] == "ответ Claude виден в панели"
+    assert "ответа со словом" in rep["failed"]["why"]
+    assert [s["state"] for s in rep["steps"][3:]] == ["не запускался"] * (len(smoke.STEPS) - 3)
+
+
+def test_file_step_detects_missing_file(panel):
+    Fake.state["upload_ok"] = False
+    rep = smoke.run(smoke.Smoke(panel, "sid=ok", "e2e-smoke", wait=3, poll=0.05))
+    assert rep["failed"]["n"] == len(smoke.STEPS) and "нет в списке" in rep["failed"]["why"]
+
+
+def test_wrong_cookie_fails_login_and_wrong_space_is_rejected(panel):
+    assert smoke.run(smoke.Smoke(panel, "sid=bad", "e2e-smoke"))["failed"]["n"] == 1
+    rep = smoke.run(smoke.Smoke(panel, "sid=ok", "другое-пространство"))
+    assert rep["failed"]["n"] == 1 and "не в тестовое" in rep["failed"]["why"]
+
+
+def test_issue_title_names_the_step_and_repeat_comments(monkeypatch):
+    calls = []
+
+    class R:
+        stdout, stderr = "", ""
+
+    def fake_run(cmd, **kw):
+        calls.append(cmd)
+        r = R()
+        if cmd[:3] == ["gh", "issue", "list"]:
+            r.stdout = "42\n" if len([c for c in calls if c[:3] == ["gh", "issue", "list"]]) > 1 else ""
+        return r
+
+    monkeypatch.setattr(smoke.subprocess, "run", fake_run)
+    rep = {"ok": False, "failed": {"n": 4, "name": "возврат чата", "why": "x"},
+           "steps": [{"n": 4, "name": "возврат чата", "state": "красный", "why": "x"}]}
+    smoke.issue(rep)
+    create = next(c for c in calls if c[:3] == ["gh", "issue", "create"])
+    assert "Пространство сломано: шаг 4 — возврат чата" in create
+    calls.clear()
+    calls.append(["gh", "issue", "list"])               # второй вызов — issue уже есть
+    assert "комментарий в #42" in smoke.issue(rep)
+    assert any(c[:3] == ["gh", "issue", "comment"] for c in calls)
