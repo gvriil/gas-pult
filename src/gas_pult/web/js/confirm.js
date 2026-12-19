@@ -8,8 +8,8 @@ export function open() {
       <div class="field" style="margin:0 16px 0"><label for="cfCode">Код</label><input id="cfCode" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"></div>
       <p class="note" id="cfMsg" role="status" style="margin:8px 16px 0">Отправляю код…</p>
       <div class="row2"><button class="btn ghost" data-close>Отмена</button><button class="btn" id="cfGo">Подтвердить</button></div>
-      <button class="btn ghost wide" id="cfBot" hidden style="margin:8px 16px 0;width:calc(100% - 32px)">Открыть чат с ботом</button>
-      <button class="btn ghost wide" id="cfAgain" style="margin:8px 16px 0;width:calc(100% - 32px)">Прислать новый код</button></div>`;
+      <button class="btn quiet sm" id="cfBot" hidden style="margin:8px 16px 0">Открыть чат с ботом</button>
+      <button class="btn quiet sm" id="cfAgain" style="margin:8px 16px 0">Прислать новый код</button></div>`;
     document.body.append(bg);
     const inp = bg.querySelector("#cfCode"), go = bg.querySelector("#cfGo");
     const msg = (t, bad) => { const n = bg.querySelector("#cfMsg"); n.textContent = t; n.style.color = bad ? "var(--status-danger)" : ""; };

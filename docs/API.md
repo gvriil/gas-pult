@@ -2,7 +2,7 @@
 
 <!-- Файл собран генератором: python -m gas_pult.api_spec. Руками не править — правьте src/gas_pult/api_spec.py (описания) или webapp.py (маршруты) и перезапустите генератор. -->
 
-Путей: **371**, пар «путь + метод»: **392**. Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1).
+Путей: **374**, пар «путь + метод»: **395**. Машиночитаемо — [`openapi.json`](openapi.json) (OpenAPI 3.1).
 
 Все пути — под адресом панели, ответы — JSON (кроме отмеченных). Ошибка — `{"error": "…", "code": …}` с кодом HTTP: 401 — нужен вход, 403 — не хватает прав (`code`: `terms`, `space`, `focus_scope`, `confirm`, `cap`, `dev`, `budget`), 404 — нет метода, 409/410 — конфликт или ссылка погасла, 429 — лимит.
 
@@ -506,6 +506,9 @@
 | `/api/debug/shell/new` | POST | участник и выше | `CONFIRM` | Новая вкладка терминала отладчика: оболочка пользователя песочницы | — | `id`, `name` |
 | `/api/debug/shells` | GET | любой вошедший | — | Вкладки терминала отладчика в его песочнице (админ с выдачей) | — | `tabs`, `space` |
 | `/api/demo/info` | GET | без входа | — | Демо без входа: есть ли ролик «Смотреть, 1 мин» (/media/demo.mp4) | — | — |
+| `/api/devices` | GET | любой вошедший | `SPACE_OK`, `SLINK_NO` | Активные сеансы человека: входы, ключи входа, приложения (чужие — владелец и админ) | `uid` | — |
+| `/api/devices/end` | POST | любой вошедший | `SPACE_OK`, `SLINK_NO` | Завершить один сеанс | `uid`, `id` | `ended` |
+| `/api/devices/end-others` | POST | любой вошедший | `SPACE_OK`, `SLINK_NO` | Завершить все сеансы, кроме этого | `uid` | `ended` |
 | `/api/executors` | GET | любой вошедший | `SPACE_OK`, `FOCUS` | Единый реестр (GAS-79): исполнители задачи и поставщики моделей со статусом (available, not_connected, needs_auth, limit_exhausted, temporarily_unavailable, connection_error, blocked_by_policy, unknown), причиной, действием для восстановления, источником и временем проверки; «Авто» — первый доступный по «Запасным». Владельцу — всё, остальным — без входа, ключей и Codex; ?fresh=1 — вход Claude Code проверить заново | `fresh` | `executors`, `providers`, `auto`, `statuses`, `checked_at`, `ttl`, `policy` |
 | `/api/files` | GET | любой вошедший | — | Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files») | `project`, `name`, `ttl_days` | `files` |
 | `/api/files` | POST | участник и выше | — | Обмен файлами: загрузить файл (тело) — ссылка /f/<id>, срок 7 дней; свои ссылки (токен «files») | `project`, `name`, `ttl_days` | `files` |

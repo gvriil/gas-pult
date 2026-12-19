@@ -53,6 +53,7 @@ def agy_bin(tmp_path, monkeypatch):
     b.write_text("#!/bin/sh\n")
     b.chmod(0o755)
     monkeypatch.setenv("GAS_PULT_AGY", str(b))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))   # не читать настоящий ~/.gemini/config
     return str(b)
 
 

@@ -19,7 +19,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .fd-end p { margin: 0 0 10px; color: var(--text-secondary); }
   .fd-steps { margin: 0 0 14px; padding: 0 0 0 22px; color: var(--text-primary); }
   .fd-steps li { margin: 0 0 8px; line-height: 1.4; }
-  .fd-end .btn { width: 100%; margin: 6px 0 0; }
+  .fd-end .btn { margin: 6px 6px 0 0; }
   .fd-end .btn .i, .fd-end .result .i { width: 18px; height: 18px; color: inherit; }
   .fd-end .field { margin: 8px 0 0; }
   .fd-end .note { text-align: center; }

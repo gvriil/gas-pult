@@ -102,9 +102,9 @@ body.biz-demo #simple .s-ask .q .i { display: none; }
 body.biz-demo #simple .s-ask .q::before { content: "Требует решения"; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px;
   font-weight: 500; letter-spacing: 0; color: var(--bz-pending-t); }
 body.biz-demo #simple .s-ask .scn-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
-body.biz-demo #simple .s-ask .scn-opt { width: 100%; min-height: 48px; border-radius: 8px; border: 1px solid var(--bz-control); background: var(--bz-surface);
-  color: var(--text-primary); font-size: 16px; font-weight: 600; box-shadow: none; }
-body.biz-demo #simple .s-ask .scn-opt[data-sopt="0"] { grid-column: 1 / -1; min-height: 52px; border: 0; background: var(--bz-accent); color: var(--bz-on); }
+body.biz-demo #simple .s-ask .scn-opt { width: 100%; min-height: 44px; border-radius: 8px; border: 1px solid var(--bz-control); background: var(--bz-surface);
+  color: var(--text-primary); font-size: 14px; font-weight: 500; box-shadow: none; }
+body.biz-demo #simple .s-ask .scn-opt[data-sopt="0"] { grid-column: 1 / -1; min-height: 44px; border: 0; background: var(--bz-accent); color: var(--bz-on); }
 body.biz-demo #simple .s-ask .scn-opt[data-sopt="0"]:hover { background: var(--bz-accent-h); }
 body.biz-demo #simple .md table { font-variant-numeric: tabular-nums; border-collapse: separate; border-spacing: 0; border: 1px solid var(--bz-line); border-radius: 12px; overflow: hidden; }
 body.biz-demo #simple .md th, body.biz-demo #simple .md td { border: 0; box-shadow: inset 0 -1px 0 var(--bz-line); padding: 10px 12px; }

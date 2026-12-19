@@ -87,11 +87,11 @@ const CSS = `
 #rt .rt-out { margin: 14px 0 0 auto; max-width: 94%; width: fit-content; background: var(--accent-soft); color: var(--text); border-radius: 16px 16px 4px 16px; padding: 12px 14px; }
 #rt .rt-safe { display: flex; gap: 6px; align-items: center; color: var(--text-3); font-size: 12px; line-height: 16px; margin-top: 12px; }
 #rt .rt-safe svg.rt-i { width: 14px; height: 14px; }
-#rt button.rt-b { font: inherit; font-weight: 600; font-size: 16px; line-height: 24px; border-radius: 8px; cursor: pointer; width: 100%;
-  display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 20px; transition: background var(--dur) var(--ease); }
-#rt button.rt-p { min-height: 52px; background: var(--accent); color: var(--on-accent); border: 0; }
+#rt button.rt-b { font: inherit; font-weight: 500; font-size: 14px; line-height: 20px; border-radius: 8px; cursor: pointer; width: auto; max-width: 100%;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; transition: background var(--dur) var(--ease); }
+#rt button.rt-p { min-height: 44px; background: var(--accent); color: var(--on-accent); border: 0; }
 #rt button.rt-p:hover { background: var(--accent-hover); }
-#rt button.rt-sec-b { min-height: 48px; background: var(--surface); color: var(--text); border: 1px solid var(--control); }
+#rt button.rt-sec-b { min-height: 44px; background: var(--surface); color: var(--text); border: 1px solid var(--control); }
 #rt button.rt-sec-b:hover { background: var(--surface-2); }
 #rt button.rt-b:disabled { opacity: .55; cursor: default; }
 #rt button:focus { outline: none; }

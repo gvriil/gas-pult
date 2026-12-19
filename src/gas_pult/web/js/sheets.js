@@ -216,7 +216,7 @@ function newFolder(profile) {
   bg.innerHTML = `<div class="sheet" role="dialog"><h3>Новая папка</h3>
     <div class="field" style="margin:4px 16px 0"><input id="nfName" maxlength="41" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="например, shop-bot"></div>
     <p class="note" id="nfErr" style="margin:6px 16px 0">Латиница в нижнем регистре, цифры, дефис. Папка — в первом корне проектов, сразу с git.</p>
-    <button class="btn" id="nfOpen" hidden style="margin:8px 16px 0;width:calc(100% - 32px)"></button>
+    <button class="btn" id="nfOpen" hidden style="margin:8px 16px 0"></button>
     <div class="row2"><button class="btn ghost" data-close>Отмена</button><button class="btn" id="nfOk">Создать и открыть</button></div></div>`;
   document.body.append(bg);
   const inp = $("nfName"); inp.focus();
