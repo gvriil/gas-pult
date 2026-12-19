@@ -647,6 +647,7 @@
  "nav.sections": "Sections",
  "send.err.net": "Not sent: no connection to the panel. Your text is kept.",
  "send.retry": "Retry",
+ "help.legend": "What the icons and dots mean",
  "ss.list.empty": "No closed sessions.",
  "ss.list.when": "last change {t}",
  "ss.list.draft": "has a draft",
