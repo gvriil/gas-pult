@@ -20,6 +20,8 @@ function groups() {
     ...(tgBig() ? [{ label: "Во весь экран на планшете: " + (store("tgFull") === "1" ? "да" : "нет"), icon: "expand", run: () => {
       const on = store("tgFull") !== "1"; store("tgFull", on ? "1" : "0"); try { on ? tg.requestFullscreen() : tg.exitFullscreen(); } catch (e) {} } }] : []),
     { label: `Размер текста: ${Math.round(fontPx / FONT.def * 100)} %`, icon: "edit", sub: "A− / A+", run: () => part("zoom").then(() => fontSheet()) },
+    { label: "Часовой пояс: " + (meta?.prefs?.tz || meta?.prefs?.tz_default || "из браузера").replace(/_/g, " "), icon: "globe",
+      sub: "для напоминаний и времени в чатах — как вам удобно, не привязано к стране", run: () => part("timezone").then((m) => m.open()) },
     { label: "Язык: " + (LANG === "en" ? "English" : "русский"), icon: "globe", sub: "простого режима и экрана входа — нажмите, чтобы сменить", run: () => setLang(LANG === "en" ? "ru" : "en") },
     ] },
     { title: "Аккаунт и вход", icon: "lock", items: [
