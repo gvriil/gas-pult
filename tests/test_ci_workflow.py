@@ -82,3 +82,17 @@ def test_browser_tests_run_in_ci_without_skips():
     assert "browser" in re.search(r"needs: \[(.+)\]", js["build"]).group(1)
     pp = (WF.parents[1] / "pyproject.toml").read_text()
     assert re.search(r'^browser = \[.*"playwright>=', pp, re.M)
+
+
+def test_pull_requests_run_only_fast_checks_unless_labeled_full_tests():
+    """19.12: очередь раннеров стояла (212 задач) — в PR только lint, rules, openapi, security; полный набор — на main,
+    по расписанию, вручную и по метке full-tests."""
+    ci = (WF / "ci.yml").read_text()
+    js = jobs(ci)
+    cond = ("if: ${{ github.event_name != 'pull_request' || "
+            "contains(github.event.pull_request.labels.*.name, 'full-tests') }}")
+    for job in ("test", "passkeys", "browser", "build"):
+        assert cond in js[job], job
+    for job in ("lint", "rules", "openapi", "security"):
+        assert "github.event_name != 'pull_request'" not in js[job], job
+    assert "types: [opened, synchronize, reopened, labeled]" in ci
