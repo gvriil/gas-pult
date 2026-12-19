@@ -1855,7 +1855,7 @@
     ],
     "operationId": "post_chat_move",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [

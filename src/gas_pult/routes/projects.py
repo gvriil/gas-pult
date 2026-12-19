@@ -196,7 +196,7 @@ def chat_delete(self, b: dict):
 def chat_move(self, b: dict):
     """POST /api/chat/move — «Перенести в проект…» (chat_move.py)"""
     panel = self.panel
-    return panel.move_api(b, self.terms_uid())
+    return panel.move_api(b, self.terms_uid(), self.person())
 
 
 def chat_restore(self, b: dict):

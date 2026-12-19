@@ -616,10 +616,12 @@ class ProjectsPart:
         p = self.project_data().get("projects", {}).get(rec.get("project"))
         return {"project": rec.get("project"), "project_name": (p or {}).get("name", "")}
 
-    def move_api(self, b: dict, uid=None) -> dict:
+    def move_api(self, b: dict, uid=None, person: int | None = None) -> dict:
         """``/api/chat/move``: ``{w, project}`` — перенести; ``{w, cancel: true}`` — отменить отложенный перенос.
         Не удалось после закрытия окна — ответ с ``failed`` и id окна на прежнем месте (панель откроет его)."""
         wid = str(b.get("w") or "")
+        if person is not None and str(self.session_window(wid).get("by") or "") != str(person):
+            raise LookupError("окна уже нет")                # не владелец: только свой чат; чужого для него нет
         if b.get("cancel") is True:
             self.session_window(wid)
             return {"cancelled": self.moves.take(wid) is not None}
