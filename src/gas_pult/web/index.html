@@ -7895,7 +7895,6 @@ afterPaint(() => part("look").then((m) => m.init()).catch(() => {}));
 if (!DEMO || params.has("steps")) afterPaint(() => part("steplog").then((m) => m.init()).catch(() => {}));   // «Ход работы» (26.11)
 afterPaint(() => part("dropfiles").catch(() => {}));   // перетаскивание и вставка файлов (js/dropfiles.js)
 if (tg) { tg.ready(); tg.expand(); try { tg.disableVerticalSwipes?.(); } catch (e) {} tg.BackButton.onClick(back); tg.onEvent?.("themeChanged", applyTheme); tg.onEvent?.("viewportChanged", () => { fitViewport(); keepAnch(); }); }
-// Полный экран Telegram — только по выбору (tgFull = "1", 18.12); вышел — выбор снят. test_tg_fullscreen.py
 const tgBig = () => !!tg?.isVersionAtLeast?.("8.0") && screen.width >= 700;
 function tgFull() {
   const a = tg.contentSafeAreaInset || {}, b = tg.safeAreaInset || {};
