@@ -9,6 +9,7 @@ import pytest
 
 from gas_pult import bot, brief, digest, notifylevel
 from gas_pult.connectors import _core, mail_mcp
+from gas_pult.people import People
 
 NOW = datetime(2026, 11, 18, 7, 30)
 ME = "owner@example.org"
@@ -190,6 +191,7 @@ def make(tmp_path, monkeypatch, brief_at="07:30"):
     p.digest = digest.Digest(tmp_path / "digest.json")
     p.alerts = brief.Alerts(tmp_path / "brief_alerts.json")
     p.brief_prefs = brief.Prefs(tmp_path / "brief_prefs.json")
+    p.people = People(tmp_path / "people.json", [1])          # пояс человека для «Сегодня»
     p.sent = []
     p.send = lambda chat, text, **kw: p.sent.append((chat, text, kw)) or {}
     p.broadcast = lambda text, **kw: p.sent.append((0, text, kw))
