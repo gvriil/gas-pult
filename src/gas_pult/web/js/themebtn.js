@@ -14,7 +14,7 @@ function paint(b) {
 
 function button(id) {
   const b = document.createElement("button");
-  b.type = "button"; b.className = "icon"; b.id = id;
+  b.type = "button"; b.className = "icon-btn"; b.id = id;
   b.onclick = () => { store("theme", dark() ? "light" : "dark"); applyTheme(); document.querySelectorAll(".theme-btn").forEach(paint); };
   b.classList.add("theme-btn"); paint(b);
   return b;

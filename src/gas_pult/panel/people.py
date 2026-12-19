@@ -128,6 +128,7 @@ class PeoplePart:
             # «интерфейс должен быть точно такой же, как у нас в пульте, только без заморочек»): сессии и проекты,
             # терминал (за «режимом разработчика», только своё пространство) и расход (бюджет пространства) — открыты
             # (владелец 20.11, GAS-38); журнал — нет; модели и MCP — по потолку гостя (закрыты)
+            label = rec.get("persona") if rec.get("persona") in personas.PERSONAS else sp.get("persona")
             rec = {**rec, "persona": personas.DEFAULT, "onboarded": True, "added": [],
                    "hidden": sorted(self.SPACE_HIDE)}
             access = "guest"
@@ -136,13 +137,15 @@ class PeoplePart:
             # включить — «Настройки» → «Возможности панели» (владелец задаёт потолок в «Команде»)
             rec = {**rec, "hidden": sorted({*(rec.get("hidden") or []), "cap.dev_terminal"})}
         out = personas.view(rec, access, self.team, uid, self.people.prefs(uid)["lang"])
+        if sp and label in personas.PERSONAS:          # роль пространства — подпись («Владелец бизнеса»), вид — полный
+            out = {**out, "persona": label}
         own = self.is_owner(uid)                       # fixed — что владелец у себя не прячет (иначе ушёл бы в чат)
         return {**out, "own_space": own, "fixed": sorted(personas.SPACE_FIXED) if own else [],
                 **({"space": sp} if sp else {})}
 
     def set_ui(self, uid, role: str | None, b: dict) -> dict:
-        """Выбор человека: ``persona`` (сменить роль целиком), ``add`` ({cap: true|false}) — тумблеры. Простой режим
-        (#80) следует за видом: бизнес-роли — чат, разработчик — прежний интерфейс."""
+        """Выбор человека: ``persona`` (сменить роль целиком), ``add`` ({cap: true|false}) — тумблеры. Роль — подпись и
+        подсказки; простой режим она не включает (личная настройка ``prefs.simple``, 19.12)."""
         add, persona = b.get("add"), None if b.get("persona") is None else str(b["persona"])
         owner = self.is_owner(uid)
         if self.people.tenant(uid):
@@ -156,20 +159,17 @@ class PeoplePart:
                                                          personas.ALL)):
             raise ValueError("в вашем пространстве сессии не прячутся — посмотреть без них можно в «Демо и тестах»")
         self.people.set_ui(uid, rec)
-        out = self.ui(uid, role)
-        if not owner:                                  # простой режим следует за выбором человека — не владельца
-            self.people.set_prefs(uid, simple=out["simple"])
-        return out
+        return self.ui(uid, role)
 
     def prefs(self, uid, role: str | None) -> dict:
-        """Настройки панели; ``simple`` — по виду, если человек выбрал роль или владелец закрыл ему инженерное."""
+        """Настройки панели; ``simple`` — личная настройка человека; принудительно — только если владелец закрыл ему
+        инженерное (нет ``cap.dev_sessions`` в потолке). Роль простой режим не включает (19.12)."""
         p, v = self.people.prefs(uid), self.ui(uid, role)
         if (slug := self.people.tenant(uid)) and (zone := tenants.tz_of(tenants.load(slug) or {})):
             p = {**p, "tz_default": zone}                  # пояс по стране пространства — только начальное значение
         if self.is_owner(uid) or self.people.tenant(uid):
             return {**p, "simple": False}              # владелец и тестировщик пространства — полный пульт (19.11)
-        return {**p, "simple": v["simple"] if v["chosen"] or "cap.dev_sessions" not in v["ceiling"]
-                else p["simple"]}
+        return {**p, "simple": True if "cap.dev_sessions" not in v["ceiling"] else p["simple"]}
 
     def owner_space_fix(self):
         """Один раз при старте: у владельца вид не разработчика или простой режим — это не его выбор (так было после

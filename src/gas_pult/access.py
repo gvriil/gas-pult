@@ -168,6 +168,8 @@ SPACE_OK |= set(SPACE_OWN_WINDOW)
 SPACE_CHAT = ("/api/chat/delete", "/api/chat/restore")
 SPACE_OK |= set(SPACE_CHAT)
 SPACE_OK |= set(SPACE_PROJ)
+# «Инструкции» пространства и его проектов (instr_space.py): описание, файлы-контекст — только своего пространства.
+SPACE_OK |= {"/api/instr", "/api/instr/file", "/api/instr/file/remove", "/api/instr/text"}
 # Свои интеграции пространства (GAS-38 (в), space_mcp.py): список, «Подключить», «Отключить» — только своего.
 SPACE_MCP = ("/api/space/mcp", "/api/space/mcp/add", "/api/space/mcp/remove")
 SPACE_OK |= set(SPACE_MCP)
@@ -201,8 +203,8 @@ SPACE_CLOSED = frozenset({
     "/api/focus/back/email/verify", "/api/focus/back/tg", "/api/focus/bridge", "/api/focus/bridge/pair",
     "/api/focus/bridge/private", "/api/focus/bridge/revoke", "/api/focus/device", "/api/focus/extend",
     "/api/focus/guard/email", "/api/focus/guard/options", "/api/focus/list", "/api/focus/new", "/api/focus/open",
-    "/api/focus/qr", "/api/focus/revoke", "/api/focus/send", "/api/folder", "/api/gate/desktop", "/api/instr",
-    "/api/instr/file", "/api/instr/file/remove", "/api/invite", "/api/invite/check", "/api/invite/enter",
+    "/api/focus/qr", "/api/focus/revoke", "/api/focus/send", "/api/folder", "/api/gate/desktop",
+    "/api/invite", "/api/invite/check", "/api/invite/enter",
     "/api/login/2fa", "/api/login/email/start", "/api/login/email/verify", "/api/login/methods",
     "/api/login/oidc/{provider}/{step}", "/api/login/passkey/options", "/api/login/passkey/verify",
     "/api/login/start", "/api/login/tg", "/api/login/verify", "/api/mcp/add", "/api/mcp/connected",

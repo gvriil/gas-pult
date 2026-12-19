@@ -18,7 +18,7 @@ import os
 import re
 import time
 
-from gas_pult import ctxsnap, fallback, focus, projects, space_projects, spaces
+from gas_pult import ctxsnap, fallback, focus, instr_space, projects, space_projects, spaces
 
 
 def list_sig(self, role: str = ""):
@@ -182,9 +182,22 @@ def project_bind(self, b: dict):
                               b.get("apply") is True)
 
 
+def _instr_space(self, level, key):
+    """Уровень «пространство» или проект пространства → где править (слаг; None — владелец/админ, любое)."""
+    if not (str(level) == "space" or space_projects.is_space(key)):
+        return False, None
+    if slug := self.space():
+        return True, slug
+    if self.who()[1] in ("owner", "admin"):
+        return True, None
+    raise LookupError(space_projects.NOT_FOUND)
+
+
 def instr_get(self, q: dict):
-    """GET /api/instr — «Инструкции» уровня: описание и файлы (пока уровень проекта; свой проект участника — тоже)"""
+    """GET /api/instr — «Инструкции» уровня: описание и файлы (проект; пространство; проект пространства)"""
     panel = self.panel
+    if (sp := _instr_space(self, q.get("level", ""), q.get("id", "")))[0]:
+        return instr_space.get(panel.cfg.data, q.get("level", ""), q.get("id", ""), sp[1])
     return panel.instr_get(q.get("level", ""), q.get("id", ""), self.person())
 
 
@@ -195,6 +208,9 @@ def instr_file(self, b: dict):
         raw = base64.b64decode(str(b.get("data") or ""), validate=True)
     except ValueError:
         raise ValueError("файл не разобрать — выберите его заново") from None
+    if (sp := _instr_space(self, b.get("level", ""), b.get("id", "")))[0]:
+        return instr_space.file_add(panel.cfg.data, str(b.get("level", "")), str(b.get("id", "")),
+                                    str(b.get("name", "")), raw, sp[1])
     return panel.instr_file_add(str(b.get("level", "")), str(b.get("id", "")), str(b.get("name", "")), raw,
                                 self.person())
 
@@ -202,7 +218,19 @@ def instr_file(self, b: dict):
 def instr_file_remove(self, b: dict):
     """POST /api/instr/file/remove — убрать файл-контекст уровня"""
     panel = self.panel
+    if (sp := _instr_space(self, b.get("level", ""), b.get("id", "")))[0]:
+        return instr_space.file_remove(panel.cfg.data, str(b.get("level", "")), str(b.get("id", "")),
+                                       str(b.get("file", "")), sp[1])
     return panel.instr_file_remove(str(b.get("level", "")), str(b.get("id", "")), str(b.get("file", "")), self.person())
+
+
+def instr_text(self, b: dict):
+    """POST /api/instr/text — описание уровня «пространство» (проект — в «О проекте и инструкции»)"""
+    panel = self.panel
+    if (sp := _instr_space(self, b.get("level", ""), b.get("id", "")))[0]:
+        return instr_space.set_text(panel.cfg.data, str(b.get("level", "")), str(b.get("id", "")),
+                                    b.get("text"), sp[1])
+    raise ValueError("описание проекта — в «О проекте и инструкции»")
 
 
 def project_chat(self, b: dict):
@@ -281,5 +309,5 @@ POST = {"/api/project/session": project_session, "/api/project/resume": project_
         "/api/chat/move": chat_move, "/api/chat/restore": chat_restore, "/api/project/new": project_new,
         "/api/project/delete": project_delete, "/api/project/bind": project_bind,
         "/api/project/about": project_about, "/api/instr/file": instr_file,
-        "/api/instr/file/remove": instr_file_remove, "/api/project/purge": project_purge}
+        "/api/instr/file/remove": instr_file_remove, "/api/instr/text": instr_text, "/api/project/purge": project_purge}
 POST_W = {"/api/chat/mcp": chat_mcp}

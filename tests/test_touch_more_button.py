@@ -19,6 +19,6 @@ def test_more_button_visible_without_hover():
 
 def test_more_button_opens_the_same_menu_for_chat_and_project_rows():
     assert 'data-nmore aria-label="Действия"' in INDEX
-    click = 'if (e.target.closest("[data-nmore]")) return popMenu(e.target.closest("[data-nmore]"), navItems(row));'
-    assert click in INDEX
+    click = 'if (e.target.closest("[data-nmore]")) return popMenu(e.target.closest("[data-nmore]"), navItems(row)'
+    assert click in INDEX                                  # дальше — { key, title } для порядка пунктов (#837)
     assert "const navBtns = " in INDEX and INDEX.count("${navBtns(") == 2  # чат и проект

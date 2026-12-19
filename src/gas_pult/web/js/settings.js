@@ -35,7 +35,9 @@ function groups() {
     ] },
     { title: "Подключения и оплата", icon: "chip", items: [   // таблица 2 (владелец 25.11: «да»)
     // один набор для всех (решение 0015), разница — в правах; разработческое — отдельная группа внутри
+    ...quick(),   // «Подключить почту или мессенджер» — здесь, одинаково на телефоне и на ПК (19.12)
     ...(meta?.role !== "viewer" ? [{ label: "Подключения", icon: "puzzle", sub: "Telegram, почта, календарь, документы и сервисы — по группам; ключи только у вас", run: () => go("go:integrations") }] : []),
+    ...(meta?.space && meta?.role !== "owner" && meta?.role !== "viewer" ? [{ label: "Инструкции", icon: "edit", sub: "для агента во всём пространстве: описание и файлы", run: () => part("instr").then((m) => m.open({ level: "space" })) }] : []),
     // 1С и CRM (apitokens.py, владелец 22.11): владелец пульта — свои токены; человек пространства (не наблюдатель) — свои
     ...(!FOCUS && ((meta?.role === "owner" && !meta?.space) || (meta?.space && ["member", "admin"].includes(meta?.role))) ? [{ label: "Токены для 1С и CRM", icon: "key", sub: "доступ к задачам и чатам по API; по умолчанию только чтение", run: () => part("apitokens").then((m) => m.open()) }] : []),
     ...(meta?.role === "owner" ? [{ label: "Модель по умолчанию", icon: "chip", sub: "для всех новых сессий Claude; модель одного чата — в самом чате", run: defaultModelSheet }] : []),
@@ -87,13 +89,15 @@ const WIDE_CSS = `.sheet.setwide { width: min(720px, calc(100vw - 32px)); max-wi
 .setwide .hpill.insheet { right: 52px; }
 .setwide .setnav button.on { background: var(--bg-surface); color: var(--text-primary); font-weight: 600; box-shadow: var(--shadow-sm); }
 .setwide .setpane { flex: 1; min-width: 0; overflow-y: auto; padding: 8px 4px 12px; position: relative; }
+.setwide .setpane > h3:first-of-type { margin: 12px 16px 8px; padding: 0 124px 0 0; font-size: calc(17px * var(--fz, 1)); color: var(--text-primary);
+  text-transform: none; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .setwide .cancel, .setwide .sback { display: none; }
 .setwide .setx { position: absolute; top: 8px; right: 8px; z-index: 3; width: 32px; height: 32px; min-height: 0; padding: 0;
   border: 0; border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-secondary); display: grid; place-items: center; }`;
 const wide = () => split() && innerWidth >= 900;
 function openWide(at, gs) {
   if (!document.getElementById("setwideCss")) document.head.insertAdjacentHTML("beforeend", `<style id="setwideCss">${WIDE_CSS}</style>`);
-  const g = at === 0 ? { ...gs[0], items: [...quick(), ...gs[0].items] } : gs[at];
+  const g = gs[at];
   const back = (run) => (v) => { if (sheetFrom) sheetFrom.open = () => open(at); return run(v); };   // «‹ Назад» — в это окно
   helpSheet("settings");
   sheet(g.title, g.items.map((x) => (x.run ? { ...x, run: back(x.run) } : x)));
@@ -123,7 +127,6 @@ export function open(at) {                            // at — номер ра�
   if (at != null && gs[at]) { helpSheet("settings"); return sheet(gs[at].title, gs[at].items); }
   helpSheet("settings");
   sheet("Настройки", [
-    ...quick(),
     ...gs.map((g) => ({ label: g.title, icon: g.icon, sub: brief(g.items),
       run: () => { helpSheet("settings"); sheet(g.title, g.items); } })),
     ...(meta?.via === "browser" ? [{ label: "Выйти на этом устройстве", icon: "power", run: () => confirmDanger("Выйти из пульта на этом устройстве?", async () => { await api("/api/logout", {}); showLogin(); }) }] : []),
