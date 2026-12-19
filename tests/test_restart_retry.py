@@ -107,7 +107,7 @@ await run("recovers", res(503, {}), [res(503, {}), res(200, {})]);
 await run("method404", res(404, { error: "нет такого метода" }), [res(200, {})]);
 await run("real404", res(404, { error: "нет такого чата" }), [res(200, {})]);
 await run("bad400", res(400, { error: "x" }), [res(200, {})]);
-await run("never", res(502, {}), [res(502, {}), res(503, {}), res(504, {})]);
+await run("never", res(502, {}), [res(502, {}), res(503, {}), res(503, {}), res(504, {})]);
 await run("netdown", res(503, {}), [new Error("refused"), res(200, {})]);
 out.waits = WAITS;
 console.log(JSON.stringify(out));
@@ -120,10 +120,10 @@ def test_client_retries_only_when_the_action_did_not_run():
     r = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     o = json.loads(r.stdout.strip().splitlines()[-1])
-    assert o["waits"] == [2500, 3000, 4000]
+    assert o["waits"] == [2500, 3000, 4000, 4500]
     assert o["recovers"] == {"status": 200, "calls": 2, "sleeps": [2500, 3000], "bar": "on,off"}
     assert o["method404"]["status"] == 200 and o["method404"]["calls"] == 1
     assert o["real404"] == {"status": 404, "calls": 0, "sleeps": [], "bar": ""}        # настоящая ошибка — без повтора
     assert o["bad400"]["status"] == 400 and o["bad400"]["calls"] == 0
-    assert o["never"]["status"] == 504 and o["never"]["calls"] == 3 and o["never"]["sleeps"] == [2500, 3000, 4000]
+    assert o["never"]["status"] == 504 and o["never"]["calls"] == 4 and o["never"]["sleeps"] == [2500, 3000, 4000, 4500]
     assert o["netdown"]["status"] == 200 and o["netdown"]["calls"] == 2        # сервер ещё не поднялся — ждём дальше
