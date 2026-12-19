@@ -1043,8 +1043,8 @@ class SessionsPart:
 
     def remember_agent_choice(self, name: str, chat: dict, model, effort, uid=None):
         """Человек выбрал модель и (или) усилие открытого чата Codex / Antigravity: записать у чата (``lead``) — запуск
-        возьмёт их явно (``agent_kw``): ``-m``/``model_reasoning_effort``, ``--model``/``--effort``. Модель и усилие агента
-        меняются только перезапуском с тем же разговором (``--resume``): в самой программе пульту их не сменить."""
+        возьмёт их явно (``agent_kw``): ``-m``/``model_reasoning_effort``, ``--model``/``--effort``. Модель и усилие
+        агента меняются только перезапуском с тем же разговором (``--resume``): в самой программе пульту их не сменить."""
         sid = str(chat.get("sid") or "")
         if name not in ("codex", "antigravity") or not sid or not (model or effort):
             return
