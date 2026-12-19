@@ -105,6 +105,7 @@ function qrSheet(d, title, extra = "") {
     if (e.target === bg || e.target.closest("[data-close]")) return bg.remove();
     const b = e.target.closest("[data-fd]"); if (!b) return;
     if (b.dataset.fd === "copy") return copyText(d.url, "Ссылка скопирована");
+    if (b.dataset.fd === "save") { bg.remove(); return part("focusauth").then((m) => m.save()); }   // «Сохранить вход» (T107)
     if (b.dataset.fd === "tg") return busy(b, "Отправляю…", async () => { try { await api("/api/focus/send", { url: d.url }); toast("Ссылка — в вашем чате с ботом"); } catch (err) { toast(err.message, 5000); } });
   });
   return bg;
@@ -118,7 +119,8 @@ export async function device(id) {                   // id — запись (у 
   let d; try { d = await api("/api/focus/device", { base: location.origin, ...(id ? { id } : {}) }); }
   catch (e) { return e.code === "full" ? fullSheet(e.message) : toast("Не вышло: " + e.message, 5000); }
   return qrSheet(d, id ? "Ссылка для нового устройства" : "Открыть на другом устройстве",
-    id ? `<button data-fd="tg">${ic("send")}<span>Отправить себе в Telegram<small>перешлите её человеку</small></span></button>` : "");
+    id ? `<button data-fd="tg">${ic("send")}<span>Отправить себе в Telegram<small>перешлите её человеку</small></span></button>`
+      : `<button data-fd="save">${ic("lock")}<span>Сохранить вход<small>почта или Telegram — чат откроется без ссылки</small></span></button>`);
 }
 
 // ---------- владелец: «Просят доступ» ----------
