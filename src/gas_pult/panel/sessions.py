@@ -1182,7 +1182,7 @@ class SessionsPart:
                 prof = self.space_profile(w["space"], uid, want=profile if profile in models.BY_ID else "")
                 profile, kw = prof or t.get("profile") or profile, ({"profile": prof} if prof else {})
             elif have is not None:                       # файла профиля нет — запасной профиль или понятная ошибка
-                want = profile if profile in models.BY_ID or (profile == "claude" and t.get("claude_login")) else ""
+                want = profile if profile in models.BY_ID or (profile == "claude" and tenants.claude_ready(t)) else ""
                 profile, notice = tenants.usable_profile(t, want, have)
                 kw = {"profile": profile}
             self._verify_paid_launch(profile, uid, focus_rec=focus_rec, window_profile=w.get("mark") or "",

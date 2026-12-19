@@ -64,7 +64,7 @@ def choices(slug: str, claude_models, keys_of=keys, closed=frozenset(), gemini=N
         raise LookupError("пространства уже нет")
     j = t.get("jurisdiction", "")
     out = []
-    if t.get("claude_login") and (not j or models.allowed("claude", j)) and "claude" not in closed:
+    if tenants.claude_ready(t) and (not j or models.allowed("claude", j)) and "claude" not in closed:
         out.append({"id": "claude", "title": "Claude", "group": "subscription", "efforts": EFFORTS["claude"],
                     # без «Авто»: продолженный разговор Claude Code остаётся на своей модели, и ``--model default`` его
                     # не переводит (проверено 18.12 в живом пространстве: /status — прежний Sonnet, «Default» — Opus)
