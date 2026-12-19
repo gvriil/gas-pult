@@ -104,3 +104,30 @@ def test_e2e_participant_sees_what_can_be_connected():
             br.close()
     finally:
         srv.shutdown()
+
+
+def test_e2e_chip_says_switching_until_the_window_is_back():
+    """После «Выбрать» чип у поля не показывает прежнюю модель, пока окно перезапускается (штаб 19.12)."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(Quiet, directory=str(WEB)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with sync_api.sync_playwright() as p:
+            br = p.chromium.launch()
+            pg = br.new_page(viewport={"width": 1440, "height": 900})
+            errs = []
+            pg.on("pageerror", lambda e: errs.append(str(e)))
+            pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/index.html?demo&dev&open=@1&noscroll")
+            pg.wait_for_selector("#content .msg")
+            pg.evaluate("const __api = api; window.api = (u, b) =>"
+                        " u === '/api/model' ? new Promise(() => {}) : __api(u, b); cur().profile = 'claude'; 0")
+            pg.evaluate("ACTIONS.models()")
+            pg.wait_for_selector(".mpick #spBody [data-m='sonnet']", timeout=5000)
+            pg.locator("#spBody [data-p='claude'][data-m='sonnet']").click()
+            pg.locator("#spOk").click()
+            pg.wait_for_function("document.querySelector('#modeChip').textContent.includes('Переключаю')", timeout=5000)
+            assert "Sonnet" in pg.inner_text("#modeChip")
+            assert not errs, errs
+            br.close()
+    finally:
+        srv.shutdown()
