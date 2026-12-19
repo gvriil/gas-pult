@@ -107,7 +107,7 @@
   #tasksTop { position: relative; } body.focus #tasksTop { display: none !important; }   /* «Задачи» справа сверху (21.11) */
   #tasksTop b { position: absolute; top: 3px; right: 2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--tq-red);
     color: var(--bg-surface); font: 600 11px/17px system-ui, sans-serif; text-align: center; }
-  body.in-chat:not(.split):not(.focus) #helpBtn, body.in-chat:not(.split):not(.focus) #settingsBtn,
+  body.in-chat:not(.split):not(.focus) #settingsBtn,
   body:not(.focus) #title .caret { display: none; }
   /* Шапка чата у человека (фокус-ссылка, роль без терминала): только название и ⋯ (владелец 21.11); остальное — в ⋯ */
   body.clean-top #subtitle, body.clean-top #helpBtn, body.clean-top #settingsBtn, body.clean-top #tabsBar,
@@ -850,8 +850,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
 
   /* ===== Дежурный помощник «? Подсказать» (helper.py, docs/HELPER.md): пилюля в шапке и в каждом листе; шторка на 55 %
      высоты — поверх экрана или листа, закрылась — вы там же. */
-  /* Обзор UI 21.11 (В): в открытом чате на компьютере «Подсказать» — 0 нажатий из 4; в шапке — ⋯, подсказка — в нём */
-  body.in-chat.split:not(.focus) #helpBtn { display: none; } body.in-chat.split:not(.focus) #chatMoreBtn { display: grid; }
+  /* «Подсказать» — всегда справа в шапке, в чате тоже (решение штаба 19.12); в меню чата его нет */
+  body.in-chat.split:not(.focus) #chatMoreBtn { display: grid; }
   .hpill { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 32px; padding: 0 10px 0 7px; border: 1px solid var(--border-subtle);
            border-radius: var(--radius-pill); background: var(--bg-surface); color: var(--text-primary); font-size: calc(13px * var(--fz, 1)); font-weight: 500; white-space: nowrap; }
   .hpill .i { width: 18px; height: 18px; }
@@ -2216,6 +2216,7 @@ function navItems0(row) {
       { label: "Открыть проект", icon: "folder", run: () => navProject(p.id) },
       ...(String(p.id).startsWith("s:") && meta?.role !== "owner" && meta?.role !== "viewer" && !FOCUS ? [{ label: "Удалить проект…", icon: "trash", danger: true, sub: "со всеми чатами; в корзину на 30 дней", run: () => projDelete(p) }] : []),
       ...(projMine(p) ? [{ label: "О проекте и инструкции", icon: "edit", run: () => part("projabout").then((m) => m.open(p)) }] : []),
+      ...(String(p.id).startsWith("s:") && meta?.role !== "viewer" && !FOCUS ? [{ label: "Инструкции проекта…", icon: "edit", sub: "описание и файлы для агента", run: () => part("instr").then((m) => m.open({ level: "project", id: p.id, title: p.name })) }] : []),
       ...(meta?.role === "owner" && !FOCUS ? [
         { label: p.no_folder ? "Привязать к папке…" : "Папка проекта…", icon: "folder", sub: p.no_folder ? "у проекта пока нет папки" : "сменить или отвязать; чаты и id остаются", run: () => part("projbind").then((m) => m.open(p)) }] : []),
       ...(projMine(p) ? [{ label: "Переименовать", icon: "edit", sub: "название в списке; папка на диске не меняется", run: () => projRename(p) }] : []),
@@ -3431,7 +3432,7 @@ function spaceChips(s) {
 function spacesGroup(list) {                          // группа под своими сессиями — только владельцу
   if (!isBoss() || (!list.length && !spacesInfo?.tenants?.length)) return "";
   return `<div class="sec-h space-h">${ic("flask")}<span>Пространства</span>${spacesInfo?.tenants?.length ? '<button class="chip" data-space-invite>' + ic("mail") + "Пригласить</button>" + '<button class="chip" data-space-task>' + ic("plus") + "Поставить задачу</button>" + '<button class="chip" data-space-closed>' + ic("folder") + "Закрытые</button>" + (meta?.role === "owner" ? '<button class="chip" data-space-link>' + ic("qr") + "Ссылка</button>" + '<button class="chip" data-space-gemini>Вход Gemini</button>' : "") : ""}</div>`
-    + (spacesInfo?.tenants || []).filter((x) => x.budget).map((x) => `<div class="note space-bud${x.budget.pct >= 0.8 ? " warn" : ""}"><b>${esc(x.title || x.slug)}</b> — ${esc(x.budget.text)} <button class="chip" data-space-add="${esc(x.slug)}">${ic("plus")}${esc(T("bud.add"))}</button> <button class="chip" data-space-mcp="${esc(x.slug)}">${ic("puzzle")}Подключения</button></div>`).join("")
+    + (spacesInfo?.tenants || []).filter((x) => x.budget).map((x) => `<div class="note space-bud${x.budget.pct >= 0.8 ? " warn" : ""}"><b>${esc(x.title || x.slug)}</b> — ${esc(x.budget.text)} <button class="chip" data-space-add="${esc(x.slug)}">${ic("plus")}${esc(T("bud.add"))}</button> <button class="chip" data-space-mcp="${esc(x.slug)}">${ic("puzzle")}Подключения</button> <button class="chip" data-space-instr="${esc(x.slug)}" data-t="${esc(x.title || x.slug)}">${ic("edit")}Инструкции</button></div>`).join("")
     + (projData?.space_projects || []).map(projCard).join("") + (list.length ? list.map(card).join("") : '<div class="empty">В пространствах сессий пока нет.</div>');
 }
 const isBoss = () => meta?.role === "owner" || meta?.role === "admin";   // админ: люди, приглашения, пространства
@@ -3634,14 +3635,15 @@ async function ssClosed(slug) {                          // «Закрытые �
       <div class="scn-opts">${sChip(true, `data-ssres="${esc(x.folder)}"`, T(x.history ? "ss.res.go" : "ss.res.open"), ic("refresh"))}${sChip(false, `data-ssdel="${esc(x.folder)}"`, T("ss.del.short"), ic("trash"))}</div></div>`).join("");
   const trash = (d.trash || []).map((x) => `<div class="ss-row"><b>${esc(x.folder)}</b><small>${esc(T("ss.trash.until", { d: ssDate(x.until) }))}</small>
       <div class="scn-opts">${sChip(false, `data-ssrest="${esc(x.id)}"`, T("ss.trash.restore"), ic("refresh"))}</div></div>`).join("");
+  const gone = new Set((d.trash || []).map((x) => x.folder)), live = new Set((d.closed || []).map((x) => x.folder));
   const ctrash = (d.chat_trash || []).map((x) => `<div class="ss-row"><b>${esc(T("sd.trash.chat", { t: x.title || x.folder }))}</b><small>${esc(T("sd.trash.chat.sub", { f: x.folder, d: ssDate(x.until) }))}</small>
-      <div class="scn-opts">${sChip(false, `data-sscrest="${esc(x.id)}"`, T("ss.trash.restore"), ic("refresh"))}</div></div>`).join("");
+      <div class="scn-opts">${sChip(false, `data-sscrest="${esc(x.id)}"`, T(gone.has(x.folder) && !live.has(x.folder) ? "ss.trash.restore.with" : "ss.trash.restore"), ic("refresh"))}</div></div>`).join("");
   sSheet(hv("sheet.space-closed"), T("ss.list.title"), `<p class="note">${esc(T("ss.list.hint"))}</p>${closed || `<p class="note">${esc(T("ss.list.empty"))}</p>`}
     ${trash || ctrash ? `<p class="s-lbl">${esc(T("ss.trash.title", { d: d.keep_days }))}</p>${trash}${ctrash}` : ""}`, async (b, bg) => {
     if (b.dataset.ssres) return ssResume(slug, b.dataset.ssres, b);
     if (b.dataset.ssdel) { bg.remove(); return part("spacedel").then((m) => m.project({ id: `s:${slug || ""}:${b.dataset.ssdel}`, name: b.dataset.ssdel })); }
     if (b.dataset.sscrest) return busy(b, T("ss.res.wait"), async () => {
-      try { const r = await api("/api/chat/restore", ssBody(slug, { id: b.dataset.sscrest })); bg.remove(); toast(T("sd.back", { n: r.title || r.folder }), 4000); await refresh(); ssClosed(slug); }
+      try { const r = await api("/api/chat/restore", ssBody(slug, { id: b.dataset.sscrest })); bg.remove(); toast(T("sd.back", { n: r.title || r.folder }) + (r.project_restored ? " " + T("ss.trash.with", { f: r.project_restored }) : ""), 4000); await refresh(); ssClosed(slug); }
       catch (e) { toast(e.message, 5000); }
     });
     if (b.dataset.ssrest) return busy(b, T("ss.res.wait"), async () => {
@@ -3885,6 +3887,7 @@ function sessionsClick(e) {
   if (e.target.closest("[data-space-closed]")) return ssPickSpace(ssClosed);
   if (e.target.closest("[data-space-link]")) return spaceLink();
   if (e.target.closest("[data-space-gemini]")) return ssPickSpace((x) => part("spacegemini").then((m) => m.open(x)));
+  if (e.target.closest("[data-space-instr]")) { const b = e.target.closest("[data-space-instr]"); return part("instr").then((m) => m.open({ level: "space", id: b.dataset.spaceInstr, title: b.dataset.t })); }
   if (e.target.closest("[data-space-mcp]")) return part("spacemcp").then((m) => m.open(e.target.closest("[data-space-mcp]").dataset.spaceMcp));   // GAS-38 (в): только названия
   if (e.target.closest("[data-space-add]")) return budgetAdd(e.target.closest("[data-space-add]").dataset.spaceAdd);
   if (e.target.closest("[data-scn-home]")) return scenariosView();
@@ -4104,7 +4107,7 @@ async function chatUndo(t, live, label) {
   projDone = null; await refresh(); if (proj && projTab === "done") loadDone();
 }
 async function chatRestore(id) {
-  try { const r = await api("/api/chat/restore", { id }); toast("Вернул: «" + (r.title || "чат") + "» — в «Завершённых»", 4000); projDone = null; await refresh(); if (proj && projTab === "done") loadDone(); }
+  try { const r = await api("/api/chat/restore", { id }); toast("Вернул: «" + (r.title || "чат") + "» — в «Завершённых»" + (r.project_restored ? ". Проект «" + r.project_restored + "» тоже вернулся." : ""), 4500); projDone = null; await refresh(); if (proj && projTab === "done") loadDone(); }
   catch (e) { toast("Не вернул: " + e.message, 5000); }
 }
 async function chatTrash() {  // «Корзина чатов»: удалённые (вернуть) и скрытые (показать снова)
@@ -4570,7 +4573,7 @@ function stopTurn(w = current) {
   return confirmDanger("Остановить текущий ход?\nПереписка и окно останутся: агент получит Esc, как от кнопки Esc на «Экране»."
     + (NO_ESC_CHECK.includes(h) ? "\nУ этого агента остановка может не сработать — откройте окно." : ""), async () => {
     try { await api("/api/key", { w, key: "Escape" }); toast("Остановлено (Esc)"); pollAct(true); } catch (err) { toast(err.message, 4000); }
-  }, { yes: "Остановить" });
+  }, { yes: "Остановить", danger: true });
 }
 function paintEsc() {
   paintStopTurn();

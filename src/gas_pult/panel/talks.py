@@ -21,7 +21,7 @@ class TalksPart:
     def chat_history(self, w: dict, limit: int = 30, before: int | None = None) -> tuple[list[dict], bool]:
         """Страница ленты окна. База недоступна или выключена — журнал нынешнего агента, как раньше."""
         home = self.pult.home_of(w)
-        if w.get("space") and w.get("prev") and w.get("sid") and w["prev"] != w["sid"]:
+        if w.get("space") and w.get("prev") and w["prev"] != w.get("sid"):
             return self.space_feed(w, home, limit, before)
         got = self.talks.history(self.project_data(), w, home, limit, before)
         if got is None:
@@ -29,19 +29,34 @@ class TalksPart:
         return got if before is not None else (got[0] + self.on_the_way(w, got[0]), got[1])
 
     def space_feed(self, w: dict, home, limit: int, before: int | None) -> tuple[list[dict], bool]:
-        """Чат пространства после смены агента: журнал прежнего агента, отметка о смене и журнал нынешнего — одной
-        лентой. Общую историю (``talks``) пространства не используют — их данные не покидают их папку, поэтому
-        читаем оба журнала на месте, из домашней папки пространства."""
-        sid, prev = str(w["sid"]), str(w["prev"])
-        old: list[dict] = []
-        for h in (harness.HARNESSES["claude"], *(x for n, x in harness.HARNESSES.items() if n != "claude")):
-            with contextlib.suppress(OSError, ValueError, LookupError, sqlite3.Error):
-                if h.journal(w["path"], home, prev):
-                    old = h.history(w["path"], 10**6, home=home, sid=prev)[0]
-                    break
-        new = harness.of(w).history(w["path"], 10**6, home=home, sid=sid)[0]
-        mark = [{"role": "note", "note": "switch", "text": f"Модель сменена на {harness.of(w).title}"}] if old else []
-        items = [{**it, "i": n} for n, it in enumerate([*old, *mark, *new])]
+        """Чат пространства после смены агента: журналы всех его сессий одной лентой по времени записей, в точках смены
+        агента — отметка «Модель сменена на …». Общую историю (``talks``) пространства не используют — их данные не
+        покидают их папку, поэтому журналы читаются на месте, из домашней папки пространства. Цепочка сессий — запись
+        ``space_chain`` (окно → сессии прежних агентов), нынешняя сессия — последняя."""
+        cur, sids = str(w.get("sid") or ""), self.space_chain(w)
+        parts: list[tuple[str, list[dict]]] = []              # (название агента, записи) по сессиям
+        for sid in dict.fromkeys([*sids, *([cur] if cur else [])]):
+            for h in (harness.HARNESSES["claude"], *(x for n, x in harness.HARNESSES.items() if n != "claude")):
+                with contextlib.suppress(OSError, ValueError, LookupError, sqlite3.Error):
+                    if h.journal(w["path"], home, sid):
+                        parts.append((h.title, h.history(w["path"], 10**6, home=home, sid=sid)[0]))
+                        break
+        keyed = []                                            # запись без времени остаётся за предыдущей своей сессии
+        for n, (_, items) in enumerate(parts):
+            last = ""
+            for k, it in enumerate(items):
+                last = str(it.get("ts") or last)
+                keyed.append((last, n, k, it))
+        keyed.sort(key=lambda x: (x[0], x[1], x[2]))
+        merged, at = [], None
+        for _, n, _, it in keyed:
+            if at is not None and n != at and len(parts) > 1:
+                merged.append({"role": "note", "note": "switch", "text": f"Модель сменена на {parts[n][0]}"})
+            merged.append(it)
+            at = n
+        if merged and parts[at][0] != (title := harness.of(w).title):    # последняя запись — прежнего агента
+            merged.append({"role": "note", "note": "switch", "text": f"Модель сменена на {title}"})
+        items = [{**it, "i": n} for n, it in enumerate(merged)]
         end = len(items) if before is None else max(0, min(before, len(items)))
         start = max(0, end - limit)
         got = items[start:end]

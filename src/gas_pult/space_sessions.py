@@ -223,15 +223,26 @@ def chat_trash_list(slug: str, now: float | None = None) -> list[dict]:
     return sorted(rows, key=lambda x: -x["deleted"])
 
 
+def _exists(slug: str, path: Path) -> bool:
+    return sh(slug, f"[ -d {shlex.quote(str(path))} ] && echo yes; true").strip() == "yes"
+
+
 def chat_restore(slug: str, tid: str) -> dict:
-    """«Вернуть» чат: журнал — на прежнее место. Проекта (папки) уже нет — отказ: сначала вернуть проект. Журнал с
-    тем же id на месте — не затираем."""
+    """«Вернуть» чат: журнал — на прежнее место. Проект удалён и лежит в корзине — возвращается вместе с чатом. Журнал
+    с тем же id на месте — не затираем."""
     if not CHAT_ID.match(tid or ""):
         raise ValueError("нет такой записи в корзине")
     row = next((x for x in chat_trash_list(slug) if x["id"] == tid), None)
     if not row:
         raise ValueError("нет такой записи в корзине")
-    path = check_folder(slug, row["folder"])
+    folder, with_project = row["folder"], ""
+    if not _exists(slug, check_folder(slug, folder)):
+        # проект удалён — он в корзине проектов: возвращаем его вместе с чатом, одним действием (имя занято — «имя 2»)
+        gone = next((x for x in trash_list(slug) if x["folder"] == folder), None)
+        if not gone:
+            raise ValueError("проекта уже нет в корзине — вернуть чат некуда")
+        folder = with_project = restore(slug, gone["id"])
+    path = check_folder(slug, folder)
     sid, src = row["sid"], chat_trash_dir(slug) / tid
     jdir, q = transcripts.project_dir(str(path), tenants.paths(slug)["claude"]), shlex.quote
     sh(slug, f"[ -d {q(str(path))} ] || {{ echo 'проекта уже нет — сначала верните проект'; exit 1; }}; "
@@ -239,4 +250,5 @@ def chat_restore(slug: str, tid: str) -> dict:
              f"mkdir -p {q(str(jdir))} && mv -- {q(str(src / (sid + '.jsonl')))} {q(str(jdir))}/ && "
              f"if [ -d {q(str(src / sid))} ]; then mv -- {q(str(src / sid))} {q(str(jdir))}/; fi && "
              f"rm -rf -- {q(str(src))}")
-    return {"folder": row["folder"], "title": row["title"], "sid": sid}
+    out = {"folder": folder, "title": row["title"], "sid": sid}
+    return {**out, "project_restored": with_project} if with_project else out
