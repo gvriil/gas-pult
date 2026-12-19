@@ -7124,14 +7124,16 @@ const canNew = () => meta?.role !== "viewer";
 function simplePrefs(m) {
   let p = m?.prefs || { simple: false, lang: "ru", saved: false };
   if (DEMO) p = { simple: params.get("simple") === "1" || (!params.has("dev") && params.get("simple") !== "0"), lang: LANG, saved: true };   // бизнес-демо по QR — простой режим (25.11)
-  else if (!p.saved && p.lang !== LANG && m?.role !== "owner") { api("/api/prefs", { lang: LANG }).catch(() => {}); p = { ...p, lang: LANG }; }   // владельцу — только его выбор
+  // язык на сервер — только после явного выбора (кнопка языка на первом экране или «Настройки → Язык»): адрес с ?lang=en
+  // и язык, оставшийся в браузере от другого человека, молча не сохраняются (19.12, alexey-354: панель на английском)
+  else if (!p.saved && p.lang !== LANG && m?.role !== "owner" && store("langPicked") === "1") { api("/api/prefs", { lang: LANG }).catch(() => {}); p = { ...p, lang: LANG }; }
   if (p.lang !== LANG && LANGS.includes(p.lang)) { LANG = p.lang; dictReady = loadDict(LANG); }
-  store("lang", LANG);
+  if (store("langPicked") === "1" || p.saved) store("lang", LANG);      // из адреса ?lang= в браузер не пишем
   return p;
 }
 async function setLang(l) {
   if (!LANGS.includes(l) || l === LANG) return;
-  LANG = l; store("lang", l); dictReady = loadDict(l); await dictReady;
+  LANG = l; store("lang", l); store("langPicked", "1"); dictReady = loadDict(l); await dictReady;   // явный выбор человека
   if (DEMO) { const u = new URL(location.href); u.searchParams.set("lang", l); history.replaceState(null, "", u); if (SIM.on) { demoApi.h = null; SIM.rev = ""; } }
   else if (meta) api("/api/prefs", { lang: l }).catch(() => {});
   paintLoginLang(); agoTick();

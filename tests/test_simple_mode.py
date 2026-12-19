@@ -264,3 +264,13 @@ def test_e2e_visible_text_in_browser():
         e2e().run(f"http://127.0.0.1:{srv.server_address[1]}/?demo&dev")
     finally:
         srv.shutdown()
+
+
+def test_browser_or_url_language_is_not_saved_silently():
+    """19.12, alexey-354: панель человека пространства стала английской — язык из адреса ``?lang=en`` или
+    оставшийся в браузере молча уходил на сервер. Теперь на сервер — только после явного выбора (``langPicked``)."""
+    assert 'm?.role !== "owner" && store("langPicked") === "1"' in INDEX
+    assert 'store("langPicked", "1")' in INDEX                                  # ставит только setLang (клик по языку)
+    assert 'if (store("langPicked") === "1" || p.saved) store("lang", LANG);' in INDEX
+    assert INDEX.count('store("langPicked", "1")') == 1
+    assert "navigator.language" not in INDEX                                    # язык браузера не читаем вовсе
