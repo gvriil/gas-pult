@@ -135,3 +135,55 @@ def test_issue_title_names_the_step_and_repeat_comments(monkeypatch):
     calls.append(["gh", "issue", "list"])               # второй вызов — issue уже есть
     assert "комментарий в #42" in smoke.issue(rep)
     assert any(c[:3] == ["gh", "issue", "comment"] for c in calls)
+
+
+# ---------- обёртка и таймеры (tools/space_smoke.sh, tools/systemd/) ----------
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _sh(tmp_path, *args, env=None):
+    import os
+    import subprocess
+    e = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "XDG_RUNTIME_DIR": str(tmp_path),
+         "XDG_STATE_HOME": str(tmp_path / "state"), **(env or {})}
+    return subprocess.run(["bash", str(ROOT / "tools/space_smoke.sh"), *args], capture_output=True, text=True,
+                          env=e, timeout=60)
+
+
+def test_wrapper_is_silent_when_not_configured(tmp_path):
+    r = _sh(tmp_path)
+    assert r.returncode == 0 and "не настроено" in r.stdout
+
+
+def test_wrapper_skips_after_rolled_back_deploy(tmp_path):
+    cfg = tmp_path / "e.env"
+    cfg.write_text("GAS_SMOKE_BASE=http://127.0.0.1:9\nGAS_SMOKE_COOKIE_FILE=/nonexistent\n")
+    log = tmp_path / "deploy.log"
+    log.write_text("2026-12-19\tx\tabc12345\tоткат: страница не открылась\n")
+    env = {"GAS_SMOKE_ENV": str(cfg), "GAS_DEPLOY_LOG": str(log), "GAS_SMOKE_DELAY": "0"}
+    r = _sh(tmp_path, "--after-deploy", env=env)
+    assert r.returncode == 0 and "откатилась" in r.stdout
+    assert not (tmp_path / "state/gas-pult-space-smoke/last.json").exists()      # проверка не запускалась
+
+
+def test_wrapper_runs_smoke_and_never_fails_the_service(tmp_path):
+    cfg = tmp_path / "e.env"
+    ck = tmp_path / "cookie"
+    ck.write_text("sid=ok")
+    ck.chmod(0o600)
+    cfg.write_text(f"GAS_SMOKE_BASE=http://127.0.0.1:9\nGAS_SMOKE_COOKIE_FILE={ck}\n")   # панели нет — красный шаг 1
+    r = _sh(tmp_path, env={"GAS_SMOKE_ENV": str(cfg)})
+    assert r.returncode == 0
+    out = json.loads((tmp_path / "state/gas-pult-space-smoke/last.json").read_text())
+    assert out["ok"] is False and out["failed"]["n"] == 1
+
+
+def test_systemd_units_point_to_the_wrapper_and_watch_deploy_log():
+    d = ROOT / "tools/systemd"
+    names = {p.name for p in d.iterdir()}
+    assert names == {"gas-pult-space-smoke.service", "gas-pult-space-smoke.timer",
+                     "gas-pult-space-smoke-after-deploy.service", "gas-pult-space-smoke-after-deploy.path"}
+    assert "space_smoke.sh --after-deploy" in (d / "gas-pult-space-smoke-after-deploy.service").read_text()
+    path = (d / "gas-pult-space-smoke-after-deploy.path").read_text()
+    assert "PathChanged=%h/.local/state/gas-pult-deploy/log" in path
+    assert "OnCalendar=*-*-* 03:40" in (d / "gas-pult-space-smoke.timer").read_text()
