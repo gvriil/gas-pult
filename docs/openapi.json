@@ -6357,6 +6357,43 @@
    }
   },
 
+  "/api/devices/counts": {
+   "get": {
+    "summary": "Сколько сеансов у каждого человека (столбец «Сеансы» в «Пользователях»)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_devices_counts",
+    "x-access": {
+     "role": "admin",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "counts": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/devices": {
    "get": {
     "summary": "Активные сеансы человека: входы, ключи входа, приложения (чужие — владелец и админ)",
