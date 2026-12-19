@@ -64,7 +64,7 @@ function body(v) {
     ${v.audio ? `<section class="mt-player" aria-label="Запись"><button class="btn" type="button" data-listen>${ic("play", "s16")}<span>Слушать запись</span></button><audio controls preload="metadata" hidden></audio></section>` : ""}
     ${v.chapters?.length ? `<section class="mt-sec"><h3>Оглавление</h3><ol class="mt-ch">${v.chapters.map((c, i) => `<li><button type="button" data-ch="${i}"${v.audio ? "" : " disabled"}><time>${esc(clock(c.start))}</time><span>${esc(c.topic)}</span>${c.end ? `<small>${esc(mins(c.end - c.start))}</small>` : ""}</button></li>`).join("")}</ol>${v.audio ? "" : `<p class="note">Записи нет — только текст.</p>`}</section>` : ""}
     <section class="mt-sec mt-md md">${text}</section>
-    ${v.actions?.length ? `<section class="mt-sec"><h3>Что сделать</h3><ul class="mt-act">${v.actions.map((a, i) => `<li><div><b>${esc(a.what)}</b><small>${esc([a.who && "Отвечает: " + a.who, a.due ? "Срок: " + new Date(a.due + "T12:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long" }) : a.when ? "Срок: " + a.when : ""].filter(Boolean).join(" · "))}</small></div>${PUB ? "" : done.includes(i) ? `<span class="mt-added">${ic("check", "s16")}В задачах</span>` : `<button class="btn ghost" type="button" data-task="${i}" aria-label="В задачи: ${esc(a.what)}">→ в задачи</button>`}</li>`).join("")}</ul></section>` : ""}`;
+    ${v.actions?.length ? `<section class="mt-sec"><h3>Что сделать</h3><ul class="mt-act">${v.actions.map((a, i) => `<li><div><b>${esc(a.what)}</b><small>${esc([a.who && "Отвечает: " + a.who, a.due ? "Срок: " + new Date(a.due + "T12:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long" }) : a.when ? "Срок: " + a.when : ""].filter(Boolean).join(" · "))}</small></div>${PUB ? "" : done.includes(i) ? `<span class="mt-added">${ic("check", "s16")}В задачах</span>` : `<button class="btn ghost sm" type="button" data-task="${i}" aria-label="В задачи: ${esc(a.what)}">→ в задачи</button>`}</li>`).join("")}</ul></section>` : ""}`;
 }
 
 function stop() { if (AU) { AU.pause(); URL.revokeObjectURL(AU.src); } AU = null; }
@@ -148,10 +148,8 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .mt-sheet { max-height: 94%; } .mt-sheet > .mt-head, .mt-sheet > section, .mt-sheet > .mt-tools { margin-left: 16px; margin-right: 16px; }
   .mt-head h2 { margin: 4px 0 2px; font-size: calc(22px * var(--fz, 1)); color: var(--text-primary); } .mt-sub { margin: 0; color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
   .mt-gist { margin: 10px 0 0; padding: 10px 12px; border-left: 3px solid var(--accent-primary); background: var(--accent-soft); color: var(--text-primary); border-radius: 0 8px 8px 0; }
-  .mt-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; } .mt-tools .btn { min-height: 44px; width: auto; flex: 1 1 0; margin: 0; justify-content: center; gap: 8px; padding: 8px 12px; font-size: calc(15px * var(--fz, 1)); }
-  .sheet .mt-tools button.btn, .sheet .mt-act button.btn, .sheet .mt-player button.btn { width: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); }
-  .mt-bg .btn:not(.ghost), .mt-card-bg .btn:not(.ghost), .mt-page .btn:not(.ghost) { background: var(--accent-primary); color: var(--on-accent); border-color: var(--accent-primary); }
-  .mt-player { margin: 12px 0; } .mt-player audio { width: 100%; } .mt-player .btn { min-height: 44px; }
+  .mt-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; } .mt-tools .btn { margin: 0; }
+  .mt-player { margin: 12px 0; } .mt-player audio { width: 100%; } .mt-player .btn { margin: 0; }
   .mt-sec { margin: 16px 0; } .mt-sec h3 { margin: 0 0 8px; font-size: calc(15px * var(--fz, 1)); color: var(--text-primary); }
   .mt-ch { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border-subtle); border-radius: 10px; overflow: hidden; }
   .mt-ch li + li { border-top: 1px solid var(--border-subtle); }
@@ -164,7 +162,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .mt-act { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   .mt-act li { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 10px; background: var(--bg-surface); }
   .mt-act li > div { min-width: 0; flex: 1 1 220px; display: grid; gap: 2px; } .mt-act b { color: var(--text-primary); font-weight: 600; } .mt-act small { color: var(--text-secondary); }
-  .mt-act .btn { min-height: 40px; white-space: nowrap; flex: 0 0 auto; width: auto; margin: 0 0 0 auto; padding: 0 14px; font-size: calc(14px * var(--fz, 1)); } .mt-added { display: inline-flex; gap: 4px; align-items: center; color: var(--status-success, var(--accent-primary)); white-space: nowrap; flex: 0 0 auto; margin-left: auto; }
+  .mt-act .btn { white-space: nowrap; flex: 0 0 auto; margin: 0 0 0 auto; } .mt-added { display: inline-flex; gap: 4px; align-items: center; color: var(--status-success, var(--accent-primary)); white-space: nowrap; flex: 0 0 auto; margin-left: auto; }
   .mt-card { display: block; width: calc(100% - 32px); margin: 8px 16px; border: 1px solid var(--border-subtle); border-radius: 10px; }
   .mt-card-bg .mt-tools, .mt-card-bg .note { margin-left: 16px; margin-right: 16px; }
   body.mt-public-on { overflow: hidden; } .mt-page { position: fixed; inset: 0; z-index: 60; overflow: auto; background: var(--bg-canvas); color: var(--text-primary); }
