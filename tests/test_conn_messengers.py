@@ -31,7 +31,7 @@ def test_one_main_button():
 
 
 def test_whatsapp_qr_first_code_is_fallback():
-    wa = SRC[SRC.index('if (svc === "whatsapp")'):SRC.index("// Signal:")]
+    wa = SRC[SRC.index('if (svc === "whatsapp" || svc === "maxweb")'):SRC.index("// Signal:")]
     assert wa.index('main("waQr"') < wa.index('id="waAlt"')                    # QR — главный, код — ниже, свёрнут
     assert "<details" in wa and "r.scanned" in wa and "r.linked" in wa and "msg-qr big" in wa
     assert "c.poll" in wa and "c.qr_ttl" in wa and "Код обновится через" in wa
@@ -51,3 +51,10 @@ def test_token_channels_vk_max_card():
     assert "/api/messengers/token" in blk and "{ svc, token: tok() }" in blk
     assert "c.url" in blk and "cc.steps(how)" in blk and "cc.agreeRow(" in blk and "await consent()" in blk
     assert 'type="password"' in blk or '"password"' in blk                     # токен не светится на экране
+
+
+def test_maxweb_personal_qr_same_card_as_whatsapp():
+    start = SRC.index('if (svc === "whatsapp" || svc === "maxweb")')
+    blk = SRC[start:SRC.index('if ((c.inputs || []).join() === "token")')]
+    assert "MAX → Устройства → Привязать устройство" in blk and "r.open" in blk and "r.scanned" in blk
+    assert 'if (wa) $("waSend")' in blk and "wa ? `<details" in blk  # код — только у WhatsApp
