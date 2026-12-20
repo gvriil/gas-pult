@@ -154,6 +154,16 @@ class MaxWeb:
             await asyncio.sleep(0.2)
         raise RuntimeError("MAX не выдал QR за 25 секунд — повторите")
 
+    async def _ready(self, wait: float = 30.0):
+        """Мост только что запущен (или сессия подключается): ждём «на связи», а не отвечаем пустотой."""
+        if not self.ready and M.account("maxweb") and self._session().is_file() and (not self.task or self.task.done()):
+            self._launch()
+        until = time.monotonic() + wait
+        while not self.ready and time.monotonic() < until and self.task and not self.task.done():
+            await asyncio.sleep(0.2)
+        if not self.ready:
+            raise RuntimeError(self.err or "MAX не на связи — привяжите устройство или повторите через минуту")
+
     def _api(self):
         if not (self.client and self.ready):
             raise RuntimeError("MAX не на связи — привяжите устройство или повторите через минуту")
@@ -198,7 +208,8 @@ class MaxWeb:
         self.loaded = time.monotonic()
 
     async def chats(self, limit: int = 40) -> dict:
-        if self.ready and time.monotonic() - self.loaded > 300:
+        await self._ready()
+        if time.monotonic() - self.loaded > 300:
             await self._load_all()
         me = getattr(getattr(self.client, "me", None), "id", None)
         out = []
@@ -211,6 +222,7 @@ class MaxWeb:
         return {"chats": out}
 
     async def messages(self, chat: str = "", limit: int = 30) -> dict:
+        await self._ready()
         got = await self._api().fetch_history(int(chat), backward=min(int(limit), 100))
         me = getattr(getattr(self.client, "me", None), "id", None)
         rows = [{"id": m.id, "ts": _secs(m.time),
@@ -222,5 +234,6 @@ class MaxWeb:
         return {"items": M.inbox_read(self.d, float(since))}
 
     async def send(self, params: dict) -> dict:
+        await self._ready()
         await self._api().send_message(int(params["chat"]), str(params["text"]))
         return {"ok": True, "sent": True}

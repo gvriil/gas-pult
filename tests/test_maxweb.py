@@ -3,6 +3,7 @@
 import asyncio
 import sys
 import types
+from pathlib import Path
 
 import pytest
 
@@ -63,7 +64,7 @@ class FakeWebClient:
     last = None
 
     def __init__(self, session_name="", work_dir="", qr_provider=None, extra_config=None):
-        self.qr_provider, self.handlers = qr_provider, {}
+        self.qr_provider, self.handlers, self.work_dir = qr_provider, {}, work_dir
         self.me = types.SimpleNamespace(id=1, names=[Name("Борис Л")])
         self.contacts = [User(7, "Анна К.")]
         self.chats = [Chat(5, None, {1: 0, 7: 0}), Chat(6, "Кафе-чат")]
@@ -79,6 +80,7 @@ class FakeWebClient:
     async def start(self):
         await self.qr_provider.show_qr("https://max.ru/:auth/track-1")
         await asyncio.sleep(self.scan_after)
+        (Path(self.work_dir) / "session.db").write_text("сессия")   # как PyMax после входа
         await self.handlers["start"](self)
         await self.handlers["message"](Msg(9, 5, 7, "можно столик?", 1_800_000_030_000), self)
         await asyncio.sleep(3600)
@@ -102,6 +104,10 @@ def test_qr_then_linked_read_history_inbox_and_send(fake_pymax):
         first = await b.link()
         await asyncio.sleep(0.6)
         second = await b.link()
+        await b.stop()                                     # мост уснул по простою…
+        b2 = maxweb.MaxWeb(d)
+        await b2.start()                                   # …и проснулся по запросу: chats ждёт «на связи»
+        b = b2
         chats, hist = await b.chats(), await b.messages("5")
         await b.send({"chat": "5", "text": "Да, на 19:00"})
         sent = FakeWebClient.last._app.api.messages.sent
