@@ -102,6 +102,7 @@ def test_js_matches_python():
 
 def test_built_with_dom_not_html():
     link = BLOCK[BLOCK.index("function linkEl"):]
+    link = re.sub(r"\nfunction winBackPaint\(\).*?\n}\n", "\n", link, flags=re.S)   # кнопка «Назад» — не ссылка
     assert "innerHTML" not in link and "insertAdjacentHTML" not in link and "outerHTML" not in link
     assert "a.textContent = p.url" in link and "document.createTextNode(p)" in link
     assert 'a.target = "_blank"; a.rel = "noopener noreferrer"' in link
