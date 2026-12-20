@@ -8,7 +8,7 @@
 
 const EFFORT = [["auto", "Авто", "Claude сам решает"], ["low", "Низкие", "быстро и дёшево"], ["medium", "Средние", "обычные задачи"],
   ["high", "Высокие", "сложные задачи"], ["xhigh", "Очень высокие", "архитектура, сложный разбор"], ["max", "Максимальные", "дольше и дороже всего"]];
-const SUB = { opus: "самая сильная", sonnet: "баланс скорости и качества", haiku: "самая быстрая" };
+const SUB = { fable: "самая мощная, дороже", opus: "самая сильная", sonnet: "баланс скорости и качества", haiku: "самая быстрая" };
 // Усилие — у Claude Code с подпиской или ключом Anthropic, и у Haiku тоже (владелец 20.11; проверено: claude -p
 // --model haiku --effort low отвечает без ошибки, строка статуса Haiku показывает уровень). Другим поставщикам — нет.
 const hasEffort = (profile) => (profile || "claude") === "claude";
@@ -67,7 +67,7 @@ const AGY_EFF = [["low", "Низкое", "быстро"], ["medium", "Средн
 // с сервера, /api/space/models); выбор — перезапуск этого чата с тем же разговором (/api/space/model).
 const ambassador = (s) => !!(s?.space && meta?.space?.level === "ambassador");
 const GROUPS = [["subscription", "Подписки"], ["api", "OpenRouter и другие ключи"]];       // сначала подписки, потом ключи API
-const EFF_L = { auto: ["Авто", "поставщик решает сам"], low: ["Низкое", "быстро"], medium: ["Среднее", "баланс"], high: ["Высокое", "глубокий разбор"],
+const EFF_L = { none: ["Нет", "без размышлений"], ultra: ["Ультра", "наибольшая глубина"], auto: ["Авто", "поставщик решает сам"], low: ["Низкое", "быстро"], medium: ["Среднее", "баланс"], high: ["Высокое", "глубокий разбор"],
   xhigh: ["Очень высокое", "сложная архитектура"], max: ["Максимум", "наибольшая глубина"] };
 // Один выбор модели для чата пространства (открытый — ``s``, новый — ``s`` нет): логотипы, группы «Подписки» → «OpenRouter и
 // ключи API», у каждого поставщика своя модель и (где есть) усилие. Данные — /api/space/models (space_models.choices):
@@ -182,7 +182,6 @@ export function open(s) {
 // Владелец, участник, фокус-ссылка: тот же лист, данные — из реестра «Чем работать» (executors.js): только то, что человеку
 // открыто. Codex и Antigravity — со своими моделями и уровнями усилия; остальное (Pi, OpenCode…) — «Другой поставщик…».
 const AGENTS = ["codex", "antigravity"];
-const AGY_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const CLAUDE_EFFORTS = ["auto", "low", "medium", "high", "xhigh", "max"];
 async function ownerOpen(s) {
   let reg;
@@ -198,7 +197,7 @@ async function ownerOpen(s) {
     if (!AGENTS.includes(x.id) || !x.usable) continue;
     const ms = (x.models || []).map((m) => ({ alias: m.id, name: m.name || m.id, sub: "", efforts: m.efforts, effort: m.effort, variants: m.variants }));
     profiles.push({ id: x.id, title: x.title, group: "subscription",
-      efforts: x.id === "antigravity" ? AGY_EFFORTS : [...new Set(ms.flatMap((m) => m.efforts || []))],
+      efforts: x.efforts?.length ? x.efforts : [...new Set(ms.flatMap((m) => m.efforts || []))],   // уровни — у самой программы
       models: ms.length ? ms : [{ alias: "", name: "Авто", sub: "модель по умолчанию программы" }] });
   }
   for (const x of provs) if (x.id !== "claude" && x.usable) profiles.push({ id: x.id, title: x.title, group: "api", efforts: [], models: models(x.id) });

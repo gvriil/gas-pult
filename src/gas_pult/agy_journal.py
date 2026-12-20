@@ -54,7 +54,7 @@ _cache: dict[str, tuple] = {}
 SID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 MODEL_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$")
 USER_REQ = re.compile(r"<USER_REQUEST>\s*(.*?)\s*</USER_REQUEST>", re.S)
-EFFORTS = ("low", "medium", "high", "xhigh", "max")      # ``agy --effort`` (agy --help, 1.5.26)
+EFFORTS = ("none", "low", "medium", "high", "xhigh", "max")   # запасной; настоящий — у самой программы (``levels``)
 
 BIN = "agy"
 TITLE = "Google Antigravity"
@@ -105,7 +105,45 @@ def valid_model(model) -> str:
 
 def valid_effort(effort) -> str:
     e = str(effort or "").strip().lower()
-    return e if e in EFFORTS else ""
+    return e if e in cached_levels() else ""
+
+
+_levels: dict[tuple, tuple[str, ...]] = {}
+
+
+def levels(binary: str | None = None, run=None) -> tuple[str, ...]:
+    """Уровни ``--effort`` — у самой программы: из ``agy --help`` («Reasoning effort … (none|low|…|max)»), без зашитого
+    списка; кэш по размеру и времени файла (``agy`` обновляет себя сам). Не прочитали — запасной ``EFFORTS``."""
+    b = find_binary() if binary is None else binary
+    if not b:
+        return EFFORTS
+    try:
+        st = os.stat(b)
+    except OSError:
+        return EFFORTS
+    key = (b, st.st_size, st.st_mtime_ns)
+    if key not in _levels:
+        out = EFFORTS
+        try:
+            r = _run(b, ["--help"], None, run, timeout=10)
+            m = re.search(r"--effort\b[^\n]*\(([a-z|]+)\)", (r.stdout or "") + (r.stderr or ""))
+            if m and (got := tuple(x for x in m.group(1).split("|") if x)):
+                out = got
+        except (OSError, subprocess.SubprocessError):
+            pass
+        _levels[key] = out
+    return _levels[key]
+
+
+def cached_levels() -> tuple[str, ...]:
+    """Уровни из кэша, программу не запускает (горячие пути: проверка выбора, список окон). Кэш наполняет прогрев
+    (``warm_agy_models`` → ``levels``); пока пуст — запасной ``EFFORTS``."""
+    b = find_binary()
+    try:
+        st = os.stat(b) if b else None
+    except OSError:
+        st = None
+    return _levels.get((b, st.st_size, st.st_mtime_ns), EFFORTS) if st else EFFORTS
 
 
 def find_binary() -> str:
@@ -850,7 +888,7 @@ def parse_models_output(text: str) -> list[dict]:
         seen.add(slug)
         tail = slug.rsplit("-", 1)[-1]
         out.append({"id": slug, "title": title, "group": "claude" if slug.startswith("claude-") else "gemini",
-                    "effort": tail if tail in EFFORTS else ""})
+                    "effort": tail if tail in cached_levels() else ""})
     return out
 
 
@@ -1102,6 +1140,7 @@ def prefs(state: dict | None, person=None) -> dict:
             "mcp": raw.get("mcp") is True}
 
 
+LEVEL_ORDER = ("none", "low", "medium", "high", "xhigh", "max")        # как показывать уровни: от меньшего к большему
 _LEVEL = re.compile(r"\s*\((?:low|medium|high|xhigh|max)\)\s*$", re.I)
 
 
@@ -1122,7 +1161,7 @@ def families(models: list[dict]) -> list[dict]:
             fam["variants"][level] = slug
             fam["efforts"].append(level)
     for fam in out.values():
-        fam["efforts"].sort(key=lambda e: EFFORTS.index(e) if e in EFFORTS else 99)
+        fam["efforts"].sort(key=lambda e: LEVEL_ORDER.index(e) if e in LEVEL_ORDER else 99)
     return list(out.values())
 
 

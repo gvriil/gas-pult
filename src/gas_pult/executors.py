@@ -371,6 +371,7 @@ def agent(name: str, *, countries, owner: bool, pol: dict, state: dict, now: flo
                           or [{"id": m, "name": m, "role": ""} for m in codex_journal.models() if m not in hidden])
         base["pick_model"] = bool(cat)
     if name == "antigravity" and owner and _agy is not None and hasattr(_agy, "models_cached"):
+        base["efforts"] = list(_agy.cached_levels())                             # уровни усилия — у самой программы
         _agy.warm_reset(("owner",))                                       # открыли выбор — снова пробуем без паузы
         with contextlib.suppress(OSError, ValueError, RuntimeError):      # список — из кэша адаптера
             base["models"] = [{"id": m["id"], "name": m["name"], "role": "", "effort": m["effort"],
