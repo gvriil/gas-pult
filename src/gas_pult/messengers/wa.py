@@ -84,7 +84,12 @@ class WhatsApp:
                 M.write_private(self.d / "account.json",
                                 json.dumps({"connected": True, "who": M.mask(str(ev.get("who") or ""))}))
             elif kind == "msg":
-                M.inbox_append(self.d, [{k: ev.get(k) for k in ("chat", "name", "from", "ts", "text")}])
+                M.inbox_append(self.d, [{k: ev.get(k) for k in ("id", "chat", "name", "from", "ts", "text")}])
+            elif kind == "history":                     # недавняя история: до 30 сообщений на чат за 14 дней
+                M.inbox_append(self.d, [{k: x.get(k) for k in ("id", "chat", "name", "from", "me", "ts", "text")}
+                                        for x in ev.get("items") or [] if isinstance(x, dict)])
+            elif kind == "names":
+                M.names_add(self.d, ev.get("list") or [])
             elif kind in ("sent", "pair") and (fut := self.waits.pop(str(ev.get("rid")), None)) and not fut.done():
                 fut.set_result(ev)
             elif kind == "close" and ev.get("reason") != "logged_out":
@@ -171,14 +176,24 @@ class WhatsApp:
 
     async def chats(self, limit: int = 40) -> dict:
         await self.inbox()
-        seen: dict[str, dict] = {}
+        names, seen = M.names_read(self.d), {}
         for x in M.inbox_read(self.d):
-            seen[x["chat"]] = {"id": x["chat"], "name": x.get("name") or x["chat"], "last": x.get("ts")}
-        return {"chats": sorted(seen.values(), key=lambda c: -(c["last"] or 0))[:int(limit)]}
+            c = seen.setdefault(x["chat"], {"id": x["chat"], "name": "", "last": 0})
+            c["last"] = max(c["last"] or 0, x.get("ts") or 0)
+            c["said"] = c.get("said") or ("" if x.get("me") else x.get("name") or "")
+        out = []
+        for c in seen.values():
+            kind = "group" if c["id"].endswith("@g.us") else "user"
+            out.append({"id": c["id"], "name": M.chat_label(c["id"], names, c["said"] if kind == "user" else ""),
+                        "kind": kind, "last": c["last"]})
+        return {"chats": sorted(out, key=lambda c: -(c["last"] or 0))[:int(limit)]}
 
     async def messages(self, chat: str = "", limit: int = 30) -> dict:
         await self.inbox()
-        return {"messages": M.inbox_read(self.d, chat=str(chat))[-int(limit):]}
+        names = M.names_read(self.d)
+        out = [{**x, "chat_name": M.chat_label(x["chat"], names, x.get("name") or "")}
+               for x in M.inbox_read(self.d, chat=str(chat))[-int(limit):]]
+        return {"messages": out}
 
     async def send(self, params: dict) -> dict:
         await self._fresh()
