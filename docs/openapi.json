@@ -12262,6 +12262,53 @@
    }
   },
 
+  "/api/inbox/reply": {
+   "post": {
+    "summary": "ответ на сообщение черновиком: уйдёт только после «Да» в панели (id, text)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_inbox_reply",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "text": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/terms": {
    "get": {
     "summary": "Условия использования: версия и пункты",
@@ -18244,6 +18291,54 @@
    }
   },
 
+  "/api/inbox/read": {
+   "post": {
+    "summary": "«прочитано» только в пульте (ids, svc или all); в сервисе отметку не ставим",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_inbox_read",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "ids": {},
+         "all": {},
+         "svc": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/focus/auth/tg": {
    "get": {
     "summary": "«Сохранить вход» через Telegram: POST — начать (ссылка на бота), GET — ждать подтверждения",
@@ -19706,6 +19801,66 @@
          "type": "object",
          "properties": {
           "calendars": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/inbox": {
+   "get": {
+    "summary": "«Входящие»: новые сообщения почты и мессенджеров одной лентой (channel=, limit=, tab=pult)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_inbox",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "tab",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "channel",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {}
          }
         }
        }
