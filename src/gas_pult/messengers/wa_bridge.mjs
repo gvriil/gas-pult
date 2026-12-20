@@ -10,16 +10,20 @@ const { default: pino } = await import("pino");
 
 const dir = process.argv[2];
 const out = (x) => process.stdout.write(JSON.stringify(x) + "\n");
+// Диагностика в stderr → host.log моста (без секретов: только события, коды и тексты ошибок соединения).
+const log = (x) => process.stderr.write(JSON.stringify({ t: new Date().toISOString(), ...x }) + "\n");
 const text = (m) => m?.conversation || m?.extendedTextMessage?.text || m?.imageMessage?.caption || m?.videoMessage?.caption || "";
 let sock = null;
 
 async function connect() {
   const { state, saveCreds } = await useMultiFileAuthState(dir);
-  sock = makeWASocket({ auth: state, logger: pino({ level: "silent" }), browser: Browsers.ubuntu("gas-pult"),
+  sock = makeWASocket({ auth: state, logger: pino({ level: "silent" }), browser: Browsers.ubuntu("Chrome"),
     markOnlineOnConnect: false, syncFullHistory: false, shouldSyncHistoryMessage: () => false });
   sock.ev.on("creds.update", saveCreds);
   sock.ev.on("connection.update", (u) => {
+    if (u.connection || u.qr || u.lastDisconnect) log({ ev: "conn", connection: u.connection || "", qr: !!u.qr, code: u.lastDisconnect?.error?.output?.statusCode || "", msg: String(u.lastDisconnect?.error?.message || "").slice(0, 200) });
     if (u.qr) out({ ev: "qr", qr: u.qr });
+    if (u.isNewLogin) out({ ev: "scanned" });          // QR отсканирован, идёт связывание
     if (u.connection === "open") out({ ev: "open", who: String(sock.user?.id || "").split(":")[0].split("@")[0] });
     if (u.connection === "close") {
       const code = u.lastDisconnect?.error?.output?.statusCode;
@@ -44,8 +48,8 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
   let r; try { r = JSON.parse(line); } catch { return; }
   if (r.op === "pair") {                              // вход по коду на этом же телефоне (без QR)
     if (!sock) { out({ ev: "pair", rid: r.rid, error: "соединение ещё не готово" }); return; }
-    try { const code = await sock.requestPairingCode(String(r.phone)); out({ ev: "pair", rid: r.rid, code }); }
-    catch (e) { out({ ev: "pair", rid: r.rid, error: String(e?.message || e).slice(0, 300) }); }
+    try { const code = await sock.requestPairingCode(String(r.phone)); log({ ev: "pair", ok: true }); out({ ev: "pair", rid: r.rid, code }); }
+    catch (e) { log({ ev: "pair", ok: false, msg: String(e?.message || e).slice(0, 200) }); out({ ev: "pair", rid: r.rid, error: String(e?.message || e).slice(0, 300) }); }
     return;
   }
   if (r.op !== "send") return;

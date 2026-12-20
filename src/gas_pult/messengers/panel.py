@@ -94,6 +94,8 @@ def post(path: str, b: dict, by) -> dict:
         r = M.call(svc, "link", timeout=60)
         if r.get("linked"):
             return {"linked": True}
+        if r.get("scanned"):                               # QR отсканирован, связываю — опрашивать link дальше
+            return {"scanned": True}
         uri = str(r.get("uri") or "")
         return {"qr": qr_data(uri), **({"open": uri} if svc == "signal" and uri.startswith("sgnl://") else {})}
     if what == "chats":                                    # список для «Чаты для модели» (Telegram)

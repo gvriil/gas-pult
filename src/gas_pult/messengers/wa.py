@@ -38,13 +38,22 @@ class WhatsApp:
         self.auth = d / "auth"
         self.proc, self.reader, self.qr, self.open = None, None, "", False
         self.started, self.waits, self.closed = 0.0, {}, ""
+        self.scanned = False
 
     def _linked(self) -> bool:
         return bool(M.account("whatsapp")) and (self.auth / "creds.json").is_file()
 
-    async def _spawn(self):
+    def _drop_failed_auth(self):
+        """Неудачная привязка (номер в ``creds.json`` есть, ``account.json`` нет) мешает новой попытке: стираем вход
+        и начинаем с чистого листа. Привязанный аккаунт (account.json) — не трогаем."""
+        if not M.account("whatsapp") and (self.auth / "creds.json").is_file():
+            shutil.rmtree(self.auth, ignore_errors=True)
+
+    async def _spawn(self, fresh: bool = False):
         if self.proc and self.proc.returncode is None:
             return
+        if fresh:
+            self._drop_failed_auth()
         self.auth.mkdir(exist_ok=True, mode=0o700)
         script = self.mods / SCRIPT.name                # рядом с node_modules: так Node найдёт Baileys
         if not script.is_file() or script.read_bytes() != SCRIPT.read_bytes():
@@ -53,6 +62,7 @@ class WhatsApp:
             self.node, str(script), str(self.auth), cwd=str(self.mods), stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE, stderr=None, limit=1 << 20)      # stderr — в host.log рядом с мостом
         self.started, self.qr, self.open, self.closed = time.monotonic(), "", False, ""
+        self.scanned = False
         self.reader = asyncio.ensure_future(self._read())
 
     async def _read(self):
@@ -67,8 +77,10 @@ class WhatsApp:
             kind = ev.get("ev")
             if kind == "qr":
                 self.qr = str(ev.get("qr") or "")
+            elif kind == "scanned":
+                self.scanned, self.qr = True, ""
             elif kind == "open":
-                self.open, self.qr = True, ""
+                self.open, self.qr, self.scanned = True, "", False
                 M.write_private(self.d / "account.json",
                                 json.dumps({"connected": True, "who": M.mask(str(ev.get("who") or ""))}))
             elif kind == "msg":
@@ -104,11 +116,13 @@ class WhatsApp:
         """QR для привязки: строка Baileys (панель рисует картинку). Привязан — ``linked``."""
         if self._linked() and self.open:
             return {"linked": True}
-        await self._spawn()
+        await self._spawn(fresh=True)
         until = time.monotonic() + 25
         while time.monotonic() < until:
             if self.open:
                 return {"linked": True}
+            if self.scanned:                            # отсканировали: ждём, пока WhatsApp завершит связывание
+                return {"scanned": True}
             if self.qr:
                 return {"uri": self.qr}
             if self.proc.returncode is not None or self.closed:
@@ -124,7 +138,7 @@ class WhatsApp:
             raise ValueError("номер — с кодом страны, например +7 999 123-45-67")
         if self._linked() and self.open:
             return {"linked": True}
-        await self._spawn()
+        await self._spawn(fresh=True)
         until = time.monotonic() + 15
         while time.monotonic() < until and not (self.qr or self.open):   # Baileys готов принять запрос кода
             if self.proc.returncode is not None or self.closed:
