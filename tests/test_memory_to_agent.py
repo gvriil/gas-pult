@@ -122,7 +122,7 @@ def test_new_owner_chat_window_gets_facts_and_records_owner(tmp_path, monkeypatc
     monkeypatch.setattr(p.tmux, "windows", lambda: [])
     for n in ("mark_by", "focus_adopt_new"):
         monkeypatch.setattr(p, n, lambda *a, **k: None)
-    for n in ("_verify_paid_launch", "_verify_account"):
+    for n in ("_verify_paid_launch", "_verify_account", "need_claude"):       # программы Claude Code в CI нет
         monkeypatch.setattr(p, n, lambda *a, **k: None)
     d = tmp_path / "proj"
     d.mkdir()

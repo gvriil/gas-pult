@@ -123,6 +123,7 @@ def test_new_chat_window_is_launched_with_the_chosen_mode(tmp_path, monkeypatch)
     monkeypatch.setattr(p, "focus_adopt_new", lambda *a: None)
     monkeypatch.setattr(p, "_verify_paid_launch", lambda *a, **k: None)
     monkeypatch.setattr(p, "_verify_account", lambda *a, **k: None)
+    monkeypatch.setattr(p, "need_claude", lambda: None)                        # программы Claude Code в CI нет
     d = tmp_path / "proj"
     d.mkdir()
     out = p.open_in(str(d), "claude", None, 1, mode="isolated")
