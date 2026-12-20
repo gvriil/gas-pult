@@ -204,6 +204,7 @@ export function filter(box) {
 // Карточка без кнопки «Подключить»: официальный путь или «не поддерживается» — и почему.
 export function card(d, id) {
   const c = (d.cards || []).find((x) => x.id === id); if (!c) return;
+  if (id === "mail" && meta?.role === "owner" && !FOCUS && !meta?.space) return part("mailbox").then((m) => m.open());   // ящик подключается здесь
   sSheet("int.card", c.title, `<div class="hero">${mono(c.title, c.id)}<h2 class="serif">${esc(c.title)}</h2></div>
     <div class="result ${c.state === "off" ? "bad" : "wait"}">${ic(c.state === "off" ? "warn" : "info")}<span>${esc(c.about)}</span></div>
     <p class="note">Пульт подключает сервисы только официальными способами — по правилам самого сервиса.</p>`);
