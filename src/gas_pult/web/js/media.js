@@ -87,16 +87,18 @@ function decorate(msg) {                            // миниатюры и с�
   ])].filter((p) => !/^https?:/i.test(p)).slice(0, 6);
   msg.dataset.media = (paths.length || docs.length) ? "1" : "0";
   if (paths.length) {
-    const box = document.createElement("div"); box.className = "att-imgs";
-    box.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px;justify-content:inherit";
-    for (const p of paths) {
-      const im = document.createElement("img");
-      im.alt = p.split("/").pop(); im.dataset.path = p; im.loading = "lazy";
-      im.style.cssText = "width:120px;height:120px;object-fit:cover;border-radius:10px;cursor:zoom-in;background:var(--bg-subtle)";
-      mediaUrl(p).then((u) => { im.src = u; }, () => { im.remove(); });   // нет доступа или файла — без миниатюры
-      box.append(im);
-    }
-    (msg.querySelector(".bubble") || msg).after(box);
+    const box = document.createElement("div"); box.className = "att-imgs";     // компактно: строка, фото — по нажатию (20.12)
+  box.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 2px;justify-content:inherit";
+  for (const p of paths) {
+    const b = document.createElement("button"); b.type = "button"; b.className = "att-img"; b.dataset.path = p;
+    b.style.cssText = "display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 10px;border:1px solid var(--border);"
+      + "border-radius:14px;background:var(--bg-subtle);color:var(--text-secondary);font:inherit;font-size:13px;cursor:zoom-in";
+    const nm = document.createElement("span"); nm.style.cssText = "overflow:hidden;text-overflow:ellipsis;white-space:nowrap";
+    nm.textContent = "Снимок: " + p.split("/").pop();
+    const go = document.createElement("span"); go.style.cssText = "color:var(--accent);flex:none"; go.textContent = "открыть";
+    b.append(nm, go); box.append(b);
+  }
+  (msg.querySelector(".bubble") || msg).after(box);
   }
   if (docs.length) {
     const host = msg.querySelector(".bubble") || msg;
@@ -132,10 +134,10 @@ scan();
 document.addEventListener("click", (e) => {
   const doc = e.target.closest?.(".att-doc");
   if (doc) { e.preventDefault(); return docDownload(doc.dataset.docPath, doc.dataset.docName, doc); }
-  const im = e.target.closest?.(".att-imgs img");
+  const im = e.target.closest?.(".att-imgs .att-img");
   if (!im) return;
   e.preventDefault();
-  const all = [...im.closest(".att-imgs").querySelectorAll("img")];
+  const all = [...im.closest(".att-imgs").querySelectorAll(".att-img")];
   lightbox(all.map((x) => x.dataset.path), all.indexOf(im));
 });
 

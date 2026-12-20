@@ -25,7 +25,7 @@ def open_photo(pg, idx: int) -> None:
         pg.evaluate(ADD)
         try:
             pg.wait_for_function(
-                f"(() => {{ const a = document.querySelectorAll('.att-imgs img[src]');"
+                f"(() => {{ const a = document.querySelectorAll('.att-imgs .att-img');"
                 f" if (a.length !== 2) return false; a[{idx}].click(); return true; }})()", timeout=5000)
         except Exception:
             continue
