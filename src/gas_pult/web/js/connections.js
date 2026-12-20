@@ -6,10 +6,10 @@
 
 const css = typeof document === "undefined" ? null : document.createElement("style");   // node (тесты) — без стилей
 const CSS = `
-.cn-search { position: sticky; top: 0; z-index: 2; background: var(--bg-canvas); padding: 4px 0 8px; }
+.cn-search { position: sticky; top: max(0px, calc(var(--nz-top, 8px) - 8px)); z-index: 2; transition: top .2s var(--ease-out); background: var(--bg-canvas); padding: 4px 0 8px; }
 .cn-search .inp { display: flex; align-items: center; gap: 8px; }
 .cn-search input { flex: 1; min-width: 0; }
-.cn-cat { margin-top: 4px; scroll-margin-top: 64px; }   /* заголовок группы — под липким поиском не прячется */
+.cn-cat { margin-top: 4px; scroll-margin-top: calc(max(0px, var(--nz-top, 8px) - 8px) + 64px); }   /* группа — под липким поиском и шапкой не прячется */
 .cn-cat[hidden], .tile[hidden], .cn-conn .chip[hidden] { display: none !important; }
 .tile .cn-st { align-self: flex-start; margin-top: auto; }
 .tile.cn-err { border-color: color-mix(in srgb, var(--status-danger) 45%, var(--border-subtle)); }
