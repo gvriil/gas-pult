@@ -19,7 +19,18 @@ import re
 import subprocess
 import time
 
-from gas_pult import chatmode, ctxsnap, fallback, focus, instr_space, projects, space_projects, spaces
+from gas_pult import (
+    chatmode,
+    ctxsnap,
+    fallback,
+    focus,
+    instr_space,
+    msgpin,
+    projects,
+    space_projects,
+    spaces,
+    transcripts,
+)
 
 
 def list_sig(self, role: str = ""):
@@ -338,6 +349,22 @@ def chat_mcp(self, b: dict, w: dict):
     return panel.chat_mcp(w, b.get("off"), self.terms_uid())
 
 
+def chat_pin(self, b: dict, w: dict):
+    """POST_W /api/chat/pin — закрепить или открепить сообщение чата (роль, текст, время); без ``on`` — переключить"""
+    panel = self.panel
+    pin = msgpin.make(b.get("role"), b.get("text"), b.get("ts"))
+    sid = transcripts.valid_sid(w.get("sid"))
+    pinned = panel.projects.toggle_pin(sid, pin, b.get("on") if isinstance(b.get("on"), bool) else None)
+    return {"pinned": pinned, "k": pin["k"], "pins": panel.projects.pins_of(panel.projects.read(), sid)}
+
+
+def chat_pins(self, q: dict, w: dict):
+    """GET_W /api/chat/pins — закреплённые сообщения чата: роль, текст (до 300 знаков), время"""
+    panel = self.panel
+    sid = transcripts.valid_sid(w.get("sid"))
+    return {"pins": panel.projects.pins_of(panel.projects.read(), sid)}
+
+
 def chat_mode(self, b: dict, w: dict):
     """POST_W /api/chat/mode — режим чата (обычный / временный / только контекст проекта / изолированный): память,
     инструкции и подключения; вступает в силу сразу перезапуском окна с --resume, ничего не стирается"""
@@ -360,4 +387,5 @@ POST = {"/api/project/session": project_session, "/api/project/resume": project_
         "/api/project/delete": project_delete, "/api/project/bind": project_bind,
         "/api/project/about": project_about, "/api/instr/file": instr_file,
         "/api/instr/file/remove": instr_file_remove, "/api/instr/text": instr_text, "/api/project/purge": project_purge}
-POST_W = {"/api/chat/mcp": chat_mcp, "/api/chat/mode": chat_mode}
+POST_W = {"/api/chat/mcp": chat_mcp, "/api/chat/mode": chat_mode, "/api/chat/pin": chat_pin}
+GET_W = {"/api/chat/pins": chat_pins}

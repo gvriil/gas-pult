@@ -543,6 +543,12 @@ function demoApi(path, body) {
     if (k === "/restore") { const x = M.trash.find((i) => i.id === body.id); M.trash = M.trash.filter((i) => i.id !== body.id); if (x) M.items.push(x); }
     return Promise.resolve(JSON.parse(JSON.stringify(M)));
   }
+  if (path.split("?")[0] === "/api/chat/pins") return Promise.resolve({ pins: demoApi.pins || [] });
+  if (path === "/api/chat/pin") {                           // закрепление живёт до перезагрузки демо
+    const P = demoApi.pins ||= [], at = P.findIndex((x) => x.text === String(body.text).trim().slice(0, 300) && x.role === body.role);
+    if (at >= 0) P.splice(at, 1); else P.push({ k: "k" + P.length, role: body.role, text: String(body.text).trim().slice(0, 300), ts: String(body.ts || "").slice(0, 16), at: Date.now() / 1000 | 0 });
+    return Promise.resolve({ pinned: at < 0, k: "k", pins: P });
+  }
   if (path.split("?")[0] === "/api/notices") return Promise.resolve({ items: [] });
   if (path === "/api/notices/seen") return Promise.resolve({ seen: 0 });
   if (path.split("?")[0] === "/api/chat/modes") {          // режимы чата: подписи как на сервере (chatmode.py)

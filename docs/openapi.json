@@ -11511,6 +11511,54 @@
    }
   },
 
+  "/api/chat/pins": {
+   "get": {
+    "summary": "закреплённые сообщения чата: роль, текст (до 300 знаков), время",
+    "tags": [
+     "Проекты и чаты"
+    ],
+    "operationId": "get_chat_pins",
+    "x-access": {
+     "role": "viewer",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "w",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "pins": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/debug/shell/new": {
    "post": {
     "summary": "Новая вкладка терминала отладчика: оболочка пользователя песочницы",
@@ -15253,6 +15301,63 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/chat/pin": {
+   "post": {
+    "summary": "закрепить или открепить сообщение чата (роль, текст, время); без ``on`` — переключить",
+    "tags": [
+     "Проекты и чаты"
+    ],
+    "operationId": "post_chat_pin",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "w": {},
+         "role": {},
+         "text": {},
+         "ts": {},
+         "on": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "pinned": {},
+          "k": {},
+          "pins": {}
+         }
         }
        }
       }

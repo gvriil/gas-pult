@@ -414,6 +414,39 @@ class Store:
                 d["sessions"][sid] = {**rec, "lead": new}
                 self.write(d)
 
+    def toggle_pin(self, sid: str, pin: dict, on: bool | None = None) -> bool:
+        """Закрепить или открепить сообщение чата (``msgpin``): ``on`` не задан — переключить. Возвращает, закреплено ли
+        оно теперь. Лишнее сверх ``msgpin.MAX`` — отказ, а не молчаливое вытеснение."""
+        from gas_pult import msgpin
+        if not sid:
+            raise ValueError("у чата ещё нет разговора — напишите первое сообщение")
+        with jstore.locked(self.file):
+            d = self.read()
+            rec = dict(d["sessions"].get(sid) or {})
+            pins = [x for x in rec.get("pins") or [] if isinstance(x, dict)]
+            have = any(x.get("k") == pin["k"] for x in pins)
+            want = (not have) if on is None else bool(on)
+            if want and not have:
+                if len(pins) >= msgpin.MAX:
+                    raise ValueError(f"закреплено {msgpin.MAX} сообщений — открепите лишнее")
+                pins.append(pin)
+            elif not want and have:
+                pins = [x for x in pins if x.get("k") != pin["k"]]
+            if pins:
+                rec["pins"] = pins
+            else:
+                rec.pop("pins", None)
+            if rec != (d["sessions"].get(sid) or {}):
+                d["sessions"][sid] = rec
+                self.write(d)
+        return want
+
+    @staticmethod
+    def pins_of(chats: dict, sid: str) -> list[dict]:
+        """Закреплённые сообщения чата по ``projects.json``; нет записи — пусто."""
+        rec = ((chats or {}).get("sessions") or {}).get(str(sid or "")) or {}
+        return [x for x in rec.get("pins") or [] if isinstance(x, dict)]
+
     def set_owner(self, sid: str, uid):
         """Чей это чат (id человека): по нему запуск берёт личные сведения («Что пульт помнит обо мне»,
         ``personal_memory``). Задаётся один раз при создании чата и идёт за разговором (``supersede``); не задан —
@@ -478,6 +511,8 @@ class Store:
                 new_rec["title"] = old_rec["title"]
             if old_rec.get("lead") and not new_rec.get("lead"):
                 new_rec["lead"] = old_rec["lead"]
+            if old_rec.get("pins") and not new_rec.get("pins"):
+                new_rec["pins"] = old_rec["pins"]            # закреплённые сообщения идут за разговором
             if old_rec.get("owner") not in (None, "") and new_rec.get("owner") in (None, ""):
                 new_rec["owner"] = old_rec["owner"]          # чей чат — тоже идёт за разговором
             if old_rec.get("mode") and not new_rec.get("mode"):

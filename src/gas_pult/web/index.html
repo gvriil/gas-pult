@@ -159,7 +159,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   body:not(.split):not(.focus) #modeChip { margin-left: auto; }
   body.focus #backBtn, body.focus #settingsBtn, body.focus #switchBtn, body.focus-demo #rail, body.focus #railNew, body.focus #railSettings, body.focus #home, body.focus #homeBar,
   body.focus #pick, body.focus #title .caret, body.focus #title .sig, body.focus #target .caret,
-  body.focus #menu [data-act=switch], body.focus #menu [data-act=active], body.focus #menu [data-act=chatmcp], body.focus #menu [data-act=chatmode], body.focus #composeBtn, body.focus #navMoreBtn, body.focus #navNew, body.focus #navSet { display: none !important; }
+  body.focus #menu [data-act=switch], body.focus #menu [data-act=active], body.focus #menu [data-act=chatmcp], body.focus #menu [data-act=chatmode], body.focus #menu [data-act=pins], body.focus #composeBtn, body.focus #navMoreBtn, body.focus #navNew, body.focus #navSet { display: none !important; }
   /* Фокус на проект: шторка его сессий — по имени в шапке и «куда пишете»; срок входа — строкой под шапкой */
   body.focus.focus-proj #title .caret, body.focus.focus-proj #target .caret { display: inline-grid !important; }
   body.focus.focus-proj #menu [data-act=switch] { display: flex !important; }
@@ -444,8 +444,9 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .chat .macts .when { margin: 0 2px; }
   .tonly { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .tonly[hidden] { display: none; }
-  .mcopy, .ccopy, .medit, .mrem, .mtask, .magain, .mquote { flex: none; }   /* вид — общий .icon-btn.sm */
-  .mcopy:active, .ccopy:active, .medit:active, .mrem:active, .mtask:active, .magain:active, .mquote:active { background: var(--bg-subtle); }
+  .msg.flash .bubble { outline: 2px solid var(--border-focus); outline-offset: 2px; transition: outline-color .3s; }
+  .mcopy, .ccopy, .medit, .mrem, .mtask, .magain, .mquote, .mpin { flex: none; }   /* вид — общий .icon-btn.sm */
+  .mcopy:active, .ccopy:active, .medit:active, .mrem:active, .mtask:active, .magain:active, .mquote:active, .mpin:active { background: var(--bg-subtle); }
   .mcopy:focus-visible, .ccopy:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 1px; }
   .mcopy.done, .ccopy.done, .chat .acts button.done { color: var(--status-success); }
   @media (hover: hover) { .chat .me .mcopy, .chat .me .medit, .chat .me .mrem, .chat .me .mtask { opacity: 0; transition: opacity .15s ease; }
@@ -1684,6 +1685,7 @@ function paintIcons() {
     + [["models", "chip", "Модель и усилие"], ["commands", "bolt", "Команды"]].map(([a, i, t]) => `<button data-act="${a}">${ic(i)}${t}</button>`).join("")
     + `<button data-act="chatmcp" data-owner>${ic("puzzle")}Интеграции чата</button>`           // переключатели для этого чата
     + `<button data-act="chatmode">${ic("lock")}Режим чата</button>`                           // память, инструкции, подключения
+    + `<button data-act="pins">${ic("pin")}Закреплённые сообщения</button>`                      // важное под рукой (msgpin.py)
     + `<button data-act="sos" class="tester-only">${ic("bell")}Позвать на помощь</button>`      // тестировщик пространства
     + `<button data-act="mcp" class="focus-only">${ic("puzzle")}Подключено у поставщика</button>`   // фокус: только просмотр
     + `<button data-act="repos" class="focus-only">${ic("folder")}Репозитории</button>`
@@ -1731,6 +1733,7 @@ async function copyText(text, what = "Скопировано", quiet = false) {
 // morph сравнивал её как есть; блоки кода получают кнопку дообработкой новых узлов (codeCopy) — как ссылки (linkify).
 const copyLbl = () => LT("link.copy", "Копировать");
 const mRemBtn = () => (meta?.role === "viewer" || FOCUS ? "" : `<button type="button" class="icon-btn sm mrem" data-mrem="1" aria-label="Запомнить это" title="Запомнить это">${ic("book", "s16")}</button>`);
+const mPinBtn = (m) => (meta?.role === "viewer" || FOCUS || !m?.text ? "" : `<button type="button" class="icon-btn sm mpin" data-mpin="${m.i}" aria-label="Закрепить сообщение" title="Закрепить или открепить сообщение">${ic("pin", "s16")}</button>`);
 const mQuoteBtn = () => (meta?.role === "viewer" || FOCUS ? "" : `<button type="button" class="icon-btn sm mquote" data-mquote="1" aria-label="Ответить на это сообщение" title="Ответить на это сообщение">${ic("chat", "s16")}</button>`);
 const mAgainBtn = () => (meta?.role === "viewer" || FOCUS ? "" : `<button type="button" class="icon-btn sm magain" data-magain="1" aria-label="Ответить ещё раз" title="Ответить ещё раз">${ic("refresh", "s16")}</button>`);
 const mTaskBtn = () => (!FOCUS && ((meta?.role === "owner" && !meta?.space) || (meta?.space && meta?.role !== "viewer")) ? `<button type="button" class="icon-btn sm mtask" data-mtask="1" aria-label="В напоминание или задачу" title="В напоминание или задачу">${ic("tasks", "s16")}</button>` : "");
@@ -1749,6 +1752,10 @@ function copiedFlash(b) {  // «Скопировано» на 1,5 с: значо
   b.__ct = setTimeout(() => { b.innerHTML = b.__html; b.__html = null; b.classList.remove("done"); }, 1500);
 }
 const canEdit = () => meta?.role !== "viewer" && !FOCUS_DEMO();       // «Изменить» своё сообщение (#258, js/edit.js)
+document.addEventListener("click", (e) => {                       // закрепить / открепить сообщение (js/msgact.js)
+  const b = e.target.closest("[data-mpin]"); if (!b) return;
+  e.preventDefault(); const m = hist.find((x) => x.i === +b.dataset.mpin); if (m && current) part("msgact").then((x) => x.togglePin(m, current));
+});
 document.addEventListener("click", (e) => {                       // «Ответить на это» — цитата в поле ввода (js/msgact.js)
   const b = e.target.closest("[data-mquote]"); if (!b) return;
   e.preventDefault(); const t = msgText(b.closest(".msg"));
@@ -4766,7 +4773,7 @@ function renderChat(toBottom) {
   if (!document.hidden && hist.length) store(jk, hist.at(-1).i);
   const aiMsg = (m) => m.human ? `<div class="msg ai" data-i="${m.i}"><div class="s-err"${meta?.role === "owner" ? ` title="${esc(m.text)}"` : ""}>${ic("warn")}<span>${esc(m.human[LANG] || m.human.ru)}</span></div></div>`
     : `<div class="msg ai" data-i="${m.i}"><div class="bubble md">${md(m.text)}</div>
-        <div class="acts">${canSay ? `<button class="btn quiet sm" data-say="${m.i}">${ic("vol", "s16")}Прослушать</button>` : ""}<span class="when" style="margin-left:auto">${esc(localTs(m.ts))}</span>${m.i === lastAi ? mAgainBtn() : ""}${mQuoteBtn()}${mTaskBtn()}<button type="button" class="icon-btn sm mcopy" data-mcopy="1" aria-label="${esc(LT("copy.msg", "Копировать сообщение"))}" title="${esc(copyLbl())}">${ic("copy", "s16")}</button></div>${voiceRow(m)}</div>`;
+        <div class="acts">${canSay ? `<button class="btn quiet sm" data-say="${m.i}">${ic("vol", "s16")}Прослушать</button>` : ""}<span class="when" style="margin-left:auto">${esc(localTs(m.ts))}</span>${mPinBtn(m)}${m.i === lastAi ? mAgainBtn() : ""}${mQuoteBtn()}${mTaskBtn()}<button type="button" class="icon-btn sm mcopy" data-mcopy="1" aria-label="${esc(LT("copy.msg", "Копировать сообщение"))}" title="${esc(copyLbl())}">${ic("copy", "s16")}</button></div>${voiceRow(m)}</div>`;
   // GAS-29: ход Claude дописывается в журнал по блоку — последний ответ растёт. Тот же узел, новое содержимое на месте:
   // morph его не пересоздаёт (не «появляется» заново, не мигает), дообработка — как у новых.
   const gm = lastAi != null && box.querySelector(`.msg.ai[data-i="${lastAi}"]`), grown = [];
@@ -4778,7 +4785,7 @@ function renderChat(toBottom) {
   const had =!!box.querySelector(".msg[data-i]"), wasPending = !!box.querySelector(".msg[data-key^='p:']");
   box.querySelectorAll(".msg.enter").forEach((el) => el.classList.remove("enter"));   // прошлые уже появились — при перестановке не повторять
   const fresh = morph(box, (histMore || cut ? '<button class="btn quiet sm" id="older">Показать ранее</button>' : "") + vis.map((m) => tOut(m.ts) + (m.role === "user"
-    ? `<div class="msg me" data-i="${m.i}">${userMsg(m)}${m.queued ? `<div class="state ${QS[m.queued][0]}">${QS[m.queued][1]}</div>` : ""}<div class="macts"><span class="when">${esc(localTs(m.ts))}</span>${canEdit() ? `<button type="button" class="medit" data-medit="1" aria-label="Изменить и отправить заново" title="Изменить">${ic("edit", "s16")}</button>` : ""}${mRemBtn()}${mQuoteBtn()}${mTaskBtn()}${mCopyBtn()}</div></div>`
+    ? `<div class="msg me" data-i="${m.i}">${userMsg(m)}${m.queued ? `<div class="state ${QS[m.queued][0]}">${QS[m.queued][1]}</div>` : ""}<div class="macts"><span class="when">${esc(localTs(m.ts))}</span>${canEdit() ? `<button type="button" class="medit" data-medit="1" aria-label="Изменить и отправить заново" title="Изменить">${ic("edit", "s16")}</button>` : ""}${mRemBtn()}${mPinBtn(m)}${mQuoteBtn()}${mTaskBtn()}${mCopyBtn()}</div></div>`
     : (m.i === NEWI.at ? '<div class="newdiv" data-key="newdiv" role="separator">Новое</div>' : "") + (m.role === "note" ? sysLine(m) : aiMsg(m)))).join("") + tOut(null)
     + pending.filter((p) => OB ? OB.mine(p) : !p.w || p.w === current).map((p) => `<div class="msg me" data-key="p:${esc(p.id)}"><div class="bubble">${fileTxt(p.text)}</div>${OB ? OB.stateHtml(p) : ""}<div class="macts">${mQuoteBtn()}${mTaskBtn()}${mCopyBtn()}</div></div>`).join("")
     + (lastAi == null || !canEdit() ? "" : `<div class="nextq" data-key="nq:${lastAi}"></div>`)
@@ -5277,6 +5284,8 @@ const ACTIONS = {
   mcp: () => focusMcp(),
   chatmcp: () => { const s = cur(); if (s) part("newchat").then((m) => m.chatMcp(s)); },
   chatmode: () => { const s = cur(); if (s) part("newchat").then((m) => m.chatMode(s)); },
+  pins: () => { const s = cur(); if (s) part("msgact").then((m) => m.pins(s, () => hist, (x) => { const el = document.querySelector(`.msg[data-i="${x.i}"]`);
+    if (el) { el.scrollIntoView({ block: "center", behavior: "smooth" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1600); } })); },
   repos: () => repoSheet(current),
   switch: () => $("switchBtn").onclick(),
   active: () => act("/api/active", {}, "Теперь ответы в чате бота — от этого чата").then(refresh),
