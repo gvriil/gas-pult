@@ -84,3 +84,37 @@ export function reply(field, text) {
   field.value = v; if (typeof grow === "function") grow(); field.focus();
   field.setSelectionRange?.(v.length, v.length);
 }
+
+// Закрепление сообщения (GAS-122 PR3f, msgpin.py): ключ у сервера — роль, текст и минута; панель только шлёт эти три поля.
+// Список «Закреплённое» — в меню чата; «Перейти» находит сообщение среди загруженных (точное совпадение, иначе тот же
+// текст и роль, ближайшее по времени — время сдвигается при смене модели). Не нашли (оно выше загруженного) — показываем текст.
+export const norm = (t) => String(t || "").split(/\s+/).filter(Boolean).join(" ");
+export const minute = (ts) => (String(ts || "").match(/\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/) || [""])[0].replace("T", " ");
+const epoch = (ts) => { const m = minute(ts); return m ? Date.parse(m.replace(" ", "T") + ":00Z") : 0; };
+export function nearest(pin, items) {
+  const same = (items || []).filter((m) => m.role === pin.role && norm(m.text).slice(0, 300) === pin.text);
+  const exact = same.find((m) => minute(m.ts) === pin.ts);
+  if (exact || !same.length) return exact || null;
+  const want = epoch(pin.ts);
+  return want ? same.reduce((a, b) => (Math.abs(epoch(b.ts) - want) < Math.abs(epoch(a.ts) - want) ? b : a)) : same[0];
+}
+export const pinBody = (m, w) => ({ w, role: m.role, text: m.text, ts: m.ts });
+export const roleName = (r) => (r === "user" ? "ваше сообщение" : "ответ агента");
+
+export async function togglePin(m, w) {
+  try {
+    const d = await api("/api/chat/pin", pinBody(m, w));
+    toast(d.pinned ? "Закреплено — «⋯» → «Закреплённые сообщения»" : "Откреплено", 3500);
+    return d.pinned;
+  } catch (e) { toast("Не вышло: " + e.message, 5000); return null; }
+}
+
+export async function pins(s, items, scroll) {
+  let d;
+  try { d = await api("/api/chat/pins?w=" + encodeURIComponent(s.id)); } catch (e) { return toast("Не вышло: " + e.message, 4500); }
+  if (!d.pins?.length) return sheet("Закреплённые сообщения", [{ info: true, icon: "pin", label: "Пока ничего", sub: "у сообщения — кнопка «Закрепить»" }]);
+  sheet("Закреплённые сообщения", [...d.pins].reverse().map((p) => ({ icon: "pin", label: p.text, sub: roleName(p.role) + (p.ts ? " · " + p.ts : ""),
+    run: () => sheet("Закреплённое", [{ info: true, icon: "chat", label: p.text, sub: roleName(p.role) },
+      { label: "Перейти к сообщению", icon: "chevron", run: () => { const m = nearest(p, items()); if (m) scroll(m); else toast("Сообщение выше загруженной части — прокрутите переписку вверх", 4500); } },
+      { label: "Открепить", icon: "x", danger: true, run: async () => { await togglePin({ role: p.role, text: p.text, ts: p.ts }, s.id); pins(s, items, scroll); } }]) })));
+}
