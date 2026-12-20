@@ -112,7 +112,7 @@ def test_tester_403_ambassador_lists_own_space(world, monkeypatch):  # noqa: F81
     (keys / "openrouter.json").write_text("{}")
     code, d = call(w, f"/api/space/models?w={q(wid)}")
     assert code == 200 and [x["id"] for x in d["profiles"]] == ["claude", "openrouter"], d
-    assert [m["alias"] for m in d["profiles"][0]["models"]] == ["opus", "sonnet", "haiku"]    # у Claude — без «Авто»
+    assert [m["alias"] for m in d["profiles"][0]["models"]] == ["fable", "opus", "sonnet", "haiku"]  # без «Авто»
     assert [m["alias"] for m in d["profiles"][1]["models"]] == ["", *models.OPENROUTER_APPROVED]
     assert d["profile"] == "claude" and d["model"] == ""
     for foreign in (w["other_w"], w["owner_w"]):                     # чужое пространство и окно владельца — нет

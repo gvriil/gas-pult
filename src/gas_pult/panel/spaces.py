@@ -634,6 +634,8 @@ class SpacesPart:
     def warm_agy_models(self):
         """Список ``agy models`` — заранее: у владельца и у каждого пространства с готовым Gemini, у кого его ещё нет
         (штаб 19.12: первые минуты чата в листе были только «Авто»). Пока кэш свежий, не трогаем; обновляет сам кэш."""
+        with contextlib.suppress(OSError, ValueError, RuntimeError):
+            agy_journal.levels()                                  # уровни усилия — у самой программы
         if agy_journal.warm_due(("owner",), agy_journal._bg.peek(agy_journal.models_key()) is not None):
             with contextlib.suppress(OSError, ValueError, RuntimeError):
                 agy_journal.models_cached()                       # у владельца — кэш на час

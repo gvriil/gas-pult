@@ -109,7 +109,7 @@ def test_effort_is_on_the_model_button():
     """Кнопка модели в чате показывает усилие: «Opus 5.5 · высокое»; «Авто» — без хвоста."""
     from pathlib import Path
     html = (Path(__file__).parent.parent / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
-    assert 'const EFFORT_ONE = { low: "низкое", medium: "среднее", high: "высокое"' in html
+    assert 'low: "низкое", medium: "среднее", high: "высокое"' in html and "const EFFORT_ONE = {" in html
     assert "[pn, rawM, eff].filter(Boolean).join" in html
 
 
@@ -220,6 +220,7 @@ def test_models_are_warmed_before_the_first_chat(monkeypatch):
     agy_journal._bg.forget()
     agy_journal._warm.clear()
     asked = []
+    monkeypatch.setattr(agy_journal, "levels", lambda *a, **k: ())                  # программу не запускаем
     monkeypatch.setattr(agy_journal, "models_cached", lambda *a, **k: asked.append("owner") or {"models": []})
     monkeypatch.setattr(spaces.Routed, "ready_slugs", staticmethod(lambda: ["one", "two"]))
     monkeypatch.setattr(space_agy, "ready", lambda slug, *a, **k: slug == "one")
@@ -345,3 +346,37 @@ def test_claude_is_available_by_login_or_by_the_long_token(monkeypatch, tmp_path
     assert tenants.check_profile("claude", "", tenants.claude_ready(t)) == "claude"
     (claude / tenants.OAUTH_FILE).unlink()
     assert space_models.choices("e2e-smoke", ["opus"], keys_of=lambda s: set(), gemini=lambda s: False) == []
+
+
+HELP = "  --effort   Reasoning effort for the current CLI session (none|low|medium|high|xhigh|max)\n"
+
+
+def test_agy_effort_levels_come_from_the_program(monkeypatch, tmp_path):
+    """Уровни ``--effort`` — из ``agy --help`` (в том числе «none»), без зашитого списка; кэш по файлу программы."""
+    from types import SimpleNamespace
+
+    from gas_pult import agy_journal
+    agy_journal._levels.clear()
+    fake = tmp_path / "agy"
+    fake.write_text("x")
+    calls = []
+
+    def run(argv, **kw):
+        calls.append(argv)
+        return SimpleNamespace(stdout=HELP.replace("|max)", "|max|ultra)"), stderr="", returncode=0)
+
+    assert agy_journal.levels(str(fake), run=run) == ("none", "low", "medium", "high", "xhigh", "max", "ultra")
+    agy_journal.levels(str(fake), run=run)
+    assert len(calls) == 1          # второй раз программу не спрашиваем
+    monkeypatch.setattr(agy_journal, "find_binary", lambda: str(fake))
+    assert agy_journal.cached_levels()[-1] == "ultra"          # кэш наполнен — программу не запускаем
+    assert agy_journal.valid_effort("ultra") == "ultra" and agy_journal.valid_effort("none") == "none"
+    assert agy_journal.valid_effort("bogus") == ""
+    agy_journal._levels.clear()
+
+
+def test_fable_is_in_the_default_model_list():
+    """Владелец 20.12: «почему Fable не доступен?» — подписка отдаёт ``--model fable`` (проверено: ответил
+    claude-fable-5-2), а список моделей пульта его не содержал."""
+    from gas_pult.config import Config
+    assert "fable" in Config(token="1:T", owners=[1]).models

@@ -23,9 +23,10 @@ AUTO = {"alias": "", "name": "Авто", "sub": "модель по умолча�
 # Усилие: у Claude Code — ``--effort`` (``auto`` — без флага), у Antigravity — ``--effort``; у поставщиков по ключу API
 # (OpenRouter, Z.ai…) флаг ничего не меняет — не предлагаем. Группа — порядок в окне выбора: подписки, затем ключи API.
 EFFORTS = {"claude": ["auto", "low", "medium", "high", "xhigh", "max"],
-           "antigravity": ["low", "medium", "high", "xhigh", "max"]}
+           "antigravity": []}                       # уровни Gemini — у самой программы (``agy_journal.levels``)
 SUBSCRIPTIONS = ("claude", "antigravity")
-SUB = {"opus": "самая сильная", "sonnet": "баланс скорости и качества", "haiku": "самая быстрая"}
+SUB = {"fable": "самая мощная, дороже", "opus": "самая сильная", "sonnet": "баланс скорости и качества",
+       "haiku": "самая быстрая"}
 
 
 def keys(slug: str) -> set[str]:
@@ -80,7 +81,8 @@ def choices(slug: str, claude_models, keys_of=keys, closed=frozenset(), gemini=N
         agy_journal.warm_reset(("space", slug))                      # открыли лист — снова пробуем без паузы
         listed = [{"alias": m["id"], "name": m["name"], "sub": "", "effort": m["effort"], "efforts": m["efforts"],
                    "variants": m["variants"]} for m in agy_journal.families(space_agy.models(slug))]
-        out.append({"id": "antigravity", "title": "Gemini", "group": "subscription", "efforts": EFFORTS["antigravity"],
+        out.append({"id": "antigravity", "title": "Gemini", "group": "subscription",
+                    "efforts": list(agy_journal.cached_levels()),
                     "models": listed or [{"alias": "", "name": "Авто", "sub": "модель по умолчанию Antigravity"}]})
     out.sort(key=lambda p: p["group"] != "subscription")      # сначала подписки, затем ключи API (OpenRouter…)
     return out

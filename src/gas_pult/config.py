@@ -70,7 +70,7 @@ class Config:
     project_roots: list[str] = field(default_factory=lambda: ["~/projects", "~/worktrees"])
     voice: str = "irina"                                    # голос по умолчанию (дальше — из ⚙️ Настроек)
     whisper_model: str = "small"                            # tiny / base / small / medium — точность vs скорость
-    models: list[str] = field(default_factory=lambda: ["opus", "sonnet", "haiku"])
+    models: list[str] = field(default_factory=lambda: ["fable", "opus", "sonnet", "haiku"])
     sudo_allow: list[str] = field(default_factory=lambda: list(SUDO_ALLOW))
     foreign: list[str] = field(default_factory=list)        # доп. шаблоны «команда для другой машины»
     task_pattern: str = r"[A-Z]{2,10}-\d+"                  # номер задачи трекера: GAS-123, PROJ-7

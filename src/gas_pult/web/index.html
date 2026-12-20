@@ -3327,9 +3327,9 @@ const ctxWarn = (s) => (ctxUsed(s) ?? 0) > 85 ? `<span class="ctx warn" title="�
 const chatDetails = (id) => part("details").then((m) => m.open(id));   // «Подробнее» — разработчику (js/details.js)
 const ctxUsed = (s) => s.context == null ? null : 100 - s.context;       // сервер отдаёт «свободно %»
 // Под полем ввода: контекст и лимиты (ctxsnap.py); нет данных — строки нет.
-const EFFORT_SHORT = { low: "низк.", medium: "ср.", high: "выс.", xhigh: "оч. выс.", max: "макс." };      // чип на телефоне
-const EFFORT_ONE = { low: "низкое", medium: "среднее", high: "высокое", xhigh: "очень высокое", max: "максимум" };   // на кнопке модели
-const EFFORT_RU = { auto: "авто", low: "низкие", medium: "средние", high: "высокие", xhigh: "очень высокие", max: "максимум" };
+const EFFORT_SHORT = { none: "нет", ultra: "ультра", low: "низк.", medium: "ср.", high: "выс.", xhigh: "оч. выс.", max: "макс." };      // чип на телефоне
+const EFFORT_ONE = { none: "без размышлений", ultra: "ультра", low: "низкое", medium: "среднее", high: "высокое", xhigh: "очень высокое", max: "максимум" };   // на кнопке модели
+const EFFORT_RU = { none: "нет", ultra: "ультра", auto: "авто", low: "низкие", medium: "средние", high: "высокие", xhigh: "очень высокие", max: "максимум" };
 function resetAt(ts) {                               // «до вс 00:30» / «до 14:30» — когда лимит обнулится
   if (!ts) return "";
   const d = new Date(ts * 1000), today = new Date().toDateString() === d.toDateString();
@@ -3971,7 +3971,7 @@ function paintTools(s) {                              // строка поля: 
   const autoEff = !s?.effort || s.effort === "auto";
   const ag = (meta?.agents || []).find((a) => a.id === s?.harness), pn = isClaude ? "" : (ag?.title || profileOf(s?.profile)?.title || (s?.harness === "antigravity" ? "Gemini" : s?.harness) || "");
   const rawM = String(s?.model || "").replace(/^claude-?/i, "").trim();
-  const tail = (/\((low|medium|high|xhigh|max)\)\s*$/i.exec(rawM) || [])[1];               // Gemini: уровень в названии модели
+  const tail = (/\((none|low|medium|high|xhigh|max)\)\s*$/i.exec(rawM) || [])[1];               // Gemini: уровень в названии модели
   const eff = autoEff && !tail ? "" : EFFORT_ONE[autoEff ? tail.toLowerCase() : s.effort] || "";             // усилие видно на кнопке: «Opus 5.5 · высокое»
   const sw = window.PICK_SWITCH;                                       // выбрали модель, окно перезапускается — не старое имя
   // на телефоне чип узкий: «Gemini Neon (Medium)» → «Neon · ср.» — без поставщика и скобок, усилие сокращённо

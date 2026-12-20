@@ -60,7 +60,7 @@ class NeedForce(ValueError):
 
 
 CLAUDE_EFFORTS = ("auto", "low", "medium", "high", "xhigh", "max")
-AGY_EFFORTS = tuple(getattr(_agy, "EFFORTS", ("low", "medium", "high", "xhigh", "max")))
+AGY_EFFORTS = tuple(getattr(_agy, "EFFORTS", ("none", "low", "medium", "high", "xhigh", "max")))
 EFFORT_RU = {
     "auto": "Авто",
     "low": "Низкое",
@@ -121,7 +121,7 @@ def models_for(executor: str, provider: str, cfg_models: list[str] | tuple[str, 
         if provider == "openrouter":
             return list(models.OPENROUTER_APPROVED)
         if provider in ("", "claude"):
-            return list(cfg_models or ("opus", "sonnet", "haiku"))
+            return list(cfg_models or ("fable", "opus", "sonnet", "haiku"))
         prof = models.BY_ID.get(provider)
         if prof and getattr(prof, "models", None):
             return list(prof.models)
