@@ -12,9 +12,11 @@
 оттуда (``save-buffer``) и сразу удаляет буфер. В ответ команда печатает только имена, тип и адрес — без заголовков
 и окружения; адрес панель сокращает до сервиса (в адресе бывает ключ).
 
-Каталог — шаблоны владельца (``mcp.PRESETS``), которые работают в песочнице пространства без sudo: серверы по адресу
-и веб-поиск (копия ``base_mcp.py`` — в ``config/mcp``). Нет: «Своя программа» (только владельцу), Диск через rclone
-и «Документы» (ставит владелец: ``pult-tenant mcp``/``docs``), секрет клиента OAuth (хранилище ключей Claude Code).
+Каталог — шаблоны владельца (``mcp.PRESETS``), которые работают в песочнице пространства без sudo: серверы по адресу,
+веб-поиск (копия ``base_mcp.py`` — в ``config/mcp``) и Google Календарь по ссылке iCal (копии ``calendar_mcp.py`` и
+``_core.py`` + файл ссылки 0600; программу запускает Claude Code пространства под его пользователем). Нет:
+«Своя программа» (только владельцу), Диск через rclone и «Документы» (ставит владелец: ``pult-tenant mcp``/
+``docs``), секрет клиента OAuth (хранилище ключей Claude Code).
 """
 
 from __future__ import annotations
@@ -53,6 +55,15 @@ except ValueError:
 if not isinstance(cfg, dict):
     out({"error": "настройки Claude Code пространства не читаются — попросите владельца"})
 srv = cfg.get("mcpServers") if isinstance(cfg.get("mcpServers"), dict) else {}
+for fn, text in (p.get("refresh") or {}).items():             # копии программ пульта — обновить, если устарели
+    path = os.path.join(d, fn)
+    try:
+        with open(path, encoding="utf-8") as f:
+            same = f.read() == text
+    except OSError:
+        continue
+    if not same:
+        save(path, text)
 if op == "add":
     if n in srv:
         out({"error": "интеграция с таким названием уже есть — сначала отключите её"})
@@ -66,8 +77,11 @@ elif op == "remove":
     del srv[n]; cfg["mcpServers"] = srv
     save(cj, json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
     for fn in p["files"]:
+        path = os.path.join(d, fn)
         try:
-            os.unlink(os.path.join(d, fn))
+            os.unlink(path)
+            if os.path.dirname(path) != d:
+                os.rmdir(os.path.dirname(path))               # папка ключей календаря — вместе с ключом
         except OSError:
             pass
 out({"servers": [{"name": k, "type": str(v.get("type") or "stdio"), "url": str(v.get("url") or ""),
@@ -81,7 +95,7 @@ def presets() -> list[dict]:
     ключей Claude Code, его из панели в пространство не положить); шаблон, где оно обязательно, — не показываем."""
     out = []
     for p in mcp.PRESETS:
-        if p["type"] != "http" and p.get("server") != "search":
+        if p["type"] != "http" and p.get("server") not in ("search", "calendar-ics"):
             continue
         if any(f.get("oauth_secret") and not f.get("optional") for f in p["fields"]):
             continue
@@ -138,8 +152,15 @@ def public(rows: list[dict]) -> list[dict]:
     return sorted(out, key=lambda x: x["name"])
 
 
+def copies() -> dict[str, str]:
+    """Программы пульта, чьи копии лежат в ``config/mcp`` пространства: при каждом списке сверяются и обновляются."""
+    return {"base_mcp.py": mcp.BASE_SERVER.read_text(encoding="utf-8"),
+            "calendar_mcp.py": mcp.CAL_SERVER.read_text(encoding="utf-8"),
+            "_core.py": (mcp.CAL_SERVER.parent / "_core.py").read_text(encoding="utf-8")}
+
+
 def listing(slug: str) -> list[dict]:
-    return public(run(slug, {"op": "list"})["servers"])
+    return public(run(slug, {"op": "list", "refresh": copies()})["servers"])
 
 
 def add(slug: str, preset_id: str, name: str, values: dict) -> dict:
@@ -157,6 +178,12 @@ def add(slug: str, preset_id: str, name: str, values: dict) -> dict:
     files: dict[str, str] = {}
     if p["type"] == "http":
         cfg = mcp.http_config(p, vals)
+    elif p.get("server") == "calendar-ics":            # Google Календарь: программа и ссылка — у пространства
+        url = mcp.gcal_url(vals["token"])
+        files = {f"{name}.calendar/calendar-google.json": json.dumps({"kind": "ics", "url": url}) + "\n", **{
+            k: v for k, v in copies().items() if k in ("calendar_mcp.py", "_core.py")}}
+        cfg = {"type": "stdio", "command": "/usr/bin/python3", "args": [f"{d}/calendar_mcp.py"],
+               "env": {"GAS_CAL_KEY_DIR": f"{d}/{name}.calendar", "GAS_CAL_WRITE": "0"}}
     else:                                              # веб-поиск: свой сервер пульта, копия — в config/mcp
         env, key = mcp.search_env(vals, f"{d}/{name}.key")
         files = {f"{name}.key": key + "\n", "base_mcp.py": mcp.BASE_SERVER.read_text(encoding="utf-8")}
@@ -171,5 +198,6 @@ def remove(slug: str, name: str) -> dict:
         raise ValueError("такой интеграции нет — обновите список")
     if name in RESERVED:
         raise ValueError("эту интеграцию подключил владелец — отключает тоже он")
-    res = run(slug, {"op": "remove", "name": name, "files": [f"{name}.key"]})
+    files = [f"{name}.key", f"{name}.calendar/calendar-google.json"]
+    res = run(slug, {"op": "remove", "name": name, "files": files})
     return {"result": "отключено", "servers": public(res["servers"])}

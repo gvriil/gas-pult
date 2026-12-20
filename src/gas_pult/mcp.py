@@ -368,6 +368,17 @@ def own_folder(folder: str, home: Path) -> str:
     return str(target)
 
 
+GCAL_URL = re.compile(r"^https://calendar\.google\.com/calendar/ical/\S+\.ics$")
+
+
+def gcal_url(raw: str) -> str:
+    """Секретная ссылка iCal Google Календаря — или ValueError. Общая для хозяина и для пространства (space_mcp)."""
+    url = str(raw or "").strip()
+    if not GCAL_URL.match(url):
+        raise ValueError("нужна секретная ссылка iCal: https://calendar.google.com/calendar/ical/…/basic.ics")
+    return url
+
+
 def builtin(p: dict, name: str, vals: dict, home: Path | None) -> dict:
     """Свой сервер пульта (``base_mcp.py``): ключ — в файл 0600, в настройки Claude Code — команда и пути."""
     env: dict[str, str] = {}
@@ -408,9 +419,7 @@ def builtin(p: dict, name: str, vals: dict, home: Path | None) -> dict:
         return {"type": "stdio", "command": sys.executable or "python3", "args": [str(MAIL_SERVER)],
                 "env": {"GAS_MAIL_KEY_DIR": str(kd)}}
     elif p["server"] == "calendar-ics":
-        url = vals["token"].strip()
-        if not re.match(r"^https://calendar\.google\.com/calendar/ical/\S+\.ics$", url):
-            raise ValueError("нужна секретная ссылка iCal: https://calendar.google.com/calendar/ical/…/basic.ics")
+        url = gcal_url(vals["token"])
         kd = d / f"{name}.calendar"
         kd.mkdir(exist_ok=True, mode=0o700)
         kd.chmod(0o700)

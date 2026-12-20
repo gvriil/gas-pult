@@ -54,7 +54,7 @@ def agree(request):
     if "world" not in request.fixturenames or "needs_consent" in request.node.name:
         return
     w = request.getfixturevalue("world")
-    for what in ("mcp:github", "mcp:websearch", "mcp:http"):
+    for what in ("mcp:github", "mcp:websearch", "mcp:http", "mcp:gcal"):
         assert call(w, "/api/consent", {"what": what, "accepted": True})[0] == 200
 
 
@@ -188,3 +188,59 @@ def test_reserved_and_dangerous_names_not_executed(world, monkeypatch, tmp_path)
 def test_url_with_key_cut_to_service():
     rows = space_mcp.public([{"name": "x", "type": "http", "url": "https://h.example/mcp?api_key=SECRET"}])
     assert rows == [{"name": "x", "type": "http", "target": "https://h.example", "removable": True}]
+
+
+GURL = "https://calendar.google.com/calendar/ical/fake%40example.test/private-FAKE0000/basic.ics"     # ненастоящая
+
+
+def test_gcal_in_space_files_0600_link_not_in_config_or_answers(world, monkeypatch):  # noqa: F811
+    w = world
+    no_owner_cli(monkeypatch)
+    assert "gcal" in {p["id"] for p in call(w, "/api/space/mcp")[1]["presets"]}
+    code, d = call(w, "/api/space/mcp/add", {"preset": "gcal", "name": "gcal", "values": {"token": GURL}})
+    assert code == 200, d
+    base = w["root"] / "demo/config/mcp"
+    kf = base / "gcal.calendar/calendar-google.json"
+    assert json.loads(kf.read_text()) == {"kind": "ics", "url": GURL} and stat.S_IMODE(kf.stat().st_mode) == 0o600
+    assert (base / "calendar_mcp.py").is_file() and (base / "_core.py").is_file()
+    rec = cj(w, "demo")["mcpServers"]["gcal"]
+    assert GURL not in json.dumps(rec) and rec["env"] == {"GAS_CAL_KEY_DIR": str(base / "gcal.calendar"),
+                                                           "GAS_CAL_WRITE": "0"}
+    assert rec["args"] == [str(base / "calendar_mcp.py")] and GURL not in json.dumps(d)
+    assert not (w["root"] / "other/config/mcp/gcal.calendar").exists()             # чужое пространство не тронуто
+    assert call(w, "/api/space/mcp/remove", {"name": "gcal"})[0] == 200
+    assert not kf.exists() and not kf.parent.exists()
+
+
+def test_gcal_bad_link_refused_before_anything_written(world, monkeypatch):  # noqa: F811
+    w = world
+    no_owner_cli(monkeypatch)
+    for bad in ("https://evil.example/calendar/ical/x/basic.ics", "", "http://calendar.google.com/calendar/ical/x.ics"):
+        assert call(w, "/api/space/mcp/add", {"preset": "gcal", "name": "gcal", "values": {"token": bad}})[0] == 400
+    assert not (w["root"] / "demo/config/mcp/gcal.calendar").exists()
+
+
+def test_copies_refreshed_on_listing(world, monkeypatch):  # noqa: F811
+    w = world
+    no_owner_cli(monkeypatch)
+    assert call(w, "/api/space/mcp/add", {"preset": "gcal", "name": "gcal", "values": {"token": GURL}})[0] == 200
+    f = w["root"] / "demo/config/mcp/calendar_mcp.py"
+    f.write_text("# устарела\n")
+    assert call(w, "/api/space/mcp")[0] == 200                                     # список сверяет и обновляет копии
+    assert f.read_text() == mcp.CAL_SERVER.read_text(encoding="utf-8")
+
+
+def test_copied_calendar_program_starts_standalone(world, monkeypatch, tmp_path):  # noqa: F811
+    import subprocess
+    import sys
+    w = world
+    no_owner_cli(monkeypatch)
+    assert call(w, "/api/space/mcp/add", {"preset": "gcal", "name": "gcal", "values": {"token": GURL}})[0] == 200
+    base = w["root"] / "demo/config/mcp"
+    env = {"PATH": os.environ.get("PATH", ""), "GAS_CAL_KEY_DIR": str(base / "gcal.calendar"), "GAS_CAL_WRITE": "0",
+           "HOME": str(tmp_path)}
+    req = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}) + "\n"
+    r = subprocess.run([sys.executable, str(base / "calendar_mcp.py")], input=req, capture_output=True, text=True,
+                       timeout=20, env=env, cwd=str(tmp_path))
+    assert "calendar_list_events" in r.stdout, (r.stdout[-300:], r.stderr[-300:])
+    assert GURL not in r.stdout and GURL not in r.stderr
