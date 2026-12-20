@@ -1576,7 +1576,8 @@ def ses_snap(srv, cases) -> dict:
     out = ppl_snap(srv, cases)
     txt = re.sub(r"(desktop-enter\?t=)[A-Za-z0-9_-]+", r"\1*", json.dumps(out, ensure_ascii=False))
     txt = re.sub(r'(\["exc", "\w+"\], \["id", ")\w+', r"\1*", txt)     # событие сбоя — тот же номер
-    return json.loads(txt, object_hook=lambda d: {k: 0 if k in ("whatsnew", "lgd") else "*" if k == "id" and d.get("code")
+    zero = ("whatsnew", "lgd")
+    return json.loads(txt, object_hook=lambda d: {k: 0 if k in zero else "*" if k == "id" and d.get("code")
                                                   == "server_error" else v for k, v in d.items()})
 
 
