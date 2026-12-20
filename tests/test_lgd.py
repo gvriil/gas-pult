@@ -143,3 +143,9 @@ def test_panel_shows_version_once_per_release_in_both_modes():
     assert "if (meta.lgd?.tag) lgdNews();" in html and "setTimeout(lgdNews, 1500)" in html      # полный и простой режим
     settings = (Path(lgd.__file__).parent / "web/js/settings.js").read_text(encoding="utf-8")
     assert "meta.lgd.label" in settings                               # номер версии виден в настройках
+
+
+def test_panel_starts_even_if_git_misbehaves(monkeypatch):
+    """Версия — украшение: сломанный git (или подмена ``subprocess.run`` в чужих тестах) панель не роняет."""
+    monkeypatch.setattr(lgd.subprocess, "run", lambda *a, **k: object())
+    assert lgd.panel_info([{"id": "x"}]) == {"meta": {}, "by_id": {}}

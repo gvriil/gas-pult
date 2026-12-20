@@ -182,7 +182,14 @@ def panel_info(whatsnew: list[dict], repo: Path | str | None = None) -> dict:
     """Для панели: ``meta`` — версия кода и её выпуск (записи «Что нового» этой версии; нет записей — короткие строки
     из changelog.d), ``by_id`` — в какой версии вышла каждая запись. Нет git или тегов — пустые поля, панель живёт как
     раньше."""
-    repo = repo or root()
+    try:
+        return _panel_info(whatsnew, repo or root())
+    except Exception as e:                      # версия — украшение: что бы ни было с git, панель стартует
+        print(f"версия LGD не определена: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+        return {"meta": {}, "by_id": {}}
+
+
+def _panel_info(whatsnew: list[dict], repo: Path | str) -> dict:
     cur = current(repo)
     rel = releases(repo)
     by_id = {i: label(t) for t, r in rel.items() for i in r.get("ids") or []}
