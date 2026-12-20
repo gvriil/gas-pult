@@ -59,7 +59,8 @@ export function remember(d) {
 // ---------- каталог ----------
 // Сегменты (владелец 19.12): что человеку нужно, а не как устроен каталог. Раздел каталога (cat) → сегмент; неизвестный → «Данные»
 export const SEGS = [["models", "Модели и подписки", ["ai"]], ["link", "Связь", ["messengers", "mail"]],
-  ["data", "Данные", ["docs", "research", "other"]], ["pc", "Компьютеры", []], ["biz", "Для бизнеса", []], ["dev", "Для разработчика", []]];
+  ["data", "Данные", ["docs", "research", "other"]], ["pc", "Компьютеры", []], ["biz", "Для бизнеса", []], ["dev", "Для разработчика", []],
+  ["harness", "Подключения harness и поставщиков", []]];     // только в Claude (аккаунт claude.ai) — свёрнутый блок внизу
 // Разработческое — отдельная группа (решение 0015): серверы MCP, трекеры и репозитории, свой сервер; видна в режиме разработчика
 const DEV_IDS = new Set(["github", "linear", "atlassian", "context7", "http", "stdio"]);
 export const segOf = (cat, id = "") => DEV_IDS.has(id) ? "dev" : (SEGS.find((s) => s[2].includes(cat)) || SEGS[2])[0];
@@ -97,8 +98,19 @@ function items(d) {
     const no = p.allowed === false;                    // недоступен в стране по условиям поставщика
     out.push({ cat: "ai", attr: `data-prof="${esc(p.id)}"`, id: p.id, title: p.title, about: no ? p.denied || DENY : p.about || "", st: no ? "no" : p.key ? (p.not_ready ? "err" : "on") : "off" });
   }
-  (d.presets || []).forEach((p, i) => { if (p.id !== "stdio" && p.id !== "http") out.push({ cat: p.cat || "other", attr: `data-p="${i}"`, id: p.id, title: p.title, about: p.about, st: presetSt(p), any: p.providers === "all" }); });
-  (d.connectors || []).forEach((c, i) => out.push({ cat: c.cat || "other", attr: `data-c="${i}"`, id: c.id, title: c.title, about: c.about, st: connSt(c), claude: true }));
+  // Один сервис — одна строка. Где у сервиса несколько способов (сервер пульта и коннектор claude.ai), строка одна, а способ
+  // выбирается в карточке (рекомендуемый — сервер пульта: работает с любым агентом). Коннекторы, у которых другого способа нет,
+  // — отдельный свёрнутый блок «Подключения harness и поставщиков»: они работают только в Claude и не мешают основному списку.
+  const wayOf = {};
+  (d.connectors || []).forEach((c, i) => { const k = c.alt ? (d.presets || []).findIndex((p) => p.id === c.alt) : -1; if (k >= 0) wayOf[k] = i; });
+  (d.presets || []).forEach((p, i) => {
+    if (p.id === "stdio" || p.id === "http") return;
+    const way = wayOf[i], ci = way === undefined ? null : d.connectors[way];
+    const st = presetSt(p), viaClaude = ci && connSt(ci) === "on";
+    out.push({ cat: p.cat || "other", attr: `data-p="${i}"${way === undefined ? "" : ` data-ways="${way + 1}"`}`, id: p.id, title: p.title, about: p.about,
+      st: st === "off" && viaClaude ? "on" : st, any: p.providers === "all", ways: way !== undefined });
+  });
+  (d.connectors || []).forEach((c, i) => { if (!Object.values(wayOf).includes(i)) out.push({ cat: c.cat || "other", attr: `data-c="${i}"`, id: c.id, title: c.title, about: c.about, st: connSt(c), claude: true, harness: true }); });
   const msgSection = meta?.role === "owner" && !FOCUS;   // у владельца Telegram, WhatsApp и MAX — в «Мессенджерах» (js/messengers.js)
   for (const c of d.cards || []) if (!(msgSection && ["telegram", "whatsapp", "max"].includes(c.id)) && !(ex && ["claude", "openai"].includes(c.id))) out.push({ cat: c.cat || "other", attr: `data-card="${esc(c.id)}"`, id: c.id, title: c.title, about: c.about, st: c.state === "off" ? "no" : "info" });
   return out;
@@ -166,7 +178,7 @@ export function render(box, d, keep) {
   }
   const q = keep ? box.querySelector("#connQ")?.value || "" : "";
   const srv = d.servers || [], ok = srv.filter((s) => s.ok), bad = srv.filter((s) => !s.ok && s.removable);
-  const all = items(d).map((x) => ({ ...x, seg: segOf(x.cat, x.id) }));
+  const all = items(d).map((x) => ({ ...x, seg: x.harness ? "harness" : segOf(x.cat, x.id) }));
   const note = d.focus ? (d.space ? "Здесь — подключения вашего пространства. Ресурсы владельца пульта по этой ссылке не видны."
       : "По этой ссылке видны только ваши подключения. Своё пространство с подключениями выдаёт владелец пульта.")
     : d.personal ? "Подключения у каждого свои: здесь — ваши, они работают в сессиях, которые открыли вы. Аккаунт и правила сервиса — на вас."
@@ -188,6 +200,8 @@ export function render(box, d, keep) {
       if (!mine.length && !extra && !more && !go) return "";
       if (id === "dev" && !devOn()) return "";          // режим разработчика выключен — группы нет
       const models = id === "models" && meta?.role === "owner" && !FOCUS;   // ключи моделей — здесь (бывший блок «Модели»)
+      if (id === "harness") return mine.length ? `<section class="cn-cat" data-cat="harness" data-t="${esc(low(title + " claude claude.ai коннекторы harness"))}"><details class="cn-harness"><summary class="section">${esc(title)} · ${mine.length}</summary>
+        <p class="note">Работают только в Claude — через ваш аккаунт на claude.ai. Подключения пульта выше работают с любым агентом.</p><div class="tiles">${mine.map(tile).join("")}</div></details></section>` : "";
       return `<section class="cn-cat" data-cat="${esc(id)}" data-t="${esc(low(title))}"${models ? ' id="modelsBox" data-tour="models"' : ""}><div class="section">${esc(title)}</div>
         ${models ? `<p class="note">${EX ? esc(T("ex.conn.note")) : "Кроме Claude сессия может работать на моделях других поставщиков — по их ключу. Поставщик выбирается при «Новой сессии»."}</p>` : ""}
         ${mine.length || more || go ? `<div class="tiles">${id === "link" ? go : ""}${mine.filter((x) => x.st !== "no").map(tile).join("")}${id === "link" ? "" : go}${mine.filter((x) => x.st === "no").map(tile).join("")}${more}</div>` : ""}${extra}</section>`;
@@ -215,6 +229,7 @@ export function filter(box) {
     sec.querySelectorAll(".tile[data-s]").forEach((t) => { const on = !ws.length || inCat || ok(t.dataset.s); t.hidden = !on; n += on; });
     sec.querySelectorAll(".cn-sub").forEach((x) => { const on = !ws.length || inCat || ok(low(x.textContent)); x.hidden = !on; n += on && !!x.textContent.trim(); });
     sec.hidden = ws.length > 0 && !n; any ||= n > 0;
+    const dt = sec.querySelector("details.cn-harness"); if (dt) dt.open = ws.length > 0 && n > 0;      // поиск раскрывает свёрнутый блок
     const jb = box.querySelector(`.cn-jump [data-jump="${sec.dataset.cat}"]`); if (jb) jb.hidden = sec.hidden;
   });
   box.querySelectorAll(".cn-conn .chip[data-s], .cn-bad").forEach((c) => { c.hidden = ws.length > 0 && !ok(c.dataset.s); });
@@ -285,4 +300,17 @@ export async function ask(it) {
     box.onchange = () => { ok.disabled = !box.checked; };
     new MutationObserver((_, o) => { if (!bg.isConnected) { o.disconnect(); if (!done) res(false); } }).observe(document.body, { childList: true });
   });
+}
+
+
+// Несколько способов у одного сервиса: выбор в карточке, рекомендуемый — первым (сервер пульта: с любым агентом)
+export function ways(d, pi, ci, openPreset, openConnector) {
+  const p = d.presets[pi], c = d.connectors[ci];
+  const bg = sSheet("int.ways", p.title, `<div class="hero">${mono(p.title, p.id)}<h2 class="serif">${esc(p.title)}</h2></div>
+    <p class="note">Как подключить ${esc(p.title)}? Выберите способ.</p>
+    <button class="btn cc-main" type="button" data-way="p">${ic("puzzle")}Через пульт — рекомендуем</button>
+    <p class="note">Ключ или вход — у вас, работает с любым агентом: Claude, Codex, Hermes и другими.</p>
+    <button class="btn ghost" type="button" data-way="c">${ic("ext")}Через аккаунт Claude (claude.ai)</button>
+    <p class="note">Коннектор вашего аккаунта на claude.ai — работает только в Claude.</p>`,
+    (b) => { if (!b.dataset.way) return; bg.remove(); b.dataset.way === "p" ? openPreset(p) : openConnector(c); }, "Отмена");
 }

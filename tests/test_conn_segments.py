@@ -35,7 +35,8 @@ def test_every_catalog_section_lands_in_a_segment(tmp_path):
     assert got["docs"] == "data" and got["research"] == "data" and got["other"] == "data"
     assert set(got.values()) <= {"models", "link", "data", "pc", "biz", "dev"}
     segs = node(tmp_path, "console.log(JSON.stringify(C.SEGS.map((s) => s[1])));")
-    assert segs == ["Модели и подписки", "Связь", "Данные", "Компьютеры", "Для бизнеса", "Для разработчика"]
+    assert segs == ["Модели и подписки", "Связь", "Данные", "Компьютеры", "Для бизнеса", "Для разработчика",
+                    "Подключения harness и поставщиков"]
     unknown = node(tmp_path, "console.log(JSON.stringify(C.segOf('новый-раздел-сервера')));")
     assert unknown == "data"                                                                   # неизвестный — «Данные»
 
@@ -136,3 +137,12 @@ def test_compact_rows_and_group_jump():
     assert ".cn-cat .tiles { grid-template-columns: 1fr;" in js and ".cn-cat .tile > small:not(.chip)" in js
     assert 'class="cn-jump"' in js and "data-jump" in js and "scrollIntoView({ behavior" in js
     assert "jb.hidden = sec.hidden" in js                       # поиск прячет чипы пустых групп
+
+
+def test_harness_block_and_ways_chooser():
+    js = (Path(__file__).resolve().parent.parent / "src/gas_pult/web/js/connections.js").read_text(encoding="utf-8")
+    assert "harness: true" in js and 'class="cn-harness"' in js and "details.cn-harness" in js     # свёрнут, поиск раскрывает
+    assert "wayOf" in js and "data-ways=" in js and "export function ways(" in js                  # один сервис — одна строка
+    assert "Через пульт — рекомендуем" in js and js.index('data-way="p"') < js.index('data-way="c"')
+    html = (Path(__file__).resolve().parent.parent / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+    assert "CONN.ways(mcpData" in html

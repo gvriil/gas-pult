@@ -6152,6 +6152,7 @@ $("integrationsView").addEventListener("click", (e) => {
     return confirmDanger(`Убрать «${pname(s)}»?`, () => busy(rm, "Убираю…", async () => { try { await api("/api/mcp/remove", { name: s.name }); toast("«" + pname(s) + "» убран"); loadMcp(true); } catch (err) { toast(err.message, 4500); } }));
   }
   if (c) return connectorView(mcpData.connectors[+c.dataset.c]);
+  if (p?.dataset.ways) return CONN.ways(mcpData, +p.dataset.p, +p.dataset.ways - 1, mcpForm, connectorView);
   if (p) return mcpForm(mcpData.presets[+p.dataset.p]);
   if (more) return moreView();
 });
