@@ -13,6 +13,8 @@ let list = [], recent = [], at = 0, busy = false;
 const STALE = 15 * 60;                          // «выполняется» дольше 15 минут — итог неизвестен
 
 export const svcName = (s) => SVC[s] || s;
+export const waiting = () => list.slice();       // что ждёт «Да» сейчас (полный режим: блок «Ждут вашего «Да»», js не копит свой список)
+export const recents = () => recent.slice();
 
 export async function load(force) {             // раз в 10 с достаточно: черновики появляются по ходу работы агента
   if (!force && Date.now() - at < 10000) return list;

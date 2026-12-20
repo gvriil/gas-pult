@@ -1185,6 +1185,12 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .stcard { cursor: default; margin-top: 8px; } .stcard .conn { margin-top: 10px; }
   .gaps-d { margin-top: 8px; } .gaps-d summary { cursor: pointer; }
   .tile .chip, .tile small.chip { margin-top: 4px; }
+  /* «Ждут вашего Да» в полном режиме (владелец 20.12): черновики коннекторов — на любом экране, под рукой */
+  .fullyes { position: sticky; max-height: 42vh; overflow-y: auto; top: 0; z-index: 30; display: flex; flex-direction: column; gap: 6px; padding: 8px 12px;
+    background: var(--bg-page, var(--bg-surface)); border-bottom: 1px solid var(--border-subtle); }
+  .fullyes[hidden] { display: none; }
+  .fullyes .s-lbl { margin: 0; } .fullyes .s-yc.mine { border-color: var(--status-approval); }
+  body.simple-on .fullyes { display: none; }
   /* упоминание окна в ответе — чип; «Назад к чату» после перехода по нему (js/winlink.js, ядро: winGo) */
   .winchip { display: inline-flex; align-items: center; max-width: 100%; margin: 0 1px; padding: 0 9px; border: 1px solid var(--border-subtle);
     border-radius: 999px; background: var(--bg-subtle); color: var(--accent); font: inherit; font-size: .92em; line-height: 1.6; cursor: pointer;
@@ -1223,6 +1229,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
 <div class="nav-bg" id="navBg"></div>
 <nav class="rail" id="rail" data-tour="rail" aria-label="Свёрнутая панель чатов: проекты"></nav>
 <div id="scroller">
+<div class="fullyes" id="fullYes" aria-live="polite" hidden></div>
 <div class="demo" id="demoBar" hidden><span data-l="demo.bar">Демо-режим: панель на примерах, ваши действия никуда не уходят</span> · <a href="/?brand=botsmith" style="color:inherit" data-l="demo.signin">войти</a></div>
 <header class="top" id="top">
   <div class="spaces" id="spaces" hidden role="group" aria-label="Где вы сейчас"><button class="sp-mine on" type="button" data-space="mine" aria-pressed="true"></button><button class="sp-tasks" type="button" data-space="tasks" aria-label="Задачи"></button><button class="sp-brief" data-space="brief" hidden></button><button class="sp-desk" type="button" data-space="desk" hidden aria-label="Браузер агентов" title="Браузер агентов — входы и вкладки агентов"></button><button class="sp-desk sp-term" type="button" data-space="term" hidden aria-label="Терминал сервера" title="Терминал сервера"></button></div>
@@ -3917,6 +3924,7 @@ async function refresh() {
     watchSessions(sessions); fallbackNotices(d.fallback || []);
     if (FOCUS) focusNew();                             // ссылка: агент открыл ещё чат — шторка чатов и подсказка
     checkBuild(d);
+    fullYesLoad();                                     // карточки черновиков коннекторов в полном режиме
     if (view === "session" && cur()?.rev) store(seenKey(cur()), cur().rev);   // вы в сессии — значит, видели
     attnBadge();
     // Без «обновлено ЧЧ:ММ:СС» (план UX, пункт 9): о связи говорит только плашка «Нет связи»; текст не меняется
@@ -7492,6 +7500,23 @@ function sSecs() {
   if (box.innerHTML !== html) box.innerHTML = html;
   const tips = $("sTips"); tips.hidden = !SIM.sec;
   tips.innerHTML = SIM.sec ? `<p class="note">${esc(T("sec.tips"))}</p><div class="scn-opts">${[1, 2, 3].map((n) => sChip(false, `data-tip="sec.${SIM.sec}.p${n}"`, T(`sec.${SIM.sec}.p${n}`))).join("")}</div>` : "";
+}
+// «Ждут вашего Да» в ПОЛНОМ режиме (владелец 20.12: «Да» на черновик WhatsApp было некуда нажать — карточки были только
+// в простом режиме). Блок виден на любом экране; черновик из этого чата (pane окна) — первым и с рамкой.
+const FY = { drf: null };
+async function fullYesLoad(force) {
+  if (SIM.on || FOCUS || document.hidden || !meta || meta.role === "viewer" || !(meta.role === "owner" || meta.space)) return;
+  try { FY.drf ??= await part("drafts"); await FY.drf.load(force); FY.drf.bind($("fullYes"), () => fullYesPaint()); } catch (e) { /* нет — нет карточек */ }
+  fullYesPaint();
+}
+function fullYesPaint() {
+  const box = $("fullYes"); if (!box || !FY.drf) return;
+  const all = FY.drf.waiting(), mine = all.filter((d) => d.w && d.w === current), rest = all.filter((d) => !mine.includes(d));
+  const shown = [...mine, ...rest].slice(0, 4), st = FY.drf.status(FY.drf.recents().slice(0, 3));
+  const html = (all.length ? `<p class="s-lbl">Ждут вашего «Да» · ${all.length}</p>${FY.drf.cards(shown).replace(/class="s-yc drf"([^>]*data-drf="([^"]+)")/g,
+      (m, rest2, key) => `class="s-yc drf${mine.some((d) => d.svc + ":" + d.id === key) ? " mine" : ""}"${rest2}`)}${all.length > shown.length ? `<p class="note">и ещё ${all.length - shown.length} — в других чатах</p>` : ""}` : "") + st;
+  if (box.__h !== html) { box.__h = html; box.innerHTML = html; }
+  box.hidden = !html;
 }
 // «Ждут вашего Да»: другие агенты, которые ждут решения. «Да» — только у понятных вопросов (есть пункт «Да» первого
 // уровня), иначе — «Открыть»: решение принимается в разговоре, где видно подробности.
