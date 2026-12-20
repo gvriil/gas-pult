@@ -331,7 +331,7 @@ def test_system_view_splits_agents_from_people_and_hides_nothing():
     kinds = {p["id"]: p["kind"] for p in pl["persons"]}
     got = {r["id"]: tc.view_of(r, kinds) for r in pl["records"]}
     assert got == {"t-a1": "system", "t-a2": "system", "t-a3": "orders", "t-a4": "system", "r-T1": "system",
-                   "r-T2": "sort", "r-T3": "sort"}       # человек и владелец без проекта — не угадываем проект
+                   "r-T2": "orders", "r-T3": "system"}       # D14: проект не нужен; track владельцу — задача агента
     v = pl["report"]["views"]
     assert sum(v[k]["all"] for k in tc.SEGMENTS) == len(pl["records"]) == 7              # ничего не пропало
     assert v["system"] == {"all": 4, "open": 4, "owner_ball": 1} and v["orders"]["all"] == 1       # t-a4 ждёт владельца
@@ -339,7 +339,9 @@ def test_system_view_splits_agents_from_people_and_hides_nothing():
     assert rec["t-a4"]["owner_action"] == "answer" and rec["r-T1"]["owner_action"] is None
     sysrec = [r for r in pl["records"] if got[r["id"]] == "system"]
     assert not tc.view_for(sysrec, {"role": "focus", "space": "s-1", "person": "p-guest"})   # человеку не видна
-    assert len(tc.view_for(sysrec, tc.OWNER_VIEW)) == 4
+    assert len(tc.view_for(sysrec, tc.OWNER_VIEW)) == 5
+    loose = pl["report"]["views_any_project"]
+    assert (loose["orders"]["all"], loose["system"]["all"], loose["sort"]["all"]) == (2, 5, 0)
     trial = {"applied": {"assignments": 7, "persons": 1, "events": 1}, "new_tables": {}, "problems": [],
              "rerun_added": 0, "rerun_skipped": 7, "rolled_back": {}, "restored": True}
     assert "| Разобрать |" in tc.markdown({**pl["report"], "trial": trial})
@@ -356,8 +358,8 @@ def test_not_people_never_become_contacts_and_unclear_goes_to_sort():
     rec = {r["id"]: r for r in pl["records"]}
     assert not any(rec[f"r-T{i}"]["segment"] == "orders" for i in range(len(names)))
     assert (rec["r-T50"]["segment"], rec["r-T50"]["project"]) == ("system", "tgi")
-    assert rec["r-T51"]["assignee"] is None and rec["r-T51"]["sort_why"] == ["адресат", "проект"]
-    assert rec["r-T53"]["assignee"] == rec["r-T52"]["assignee"] and rec["r-T53"]["sort_why"] == ["проект"]
+    assert rec["r-T51"]["assignee"] is None and rec["r-T51"]["sort_why"] == ["адресат"]
+    assert rec["r-T53"]["assignee"] == rec["r-T52"]["assignee"] and not rec["r-T53"].get("sort_why")
 
 
 def test_preview_report_has_no_names_and_names_file_is_private(tmp_path, monkeypatch):
