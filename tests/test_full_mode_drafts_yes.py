@@ -43,3 +43,11 @@ def test_notify_once_per_draft(tmp_path, monkeypatch):
     me._dn_at = 0
     cls.drafts_notify_tick(me)
     assert len(sent) == 2 and "Notion" in sent[1][0]
+
+
+def test_block_is_compact_and_in_flow():
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    css = re.search(r"\.fullyes \{[^}\n]*", html).group(0)
+    assert "sticky" not in css and "fixed" not in css and "absolute" not in css      # не поверх ленты (20.12)
+    js = (WEB / "js" / "drafts.js").read_text(encoding="utf-8")
+    assert 'd.state !== "done"' in js and "data-drs-hide" in js and "uniq(" in js
