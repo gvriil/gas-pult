@@ -12,7 +12,7 @@ JS = Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/notices.js"
 pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="нужен node")
 
 DRIVER = """
-import { lines, poll } from %(url)s;
+import { lines, poll, openLink } from %(url)s;
 class El {
   constructor(tag) { this.tag = tag; this.children = []; this.className = ""; this.textContent = ""; this.attrs = {}; }
   setAttribute(k, v) { this.attrs[k] = v; }
@@ -20,8 +20,12 @@ class El {
   remove() { this.removed = true; }
   get text() { return this.textContent + this.children.map((c) => c.text ?? c.data ?? "").join(""); }
 }
+const scrolled = [];
+let GROUP_AFTER = 2;                                                // «Связь» рисуется не сразу: после двух проверок
 globalThis.document = { hidden: false, createElement: (t) => new El(t), createTextNode: (d) => ({ data: d }),
-  addEventListener() {} };
+  addEventListener() {},
+  querySelector: (q) => (q === '.cn-cat[data-cat="link"]' && GROUP_AFTER-- <= 0
+    ? { scrollIntoView: (o) => scrolled.push(o) } : null) };
 const calls = [], notes = [], toasts = [], homes = [];
 let ITEMS = [];
 globalThis.api = async (p, b) => {
@@ -46,6 +50,9 @@ out.hasConnect0 = !!btn(notes[0], "Подключить связь");
 out.hasConnect1 = !!btn(notes[1], "Подключить связь");
 await btn(notes[0], "Подключить связь").onclick();
 out.homes = homes; out.removed0 = notes[0].removed === true;
+await new Promise((r) => setTimeout(r, 600)); out.scrolled = [...scrolled];  // дождались группы и прокрутили к ней
+GROUP_AFTER = 99; homes.length = 0; scrolled.length = 0; openLink(2);
+await new Promise((r) => setTimeout(r, 600)); out.noGroup = { homes: [...homes], scrolled: scrolled.length };
 await btn(notes[1], "Понятно").onclick();
 out.seen = calls.filter((c) => c[0] === "/api/notices/seen").map((c) => c[1].id);
 console.log(JSON.stringify(out));
@@ -76,3 +83,9 @@ def test_connect_opens_connections_and_ok_marks_seen():
     o = run()
     assert o["homes"] == ["integrations"] and o["removed0"] is True
     assert "n1" in o["seen"] and "n2" in o["seen"]
+
+
+def test_connect_scrolls_to_the_link_group_when_it_appears_and_gives_up_quietly_otherwise():
+    o = run()
+    assert o["scrolled"] == [{"block": "start", "behavior": "smooth"}]
+    assert o["noGroup"] == {"homes": ["integrations"], "scrolled": 0}        # группы нет — экран всё равно открыт
