@@ -441,7 +441,8 @@ def meta(self, q: dict):
         m = {**m, "agents": [{**a, "note": agy_journal.FULL_NOTE_SHORT, "full": True} if a.get("id") == "antigravity"
                              else a for a in m.get("agents") or []]}
     return {**m, "via": kind, "role": role, "uid": uid, "build": build,
-            "whatsnew": whatsnew[:1], "prefs": panel.prefs(tu, role), "ui": panel.ui(tu, role),
+            "whatsnew": whatsnew[:1], "lgd": (getattr(self, "lgd", None) or {}).get("meta") or {},
+            "prefs": panel.prefs(tu, role), "ui": panel.ui(tu, role),
             "terms": {"version": terms.VERSION, "accepted": (acc := panel.people.accepted(tu)),
                       "line": panel.people.terms_by_use(tu) and not acc},   # гость по приглашению: строкой
             "tty": bool(role) and self.dev_tty(),         # живой терминал (задача 50) — кнопка в панели
@@ -468,9 +469,11 @@ def whatsnew_get(self, q: dict):
     except ValueError:
         raise ValueError("offset и limit — числа") from None
     rows = self.whatsnew
+    ver = (getattr(self, "lgd", None) or {}).get("by_id") or {}          # запись → «LGD x.y.z», в которой она вышла
     page = [{"id": str(e.get("id", "")), "title": str(e.get("title", "")), "date": (m.group(1) if (
                 m := _DATE.match(str(e.get("id", "")))) else ""),
-             "items": [str(t) for t in e.get("items") or []]} for e in rows[off:off + lim]]
+             "items": [str(t) for t in e.get("items") or []],
+             **({"version": ver[e["id"]]} if e.get("id") in ver else {})} for e in rows[off:off + lim]]
     return {"items": page, "total": len(rows), "next": off + lim if off + lim < len(rows) else None}
 
 

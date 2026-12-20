@@ -63,7 +63,8 @@ CONNECTORS = [
      "example": "Опиши последний макет в Figma"},
 ]
 # Коннекторы claude.ai работают только в сессиях Claude (подписка); замена для других поставщиков — шаблон ``alt``.
-ALT = {"notion": "notion", "gdrive": "drive", "linear": "linear", "atlassian": "atlassian"}
+ALT = {"notion": "notion-key", "gdrive": "drive", "linear": "linear", "atlassian": "atlassian", "gmail": "mail",
+       "gcal": "gcal"}
 # Раздел каталога «Подключений» (владелец 23.11): ``CATS`` — порядок разделов, ``cat`` — у каждого пункта.
 CATS = [{"id": "ai", "title": "ИИ-модели и агенты"}, {"id": "messengers", "title": "Мессенджеры"},
         {"id": "mail", "title": "Почта"}, {"id": "docs", "title": "Документы и диски"},
@@ -84,6 +85,8 @@ SEARCH_ENGINES = [
 ]
 BASE_SERVER = Path(__file__).with_name("base_mcp.py")
 CAL_SERVER = Path(__file__).with_name("connectors") / "calendar_mcp.py"
+MAIL_SERVER = Path(__file__).with_name("connectors") / "mail_mcp.py"
+NOTION_SERVER = Path(__file__).with_name("connectors") / "notion_mcp.py"
 DOCS_SERVER = Path(__file__).with_name("connectors") / "docs_mcp.py"     # «Документы» (GAS-16, RAG)
 # Пароль приложения Apple: 16 строчных латинских букв, на странице Apple — четыре группы через дефис
 APPLE_PW = re.compile(r"^[a-z]{4}-?[a-z]{4}-?[a-z]{4}-?[a-z]{4}$")
@@ -178,6 +181,36 @@ PRESETS = [
                  "hint": "Папка на сервере. Можно папку Google Диска, если он подключён к серверу (~/drive/…). "
                          "Новые файлы найдутся сами. Форматы: PDF, Word, Excel, текст, таблицы CSV."}],
      "after": "Перезапустите открытые сессии — появится find_in_docs. Положите файлы в папку и спросите агента."},
+    # Почта и календарь Google «через пульт» — без claude.ai (#1007, владелец 20.12: подключения автономны).
+    {"id": "mail", "title": "Почта (Gmail, Яндекс, Mail.ru, iCloud, Yahoo, свой домен)", "icon": "✉️",
+     "about": "Читать письма и готовить ответы; отправка — только после вашего «Да». Адрес → пароль приложения: "
+              "серверы пульт находит сам", "type": "builtin", "server": "mail",
+     "fields": [{"key": "user", "label": "Адрес почты", "placeholder": "name@gmail.com",
+                 "hint": "Серверы IMAP и SMTP определяются по адресу."},
+                {"key": "token", "label": "Пароль приложения", "secret": True, "placeholder": "abcd efgh ijkl mnop",
+                 "hint": "Не пароль от почты. Gmail: myaccount.google.com/apppasswords (нужна двухэтапная проверка); "
+                         "Яндекс: id.yandex.ru/security/app-passwords; Mail.ru: account.mail.ru → пароли для "
+                         "внешних приложений; iCloud и Yahoo — в настройках безопасности аккаунта. Хранится в "
+                         "файле 0600 на сервере."}],
+     "after": "Перезапустите открытые сессии — появятся mail_list_messages, mail_get_message и черновики."},
+    {"id": "gcal", "title": "Google Календарь (по ссылке iCal)", "icon": "📅",
+     "about": "События календаря Google — только чтение, по секретной ссылке iCal, без входа в Google",
+     "type": "builtin", "server": "calendar-ics", "key_url": "https://calendar.google.com/calendar/u/0/r/settings",
+     "fields": [{"key": "token", "label": "Секретная ссылка iCal", "secret": True,
+                 "placeholder": "https://calendar.google.com/calendar/ical/…/basic.ics",
+                 "hint": "Google Календарь → Настройки → ваш календарь → «Интеграция календаря» → «Секретный адрес "
+                         "в формате iCal». Ссылка — секрет: хранится в файле 0600 на сервере и в ответах не "
+                         "показывается."}],
+     "after": "Перезапустите открытые сессии — появятся calendar_list_events и calendar_list_calendars."},
+    {"id": "notion-key", "title": "Notion (ключ интеграции)", "icon": "📝",
+     "about": "Поиск и чтение страниц и баз; запись — только черновиком и после вашего «Да». Без OAuth и без "
+              "терминала: ключ интеграции Notion", "type": "builtin", "server": "notion",
+     "key_url": "https://www.notion.so/profile/integrations",
+     "fields": [{"key": "token", "label": "Ключ интеграции Notion", "secret": True, "placeholder": "ntn_…",
+                 "hint": "notion.so/profile/integrations → «New integration» (тип Internal) → скопируйте секрет. "
+                         "Затем откройте нужные страницы в Notion → «…» → «Connections» → добавьте интеграцию: "
+                         "она видит только то, чем вы поделились. Хранится в файле 0600 на сервере."}],
+     "after": "Перезапустите открытые сессии — появятся notion_search, notion_get_page и черновики записи."},
     {"id": "icloud", "title": "Календарь iCloud", "icon": "📅", "about": "События календарей iCloud — читать; новое "
      "событие — только после вашего «Да». По паролю приложения Apple, без программ на Маке",
      "type": "builtin", "server": "calendar", "key_url": "https://account.apple.com",
@@ -194,15 +227,6 @@ PRESETS = [
                  "hint": "Изменять и удалять события коннектор не умеет."}],
      "after": "Перезапустите открытые сессии — появятся calendar_list_events и calendar_list_calendars. Напоминания "
               "и Заметки iCloud так не видны — для них мост на Маке (docs/BRIDGE.md)."},
-    {"id": "gcal-ics", "title": "Google Календарь (адрес iCal)", "icon": "📅",
-     "about": "События вашего Google Календаря — только читать. По секретному адресу iCal: пароль Google "
-              "и вход не нужны; ключ хранится у вас, не у других людей пульта",
-     "type": "builtin", "server": "calendar-ics", "key_url": "https://calendar.google.com/calendar/u/0/r/settings",
-     "fields": [{"key": "url", "label": "Секретный адрес в формате iCal", "secret": True,
-                 "placeholder": "https://calendar.google.com/…/basic.ics",
-                 "hint": "Google Календарь на компьютере → ⚙ Настройки → слева ваш календарь → «Интеграция календаря» "
-                         "→ «Секретный адрес в формате iCal» → скопировать. Хранится в файле 0600 на сервере."}],
-     "after": "Перезапустите открытые сессии — появятся calendar_list_events и calendar_list_calendars."},
     # Elicit (владелец 23.11): официальный удалённый MCP-сервер, вход OAuth 2.0 — docs.elicit.com,
     # support.elicit.com/en/articles/14757404-use-elicit-via-mcp-server. Доступ — только на тарифах Pro, Scale,
     # Enterprise.
@@ -229,7 +253,8 @@ PRESETS = [
                  "placeholder": "API_KEY=…", "hint": "По одной на строку: ИМЯ=значение. Ключи — здесь."}],
      "after": ""},
 ]
-PRESET_CAT = {"context7": "research", "websearch": "research", "elicit": "research", "notion": "docs", "gdrive": "docs",
+PRESET_CAT = {"notion-key": "docs", "mail": "mail", "gcal": "other", "context7": "research", "websearch": "research",
+              "elicit": "research", "notion": "docs", "gdrive": "docs",
               "drive": "docs", "docs": "docs"}
 for _p in PRESETS:
     _p.setdefault("providers", "all")           # MCP-сервер в папке Claude Code — на любом поставщике (ADR-0002)
@@ -246,18 +271,19 @@ CARDS = [
      "about": "Только официально: ключ API OpenAI (platform.openai.com) или официальный вход в Codex. Логин и пароль "
               "ChatGPT пульт не принимает"},
     {"id": "telegram", "cat": "messengers", "title": "Telegram (как пользователь)", "state": "info", "owner": True,
-     "about": "Только официальный API Telegram: свои api_id и api_hash с my.telegram.org, вход по номеру и коду"},
-    {"id": "whatsapp", "cat": "messengers", "title": "WhatsApp (личный)", "state": "off",
-     "about": "Не поддерживается: запрещено правилами WhatsApp — личный аккаунт через неофициальные клиенты"},
+     "about": "Официальный API Telegram (MTProto): вход по номеру и коду; ключи приложения задаёт владелец один раз"},
+    {"id": "whatsapp", "cat": "messengers", "title": "WhatsApp (личный)", "state": "info", "owner": True,
+     "about": "Связанное устройство: QR (Связанные устройства → Привязка устройства); чтение и ответ после «Да» — "
+              "раздел «Мессенджеры»"},
     {"id": "whatsapp-business", "cat": "messengers", "title": "WhatsApp Business Platform", "state": "info",
      "about": "Официальный путь для компаний — Cloud API от Meta: номер компании и бизнес-аккаунт. В пульте пока не "
               "подключается кнопкой — через «Свой сервер (адрес)», если у вас есть MCP-сервер к Cloud API"},
-    {"id": "max", "cat": "messengers", "title": "MAX", "state": "off",
-     "about": "Нет официального пути для личного аккаунта: вход пользователем запрещён соглашением MAX. Для "
-              "организации — бот (Bot API MAX)"},
-    {"id": "mail", "cat": "mail", "title": "Почта по паролю приложения", "state": "info", "owner": True,
-     "about": "Яндекс, Mail.ru, Gmail, Yahoo — по IMAP с паролем приложения; черновик и отправка — после вашего «Да». "
-              "Ящик подключает владелец сервера (docs/connectors/mail.md)"},
+    {"id": "max", "cat": "messengers", "title": "MAX (бот)", "state": "info", "owner": True,
+     "about": "Бот вашей организации по токену (Bot API MAX); у платформы нет API личного аккаунта — раздел "
+              "«Мессенджеры»"},
+    {"id": "vk", "cat": "messengers", "title": "VK (сообщество)", "state": "info", "owner": True,
+     "about": "Сообщения сообщества по ключу сообщества (Bots Long Poll); личные сообщения VK новым приложениям "
+              "недоступны — раздел «Мессенджеры»"},
 ]
 
 
@@ -329,6 +355,19 @@ def search_env(vals: dict, key_file: Path) -> tuple[dict, str]:
     return env | {"GAS_SEARCH_ENGINE": engine, "GAS_SEARCH_KEY_FILE": str(key_file)}, key
 
 
+def own_folder(folder: str, home: Path) -> str:
+    """Папка документов человека — только внутри его собственной папки (``people/<id>/``). Всё остальное — отказ:
+    ``~``, ``..``, ссылки-обходы (проверка по realpath), несколько папок через «:». Возвращает абсолютный путь."""
+    root = home.parent.resolve()
+    if ":" in folder or folder.startswith("~"):
+        raise ValueError("папка с документами — только внутри вашей папки на сервере; напишите имя, например documents")
+    raw = Path(folder)
+    target = (raw if raw.is_absolute() else root / raw).resolve()
+    if target != root and root not in target.parents:
+        raise ValueError("папка с документами — только внутри вашей папки на сервере")
+    return str(target)
+
+
 def builtin(p: dict, name: str, vals: dict, home: Path | None) -> dict:
     """Свой сервер пульта (``base_mcp.py``): ключ — в файл 0600, в настройки Claude Code — команда и пути."""
     env: dict[str, str] = {}
@@ -338,19 +377,44 @@ def builtin(p: dict, name: str, vals: dict, home: Path | None) -> dict:
         env, key = search_env(vals, f)
         config.write_private(f, key + "\n")
     elif p["server"] == "docs":
-        folder = " ".join(str(vals.get("folder") or "~/Документы").split())
+        folder = " ".join(str(vals.get("folder") or ("documents" if home is not None else "~/Документы")).split())
         if len(folder) > 300 or "\n" in folder or ".." in Path(folder).parts:
             raise ValueError("папка — путь на сервере, например ~/Документы")
+        if home is not None:                                   # человек: только внутри его папки (people/<id>/)
+            folder = own_folder(folder, home)
         Path(os.path.expanduser(folder)).mkdir(parents=True, exist_ok=True)
         return {"type": "stdio", "command": sys.executable or "python3", "args": [str(DOCS_SERVER)],
                 "env": {"GAS_DOCS_DIRS": folder, "GAS_DOCS_INDEX": str(d / f"{name}.docs.sqlite")}}
-    elif p["server"] == "calendar-ics":                     # Google Календарь по адресу iCal — у каждого свой
-        from gas_pult import calkeys
-        rec = calkeys.google_record(vals["url"])
+    elif p["server"] == "notion":
+        from gas_pult.connectors import _core, notion_mcp
+        key = vals["token"].strip()
+        try:
+            notion_mcp.check(key)
+        except _core.ToolError as e:
+            raise ValueError(str(e)) from None
+        f = d / f"{name}.key"
+        config.write_private(f, key + "\n")
+        return {"type": "stdio", "command": sys.executable or "python3", "args": [str(NOTION_SERVER)],
+                "env": {"GAS_NOTION_KEY_FILE": str(f)}}
+    elif p["server"] == "mail":
+        from gas_pult import mailsetup
+        kd = d / f"{name}.mail"
+        kd.mkdir(exist_ok=True, mode=0o700)
+        kd.chmod(0o700)
+        got = mailsetup.connect(vals["user"], vals["token"], kdir=kd)
+        if got.get("state") != "connected":
+            why = (got.get("receive") or {}).get("why") or got.get("why") or "почта не подключилась"
+            raise ValueError(why)
+        return {"type": "stdio", "command": sys.executable or "python3", "args": [str(MAIL_SERVER)],
+                "env": {"GAS_MAIL_KEY_DIR": str(kd)}}
+    elif p["server"] == "calendar-ics":
+        url = vals["token"].strip()
+        if not re.match(r"^https://calendar\.google\.com/calendar/ical/\S+\.ics$", url):
+            raise ValueError("нужна секретная ссылка iCal: https://calendar.google.com/calendar/ical/…/basic.ics")
         kd = d / f"{name}.calendar"
         kd.mkdir(exist_ok=True, mode=0o700)
         kd.chmod(0o700)
-        config.write_private(kd / "calendar-google.json", json.dumps(rec, ensure_ascii=False) + "\n")
+        config.write_private(kd / "calendar-google.json", json.dumps({"kind": "ics", "url": url}) + "\n")
         return {"type": "stdio", "command": sys.executable or "python3", "args": [str(CAL_SERVER)],
                 "env": {"GAS_CAL_KEY_DIR": str(kd), "GAS_CAL_WRITE": "0"}}
     elif p["server"] == "calendar":
@@ -477,12 +541,14 @@ class Mcp:
             raise ValueError((r.stderr or r.stdout).strip() or "не удалось удалить")
         for f in (f"{name}.key", f"{name}.rclone.conf", f"{name}.docs.sqlite"):   # ключ и индекс — вместе с ним
             (secrets_dir(home) / f).unlink(missing_ok=True)
-        kd = secrets_dir(home) / f"{name}.calendar"              # календарь iCloud: папка с файлом пароля
-        if kd.is_dir() and not kd.is_symlink():
-            for x in kd.glob("calendar-*.json"):
-                x.unlink(missing_ok=True)
-            try:
-                kd.rmdir()
-            except OSError:
-                pass
+        for sub, pats in ((".calendar", ("calendar-*.json",)), (".mail", ("mail-*.json", "mailstatus-*.json"))):
+            kd = secrets_dir(home) / f"{name}{sub}"              # папка с файлом пароля (календарь, почта)
+            if kd.is_dir() and not kd.is_symlink():
+                for pat in pats:
+                    for x in kd.glob(pat):
+                        x.unlink(missing_ok=True)
+                try:
+                    kd.rmdir()
+                except OSError:
+                    pass
         return "удалён"

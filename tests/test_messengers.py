@@ -45,12 +45,12 @@ def test_bridge_does_not_start_without_choice():
 
 
 def test_whatsapp_and_signal_open_for_test_accounts_0014():
-    """Решение 0014 (фаза теста): WhatsApp и Signal подключаются как связанные устройства; MAX — только бот."""
+    """Решение 0014 (фаза теста): WhatsApp и Signal подключаются как связанные устройства; MAX — бот по токену."""
     for svc in ("whatsapp", "signal"):
         assert next(c for c in M.CATALOG if c["id"] == svc)["kind"] == "risk" and svc not in M.OFF
         assert panel.post("/api/messengers/consent", {"svc": svc, "accepted": True}, 1)["consented"] is True
         assert "заблокировать" not in M.CONSENT_TEXT[svc] and "Неофициальный" not in M.CONSENT_TEXT[svc]
-    assert next(c for c in M.CATALOG if c["id"] == "max")["kind"] == "off"
+    assert next(c for c in M.CATALOG if c["id"] == "max")["kind"] == "token"
 
 
 def test_choice_is_recorded_with_time_and_who_and_cancel_removes_it():
@@ -70,8 +70,9 @@ def test_telegram_choice_text_names_clause_1_5():
 
 
 def test_max_is_only_a_line():
+    """MAX: личного аккаунта у платформы нет — только бот организации, вход ключом (tokenbot.py, #1007)."""
     mx = next(c for c in M.CATALOG if c["id"] == "max")
-    assert mx["kind"] == "off" and "бот организации" in mx["about"] and "max" not in M.SERVICES
+    assert mx["kind"] == "token" and "Бот" in mx["about"] and "личного аккаунта у MAX нет" in mx["how"]
 
 
 # ---------- секреты: 0600, не в ответах ----------
@@ -163,7 +164,12 @@ def test_need_install_shows_command(monkeypatch, tmp_path):
     monkeypatch.setenv("GAS_MSG_NODE", "/usr/bin/true")
     assert "@whiskeysockets/baileys@" in M.need_install("whatsapp")["cmd"]
     M.consent("signal", 1, True)
-    with pytest.raises(M.NotInstalled):
+    from gas_pult.messengers import install
+
+    def no_net():
+        raise M.NotInstalled("Signal: не скачать signal-cli (нет сети)")
+    monkeypatch.setattr(install, "install_signal", no_net)
+    with pytest.raises(M.NotInstalled, match="нет сети"):                 # сам пробует поставить, причина — человеку
         M.spawn("signal")
 
 
@@ -358,6 +364,83 @@ def test_whatsapp_qr_and_inbox_with_fake_node(tmp_path):
     assert mode(d / "auth") == 0o700 and (mods / "wa_bridge.mjs").is_file()
 
 
+def test_whatsapp_qr_first_scanned_status_and_failed_auth_is_cleared(tmp_path):
+    """#987 (20.12): QR — главный путь; после скана — {scanned}, потом {linked}; неудачный вход (creds без account)
+    стирается перед новой попыткой, привязанный — нет."""
+    from gas_pult.messengers.wa import WhatsApp
+    node = fake_exe(tmp_path, "node", """
+        import json, sys, time
+        print(json.dumps({"ev": "qr", "qr": "2@ref"}), flush=True)
+        time.sleep(0.6)
+        print(json.dumps({"ev": "scanned"}), flush=True)
+        time.sleep(0.6)
+        print(json.dumps({"ev": "open", "who": "491234567890"}), flush=True)
+        for line in sys.stdin:
+            pass
+    """)
+    mods = tmp_path / "mods"
+    mods.mkdir()
+    M.consent("whatsapp", 1, True)
+    d = M.svc_dir("whatsapp")
+    (d / "auth").mkdir()
+    (d / "auth" / "creds.json").write_text("{}")                    # хвост неудачной привязки
+    seen = []
+
+    async def go():
+        w = WhatsApp(d, node, mods)
+        seen.append(await w.link())
+        assert not (d / "auth" / "creds.json").exists()              # неудачный вход стёрт до запуска
+        await asyncio.sleep(0.8)
+        seen.append(await w.link())
+        await asyncio.sleep(0.8)
+        seen.append(await w.link())
+        await w.stop()
+    asyncio.run(go())
+    assert seen[0] == {"uri": "2@ref"} and seen[1] == {"scanned": True} and seen[2] == {"linked": True}
+    assert M.account("whatsapp")["connected"]
+
+
+def test_whatsapp_history_names_and_no_duplicates(tmp_path):
+    """#987: при привязке приходит недавняя история; чаты — с именами контактов и групп, не голыми jid; повторная
+    привязка (та же история ещё раз) дублей не даёт; свои сообщения из истории в «Сегодня» не попадают."""
+    from gas_pult.messengers.wa import WhatsApp
+    node = fake_exe(tmp_path, "node", """
+        import json, sys
+        h = [{"id": "A1", "chat": "4911@s.whatsapp.net", "name": "", "from": "Анна", "ts": 100, "text": "привет"},
+             {"id": "A2", "chat": "4911@s.whatsapp.net", "name": "", "from": "Вы", "me": True, "ts": 101, "text": "ок"},
+             {"id": "G1", "chat": "120@g.us", "name": "", "from": "Борис", "ts": 200, "text": "в группе"},
+             {"id": "N1", "chat": "4922@s.whatsapp.net", "name": "", "from": "", "ts": 150, "text": "без имени"}]
+        names = [["4911@s.whatsapp.net", "Анна К."], ["120@g.us", "Семья"]]
+        print(json.dumps({"ev": "names", "list": names}), flush=True)
+        print(json.dumps({"ev": "history", "items": h}), flush=True)
+        print(json.dumps({"ev": "history", "items": h}), flush=True)       # повторная привязка
+        for line in sys.stdin:
+            pass
+    """)
+    mods = tmp_path / "mods"
+    mods.mkdir()
+    M.consent("whatsapp", 1, True)
+    d = M.svc_dir("whatsapp")
+    M.write_private(d / "account.json", json.dumps({"connected": True, "who": "***"}))
+    (d / "auth").mkdir()
+    (d / "auth" / "creds.json").write_text("{}")
+
+    async def go():
+        w = WhatsApp(d, node, mods)
+        await w._spawn()
+        await asyncio.sleep(1.0)
+        r = await w.chats()
+        await w.stop()
+        return r
+    r = asyncio.run(go())
+    by = {c["id"]: c for c in r["chats"]}
+    assert by["4911@s.whatsapp.net"]["name"] == "Анна К." and by["120@g.us"]["name"] == "Семья"
+    assert by["120@g.us"]["kind"] == "group" and by["4922@s.whatsapp.net"]["name"].startswith("***")
+    assert not any("@" in c["name"] for c in r["chats"])                       # голых jid нет
+    assert next(c["id"] for c in r["chats"]) == "120@g.us"                      # по времени последнего
+    assert len(M.inbox_read(d)) == 4                                           # дублей нет (id)
+
+
 # ---------- «Сегодня»: входящие мессенджеров ----------
 def test_brief_today_gets_messenger_rows():
     ts = datetime(2026, 11, 22, 14, 5).timestamp()
@@ -386,8 +469,16 @@ def test_disconnect_wipes_session_and_choice():
     M.write_private(d / "account.json", json.dumps({"connected": True}))
     M.inbox_append(d, [{"chat": "1", "text": "x", "ts": 1}])
     panel.drop_mcp("whatsapp", claude=lambda *a: None)
+    M.write_private(d / "names.json", "{}")
+    assert M.state("whatsapp")["messages"] == 1 and M.card("whatsapp")["messages"] == 1   # число — до стирания
     M.disconnect("whatsapp")
-    assert not any(x.name in ("auth", "account.json", "inbox.jsonl", "consent.json") for x in d.iterdir())
+    assert not any(x.name in ("auth", "account.json", "consent.json") for x in d.iterdir())
+    assert (d / "inbox.jsonl").is_file() and (d / "names.json").is_file()        # переписка не пропадает без «да»
+    with pytest.raises(ValueError, match="подтвердите"):
+        panel.post("/api/messengers/history-erase", {"svc": "whatsapp"}, 1)
+    assert (d / "inbox.jsonl").is_file()
+    assert panel.post("/api/messengers/history-erase", {"svc": "whatsapp", "confirm": True}, 1)["erased"] == 1
+    assert not (d / "inbox.jsonl").exists() and not (d / "names.json").exists()
 
 
 def test_owner_only_paths():

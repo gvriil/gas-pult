@@ -190,13 +190,18 @@ def history(self, q: dict):
     before = int(q["before"]) if q.get("before", "").isdigit() else None
     rev = panel.chat_rev(w, panel.pult.home_of(w))
     team = panel.team_for(w) if before is None else []   # сообщения команды (teammsg.py) — добавлено
+    # ``wait`` — номера сообщений, которые у панели всё ещё «в очереди», хотя уже далеко от конца ленты: свежий хвост
+    # (последние 30) их не обновляет, и плашка «в очереди» висела бы вечно (владелец 20.12): отвечаем состоянием.
+    wait = [int(x) for x in str(q.get("wait") or "").split(",") if x.strip().isdigit()][:30]
+    queued = panel.queued_states(w, wait) if wait and before is None else {}
     if before is None and q.get("rev") and q["rev"] == rev:
-        return {"same": True, "rev": rev, "team": team}   # журнал не менялся — переписку не пересчитываем
+        return {"same": True, "rev": rev, "team": team, **({"queued": queued} if queued else {})}   # журнал не менялся
     items, more = panel.chat_history(w, 30, before)   # весь чат: и то, что было до смены модели или аккаунта
     owner = self.focused is None and not self.space() and self.who()[1] == "owner"
     humanize.mark_errors(items, raw=owner)     # ошибка — простыми словами; исходный текст — только владельцу
     self.product_seen(items)
-    return {"items": items, "more": more, "rev": rev, **({"team": team} if before is None else {})}
+    return {"items": items, "more": more, "rev": rev, **({"team": team} if before is None else {}),
+            **({"queued": queued} if queued else {})}
 
 
 def upload(self):

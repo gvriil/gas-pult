@@ -75,6 +75,10 @@ def post(path: str, b: dict, by) -> dict:
     if what == "off":
         drop_mcp(svc)
         return M.disconnect(svc)
+    if what == "history-erase":                            # переписка — отдельным действием и только с подтверждением
+        if b.get("confirm") is not True:
+            raise ValueError("подтвердите стирание переписки")
+        return M.erase_history(svc)
     if not M.consented(svc):
         raise M.ConsentRequired("сначала выбор на экране предупреждения")
     if what == "tg/login":                                 # api_id/api_hash → файл 0600, номер → код в Telegram
@@ -82,6 +86,10 @@ def post(path: str, b: dict, by) -> dict:
             M.save_tg_api(str(b.get("api_id", "")), str(b.get("api_hash", "")))
             M.stop(svc)                                    # новые ключи — мост перечитает при запуске
         return M.call(svc, "login", phone=str(b.get("phone") or ""))
+    if what == "token":                                    # VK (ключ сообщества) и MAX (токен бота)
+        if svc not in ("vk", "max"):
+            raise ValueError("ключ вставляют только для VK и MAX")
+        return M.call(svc, "token", timeout=60, token=str(b.get("token") or ""))
     if what == "tg/code":
         return M.call(svc, "code", code=str(b.get("code") or ""))
     if what == "tg/password":
@@ -94,8 +102,11 @@ def post(path: str, b: dict, by) -> dict:
         r = M.call(svc, "link", timeout=60)
         if r.get("linked"):
             return {"linked": True}
+        if r.get("scanned"):                               # QR отсканирован, связываю — опрашивать link дальше
+            return {"scanned": True}
         uri = str(r.get("uri") or "")
-        return {"qr": qr_data(uri), **({"open": uri} if svc == "signal" and uri.startswith("sgnl://") else {})}
+        return {"qr": qr_data(uri), **({"open": uri} if (svc == "signal" and uri.startswith("sgnl://"))
+                                      or (svc == "maxweb" and uri.startswith("https://max.ru/")) else {})}
     if what == "chats":                                    # список для «Чаты для модели» (Telegram)
         got = M.call(svc, "chats", limit=60).get("chats") or []
         return {"chats": [{k: c.get(k) for k in ("id", "name", "kind", "unread")} for c in got],

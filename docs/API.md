@@ -51,7 +51,7 @@
 
 - Кто: любой вошедший · метки: `SPACE_OK`, `FOCUS`, `DEMO`
 - Что делает: Переписка сессии страницами (новые сверху, `before` — раньше); `team` — сообщения команды
-- Вход: `w`, `before`, `rev` · выход: `team`, `same`, `rev`, `items`, `more`
+- Вход: `w`, `before`, `wait`, `rev` · выход: `team`, `same`, `rev`, `items`, `more`
 
 ### `GET /api/scenarios`
 
@@ -377,7 +377,7 @@
 
 - Кто: любой вошедший · метки: `SPACE_OK`, `FOCUS`, `DEMO`
 - Что делает: Озвучить ответ: звук (audio/mpeg)
-- Вход: `w`, `msg`, `full`, `head`, `k` · выход: `audio/mpeg`
+- Вход: `w`, `msg`, `full`, `head`, `k`, `t` · выход: `audio/mpeg`
 
 ## Проекты и чаты
 
@@ -1175,6 +1175,12 @@
 
 ## Мессенджеры
 
+### `POST /api/messengers/token`
+
+- Кто: владелец
+- Что делает: VK и MAX: ключ сообщества / токен бота (проверка, хранится 0600)
+- Вход: `svc`, `token`, `accepted` · выход: `who`
+
 ### `POST /api/messengers/link`
 
 - Кто: владелец
@@ -1210,6 +1216,12 @@
 - Кто: владелец
 - Что делает: Мессенджеры: согласие «Понимаю, подключить» или отмена
 - Вход: `svc`, `accepted` · выход: —
+
+### `POST /api/messengers/history-erase`
+
+- Кто: владелец
+- Что делает: Мессенджеры: стереть переписку (только с confirm)
+- Вход: `svc`, `confirm`, `accepted` · выход: `erased`
 
 ### `POST /api/messengers/off`
 
@@ -1747,7 +1759,7 @@
 
 - Кто: любой вошедший · метки: `TERMS_FREE`, `SPACE_OK`, `FOCUS`, `DEMO`
 - Что делает: Кто я и что видно: роль, сборка, новое, настройки
-- Вход: — · выход: `via`, `role`, `uid`, `build`, `whatsnew`, `prefs`, `ui`, `terms`, `tty`, `desktop`, `projects_ui`, `shares`, `country`
+- Вход: — · выход: `via`, `role`, `uid`, `build`, `whatsnew`, `lgd`, `prefs`, `ui`, `terms`, `tty`, `desktop`, `projects_ui`, `shares`, `country`
 
 ### `GET /api/prefs`
 
@@ -2239,7 +2251,7 @@
 
 - Кто: по токену · метки: `V1`, `v1:sessions`
 - Что делает: По токену: `/api/history` — Переписка сессии страницами (новые сверху, `before` — раньше); `team` — сообщения команды (белый список `access.V1_*`, docs/API-V1.md)
-- Вход: `w`, `before`, `rev` · выход: `team`, `same`, `rev`, `items`, `more`
+- Вход: `w`, `before`, `wait`, `rev` · выход: `team`, `same`, `rev`, `items`, `more`
 
 ### `POST /api/apitokens/new`
 

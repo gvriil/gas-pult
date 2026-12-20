@@ -27,16 +27,17 @@ import time
 from pathlib import Path
 
 IDLE = 600                                   # 10 минут без запросов — мост выключается
-INBOX_MAX = 500                              # строк во входящих на диске (старое отрезается)
+INBOX_MAX = 2000                             # строк во входящих на диске (старое отрезается; история — до 30 на чат)
 SRC = Path(__file__).resolve().parents[2]    # папка src: PYTHONPATH процесса моста
 TELETHON = "telethon==1.45.0"
-BAILEYS = "@whiskeysockets/baileys@7.0.0-rc14"
-SIGNAL_CLI = "0.14.10"
+PYMAX = "maxapi-python==2.5.0"                       # неофициальный веб-клиент MAX (maxweb.py), закреплён
+BAILEYS = "@whiskeysockets/baileys@7.2.4"            # 7.0.0-rc14 WhatsApp отклоняет (405), 20.12
+SIGNAL_CLI = "0.14.11"
 
 # Каталог: что показывает панель. ``risk`` — экран «Неофициальный способ», ``consent`` — экран согласия Telegram.
 CATALOG = [
     {"id": "telegram", "title": "Telegram", "about": "Ваш аккаунт: читать чаты, отвечать — после вашего «Да»",
-     "how": "Вход по номеру и коду. Нужны api_id и api_hash — свои, с my.telegram.org", "kind": "consent"},
+     "how": "Вход по номеру и коду из Telegram.", "kind": "consent"},
     # Решение 0014 (фаза теста): ограничения поставщиков сняты до отмашки владельца — Signal и личный WhatsApp
     # подключаются как связанные устройства (вход: код или переход в приложение на этом же телефоне, либо QR).
     {"id": "signal", "title": "Signal",
@@ -47,11 +48,24 @@ CATALOG = [
      "about": "Ваш аккаунт как связанное устройство: читать чаты, отвечать — после «Да»",
      "how": "На этом телефоне — вход по коду из 8 знаков (номер → код → ввести в WhatsApp); с компьютера — QR.",
      "kind": "risk"},
-    # У MAX нет способа входа личным аккаунтом в пульте (клиента нет); бот организации — Bot API MAX (токен бота).
-    {"id": "max", "title": "MAX", "about": "Пока только бот организации", "kind": "off",
-     "how": "Вход личным аккаунтом в пульт ещё не сделан (нет клиента). Бот организации — Bot API MAX."},
+    # VK и MAX — по официальным API с ключом (tokenbot.py). Личные аккаунты: VK не выдаёт новым приложениям право
+    # «messages» для ключа пользователя, у MAX API личного аккаунта нет (ссылки — в tokenbot.py и docs/MESSENGERS.md).
+    # Личный MAX — как устройство по QR (веб-клиент MAX, неофициально; решение владельца 20.12 и 0014).
+    {"id": "maxweb", "title": "MAX (личный аккаунт)",
+     "about": "Ваш аккаунт как веб-устройство: читать чаты, отвечать — после «Да»",
+     "how": "QR на экране: MAX → Устройства → Привязать устройство; на одном телефоне — откройте ссылку в MAX.",
+     "kind": "risk"},
+    {"id": "vk", "title": "VK (сообщество)", "about": "Сообщения вашего сообщества: читать, отвечать — после «Да»",
+     "how": "Ключ доступа сообщества с правом «Сообщения» — один раз вставить; дальше пульт слушает входящие сам.",
+     "kind": "token"},
+    {"id": "vk-personal", "title": "VK (личный аккаунт)", "about": "Недоступно: VK не даёт новым приложениям доступ",
+     "how": "Право «messages» для ключа пользователя новым приложениям не выдаётся "
+            "(dev.vk.com/ru/reference/access-rights). Используйте сообщество.", "kind": "off"},
+    {"id": "max", "title": "MAX (бот)", "about": "Бот вашей организации: читать, отвечать — после «Да»",
+     "how": "Токен бота из кабинета MAX для партнёров (ИП, самозанятый или организация РФ) — один раз вставить. "
+            "API личного аккаунта у MAX нет.", "kind": "token"},
 ]
-SERVICES = ("telegram", "signal", "whatsapp")
+SERVICES = ("telegram", "signal", "whatsapp", "vk", "max", "maxweb")
 OFF: tuple = ()                                       # каналы, закрытые для новой привязки (0014: таких нет)
 TITLES = {c["id"]: c["title"] for c in CATALOG}
 
@@ -62,6 +76,12 @@ CONSENT_TEXT = {
                  "Отправить сообщение модель может только черновиком и только после вашего «Да» в панели."),
     "signal": ("Пульт подключается к вашему Signal как ещё одно связанное устройство. Модель читает чаты, "
                "отправить может только после вашего «Да». «Отключить» стирает вход с сервера."),
+    "maxweb": ("Пульт подключается к вашему MAX как ещё одно веб-устройство. Модель читает чаты, отправить может "
+               "только после вашего «Да». «Отключить» стирает вход с сервера; переписка остаётся."),
+    "vk": ("Пульт читает сообщения вашего сообщества VK и готовит ответы; отправить может только после вашего «Да». "
+           "Ключ сообщества хранится на сервере в закрытом файле; «Отключить» его стирает."),
+    "max": ("Пульт читает сообщения вашего бота MAX и готовит ответы; отправить может только после вашего «Да». "
+            "Токен бота хранится на сервере в закрытом файле; «Отключить» его стирает."),
     "whatsapp": ("Пульт подключается к вашему WhatsApp как ещё одно связанное устройство. Модель читает чаты, "
                  "отправить может только после вашего «Да». «Отключить» стирает вход с сервера."),
 }
@@ -161,6 +181,20 @@ def telethon_python() -> str:
     return ""
 
 
+def maxweb_python() -> str:
+    """Python с PyMax (MAX web): ``GAS_MSG_MAXWEB_PY``, свой venv в папке данных или этот же Python."""
+    env = os.environ.get("GAS_MSG_MAXWEB_PY")
+    if env:
+        return env
+    own = root() / "maxweb" / "venv" / "bin" / "python"
+    if own.is_file():
+        return str(own)
+    try:
+        return sys.executable if importlib.util.find_spec("pymax") else ""
+    except ValueError:                                  # модуль подставлен без spec (тесты)
+        return sys.executable
+
+
 def signal_bin() -> str:
     env = os.environ.get("GAS_MSG_SIGNAL_CLI")
     if env:
@@ -178,10 +212,12 @@ def baileys_dir() -> Path:
 
 
 def need_install(svc: str) -> dict | None:
-    """Что поставить, если программы нет: {what, cmd}. Ставит человек сам (решение владельца: не автоматически)."""
+    """Чего нет на сервере: {what, cmd}. Ставит пульт сам (``install.ensure``); ``cmd`` — для справки."""
     d = root() / svc
     if svc == "telegram" and not telethon_python():
         return {"what": "Telethon (Python)", "cmd": f"python3 -m venv {d}/venv && {d}/venv/bin/pip install {TELETHON}"}
+    if svc == "maxweb" and not maxweb_python():
+        return {"what": "PyMax (MAX web)", "cmd": f"python3 -m venv {d}/venv && {d}/venv/bin/pip install {PYMAX}"}
     if svc == "signal" and not signal_bin():
         url = (f"https://github.com/AsamK/signal-cli/releases/download/v{SIGNAL_CLI}/"
                f"signal-cli-{SIGNAL_CLI}-Linux-native.tar.gz")
@@ -236,7 +272,7 @@ def running(svc: str) -> bool:
 
 
 def command(svc: str) -> list[str]:
-    py = telethon_python() if svc == "telegram" else sys.executable
+    py = telethon_python() if svc == "telegram" else maxweb_python() if svc == "maxweb" else sys.executable
     return [py or sys.executable, "-m", "gas_pult.messengers.host", svc]
 
 
@@ -244,6 +280,8 @@ def spawn(svc: str, wait: float = 15.0) -> None:
     """Запустить мост. Без записанного выбора человека — ``ConsentRequired``; без программы — ``NotInstalled``."""
     if not consented(svc):
         raise ConsentRequired("сначала выбор на экране предупреждения: «Подключить» или «Отмена»")
+    from gas_pult.messengers import install
+    install.ensure(svc)                          # нет программы или версия старая — ставим сами
     miss = need_install(svc)
     if miss:
         raise NotInstalled(f"нужно установить {miss['what']}")
@@ -296,7 +334,7 @@ def state(svc: str) -> dict:
     c, acc = consented(svc), account(svc)
     last = (svc_dir(svc) / "inbox.jsonl")
     out = {"id": svc, "title": TITLES[svc], "consented": bool(c), "consent_at": (c or {}).get("at", ""),
-           "last_sync": int(last.stat().st_mtime) if last.is_file() else 0,
+           "last_sync": int(last.stat().st_mtime) if last.is_file() else 0, "messages": len(inbox_read(svc_dir(svc))),
            "connected": bool(acc), "who": (acc or {}).get("who", ""), "running": running(svc),
            "install": need_install(svc), "text": CONSENT_TEXT[svc]}
     if svc == "telegram":
@@ -310,13 +348,23 @@ CARDS = {
     "telegram": {"steps": ["Введите номер телефона.", "Введите код из Telegram (и облачный пароль, если он есть)."],
                  "inputs": ["phone", "code", "password"], "post": ["tg/login", "tg/code", "tg/password"],
                  "url": "", "same_phone": True},
-    "whatsapp": {"steps": ["На этом телефоне: введите номер — получите код из 8 знаков.",
-                           "WhatsApp → Связанные устройства → Привязать по номеру телефона → введите код."],
-                 "inputs": ["phone"], "post": ["pair", "link"], "url": "", "same_phone": True},
+    "whatsapp": {"steps": ["Откройте WhatsApp → Связанные устройства → Привязка устройства.",
+                           "Наведите камеру на QR на экране (он обновляется сам)."],
+                 "inputs": [], "post": ["link"], "url": "", "same_phone": False, "qr_ttl": 20, "poll": 5,
+                 "pair_experimental": True},      # вход по коду (``pair``) — запасной, причина отказа не подтверждена
     "signal": {"steps": ["Нажмите «Открыть в Signal» на этом телефоне.", "Подтвердите привязку в Signal."],
                "inputs": [], "post": ["link"], "url": "", "same_phone": True},
-    "max": {"steps": ["Пока только бот организации (Bot API MAX)."], "inputs": [], "post": [], "url": "",
-            "same_phone": False},
+    "maxweb": {"steps": ["MAX → Устройства → Привязать устройство.",
+                         "Наведите камеру на QR на экране (он обновляется сам)."],
+               "inputs": [], "post": ["link"], "url": "", "same_phone": False, "qr_ttl": 20, "poll": 5},
+    "vk": {"steps": ["Откройте сообщество → Управление → Работа с API → Ключи доступа → создайте ключ с правом "
+                     "«Сообщения сообщества» (и включите Long Poll).", "Вставьте ключ сюда."],
+           "inputs": ["token"], "post": ["token"], "url": "https://dev.vk.com/ru/api/community-messages/getting-started",
+           "same_phone": True},
+    "max": {"steps": ["В кабинете MAX для партнёров создайте бота и скопируйте токен (Чат-боты → Интеграция).",
+                      "Вставьте токен сюда."],
+            "inputs": ["token"], "post": ["token"], "url": "https://dev.max.ru/docs/chatbots/bots-coding/prepare",
+            "same_phone": True},
 }
 
 
@@ -331,8 +379,8 @@ def card(svc: str) -> dict:
             else "ready")
     keys = svc == "telegram" and not s.get("api")                 # нет ключей приложения: их задаёт владелец
     return {"id": svc, "title": c["title"], "about": c["about"], "state": "needs_server_keys" if keys else step,
-            "who": s["who"], "last_sync": s.get("last_sync", 0), "consent": {"text": s["text"], "at": s["consent_at"]},
-            "install": s["install"], **extra}
+            "who": s["who"], "last_sync": s.get("last_sync", 0), "messages": s.get("messages", 0),
+            "consent": {"text": s["text"], "at": s["consent_at"]}, "install": s["install"], **extra}
 
 
 def states() -> dict:
@@ -363,16 +411,27 @@ def save_tg_api(api_id: str, api_hash: str) -> None:
 
 
 def disconnect(svc: str) -> dict:
-    """«Отключить»: остановить мост и стереть сессию, ключи и входящие (выбор человека — тоже)."""
+    """«Отключить»: остановить мост и стереть сессию и ключи (выбор человека — тоже). Накопленная переписка
+    (``inbox.jsonl``, ``names.json``) остаётся — «ничего не пропадает без разрешения»; стереть её можно только
+    отдельным действием с подтверждением (``erase_history``)."""
     stop(svc)
     d = svc_dir(svc)
-    for name in ("account.json", "api.json", "consent.json", "inbox.jsonl", "allowed.json", "tg.session",
+    for name in ("account.json", "api.json", "consent.json", "token.json", "allowed.json", "tg.session",
                  "tg.session-journal"):
         (d / name).unlink(missing_ok=True)
-    for sub in ("auth", "data"):                      # WhatsApp — файлы входа Baileys, Signal — данные signal-cli
+    for sub in ("auth", "data", "work"):              # WhatsApp — файлы входа Baileys, Signal — данные signal-cli
         if (d / sub).is_dir() and not (d / sub).is_symlink():
             shutil.rmtree(d / sub, ignore_errors=True)
     return {"ok": True}
+
+
+def erase_history(svc: str) -> dict:
+    """Стереть накопленную переписку и имена чатов этого мессенджера — отдельная кнопка, после подтверждения."""
+    d = svc_dir(svc)
+    n = len(inbox_read(d))
+    for name in ("inbox.jsonl", "names.json"):
+        (d / name).unlink(missing_ok=True)
+    return {"ok": True, "erased": n}
 
 
 # ---------- какие чаты открыты модели (Telegram, п. 1.5: согласие — по конкретному чату) ----------
@@ -389,6 +448,8 @@ def set_allowed(svc: str, chats: list) -> list[str]:
 
 # ---------- входящие: файл 0600 в папке моста ----------
 def inbox_append(d: Path, items: list[dict]) -> None:
+    """Дописать входящие. Сообщение с ``id`` второй раз не пишется (повторная привязка, пересылка истории — без
+    дублей); строки по времени, старое отрезается по ``INBOX_MAX``."""
     if not items:
         return
     f = d / "inbox.jsonl"
@@ -396,8 +457,48 @@ def inbox_append(d: Path, items: list[dict]) -> None:
         lines = f.read_text(encoding="utf-8").splitlines()
     except OSError:
         lines = []
-    lines += [json.dumps(x, ensure_ascii=False) for x in items]
-    write_private(f, "\n".join(lines[-INBOX_MAX:]) + "\n")
+    rows = []
+    for line in lines:
+        try:
+            x = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(x, dict):
+            rows.append(x)
+    seen = {(x.get("chat"), x.get("id")) for x in rows if x.get("id")}
+    for x in items:
+        key = (x.get("chat"), x.get("id"))
+        if x.get("id") and key in seen:
+            continue
+        seen.add(key)
+        rows.append(x)
+    rows.sort(key=lambda x: float(x.get("ts") or 0))
+    write_private(f, "\n".join(json.dumps(x, ensure_ascii=False) for x in rows[-INBOX_MAX:]) + "\n")
+
+
+def names_read(d: Path) -> dict:
+    n = read_json(d / "names.json", {})
+    return n if isinstance(n, dict) else {}
+
+
+def names_add(d: Path, pairs) -> None:
+    """Имена контактов и групп {jid: имя} — файл 0600 в папке моста."""
+    cur = names_read(d)
+    new = {str(j): str(n)[:80] for j, n in pairs if j and n}
+    if new and any(cur.get(j) != n for j, n in new.items()):
+        cur.update(new)
+        write_private(d / "names.json", json.dumps(dict(list(cur.items())[-5000:]), ensure_ascii=False))
+
+
+def chat_label(jid: str, names: dict, said: str = "") -> str:
+    """Название чата для экрана: имя из контактов/группы → имя из сообщений → «Группа»/номер (маской), не голый jid."""
+    jid = str(jid)
+    n = names.get(jid) or said
+    if n:
+        return n
+    if jid.endswith("@g.us"):
+        return "Группа без названия"
+    return mask(re.sub(r"\D", "", jid.split("@")[0])) if re.search(r"\d", jid) else "Без имени"
 
 
 def inbox_read(d: Path, since: float = 0, chat: str = "") -> list[dict]:
@@ -424,7 +525,7 @@ def recent(since: float, timeout: float = 12.0) -> tuple[list[dict], list[dict]]
             if not (consented(svc) and account(svc)):
                 continue
             got = call(svc, "inbox", timeout=timeout, since=since).get("items") or []
-            items += [{**x, "svc": svc} for x in got if isinstance(x, dict)]
+            items += [{**x, "svc": svc} for x in got if isinstance(x, dict) and not x.get("me")]
             status.append({"id": "msg:" + svc, "label": TITLES[svc], "state": "ok"})
         except (BridgeError, ConsentRequired, NotInstalled, OSError, ValueError) as e:
             status.append({"id": "msg:" + svc, "label": TITLES[svc], "state": "error", "note": str(e)[:200]})

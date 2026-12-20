@@ -11,6 +11,7 @@ css.textContent = `
 .msg-risk { border-left: 3px solid var(--status-danger); }
 .msg-qr { display: block; width: min(260px, 100%); aspect-ratio: 1; margin: 10px auto; border-radius: 12px; background: #fff; padding: 6px; image-rendering: pixelated; }
 .msg-cmd { white-space: pre-wrap; word-break: break-all; font-size: 13px; background: var(--bg-subtle); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+.msg-qr.big { width: min(320px, 100%); }
 .msg-pair { font: 600 28px/1.2 var(--font-mono, monospace); letter-spacing: .12em; text-align: center; padding: 14px; margin: 8px 0; background: var(--bg-subtle); border-radius: 12px; user-select: all; }
 .msg-chats label { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--border-subtle); }
 .msg-chats label small { color: var(--text-muted); margin-left: auto; }
@@ -85,7 +86,7 @@ async function cardSheet(svc, start) {
   }
 
   if (svc === "telegram") {
-    box.innerHTML = `${lead()}<div data-st="phone"${start === "code" ? " hidden" : ""}>${fld("tgPhone", "Номер телефона", "tel", "+7 999 123-45-67", "Номер с кодом страны. Не сохраняется: на сервере — только последние 4 цифры.")}
+    box.innerHTML = `${lead()}<div data-st="phone"${start === "code" ? " hidden" : ""}>${cc.phoneField("tgPhone")}<p class="note">Не сохраняется: на сервере — только последние 4 цифры.</p>
         ${cc.agreeRow("mcAgree")}${main("tgSend", "send", "Получить код")}</div>
       <div data-st="code"${start === "code" ? "" : " hidden"}>${fld("tgCode", "Код из Telegram", "text", "12345", "Код придёт в приложение Telegram (чат «Telegram») или по SMS. Никому его не пересылайте.")}
         <button class="btn cc-main" id="tgEnter" type="button">${ic("check")}Войти</button></div>
@@ -98,10 +99,11 @@ async function cardSheet(svc, start) {
       try { if (before) await before(); const r = await api(path, body); box.querySelectorAll("input").forEach((x) => { x.value = ""; }); out().innerHTML = ""; await ok(r); } catch (e) { fail(e); }
     });
     const onLogin = (r) => { if (r.need === "password") { step("pw"); return box.querySelector("#tgPw")?.focus(); } return done(); };
-    gate($("tgSend"), () => val("tgPhone").replace(/\D/g, "").length >= 7).then(() => box.querySelector("#tgPhone").addEventListener("input", () => agree.sync()));
+    const tel = cc.wirePhone("tgPhone", () => agree?.sync());
+    gate($("tgSend"), () => tel.valid());
     $("tgSend").onclick = (e) => {
       if (!guard()) return;
-      run(e.currentTarget, "Отправляю…", "/api/messengers/tg/login", { svc, phone: val("tgPhone") }, async (r) => { step("code"); out().innerHTML = res("ok", "check", r.sent === "sms" ? "Код отправлен по SMS." : "Код отправлен в приложение Telegram."); box.querySelector("#tgCode")?.focus(); }, consent);
+      run(e.currentTarget, "Отправляю…", "/api/messengers/tg/login", { svc, phone: tel.get() }, async (r) => { step("code"); out().innerHTML = res("ok", "check", r.sent === "sms" ? "Код отправлен по SMS." : "Код отправлен в приложение Telegram."); box.querySelector("#tgCode")?.focus(); }, consent);
     };
     $("tgEnter").onclick = (e) => run(e.currentTarget, "Проверяю…", "/api/messengers/tg/code", { svc, code: val("tgCode") }, onLogin);
     $("tgPass").onclick = (e) => run(e.currentTarget, "Проверяю…", "/api/messengers/tg/password", { svc, password: val("tgPw") }, onLogin);
@@ -109,22 +111,68 @@ async function cardSheet(svc, start) {
     return;
   }
 
-  if (svc === "whatsapp") {
-    box.innerHTML = `${lead()}<div data-st="phone">${fld("waPhone", "Номер телефона", "tel", "+7 999 123-45-67", "Номер этого WhatsApp, с кодом страны. Не сохраняется.")}
-        ${cc.agreeRow("mcAgree")}${main("waSend", "send", "Получить код")}</div>
-      <div data-st="pair" hidden><p class="note">Введите этот код в WhatsApp:</p><div class="msg-pair" id="waCode"></div>
-        <button class="btn ghost" type="button" id="waCopy">${ic("copy")}Скопировать код</button></div><div data-out></div>`;
-    const phone = () => box.querySelector("#waPhone").value;
-    gate($("waSend"), () => phone().replace(/\D/g, "").length >= 7).then(() => box.querySelector("#waPhone").addEventListener("input", () => agree.sync()));
-    $("waSend").onclick = (e) => { if (!guard()) return; busy(e.currentTarget, "Готовлю код…", async () => {
+  if (svc === "whatsapp" || svc === "maxweb") {
+    const wa = svc === "whatsapp", name = wa ? "WhatsApp" : "MAX";
+    const hint = wa ? "WhatsApp → Связанные устройства → Привязка устройства" : "MAX → Устройства → Привязать устройство";
+    // QR — главный путь (владелец 20.12): крупный код, таймер, «отсканировано → подключено»; код с номером — запасной, ниже
+    box.innerHTML = `${lead()}${cc.agreeRow("mcAgree")}${main("waQr", "plus", "Показать QR-код")}
+      <div data-st="qr" hidden><div id="waQrImg"></div><p class="note" id="waQrNote"></p></div><div data-out></div>
+      ${wa ? `<details class="cc-adv" id="waAlt"><summary>Не получается отсканировать? Войти по коду</summary>
+        <div data-st="phone">${cc.phoneField("waPhone")}<p class="note">Номер этого WhatsApp. Не сохраняется. Подходит, когда WhatsApp открыт на этом же телефоне.</p>
+          <button class="btn ghost" id="waSend" type="button" disabled>${ic("send")}Получить код</button></div>
+        <div data-st="pair" hidden><p class="note">Введите этот код в WhatsApp (Связанные устройства → Привязать по номеру телефона):</p><div class="msg-pair" id="waCode"></div>
+          <button class="btn ghost" type="button" id="waCopy">${ic("copy")}Скопировать код</button></div></details>` : ""}`;
+    const tel = wa ? cc.wirePhone("waPhone", () => sync()) : null;
+    const sync = () => { $("waSend").disabled = !(tel.valid() && (!agree || agree.ok())); };
+    gate($("waQr"), () => true).then(() => { if (wa) box.querySelector("#mcAgree")?.addEventListener("change", sync); });
+    $("waQr").onclick = (e) => { if (!guard()) return; busy(e.currentTarget, "Готовлю код…", async () => {
       try {
         await consent();
-        const r = await api("/api/messengers/pair", { svc, phone: phone() });
-        box.querySelector("#waPhone").value = ""; box.querySelectorAll("[data-st]").forEach((d) => { d.hidden = d.dataset.st !== "pair"; });
+        out().innerHTML = res("wait", "wait", "Готовлю QR-код — до 20 секунд…");
+        let last = "", at = 0, seen = false;
+        const tick = async () => {
+          const r = await api("/api/messengers/link", { svc });
+          if (r.linked) { await done(); return true; }
+          if (r.scanned) { out().innerHTML = res("ok", "check", `Отсканировано — связываю с ${name}…`); $("waQrNote").textContent = ""; seen = true; return false; }
+          if (r.qr && r.qr !== last) { last = r.qr; at = Date.now(); $("waQrImg").innerHTML = `<img class="msg-qr big" alt="QR-код для привязки ${name}" src="${esc(r.qr)}">${r.open ? `<a class="btn ghost" href="${esc(r.open)}" target="_blank" rel="noopener">${ic("ext")}Открыть в ${name} на этом телефоне</a>` : ""}`; }
+          box.querySelector("[data-st=qr]").hidden = false; $("waQr").hidden = true; box.querySelector("#mcAgreeRow").hidden = true;
+          out().innerHTML = res("wait", "wait", `Жду, пока вы отсканируете код. На телефоне: ${hint}.`);
+          return false;
+        };
+        const left = () => { const n = Math.max(0, (c.qr_ttl || 20) - Math.floor((Date.now() - at) / 1000)); const t = $("waQrNote"); if (t && last && !seen) t.textContent = n ? `Код обновится через ${n} с — отсканировать можно любой` : "Обновляю код…"; };
+        if (await tick()) return;
+        watch((c.poll || 5) * 1000, tick);
+        if (!DEMO) { const t = setInterval(() => { if (!alive || !bg.isConnected) return clearInterval(t); left(); }, 1000); } else left();
+      } catch (err) { fail(err); }
+    }); };
+    if (wa) $("waSend").onclick = (e) => { if (!guard()) return; busy(e.currentTarget, "Готовлю код…", async () => {
+      try {
+        await consent();
+        const r = await api("/api/messengers/pair", { svc, phone: tel.get() });
+        tel.clear(); box.querySelectorAll("#waAlt [data-st]").forEach((d) => { d.hidden = d.dataset.st !== "pair"; });
         $("waCode").textContent = r.code; $("waCopy").onclick = () => copyText(r.code);
         out().innerHTML = res("wait", "wait", "Жду, пока вы введёте код в WhatsApp…"); watch(4000, gone);
       } catch (err) { fail(err); }
     }); };
+    return;
+  }
+
+  if ((c.inputs || []).join() === "token") {                  // VK (сообщество), MAX (бот): токен из кабинета сервиса
+    const how = (c.steps || []).map((t, i) => (i === 0 && c.url ? { text: t, link: { url: c.url, label: "Открыть инструкцию" } } : t));
+    box.innerHTML = `<div class="cc-st">${cc.status("off")}</div><p class="note">${esc(c.about || "")}</p>${c.consent?.text ? `<p class="note">${esc(c.consent.text)}</p>` : ""}${cc.steps(how)}
+      ${fld("msgToken", "Токен", "password", "вставьте токен", "Хранится на сервере в закрытом файле и больше нигде не показывается.")}
+      ${cc.agreeRow("mcAgree")}${main("msgTokGo", "check", "Подключить")}<div data-out></div>`;
+    const tok = () => box.querySelector("#msgToken").value.trim();
+    gate($("msgTokGo"), () => tok().length >= 10).then(() => box.querySelector("#msgToken").addEventListener("input", () => agree.sync()));
+    $("msgTokGo").onclick = (e) => { if (!guard()) return; busy(e.currentTarget, "Проверяю токен…", async () => {
+      try {
+        await consent();
+        await api("/api/messengers/token", { svc, token: tok() });
+        box.querySelector("#msgToken").value = "";
+        await done();
+      } catch (err) { fail(err); }
+    }); };
+    setTimeout(() => box.querySelector("#msgToken")?.focus(), 60);
     return;
   }
 
@@ -152,19 +200,26 @@ async function cardSheet(svc, start) {
 
 // ---------- подключено: чаты для модели (Telegram) и «Отключить» ----------
 async function manageSheet(svc, fresh) {
-  const s = st(svc), tg = svc === "telegram";
+  try { await load(); } catch (e) { /* покажем то, что было */ }
+  const s = st(svc), tg = svc === "telegram", n = Number(s.messages || 0);
   const bg = sSheet(hv("int.messengers"), s.title, `${res("ok", "check", "Подключено" + (s.who ? " · " + esc(s.who) : ""))}
     ${tg ? `<div class="section">Чаты для модели</div><p class="note">По условиям Telegram модель может читать чат, только если собеседники согласны. Отметьте такие чаты — остальные модель не увидит.</p><div class="msg-chats" data-chats>${res("wait", "wait", "Загружаю чаты…")}</div>
       <button class="btn wide" type="button" data-allow>${ic("check")}Сохранить</button>` : ""}
-    <button class="btn danger wide" type="button" data-off style="margin-top:8px">${ic("trash")}Отключить</button>`,
+    <button class="btn ghost wide" type="button" data-off style="margin-top:8px">${ic("x")}Отключить</button>
+    <p class="note">«Отключить» стирает только вход. Накопленная переписка остаётся${n ? ` (сообщений: ${n})` : ""} — её можно стереть отдельно.</p>
+    ${n ? `<button class="btn danger wide" type="button" data-erase style="margin-top:4px">${ic("trash")}Стереть переписку</button>` : ""}`,
     async (b) => {
       if (b.hasAttribute("data-allow")) {
         const chats = [...bg.querySelectorAll("[data-chat]:checked")].map((x) => x.dataset.chat);
         try { await api("/api/messengers/allow", { svc, chats }); toast(chats.length ? `Модели открыто чатов: ${chats.length}` : "Модели не открыт ни один чат"); bg.remove(); refresh(); }
         catch (e) { toast(e.message, 4500); }
       }
-      if (b.hasAttribute("data-off")) confirmDanger(`Отключить ${s.title}? Вход и входящие сотрутся с сервера.`, async () => {
-        await api("/api/messengers/off", { svc }); bg.remove(); toast(s.title + " отключён"); refresh();
+      if (b.hasAttribute("data-off")) confirmDanger(`Отключить ${s.title}? Вход сотрётся, переписка останется.`, async () => {
+        await api("/api/messengers/off", { svc }); bg.remove(); toast(s.title + " отключён, переписка осталась"); refresh();
+      });
+      if (b.hasAttribute("data-erase")) confirmDanger(`Стереть переписку ${s.title}? Пропадёт сообщений: ${n}, и имена чатов. Подключение останется. Вернуть нельзя.`, async () => {
+        try { const r = await api("/api/messengers/history-erase", { svc, confirm: true }); bg.remove(); toast(`Стёрто сообщений: ${r.erased ?? n}`); await load(); refresh(); }
+        catch (e) { toast((await part("connectcard")).human(e.message), 4500); }
       });
     });
   if (!tg) return;

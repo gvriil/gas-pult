@@ -79,8 +79,9 @@ OWNER_ONLY |= {"/api/desktop/url", "/api/links/prefs", "/api/shell/open"}
 OWNER_ONLY |= {"/api/shell/list", "/api/shell/new", "/api/shell/hide", "/api/shell/end"}   # вкладки терминала
 OWNER_ONLY |= {"/api/calendars/keys", "/api/calendars/key", "/api/calendars/key/remove"}   # секреты календарей
 # Мессенджеры «как пользователь» (messengers/, 22.11): сессии и переписка владельца — только ему; пространства — позже
-MESSENGERS = ("/api/messengers", *(f"/api/messengers/{x}" for x in ("consent", "off", "tg/login", "tg/code",
-                                                                   "tg/password", "link", "pair", "chats", "allow")))
+MESSENGERS = ("/api/messengers", *(f"/api/messengers/{x}" for x in (
+    "consent", "off", "tg/login", "tg/code", "tg/password", "link", "pair", "chats", "allow", "history-erase",
+    "token")))
 OWNER_ONLY |= set(MESSENGERS)
 # Почта за 1–2 шага (mailsetup.py): ящики лежат у пользователя сервера — владельцу; пространствам — позже.
 MAILBOX = ("/api/mailbox", "/api/mailbox/detect", "/api/mailbox/connect", "/api/mailbox/recheck", "/api/mailbox/revoke")

@@ -77,15 +77,24 @@ LEAD = 60                  # сколько знаков начала сообщ
 HISTORY_ALL = 5000
 
 
+def norm(text: str) -> str:
+    """Текст с одиночными пробелами: так панель и пульт сравнивают начало сообщения."""
+    return " ".join(str(text or "").split())
+
+
 def lead(text: str) -> str:
-    """Начало сообщения без лишних пробелов — по нему панель и пульт узнают одно и то же сообщение."""
-    return " ".join(str(text or "").split())[:LEAD]
+    """Начало сообщения (до ``LEAD`` знаков) без лишних пробелов — по нему панель и пульт узнают одно и то же сообщение.
+    Пробел на границе обрезается: 20.12 каждое шестое сообщение не находилось — 60-й знак был пробелом, панель
+    присылала ключ из 59 знаков, а у текста отпечаток оставался из 60."""
+    return norm(text)[:LEAD].strip()
 
 
 def pick_message(items: list[dict], i: int, key: str) -> dict | None:
-    """Ответ ассистента с началом ``key``; таких несколько или номер сдвинулся — ближайший к ``i``; нет — ``None``."""
-    key = lead(key)
-    ok = [x for x in items if x.get("role") == "assistant" and key and lead(x.get("text")) == key]
+    """Ответ ассистента, который начинается с ``key``; таких несколько или номер сдвинулся — ближайший к ``i``; нет —
+    ``None``. Сравнение — по началу текста, а не по равенству отпечатков: панель режет ключ по символам JavaScript
+    (эмодзи — два), пульт — по знакам Python; начало текста при этом одно и то же."""
+    key = norm(key)
+    ok = [x for x in items if x.get("role") == "assistant" and key and norm(x.get("text")).startswith(key)]
     return min(ok, key=lambda x: (abs(x["i"] - i), x["i"]), default=None)
 
 
@@ -527,10 +536,16 @@ class VoicePart:
         return hit["text"]
 
     def tts(self, w: dict, full: bool, msg: int | None = None, personal: bool = False, cloud: bool = True,
-            head: bool = False, key: str = "", space: bool = False) -> bytes:
+            head: bool = False, key: str = "", space: bool = False, given: str = "") -> bytes:
         """``head`` — только начало ответа (первые предложения): панель играет его сразу, пока готовится весь
         ответ, — первый звук через доли секунды, а не после синтеза всего текста (#190)."""
-        text = transcripts.clean(self.message(w, msg, key) if key else self.message(w, msg))
+        try:
+            raw = self.message(w, msg, key) if key else self.message(w, msg)
+        except ValueError:
+            if not given.strip():
+                raise
+            raw = given                  # сообщение в журнале не нашлось — читаем то, что человек видит на экране
+        text = transcripts.clean(raw)
         text = (text if full else brief(text))[:3500]   # «кратко» (full=0) — для старых панелей; новая шлёт full=1
         if head:
             text = head_of(text)

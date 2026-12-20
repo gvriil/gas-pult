@@ -1185,6 +1185,16 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .stcard { cursor: default; margin-top: 8px; } .stcard .conn { margin-top: 10px; }
   .gaps-d { margin-top: 8px; } .gaps-d summary { cursor: pointer; }
   .tile .chip, .tile small.chip { margin-top: 4px; }
+  /* упоминание окна в ответе — чип; «Назад к чату» после перехода по нему (js/winlink.js, ядро: winGo) */
+  .winchip { display: inline-flex; align-items: center; max-width: 100%; margin: 0 1px; padding: 0 9px; border: 1px solid var(--border-subtle);
+    border-radius: 999px; background: var(--bg-subtle); color: var(--accent); font: inherit; font-size: .92em; line-height: 1.6; cursor: pointer;
+    vertical-align: baseline; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .winchip:hover { border-color: var(--accent); }
+  .winback { position: fixed; left: 12px; top: calc(64px + env(safe-area-inset-top, 0px)); z-index: 40; display: inline-flex; gap: 6px; align-items: center;
+    max-width: calc(100vw - 24px); min-height: 44px; padding: 0 16px; font: inherit; cursor: pointer; border-radius: 999px; background: var(--bg-surface); border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-sm); color: var(--text-primary); font-size: calc(14px * var(--fz, 1)); }
+  .winback span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .winback[hidden] { display: none; }
 </style>
 <link rel="stylesheet" href="/css/components.css">
 </head>
@@ -1555,6 +1565,7 @@ let lastY = 0, autoUntil = 0, barsShown = true, barsDir = 0, barsRun = 0, barsHi
 let drag = null;  // перемотка пальцем: { id, bar, t }
 let voice = null;  // озвучка: { w, name, msg, full, state: "prep" | "play" | "pause", at? }
 let hint = "";  // подсказка Claude Code для пустого поля ввода
+let WINBACK = [], WINNAV = false;                  // окна из ответов: стопка «Назад» и признак своего перехода (winGo)
 let histRev = "", BUILD = null, pending = [], sessions = [], MOVING = [], meta = null, current = null, tab = "chat", files = [], hist = [], histMore = false,
     lastStatus = null, rec = null, view = "home", homeView = "sessions", loginId = null, mcpData = null, termAll = false,
     termWrap = false, lastOk = Date.now(), openLogs = new Set(),
@@ -1824,6 +1835,33 @@ function linkParts(text, code) {  // "см. https://a.b/c." → ["см. ", { url
   return out;
 }
 function linkEl(a, href) { a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; a.className = "clink"; return a; }
+// Окна из ответов: нажатие на чип открывает окно, «Назад» возвращает в исходный чат на то же место (владелец 20.12:
+// «навигация должна быть более бесшовная»). Стопка — в памяти страницы; чат открыли другим путём — стопка сбрасывается.
+const winMention = (el) => { const t = el.textContent || ""; return t.includes("?win=") || sessions.some((s) => !s.space && /^[\w.]+(?:-[\w.]+)+$|^[a-z][a-z.]*\d/i.test(s.wname || s.name) && t.includes(s.wname || s.name)); };
+function winBackPaint() {
+  let b = $("winBack");
+  if (!WINBACK.length || view !== "session") { if (b) b.hidden = true; return; }
+  if (!b) { b = document.createElement("button"); b.id = "winBack"; b.type = "button"; b.className = "winback"; document.body.append(b); b.onclick = () => winBackGo(); }
+  const o = WINBACK.at(-1); b.hidden = false;
+  const r = ($("content") || document.body).getBoundingClientRect(), t = SC?.getBoundingClientRect?.().top || 64;
+  b.style.left = Math.max(12, r.left + 12) + "px"; b.style.top = t + 30 + "px";    // справа от панели чатов и под шапкой
+  b.innerHTML = `${ic("back", "s16")}<span>Назад к «${esc(String(o.title || "чату").slice(0, 28))}»</span>`;
+}
+async function winGo(name) {
+  const s = sessions.find((x) => !x.space && (x.wname || x.name) === name);
+  if (!s) return part("winlink").then((m) => m.open(name));         // нет в списке — «Окно не найдено» и похожие
+  if (s.id === current) return toast("Это уже это окно");
+  WINBACK.push({ w: current, y: SC.scrollTop, title: cur()?.name || "" }); if (WINBACK.length > 8) WINBACK.shift();
+  WINNAV = true; try { await openSession(s.id); } finally { WINNAV = false; }
+  winBackPaint();
+}
+async function winBackGo() {
+  const o = WINBACK.pop(); if (!o) return;
+  WINNAV = true; try { await openSession(o.w); } finally { WINNAV = false; }
+  winBackPaint();
+  for (const t of [350, 900, 1800]) setTimeout(() => { if (current === o.w) SC.scrollTop = o.y; }, t);   // место чтения — после загрузки ленты
+}
+document.addEventListener("click", (e) => { const c = e.target.closest?.(".winchip"); if (c) { e.preventDefault(); winGo(c.dataset.win); } });
 function linkify(root) {
   root.querySelectorAll("a").forEach((a) => {         // ссылки из markdown: http(s) — наши, остальное — простой текст
     const href = a.closest("pre, code") ? "" : safeUrl(a.getAttribute("href") || "");
@@ -2663,6 +2701,7 @@ function setHidden(el, on) { if (el.hidden !== on) el.hidden = on; }
 // Компьютер, главная: «Пульт» уже в шапке панели чатов — заголовок «Пульт / хост» справа не дублируем (пункт 9).
 function noDup() { document.body.classList.toggle("no-dup", view === "home" && split() && homeView === "sessions" && !proj); }
 function syncBack() {
+  winBackPaint();
   const two = split();
   const canBack = !FOCUS && view === "mcpForm" || (view === "session" && !two) || (view === "home" && !two && (homeView !== "sessions" || (projMode() && !!proj)));
   // телефон, сессия: слева ☰ — панель чатов (в ней и главная); Telegram сохраняет свою «Назад»
@@ -2670,6 +2709,7 @@ function syncBack() {
   if (tg) canBack ? tg.BackButton.show() : tg.BackButton.hide();
 }
 function back() {
+  if (view === "session" && WINBACK.length) return winBackGo();     // пришли из ответа по чипу окна — «Назад» возвращает туда
   if (FOCUS) return refresh();                      // в фокусе уходить некуда; сессию завершили — сервер ответит 410
   if (view === "home" && homeView === "sessions" && projMode() && proj) return closeProject();   // проект → все проекты
   if (view === "home" && homeView !== "sessions") { setHome("sessions"); return scrollToY(0); }
@@ -2868,6 +2908,23 @@ if (window.ResizeObserver) {                          // шапка, док и �
 // «Есть новая версия · Обновить · Позже»; «Позже» прячет её до следующего открытия панели. Сама панель
 // перезагружается, только когда это никому не мешает (updSafe): вернулись в неё из фона или открыли заново.
 const UPD = { found: false, later: false };
+// «Что нового — LGD x.y.z» (владелец 20.12: «при каждом обновлении должен показывать, что нового»): один раз после каждой
+// новой версии, в полном и в простом режиме. Записи — из выпуска версии (meta.lgd.rows, их составляет lgd.py при выкладке);
+// нет записей — короткие строки об изменениях; нет и их — «Исправления и улучшения». Новому человеку не показываем.
+function lgdNews() {
+  const L = meta?.lgd; if (!L?.tag || (DEMO && !params.has("lgdnews"))) return false;
+  const seen = params.has("lgdnews") ? "lgd-0" : store("lgdSeen"); if (seen === L.tag) return false;
+  store("lgdSeen", L.tag);
+  if (!seen && !(store("seenAny") || store("s:last") || store("last"))) return false;   // совсем новому человеку — не показываем
+  if (document.querySelector(".sheet-bg")) { store("lgdSeen", seen || ""); setTimeout(lgdNews, 4000); return false; }   // открыт другой лист — позже
+  const rows = (L.rows || []).slice(0, 6).map((r) => ({ info: true, icon: "spark", label: r.title, sub: (r.items || [])[0] || "" }));
+  const lines = rows.length ? [] : (L.lines || []).slice(0, 5).map((t) => ({ info: true, icon: "check", label: t }));
+  const items = [...rows, ...lines];
+  if (!items.length) items.push({ info: true, icon: "check", label: "Исправления и улучшения" });
+  helpSheet("whatsnew");
+  sheet(`Что нового — ${L.label}`, [...items, { label: "Все обновления", sub: "что и когда", icon: "spark", run: () => part("whatsnew").then((m) => m.open()) }], "Понятно");
+  return true;
+}
 function updateFound() {
   if (UPD.found) return;
   UPD.found = true;
@@ -4326,6 +4383,7 @@ function ttsWarm(id) {
   ttsWarmAt = Date.now(); api(`/api/tts/warm?w=${encodeURIComponent(id)}`).catch(() => { ttsWarmAt = 0; });
 }
 async function openSession(id, startTab) {
+  if (!WINNAV) { WINBACK.length = 0; winBackPaint(); }             // чат открыли другим путём — «Назад к окну» больше не про него
   ttsWarm(id);
   document.body.classList.remove("focus-empty");
   OB?.draftSave(); current = id; termAll = false; store("last", id); hint = ""; show("session"); liveAct = null; actTick = 0;
@@ -4374,7 +4432,8 @@ async function loadContent() {
   const id = current, still = tab === "chat" && cur()?.status === "stopped";
   try {
     if (tab === "chat") histLoading = true;           // опрос (liveChat) не дублирует эту загрузку
-    const [h, scr] = await Promise.all([tab === "chat" ? api("/api/history?w=" + encodeURIComponent(current)) : null, still ? { lines: [], ask: null } : api("/api/screen?w=" + encodeURIComponent(current)),
+    const lim = AbortSignal.timeout(20000);           // зависший запрос на телефоне не держит экран вечно (владелец 20.12)
+    const [h, scr] = await Promise.all([tab === "chat" ? api("/api/history?w=" + encodeURIComponent(current), undefined, undefined, undefined, lim) : null, still ? { lines: [], ask: null } : api("/api/screen?w=" + encodeURIComponent(current), undefined, undefined, undefined, lim),
       // GAS-29: разметка ещё грузится — скелетон до 1,5 с, а не простой текст, который на глазах станет разметкой
       tab === "chat" && !mdReady() && Promise.race([mdLoad(), new Promise((ok) => setTimeout(ok, 1500))])]).finally(() => { histLoading = false; });
     if (id !== current) return;                        // пока ждали, открыли другой чат — чужое не рисуем
@@ -4392,7 +4451,7 @@ async function loadContent() {
     } else renderTerm(scr.lines);
     padDock();
   } catch (e) {
-    if (e.net && $("content").firstElementChild && !$("content").querySelector(".empty, .skel")) return;   // при обрыве — оставляем то, что видно
+    if ((e.net || e.name === "TimeoutError" || e.name === "AbortError") && $("content").firstElementChild && !$("content").querySelector(".empty, .skel")) return;   // при обрыве — оставляем то, что видно
     $("content").className = ""; $("content").innerHTML = `<div class="panel"><div class="result bad">${ic("warn")}<span>${esc(e.message)}</span></div></div>`; }
 }
 // Экран — контрастный терминал: последние строки, остальное по кнопке.
@@ -4408,14 +4467,26 @@ function renderTerm(lines) {
 async function liveChat() {                         // каждые 3 с: менялся ли журнал; изменился — дорисовываем, не сбивая прокрутку
   if (!current || tab !== "chat" || cur()?.status === "stopped" || histLoading) return;   // первая загрузка ещё идёт
   try {
-    const h = await api(`/api/history?w=${encodeURIComponent(current)}&rev=${encodeURIComponent(histRev)}`);
+    // «в очереди» у сообщений за пределами свежего хвоста (30) само не снимется — спрашиваем их состояние отдельно
+    const last = hist.at(-1)?.i ?? 0, stale = hist.filter((m) => m.queued === "wait" && m.i < last - 20).map((m) => m.i).slice(0, 30);
+    const h = await api(`/api/history?w=${encodeURIComponent(current)}&rev=${encodeURIComponent(histRev)}${stale.length ? "&wait=" + stale.join(",") : ""}`, undefined, undefined, undefined, AbortSignal.timeout(20000));
     markFresh();
+    const qch = applyQueued(h.queued);
     if (setTeam(h.team) && h.same) { const at = atEnd(220); renderChat(false); if (at) stickBottom(); }
+    else if (qch && h.same) renderChat(false);
     if (h.same) return;
     if (journalOf(histRev) !== journalOf(h.rev)) { histRev = h.rev || ""; hist = h.items; histMore = h.more; return renderChat(true); }
     histRev = h.rev || "";
     mergeChat(h);
   } catch (e) { /* связь показывает индикатор: нет ответа сервера 15 с — янтарная плашка */ }
+}
+function applyQueued(map) {                          // состояние очереди с сервера → сообщения на экране; → поменялось ли
+  let ch = false;
+  for (const [i, v] of Object.entries(map || {})) {
+    const m = hist.find((x) => x.i === +i);
+    if (m && (m.queued || "") !== v) { if (v) m.queued = v; else delete m.queued; ch = true; }
+  }
+  return ch;
 }
 // rev журнала — «<8 знаков id сессии>-<размер>-<время>» (transcripts.revision): другой id — другой разговор (окно
 // сменило журнал: /clear, /resume, или раньше панель брала «последний журнал папки»). Склеивать два разговора по
@@ -4597,6 +4668,7 @@ const busySince = {};
 const ACT_CLS = { sent: "run", delivered: "run", started: "run", working: "run", thinking: "run", queued: "wait", waiting: "wait", stuck: "bad", failed: "bad", interrupted: "bad", unsent: "bad", retrying: "wait", stopped: "halt", done: "done" };
 const ACT_OVER = ["done", "waiting", "idle", "failed", "stopped", "interrupted"];   // ход не идёт — таймера нет
 let liveAct = null, actLocal = null, actSkew = 0, actBusy = false, actTick = 0;
+const ACT_STALE = 45000;                             // мс: ответа /api/activity не было дольше — статус хода считаем устаревшим
 // Анти-мигание: фаза держится на экране не меньше ACT_DWELL; меняется только textContent. Эскалация — по времени без
 // нового хода и без смены фазы (ACT_ESC, с): «Проверить статус» → «Сообщить по готовности» → «Остановить».
 const ACT_DWELL = 900, ACT_ESC = [12, 20, 60], ACT_RUN = ["sent", "delivered", "started", "working", "thinking", "queued", "retrying", "stuck"];
@@ -4647,7 +4719,7 @@ function paintEsc() {
   const box = $("actx"); if (!box) return;
   const lv = actLevel(); if (String(lv) === box.dataset.lv) return;
   box.dataset.lv = String(lv); box.hidden = !lv;
-  box.innerHTML = !lv ? "" : `<button data-actx="check">${ic("refresh", "s16")}Проверить статус</button>`
+  box.innerHTML = !lv ? "" : `<button data-actx="check">${ic("refresh", "s16")}Проверить статус</button><button data-actx="reload">${ic("refresh", "s16")}Обновить</button>`
     + (lv >= 2 ? `<button data-actx="notify">${ic("bell", "s16")}Сообщить по готовности</button>` : "")
     + (lv >= 3 && meta?.role !== "viewer" ? `<button class="stop" data-actx="stop">${ic("stop", "s16")}Остановить</button>` : "");
 }
@@ -4659,7 +4731,7 @@ function actElapsed(sec) {
 }
 function actState() {                                // что показывать: своё «Отправлено», ответ сервера или запасной вариант
   if (actLocal && actLocal.w === current) return actLocal;
-  if (liveAct && liveAct.w === current) return liveAct;
+  if (liveAct && liveAct.w === current && (!liveAct.at || Date.now() - liveAct.at < ACT_STALE)) return liveAct;   // старше — не показываем: «выполняет команду» не висит
   const s = cur();                                  // сервер без /api/activity — как раньше: «работает» и превью шага
   if (s?.status === "busy") { busySince[s.id] ??= Date.now() / 1000; return { phase: "working", text: s.preview || "Работает", since: busySince[s.id] }; }
   if (s) delete busySince[s.id];
@@ -4705,11 +4777,11 @@ async function pollAct(force) {
   const w = current;
   try {
     const mids = OB?.ids() || [];
-    const d = await api("/api/activity?w=" + encodeURIComponent(w) + (mids.length ? "&ids=" + encodeURIComponent(mids) : ""));
+    const d = await api("/api/activity?w=" + encodeURIComponent(w) + (mids.length ? "&ids=" + encodeURIComponent(mids) : ""), undefined, undefined, undefined, AbortSignal.timeout(15000));
     OB?.apply(d.outbox);
     if (w !== current) return;
     actSkew = d.now ? d.now - Date.now() / 1000 : 0;
-    liveAct = { ...d, w };
+    liveAct = { ...d, w, at: Date.now() };
     paintAct();
     if ((d.phase === "waiting" && !askWaits()) || (d.phase !== "waiting" && askWaits()))
       api("/api/screen?w=" + encodeURIComponent(w)).then((s) => { if (w === current) { renderAsk(s.lines, s.auth, s.ask); loginNotice(s.login, w); } }).catch(() => {});
@@ -4722,6 +4794,10 @@ $("content").addEventListener("click", async (e) => {
   const x = e.target.closest("[data-actx]");
   if (x) {
     const w = current;
+    if (x.dataset.actx === "reload") {                // явное «Обновить»: переписка и статус заново, зависшее снимается
+      liveAct = null; actBusy = false; hist = []; histRev = ""; await loadContent(); await pollAct(true); toast("Обновлено");
+      return;
+    }
     if (x.dataset.actx === "check") {                 // обновить сейчас; всё так же — показать экран
       const before = actProg.key; await pollAct(true);
       if (actProg.key === before) setTab("screen"); else toast("Статус обновлён");
@@ -4808,6 +4884,7 @@ function renderChat(toBottom) {
     t.innerHTML = logBlock(key, "Код", text, text.split("\n")[0].trim().slice(0, 50)); pre.replaceWith(t.firstElementChild);
   }));
   msgs.forEach((el) => el.querySelectorAll(".bubble, .log pre").forEach(linkify));   // и в свёрнутом коде, и в «Терминал»
+  msgs.filter((el) => el.classList.contains("ai") && winMention(el)).forEach((el) => part("winlink").then((m) => m.chips(el.querySelector(".bubble") || el)).catch(() => {}));   // окно в ответе — кнопка-чип
   msgs.forEach(codeCopy);                                  // короткие блоки кода — с кнопкой «Копировать» справа сверху
   fresh.filter((el) => el.classList.contains("tmsg")).forEach((el) => linkify(el.querySelector(".tm-b")));
   if (fresh.some((el) => el.classList.contains("cmds"))) renderCmds();
@@ -5157,9 +5234,15 @@ async function say(full, btn, msg) {
   const saved = voiceSaved(w, msg, full);
   stopPlayer(true); const v = voice = { w, name, msg, full, state: "prep" }; renderChat(false); voiceUi();
   try {
-    const lead = String(hist.find((m) => m.i === msg)?.text || "").trim().split(/\s+/).join(" ").slice(0, 60);   // отпечаток сообщения: номера сдвигаются
+    const shown = String(hist.find((m) => m.i === msg)?.text || "");   // то, что человек видит на экране
+    const lead = Array.from(shown.trim().split(/\s+/).join(" ")).slice(0, 60).join("");   // отпечаток сообщения: номера сдвигаются; по знакам, не по половинкам эмодзи
     const url = `/api/tts?w=${encodeURIComponent(w)}&full=${full ? 1 : 0}${msg == null ? "" : "&msg=" + msg}${lead ? "&k=" + encodeURIComponent(lead) : ""}`;
-    const blob = DEMO ? demoTone() : await ttsFetch(url, v, saved?.t > 1);
+    let blob;
+    try { blob = DEMO ? demoTone() : await ttsFetch(url, v, saved?.t > 1); }
+    catch (e) {                                      // в журнале не нашлось — читаем текст с экрана, а не показываем ошибку
+      if (!shown.trim() || !/изменилось|не найдено/.test(e.message || "")) throw e;
+      blob = await ttsFetch(url + "&t=" + encodeURIComponent(shown.trim().slice(0, 6000)), v, false);
+    }
     if (voice !== v) return;                        // пока готовили — остановили, начали другое или сменили режим
     const fromHead = !!v.head; v.head = false;     // дальше играет полный ответ: его конец — настоящий конец
     await voiceLoad(blob, full, name, fromHead ? player().currentTime : saved?.t, fromHead);
@@ -6146,6 +6229,7 @@ $("integrationsView").addEventListener("click", (e) => {
     return confirmDanger(`Убрать «${pname(s)}»?`, () => busy(rm, "Убираю…", async () => { try { await api("/api/mcp/remove", { name: s.name }); toast("«" + pname(s) + "» убран"); loadMcp(true); } catch (err) { toast(err.message, 4500); } }));
   }
   if (c) return connectorView(mcpData.connectors[+c.dataset.c]);
+  if (p?.dataset.ways) return CONN.ways(mcpData, +p.dataset.p, +p.dataset.ways - 1, mcpForm, connectorView);
   if (p) return mcpForm(mcpData.presets[+p.dataset.p]);
   if (more) return moreView();
 });
@@ -7078,7 +7162,8 @@ async function start() {
   if (meta.role === "owner") loadSetup();                         // проверка «Claude готов?» не держит первый экран (T165)
   show("home"); setHome(params.get("view") === "integrations" ? "integrations" : "sessions");
   const wn = meta.whatsnew?.[0];
-  if (wn && store("whatsnew") !== wn.id && !DEMO) {
+  if (meta.lgd?.tag) lgdNews();                                   // версии LGD: один раз после каждой новой — «Что нового» в ней
+  else if (wn && store("whatsnew") !== wn.id && !DEMO) {
     store("wnPrev", store("whatsnew") || ""); store("whatsnew", wn.id);   // прежняя последняя — для отметки «новое» (js/whatsnew.js)
     if (store("seenAny")) { helpSheet("whatsnew"); sheet(wn.title, [...wn.items.map((t) => ({ info: true, label: t, icon: "check" })), { label: "Что нового", sub: "все обновления: что и когда", icon: "spark", run: () => part("whatsnew").then((m) => m.open()) }], "Понятно"); }
   }
@@ -7350,6 +7435,7 @@ async function simpleStart() {
   await sLoad(true); restoreDraft(); placeNotices();
   if (!SIM.timer) SIM.timer = setInterval(sTick, 1500);
   start.done = true; afterPaint(mdLoad);
+  if (meta?.lgd?.tag) setTimeout(lgdNews, 1500);                  // «Что нового» после обновления — и в простом режиме
   if (!DEMO) afterPaint(() => part("ladtour").then((m) => m.offer()).catch(() => {}));   // тур — предложить один раз
   keepAwake();
   goFromLink();

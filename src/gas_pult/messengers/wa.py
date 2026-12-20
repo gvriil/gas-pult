@@ -17,6 +17,17 @@ from pathlib import Path
 from gas_pult import messengers as M
 
 SCRIPT = Path(__file__).with_name("wa_bridge.mjs")
+# Коды закрытия соединения WhatsApp → понятный текст (человеку — не «нет связи»).
+CLOSE = {"405": "WhatsApp не принял версию клиента (405) — пульт обновит компонент; повторите через минуту",
+         "401": "WhatsApp отвязал это устройство — привяжите заново", "403": "WhatsApp отказал в доступе (403)",
+         "408": "WhatsApp не ответил вовремя — проверьте сеть сервера и повторите",
+         "428": "соединение с WhatsApp закрылось — повторите", "440": "этот вход уже открыт на другом устройстве",
+         "500": "WhatsApp отклонил вход (500) — повторите позже",
+         "503": "WhatsApp временно недоступен — повторите позже"}
+
+
+def why_closed(reason: str) -> str:
+    return CLOSE.get(str(reason), f"WhatsApp закрыл соединение (код {reason or 'неизвестен'})")
 
 
 class WhatsApp:
@@ -26,22 +37,32 @@ class WhatsApp:
         self.d, self.node, self.mods = d, node, mods
         self.auth = d / "auth"
         self.proc, self.reader, self.qr, self.open = None, None, "", False
-        self.started, self.waits = 0.0, {}
+        self.started, self.waits, self.closed = 0.0, {}, ""
+        self.scanned = False
 
     def _linked(self) -> bool:
         return bool(M.account("whatsapp")) and (self.auth / "creds.json").is_file()
 
-    async def _spawn(self):
+    def _drop_failed_auth(self):
+        """Неудачная привязка (номер в ``creds.json`` есть, ``account.json`` нет) мешает новой попытке: стираем вход
+        и начинаем с чистого листа. Привязанный аккаунт (account.json) — не трогаем."""
+        if not M.account("whatsapp") and (self.auth / "creds.json").is_file():
+            shutil.rmtree(self.auth, ignore_errors=True)
+
+    async def _spawn(self, fresh: bool = False):
         if self.proc and self.proc.returncode is None:
             return
+        if fresh:
+            self._drop_failed_auth()
         self.auth.mkdir(exist_ok=True, mode=0o700)
         script = self.mods / SCRIPT.name                # рядом с node_modules: так Node найдёт Baileys
         if not script.is_file() or script.read_bytes() != SCRIPT.read_bytes():
             shutil.copyfile(SCRIPT, script)
         self.proc = await asyncio.create_subprocess_exec(
             self.node, str(script), str(self.auth), cwd=str(self.mods), stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL, limit=1 << 20)
-        self.started, self.qr, self.open = time.monotonic(), "", False
+            stdout=asyncio.subprocess.PIPE, stderr=None, limit=1 << 20)      # stderr — в host.log рядом с мостом
+        self.started, self.qr, self.open, self.closed = time.monotonic(), "", False, ""
+        self.scanned = False
         self.reader = asyncio.ensure_future(self._read())
 
     async def _read(self):
@@ -56,14 +77,23 @@ class WhatsApp:
             kind = ev.get("ev")
             if kind == "qr":
                 self.qr = str(ev.get("qr") or "")
+            elif kind == "scanned":
+                self.scanned, self.qr = True, ""
             elif kind == "open":
-                self.open, self.qr = True, ""
+                self.open, self.qr, self.scanned = True, "", False
                 M.write_private(self.d / "account.json",
                                 json.dumps({"connected": True, "who": M.mask(str(ev.get("who") or ""))}))
             elif kind == "msg":
-                M.inbox_append(self.d, [{k: ev.get(k) for k in ("chat", "name", "from", "ts", "text")}])
+                M.inbox_append(self.d, [{k: ev.get(k) for k in ("id", "chat", "name", "from", "ts", "text")}])
+            elif kind == "history":                     # недавняя история: до 30 сообщений на чат за 14 дней
+                M.inbox_append(self.d, [{k: x.get(k) for k in ("id", "chat", "name", "from", "me", "ts", "text")}
+                                        for x in ev.get("items") or [] if isinstance(x, dict)])
+            elif kind == "names":
+                M.names_add(self.d, ev.get("list") or [])
             elif kind in ("sent", "pair") and (fut := self.waits.pop(str(ev.get("rid")), None)) and not fut.done():
                 fut.set_result(ev)
+            elif kind == "close" and ev.get("reason") != "logged_out":
+                self.closed = str(ev.get("reason") or "")
             elif kind == "close" and ev.get("reason") == "logged_out":   # телефон отвязал устройство
                 (self.d / "account.json").unlink(missing_ok=True)
                 shutil.rmtree(self.auth, ignore_errors=True)
@@ -84,19 +114,24 @@ class WhatsApp:
     async def status(self) -> dict:
         return {"linked": self._linked(), "open": self.open, "qr": bool(self.qr)}
 
+    def _why(self) -> str:
+        return why_closed(self.closed) if self.closed else "мост WhatsApp завершился — подробности в host.log"
+
     async def link(self) -> dict:
         """QR для привязки: строка Baileys (панель рисует картинку). Привязан — ``linked``."""
         if self._linked() and self.open:
             return {"linked": True}
-        await self._spawn()
+        await self._spawn(fresh=True)
         until = time.monotonic() + 25
         while time.monotonic() < until:
             if self.open:
                 return {"linked": True}
+            if self.scanned:                            # отсканировали: ждём, пока WhatsApp завершит связывание
+                return {"scanned": True}
             if self.qr:
                 return {"uri": self.qr}
-            if self.proc.returncode is not None:
-                raise RuntimeError("мост WhatsApp завершился — проверьте установку Baileys")
+            if self.proc.returncode is not None or self.closed:
+                raise RuntimeError(self._why())
             await asyncio.sleep(0.2)
         raise RuntimeError("WhatsApp не выдал QR за 25 секунд — попробуйте ещё раз")
 
@@ -108,10 +143,14 @@ class WhatsApp:
             raise ValueError("номер — с кодом страны, например +7 999 123-45-67")
         if self._linked() and self.open:
             return {"linked": True}
-        await self._spawn()
+        await self._spawn(fresh=True)
         until = time.monotonic() + 15
         while time.monotonic() < until and not (self.qr or self.open):   # Baileys готов принять запрос кода
+            if self.proc.returncode is not None or self.closed:
+                raise RuntimeError(self._why())
             await asyncio.sleep(0.2)
+        if not (self.qr or self.open):
+            raise RuntimeError("WhatsApp не ответил за 15 секунд — повторите")
         rid = secrets.token_hex(4)
         fut = asyncio.get_running_loop().create_future()
         self.waits[rid] = fut
@@ -137,14 +176,24 @@ class WhatsApp:
 
     async def chats(self, limit: int = 40) -> dict:
         await self.inbox()
-        seen: dict[str, dict] = {}
+        names, seen = M.names_read(self.d), {}
         for x in M.inbox_read(self.d):
-            seen[x["chat"]] = {"id": x["chat"], "name": x.get("name") or x["chat"], "last": x.get("ts")}
-        return {"chats": sorted(seen.values(), key=lambda c: -(c["last"] or 0))[:int(limit)]}
+            c = seen.setdefault(x["chat"], {"id": x["chat"], "name": "", "last": 0})
+            c["last"] = max(c["last"] or 0, x.get("ts") or 0)
+            c["said"] = c.get("said") or ("" if x.get("me") else x.get("name") or "")
+        out = []
+        for c in seen.values():
+            kind = "group" if c["id"].endswith("@g.us") else "user"
+            out.append({"id": c["id"], "name": M.chat_label(c["id"], names, c["said"] if kind == "user" else ""),
+                        "kind": kind, "last": c["last"]})
+        return {"chats": sorted(out, key=lambda c: -(c["last"] or 0))[:int(limit)]}
 
     async def messages(self, chat: str = "", limit: int = 30) -> dict:
         await self.inbox()
-        return {"messages": M.inbox_read(self.d, chat=str(chat))[-int(limit):]}
+        names = M.names_read(self.d)
+        out = [{**x, "chat_name": M.chat_label(x["chat"], names, x.get("name") or "")}
+               for x in M.inbox_read(self.d, chat=str(chat))[-int(limit):]]
+        return {"messages": out}
 
     async def send(self, params: dict) -> dict:
         await self._fresh()

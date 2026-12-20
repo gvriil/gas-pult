@@ -121,6 +121,13 @@ class TalksPart:
                  "ts": time.strftime("%Y-%m-%d %H:%M", time.gmtime(r["created_at"]))}
                 for k, r in enumerate(sorted(rows, key=lambda r: r["created_at"]))]
 
+    def queued_states(self, w: dict, ids: list[int]) -> dict[str, str]:
+        """Нынешнее состояние очереди у сообщений ленты с номерами ``ids``: "wait" — ещё в очереди, "read" — прочитано
+        по ходу работы, "" — в очереди больше нет (взято ходом или убрано). Панель снимает по нему плашку."""
+        items, _ = self.chat_history(w, 100000, None)
+        now = {it.get("i"): it.get("queued") or "" for it in items}
+        return {str(i): now.get(i, "") for i in ids}
+
     def chat_rev(self, w: dict, home=None) -> str:
         """Версия ленты чата — версия журнала его нынешней сессии и сколько сессий до неё: связали прежнюю — лента уже
         другая, хотя журнал не менялся (агент Codex получает свою сессию после первого ответа)."""

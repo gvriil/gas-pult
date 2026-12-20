@@ -6461,6 +6461,57 @@
    }
   },
 
+  "/api/messengers/token": {
+   "post": {
+    "summary": "VK и MAX: ключ сообщества / токен бота (проверка, хранится 0600)",
+    "tags": [
+     "Мессенджеры"
+    ],
+    "operationId": "post_messengers_token",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "svc": {},
+         "token": {},
+         "accepted": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "who": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/messengers/allow": {
    "post": {
     "summary": "Мессенджеры: какие чаты видит модель",
@@ -16550,6 +16601,13 @@
       }
      },
      {
+      "name": "wait",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
       "name": "rev",
       "in": "query",
       "schema": {
@@ -17177,6 +17235,13 @@
      },
      {
       "name": "k",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "t",
       "in": "query",
       "schema": {
        "type": "string"
@@ -18162,6 +18227,57 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/messengers/history-erase": {
+   "post": {
+    "summary": "Мессенджеры: стереть переписку (только с confirm)",
+    "tags": [
+     "Мессенджеры"
+    ],
+    "operationId": "post_messengers_history_erase",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "svc": {},
+         "confirm": {},
+         "accepted": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "erased": {}
+         }
         }
        }
       }
@@ -19430,6 +19546,13 @@
       }
      },
      {
+      "name": "wait",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
       "name": "rev",
       "in": "query",
       "schema": {
@@ -19590,6 +19713,7 @@
           "uid": {},
           "build": {},
           "whatsnew": {},
+          "lgd": {},
           "prefs": {},
           "ui": {},
           "terms": {},
