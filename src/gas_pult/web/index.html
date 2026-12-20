@@ -1190,6 +1190,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
     background: var(--bg-page, var(--bg-surface)); border-bottom: 1px solid var(--border-subtle); }
   .fullyes[hidden] { display: none; }
   .fullyes .s-lbl { margin: 0; } .fullyes .s-yc.mine { border-color: var(--status-approval); }
+  .fullyes .s-fold { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+  .fullyes .s-fold .i { width: 16px; height: 16px; transition: transform .15s; } .fullyes .s-fold.off .i { transform: rotate(-90deg); }
   body.simple-on .fullyes { display: none; }
   /* упоминание окна в ответе — чип; «Назад к чату» после перехода по нему (js/winlink.js, ядро: winGo) */
   .winchip { display: inline-flex; align-items: center; max-width: 100%; margin: 0 1px; padding: 0 9px; border: 1px solid var(--border-subtle);
