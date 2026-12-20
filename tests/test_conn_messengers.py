@@ -28,3 +28,11 @@ def test_consent_inline_with_general_consent():
 
 def test_one_main_button():
     assert SRC.count('class="btn cc-main"') + SRC.count('btn cc-main') >= 4 and "btn danger wide" in SRC
+
+
+def test_whatsapp_qr_first_code_is_fallback():
+    wa = SRC[SRC.index('if (svc === "whatsapp")'):SRC.index("// Signal:")]
+    assert wa.index('main("waQr"') < wa.index('id="waAlt"')                    # QR — главный, код — ниже, свёрнут
+    assert "<details" in wa and "r.scanned" in wa and "r.linked" in wa and "msg-qr big" in wa
+    assert "c.poll" in wa and "c.qr_ttl" in wa and "Код обновится через" in wa
+    assert "/api/messengers/link" in wa and "/api/messengers/pair" in wa

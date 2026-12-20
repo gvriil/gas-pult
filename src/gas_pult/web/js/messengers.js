@@ -11,6 +11,7 @@ css.textContent = `
 .msg-risk { border-left: 3px solid var(--status-danger); }
 .msg-qr { display: block; width: min(260px, 100%); aspect-ratio: 1; margin: 10px auto; border-radius: 12px; background: #fff; padding: 6px; image-rendering: pixelated; }
 .msg-cmd { white-space: pre-wrap; word-break: break-all; font-size: 13px; background: var(--bg-subtle); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+.msg-qr.big { width: min(320px, 100%); }
 .msg-pair { font: 600 28px/1.2 var(--font-mono, monospace); letter-spacing: .12em; text-align: center; padding: 14px; margin: 8px 0; background: var(--bg-subtle); border-radius: 12px; user-select: all; }
 .msg-chats label { display: flex; align-items: center; gap: 10px; min-height: 44px; border-bottom: 1px solid var(--border-subtle); }
 .msg-chats label small { color: var(--text-muted); margin-left: auto; }
@@ -111,17 +112,42 @@ async function cardSheet(svc, start) {
   }
 
   if (svc === "whatsapp") {
-    box.innerHTML = `${lead()}<div data-st="phone">${cc.phoneField("waPhone")}<p class="note">Номер этого WhatsApp. Не сохраняется.</p>
-        ${cc.agreeRow("mcAgree")}${main("waSend", "send", "Получить код")}</div>
-      <div data-st="pair" hidden><p class="note">Введите этот код в WhatsApp:</p><div class="msg-pair" id="waCode"></div>
-        <button class="btn ghost" type="button" id="waCopy">${ic("copy")}Скопировать код</button></div><div data-out></div>`;
-    const tel = cc.wirePhone("waPhone", () => agree?.sync());
-    gate($("waSend"), () => tel.valid());
+    // QR — главный путь (владелец 20.12): крупный код, таймер, «отсканировано → подключено»; код с номером — запасной, ниже
+    box.innerHTML = `${lead()}${cc.agreeRow("mcAgree")}${main("waQr", "plus", "Показать QR-код")}
+      <div data-st="qr" hidden><div id="waQrImg"></div><p class="note" id="waQrNote"></p></div><div data-out></div>
+      <details class="cc-adv" id="waAlt"><summary>Не получается отсканировать? Войти по коду</summary>
+        <div data-st="phone">${cc.phoneField("waPhone")}<p class="note">Номер этого WhatsApp. Не сохраняется. Подходит, когда WhatsApp открыт на этом же телефоне.</p>
+          <button class="btn ghost" id="waSend" type="button" disabled>${ic("send")}Получить код</button></div>
+        <div data-st="pair" hidden><p class="note">Введите этот код в WhatsApp (Связанные устройства → Привязать по номеру телефона):</p><div class="msg-pair" id="waCode"></div>
+          <button class="btn ghost" type="button" id="waCopy">${ic("copy")}Скопировать код</button></div></details>`;
+    const tel = cc.wirePhone("waPhone", () => sync());
+    const sync = () => { $("waSend").disabled = !(tel.valid() && (!agree || agree.ok())); };
+    gate($("waQr"), () => true).then(() => box.querySelector("#mcAgree")?.addEventListener("change", sync));
+    $("waQr").onclick = (e) => { if (!guard()) return; busy(e.currentTarget, "Готовлю код…", async () => {
+      try {
+        await consent();
+        out().innerHTML = res("wait", "wait", "Готовлю QR-код — до 20 секунд…");
+        let last = "", at = 0, seen = false;
+        const tick = async () => {
+          const r = await api("/api/messengers/link", { svc });
+          if (r.linked) { await done(); return true; }
+          if (r.scanned) { out().innerHTML = res("ok", "check", "Отсканировано — связываю с WhatsApp…"); $("waQrNote").textContent = ""; seen = true; return false; }
+          if (r.qr && r.qr !== last) { last = r.qr; at = Date.now(); $("waQrImg").innerHTML = `<img class="msg-qr big" alt="QR-код для привязки WhatsApp" src="${esc(r.qr)}">`; }
+          box.querySelector("[data-st=qr]").hidden = false; $("waQr").hidden = true; box.querySelector("#mcAgreeRow").hidden = true;
+          out().innerHTML = res("wait", "wait", "Жду, пока вы отсканируете код. На телефоне: WhatsApp → Связанные устройства → Привязка устройства.");
+          return false;
+        };
+        const left = () => { const n = Math.max(0, (c.qr_ttl || 20) - Math.floor((Date.now() - at) / 1000)); const t = $("waQrNote"); if (t && last && !seen) t.textContent = n ? `Код обновится через ${n} с — отсканировать можно любой` : "Обновляю код…"; };
+        if (await tick()) return;
+        watch((c.poll || 5) * 1000, tick);
+        if (!DEMO) { const t = setInterval(() => { if (!alive || !bg.isConnected) return clearInterval(t); left(); }, 1000); } else left();
+      } catch (err) { fail(err); }
+    }); };
     $("waSend").onclick = (e) => { if (!guard()) return; busy(e.currentTarget, "Готовлю код…", async () => {
       try {
         await consent();
         const r = await api("/api/messengers/pair", { svc, phone: tel.get() });
-        tel.clear(); box.querySelectorAll("[data-st]").forEach((d) => { d.hidden = d.dataset.st !== "pair"; });
+        tel.clear(); box.querySelectorAll("#waAlt [data-st]").forEach((d) => { d.hidden = d.dataset.st !== "pair"; });
         $("waCode").textContent = r.code; $("waCopy").onclick = () => copyText(r.code);
         out().innerHTML = res("wait", "wait", "Жду, пока вы введёте код в WhatsApp…"); watch(4000, gone);
       } catch (err) { fail(err); }
