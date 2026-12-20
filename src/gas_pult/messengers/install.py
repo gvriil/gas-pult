@@ -107,6 +107,13 @@ def install_telethon() -> None:
     _run([str(d / "venv" / "bin" / "pip"), "install", "--quiet", M.TELETHON], None, NPM_TIMEOUT, "Telegram (Telethon)")
 
 
+def install_maxweb() -> None:
+    d = M.root() / "maxweb"
+    d.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _run(["python3", "-m", "venv", str(d / "venv")], None, 120, "MAX (venv)")
+    _run([str(d / "venv" / "bin" / "pip"), "install", "--quiet", M.PYMAX], None, NPM_TIMEOUT, "MAX (PyMax)")
+
+
 def ensure(svc: str) -> bool:
     """Поставить или обновить нужное для ``svc``. True — что-то сделали. Ошибка — ``NotInstalled`` с причиной."""
     if M.need_install(svc) is None and not outdated(svc):
@@ -114,6 +121,7 @@ def ensure(svc: str) -> bool:
     with _lock:                                           # два запроса подряд — одна установка
         if M.need_install(svc) is None and not outdated(svc):
             return False
-        {"whatsapp": install_baileys, "signal": install_signal, "telegram": install_telethon}[svc]()
+        {"whatsapp": install_baileys, "signal": install_signal, "telegram": install_telethon,
+         "maxweb": install_maxweb}[svc]()
         M.stop(svc)                                       # старый мост остановить: он держит прежнюю версию
         return True

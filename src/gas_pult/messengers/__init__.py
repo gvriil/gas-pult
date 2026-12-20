@@ -30,6 +30,7 @@ IDLE = 600                                   # 10 минут без запрос
 INBOX_MAX = 2000                             # строк во входящих на диске (старое отрезается; история — до 30 на чат)
 SRC = Path(__file__).resolve().parents[2]    # папка src: PYTHONPATH процесса моста
 TELETHON = "telethon==1.45.0"
+PYMAX = "maxapi-python==2.5.0"                       # неофициальный веб-клиент MAX (maxweb.py), закреплён
 BAILEYS = "@whiskeysockets/baileys@7.2.4"            # 7.0.0-rc14 WhatsApp отклоняет (405), 20.12
 SIGNAL_CLI = "0.14.11"
 
@@ -49,6 +50,11 @@ CATALOG = [
      "kind": "risk"},
     # VK и MAX — по официальным API с ключом (tokenbot.py). Личные аккаунты: VK не выдаёт новым приложениям право
     # «messages» для ключа пользователя, у MAX API личного аккаунта нет (ссылки — в tokenbot.py и docs/MESSENGERS.md).
+    # Личный MAX — как устройство по QR (веб-клиент MAX, неофициально; решение владельца 20.12 и 0014).
+    {"id": "maxweb", "title": "MAX (личный аккаунт)",
+     "about": "Ваш аккаунт как веб-устройство: читать чаты, отвечать — после «Да»",
+     "how": "QR на экране: MAX → Устройства → Привязать устройство; на одном телефоне — откройте ссылку в MAX.",
+     "kind": "risk"},
     {"id": "vk", "title": "VK (сообщество)", "about": "Сообщения вашего сообщества: читать, отвечать — после «Да»",
      "how": "Ключ доступа сообщества с правом «Сообщения» — один раз вставить; дальше пульт слушает входящие сам.",
      "kind": "token"},
@@ -59,7 +65,7 @@ CATALOG = [
      "how": "Токен бота из кабинета MAX для партнёров (ИП, самозанятый или организация РФ) — один раз вставить. "
             "API личного аккаунта у MAX нет.", "kind": "token"},
 ]
-SERVICES = ("telegram", "signal", "whatsapp", "vk", "max")
+SERVICES = ("telegram", "signal", "whatsapp", "vk", "max", "maxweb")
 OFF: tuple = ()                                       # каналы, закрытые для новой привязки (0014: таких нет)
 TITLES = {c["id"]: c["title"] for c in CATALOG}
 
@@ -70,6 +76,8 @@ CONSENT_TEXT = {
                  "Отправить сообщение модель может только черновиком и только после вашего «Да» в панели."),
     "signal": ("Пульт подключается к вашему Signal как ещё одно связанное устройство. Модель читает чаты, "
                "отправить может только после вашего «Да». «Отключить» стирает вход с сервера."),
+    "maxweb": ("Пульт подключается к вашему MAX как ещё одно веб-устройство. Модель читает чаты, отправить может "
+               "только после вашего «Да». «Отключить» стирает вход с сервера; переписка остаётся."),
     "vk": ("Пульт читает сообщения вашего сообщества VK и готовит ответы; отправить может только после вашего «Да». "
            "Ключ сообщества хранится на сервере в закрытом файле; «Отключить» его стирает."),
     "max": ("Пульт читает сообщения вашего бота MAX и готовит ответы; отправить может только после вашего «Да». "
@@ -173,6 +181,20 @@ def telethon_python() -> str:
     return ""
 
 
+def maxweb_python() -> str:
+    """Python с PyMax (MAX web): ``GAS_MSG_MAXWEB_PY``, свой venv в папке данных или этот же Python."""
+    env = os.environ.get("GAS_MSG_MAXWEB_PY")
+    if env:
+        return env
+    own = root() / "maxweb" / "venv" / "bin" / "python"
+    if own.is_file():
+        return str(own)
+    try:
+        return sys.executable if importlib.util.find_spec("pymax") else ""
+    except ValueError:                                  # модуль подставлен без spec (тесты)
+        return sys.executable
+
+
 def signal_bin() -> str:
     env = os.environ.get("GAS_MSG_SIGNAL_CLI")
     if env:
@@ -194,6 +216,8 @@ def need_install(svc: str) -> dict | None:
     d = root() / svc
     if svc == "telegram" and not telethon_python():
         return {"what": "Telethon (Python)", "cmd": f"python3 -m venv {d}/venv && {d}/venv/bin/pip install {TELETHON}"}
+    if svc == "maxweb" and not maxweb_python():
+        return {"what": "PyMax (MAX web)", "cmd": f"python3 -m venv {d}/venv && {d}/venv/bin/pip install {PYMAX}"}
     if svc == "signal" and not signal_bin():
         url = (f"https://github.com/AsamK/signal-cli/releases/download/v{SIGNAL_CLI}/"
                f"signal-cli-{SIGNAL_CLI}-Linux-native.tar.gz")
@@ -248,7 +272,7 @@ def running(svc: str) -> bool:
 
 
 def command(svc: str) -> list[str]:
-    py = telethon_python() if svc == "telegram" else sys.executable
+    py = telethon_python() if svc == "telegram" else maxweb_python() if svc == "maxweb" else sys.executable
     return [py or sys.executable, "-m", "gas_pult.messengers.host", svc]
 
 
@@ -330,6 +354,9 @@ CARDS = {
                  "pair_experimental": True},      # вход по коду (``pair``) — запасной, причина отказа не подтверждена
     "signal": {"steps": ["Нажмите «Открыть в Signal» на этом телефоне.", "Подтвердите привязку в Signal."],
                "inputs": [], "post": ["link"], "url": "", "same_phone": True},
+    "maxweb": {"steps": ["MAX → Устройства → Привязать устройство.",
+                         "Наведите камеру на QR на экране (он обновляется сам)."],
+               "inputs": [], "post": ["link"], "url": "", "same_phone": False, "qr_ttl": 20, "poll": 5},
     "vk": {"steps": ["Откройте сообщество → Управление → Работа с API → Ключи доступа → создайте ключ с правом "
                      "«Сообщения сообщества» (и включите Long Poll).", "Вставьте ключ сюда."],
            "inputs": ["token"], "post": ["token"], "url": "https://dev.vk.com/ru/api/community-messages/getting-started",
@@ -392,7 +419,7 @@ def disconnect(svc: str) -> dict:
     for name in ("account.json", "api.json", "consent.json", "token.json", "allowed.json", "tg.session",
                  "tg.session-journal"):
         (d / name).unlink(missing_ok=True)
-    for sub in ("auth", "data"):                      # WhatsApp — файлы входа Baileys, Signal — данные signal-cli
+    for sub in ("auth", "data", "work"):              # WhatsApp — файлы входа Baileys, Signal — данные signal-cli
         if (d / sub).is_dir() and not (d / sub).is_symlink():
             shutil.rmtree(d / sub, ignore_errors=True)
     return {"ok": True}
