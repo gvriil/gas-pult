@@ -12882,6 +12882,53 @@
    }
   },
 
+  "/api/calendars/icloud/check": {
+   "post": {
+    "summary": "«Проверить» календарь iCloud (Apple ID, пароль приложения); не сохраняет",
+    "tags": [
+     "Интеграции, репозитории, модули"
+    ],
+    "operationId": "post_calendars_icloud_check",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "user": {},
+         "token": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/stopped/clear": {
    "post": {
     "summary": "«Убрать все остановленные» — окна закрыты, журналы остаются",

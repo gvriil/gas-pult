@@ -104,7 +104,7 @@ function items(d) {
   const wayOf = {};
   (d.connectors || []).forEach((c, i) => { const k = c.alt ? (d.presets || []).findIndex((p) => p.id === c.alt) : -1; if (k >= 0) wayOf[k] = i; });
   (d.presets || []).forEach((p, i) => {
-    if (p.id === "stdio" || p.id === "http") return;
+    if (p.id === "stdio" || p.id === "http" || p.id === "icloud") return;      // iCloud — своя карточка (calkeys.js)
     const way = wayOf[i], ci = way === undefined ? null : d.connectors[way];
     const st = presetSt(p), viaClaude = ci && connSt(ci) === "on";
     out.push({ cat: p.cat || "other", attr: `data-p="${i}"${way === undefined ? "" : ` data-ways="${way + 1}"`}`, id: p.id, title: p.title, about: p.about,
@@ -155,6 +155,8 @@ export function goTiles(id, d) {
   if (id === "data" && meta?.space && ["member", "admin"].includes(meta?.role)) return [   // «Данные» человека пространства (0015)
     entry("gcal", "Календарь", "Google Календарь по ссылке iCal — только чтение; ссылка хранится у вашего пространства", "календарь google ical события встречи"),
     `<div class="tile cn-off" aria-disabled="true" data-s="диск документы файлы"><div class="tl-head">${mono("Диск", "drive")}<span class="tl-title">Диск и документы</span></div><small>В пространстве их подключает владелец</small></div>`].join("");
+  if (id === "data" && !meta?.space && ["member", "admin"].includes(meta?.role))                          // у владельца — в «Календарях»
+    return entry("icloud", "Календарь iCloud", "Apple ID и пароль приложения — только чтение; пароль хранится у вас", "календарь icloud apple события");
   if (id === "dev" && meta?.space && meta?.role !== "viewer") return entry("smcp", "Серверы пространства", "GitHub, Linear, поиск, свой сервер — ключи хранятся у пространства", "mcp github linear сервер");
   if (id === "pc" && meta?.role === "owner") return entry("bridge", "Компьютеры — ваш браузер", "пульт управляет Chrome на вашем компьютере", "мост chrome браузер компьютер");
   if (id === "biz" && ((meta?.role === "owner" && !meta?.space) || (meta?.space && ["member", "admin"].includes(meta?.role))))
@@ -173,6 +175,7 @@ export function render(box, d, keep) {
       else if (g.dataset.go === "push") part("push").then((m) => m.open());
       else if (g.dataset.go === "tg") part("invite").then((m) => m.tgConnect());
       else if (g.dataset.go === "smcp") part("spacemcp").then((m) => m.open());
+      else if (g.dataset.go === "icloud") part("calkeys").then((m) => m.icloudSheet(() => typeof loadMcp === "function" && loadMcp(true)));
       else if (g.dataset.go === "gcal") part("spacemcp").then((m) => m.open("", "gcal"));
     });
   }

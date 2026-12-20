@@ -62,7 +62,7 @@ CONFIRM = {"/api/run", "/api/run/term", "/api/tasks/run", "/api/desktop/open", "
            "/api/tty/type", "/api/tty/key"}
 CONFIRM_API = ("/api/confirm/start", "/api/confirm/verify", "/api/confirm/check")
 # Участнику и владельцу, в том числе чтение: интеграции — у каждого свои (его папка Claude Code), наблюдателю — нет.
-MEMBER_ONLY = {"/api/mcp", "/api/mcp/connected"}
+MEMBER_ONLY = {"/api/mcp", "/api/mcp/connected", "/api/calendars/icloud/check"}
 # Живой терминал (задача 50): клавиши и текст прямо в окно, вся история tmux. Только в режиме разработчика (владелец
 # и участник с «Экраном терминала» не в простом режиме — ``H.dev_tty``); наблюдателю, пространству и фокусу — нет.
 TTY = ("/api/tty", "/api/tty/type", "/api/tty/key", "/api/tty/size")
@@ -214,6 +214,7 @@ SPACE_EMPTY = {"/api/mcp": {"servers": [], "presets": [], "connectors": [], "car
 # метки — красная проверка rules (``api_spec.unlabeled``), а не молчаливый 403 у клиента. Открыть адрес участнику —
 # перенести его в SPACE_OK (его тут же проверит test_space_isolation).
 SPACE_CLOSED = frozenset({
+    "/api/calendars/icloud/check",     # «Проверить» iCloud: пространству — отдельным шагом (после решения владельца)
     "/api/active", "/api/agy", "/api/agy/prefs", "/api/bridge/bridge.mjs", "/api/bridge/claim", "/api/bridge/code",
     "/api/bridge/install.ps1", "/api/bridge/install.sh", "/api/bridge/rpc", "/api/bridge/ws", "/api/commands",
     "/api/confirm/check", "/api/confirm/start", "/api/confirm/verify", "/api/debug/shell/end",

@@ -368,6 +368,18 @@ def own_folder(folder: str, home: Path) -> str:
     return str(target)
 
 
+def icloud_creds(user: str, token: str) -> tuple[str, str]:
+    """Apple ID и пароль приложения Apple (16 латинских букв) — проверка формата; общая для хозяина, человека и
+    пространства (space_mcp) и для «Проверить» (calkeys.icloud_check). Пароль приводится к виду ``abcdefghijklmnop``."""
+    user, pw = str(user or "").strip(), str(token or "").lower().replace(" ", "")
+    if not re.match(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,}$", user, re.I):
+        raise ValueError("Apple ID — адрес почты, например name@icloud.com")
+    if not APPLE_PW.match(pw):
+        raise ValueError("пароль приложения Apple — 16 латинских букв (abcd-efgh-ijkl-mnop); обычный пароль "
+                         "Apple ID не подходит")
+    return user, pw
+
+
 GCAL_URL = re.compile(r"^https://calendar\.google\.com/calendar/ical/\S+\.ics$")
 
 
@@ -427,12 +439,7 @@ def builtin(p: dict, name: str, vals: dict, home: Path | None) -> dict:
         return {"type": "stdio", "command": sys.executable or "python3", "args": [str(CAL_SERVER)],
                 "env": {"GAS_CAL_KEY_DIR": str(kd), "GAS_CAL_WRITE": "0"}}
     elif p["server"] == "calendar":
-        user, pw = vals["user"], vals["token"].lower().replace(" ", "")
-        if not re.match(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,}$", user, re.I):
-            raise ValueError("Apple ID — адрес почты, например name@icloud.com")
-        if not APPLE_PW.match(pw):
-            raise ValueError("пароль приложения Apple — 16 латинских букв (abcd-efgh-ijkl-mnop); обычный пароль "
-                             "Apple ID не подходит")
+        user, pw = icloud_creds(vals["user"], vals["token"])
         if vals.get("write") not in ("0", "1"):
             raise ValueError("выберите: только чтение или можно создавать")
         kd = d / f"{name}.calendar"
