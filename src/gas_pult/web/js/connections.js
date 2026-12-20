@@ -24,6 +24,9 @@ const CSS = `
 .cn-cat .tile .chip, .cn-cat .tile small.chip { grid-column: 2; margin: 0; align-self: center; justify-self: end; }
 .cn-cat .tile .cn-st { margin-top: 0; }
 .cn-cat .tile[data-more] { display: flex; align-items: center; gap: 10px; }   /* группа — под липким поиском и шапкой не прячется */
+.cn-intro { position: relative; padding-right: 28px; } .cn-x { position: absolute; top: -2px; right: 0; border: 0; background: none; color: var(--text-muted); padding: 4px; min-width: 28px; min-height: 28px; }
+.cn-fold { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: none; padding-left: 0; text-align: left; cursor: pointer; }
+.cn-fold .i { transition: transform .15s; } .cn-fold.off .i { transform: rotate(-90deg); }
 .cn-cat[hidden], .tile[hidden], .cn-conn .chip[hidden] { display: none !important; }
 .tile .cn-st { align-self: flex-start; margin-top: auto; }
 .tile.cn-err { border-color: color-mix(in srgb, var(--status-danger) 45%, var(--border-subtle)); }
@@ -136,6 +139,11 @@ function tile(x) {
   return `<button class="tile ${cls}" ${x.attr} data-s="${esc(hay(x))}">${head}
     <small>${esc(short(x.about))}</small>${x.claude && dev() ? `<small class="chip space">${esc(T("int.claude.chip"))}</small>` : ""}${x.any && dev() ? `<small class="chip" title="${esc(T("int.any.note"))}">${esc(T("int.any.chip"))}</small>` : ""}${chip(x.st)}</button>`;
 }
+const NOTE_KEY = "gp.hide.connNote", ON_KEY = "gp.fold.connOn";
+const hideNote = () => { try { return localStorage.getItem(NOTE_KEY) === "1"; } catch (e) { return false; } };
+const foldOn = () => { try { return localStorage.getItem(ON_KEY) === "1"; } catch (e) { return false; } };
+const memo = (k, v) => { try { v ? localStorage.setItem(k, "1") : localStorage.removeItem(k); } catch (e) { /* без памяти — на этот раз */ } };
+
 export function skeleton() {
   const sk = '<div class="tile skel"><i></i><i></i><i></i></div>';
   return `<div class="cn-search"><div class="inp"><input type="search" placeholder="Найти сервис" disabled aria-label="Найти сервис"></div></div>
@@ -194,9 +202,9 @@ export function render(box, d, keep) {
     : ok.length ? `<div class="conn cn-conn">${ok.map((s) => `<span class="chip ok" data-s="${esc(low(s.name))}">${LOGOS?.byName(s.name) || ic("check", "s16")}${esc(pname(s))}</span>`).join("")}</div>`
     : '<p class="note">Пока ничего. Выберите сервис ниже.</p>';
   box.innerHTML = `<div class="cn-search"><div class="inp">${ic("search")}<input id="connQ" type="search" placeholder="Найти сервис: название или для чего" aria-label="Найти сервис" autocomplete="off" value="${esc(q)}"></div></div>
-    <p class="note">${note}</p>
-    <div class="section">Подключено</div>
-    ${connected}
+    ${hideNote() ? "" : `<p class="note cn-intro">${note} <button type="button" class="cn-x" data-hide-note aria-label="Скрыть подсказку" title="Скрыть (вернуть — «Настройки» → «Вернуть скрытые подсказки»)">${ic("x", "s16")}</button></p>`}
+    <button type="button" class="section cn-fold${foldOn() ? " off" : ""}" data-fold-on aria-expanded="${!foldOn()}">${ic("chev", "s16")}Подключено</button>
+    ${foldOn() ? "" : connected}
     ${bad.map((s) => `<div class="card cn-bad" data-s="${esc(low(s.name))}" style="margin-top:8px;cursor:default"><div class="row">${LOGOS?.byName(s.name) || ""}<span class="name" style="flex:1">${esc(pname(s))}</span><span class="chip bad">${/auth/i.test(s.state) ? "нужен вход" : "ошибка"}</span>
       <button class="btn danger sm rm-inline" data-rm="${srv.indexOf(s)}">Отключить</button></div></div>`).join("")}
     ${SEGS.map(([id, title]) => {
@@ -220,6 +228,8 @@ export function render(box, d, keep) {
     box.querySelector(".cn-search").insertAdjacentHTML("beforeend", `<nav class="cn-jump" aria-label="Группы">${secs.map((x) => `<button type="button" data-jump="${esc(x.dataset.cat)}">${esc(x.querySelector(".section").textContent)}</button>`).join("")}</nav>`);
     box.querySelector(".cn-jump").onclick = (e) => { const b = e.target.closest("[data-jump]"); if (b) box.querySelector(`.cn-cat[data-cat="${b.dataset.jump}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }); };
   }
+  box.querySelector("[data-hide-note]")?.addEventListener("click", () => { memo(NOTE_KEY, true); box.querySelector(".cn-intro")?.remove(); });
+  box.querySelector("[data-fold-on]")?.addEventListener("click", () => { memo(ON_KEY, !foldOn()); render(box, d, true); });
   const inp = box.querySelector("#connQ");
   inp.oninput = () => filter(box);
   box.querySelector("#connReset").onclick = () => { inp.value = ""; filter(box); inp.focus(); };

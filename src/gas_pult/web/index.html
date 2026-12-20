@@ -7537,6 +7537,11 @@ wideMQ.addEventListener?.("change", () => { show(view); refresh(); });
 termWrap = store("termWrap") === "1";
 if (DEMO) {
   $("demoBar").hidden = false; document.body.classList.add("demo-on");
+  $("demoBar").insertAdjacentHTML("beforeend", `<button class="icon" id="demoX" type="button" aria-label="Скрыть плашку" title="Скрыть плашку (вернуть — в «Настройках»)">${ic("x", "s16")}</button>`);
+  const demoHide = (on) => { $("demoBar").hidden = on; document.body.classList.toggle("demo-on", !on); document.documentElement.style.setProperty("--demo-h", on ? "0px" : $("demoBar").offsetHeight + "px"); };
+  window.demoShowBar = () => { store("demoHide", ""); demoHide(false); };
+  $("demoX").onclick = () => { store("demoHide", "1"); demoHide(true); toast("Плашка скрыта — вернуть можно в «Настройках»", 3500); };
+  if (store("demoHide") === "1") demoHide(true);
   $("demoBar").querySelector("span").onclick = () => { $("demoBar").classList.toggle("open"); document.documentElement.style.setProperty("--demo-h", $("demoBar").offsetHeight + "px"); };
   const dh = () => document.documentElement.style.setProperty("--demo-h", $("demoBar").offsetHeight + "px");
   dh(); addEventListener("resize", dh);
