@@ -16601,6 +16601,13 @@
       }
      },
      {
+      "name": "wait",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
       "name": "rev",
       "in": "query",
       "schema": {
@@ -19533,6 +19540,13 @@
      },
      {
       "name": "before",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "wait",
       "in": "query",
       "schema": {
        "type": "string"
