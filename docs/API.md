@@ -1178,7 +1178,7 @@
 ### `POST /api/messengers/link`
 
 - Кто: владелец
-- Что делает: Signal / WhatsApp: привязка QR; у Signal ещё ссылка в приложение
+- Что делает: Signal / WhatsApp: привязка QR; у Signal и ссылка
 - Вход: `svc`, `accepted` · выход: `linked`, `qr`, `open`
 
 ### `GET /api/messengers`

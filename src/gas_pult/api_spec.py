@@ -756,7 +756,7 @@ DESCR: dict[str, str | tuple[str, str, str]] = {
                                  "svc, api_id, api_hash, phone", ""),
     "/api/messengers/tg/code": ("Telegram: код входа", "svc, code", ""),
     "/api/messengers/tg/password": ("Telegram: пароль двухэтапной проверки", "svc, password", ""),
-    "/api/messengers/link": ("Signal / WhatsApp: привязка QR; у Signal ещё ссылка в приложение", "svc", "linked, qr, open"),
+    "/api/messengers/link": ("Signal / WhatsApp: привязка QR; у Signal и ссылка", "svc", "linked, qr, open"),
     "/api/messengers/pair": ("WhatsApp: вход по коду на этом же телефоне", "svc, phone", "code"),
     "/api/messengers/chats": ("Мессенджеры: чаты для «Чаты для модели»", "svc", "chats"),
     "/api/messengers/allow": ("Мессенджеры: какие чаты видит модель", "svc, chats", "allowed"),

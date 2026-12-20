@@ -7036,7 +7036,7 @@
 
   "/api/messengers/link": {
    "post": {
-    "summary": "Signal / WhatsApp: привязка QR; у Signal ещё ссылка в приложение",
+    "summary": "Signal / WhatsApp: привязка QR; у Signal и ссылка",
     "tags": [
      "Мессенджеры"
     ],
