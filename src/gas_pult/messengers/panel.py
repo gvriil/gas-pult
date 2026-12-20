@@ -105,7 +105,8 @@ def post(path: str, b: dict, by) -> dict:
         if r.get("scanned"):                               # QR отсканирован, связываю — опрашивать link дальше
             return {"scanned": True}
         uri = str(r.get("uri") or "")
-        return {"qr": qr_data(uri), **({"open": uri} if svc == "signal" and uri.startswith("sgnl://") else {})}
+        return {"qr": qr_data(uri), **({"open": uri} if (svc == "signal" and uri.startswith("sgnl://"))
+                                      or (svc == "maxweb" and uri.startswith("https://max.ru/")) else {})}
     if what == "chats":                                    # список для «Чаты для модели» (Telegram)
         got = M.call(svc, "chats", limit=60).get("chats") or []
         return {"chats": [{k: c.get(k) for k in ("id", "name", "kind", "unread")} for c in got],

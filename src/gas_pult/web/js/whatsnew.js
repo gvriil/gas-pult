@@ -40,7 +40,7 @@ export function group(rows, prevId, now = new Date()) {
   return out;
 }
 
-const card = (r) => `<div class="wn-card${r.isNew ? " new" : ""}"><b>${esc(r.title)}${r.isNew ? '<span class="chip accent">новое</span>' : ""}</b>
+const card = (r) => `<div class="wn-card${r.isNew ? " new" : ""}"><b>${esc(r.title)}${r.version ? `<span class="chip">${esc(r.version)}</span>` : ""}${r.isNew ? '<span class="chip accent">новое</span>' : ""}</b>
   <ul>${r.items.map((t) => `<li>${esc(t)}</li>`).join("")}</ul></div>`;
 
 export async function open() {

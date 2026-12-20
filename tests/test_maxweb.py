@@ -1,0 +1,122 @@
+"""#1007: личный MAX как веб-устройство по QR (maxweb.py) — на имитации PyMax (QR проверен с сервера вручную)."""
+
+import asyncio
+import sys
+import types
+
+import pytest
+
+from gas_pult import messengers as M
+from gas_pult.messengers import maxweb, panel
+
+
+class Name:
+    def __init__(self, name):
+        self.name = name
+
+
+class User:
+    def __init__(self, uid, name):
+        self.id, self.names = uid, [Name(name)]
+
+
+class Chat:
+    def __init__(self, cid, title=None, participants=None):
+        self.id, self.title, self.participants, self.last_event_time = cid, title, participants or {}, 1_800_000_000_000
+
+
+class Msg:
+    def __init__(self, mid, chat, sender, text, time):
+        self.id, self.chat_id, self.sender, self.text, self.time = mid, chat, sender, text, time
+
+
+class API:
+    def __init__(self):
+        self.sent = []
+
+    async def fetch_history(self, chat_id, backward=40):
+        return [Msg(2, chat_id, 1, "ок", 1_800_000_020_000), Msg(1, chat_id, 7, "привет", 1_800_000_010_000)]
+
+    async def send_message(self, chat_id, text):
+        self.sent.append((chat_id, text))
+
+
+class FakeWebClient:
+    scan_after = 0.3                                      # «человек отсканировал QR» через столько секунд
+    last = None
+
+    def __init__(self, session_name="", work_dir="", qr_provider=None, extra_config=None):
+        self.qr_provider, self.handlers = qr_provider, {}
+        self.me = types.SimpleNamespace(id=1, names=[Name("Борис Л")])
+        self.contacts = [User(7, "Анна К.")]
+        self.chats = [Chat(5, None, {1: 0, 7: 0}), Chat(6, "Кафе-чат")]
+        self._app = types.SimpleNamespace(api=types.SimpleNamespace(messages=API()))
+        FakeWebClient.last = self
+
+    def on_start(self):
+        return lambda f: self.handlers.setdefault("start", f) or f
+
+    def on_message(self):
+        return lambda f: self.handlers.setdefault("message", f) or f
+
+    async def start(self):
+        await self.qr_provider.show_qr("https://max.ru/:auth/track-1")
+        await asyncio.sleep(self.scan_after)
+        await self.handlers["start"](self)
+        await self.handlers["message"](Msg(9, 5, 7, "можно столик?", 1_800_000_030_000), self)
+        await asyncio.sleep(3600)
+
+    async def close(self):
+        pass
+
+
+@pytest.fixture
+def fake_pymax(monkeypatch):
+    mod = types.ModuleType("pymax")
+    mod.WebClient, mod.ExtraConfig = FakeWebClient, lambda **k: None
+    monkeypatch.setitem(sys.modules, "pymax", mod)
+
+
+def test_qr_then_linked_read_history_inbox_and_send(fake_pymax):
+    d = M.svc_dir("maxweb")
+
+    async def go():
+        b = maxweb.MaxWeb(d)
+        first = await b.link()
+        await asyncio.sleep(0.6)
+        second = await b.link()
+        chats, hist = await b.chats(), await b.messages("5")
+        await b.send({"chat": "5", "text": "Да, на 19:00"})
+        sent = FakeWebClient.last._app.api.messages.sent
+        await b.stop()
+        return first, second, chats, hist, sent
+    first, second, chats, hist, sent = asyncio.run(go())
+    assert first == {"uri": "https://max.ru/:auth/track-1"} and second == {"linked": True}
+    names = {c["id"]: c["name"] for c in chats["chats"]}
+    assert names == {"5": "Анна К.", "6": "Кафе-чат"}
+    assert [m["from"] for m in hist["messages"]] == ["Анна К.", "Вы"] and hist["messages"][0]["text"] == "привет"
+    assert sent == [(5, "Да, на 19:00")]
+    assert any(x["text"] == "можно столик?" and x["from"] == "Анна К." for x in M.inbox_read(d))
+    assert M.account("maxweb")["connected"]
+
+
+def test_catalog_card_and_disconnect_keeps_history(fake_pymax):
+    ids = {c["id"]: c for c in M.CATALOG}
+    assert ids["maxweb"]["kind"] == "risk" and "maxweb" in M.SERVICES
+    card = M.card("maxweb")
+    assert card["post"] == ["link"] and card["poll"] == 5
+    d = M.svc_dir("maxweb")
+    (d / "work").mkdir()
+    (d / "work" / "session.db").write_text("x")
+    M.write_private(d / "account.json", "{}")
+    M.inbox_append(d, [{"id": "1", "chat": "5", "ts": 1, "text": "x"}])
+    M.disconnect("maxweb")
+    assert not (d / "work").exists() and not (d / "account.json").exists()          # вход стёрт
+    assert (d / "inbox.jsonl").is_file()                                           # переписка осталась
+
+
+def test_link_endpoint_gives_qr_and_open_link(monkeypatch):
+    M.consent("maxweb", 1, True)
+    monkeypatch.setattr(M, "call", lambda svc, op, **k: {"uri": "https://max.ru/:auth/abc"})
+    r = panel.post("/api/messengers/link", {"svc": "maxweb"}, 1)
+    assert r["qr"].startswith("data:image/png") and r["open"] == "https://max.ru/:auth/abc"

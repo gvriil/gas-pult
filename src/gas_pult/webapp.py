@@ -84,6 +84,7 @@ from gas_pult import (
     injection_guard,
     invites,
     lab,
+    lgd,
     logins,
     meetings,
     models,
@@ -1123,6 +1124,7 @@ def handler(panel: Panel):
             origin_pages[key] = (body, gzip.compress(body, 9))
         return origin_pages.get(key) or plain
     whatsnew = whatsnew_mod.load()          # whatsnew.json + фрагменты whatsnew.d/ (по одному на изменение)
+    lgd_info = lgd.panel_info(whatsnew)     # версия LGD и «Что нового» в ней — из git-тегов (lgd.py)
     offer_page = resources.files("gas_pult").joinpath("web/offer.html").read_bytes()
     q_page = resources.files("gas_pult").joinpath("web/q.html").read_bytes()     # анкета клиента (0010)
     # /terms — без входа (17.11); версия и дата — из terms.VERSION (одно место, аудит 24.11)
@@ -2915,6 +2917,7 @@ def handler(panel: Panel):
     H.panel = panel                             # для таблиц маршрутов (routes/): их функции получают обработчик
     H.build = build                             # версия страницы — для таблиц маршрутов («/api/projects»)
     H.whatsnew = whatsnew                       # «Что нового» — для таблиц маршрутов («/api/meta»)
+    H.lgd = lgd_info                            # версия LGD и привязка записей «Что нового» к версиям
     return H
 
 
