@@ -5157,9 +5157,15 @@ async function say(full, btn, msg) {
   const saved = voiceSaved(w, msg, full);
   stopPlayer(true); const v = voice = { w, name, msg, full, state: "prep" }; renderChat(false); voiceUi();
   try {
-    const lead = String(hist.find((m) => m.i === msg)?.text || "").trim().split(/\s+/).join(" ").slice(0, 60);   // отпечаток сообщения: номера сдвигаются
+    const shown = String(hist.find((m) => m.i === msg)?.text || "");   // то, что человек видит на экране
+    const lead = Array.from(shown.trim().split(/\s+/).join(" ")).slice(0, 60).join("");   // отпечаток сообщения: номера сдвигаются; по знакам, не по половинкам эмодзи
     const url = `/api/tts?w=${encodeURIComponent(w)}&full=${full ? 1 : 0}${msg == null ? "" : "&msg=" + msg}${lead ? "&k=" + encodeURIComponent(lead) : ""}`;
-    const blob = DEMO ? demoTone() : await ttsFetch(url, v, saved?.t > 1);
+    let blob;
+    try { blob = DEMO ? demoTone() : await ttsFetch(url, v, saved?.t > 1); }
+    catch (e) {                                      // в журнале не нашлось — читаем текст с экрана, а не показываем ошибку
+      if (!shown.trim() || !/изменилось|не найдено/.test(e.message || "")) throw e;
+      blob = await ttsFetch(url + "&t=" + encodeURIComponent(shown.trim().slice(0, 6000)), v, false);
+    }
     if (voice !== v) return;                        // пока готовили — остановили, начали другое или сменили режим
     const fromHead = !!v.head; v.head = false;     // дальше играет полный ответ: его конец — настоящий конец
     await voiceLoad(blob, full, name, fromHead ? player().currentTime : saved?.t, fromHead);

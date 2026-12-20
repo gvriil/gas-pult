@@ -67,7 +67,7 @@ def tts(self, q: dict, w: dict):
     msg = int(q["msg"]) if q.get("msg", "").isdigit() else None
     return ("audio/mpeg", panel.tts(w, q.get("full") == "1", msg,
                                      personal(self), cloud=not self.space(), head=q.get("head") == "1",
-                                     key=str(q.get("k") or "")[:200], **_sp(self)))
+                                     key=str(q.get("k") or "")[:200], given=str(q.get("t") or "")[:8000], **_sp(self)))
 
 
 def tts_warm(self, q: dict, w: dict):

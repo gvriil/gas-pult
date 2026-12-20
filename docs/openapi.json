@@ -17181,6 +17181,13 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "t",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
