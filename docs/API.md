@@ -377,7 +377,7 @@
 
 - Кто: любой вошедший · метки: `SPACE_OK`, `FOCUS`, `DEMO`
 - Что делает: Озвучить ответ: звук (audio/mpeg)
-- Вход: `w`, `msg`, `full`, `head`, `k` · выход: `audio/mpeg`
+- Вход: `w`, `msg`, `full`, `head`, `k`, `t` · выход: `audio/mpeg`
 
 ## Проекты и чаты
 
