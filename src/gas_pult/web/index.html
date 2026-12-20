@@ -1529,7 +1529,8 @@ function part(name) {
   return PARTS[name] = go(0).catch((e) => { delete PARTS[name]; throw e; });
 }
 if (DEMO) part("demo");  // демо — сразу, параллельно с остальной загрузкой
-let OB = null; part("outbox").then((m) => { OB = m; m.init(); }).catch(() => {});   // очередь отправки и черновики на диске
+let OB = null; part("outbox").then((m) => { OB = m; m.init(); }).catch(() => {});
+setTimeout(() => part("notices").then((m) => m.start()).catch(() => {}), 4000);   // напоминания в панели (js/notices.js)   // очередь отправки и черновики на диске
 if (params.has("clipdiag")) part("clipdiag").then((m) => m.start());   // самопроверка буфера обмена (25.11)
 // Фокус (задача 41): ссылка «…/#focus=<токен>» — только чат одной сессии. Токен — после «#»: на сервер и в журналы он
 // не уходит; страница отдаёт его один раз (POST /api/focus/open) и убирает из адреса.

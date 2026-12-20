@@ -543,6 +543,8 @@ function demoApi(path, body) {
     if (k === "/restore") { const x = M.trash.find((i) => i.id === body.id); M.trash = M.trash.filter((i) => i.id !== body.id); if (x) M.items.push(x); }
     return Promise.resolve(JSON.parse(JSON.stringify(M)));
   }
+  if (path.split("?")[0] === "/api/notices") return Promise.resolve({ items: [] });
+  if (path === "/api/notices/seen") return Promise.resolve({ seen: 0 });
   if (path.split("?")[0] === "/api/chat/modes") {          // режимы чата: подписи как на сервере (chatmode.py)
     const prof = decodeURIComponent((path.split("profile=")[1] || "claude").split("&")[0]), ok = !["antigravity", "codex", "pi", "opencode", "hermes"].includes(prof);
     return Promise.resolve({ supported: ok, note: ok ? "" : "этот агент не поддерживает режим чата — выберите Claude", modes: [
