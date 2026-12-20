@@ -444,6 +444,9 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .chat .macts .when { margin: 0 2px; }
   .tonly { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .tonly[hidden] { display: none; }
+  .notice-remind .nr-w { margin-top: 6px; opacity: .8; font-size: .92em; }             /* поверх тёмной плашки — не «вторичный» серый */
+  .notice-remind .nr-row { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 4px; }
+  .notice-remind .toast-undo { min-height: 44px; margin: 0; pointer-events: auto; }   /* зона нажатия 44 px */
   .msg.flash .bubble { outline: 2px solid var(--border-focus); outline-offset: 2px; transition: outline-color .3s; }
   .mcopy, .ccopy, .medit, .mrem, .mtask, .magain, .mquote, .mpin { flex: none; }   /* вид — общий .icon-btn.sm */
   .mcopy:active, .ccopy:active, .medit:active, .mrem:active, .mtask:active, .magain:active, .mquote:active, .mpin:active { background: var(--bg-subtle); }
@@ -2287,7 +2290,7 @@ function stoppedItem() {
     run: () => api("/api/stopped/clear", {}).then((d) => { toast(`Убрано окон: ${d.closed}`); refresh(); }, (e) => toast("Не вышло: " + e.message, 4500)) };
 }
 function undoBar(text, undo, commit, ms = 5000) {
-  document.querySelectorAll(".toast").forEach((t) => t.remove());
+  document.querySelectorAll(".toast:not(.notice-remind)").forEach((t) => t.remove());   // плашку напоминания тост не стирает
   const t = document.createElement("div"); t.className = "toast undo"; t.setAttribute("role", "status");
   t.innerHTML = `<span>${esc(text)}</span><button type="button">Отменить</button>`;
   let done = false;
@@ -2458,7 +2461,7 @@ document.addEventListener("keydown", (e) => {
 const UIMSG = [];                                     // последние сообщения интерфейса — в «Сообщить об ошибке»
 function toast(text, ms = 2600) {
   UIMSG.push(new Date().toISOString().slice(11, 19) + " " + String(text).slice(0, 200)); UIMSG.splice(0, UIMSG.length - 10);
-  document.querySelectorAll(".toast").forEach((t) => t.remove());
+  document.querySelectorAll(".toast:not(.notice-remind)").forEach((t) => t.remove());   // плашку напоминания тост не стирает
   const t = document.createElement("div"); t.className = "toast"; t.textContent = text;
   notice(t); setTimeout(() => t.remove(), ms);
 }

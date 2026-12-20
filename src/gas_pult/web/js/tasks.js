@@ -309,7 +309,7 @@ async function taskSet(t, upd, ok, quiet) {
 }
 
 function undoToast(text, undo) {
-  document.querySelectorAll(".toast").forEach((x) => x.remove());
+  document.querySelectorAll(".toast:not(.notice-remind)").forEach((x) => x.remove());
   const el = document.createElement("div"); el.className = "toast"; el.textContent = text;
   if (undo) {
     const b = document.createElement("button"); b.type = "button"; b.className = "toast-undo"; b.textContent = "Отменить";

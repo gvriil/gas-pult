@@ -5,21 +5,24 @@
 const shown = new Set();
 let timer = 0, busy = false;
 
-export const lines = (x) => ({ title: "Напоминание", text: x.text, warn: x.external === false
+// Сервер уже кладёт «Напоминание: …» в текст: заголовок плашки — «Напоминание», а текст — без повторного слова.
+export const bare = (t) => String(t || "").replace(/^\s*напоминани[ея]\s*:\s*/i, "").trim();
+
+export const lines = (x) => ({ title: "Напоминание", text: bare(x.text), warn: x.external === false
   ? "Оно не дошло в Telegram и на телефон — подключите канал связи, чтобы напоминания приходили и туда." : "" });
 
 function card(x) {
-  const v = lines(x), el = document.createElement("div");
-  el.className = "toast notice-remind"; el.setAttribute("role", "status");
+  const v = lines(x), el = document.createElement("div"), row = document.createElement("div");
+  el.className = "toast notice-remind"; el.setAttribute("role", "status"); row.className = "nr-row";
   const b = document.createElement("b"); b.textContent = v.title + ": "; el.append(b, document.createTextNode(v.text));
   if (v.warn) {
-    const p = document.createElement("div"); p.className = "note"; p.textContent = v.warn;
+    const p = document.createElement("div"); p.className = "nr-w"; p.textContent = v.warn; el.append(p);
     const go = document.createElement("button"); go.type = "button"; go.className = "toast-undo"; go.textContent = "Подключить связь";
     go.onclick = () => { done(x, el); openLink(); };
-    p.append(" ", go); el.append(p);
+    row.append(go);
   }
   const ok = document.createElement("button"); ok.type = "button"; ok.className = "toast-undo"; ok.textContent = "Понятно";
-  ok.onclick = () => done(x, el); el.append(" ", ok);
+  ok.onclick = () => done(x, el); row.append(ok); el.append(row);
   return el;
 }
 
@@ -47,8 +50,7 @@ export async function poll() {
     const d = await api("/api/notices?unseen=1");
     for (const x of d.items || []) {
       if (shown.has(x.id)) continue;
-      shown.add(x.id); notice(card(x));
-      toast("Напоминание: " + x.text.slice(0, 80), 5000);
+      shown.add(x.id); notice(card(x));                       // плашка живёт до «Понятно»; тост её не стирает (toast: .notice-remind)
     }
   } catch (e) { /* старый сервер без /api/notices или нет связи — без шума */ }
   finally { busy = false; }
