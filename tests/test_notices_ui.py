@@ -34,6 +34,7 @@ globalThis.api = async (p, b) => {
 globalThis.notice = (el) => { notes.push(el); return el; };
 globalThis.toast = (t) => toasts.push(t);
 globalThis.setHome = (v) => homes.push(v);
+const shows = []; globalThis.show = (v) => shows.push(v + ":" + homes.length);   // сколько setHome было до show
 const out = {};
 out.bare = [bare("Напоминание: смета"), bare("напоминание : смета"), bare("Напоминание смета"), bare("Позвонить"),
   bare(null)];
@@ -51,7 +52,7 @@ const btn = (el, label) => {
 out.hasConnect0 = !!btn(notes[0], "Подключить связь");
 out.hasConnect1 = !!btn(notes[1], "Подключить связь");
 await btn(notes[0], "Подключить связь").onclick();
-out.homes = homes; out.removed0 = notes[0].removed === true;
+out.homes = homes; out.shows = [...shows]; out.removed0 = notes[0].removed === true;
 await new Promise((r) => setTimeout(r, 600)); out.scrolled = [...scrolled];  // дождались группы и прокрутили к ней
 GROUP_AFTER = 99; homes.length = 0; scrolled.length = 0; openLink(2);
 await new Promise((r) => setTimeout(r, 600)); out.noGroup = { homes: [...homes], scrolled: scrolled.length };
@@ -91,6 +92,7 @@ def test_each_notice_shows_once_and_connect_button_only_for_the_lost_one():
 def test_connect_opens_connections_and_ok_marks_seen():
     o = run()
     assert o["homes"] == ["integrations"] and o["removed0"] is True
+    assert o["shows"][0] == "home:0"                                    # сначала на «главную» (из чата), потом setHome
     assert "n1" in o["seen"] and "n2" in o["seen"]
 
 

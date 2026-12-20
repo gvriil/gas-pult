@@ -66,3 +66,38 @@ def test_no_code_clears_every_toast_without_sparing_the_reminder_card():
     for f in [WEB / "index.html", *sorted((WEB / "js").glob("*.js"))]:
         text = f.read_text(encoding="utf-8")
         assert 'querySelectorAll(".toast")' not in text, f.name
+
+
+def run_from_chat(width):
+    from playwright.sync_api import sync_playwright
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(WEB)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with sync_playwright() as p:
+            b = p.chromium.launch(executable_path=os.environ.get("GAS_PULT_CHROME") or None)
+            pg = b.new_page(viewport={"width": width, "height": 800})
+            errs = []
+            pg.on("pageerror", lambda e: errs.append(str(e)))
+            pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/index.html?demo&dev")
+            pg.wait_for_function("typeof meta !== 'undefined' && meta && sessions.length > 0")
+            pg.evaluate("openSession(sessions[0].id)")
+            pg.wait_for_function("current && view === 'session'")
+            out = {"from": pg.evaluate("view")}
+            pg.evaluate("part('notices').then((m) => m.openLink()); 0")
+            pg.wait_for_function("view === 'home' && homeView === 'integrations'")
+            out["view"], out["home"] = pg.evaluate("[view, homeView]")
+            out["shown"] = pg.locator("#integrationsView").is_visible()
+            out["errs"] = errs
+            b.close()
+            return out
+    finally:
+        srv.shutdown()
+
+
+@pytest.mark.parametrize("width", [390, 1366])
+def test_connect_link_works_from_an_open_chat(width):
+    """«Подключить связь» из открытого чата (не с «главной»): экран «Подключения» открывается."""
+    pytest.importorskip("playwright.sync_api")
+    o = run_from_chat(width)
+    assert o["from"] == "session" and o["view"] == "home" and o["home"] == "integrations"
+    assert o["shown"] is True and o["errs"] == []
