@@ -30,8 +30,8 @@ IDLE = 600                                   # 10 минут без запрос
 INBOX_MAX = 500                              # строк во входящих на диске (старое отрезается)
 SRC = Path(__file__).resolve().parents[2]    # папка src: PYTHONPATH процесса моста
 TELETHON = "telethon==1.45.0"
-BAILEYS = "@whiskeysockets/baileys@7.0.0-rc14"
-SIGNAL_CLI = "0.14.10"
+BAILEYS = "@whiskeysockets/baileys@7.2.4"            # 7.0.0-rc14 WhatsApp отклоняет (405), 20.12
+SIGNAL_CLI = "0.14.11"
 
 # Каталог: что показывает панель. ``risk`` — экран «Неофициальный способ», ``consent`` — экран согласия Telegram.
 CATALOG = [
@@ -178,7 +178,7 @@ def baileys_dir() -> Path:
 
 
 def need_install(svc: str) -> dict | None:
-    """Что поставить, если программы нет: {what, cmd}. Ставит человек сам (решение владельца: не автоматически)."""
+    """Чего нет на сервере: {what, cmd}. Ставит пульт сам (``install.ensure``); ``cmd`` — для справки."""
     d = root() / svc
     if svc == "telegram" and not telethon_python():
         return {"what": "Telethon (Python)", "cmd": f"python3 -m venv {d}/venv && {d}/venv/bin/pip install {TELETHON}"}
@@ -244,6 +244,8 @@ def spawn(svc: str, wait: float = 15.0) -> None:
     """Запустить мост. Без записанного выбора человека — ``ConsentRequired``; без программы — ``NotInstalled``."""
     if not consented(svc):
         raise ConsentRequired("сначала выбор на экране предупреждения: «Подключить» или «Отмена»")
+    from gas_pult.messengers import install
+    install.ensure(svc)                          # нет программы или версия старая — ставим сами
     miss = need_install(svc)
     if miss:
         raise NotInstalled(f"нужно установить {miss['what']}")

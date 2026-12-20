@@ -163,7 +163,12 @@ def test_need_install_shows_command(monkeypatch, tmp_path):
     monkeypatch.setenv("GAS_MSG_NODE", "/usr/bin/true")
     assert "@whiskeysockets/baileys@" in M.need_install("whatsapp")["cmd"]
     M.consent("signal", 1, True)
-    with pytest.raises(M.NotInstalled):
+    from gas_pult.messengers import install
+
+    def no_net():
+        raise M.NotInstalled("Signal: не скачать signal-cli (нет сети)")
+    monkeypatch.setattr(install, "install_signal", no_net)
+    with pytest.raises(M.NotInstalled, match="нет сети"):                 # сам пробует поставить, причина — человеку
         M.spawn("signal")
 
 
