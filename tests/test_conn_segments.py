@@ -54,9 +54,11 @@ def test_entry_tiles_follow_the_old_settings_rules(tmp_path, role, space, focus,
     body = (f"globalThis.meta = {{ role: '{role}', space: {str(space).lower()} }};\n"
             f"const d = {{ focus: {str(focus).lower()} }};\n"
             "console.log(JSON.stringify({ pc: C.goTiles('pc', d).includes('data-go=\"bridge\"'),"
-            " biz: C.goTiles('biz', d).includes('data-go=\"apitokens\"'), other: C.goTiles('data', d) }));")
+            " biz: C.goTiles('biz', d).includes('data-go=\"apitokens\"'),"
+            " gcal: C.goTiles('data', d).includes('data-go=\"gcal\"') }));")
     got = node(tmp_path, body)
-    assert got == {"pc": pc, "biz": biz, "other": ""}, (role, space, focus, got)
+    gcal = space and role in ("member", "admin") and not focus                # «Данные» человека пространства (0015)
+    assert got == {"pc": pc, "biz": biz, "gcal": gcal}, (role, space, focus, got)
 
 
 def test_developer_things_go_to_their_own_group(tmp_path):
@@ -146,3 +148,11 @@ def test_harness_block_and_ways_chooser():
     assert "Через пульт — рекомендуем" in js and js.index('data-way="p"') < js.index('data-way="c"')
     html = (Path(__file__).resolve().parent.parent / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
     assert "CONN.ways(mcpData" in html
+
+
+def test_space_data_tiles_calendar_and_drive_note(tmp_path):
+    got = node(tmp_path, "globalThis.meta = { role: 'member', space: true };\n"
+                         "const t = C.goTiles('data', { focus: false });\n"
+                         "console.log(JSON.stringify({ cal: t.includes('Календарь'), drive: t.includes('подключает владелец'),"
+                         " off: t.includes('aria-disabled') }));")
+    assert got == {"cal": True, "drive": True, "off": True}              # Диск — честная пометка, а не кнопка-пустышка
