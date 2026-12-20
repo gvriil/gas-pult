@@ -1412,22 +1412,27 @@ function demoMail(key, b) {
 }
 // «Мессенджеры» в демо (js/messengers.js): выбор, вход и QR — на примерах; QR — нарисованный образец, не настоящий
 function demoMsg(key, b) {
-  const m = demoApi.msg ||= { telegram: { c: false, on: false }, signal: { c: false, on: false }, whatsapp: { c: false, on: false } };
+  const m = demoApi.msg ||= { telegram: { c: false, on: false }, signal: { c: false, on: false }, whatsapp: { c: false, on: false }, vk: { c: false, on: false }, max: { c: false, on: false } };
   const txt = { telegram: "Модель будет читать переписку в чатах, которые вы откроете ей. По условиям Telegram для ИИ (п. 1.5 Telegram API Terms) нужно явное согласие собеседников этого чата — спросите их. Отправить сообщение модель может только черновиком и только после вашего «Да» в панели.",
     signal: "Неофициальный способ. Нарушает условия Signal. Номер могут заблокировать. Лучше отдельный номер. Решаете вы.",
     whatsapp: "Неофициальный способ. Нарушает условия WhatsApp. Номер могут заблокировать. Лучше отдельный номер. Решаете вы." };
-  const T = { telegram: "Telegram", signal: "Signal", whatsapp: "WhatsApp" };
+  txt.vk = "Пульт читает сообщения вашего сообщества VK и готовит ответы; отправить может только после вашего «Да»."; txt.max = "Пульт читает сообщения вашего бота MAX и готовит ответы; отправить может только после вашего «Да».";
+  const T = { telegram: "Telegram", signal: "Signal", whatsapp: "WhatsApp", vk: "VK (сообщество)", max: "MAX (бот)" };
   if (key === "/api/messengers") return { idle: 600, catalog: [
     { id: "telegram", title: "Telegram", about: "Ваш аккаунт: читать чаты, отвечать — после вашего «Да»", kind: "consent" },
     { id: "signal", title: "Signal", about: "Связанное устройство: читать, отвечать — после вашего «Да»", kind: "risk" },
     { id: "whatsapp", title: "WhatsApp (личный)", about: "Ваш аккаунт как связанное устройство: читать чаты, отвечать — после «Да»", kind: "risk" },
-    { id: "max", title: "MAX", about: "Только бот организации", kind: "off" }],
+    { id: "vk", title: "VK (сообщество)", about: "Сообщения вашего сообщества: читать, отвечать — после «Да»", kind: "token" },
+    { id: "vk-personal", title: "VK (личный аккаунт)", about: "Недоступно: VK не даёт новым приложениям доступ", kind: "off" },
+    { id: "max", title: "MAX (бот)", about: "Бот вашей организации: читать, отвечать — после «Да»", kind: "token" }],
     cards: [
       { id: "telegram", title: "Telegram", about: "Ваш аккаунт: читать чаты, отвечать — после вашего «Да»", steps: ["Введите номер телефона.", "Введите код из Telegram (и облачный пароль, если он есть)."], inputs: ["phone", "code", "password"], same_phone: true },
       { id: "signal", title: "Signal", about: "Ваш аккаунт как связанное устройство: читать чаты, отвечать — после «Да»", steps: ["Нажмите «Открыть в Signal» на этом телефоне.", "Подтвердите привязку в Signal."], inputs: [], same_phone: true },
       { id: "whatsapp", title: "WhatsApp (личный)", about: "Ваш аккаунт как связанное устройство: читать чаты, отвечать — после «Да»", steps: ["Нажмите «Показать QR-код» и наведите на него камеру телефона.", "WhatsApp → Связанные устройства → Привязка устройства — код подтвердится сам."], inputs: [], same_phone: false, poll: 5, qr_ttl: 20, pair_experimental: true },
     ].map((x) => ({ ...x, state: m[x.id].on ? "connected" : m[x.id].c ? "ready" : "consent", who: m[x.id].on ? "*** 4567" : "", last_sync: 0, consent: { text: txt[x.id], at: "" }, install: null }))
-      .concat([{ id: "max", title: "MAX", about: "Только бот организации", state: "unavailable", steps: ["Пока только бот организации (Bot API MAX)."], inputs: [], who: "", last_sync: 0 }]),
+      .concat([
+        ...["vk", "max"].map((id) => ({ id, title: T[id], about: id === "vk" ? "Сообщения вашего сообщества: читать, отвечать — после «Да»" : "Бот вашей организации: читать, отвечать — после «Да»", state: m[id].on ? "connected" : m[id].c ? "ready" : "consent", who: m[id].on ? "demo" : "", last_sync: 0, messages: 0, consent: { text: txt[id], at: "" }, install: null, steps: [id === "vk" ? "Откройте сообщество → Управление → Работа с API → Ключи доступа → создайте ключ с правом «Сообщения сообщества»." : "В кабинете MAX для партнёров создайте бота и скопируйте токен.", "Вставьте ключ сюда."], inputs: ["token"], post: ["token"], url: id === "vk" ? "https://dev.vk.com/ru/api/community-messages/getting-started" : "https://dev.max.ru/docs/chatbots/bots-coding/prepare" })),
+        { id: "vk-personal", title: "VK (личный аккаунт)", about: "Недоступно: VK не даёт новым приложениям доступ", state: "unavailable", steps: [], inputs: [], who: "", last_sync: 0 }]),
     services: Object.keys(T).map((id) => ({ id, title: T[id], consented: m[id].c, connected: m[id].on, who: m[id].on ? "*** 4567" : "", messages: m[id].on ? (m[id].erased ? 0 : 128) : 0, running: false, install: null, text: txt[id], api: m[id].on, allowed: 0 })) };
   const what = key.slice("/api/messengers/".length), svc = what.startsWith("tg/") ? "telegram" : b.svc;
   if (what === "consent") { m[svc].c = b.accepted === true; return { ok: true, consented: m[svc].c }; }
@@ -1435,6 +1440,7 @@ function demoMsg(key, b) {
   if (what === "history-erase") { m[svc].erased = true; return { ok: true, erased: 128 }; }
   if (what === "tg/login") return { sent: "app" };
   if (what === "tg/code" || what === "tg/password") { m.telegram.on = true; return { ok: true, who: "*** 4567" }; }
+  if (what === "token") { m[svc].on = true; return { ok: true }; }
   if (what === "pair") return { code: "ABCD-1234" };
   if (what === "link" && svc === "whatsapp") { m.whatsapp.n = (m.whatsapp.n || 0) + 1; return m.whatsapp.n > 4 ? { scanned: true } : { qr: demoQr() }; }
   if (what === "link") return { qr: demoQr(), ...(svc === "signal" ? { open: "sgnl://demo" } : {}) };
