@@ -1759,7 +1759,7 @@
 
 - Кто: любой вошедший · метки: `TERMS_FREE`, `SPACE_OK`, `FOCUS`, `DEMO`
 - Что делает: Кто я и что видно: роль, сборка, новое, настройки
-- Вход: — · выход: `via`, `role`, `uid`, `build`, `whatsnew`, `prefs`, `ui`, `terms`, `tty`, `desktop`, `projects_ui`, `shares`, `country`
+- Вход: — · выход: `via`, `role`, `uid`, `build`, `whatsnew`, `lgd`, `prefs`, `ui`, `terms`, `tty`, `desktop`, `projects_ui`, `shares`, `country`
 
 ### `GET /api/prefs`
 

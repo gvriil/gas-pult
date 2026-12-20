@@ -2868,6 +2868,23 @@ if (window.ResizeObserver) {                          // шапка, док и �
 // «Есть новая версия · Обновить · Позже»; «Позже» прячет её до следующего открытия панели. Сама панель
 // перезагружается, только когда это никому не мешает (updSafe): вернулись в неё из фона или открыли заново.
 const UPD = { found: false, later: false };
+// «Что нового — LGD x.y.z» (владелец 20.12: «при каждом обновлении должен показывать, что нового»): один раз после каждой
+// новой версии, в полном и в простом режиме. Записи — из выпуска версии (meta.lgd.rows, их составляет lgd.py при выкладке);
+// нет записей — короткие строки об изменениях; нет и их — «Исправления и улучшения». Новому человеку не показываем.
+function lgdNews() {
+  const L = meta?.lgd; if (!L?.tag || (DEMO && !params.has("lgdnews"))) return false;
+  const seen = params.has("lgdnews") ? "lgd-0" : store("lgdSeen"); if (seen === L.tag) return false;
+  store("lgdSeen", L.tag);
+  if (!seen && !(store("seenAny") || store("s:last") || store("last"))) return false;   // совсем новому человеку — не показываем
+  if (document.querySelector(".sheet-bg")) { store("lgdSeen", seen || ""); setTimeout(lgdNews, 4000); return false; }   // открыт другой лист — позже
+  const rows = (L.rows || []).slice(0, 6).map((r) => ({ info: true, icon: "spark", label: r.title, sub: (r.items || [])[0] || "" }));
+  const lines = rows.length ? [] : (L.lines || []).slice(0, 5).map((t) => ({ info: true, icon: "check", label: t }));
+  const items = [...rows, ...lines];
+  if (!items.length) items.push({ info: true, icon: "check", label: "Исправления и улучшения" });
+  helpSheet("whatsnew");
+  sheet(`Что нового — ${L.label}`, [...items, { label: "Все обновления", sub: "что и когда", icon: "spark", run: () => part("whatsnew").then((m) => m.open()) }], "Понятно");
+  return true;
+}
 function updateFound() {
   if (UPD.found) return;
   UPD.found = true;
@@ -7103,7 +7120,8 @@ async function start() {
   if (meta.role === "owner") loadSetup();                         // проверка «Claude готов?» не держит первый экран (T165)
   show("home"); setHome(params.get("view") === "integrations" ? "integrations" : "sessions");
   const wn = meta.whatsnew?.[0];
-  if (wn && store("whatsnew") !== wn.id && !DEMO) {
+  if (meta.lgd?.tag) lgdNews();                                   // версии LGD: один раз после каждой новой — «Что нового» в ней
+  else if (wn && store("whatsnew") !== wn.id && !DEMO) {
     store("wnPrev", store("whatsnew") || ""); store("whatsnew", wn.id);   // прежняя последняя — для отметки «новое» (js/whatsnew.js)
     if (store("seenAny")) { helpSheet("whatsnew"); sheet(wn.title, [...wn.items.map((t) => ({ info: true, label: t, icon: "check" })), { label: "Что нового", sub: "все обновления: что и когда", icon: "spark", run: () => part("whatsnew").then((m) => m.open()) }], "Понятно"); }
   }
@@ -7375,6 +7393,7 @@ async function simpleStart() {
   await sLoad(true); restoreDraft(); placeNotices();
   if (!SIM.timer) SIM.timer = setInterval(sTick, 1500);
   start.done = true; afterPaint(mdLoad);
+  if (meta?.lgd?.tag) setTimeout(lgdNews, 1500);                  // «Что нового» после обновления — и в простом режиме
   if (!DEMO) afterPaint(() => part("ladtour").then((m) => m.offer()).catch(() => {}));   // тур — предложить один раз
   keepAwake();
   goFromLink();

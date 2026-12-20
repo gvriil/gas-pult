@@ -360,6 +360,7 @@ function sSettings() {
       ? `<p class="s-lbl">${esc(T("set.mode"))}</p><div class="scn-opts">${["auto", "low", "medium", "high"].map((v) => sChip(curEff === v, `data-seff="${v}"`, T("set.mode." + v))).join("")}</div>` : ""}
     ${SIM.w && canNew() ? `<div class="scn-opts">${sChip(false, 'data-reply="1"', T("set.answers"), ic("chat"))}</div><p class="note">${esc(T("set.answers.sub"))}</p>` : ""}
     ${meta?.role !== "viewer" ? `<div class="scn-opts">${sChip(false, 'data-conn="1"', T("s.conn"), ic("mail"))}</div>` : ""}
+    ${meta?.lgd?.label ? `<div class="scn-opts">${sChip(false, 'data-ver="1"', meta.lgd.label + " · " + T("set.ver"), ic("spark"))}</div>` : ""}
     ${meta?.role !== "viewer" && !FOCUS ? `<div class="scn-opts">${sChip(false, 'data-stt="1"', T("set.stt"), ic("mic"))}</div><p class="note">${esc(T("set.stt.sub"))}</p>` : ""}
     <p class="s-lbl">${esc(T("set.theme"))}</p><div class="scn-opts">${["auto", "light", "dark"].map((m) => sChip(m === mode, `data-theme="${m}"`, T("set.theme." + m))).join("")}</div>
     ${UI ? `<p class="s-lbl">${esc(T("caps.title"))}</p><p class="note">${esc(T("caps.entry.sub", { role: personaTitle(UI.persona) }))}</p>
@@ -375,6 +376,7 @@ function sSettings() {
     if (b.dataset.reply) { bg.remove(); return sReply(); }
     if (b.dataset.full) { bg.remove(); return switchMode(false); }
     if (b.dataset.conn) { bg.remove(); return part("sconnect").then((m) => m.open()); }
+    if (b.dataset.ver) { bg.remove(); return part("whatsnew").then((m) => m.open()); }
     if (b.dataset.stt) { bg.remove(); return part("settings").then((m) => m.sttSheet()); }
     if (b.dataset.caps) { bg.remove(); return capsSheet(); }
     if (b.dataset.device) { bg.remove(); return deviceSheet(); }
