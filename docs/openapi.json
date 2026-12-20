@@ -18173,6 +18173,57 @@
    }
   },
 
+  "/api/messengers/history-erase": {
+   "post": {
+    "summary": "Мессенджеры: стереть переписку (только с confirm)",
+    "tags": [
+     "Мессенджеры"
+    ],
+    "operationId": "post_messengers_history_erase",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "svc": {},
+         "confirm": {},
+         "accepted": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "erased": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/bridge/claim": {
    "post": {
     "summary": "Мост: одноразовый код → токен устройства",
