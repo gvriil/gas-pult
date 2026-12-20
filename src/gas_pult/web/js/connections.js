@@ -83,7 +83,8 @@ function items(d) {
     const no = p.allowed === false;                    // недоступен в стране по условиям поставщика
     out.push({ cat: "ai", attr: `data-prof="${esc(p.id)}"`, id: p.id, title: p.title, about: no ? p.denied || DENY : p.about || "", st: no ? "no" : p.key ? (p.not_ready ? "err" : "on") : "off" });
   }
-  (d.presets || []).forEach((p, i) => { if (p.id !== "stdio" && p.id !== "http") out.push({ cat: p.cat || "other", attr: `data-p="${i}"`, id: p.id, title: p.title, about: p.about, st: presetSt(p), any: p.providers === "all" }); });
+  // у владельца Google Календарь по адресу iCal — в «Календарях» (calkeys.js), здесь только у остальных людей
+  (d.presets || []).forEach((p, i) => { if (p.id !== "stdio" && p.id !== "http" && !(p.id === "gcal-ics" && meta?.role === "owner" && !meta?.space)) out.push({ cat: p.cat || "other", attr: `data-p="${i}"`, id: p.id, title: p.title, about: p.about, st: presetSt(p), any: p.providers === "all" }); });
   (d.connectors || []).forEach((c, i) => out.push({ cat: c.cat || "other", attr: `data-c="${i}"`, id: c.id, title: c.title, about: c.about, st: connSt(c), claude: true }));
   const msgSection = meta?.role === "owner" && !FOCUS;   // у владельца Telegram, WhatsApp и MAX — в «Мессенджерах» (js/messengers.js)
   for (const c of d.cards || []) if (!(msgSection && ["telegram", "whatsapp", "max"].includes(c.id)) && !(ex && ["claude", "openai"].includes(c.id))) out.push({ cat: c.cat || "other", attr: `data-card="${esc(c.id)}"`, id: c.id, title: c.title, about: c.about, st: c.state === "off" ? "no" : "info" });

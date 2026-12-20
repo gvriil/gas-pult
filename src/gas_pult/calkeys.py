@@ -35,7 +35,7 @@ def status() -> list[dict]:
     return out
 
 
-def _google(url: str) -> dict:
+def google_record(url: str) -> dict:
     url = re.sub(r"^webcal://", "https://", str(url or "").strip(), flags=re.I)
     u = urllib.parse.urlsplit(url)
     if u.scheme != "https" or (u.hostname or "").lower() != "calendar.google.com" or not u.path.endswith(".ics"):
@@ -57,7 +57,7 @@ def save(kind: str, b: dict) -> dict:
     """Записать ключ (0600) и проверить; не вышло — файл убрать, ошибку — без значения секрета."""
     if kind not in KINDS:
         raise ValueError("здесь — только Google Календарь; iCloud — «Подключения» → «Календарь iCloud»")
-    rec = _google(b.get("url"))
+    rec = google_record(b.get("url"))
     d = cal._key_dir()
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
     p = path(kind)

@@ -194,6 +194,15 @@ PRESETS = [
                  "hint": "Изменять и удалять события коннектор не умеет."}],
      "after": "Перезапустите открытые сессии — появятся calendar_list_events и calendar_list_calendars. Напоминания "
               "и Заметки iCloud так не видны — для них мост на Маке (docs/BRIDGE.md)."},
+    {"id": "gcal-ics", "title": "Google Календарь (адрес iCal)", "icon": "📅",
+     "about": "События вашего Google Календаря — только читать. По секретному адресу iCal: пароль Google "
+              "и вход не нужны; ключ хранится у вас, не у других людей пульта",
+     "type": "builtin", "server": "calendar-ics", "key_url": "https://calendar.google.com/calendar/u/0/r/settings",
+     "fields": [{"key": "url", "label": "Секретный адрес в формате iCal", "secret": True,
+                 "placeholder": "https://calendar.google.com/…/basic.ics",
+                 "hint": "Google Календарь на компьютере → ⚙ Настройки → слева ваш календарь → «Интеграция календаря» "
+                         "→ «Секретный адрес в формате iCal» → скопировать. Хранится в файле 0600 на сервере."}],
+     "after": "Перезапустите открытые сессии — появятся calendar_list_events и calendar_list_calendars."},
     # Elicit (владелец 23.11): официальный удалённый MCP-сервер, вход OAuth 2.0 — docs.elicit.com,
     # support.elicit.com/en/articles/14757404-use-elicit-via-mcp-server. Доступ — только на тарифах Pro, Scale,
     # Enterprise.
@@ -335,6 +344,15 @@ def builtin(p: dict, name: str, vals: dict, home: Path | None) -> dict:
         Path(os.path.expanduser(folder)).mkdir(parents=True, exist_ok=True)
         return {"type": "stdio", "command": sys.executable or "python3", "args": [str(DOCS_SERVER)],
                 "env": {"GAS_DOCS_DIRS": folder, "GAS_DOCS_INDEX": str(d / f"{name}.docs.sqlite")}}
+    elif p["server"] == "calendar-ics":                     # Google Календарь по адресу iCal — у каждого свой
+        from gas_pult import calkeys
+        rec = calkeys.google_record(vals["url"])
+        kd = d / f"{name}.calendar"
+        kd.mkdir(exist_ok=True, mode=0o700)
+        kd.chmod(0o700)
+        config.write_private(kd / "calendar-google.json", json.dumps(rec, ensure_ascii=False) + "\n")
+        return {"type": "stdio", "command": sys.executable or "python3", "args": [str(CAL_SERVER)],
+                "env": {"GAS_CAL_KEY_DIR": str(kd), "GAS_CAL_WRITE": "0"}}
     elif p["server"] == "calendar":
         user, pw = vals["user"], vals["token"].lower().replace(" ", "")
         if not re.match(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,}$", user, re.I):
