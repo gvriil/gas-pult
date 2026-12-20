@@ -128,4 +128,11 @@ def test_sticky_search_follows_visible_header():
     а не от «шапка спрятана по прокрутке»."""
     js = (Path(__file__).resolve().parent.parent / "src/gas_pult/web/js/connections.js").read_text(encoding="utf-8")
     assert "top: max(0px, calc(var(--nz-top, 8px) - 8px))" in js
-    assert "scroll-margin-top: calc(max(0px, var(--nz-top, 8px) - 8px) + 64px)" in js
+    assert "scroll-margin-top: calc(max(0px, var(--nz-top, 8px) - 8px) + 104px)" in js
+
+
+def test_compact_rows_and_group_jump():
+    js = (Path(__file__).resolve().parent.parent / "src/gas_pult/web/js/connections.js").read_text(encoding="utf-8")
+    assert ".cn-cat .tiles { grid-template-columns: 1fr;" in js and ".cn-cat .tile > small:not(.chip)" in js
+    assert 'class="cn-jump"' in js and "data-jump" in js and "scrollIntoView({ behavior" in js
+    assert "jb.hidden = sec.hidden" in js                       # поиск прячет чипы пустых групп
