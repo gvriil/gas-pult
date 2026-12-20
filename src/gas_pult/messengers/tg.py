@@ -23,9 +23,10 @@ class Telegram:
         self.api, self.client, self.phone, self.hash = api, None, "", ""
 
     def _api(self) -> dict:
-        api = self.api or M.read_json(self.d / "api.json")
+        api = self.api or M.read_json(self.d / "api.json") or M.app_api()
         if not isinstance(api, dict) or not api.get("api_id") or not api.get("api_hash"):
-            raise ValueError("нет api_id и api_hash — введите их на экране подключения")
+            raise ValueError(
+                "на сервере нет ключей приложения Telegram — их один раз задаёт владелец (docs/MESSENGERS.md)")
         return api
 
     async def _client(self):
@@ -47,7 +48,7 @@ class Telegram:
             f.chmod(0o600)
 
     async def start(self):
-        if (self.d / "api.json").is_file() or self.api:
+        if (self.d / "api.json").is_file() or self.api or M.app_api():
             try:
                 await self._client()
             except Exception:                              # нет сети — подключимся при первом запросе

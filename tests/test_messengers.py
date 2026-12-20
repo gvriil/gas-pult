@@ -40,19 +40,17 @@ def test_bridge_does_not_start_without_choice():
         assert H.main([svc]) == 3                    # второй замок — в самом процессе моста
     with pytest.raises(M.ConsentRequired):
         panel.post("/api/messengers/tg/login", {"phone": "+79990000000"}, 1)
-    with pytest.raises(ValueError, match="не поддерживается"):    # Signal выключен (владелец 24.11)
+    with pytest.raises(M.ConsentRequired):                        # и привязка без выбора человека не идёт
         panel.post("/api/messengers/link", {"svc": "signal"}, 1)
 
 
-def test_personal_whatsapp_not_supported_only_off():
-    """Личный WhatsApp через неофициальный клиент — запрещено правилами WhatsApp (владелец 23.11): не подключается,
-    уже подключённый — только «Отключить» и «Отмена»."""
-    assert next(c for c in M.CATALOG if c["id"] == "whatsapp")["kind"] == "off"
-    for path, b in (("/api/messengers/consent", {"svc": "whatsapp", "accepted": True}),
-                    ("/api/messengers/link", {"svc": "whatsapp"})):
-        with pytest.raises(ValueError, match="запрещены правилами WhatsApp"):
-            panel.post(path, b, 1)
-    assert panel.post("/api/messengers/consent", {"svc": "whatsapp", "accepted": False}, 1)["consented"] is False
+def test_whatsapp_and_signal_open_for_test_accounts_0014():
+    """Решение 0014 (фаза теста): WhatsApp и Signal подключаются как связанные устройства; MAX — только бот."""
+    for svc in ("whatsapp", "signal"):
+        assert next(c for c in M.CATALOG if c["id"] == svc)["kind"] == "risk" and svc not in M.OFF
+        assert panel.post("/api/messengers/consent", {"svc": svc, "accepted": True}, 1)["consented"] is True
+        assert "заблокировать" not in M.CONSENT_TEXT[svc] and "Неофициальный" not in M.CONSENT_TEXT[svc]
+    assert next(c for c in M.CATALOG if c["id"] == "max")["kind"] == "off"
 
 
 def test_choice_is_recorded_with_time_and_who_and_cancel_removes_it():
@@ -60,7 +58,7 @@ def test_choice_is_recorded_with_time_and_who_and_cancel_removes_it():
     assert r["consented"] and r["at"]
     f = M.svc_dir("whatsapp") / "consent.json"
     rec = json.loads(f.read_text())
-    assert rec["by"] == "42" and rec["at"] and "Неофициальный способ" in rec["text"] and "Решаете вы" in rec["text"]
+    assert rec["by"] == "42" and rec["at"] and "связанное устройство" in rec["text"]
     assert mode(f) == 0o600 and mode(f.parent) == 0o700
     assert M.consented("whatsapp")
     M.consent("whatsapp", 42, False)                 # «Отмена»
@@ -69,9 +67,6 @@ def test_choice_is_recorded_with_time_and_who_and_cancel_removes_it():
 
 def test_telegram_choice_text_names_clause_1_5():
     assert "п. 1.5" in M.CONSENT_TEXT["telegram"] and "согласие собеседников" in M.CONSENT_TEXT["telegram"]
-    for svc in ("signal", "whatsapp"):
-        t = M.CONSENT_TEXT[svc]
-        assert t.startswith("Неофициальный способ.") and "заблокировать" in t and "отдельный номер" in t
 
 
 def test_max_is_only_a_line():
@@ -120,13 +115,37 @@ def test_bad_telegram_keys_rejected():
         M.save_tg_api("123456", "not-a-hash")
 
 
-def test_signal_not_supported_only_off(monkeypatch):
-    """Signal через signal-cli — нет официального пути (владелец 24.11, как личный WhatsApp): связать нельзя,
-    в каталоге — «не поддерживается»; уже подключённый — только «Отключить»."""
-    assert "signal" in M.OFF and next(c for c in M.CATALOG if c["id"] == "signal")["kind"] == "off"
+def test_signal_link_gives_qr_and_open_link(monkeypatch):
+    """Signal: QR для другого устройства и ссылка «Открыть в Signal» — на этом же телефоне, без сканирования экрана."""
+    panel.post("/api/messengers/consent", {"svc": "signal", "accepted": True}, 1)
     monkeypatch.setattr(M, "call", lambda svc, op, **k: {"uri": "sgnl://linkdevice?uuid=x"})
-    with pytest.raises(ValueError, match=r"Signal не поддерживается\. У Signal нет официального API"):
-        panel.post("/api/messengers/link", {"svc": "signal"}, 1)
+    r = panel.post("/api/messengers/link", {"svc": "signal"}, 1)
+    assert r["qr"].startswith("data:image/png") and r["open"].startswith("sgnl://")
+
+
+def test_whatsapp_pair_code_on_same_phone(monkeypatch):
+    panel.post("/api/messengers/consent", {"svc": "whatsapp", "accepted": True}, 1)
+    seen = {}
+    monkeypatch.setattr(M, "call", lambda svc, op, **k: seen.update(op=op, **k) or {"code": "ABCD-1234"})
+    r = panel.post("/api/messengers/pair", {"svc": "whatsapp", "phone": "+7 999 123-45-67"}, 1)
+    assert r["code"] == "ABCD-1234"
+    assert seen["op"] == "pair"
+    panel.post("/api/messengers/consent", {"svc": "signal", "accepted": True}, 1)
+    with pytest.raises(ValueError, match="только у WhatsApp"):
+        panel.post("/api/messengers/pair", {"svc": "signal"}, 1)
+
+
+def test_telegram_needs_no_keys_from_person_when_server_has_app_keys(monkeypatch):
+    monkeypatch.delenv("GAS_MSG_TG_API_ID", raising=False)
+    monkeypatch.setattr(M, "app_api", lambda: None)
+    assert M.state("telegram")["api"] is False
+    monkeypatch.setenv("GAS_MSG_TG_API_ID", "1234567")
+    monkeypatch.setenv("GAS_MSG_TG_API_HASH", "0123456789abcdef0123456789abcdef")
+    monkeypatch.undo()
+    monkeypatch.setenv("GAS_MSG_TG_API_ID", "1234567")
+    monkeypatch.setenv("GAS_MSG_TG_API_HASH", "0123456789abcdef0123456789abcdef")
+    assert M.app_api() == {"api_id": 1234567, "api_hash": "0123456789abcdef0123456789abcdef"}
+    assert M.state("telegram")["api"] is True
 
 
 def test_whatsapp_qr_fits():

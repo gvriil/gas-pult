@@ -37,21 +37,22 @@ SIGNAL_CLI = "0.14.10"
 CATALOG = [
     {"id": "telegram", "title": "Telegram", "about": "Ваш аккаунт: читать чаты, отвечать — после вашего «Да»",
      "how": "Вход по номеру и коду. Нужны api_id и api_hash — свои, с my.telegram.org", "kind": "consent"},
-    # Signal через неофициальный клиент (signal-cli) — не подключаем (владелец 24.11, как личный WhatsApp): у Signal нет
-    # официального API для личного аккаунта. Уже подключённый можно только отключить.
-    {"id": "signal", "title": "Signal", "about": "Не поддерживается: нет официального пути",
-     "how": "У Signal нет официального API для личного аккаунта; неофициальные клиенты нарушают условия Signal.",
-     "kind": "off"},
-    # Личный WhatsApp через неофициальный клиент — не подключаем (владелец 23.11: правила сервисов — буквально).
-    # Уже подключённый можно только отключить («Отключить» — ``off``). Для компаний — WhatsApp Business Platform.
-    {"id": "whatsapp", "title": "WhatsApp (личный)", "about": "Не поддерживается: запрещено правилами WhatsApp",
-     "how": "Неофициальные клиенты для личного аккаунта запрещены правилами WhatsApp. Для компаний — официальная "
-            "WhatsApp Business Platform (Cloud API).", "kind": "off"},
-    {"id": "max", "title": "MAX", "about": "Только бот организации", "kind": "off",
-     "how": "Вход своим аккаунтом запрещён соглашением MAX (п. 4.3.7, 4.4). Бот организации — Bot API MAX."},
+    # Решение 0014 (фаза теста): ограничения поставщиков сняты до отмашки владельца — Signal и личный WhatsApp
+    # подключаются как связанные устройства (вход: код или переход в приложение на этом же телефоне, либо QR).
+    {"id": "signal", "title": "Signal",
+     "about": "Ваш аккаунт как связанное устройство: читать чаты, отвечать — после «Да»",
+     "how": "Откройте ссылку на этом телефоне (Signal подтвердит привязку) или отсканируйте QR другим устройством.",
+     "kind": "risk"},
+    {"id": "whatsapp", "title": "WhatsApp (личный)",
+     "about": "Ваш аккаунт как связанное устройство: читать чаты, отвечать — после «Да»",
+     "how": "На этом телефоне — вход по коду из 8 знаков (номер → код → ввести в WhatsApp); с компьютера — QR.",
+     "kind": "risk"},
+    # У MAX нет способа входа личным аккаунтом в пульте (клиента нет); бот организации — Bot API MAX (токен бота).
+    {"id": "max", "title": "MAX", "about": "Пока только бот организации", "kind": "off",
+     "how": "Вход личным аккаунтом в пульт ещё не сделан (нет клиента). Бот организации — Bot API MAX."},
 ]
 SERVICES = ("telegram", "signal", "whatsapp")
-OFF = ("whatsapp", "signal")                          # не подключаются заново (только «Отключить» уже подключённого)
+OFF: tuple = ()                                       # каналы, закрытые для новой привязки (0014: таких нет)
 TITLES = {c["id"]: c["title"] for c in CATALOG}
 
 # Тексты экранов выбора: версия — в записи выбора (поменяли текст — человек решает заново).
@@ -59,12 +60,12 @@ CONSENT_TEXT = {
     "telegram": ("Модель будет читать переписку в чатах, которые вы откроете ей. По условиям Telegram для ИИ "
                  "(п. 1.5 Telegram API Terms) нужно явное согласие собеседников этого чата — спросите их. "
                  "Отправить сообщение модель может только черновиком и только после вашего «Да» в панели."),
-    "signal": ("Неофициальный способ. Нарушает условия Signal. Номер могут заблокировать. Лучше отдельный номер. "
-               "Решаете вы."),
-    "whatsapp": ("Неофициальный способ. Нарушает условия WhatsApp. Номер могут заблокировать. Лучше отдельный номер. "
-                 "Решаете вы."),
+    "signal": ("Пульт подключается к вашему Signal как ещё одно связанное устройство. Модель читает чаты, "
+               "отправить может только после вашего «Да». «Отключить» стирает вход с сервера."),
+    "whatsapp": ("Пульт подключается к вашему WhatsApp как ещё одно связанное устройство. Модель читает чаты, "
+                 "отправить может только после вашего «Да». «Отключить» стирает вход с сервера."),
 }
-CONSENT_VER = "2026-11-22"
+CONSENT_VER = "2026-12-20"
 _CHAT = re.compile(r"^[\w@.:+-]{1,80}$")
 
 
@@ -293,17 +294,62 @@ def account(svc: str) -> dict | None:
 
 def state(svc: str) -> dict:
     c, acc = consented(svc), account(svc)
+    last = (svc_dir(svc) / "inbox.jsonl")
     out = {"id": svc, "title": TITLES[svc], "consented": bool(c), "consent_at": (c or {}).get("at", ""),
+           "last_sync": int(last.stat().st_mtime) if last.is_file() else 0,
            "connected": bool(acc), "who": (acc or {}).get("who", ""), "running": running(svc),
            "install": need_install(svc), "text": CONSENT_TEXT[svc]}
     if svc == "telegram":
-        out["api"] = (svc_dir(svc) / "api.json").is_file()
+        out["api"] = (svc_dir(svc) / "api.json").is_file() or bool(app_api())      # ключей от человека не просим
         out["allowed"] = len(allowed(svc))
     return out
 
 
+# Карточка подключения (js/connectcard.js): что делает человек, 1–2 фразы на шаг; POST — ``/api/messengers/…``.
+CARDS = {
+    "telegram": {"steps": ["Введите номер телефона.", "Введите код из Telegram (и облачный пароль, если он есть)."],
+                 "inputs": ["phone", "code", "password"], "post": ["tg/login", "tg/code", "tg/password"],
+                 "url": "", "same_phone": True},
+    "whatsapp": {"steps": ["На этом телефоне: введите номер — получите код из 8 знаков.",
+                           "WhatsApp → Связанные устройства → Привязать по номеру телефона → введите код."],
+                 "inputs": ["phone"], "post": ["pair", "link"], "url": "", "same_phone": True},
+    "signal": {"steps": ["Нажмите «Открыть в Signal» на этом телефоне.", "Подтвердите привязку в Signal."],
+               "inputs": [], "post": ["link"], "url": "", "same_phone": True},
+    "max": {"steps": ["Пока только бот организации (Bot API MAX)."], "inputs": [], "post": [], "url": "",
+            "same_phone": False},
+}
+
+
+def card(svc: str) -> dict:
+    """Карточка канала: id, название, что даёт, состояние, шаги, что вводит человек, адреса. Без секретов."""
+    c = next((x for x in CATALOG if x["id"] == svc), {"id": svc, "title": svc, "about": "", "kind": "off"})
+    extra = CARDS.get(svc, {})
+    if svc not in SERVICES:                                       # MAX: строки без моста
+        return {"id": svc, "title": c["title"], "about": c["about"], "state": "unavailable", **extra}
+    s = state(svc)
+    step = ("connected" if s["connected"] else "install" if s["install"] else "consent" if not s["consented"]
+            else "ready")
+    keys = svc == "telegram" and not s.get("api")                 # нет ключей приложения: их задаёт владелец
+    return {"id": svc, "title": c["title"], "about": c["about"], "state": "needs_server_keys" if keys else step,
+            "who": s["who"], "last_sync": s.get("last_sync", 0), "consent": {"text": s["text"], "at": s["consent_at"]},
+            "install": s["install"], **extra}
+
+
 def states() -> dict:
-    return {"catalog": CATALOG, "services": [state(s) for s in SERVICES], "idle": IDLE}
+    return {"catalog": CATALOG, "services": [state(s) for s in SERVICES], "cards": [card(c["id"]) for c in CATALOG],
+            "idle": IDLE}
+
+
+def app_api() -> dict | None:
+    """Ключи приложения Telegram, заданные один раз для сервера (человек их не вводит): ``GAS_MSG_TG_API_ID`` и
+    ``GAS_MSG_TG_API_HASH`` либо файл ``telegram-app.json`` (0600) в папке настроек пульта."""
+    i, h = os.environ.get("GAS_MSG_TG_API_ID", ""), os.environ.get("GAS_MSG_TG_API_HASH", "")
+    if not (i and h):
+        from gas_pult import config
+        rec = read_json(config.config_dir() / "telegram-app.json")
+        i, h = (str(rec.get("api_id", "")), str(rec.get("api_hash", ""))) if isinstance(rec, dict) else ("", "")
+    ok = re.fullmatch(r"\d{3,12}", str(i)) and re.fullmatch(r"[0-9a-f]{32}", str(h))
+    return {"api_id": int(i), "api_hash": str(h)} if ok else None
 
 
 def save_tg_api(api_id: str, api_hash: str) -> None:

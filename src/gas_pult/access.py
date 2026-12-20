@@ -80,7 +80,7 @@ OWNER_ONLY |= {"/api/shell/list", "/api/shell/new", "/api/shell/hide", "/api/she
 OWNER_ONLY |= {"/api/calendars/keys", "/api/calendars/key", "/api/calendars/key/remove"}   # секреты календарей
 # Мессенджеры «как пользователь» (messengers/, 22.11): сессии и переписка владельца — только ему; пространства — позже
 MESSENGERS = ("/api/messengers", *(f"/api/messengers/{x}" for x in ("consent", "off", "tg/login", "tg/code",
-                                                                   "tg/password", "link", "chats", "allow")))
+                                                                   "tg/password", "link", "pair", "chats", "allow")))
 OWNER_ONLY |= set(MESSENGERS)
 OWNER_ONLY |= {"/api/project/delete", "/api/project/purge",   # удаление, архив и привязка папки —
                "/api/project/delete-preview", "/api/project/bind"}                                 # владельцу (GAS-24)

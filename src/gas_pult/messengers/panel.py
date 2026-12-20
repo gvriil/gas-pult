@@ -86,9 +86,16 @@ def post(path: str, b: dict, by) -> dict:
         return M.call(svc, "code", code=str(b.get("code") or ""))
     if what == "tg/password":
         return M.call(svc, "password", password=str(b.get("password") or ""))
-    if what == "link":                                     # Signal / WhatsApp: QR картинкой
+    if what == "pair":                                     # WhatsApp на этом же телефоне: номер → код из 8 знаков
+        if svc != "whatsapp":
+            raise ValueError("вход по коду — только у WhatsApp")
+        return M.call(svc, "pair", timeout=60, phone=str(b.get("phone") or ""))
+    if what == "link":                                     # QR картинкой (+ ссылка в приложение у Signal)
         r = M.call(svc, "link", timeout=60)
-        return {"linked": True} if r.get("linked") else {"qr": qr_data(str(r.get("uri") or ""))}
+        if r.get("linked"):
+            return {"linked": True}
+        uri = str(r.get("uri") or "")
+        return {"qr": qr_data(uri), **({"open": uri} if svc == "signal" and uri.startswith("sgnl://") else {})}
     if what == "chats":                                    # список для «Чаты для модели» (Telegram)
         got = M.call(svc, "chats", limit=60).get("chats") or []
         return {"chats": [{k: c.get(k) for k in ("id", "name", "kind", "unread")} for c in got],

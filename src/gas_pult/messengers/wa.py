@@ -20,7 +20,7 @@ SCRIPT = Path(__file__).with_name("wa_bridge.mjs")
 
 
 class WhatsApp:
-    OPS = ("status", "link", "chats", "messages", "inbox")
+    OPS = ("status", "link", "pair", "chats", "messages", "inbox")
 
     def __init__(self, d: Path, node: str, mods: Path):
         self.d, self.node, self.mods = d, node, mods
@@ -62,7 +62,7 @@ class WhatsApp:
                                 json.dumps({"connected": True, "who": M.mask(str(ev.get("who") or ""))}))
             elif kind == "msg":
                 M.inbox_append(self.d, [{k: ev.get(k) for k in ("chat", "name", "from", "ts", "text")}])
-            elif kind == "sent" and (fut := self.waits.pop(str(ev.get("rid")), None)) and not fut.done():
+            elif kind in ("sent", "pair") and (fut := self.waits.pop(str(ev.get("rid")), None)) and not fut.done():
                 fut.set_result(ev)
             elif kind == "close" and ev.get("reason") == "logged_out":   # телефон отвязал устройство
                 (self.d / "account.json").unlink(missing_ok=True)
@@ -99,6 +99,29 @@ class WhatsApp:
                 raise RuntimeError("мост WhatsApp завершился — проверьте установку Baileys")
             await asyncio.sleep(0.2)
         raise RuntimeError("WhatsApp не выдал QR за 25 секунд — попробуйте ещё раз")
+
+    async def pair(self, phone: str = "") -> dict:
+        """Вход по коду на этом же телефоне: номер → код из 8 знаков → ввести в WhatsApp («Связанные устройства» →
+        «Привязать по номеру телефона»). Код не секрет входа: без подтверждения в приложении ничего не привязывается."""
+        digits = "".join(c for c in str(phone) if c.isdigit())
+        if not 8 <= len(digits) <= 15:
+            raise ValueError("номер — с кодом страны, например +7 999 123-45-67")
+        if self._linked() and self.open:
+            return {"linked": True}
+        await self._spawn()
+        until = time.monotonic() + 15
+        while time.monotonic() < until and not (self.qr or self.open):   # Baileys готов принять запрос кода
+            await asyncio.sleep(0.2)
+        rid = secrets.token_hex(4)
+        fut = asyncio.get_running_loop().create_future()
+        self.waits[rid] = fut
+        self.proc.stdin.write((json.dumps({"op": "pair", "phone": digits, "rid": rid}) + "\n").encode())
+        await self.proc.stdin.drain()
+        ev = await asyncio.wait_for(fut, 30)
+        if ev.get("error"):
+            raise RuntimeError("WhatsApp не выдал код: " + str(ev["error"]))
+        code = str(ev.get("code") or "")
+        return {"code": f"{code[:4]}-{code[4:]}" if len(code) == 8 else code}
 
     async def _fresh(self):
         """Только что запустились — дать WhatsApp пару секунд дослать то, что пришло, пока мост спал."""
