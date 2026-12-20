@@ -24,6 +24,10 @@ body:has(.brief-bg) .notices { z-index: 61; }   /* сообщения («Сох�
 .brief .bl { margin: 10px 0 6px; font-size: 18px; font-weight: 600; line-height: 1.35; }   /* итог — крупно, без плашки */
 .brief .bl small { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; color: var(--text-muted); }
 .brief .grp { margin-top: 22px; }
+.brief .grp > h3[data-gf] { cursor: pointer; min-height: 32px; user-select: none; }
+.brief .grp > h3[data-gf]::after { content: ""; flex: none; margin-left: auto; width: 7px; height: 7px; border-right: 2px solid var(--text-muted); border-bottom: 2px solid var(--text-muted); transform: rotate(45deg); transition: transform .15s; }
+.brief .grp.gf-off > h3[data-gf]::after { transform: rotate(-45deg); }
+.brief .grp.gf-off > :not(h3) { display: none; }
 .brief h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 15px; font-weight: 600; line-height: 22px; color: var(--text-primary); }
 .brief h3 .i { width: 18px; height: 18px; color: var(--text-secondary); }
 .brief h3 .n { font-weight: 400; color: var(--text-muted); }
@@ -190,6 +194,7 @@ function briefView(bg) {
   bg.querySelectorAll("[data-chat]").forEach((x) => { x.onclick = () => { close(); chatWith(chatText(ROWS[+x.dataset.chat])); }; });
   bg.querySelectorAll("[data-more]").forEach((x) => { x.onclick = (e) => { if (!e.target.closest("a, button")) x.classList.toggle("open"); }; });
   if (!D.tour) briefTour();                            // первый брифинг — тур сам, дальше — по «?»
+  gfWire(bg);
   subsLoad(bg);
   decideLoad(bg);
 }
@@ -314,4 +319,28 @@ async function briefTour() {
   saveTour("brief", "done");
   const steps = STEPS.map((s) => (s.target === "brief-done" && !tourEl("brief-done") ? { ...s, target: "brief-failed" } : s)).filter((s) => tourEl(s.target));
   if (steps.length) await tourRun(drv, steps, "Брифинг", false);
+}
+
+
+// Любую группу брифинга можно свернуть нажатием на заголовок; выбор помнится (владелец 20.12: «всегда можно было сворачивать
+// любые занимающие место поля»). «Сделано» — своя раскрывашка, её состояние тоже помним. Группы, что подгружаются позже
+// («Решить сегодня», подписки), подхватываются сами.
+const GF = "gp.fold.brief";
+const gfGet = () => { try { return JSON.parse(localStorage.getItem(GF) || "{}") || {}; } catch (e) { return {}; } };
+const gfSet = (k, v) => { const f = gfGet(); v ? (f[k] = 1) : delete f[k]; try { localStorage.setItem(GF, JSON.stringify(f)); } catch (e) { /* без памяти — на этот раз */ } };
+function gfApply(bg) {
+  const f = gfGet();
+  bg.querySelectorAll(".grp[data-group] > h3:not([data-gf])").forEach((h) => {
+    const g = h.parentElement.dataset.group; h.dataset.gf = g; h.setAttribute("role", "button"); h.tabIndex = 0;
+    h.parentElement.classList.toggle("gf-off", !!f[g]); h.setAttribute("aria-expanded", String(!f[g]));
+  });
+  const d = bg.querySelector('.grp[data-group="done"] details.fold');
+  if (d && !d.dataset.gf) { d.dataset.gf = "1"; d.open = !!f.done_open; d.addEventListener("toggle", () => gfSet("done_open", d.open)); }
+}
+export function gfWire(bg) {
+  const toggle = (h) => { const g = h.dataset.gf, sec = h.parentElement, off = !sec.classList.contains("gf-off"); sec.classList.toggle("gf-off", off); h.setAttribute("aria-expanded", String(!off)); gfSet(g, off); };
+  bg.addEventListener("click", (e) => { const h = e.target.closest("h3[data-gf]"); if (h && !e.target.closest("a, button")) toggle(h); });
+  bg.addEventListener("keydown", (e) => { const h = e.target.closest?.("h3[data-gf]"); if (h && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggle(h); } });
+  new MutationObserver(() => gfApply(bg)).observe(bg, { childList: true, subtree: true });
+  gfApply(bg);
 }

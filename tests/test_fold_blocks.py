@@ -19,3 +19,20 @@ def test_done_tracks_go_to_collapsed_group_at_bottom():
 def test_waiting_yes_block_folds_and_remembers():
     assert "data-fold-yes" in DRAFTS and "localStorage.setItem(FOLD" in DRAFTS and 'getItem(FOLD) === "1"' in DRAFTS
     assert 'aria-expanded="${!off}"' in DRAFTS and "box.__fold" in DRAFTS   # один обработчик
+
+
+def test_brief_groups_fold_and_remember():
+    brief = (JS / "brief.js").read_text(encoding="utf-8")
+    for part in ('const GF = "gp.fold.brief"', "export function gfWire", "h3[data-gf]", "MutationObserver", "gf-off",
+                 "gfWire(bg);"):
+        assert part in brief, part
+    assert ".grp.gf-off > :not(h3) { display: none; }" in brief
+
+
+def test_banners_close_with_memory_and_can_be_returned():
+    html = (JS.parent / "index.html").read_text(encoding="utf-8")
+    assert 'id="demoX"' in html and 'store("demoHide", "1")' in html and "demoShowBar" in html     # демо-плашка
+    conn = (JS / "connections.js").read_text(encoding="utf-8")
+    assert "data-hide-note" in conn and "data-fold-on" in conn and 'NOTE_KEY = "gp.hide.connNote"' in conn
+    st = (JS / "settings.js").read_text(encoding="utf-8")
+    assert "Вернуть скрытые подсказки" in st and "gp.hide.connNote" in st and 'store("notifyAsked", "")' in st

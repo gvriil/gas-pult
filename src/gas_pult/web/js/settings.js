@@ -31,6 +31,10 @@ function groups() {
   const mode = store("theme") || "auto", THEME = { auto: "как в системе", light: "светлая", dark: "тёмная" };
   return [
     { title: "Внешний вид и язык", icon: "eye", items: [
+    { label: "Вернуть скрытые подсказки", icon: "bulb", sub: "подсказки и вопросы, которые вы закрыли или свернули", run: () => {
+      for (const k of ["gp.hide.connNote", "gp.fold.connOn", "gp.fold.brief", "gp.fold.yes"]) { try { localStorage.removeItem(k); } catch (e) { /* без памяти */ } }
+      store("notifyAsked", ""); store("demoHide", ""); window.demoShowBar?.(); toast("Скрытое вернули"); } },
+    ...(DEMO && store("demoHide") === "1" ? [{ label: "Показать плашку «Демо»", icon: "eye", sub: "верхняя строка «Демо-режим…»", run: () => { window.demoShowBar?.(); } }] : []),
     ...(meta?.lgd?.label ? [{ label: meta.lgd.label, icon: "spark", sub: "версия пульта · что нового и когда", run: () => part("whatsnew").then((m) => m.open()) }] : []),
     { label: "Тема", icon: "eye", seg: [["auto", "Система"], ["light", "Светлая"], ["dark", "Тёмная"]], cur: mode,   // Gemini №11
       run: (v) => { if (!v || v === mode) return open(0); store("theme", v); applyTheme(); open(0); } },
