@@ -155,12 +155,12 @@ def _name(addr: str) -> str:
     return re.sub(r"[^a-z0-9_-]+", "-", addr.lower().split("@")[0] + "-" + svc)[:32].strip("-")
 
 
-def _status_file(name: str) -> Path:
-    return key_dir() / f"mailstatus-{name}.json"
+def _status_file(name: str, kdir: Path | None = None) -> Path:
+    return (kdir or key_dir()) / f"mailstatus-{name}.json"
 
 
 def connect(addr: str, password: str, host: str = "", smtp_host: str = "", imap_port: int = 993,
-            smtp_port: int = 0, check=True) -> dict:
+            smtp_port: int = 0, check=True, kdir: Path | None = None) -> dict:
     """Подключить ящик: серверы — сами (или руками для исключений), проверка приёма и отправки по отдельности;
     ящик сохраняется, если вход по IMAP прошёл (отправка — отдельным флагом в ответе)."""
     addr = str(addr or "").strip().lower()
@@ -183,10 +183,10 @@ def connect(addr: str, password: str, host: str = "", smtp_host: str = "", imap_
            "user": addr, "app_password": cfg["app_password"]}
     if cfg["starttls"]:
         box["smtp_security"] = "starttls"
-    d = key_dir()
+    d = kdir or key_dir()
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
     _write(d / f"mail-{name}.json", json.dumps(box, ensure_ascii=False))
-    _write(_status_file(name), json.dumps({"at": int(time.time()), "receive": rcv["ok"], "send": snd["ok"],
+    _write(_status_file(name, kdir), json.dumps({"at": int(time.time()), "receive": rcv["ok"], "send": snd["ok"],
                                            "inbox": rcv.get("inbox", 0)}))
     return {**out, "state": "connected", "box": name, "who": mask(addr)}
 
