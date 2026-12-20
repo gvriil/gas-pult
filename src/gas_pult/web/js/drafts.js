@@ -16,19 +16,29 @@ export const svcName = (s) => SVC[s] || s;
 export const waiting = () => list.slice();       // что ждёт «Да» сейчас (полный режим: блок «Ждут вашего «Да»», js не копит свой список)
 export const recents = () => recent.slice();
 
-const FOLD = "gp.fold.yes";
-const folded = () => { try { return localStorage.getItem(FOLD) === "1"; } catch (e) { return false; } };
-const fold = () => { try { localStorage.setItem(FOLD, folded() ? "0" : "1"); } catch (e) { /* без памяти — на этот раз */ } };
+// Блок в чате не должен закрывать ленту (владелец 20.12, 23:56): по умолчанию — одна строка «Ждут «Да»: N», раскрывается
+// нажатием; открыт сам, только если ждёт черновик из этого чата. Выполненное в чате не показываем (оно — в истории),
+// «Итог неизвестен» — одной строкой с «Скрыть» (флаг у человека: данные на сервере остаются), дубли схлопнуты.
+const FOLD = "gp.fold.yes", HID = "gp.hide.yes";
+const folded = (auto) => { try { const v = localStorage.getItem(FOLD); return v == null ? auto : v === "1"; } catch (e) { return auto; } };
+const fold = (now) => { try { localStorage.setItem(FOLD, now ? "0" : "1"); } catch (e) { /* без памяти — на этот раз */ } };
+const hidden = () => { try { return new Set(JSON.parse(localStorage.getItem(HID) || "[]")); } catch (e) { return new Set(); } };
+const hide = (keys) => { try { localStorage.setItem(HID, JSON.stringify([...new Set([...hidden(), ...keys])].slice(-200))); } catch (e) { /* без памяти */ } };
+const uniq = (items) => { const seen = new Set(); return items.filter((d) => { const k = d.svc + "|" + (d.summary || d.action); return seen.has(k) ? false : (seen.add(k), true); }); };
+const isStale = (d) => d.state === "stale" || (d.state === "running" && d.age > STALE);
 
 export function paint(box, cur) {                // блок полного режима: черновик из этого чата (pane) — первым и с рамкой
   if (!box) return;
   const all = list.slice(), mine = all.filter((d) => d.w && d.w === cur), shown = [...mine, ...all.filter((d) => !mine.includes(d))].slice(0, 4);
   const mark = (m, rest, key) => `class="s-yc drf${mine.some((d) => d.svc + ":" + d.id === key) ? " mine" : ""}"${rest}`;
-  const off = folded();                          // заголовок сворачивает блок одним нажатием; выбор помнится (владелец 20.12)
-  const html = (all.length ? `<button type="button" class="s-lbl s-fold${off ? " off" : ""}" data-fold-yes aria-expanded="${!off}">${ic("chev")}Ждут вашего «Да» · ${all.length}</button>`
-    + (off ? "" : cards(shown).replace(/class="s-yc drf"([^>]*data-drf="([^"]+)")/g, mark)
-      + (all.length > shown.length ? `<p class="note">и ещё ${all.length - shown.length} — в других чатах</p>` : "")) : "") + (off ? "" : status(recent.slice(0, 3)));
-  if (!box.__fold) { box.__fold = 1; box.addEventListener("click", (e) => { if (!e.target.closest("[data-fold-yes]")) return; e.stopPropagation(); fold(); box.__h = ""; paint(box, cur); }, true); }
+  const hid = hidden(), news = uniq(recent.filter((d) => d.state !== "done" && !hid.has(d.svc + ":" + d.id))).slice(0, 3);
+  const open = !folded(!mine.length);
+  const tail = news.length ? ` · итоги: ${news.length}` : "";
+  const html = all.length || news.length ? `<button type="button" class="s-lbl s-fold${open ? "" : " off"}" data-fold-yes aria-expanded="${open}">${ic("chev")}${all.length ? `Ждут «Да»: ${all.length}` : "Итоги действий"}${all.length ? tail : `: ${news.length}`}</button>`
+    + (open ? cards(shown).replace(/class="s-yc drf"([^>]*data-drf="([^"]+)")/g, mark)
+      + (all.length > shown.length ? `<p class="note">и ещё ${all.length - shown.length} — в других чатах</p>` : "") + status(news) : "") : "";
+  if (!box.__fold) { box.__fold = 1; box.addEventListener("click", (e) => { if (!e.target.closest("[data-fold-yes]")) return; e.stopPropagation(); fold(box.querySelector("[data-fold-yes]").classList.contains("off")); box.__h = ""; paint(box, box.__cur); }, true); }
+  box.__cur = cur;
   if (box.__h !== html) { box.__h = html; box.innerHTML = html; }
   box.hidden = !html;
 }
@@ -57,10 +67,14 @@ const STATE = {
 };
 
 export function status(items = recent) {
-  return items.map((d) => {
-    const st = d.state === "running" && d.age > STALE ? "stale" : d.state, [icon, title] = STATE[st] || STATE.running;
+  const hid = hidden();
+  return uniq(items.filter((d) => !hid.has(d.svc + ":" + d.id))).map((d) => {
+    const st = isStale(d) ? "stale" : d.state, [icon, title] = STATE[st] || STATE.running;
     const why = st === "failed" ? `: ${d.error || "сервис не принял"}` : "";
-    return `<div class="s-yc drf drs drs-${esc(st)}" data-drs="${esc(d.svc)}:${esc(d.id)}">${ic(icon)}<div class="t">
+    const key = `${esc(d.svc)}:${esc(d.id)}`;
+    if (st === "stale") return `<div class="s-yc drf drs drs-stale" data-drs="${key}">${ic(icon)}<div class="t"><b>${esc(svcName(d.svc))} · ${esc(title)}</b></div>
+      <div class="scn-opts"><button class="scn-opt" type="button" data-drs-hide>Скрыть</button></div></div>`;
+    return `<div class="s-yc drf drs drs-${esc(st)}" data-drs="${key}">${ic(icon)}<div class="t">
       <b>${esc(svcName(d.svc))} · ${esc(title)}${esc(why)}</b><small>${esc(d.summary || d.action)}</small></div>
       ${st === "failed" ? `<div class="scn-opts"><button class="scn-opt" type="button" data-drf-retry>${ic("refresh")}Повторить</button></div>` : ""}</div>`;
   }).join("");
@@ -71,6 +85,8 @@ export function bind(root, after) {
   if (!root || root.dataset.drfBound) return;
   root.dataset.drfBound = "1";
   root.addEventListener("click", async (e) => {
+    const hb = e.target.closest("[data-drs-hide]");                  // «Скрыть»: флаг у человека, на сервере всё остаётся
+    if (hb) { hide([hb.closest("[data-drs]").dataset.drs]); return after?.(); }
     const r = e.target.closest("[data-drf-retry]"), rc = r?.closest("[data-drs]");
     if (r && rc && !busy) return retry(rc, after);
     const b = e.target.closest("[data-drf-yes], [data-drf-edit], [data-drf-no]"), card = b?.closest("[data-drf]");
