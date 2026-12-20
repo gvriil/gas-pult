@@ -156,3 +156,12 @@ def test_space_data_tiles_calendar_and_drive_note(tmp_path):
                          "console.log(JSON.stringify({ cal: t.includes('Календарь'), drive: t.includes('подключает владелец'),"
                          " off: t.includes('aria-disabled') }));")
     assert got == {"cal": True, "drive": True, "off": True}              # Диск — честная пометка, а не кнопка-пустышка
+
+
+def test_other_service_for_space_person_opens_space_list_not_claude_catalog():
+    root = Path(__file__).resolve().parent.parent / "src/gas_pult/web"
+    html = (root / "index.html").read_text(encoding="utf-8")
+    assert 'if (more) return meta?.space && meta?.role !== "owner" ? part("spacemcp")' in html
+    assert "mcpData.connectors_url ? `<p" in html and "mcpData.presets.length ? '<div class=\"section\">Для продвинутых" in html
+    conn = (root / "js/connections.js").read_text(encoding="utf-8")
+    assert 'part("spacemcp").then((m) => m.open("", "gcal"))' in conn         # «Календарь» участника → форма gcal
