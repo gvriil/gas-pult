@@ -1425,7 +1425,7 @@ function demoMsg(key, b) {
     cards: [
       { id: "telegram", title: "Telegram", about: "Ваш аккаунт: читать чаты, отвечать — после вашего «Да»", steps: ["Введите номер телефона.", "Введите код из Telegram (и облачный пароль, если он есть)."], inputs: ["phone", "code", "password"], same_phone: true },
       { id: "signal", title: "Signal", about: "Ваш аккаунт как связанное устройство: читать чаты, отвечать — после «Да»", steps: ["Нажмите «Открыть в Signal» на этом телефоне.", "Подтвердите привязку в Signal."], inputs: [], same_phone: true },
-      { id: "whatsapp", title: "WhatsApp (личный)", about: "Ваш аккаунт как связанное устройство: читать чаты, отвечать — после «Да»", steps: ["На этом телефоне: введите номер — получите код из 8 знаков.", "WhatsApp → Связанные устройства → Привязать по номеру телефона → введите код."], inputs: ["phone"], same_phone: true },
+      { id: "whatsapp", title: "WhatsApp (личный)", about: "Ваш аккаунт как связанное устройство: читать чаты, отвечать — после «Да»", steps: ["Нажмите «Показать QR-код» и наведите на него камеру телефона.", "WhatsApp → Связанные устройства → Привязка устройства — код подтвердится сам."], inputs: [], same_phone: false, poll: 5, qr_ttl: 20, pair_experimental: true },
     ].map((x) => ({ ...x, state: m[x.id].on ? "connected" : m[x.id].c ? "ready" : "consent", who: m[x.id].on ? "*** 4567" : "", last_sync: 0, consent: { text: txt[x.id], at: "" }, install: null }))
       .concat([{ id: "max", title: "MAX", about: "Только бот организации", state: "unavailable", steps: ["Пока только бот организации (Bot API MAX)."], inputs: [], who: "", last_sync: 0 }]),
     services: Object.keys(T).map((id) => ({ id, title: T[id], consented: m[id].c, connected: m[id].on, who: m[id].on ? "*** 4567" : "", running: false, install: null, text: txt[id], api: m[id].on, allowed: 0 })) };
@@ -1435,6 +1435,7 @@ function demoMsg(key, b) {
   if (what === "tg/login") return { sent: "app" };
   if (what === "tg/code" || what === "tg/password") { m.telegram.on = true; return { ok: true, who: "*** 4567" }; }
   if (what === "pair") return { code: "ABCD-1234" };
+  if (what === "link" && svc === "whatsapp") { m.whatsapp.n = (m.whatsapp.n || 0) + 1; return m.whatsapp.n > 4 ? { scanned: true } : { qr: demoQr() }; }
   if (what === "link") return { qr: demoQr(), ...(svc === "signal" ? { open: "sgnl://demo" } : {}) };
   if (what === "chats") return { allowed: ["1"], chats: [{ id: "1", name: "Анна (согласна)", kind: "user", unread: 2 }, { id: "2", name: "Семья", kind: "group", unread: 0 }, { id: "3", name: "Новости района", kind: "channel", unread: 5 }] };
   if (what === "allow") return { allowed: b.chats || [] };
