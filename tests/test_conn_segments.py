@@ -114,7 +114,7 @@ def test_polish_scroll_margin_back_button_and_order():
     root = Path(__file__).resolve().parent.parent / "src/gas_pult/web"
     js = (root / "js/connections.js").read_text(encoding="utf-8")
     html = (root / "index.html").read_text(encoding="utf-8")
-    assert "scroll-margin-top: 64px" in js
+    assert "scroll-margin-top: calc(" in js
     assert "body:has(.cn-search) .top.hide #backBtn { visibility: hidden;" in html
     # «Связь»: сначала свои плитки (Telegram, почта, уведомления), потом доступные карточки, в конце неподдерживаемое
     first = js.index('id === "link" ? go : ""')
