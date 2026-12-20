@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import hashlib
 import html
+import json
 import re
 import subprocess
 import threading
 import time
 from datetime import datetime
+from typing import ClassVar
 
 from gas_pult import (
     agent_watch,
@@ -41,6 +43,7 @@ from gas_pult import (
     transcripts,
     usage,
 )
+from gas_pult import drafts as drafts_mod
 from gas_pult import tmux as tmux_mod
 from gas_pult.botparts.base import QUESTION, Denied, NotReady
 from gas_pult.commands import in_space
@@ -259,6 +262,7 @@ class MonitorPart:
                             self.deliver(w, text)
                 self.pi_answers([w for w in ws if harness.of(w).name in harness.JOURNAL_ONLY], st)
                 self.agent_watch_tick()                 # сторож окон Codex: упал — тот же разговор (agent_watch.py)
+                self.drafts_notify_tick()               # новый черновик коннектора ждёт «Да» — сообщение владельцу
                 screens: dict[str, str] = {}
                 for w in ws:
                     quiet = not notifylevel.wants(st, w["id"], "dialog")   # «тихо» — и вопросы не шлём
@@ -283,6 +287,47 @@ class MonitorPart:
             except Exception as e:
                 print("monitor:", self.api.redact(e), flush=True)
             time.sleep(3)
+
+    DRAFT_SVC: ClassVar[dict[str, str]] = {
+        "whatsapp": "WhatsApp", "notion": "Notion", "mail": "Почта", "tgself": "Telegram", "telegram": "Telegram",
+        "signal": "Signal", "cal": "Календарь", "mac": "Компьютер", "max": "MAX", "vk": "VK"}
+
+    def drafts_notify_tick(self):
+        """Черновик коннектора ждёт «Да» владельца — сообщение в его каналы со ссылкой в панель (владелец 20.12:
+        черновик WhatsApp ждал, а карточку никто не видел). Раз в 20 с; про каждый — один раз (след в данных)."""
+        now = time.time()
+        if now - getattr(self, "_dn_at", 0) < 20:
+            return
+        self._dn_at = now
+        f = self.cfg.data / "drafts_notified.json"
+        try:
+            seen = json.loads(f.read_text(encoding="utf-8"))
+            seen = seen if isinstance(seen, dict) else {}
+        except (OSError, ValueError):
+            seen = {}
+        try:
+            items = drafts_mod.listing(None)["drafts"]
+        except Exception as e:                          # нет python3/папки черновиков — не мешаем остальному циклу
+            print("черновики:", type(e).__name__, e, flush=True)
+            return
+        new = [x for x in items if f"{x['svc']}:{x['id']}" not in seen]
+        if not new:
+            return
+        panel = self.panel_url()
+        for x in new[:5]:
+            what = " ".join(str(x.get("summary") or x.get("action") or "").split())[:200]
+            text = f"✋ Ждёт вашего «Да»: {self.DRAFT_SVC.get(x['svc'], x['svc'])} — {what}"
+            btn = {"text": "📱 Открыть и нажать «Да»", "web_app": {"url": panel}}
+            kw = {"reply_markup": {"inline_keyboard": [[btn]]}} if panel else {}
+            self.broadcast(text, kind="dialog", **kw)
+        for x in new:
+            seen[f"{x['svc']}:{x['id']}"] = now
+        seen = dict(sorted(seen.items(), key=lambda kv: kv[1])[-300:])
+        try:
+            f.write_text(json.dumps(seen), encoding="utf-8")
+            f.chmod(0o600)
+        except OSError:
+            pass
 
     def agent_watch_tick(self):
         """Сторож окон Codex (agent_watch.py): его сбой не должен останавливать монитор."""
