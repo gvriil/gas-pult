@@ -156,9 +156,10 @@ def _prep(a: dict, action: str):
         raise _core.ToolError("пустой текст: text")
     if len(text) > APPEND_MAX:
         raise _core.ToolError(f"текст длиннее {APPEND_MAX} знаков")
-    if action == "append":
+    if action in ("append", "comment"):
         pid = _id(a.get("page_id"))
-        p, what = {"page_id": pid, "text": text}, f"ДОПИСАТЬ в страницу «{_title(_api('GET', f'/pages/{pid}'))}»"
+        verb = "ДОПИСАТЬ в страницу" if action == "append" else "ОСТАВИТЬ КОММЕНТАРИЙ к странице"
+        p, what = {"page_id": pid, "text": text}, f"{verb} «{_title(_api('GET', f'/pages/{pid}'))}»"
     else:
         parent = _id(a.get("parent_id"), "parent_id")
         title = " ".join(str(a.get("title") or "").split())[:200]
@@ -172,6 +173,10 @@ def propose_append(a: dict):
     return _prep(a, "append")
 
 
+def propose_comment(a: dict):
+    return _prep(a, "comment")
+
+
 def propose_page(a: dict):
     return _prep(a, "page")
 
@@ -181,6 +186,10 @@ def apply(a: dict):
     p = rec["params"]
     if rec["action"] == "append":
         _api("PATCH", f"/blocks/{p['page_id']}/children", body={"children": _para(p["text"])})
+        return {"done": rec["summary"]}
+    if rec["action"] == "comment":
+        _api("POST", "/comments", body={"parent": {"page_id": p["page_id"]},
+                                        "rich_text": [{"type": "text", "text": {"content": p["text"][:1900]}}]})
         return {"done": rec["summary"]}
     if rec["action"] == "page":
         r = _api("POST", "/pages", body={"parent": {"page_id": p["parent_id"]}, "children": _para(p["text"]),
@@ -211,6 +220,10 @@ SERVER = {
          "description": "Черновик: дописать текст в конец страницы. Сам НЕ пишет — ждёт «Да» человека в пульте.",
          "inputSchema": {"type": "object", "properties": {**_PAGE, **_TEXT}, "required": ["page_id", "text"]},
          "fn": propose_append},
+        {"name": "notion_propose_comment",
+         "description": "Черновик: комментарий к странице. Сам НЕ пишет — ждёт «Да» человека в пульте.",
+         "inputSchema": {"type": "object", "properties": {**_PAGE, **_TEXT}, "required": ["page_id", "text"]},
+         "fn": propose_comment},
         {"name": "notion_propose_page",
          "description": "Черновик: создать страницу внутри страницы. Сам НЕ создаёт — ждёт «Да» человека в пульте.",
          "inputSchema": {"type": "object", "properties": {
