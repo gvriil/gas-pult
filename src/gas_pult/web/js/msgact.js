@@ -60,3 +60,27 @@ export function menu(anchor, text, s) {
     ...(hasBoard() ? [{ label: "В задачу", icon: "tasks", sub: "появится в «Задачах» с этим чатом", run: () => add(taskBody(text, s), "Задача добавлена — «Задачи»") }] : []),
     { label: "В напоминание…", icon: "bell", sub: "пульт напомнит в нужное время", run: () => remindSheet(text, s) }]);
 }
+
+// «Ответить на это» (GAS-122 PR3e): цитата сообщения — в поле ввода, курсор под ней. Ничего не отправляется: человек
+// дописывает и шлёт сам. Цитата — «> строка» (markdown, агент её понимает); длинное режем, секреты не трогаем — это
+// текст самого чата. Уже набранное остаётся выше цитаты.
+export const QUOTE_MAX = 600;
+export const quoteOf = (text) => {
+  const t = String(text || "").replace(/\r/g, "").trim();
+  if (!t) return "";
+  const cut = t.length > QUOTE_MAX ? t.slice(0, QUOTE_MAX).trimEnd() + "…" : t;
+  return cut.split("\n").map((l) => (l.trim() ? "> " + l : ">")).join("\n");
+};
+export const withQuote = (current, text) => {
+  const q = quoteOf(text);
+  if (!q) return current;
+  const head = String(current || "").replace(/\s+$/, "");
+  return (head ? head + "\n\n" : "") + q + "\n\n";
+};
+export function reply(field, text) {
+  if (!field) return;
+  const v = withQuote(field.value, text);
+  if (v === field.value) return toast("В сообщении нет текста");
+  field.value = v; if (typeof grow === "function") grow(); field.focus();
+  field.setSelectionRange?.(v.length, v.length);
+}
