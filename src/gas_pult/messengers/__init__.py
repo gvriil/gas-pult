@@ -312,9 +312,10 @@ CARDS = {
     "telegram": {"steps": ["Введите номер телефона.", "Введите код из Telegram (и облачный пароль, если он есть)."],
                  "inputs": ["phone", "code", "password"], "post": ["tg/login", "tg/code", "tg/password"],
                  "url": "", "same_phone": True},
-    "whatsapp": {"steps": ["На этом телефоне: введите номер — получите код из 8 знаков.",
-                           "WhatsApp → Связанные устройства → Привязать по номеру телефона → введите код."],
-                 "inputs": ["phone"], "post": ["pair", "link"], "url": "", "same_phone": True},
+    "whatsapp": {"steps": ["Откройте WhatsApp → Связанные устройства → Привязка устройства.",
+                           "Наведите камеру на QR на экране (он обновляется сам)."],
+                 "inputs": [], "post": ["link"], "url": "", "same_phone": False, "qr_ttl": 20, "poll": 5,
+                 "pair_experimental": True},      # вход по коду (``pair``) — запасной, причина отказа не подтверждена
     "signal": {"steps": ["Нажмите «Открыть в Signal» на этом телефоне.", "Подтвердите привязку в Signal."],
                "inputs": [], "post": ["link"], "url": "", "same_phone": True},
     "max": {"steps": ["Пока только бот организации (Bot API MAX)."], "inputs": [], "post": [], "url": "",

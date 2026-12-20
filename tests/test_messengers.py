@@ -363,6 +363,42 @@ def test_whatsapp_qr_and_inbox_with_fake_node(tmp_path):
     assert mode(d / "auth") == 0o700 and (mods / "wa_bridge.mjs").is_file()
 
 
+def test_whatsapp_qr_first_scanned_status_and_failed_auth_is_cleared(tmp_path):
+    """#987 (20.12): QR — главный путь; после скана — {scanned}, потом {linked}; неудачный вход (creds без account)
+    стирается перед новой попыткой, привязанный — нет."""
+    from gas_pult.messengers.wa import WhatsApp
+    node = fake_exe(tmp_path, "node", """
+        import json, sys, time
+        print(json.dumps({"ev": "qr", "qr": "2@ref"}), flush=True)
+        time.sleep(0.6)
+        print(json.dumps({"ev": "scanned"}), flush=True)
+        time.sleep(0.6)
+        print(json.dumps({"ev": "open", "who": "491234567890"}), flush=True)
+        for line in sys.stdin:
+            pass
+    """)
+    mods = tmp_path / "mods"
+    mods.mkdir()
+    M.consent("whatsapp", 1, True)
+    d = M.svc_dir("whatsapp")
+    (d / "auth").mkdir()
+    (d / "auth" / "creds.json").write_text("{}")                    # хвост неудачной привязки
+    seen = []
+
+    async def go():
+        w = WhatsApp(d, node, mods)
+        seen.append(await w.link())
+        assert not (d / "auth" / "creds.json").exists()              # неудачный вход стёрт до запуска
+        await asyncio.sleep(0.8)
+        seen.append(await w.link())
+        await asyncio.sleep(0.8)
+        seen.append(await w.link())
+        await w.stop()
+    asyncio.run(go())
+    assert seen[0] == {"uri": "2@ref"} and seen[1] == {"scanned": True} and seen[2] == {"linked": True}
+    assert M.account("whatsapp")["connected"]
+
+
 # ---------- «Сегодня»: входящие мессенджеров ----------
 def test_brief_today_gets_messenger_rows():
     ts = datetime(2026, 11, 22, 14, 5).timestamp()
