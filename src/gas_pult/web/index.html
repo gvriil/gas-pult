@@ -4374,7 +4374,8 @@ async function loadContent() {
   const id = current, still = tab === "chat" && cur()?.status === "stopped";
   try {
     if (tab === "chat") histLoading = true;           // опрос (liveChat) не дублирует эту загрузку
-    const [h, scr] = await Promise.all([tab === "chat" ? api("/api/history?w=" + encodeURIComponent(current)) : null, still ? { lines: [], ask: null } : api("/api/screen?w=" + encodeURIComponent(current)),
+    const lim = AbortSignal.timeout(20000);           // зависший запрос на телефоне не держит экран вечно (владелец 20.12)
+    const [h, scr] = await Promise.all([tab === "chat" ? api("/api/history?w=" + encodeURIComponent(current), undefined, undefined, undefined, lim) : null, still ? { lines: [], ask: null } : api("/api/screen?w=" + encodeURIComponent(current), undefined, undefined, undefined, lim),
       // GAS-29: разметка ещё грузится — скелетон до 1,5 с, а не простой текст, который на глазах станет разметкой
       tab === "chat" && !mdReady() && Promise.race([mdLoad(), new Promise((ok) => setTimeout(ok, 1500))])]).finally(() => { histLoading = false; });
     if (id !== current) return;                        // пока ждали, открыли другой чат — чужое не рисуем
@@ -4392,7 +4393,7 @@ async function loadContent() {
     } else renderTerm(scr.lines);
     padDock();
   } catch (e) {
-    if (e.net && $("content").firstElementChild && !$("content").querySelector(".empty, .skel")) return;   // при обрыве — оставляем то, что видно
+    if ((e.net || e.name === "TimeoutError" || e.name === "AbortError") && $("content").firstElementChild && !$("content").querySelector(".empty, .skel")) return;   // при обрыве — оставляем то, что видно
     $("content").className = ""; $("content").innerHTML = `<div class="panel"><div class="result bad">${ic("warn")}<span>${esc(e.message)}</span></div></div>`; }
 }
 // Экран — контрастный терминал: последние строки, остальное по кнопке.
@@ -4408,14 +4409,26 @@ function renderTerm(lines) {
 async function liveChat() {                         // каждые 3 с: менялся ли журнал; изменился — дорисовываем, не сбивая прокрутку
   if (!current || tab !== "chat" || cur()?.status === "stopped" || histLoading) return;   // первая загрузка ещё идёт
   try {
-    const h = await api(`/api/history?w=${encodeURIComponent(current)}&rev=${encodeURIComponent(histRev)}`);
+    // «в очереди» у сообщений за пределами свежего хвоста (30) само не снимется — спрашиваем их состояние отдельно
+    const last = hist.at(-1)?.i ?? 0, stale = hist.filter((m) => m.queued === "wait" && m.i < last - 20).map((m) => m.i).slice(0, 30);
+    const h = await api(`/api/history?w=${encodeURIComponent(current)}&rev=${encodeURIComponent(histRev)}${stale.length ? "&wait=" + stale.join(",") : ""}`, undefined, undefined, undefined, AbortSignal.timeout(20000));
     markFresh();
+    const qch = applyQueued(h.queued);
     if (setTeam(h.team) && h.same) { const at = atEnd(220); renderChat(false); if (at) stickBottom(); }
+    else if (qch && h.same) renderChat(false);
     if (h.same) return;
     if (journalOf(histRev) !== journalOf(h.rev)) { histRev = h.rev || ""; hist = h.items; histMore = h.more; return renderChat(true); }
     histRev = h.rev || "";
     mergeChat(h);
   } catch (e) { /* связь показывает индикатор: нет ответа сервера 15 с — янтарная плашка */ }
+}
+function applyQueued(map) {                          // состояние очереди с сервера → сообщения на экране; → поменялось ли
+  let ch = false;
+  for (const [i, v] of Object.entries(map || {})) {
+    const m = hist.find((x) => x.i === +i);
+    if (m && (m.queued || "") !== v) { if (v) m.queued = v; else delete m.queued; ch = true; }
+  }
+  return ch;
 }
 // rev журнала — «<8 знаков id сессии>-<размер>-<время>» (transcripts.revision): другой id — другой разговор (окно
 // сменило журнал: /clear, /resume, или раньше панель брала «последний журнал папки»). Склеивать два разговора по
@@ -4597,6 +4610,7 @@ const busySince = {};
 const ACT_CLS = { sent: "run", delivered: "run", started: "run", working: "run", thinking: "run", queued: "wait", waiting: "wait", stuck: "bad", failed: "bad", interrupted: "bad", unsent: "bad", retrying: "wait", stopped: "halt", done: "done" };
 const ACT_OVER = ["done", "waiting", "idle", "failed", "stopped", "interrupted"];   // ход не идёт — таймера нет
 let liveAct = null, actLocal = null, actSkew = 0, actBusy = false, actTick = 0;
+const ACT_STALE = 45000;                             // мс: ответа /api/activity не было дольше — статус хода считаем устаревшим
 // Анти-мигание: фаза держится на экране не меньше ACT_DWELL; меняется только textContent. Эскалация — по времени без
 // нового хода и без смены фазы (ACT_ESC, с): «Проверить статус» → «Сообщить по готовности» → «Остановить».
 const ACT_DWELL = 900, ACT_ESC = [12, 20, 60], ACT_RUN = ["sent", "delivered", "started", "working", "thinking", "queued", "retrying", "stuck"];
@@ -4647,7 +4661,7 @@ function paintEsc() {
   const box = $("actx"); if (!box) return;
   const lv = actLevel(); if (String(lv) === box.dataset.lv) return;
   box.dataset.lv = String(lv); box.hidden = !lv;
-  box.innerHTML = !lv ? "" : `<button data-actx="check">${ic("refresh", "s16")}Проверить статус</button>`
+  box.innerHTML = !lv ? "" : `<button data-actx="check">${ic("refresh", "s16")}Проверить статус</button><button data-actx="reload">${ic("refresh", "s16")}Обновить</button>`
     + (lv >= 2 ? `<button data-actx="notify">${ic("bell", "s16")}Сообщить по готовности</button>` : "")
     + (lv >= 3 && meta?.role !== "viewer" ? `<button class="stop" data-actx="stop">${ic("stop", "s16")}Остановить</button>` : "");
 }
@@ -4659,7 +4673,7 @@ function actElapsed(sec) {
 }
 function actState() {                                // что показывать: своё «Отправлено», ответ сервера или запасной вариант
   if (actLocal && actLocal.w === current) return actLocal;
-  if (liveAct && liveAct.w === current) return liveAct;
+  if (liveAct && liveAct.w === current && (!liveAct.at || Date.now() - liveAct.at < ACT_STALE)) return liveAct;   // старше — не показываем: «выполняет команду» не висит
   const s = cur();                                  // сервер без /api/activity — как раньше: «работает» и превью шага
   if (s?.status === "busy") { busySince[s.id] ??= Date.now() / 1000; return { phase: "working", text: s.preview || "Работает", since: busySince[s.id] }; }
   if (s) delete busySince[s.id];
@@ -4705,11 +4719,11 @@ async function pollAct(force) {
   const w = current;
   try {
     const mids = OB?.ids() || [];
-    const d = await api("/api/activity?w=" + encodeURIComponent(w) + (mids.length ? "&ids=" + encodeURIComponent(mids) : ""));
+    const d = await api("/api/activity?w=" + encodeURIComponent(w) + (mids.length ? "&ids=" + encodeURIComponent(mids) : ""), undefined, undefined, undefined, AbortSignal.timeout(15000));
     OB?.apply(d.outbox);
     if (w !== current) return;
     actSkew = d.now ? d.now - Date.now() / 1000 : 0;
-    liveAct = { ...d, w };
+    liveAct = { ...d, w, at: Date.now() };
     paintAct();
     if ((d.phase === "waiting" && !askWaits()) || (d.phase !== "waiting" && askWaits()))
       api("/api/screen?w=" + encodeURIComponent(w)).then((s) => { if (w === current) { renderAsk(s.lines, s.auth, s.ask); loginNotice(s.login, w); } }).catch(() => {});
@@ -4722,6 +4736,10 @@ $("content").addEventListener("click", async (e) => {
   const x = e.target.closest("[data-actx]");
   if (x) {
     const w = current;
+    if (x.dataset.actx === "reload") {                // явное «Обновить»: переписка и статус заново, зависшее снимается
+      liveAct = null; actBusy = false; hist = []; histRev = ""; await loadContent(); await pollAct(true); toast("Обновлено");
+      return;
+    }
     if (x.dataset.actx === "check") {                 // обновить сейчас; всё так же — показать экран
       const before = actProg.key; await pollAct(true);
       if (actProg.key === before) setTab("screen"); else toast("Статус обновлён");

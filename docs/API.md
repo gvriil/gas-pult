@@ -51,7 +51,7 @@
 
 - Кто: любой вошедший · метки: `SPACE_OK`, `FOCUS`, `DEMO`
 - Что делает: Переписка сессии страницами (новые сверху, `before` — раньше); `team` — сообщения команды
-- Вход: `w`, `before`, `rev` · выход: `team`, `same`, `rev`, `items`, `more`
+- Вход: `w`, `before`, `wait`, `rev` · выход: `team`, `same`, `rev`, `items`, `more`
 
 ### `GET /api/scenarios`
 
@@ -2251,7 +2251,7 @@
 
 - Кто: по токену · метки: `V1`, `v1:sessions`
 - Что делает: По токену: `/api/history` — Переписка сессии страницами (новые сверху, `before` — раньше); `team` — сообщения команды (белый список `access.V1_*`, docs/API-V1.md)
-- Вход: `w`, `before`, `rev` · выход: `team`, `same`, `rev`, `items`, `more`
+- Вход: `w`, `before`, `wait`, `rev` · выход: `team`, `same`, `rev`, `items`, `more`
 
 ### `POST /api/apitokens/new`
 
