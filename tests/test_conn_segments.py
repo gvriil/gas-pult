@@ -101,3 +101,9 @@ def test_developer_group_follows_the_personal_dev_mode():
     js = (WEB / "js/connections.js").read_text(encoding="utf-8")
     assert 'const devOn = () => typeof dev !== "function" || dev("dev_models_mcp");' in js
     assert 'if (id === "dev" && !devOn()) return "";' in js                      # режим разработчика выключен — группы нет
+
+
+def test_items_survive_partial_answer():
+    """Ответ /api/mcp у человека пространства может не нести presets и connectors — экран не падает."""
+    js = (Path(__file__).resolve().parent.parent / "src/gas_pult/web/js/connections.js").read_text(encoding="utf-8")
+    assert "(d.presets || []).forEach(" in js and "(d.connectors || []).forEach(" in js

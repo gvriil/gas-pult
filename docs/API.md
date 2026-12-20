@@ -1005,7 +1005,7 @@
 
 ### `GET /api/mcp`
 
-- Кто: участник и выше · метки: `FOCUS`, `cap:cap.dev_models_mcp`
+- Кто: участник и выше · метки: `SPACE_OK`, `FOCUS`, `cap:cap.dev_models_mcp`
 - Что делает: Интеграции: подключённые, готовые наборы, коннекторы, разделы `cats` и карточки `cards`; `catalog=1` — только каталог, без опроса серверов (`servers: null`)
 - Вход: `catalog`, `fresh` · выход: `servers`, `presets`, `connectors`, `connectors_url`, `personal`, `cats`, `cards`
 

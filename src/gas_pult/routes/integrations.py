@@ -26,6 +26,8 @@ def mcp_list(self, q: dict):
     без подключения кнопкой (официальный путь или «не поддерживается»). Фокус-ссылка — ``focus_list``."""
     if self.focused is not None:
         return focus_list(self, q)
+    if (slug := self.space()) is not None:        # человек пространства: свои подключения и карточки, без MCP владельца
+        return space_list(self, q, slug)
     panel = self.panel
     home = self.home()
     servers = None if q.get("catalog") == "1" else panel.mcp.list(q.get("fresh") == "1", home=home)
@@ -49,6 +51,19 @@ def focus_list(self, q: dict):
             servers = []
     return {"servers": servers, "presets": [], "connectors": [], "connectors_url": "", "personal": True,
             "focus": True, "space": slug or "", "cats": CATS, "cards": [c for c in CARDS if not c.get("owner")]}
+
+
+def space_list(self, q: dict, slug: str):
+    """Участник и админ пространства: тот же экран «Подключения», но без ресурсов владельца — свои серверы пространства
+    (``space_mcp``) и карточки «Связь» и «Данные», которые не только владельцу. Ответ той же формы, что у владельца."""
+    servers: list = []
+    if q.get("catalog") != "1":
+        try:
+            servers = space_mcp.listing(slug)
+        except (ValueError, RuntimeError, OSError):
+            servers = []
+    return {"servers": servers, "presets": [], "connectors": [], "connectors_url": "", "personal": True,
+            "space": slug, "cats": CATS, "cards": [c for c in CARDS if not c.get("owner")]}
 
 
 def _health(self):

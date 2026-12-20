@@ -316,10 +316,16 @@ def test_every_owner_path_is_closed_to_space(iso):
             if code != 403 or leaks(body):
                 bad.append((method, path, code, leaks(body) or body))
     assert not bad, "\n".join(map(repr, bad))
-    # экран нового чата зовёт эти два адреса — пространству пустой ответ (#772), без данных владельца и других
-    for path, body in (("/api/mcp", {}), ("/api/route", {"text": "собери отчёт по кассе"})):
-        code, d = request(w, "POST" if path == "/api/route" else "GET", path, body, cookie_of(w))
-        assert code == 200 and d == access.SPACE_EMPTY[path] and not leaks(d), (path, code, d)
+    # экран нового чата зовёт /api/route — пространству пустой ответ (#772), без данных владельца и других
+    code, d = request(w, "POST", "/api/route", {"text": "собери отчёт по кассе"}, cookie_of(w))
+    assert code == 200 and d == access.SPACE_EMPTY["/api/route"] and not leaks(d), (code, d)
+    # «Подключения» участника — настоящий ответ той же формы, что у владельца: без MCP и коннекторов владельца,
+    # только карточки, которые не только владельцу (экран не падает: presets и connectors — всегда списки)
+    for suffix in ("", "?catalog=1"):
+        code, d = request(w, "GET", "/api/mcp" + suffix, {}, cookie_of(w))
+        assert code == 200 and not leaks(d), (suffix, code, d)
+        assert d["presets"] == [] and d["connectors"] == [] and d["servers"] == [] and d["space"] == "demo", d
+        assert d["cards"] and not any(c.get("owner") for c in d["cards"]), d["cards"]
 
 
 def bearer(tok) -> dict:
