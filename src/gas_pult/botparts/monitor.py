@@ -29,6 +29,7 @@ from gas_pult import (
     harness,
     humanize,
     limitretry,
+    notices,
     notifylevel,
     projects,
     reminders,
@@ -671,19 +672,39 @@ class MonitorPart:
             except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
                 print(f"напоминания {slug}:", e, flush=True)
                 continue
+            lost = []                                         # напоминания, которые не донёс ни один внешний канал
             for x in items:
+                reached = False
                 for p in ppl:
                     uid = p["id"]
                     ch = self.channels(uid, "remind")
+                    ok = False
                     if "telegram" in ch:
                         try:
                             self.send(uid, x["text"])
+                            ok = True
                         except Exception as e:                   # один получатель не мешает остальным
                             print(f"напоминание {slug} → {uid}:", e, flush=True)
-                    if "push" in ch:
-                        self.push_one(uid, x["text"])
+                    if "push" in ch and self.push_one(uid, x["text"]):
+                        ok = True
+                    reached = reached or ok
+                    self.panel_notice(uid, x["text"], ok)       # панель — канал всегда: видно, даже если больше некуда
+                if not reached:
+                    lost.append(str(x.get("id") or ""))
                 n += 1
+            if lost:                                  # честный статус в napomni: «не доставлено», не «отправлено»
+                try:
+                    space_remind.mark_undelivered(slug, lost)
+                except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
+                    print(f"напоминания {slug}: статус не записан:", e, flush=True)
         return n
+
+    def panel_notice(self, uid: int, text: str, external: bool):
+        """Напоминание — в панель человека (``notices.py``); ошибка записи не мешает остальной рассылке."""
+        try:
+            notices.add(self.cfg.data, uid, text, external)
+        except (OSError, ValueError, KeyError) as e:
+            print("сообщение панели:", e, flush=True)
 
     def space_login_tick(self):
         """Окно пространства с выпавшим входом Claude — на запасной профиль с ключом; владельцам — одна строка."""

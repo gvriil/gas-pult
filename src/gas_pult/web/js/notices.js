@@ -1,0 +1,49 @@
+// Сообщения панели (notices.py): напоминание видно в самой панели, даже если Telegram и телефон его не донесли
+// (владелец 20.12). Раз в минуту и при возврате на вкладку — непрочитанные: плашка до «Понятно» и тост. Не дошло во
+// внешний канал — вторая строка и кнопка «Подключить связь» (раздел «Подключения»).
+
+const shown = new Set();
+let timer = 0, busy = false;
+
+export const lines = (x) => ({ title: "Напоминание", text: x.text, warn: x.external === false
+  ? "Оно не дошло в Telegram и на телефон — подключите канал связи, чтобы напоминания приходили и туда." : "" });
+
+function card(x) {
+  const v = lines(x), el = document.createElement("div");
+  el.className = "toast notice-remind"; el.setAttribute("role", "status");
+  const b = document.createElement("b"); b.textContent = v.title + ": "; el.append(b, document.createTextNode(v.text));
+  if (v.warn) {
+    const p = document.createElement("div"); p.className = "note"; p.textContent = v.warn;
+    const go = document.createElement("button"); go.type = "button"; go.className = "toast-undo"; go.textContent = "Подключить связь";
+    go.onclick = () => { done(x, el); setHome("integrations"); };
+    p.append(" ", go); el.append(p);
+  }
+  const ok = document.createElement("button"); ok.type = "button"; ok.className = "toast-undo"; ok.textContent = "Понятно";
+  ok.onclick = () => done(x, el); el.append(" ", ok);
+  return el;
+}
+
+async function done(x, el) {
+  el.remove();
+  try { await api("/api/notices/seen", { id: x.id }); } catch (e) { /* покажется снова при следующем опросе */ }
+}
+
+export async function poll() {
+  if (busy || document.hidden) return;
+  busy = true;
+  try {
+    const d = await api("/api/notices?unseen=1");
+    for (const x of d.items || []) {
+      if (shown.has(x.id)) continue;
+      shown.add(x.id); notice(card(x));
+      toast("Напоминание: " + x.text.slice(0, 80), 5000);
+    }
+  } catch (e) { /* старый сервер без /api/notices или нет связи — без шума */ }
+  finally { busy = false; }
+}
+
+export function start() {
+  if (timer) return;
+  poll(); timer = setInterval(poll, 60000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+}

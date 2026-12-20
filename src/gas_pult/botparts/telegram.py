@@ -110,11 +110,13 @@ class TelegramPart:
         rec = notifyroute.Store(cfg.data / "notify_channels.json").get(uid)
         return notifyroute.route(rec, kind, push=push, email=email, action=action)
 
-    def push_one(self, uid: int, text: str, w: str = "", title: str = brand.NAME_RU):
+    def push_one(self, uid: int, text: str, w: str = "", title: str = brand.NAME_RU) -> int:
+        """Сообщение в «ящик» и на устройства человека. Возвращает число устройств (0 — некому, сбой — тоже 0)."""
         try:
-            self._hub().notify(uid, title, self.PUSH_PLAIN.sub("", str(text or "")).strip(), w)
+            return int(self._hub().notify(uid, title, self.PUSH_PLAIN.sub("", str(text or "")).strip(), w) or 0)
         except (OSError, ValueError) as e:
             print("push:", e, flush=True)
+            return 0
 
     def mail_one(self, uid: int, text: str, subject: str = ""):
         """Письмо в фоне: SMTP не задерживает монитор."""

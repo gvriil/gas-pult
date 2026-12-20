@@ -5355,6 +5355,57 @@
    }
   },
 
+  "/api/notices/seen": {
+   "post": {
+    "summary": "отметить сообщение (``id``) или все прочитанными",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_notices_seen",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "seen": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/project/resume": {
    "post": {
     "summary": "«Продолжить» завершённый чат проекта",
@@ -9824,6 +9875,54 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/notices": {
+   "get": {
+    "summary": "сообщения панели человеку (напоминания): ``unseen=1`` — только непрочитанные",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_notices",
+    "x-access": {
+     "role": "viewer",
+     "tags": [
+      "SPACE_OK"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "unseen",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {}
+         }
         }
        }
       }

@@ -27,7 +27,7 @@ from pathlib import Path
 
 from gas_pult import reminders, space_sessions, tenants
 
-VERSION = 1
+VERSION = 2
 TAG = "GPREM:"
 BIN = "$HOME/.local/bin/napomni"
 HINT_BEGIN, HINT_END = "<!-- lagoda:napomni -->", "<!-- /lagoda:napomni -->"
@@ -96,8 +96,8 @@ def _tz(arg):
 
 
 def _line(t):
-    return f"{t['id']}  {short(t)}  {t['title']}" + (" · личное" if t.get("scope") == "personal" else "") + \
-        (" · отправлено" if t.get("reminded_at") else "")
+    mark = " · не доставлено" if t.get("delivery") == "failed" else " · отправлено" if t.get("reminded_at") else ""
+    return f"{t['id']}  {short(t)}  {t['title']}" + (" · личное" if t.get("scope") == "personal" else "") + mark
 
 
 def _find(items, tid):
@@ -128,6 +128,15 @@ def main(argv=None):
                     _write(FILE, items)
             sent = [{"id": t["id"], "text": message(t, now)} for t in items if t["id"] in ready]
             print("GPREM:" + _json.dumps({"v": VERSION, "sent": sent}, ensure_ascii=False))
+            return 0
+        if cmd == "undelivered":                   # пульт: ни один канал не донёс — не «отправлено», а «не доставлено»
+            with _Lock():
+                items, ids = _read(FILE, []), set(a.args[1:])
+                for t in items:
+                    if t["id"] in ids:
+                        t["delivery"] = "failed"
+                _write(FILE, items)
+            print("GPREM:" + _json.dumps({"ok": True, "n": len(ids)}))
             return 0
         if cmd == "version":
             print("GPREM:" + _json.dumps({"v": VERSION}))
@@ -336,6 +345,21 @@ def collect(slug: str, timeout: int = 30) -> list[dict]:
         if attempt == 0:
             install(slug, timeout)
     raise RuntimeError("napomni в пространстве не отвечает")
+
+
+def mark_undelivered(slug: str, ids: list[str], timeout: int = 30) -> bool:
+    """Ни один канал (Telegram, телефон) не донёс напоминания ``ids``: в ``napomni`` пространства это «не доставлено», а
+    не «отправлено» (``napomni list`` покажет честно). Старая команда (версия 1) — переустановить и повторить раз."""
+    ids = [i for i in ids if re.fullmatch(r"[0-9a-f]{4,12}", str(i))]
+    if not ids:
+        return False
+    for attempt in (0, 1):
+        out = space_sessions.sh(slug, f'"{BIN}" undelivered ' + " ".join(ids), timeout=timeout)
+        if _parse(out).get("ok"):
+            return True
+        if attempt == 0:
+            install(slug, timeout)
+    return False
 
 
 def people_of(ppl) -> dict[str, list[dict]]:

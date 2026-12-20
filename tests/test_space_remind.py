@@ -120,7 +120,8 @@ def test_bot_sends_only_to_space_people(monkeypatch):
     sent, pushed = [], []
     bot = SimpleNamespace(people=ppl, channels=lambda uid, kind: {"telegram", "push"},
                           send=lambda uid, text: sent.append((uid, text)),
-                          push_one=lambda uid, text: pushed.append((uid, text)))
+                          push_one=lambda uid, text: pushed.append((uid, text)) or 1,
+                          panel_notice=lambda *a: None)
     assert MonitorPart.space_remind_tick(bot, datetime.now(MSK)) == 1
     assert sent == [(11, "Напоминание: смета")] and pushed == [(11, "Напоминание: смета")]
 
