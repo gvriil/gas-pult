@@ -19,4 +19,4 @@ def test_core_moved_and_title():
     page = (WEB / "index.html").read_text(encoding="utf-8")
     assert 'const focusList = () => part("focuslinks").then((m) => m.open());' in page
     assert "async function focusList()" not in page
-    assert "projOf(proj)?.name || d.name" in page
+    assert "projOf(proj)?.name || d.name" in (WEB / "js" / "accountviews.js").read_text(encoding="utf-8")
