@@ -1593,7 +1593,8 @@ def handler(panel: Panel):
                 self.json({"error": "сначала примите условия использования пульта", "code": "terms"}, 403)
                 return False
             # выбор страны не спрашиваем (решение владельца 20.11, country.check_set) — без шага «страна»
-            if self.space() and path in SPACE_EMPTY:      # у владельца спрашивают, у пространства — пусто, не 403
+            own_mcp = path == "/api/mcp" and role in ("member", "admin")      # «Подключения» участника — mcp_list
+            if self.space() and path in SPACE_EMPTY and not own_mcp:  # у пространства — пусто, не 403
                 self.json(SPACE_EMPTY[path])
                 return False
             if self.space() and path not in SPACE_OK and not (       # тестировщик — только своё пространство

@@ -145,7 +145,7 @@ REPOS = ("/api/repos", "/api/repos/add", "/api/repos/remove")
 USES = "/api/uses"                      # панель отмечает открытые экраны и листы (features.py): только id, без людей
 MEMORY = ("/api/memory", "/api/memory/add", "/api/memory/edit", "/api/memory/delete", "/api/memory/restore",
           "/api/memory/toggle")       # «Что пульт помнит обо мне» (personal_memory): свои сведения, человек с аккаунтом
-SPACE_OK = TERMS_FREE | set(PUSH_OWN) | set(DEVICES_OWN) | set(TTY) | {USES, FEEDBACK,
+SPACE_OK = TERMS_FREE | set(PUSH_OWN) | set(DEVICES_OWN) | set(TTY) | {USES, FEEDBACK, "/api/mcp",
     "/api/sessions", "/api/country", "/api/prefs", TOUR, "/api/activity", "/api/last", "/api/screen", "/api/ask",
     "/api/hint", "/api/history", "/api/chat/mode", "/api/chat/modes", *MEMORY, "/api/space/remind",
     "/api/chat/pin", "/api/chat/pins", "/api/notices", "/api/notices/seen",
@@ -201,7 +201,8 @@ SPACE_AMB = {"/api/space/models", "/api/space/model"}
 # Экран нового чата зовёт список интеграций владельца и подсказку «куда отнести задачу» — в пространстве их нет, но и
 # ошибки человеку не нужны (19.12, alexey-354: 403 в консоли и сети при каждом новом чате): отдаём пустой ответ.
 SPACE_DENIED = "Это действие доступно только владельцу пульта"            # отказ человеку пространства (code=space)
-SPACE_EMPTY = {"/api/mcp": {"servers": []}, "/api/route": {"route": None}, "/api/cmds": {"cmds": [], "host": ""}}
+SPACE_EMPTY = {"/api/mcp": {"servers": [], "presets": [], "connectors": [], "cards": []},
+               "/api/route": {"route": None}, "/api/cmds": {"cmds": [], "host": ""}}
 
 # Адреса, закрытые человеку пространства, — каждый с явной меткой (владелец 19.12: «новое пространство — не
 # прорабатывать заново»). Метки: «участник в своих границах» — SPACE_OK; «пусто» — SPACE_EMPTY (200 без данных);

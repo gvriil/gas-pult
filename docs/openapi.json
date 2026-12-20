@@ -8985,6 +8985,7 @@
     "x-access": {
      "role": "member",
      "tags": [
+      "SPACE_OK",
       "FOCUS",
       "cap:cap.dev_models_mcp"
      ]
