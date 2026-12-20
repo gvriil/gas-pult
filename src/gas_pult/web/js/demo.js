@@ -697,6 +697,19 @@ function demoApi(path, body) {
   R["/api/close"] = { result: "закрыто", draft: "" };
   if (path.startsWith("/api/bridge/")) return demoBridge(path, body);   // «Компьютеры» (мост, 21.11)
   if (path.startsWith("/api/meeting") || path.startsWith("/api/mt")) return demoMeeting(path, body);   // протоколы встреч (22.11)
+  if (path.startsWith("/api/inbox")) {                                                 // «Входящие» с колокольчиком (inbox.js)
+    const now = Math.floor(Date.now() / 1000);
+    const all = [{ id: "m1", svc: "mail", channel: "Почта", chat: "main:1", from: "Поставщик «Молоко»", ts: now - 900, line: "Счёт на 48 000 ₽ — подтвердите отгрузку до пятницы", unread: true, reply: true, addr: "sales@example.test" },
+      { id: "w1", svc: "whatsapp", channel: "WhatsApp", chat: "c1", from: "Анна (склад)", ts: now - 2400, line: "Привезли витрины, куда ставить?", unread: true, reply: true },
+      { id: "t1", svc: "telegram", channel: "Telegram", chat: "c2", from: "Бухгалтер", ts: now - 7200, line: "Акт сверки отправила, посмотрите", unread: true, reply: true },
+      { id: "x1", svc: "maxweb", channel: "MAX", chat: "c3", from: "Игорь", ts: now - 90000, line: "Договорились на четверг", unread: false, reply: true }];
+    const p0 = path.split("?")[0];
+    if (p0 === "/api/inbox/chat") return Promise.resolve({ messages: [{ from: "Анна (склад)", ts: now - 3000, text: "Добрый день! Витрины привезли", mine: false }, { from: "", ts: now - 2800, text: "Отлично, ставьте у входа", mine: true }, { from: "Анна (склад)", ts: now - 2400, text: "Привезли витрины, куда ставить?", mine: false }] });
+    if (p0 === "/api/inbox/read" || p0 === "/api/inbox/reply") return Promise.resolve({ ok: true, id: "d1", status: "waiting" });
+    if (path.includes("tab=pult")) return Promise.resolve({ items: [{ id: "p1", ts: now - 600, title: "Магазин", line: "Ответил: отчёт готов", w: "" }, { id: "p2", ts: now - 5000, title: "Касса", line: "Ждёт вашего ответа" }] });
+    const un = all.filter((x) => x.unread);
+    return Promise.resolve({ items: all, total: un.length, counts: { mail: 1, whatsapp: 1, telegram: 1 }, channels: [{ id: "mail", title: "Почта", n: 1 }, { id: "whatsapp", title: "WhatsApp", n: 1 }, { id: "telegram", title: "Telegram", n: 1 }] });
+  }
   if (path === "/api/tracks/act") return Promise.resolve({ ok: true, sent: body?.act !== "done", task: { id: body?.id, state: body?.act === "done" ? "закрыта" : "в_работе", open: body?.act !== "done", window: "gas-pult-pr", what: "Отчёт по продажам за неделю", to: "чат «Магазин»", updated: "2026-12-20 12:00", check: "чат «Магазин» отметит готово", last: "", stale: false } });
   if (path === "/api/tracks") {                         // «Поручения» (track штаба) — примеры, только чтение
     const d = (h) => { const x = new Date(Date.now() - h * 3600e3); const p = (n) => String(n).padStart(2, "0");

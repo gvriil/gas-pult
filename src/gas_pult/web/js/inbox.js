@@ -1,0 +1,104 @@
+// «Входящие» с колокольчиком (владелец 20.12): новые сообщения почты и мессенджеров одной лентой. Сервер — inbox.py
+// (/api/inbox: лента, «прочитано» только в пульте, ответ черновиком — уйдёт после «Да»). Пока — владелец.
+// Колокольчик в шапке со счётчиком; лента с фильтром по каналу; вкладка «Пульт» — уведомления пульта.
+
+const css = document.createElement("style");
+css.textContent = `
+#inboxBtn, #inboxBtnS { position: relative; }
+#inboxBtn .bdg, #inboxBtnS .bdg { position: absolute; top: 2px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent-primary); color: var(--on-accent);
+  font-size: 11px; font-weight: 700; line-height: 16px; text-align: center; }
+#inboxBtn .bdg[hidden], #inboxBtnS .bdg[hidden] { display: none; }
+.ib-top { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 0 0 8px; }
+.ib-chips { display: flex; gap: 6px; overflow-x: auto; margin: 0 0 8px; scrollbar-width: none; } .ib-chips::-webkit-scrollbar { display: none; }
+.ib-chips button { flex: none; min-height: 32px; padding: 4px 12px; border-radius: var(--radius-pill); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
+.ib-chips button.on { border-color: var(--accent-primary); color: var(--accent-primary); background: var(--accent-soft); }
+.ib-row { display: block; width: 100%; text-align: left; padding: 10px 12px; margin: 0 0 6px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
+.ib-row.un { border-color: color-mix(in srgb, var(--accent-primary) 45%, var(--border-subtle)); }
+.ib-row .h { display: flex; gap: 8px; align-items: baseline; font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); }
+.ib-row .h b { color: var(--text-primary); font-weight: 600; font-size: calc(14px * var(--fz, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ib-row .h time { margin-left: auto; flex: none; }
+.ib-row .l { margin-top: 2px; color: var(--text-primary); overflow-wrap: anywhere; }
+.ib-row .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent-primary); align-self: center; }
+.ib-msg { margin: 0 0 8px; padding: 8px 10px; border-radius: var(--radius-md); background: var(--bg-subtle); max-width: 92%; overflow-wrap: anywhere; }
+.ib-msg.me { margin-left: auto; background: var(--accent-soft); } .ib-msg small { display: block; color: var(--text-muted); } .ib-msg b { display: block; }
+#ibThread { max-height: 40vh; overflow-y: auto; margin: 0 0 10px; }
+.ib-empty { padding: 22px 8px; text-align: center; color: var(--text-secondary); }
+`;
+document.head.append(css);
+
+let total = 0, timer = 0;
+const btns = () => [...document.querySelectorAll("#inboxBtn, #inboxBtnS")];
+
+function badge() {
+  for (const btn of btns()) {
+    const b = btn.querySelector(".bdg"); if (!b) continue;
+    b.hidden = !total; b.textContent = total > 99 ? "99+" : String(total);
+    btn.setAttribute("aria-label", total ? `Входящие: новых ${total}` : "Входящие");
+  }
+}
+async function poll() {
+  if (document.hidden && timer) return;
+  try { total = (await api("/api/inbox?limit=1")).total || 0; } catch (e) { return; }
+  badge();
+}
+
+export function init() {
+  if (btns().length) return;
+  for (const [id, anchorId] of [["inboxBtn", "settingsBtn"], ["inboxBtnS", "sSet"]]) {      // полный и простой режим — своя шапка
+    const anchor = document.getElementById(anchorId); if (!anchor) continue;
+    const btn = document.createElement("button"); btn.className = "icon"; btn.id = id; btn.type = "button";
+    btn.setAttribute("aria-label", "Входящие"); btn.innerHTML = `${ic("bell")}<span class="bdg" hidden></span>`;
+    anchor.parentElement.insertBefore(btn, anchor); btn.onclick = open;
+  }
+  poll(); timer = setInterval(poll, 60000);
+}
+
+const hhmm = (ts) => { const d = new Date(ts * 1000), now = new Date(); const p = (n) => String(n).padStart(2, "0");
+  return d.toDateString() === now.toDateString() ? `${p(d.getHours())}:${p(d.getMinutes())}` : `${p(d.getDate())}.${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+
+export async function open() {
+  const cc = await part("connectcard");
+  let tab = "msg", ch = "", data = { items: [], channels: [], total: 0, counts: {} }, pult = { items: [] };
+  const bg = sSheet(hv("int.messengers"), "Входящие", `<div id="ibBox"><div class="ib-empty">Загружаю…</div></div>`, () => {}, "Свернуть");
+  const box = bg.querySelector("#ibBox");
+  const row = (x) => `<button type="button" class="ib-row${x.unread ? " un" : ""}" data-id="${esc(x.id)}"><div class="h">${x.unread ? '<span class="dot"></span>' : ""}<b>${esc(x.from || x.channel || "")}</b><span>${esc(x.channel || "")}</span><time>${esc(hhmm(x.ts))}</time></div><div class="l">${esc(x.line || "")}</div></button>`;
+  const paint = () => {
+    const chips = [["", "Все", data.total], ...data.channels.filter((c) => c.n).map((c) => [c.id, c.title, c.n])];
+    box.innerHTML = `<div class="sseg ib-tabs" role="tablist" style="margin:0 0 10px"><button role="tab" class="${tab === "msg" ? "on" : ""}" data-tab="msg">Сообщения${data.total ? " · " + data.total : ""}</button><button role="tab" class="${tab === "pult" ? "on" : ""}" data-tab="pult">Пульт</button></div>`
+      + (tab === "msg" ? `<div class="ib-chips">${chips.map(([id, t, n]) => `<button type="button" data-ch="${esc(id)}" class="${ch === id ? "on" : ""}">${esc(t)}${n ? " · " + n : ""}</button>`).join("")}</div>
+        <div class="ib-top"><small class="note" style="margin:0">Прочитано — только в пульте, в самом сервисе отметки нет.</small>${data.total ? `<button type="button" class="btn ghost sm" data-readall>${ic("check")}Прочитано${ch ? " — канал" : " — всё"}</button>` : ""}</div>
+        ${data.items.length ? data.items.map(row).join("") : '<div class="ib-empty">Новых сообщений нет.</div>'}`
+        : (pult.items.length ? pult.items.map((x) => `<div class="ib-row"><div class="h"><b>${esc(x.title || "Пульт")}</b><time>${esc(hhmm(x.ts))}</time></div><div class="l">${esc(x.line || "")}</div></div>`).join("") : '<div class="ib-empty">Уведомлений пульта нет.</div>'));
+  };
+  const load = async () => {
+    try {
+      if (tab === "pult") pult = await api("/api/inbox?tab=pult");
+      else { data = await api("/api/inbox?limit=50" + (ch ? "&channel=" + encodeURIComponent(ch) : "")); total = data.total || 0; badge(); }
+      paint();
+    } catch (e) { box.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(cc.human(e.message))}</span></div>`; }
+  };
+  const card = (x) => {
+    const sh = sSheet(hv("int.messengers"), x.from || x.channel || "Сообщение", `<p class="note">${esc(x.channel || "")} · ${esc(hhmm(x.ts))}${x.addr ? " · " + esc(x.addr) : ""}</p><div id="ibThread"><p>${esc(x.line)}</p></div>
+      ${x.reply ? `<div class="field"><textarea id="ibText" rows="4" maxlength="2000" placeholder="Ответ — уйдёт после вашего «Да»" aria-label="Ответ"></textarea></div>
+        <button class="btn cc-main" id="ibSend" type="button">Подготовить ответ</button>` : '<p class="note">Ответить отсюда нельзя — только прочитать.</p>'}
+      <button class="btn ghost" id="ibRead" type="button">${ic("check")}Прочитано</button><div id="ibOut"></div>`, () => {}, "Закрыть");
+    if (x.chat) api(`/api/inbox/chat?svc=${encodeURIComponent(x.svc)}&chat=${encodeURIComponent(x.chat)}&limit=30`).then((r) => {       // переписка (#1049)
+      const m = r.messages || []; if (!m.length) return;
+      sh.querySelector("#ibThread").innerHTML = m.map((y) => `<div class="ib-msg${y.mine ? " me" : ""}"><small>${esc(y.mine ? "Вы" : y.from || "")} · ${esc(hhmm(y.ts))}</small>${y.subject ? `<b>${esc(y.subject)}</b>` : ""}<div>${esc(y.text || "")}</div></div>`).join("");
+      sh.querySelector("#ibThread").scrollTop = 1e6;
+    }).catch(() => { /* адрес переписки ещё не выложен — остаётся первая строка */ });
+    sh.querySelector("#ibRead").onclick = () => busy(sh.querySelector("#ibRead"), "…", async () => { await api("/api/inbox/read", { ids: [x.id] }); sh.remove(); load(); });
+    sh.querySelector("#ibSend")?.addEventListener("click", (e) => busy(e.currentTarget, "Готовлю…", async () => {
+      const text = sh.querySelector("#ibText").value.trim(); if (!text) return toast("Напишите ответ", 3000);
+      try { await api("/api/inbox/reply", { id: x.id, text }); sh.remove(); toast("Ответ ждёт вашего «Да» — блок «Ждут вашего Да»", 4500); load(); }
+      catch (err) { sh.querySelector("#ibOut").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(cc.human(err.message))}</span></div>`; }
+    }));
+  };
+  box.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-tab]"); if (t) { tab = t.dataset.tab; return load(); }
+    const c = e.target.closest("[data-ch]"); if (c) { ch = c.dataset.ch; return load(); }
+    if (e.target.closest("[data-readall]")) return api("/api/inbox/read", ch ? { svc: ch } : { all: true }).then(load).catch((err) => toast(cc.human(err.message), 4000));
+    const r = e.target.closest(".ib-row[data-id]"); if (r) { const x = data.items.find((i) => i.id === r.dataset.id); if (x) card(x); }
+  });
+  load();
+}

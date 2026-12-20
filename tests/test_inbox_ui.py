@@ -1,0 +1,27 @@
+"""«Входящие» (js/inbox.js): колокольчик со счётчиком в обеих шапках, лента, фильтр, вкладка «Пульт», ответ."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent / "src/gas_pult/web"
+JS = (ROOT / "js/inbox.js").read_text(encoding="utf-8")
+
+
+def test_bell_in_both_headers_with_badge():
+    assert '["inboxBtn", "settingsBtn"], ["inboxBtnS", "sSet"]' in JS and "ic(\"bell\")" in JS and 'class="bdg"' in JS
+    assert 'api("/api/inbox?limit=1")).total' in JS and "setInterval(poll, 60000)" in JS
+
+
+def test_addresses_of_server_contract():
+    urls = ("/api/inbox?limit=50", "/api/inbox?tab=pult", "/api/inbox/read", "/api/inbox/reply", "/api/inbox/chat?svc=")
+    for url in urls:
+        assert url in JS, url
+    assert "{ svc: ch } : { all: true }" in JS and "{ ids: [x.id] }" in JS        # «прочитано» — только в пульте
+
+
+def test_reply_is_a_draft_waiting_for_yes():
+    assert "Ответ ждёт вашего «Да»" in JS and "в самом сервисе отметки нет" in JS
+    assert "x.reply ?" in JS                                                   # нельзя ответить — только прочитать
+
+
+def test_opened_for_owner_only_in_core():
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    assert 'meta?.role === "owner" && !FOCUS && !meta?.space) part("inbox")' in html
