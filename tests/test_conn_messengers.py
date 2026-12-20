@@ -51,3 +51,9 @@ def test_token_channels_vk_max_card():
     assert "/api/messengers/token" in blk and "{ svc, token: tok() }" in blk
     assert "c.url" in blk and "cc.steps(how)" in blk and "cc.agreeRow(" in blk and "await consent()" in blk
     assert 'type="password"' in blk or '"password"' in blk                     # токен не светится на экране
+
+
+def test_maxweb_personal_qr_same_card_as_whatsapp():
+    blk = SRC[SRC.index('if (svc === "whatsapp" || svc === "maxweb")'):SRC.index('if ((c.inputs || []).join() === "token")')]
+    assert 'MAX → Устройства → Привязать устройство' in blk and "r.open" in blk and "r.scanned" in blk
+    assert "if (wa) $(\"waSend\")" in blk and "wa ? `<details" in blk           # запасной вход по коду — только у WhatsApp
