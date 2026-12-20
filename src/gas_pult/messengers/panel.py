@@ -86,6 +86,10 @@ def post(path: str, b: dict, by) -> dict:
             M.save_tg_api(str(b.get("api_id", "")), str(b.get("api_hash", "")))
             M.stop(svc)                                    # новые ключи — мост перечитает при запуске
         return M.call(svc, "login", phone=str(b.get("phone") or ""))
+    if what == "token":                                    # VK (ключ сообщества) и MAX (токен бота)
+        if svc not in ("vk", "max"):
+            raise ValueError("ключ вставляют только для VK и MAX")
+        return M.call(svc, "token", timeout=60, token=str(b.get("token") or ""))
     if what == "tg/code":
         return M.call(svc, "code", code=str(b.get("code") or ""))
     if what == "tg/password":
