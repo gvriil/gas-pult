@@ -6,8 +6,8 @@
   ``messages``, заголовок ``Authorization: Bearer``); события — https://dev.vk.com/ru/api/bots-long-poll/getting-started.
   Личный аккаунт: право ``messages`` для ключа пользователя «для новых приложений не выдаётся»
   (https://dev.vk.com/ru/reference/access-rights), поэтому личные сообщения VK официальным путём недоступны.
-- MAX: https://dev.max.ru/docs-api — токен бота в заголовке ``Authorization``, адрес ``platform-api.max.ru``, события —
-  ``GET /updates`` (Long Polling). Платформа — для юрлиц, ИП и самозанятых, резидентов РФ; API личного аккаунта нет.
+- MAX: https://dev.max.ru/docs-api — токен бота в заголовке ``Authorization``, адрес ``platform-api2.max.ru``
+  (запасной — ``platform-api.max.ru``), события — ``GET /updates`` (Long Polling). Платформа — для юрлиц, ИП и самозанятых, резидентов РФ; API личного аккаунта нет.
 
 Ключ — файл ``token.json`` (0600) в папке моста, обратно не возвращается и в журнал не пишется. Базовые адреса можно
 переопределить (``GAS_MSG_VK_API``, ``GAS_MSG_MAX_API``) — для проверки на локальном двойнике.
@@ -30,7 +30,8 @@ from gas_pult import messengers as M
 
 VK_API = "https://api.vk.com/method"
 VK_V = "5.199"
-MAX_API = "https://platform-api.max.ru"
+MAX_API = "https://platform-api2.max.ru"           # основной; нужен сертификат Минцифры (см. docs/connectors/max.md)
+MAX_API_OLD = "https://platform-api.max.ru"        # запасной, если сертификат не доверен
 TIMEOUT = 40
 
 
@@ -196,9 +197,15 @@ class Max(_Base):
 
     def _api(self, method: str, path: str, token: str, params: dict | None = None, body: dict | None = None,
              timeout: float = TIMEOUT) -> dict:
-        base = os.environ.get("GAS_MSG_MAX_API", MAX_API)
         q = ("?" + urllib.parse.urlencode(params)) if params else ""
-        return _http(method, f"{base}{path}{q}", {"Authorization": token}, body, timeout)
+        bases = [os.environ["GAS_MSG_MAX_API"]] if os.environ.get("GAS_MSG_MAX_API") else [MAX_API, MAX_API_OLD]
+        for i, base in enumerate(bases):
+            try:
+                return _http(method, f"{base}{path}{q}", {"Authorization": token}, body, timeout)
+            except RuntimeError as e:
+                if i + 1 == len(bases) or "CERTIFICATE" not in str(e).upper():     # только «сертификат не доверен»
+                    raise
+        raise RuntimeError("MAX недоступен")
 
     async def token(self, token: str = "") -> dict:
         token = str(token or "").strip()

@@ -63,7 +63,7 @@ CONNECTORS = [
      "example": "Опиши последний макет в Figma"},
 ]
 # Коннекторы claude.ai работают только в сессиях Claude (подписка); замена для других поставщиков — шаблон ``alt``.
-ALT = {"notion": "notion", "gdrive": "drive", "linear": "linear", "atlassian": "atlassian", "gmail": "mail",
+ALT = {"notion": "notion-key", "gdrive": "drive", "linear": "linear", "atlassian": "atlassian", "gmail": "mail",
        "gcal": "gcal"}
 # Раздел каталога «Подключений» (владелец 23.11): ``CATS`` — порядок разделов, ``cat`` — у каждого пункта.
 CATS = [{"id": "ai", "title": "ИИ-модели и агенты"}, {"id": "messengers", "title": "Мессенджеры"},
@@ -86,6 +86,7 @@ SEARCH_ENGINES = [
 BASE_SERVER = Path(__file__).with_name("base_mcp.py")
 CAL_SERVER = Path(__file__).with_name("connectors") / "calendar_mcp.py"
 MAIL_SERVER = Path(__file__).with_name("connectors") / "mail_mcp.py"
+NOTION_SERVER = Path(__file__).with_name("connectors") / "notion_mcp.py"
 DOCS_SERVER = Path(__file__).with_name("connectors") / "docs_mcp.py"     # «Документы» (GAS-16, RAG)
 # Пароль приложения Apple: 16 строчных латинских букв, на странице Apple — четыре группы через дефис
 APPLE_PW = re.compile(r"^[a-z]{4}-?[a-z]{4}-?[a-z]{4}-?[a-z]{4}$")
@@ -201,6 +202,15 @@ PRESETS = [
                          "в формате iCal». Ссылка — секрет: хранится в файле 0600 на сервере и в ответах не "
                          "показывается."}],
      "after": "Перезапустите открытые сессии — появятся calendar_list_events и calendar_list_calendars."},
+    {"id": "notion-key", "title": "Notion (ключ интеграции)", "icon": "📝",
+     "about": "Поиск и чтение страниц и баз; запись — только черновиком и после вашего «Да». Без OAuth и без "
+              "терминала: ключ интеграции Notion", "type": "builtin", "server": "notion",
+     "key_url": "https://www.notion.so/profile/integrations",
+     "fields": [{"key": "token", "label": "Ключ интеграции Notion", "secret": True, "placeholder": "ntn_…",
+                 "hint": "notion.so/profile/integrations → «New integration» (тип Internal) → скопируйте секрет. "
+                         "Затем откройте нужные страницы в Notion → «…» → «Connections» → добавьте интеграцию: "
+                         "она видит только то, чем вы поделились. Хранится в файле 0600 на сервере."}],
+     "after": "Перезапустите открытые сессии — появятся notion_search, notion_get_page и черновики записи."},
     {"id": "icloud", "title": "Календарь iCloud", "icon": "📅", "about": "События календарей iCloud — читать; новое "
      "событие — только после вашего «Да». По паролю приложения Apple, без программ на Маке",
      "type": "builtin", "server": "calendar", "key_url": "https://account.apple.com",
@@ -243,7 +253,7 @@ PRESETS = [
                  "placeholder": "API_KEY=…", "hint": "По одной на строку: ИМЯ=значение. Ключи — здесь."}],
      "after": ""},
 ]
-PRESET_CAT = {"mail": "mail", "gcal": "other", "context7": "research", "websearch": "research",
+PRESET_CAT = {"notion-key": "docs", "mail": "mail", "gcal": "other", "context7": "research", "websearch": "research",
               "elicit": "research", "notion": "docs", "gdrive": "docs",
               "drive": "docs", "docs": "docs"}
 for _p in PRESETS:
@@ -375,6 +385,17 @@ def builtin(p: dict, name: str, vals: dict, home: Path | None) -> dict:
         Path(os.path.expanduser(folder)).mkdir(parents=True, exist_ok=True)
         return {"type": "stdio", "command": sys.executable or "python3", "args": [str(DOCS_SERVER)],
                 "env": {"GAS_DOCS_DIRS": folder, "GAS_DOCS_INDEX": str(d / f"{name}.docs.sqlite")}}
+    elif p["server"] == "notion":
+        from gas_pult.connectors import _core, notion_mcp
+        key = vals["token"].strip()
+        try:
+            notion_mcp.check(key)
+        except _core.ToolError as e:
+            raise ValueError(str(e)) from None
+        f = d / f"{name}.key"
+        config.write_private(f, key + "\n")
+        return {"type": "stdio", "command": sys.executable or "python3", "args": [str(NOTION_SERVER)],
+                "env": {"GAS_NOTION_KEY_FILE": str(f)}}
     elif p["server"] == "mail":
         from gas_pult import mailsetup
         kd = d / f"{name}.mail"
