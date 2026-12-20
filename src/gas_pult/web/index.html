@@ -1193,11 +1193,11 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   body.simple-on .fullyes { display: none; }
   /* упоминание окна в ответе — чип; «Назад к чату» после перехода по нему (js/winlink.js, ядро: winGo) */
   .winchip { display: inline-flex; align-items: center; max-width: 100%; margin: 0 1px; padding: 0 9px; border: 1px solid var(--border-subtle);
-    border-radius: 999px; background: var(--bg-subtle); color: var(--accent); font: inherit; font-size: .92em; line-height: 1.6; cursor: pointer;
+    border-radius: var(--radius-pill); background: var(--bg-subtle); color: var(--accent); font: inherit; font-size: .92em; line-height: 1.6; cursor: pointer;
     vertical-align: baseline; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .winchip:hover { border-color: var(--accent); }
   .winback { position: fixed; left: 12px; top: calc(64px + env(safe-area-inset-top, 0px)); z-index: 40; display: inline-flex; gap: 6px; align-items: center;
-    max-width: calc(100vw - 24px); min-height: 44px; padding: 0 16px; font: inherit; cursor: pointer; border-radius: 999px; background: var(--bg-surface); border: 1px solid var(--border-subtle);
+    max-width: calc(100vw - 24px); min-height: 44px; padding: 0 16px; font: inherit; cursor: pointer; border-radius: var(--radius-pill); background: var(--bg-surface); border: 1px solid var(--border-subtle);
     box-shadow: var(--shadow-sm); color: var(--text-primary); font-size: calc(14px * var(--fz, 1)); }
   .winback span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .winback[hidden] { display: none; }
@@ -2893,7 +2893,7 @@ const ABOVE_DOCK = [".tobottom", ".mini", ".help-bg"];
 // position: fixed, но не всплывающее: сам каркас, нижние панели, листы-шторки (свой фон на весь экран), служебное;
 // .pvbar — полоса просмотра роли в самом верху, место под неё отведено (body.previewing), поле ввода не трогает.
 // body.back-drag #home — главная под сессией только на время свайпа «назад» (план UX, пункт 7).
-const FIXED_OK = ["body", ".ptr", ".homebar", ".dock", ".sheet-bg", ".ttypanel", ".nav", ".nav-bg", "body.split.side-mini.has-nav .rail", ".pop", "body.split:not(.side-mini) .grip", "#simple", ".notices", ".pvbar", ".focus-end", "body.back-drag #home[hidden]", ".desk", ".desk-kbd", ".desk-fab"];   // .desk — рабочий стол Ubuntu (#206), на всё окно
+const FIXED_OK = ["body", ".ptr", ".homebar", ".dock", ".sheet-bg", ".ttypanel", ".nav", ".nav-bg", "body.split.side-mini.has-nav .rail", ".pop", "body.split:not(.side-mini) .grip", "#simple", ".notices", ".pvbar", ".focus-end", "body.back-drag #home[hidden]", ".winback", ".desk", ".desk-kbd", ".desk-fab"];   // .desk — рабочий стол Ubuntu (#206), на всё окно
 function notice(el) { $("notices").append(el); placeNotices(); return el; }
 function placeNotices() {
   const root = document.documentElement.style, H = document.body.clientHeight;
