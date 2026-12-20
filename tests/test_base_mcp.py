@@ -426,3 +426,46 @@ def test_guard_logs_what_it_decided(drive):
     assert rows[1]["decision"] == "allow-default" and rows[1]["models"] == [] and rows[1]["gateway"] == ""
     assert "sk-FAKE" not in drive["guard"].read_text()
     assert oct(drive["guard"].stat().st_mode & 0o777) == "0o600"
+
+
+# ---------- #1007: почта и Google Календарь «через пульт» — без claude.ai ----------
+ICS = "https://calendar.google.com/calendar/ical/" + "x" * 12 + "/basic.ics"
+
+
+def test_claude_ai_gmail_and_gcal_have_own_pult_way():
+    alt = {c["id"]: c["alt"] for c in mcp.CONNECTORS}
+    assert alt["gmail"] == "mail" and alt["gcal"] == "gcal"
+    ids = {p["id"] for p in mcp.PRESETS}
+    assert {"mail", "gcal"} <= ids and all(c["alt"] in ids for c in mcp.CONNECTORS if c["alt"])
+
+
+def test_add_gcal_ical_link_is_secret_file_and_read_only(claude):
+    mcp.Mcp().add("gcal", "gcal", {"token": ICS})
+    args = claude.calls[0]
+    cfg = json.loads(args[2])
+    assert ICS not in " ".join(args) and cfg["env"]["GAS_CAL_WRITE"] == "0"
+    f = Path(cfg["env"]["GAS_CAL_KEY_DIR"]) / "calendar-google.json"
+    assert json.loads(f.read_text()) == {"kind": "ics", "url": ICS} and f.stat().st_mode & 0o777 == 0o600
+    with pytest.raises(ValueError, match="секретная ссылка iCal"):
+        mcp.Mcp().add("gcal", "g2", {"token": "https://example.com/x.ics"})
+    mcp.Mcp().remove("gcal")
+    assert not f.exists()
+
+
+def test_add_mail_checks_login_and_keeps_password_in_file(claude, monkeypatch):
+    from gas_pult import mailsetup
+    monkeypatch.setattr(mailsetup, "check_receive", lambda cfg: {"ok": True, "inbox": 3})
+    monkeypatch.setattr(mailsetup, "check_send", lambda cfg: {"ok": True})
+    pw = "p" * 16
+    mcp.Mcp().add("mail", "mail", {"user": "anna@gmail.com", "token": pw})
+    args = claude.calls[0]
+    cfg = json.loads(args[2])
+    assert pw not in " ".join(args) and cfg["args"] == [str(mcp.MAIL_SERVER)]
+    kd = Path(cfg["env"]["GAS_MAIL_KEY_DIR"])
+    box = next(kd.glob("mail-*.json"))
+    assert json.loads(box.read_text())["host"] == "imap.gmail.com" and box.stat().st_mode & 0o777 == 0o600
+    monkeypatch.setattr(mailsetup, "check_receive", lambda cfg: {"ok": False, "why": "вход не удался"})
+    with pytest.raises(ValueError, match="вход не удался"):
+        mcp.Mcp().add("mail", "m2", {"user": "anna@gmail.com", "token": pw})
+    mcp.Mcp().remove("mail")
+    assert not list(kd.glob("mail*.json"))
