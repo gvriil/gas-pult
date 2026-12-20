@@ -36,3 +36,11 @@ def test_whatsapp_qr_first_code_is_fallback():
     assert "<details" in wa and "r.scanned" in wa and "r.linked" in wa and "msg-qr big" in wa
     assert "c.poll" in wa and "c.qr_ttl" in wa and "Код обновится через" in wa
     assert "/api/messengers/link" in wa and "/api/messengers/pair" in wa
+
+
+def test_disconnect_keeps_history_and_erase_is_separate():
+    assert "Вход сотрётся, переписка останется" in SRC and "Вход и входящие сотрутся" not in SRC
+    assert "/api/messengers/history-erase" in SRC and "confirm: true" in SRC
+    assert "data-erase" in SRC and "s.messages" in SRC                       # число сообщений — из сервера
+    assert 'class="btn danger wide" type="button" data-erase' in SRC
+    assert 'class="btn ghost wide" type="button" data-off' in SRC
