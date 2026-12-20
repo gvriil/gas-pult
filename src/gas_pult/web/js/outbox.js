@@ -46,13 +46,17 @@ export function persist() {
 // ожидающее. Раньше второе «да» принималось за первое: пузырёк исчезал, а сообщение не уходило на сервер (16.12).
 // Чат ещё просыпается — сообщение не отправлено. Отправили раньше, чем загрузилась лента (after нет), или лента стала
 // короче (журнал сменился, номера начались заново) — смотрим на время сообщения (минуты, UTC; запас — 2 минуты).
+// Файл сверяем и по пути: пульт шлёт сессии «Человек прислал снимок без подписи…» вместо подписи — текст пузыря с журналом
+// не совпадает, и пузырь «Снимок получен» висел вечно (20.12).
+const FILES = /^Файл из (?:панели|Telegram): (.+)$/gm;
+const byFile = (journal, mine) => { const ps = [...String(mine).matchAll(FILES)].map((x) => x[1].trim()); return ps.length > 0 && ps.every((f) => String(journal).includes(f)); };
 export function notSeen(list, items, same) {
   const used = new Set(), last = items.at(-1)?.i ?? -1;
   const old = (m, p) => (p.after == null || p.after > last) && Date.parse(String(m.ts).replace(" ", "T") + "Z") < (p.born || Date.now()) - 120000;
   return list.filter((p) => {
     if (p.state === "waking") return true;
     const from = p.after <= last ? p.after : -1;
-    const m = items.find((m) => m.role === "user" && m.i > from && !used.has(m.i) && !old(m, p) && same(m.text, p.text));
+    const m = items.find((m) => m.role === "user" && m.i > from && !used.has(m.i) && !old(m, p) && (same(m.text, p.text) || byFile(m.text, p.text)));
     if (m) used.add(m.i);
     return !m;
   });
