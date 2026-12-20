@@ -43,6 +43,7 @@ async function connect() {
 createInterface({ input: process.stdin }).on("line", async (line) => {
   let r; try { r = JSON.parse(line); } catch { return; }
   if (r.op === "pair") {                              // вход по коду на этом же телефоне (без QR)
+    if (!sock) { out({ ev: "pair", rid: r.rid, error: "соединение ещё не готово" }); return; }
     try { const code = await sock.requestPairingCode(String(r.phone)); out({ ev: "pair", rid: r.rid, code }); }
     catch (e) { out({ ev: "pair", rid: r.rid, error: String(e?.message || e).slice(0, 300) }); }
     return;

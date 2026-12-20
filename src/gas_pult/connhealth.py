@@ -240,7 +240,18 @@ class Health:
         return {"id": cid, "action": "login", "hint": connwatch.hint({**self._cw(c), "state": "needs_auth"})}
 
     def listing(self) -> list[dict]:
-        return [{k: c.get(k) for k in MODEL} for c in self.state().get("conns", {}).values()]
+        """Подключения для экрана: одно на службу (``claude:mail`` и ``gateway:mail`` — один сервер, не два); из
+        нескольких — с самым плохим свежим статусом, при равенстве — шлюз (само подключение, а не вызовы harness)."""
+        rows = [{k: c.get(k) for k in MODEL} for c in self.state().get("conns", {}).values()]
+        now, by = self.clock(), {}
+        rank = {"failed": 4, "needs_reauth": 3, "degraded": 2, "ok": 1, "disabled": 0}
+        for r in rows:
+            key = str(r["service"]).replace("claude.ai ", "").lower()
+            fresh = (r["last_check"] is None or now - (r["last_check"] or 0) < SINCE) or r["harness"] == "gateway"
+            score = (rank.get(r["status"], 1) if fresh else 0, r["harness"] == "gateway")
+            if key not in by or score > by[key][0]:
+                by[key] = (score, r)
+        return [r for _, r in by.values()]
 
     def attention(self) -> int:
         """Плашка «Требуют внимания: N»: не ok и не отключены."""
@@ -250,6 +261,9 @@ class Health:
 # ---------- проба по журналам Claude Code: что произошло с настоящими вызовами ----------
 AUTH_TEXT = re.compile(r"sign in again|re-?authenticat|needs? authentication|unauthori[sz]ed|\b401\b|invalid_grant|"
                        r"token (?:has )?expired|login required", re.I)
+# Отказ ЧЕЛОВЕКА («не разрешил вызов», прервал ход) — не поломка подключения (владелец 20.12, #987).
+REFUSED = re.compile(r"doesn'?t want to proceed|user (?:rejected|denied|declined)|request interrupted|"
+                     r"permission (?:was )?denied by (?:the )?user|tool use was rejected", re.I)
 SINCE = 24 * 3600                        # смотрим вызовы за последние сутки
 MIN_CALLS = 3                            # меньше — свидетельства мало: не судим
 FILES_MAX = 60                           # свежих журналов за проход
@@ -285,7 +299,8 @@ def journal_calls(service: str, claude_dir: Path, now: float, since: float = SIN
                     c = part.get("content")
                     text = c if isinstance(c, str) else " ".join(x.get("text", "") for x in c if isinstance(x, dict)) \
                         if isinstance(c, list) else ""
-                    out.append((mine[part["tool_use_id"]], bool(part.get("is_error")), text))
+                    if not REFUSED.search(text):           # отказ человека — не вызов подключения
+                        out.append((mine[part["tool_use_id"]], bool(part.get("is_error")), text))
     out.sort(key=lambda x: x[0])
     return [(e, t) for _, e, t in out]
 
@@ -301,8 +316,19 @@ def journal_probe(service: str, claude_dir: Path, now=time.time, since: float = 
             return None
         if all(AUTH_TEXT.search(t) for _, t in calls[-min_calls:]):
             raise AuthFailed(f"{len(calls)} последних вызовов с ошибкой входа: {calls[-1][1][:100]}")
-        raise Failed(f"последние вызовы не удались: {calls[-1][1][:100]}")
+        raise Failed(f"последние вызовы не удались: {ru_error(calls[-1][1])}")
     return probe
+
+
+def ru_error(text: str) -> str:
+    """Текст ошибки для экрана: английское наружу не выводим — коротко по-русски, подробности в журнале Claude Code."""
+    t = " ".join(str(text or "").split())
+    letters = [ch for ch in t if ch.isalpha()]
+    if letters and sum(ch.isascii() for ch in letters) / len(letters) > 0.6:
+        if re.search(r"timeout|timed out", t, re.I):
+            return "инструмент не ответил вовремя (таймаут)"
+        return "инструмент вернул ошибку (подробности — в журнале Claude Code)"
+    return t[:100]
 
 
 def run_all(h: Health, items: list[dict], claude_dir: Path | None = None, fallbacks=None,
@@ -319,7 +345,12 @@ def run_all(h: Health, items: list[dict], claude_dir: Path | None = None, fallba
         try:
             c = h.check(cid, journal_probe(svc, claude_dir, h.clock, since), (fallbacks or {}).get(svc),
                         listed_ok=it.get("state") == "ok")
-        except NoEvidence:
+        except NoEvidence:                                     # свежих вызовов нет — старый «сбой» не держим
+            c0 = h.state()["conns"].get(cid, {})
+            stale = h.clock() - (c0.get("last_check") or 0) > since
+            if c0.get("status") == "failed" and it.get("state") == "ok" and stale:
+                c0.update(status="ok", last_error="", fail_count=0, alerted=False)
+                h._save(h.state() | {"conns": {**h.state()["conns"], cid: c0}})
             continue
         out.append(f"{cid}: {c['status']}" + (f" — {c['last_error']}" if c["last_error"] else ""))
     return out
