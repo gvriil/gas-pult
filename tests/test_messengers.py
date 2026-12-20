@@ -399,6 +399,47 @@ def test_whatsapp_qr_first_scanned_status_and_failed_auth_is_cleared(tmp_path):
     assert M.account("whatsapp")["connected"]
 
 
+def test_whatsapp_history_names_and_no_duplicates(tmp_path):
+    """#987: при привязке приходит недавняя история; чаты — с именами контактов и групп, не голыми jid; повторная
+    привязка (та же история ещё раз) дублей не даёт; свои сообщения из истории в «Сегодня» не попадают."""
+    from gas_pult.messengers.wa import WhatsApp
+    node = fake_exe(tmp_path, "node", """
+        import json, sys
+        h = [{"id": "A1", "chat": "4911@s.whatsapp.net", "name": "", "from": "Анна", "ts": 100, "text": "привет"},
+             {"id": "A2", "chat": "4911@s.whatsapp.net", "name": "", "from": "Вы", "me": True, "ts": 101, "text": "ок"},
+             {"id": "G1", "chat": "120@g.us", "name": "", "from": "Борис", "ts": 200, "text": "в группе"},
+             {"id": "N1", "chat": "4922@s.whatsapp.net", "name": "", "from": "", "ts": 150, "text": "без имени"}]
+        names = [["4911@s.whatsapp.net", "Анна К."], ["120@g.us", "Семья"]]
+        print(json.dumps({"ev": "names", "list": names}), flush=True)
+        print(json.dumps({"ev": "history", "items": h}), flush=True)
+        print(json.dumps({"ev": "history", "items": h}), flush=True)       # повторная привязка
+        for line in sys.stdin:
+            pass
+    """)
+    mods = tmp_path / "mods"
+    mods.mkdir()
+    M.consent("whatsapp", 1, True)
+    d = M.svc_dir("whatsapp")
+    M.write_private(d / "account.json", json.dumps({"connected": True, "who": "***"}))
+    (d / "auth").mkdir()
+    (d / "auth" / "creds.json").write_text("{}")
+
+    async def go():
+        w = WhatsApp(d, node, mods)
+        await w._spawn()
+        await asyncio.sleep(1.0)
+        r = await w.chats()
+        await w.stop()
+        return r
+    r = asyncio.run(go())
+    by = {c["id"]: c for c in r["chats"]}
+    assert by["4911@s.whatsapp.net"]["name"] == "Анна К." and by["120@g.us"]["name"] == "Семья"
+    assert by["120@g.us"]["kind"] == "group" and by["4922@s.whatsapp.net"]["name"].startswith("***")
+    assert not any("@" in c["name"] for c in r["chats"])                       # голых jid нет
+    assert next(c["id"] for c in r["chats"]) == "120@g.us"                      # по времени последнего
+    assert len(M.inbox_read(d)) == 4                                           # дублей нет (id)
+
+
 # ---------- «Сегодня»: входящие мессенджеров ----------
 def test_brief_today_gets_messenger_rows():
     ts = datetime(2026, 11, 22, 14, 5).timestamp()

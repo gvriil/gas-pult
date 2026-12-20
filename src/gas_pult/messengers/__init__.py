@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 
 IDLE = 600                                   # 10 минут без запросов — мост выключается
-INBOX_MAX = 500                              # строк во входящих на диске (старое отрезается)
+INBOX_MAX = 2000                             # строк во входящих на диске (старое отрезается; история — до 30 на чат)
 SRC = Path(__file__).resolve().parents[2]    # папка src: PYTHONPATH процесса моста
 TELETHON = "telethon==1.45.0"
 BAILEYS = "@whiskeysockets/baileys@7.2.4"            # 7.0.0-rc14 WhatsApp отклоняет (405), 20.12
@@ -369,7 +369,7 @@ def disconnect(svc: str) -> dict:
     """«Отключить»: остановить мост и стереть сессию, ключи и входящие (выбор человека — тоже)."""
     stop(svc)
     d = svc_dir(svc)
-    for name in ("account.json", "api.json", "consent.json", "inbox.jsonl", "allowed.json", "tg.session",
+    for name in ("account.json", "api.json", "consent.json", "inbox.jsonl", "names.json", "allowed.json", "tg.session",
                  "tg.session-journal"):
         (d / name).unlink(missing_ok=True)
     for sub in ("auth", "data"):                      # WhatsApp — файлы входа Baileys, Signal — данные signal-cli
@@ -392,6 +392,8 @@ def set_allowed(svc: str, chats: list) -> list[str]:
 
 # ---------- входящие: файл 0600 в папке моста ----------
 def inbox_append(d: Path, items: list[dict]) -> None:
+    """Дописать входящие. Сообщение с ``id`` второй раз не пишется (повторная привязка, пересылка истории — без
+    дублей); строки по времени, старое отрезается по ``INBOX_MAX``."""
     if not items:
         return
     f = d / "inbox.jsonl"
@@ -399,8 +401,48 @@ def inbox_append(d: Path, items: list[dict]) -> None:
         lines = f.read_text(encoding="utf-8").splitlines()
     except OSError:
         lines = []
-    lines += [json.dumps(x, ensure_ascii=False) for x in items]
-    write_private(f, "\n".join(lines[-INBOX_MAX:]) + "\n")
+    rows = []
+    for line in lines:
+        try:
+            x = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(x, dict):
+            rows.append(x)
+    seen = {(x.get("chat"), x.get("id")) for x in rows if x.get("id")}
+    for x in items:
+        key = (x.get("chat"), x.get("id"))
+        if x.get("id") and key in seen:
+            continue
+        seen.add(key)
+        rows.append(x)
+    rows.sort(key=lambda x: float(x.get("ts") or 0))
+    write_private(f, "\n".join(json.dumps(x, ensure_ascii=False) for x in rows[-INBOX_MAX:]) + "\n")
+
+
+def names_read(d: Path) -> dict:
+    n = read_json(d / "names.json", {})
+    return n if isinstance(n, dict) else {}
+
+
+def names_add(d: Path, pairs) -> None:
+    """Имена контактов и групп {jid: имя} — файл 0600 в папке моста."""
+    cur = names_read(d)
+    new = {str(j): str(n)[:80] for j, n in pairs if j and n}
+    if new and any(cur.get(j) != n for j, n in new.items()):
+        cur.update(new)
+        write_private(d / "names.json", json.dumps(dict(list(cur.items())[-5000:]), ensure_ascii=False))
+
+
+def chat_label(jid: str, names: dict, said: str = "") -> str:
+    """Название чата для экрана: имя из контактов/группы → имя из сообщений → «Группа»/номер (маской), не голый jid."""
+    jid = str(jid)
+    n = names.get(jid) or said
+    if n:
+        return n
+    if jid.endswith("@g.us"):
+        return "Группа без названия"
+    return mask(re.sub(r"\D", "", jid.split("@")[0])) if re.search(r"\d", jid) else "Без имени"
 
 
 def inbox_read(d: Path, since: float = 0, chat: str = "") -> list[dict]:
@@ -427,7 +469,7 @@ def recent(since: float, timeout: float = 12.0) -> tuple[list[dict], list[dict]]
             if not (consented(svc) and account(svc)):
                 continue
             got = call(svc, "inbox", timeout=timeout, since=since).get("items") or []
-            items += [{**x, "svc": svc} for x in got if isinstance(x, dict)]
+            items += [{**x, "svc": svc} for x in got if isinstance(x, dict) and not x.get("me")]
             status.append({"id": "msg:" + svc, "label": TITLES[svc], "state": "ok"})
         except (BridgeError, ConsentRequired, NotInstalled, OSError, ValueError) as e:
             status.append({"id": "msg:" + svc, "label": TITLES[svc], "state": "error", "note": str(e)[:200]})
