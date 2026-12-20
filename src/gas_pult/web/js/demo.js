@@ -1428,10 +1428,11 @@ function demoMsg(key, b) {
       { id: "whatsapp", title: "WhatsApp (личный)", about: "Ваш аккаунт как связанное устройство: читать чаты, отвечать — после «Да»", steps: ["Нажмите «Показать QR-код» и наведите на него камеру телефона.", "WhatsApp → Связанные устройства → Привязка устройства — код подтвердится сам."], inputs: [], same_phone: false, poll: 5, qr_ttl: 20, pair_experimental: true },
     ].map((x) => ({ ...x, state: m[x.id].on ? "connected" : m[x.id].c ? "ready" : "consent", who: m[x.id].on ? "*** 4567" : "", last_sync: 0, consent: { text: txt[x.id], at: "" }, install: null }))
       .concat([{ id: "max", title: "MAX", about: "Только бот организации", state: "unavailable", steps: ["Пока только бот организации (Bot API MAX)."], inputs: [], who: "", last_sync: 0 }]),
-    services: Object.keys(T).map((id) => ({ id, title: T[id], consented: m[id].c, connected: m[id].on, who: m[id].on ? "*** 4567" : "", running: false, install: null, text: txt[id], api: m[id].on, allowed: 0 })) };
+    services: Object.keys(T).map((id) => ({ id, title: T[id], consented: m[id].c, connected: m[id].on, who: m[id].on ? "*** 4567" : "", messages: m[id].on ? (m[id].erased ? 0 : 128) : 0, running: false, install: null, text: txt[id], api: m[id].on, allowed: 0 })) };
   const what = key.slice("/api/messengers/".length), svc = what.startsWith("tg/") ? "telegram" : b.svc;
   if (what === "consent") { m[svc].c = b.accepted === true; return { ok: true, consented: m[svc].c }; }
-  if (what === "off") { m[svc] = { c: false, on: false }; return { ok: true }; }
+  if (what === "off") { m[svc] = { c: false, on: false, erased: m[svc].erased }; return { ok: true }; }
+  if (what === "history-erase") { m[svc].erased = true; return { ok: true, erased: 128 }; }
   if (what === "tg/login") return { sent: "app" };
   if (what === "tg/code" || what === "tg/password") { m.telegram.on = true; return { ok: true, who: "*** 4567" }; }
   if (what === "pair") return { code: "ABCD-1234" };

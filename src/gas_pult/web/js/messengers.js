@@ -179,19 +179,26 @@ async function cardSheet(svc, start) {
 
 // ---------- подключено: чаты для модели (Telegram) и «Отключить» ----------
 async function manageSheet(svc, fresh) {
-  const s = st(svc), tg = svc === "telegram";
+  try { await load(); } catch (e) { /* покажем то, что было */ }
+  const s = st(svc), tg = svc === "telegram", n = Number(s.messages || 0);
   const bg = sSheet(hv("int.messengers"), s.title, `${res("ok", "check", "Подключено" + (s.who ? " · " + esc(s.who) : ""))}
     ${tg ? `<div class="section">Чаты для модели</div><p class="note">По условиям Telegram модель может читать чат, только если собеседники согласны. Отметьте такие чаты — остальные модель не увидит.</p><div class="msg-chats" data-chats>${res("wait", "wait", "Загружаю чаты…")}</div>
       <button class="btn wide" type="button" data-allow>${ic("check")}Сохранить</button>` : ""}
-    <button class="btn danger wide" type="button" data-off style="margin-top:8px">${ic("trash")}Отключить</button>`,
+    <button class="btn ghost wide" type="button" data-off style="margin-top:8px">${ic("x")}Отключить</button>
+    <p class="note">«Отключить» стирает только вход. Накопленная переписка остаётся${n ? ` (сообщений: ${n})` : ""} — её можно стереть отдельно.</p>
+    ${n ? `<button class="btn danger wide" type="button" data-erase style="margin-top:4px">${ic("trash")}Стереть переписку</button>` : ""}`,
     async (b) => {
       if (b.hasAttribute("data-allow")) {
         const chats = [...bg.querySelectorAll("[data-chat]:checked")].map((x) => x.dataset.chat);
         try { await api("/api/messengers/allow", { svc, chats }); toast(chats.length ? `Модели открыто чатов: ${chats.length}` : "Модели не открыт ни один чат"); bg.remove(); refresh(); }
         catch (e) { toast(e.message, 4500); }
       }
-      if (b.hasAttribute("data-off")) confirmDanger(`Отключить ${s.title}? Вход и входящие сотрутся с сервера.`, async () => {
-        await api("/api/messengers/off", { svc }); bg.remove(); toast(s.title + " отключён"); refresh();
+      if (b.hasAttribute("data-off")) confirmDanger(`Отключить ${s.title}? Вход сотрётся, переписка останется.`, async () => {
+        await api("/api/messengers/off", { svc }); bg.remove(); toast(s.title + " отключён, переписка осталась"); refresh();
+      });
+      if (b.hasAttribute("data-erase")) confirmDanger(`Стереть переписку ${s.title}? Пропадёт сообщений: ${n}, и имена чатов. Подключение останется. Вернуть нельзя.`, async () => {
+        try { const r = await api("/api/messengers/history-erase", { svc, confirm: true }); bg.remove(); toast(`Стёрто сообщений: ${r.erased ?? n}`); await load(); refresh(); }
+        catch (e) { toast((await part("connectcard")).human(e.message), 4500); }
       });
     });
   if (!tg) return;
