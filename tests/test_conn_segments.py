@@ -179,6 +179,7 @@ def test_other_service_for_space_person_opens_space_list_not_claude_catalog():
     root = Path(__file__).resolve().parent.parent / "src/gas_pult/web"
     html = (root / "index.html").read_text(encoding="utf-8")
     assert 'if (more) return meta?.space && meta?.role !== "owner" ? part("spacemcp")' in html
-    assert "mcpData.connectors_url ? `<p" in html and "mcpData.presets.length ? '<div class=\"section\">Для продвинутых" in html
+    more = (root / "js" / "connviews.js").read_text(encoding="utf-8")      # moreView вынесена из ядра
+    assert "mcpData.connectors_url ? `<p" in more and "mcpData.presets.length ? '<div class=\"section\">Для продвинутых" in more
     conn = (root / "js/connections.js").read_text(encoding="utf-8")
     assert 'part("spacemcp").then((m) => m.open("", "gcal"))' in conn         # «Календарь» участника → форма gcal
