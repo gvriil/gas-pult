@@ -121,14 +121,15 @@ def test_model_key_and_messenger_need_consent(srv):
     code, d = call(b, "/api/messengers/consent", {"svc": "telegram", "accepted": True}, srv["owner"])
     assert code == 409 and d["what"] == "messenger:telegram"
     code, d = call(b, "/api/messengers/consent", {"svc": "whatsapp", "accepted": True}, srv["owner"])
-    assert code == 400 and "запрещены правилами WhatsApp" in d["error"]
+    assert code == 409 and d["what"] == "messenger:whatsapp"           # открыт (0014, #987): согласие — как у Telegram
 
 
 def test_focus_link_sees_no_owner_resources(srv):
     b, c = srv["base"], srv["calls"]
     code, d = call(b, "/api/mcp", focus_cookie="fc1")
     assert code == 200 and d["focus"] and d["servers"] == [] and d["presets"] == [] and d["connectors"] == []
-    assert not any(x.get("owner") for x in d["cards"]) and {x["id"] for x in d["cards"]} >= {"whatsapp", "openai"}
+    assert not any(x.get("owner") for x in d["cards"])
+    assert {x["id"] for x in d["cards"]} >= {"whatsapp-business", "openai"}      # личный WhatsApp — карточка владельца
     text = json.dumps(d, ensure_ascii=False)
     for owner_thing in ("Gmail", "owner-crm", "rclone", "find_in_docs", "my.telegram.org", "пароль приложения"):
         assert owner_thing not in text, owner_thing
@@ -163,10 +164,10 @@ def test_catalog_categories_elicit_and_service_rules():
     assert el["cat"] == "research" and el["url"] == "https://elicit.com/api/mcp" and el["type"] == "http"
     assert "Pro, Scale и Enterprise" in el["about"] and "OAuth 2.0" in el["after"] and not el["fields"]
     cards = {c["id"]: c for c in mcp.CARDS}
-    assert cards["whatsapp"]["state"] == "off" and "запрещено правилами WhatsApp" in cards["whatsapp"]["about"]
+    assert cards["whatsapp"]["state"] == "info" and "Связанное устройство" in cards["whatsapp"]["about"]   # 0014, #987
     assert "Cloud API" in cards["whatsapp-business"]["about"]
-    assert cards["max"]["state"] == "off" and "Нет официального пути" in cards["max"]["about"]
-    assert "my.telegram.org" in cards["telegram"]["about"]
+    assert cards["max"]["state"] == "info" and "нет API личного аккаунта" in cards["max"]["about"]
+    assert "Официальный API Telegram" in cards["telegram"]["about"]            # без ручных ключей (940a5e37)
     assert "Логин и пароль ChatGPT пульт не принимает" in cards["openai"]["about"]
 
 
