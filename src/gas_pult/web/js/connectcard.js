@@ -14,7 +14,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .cc-adv { margin: 16px 0 4px; }
   .cc-adv > summary { cursor: pointer; padding: 10px 0; color: var(--text-secondary); }
   .cc-main { margin-top: 4px; }
-  .cc-phone-row { display: flex; gap: 8px; } .cc-phone-row select { flex: none; max-width: 46%; min-height: 44px; border-radius: var(--radius-md, 12px); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); padding: 0 8px; }
+  .cc-phone-row { display: flex; gap: 8px; } .cc-phone-row select { flex: none; max-width: 46%; min-height: 44px; border-radius: var(--radius-sm); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); padding: 0 8px; }
   .cc-phone-row .inp { flex: 1; min-width: 0; } .cc-phone .hint[role=alert] { color: var(--status-danger); }
 </style>`);
 

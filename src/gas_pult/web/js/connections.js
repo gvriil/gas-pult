@@ -9,7 +9,21 @@ const CSS = `
 .cn-search { position: sticky; top: max(0px, calc(var(--nz-top, 8px) - 8px)); z-index: 2; transition: top .2s var(--ease-out); background: var(--bg-canvas); padding: 4px 0 8px; }
 .cn-search .inp { display: flex; align-items: center; gap: 8px; }
 .cn-search input { flex: 1; min-width: 0; }
-.cn-cat { margin-top: 4px; scroll-margin-top: calc(max(0px, var(--nz-top, 8px) - 8px) + 64px); }   /* группа — под липким поиском и шапкой не прячется */
+.cn-cat { margin-top: 4px; scroll-margin-top: calc(max(0px, var(--nz-top, 8px) - 8px) + 104px); }
+.cn-jump { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 2px; scrollbar-width: none; }
+.cn-jump::-webkit-scrollbar { display: none; }
+.cn-jump button { flex: none; min-height: 32px; padding: 4px 12px; border-radius: var(--radius-pill); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
+.cn-jump button[hidden] { display: none; }
+/* компактные строки: значок, название, одна строка пояснения, статус справа */
+.cn-cat .tiles { grid-template-columns: 1fr; gap: 6px; }
+@media (min-width: 900px) { .cn-cat .tiles { grid-template-columns: repeat(2, 1fr); } }
+.cn-cat .tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 0; align-items: center; min-height: 0; padding: 8px 12px; }
+.cn-cat .tile .tl-head { grid-column: 1; grid-row: 1; min-width: 0; }
+.cn-cat .tile .tl-head .tl-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cn-cat .tile > small:not(.chip) { grid-column: 1; grid-row: 2; padding-left: 46px; margin-top: -4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cn-cat .tile .chip, .cn-cat .tile small.chip { grid-column: 2; margin: 0; align-self: center; justify-self: end; }
+.cn-cat .tile .cn-st { margin-top: 0; }
+.cn-cat .tile[data-more] { display: flex; align-items: center; gap: 10px; }   /* группа — под липким поиском и шапкой не прячется */
 .cn-cat[hidden], .tile[hidden], .cn-conn .chip[hidden] { display: none !important; }
 .tile .cn-st { align-self: flex-start; margin-top: auto; }
 .tile.cn-err { border-color: color-mix(in srgb, var(--status-danger) 45%, var(--border-subtle)); }
@@ -180,6 +194,11 @@ export function render(box, d, keep) {
     }).join("")}
     <div class="cn-empty" id="connNone" hidden>Ничего не нашлось<br><button class="btn ghost sm" id="connReset">${ic("x")}Сбросить поиск</button></div>
     ${d.focus ? "" : `<button class="btn ghost" id="mcpRefresh" style="margin-top:12px">${ic("refresh")}Обновить список</button>`}`;
+  const secs = [...box.querySelectorAll(".cn-cat")];
+  if (secs.length > 2) {                                  // быстрый переход по группам: чипы под поиском
+    box.querySelector(".cn-search").insertAdjacentHTML("beforeend", `<nav class="cn-jump" aria-label="Группы">${secs.map((x) => `<button type="button" data-jump="${esc(x.dataset.cat)}">${esc(x.querySelector(".section").textContent)}</button>`).join("")}</nav>`);
+    box.querySelector(".cn-jump").onclick = (e) => { const b = e.target.closest("[data-jump]"); if (b) box.querySelector(`.cn-cat[data-cat="${b.dataset.jump}"]`)?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  }
   const inp = box.querySelector("#connQ");
   inp.oninput = () => filter(box);
   box.querySelector("#connReset").onclick = () => { inp.value = ""; filter(box); inp.focus(); };
@@ -196,6 +215,7 @@ export function filter(box) {
     sec.querySelectorAll(".tile[data-s]").forEach((t) => { const on = !ws.length || inCat || ok(t.dataset.s); t.hidden = !on; n += on; });
     sec.querySelectorAll(".cn-sub").forEach((x) => { const on = !ws.length || inCat || ok(low(x.textContent)); x.hidden = !on; n += on && !!x.textContent.trim(); });
     sec.hidden = ws.length > 0 && !n; any ||= n > 0;
+    const jb = box.querySelector(`.cn-jump [data-jump="${sec.dataset.cat}"]`); if (jb) jb.hidden = sec.hidden;
   });
   box.querySelectorAll(".cn-conn .chip[data-s], .cn-bad").forEach((c) => { c.hidden = ws.length > 0 && !ok(c.dataset.s); });
   box.querySelector("#connNone").hidden = !ws.length || any;
