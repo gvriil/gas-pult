@@ -114,10 +114,18 @@ def test_polish_scroll_margin_back_button_and_order():
     root = Path(__file__).resolve().parent.parent / "src/gas_pult/web"
     js = (root / "js/connections.js").read_text(encoding="utf-8")
     html = (root / "index.html").read_text(encoding="utf-8")
-    assert "scroll-margin-top: 64px" in js
+    assert "scroll-margin-top: calc(" in js
     assert "body:has(.cn-search) .top.hide #backBtn { visibility: hidden;" in html
     # «Связь»: сначала свои плитки (Telegram, почта, уведомления), потом доступные карточки, в конце неподдерживаемое
     first = js.index('id === "link" ? go : ""')
     ok = js.index('mine.filter((x) => x.st !== "no")', first)
     bad = js.index('mine.filter((x) => x.st === "no")', ok)
     assert first < ok < bad
+
+
+def test_sticky_search_follows_visible_header():
+    """Липкий поиск стоит под видимой шапкой при любом способе перехода: top считается от --nz-top (placeNotices),
+    а не от «шапка спрятана по прокрутке»."""
+    js = (Path(__file__).resolve().parent.parent / "src/gas_pult/web/js/connections.js").read_text(encoding="utf-8")
+    assert "top: max(0px, calc(var(--nz-top, 8px) - 8px))" in js
+    assert "scroll-margin-top: calc(max(0px, var(--nz-top, 8px) - 8px) + 64px)" in js
