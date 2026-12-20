@@ -110,6 +110,9 @@ def backend_for(svc: str, d: Path):
     if svc == "whatsapp":
         from gas_pult.messengers.wa import WhatsApp
         return WhatsApp(d, M.node(), M.baileys_dir())
+    if svc == "maxweb":
+        from gas_pult.messengers.maxweb import MaxWeb
+        return MaxWeb(d)
     if svc in ("vk", "max"):
         from gas_pult.messengers import tokenbot
         return (tokenbot.Vk if svc == "vk" else tokenbot.Max)(d)
@@ -119,7 +122,8 @@ def backend_for(svc: str, d: Path):
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if len(argv) != 1 or argv[0] not in M.SERVICES:
-        print("использование: python -m gas_pult.messengers.host telegram|signal|whatsapp|vk|max", file=sys.stderr)
+        print("использование: python -m gas_pult.messengers.host telegram|signal|whatsapp|vk|max|maxweb",
+              file=sys.stderr)
         return 2
     svc = argv[0]
     if not M.consented(svc):                           # второй замок: без выбора человека мост не стартует

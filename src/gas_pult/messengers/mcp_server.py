@@ -81,7 +81,7 @@ def server(svc: str) -> dict:
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     if len(argv) != 1 or argv[0] not in M.SERVICES:
-        print("использование: python -m gas_pult.messengers.mcp_server telegram|signal|whatsapp|vk|max",
+        print("использование: python -m gas_pult.messengers.mcp_server telegram|signal|whatsapp|vk|max|maxweb",
               file=sys.stderr)
         return 2
     _core.serve(server(argv[0]))
