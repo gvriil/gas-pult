@@ -158,22 +158,32 @@ def test_space_data_tiles_calendar_and_drive_note(tmp_path):
     assert got == {"cal": True, "drive": True, "off": True}              # Диск — честная пометка, а не кнопка-пустышка
 
 
-@pytest.mark.parametrize("role,space,tile", [("member", False, True), ("admin", False, True), ("owner", False, False),
-                                             ("member", True, True), ("admin", True, True), ("owner", True, False),
-                                             ("viewer", False, False), ("viewer", True, False)])
-def test_icloud_tile_for_person_not_owner_or_space(tmp_path, role, space, tile):
-    """Календарь iCloud: у участника и админа без пространства — плитка в «Данных»; у владельца — в «Календарях»
-    (calkeys.js), у человека пространства — тоже плитка (свои адреса, только чтение)."""
-    got = node(tmp_path, f"globalThis.meta = {{ role: '{role}', space: {str(space).lower()} }};\n"
-                         "console.log(JSON.stringify(C.goTiles('data', { focus: false }).includes('data-go=\"icloud\"')));")
-    assert got is tile
+@pytest.mark.parametrize("role,space,mail,mac", [("owner", False, True, True), ("member", False, False, False),
+                                                 ("admin", False, False, False), ("member", True, False, False),
+                                                 ("owner", True, False, False)])
+def test_apple_group_by_role(tmp_path, role, space, mail, mac):
+    """«Apple» в «Данных»: Календарь iCloud — у всех, кроме наблюдателя и фокуса; почта iCloud и мост (Напоминания, Заметки,
+    Календарь Мака) — активны только у владельца, у остальных — неактивная плитка с причиной."""
+    body = (f"globalThis.meta = {{ role: '{role}', space: {str(space).lower()} }};\n"
+            "const h = C.appleGroup({ focus: false });\n"
+            "console.log(JSON.stringify({ cal: h.includes('data-go=\"icloud\"'), mail: h.includes('data-go=\"mailicloud\"'),"
+            " mac: h.includes('data-go=\"bridge\"'), off: (h.match(/aria-disabled/g) || []).length }));")
+    got = node(tmp_path, body)
+    assert got["cal"] is True and got["mail"] is mail and got["mac"] is mac
+    assert got["off"] == (0 if mail else 1) + (0 if mac else 3)
+
+
+def test_apple_group_hidden_for_viewer_and_focus(tmp_path):
+    for meta, d in (("{ role: 'viewer', space: false }", "{ focus: false }"), ("{ role: 'owner', space: false }", "{ focus: true }")):
+        got = node(tmp_path, f"globalThis.meta = {meta}; console.log(JSON.stringify(C.appleGroup({d})));")
+        assert got == ""
 
 
 def test_icloud_card_text():
     root = Path(__file__).resolve().parent.parent / "src/gas_pult/web/js"
     ck = (root / "calkeys.js").read_text(encoding="utf-8")
     assert "https://account.apple.com" in ck and "«Пароли приложений»" in ck and "/api/calendars/icloud/check" in ck
-    assert '"/api/mcp/add", { preset: "icloud"' in ck and 'data-calkey="icloud"' in ck and 'kind === "icloud"' in ck
+    assert '"/api/mcp/add", { preset: "icloud"' in ck and 'kind === "icloud"' in ck
     assert 'p.id === "icloud"' in (root / "connections.js").read_text(encoding="utf-8")       # прежняя плитка скрыта
 
 def test_other_service_for_space_person_opens_space_list_not_claude_catalog():
