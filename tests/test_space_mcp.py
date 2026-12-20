@@ -124,7 +124,8 @@ def test_other_space_and_owner_not_visible(world, monkeypatch):  # noqa: F811
                                              "values": {"token": KEY}})
     assert code == 200 and "x1" not in json.loads(f.read_text())["mcpServers"] and "x1" in cj(w, "demo")["mcpServers"]
     # интеграции владельца пространству закрыты
-    assert call(w, "/api/mcp") == (200, {"servers": []})                    # пусто: чужих интеграций не видно (#772)
+    code, d = call(w, "/api/mcp")                                           # с #980 — свой ответ, но без чужих (#772)
+    assert code == 200 and [s["name"] for s in d["servers"]] == ["x1"] and d["presets"] == [] and d["connectors"] == []
     assert call(w, "/api/mcp/add", {"preset": "github", "name": "gh", "values": {"token": KEY}})[0] == 403
     assert call(w, "/api/mcp/remove", {"name": "github"})[0] == 403
     # тестировщик пространства other видит своё, не demo

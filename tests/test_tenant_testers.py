@@ -634,7 +634,7 @@ def test_space_sessions_close_resume_delete_restore(world, monkeypatch, tmp_path
     assert path.is_dir() and (jdir / "s.jsonl").exists() and not entry.exists()
     # через KEEP_DAYS — навсегда
     call(w, "/api/space/delete", {"folder": "Сверка актов", "confirm": "Сверка актов"})
-    old = next((root / "demo" / "trash" / "sessions").iterdir())
+    old = next(x for x in (root / "demo" / "trash" / "sessions").iterdir() if x.is_dir())   # не файл .mtime рядом
     t0 = time.time() - (space_sessions.KEEP_DAYS + 2) * 86400
     _os.utime(old, (t0, t0))
     lst = call(w, "/api/space/sessions")
@@ -798,10 +798,10 @@ def test_space_delete_chat_and_project_in_one_step_to_trash(world, monkeypatch, 
 def test_new_chat_probes_get_empty_answer_not_403(world):
     """19.12, alexey-354: экран нового чата зовёт /api/mcp и /api/route — в пространстве пустой ответ вместо 403;
     чужих интеграций не видно, остальное закрыто как было."""
-    probes = (("/api/mcp", None, "servers", []), ("/api/route", {"text": "собери отчёт по кассе"}, "route", None))
-    for path, body, key, empty in probes:
-        code, d = call(world, path, body)
-        assert code == 200 and d == {key: empty}, (path, code, d)
+    code, d = call(world, "/api/mcp", None)                    # с #980 — настоящий ответ той же формы, но без чужого
+    assert code == 200 and d["servers"] == [] and d["presets"] == [] and d["connectors"] == [], d
+    code, d = call(world, "/api/route", {"text": "собери отчёт по кассе"})
+    assert code == 200 and d == {"route": None}, (code, d)
     assert call(world, "/api/mcp/add", {"preset": "github"})[1].get("code") == "space"
 
 

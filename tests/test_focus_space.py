@@ -122,7 +122,8 @@ def test_link_opens_full_space_panel_and_isolates(world):  # noqa: F811
                        ("/api/focus/list", None), ("/api/spaces", None), ("/api/invite/device", {}),
                        ("/api/passkeys/options", {}), ("/api/push/subscribe", {}), ("/api/link/tg", {})):
         assert sl(w, path, body, ck)[0] == 403, path
-    assert sl(w, "/api/mcp", None, ck)[1] == {"servers": []}      # чужих интеграций не видно (#772)
+    d = sl(w, "/api/mcp", None, ck)[1]                            # с #980 — свой ответ, без чужих интеграций (#772)
+    assert d["presets"] == [] and d["connectors"] == [] and not any(s.get("owner") for s in d["servers"]), d
     # и без заголовка страницы (адрес открыли закладкой) — то же пространство
     assert raw(w, "/api/sessions", cookie=ck)[1]["space"]["slug"] == "demo"
 
