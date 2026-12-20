@@ -1,0 +1,30 @@
+"""Маршруты «Входящие» с колокольчиком (``inbox.py``): лента новых сообщений всех каналов, «прочитано» в пульте,
+ответ черновиком. Пока — владелец (мосты и почта лежат у пользователя сервера)."""
+
+from gas_pult import inbox
+
+
+def inbox_get(self, q: dict):
+    """GET /api/inbox — «Входящие»: новые сообщения почты и мессенджеров одной лентой (channel=, limit=, tab=pult)"""
+    panel = self.panel
+    if q.get("tab") == "pult":
+        return {"items": inbox.pult_tab(panel.push, self.push_uid())}
+    return inbox.feed(panel.cfg.data, q.get("channel", ""), int(q.get("limit") or 50))
+
+
+def inbox_read(self, b: dict):
+    """POST /api/inbox/read — «прочитано» только в пульте (ids, svc или all); в сервисе отметку не ставим"""
+    return inbox.mark_read(self.panel.cfg.data, b.get("ids"), str(b.get("svc") or ""), b.get("all") is True)
+
+
+def inbox_reply(self, b: dict):
+    """POST /api/inbox/reply — ответ на сообщение черновиком: уйдёт только после «Да» в панели (id, text)"""
+    rows = inbox.gather()
+    row = next((r for r in rows if r["id"] == str(b.get("id") or "")), None)
+    if row is None:
+        raise LookupError("сообщения уже нет в ленте — обновите список")
+    return inbox.reply(row, str(b.get("text") or ""))
+
+
+GET = {"/api/inbox": inbox_get}
+POST = {"/api/inbox/read": inbox_read, "/api/inbox/reply": inbox_reply}

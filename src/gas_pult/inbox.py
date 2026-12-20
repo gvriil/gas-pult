@@ -1,0 +1,141 @@
+"""«Входящие» с колокольчиком (#1007, владелец 20.12): одна лента новых сообщений из подключённых каналов — почта,
+WhatsApp, Telegram, MAX (личный и бот), VK, Signal. Второго хранилища сообщений нет: данные — из ``inbox.jsonl`` мостов
+(``messengers.recent``) и непрочитанных писем IMAP (``mailsetup.unseen``, только чтение).
+
+«Прочитано» — только в пульте (``inbox_read.json``, 0600): отметка на канал «всё до времени T» и список отдельных id; в
+сервисе (письмо, мессенджер) отметку не ставим. Первое обращение запоминает время — старая переписка не считается
+«новой». Ответ — черновик (``connectors._core.propose``) и «Да» человека; сам ничего не отправляет.
+Вкладка «Пульт» — уведомления пульта (``webpush`` inbox), без расходования очереди устройств.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+from gas_pult import messengers as M
+
+IDS_MAX = 2000
+LINE_MAX = 140
+WINDOW = 14 * 86400                                   # лента — за две недели
+
+
+def _file(data: Path) -> Path:
+    return data / "inbox_read.json"
+
+
+def _state(data: Path) -> dict:
+    d = M.read_json(_file(data), {})
+    d = d if isinstance(d, dict) else {}
+    d.setdefault("marks", {})
+    d.setdefault("ids", [])
+    return d
+
+
+def _save(data: Path, st: dict):
+    st["ids"] = st["ids"][-IDS_MAX:]
+    M.write_private(_file(data), json.dumps(st, ensure_ascii=False))
+
+
+def _line(text: str) -> str:
+    t = " ".join(str(text or "").split())
+    return t if len(t) <= LINE_MAX else t[:LINE_MAX - 1].rstrip() + "…"
+
+
+def _title(svc: str) -> str:
+    return {"mail": "Почта"}.get(svc) or M.TITLES.get(svc, svc)
+
+
+def gather(now: float | None = None, mail: bool = True) -> list[dict]:
+    """Сырые строки из мостов и почты (без отметок «прочитано»): {id, svc, chat, from, ts, line, reply}."""
+    now = time.time() if now is None else now
+    out = []
+    items, _ = M.recent(now - WINDOW)
+    for x in items:
+        svc, chat = x["svc"], str(x.get("chat", ""))
+        names = M.names_read(M.svc_dir(svc)) if svc == "whatsapp" else {}
+        who = x.get("from") or x.get("name") or M.chat_label(chat, names)
+        if svc == "whatsapp" and chat.endswith("@g.us"):
+            who = f"{M.chat_label(chat, names)} · {who}" if who else M.chat_label(chat, names)
+        out.append({"id": f"{svc}:{chat}:{x.get('id') or int(float(x.get('ts') or 0))}", "svc": svc, "chat": chat,
+                    "from": str(who)[:80], "ts": float(x.get("ts") or 0), "line": _line(x.get("text")), "reply": True})
+    if mail:
+        try:
+            from gas_pult import mailsetup
+            for m in mailsetup.unseen():
+                out.append({"id": f"mail:{m['box']}:{m['id']}", "svc": "mail", "chat": f"{m['box']}:{m['id']}",
+                            "from": str(m["from"])[:80], "addr": m.get("addr", ""), "ts": m["ts"],
+                            "line": _line(m["subject"]), "reply": bool(m.get("addr"))})
+        except Exception:                                   # почта недоступна — лента остальных каналов не страдает
+            pass
+    return sorted(out, key=lambda r: -r["ts"])
+
+
+def feed(data: Path, channel: str = "", limit: int = 50, now: float | None = None, rows: list[dict] | None = None,
+         ) -> dict:
+    """Лента с отметками: {items, counts: {канал: новых}, total, channels: [{id, title, n}]}."""
+    now = time.time() if now is None else now
+    rows = gather(now) if rows is None else rows
+    st = _state(data)
+    for svc in {r["svc"] for r in rows}:                    # первое обращение к каналу: всё прежнее — уже «видено»
+        st["marks"].setdefault(svc, now)
+    _save(data, st)
+    seen = set(st["ids"])
+    for r in rows:
+        r["unread"] = r["ts"] > st["marks"].get(r["svc"], now) and r["id"] not in seen
+        r["channel"] = _title(r["svc"])
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[r["svc"]] = counts.get(r["svc"], 0) + (1 if r["unread"] else 0)
+    shown = [r for r in rows if not channel or r["svc"] == channel]
+    return {"items": shown[:max(1, min(int(limit), 200))], "counts": counts, "total": sum(counts.values()),
+            "channels": [{"id": s, "title": _title(s), "n": counts[s]} for s in sorted(counts)]}
+
+
+def mark_read(data: Path, ids=None, svc: str = "", everything: bool = False, now: float | None = None) -> dict:
+    """«Прочитано» только в пульте: отдельные ``ids``, весь канал ``svc`` (до сих пор) или всё."""
+    now = time.time() if now is None else now
+    st = _state(data)
+    if everything:
+        for s in list(st["marks"]):
+            st["marks"][s] = now
+        for r in gather(now, mail=True):
+            st["marks"].setdefault(r["svc"], now)
+            st["marks"][r["svc"]] = now
+    elif svc:
+        st["marks"][str(svc)] = now
+    for i in ids or []:
+        if isinstance(i, str) and i not in st["ids"]:
+            st["ids"].append(i[:200])
+    _save(data, st)
+    return {"ok": True}
+
+
+def pult_tab(push, uid, limit: int = 30) -> list[dict]:
+    """Уведомления пульта (готово, ждёт «Да»…): последние из ящика Web Push, очередь устройств не расходуется."""
+    try:
+        box = push._load("inbox.json").get(str(uid), [])
+    except Exception:
+        box = []
+    return [{"id": x.get("id"), "ts": x.get("t"), "title": x.get("title", ""), "line": _line(x.get("body")),
+             "w": x.get("w", "")} for x in reversed(box[-limit:])]
+
+
+def reply(row: dict, text: str) -> dict:
+    """Ответ на строку ленты — черновик, который человек подтверждает «Да» в панели. Сам ничего не отправляет."""
+    from gas_pult.connectors import _core
+    text = str(text or "").strip()
+    if not text:
+        raise ValueError("пустой ответ")
+    svc, chat = row["svc"], row["chat"]
+    if svc == "mail":
+        box, uid = chat.split(":", 1)
+        from gas_pult.connectors import mail_mcp
+        if not row.get("addr"):
+            raise ValueError("у письма нет адреса отправителя — ответить нельзя")
+        return mail_mcp.propose_send({"box": box, "to": [row["addr"]], "body": text, "reply_to_uid": uid})
+    if svc not in M.SERVICES:
+        raise ValueError("на этот канал ответить нельзя")
+    return _core.propose(svc, "send", {"chat": chat, "text": text[:4000]},
+                         f"Отправить в {_title(svc)} «{row['from']}»: {text[:300]}")

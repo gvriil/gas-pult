@@ -234,7 +234,37 @@ class MaxWeb:
                 for m in sorted(got, key=lambda x: x.time or 0)]
         return {"messages": rows}
 
+    CATCHUP_CHATS = 40                                       # чатов, куда заглядываем при пробуждении
+    CATCHUP_PER_CHAT = 10
+
+    async def _catch_up(self, since: float):
+        """Мост спит по простою и живых сообщений не слышит: при запросе докачиваем свежее по чатам с событием после
+        ``since`` (до 10 сообщений на чат; дубли отсекает ``inbox_append`` по id). В MAX прочитанным не отмечаем."""
+        me = self._me_id()
+        fresh = [c for c in sorted(self._all_chats(), key=lambda x: -(getattr(x, "last_event_time", 0) or 0))
+                 if _secs(getattr(c, "last_event_time", 0)) > since][:self.CATCHUP_CHATS]
+        items = []
+        for c in fresh:
+            try:
+                got = await self._api().fetch_history(int(c.id), backward=self.CATCHUP_PER_CHAT)
+            except Exception:
+                continue
+            for m in got:
+                text = getattr(m, "text", "") or ""
+                if text and getattr(m, "sender", None) != me and _secs(m.time) > since:
+                    items.append({"id": str(m.id), "chat": str(c.id), "name": self._name(m.sender),
+                                  "from": self._name(m.sender), "ts": _secs(m.time), "text": text[:2000]})
+        M.inbox_append(self.d, items)
+
     async def inbox(self, since: float = 0) -> dict:
+        try:
+            await self._ready()
+            if time.monotonic() - self.loaded > 300:
+                await self._load_all()
+            await self._catch_up(float(since))
+        except Exception as e:                               # не на связи — отдаём то, что уже накоплено
+            print(f"{time.strftime('%H:%M:%S')} maxweb inbox: {type(e).__name__}: {str(e)[:120]}", file=sys.stderr,
+                  flush=True)
         return {"items": M.inbox_read(self.d, float(since))}
 
     async def send(self, params: dict) -> dict:

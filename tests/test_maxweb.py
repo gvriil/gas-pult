@@ -144,3 +144,21 @@ def test_link_endpoint_gives_qr_and_open_link(monkeypatch):
     monkeypatch.setattr(M, "call", lambda svc, op, **k: {"uri": "https://max.ru/:auth/abc"})
     r = panel.post("/api/messengers/link", {"svc": "maxweb"}, 1)
     assert r["qr"].startswith("data:image/png") and r["open"] == "https://max.ru/:auth/abc"
+
+
+def test_inbox_catches_up_while_bridge_slept(fake_pymax):
+    """Мост спал и живых сообщений не слышал: inbox докачивает свежее по чатам с событием после since, без дублей."""
+    d = M.svc_dir("maxweb")
+
+    async def go():
+        b = maxweb.MaxWeb(d)
+        await b.link()
+        await asyncio.sleep(0.6)
+        first = await b.inbox(since=1_700_000_000)
+        second = await b.inbox(since=1_700_000_000)
+        await b.stop()
+        return first, second
+    first, second = asyncio.run(go())
+    texts = [x["text"] for x in first["items"]]
+    assert "привет" in texts and "ок" not in texts                      # свои сообщения («ок» от me.id=1) не берём
+    assert len(second["items"]) == len(first["items"])                  # повторный запрос — без дублей

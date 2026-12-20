@@ -40,6 +40,7 @@ from gas_pult.routes import (  # noqa: E402 — SENT выше: его берут
     files,
     focus,
     forms,
+    inbox,
     integrations,
     lab,
     meetings,
@@ -60,7 +61,7 @@ from gas_pult.routes import (  # noqa: E402 — SENT выше: его берут
 
 AREAS = (voice, messengers, billing, meetings, tasks, share, notify, forms, api_tokens, model_keys, integrations,
          projects, spaces, bridge, focus, lab, people, commands, team, sessions, desktop, consent, files, agy, devices,
-         memory, notices)
+         memory, notices, inbox)
 KINDS = ("GET", "GET_W", "GET_P", "POST_RAW", "POST", "POST_P", "POST_W")
 
 

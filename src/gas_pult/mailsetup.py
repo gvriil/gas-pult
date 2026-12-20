@@ -257,3 +257,47 @@ def revoke(name: str) -> dict:
     for f in (key_dir() / f"mail-{name}.json", _status_file(name)):
         f.unlink(missing_ok=True)
     return {"ok": True, "hint": "Пароль приложения можно отозвать и в настройках самой почты."}
+
+
+def unseen(limit: int = 20, days: int = 14) -> list[dict]:
+    """Непрочитанные письма за ``days`` дней по всем ящикам: от кого, тема, время. Только чтение: папка открыта
+    ``readonly``, письма берутся ``BODY.PEEK`` — отметку «прочитано» в почте не ставим. Ошибка ящика — пропуск."""
+    import email.header
+    import email.utils
+    out = []
+    since = time.strftime("%d-%b-%Y", time.gmtime(time.time() - days * 86400))
+    for p in sorted(key_dir().glob("mail-*.json")):
+        name = p.name[5:-5]
+        try:
+            c = json.loads(p.read_text(encoding="utf-8"))
+            cfg = {"user": c["user"], "app_password": c["app_password"], "imap": c.get("imap_host") or c["host"],
+                   "imap_port": c.get("imap_port") or 993}
+            m = imaplib.IMAP4_SSL(cfg["imap"], int(cfg["imap_port"]), ssl_context=ssl.create_default_context(),
+                                  timeout=TIMEOUT)
+        except (OSError, ValueError, KeyError, imaplib.IMAP4.error):
+            continue
+        try:
+            m.login(cfg["user"], cfg["app_password"])
+            m.select("INBOX", readonly=True)
+            typ, data = m.uid("SEARCH", None, "UNSEEN", "SINCE", since)
+            uids = (data[0].split() if typ == "OK" and data and data[0] else [])[-limit:]
+            for uid in reversed(uids):
+                typ, rows = m.uid("FETCH", uid, "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])")
+                raw = next((r[1] for r in rows or [] if isinstance(r, tuple)), b"")
+                msg = email.message_from_bytes(raw)
+
+                def dec(v):
+                    return str(email.header.make_header(email.header.decode_header(v or ""))).strip()
+                who, addr = email.utils.parseaddr(dec(msg.get("From")))
+                when = email.utils.parsedate_to_datetime(msg["Date"]).timestamp() if msg.get("Date") else 0
+                out.append({"id": uid.decode(), "box": name, "from": who or addr, "addr": addr,
+                            "subject": dec(msg.get("Subject")),
+                            "ts": when, "to": cfg["user"]})
+        except (imaplib.IMAP4.error, OSError, ValueError, TypeError):
+            continue
+        finally:
+            try:
+                m.logout()
+            except (imaplib.IMAP4.error, OSError):
+                pass
+    return sorted(out, key=lambda x: -x["ts"])
