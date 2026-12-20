@@ -197,6 +197,7 @@ def test_search_by_purpose_in_node(tmp_path):
 
 def test_consent_sheet_wired_before_every_connection():
     page = (WEB / "index.html").read_text(encoding="utf-8")
+    page += "".join((WEB / "js" / f"{n}.js").read_text(encoding="utf-8") for n in ("voicecards", "connviews"))
     assert page.count("await consentOk(") >= 3                             # MCP, коннектор claude.ai, ключ голоса
     for part, what in (("profile", '"key:" + p.id'), ("calkeys", '"calendar:" + kind'), ("spacemcp", '"mcp:" + p.id'),
                        ("messengers", '"messenger:" + svc')):

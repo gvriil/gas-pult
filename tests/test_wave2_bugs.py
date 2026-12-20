@@ -309,6 +309,7 @@ def test_executors_js_allows_in_chat_handoff_and_model_column():
 def test_login_screens_offer_pult_browser_copy_and_share():
     html = (WEB / "index.html").read_text(encoding="utf-8")
     links = (WEB / "js" / "links.js").read_text(encoding="utf-8")
+    html += "".join((WEB / "js" / f"{n}.js").read_text(encoding="utf-8") for n in ("connviews", "setupviews"))
     assert "const alr =" in html and html.count("alr(") >= 3
     assert "export function authBtns()" in links
     assert "В браузере пульта" in links and "Скопировать" in links and "Поделиться" in links
