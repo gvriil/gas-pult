@@ -29,7 +29,7 @@ function card(x) {
 // «Подключить связь»: экран «Подключения» открывается сразу на группе «Связь» (мессенджеры и почта): список рисуется
 // после ответа сервера, поэтому ждём группу не дольше ~3 с и прокручиваем к ней.
 export function openLink(tries = 20) {
-  setHome("integrations");
+  show("home"); setHome("integrations");                    // из чата экран сам не меняется: setHome работает только на «главной»
   const look = (n) => {
     const g = document.querySelector('.cn-cat[data-cat="link"]');
     if (g) return g.scrollIntoView({ block: "start", behavior: "smooth" });
