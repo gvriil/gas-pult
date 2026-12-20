@@ -85,7 +85,7 @@ async function cardSheet(svc, start) {
   }
 
   if (svc === "telegram") {
-    box.innerHTML = `${lead()}<div data-st="phone"${start === "code" ? " hidden" : ""}>${fld("tgPhone", "Номер телефона", "tel", "+7 999 123-45-67", "Номер с кодом страны. Не сохраняется: на сервере — только последние 4 цифры.")}
+    box.innerHTML = `${lead()}<div data-st="phone"${start === "code" ? " hidden" : ""}>${cc.phoneField("tgPhone")}<p class="note">Не сохраняется: на сервере — только последние 4 цифры.</p>
         ${cc.agreeRow("mcAgree")}${main("tgSend", "send", "Получить код")}</div>
       <div data-st="code"${start === "code" ? "" : " hidden"}>${fld("tgCode", "Код из Telegram", "text", "12345", "Код придёт в приложение Telegram (чат «Telegram») или по SMS. Никому его не пересылайте.")}
         <button class="btn cc-main" id="tgEnter" type="button">${ic("check")}Войти</button></div>
@@ -98,10 +98,11 @@ async function cardSheet(svc, start) {
       try { if (before) await before(); const r = await api(path, body); box.querySelectorAll("input").forEach((x) => { x.value = ""; }); out().innerHTML = ""; await ok(r); } catch (e) { fail(e); }
     });
     const onLogin = (r) => { if (r.need === "password") { step("pw"); return box.querySelector("#tgPw")?.focus(); } return done(); };
-    gate($("tgSend"), () => val("tgPhone").replace(/\D/g, "").length >= 7).then(() => box.querySelector("#tgPhone").addEventListener("input", () => agree.sync()));
+    const tel = cc.wirePhone("tgPhone", () => agree?.sync());
+    gate($("tgSend"), () => tel.valid());
     $("tgSend").onclick = (e) => {
       if (!guard()) return;
-      run(e.currentTarget, "Отправляю…", "/api/messengers/tg/login", { svc, phone: val("tgPhone") }, async (r) => { step("code"); out().innerHTML = res("ok", "check", r.sent === "sms" ? "Код отправлен по SMS." : "Код отправлен в приложение Telegram."); box.querySelector("#tgCode")?.focus(); }, consent);
+      run(e.currentTarget, "Отправляю…", "/api/messengers/tg/login", { svc, phone: tel.get() }, async (r) => { step("code"); out().innerHTML = res("ok", "check", r.sent === "sms" ? "Код отправлен по SMS." : "Код отправлен в приложение Telegram."); box.querySelector("#tgCode")?.focus(); }, consent);
     };
     $("tgEnter").onclick = (e) => run(e.currentTarget, "Проверяю…", "/api/messengers/tg/code", { svc, code: val("tgCode") }, onLogin);
     $("tgPass").onclick = (e) => run(e.currentTarget, "Проверяю…", "/api/messengers/tg/password", { svc, password: val("tgPw") }, onLogin);
@@ -110,17 +111,17 @@ async function cardSheet(svc, start) {
   }
 
   if (svc === "whatsapp") {
-    box.innerHTML = `${lead()}<div data-st="phone">${fld("waPhone", "Номер телефона", "tel", "+7 999 123-45-67", "Номер этого WhatsApp, с кодом страны. Не сохраняется.")}
+    box.innerHTML = `${lead()}<div data-st="phone">${cc.phoneField("waPhone")}<p class="note">Номер этого WhatsApp. Не сохраняется.</p>
         ${cc.agreeRow("mcAgree")}${main("waSend", "send", "Получить код")}</div>
       <div data-st="pair" hidden><p class="note">Введите этот код в WhatsApp:</p><div class="msg-pair" id="waCode"></div>
         <button class="btn ghost" type="button" id="waCopy">${ic("copy")}Скопировать код</button></div><div data-out></div>`;
-    const phone = () => box.querySelector("#waPhone").value;
-    gate($("waSend"), () => phone().replace(/\D/g, "").length >= 7).then(() => box.querySelector("#waPhone").addEventListener("input", () => agree.sync()));
+    const tel = cc.wirePhone("waPhone", () => agree?.sync());
+    gate($("waSend"), () => tel.valid());
     $("waSend").onclick = (e) => { if (!guard()) return; busy(e.currentTarget, "Готовлю код…", async () => {
       try {
         await consent();
-        const r = await api("/api/messengers/pair", { svc, phone: phone() });
-        box.querySelector("#waPhone").value = ""; box.querySelectorAll("[data-st]").forEach((d) => { d.hidden = d.dataset.st !== "pair"; });
+        const r = await api("/api/messengers/pair", { svc, phone: tel.get() });
+        tel.clear(); box.querySelectorAll("[data-st]").forEach((d) => { d.hidden = d.dataset.st !== "pair"; });
         $("waCode").textContent = r.code; $("waCopy").onclick = () => copyText(r.code);
         out().innerHTML = res("wait", "wait", "Жду, пока вы введёте код в WhatsApp…"); watch(4000, gone);
       } catch (err) { fail(err); }

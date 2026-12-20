@@ -14,6 +14,8 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .cc-adv { margin: 16px 0 4px; }
   .cc-adv > summary { cursor: pointer; padding: 10px 0; color: var(--text-secondary); }
   .cc-main { margin-top: 4px; }
+  .cc-phone-row { display: flex; gap: 8px; } .cc-phone-row select { flex: none; max-width: 46%; min-height: 44px; border-radius: var(--radius-md, 12px); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); padding: 0 8px; }
+  .cc-phone-row .inp { flex: 1; min-width: 0; } .cc-phone .hint[role=alert] { color: var(--status-danger); }
 </style>`);
 
 // Ошибка «по-человечески»: известные причины — понятной фразой и что делать; понятный русский текст сервера — как есть;
@@ -59,4 +61,66 @@ export async function wireAgree(what, btn, { id = "ccAgree", ready = () => true 
   const sync = () => { btn.disabled = !(ready() && (given || box?.checked)); };
   box?.addEventListener("change", sync); sync();
   return { sync, given, ok: () => given || !!box?.checked };
+}
+
+// ---------- номер телефона: «+» и код страны подставляются сами, маска, проверка на лету ----------
+// Код страны — по региону устройства (язык и часовой пояс) или выбором из списка; ошибка — сразу под полем.
+export const COUNTRIES = [["RU", "Россия", "7"], ["KZ", "Казахстан", "7"], ["BY", "Беларусь", "375"], ["UA", "Украина", "380"],
+  ["UZ", "Узбекистан", "998"], ["KG", "Киргизия", "996"], ["AM", "Армения", "374"], ["AZ", "Азербайджан", "994"], ["GE", "Грузия", "995"],
+  ["MD", "Молдова", "373"], ["TJ", "Таджикистан", "992"], ["TR", "Турция", "90"], ["AE", "ОАЭ", "971"], ["IL", "Израиль", "972"],
+  ["DE", "Германия", "49"], ["FR", "Франция", "33"], ["ES", "Испания", "34"], ["IT", "Италия", "39"], ["GB", "Великобритания", "44"],
+  ["PL", "Польша", "48"], ["NL", "Нидерланды", "31"], ["US", "США и Канада", "1"], ["BR", "Бразилия", "55"], ["IN", "Индия", "91"],
+  ["CN", "Китай", "86"], ["TH", "Таиланд", "66"], ["CY", "Кипр", "357"], ["RS", "Сербия", "381"], ["ME", "Черногория", "382"]];
+const TZ = { "Europe/Moscow": "RU", "Asia/Yekaterinburg": "RU", "Asia/Novosibirsk": "RU", "Asia/Vladivostok": "RU", "Europe/Kaliningrad": "RU", "Europe/Samara": "RU",
+  "Asia/Almaty": "KZ", "Europe/Minsk": "BY", "Europe/Kiev": "UA", "Europe/Kyiv": "UA", "Asia/Tashkent": "UZ", "Asia/Yerevan": "AM", "Asia/Tbilisi": "GE",
+  "Europe/Istanbul": "TR", "Asia/Dubai": "AE", "Europe/Berlin": "DE", "Europe/Madrid": "ES", "Europe/Paris": "FR", "Europe/London": "GB", "America/New_York": "US", "America/Sao_Paulo": "BR" };
+export function deviceRegion() {
+  const lang = (navigator.languages?.[0] || navigator.language || "").split("-")[1]?.toUpperCase();
+  if (lang && COUNTRIES.some((c) => c[0] === lang)) return lang;
+  try { const z = TZ[Intl.DateTimeFormat().resolvedOptions().timeZone]; if (z) return z; } catch (e) { /* без часового пояса */ }
+  return "RU";
+}
+const dial = (code) => (COUNTRIES.find((c) => c[0] === code) || COUNTRIES[0])[2];
+function pretty(digits, cc) {            // «+7 999 123-45-67» для +7, для остальных — группами по 3
+  const rest = digits.slice(cc.length);
+  if (cc === "7") return "+7" + (rest ? " " + rest.slice(0, 3) : "") + (rest.length > 3 ? " " + rest.slice(3, 6) : "") + (rest.length > 6 ? "-" + rest.slice(6, 8) : "") + (rest.length > 8 ? "-" + rest.slice(8, 10) : "") + (rest.length > 10 ? rest.slice(10) : "");
+  return "+" + cc + rest.replace(/(\d{3})(?=\d)/g, "$1 ").replace(/^/, rest ? " " : "");
+}
+export function phoneField(id, label = "Номер телефона") {
+  const reg = deviceRegion();
+  return `<div class="field cc-phone"><label for="${id}">${label}</label>
+    <div class="cc-phone-row"><select id="${id}Cc" aria-label="Страна">${COUNTRIES.map((c) => `<option value="${c[0]}"${c[0] === reg ? " selected" : ""}>${esc(c[1])} +${c[2]}</option>`).join("")}</select>
+    <div class="inp"><input id="${id}" type="tel" inputmode="tel" autocomplete="tel" autocapitalize="off" spellcheck="false" placeholder="+${dial(reg)} …"></div></div>
+    <div class="hint" id="${id}Err" role="alert" hidden></div></div>`;
+}
+// Подключает маску и проверку; ``get()`` — номер вида +79991234567 (пусто, пока не номер), ``valid()`` — можно отправлять.
+export function wirePhone(id, onChange = () => {}) {
+  const inp = document.getElementById(id), sel = document.getElementById(id + "Cc"), err = document.getElementById(id + "Err");
+  let touched = false;
+  const check = (d, cc) => {
+    if (d.length <= cc.length) return "Введите номер";
+    if (cc === "7" && d.length !== 11) return d.length < 11 ? `Не хватает цифр: нужно 10 после +7 (сейчас ${d.length - 1})` : "Лишние цифры: после +7 нужно 10";
+    if (d.length < 8) return "Номер слишком короткий — вместе с кодом страны";
+    if (d.length > 15) return "Номер слишком длинный — не больше 15 цифр";
+    return "";
+  };
+  const state = () => { const d = inp.value.replace(/\D/g, ""); const cc = d.startsWith(dial(sel.value)) ? dial(sel.value) : (COUNTRIES.find((c) => d.startsWith(c[2])) || [0, 0, dial(sel.value)])[2]; return { d, cc, msg: check(d, cc) }; };
+  const apply = () => {
+    let d = inp.value.replace(/\D/g, "");
+    const cc0 = dial(sel.value);
+    if (sel.value === "RU" && d.startsWith("8")) d = "7" + d.slice(1);               // 8 999… → +7 999…
+    if (d && !d.startsWith(cc0) && d.length <= 10 && !COUNTRIES.some((c) => c[2] !== cc0 && d.startsWith(c[2]) && d.length > 10)) d = cc0 + d;    // без кода — подставляем код региона
+    const other = COUNTRIES.find((c) => d.startsWith(c[2]) && c[2] !== cc0 && d.length > 10);
+    if (other) sel.value = other[0];
+    const cc = d.startsWith(dial(sel.value)) ? dial(sel.value) : cc0;
+    inp.value = d ? pretty(d.slice(0, 15), cc) : "";
+    const m = state().msg;
+    err.hidden = !(touched && m && d); err.textContent = m; inp.setAttribute("aria-invalid", touched && m && d ? "true" : "false");
+    onChange();
+  };
+  inp.addEventListener("input", apply);
+  inp.addEventListener("blur", () => { touched = true; apply(); });
+  inp.addEventListener("focus", () => { if (!inp.value) { inp.value = "+" + dial(sel.value) + " "; } });
+  sel.addEventListener("change", () => { const d = inp.value.replace(/\D/g, ""); inp.value = "+" + dial(sel.value) + " "; if (d.length > 10) inp.value = d; apply(); inp.focus(); });
+  return { get: () => (state().msg ? "" : "+" + state().d), valid: () => !state().msg, clear: () => { inp.value = ""; } };
 }
