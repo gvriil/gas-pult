@@ -320,6 +320,19 @@ def search_env(vals: dict, key_file: Path) -> tuple[dict, str]:
     return env | {"GAS_SEARCH_ENGINE": engine, "GAS_SEARCH_KEY_FILE": str(key_file)}, key
 
 
+def own_folder(folder: str, home: Path) -> str:
+    """Папка документов человека — только внутри его собственной папки (``people/<id>/``). Всё остальное — отказ:
+    ``~``, ``..``, ссылки-обходы (проверка по realpath), несколько папок через «:». Возвращает абсолютный путь."""
+    root = home.parent.resolve()
+    if ":" in folder or folder.startswith("~"):
+        raise ValueError("папка с документами — только внутри вашей папки на сервере; напишите имя, например documents")
+    raw = Path(folder)
+    target = (raw if raw.is_absolute() else root / raw).resolve()
+    if target != root and root not in target.parents:
+        raise ValueError("папка с документами — только внутри вашей папки на сервере")
+    return str(target)
+
+
 def builtin(p: dict, name: str, vals: dict, home: Path | None) -> dict:
     """Свой сервер пульта (``base_mcp.py``): ключ — в файл 0600, в настройки Claude Code — команда и пути."""
     env: dict[str, str] = {}
@@ -329,9 +342,11 @@ def builtin(p: dict, name: str, vals: dict, home: Path | None) -> dict:
         env, key = search_env(vals, f)
         config.write_private(f, key + "\n")
     elif p["server"] == "docs":
-        folder = " ".join(str(vals.get("folder") or "~/Документы").split())
+        folder = " ".join(str(vals.get("folder") or ("documents" if home is not None else "~/Документы")).split())
         if len(folder) > 300 or "\n" in folder or ".." in Path(folder).parts:
             raise ValueError("папка — путь на сервере, например ~/Документы")
+        if home is not None:                                   # человек: только внутри его папки (people/<id>/)
+            folder = own_folder(folder, home)
         Path(os.path.expanduser(folder)).mkdir(parents=True, exist_ok=True)
         return {"type": "stdio", "command": sys.executable or "python3", "args": [str(DOCS_SERVER)],
                 "env": {"GAS_DOCS_DIRS": folder, "GAS_DOCS_INDEX": str(d / f"{name}.docs.sqlite")}}
