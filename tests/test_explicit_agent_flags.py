@@ -369,7 +369,7 @@ def test_agy_effort_levels_come_from_the_program(monkeypatch, tmp_path):
     agy_journal.levels(str(fake), run=run)
     assert len(calls) == 1          # второй раз программу не спрашиваем
     monkeypatch.setattr(agy_journal, "find_binary", lambda: str(fake))
-    assert agy_journal.cached_levels()[-1] == "ultra"                           # кэш уже наполнен — программу не запускаем
+    assert agy_journal.cached_levels()[-1] == "ultra"          # кэш наполнен — программу не запускаем
     assert agy_journal.valid_effort("ultra") == "ultra" and agy_journal.valid_effort("none") == "none"
     assert agy_journal.valid_effort("bogus") == ""
     agy_journal._levels.clear()
