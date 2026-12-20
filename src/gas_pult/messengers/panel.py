@@ -75,6 +75,10 @@ def post(path: str, b: dict, by) -> dict:
     if what == "off":
         drop_mcp(svc)
         return M.disconnect(svc)
+    if what == "history-erase":                            # переписка — отдельным действием и только с подтверждением
+        if b.get("confirm") is not True:
+            raise ValueError("подтвердите стирание переписки")
+        return M.erase_history(svc)
     if not M.consented(svc):
         raise M.ConsentRequired("сначала выбор на экране предупреждения")
     if what == "tg/login":                                 # api_id/api_hash → файл 0600, номер → код в Telegram

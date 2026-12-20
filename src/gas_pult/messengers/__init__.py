@@ -366,16 +366,26 @@ def save_tg_api(api_id: str, api_hash: str) -> None:
 
 
 def disconnect(svc: str) -> dict:
-    """«Отключить»: остановить мост и стереть сессию, ключи и входящие (выбор человека — тоже)."""
+    """«Отключить»: остановить мост и стереть сессию и ключи (выбор человека — тоже). Накопленная переписка
+    (``inbox.jsonl``, ``names.json``) остаётся — «ничего не пропадает без разрешения»; стереть её можно только
+    отдельным действием с подтверждением (``erase_history``)."""
     stop(svc)
     d = svc_dir(svc)
-    for name in ("account.json", "api.json", "consent.json", "inbox.jsonl", "names.json", "allowed.json", "tg.session",
-                 "tg.session-journal"):
+    for name in ("account.json", "api.json", "consent.json", "allowed.json", "tg.session", "tg.session-journal"):
         (d / name).unlink(missing_ok=True)
     for sub in ("auth", "data"):                      # WhatsApp — файлы входа Baileys, Signal — данные signal-cli
         if (d / sub).is_dir() and not (d / sub).is_symlink():
             shutil.rmtree(d / sub, ignore_errors=True)
     return {"ok": True}
+
+
+def erase_history(svc: str) -> dict:
+    """Стереть накопленную переписку и имена чатов этого мессенджера — отдельная кнопка, после подтверждения."""
+    d = svc_dir(svc)
+    n = len(inbox_read(d))
+    for name in ("inbox.jsonl", "names.json"):
+        (d / name).unlink(missing_ok=True)
+    return {"ok": True, "erased": n}
 
 
 # ---------- какие чаты открыты модели (Telegram, п. 1.5: согласие — по конкретному чату) ----------

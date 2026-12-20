@@ -758,6 +758,7 @@ DESCR: dict[str, str | tuple[str, str, str]] = {
     "/api/messengers/tg/password": ("Telegram: пароль двухэтапной проверки", "svc, password", ""),
     "/api/messengers/link": ("Signal / WhatsApp: привязка QR; у Signal и ссылка", "svc", "linked, qr, open"),
     "/api/messengers/pair": ("WhatsApp: вход по коду на этом же телефоне", "svc, phone", "code"),
+    "/api/messengers/history-erase": ("Мессенджеры: стереть переписку (только с confirm)", "svc, confirm", "erased"),
     "/api/messengers/chats": ("Мессенджеры: чаты для «Чаты для модели»", "svc", "chats"),
     "/api/messengers/allow": ("Мессенджеры: какие чаты видит модель", "svc, chats", "allowed"),
     # --- токены для 1С и CRM (apitokens.py; пути /api/v1/… — псевдонимы, описание берётся у исходного пути)

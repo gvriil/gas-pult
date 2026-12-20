@@ -468,8 +468,15 @@ def test_disconnect_wipes_session_and_choice():
     M.write_private(d / "account.json", json.dumps({"connected": True}))
     M.inbox_append(d, [{"chat": "1", "text": "x", "ts": 1}])
     panel.drop_mcp("whatsapp", claude=lambda *a: None)
+    M.write_private(d / "names.json", "{}")
     M.disconnect("whatsapp")
-    assert not any(x.name in ("auth", "account.json", "inbox.jsonl", "consent.json") for x in d.iterdir())
+    assert not any(x.name in ("auth", "account.json", "consent.json") for x in d.iterdir())
+    assert (d / "inbox.jsonl").is_file() and (d / "names.json").is_file()        # переписка не пропадает без «да»
+    with pytest.raises(ValueError, match="подтвердите"):
+        panel.post("/api/messengers/history-erase", {"svc": "whatsapp"}, 1)
+    assert (d / "inbox.jsonl").is_file()
+    assert panel.post("/api/messengers/history-erase", {"svc": "whatsapp", "confirm": True}, 1)["erased"] == 1
+    assert not (d / "inbox.jsonl").exists() and not (d / "names.json").exists()
 
 
 def test_owner_only_paths():
