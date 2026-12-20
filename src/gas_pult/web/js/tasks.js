@@ -131,6 +131,7 @@ const TRK_CSS = `.trk-c { margin: 0 16px 8px; padding: 10px 12px; border: 1px so
 .trk-c .m .st { color: var(--text-primary); font-weight: 600; } .trk-c.r .m .st, .trk-c .m .old { color: var(--status-error, #C2361A); }
 .trk-c .n { margin-top: 4px; font-size: calc(12px * var(--fz, 1)); color: var(--text-muted); overflow-wrap: anywhere; }
 .trk-c .n summary { cursor: pointer; min-height: 24px; color: var(--text-secondary); }
+.trk-old { margin: 4px 16px 8px; } .trk-old > summary { cursor: pointer; min-height: 32px; color: var(--text-secondary); } .trk-old .trk-c { margin-left: 0; margin-right: 0; }
 .trk-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }`;
 let TRK = null;
 const trkRed = (t) => t.stale || t.state === "провал" || t.state === "нужно_решение";
@@ -170,16 +171,28 @@ function trkForm(act, t, after) {
   };
   setTimeout(() => $("trkText")?.focus(), 60);
 }
+// «Поручения»: сделанное («готово», «закрыта») не стоит сверху — свёрнутая группа «Сделано · N» внизу окна; за последние сутки
+// — сразу внутри, остальное — «Раньше» по раскрытию (владелец 20.12). Ничего не удаляется.
+const trkDone = (t) => t.state === "готово" || t.state === "закрыта";
+const trkAt = (t) => { const x = new Date(String(t.updated || "").replace(" ", "T")); return isNaN(x) ? 0 : x.getTime(); };
 function trkHtml(f) {
-  if (!TRK?.tasks?.length) return "";
-  let h = "";
-  for (const [k, title, list] of [["trk", "Поручения", TRK.tasks.filter((t) => t.open)], ["trkdone", "Закрытые поручения", TRK.tasks.filter((t) => !t.open)]]) {
-    if (!list.length) continue;
-    const off = k === "trkdone" ? !f[k] : !!f[k], red = list.filter(trkRed).length;
-    h += `<button type="button" class="tsk-g${off ? " off" : ""}${red ? " r" : ""}" data-fold="${k}" aria-expanded="${!off}">${ic("chev")}<span>${title}</span></button>`;
-    if (!off) h += list.map(trkCard).join("");
-  }
-  return h;
+  const list = (TRK?.tasks || []).filter((t) => t.open && !trkDone(t));
+  if (!list.length) return "";
+  const off = !!f.trk, red = list.filter(trkRed).length;
+  return `<button type="button" class="tsk-g${off ? " off" : ""}${red ? " r" : ""}" data-fold="trk" aria-expanded="${!off}">${ic("chev")}<span>Поручения · ${list.length}</span></button>`
+    + (off ? "" : list.map(trkCard).join(""));
+}
+function trkDoneHtml(f) {
+  const list = (TRK?.tasks || []).filter(trkDone).sort((a, b) => trkAt(b) - trkAt(a));
+  if (!list.length) return "";
+  const off = !f.trkdone, day = Date.now() - 86400e3, fresh = list.filter((t) => trkAt(t) >= day), old = list.filter((t) => trkAt(t) < day);
+  return `<button type="button" class="tsk-g${off ? " off" : ""}" data-fold="trkdone" aria-expanded="${!off}">${ic("chev")}<span>Поручения: сделано · ${list.length}</span></button>`
+    + (off ? "" : fresh.map(trkCard).join("") + (old.length ? `<details class="trk-old"><summary>Раньше · ${old.length}</summary>${old.map(trkCard).join("")}</details>` : ""));
+}
+function trkPaint(bg) {
+  const f = folds(), a = bg.querySelector("#trkBox"), d = bg.querySelector("#trkDone");
+  if (a) a.innerHTML = trkHtml(f);
+  if (d) d.innerHTML = trkDoneHtml(f);
 }
 function styles() {
   if (!document.getElementById("tasksSideCss")) document.head.insertAdjacentHTML("beforeend", `<style id="tasksSideCss">${SIDE_CSS}\n${CARD_CSS}\n${TRK_CSS}</style>`);
@@ -213,9 +226,9 @@ function tasksSheet(keep) {
   bg.innerHTML = `<div class="sheet tsk" role="dialog" aria-label="Задачи" data-tasks="1"><h3>Задачи</h3>
     <form class="tsk-add" autocomplete="off"><input id="tskNew" maxlength="200" placeholder="Добавить задачу" aria-label="Новая задача — Enter, чтобы добавить" enterkeyhint="done"><button type="button" class="btn quiet sm tsk-due" data-due aria-label="Срок — по желанию" title="Срок — по желанию">${ic("cal")}<span></span></button><input id="tskDue" type="date" tabindex="-1" aria-hidden="true"><button type="submit" aria-label="Добавить">${ic("plus")}</button></form>
     ${open.length ? "" : `<p class="tsk-empty">Всё решено. Скажите агенту в чате «добавь задачу …» — она появится здесь.</p>`}
-    <div id="trkBox">${trkHtml(f)}</div>${body}<button class="cancel" data-close>Закрыть</button></div>`;
+    <div id="trkBox">${trkHtml(f)}</div>${body}<div id="trkDone">${trkDoneHtml(f)}</div><button class="cancel" data-close>Закрыть</button></div>`;
   document.body.append(bg);
-  api("/api/tracks").then((d) => { TRK = d; const box = bg.querySelector("#trkBox"); if (box) box.innerHTML = trkHtml(folds()); }).catch(() => {});
+  api("/api/tracks").then((d) => { TRK = d; trkPaint(bg); }).catch(() => {});
   const sh = bg.firstElementChild, byId = (id) => TASKS.find((x) => x.id === id);
   bg.addEventListener("click", (e) => {
     if (e.target === bg || e.target.closest("[data-close]")) return bg.remove();
@@ -223,7 +236,7 @@ function tasksSheet(keep) {
     if (b.dataset.trk) {
       const t = TRK?.tasks?.find((x) => x.id === b.dataset.id); if (!t) return;
       if (b.dataset.trk === "open") return part("winlink").then((m) => { bg.remove(); m.open(t.window); });
-      return trkForm(b.dataset.trk, t, () => api("/api/tracks").then((d) => { TRK = d; const box = bg.querySelector("#trkBox"); if (box) box.innerHTML = trkHtml(folds()); }));
+      return trkForm(b.dataset.trk, t, () => api("/api/tracks").then((d) => { TRK = d; trkPaint(bg); }));
     }
     if (b.dataset.fold) return fold(b.dataset.fold);
     if (b.dataset.due != null) { const d = bg.querySelector("#tskDue"); try { d.showPicker(); } catch (er) { d.focus(); } return; }

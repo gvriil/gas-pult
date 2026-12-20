@@ -16,12 +16,19 @@ export const svcName = (s) => SVC[s] || s;
 export const waiting = () => list.slice();       // что ждёт «Да» сейчас (полный режим: блок «Ждут вашего «Да»», js не копит свой список)
 export const recents = () => recent.slice();
 
+const FOLD = "gp.fold.yes";
+const folded = () => { try { return localStorage.getItem(FOLD) === "1"; } catch (e) { return false; } };
+const fold = () => { try { localStorage.setItem(FOLD, folded() ? "0" : "1"); } catch (e) { /* без памяти — на этот раз */ } };
+
 export function paint(box, cur) {                // блок полного режима: черновик из этого чата (pane) — первым и с рамкой
   if (!box) return;
   const all = list.slice(), mine = all.filter((d) => d.w && d.w === cur), shown = [...mine, ...all.filter((d) => !mine.includes(d))].slice(0, 4);
   const mark = (m, rest, key) => `class="s-yc drf${mine.some((d) => d.svc + ":" + d.id === key) ? " mine" : ""}"${rest}`;
-  const html = (all.length ? `<p class="s-lbl">Ждут вашего «Да» · ${all.length}</p>${cards(shown).replace(/class="s-yc drf"([^>]*data-drf="([^"]+)")/g, mark)}`
-    + (all.length > shown.length ? `<p class="note">и ещё ${all.length - shown.length} — в других чатах</p>` : "") : "") + status(recent.slice(0, 3));
+  const off = folded();                          // заголовок сворачивает блок одним нажатием; выбор помнится (владелец 20.12)
+  const html = (all.length ? `<button type="button" class="s-lbl s-fold${off ? " off" : ""}" data-fold-yes aria-expanded="${!off}">${ic("chev")}Ждут вашего «Да» · ${all.length}</button>`
+    + (off ? "" : cards(shown).replace(/class="s-yc drf"([^>]*data-drf="([^"]+)")/g, mark)
+      + (all.length > shown.length ? `<p class="note">и ещё ${all.length - shown.length} — в других чатах</p>` : "")) : "") + (off ? "" : status(recent.slice(0, 3)));
+  if (!box.__fold) { box.__fold = 1; box.addEventListener("click", (e) => { if (!e.target.closest("[data-fold-yes]")) return; e.stopPropagation(); fold(); box.__h = ""; paint(box, cur); }, true); }
   if (box.__h !== html) { box.__h = html; box.innerHTML = html; }
   box.hidden = !html;
 }
