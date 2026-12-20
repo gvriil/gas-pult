@@ -8866,6 +8866,63 @@
    }
   },
 
+  "/api/inbox/chat": {
+   "get": {
+    "summary": "переписка по нажатию на строку ленты (svc, chat, limit); для почты chat = «ящик:uid»",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_inbox_chat",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "svc",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "chat",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/messengers/tg/code": {
    "post": {
     "summary": "Telegram: код входа",

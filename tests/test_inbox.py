@@ -90,3 +90,16 @@ def test_pult_tab_reads_push_inbox_without_spending_it():
                           {"id": "2", "t": 20, "title": "Ждёт «Да»", "body": "ответ", "w": ""}]}
     tab = inbox.pult_tab(Push(), 7)
     assert [x["title"] for x in tab] == ["Ждёт «Да»", "Готово"]
+
+
+def test_thread_for_messenger_and_mail(monkeypatch):
+    monkeypatch.setattr(M, "call", lambda svc, op, **k: {"messages": [
+        {"from": "Анна", "ts": 20, "text": "привет"}, {"from": "Вы", "ts": 10, "text": "ок", "me": True}]})
+    got = inbox.thread("whatsapp", "1@s.whatsapp.net")["messages"]
+    assert [(m["from"], m["mine"]) for m in got] == [("Вы", True), ("Анна", False)]          # от старых к новым
+    monkeypatch.setattr("gas_pult.connectors.mail_mcp.get_message", lambda a: {
+        "from": "Магазин <s@x.ru>", "date": "2026-12-20T10:00:00+00:00", "subject": "Счёт", "text": "Оплатите"})
+    mail = inbox.thread("mail", "anna-gmail:7")["messages"][0]
+    assert mail["subject"] == "Счёт" and mail["ts"] > 0 and mail["mine"] is False
+    with pytest.raises(ValueError, match="нет такого канала"):
+        inbox.thread("nope", "1")

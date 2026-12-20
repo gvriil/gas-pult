@@ -87,7 +87,7 @@ OWNER_ONLY |= set(MESSENGERS)
 MAILBOX = ("/api/mailbox", "/api/mailbox/detect", "/api/mailbox/connect", "/api/mailbox/recheck", "/api/mailbox/revoke")
 OWNER_ONLY |= set(MAILBOX)
 # «Входящие» с колокольчиком (inbox.py): мосты и почта лежат у пользователя сервера — владельцу; пространствам — позже.
-INBOX = ("/api/inbox", "/api/inbox/read", "/api/inbox/reply")
+INBOX = ("/api/inbox", "/api/inbox/chat", "/api/inbox/read", "/api/inbox/reply")
 OWNER_ONLY |= set(INBOX)
 OWNER_ONLY |= {"/api/project/delete", "/api/project/purge",   # удаление, архив и привязка папки —
                "/api/project/delete-preview", "/api/project/bind"}                                 # владельцу (GAS-24)
