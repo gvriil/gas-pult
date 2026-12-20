@@ -4360,6 +4360,57 @@
    }
   },
 
+  "/api/mailbox/connect": {
+   "post": {
+    "summary": "подключить ящик: серверы сами, приём и отправка проверяются раздельно",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_mailbox_connect",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {},
+         "password": {},
+         "host": {},
+         "smtp_host": {},
+         "imap_port": {},
+         "smtp_port": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/retry/check": {
    "get": {
     "summary": "что агент сделал вовне и какие файлы правил в последнем ходе (для «Ответить ещё раз»)",
@@ -4817,6 +4868,52 @@
           "at": {},
           "link": {}
          }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/mailbox/recheck": {
+   "post": {
+    "summary": "«Переподключить»: проверить приём и отправку сохранённого ящика ещё раз",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_mailbox_recheck",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "box": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
         }
        }
       }
@@ -7701,6 +7798,44 @@
    }
   },
 
+  "/api/mailbox": {
+   "get": {
+    "summary": "подключённые ящики: адрес (маска), состояние, последняя удачная проверка; без паролей",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_mailbox",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "boxes": {},
+          "presets": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/messengers/chats": {
    "post": {
     "summary": "Мессенджеры: чаты для «Чаты для модели»",
@@ -9561,6 +9696,52 @@
          "properties": {
           "ok": {}
          }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/mailbox/detect": {
+   "post": {
+    "summary": "по адресу: сервис, серверы IMAP/SMTP, где взять пароль приложения",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_mailbox_detect",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "email": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
         }
        }
       }
@@ -16594,6 +16775,52 @@
          "api_hash": {},
          "phone": {},
          "accepted": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/mailbox/revoke": {
+   "post": {
+    "summary": "«Отозвать»: стереть ящик с сервера",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_mailbox_revoke",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "box": {}
         }
        }
       }
