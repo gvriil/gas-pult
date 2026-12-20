@@ -39,7 +39,8 @@ def run(width):
             out["texts"] = pg.evaluate("[...document.querySelectorAll('.notice-remind')]"
                                        ".map((x) => x.textContent)")
             out["visible"] = pg.locator(".notice-remind").first.is_visible()
-            out["buttons"] = pg.evaluate("[...document.querySelectorAll('.notice-remind button')].map((x) => x.textContent)")
+            out["buttons"] = pg.evaluate("[...document.querySelectorAll('.notice-remind button')]"
+                                         ".map((x) => x.textContent)")
             pg.locator(".notice-remind button", has_text="Понятно").first.click()
             pg.wait_for_timeout(300)
             out["left"] = pg.locator(".notice-remind").count()
