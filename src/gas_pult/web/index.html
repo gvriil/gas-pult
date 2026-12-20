@@ -6231,7 +6231,7 @@ $("integrationsView").addEventListener("click", (e) => {
   if (c) return connectorView(mcpData.connectors[+c.dataset.c]);
   if (p?.dataset.ways) return CONN.ways(mcpData, +p.dataset.p, +p.dataset.ways - 1, mcpForm, connectorView);
   if (p) return mcpForm(mcpData.presets[+p.dataset.p]);
-  if (more) return moreView();
+  if (more) return meta?.space && meta?.role !== "owner" ? part("spacemcp").then((m) => m.open()) : moreView();   // пространство — свой список
 });
 let connTimer = null;
 function connectorView(c) {
@@ -6286,13 +6286,13 @@ $("mcpForm").addEventListener("click", async (e) => {
 function moreView() {
   show("mcpForm"); formHelp = hv("form.more"); $("title").textContent = "Другой сервис"; setSub("<span>каталог и ручное подключение</span>");
   $("mcpForm").innerHTML = `<div class="panel">
-    <p style="margin-top:0">Сотни сервисов подключаются так же — через каталог claude.ai: найдите свой и нажмите «Подключить».</p>
+    ${mcpData.connectors_url ? `<p style="margin-top:0">Сотни сервисов подключаются так же — через каталог claude.ai: найдите свой и нажмите «Подключить».</p>
     <button class="btn" id="openCatalog">${ic("ext")}Открыть каталог claude.ai</button>
-    <p class="note">После подключения сервис появится в «Подключено» («Обновить список»).</p>
-    <div class="section">Для продвинутых</div>
+    <p class="note">После подключения сервис появится в «Подключено» («Обновить список»).</p>` : ""}
+    ${mcpData.presets.length ? '<div class="section">Для продвинутых</div>' : ""}
     ${mcpData.presets.map((p, i) => `<button class="card" data-p2="${i}"><div class="row">${mono(p.title, p.id)}<div class="ctext"><div class="name">${esc(p.title)}</div><div class="meta" style="white-space:normal">${esc(p.about)}</div></div></div></button>`).join("")}
     ${(mcpData.servers || []).filter((s) => !s.ok && /auth/i.test(s.state) && s.removable).map((s) => `<button class="btn ghost" data-login="${esc(s.name)}">${ic("key")}Войти в ${esc(s.name)} через сервер</button>`).join("")}</div>`;
-  $("openCatalog").onclick = () => { openUrl(mcpData.connectors_url); };
+  if ($("openCatalog")) $("openCatalog").onclick = () => { openUrl(mcpData.connectors_url); };
 }
 async function startLogin(name, btn) {
   await busy(btn, "Готовлю вход… (до 20 секунд)", async () => {
