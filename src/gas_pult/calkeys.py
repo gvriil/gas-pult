@@ -77,3 +77,20 @@ def remove(kind: str) -> dict:
         raise ValueError("здесь — только Google Календарь")
     path(kind).unlink(missing_ok=True)
     return {"ok": True, "calendars": status()}
+
+
+def icloud_check(user: str, token: str) -> dict:
+    """«Проверить» календарь iCloud: вход по CalDAV с паролем приложения. Ничего не сохраняет; пароль — только в памяти
+    и в запросе к Apple, в ответе и ошибках его нет."""
+    from gas_pult import mcp
+    user, pw = mcp.icloud_creds(user, token)
+    cfg = {"kind": "caldav", "url": "https://caldav.icloud.com/", "user": user, "app_password": pw, "name": "iCloud"}
+    try:
+        cols = cal._collections(cfg)
+    except _core.ToolError as e:
+        msg = str(e).replace(pw, "[скрыто]")
+        if "401" in msg or "вход не удался" in msg:
+            raise ValueError("Apple не принял Apple ID или пароль приложения. Пароль создаётся на account.apple.com "
+                             "(«Пароли приложений»), впишите его целиком; обычный пароль Apple не подходит.") from None
+        raise ValueError("Не получилось связаться с iCloud — повторите через минуту.") from None
+    return {"ok": True, "calendars": len(cols), "checked": f"календарей в iCloud: {len(cols)}"}

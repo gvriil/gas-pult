@@ -155,6 +155,11 @@ def calendar_key(self, b: dict):
     return calkeys.save(kind, b)
 
 
+def icloud_check(self, b: dict):
+    """POST /api/calendars/icloud/check — «Проверить» календарь iCloud (Apple ID, пароль приложения); не сохраняет"""
+    return calkeys.icloud_check(b.get("user"), b.get("token"))
+
+
 def calendar_key_remove(self, b: dict):
     """POST /api/calendars/key/remove"""
     return calkeys.remove(str(b.get("kind", "")))
@@ -227,7 +232,8 @@ def mcp_finish(self, b: dict, w: dict):
 GET = {"/api/connhealth": connhealth_list, "/api/calendars/keys": calendar_keys, "/api/mcp": mcp_list,
        "/api/modules": modules_list,
        "/api/mcp/connected": mcp_connected, "/api/drafts": drafts_list, "/api/repos": repos_list}
-POST = {"/api/mcp/add": mcp_add, "/api/mcp/remove": mcp_remove, "/api/calendars/key": calendar_key,
+POST = {"/api/calendars/icloud/check": icloud_check,
+        "/api/mcp/add": mcp_add, "/api/mcp/remove": mcp_remove, "/api/calendars/key": calendar_key,
         "/api/calendars/key/remove": calendar_key_remove, "/api/mcp/login": mcp_login,
         "/api/modules/create": module_create, "/api/connhealth/check": connhealth_check,
         "/api/connhealth/reconnect": connhealth_reconnect}

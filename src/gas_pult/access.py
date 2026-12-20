@@ -62,7 +62,7 @@ CONFIRM = {"/api/run", "/api/run/term", "/api/tasks/run", "/api/desktop/open", "
            "/api/tty/type", "/api/tty/key"}
 CONFIRM_API = ("/api/confirm/start", "/api/confirm/verify", "/api/confirm/check")
 # Участнику и владельцу, в том числе чтение: интеграции — у каждого свои (его папка Claude Code), наблюдателю — нет.
-MEMBER_ONLY = {"/api/mcp", "/api/mcp/connected"}
+MEMBER_ONLY = {"/api/mcp", "/api/mcp/connected", "/api/calendars/icloud/check"}
 # Живой терминал (задача 50): клавиши и текст прямо в окно, вся история tmux. Только в режиме разработчика (владелец
 # и участник с «Экраном терминала» не в простом режиме — ``H.dev_tty``); наблюдателю, пространству и фокусу — нет.
 TTY = ("/api/tty", "/api/tty/type", "/api/tty/key", "/api/tty/size")
