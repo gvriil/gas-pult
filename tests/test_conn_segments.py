@@ -115,8 +115,9 @@ def test_polish_scroll_margin_back_button_and_order():
     js = (root / "js/connections.js").read_text(encoding="utf-8")
     html = (root / "index.html").read_text(encoding="utf-8")
     assert "scroll-margin-top: 64px" in js
-    assert ".cn-search .inp { padding-left: 52px; }" in html and "#backBtn:not([hidden])" in html
-    ok = js.index('mine.filter((x) => x.st !== "no")')
-    go = js.index("${go}", ok)
-    bad = js.index('mine.filter((x) => x.st === "no")', go)
-    assert ok < go < bad
+    assert "body:has(.cn-search) .top.hide #backBtn { visibility: hidden;" in html
+    # «Связь»: сначала свои плитки (Telegram, почта, уведомления), потом доступные карточки, в конце неподдерживаемое
+    first = js.index('id === "link" ? go : ""')
+    ok = js.index('mine.filter((x) => x.st !== "no")', first)
+    bad = js.index('mine.filter((x) => x.st === "no")', ok)
+    assert first < ok < bad
