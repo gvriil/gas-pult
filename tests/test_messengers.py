@@ -45,12 +45,12 @@ def test_bridge_does_not_start_without_choice():
 
 
 def test_whatsapp_and_signal_open_for_test_accounts_0014():
-    """Решение 0014 (фаза теста): WhatsApp и Signal подключаются как связанные устройства; MAX — только бот."""
+    """Решение 0014 (фаза теста): WhatsApp и Signal подключаются как связанные устройства; MAX — бот по токену."""
     for svc in ("whatsapp", "signal"):
         assert next(c for c in M.CATALOG if c["id"] == svc)["kind"] == "risk" and svc not in M.OFF
         assert panel.post("/api/messengers/consent", {"svc": svc, "accepted": True}, 1)["consented"] is True
         assert "заблокировать" not in M.CONSENT_TEXT[svc] and "Неофициальный" not in M.CONSENT_TEXT[svc]
-    assert next(c for c in M.CATALOG if c["id"] == "max")["kind"] == "off"
+    assert next(c for c in M.CATALOG if c["id"] == "max")["kind"] == "token"
 
 
 def test_choice_is_recorded_with_time_and_who_and_cancel_removes_it():
@@ -70,8 +70,9 @@ def test_telegram_choice_text_names_clause_1_5():
 
 
 def test_max_is_only_a_line():
+    """MAX: личного аккаунта у платформы нет — только бот организации, вход ключом (tokenbot.py, #1007)."""
     mx = next(c for c in M.CATALOG if c["id"] == "max")
-    assert mx["kind"] == "off" and "бот организации" in mx["about"] and "max" not in M.SERVICES
+    assert mx["kind"] == "token" and "Бот" in mx["about"] and "личного аккаунта у MAX нет" in mx["how"]
 
 
 # ---------- секреты: 0600, не в ответах ----------

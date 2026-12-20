@@ -6461,6 +6461,57 @@
    }
   },
 
+  "/api/messengers/token": {
+   "post": {
+    "summary": "VK и MAX: ключ сообщества / токен бота (проверка, хранится 0600)",
+    "tags": [
+     "Мессенджеры"
+    ],
+    "operationId": "post_messengers_token",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "svc": {},
+         "token": {},
+         "accepted": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "who": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/messengers/allow": {
    "post": {
     "summary": "Мессенджеры: какие чаты видит модель",
