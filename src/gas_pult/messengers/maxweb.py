@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -35,7 +36,7 @@ class MaxWeb:
     def __init__(self, d: Path):
         self.d, self.client, self.task = d, None, None
         self.qr, self.err, self.ready = "", "", False
-        self.work = d / "work"
+        self.work, self.users, self.loaded, self.extra = d / "work", {}, -1e9, {}
 
     # ---------- запуск ----------
     def _session(self) -> Path:
@@ -73,6 +74,8 @@ class MaxWeb:
             raise
         except Exception as e:                              # QR истёк, отказ MAX, сеть — текстом, без секретов
             self.err = str(e)[:200] or type(e).__name__
+            print(f"{time.strftime('%H:%M:%S')} maxweb остановился: {type(e).__name__}: {self.err}", file=sys.stderr,
+                  flush=True)
         finally:
             self.ready = False
 
@@ -103,6 +106,8 @@ class MaxWeb:
                 break
         M.write_private(self.d / "account.json", json.dumps({"connected": True, "who": M.mask(who or "MAX")}))
         self.qr, self.ready = "", True
+        n = len(getattr(client, "chats", None) or [])
+        print(f"{time.strftime('%H:%M:%S')} maxweb на связи (чатов при входе: {n})", file=sys.stderr, flush=True)
         sess = self._session()
         if sess.is_file():
             sess.chmod(0o600)
@@ -117,6 +122,8 @@ class MaxWeb:
                                  "ts": _secs(getattr(m, "time", 0)) or time.time(), "text": text[:2000]}])
 
     def _name(self, uid) -> str:
+        if uid in self.users:
+            return self.users[uid]
         for u in (getattr(self.client, "contacts", None) or []):
             if u is not None and getattr(u, "id", None) == uid:
                 for n in getattr(u, "names", None) or []:
@@ -152,14 +159,55 @@ class MaxWeb:
             raise RuntimeError("MAX не на связи — привяжите устройство или повторите через минуту")
         return self.client._app.api.messages
 
+    PAGES_MAX = 10                                          # страниц списка чатов по запросу (≈ до 500 чатов)
+
+    def _all_chats(self) -> list:
+        """Чаты входа + догруженные страницами (без повторов; свежие данные клиента важнее)."""
+        got = {c.id: c for c in self.extra.values()}
+        got.update({c.id: c for c in (self.client.chats or [])})
+        return list(got.values())
+
+    async def _load_all(self):
+        """После входа MAX отдаёт только первую порцию чатов: остальные — страницами ``fetch_chats`` (маркер — время
+        последнего события самого старого чата), затем имена собеседников одним запросом ``get_users``."""
+        api = self.client._app.api
+        have = {c.id for c in (self.client.chats or [])}
+        last = min([getattr(c, "last_event_time", 0) or 0 for c in (self.client.chats or [])] or [0]) or None
+        for _ in range(self.PAGES_MAX):
+            page = await api.chats.fetch_chats(last)
+            fresh = [c for c in page if c.id not in have]
+            if not fresh:
+                break
+            have |= {c.id for c in fresh}
+            self.extra.update({c.id: c for c in fresh})
+            last = min(getattr(c, "last_event_time", 0) or last or 0 for c in fresh) or None
+        me = getattr(getattr(self.client, "me", None), "id", None)
+        known = {getattr(u, "id", None) for u in (self.client.contacts or []) if u is not None} | set(self.users)
+        need = sorted({p for c in self._all_chats() for p in (getattr(c, "participants", None) or {})
+                       if p != me and p not in known})[:200]
+        if need:
+            try:
+                for u in await api.users.get_users(need):
+                    for n in getattr(u, "names", None) or []:
+                        if getattr(n, "name", None):
+                            self.users[u.id] = n.name
+                            break
+            except Exception as e:                          # имена — не критично: чат покажется без имени
+                print(f"{time.strftime('%H:%M:%S')} maxweb: имена не загрузились: {type(e).__name__}", file=sys.stderr,
+                      flush=True)
+        self.loaded = time.monotonic()
+
     async def chats(self, limit: int = 40) -> dict:
+        if self.ready and time.monotonic() - self.loaded > 300:
+            await self._load_all()
+        me = getattr(getattr(self.client, "me", None), "id", None)
         out = []
-        for c in (getattr(self.client, "chats", None) or [])[:int(limit)]:
-            me = getattr(getattr(self.client, "me", None), "id", None)
+        for c in sorted(self._all_chats(), key=lambda x: -(getattr(x, "last_event_time", 0) or 0))[:int(limit)]:
             others = [p for p in (getattr(c, "participants", None) or {}) if p != me]
-            name = getattr(c, "title", None) or (self._name(others[0]) if others else "") or "Без названия"
-            kind = "group" if getattr(c, "title", None) else "user"
-            out.append({"id": str(c.id), "name": name, "kind": kind, "last": getattr(c, "last_event_time", 0)})
+            title = getattr(c, "title", None)
+            name = title or (self._name(others[0]) if others else "") or "Без названия"
+            out.append({"id": str(c.id), "name": name, "kind": "group" if title else "user",
+                        "last": _secs(getattr(c, "last_event_time", 0))})
         return {"chats": out}
 
     async def messages(self, chat: str = "", limit: int = 30) -> dict:

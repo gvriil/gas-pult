@@ -30,6 +30,23 @@ class Msg:
         self.id, self.chat_id, self.sender, self.text, self.time = mid, chat, sender, text, time
 
 
+class ChatsAPI:
+    """Список чатов постранично: вход отдаёт первую порцию, остальные — fetch_chats(marker)."""
+
+    def __init__(self):
+        self.rest = [[Chat(8, None, {1: 0, 11: 0}), Chat(9, "Поставщики")], [Chat(10, None, {1: 0, 12: 0})], []]
+        self.markers = []
+
+    async def fetch_chats(self, marker=None):
+        self.markers.append(marker)
+        return self.rest.pop(0) if self.rest else []
+
+
+class UsersAPI:
+    async def get_users(self, ids):
+        return [User(i, {11: "Григорий Ч.", 12: "Мария С."}[i]) for i in ids if i in (11, 12)]
+
+
 class API:
     def __init__(self):
         self.sent = []
@@ -50,7 +67,7 @@ class FakeWebClient:
         self.me = types.SimpleNamespace(id=1, names=[Name("Борис Л")])
         self.contacts = [User(7, "Анна К.")]
         self.chats = [Chat(5, None, {1: 0, 7: 0}), Chat(6, "Кафе-чат")]
-        self._app = types.SimpleNamespace(api=types.SimpleNamespace(messages=API()))
+        self._app = types.SimpleNamespace(api=types.SimpleNamespace(messages=API(), chats=ChatsAPI(), users=UsersAPI()))
         FakeWebClient.last = self
 
     def on_start(self):
@@ -93,7 +110,8 @@ def test_qr_then_linked_read_history_inbox_and_send(fake_pymax):
     first, second, chats, hist, sent = asyncio.run(go())
     assert first == {"uri": "https://max.ru/:auth/track-1"} and second == {"linked": True}
     names = {c["id"]: c["name"] for c in chats["chats"]}
-    assert names == {"5": "Анна К.", "6": "Кафе-чат"}
+    assert names == {"5": "Анна К.", "6": "Кафе-чат", "8": "Григорий Ч.", "9": "Поставщики", "10": "Мария С."}
+    assert all(m is not None for m in FakeWebClient.last._app.api.chats.markers[:1])      # листаем страницами
     assert [m["from"] for m in hist["messages"]] == ["Анна К.", "Вы"] and hist["messages"][0]["text"] == "привет"
     assert sent == [(5, "Да, на 19:00")]
     assert any(x["text"] == "можно столик?" and x["from"] == "Анна К." for x in M.inbox_read(d))

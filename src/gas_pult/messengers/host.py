@@ -90,6 +90,8 @@ class Host:
                 except TimeoutError:
                     pass
                 if time.monotonic() - self.last > self.idle:
+                    print(f"{time.strftime('%H:%M:%S')} мост {self.svc} уснул: {int(self.idle)} с без запросов "
+                          "(следующий запрос запустит снова)", file=sys.stderr, flush=True)
                     break                              # сон по простою: выходим, следующий запрос запустит снова
         finally:
             server.close()
