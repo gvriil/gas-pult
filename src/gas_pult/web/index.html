@@ -1185,6 +1185,16 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .stcard { cursor: default; margin-top: 8px; } .stcard .conn { margin-top: 10px; }
   .gaps-d { margin-top: 8px; } .gaps-d summary { cursor: pointer; }
   .tile .chip, .tile small.chip { margin-top: 4px; }
+  /* упоминание окна в ответе — чип; «Назад к чату» после перехода по нему (js/winlink.js, ядро: winGo) */
+  .winchip { display: inline-flex; align-items: center; max-width: 100%; margin: 0 1px; padding: 0 9px; border: 1px solid var(--border-subtle);
+    border-radius: 999px; background: var(--bg-subtle); color: var(--accent); font: inherit; font-size: .92em; line-height: 1.6; cursor: pointer;
+    vertical-align: baseline; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .winchip:hover { border-color: var(--accent); }
+  .winback { position: fixed; left: 12px; top: calc(64px + env(safe-area-inset-top, 0px)); z-index: 40; display: inline-flex; gap: 6px; align-items: center;
+    max-width: calc(100vw - 24px); min-height: 44px; padding: 0 16px; font: inherit; cursor: pointer; border-radius: 999px; background: var(--bg-surface); border: 1px solid var(--border-subtle);
+    box-shadow: var(--shadow-sm); color: var(--text-primary); font-size: calc(14px * var(--fz, 1)); }
+  .winback span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .winback[hidden] { display: none; }
 </style>
 <link rel="stylesheet" href="/css/components.css">
 </head>
@@ -1555,6 +1565,7 @@ let lastY = 0, autoUntil = 0, barsShown = true, barsDir = 0, barsRun = 0, barsHi
 let drag = null;  // перемотка пальцем: { id, bar, t }
 let voice = null;  // озвучка: { w, name, msg, full, state: "prep" | "play" | "pause", at? }
 let hint = "";  // подсказка Claude Code для пустого поля ввода
+let WINBACK = [], WINNAV = false;                  // окна из ответов: стопка «Назад» и признак своего перехода (winGo)
 let histRev = "", BUILD = null, pending = [], sessions = [], MOVING = [], meta = null, current = null, tab = "chat", files = [], hist = [], histMore = false,
     lastStatus = null, rec = null, view = "home", homeView = "sessions", loginId = null, mcpData = null, termAll = false,
     termWrap = false, lastOk = Date.now(), openLogs = new Set(),
@@ -1824,6 +1835,33 @@ function linkParts(text, code) {  // "см. https://a.b/c." → ["см. ", { url
   return out;
 }
 function linkEl(a, href) { a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer"; a.className = "clink"; return a; }
+// Окна из ответов: нажатие на чип открывает окно, «Назад» возвращает в исходный чат на то же место (владелец 20.12:
+// «навигация должна быть более бесшовная»). Стопка — в памяти страницы; чат открыли другим путём — стопка сбрасывается.
+const winMention = (el) => { const t = el.textContent || ""; return t.includes("?win=") || sessions.some((s) => !s.space && /^[\w.]+(?:-[\w.]+)+$|^[a-z][a-z.]*\d/i.test(s.wname || s.name) && t.includes(s.wname || s.name)); };
+function winBackPaint() {
+  let b = $("winBack");
+  if (!WINBACK.length || view !== "session") { if (b) b.hidden = true; return; }
+  if (!b) { b = document.createElement("button"); b.id = "winBack"; b.type = "button"; b.className = "winback"; document.body.append(b); b.onclick = () => winBackGo(); }
+  const o = WINBACK.at(-1); b.hidden = false;
+  const r = ($("content") || document.body).getBoundingClientRect(), t = SC?.getBoundingClientRect?.().top || 64;
+  b.style.left = Math.max(12, r.left + 12) + "px"; b.style.top = t + 30 + "px";    // справа от панели чатов и под шапкой
+  b.innerHTML = `${ic("back", "s16")}<span>Назад к «${esc(String(o.title || "чату").slice(0, 28))}»</span>`;
+}
+async function winGo(name) {
+  const s = sessions.find((x) => !x.space && (x.wname || x.name) === name);
+  if (!s) return part("winlink").then((m) => m.open(name));         // нет в списке — «Окно не найдено» и похожие
+  if (s.id === current) return toast("Это уже это окно");
+  WINBACK.push({ w: current, y: SC.scrollTop, title: cur()?.name || "" }); if (WINBACK.length > 8) WINBACK.shift();
+  WINNAV = true; try { await openSession(s.id); } finally { WINNAV = false; }
+  winBackPaint();
+}
+async function winBackGo() {
+  const o = WINBACK.pop(); if (!o) return;
+  WINNAV = true; try { await openSession(o.w); } finally { WINNAV = false; }
+  winBackPaint();
+  for (const t of [350, 900, 1800]) setTimeout(() => { if (current === o.w) SC.scrollTop = o.y; }, t);   // место чтения — после загрузки ленты
+}
+document.addEventListener("click", (e) => { const c = e.target.closest?.(".winchip"); if (c) { e.preventDefault(); winGo(c.dataset.win); } });
 function linkify(root) {
   root.querySelectorAll("a").forEach((a) => {         // ссылки из markdown: http(s) — наши, остальное — простой текст
     const href = a.closest("pre, code") ? "" : safeUrl(a.getAttribute("href") || "");
@@ -2663,6 +2701,7 @@ function setHidden(el, on) { if (el.hidden !== on) el.hidden = on; }
 // Компьютер, главная: «Пульт» уже в шапке панели чатов — заголовок «Пульт / хост» справа не дублируем (пункт 9).
 function noDup() { document.body.classList.toggle("no-dup", view === "home" && split() && homeView === "sessions" && !proj); }
 function syncBack() {
+  winBackPaint();
   const two = split();
   const canBack = !FOCUS && view === "mcpForm" || (view === "session" && !two) || (view === "home" && !two && (homeView !== "sessions" || (projMode() && !!proj)));
   // телефон, сессия: слева ☰ — панель чатов (в ней и главная); Telegram сохраняет свою «Назад»
@@ -2670,6 +2709,7 @@ function syncBack() {
   if (tg) canBack ? tg.BackButton.show() : tg.BackButton.hide();
 }
 function back() {
+  if (view === "session" && WINBACK.length) return winBackGo();     // пришли из ответа по чипу окна — «Назад» возвращает туда
   if (FOCUS) return refresh();                      // в фокусе уходить некуда; сессию завершили — сервер ответит 410
   if (view === "home" && homeView === "sessions" && projMode() && proj) return closeProject();   // проект → все проекты
   if (view === "home" && homeView !== "sessions") { setHome("sessions"); return scrollToY(0); }
@@ -4343,6 +4383,7 @@ function ttsWarm(id) {
   ttsWarmAt = Date.now(); api(`/api/tts/warm?w=${encodeURIComponent(id)}`).catch(() => { ttsWarmAt = 0; });
 }
 async function openSession(id, startTab) {
+  if (!WINNAV) { WINBACK.length = 0; winBackPaint(); }             // чат открыли другим путём — «Назад к окну» больше не про него
   ttsWarm(id);
   document.body.classList.remove("focus-empty");
   OB?.draftSave(); current = id; termAll = false; store("last", id); hint = ""; show("session"); liveAct = null; actTick = 0;
@@ -4843,6 +4884,7 @@ function renderChat(toBottom) {
     t.innerHTML = logBlock(key, "Код", text, text.split("\n")[0].trim().slice(0, 50)); pre.replaceWith(t.firstElementChild);
   }));
   msgs.forEach((el) => el.querySelectorAll(".bubble, .log pre").forEach(linkify));   // и в свёрнутом коде, и в «Терминал»
+  msgs.filter((el) => el.classList.contains("ai") && winMention(el)).forEach((el) => part("winlink").then((m) => m.chips(el.querySelector(".bubble") || el)).catch(() => {}));   // окно в ответе — кнопка-чип
   msgs.forEach(codeCopy);                                  // короткие блоки кода — с кнопкой «Копировать» справа сверху
   fresh.filter((el) => el.classList.contains("tmsg")).forEach((el) => linkify(el.querySelector(".tm-b")));
   if (fresh.some((el) => el.classList.contains("cmds"))) renderCmds();
