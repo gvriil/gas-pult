@@ -55,11 +55,13 @@ function remindSheet(text, s) {                                // своё по�
   bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-close]")) bg.remove(); });
 }
 
+export const taskItems = (text, s) => [
+  ...(hasBoard() ? [{ label: tr("В задачу", "To a task"), icon: "tasks", sub: tr("появится в «Задачах» с этим чатом", "will appear in Tasks with this chat"), run: () => add(taskBody(text, s), tr("Задача добавлена — «Задачи»", "Task added — see Tasks")) }] : []),
+  { label: tr("В напоминание…", "To a reminder…"), icon: "bell", sub: tr("пульт напомнит в нужное время", "the panel will remind you on time"), run: () => remindSheet(text, s) }];
+
 export function menu(anchor, text, s) {
   if (!String(text || "").trim()) return toast(tr("В сообщении нет текста", "The message has no text"));
-  popMenu(anchor, [
-    ...(hasBoard() ? [{ label: tr("В задачу", "To a task"), icon: "tasks", sub: tr("появится в «Задачах» с этим чатом", "will appear in Tasks with this chat"), run: () => add(taskBody(text, s), tr("Задача добавлена — «Задачи»", "Task added — see Tasks")) }] : []),
-    { label: tr("В напоминание…", "To a reminder…"), icon: "bell", sub: tr("пульт напомнит в нужное время", "the panel will remind you on time"), run: () => remindSheet(text, s) }]);
+  popMenu(anchor, taskItems(text, s));
 }
 
 // «Ответить на это» (GAS-122 PR3e): цитата сообщения — в поле ввода, курсор под ней. Ничего не отправляется: человек
@@ -118,4 +120,54 @@ export async function pins(s, items, scroll) {
     run: () => sheet("Закреплённое", [{ info: true, icon: "chat", label: p.text, sub: roleName(p.role) },
       { label: "Перейти к сообщению", icon: "chevron", run: () => { const m = nearest(p, items()); if (m) scroll(m); else toast("Сообщение выше загруженной части — прокрутите переписку вверх", 4500); } },
       { label: "Открепить", icon: "x", danger: true, run: async () => { await togglePin({ role: p.role, text: p.text, ts: p.ts }, s.id); pins(s, items, scroll); } }]) })));
+}
+
+// «В документ» (GAS-122 PR3g): текст сообщения — файлом Markdown. Ничего не пишется на сервер: файл скачивается, а где
+// скачивание не работает (Telegram на iPhone) — текст копируется, и в уведомлении так сказано.
+const day = (ts) => minute(ts).slice(0, 10) || new Date().toISOString().slice(0, 10);
+export const slug = (t) => (clean(t).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "сообщение");
+export function docOf(text, { role, ts, chat } = {}) {
+  const title = titleOf(text) || "Сообщение", meta = [roleName(role || "assistant"), minute(ts), chat ? "чат «" + chat + "»" : ""].filter(Boolean).join(" · ");
+  return { name: `${slug(title)}-${day(ts)}.md`, body: `# ${title}\n\n> ${meta}\n\n${String(text || "").trim()}\n` };
+}
+export async function toDoc(ctx, env = {}) {
+  if (!String(ctx.text || "").trim()) return toast("В сообщении нет текста");
+  const d = docOf(ctx.text, { role: ctx.role, ts: ctx.ts, chat: ctx.s?.title });
+  const ua = typeof navigator === "undefined" ? "" : navigator.userAgent || "";
+  const copyOnly = env.copyOnly ?? (/Telegram/i.test(ua) && /iPhone|iPad|iOS/i.test(ua));
+  try {
+    if (copyOnly) throw new Error("copy");
+    const url = URL.createObjectURL(new Blob([d.body], { type: "text/markdown;charset=utf-8" })), a = document.createElement("a");
+    a.href = url; a.download = d.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+    toast("Документ сохранён: " + d.name, 3500);
+  } catch (e) {
+    const ok = await copyText(d.body, "Скачивание здесь не работает — документ скопирован: вставьте его в заметки или файл", true);
+    if (!ok) toast("Не вышло сохранить документ", 4500);
+  }
+}
+
+// Меню «⋯» у сообщения (GAS-122 PR3g): на виду — «Копировать», остальное здесь; роли и пункты те же, что были значками.
+// ``ctx`` собирает панель: text, role, ts, i (номер в журнале, если сообщение из основной ленты), chatv (просмотр завершённого
+// чата — без поля ввода), simple, last (последний ответ агента), w, s (чат), viewer, field (поле ввода).
+export function moreItems(ctx) {
+  const write = !ctx.viewer, live = !ctx.chatv, has = !!String(ctx.text || "").trim();
+  const main = [
+    ...(write && live && has ? [{ label: "Ответить на это", icon: "chat", sub: "цитата встанет в поле ввода", run: () => reply(ctx.field, ctx.text) }] : []),
+    ...(write && live && has && ctx.i != null && ctx.w ? [{ label: "Закрепить или открепить", icon: "pin", sub: "закреплённое — «⋯» чата → «Закреплённые сообщения»",
+      run: () => togglePin({ role: ctx.role, text: ctx.text, ts: ctx.ts, i: ctx.i }, ctx.w) }] : [])];
+  const mine = [
+    ...(write && has && (hasBoard() || meta?.space) ? taskItems(ctx.text, ctx.s) : []),
+    ...(write && live && has && ctx.role === "user" ? [{ label: "Запомнить это", icon: "book", sub: "в «Что пульт помнит обо мне»",
+      run: () => part("memory").then((m) => m.remember(ctx.text)) }] : [])];
+  const tail = [
+    ...(has ? [{ label: "В документ", icon: "file", sub: "файл Markdown с этим текстом", run: () => toDoc(ctx) }] : []),
+    ...(write && ctx.last && ctx.s ? [{ label: "Ответить ещё раз", icon: "refresh", sub: "агент ответит заново, без повторных действий",
+      run: () => part("again").then((m) => m.again(ctx.s)) }] : [])];
+  return [main, mine, tail].filter((g) => g.length).flatMap((g, n) => (n ? [{ sep: true }, ...g] : g));
+}
+
+export function more(anchor, ctx) {
+  const items = moreItems(ctx);
+  if (!items.length) return toast("Для этого сообщения действий нет");
+  popMenu(anchor, items, { key: "msg" });
 }
