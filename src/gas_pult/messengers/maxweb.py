@@ -98,9 +98,8 @@ class MaxWeb:
                 pass
 
     async def _on_start(self, client):
-        me = getattr(client, "me", None)
         who = ""
-        for n in getattr(me, "names", None) or []:
+        for n in getattr(getattr(getattr(client, "me", None), "contact", None), "names", None) or []:
             who = getattr(n, "name", "") or ""
             if who:
                 break
@@ -114,12 +113,17 @@ class MaxWeb:
 
     def _on_message(self, m):
         text = getattr(m, "text", "") or ""
-        me = getattr(getattr(self.client, "me", None), "id", None)
+        me = self._me_id()
         if not text or getattr(m, "sender", None) == me:
             return
         M.inbox_append(self.d, [{"id": str(getattr(m, "id", "")), "chat": str(getattr(m, "chat_id", "")),
                                  "name": self._name(getattr(m, "sender", None)), "from": self._name(m.sender),
                                  "ts": _secs(getattr(m, "time", 0)) or time.time(), "text": text[:2000]}])
+
+    def _me_id(self):
+        """Свой id в MAX: ``client.me`` — профиль (``Profile``), id лежит в ``me.contact.id`` (не ``me.id``)."""
+        me = getattr(self.client, "me", None)
+        return getattr(getattr(me, "contact", None), "id", None) or getattr(me, "id", None)
 
     def _name(self, uid) -> str:
         if uid in self.users:
@@ -191,7 +195,7 @@ class MaxWeb:
             have |= {c.id for c in fresh}
             self.extra.update({c.id: c for c in fresh})
             last = min(getattr(c, "last_event_time", 0) or last or 0 for c in fresh) or None
-        me = getattr(getattr(self.client, "me", None), "id", None)
+        me = self._me_id()
         known = {getattr(u, "id", None) for u in (self.client.contacts or []) if u is not None} | set(self.users)
         need = sorted({p for c in self._all_chats() for p in (getattr(c, "participants", None) or {})
                        if p != me and p not in known})[:200]
@@ -211,7 +215,7 @@ class MaxWeb:
         await self._ready()
         if time.monotonic() - self.loaded > 300:
             await self._load_all()
-        me = getattr(getattr(self.client, "me", None), "id", None)
+        me = self._me_id()
         out = []
         for c in sorted(self._all_chats(), key=lambda x: -(getattr(x, "last_event_time", 0) or 0))[:int(limit)]:
             others = [p for p in (getattr(c, "participants", None) or {}) if p != me]
@@ -224,7 +228,7 @@ class MaxWeb:
     async def messages(self, chat: str = "", limit: int = 30) -> dict:
         await self._ready()
         got = await self._api().fetch_history(int(chat), backward=min(int(limit), 100))
-        me = getattr(getattr(self.client, "me", None), "id", None)
+        me = self._me_id()
         rows = [{"id": m.id, "ts": _secs(m.time),
                  "from": "Вы" if m.sender == me else self._name(m.sender), "text": m.text or "[вложение]"}
                 for m in sorted(got, key=lambda x: x.time or 0)]

@@ -65,7 +65,7 @@ class FakeWebClient:
 
     def __init__(self, session_name="", work_dir="", qr_provider=None, extra_config=None):
         self.qr_provider, self.handlers, self.work_dir = qr_provider, {}, work_dir
-        self.me = types.SimpleNamespace(id=1, names=[Name("Борис Л")])
+        self.me = types.SimpleNamespace(contact=User(1, "Борис Л"))          # как Profile: id внутри contact
         self.contacts = [User(7, "Анна К.")]
         self.chats = [Chat(5, None, {1: 0, 7: 0}), Chat(6, "Кафе-чат")]
         self._app = types.SimpleNamespace(api=types.SimpleNamespace(messages=API(), chats=ChatsAPI(), users=UsersAPI()))
