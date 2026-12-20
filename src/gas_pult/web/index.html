@@ -4649,6 +4649,9 @@ function logBlock(key, label, text, hint) {
 // Файл в сообщении (отзыв 22.11): строки «Файл из панели/Telegram: путь» —
 // «Снимок получен: имя» / «Файл получен: имя» (путь — в data-path для миниатюр js/media.js); «Посмотри файл.» не пишем.
 const FILE_RE = /^Файл из (?:панели|Telegram): (.+)$/gm, PIC_RE = /\.(jpe?g|png|webp|gif|heic|heif|bmp|tiff?|avif)$/i;
+// Файл сверяем по пути, а не по тексту: пульт отправляет сессии «Человек прислал снимок без подписи…» вместо подписи,
+// и текст пузыря с журналом не совпадал — пузырь «Снимок получен» висел вечно (владелец 20.12).
+const byFile = (journal, mine) => { const ps = [...String(mine).matchAll(FILE_RE)].map((x) => x[1].trim()); return ps.length > 0 && ps.every((f) => String(journal).includes(f)); };
 function fileTxt(t) {
   const ps = [...t.matchAll(FILE_RE)].map((x) => x[1].trim()), up = t.includes("(файл загружается…)");
   if (!ps.length && !up) return esc(t);
@@ -4849,7 +4852,7 @@ function renderChat(toBottom) {
   if (!hist.length && !pending.length && !tq.length) { morph(box, `<div class="panel"><div class="empty">${FOCUS_DEMO() ? "Сообщений пока нет — переписка появится здесь." : "Сообщений пока нет — напишите сообщение внизу."}</div><div id="starters"></div></div>`); starters(); return; }
   const norm = (t) => t.replace(/\s+/g, " ").trim();
   const head = (t) => norm(t).slice(0, 60);               // журнал мог дописать вложения/вставку — сверяем начало
-  pending = OB?.notSeen(pending, hist, (a, b) => norm(a) === norm(b) || head(a) === head(b)) ?? pending;   // только дошедшее (js/outbox.js)
+  pending = OB?.notSeen(pending, hist, (a, b) => norm(a) === norm(b) || head(a) === head(b) || byFile(a, b)) ?? pending;   // только дошедшее (js/outbox.js)
   OB?.persist();
   const agWho = () => { const s = cur(); return s?.model || ({ antigravity: "Antigravity", codex: "Codex", pi: "Pi", opencode: "OpenCode", hermes: "Hermes" }[s?.harness]) || profileOf(s?.profile)?.title || "Агент"; };
   const QS = { wait: ["wait", dev() ? `в очереди — ${esc(agWho())} занят и прочитает по ходу работы` : "в очереди — прочитает, как освободится"], read: ["ok", dev() ? "прочитано по ходу работы" : "доставлено"] };
@@ -7580,7 +7583,7 @@ async function sHist(toBottom) {
     if (!same || !SIM.hist.some((m) => m.i < first)) SIM.more = !!d.more;
     SIM.rev = d.rev || "";
     const norm = (t) => t.replace(/\s+/g, " ").trim();
-    SIM.pending = OB?.notSeen(SIM.pending, SIM.hist, (a, b) => norm(a) === norm(b)) ?? SIM.pending;
+    SIM.pending = OB?.notSeen(SIM.pending, SIM.hist, (a, b) => norm(a) === norm(b) || byFile(a, b)) ?? SIM.pending;
     sRender(toBottom || end);
   } catch (e) { /* связь моргнула — следующий опрос */ }
 }
