@@ -12,7 +12,7 @@ JS = Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/notices.js"
 pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="нужен node")
 
 DRIVER = """
-import { lines, poll, openLink } from %(url)s;
+import { lines, poll, openLink, bare } from %(url)s;
 class El {
   constructor(tag) { this.tag = tag; this.children = []; this.className = ""; this.textContent = ""; this.attrs = {}; }
   setAttribute(k, v) { this.attrs[k] = v; }
@@ -35,12 +35,14 @@ globalThis.notice = (el) => { notes.push(el); return el; };
 globalThis.toast = (t) => toasts.push(t);
 globalThis.setHome = (v) => homes.push(v);
 const out = {};
+out.bare = [bare("Напоминание: смета"), bare("напоминание : смета"), bare("Напоминание смета"), bare("Позвонить"),
+  bare(null)];
 out.ok = lines({ text: "смета", external: true });
 out.bad = lines({ text: "смета", external: false });
-ITEMS = [{ id: "n1", text: "Позвонить поставщику", external: false },
+ITEMS = [{ id: "n1", text: "Напоминание: Позвонить поставщику", external: false },
   { id: "n2", text: "Оплатить счёт", external: true }];
 await poll(); await poll();                                     // второй опрос — ничего нового
-out.cards = notes.length; out.toasts = toasts;
+out.cards = notes.length; out.toasts = toasts.length;
 out.t0 = notes[0].text; out.t1 = notes[1].text;
 const btn = (el, label) => {
   const all = []; (function w(n) { (n.children || []).forEach((c) => { all.push(c); w(c); }); })(el);
@@ -72,9 +74,16 @@ def test_card_texts_and_warning_only_when_external_failed():
     assert "Telegram" in o["bad"]["warn"] and "подключите канал" in o["bad"]["warn"]
 
 
-def test_each_notice_shows_once_with_toast_and_connect_button_only_for_the_lost_one():
+def test_prefix_is_not_doubled_and_card_has_no_competing_toast():
     o = run()
-    assert o["cards"] == 2 and len(o["toasts"]) == 2 and o["toasts"][0].startswith("Напоминание: Позвонить")
+    assert o["bare"] == ["смета", "смета", "Напоминание смета", "Позвонить", ""]
+    assert o["toasts"] == 0                                    # плашка одна: тост бы её стёр (старый toast удалял всё)
+    assert o["t0"].count("Напоминание") == 1 and o["t1"].count("Напоминание") == 1   # не «Напоминание: Напоминание:»
+
+
+def test_each_notice_shows_once_and_connect_button_only_for_the_lost_one():
+    o = run()
+    assert o["cards"] == 2
     assert "Позвонить поставщику" in o["t0"] and "не дошло в Telegram" in o["t0"]
     assert "не дошло" not in o["t1"] and o["hasConnect0"] is True and o["hasConnect1"] is False
 
