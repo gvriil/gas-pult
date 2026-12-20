@@ -432,6 +432,7 @@
    "uid": 1,
    "build": 0,
    "whatsnew": 0,
+   "lgd": 0,
    "prefs": {
     "simple": false,
     "lang": "ru",
@@ -833,6 +834,7 @@
    "uid": 2,
    "build": 0,
    "whatsnew": 0,
+   "lgd": 0,
    "prefs": {
     "simple": false,
     "lang": "ru",
@@ -1154,6 +1156,7 @@
    "uid": 4,
    "build": 0,
    "whatsnew": 0,
+   "lgd": 0,
    "prefs": {
     "simple": false,
     "lang": "ru",
@@ -1548,6 +1551,7 @@
    "uid": 3,
    "build": 0,
    "whatsnew": 0,
+   "lgd": 0,
    "prefs": {
     "simple": false,
     "lang": "ru",
@@ -1942,6 +1946,7 @@
    "uid": -1125899906842634,
    "build": 0,
    "whatsnew": 0,
+   "lgd": 0,
    "prefs": {
     "simple": false,
     "lang": "ru",
@@ -2395,6 +2400,7 @@
    "uid": 1,
    "build": 0,
    "whatsnew": 0,
+   "lgd": 0,
    "prefs": {
     "simple": false,
     "lang": "ru",

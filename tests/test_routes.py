@@ -1571,12 +1571,12 @@ SES = {"sessions": SESSIONS, "chat": CHAT, "desk": DESK}
 
 
 def ses_snap(srv, cases) -> dict:
-    """Как ``ppl_snap``; ещё: «что нового» (меняется с каждым выпуском) — нулём, одноразовый пропуск стола и номер
-    сбоя (500, ``server_error``) — «*»."""
+    """Как ``ppl_snap``; ещё: «что нового» и версия LGD (меняются с каждым выпуском, тег — из git) — нулём,
+    одноразовый пропуск стола и номер сбоя (500, ``server_error``) — «*»."""
     out = ppl_snap(srv, cases)
     txt = re.sub(r"(desktop-enter\?t=)[A-Za-z0-9_-]+", r"\1*", json.dumps(out, ensure_ascii=False))
     txt = re.sub(r'(\["exc", "\w+"\], \["id", ")\w+', r"\1*", txt)     # событие сбоя — тот же номер
-    return json.loads(txt, object_hook=lambda d: {k: 0 if k == "whatsnew" else "*" if k == "id" and d.get("code")
+    return json.loads(txt, object_hook=lambda d: {k: 0 if k in ("whatsnew", "lgd") else "*" if k == "id" and d.get("code")
                                                   == "server_error" else v for k, v in d.items()})
 
 
