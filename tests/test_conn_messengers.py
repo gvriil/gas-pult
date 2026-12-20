@@ -1,0 +1,30 @@
+"""Каналы (Telegram, Signal, WhatsApp) — одна карточка на connectcard по данным сервера (messengers.card)."""
+from pathlib import Path
+
+SRC = (Path(__file__).resolve().parent.parent / "src/gas_pult/web/js/messengers.js").read_text(encoding="utf-8")
+
+
+def test_card_replaces_sheet_chain():
+    for gone in ("consentSheet", "loginSheet", "qrSheet", "installSheet", "api_id", "api_hash", "consentOk"):
+        assert gone not in SRC, gone
+    assert 'part("connectcard")' in SRC and "cc.steps(" in SRC and "cc.agreeRow(" in SRC and "cc.human(" in SRC
+
+
+def test_states_from_server():
+    for st in ("unavailable", "needs_server_keys", '"install"', '"connected"'):
+        assert st in SRC, st
+
+
+def test_flows_use_server_addresses():
+    for url in ("/api/messengers/consent", "/api/messengers/tg/login", "/api/messengers/tg/code",
+                "/api/messengers/tg/password", "/api/messengers/pair", "/api/messengers/link"):
+        assert url in SRC, url
+    assert "Открыть в Signal" in SRC and "{ svc, phone" in SRC
+
+
+def test_consent_inline_with_general_consent():
+    assert '.agree({ what: "messenger:" + svc' in SRC and "agreeRow(" in SRC
+
+
+def test_one_main_button():
+    assert SRC.count('class="btn cc-main"') + SRC.count('btn cc-main') >= 4 and "btn danger wide" in SRC
