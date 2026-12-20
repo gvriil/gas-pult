@@ -192,7 +192,7 @@ SPACE_OK |= set(SPACE_PROJ)
 SPACE_OK |= {"/api/instr", "/api/instr/file", "/api/instr/file/remove", "/api/instr/text"}
 # Свои интеграции пространства (GAS-38 (в), space_mcp.py): список, «Подключить», «Отключить» — только своего.
 SPACE_MCP = ("/api/space/mcp", "/api/space/mcp/add", "/api/space/mcp/remove")
-SPACE_OK |= set(SPACE_MCP)
+SPACE_OK |= set(SPACE_MCP) | {"/api/calendars/icloud/check"}      # «Проверить» iCloud перед подключением
 # Черновики действий коннекторов (drafts.py): список, «Да», «Нет» — только свои (владельца или своего пространства);
 # «Да» — как команда на сервере: свежей сессии браузера — после кода.
 DRAFTS = ("/api/drafts", "/api/drafts/yes", "/api/drafts/no", "/api/drafts/retry")   # retry — снова ждёт «Да»
@@ -214,7 +214,6 @@ SPACE_EMPTY = {"/api/mcp": {"servers": [], "presets": [], "connectors": [], "car
 # метки — красная проверка rules (``api_spec.unlabeled``), а не молчаливый 403 у клиента. Открыть адрес участнику —
 # перенести его в SPACE_OK (его тут же проверит test_space_isolation).
 SPACE_CLOSED = frozenset({
-    "/api/calendars/icloud/check",     # «Проверить» iCloud: пространству — отдельным шагом (после решения владельца)
     "/api/active", "/api/agy", "/api/agy/prefs", "/api/bridge/bridge.mjs", "/api/bridge/claim", "/api/bridge/code",
     "/api/bridge/install.ps1", "/api/bridge/install.sh", "/api/bridge/rpc", "/api/bridge/ws", "/api/commands",
     "/api/confirm/check", "/api/confirm/start", "/api/confirm/verify", "/api/debug/shell/end",

@@ -13,8 +13,9 @@
 и окружения; адрес панель сокращает до сервиса (в адресе бывает ключ).
 
 Каталог — шаблоны владельца (``mcp.PRESETS``), которые работают в песочнице пространства без sudo: серверы по адресу,
-веб-поиск (копия ``base_mcp.py`` — в ``config/mcp``) и Google Календарь по ссылке iCal (копии ``calendar_mcp.py`` и
-``_core.py`` + файл ссылки 0600; программу запускает Claude Code пространства под его пользователем). Нет:
+веб-поиск (копия ``base_mcp.py`` — в ``config/mcp``), Google Календарь по ссылке iCal и Календарь iCloud по паролю
+приложения (копии ``calendar_mcp.py`` и ``_core.py`` + файл доступа 0600; программу запускает Claude Code пространства
+под его пользователем). Нет:
 «Своя программа» (только владельцу), Диск через rclone и «Документы» (ставит владелец: ``pult-tenant mcp``/
 ``docs``), секрет клиента OAuth (хранилище ключей Claude Code).
 """
@@ -95,7 +96,7 @@ def presets() -> list[dict]:
     ключей Claude Code, его из панели в пространство не положить); шаблон, где оно обязательно, — не показываем."""
     out = []
     for p in mcp.PRESETS:
-        if p["type"] != "http" and p.get("server") not in ("search", "calendar-ics"):
+        if p["type"] != "http" and p.get("server") not in ("search", "calendar-ics", "calendar"):
             continue
         if any(f.get("oauth_secret") and not f.get("optional") for f in p["fields"]):
             continue
@@ -178,6 +179,13 @@ def add(slug: str, preset_id: str, name: str, values: dict) -> dict:
     files: dict[str, str] = {}
     if p["type"] == "http":
         cfg = mcp.http_config(p, vals)
+    elif p.get("server") == "calendar":                # Календарь iCloud: пароль приложения — у пространства
+        user, pw = mcp.icloud_creds(vals["user"], vals["token"])
+        rec = {"kind": "caldav", "url": "https://caldav.icloud.com/", "user": user, "app_password": pw}
+        files = {f"{name}.calendar/calendar-icloud.json": json.dumps(rec) + "\n", **{
+            k: v for k, v in copies().items() if k in ("calendar_mcp.py", "_core.py")}}
+        cfg = {"type": "stdio", "command": "/usr/bin/python3", "args": [f"{d}/calendar_mcp.py"],
+               "env": {"GAS_CAL_KEY_DIR": f"{d}/{name}.calendar", "GAS_CAL_WRITE": "0"}}    # только чтение
     elif p.get("server") == "calendar-ics":            # Google Календарь: программа и ссылка — у пространства
         url = mcp.gcal_url(vals["token"])
         files = {f"{name}.calendar/calendar-google.json": json.dumps({"kind": "ics", "url": url}) + "\n", **{
@@ -198,6 +206,6 @@ def remove(slug: str, name: str) -> dict:
         raise ValueError("такой интеграции нет — обновите список")
     if name in RESERVED:
         raise ValueError("эту интеграцию подключил владелец — отключает тоже он")
-    files = [f"{name}.key", f"{name}.calendar/calendar-google.json"]
+    files = [f"{name}.key", f"{name}.calendar/calendar-google.json", f"{name}.calendar/calendar-icloud.json"]
     res = run(slug, {"op": "remove", "name": name, "files": files})
     return {"result": "отключено", "servers": public(res["servers"])}

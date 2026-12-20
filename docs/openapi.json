@@ -12891,7 +12891,9 @@
     "operationId": "post_calendars_icloud_check",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK"
+     ]
     },
     "security": [
      {

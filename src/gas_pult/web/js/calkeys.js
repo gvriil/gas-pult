@@ -49,10 +49,12 @@ export function calendarSheet(kind, on, done) {
 
 // Календарь iCloud (CalDAV): Apple ID + пароль приложения Apple. «Проверить» ничего не сохраняет; «Подключить» — тот же путь
 // /api/mcp/add, что и у остальных (ключ у человека, файл 0600, только чтение). Один код для владельца и участника.
-export async function icloudSheet(done) {
+export async function icloudSheet(done, opts = {}) {
   const cc = await part("connectcard");
-  const has = () => (typeof mcpData !== "undefined" ? mcpData?.servers || [] : []).find((x) => x.name === "icloud");
-  const on = !!has();
+  const sp = !!opts.space;                                  // человек пространства: свои адреса, только чтение
+  let servers = typeof mcpData !== "undefined" ? mcpData?.servers || [] : [];
+  if (sp) { try { servers = (await api("/api/space/mcp")).servers || []; } catch (e) { servers = []; } }
+  const on = !!servers.find((x) => x.name === "icloud");
   const bg = sSheet(hv("int.calendar"), "Календарь iCloud", `<div id="icCard"></div>`, () => {}, "Закрыть");
   const box = bg.querySelector("#icCard");
   const field = (id, label, type, ph) => `<div class="field"><label for="${id}">${label}</label><div class="inp"><input id="${id}" type="${type}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ph}"></div></div>`;
@@ -60,16 +62,16 @@ export async function icloudSheet(done) {
     "Впишите ниже Apple ID и этот пароль. Обычный пароль от Apple ID не подойдёт."];
   box.innerHTML = `<div class="cc-st">${cc.status(on ? "on" : "off")}</div>
     ${on ? '<p class="note">Календарь iCloud подключён. Заменить пароль — отключите и подключите снова.</p>' : cc.steps(how) + field("icUser", "Apple ID (почта)", "email", "name@icloud.com") + field("icPw", "Пароль приложения Apple", "password", "abcd-efgh-ijkl-mnop") + `
-    <details class="cc-adv"><summary>Дополнительно</summary><label class="cn-check"><input type="checkbox" id="icWrite"><span>Разрешить создавать события — каждое только после вашего «Да»</span></label></details>
+    ${sp ? "" : '<details class="cc-adv"><summary>Дополнительно</summary><label class="cn-check"><input type="checkbox" id="icWrite"><span>Разрешить создавать события — каждое только после вашего «Да»</span></label></details>'}
     ${cc.agreeRow("icAgree")}<button class="btn ghost" id="icCheck" type="button" disabled>${ic("check")}Проверить</button>
     <button class="btn cc-main" id="icGo" type="button" disabled>Подключить</button>`}
     ${on ? `<button class="btn ghost" id="icOff" type="button">${ic("x")}Отключить</button>` : ""}<div data-out></div>
-    <p class="note">Читать календарь агент может сразу; новое событие — только после вашего «Да», и только если вы разрешили создание. Данные календаря получают только модели, которые на них не учатся.</p>`;
+    <p class="note">${sp ? "В пространстве — только чтение." : "Читать календарь агент может сразу; новое событие — только после вашего «Да», и только если вы разрешили создание."} Данные календаря получают только модели, которые на них не учатся.</p>`;
   const out = () => box.querySelector("[data-out]");
   const res = (k, i, t) => `<div class="result ${k}">${ic(i)}<span>${t}</span></div>`;
   if (on) {
     $("icOff").onclick = () => confirmDanger("Отключить календарь iCloud? Пароль приложения сотрётся с сервера.", async () => {
-      try { await api("/api/mcp/remove", { name: "icloud" }); bg.remove(); toast("Календарь iCloud отключён"); done?.(); } catch (e) { toast(cc.human(e.message), 4000); }
+      try { await api(sp ? "/api/space/mcp/remove" : "/api/mcp/remove", { name: "icloud" }); bg.remove(); toast("Календарь iCloud отключён"); done?.(); } catch (e) { toast(cc.human(e.message), 4000); }
     });
     return;
   }
@@ -87,7 +89,7 @@ export async function icloudSheet(done) {
     try {
       await api("/api/calendars/icloud/check", { user: user(), token: pw() });          // сначала вход; ошибка — ничего не записано
       await (await part("connections")).agree({ what: "mcp:icloud", title: "Календарь iCloud" });
-      await api("/api/mcp/add", { preset: "icloud", name: "icloud", values: { user: user(), token: pw(), write: $("icWrite").checked ? "1" : "0" } });
+      await api(sp ? "/api/space/mcp/add" : "/api/mcp/add", { preset: "icloud", name: "icloud", values: { user: user(), token: pw(), write: !sp && $("icWrite").checked ? "1" : "0" } });
       $("icPw").value = ""; bg.remove(); haptic("notificationOccurred", "success"); toast("Календарь iCloud подключён"); done?.();
     } catch (err) { out().innerHTML = res("bad", "warn", esc(cc.human(err.message))); haptic("notificationOccurred", "error"); }
   }); };

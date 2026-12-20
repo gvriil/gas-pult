@@ -159,10 +159,11 @@ def test_space_data_tiles_calendar_and_drive_note(tmp_path):
 
 
 @pytest.mark.parametrize("role,space,tile", [("member", False, True), ("admin", False, True), ("owner", False, False),
-                                             ("member", True, False), ("viewer", False, False)])
+                                             ("member", True, True), ("admin", True, True), ("owner", True, False),
+                                             ("viewer", False, False), ("viewer", True, False)])
 def test_icloud_tile_for_person_not_owner_or_space(tmp_path, role, space, tile):
     """Календарь iCloud: у участника и админа без пространства — плитка в «Данных»; у владельца — в «Календарях»
-    (calkeys.js), в пространстве — отдельный шаг."""
+    (calkeys.js), у человека пространства — тоже плитка (свои адреса, только чтение)."""
     got = node(tmp_path, f"globalThis.meta = {{ role: '{role}', space: {str(space).lower()} }};\n"
                          "console.log(JSON.stringify(C.goTiles('data', { focus: false }).includes('data-go=\"icloud\"')));")
     assert got is tile
@@ -182,3 +183,10 @@ def test_other_service_for_space_person_opens_space_list_not_claude_catalog():
     assert "mcpData.connectors_url ? `<p" in html and "mcpData.presets.length ? '<div class=\"section\">Для продвинутых" in html
     conn = (root / "js/connections.js").read_text(encoding="utf-8")
     assert 'part("spacemcp").then((m) => m.open("", "gcal"))' in conn         # «Календарь» участника → форма gcal
+
+
+def test_icloud_card_uses_space_addresses_for_space_person():
+    ck = (Path(__file__).resolve().parent.parent / "src/gas_pult/web/js/calkeys.js").read_text(encoding="utf-8")
+    assert '"/api/space/mcp/add" : "/api/mcp/add"' in ck and '"/api/space/mcp/remove" : "/api/mcp/remove"' in ck
+    assert "{ space: !!meta?.space }" in (Path(__file__).resolve().parent.parent / "src/gas_pult/web/js/connections.js"
+                                          ).read_text(encoding="utf-8")
