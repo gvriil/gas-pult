@@ -38,8 +38,12 @@ function formHtml(p) {
     <p class="note">Ключ хранится только в вашем пространстве и в панели больше не показывается.</p>`;
 }
 
-async function load() {
-  try { data = await api("/api/space/mcp" + (space ? "?space=" + encodeURIComponent(space) : "")); body(listHtml()); }
+async function load(preset = "") {
+  try {
+    data = await api("/api/space/mcp" + (space ? "?space=" + encodeURIComponent(space) : ""));
+    const p = preset && canEdit() ? data.presets.find((x) => x.id === preset) : null;
+    body(p ? formHtml(p) : listHtml());                  // «Данные» → «Календарь»: сразу форма этого шаблона
+  }
   catch (e) { body(`<div class="result bad">${ic("warn")}<span>${esc(e.message)}</span></div>`); }
 }
 
@@ -73,8 +77,8 @@ async function click(b) {
 }
 
 // slug — владелец смотрит пространство из группы «Пространства» (только названия); без него — своё пространство.
-export function open(slug = "") {
+export function open(slug = "", preset = "") {
   space = slug; data = null;
   bg = sSheet(hv("int.space"), slug ? "Подключения пространства" : "Подключения", '<div class="empty">Загружаю…</div>', click);
-  load();
+  load(preset);
 }
