@@ -139,3 +139,39 @@ def reply(row: dict, text: str) -> dict:
         raise ValueError("на этот канал ответить нельзя")
     return _core.propose(svc, "send", {"chat": chat, "text": text[:4000]},
                          f"Отправить в {_title(svc)} «{row['from']}»: {text[:300]}")
+
+
+def thread(svc: str, chat: str, limit: int = 30) -> dict:
+    """Переписка по нажатию на строку ленты: {messages: [{from, ts, text, mine}]}, от старых к новым. Мессенджер —
+    операция ``messages`` моста; почта (``chat`` = «ящик:uid») — письмо целиком (``BODY.PEEK``, отметку «прочитано»
+    в почте не ставим). Только чтение."""
+    limit = max(1, min(int(limit), 100))
+    if svc == "mail":
+        box, _, uid = str(chat).partition(":")
+        from gas_pult.connectors import _core, mail_mcp
+        try:
+            m = mail_mcp.get_message({"box": box, "uid": uid, "max_chars": 6000})
+        except _core.ToolError as e:
+            raise ValueError(str(e)) from None
+        return {"messages": [{"from": m["from"], "ts": _ts(m.get("date")), "text": m["text"], "mine": False,
+                              "subject": m["subject"]}]}
+    if svc not in M.SERVICES:
+        raise ValueError("нет такого канала")
+    try:
+        got = M.call(svc, "messages", timeout=60, chat=str(chat), limit=limit).get("messages") or []
+    except (M.BridgeError, M.ConsentRequired, M.NotInstalled) as e:
+        raise ValueError(str(e)) from None
+    out = []
+    for x in got:
+        mine = bool(x.get("me") or x.get("out") or x.get("from") == "Вы")
+        out.append({"from": "Вы" if mine else str(x.get("from") or x.get("chat_name") or ""),
+                    "ts": float(x.get("ts") or 0), "text": str(x.get("text") or "")[:4000], "mine": mine})
+    return {"messages": sorted(out, key=lambda r: r["ts"])[-limit:]}
+
+
+def _ts(iso) -> float:
+    import datetime
+    try:
+        return datetime.datetime.fromisoformat(str(iso)).timestamp()
+    except (TypeError, ValueError):
+        return 0.0

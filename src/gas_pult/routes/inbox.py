@@ -26,5 +26,10 @@ def inbox_reply(self, b: dict):
     return inbox.reply(row, str(b.get("text") or ""))
 
 
-GET = {"/api/inbox": inbox_get}
+def inbox_chat(self, q: dict):
+    """GET /api/inbox/chat — переписка по нажатию на строку ленты (svc, chat, limit); для почты chat = «ящик:uid»"""
+    return inbox.thread(q.get("svc", ""), q.get("chat", ""), int(q.get("limit") or 30))
+
+
+GET = {"/api/inbox": inbox_get, "/api/inbox/chat": inbox_chat}
 POST = {"/api/inbox/read": inbox_read, "/api/inbox/reply": inbox_reply}
