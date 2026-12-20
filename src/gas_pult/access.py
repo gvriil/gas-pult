@@ -82,6 +82,9 @@ OWNER_ONLY |= {"/api/calendars/keys", "/api/calendars/key", "/api/calendars/key/
 MESSENGERS = ("/api/messengers", *(f"/api/messengers/{x}" for x in ("consent", "off", "tg/login", "tg/code",
                                                                    "tg/password", "link", "pair", "chats", "allow")))
 OWNER_ONLY |= set(MESSENGERS)
+# Почта за 1–2 шага (mailsetup.py): ящики лежат у пользователя сервера — владельцу; пространствам — позже.
+MAILBOX = ("/api/mailbox", "/api/mailbox/detect", "/api/mailbox/connect", "/api/mailbox/recheck", "/api/mailbox/revoke")
+OWNER_ONLY |= set(MAILBOX)
 OWNER_ONLY |= {"/api/project/delete", "/api/project/purge",   # удаление, архив и привязка папки —
                "/api/project/delete-preview", "/api/project/bind"}                                 # владельцу (GAS-24)
 # «Переименовать» и «О проекте» (владелец 19.12): и у человека — для проекта, который он создал (``by`` в

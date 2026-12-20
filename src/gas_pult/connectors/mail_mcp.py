@@ -487,11 +487,13 @@ def _send(box: str, msg: EmailMessage) -> None:
     name, cfg = _box(box)
     host, port = cfg["smtp_host"], int(cfg.get("smtp_port") or 465)
     try:
-        if cfg["tls"]:
+        if cfg["tls"] and port != 587 and cfg.get("smtp_security") != "starttls":
             s = smtplib.SMTP_SSL(host, port, timeout=TIMEOUT, context=ssl.create_default_context(), local_hostname=EHLO)
         else:
             s = smtplib.SMTP(host, port, timeout=TIMEOUT, local_hostname=EHLO)
         with s:
+            if cfg["tls"] and not isinstance(s, smtplib.SMTP_SSL):      # порт 587 (iCloud, Outlook): STARTTLS
+                s.starttls(context=ssl.create_default_context())
             s.login(cfg["user"], cfg["app_password"])
             s.send_message(msg)
     except smtplib.SMTPAuthenticationError as e:

@@ -6,7 +6,7 @@ Telegram, привязка Signal / WhatsApp, чаты для модели, «О
 ``routes/__init__.py``.
 """
 
-from gas_pult import access
+from gas_pult import access, mailsetup
 from gas_pult import messengers as M
 from gas_pult.messengers import panel as messengers_panel
 from gas_pult.routes import consent
@@ -29,5 +29,36 @@ def messengers_post(self, path: str, b: dict):
     return messengers_panel.post(path, b, self.terms_uid())
 
 
-GET = {"/api/messengers": messengers}
+def mailbox_list(self, q: dict):
+    """GET /api/mailbox — подключённые ящики: адрес (маска), состояние, последняя удачная проверка; без паролей"""
+    return {"boxes": mailsetup.boxes(), "presets": [
+        {"id": k, "title": v["title"], "oauth": bool(v.get("oauth"))} for k, v in mailsetup.PRESETS.items()]}
+
+
+def mailbox_detect(self, b: dict):
+    """POST /api/mailbox/detect — по адресу: сервис, серверы IMAP/SMTP, где взять пароль приложения"""
+    return mailsetup.detect(str(b.get("email") or ""))
+
+
+def mailbox_connect(self, b: dict):
+    """POST /api/mailbox/connect — подключить ящик: серверы сами, приём и отправка проверяются раздельно"""
+    consent.require(self, "connector:mail")
+    return mailsetup.connect(str(b.get("email") or ""), str(b.get("password") or ""), str(b.get("host") or ""),
+                             str(b.get("smtp_host") or ""), int(b.get("imap_port") or 993),
+                             int(b.get("smtp_port") or 0))
+
+
+def mailbox_recheck(self, b: dict):
+    """POST /api/mailbox/recheck — «Переподключить»: проверить приём и отправку сохранённого ящика ещё раз"""
+    return mailsetup.recheck(str(b.get("box") or ""))
+
+
+def mailbox_revoke(self, b: dict):
+    """POST /api/mailbox/revoke — «Отозвать»: стереть ящик с сервера"""
+    return mailsetup.revoke(str(b.get("box") or ""))
+
+
+GET = {"/api/messengers": messengers, "/api/mailbox": mailbox_list}
+POST = {"/api/mailbox/detect": mailbox_detect, "/api/mailbox/connect": mailbox_connect,
+        "/api/mailbox/recheck": mailbox_recheck, "/api/mailbox/revoke": mailbox_revoke}
 POST_P = {POST_PATHS: messengers_post}
