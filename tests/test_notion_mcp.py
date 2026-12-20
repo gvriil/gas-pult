@@ -1,0 +1,121 @@
+"""Notion по ключу интеграции (#1007): поиск, чтение, запись только после «Да»; ключ не в ответах; пресет «ключ»."""
+
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+
+from gas_pult import mcp
+from gas_pult.connectors import _core, notion_mcp
+
+KEY = "ntn_" + "k" * 30
+PAGE = "11111111-2222-3333-4444-555555555555"
+SEEN = []
+PROPS = {"Name": {"type": "title", "title": [{"plain_text": "План"}]}}
+
+
+class Fake(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def send(self, obj, code=200):
+        raw = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def handle_any(self, method):
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        SEEN.append((method, self.path, body, self.headers.get("Authorization"), self.headers.get("Notion-Version")))
+        if self.headers.get("Authorization") != f"Bearer {KEY}":
+            return self.send({"object": "error", "message": f"bad token {KEY}"}, 401)
+        p = self.path.split("?")[0]
+        if p == "/users/me":
+            return self.send({"name": "GASTECH test"})
+        if p == "/search":
+            return self.send({"results": [{"object": "page", "id": PAGE, "url": "https://notion.so/x",
+                                           "last_edited_time": "2026-12-20T10:00:00Z", "properties": PROPS}]})
+        if p == f"/pages/{PAGE}" and method == "GET":
+            return self.send({"object": "page", "id": PAGE, "url": "https://notion.so/x", "properties": PROPS})
+        if p == f"/blocks/{PAGE}/children" and method == "GET":
+            return self.send({"results": [
+                {"type": "heading_1", "heading_1": {"rich_text": [{"plain_text": "Цели"}]}},
+                {"type": "to_do", "to_do": {"checked": True, "rich_text": [{"plain_text": "меню"}]}}],
+                "has_more": False})
+        if p == f"/blocks/{PAGE}/children" and method == "PATCH":
+            return self.send({"results": []})
+        self.send({"object": "error", "message": "нет"}, 404)
+
+    def do_GET(self):
+        self.handle_any("GET")
+
+    def do_POST(self):
+        self.handle_any("POST")
+
+    def do_PATCH(self):
+        self.handle_any("PATCH")
+
+
+@pytest.fixture
+def notion(tmp_path, monkeypatch):
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setenv("GAS_NOTION_BASE", f"http://127.0.0.1:{srv.server_address[1]}")
+    f = tmp_path / "notion.token"
+    f.write_text(KEY + "\n")
+    monkeypatch.setenv("GAS_NOTION_KEY_FILE", str(f))
+    monkeypatch.setenv("GAS_PULT_DATA_DIR", str(tmp_path / "data"))
+    SEEN.clear()
+    yield
+    srv.shutdown()
+
+
+def test_search_and_read_page(notion):
+    rows = notion_mcp.search({"query": "план"})
+    assert rows[0]["title"] == "План" and rows[0]["id"] == PAGE
+    page = notion_mcp.get_page({"page_id": PAGE})
+    assert page["title"] == "План" and "# Цели" in page["text"] and "[x] меню" in page["text"]
+    assert all(s[3] == f"Bearer {KEY}" and s[4] == "2022-06-28" for s in SEEN)
+
+
+def test_write_only_after_human_yes_and_key_not_in_errors(notion):
+    prop = notion_mcp.propose_append({"page_id": PAGE, "text": "Добавить пункт про зиму"})
+    assert not any(s[0] == "PATCH" for s in SEEN)                       # черновик ничего не пишет
+    with pytest.raises(_core.ToolError):                                 # без «Да» человека — отказ
+        notion_mcp.apply({"id": prop["id"]})
+    assert not any(s[0] == "PATCH" for s in SEEN)
+    with pytest.raises(_core.ToolError) as e:
+        notion_mcp._id("не id")
+    assert KEY not in str(e.value)
+
+
+def test_bad_key_message_hides_key(notion, monkeypatch, tmp_path):
+    other = "ntn_" + "z" * 30
+    with pytest.raises(_core.ToolError) as e:
+        notion_mcp.check(other)
+    assert other not in str(e.value) and "ключ не подходит" in str(e.value)
+    with pytest.raises(_core.ToolError, match="начинается с ntn_"):
+        notion_mcp.check("короткий")
+
+
+def test_preset_adds_notion_key_file_and_alt(notion, monkeypatch):
+    calls = []
+
+    def fake_claude(*args, **k):
+        calls.append(args)
+        import subprocess
+        return subprocess.CompletedProcess(args, 0, "", "")
+    monkeypatch.setattr(mcp, "_claude", fake_claude)
+    assert next(c for c in mcp.CONNECTORS if c["id"] == "notion")["alt"] == "notion-key"
+    mcp.Mcp().add("notion-key", "notion-own", {"token": KEY})
+    cfg = json.loads(calls[0][2])
+    assert KEY not in " ".join(calls[0]) and cfg["args"] == [str(mcp.NOTION_SERVER)]
+    f = Path(cfg["env"]["GAS_NOTION_KEY_FILE"])
+    assert f.read_text().strip() == KEY and f.stat().st_mode & 0o777 == 0o600
+    with pytest.raises(ValueError, match="ключ не подходит"):
+        mcp.Mcp().add("notion-key", "n2", {"token": "ntn_" + "q" * 30})
+    mcp.Mcp().remove("notion-own")
+    assert not f.exists()

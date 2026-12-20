@@ -152,3 +152,20 @@ def test_token_endpoint_needs_consent_and_only_vk_max(monkeypatch):
     M.consent("vk", 1, True)
     monkeypatch.setattr(M, "call", lambda svc, op, **k: {"ok": True, "who": "Сообщество"})
     assert panel.post("/api/messengers/token", {"svc": "vk", "token": TOKEN}, 1)["who"] == "Сообщество"
+
+
+def test_max_falls_back_to_old_host_only_on_certificate_error(monkeypatch):
+    monkeypatch.delenv("GAS_MSG_MAX_API", raising=False)
+    seen = []
+
+    def fake(method, url, headers, body=None, timeout=40):
+        seen.append(url)
+        if "platform-api2" in url:
+            raise RuntimeError("сервер не ответил: [SSL: CERTIFICATE_VERIFY_FAILED]")
+        return {"name": "Бот"}
+    monkeypatch.setattr(tokenbot, "_http", fake)
+    assert tokenbot.Max(M.svc_dir("max"))._api("GET", "/me", TOKEN) == {"name": "Бот"}
+    assert seen == ["https://platform-api2.max.ru/me", "https://platform-api.max.ru/me"]
+    monkeypatch.setattr(tokenbot, "_http", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("сервер ответил 401")))
+    with pytest.raises(RuntimeError, match="401"):
+        tokenbot.Max(M.svc_dir("max"))._api("GET", "/me", TOKEN)
