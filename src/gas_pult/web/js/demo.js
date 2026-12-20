@@ -1125,6 +1125,7 @@ function demoApi(path, body) {
     ...(projData?.projects || []).slice(0, 2).map((p) => ({ project: p.id, name: p.name, w: "", title: "" }))], route: { type: "text", profile: "claude", model: "haiku", name: "Haiku 5.5", effort: "medium" } });
   if (key === "/api/route") return Promise.resolve({ route: /сайт|браузер|форм/i.test(body?.text || "") ? { type: "browser", title: "рутина в браузере", profile: "claude", model: "haiku", name: "Haiku 5.5", why: "80/80 и 16/16, ≈ $0.04 за 8 задач" } : null });
   if (key === "/api/messengers" || key.startsWith("/api/messengers/")) return Promise.resolve(demoMsg(key, body || {}));
+  if (key === "/api/mailbox" || key.startsWith("/api/mailbox/")) return Promise.resolve(demoMail(key, body || {}));
   if (key === "/api/calendars/keys") return Promise.resolve({ calendars: [{ kind: "google", title: "Google Календарь", on: false }] });
   if (key === "/api/calendars/key") return Promise.resolve({ ok: true, checked: "событий в календаре: 12" });
   if (key === "/api/tts/about") {                     // «Что здесь умеет» → «Прослушать»: в демо — секунда тишины (WAV)
@@ -1395,6 +1396,19 @@ function demoMeeting(path, body) {
   if (p.endsWith("/card")) return demoCard(p === "/api/mt/card" ? DEMO_MT.list[0] : v);
   if (p === "/api/meeting/share") return Promise.resolve({ url: location.origin + "/#focus=demo-meeting-demo-meeting-demo", id: "f8", exp: Math.floor(Date.now() / 1000) + 30 * 86400, name: v.title, mode: "meeting", max: 50 });
   return Promise.reject(new Error("нет такого метода"));
+}
+// «Почта» в демо (js/mailbox.js): адрес → сервис находится сам; ящик «подключается» на примере
+function demoMail(key, b) {
+  const m = demoApi.mail ||= [];
+  if (key === "/api/mailbox") return { boxes: m, presets: [{ id: "gmail", title: "Gmail", oauth: false }, { id: "yandex", title: "Яндекс Почта", oauth: false }] };
+  const dom = String(b.email || "").split("@")[1] || "";
+  if (key === "/api/mailbox/detect") return /outlook|hotmail|live\./.test(dom) ? { service: "outlook", title: "Outlook", oauth: true, manual: false, note: "Пароли приложений по IMAP не принимаются." }
+    : /gmail/.test(dom) ? { service: "gmail", title: "Gmail", imap: "imap.gmail.com", smtp: "smtp.gmail.com", pw_url: "https://myaccount.google.com/apppasswords", note: "Нужна двухэтапная проверка Google.", oauth: false, manual: false }
+    : /yandex/.test(dom) ? { service: "yandex", title: "Яндекс Почта", imap: "imap.yandex.ru", smtp: "smtp.yandex.ru", pw_url: "https://id.yandex.ru/security/app-passwords", note: "", oauth: false, manual: false }
+    : { service: "", title: "", oauth: false, manual: true };
+  if (key === "/api/mailbox/connect") { m.push({ box: "demo", who: "d***@" + dom, host: "imap." + dom, last_sync: 0, receive: { ok: true }, send: { ok: true }, state: "connected" }); return { state: "connected", receive: { ok: true }, send: { ok: true }, box: "demo" }; }
+  if (key === "/api/mailbox/revoke") { demoApi.mail = m.filter((x) => x.box !== b.box); return { ok: true }; }
+  return { ok: true };
 }
 // «Мессенджеры» в демо (js/messengers.js): выбор, вход и QR — на примерах; QR — нарисованный образец, не настоящий
 function demoMsg(key, b) {
