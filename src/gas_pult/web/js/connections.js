@@ -9,7 +9,7 @@ const CSS = `
 .cn-search { position: sticky; top: 0; z-index: 2; background: var(--bg-canvas); padding: 4px 0 8px; }
 .cn-search .inp { display: flex; align-items: center; gap: 8px; }
 .cn-search input { flex: 1; min-width: 0; }
-.cn-cat { margin-top: 4px; }
+.cn-cat { margin-top: 4px; scroll-margin-top: 64px; }   /* заголовок группы — под липким поиском не прячется */
 .cn-cat[hidden], .tile[hidden], .cn-conn .chip[hidden] { display: none !important; }
 .tile .cn-st { align-self: flex-start; margin-top: auto; }
 .tile.cn-err { border-color: color-mix(in srgb, var(--status-danger) 45%, var(--border-subtle)); }
@@ -176,7 +176,7 @@ export function render(box, d, keep) {
       const models = id === "models" && meta?.role === "owner" && !FOCUS;   // ключи моделей — здесь (бывший блок «Модели»)
       return `<section class="cn-cat" data-cat="${esc(id)}" data-t="${esc(low(title))}"${models ? ' id="modelsBox" data-tour="models"' : ""}><div class="section">${esc(title)}</div>
         ${models ? `<p class="note">${EX ? esc(T("ex.conn.note")) : "Кроме Claude сессия может работать на моделях других поставщиков — по их ключу. Поставщик выбирается при «Новой сессии»."}</p>` : ""}
-        ${mine.length || more || go ? `<div class="tiles">${mine.map(tile).join("")}${go}${more}</div>` : ""}${extra}</section>`;
+        ${mine.length || more || go ? `<div class="tiles">${mine.filter((x) => x.st !== "no").map(tile).join("")}${go}${mine.filter((x) => x.st === "no").map(tile).join("")}${more}</div>` : ""}${extra}</section>`;
     }).join("")}
     <div class="cn-empty" id="connNone" hidden>Ничего не нашлось<br><button class="btn ghost sm" id="connReset">${ic("x")}Сбросить поиск</button></div>
     ${d.focus ? "" : `<button class="btn ghost" id="mcpRefresh" style="margin-top:12px">${ic("refresh")}Обновить список</button>`}`;

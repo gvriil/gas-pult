@@ -100,6 +100,8 @@
   #backBtn { transition: transform .2s var(--ease-out), background .2s, box-shadow .2s; }
   .top.hide #backBtn { transform: translateY(calc(var(--top-h, 56px) * 1.05)); background: var(--bg-surface);
                        box-shadow: 0 2px 10px rgba(0,0,0,.18); border-radius: 50%; }
+  /* круглая «назад» висит над левым краем содержимого — липкий поиск «Подключений» обходит её */
+  body:has(.top.hide #backBtn:not([hidden])) .cn-search .inp { padding-left: 52px; }
   .toprow { padding: 8px 8px 8px 12px; display: flex; align-items: center; gap: 4px; }
   .tabsbar { padding: 0 12px 8px; } .tabsbar .seg { margin: 0; }
   .titles { flex: 1; min-width: 0; padding: 0 4px; }
