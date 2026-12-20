@@ -697,13 +697,14 @@ function demoApi(path, body) {
   R["/api/close"] = { result: "закрыто", draft: "" };
   if (path.startsWith("/api/bridge/")) return demoBridge(path, body);   // «Компьютеры» (мост, 21.11)
   if (path.startsWith("/api/meeting") || path.startsWith("/api/mt")) return demoMeeting(path, body);   // протоколы встреч (22.11)
+  if (path === "/api/tracks/act") return Promise.resolve({ ok: true, sent: body?.act !== "done", task: { id: body?.id, state: body?.act === "done" ? "закрыта" : "в_работе", open: body?.act !== "done", window: "gas-pult-pr", what: "Отчёт по продажам за неделю", to: "чат «Магазин»", updated: "2026-12-20 12:00", check: "чат «Магазин» отметит готово", last: "", stale: false } });
   if (path === "/api/tracks") {                         // «Поручения» (track штаба) — примеры, только чтение
     const d = (h) => { const x = new Date(Date.now() - h * 3600e3); const p = (n) => String(n).padStart(2, "0");
       return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())} ${p(x.getHours())}:${p(x.getMinutes())}`; };
     return Promise.resolve({ src: true, tasks: [
-      { id: "T7", what: "Счёт поставщику на 48 000 ₽ — согласовать сроки", to: "Бухгалтер (Telegram)", state: "ответ_получен", open: true, owner: true, age_h: 5, created: d(5), updated: d(1), check: "ответ в Telegram — проверка раз в 5 минут", last: "Согласен на оплату до пятницы", stale: false },
+      { id: "T7", what: "Счёт поставщику на 48 000 ₽ — согласовать сроки", to: "Бухгалтер (Telegram)", window: "", state: "ответ_получен", open: true, owner: true, age_h: 5, created: d(5), updated: d(1), check: "ответ в Telegram — проверка раз в 5 минут", last: "Согласен на оплату до пятницы", stale: false },
       { id: "T6", what: "Анкета клиента: уточнить объём склада", to: "Клиент (анкета)", state: "передана", open: true, owner: true, age_h: 40, created: d(40), updated: d(30), check: "отметит штаб", last: "", stale: true },
-      { id: "T5", what: "Отчёт по продажам за неделю", to: "чат «Магазин»", state: "в_работе", open: true, created: d(3), updated: d(2), check: "чат «Магазин» отметит готово", last: "Собираю данные МойСклад", stale: false },
+      { id: "T5", what: "Отчёт по продажам за неделю", to: "чат «Магазин»", window: "gas-pult-pr", state: "в_работе", open: true, created: d(3), updated: d(2), check: "чат «Магазин» отметит готово", last: "Собираю данные МойСклад", stale: false },
       { id: "T4", what: "Встреча с поставщиком в четверг", to: "Поставщик (Telegram)", state: "закрыта", open: false, created: d(50), updated: d(20), check: "ответ в Telegram — проверка раз в 5 минут", last: "Подтвердил 12:30", stale: false }] });
   }
   if (path === "/api/board") return Promise.resolve({ src: true, name: "доска.md", at: Date.now() / 1000 - 1800,   // экран «Штаб» — примеры

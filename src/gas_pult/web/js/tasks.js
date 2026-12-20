@@ -130,7 +130,8 @@ const TRK_CSS = `.trk-c { margin: 0 16px 8px; padding: 10px 12px; border: 1px so
 .trk-c .m { margin-top: 4px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); }
 .trk-c .m .st { color: var(--text-primary); font-weight: 600; } .trk-c.r .m .st, .trk-c .m .old { color: var(--status-error, #C2361A); }
 .trk-c .n { margin-top: 4px; font-size: calc(12px * var(--fz, 1)); color: var(--text-muted); overflow-wrap: anywhere; }
-.trk-c .n summary { cursor: pointer; min-height: 24px; color: var(--text-secondary); }`;
+.trk-c .n summary { cursor: pointer; min-height: 24px; color: var(--text-secondary); }
+.trk-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }`;
 let TRK = null;
 const trkRed = (t) => t.stale || t.state === "провал" || t.state === "нужно_решение";
 function trkCard(t) {
@@ -138,7 +139,36 @@ function trkCard(t) {
     `обновлено ${esc(t.updated.slice(8, 10) + "." + t.updated.slice(5, 7) + " " + t.updated.slice(11, 16))}`,
     t.stale ? '<span class="old">без движения больше суток</span>' : ""].filter(Boolean).join(" · ");
   return `<div class="trk-c${trkRed(t) ? " r" : ""}" title="${esc(t.id)}"><b>${esc(t.what)}</b><div class="m">${meta}</div>`
-    + `<details class="n"><summary>Подробнее</summary>Проверка: ${esc(t.check)}${t.last ? " · " + esc(t.last) : ""}</details></div>`;
+    + `<details class="n"><summary>Подробнее</summary>Проверка: ${esc(t.check)}${t.last ? " · " + esc(t.last) : ""}</details>${trkActs(t)}</div>`;
+}
+// Действия владельца на карточке (1007-ветка 20.12): запись — только командой track (сервер, tracks.act); «удалить» нет
+function trkActs(t) {
+  const b = (a, label, cls = "ghost") => `<button type="button" class="btn ${cls} sm" data-trk="${a}" data-id="${esc(t.id)}">${label}</button>`;
+  const back = ["готово", "ответ_получен", "закрыта", "провал"].includes(t.state);
+  return `<div class="trk-acts">${t.window ? b("open", "Открыть окно") : ""}${t.open ? b("done", "Подтвердить", back ? "" : "ghost") : ""}${back ? b("reopen", "Вернуть в работу") : ""}${t.open ? b("change", "Изменить") : ""}</div>`;
+}
+const TRK_FORM = { done: ["Подтвердить результат", "Итог (необязательно)", "Подтвердить", false], reopen: ["Вернуть в работу", "Что доработать — это уйдёт исполнителю", "Вернуть", true],
+  change: ["Изменить поручение", "Что изменить — это уйдёт исполнителю", "Отправить", true] };
+function trkForm(act, t, after) {
+  const [title, ph, go, need] = TRK_FORM[act];
+  const bg = sSheet(hv("sheet.tasks"), title, `<p class="note"><b>${esc(t.what)}</b></p>
+    <div class="field"><textarea id="trkText" rows="4" maxlength="500" placeholder="${esc(ph)}" aria-label="${esc(ph)}"></textarea></div>
+    ${act === "change" ? '<div class="field"><label for="trkDue">Новый срок (необязательно)</label><input id="trkDue" type="date"></div>' : ""}
+    <button class="btn cc-main" id="trkGo" type="button">${go}</button><div id="trkOut"></div>
+    <p class="note">${act === "done" ? "Поручение станет «закрыта» с вашим итогом." : "Запись попадёт в журнал поручения, а исполнителю уйдёт сообщение."} Ничего не удаляется.</p>`, () => {}, "Отмена");
+  $("trkGo").onclick = (e) => {
+    const text = $("trkText").value.trim();
+    if (need && !text) { $("trkOut").innerHTML = '<div class="result bad">' + ic("warn") + "<span>Напишите текст — без него исполнитель не поймёт, что менять.</span></div>"; return; }
+    busy(e.currentTarget, "Записываю…", async () => {
+      try {
+        const r = await api("/api/tracks/act", { id: t.id, act, text, due: $("trkDue")?.value || "" });
+        bg.remove(); haptic("notificationOccurred", "success");
+        toast(act === "done" ? "Поручение закрыто" : r.sent ? "Записано, исполнителю отправлено" : "Записано. Окно исполнителя не найдено — сообщение не доставлено", 4500);
+        after();
+      } catch (err) { $("trkOut").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(err.message)}</span></div>`; haptic("notificationOccurred", "error"); }
+    });
+  };
+  setTimeout(() => $("trkText")?.focus(), 60);
 }
 function trkHtml(f) {
   if (!TRK?.tasks?.length) return "";
@@ -190,6 +220,11 @@ function tasksSheet(keep) {
   bg.addEventListener("click", (e) => {
     if (e.target === bg || e.target.closest("[data-close]")) return bg.remove();
     const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.trk) {
+      const t = TRK?.tasks?.find((x) => x.id === b.dataset.id); if (!t) return;
+      if (b.dataset.trk === "open") return part("winlink").then((m) => { bg.remove(); m.open(t.window); });
+      return trkForm(b.dataset.trk, t, () => api("/api/tracks").then((d) => { TRK = d; const box = bg.querySelector("#trkBox"); if (box) box.innerHTML = trkHtml(folds()); }));
+    }
     if (b.dataset.fold) return fold(b.dataset.fold);
     if (b.dataset.due != null) { const d = bg.querySelector("#tskDue"); try { d.showPicker(); } catch (er) { d.focus(); } return; }
     if (b.dataset.chat) { const t = byId(b.dataset.chat); Y = sh.scrollTop; bg.remove(); return t && openSession(t.chat_now); }
