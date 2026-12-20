@@ -156,3 +156,21 @@ def test_space_data_tiles_calendar_and_drive_note(tmp_path):
                          "console.log(JSON.stringify({ cal: t.includes('Календарь'), drive: t.includes('подключает владелец'),"
                          " off: t.includes('aria-disabled') }));")
     assert got == {"cal": True, "drive": True, "off": True}              # Диск — честная пометка, а не кнопка-пустышка
+
+
+@pytest.mark.parametrize("role,space,tile", [("member", False, True), ("admin", False, True), ("owner", False, False),
+                                             ("member", True, False), ("viewer", False, False)])
+def test_icloud_tile_for_person_not_owner_or_space(tmp_path, role, space, tile):
+    """Календарь iCloud: у участника и админа без пространства — плитка в «Данных»; у владельца — в «Календарях»
+    (calkeys.js), в пространстве — отдельный шаг."""
+    got = node(tmp_path, f"globalThis.meta = {{ role: '{role}', space: {str(space).lower()} }};\n"
+                         "console.log(JSON.stringify(C.goTiles('data', { focus: false }).includes('data-go=\"icloud\"')));")
+    assert got is tile
+
+
+def test_icloud_card_text():
+    root = Path(__file__).resolve().parent.parent / "src/gas_pult/web/js"
+    ck = (root / "calkeys.js").read_text(encoding="utf-8")
+    assert "https://account.apple.com" in ck and "«Пароли приложений»" in ck and "/api/calendars/icloud/check" in ck
+    assert '"/api/mcp/add", { preset: "icloud"' in ck and 'data-calkey="icloud"' in ck and 'kind === "icloud"' in ck
+    assert 'p.id === "icloud"' in (root / "connections.js").read_text(encoding="utf-8")       # прежняя плитка скрыта

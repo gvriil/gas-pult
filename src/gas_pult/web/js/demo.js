@@ -1130,6 +1130,8 @@ function demoApi(path, body) {
     ...(projData?.projects || []).slice(0, 2).map((p) => ({ project: p.id, name: p.name, w: "", title: "" }))], route: { type: "text", profile: "claude", model: "haiku", name: "Haiku 5.5", effort: "medium" } });
   if (key === "/api/route") return Promise.resolve({ route: /сайт|браузер|форм/i.test(body?.text || "") ? { type: "browser", title: "рутина в браузере", profile: "claude", model: "haiku", name: "Haiku 5.5", why: "80/80 и 16/16, ≈ $0.04 за 8 задач" } : null });
   if (key === "/api/messengers" || key.startsWith("/api/messengers/")) return Promise.resolve(demoMsg(key, body || {}));
+  if (key === "/api/calendars/icloud/check") return /^[a-z]{4}-?[a-z]{4}-?[a-z]{4}-?[a-z]{4}$/.test(String(body?.token || "").toLowerCase().replace(/\s/g, ""))
+    ? Promise.resolve({ ok: true, calendars: 2, checked: "календарей в iCloud: 2" }) : Promise.reject(new Error("Apple не принял Apple ID или пароль приложения. Пароль создаётся на account.apple.com («Пароли приложений»), впишите его целиком; обычный пароль Apple не подходит."));
   if (key === "/api/mailbox" || key.startsWith("/api/mailbox/")) return Promise.resolve(demoMail(key, body || {}));
   if (key === "/api/calendars/keys") return Promise.resolve({ calendars: [{ kind: "google", title: "Google Календарь", on: false }] });
   if (key === "/api/calendars/key") return Promise.resolve({ ok: true, checked: "событий в календаре: 12" });
