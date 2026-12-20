@@ -133,3 +133,17 @@ def test_core_and_brief_use_the_same_rule():
     assert 'const effTz = () => meta?.prefs?.tz || meta?.prefs?.tz_default || "";' in html
     assert "const tz = effTz() ? { timeZone: effTz() } : {};" in html                # время сообщений в чате
     assert "effTz()" in brief.split("const tzName")[1].split("\n};")[0]              # «Сегодня» — тот же порядок
+
+
+def test_reset_to_default_returns_napomni_to_space_zone(world, monkeypatch):  # noqa: F811
+    """«Вернуть по умолчанию» у человека пространства: napomni тоже возвращается на пояс пространства."""
+    import json
+    w, called = world, []
+    f = w["root"] / "demo" / tenants.META
+    f.write_text(json.dumps({**json.loads(f.read_text()), "jurisdiction": "AE"}))
+    monkeypatch.setattr(space_remind, "set_tz", lambda slug, tz, **k: called.append((slug, tz)) or True)
+    tcall(w, "/api/prefs", {"tz": "Europe/Berlin"})
+    tcall(w, "/api/prefs", {"tz": ""})
+    assert called == [("demo", "Europe/Berlin"), ("demo", "Asia/Dubai")]
+    code, _ = tcall(w, "/api/prefs", {"tz": ""}, who=OWNER)                            # владельцу napomni не трогаем
+    assert code == 200 and len(called) == 2

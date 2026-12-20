@@ -147,9 +147,11 @@ def prefs_set(self, b: dict):
     p = panel.people.set_prefs(uid, None if b.get("simple") is None else b.get("simple") is True,
                                None if lang is None else str(lang), None if rate is None else float(rate),
                                tz, menu_order=mo)
-    if tz and (slug := self.space()):                       # пояс человека пространства — и в его «Напомни …»
+    if tz is not None and (slug := self.space()):           # пояс человека пространства — и в его «Напомни …»
+        zone = tz or tenants.tz_of(tenants.load(slug) or {})   # «по умолчанию» — пояс пространства, расхождения нет
         try:
-            space_remind.set_tz(slug, tz)
+            if zone:
+                space_remind.set_tz(slug, zone)
         except (RuntimeError, ValueError, OSError):
             pass                                            # пояс сохранён у человека; napomni — при следующем входе
     return {**p, "simple": panel.prefs(uid, role)["simple"]}
