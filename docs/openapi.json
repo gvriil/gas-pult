@@ -10866,6 +10866,55 @@
    }
   },
 
+  "/api/tracks/act": {
+   "post": {
+    "summary": "действие владельца над поручением: принять, вернуть, изменить (только команда track)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_tracks_act",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "text": {},
+         "due": {},
+         "act": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/voice/choose": {
    "post": {
     "summary": "Выбрать голос озвучки",

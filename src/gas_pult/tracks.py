@@ -1,8 +1,10 @@
 """«Поручения» (владелец 27.11, GAS-60 Ф1; решение portfolio-hq 0011): что отправлено, кому и что с этим сейчас.
 
-Пишет одна команда — ``track`` штаба (``~/.local/state/tracks/tracks.json``); пульт только читает: ни одной записи
-отсюда, конфликтов нет. Для владельца — состояние, когда обновлено, как проверяется; открытое без движения дольше
-суток — ``stale`` (панель рисует красным). Закрытые не прячутся — отдаются тоже. ``owner`` — ждёт владельца
+Пишет одна команда — ``track`` штаба (``~/.local/state/tracks/tracks.json``): у неё замок и формат. Пульт файл сам
+не пишет — читает его; действия владельца с карточки (``act``: принять, вернуть в работу, изменить) — ТОЛЬКО запуском
+``track state`` (запись в журнал поручения; «удалить» нет: «закрыта» с итогом — решение штаба 20.12).
+Для владельца — состояние, когда обновлено, как проверяется; открытое без движения дольше суток —
+``stale`` (панель рисует красным). Закрытые не прячутся — отдаются тоже. ``owner`` — ждёт владельца
 («владелец» в «кому» или «нужно решение»): блок «Решить сегодня» на экране «Сегодня», ``age_h`` — сколько часов ждёт.
 Только стандартная библиотека.
 """
@@ -11,6 +13,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import shutil
+import subprocess
 import time
 from pathlib import Path
 
@@ -64,7 +69,52 @@ def listing(f: Path | None = None, now: float | None = None) -> dict:
                     "age_h": round((now - (_ts(t.get("created")) or now)) / 3600, 1),
                     "state": state, "open": is_open, "created": str(t.get("created") or ""),
                     "updated": str(t.get("updated") or ""), "check": check_of(t),
+                    "window": str(t.get("window") or ""),
                     "last": str(log[-1].get("note") or "") if log else "",
                     "stale": is_open and bool(upd) and now - upd > STALE_H * 3600})
     out.sort(key=lambda x: (not x["open"], -_ts(x["updated"])))
     return {"src": True, "tasks": out}
+
+
+# ---------- действия владельца на карточке: только через команду track ----------
+ACTS = ("done", "reopen", "change")
+BY = "владелец (пульт)"
+_ID = re.compile(r"^T\d{3,6}$")
+_DUE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def binary() -> str:
+    return shutil.which("track") or str(Path.home() / ".local" / "bin" / "track")
+
+
+def act(tid: str, what: str, text: str = "", due: str = "", f: Path | None = None, run=subprocess.run) -> dict:
+    """Действие владельца над поручением. ``done`` — «закрыта» с итогом; ``reopen`` — «в_работе» (нужен комментарий);
+    ``change`` — запись «изменено» в журнал (состояние то же). Только команда ``track state``; ничего не удаляется.
+    Возвращает ``{task, say}``: ``say`` — что сообщить исполнителю (пусто — не надо)."""
+    tid, text, due = str(tid or "").strip().upper(), " ".join(str(text or "").split())[:500], str(due or "").strip()
+    if not _ID.match(tid):
+        raise ValueError("нет такого поручения")
+    if what not in ACTS:
+        raise ValueError("такого действия нет")
+    if due and not _DUE.match(due):
+        raise ValueError("срок — дата вида 2026-12-31")
+    t = next((x for x in listing(f)["tasks"] if x["id"] == tid), None)
+    if t is None:
+        raise ValueError("нет такого поручения")
+    if what in ("reopen", "change") and not text:
+        raise ValueError("напишите комментарий — он уйдёт исполнителю" if what == "reopen"
+                         else "напишите, что изменить")
+    if what == "done":
+        state, note, say = "закрыта", "Принято владельцем" + (": " + text if text else ""), ""
+    elif what == "reopen":
+        state, note = "в_работе", "Возвращено владельцем: " + text
+        say = f"Владелец вернул поручение {tid} в работу: {text}"
+    else:
+        state, note = t["state"], "Изменено владельцем: " + text + (f"; срок {due}" if due else "")
+        say = f"Владелец изменил поручение {tid}: {text}" + (f" (срок {due})" if due else "")
+    r = run([binary(), "state", tid, state, note], capture_output=True, text=True, timeout=60,
+            env={**os.environ, "TRACK_BY": BY})
+    if r.returncode != 0:
+        why = ((r.stderr or r.stdout).strip().splitlines() or ["?"])[-1][:200]
+        raise ValueError("команда track не приняла действие: " + why)
+    return {"task": next((x for x in listing(f)["tasks"] if x["id"] == tid), t), "say": say}

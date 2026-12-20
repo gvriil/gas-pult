@@ -81,6 +81,19 @@ def tracks_get(self, q: dict):
 
 
 
+def tracks_act(self, b: dict):
+    """POST /api/tracks/act — действие владельца над поручением: принять, вернуть, изменить (только команда track)"""
+    panel = self.panel
+    res = tracks.act(b.get("id"), str(b.get("act") or ""), b.get("text"), b.get("due"))
+    say, win = res.pop("say"), res["task"].get("window")
+    res["sent"] = False
+    if say and win:                                   # исполнитель — окно: сообщение уходит в его чат
+        w = next((x for x in panel.tmux.windows() if x.get("name") == win), None)
+        if w is not None:
+            res["sent"] = bool(panel.send(w, say))
+    return res
+
+
 def deadlines_get(self, q: dict):
     """GET /api/deadlines — «Подписки и балансы»: реестры сроков, неделя Claude, расход — только чтение"""
     cfg = self.panel.cfg
@@ -105,5 +118,6 @@ def overview_get(self, q: dict):
 
 GET = {"/api/brief": brief, "/api/tasks": tasks, "/api/tracks": tracks_get, "/api/deadlines": deadlines_get,
        "/api/board": board_get, "/api/overview": overview_get}
-POST = {"/api/brief/prefs": brief_prefs, "/api/brief/act": brief_act, "/api/tasks/add": tasks_add,
+POST = {"/api/tracks/act": tracks_act, "/api/brief/prefs": brief_prefs, "/api/brief/act": brief_act,
+        "/api/tasks/add": tasks_add,
         "/api/tasks/update": tasks_update, "/api/tasks/remove": tasks_remove, "/api/tasks/run": tasks_run}
