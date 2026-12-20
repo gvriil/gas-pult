@@ -298,7 +298,7 @@ def state(svc: str) -> dict:
     c, acc = consented(svc), account(svc)
     last = (svc_dir(svc) / "inbox.jsonl")
     out = {"id": svc, "title": TITLES[svc], "consented": bool(c), "consent_at": (c or {}).get("at", ""),
-           "last_sync": int(last.stat().st_mtime) if last.is_file() else 0,
+           "last_sync": int(last.stat().st_mtime) if last.is_file() else 0, "messages": len(inbox_read(svc_dir(svc))),
            "connected": bool(acc), "who": (acc or {}).get("who", ""), "running": running(svc),
            "install": need_install(svc), "text": CONSENT_TEXT[svc]}
     if svc == "telegram":
@@ -334,8 +334,8 @@ def card(svc: str) -> dict:
             else "ready")
     keys = svc == "telegram" and not s.get("api")                 # нет ключей приложения: их задаёт владелец
     return {"id": svc, "title": c["title"], "about": c["about"], "state": "needs_server_keys" if keys else step,
-            "who": s["who"], "last_sync": s.get("last_sync", 0), "consent": {"text": s["text"], "at": s["consent_at"]},
-            "install": s["install"], **extra}
+            "who": s["who"], "last_sync": s.get("last_sync", 0), "messages": s.get("messages", 0),
+            "consent": {"text": s["text"], "at": s["consent_at"]}, "install": s["install"], **extra}
 
 
 def states() -> dict:

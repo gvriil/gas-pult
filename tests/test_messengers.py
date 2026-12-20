@@ -469,6 +469,7 @@ def test_disconnect_wipes_session_and_choice():
     M.inbox_append(d, [{"chat": "1", "text": "x", "ts": 1}])
     panel.drop_mcp("whatsapp", claude=lambda *a: None)
     M.write_private(d / "names.json", "{}")
+    assert M.state("whatsapp")["messages"] == 1 and M.card("whatsapp")["messages"] == 1   # число — до стирания
     M.disconnect("whatsapp")
     assert not any(x.name in ("auth", "account.json", "consent.json") for x in d.iterdir())
     assert (d / "inbox.jsonl").is_file() and (d / "names.json").is_file()        # переписка не пропадает без «да»
