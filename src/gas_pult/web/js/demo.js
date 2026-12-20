@@ -915,6 +915,11 @@ function demoApi(path, body) {
     { id: "minimax/minimax-m3.1-flash", name: "MiniMax M3.1 Flash", in: 0.075, out: 0.30 },
     { id: "moonshotai/kimi-k2.7-code", name: "Kimi K2.7 Code", in: 0.63, out: 3.50 }] };
   if (params.has("upd")) { R["/api/meta"].build = "demo-1"; R["/api/sessions"].build = "demo-2"; }   // ?upd — вышла новая версия
+  // версия LGD: подпись в настройках всегда; ?lgdnews — окно «Что нового — LGD x.y.z» после обновления
+  R["/api/meta"].lgd = { tag: "lgd-1.4.2", label: "LGD 1.4.2", exact: true, kinds: ["добавлено"], lines: [], rows: [
+    { id: "2026-12-20stt-gigaam", title: "Диктовка: текст со знаками препинания", items: ["После «Стоп» итог уточняется: заглавные буквы, запятые, названия латиницей"] },
+    { id: "2026-12-20stale-lines", title: "Зависшие строки в чате пропадают", items: ["«В очереди» снимается, когда сообщение уже прочитано"] },
+    { id: "2026-12-20lgd", title: "Версии LGD", items: ["Номер версии виден в настройках, а после обновления — что нового"] }] };
   if (params.has("tester") || params.has("slink")) {   // ?tester — тестировщик демо-пространства; ?slink — вход по ссылке на него (GAS-38)
     R["/api/meta"].space = { slug: "demo", title: "Демо для бухгалтерии", ready: true }; R["/api/meta"].role = "member"; R["/api/meta"].projects = [];
     if (params.has("slink")) Object.assign(R["/api/meta"], { via: "slink", uid: null, tty: false, slink: { name: "Кафе — показ партнёру", exp: Math.floor(Date.now() / 1000) + 7 * 86400, forever: false, rights: "full", terms_line: true } });
