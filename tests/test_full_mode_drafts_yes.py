@@ -13,9 +13,9 @@ WEB = Path(monitor.__file__).parents[1] / "web"
 def test_full_mode_has_block():
     html = (WEB / "index.html").read_text(encoding="utf-8")
     assert 'id="fullYes"' in html
-    assert "fullYesLoad()" in html and "function fullYesPaint" in html
+    assert "fullYesLoad()" in html and "FY.drf.paint(" in html
     js = (WEB / "js" / "drafts.js").read_text(encoding="utf-8")
-    assert re.search(r"export const waiting\b", js) and re.search(r"export const recents\b", js)
+    assert re.search(r"export function paint\b", js)
 
 
 def _fake(tmp_path, sent):

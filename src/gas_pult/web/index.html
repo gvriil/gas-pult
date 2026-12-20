@@ -3924,7 +3924,7 @@ async function refresh() {
     watchSessions(sessions); fallbackNotices(d.fallback || []);
     if (FOCUS) focusNew();                             // ссылка: агент открыл ещё чат — шторка чатов и подсказка
     checkBuild(d);
-    fullYesLoad();                                     // карточки черновиков коннекторов в полном режиме
+    fullYesLoad();
     if (view === "session" && cur()?.rev) store(seenKey(cur()), cur().rev);   // вы в сессии — значит, видели
     attnBadge();
     // Без «обновлено ЧЧ:ММ:СС» (план UX, пункт 9): о связи говорит только плашка «Нет связи»; текст не меняется
@@ -7501,22 +7501,12 @@ function sSecs() {
   const tips = $("sTips"); tips.hidden = !SIM.sec;
   tips.innerHTML = SIM.sec ? `<p class="note">${esc(T("sec.tips"))}</p><div class="scn-opts">${[1, 2, 3].map((n) => sChip(false, `data-tip="sec.${SIM.sec}.p${n}"`, T(`sec.${SIM.sec}.p${n}`))).join("")}</div>` : "";
 }
-// «Ждут вашего Да» в ПОЛНОМ режиме (владелец 20.12: «Да» на черновик WhatsApp было некуда нажать — карточки были только
-// в простом режиме). Блок виден на любом экране; черновик из этого чата (pane окна) — первым и с рамкой.
+// «Ждут вашего Да» в полном режиме (20.12: «Да» на черновик было некуда нажать) — блок на любом экране, js/drafts.js.
 const FY = { drf: null };
 async function fullYesLoad(force) {
   if (SIM.on || FOCUS || document.hidden || !meta || meta.role === "viewer" || !(meta.role === "owner" || meta.space)) return;
-  try { FY.drf ??= await part("drafts"); await FY.drf.load(force); FY.drf.bind($("fullYes"), () => fullYesPaint()); } catch (e) { /* нет — нет карточек */ }
-  fullYesPaint();
-}
-function fullYesPaint() {
-  const box = $("fullYes"); if (!box || !FY.drf) return;
-  const all = FY.drf.waiting(), mine = all.filter((d) => d.w && d.w === current), rest = all.filter((d) => !mine.includes(d));
-  const shown = [...mine, ...rest].slice(0, 4), st = FY.drf.status(FY.drf.recents().slice(0, 3));
-  const html = (all.length ? `<p class="s-lbl">Ждут вашего «Да» · ${all.length}</p>${FY.drf.cards(shown).replace(/class="s-yc drf"([^>]*data-drf="([^"]+)")/g,
-      (m, rest2, key) => `class="s-yc drf${mine.some((d) => d.svc + ":" + d.id === key) ? " mine" : ""}"${rest2}`)}${all.length > shown.length ? `<p class="note">и ещё ${all.length - shown.length} — в других чатах</p>` : ""}` : "") + st;
-  if (box.__h !== html) { box.__h = html; box.innerHTML = html; }
-  box.hidden = !html;
+  try { FY.drf ??= await part("drafts"); await FY.drf.load(force); FY.drf.bind($("fullYes"), () => FY.drf.paint($("fullYes"), current)); } catch (e) { /* нет — нет карточек */ }
+  FY.drf?.paint($("fullYes"), current);
 }
 // «Ждут вашего Да»: другие агенты, которые ждут решения. «Да» — только у понятных вопросов (есть пункт «Да» первого
 // уровня), иначе — «Открыть»: решение принимается в разговоре, где видно подробности.
