@@ -214,6 +214,7 @@ SPACE_EMPTY = {"/api/mcp": {"servers": [], "presets": [], "connectors": [], "car
 # метки — красная проверка rules (``api_spec.unlabeled``), а не молчаливый 403 у клиента. Открыть адрес участнику —
 # перенести его в SPACE_OK (его тут же проверит test_space_isolation).
 SPACE_CLOSED = frozenset({
+    "/api/calendars/icloud/check",     # «Проверить» iCloud: пространству — отдельным шагом (после решения владельца)
     "/api/active", "/api/agy", "/api/agy/prefs", "/api/bridge/bridge.mjs", "/api/bridge/claim", "/api/bridge/code",
     "/api/bridge/install.ps1", "/api/bridge/install.sh", "/api/bridge/rpc", "/api/bridge/ws", "/api/commands",
     "/api/confirm/check", "/api/confirm/start", "/api/confirm/verify", "/api/debug/shell/end",
