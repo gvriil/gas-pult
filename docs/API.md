@@ -1178,8 +1178,8 @@
 ### `POST /api/messengers/link`
 
 - Кто: владелец
-- Что делает: Signal / WhatsApp: привязка — QR картинкой
-- Вход: `svc`, `accepted` · выход: `linked`, `qr`
+- Что делает: Signal / WhatsApp: привязка QR; у Signal ещё ссылка в приложение
+- Вход: `svc`, `accepted` · выход: `linked`, `qr`, `open`
 
 ### `GET /api/messengers`
 
@@ -1228,6 +1228,12 @@
 - Кто: владелец
 - Что делает: Мессенджеры: чаты для «Чаты для модели»
 - Вход: `svc`, `accepted` · выход: `chats`
+
+### `POST /api/messengers/pair`
+
+- Кто: владелец
+- Что делает: WhatsApp: вход по коду на этом же телефоне
+- Вход: `svc`, `phone`, `accepted` · выход: `code`
 
 ## Фокус-ссылки
 

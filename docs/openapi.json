@@ -2205,6 +2205,57 @@
    }
   },
 
+  "/api/messengers/pair": {
+   "post": {
+    "summary": "WhatsApp: вход по коду на этом же телефоне",
+    "tags": [
+     "Мессенджеры"
+    ],
+    "operationId": "post_messengers_pair",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "svc": {},
+         "phone": {},
+         "accepted": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "code": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/openrouter/info": {
    "get": {
     "summary": "OpenRouter: подключён ли, баланс",
@@ -6985,7 +7036,7 @@
 
   "/api/messengers/link": {
    "post": {
-    "summary": "Signal / WhatsApp: привязка — QR картинкой",
+    "summary": "Signal / WhatsApp: привязка QR; у Signal ещё ссылка в приложение",
     "tags": [
      "Мессенджеры"
     ],
@@ -7021,7 +7072,8 @@
          "type": "object",
          "properties": {
           "linked": {},
-          "qr": {}
+          "qr": {},
+          "open": {}
          }
         }
        }

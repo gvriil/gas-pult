@@ -1,7 +1,7 @@
 // WhatsApp — связанное устройство через Baileys (неофициальный способ, см. экран выбора в панели).
 // Запускает мост пульта (wa.py): node wa_bridge.mjs <папка входа>. Обмен — строки JSON:
 //   stdout: {"ev":"qr","qr":…} | {"ev":"open","who":…} | {"ev":"msg",…} | {"ev":"sent","rid":…} | {"ev":"close",…}
-//   stdin:  {"op":"send","to":…,"text":…,"rid":…} — только из подтверждённого черновика (проверяет мост на Python).
+//   stdin:  {"op":"pair","phone":…,"rid":…} — код привязки; {"op":"send","to":…,"text":…,"rid":…} — только из подтверждённого черновика (проверяет мост на Python).
 // Файлы входа — 0600 (umask), в папке данных человека; в stdout ключей нет.
 import { createInterface } from "node:readline";
 process.umask(0o077);
@@ -42,6 +42,11 @@ async function connect() {
 
 createInterface({ input: process.stdin }).on("line", async (line) => {
   let r; try { r = JSON.parse(line); } catch { return; }
+  if (r.op === "pair") {                              // вход по коду на этом же телефоне (без QR)
+    try { const code = await sock.requestPairingCode(String(r.phone)); out({ ev: "pair", rid: r.rid, code }); }
+    catch (e) { out({ ev: "pair", rid: r.rid, error: String(e?.message || e).slice(0, 300) }); }
+    return;
+  }
   if (r.op !== "send") return;
   try { await sock.sendMessage(r.to, { text: String(r.text) }); out({ ev: "sent", rid: r.rid }); }
   catch (e) { out({ ev: "sent", rid: r.rid, error: String(e?.message || e).slice(0, 300) }); }
