@@ -45,6 +45,8 @@ class Fake(BaseHTTPRequestHandler):
                 {"type": "heading_1", "heading_1": {"rich_text": [{"plain_text": "Цели"}]}},
                 {"type": "to_do", "to_do": {"checked": True, "rich_text": [{"plain_text": "меню"}]}}],
                 "has_more": False})
+        if p == "/comments" and method == "POST":
+            return self.send({"object": "comment", "id": "c1"})
         if p == f"/blocks/{PAGE}/children" and method == "PATCH":
             return self.send({"results": []})
         self.send({"object": "error", "message": "нет"}, 404)
@@ -119,3 +121,11 @@ def test_preset_adds_notion_key_file_and_alt(notion, monkeypatch):
         mcp.Mcp().add("notion-key", "n2", {"token": "ntn_" + "q" * 30})
     mcp.Mcp().remove("notion-own")
     assert not f.exists()
+
+
+def test_comment_is_a_draft_until_human_yes(notion):
+    prop = notion_mcp.propose_comment({"page_id": PAGE, "text": "Проверка комментария"})
+    assert "КОММЕНТАРИЙ" in prop["summary"] and not any(s[1] == "/comments" for s in SEEN)
+    with pytest.raises(_core.ToolError):
+        notion_mcp.apply({"id": prop["id"]})
+    assert not any(s[1] == "/comments" for s in SEEN)
