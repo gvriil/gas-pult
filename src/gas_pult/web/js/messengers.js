@@ -155,6 +155,25 @@ async function cardSheet(svc, start) {
     return;
   }
 
+  if ((c.inputs || []).join() === "token") {                  // VK (сообщество), MAX (бот): токен из кабинета сервиса
+    const how = (c.steps || []).map((t, i) => (i === 0 && c.url ? { text: t, link: { url: c.url, label: "Открыть инструкцию" } } : t));
+    box.innerHTML = `<div class="cc-st">${cc.status("off")}</div><p class="note">${esc(c.about || "")}</p>${c.consent?.text ? `<p class="note">${esc(c.consent.text)}</p>` : ""}${cc.steps(how)}
+      ${fld("msgToken", "Токен", "password", "вставьте токен", "Хранится на сервере в закрытом файле и больше нигде не показывается.")}
+      ${cc.agreeRow("mcAgree")}${main("msgTokGo", "check", "Подключить")}<div data-out></div>`;
+    const tok = () => box.querySelector("#msgToken").value.trim();
+    gate($("msgTokGo"), () => tok().length >= 10).then(() => box.querySelector("#msgToken").addEventListener("input", () => agree.sync()));
+    $("msgTokGo").onclick = (e) => { if (!guard()) return; busy(e.currentTarget, "Проверяю токен…", async () => {
+      try {
+        await consent();
+        await api("/api/messengers/token", { svc, token: tok() });
+        box.querySelector("#msgToken").value = "";
+        await done();
+      } catch (err) { fail(err); }
+    }); };
+    setTimeout(() => box.querySelector("#msgToken")?.focus(), 60);
+    return;
+  }
+
   // Signal: на этом телефоне — «Открыть в Signal»; с другого устройства — код на экране
   box.innerHTML = `${lead()}${cc.agreeRow("mcAgree")}${main("sgGo", "plus", "Привязать")}<div data-st="qr" hidden></div><div data-out></div>`;
   gate($("sgGo"), () => true);

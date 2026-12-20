@@ -44,3 +44,10 @@ def test_disconnect_keeps_history_and_erase_is_separate():
     assert "data-erase" in SRC and "s.messages" in SRC                       # число сообщений — из сервера
     assert 'class="btn danger wide" type="button" data-erase' in SRC
     assert 'class="btn ghost wide" type="button" data-off' in SRC
+
+
+def test_token_channels_vk_max_card():
+    blk = SRC[SRC.index('if ((c.inputs || []).join() === "token")'):SRC.index("// Signal:")]
+    assert "/api/messengers/token" in blk and "{ svc, token: tok() }" in blk
+    assert "c.url" in blk and "cc.steps(how)" in blk and "cc.agreeRow(" in blk and "await consent()" in blk
+    assert 'type="password"' in blk or '"password"' in blk                     # токен не светится на экране
