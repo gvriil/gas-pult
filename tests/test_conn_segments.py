@@ -107,3 +107,16 @@ def test_items_survive_partial_answer():
     """Ответ /api/mcp у человека пространства может не нести presets и connectors — экран не падает."""
     js = (Path(__file__).resolve().parent.parent / "src/gas_pult/web/js/connections.js").read_text(encoding="utf-8")
     assert "(d.presets || []).forEach(" in js and "(d.connectors || []).forEach(" in js
+
+
+def test_polish_scroll_margin_back_button_and_order():
+    """Заголовок группы не прячется под липким поиском; «назад» не закрывает поле; неподдерживаемое — в конце группы."""
+    root = Path(__file__).resolve().parent.parent / "src/gas_pult/web"
+    js = (root / "js/connections.js").read_text(encoding="utf-8")
+    html = (root / "index.html").read_text(encoding="utf-8")
+    assert "scroll-margin-top: 64px" in js
+    assert ".cn-search .inp { padding-left: 52px; }" in html and "#backBtn:not([hidden])" in html
+    ok = js.index('mine.filter((x) => x.st !== "no")')
+    go = js.index("${go}", ok)
+    bad = js.index('mine.filter((x) => x.st === "no")', go)
+    assert ok < go < bad
