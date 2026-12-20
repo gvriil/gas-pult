@@ -63,6 +63,8 @@ OWNER = "p-owner"
 TRACK_STATUS = {"передана": ("new", False), "принята": ("doing", False), "в_работе": ("doing", False),
                 "готово": ("done", False), "закрыта": ("done", False), "ответ_получен": ("waiting", True),
                 "нужно_решение": ("waiting", True), "провал": ("waiting", True)}
+# D4: «ответ получен», «нужно решение», «ошибка» — разные причины ожидания; ``waiting_on`` — за кем следующий шаг.
+WAIT_REASON = {"ответ_получен": "reply_received", "нужно_решение": "decision_needed", "провал": "failed"}
 TASK_STATUS = {"todo": "new", "doing": "doing", "waiting": "waiting", "done": "done"}
 
 # Куда уходит каждое поле старой задачи. ``col`` — первоклассное поле записи; ``card`` — карточка действия или решения
@@ -250,6 +252,9 @@ def from_task(t: dict, people: PersonBook) -> tuple[dict, list[dict]]:
            "owner_action": "answer" if status == "waiting" else None,
            "by": by, "assignee": OWNER, "project": t.get("proj") or "", "scope": t.get("scope") or "",
            "space": "", "priority": priority_of(t.get("urgent"), t.get("important")),
+           "urgent": t.get("urgent"), "important": t.get("important"),                   # D1: исходные значения
+           "wait_reason": "owner_input" if status == "waiting" else None,
+           "origin": origin_of(t.get("by"), "task", error=bool(t.get("team_to"))), "executor": "owner",
            "due": t.get("due") or None, "defer_until": None, "remind_at": t.get("remind_at") or None,
            "tz": t.get("tz") or "", "reminded_at": t.get("reminded_at"),
            "source": _drop_none({"kind": src, "ext": "task:" + str(t["id"]),
@@ -289,6 +294,9 @@ def from_track(t: dict, people: PersonBook, projects: set[str] | None = None) ->
     rec = {"id": "r-" + str(t["id"]), "title": str(t.get("what") or ""), "next": "", "done_when": "",
            "status": status, "owner_action": "answer" if owner_ball else None,
            "waiting_on": OWNER if owner_ball else None, "by": None, "assignee": assignee,
+           "wait_reason": WAIT_REASON.get(state), "urgent": None, "important": None,
+           "review": "done_unconfirmed" if state == "готово" else None,                   # D2: приёмку никто не отмечал
+           "origin": origin_of(t.get("by"), "track"), "executor": kind,
            "project": project_of(name, t.get("window"), projects or set()) if kind == "agent" else "", "scope": "",
            "space": "", "priority": None, "due": None, "defer_until": None, "remind_at": None, "tz": "",
            "reminded_at": None,
@@ -307,6 +315,20 @@ def from_track(t: dict, people: PersonBook, projects: set[str] | None = None) ->
                        "note": str(x.get("note") or "")[:500]})
             prev = st
     return rec, ev
+
+
+def origin_of(by, source: str, error: bool = False) -> str:
+    """Откуда поручение: ``human`` — поставил человек (в источнике так записано явно), ``system`` — агент, штаб или
+    отчёт об ошибке из чата, ``unknown`` — в источнике не сказано (D3: владельца не подставляем). Кто исполняет —
+    отдельное поле ``executor`` (вид человека); происхождение его не определяет."""
+    if error:
+        return "system"
+    s = " ".join(str(by or "").split()).lower()
+    if not s:
+        return "unknown"
+    if s == "owner" or "владел" in s:
+        return "human"
+    return "system"
 
 
 def new_assignment(title: str, *, by: str | None = None, assignee: str | None = OWNER, space: str = "",
@@ -387,19 +409,23 @@ def plan(tasks: list[dict], tracks: list[dict], members: list[dict] | None = Non
             recs.append(r)
             events[r["id"]] = ev
     kinds = {p["id"]: p["kind"] for p in people.items.values()}
-    other, loose = [], []                       # варианты для владельца (D14) — только цифры, в записи не идут
+    other, loose, strict_list = [], [], []        # варианты для владельца (D14) — только цифры, в записи не идут
     for r in recs:
         alt2 = dict(r)
         segment_of(alt2, kinds, need_project=False)
         loose.append(alt2)
+        strict = dict(r)                                     # прежний строгий вариант — только для отчёта
+        segment_of(strict, kinds)
+        strict_list.append(strict)
         old = r["legacy"]["rec"]
         src = project_of(old.get("by"), old.get("window"), (projects or set()) - {"shtap"})   # штаб — не проект
         alt = {**r, "project": r["project"] or src}
         segment_of(alt, kinds)
         other.append(alt)
-        segment_of(r, kinds)
+        segment_of(r, kinds, need_project=False)             # D14: проект не определяет вид записи
     return {"records": recs, "events": events, "persons": list(people.items.values()),
-            "report": _report(tasks, tracks, recs, events, people) | {"views_by_window": _views(other, kinds),
+            "report": _report(tasks, tracks, recs, events, people) | {"views": _views(strict_list, kinds),
+                                                                  "views_by_window": _views(other, kinds),
                                                                   "views_any_project": _views(loose, kinds)}}
 
 
@@ -640,7 +666,10 @@ def view_of(rec: dict, kinds: dict[str, str]) -> str:
         return "sort"
     src = rec.get("source", {}).get("kind")
     assignee, by = kinds.get(rec.get("assignee")), kinds.get(rec.get("by"))
-    if src == "error_report" or "agent" in (assignee, by):
+    origin = rec.get("origin")
+    if origin == "human":                                # поручил человек: исполняет агент — всё равно «Поручения»
+        return "orders"
+    if src == "error_report" or origin == "system" or "agent" in (assignee, by):
         return "system"
     if src == "track" and assignee == "owner":          # штаб или агент прислал владельцу — задача агента, не человека
         return "system"
