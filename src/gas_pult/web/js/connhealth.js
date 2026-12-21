@@ -96,7 +96,7 @@ function paint(box, d) {
       <div class="ch-hl">
         <div class="section" style="margin:0">Состояние подключений</div>
         <div class="chips" style="margin:6px 0 0">
-          <span class="chip ${n ? "bad" : "ok"}">${ic(n ? "warn" : "check", "s16")}${n ? `Требуют внимания: ${n}` : "Сбоев нет"}</span>
+          <span class="chip ${n ? "bad" : verified.length ? "ok" : ""}">${ic(n ? "warn" : verified.length ? "check" : "wait", "s16")}${n ? `Требуют внимания: ${n}` : verified.length ? "Сбоев нет" : "Ещё не проверяли — нажмите «Проверить все»"}</span>
           ${verified.length ? `<span class="chip">Проверено: ${verified.length}</span>` : ""}
         </div>
       </div>
