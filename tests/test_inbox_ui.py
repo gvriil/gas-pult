@@ -25,3 +25,10 @@ def test_reply_is_a_draft_waiting_for_yes():
 def test_opened_for_owner_only_in_core():
     html = (ROOT / "index.html").read_text(encoding="utf-8")
     assert 'meta?.role === "owner" && !FOCUS && !meta?.space) part("inbox")' in html
+
+
+def test_make_task_one_tap_and_task_search_exist():
+    """T378: в карточке сообщения «Сделать задачей» → POST /api/inbox/task; T379: в шторке «Задачи» — поиск."""
+    assert 'id="ibTask"' in JS and '"/api/inbox/task", { id: x.id }' in JS and "t.dup" in JS
+    tasks = (ROOT / "js/tasks.js").read_text(encoding="utf-8")
+    assert 'id="tskFind"' in tasks and "tsk-finding" in tasks and "#tskFound" in tasks
