@@ -105,6 +105,7 @@ def test_check_does_not_store_and_hides_password(monkeypatch, tmp_path, claude):
     assert APW not in str(e2.value) and "iCloud" in str(e2.value)
 
 
-def test_check_route_is_member_level_not_viewer():
+def test_check_route_is_member_level_and_open_to_space_person():
     from gas_pult import access
-    assert "/api/calendars/icloud/check" in access.MEMBER_ONLY and "/api/calendars/icloud/check" not in access.SPACE_OK
+    assert "/api/calendars/icloud/check" in access.MEMBER_ONLY      # наблюдателю — нет
+    assert "/api/calendars/icloud/check" in access.SPACE_OK         # человеку пространства — да (ничего не сохраняет)

@@ -161,7 +161,8 @@ export function goTiles(id, d) {
     entry("email", "Почта для входа и оповещений", "вход по коду из письма, второй фактор, письма о важном", "email письмо вход"),
     entry("push", "Уведомления на телефон", "когда помощник ответил или ждёт вас", "пуш уведомления телефон")].join("");
   if (id === "data" && meta?.space && ["member", "admin"].includes(meta?.role)) return [   // «Данные» человека пространства (0015)
-    entry("gcal", "Календарь", "Google Календарь по ссылке iCal — только чтение; ссылка хранится у вашего пространства", "календарь google ical события встречи"),
+    entry("gcal", "Календарь Google", "по ссылке iCal — только чтение; ссылка хранится у вашего пространства", "календарь google ical события встречи"),
+    entry("icloud", "Календарь iCloud", "Apple ID и пароль приложения — только чтение; хранится у вашего пространства", "календарь icloud apple события"),
     `<div class="tile cn-off" aria-disabled="true" data-s="диск документы файлы"><div class="tl-head">${mono("Диск", "drive")}<span class="tl-title">Диск и документы</span></div><small>В пространстве их подключает владелец</small></div>`].join("");
   if (id === "data" && !meta?.space && ["member", "admin"].includes(meta?.role))                          // у владельца — в «Календарях»
     return entry("icloud", "Календарь iCloud", "Apple ID и пароль приложения — только чтение; пароль хранится у вас", "календарь icloud apple события");
@@ -183,7 +184,7 @@ export function render(box, d, keep) {
       else if (g.dataset.go === "push") part("push").then((m) => m.open());
       else if (g.dataset.go === "tg") part("invite").then((m) => m.tgConnect());
       else if (g.dataset.go === "smcp") part("spacemcp").then((m) => m.open());
-      else if (g.dataset.go === "icloud") part("calkeys").then((m) => m.icloudSheet(() => typeof loadMcp === "function" && loadMcp(true)));
+      else if (g.dataset.go === "icloud") part("calkeys").then((m) => m.icloudSheet(() => typeof loadMcp === "function" && loadMcp(true), { space: !!meta?.space }));
       else if (g.dataset.go === "gcal") part("spacemcp").then((m) => m.open("", "gcal"));
     });
   }
