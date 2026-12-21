@@ -55,6 +55,6 @@ def test_reply_puts_quote_after_typed_text_and_focuses_field():
 def test_button_exists_for_writers_and_not_for_viewer_or_link_and_click_replies():
     html = (WEB / "index.html").read_text(encoding="utf-8")
     assert 'meta?.role === "viewer" || FOCUS ? "" : `<button type="button" class="icon-btn sm mquote"' in html
-    assert 'data-mquote="1" aria-label="Ответить на это сообщение"' in html
+    assert 'data-mquote="1" aria-label="${esc(LT("msg.quote", "Ответить на это сообщение"))}"' in html
     assert 'm.reply(SIM.on ? $("sInput") : $("input"), t)' in html          # и в простом режиме, и в обычном
     assert html.count("${mQuoteBtn()}") >= 4                                 # свои и ответы агента, обычный и простой

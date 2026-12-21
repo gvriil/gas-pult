@@ -96,7 +96,7 @@ def test_simple_screen_has_no_hardcoded_text():
     js = INDEX[INDEX.index("// ---------- простой режим"):INDEX.index("function simpleDemoText")]
     js = re.sub(r"^const SIMPLE_DEMO = [^\n]*$", "", js, flags=re.M)        # разбор демо-экранов — свой тест
     js = re.sub(r"//[^\n]*|/\*.*?\*/", "", js, flags=re.S)
-    js = re.sub(r"\bL{1,2}\(\"[^\"]+\", \"[^\"]+\"\)", "", js)       # запасные русские строки полного режима
+    js = re.sub(r"\b(?:L{1,2}|LT)\(\"[^\"]+\", \"[^\"]+\"\)", "", js)       # запасные русские строки полного режима
     js = re.sub(r'toast\(on \? "[^"]+"', "", js)                      # ошибка включения — из полного режима
     js = js.replace('"Русский"', "").replace('"English"', "")       # запасные подписи переключателя
     assert not re.search(r"[А-Яа-яЁё]", js), re.search(r".{40}[А-Яа-яЁё].{40}", js)

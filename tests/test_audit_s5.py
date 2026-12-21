@@ -40,7 +40,7 @@ def test_commands_not_red_and_not_stretched():
 
 
 def test_chips_menu_record_corners_and_sizes():
-    assert "min-height: 36px" in block(".dchip") and "radius-md" not in block(".menu button")
+    assert "min-height: 44px" in block(".dchip") and "radius-md" not in block(".menu button")
     assert "font-weight: 600" not in block(".recbar button") and "radius-pill" not in block(".recbar button")
     nq = (WEB / "js" / "nextq.js").read_text(encoding="utf-8").split(".nextq .nq {", 1)[1].split("}", 1)[0]
     media = (WEB / "js" / "media.js").read_text(encoding="utf-8")
