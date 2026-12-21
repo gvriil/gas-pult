@@ -19,6 +19,12 @@ function sessionSheet(id) {
     { label: "Тур по экрану", icon: "spark", sub: "что есть на этом экране — по шагам", run: () => FOCUS ? part("focustour").then((m) => m.start()) : startTour(tourKind(), true) },
     ...(!FOCUS_DEMO() ? [{ label: "Сообщить об ошибке", icon: "bug", sub: "команда получит задачу и снимок экрана", run: () => part("bugreport").then((m) => m.open(id)) }] : []),   // и в «⋯» — рядом с туром (владелец 23.11: все функции видны)
     ...(cleanTop() && dev() && tab === "chat" ? [{ label: "Экран терминала", icon: "term", run: () => setTab("screen") }] : []),
+    // телефон: «Экран», «Задачи» и «Входящие» из шапки чата — сюда (T332)
+    ...(matchMedia("(max-width: 520px)").matches && !FOCUS ? [
+      ...($("screenBtn") && !$("screenBtn").hidden ? [{ label: "Показать экран терминала", icon: "term", run: () => $("screenBtn").click() }] : []),
+      ...($("tasksTop") && !$("tasksTop").hidden ? [{ label: "Открыть задачи", icon: "tasks", run: () => $("tasksTop").click() }] : []),
+      ...($("inboxBtn") ? [{ label: "Открыть входящие", icon: "bell", run: () => $("inboxBtn").click() }] : []),
+      { label: "Изменить тему и размер текста…", icon: "settings", run: () => ACTIONS.ease() }] : []),
     ...(cleanTop() && (FOCUS_PROJ() || FOCUS_MULTI()) ? [{ label: FOCUS_PROJ() ? `Чаты проекта «${meta.focus.name}»` : "Чаты по ссылке", icon: "folder", run: () => focusProjSheet() }] : []),
     ...(cleanTop() && FOCUS && meta?.focus?.exp ? [{ info: true, label: (FOCUS_DEMO() ? "Демо до " : "Вход по ссылке — до ") + new Date(meta.focus.exp * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "long" }), icon: "lock" }] : []),
     ...(dev() && devItems.length ? [{ label: "Для разработчика", icon: "term", sub: "подробности, команды агента, шаги, репозитории", run: () => sheet("Для разработчика", shortMenu(devItems), undefined, "sheet.session.dev") }] : []),

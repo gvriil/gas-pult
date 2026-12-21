@@ -789,7 +789,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .demo { position: sticky; top: 0; z-index: 6; }
   body.demo-on .top { top: var(--demo-h, 0px); }
   body.on-login #demoBar a { display: none; }
-  @media (max-width: 520px) { body.in-chat #inboxBtn { display: none; } }   /* телефон: в шапке чата мало места — колокольчик «Входящих» остаётся на главной (T332) */
+  @media (max-width: 520px) { body.in-chat #inboxBtn, body.in-chat:not(.focus) #tasksTop, body.in-chat:not(.focus):not(.tab-screen) #screenBtn { display: none !important; } }   /* телефон: в шапке чата мало места — колокольчик «Входящих» остаётся на главной (T332) */
   #demoX { display: inline-grid; vertical-align: middle; width: 44px; height: 44px; margin: -12px 0 -12px 4px; }   /* крестик в строке с текстом, не отдельной строкой и не сжимает текст (T314) */
   /* телефон: плашка демо — одна строка с многоточием, полный текст — по нажатию (19.12) */
   @media (max-width: 520px) { #demoBar { display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
@@ -2458,7 +2458,7 @@ function newChat(pid) {
   const ps = projOn() ? projData?.projects || [] : [];
   const want = pid || cur()?.project || store("lastProj"), p = ps.find((x) => x.id === want) || ps[0];
   if (!p && !meta?.space) return newSession();        // без проектов (старый сервер) — прежний выбор папки
-  current = null; closeMenu(); hint = ""; DRAFT = { proj: p?.id || "", profile: store("lastProfile") || "", effort: store("lastEffort") || "", place: !pid && meta?.role === "owner" };
+  current = null; closeMenu(); hint = ""; DRAFT = { proj: p?.id || "", profile: store("lastProfile") || "", effort: store("lastEffort") || "", place: false };   // без перехвата: чат — в текущий/последний проект; «Подобрать по смыслу» — в меню чипа (T335)
   show("session");
   $("screenBtn").hidden = true; $("keys").hidden = true; setAsk("");
   $("content").className = "";
