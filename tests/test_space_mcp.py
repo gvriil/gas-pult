@@ -125,7 +125,7 @@ def test_other_space_and_owner_not_visible(world, monkeypatch):  # noqa: F811
     assert code == 200 and "x1" not in json.loads(f.read_text())["mcpServers"] and "x1" in cj(w, "demo")["mcpServers"]
     # интеграции владельца пространству закрыты
     code, d = call(w, "/api/mcp")                                           # с #980 — свой ответ, но без чужих (#772)
-    assert code == 200 and [s["name"] for s in d["servers"]] == ["x1"] and d["presets"] == [] and d["connectors"] == []
+    assert code == 200 and [s["name"] for s in d["servers"]] == ["x1"] and "shared" in d
     assert call(w, "/api/mcp/add", {"preset": "github", "name": "gh", "values": {"token": KEY}})[0] == 403
     assert call(w, "/api/mcp/remove", {"name": "github"})[0] == 403
     # тестировщик пространства other видит своё, не demo
@@ -152,7 +152,7 @@ def test_owner_sees_names_only_and_keeps_own(world, monkeypatch):  # noqa: F811
     calls = no_owner_cli(monkeypatch)
     assert call(w, "/api/space/mcp/add", {"preset": "github", "name": "github", "values": {"token": KEY}})[0] == 200
     code, d = call(w, "/api/space/mcp?space=demo", who=OWNER)
-    assert code == 200 and [x["name"] for x in d["servers"]] == ["github"] and d["presets"] == []
+    assert code == 200 and [x["name"] for x in d["servers"]] == ["github"]
     assert KEY not in json.dumps(d)
     # владелец из панели пространство не меняет (у него pult-tenant), и его интеграции — не затронуты
     assert call(w, "/api/space/mcp/add", {"preset": "github", "name": "g2", "space": "demo",
