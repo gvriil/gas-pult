@@ -583,6 +583,7 @@
  "msg.task": "To a reminder or task",
  "ib.title": "Inbox",
  "ib.ready": "Reply is ready. Press “Yes” in the “Waiting for your Yes” block and it will be sent",
+ "login.email.late": "If the email has not arrived within 2 minutes, check Spam or sign in with Telegram or Face ID.",
  "copy.msg": "Copy message",
  "link.close": "Close",
  "login.inv.have": "Have an invitation code?",
