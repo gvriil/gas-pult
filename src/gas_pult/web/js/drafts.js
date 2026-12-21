@@ -121,7 +121,8 @@ async function retry(card, after) {               // «Повторить»: ч�
 
 async function yes(d) {
   haptic("impactOccurred", "medium");
-  await api("/api/drafts/yes", { svc: d.svc, id: d.id });
+  const r = await api("/api/drafts/yes", { svc: d.svc, id: d.id });
+  if (r?.auto) return toast("Подтверждено — отправляю; итог появится здесь", 3500);   // ответ из «Входящих»: выполняет сама панель
   if (!d.w) return toast(`Подтверждено. Скажите агенту: «выполни черновик ${d.id}»`, 6000);
   await api("/api/send", { w: d.w, text: `Да — черновик ${d.id} (${svcName(d.svc)}: ${d.summary || d.action}) подтверждён в пульте. Выполни его.` });
   toast("Подтверждено — агент выполнит; итог появится здесь", 3000);

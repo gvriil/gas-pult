@@ -9,7 +9,9 @@
 ``w = self.win(b.get("w"))``). Таблицы и подписи — ``routes/__init__.py``.
 """
 
-from gas_pult import calkeys, connhealth, connwatch, drafts, drive_inbox, space_mcp, tenants
+import threading
+
+from gas_pult import calkeys, connhealth, connwatch, drafts, drive_inbox, inbox, space_mcp, tenants
 from gas_pult.access import OWNER_PRESETS
 from gas_pult.mcp import CARDS, CATS, CONNECTORS, CONNECTORS_URL, PRESETS
 from gas_pult.routes import consent
@@ -186,6 +188,9 @@ def drafts_answer(self, path: str, b: dict):
         p = drafts.peek(slug, svc, pid)
         panel.approvals.grant(slug or "", svc, pid, p["digest"])
         act, res, r = p["action"], "granted", {"ok": True}
+        if not slug and inbox.is_own(panel.cfg.data, svc, pid):   # ответ из «Входящих»: у него нет агента —
+            threading.Thread(target=inbox.run_own, args=(svc, pid), daemon=True).start()   # выполняет панель
+            r = {"ok": True, "auto": True}
     else:
         r = drafts.reject(slug, svc, pid)
         act, res = r.pop("action", ""), "rejected"
