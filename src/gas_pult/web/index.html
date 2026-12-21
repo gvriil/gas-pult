@@ -2296,18 +2296,20 @@ function orderMove(row, d) {
 }
 const moveItems = (row) => { if (!row.dataset.og || meta?.role === "viewer" || FOCUS) return []; const rs = ogRows(row.dataset.og.split("|")[0]), i = rs.indexOf(row);
   return [...(i > 0 ? [{ label: "Поднять выше", icon: "up", run: () => orderMove(row, -1) }] : []), ...(i >= 0 && i < rs.length - 1 ? [{ label: "Опустить ниже", icon: "down", run: () => orderMove(row, 1) }] : [])]; };
-const navItems = (row) => { const a = navItems0(row), m = moveItems(row); if (!m.length) return a; const k = a.findIndex((x) => x.sep); return k < 0 ? [...a, ...m] : [...a.slice(0, k), ...m, ...a.slice(k)]; };
+// красные пункты — строго в конце меню, после разделителя (Apple HIG; UX-обзор T321)
+const dangerLast = (xs) => { const d = xs.filter((x) => x.danger); return d.length ? [...xs.filter((x) => !x.danger), { sep: true }, ...d] : xs; };
+const navItems = (row) => { const a = dangerLast(navItems0(row)), m = moveItems(row); if (!m.length) return a; const k = a.findIndex((x) => x.sep); return k < 0 ? [...a, ...m] : [...a.slice(0, k), ...m, ...a.slice(k)]; };
 function navItems0(row) {
   if (row.dataset.np) {
     const p = projOf(row.dataset.np); if (!p) return [];
     return [...(canPin() ? [{ label: p.pinned ? "Открепить" : "Закрепить", icon: "pin", on: !!p.pinned, run: () => pinSet({ project: p.id }, !p.pinned, p.name) }] : []),
-      ...(meta?.role !== "viewer" ? [{ label: "Новый чат в проекте", icon: "compose", run: () => newChat(p.id) }] : []),
-      { label: "Открыть проект", icon: "folder", run: () => navProject(p.id) },
+      ...(meta?.role !== "viewer" ? [{ label: "Создать чат в проекте", icon: "compose", run: () => newChat(p.id) }] : []),
+      { label: "Показать чаты проекта", icon: "folder", run: () => navProject(p.id) },
       ...(String(p.id).startsWith("s:") && meta?.role !== "owner" && meta?.role !== "viewer" && !FOCUS ? [{ label: "Удалить проект…", icon: "trash", danger: true, sub: "со всеми чатами; в корзину на 30 дней", run: () => projDelete(p) }] : []),
-      ...(projMine(p) ? [{ label: "О проекте и инструкции", icon: "edit", run: () => part("projabout").then((m) => m.open(p)) }] : []),
+      ...(projMine(p) ? [{ label: "Описание и инструкции проекта…", icon: "edit", run: () => part("projabout").then((m) => m.open(p)) }] : []),
       ...(String(p.id).startsWith("s:") && meta?.role !== "viewer" && !FOCUS ? [{ label: "Инструкции проекта…", icon: "edit", sub: "описание и файлы для агента", run: () => part("instr").then((m) => m.open({ level: "project", id: p.id, title: p.name })) }] : []),
       ...(meta?.role === "owner" && !FOCUS ? [
-        { label: p.no_folder ? "Привязать к папке…" : "Папка проекта…", icon: "folder", sub: p.no_folder ? "у проекта пока нет папки" : "сменить или отвязать; чаты и id остаются", run: () => part("projbind").then((m) => m.open(p)) }] : []),
+        { label: p.no_folder ? "Привязать к папке…" : "Изменить папку проекта…", icon: "folder", sub: p.no_folder ? "у проекта пока нет папки" : "сменить или отвязать; чаты и id остаются", run: () => part("projbind").then((m) => m.open(p)) }] : []),
       ...(projMine(p) ? [{ label: "Переименовать", icon: "edit", sub: "название в списке; папка на диске не меняется", run: () => projRename(p) }] : []),
       ...(meta?.role === "owner" && !FOCUS ? [
         { label: "Убрать в архив", icon: "archive", sub: "скрыть из списка; папка и чаты не меняются", run: () => projUpdate(p.id, { archived: true }, "«" + p.name + "» — в архиве") },
@@ -3459,7 +3461,7 @@ function projSheet(id) {
   const p = projOf(id); if (!p) return;
   helpSheet("sheet.project");
   sheet(p.name, [
-    ...(meta?.role !== "viewer" ? [{ label: "Новый чат в проекте", icon: "compose", run: () => newChat(id) }] : []),
+    ...(meta?.role !== "viewer" ? [{ label: "Создать чат в проекте", icon: "compose", run: () => newChat(id) }] : []),
     { label: "Открыть", icon: "folder", run: () => openProject(id) },
     ...(canPin(p) ? [pinItem(p, { project: id }, p.name)] : []),
     ...(projMine(p) ? [{ label: "Переименовать", icon: "edit", sub: "папка на диске не меняется", run: () => projRename(p) }] : []),
@@ -6416,7 +6418,7 @@ async function focusProjSheet() {
     ...list,
     ...(failed ? [{ info: true, icon: "warn", label: "Спящие чаты не загрузились", sub: "закройте список и откройте снова" }] : []),
     ...(list.length || failed ? [] : [{ info: true, icon: "chat", label: "Чатов пока нет", sub: FOCUS_DEMO() ? "демо — только просмотр" : "начните новый" }]),
-    ...(FOCUS_DEMO() || !FOCUS_PROJ() ? [] : [{ label: "Новый чат в проекте", icon: "plus", sub: (meta.agents || []).length ? "выбрать агента или модель в папке проекта" : "ещё одно окно Claude в папке проекта", run: () => focusProjNew() }])]);
+    ...(FOCUS_DEMO() || !FOCUS_PROJ() ? [] : [{ label: "Создать чат в проекте", icon: "plus", sub: (meta.agents || []).length ? "выбрать агента или модель в папке проекта" : "ещё одно окно Claude в папке проекта", run: () => focusProjNew() }])]);
 }
 async function focusProjNew(btn) {
   const start = (profile, model) => {
