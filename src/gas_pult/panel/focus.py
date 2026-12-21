@@ -163,14 +163,16 @@ class FocusPart:
     # ---------- «Сохранить вход» по фокус-ссылке и вход обратно (владелец 12.12) ----------
     def focus_auth_methods(self) -> dict:
         """Какими способами можно сохранить вход: почта — когда настроена отправка писем ([email])."""
-        return {"email": self.email.enabled, "tg": bool(self.cfg.token)}
+        return {"email": self.email.enabled, "tg": bool(self.cfg.token), "key": self.fkeys.enabled}
 
     def focus_auth_info(self, rec: dict) -> dict:
         """Что можно и что уже сохранено — устройству по ссылке. Адрес — скрытый: ссылку могли переслать."""
         saved = focus.Focus.saved(rec)
         if "email" in saved:
             saved["email"] = emailcode.mask(saved["email"])
-        may = self.focus_auth_methods() if focus.Focus.may_auth(rec) else {"email": False, "tg": False}
+        may = self.focus_auth_methods() if focus.Focus.may_auth(rec) else {"email": False, "tg": False, "key": False}
+        if self.fkeys.enabled and (n := len(self.fkeys.list(focus.vuid(rec["id"])))):
+            saved["key"] = f"Face ID / ключ: {n}"
         return {**may, "saved": saved}
 
     def focus_email_bind(self, rec: dict, email, ip: str) -> dict:
@@ -186,6 +188,32 @@ class FocusPart:
                 self.pult.broadcast(f"🔗 По фокус-ссылке «{rec.get('name') or 'без названия'}» сохранили вход: почта "
                                     f"{addr}. Убрать — «Настройки» → «Фокус-ссылки» → «Отозвать».", kind="people")
         return self.focus_auth_info(self.focus.record(rec["id"]) or rec)
+
+    def focus_key_options(self, rec: dict, ip: str) -> dict:
+        """Начало «Сохранить вход» по Face ID / ключу: ключ привязан к записи ссылки, не к аккаунту."""
+        if not focus.Focus.may_auth(rec):
+            raise focus.Denied("по этой ссылке вход не сохраняется")
+        return self.fkeys.register_options(focus.vuid(rec["id"]), label=str(rec.get("name") or "")[:40], ip=ip)
+
+    def focus_key_confirm(self, rec: dict, cid: str, credential, ip: str) -> dict:
+        if not focus.Focus.may_auth(rec):
+            raise focus.Denied("по этой ссылке вход не сохраняется")
+        self.fkeys.register_verify(focus.vuid(rec["id"]), cid, credential, name="Ключ ссылки", ip=ip)
+        with contextlib.suppress(Exception):
+            self.pult.broadcast(f"🔗 По фокус-ссылке «{rec.get('name') or 'без названия'}» сохранили вход по Face ID. "
+                                "Убрать — «Настройки» → «Фокус-ссылки» → «Отозвать».", kind="people")
+        return self.focus_auth_info(self.focus.record(rec["id"]) or rec)
+
+    def focus_back_key_options(self, ip: str) -> dict:
+        return self.fkeys.login_options(ip)
+
+    def focus_back_key_verify(self, cid: str, credential, device: str, ip: str) -> tuple[str, dict]:
+        """«Войти по Face ID» с нового устройства: ключ → его ссылка → новое устройство той же записи (права те же)."""
+        uid = self.fkeys.login_verify(cid, credential, ip)
+        rid = focus.rid_of(uid)
+        if not rid:
+            raise ValueError("Не удалось войти по ключу.")
+        return self.focus.grant(rid, device)
 
     def focus_tg_start(self, ip: str, ua: str, focus_id: str = "", back: bool = False) -> dict:
         """Ссылка на бота: «Сохранить вход» (``focus_id``) или вход обратно (``back``). Входа в пульт не даёт."""

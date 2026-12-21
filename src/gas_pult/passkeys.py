@@ -73,6 +73,15 @@ def origins(section: dict) -> list[str]:
     return [o] if isinstance(o, str) else [str(x) for x in o]
 
 
+class LinkPeople:
+    """«Люди» для ключей фокус-ссылок: каждый виртуальный номер ссылки считается существующим. Ключи лежат в своём
+    файле и в пульт не пускают; действительность ссылки проверяет ``Focus.grant``."""
+
+    @staticmethod
+    def role(uid) -> str:
+        return "link"
+
+
 class Passkeys:
     def __init__(self, section: dict | None, people, store: Path, clock: Callable[[], float] = time.time):
         self.section, self.people, self.store, self.clock = dict(section or {}), people, store, clock

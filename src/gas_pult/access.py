@@ -223,7 +223,8 @@ SPACE_CLOSED = frozenset({
     "/api/debug/shell/new", "/api/debug/shells", "/api/demo/info", "/api/drafts/check", "/api/email",
     "/api/email/bind", "/api/email/confirm", "/api/email/options", "/api/email/remove", "/api/files",
     "/api/files/revoke", "/api/focus/ask", "/api/focus/auth", "/api/focus/auth/email",
-    "/api/focus/auth/email/verify", "/api/focus/auth/tg", "/api/focus/back", "/api/focus/back/email",
+    "/api/focus/auth/email/verify", "/api/focus/auth/key", "/api/focus/auth/key/verify", "/api/focus/auth/tg",
+    "/api/focus/back", "/api/focus/back/email", "/api/focus/back/key", "/api/focus/back/key/verify",
     "/api/focus/back/email/verify", "/api/focus/back/tg", "/api/focus/bridge", "/api/focus/bridge/pair",
     "/api/focus/bridge/private", "/api/focus/bridge/revoke", "/api/focus/device", "/api/focus/device/drop",
     "/api/focus/devices", "/api/focus/extend", "/api/focus/guard/email", "/api/focus/guard/options",
@@ -285,7 +286,8 @@ FOCUS_POST |= {"/api/focus/device"}
 # «Сохранить вход» по фокус-ссылке (владелец 12.12): почта или свой Telegram — только своя запись (H.focus_do);
 # демо-ссылке этих путей нет
 FOCUS_AUTH_GET = {"/api/focus/auth", "/api/focus/auth/tg"}
-FOCUS_AUTH_POST = {"/api/focus/auth/email", "/api/focus/auth/email/verify", "/api/focus/auth/tg"}
+FOCUS_AUTH_POST = {"/api/focus/auth/email", "/api/focus/auth/email/verify", "/api/focus/auth/tg", "/api/focus/auth/key",
+                   "/api/focus/auth/key/verify"}
 FOCUS_GET |= FOCUS_AUTH_GET
 FOCUS_POST |= FOCUS_AUTH_POST
 FOCUS_NO_W = {"/api/meta", "/api/whatsnew", "/api/sessions", "/api/upload", "/api/stt", "/api/logout", "/api/mcp",
