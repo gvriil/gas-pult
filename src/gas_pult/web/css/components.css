@@ -682,7 +682,7 @@
 .send-err { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 8px 8px 8px 12px; border: 1px solid color-mix(in srgb, var(--status-danger) 35%, var(--border-subtle)); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--status-danger) 6%, var(--bg-surface)); color: var(--text-primary); font-size: calc(14px * var(--fz, 1)); line-height: 1.4; animation: fade .15s ease; }
 .send-err > .i { flex: none; color: var(--status-danger); }
 .send-err .se-t { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.send-err .se-retry { flex: none; min-height: 32px; padding: 0 12px; }
+.send-err .se-retry { flex: none; min-height: 44px; padding: 0 12px; }
 /* ===== Окно подтверждения (js/ask.js) ===== */
 .sheet.ask { padding: 20px 20px calc(16px + env(safe-area-inset-bottom)); }
 .sheet.ask::before { display: none; }
