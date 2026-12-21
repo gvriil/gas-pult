@@ -404,7 +404,7 @@
  "s.send": "Send",
  "s.add": "Add",
  "s.add.title": "Add: the message goes into the current turn",
- "s.hold": "sending in {n} s…",
+ "s.hold": "will be sent when the agent finishes its answer…",
  "s.hold.cancel": "Cancel",
  "s.hold.edit": "Edit",
  "s.stop": "Stop the turn",

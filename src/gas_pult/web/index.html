@@ -3921,6 +3921,7 @@ function renderProjects() {                           // список проек
   if (box.dataset.mode !== "list") {  // поиск и фильтр — один раз: перерисовка раз в 3 с не сбивает ввод
     box.dataset.mode = "list";
     box.innerHTML = `<div class="field psearch"><input id="projQ" type="search" placeholder="Поиск по проектам и чатам" autocomplete="off" value="${esc(projListQ)}"></div>
+      ${meta?.role !== "viewer" && !FOCUS ? `<button class="btn ghost" type="button" data-pnew style="min-height:44px;margin:0 0 10px">${ic("plus", "s16")}Новый проект</button>` : ""}
       <div class="summary" id="projChips"></div><div id="projList"></div>`;
     $("projQ").oninput = (e) => { projListQ = e.target.value; renderProjects(); };
   }
@@ -4085,6 +4086,7 @@ function chatRename(c, done) {  // своё поле: prompt() в Telegram на 
 }
 $("projectsView").addEventListener("click", (e) => {
   if (e.target.closest("[data-pback]")) return closeProject();
+  if (e.target.closest("[data-pnew]")) return newProject();
   const pf = e.target.closest("[data-pf]"); if (pf) { projFilter = pf.dataset.pf; return renderProjects(); }
   const pm = e.target.closest("[data-proj-more]"); if (pm) return projSheet(pm.dataset.projMore);
   const pc = e.target.closest(".card[data-proj]"); if (pc) return openProject(pc.dataset.proj);
@@ -5335,16 +5337,23 @@ async function sendText() {
   if (turnRunning() && cur()?.status !== "stopped") return holdSend(p, back);   // ход идёт: 4 с на «Отменить» или «Изменить»
   await deliver(p, back);
 }
-const ADD_HOLD_MS = 4000;                        // «Добавить»: сколько секунд можно передумать
+// «Добавить» во время хода (владелец 21.12, T346): реплика ждёт в карточке до конца хода — без таймера; «Отменить» и
+// «Изменить» доступны всё это время (4 секунд мало пожилым людям и людям с ограниченными возможностями).
+const HOLD_POLL_MS = 500;
 function holdSend(p, restore) {
-  p.state = "hold"; p.holdAt = Date.now() + ADD_HOLD_MS; renderChat(true);
-  const left = () => document.querySelector(`[data-holdleft="${CSS.escape(p.id)}"]`);
-  const tick = setInterval(() => { if (p.state !== "hold") return clearInterval(tick); const el = left(); if (el) el.textContent = Math.max(1, Math.ceil((p.holdAt - Date.now()) / 1000)); }, 250);
-  p._hold = setTimeout(() => { clearInterval(tick); if (p.state !== "hold" || !pending.includes(p)) return; p.state = "sending"; renderChat(true); deliver(p, restore); }, ADD_HOLD_MS);
+  p.state = "hold"; p.back = restore; renderChat(true);
+  p._hold = setInterval(() => {
+    if (p.state !== "hold" || !pending.includes(p)) return clearInterval(p._hold);
+    const busy = p.w === current ? turnRunning() && cur()?.status !== "stopped" : sessions.find((x) => x.id === p.w)?.status === "busy";
+    if (busy) return;                                  // ход идёт — ждём
+    clearInterval(p._hold); p.state = "sending"; renderChat(true); deliver(p, restore);
+  }, HOLD_POLL_MS);
 }
-function holdBack(p, edit) {                         // «Отменить» / «Изменить»: текст вернулся в поле, ничего не ушло
-  clearTimeout(p._hold); pending = pending.filter((x) => x !== p);
-  const t = $("input"); t.value = t.value.trim() ? p.text + "\n\n" + t.value : p.text; grow(); OB?.persist(); renderChat(false);
+function holdBack(p, edit) {                         // «Отменить» / «Изменить»: текст и вложения — назад в поле, ничего не ушло
+  clearInterval(p._hold); pending = pending.filter((x) => x !== p);
+  const t = $("input"), back = p.back?.();            // restore() кладёт чистый текст и вложения чипами
+  if (!back) t.value = t.value.trim() ? p.text + "\n\n" + t.value : p.text;
+  grow(); OB?.persist(); renderChat(false);
   t.focus(); if (edit) t.setSelectionRange(t.value.length, t.value.length);
 }
 const msgId = () => crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
@@ -7076,19 +7085,22 @@ async function sSend() {
   if (SIM.ask) return sNudge();                     // текст остаётся в поле, варианты подсвечены (22.11)
   const p = { text, id: msgId(), after: lastNo(SIM.hist, SIM.got === SIM.w) }; SIM.pending.push(p); t.value = ""; sGrow(); sRender(true);
   if (sTurnRunning()) {                              // ход идёт: сообщение «добавляется»; 4 с на «Отменить» или «Изменить»
-    p.hold = Date.now() + ADD_HOLD_MS; sRender(true);
-    const tick = setInterval(() => { if (!p.hold) return clearInterval(tick); const el = document.querySelector("[data-sholdleft]"); if (el) el.textContent = Math.max(1, Math.ceil((p.hold - Date.now()) / 1000)); }, 250);
-    p.timer = setTimeout(() => { clearInterval(tick); if (!p.hold || !SIM.pending.includes(p)) return; p.hold = 0; sRender(true); sDeliver(p, w, text, t); }, ADD_HOLD_MS);
+    p.hold = Date.now(); sRender(true);                // ждёт конца хода, без таймера; «Отменить» и «Изменить» — всё это время (T346)
+    p.timer = setInterval(() => {
+      if (!p.hold || !SIM.pending.includes(p)) return clearInterval(p.timer);
+      if (sTurnRunning()) return;
+      clearInterval(p.timer); p.hold = 0; sRender(true); sDeliver(p, w, text, t);
+    }, HOLD_POLL_MS);
     return;
   }
   return sDeliver(p, w, text, t);
 }
 function sTurnRunning() { const st = SIM.on && SIM.w ? SIM.act : null; return !!st && ACT_RUN.includes(st.phase) && meta?.role !== "viewer"; }
-const sHoldHtml = (p) => `<div class="state wait">${esc(T("s.hold", { n: "\u0001" })).replace("\u0001", `<b data-sholdleft>${Math.max(1, Math.ceil((p.hold - Date.now()) / 1000))}</b>`)}
+const sHoldHtml = () => `<div class="state wait">${esc(T("s.hold"))}
   <button class="link" type="button" data-sholdcancel>${esc(T("s.hold.cancel"))}</button> <button class="link" type="button" data-sholdedit>${esc(T("s.hold.edit"))}</button></div>`;
 function sHoldBack(edit) {                           // текст вернулся в поле, ничего не ушло
   const p = SIM.pending.find((x) => x.hold); if (!p) return;
-  clearTimeout(p.timer); p.hold = 0; SIM.pending = SIM.pending.filter((x) => x !== p);
+  clearInterval(p.timer); p.hold = 0; SIM.pending = SIM.pending.filter((x) => x !== p);
   const t = $("sInput"); t.value = t.value.trim() ? p.text + "\n\n" + t.value : p.text; sGrow(); sRender(); t.focus();
   if (edit) t.setSelectionRange(t.value.length, t.value.length);
 }
