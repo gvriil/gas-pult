@@ -34,11 +34,47 @@ export async function section(box) {
       return `<button class="tile${s.connected ? " on" : ""}" data-msg="${esc(c.id)}"><div class="tl-head">${mono(c.title, c.id)}<span>${esc(c.title)}</span></div>
         <small>${s.connected ? "подключено · " + esc(s.who) : esc(c.about)}</small>${c.kind === "risk" ? '<small class="chip bad msg-un">неофициально</small>' : ""}</button>`;
     }).join("")}</div>`;
-  box.onclick = (e) => { const t = e.target.closest("[data-msg]"); if (t) open(t.dataset.msg); };
+  restartBar(box);
+  box.onclick = (e) => {
+    const r = e.target.closest("[data-rs], [data-rs-all]");
+    if (r) return restartWins(r);
+    const t = e.target.closest("[data-msg]"); if (t) open(t.dataset.msg);
+  };
   const want = DEMO && params.get("msg");             // демо: ?view=integrations&msg=signal|signal-qr|telegram|telegram-code|telegram-chats
   if (want && !section.once) { section.once = 1; open(want.split("-")[0], want.split("-")[1]); }
 }
 const refresh = () => BOX && section(BOX);
+
+// ---------- «Перезапустите чаты»: окна, запущенные раньше, чем канал стал инструментом (T376) ----------
+// Сервер отдаёт у подключённого канала mcp_at (когда зарегистрирован MCP) и mcp_harness (в каких агентах). Открытое окно,
+// которое агент запустил раньше, инструментов канала не видит, пока не перезапустится; разговор при этом сохраняется
+// (/api/restart keep). Сами окна не перезапускаем — только по нажатию (решение штаба: «да» владельца на авто нет).
+const stale = () => {
+  const at = Math.max(0, ...(D?.services || []).filter((x) => x.connected && x.mcp_at).map((x) => x.mcp_at));
+  if (!at) return [];
+  const regd = new Set(["claude", ...Object.entries(D.services.find((x) => x.mcp_harness)?.mcp_harness || {}).filter(([, v]) => v).map(([k]) => k)]);
+  return (typeof sessions !== "undefined" ? sessions : []).filter((x) => x.born && x.born < at && !x.space && x.status !== "stopped" && regd.has(x.harness || "claude"));
+};
+function restartBar(box) {
+  const old = stale(); if (!old.length) return;
+  const idle = old.filter((x) => x.status === "idle");
+  const row = (x) => `<div class="row" style="align-items:center;gap:8px;margin:6px 0"><span class="name" style="flex:1;min-width:0">${esc(dn(x))}</span><small class="chip">${esc(x.status === "idle" ? "свободен" : x.status === "sleep" ? "спит" : "занят")}</small>
+    <button class="btn quiet" type="button" data-rs="${esc(x.id)}" style="min-height:44px">Перезапустить</button></div>`;
+  box.insertAdjacentHTML("afterbegin", `<div class="result wait" id="rsBar" role="status">${ic("info")}<span><b>Перезапустите чаты, чтобы появились инструменты</b><br>
+    Эти окна запущены до подключения канала и его не видят. Разговор сохранится.</span></div>
+    <div id="rsList">${old.map(row).join("")}${idle.length > 1 ? `<button class="btn" type="button" data-rs-all="1" style="min-height:44px">Перезапустить все простаивающие (${idle.length})</button>` : ""}</div>`);
+}
+async function restartWins(b) {
+  const ids = b.dataset.rsAll ? stale().filter((x) => x.status === "idle").map((x) => x.id) : [b.dataset.rs];
+  await busy(b, "Перезапускаю…", async () => {
+    let bad = 0;
+    for (const w of ids) { try { await api("/api/restart", { w, keep: true }); } catch (e) { bad++; toast("Не перезапустилось: " + e.message, 5000); } }
+    if (!bad) toast(ids.length > 1 ? `Перезапущено: ${ids.length}` : "Перезапущено — разговор сохранён", 3500);
+    if (typeof refresh === "function" && typeof sessions !== "undefined") await window.refresh?.();
+  });
+  document.getElementById("rsBar")?.remove(); document.getElementById("rsList")?.remove();
+  if (BOX) restartBar(BOX);
+}
 
 const card = (id) => (D.cards || []).find((c) => c.id === id) || {};
 const load = async () => { D = await api("/api/messengers"); return D; };

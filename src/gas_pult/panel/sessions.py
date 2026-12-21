@@ -193,6 +193,7 @@ class SessionsPart:
                         "rev": rev,                                       # изменился журнал → «новый ответ»
                         "preview": self.preview(w["path"], rev, home, sid, harness.of(w)),
                         "sid": sid,                                       # id сессии Claude Code окна (добавлено)
+                        "born": int(w.get("born") or 0),                  # запущен агент (эпоха)
                         # номер чата — тот же и после смены модели; tm — когда запущен tmux: номера окон — до его конца
                         "chat": projects.chat_id_of(pd, sid or w.get("prev") or ""), "tm": w.get("tm") or "",
                         "twin": ((o := self.sid_owner(sid, w["id"], wins, running=True)) and o["name"]) or "",
