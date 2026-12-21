@@ -110,7 +110,7 @@ def test_effort_is_on_the_model_button():
     from pathlib import Path
     html = (Path(__file__).parent.parent / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
     assert 'low: "низкое", medium: "среднее", high: "высокое"' in html and "const EFFORT_ONE = {" in html
-    assert "[pn, rawM, eff].filter(Boolean).join" in html
+    assert "[pn, rawM || (eff ? \"Авто\" : \"\"), eff].filter(Boolean).join" in html
 
 
 def test_registry_gives_catalog_with_efforts(monkeypatch, tmp_path):

@@ -17,7 +17,8 @@ CORE, OUTBOX = (WEB / "index.html").read_text(encoding="utf-8"), (WEB / "js/outb
 def left(pending, hist):
     """Что останется ожидающим — настоящая функция страницы, в node."""
     fn = re.search(r"^export (function notSeen\(.*?^}\n)", OUTBOX, re.M | re.S).group(1)
-    js = (fn + "const norm = (t) => t.replace(/\\s+/g, ' ').trim(), head = (t) => norm(t).slice(0, 60);"
+    pre = OUTBOX[OUTBOX.index("const FILES"):OUTBOX.index("export function notSeen")]    # сверка по пути файла (20.12)
+    js = (pre + fn + "const norm = (t) => t.replace(/\\s+/g, ' ').trim(), head = (t) => norm(t).slice(0, 60);"
           f"console.log(JSON.stringify(notSeen({json.dumps(pending)}, {json.dumps(hist)}, "
           "(a, b) => norm(a) === norm(b) || head(a) === head(b)).map((p) => p.id)))")
     return json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
