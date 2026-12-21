@@ -125,6 +125,8 @@ def pult_tab(push, uid, limit: int = 30) -> list[dict]:
 def reply(row: dict, text: str) -> dict:
     """Ответ на строку ленты — черновик, который человек подтверждает «Да» в панели. Сам ничего не отправляет."""
     from gas_pult.connectors import _core
+    if M.person_base() is not None:
+        raise ValueError("ответ из «Входящих» у участника — следующим шагом: черновики и «Да» по человеку")
     text = str(text or "").strip()
     if not text:
         raise ValueError("пустой ответ")

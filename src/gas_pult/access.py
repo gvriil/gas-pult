@@ -78,17 +78,17 @@ OWNER_ONLY |= {SELFTEST}
 OWNER_ONLY |= {"/api/desktop/url", "/api/links/prefs", "/api/shell/open"}
 OWNER_ONLY |= {"/api/shell/list", "/api/shell/new", "/api/shell/hide", "/api/shell/end"}   # вкладки терминала
 OWNER_ONLY |= {"/api/calendars/keys", "/api/calendars/key", "/api/calendars/key/remove"}   # секреты календарей
-# Мессенджеры «как пользователь» (messengers/, 22.11): сессии и переписка владельца — только ему; пространства — позже
+# Мессенджеры «как пользователь» (messengers/, 22.11): у каждого человека свои сессии и переписка (T327)
 MESSENGERS = ("/api/messengers", *(f"/api/messengers/{x}" for x in (
     "consent", "off", "tg/login", "tg/code", "tg/password", "link", "pair", "chats", "allow", "history-erase",
     "token")))
-OWNER_ONLY |= set(MESSENGERS)
 # Почта за 1–2 шага (mailsetup.py): ящики лежат у пользователя сервера — владельцу; пространствам — позже.
 MAILBOX = ("/api/mailbox", "/api/mailbox/detect", "/api/mailbox/connect", "/api/mailbox/recheck", "/api/mailbox/revoke")
-OWNER_ONLY |= set(MAILBOX)
 # «Входящие» с колокольчиком (inbox.py): мосты и почта лежат у пользователя сервера — владельцу; пространствам — позже.
 INBOX = ("/api/inbox", "/api/inbox/chat", "/api/inbox/read", "/api/inbox/reply")
-OWNER_ONLY |= set(INBOX)
+# Свои каналы у каждого человека (решение штаба 21.12, T327; 0015, 0014): участник и админ — только в своей папке
+# ``people/<uid>`` (messengers.person), владелец — в своей; наблюдатель, пространство и фокус-ссылка — закрыто.
+MEMBER_ONLY |= set(MESSENGERS) | set(MAILBOX) | set(INBOX)
 OWNER_ONLY |= {"/api/project/delete", "/api/project/purge",   # удаление, архив и привязка папки —
                "/api/project/delete-preview", "/api/project/bind"}                                 # владельцу (GAS-24)
 # «Переименовать» и «О проекте» (владелец 19.12): и у человека — для проекта, который он создал (``by`` в
@@ -217,6 +217,7 @@ SPACE_EMPTY = {"/api/mcp": {"servers": [], "presets": [], "connectors": [], "car
 # метки — красная проверка rules (``api_spec.unlabeled``), а не молчаливый 403 у клиента. Открыть адрес участнику —
 # перенести его в SPACE_OK (его тут же проверит test_space_isolation).
 SPACE_CLOSED = frozenset({
+    *MESSENGERS, *MAILBOX, *INBOX,
     "/api/calendars/icloud/check",     # «Проверить» iCloud: пространству — отдельным шагом (после решения владельца)
     "/api/active", "/api/agy", "/api/agy/prefs", "/api/bridge/bridge.mjs", "/api/bridge/claim", "/api/bridge/code",
     "/api/bridge/install.ps1", "/api/bridge/install.sh", "/api/bridge/rpc", "/api/bridge/ws", "/api/commands",

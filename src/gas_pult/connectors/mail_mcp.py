@@ -60,6 +60,10 @@ _DRAFT_NAMES = ("Drafts", "Черновики", "[Gmail]/Drafts", "[Gmail]/Че�
 
 # ---------- ящики и пароли ----------
 def _key_dir() -> Path:
+    if __package__:                                    # в панели, внутри запроса человека: его ящик (T327)
+        from gas_pult import mailsetup, messengers
+        if messengers.person_base() is not None:
+            return mailsetup.key_dir()
     return Path(os.environ.get("GAS_MAIL_KEY_DIR") or _core.SECRETS_DIR).expanduser()
 
 

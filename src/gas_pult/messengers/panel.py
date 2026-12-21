@@ -24,11 +24,13 @@ def _svc(b: dict) -> str:
 def mcp_config(svc: str) -> dict:
     return {"type": "stdio", "command": sys.executable or "python3",
             "args": ["-m", "gas_pult.messengers.mcp_server", svc],
-            "env": {"PYTHONPATH": str(M.SRC), "GAS_MSG_DIR": str(M.root())}}
+            "env": {"PYTHONPATH": str(M.SRC), "GAS_MSG_DIR": str(M.root()), "GAS_MSG_PROGRAMS": str(M.shared_root())}}
 
 
 def ensure_mcp(svc: str, claude=None) -> bool:
     """Подключили — модель получает инструменты: сервер ``msg-<svc>`` в настройках Claude Code владельца (один раз)."""
+    if M.person_base() is not None:                        # участник: MCP в настройки Claude Code владельца не пишем
+        return False
     mark = M.svc_dir(svc) / "mcp.json"
     if mark.is_file() or not M.account(svc):
         return mark.is_file()
@@ -42,6 +44,8 @@ def ensure_mcp(svc: str, claude=None) -> bool:
 
 
 def drop_mcp(svc: str, claude=None) -> None:
+    if M.person_base() is not None:
+        return
     mark = M.svc_dir(svc) / "mcp.json"
     if not mark.is_file():
         return

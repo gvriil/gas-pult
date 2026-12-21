@@ -15,6 +15,8 @@ MAX не подключается: вход пользователем запр�
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import importlib.util
 import json
 import os
@@ -102,18 +104,59 @@ class BridgeError(RuntimeError):
 
 
 # ---------- папки и файлы ----------
-def root() -> Path:
-    """Папка данных мостов этого человека: ``GAS_MSG_DIR`` или ``<данные пульта>/messengers`` (0700).
-    Человек пространства запускает всё от себя — у него своя домашняя папка и своя папка данных."""
-    env = os.environ.get("GAS_MSG_DIR")
-    if env:
-        d = Path(env).expanduser()
-    else:
-        from gas_pult import config
-        d = config.data_dir() / "messengers"
+# Данные (сессии, ключи, переписка) — у каждого человека свои: ``<данные пульта>/people/<uid>/messengers`` (участник и
+# админ), у владельца — ``<данные пульта>/messengers``. Программы (Baileys, signal-cli, venv Telethon/PyMax) — общие,
+# в папке владельца (``shared_root``): ставятся один раз на сервер. Человек выбирается ``person(...)`` на время запроса.
+_PERSON: contextvars.ContextVar[Path | None] = contextvars.ContextVar("msg_person", default=None)
+
+
+def _mk(d: Path) -> Path:
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
     d.chmod(0o700)
     return d
+
+
+def shared_root() -> Path:
+    """Общие программы мостов: ``GAS_MSG_PROGRAMS``, иначе ``GAS_MSG_DIR`` или ``<данные пульта>/messengers``."""
+    env = os.environ.get("GAS_MSG_PROGRAMS") or os.environ.get("GAS_MSG_DIR")
+    if env:
+        return _mk(Path(env).expanduser())
+    from gas_pult import config
+    return _mk(config.data_dir() / "messengers")
+
+
+def root() -> Path:
+    """Папка данных мостов этого человека: ``people/<uid>/messengers`` (внутри ``person(...)``), иначе ``GAS_MSG_DIR``
+    или ``<данные пульта>/messengers`` (0700)."""
+    who = _PERSON.get()
+    if who is not None:
+        return _mk(who / "messengers")
+    env = os.environ.get("GAS_MSG_DIR")
+    if env:
+        return _mk(Path(env).expanduser())
+    return shared_root()
+
+
+def person_dir(data: Path, uid) -> Path:
+    """Папка человека ``<данные>/people/<uid>`` (uid — только цифры Telegram ID)."""
+    if not re.fullmatch(r"\d{1,20}", str(uid)):
+        raise ValueError("нет такого человека")
+    return Path(data) / "people" / str(uid)
+
+
+@contextlib.contextmanager
+def person(data: Path, uid):
+    """На время запроса все папки мостов и почты — этого человека; ``uid`` ``None`` — владелец (как раньше)."""
+    tok = _PERSON.set(None if uid is None else person_dir(data, uid))
+    try:
+        yield
+    finally:
+        _PERSON.reset(tok)
+
+
+def person_base() -> Path | None:
+    """Папка человека внутри ``person(...)``; у владельца — ``None``."""
+    return _PERSON.get()
 
 
 def svc_dir(svc: str) -> Path:
@@ -173,7 +216,7 @@ def telethon_python() -> str:
     env = os.environ.get("GAS_MSG_TELETHON_PY")
     if env:
         return env
-    own = root() / "telegram" / "venv" / "bin" / "python"
+    own = shared_root() / "telegram" / "venv" / "bin" / "python"
     if own.is_file():
         return str(own)
     if importlib.util.find_spec("telethon"):
@@ -186,7 +229,7 @@ def maxweb_python() -> str:
     env = os.environ.get("GAS_MSG_MAXWEB_PY")
     if env:
         return env
-    own = root() / "maxweb" / "venv" / "bin" / "python"
+    own = shared_root() / "maxweb" / "venv" / "bin" / "python"
     if own.is_file():
         return str(own)
     try:
@@ -199,7 +242,7 @@ def signal_bin() -> str:
     env = os.environ.get("GAS_MSG_SIGNAL_CLI")
     if env:
         return env
-    own = root() / "signal" / "bin" / "signal-cli"
+    own = shared_root() / "signal" / "bin" / "signal-cli"
     return str(own) if own.is_file() else (shutil.which("signal-cli") or "")
 
 
@@ -208,12 +251,12 @@ def node() -> str:
 
 
 def baileys_dir() -> Path:
-    return root() / "whatsapp" / "node"
+    return shared_root() / "whatsapp" / "node"
 
 
 def need_install(svc: str) -> dict | None:
     """Чего нет на сервере: {what, cmd}. Ставит пульт сам (``install.ensure``); ``cmd`` — для справки."""
-    d = root() / svc
+    d = shared_root() / svc
     if svc == "telegram" and not telethon_python():
         return {"what": "Telethon (Python)", "cmd": f"python3 -m venv {d}/venv && {d}/venv/bin/pip install {TELETHON}"}
     if svc == "maxweb" and not maxweb_python():
@@ -286,7 +329,7 @@ def spawn(svc: str, wait: float = 15.0) -> None:
     if miss:
         raise NotInstalled(f"нужно установить {miss['what']}")
     d = svc_dir(svc)
-    env = {**os.environ, "GAS_MSG_DIR": str(root()),
+    env = {**os.environ, "GAS_MSG_DIR": str(root()), "GAS_MSG_PROGRAMS": str(shared_root()),
            "PYTHONPATH": os.pathsep.join(x for x in (str(SRC), os.environ.get("PYTHONPATH", "")) if x)}
     log = os.open(d / "host.log", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     try:

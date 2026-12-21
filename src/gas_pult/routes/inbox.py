@@ -2,36 +2,41 @@
 ответ черновиком. Пока — владелец (мосты и почта лежат у пользователя сервера)."""
 
 from gas_pult import inbox
+from gas_pult.routes.messengers import scope
 
 
 def inbox_get(self, q: dict):
     """GET /api/inbox — «Входящие»: новые сообщения почты и мессенджеров одной лентой (channel=, limit=, tab=pult)"""
-    panel = self.panel
-    if q.get("tab") == "pult":
-        return {"items": inbox.pult_tab(panel.push, self.push_uid())}
-    return inbox.feed(panel.cfg.data, q.get("channel", ""), int(q.get("limit") or 50))
+    with scope(self):
+        panel = self.panel
+        if q.get("tab") == "pult":
+            return {"items": inbox.pult_tab(panel.push, self.push_uid())}
+        return inbox.feed(panel.cfg.data, q.get("channel", ""), int(q.get("limit") or 50))
 
 
 def inbox_read(self, b: dict):
     """POST /api/inbox/read — «прочитано» только в пульте (ids, svc или all); в сервисе отметку не ставим"""
-    return inbox.mark_read(self.panel.cfg.data, b.get("ids"), str(b.get("svc") or ""), b.get("all") is True)
+    with scope(self):
+        return inbox.mark_read(self.panel.cfg.data, b.get("ids"), str(b.get("svc") or ""), b.get("all") is True)
 
 
 def inbox_reply(self, b: dict):
     """POST /api/inbox/reply — ответ на сообщение черновиком: уйдёт только после «Да» в панели (id, text)"""
-    rows = inbox.gather()
-    row = next((r for r in rows if r["id"] == str(b.get("id") or "")), None)
-    if row is None:
-        raise LookupError("сообщения уже нет в ленте — обновите список")
-    r = inbox.reply(row, str(b.get("text") or ""))
-    if r.get("id"):
-        inbox.mark_own(self.panel.cfg.data, row["svc"], r["id"])
-    return r
+    with scope(self):
+        rows = inbox.gather()
+        row = next((r for r in rows if r["id"] == str(b.get("id") or "")), None)
+        if row is None:
+            raise LookupError("сообщения уже нет в ленте — обновите список")
+        r = inbox.reply(row, str(b.get("text") or ""))
+        if r.get("id"):
+            inbox.mark_own(self.panel.cfg.data, row["svc"], r["id"])
+        return r
 
 
 def inbox_chat(self, q: dict):
     """GET /api/inbox/chat — переписка по нажатию на строку ленты (svc, chat, limit); для почты chat = «ящик:uid»"""
-    return inbox.thread(q.get("svc", ""), q.get("chat", ""), int(q.get("limit") or 30))
+    with scope(self):
+        return inbox.thread(q.get("svc", ""), q.get("chat", ""), int(q.get("limit") or 30))
 
 
 GET = {"/api/inbox": inbox_get, "/api/inbox/chat": inbox_chat}

@@ -54,7 +54,14 @@ DOMAIN = {d: k for k, v in PRESETS.items() for d in v["domains"]}
 
 
 def key_dir() -> Path:
+    """Ящики: у человека (внутри ``messengers.person``) — ``people/<uid>/mailbox`` (0700); у владельца — как раньше."""
+    from gas_pult import messengers as M
     from gas_pult.connectors import _core
+    if (who := M.person_base()) is not None:
+        d = who / "mailbox"
+        d.mkdir(parents=True, exist_ok=True, mode=0o700)
+        d.chmod(0o700)
+        return d
     return Path(os.environ.get("GAS_MAIL_KEY_DIR") or _core.SECRETS_DIR).expanduser()
 
 

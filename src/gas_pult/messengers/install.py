@@ -36,7 +36,7 @@ def baileys_version() -> str:
 def signal_version() -> str:
     """Версия поставленного нами signal-cli (метка рядом); чужой (``GAS_MSG_SIGNAL_CLI``) не трогаем."""
     try:
-        return (M.root() / "signal" / "bin" / ".version").read_text(encoding="utf-8").strip()
+        return (M.shared_root() / "signal" / "bin" / ".version").read_text(encoding="utf-8").strip()
     except OSError:
         return ""
 
@@ -79,7 +79,7 @@ def install_baileys() -> None:
 
 
 def install_signal() -> None:
-    d = M.root() / "signal" / "bin"
+    d = M.shared_root() / "signal" / "bin"
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
     url = (f"https://github.com/AsamK/signal-cli/releases/download/v{M.SIGNAL_CLI}/"
            f"signal-cli-{M.SIGNAL_CLI}-Linux-native.tar.gz")
@@ -101,14 +101,14 @@ def install_signal() -> None:
 
 
 def install_telethon() -> None:
-    d = M.root() / "telegram"
+    d = M.shared_root() / "telegram"
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
     _run(["python3", "-m", "venv", str(d / "venv")], None, 120, "Telegram (venv)")
     _run([str(d / "venv" / "bin" / "pip"), "install", "--quiet", M.TELETHON], None, NPM_TIMEOUT, "Telegram (Telethon)")
 
 
 def install_maxweb() -> None:
-    d = M.root() / "maxweb"
+    d = M.shared_root() / "maxweb"
     d.mkdir(parents=True, exist_ok=True, mode=0o700)
     _run(["python3", "-m", "venv", str(d / "venv")], None, 120, "MAX (venv)")
     _run([str(d / "venv" / "bin" / "pip"), "install", "--quiet", M.PYMAX], None, NPM_TIMEOUT, "MAX (PyMax)")
