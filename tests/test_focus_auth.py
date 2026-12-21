@@ -326,3 +326,100 @@ def test_unconfirmed_email_never_opens_a_new_device(server):
                       {"email": "ann@example.test", "code": code_of(s["outbox"][-1])}, dev, FX)
     assert code == 200 and d["saved"] == {"email": "a***@example.test"}, d
     assert s["p"].focus.by_auth("email", "ann@example.test") == rid
+
+
+# ---------- ссылка не гаснет, пока ею пользуются (T359, владелец 21.12: «разблокируй доступ») ----------
+def _expire(s, rid):
+    d = s["p"].focus._load()
+    d[rid]["exp"] = int(time.time()) - 600                                  # срок вышел 10 минут назад
+    s["p"].focus._save(d)
+
+
+def test_lapsed_link_on_the_same_device_opens_and_owner_is_told(server, monkeypatch):
+    s, base = server, server["base"]
+    monkeypatch.setattr(s["p"], "send", lambda w, text, mid="": False)
+    rid, dev = open_link(s)
+    _expire(s, rid)
+    code, meta, _ = call(base, "/api/meta", None, dev, FX)
+    assert code == 200 and meta["focus"]["id"] == rid                       # не 410: то же устройство
+    assert call(base, "/api/send", {"w": "@1", "text": "работаю"}, dev, FX)[0] == 200
+    rec = s["p"].focus.record(rid)
+    assert rec and rec["exp"] > time.time() + 29 * 86400 and rec["autoext"]  # +30 дней
+    assert any("продлено автоматически" in t for t in s["tg"])               # владельцу — строка
+    _, links, _ = call(base, "/api/focus/list", None, f"{webauth.COOKIE}={s['tok']}")
+    assert links["links"][0]["autoext"]
+
+
+def test_lapsed_link_does_not_open_on_a_new_device_or_after_revoke(server):
+    s, base = server, server["base"]
+    rid, dev = open_link(s)
+    _expire(s, rid)
+    assert call(base, "/api/meta", None, "", FX)[0] in (401, 403, 410)       # другое устройство — без cookie — нет
+    s["p"].focus.revoke(rid)
+    code, d, _ = call(base, "/api/meta", None, dev, FX)
+    assert code == 410 and d["why"] == "revoked"                              # отзыв действует как раньше
+
+
+def test_use_slides_the_term_forward(server, monkeypatch):
+    s, base = server, server["base"]
+    rid, dev = open_link(s)
+    d = s["p"].focus._load()
+    d[rid]["exp"] = int(time.time()) + 86400                                 # остался день
+    s["p"].focus._save(d)
+    assert call(base, "/api/meta", None, dev, FX)[0] == 200
+    assert s["p"].focus.record(rid)["exp"] > time.time() + 29 * 86400
+
+
+def test_forever_and_space_links_are_not_slid(tmp_path):
+    f = focus.Focus(tmp_path / "f.json")
+    assert not f.slides({"mode": focus.SPACE}) and not f.slides({"mode": focus.DEMO})
+    assert not f.slides({"forever": True})
+    assert f.slides({"mode": "", "w": "@1"})
+
+
+def test_back_email_without_working_mail_says_what_to_do(server):
+    s, base = server, server["base"]
+    s["p"].email.section = {}                                                # почта не настроена
+    code, d, _ = call(base, "/api/focus/back/email/verify", {"email": "ann@example.test", "code": "123456"})
+    assert code == 400 and "Попросить доступ" in d["error"], (code, d)       # человеческий текст, не 503
+
+
+def test_ask_then_owner_lets_in_with_one_tap_and_device_claims_it(server, monkeypatch):
+    s, base = server, server["base"]
+    monkeypatch.setattr(s["p"], "send", lambda w, text, mid="": False)
+    rid, _dev = open_link(s)
+    _expire(s, rid)
+    code, a, _ = call(base, "/api/focus/ask", {"id": rid, "why": "expired", "note": "Селиван"})
+    assert code == 200 and a["ask"] and a["secret"], a
+    st = lambda secret: call(base, f"/api/focus/ask/state?id={a['ask']}&secret={secret}")   # noqa: E731
+    assert st(a["secret"])[1] == {"state": "wait"}                              # пока владелец не нажал — ждём
+    code, r, _ = call(base, "/api/focus/ask/allow", {"id": a["ask"]}, f"{webauth.COOKIE}={s['tok']}")
+    assert code == 200 and r["ok"], r
+    assert st("wrong-secret")[2] == "" and st("wrong-secret")[1] == {"state": "wait"}   # без секрета доступа нет
+    code, d, cookie = st(a["secret"])
+    assert code == 200 and d == {"state": "ok"} and cookie.startswith(focus.COOKIE + "="), (code, d)
+    code, meta, _ = call(base, "/api/meta", None, cookie, FX)
+    assert code == 200 and meta["focus"]["id"] == rid                           # вошёл, срок продлён «Пустить»
+    assert st(a["secret"])[1] == {"state": "wait"}                              # одноразово
+
+
+def test_ask_allow_is_owner_only_and_revoked_link_cannot_be_claimed(server):
+    s, base = server, server["base"]
+    rid, _ = open_link(s)
+    _, a, _ = call(base, "/api/focus/ask", {"id": rid, "why": "nodevice", "note": "кто-то"})
+    assert call(base, "/api/focus/ask/allow", {"id": a["ask"]})[0] in (401, 403)           # гость — нельзя
+    assert call(base, "/api/focus/ask/allow", {"id": a["ask"]}, f"{webauth.COOKIE}={s['tok']}")[0] == 200
+    s["p"].focus.revoke(rid)                                                    # отозвали после «Пустить»
+    code, _, cookie = call(base, f"/api/focus/ask/state?id={a['ask']}&secret={a['secret']}")
+    assert not cookie and code in (200, 410)
+
+
+def test_saved_key_and_end_screen_order_in_source():
+    from pathlib import Path
+    web = Path(__file__).resolve().parent.parent / "src" / "gas_pult" / "web"
+    html = (web / "index.html").read_text(encoding="utf-8")
+    assert 'KEYK = "gp.focus.key"' in html                                      # ключ ссылки — на устройстве
+    assert "localStorage.setItem(KEYK, FOCUS_TOKEN)" in html
+    fa = (web / "js" / "focusauth.js").read_text(encoding="utf-8")
+    back = fa.split("export async function back")[1]
+    assert "el.append(box)" in back and "data-fa-before" not in back            # ниже «Попросить доступ»

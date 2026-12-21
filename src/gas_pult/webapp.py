@@ -423,6 +423,7 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
         self.budget_cache: dict[str, tuple[float, dict]] = {}       # пространство → (когда, запас)
         self.invite_misses = invites.Misses()                        # перебор кодов приглашений — по IP
         self.focus = focus.Focus(cfg.data / "focus.json")            # фокус-ссылки: одна сессия на устройстве
+        self.focus.on_auto_extend = self.focus_auto_extended          # «продлено автоматически» — владельцу
         self.people.virtual = self.focus.person      # ссылка на пространство — «тестировщик» на срок ссылки (GAS-38)
         self.tasks = tasks.Tasks(cfg.data / "tasks.json")            # задачи владельца (#203)
         self.team_msgs = teammsg.TeamMsgs(cfg.data / teammsg.FILE)    # сообщения команды в чат (teammsg.py)
@@ -1843,6 +1844,8 @@ def handler(panel: Panel):
                 return self.dispatch(panel.focus_auth_methods)
             if url.path == "/api/focus/back/tg":         # ждём подтверждения из Telegram (по своему rid)
                 return self.dispatch(lambda: self.focus_back_tg(q))
+            if url.path == "/api/focus/ask/state":       # просивший ждёт «Пустить» владельца (id и секрет — у него)
+                return self.dispatch(lambda: self.focus_ask_state(q))
             if url.path == "/api/login/methods":         # экран входа: какие способы включены на этом пульте
                 host = (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").split(",")[0].strip()
                 return self.json(panel.login_methods(host))
@@ -2359,6 +2362,10 @@ def handler(panel: Panel):
             return self.focus_cookie_reply(*panel.focus_back_key_verify(str(b.get("id") or ""), b.get("credential"),
                                                                         webauth.device(self.client()[1]),
                                                                         self.client_ip()))
+
+        def focus_ask_state(self, q: dict):
+            r = panel.focus_ask_claim(q.get("id", "")[:12], q.get("secret", "")[:64], webauth.device(self.client()[1]))
+            return {"state": r} if isinstance(r, str) else self.focus_cookie_reply(*r)
 
         def focus_back_tg(self, q: dict):
             r = panel.focus_back_tg(q.get("id", ""), webauth.device(self.client()[1]))

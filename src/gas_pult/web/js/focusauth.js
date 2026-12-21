@@ -162,12 +162,12 @@ export async function back(el) {
   let d; try { d = await open("/api/focus/back"); } catch (e) { return; }
   if (!d.email && !d.tg && !keyOk(d)) return;
   const box = document.createElement("div"); box.className = "fa-back";
-  box.innerHTML = `<p><b>Уже сохраняли вход?</b></p>
+  box.innerHTML = `<p><b>Есть сохранённый вход? Другие способы:</b></p>
     ${keyOk(d) ? `<button class="btn" type="button" data-fa="key" style="min-height:44px">${ic("lock", "s16")}Войти по Face ID</button>` : ""}
     ${d.tg ? `<button class="btn" type="button" data-fa="tg">${ic("send", "s16")}Войти через Telegram</button>` : ""}
     ${d.email ? `<button class="btn ghost" type="button" data-fa="email">${ic("file", "s16")}Войти по почте</button>` : ""}
     <div data-fa-body></div>`;
-  el.insertBefore(box, el.querySelector("[data-fa-before]"));   // на экране «не открылась» — выше «Что сделать»
+  el.append(box);                                   // на экране «не открылась» — НИЖЕ «Попросить доступ»: это основной путь (T359)
   const body = box.querySelector("[data-fa-body]"), chosen = otherWay(box, body);
   const done = () => location.replace(location.pathname + "?focus" + (DEMO ? "&demo" : ""));
   box.addEventListener("click", (e) => {

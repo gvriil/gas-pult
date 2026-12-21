@@ -16034,6 +16034,52 @@
    }
   },
 
+  "/api/focus/ask/allow": {
+   "post": {
+    "summary": "«Пустить»: владелец одним нажатием разрешает запрос доступа (id запроса)",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "post_focus_ask_allow",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/order": {
    "post": {
     "summary": "Свой порядок закреплённых, проектов и чатов",
@@ -17115,6 +17161,51 @@
     "security": [
      {
       "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/focus/ask/state": {
+   "get": {
+    "summary": "«Попросить доступ»: просивший опрашивает, нажал ли владелец «Пустить»; нажал — cookie",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "get_focus_ask_state",
+    "x-access": {
+     "role": "open",
+     "tags": []
+    },
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "secret",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {

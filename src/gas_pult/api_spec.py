@@ -639,6 +639,8 @@ DESCR: dict[str, str | tuple[str, str, str]] = {
                                    "id, credential", "state; cookie"),
     "/api/focus/auth/tg": ("«Сохранить вход» через Telegram: POST — начать (ссылка на бота), GET — ждать подтверждения",
                            "id", "id, link, app, qr, ttl; state, info"),
+    "/api/focus/ask/state": ("«Попросить доступ»: просивший опрашивает, нажал ли владелец «Пустить»; нажал — cookie",
+                             "id, secret", "state; cookie"),
     "/api/focus/back": ("Вернуться в свой чат без ссылки: какие способы есть (до входа)", "", "email, tg, key"),
     "/api/focus/back/email": ("Вернуться в свой чат по почте: отправить код; ответ одинаков для любого адреса",
                               "email", "sent, resend_in, ttl, message"),
