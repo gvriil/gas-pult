@@ -230,7 +230,7 @@ const ATT_CSS = `.brief .att ul { list-style: none; margin: 0; padding: 0; }
 .brief .att .ah b { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .brief .att .tag.over, .brief .att .tag.no_reply { color: var(--status-error, #C2361A); background: var(--status-error-bg, #FBE9E5); }
 .brief .att .am { margin-top: 2px; font-size: calc(13px * var(--fz, 1)); color: var(--text-muted); }
-.brief .att .am button.who { border: 0; padding: 0; background: none; font: inherit; color: var(--accent-primary); cursor: pointer; }
+.brief .att .am .who { color: var(--text-secondary); font-weight: 500; }
 .brief .att .acts { margin-top: 6px; }
 .brief .att .calm, .brief .att .sys { font-size: calc(13px * var(--fz, 1)); color: var(--text-muted); margin: 6px 0 0; }
 .brief .att textarea { width: 100%; min-height: 96px; box-sizing: border-box; }`;
@@ -238,7 +238,7 @@ const ATT_MAX = 7;
 const attWhen = (i) => (i.reason === "no_reply" ? `ответа нет ${i.silent_h >= 48 ? Math.floor(i.silent_h / 24) + " дн." : Math.round(i.silent_h) + " ч"}`
   : i.due ? "срок " + i.due : i.check ? "проверить " + i.check : "");
 const attRow = (i) => `<li data-k="${esc(i.key)}"><div class="ah"><span class="tag ${esc(i.reason)}">${esc(i.label || "")}</span><b>${esc(i.title)}</b></div>
-  <div class="am"><button type="button" class="who" data-who="${esc(i.who)}">${esc(i.who)}</button>${attWhen(i) ? " · " + esc(attWhen(i)) : ""}</div>
+  <div class="am"><span class="who">${esc(i.who)}</span>${attWhen(i) ? " · " + esc(attWhen(i)) : ""}</div>
   <div class="acts"><button class="btn sm" data-aa="done">Готово</button><button class="btn quiet sm" data-aa="remind">Напомнить</button><button class="btn quiet sm" data-aa="move">Перенести</button>${i.chat ? `<button class="btn quiet sm" data-aa="chat">Открыть чат</button>` : ""}</div></li>`;
 async function attLoad(bg) {
   const box = bg.querySelector("#attBox"); if (!box) return;
@@ -252,7 +252,6 @@ async function attLoad(bg) {
     + (sys.agent_silent ? `<p class="sys">Поручения агентам без движения: ${sys.agent_silent} из ${sys.agent_open} — в «Задачах» → «Поручения»</p>` : "");
   box.hidden = false;
   box.querySelectorAll("[data-aa]").forEach((x) => { x.onclick = () => attAct(bg, by(x.closest("li").dataset.k), x.dataset.aa); });
-  box.querySelectorAll("[data-who]").forEach((x) => { x.onclick = () => attWho(d, x.dataset.who); });
 }
 async function attDone(i, then) {
   try {
@@ -284,16 +283,6 @@ function attAct(bg, i, a) {
     li.querySelector("[data-copy]").onclick = () => navigator.clipboard.writeText(li.querySelector("textarea").value).then(() => toast("Скопировано", 1800), () => toast("Не скопировалось — выделите текст", 3000));
   }
 }
-function attWho(d, name) {                              // имя нажимается: всё, что связано с человеком, одним листом
-  const all = [...(d.deviations || []), ...Object.values(d.tabs || {}).flat()].filter((x) => x.who === name);
-  const seen = new Set(), uniq = all.filter((x) => !seen.has(x.key) && seen.add(x.key));
-  const bgs = document.createElement("div"); bgs.className = "sheet-bg"; bgs.style.zIndex = 70;
-  bgs.innerHTML = `<div class="sheet" role="dialog" aria-label="${esc(name)}"><h3>${esc(name)} <span class="n">${uniq.length}</span></h3><ul class="att-who">${uniq.map((x) =>
-    `<li><b>${esc(x.title)}</b><div class="am">${esc(x.state)}${attWhen(x) ? " · " + esc(attWhen(x)) : ""}</div></li>`).join("")}</ul><div class="acts"><button class="btn quiet sm" data-x>Закрыть</button></div></div>`;
-  document.body.append(bgs);
-  bgs.onclick = (e) => { if (e.target === bgs || e.target.closest("[data-x]")) bgs.remove(); };
-}
-
 // «Подписки и балансы» (владелец 27.11, GAS-60): сроки из реестров, неделя Claude, расход за сутки — только чтение
 // (/api/deadlines, deadlines.py). «Осталось N дней», пороги 14 / 3 / 1, просроченное — красным; без даты — тоже в списке.
 const SUBS_CSS = `.brief .subs ul { list-style: none; margin: 0; padding: 0; }
