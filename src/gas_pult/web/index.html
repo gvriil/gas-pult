@@ -377,7 +377,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
          background: var(--status-approval-bg); color: var(--text-primary); border: 1px solid color-mix(in srgb, var(--status-approval) 45%, transparent);
          border-radius: var(--radius-md); padding: 6px 6px 6px 12px; font-size: calc(14px * var(--fz, 1)); box-shadow: var(--shadow-lg); animation: fade .2s ease; }
   .net > .i { color: var(--status-approval); } .net span { flex: 1; min-width: 0; }
-  .net button { border: 0; background: var(--bg-surface); border-radius: var(--radius-pill); padding: 7px 12px; min-height: 36px; font-weight: 500; font-size: calc(13px * var(--fz, 1)); display: inline-flex; gap: 6px; align-items: center; flex: none; }
+  .net button { border: 0; background: var(--bg-surface); border-radius: var(--radius-pill); padding: 7px 12px; min-height: 44px; font-weight: 500; font-size: calc(13px * var(--fz, 1)); display: inline-flex; gap: 6px; align-items: center; flex: none; }
   .chat .msg { margin: 0 0 14px; }
   /* GAS-29: своя привязка прокрутки браузера в ленте выключена — она «прыгала» вместе с растущим ответом. Место чтения
      держит mergeChat (якорь — первое видимое сообщение), низ — follow/stickRO. */
@@ -442,7 +442,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .chat .acts [data-say] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }   /* долгое нажатие — выбор голоса */
   /* «Копировать» у сообщения (внизу справа) и у блока кода (справа сверху), как в ChatGPT. У вашего сообщения на ПК —
      при наведении, на телефоне видна всегда, но приглушённо. После нажатия — галочка «Скопировано» на 1,5 с. */
-  .chat .macts { display: flex; align-items: center; justify-content: flex-end; gap: 2px; margin: 2px 0 0; min-height: 28px; }
+  .chat .macts { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin: 2px 0 0; min-height: 28px; }
   .chat .macts .when { margin: 0 2px; }
   .tonly { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .tonly[hidden] { display: none; }
@@ -603,9 +603,9 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .composer textarea { display: block; width: 100%; border: 0; background: transparent; resize: none; padding: 12px 12px 6px; max-height: 40vh; outline: none; overflow-y: hidden; }
   .composer .attach { padding: 8px 6px 0; }
   .ctools { display: flex; align-items: center; gap: 2px; min-width: 0; }
-  .tool { width: 40px; height: 40px; border-radius: var(--radius-sm); border: 0; background: transparent; display: grid; place-items: center; color: var(--text-secondary); flex: none; }
+  .tool { width: 44px; height: 44px; border-radius: var(--radius-sm); border: 0; background: transparent; display: grid; place-items: center; color: var(--text-secondary); flex: none; }
   .tool:active, .tool.on { background: color-mix(in srgb, var(--text-primary) 9%, transparent); }
-  .tool.send { width: 36px; height: 36px; margin: 2px; border-radius: 50%; background: var(--text-primary); color: var(--bg-canvas);
+  .tool.send { width: 44px; height: 44px; margin: 0; border-radius: 50%; background: var(--text-primary); color: var(--bg-canvas);
                transition: background-color .14s var(--ease-out), box-shadow .14s var(--ease-out), color .14s var(--ease-out), transform .1s var(--ease-out); }
   .tool.send:active { transform: scale(.94); background: var(--text-primary); }
   .tool.send .i { width: 18px; height: 18px; color: inherit; }
@@ -655,6 +655,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .voice .t { font-variant-numeric: tabular-nums; margin-left: auto; padding: 0 4px; white-space: nowrap; }
   .voice.prep .bar i { width: 30%; animation: vprep 1.2s ease-in-out infinite; }
   @keyframes vprep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+  body.simple-on #mini { z-index: 16; }   /* простой режим: плеер над экраном простого вида (UX-обзор T326) */
   .mini { position: fixed; z-index: 15; left: 50%; transform: translateX(-50%); bottom: calc(var(--mini-b, 16px) + env(safe-area-inset-bottom));
           width: min(360px, calc(100% - 32px)); margin: 0; box-shadow: 0 4px 16px rgba(0,0,0,.18); }
   .mini .name { flex: 1 1 0; min-width: 0; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary);
@@ -665,7 +666,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .recbar canvas { flex: 1; min-width: 0; height: 28px; }
   .recbar .t { font-variant-numeric: tabular-nums; font-size: calc(14px * var(--fz, 1)); color: var(--status-danger); flex: none; }
   .recbar button { flex: none; margin: 0; }
-  .recbar .ok, .recbar .no { width: 36px; height: 36px; min-width: 36px; min-height: 36px; padding: 0; }
+  .recbar .ok, .recbar .no { width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; }
   .recbar .txt { gap: 5px; padding: 0 11px 0 9px; }
   /* Распознавание и ошибка — в той же строке, пока сервер не ответит или пока не нажмут */
   .recbar.stt { border-color: var(--accent-primary); background: var(--accent-soft); }
@@ -787,7 +788,9 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   /* демо смотрят инвесторы и клиенты: полоска закреплена сверху и не уезжает при прокрутке (штаб 22.11); шапка — под ней */
   .demo { position: sticky; top: 0; z-index: 6; }
   body.demo-on .top { top: var(--demo-h, 0px); }
-  #demoX { display: inline-grid; vertical-align: middle; width: 28px; height: 28px; margin: -4px 0 -4px 4px; }   /* крестик в строке с текстом, не отдельной строкой и не сжимает текст (T314) */
+  body.on-login #demoBar a { display: none; }
+  @media (max-width: 520px) { body.in-chat #inboxBtn { display: none; } }   /* телефон: в шапке чата мало места — колокольчик «Входящих» остаётся на главной (T332) */
+  #demoX { display: inline-grid; vertical-align: middle; width: 44px; height: 44px; margin: -12px 0 -12px 4px; }   /* крестик в строке с текстом, не отдельной строкой и не сжимает текст (T314) */
   /* телефон: плашка демо — одна строка с многоточием, полный текст — по нажатию (19.12) */
   @media (max-width: 520px) { #demoBar { display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
     #demoBar > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
@@ -873,7 +876,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sheet .hpill.insheet { position: absolute; top: 10px; right: 12px; width: auto; min-height: 0; height: 30px; padding: 0 10px 0 7px; gap: 4px; font-size: calc(13px * var(--fz, 1)); z-index: 1; }
   .sheet .hpill.insheet .i { color: var(--text-secondary); }
   .sheet.hp > h3:first-of-type, .sheet.hp > .sback + h3 { padding-right: 116px;  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* длинное имя — одна строка, пилюля «Подсказать» не наезжает (19.12) */
-  @media (max-width: 480px) { .top .hpill span { display: none; } .top .hpill { padding: 0 7px; } }   /* 20.11: название чата не обрезается */
+  @media (max-width: 480px) { .top .hpill span, .s-top .hpill span { display: none; } .top .hpill, .s-top .hpill { padding: 0 7px; min-width: 44px; min-height: 44px; justify-content: center; } .s-who small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }   /* 20.11: название чата не обрезается */
   .help-bg { z-index: 35; }
   .help-bg { justify-content: center; }
   /* Шторка помощника поверх экрана — над нижней панелью, а не на ней: поле ввода и кнопки видны (задача 26).
@@ -918,7 +921,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .tour-offer .row { align-items: flex-start; } .tour-offer .row > .i { color: var(--accent-primary); margin-top: 2px; }
   .tour-offer b { font-size: calc(15px * var(--fz, 1)); }
   .tour-offer .meta { white-space: normal; margin-top: 2px; }
-  .tour-offer .icon { width: 32px; height: 32px; margin: -4px -4px 0 0; color: var(--text-secondary); }
+  .tour-offer .icon { width: 44px; height: 44px; margin: -8px -8px 0 0; color: var(--text-secondary); }
   .tour-offer .seg { margin: 10px 0 0; } .tour-offer .seg button { font-size: calc(13px * var(--fz, 1)); }
   .tour-offer .acts { display: flex; gap: 8px; margin-top: 10px; } .tour-offer .acts .btn { flex: 0 0 auto; width: auto; }
   .driver-popover.gp-tour { background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
@@ -940,7 +943,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .gp-tour .driver-popover-next-btn:hover, .gp-tour .driver-popover-next-btn:focus { background: var(--accent-primary); }
 
   /* ===== Простой режим (docs/SIMPLE-MODE.md): один разговор с агентом по центру, выбор — овальными чипами ===== */
-  body.simple-on #scroller, body.simple-on #dock, body.simple-on #homeBar, body.simple-on #toBottom, body.simple-on #mini,
+  body.simple-on #scroller, body.simple-on #dock, body.simple-on #homeBar, body.simple-on #toBottom,
   body.simple-on #sideGrip, body.simple-on #net, body.simple-on .ptr { display: none !important; }
   #simple { position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column; background: var(--bg-canvas); color: var(--text-primary); }
   .s-col { width: 100%; max-width: 760px; margin: 0 auto; padding: 0 16px; }
@@ -1159,7 +1162,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .draft { text-align: center; padding: 16vh 16px 0; color: var(--text-secondary); } .draft h2 { margin: 6px 0 6px; color: var(--text-primary); }
   .draft > .i { width: 34px; height: 34px; color: var(--text-muted); } .draft p { max-width: 420px; margin: 0 auto; }
   .dchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; flex: 1; }
-  .dchip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; max-width: 100%; padding: 3px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill);
+  .dchip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; max-width: 100%; padding: 3px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill);
            background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: calc(13px * var(--fz, 1)); cursor: pointer; }
   /* длинная модель с усилием не вытесняет имя чата: лимит прежний, а тексту — место: без значка поставщика, поля 6 px */
   @media (max-width: 520px) { #modeChip { max-width: 30%; padding: 3px 6px; gap: 4px; } #modeChip > .i:first-child { display: none; } }
@@ -1761,9 +1764,9 @@ async function copyText(text, what = "Скопировано", quiet = false) {
 const copyLbl = () => LT("link.copy", "Копировать");
 const mRemBtn = () => (meta?.role === "viewer" || FOCUS ? "" : `<button type="button" class="icon-btn sm mrem" data-mrem="1" aria-label="Запомнить это" title="Запомнить это">${ic("book", "s16")}</button>`);
 const mPinBtn = (m) => (meta?.role === "viewer" || FOCUS || !m?.text ? "" : `<button type="button" class="icon-btn sm mpin" data-mpin="${m.i}" aria-label="Закрепить сообщение" title="Закрепить или открепить сообщение">${ic("pin", "s16")}</button>`);
-const mQuoteBtn = () => (meta?.role === "viewer" || FOCUS ? "" : `<button type="button" class="icon-btn sm mquote" data-mquote="1" aria-label="Ответить на это сообщение" title="Ответить на это сообщение">${ic("chat", "s16")}</button>`);
+const mQuoteBtn = () => (meta?.role === "viewer" || FOCUS ? "" : `<button type="button" class="icon-btn sm mquote" data-mquote="1" aria-label="${esc(LT("msg.quote", "Ответить на это сообщение"))}" title="${esc(LT("msg.quote", "Ответить на это сообщение"))}">${ic("chat", "s16")}</button>`);
 const mAgainBtn = () => (meta?.role === "viewer" || FOCUS ? "" : `<button type="button" class="icon-btn sm magain" data-magain="1" aria-label="Ответить ещё раз" title="Ответить ещё раз">${ic("refresh", "s16")}</button>`);
-const mTaskBtn = () => (!FOCUS && ((meta?.role === "owner" && !meta?.space) || (meta?.space && meta?.role !== "viewer")) ? `<button type="button" class="icon-btn sm mtask" data-mtask="1" aria-label="В напоминание или задачу" title="В напоминание или задачу">${ic("tasks", "s16")}</button>` : "");
+const mTaskBtn = () => (!FOCUS && ((meta?.role === "owner" && !meta?.space) || (meta?.space && meta?.role !== "viewer")) ? `<button type="button" class="icon-btn sm mtask" data-mtask="1" aria-label="${esc(LT("msg.task", "В напоминание или задачу"))}" title="${esc(LT("msg.task", "В напоминание или задачу"))}">${ic("tasks", "s16")}</button>` : "");
 const mCopyBtn = () => `<button type="button" class="icon-btn sm mcopy" data-mcopy="1" aria-label="${esc(LT("copy.msg", "Копировать сообщение"))}" title="${esc(copyLbl())}">${ic("copy", "s16")}</button>`;
 const cCopyBtn = () => `<button type="button" class="icon-btn sm ccopy" data-cpcode="1" aria-label="${esc(LT("copy.code", "Копировать код"))}" title="${esc(LT("copy.code", "Копировать код"))}">${ic("copy", "s16")}</button>`;
 function codeCopy(root) {  // pre и образец текста (цитата) в ответе → обёртка с «Копировать» справа сверху
@@ -2645,6 +2648,7 @@ function show(v) {
   document.body.classList.toggle("split", two);
   { const fy = $("fullYes"), dk = $("dock");   // «Ждут «Да»»: в чате — над полем ввода, где человек читает конец; на главной — сверху (T313)
     if (v === "session" && dk && fy.parentNode !== dk) dk.prepend(fy); else if (v !== "session" && fy.parentNode !== $("scroller")) $("scroller").prepend(fy); }
+  document.body.classList.toggle("on-login", v === "login");   // демо-плашка: ссылка «войти» на экране входа не нужна (T334)
   document.body.classList.toggle("in-chat", v === "session");   // телефон: шапка чата «≡ · Название · ⋯» (Gemini №3)
   document.body.classList.toggle("clean-top", v === "session" && (FOCUS || !dev()));   // человеку — только название и ⋯
   if (DRAFT && (v !== "session" || current)) { DRAFT = null; paintDraft(); }   // ушли из нового чата
@@ -4469,7 +4473,14 @@ async function loadContent() {
     padDock();
   } catch (e) {
     if ((e.net || e.name === "TimeoutError" || e.name === "AbortError") && $("content").firstElementChild && !$("content").querySelector(".empty, .skel")) return;   // при обрыве — оставляем то, что видно
-    $("content").className = ""; $("content").innerHTML = `<div class="panel"><div class="result bad">${ic("warn")}<span>${esc(e.message)}</span></div></div>`; }
+    if (e.net && tab === "chat" && pending.some((x) => x.w === current)) {                        // чат открыт без связи: очередь отправки видна, есть «Повторить» (UX-обзор T325)
+      hist = []; histMore = false; renderChat(true);
+      $("content").insertAdjacentHTML("afterbegin", `<div class="net offline-note" role="status">${ic("warn")}<span>Нет связи с сервером. Ваши неотправленные сообщения сохранены и уйдут сами, когда связь вернётся.</span><button type="button" id="offRetry">Повторить</button></div>`);
+      $("offRetry").onclick = () => loadContent();
+      return;
+    }
+    $("content").className = ""; $("content").innerHTML = `<div class="panel"><div class="result bad">${ic("warn")}<span>${esc(e.message)}</span></div>${e.net ? `<button class="btn" type="button" id="offRetry" style="margin-top:10px">Повторить</button>` : ""}</div>`;
+    if (e.net) $("offRetry").onclick = () => loadContent(); }
 }
 // Экран — контрастный терминал: последние строки, остальное по кнопке.
 function renderTerm(lines) {
@@ -5201,6 +5212,7 @@ function voiceTick() {                              // прогресс — бе
   if (!drag) voicePos();
 }
 function placeMini() {                              // над нижней панелью или кнопкой «Новый чат»
+  if (SIM.on) return document.documentElement.style.setProperty("--mini-b", ((document.querySelector(".s-dock")?.offsetHeight || 100) + 8) + "px");
   const h = !$("dock").hidden ? ($("dock").classList.contains("hide") ? 0 : $("dock").offsetHeight) : !$("homeBar").hidden ? $("homeBar").offsetHeight : 0;
   document.documentElement.style.setProperty("--mini-b", (h + 12) + "px");
 }
@@ -6731,7 +6743,7 @@ const TOUR_KINDS = ["dev", "business"], TOUR_TITLES = {"business": "для би�
 let TOURS = null;
 const tourData = async () => (TOURS ||= (await part("tourdata")).TOURS);
 let tourOn = false;
-const tourKind = () => TOUR_KINDS.includes(store("tourKind")) ? store("tourKind") : meta?.role === "viewer" ? "business" : "dev";
+const tourKind = () => TOUR_KINDS.includes(store("tourKind")) ? store("tourKind") : meta?.role === "viewer" || !dev() ? "business" : "dev";
 const tourKey = () => "tour:" + (meta?.uid ?? "");
 const tourEl = (t) => [...document.querySelectorAll(`[data-tour="${t}"]`)].find((el) => el.getClientRects().length && !el.closest("[hidden]"));
 function tourCache(v) {
@@ -7295,8 +7307,14 @@ function sMsg(m) {
   if (m.role === "note") return sysLine(m);
   if (m.role === "user") return `<div class="msg me"${k}><div class="bubble">${fileTxt(m.text)}</div><div class="macts">${mQuoteBtn()}${mTaskBtn()}${mCopyBtn()}</div></div>`;
   if (m.human) return `<div class="msg ai"${k}><div class="s-err">${ic("warn")}<span>${esc(m.human[LANG] || m.human.ru)}</span></div></div>`;
-  return `<div class="msg ai"${k}><div class="bubble md">${md(m.text)}</div><div class="macts">${mQuoteBtn()}${mTaskBtn()}${mCopyBtn()}</div></div>`;
+  return `<div class="msg ai"${k}><div class="bubble md">${md(m.text)}</div><div class="macts">${sSayBtn(m)}${mQuoteBtn()}${mTaskBtn()}${mCopyBtn()}</div></div>`;
 }
+const sSayBtn = (m) => (m.i != null && (meta?.voices?.length || prov?.keys?.elevenlabs || DEMO) ? `<button type="button" class="btn quiet" data-ssay="${m.i}" style="min-height:44px">${ic("vol", "s16")}${esc(LT("say.msg", "Прослушать"))}</button>` : "");
+// «Прослушать» в простом режиме: тот же плеер, что в полном; ответы берём из простой переписки (UX-обзор T326)
+$("sFeed").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ssay]"); if (!b) return;
+  current = SIM.w; hist = SIM.hist || []; say(true, b, +b.dataset.ssay);
+});
 function tgOffer() {                              // гостю — один раз: «ответы в телефон?» (js/invite.js)
   if (isGuest() && !store("tgOffer") && !document.querySelector(".tg-offer")) part("invite").then((m) => m.tgOffer()).catch(() => {});
 }

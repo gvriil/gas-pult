@@ -259,7 +259,14 @@ export function card(d, id) {
   if (id === "mail" && meta?.role === "owner" && !FOCUS && !meta?.space) return part("mailbox").then((m) => m.open());   // ящик подключается здесь
   sSheet("int.card", c.title, `<div class="hero">${mono(c.title, c.id)}<h2 class="serif">${esc(c.title)}</h2></div>
     <div class="result ${c.state === "off" ? "bad" : "wait"}">${ic(c.state === "off" ? "warn" : "info")}<span>${esc(c.about)}</span></div>
-    <p class="note">Пульт подключает сервисы только официальными способами — по правилам самого сервиса.</p>`);
+    <p class="note">Пульт подключает сервисы только официальными способами — по правилам самого сервиса.</p>
+    ${meta?.role !== "owner" && !FOCUS ? `<div class="scn-opts"><button class="btn" type="button" data-ask="1" style="min-height:44px">${ic("mail")}<span>Попросить администратора</span></button></div>` : ""}`,
+  async (b, bg) => {                                   // не владелец: не тупик, а просьба администратору (UX-обзор T327)
+    if (!b?.dataset?.ask) return;
+    b.disabled = true;
+    try { await api("/api/feedback", { text: `Прошу подключить: ${c.title}`, screen: "подключения · " + c.title }); bg.remove(); toast("Просьба отправлена администратору", 3500); }
+    catch (e) { b.disabled = false; toast(e.message, 4000); }
+  });
 }
 
 // ---------- согласие перед подключением ----------

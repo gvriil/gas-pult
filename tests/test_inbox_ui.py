@@ -18,7 +18,7 @@ def test_addresses_of_server_contract():
 
 
 def test_reply_is_a_draft_waiting_for_yes():
-    assert "Ответ ждёт вашего «Да»" in JS and "в самом сервисе отметки нет" in JS
+    assert "Ответ готов. Нажмите «Да»" in JS and "в самом сервисе отметки нет" in JS
     assert "x.reply ?" in JS                                                   # нельзя ответить — только прочитать
 
 

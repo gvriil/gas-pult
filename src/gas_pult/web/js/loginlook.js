@@ -62,13 +62,13 @@ body.lg-look #login .lmark { display: none; }
 @media (min-height: 700px) { .lg-logo { display: block; } .lg-brand { display: none; } .lg-top { justify-content: flex-end; margin-bottom: 12px; } }
 .lg-ctrl { display: flex; align-items: center; gap: 8px; }
 body.lg-look #login .lg-ctrl .scn-opts { margin: 0; gap: 4px; }
-body.lg-look #login .lg-ctrl .scn-opts button { min-height: 36px; min-width: 40px; padding: 0 9px; border-radius: 8px;
+body.lg-look #login .lg-ctrl .scn-opts button { min-height: 44px; min-width: 44px; padding: 0 9px; border-radius: 8px;
   font: 500 0/1 var(--lg-font); background: transparent; color: var(--lg-text2); border: 1px solid var(--lg-border); }
 body.lg-look #login .lg-ctrl .scn-opts button::after { content: attr(data-lang); font-size: 13px; text-transform: uppercase;
   letter-spacing: .04em; }   /* «RU» / «EN»: полное название остаётся текстом кнопки для чтения с экрана */
 body.lg-look #login .lg-ctrl .scn-opts button[aria-pressed="true"], body.lg-look #login .lg-ctrl .scn-opts button.on {
   color: var(--lg-text); border-color: var(--lg-text2); background: transparent; }
-.lg-theme { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--lg-border);
+.lg-theme { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--lg-border);
   background: transparent; color: var(--lg-text2); cursor: pointer; padding: 0; }
 .lg-theme:hover { color: var(--lg-text); border-color: var(--lg-text2); }
 .lg-theme svg { width: 18px; height: 18px; }
@@ -89,7 +89,7 @@ body.lg-look #login input:focus { outline: 2px solid var(--lg-accent); outline-o
 body.lg-look #login .login-links { display: grid; grid-template-columns: 1fr auto; align-items: center; justify-items: start;
   gap: 10px 12px; margin: 14px 0 0; padding: 16px 0 0; border-top: 1px solid var(--lg-border); }
 body.lg-look #login .login-links > :nth-child(2n of :not([hidden])) { justify-self: end; }   /* две в ряд, третья — слева под ними */
-body.lg-look #login .linkbtn { font: 500 13px/1.3 var(--lg-font); color: var(--lg-text2); text-decoration: none; padding: 4px 0; }
+body.lg-look #login .linkbtn { font: 500 13px/1.3 var(--lg-font); color: var(--lg-text2); text-decoration: none; padding: 4px 0; min-height: 44px; display: inline-flex; align-items: center; }
 body.lg-look #login .linkbtn:hover { color: var(--lg-text); }
 `;
 

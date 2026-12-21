@@ -105,7 +105,7 @@ $("draftBar").onclick = (e) => {
     return back();
   }
   if (f) return popMenu(f, [...(meta?.role === "owner" ? [{ label: "Подобрать по смыслу", icon: "spark", on: !!DRAFT.place, run: () => { DRAFT.place = true; back(); } }, { sep: true }] : []), ...(projData?.projects || []).filter((p) => !p.archived).map((p) => ({ label: p.name, icon: "folder", on: !DRAFT.place && p.id === DRAFT.proj, run: () => { DRAFT.proj = p.id; DRAFT.place = false; back(); } })),
-    { sep: true }, { label: "Новая папка…", icon: "plus", run: () => newFolder() }]);
+    { sep: true }, { label: "Новый проект…", sub: "название можно по-русски", icon: "plus", run: () => newProject() }]);
   if (m) return part("picker").then((x) => x.open());                 // модель и усилие — одно окно (js/picker.js)
   if (mc) return mcpMenu(mc);
 };
