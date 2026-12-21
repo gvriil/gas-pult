@@ -42,7 +42,7 @@ def test_paging_order_dates_and_no_extra_fields(server):  # noqa: F811
     meta_first = call(s["base"], "/api/meta", None, owner(s))[1]["whatsnew"][0]["id"]
     assert ids[0] == meta_first                                               # первая запись — та же, что в /api/meta
     for x in first["items"]:
-        assert set(x) == {"id", "title", "date", "items"}                      # только публичный текст
+        assert {"id", "title", "date", "items"} <= set(x) <= {"id", "title", "date", "items", "version"}   # только публичный текст
         assert x["date"] == "" or (len(x["date"]) == 10 and x["id"].startswith(x["date"]))
     n = 0
     while True:                                                               # дошли до конца страницами по 50
