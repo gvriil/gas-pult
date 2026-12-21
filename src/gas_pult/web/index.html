@@ -1564,12 +1564,12 @@ function part(name) {
 }
 if (DEMO) part("demo");  // демо — сразу, параллельно с остальной загрузкой
 let OB = null; part("outbox").then((m) => { OB = m; m.init(); }).catch(() => {});
-setTimeout(() => part("notices").then((m) => m.start()).catch(() => {}), 4000);   // напоминания в панели (js/notices.js)   // очередь отправки и черновики на диске
 if (params.has("clipdiag")) part("clipdiag").then((m) => m.start());   // самопроверка буфера обмена (25.11)
 // Фокус (задача 41): ссылка «…/#focus=<токен>» — только чат одной сессии. Токен — после «#»: на сервер и в журналы он
 // не уходит; страница отдаёт его один раз (POST /api/focus/open) и убирает из адреса.
 const FOCUS_TOKEN = (/(?:^#|&)focus=([A-Za-z0-9_-]{24,64})/.exec(location.hash) || [])[1] || "";
 const FOCUS = !!FOCUS_TOKEN || params.has("focus");
+if (!FOCUS) setTimeout(() => part("notices").then((m) => m.start()).catch(() => {}), 4000);   // по фокус-ссылке напоминаний нет (403) — не спрашиваем (T357)   // напоминания в панели (js/notices.js)   // очередь отправки и черновики на диске
 if (FOCUS_TOKEN) history.replaceState(null, "", location.pathname + (params.has("focus") ? location.search : (location.search ? location.search + "&" : "?") + "focus"));
 // экран «Домой» из фокуса: значок открывает фокус (/?focus), а не вход в пульт — манифест для фокуса (brand.manifest)
 if (FOCUS) document.querySelector('link[rel="manifest"]')?.setAttribute("href", "/manifest.webmanifest?focus");
@@ -4454,7 +4454,9 @@ const TECH = /^\s*(\$ |# |❯ |Last login|WARNING:|\*\* |COMMAND\s+PID|(tcp|udp)
 const plural = (n, f) => f[n % 10 === 1 && n % 100 !== 11 ? 0 : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 1 : 2];
 // Режим разработчика (персона «Разработчик» или возможность в «Возможностях панели»): сырое техническое — только ему
 // (штаб 21.11 по снимкам: «строка лимитов, «Терминал · 7 строк», «Выполняет команду: npm…» пользователь видеть не должен»)
-const dev = (c = "dev_terminal") => !document.body.classList.contains("nocap-" + c);
+// Гость по фокус-ссылке — не разработчик: пунктов владельца («Для разработчика», «Экран терминала», «Подключиться») у него нет
+// (0015). Владелец или админ, открывший ссылку в своём браузере (own_role), остаётся с режимом разработчика (T357).
+const dev = (c = "dev_terminal") => !(FOCUS && !["owner", "admin"].includes(meta?.own_role)) && !document.body.classList.contains("nocap-" + c);
 function logBlock(key, label, text, hint) {
   const n = text.split("\n").length;
   if (!dev()) { label = { Терминал: "Технический текст", Код: "Подробный вывод" }[label] || label; hint = ""; }   // без сырого начала

@@ -44,7 +44,7 @@ async function done(x, el) {
 }
 
 export async function poll() {
-  if (busy || document.hidden) return;
+  if (busy || document.hidden || !meta) return;          // страница ещё не вошла (согласие, «Перед началом») — не спрашиваем: 410 погасил бы экран ссылки
   busy = true;
   try {
     const d = await api("/api/notices?unseen=1");
