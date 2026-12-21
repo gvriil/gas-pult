@@ -175,3 +175,37 @@ def _ts(iso) -> float:
         return datetime.datetime.fromisoformat(str(iso)).timestamp()
     except (TypeError, ValueError):
         return 0.0
+
+
+def _own_file(data: Path) -> Path:
+    return data / "inbox_drafts.json"
+
+
+def mark_own(data: Path, svc: str, pid: str) -> None:
+    """Запомнить: этот черновик создан ответом из «Входящих» — после «Да» владельца его выполнит панель сама (агента
+    и окна у такого черновика нет)."""
+    d = M.read_json(_own_file(data), {})
+    d = d if isinstance(d, dict) else {}
+    d[f"{svc}:{pid}"] = time.time()
+    d = dict(sorted(d.items(), key=lambda kv: kv[1])[-200:])
+    M.write_private(_own_file(data), json.dumps(d))
+
+
+def is_own(data: Path, svc: str, pid: str) -> bool:
+    d = M.read_json(_own_file(data), {})
+    return isinstance(d, dict) and f"{svc}:{pid}" in d
+
+
+def run_own(svc: str, pid: str) -> None:
+    """Выполнить подтверждённый «Да» черновик из «Входящих». Итог (.done / .failed) пишет сам исполнитель;
+    сбой — «Не удалось» и «Повторить» в панели."""
+    from gas_pult.connectors import _core
+    try:
+        if svc == "mail":
+            from gas_pult.connectors import mail_mcp
+            mail_mcp.apply({"id": pid})
+            _core.settle(svc, pid)
+        else:
+            M.call(svc, "apply", timeout=90, id=pid)
+    except Exception as e:
+        _core.settle(svc, pid, error=(str(e) or type(e).__name__)[:200])

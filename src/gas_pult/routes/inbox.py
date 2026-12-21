@@ -23,7 +23,10 @@ def inbox_reply(self, b: dict):
     row = next((r for r in rows if r["id"] == str(b.get("id") or "")), None)
     if row is None:
         raise LookupError("сообщения уже нет в ленте — обновите список")
-    return inbox.reply(row, str(b.get("text") or ""))
+    r = inbox.reply(row, str(b.get("text") or ""))
+    if r.get("id"):
+        inbox.mark_own(self.panel.cfg.data, row["svc"], r["id"])
+    return r
 
 
 def inbox_chat(self, q: dict):

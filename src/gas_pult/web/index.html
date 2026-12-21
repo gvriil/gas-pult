@@ -787,6 +787,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   /* демо смотрят инвесторы и клиенты: полоска закреплена сверху и не уезжает при прокрутке (штаб 22.11); шапка — под ней */
   .demo { position: sticky; top: 0; z-index: 6; }
   body.demo-on .top { top: var(--demo-h, 0px); }
+  #demoX { display: inline-grid; vertical-align: middle; width: 28px; height: 28px; margin: -4px 0 -4px 4px; }   /* крестик в строке с текстом, не отдельной строкой и не сжимает текст (T314) */
   /* телефон: плашка демо — одна строка с многоточием, полный текст — по нажатию (19.12) */
   @media (max-width: 520px) { #demoBar { display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
     #demoBar > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
@@ -1189,6 +1190,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .fullyes { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px;
     background: var(--bg-page, var(--bg-surface)); border-bottom: 1px solid var(--border-subtle); }
   .fullyes[hidden] { display: none; }
+  .dock .fullyes { max-height: 36vh; overflow-y: auto; border-bottom: 1px solid var(--border-subtle); }   /* в чате — над полем ввода (T313) */
   .fullyes .s-lbl { margin: 0; } .fullyes .s-yc.mine { border-color: var(--status-approval); }
   .fullyes .s-fold { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 36px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
   .fullyes .s-fold .i { width: 16px; height: 16px; transition: transform .15s; } .fullyes .s-fold.off .i { transform: rotate(-90deg); }
@@ -2639,6 +2641,8 @@ function show(v) {
   const gate = ["login", "terms", "country", "persona"].includes(v);   // вход, условия, страна, роль — без списка и меню
   const two = split() && !["terms", "country", "persona"].includes(v);  // одной колонкой, без списка сессий
   document.body.classList.toggle("split", two);
+  { const fy = $("fullYes"), dk = $("dock");   // «Ждут «Да»»: в чате — над полем ввода, где человек читает конец; на главной — сверху (T313)
+    if (v === "session" && dk && fy.parentNode !== dk) dk.prepend(fy); else if (v !== "session" && fy.parentNode !== $("scroller")) $("scroller").prepend(fy); }
   document.body.classList.toggle("in-chat", v === "session");   // телефон: шапка чата «≡ · Название · ⋯» (Gemini №3)
   document.body.classList.toggle("clean-top", v === "session" && (FOCUS || !dev()));   // человеку — только название и ⋯
   if (DRAFT && (v !== "session" || current)) { DRAFT = null; paintDraft(); }   // ушли из нового чата
@@ -3460,7 +3464,8 @@ function projSheet(id) {
     ...(canPin(p) ? [pinItem(p, { project: id }, p.name)] : []),
     ...(projMine(p) ? [{ label: "Переименовать", icon: "edit", sub: "папка на диске не меняется", run: () => projRename(p) }] : []),
     ...(meta?.role === "owner" && !FOCUS ? [
-      { label: "Убрать в архив", icon: "file", sub: "скрыть из списка; папка и чаты сохранятся", run: () => projUpdate(id, { archived: true }, "«" + p.name + "» — в архиве") }] : []),
+      { label: "Убрать в архив", icon: "file", sub: "скрыть из списка; папка и чаты сохранятся", run: () => projUpdate(id, { archived: true }, "«" + p.name + "» — в архиве") },
+      { label: "Удалить проект…", icon: "trash", danger: true, sub: "в корзину; папка на диске цела", run: () => projDelete(p) }] : []),
     ...(projMine(p) ? [{ label: "Создать фокус-ссылку на проект", icon: "qr", sub: "одно устройство: все сессии проекта", run: () => focusLink(null, id) },
       { label: "Создать демо-ссылку", icon: "eye", sub: "несколько устройств, только просмотр", run: () => focusLink(null, id, "demo") }] : []),
   ]);
@@ -3978,7 +3983,7 @@ function paintTools(s) {                              // строка поля: 
   const sw = window.PICK_SWITCH;                                       // выбрали модель, окно перезапускается — не старое имя
   // на телефоне чип узкий: «Gemini Neon (Medium)» → «Neon · ср.» — без поставщика и скобок, усилие сокращённо
   const phone = matchMedia("(max-width: 520px)").matches, shortM = rawM.replace(/^gemini\s+/i, "").replace(/\s*\([^)]*\)\s*$/, "");
-  const full = [pn, rawM, eff].filter(Boolean).join(" · ") || "Авто", small = [shortM || pn, eff && EFFORT_SHORT[autoEff ? tail.toLowerCase() : s.effort]].filter(Boolean).join(" · ");
+  const full = [pn, rawM || (eff ? "Авто" : ""), eff].filter(Boolean).join(" · ") || "Авто", small = [shortM || pn || (eff ? "Авто" : ""), eff && EFFORT_SHORT[autoEff ? tail.toLowerCase() : s.effort]].filter(Boolean).join(" · ");
   const m = sw && s && sw.w === s.id && sw.until > Date.now() ? sw.text
     : mode && isClaude ? (autoEff ? "Авто" : ["Быстро", "Обычно", "Глубоко"][k]) : phone && small ? small : full;
   const mIc = mode && isClaude ? (autoEff ? "spark" : ["bolt", "chat", "spark"][k]) : (ag ? "term" : "chip");
@@ -4055,7 +4060,7 @@ function projCard(p) {
   const busy = p.busy ? `<span class="chip s-running">${p.busy} работают</span>` : "";
   return `<div class="card projc${p.waiting ? " s-approval" : ""}" data-proj="${esc(p.id)}" role="button" tabindex="0" aria-label="${esc(p.name)}">
     <div class="row">${ic(p.origin?.startsWith("module:") ? "puzzle" : "folder")}<div class="ctext"><div class="name">${pinMark(p)}${esc(p.name)}</div>
-      <div class="meta">${p.last_window ? esc(p.last_window) + (p.last_title ? " · «" + esc(p.last_title) + "»" : "") : p.last_title ? "«" + esc(p.last_title) + "»" : "нет чатов"}</div></div>${agoAt(p.last)}
+      <div class="meta">${p.last_window ? esc(p.last_window) + (p.last_title ? " · «" + esc(p.last_title) + "»" : "") : p.last_title ? "«" + esc(p.last_title) + "»" : p.chats || p.windows ? "чат без названия" : "нет чатов"}</div></div>${agoAt(p.last)}
       <button class="kebab" data-proj-more="${esc(p.id)}" aria-label="Действия с проектом">${ic("more")}</button></div>
     <div class="cfoot">${wait}${busy}<span class="chip">${esc(chatWord(p.chats))}</span>${p.windows ? `<span class="chip">окон: ${p.windows}</span>` : ""}
       <span class="chip space" title="папка проекта">${ic("folder")}${esc(p.folder)}${p.paths?.length ? " +" + p.paths.length : ""}</span></div></div>`;
@@ -5501,12 +5506,11 @@ function micSendNow(where) {
 async function sendText() {
   if (micSendNow(MIC_FULL)) return;
   if (DRAFT) return draftSend();                    // новый чат: окно — при первой отправке
-  const typed = $("input").value.trim() || (!files.length && hint ? hint : "");
-  if (!typed && !files.length) return toast("Напишите, надиктуйте или прикрепите файл");
+  const typed = $("input").value.trim();             // подсказка агента сама не уходит: пустое поле + Enter — не отправка (UX-обзор T315)
+  if (!typed && !files.length) return toast(hint ? "Подсказка — серым в поле: нажмите Tab или кнопку подсказки, чтобы вставить её" : "Напишите, надиктуйте или прикрепите файл");
   if (askWaits()) return askNudge();                // Claude ждёт выбора — текст и файлы остаются, варианты подсвечены
   if (typed && secretPass !== typed) { const s = redactSecrets(typed); if (s.found.length) return secretSheet(typed, s); }
   secretPass = null;
-  if (!$("input").value.trim() && hint) setHint("");
   // файл ещё грузится — сообщение не ждёт в поле: оно уже в переписке «отправляется», путь подставим по готовности
   const sent = files, body = (typed && window.editFix ? editFix(typed) : typed) || "Посмотри файл.";   // правка (#258)
   const withPaths = () => body + (sent.some((f) => f.path) ? "\n\n" + sent.filter((f) => f.path).map((f) => "Файл из панели: " + f.path).join("\n") : "");
@@ -5521,7 +5525,7 @@ async function sendText() {
     if (lost.length) toast("Не загрузился: " + lost.map((f) => "«" + f.name + "»").join(", ") + " — сообщение уходит без него", 5000);
     p.text = withPaths(); renderChat(true);
   }
-  const back = () => { if (!$("input").value.trim()) { $("input").value = typed; files = sent.filter((f) => f.path); renderFiles(); grow(); } };
+  const back = () => { if (!$("input").value.trim()) { $("input").value = typed; files = sent.filter((f) => f.path); renderFiles(); grow(); return true; } };
   if (turnRunning() && cur()?.status !== "stopped") return holdSend(p, back);   // ход идёт: 4 с на «Отменить» или «Изменить»
   await deliver(p, back);
 }
@@ -5543,7 +5547,7 @@ const msgId = () => crypto.randomUUID?.() || Date.now().toString(36) + Math.rand
 async function deliver(p, restore) {
   if (asleep(p.w) || WAKING.has(p.w)) {               // спит — сообщение будит чат и уходит, когда он поднимется
     p.state = "waking"; renderChat(true);
-    if (!await wakeChat(p.w)) { p.state = "wfail"; p.err = WAKE_ERR.get(p.w) || ""; restore?.(); return renderChat(true); }
+    if (!await wakeChat(p.w)) { p.state = "wfail"; p.err = WAKE_ERR.get(p.w) || ""; if (restore?.()) { pending = pending.filter((x) => x !== p); OB?.persist(); toast("Не отправилось: " + (p.err || "чат не проснулся") + ". Текст вернулся в поле", 5000); } return renderChat(true); }
     p.state = "sending"; renderChat(true);
   }
   for (const pause of [0, 1500, 4000, 8000]) {
@@ -5571,7 +5575,9 @@ async function deliver(p, restore) {
           if (off && !moved && !asleep(p.w)) { await api("/api/revive", { w: p.w }).catch(() => {}); await refresh(); }
           if (moved || off || asleep(p.w)) return deliver(p, restore);
         }
-        p.state = "fail"; p.err = e.message; restore?.(); haptic("notificationOccurred", "error"); return renderChat(true);
+        p.state = "fail"; p.err = e.message; haptic("notificationOccurred", "error");
+        if (restore?.()) { pending = pending.filter((x) => x !== p); OB?.persist(); toast("Не отправилось: " + e.message + ". Текст вернулся в поле", 5000); }   // не дубль: сообщение либо в ленте с «Повторить», либо в поле (T323)
+        return renderChat(true);
       }
     }
   }
@@ -6859,6 +6865,7 @@ async function start() {
   if (meta.role === "owner") loadSetup();                         // проверка «Claude готов?» не держит первый экран (T165)
   show("home"); setHome(params.get("view") === "integrations" ? "integrations" : "sessions");
   const wn = meta.whatsnew?.[0];
+  if (meta?.role === "owner" && !FOCUS && !meta?.space) part("inbox").then((m) => m.init()).catch(() => {});   // «Входящие»: колокольчик и в полном режиме
   if (meta.lgd?.tag) lgdNews();                                   // версии LGD: один раз после каждой новой — «Что нового» в ней
   else if (wn && store("whatsnew") !== wn.id && !DEMO) {
     store("wnPrev", store("whatsnew") || ""); store("whatsnew", wn.id);   // прежняя последняя — для отметки «новое» (js/whatsnew.js)
