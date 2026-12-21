@@ -51,7 +51,7 @@ def run(base: str, shots: str = ""):
             pg.wait_for_function("() => document.getElementById('input').value === 'черновик первого чата'")
             # отправка: агент не принял — пузырёк остаётся и говорит об этом
             # ход не идёт: во время хода реплика ждёт его конца в карточке (T346), а тут проверяем сбой отправки
-            pg.evaluate("() => { actShow = { key: 'd', at: Date.now(), st: { phase: 'done' }, w: current }; paintStopTurn(); }")
+            pg.evaluate("() => { window.turnRunning = () => false; }")
             pg.fill("#input", TEXT)
             pg.evaluate("() => sendText()")
             pg.wait_for_selector(BUBBLE)
