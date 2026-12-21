@@ -270,7 +270,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sub .ago { font-size: inherit; }
   .card.stale .name, .card.stale .meta, .card.stale .preview { color: var(--text-muted); }
   .chip.stale { color: var(--text-secondary); background: var(--bg-subtle); }
-  .kebab { width: 36px; height: 36px; border: 0; background: transparent; border-radius: 10px; display: grid; place-items: center; color: var(--text-secondary); flex: none; }
+  .kebab { width: 44px; height: 44px; border: 0; background: transparent; border-radius: 10px; display: grid; place-items: center; color: var(--text-secondary); flex: none; }
   .kebab:active { background: var(--bg-subtle); }
   .reply { margin: 10px 6px 0 18px; min-height: 44px; } .card.unread .name { font-weight: 700; }   /* новый ответ — жирным, без плашки */
   body.split .card .reply { width: fit-content; min-height: 44px; padding: 6px 16px; margin: 10px 6px 0 auto; }   /* ПК: компактная справа (Gemini №4) */
@@ -603,6 +603,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .composer textarea { display: block; width: 100%; border: 0; background: transparent; resize: none; padding: 12px 12px 6px; max-height: 40vh; outline: none; overflow-y: hidden; }
   .composer .attach { padding: 8px 6px 0; }
   .ctools { display: flex; align-items: center; gap: 2px; min-width: 0; }
+  .hintpill { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 44px; margin: 0 12px 6px; padding: 0 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill);
+    background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: calc(14px * var(--fz, 1)); text-align: left; } .hintpill[hidden] { display: none; } .hintpill span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tool { width: 44px; height: 44px; border-radius: var(--radius-sm); border: 0; background: transparent; display: grid; place-items: center; color: var(--text-secondary); flex: none; }
   .tool:active, .tool.on { background: color-mix(in srgb, var(--text-primary) 9%, transparent); }
   .tool.send { width: 44px; height: 44px; margin: 0; border-radius: 50%; background: var(--text-primary); color: var(--bg-canvas);
@@ -789,6 +791,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .demo { position: sticky; top: 0; z-index: 6; }
   body.demo-on .top { top: var(--demo-h, 0px); }
   body.on-login #demoBar a { display: none; }
+  @media (max-width: 520px) { #bugBtn { display: none; } }   /* «Сообщить об ошибке» на телефоне — только в «⋯» (T353) */
   @media (max-width: 520px) { body.in-chat #inboxBtn, body.in-chat #themeTop, body.in-chat:not(.focus) #tasksTop, body.in-chat:not(.focus):not(.tab-screen) #screenBtn { display: none !important; } }   /* телефон: в шапке чата мало места — колокольчик «Входящих» остаётся на главной (T332) */
   #demoX { display: inline-grid; vertical-align: middle; width: 44px; height: 44px; margin: -12px 0 -12px 4px; }   /* крестик в строке с текстом, не отдельной строкой и не сжимает текст (T314) */
   /* телефон: плашка демо — одна строка с многоточием, полный текст — по нажатию (19.12) */
@@ -2065,7 +2068,7 @@ function navRow(s, sub, grp) {
     + `<span class="sdot ${st.cls}" title="${esc(st.label)}"></span><span class="ntx"><span class="nm">${esc(name)}</span></span>${nw ? '<span class="nnew" title="Новый ответ"></span>' : ""}<span class="tm">${esc(navTime(lastMsg(s)))}</span>${navBtns(s, canPin(s))}</div>`;
 }
 function navProj(p, list, open, grp) {
-  const n = p.waiting ? p.waiting + " ждут" : String(list.length || p.chats || "");
+  const n = p.waiting ? p.waiting + " ждут" : String(p.chats || list.length || "");   // число чатов — то же, что на карточке проекта (T351)
   const add = meta?.role !== "viewer" ? `<button class="nb nadd" type="button" data-nnew aria-label="Новый чат в проекте" title="Новый чат в проекте">${ic("plus")}</button>` : "";
   return `<div class="nrow proj${p.pinned ? " pinned" : ""}" data-np="${esc(p.id)}"${og(grp || "proj", "P" + p.id)} role="listitem" tabindex="0" aria-expanded="${open}" title="${esc(p.name)}">${ic("chevron", "nchev")}<span class="nm">${esc(p.name)}</span><span class="tm">${esc(n)}</span>${add}${navBtns(p, canPin(p))}</div>`
     + (open ? ordBy("p:" + p.id, list, skey).map((s) => navRow(s, true, "p:" + p.id)).join("") + `<div class="nrow sub all" data-nall="${esc(p.id)}" role="listitem" tabindex="0"><span class="nm">Все чаты проекта${p.chats ? " · " + p.chats : ""}</span></div>` : "");
@@ -3903,7 +3906,7 @@ function projCard(p) {
     <div class="row">${ic(p.origin?.startsWith("module:") ? "puzzle" : "folder")}<div class="ctext"><div class="name">${pinMark(p)}${esc(p.name)}</div>
       <div class="meta">${p.last_window ? esc(p.last_window) + (p.last_title ? " · «" + esc(p.last_title) + "»" : "") : p.last_title ? "«" + esc(p.last_title) + "»" : p.chats || p.windows ? "чат без названия" : "нет чатов"}</div></div>${agoAt(p.last)}
       <button class="kebab" data-proj-more="${esc(p.id)}" aria-label="Действия с проектом">${ic("more")}</button></div>
-    <div class="cfoot">${wait}${busy}<span class="chip">${esc(chatWord(p.chats))}</span>${p.windows ? `<span class="chip">окон: ${p.windows}</span>` : ""}
+    <div class="cfoot">${wait}${busy}<span class="chip">${esc(chatWord(p.chats))}</span>${p.windows && dev() ? `<span class="chip">окон: ${p.windows}</span>` : ""}
       <span class="chip space" title="папка проекта">${ic("folder")}${esc(p.folder)}${p.paths?.length ? " +" + p.paths.length : ""}</span></div></div>`;
 }
 function projMatch(p, q) {
@@ -5431,13 +5434,19 @@ function renderFiles() {
 }
 $("attach").onclick = (e) => { const b = e.target.closest("[data-rmf]"); if (b) { files.splice(+b.dataset.rmf, 1); renderFiles(); } };
 // Микрофон всегда на месте (предсказуемо); «Отправить» появляется рядом, когда есть что отправить.
-function sync() { const typed = !!$("input").value.trim(), has = typed || files.length > 0; $("send").hidden = !has; $("hintBtn").hidden = !hint || typed; }
-// Подсказка Claude Code: в пустом поле — вместо плейсхолдера; Tab или кнопка — вставить, Enter — отправить
+function sync() {
+  const typed = !!$("input").value.trim(), has = typed || files.length > 0; $("send").hidden = !has; $("hintBtn").hidden = !hint || typed;
+  let pill = $("hintPill");                           // подсказка — нажимаемая пилюля над полем, а не «набранный» плейсхолдер (T353)
+  if (!pill) { pill = document.createElement("button"); pill.id = "hintPill"; pill.type = "button"; pill.className = "hintpill"; pill.onclick = takeHint; $("composer").before(pill); }
+  pill.hidden = !hint || typed || DRAFT;
+  if (!pill.hidden) pill.innerHTML = ic("bulb", "s16") + `<span>${esc(hint)}</span>`;
+}
+// Подсказка Claude Code: пилюля над пустым полем; тап, Tab или кнопка — вставить в поле (сама не отправляется)
 function setHint(h) {
   if (h === hint) return;
   hint = h; sync();
   $("hintBtn").title = hint ? "Вставить подсказку (Tab): " + hint : "Вставить подсказку";
-  const s = cur(); if (s) $("input").placeholder = hint || "Напишите…";
+  const s = cur(); if (s) $("input").placeholder = "Напишите…";
 }
 async function loadHint(s) {
   if (s.status !== "idle" || tab !== "chat" || meta?.role === "viewer") return setHint("");
@@ -6518,9 +6527,10 @@ async function start() {
   show("home"); setHome(params.get("view") === "integrations" ? "integrations" : "sessions");
   const wn = meta.whatsnew?.[0];
   if (meta?.role === "owner" && !FOCUS && !meta?.space) part("inbox").then((m) => m.init()).catch(() => {});   // «Входящие»: колокольчик и в полном режиме
+  const wnNew = !!wn && store("whatsnew") !== wn.id && !DEMO;
+  if (wnNew) { store("wnPrev", store("whatsnew") || ""); store("whatsnew", wn.id); }   // прежняя последняя — для отметки «новое» (js/whatsnew.js); и при версиях LGD (T354)
   if (meta.lgd?.tag) lgdNews();                                   // версии LGD: один раз после каждой новой — «Что нового» в ней
-  else if (wn && store("whatsnew") !== wn.id && !DEMO) {
-    store("wnPrev", store("whatsnew") || ""); store("whatsnew", wn.id);   // прежняя последняя — для отметки «новое» (js/whatsnew.js)
+  else if (wnNew) {
     if (store("seenAny")) { helpSheet("whatsnew"); sheet(wn.title, [...wn.items.map((t) => ({ info: true, label: t, icon: "check" })), { label: "Что нового", sub: "все обновления: что и когда", icon: "spark", run: () => part("whatsnew").then((m) => m.open()) }], "Понятно"); }
   }
   store("seenAny", "1");
@@ -6634,10 +6644,11 @@ function paintSpaces() {
   $("spaces").querySelector(".sp-mine").hidden = !UI?.own_space || meta?.role === "owner";   // владельцу непонятно (17.11)
   $("spaces").querySelector(".sp-mine").innerHTML = ic("folder") + "Моё пространство";
   const dk = $("spaces").querySelector(".sp-desk");     // рабочий стол агентов (#206): владельцу, если он запущен
-  dk.hidden = !(meta?.role === "owner" && meta?.desktop); dk.innerHTML = ic("monitor") + '<span class="lbl">Браузер</span>';   // владелец: «открыть Ubuntu сразу»
+  dk.hidden = !(meta?.role === "owner" && meta?.desktop && dev()); dk.innerHTML = ic("monitor") + '<span class="lbl">Браузер</span>';   // владелец: «открыть Ubuntu сразу»
   const tm = $("spaces").querySelector(".sp-term");     // «Терминал» (17.11): окно ubuntu-shell в живом терминале
-  tm.hidden = !(meta?.role === "owner" && (meta?.desktop || meta?.tty)); tm.innerHTML = ic("term") + '<span class="lbl">Терминал</span>';
+  tm.hidden = !(meta?.role === "owner" && (meta?.desktop || meta?.tty) && dev()); tm.innerHTML = ic("term") + '<span class="lbl">Терминал</span>';
   $("spaces").querySelector(".sp-brief").hidden = $("spaces").querySelector(".sp-tasks").hidden = true;   // — в панели (Gemini №8)
+  $("spaces").hidden = ![...$("spaces").children].some((b) => !b.hidden);     // кнопок не осталось — нет и пустой полосы (T352)
   $("navToday").hidden = meta?.role !== "owner"; $("navToday").innerHTML = ic("spark") + "<span>Сегодня</span>";
   $("navBoard").hidden = meta?.role !== "owner" || FOCUS; $("navBoard").innerHTML = ic("grid") + "<span>Штаб</span>";
   $("navMeet").hidden = meta?.role !== "owner" || FOCUS; $("navMeet").innerHTML = ic("mic") + "<span>Протоколы встреч</span>";

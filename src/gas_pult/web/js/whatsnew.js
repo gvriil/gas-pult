@@ -7,7 +7,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .wn .note { margin: 0 16px 4px; }
   .wn h4 { margin: 16px 16px 6px; font-size: calc(13px * var(--fz, 1)); font-weight: 600; color: var(--text-secondary); }
   .wn-card { margin: 0 12px 10px; padding: 12px 14px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-surface); }
-  .wn-card.new { border-color: var(--accent); }
+  .wn-card.new { border-color: var(--accent-primary); }
   .wn-card b { display: block; margin: 0 0 6px; font-weight: 600; }
   .wn-card .chip { margin-left: 6px; vertical-align: 1px; }
   .wn-card ul { margin: 0; padding: 0 0 0 18px; color: var(--text-secondary); }
@@ -54,7 +54,11 @@ export async function open() {
   const prev = store("wnPrev") || "", rows = [];
   let next = 0;
   const load = async () => {
-    let d; try { d = await api("/api/whatsnew?offset=" + next + "&limit=20"); } catch (e) { return toast(e.message, 5000); }
+    let d; try { d = await api("/api/whatsnew?offset=" + next + "&limit=20"); }
+    catch (e) {                                       // сеть упала — не пустое окно, а текст и «Повторить» (T354)
+      more.hidden = true; box.innerHTML = `<p class="note row-note">Не загрузилось: ${esc(e.message)}</p><button class="btn" type="button" data-wn-retry style="margin:0 16px;min-height:44px">Повторить</button>`;
+      return box.querySelector("[data-wn-retry]").addEventListener("click", () => { box.innerHTML = ""; load(); });
+    }
     rows.push(...d.items); next = d.next;
     box.innerHTML = group(rows, prev).map((g) => (g.label ? `<h4>${esc(g.label)}</h4>` : "") + g.rows.map(card).join("")).join("")
       || '<p class="note row-note">Пока ничего нет.</p>';
@@ -63,5 +67,7 @@ export async function open() {
   more.onclick = () => busy(more, "Загружаю…", load);
   bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-close]")) bg.remove(); });
   bg.addEventListener("keydown", (e) => { if (e.key === "Escape") bg.remove(); });
+  bg.querySelector(".sheet")?.setAttribute("tabindex", "-1");
   await load();
+  bg.querySelector(".sheet")?.focus();                // фокус — в окно: скринридер и клавиатура начинают с него (T354)
 }
