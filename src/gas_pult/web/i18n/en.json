@@ -477,7 +477,7 @@
  "login.brand": "Lagoda",
  "login.sub": "sign in with Telegram",
  "login.title": "Sign in",
- "login.note": "No password needed: confirm the sign-in in your Telegram. No access yet? The bot will ask the space admin.",
+ "login.note": "No password needed: sign in with Telegram, email, a passkey (Face ID) or an invitation code. No access yet — the bot will ask the space administrator.",
  "login.tg": "Sign in with Telegram",
  "login.code": "Admin sign-in",
  "login.passkey": "Sign in with Face ID / a key",

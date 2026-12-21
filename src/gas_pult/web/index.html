@@ -790,7 +790,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   /* демо смотрят инвесторы и клиенты: полоска закреплена сверху и не уезжает при прокрутке (штаб 22.11); шапка — под ней */
   .demo { position: sticky; top: 0; z-index: 6; }
   body.demo-on .top { top: var(--demo-h, 0px); }
-  body.on-login #demoBar a { display: none; }
+  body.on-login #demoBar { display: none !important; }   /* на экране входа внизу уже есть «Демо без входа» (T369) */
+  @media (max-width: 520px) { #themeSimple { display: none; } }   /* простой режим на телефоне: тема — в «Настройках», в шапке — имя чата и статус (T366) */
   @media (max-width: 520px) { #bugBtn { display: none; } }   /* «Сообщить об ошибке» на телефоне — только в «⋯» (T353) */
   @media (max-width: 520px) { body.in-chat #inboxBtn, body.in-chat #themeTop, body.in-chat:not(.focus) #tasksTop, body.in-chat:not(.focus):not(.tab-screen) #screenBtn { display: none !important; } }   /* телефон: в шапке чата мало места — колокольчик «Входящих» остаётся на главной (T332) */
   #demoX { display: inline-grid; vertical-align: middle; width: 44px; height: 44px; margin: -12px 0 -12px 4px; }   /* крестик в строке с текстом, не отдельной строкой и не сжимает текст (T314) */
@@ -925,7 +926,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .tour-offer b { font-size: calc(15px * var(--fz, 1)); }
   .tour-offer .meta { white-space: normal; margin-top: 2px; }
   .tour-offer .icon { width: 44px; height: 44px; margin: -8px -8px 0 0; color: var(--text-secondary); }
-  .tour-offer .seg { margin: 10px 0 0; } .tour-offer .seg button { font-size: calc(13px * var(--fz, 1)); }
+  .tour-offer .seg { margin: 10px 0 0; } .tour-offer .seg button { font-size: calc(13px * var(--fz, 1)); min-height: 44px; }
   .tour-offer .acts { display: flex; gap: 8px; margin-top: 10px; } .tour-offer .acts .btn { flex: 0 0 auto; width: auto; }
   .driver-popover.gp-tour { background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-subtle); border-radius: var(--radius-md);
                             box-shadow: 0 8px 28px rgba(0,0,0,.28); padding: 14px 16px; min-width: 0; width: min(320px, calc(100vw - 24px)); max-width: calc(100vw - 24px);
@@ -978,14 +979,14 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .s-two .note { margin: 0 0 8px; }
   .s-opt2 { margin: 0 0 10px; } .s-opt2 p { margin: 4px 4px 0; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); }
   .s-dock { flex: none; padding: 8px 0 calc(10px + env(safe-area-inset-bottom)); background: var(--bg-canvas); }
-  .s-comp { display: flex; align-items: flex-end; gap: 6px; background: var(--bg-subtle); border-radius: 26px; padding: 4px 4px 4px 16px; border: 1px solid transparent; }
-  .s-comp:focus-within { border-color: var(--border-subtle); background: var(--bg-surface); }
+  .s-comp { display: flex; align-items: flex-end; gap: 6px; background: var(--bg-subtle); border-radius: 26px; padding: 4px 4px 4px 16px; border: 1px solid var(--field-border); }   /* поле видно: рамка контрастная (T367) */
+  .s-comp:focus-within { border-color: var(--border-focus); background: var(--bg-surface); box-shadow: 0 0 0 1px var(--border-focus); }
   .s-comp textarea { flex: 1; min-width: 0; border: 0; background: transparent; resize: none; padding: 10px 0; max-height: 40vh; outline: none; font: inherit;
                      font-size: calc(16px * var(--fz, 1)); color: var(--text-primary); }
   .s-view { text-align: center; color: var(--text-secondary); padding: 8px; }
   /* Чат бизнес-ролей: 4 чипа-фильтра (Поиск, Цифры, Бумаги, Общение) и «Ждут вашего Да» — сверху (personas.py) */
   .s-secs { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 6px; scrollbar-width: none; } .s-secs::-webkit-scrollbar { display: none; }
-  .s-secs .scn-opt { flex: none; width: auto; min-height: 36px; padding: 5px 12px; font-size: calc(14px * var(--fz, 1)); }
+  .s-secs .scn-opt { flex: none; width: auto; min-height: 44px; padding: 5px 12px; font-size: calc(14px * var(--fz, 1)); }
   .s-yes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 2px 0 8px; } .s-yes .s-lbl { margin: 0; font-size: calc(12px * var(--fz, 1)); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--status-approval); }
   .s-yc { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius-md); background: var(--status-approval-bg); border: 1px solid var(--status-approval); }
   .s-yc .t { flex: 1; min-width: 0; } .s-yc b { display: block; font-size: calc(14px * var(--fz, 1)); } .s-yc small { display: block; color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1263,7 +1264,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
     <div class="panel">
       <div class="scn-opts s-langsw" id="loginLang" role="group"></div>
       <span class="gmark lmark" aria-hidden="true"></span><h2 class="serif" style="margin:2px 0 6px;font-size:21px" data-l="login.title">Вход</h2>
-      <p class="note" style="margin:0 0 12px" data-l="login.note">Пароль не нужен: подтвердите вход в своём Telegram. Нет доступа — бот спросит администратора пространства.</p>
+      <p class="note" style="margin:0 0 12px" data-l="login.note">Пароль не нужен: войдите через Telegram, по почте, по ключу (Face ID) или по коду приглашения. Нет доступа — бот спросит администратора пространства.</p>
       <div id="loginStep1">
         <div class="result ok" id="inviteNote" hidden></div>
         <div id="loginFocus" hidden></div>
@@ -3921,7 +3922,7 @@ function renderProjects() {                           // список проек
   if (box.dataset.mode !== "list") {  // поиск и фильтр — один раз: перерисовка раз в 3 с не сбивает ввод
     box.dataset.mode = "list";
     box.innerHTML = `<div class="field psearch"><input id="projQ" type="search" placeholder="Поиск по проектам и чатам" autocomplete="off" value="${esc(projListQ)}"></div>
-      ${meta?.role !== "viewer" && !FOCUS ? `<button class="btn ghost" type="button" data-pnew style="min-height:44px;margin:0 0 10px">${ic("plus", "s16")}Новый проект</button>` : ""}
+      ${meta?.role !== "viewer" && !FOCUS ? `<div class="scn-opts" style="margin:0 0 10px"><button class="btn ghost" type="button" data-pnew style="min-height:44px;margin:0">${ic("plus", "s16")}Новый проект</button>${meta?.role === "owner" ? `<button class="btn quiet" type="button" data-parch style="min-height:44px;margin:0">${ic("archive", "s16")}Архив и корзина</button>` : ""}</div>` : ""}
       <div class="summary" id="projChips"></div><div id="projList"></div>`;
     $("projQ").oninput = (e) => { projListQ = e.target.value; renderProjects(); };
   }
@@ -4087,6 +4088,7 @@ function chatRename(c, done) {  // своё поле: prompt() в Telegram на 
 $("projectsView").addEventListener("click", (e) => {
   if (e.target.closest("[data-pback]")) return closeProject();
   if (e.target.closest("[data-pnew]")) return newProject();
+  if (e.target.closest("[data-parch]")) return projArchive();
   const pf = e.target.closest("[data-pf]"); if (pf) { projFilter = pf.dataset.pf; return renderProjects(); }
   const pm = e.target.closest("[data-proj-more]"); if (pm) return projSheet(pm.dataset.projMore);
   const pc = e.target.closest(".card[data-proj]"); if (pc) return openProject(pc.dataset.proj);
@@ -4273,7 +4275,7 @@ async function loadContent() {
       $("offRetry").onclick = () => loadContent();
       return;
     }
-    $("content").className = ""; $("content").innerHTML = `<div class="panel"><div class="result bad">${ic("warn")}<span>${esc(e.message)}</span></div>${e.net ? `<button class="btn" type="button" id="offRetry" style="margin-top:10px">Повторить</button>` : ""}</div>`;
+    $("content").className = ""; $("content").innerHTML = `<div class="panel"><div class="result bad">${ic("warn")}<span>${esc(e.net ? "Нет связи с сервером. Ваша переписка цела: новое сообщение встанет в очередь и уйдёт, когда связь вернётся." : e.message)}</span></div>${e.net ? `<button class="btn" type="button" id="offRetry" style="margin-top:10px">Повторить</button>` : ""}</div>`;
     if (e.net) $("offRetry").onclick = () => loadContent(); }
 }
 // Экран — контрастный терминал: последние строки, остальное по кнопке.
