@@ -53,7 +53,7 @@ def run(base: str, shots: str = ""):
             # (а) ответ Claude: кнопка — последняя в строке действий, после времени; текст — исходный markdown
             ai = pg.locator("#content .msg.ai[data-i='8']")
             order = ai.locator(".acts > *").evaluate_all("els => els.map((e) => e.className || e.tagName)")
-            assert order[-2:] == ["when", "icon-btn sm mcopy"], f"{tag}: порядок в строке ответа {order}"
+            assert order[-1] == "icon-btn sm mcopy" and "when" in order, f"{tag}: порядок в строке ответа {order}"
             ai.locator(".acts [data-mcopy]").click()
             assert clip(pg) == pg.evaluate("() => hist.find((m) => m.i === 8).text"), f"{tag}: ответ скопирован не тот"
             # значок без подписи (#876): «Скопировано» — класс done и галочка

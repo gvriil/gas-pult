@@ -40,7 +40,7 @@ export function paint(box, cur) {                // блок полного ре
   if (!box.__fold) { box.__fold = 1; box.addEventListener("click", (e) => { if (!e.target.closest("[data-fold-yes]")) return; e.stopPropagation(); fold(box.querySelector("[data-fold-yes]").classList.contains("off")); box.__h = ""; paint(box, box.__cur); }, true); }
   box.__cur = cur;
   if (box.__h !== html) { box.__h = html; box.innerHTML = html; }
-  box.hidden = !html;
+  if (box.hidden !== !html) box.hidden = !html;           // тот же атрибут второй раз — тоже «изменение» для наблюдателей (опрос не дёргает шапку)
 }
 
 export async function load(force) {             // раз в 10 с достаточно: черновики появляются по ходу работы агента

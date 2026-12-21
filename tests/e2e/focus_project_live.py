@@ -166,19 +166,19 @@ def run(shots: str = ""):
                     rec["exp"] = int(time.time() + 1.5 * 86400)
             f.write_text(json.dumps(data))
             pa.reload()
-            pa.wait_for_selector("#focusExp.soon", timeout=15000)
-            assert "Перезайти через 2 дня" in pa.inner_text("#focusExp"), pa.inner_text("#focusExp")
+            # срок обычной ссылки скользит (30 дней от последнего обращения, T359): «скоро конец» не бывает
+            pa.wait_for_selector("#focusExp", timeout=15000)
+            assert not pa.evaluate("document.getElementById('focusExp').classList.contains('soon')")
             if shots:
                 pa.screenshot(path=f"{shots}/focus-proj-soon-390.png")
             c = device(False, dark=True)
             pc = page(c, url2.replace("/#focus=", "/?theme=dark#focus="))
-            pc.wait_for_selector("#focusExp.soon", timeout=15000)
             pc.wait_for_selector(".focus-proj-empty", timeout=15000)
             assert pc.evaluate("document.documentElement.dataset.theme") == "dark"
             assert pc.evaluate("sessions.map((s) => s.id)") == []
             if shots:
                 pc.screenshot(path=f"{shots}/focus-proj-1366-dark.png")
-            log("(д) за два дня до конца — «Перезайти через 2 дня»; компьютер 1366, тёмная — то же")
+            log("(д) срок скользит — без «скоро конец»; компьютер 1366, тёмная тема")
 
             # ---------- (е) старая ссылка на одну сессию — как раньше ----------
             code, d = po.evaluate("""async (w) => { const r = await fetch("/api/focus/new", { method: "POST",

@@ -5463,8 +5463,9 @@ function sync() {
   const typed = !!$("input").value.trim(), has = typed || files.length > 0; $("send").hidden = !has; $("hintBtn").hidden = !hint || typed;
   let pill = $("hintPill");                           // подсказка — нажимаемая пилюля над полем, а не «набранный» плейсхолдер (T353)
   if (!pill) { pill = document.createElement("button"); pill.id = "hintPill"; pill.type = "button"; pill.className = "hintpill"; pill.onclick = takeHint; $("composer").before(pill); }
-  pill.hidden = !hint || typed || DRAFT;
-  if (!pill.hidden) pill.innerHTML = ic("bulb", "s16") + `<span>${esc(hint)}</span>`;
+  const off = !hint || typed || !!DRAFT;                // DOM трогаем только при изменении: опрос не должен дёргать шапку и поле
+  if (pill.hidden !== off) pill.hidden = off;
+  if (!off && pill.dataset.h !== hint) { pill.dataset.h = hint; pill.innerHTML = ic("bulb", "s16") + `<span>${esc(hint)}</span>`; }
 }
 // Подсказка Claude Code: пилюля над пустым полем; тап, Tab или кнопка — вставить в поле (сама не отправляется)
 function setHint(h) {

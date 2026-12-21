@@ -58,7 +58,8 @@ def check(pg, tag: str, phone: bool, shots: str, name: str):
     qb = last.locator(".codebox blockquote")
     assert qb.count() == 1, f"{tag}: образец текста без кнопки"
     qbtn = last.locator(".codebox .ccopy").first
-    assert "Копировать" in qbtn.inner_text(), f"{tag}: у кнопки нет подписи"
+    label = qbtn.inner_text() + (qbtn.get_attribute("aria-label") or "") + (qbtn.get_attribute("title") or "")
+    assert "Копировать" in label, f"{tag}: у кнопки нет подписи"
     assert qbtn.evaluate("b => getComputedStyle(b).opacity") == "1" and qbtn.is_visible(), f"{tag}: кнопка не видна"
     pg.evaluate(CLIP)
     for _ in range(2):                                 # WebKit: копирование успевает не сразу — ждём, раз — повторяем
