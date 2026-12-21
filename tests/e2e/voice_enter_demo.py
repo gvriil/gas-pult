@@ -32,6 +32,8 @@ def run(base: str):
             pg.goto(f"{base}{sep}open=@1&noscroll")
             pg.wait_for_selector("#content .msg")
             pg.evaluate(SPY)
+            # ход не идёт: во время хода реплика ждёт его конца в карточке (T346), а тут проверяем сам Enter
+            pg.evaluate("() => { window.turnRunning = () => false; }")
             pg.click("#mic")                                  # касание — диктовка до «Стоп»
             pg.wait_for_function("document.getElementById('input').value.split(' ').length >= 3", timeout=6000)
             pg.focus("#input")
