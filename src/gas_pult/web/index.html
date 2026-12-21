@@ -6953,6 +6953,9 @@ async function sLoad(first) {
 function sPick(w) {
   if (w === SIM.w) return;
   haptic("selectionChanged");
+  for (const p of SIM.pending) if (p.hold) {         // ушли в другой чат, а реплика ждала конца хода — отправляем, а не теряем (T373)
+    clearInterval(p.timer); p.hold = 0; sDeliver(p, p.w || SIM.w, p.text, $("sInput"));
+  }
   SIM.w = w; store("s:last", w); SIM.hist = []; SIM.rev = ""; SIM.more = false; SIM.ask = null; SIM.act = null; SIM.open2 = false; SIM.pending = [];
   sHead(); sRender(); sAsk(); sAct(); sHist(true); setTimeout(sTick, 50);
 }
@@ -7111,7 +7114,8 @@ async function sSend() {
 // файлы скрепкой (js/sattach.js): они больше не обходят ожидание (T365).
 function sQueue(w, text) {
   const t = $("sInput");
-  const p = { text, id: msgId(), after: lastNo(SIM.hist, SIM.got === SIM.w) }; SIM.pending.push(p); sRender(true);
+  const p = { text, id: msgId(), w, after: lastNo(SIM.hist, SIM.got === SIM.w) }; SIM.pending.push(p); sRender(true);
+  OB?.persist();                                    // очередь простого режима — на диск сразу (T373)
   if (sTurnRunning()) {                              // ход идёт: сообщение «добавляется»; 4 с на «Отменить» или «Изменить»
     p.hold = Date.now(); sRender(true);                // ждёт конца хода, без таймера; «Отменить» и «Изменить» — всё это время (T346)
     p.timer = setInterval(() => {
@@ -7128,7 +7132,7 @@ const sHoldHtml = (p) => `<div class="state wait">${esc(T("s.hold"))}
   <button class="link" type="button" data-sholdcancel="${esc(p?.id || "")}">${esc(T("s.hold.cancel"))}</button> <button class="link" type="button" data-sholdedit="${esc(p?.id || "")}">${esc(T("s.hold.edit"))}</button></div>`;
 function sHoldBack(edit, id) {                       // текст вернулся в поле, ничего не ушло; «Отменить» — именно эта реплика (T365)
   const p = SIM.pending.find((x) => x.hold && (!id || x.id === id)); if (!p) return;
-  clearInterval(p.timer); p.hold = 0; SIM.pending = SIM.pending.filter((x) => x !== p);
+  clearInterval(p.timer); p.hold = 0; SIM.pending = SIM.pending.filter((x) => x !== p); OB?.persist();
   const t = $("sInput"); t.value = t.value.trim() ? p.text + "\n\n" + t.value : p.text; sGrow(); sRender(); t.focus();
   if (edit) t.setSelectionRange(t.value.length, t.value.length);
 }

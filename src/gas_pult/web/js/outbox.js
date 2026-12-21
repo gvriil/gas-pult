@@ -28,7 +28,10 @@ const slim = (p) => Object.fromEntries(FIELDS.filter((k) => p[k] !== undefined).
 export function persist() {
   if (!ready) return;
   const now = new Map();
-  for (const p of pending) {
+  // Простой режим: его очередь («ждёт конца хода», «отправляется») тоже на диске — реплика не пропадает, если вкладку закрыли
+  // (штаб 21.12, T373). После перезагрузки она вернётся как «не дошло» и уйдёт с тем же id (сервер второй раз не вставит).
+  for (const p of SIM.pending || []) if (p.id) { p.w ||= SIM.w; p.state = p.hold ? "hold" : p.state || "sending"; }
+  for (const p of [...pending, ...(SIM.pending || [])]) {
     if (!p.id) continue;
     const s = sessions.find((s) => s.id === p.w);
     p.born ||= Date.now(); p.sid ||= cid(s); p.tm ||= s?.tm;
