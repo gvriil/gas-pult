@@ -3129,25 +3129,7 @@ function loginPane(id) {                          // один шаг входа 
   $("loginResult").innerHTML = "";
 }
 const loginMsg = (ok, text) => { $("loginResult").innerHTML = `<div class="result ${ok ? "ok" : "bad"}">${ic(ok ? "check" : "warn")}<span>${esc(text)}</span></div>`; };
-// Условия использования: при первом входе и после смены версии. До «Принимаю» панель не показывает остальное.
-async function showTerms() {
-  if (view === "terms") return;
-  start.poll = null;                 // фоновые запросы — после согласия
-  show("terms"); $("title").textContent = brandName(); setSub("<span>условия использования</span>");
-  let d; try { d = await api("/api/terms"); } catch (e) { $("termsBox").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(e.message)}</span></div>`; return; }
-  $("termsBox").innerHTML = `<h2 class="serif">${esc(d.title)}</h2><p class="ver">Версия от ${esc(d.version.split("-").reverse().join("."))} · прочитайте перед началом работы</p>
-    <ol>${d.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ol>
-    <a class="full" href="/terms" target="_blank" rel="noopener">${ic("book", "s16")}Соглашение простым языком (RU, EN)</a>
-    <a class="full" href="${esc(d.url)}" target="_blank" rel="noopener">${ic("book", "s16")}Полный текст условий</a>
-    <div class="btn-row"><button class="btn" id="termsOk">${ic("check")}Принимаю</button>
-    ${meta?.via === "browser" ? '<button class="btn ghost" id="termsOut">Не принимаю — выйти</button>' : ""}</div>
-    <div id="termsResult"></div>`;
-  $("termsOk").onclick = (e) => busy(e.currentTarget, "Сохраняю…", async () => {
-    try { await api("/api/terms/accept", { version: d.version }); haptic("notificationOccurred", "success"); await start(); }
-    catch (err) { $("termsResult").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(err.message)}</span></div>`; }
-  });
-  if ($("termsOut")) $("termsOut").onclick = async () => { try { await api("/api/logout", {}); } catch (e) {} showLogin(); };
-}
+function showTerms(...a) { return part("focusviews").then(() => showTerms(...a)); }   // тело — js/focusviews.js
 // Страна человека: после условий (и в «Настройках» — поменять). Доступно то, что поставщики разрешают для страны;
 // номер подтверждается в боте («Поделиться номером»), страна по IP — локальной базой (IP Geolocation by DB-IP).
 const DENY = "Этот сервис недоступен в вашей стране по условиям поставщика";
@@ -3528,37 +3510,8 @@ function schedChip(s) {
   const sc = s.schedule; if (!sc) return "";
   return `<button class="chip sched${sc.state === "on" ? "" : " off"}" data-sched="${esc(s.id)}" title="${esc("Расписание: " + sc.text)}">${ic("cal")}${esc(schedLabel(sc))}</button>`;
 }
-function scheduleSheet(s, after) {
-  const sc = s.schedule; if (!sc) return;
-  const set = async (state) => {
-    try { const r = await api("/api/module/schedule", { w: s.id, state }); s.schedule = r; toast(state === "on" ? "Расписание включено: " + schedLabel(r) : state === "paused" ? "Расписание приостановлено — включите, когда нужно" : "Расписание выключено", 4500); refresh(); after?.(); }
-    catch (e) { toast(e.message, 5000); }
-  };
-  helpSheet("sheet.schedule");
-  sheet(`Расписание «${s.name}»`, [
-    { info: true, icon: "cal", label: sc.text, sub: sc.state === "on" ? schedLabel(sc) : sc.state === "paused" ? "приостановлено: агент не запускается, пока не включите" : "выключено: агент сам не запускается" },
-    { label: "Включено", icon: "play", on: sc.state === "on", sub: "агент запускается сам в это время", run: () => set("on") },
-    { label: "Приостановить", icon: "pause", on: sc.state === "paused", sub: "не запускать, пока не включу", run: () => set("paused") },
-    { label: "Выключить", icon: "x", on: sc.state === "off", sub: "сам больше не запускается; включить можно здесь же", run: () => set("off") },
-  ]);
-}
-// «Удалить» сессию модуля: расписание выключается навсегда, папка — в корзину пульта; второе подтверждение — именем папки.
-function moduleDelete(s) {
-  const name = (s.path || "").split("/").pop();
-  const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.module-delete");
-  bg.innerHTML = `<div class="sheet" role="dialog"><h3>Удалить «${esc(name)}»?</h3>
-    <p class="note" style="margin:4px 16px 8px">Сессия закроется, расписание агента выключится навсегда, папка с файлами уйдёт в корзину пульта (вернуть — перенести обратно). Чтобы удалить, введите имя папки: <b>${esc(name)}</b></p>
-    <div class="field" style="margin:0 16px"><input id="mdName" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-    <div class="row2"><button class="btn ghost" data-close>Отмена</button><button class="btn danger" id="mdOk" disabled>Удалить</button></div></div>`;
-  document.body.append(bg);
-  const inp = $("mdName"), ok = $("mdOk"); inp.focus();
-  inp.oninput = () => { ok.disabled = inp.value.trim() !== name; };
-  ok.onclick = () => busy(ok, "Удаляю…", async () => {
-    try { const r = await api("/api/module/delete", { w: s.id, confirm: inp.value.trim() }); bg.remove(); toast("Удалено, расписание выключено. Папка — в " + r.trash, 6000); if (s.id === current) back(); else refresh(); }
-    catch (e) { toast(e.message, 5000); }
-  });
-  bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-close]")) bg.remove(); });
-}
+function scheduleSheet(...a) { return part("spaceviews").then(() => scheduleSheet(...a)); }   // тело — js/spaceviews.js
+function moduleDelete(...a) { return part("spaceviews").then(() => moduleDelete(...a)); }   // тело — js/spaceviews.js
 function spaceChips(s) {
   if (!s.space) return "";
   return (meta?.role === "owner" ? `<span class="chip space" title="Сессия демо-пространства">${ic("flask")}${esc(s.space_title || s.space)}</span>` : "")
@@ -3598,17 +3551,7 @@ function invQr(link) {
   return DEMO ? `<div class="inv-qr" role="img" aria-label="QR">${ic("qr")}</div>`
     : `<img class="inv-qr" alt="QR" src="/api/invite/qr?u=${encodeURIComponent(link)}">`;
 }
-function inviteReady(r, title, who) {             // владелец: приглашение (или ссылка входа человека) готово
-  const link = location.origin + r.path, hint = r.hint || r.path.split("/").pop().slice(0, 6);
-  copyText(link, "Ссылка скопирована");
-  sSheet(hv("sheet.invite-ready"), who ? "Вход на другом устройстве: " + who : "Приглашение в «" + title + "»",
-    `<p class="note">${who ? "Отправьте человеку ссылку или покажите QR — он откроет её на новом устройстве и сразу войдёт."
-      : "Отправьте человеку ссылку или покажите QR — пусть наведёт камеру телефона. Можно продиктовать код: экран входа → «Есть код приглашения?». Telegram не нужен."}</p>
-    ${invQr(link)}<div class="inv-codebig">${esc(r.code || "")}</div><div class="inv-url">${esc(link)}</div>
-    <div class="scn-opts">${sChip(false, 'data-cp="link"', "Скопировать ссылку", ic("copy"))}${sChip(false, 'data-cp="code"', "Скопировать код", ic("copy"))}</div>
-    <p class="note">${esc(r.uses !== undefined && invTerms ? invTerms(r) : "24 часа, один вход: после него ссылка и код сгорают.")} Отозвать — gas-pult invite revoke ${esc(hint)}</p>`,
-    (b) => { if (b.dataset.cp) copyText(b.dataset.cp === "code" ? r.code : link, b.dataset.cp === "code" ? "Код скопирован" : "Ссылка скопирована"); });
-}
+function inviteReady(...a) { return part("spaceviews").then(() => inviteReady(...a)); }   // тело — js/spaceviews.js
 async function personDevice(p) {                  // владелец: ссылка для входа человека на другом устройстве
   try { inviteReady(await api("/api/invite/device", { id: p.id }), "", p.name || "ID " + p.id); }
   catch (e) { toast("Не вышло: " + e.message, 4000); }
@@ -3616,31 +3559,7 @@ async function personDevice(p) {                  // владелец: ссыл�
 // Человек в пространстве: «Вход с другого устройства» — Face ID на этом устройстве, ссылка для другого, а гость без
 // Telegram — ещё и «Привязать Telegram». Открывается и из простого режима, поэтому строки — T().
 const isGuest = () => meta?.uid != null && meta.uid <= -1e15;
-async function deviceSheet() {
-  let pk = false; try { pk = (await api("/api/login/methods")).passkey && passkeyOk(); } catch (e) { /* без ключей */ }
-  const bg = sSheet(hv("settings.device"), T("dev.title"), `<p class="note">${esc(T("dev.note"))}</p>
-    <div class="scn-opts">${pk ? sChip(false, 'data-pk="1"', T("dev.passkey"), ic("key")) : ""}${sChip(false, 'data-link="1"', T("dev.link"), ic("phone"))}${isGuest() ? sChip(false, 'data-tg="1"', T("dev.tg"), ic("send")) : ""}</div>
-    ${isGuest() ? `<p class="note">${esc(T("dev.tg.note"))}</p>` : ""}<div id="devOut"></div>`, async (b) => {
-    const out = $("devOut");
-    if (b.dataset.cp) return copyText(b.dataset.cp, T("dev.copied"));
-    if (b.dataset.pk) {
-      try {
-        const r = await api("/api/passkeys/options", {});
-        const cred = await pkCall("create", pkCreation(r.options));
-        await api("/api/passkeys/add", { id: r.id, credential: pkJson(cred), name: deviceName() });
-        haptic("notificationOccurred", "success"); out.innerHTML = `<div class="result ok">${ic("check")}<span>${esc(T("dev.pk.done"))}</span></div>`;
-      } catch (e) { out.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(pkError(e))}</span></div>`; }
-    }
-    if (b.dataset.link) {
-      try {
-        const r = await api("/api/invite/device", {}), link = location.origin + r.path;
-        out.innerHTML = `<p class="note">${esc(T("dev.link.ready"))}</p>${invQr(link)}<p class="note">${esc(T("dev.link.code"))}</p>
-          <div class="inv-codebig">${esc(r.code)}</div><div class="inv-url">${esc(link)}</div><div class="scn-opts">${sChip(false, `data-cp="${esc(link)}"`, T("dev.copy"), ic("copy"))}</div>`;
-      } catch (e) { out.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(e.message)}</span></div>`; }
-    }
-    if (b.dataset.tg) return linkTelegram(out, bg);
-  });
-}
+function deviceSheet(...a) { return part("spaceviews").then(() => deviceSheet(...a)); }   // тело — js/spaceviews.js
 async function linkTelegram(out, bg) {            // гость: тот же вход через бота (TgLogins), бот переносит запись
   try {
     const d = await api("/api/link/tg", {});
@@ -3660,24 +3579,7 @@ async function linkTelegram(out, bg) {            // гость: тот же в�
     }, 2000);
   } catch (e) { out.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(e.message)}</span></div>`; }
 }
-function spaceTaskForm() {
-  const list = (spacesInfo?.tenants || []).filter((t) => t.ready !== false);
-  if (!list.length) return toast("Нет готовых пространств — docs/TENANTS.md", 4000);
-  const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.space-task");
-  bg.innerHTML = `<div class="sheet" role="dialog"><h3>Поставить задачу в пространстве</h3>
-    <div class="field" style="margin:4px 16px 10px"><label for="stSpace">Пространство</label><select id="stSpace">${list.map((t) => `<option value="${esc(t.slug)}">${esc(t.title)}</option>`).join("")}</select></div>
-    <div class="field" style="margin:0 16px 10px"><label for="stName">Название сессии — так её увидит тестировщик</label><input id="stName" maxlength="60" autocomplete="off" placeholder="Сверка счетов за октябрь"></div>
-    <div class="field" style="margin:0 16px 0"><label for="stTask">Задание — первое сообщение агенту</label><textarea id="stTask" rows="4" placeholder="Разбери выгрузку в папке inbox и составь реестр"></textarea></div>
-    <p class="note" id="stErr" style="margin:8px 16px 0">Сессия откроется в пространстве; задание уйдёт, как только агент будет готов.</p>
-    <div class="row2"><button class="btn ghost" data-close>Отмена</button><button class="btn" id="stOk">Поставить</button></div></div>`;
-  document.body.append(bg);
-  $("stOk").onclick = () => busy($("stOk"), "Открываю…", async () => {
-    try { const r = await api("/api/space/task", { space: $("stSpace").value, name: $("stName").value, task: $("stTask").value });
-          bg.remove(); toast("Сессия «" + r.name + "» открыта в пространстве"); await refresh(); openSession(r.id); }
-    catch (e) { $("stErr").textContent = e.message; $("stErr").style.color = "var(--status-danger)"; }
-  });
-  bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-close]")) bg.remove(); });
-}
+function spaceTaskForm(...a) { return part("spaceviews").then(() => spaceTaskForm(...a)); }   // тело — js/spaceviews.js
 // «+ добавить» к запасу пространства (задача 35): неделя нормы, две недели, $10.
 function budgetAdd(slug) {
   const t = (spacesInfo?.tenants || []).find((x) => x.slug === slug), d = t?.budget?.daily || 0;
@@ -3725,29 +3627,7 @@ function ssNew(after) {                                  // имя → своя 
     });
   }
 }
-function ssClose(s, done) {                              // s: {id, name, space}; done — после закрытия (например, «Удалить»)
-  sSheet(hv("sheet.space-close"), T("ss.close.title", { n: s.name }), `<ul class="s-notes"><li>${esc(T("ss.close.what"))}</li>
-    <li>${esc(T("ss.close.keep"))}</li><li>${esc(T("ss.close.lost"))}</li></ul>
-    <button class="btn" type="button" data-ssok="1">${ic("power")}${esc(T("ss.close.go"))}</button>`, (b, bg) => b.dataset.ssok && run(b, bg, false));
-  function run(b, bg, force) {
-    return busy(b, T("ss.close.wait"), async () => {
-      try {
-        const d = await api("/api/space/close", ssBody(s.space, { w: s.id, force }));
-        bg.remove();
-        if (d.result === "busy" && !force) {          // агент работает — спросить «прервать работу?»
-          return sSheet(hv("sheet.space-close"), T("ss.busy.title"), `<p>${esc(T("ss.busy.text"))}</p>
-            <button class="btn danger" type="button" data-ssforce="1">${ic("stop")}${esc(T("ss.busy.go"))}</button>`, (b2, bg2) => b2.dataset.ssforce && run(b2, bg2, true), T("ss.busy.no"));
-        }
-        if (d.result !== "closed") return toast(T("ss.close.not"), 5000);
-        toast(d.draft ? T("ss.close.draft") : T("ss.close.done"), 5000);
-        if (FOCUS) return focusGone();
-        if (s.id === current) back(); else refresh();
-        if (meta?.space) sLoad?.();
-        done && done(d.folder);
-      } catch (e) { toast(e.message, 5000); }
-    });
-  }
-}
+function ssClose(...a) { return part("spaceviews").then(() => ssClose(...a)); }   // тело — js/spaceviews.js
 async function ssResume(slug, folder, b) {
   const go = async () => {
     try {
@@ -3763,30 +3643,7 @@ async function ssResume(slug, folder, b) {
   };
   return b ? busy(b, T("ss.res.wait"), go) : go();
 }
-async function ssClosed(slug) {                          // «Закрытые и корзина»
-  let d; try { d = await api("/api/space/sessions" + (meta?.role === "owner" && slug ? "?space=" + encodeURIComponent(slug) : "")); } catch (e) { return toast(e.message, 5000); }
-  const now = nowSec();
-  const closed = (d.closed || []).map((x) => `<div class="ss-row"><b>${esc(x.folder)}</b><small>${esc(T("ss.list.when", { t: agoText(x.changed, now, true) }))}${x.draft ? " · " + esc(T("ss.list.draft")) : ""}</small>
-      <div class="scn-opts">${sChip(true, `data-ssres="${esc(x.folder)}"`, T(x.history ? "ss.res.go" : "ss.res.open"), ic("refresh"))}${sChip(false, `data-ssdel="${esc(x.folder)}"`, T("ss.del.short"), ic("trash"))}</div></div>`).join("");
-  const trash = (d.trash || []).map((x) => `<div class="ss-row"><b>${esc(x.folder)}</b><small>${esc(T("ss.trash.until", { d: ssDate(x.until) }))}</small>
-      <div class="scn-opts">${sChip(false, `data-ssrest="${esc(x.id)}"`, T("ss.trash.restore"), ic("refresh"))}</div></div>`).join("");
-  const gone = new Set((d.trash || []).map((x) => x.folder)), live = new Set((d.closed || []).map((x) => x.folder));
-  const ctrash = (d.chat_trash || []).map((x) => `<div class="ss-row"><b>${esc(T("sd.trash.chat", { t: x.title || x.folder }))}</b><small>${esc(T("sd.trash.chat.sub", { f: x.folder, d: ssDate(x.until) }))}</small>
-      <div class="scn-opts">${sChip(false, `data-sscrest="${esc(x.id)}"`, T(gone.has(x.folder) && !live.has(x.folder) ? "ss.trash.restore.with" : "ss.trash.restore"), ic("refresh"))}</div></div>`).join("");
-  sSheet(hv("sheet.space-closed"), T("ss.list.title"), `<p class="note">${esc(T("ss.list.hint"))}</p>${closed || `<p class="note">${esc(T("ss.list.empty"))}</p>`}
-    ${trash || ctrash ? `<p class="s-lbl">${esc(T("ss.trash.title", { d: d.keep_days }))}</p>${trash}${ctrash}` : ""}`, async (b, bg) => {
-    if (b.dataset.ssres) return ssResume(slug, b.dataset.ssres, b);
-    if (b.dataset.ssdel) { bg.remove(); return part("spacedel").then((m) => m.project({ id: `s:${slug || ""}:${b.dataset.ssdel}`, name: b.dataset.ssdel })); }
-    if (b.dataset.sscrest) return busy(b, T("ss.res.wait"), async () => {
-      try { const r = await api("/api/chat/restore", ssBody(slug, { id: b.dataset.sscrest })); bg.remove(); toast(T("sd.back", { n: r.title || r.folder }) + (r.project_restored ? " " + T("ss.trash.with", { f: r.project_restored }) : ""), 4000); await refresh(); ssClosed(slug); }
-      catch (e) { toast(e.message, 5000); }
-    });
-    if (b.dataset.ssrest) return busy(b, T("ss.res.wait"), async () => {
-      try { const r = await api("/api/space/restore", ssBody(slug, { id: b.dataset.ssrest })); bg.remove(); toast(T("ss.trash.done", { n: r.folder }), 4000); ssClosed(slug); }
-      catch (e) { toast(e.message, 5000); }
-    });
-  });
-}
+function ssClosed(...a) { return part("spaceviews").then(() => ssClosed(...a)); }   // тело — js/spaceviews.js
 function ssPickSpace(fn) {                               // владелец: из какого пространства
   const list = spacesInfo?.tenants || [];
   if (list.length === 1) return fn(list[0].slug);
@@ -3811,30 +3668,7 @@ async function sfGet(w, name, b) {
   };
   return b ? busy(b, T("sf.get.wait"), go) : go();
 }
-async function sfFiles(w) {
-  if (!w) return;
-  let d; try { d = await api("/api/space/files?w=" + encodeURIComponent(w)); } catch (e) { return toast(e.message, 5000); }
-  const now = nowSec();
-  const rows = (d.files || []).map((x) => `<div class="ss-row"><b>${esc(x.name)}</b><small>${esc(sfSize(x.size))} · ${esc(agoText(x.changed, now, true))}</small>
-      <div class="scn-opts">${sChip(false, `data-sfget="${esc(x.name)}"`, T("sf.get"), ic("down"))}</div></div>`).join("");
-  const bg = sSheet(hv("sheet.space-files"), T("sf.title"), `<p class="note">${esc(T("sf.hint"))}${d.free != null ? " " + esc(T("sf.free", { n: sfSize(d.free) })) : ""}</p>
-    <button class="btn" type="button" data-sfup="1">${ic("attach")}${esc(T("sf.up"))}</button><input type="file" multiple hidden data-sfin>
-    ${rows || `<p class="note">${esc(T("sf.empty"))}</p>`}`, (b) => {
-    if (b.dataset.sfget) return sfGet(w, b.dataset.sfget, b);
-    if (b.dataset.sfup) bg.querySelector("[data-sfin]").click();
-  });
-  bg.querySelector("[data-sfin]").onchange = async (e) => {
-    const list = [...e.target.files]; e.target.value = "";
-    const b = bg.querySelector("[data-sfup]"), done = [];
-    await busy(b, T("sf.up.wait"), async () => {
-      for (const f of list) { try { done.push((await sfPut(w, f)).name); } catch (err) { toast(T("sf.up.fail", { n: f.name, e: err.message }), 6000); } }
-    });
-    if (!done.length) return;
-    bg.remove(); toast(T("sf.up.done", { n: done.join(", ") }), 4000);
-    const inp = meta?.space && SIM.on ? $("sInput") : $("input");          // сказать агенту — одним касанием «Отправить»
-    if (inp) { inp.value = (inp.value ? inp.value + "\n" : "") + T("sf.msg", { n: done.join(", ") }); fitLines(inp); sync(); inp.focus(); }
-  };
-}
+function sfFiles(...a) { return part("spaceviews").then(() => sfFiles(...a)); }   // тело — js/spaceviews.js
 // space-files:end
 // ---------- расход (usage.py): токены и деньги по журналам Claude Code, лимиты, пауза ----------
 // Сервер показывает расход только хозяину учётки: владельцу — его пул, участнику — его папку Claude.
@@ -4217,31 +4051,7 @@ function chatSheet(sid) {
     ...(meta?.role === "owner" || (meta?.role !== "viewer" && c.mine) ? [{ label: "Удалить", icon: "trash", danger: true, sub: "переписка — в корзину пульта; можно вернуть", run: () => String(p.id).startsWith("s:") ? part("spacedel").then((m) => m.finished(p, c)) : chatDelete({ id: p.id, sid }, c.title) }] : []),
   ]);
 }
-// «Удалить» сессию (окно) или завершённый чат — плашкой «Отменить» вместо окна «Вы уверены?» (план UX, пункт 9).
-// Запрос уходит на сервер СРАЗУ (#179 P1.4: раньше — через 5 с, и закрытая за это время панель не удаляла ничего,
-// сессия «возвращалась»). «Отменить» — вернуть переписку из корзины пульта. Фоновые задачи — «Удалить
-// принудительно»; другая причина отказа — текстом сервера, не молча.
-async function chatDelete(body, name) {
-  if (!body.confirmed) return part("chatdel").then((m) => m.ask(body, name, body.w ? "open" : ""));   // сначала понятное «да»
-  const label = name || "чат", done = () => proj && projTab === "done" && loadDone();
-  if (body.w) { NAV.gone.add(body.w); sessions = sessions.filter((x) => x.id !== body.w); }
-  else if (projDone?.chats) { projDone = { ...projDone, chats: projDone.chats.filter((c) => c.sid !== body.sid) }; renderProject(); }
-  if (body.w && body.w === current && view === "session") back(); else renderNav();
-  let d;
-  try { d = await api("/api/chat/delete", body); }
-  catch (e) {
-    if (body.w) NAV.gone.delete(body.w); projDone = null; await refresh(); done();
-    if (e.code === "force") return helpSheet("session.menu"), sheet(`Удалить «${label}»?`, [
-      { info: true, icon: "warn", label: e.message, sub: "фоновые задачи остановятся; переписка уйдёт в корзину пульта" },
-      { label: "Удалить принудительно", icon: "trash", danger: true, run: () => chatDelete({ ...body, force: true }, name) }]);
-    return toast("Не удалено: " + e.message, 5000);
-  }
-  if (body.w) NAV.gone.delete(body.w); projDone = null; refresh(); done();
-  const why = d.kept ? ` · переписка осталась: она открыта в «${d.kept}»` : d.schedule === "paused" ? " · расписание на паузе" : "";
-  if (d.draft) toast("В поле ввода был неотправленный текст — он в корзине вместе с перепиской", 4500);
-  else if (d.trash) undoBar(`Удалено: «${label}»${why}`, () => chatUndo(d.trash, !!body.w, label), () => {}, 8000);
-  else toast(`Удалено: «${label}»${why}`, 4000);
-}
+function chatDelete(...a) { return part("spaceviews").then(() => chatDelete(...a)); }   // тело — js/spaceviews.js
 // «Отменить» сразу после «Удалить»: переписка — из корзины; удаляли живую сессию — она снова открывается с тем же
 // разговором (окно новое: прежнее уже закрыто на сервере).
 async function chatUndo(t, live, label) {
@@ -4256,18 +4066,7 @@ async function chatRestore(id) {
   try { const r = await api("/api/chat/restore", { id }); toast("Вернул: «" + (r.title || "чат") + "» — в «Завершённых»" + (r.project_restored ? ". Проект «" + r.project_restored + "» тоже вернулся." : ""), 4500); projDone = null; await refresh(); if (proj && projTab === "done") loadDone(); }
   catch (e) { toast("Не вернул: " + e.message, 5000); }
 }
-async function chatTrash() {  // «Корзина чатов»: удалённые (вернуть) и скрытые (показать снова)
-  let d; try { d = await api("/api/chat/trash"); } catch (e) { return toast(e.message, 4000); }
-  const when = (ts) => ts ? new Date(ts * 1000).toLocaleString(LANG === "en" ? "en-GB" : "ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
-  helpSheet("sheet.chat-trash");
-  sheet("Корзина чатов", [
-    { info: true, icon: "help", label: "Удалённые чаты лежат в корзине пульта", sub: `через ${d.keep_days || 30} дней удаляются окончательно; «Вернуть» — переписка снова в проекте` },
-    ...(d.trash.length ? [{ head: "Удалённые" }, ...d.trash.map((x) => ({ label: x.title || "Без названия", icon: x.warn ? "warn" : "chat",
-      sub: [x.warn ? (x.days_left > 0 ? `удалится через ${x.days_left} дн.` : "удалится сегодня") : "", x.project_name, "удалён " + when(x.at), x.warn ? "нажмите — «Вернуть»" : "нажмите — вернуть"].filter(Boolean).join(" · "), run: () => chatRestore(x.id) }))] : [{ info: true, icon: "trash", label: "Удалённых нет" }]),
-    ...(d.hidden.length ? [{ head: "Скрытые" }, ...d.hidden.map((x) => ({ label: x.title || "Без названия", icon: "chat", sub: [x.project_name, "нажмите — показать в списке"].filter(Boolean).join(" · "),
-      run: () => api("/api/project/chat", { id: x.project, sid: x.sid, hidden: false }).then(() => { toast("Чат снова в списке"); projDone = null; if (proj && projTab === "done") loadDone(); }, (e) => toast(e.message, 4000)) }))] : []),
-  ]);
-}
+function chatTrash(...a) { return part("spaceviews").then(() => chatTrash(...a)); }   // тело — js/spaceviews.js
 function chatRename(c, done) {  // своё поле: prompt() в Telegram на iPhone ненадёжен
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.rename");
   bg.innerHTML = `<div class="sheet" role="dialog"><h3>Переименовать чат</h3>
@@ -4370,18 +4169,7 @@ function shortMenu(items) {
 }
 // Уровень уведомлений сессии (#189 п. 1, notifylevel.py): в Telegram — всё, только вопросы и ошибки, или ничего.
 const NOTIFY_T = { all: "все", input: "только вопросы", muted: "тихо" };
-function notifySheet(s) {
-  helpSheet("sheet.session");
-  const set = (level) => api("/api/notify/level", { w: s.id, level }).then((d) => { toast("Уведомления: " + NOTIFY_T[d.notify]); refresh(); }, (e) => toast(e.message, 4000));
-  const me = meta?.role !== "owner";                 // человек: свои уведомления на телефон (people.json), не бот владельца
-  sheet("Уведомления: " + (s.title || s.name), [
-    { label: "Все", sub: me ? "ответы и вопросы — приходят на телефон" : "ответы, вопросы и ошибки", icon: "bell", on: s.notify_own && s.notify === "all", run: () => set("all") },
-    { label: me ? "Только вопросы" : "Только вопросы и ошибки", sub: me ? "когда Claude ждёт вашего ответа" : "Claude спрашивает или что-то сломалось", icon: "bell", on: s.notify_own && s.notify === "input", run: () => set("input") },
-    { label: "Тихо", sub: me ? "ничего на телефон; в панели всё видно" : "ничего в Telegram; в панели всё видно", icon: "bell", on: s.notify_own && s.notify === "muted", run: () => set("muted") },
-    { label: me ? "Как обычно (все)" : "Как в настройках бота", sub: "убрать свою настройку", icon: "refresh", on: !s.notify_own, run: () => set("inherit") },
-    ...(isGuest() ? [{ label: "Получать ответы в Telegram", sub: "подключить — ответы придут, даже когда страница закрыта", icon: "send", run: () => part("invite").then((m) => m.tgConnect()) }] : []),
-    ...(me ? [{ label: "Включите уведомления на телефоне", sub: "Настройки → Уведомления: без этого пуши не придут", icon: "phone", run: () => part("push").then((m) => m.open()) }] : [])]);
-}
+function notifySheet(...a) { return part("spaceviews").then(() => notifySheet(...a)); }   // тело — js/spaceviews.js
 function confirmClose(id) {
   const s = sessions.find((x) => x.id === id);
   if (s?.schedule?.state === "on") {                // агент из модуля с расписанием: что с ним после закрытия
@@ -6074,39 +5862,7 @@ const mono = (t, id) => `<span class="mono">${LOGOS?.byId(id) || LOGOS?.byName(t
 let CONN = null;                                      // js/connections.js: каталог по разделам, поиск, согласие
 const consentOk = (it) => part("connections").then((m) => m.ask(it)).catch((e) => { toast(e.message || "Не загрузилось — обновите страницу", 4500); return false; });
 const skelCard = '<div class="card skel"><i class="sk-name"></i><i class="sk-meta"></i></div>';
-async function loadMcp(fresh) {
-  const t0 = performance.now();
-  await dictReady;                                     // разделы и подписи — из словаря
-  [LOGOS, CONN] = await Promise.all([LOGOS || part("logos").catch(() => null), CONN || part("connections").catch(() => null)]);
-  if (!CONN) { $("integrationsView").innerHTML = `<div class="result bad">${ic("warn")}<span>«Подключения» не загрузились — проверьте связь и обновите страницу</span></div>`; return; }
-  const owner = meta?.role === "owner" && !FOCUS;      // участнику — только его сервисы; модели, ключи и голос — владельцу
-  if (view === "home") setSub(owner ? "<span>голос, ключи API и сервисы</span>" : "<span>ваши сервисы</span>");
-  const box = $("integrationsView");
-  box.innerHTML = (owner ? '<div id="healthBox" data-owner></div>' : "") + '<div id="mcpBox" data-tour="integrations"></div>' + (owner ? '<div id="fbBox" data-owner></div><div id="voiceBox"></div>' : "");   // «Модели» — раздел «ИИ-модели и агенты» каталога
-  const first = mcpData?.presets && mcpData.cats ? { ...mcpData, servers: fresh ? null : mcpData.servers } : CONN.cached();
-  if (first) { mcpData = first; renderMcp(); } else $("mcpBox").innerHTML = CONN.skeleton();
-  if (owner) { $("fbBox").innerHTML = '<div class="section">Запасные</div>' + skelCard; $("voiceBox").innerHTML = skelCard; part("connhealth").then((m) => m.section($("healthBox"))).catch(() => {}); }   // состояние подключений: проверка работой (T072 п.8)
-  box.dataset.paint = Math.round(performance.now() - t0);   // замер: до первого вида каталога, мс
-  const q = (u) => api(u).then((v) => ({ v }), (e) => ({ e }));
-  const bad = (el, e) => { if ($(el)) $(el).innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(e.message)}</span></div>`; };
-  const full = q("/api/mcp" + (fresh ? "?fresh=1" : ""));
-  const rest = owner ? Promise.all([q("/api/providers"), q("/api/voice/cards"), q("/api/fallback")]) : null;
-  if (!first) {
-    const c = await q("/api/mcp?catalog=1");
-    if (!box.isConnected) return;
-    if (c.v && !mcpData?.servers) { mcpData = c.v; CONN.remember(c.v); renderMcp(); box.dataset.paint = Math.round(performance.now() - t0); }
-  }
-  full.then((m) => {
-    if (!box.isConnected) return;
-    if (m.e) { if (mcpData?.presets) toast("Статусы подключений не загрузились: " + m.e.message, 5000); else bad("mcpBox", m.e); return; }
-    const had = !!$("connQ"); mcpData = m.v; CONN.remember(m.v); renderMcp(had); box.dataset.full = Math.round(performance.now() - t0);
-  });
-  if (!rest) return;
-  const [pr, vc, f] = await rest;
-  if (!box.isConnected) return;
-  if (f.e) $("fbBox").innerHTML = `<div class="section">Запасные</div><div class="result bad">${ic("warn")}<span>${esc(f.e.message)}</span></div>`; else { fb = f.v; renderFallback(); }
-  if (pr.e || vc.e) bad("voiceBox", pr.e || vc.e); else { prov = pr.v; vcards = vc.v; renderVoice(); }
-}
+function loadMcp(...a) { return part("spaceviews").then(() => loadMcp(...a)); }   // тело — js/spaceviews.js
 $("integrationsView").addEventListener("click", (e) => { const b = e.target.closest("[data-prof]"); if (b) profileForm(profileOf(b.dataset.prof)); });
 
 // «Запасные»: поставщик не ответил (ключ, лимит, сбой, нет связи) — сессия сама продолжает разговор у следующего
@@ -6402,44 +6158,9 @@ function focusExp() {                               // «вход действу
 $("focusExp").addEventListener("click", (e) => { if (e.target.closest("[data-fproj]")) focusProjSheet(); if (e.target.closest("[data-fdev]")) focusDev(); });
 const focusDev = (id) => part("focusdev").then((m) => m.device(id));   // «Открыть на другом устройстве» (22.11)
 const byLast = (a, b) => lastMsg(b) - lastMsg(a);
-// Один список чатов по ссылке (владелец 01.12: «все чаты одним списком по времени использования; уснувшая — серая, «сон»»):
-// живые окна и завершённые чаты, начатые по этой ссылке, вместе; новые сверху. Завершённый — серая точка и «сон»,
-// нажатие — «Продолжить» на месте. Чаты не пропадают: список берётся из записи ссылки, а не из того, что сейчас в tmux.
-async function focusChatsDone() {                     // все завершённые чаты ссылки (страницы по 20, не больше 10 страниц)
-  const id = encodeURIComponent(meta.focus.proj), out = [];
-  let before = "";
-  for (let i = 0; i < 10; i++) {
-    const d = await api("/api/project/sessions?id=" + id + before);
-    out.push(...d.chats);
-    if (!d.more || !d.before) break;
-    before = "&before=" + d.before;
-  }
-  return out;
-}
-async function focusProjSheet() {
-  const f = meta.focus;
-  let done = [], failed = false;
-  if (FOCUS_PROJ() && !FOCUS_DEMO()) { try { done = await focusChatsDone(); } catch (e) { failed = true; } }
-  const live = [...sessions].map((x) => ({ at: lastMsg(x), item: { label: x.title || x.name, dot: (ST[x.status] || ST.idle).cls, on: x.id === current,
-      sub: (ST[x.status] || ST.idle).label + (isNew(x) ? " · новый ответ" : "") + (lastMsg(x) ? " · " + agoText(lastMsg(x)) : ""), run: () => openSession(x.id) } }));
-  const sleep = done.map((c) => ({ at: c.last || c.mtime || 0, item: { label: c.title || "Без названия", dot: ST.sleep.cls,
-      sub: `${ST.sleep.label} · ${c.msgs} ${plural(c.msgs, ["сообщение", "сообщения", "сообщений"])}${c.last || c.mtime ? " · " + agoText(c.last || c.mtime) : ""} · продолжить`,
-      run: async () => { try { const r = await api("/api/project/resume", { id: f.proj, sid: c.sid }); await refresh(); openSession(r.id); } catch (e) { toast("Не вышло: " + e.message, 4500); } } } }));
-  const list = [...live, ...sleep].sort((a, b) => b.at - a.at).map((x) => x.item);
-  helpSheet("sheet.focus-proj");
-  sheet((FOCUS_PROJ() ? `Проект «${f.name}»` : "Чаты по ссылке") + (sleep.length ? ` · ${list.length} ${plural(list.length, ["чат", "чата", "чатов"])}, спят ${sleep.length}` : ""), [
-    ...list,
-    ...(failed ? [{ info: true, icon: "warn", label: "Спящие чаты не загрузились", sub: "закройте список и откройте снова" }] : []),
-    ...(list.length || failed ? [] : [{ info: true, icon: "chat", label: "Чатов пока нет", sub: FOCUS_DEMO() ? "демо — только просмотр" : "начните новый" }]),
-    ...(FOCUS_DEMO() || !FOCUS_PROJ() ? [] : [{ label: "Создать чат в проекте", icon: "plus", sub: (meta.agents || []).length ? "выбрать агента или модель в папке проекта" : "ещё одно окно Claude в папке проекта", run: () => focusProjNew() }])]);
-}
-async function focusProjNew(btn) {
-  const start = (profile, model) => {
-    const go = async () => { try { const d = await api("/api/project/session", { id: meta.focus.proj, ...(profile ? { profile } : {}), ...(model ? { model } : {}) }); await refresh(); await openSession(d.id); } catch (e) { toast("Не вышло: " + e.message, 4500); } };
-    return btn ? busy(btn, "Запускаю…", go) : go();
-  };
-  return (meta.agents || []).length || meta.focus.pick ? pickProfile(start, undefined, { all: true }) : start("");
-}
+function focusChatsDone(...a) { return part("focusviews").then(() => focusChatsDone(...a)); }   // тело — js/focusviews.js
+function focusProjSheet(...a) { return part("focusviews").then(() => focusProjSheet(...a)); }   // тело — js/focusviews.js
+function focusProjNew(...a) { return part("focusviews").then(() => focusProjNew(...a)); }   // тело — js/focusviews.js
 function focusGone() {                              // сессию завершили: ссылка на сессию гаснет, на проект — живёт
   if (!FOCUS_PROJ()) return focusEnd("Чат завершён.");
   current = null; return refresh().then(() => { const n = [...sessions].sort(byLast)[0]; return n ? openSession(n.id) : focusEmpty(); });
@@ -6755,97 +6476,13 @@ function saveTour(kind, state) {                       // сразу в кэш, 
   tourCache({ ...(tourCache() || {}), [kind]: state });
   api("/api/tour", { tour: kind, state }).catch(() => {});
 }
-function loadDriver() {                                // driver.js 1.8.0 — только когда тур запускают
-  if (window.driver?.js?.driver) return Promise.resolve(window.driver.js.driver);
-  return (loadDriver.p ||= new Promise((ok, no) => {
-    const css = Object.assign(document.createElement("link"), { rel: "stylesheet", href: DRIVER.css, integrity: DRIVER.cssSri, crossOrigin: "anonymous" });
-    const js = Object.assign(document.createElement("script"), { src: DRIVER.js, integrity: DRIVER.jsSri, crossOrigin: "anonymous" });
-    const fail = () => { clearTimeout(t); css.remove(); js.remove(); loadDriver.p = null; no(new Error("нет связи")); };
-    const t = setTimeout(fail, 12000);
-    js.onload = () => { clearTimeout(t); window.driver?.js?.driver ? ok(window.driver.js.driver) : fail(); };
-    js.onerror = fail;
-    document.head.append(css, js);
-  }));
-}
-async function tourWait(targets, ms = 1500) {         // экран дорисовывается после перехода — ждём шаги, не дольше ms
-  const t0 = Date.now();
-  while (Date.now() - t0 < ms && !targets.every((t) => tourEl(t))) await new Promise((r) => setTimeout(r, 100));
-}
-async function tourGo(screen) {                        // перейти на экран шагов; false — экран недоступен
-  if (screen === "home") { if (view !== "home" || homeView !== "sessions") goHome("sessions"); await refresh(); return true; }
-  if (screen === "session") return sessions.length ? goSession("chat") : false;
-  if (screen === "integrations") { if (meta?.role === "viewer") return false; if (view !== "home" || homeView !== "integrations") goHome("integrations"); return true; }
-  return true;
-}
-function tourRun(drv, steps, label, more) {           // один экран тура; "next" — дальше, "close" — закрыли (Esc, ×)
-  return new Promise((done) => {
-    let how = "close";
-    const d = drv({
-      showProgress: true, progressText: `${label} · {{current}} из {{total}}`, nextBtnText: "Далее", prevBtnText: "Назад",
-      doneBtnText: more ? "Дальше" : "Готово", popoverClass: "gp-tour", overlayColor: "#000", overlayOpacity: 0.5,
-      stagePadding: 6, stageRadius: 12, smoothScroll: false, allowKeyboardControl: true,
-      steps: steps.map((s) => ({ element: () => tourEl(s.target), popover: { title: esc(s.title), description: esc(s.text) } })),
-      onPopoverRender: (p) => p.closeButton.setAttribute("aria-label", "Закрыть тур"),
-      onDoneClick: () => { how = "next"; d.destroy(); },
-      onDestroyed: () => done(how),
-    });
-    d.drive();
-  });
-}
-async function startTour(kind = tourKind(), here = false) {
-  try { await tourData(); } catch (e) { return toast("Тур недоступен — нет связи", 3500); }
-  if (tourOn || !TOURS[kind]) return;
-  const from = document.activeElement;
-  hideTourOffer();
-  document.querySelectorAll(".sheet-bg").forEach((x) => x.remove()); closeMenu();
-  let drv;
-  try { drv = await loadDriver(); } catch (e) { return toast("Тур недоступен — нет связи", 3500); }
-  saveTour(kind, "done");
-  const all = TOURS[kind].steps, segs = [];
-  if (here) segs.push({ screen: "here", steps: all.filter((s) => tourEl(s.target)) });   // только то, что на экране сейчас
-  else all.forEach((s) => (segs.at(-1)?.screen === s.screen ? segs.at(-1).steps.push(s) : segs.push({ screen: s.screen, steps: [s] })));
-  const reach = (g) => g.screen !== "session" || sessions.length;
-  const NAMES = { home: "Главная", session: "Сессия", integrations: "Подключения", any: "Везде", here: "Этот экран" };
-  tourOn = true;
-  let shown = 0, how = "close";
-  try {
-    for (let i = 0; i < segs.length; i++) {
-      const g = segs[i];
-      if (!here && !(await tourGo(g.screen))) continue;
-      await tourWait(g.steps.map((s) => s.target));
-      const steps = g.steps.filter((s) => tourEl(s.target));
-      if (!steps.length) continue;
-      shown += steps.length;
-      how = await tourRun(drv, steps, NAMES[g.screen] + " · " + TOURS[kind].title, segs.slice(i + 1).some(reach));
-      if (how !== "next") break;
-    }
-  } finally { tourOn = false; }
-  if (!shown) toast("На этом экране тура нет — «Настройки» → «Пройти тур»", 3500);
-  else if (how === "next") toast("Тур пройден. Повторить — «Настройки» → «Пройти тур»", 3500);
-  const back = from?.isConnected && from !== document.body ? from : $("helpBtn");   // фокус — туда, откуда начали
-  if (!document.querySelector(".sheet-bg")) back.focus?.();
-}
+function loadDriver(...a) { return part("tourrun").then(() => loadDriver(...a)); }   // тело — js/tourrun.js
+function tourWait(...a) { return part("tourrun").then(() => tourWait(...a)); }   // тело — js/tourrun.js
+function tourGo(...a) { return part("tourrun").then(() => tourGo(...a)); }   // тело — js/tourrun.js
+function tourRun(...a) { return part("tourrun").then(() => tourRun(...a)); }   // тело — js/tourrun.js
+function startTour(...a) { return part("tourrun").then(() => startTour(...a)); }   // тело — js/tourrun.js
 function hideTourOffer() { document.getElementById("tourOffer")?.remove(); }
-function showTourOffer() {
-  if (document.getElementById("tourOffer")) return;
-  let kind = tourKind();
-  const box = document.createElement("div"); box.className = "tour-offer"; box.id = "tourOffer";
-  box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Предложение пройти тур");
-  box.innerHTML = `<div class="row">${ic("spark")}<div class="ctext"><b>Пройти короткий тур?</b>
-      <div class="meta">Минута — главное о панели. Потом — «Настройки» → «Пройти тур» или «? Подсказать».</div></div>
-      <button class="icon" data-tno aria-label="Не сейчас">${ic("x", "s16")}</button></div>
-    <div class="seg" role="group" aria-label="Для кого тур">${TOUR_KINDS.map((k) => `<button data-tkind="${k}" class="${k === kind ? "on" : ""}" aria-pressed="${k === kind}">${k === "dev" ? "Разработчику" : "Бизнесу"}</button>`).join("")}</div>
-    <div class="acts"><button class="btn quiet sm" data-tno>Не сейчас</button><button class="btn sm" data-tgo>Пройти</button></div>`;
-  const no = () => { hideTourOffer(); saveTour(kind, "dismissed"); };
-  box.addEventListener("click", (e) => {
-    const b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.tkind) { kind = b.dataset.tkind; box.querySelectorAll("[data-tkind]").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); return; }
-    if (b.hasAttribute("data-tno")) return no();
-    if (b.hasAttribute("data-tgo")) { store("tourKind", kind); startTour(kind); }
-  });
-  box.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); no(); } });
-  notice(box);
-}
+function showTourOffer(...a) { return part("tourrun").then(() => showTourOffer(...a)); }   // тело — js/tourrun.js
 async function tourOffer() {                           // один раз: сервер говорит, что тур не пройден и не отклонён
   if (tourOffer.asked || (DEMO && !params.get("tour")) || !meta) return;
   if ((meta.role === "owner" || UI?.own_space) && !(DEMO && params.get("tour"))) return;   // владельцу — только по его кнопке

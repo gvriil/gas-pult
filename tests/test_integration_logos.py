@@ -3,6 +3,11 @@
 import re
 from pathlib import Path
 
+_JS = Path(__file__).resolve().parents[1] / "src/gas_pult/web/js"
+MOVED = "".join((_JS / f"{n}.js").read_text(encoding="utf-8")   # вынесено из ядра
+                for n in ("spaceviews", "tourrun", "focusviews", "connviews", "voicecards", "accountviews",
+                          "setupviews"))
+
 WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
 JS = (WEB / "js/logos.js").read_text(encoding="utf-8")
 
@@ -20,7 +25,7 @@ def test_local_cc0_no_network():
 
 
 def test_wired_everywhere_people_choose():
-    page = (WEB / "index.html").read_text(encoding="utf-8")
+    page = (WEB / "index.html").read_text(encoding="utf-8") + MOVED
     assert "LOGOS?.byId(id) ||" in page and 'LOGOS || part("logos")' in page     # «Подключения»
     assert "LOGOS?.byName(s.name)" in (WEB / "js/connections.js").read_text(encoding="utf-8")   # «Подключено» (23.11)
     nc = (WEB / "js/newchat.js").read_text(encoding="utf-8")

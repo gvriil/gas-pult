@@ -28,6 +28,7 @@ def test_terms_page_public_and_complete(server):
 
 def test_links_to_terms():
     web = ROOT / "src" / "gas_pult" / "web"
-    assert 'href="/terms"' in (web / "index.html").read_text(encoding="utf-8")
+    moved = (web / "js" / "focusviews.js").read_text(encoding="utf-8")        # showTerms вынесена из ядра
+    assert 'href="/terms"' in (web / "index.html").read_text(encoding="utf-8") + moved
     assert 'href="/terms"' in (web / "js" / "bridge.js").read_text(encoding="utf-8")
     assert "terms.html" in (ROOT / "README.md").read_text(encoding="utf-8")

@@ -15,8 +15,13 @@ import pytest
 from gas_pult import helper, people, webapp, webauth
 from gas_pult.config import Config
 
+_JS = Path(__file__).resolve().parents[1] / "src/gas_pult/web/js"
+MOVED = "".join((_JS / f"{n}.js").read_text(encoding="utf-8")   # вынесено из ядра
+                for n in ("spaceviews", "tourrun", "focusviews", "connviews", "voicecards", "accountviews",
+                          "setupviews"))
+
 ROOT = Path(__file__).resolve().parents[1]
-INDEX = (ROOT / "src" / "gas_pult" / "web" / "index.html").read_text(encoding="utf-8") \
+INDEX = (ROOT / "src" / "gas_pult" / "web" / "index.html").read_text(encoding="utf-8") + MOVED \
     + (ROOT / "src" / "gas_pult" / "web" / "js" / "settings.js").read_text(encoding="utf-8") \
     + (ROOT / "src" / "gas_pult" / "web" / "js" / "connections.js").read_text(encoding="utf-8")   # части (20.11, 24.11)
 # данные тура — часть js/tourdata.js (вынесено из ядра 25.11): «export const TOURS = {…};»

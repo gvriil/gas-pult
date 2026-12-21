@@ -9,9 +9,14 @@ from pathlib import Path
 
 import pytest
 
+_JS = Path(__file__).resolve().parents[1] / "src/gas_pult/web/js"
+MOVED = "".join((_JS / f"{n}.js").read_text(encoding="utf-8")   # вынесено из ядра
+                for n in ("spaceviews", "tourrun", "focusviews", "connviews", "voicecards", "accountviews",
+                          "setupviews"))
+
 ROOT = Path(__file__).resolve().parents[1]
 JS = ROOT / "src/gas_pult/web/js/invite.js"
-HTML = (ROOT / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+HTML = (ROOT / "src/gas_pult/web/index.html").read_text(encoding="utf-8") + MOVED
 NODE = shutil.which("node")
 
 HARNESS = """
