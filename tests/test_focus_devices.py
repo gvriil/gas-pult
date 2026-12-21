@@ -107,10 +107,12 @@ def test_http_ask_notifies_owner_and_is_rate_limited(server, monkeypatch):  # no
     st, d, _ = call(s["base"], "/api/focus/ask", {"why": "nodevice"})
     assert st == 400                                                          # ни ссылки, ни текста — не шлём
     st, d, _ = call(s["base"], "/api/focus/ask", {"token": tok, "why": "limit", "note": "Ольга, ноутбук"})
-    assert st == 200 and d == {"ok": True}
+    assert st == 200 and d["ok"] is True and d["ask"] and d["secret"]            # id и секрет — только просящему
     text, kw = sent[-1]
     assert "Ольга, ноутбук" in text and "shop" in text and tok not in text
-    btn = kw["reply_markup"]["inline_keyboard"][0]
+    kb = kw["reply_markup"]["inline_keyboard"]
+    assert [b["text"] for b in kb[0]] == ["Пустить"]
+    btn = kb[1]
     assert [b["text"] for b in btn] == ["Добавить устройство", "Новая ссылка"]
     aid = btn[0]["web_app"]["url"].split("focusask=")[1].split("&")[0]
     st, a, _ = call(s["base"], f"/api/focus/asks?id={aid}", cookie=owner(s))

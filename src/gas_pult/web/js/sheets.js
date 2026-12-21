@@ -16,6 +16,8 @@ function sessionSheet(id) {
     ...(s.space || FOCUS ? [] : [{ label: "Сделать чат активным", sub: "ответы в чате бота будут от этого чата", icon: "place", run: () => api("/api/active", { w: id }).then(() => { toast("Теперь активная: " + s.name); refresh(); }) }]),
   ];
   sheet(dn(s), shortMenu([
+    ...(!FOCUS && !split() ? [{ label: "Настройки", icon: "settings", sub: "тема, вход, подключения, команда", run: () => $("settingsBtn").click() }] : []),   // телефон: шапка чата без ⚙ — вход здесь (отзыв 21.12)
+    ...(isBoss() && !FOCUS && !split() ? [{ label: "Пользователи", icon: "place", sub: "кто входит в пульт, роли и что видят сотрудники", run: () => peopleSheet() }] : []),
     { label: "Тур по экрану", icon: "spark", sub: "что есть на этом экране — по шагам", run: () => FOCUS ? part("focustour").then((m) => m.start()) : startTour(tourKind(), true) },
     ...(!FOCUS_DEMO() ? [{ label: "Сообщить об ошибке", icon: "bug", sub: "команда получит задачу и снимок экрана", run: () => part("bugreport").then((m) => m.open(id)) }] : []),   // и в «⋯» — рядом с туром (владелец 23.11: все функции видны)
     ...(cleanTop() && dev() && tab === "chat" ? [{ label: "Экран терминала", icon: "term", run: () => setTab("screen") }] : []),
@@ -29,7 +31,7 @@ function sessionSheet(id) {
     ...(cleanTop() && FOCUS && meta?.focus?.exp ? [{ info: true, label: (FOCUS_DEMO() ? "Демо до " : "Вход по ссылке — до ") + new Date(meta.focus.exp * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "long" }), icon: "lock" }] : []),
     ...(dev() && devItems.length ? [{ label: "Для разработчика", icon: "term", sub: "подробности, команды агента, шаги, репозитории", run: () => sheet("Для разработчика", shortMenu(devItems), undefined, "sheet.session.dev") }] : []),
     ...(["owner", "admin"].includes(meta?.role) && !FOCUS && !s.space && (s.harness || "claude") === "claude" ? [{ label: "Интеграции чата", icon: "puzzle", sub: s.mcp_off?.length ? "выключено: " + s.mcp_off.length : "все включены", run: () => part("newchat").then((m) => m.chatMcp(s)) }] : []),
-    ...(s.space && meta?.role === "owner" ? [{ label: "Подключиться", sub: "читать и писать в сессию тестировщика; он увидит «Владелец подключился»", icon: "flask", run: () => spaceConnect(id) }] : []),
+    ...(s.space && meta?.role === "owner" && !FOCUS ? [{ label: "Подключиться", sub: "читать и писать в сессию тестировщика; он увидит «Владелец подключился»", icon: "flask", run: () => spaceConnect(id) }] : []),
     ...((meta?.role === "owner" || (meta?.role !== "viewer" && s.own)) && !FOCUS && s.notify ? [{ label: "Уведомления: " + NOTIFY_T[s.notify], sub: s.notify_own ? "своя настройка этого чата" : "как в настройках бота", icon: "bell", run: () => notifySheet(s) }] : []),
     ...(meta?.role !== "viewer" && !FOCUS && !s.space ? [pinItem(s, { w: id }, s.title || s.name)] : []),
     ...(meta?.role !== "viewer" && !FOCUS ? [{ label: "Корзина чатов", icon: "trash", sub: "удалённые чаты — вернуть; скрытые — показать снова", run: () => chatTrash() }] : []),

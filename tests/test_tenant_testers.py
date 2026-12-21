@@ -799,7 +799,7 @@ def test_new_chat_probes_get_empty_answer_not_403(world):
     """19.12, alexey-354: экран нового чата зовёт /api/mcp и /api/route — в пространстве пустой ответ вместо 403;
     чужих интеграций не видно, остальное закрыто как было."""
     code, d = call(world, "/api/mcp", None)                    # с #980 — настоящий ответ той же формы, но без чужого
-    assert code == 200 and d["servers"] == [] and d["presets"] == [] and d["connectors"] == [], d
+    assert code == 200 and d["servers"] == [] and "shared" in d, d
     code, d = call(world, "/api/route", {"text": "собери отчёт по кассе"})
     assert code == 200 and d == {"route": None}, (code, d)
     assert call(world, "/api/mcp/add", {"preset": "github"})[1].get("code") == "space"

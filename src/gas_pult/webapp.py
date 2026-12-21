@@ -375,6 +375,8 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
         self.email = emailcode.Service(cfg.email, self.people, cfg.data / "email_codes.json")   # вход по почте
         self.push = webpush.Hub(cfg.data / "push")              # уведомления на телефон (Web Push)
         self.keys = passkeys.Passkeys(cfg.passkeys, self.people, cfg.data / "passkeys.json")    # Face ID / ключ
+        # ключи фокус-ссылок — отдельный файл и «человек» = ссылка: вход в пульт ими невозможен (штаб 21.12)
+        self.fkeys = passkeys.Passkeys(cfg.passkeys, passkeys.LinkPeople(), cfg.data / "passkeys_focus.json")
         self.oidc = oidc.Oidc({"google": cfg.google, "yandex": cfg.yandex}, self.people, cfg.data / "oidc.json",
                               base=lambda: self.public_url)                                # Google, Яндекс ID
         self._bot = ""
@@ -421,6 +423,7 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
         self.budget_cache: dict[str, tuple[float, dict]] = {}       # пространство → (когда, запас)
         self.invite_misses = invites.Misses()                        # перебор кодов приглашений — по IP
         self.focus = focus.Focus(cfg.data / "focus.json")            # фокус-ссылки: одна сессия на устройстве
+        self.focus.on_auto_extend = self.focus_auto_extended          # «продлено автоматически» — владельцу
         self.people.virtual = self.focus.person      # ссылка на пространство — «тестировщик» на срок ссылки (GAS-38)
         self.tasks = tasks.Tasks(cfg.data / "tasks.json")            # задачи владельца (#203)
         self.team_msgs = teammsg.TeamMsgs(cfg.data / teammsg.FILE)    # сообщения команды в чат (teammsg.py)
@@ -1841,6 +1844,8 @@ def handler(panel: Panel):
                 return self.dispatch(panel.focus_auth_methods)
             if url.path == "/api/focus/back/tg":         # ждём подтверждения из Telegram (по своему rid)
                 return self.dispatch(lambda: self.focus_back_tg(q))
+            if url.path == "/api/focus/ask/state":       # просивший ждёт «Пустить» владельца (id и секрет — у него)
+                return self.dispatch(lambda: self.focus_ask_state(q))
             if url.path == "/api/login/methods":         # экран входа: какие способы включены на этом пульте
                 host = (self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "").split(",")[0].strip()
                 return self.json(panel.login_methods(host))
@@ -1919,6 +1924,10 @@ def handler(panel: Panel):
                                                                           self.client_ip()))
             if path == "/api/focus/back/email/verify":
                 return self.dispatch(self.focus_back_verify)
+            if path == "/api/focus/back/key":              # «Войти в свой чат» по Face ID / ключу: вызов
+                return self.dispatch(lambda: panel.focus_back_key_options(self.client_ip()))
+            if path == "/api/focus/back/key/verify":
+                return self.dispatch(self.focus_back_key)
             if path == "/api/focus/back/tg":               # «Войти в свой чат» через Telegram: ссылка на бота
                 return self.dispatch(lambda: panel.focus_tg_start(*self.client(), back=True))
             if path == "/share":                           # «Поделиться» Android (share_target): форма, кука входа
@@ -2348,6 +2357,16 @@ def handler(panel: Panel):
             return self.focus_cookie_reply(*panel.focus_back_email_verify(b.get("email"), b.get("code"),
                                                                           webauth.device(self.client()[1])))
 
+        def focus_back_key(self):
+            b = self.small_json()
+            return self.focus_cookie_reply(*panel.focus_back_key_verify(str(b.get("id") or ""), b.get("credential"),
+                                                                        webauth.device(self.client()[1]),
+                                                                        self.client_ip()))
+
+        def focus_ask_state(self, q: dict):
+            r = panel.focus_ask_claim(q.get("id", "")[:12], q.get("secret", "")[:64], webauth.device(self.client()[1]))
+            return {"state": r} if isinstance(r, str) else self.focus_cookie_reply(*r)
+
         def focus_back_tg(self, q: dict):
             r = panel.focus_back_tg(q.get("id", ""), webauth.device(self.client()[1]))
             return {"state": r} if isinstance(r, str) else self.focus_cookie_reply(*r)
@@ -2453,6 +2472,10 @@ def handler(panel: Panel):
                 return panel.focus_email_bind(rec, b.get("email"), self.client_ip())
             if path == "/api/focus/auth/email/verify":
                 return panel.focus_email_confirm(rec, b.get("email"), b.get("code"))
+            if path == "/api/focus/auth/key":              # «Сохранить вход» по Face ID / ключу: вызов
+                return panel.focus_key_options(rec, self.client_ip())
+            if path == "/api/focus/auth/key/verify":
+                return panel.focus_key_confirm(rec, str(b.get("id") or ""), b.get("credential"), self.client_ip())
             if path == "/api/focus/device":                # «Открыть на другом устройстве»: только своя запись
                 return panel.focus_device(rec["id"], str(b.get("base") or ""))
             # Завершённые чаты по ссылке на проект — только начатые по ней (штаб 25.11: в чатах владельца в той же

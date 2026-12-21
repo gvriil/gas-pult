@@ -173,6 +173,7 @@ function briefView(bg) {
   const off = (b.sources || []).filter((s) => s.state === "error" || s.state === "none");
   bg.innerHTML = `<div class="brief">${head("Сегодня", at && "на " + at,
       `<button class="icon" data-btour aria-label="Тур по брифингу">${ic("help")}</button><button class="icon" data-bprefs aria-label="Источники и время" data-tour="brief-prefs">${ic("settings")}</button><button class="icon" data-bfresh aria-label="Обновить">${ic("refresh")}</button>`)}
+    <section class="grp att" id="attBox" data-group="att" hidden></section>
     <section class="grp decide" id="decideBox" data-group="decide" hidden></section>
     <div class="bl" data-tour="brief-head">${esc(h1)}${h2.length ? `<small>${esc(h2.join(" "))}</small>` : ""}</div>
     <section class="grp" data-group="decisions" data-tour="brief-decisions">${nd
@@ -197,6 +198,7 @@ function briefView(bg) {
   gfWire(bg);
   subsLoad(bg);
   decideLoad(bg);
+  attLoad(bg);
 }
 
 // «Решить сегодня» (владелец 27.11, GAS-60): первым — что ждёт владельца из поручений штаба (/api/tracks, owner):
@@ -216,6 +218,80 @@ async function decideLoad(bg) {
   box.innerHTML = `<h3>${ic("warn")}Решить сегодня <span class="n">${list.length}</span></h3><ol>${list.map((t) =>
     `<li class="${t.age_h >= 24 ? "old" : ""}"><b>${esc(t.what)}</b><span class="a">ждёт ${esc(decAge(t.age_h))}</span></li>`).join("")}</ol>`;
   box.hidden = false;
+}
+
+// «Требует действия» (#1020, срез 21.12): только отклонения — просрочено, срок сегодня, примите результат, нет ответа
+// дольше двух суток (/api/attention, attention.py). У пункта одно имя, срок или проверка и четыре действия; пусто —
+// одна спокойная строка. «Напомнить» готовит текст — отправляет владелец сам; «Готово» и «Перенести» идут теми же
+// адресами, что карточки «Поручений» и задач.
+const ATT_CSS = `.brief .att ul { list-style: none; margin: 0; padding: 0; }
+.brief .att li { display: block; min-height: 0; padding: 8px 0; border-top: 1px solid var(--border-subtle); }
+.brief .att .ah { display: flex; gap: 8px; align-items: baseline; }
+.brief .att .ah b { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.brief .att .tag.over, .brief .att .tag.no_reply { color: var(--status-error, #C2361A); background: var(--status-error-bg, #FBE9E5); }
+.brief .att .am { margin-top: 2px; font-size: calc(13px * var(--fz, 1)); color: var(--text-muted); }
+.brief .att .am button.who { border: 0; padding: 0; background: none; font: inherit; color: var(--accent-primary); cursor: pointer; }
+.brief .att .acts { margin-top: 6px; }
+.brief .att .calm, .brief .att .sys { font-size: calc(13px * var(--fz, 1)); color: var(--text-muted); margin: 6px 0 0; }
+.brief .att textarea { width: 100%; min-height: 96px; box-sizing: border-box; }`;
+const ATT_MAX = 7;
+const attWhen = (i) => (i.reason === "no_reply" ? `ответа нет ${i.silent_h >= 48 ? Math.floor(i.silent_h / 24) + " дн." : Math.round(i.silent_h) + " ч"}`
+  : i.due ? "срок " + i.due : i.check ? "проверить " + i.check : "");
+const attRow = (i) => `<li data-k="${esc(i.key)}"><div class="ah"><span class="tag ${esc(i.reason)}">${esc(i.label || "")}</span><b>${esc(i.title)}</b></div>
+  <div class="am"><button type="button" class="who" data-who="${esc(i.who)}">${esc(i.who)}</button>${attWhen(i) ? " · " + esc(attWhen(i)) : ""}</div>
+  <div class="acts"><button class="btn sm" data-aa="done">Готово</button><button class="btn quiet sm" data-aa="remind">Напомнить</button><button class="btn quiet sm" data-aa="move">Перенести</button>${i.chat ? `<button class="btn quiet sm" data-aa="chat">Открыть чат</button>` : ""}</div></li>`;
+async function attLoad(bg) {
+  const box = bg.querySelector("#attBox"); if (!box) return;
+  if (!document.getElementById("attCss")) document.head.insertAdjacentHTML("beforeend", `<style id="attCss">${ATT_CSS}</style>`);
+  let d; try { d = await api("/api/attention"); } catch (e) { return; }
+  const list = d.deviations || [], sys = d.system || {}, more = list.length - ATT_MAX;
+  const items = list.slice(0, ATT_MAX), by = (k) => list.find((x) => x.key === k);
+  box.innerHTML = `<h3>${ic("warn")}Требует действия${list.length ? ` <span class="n">${list.length}</span>` : ""}</h3>`
+    + (list.length ? `<ul>${items.map(attRow).join("")}</ul>${more > 0 ? `<details class="fold"><summary class="more">…и ещё ${more}</summary><ul>${list.slice(ATT_MAX).map(attRow).join("")}</ul></details>` : ""}`
+      : `<div class="calm">${ic("check")}Просрочек нет, ответов никто не задерживает</div>`)
+    + (sys.agent_silent ? `<p class="sys">Поручения агентам без движения: ${sys.agent_silent} из ${sys.agent_open} — в «Задачах» → «Поручения»</p>` : "");
+  box.hidden = false;
+  box.querySelectorAll("[data-aa]").forEach((x) => { x.onclick = () => attAct(bg, by(x.closest("li").dataset.k), x.dataset.aa); });
+  box.querySelectorAll("[data-who]").forEach((x) => { x.onclick = () => attWho(d, x.dataset.who); });
+}
+async function attDone(i, then) {
+  try {
+    if (i.src === "task") await api("/api/tasks/update", { id: i.id, status: "done" });
+    else await api("/api/tracks/act", { id: i.id, act: "done", text: "" });
+    toast("Готово", 2000); then();
+  } catch (e) { toast("Не вышло: " + e.message, 4500); }
+}
+async function attMove(i, day, then) {
+  try {
+    if (i.src === "task") await api("/api/tasks/update", { id: i.id, due: day });
+    else await api("/api/tracks/act", { id: i.id, act: "change", text: "Срок перенесён", due: day });
+    toast("Срок: " + day, 2000); then();
+  } catch (e) { toast("Не вышло: " + e.message, 4500); }
+}
+function attAct(bg, i, a) {
+  if (!i) return;
+  const again = () => attLoad(bg);
+  if (a === "done") return attDone(i, again);
+  if (a === "chat") { const w = i.src === "task" ? i.chat : (sessions.find((x) => x.name === i.chat) || {}).id; if (!w) return toast("Чата уже нет", 3000); close(); return openSession(w); }
+  const li = bg.querySelector(`#attBox li[data-k="${CSS.escape(i.key)}"]`); if (!li) return;
+  li.querySelector(".att-more")?.remove();
+  if (a === "move") {
+    const t = new Date(Date.now() + 86400e3), v = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+    li.insertAdjacentHTML("beforeend", `<div class="acts att-more"><input type="date" value="${v}" aria-label="Новый срок"><button class="btn sm" data-ok>Перенести</button></div>`);
+    li.querySelector("[data-ok]").onclick = () => attMove(i, li.querySelector("input").value, again);
+  } else {
+    li.insertAdjacentHTML("beforeend", `<div class="att-more"><textarea aria-label="Черновик напоминания">${esc(i.draft || "")}</textarea><div class="acts"><button class="btn sm" data-copy>Скопировать</button><span class="am">Пульт сам ничего не отправляет — вставьте текст в чат с ${esc(i.who)}</span></div></div>`);
+    li.querySelector("[data-copy]").onclick = () => navigator.clipboard.writeText(li.querySelector("textarea").value).then(() => toast("Скопировано", 1800), () => toast("Не скопировалось — выделите текст", 3000));
+  }
+}
+function attWho(d, name) {                              // имя нажимается: всё, что связано с человеком, одним листом
+  const all = [...(d.deviations || []), ...Object.values(d.tabs || {}).flat()].filter((x) => x.who === name);
+  const seen = new Set(), uniq = all.filter((x) => !seen.has(x.key) && seen.add(x.key));
+  const bgs = document.createElement("div"); bgs.className = "sheet-bg"; bgs.style.zIndex = 70;
+  bgs.innerHTML = `<div class="sheet" role="dialog" aria-label="${esc(name)}"><h3>${esc(name)} <span class="n">${uniq.length}</span></h3><ul class="att-who">${uniq.map((x) =>
+    `<li><b>${esc(x.title)}</b><div class="am">${esc(x.state)}${attWhen(x) ? " · " + esc(attWhen(x)) : ""}</div></li>`).join("")}</ul><div class="acts"><button class="btn quiet sm" data-x>Закрыть</button></div></div>`;
+  document.body.append(bgs);
+  bgs.onclick = (e) => { if (e.target === bgs || e.target.closest("[data-x]")) bgs.remove(); };
 }
 
 // «Подписки и балансы» (владелец 27.11, GAS-60): сроки из реестров, неделя Claude, расход за сутки — только чтение

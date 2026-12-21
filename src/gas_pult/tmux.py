@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -410,6 +411,8 @@ class Tmux:
                 w["tag"], w["sid"], w["live"] = w.get("sid", ""), live, True
             if claude:
                 w["cmd"] = "claude"
+                with contextlib.suppress(OSError, ValueError, StopIteration):   # когда запущен агент (окна старше MCP)
+                    w["born"] = proc_started(next(p[0] for p in procs_w if is_claude(p[1:])))
             w["harness"] = "claude" if claude else ""      # какой агент в окне (harness.py); "" — агента нет
             if not claude:                                  # другой агент (Pi, …): окно, его сессия и «работает»
                 from gas_pult import harness

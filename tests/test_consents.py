@@ -127,11 +127,11 @@ def test_model_key_and_messenger_need_consent(srv):
 def test_focus_link_sees_no_owner_resources(srv):
     b, c = srv["base"], srv["calls"]
     code, d = call(b, "/api/mcp", focus_cookie="fc1")
-    assert code == 200 and d["focus"] and d["servers"] == [] and d["presets"] == [] and d["connectors"] == []
+    assert code == 200 and d["focus"] and d["servers"] == [] and d["presets"] == [] and "shared" in d
     assert not any(x.get("owner") for x in d["cards"])
     assert {x["id"] for x in d["cards"]} >= {"whatsapp-business", "openai"}      # личный WhatsApp — карточка владельца
     text = json.dumps(d, ensure_ascii=False)
-    for owner_thing in ("Gmail", "owner-crm", "rclone", "find_in_docs", "my.telegram.org", "пароль приложения"):
+    for owner_thing in ("owner-crm", "rclone", "find_in_docs", "my.telegram.org", "пароль приложения"):
         assert owner_thing not in text, owner_thing
     assert not any(x[0] == "list" for x in c)                              # серверы владельца даже не спрашивали
     code, d = call(b, "/api/mcp/connected?id=gmail", focus_cookie="fc1")

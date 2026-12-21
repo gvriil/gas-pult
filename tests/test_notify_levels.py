@@ -12,7 +12,13 @@ from test_project_chats import server as server
 from gas_pult import bot, cli, notifylevel, tgroutes, transcripts
 from gas_pult.config import Config
 
+_JS = Path(__file__).resolve().parents[1] / "src/gas_pult/web/js"
+MOVED = "".join((_JS / f"{n}.js").read_text(encoding="utf-8")   # вынесено из ядра
+                for n in ("spaceviews", "tourrun", "focusviews", "connviews", "voicecards", "accountviews",
+                          "setupviews"))
+
 INDEX = (Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web" / "index.html").read_text(encoding="utf-8")
+INDEX += MOVED
 
 
 def test_levels_and_fallback_to_global_mode():

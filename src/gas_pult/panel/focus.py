@@ -154,38 +154,94 @@ class FocusPart:
         kb = None
         if base and self.FOCUS_BASE.match(base):
             url = f"{base}/?focusask={a['id']}"
-            kb = {"inline_keyboard": [[{"text": "Добавить устройство", "web_app": {"url": url + "&do=add"}},
+            kb = {"inline_keyboard": [[{"text": "Пустить", "web_app": {"url": url + "&do=let"}}],
+                                      [{"text": "Добавить устройство", "web_app": {"url": url + "&do=add"}},
                                        {"text": "Новая ссылка", "web_app": {"url": url + "&do=new"}}]]}
         with contextlib.suppress(Exception):
             self.pult.broadcast("\n".join(lines), kind="people", **({"reply_markup": kb} if kb else {}))
-        return {"ok": True}
+        return {"ok": True, "ask": a["id"], "secret": a["secret"]}      # id и секрет — только просящему (для «Пустить»)
+
+    def focus_ask_allow(self, aid: str) -> dict:
+        """«Пустить» (владелец, одно нажатие): запрос разрешён, срок продлён; устройство заберёт доступ само."""
+        return self.focus.allow_ask(aid)
+
+    def focus_ask_claim(self, aid: str, secret: str, device: str) -> str | tuple[str, dict]:
+        """Опрос с устройства, просившего доступ: «wait» или (cookie, запись), когда владелец нажал «Пустить»."""
+        got = self.focus.claim_ask(aid, secret, device)
+        return got if got else "wait"
 
     # ---------- «Сохранить вход» по фокус-ссылке и вход обратно (владелец 12.12) ----------
     def focus_auth_methods(self) -> dict:
         """Какими способами можно сохранить вход: почта — когда настроена отправка писем ([email])."""
-        return {"email": self.email.enabled, "tg": bool(self.cfg.token)}
+        return {"email": self.email.enabled, "tg": bool(self.cfg.token), "key": self.fkeys.enabled}
 
     def focus_auth_info(self, rec: dict) -> dict:
         """Что можно и что уже сохранено — устройству по ссылке. Адрес — скрытый: ссылку могли переслать."""
         saved = focus.Focus.saved(rec)
         if "email" in saved:
             saved["email"] = emailcode.mask(saved["email"])
-        may = self.focus_auth_methods() if focus.Focus.may_auth(rec) else {"email": False, "tg": False}
+        if "email_pending" in saved:
+            saved["email_pending"] = emailcode.mask(saved["email_pending"])
+        may = self.focus_auth_methods() if focus.Focus.may_auth(rec) else {"email": False, "tg": False, "key": False}
+        if self.fkeys.enabled and (n := len(self.fkeys.list(focus.vuid(rec["id"])))):
+            saved["key"] = f"Face ID / ключ: {n}"
         return {**may, "saved": saved}
 
     def focus_email_bind(self, rec: dict, email, ip: str) -> dict:
+        """Адрес — любой, какой человек считает нужным: сразу записывается у ссылки как «не подтверждён», работа не ждёт
+        код. Код — по желанию (письмо уходит, если почта работает; не дошло — ничего не блокируется)."""
         if not focus.Focus.may_auth(rec):
             raise focus.Denied("по этой ссылке вход не сохраняется")
-        return self.email.scoped_start(f"focus:{rec['id']}", email, "для сохранения входа в ваш чат в " + brand.NAME_RU,
-                                       ip)
+        addr = emailcode.normalize(email)
+        if not addr:
+            raise ValueError("Проверьте адрес почты — он записан не так.")
+        self.focus.bind_pending(rec["id"], addr)
+        what = "вашу панель" if rec.get("mode") == focus.SPACE else "ваш чат"
+        sent = {}
+        with contextlib.suppress(Exception):
+            why = f"для сохранения входа в {what} в " + brand.NAME_RU
+            sent = self.email.scoped_start(f"focus:{rec['id']}", email, why, ip)
+        return {**self.focus_auth_info(self.focus.record(rec["id"]) or rec), "pending": True, "code_sent": bool(sent),
+                "message": "Адрес сохранён у этой ссылки, он пока не подтверждён — работать можно уже сейчас. "
+                           + ("Мы отправили код — введите его, чтобы подтвердить и входить с другого устройства."
+                              if sent else "Подтвердить можно позже, когда письма начнут доходить.")}
 
     def focus_email_confirm(self, rec: dict, email, code) -> dict:
-        addr = self.email.scoped_verify(f"focus:{rec['id']}", email, code)
+        try:
+            addr = self.email.scoped_verify(f"focus:{rec['id']}", email, code)
+        except RuntimeError:
+            raise ValueError(self.NO_CODE) from None
         if self.focus.bind_auth(rec["id"], "email", addr, addr):
             with contextlib.suppress(Exception):
                 self.pult.broadcast(f"🔗 По фокус-ссылке «{rec.get('name') or 'без названия'}» сохранили вход: почта "
                                     f"{addr}. Убрать — «Настройки» → «Фокус-ссылки» → «Отозвать».", kind="people")
         return self.focus_auth_info(self.focus.record(rec["id"]) or rec)
+
+    def focus_key_options(self, rec: dict, ip: str) -> dict:
+        """Начало «Сохранить вход» по Face ID / ключу: ключ привязан к записи ссылки, не к аккаунту."""
+        if not focus.Focus.may_auth(rec):
+            raise focus.Denied("по этой ссылке вход не сохраняется")
+        return self.fkeys.register_options(focus.vuid(rec["id"]), label=str(rec.get("name") or "")[:40], ip=ip)
+
+    def focus_key_confirm(self, rec: dict, cid: str, credential, ip: str) -> dict:
+        if not focus.Focus.may_auth(rec):
+            raise focus.Denied("по этой ссылке вход не сохраняется")
+        self.fkeys.register_verify(focus.vuid(rec["id"]), cid, credential, name="Ключ ссылки", ip=ip)
+        with contextlib.suppress(Exception):
+            self.pult.broadcast(f"🔗 По фокус-ссылке «{rec.get('name') or 'без названия'}» сохранили вход по Face ID. "
+                                "Убрать — «Настройки» → «Фокус-ссылки» → «Отозвать».", kind="people")
+        return self.focus_auth_info(self.focus.record(rec["id"]) or rec)
+
+    def focus_back_key_options(self, ip: str) -> dict:
+        return self.fkeys.login_options(ip)
+
+    def focus_back_key_verify(self, cid: str, credential, device: str, ip: str) -> tuple[str, dict]:
+        """«Войти по Face ID» с нового устройства: ключ → его ссылка → новое устройство той же записи (права те же)."""
+        uid = self.fkeys.login_verify(cid, credential, ip)
+        rid = focus.rid_of(uid)
+        if not rid:
+            raise ValueError("Не удалось войти по ключу.")
+        return self.focus.grant(rid, device)
 
     def focus_tg_start(self, ip: str, ua: str, focus_id: str = "", back: bool = False) -> dict:
         """Ссылка на бота: «Сохранить вход» (``focus_id``) или вход обратно (``back``). Входа в пульт не даёт."""
@@ -201,16 +257,32 @@ class FocusPart:
         return {"state": state, **({"info": self.focus_auth_info(self.focus.record(rec["id"]) or rec)}
                                    if state == "ok" else {})}
 
+    def focus_auto_extended(self, rec: dict) -> None:
+        """Срок ссылки вышел, а человек пришёл с того же устройства: ссылка продлена сама (T359). Владельцу — строка."""
+        with contextlib.suppress(Exception):
+            name = rec.get("name") or "без названия"
+            self.pult.broadcast(f"🔗 Фокус-ссылка «{name}»: срок вышел, а человек открыл её с того же устройства — "
+                                "продлено автоматически на 30 дней. Не нужно — «Настройки» → «Фокус-ссылки» → "
+                                "«Отозвать».",
+                                kind="people")
+
+    NO_CODE = "Код не пришёл? Нажмите «Попросить доступ» — владелец откроет вам одним нажатием."
+
     def focus_back_email_start(self, email, ip: str) -> dict:
         """«Войти по почте» с нового устройства. Ответ одинаков для сохранённого и чужого адреса."""
         addr = emailcode.normalize(email)
         known = bool(addr and self.focus.by_auth("email", addr))
+        if not self.email.enabled:
+            raise ValueError(self.NO_CODE)
         return {**self.email.scoped_start("focus-back", email, "для входа в ваш чат в " + brand.NAME_RU, ip,
                                           known=known),
                 "message": "Если с этим адресом сохранён вход, мы отправили на него код. Он действует 10 минут."}
 
     def focus_back_email_verify(self, email, code, device: str) -> tuple[str, dict]:
-        addr = self.email.scoped_verify("focus-back", email, code)
+        try:
+            addr = self.email.scoped_verify("focus-back", email, code)
+        except RuntimeError:                        # почта не настроена или не работает — не молчаливый 503
+            raise ValueError(self.NO_CODE) from None
         if not (rid := self.focus.by_auth("email", addr)):
             raise ValueError("Код устарел — запросите новый.")
         return self.focus.grant(rid, device)

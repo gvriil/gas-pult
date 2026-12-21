@@ -9,7 +9,11 @@ from pathlib import Path
 import pytest
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web" / "index.html"
-PAGE = WEB.read_text(encoding="utf-8")
+_JS = Path(__file__).resolve().parents[1] / "src/gas_pult/web/js"
+MOVED = "".join((_JS / f"{n}.js").read_text(encoding="utf-8")   # вынесено из ядра
+                for n in ("spaceviews", "tourrun", "focusviews", "connviews", "voicecards", "accountviews",
+                          "setupviews"))
+PAGE = WEB.read_text(encoding="utf-8") + MOVED
 
 
 def test_no_updated_clock():
@@ -25,7 +29,8 @@ def test_no_duplicate_title_and_verbs():
 
 
 def test_delete_with_undo_not_confirm():
-    body = PAGE[PAGE.index("function chatDelete(body, name) {"):PAGE.index("async function chatRestore")]
+    i = MOVED.index("function chatDelete(body, name) {")             # тело вынесено из ядра
+    body = MOVED[i:MOVED.index("\n}\n", i)]
     assert "undoBar(" in body and "confirmDanger(" not in body
     assert "function navDelete(s) { chatDelete(" in PAGE
 

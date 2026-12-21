@@ -54,8 +54,8 @@ export function cached() {
 }
 export function remember(d) {
   try {
-    const { presets, connectors, connectors_url, personal, cats, cards, focus } = d;
-    localStorage.setItem(KEY(), JSON.stringify({ presets, connectors, connectors_url, personal, cats, cards, focus }));
+    const { presets, connectors, connectors_url, personal, cats, cards, focus, shared, needs_space } = d;
+    localStorage.setItem(KEY(), JSON.stringify({ presets, connectors, connectors_url, personal, cats, cards, focus, shared, needs_space }));
   } catch (e) { /* приватное окно — без кэша */ }
 }
 
@@ -84,6 +84,14 @@ const chip = (st) => ({
   no: '<small class="chip bad cn-st">не поддерживается</small>',
 }[st]);
 
+// «Подключено владельцем» (T358): только названия и состояние, без кнопок — это не ваши подключения, а общие
+function sharedBlock(d) {
+  const xs = d.shared || []; if (!xs.length) return "";
+  const kind = { agent: "агент", model: "модель" };
+  return `<div class="section">Подключено владельцем</div><div class="conn cn-conn cn-shared">${xs.map((x) =>
+    `<span class="chip" title="${esc(kind[x.kind] || "")}">${ic("check", "s16")}${esc(x.title || x.id)}${kind[x.kind] ? ` · ${esc(kind[x.kind])}` : ""}</span>`).join("")}</div>
+    <p class="note">Это настроил владелец — вам оно доступно, менять нельзя.</p>`;
+}
 function items(d) {
   const srv = d.servers, out = [];
   const presetSt = (p) => !srv ? "wait" : (() => { const s = srv.find((x) => x.name === p.id); return !s ? "off" : s.ok ? "on" : "err"; })();
@@ -154,6 +162,25 @@ export function skeleton() {
 // Плитки-входы в «Компьютеры» и «Для бизнеса»: те же условия, что у прежних пунктов настроек (settings.js) — одна логика
 // для владельца, участника и пространства, разница только в правах
 const entry = (go, title, about, hay) => `<button class="tile" data-go="${go}" data-s="${esc(low(title + " " + about + " " + hay))}"><div class="tl-head">${mono(title, go)}<span class="tl-title">${esc(title)}</span></div><small>${esc(about)}</small></button>`;
+// Группа «Apple» внутри «Данных» (T297): что и как подключается — честно. Календарь и почта iCloud — сервером, паролем
+// приложения; Напоминания, Заметки и Календарь Мака открытого серверного протокола не имеют — только через Мак человека
+// (мост «Компьютеры», пока у владельца). Нет доступа — неактивная плитка с причиной, а не кнопка-пустышка.
+const off = (title, about, hay, id) => `<div class="tile cn-off" aria-disabled="true" data-s="${esc(low(title + " " + about + " " + hay))}"><div class="tl-head">${mono(title, id)}<span class="tl-title">${esc(title)}</span></div><small>${esc(about)}</small></div>`;
+export function appleGroup(d) {
+  if (d.focus || meta?.role === "viewer") return "";
+  const owner = meta?.role === "owner" && !meta?.space, mac = (title, about, hay, id) => owner
+    ? entry("bridge", title, about, hay + " apple мак mac мост")
+    : off(title, "Нужен ваш Mac с мостом «Компьютеры» — пока только у владельца", hay + " apple мак mac", id);
+  const tiles = [
+    entry("icloud", "Календарь iCloud", meta?.space ? "Apple ID и пароль приложения — только чтение; хранится у вашего пространства" : "Apple ID и пароль приложения — только чтение; пароль хранится у вас", "календарь icloud apple события"),
+    owner ? entry("mailicloud", "Почта iCloud", "адрес и пароль приложения; письма читаются, отправка — после «Да»", "почта icloud apple письма mail")
+      : off("Почта iCloud", "Почту подключает владелец пульта", "почта icloud apple письма mail", "mail"),
+    mac("Напоминания", "через ваш Mac: читать списки, новое — после «Да»", "напоминания reminders задачи", "reminders"),
+    mac("Заметки", "через ваш Mac: читать, новая — после «Да»", "заметки notes", "notes"),
+    mac("Календарь Mac", "через ваш Mac: события за период", "календарь mac события", "cal")].join("");
+  return `<div class="cn-sub cn-apple"><div class="s-lbl">Apple</div><div class="tiles">${tiles}</div></div>`;
+}
+
 export function goTiles(id, d) {
   if (d.focus) return "";
   if (id === "link" && meta?.role !== "viewer") return [
@@ -161,10 +188,8 @@ export function goTiles(id, d) {
     entry("email", "Почта для входа и оповещений", "вход по коду из письма, второй фактор, письма о важном", "email письмо вход"),
     entry("push", "Уведомления на телефон", "когда помощник ответил или ждёт вас", "пуш уведомления телефон")].join("");
   if (id === "data" && meta?.space && ["member", "admin"].includes(meta?.role)) return [   // «Данные» человека пространства (0015)
-    entry("gcal", "Календарь", "Google Календарь по ссылке iCal — только чтение; ссылка хранится у вашего пространства", "календарь google ical события встречи"),
+    entry("gcal", "Календарь Google", "по ссылке iCal — только чтение; ссылка хранится у вашего пространства", "календарь google ical события встречи"),
     `<div class="tile cn-off" aria-disabled="true" data-s="диск документы файлы"><div class="tl-head">${mono("Диск", "drive")}<span class="tl-title">Диск и документы</span></div><small>В пространстве их подключает владелец</small></div>`].join("");
-  if (id === "data" && !meta?.space && ["member", "admin"].includes(meta?.role))                          // у владельца — в «Календарях»
-    return entry("icloud", "Календарь iCloud", "Apple ID и пароль приложения — только чтение; пароль хранится у вас", "календарь icloud apple события");
   if (id === "dev" && meta?.space && meta?.role !== "viewer") return entry("smcp", "Серверы пространства", "GitHub, Linear, поиск, свой сервер — ключи хранятся у пространства", "mcp github linear сервер");
   if (id === "pc" && meta?.role === "owner") return entry("bridge", "Компьютеры — ваш браузер", "пульт управляет Chrome на вашем компьютере", "мост chrome браузер компьютер");
   if (id === "biz" && ((meta?.role === "owner" && !meta?.space) || (meta?.space && ["member", "admin"].includes(meta?.role))))
@@ -183,7 +208,8 @@ export function render(box, d, keep) {
       else if (g.dataset.go === "push") part("push").then((m) => m.open());
       else if (g.dataset.go === "tg") part("invite").then((m) => m.tgConnect());
       else if (g.dataset.go === "smcp") part("spacemcp").then((m) => m.open());
-      else if (g.dataset.go === "icloud") part("calkeys").then((m) => m.icloudSheet(() => typeof loadMcp === "function" && loadMcp(true)));
+      else if (g.dataset.go === "icloud") part("calkeys").then((m) => m.icloudSheet(() => typeof loadMcp === "function" && loadMcp(true), { space: !!meta?.space }));
+      else if (g.dataset.go === "mailicloud") part("mailbox").then((m) => m.open());
       else if (g.dataset.go === "gcal") part("spacemcp").then((m) => m.open("", "gcal"));
     });
   }
@@ -205,12 +231,14 @@ export function render(box, d, keep) {
     ${hideNote() ? "" : `<p class="note cn-intro">${note} <button type="button" class="cn-x" data-hide-note aria-label="Скрыть подсказку" title="Скрыть (вернуть — «Настройки» → «Вернуть скрытые подсказки»)">${ic("x", "s16")}</button></p>`}
     <button type="button" class="section cn-fold${foldOn() ? " off" : ""}" data-fold-on aria-expanded="${!foldOn()}">${ic("chev", "s16")}Подключено</button>
     ${foldOn() ? "" : connected}
+    ${sharedBlock(d)}
+    ${d.needs_space ? `<p class="note cn-needs">${esc(d.needs_space)}</p>` : ""}
     ${bad.map((s) => `<div class="card cn-bad" data-s="${esc(low(s.name))}" style="margin-top:8px;cursor:default"><div class="row">${LOGOS?.byName(s.name) || ""}<span class="name" style="flex:1">${esc(pname(s))}</span><span class="chip bad">${/auth/i.test(s.state) ? "нужен вход" : "ошибка"}</span>
       <button class="btn danger sm rm-inline" data-rm="${srv.indexOf(s)}">Отключить</button></div></div>`).join("")}
     ${SEGS.map(([id, title]) => {
       const mine = all.filter((x) => x.seg === id);
       const go = goTiles(id, d);
-      const extra = id === "link" ? '<div id="msgKeys" class="cn-sub"></div>' : id === "data" ? '<div id="calKeys" class="cn-sub"></div>' : "";
+      const extra = id === "link" ? '<div id="msgKeys" class="cn-sub"></div>' : id === "data" ? appleGroup(d) + '<div id="calKeys" class="cn-sub"></div>' : "";
       const more = id === "data" && !d.focus ? `<button class="tile" data-more="1" data-s="другой сервис каталог вручную адрес программа mcp"><span class="mono">${ic("plus")}</span><span>Другой сервис</span><small>каталог claude.ai или вручную</small></button>` : "";
       if (!mine.length && !extra && !more && !go) return "";
       if (id === "dev" && !devOn()) return "";          // режим разработчика выключен — группы нет

@@ -54,7 +54,7 @@ def agree(request):
     if "world" not in request.fixturenames or "needs_consent" in request.node.name:
         return
     w = request.getfixturevalue("world")
-    for what in ("mcp:github", "mcp:websearch", "mcp:http", "mcp:gcal"):
+    for what in ("mcp:github", "mcp:websearch", "mcp:http", "mcp:gcal", "mcp:icloud"):
         assert call(w, "/api/consent", {"what": what, "accepted": True})[0] == 200
 
 
@@ -125,7 +125,7 @@ def test_other_space_and_owner_not_visible(world, monkeypatch):  # noqa: F811
     assert code == 200 and "x1" not in json.loads(f.read_text())["mcpServers"] and "x1" in cj(w, "demo")["mcpServers"]
     # интеграции владельца пространству закрыты
     code, d = call(w, "/api/mcp")                                           # с #980 — свой ответ, но без чужих (#772)
-    assert code == 200 and [s["name"] for s in d["servers"]] == ["x1"] and d["presets"] == [] and d["connectors"] == []
+    assert code == 200 and [s["name"] for s in d["servers"]] == ["x1"] and "shared" in d
     assert call(w, "/api/mcp/add", {"preset": "github", "name": "gh", "values": {"token": KEY}})[0] == 403
     assert call(w, "/api/mcp/remove", {"name": "github"})[0] == 403
     # тестировщик пространства other видит своё, не demo
@@ -152,7 +152,7 @@ def test_owner_sees_names_only_and_keeps_own(world, monkeypatch):  # noqa: F811
     calls = no_owner_cli(monkeypatch)
     assert call(w, "/api/space/mcp/add", {"preset": "github", "name": "github", "values": {"token": KEY}})[0] == 200
     code, d = call(w, "/api/space/mcp?space=demo", who=OWNER)
-    assert code == 200 and [x["name"] for x in d["servers"]] == ["github"] and d["presets"] == []
+    assert code == 200 and [x["name"] for x in d["servers"]] == ["github"]
     assert KEY not in json.dumps(d)
     # владелец из панели пространство не меняет (у него pult-tenant), и его интеграции — не затронуты
     assert call(w, "/api/space/mcp/add", {"preset": "github", "name": "g2", "space": "demo",
@@ -244,3 +244,45 @@ def test_copied_calendar_program_starts_standalone(world, monkeypatch, tmp_path)
                        timeout=20, env=env, cwd=str(tmp_path))
     assert "calendar_list_events" in r.stdout, (r.stdout[-300:], r.stderr[-300:])
     assert GURL not in r.stdout and GURL not in r.stderr
+
+
+APW = "abcd" + "efgh" + "ijkl" + "mnop"                     # заведомо ненастоящий пароль приложения Apple
+
+
+def test_icloud_in_space_read_only_file_0600_password_not_in_config(world, monkeypatch):  # noqa: F811
+    w = world
+    no_owner_cli(monkeypatch)
+    assert "icloud" in {p["id"] for p in call(w, "/api/space/mcp")[1]["presets"]}
+    vals = {"user": "me@icloud.com", "token": APW, "write": "1"}      # «создавать» в пространстве игнорируется
+    code, d = call(w, "/api/space/mcp/add", {"preset": "icloud", "name": "icloud", "values": vals})
+    assert code == 200, d
+    base = w["root"] / "demo/config/mcp"
+    kf = base / "icloud.calendar/calendar-icloud.json"
+    got = json.loads(kf.read_text())
+    assert got == {"kind": "caldav", "url": "https://caldav.icloud.com/", "user": "me@icloud.com", "app_password": APW}
+    assert stat.S_IMODE(kf.stat().st_mode) == 0o600 and (base / "calendar_mcp.py").is_file()
+    rec = cj(w, "demo")["mcpServers"]["icloud"]
+    assert APW not in json.dumps(rec) and APW not in json.dumps(d)
+    assert rec["env"] == {"GAS_CAL_KEY_DIR": str(base / "icloud.calendar"), "GAS_CAL_WRITE": "0"}      # только чтение
+    assert not (w["root"] / "other/config/mcp/icloud.calendar").exists()        # чужое — не тронуто
+    assert call(w, "/api/space/mcp/remove", {"name": "icloud"})[0] == 200
+    assert not kf.exists() and not kf.parent.exists()
+
+
+def test_icloud_in_space_bad_credentials_write_nothing(world, monkeypatch):  # noqa: F811
+    w = world
+    no_owner_cli(monkeypatch)
+    for vals in ({"user": "x", "token": APW}, {"user": "me@icloud.com", "token": "обычный-пароль"}):
+        body = {"preset": "icloud", "name": "icloud", "values": {**vals, "write": "0"}}
+        code, _ = call(w, "/api/space/mcp/add", body)
+        assert code == 400
+    assert not (w["root"] / "demo/config/mcp/icloud.calendar").exists()
+
+
+def test_icloud_check_route_open_to_space_member(world, monkeypatch):  # noqa: F811
+    from gas_pult import calkeys
+    w = world
+    ok = {"ok": True, "calendars": 1, "checked": "календарей в iCloud: 1"}
+    monkeypatch.setattr(calkeys, "icloud_check", lambda u, t: ok)
+    code, d = call(w, "/api/calendars/icloud/check", {"user": "me@icloud.com", "token": APW})
+    assert code == 200 and d["ok"] and APW not in json.dumps(d)

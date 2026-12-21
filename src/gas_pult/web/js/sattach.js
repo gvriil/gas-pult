@@ -19,8 +19,8 @@ async function sendFile(f) {
     }
     const text = (note ? note + "\n\n" : "") + "Файл из панели: " + path;
     t.value = ""; sGrow();
-    await api("/api/send", { w, text, id: msgId() });
-    toast(DEMO ? T("s.attach.demo") : T("s.sent"), 3000); setTimeout(sTick, 800);
+    sQueue(w, text);                                                          // в ту же очередь: идёт ход — ждёт, «Отменить» есть
+    toast(DEMO ? T("s.attach.demo") : T("s.sent"), 3000);
   } catch (e) { toast(T("s.attach.fail", { n: f.name || "file", e: e.message }), 4500); }
 }
 

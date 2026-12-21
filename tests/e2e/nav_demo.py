@@ -156,11 +156,9 @@ def one(br, base: str, sep: str, w: int, h: int, mob: bool, th: str, shots, errs
         pg.screenshot(path=f"{shots}/nav-new-{w}-{th}.png")
     pg.fill("#input", "Первое сообщение нового чата")
     pg.click("#send")
-    # «одно окно» (place.py): у владельца сначала карточка «Куда отправить?» — до выбора ничего не создано и не ушло
-    pg.wait_for_selector(".sheet h3:has-text('Куда отправить?')")
-    assert not pg.evaluate(CALLS, "/api/project/session") and not pg.evaluate(CALLS, "/api/send"), \
-        f"{tag}: отправлено до выбора места"
-    pg.locator(".sheet button", has_text="→ новый чат").first.click()
+    # без перехвата (штаб 21.12, T335): чат идёт в текущий проект, шторки «Куда отправить?» нет
+    where = pg.locator(".sheet h3:has-text('Куда отправить?')").count()
+    assert where == 0, f"{tag}: шторка «Куда отправить?» перехватила отправку"
     pg.wait_for_function("() => view === 'session' && !!current && !DRAFT")
     ses = pg.evaluate(CALLS, "/api/project/session")
     assert len(ses) == 1, f"{tag}: /api/project/session: {ses}"

@@ -664,7 +664,7 @@ function demoApi(path, body) {
   }
   // «Сохранить вход» (владелец 12.12): на демо — оба способа; ?saved=1 — уже сохранён
   const faSaved = params.get("saved") ? { email: "a***@example.com", tg: "@anna" } : {};
-  R["/api/focus/auth"] = { email: true, tg: true, saved: faSaved };
+  R["/api/focus/auth"] = { email: true, tg: true, key: true, saved: faSaved };
   {   // «Что нового» (js/whatsnew.js): записи по дням, постранично; ?wn=1 — первые две «новые» (прежняя виденная — третья)
     const d = (n) => { const x = new Date(Date.now() - n * 86400000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
     const rows = [[0, "Корзина чатов — у каждого своя", ["Участник и админ видят и возвращают только свои чаты"]], [0, "Перенос чата в другой проект", ["Для своих чатов, без потери истории"]],
@@ -675,9 +675,15 @@ function demoApi(path, body) {
   }
   R["/api/focus/guard/email"] = { sent: true, resend_in: 60, ttl: 600, message: "Если это адрес получателя, мы отправили на него код. Он действует 10 минут." };
   R["/api/focus/guard/options"] = { id: "demo", options: {} };
-  R["/api/focus/back"] = { email: true, tg: true };
-  R["/api/focus/auth/email"] = R["/api/focus/back/email"] = { sent: true, resend_in: 60, ttl: 600 };
+  R["/api/focus/back"] = { email: true, tg: true, key: true };
+  R["/api/focus/back/email"] = { sent: true, resend_in: 60, ttl: 600 };
+  R["/api/focus/auth/email"] = { email: true, tg: true, key: true, saved: { email_pending: "a***@example.com" }, pending: true, code_sent: false,
+    message: "Адрес сохранён у этой ссылки, он пока не подтверждён — работать можно уже сейчас. Подтвердить можно позже, когда письма начнут доходить." };
   R["/api/focus/auth/email/verify"] = R["/api/focus/back/email/verify"] = { email: true, tg: true, saved: { email: "a***@example.com" }, state: "ok" };
+  R["/api/focus/auth/key"] = { id: "demo", options: { challenge: "AAAA", user: { id: "AAAA", name: "demo", displayName: "demo" } } };
+  R["/api/focus/auth/key/verify"] = { email: true, tg: true, key: true, saved: { key: "Face ID / ключ: 1" } };
+  R["/api/focus/back/key"] = { id: "demo", options: { challenge: "AAAA" } };
+  R["/api/focus/back/key/verify"] = { state: "ok" };
   R["/api/focus/auth/tg"] = R["/api/focus/back/tg"] = { id: "demo", link: "https://t.me/example_bot?start=login_demo", ttl: 600, qr: demoQr(), state: "wait" };
   R["/api/focus/asks"] = { id: "a1", rid: "f1", name: "gas-pult", why: "nodevice", note: "Ольга, ноутбук в офисе", device: "Mac · Chrome", at: Math.floor(Date.now() / 1000) - 120,
     link: { id: "f1", name: "gas-pult", w: "@1", proj: null, mode: "", used: 1, max: 3, live: true, why: "" } };
@@ -711,6 +717,13 @@ function demoApi(path, body) {
     return Promise.resolve({ items: all, total: un.length, counts: { mail: 1, whatsapp: 1, telegram: 1 }, channels: [{ id: "mail", title: "Почта", n: 1 }, { id: "whatsapp", title: "WhatsApp", n: 1 }, { id: "telegram", title: "Telegram", n: 1 }] });
   }
   if (path === "/api/tracks/act") return Promise.resolve({ ok: true, sent: body?.act !== "done", task: { id: body?.id, state: body?.act === "done" ? "закрыта" : "в_работе", open: body?.act !== "done", window: "gas-pult-pr", what: "Отчёт по продажам за неделю", to: "чат «Магазин»", updated: "2026-12-20 12:00", check: "чат «Магазин» отметит готово", last: "", stale: false } });
+  if (path === "/api/attention") {                      // «Требует действия» — примеры (#1020)
+    const it = (key, src, title, who, kind, extra) => ({ key, src, id: key.slice(2), title, who, who_kind: kind, with: "", due: "", check: "", state: "передана", chat: "", draft: `Напоминаю: «${title}». Как продвигается? Нужно ли что-то от меня?`, acts: ["done", "remind", "move"], ...extra });
+    const dev = [it("t:d1", "task", "Оплатить счёт за аренду", "владелец", "owner", { due: "2026-12-18", reason: "overdue", label: "Просрочено", state: "todo" }),
+      it("t:d2", "task", "Подписать акт с поставщиком", "владелец", "owner", { due: "2026-12-21", reason: "due_today", label: "Срок сегодня", state: "todo" }),
+      it("r:T6", "track", "Анкета клиента: уточнить объём склада", "Анна Иванова", "contact", { reason: "no_reply", label: "Нет ответа", silent_h: 70, check: "2026-12-21" })];
+    return Promise.resolve({ today: "2026-12-21", deviations: dev, tabs: { promised_by_me: [dev[0], dev[1]], promised_to_me: [], waiting: [dev[2]] }, week: { done: [], stuck: [], remind: [] }, system: { agent_open: 12, agent_silent: 9, owner_tasks_other: 40 }, counts: { deviations: 3 } });
+  }
   if (path === "/api/tracks") {                         // «Поручения» (track штаба) — примеры, только чтение
     const d = (h) => { const x = new Date(Date.now() - h * 3600e3); const p = (n) => String(n).padStart(2, "0");
       return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())} ${p(x.getHours())}:${p(x.getMinutes())}`; };

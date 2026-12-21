@@ -28,12 +28,19 @@ def mcp_config(svc: str) -> dict:
 
 
 def ensure_mcp(svc: str, claude=None) -> bool:
-    """Подключили — модель получает инструменты: сервер ``msg-<svc>`` в настройках Claude Code владельца (один раз)."""
-    if M.person_base() is not None:                        # участник: MCP в настройки Claude Code владельца не пишем
+    """Подключили — модель получает инструменты: сервер ``msg-<svc>`` в настройках Claude Code владельца (один раз) и в
+    остальных его harness — Codex, Antigravity, Hermes, OpenCode (``harness_mcp``, один раз; метка ``mcp-all.json``)."""
+    if M.person_base() is not None:   # участник: MCP в настройки владельца не пишем
         return False
-    mark = M.svc_dir(svc) / "mcp.json"
-    if mark.is_file() or not M.account(svc):
-        return mark.is_file()
+    if not M.account(svc):
+        return False
+    from gas_pult import harness_mcp
+    mark, allmark = M.svc_dir(svc) / "mcp.json", M.svc_dir(svc) / "mcp-all.json"
+    if not allmark.is_file():
+        res = harness_mcp.register(f"msg-{svc}", mcp_config(svc))
+        M.write_private(allmark, json.dumps(res, ensure_ascii=False))
+    if mark.is_file():
+        return True
     if claude is None:
         from gas_pult.mcp import _claude as claude
     r = claude("add-json", f"msg-{svc}", json.dumps(mcp_config(svc)), "-s", "user")
@@ -46,6 +53,9 @@ def ensure_mcp(svc: str, claude=None) -> bool:
 def drop_mcp(svc: str, claude=None) -> None:
     if M.person_base() is not None:
         return
+    from gas_pult import harness_mcp
+    harness_mcp.unregister(f"msg-{svc}")                   # Codex, Antigravity, Hermes, OpenCode
+    (M.svc_dir(svc) / "mcp-all.json").unlink(missing_ok=True)
     mark = M.svc_dir(svc) / "mcp.json"
     if not mark.is_file():
         return
@@ -64,6 +74,9 @@ def get() -> dict:
     for s in out["services"]:
         if s["connected"]:
             s["mcp"] = ensure_mcp(s["id"])
+            f = M.svc_dir(s["id"]) / "mcp-all.json"
+            if f.is_file():                                # где зарегистрирован и когда: окна старше — перезапустить
+                s["mcp_harness"], s["mcp_at"] = M.read_json(f, {}), int(f.stat().st_mtime)
     return out
 
 

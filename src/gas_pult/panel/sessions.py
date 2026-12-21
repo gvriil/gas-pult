@@ -52,6 +52,7 @@ from gas_pult import (
     provider_accounts,
     providers,
     repos,
+    router,
     safecmd,
     session_ops,
     setup,
@@ -192,6 +193,7 @@ class SessionsPart:
                         "rev": rev,                                       # изменился журнал → «новый ответ»
                         "preview": self.preview(w["path"], rev, home, sid, harness.of(w)),
                         "sid": sid,                                       # id сессии Claude Code окна (добавлено)
+                        "born": int(w.get("born") or 0),                  # запущен агент (эпоха)
                         # номер чата — тот же и после смены модели; tm — когда запущен tmux: номера окон — до его конца
                         "chat": projects.chat_id_of(pd, sid or w.get("prev") or ""), "tm": w.get("tm") or "",
                         "twin": ((o := self.sid_owner(sid, w["id"], wins, running=True)) and o["name"]) or "",
@@ -803,20 +805,29 @@ class SessionsPart:
         )
 
     def new(self, i: int, profile: str = "", person: int | None = None, uid=None,
-            focus_rec: dict | None = None, mode: str = "") -> dict:
+            focus_rec: dict | None = None, mode: str = "", model: str = "", mcp_off: list | None = None,
+            effort: str = "") -> dict:
         """``person`` — Telegram ID участника: окно с его папкой Claude Code (вход, MCP); None — владелец.
-        ``uid`` — кто нажал: по его странам проверяется поставщик и ставится метка окна для запасных."""
+        ``uid`` — кто нажал: по его странам проверяется поставщик и ставится метка окна для запасных.
+        ``model``, ``mcp_off``, ``effort`` — выбор с чипов «Нового чата»: те же проверки, что у «Новой сессии в проекте»
+        (имя модели, страна и поставщик, список интеграций) — чип не обманывает человека. ``i`` < 0 — «Без проекта»:
+        личное окно в домашней папке, только владельцу."""
         if slug := self.tmux.scoped:                     # тестировщик: окно — только в его пространстве
             return self.new_in_space(slug, uid=uid, focus_rec=focus_rec, mode=mode)
         if uid is not None:
             self.check(profile, uid)                     # поставщик не для страны — отказ сразу
+        pick = {"model": router.valid_model(model), "mcp_off": chatmcp.norm(mcp_off) if mcp_off else None,
+                "effort": effort if effort in EFFORTS else ""}
+        if i < 0 and person is None:                     # «Без проекта»: домашняя папка владельца, всегда новое окно
+            opened = self.open_in(self.pult.home, profile, person, uid, focus_rec=focus_rec, mode=mode, **pick)
+            return {"id": opened["id"]}
         dirs = self.pult.projects()
         if not 0 <= i < len(dirs):
             raise ValueError("список папок изменился — обновите панель")
         path = dirs[i]
         if w := self.pult.project_window(path):             # одно окно на проект: открываем уже работающее
             return {"id": w["id"], "existing": w["name"]}   # активное окно бота — только явным выбором (#179)
-        return {"id": self.open_in(path, profile, person, uid, focus_rec=focus_rec, mode=mode)["id"]}
+        return {"id": self.open_in(path, profile, person, uid, focus_rec=focus_rec, mode=mode, **pick)["id"]}
 
     # ---------- пропуск новой сессии по памяти (GAS-25 п.1; зависание сервера 18.11, GAS-22) ----------
     # Свободной памяти меньше ``tmux.LOW_MB`` и после усыпления простаивающих (``tmux.make_room``) — новое окно не

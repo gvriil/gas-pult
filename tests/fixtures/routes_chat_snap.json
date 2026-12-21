@@ -349,11 +349,23 @@
     ],
     [
      [
+      "effort",
+      ""
+     ],
+     [
       "focus_rec",
       null
      ],
      [
+      "mcp_off",
+      null
+     ],
+     [
       "mode",
+      ""
+     ],
+     [
+      "model",
       ""
      ]
     ]
@@ -434,11 +446,23 @@
     ],
     [
      [
+      "effort",
+      ""
+     ],
+     [
       "focus_rec",
       null
      ],
      [
+      "mcp_off",
+      null
+     ],
+     [
       "mode",
+      ""
+     ],
+     [
+      "model",
       ""
      ]
     ]

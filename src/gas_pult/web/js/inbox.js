@@ -26,6 +26,7 @@ css.textContent = `
 `;
 document.head.append(css);
 
+const tr = (ru, en) => (typeof LANG !== "undefined" && LANG === "en" ? en : ru);
 let total = 0, timer = 0;
 const btns = () => [...document.querySelectorAll("#inboxBtn, #inboxBtnS")];
 
@@ -59,16 +60,16 @@ const hhmm = (ts) => { const d = new Date(ts * 1000), now = new Date(); const p 
 export async function open() {
   const cc = await part("connectcard");
   let tab = "msg", ch = "", data = { items: [], channels: [], total: 0, counts: {} }, pult = { items: [] };
-  const bg = sSheet(hv("int.messengers"), "Входящие", `<div id="ibBox"><div class="ib-empty">Загружаю…</div></div>`, () => {}, "Свернуть");
+  const bg = sSheet(hv("int.messengers"), tr("Входящие", "Inbox"), `<div id="ibBox"><div class="ib-empty">${tr("Загружаю…", "Loading…")}</div></div>`, () => {}, tr("Свернуть", "Minimize"));
   const box = bg.querySelector("#ibBox");
   const row = (x) => `<button type="button" class="ib-row${x.unread ? " un" : ""}" data-id="${esc(x.id)}"><div class="h">${x.unread ? '<span class="dot"></span>' : ""}<b>${esc(x.from || x.channel || "")}</b><span>${esc(x.channel || "")}</span><time>${esc(hhmm(x.ts))}</time></div><div class="l">${esc(x.line || "")}</div></button>`;
   const paint = () => {
-    const chips = [["", "Все", data.total], ...data.channels.filter((c) => c.n).map((c) => [c.id, c.title, c.n])];
-    box.innerHTML = `<div class="sseg ib-tabs" role="tablist" style="margin:0 0 10px"><button role="tab" class="${tab === "msg" ? "on" : ""}" data-tab="msg">Сообщения${data.total ? " · " + data.total : ""}</button><button role="tab" class="${tab === "pult" ? "on" : ""}" data-tab="pult">Пульт</button></div>`
+    const chips = [["", tr("Все", "All"), data.total], ...data.channels.filter((c) => c.n).map((c) => [c.id, c.title, c.n])];
+    box.innerHTML = `<div class="sseg ib-tabs" role="tablist" style="margin:0 0 10px"><button role="tab" class="${tab === "msg" ? "on" : ""}" data-tab="msg">${tr("Сообщения", "Messages")}${data.total ? " · " + data.total : ""}</button><button role="tab" class="${tab === "pult" ? "on" : ""}" data-tab="pult">${tr("Пульт", "Panel")}</button></div>`
       + (tab === "msg" ? `<div class="ib-chips">${chips.map(([id, t, n]) => `<button type="button" data-ch="${esc(id)}" class="${ch === id ? "on" : ""}">${esc(t)}${n ? " · " + n : ""}</button>`).join("")}</div>
-        <div class="ib-top"><small class="note" style="margin:0">Прочитано — только в пульте, в самом сервисе отметки нет.</small>${data.total ? `<button type="button" class="btn ghost sm" data-readall>${ic("check")}Прочитано${ch ? " — канал" : " — всё"}</button>` : ""}</div>
-        ${data.items.length ? data.items.map(row).join("") : '<div class="ib-empty">Новых сообщений нет.</div>'}`
-        : (pult.items.length ? pult.items.map((x) => `<div class="ib-row"><div class="h"><b>${esc(x.title || "Пульт")}</b><time>${esc(hhmm(x.ts))}</time></div><div class="l">${esc(x.line || "")}</div></div>`).join("") : '<div class="ib-empty">Уведомлений пульта нет.</div>'));
+        <div class="ib-top"><small class="note" style="margin:0">${tr("Прочитано — только в пульте, в самом сервисе отметки нет.", "Read only in the panel; the service itself is not marked.")}</small>${data.total ? `<button type="button" class="btn ghost sm" data-readall>${ic("check")}${tr("Прочитано", "Mark read")}${ch ? tr(" — канал", " — channel") : tr(" — всё", " — all")}</button>` : ""}</div>
+        ${data.items.length ? data.items.map(row).join("") : `<div class="ib-empty">${tr("Новых сообщений нет.", "No new messages.")}</div>`}`
+        : (pult.items.length ? pult.items.map((x) => `<div class="ib-row"><div class="h"><b>${esc(x.title || tr("Пульт", "Panel"))}</b><time>${esc(hhmm(x.ts))}</time></div><div class="l">${esc(x.line || "")}</div></div>`).join("") : `<div class="ib-empty">${tr("Уведомлений пульта нет.", "No panel notifications.")}</div>`));
   };
   const load = async () => {
     try {
@@ -78,18 +79,18 @@ export async function open() {
     } catch (e) { box.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(cc.human(e.message))}</span></div>`; }
   };
   const card = (x) => {
-    const sh = sSheet(hv("int.messengers"), x.from || x.channel || "Сообщение", `<p class="note">${esc(x.channel || "")} · ${esc(hhmm(x.ts))}${x.addr ? " · " + esc(x.addr) : ""}</p><div id="ibThread"><p>${esc(x.line)}</p></div>
-      ${x.reply ? `<div class="field"><textarea id="ibText" rows="4" maxlength="2000" placeholder="Ответ — уйдёт после вашего «Да»" aria-label="Ответ"></textarea></div>
-        <button class="btn cc-main" id="ibSend" type="button">Подготовить ответ</button>` : '<p class="note">Ответить отсюда нельзя — только прочитать.</p>'}
-      <button class="btn ghost" id="ibRead" type="button">${ic("check")}Прочитано</button><div id="ibOut"></div>`, () => {}, "Закрыть");
+    const sh = sSheet(hv("int.messengers"), x.from || x.channel || tr("Сообщение", "Message"), `<p class="note">${esc(x.channel || "")} · ${esc(hhmm(x.ts))}${x.addr ? " · " + esc(x.addr) : ""}</p><div id="ibThread"><p>${esc(x.line)}</p></div>
+      ${x.reply ? `<div class="field"><textarea id="ibText" rows="4" maxlength="2000" placeholder="${tr("Ответ — уйдёт после вашего «Да»", "Reply — sent after you press “Yes”")}" aria-label="${tr("Ответ", "Reply")}"></textarea></div>
+        <button class="btn cc-main" id="ibSend" type="button">${tr("Подготовить ответ", "Prepare reply")}</button>` : `<p class="note">${tr("Ответить отсюда нельзя — только прочитать.", "You cannot reply from here — read only.")}</p>`}
+      <button class="btn ghost" id="ibRead" type="button">${ic("check")}${tr("Прочитано", "Mark read")}</button><div id="ibOut"></div>`, () => {}, tr("Закрыть", "Close"));
     if (x.chat) api(`/api/inbox/chat?svc=${encodeURIComponent(x.svc)}&chat=${encodeURIComponent(x.chat)}&limit=30`).then((r) => {       // переписка (#1049)
       const m = r.messages || []; if (!m.length) return;
-      sh.querySelector("#ibThread").innerHTML = m.map((y) => `<div class="ib-msg${y.mine ? " me" : ""}"><small>${esc(y.mine ? "Вы" : y.from || "")} · ${esc(hhmm(y.ts))}</small>${y.subject ? `<b>${esc(y.subject)}</b>` : ""}<div>${esc(y.text || "")}</div></div>`).join("");
+      sh.querySelector("#ibThread").innerHTML = m.map((y) => `<div class="ib-msg${y.mine ? " me" : ""}"><small>${esc(y.mine ? tr("Вы", "You") : y.from || "")} · ${esc(hhmm(y.ts))}</small>${y.subject ? `<b>${esc(y.subject)}</b>` : ""}<div>${esc(y.text || "")}</div></div>`).join("");
       sh.querySelector("#ibThread").scrollTop = 1e6;
     }).catch(() => { /* адрес переписки ещё не выложен — остаётся первая строка */ });
     sh.querySelector("#ibRead").onclick = () => busy(sh.querySelector("#ibRead"), "…", async () => { await api("/api/inbox/read", { ids: [x.id] }); sh.remove(); load(); });
-    sh.querySelector("#ibSend")?.addEventListener("click", (e) => busy(e.currentTarget, "Готовлю…", async () => {
-      const text = sh.querySelector("#ibText").value.trim(); if (!text) return toast("Напишите ответ", 3000);
+    sh.querySelector("#ibSend")?.addEventListener("click", (e) => busy(e.currentTarget, tr("Готовлю…", "Preparing…"), async () => {
+      const text = sh.querySelector("#ibText").value.trim(); if (!text) return toast(tr("Напишите ответ", "Write a reply"), 3000);
       try {
         await api("/api/inbox/reply", { id: x.id, text }); sh.remove(); box.closest(".sheet-bg")?.remove();   // закрыть и карточку, и «Входящие»: человек сразу видит «Да»
         try { localStorage.setItem("gp.fold.yes", "0"); } catch (e2) { /* без памяти */ }

@@ -28,7 +28,10 @@ const slim = (p) => Object.fromEntries(FIELDS.filter((k) => p[k] !== undefined).
 export function persist() {
   if (!ready) return;
   const now = new Map();
-  for (const p of pending) {
+  // Простой режим: его очередь («ждёт конца хода», «отправляется») тоже на диске — реплика не пропадает, если вкладку закрыли
+  // (штаб 21.12, T373). После перезагрузки она вернётся как «не дошло» и уйдёт с тем же id (сервер второй раз не вставит).
+  for (const p of SIM.pending || []) if (p.id) { p.w ||= SIM.w; p.state = p.hold ? "hold" : p.state || "sending"; }
+  for (const p of [...pending, ...(SIM.pending || [])]) {
     if (!p.id) continue;
     const s = sessions.find((s) => s.id === p.w);
     p.born ||= Date.now(); p.sid ||= cid(s); p.tm ||= s?.tm;
@@ -116,7 +119,7 @@ export function stateHtml(p) {
   const bad = /fail|lost|nodeliver/.test(p.state), again = btn("data-resend", p.id, "Отправить ещё раз"), drop = btn("data-unsend", p.id, "Удалить");
   const text = {
     sending: Date.now() - (p.born || Date.now()) > 5000 ? "жду, пока агент будет готов принять…" : "отправляется…",
-    hold: `отправится через <b data-holdleft="${esc(p.id)}">${Math.max(1, Math.ceil(((p.holdAt || 0) - Date.now()) / 1000))}</b> с…` + btn("data-holdcancel", p.id, "Отменить") + btn("data-holdedit", p.id, "Изменить"),
+    hold: "отправится, когда агент закончит ответ…" + btn("data-holdcancel", p.id, "Отменить") + btn("data-holdedit", p.id, "Изменить"),
     waking: "чат просыпается — сообщение уйдёт через несколько секунд…",
     wfail: "чат не проснулся — " + esc(p.err || "") + btn("data-resend", p.id, "Попробовать ещё") + drop,
     unsure: "связь прервалась — проверяю, дошло ли…",

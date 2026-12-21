@@ -9,7 +9,7 @@ HOME, GAS_PULT_DATA_DIR, GAS_PULT_CONFIG_DIR, свой сервер tmux по к
 Сценарий:
   (а) владелец: панель чатов → «⋯» проекта «shop» → «Создать фокус-ссылку на проект» — ссылка ``…/#focus=<токен>``;
   (б) телефон (390, светлая) по ссылке: окно владельца «shop» НЕ видно (штаб 25.11: по ссылке — только начатое по
-      ней), под шапкой — проект и «Вход действует до ДД.ММ (через 7 дн.)»; окно владельца, API проекта «other», его
+      ней), под шапкой — проект и «Вход действует до ДД.ММ (через 30 дн.)»; окно владельца, API проекта «other», его
       окна, список проектов, люди — 403;
   (в) «Новый чат в проекте» — новое окно в папке «shop», сообщение уходит и приходит ответ; видно только оно;
   (г) «Завершить» эту сессию — ссылка живёт, экран «Открытых сессий нет»;
@@ -111,8 +111,8 @@ def run(shots: str = ""):
             assert pa.evaluate("document.body.classList.contains('focus-proj')")
             assert pa.evaluate("sessions.map((s) => s.id)") == []      # окно владельца в папке проекта — не видно
             exp = pa.text_content("#focusExp")
-            till = time.strftime("%d.%m", time.localtime(time.time() + 7 * 86400 - 60))
-            assert "shop" in exp and f"Вход действует до {till} (через 7 дн.)" in exp, exp
+            till = time.strftime("%d.%m", time.localtime(time.time() + 30 * 86400 - 60))
+            assert "shop" in exp and f"Вход действует до {till} (через 30 дн.)" in exp, exp
             for path, body in ((f"/api/project?id={oid}", None), (f"/api/project/sessions?id={oid}", None),
                                ("/api/project/session", {"id": oid}), (f"/api/history?w={other}", None),
                                (f"/api/history?w={shop}", None), ("/api/send", {"w": shop, "text": "чужое"}),
@@ -166,19 +166,19 @@ def run(shots: str = ""):
                     rec["exp"] = int(time.time() + 1.5 * 86400)
             f.write_text(json.dumps(data))
             pa.reload()
-            pa.wait_for_selector("#focusExp.soon", timeout=15000)
-            assert "Перезайти через 2 дня" in pa.inner_text("#focusExp"), pa.inner_text("#focusExp")
+            # срок обычной ссылки скользит (30 дней от последнего обращения, T359): «скоро конец» не бывает
+            pa.wait_for_selector("#focusExp", timeout=15000)
+            assert not pa.evaluate("document.getElementById('focusExp').classList.contains('soon')")
             if shots:
                 pa.screenshot(path=f"{shots}/focus-proj-soon-390.png")
             c = device(False, dark=True)
             pc = page(c, url2.replace("/#focus=", "/?theme=dark#focus="))
-            pc.wait_for_selector("#focusExp.soon", timeout=15000)
             pc.wait_for_selector(".focus-proj-empty", timeout=15000)
             assert pc.evaluate("document.documentElement.dataset.theme") == "dark"
             assert pc.evaluate("sessions.map((s) => s.id)") == []
             if shots:
                 pc.screenshot(path=f"{shots}/focus-proj-1366-dark.png")
-            log("(д) за два дня до конца — «Перезайти через 2 дня»; компьютер 1366, тёмная — то же")
+            log("(д) срок скользит — без «скоро конец»; компьютер 1366, тёмная тема")
 
             # ---------- (е) старая ссылка на одну сессию — как раньше ----------
             code, d = po.evaluate("""async (w) => { const r = await fetch("/api/focus/new", { method: "POST",

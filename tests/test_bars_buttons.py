@@ -16,4 +16,4 @@ def test_bars_use_role_size_and_weight():
     upd = re.search(r"\.upd button \{[^}]*\}", INDEX).group(0)
     net = re.search(r"\.net button \{[^}]*\}", INDEX).group(0)
     assert "min-height: 36px" in upd and "font-weight: 500" in upd and "font-weight: 600" not in upd
-    assert "min-height: 36px" in net and "font-weight: 500" in net
+    assert "min-height: 44px" in net and "font-weight: 500" in net

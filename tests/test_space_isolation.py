@@ -324,7 +324,7 @@ def test_every_owner_path_is_closed_to_space(iso):
     for suffix in ("", "?catalog=1"):
         code, d = request(w, "GET", "/api/mcp" + suffix, {}, cookie_of(w))
         assert code == 200 and not leaks(d), (suffix, code, d)
-        assert d["presets"] == [] and d["connectors"] == [] and d["servers"] == [] and d["space"] == "demo", d
+        assert d["servers"] == [] and d["space"] == "demo" and "shared" in d, d       # серверов владельца нет
         assert d["cards"] and not any(c.get("owner") for c in d["cards"]), d["cards"]
 
 

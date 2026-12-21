@@ -75,6 +75,8 @@ FOREVER = 100 * 365 * 86400             # «без срока» — запись
 MEETING = "meeting"                     # вид ссылки: один протокол встречи (meetings.py)
 MEETING_MAX = 50                        # устройств на ссылку на протокол: участники встречи
 MEETING_TTL = 30 * 86400
+KEEP_ALIVE = 30 * 86400                 # пока ссылкой пользуются, срок — 30 дней от последнего обращения (21.12, T359)
+SLIDE_EVERY = 3600                      # срок сдвигаем не чаще раза в час — файл не пишем на каждый запрос
 EXTRA_TTL = 15 * 60                     # дополнительный токен «Открыть на другом устройстве»: одноразовый, 15 минут
 ASKS_KEEP = 86400                       # запросы доступа «Попросить доступ» — сутки, не больше ASKS_MAX
 ASKS_MAX = 50
@@ -200,6 +202,38 @@ class Focus:
     @staticmethod
     def live(rec: dict, now: float | None = None) -> bool:
         return rec.get("state") == "active" and (time.time() if now is None else now) < rec.get("exp", 0)
+
+    @staticmethod
+    def slides(rec: dict) -> bool:
+        """Срок такой ссылки живёт от последнего пользования: обычная ссылка на чат или проект клиента. Срок, который
+        владелец выбрал сам (пространство, демо, протокол), и «без срока» не трогаем."""
+        return rec.get("mode") not in (DEMO, SPACE, MEETING) and not rec.get("forever") and not rec.get("owner_link")
+
+    on_auto_extend = None                # panel: сообщение владельцу «продлено автоматически»
+
+    def _keep(self, rid: str, cookie: str, now: float | None = None) -> None:
+        """Пользуются — срок вперёд (раз в ``SLIDE_EVERY``). Срок вышел, а устройство то же (cookie совпадает) — тихо
+        продлеваем и пускаем: человек не должен упираться в «410» из-за срока (владелец 21.12: «разблокируй доступ»).
+        Отозванную и закрытую ссылку это не оживляет."""
+        now = time.time() if now is None else now
+        try:
+            with self._locked():
+                d = self._load()
+                rec = d.get(rid)
+                if not rec or rec.get("state") != "active" or not self.slides(rec) or not self._match(rid, rec, cookie):
+                    return
+                lapsed = now >= rec.get("exp", 0)
+                if not lapsed and rec.get("exp", 0) - now > KEEP_ALIVE - SLIDE_EVERY:
+                    return
+                rec["exp"] = int(now + KEEP_ALIVE)
+                if lapsed:
+                    rec["autoext"] = int(now)
+                self._save(d)
+            if lapsed and self.on_auto_extend:
+                with contextlib.suppress(Exception):
+                    self.on_auto_extend({**rec, "id": rid})
+        except OSError:
+            pass
 
     @staticmethod
     def is_demo(rec: dict) -> bool:
@@ -392,8 +426,28 @@ class Focus:
                              "auth_taken", 409)
             fresh = auth.get(kind) is None
             auth[kind], auth[kind + "_label"] = value, str(label)[:80]
+            if kind == "email":
+                auth.pop("email_pending", None)          # подтверждённый адрес вытесняет неподтверждённый
             self._save(d)
             return fresh
+
+    def bind_pending(self, rid: str, value: str) -> None:
+        """Адрес «не подтверждён» (владелец 21.12: «почта — альтернативный метод, не блокирующий основной»): записан у
+        ссылки сразу, без кода, и работе не мешает. Входа с нового устройства он НЕ даёт: ``by_auth`` видит только
+        подтверждённый адрес (``auth.email``) — для него нужен код. Подтверждённый уже есть — ``Denied``."""
+        with self._locked():
+            d = self._load()
+            rec = d.get(str(rid or ""))
+            if not rec or not self.live(rec):
+                raise Gone(self.why(rec) if rec else "Ссылки уже нет.", self.reason(rec) if rec else "bad")
+            if not self.may_auth(rec):
+                raise Denied("по этой ссылке вход не сохраняется")
+            auth = rec.setdefault("auth", {})
+            if auth.get("email") is not None:
+                raise Denied("По этой ссылке уже сохранён другой адрес почты. Попросите у владельца новую ссылку.",
+                             "auth_taken", 409)
+            auth["email_pending"] = str(value)[:254]
+            self._save(d)
 
     def by_auth(self, kind: str, value) -> str | None:
         """id новейшей действующей ссылки, где сохранён этот адрес или Telegram; нет — None."""
@@ -428,7 +482,10 @@ class Focus:
     def saved(rec: dict) -> dict:
         """Что сохранено: {email: адрес, tg: имя} — только подписи."""
         auth = rec.get("auth") or {}
-        return {k: auth[k + "_label"] for k in ("email", "tg") if auth.get(k) is not None}
+        out = {k: auth[k + "_label"] for k in ("email", "tg") if auth.get(k) is not None}
+        if "email" not in out and auth.get("email_pending"):
+            out["email_pending"] = auth["email_pending"]          # не подтверждён: входа с другого устройства нет
+        return out
 
     # ---------- «Попросить доступ» (страница без действующей ссылки) ----------
     def _asks_path(self) -> Path:
@@ -438,14 +495,47 @@ class Focus:
         """Запрос доступа: {id, rid, name, why, note, device, at}. ``rid`` — запись, если её удалось узнать."""
         rec = self._load().get(rid) if rid else None
         aid, now = secrets.token_hex(6), int(time.time())
+        secret = secrets.token_urlsafe(24)                    # только у просящего: им заберёт доступ
         a = {"rid": rid if rec else "", "name": (rec or {}).get("name", ""), "why": str(why or "")[:20],
-             "note": " ".join(str(note or "").split())[:120], "device": str(device or "")[:60], "at": now}
+             "note": " ".join(str(note or "").split())[:120], "device": str(device or "")[:60], "at": now,
+             "claim": _h(secret)}
         p = self._asks_path()
         with jstore.locked(p):
             d = {k: v for k, v in jstore.load(p).items() if now - v.get("at", 0) < ASKS_KEEP}
             d[aid] = a
             jstore.save(p, dict(list(d.items())[-ASKS_MAX:]), ensure_ascii=False)
-        return {"id": aid, **a}
+        return {"id": aid, **{k: v for k, v in a.items() if k != "claim"}, "secret": secret}
+
+    def allow_ask(self, aid: str) -> dict:
+        """«Пустить» — одно нажатие владельца: запрос разрешён; вышедший срок ссылки продлевается. Само устройство
+        заберёт доступ по своему секрету (``claim_ask``). Нет ссылки у запроса — ``LookupError``."""
+        p = self._asks_path()
+        with jstore.locked(p):
+            d = jstore.load(p)
+            a = d.get(str(aid or ""))
+            if not a or int(time.time()) - a.get("at", 0) >= ASKS_KEEP:
+                raise LookupError("запроса нет или прошли сутки")
+            if not a.get("rid") or not self._load().get(a["rid"]):
+                raise LookupError("у запроса нет ссылки — выпустите новую или выберите ссылку")
+            a["allowed"] = int(time.time())
+            jstore.save(p, d, ensure_ascii=False)
+        rec = self._load().get(a["rid"])
+        if rec and rec.get("state") == "active" and not self.live(rec):
+            self.extend(a["rid"], 30)
+        return {"ok": True, "name": a.get("name", "")}
+
+    def claim_ask(self, aid: str, secret: str, device: str = "") -> tuple[str, dict] | None:
+        """Устройство, которое просило доступ, забирает его после «Пустить»: (cookie, запись) один раз; иначе None."""
+        p = self._asks_path()
+        with jstore.locked(p):
+            d = jstore.load(p)
+            a = d.get(str(aid or ""))
+            if (not a or not a.get("allowed") or a.get("claimed")
+                    or not hmac.compare_digest(str(a.get("claim") or ""), _h(str(secret or "")))):
+                return None
+            a["claimed"] = int(time.time())
+            jstore.save(p, d, ensure_ascii=False)
+        return self.grant(a["rid"], device)
 
     def ask_get(self, aid: str) -> dict:
         """Запрос доступа и его ссылка (для владельца): {id, ..., link: {id, name, w, proj, mode, used, max, live}}."""
@@ -457,8 +547,9 @@ class Focus:
         if rec:
             link = {"id": a["rid"], "name": rec.get("name", ""), "w": rec.get("w") or "", "proj": rec.get("proj"),
                     "mode": rec.get("mode") or "", "used": len(self._devs(dict(rec))), "max": self.limit_of(rec),
-                    "live": self.live(rec), "why": "" if self.live(rec) else self.why(rec)}
-        return {"id": str(aid), **a, "link": link}
+                    "live": self.live(rec), "state": rec.get("state") or "active",
+                    "why": "" if self.live(rec) else self.why(rec)}
+        return {"id": str(aid), **{k: v for k, v in a.items() if k != "claim"}, "link": link}
 
     def rid_by_token(self, token: str) -> str:
         """Запись по токену — любая, даже погасшая (для «Попросить доступ» сверх лимита и после срока); нет — ""."""
@@ -476,6 +567,13 @@ class Focus:
             if not k:
                 raise Gone("Ссылка неверна или устарела — попросите новую.", "bad")
             rec = d[k]
+            if not self.live(rec) and rec.get("state") == "active" and self.slides(rec) and self._match(k, rec, cookie):
+                now = time.time()                                # то же устройство: вышедший срок — не повод не пускать
+                rec["exp"], rec["autoext"] = int(now + KEEP_ALIVE), int(now)
+                self._save(d)
+                if self.on_auto_extend:
+                    with contextlib.suppress(Exception):
+                        self.on_auto_extend({**rec, "id": k})
             if not self.live(rec):
                 raise Gone(self.why(rec), self.reason(rec), k)
             if self.is_demo(rec) or self.is_meeting(rec):
@@ -579,6 +677,8 @@ class Focus:
         rec = self._load().get(rid) if rid else None
         if not rec or not self._match(rid, rec, cookie):
             raise Gone("Фокус-ссылка не открыта на этом устройстве. Откройте ссылку ещё раз.", "nodevice")
+        self._keep(rid, cookie)                          # пользуются — срок вперёд; вышел — продлить
+        rec = self._load().get(rid) or rec
         if not self.live(rec):
             raise Gone(self.why(rec), self.reason(rec), rid)
         self._seen(rid, cookie)
@@ -626,7 +726,7 @@ class Focus:
         with self._locked():
             d = self._load()
             rec = d.get(rid)
-            if not rec or not self.live(rec):
+            if not rec or rec.get("state") != "active":     # и вышедшую по сроку можно отозвать — продление не оживит
                 return False
             rec.update(state=state, ended=int(time.time()))
             self._save(d)
@@ -883,7 +983,8 @@ class Focus:
         out = [{"id": k, "name": v.get("name", ""), "w": v.get("w"), "space": v.get("space"), "proj": v.get("proj"),
                 "created": v.get("created"), "browser": bool(v.get("browser")), "auto_adopt": Focus.auto_adopt(v),
                 "agents": sorted(Focus.allowed_agents(v)),
-                "exp": v.get("exp"), "forever": bool(v.get("forever")), "opened": v.get("opened"),
+                "exp": v.get("exp"), "autoext": v.get("autoext"), "forever": bool(v.get("forever")),
+                "opened": v.get("opened"),
                 "device": v.get("device", ""),
                 **({"profile": v["profile"], "devices": len(v.get("devs") or {}), "max": v.get("max", 0)}
                    if v.get("profile") else {}),

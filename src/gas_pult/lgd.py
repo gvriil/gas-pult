@@ -135,8 +135,9 @@ def release(repo: Path | str, commit: str = "HEAD", major: int | None = None) ->
     if tag := exact(repo, commit):
         return {"tag": tag, "created": False, **info(repo, tag)}
     p = plan(repo, commit, major)
-    git(repo, "tag", "-a", p["tag"], commit, "-m", json.dumps({k: p[k] for k in ("prev", "kinds", "ids", "lines")},
-                                                               ensure_ascii=False))
+    who = ["-c", "user.name=Лагода", "-c", "user.email=lgd@localhost"]  # тегу нужен автор (в CI git пуст)
+    git(repo, *who, "tag", "-a", p["tag"], commit, "-m",
+        json.dumps({k: p[k] for k in ("prev", "kinds", "ids", "lines")}, ensure_ascii=False))
     return {**p, "created": True}
 
 

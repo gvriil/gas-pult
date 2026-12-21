@@ -27,9 +27,10 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/model/default", "/api/balance/clear", "/api/module/delete", *TERM,
               "/api/stopped/clear",
               "/api/desktop/open",
-              "/api/tasks", "/api/tracks", "/api/tracks/act", "/api/deadlines", "/api/board", "/api/overview",
+              "/api/tasks", "/api/tracks", "/api/tracks/act", "/api/attention", "/api/deadlines", "/api/board",
+              "/api/overview",
               "/api/tasks/add", "/api/tasks/update", "/api/tasks/remove", "/api/tasks/run",
-              "/api/focus/asks",
+              "/api/focus/asks", "/api/focus/ask/allow",
               "/api/spaces", "/api/invite/new", "/api/space/task", "/api/space/connect", "/api/space/budget/add",
               "/api/setup/status", "/api/setup/login", "/api/setup/code", "/api/setup/cancel", "/api/setup/logout",
               "/api/login/code", "/api/login/check"}          # шторка «Нужен вход» (logins.py) — только владельцу
@@ -195,7 +196,7 @@ SPACE_OK |= set(SPACE_PROJ)
 SPACE_OK |= {"/api/instr", "/api/instr/file", "/api/instr/file/remove", "/api/instr/text"}
 # Свои интеграции пространства (GAS-38 (в), space_mcp.py): список, «Подключить», «Отключить» — только своего.
 SPACE_MCP = ("/api/space/mcp", "/api/space/mcp/add", "/api/space/mcp/remove")
-SPACE_OK |= set(SPACE_MCP)
+SPACE_OK |= set(SPACE_MCP) | {"/api/calendars/icloud/check"}      # «Проверить» iCloud перед подключением
 # Черновики действий коннекторов (drafts.py): список, «Да», «Нет» — только свои (владельца или своего пространства);
 # «Да» — как команда на сервере: свежей сессии браузера — после кода.
 DRAFTS = ("/api/drafts", "/api/drafts/yes", "/api/drafts/no", "/api/drafts/retry")   # retry — снова ждёт «Да»
@@ -218,14 +219,15 @@ SPACE_EMPTY = {"/api/mcp": {"servers": [], "presets": [], "connectors": [], "car
 # перенести его в SPACE_OK (его тут же проверит test_space_isolation).
 SPACE_CLOSED = frozenset({
     *MESSENGERS, *MAILBOX, *INBOX,
-    "/api/calendars/icloud/check",     # «Проверить» iCloud: пространству — отдельным шагом (после решения владельца)
     "/api/active", "/api/agy", "/api/agy/prefs", "/api/bridge/bridge.mjs", "/api/bridge/claim", "/api/bridge/code",
     "/api/bridge/install.ps1", "/api/bridge/install.sh", "/api/bridge/rpc", "/api/bridge/ws", "/api/commands",
     "/api/confirm/check", "/api/confirm/start", "/api/confirm/verify", "/api/debug/shell/end",
     "/api/debug/shell/new", "/api/debug/shells", "/api/demo/info", "/api/drafts/check", "/api/email",
     "/api/email/bind", "/api/email/confirm", "/api/email/options", "/api/email/remove", "/api/files",
-    "/api/files/revoke", "/api/focus/ask", "/api/focus/auth", "/api/focus/auth/email",
-    "/api/focus/auth/email/verify", "/api/focus/auth/tg", "/api/focus/back", "/api/focus/back/email",
+    "/api/files/revoke", "/api/focus/ask", "/api/focus/ask/allow", "/api/focus/ask/state",
+    "/api/focus/auth", "/api/focus/auth/email",
+    "/api/focus/auth/email/verify", "/api/focus/auth/key", "/api/focus/auth/key/verify", "/api/focus/auth/tg",
+    "/api/focus/back", "/api/focus/back/email", "/api/focus/back/key", "/api/focus/back/key/verify",
     "/api/focus/back/email/verify", "/api/focus/back/tg", "/api/focus/bridge", "/api/focus/bridge/pair",
     "/api/focus/bridge/private", "/api/focus/bridge/revoke", "/api/focus/device", "/api/focus/device/drop",
     "/api/focus/devices", "/api/focus/extend", "/api/focus/guard/email", "/api/focus/guard/options",
@@ -287,7 +289,8 @@ FOCUS_POST |= {"/api/focus/device"}
 # «Сохранить вход» по фокус-ссылке (владелец 12.12): почта или свой Telegram — только своя запись (H.focus_do);
 # демо-ссылке этих путей нет
 FOCUS_AUTH_GET = {"/api/focus/auth", "/api/focus/auth/tg"}
-FOCUS_AUTH_POST = {"/api/focus/auth/email", "/api/focus/auth/email/verify", "/api/focus/auth/tg"}
+FOCUS_AUTH_POST = {"/api/focus/auth/email", "/api/focus/auth/email/verify", "/api/focus/auth/tg", "/api/focus/auth/key",
+                   "/api/focus/auth/key/verify"}
 FOCUS_GET |= FOCUS_AUTH_GET
 FOCUS_POST |= FOCUS_AUTH_POST
 FOCUS_NO_W = {"/api/meta", "/api/whatsnew", "/api/sessions", "/api/upload", "/api/stt", "/api/logout", "/api/mcp",

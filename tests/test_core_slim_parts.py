@@ -14,4 +14,4 @@ def test_core_has_only_stubs():
 
 
 def test_core_size_has_margin():
-    assert len(CORE.encode()) <= 730_000       # потолок 760 000; запас ≥ 30 КБ
+    assert len(CORE.encode()) <= 730_000       # потолок 760 000; запас ≥ 30 КБ (21.12: ядро вынесено до 697,7 КБ)

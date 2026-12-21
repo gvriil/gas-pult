@@ -72,7 +72,7 @@ def test_waiting_poll_and_toolcard_sync_in_ui():
 def test_hint_button_visible_with_attached_files_and_enter_uses_hint():
     html = (WEB / "index.html").read_text(encoding="utf-8")
     assert '$("hintBtn").hidden = !hint || typed;' in html
-    assert 'const typed = $("input").value.trim() || (!files.length && hint ? hint : "");' in html
+    assert 'const typed = $("input").value.trim();' in html and "пустое поле + Enter — не отправка" in html   # T315
 
 
 # ---------- #21: скачивание документов проекта владельцем и по фокус-ссылке ----------

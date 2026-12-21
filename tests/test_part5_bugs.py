@@ -19,7 +19,7 @@ def test_every_used_icon_exists():
 def test_terminal_fills_height_and_phone_header():
     assert "min-height: calc(var(--app-h, 100dvh) - 320px); }" in INDEX
     assert ".term pre { margin-top: auto !important; }" in INDEX
-    assert "@media (max-width: 480px) { .top .hpill span { display: none; }" in INDEX
+    assert "@media (max-width: 480px) { .top .hpill span, .s-top .hpill span { display: none; }" in INDEX   # T329/T328
 
 
 def test_provider_gap_bar_shown_once():

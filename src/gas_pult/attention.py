@@ -1,0 +1,149 @@
+"""«Требует действия» (#1020, срез P0 21.12): что у владельца просрочено, что на сегодня и от кого нет ответа.
+
+Читает **текущие** данные — задачи пульта (``tasks.py``) и поручения команды ``track`` (``tracks.py``) — и ничего не
+пишет и не переносит. Действия над пунктами идут существующими адресами: ``/api/tasks/update`` и ``/api/tracks/act``.
+
+Три вкладки по правилам GTD «Waiting For» и «один ответственный» (DRI):
+``promised_by_me`` («Я обещал»), ``promised_to_me`` («Мне обещали»), ``waiting`` («Жду ответа»). У пункта одно имя
+ответственного (``who``), срок (``due``), дата проверки (``check``). Экран «Сегодня» берёт только отклонения
+(``deviations``): просрочено, срок сегодня, «Жду ответа» без ответа дольше двух суток. Поручения агентам (окна, штаб)
+считаются отдельно (``system``) и в списки людей не попадают — иначе сто зависших записей закроют настоящие.
+"""
+
+from __future__ import annotations
+
+import time
+from datetime import datetime
+
+from gas_pult import taskcore
+
+NO_REPLY_H = 48                    # без ответа дольше — отклонение
+WEEK_H = 7 * 24
+CHECK_AFTER_H = 48                 # дата проверки у поручения без срока: через двое суток после последнего движения
+CLOSED = ("закрыта",)
+DONE_TRACK = ("готово", "закрыта")
+LABELS = {"overdue": "Просрочено", "due_today": "Срок сегодня", "accept": "Примите результат",
+          "no_reply": "Нет ответа"}
+
+
+def _ts(s) -> float:
+    try:
+        return time.mktime(time.strptime(str(s or "")[:16], "%Y-%m-%d %H:%M"))
+    except (ValueError, OverflowError):
+        return 0.0
+
+
+def _day(ts: float) -> str:
+    return datetime.fromtimestamp(ts).strftime("%Y-%m-%d")
+
+
+def _name(to: str, known) -> tuple[str, str]:
+    """(имя, вид): ``contact`` / ``agent`` / ``owner`` / ``unknown`` — по тем же правилам, что и при переносе."""
+    kind, name, _ = taskcore.guess_person(to, known)
+    return (name or taskcore.recipient(to) or "—"), kind
+
+
+def _task_item(t: dict, today: str) -> dict:
+    due = str(t.get("due") or "")
+    other = str(t.get("to") or t.get("with") or "")
+    return {"key": "t:" + str(t["id"]), "src": "task", "id": str(t["id"]), "title": str(t.get("title") or ""),
+            "who": "владелец", "who_kind": "owner", "with": other, "due": due,
+            "check": due or str(t.get("remind_at") or "")[:10],
+            "state": str(t.get("status") or "todo"), "chat": str(t.get("chat_now") or ""),
+            "reason": "overdue" if due and due < today else "due_today" if due == today else ""}
+
+
+def _track_item(t: dict, known, now: float) -> dict:
+    who, kind = _name(t.get("to"), known)
+    upd = _ts(t.get("updated") or t.get("created"))
+    return {"key": "r:" + str(t["id"]), "src": "track", "id": str(t["id"]), "title": str(t.get("what") or ""),
+            "who": who, "who_kind": kind, "with": "", "due": "",
+            "check": _day(upd + CHECK_AFTER_H * 3600) if upd else "", "state": str(t.get("state") or "передана"),
+            "chat": str(t.get("window") or ""), "silent_h": round((now - upd) / 3600, 1) if upd else 0.0,
+            "reason": ""}
+
+
+def known_from(raw_tracks: list[dict], members: list[dict] | None = None) -> frozenset[str]:
+    """Кого считать человеком: кому уже писали в Telegram (``watch = tg:…``) и участники пульта. По имени без такого
+    доказательства контакт не заводим (D6): пункт остаётся с именем как есть и видом ``unknown``."""
+    return frozenset(taskcore.known_people(raw_tracks, members, None))
+
+
+def draft(it: dict) -> str:
+    """Черновик напоминания: текст готов, отправляет владелец сам (по «Да»); пульт его никуда не шлёт."""
+    due = f" Срок — {it['due']}." if it.get("due") else ""
+    return f"Напоминаю: «{it['title'][:160]}».{due} Как продвигается? Нужно ли что-то от меня?"
+
+
+def build(tasks: list[dict], track_list: list[dict], *, now: float | None = None, known=frozenset()) -> dict:
+    """``tasks`` — ``panel.task_list()``, ``track_list`` — ``tracks.listing()["tasks"]``; ``known`` — имена людей с
+    доказательством (``taskcore.known_people``). Возвращает вкладки, отклонения, обзор недели и счётчики."""
+    now = time.time() if now is None else now
+    today = _day(now)
+    tabs: dict[str, list] = {"promised_by_me": [], "promised_to_me": [], "waiting": []}
+    week: dict[str, list] = {"done": [], "stuck": [], "remind": []}
+    system = {"agent_open": 0, "agent_silent": 0, "owner_tasks_other": 0}
+
+    for t in tasks:
+        if not isinstance(t, dict) or not t.get("id"):
+            continue
+        if t.get("status") == "done":
+            if now - float(t.get("done_at") or 0) <= WEEK_H * 3600:
+                week["done"].append({**_task_item(t, today), "reason": ""})
+            continue
+        it = _task_item(t, today)
+        if t.get("team_to") or not (t.get("by") == "owner" or it["due"]):
+            system["owner_tasks_other"] += 1                # отчёты и дела агентов без срока — не «обещания»
+            continue
+        tabs["promised_by_me"].append(it)
+
+    for t in track_list:
+        if not isinstance(t, dict) or not t.get("id"):
+            continue
+        state = str(t.get("state") or "передана")
+        it = _track_item(t, known, now)
+        upd = _ts(t.get("updated") or t.get("created"))
+        if state in DONE_TRACK:
+            if upd and now - upd <= WEEK_H * 3600:
+                week["done"].append(it)
+            if state == "готово" and it["who_kind"] != "agent":     # исполнитель закончил, владелец не принял (D2)
+                it["reason"] = "accept"
+                tabs["promised_to_me"].append(it)
+            continue
+        if not t.get("open", True):
+            continue
+        if it["who_kind"] == "agent":
+            system["agent_open"] += 1
+            system["agent_silent"] += it["silent_h"] >= NO_REPLY_H
+            continue
+        if t.get("owner"):                                 # мяч у владельца: они ответили или ждут решения
+            tabs["promised_by_me"].append(it)
+        elif state == "передана":
+            if it["silent_h"] >= NO_REPLY_H:
+                it["reason"] = "no_reply"
+            tabs["waiting"].append(it)
+        else:
+            tabs["promised_to_me"].append(it)
+
+    dev = [i for tab in tabs.values() for i in tab if i["reason"] in LABELS]
+    order = {"overdue": 0, "due_today": 1, "accept": 2, "no_reply": 3}
+    dev.sort(key=lambda i: (order[i["reason"]], i["due"] or "9", -i.get("silent_h", 0.0)))
+    for i in dev:
+        i["label"] = LABELS[i["reason"]]
+    for tab in tabs.values():
+        tab.sort(key=lambda i: (i["due"] or "9999", -i.get("silent_h", 0.0)))
+    for i in (*tabs["promised_to_me"], *tabs["waiting"], *tabs["promised_by_me"]):
+        if i["reason"] == "no_reply":
+            week["remind"].append(i)
+        if i["reason"] in ("overdue",) or (i["src"] == "track" and i.get("silent_h", 0) >= NO_REPLY_H):
+            week["stuck"].append(i)
+    for tab in tabs.values():
+        for i in tab:
+            i["draft"] = draft(i)
+            i["acts"] = ["done", "remind", "move"] + (["chat"] if i["chat"] else [])
+    for lst in (*week.values(), dev):
+        for i in lst:
+            i.setdefault("draft", draft(i))
+            i.setdefault("acts", ["done", "remind", "move"] + (["chat"] if i["chat"] else []))
+    return {"today": today, "deviations": dev, "tabs": tabs, "week": week, "system": system,
+            "counts": {"deviations": len(dev), **{k: len(v) for k, v in tabs.items()}}}

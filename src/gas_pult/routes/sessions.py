@@ -247,7 +247,9 @@ def new(self, b: dict):
                                   profile=str(b.get("profile") or ""), model=str(b.get("model") or ""),
                                   mode=chatmode.check(b["mode"]) if b.get("mode") else "")
     return panel.new(int(b.get("i", -1)), str(b.get("profile", "")), self.person(), self.terms_uid(),
-                     focus_rec=self.active_focus(), mode=chatmode.check(b["mode"]) if b.get("mode") else "")
+                     focus_rec=self.active_focus(), mode=chatmode.check(b["mode"]) if b.get("mode") else "",
+                     model=str(b.get("model") or ""), effort=str(b.get("effort") or ""),
+                     mcp_off=b.get("mcp_off") if isinstance(b.get("mcp_off"), list) else None)
 
 
 def default_model_set(self, b: dict):

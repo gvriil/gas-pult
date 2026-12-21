@@ -397,8 +397,10 @@ def test_expired_link(server, monkeypatch):
     _, _, cookie = open_link(s)
     real = time.time
     monkeypatch.setattr(focus.time, "time", lambda: real() + focus.TTL + 5)
-    code, r, _ = call(s["base"], "/api/sessions", None, cookie, FX)
-    assert code == 410 and "Срок" in r["error"]
+    code, _r, _ = call(s["base"], "/api/sessions", None, cookie, FX)
+    assert code == 200                                    # то же устройство: вышедший срок продлевается сам (T359)
+    assert s["p"].focus.by_cookie(cookie.split("=", 1)[1])["exp"] > time.time() + 29 * 86400
+    assert call(s["base"], "/api/sessions", None, "", FX)[0] in (401, 403, 410)   # без cookie срок не помогает
 
 
 def test_e2e_focus_in_browser():
@@ -485,7 +487,7 @@ def test_project_link_sees_its_project_only(server, monkeypatch):
     data, made = proj_server(s, monkeypatch)
     d, cookie = proj_link(s)
     code, m, _ = call(s["base"], "/api/meta", None, cookie, FX)
-    assert code == 200 and m["focus"]["proj"] == "p-shop" and m["focus"]["exp"] == d["exp"] and m["focus"]["w"] == ""
+    assert code == 200 and m["focus"]["proj"] == "p-shop" and m["focus"]["exp"] >= d["exp"] and m["focus"]["w"] == ""
     code, r, _ = call(s["base"], "/api/sessions", None, cookie, FX)
     assert r["sessions"] == []                          # окно владельца в папке проекта (@1) по ссылке не видно (25.11)
     for path, body in (("/api/history?w=@1", None), ("/api/send", {"w": "@1", "text": "x"})):

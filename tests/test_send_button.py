@@ -15,7 +15,7 @@ def rule(sel: str) -> str:
 def test_send_is_ink_circle_without_accent():
     body = rule(".tool.send")
     assert "border-radius: 50%" in body and "background: var(--text-primary)" in body and "accent" not in body
-    assert "width: 36px" in body and "height: 36px" in body
+    assert "width: 44px" in body and "height: 44px" in body
 
 
 def test_empty_field_makes_send_a_thin_ring():

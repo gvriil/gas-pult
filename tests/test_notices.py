@@ -16,8 +16,13 @@ from pathlib import Path
 
 import pytest
 
+_JS = Path(__file__).resolve().parents[1] / "src/gas_pult/web/js"
+MOVED = "".join((_JS / f"{n}.js").read_text(encoding="utf-8")   # вынесено из ядра
+                for n in ("spaceviews", "tourrun", "focusviews", "connviews", "voicecards", "accountviews",
+                          "setupviews"))
+
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
-PAGE = (WEB / "index.html").read_text(encoding="utf-8")
+PAGE = (WEB / "index.html").read_text(encoding="utf-8") + MOVED
 CSS = re.sub(r"/\*.*?\*/", "", PAGE[PAGE.index("<style>"):PAGE.index("</style>")], flags=re.S)
 SCRIPT = PAGE[PAGE.index("<script>\n"):]
 E2E = Path(__file__).resolve().parent / "e2e" / "notices_demo.py"
