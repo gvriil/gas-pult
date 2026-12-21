@@ -11,7 +11,7 @@
 
 import threading
 
-from gas_pult import calkeys, connhealth, connwatch, drafts, drive_inbox, inbox, space_mcp, tenants
+from gas_pult import calkeys, connhealth, connwatch, drafts, drive_inbox, harness, inbox, models, space_mcp, tenants
 from gas_pult.access import OWNER_PRESETS
 from gas_pult.mcp import CARDS, CATS, CONNECTORS, CONNECTORS_URL, PRESETS
 from gas_pult.routes import consent
@@ -40,32 +40,51 @@ def mcp_list(self, q: dict):
             "cats": CATS, "cards": [c for c in CARDS if not home or not c.get("owner")]}
 
 
-def focus_list(self, q: dict):
-    """Фокус-ссылка (правило «Чужой человек в чате — не владелец»): ресурсы владельца — его серверы, коннекторы
-    claude.ai его аккаунта, почта, Telegram, Диск, ключи — не видны и не предлагаются. Ссылка в пространство — список
-    своего пространства (``space_mcp``); без пространства — пусто."""
-    slug = (self.focused or {}).get("space")
+def shared_by_owner(guest: bool) -> list[dict]:
+    """«Подключено владельцем»: модели и агенты, которые человек или гость по ссылке получает по ключам владельца.
+    Только названия — ни ключей, ни аккаунтов, ни путей (владелец 21.12: гостям — как админу)."""
+    out = [{"id": "agent:claude", "title": "Claude Code", "kind": "agent", "by": "owner"}]
+    for a in harness.available():
+        if a.get("owner_only") or (guest and a.get("no_guest")):
+            continue
+        out.append({"id": "agent:" + a["id"], "title": a["title"], "kind": "agent", "by": "owner"})
+    out += [{"id": "model:" + m["id"], "title": m["title"], "kind": "model", "by": "owner"}
+            for m in models.BY_ID.values()]
+    return out
+
+
+def own_catalog(self, q: dict, slug: str, focus: bool) -> dict:
+    """Тот же каталог «Подключений», что у владельца и админа (карточки, группы, порядок, «где взять»), но свои
+    подключения — в пространстве человека (``space_mcp``: ключи его, пульт значений не отдаёт) и без ресурсов
+    владельца: его серверы, коннекторы claude.ai, почта, Telegram, Диск, календарь, заметки, iCloud. ``shared`` —
+    что подключено владельцем (названия). Фокус-ссылка без пространства своих подключений не хранит: ``needs_space``."""
     servers: list = []
     if slug and q.get("catalog") != "1":
         try:
             servers = space_mcp.listing(slug)
         except (ValueError, RuntimeError, OSError):
             servers = []
-    return {"servers": servers, "presets": [], "connectors": [], "connectors_url": "", "personal": True,
-            "focus": True, "space": slug or "", "cats": CATS, "cards": [c for c in CARDS if not c.get("owner")]}
+    out = {"servers": servers, "presets": space_mcp.presets() if slug else [], "connectors": CONNECTORS,
+           "connectors_url": CONNECTORS_URL, "personal": True, "space": slug or "", "cats": CATS,
+           "cards": [c for c in CARDS if not c.get("owner")], "shared": shared_by_owner(focus)}
+    if focus:
+        out["focus"] = True
+    if not slug:
+        out["needs_space"] = "Свои подключения хранятся в пространстве: у этой ссылки пространства нет."
+    return out
+
+
+def focus_list(self, q: dict):
+    """Фокус-ссылка (правило «Чужой человек в чате — не владелец»): тот же каталог, что у владельца, но ресурсы
+    владельца — его серверы, коннекторы claude.ai его аккаунта, почта, Telegram, Диск, ключи — не видны. Своё — в
+    пространстве ссылки (``own_catalog``); без пространства — каталог без подключения кнопкой."""
+    return own_catalog(self, q, (self.focused or {}).get("space") or "", True)
 
 
 def space_list(self, q: dict, slug: str):
-    """Участник и админ пространства: тот же экран «Подключения», но без ресурсов владельца — свои серверы пространства
-    (``space_mcp``) и карточки «Связь» и «Данные», которые не только владельцу. Ответ той же формы, что у владельца."""
-    servers: list = []
-    if q.get("catalog") != "1":
-        try:
-            servers = space_mcp.listing(slug)
-        except (ValueError, RuntimeError, OSError):
-            servers = []
-    return {"servers": servers, "presets": [], "connectors": [], "connectors_url": "", "personal": True,
-            "space": slug, "cats": CATS, "cards": [c for c in CARDS if not c.get("owner")]}
+    """Участник и админ пространства: тот же экран «Подключения» и тот же каталог, свои серверы пространства
+    (``space_mcp``), карточки «Связь» и «Данные», которые не только владельцу. Ответ той же формы, что у владельца."""
+    return own_catalog(self, q, slug, False)
 
 
 def _health(self):
