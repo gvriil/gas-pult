@@ -129,9 +129,7 @@ def test_second_address_is_refused(server):
     _, dev = open_link(s)
     call(base, "/api/focus/auth/email", {"email": "ann@example.test"}, dev, FX)
     call(base, "/api/focus/auth/email/verify", {"email": "ann@example.test", "code": code_of(s["outbox"][-1])}, dev, FX)
-    call(base, "/api/focus/auth/email", {"email": "eve@example.test"}, dev, FX)
-    code, d, _ = call(base, "/api/focus/auth/email/verify",
-                      {"email": "eve@example.test", "code": code_of(s["outbox"][-1])}, dev, FX)
+    code, d, _ = call(base, "/api/focus/auth/email", {"email": "eve@example.test"}, dev, FX)
     assert code == 409 and d["code"] == "auth_taken"
 
 
@@ -284,3 +282,47 @@ def test_link_keys_live_apart_from_panel_keys(keyed):
 def test_key_not_offered_for_demo_and_space_links(tmp_path):
     f = focus.Focus(tmp_path / "f.json")
     assert not f.may_auth({"mode": focus.DEMO}) and not f.may_auth({"mode": focus.MEETING})
+
+
+# ---------- вход — только предложение, не блокировка (владелец 21.12) ----------
+def test_link_works_without_touching_save_login(server, monkeypatch):
+    s, base = server, server["base"]
+    monkeypatch.setattr(s["p"], "send", lambda w, text, mid="": False)
+    rid, dev = open_link(s)
+    code, meta, _ = call(base, "/api/meta", None, dev, FX)
+    assert code == 200 and meta["focus"]["id"] == rid and meta["via"] == "focus"
+    assert call(base, "/api/send", {"w": "@1", "text": "привет, пишу сразу"}, dev, FX)[0] == 200   # без входа
+
+
+def test_any_email_saved_at_once_as_unconfirmed_and_work_goes_on(server, monkeypatch):
+    s, base = server, server["base"]
+    monkeypatch.setattr(s["p"], "send", lambda w, text, mid="": False)
+    _rid, dev = open_link(s)
+    code, d, _ = call(base, "/api/focus/auth/email", {"email": "Any.Person@Mail.example"}, dev, FX)
+    assert code == 200 and d["pending"] is True, d
+    assert d["saved"] == {"email_pending": "a***@mail.example"} and "email" not in d["saved"], d       # без кода
+    assert call(base, "/api/send", {"w": "@1", "text": "работаю дальше"}, dev, FX)[0] == 200           # не блокирует
+    _, links, _ = call(base, "/api/focus/list", None, f"{webauth.COOKIE}={s['tok']}")
+    assert links["links"][0]["saved"] == {"email_pending": "any.person@mail.example"}                 # владельцу виден
+    # код не пришёл (письма не доходят) — это не мешает: адрес остаётся неподтверждённым
+    s["p"].email.sender = lambda smtp, msg: (_ for _ in ()).throw(OSError("нет связи"))
+    assert call(base, "/api/focus/auth/email", {"email": "other@mail.example"}, dev, FX)[0] == 200
+
+
+def test_unconfirmed_email_never_opens_a_new_device(server):
+    s, base = server, server["base"]
+    rid, dev = open_link(s)
+    call(base, "/api/focus/auth/email", {"email": "ann@example.test"}, dev, FX)
+    assert s["p"].focus.by_auth("email", "ann@example.test") is None                                   # входа нет
+    s["p"].email.codes.clock = lambda: time.time() + 120
+    before = len(s["outbox"])
+    call(base, "/api/focus/back/email", {"email": "ann@example.test"})
+    assert len(s["outbox"]) == before                                                                  # и код не уходит
+    code, _, cookie = call(base, "/api/focus/back/email/verify", {"email": "ann@example.test", "code": "123456"})
+    assert code == 400 and not cookie
+    # подтвердила кодом — вот теперь вход с другого устройства есть, а «не подтверждён» исчез
+    call(base, "/api/focus/auth/email", {"email": "ann@example.test"}, dev, FX)
+    code, d, _ = call(base, "/api/focus/auth/email/verify",
+                      {"email": "ann@example.test", "code": code_of(s["outbox"][-1])}, dev, FX)
+    assert code == 200 and d["saved"] == {"email": "a***@example.test"}, d
+    assert s["p"].focus.by_auth("email", "ann@example.test") == rid

@@ -44,7 +44,7 @@ function otherWay(root, body) {
 const bad = (res, text) => (res.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(text)}</span></div>`);
 
 // ---------- почта: адрес → код ----------
-function emailForm(box, { start, verify, done }) {
+function emailForm(box, { start, verify, done, optional }) {
   box.innerHTML = `<div class="fa-box"><div class="field"><label for="faMail">Ваша почта</label>
     <input id="faMail" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="name@example.com"></div>
     <button class="btn" type="button" data-fa-send>${ic("send", "s16")}Прислать код</button><div data-fa-res></div></div>`;
@@ -54,13 +54,18 @@ function emailForm(box, { start, verify, done }) {
     const email = inp.value.trim();
     if (!email) return inp.focus();
     let r; try { r = await start(email); } catch (e) { return bad(res, e.message); }
+    // «Сохранить вход» — только предложение, не блокировка (владелец 21.12): адрес уже записан как «не подтверждён»,
+    // работа не ждёт код; код — по желанию. «Продолжить работу» закрывает окно в любой момент.
     box.innerHTML = `<div class="fa-box"><p class="note">${esc(r.message || "Мы отправили код на " + email + ". Он действует 10 минут.")}</p>
-      <div class="field"><label for="faCode">Код из письма</label>
+      ${optional ? `<button class="btn" type="button" data-fa-skip style="min-height:44px">Продолжить работу</button>
+      <p class="note">Код можно ввести сейчас или позже — чат работает и без него.</p>` : ""}
+      <div class="field"><label for="faCode">Код из письма${optional ? " (по желанию)" : ""}</label>
       <input id="faCode" class="fa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="000000"></div>
       <p class="note">Если письмо не пришло за 2 минуты — проверьте «Спам» или войдите через Telegram или Face ID.</p>
       <button class="btn" type="button" data-fa-ok>${ic("check", "s16")}Подтвердить</button><div data-fa-res></div></div>`;
     const code = box.querySelector("#faCode"), res2 = box.querySelector("[data-fa-res]"), ok = box.querySelector("[data-fa-ok]");
-    code.focus();
+    if (optional) box.querySelector("[data-fa-skip]").onclick = () => optional(r);
+    else code.focus();
     ok.onclick = () => busy(ok, "Проверяю…", async () => {
       try { done(await verify(email, code.value.trim())); } catch (e) { bad(res2, e.message); }
     });
@@ -90,7 +95,7 @@ async function tgForm(box, { start, poll, done }) {
 }
 
 // ---------- на устройстве по ссылке: сохранить вход ----------
-const savedLine = (s) => [s.email && "почта " + s.email, s.tg && "Telegram " + s.tg, s.key].filter(Boolean).join(" · ");
+const savedLine = (s) => [s.email && "почта " + s.email, !s.email && s.email_pending && "почта " + s.email_pending + " (не подтверждена)", s.tg && "Telegram " + s.tg, s.key].filter(Boolean).join(" · ");
 const keyOk = (d) => !!d.key && passkeyOk();           // Face ID / ключ: сервер настроен и устройство умеет (не во встроенном окне Telegram)
 
 // ---------- Face ID / ключ: ключ привязан к записи ссылки, не к аккаунту; тот же ввод — «Войти по Face ID» ----------
@@ -117,11 +122,11 @@ export async function save() {
   if (!d.email && !d.tg && !keyOk(d)) return toast("По этой ссылке вход не сохраняется", 5000);
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.focus");
   bg.innerHTML = `<div class="sheet fa-sheet" role="dialog" aria-label="Сохранить вход"><h3>Сохранить вход</h3>
-    <p class="note row-note">Один раз подтвердите Face ID, почту или Telegram — и открывайте этот чат на любом устройстве без ссылки.</p>
+    <p class="note row-note">По желанию: сохраните Face ID, почту или Telegram — и этот чат откроется на другом устройстве без ссылки. Чат работает и без этого.</p>
     ${savedLine(d.saved) ? `<div class="result ok">${ic("check")}<span>Сохранено: ${esc(savedLine(d.saved))}</span></div>` : ""}
     ${keyOk(d) && !d.saved.key ? `<button data-fa="key">${ic("lock")}<span>Face ID или ключ<small>одно касание на этом устройстве</small></span></button>` : ""}
     ${d.tg && !d.saved.tg ? `<button data-fa="tg">${ic("send")}<span>Через Telegram<small>одно нажатие в боте</small></span></button>` : ""}
-    ${d.email && !d.saved.email ? `<button data-fa="email">${ic("file")}<span>По почте<small>пришлём код из 6 цифр</small></span></button>` : ""}
+    ${d.email && !d.saved.email ? `<button data-fa="email">${ic("file")}<span>По почте<small>любой ваш адрес; код — по желанию</small></span></button>` : ""}
     <div data-fa-body></div>
     <button class="cancel" data-close>Закрыть</button></div>`;
   document.body.append(bg);
@@ -133,7 +138,8 @@ export async function save() {
     chosen();
     if (b.dataset.fa === "key") return keyAdd(body, saved);
     if (b.dataset.fa === "email") return emailForm(body, { start: (email) => api("/api/focus/auth/email", { email }),
-      verify: (email, code) => api("/api/focus/auth/email/verify", { email, code }), done: saved });
+      verify: (email, code) => api("/api/focus/auth/email/verify", { email, code }), done: saved,
+      optional: () => { bg.remove(); $("faBar")?.remove(); toast("Адрес сохранён у ссылки. Подтвердить — позже: меню → «Сохранить вход»", 6000); } });
     tgForm(body, { start: () => api("/api/focus/auth/tg", {}), poll: (id) => api("/api/focus/auth/tg?id=" + encodeURIComponent(id)), done: saved });
   });
 }

@@ -42,7 +42,7 @@ function card(x) {
   const chat = !x.proj && sessions.find((y) => y.id === x.w), proj = x.proj || chat?.project || "";
   const pname = projOf(proj)?.name || "";
   const chats = x.proj ? sessions.filter((y) => y.project === x.proj && !y.space) : [];
-  const saved = [x.saved?.email && "почта " + x.saved.email, x.saved?.tg && "Telegram " + x.saved.tg].filter(Boolean).join(" · ");
+  const saved = [x.saved?.email && "почта " + x.saved.email, !x.saved?.email && x.saved?.email_pending && "почта " + x.saved.email_pending + " (не подтверждена)", x.saved?.tg && "Telegram " + x.saved.tg].filter(Boolean).join(" · ");
   sheet(x.proj ? "Проект «" + x.name + "»" : x.name, [
     ...(saved ? [{ info: true, icon: "check", label: "Вход сохранён: " + saved, sub: "человек открывает чат и без ссылки; «Отозвать» закрывает и это" }] : []),
     ...(x.proj ? [{ label: "Новая ссылка на этот проект", icon: "folder", sub: "все чаты проекта", run: () => focusLink(null, x.proj, demo) }]
