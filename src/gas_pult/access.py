@@ -29,7 +29,7 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/desktop/open",
               "/api/tasks", "/api/tracks", "/api/tracks/act", "/api/deadlines", "/api/board", "/api/overview",
               "/api/tasks/add", "/api/tasks/update", "/api/tasks/remove", "/api/tasks/run",
-              "/api/focus/asks",
+              "/api/focus/asks", "/api/focus/ask/allow",
               "/api/spaces", "/api/invite/new", "/api/space/task", "/api/space/connect", "/api/space/budget/add",
               "/api/setup/status", "/api/setup/login", "/api/setup/code", "/api/setup/cancel", "/api/setup/logout",
               "/api/login/code", "/api/login/check"}          # шторка «Нужен вход» (logins.py) — только владельцу
@@ -222,7 +222,8 @@ SPACE_CLOSED = frozenset({
     "/api/confirm/check", "/api/confirm/start", "/api/confirm/verify", "/api/debug/shell/end",
     "/api/debug/shell/new", "/api/debug/shells", "/api/demo/info", "/api/drafts/check", "/api/email",
     "/api/email/bind", "/api/email/confirm", "/api/email/options", "/api/email/remove", "/api/files",
-    "/api/files/revoke", "/api/focus/ask", "/api/focus/auth", "/api/focus/auth/email",
+    "/api/files/revoke", "/api/focus/ask", "/api/focus/ask/allow", "/api/focus/ask/state",
+    "/api/focus/auth", "/api/focus/auth/email",
     "/api/focus/auth/email/verify", "/api/focus/auth/key", "/api/focus/auth/key/verify", "/api/focus/auth/tg",
     "/api/focus/back", "/api/focus/back/email", "/api/focus/back/key", "/api/focus/back/key/verify",
     "/api/focus/back/email/verify", "/api/focus/back/tg", "/api/focus/bridge", "/api/focus/bridge/pair",

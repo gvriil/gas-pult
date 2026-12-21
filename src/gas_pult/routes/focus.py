@@ -92,6 +92,11 @@ def focus_asks(self, q: dict):
     return panel.focus.ask_get(str(q.get("id", "")))
 
 
+def focus_ask_allow(self, b: dict):
+    """POST /api/focus/ask/allow — «Пустить»: владелец одним нажатием разрешает запрос доступа (id запроса)"""
+    return self.panel.focus_ask_allow(str(b.get("id") or ""))
+
+
 def focus_devices(self, q: dict):
     """GET /api/focus/devices — «Сеансы» ссылки: её устройства (название, первый раз, последний раз); свои ссылки"""
     panel = self.panel
@@ -117,7 +122,8 @@ def focus_device(self, b: dict):
 
 
 GET = {"/api/focus/list": focus_list, "/api/focus/asks": focus_asks, "/api/focus/devices": focus_devices}
-POST = {"/api/focus/new": focus_new, "/api/focus/send": focus_send, "/api/focus/qr": focus_qr,
+POST = {"/api/focus/ask/allow": focus_ask_allow,
+        "/api/focus/new": focus_new, "/api/focus/send": focus_send, "/api/focus/qr": focus_qr,
         "/api/focus/browser": focus_browser, "/api/focus/auto": focus_auto, "/api/focus/revoke": focus_revoke,
         "/api/focus/device/drop": focus_device_drop,
         "/api/focus/extend": focus_extend, "/api/focus/forever": focus_forever,

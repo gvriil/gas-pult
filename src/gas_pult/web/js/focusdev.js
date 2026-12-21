@@ -64,7 +64,30 @@ export function gone(text, why) {
   d.querySelector("[data-fd-open]").onclick = () => askForm(d.querySelector("[data-fd-ask]"), why);
   // без ссылки можно вернуться по сохранённому входу (js/focusauth.js) — только когда ссылка сама жива
   if (why === "identity") part("focusguard").then((m) => m.form(d.querySelector(".fd-end"))).catch(() => {});
-  if (["nodevice", "limit", "bad"].includes(why)) part("focusauth").then((m) => m.back(d.querySelector(".fd-end"))).catch(() => {});
+  if (["nodevice", "limit", "bad", "expired"].includes(why)) part("focusauth").then((m) => m.back(d.querySelector(".fd-end"))).catch(() => {});
+  askResume(d.querySelector("[data-fd-ask]"));          // уже просили — ждём «Пустить», не заставляем просить снова
+}
+
+// «Попросить доступ» → владелец нажимает «Пустить» → это устройство само забирает доступ (T359): id и секрет — в localStorage
+const ASKK = "gp.focus.ask";
+const askMemo = (v) => { try { v ? localStorage.setItem(ASKK, JSON.stringify(v)) : localStorage.removeItem(ASKK); } catch (e) { /* приватный режим */ } };
+function askWait(box, a) {
+  box.innerHTML = `<div class="result ok">${ic("check")}<span>Запрос отправлен владельцу.</span></div>
+    <p class="note" style="text-align:left;margin:8px 0 0">Как только владелец нажмёт «Пустить», чат откроется здесь сам. Страницу можно не закрывать.</p>`;
+  const tick = async () => {
+    if (!box.isConnected) return;
+    try {
+      const r = await fetch(`/api/focus/ask/state?id=${encodeURIComponent(a.id)}&secret=${encodeURIComponent(a.secret)}`, { credentials: "same-origin" });
+      const d = await r.json().catch(() => ({}));
+      if (d.state === "ok") { askMemo(null); return location.replace(location.pathname + "?focus"); }
+    } catch (e) { /* сеть — повторим */ }
+    setTimeout(tick, 3000);
+  };
+  setTimeout(tick, 1500);
+}
+function askResume(box) {
+  let a = null; try { a = JSON.parse(localStorage.getItem(ASKK) || "null"); } catch (e) { /* пусто */ }
+  if (box && a?.id && a?.secret && Date.now() - (a.at || 0) < 864e5) askWait(box, a);
 }
 
 // форма «Попросить доступ»: кто вы — владельцу; ссылка — по токену в памяти или id из localStorage
@@ -84,7 +107,9 @@ export function askForm(box, why) {
       if (DEMO) await demoApi("/api/focus/ask", body);
       else {
         const r = await fetch("/api/focus/ask", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify(body) });
-        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "ошибка " + r.status);
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || "ошибка " + r.status);
+        if (j.ask && j.secret) { const a = { id: j.ask, secret: j.secret, at: Date.now() }; askMemo(a); return askWait(box, a); }
       }
       box.innerHTML = `<div class="result ok">${ic("check")}<span>Запрос отправлен владельцу.</span></div>
         <p class="note" style="text-align:left;margin:8px 0 0">Владелец пришлёт новую ссылку сам — в мессенджере или по почте. Эту страницу можно закрыть.</p>`;
@@ -134,6 +159,15 @@ export async function ask(aid, act) {
   let a; try { a = await api("/api/focus/asks?id=" + encodeURIComponent(aid)); } catch (e) { return toast(e.message, 5000); }
   const l = a.link, chat = l && (l.w || l.proj), when = new Date(a.at * 1000).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
   const add = () => device(l.id), fresh = () => focusLink(l.proj ? null : l.w, l.proj || null, l.mode === "demo" ? "demo" : undefined);
+  const extend = async () => {                         // «Продлить и пустить»: срок +30 дней и сразу ссылка для нового устройства
+    try { await api("/api/focus/extend", { id: l.id, days: 30 }); toast("Ссылка продлена на 30 дней", 3000); } catch (e) { return toast("Не вышло: " + e.message, 5000); }
+    return device(l.id);
+  };
+  const letIn = async () => {                          // «Пустить»: одно нажатие — просивший устройство получает доступ сам
+    try { const r = await api("/api/focus/ask/allow", { id: aid }); toast("Пустил" + (r.name ? ": «" + r.name + "»" : "") + " — чат откроется у человека сам", 5000); } catch (e) { toast("Не вышло: " + e.message, 5000); }
+  };
+  if (act === "let") return letIn();
+  if (act === "extend" && l && !["revoked", "closed"].includes(l.state)) return extend();
   if (act === "add" && l?.live) return add();
   if (act === "new" && chat) return fresh();
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.focus");
@@ -142,6 +176,8 @@ export async function ask(aid, act) {
       <dt>Почему</dt><dd>${esc(WHY_T[a.why] || "ссылка не открылась")}</dd>
       ${a.device ? `<dt>Устройство</dt><dd>${esc(a.device)}</dd>` : ""}<dt>Когда</dt><dd>${esc(when)}</dd>
       <dt>Ссылка</dt><dd>${l ? `${esc(l.name || "—")} · ${l.live ? (l.max ? `устройств ${l.used} из ${l.max}` : "действует") : esc(l.why || "не действует")}` : "не определена: человек открыл адрес на новом устройстве"}</dd></dl>
+    ${l && !["revoked", "closed"].includes(l.state) ? `<button data-fd="let">${ic("check")}<span>Пустить<small>в одно нажатие: ссылка продлится, человек войдёт сам</small></span></button>` : ""}
+    ${l && !l.live && !["revoked", "closed"].includes(l.state) ? `<button data-fd="extend">${ic("refresh")}<span>Продлить и пустить<small>срок +30 дней и ссылка для нового устройства — в одно нажатие</small></span></button>` : ""}
     ${l?.live ? `<button data-fd="add">${ic("plus")}<span>Добавить устройство<small>ссылка и QR на 15 минут — для одного устройства</small></span></button>` : ""}
     ${chat ? `<button data-fd="new">${ic("qr")}<span>Новая ссылка<small>на тот же чат; старую можно отозвать в «Фокус-ссылках»</small></span></button>`
       : `<button data-fd="list">${ic("qr")}<span>Фокус-ссылки<small>выберите ссылку или создайте новую</small></span></button>`}
@@ -152,7 +188,7 @@ export async function ask(aid, act) {
     if (e.target === bg || e.target.closest("[data-close]")) return bg.remove();
     const b = e.target.closest("[data-fd]"); if (!b) return;
     bg.remove();
-    return { add, new: fresh, list: focusList }[b.dataset.fd]?.();
+    return { add, new: fresh, list: focusList, extend, let: letIn }[b.dataset.fd]?.();
   });
 }
 
