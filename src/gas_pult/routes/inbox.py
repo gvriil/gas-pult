@@ -39,5 +39,14 @@ def inbox_chat(self, q: dict):
         return inbox.thread(q.get("svc", ""), q.get("chat", ""), int(q.get("limit") or 30))
 
 
+def inbox_task(self, b: dict):
+    """POST /api/inbox/task — «Сделать задачей» из строки ленты: одна задача ядра задач с ``src`` (id строки)"""
+    with scope(self):
+        row = next((r for r in inbox.gather() if r["id"] == str(b.get("id") or "")), None)
+    if row is None:
+        raise LookupError("сообщения уже нет в ленте — обновите список")
+    return inbox.make_task(row, self.panel.tasks)
+
+
 GET = {"/api/inbox": inbox_get, "/api/inbox/chat": inbox_chat}
-POST = {"/api/inbox/read": inbox_read, "/api/inbox/reply": inbox_reply}
+POST = {"/api/inbox/read": inbox_read, "/api/inbox/reply": inbox_reply, "/api/inbox/task": inbox_task}

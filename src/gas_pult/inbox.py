@@ -215,3 +215,16 @@ def run_own(svc: str, pid: str) -> None:
             M.call(svc, "apply", timeout=90, id=pid)
     except Exception as e:
         _core.settle(svc, pid, error=(str(e) or type(e).__name__)[:200])
+
+
+def make_task(row: dict, tasks) -> dict:
+    """«Сделать задачей» из строки ленты: одна запись ``tasks.add`` (ядро задач, без новых таблиц): название — первая
+    строка (≤80), «что дальше» — ответить или прочитать, ``src`` — id строки ленты. Уже есть незакрытая задача с тем же
+    ``src`` — возвращаем её (``dup``), второй не заводим."""
+    src = row["id"][:200]
+    old = next((t for t in tasks.list() if t.get("src") == src and t.get("status") != "done"), None)
+    if old:
+        return {**old, "dup": True}
+    who = f"{row['from']}: " if row.get("from") else ""
+    return tasks.add({"title": (who + row.get("line", ""))[:80] or "Сообщение", "status": "todo", "kind": "other",
+                      "next": "Прочитать письмо" if row["svc"] == "mail" else "Ответить", "src": src}, by="owner")

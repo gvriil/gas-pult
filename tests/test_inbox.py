@@ -103,3 +103,18 @@ def test_thread_for_messenger_and_mail(monkeypatch):
     assert mail["subject"] == "Счёт" and mail["ts"] > 0 and mail["mine"] is False
     with pytest.raises(ValueError, match="нет такого канала"):
         inbox.thread("nope", "1")
+
+
+def test_make_task_is_one_record_in_task_core_without_duplicates(tmp_path):
+    from gas_pult import tasks
+    t = tasks.Tasks(tmp_path / "tasks.json")
+    row = rows()[0]
+    got = inbox.make_task(row, t)
+    assert got["title"].startswith("Анна К.: привет") and got["status"] == "todo" and got["src"] == row["id"]
+    assert got["next"] == "Ответить" and got["by"] == "owner"
+    again = inbox.make_task(row, t)
+    assert again["id"] == got["id"] and again["dup"] is True and len(t.list()) == 1
+    mail = inbox.make_task(rows()[2], t)
+    assert mail["next"] == "Прочитать письмо" and len(t.list()) == 2
+    t.update(got["id"], {"status": "done"})
+    assert inbox.make_task(row, t)["id"] != got["id"]                    # закрытую задачу можно завести заново
