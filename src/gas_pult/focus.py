@@ -392,8 +392,28 @@ class Focus:
                              "auth_taken", 409)
             fresh = auth.get(kind) is None
             auth[kind], auth[kind + "_label"] = value, str(label)[:80]
+            if kind == "email":
+                auth.pop("email_pending", None)          # подтверждённый адрес вытесняет неподтверждённый
             self._save(d)
             return fresh
+
+    def bind_pending(self, rid: str, value: str) -> None:
+        """Адрес «не подтверждён» (владелец 21.12: «почта — альтернативный метод, не блокирующий основной»): записан у
+        ссылки сразу, без кода, и работе не мешает. Входа с нового устройства он НЕ даёт: ``by_auth`` видит только
+        подтверждённый адрес (``auth.email``) — для него нужен код. Подтверждённый уже есть — ``Denied``."""
+        with self._locked():
+            d = self._load()
+            rec = d.get(str(rid or ""))
+            if not rec or not self.live(rec):
+                raise Gone(self.why(rec) if rec else "Ссылки уже нет.", self.reason(rec) if rec else "bad")
+            if not self.may_auth(rec):
+                raise Denied("по этой ссылке вход не сохраняется")
+            auth = rec.setdefault("auth", {})
+            if auth.get("email") is not None:
+                raise Denied("По этой ссылке уже сохранён другой адрес почты. Попросите у владельца новую ссылку.",
+                             "auth_taken", 409)
+            auth["email_pending"] = str(value)[:254]
+            self._save(d)
 
     def by_auth(self, kind: str, value) -> str | None:
         """id новейшей действующей ссылки, где сохранён этот адрес или Telegram; нет — None."""
@@ -428,7 +448,10 @@ class Focus:
     def saved(rec: dict) -> dict:
         """Что сохранено: {email: адрес, tg: имя} — только подписи."""
         auth = rec.get("auth") or {}
-        return {k: auth[k + "_label"] for k in ("email", "tg") if auth.get(k) is not None}
+        out = {k: auth[k + "_label"] for k in ("email", "tg") if auth.get(k) is not None}
+        if "email" not in out and auth.get("email_pending"):
+            out["email_pending"] = auth["email_pending"]          # не подтверждён: входа с другого устройства нет
+        return out
 
     # ---------- «Попросить доступ» (страница без действующей ссылки) ----------
     def _asks_path(self) -> Path:

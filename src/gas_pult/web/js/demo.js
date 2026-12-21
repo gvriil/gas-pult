@@ -676,7 +676,9 @@ function demoApi(path, body) {
   R["/api/focus/guard/email"] = { sent: true, resend_in: 60, ttl: 600, message: "Если это адрес получателя, мы отправили на него код. Он действует 10 минут." };
   R["/api/focus/guard/options"] = { id: "demo", options: {} };
   R["/api/focus/back"] = { email: true, tg: true, key: true };
-  R["/api/focus/auth/email"] = R["/api/focus/back/email"] = { sent: true, resend_in: 60, ttl: 600 };
+  R["/api/focus/back/email"] = { sent: true, resend_in: 60, ttl: 600 };
+  R["/api/focus/auth/email"] = { email: true, tg: true, key: true, saved: { email_pending: "a***@example.com" }, pending: true, code_sent: false,
+    message: "Адрес сохранён у этой ссылки, он пока не подтверждён — работать можно уже сейчас. Подтвердить можно позже, когда письма начнут доходить." };
   R["/api/focus/auth/email/verify"] = R["/api/focus/back/email/verify"] = { email: true, tg: true, saved: { email: "a***@example.com" }, state: "ok" };
   R["/api/focus/auth/key"] = { id: "demo", options: { challenge: "AAAA", user: { id: "AAAA", name: "demo", displayName: "demo" } } };
   R["/api/focus/auth/key/verify"] = { email: true, tg: true, key: true, saved: { key: "Face ID / ключ: 1" } };

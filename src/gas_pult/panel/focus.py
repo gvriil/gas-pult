@@ -170,16 +170,31 @@ class FocusPart:
         saved = focus.Focus.saved(rec)
         if "email" in saved:
             saved["email"] = emailcode.mask(saved["email"])
+        if "email_pending" in saved:
+            saved["email_pending"] = emailcode.mask(saved["email_pending"])
         may = self.focus_auth_methods() if focus.Focus.may_auth(rec) else {"email": False, "tg": False, "key": False}
         if self.fkeys.enabled and (n := len(self.fkeys.list(focus.vuid(rec["id"])))):
             saved["key"] = f"Face ID / ключ: {n}"
         return {**may, "saved": saved}
 
     def focus_email_bind(self, rec: dict, email, ip: str) -> dict:
+        """Адрес — любой, какой человек считает нужным: сразу записывается у ссылки как «не подтверждён», работа не ждёт
+        код. Код — по желанию (письмо уходит, если почта работает; не дошло — ничего не блокируется)."""
         if not focus.Focus.may_auth(rec):
             raise focus.Denied("по этой ссылке вход не сохраняется")
-        return self.email.scoped_start(f"focus:{rec['id']}", email, "для сохранения входа в ваш чат в " + brand.NAME_RU,
-                                       ip)
+        addr = emailcode.normalize(email)
+        if not addr:
+            raise ValueError("Проверьте адрес почты — он записан не так.")
+        self.focus.bind_pending(rec["id"], addr)
+        what = "вашу панель" if rec.get("mode") == focus.SPACE else "ваш чат"
+        sent = {}
+        with contextlib.suppress(Exception):
+            why = f"для сохранения входа в {what} в " + brand.NAME_RU
+            sent = self.email.scoped_start(f"focus:{rec['id']}", email, why, ip)
+        return {**self.focus_auth_info(self.focus.record(rec["id"]) or rec), "pending": True, "code_sent": bool(sent),
+                "message": "Адрес сохранён у этой ссылки, он пока не подтверждён — работать можно уже сейчас. "
+                           + ("Мы отправили код — введите его, чтобы подтвердить и входить с другого устройства."
+                              if sent else "Подтвердить можно позже, когда письма начнут доходить.")}
 
     def focus_email_confirm(self, rec: dict, email, code) -> dict:
         addr = self.email.scoped_verify(f"focus:{rec['id']}", email, code)
