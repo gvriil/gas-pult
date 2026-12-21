@@ -17,8 +17,9 @@ def test_done_tracks_go_to_collapsed_group_at_bottom():
 
 
 def test_waiting_yes_block_folds_and_remembers():
-    assert "data-fold-yes" in DRAFTS and "localStorage.setItem(FOLD" in DRAFTS and 'getItem(FOLD) === "1"' in DRAFTS
-    assert 'aria-expanded="${!off}"' in DRAFTS and "box.__fold" in DRAFTS   # один обработчик
+    assert "data-fold-yes" in DRAFTS and "localStorage.setItem(FOLD" in DRAFTS \
+        and 'v === "1"' in DRAFTS and "getItem(FOLD)" in DRAFTS
+    assert 'aria-expanded="${open}"' in DRAFTS and "box.__fold" in DRAFTS   # один обработчик
 
 
 def test_brief_groups_fold_and_remember():
