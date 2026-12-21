@@ -249,3 +249,14 @@ def test_cli_quadrants(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert out.index("== Q1 · Срочно и важно") < out.index("== Не разобрано") < out.index("== Q2 · Важно")
     assert "срок 2099-01-01" in out
+
+
+def test_src_of_inbox_message_is_kept_trimmed_and_editable(t, stored):
+    """«Сделать задачей» из «Входящих» (#1020): ``src`` = «<канал>:<чат>:<id сообщения>», до 200 знаков."""
+    sid = "whatsapp:1@s.whatsapp.net:A1"
+    a = t.add({"title": "Ответить", "kind": "other", "next": "Ответить", "src": sid}, by="owner")
+    assert t.get(a["id"])["src"] == sid and a["by"] == "owner"
+    b = t.add({"title": "Прочитать", "kind": "other", "next": "Прочитать", "src": "mail:ящик:" + "9" * 300})
+    assert len(t.get(b["id"])["src"]) == 200
+    t.update(a["id"], {"src": "mail:ящик:42"})
+    assert t.get(a["id"])["src"] == "mail:ящик:42" and t.get(a["id"])["status"] == "todo"

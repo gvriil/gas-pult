@@ -73,7 +73,7 @@ TASK_COL = {"id": "id", "title": "title", "next": "next", "status": "status", "k
             "created": "created", "updated": "updated", "done_at": "done_at", "due": "due", "urgent": "priority",
             "important": "priority", "remind_at": "remind_at", "tz": "tz", "reminded_at": "reminded_at",
             "scope": "scope", "proj": "project"}
-TASK_SOURCE = {"chat": "chat", "sid": "sid", "chat_title": "chat_title", "link": "link"}
+TASK_SOURCE = {"chat": "chat", "sid": "sid", "chat_title": "chat_title", "link": "link", "src": "src"}
 TASK_CARD = ("cmd", "phone", "to", "draft", "with", "when", "question", "options", "why", "if_yes", "if_no",
              "if_later", "wait", "recommend", "risk", "undo", "evidence", "answer", "answer_at", "clarify", "result")
 TASK_REPORT = ("device", "browser", "text", "team_to", "shot")
