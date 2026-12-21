@@ -507,7 +507,11 @@ def snap_of(srv, cases) -> dict:
 
 
 @pytest.mark.parametrize("area", AREAS)
-def test_routes_answer_as_before(srv, area):
+def test_routes_answer_as_before(srv, area, monkeypatch):
+    if area == "integr":      # «Подключено владельцем» зависит от установленных агентов: как там, где снят снимок
+        from gas_pult import harness
+        for name in harness.JOURNAL_ONLY:
+            monkeypatch.setattr(harness.HARNESSES[name], "binary", lambda: "/usr/bin/agent")
     got = json.loads(json.dumps(snap_of(srv, AREAS[area])))
     assert got == json.loads((FIX / f"routes_{area}_snap.json").read_text(encoding="utf-8"))
 
