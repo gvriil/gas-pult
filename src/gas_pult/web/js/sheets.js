@@ -19,6 +19,7 @@ function sessionSheet(id) {
     ...(!FOCUS && !split() ? [{ label: "Настройки", icon: "settings", sub: "тема, вход, подключения, команда", run: () => $("settingsBtn").click() }] : []),   // телефон: шапка чата без ⚙ — вход здесь (отзыв 21.12)
     ...(isBoss() && !FOCUS && !split() ? [{ label: "Пользователи", icon: "place", sub: "кто входит в пульт, роли и что видят сотрудники", run: () => peopleSheet() }] : []),
     { label: "Тур по экрану", icon: "spark", sub: "что есть на этом экране — по шагам", run: () => FOCUS ? part("focustour").then((m) => m.start()) : startTour(tourKind(), true) },
+    ...(SLINK ? [{ label: "Сохранить вход", icon: "lock", sub: "почта, Telegram или Face ID — потом откроется без ссылки", run: () => part("focusauth").then((m) => m.save()) }] : []),   // ссылка на пространство
     ...(!FOCUS_DEMO() ? [{ label: "Сообщить об ошибке", icon: "bug", sub: "команда получит задачу и снимок экрана", run: () => part("bugreport").then((m) => m.open(id)) }] : []),   // и в «⋯» — рядом с туром (владелец 23.11: все функции видны)
     ...(cleanTop() && dev() && tab === "chat" ? [{ label: "Экран терминала", icon: "term", run: () => setTab("screen") }] : []),
     // телефон: «Экран», «Задачи» и «Входящие» из шапки чата — сюда (T332)
@@ -368,6 +369,7 @@ function sSettings() {
       ? `<p class="s-lbl">${esc(T("set.mode"))}</p><div class="scn-opts">${["auto", "low", "medium", "high"].map((v) => sChip(curEff === v, `data-seff="${v}"`, T("set.mode." + v))).join("")}</div>` : ""}
     ${SIM.w && canNew() ? `<div class="scn-opts">${sChip(false, 'data-reply="1"', T("set.answers"), ic("chat"))}</div><p class="note">${esc(T("set.answers.sub"))}</p>` : ""}
     ${meta?.role !== "viewer" ? `<div class="scn-opts">${sChip(false, 'data-conn="1"', T("s.conn"), ic("mail"))}</div>` : ""}
+    ${SLINK ? `<div class="scn-opts">${sChip(false, 'data-fsave="1"', "Сохранить вход", ic("lock"))}</div><p class="note">Почта, Telegram или Face ID — и эта панель откроется на новом устройстве без ссылки.</p>` : ""}
     ${meta?.lgd?.label ? `<div class="scn-opts">${sChip(false, 'data-ver="1"', meta.lgd.label + " · " + T("set.ver"), ic("spark"))}</div>` : ""}
     ${meta?.role !== "viewer" && !FOCUS ? `<div class="scn-opts">${sChip(false, 'data-stt="1"', T("set.stt"), ic("mic"))}</div><p class="note">${esc(T("set.stt.sub"))}</p>` : ""}
     <p class="s-lbl">${esc(T("set.theme"))}</p><div class="scn-opts">${["auto", "light", "dark"].map((m) => sChip(m === mode, `data-theme="${m}"`, T("set.theme." + m))).join("")}</div>
@@ -384,6 +386,7 @@ function sSettings() {
     if (b.dataset.reply) { bg.remove(); return sReply(); }
     if (b.dataset.full) { bg.remove(); return switchMode(false); }
     if (b.dataset.conn) { bg.remove(); return part("sconnect").then((m) => m.open()); }
+    if (b.dataset.fsave) { bg.remove(); return part("focusauth").then((m) => m.save()); }
     if (b.dataset.ver) { bg.remove(); return part("whatsnew").then((m) => m.open()); }
     if (b.dataset.stt) { bg.remove(); return part("settings").then((m) => m.sttSheet()); }
     if (b.dataset.caps) { bg.remove(); return capsSheet(); }

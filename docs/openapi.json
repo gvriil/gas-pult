@@ -7175,8 +7175,9 @@
     ],
     "operationId": "post_focus_auth_key_verify",
     "x-access": {
-     "role": "focus",
+     "role": "member",
      "tags": [
+      "SPACE_OK",
       "FOCUS"
      ]
     },
@@ -9945,8 +9946,9 @@
     ],
     "operationId": "get_focus_auth",
     "x-access": {
-     "role": "focus",
+     "role": "viewer",
      "tags": [
+      "SPACE_OK",
       "FOCUS"
      ]
     },
@@ -10612,8 +10614,9 @@
     ],
     "operationId": "post_focus_auth_key",
     "x-access": {
-     "role": "focus",
+     "role": "member",
      "tags": [
+      "SPACE_OK",
       "FOCUS"
      ]
     },
@@ -13856,8 +13859,9 @@
     ],
     "operationId": "post_focus_auth_email_verify",
     "x-access": {
-     "role": "focus",
+     "role": "member",
      "tags": [
+      "SPACE_OK",
       "FOCUS"
      ]
     },
@@ -15480,8 +15484,9 @@
     ],
     "operationId": "post_focus_auth_email",
     "x-access": {
-     "role": "focus",
+     "role": "member",
      "tags": [
+      "SPACE_OK",
       "FOCUS"
      ]
     },
@@ -18991,8 +18996,9 @@
     ],
     "operationId": "get_focus_auth_tg",
     "x-access": {
-     "role": "focus",
+     "role": "viewer",
      "tags": [
+      "SPACE_OK",
       "FOCUS"
      ]
     },
@@ -19033,8 +19039,9 @@
     ],
     "operationId": "post_focus_auth_tg",
     "x-access": {
-     "role": "focus",
+     "role": "member",
      "tags": [
+      "SPACE_OK",
       "FOCUS"
      ]
     },

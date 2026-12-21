@@ -2385,7 +2385,8 @@ def handler(panel: Panel):
             """Cookie фокуса новому устройству человека, подтвердившего почту или Telegram."""
             age = max(60, int(rec["exp"] - time.time()))
             cookie = f"{focus.COOKIE}={value}; Path=/; Max-Age={age}; HttpOnly; Secure; SameSite=Strict"
-            return ("cookie", cookie, {"state": "ok"})
+            mode = {"mode": rec["mode"]} if rec.get("mode") == focus.SPACE else {}
+            return ("cookie", cookie, {"state": "ok", **mode})
 
         def focus_ask(self):
             """«Попросить доступ» со страницы, где ссылка не открылась: ``{token?, id?, why, note}`` — владельцам.

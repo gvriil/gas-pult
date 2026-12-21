@@ -182,6 +182,9 @@ SPACE_PROJ = ("/api/projects", "/api/project", "/api/project/sessions", "/api/pr
 # (``SPACE_AMB``), перезапуск чужого чата — отказ внутри маршрута.
 SPACE_OWN_WINDOW = ("/api/effort", "/api/notify-done", "/api/notify/level")
 SPACE_OK |= set(SPACE_OWN_WINDOW)
+# «Сохранить вход» по ссылке на пространство: обработчик отдаёт только записи ссылки этого устройства (routes/focus.py)
+SPACE_OK |= {"/api/focus/auth", "/api/focus/auth/email", "/api/focus/auth/email/verify", "/api/focus/auth/tg",
+             "/api/focus/auth/key", "/api/focus/auth/key/verify"}
 # Удалить чат и вернуть из корзины — один адрес и для владельца, и для участника (0015): обработчик сам находит, чей чат
 # (``routes.projects.chat_where``); участнику — только своё пространство, чужое окно и проект — «нет».
 SPACE_CHAT = ("/api/chat/delete", "/api/chat/restore", "/api/chat/trash", "/api/chat/move")
