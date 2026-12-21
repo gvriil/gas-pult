@@ -48,12 +48,13 @@ export function paint() {
   const eff = EFFORT.find(([v]) => v === (DRAFT.effort || "")) || EFFORT[0];
   const autoEff = !DRAFT.effort || DRAFT.effort === "auto";
   const mIcon = DRAFT.auto || (claude && autoEff) ? "spark" : claude && !dev() ? MODE_IC[modeKey(DRAFT.effort)] : "chip";
-  const mText = claude && !dev() && !DRAFT.auto
+  const mText = claude && !dev() && !DRAFT.auto && !DRAFT.model          // выбрана модель — её и показываем, а не слово «Обычно» (T370)
     ? (autoEff ? "Авто" : MODE_T[modeKey(DRAFT.effort)])
     : (DRAFT.auto ? T("ex.auto.short") + " · " : "") + (claude ? (DRAFT.model || profTitle(prof))
       : [profTitle(prof), DRAFT.mname || DRAFT.model].filter(Boolean).join(" · "))
       + (claude ? " · усилия: " + eff[1].toLowerCase() : "");
-  $("draftBar").innerHTML = (p ? chip("data-dfold", "folder", DRAFT.place ? "Проект: подберу" : "Проект: " + p.name + " · сменить", DRAFT.place ? "Проект и чат предложу по тексту — отправите вы" : "Проект: куда положить чат") : "")
+  // чип папки — всегда, даже без проектов: в его меню есть «Без проекта» (T370)
+  $("draftBar").innerHTML = chip("data-dfold", "folder", DRAFT.place ? "Проект: подберу" : p ? "Проект: " + p.name + " · сменить" : "Без проекта · выбрать", DRAFT.place ? "Проект и чат предложу по тексту — отправите вы" : "Проект: куда положить чат")
     + (DRAFT.route ? `<button class="dchip${DRAFT.model ? " on" : ""}" type="button" data-droute aria-pressed="${!!DRAFT.model}" title="${esc("Почему: " + DRAFT.route.why)}">${ic(DRAFT.model ? "check" : "spark")}<span>${esc((DRAFT.model ? "" : "Подходит: ") + DRAFT.route.label)}</span></button>` : "")
     + chip("data-dmodel", mIcon, mText, claude && !dev() ? "Авто, быстро, обычно или глубоко; «Точнее…» — модель и усилие" : "Модель и усилие — один выбор", !!(DRAFT.model || DRAFT.effort || DRAFT.auto))
     + chip("data-dmode", MODE_ICON[DRAFT.mode || "normal"], "Режим: " + (MODES[DRAFT.mode || "normal"]?.label || "Обычный").toLowerCase(),
@@ -105,7 +106,8 @@ $("draftBar").onclick = (e) => {
     return back();
   }
   if (f) return popMenu(f, [...(meta?.role === "owner" ? [{ label: "Подобрать по смыслу", icon: "spark", on: !!DRAFT.place, run: () => { DRAFT.place = true; back(); } }, { sep: true }] : []), ...(projData?.projects || []).filter((p) => !p.archived).map((p) => ({ label: p.name, icon: "folder", on: !DRAFT.place && p.id === DRAFT.proj, run: () => { DRAFT.proj = p.id; DRAFT.place = false; back(); } })),
-    { sep: true }, { label: "Новый проект…", sub: "название можно по-русски", icon: "plus", run: () => newProject() }]);
+    { sep: true }, { label: "Без проекта", sub: "личное или разовое дело", icon: "chat", on: !DRAFT.place && !projOf(DRAFT.proj), run: () => { Object.assign(DRAFT, { proj: "", place: false }); back(); } },
+    { label: "Новый проект…", sub: "название можно по-русски", icon: "plus", run: () => newProject() }]);
   if (m) return part("picker").then((x) => x.open());                 // модель и усилие — одно окно (js/picker.js)
   if (mc) return mcpMenu(mc);
 };
@@ -186,7 +188,7 @@ export async function send() {
     const mode = dr.mode ? { mode: dr.mode } : {};     // режим — запросом; сервер откажет агенту без режимов, текст остаётся
     const d = dr.opened || (p
       ? await api("/api/project/session", { id: dr.proj, profile: dr.profile, model: dr.model || "", mcp_off: off, effort: dr.effort || "", ...mode })
-      : await api("/api/new", { name: "", effort: dr.effort || "", ...mode, ...(meta?.space ? { profile: dr.profile || "", model: dr.model || "" } : {}) }));
+      : await api("/api/new", { name: "", effort: dr.effort || "", ...mode, ...(meta?.space ? { profile: dr.profile || "", model: dr.model || "" } : dr.profile ? { profile: dr.profile } : {}) }));
     if (!d.id) throw new Error("Пульт не вернул идентификатор нового чата.");
     dr.opened = d;  // timeout from discovery must never create a second window
     if (!await waitForDraftWindow(d.id, () => DRAFT === dr, refresh,

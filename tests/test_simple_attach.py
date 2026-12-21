@@ -10,7 +10,8 @@ SET = (WEB / "js/settings.js").read_text(encoding="utf-8")
 
 def test_simple_attach_part():
     assert 'if (meta?.role !== "viewer") part("sattach").then((m) => m.init())' in INDEX
-    assert 'b.id = "sPlus"' in JS and '"Файл из панели: " + path' in JS and 'api("/api/send"' in JS
+    assert 'b.id = "sPlus"' in JS and '"Файл из панели: " + path' in JS
+    assert "sQueue(w, text)" in JS and "function sQueue(" in INDEX  # общая очередь (T365)
     assert "if (SIM.ask) return" in JS and 'w.startsWith("t:")' in JS
 
 

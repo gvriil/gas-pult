@@ -7104,7 +7104,14 @@ async function sSend() {
   if (!text || !w) return;
   clearSendError();
   if (SIM.ask) return sNudge();                     // текст остаётся в поле, варианты подсвечены (22.11)
-  const p = { text, id: msgId(), after: lastNo(SIM.hist, SIM.got === SIM.w) }; SIM.pending.push(p); t.value = ""; sGrow(); sRender(true);
+  t.value = ""; sGrow();
+  return sQueue(w, text);
+}
+// Реплика в очередь: ход идёт — ждёт его конца в карточке («Отменить»/«Изменить»), иначе уходит сразу. Через неё же идут
+// файлы скрепкой (js/sattach.js): они больше не обходят ожидание (T365).
+function sQueue(w, text) {
+  const t = $("sInput");
+  const p = { text, id: msgId(), after: lastNo(SIM.hist, SIM.got === SIM.w) }; SIM.pending.push(p); sRender(true);
   if (sTurnRunning()) {                              // ход идёт: сообщение «добавляется»; 4 с на «Отменить» или «Изменить»
     p.hold = Date.now(); sRender(true);                // ждёт конца хода, без таймера; «Отменить» и «Изменить» — всё это время (T346)
     p.timer = setInterval(() => {
@@ -7117,10 +7124,10 @@ async function sSend() {
   return sDeliver(p, w, text, t);
 }
 function sTurnRunning() { const st = SIM.on && SIM.w ? SIM.act : null; return !!st && ACT_RUN.includes(st.phase) && meta?.role !== "viewer"; }
-const sHoldHtml = () => `<div class="state wait">${esc(T("s.hold"))}
-  <button class="link" type="button" data-sholdcancel>${esc(T("s.hold.cancel"))}</button> <button class="link" type="button" data-sholdedit>${esc(T("s.hold.edit"))}</button></div>`;
-function sHoldBack(edit) {                           // текст вернулся в поле, ничего не ушло
-  const p = SIM.pending.find((x) => x.hold); if (!p) return;
+const sHoldHtml = (p) => `<div class="state wait">${esc(T("s.hold"))}
+  <button class="link" type="button" data-sholdcancel="${esc(p?.id || "")}">${esc(T("s.hold.cancel"))}</button> <button class="link" type="button" data-sholdedit="${esc(p?.id || "")}">${esc(T("s.hold.edit"))}</button></div>`;
+function sHoldBack(edit, id) {                       // текст вернулся в поле, ничего не ушло; «Отменить» — именно эта реплика (T365)
+  const p = SIM.pending.find((x) => x.hold && (!id || x.id === id)); if (!p) return;
   clearInterval(p.timer); p.hold = 0; SIM.pending = SIM.pending.filter((x) => x !== p);
   const t = $("sInput"); t.value = t.value.trim() ? p.text + "\n\n" + t.value : p.text; sGrow(); sRender(); t.focus();
   if (edit) t.setSelectionRange(t.value.length, t.value.length);
@@ -7146,7 +7153,7 @@ onEnter($("sInput"), () => sSend(), sGrow);              // те же прави
 $("simple").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b || b.disabled) return;
   if ("stopturn" in b.dataset) return stopTurn(SIM.w);
-  if ("sholdcancel" in b.dataset || "sholdedit" in b.dataset) return sHoldBack("sholdedit" in b.dataset);
+  if ("sholdcancel" in b.dataset || "sholdedit" in b.dataset) return sHoldBack("sholdedit" in b.dataset, b.dataset.sholdcancel || b.dataset.sholdedit);
   if (b.dataset.sopt) return sChoose(SIM.ask?.options[+b.dataset.sopt], b);
   if (b.dataset.smore) { SIM.open2 = !SIM.open2; haptic("selectionChanged"); return sAsk(); }
   if (b.dataset.w) return sPick(b.dataset.w);
