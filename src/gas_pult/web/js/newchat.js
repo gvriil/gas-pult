@@ -188,7 +188,8 @@ export async function send() {
     const mode = dr.mode ? { mode: dr.mode } : {};     // режим — запросом; сервер откажет агенту без режимов, текст остаётся
     const d = dr.opened || (p
       ? await api("/api/project/session", { id: dr.proj, profile: dr.profile, model: dr.model || "", mcp_off: off, effort: dr.effort || "", ...mode })
-      : await api("/api/new", { name: "", effort: dr.effort || "", ...mode, ...(meta?.space ? { profile: dr.profile || "", model: dr.model || "" } : dr.profile ? { profile: dr.profile } : {}) }));
+      : await api("/api/new", { name: "", effort: dr.effort || "", ...mode, ...(meta?.space ? { profile: dr.profile || "", model: dr.model || "" }
+        : { ...(dr.profile ? { profile: dr.profile } : {}), ...(dr.model ? { model: dr.model } : {}), ...(off.length ? { mcp_off: off } : {}) }) }));   // выбор с чипов доходит до сервера (T372)
     if (!d.id) throw new Error("Пульт не вернул идентификатор нового чата.");
     dr.opened = d;  // timeout from discovery must never create a second window
     if (!await waitForDraftWindow(d.id, () => DRAFT === dr, refresh,
