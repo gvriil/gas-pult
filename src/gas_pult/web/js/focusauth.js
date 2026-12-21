@@ -56,16 +56,18 @@ function emailForm(box, { start, verify, done, optional }) {
     let r; try { r = await start(email); } catch (e) { return bad(res, e.message); }
     // «Сохранить вход» — только предложение, не блокировка (владелец 21.12): адрес уже записан как «не подтверждён»,
     // работа не ждёт код; код — по желанию. «Продолжить работу» закрывает окно в любой момент.
+    const noMail = !!optional && r.code_sent === false;           // письмо не ушло — поля кода и «Спам» не рисуем (T364)
     box.innerHTML = `<div class="fa-box"><p class="note">${esc(r.message || "Мы отправили код на " + email + ". Он действует 10 минут.")}</p>
       ${optional ? `<button class="btn" type="button" data-fa-skip style="min-height:44px">Продолжить работу</button>
-      <p class="note">Код можно ввести сейчас или позже — чат работает и без него.</p>` : ""}
-      <div class="field"><label for="faCode">Код из письма${optional ? " (по желанию)" : ""}</label>
+      ${noMail ? "" : '<p class="note">Код можно ввести сейчас или позже — чат работает и без него.</p>'}` : ""}
+      ${noMail ? "" : `<div class="field"><label for="faCode">Код из письма${optional ? " (по желанию)" : ""}</label>
       <input id="faCode" class="fa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="000000"></div>
       <p class="note">Если письмо не пришло за 2 минуты — проверьте «Спам» или войдите через Telegram или Face ID.</p>
-      <button class="btn" type="button" data-fa-ok>${ic("check", "s16")}Подтвердить</button><div data-fa-res></div></div>`;
+      <button class="btn" type="button" data-fa-ok>${ic("check", "s16")}Подтвердить</button>`}<div data-fa-res></div></div>`;
     const code = box.querySelector("#faCode"), res2 = box.querySelector("[data-fa-res]"), ok = box.querySelector("[data-fa-ok]");
-    if (optional) box.querySelector("[data-fa-skip]").onclick = () => optional(r);
+    if (optional) { const sk = box.querySelector("[data-fa-skip]"); sk.onclick = () => optional(r); sk.focus(); }   // фокус — на «Продолжить»
     else code.focus();
+    if (!ok) return;
     ok.onclick = () => busy(ok, "Проверяю…", async () => {
       try { done(await verify(email, code.value.trim())); } catch (e) { bad(res2, e.message); }
     });

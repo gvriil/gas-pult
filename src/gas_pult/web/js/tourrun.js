@@ -81,10 +81,10 @@ function showTourOffer() {
   const box = document.createElement("div"); box.className = "tour-offer"; box.id = "tourOffer";
   box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Предложение пройти тур");
   box.innerHTML = `<div class="row">${ic("spark")}<div class="ctext"><b>Пройти короткий тур?</b>
-      <div class="meta">Минута — главное о панели. Потом — «Настройки» → «Пройти тур» или «? Подсказать».</div></div>
+      <div class="meta">Минута — главное о панели. Повторить — «?» → «Показать тур».</div></div>
       <button class="icon" data-tno aria-label="Не сейчас">${ic("x", "s16")}</button></div>
     <div class="seg" role="group" aria-label="Для кого тур">${TOUR_KINDS.map((k) => `<button data-tkind="${k}" class="${k === kind ? "on" : ""}" aria-pressed="${k === kind}">${k === "dev" ? "Разработчику" : "Бизнесу"}</button>`).join("")}</div>
-    <div class="acts"><button class="btn quiet sm" data-tno>Не сейчас</button><button class="btn sm" data-tgo>Пройти</button></div>`;
+    <div class="acts"><button class="btn quiet" style="min-height:44px" data-tno>Не сейчас</button><button class="btn" style="min-height:44px" data-tgo>Пройти</button></div>`;
   const no = () => { hideTourOffer(); saveTour(kind, "dismissed"); };
   box.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
@@ -94,6 +94,7 @@ function showTourOffer() {
   });
   box.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); no(); } });
   notice(box);
+  box.querySelector("[data-tgo]")?.focus({ preventScroll: true });          // фокус — в карточку, а не под неё (T368)
 }
 
 Object.assign(window, { loadDriver, tourWait, tourGo, tourRun, startTour, showTourOffer });

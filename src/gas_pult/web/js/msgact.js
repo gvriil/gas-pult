@@ -8,11 +8,12 @@ export const titleOf = (text) => {
   const line = String(text || "").split("\n").map(clean).find(Boolean) || "";
   return line.length > 120 ? line.slice(0, 117).trimEnd() + "…" : line;
 };
+const tr = (ru, en) => (typeof LANG !== "undefined" && LANG === "en" ? en : ru);
 export const taskBody = (text, s) => ({ title: titleOf(text), text: String(text || "").trim().slice(0, 2000), next: "открыть чат и разобрать сообщение",
   chat: s?.id ? String(s.id).slice(0, 20) : "", sid: s?.sid || "", chat_title: s?.title || "", by: "owner" });
 
 async function send(path, body, done) {
-  try { await api(path, body); toast(done, 3500); } catch (e) { toast("Не вышло: " + e.message, 5000); }
+  try { await api(path, body); toast(done, 3500); } catch (e) { toast(tr("Не вышло: ", "Failed: ") + e.message, 5000); }
 }
 const add = (body, done) => send("/api/tasks/add", body, done);
 
@@ -34,20 +35,20 @@ export const zoneOf = () => (typeof effTz === "function" ? effTz() : "") || Intl
 
 function remindSheet(text, s) {                                // своё поле: время и «личное»; пояс — как в настройках
   const bg = document.createElement("div"); bg.className = "sheet-bg";
-  bg.innerHTML = `<div class="sheet" role="dialog"><h3>Напомнить об этом</h3>
+  bg.innerHTML = `<div class="sheet" role="dialog"><h3>${tr("Напомнить об этом", "Remind me about this")}</h3>
     <p class="note" style="margin:0 16px 6px"></p>
     <div class="field" style="margin:4px 16px 0"><input id="remAt" type="datetime-local"></div>
-    <label class="note" style="display:flex;gap:8px;align-items:center;margin:8px 16px 0"><input id="remMine" type="checkbox"> личное (не в рабочей сводке)</label>
-    <div class="row2"><button class="btn ghost" data-close>Отмена</button><button class="btn" id="remOk">Напомнить</button></div></div>`;
-  bg.querySelector(".note").textContent = titleOf(text) + " · пояс: " + zoneOf().replace(/_/g, " ");
+    <label class="note" style="display:flex;gap:8px;align-items:center;margin:8px 16px 0"><input id="remMine" type="checkbox"> ${tr("личное (не в рабочей сводке)", "personal (not in the work summary)")}</label>
+    <div class="row2"><button class="btn ghost" data-close>${tr("Отмена", "Cancel")}</button><button class="btn" id="remOk">${tr("Напомнить", "Remind")}</button></div></div>`;
+  bg.querySelector(".note").textContent = titleOf(text) + tr(" · пояс: ", " · time zone: ") + zoneOf().replace(/_/g, " ");
   document.body.append(bg);
   const at = bg.querySelector("#remAt"), soon = new Date(Date.now() + 3600e3); soon.setMinutes(0, 0, 0);
   at.value = local(soon); at.min = local(new Date()); setTimeout(() => at.focus(), 50);
   bg.querySelector("#remOk").onclick = async () => {
-    if (!at.value) return toast("Выберите день и время");
+    if (!at.value) return toast(tr("Выберите день и время", "Choose a day and time"));
     const tz = zoneOf();
     bg.remove();
-    const mine = bg.querySelector("#remMine").checked, done = "Напомню " + at.value.replace("T", " в ");
+    const mine = bg.querySelector("#remMine").checked, done = tr("Напомню ", "I will remind you ") + at.value.replace("T", " в ");
     if (hasBoard()) await add(remindBody(text, s, at.value, mine, tz), done);
     else await send("/api/space/remind", spaceRemindBody(text, at.value, mine, tz), done);
   };
@@ -55,10 +56,10 @@ function remindSheet(text, s) {                                // своё по�
 }
 
 export function menu(anchor, text, s) {
-  if (!String(text || "").trim()) return toast("В сообщении нет текста");
+  if (!String(text || "").trim()) return toast(tr("В сообщении нет текста", "The message has no text"));
   popMenu(anchor, [
-    ...(hasBoard() ? [{ label: "В задачу", icon: "tasks", sub: "появится в «Задачах» с этим чатом", run: () => add(taskBody(text, s), "Задача добавлена — «Задачи»") }] : []),
-    { label: "В напоминание…", icon: "bell", sub: "пульт напомнит в нужное время", run: () => remindSheet(text, s) }]);
+    ...(hasBoard() ? [{ label: tr("В задачу", "To a task"), icon: "tasks", sub: tr("появится в «Задачах» с этим чатом", "will appear in Tasks with this chat"), run: () => add(taskBody(text, s), tr("Задача добавлена — «Задачи»", "Task added — see Tasks")) }] : []),
+    { label: tr("В напоминание…", "To a reminder…"), icon: "bell", sub: tr("пульт напомнит в нужное время", "the panel will remind you on time"), run: () => remindSheet(text, s) }]);
 }
 
 // «Ответить на это» (GAS-122 PR3e): цитата сообщения — в поле ввода, курсор под ней. Ничего не отправляется: человек
@@ -80,7 +81,7 @@ export const withQuote = (current, text) => {
 export function reply(field, text) {
   if (!field) return;
   const v = withQuote(field.value, text);
-  if (v === field.value) return toast("В сообщении нет текста");
+  if (v === field.value) return toast(tr("В сообщении нет текста", "The message has no text"));
   field.value = v; if (typeof grow === "function") grow(); field.focus();
   field.setSelectionRange?.(v.length, v.length);
 }
