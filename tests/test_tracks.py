@@ -39,7 +39,7 @@ def test_no_file_is_empty(tmp_path):
 def test_owner_only_and_ui():
     assert "/api/tracks" in access.OWNER_ONLY
     js = (WEB / "js" / "tasks.js").read_text(encoding="utf-8")
-    assert 'api("/api/tracks")' in js and "Закрытые поручения" in js and "без движения больше суток" in js
+    assert 'api("/api/tracks")' in js and "Сделано" in js and "без движения больше суток" in js
 
 
 def test_owner_queue(tmp_path):
