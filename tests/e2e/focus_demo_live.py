@@ -149,7 +149,9 @@ def run(shots: str = ""):
 
             # ---------- (д) «Отозвать» — оба устройства отключены ----------
             po.locator(".sheet button", has_text="Демо · Проект").click()        # 21.11: карточка ссылки
-            po.locator(".sheet button", has_text="Отозвать эту ссылку").click()   # подтверждение — confirm(), принято
+            po.locator(".sheet button", has_text="Отозвать эту ссылку").click()
+            po.wait_for_selector(".ask [data-yes]", timeout=5000)                 # подтверждение — своё окно (4ddb0f17)
+            po.click(".ask [data-yes]")
             for pg in (pa, pb):
                 pg.wait_for_selector("#focusEnd", timeout=20000)
                 pg.wait_for_selector("#focusEnd[data-why=revoked]", timeout=5000)   # 22.11: свой экран
