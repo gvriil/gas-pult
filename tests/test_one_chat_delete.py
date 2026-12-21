@@ -3,10 +3,17 @@
 пространство; окно владельца и чужого пространства — «нет». Дубль /api/space/chat/restore убран (панель на едином
 адресе); /api/space/trash убран вместе с переводом проектов (/api/project/delete)."""
 
+from pathlib import Path
+
 import pytest
 from test_tenant_testers import OWNER, call, wait, world  # noqa: F401
 
 from gas_pult import access, api_spec, spaces, tenants, transcripts
+
+_JS = Path(__file__).resolve().parents[1] / "src/gas_pult/web/js"
+MOVED = "".join((_JS / f"{n}.js").read_text(encoding="utf-8")   # вынесено из ядра
+                for n in ("spaceviews", "tourrun", "focusviews", "connviews", "voicecards", "accountviews",
+                          "setupviews"))
 
 SID = "11111111-1111-4111-8111-111111111111"
 
@@ -77,7 +84,7 @@ def test_panel_uses_the_one_address_for_chats():
     assert '"/api/chat/delete"' in js and '{ url: "/api/chat/restore" }' in js and "/api/space/chat/restore" not in js
     gone = "/api/space/chat/restore"
     assert gone not in access.SPACE_OK and gone not in api_spec.scan()
-    html = (Path(__file__).parent.parent / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+    html = (Path(__file__).parent.parent / "src/gas_pult/web/index.html").read_text(encoding="utf-8") + MOVED
     assert 'api("/api/chat/restore", ssBody(slug' in html and "/api/space/chat/restore" not in html
 
 
@@ -99,7 +106,7 @@ def test_one_trash_list_for_member_and_owner(chat):
 
 def test_panel_offers_trash_command_in_space():
     from pathlib import Path
-    html = (Path(__file__).parent.parent / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+    html = (Path(__file__).parent.parent / "src/gas_pult/web/index.html").read_text(encoding="utf-8") + MOVED
     assert '(own || rw && !FOCUS) && { id: "trash"' in html
 
 

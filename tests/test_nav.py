@@ -10,11 +10,15 @@ from pathlib import Path
 import pytest
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web" / "index.html"
-PAGE = WEB.read_text(encoding="utf-8")
+_JS = Path(__file__).resolve().parents[1] / "src/gas_pult/web/js"
+MOVED = "".join((_JS / f"{n}.js").read_text(encoding="utf-8")   # вынесено из ядра
+                for n in ("spaceviews", "tourrun", "focusviews", "connviews", "voicecards", "accountviews",
+                          "setupviews"))
+PAGE = WEB.read_text(encoding="utf-8") + MOVED
 
 
 def fn(name: str) -> str:
-    i = PAGE.index(f"function {name}(")
+    i = PAGE.rindex(f"function {name}(")   # настоящее тело — после заглушки в ядре
     return PAGE[i:PAGE.index("\n}\n", i)]
 
 
