@@ -15,6 +15,6 @@ def test_pill_token_is_8px_everywhere():
 
 def test_round_icon_buttons_are_rounded_rectangles():
     page = (WEB / "index.html").read_text(encoding="utf-8")
-    assert "  .tool { width: 40px; height: 40px; border-radius: var(--radius-sm);" in page      # «+», микрофон, меню
+    assert "  .tool { width: 44px; height: 44px; border-radius: var(--radius-sm);" in page      # «+», микрофон, меню
     vplay = page[page.index("  .vcard .vplay {"):]
     assert "border-radius: 50%" not in vplay[:vplay.index("}")]
