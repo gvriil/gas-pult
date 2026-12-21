@@ -6977,6 +6977,61 @@
    }
   },
 
+  "/api/focus/auth/key/verify": {
+   "post": {
+    "summary": "«Сохранить вход» по Face ID / ключу: проверить ответ устройства и записать ключ",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "post_focus_auth_key_verify",
+    "x-access": {
+     "role": "focus",
+     "tags": [
+      "FOCUS"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "credential": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "email": {},
+          "tg": {},
+          "key": {},
+          "saved": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/space/mcp/remove": {
    "post": {
     "summary": "Отключить интеграцию в своём пространстве",
@@ -9768,6 +9823,39 @@
    }
   },
 
+  "/api/focus/back/key": {
+   "post": {
+    "summary": "Вернуться в свой чат по Face ID / ключу: вызов для устройства (до входа)",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "post_focus_back_key",
+    "x-access": {
+     "role": "open",
+     "tags": []
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {},
+          "options": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/focus/ask": {
    "post": {
     "summary": "«Попросить доступ»: ссылка не открылась — запрос владельцам (до входа, 3 за 10 минут с адреса)",
@@ -10264,6 +10352,46 @@
          "type": "object",
          "properties": {
           "items": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/focus/auth/key": {
+   "post": {
+    "summary": "«Сохранить вход» по Face ID / ключу: вызов для устройства (ключ привязан к ссылке)",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "post_focus_auth_key",
+    "x-access": {
+     "role": "focus",
+     "tags": [
+      "FOCUS"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "id": {},
+          "options": {}
          }
         }
        }
@@ -16543,6 +16671,48 @@
    }
   },
 
+  "/api/focus/back/key/verify": {
+   "post": {
+    "summary": "Вернуться в свой чат по Face ID / ключу: проверить ответ устройства",
+    "tags": [
+     "Фокус-ссылки"
+    ],
+    "operationId": "post_focus_back_key_verify",
+    "x-access": {
+     "role": "open",
+     "tags": []
+    },
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "credential": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/commands/mark": {
    "post": {
     "summary": "Отметить команду сделанной",
@@ -17488,7 +17658,8 @@
          "type": "object",
          "properties": {
           "email": {},
-          "tg": {}
+          "tg": {},
+          "key": {}
          }
         }
        }

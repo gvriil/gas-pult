@@ -664,7 +664,7 @@ function demoApi(path, body) {
   }
   // «Сохранить вход» (владелец 12.12): на демо — оба способа; ?saved=1 — уже сохранён
   const faSaved = params.get("saved") ? { email: "a***@example.com", tg: "@anna" } : {};
-  R["/api/focus/auth"] = { email: true, tg: true, saved: faSaved };
+  R["/api/focus/auth"] = { email: true, tg: true, key: true, saved: faSaved };
   {   // «Что нового» (js/whatsnew.js): записи по дням, постранично; ?wn=1 — первые две «новые» (прежняя виденная — третья)
     const d = (n) => { const x = new Date(Date.now() - n * 86400000); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
     const rows = [[0, "Корзина чатов — у каждого своя", ["Участник и админ видят и возвращают только свои чаты"]], [0, "Перенос чата в другой проект", ["Для своих чатов, без потери истории"]],
@@ -675,9 +675,13 @@ function demoApi(path, body) {
   }
   R["/api/focus/guard/email"] = { sent: true, resend_in: 60, ttl: 600, message: "Если это адрес получателя, мы отправили на него код. Он действует 10 минут." };
   R["/api/focus/guard/options"] = { id: "demo", options: {} };
-  R["/api/focus/back"] = { email: true, tg: true };
+  R["/api/focus/back"] = { email: true, tg: true, key: true };
   R["/api/focus/auth/email"] = R["/api/focus/back/email"] = { sent: true, resend_in: 60, ttl: 600 };
   R["/api/focus/auth/email/verify"] = R["/api/focus/back/email/verify"] = { email: true, tg: true, saved: { email: "a***@example.com" }, state: "ok" };
+  R["/api/focus/auth/key"] = { id: "demo", options: { challenge: "AAAA", user: { id: "AAAA", name: "demo", displayName: "demo" } } };
+  R["/api/focus/auth/key/verify"] = { email: true, tg: true, key: true, saved: { key: "Face ID / ключ: 1" } };
+  R["/api/focus/back/key"] = { id: "demo", options: { challenge: "AAAA" } };
+  R["/api/focus/back/key/verify"] = { state: "ok" };
   R["/api/focus/auth/tg"] = R["/api/focus/back/tg"] = { id: "demo", link: "https://t.me/example_bot?start=login_demo", ttl: 600, qr: demoQr(), state: "wait" };
   R["/api/focus/asks"] = { id: "a1", rid: "f1", name: "gas-pult", why: "nodevice", note: "Ольга, ноутбук в офисе", device: "Mac · Chrome", at: Math.floor(Date.now() / 1000) - 120,
     link: { id: "f1", name: "gas-pult", w: "@1", proj: null, mode: "", used: 1, max: 3, live: true, why: "" } };

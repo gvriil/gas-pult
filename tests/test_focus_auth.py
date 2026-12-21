@@ -85,7 +85,7 @@ def code_of(msg) -> str:
 def test_email_saved_then_new_device_opens_the_same_chat(server):
     s, base = server, server["base"]
     rid, dev = open_link(s)
-    assert call(base, "/api/focus/auth", None, dev, FX)[1] == {"email": True, "tg": True, "saved": {}}
+    assert call(base, "/api/focus/auth", None, dev, FX)[1] == {"email": True, "tg": True, "key": False, "saved": {}}
     assert call(base, "/api/focus/auth/email", {"email": "Ann@Example.test"}, dev, FX)[0] == 200
     code, d, _ = call(base, "/api/focus/auth/email/verify",
                       {"email": "ann@example.test", "code": code_of(s["outbox"][-1])}, dev, FX)
@@ -95,7 +95,7 @@ def test_email_saved_then_new_device_opens_the_same_chat(server):
     assert links["links"][0]["saved"] == {"email": "ann@example.test"}
 
     # новое устройство: ни ссылки, ни cookie
-    assert call(base, "/api/focus/back")[1] == {"email": True, "tg": True}
+    assert call(base, "/api/focus/back")[1] == {"email": True, "tg": True, "key": False}
     s["p"].email.codes.clock = lambda: time.time() + 120        # минута между кодами на адрес прошла
     code, d, _ = call(base, "/api/focus/back/email", {"email": "ann@example.test"})
     assert code == 200, d
@@ -214,3 +214,73 @@ def test_bot_saves_telegram_and_lets_back_in_without_a_role(tmp_path):
     rid, nonce = p.logins.start(back=True)
     p.login_request({"from": stranger, "chat": {"id": 666}}, nonce)
     assert "нет сохранённого чата" in sent[-1][1] and p.logins.poll(rid, "back")[0] == "no"
+
+
+# ---------- Face ID / ключ: ключ привязан к записи ссылки (штаб 21.12) ----------
+@pytest.fixture
+def keyed(server, monkeypatch):
+    """Ключи включены; само устройство подменено: ``login_verify`` возвращает номер ссылки, чей ключ «предъявлен»."""
+    from gas_pult import passkeys
+    monkeypatch.setattr(passkeys.Passkeys, "enabled", property(lambda self: True))
+    p = server["p"]
+    shown = {"rid": None}
+    monkeypatch.setattr(p.fkeys, "login_options", lambda ip="": {"id": "c1", "options": {"challenge": "AAAA"}})
+    monkeypatch.setattr(p.fkeys, "login_verify",
+                        lambda cid, cred, ip="": focus.vuid(shown["rid"]) if shown["rid"] else (_ for _ in ()).throw(
+                            ValueError("Не удалось войти по ключу.")))
+    monkeypatch.setattr(p.fkeys, "register_options", lambda uid, label="", ip="": {"id": "r1", "options": {"x": 1}})
+    monkeypatch.setattr(p.fkeys, "register_verify", lambda uid, cid, cred, name="", ip="": None)
+    server["shown"] = shown
+    return server
+
+
+def test_key_back_opens_exactly_its_link_and_adds_no_rights(keyed):
+    s, base = keyed, keyed["base"]
+    rid, dev = open_link(s)
+    assert call(base, "/api/focus/auth", None, dev, FX)[1]["key"] is True
+    assert call(base, "/api/focus/auth/key", {}, dev, FX)[0] == 200
+    assert call(base, "/api/focus/auth/key/verify", {"id": "r1", "credential": {}}, dev, FX)[0] == 200
+    s["shown"]["rid"] = rid
+    assert call(base, "/api/focus/back")[1]["key"] is True
+    assert call(base, "/api/focus/back/key", {})[0] == 200
+    code, d, new = call(base, "/api/focus/back/key/verify", {"id": "c1", "credential": {}})
+    assert code == 200 and new.startswith(focus.COOKIE + "="), d
+    code, meta, _ = call(base, "/api/meta", None, new, FX)
+    assert code == 200 and meta["focus"]["id"] == rid and meta["via"] == "focus"
+    assert call(base, "/api/history?w=@2", None, new, FX)[0] == 403              # чужая сессия
+    assert call(base, "/api/people", None, new, FX)[0] == 403                     # пульт закрыт
+
+
+def test_key_of_one_link_never_opens_another(keyed):
+    s, base = keyed, keyed["base"]
+    rid1, _ = open_link(s, "@1")
+    rid2, _ = open_link(s, "@2")
+    s["shown"]["rid"] = rid1
+    code, _, new = call(base, "/api/focus/back/key/verify", {"id": "c1", "credential": {}})
+    code, meta, _ = call(base, "/api/meta", None, new, FX)
+    assert meta["focus"]["id"] == rid1 != rid2
+    s["shown"]["rid"] = None                                                      # ключ неизвестен
+    code, _, cookie = call(base, "/api/focus/back/key/verify", {"id": "c1", "credential": {}})
+    assert code == 400 and not cookie
+
+
+def test_revoked_link_stops_key_login(keyed):
+    s, base = keyed, keyed["base"]
+    rid, _ = open_link(s)
+    s["shown"]["rid"] = rid
+    assert call(base, "/api/focus/revoke", {"id": rid}, f"{webauth.COOKIE}={s['tok']}")[0] == 200
+    code, _, cookie = call(base, "/api/focus/back/key/verify", {"id": "c1", "credential": {}})
+    assert code in (400, 403, 410) and not cookie
+
+
+def test_link_keys_live_apart_from_panel_keys(keyed):
+    p = keyed["p"]
+    assert p.fkeys.store != p.keys.store and p.fkeys.store.name == "passkeys_focus.json"
+    from gas_pult import passkeys
+    assert passkeys.LinkPeople().role(focus.vuid("0000000000ab")) == "link"
+    assert p.people.role(focus.vuid("0000000000ab")) is None                      # в пульт этим номером не войти
+
+
+def test_key_not_offered_for_demo_and_space_links(tmp_path):
+    f = focus.Focus(tmp_path / "f.json")
+    assert not f.may_auth({"mode": focus.DEMO}) and not f.may_auth({"mode": focus.MEETING})
