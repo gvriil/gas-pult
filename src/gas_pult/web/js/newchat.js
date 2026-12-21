@@ -53,7 +53,7 @@ export function paint() {
     : (DRAFT.auto ? T("ex.auto.short") + " · " : "") + (claude ? (DRAFT.model || profTitle(prof))
       : [profTitle(prof), DRAFT.mname || DRAFT.model].filter(Boolean).join(" · "))
       + (claude ? " · усилия: " + eff[1].toLowerCase() : "");
-  $("draftBar").innerHTML = (p ? chip("data-dfold", "folder", DRAFT.place ? "Проект: подберу" : p.name, DRAFT.place ? "Проект и чат предложу по тексту — отправите вы" : "Проект: куда положить чат") : "")
+  $("draftBar").innerHTML = (p ? chip("data-dfold", "folder", DRAFT.place ? "Проект: подберу" : "Проект: " + p.name + " · сменить", DRAFT.place ? "Проект и чат предложу по тексту — отправите вы" : "Проект: куда положить чат") : "")
     + (DRAFT.route ? `<button class="dchip${DRAFT.model ? " on" : ""}" type="button" data-droute aria-pressed="${!!DRAFT.model}" title="${esc("Почему: " + DRAFT.route.why)}">${ic(DRAFT.model ? "check" : "spark")}<span>${esc((DRAFT.model ? "" : "Подходит: ") + DRAFT.route.label)}</span></button>` : "")
     + chip("data-dmodel", mIcon, mText, claude && !dev() ? "Авто, быстро, обычно или глубоко; «Точнее…» — модель и усилие" : "Модель и усилие — один выбор", !!(DRAFT.model || DRAFT.effort || DRAFT.auto))
     + chip("data-dmode", MODE_ICON[DRAFT.mode || "normal"], "Режим: " + (MODES[DRAFT.mode || "normal"]?.label || "Обычный").toLowerCase(),
