@@ -11880,6 +11880,40 @@
    }
   },
 
+  "/api/attention": {
+   "get": {
+    "summary": "«Требует действия»: отклонения, «Я обещал», «Мне обещали», «Жду ответа», неделя",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_attention",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/drafts/no": {
    "post": {
     "summary": "«Нет» черновику",
