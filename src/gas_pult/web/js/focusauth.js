@@ -68,9 +68,18 @@ function emailForm(box, { start, verify, done, optional }) {
     if (optional) { const sk = box.querySelector("[data-fa-skip]"); sk.onclick = () => optional(r); sk.focus(); }   // фокус — на «Продолжить»
     else code.focus();
     if (!ok) return;
-    ok.onclick = () => busy(ok, "Проверяю…", async () => {
-      try { done(await verify(email, code.value.trim())); } catch (e) { bad(res2, e.message); }
-    });
+    // Один ввод кода — одна попытка (штаб 21.12): пока идёт проверка, кнопка не нажимается (busy), а тот же код второй раз
+    // не уходит — иначе «шесть цифр» (oninput) и «Подтвердить» тратили две попытки из лимита.
+    let tried = "";
+    ok.onclick = () => {
+      const c = code.value.trim();
+      if (!c) return code.focus();
+      if (c === tried) return bad(res2, "Этот код уже проверили. Введите другой или запросите новый.");
+      tried = c;
+      return busy(ok, "Проверяю…", async () => {
+        try { done(await verify(email, c)); } catch (e) { if (e.net) tried = ""; bad(res2, e.message); }   // нет сети — не попытка
+      });
+    };
     code.oninput = () => { if (code.value.replace(/\D/g, "").length === 6) ok.click(); };
     code.onkeydown = (e) => { if (e.key === "Enter") ok.click(); };
   });

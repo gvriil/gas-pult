@@ -3247,22 +3247,34 @@ $("emSend").onclick = (e) => emailSend(e.currentTarget);
 $("emResend").onclick = (e) => emailSend(e.currentTarget);
 $("emAddr").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); $("emSend").click(); } };
 $("emCode").addEventListener("input", () => { $("emCode").value = $("emCode").value.replace(/\D/g, "").slice(0, 6); if ($("emCode").value.length === 6) $("emEnter").click(); });
-$("emEnter").onclick = (e) => busy(e.currentTarget, "Проверяю…", async () => {
-  try { await api("/api/login/email/verify", { email: $("emAddr").value.trim(), code: $("emCode").value }); clearInterval(emTimer); loginPane("loginStep1"); await start(); }
-  catch (err) { loginMsg(false, err.message); }
-});
+let emTried = "";                                  // тот же код второй раз не шлём: одна попытка на ввод (штаб 21.12)
+$("emEnter").onclick = (e) => {
+  const c = $("emCode").value;
+  if (c && c === emTried) return loginMsg(false, "Этот код уже проверили. Введите другой или запросите новый.");
+  emTried = c;
+  return busy(e.currentTarget, "Проверяю…", async () => {
+    try { await api("/api/login/email/verify", { email: $("emAddr").value.trim(), code: c }); clearInterval(emTimer); loginPane("loginStep1"); await start(); }
+    catch (err) { if (err.net) emTried = ""; loginMsg(false, err.message); }
+  });
+};
 // Второй фактор: вход через Telegram подтверждён, но человек включил «код с почты после входа».
 let tfId = "";
 function askSecond(r) {
-  tfId = r.id; loginPane("login2fa"); $("tfCode").value = "";
+  tfId = r.id; tfTried = ""; loginPane("login2fa"); $("tfCode").value = "";
   $("tfHint").textContent = `Для вашего входа включён второй фактор: код отправлен на ${r.to}. Он действует 10 минут.`;
   $("tfCode").focus();
 }
 $("tfCode").addEventListener("input", () => { $("tfCode").value = $("tfCode").value.replace(/\D/g, "").slice(0, 6); if ($("tfCode").value.length === 6) $("tfEnter").click(); });
-$("tfEnter").onclick = (e) => busy(e.currentTarget, "Проверяю…", async () => {
-  try { await api("/api/login/2fa", { id: tfId, code: $("tfCode").value }); loginPane("loginStep1"); await start(); }
-  catch (err) { loginMsg(false, err.message); }
-});
+let tfTried = "";                                  // одна попытка на ввод: тот же код второй раз не шлём
+$("tfEnter").onclick = (e) => {
+  const c = $("tfCode").value;
+  if (c && c === tfTried) return loginMsg(false, "Этот код уже проверили. Введите другой или запросите новый.");
+  tfTried = c;
+  return busy(e.currentTarget, "Проверяю…", async () => {
+    try { await api("/api/login/2fa", { id: tfId, code: c }); loginPane("loginStep1"); await start(); }
+    catch (err) { if (err.net) tfTried = ""; loginMsg(false, err.message); }
+  });
+};
 $("code").addEventListener("input", () => { $("code").value = $("code").value.replace(/\D/g, "").slice(0, 6); if ($("code").value.length === 6) $("enter").click(); });
 $("enter").onclick = (e) => busy(e.target, "Проверяю…", async () => {
   try { await api("/api/login/verify", { id: loginId, code: $("code").value }); $("loginResult").innerHTML = ""; await start(); }
