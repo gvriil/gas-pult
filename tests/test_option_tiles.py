@@ -11,7 +11,7 @@ CSS = (WEB / "css" / "components.css").read_text(encoding="utf-8")
 def test_compact_tiles_share_one_height():
     for sel in (".s-secs .scn-opt", ".s-yc .scn-opt", ".s-langsw .scn-opt", ".sheet.s-sheet .scn-opt"):
         m = re.search(re.escape(sel) + r" \{[^}]*min-height: (\d+)px", INDEX)
-        assert m and m.group(1) == "36", sel
+        assert m and m.group(1) == "44", sel
 
 
 def test_selected_tile_is_calm():
