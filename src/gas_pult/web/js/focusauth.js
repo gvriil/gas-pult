@@ -32,6 +32,15 @@ export async function open(path, body) {
   return d;
 }
 
+// выбрали способ — кнопки спрятаны; «Другой способ входа» возвращает их (отмена Face ID, ошибка, передумали) — T344
+function otherWay(root, body) {
+  const all = () => root.querySelectorAll("button[data-fa]");
+  const bar = document.createElement("div");
+  bar.innerHTML = `<button class="btn quiet" type="button" data-fa-other style="min-height:44px">Другой способ входа</button>`;
+  bar.hidden = true; body.after(bar);
+  bar.querySelector("button").onclick = () => { all().forEach((x) => (x.hidden = false)); body.innerHTML = ""; bar.hidden = true; };
+  return () => { all().forEach((x) => (x.hidden = true)); bar.hidden = false; };
+}
 const bad = (res, text) => (res.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(text)}</span></div>`);
 
 // ---------- почта: адрес → код ----------
@@ -116,12 +125,12 @@ export async function save() {
     <div data-fa-body></div>
     <button class="cancel" data-close>Закрыть</button></div>`;
   document.body.append(bg);
-  const body = bg.querySelector("[data-fa-body]");
+  const body = bg.querySelector("[data-fa-body]"), chosen = otherWay(bg, body);
   const saved = () => { bg.remove(); $("faBar")?.remove(); toast("Вход сохранён — теперь этот чат откроется и без ссылки", 6000); };
   bg.addEventListener("click", (e) => {
     if (e.target === bg || e.target.closest("[data-close]")) return bg.remove();
     const b = e.target.closest("button[data-fa]"); if (!b) return;
-    bg.querySelectorAll("button[data-fa]").forEach((x) => (x.hidden = true));
+    chosen();
     if (b.dataset.fa === "key") return keyAdd(body, saved);
     if (b.dataset.fa === "email") return emailForm(body, { start: (email) => api("/api/focus/auth/email", { email }),
       verify: (email, code) => api("/api/focus/auth/email/verify", { email, code }), done: saved });
@@ -153,11 +162,11 @@ export async function back(el) {
     ${d.email ? `<button class="btn ghost" type="button" data-fa="email">${ic("file", "s16")}Войти по почте</button>` : ""}
     <div data-fa-body></div>`;
   el.insertBefore(box, el.querySelector("[data-fa-before]"));   // на экране «не открылась» — выше «Что сделать»
-  const body = box.querySelector("[data-fa-body]");
+  const body = box.querySelector("[data-fa-body]"), chosen = otherWay(box, body);
   const done = () => location.replace(location.pathname + "?focus" + (DEMO ? "&demo" : ""));
   box.addEventListener("click", (e) => {
     const b = e.target.closest("button[data-fa]"); if (!b) return;
-    box.querySelectorAll("button[data-fa]").forEach((x) => (x.hidden = true));
+    chosen();
     if (b.dataset.fa === "key") return keyBack(body, done);
     if (b.dataset.fa === "email") return emailForm(body, { start: (email) => open("/api/focus/back/email", { email }),
       verify: (email, code) => open("/api/focus/back/email/verify", { email, code }), done });

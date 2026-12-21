@@ -272,8 +272,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .chip.stale { color: var(--text-secondary); background: var(--bg-subtle); }
   .kebab { width: 36px; height: 36px; border: 0; background: transparent; border-radius: 10px; display: grid; place-items: center; color: var(--text-secondary); flex: none; }
   .kebab:active { background: var(--bg-subtle); }
-  .reply { margin: 10px 6px 0 18px; } .card.unread .name { font-weight: 700; }   /* новый ответ — жирным, без плашки */
-  body.split .card .reply { width: fit-content; min-height: 36px; padding: 6px 16px; margin: 10px 6px 0 auto; }   /* ПК: компактная справа (Gemini №4) */
+  .reply { margin: 10px 6px 0 18px; min-height: 44px; } .card.unread .name { font-weight: 700; }   /* новый ответ — жирным, без плашки */
+  body.split .card .reply { width: fit-content; min-height: 44px; padding: 6px 16px; margin: 10px 6px 0 auto; }   /* ПК: компактная справа (Gemini №4) */
   .section { color: var(--text-secondary); font-size: calc(12px * var(--fz, 1)); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; margin: 18px 4px 8px; }
   .note { color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); margin: 4px 4px 12px; }
   .empty { color: var(--text-secondary); text-align: center; padding: 28px 12px; }
@@ -430,7 +430,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .chat .when { color: var(--text-muted); font-size: calc(12px * var(--fz, 1)); margin: 4px 4px 0; }
   .chat .state { font-size: calc(12px * var(--fz, 1)); margin: 4px 4px 0; text-align: right; color: var(--text-secondary); }
   .chat .state.ok { color: var(--status-success); } .chat .state.wait { color: var(--status-approval); } .chat .state.bad { color: var(--status-danger); }
-  .chat .state button.link, .edit-bar .link { border: 0; background: none; padding: 0 0 0 6px; min-height: 32px; font: inherit; font-weight: 500; color: var(--text-primary); text-decoration: underline; cursor: pointer; }
+  .chat .state button.link, .edit-bar .link { border: 0; background: none; padding: 0 0 0 6px; min-height: 44px; font: inherit; font-weight: 500; color: var(--text-primary); text-decoration: underline; cursor: pointer; }
   #older, [data-solder] { display: flex; margin: 8px auto; }   /* «Показать ранее» — по содержимому, по центру */
   .chat .acts { display: flex; gap: 4px; align-items: center; margin: 4px 0 0; flex-wrap: nowrap; min-width: 0; }   /* одна строка, не растёт */
   .chat .acts .when { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -454,12 +454,12 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .mcopy:active, .ccopy:active, .medit:active, .mrem:active, .mtask:active, .magain:active, .mquote:active, .mpin:active { background: var(--bg-subtle); }
   .mcopy:focus-visible, .ccopy:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 1px; }
   .mcopy.done, .ccopy.done, .chat .acts button.done { color: var(--status-success); }
-  @media (hover: hover) { .chat .me .mcopy, .chat .me .medit, .chat .me .mrem, .chat .me .mtask { opacity: 0; transition: opacity .15s ease; }
-    .chat .me:hover .mcopy, .chat .me:focus-within .mcopy, .chat .me:hover .medit, .chat .me:focus-within .medit, .chat .me:hover .mrem, .chat .me:focus-within .mrem, .chat .me:hover .mtask, .chat .me:focus-within .mtask, .chat .me .mcopy.done { opacity: 1; }
+  @media (hover: hover) { .chat .me .mcopy, .chat .me .medit, .chat .me .mrem, .chat .me .mtask, .chat .me .mpin, .chat .me .mquote { opacity: 0; transition: opacity .15s ease; }
+    .chat .me:hover .mcopy, .chat .me:focus-within .mcopy, .chat .me:hover .medit, .chat .me:focus-within .medit, .chat .me:hover .mrem, .chat .me:focus-within .mrem, .chat .me:hover .mtask, .chat .me:focus-within .mtask, .chat .me:hover .mpin, .chat .me:focus-within .mpin, .chat .me:hover .mquote, .chat .me:focus-within .mquote, .chat .me .mcopy.done { opacity: 1; }
     .mcopy:hover, .ccopy:hover { color: var(--text-primary); background: var(--bg-subtle); } }
   .codebox { position: relative; margin: 8px 0; } .codebox > pre, .md .codebox > pre { margin: 0; padding-top: 36px; } .md .codebox > blockquote { margin: 0; padding-top: 32px; } .codebox > blockquote > :first-child { margin-top: 0; }
   .fgot { display: flex; align-items: center; gap: 6px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); } .fgot .i { flex: none; }
-  .codebox .ccopy { position: absolute; top: 4px; right: 4px; background: var(--bg-surface); box-shadow: 0 0 0 1px var(--border-subtle); }
+  .codebox > .ccopy.icon-btn, .codebox .ccopy { position: absolute; top: 4px; right: 4px; background: var(--bg-surface); box-shadow: 0 0 0 1px var(--border-subtle); }
   .log summary .ccopy { margin-left: auto; }
   /* Голос: карточки. Нажатие на карточку — сразу выбрать (галочка), ▶ — послушать короткую фразу (кеш на сервере) */
   .vgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 2px 0 8px; }
@@ -789,7 +789,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .demo { position: sticky; top: 0; z-index: 6; }
   body.demo-on .top { top: var(--demo-h, 0px); }
   body.on-login #demoBar a { display: none; }
-  @media (max-width: 520px) { body.in-chat #inboxBtn, body.in-chat:not(.focus) #tasksTop, body.in-chat:not(.focus):not(.tab-screen) #screenBtn { display: none !important; } }   /* телефон: в шапке чата мало места — колокольчик «Входящих» остаётся на главной (T332) */
+  @media (max-width: 520px) { body.in-chat #inboxBtn, body.in-chat #themeTop, body.in-chat:not(.focus) #tasksTop, body.in-chat:not(.focus):not(.tab-screen) #screenBtn { display: none !important; } }   /* телефон: в шапке чата мало места — колокольчик «Входящих» остаётся на главной (T332) */
   #demoX { display: inline-grid; vertical-align: middle; width: 44px; height: 44px; margin: -12px 0 -12px 4px; }   /* крестик в строке с текстом, не отдельной строкой и не сжимает текст (T314) */
   /* телефон: плашка демо — одна строка с многоточием, полный текст — по нажатию (19.12) */
   @media (max-width: 520px) { #demoBar { display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
@@ -3871,7 +3871,7 @@ function sessionsClick(e) {
   if (e.target.closest("[data-space-mcp]")) return part("spacemcp").then((m) => m.open(e.target.closest("[data-space-mcp]").dataset.spaceMcp));   // GAS-38 (в): только названия
   if (e.target.closest("[data-space-add]")) return budgetAdd(e.target.closest("[data-space-add]").dataset.spaceAdd);
   if (e.target.closest("[data-scn-home]")) return scenariosView();
-  const r = e.target.closest("[data-reply]"); if (r) return openSession(r.dataset.reply, "screen");
+  const r = e.target.closest("[data-reply]"); if (r) return openSession(r.dataset.reply, dev() ? "screen" : "chat");
   const k = e.target.closest("[data-more-s]"); if (k) return sessionSheet(k.dataset.moreS);
   const ro = e.target.closest("[data-roff]"); if (ro) return repoOff(ro.dataset.roffS, ro.dataset.roff, ro);
   const sc = e.target.closest("[data-sched]"); if (sc) { const s = sessions.find((x) => x.id === sc.dataset.sched); return s && scheduleSheet(s); }
@@ -4683,7 +4683,7 @@ function renderChat(toBottom) {
   const had =!!box.querySelector(".msg[data-i]"), wasPending = !!box.querySelector(".msg[data-key^='p:']");
   box.querySelectorAll(".msg.enter").forEach((el) => el.classList.remove("enter"));   // прошлые уже появились — при перестановке не повторять
   const fresh = morph(box, (histMore || cut ? '<button class="btn quiet sm" id="older">Показать ранее</button>' : "") + vis.map((m) => tOut(m.ts) + (m.role === "user"
-    ? `<div class="msg me" data-i="${m.i}">${userMsg(m)}${m.queued ? `<div class="state ${QS[m.queued][0]}">${QS[m.queued][1]}</div>` : ""}<div class="macts"><span class="when">${esc(localTs(m.ts))}</span>${canEdit() ? `<button type="button" class="medit" data-medit="1" aria-label="Изменить и отправить заново" title="Изменить">${ic("edit", "s16")}</button>` : ""}${mRemBtn()}${mPinBtn(m)}${mQuoteBtn()}${mTaskBtn()}${mCopyBtn()}</div></div>`
+    ? `<div class="msg me" data-i="${m.i}">${userMsg(m)}${m.queued ? `<div class="state ${QS[m.queued][0]}">${QS[m.queued][1]}</div>` : ""}<div class="macts"><span class="when">${esc(localTs(m.ts))}</span>${canEdit() ? `<button type="button" class="icon-btn sm medit" data-medit="1" aria-label="Изменить и отправить заново" title="Изменить">${ic("edit", "s16")}</button>` : ""}${mRemBtn()}${mPinBtn(m)}${mQuoteBtn()}${mTaskBtn()}${mCopyBtn()}</div></div>`
     : (m.i === NEWI.at ? '<div class="newdiv" data-key="newdiv" role="separator">Новое</div>' : "") + (m.role === "note" ? sysLine(m) : aiMsg(m)))).join("") + tOut(null)
     + pending.filter((p) => OB ? OB.mine(p) : !p.w || p.w === current).map((p) => `<div class="msg me" data-key="p:${esc(p.id)}"><div class="bubble">${fileTxt(p.text)}</div>${OB ? OB.stateHtml(p) : ""}<div class="macts">${mQuoteBtn()}${mTaskBtn()}${mCopyBtn()}</div></div>`).join("")
     + (lastAi == null || !canEdit() ? "" : `<div class="nextq" data-key="nq:${lastAi}"></div>`)
