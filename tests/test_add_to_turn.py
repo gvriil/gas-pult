@@ -19,7 +19,7 @@ PATCH = """() => { window.__sent = []; const old = api;
 def test_source_has_hold_and_honest_words():
     html = (WEB / "index.html").read_text(encoding="utf-8")
     box = (WEB / "js" / "outbox.js").read_text(encoding="utf-8")
-    assert "function holdSend(" in html and "const ADD_HOLD_MS = 4000" in html and "убрать уже нельзя" in box
+    assert "function holdSend(" in html and "const HOLD_POLL_MS = 500" in html and "убрать уже нельзя" in box
     assert "data-holdcancel" in box and "data-holdedit" in box
 
 
@@ -67,13 +67,13 @@ def run(mode, w, h):
             pg.fill(field, "а ещё про паллеты")
             pg.evaluate(f"void {send}")
             pg.wait_for_selector("[data-holdcancel], [data-sholdcancel]")
-            state = pg.inner_text(".state:has([data-holdleft]), .state:has([data-sholdleft])")
-            assert "отправится через" in state or "sending in" in state
-            pg.wait_for_timeout(600)
+            state = pg.inner_text(".state:has([data-holdcancel]), .state:has([data-sholdcancel])")
+            assert "когда агент закончит" in state or "finishes its answer" in state
+            pg.wait_for_timeout(5500)                                                 # дольше прежних 4 с: таймера нет
             assert pg.evaluate("window.__sent.length") == 0                           # ещё не ушло
             pg.click("[data-holdcancel], [data-sholdcancel]")
             assert pg.input_value(field) == "а ещё про паллеты"                         # вернулось в поле
-            pg.wait_for_timeout(4500)
+            pg.wait_for_timeout(1500)
             assert pg.evaluate("window.__sent.length") == 0                           # отменено — не ушло и потом
             # 3) «Изменить» — то же, но курсор в конце; затем отправка и уход через 4 с
             pg.evaluate(f"void {send}")
@@ -83,6 +83,10 @@ def run(mode, w, h):
             pg.fill(field, "а ещё про паллеты и стеллажи")
             pg.evaluate(running)
             pg.evaluate(f"void {send}")
+            pg.wait_for_selector("[data-holdcancel], [data-sholdcancel]")
+            pg.wait_for_timeout(5000)
+            assert pg.evaluate("window.__sent.length") == 0                           # ход идёт — ждёт
+            pg.evaluate(idle)                                                         # ход закончился — уходит сама
             pg.wait_for_function("window.__sent.length === 1", timeout=9000)
             assert pg.evaluate("window.__sent[0].text").startswith("а ещё про паллеты и стеллажи") and not errs, errs
             b.close()
@@ -92,6 +96,6 @@ def run(mode, w, h):
 
 @pytest.mark.parametrize("mode", ["full", "simple"])
 @pytest.mark.parametrize(("w", "h"), [(390, 844), (1440, 900)])
-def test_e2e_add_waits_four_seconds_and_can_be_taken_back(mode, w, h):
+def test_e2e_add_waits_for_the_turn_end_and_can_be_taken_back(mode, w, h):
     pytest.importorskip("playwright.sync_api")
     run(mode, w, h)

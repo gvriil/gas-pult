@@ -116,7 +116,7 @@ export function stateHtml(p) {
   const bad = /fail|lost|nodeliver/.test(p.state), again = btn("data-resend", p.id, "Отправить ещё раз"), drop = btn("data-unsend", p.id, "Удалить");
   const text = {
     sending: Date.now() - (p.born || Date.now()) > 5000 ? "жду, пока агент будет готов принять…" : "отправляется…",
-    hold: `отправится через <b data-holdleft="${esc(p.id)}">${Math.max(1, Math.ceil(((p.holdAt || 0) - Date.now()) / 1000))}</b> с…` + btn("data-holdcancel", p.id, "Отменить") + btn("data-holdedit", p.id, "Изменить"),
+    hold: "отправится, когда агент закончит ответ…" + btn("data-holdcancel", p.id, "Отменить") + btn("data-holdedit", p.id, "Изменить"),
     waking: "чат просыпается — сообщение уйдёт через несколько секунд…",
     wfail: "чат не проснулся — " + esc(p.err || "") + btn("data-resend", p.id, "Попробовать ещё") + drop,
     unsure: "связь прервалась — проверяю, дошло ли…",
