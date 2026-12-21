@@ -262,7 +262,7 @@ class MonitorPart:
                             self.deliver(w, text)
                 self.pi_answers([w for w in ws if harness.of(w).name in harness.JOURNAL_ONLY], st)
                 self.agent_watch_tick()                 # сторож окон Codex: упал — тот же разговор (agent_watch.py)
-                self.drafts_notify_tick()               # новый черновик коннектора ждёт «Да» — сообщение владельцу
+                self.drafts_notify_safe()               # новый черновик коннектора ждёт «Да» — сообщение владельцу
                 screens: dict[str, str] = {}
                 for w in ws:
                     quiet = not notifylevel.wants(st, w["id"], "dialog")   # «тихо» — и вопросы не шлём
@@ -291,6 +291,13 @@ class MonitorPart:
     DRAFT_SVC: ClassVar[dict[str, str]] = {
         "whatsapp": "WhatsApp", "notion": "Notion", "mail": "Почта", "tgself": "Telegram", "telegram": "Telegram",
         "signal": "Signal", "cal": "Календарь", "mac": "Компьютер", "max": "MAX", "vk": "VK"}
+
+    def drafts_notify_safe(self):
+        """Сбой уведомления о черновиках не должен останавливать остальной цикл монитора (как agent_watch_tick)."""
+        try:
+            self.drafts_notify_tick()
+        except Exception as e:
+            print("черновики:", type(e).__name__, e, flush=True)
 
     def drafts_notify_tick(self):
         """Черновик коннектора ждёт «Да» владельца — сообщение в его каналы со ссылкой в панель (владелец 20.12:
