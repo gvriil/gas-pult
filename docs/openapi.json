@@ -20286,6 +20286,52 @@
    }
   },
 
+  "/api/inbox/task": {
+   "post": {
+    "summary": "«Сделать задачей» из строки ленты: одна задача ядра задач с ``src`` (id строки)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_inbox_task",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/meta": {
    "get": {
     "summary": "Кто я и что видно: роль, сборка, новое, настройки",
