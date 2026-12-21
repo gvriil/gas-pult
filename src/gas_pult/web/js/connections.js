@@ -54,8 +54,8 @@ export function cached() {
 }
 export function remember(d) {
   try {
-    const { presets, connectors, connectors_url, personal, cats, cards, focus } = d;
-    localStorage.setItem(KEY(), JSON.stringify({ presets, connectors, connectors_url, personal, cats, cards, focus }));
+    const { presets, connectors, connectors_url, personal, cats, cards, focus, shared, needs_space } = d;
+    localStorage.setItem(KEY(), JSON.stringify({ presets, connectors, connectors_url, personal, cats, cards, focus, shared, needs_space }));
   } catch (e) { /* приватное окно — без кэша */ }
 }
 
@@ -84,6 +84,14 @@ const chip = (st) => ({
   no: '<small class="chip bad cn-st">не поддерживается</small>',
 }[st]);
 
+// «Подключено владельцем» (T358): только названия и состояние, без кнопок — это не ваши подключения, а общие
+function sharedBlock(d) {
+  const xs = d.shared || []; if (!xs.length) return "";
+  const kind = { agent: "агент", model: "модель" };
+  return `<div class="section">Подключено владельцем</div><div class="conn cn-conn cn-shared">${xs.map((x) =>
+    `<span class="chip" title="${esc(kind[x.kind] || "")}">${ic("check", "s16")}${esc(x.title || x.id)}${kind[x.kind] ? ` · ${esc(kind[x.kind])}` : ""}</span>`).join("")}</div>
+    <p class="note">Это настроил владелец — вам оно доступно, менять нельзя.</p>`;
+}
 function items(d) {
   const srv = d.servers, out = [];
   const presetSt = (p) => !srv ? "wait" : (() => { const s = srv.find((x) => x.name === p.id); return !s ? "off" : s.ok ? "on" : "err"; })();
@@ -223,6 +231,8 @@ export function render(box, d, keep) {
     ${hideNote() ? "" : `<p class="note cn-intro">${note} <button type="button" class="cn-x" data-hide-note aria-label="Скрыть подсказку" title="Скрыть (вернуть — «Настройки» → «Вернуть скрытые подсказки»)">${ic("x", "s16")}</button></p>`}
     <button type="button" class="section cn-fold${foldOn() ? " off" : ""}" data-fold-on aria-expanded="${!foldOn()}">${ic("chev", "s16")}Подключено</button>
     ${foldOn() ? "" : connected}
+    ${sharedBlock(d)}
+    ${d.needs_space ? `<p class="note cn-needs">${esc(d.needs_space)}</p>` : ""}
     ${bad.map((s) => `<div class="card cn-bad" data-s="${esc(low(s.name))}" style="margin-top:8px;cursor:default"><div class="row">${LOGOS?.byName(s.name) || ""}<span class="name" style="flex:1">${esc(pname(s))}</span><span class="chip bad">${/auth/i.test(s.state) ? "нужен вход" : "ошибка"}</span>
       <button class="btn danger sm rm-inline" data-rm="${srv.indexOf(s)}">Отключить</button></div></div>`).join("")}
     ${SEGS.map(([id, title]) => {

@@ -5930,6 +5930,7 @@ $("integrationsView").addEventListener("click", (e) => {
     const s = mcpData.servers[+rm.dataset.rm];
     return confirmDanger(`Убрать «${pname(s)}»?`, () => busy(rm, "Убираю…", async () => { try { await api("/api/mcp/remove", { name: s.name }); toast("«" + pname(s) + "» убран"); loadMcp(true); } catch (err) { toast(err.message, 4500); } }));
   }
+  if ((c || p) && mcpData?.needs_space) return toast(mcpData.needs_space, 6000);   // ссылка без пространства: каталог — для знакомства (T358)
   if (c) return connectorView(mcpData.connectors[+c.dataset.c]);
   if (p?.dataset.ways) return CONN.ways(mcpData, +p.dataset.p, +p.dataset.ways - 1, mcpForm, connectorView);
   if (p) return mcpForm(mcpData.presets[+p.dataset.p]);
