@@ -572,8 +572,7 @@ def test_fork_tables_keep_chain_paths():
     assert set(routes.notify.PUSH_GET) | set(routes.notify.PUSH_POST) == push
     assert set(routes.GET_P) == set(billing_api.GET) | set(routes.notify.PUSH_GET) | {"/api/space/files",
                                                                                      "/api/space/download"}
-    assert set(routes.POST_P) == set(billing_api.POST) | {p for p in webapp.OWNER_ONLY
-                                                          if p.startswith("/api/messengers/")} | set(
+    assert set(routes.POST_P) == set(billing_api.POST) | set(routes.messengers.POST_PATHS) | set(
         routes.notify.PUSH_POST) | {"/api/drafts/yes", "/api/drafts/no", "/api/drafts/retry", "/api/module/schedule",
                                     "/api/module/delete", "/api/repos/add", "/api/repos/remove",
                                     "/api/space/mcp/add", "/api/space/mcp/remove", *webapp.CONFIRM_API,
