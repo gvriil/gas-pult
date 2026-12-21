@@ -33,7 +33,7 @@ function badge() {
   for (const btn of btns()) {
     const b = btn.querySelector(".bdg"); if (!b) continue;
     b.hidden = !total; b.textContent = total > 99 ? "99+" : String(total);
-    btn.setAttribute("aria-label", total ? `Входящие: новых ${total}` : "Входящие");
+    btn.setAttribute("aria-label", total ? `${LT("ib.title", "Входящие")}: ${total}` : LT("ib.title", "Входящие"));
   }
 }
 async function poll() {
@@ -47,7 +47,7 @@ export function init() {
   for (const [id, anchorId] of [["inboxBtn", "settingsBtn"], ["inboxBtnS", "sSet"]]) {      // полный и простой режим — своя шапка
     const anchor = document.getElementById(anchorId); if (!anchor) continue;
     const btn = document.createElement("button"); btn.className = "icon"; btn.id = id; btn.type = "button";
-    btn.setAttribute("aria-label", "Входящие"); btn.innerHTML = `${ic("bell")}<span class="bdg" hidden></span>`;
+    btn.setAttribute("aria-label", LT("ib.title", "Входящие")); btn.title = LT("ib.title", "Входящие"); btn.innerHTML = `${ic("bell")}<span class="bdg" hidden></span>`;
     anchor.parentElement.insertBefore(btn, anchor); btn.onclick = open;
   }
   poll(); timer = setInterval(poll, 60000);
@@ -90,7 +90,12 @@ export async function open() {
     sh.querySelector("#ibRead").onclick = () => busy(sh.querySelector("#ibRead"), "…", async () => { await api("/api/inbox/read", { ids: [x.id] }); sh.remove(); load(); });
     sh.querySelector("#ibSend")?.addEventListener("click", (e) => busy(e.currentTarget, "Готовлю…", async () => {
       const text = sh.querySelector("#ibText").value.trim(); if (!text) return toast("Напишите ответ", 3000);
-      try { await api("/api/inbox/reply", { id: x.id, text }); sh.remove(); toast("Ответ ждёт вашего «Да» — блок «Ждут вашего Да»", 4500); load(); }
+      try {
+        await api("/api/inbox/reply", { id: x.id, text }); sh.remove(); box.closest(".sheet-bg")?.remove();   // закрыть и карточку, и «Входящие»: человек сразу видит «Да»
+        try { localStorage.setItem("gp.fold.yes", "0"); } catch (e2) { /* без памяти */ }
+        toast(LT("ib.ready", "Ответ готов. Нажмите «Да» в блоке «Ждут вашего Да» — и он уйдёт"), 5000);
+        if (typeof fullYesLoad === "function") fullYesLoad(true); if (typeof sYesLoad === "function") sYesLoad();
+      }
       catch (err) { sh.querySelector("#ibOut").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(cc.human(err.message))}</span></div>`; }
     }));
   };
