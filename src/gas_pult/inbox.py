@@ -125,6 +125,8 @@ def pult_tab(push, uid, limit: int = 30) -> list[dict]:
 def reply(row: dict, text: str) -> dict:
     """Ответ на строку ленты — черновик, который человек подтверждает «Да» в панели. Сам ничего не отправляет."""
     from gas_pult.connectors import _core
+    if M.person_base() is not None:
+        raise ValueError("ответ из «Входящих» у участника — следующим шагом: черновики и «Да» по человеку")
     text = str(text or "").strip()
     if not text:
         raise ValueError("пустой ответ")
@@ -148,11 +150,15 @@ def thread(svc: str, chat: str, limit: int = 30) -> dict:
     limit = max(1, min(int(limit), 100))
     if svc == "mail":
         box, _, uid = str(chat).partition(":")
+        from gas_pult import mailsetup
         from gas_pult.connectors import _core, mail_mcp
+        tok = mail_mcp.KEY_DIR.set(mailsetup.key_dir() if M.person_base() is not None else None)   # ящик человека
         try:
             m = mail_mcp.get_message({"box": box, "uid": uid, "max_chars": 6000})
         except _core.ToolError as e:
             raise ValueError(str(e)) from None
+        finally:
+            mail_mcp.KEY_DIR.reset(tok)
         return {"messages": [{"from": m["from"], "ts": _ts(m.get("date")), "text": m["text"], "mine": False,
                               "subject": m["subject"]}]}
     if svc not in M.SERVICES:

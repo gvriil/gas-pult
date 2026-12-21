@@ -481,10 +481,12 @@ def test_disconnect_wipes_session_and_choice():
     assert not (d / "inbox.jsonl").exists() and not (d / "names.json").exists()
 
 
-def test_owner_only_paths():
+def test_person_only_paths():
+    """T327: у каждого человека свои каналы — участнику и выше; наблюдателю, пространству и ссылке — закрыто."""
     from gas_pult import access
-    assert set(access.MESSENGERS) <= access.OWNER_ONLY
-    assert not set(access.MESSENGERS) & access.SPACE_OK
+    mine = set(access.MESSENGERS) | set(access.MAILBOX) | set(access.INBOX)
+    assert mine <= access.MEMBER_ONLY and not mine & access.OWNER_ONLY
+    assert not mine & access.SPACE_OK and mine <= access.SPACE_CLOSED
 
 
 def test_backend_for_each_service(monkeypatch):

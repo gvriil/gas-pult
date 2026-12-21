@@ -11,51 +11,63 @@ from gas_pult import messengers as M
 from gas_pult.messengers import panel as messengers_panel
 from gas_pult.routes import consent
 
+
+def scope(self):
+    """Свои мосты и ящик человека на время запроса: участник и админ — ``people/<uid>``, владелец — как раньше."""
+    return M.person(self.panel.cfg.data, self.person())
+
 # развилка «path.startswith("/api/messengers/") and path in OWNER_ONLY» из цепочки — те же пути
-POST_PATHS = tuple(p for p in access.MESSENGERS if p.startswith("/api/messengers/") and p in access.OWNER_ONLY)
+POST_PATHS = tuple(p for p in access.MESSENGERS if p.startswith("/api/messengers/"))
 
 
 def messengers(self, q: dict):
     """GET /api/messengers — «Мессенджеры»: состояние без секретов (messengers/panel.py)"""
-    return messengers_panel.get()
+    with scope(self):
+        return messengers_panel.get()
 
 
 def messengers_post(self, path: str, b: dict):
     """POST_P /api/messengers/* — выбор, вход, QR, чаты, «Отключить». «Подключить» (``consent`` с ``accepted``) —
     только после общего согласия на ``messenger:<svc>`` (``consents.py``), иначе 409"""
-    svc = str(b.get("svc") or "")
-    if path == "/api/messengers/consent" and b.get("accepted") is True and svc in M.SERVICES and svc not in M.OFF:
-        consent.require(self, "messenger:" + svc)
-    return messengers_panel.post(path, b, self.terms_uid())
+    with scope(self):
+        svc = str(b.get("svc") or "")
+        if path == "/api/messengers/consent" and b.get("accepted") is True and svc in M.SERVICES and svc not in M.OFF:
+            consent.require(self, "messenger:" + svc)
+        return messengers_panel.post(path, b, self.terms_uid())
 
 
 def mailbox_list(self, q: dict):
     """GET /api/mailbox — подключённые ящики: адрес (маска), состояние, последняя удачная проверка; без паролей"""
-    return {"boxes": mailsetup.boxes(), "presets": [
-        {"id": k, "title": v["title"], "oauth": bool(v.get("oauth"))} for k, v in mailsetup.PRESETS.items()]}
+    with scope(self):
+        return {"boxes": mailsetup.boxes(), "presets": [
+            {"id": k, "title": v["title"], "oauth": bool(v.get("oauth"))} for k, v in mailsetup.PRESETS.items()]}
 
 
 def mailbox_detect(self, b: dict):
     """POST /api/mailbox/detect — по адресу: сервис, серверы IMAP/SMTP, где взять пароль приложения"""
-    return mailsetup.detect(str(b.get("email") or ""))
+    with scope(self):
+        return mailsetup.detect(str(b.get("email") or ""))
 
 
 def mailbox_connect(self, b: dict):
     """POST /api/mailbox/connect — подключить ящик: серверы сами, приём и отправка проверяются раздельно"""
-    consent.require(self, "connector:mail")
-    return mailsetup.connect(str(b.get("email") or ""), str(b.get("password") or ""), str(b.get("host") or ""),
-                             str(b.get("smtp_host") or ""), int(b.get("imap_port") or 993),
-                             int(b.get("smtp_port") or 0))
+    with scope(self):
+        consent.require(self, "connector:mail")
+        return mailsetup.connect(str(b.get("email") or ""), str(b.get("password") or ""), str(b.get("host") or ""),
+                                 str(b.get("smtp_host") or ""), int(b.get("imap_port") or 993),
+                                 int(b.get("smtp_port") or 0))
 
 
 def mailbox_recheck(self, b: dict):
     """POST /api/mailbox/recheck — «Переподключить»: проверить приём и отправку сохранённого ящика ещё раз"""
-    return mailsetup.recheck(str(b.get("box") or ""))
+    with scope(self):
+        return mailsetup.recheck(str(b.get("box") or ""))
 
 
 def mailbox_revoke(self, b: dict):
     """POST /api/mailbox/revoke — «Отозвать»: стереть ящик с сервера"""
-    return mailsetup.revoke(str(b.get("box") or ""))
+    with scope(self):
+        return mailsetup.revoke(str(b.get("box") or ""))
 
 
 GET = {"/api/messengers": messengers, "/api/mailbox": mailbox_list}

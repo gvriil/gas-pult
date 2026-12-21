@@ -24,13 +24,13 @@ def _svc(b: dict) -> str:
 def mcp_config(svc: str) -> dict:
     return {"type": "stdio", "command": sys.executable or "python3",
             "args": ["-m", "gas_pult.messengers.mcp_server", svc],
-            "env": {"PYTHONPATH": str(M.SRC), "GAS_MSG_DIR": str(M.root())}}
+            "env": {"PYTHONPATH": str(M.SRC), "GAS_MSG_DIR": str(M.root()), "GAS_MSG_PROGRAMS": str(M.shared_root())}}
 
 
 def ensure_mcp(svc: str, claude=None) -> bool:
     """Подключили — модель получает инструменты: сервер ``msg-<svc>`` в настройках Claude Code владельца (один раз) и в
     остальных его harness — Codex, Antigravity, Hermes, OpenCode (``harness_mcp``, один раз; метка ``mcp-all.json``)."""
-    if getattr(M, "person_base", lambda: None)() is not None:   # участник: MCP в настройки владельца не пишем
+    if M.person_base() is not None:   # участник: MCP в настройки владельца не пишем
         return False
     if not M.account(svc):
         return False
@@ -51,7 +51,7 @@ def ensure_mcp(svc: str, claude=None) -> bool:
 
 
 def drop_mcp(svc: str, claude=None) -> None:
-    if getattr(M, "person_base", lambda: None)() is not None:
+    if M.person_base() is not None:
         return
     from gas_pult import harness_mcp
     harness_mcp.unregister(f"msg-{svc}")                   # Codex, Antigravity, Hermes, OpenCode

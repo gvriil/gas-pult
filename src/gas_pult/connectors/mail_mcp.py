@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import base64
+import contextvars
 import email
 import email.policy
 import email.utils
@@ -59,7 +60,13 @@ _DRAFT_NAMES = ("Drafts", "Черновики", "[Gmail]/Drafts", "[Gmail]/Че�
 
 
 # ---------- ящики и пароли ----------
+# Папка ящиков на время запроса человека (T327): ставит панель (``inbox.thread``), коннектор пульта не импортирует.
+KEY_DIR: contextvars.ContextVar[Path | None] = contextvars.ContextVar("mail_key_dir", default=None)
+
+
 def _key_dir() -> Path:
+    if (d := KEY_DIR.get()) is not None:
+        return d
     return Path(os.environ.get("GAS_MAIL_KEY_DIR") or _core.SECRETS_DIR).expanduser()
 
 

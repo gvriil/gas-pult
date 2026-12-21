@@ -2213,7 +2213,7 @@
     ],
     "operationId": "post_messengers_pair",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -3597,7 +3597,7 @@
     ],
     "operationId": "post_messengers_consent",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -4368,7 +4368,7 @@
     ],
     "operationId": "post_mailbox_connect",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -4887,7 +4887,7 @@
     ],
     "operationId": "post_mailbox_recheck",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -6469,7 +6469,7 @@
     ],
     "operationId": "post_messengers_token",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -6520,7 +6520,7 @@
     ],
     "operationId": "post_messengers_allow",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -7245,7 +7245,7 @@
     ],
     "operationId": "post_messengers_link",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -7912,7 +7912,7 @@
     ],
     "operationId": "get_mailbox",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -7950,7 +7950,7 @@
     ],
     "operationId": "post_messengers_chats",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -8929,7 +8929,7 @@
     ],
     "operationId": "get_inbox_chat",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -8986,7 +8986,7 @@
     ],
     "operationId": "post_messengers_tg_code",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -9911,7 +9911,7 @@
     ],
     "operationId": "post_mailbox_detect",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -12489,7 +12489,7 @@
     ],
     "operationId": "post_inbox_reply",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -12503,8 +12503,8 @@
        "schema": {
         "type": "object",
         "properties": {
-         "id": {},
-         "text": {}
+         "text": {},
+         "id": {}
         }
        }
       }
@@ -17312,7 +17312,7 @@
     ],
     "operationId": "post_messengers_tg_login",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -17362,7 +17362,7 @@
     ],
     "operationId": "post_mailbox_revoke",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -18387,7 +18387,7 @@
     ],
     "operationId": "post_messengers_off",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -18655,7 +18655,7 @@
     ],
     "operationId": "post_inbox_read",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -18793,7 +18793,7 @@
     ],
     "operationId": "post_messengers_history_erase",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -19782,7 +19782,7 @@
     ],
     "operationId": "post_messengers_tg_password",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -19883,7 +19883,7 @@
     ],
     "operationId": "get_messengers",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -20177,7 +20177,7 @@
     ],
     "operationId": "get_inbox",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
