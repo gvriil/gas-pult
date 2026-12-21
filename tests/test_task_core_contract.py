@@ -42,10 +42,9 @@ def one(tasks=(), tracks=(), **kw):
 
 # ---------- D1: важность и срочность раздельно ----------
 
-@GAP
 def test_d1_urgent_and_important_are_kept_apart_in_the_record():
     r = one([task(urgent=True, important=False)])["t-a1"]
-    assert (r["urgent"], r["important"]) == (True, False)       # сейчас различие живёт только в legacy
+    assert (r["urgent"], r["important"]) == (True, False)
 
 
 def test_d1_priority_is_still_derived_and_legacy_keeps_both_values():
@@ -61,7 +60,6 @@ def test_d2_done_track_stays_done_and_gets_no_acceptance():
     assert not r.get("accepted_by") and not r.get("accept_at")          # «принято» никто не отмечал
 
 
-@GAP
 def test_d2_ambiguous_done_is_marked_for_review():
     r = one(tracks=[track(state="готово")])["r-T1"]
     assert r.get("review") == "done_unconfirmed"                        # «готово» у track — не приёмка
@@ -78,7 +76,6 @@ def test_d3_unknown_author_is_not_replaced_by_owner():
 
 # ---------- D4: ответ, решение и ошибка — разные состояния ----------
 
-@GAP
 def test_d4_wait_reasons_are_distinct():
     rs = one(tracks=[track("A", state="ответ_получен"), track("B", state="нужно_решение"),
                      track("C", state="провал")])
@@ -113,7 +110,6 @@ def test_d7_done_with_acceptance_goes_to_review_first():
 
 # ---------- D14: проект необязателен ----------
 
-@GAP
 def test_d14_human_order_without_project_is_still_an_order():
     pl = tc.plan([task(by="owner")], [], members=[{"uid": "1", "name": "Иван Петров"}])
     assert pl["records"][0]["segment"] == "orders"                      # сейчас — «Разобрать» из-за пустого проекта
@@ -126,7 +122,6 @@ def test_d14_report_shows_all_three_variants():
 
 # ---------- кто поручил и кто исполняет: человеческое поручение через агента ----------
 
-@GAP
 def test_origin_human_order_executed_by_agent_stays_human():
     r = one(tracks=[track(to="окно gas-pult-2", window="gas-pult-1", by="владелец")])["r-T1"]
     assert r["origin"] == "human" and r["segment"] == "orders"          # исполняет агент, но поручил человек
@@ -137,7 +132,6 @@ def test_agent_task_is_system_not_orders():
     assert pl["records"][0]["segment"] == "system"
 
 
-@GAP
 def test_d14_agent_task_without_project_is_system_not_sort():
     pl = tc.plan([task(by="gas-pult-1", chat="w")], [])
     assert pl["records"][0]["segment"] == "system"                      # сейчас пустой проект уводит её в «Разобрать»
@@ -211,3 +205,19 @@ def test_rollback_restores_state_and_keeps_other_batches():
     assert tc.rollback(c, "try")["assignments"] == 2
     assert c.execute("SELECT count(*) FROM assignments").fetchone()[0] == 1       # партия «keep» цела
     assert tc.fingerprint(c) == before
+
+
+# ---------- происхождение и исполнитель — два разных поля ----------
+
+def test_origin_and_executor_are_separate_fields():
+    rs = one([task("o", by="owner"), task("g", by="gas-pult-1", chat="w"), task("e", team_to="t:1")],
+             [track("H", to="Иван Петров", watch="tg:1"), track("U", to="окно gas-pult-2")])
+    assert [rs[k]["origin"] for k in ("t-o", "t-g", "t-e", "r-H", "r-U")] == ["human", "system", "system",
+                                                                              "unknown", "unknown"]
+    assert rs["r-H"]["executor"] == "contact" and rs["r-U"]["executor"] == "agent"     # кто исполняет — вид человека
+    assert rs["r-U"]["by"] is None                                                      # D3: владельца не подставляем
+
+
+def test_unknown_origin_with_agent_executor_stays_in_system_view():
+    pl = tc.plan([], [track(to="окно gas-pult-2")])
+    assert pl["records"][0]["origin"] == "unknown" and pl["records"][0]["segment"] == "system"
