@@ -8,7 +8,7 @@
 
 import json
 
-from gas_pult import board, deadlines, overview, tracks
+from gas_pult import attention, board, deadlines, overview, tracks
 from gas_pult.routes import SENT
 
 
@@ -94,6 +94,17 @@ def tracks_act(self, b: dict):
     return res
 
 
+def attention_get(self, q: dict):
+    """GET /api/attention — «Требует действия»: отклонения, «Я обещал», «Мне обещали», «Жду ответа», неделя"""
+    panel = self.panel
+    rows = tracks.listing()["tasks"]
+    try:
+        raw = json.loads(tracks.path().read_text(encoding="utf-8")).get("tasks") or []
+    except (OSError, ValueError, AttributeError):
+        raw = []
+    return attention.build(panel.task_list(), rows, known=attention.known_from(raw))
+
+
 def deadlines_get(self, q: dict):
     """GET /api/deadlines — «Подписки и балансы»: реестры сроков, неделя Claude, расход — только чтение"""
     cfg = self.panel.cfg
@@ -116,7 +127,8 @@ def overview_get(self, q: dict):
     return overview.brief(out) if q.get("brief") == "1" else out
 
 
-GET = {"/api/brief": brief, "/api/tasks": tasks, "/api/tracks": tracks_get, "/api/deadlines": deadlines_get,
+GET = {"/api/brief": brief, "/api/tasks": tasks, "/api/tracks": tracks_get, "/api/attention": attention_get,
+       "/api/deadlines": deadlines_get,
        "/api/board": board_get, "/api/overview": overview_get}
 POST = {"/api/tracks/act": tracks_act, "/api/brief/prefs": brief_prefs, "/api/brief/act": brief_act,
         "/api/tasks/add": tasks_add,

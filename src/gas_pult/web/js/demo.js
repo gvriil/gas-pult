@@ -717,6 +717,13 @@ function demoApi(path, body) {
     return Promise.resolve({ items: all, total: un.length, counts: { mail: 1, whatsapp: 1, telegram: 1 }, channels: [{ id: "mail", title: "Почта", n: 1 }, { id: "whatsapp", title: "WhatsApp", n: 1 }, { id: "telegram", title: "Telegram", n: 1 }] });
   }
   if (path === "/api/tracks/act") return Promise.resolve({ ok: true, sent: body?.act !== "done", task: { id: body?.id, state: body?.act === "done" ? "закрыта" : "в_работе", open: body?.act !== "done", window: "gas-pult-pr", what: "Отчёт по продажам за неделю", to: "чат «Магазин»", updated: "2026-12-20 12:00", check: "чат «Магазин» отметит готово", last: "", stale: false } });
+  if (path === "/api/attention") {                      // «Требует действия» — примеры (#1020)
+    const it = (key, src, title, who, kind, extra) => ({ key, src, id: key.slice(2), title, who, who_kind: kind, with: "", due: "", check: "", state: "передана", chat: "", draft: `Напоминаю: «${title}». Как продвигается? Нужно ли что-то от меня?`, acts: ["done", "remind", "move"], ...extra });
+    const dev = [it("t:d1", "task", "Оплатить счёт за аренду", "владелец", "owner", { due: "2026-12-18", reason: "overdue", label: "Просрочено", state: "todo" }),
+      it("t:d2", "task", "Подписать акт с поставщиком", "владелец", "owner", { due: "2026-12-21", reason: "due_today", label: "Срок сегодня", state: "todo" }),
+      it("r:T6", "track", "Анкета клиента: уточнить объём склада", "Анна Иванова", "contact", { reason: "no_reply", label: "Нет ответа", silent_h: 70, check: "2026-12-21" })];
+    return Promise.resolve({ today: "2026-12-21", deviations: dev, tabs: { promised_by_me: [dev[0], dev[1]], promised_to_me: [], waiting: [dev[2]] }, week: { done: [], stuck: [], remind: [] }, system: { agent_open: 12, agent_silent: 9, owner_tasks_other: 40 }, counts: { deviations: 3 } });
+  }
   if (path === "/api/tracks") {                         // «Поручения» (track штаба) — примеры, только чтение
     const d = (h) => { const x = new Date(Date.now() - h * 3600e3); const p = (n) => String(n).padStart(2, "0");
       return `${x.getFullYear()}-${p(x.getMonth() + 1)}-${p(x.getDate())} ${p(x.getHours())}:${p(x.getMinutes())}`; };
