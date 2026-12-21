@@ -27,7 +27,7 @@ async function tasksLoad() {
 // Название чата задачи — по смыслу (как в панели), не служебное имя окна tmux («tgi-0904»): сервер отдаёт имя окна
 const chatName = (t) => { const s = sessions.find((x) => x.id === t.chat_now); return (s && (s.title || s.name)) || t.chat_title || t.chat_name || ""; };
 async function tasksOpen() {
-  try { await tasksLoad(); } catch (e) { return toast("Задачи: " + e.message, 4500); }
+  try { await tasksLoad(); } catch (e) { return toast("Задачи не загрузились — нет связи с пультом. Нажмите «Задачи» ещё раз.", 5000); }
   tasksSheet();
 }
 
@@ -194,8 +194,10 @@ function trkPaint(bg) {
   if (a) a.innerHTML = trkHtml(f);
   if (d) d.innerHTML = trkDoneHtml(f);
 }
+const FIND_CSS = `.tsk-find { width: 100%; min-height: 44px; margin: 0 0 8px; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-subtle); color: var(--text); font: inherit; box-sizing: border-box; }
+.tsk.tsk-finding #trkBox, .tsk.tsk-finding .tsk-g, .tsk.tsk-finding .tsk-list:not(#tskFound), .tsk.tsk-finding #trkDone, .tsk.tsk-finding .tsk-empty:not(#tskFound .tsk-empty) { display: none; }`;
 function styles() {
-  if (!document.getElementById("tasksSideCss")) document.head.insertAdjacentHTML("beforeend", `<style id="tasksSideCss">${SIDE_CSS}\n${CARD_CSS}\n${TRK_CSS}</style>`);
+  if (!document.getElementById("tasksSideCss")) document.head.insertAdjacentHTML("beforeend", `<style id="tasksSideCss">${SIDE_CSS}\n${CARD_CSS}\n${TRK_CSS}\n${FIND_CSS}</style>`);
 }
 function card(t) {
   const g = taskGroup(t), ch = chatName(t), due = dueText(t);
@@ -225,6 +227,8 @@ function tasksSheet(keep) {
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.tasks");
   bg.innerHTML = `<div class="sheet tsk" role="dialog" aria-label="Задачи" data-tasks="1"><h3>Задачи</h3>
     <form class="tsk-add" autocomplete="off"><input id="tskNew" maxlength="200" placeholder="Добавить задачу" aria-label="Новая задача — Enter, чтобы добавить" enterkeyhint="done"><button type="button" class="btn quiet sm tsk-due" data-due aria-label="Срок — по желанию" title="Срок — по желанию">${ic("cal")}<span></span></button><input id="tskDue" type="date" tabindex="-1" aria-hidden="true"><button type="submit" aria-label="Добавить">${ic("plus")}</button></form>
+    <input id="tskFind" type="search" class="tsk-find" maxlength="80" placeholder="Найти задачу" aria-label="Найти задачу по названию, шагу или чату" autocomplete="off" enterkeyhint="search">
+    <div id="tskFound" class="tsk-list" aria-live="polite"></div>
     ${open.length ? "" : `<p class="tsk-empty">Всё решено. Скажите агенту в чате «добавь задачу …» — она появится здесь.</p>`}
     <div id="trkBox">${trkHtml(f)}</div>${body}<div id="trkDone">${trkDoneHtml(f)}</div><button class="cancel" data-close>Закрыть</button></div>`;
   document.body.append(bg);
@@ -245,6 +249,12 @@ function tasksSheet(keep) {
       return t && taskSet(t, { status: t.status === "done" ? "todo" : "done" }, t.status === "done" ? "Задача снова в работе" : "Готово"); }
     if (b.dataset.more) { const t = byId(b.dataset.more); Y = sh.scrollTop; bg.remove(); sheetFrom = null; return t && taskSheet(t); }
     if (b.dataset.go) { const t = byId(b.dataset.go); return t && taskGo(t); }
+  });
+  bg.querySelector("#tskFind").addEventListener("input", (e) => {            // T379: поиск по всем задачам, в том числе в свёрнутых группах
+    const q = e.target.value.trim().toLowerCase(), out = bg.querySelector("#tskFound");
+    sh.classList.toggle("tsk-finding", !!q);
+    out.innerHTML = !q ? "" : (TASKS.filter(mine).filter((t) => `${t.title} ${t.next || ""} ${chatName(t) || ""}`.toLowerCase().includes(q)).map(card).join("")
+      || `<p class="tsk-empty">Ничего не найдено по «${esc(e.target.value.trim())}».</p>`);
   });
   bg.querySelector("#tskDue").addEventListener("change", (e) => { bg.querySelector(".tsk-due span").textContent = e.target.value ? "до " + dayName(e.target.value) : ""; });
   bg.querySelector(".tsk-add").addEventListener("submit", (e) => { e.preventDefault(); taskQuick(bg); });

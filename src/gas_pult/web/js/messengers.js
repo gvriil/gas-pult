@@ -26,7 +26,11 @@ const res = (kind, icon, text) => `<div class="result ${kind}">${ic(icon)}<span>
 
 export async function section(box) {
   BOX = box;
-  try { D = await api("/api/messengers"); } catch (e) { box.innerHTML = ""; return; }
+  try { D = await api("/api/messengers"); } catch (e) {                           // T380: не пропадаем молча — причина и «Повторить»
+    box.innerHTML = `<div class="result bad">${ic("warn")}<span>Мессенджеры не загрузились: нет связи с пультом. <button type="button" class="btn quiet" data-retry>Повторить</button></span></div>`;
+    box.onclick = (ev) => { if (ev.target.closest("[data-retry]")) section(box); };
+    return;
+  }
   box.innerHTML = `<p class="note">Ваш аккаунт. Модель читает чаты; отправить может только черновиком — после вашего «Да». Входящие видны в «Сегодня».</p>
     <div class="tiles">${D.catalog.map((c) => {
       if ((c.kind === "off" || card(c.id).state === "unavailable") && !st(c.id).connected) return `<div class="tile" aria-disabled="true"><div class="tl-head">${mono(c.title, c.id)}<span>${esc(c.title)}</span></div><small>${esc(c.about)}</small></div>`;

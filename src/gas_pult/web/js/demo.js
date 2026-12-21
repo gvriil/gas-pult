@@ -712,6 +712,7 @@ function demoApi(path, body) {
     const p0 = path.split("?")[0];
     if (p0 === "/api/inbox/chat") return Promise.resolve({ messages: [{ from: "Анна (склад)", ts: now - 3000, text: "Добрый день! Витрины привезли", mine: false }, { from: "", ts: now - 2800, text: "Отлично, ставьте у входа", mine: true }, { from: "Анна (склад)", ts: now - 2400, text: "Привезли витрины, куда ставить?", mine: false }] });
     if (p0 === "/api/inbox/read" || p0 === "/api/inbox/reply") return Promise.resolve({ ok: true, id: "d1", status: "waiting" });
+    if (p0 === "/api/inbox/task") { const dup = !!demoApi.inboxTask?.[body.id]; (demoApi.inboxTask ||= {})[body.id] = 1; return Promise.resolve({ id: "t" + body.id.length, title: "Анна: Привезли витрины", status: "todo", dup }); }
     if (path.includes("tab=pult")) return Promise.resolve({ items: [{ id: "p1", ts: now - 600, title: "Магазин", line: "Ответил: отчёт готов", w: "" }, { id: "p2", ts: now - 5000, title: "Касса", line: "Ждёт вашего ответа" }] });
     const un = all.filter((x) => x.unread);
     return Promise.resolve({ items: all, total: un.length, counts: { mail: 1, whatsapp: 1, telegram: 1 }, channels: [{ id: "mail", title: "Почта", n: 1 }, { id: "whatsapp", title: "WhatsApp", n: 1 }, { id: "telegram", title: "Telegram", n: 1 }] });
