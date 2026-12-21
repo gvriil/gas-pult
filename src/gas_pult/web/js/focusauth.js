@@ -48,6 +48,7 @@ function emailForm(box, { start, verify, done }) {
     box.innerHTML = `<div class="fa-box"><p class="note">${esc(r.message || "Мы отправили код на " + email + ". Он действует 10 минут.")}</p>
       <div class="field"><label for="faCode">Код из письма</label>
       <input id="faCode" class="fa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="000000"></div>
+      <p class="note">Если письмо не пришло за 2 минуты — проверьте «Спам» или войдите через Telegram или Face ID.</p>
       <button class="btn" type="button" data-fa-ok>${ic("check", "s16")}Подтвердить</button><div data-fa-res></div></div>`;
     const code = box.querySelector("#faCode"), res2 = box.querySelector("[data-fa-res]"), ok = box.querySelector("[data-fa-ok]");
     code.focus();
