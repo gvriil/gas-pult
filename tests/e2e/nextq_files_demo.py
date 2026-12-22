@@ -70,7 +70,7 @@ def check(pg, tag: str, phone: bool, shots: str, name: str):
         except Exception:
             pg.evaluate(CLIP)
     assert pg.evaluate("() => window.__clip") == SAMPLE, f"{tag}: образец {pg.evaluate('() => window.__clip')!r}"
-    for _ in range(20):                                # подпись меняется после записи в буфер; WebKit в CI успевает не сразу
+    for _ in range(20):                                # подпись — после записи в буфер; WebKit успевает не сразу
         if "Скопировано" in qbtn.inner_text():
             break
         pg.wait_for_timeout(150)
