@@ -70,6 +70,10 @@ def check(pg, tag: str, phone: bool, shots: str, name: str):
         except Exception:
             pg.evaluate(CLIP)
     assert pg.evaluate("() => window.__clip") == SAMPLE, f"{tag}: образец {pg.evaluate('() => window.__clip')!r}"
+    for _ in range(20):                                # подпись — после записи в буфер; WebKit успевает не сразу
+        if "Скопировано" in qbtn.inner_text():
+            break
+        pg.wait_for_timeout(150)
     assert "Скопировано" in qbtn.inner_text(), f"{tag}: нет «Скопировано» у образца"
     code = pg.locator("#content .msg.ai .codebox:has(pre) .ccopy").first
     if code.count():

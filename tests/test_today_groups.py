@@ -64,7 +64,9 @@ def _open(pg, brief=None):
             : window.__api(p, body).then((d) => ({ ...d, brief: { ...d.brief, ...b } })); }""", brief)
     pg.evaluate('part("brief").then((m) => m.briefOpen("fresh"))')
     pg.wait_for_selector(".brief .bl")
-    return pg.evaluate("""() => [...document.querySelectorAll(".brief-bg [data-group]")].map((s) => s.dataset.group)""")
+    # «Требует действия» (att, #1020) — свой блок над остальными, порядок остальных групп проверяем без него
+    return pg.evaluate("""() => [...document.querySelectorAll(".brief-bg [data-group]")]
+      .map((s) => s.dataset.group).filter((g) => g !== "att")""")
 
 
 def test_order_and_done_folded(page):
