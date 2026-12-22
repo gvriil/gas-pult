@@ -115,6 +115,10 @@ def iso(world, monkeypatch, tmp_path):   # noqa: F811
     p.auth.confirm_verify(w["tok"][TESTER], rid, code)
     fake = FakeDrafts()
     monkeypatch.setattr(drafts, "_run", fake)
+    # Монитор бота из прежних тестов (test_integration: daemon-поток без остановки) раз в 20 с читает черновики
+    # владельца (уведомление «ждёт «Да»») и попадал в подмену: в CI 3.13 «открылись черновики владельца».
+    from gas_pult.botparts.monitor import MonitorPart
+    monkeypatch.setattr(MonitorPart, "drafts_notify_tick", lambda self: None)
     monkeypatch.setattr(p, "tts_warm", lambda *a, **k: {"ok": True})    # синтез речи — не про права
     owner_pid = next((x.get("id") for x in call(w, "/api/projects", who=OWNER)[1].get("projects", [])), "")
     assert wait(lambda: "ZQ~переписка-чужая" in "\n".join(tenants.tmux_of("other").screen(other_raw, 20)))
