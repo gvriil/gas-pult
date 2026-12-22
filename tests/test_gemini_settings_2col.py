@@ -35,7 +35,7 @@ def test_e2e_wide_window():
             pg.on("pageerror", lambda e: errs.append(str(e)))
             pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/?demo&dev")
             pg.wait_for_timeout(2500)
-            pg.click("#settingsBtn")
+            pg.evaluate("$('settingsBtn').onclick()")  # на ПК кнопка в шапке скрыта (19.12)
             pg.wait_for_selector(".sheet.setwide .setnav button.on", timeout=5000)
             box = pg.locator(".sheet.setwide").bounding_box()
             assert box["width"] <= 721 and box["height"] <= 561

@@ -14,7 +14,8 @@ import _onebrowser  # noqa: F401  — e2e с браузером по одном�
 
 FAIL = """() => { window.__api = window.__api || api; window.__mode = 'fail';
   window.api = async (path, body) => {
-    if (path === '/api/send' && window.__mode === 'fail') { const e = new Error('окно занято'); throw e; }
+    if (path === '/api/send' && window.__mode === 'fail') {
+      await new Promise((r) => setTimeout(r, 200)); throw new Error('окно занято'); }
     if (path === '/api/send' && window.__mode === 'net') { const e = new Error('нет сети'); e.net = true; throw e; }
     return window.__api(path, body); }; }"""
 
@@ -36,18 +37,25 @@ def run(base: str):
         pg.evaluate(FAIL)
         pg.evaluate("turnRunning = () => false")       # здесь — отправка и её сбои; «Добавить» — test_add_to_turn
 
-        def send(t):
+        def send(t, typing=""):
+            """``typing`` — успел набрать другое — текст в поле не вернётся (T323)."""
             pg.fill("#input", t)
-            pg.evaluate("sendText()")
+            pg.evaluate("void sendText()" if typing else "sendText()")      # без ожидания: успеть набрать до отказа
+            if typing:
+                pg.fill("#input", typing)
             pg.clock.run_for(500)
 
-        send("Проверь отчёт за ноябрь")                                         # (а)
+        send("Вернись в поле")                                                  # (а0) отказ, поле пусто — текст назад
+        assert pg.input_value("#input") == "Вернись в поле", "текст не вернулся в поле"
+        assert pg.locator("#content .msg.me .state.bad").count() == 0, "строка «не отправлено» при возврате в поле"
+
+        send("Проверь отчёт за ноябрь", "набираю другое")                        # (а)
         st = pg.locator("#content .msg.me .state.bad").last
         assert "не отправлено" in st.inner_text() and st.locator("[data-unsend]").count() == 1, st.inner_text()
         st.locator("[data-unsend]").click()
         pg.clock.run_for(300)
         assert pg.locator("#content .msg.me .state.bad").count() == 0, "«Удалить» не убрал строку"
-        send("Посчитай остатки на складе")                                       # (б)
+        send("Посчитай остатки на складе", "набираю другое")                      # (б)
         pg.evaluate("window.__mode = 'ok'")
         pg.locator("#content .msg.me .state.bad [data-resend]").last.click()
         pg.clock.run_for(800)
@@ -61,7 +69,7 @@ def run(base: str):
         pg.clock.run_for(800)
         assert pg.locator("#content .msg.me .state.bad").count() == 0, "после возврата связи не повторил"
         pg.evaluate("window.__mode = 'fail'")                                     # (г)
-        send("Только для этой сессии")
+        send("Только для этой сессии", "набираю другое")
         other = pg.evaluate(f"sessions.find((s) => s.id !== {sid!r} && s.status !== 'stopped').id")
         pg.evaluate(f"openSession({other!r})")
         pg.clock.run_for(1500)
