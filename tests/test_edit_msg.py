@@ -40,6 +40,7 @@ def test_e2e_edit_message():
             # правка — с пометкой исправления
             pg.click("#content .msg.me [data-medit]")
             pg.fill("#input", "Покажи, что изменилось за вчера")
+            pg.evaluate("turnRunning = () => false")  # ход идёт: «Добавить» (T346)
             pg.evaluate("sendText()")
             pg.wait_for_function("(window.__sent || []).length === 1")
             text = pg.evaluate("window.__sent[0]")
