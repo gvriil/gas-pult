@@ -59,6 +59,13 @@ export async function open() {
       more.hidden = true; box.innerHTML = `<p class="note row-note">Не загрузилось: ${esc(e.message)}</p><button class="btn" type="button" data-wn-retry style="margin:0 16px;min-height:44px">Повторить</button>`;
       return box.querySelector("[data-wn-retry]").addEventListener("click", () => { box.innerHTML = ""; load(); });
     }
+    if (!rows.length) {                                // версия LGD, о которой сказала карточка обновления, — первой строкой (T430)
+      const L = meta?.lgd;
+      if (L?.tag && !d.items.some((r) => r.version === L.label)) {
+        const items = (L.rows || []).flatMap((r) => [r.title, ...(r.items || []).slice(0, 1)].filter(Boolean)).slice(0, 8);
+        rows.push({ id: "lgd:" + L.tag, title: "Версия " + L.label, version: L.label, date: L.date || "", items: items.length ? items : (L.lines || []).slice(0, 6) });
+      }
+    }
     rows.push(...d.items); next = d.next;
     box.innerHTML = group(rows, prev).map((g) => (g.label ? `<h4>${esc(g.label)}</h4>` : "") + g.rows.map(card).join("")).join("")
       || '<p class="note row-note">Пока ничего нет.</p>';

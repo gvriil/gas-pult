@@ -5001,15 +5001,15 @@ function voiceInner(mini) {
   const prep = voice.state === "prep", p = player(), dur = p.duration, t = drag ? drag.t : (voice.at ?? p.currentTime);
   const pct = dur ? (100 * t / dur).toFixed(1) : 0;
   return (mini ? `<button class="name" data-vgo>${esc(voice.name)}</button>` : "")
-    + (prep ? `${ic("wait", "s16")}<span>Готовлю…</span><span class="bar"><i></i></span>`
-      : `<button class="icon-btn vb" data-vseek="-${SEEK}" aria-label="Назад на ${SEEK} секунд">${ic("rew15")}</button>
-         <button class="icon-btn vb play" data-vtoggle aria-label="${voice.state === "play" ? "Пауза" : "Играть"}">${ic(voice.state === "play" ? "pause" : "play")}</button>
-         <button class="icon-btn vb" data-vseek="${SEEK}" aria-label="Вперёд на ${SEEK} секунд">${ic("fwd15")}</button>
-         <button class="btn quiet sm vb rate" data-vrate aria-label="Скорость ${rateLabel(voiceRate())}, нажмите — быстрее">${rateLabel(voiceRate())}</button>
-         <button class="icon-btn vb" data-vvoice aria-label="Выбрать голос" title="Выбрать голос">${ic("mic", "s16")}</button>
+    + (prep ? `${ic("wait", "s16")}<span>${esc(LL("v.prep","Готовлю…"))}</span><span class="bar"><i></i></span>`
+      : `<button class="icon-btn vb" data-vseek="-${SEEK}" aria-label="${esc(LL("v.back","Назад на {n} секунд").replace("{n}", SEEK))}">${ic("rew15")}</button>
+         <button class="icon-btn vb play" data-vtoggle aria-label="${esc(voice.state === "play" ? LL("v.pause","Пауза") : LL("v.play","Играть"))}">${ic(voice.state === "play" ? "pause" : "play")}</button>
+         <button class="icon-btn vb" data-vseek="${SEEK}" aria-label="${esc(LL("v.fwd","Вперёд на {n} секунд").replace("{n}", SEEK))}">${ic("fwd15")}</button>
+         <button class="btn quiet sm vb rate" data-vrate aria-label="${esc(LL("v.rate","Скорость {r}, нажмите — быстрее").replace("{r}", rateLabel(voiceRate())))}">${rateLabel(voiceRate())}</button>
+         <button class="icon-btn vb" data-vvoice aria-label="${esc(LL("v.voice","Выбрать голос"))}" title="${esc(LL("v.voice","Выбрать голос"))}">${ic("vol", "s16")}</button>
          <span class="t">${clock(t, dur)}</span>
-         <span class="bar" role="slider" tabindex="0" aria-label="Перемотка" aria-valuemin="0" aria-valuemax="${Math.round(dur || 0)}" aria-valuenow="${Math.round(t || 0)}" aria-valuetext="${clock(t, dur)}"><i style="width:${pct}%"></i><b style="left:${pct}%"></b></span>`)
-    + `<button class="icon-btn vb" data-vstop aria-label="Остановить">${ic("x", "s16")}</button>`;
+         <span class="bar" role="slider" tabindex="0" aria-label="${esc(LL("v.seek","Перемотка"))}" aria-valuemin="0" aria-valuemax="${Math.round(dur || 0)}" aria-valuenow="${Math.round(t || 0)}" aria-valuetext="${clock(t, dur)}"><i style="width:${pct}%"></i><b style="left:${pct}%"></b></span>`)
+    + `<button class="icon-btn vb" data-vstop aria-label="${esc(LL("v.stop","Остановить"))}">${ic("x", "s16")}</button>`;
 }
 function voiceUi() {                                // перерисовать состояние везде, где оно видно
   document.querySelectorAll("[data-voice]").forEach((el) => voice ? (el.className = "voice " + voice.state, el.innerHTML = voiceInner(false)) : el.remove());
