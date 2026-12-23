@@ -228,7 +228,8 @@ const ATT_CSS = `.brief .att ul { list-style: none; margin: 0; padding: 0; }
 .brief .att li { display: block; min-height: 0; padding: 8px 0; border-top: 1px solid var(--border-subtle); }
 .brief .att .ah { display: flex; gap: 8px; align-items: baseline; }
 .brief .att .ah b { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
-.brief .att .tag.over, .brief .att .tag.no_reply { color: var(--status-error, #C2361A); background: var(--status-error-bg, #FBE9E5); }
+.brief .att .tag.overdue, .brief .att .tag.no_reply { color: var(--status-danger); background: var(--status-danger-bg, color-mix(in srgb, var(--status-danger) 12%, transparent)); }
+.brief .att .acts .btn.sm { min-height: 44px; }
 .brief .att .am { margin-top: 2px; font-size: calc(13px * var(--fz, 1)); color: var(--text-muted); }
 .brief .att .am .who { color: var(--text-secondary); font-weight: 500; }
 .brief .att .acts { margin-top: 6px; }
@@ -263,15 +264,15 @@ async function attDone(i, then) {
 async function attMove(i, day, then) {
   try {
     if (i.src === "task") await api("/api/tasks/update", { id: i.id, due: day });
-    else await api("/api/tracks/act", { id: i.id, act: "change", text: "Срок перенесён", due: day });
-    toast("Срок: " + day, 2000); then();
+    else await api("/api/attention/snooze", { key: i.key, until: day });   // у поручения команды срока нет: прячем пункт до даты
+    toast(i.src === "task" ? "Срок: " + day : "Не покажу до " + day, 2500); then();
   } catch (e) { toast("Не вышло: " + e.message, 4500); }
 }
 function attAct(bg, i, a) {
   if (!i) return;
   const again = () => attLoad(bg);
   if (a === "done") return attDone(i, again);
-  if (a === "chat") { const w = i.src === "task" ? i.chat : (sessions.find((x) => x.name === i.chat) || {}).id; if (!w) return toast("Чата уже нет", 3000); close(); return openSession(w); }
+  if (a === "chat") { const w = i.src === "task" ? i.chat : (sessions.find((x) => (x.wname || x.name) === i.chat) || {}).id; if (!w) return toast("Чата уже нет", 3000); close(); return openSession(w); }
   const li = bg.querySelector(`#attBox li[data-k="${CSS.escape(i.key)}"]`); if (!li) return;
   li.querySelector(".att-more")?.remove();
   if (a === "move") {

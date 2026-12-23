@@ -12,8 +12,11 @@
 
 from __future__ import annotations
 
+import json
+import re
 import time
 from datetime import datetime
+from pathlib import Path
 
 from gas_pult import taskcore
 
@@ -75,7 +78,36 @@ def draft(it: dict) -> str:
     return f"Напоминаю: «{it['title'][:160]}».{due} Как продвигается? Нужно ли что-то от меня?"
 
 
-def build(tasks: list[dict], track_list: list[dict], *, now: float | None = None, known=frozenset()) -> dict:
+KEY = re.compile(r"[tr]:[\w.-]{1,64}")
+DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def snoozed(path: Path) -> dict:
+    """«Перенести» у поручения команды: поля срока у него нет (учёт ведёт только ``track``), поэтому дату «не показывать
+    до…» панель хранит у себя: карточка скрыта до неё, поручение не меняется и исполнителю ничего не уходит."""
+    try:
+        d = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in d.items() if isinstance(v, str) and KEY.fullmatch(k) and DAY.fullmatch(v)} \
+        if isinstance(d, dict) else {}
+
+
+def snooze(path: Path, key: str, until: str, *, now: float | None = None) -> dict:
+    if not KEY.fullmatch(str(key or "")):
+        raise ValueError("нет такого пункта")
+    if not DAY.fullmatch(str(until or "")) or until <= _day(time.time() if now is None else now):
+        raise ValueError("дата — не раньше завтрашнего дня, вида 2026-12-31")
+    d = snoozed(path)
+    d[key] = until
+    today = _day(time.time() if now is None else now)
+    d = {k: v for k, v in d.items() if v > today}                      # прошедшие даты — убираем
+    Path(path).write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    return {"ok": True, "until": until}
+
+
+def build(tasks: list[dict], track_list: list[dict], *, now: float | None = None, known=frozenset(),
+          snooze_until: dict | None = None) -> dict:
     """``tasks`` — ``panel.task_list()``, ``track_list`` — ``tracks.listing()["tasks"]``; ``known`` — имена людей с
     доказательством (``taskcore.known_people``). Возвращает вкладки, отклонения, обзор недели и счётчики."""
     now = time.time() if now is None else now
@@ -125,7 +157,8 @@ def build(tasks: list[dict], track_list: list[dict], *, now: float | None = None
         else:
             tabs["promised_to_me"].append(it)
 
-    dev = [i for tab in tabs.values() for i in tab if i["reason"] in LABELS]
+    hide = snooze_until or {}
+    dev = [i for tab in tabs.values() for i in tab if i["reason"] in LABELS and hide.get(i["key"], "") <= today]
     order = {"overdue": 0, "due_today": 1, "accept": 2, "no_reply": 3}
     dev.sort(key=lambda i: (order[i["reason"]], i["due"] or "9", -i.get("silent_h", 0.0)))
     for i in dev:
