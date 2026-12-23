@@ -116,7 +116,7 @@ const who = () => cur()?.model || ({ antigravity: "Antigravity", codex: "Codex",
 const btn = (attr, id, label) => ` <button class="link" ${attr}="${esc(id)}">${label}</button>`;
 export function stateHtml(p) {
   if (p.state === "sent" && !p.server && Date.now() - (p.at || 0) > LATE && cur()?.status !== "busy") p.state = "nodeliver";
-  const bad = /fail|lost|nodeliver/.test(p.state), again = btn("data-resend", p.id, "Отправить ещё раз"), drop = btn("data-unsend", p.id, "Удалить");
+  const bad = /fail|nodeliver/.test(p.state), again = btn("data-resend", p.id, "Отправить ещё раз"), drop = btn("data-unsend", p.id, "Удалить");
   const text = {
     sending: Date.now() - (p.born || Date.now()) > 5000 ? "жду, пока агент будет готов принять…" : "отправляется…",
     hold: "отправится, когда агент закончит ответ…" + btn("data-holdcancel", p.id, "Отменить") + btn("data-holdedit", p.id, "Изменить"),
@@ -125,7 +125,7 @@ export function stateHtml(p) {
     unsure: "связь прервалась — проверяю, дошло ли…",
     sent: cur()?.status === "busy" ? `доставлено · ${esc(who())} занят и прочитает по ходу работы (убрать уже нельзя)` : "передано в " + esc(cur()?.name || "сессию"),
     fail: "не отправлено — " + esc(p.err || "") + again,
-    lost: "нет связи — не знаю, дошло ли" + again,
+    lost: "ждёт связи — уйдёт само, когда она вернётся" + btn("data-resend", p.id, "Отправить сейчас") + drop,
     nodeliver: "Не дошло до агента" + again,
   }[p.state] || "";
   const keep = bad && p.state !== "wfail" ? btn("data-toinput", p.id, "В поле ввода") + btn("data-pcopy", p.id, "Скопировать") + drop : "";

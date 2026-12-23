@@ -311,7 +311,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .btn.ghost { background: transparent; color: var(--text-primary); border: 1px solid var(--border-subtle); }
   .btn.quiet { background: var(--bg-subtle); color: var(--text-primary); }
   .btn.danger { background: transparent; color: var(--status-danger); border: 1px solid color-mix(in srgb, var(--status-danger) 35%, var(--border-subtle)); }
-  .btn.sm { min-height: 36px; padding: 0 12px; margin: 0; }
+  .btn.sm { min-height: 44px; padding: 0 12px; margin: 0; }
   .field { margin: 0 0 14px; }
   .field label { display: block; font-weight: 600; font-size: calc(14px * var(--fz, 1)); margin: 0 0 4px; } .field .opt { color: var(--text-secondary); font-weight: 400; }
   .field .inp { display: flex; gap: 6px; }
@@ -752,7 +752,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .linkbtn.small { font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); }
   .sseg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; } .sseg-row > span { flex: 1; }
   .sseg { display: flex; flex: 1 1 260px; max-width: 340px; padding: 2px; gap: 2px; border-radius: var(--radius-sm); background: var(--bg-subtle); }
-  .sheet .sseg button { flex: 1; width: auto; min-width: 0; justify-content: center; min-height: 32px; padding: 4px 6px; border-radius: 6px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); background: transparent; }
+  .sheet .sseg button { flex: 1; width: auto; min-width: 0; justify-content: center; min-height: 44px; padding: 4px 6px; border-radius: 6px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); background: transparent; }
   .sheet .sseg button.on { background: var(--bg-surface); color: var(--text-primary); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
   .tgl { flex: none; width: 40px; height: 24px; border-radius: 12px; background: var(--border-subtle); position: relative; transition: background .15s; }
   .tgl::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s var(--ease-out); }
@@ -873,11 +873,11 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
      высоты — поверх экрана или листа, закрылась — вы там же. */
   /* «Подсказать» — всегда справа в шапке, в чате тоже (решение штаба 19.12); в меню чата его нет */
   body.in-chat.split:not(.focus) #chatMoreBtn { display: grid; }
-  .hpill { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 32px; padding: 0 10px 0 7px; border: 1px solid var(--border-subtle);
+  .hpill { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 44px; min-width: 44px; padding: 0 10px 0 7px; border: 1px solid var(--border-subtle);
            border-radius: var(--radius-pill); background: var(--bg-surface); color: var(--text-primary); font-size: calc(13px * var(--fz, 1)); font-weight: 500; white-space: nowrap; }
   .hpill .i { width: 18px; height: 18px; }
   .sheet:not(.help) { position: relative; }
-  .sheet .hpill.insheet { position: absolute; top: 10px; right: 12px; width: auto; min-height: 0; height: 30px; padding: 0 10px 0 7px; gap: 4px; font-size: calc(13px * var(--fz, 1)); z-index: 1; }
+  .sheet .hpill.insheet { position: absolute; top: 10px; right: 12px; width: auto; min-height: 0; height: 44px; min-width: 44px; padding: 0 10px 0 7px; gap: 4px; font-size: calc(13px * var(--fz, 1)); z-index: 1; }
   .sheet .hpill.insheet .i { color: var(--text-secondary); }
   .sheet.hp > h3:first-of-type, .sheet.hp > .sback + h3 { padding-right: 116px;  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* длинное имя — одна строка, пилюля «Подсказать» не наезжает (19.12) */
   @media (max-width: 480px) { .top .hpill span, .s-top .hpill span { display: none; } .top .hpill, .s-top .hpill { padding: 0 7px; min-width: 44px; min-height: 44px; justify-content: center; } .s-who small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }   /* 20.11: название чата не обрезается */
@@ -1407,10 +1407,10 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
     <p class="s-demo" id="sDemo" hidden></p>
     <div class="s-agents" id="sAgents" role="group" hidden></div>
     <div class="s-secs" id="sSecs" role="group" hidden></div>
+    <div class="s-tips" id="sTips" hidden></div>
     <div class="s-yes" id="sYes" aria-live="polite" hidden></div>
   </div></header>
   <div class="s-scroll" id="sScroll"><div class="s-col">
-    <div class="s-tips" id="sTips" hidden></div>
     <div id="sFirst" hidden></div>
     <div class="chat" id="sFeed"></div>
     <div class="act off" id="sAct" role="status" aria-live="polite"><span class="dot"></span><span class="t"></span><span class="tm"></span><button class="actstop" type="button" data-stopturn hidden></button></div>
@@ -3784,6 +3784,7 @@ async function refresh() {
     const boot = bootList && Date.now() - bootList.at < 5000 ? await bootList.p : null;
     bootList = null;
     const d = boot || await api(pv ? "/api/projects" : "/api/sessions");
+    retryLost();                                       // связь вернулась (опрос прошёл) — «ждёт связи» уходит сама (T421)
     if (pv) projData = d;
     await dictReady;                                   // отрисовка (чипы запаса, «+ добавить») — из словаря (T); запрос — сразу
     sessions = d.sessions.filter((x) => !NAV.gone.has(x.id)).map(named); MOVING = d.moving || []; OB?.reseat(); costInfo = d.cost || null; limitsInfo = d.limits || null;

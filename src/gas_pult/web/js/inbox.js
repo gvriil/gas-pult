@@ -78,18 +78,19 @@ export async function open() {
       paint();
     } catch (e) { box.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(cc.human(e.message))}</span></div>`; }
   };
+  const OWN = meta?.role === "owner";   // ответ и задача — у владельца; участнику пока только читать (T420)
   const card = (x) => {
     const sh = sSheet(hv("int.messengers"), x.from || x.channel || tr("Сообщение", "Message"), `<p class="note">${esc(x.channel || "")} · ${esc(hhmm(x.ts))}${x.addr ? " · " + esc(x.addr) : ""}</p><div id="ibThread"><p>${esc(x.line)}</p></div>
-      ${x.reply ? `<div class="field"><textarea id="ibText" rows="4" maxlength="2000" placeholder="${tr("Ответ — уйдёт после вашего «Да»", "Reply — sent after you press “Yes”")}" aria-label="${tr("Ответ", "Reply")}"></textarea></div>
+      ${x.reply && OWN ? `<div class="field"><textarea id="ibText" rows="4" maxlength="2000" placeholder="${tr("Ответ — уйдёт после вашего «Да»", "Reply — sent after you press “Yes”")}" aria-label="${tr("Ответ", "Reply")}"></textarea></div>
         <button class="btn cc-main" id="ibSend" type="button">${tr("Подготовить ответ", "Prepare reply")}</button>` : `<p class="note">${tr("Ответить отсюда нельзя — только прочитать.", "You cannot reply from here — read only.")}</p>`}
-      <button class="btn ghost" id="ibTask" type="button">${ic("plus")}${tr("Сделать задачей", "Make a task")}</button>
+      ${OWN ? `<button class="btn ghost" id="ibTask" type="button">${ic("plus")}${tr("Сделать задачей", "Make a task")}</button>` : ""}
       <button class="btn ghost" id="ibRead" type="button">${ic("check")}${tr("Прочитано", "Mark read")}</button><div id="ibOut"></div>`, () => {}, tr("Закрыть", "Close"));
     if (x.chat) api(`/api/inbox/chat?svc=${encodeURIComponent(x.svc)}&chat=${encodeURIComponent(x.chat)}&limit=30`).then((r) => {       // переписка (#1049)
       const m = r.messages || []; if (!m.length) return;
       sh.querySelector("#ibThread").innerHTML = m.map((y) => `<div class="ib-msg${y.mine ? " me" : ""}"><small>${esc(y.mine ? tr("Вы", "You") : y.from || "")} · ${esc(hhmm(y.ts))}</small>${y.subject ? `<b>${esc(y.subject)}</b>` : ""}<div>${esc(y.text || "")}</div></div>`).join("");
       sh.querySelector("#ibThread").scrollTop = 1e6;
     }).catch(() => { /* адрес переписки ещё не выложен — остаётся первая строка */ });
-    sh.querySelector("#ibTask").onclick = () => busy(sh.querySelector("#ibTask"), "…", async () => {      // T378: одно нажатие — задача ядра задач
+    if (OWN) sh.querySelector("#ibTask").onclick = () => busy(sh.querySelector("#ibTask"), "…", async () => {      // T378: одно нажатие — задача ядра задач
       try {
         const t = await api("/api/inbox/task", { id: x.id });
         toast(t.dup ? tr("Задача уже есть — «Задачи»", "Task already exists — see Tasks") : tr("Задача создана — «Задачи»", "Task created — see Tasks"), 4000);
