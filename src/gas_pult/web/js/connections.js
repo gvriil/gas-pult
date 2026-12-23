@@ -122,7 +122,7 @@ function items(d) {
       st: st === "off" && viaClaude ? "on" : st, any: p.providers === "all", ways: way !== undefined });
   });
   (d.connectors || []).forEach((c, i) => { if (!Object.values(wayOf).includes(i)) out.push({ cat: c.cat || "other", attr: `data-c="${i}"`, id: c.id, title: c.title, about: c.about, st: connSt(c), claude: true, harness: true }); });
-  const msgSection = meta?.role === "owner" && !FOCUS;   // у владельца Telegram, WhatsApp и MAX — в «Мессенджерах» (js/messengers.js)
+  const msgSection = PERS();   // у владельца Telegram, WhatsApp и MAX — в «Мессенджерах» (js/messengers.js)
   for (const c of d.cards || []) if (!(msgSection && ["telegram", "whatsapp", "max"].includes(c.id)) && !(ex && ["claude", "openai"].includes(c.id))) out.push({ cat: c.cat || "other", attr: `data-card="${esc(c.id)}"`, id: c.id, title: c.title, about: c.about, st: c.state === "off" ? "no" : "info" });
   return out;
 }
@@ -284,11 +284,11 @@ export function filter(box) {
 // Карточка без кнопки «Подключить»: официальный путь или «не поддерживается» — и почему.
 export function card(d, id) {
   const c = (d.cards || []).find((x) => x.id === id); if (!c) return;
-  if (id === "mail" && meta?.role === "owner" && !FOCUS && !meta?.space) return part("mailbox").then((m) => m.open());   // ящик подключается здесь
+  if (id === "mail" && PERS()) return part("mailbox").then((m) => m.open());   // ящик подключается здесь
   sSheet("int.card", c.title, `<div class="hero">${mono(c.title, c.id)}<h2 class="serif">${esc(c.title)}</h2></div>
     <div class="result ${c.state === "off" ? "bad" : "wait"}">${ic(c.state === "off" ? "warn" : "info")}<span>${esc(c.about)}</span></div>
     <p class="note">Пульт подключает сервисы только официальными способами — по правилам самого сервиса.</p>
-    ${meta?.role !== "owner" && !FOCUS ? `<div class="scn-opts"><button class="btn" type="button" data-ask="1" style="min-height:44px">${ic("mail")}<span>Попросить администратора</span></button></div>` : ""}`,
+    ${!PERS() && !FOCUS ? `<div class="scn-opts"><button class="btn" type="button" data-ask="1" style="min-height:44px">${ic("mail")}<span>Попросить администратора</span></button></div>` : ""}`,
   async (b, bg) => {                                   // не владелец: не тупик, а просьба администратору (UX-обзор T327)
     if (!b?.dataset?.ask) return;
     b.disabled = true;

@@ -21,7 +21,7 @@ def test_receive_and_send_shown_separately_and_consent_inline():
     assert '.agree({ what: "connector:mail"' in SRC and "btn cc-main" in SRC
 
 
-def test_mail_card_opens_it_for_owner_only():
+def test_mail_card_opens_it_for_own_channels_only():
     conn = (ROOT / "connections.js").read_text(encoding="utf-8")
-    assert 'id === "mail" && meta?.role === "owner" && !FOCUS && !meta?.space' in conn
+    assert 'id === "mail" && PERS()' in conn
     assert 'part("mailbox")' in conn

@@ -1901,6 +1901,9 @@ function linkify(root) {
   return root;
 }
 // link:end
+// свои каналы (почта, мессенджеры, «Входящие»): владелец, участник и админ — каждый в своей папке; наблюдатель, пространство, фокус — нет
+// (T327/T397: сервер «Пакета В» разрешил участнику и админу, интерфейс — следом)
+const PERS = () => ["owner", "member", "admin"].includes(meta?.role) && !FOCUS && !meta?.space;
 const LT = (k, ru) => (DICT[k] ? T(k) : ru);         // строки ссылок — из словаря (ru/en), пока он грузится — по-русски
 function openLink(href) {  // в Telegram — его методом (браузер телефона); иначе false — обычный переход
   if (tg?.initData && typeof tg.openLink === "function") { tg.openLink(href); return true; }
@@ -5933,7 +5936,7 @@ function renderMcp(keep) {                            // каталог по р�
   const old = keep ? [$("msgKeys"), $("calKeys")] : [];
   CONN.render(box, mcpData, keep);
   if (old[0] && old[1]) { $("msgKeys").replaceWith(old[0]); $("calKeys").replaceWith(old[1]); return CONN.filter(box); }
-  if (meta?.role === "owner" && !FOCUS) { paintCalKeys(); part("messengers").then((m) => m.section($("msgKeys"))).catch(() => {}); }   // + «Мессенджеры» (js/messengers.js)
+  if (PERS()) { if (meta?.role === "owner") paintCalKeys(); part("messengers").then((m) => m.section($("msgKeys"))).catch(() => {}); }   // + «Мессенджеры» (js/messengers.js)
 }
 function paintCalKeys() { part("calkeys").then(async (m) => { const h = await m.calendarsSection(); if ($("calKeys")) $("calKeys").innerHTML = h; }).catch(() => {}); }
 $("integrationsView").addEventListener("click", (e) => {
@@ -6557,7 +6560,7 @@ async function start() {
   if (meta.role === "owner") loadSetup();                         // проверка «Claude готов?» не держит первый экран (T165)
   show("home"); setHome(params.get("view") === "integrations" ? "integrations" : "sessions");
   const wn = meta.whatsnew?.[0];
-  if (meta?.role === "owner" && !FOCUS && !meta?.space) part("inbox").then((m) => m.init()).catch(() => {});   // «Входящие»: колокольчик и в полном режиме
+  if (PERS()) part("inbox").then((m) => m.init()).catch(() => {});   // «Входящие»: колокольчик и в полном режиме
   const wnNew = !!wn && store("whatsnew") !== wn.id && !DEMO;
   if (wnNew) { store("wnPrev", store("whatsnew") || ""); store("whatsnew", wn.id); }   // прежняя последняя — для отметки «новое» (js/whatsnew.js); и при версиях LGD (T354)
   if (meta.lgd?.tag) lgdNews();                                   // версии LGD: один раз после каждой новой — «Что нового» в ней
@@ -6833,7 +6836,7 @@ async function simpleStart() {
   await sLoad(true); restoreDraft(); placeNotices();
   if (!SIM.timer) SIM.timer = setInterval(sTick, 1500);
   start.done = true; afterPaint(mdLoad);
-  if (meta?.role === "owner" && !FOCUS && !meta?.space) part("inbox").then((m) => m.init()).catch(() => {});   // «Входящие»: колокольчик в шапке
+  if (PERS()) part("inbox").then((m) => m.init()).catch(() => {});   // «Входящие»: колокольчик в шапке
   if (meta?.lgd?.tag) setTimeout(lgdNews, 1500);                  // «Что нового» после обновления — и в простом режиме
   if (!DEMO) afterPaint(() => part("ladtour").then((m) => m.offer()).catch(() => {}));   // тур — предложить один раз
   keepAwake();
