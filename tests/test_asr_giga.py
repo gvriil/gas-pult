@@ -1,9 +1,12 @@
 """GigaAM-v4: пересчёт итога диктовки после «Стоп». Служба — на заглушке движка (без модели и сети): протокол, срок,
 запасной путь, выход по простою, фильтр английских междометий."""
 
+import shutil
 import socket
+import tempfile
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -22,8 +25,16 @@ class Stub:
 
 
 @pytest.fixture
-def svc(tmp_path, monkeypatch):
-    sock = tmp_path / "giga.sock"
+def short_dir():
+    """Сокет AF_UNIX — путь ≤ 104 знаков (macOS): tmp_path длиннее, берём /tmp."""
+    d = Path(tempfile.mkdtemp(prefix="g", dir="/tmp"))
+    yield d
+    shutil.rmtree(d, ignore_errors=True)
+
+
+@pytest.fixture
+def svc(short_dir, monkeypatch):
+    sock = short_dir / "giga.sock"
     monkeypatch.setattr(giga, "installed", lambda: True)
     monkeypatch.setattr(giga, "socket_path", lambda data=None: sock)
     made = []
@@ -76,8 +87,8 @@ def test_deadline_grows_with_recording_but_is_capped():
     assert giga.deadline_for(3600) == giga.MAX_DEADLINE
 
 
-def test_idle_service_exits(tmp_path):
-    srv = giga_service.Server(tmp_path / "g.sock", Stub())
+def test_idle_service_exits(short_dir):
+    srv = giga_service.Server(short_dir / "g.sock", Stub())
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
     giga_service.watch_idle(srv, 0.2, every=0.05)
@@ -86,11 +97,11 @@ def test_idle_service_exits(tmp_path):
     srv.server_close()
 
 
-def test_busy_connection_keeps_service_alive(tmp_path):
-    srv = giga_service.Server(tmp_path / "g.sock", Stub(delay=0.6))
+def test_busy_connection_keeps_service_alive(short_dir):
+    srv = giga_service.Server(short_dir / "g.sock", Stub(delay=0.6))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     c = socket.socket(socket.AF_UNIX)
-    c.connect(str(tmp_path / "g.sock"))
+    c.connect(str(short_dir / "g.sock"))
     asr.send_json(c, {"op": "recognize", "rate": 16000})
     asr.send(c, b"A", b"\0\0" * 100)
     asr.send_json(c, {"op": "end"})

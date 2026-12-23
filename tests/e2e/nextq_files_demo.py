@@ -79,11 +79,13 @@ def check(pg, tag: str, phone: bool, shots: str, name: str):
     code = pg.locator("#content .msg.ai .codebox:has(pre) .ccopy").first
     if code.count():
         code.scroll_into_view_if_needed()
-        assert "Копировать" in code.inner_text() and code.is_visible(), f"{tag}: у блока кода нет «Копировать»"
+        lab = code.inner_text() + (code.get_attribute("aria-label") or "") + (code.get_attribute("title") or "")
+        assert "Копировать" in lab and code.is_visible(), f"{tag}: у блока кода нет «Копировать»"
         code.click()
         clip = pg.evaluate("() => window.__clip") or ""
         assert clip and not clip.endswith("\n"), f"{tag}: код {clip!r}"
-        assert "Скопировано" in code.inner_text(), f"{tag}: нет «Скопировано» у кода"
+        assert code.evaluate("b => b.classList.contains('done') || b.innerText.includes('Скопировано')"), \
+            f"{tag}: нет «Скопировано» у кода"
     # (а) нажатие фразы — в поле, не отправка
     sends = pg.evaluate("() => (window.__sends = 0, window.demoApi?.run ? 1 : 0)")
     pg.locator("#content .nextq .nq").first.click()
