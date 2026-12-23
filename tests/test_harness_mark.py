@@ -5,6 +5,7 @@
 пульт брал самый свежий журнал Claude этой папки — чужой чат."""
 
 import json
+import shutil
 import subprocess
 import time
 import uuid
@@ -48,6 +49,7 @@ def test_unknown_agent_is_not_claude(tmp_path, monkeypatch):
     assert h.input_box(["❯ "]) is None                                 # поля ввода не знаем — не вставляем
 
 
+@pytest.mark.skipif(not shutil.which("tmux"), reason="нет tmux")
 @pytest.mark.parametrize("mark", ["codex", "antigravity"])
 def test_starting_agent_does_not_take_claude_journal(tmp_path, tmux_socket, monkeypatch, mark):  # noqa: F811
     """Настоящий tmux: агент вышел, и в его окне идёт другая программа — ``npm install`` обновляет Codex, открыт

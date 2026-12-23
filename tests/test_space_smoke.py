@@ -3,6 +3,7 @@
 
 import importlib.util
 import json
+import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -209,6 +210,7 @@ def test_wrapper_skips_after_rolled_back_deploy(tmp_path):
     assert not (tmp_path / "state/gas-pult-space-smoke/last.json").exists()      # проверка не запускалась
 
 
+@pytest.mark.skipif(sys.platform == "darwin", reason="сокет tmux в длинном tmp_path macOS (AF_UNIX ≤ 104)")
 def test_wrapper_runs_smoke_and_never_fails_the_service(tmp_path):
     cfg = tmp_path / "e.env"
     ck = tmp_path / "cookie"
