@@ -21,6 +21,7 @@ def node(tmp_path, body: str):
     (tmp_path / "c.mjs").write_text((WEB / "js/connections.js").read_text(encoding="utf-8"), encoding="utf-8")
     code = ("globalThis.esc = (x) => String(x); globalThis.mono = (t, id) => `<i>${id}</i>`;\n"
             "globalThis.isGuest = () => globalThis.__guest === true;\n"
+            "globalThis.PERS = () => ['owner', 'member', 'admin'].includes(meta.role) && !meta.space;\n"
             f"const C = await import('{tmp_path / 'c.mjs'}');\n" + body)
     r = subprocess.run([NODE, "--input-type=module", "-e", code], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
@@ -158,12 +159,12 @@ def test_space_data_tiles_calendar_and_drive_note(tmp_path):
     assert got == {"cal": True, "drive": True, "off": True}              # Диск — честная пометка, а не кнопка-пустышка
 
 
-@pytest.mark.parametrize("role,space,mail,mac", [("owner", False, True, True), ("member", False, False, False),
-                                                 ("admin", False, False, False), ("member", True, False, False),
+@pytest.mark.parametrize("role,space,mail,mac", [("owner", False, True, True), ("member", False, True, False),
+                                                 ("admin", False, True, False), ("member", True, False, False),
                                                  ("owner", True, False, False)])
 def test_apple_group_by_role(tmp_path, role, space, mail, mac):
-    """«Apple» в «Данных»: Календарь iCloud — у всех, кроме наблюдателя и фокуса; почта iCloud и мост (Напоминания, Заметки,
-    Календарь Мака) — активны только у владельца, у остальных — неактивная плитка с причиной."""
+    """«Apple» в «Данных»: Календарь iCloud — у всех, кроме наблюдателя и фокуса; почта iCloud — у владельца, участника и админа (свои каналы), мост (Напоминания, Заметки,
+    Календарь Мака) — только у владельца, у остальных — неактивная плитка с причиной."""
     body = (f"globalThis.meta = {{ role: '{role}', space: {str(space).lower()} }};\n"
             "const h = C.appleGroup({ focus: false });\n"
             "console.log(JSON.stringify({ cal: h.includes('data-go=\"icloud\"'), mail: h.includes('data-go=\"mailicloud\"'),"

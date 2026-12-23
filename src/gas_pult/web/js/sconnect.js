@@ -6,7 +6,8 @@ export async function open() {
   const owner = PERS();            // свои каналы — у владельца, участника и админа (T397)
   if (owner) {
     const bg = sSheet("simple.settings", T("s.conn.title"), `<p class="s-lbl">${esc(T("s.conn.msg"))}</p><div id="sConnMsg"></div>
-      <p class="s-lbl">${esc(T("s.conn.mail"))}</p><p class="note">${esc(T("s.conn.mail.owner"))}</p>`);
+      <p class="s-lbl">${esc(T("s.conn.mail"))}</p><div class="scn-opts"><button class="btn ghost" type="button" data-mail="1">${ic("mail")}<span>${esc(T("s.conn.mail.btn"))}</span></button></div>`);
+    bg.querySelector("[data-mail]").onclick = () => part("mailbox").then((m) => m.open());   // почта — тут же, без перехода в полный режим (T426)
     try { (await part("messengers")).section(bg.querySelector("#sConnMsg")); } catch (e) {}
     return;
   }
