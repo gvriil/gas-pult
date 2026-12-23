@@ -136,14 +136,14 @@ jobs:
           semgrep scan --config p/python --config p/javascript --severity ERROR --error --metrics off src bridge
 
   test:
-    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-tests') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
         os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["ubuntu-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
-        python: ["3.11", "3.12", "3.13", "3.14"]
+        # PR — одна версия (быстро, 23.12); main, расписание и ручной запуск — полная матрица
+        python: ${{ fromJSON(github.event_name == 'pull_request' && '["3.13"]' || '["3.11", "3.12", "3.13", "3.14"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -152,7 +152,7 @@ jobs:
           allow-prereleases: true
       - run: pip install -e ".[dev]"
       # xdist (19.12): 4 ядра раннера вместо одного потока; файл тестов целиком — на одном процессе (общие файлы модуля)
-      - run: pytest -q -n auto --dist loadfile
+      - run: pytest -q -n auto --dist loadfile -m "not quarantine"
       - run: gas-pult --version
 
   # Вход по ключу (passkeys.py) — необязательная зависимость webauthn: в обычной задаче её тесты пропускаются,
@@ -187,7 +187,6 @@ jobs:
   # Браузерные тесты панели (Playwright + Chromium): в задании «test» их нет (playwright не ставится) — здесь
   # он стоит, и ни один тест не должен пропуститься из-за браузера. Плюс замер покрытия Python (отчёт в логе).
   browser:
-    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-tests') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40                 # 20.11: 30 мин кончились на 93 % — тестов больше, ни один не упал
     steps:
@@ -229,6 +228,39 @@ jobs:
           fi
           bad=$(grep -E "SKIPPED.*(playwright|браузер|chromium|firefox|webkit)" browser.log | grep -v -E "$allow" || true)
           [ -z "$bad" ] || { echo "пропущены браузерные тесты:"; echo "$bad"; exit 1; }
+
+  # Карантин (23.12): тест, который падает «через раз», помечают @pytest.mark.quarantine — он уходит из test и идёт здесь,
+  # отдельно и без права валить слияние. Чинить в течение суток, иначе удалить. Пока таких тестов нет — шаг пустой.
+  quarantine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - run: |
+          pytest -q -m quarantine || [ $? -eq 5 ]            # код 5 — таких тестов нет
+
+  # Один итоговый статус «gate» (23.12): его одного нужно делать обязательным в защите main — имена матрицы test
+  # (ОС, версия Python) меняются, а gate остаётся. Пропущенное задание (в PR passkeys и build без метки) — не ошибка;
+  # упавшее или отменённое — ошибка. Отмена из-за нового пуша отменяет и весь прогон.
+  gate:
+    if: ${{ always() }}
+    needs: [lint, rules, openapi, security, test, passkeys, browser]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: итог проверок
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "результаты: $RESULTS"
+          if echo "$RESULTS" | grep -Eq "failure|cancelled"; then echo "есть упавшие или отменённые проверки"; exit 1; fi
 
   # Выкладка и тесты разделены (владелец 19.12): код выкладывается сразу после слияния, полный набор идёт в фоне на
   # push в main (4 Python, passkeys, browser с тремя движками и покрытием). Упало — issue с меткой «тесты-упали»:
