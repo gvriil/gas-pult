@@ -948,5 +948,14 @@
  "sd.fail": "Not deleted: {e}",
  "sd.trash.chat": "Chat “{t}”",
  "sd.trash.chat.sub": "from project “{f}” · gone on {d}",
- "sd.empty": "“{n}” deleted (no conversation yet)"
+ "sd.empty": "“{n}” deleted (no conversation yet)",
+ "v.prep": "Preparing…",
+ "v.back": "Back {n} seconds",
+ "v.pause": "Pause",
+ "v.play": "Play",
+ "v.fwd": "Forward {n} seconds",
+ "v.rate": "Speed {r}, tap to speed up",
+ "v.voice": "Choose voice",
+ "v.seek": "Seek",
+ "v.stop": "Stop"
 }
