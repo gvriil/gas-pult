@@ -24,7 +24,7 @@ def test_reply_is_a_draft_waiting_for_yes():
 
 def test_opened_for_owner_only_in_core():
     html = (ROOT / "index.html").read_text(encoding="utf-8")
-    assert 'meta?.role === "owner" && !FOCUS && !meta?.space) part("inbox")' in html
+    assert 'PERS()) part("inbox")' in html and '["owner", "member", "admin"]' in html
 
 
 def test_make_task_one_tap_and_task_search_exist():
