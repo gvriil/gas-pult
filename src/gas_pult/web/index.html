@@ -128,7 +128,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sub > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .sub > .chip { flex: none; overflow: visible; }
   #screenBtn { position: relative; } #screenBtn.busy::after { content: ""; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--status-running); box-shadow: 0 0 0 2px var(--bg-canvas); }
-  .icon { width: 40px; height: 40px; border: 0; border-radius: var(--radius-sm); background: transparent; display: grid; place-items: center; flex: none; color: var(--text-primary); }
+  .icon { width: 44px; height: 44px; border: 0; border-radius: var(--radius-sm); background: transparent; display: grid; place-items: center; flex: none; color: var(--text-primary); }
   .top .icon-btn, #sSet + .icon-btn, .theme-btn { color: var(--text-primary); }   /* значок темы в шапке — того же цвета, что соседние */
   .icon:active { background: var(--bg-subtle); }
 
@@ -231,7 +231,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .chip.prov { color: var(--text-primary); background: transparent; border: 1px solid var(--border-subtle); }
   /* Расход (usage.py): сумма и токены сессии на карточке, итог дня в сводке, плашка «на паузе по расходу» */
   .chip.cost { color: var(--text-secondary); } .chip.cost .i { width: 14px; height: 14px; }
-  button.chip { border: 0; font: inherit; font-size: calc(13px * var(--fz, 1)); font-weight: 500; min-height: 32px; cursor: pointer; }
+  button.chip { border: 0; font: inherit; font-size: calc(13px * var(--fz, 1)); font-weight: 500; min-height: 44px; cursor: pointer; }
   .chip.cost.warn { color: var(--status-approval); background: var(--status-approval-bg); }
   .costbar { display: flex; gap: 8px; align-items: flex-start; margin: 10px 6px 0 18px; padding: 10px 12px; border-radius: var(--radius-md);
              background: var(--status-approval-bg); color: var(--text-primary); font-size: calc(13px * var(--fz, 1)); line-height: 1.45; cursor: default; }
@@ -432,13 +432,13 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .chat .state.ok { color: var(--status-success); } .chat .state.wait { color: var(--status-approval); } .chat .state.bad { color: var(--status-danger); }
   .chat .state button.link, .edit-bar .link { border: 0; background: none; padding: 0 0 0 6px; min-height: 44px; font: inherit; font-weight: 500; color: var(--text-primary); text-decoration: underline; cursor: pointer; }
   #older, [data-solder] { display: flex; margin: 8px auto; }   /* «Показать ранее» — по содержимому, по центру */
-  .chat .acts { display: flex; gap: 4px; align-items: center; margin: 4px 0 0; flex-wrap: nowrap; min-width: 0; }   /* одна строка, не растёт */
+  .chat .acts { display: flex; gap: 8px; align-items: center; margin: 4px 0 0; flex-wrap: nowrap; min-width: 0; }   /* одна строка, не растёт */
   .chat .acts .when { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat .acts button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--text-secondary);
                        border-radius: var(--radius-sm); padding: 5px 9px; min-height: 32px; font-size: calc(13px * var(--fz, 1)); font-weight: 500; }
   @media (pointer: coarse) { .chat .acts button { min-height: 36px; } }
   .chat .acts button:active { background: var(--bg-subtle); }
-  .chat .acts .btn.sm { width: auto; flex: none; margin: 0; }   /* «Прослушать» — общая роль .btn.quiet.sm: 36 px, 14/500 (19.12) */
+  .chat .acts .btn.sm { width: auto; flex: none; margin: 0; min-height: 44px; }   /* «Прослушать» — общая роль .btn.quiet.sm: 36 px, 14/500 (19.12) */
   .chat .acts [data-say] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }   /* долгое нажатие — выбор голоса */
   /* «Копировать» у сообщения (внизу справа) и у блока кода (справа сверху), как в ChatGPT. У вашего сообщения на ПК —
      при наведении, на телефоне видна всегда, но приглушённо. После нажатия — галочка «Скопировано» на 1,5 с. */
@@ -1031,11 +1031,11 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .s-langsw { justify-content: flex-end; margin: 0 0 6px; }
   /* Пространство владельца: «Моё пространство» (его настоящий пульт) и «Демо и тесты» — разными цветами. Просмотр
      другой роли — временный, на вкладку: яркая полоса сверху, перезагрузка возвращает в своё пространство. */
-  .spaces { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 6px; } .spaces button { white-space: nowrap; } .spaces button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 3px 12px;
+  .spaces { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 6px; } .spaces button { white-space: nowrap; } .spaces button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 3px 12px;
     border-radius: var(--radius-pill); font: inherit; font-size: calc(13px * var(--fz, 1)); font-weight: 500; cursor: pointer; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); }
   .sdot.tq-r { background: var(--tq-red); } .sdot.tq-o { background: var(--tq-orange); } .sdot.tq-y { background: var(--tq-yellow); } .sdot.tq-g { background: var(--tq-green); }
   .spaces .tqs, .nav-row .tqs { display: inline-flex; gap: 8px; } .spaces .tqs b, .nav-row .tqs b { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--text-primary); }
-  @media (max-width: 520px) { .spaces { flex-wrap: nowrap; } .spaces button { padding: 3px 10px; } .spaces .lbl { display: none; } }   /* телефон: одна строка */
+  @media (max-width: 520px) { .spaces { flex-wrap: nowrap; } .spaces button { padding: 3px 10px; } }   /* подписи «Браузер»/«Терминал» видны и на телефоне (T404) */   /* телефон: одна строка */
   .spaces .sp-mine.on { background: var(--accent-soft); border-color: var(--accent-primary); color: var(--accent-primary); }
   /* Рабочий стол (#206): здесь — только position: fixed (реестр FIXED_OK); остальное — в js/desktop.js (21.11) */
   .desk { position: fixed; inset: 0; z-index: 19; display: flex; flex-direction: column; background: var(--bg-terminal);
@@ -3349,7 +3349,7 @@ function resetAt(ts) {                               // «до вс 00:30» / «
 // Владелец 25.11: 5 ч, неделя, контекст — одной серой строкой, сброс — в подсказке
 function quietLimits(s) {
   if (meta?.role !== "owner" || !dev("dev_cost_tokens")) return ctxWarn(s);
-  const x = limitsInfo?.limits || {}, c = ctxUsed(s), q = (n, v, t) => v == null ? "" : `<span class="ql${v >= 85 ? " warn" : ""}" tabindex="0" title="${t}">${n} ${v} %</span>`;
+  const x = limitsInfo?.limits || {}, c = ctxUsed(s), q = (n, v, t) => v == null || v < 80 ? "" : `<span class="ql${v >= 85 ? " warn" : ""}" tabindex="0" title="${t}">${n} ${v} %</span>`;
   const one = (k, n, t) => q(n, x[k]?.used, t + esc(resetAt(x[k]?.resets_at)).replace(/^ (до|until) /, ", сброс "));
   const h = [...(s.harness && s.harness !== "claude" ? [] : [one("five_hour", "5 ч", "Лимит за 5 часов"), one("seven_day", "неделя", "Лимит за неделю")]), q("контекст", c, "Память разговора")].filter(Boolean);
   return h.length ? `<span class="qlims">${h.join("<i>·</i>")}</span>` : "";
@@ -5003,6 +5003,7 @@ function voiceInner(mini) {
          <button class="icon-btn vb play" data-vtoggle aria-label="${voice.state === "play" ? "Пауза" : "Играть"}">${ic(voice.state === "play" ? "pause" : "play")}</button>
          <button class="icon-btn vb" data-vseek="${SEEK}" aria-label="Вперёд на ${SEEK} секунд">${ic("fwd15")}</button>
          <button class="btn quiet sm vb rate" data-vrate aria-label="Скорость ${rateLabel(voiceRate())}, нажмите — быстрее">${rateLabel(voiceRate())}</button>
+         <button class="icon-btn vb" data-vvoice aria-label="Выбрать голос" title="Выбрать голос">${ic("mic", "s16")}</button>
          <span class="t">${clock(t, dur)}</span>
          <span class="bar" role="slider" tabindex="0" aria-label="Перемотка" aria-valuemin="0" aria-valuemax="${Math.round(dur || 0)}" aria-valuenow="${Math.round(t || 0)}" aria-valuetext="${clock(t, dur)}"><i style="width:${pct}%"></i><b style="left:${pct}%"></b></span>`)
     + `<button class="icon-btn vb" data-vstop aria-label="Остановить">${ic("x", "s16")}</button>`;
@@ -5153,7 +5154,8 @@ document.addEventListener("keydown", (e) => {     // полоса с клави�
   if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); seekBy(e.key === "ArrowLeft" ? -SEEK : SEEK); }
 });
 document.addEventListener("click", async (e) => {
-  const b = e.target.closest("[data-vtoggle], [data-vstop], [data-vgo], [data-vseek], [data-vrate]"); if (!b || !voice) return;
+  const b = e.target.closest("[data-vtoggle], [data-vstop], [data-vgo], [data-vseek], [data-vrate], [data-vvoice]"); if (!b || !voice) return;
+  if (b.dataset.vvoice != null) return openVoiceSheet();   // голос — видимой кнопкой в плеере, а не скрытым удержанием «Прослушать» (T407)
   if (b.dataset.vstop != null) return stopPlayer();
   if (b.dataset.vseek != null) { haptic("selectionChanged"); return seekBy(+b.dataset.vseek); }
   if (b.dataset.vrate != null) { haptic("selectionChanged"); return setVoiceRate(RATES[(RATES.indexOf(voiceRate()) + 1) % RATES.length]); }
@@ -5378,7 +5380,7 @@ const msgId = () => crypto.randomUUID?.() || Date.now().toString(36) + Math.rand
 async function deliver(p, restore) {
   if (asleep(p.w) || WAKING.has(p.w)) {               // спит — сообщение будит чат и уходит, когда он поднимется
     p.state = "waking"; renderChat(true);
-    if (!await wakeChat(p.w)) { p.state = "wfail"; p.err = WAKE_ERR.get(p.w) || ""; if (restore?.()) { pending = pending.filter((x) => x !== p); OB?.persist(); toast("Не отправилось: " + (p.err || "чат не проснулся") + ". Текст вернулся в поле", 5000); } return renderChat(true); }
+    if (!await wakeChat(p.w)) { p.state = "wfail"; p.err = WAKE_ERR.get(p.w) || ""; if (restore?.()) { pending = pending.filter((x) => x !== p); OB?.persist(); sendError(new Error("Не отправилось: " + (p.err || "чат не проснулся") + ". Текст вернулся в поле"), () => sendText()); } return renderChat(true); }
     p.state = "sending"; renderChat(true);
   }
   for (const pause of [0, 1500, 4000, 8000]) {
@@ -5407,7 +5409,7 @@ async function deliver(p, restore) {
           if (moved || off || asleep(p.w)) return deliver(p, restore);
         }
         p.state = "fail"; p.err = e.message; haptic("notificationOccurred", "error");
-        if (restore?.()) { pending = pending.filter((x) => x !== p); OB?.persist(); toast("Не отправилось: " + e.message + ". Текст вернулся в поле", 5000); }   // не дубль: сообщение либо в ленте с «Повторить», либо в поле (T323)
+        if (restore?.()) { pending = pending.filter((x) => x !== p); OB?.persist(); sendError(new Error("Не отправилось: " + e.message + ". Текст вернулся в поле"), () => sendText()); }   // не дубль: сообщение либо в ленте с «Повторить», либо в поле (T323)
         return renderChat(true);
       }
     }
@@ -5460,12 +5462,14 @@ function renderFiles() {
 $("attach").onclick = (e) => { const b = e.target.closest("[data-rmf]"); if (b) { files.splice(+b.dataset.rmf, 1); renderFiles(); } };
 // Микрофон всегда на месте (предсказуемо); «Отправить» появляется рядом, когда есть что отправить.
 function sync() {
-  const typed = !!$("input").value.trim(), has = typed || files.length > 0; $("send").hidden = !has; $("hintBtn").hidden = !hint || typed;
+  const typed = !!$("input").value.trim(), has = typed || files.length > 0; $("send").hidden = !has; $("hintBtn").hidden = true;   // лампочка в поле дублировала пилюлю над полем (T399)
   let pill = $("hintPill");                           // подсказка — нажимаемая пилюля над полем, а не «набранный» плейсхолдер (T353)
   if (!pill) { pill = document.createElement("button"); pill.id = "hintPill"; pill.type = "button"; pill.className = "hintpill"; pill.onclick = takeHint; $("composer").before(pill); }
   const off = !hint || typed || !!DRAFT;                // DOM трогаем только при изменении: опрос не должен дёргать шапку и поле
+  const shown = pill.hidden !== off || (!off && pill.dataset.h !== hint);
   if (pill.hidden !== off) pill.hidden = off;
   if (!off && pill.dataset.h !== hint) { pill.dataset.h = hint; pill.innerHTML = ic("bulb", "s16") + `<span>${esc(hint)}</span>`; }
+  if (shown) padDock();                               // пилюля меняет высоту нижней панели — отступ ленты пересчитать, иначе она закрывает ответ
 }
 // Подсказка Claude Code: пилюля над пустым полем; тап, Tab или кнопка — вставить в поле (сама не отправляется)
 function setHint(h) {

@@ -5168,6 +5168,53 @@
    }
   },
 
+  "/api/attention/snooze": {
+   "post": {
+    "summary": "«Перенести» у поручения команды: не показывать пункт до даты (key, until)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_attention_snooze",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "key": {},
+         "until": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/confirm/verify": {
    "post": {
     "summary": "Код подтверждения: проверить",

@@ -102,7 +102,14 @@ def attention_get(self, q: dict):
         raw = json.loads(tracks.path().read_text(encoding="utf-8")).get("tasks") or []
     except (OSError, ValueError, AttributeError):
         raw = []
-    return attention.build(panel.task_list(), rows, known=attention.known_from(raw))
+    return attention.build(panel.task_list(), rows, known=attention.known_from(raw),
+                           snooze_until=attention.snoozed(panel.cfg.data / "attention_snooze.json"))
+
+
+def attention_snooze(self, b: dict):
+    """POST /api/attention/snooze — «Перенести» у поручения команды: не показывать пункт до даты (key, until)"""
+    path = self.panel.cfg.data / "attention_snooze.json"
+    return attention.snooze(path, str(b.get("key") or ""), str(b.get("until") or ""))
 
 
 def deadlines_get(self, q: dict):
@@ -130,6 +137,6 @@ def overview_get(self, q: dict):
 GET = {"/api/brief": brief, "/api/tasks": tasks, "/api/tracks": tracks_get, "/api/attention": attention_get,
        "/api/deadlines": deadlines_get,
        "/api/board": board_get, "/api/overview": overview_get}
-POST = {"/api/tracks/act": tracks_act, "/api/brief/prefs": brief_prefs, "/api/brief/act": brief_act,
-        "/api/tasks/add": tasks_add,
+POST = {"/api/attention/snooze": attention_snooze, "/api/tracks/act": tracks_act, "/api/brief/prefs": brief_prefs,
+        "/api/brief/act": brief_act, "/api/tasks/add": tasks_add,
         "/api/tasks/update": tasks_update, "/api/tasks/remove": tasks_remove, "/api/tasks/run": tasks_run}

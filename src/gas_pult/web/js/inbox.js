@@ -10,7 +10,7 @@ css.textContent = `
 #inboxBtn .bdg[hidden], #inboxBtnS .bdg[hidden] { display: none; }
 .ib-top { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin: 0 0 8px; }
 .ib-chips { display: flex; gap: 6px; overflow-x: auto; margin: 0 0 8px; scrollbar-width: none; } .ib-chips::-webkit-scrollbar { display: none; }
-.ib-chips button { flex: none; min-height: 32px; padding: 4px 12px; border-radius: var(--radius-pill); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
+.ib-chips button { flex: none; min-height: 44px; padding: 4px 12px; border-radius: var(--radius-pill); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
 .ib-chips button.on { border-color: var(--accent-primary); color: var(--accent-primary); background: var(--accent-soft); }
 .ib-row { display: block; width: 100%; text-align: left; padding: 10px 12px; margin: 0 0 6px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
 .ib-row.un { border-color: color-mix(in srgb, var(--accent-primary) 45%, var(--border-subtle)); }
@@ -65,7 +65,7 @@ export async function open() {
   const row = (x) => `<button type="button" class="ib-row${x.unread ? " un" : ""}" data-id="${esc(x.id)}"><div class="h">${x.unread ? '<span class="dot"></span>' : ""}<b>${esc(x.from || x.channel || "")}</b><span>${esc(x.channel || "")}</span><time>${esc(hhmm(x.ts))}</time></div><div class="l">${esc(x.line || "")}</div></button>`;
   const paint = () => {
     const chips = [["", tr("Все", "All"), data.total], ...data.channels.filter((c) => c.n).map((c) => [c.id, c.title, c.n])];
-    box.innerHTML = `<div class="sseg ib-tabs" role="tablist" style="margin:0 0 10px"><button role="tab" class="${tab === "msg" ? "on" : ""}" data-tab="msg">${tr("Сообщения", "Messages")}${data.total ? " · " + data.total : ""}</button><button role="tab" class="${tab === "pult" ? "on" : ""}" data-tab="pult">${tr("Пульт", "Panel")}</button></div>`
+    box.innerHTML = `<div class="sseg ib-tabs" role="tablist" style="margin:0 0 10px"><button role="tab" aria-selected="${tab === "msg"}" class="${tab === "msg" ? "on" : ""}" data-tab="msg">${tr("Сообщения", "Messages")}${data.total ? " · " + data.total : ""}</button><button role="tab" aria-selected="${tab === "pult"}" class="${tab === "pult" ? "on" : ""}" data-tab="pult">${tr("Пульт", "Panel")}</button></div>`
       + (tab === "msg" ? `<div class="ib-chips">${chips.map(([id, t, n]) => `<button type="button" data-ch="${esc(id)}" class="${ch === id ? "on" : ""}">${esc(t)}${n ? " · " + n : ""}</button>`).join("")}</div>
         <div class="ib-top"><small class="note" style="margin:0">${tr("Прочитано — только в пульте, в самом сервисе отметки нет.", "Read only in the panel; the service itself is not marked.")}</small>${data.total ? `<button type="button" class="btn ghost sm" data-readall>${ic("check")}${tr("Прочитано", "Mark read")}${ch ? tr(" — канал", " — channel") : tr(" — всё", " — all")}</button>` : ""}</div>
         ${data.items.length ? data.items.map(row).join("") : `<div class="ib-empty">${tr("Новых сообщений нет.", "No new messages.")}</div>`}`
