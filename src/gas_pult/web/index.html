@@ -796,6 +796,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   body.on-login #demoBar { display: none !important; }   /* на экране входа внизу уже есть «Демо без входа» (T369) */
   @media (max-width: 520px) { #themeSimple { display: none; } }   /* простой режим на телефоне: тема — в «Настройках», в шапке — имя чата и статус (T366) */
   @media (max-width: 520px) { #bugBtn { display: none; } }   /* «Сообщить об ошибке» на телефоне — только в «⋯» (T353) */
+  /* T483: на экранах (не в чате) на телефоне — с «Назад» нет ни списка чатов, ни «Новый чат», тема — в настройках: заголовок не сжимается до нуля */
+  @media (max-width: 520px) { .top:has(#backBtn:not([hidden])) #navBtn, .top:has(#backBtn:not([hidden])) #composeBtn, body:not(.in-chat) #themeTop { display: none !important; } }
   @media (max-width: 520px) { body.in-chat #inboxBtn, body.in-chat #themeTop, body.in-chat:not(.focus) #tasksTop, body.in-chat:not(.focus):not(.tab-screen) #screenBtn { display: none !important; } }   /* телефон: в шапке чата мало места — колокольчик «Входящих» остаётся на главной (T332) */
   #demoX { display: inline-grid; vertical-align: middle; width: 44px; height: 44px; margin: -12px 0 -12px 4px; }   /* крестик в строке с текстом, не отдельной строкой и не сжимает текст (T314) */
   /* телефон: плашка демо — одна строка с многоточием, полный текст — по нажатию (19.12) */
