@@ -82,7 +82,7 @@ def test_panel_sends_fingerprint_and_row_is_compact():
     assert 'Array.from(' in html                                    # ключ режется по знакам, не по половинкам эмодзи
     assert '"&t=" + encodeURIComponent(shown.trim()' in html        # нет в журнале — читаем текст с экрана
     assert 'class="btn quiet sm" data-say="${m.i}"' in html  # роль «тихая малая» (#780)
-    assert ".chat .acts { display: flex; gap: 4px; align-items: center; margin: 4px 0 0; flex-wrap: nowrap;" in html
+    assert ".chat .acts { display: flex; gap: 8px; align-items: center; margin: 4px 0 0; flex-wrap: nowrap;" in html
 
 
 # ---------- 20.12: «это сообщение изменилось или его уже нет» у каждого шестого ответа ----------

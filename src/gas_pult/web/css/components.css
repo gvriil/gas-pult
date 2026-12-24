@@ -703,7 +703,7 @@
 
 /* ===== Окно подтверждения: необязательные ссылки под кнопками (js/ask.js, удаление проекта) ===== */
 .sheet.ask .ask-alt { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 14px 0 0; }
-.sheet.ask .linkish { background: none; border: 0; padding: 4px 0; min-height: 44px; color: var(--text-secondary); font: inherit; font-size: calc(14px * var(--fz, 1)); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; width: auto; min-height: 0; }
+.sheet.ask .linkish { background: none; border: 0; padding: 4px 0; min-height: 44px; color: var(--text-secondary); font: inherit; font-size: calc(14px * var(--fz, 1)); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; width: auto; }
 .sheet.ask .linkish:hover { color: var(--text-primary); }
 
 /* ===== Карточка «Чат не проснулся» (js/cards.js) ===== */

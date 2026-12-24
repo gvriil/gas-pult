@@ -436,7 +436,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .chat .acts .when { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chat .acts button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--text-secondary);
                        border-radius: var(--radius-sm); padding: 5px 9px; min-height: 32px; font-size: calc(13px * var(--fz, 1)); font-weight: 500; }
-  @media (pointer: coarse) { .chat .acts button { min-height: 36px; } }
+  @media (pointer: coarse) { .chat .acts button { min-height: 44px; } .chat .acts { gap: 12px; } }
   .chat .acts button:active { background: var(--bg-subtle); }
   .chat .acts .btn.sm { width: auto; flex: none; margin: 0; min-height: 44px; }   /* «Прослушать» — общая роль .btn.quiet.sm: 36 px, 14/500 (19.12) */
   .chat .acts [data-say] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }   /* долгое нажатие — выбор голоса */
@@ -790,6 +790,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   /* демо смотрят инвесторы и клиенты: полоска закреплена сверху и не уезжает при прокрутке (штаб 22.11); шапка — под ней */
   .demo { position: sticky; top: 0; z-index: 6; }
   body.demo-on .top { top: var(--demo-h, 0px); }
+  #demoBar a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; }
   body.on-login #demoBar { display: none !important; }   /* на экране входа внизу уже есть «Демо без входа» (T369) */
   @media (max-width: 520px) { #themeSimple { display: none; } }   /* простой режим на телефоне: тема — в «Настройках», в шапке — имя чата и статус (T366) */
   @media (max-width: 520px) { #bugBtn { display: none; } }   /* «Сообщить об ошибке» на телефоне — только в «⋯» (T353) */
@@ -1169,7 +1170,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .dchip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; max-width: 100%; padding: 3px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill);
            background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: calc(13px * var(--fz, 1)); cursor: pointer; }
   /* длинная модель с усилием не вытесняет имя чата: лимит прежний, а тексту — место: без значка поставщика, поля 6 px */
-  @media (max-width: 520px) { #modeChip { max-width: 30%; padding: 3px 6px; gap: 4px; } #modeChip > .i:first-child { display: none; } }
+  @media (max-width: 520px) { #modeChip { max-width: 46%; padding: 3px 6px; gap: 4px; } #modeChip > .i:first-child { display: none; } }
   .dchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dchip .i { width: 15px; height: 15px; color: var(--text-secondary); flex: none; }
   body.drafting #target, body.drafting #live, body.drafting #menuBtn, body.drafting #hintBtn, body.drafting #chatMoreBtn { display: none !important; }
   /* Новый чат как у claude.ai (19.11): на компьютере поле — посередине, бейджики под ним; на телефоне — внизу у клавиатуры */
@@ -5466,7 +5467,7 @@ function renderFiles() {
 $("attach").onclick = (e) => { const b = e.target.closest("[data-rmf]"); if (b) { files.splice(+b.dataset.rmf, 1); renderFiles(); } };
 // Микрофон всегда на месте (предсказуемо); «Отправить» появляется рядом, когда есть что отправить.
 function sync() {
-  const typed = !!$("input").value.trim(), has = typed || files.length > 0; $("send").hidden = !has; $("hintBtn").hidden = true;   // лампочка в поле дублировала пилюлю над полем (T399)
+  const typed = !!$("input").value.trim(), has = typed || files.length > 0; $("send").hidden = false; $("send").classList.toggle("is-empty", !has); $("send").setAttribute("aria-disabled", String(!has)); $("hintBtn").hidden = true;   // лампочка в поле дублировала пилюлю над полем (T399)
   let pill = $("hintPill");                           // подсказка — нажимаемая пилюля над полем, а не «набранный» плейсхолдер (T353)
   if (!pill) { pill = document.createElement("button"); pill.id = "hintPill"; pill.type = "button"; pill.className = "hintpill"; pill.onclick = takeHint; $("composer").before(pill); }
   const off = !hint || typed || !!DRAFT;                // DOM трогаем только при изменении: опрос не должен дёргать шапку и поле
