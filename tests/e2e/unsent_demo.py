@@ -64,7 +64,7 @@ def run(base: str):
         pg.evaluate("window.__mode = 'net'")                                      # (в)
         send("Сверь платежи за неделю")
         pg.clock.run_for(15000)
-        st_txt = pg.locator("#content .msg.me .state").last.inner_text()   # «потеряно» само повторяется при опросе (T421)
+        st_txt = pg.locator("#content .msg.me .state").last.inner_text()
         assert "ждёт связи" in st_txt or "проверяю" in st_txt
         pg.evaluate("window.__mode = 'ok'; dispatchEvent(new Event('online'))")
         pg.clock.run_for(800)
