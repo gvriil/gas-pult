@@ -157,7 +157,7 @@ def ask(self, q: dict, w: dict):
 def hint(self, q: dict, w: dict):
     """GET_W /api/hint"""
     panel = self.panel
-    return {"hint": panel.tmux.hint(w["id"])}
+    return {"hint": panel.next_hint(w)}
 
 
 def cmds(self, q: dict, w: dict):

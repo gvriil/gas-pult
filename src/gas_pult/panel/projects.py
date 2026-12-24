@@ -25,8 +25,10 @@ from gas_pult import (
     claude_trust,
     config,
     gate,
+    guest_agents,
     handoff,
     harness,
+    hints,
     humanize,
     models,
     place,
@@ -38,6 +40,7 @@ from gas_pult import (
     space_sessions,
     spaces,
     tenants,
+    tmux,
     transcripts,
 )
 from gas_pult import instructions as instr_store
@@ -50,6 +53,9 @@ def effort_flag(level: str | None) -> str:
     без флага: решает Claude Code. Флаг, а не ``/effort`` после запуска: команда в только что запущенное окно
     терялась (владелец 19.11: «усилия не выбираются»)."""
     return f" --effort {level}" if level in EFFORTS and level != "auto" else ""
+
+
+HINTS = hints.Hints()
 
 
 class ProjectsPart:
@@ -191,6 +197,21 @@ class ProjectsPart:
                  if (not p.get("needs_key") or p.get("key")) and not p.get("not_ready") and not p.get("no_balance")
                  and p.get("allowed") is not False}
         return {"route": router.route(text, ready)}
+
+    def next_hint(self, w: dict) -> str:
+        """Подсказка следующего сообщения — одна функция для всех агентов (``hints.py``)."""
+        native, h = self.tmux.hint(w["id"]) or "", harness.of(w)
+        if native or h.name == harness.DEFAULT:
+            return native
+        with contextlib.suppress(OSError, ValueError, LookupError, RuntimeError):
+            text = h.last_answer(w["path"], self.pult.home_of(w), w.get("sid") or "")
+            own = not w.get("space") and not w.get("focus") and guest_agents.own(w, self.cfg.owners)
+            exe = shutil.which("claude", path=os.pathsep.join((os.path.expanduser("~/.local/bin"),
+                                                              os.environ.get("PATH", "")))) if own else None
+            ok = exe and (tmux.free_mb() or hints.LOW_MB) >= hints.LOW_MB
+            run = (lambda q: place.ask(q, self.cfg.data / "place", exe, system=hints.SYSTEM)) if ok else None
+            return HINTS.get(text, run)
+        return ""
 
     def place(self, text: str, ss: list[dict], uid=None) -> dict:
         """«Одно окно» (place.py): до трёх мест для поручения — проект, открытый чат — и подсказка исполнителя, модели

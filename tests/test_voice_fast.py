@@ -176,3 +176,13 @@ def test_tts_service_raises_own_oom_score(tmp_path):
     f.write_text("800\n")
     assert not service.oom_first(proc=f) and f.read_text() == "800\n"
     assert not service.oom_first(proc=tmp_path / "нет")
+
+
+def test_iphone_voice_rules():
+    """24.12: звук разрешён в самом нажатии; экран заблокирован — файл не подменяем; запись не теряется."""
+    html = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+    say = html.split("async function say(", 1)[1].split("async function ttsFetch", 1)[0]
+    assert say.index("hush();") < say.index("await ")
+    assert "document.hidden && sounding()" in say and "voice?.next" in html
+    assert "s.broken || s.pcm.length > STREAM_SAFE * 10" in html and 'part("micguard")' in html
+    assert ".recbar .ok, .recbar .no { border-radius: 50%; }" in html
