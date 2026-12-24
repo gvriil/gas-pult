@@ -1964,11 +1964,12 @@ const effTz = () => meta?.prefs?.tz || meta?.prefs?.tz_default || "";
 const localTs = (t) => {
   const d = new Date(String(t).replace(" ", "T") + ":00Z"); if (isNaN(d)) return t;
   const tz = effTz() ? { timeZone: effTz() } : {};                    // пояс человека или его пространства (js/timezone.js)
-  const hm = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit", ...tz });
+  const en = typeof LANG !== "undefined" && LANG === "en", loc = en ? "en-GB" : "ru-RU";     // язык интерфейса, не только русский (жучок 90c790fe)
+  const hm = d.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit", ...tz });
   const day = (x) => x.toLocaleDateString("sv-SE", tz), now = new Date(), y = new Date(now - 864e5);
   if (day(d) === day(now)) return hm;
-  if (day(d) === day(y)) return "вчера " + hm;
-  return d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", ...tz, ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }) + " " + hm;
+  if (day(d) === day(y)) return (en ? "yesterday " : "вчера ") + hm;
+  return d.toLocaleDateString(loc, { day: "2-digit", month: "2-digit", ...tz, ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }) + " " + hm;
 };
 function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { return null; } }
 
