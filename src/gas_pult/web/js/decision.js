@@ -37,7 +37,11 @@ const CSS = `.dc { padding: 8px 16px 8px; } .dc .dt { margin: 0 0 10px; font-siz
 .dc .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0 8px; }
 .dc .acts button { min-height: 44px; }
 .dc .dt { padding-right: 124px; }                      /* T456: пилюля «Подсказать» справа не наезжает на заголовок */
-.dc .acts.main { position: sticky; bottom: 0; z-index: 1; background: var(--bg-surface); padding: 8px 0; box-shadow: 0 -6px 8px -6px rgb(0 0 0 / .12); }   /* «Да / Нет» всегда видны */
+.dc .acts.main { grid-template-columns: 1fr; }                        /* варианты ответа — по одному в строку, всегда на виду выше подробностей */
+.dc .acts.main:has(> :nth-child(2):last-child) { grid-template-columns: 1fr 1fr; }   /* «Да / Нет» — рядом */
+.dc .dm { margin: 0 0 8px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); }
+.dc .dmore { margin: 8px 0 10px; } .dc .dmore summary { min-height: 44px; display: flex; align-items: center; }
+.dc .evid { margin: 0 0 8px; padding-left: 18px; }
 .dc .later { display: none; gap: 8px; align-items: center; margin: 0 0 8px; } .dc .later.on { display: flex; }
 .dc .later input { flex: 1; min-height: 40px; }
 .gl { display: inline; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: help;
@@ -66,22 +70,28 @@ export function open(t, ctx) {
   const extra = t.clarify ? [] : (t.options || []).filter((o) => !/^(да|нет)$/i.test(String(o).trim()));   // прежние варианты
   // «нужно уточнение» — без вариантов: пояснение — «Доработать…» (уходит в задачу и в её чат), закрыть нельзя случайно
   const answered = t.answer ? `<p class="ans">Ваш ответ: «${esc(t.answer)}»${t.answer_at ? " · " + esc(t.answer_at) : ""}</p>` : "";
+  const ST = { todo: "новая", doing: "в работе", waiting: "ждёт вашего ответа", done: "готово" };
+  const mline = [ST[t.status] || t.status, t.due && "до " + esc(t.due), t.chat_now && "из чата «" + esc(ctx.chatName(t)) + "»"].filter(Boolean);
+  const more = [t.why && `<p class="dp"><b>Зачем:</b> ${gloss(t.why)}</p>`,
+    ifs.length && `<dl class="ifs">${ifs.map(([k, v]) => `<dt>Если «${k}»</dt><dd>${gloss(v)}</dd>`).join("")}</dl>`,
+    (t.wait || t.due) && `<p class="dp"><b>Срок и цена ожидания:</b> ${[t.due && "до " + esc(t.due), t.wait && gloss(t.wait)].filter(Boolean).join(" · ")}</p>`,
+    t.risk && `<p class="dp"><b>Риск:</b> ${gloss(t.risk)}</p>`, t.undo && `<p class="dp"><b>Можно ли отменить:</b> ${gloss(t.undo)}</p>`,
+    evid.length && `<ul class="evid">${evid.join("")}</ul>`].filter(Boolean);
+  // T476 (UX-обзор 1.35.0): наверху — название, статус, вопрос, рекомендация и сами кнопки ответа; подробности — под раскрывашкой.
+  // Есть свои варианты ответа — «Да / Нет» не показываем (они конфликтовали с вариантами цены); липкой панели нет.
+  const answers = t.clarify ? "" : extra.length ? extra.map((o, i) => `<button class="btn" data-o="${i}">${esc(o)}</button>`).join("")
+    : `<button class="btn" data-a="yes">Да</button><button class="btn ghost" data-a="no">Нет</button>`;
   bg.innerHTML = `<div class="sheet" role="dialog" aria-label="Решение"><div class="dc">
     <div class="dt" role="heading" aria-level="2">${gloss(t.title)}</div>
+    <p class="dm">${mline.join(" · ")}</p>
     ${t.question && t.question !== t.title ? `<p class="dp">${gloss(t.question)}</p>` : ""}
-    ${t.why ? `<p class="dp"><b>Зачем:</b> ${gloss(t.why)}</p>` : ""}
-    ${ifs.length ? `<dl class="ifs">${ifs.map(([k, v]) => `<dt>Если «${k}»</dt><dd>${gloss(v)}</dd>`).join("")}</dl>` : ""}
-    ${t.wait || t.due ? `<p class="dp"><b>Срок и цена ожидания:</b> ${[t.due && "до " + esc(t.due), t.wait && gloss(t.wait)].filter(Boolean).join(" · ")}</p>` : ""}
     ${t.recommend ? `<div class="rec"><b>Рекомендация агента:</b> ${gloss(t.recommend)}</div>` : ""}
-    ${t.risk ? `<p class="dp"><b>Риск:</b> ${gloss(t.risk)}</p>` : ""}
-    ${t.undo ? `<p class="dp"><b>Можно ли отменить:</b> ${gloss(t.undo)}</p>` : ""}
-    ${evid.length ? `<details><summary>Доказательства (${evid.length})</summary><ul>${evid.join("")}</ul></details>` : ""}
     ${answered}
     ${t.clarify ? `<div class="rec"><b>Нужно уточнение:</b> ${gloss(t.clarify)}</div>` : ""}
-    <div class="acts main">${t.clarify ? "" : `<button class="btn" data-a="yes">Да</button><button class="btn ghost" data-a="no">Нет</button>`}
-      <button class="btn ghost" data-a="later">Позже…</button><button class="btn ghost" data-a="rework">Доработать…</button></div>
+    <div class="acts main">${answers}</div>
+    <div class="acts"><button class="btn ghost" data-a="later">Позже…</button><button class="btn ghost" data-a="rework">Доработать…</button></div>
     <div class="later"><input type="date" aria-label="Вернуться к решению"><button class="btn" data-a="later-ok">Отложить</button></div>
-    ${extra.length ? `<div class="acts">${extra.map((o, i) => `<button class="btn ghost" data-o="${i}">${esc(o)}</button>`).join("")}</div>` : ""}
+    ${more.length ? `<details class="dmore"><summary>Подробности${evid.length ? ` · Доказательства (${evid.length})` : ""}</summary>${more.join("")}</details>` : ""}
     <p class="note">${t.chat_now ? "Ответ уйдёт в чат «" + esc(ctx.chatName(t)) + "» дословно." : "Чата у решения нет — ответ запишется в задачу."}</p>
   </div>
   ${t.chat_now ? `<button class="cancel" data-a="chat">Открыть чат «${esc(ctx.chatName(t))}»</button>` : ""}

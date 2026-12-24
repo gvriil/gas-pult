@@ -19,9 +19,22 @@ def test_own_tasks_first_and_tracks_collapsed_t463():
     assert "Поручения требуют внимания" in TASKS
 
 
-def test_decision_card_t456():
-    assert ".dc .dt { padding-right: 124px; }" in DEC                                   # «Подсказать» не наезжает
-    assert ".dc .acts.main { position: sticky; bottom: 0;" in DEC and '<div class="acts main">' in DEC
+def test_decision_card_t456_t476():
+    assert ".dc .dt { padding-right: 124px; }" in DEC  # «Подсказать» не наезжает
+    assert "position: sticky" not in DEC  # липкая панель закрывала варианты
+    assert '<div class="acts main">${answers}</div>' in DEC and '<details class="dmore">' in DEC
+    assert "extra.length ? extra.map" in DEC  # есть варианты — без «Да / Нет»
+
+
+def test_viewport_allows_zoom_t477():
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    assert "maximum-scale" not in html.split("</head>")[0] and "user-scalable" not in html.split("</head>")[0]
+    assert "@media (pointer: coarse) { input:not([type=checkbox])" in html and "font-size: max(16px, 1em)" in html
+
+
+def test_inbox_empty_has_next_step_t486():
+    inbox = (WEB / "js" / "inbox.js").read_text(encoding="utf-8")
+    assert "data-ibconn" in inbox and 'go("go:integrations")' in inbox
 
 
 def test_simple_mode_has_tasks_button_t455():

@@ -68,7 +68,7 @@ export async function open() {
     box.innerHTML = `<div class="sseg ib-tabs" role="tablist" style="margin:0 0 10px"><button role="tab" aria-selected="${tab === "msg"}" class="${tab === "msg" ? "on" : ""}" data-tab="msg">${tr("Сообщения", "Messages")}${data.total ? " · " + data.total : ""}</button><button role="tab" aria-selected="${tab === "pult"}" class="${tab === "pult" ? "on" : ""}" data-tab="pult">${tr("Пульт", "Panel")}</button></div>`
       + (tab === "msg" ? `<div class="ib-chips">${chips.map(([id, t, n]) => `<button type="button" data-ch="${esc(id)}" class="${ch === id ? "on" : ""}">${esc(t)}${n ? " · " + n : ""}</button>`).join("")}</div>
         <div class="ib-top"><small class="note" style="margin:0">${tr("Прочитано — только в пульте, в самом сервисе отметки нет.", "Read only in the panel; the service itself is not marked.")}</small>${data.total ? `<button type="button" class="btn ghost sm" data-readall>${ic("check")}${tr("Прочитано", "Mark read")}${ch ? tr(" — канал", " — channel") : tr(" — всё", " — all")}</button>` : ""}</div>
-        ${data.items.length ? data.items.map(row).join("") : `<div class="ib-empty">${tr("Новых сообщений нет.", "No new messages.")}</div>`}`
+        ${data.items.length ? data.items.map(row).join("") : `<div class="ib-empty">${tr("Новых сообщений нет. Письма и сообщения из подключённых каналов появятся здесь.", "No new messages. Mail and messages from connected channels will appear here.")}<br><button type="button" class="btn ghost" data-ibconn>${tr("Подключить канал", "Connect a channel")}</button></div>`}`
         : (pult.items.length ? pult.items.map((x) => `<div class="ib-row"><div class="h"><b>${esc(x.title || tr("Пульт", "Panel"))}</b><time>${esc(hhmm(x.ts))}</time></div><div class="l">${esc(x.line || "")}</div></div>`).join("") : `<div class="ib-empty">${tr("Уведомлений пульта нет.", "No panel notifications.")}</div>`));
   };
   const load = async () => {
@@ -110,6 +110,7 @@ export async function open() {
     }));
   };
   box.addEventListener("click", (e) => {
+    if (e.target.closest("[data-ibconn]")) { bg.remove(); return typeof go === "function" && go("go:integrations"); }   // T486: пусто — куда идти дальше
     const t = e.target.closest("[data-tab]"); if (t) { tab = t.dataset.tab; return load(); }
     const c = e.target.closest("[data-ch]"); if (c) { ch = c.dataset.ch; return load(); }
     if (e.target.closest("[data-readall]")) return api("/api/inbox/read", ch ? { svc: ch } : { all: true }).then(load).catch((err) => toast(cc.human(err.message), 4000));
