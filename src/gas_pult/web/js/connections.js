@@ -234,7 +234,8 @@ export function render(box, d, keep) {
     ${sharedBlock(d)}
     ${d.needs_space ? `<p class="note cn-needs">${esc(d.needs_space)}</p>` : ""}
     ${bad.map((s) => `<div class="card cn-bad" data-s="${esc(low(s.name))}" style="margin-top:8px;cursor:default"><div class="row">${LOGOS?.byName(s.name) || ""}<span class="name" style="flex:1">${esc(pname(s))}</span><span class="chip bad">${/auth/i.test(s.state) ? "нужен вход" : "ошибка"}</span>
-      <button class="btn danger sm rm-inline" data-rm="${srv.indexOf(s)}">Отключить</button></div></div>`).join("")}
+      <button class="btn danger sm rm-inline" data-rm="${srv.indexOf(s)}">Отключить</button></div>
+      <p class="note" style="margin:6px 0 0" data-why>${/auth/i.test(s.state) ? "Нужно войти заново: откройте сервис и подтвердите вход, затем нажмите «Проверить все»." : "Не удалось связаться с сервисом. Проверьте ключ или адрес и нажмите «Проверить все»; если не помогает — «Отключить» и подключите заново."}</p></div>`).join("")}
     ${SEGS.map(([id, title]) => {
       const mine = all.filter((x) => x.seg === id);
       const go = goTiles(id, d);
