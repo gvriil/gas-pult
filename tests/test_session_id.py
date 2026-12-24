@@ -148,6 +148,23 @@ def test_follow_sid_moves_label_only_when_alone(panel):
     assert panel.t["labels"] == [("@1", B)]
 
 
+def test_sleeping_window_keeps_its_chat(panel):
+    """Рядом сменили поставщика: журнал B новее и пока ничей. Спящее окно остаётся при своём разговоре, а чужую метку
+    отдаёт (24.12: восемь окон показывали не свои чаты)."""
+    w = {"id": "@1", "cmd": "claude", "path": "/p/shop", "sid": A, "sleep": True}
+    assert panel.follow_sid({**w, "tag": A}, [w], None) == A and panel.t["labels"] == []
+    assert panel.follow_sid({**w, "tag": B}, [w], None) == A
+    assert panel.t["labels"] == [("@1", A)]
+
+
+@pytest.mark.parametrize("rec", [{"chat_id": C}, {"replaced_by": C, "hidden": True}, {"lead": {"profile": "zai"}}])
+def test_part_of_another_chat_is_not_clear(panel, monkeypatch, rec):
+    """Прежняя или новая сессия чата, которому сменили модель, — не /clear соседнего окна."""
+    w = {"id": "@1", "cmd": "claude", "path": "/p/shop", "sid": A}
+    monkeypatch.setattr(panel, "project_data", lambda: {"projects": {}, "sessions": {B: rec}})
+    assert panel.follow_sid(dict(w), [w], None) == A and panel.t["labels"] == []
+
+
 def test_bot_monitor_routes_by_session(two, monkeypatch):
     """Бот: ответ из журнала окна с меткой — от имени этого окна, а не «активного в папке»."""
     from gas_pult import bot

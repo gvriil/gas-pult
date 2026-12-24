@@ -260,12 +260,21 @@ class SessionsPart:
                 self.adopt_copy(w, str(w.get("tag") or ""), sid, home)
                 self.tmux.set_sid(w["id"], sid)         # метка — вслед за процессом: переживёт его завершение
             return sid
+        if w.get("sleep"):                              # спит: id назвала сама заглушка, /clear в ней не бывает
+            if w.get("tag") not in (None, sid):         # чужая метка — вернуть свою
+                self.label_sid(w, sid)
+                w["tag"] = sid
+            return sid
         real = os.path.realpath(w["path"])
         mates = [x for x in wins if x["id"] != w["id"] and harness.is_agent(x) and not x.get("space")
                  and os.path.realpath(x.get("path", "")) == real and self.pult.home_of(x) == home]
         if any(not transcripts.valid_sid(x.get("sid")) for x in mates):
             return sid                                  # рядом старое окно без метки — его журнал не забираем
         taken = {x.get("sid") for x in wins if x["id"] != w["id"] and transcripts.valid_sid(x.get("sid"))}
+        # и сессия, о которой список чатов уже знает (сменили поставщика, модель), — часть другого чата, а не /clear:
+        # иначе соседнее окно папки показывало тот же чат вторым (владелец 24.12)
+        taken |= {s for s, r in (self.project_data().get("sessions") or {}).items()
+                  if isinstance(r, dict) and any(r.get(k) for k in ("chat_id", "replaced_by", "lead"))}
         if nxt := transcripts.follow(w["path"], home, sid, taken):   # журнал любого другого окна — не наш
             self.adopt_copy(w, sid, nxt, home)
             self.tmux.set_sid(w["id"], nxt)
