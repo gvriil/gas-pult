@@ -117,4 +117,5 @@ def test_green_main_closes_failed_tests_issues():
     heal = js["heal"]
     assert "needs: [gate]" in heal and "needs.gate.result == 'success'" in heal
     assert "github.event_name != 'pull_request'" in heal
+    assert "не исключает, что тест мигает" in heal and "quarantine" in heal
     assert "issues: write" in heal and 'gh issue close "$n"' in heal and "событие: $EVENT in:body" in heal
