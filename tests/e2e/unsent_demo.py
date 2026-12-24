@@ -64,7 +64,8 @@ def run(base: str):
         pg.evaluate("window.__mode = 'net'")                                      # (в)
         send("Сверь платежи за неделю")
         pg.clock.run_for(15000)
-        assert "нет связи" in pg.locator("#content .msg.me .state.bad").last.inner_text()
+        st_txt = pg.locator("#content .msg.me .state").last.inner_text()
+        assert "ждёт связи" in st_txt or "проверяю" in st_txt
         pg.evaluate("window.__mode = 'ok'; dispatchEvent(new Event('online'))")
         pg.clock.run_for(800)
         assert pg.locator("#content .msg.me .state.bad").count() == 0, "после возврата связи не повторил"

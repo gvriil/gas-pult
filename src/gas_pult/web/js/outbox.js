@@ -125,10 +125,10 @@ export function stateHtml(p) {
     unsure: "связь прервалась — проверяю, дошло ли…",
     sent: cur()?.status === "busy" ? `доставлено · ${esc(who())} занят и прочитает по ходу работы (убрать уже нельзя)` : "передано в " + esc(cur()?.name || "сессию"),
     fail: "не отправлено — " + esc(p.err || "") + again,
-    lost: "ждёт связи — уйдёт само, когда она вернётся" + btn("data-resend", p.id, "Отправить сейчас") + drop,
+    lost: "ждёт связи — уйдёт само, когда она вернётся" + again,
     nodeliver: "Не дошло до агента" + again,
   }[p.state] || "";
-  const keep = bad && p.state !== "wfail" ? btn("data-toinput", p.id, "В поле ввода") + btn("data-pcopy", p.id, "Скопировать") + drop : "";
+  const keep = (bad || p.state === "lost") && p.state !== "wfail" ? btn("data-toinput", p.id, "В поле ввода") + btn("data-pcopy", p.id, "Скопировать") + drop : "";
   return `<div class="state ${p.state === "sent" ? "ok" : bad ? "bad" : "wait"}">${text}${keep}</div>`;
 }
 

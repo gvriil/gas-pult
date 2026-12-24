@@ -71,7 +71,7 @@ def test_waiting_poll_and_toolcard_sync_in_ui():
 # ---------- #19, #20, #24: подсказка (#hintBtn) и отправка ----------
 def test_hint_button_visible_with_attached_files_and_enter_uses_hint():
     html = (WEB / "index.html").read_text(encoding="utf-8")
-    assert '$("hintBtn").hidden = !hint || typed;' in html
+    assert '$("hintBtn").hidden = true;' in html   # лампочка дублировала пилюлю (T399)
     assert 'const typed = $("input").value.trim();' in html and "пустое поле + Enter — не отправка" in html   # T315
 
 

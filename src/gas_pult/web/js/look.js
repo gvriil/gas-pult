@@ -30,7 +30,7 @@ body.lk-intro #home .card:nth-of-type(4) { animation-delay: 120ms; } body.lk-int
 :root[data-theme="dark"] .wm-ru { background-image: url(/brand/wordmark-ru-dark.svg); }
 :root[data-theme="dark"] .wm-en { background-image: url(/brand/wordmark-en-dark.svg); }
 /* телефон (обзор 25.11): в верхней шапке тесно — знак остаётся в боковой панели и на входе, название — целиком */
-@media (max-width: 420px) { .top .tmark { display: none !important; } #title.brand-text { overflow: visible; text-overflow: clip; } }
+@media (max-width: 420px) { .top .tmark { display: none !important; } #title.brand-text { overflow: hidden; text-overflow: clip; min-width: 0; flex: 0 1 auto; } }
 @keyframes lk-in { from { opacity: 0; transform: translate3d(0, 6px, 0); } to { opacity: 1; transform: none; } }   /* «Ответить» в строке состояния — путь к вопросу, не главное действие */
 `;
 // фон — 13 струн арфы (знак 26.11): от длинной к короткой, 7-я — красная
