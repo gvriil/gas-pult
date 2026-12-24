@@ -1,0 +1,152 @@
+// «Одна большая кнопка» (владелец 24.12: «сказал — карточка поручения или что-то другое»). Круглый микрофон на главной:
+// нажал — говорю, нажал ещё раз — карточка: поручение, напоминание, сообщение человеку или вопрос агенту. Вид можно
+// сменить одним касанием, поля — поправить. Ничего не создаётся и не отправляется, пока человек не нажал кнопку внизу;
+// сообщение человеку — черновиком. Запись — та же диктовка ядра (voiceStart): защита от обрыва и запасной путь общие.
+const K = { task: ["Поручение", "tasks", "Создать поручение"], remind: ["Напоминание", "bell", "Напомнить"],
+  message: ["Сообщение", "send", "Сохранить черновик"], agent: ["Помощнику", "spark", "Передать помощнику"] };
+const zone = () => (typeof effTz === "function" ? effTz() : "") || Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+let bg = null, card = null;
+
+const close = () => { if (vs?.where === MIC) voiceCancel(vs); bg?.remove(); bg = card = null; };
+// Диктовка ядра пишет в поле #ovText; «➤» в строке записи и вторая половина нажатия большой кнопки — сразу разбор
+const MIC = { inp: "ovText", hide: [], after: "ovText", liveHide: [], liveAfter: "ovText", send: () => make() };
+
+export function init() {
+  const go = () => {
+    const on = meta?.role === "owner" && !meta?.space;       // доска задач пока только у владельца (access.py)
+    let b = document.getElementById("oneMic");
+    strip(on);
+    if (!on) return b?.remove();
+    if (b) return;
+    b = document.createElement("button"); b.id = "oneMic"; b.type = "button";
+    b.setAttribute("aria-label", "Сказать: поручение, напоминание или вопрос"); b.title = "Сказать"; b.innerHTML = ic("mic");
+    b.onclick = () => open(true); document.body.append(b);
+  };
+  go(); setTimeout(go, 3000);                                 // роль приходит с /api/meta — может быть позже
+}
+
+// В чате большая кнопка закрывала бы переписку — там она в верхней полосе, рядом с «Браузер» и «Терминал»
+function strip(on) {
+  const box = document.getElementById("spaces"); let b = box?.querySelector(".sp-say");
+  if (!on) return b?.remove();
+  if (!box || b) return;
+  b = document.createElement("button"); b.type = "button"; b.className = "sp-say"; b.title = "Сказать — карточка готова";
+  b.innerHTML = ic("mic") + '<span class="lbl">Сказать</span>'; b.onclick = (e) => { e.stopPropagation(); open(true); };
+  box.append(b);
+}
+
+export function open(talk) {
+  close(); card = null;
+  bg = document.createElement("div"); bg.className = "sheet-bg ov-bg";
+  bg.innerHTML = `<div class="sheet ov" role="dialog" aria-label="Сказать"><h3>Что нужно сделать?</h3>
+    <textarea id="ovText" rows="2" placeholder="Например: Марине подготовить смету по террасе к пятнице"></textarea>
+    <div id="ovCard"></div><button type="button" id="ovMic"></button><p class="note" id="ovTip" role="status"></p></div>`;
+  document.body.append(bg);
+  bg.addEventListener("click", (e) => { if (e.target === bg) close(); });
+  bg.querySelector("#ovMic").onclick = tap;
+  bg.querySelector("#ovText").oninput = () => { fitLines(bg.querySelector("#ovText")); if (!card) paint(); };
+  paint();
+  if (talk) tap();
+}
+
+function tap() {                                              // одна кнопка: говорить → готово → карточка
+  if (vs?.where === MIC) { if (vs.cap) voiceStop(true); return; }
+  if (vs || micBar) return;
+  if (!card && bg.querySelector("#ovText").value.trim()) return make();
+  if (card) { card = null; bg.querySelector("#ovText").value = ""; }
+  if (!canStream()) return toast("Здесь нет доступа к микрофону — напишите текстом", 4500);
+  voiceStart(MIC); watch();
+}
+function watch() {                                            // вид кнопки — по состоянию записи
+  paint(); if (!bg) return;
+  if (vs?.where === MIC || micBar) setTimeout(watch, 200); else paint();
+}
+
+function paint(busy) {
+  if (!bg) return;
+  const b = bg.querySelector("#ovMic"), tip = bg.querySelector("#ovTip"), live = vs?.where === MIC, typed = !!bg.querySelector("#ovText").value.trim();
+  const st = busy ? "busy" : live ? (vs.cap ? (vs.ending ? "busy" : "rec") : "busy") : card ? "again" : typed ? "ok" : "";
+  if (b.dataset.st !== st || !b.innerHTML) {
+    b.dataset.st = st; b.className = st;
+    b.innerHTML = st === "busy" ? "<span class=\"spin\"></span>" : ic(st === "rec" || st === "ok" ? "check" : "mic");
+    b.setAttribute("aria-label", { rec: "Готово", ok: "Разобрать", again: "Сказать заново", busy: "Подождите" }[st] || "Говорить");
+  }
+  tip.textContent = busy ? "Разбираю…" : { rec: "Говорите. Нажмите ещё раз, когда закончите", ok: "Нажмите, чтобы разобрать", again: "", busy: "Секунду…" }[st] ?? "Нажмите и говорите";
+}
+
+async function make() {
+  if (!bg) return;
+  const text = bg.querySelector("#ovText").value.trim(); if (!text) return paint();
+  const mine = bg; paint(true);
+  let d;
+  try { d = await api("/api/voice/card", { text, tz: zone() }); }
+  catch (e) { d = { kind: "task", title: text.slice(0, 120), who: "", due: "", at: "", draft: "", text, by: "words" }; }   // нет связи с моделью — карточка всё равно есть
+  if (bg !== mine) return;
+  card = d; show(); paint();
+}
+
+const field = (id, label, html) => `<label class="ov-f" for="${id}"><span>${label}</span>${html}</label>`;
+function show() {
+  const c = card, box = bg.querySelector("#ovCard"), msg = c.kind === "message", v = (x) => esc(x || "");
+  const soon = () => { const d = new Date(Date.now() + 3600e3); d.setMinutes(0, 0, 0); return d.toLocaleString("sv-SE", { timeZone: zone() || undefined }).slice(0, 16).replace(" ", "T"); };
+  box.innerHTML = `<div class="ov-k" role="radiogroup" aria-label="Что это">${Object.entries(K).map(([k, [t, i]]) =>
+      `<button type="button" role="radio" aria-checked="${k === c.kind}" data-k="${k}">${ic(i, "s16")}<span>${t}</span></button>`).join("")}</div>
+    ${field("ovTitle", c.kind === "agent" ? "Вопрос" : "Что сделать", `<textarea id="ovTitle" rows="2">${v(c.kind === "agent" ? c.text : c.title)}</textarea>`)}
+    ${c.kind === "task" || msg ? field("ovWho", msg ? "Кому" : "Кто отвечает", `<input id="ovWho" value="${v(c.who)}" placeholder="${msg ? "имя" : "вы"}">`) : ""}
+    ${c.kind === "task" || msg ? field("ovDue", "Срок", `<input id="ovDue" type="date" value="${v(c.due)}">`) : ""}
+    ${c.kind === "remind" ? field("ovAt", "Когда", `<input id="ovAt" type="datetime-local" value="${v(c.at || soon())}">`) : ""}
+    ${msg ? field("ovDraft", "Текст", `<textarea id="ovDraft" rows="3">${v(c.draft || c.text)}</textarea>`) : ""}
+    <button type="button" class="btn" id="ovGo">${K[c.kind][2]}</button>
+    ${msg ? `<p class="note">Сохраню черновиком. Отправляете вы сами.</p>` : ""}`;
+  bg.querySelector("h3").textContent = "Проверьте карточку"; bg.querySelector("#ovText").hidden = true;
+  box.querySelectorAll("textarea").forEach((t) => { fitLines(t); t.oninput = () => fitLines(t); });
+  box.querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => { read(); card.kind = b.dataset.k; show(); }));
+  box.querySelector("#ovGo").onclick = (e) => go(e.currentTarget);
+}
+function read() {                                             // правки человека не теряем при смене вида
+  const g = (id) => bg.querySelector("#" + id)?.value.trim();
+  if (card.kind === "agent") card.text = g("ovTitle") || card.text; else card.title = g("ovTitle") || card.title;
+  for (const [id, k] of [["ovWho", "who"], ["ovDue", "due"], ["ovAt", "at"], ["ovDraft", "draft"]]) if (g(id) != null) card[k] = g(id);
+}
+
+async function go(btn) {
+  read(); const c = card;
+  if (c.kind === "agent") {                                   // «одно окно»: пульт предложит проект и чат
+    const text = c.text; close(); newChat();
+    if (!DRAFT) return toast("Чат не открылся — попробуйте ещё раз", 4000);
+    DRAFT.place = true; $("input").value = text; grow(); return void sendText();
+  }
+  if (!c.title) return toast("Напишите, что сделать");
+  if (c.kind === "message" && !c.who) { bg.querySelector("#ovWho").focus(); return toast("Кому написать?"); }
+  const base = { title: c.title, text: c.text, ...(c.due && c.kind !== "remind" ? { due: c.due } : {}) };
+  const body = c.kind === "remind" ? { ...base, kind: "other", remind_at: c.at, tz: zone(), next: "напомнить" }
+    : c.kind === "message" ? { ...base, kind: "write", to: c.who, who: c.who, draft: c.draft || c.text, next: "проверить текст и отправить" }
+      : { ...base, kind: "other", who: c.who, next: c.who ? "передать: " + c.who : "сделать" };
+  btn.disabled = true;
+  try {
+    const t = await api("/api/tasks/add", body);
+    haptic("notificationOccurred", "success"); close();
+    toast(t.dup ? "Такое напоминание уже есть" : c.kind === "remind" ? "Напомню " + c.at.replace("T", " в ") : c.kind === "message" ? "Черновик — в «Задачах»" : "Поручение — в «Задачах»", 3500);
+    if (typeof tasksCount === "function") Promise.resolve(tasksCount()).catch(() => {});
+  } catch (e) { btn.disabled = false; toast("Не сохранилось: " + e.message, 5000); }   // карточка остаётся на экране
+}
+
+document.head.insertAdjacentHTML("beforeend", `<style>
+  #oneMic, #ovMic { display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--accent-primary); color: var(--on-accent); cursor: pointer; }
+  #oneMic { position: fixed; z-index: 5; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom)); width: 72px; height: 72px; box-shadow: 0 4px 16px rgba(0,0,0,.24); }
+  #oneMic .i, #ovMic .i { width: 30px; height: 30px; color: inherit; }
+  body.in-chat #oneMic, body.simple-on #oneMic, body.on-login #oneMic, body:has(.sheet-bg) #oneMic { display: none; }
+  .spaces button.sp-say { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--on-accent); } .spaces button.sp-say .i { color: inherit; }
+  body:not(.in-chat) #home { padding-bottom: 108px; }
+  .ov textarea, .ov input { width: 100%; box-sizing: border-box; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 11px 12px; background: var(--bg-surface); resize: none; }
+  .ov > textarea, .ov #ovCard { margin: 0 0 12px; } .ov { padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); } .ov h3 { margin: 0 0 12px; padding: 0; }
+  #ovMic { width: 88px; height: 88px; margin: 8px auto 0; } #ovMic.rec { background: var(--status-danger); } #ovMic.busy { background: var(--bg-subtle); color: var(--text-primary); }
+  #ovMic.again { width: 56px; height: 56px; background: var(--bg-subtle); color: var(--text-primary); } #ovMic.again .i { width: 22px; height: 22px; }
+  #ovMic .spin { width: 24px; height: 24px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
+  .ov #ovTip { text-align: center; margin: 10px 0 0; min-height: 1.4em; } .ov .recbar .ok, .ov .recbar .txt { display: none; }
+  .ov-k { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
+  .ov-k button { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: calc(14px * var(--fz, 1)); }
+  .ov-k button[aria-checked="true"] { border-color: var(--accent-primary); color: var(--text-primary); background: var(--accent-soft); }
+  .ov-f { display: block; margin: 0 0 10px; } .ov-f > span { display: block; margin: 0 0 4px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); }
+  .ov #ovGo { width: 100%; margin: 6px 0 0; background: var(--accent-primary); color: var(--on-accent); }
+</style>`);

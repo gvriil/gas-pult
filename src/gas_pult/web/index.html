@@ -7275,6 +7275,7 @@ function simpleDemoHist() {
 paintIcons();
 applyTheme();
 afterPaint(() => part("zoom").catch(() => {}));
+if (!FOCUS && !POP_KIND) afterPaint(() => part("onevoice").then((m) => m.init()).catch(() => {}));   // одна большая кнопка: сказал — карточка (24.12)
 afterPaint(() => part("themebtn").then((m) => m.init()).catch(() => {}));
 afterPaint(() => part("golosfont").then((m) => m.init()).catch(() => {}));   // Golos Text (25.11), свой файл
 afterPaint(() => part("look").then((m) => m.init()).catch(() => {}));

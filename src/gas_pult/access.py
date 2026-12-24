@@ -49,6 +49,7 @@ OWNER_ONLY |= {"/api/q/new", "/api/q/list", "/api/q/answers"}   # анкеты �
 OWNER_ONLY |= {"/api/outbox", "/api/voice/recent"}      # тексты сообщений и расшифровок — только владелец
 # Интеграции на чат посреди чата — перезапуск окна, как /api/restart: владелец и админ (включить выключенное = доступ)
 OWNER_ONLY |= {"/api/chat/mcp"}
+OWNER_ONLY |= {"/api/voice/card"}   # «одна кнопка» (voicecard.py): доски задач у пространства ещё нет
 OWNER_ONLY |= {"/api/place"}                                       # «одно окно»: куда положить поручение (place.py)
 OWNER_ONLY |= {"/api/spend"}                                       # расход по ценам API (spend.py)
 OWNER_ONLY |= {"/api/subscriptions"}                               # подписки и лимиты (subscriptions.py, GAS-78)
