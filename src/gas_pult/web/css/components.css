@@ -397,6 +397,13 @@
   white-space: nowrap;
 }
 
+/* телефон: статус виден целиком, сжимается имя проекта — строка не заходит под кнопки шапки (24.12) */
+@media (max-width: 520px) {
+  #subtitle { display: flex; min-width: 0; overflow: hidden; }
+  #subtitle .proj-badge { flex: 0 1 auto; min-width: 0; }
+  #subtitle .proj-badge .i, #subtitle .chip { flex: none; }
+}
+
 /* ===== 7. Модули-агенты и «Примерить на себя» ===== */
 .mods .card .meta { white-space: normal; }
 .mods .card .chip { margin-top: 6px; }

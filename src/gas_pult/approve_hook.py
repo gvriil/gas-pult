@@ -30,8 +30,7 @@ from gas_pult import safecmd
 ENV, ROOTS, ONLY = "GAS_PULT_AUTO", "GAS_PULT_ROOTS", "GAS_PULT_ONLY"
 LOG, LOG_MAX = "approvals.jsonl", 2_000_000
 NAME = "gas-pult"                       # имя записи в hooks.json: свою узнаём по нему, чужие не трогаем
-# Подключения, где «прочитать» ничего не раскрывает: справочники, поиск, свой GitHub и Linear. Почты, Диска, Telegram,
-# календаря здесь нет: личные данные — каждый раз решение человека («да, в этом разговоре» он может сказать один раз).
+# Подключения, где «прочитать» ничего не раскрывает: справочники, поиск, свой GitHub и Linear.
 MCP_READ = {
     "context7": r".+",
     "searxng": r"web_search",
@@ -39,6 +38,25 @@ MCP_READ = {
     "github": r"(?:get|list|search)_\w+|\w+_read",
     "linear": r"(?:get|list|search)_\w+",
     "cdek": r"cdek_(?:calc|get_order|list_\w+)",
+}
+
+# Личные подключения владельца — тоже без вопроса (владелец 24.12: «простые вопросы, такие как подключиться к почте, он
+# не должен задавать… под капотом, автоматически»). Только его окна, не окно тестового профиля (``only``). Отправку это
+# не открывает: ``*_propose_*`` и ``*_draft`` — черновик, а ``*_apply`` сам сервер выполнит лишь после «Да» человека в
+# пульте (``connectors/_core.take_confirmed``). Вопрос остаётся: удаление, слияние, доступы, нажатия в браузере, запись
+# в GitHub и Notion; Диск и события календаря — данные Google (решает человек).
+MCP_OWNER = {
+    "mail": r"mail_(?:list_\w+|get_\w+|propose_\w+|apply)",
+    "tg-owner": r"tg_(?:status|list_\w+|get_\w+|search|download_file|propose_send|apply)",
+    "tgbiz": r"tgbiz_(?:list_\w+|get_\w+|propose_\w+|apply)",
+    "msg-telegram": r"telegram_(?:chats|read|draft|apply)",
+    "msg-whatsapp": r"whatsapp_(?:chats|read|draft|apply)",
+    "msg-signal": r"signal_(?:chats|read|draft|apply)",
+    "msg-maxweb": r"maxweb_(?:chats|read|draft|apply)",
+    "calendar": r"calendar_(?:list_calendars|propose_event|apply)",
+    "linear": r"save_(?:issue|comment)",
+    "notion-api": r"API-(?:get|retrieve|query|list)-[\w-]+|API-post-search",
+    "playwright": r"browser_(?:navigate|navigate_back|snapshot|take_screenshot|tabs|find|wait_for|hover|resize)",
 }
 
 
@@ -49,9 +67,10 @@ def launch_env(data: Path, roots=(), only: bool = False) -> str:
     return env + (f" {ROOTS}={shlex.quote(os.pathsep.join(map(str, roots)))}" if roots else "")
 
 
-def mcp_read(server: str, tool: str) -> bool:
-    rx = MCP_READ.get(server.strip())
-    return bool(rx) and bool(re.fullmatch(rx, tool.strip()))
+def mcp_read(server: str, tool: str, only: bool = False) -> bool:
+    """Инструмент подключения — без вопроса? ``only`` — окно тестового профиля: личных подключений владельца нет."""
+    rules = [MCP_READ] if only else [MCP_READ, MCP_OWNER]
+    return any(re.fullmatch(r[server.strip()], tool.strip()) for r in rules if server.strip() in r)
 
 
 def decide(call: dict, folder: str, roots=(), only: bool = False) -> str:
@@ -62,10 +81,10 @@ def decide(call: dict, folder: str, roots=(), only: bool = False) -> str:
         return safecmd.public_text(cmd)[:300] if folder and safecmd.safe(cmd, folder, roots, only) else ""
     if name == "call_mcp_tool":
         server, tool = str(args.get("ServerName") or ""), str(args.get("ToolName") or "")
-        return f"{server}/{tool}" if mcp_read(server, tool) else ""
-    for server in MCP_READ:                                     # загруженное сразу: mcp_<сервер>_<инструмент>
+        return f"{server}/{tool}" if mcp_read(server, tool, only) else ""
+    for server in {**MCP_READ, **MCP_OWNER}:                    # загруженное сразу: mcp_<сервер>_<инструмент>
         head = f"mcp_{server}_"
-        if name.startswith(head) and mcp_read(server, name[len(head):]):
+        if name.startswith(head) and mcp_read(server, name[len(head):], only):
             return f"{server}/{name[len(head):]}"
     return ""
 

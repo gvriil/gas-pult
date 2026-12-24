@@ -158,6 +158,7 @@ DIALOGS: list[tuple[str, str, re.Pattern]] = [
                                 r"Claude wants to fetch content", re.I | re.M)),
     ("search", "ctx", re.compile(r"^Web ?Search$", re.I | re.M)),
     ("bash", "q", re.compile(r"^Run this command\?$", re.I)),
+    ("mcp", "q", re.compile(r"^Allow calling this tool\?$", re.I)),         # Antigravity 1.6 (снимок владельца 24.12)
     ("bash", "ctx", re.compile(r"^(Bash|Shell|PowerShell) command$|^⚠ Approval Required\n> Bash$", re.I | re.M)),
     ("mcp", "ctx", re.compile(r"\(MCP\)|^Tool use$|mcp__|^Requesting permission for:$|^⚠ Approval Required$",
                               re.I | re.M)),
@@ -170,8 +171,8 @@ DIALOGS: list[tuple[str, str, re.Pattern]] = [
 OPTIONS: list[tuple[str, re.Pattern, int]] = [
     ("automode-yes", re.compile(r"^Yes, set auto mode", re.I), 2),
     ("automode-no", re.compile(r"^No, keep manual mode", re.I), 1),
-    ("yes", re.compile(r"^Yes(?:\.?|, (?:run command|accept this change|allow creation|allow(?: once| this)?|"
-                       r"approve))$", re.I), 1),
+    ("yes", re.compile(r"^Yes(?:\.?|, (?:run command|accept this change|allow creation|"
+                       r"allow(?: once| this| tool call)?|approve))$", re.I), 1),
     ("yes-proceed", re.compile(r"^Yes, (proceed|continue)\.?$", re.I), 1),
     ("trust-yes", re.compile(r"^Yes, I trust (this|the) folder", re.I), 1),
     ("adddir-yes", re.compile(r"^Yes, add it$", re.I), 1),
@@ -180,8 +181,9 @@ OPTIONS: list[tuple[str, re.Pattern, int]] = [
     ("exit-keep", re.compile(r"^Move to background and exit$", re.I), 1),
     ("exit-stay", re.compile(r"^Stay$", re.I), 1),
     ("yes-session", re.compile(r"^Yes, and (?:don'?t ask again (?:for )?this session|"
-                               r"always allow in this conversation\b)", re.I), 2),
-    ("yes-always", re.compile(r"^Yes, and (?:don'?t ask again|always allow for commands\b)", re.I), 2),
+                               r"always allow in this conversation\b|always allow tool .+ in this conversation\b)",
+                               re.I), 2),
+    ("yes-always", re.compile(r"^Yes, and (?:don'?t ask again|always allow (?:for commands|tool)\b)", re.I), 2),
     ("yes-dir", re.compile(r"^Yes, and (?:always )?allow access to\b", re.I), 2),
     ("yes-auto", re.compile(r"^Yes, and (?:switch to|use) auto mode\b", re.I), 2),      # только этот чат, не настройка
     ("yes-domain", re.compile(r"^Yes, and always allow", re.I), 2),
@@ -194,7 +196,9 @@ OPTIONS: list[tuple[str, re.Pattern, int]] = [
     ("plan-change", re.compile(r"^Type here to tell Claude what to change", re.I), 1),
     ("no-tell", re.compile(r"^No, and tell Claude what to do differently", re.I), 1),
     ("no-exit", re.compile(r"^No, exit", re.I), 1),
-    ("no", re.compile(r"^No(?:\.?|, (?:cancel|reject this change|deny(?: creation| this)?))$", re.I), 1),
+    ("no-session", re.compile(r"^No, and always deny tool .+ in this conversation\b", re.I), 2),
+    ("no-always", re.compile(r"^No, and always deny tool\b", re.I), 2),
+    ("no", re.compile(r"^No(?:\.?|, (?:cancel|reject this change|deny(?: creation| this| tool call)?))$", re.I), 1),
     ("submit", re.compile(r"^Submit( answers)?$", re.I), 1),
     ("cancel", re.compile(r"^Cancel$", re.I), 1),
     ("type", re.compile(r"^Type something\.?$", re.I), 1),
@@ -361,6 +365,8 @@ def _target(kind: str, above: list[str], q: str) -> str:
     if req >= 0:
         body = [x for x in above[req + 1:] if x and not QUESTION.search(x)]
         return "\n".join(body[:6])[:500]
+    if kind == "mcp" and re.match(r"^Allow calling this tool\?$", q, re.I):       # «MCP», черта, «сервер/инструмент»
+        return next((x for x in reversed(above) if re.match(r"^[\w.-]+/[\w.-]+$", x)), "")[:300]
     rx = next((r for k, w, r in DIALOGS if k == kind and w == "ctx"), None)
     head = next((i for i in range(len(above) - 1, -1, -1) if rx and rx.search(above[i])), -1)
     body = [x for x in above[head + 1:] if x and not QUESTION.search(x)] if head >= 0 else []

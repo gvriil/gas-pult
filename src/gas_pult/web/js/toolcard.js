@@ -11,6 +11,18 @@ const TC = { more: false, sig: "" };
 const TC_KIND = { bash: "Команда на сервере", edit: "Правка файла", create: "Новый файл", overwrite: "Перезапись файла",
   notebook: "Правка блокнота", fetch: "Открыть адрес", search: "Поиск в интернете", mcp: "Инструмент MCP", read: "Чтение файлов" };
 
+// Инструмент подключения — словами: «mail/mail_propose_send» → «почта — подготовить черновик» (владелец 24.12)
+const TC_SVC = { mail: "почта", calendar: "календарь", "tg-owner": "Telegram", tgbiz: "Telegram для бизнеса", "msg-telegram": "Telegram",
+  "msg-whatsapp": "WhatsApp", "msg-signal": "Signal", "msg-maxweb": "MAX", "google-drive": "Google Диск", github: "GitHub", linear: "Linear",
+  "notion-api": "Notion", playwright: "браузер", browser: "браузер", "browser-local": "браузер на компьютере", "shared-browser": "общий браузер" };
+const TC_ACT = [[/propose|draft/, "подготовить черновик"], [/_apply$/, "отправить подтверждённое вами"], [/delete|remove/, "удалить"], [/merge/, "слить изменения"],
+  [/upload/, "загрузить файл"], [/download/, "скачать файл"], [/click|type|press|fill|select/, "нажать или заполнить на странице"], [/list|get|read|search|chats|retrieve|query/, "прочитать"],
+  [/create|save|write|update|patch|post|add/, "записать"]];
+function tcTool(t) {
+  const m = /^([\w.-]+)\/([\w.-]+)$/.exec(t || ""); if (!m) return "";
+  const act = TC_ACT.find(([rx]) => rx.test(m[2]));
+  return (TC_SVC[m[1]] || m[1]) + (act ? " — " + act[1] : "");
+}
 const tcWho = () => { const s = typeof cur === "function" ? cur() : null;
   return ({ antigravity: "Antigravity", codex: "Codex", pi: "Pi", opencode: "OpenCode", hermes: "Hermes" })[s?.harness] || "Агент"; };
 function toolCard(a) {
@@ -22,7 +34,7 @@ function toolCard(a) {
   if (!yes || !no) return "";
   const rest = opts.filter((x) => x !== yes && x !== no);
   const btn = ([o, i], cls = "") => `<button class="opt ${cls}" data-tc="${i}"><span>${esc(o.label_ru)}</span></button>`;
-  return `<div class="ask tc" data-help="${hv("sheet.toolcard")}"><p class="q">${ic("warn")}<span>${esc(tcWho())} просит: ${esc(TC_KIND[a.kind].toLowerCase())}</span></p>
+  return `<div class="ask tc" data-help="${hv("sheet.toolcard")}"><p class="q">${ic("warn")}<span>${esc(tcWho())} просит: ${esc((a.kind === "mcp" && tcTool(a.target)) || TC_KIND[a.kind].toLowerCase())}</span></p>
     ${a.target ? `<pre class="tc-target">${esc(a.target)}</pre>` : ""}
     <div class="tc-row">${btn(yes, "tc-yes")}${btn(no, "tc-no")}${rest.length ? `<button class="opt tc-more" data-tcmore="1" aria-expanded="${TC.more}"><span>${TC.more ? "Скрыть" : "Ещё"}</span></button>` : ""}</div>
     ${TC.more ? `<div class="tc-rest">${rest.map(([o, i]) => `<button class="opt" data-tc="${i}"><span>${esc(o.label_ru)}<small>${esc(o.note_ru || "")}</small></span></button>`).join("")}</div>` : ""}</div>`;
