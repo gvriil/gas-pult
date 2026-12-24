@@ -69,6 +69,18 @@ def test_antigravity_mcp_question_is_a_card_with_all_options():
                    "no": ("4", 1), "no-session": ("5", 2), "no-always": ("6", 2)}
 
 
+def test_antigravity_url_question_is_a_card():
+    scr = "\n".join(["Browser action", "─" * 60, "", "gitlab.com", "", "Allow access to this URL?",
+                     "> 1. Yes, allow access", "  2. Yes, and always allow access to 'gitlab.com' in this conversation",
+                     "  3. Yes, and always allow access to 'gitlab.com' (Persist to settings.json)",
+                     "  4. No, deny access", "  5. No, and always deny access to 'gitlab.com' in this conversation",
+                     "  6. No, and always deny access to 'gitlab.com' (Persist to settings.json)", "",
+                     "  ↑/↓ Navigate · tab Amend", "esc to cancel"])
+    d = humanize.parse(scr, target=True)
+    assert d["kind"] == "fetch" and d["known"] and d["target"] == "gitlab.com"
+    assert [o["key"] for o in d["options"]][:6] == ["yes", "yes-session", "yes-always", "no", "no-session", "no-always"]
+
+
 def test_waiting_poll_and_toolcard_sync_in_ui():
     html = (WEB / "index.html").read_text(encoding="utf-8")
     assert 'd.phase === "waiting" && !askWaits()' in html
@@ -80,7 +92,7 @@ def test_waiting_poll_and_toolcard_sync_in_ui():
 # ---------- #19, #20, #24: подсказка (#hintBtn) и отправка ----------
 def test_hint_button_visible_with_attached_files_and_enter_uses_hint():
     html = (WEB / "index.html").read_text(encoding="utf-8")
-    assert '$("hintBtn").hidden = true;' in html   # лампочка дублировала пилюлю (T399)
+    assert '$("hintBtn").hidden = !hint || typed || !!DRAFT;' in html   # лампочка вернулась (владелец 24.12)
     assert 'const typed = $("input").value.trim();' in html and "пустое поле + Enter — не отправка" in html   # T315
 
 

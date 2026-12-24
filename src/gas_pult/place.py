@@ -79,11 +79,11 @@ def parse(raw: str, projects: list[dict]) -> dict | None:
     return {"options": out[:3], "new": new} if out or new else None
 
 
-def ask(text: str, cwd: Path, claude: str = "claude", timeout: int = TIMEOUT) -> str:
+def ask(text: str, cwd: Path, claude: str = "claude", timeout: int = TIMEOUT, system: str = SYSTEM) -> str:
     """Один вопрос модели. Поручение — через стандартный ввод: в списке процессов его не видно."""
     cwd.mkdir(parents=True, exist_ok=True, mode=0o700)
     r = subprocess.run([claude, "-p", "--model", "haiku", "--effort", "low", "--tools", "", "--strict-mcp-config",
-                        "--setting-sources", "project", "--no-session-persistence", "--system-prompt", SYSTEM,
+                        "--setting-sources", "project", "--no-session-persistence", "--system-prompt", system,
                         "--output-format", "json"], input=text, capture_output=True, text=True, timeout=timeout,
                        cwd=cwd)
     d = json.loads(r.stdout)

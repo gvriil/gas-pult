@@ -671,7 +671,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .recbar .t { font-variant-numeric: tabular-nums; font-size: calc(14px * var(--fz, 1)); color: var(--status-danger); flex: none; }
   .recbar button { flex: none; margin: 0; }
   .recbar .ok, .recbar .no { width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; }
-  .recbar .txt { gap: 5px; padding: 0 11px 0 9px; }
+  .recbar .ok, .recbar .no { border-radius: 50%; }           /* круг, как «Отправить» у поля (владелец 24.12) */
+  .recbar .txt { gap: 5px; padding: 0 13px 0 11px; min-height: 36px; border-radius: var(--radius-lg); }
   /* Распознавание и ошибка — в той же строке, пока сервер не ответит или пока не нажмут */
   .recbar.stt { border-color: var(--accent-primary); background: var(--accent-soft); }
   .recbar.stt .t { color: var(--text-secondary); }
@@ -4986,6 +4987,11 @@ async function act(path, body, okText) {
 // Плеер один на всю панель: играет при переходах по меню и между сессиями, останавливается только кнопкой ✕.
 // Состояние — на том сообщении, где нажали «Прослушать»; на других экранах — мини-плеер (тап — к сообщению).
 const player = () => $("player");
+// iPhone разрешает звук только в самом нажатии, а ответ готовится секунды: в нажатии включаем тишину, она держит
+// разрешение до настоящего звука (24.12: «Прослушать» молчало).
+const HUSH = "data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YUAGAACA" + "gICA".repeat(533) + "";
+const sounding = () => player().src.startsWith("blob:");
+function hush() { const p = player(); if (sounding()) URL.revokeObjectURL(p.src); p.loop = true; p.src = HUSH; p.play().catch(() => {}); }
 // Скорость: 1× → 1,25× → 1,5× → 2× по кругу; выбор — в настройках человека на сервере, localStorage — кэш.
 const RATES = [1, 1.25, 1.5, 2];
 const rateLabel = (r) => String(r).replace(".", ",") + "×";
@@ -5079,11 +5085,11 @@ async function say(full, btn, msg) {
   const w = current, name = cur()?.name || "сессия";
   if (msg == null) msg = hist.findLast?.((m) => m.role === "assistant")?.i ?? null;   // из меню — последний ответ
   full = !!full;
-  if (voice && voice.w === w && voice.msg === msg && voice.full === full && voice.state !== "prep" && player().src) {
+  if (voice && voice.w === w && voice.msg === msg && voice.full === full && voice.state !== "prep" && sounding()) {
     return player().paused ? player().play() : player().pause();     // тот же ответ уже загружен — пауза/продолжить
   }
   const saved = voiceSaved(w, msg, full);
-  stopPlayer(true); const v = voice = { w, name, msg, full, state: "prep" }; renderChat(false); voiceUi();
+  stopPlayer(true); const v = voice = { w, name, msg, full, state: "prep" }; hush(); renderChat(false); voiceUi();
   try {
     const shown = String(hist.find((m) => m.i === msg)?.text || "");   // то, что человек видит на экране
     const lead = Array.from(shown.trim().split(/\s+/).join(" ")).slice(0, 60).join("");   // отпечаток сообщения: номера сдвигаются; по знакам, не по половинкам эмодзи
@@ -5094,9 +5100,11 @@ async function say(full, btn, msg) {
       if (!shown.trim() || !/изменилось|не найдено/.test(e.message || "")) throw e;
       blob = await ttsFetch(url + "&t=" + encodeURIComponent(shown.trim().slice(0, 6000)), v, false);
     }
+    // Экран заблокирован, а начало ещё играет: подмена файла в фоне оборвёт звук — ждём конца начала (``ended``)
+    if (voice === v && v.head && document.hidden && sounding() && !player().ended) { v.next = { blob, full, name }; return; }
     if (voice !== v) return;                        // пока готовили — остановили, начали другое или сменили режим
     const fromHead = !!v.head; v.head = false;     // дальше играет полный ответ: его конец — настоящий конец
-    await voiceLoad(blob, full, name, fromHead ? player().currentTime : saved?.t, fromHead);
+    await voiceLoad(blob, full, name, fromHead ? (v.at0 ?? player().currentTime) : saved?.t, fromHead);
   } catch (e) { if (voice === v) { voice = null; voiceUi(); } toast("Озвучка: " + e.message, 4500); }
 }
 // Быстрый первый звук (#190): сначала начало ответа (head=1, первые предложения — служба озвучки делает их за
@@ -5106,14 +5114,15 @@ async function ttsFetch(url, v, resume) {
   if (!resume) {
     try {
       const head = await api(url + "&head=1");
-      if (voice === v && !player().src) { v.head = true; await voiceLoad(head, v.full, v.name, 0, true); }
+      if (voice === v && !sounding()) { v.head = true; await voiceLoad(head, v.full, v.name, 0, true); }
     } catch (e) { /* начало не вышло — ждём весь ответ, как раньше */ }
   }
   return api(url);
 }
 async function voiceLoad(blob, full, name, from, swap) {   // swap — подмена начала полным ответом: молча, с того же места
   const p = player(), paused = swap && voice?.state === "pause", ended = swap && p.ended;
-  if (p.src) URL.revokeObjectURL(p.src);
+  if (sounding()) URL.revokeObjectURL(p.src);
+  p.loop = false;
   if (voice && swap) voice.swapping = true;         // подмена — не «пауза» и не «конец» для интерфейса
   p.src = URL.createObjectURL(blob);
   p.playbackRate = p.defaultPlaybackRate = voiceRate();
@@ -5127,14 +5136,16 @@ async function voiceLoad(blob, full, name, from, swap) {   // swap — подм�
   await p.play().catch(() => { if (voice) { voice.state = "pause"; voiceUi(); } toast("Нажмите ▶, чтобы слушать"); });
 }
 function stopPlayer(keep) {                         // keep — сменили ответ, а не нажали ✕: место в старом не забываем
-  const p = player(); p.pause(); if (p.src) { URL.revokeObjectURL(p.src); p.removeAttribute("src"); p.load(); }
+  const p = player(); p.pause(); p.loop = false; if (p.src) { if (sounding()) URL.revokeObjectURL(p.src); p.removeAttribute("src"); p.load(); }
   if ("mediaSession" in navigator) navigator.mediaSession.metadata = null;
   if (keep !== true) voiceForget();
   voice = null; drag = null; voiceUi();
 }
-player().addEventListener("play", () => { if (voice) { voice.state = "play"; voiceUi(); mediaPos(); } });
-player().addEventListener("pause", () => { if (voice && !voice.swapping && voice.state !== "prep" && !player().ended) { voice.state = "pause"; voiceUi(); voicePos(true); } });
-player().addEventListener("ended", () => { if (voice?.head && voice.state !== "done") { voice.state = "prep"; voiceUi(); return; }   // начало кончилось, весь ответ ещё готовится
+player().addEventListener("play", () => { if (voice && sounding()) { voice.state = "play"; voiceUi(); mediaPos(); } });
+player().addEventListener("pause", () => { if (voice && sounding() && !voice.swapping && voice.state !== "prep" && !player().ended) { voice.state = "pause"; voiceUi(); voicePos(true); } });
+player().addEventListener("ended", () => {
+  if (voice?.next) { const n = voice.next, at = player().currentTime; voice.next = null; voice.head = false; return void voiceLoad(n.blob, n.full, n.name, at, true); }
+  if (voice?.head && voice.state !== "done") { voice.at0 = player().currentTime; voice.state = "prep"; hush(); voiceUi(); return; }   // начало кончилось, весь ответ ещё готовится
   stopPlayer(); });
 player().addEventListener("timeupdate", voiceTick);
 player().addEventListener("loadedmetadata", () => { voiceTick(); mediaPos(); });
@@ -5473,7 +5484,7 @@ function renderFiles() {
 $("attach").onclick = (e) => { const b = e.target.closest("[data-rmf]"); if (b) { files.splice(+b.dataset.rmf, 1); renderFiles(); } };
 // Микрофон всегда на месте (предсказуемо); «Отправить» появляется рядом, когда есть что отправить.
 function sync() {
-  const typed = !!$("input").value.trim(), has = typed || files.length > 0; $("send").hidden = false; $("send").classList.toggle("is-empty", !has); $("send").setAttribute("aria-disabled", String(!has)); $("hintBtn").hidden = true;   // лампочка в поле дублировала пилюлю над полем (T399)
+  const typed = !!$("input").value.trim(), has = typed || files.length > 0; $("send").hidden = false; $("send").classList.toggle("is-empty", !has); $("send").setAttribute("aria-disabled", String(!has)); $("hintBtn").hidden = !hint || typed || !!DRAFT;   // лампочка — у всех агентов (владелец 24.12)
   let pill = $("hintPill");                           // подсказка — нажимаемая пилюля над полем, а не «набранный» плейсхолдер (T353)
   if (!pill) { pill = document.createElement("button"); pill.id = "hintPill"; pill.type = "button"; pill.className = "hintpill"; pill.onclick = takeHint; $("composer").before(pill); }
   const off = !hint || typed || !!DRAFT;                // DOM трогаем только при изменении: опрос не должен дёргать шапку и поле
@@ -5685,7 +5696,7 @@ function sttFail(text, blob, sendNow, where = MIC_FULL) {
 // Звук: AudioWorklet (нет — ScriptProcessor) → PCM 16 кГц моно, кусками по 100 мс → WebSocket /api/stt/stream → служба
 // T-one на сервере → частичный текст в поле. Отпустили — итог за доли секунды. Удержание короче HOLD_MS — нажатие:
 // запись идёт до «Стоп», как раньше. Службы нет или поток оборвался — та же запись уходит WAV-файлом в /api/stt.
-const HOLD_MS = 350, STT_RATE = 16000, FINAL_WAIT = 1500, REFINE_WAIT = 30000;   // итог от службы не пришёл за 1,5 с — берём распознанное
+const HOLD_MS = 350, STT_RATE = 16000, FINAL_WAIT = 3000, STREAM_SAFE = 290, REFINE_WAIT = 30000;   // итога нет 3 с или запись длиннее лимита службы (5 мин) — распознаём всю запись файлом
 const MIC_FULL = { inp: "input", hide: ["input", "ctools"], after: "input", liveHide: ["ctools"], liveAfter: "ctools", send: () => sendText() };
 const MIC_SIMPLE = { inp: "sInput", hide: ["sComp"], after: "sComp", liveHide: ["sMic", "sSend"], liveAfter: "sComp", send: () => sSend() };
 // Понижение частоты: среднее по окну (простой фильтр) → Int16, по 1600 отсчётов (100 мс). Тот же класс — в AudioWorklet.
@@ -5768,20 +5779,24 @@ async function voiceStart(where) {
   const inp = $(where.inp);
   const s = vs = { where, inp, base: inp.value.trim(), pcm: [], queue: [], ws: null, ready: false, ending: false, stopping: false, done: false,
                    partial: "", sendNow: false, hold: false, t0: Date.now(), raf: 0, cap: null, timer: 0 };
-  const ac = new (window.AudioContext || window.webkitAudioContext)(); ac.resume?.().catch(() => {});
+  s.newAc = () => { const c = new (window.AudioContext || window.webkitAudioContext)(); c.resume?.().catch(() => {}); return c; };
+  const ac = s.newAc(); voiceWarm(s);
+  const off = () => { ac.close().catch(() => {}); if (vs === s) { vs = null; micBarClose(); } };
+  s.onpcm = (a) => {
+    if (s.done || s.stopping) return;
+    s.pcm.push(a); s.heard = Date.now();
+    if (s.ready && s.ws?.readyState === 1) s.ws.send(a.buffer); else if (s.ws || !s.live) s.queue.push(a);
+  };
   let stream;
   try { stream = await micGet(); }
-  catch (e) { ac.close().catch(() => {}); vs = null; return micHelp(e, () => voiceStart(where)); }
+  catch (e) { off(); return micHelp(e, () => voiceStart(where)); }
   if (vs !== s) return ac.close().catch(() => {});
-  try {
-    s.cap = await pcmCapture(ac, stream, (a) => {
-      if (s.done || s.stopping) return;
-      s.pcm.push(a);
-      if (s.ready && s.ws?.readyState === 1) s.ws.send(a.buffer); else s.queue.push(a);
-    });
-  } catch (e) { ac.close().catch(() => {}); vs = null; micPark(); return where === MIC_FULL ? toggleMic() : toast(LT("mic.none", "Этот Telegram не даёт панели микрофон — диктуйте кнопкой микрофона на клавиатуре"), 5000); }
+  try { s.cap = await pcmCapture(ac, stream, s.onpcm); }
+  catch (e) { off(); micPark(); return where === MIC_FULL ? toggleMic() : toast(LT("mic.none", "Этот Telegram не даёт панели микрофон — диктуйте кнопкой микрофона на клавиатуре"), 5000); }
   if (vs !== s) { s.cap.close(); return; }
+  s.live = true; s.t0 = s.heard = Date.now();
   setBars(true); voiceBar(s); haptic("impactOccurred", "medium");
+  part("micguard").then((m) => { if (vs === s && !s.ending) s.guard = m.guard(s); }).catch(() => {});   // звонок, блокировка, закрытая вкладка
   // Человек выбрал движок без живого текста (Whisper, ElevenLabs) — потока нет: запись уйдёт файлом после «Стоп»
   try { s.ws = !FOCUS && ["whisper", "elevenlabs"].includes(meta?.prefs?.stt) ? null : sttSocket(); } catch (e) { s.ws = null; }
   if (!s.ws) return;
@@ -5801,6 +5816,13 @@ async function voiceStart(where) {
 function voiceShow(s) {
   s.inp.value = [s.base, s.partial].filter(Boolean).join(" ");
   s.inp.__end = true; fitLines(s.inp); sync();   // «Отправить» — по тексту в поле (без опроса раз в 0,7 с)
+}
+// Микрофон ещё включается — видно сразу; говорить — когда появятся красная точка и время (24.12: пропадало начало фразы)
+function voiceWarm(s) {
+  const bar = micBarOpen(s.where, true); bar.className = "recbar live stt";
+  bar.innerHTML = `<span class="spin"></span><span class="msg" role="status">${esc(LT("mic.warm", "Включаю микрофон…"))}</span>
+    <button class="icon-btn no" aria-label="${esc(LT("mic.cancel", "Отменить запись"))}">${ic("x", "s16")}</button>`;
+  bar.querySelector(".no").onclick = () => { if (vs !== s) return; s.done = true; vs = null; micBarClose(); micPark(); };
 }
 // Строка записи под полем: поле видно — в нём растёт текст; ✕ — отменить, «Стоп» — текст в поле, ➤ — отправить.
 function voiceBar(s) {
@@ -5825,7 +5847,7 @@ function voiceBar(s) {
   bar.querySelector(".ok").onclick = () => voiceStop(true);
 }
 function voiceEnd(s) {                              // микрофон и строка — на место; поле снова можно править
-  cancelAnimationFrame(s.raf); s.cap?.close(); clearTimeout(s.timer);
+  cancelAnimationFrame(s.raf); s.cap?.close(); clearTimeout(s.timer); s.guard?.stop();
   s.inp.readOnly = false; s.inp.classList.remove("dictating");
   if (vs === s) vs = null; micPark();
 }
@@ -5840,10 +5862,12 @@ async function voiceStop(sendNow) {
   catch (_) {}                                       // не дал дослать — не беда: итог всё равно будет
   if (s.done) return;
   s.stopping = true; s.cap.close(); micPark();       // микрофон гаснет сразу, не дожидаясь итога
-  if (!s.ws) return voiceFallback(s);                // потока нет — запись целиком прежним путём
+  // потока нет, он прерывался или запись длиннее лимита службы — распознаём запись целиком
+  if (!s.ws || s.broken || s.pcm.length > STREAM_SAFE * 10) return voiceFallback(s);
   if (s.ready) { for (const a of s.queue.splice(0)) s.ws.send(a.buffer); s.ws.send('{"end": true}'); }
-  // Итог не пришёл за 1,5 с: есть распознанное потоком — его и берём (отправляем, если просили); нет — запись файлом
-  s.timer = setTimeout(() => (s.partial ? voiceDone(s, s.partial) : voiceFallback(s)), FINAL_WAIT);
+  // Черновой текст — только показ: последней фразы в нём нет. Итог не пришёл — распознаём запись целиком
+  const st = micBar?.querySelector(".txt"); if (st) { st.disabled = true; st.textContent = LT("mic.finishing", "Дописываю…"); }
+  s.timer = setTimeout(() => voiceFallback(s), FINAL_WAIT);
 }
 function voiceDone(s, text) {
   if (s.done) return; s.done = true;

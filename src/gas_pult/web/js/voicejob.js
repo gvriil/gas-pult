@@ -23,6 +23,10 @@ const all = () => tx("readonly", (s) => s.getAll()).catch(() => []);
 const flag = async () => { try { (await all()).length ? localStorage.setItem("vj", "1") : localStorage.removeItem("vj"); } catch (e) {} };
 const sleep = (ms, signal) => new Promise((ok, no) => { const t = setTimeout(ok, ms); signal?.addEventListener("abort", () => { clearTimeout(t); no(new Error("прервано")); }); });
 
+// Идущая диктовка (js/micguard.js): копия, пока человек говорит; «Стоп» или отмена — убрать.
+export const hold = async (id, blob) => { await put(id, { blob, type: blob.type, at: Date.now() }); flag(); };
+export const release = async (id) => { await del(id); flag(); };
+
 // Последние три расшифровки — в этом браузере: запись удаляем только после того, как текст сохранён (P0 14.12).
 function keepText(text) {
   try {
@@ -54,7 +58,7 @@ export async function sttJob(blob, signal) {
 export async function leftover() {
   const xs = await all(); if (!xs.length) return flag();
   const db = await idb(), keys = await new Promise((ok) => { const r = db.transaction(ST).objectStore(ST).getAllKeys(); r.onsuccess = () => ok(r.result); r.onerror = () => ok([]); });
-  const min = (x) => Math.max(1, Math.round((x.blob?.size || 0) / 4000 / 60));   // ~32 кбит/с — оценка длины
+  const min = (x) => Math.max(1, Math.round((x.blob?.size || 0) / (/wav/.test(x.type || "") ? 32000 : 4000) / 60));   // ~32 кбит/с — оценка длины
   sheet("Есть нераспознанная запись", xs.map((x, i) => ({
     label: new Date(x.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " · ~" + min(x) + " мин",
     icon: "mic", sub: "распознать и вставить текст в поле",

@@ -7,7 +7,7 @@ pointercancel от окна разрешения) засчитывалось к�
 готов: остановка падала, флаг ``ending`` оставался — «Стоп» и «Отправить» дальше молчали, поток распознавания висел.
 Здесь: эмуляция iPhone (касания), getUserMedia отвечает через 0,8 с; касание и отпускание через 0,45 с; дальше —
 «Стоп и отправить» (и Enter) работают: одно сообщение, строки записи нет, финал не дольше ~1,5 с. Плюс: финал от
-службы не пришёл — уходит распознанное потоком (не ждём 90 с).
+службы не пришёл за 3 с — запись распознаётся файлом целиком (24.12: черновик терял последнюю фразу).
 """
 
 import sys
@@ -55,11 +55,11 @@ def run(base: str):
             else:
                 pg.evaluate("sendText()")                     # Enter / «Отправить»
             pg.wait_for_function("window.__sent.length === 1 && !document.querySelector('.recbar') && !vs",
-                                 timeout=4000)
+                                 timeout=12000)
             ms = (time.perf_counter() - t0) * 1000
             sent = pg.evaluate("window.__sent")
-            assert sent and sent[0].startswith("Покажи"), f"{q}: ушло {sent}"
-            assert ms < 2500, f"{q}: финал {ms:.0f} мс"
+            assert sent and sent[0].strip(), f"{q}: ушло {sent}"
+            assert ms < (2500 if not q else 10000), f"{q}: финал {ms:.0f} мс"
             print(f"{q or 'служба'}: отправлено за {ms:.0f} мс: {sent[0]}")
             ctx.close()
         br.close()

@@ -61,4 +61,4 @@ def test_e2e_voice_not_stuck_on_slow_start():
 def test_hold_only_when_capture_ready_and_final_wait_short():
     f = INDEX[INDEX.index("function micUp()"):]
     assert "vs.cap && Date.now() - p.t >= HOLD_MS" in f[:f.index("\n}\n")]
-    assert "FINAL_WAIT = 1500" in INDEX
+    assert "FINAL_WAIT = 3000" in INDEX
