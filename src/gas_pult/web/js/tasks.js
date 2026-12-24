@@ -208,7 +208,7 @@ function styles() {
 }
 function card(t) {
   const g = taskGroup(t), ch = chatName(t), due = dueText(t);
-  const meta = [due && `<span class="${t.overdue ? "over" : ""}">${esc(due)}</span>`,
+  const meta = [t.who && `<span>${esc(t.who)}</span>`, due && `<span class="${t.overdue ? "over" : ""}">${esc(due)}</span>`,
     t.status === "waiting" && '<span class="wait">ждёт вас</span>', t.status === "doing" && "<span>в работе</span>",
     t.kind !== "other" && `<span>${esc(KIND_T[t.kind] || "")}</span>`,
     t.status === "done" && t.done_at && `<span>сделано ${esc(when(t.done_at))}</span>`,

@@ -14,6 +14,7 @@ import shutil
 import sys
 import time
 import uuid
+from datetime import datetime
 from pathlib import Path
 
 from gas_pult import (
@@ -33,6 +34,7 @@ from gas_pult import (
     models,
     place,
     projects,
+    reminders,
     repos,
     router,
     space_agy,
@@ -42,6 +44,7 @@ from gas_pult import (
     tenants,
     tmux,
     transcripts,
+    voicecard,
 )
 from gas_pult import instructions as instr_store
 
@@ -197,6 +200,17 @@ class ProjectsPart:
                  if (not p.get("needs_key") or p.get("key")) and not p.get("not_ready") and not p.get("no_balance")
                  and p.get("allowed") is not False}
         return {"route": router.route(text, ready)}
+
+    def voice_card(self, text: str, tz: str = "") -> dict:
+        """Сказанное → карточка (``voicecard.py``); время — в поясе человека: телефона, иначе брифинга."""
+        try:
+            now = datetime.now(reminders.zone(tz or reminders.default_tz(self.cfg.data)))
+        except (ValueError, LookupError, OSError):
+            now = datetime.now().astimezone()
+        exe = shutil.which("claude", path=os.pathsep.join((os.path.expanduser("~/.local/bin"),
+                                                          os.environ.get("PATH", ""))))
+        run = (lambda q: place.ask(q, self.cfg.data / "place", exe, system=voicecard.SYSTEM)) if exe else None
+        return voicecard.make(text, now.replace(tzinfo=None), run)
 
     def next_hint(self, w: dict) -> str:
         """Подсказка следующего сообщения — одна функция для всех агентов (``hints.py``)."""

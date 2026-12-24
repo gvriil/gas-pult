@@ -270,6 +270,11 @@ def place(self, b: dict):
     return panel.place(str(b.get("text", "")), panel.sessions(None, self.pinner()), self.terms_uid())
 
 
+def voice_card(self, b: dict):
+    """POST /api/voice/card — «одна кнопка»: сказанное → карточка на подтверждение; ничего не создаёт и не отправляет"""
+    return self.panel.voice_card(str(b.get("text", "")), str(b.get("tz") or ""))
+
+
 def order(self, b: dict):
     """POST /api/order — свой порядок: закреплённые, проекты, чаты (20.11)"""
     panel = self.panel
@@ -519,7 +524,7 @@ GET_W = {"/api/last": last, "/api/screen": screen, "/api/ask": ask, "/api/hint":
          "/api/steps": steps_get, "/api/retry/check": retry_check}
 POST_RAW = {"/api/upload": upload}
 POST = {"/api/starter": starter, "/api/new": new, "/api/model/default": default_model_set, "/api/route": route,
-        "/api/place": place,
+        "/api/place": place, "/api/voice/card": voice_card,
         "/api/order": order, "/api/pin": pin, "/api/stopped/clear": stopped_clear, "/api/folder": folder,
         "/api/revive": revive, "/api/close": close, "/api/restart": restart}
 POST_W = {NOTIFY_DONE: notify_done, "/api/send": send, "/api/resend": resend, "/api/rename": rename,

@@ -13013,6 +13013,53 @@
    }
   },
 
+  "/api/voice/card": {
+   "post": {
+    "summary": "«Одна кнопка»: сказанное → карточка (поручение, напоминание, сообщение, вопрос)",
+    "tags": [
+     "Голос"
+    ],
+    "operationId": "post_voice_card",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "text": {},
+         "tz": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/send": {
    "post": {
     "summary": "Отправить текст в сессию; повтор того же текста — `dup`",
