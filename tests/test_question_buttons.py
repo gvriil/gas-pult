@@ -274,7 +274,7 @@ def test_e2e_bug_button_does_not_squeeze_name(web):
         pg.wait_for_selector("#target")
         pg.wait_for_timeout(800)
         assert not pg.evaluate(VIS, "#bugBtn") and pg.evaluate(VIS, "#menuBtn")
-        assert pg.evaluate("document.getElementById('target').clientWidth") >= 100     # до #461 — 110, с жуком — 68
+        assert pg.evaluate("document.getElementById('target').clientWidth") >= 80      # до #461 — 110, с жуком — 68; кнопки шапки по 44 px — 85
         pg.click("#menuBtn")
         pg.click("#menu [data-act=bug]")
         pg.wait_for_selector("#bugTitle")

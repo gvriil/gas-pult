@@ -43,7 +43,7 @@ def test_e2e_topbar_one_row_and_colors():
                 pg.evaluate("meta.role = 'owner'; meta.desktop = true; meta.tty = true;"
                             " UI = {...(UI || {}), own_space: true}; paintSpaces()")
                 bar = pg.evaluate("document.getElementById('spaces').getBoundingClientRect().height")
-                assert bar < 45, f"{w}: полоса в две строки ({bar}px)"
+                assert bar < 60, f"{w}: полоса в две строки ({bar}px)"
                 assert pg.evaluate("document.querySelector('.sp-mine').hidden")             # владельцу не показываем
                 lab = pg.get_attribute("#navTasks", "aria-label")
                 assert "срочно" in lab and "ждут вас" in lab and "в работе" in lab
