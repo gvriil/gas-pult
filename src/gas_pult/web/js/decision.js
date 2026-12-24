@@ -36,6 +36,8 @@ const CSS = `.dc { padding: 8px 16px 8px; } .dc .dt { margin: 0 0 10px; font-siz
 .dc .ans { margin: 0 0 10px; color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
 .dc .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0 8px; }
 .dc .acts button { min-height: 44px; }
+.dc .dt { padding-right: 124px; }                      /* T456: пилюля «Подсказать» справа не наезжает на заголовок */
+.dc .acts.main { position: sticky; bottom: 0; z-index: 1; background: var(--bg-surface); padding: 8px 0; box-shadow: 0 -6px 8px -6px rgb(0 0 0 / .12); }   /* «Да / Нет» всегда видны */
 .dc .later { display: none; gap: 8px; align-items: center; margin: 0 0 8px; } .dc .later.on { display: flex; }
 .dc .later input { flex: 1; min-height: 40px; }
 .gl { display: inline; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: help;
@@ -76,7 +78,7 @@ export function open(t, ctx) {
     ${evid.length ? `<details><summary>Доказательства (${evid.length})</summary><ul>${evid.join("")}</ul></details>` : ""}
     ${answered}
     ${t.clarify ? `<div class="rec"><b>Нужно уточнение:</b> ${gloss(t.clarify)}</div>` : ""}
-    <div class="acts">${t.clarify ? "" : `<button class="btn" data-a="yes">Да</button><button class="btn ghost" data-a="no">Нет</button>`}
+    <div class="acts main">${t.clarify ? "" : `<button class="btn" data-a="yes">Да</button><button class="btn ghost" data-a="no">Нет</button>`}
       <button class="btn ghost" data-a="later">Позже…</button><button class="btn ghost" data-a="rework">Доработать…</button></div>
     <div class="later"><input type="date" aria-label="Вернуться к решению"><button class="btn" data-a="later-ok">Отложить</button></div>
     ${extra.length ? `<div class="acts">${extra.map((o, i) => `<button class="btn ghost" data-o="${i}">${esc(o)}</button>`).join("")}</div>` : ""}

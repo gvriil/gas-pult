@@ -63,6 +63,7 @@ const FOLD_KEY = "gp.tasks.groups";
 function folds() { try { return JSON.parse(localStorage.getItem(FOLD_KEY) || "{}") || {}; } catch (e) { return {}; } }
 const folded = (k, f = folds()) => (k === "done" ? !f[k] : !!f[k]);
 function fold(k) {
+  if (k === "trk" && !(TRK?.tasks || []).some((t) => t.open && !trkDone(t) && trkRed(t))) k = "trkopen";   // T463: без срочных флаг — «развернули»
   const f = folds(); f[k] ? delete f[k] : (f[k] = 1);
   try { localStorage.setItem(FOLD_KEY, JSON.stringify(f)); } catch (e) { /* без памяти — свернётся на этот раз */ }
   const sh = document.querySelector(".sheet[data-tasks]"); if (sh) Y = sh.scrollTop;
@@ -178,7 +179,7 @@ const trkAt = (t) => { const x = new Date(String(t.updated || "").replace(" ", "
 function trkHtml(f) {
   const list = (TRK?.tasks || []).filter((t) => t.open && !trkDone(t));
   if (!list.length) return "";
-  const off = !!f.trk, red = list.filter(trkRed).length;
+  const red = list.filter(trkRed).length, off = red ? !!f.trk : !f.trkopen;   // T463: без срочных — одна строка, свои задачи видны сразу
   return `<button type="button" class="tsk-g${off ? " off" : ""}${red ? " r" : ""}" data-fold="trk" aria-expanded="${!off}">${ic("chev")}<span>Поручения · ${list.length}</span></button>`
     + (off ? "" : list.map(trkCard).join(""));
 }
@@ -192,9 +193,14 @@ function trkDoneHtml(f) {
 function trkPaint(bg) {
   const f = folds(), a = bg.querySelector("#trkBox"), d = bg.querySelector("#trkDone");
   if (a) a.innerHTML = trkHtml(f);
+  const j = bg.querySelector("#trkJump"), red = (TRK?.tasks || []).filter((t) => t.open && !trkDone(t) && trkRed(t)).length;   // T463
+  if (j) { j.hidden = !red; j.textContent = red ? `Поручения требуют внимания: ${red} — ниже` : ""; }
   if (d) d.innerHTML = trkDoneHtml(f);
 }
 const FIND_CSS = `.tsk-find { width: 100%; min-height: 44px; margin: 0 0 8px; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-subtle); color: var(--text); font: inherit; box-sizing: border-box; }
+.tsk-jump { display: block; width: 100%; min-height: 44px; margin: 0 0 8px; padding: 0 12px; border: 1px solid var(--status-error, #c0392b); border-radius: 12px; background: var(--bg-subtle); color: var(--status-error, #c0392b); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.tsk-jump[hidden], .tsk.tsk-finding .tsk-jump { display: none; }
+.tsk-sub { margin: 10px 0 4px; font-weight: 600; color: var(--text-secondary); }
 .tsk.tsk-finding #trkBox, .tsk.tsk-finding .tsk-g, .tsk.tsk-finding .tsk-list:not(#tskFound), .tsk.tsk-finding #trkDone, .tsk.tsk-finding .tsk-empty:not(#tskFound .tsk-empty) { display: none; }`;
 function styles() {
   if (!document.getElementById("tasksSideCss")) document.head.insertAdjacentHTML("beforeend", `<style id="tasksSideCss">${SIDE_CSS}\n${CARD_CSS}\n${TRK_CSS}\n${FIND_CSS}</style>`);
@@ -227,10 +233,11 @@ function tasksSheet(keep) {
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.tasks");
   bg.innerHTML = `<div class="sheet tsk" role="dialog" aria-label="Задачи" data-tasks="1"><h3>Задачи</h3>
     <form class="tsk-add" autocomplete="off"><input id="tskNew" maxlength="200" placeholder="Добавить задачу" aria-label="Новая задача — Enter, чтобы добавить" enterkeyhint="done"><button type="button" class="btn quiet sm tsk-due" data-due aria-label="Срок — по желанию" title="Срок — по желанию">${ic("cal")}<span></span></button><input id="tskDue" type="date" tabindex="-1" aria-hidden="true"><button type="submit" aria-label="Добавить">${ic("plus")}</button></form>
-    <input id="tskFind" type="search" class="tsk-find" maxlength="80" placeholder="Найти задачу" aria-label="Найти задачу по названию, шагу или чату" autocomplete="off" enterkeyhint="search">
+    <input id="tskFind" type="search" class="tsk-find" maxlength="80" placeholder="Найти задачу" aria-label="Найти задачу или поручение по названию, шагу, исполнителю или чату" autocomplete="off" enterkeyhint="search">
     <div id="tskFound" class="tsk-list" aria-live="polite"></div>
     ${open.length ? "" : `<p class="tsk-empty">Всё решено. Скажите агенту в чате «добавь задачу …» — она появится здесь.</p>`}
-    <div id="trkBox">${trkHtml(f)}</div>${body}<div id="trkDone">${trkDoneHtml(f)}</div><button class="cancel" data-close>Закрыть</button></div>`;
+    <button type="button" id="trkJump" class="tsk-jump" hidden></button>
+    ${body}<div id="trkBox">${trkHtml(f)}</div><div id="trkDone">${trkDoneHtml(f)}</div><button class="cancel" data-close>Закрыть</button></div>`;
   document.body.append(bg);
   api("/api/tracks").then((d) => { TRK = d; trkPaint(bg); }).catch(() => {});
   const sh = bg.firstElementChild, byId = (id) => TASKS.find((x) => x.id === id);
@@ -242,6 +249,7 @@ function tasksSheet(keep) {
       if (b.dataset.trk === "open") return part("winlink").then((m) => { bg.remove(); m.open(t.window); });
       return trkForm(b.dataset.trk, t, () => api("/api/tracks").then((d) => { TRK = d; trkPaint(bg); }));
     }
+    if (b.id === "trkJump") return bg.querySelector("#trkBox")?.scrollIntoView({ block: "start", behavior: "smooth" });
     if (b.dataset.fold) return fold(b.dataset.fold);
     if (b.dataset.due != null) { const d = bg.querySelector("#tskDue"); try { d.showPicker(); } catch (er) { d.focus(); } return; }
     if (b.dataset.chat) { const t = byId(b.dataset.chat); Y = sh.scrollTop; bg.remove(); return t && openSession(t.chat_now); }
@@ -253,7 +261,9 @@ function tasksSheet(keep) {
   bg.querySelector("#tskFind").addEventListener("input", (e) => {            // T379: поиск по всем задачам, в том числе в свёрнутых группах
     const q = e.target.value.trim().toLowerCase(), out = bg.querySelector("#tskFound");
     sh.classList.toggle("tsk-finding", !!q);
-    out.innerHTML = !q ? "" : (TASKS.filter(mine).filter((t) => `${t.title} ${t.next || ""} ${chatName(t) || ""}`.toLowerCase().includes(q)).map(card).join("")
+    const mineTasks = !q ? [] : TASKS.filter(mine).filter((t) => `${t.title} ${t.next || ""} ${chatName(t) || ""}`.toLowerCase().includes(q));
+    const trks = !q ? [] : (TRK?.tasks || []).filter((t) => `${t.what} ${t.to} ${t.id} ${t.check || ""} ${t.state}`.toLowerCase().includes(q));   // T453
+    out.innerHTML = !q ? "" : (mineTasks.map(card).join("") + (trks.length ? `<p class="tsk-sub">Поручения · ${trks.length}</p>${trks.map(trkCard).join("")}` : "")
       || `<p class="tsk-empty">Ничего не найдено по «${esc(e.target.value.trim())}».</p>`);
   });
   bg.querySelector("#tskDue").addEventListener("change", (e) => { bg.querySelector(".tsk-due span").textContent = e.target.value ? "до " + dayName(e.target.value) : ""; });
