@@ -104,5 +104,5 @@ def test_route_is_owner_only():
 def test_snooze_hides_until_day(tmp_path):
     """Отложенное поручение команды не показывается до назначенного дня (T398)."""
     p = tmp_path / "attention_snooze.json"
-    attention.snooze(p, "k1", "2999-01-01")
-    assert attention.snoozed(p).get("k1") == "2999-01-01"
+    attention.snooze(p, "t:k1", "2999-01-01")
+    assert attention.snoozed(p).get("t:k1") == "2999-01-01"

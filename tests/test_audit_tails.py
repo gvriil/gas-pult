@@ -13,7 +13,7 @@ def block(sel: str) -> str:
 def test_bars_and_cards_by_content():
     assert "font-weight: 700" not in block(".pvbar button") and "min-height: 36px" in block(".pvbar button")
     assert "flex: 1 1 150px" not in block(".costbar .acts .btn") and "flex: 1 1 140px" not in block(".setup .acts .btn")
-    assert "min-height: 32px" in block("button.chip") and "font-weight: 600" not in block(".nav-new")
+    assert "min-height: 44px" in block("button.chip") and "font-weight: 600" not in block(".nav-new")
 
 
 def test_yes_is_brand_main_and_email_has_one_main():
