@@ -63,15 +63,27 @@ def test_broken_input_opens_nothing(env, raw):
 
 def test_only_reference_tools_of_connections(env):
     yes = [("github", "pull_request_read"), ("github", "list_commits"), ("searxng", "web_search"),
-           ("context7", "query-docs"), ("rag-memory", "rag_search"), ("linear", "get_issue")]
+           ("context7", "query-docs"), ("rag-memory", "rag_search"), ("linear", "get_issue"),
+           ("mail", "mail_list_messages"), ("mail", "mail_propose_send"), ("mail", "mail_apply"),
+           ("tg-owner", "tg_get_messages"), ("msg-whatsapp", "whatsapp_draft"), ("linear", "save_issue"),
+           ("notion-api", "API-retrieve-a-page"), ("playwright", "browser_snapshot")]
     no = [("github", "merge_pull_request"), ("github", "create_branch"), ("google-drive", "drive_download"),
-          ("mail", "mail_list_messages"), ("tg-owner", "tg_get_messages"), ("calendar", "calendar_list_events"),
-          ("linear", "save_issue"), ("rag-memory", "rag_reindex"), ("unknown", "get_x"), ("", "")]
+          ("mail", "mail_delete"), ("calendar", "calendar_list_events"), ("linear", "delete_comment"),
+          ("notion-api", "API-delete-a-block"), ("playwright", "browser_click"),
+          ("playwright", "browser_run_code_unsafe"), ("rag-memory", "rag_reindex"), ("unknown", "get_x"), ("", "")]
     for server, tool in yes + no:
         got = approve_hook.answer(call("call_mcp_tool", cwd=env["work"], ServerName=server, ToolName=tool), env)
         assert bool(got) == ((server, tool) in yes), (server, tool)
         got = approve_hook.answer(call(f"mcp_{server}_{tool}", cwd=env["work"]), env)     # загруженное сразу
         assert bool(got) == ((server, tool) in yes), (server, tool)
+
+
+def test_lab_profile_window_asks_about_owner_connections(env):
+    """Окно тестового профиля: личные подключения владельца — вопросом, справочники — без."""
+    lab = {**env, approve_hook.ONLY: "1"}
+    ask = lambda s, t: approve_hook.answer(call("call_mcp_tool", cwd=env["work"], ServerName=s, ToolName=t), lab)  # noqa: E731
+    assert ask("mail", "mail_list_messages") == {} and ask("tg-owner", "tg_get_messages") == {}
+    assert ask("searxng", "web_search")
 
 
 def test_log_does_not_grow_forever(env, monkeypatch):

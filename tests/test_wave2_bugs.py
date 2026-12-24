@@ -60,6 +60,15 @@ def test_antigravity_generic_tool_permission_parsed():
     assert sends["yes"] == {"n": "1"} and sends["no"] == {"n": "2"}
 
 
+def test_antigravity_mcp_question_is_a_card_with_all_options():
+    """Снимок владельца 24.12: длинные пункты перенесены на вторую строку, видно было только 4–6 и без вопроса."""
+    d = humanize.parse((AGY_SCREENS / "mcp.txt").read_text(encoding="utf-8"), target=True)
+    assert d and d["kind"] == "mcp" and d["known"] is True and d["target"] == "mail/mail_propose_send"
+    got = {o["key"]: (o["send"].get("n"), o["level"]) for o in d["options"] if o["key"] != "details"}
+    assert got == {"yes": ("1", 1), "yes-session": ("2", 2), "yes-always": ("3", 2),
+                   "no": ("4", 1), "no-session": ("5", 2), "no-always": ("6", 2)}
+
+
 def test_waiting_poll_and_toolcard_sync_in_ui():
     html = (WEB / "index.html").read_text(encoding="utf-8")
     assert 'd.phase === "waiting" && !askWaits()' in html

@@ -16,6 +16,8 @@ def test_no_chat_screen_tabs():
 def test_screen_button_in_header_for_every_width():
     assert '$("screenBtn").hidden = v !== "session";' in INDEX               # не только на телефоне
     assert 'id="screenBtn"' in INDEX.split('id="chatMoreBtn"', 1)[0]         # в шапке, до «⋯»
+    phone = [x for x in INDEX.splitlines() if "@media (max-width" in x and "#screenBtn" in x]
+    assert not [x for x in phone if "display: none" in x]                    # и на телефоне (владелец 24.12)
 
 
 def test_dot_when_work_is_running():
