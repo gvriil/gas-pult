@@ -413,6 +413,7 @@
  "s.help": "Help",
  "s.help.aria": "Help: what to do on this screen",
  "s.settings": "Settings",
+ "s.tasks": "Tasks",
  "s.empty": "Your conversation with the agent will be here. Write what needs to be done — the agent will reply here.",
  "s.none": "There are no agents yet. Connect the first one — it takes a minute.",
  "s.none.viewer": "There are no agents yet. The panel owner connects them.",
