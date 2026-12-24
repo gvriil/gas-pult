@@ -109,3 +109,13 @@ def test_pull_requests_run_test_on_one_python_and_browser_with_a_gate():
         assert job in re.search(r"needs: \[(.+)\]", gate).group(1), job
     assert 'pytest -q -n auto --dist loadfile -m "not quarantine"' in js["test"]
     assert "types: [opened, synchronize, reopened, labeled]" in ci
+
+
+def test_green_main_closes_failed_tests_issues():
+    """24.12: зелёный gate на main (push) и в ночном прогоне закрывает открытые issue «тесты-упали» того же события."""
+    js = jobs((WF / "ci.yml").read_text())
+    heal = js["heal"]
+    assert "needs: [gate]" in heal and "needs.gate.result == 'success'" in heal
+    assert "github.event_name != 'pull_request'" in heal
+    assert "не исключает, что тест мигает" in heal and "quarantine" in heal
+    assert "issues: write" in heal and 'gh issue close "$n"' in heal and "событие: $EVENT in:body" in heal

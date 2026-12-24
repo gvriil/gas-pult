@@ -262,6 +262,31 @@ jobs:
           echo "результаты: $RESULTS"
           if echo "$RESULTS" | grep -Eq "failure|cancelled"; then echo "есть упавшие или отменённые проверки"; exit 1; fi
 
+  # Само закрытие issue «тесты-упали» (24.12): зелёный gate на main (push) или в ночном прогоне — открытые issue того же
+  # события закрываются со ссылкой на прогон. Упадёт снова — report откроет новое. Закрытие обратимо (reopen).
+  heal:
+    if: ${{ always() && github.event_name != 'pull_request' && needs.gate.result == 'success' }}
+    needs: [gate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      EVENT: ${{ github.event_name }}
+      SHA: ${{ github.sha }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: закрыть issue «тесты-упали», пока main зелёный
+        run: |
+          set -u
+          for n in $(gh issue list --label "тесты-упали" --state open --search "событие: $EVENT in:body" --json number --jq '.[].number'); do
+            gh issue close "$n" --reason completed \
+              --comment "Закрыто автоматически: полный прогон CI зелёный (gate success) на ${SHA:0:8}. Прогон: $RUN_URL. Оговорка: одно зелёное прохождение не исключает, что тест мигает. Если упадёт снова — откроется новое issue; два и более issue на один и тот же тест — признак мигания: поставить маркер quarantine и чинить." || true
+          done
+
   # Выкладка и тесты разделены (владелец 19.12): код выкладывается сразу после слияния, полный набор идёт в фоне на
   # push в main (4 Python, passkeys, browser с тремя движками и покрытием). Упало — issue с меткой «тесты-упали»:
   # коммит, PR, имена упавших тестов и ссылка на прогон; тот же тест упал снова — комментарий в открытый issue.
