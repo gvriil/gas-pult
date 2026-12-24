@@ -12,7 +12,7 @@ def test_reply_is_plain_small_button():
 
 def test_bars_use_role_size_and_weight():
     spaces = re.search(r"\.spaces button \{ display: inline-flex[^}]*\}", INDEX, re.S).group(0)
-    assert "min-height: 36px" in spaces and "font-weight: 500" in spaces
+    assert "min-height: 44px" in spaces and "font-weight: 500" in spaces
     upd = re.search(r"\.upd button \{[^}]*\}", INDEX).group(0)
     net = re.search(r"\.net button \{[^}]*\}", INDEX).group(0)
     assert "min-height: 36px" in upd and "font-weight: 500" in upd and "font-weight: 600" not in upd

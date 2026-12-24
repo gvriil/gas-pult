@@ -17,7 +17,7 @@ def block(sel: str, text: str = INDEX) -> str:
 def test_btn_size_radius_and_weight():
     base = block(".btn")
     assert "var(--radius-sm)" in base and "min-height: 44px" in base and "font-weight: 500" in base
-    assert "min-height: 36px" in block(".btn.sm")
+    assert "min-height: 44px" in block(".btn.sm")
 
 
 def test_secondary_is_neutral_and_states_defined():
