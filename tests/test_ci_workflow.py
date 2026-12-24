@@ -115,5 +115,6 @@ def test_green_main_closes_failed_tests_issues():
     """24.12: зелёный gate на main (push) и в ночном прогоне закрывает открытые issue «тесты-упали» того же события."""
     js = jobs((WF / "ci.yml").read_text())
     heal = js["heal"]
-    assert "needs: [gate]" in heal and "needs.gate.result == 'success'" in heal and "github.event_name != 'pull_request'" in heal
+    assert "needs: [gate]" in heal and "needs.gate.result == 'success'" in heal
+    assert "github.event_name != 'pull_request'" in heal
     assert "issues: write" in heal and 'gh issue close "$n"' in heal and "событие: $EVENT in:body" in heal
