@@ -194,6 +194,7 @@ function trkPaint(bg) {
   const f = folds(), a = bg.querySelector("#trkBox"), d = bg.querySelector("#trkDone");
   if (a) a.innerHTML = trkHtml(f);
   const j = bg.querySelector("#trkJump"), red = (TRK?.tasks || []).filter((t) => t.open && !trkDone(t) && trkRed(t)).length;   // T463
+  bg.querySelector(".tsk-empty")?.toggleAttribute("hidden", red > 0);   // «Всё решено» не спорит с красными поручениями (T470)
   if (j) { j.hidden = !red; j.textContent = red ? `Поручения требуют внимания: ${red} — ниже` : ""; }
   if (d) d.innerHTML = trkDoneHtml(f);
 }
