@@ -106,8 +106,8 @@
   .tabsbar { padding: 0 12px 8px; } .tabsbar .seg { margin: 0; }
   .titles { flex: 1; min-width: 0; padding: 0 4px; }
   #chatMoreBtn { display: none; } body.in-chat:not(.split):not(.focus) #chatMoreBtn { display: grid; }
-  #tasksTop { position: relative; } body.focus #tasksTop { display: none !important; }   /* «Задачи» справа сверху (21.11) */
-  #tasksTop b { position: absolute; top: 3px; right: 2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--tq-red);
+  #tasksTop, #sTasks { position: relative; } body.focus #tasksTop { display: none !important; }   /* «Задачи» справа сверху (21.11) */
+  #tasksTop b, #sTasks b { position: absolute; top: 3px; right: 2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--tq-red);
     color: var(--bg-surface); font: 600 11px/17px system-ui, sans-serif; text-align: center; }
   body.split.has-nav:not(.focus) #settingsBtn { display: none; }   /* на ПК «Настройки» — в панели слева и в узкой колонке; в шапке второй кнопки нет (обзор 19.12, B) */
   body.in-chat:not(.split):not(.focus) #settingsBtn,
@@ -1403,6 +1403,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
     <div class="s-row">
       <button class="s-who" id="sWho" type="button"></button>
       <button class="hpill" id="sHelp" type="button"></button>
+      <button class="icon" id="sTasks" type="button" hidden></button>
       <button class="icon" id="sSet" type="button"></button>
     </div>
     <p class="s-demo" id="sDemo" hidden></p>
@@ -6730,8 +6731,11 @@ function tasksTop() {
   if (b.innerHTML !== html) b.innerHTML = html;
   const lab = n ? tasksLabel({ ...t, doing: 0 }) : "Задачи";
   b.setAttribute("aria-label", lab); b.title = lab;
+  const sb = $("sTasks"); sb.hidden = meta?.role !== "owner" || !SIM.on;       // T455: и в простом режиме (владелец)
+  if (sb.innerHTML !== html) sb.innerHTML = html;
+  const slab = typeof T === "function" && SIM.on ? T("s.tasks") + (n ? ": " + n : "") : lab; sb.setAttribute("aria-label", slab); sb.title = slab;   // подпись простого режима — из словаря (ru/en)
 }
-$("tasksTop").onclick = () => part("tasks").then(() => tasksOpen(), (er) => toast("Задачи не загрузились: " + er.message, 4500));
+$("tasksTop").onclick = $("sTasks").onclick = () => part("tasks").then(() => tasksOpen(), (er) => toast("Задачи не загрузились: " + er.message, 4500));
 $("spaces").addEventListener("click", (e) => {
   if (e.target.closest("[data-space=term]")) return part("links").then(() => shellOpen());
   if (e.target.closest("[data-space=desk]")) return part("desktop").then(() => deskOpen(), (er) => toast("Рабочий стол не загрузился: " + er.message, 4500));
@@ -6834,7 +6838,7 @@ $("loginLang").onclick = (e) => { const b = e.target.closest("[data-lang]"); if 
 
 async function simpleStart() {
   await dictReady;
-  SIM.on = true; document.body.classList.add("simple-on");
+  SIM.on = true; document.body.classList.add("simple-on"); tasksTop();   // T455: «Задачи» и в шапке простого режима
   for (const id of ["login", "terms", "country", "persona"]) $(id).hidden = true;
   $("simple").hidden = false; sPaint();
   if (meta?.role !== "viewer") part("sattach").then((m) => m.init()).catch(() => {});
@@ -6856,7 +6860,7 @@ function simpleHide() {
 }
 function sPaint() {                                   // постоянные строки экрана — из словаря
   $("sHelp").innerHTML = ic("help") + `<span>${esc(T("s.help"))}</span>`; $("sHelp").setAttribute("aria-label", T("s.help.aria"));
-  $("sSet").innerHTML = ic("settings"); $("sSet").setAttribute("aria-label", T("s.settings"));
+  $("sTasks").innerHTML = $("sTasks").innerHTML || ic("tasks"); $("sSet").innerHTML = ic("settings"); $("sSet").setAttribute("aria-label", T("s.settings"));
   const sStop = $("sAct").querySelector("[data-stopturn]");
   sStop.innerHTML = ic("stop", "s16") + `<span class="lbl">${esc(T("s.stop.label"))}</span>`; sStop.setAttribute("aria-label", T("s.stop")); sStop.title = T("s.stop.title");
   $("sSend").innerHTML = ic("send"); $("sSend").setAttribute("aria-label", T("s.send"));
