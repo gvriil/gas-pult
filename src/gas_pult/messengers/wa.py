@@ -34,7 +34,7 @@ def why_closed(reason: str) -> str:
 
 
 class WhatsApp:
-    OPS = ("status", "link", "pair", "chats", "messages", "inbox", "reconnect")
+    OPS = ("status", "link", "pair", "chats", "messages", "inbox", "reconnect", "download")
 
     def __init__(self, d: Path, node: str, mods: Path):
         self.d, self.node, self.mods = d, node, mods
@@ -117,7 +117,8 @@ class WhatsApp:
                 M.inbox_append(self.d, [self._row(x) for x in ev.get("items") or [] if isinstance(x, dict)])
             elif kind == "names":
                 M.names_add(self.d, ev.get("list") or [])
-            elif kind in ("sent", "pair") and (fut := self.waits.pop(str(ev.get("rid")), None)) and not fut.done():
+            elif kind in ("sent", "pair", "downloaded") and (fut := self.waits.pop(str(ev.get("rid")), None)) \
+                    and not fut.done():
                 fut.set_result(ev)
             elif kind == "close" and ev.get("reason") != "logged_out":
                 self.closed = str(ev.get("reason") or "")
@@ -247,6 +248,39 @@ class WhatsApp:
         out = [{**M.public_row(x), "chat_name": M.chat_label(x["chat"], names, x.get("name") or "")}
                for x in M.inbox_read(self.d, chat=str(chat))[-int(limit):]]
         return {"messages": out}
+
+    async def download(self, chat: str, id: str) -> dict:
+        """Вложение сообщения (фото, голосовое, файл, кружок) — на диск по запросу: ``media/`` моста, 0700/0600, не
+        больше ``M.MEDIA_MAX``. Уже скачанное отдаём без повторной загрузки. Тексты и содержимое в лог не идут."""
+        row = next((x for x in reversed(M.inbox_read(self.d, chat=str(chat))) if str(x.get("id")) == str(id)), None)
+        if not row or not row.get("media"):
+            raise RuntimeError("у сообщения нет вложения или оно не сохранено")
+        file = row.get("file") or {}
+        path = M.media_path(self.d, str(id), file)
+        info = {"path": str(path), "name": file.get("name") or path.name, "mime": file.get("mime") or "",
+                "kind": row.get("kind")}
+        if path.exists():
+            return {**info, "size": path.stat().st_size, "cached": True}
+        if int(file.get("size") or 0) > M.MEDIA_MAX:
+            raise RuntimeError(M.too_big_text(int(file["size"])))
+        await self._fresh(strict=True)
+        if not self.open:
+            raise RuntimeError("WhatsApp не на связи — попробуйте через минуту")
+        path.parent.mkdir(exist_ok=True, mode=0o700)
+        rid = secrets.token_hex(4)
+        fut = asyncio.get_running_loop().create_future()
+        self.waits[rid] = fut
+        key = {"remoteJid": str(chat), "id": str(id), "fromMe": bool(row.get("me"))}
+        self.proc.stdin.write((json.dumps({"op": "download", "rid": rid, "media": row["media"], "key": key,
+                                           "path": str(path), "max": M.MEDIA_MAX}) + "\n").encode())
+        await self.proc.stdin.drain()
+        ev = await asyncio.wait_for(fut, 120)
+        if ev.get("error") == "too_big":
+            raise RuntimeError(M.too_big_text(int(ev.get("size") or 0)))
+        if ev.get("error"):
+            path.unlink(missing_ok=True)
+            raise RuntimeError("WhatsApp не отдал файл: " + str(ev["error"]))
+        return {**info, "size": int(ev.get("size") or 0)}
 
     async def send(self, params: dict) -> dict:
         await self._fresh(strict=True)

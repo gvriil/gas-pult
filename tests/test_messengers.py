@@ -821,3 +821,46 @@ def test_host_does_not_log_traceback_when_the_asker_hangs_up(tmp_path, capsys):
     loop.run_until_complete(go())
     loop.close()
     assert loop_errors == []
+
+
+# ---------- вложения по запросу (T591 шаг 6) ----------
+def test_media_path_is_safe_and_size_text():
+    d = Path("/x")
+    assert M.media_path(d, "../../etc/pass", {"name": "смета.PDF"}) == d / "media" / "etcpass.pdf"
+    assert M.media_path(d, "A1", {}) == d / "media" / "A1" and M.media_path(d, "///", None).name == "x"
+    assert "25 МБ" in M.too_big_text(40 * 1048576)
+
+
+@pytest.mark.skipif(not __import__("shutil").which("node"), reason="нужен node")
+def test_download_saves_attachment_0600_once_and_respects_the_limit(tmp_path, monkeypatch):
+    from gas_pult.messengers.wa import WhatsApp
+    monkeypatch.setenv("FAKE_SCRIPT", json.dumps(OPEN))
+    monkeypatch.setenv("FAKE_EVENTS", json.dumps(UPSERTS))
+    mods = fake_mods(tmp_path)
+    M.consent("whatsapp", 1, True)
+    d = M.svc_dir("whatsapp")
+    M.write_private(d / "account.json", json.dumps({"connected": True, "who": "***"}))
+    (d / "auth").mkdir()
+    (d / "auth" / "creds.json").write_text("{}")
+    chat = "4911@s.whatsapp.net"
+
+    async def go():
+        w = WhatsApp(d, __import__("shutil").which("node"), mods)
+        await w._spawn()
+        await asyncio.sleep(1.2)
+        got = await w.download(chat, "D1")
+        again = await w.download(chat, "D1")
+        for mid in ("T1", "нет"):                                  # текст и несуществующее — не вложение
+            with pytest.raises(RuntimeError, match="нет вложения"):
+                await w.download(chat, mid)
+        monkeypatch.setattr(M, "MEDIA_MAX", 1000)                                     # 2048 байт больше лимита
+        with pytest.raises(RuntimeError, match="лимита"):
+            await w.download(chat, "P1")
+        await w.stop()
+        return got, again
+    got, again = asyncio.run(go())
+    p = Path(got["path"])
+    assert p == d / "media" / "D1.pdf" and p.read_bytes() == "данные".encode() and mode(p) == 0o600
+    assert mode(d / "media") == 0o700 and got["name"] == "смета.pdf" and got["size"] == len(p.read_bytes())
+    assert again["cached"] is True and again["path"] == got["path"]
+    assert not list((d / "media").glob("P1*")) and "media" not in M.public_row(M.inbox_read(d)[0])
