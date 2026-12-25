@@ -13,6 +13,8 @@ css.textContent = `
 .ib-chips button { flex: none; min-height: 44px; padding: 4px 12px; border-radius: var(--radius-pill); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
 .ib-chips button.on { border-color: var(--accent-primary); color: var(--accent-primary); background: var(--accent-soft); }
 .ib-row { display: block; width: 100%; text-align: left; padding: 10px 12px; margin: 0 0 6px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
+.ib-w { position: relative; } .ib-w .ib-row { margin: 0 0 6px; padding-bottom: 46px; }
+.ib-mk { position: absolute; right: 10px; bottom: 16px; width: auto; left: auto; min-height: 36px; padding: 0 12px; display: inline-flex; align-items: center; gap: 4px; border-radius: var(--radius-pill); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--accent-primary); font: inherit; font-size: calc(13px * var(--fz, 1)); }
 .ib-row.un { border-color: color-mix(in srgb, var(--accent-primary) 45%, var(--border-subtle)); }
 .ib-row .h { display: flex; gap: 8px; align-items: baseline; font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); }
 .ib-row .h b { color: var(--text-primary); font-weight: 600; font-size: calc(14px * var(--fz, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -62,7 +64,8 @@ export async function open() {
   let tab = "msg", ch = "", data = { items: [], channels: [], total: 0, counts: {} }, pult = { items: [] };
   const bg = sSheet(hv("int.messengers"), tr("Входящие", "Inbox"), `<div id="ibBox"><div class="ib-empty">${tr("Загружаю…", "Loading…")}</div></div>`, () => {}, tr("Свернуть", "Minimize"));
   const box = bg.querySelector("#ibBox");
-  const row = (x) => `<button type="button" class="ib-row${x.unread ? " un" : ""}" data-id="${esc(x.id)}"><div class="h">${x.unread ? '<span class="dot"></span>' : ""}<b>${esc(x.from || x.channel || "")}</b><span>${esc(x.channel || "")}</span><time>${esc(hhmm(x.ts))}</time></div><div class="l">${esc(x.line || "")}</div></button>`;
+  const mk = meta?.role === "owner";            // T574: «В задачу» прямо в строке — 2 нажатия вместо 4 (задачи — у владельца, T550)
+  const row = (x) => `<div class="ib-w"><button type="button" class="ib-row${x.unread ? " un" : ""}" data-id="${esc(x.id)}"><div class="h">${x.unread ? '<span class="dot"></span>' : ""}<b>${esc(x.from || x.channel || "")}</b><span>${esc(x.channel || "")}</span><time>${esc(hhmm(x.ts))}</time></div><div class="l">${esc(x.line || "")}</div></button>${mk ? `<button type="button" class="ib-mk" data-mk="${esc(x.id)}">${ic("plus")}${tr("В задачу", "To task")}</button>` : ""}</div>`;
   const paint = () => {
     const chips = [["", tr("Все", "All"), data.total], ...data.channels.filter((c) => c.n).map((c) => [c.id, c.title, c.n])];
     box.innerHTML = `<div class="sseg ib-tabs" role="tablist" style="margin:0 0 10px"><button role="tab" aria-selected="${tab === "msg"}" class="${tab === "msg" ? "on" : ""}" data-tab="msg">${tr("Сообщения", "Messages")}${data.total ? " · " + data.total : ""}</button><button role="tab" aria-selected="${tab === "pult"}" class="${tab === "pult" ? "on" : ""}" data-tab="pult">${tr("Пульт", "Panel")}</button></div>`
@@ -120,6 +123,15 @@ export async function open() {
     const t = e.target.closest("[data-tab]"); if (t) { tab = t.dataset.tab; return load(); }
     const c = e.target.closest("[data-ch]"); if (c) { ch = c.dataset.ch; return load(); }
     if (e.target.closest("[data-readall]")) return api("/api/inbox/read", ch ? { svc: ch } : { all: true }).then(load).catch((err) => toast(cc.human(err.message), 4000));
+    const mkb = e.target.closest("[data-mk]");
+    if (mkb) return busy(mkb, "…", async () => {                      // T574: задача из строки одним нажатием, «Открыть задачу» — вторым
+      try {
+        const t = await api("/api/inbox/task", { id: mkb.dataset.mk });
+        mkb.textContent = tr("Открыть задачу", "Open the task"); mkb.removeAttribute("data-mk");
+        mkb.onclick = async () => { try { await part("tasks"); await tasksLoad(); bg.remove(); taskSheet(t); } catch (e3) { toast(tr("Не открылось — «Задачи» в шапке", "Could not open — use Tasks in the header"), 4000); } };
+        toast(t.dup ? tr("Задача уже есть", "The task already exists") : tr("Задача создана", "Task created"), 2500);
+      } catch (err) { toast(cc.human(err.message), 4000); }
+    });
     const r = e.target.closest(".ib-row[data-id]"); if (r) { const x = data.items.find((i) => i.id === r.dataset.id); if (x) card(x); }
   });
   load();
