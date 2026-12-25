@@ -94,7 +94,9 @@ INBOX = ("/api/inbox", "/api/inbox/chat", "/api/inbox/read", "/api/inbox/reply",
          "/api/inbox/replies", "/api/inbox/reply/yes", "/api/inbox/reply/no")
 # Свои каналы у каждого человека (решение штаба 21.12, T327; 0015, 0014): участник и админ — только в своей папке
 # ``people/<uid>`` (messengers.person), владелец — в своей; наблюдатель, пространство и фокус-ссылка — закрыто.
-MEMBER_ONLY |= set(MESSENGERS) | set(MAILBOX) | set(INBOX)
+# «Мессенджер» (hub/, T592): люди и агенты с каналами; своя база у каждого человека, как у мостов.
+HUB = ("/api/hub", "/api/hub/feed", "/api/hub/entity", "/api/hub/channel", "/api/hub/user")
+MEMBER_ONLY |= set(MESSENGERS) | set(MAILBOX) | set(INBOX) | set(HUB)
 OWNER_ONLY |= {"/api/project/delete", "/api/project/purge",   # удаление, архив и привязка папки —
                "/api/project/delete-preview", "/api/project/bind"}                                 # владельцу (GAS-24)
 # «Переименовать» и «О проекте» (владелец 19.12): и у человека — для проекта, который он создал (``by`` в
@@ -224,7 +226,7 @@ SPACE_EMPTY = {"/api/mcp": {"servers": [], "presets": [], "connectors": [], "car
 # перенести его в SPACE_OK (его тут же проверит test_space_isolation).
 SPACE_CLOSED = frozenset({
     *PERSONAL_TASKS,                      # личные задачи (T550): в пространстве пока закрыты — шаг позже
-    *MESSENGERS, *MAILBOX, *INBOX,
+    *MESSENGERS, *MAILBOX, *INBOX, *HUB,
     "/api/active", "/api/agy", "/api/agy/prefs", "/api/bridge/bridge.mjs", "/api/bridge/claim", "/api/bridge/code",
     "/api/bridge/install.ps1", "/api/bridge/install.sh", "/api/bridge/rpc", "/api/bridge/ws", "/api/commands",
     "/api/confirm/check", "/api/confirm/start", "/api/confirm/verify", "/api/debug/shell/end",
