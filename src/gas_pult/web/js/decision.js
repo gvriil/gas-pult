@@ -80,7 +80,7 @@ export function open(t, ctx) {
     evid.length && `<ul class="evid">${evid.join("")}</ul>`].filter(Boolean);
   // T476 (UX-обзор 1.35.0): наверху — название, статус, вопрос, рекомендация и сами кнопки ответа; подробности — под раскрывашкой.
   // Есть свои варианты ответа — «Да / Нет» не показываем (они конфликтовали с вариантами цены); липкой панели нет.
-  const answers = t.clarify ? "" : extra.length ? extra.map((o, i) => `<button class="btn" data-o="${i}">${esc(o)}</button>`).join("")
+  const answers = t.clarify ? "" : extra.length ? extra.map((o, i) => `<button class="btn${i ? " ghost" : ""}" data-o="${i}">${esc(o)}</button>`).join("")   // T583: акцент — у первого варианта
     : `<button class="btn" data-a="yes">Да</button><button class="btn ghost" data-a="no">Нет</button>`;
   bg.innerHTML = `<div class="sheet" role="dialog" aria-label="Решение"><div class="dc">
     <button type="button" class="dc-back" data-a="back">← К списку задач</button>
@@ -97,7 +97,7 @@ export function open(t, ctx) {
     <p class="note">${t.chat_now ? "Ответ уйдёт в чат «" + esc(ctx.chatName(t)) + "» дословно." : "Чата у решения нет — ответ запишется в задачу."}</p>
   </div>
   ${t.chat_now ? `<button class="cancel" data-a="chat">Открыть чат «${esc(ctx.chatName(t))}»</button>` : ""}
-  <button class="cancel" data-a="back">К списку задач</button></div>`;
+</div>`;
   document.body.append(bg);
   const now = () => new Date().toISOString().slice(0, 16).replace("T", " ");
   const say = async (text, upd, ok) => {

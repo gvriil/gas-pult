@@ -20,7 +20,7 @@ const CSS = `
 .cn-cat .tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 0; align-items: center; min-height: 0; padding: 8px 12px; }
 .cn-cat .tile .tl-head { grid-column: 1; grid-row: 1; min-width: 0; }
 .cn-cat .tile .tl-head .tl-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cn-cat .tile > small:not(.chip) { grid-column: 1; grid-row: 2; padding-left: 46px; margin-top: -4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cn-cat .tile > small:not(.chip) { grid-column: 1; grid-row: 2; padding-left: 46px; margin-top: -4px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }   /* T584: пояснение — до двух строк, не обрезается на полуслове */
 .cn-cat .tile .chip, .cn-cat .tile small.chip { grid-column: 2; margin: 0; align-self: center; justify-self: end; }
 .cn-cat .tile .cn-st { margin-top: 0; }
 .cn-cat .tile[data-more] { display: flex; align-items: center; gap: 10px; }   /* группа — под липким поиском и шапкой не прячется */
