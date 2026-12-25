@@ -24,6 +24,34 @@ from gas_pult import messengers as M
 QR_WAIT = 25
 
 
+ATTACH_KINDS = {"PHOTO": "image", "VIDEO": "video", "AUDIO": "voice", "FILE": "file", "STICKER": "sticker",
+                "CONTACT": "contact", "POLL": "poll", "SHARE": "other", "CALL": "other"}
+
+
+def _dur(v) -> int:
+    """Длительность вложения MAX: миллисекунды (как в ``Message.time``) или секунды — по величине."""
+    v = int(v)
+    return v // 1000 if v > 3600 else v
+
+
+def attach_info(m) -> tuple[str, dict]:
+    """Вид и сведения о файле по вложениям сообщения MAX: первое значимое вложение (служебное ``CONTROL`` и клавиатуры
+    пропускаем). Нет вложений — («text», {})."""
+    for a in getattr(m, "attaches", None) or []:
+        kind = ATTACH_KINDS.get(str(getattr(getattr(a, "type", ""), "value", getattr(a, "type", ""))).upper())
+        if not kind:
+            continue
+        info = {}
+        if getattr(a, "name", None):
+            info["name"] = str(a.name)[:120]
+        if getattr(a, "size", None):
+            info["size"] = int(a.size)
+        if (kind == "voice" and getattr(a, "duration", None)) or (getattr(a, "duration", None) and kind == "video"):
+            info["seconds"] = _dur(a.duration)
+        return kind, info
+    return "text", {}
+
+
 def _secs(t) -> float:
     """Время MAX — секунды или миллисекунды Unix: приводим к секундам."""
     t = float(t or 0)
@@ -36,6 +64,7 @@ class MaxWeb:
     def __init__(self, d: Path):
         self.d, self.client, self.task = d, None, None
         self.qr, self.err, self.ready = "", "", False
+        self.was_ready, self.reconnecting = False, 0.0
         self.work, self.users, self.loaded, self.extra = d / "work", {}, -1e9, {}
 
     # ---------- запуск ----------
@@ -67,17 +96,33 @@ class MaxWeb:
             outer._on_message(message)
         return c
 
+    RETRY = (15, 30, 60, 120, 300)                          # с: паузы между переподключениями (последняя — потолок)
+
     async def _run(self):
-        try:
-            await self.client.start()
-        except asyncio.CancelledError:
-            raise
-        except Exception as e:                              # QR истёк, отказ MAX, сеть — текстом, без секретов
-            self.err = str(e)[:200] or type(e).__name__
-            print(f"{time.strftime('%H:%M:%S')} maxweb остановился: {type(e).__name__}: {self.err}", file=sys.stderr,
-                  flush=True)
-        finally:
-            self.ready = False
+        """Держит соединение: привязанный вход после обрыва (сеть, перезапуск MAX) подключается заново с растущей паузой
+        (мост не спит и сам этого не заметил бы). Не привязан (идёт QR) — одна попытка, без повторов."""
+        fails = 0
+        while True:
+            self.was_ready = False
+            try:
+                await self.client.start()
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:                          # QR истёк, отказ MAX, сеть — текстом, без секретов
+                self.err = str(e)[:200] or type(e).__name__
+                print(f"{time.strftime('%H:%M:%S')} maxweb остановился: {type(e).__name__}: {self.err}",
+                      file=sys.stderr, flush=True)
+            finally:
+                self.ready = False
+            if not (M.account("maxweb") and self._session().is_file()):
+                return
+            fails = 0 if self.was_ready else fails + 1      # был на связи — отсчёт пауз с начала
+            wait = self.RETRY[min(fails, len(self.RETRY)) - 1] if fails else self.RETRY[0]
+            self.reconnecting = time.time()
+            print(f"{time.strftime('%H:%M:%S')} maxweb: переподключение через {wait} с", file=sys.stderr, flush=True)
+            await asyncio.sleep(wait)
+            self.err, self.qr = "", ""
+            self.client = self._new_client()
 
     def _launch(self):
         self.err, self.qr, self.ready = "", "", False
@@ -104,21 +149,35 @@ class MaxWeb:
             if who:
                 break
         M.write_private(self.d / "account.json", json.dumps({"connected": True, "who": M.mask(who or "MAX")}))
-        self.qr, self.ready = "", True
+        self.qr, self.ready, self.was_ready, self.reconnecting = "", True, True, 0.0
         n = len(getattr(client, "chats", None) or [])
         print(f"{time.strftime('%H:%M:%S')} maxweb на связи (чатов при входе: {n})", file=sys.stderr, flush=True)
         sess = self._session()
         if sess.is_file():
             sess.chmod(0o600)
 
+    def _row(self, m, chat=None) -> dict | None:
+        """Строка входящих из сообщения MAX: свои (``me``) и без текста (голосовое, фото, файл — с видом и
+        подписью-заменой) тоже; пустое служебное — ``None``."""
+        kind, file = attach_info(m)
+        text = (getattr(m, "text", "") or "")[:2000]
+        if not text and kind == "text":
+            return None
+        mine = getattr(m, "sender", None) == self._me_id()
+        row = {"id": str(getattr(m, "id", "")), "chat": str(chat if chat is not None else getattr(m, "chat_id", "")),
+               "name": "" if mine else self._name(getattr(m, "sender", None)),
+               "from": "Вы" if mine else self._name(getattr(m, "sender", None)),
+               "ts": _secs(getattr(m, "time", 0)) or time.time(), "text": text or M.placeholder(kind, file),
+               "kind": kind}
+        if file:
+            row["file"] = file
+        if mine:
+            row["me"] = True
+        return row
+
     def _on_message(self, m):
-        text = getattr(m, "text", "") or ""
-        me = self._me_id()
-        if not text or getattr(m, "sender", None) == me:
-            return
-        M.inbox_append(self.d, [{"id": str(getattr(m, "id", "")), "chat": str(getattr(m, "chat_id", "")),
-                                 "name": self._name(getattr(m, "sender", None)), "from": self._name(m.sender),
-                                 "ts": _secs(getattr(m, "time", 0)) or time.time(), "text": text[:2000]}])
+        if (row := self._row(m)) is not None:
+            M.inbox_append(self.d, [row])
 
     def _me_id(self):
         """Свой id в MAX: ``client.me`` — профиль (``Profile``), id лежит в ``me.contact.id`` (не ``me.id``)."""
@@ -229,9 +288,12 @@ class MaxWeb:
         await self._ready()
         got = await self._api().fetch_history(int(chat), backward=min(int(limit), 100))
         me = self._me_id()
-        rows = [{"id": m.id, "ts": _secs(m.time),
-                 "from": "Вы" if m.sender == me else self._name(m.sender), "text": m.text or "[вложение]"}
-                for m in sorted(got, key=lambda x: x.time or 0)]
+        rows = []
+        for m in sorted(got, key=lambda x: x.time or 0):
+            kind, file = attach_info(m)
+            rows.append({"id": m.id, "ts": _secs(m.time), "from": "Вы" if m.sender == me else self._name(m.sender),
+                         "text": m.text or M.placeholder(kind, file) or "[вложение]", "kind": kind,
+                         **({"file": file} if file else {}), **({"me": True} if m.sender == me else {})})
         return {"messages": rows}
 
     CATCHUP_CHATS = 40                                       # чатов, куда заглядываем при пробуждении
@@ -240,7 +302,6 @@ class MaxWeb:
     async def _catch_up(self, since: float):
         """Мост спит по простою и живых сообщений не слышит: при запросе докачиваем свежее по чатам с событием после
         ``since`` (до 10 сообщений на чат; дубли отсекает ``inbox_append`` по id). В MAX прочитанным не отмечаем."""
-        me = self._me_id()
         fresh = [c for c in sorted(self._all_chats(), key=lambda x: -(getattr(x, "last_event_time", 0) or 0))
                  if _secs(getattr(c, "last_event_time", 0)) > since][:self.CATCHUP_CHATS]
         items = []
@@ -250,10 +311,8 @@ class MaxWeb:
             except Exception:
                 continue
             for m in got:
-                text = getattr(m, "text", "") or ""
-                if text and getattr(m, "sender", None) != me and _secs(m.time) > since:
-                    items.append({"id": str(m.id), "chat": str(c.id), "name": self._name(m.sender),
-                                  "from": self._name(m.sender), "ts": _secs(m.time), "text": text[:2000]})
+                if _secs(m.time) > since and (row := self._row(m, c.id)) is not None:
+                    items.append(row)
         M.inbox_append(self.d, items)
 
     async def inbox(self, since: float = 0) -> dict:
