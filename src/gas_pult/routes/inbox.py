@@ -24,7 +24,7 @@ def inbox_read(self, b: dict):
 def inbox_reply(self, b: dict):
     """POST /api/inbox/reply — ответ на сообщение черновиком: уйдёт только после «Да» в панели (id, text)"""
     with scope(self):
-        rows = inbox.gather()
+        rows = inbox.cached()[0]                        # из кэша ленты: ответ на то, что человек только что видел
         row = next((r for r in rows if r["id"] == str(b.get("id") or "")), None)
         if row is None:
             raise LookupError("сообщения уже нет в ленте — обновите список")

@@ -10,7 +10,9 @@ WhatsApp, Telegram, MAX (личный и бот), VK, Signal. Второго х�
 
 from __future__ import annotations
 
+import contextvars
 import json
+import threading
 import time
 from pathlib import Path
 
@@ -19,6 +21,9 @@ from gas_pult import messengers as M
 IDS_MAX = 2000
 LINE_MAX = 140
 WINDOW = 14 * 86400                                   # лента — за две недели
+BRIDGE_WAIT = 3.0                                     # мост не ответил за 3 с — «не отвечает», остальное показываем
+FRESH = 60.0                                          # лента свежая минуту: повторный показ — без опроса каналов
+STALE = 900.0                                         # старше — ждём новый опрос; моложе — сразу, обновление в фоне
 
 
 def _file(data: Path) -> Path:
@@ -47,11 +52,16 @@ def _title(svc: str) -> str:
     return {"mail": "Почта"}.get(svc) or M.TITLES.get(svc, svc)
 
 
-def gather(now: float | None = None, mail: bool = True) -> list[dict]:
-    """Сырые строки из мостов и почты (без отметок «прочитано»): {id, svc, chat, from, ts, line, reply}."""
+def gather_ex(now: float | None = None, mail: bool = True) -> tuple[list[dict], list[dict]]:
+    """Сырые строки из мостов и почты (без отметок «прочитано») и список каналов, что не ответили:
+    ({id, svc, chat, from, ts, line, reply}, [{svc, title}])."""
     now = time.time() if now is None else now
-    out = []
-    items, _ = M.recent(now - WINDOW)
+    out, problems = [], []
+    items, status = M.recent(now - WINDOW, timeout=BRIDGE_WAIT)
+    for st in status:
+        if st.get("state") == "error":
+            svc = str(st["id"]).split(":", 1)[-1]
+            problems.append({"svc": svc, "title": _title(svc)})
     for x in items:
         svc, chat = x["svc"], str(x.get("chat", ""))
         names = M.names_read(M.svc_dir(svc)) if svc == "whatsapp" else {}
@@ -69,14 +79,68 @@ def gather(now: float | None = None, mail: bool = True) -> list[dict]:
                             "line": _line(m["subject"]), "reply": bool(m.get("addr"))})
         except Exception:                                   # почта недоступна — лента остальных каналов не страдает
             pass
-    return sorted(out, key=lambda r: -r["ts"])
+    return sorted(out, key=lambda r: -r["ts"]), problems
+
+
+def gather(now: float | None = None, mail: bool = True) -> list[dict]:
+    return gather_ex(now, mail)[0]
+
+
+# Кэш ленты на человека (26.12, «Входящие» грузились ≈20 с): свежая — отдаём сразу; не очень свежая — отдаём и
+# обновляем фоном; старой нет — считаем сейчас (мосты и ящики опрашиваются одновременно, мост ждём не дольше 3 с).
+_cache: dict[str, dict] = {}
+_cache_lock = threading.Lock()
+
+
+def _key() -> str:
+    return str(M.person_base() or "owner")
+
+
+def _refresh(key: str, now: float | None = None):
+    try:
+        rows, problems = gather_ex()
+        res = {"at": time.time() if now is None else now, "rows": rows, "problems": problems, "busy": False}
+    except Exception:                                       # опрос упал — остаётся прежнее, повтор при следующем показе
+        res = None
+    with _cache_lock:
+        cur = _cache.get(key, {})
+        _cache[key] = res or {**cur, "busy": False}
+
+
+def cached(now: float | None = None) -> tuple[list[dict], list[dict]]:
+    """Лента из кэша человека (``rows``, ``problems``); копии — вызывающий отметки добавляет на месте."""
+    now = time.time() if now is None else now
+    key = _key()
+    with _cache_lock:
+        c = _cache.get(key)
+        age = now - c["at"] if c and c.get("at") else None
+        if c and c.get("at") and age < FRESH:
+            return [dict(r) for r in c["rows"]], list(c["problems"])
+        if c and c.get("at") and age < STALE:
+            if not c.get("busy"):                           # одно обновление за раз, в фоне
+                c["busy"] = True
+                threading.Thread(target=contextvars.copy_context().run, args=(_refresh, key, now), daemon=True).start()
+            return [dict(r) for r in c["rows"]], list(c["problems"])
+        _cache[key] = {**(c or {}), "busy": True}
+    _refresh(key, now)
+    with _cache_lock:
+        c = _cache[key]
+    return [dict(r) for r in c.get("rows", [])], list(c.get("problems", []))
+
+
+def forget():
+    """Сбросить кэш (после «прочитано — всё» или в тестах)."""
+    with _cache_lock:
+        _cache.clear()
 
 
 def feed(data: Path, channel: str = "", limit: int = 50, now: float | None = None, rows: list[dict] | None = None,
          ) -> dict:
     """Лента с отметками: {items, counts: {канал: новых}, total, channels: [{id, title, n}]}."""
     now = time.time() if now is None else now
-    rows = gather(now) if rows is None else rows
+    problems: list[dict] = []
+    if rows is None:
+        rows, problems = cached(now)
     st = _state(data)
     for svc in {r["svc"] for r in rows}:                    # первое обращение к каналу: всё прежнее — уже «видено»
         st["marks"].setdefault(svc, now)
@@ -90,7 +154,8 @@ def feed(data: Path, channel: str = "", limit: int = 50, now: float | None = Non
         counts[r["svc"]] = counts.get(r["svc"], 0) + (1 if r["unread"] else 0)
     shown = [r for r in rows if not channel or r["svc"] == channel]
     return {"items": shown[:max(1, min(int(limit), 200))], "counts": counts, "total": sum(counts.values()),
-            "channels": [{"id": s, "title": _title(s), "n": counts[s]} for s in sorted(counts)]}
+            "channels": [{"id": s, "title": _title(s), "n": counts[s]} for s in sorted(counts)],
+            "problems": problems}                           # каналы, что не ответили (мост молчит) — строкой в панели
 
 
 def mark_read(data: Path, ids=None, svc: str = "", everything: bool = False, now: float | None = None) -> dict:
@@ -100,7 +165,7 @@ def mark_read(data: Path, ids=None, svc: str = "", everything: bool = False, now
     if everything:
         for s in list(st["marks"]):
             st["marks"][s] = now
-        for r in gather(now, mail=True):
+        for r in cached(now)[0]:
             st["marks"].setdefault(r["svc"], now)
             st["marks"][r["svc"]] = now
     elif svc:
