@@ -863,3 +863,47 @@ def test_download_saves_attachment_0600_once_and_respects_the_limit(tmp_path, mo
     assert mode(d / "media") == 0o700 and got["name"] == "смета.pdf" and got["size"] == len(p.read_bytes())
     assert again["cached"] is True and again["path"] == got["path"]
     assert not list((d / "media").glob("P1*")) and "media" not in M.public_row(M.inbox_read(d)[0])
+
+# ---------- «огонёк» канала (T591, шаг 5) ----------
+def _linked(svc="whatsapp"):
+    M.consent(svc, 1, True)
+    d = M.svc_dir(svc)
+    M.write_private(d / "account.json", json.dumps({"connected": True, "who": "***"}))
+    return d
+
+
+def test_lamp_states_are_honest_and_carry_no_secrets(monkeypatch):
+    assert M.lamp("whatsapp")["state"] == "off"                                   # выбора человека нет
+    M.consent("whatsapp", 1, True)
+    assert M.lamp("whatsapp")["state"] == "login"                                 # выбран, но не привязан
+    d = _linked()
+    monkeypatch.setattr(M, "running", lambda svc: False)
+    assert M.lamp("whatsapp")["state"] == "reconnecting"                          # мост не поднят
+    M.set_link_state(d, "conflict", code="440")
+    got = M.lamp("whatsapp")
+    assert got["state"] == "attention" and "Переподключить" in got["why"]         # «440» — нужно внимание
+    M.set_link_state(d, "")
+    monkeypatch.setattr(M, "running", lambda svc: True)
+    for st, want in (({"open": True}, "online"), ({"ready": True}, "online"), ({"qr": "x"}, "login"),
+                     ({"open": False, "linked": True, "error": "сеть"}, "reconnecting")):
+        monkeypatch.setattr(M, "_talk", lambda *a, _s=st, **k: _s)
+        assert M.lamp("whatsapp")["state"] == want
+    monkeypatch.setattr(M, "_talk", lambda *a, **k: (_ for _ in ()).throw(OSError("нет сокета")))
+    assert M.lamp("whatsapp")["state"] == "reconnecting"
+    assert "***" not in json.dumps(M.lamp("whatsapp"), ensure_ascii=False)
+
+
+def test_lamp_has_last_message_time_and_state_card_carry_it(monkeypatch):
+    d = _linked()
+    M.inbox_append(d, [{"id": "a", "chat": "c", "ts": 100, "text": "один"},
+                       {"id": "b", "chat": "c", "ts": 250, "text": "два"}])
+    monkeypatch.setattr(M, "running", lambda svc: True)
+    monkeypatch.setattr(M, "_talk", lambda *a, **k: {"open": True})
+    got = M.lamp("whatsapp")
+    assert got["last_message"] == 250 and "один" not in json.dumps(got, ensure_ascii=False)
+    assert M.state("whatsapp")["lamp"]["state"] == "online"
+
+
+def test_reconnect_is_whatsapp_only_and_in_the_owner_route_list():
+    from gas_pult.access import MESSENGERS
+    assert "/api/messengers/reconnect" in MESSENGERS

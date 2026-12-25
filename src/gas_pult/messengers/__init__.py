@@ -409,13 +409,56 @@ def account(svc: str) -> dict | None:
     return rec if isinstance(rec, dict) and rec.get("connected") else None
 
 
+LAMP_LABELS = {"online": "на связи", "reconnecting": "переподключается", "login": "нужен вход",
+               "attention": "нужно внимание", "off": "не подключён"}
+LIVE_ASK = ("whatsapp", "maxweb")     # этих спрашиваем у моста; остальных (Telegram — тяжёлый запрос) — по процессу
+
+
+def last_message(d: Path) -> float:
+    """Время последнего сообщения в ``inbox.jsonl`` моста (секунды) или 0 — для «огонька» и подписи «последнее: …»."""
+    return max((float(x.get("ts") or 0) for x in inbox_read(d)), default=0.0)
+
+
+def lamp(svc: str) -> dict:
+    """Честный статус канала для «огонька» (T591, шаг 5): ``online`` на связи · ``reconnecting`` переподключается ·
+    ``login`` нужен вход (не привязан, QR или вход слетел) · ``attention`` нужно внимание (вход занят другим, «440»)
+    · ``off`` не подключён. ``why`` — одной фразой, ``last_message`` — время последнего сообщения. Без секретов; у
+    WhatsApp и MAX состояние спрашиваем у работающего моста (2 с), у остальных — по процессу."""
+    d = svc_dir(svc)
+    out = {"state": "off", "label": LAMP_LABELS["off"], "why": "", "last_message": int(last_message(d))}
+
+    def put(st: str, why: str = ""):
+        out.update(state=st, label=LAMP_LABELS[st], why=why)
+        return out
+    if not consented(svc):
+        return out
+    if not account(svc):
+        return put("login", "канал выбран, но вход не выполнен — привяжите устройство")
+    if link_state(d).get("state") == "conflict":
+        return put("attention", "этот вход открыт ещё где-то (второй пульт, браузер, компьютер) — закройте лишнее и "
+                                "нажмите «Переподключить»")
+    if not running(svc):
+        return put("reconnecting", "мост запускается — пульт поднимет его в течение минуты")
+    if svc not in LIVE_ASK:
+        return put("online")
+    try:
+        st = _talk(sock_path(svc), {"op": "status"}, 2)
+    except (OSError, BridgeError):
+        return put("reconnecting", "мост не ответил за 2 с")
+    if st.get("open") or st.get("ready"):
+        return put("online")
+    if st.get("qr") or not st.get("linked", True):
+        return put("login", "вход слетел — привяжите устройство заново")
+    return put("reconnecting", str(st.get("error") or "связь восстанавливается"))
+
+
 def state(svc: str) -> dict:
     c, acc = consented(svc), account(svc)
     last = (svc_dir(svc) / "inbox.jsonl")
     out = {"id": svc, "title": TITLES[svc], "consented": bool(c), "consent_at": (c or {}).get("at", ""),
            "last_sync": int(last.stat().st_mtime) if last.is_file() else 0, "messages": len(inbox_read(svc_dir(svc))),
            "connected": bool(acc), "who": (acc or {}).get("who", ""), "running": running(svc),
-           "install": need_install(svc), "text": CONSENT_TEXT[svc]}
+           "install": need_install(svc), "text": CONSENT_TEXT[svc], "lamp": lamp(svc)}
     if svc == "telegram":
         out["api"] = (svc_dir(svc) / "api.json").is_file() or bool(app_api())      # ключей от человека не просим
         out["allowed"] = len(allowed(svc))
@@ -457,7 +500,8 @@ def card(svc: str) -> dict:
     step = ("connected" if s["connected"] else "install" if s["install"] else "consent" if not s["consented"]
             else "ready")
     keys = svc == "telegram" and not s.get("api")                 # нет ключей приложения: их задаёт владелец
-    return {"id": svc, "title": c["title"], "about": c["about"], "state": "needs_server_keys" if keys else step,
+    return {"id": svc, "title": c["title"], "about": c["about"], "lamp": s["lamp"],
+            "state": "needs_server_keys" if keys else step,
             "who": s["who"], "last_sync": s.get("last_sync", 0), "messages": s.get("messages", 0),
             "consent": {"text": s["text"], "at": s["consent_at"]}, "install": s["install"], **extra}
 

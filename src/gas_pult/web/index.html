@@ -455,6 +455,9 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .notice-remind .nr-w { margin-top: 6px; opacity: .8; font-size: .92em; }             /* поверх тёмной плашки — не «вторичный» серый */
   .notice-remind .nr-row { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 4px; }
   .notice-remind .toast-undo { min-height: 44px; margin: 0; pointer-events: auto; }   /* зона нажатия 44 px */
+  .lamp { display: inline-flex; align-items: center; gap: 4px; font-weight: 500; }
+  .lamp.online { color: var(--status-success); } .lamp.reconnecting { color: var(--text-secondary); }
+  .lamp.login, .lamp.attention { color: var(--status-danger); } .lamp.off { color: var(--text-secondary); }
   .msg.flash .bubble { outline: 2px solid var(--border-focus); outline-offset: 2px; transition: outline-color .3s; }
   .mcopy, .ccopy, .medit, .mrem, .mtask, .magain, .mquote, .mpin { flex: none; }   /* вид — общий .icon-btn.sm */
   .mcopy:active, .ccopy:active, .medit:active, .mrem:active, .mtask:active, .magain:active, .mquote:active, .mpin:active { background: var(--bg-subtle); }
