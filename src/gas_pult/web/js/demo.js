@@ -703,6 +703,17 @@ function demoApi(path, body) {
   R["/api/close"] = { result: "закрыто", draft: "" };
   if (path.startsWith("/api/bridge/")) return demoBridge(path, body);   // «Компьютеры» (мост, 21.11)
   if (path.startsWith("/api/meeting") || path.startsWith("/api/mt")) return demoMeeting(path, body);   // протоколы встреч (22.11)
+  if (path.startsWith("/api/hub")) {                                                   // «Мессенджер» (js/hub.js) — примеры, в памяти
+    const H = demoApi.hub ||= { people: [{ id: "e-1", kind: "human", name: "Анна (склад)", note: "", user: "", channels: [{ id: "c-1", svc: "whatsapp", value: "", chat: "79990000001@s.whatsapp.net" }, { id: "c-2", svc: "telegram", value: "@anna_sklad", chat: "" }] }, { id: "e-2", kind: "human", name: "Борис", note: "", user: "", channels: [] }],
+      free: [{ svc: "max", chat: "42", title: "Анна (склад)", ts: Date.now() / 1000 - 600, line: "Привезли витрины, куда ставить?", channel: "MAX" }, { svc: "mail", chat: "b:7", title: "Магазин", ts: Date.now() / 1000 - 3000, line: "Счёт на оплату", channel: "Почта" }] };
+    const p0 = path.split("?")[0], now = Date.now() / 1000;
+    if (p0 === "/api/hub") return Promise.resolve(path.includes("probe=1") ? { enabled: true } : { enabled: true, lights: [{ svc: "whatsapp", title: "WhatsApp", state: "ok", text: "на связи", who: "" }, { svc: "max", title: "MAX", state: "wait", text: "переподключается", who: "" }, { svc: "telegram", title: "Telegram", state: "login", text: "нужен вход", who: "" }],
+      people: H.people, agents: [], unlinked: H.free, suggest: H.free.filter((c) => c.title === "Анна (склад)").map((c) => ({ svc: c.svc, chat: c.chat, entity: "e-1", name: "Анна (склад)", why: "то же имя" })) });
+    if (p0 === "/api/hub/feed") return Promise.resolve({ entity: H.people[0], errors: [], messages: [{ from: "Анна", ts: now - 7200, text: "Добрый день! Витрины привезли", mine: false, svc: "whatsapp", channel: "WhatsApp (личный)" }, { from: "Вы", ts: now - 7000, text: "Отлично, ставьте у входа", mine: true, svc: "whatsapp", channel: "WhatsApp (личный)" }, { from: "Анна", ts: now - 600, text: "Привезли витрины, куда ставить?", mine: false, svc: "max", channel: "MAX" }] });
+    if (p0 === "/api/hub/entity") { const e = { id: "e-" + (H.people.length + 5), kind: body.kind, name: body.name, note: "", user: "", channels: [] }; if (body.act === "create") H.people.push(e); return Promise.resolve(e); }
+    if (p0 === "/api/hub/channel") { const e = H.people.find((x) => x.id === body.id); if (body.act === "add" && e) { e.channels.push({ id: "c-" + Math.random().toString(36).slice(2, 6), svc: body.svc, value: body.value || "", chat: body.chat || "" }); H.free = H.free.filter((c) => !(c.svc === body.svc && c.chat === body.chat)); } return Promise.resolve(e || {}); }
+    return Promise.resolve({ ok: true });
+  }
   if (path.startsWith("/api/inbox")) {                                                 // «Входящие» с колокольчиком (inbox.js)
     const now = Math.floor(Date.now() / 1000);
     const all = [{ id: "m1", svc: "mail", channel: "Почта", chat: "main:1", from: "Поставщик «Молоко»", ts: now - 900, line: "Счёт на 48 000 ₽ — подтвердите отгрузку до пятницы", unread: true, reply: true, addr: "sales@example.test" },
