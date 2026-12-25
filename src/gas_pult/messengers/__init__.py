@@ -555,6 +555,40 @@ def inbox_append(d: Path, items: list[dict]) -> None:
     write_private(f, "\n".join(json.dumps(x, ensure_ascii=False) for x in rows[-INBOX_MAX:]) + "\n")
 
 
+KIND_TITLES = {"image": "фото", "video": "видео", "video_note": "кружок", "gif": "гифка", "voice": "голосовое",
+               "audio": "аудио", "file": "файл", "sticker": "стикер", "contact": "контакт", "location": "геопозиция",
+               "poll": "опрос", "other": "вложение"}
+
+
+def clock(sec) -> str:
+    """Секунды → «0:12» / «1:05:03»."""
+    n = int(float(sec or 0))
+    return f"{n // 3600}:{n % 3600 // 60:02d}:{n % 60:02d}" if n >= 3600 else f"{n // 60}:{n % 60:02d}"
+
+
+def placeholder(kind: str, file: dict | None = None) -> str:
+    """Подпись для сообщения без текста: «[голосовое, 0:12]», «[файл: смета.pdf]»: ни агент, ни «Сегодня» не видят
+    пустоту."""
+    if kind in ("", "text") or kind not in KIND_TITLES:
+        return ""
+    f = file if isinstance(file, dict) else {}
+    parts = [KIND_TITLES[kind]]
+    if f.get("name") and kind in ("file", "contact"):
+        parts[0] += f": {str(f['name'])[:60]}"
+    if f.get("seconds") and kind in ("voice", "audio", "video", "video_note", "gif"):
+        parts.append(clock(f["seconds"]))
+    return "[" + ", ".join(parts) + "]"
+
+
+def public_row(x: dict) -> dict:
+    """Строка входящих для ответа моста и панели: без ``media`` (там ключи расшифровки — только в файле 0600),
+    вместо него ``has_media``."""
+    out = {k: v for k, v in x.items() if k != "media"}
+    if x.get("media"):
+        out["has_media"] = True
+    return out
+
+
 def names_read(d: Path) -> dict:
     n = read_json(d / "names.json", {})
     return n if isinstance(n, dict) else {}

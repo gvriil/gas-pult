@@ -79,6 +79,19 @@ class WhatsApp:
         self.scanned = False
         self.reader = asyncio.ensure_future(self._read())
 
+    ROW = ("id", "chat", "name", "from", "me", "ts", "text", "kind", "file", "sender", "media")
+
+    @staticmethod
+    def _row(ev: dict) -> dict:
+        """Строка входящих из события моста: свои (``me``) и без текста (голосовое, фото, файл, кружок — с видом и
+        подписью-заменой) тоже; ``media`` — для скачивания по запросу, наружу не отдаётся (``public_row``)."""
+        row = {k: ev.get(k) for k in WhatsApp.ROW if ev.get(k) not in (None, "", {})}
+        kind = str(row.get("kind") or "text")
+        row["text"] = str(row.get("text") or "") or M.placeholder(kind, row.get("file"))
+        if not row.get("me"):
+            row.pop("me", None)
+        return row
+
     async def _read(self):
         while True:
             line = await self.proc.stdout.readline()
@@ -98,10 +111,9 @@ class WhatsApp:
                 M.write_private(self.d / "account.json",
                                 json.dumps({"connected": True, "who": M.mask(str(ev.get("who") or ""))}))
             elif kind == "msg":
-                M.inbox_append(self.d, [{k: ev.get(k) for k in ("id", "chat", "name", "from", "ts", "text")}])
+                M.inbox_append(self.d, [self._row(ev)])
             elif kind == "history":                     # недавняя история: до 30 сообщений на чат за 14 дней
-                M.inbox_append(self.d, [{k: x.get(k) for k in ("id", "chat", "name", "from", "me", "ts", "text")}
-                                        for x in ev.get("items") or [] if isinstance(x, dict)])
+                M.inbox_append(self.d, [self._row(x) for x in ev.get("items") or [] if isinstance(x, dict)])
             elif kind == "names":
                 M.names_add(self.d, ev.get("list") or [])
             elif kind in ("sent", "pair") and (fut := self.waits.pop(str(ev.get("rid")), None)) and not fut.done():
@@ -212,7 +224,7 @@ class WhatsApp:
     async def inbox(self, since: float = 0) -> dict:
         if self._linked():
             await self._fresh()
-        return {"items": M.inbox_read(self.d, float(since))}
+        return {"items": [M.public_row(x) for x in M.inbox_read(self.d, float(since))]}
 
     async def chats(self, limit: int = 40) -> dict:
         await self.inbox()
@@ -231,7 +243,7 @@ class WhatsApp:
     async def messages(self, chat: str = "", limit: int = 30) -> dict:
         await self.inbox()
         names = M.names_read(self.d)
-        out = [{**x, "chat_name": M.chat_label(x["chat"], names, x.get("name") or "")}
+        out = [{**M.public_row(x), "chat_name": M.chat_label(x["chat"], names, x.get("name") or "")}
                for x in M.inbox_read(self.d, chat=str(chat))[-int(limit):]]
         return {"messages": out}
 
