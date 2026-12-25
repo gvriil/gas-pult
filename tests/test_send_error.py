@@ -10,7 +10,7 @@ CARDS = (WEB / "js" / "cards.js").read_text(encoding="utf-8")       # строк
 
 def test_simple_send_shows_error_line_with_retry():
     body = INDEX.split("async function sSend()", 1)[1].split("function sNudge", 1)[0]
-    retry = "sendError(e, () => (w === SIM.w ? sSend() : sQueue(w, text)), true)"      # «Повторить» — в тот же чат (T538)
+    retry = "sendError(e, () => (w === SIM.w ? sSend() : sQueue(w, text)), true)"
     assert retry in body and "t.value = text" in body        # текст вернулся в поле
     fn = CARDS.split("function sendError", 1)[1].split("\n}\n", 1)[0]
     assert "textContent = msg" in fn and "se-retry" in fn and "${msg}" not in fn           # текст — не HTML
