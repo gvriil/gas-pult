@@ -71,3 +71,8 @@ def test_decision_one_back_accent_first_tile_text_wraps_t581_t583_t584():
     assert DEC.count('data-a="back"') == 1                           # кнопка возврата одна — сверху
     assert '`<button class="btn${i ? " ghost" : ""}" data-o=' in DEC  # акцент только у первого варианта
     assert "-webkit-line-clamp: 2" in conn                            # пояснение плитки — до двух строк
+
+
+def test_search_covers_own_task_assignee_t432():
+    i = TASKS.index('bg.querySelector("#tskFind").addEventListener')
+    assert '${t.who || ""}' in TASKS[i:i + 800]               # свои задачи — и по ответственному (T432, T582)
