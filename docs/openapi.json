@@ -3050,6 +3050,52 @@
    }
   },
 
+  "/api/inbox/reply/no": {
+   "post": {
+    "summary": "«Да» (письмо уходит с вашего ящика) или «Нет» своему черновику ответа (id)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_inbox_reply_no",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/team/say": {
    "post": {
     "summary": "Сообщение команды в чат окна или проекта (карточка «Команда»; в Claude не уходит)",
@@ -6128,6 +6174,52 @@
       }
      }
     ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/inbox/reply/yes": {
+   "post": {
+    "summary": "«Да» (письмо уходит с вашего ящика) или «Нет» своему черновику ответа (id)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_inbox_reply_yes",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {}
+        }
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "description": "успех",
@@ -19696,6 +19788,43 @@
           "ok": {},
           "devices": {},
           "list": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/inbox/replies": {
+   "get": {
+    "summary": "свои черновики ответов на письма (участник и администратор): ждут «Да», не ушли, ушли",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_inbox_replies",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {}
          }
         }
        }

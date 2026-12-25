@@ -1,7 +1,8 @@
 """Маршруты «Входящие» с колокольчиком (``inbox.py``): лента новых сообщений всех каналов, «прочитано» в пульте,
 ответ черновиком. Пока — владелец (мосты и почта лежат у пользователя сервера)."""
 
-from gas_pult import inbox
+from gas_pult import inbox, member_reply
+from gas_pult import messengers as M
 from gas_pult.routes.messengers import scope
 
 
@@ -27,9 +28,31 @@ def inbox_reply(self, b: dict):
         row = next((r for r in rows if r["id"] == str(b.get("id") or "")), None)
         if row is None:
             raise LookupError("сообщения уже нет в ленте — обновите список")
+        if M.person_base() is not None:                 # участник, админ: черновик и «Да» — его (member_reply.py)
+            return member_reply.create(row, str(b.get("text") or ""))
         r = inbox.reply(row, str(b.get("text") or ""))
         if r.get("id"):
             inbox.mark_own(self.panel.cfg.data, row["svc"], r["id"])
+        return r
+
+
+def inbox_replies(self, q: dict):
+    """GET /api/inbox/replies — свои черновики ответов на письма (участник и администратор): ждут «Да», не ушли, ушли"""
+    with scope(self):
+        return {"items": member_reply.listing()}
+
+
+def inbox_reply_answer(self, path: str, b: dict):
+    """POST_P /api/inbox/reply/yes|no — «Да» (письмо уходит с вашего ящика) или «Нет» своему черновику ответа (id)"""
+    self.same_origin()
+    with scope(self):
+        i = str(b.get("id") or "")
+        if path.endswith("/yes"):
+            r = member_reply.yes(i)
+            self.audit("inbox_reply_yes", i, res=r.get("state", ""))
+            return r
+        r = member_reply.no(i)
+        self.audit("inbox_reply_no", i, res="rejected")
         return r
 
 
@@ -48,5 +71,6 @@ def inbox_task(self, b: dict):
     return inbox.make_task(row, self.panel.tasks)
 
 
-GET = {"/api/inbox": inbox_get, "/api/inbox/chat": inbox_chat}
+GET = {"/api/inbox": inbox_get, "/api/inbox/chat": inbox_chat, "/api/inbox/replies": inbox_replies}
 POST = {"/api/inbox/read": inbox_read, "/api/inbox/reply": inbox_reply, "/api/inbox/task": inbox_task}
+POST_P = {("/api/inbox/reply/yes", "/api/inbox/reply/no"): inbox_reply_answer}
