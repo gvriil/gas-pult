@@ -580,6 +580,20 @@ def placeholder(kind: str, file: dict | None = None) -> str:
     return "[" + ", ".join(parts) + "]"
 
 
+MEDIA_MAX = 25 * 1024 * 1024                 # вложение по запросу — не больше (защита диска и памяти ВМ)
+
+
+def too_big_text(size: int) -> str:
+    return f"файл {size / 1048576:.0f} МБ больше лимита {MEDIA_MAX // 1048576} МБ — скачайте его в самом WhatsApp"
+
+
+def media_path(d: Path, mid: str, file: dict) -> Path:
+    """Куда лягло вложение: ``<мост>/media/<id>.<расширение>`` — имя из id сообщения, без путей и чужих символов."""
+    safe = "".join(c for c in str(mid) if c.isalnum())[:64] or "x"
+    ext = "".join(c for c in Path(str((file or {}).get("name") or "")).suffix.lower() if c.isalnum())[:8]
+    return d / "media" / (safe + ("." + ext if ext else ""))
+
+
 def public_row(x: dict) -> dict:
     """Строка входящих для ответа моста и панели: без ``media`` (там ключи расшифровки — только в файле 0600),
     вместо него ``has_media``."""

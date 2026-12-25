@@ -4,6 +4,7 @@
 //   stdin:  {"op":"pair","phone":…,"rid":…} — код привязки; {"op":"send","to":…,"text":…,"rid":…} — только из подтверждённого черновика (проверяет мост на Python).
 // Файлы входа — 0600 (umask), в папке данных человека; в stdout ключей нет.
 import { createInterface } from "node:readline";
+import { writeFile, chmod } from "node:fs/promises";
 process.umask(0o077);
 const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, Browsers, extractMessageContent, getContentType,
   downloadMediaMessage } = await import("@whiskeysockets/baileys");
@@ -133,6 +134,22 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
     if (!sock) { out({ ev: "pair", rid: r.rid, error: "соединение ещё не готово" }); return; }
     try { const code = await sock.requestPairingCode(String(r.phone)); log({ ev: "pair", ok: true }); out({ ev: "pair", rid: r.rid, code }); }
     catch (e) { log({ ev: "pair", ok: false, msg: String(e?.message || e).slice(0, 200) }); out({ ev: "pair", rid: r.rid, error: String(e?.message || e).slice(0, 300) }); }
+    return;
+  }
+  if (r.op === "download") {                          // вложение по запросу: сразу в файл 0600, лимит размера; содержимое не логируем
+    const done = (x) => out({ ev: "downloaded", rid: r.rid, ...x });
+    try {
+      if (!sock) return done({ error: "соединение ещё не готово" });
+      const { type, body } = unpack(String(r.media)), max = Number(r.max) || 0;
+      if (max && Number(body?.fileLength) > max) return done({ error: "too_big", size: Number(body.fileLength) });
+      const buf = await downloadMediaMessage({ key: r.key, message: { [type]: body } }, "buffer", {},
+        { reuploadRequest: sock.updateMediaMessage });
+      if (max && buf.length > max) return done({ error: "too_big", size: buf.length });
+      await writeFile(String(r.path), buf, { mode: 0o600 });
+      await chmod(String(r.path), 0o600);
+      log({ ev: "download", ok: true, size: buf.length });
+      done({ size: buf.length });
+    } catch (e) { log({ ev: "download", ok: false }); done({ error: String(e?.message || e).slice(0, 200) }); }
     return;
   }
   if (r.op !== "send") return;
