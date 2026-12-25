@@ -36,14 +36,13 @@ from gas_pult import (
     scenarios,
     starters,
     steps,
-    tracks,
     transcripts,
     webauth,
 )
 from gas_pult.access import NOTIFY_DONE
 from gas_pult.commands import in_space
 from gas_pult.panel.sessions import find_auth
-from gas_pult.routes.projects import list_sig
+from gas_pult.routes.projects import list_sig, tasks_info
 from gas_pult.uploads import MAX_BODY, mark_bare, upload_log
 
 
@@ -68,8 +67,7 @@ def sessions_list(self, q: dict):
                 "cost": panel.cost_summary(pool),
                 # лимиты подписки (5 часов, неделя) и время сброса — учётка владельца, видит только он
                 "limits": ctxsnap.limits() if role == "owner" else None,
-                "tasks": ({**panel.tasks.open_count(), "trk_red": tracks.red_count()}   # #203; T418: красные поручения
-                          if role == "owner" else None),
+                "tasks": tasks_info(panel) if role == "owner" else None,   # #203; T418: + красные поручения
                 "fallback": [{k: x.get(k) for k in ("ts", "w", "text")}
                              for x in fallback.recent(panel.pult.state())]}
     if self.focused is not None:
