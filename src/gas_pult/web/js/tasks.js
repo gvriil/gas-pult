@@ -9,10 +9,6 @@ const KIND_T = { command: "Выполнить команду", call: "Позво
   decision: "Решение", check: "Проверить", other: "Другое" };
 const KIND_IC = { command: "term", call: "phone", write: "mail", meeting: "cal", decision: "help", check: "eye", other: "tasks" };
 const ST_T = { todo: "не начато", doing: "в работе", waiting: "ждёт вас", done: "выполнено" };
-// Матрица Эйзенхауэра (решение владельца 14.11: «по срочности и важности»): квадрант считает сервер (поле q, 0 — не оценено)
-const Q_T = { 1: "Срочно и важно — сделать сейчас", 0: "Не разобрано — оцените срочность и важность",
-  2: "Важно, не срочно — запланировать", 3: "Срочно, не важно — быстро или делегировать", 4: "Не срочно и не важно — потом или убрать" };
-const Q_SHORT = { 1: "срочно и важно", 2: "важно", 3: "срочно", 4: "ни то ни другое", 0: "не разобрано" };
 let TASKS = [];
 // Остаёмся на месте (владелец 19.11: «если я там нажал что-то — они не должны закрываться, главное — вернуться туда же,
 // где я был»): прокрутка списка запоминается, после действия список открывается на той же позиции, задача — с
@@ -349,19 +345,14 @@ function taskSheet(t) {
   } });
   a.push(t.status === "done" ? { label: "Вернуть в работу", icon: "refresh", run: () => taskSet(t, { status: "todo" }, "Задача снова в работе") }
     : { label: "Отметить выполненным", icon: "check", run: () => taskSet(t, { status: "done" }, "Выполнено") });
-  if (t.status !== "done") a.push({ label: "Срочность и важность…", icon: "bolt", sub: Q_SHORT[t.q || 0], run: () => taskQ(t) },
+  if (t.status !== "done") a.push(t.urgent === true ? { label: "Снять «Срочно»", icon: "bolt", run: () => taskSet(t, { urgent: false }, "Больше не срочно") }
+      : { label: "Отметить «Срочно»", icon: "bolt", run: () => taskSet(t, { urgent: true }, "Теперь срочно — в группе «Срочно»") },
     { label: "Что сделать дальше…", icon: "edit", sub: t.next, run: () => taskNext(t) },
     ...(t.status !== "waiting" ? [{ label: "Ждёт меня", icon: "wait", run: () => taskSet(t, { status: "waiting" }, "Поставил первой в списке") }] : []));
   a.push({ label: "Удалить задачу", icon: "trash", danger: true, run: () => confirmDanger("Удалить задачу «" + t.title + "»?", () => taskSet(t, null, "Задача удалена")) });
   helpSheet("sheet.tasks");
   sheet(t.title, [{ label: "К списку задач", icon: "back", sub: "на то же место", run: back }, { info: true, icon: KIND_IC[t.kind] || "tasks", label: "Дальше: " + (t.next || "—"),
-    sub: [Q_SHORT[t.q || 0], ST_T[t.status], KIND_T[t.kind], t.due ? "срок " + t.due : "", t.by ? "поставил: " + t.by : "", t.result ? "последний запуск: код " + t.result.code : ""].filter(Boolean).join(" · ") }, ...runRows(t), ...a.slice(0, -1), ...runMore(t), a.at(-1)]);
-}
-
-function taskQ(t) {                                     // квадрант руками: 1–4
-  helpSheet("sheet.tasks");
-  sheet("Срочность и важность", [1, 2, 3, 4].map((q) => ({ label: Q_T[q], icon: q === (t.q || 0) ? "check" : "bolt",
-    run: () => taskSet(t, { q }, "Записал: " + Q_SHORT[q]) })));
+    sub: [t.urgent === true ? "срочно" : "", ST_T[t.status], KIND_T[t.kind], t.due ? "срок " + t.due : "", t.by ? "поставил: " + t.by : "", t.result ? "последний запуск: код " + t.result.code : ""].filter(Boolean).join(" · ") }, ...runRows(t), ...a.slice(0, -1), ...runMore(t), a.at(-1)]);
 }
 
 async function taskSet(t, upd, ok, quiet) {
