@@ -50,7 +50,7 @@ export function open(talk) {
   bg.querySelector("#ovMic").onclick = tap;
   bg.querySelector("#ovText").oninput = () => { fitLines(bg.querySelector("#ovText")); if (!card) paint(); };
   paint();
-  (bg.querySelector("#ovText").hidden ? bg.querySelector("#ovMic") : bg.querySelector("#ovText")).focus({ preventScroll: true });   // фокус — внутрь шторки (T520)
+  (talk || bg.querySelector("#ovText").hidden ? bg.querySelector("#ovMic") : bg.querySelector("#ovText")).focus({ preventScroll: true });   // фокус — внутрь шторки (T520)
   if (talk) tap();
 }
 

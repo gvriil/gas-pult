@@ -87,7 +87,7 @@ const CARD_CSS = `.sheet.tsk { padding-bottom: calc(10px + env(safe-area-inset-b
 .sheet .tsk-add .tsk-due { flex: none; min-width: 36px; gap: 4px; margin: 0; padding: 0 8px; background: transparent; color: var(--text-secondary); }
 .sheet .tsk-add .tsk-due .i { color: var(--text-secondary); } .sheet .tsk-add .tsk-due:hover { background: var(--bg-subtle); }
 .sheet .tsk-add .tsk-due span:empty { display: none; }
-.sheet .tsk-add button[type=submit] { width: 40px; min-height: 40px; padding: 0; justify-content: center; border-radius: var(--radius-sm); background: var(--accent-primary); flex: none; }
+.sheet .tsk-add button[type=submit] { width: 44px; min-height: 44px; padding: 0; justify-content: center; border-radius: var(--radius-sm); background: var(--accent-primary); flex: none; }
 .sheet .tsk-add button[type=submit] .i { color: var(--on-accent); }
 .sheet .tsk-g { min-height: 40px; padding: 8px 16px; gap: 8px; font-size: calc(13px * var(--fz, 1)); font-weight: 600; color: var(--text-secondary); }
 .sheet .tsk-g span { flex: 0 1 auto; } .sheet .tsk-g em { font-style: normal; font-weight: 500; color: var(--text-muted); }
@@ -109,7 +109,7 @@ const CARD_CSS = `.sheet.tsk { padding-bottom: calc(10px + env(safe-area-inset-b
 .tsk-n { display: block; margin-top: 3px; font-size: calc(14px * var(--fz, 1)); color: var(--text-secondary); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tsk-m { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 0 12px 10px 16px; font-size: calc(12.5px * var(--fz, 1)); color: var(--text-muted); }
 .tsk-m .over { color: var(--tq-red); font-weight: 600; } .tsk-m .wait { color: var(--tq-orange); font-weight: 600; }
-.sheet .tsk-c .tsk-chat { display: inline-flex; align-items: center; gap: 4px; width: auto; color: var(--accent-primary); font-size: inherit; min-height: 24px; max-width: 100%; }
+.sheet .tsk-c .tsk-chat { display: inline-flex; align-items: center; gap: 4px; width: auto; color: var(--accent-primary); font-size: inherit; min-height: 44px; max-width: 100%; }
 .sheet .tsk-c .tsk-chat .i { width: 14px; height: 14px; color: inherit; }
 .tsk-chat span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tsk-acts { display: flex; flex: none; align-items: center; padding: 2px 4px 0 0; }

@@ -72,7 +72,7 @@ export async function leftover() {
   const min = Math.max(1, Math.round(st.have * SLICE / 60000));
   sheet("Запись прервалась", [
     { info: true, icon: "mic", label: `На сервере ~${min} мин записи`, sub: new Date(k.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " · дошло всё, кроме последних секунд" },
-    { label: "Распознать и вставить текст", icon: "check", run: () => { const b = new Blob([], { type: st.ctype || "audio/webm" }); b.rec = { finish: () => { keep(null); return api("/api/rec/finish", { id: k.rid }); } }; sttRun(b, false); } },
+    { label: "Распознать и вставить текст", icon: "check", run: () => { const b = new Blob([], { type: st.ctype || "audio/webm" }); b.rec = { finish: () => { keep(null); return api("/api/rec/finish", { id: k.rid }); } }; sttRun(b, false, SIM.on ? MIC_SIMPLE : MIC_FULL); } },
     { label: "Удалить запись", icon: "trash", danger: true, run: () => { keep(null); api("/api/rec/drop", { id: k.rid }).catch(() => {}); toast("Запись удалена", 2500); } },
   ]);
 }
