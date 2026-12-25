@@ -801,6 +801,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   /* T483: на экранах (не в чате) на телефоне — с «Назад» нет ни списка чатов, ни «Новый чат», тема — в настройках: заголовок не сжимается до нуля */
   @media (max-width: 520px) { .top:has(#backBtn:not([hidden])) #navBtn, .top:has(#backBtn:not([hidden])) #composeBtn, body:not(.in-chat) #themeTop { display: none !important; } }
   @media (max-width: 520px) { body.in-chat #inboxBtn, body.in-chat #themeTop, body.in-chat:not(.focus) #tasksTop { display: none !important; } }   /* телефон: в шапке чата мало места — колокольчик «Входящих» остаётся на главной (T332); «Экран» терминала — всегда в шапке (владелец 24.12) */
+  @media (max-width: 520px) { #demoBar > span { flex: 1 1 100%; white-space: normal; overflow: visible; } #demoBar { flex-wrap: wrap; white-space: normal; } }   /* пояснение целиком, кнопки — второй строкой (T569) */
   #demoX { display: inline-grid; vertical-align: middle; width: 44px; height: 44px; margin: -12px 0 -12px 4px; }   /* крестик в строке с текстом, не отдельной строкой и не сжимает текст (T314) */
   /* телефон: плашка демо — одна строка с многоточием, полный текст — по нажатию (19.12) */
   @media (max-width: 520px) { #demoBar { display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
@@ -5407,7 +5408,7 @@ const msgId = () => crypto.randomUUID?.() || Date.now().toString(36) + Math.rand
 async function deliver(p, restore) {
   if (asleep(p.w) || WAKING.has(p.w)) {               // спит — сообщение будит чат и уходит, когда он поднимется
     p.state = "waking"; renderChat(true);
-    if (!await wakeChat(p.w)) { p.state = "wfail"; p.err = WAKE_ERR.get(p.w) || ""; if (restore?.()) { pending = pending.filter((x) => x !== p); OB?.persist(); sendError(new Error("Не отправилось: " + (p.err || "чат не проснулся") + ". Текст вернулся в поле"), () => retryIn(p)); } return renderChat(true); }
+    if (!await wakeChat(p.w)) { p.state = "wfail"; p.err = WAKE_ERR.get(p.w) || ""; if (p.w === current && restore?.()) { pending = pending.filter((x) => x !== p); OB?.persist(); sendError(new Error("Не отправилось: " + (p.err || "чат не проснулся") + ". Текст вернулся в поле"), () => retryIn(p)); } return renderChat(true); }
     p.state = "sending"; renderChat(true);
   }
   for (const pause of [0, 1500, 4000, 8000]) {
@@ -5436,7 +5437,7 @@ async function deliver(p, restore) {
           if (moved || off || asleep(p.w)) return deliver(p, restore);
         }
         p.state = "fail"; p.err = e.message; haptic("notificationOccurred", "error");
-        if (restore?.()) { pending = pending.filter((x) => x !== p); OB?.persist(); sendError(new Error("Не отправилось: " + e.message + ". Текст вернулся в поле"), () => retryIn(p)); }   // не дубль: сообщение либо в ленте с «Повторить», либо в поле (T323)
+        if (p.w === current && restore?.()) { pending = pending.filter((x) => x !== p); OB?.persist(); sendError(new Error("Не отправилось: " + e.message + ". Текст вернулся в поле"), () => retryIn(p)); }   // не дубль: сообщение либо в ленте с «Повторить», либо в поле (T323)
         return renderChat(true);
       }
     }

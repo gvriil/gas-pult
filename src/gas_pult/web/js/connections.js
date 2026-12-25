@@ -24,7 +24,7 @@ const CSS = `
 .cn-cat .tile .chip, .cn-cat .tile small.chip { grid-column: 2; margin: 0; align-self: center; justify-self: end; }
 .cn-cat .tile .cn-st { margin-top: 0; }
 .cn-cat .tile[data-more] { display: flex; align-items: center; gap: 10px; }   /* группа — под липким поиском и шапкой не прячется */
-.cn-intro { position: relative; padding-right: 28px; } .cn-x { position: absolute; top: -2px; right: 0; border: 0; background: none; color: var(--text-muted); padding: 4px; min-width: 44px; min-height: 44px; min-width: 28px; min-height: 28px; }
+.cn-intro { position: relative; padding-right: 44px; } .cn-x { position: absolute; top: -2px; right: 0; border: 0; background: none; color: var(--text-muted); padding: 4px; min-width: 44px; min-height: 44px; }
 .cn-fold { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: none; padding-left: 0; text-align: left; cursor: pointer; }
 .cn-fold .i { transition: transform .15s; } .cn-fold.off .i { transform: rotate(-90deg); }
 .cn-cat[hidden], .tile[hidden], .cn-conn .chip[hidden] { display: none !important; }
