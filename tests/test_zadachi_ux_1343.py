@@ -50,3 +50,11 @@ def test_inbox_to_task_one_tap_t505_t514():
     assert 'id="ibOpenTask"' in inbox and "taskSheet(t)" in inbox            # «Открыть задачу», карточка остаётся
     assert "sh.remove();\n      } catch" not in inbox
     assert "поручение — ещё и по исполнителю" in TASKS                       # подпись не обещает лишнего
+
+
+def test_task_card_touch_targets_and_help_gap_t532_t533():
+    conn = (WEB / "js" / "connections.js").read_text(encoding="utf-8")
+    assert ".sheet .tsk-acts button { width: 44px; height: 44px;" in TASKS
+    assert ".tsk-ok .i { width: 14px; height: 14px; opacity: .4; }" in TASKS            # галочка видна без наведения
+    assert ".sheet.tsk .tsk-add { margin-top: 20px; }" in TASKS
+    assert ".cn-jump button { flex: none; min-height: 44px;" in conn

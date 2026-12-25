@@ -12,7 +12,7 @@ const CSS = `
 .cn-cat { margin-top: 4px; scroll-margin-top: calc(max(0px, var(--nz-top, 8px) - 8px) + 104px); }
 .cn-jump { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 2px; scrollbar-width: none; }
 .cn-jump::-webkit-scrollbar { display: none; }
-.cn-jump button { flex: none; min-height: 32px; padding: 4px 12px; border-radius: var(--radius-pill); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
+.cn-jump button { flex: none; min-height: 44px; padding: 4px 12px; border-radius: var(--radius-pill); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
 .cn-jump button[hidden] { display: none; }
 /* компактные строки: значок, название, одна строка пояснения, статус справа */
 .cn-cat .tiles { grid-template-columns: 1fr; gap: 6px; }
