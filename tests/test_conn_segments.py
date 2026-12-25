@@ -36,7 +36,7 @@ def test_every_catalog_section_lands_in_a_segment(tmp_path):
     assert got["docs"] == "data" and got["research"] == "data" and got["other"] == "data"
     assert set(got.values()) <= {"models", "link", "data", "pc", "biz", "dev"}
     segs = node(tmp_path, "console.log(JSON.stringify(C.SEGS.map((s) => s[1])));")
-    assert segs == ["Модели и подписки", "Связь", "Данные", "Компьютеры", "Для бизнеса", "Для разработчика",
+    assert segs == ["Связь", "Модели и подписки", "Данные", "Компьютеры", "Для бизнеса", "Для разработчика",
                     "Подключения harness и поставщиков"]
     unknown = node(tmp_path, "console.log(JSON.stringify(C.segOf('новый-раздел-сервера')));")
     assert unknown == "data"                                                                   # неизвестный — «Данные»
