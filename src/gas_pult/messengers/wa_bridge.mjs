@@ -13,7 +13,7 @@ const out = (x) => process.stdout.write(JSON.stringify(x) + "\n");
 // Диагностика в stderr → host.log моста (без секретов: только события, коды и тексты ошибок соединения).
 const log = (x) => process.stderr.write(JSON.stringify({ t: new Date().toISOString(), ...x }) + "\n");
 const text = (m) => m?.conversation || m?.extendedTextMessage?.text || m?.imageMessage?.caption || m?.videoMessage?.caption || "";
-let sock = null;
+let sock = null, failures = 0;
 
 async function connect() {
   const { state, saveCreds } = await useMultiFileAuthState(dir);
@@ -24,6 +24,7 @@ async function connect() {
     if (u.connection || u.qr || u.lastDisconnect) log({ ev: "conn", connection: u.connection || "", qr: !!u.qr, code: u.lastDisconnect?.error?.output?.statusCode || "", msg: String(u.lastDisconnect?.error?.message || "").slice(0, 200) });
     if (u.qr) out({ ev: "qr", qr: u.qr });
     if (u.isNewLogin) out({ ev: "scanned" });          // QR отсканирован, идёт связывание
+    if (u.connection === "open") failures = 0;
     if (u.connection === "open") out({ ev: "open", who: String(sock.user?.id || "").split(":")[0].split("@")[0] });
     if (u.connection === "close") {
       const code = u.lastDisconnect?.error?.output?.statusCode;
@@ -31,7 +32,11 @@ async function connect() {
       if (code === DisconnectReason.restartRequired) return setTimeout(connect, 0);   // после скана — переподключиться
       out({ ev: "close", reason: String(code || "") });
       if (!state.creds.me) process.exit(0);           // QR так и не отсканировали — не крутить новые QR без человека
-      setTimeout(connect, 3000);
+      if (code === DisconnectReason.connectionReplaced) { log({ ev: "conflict", note: "вход открыт в другом месте (440): остановка без переподключения" }); process.exit(0); }
+      // Обрыв: пауза растёт 3 → 6 → 12 … до 5 минут и сбрасывается на открытом соединении (раньше — каждые 3 с: 25.12 набралось 111 повторов «503» за 10 минут).
+      const wait = Math.min(300000, 3000 * 2 ** Math.min(failures++, 7));
+      log({ ev: "retry", in_s: Math.round(wait / 1000) });
+      setTimeout(connect, wait);
     }
   });
   // Имена контактов и групп: Python хранит {jid: имя}; тексты сообщений в stderr/лог не пишем — только счётчики.

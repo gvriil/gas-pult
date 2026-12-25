@@ -21,7 +21,9 @@ SCRIPT = Path(__file__).with_name("wa_bridge.mjs")
 CLOSE = {"405": "WhatsApp не принял версию клиента (405) — пульт обновит компонент; повторите через минуту",
          "401": "WhatsApp отвязал это устройство — привяжите заново", "403": "WhatsApp отказал в доступе (403)",
          "408": "WhatsApp не ответил вовремя — проверьте сеть сервера и повторите",
-         "428": "соединение с WhatsApp закрылось — повторите", "440": "этот вход уже открыт на другом устройстве",
+         "428": "соединение с WhatsApp закрылось — повторите",
+         "440": "этот вход WhatsApp открыт ещё где-то (второй пульт, браузер или компьютер) — пульт остановил "
+                "переподключение, чтобы не выбивать его; закройте лишнее и нажмите «Переподключить»",
          "500": "WhatsApp отклонил вход (500) — повторите позже",
          "503": "WhatsApp временно недоступен — повторите позже"}
 
@@ -31,7 +33,7 @@ def why_closed(reason: str) -> str:
 
 
 class WhatsApp:
-    OPS = ("status", "link", "pair", "chats", "messages", "inbox")
+    OPS = ("status", "link", "pair", "chats", "messages", "inbox", "reconnect")
 
     def __init__(self, d: Path, node: str, mods: Path):
         self.d, self.node, self.mods = d, node, mods
@@ -49,9 +51,21 @@ class WhatsApp:
         if not M.account("whatsapp") and (self.auth / "creds.json").is_file():
             shutil.rmtree(self.auth, ignore_errors=True)
 
-    async def _spawn(self, fresh: bool = False):
+    def _conflict_left(self) -> float:
+        """Сколько секунд ещё не подключаемся после «440» (другой вход держит этот аккаунт); 0 — можно."""
+        st = M.link_state(self.d)
+        if st.get("state") != "conflict":
+            return 0.0
+        return max(0.0, float(st.get("at") or 0) + M.CONFLICT_COOLDOWN - time.time())
+
+    async def _spawn(self, fresh: bool = False, force: bool = False):
         if self.proc and self.proc.returncode is None:
             return
+        if not force and (left := self._conflict_left()):
+            self.closed = "440"
+            raise RuntimeError(why_closed("440") + f" (автоповтор через {int(left // 60) + 1} мин)")
+        if force:
+            M.set_link_state(self.d)
         if fresh:
             self._drop_failed_auth()
         self.auth.mkdir(exist_ok=True, mode=0o700)
@@ -94,6 +108,9 @@ class WhatsApp:
                 fut.set_result(ev)
             elif kind == "close" and ev.get("reason") != "logged_out":
                 self.closed = str(ev.get("reason") or "")
+                self.open = False
+                if self.closed == "440":                # вход занят другим: стоп и честный статус, а не цикл раз в 3 с
+                    M.set_link_state(self.d, "conflict", code="440")
             elif kind == "close" and ev.get("reason") == "logged_out":   # телефон отвязал устройство
                 (self.d / "account.json").unlink(missing_ok=True)
                 shutil.rmtree(self.auth, ignore_errors=True)
@@ -101,7 +118,10 @@ class WhatsApp:
 
     async def start(self):
         if self._linked():                              # привязан — сразу на связь: входящие придут сами
-            await self._spawn()
+            try:
+                await self._spawn()
+            except RuntimeError:                        # «440» недавно: ждём команды человека, мост при этом живёт
+                pass
 
     async def stop(self):
         if self.proc and self.proc.returncode is None:
@@ -113,6 +133,20 @@ class WhatsApp:
 
     async def status(self) -> dict:
         return {"linked": self._linked(), "open": self.open, "qr": bool(self.qr)}
+
+    async def reconnect(self) -> dict:
+        """«Переподключить» после «440»: человек закрыл лишний вход — подключаемся снова, ограничение снимается."""
+        if not self._linked():
+            raise RuntimeError("WhatsApp не привязан — привяжите устройство")
+        if self.proc and self.proc.returncode is None and self.open:
+            return {"open": True}
+        await self._spawn(force=True)
+        until = time.monotonic() + 20
+        while time.monotonic() < until and not self.open:
+            if self.proc.returncode is not None:
+                raise RuntimeError(self._why())
+            await asyncio.sleep(0.2)
+        return {"open": self.open}
 
     def _why(self) -> str:
         return why_closed(self.closed) if self.closed else "мост WhatsApp завершился — подробности в host.log"
@@ -162,9 +196,15 @@ class WhatsApp:
         code = str(ev.get("code") or "")
         return {"code": f"{code[:4]}-{code[4:]}" if len(code) == 8 else code}
 
-    async def _fresh(self):
-        """Только что запустились — дать WhatsApp пару секунд дослать то, что пришло, пока мост спал."""
-        await self._spawn()
+    async def _fresh(self, strict: bool = False):
+        """Только что запустились — дать WhatsApp пару секунд дослать то, что пришло, пока мост спал. «440» недавно:
+        чтение отдаёт сохранённое (без подключения), отправка (``strict``) — отказ с причиной."""
+        try:
+            await self._spawn()
+        except RuntimeError:
+            if strict or self.closed != "440":
+                raise
+            return
         wait = 4 - (time.monotonic() - self.started)
         if wait > 0:
             await asyncio.sleep(wait)
@@ -196,7 +236,7 @@ class WhatsApp:
         return {"messages": out}
 
     async def send(self, params: dict) -> dict:
-        await self._fresh()
+        await self._fresh(strict=True)
         if not self.open:
             raise RuntimeError("WhatsApp не на связи — попробуйте через минуту")
         rid = secrets.token_hex(4)
