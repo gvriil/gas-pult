@@ -2597,6 +2597,14 @@ async function api(path, body, raw, extra, signal) {
 // Шторка «Подтвердите кодом» — часть js/confirm.js (по требованию); одна на все запросы, что ждут подтверждения.
 let confirmWait = null;
 const confirmCode = () => confirmWait ||= part("confirm").then((m) => m.open()).finally(() => { confirmWait = null; });
+// Сбой — человеческим русским (T576): обрыв сети — одной фразой с подсказкой; русский текст сервера — как есть;
+// технический или английский — «что не вышло» и что делать. Сырой e.message в окнах не показываем.
+function errText(e, what = "Не получилось") {
+  if (e?.net || e?.name === "TimeoutError") return "Нет связи с сервером. Проверьте интернет и повторите.";
+  const m = String(e?.message || e || "").trim();
+  if (m && /[А-Яа-яЁё]/.test(m) && !/Traceback|Exception|Error:|errno|\bHTTP\b|https?:\/\/|\/home\/|\.py\b|\{["']/i.test(m)) return m;
+  return what + ". Повторите; если снова не выходит — напишите нам через «Отзыв».";
+}
 async function busy(btn, text, fn) {              // кнопка показывает, что работает, и не нажимается дважды
   const old = btn.innerHTML; btn.disabled = true; btn.textContent = text;
   try { return await fn(); } finally { if (btn.isConnected) { btn.disabled = false; btn.innerHTML = old; } }

@@ -8,7 +8,7 @@ export async function open() {
     const bg = sSheet("simple.settings", T("s.conn.title"), `<p class="s-lbl">${esc(T("s.conn.msg"))}</p><div id="sConnMsg"></div>
       <p class="s-lbl">${esc(T("s.conn.mail"))}</p><div class="scn-opts"><button class="btn ghost" type="button" data-mail="1">${ic("mail")}<span>${esc(T("s.conn.mail.btn"))}</span></button></div>`);
     bg.querySelector("[data-mail]").onclick = () => part("mailbox").then((m) => m.open());   // почта — тут же, без перехода в полный режим (T426)
-    try { (await part("messengers")).section(bg.querySelector("#sConnMsg")); } catch (e) {}
+    try { (await part("messengers")).section(bg.querySelector("#sConnMsg")); } catch (e) { const m = bg.querySelector("#sConnMsg"); if (m) m.innerHTML = `<p class="note">Мессенджеры не загрузились. ${esc(errText(e, "Сбой"))}</p>`; }
     return;
   }
   sSheet("simple.settings", T("s.conn.title"), `<p class="note">${esc(T("s.conn.admin"))}</p>
@@ -19,6 +19,6 @@ export async function open() {
     try {
       await api("/api/feedback", { text: T("s.conn.ask.text"), screen: "простой режим · подключения" });
       bg.remove(); toast(T("s.conn.asked"), 3500);
-    } catch (e) { b.disabled = false; toast(e.message, 4000); }
+    } catch (e) { b.disabled = false; toast(errText(e, "Не получилось"), 4000); }
   });
 }

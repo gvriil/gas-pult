@@ -82,3 +82,13 @@ def test_inbox_row_has_to_task_button_for_owner_t574():
     inbox = (WEB / "js" / "inbox.js").read_text(encoding="utf-8")
     assert 'data-mk="${esc(x.id)}"' in inbox and 'meta?.role === "owner"' in inbox   # «В задачу» в строке — владельцу
     assert '"/api/inbox/task", { id: mkb.dataset.mk }' in inbox      # то же действие, что в карточке
+
+
+def test_errors_are_human_and_not_silent_t576():
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    assert "function errText(e, what" in html and "Нет связи с сервером. Проверьте интернет" in html
+    for name in ("tasks", "sconnect", "connhealth", "connections"):
+        js = (WEB / "js" / f"{name}.js").read_text(encoding="utf-8")
+        assert "e.message" not in js.replace("e?.message", "") and "err.message" not in js, name   # сырого текста нет
+    sconnect = (WEB / "js" / "sconnect.js").read_text(encoding="utf-8")
+    assert "Поручения не загрузились" in TASKS and "Мессенджеры не загрузились" in sconnect
