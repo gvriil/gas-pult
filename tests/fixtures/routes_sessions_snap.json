@@ -178,7 +178,7 @@
     "usd": 0
    },
    "limits": null,
-   "tasks": null,
+   "tasks": {"open": 0, "waiting": 0, "q1": 0, "doing": 0, "urgent": 0, "command": {"open": 0, "waiting": 0, "doing": 0, "urgent": 0}},
    "fallback": []
   },
   [

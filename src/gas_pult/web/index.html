@@ -6781,12 +6781,12 @@ function tasksCount() {
 // Кнопка «Задачи» справа в шапке (владелец 21.11): только владельцу (задачи — его), число — сколько срочных
 function tasksTop() {
   const b = $("tasksTop"), t = taskNums(), n = t.urgent;
-  b.hidden = meta?.role !== "owner" || SIM.on;
+  b.hidden = !PERS() || SIM.on;           // T550: и у участника, админа — их личный список
   const html = ic("tasks") + (n ? `<b>${n > 99 ? "99+" : n}</b>` : "");
   if (b.innerHTML !== html) b.innerHTML = html;
   const lab = n ? tasksLabel({ ...t, doing: 0 }) : "Задачи";
   b.setAttribute("aria-label", lab); b.title = lab;
-  const sb = $("sTasks"); sb.hidden = meta?.role !== "owner" || !SIM.on;       // T455: и в простом режиме (владелец)
+  const sb = $("sTasks"); sb.hidden = !PERS() || !SIM.on;       // T455: и в простом режиме (владелец)
   if (sb.innerHTML !== html) sb.innerHTML = html;
   const slab = typeof T === "function" && SIM.on ? T("s.tasks") + (n ? ": " + n : "") : lab; sb.setAttribute("aria-label", slab); sb.title = slab;   // подпись простого режима — из словаря (ru/en)
 }
