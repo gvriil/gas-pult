@@ -107,6 +107,9 @@
   .toprow { padding: 8px 8px 8px 12px; display: flex; align-items: center; gap: 4px; }
   .tabsbar { padding: 0 12px 8px; } .tabsbar .seg { margin: 0; }
   .titles { flex: 1; min-width: 0; padding: 0 4px; }
+  /* телефон, внутренний экран («←» слева): задачи, входящие и тема — не в шапке, чтобы заголовок («Подключения») не сжимался до одной буквы */
+  @media (max-width: 520px) { .titles { min-width: 8em; }
+    .top:has(#backBtn:not([hidden])) :is(#tasksTop, #inboxBtn, #themeTop, #composeBtn) { display: none; } }
   #chatMoreBtn { display: none; } body.in-chat:not(.split):not(.focus) #chatMoreBtn { display: grid; }
   #tasksTop, #sTasks { position: relative; } body.focus #tasksTop { display: none !important; }   /* «Задачи» справа сверху (21.11) */
   #tasksTop b, #sTasks b { position: absolute; top: 3px; right: 2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--tq-red);
