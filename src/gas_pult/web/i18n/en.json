@@ -407,7 +407,7 @@
  "s.placeholder": "Write to the agent…",
  "s.send": "Send",
  "s.add": "Add",
- "s.add.title": "Add: the message goes into the current turn",
+ "s.add.title": "Add: the message is sent after the reply",
  "s.hold": "will be sent when the agent finishes its answer…",
  "s.hold.cancel": "Cancel",
  "s.hold.edit": "Edit",

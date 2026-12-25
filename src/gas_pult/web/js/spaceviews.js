@@ -211,8 +211,8 @@ async function chatDelete(body, name) {
   }
   if (body.w) NAV.gone.delete(body.w); projDone = null; refresh(); done();
   const why = d.kept ? ` · переписка осталась: она открыта в «${d.kept}»` : d.schedule === "paused" ? " · расписание на паузе" : "";
-  if (d.draft) toast("В поле ввода был неотправленный текст — он в корзине вместе с перепиской", 4500);
-  else if (d.trash) undoBar(`Удалено: «${label}»${why}`, () => chatUndo(d.trash, !!body.w, label), () => {}, 8000);
+  if (d.trash) undoBar(`Удалено: «${label}»${why}${d.draft ? " · неотправленный текст — в корзине вместе с перепиской" : ""}`, () => chatUndo(d.trash, !!body.w, label), () => {}, d.draft ? 12000 : 8000);
+  else if (d.draft) toast("В поле ввода был неотправленный текст — он в корзине вместе с перепиской", 4500);
   else toast(`Удалено: «${label}»${why}`, 4000);
 }
 

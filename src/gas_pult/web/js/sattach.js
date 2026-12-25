@@ -31,6 +31,6 @@ export function init() {
   const b = document.createElement("button");
   b.type = "button"; b.className = "tool"; b.id = "sPlus"; b.innerHTML = ic("attach");
   b.setAttribute("aria-label", T("s.attach")); b.title = T("s.attach");
-  b.onclick = () => input.click();
+  b.onclick = () => { if (SIM.ask) return sNudge(); input.click(); };   // сначала ответ на вопрос агента (T515)
   $("sInput").after(b); b.after(input);
 }
