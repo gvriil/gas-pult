@@ -93,8 +93,14 @@ export async function open() {
     if (OWN) sh.querySelector("#ibTask").onclick = () => busy(sh.querySelector("#ibTask"), "…", async () => {      // T378: одно нажатие — задача ядра задач
       try {
         const t = await api("/api/inbox/task", { id: x.id });
-        toast(t.dup ? tr("Задача уже есть — «Задачи»", "Task already exists — see Tasks") : tr("Задача создана — «Задачи»", "Task created — see Tasks"), 4000);
-        sh.remove();
+        // T505: человек остаётся в карточке сообщения; «Открыть задачу» — одно нажатие вместо 5–6 через список
+        sh.querySelector("#ibOut").innerHTML = `<div class="result ok">${ic("check")}<span>${t.dup ? tr("Задача уже есть.", "The task already exists.") : tr("Задача создана.", "Task created.")}</span></div>
+          <button class="btn cc-main" id="ibOpenTask" type="button">${tr("Открыть задачу", "Open the task")}</button>`;
+        sh.querySelector("#ibTask").hidden = true;
+        sh.querySelector("#ibOpenTask").onclick = async () => {
+          try { await part("tasks"); await tasksLoad(); sh.remove(); box.closest(".sheet-bg")?.remove(); taskSheet(t); }
+          catch (e3) { toast(tr("Не открылось — «Задачи» в шапке", "Could not open — use Tasks in the header"), 4000); }
+        };
       } catch (err) { sh.querySelector("#ibOut").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(cc.human(err.message))}</span></div>`; }
     });
     sh.querySelector("#ibRead").onclick = () => busy(sh.querySelector("#ibRead"), "…", async () => { await api("/api/inbox/read", { ids: [x.id] }); sh.remove(); load(); });
