@@ -6,7 +6,8 @@
 функция, поля — из её тела).
 Права — из таблиц ``access.py`` по той же формуле,
 что ``Handler.permit``. Описание пути — первая строка docstring обработчика маршрута: «GET /api/x — что делает»
-(``DESCR`` — только переопределение и поля, которых разбор не видит); новый путь — правка одного файла области.
+(``DESCR`` — только переопределение и поля, которых разбор не видит; новые — частями ``api_spec.d/<тема>.json``,
+без правки общего словаря); новый путь — правка одного файла области.
 
 Обновить документы после правки маршрутов или описаний::
 
@@ -844,6 +845,25 @@ DESCR: dict[str, str | tuple[str, str, str]] = {
                                 "telegram", "act", ""),
 }
 
+
+PARTS = Path(__file__).with_name("api_spec.d")
+
+
+def _load_parts() -> dict[str, str | tuple[str, str, str]]:
+    """Описания по частям (T250): ``api_spec.d/<тема>.json`` — ``{"/api/путь": "что делает"}`` или
+    ``["что делает", "вход: поля", "выход: поля"]``. Новый путь без своей docstring — отдельный файл на PR, а не
+    строка в общем ``DESCR``: параллельные PR не правят одно место (как ``changelog.d``). Путь и в ``DESCR``, и в
+    части — ошибка."""
+    out: dict[str, str | tuple[str, str, str]] = {}
+    for f in sorted(PARTS.glob("*.json")) if PARTS.is_dir() else []:
+        for path, v in json.loads(f.read_text(encoding="utf-8")).items():
+            if path in DESCR or path in out:
+                raise ValueError(f"{f.name}: описание {path} уже есть в DESCR или другой части")
+            out[path] = v if isinstance(v, str) else tuple(v)
+    return out
+
+
+DESCR.update(_load_parts())
 
 # ------------------------------------------------------------------------------------------------------ сборка
 GROUPS = (   # раздел документа → первые части пути (по порядку: первое совпадение)
