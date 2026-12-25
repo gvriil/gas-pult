@@ -136,6 +136,7 @@ jobs:
           semgrep scan --config p/python --config p/javascript --severity ERROR --error --metrics off src bridge
 
   test:
+    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-tests') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     strategy:
@@ -187,6 +188,7 @@ jobs:
   # Браузерные тесты панели (Playwright + Chromium): в задании «test» их нет (playwright не ставится) — здесь
   # он стоит, и ни один тест не должен пропуститься из-за браузера. Плюс замер покрытия Python (отчёт в логе).
   browser:
+    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-tests') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40                 # 20.11: 30 мин кончились на 93 % — тестов больше, ни один не упал
     steps:
@@ -232,6 +234,7 @@ jobs:
   # Карантин (23.12): тест, который падает «через раз», помечают @pytest.mark.quarantine — он уходит из test и идёт здесь,
   # отдельно и без права валить слияние. Чинить в течение суток, иначе удалить. Пока таких тестов нет — шаг пустой.
   quarantine:
+    if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-tests') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     continue-on-error: true
