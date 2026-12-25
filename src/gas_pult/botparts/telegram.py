@@ -90,7 +90,21 @@ class TelegramPart:
                 self.mail_one(chat, text)
 
     def _hub(self):
-        return self.__dict__.setdefault("_push", webpush.Hub(self.cfg.data / "push"))
+        if "_push" not in self.__dict__:
+            self._push = webpush.Hub(self.cfg.data / "push")
+            self._push.on_empty = self.push_empty
+        return self._push
+
+    def push_empty(self, uid, label: str):
+        """Отпало последнее устройство: раньше пуши пропадали молча (владелец 25.12). Гостю без Telegram не пишем."""
+        if int(uid) <= 0:
+            return
+        try:
+            self.send(int(uid), f"🔕 Уведомления на телефон больше не приходят: «{label}» отключилось. Откройте "
+                                f"{brand.NAME_RU} на этом устройстве — подписка восстановится сама. Не помогло: "
+                                "«Настройки» → «Уведомления» → «На этом устройстве».")
+        except (TelegramError, OSError) as e:
+            print("push_empty:", type(e).__name__, flush=True)
 
     def channels(self, uid: int, kind: str, action: bool = False) -> set[str]:
         """Каналы владельца ``uid`` для события ``kind``. Бот без данных (заготовка в тестах) — только Telegram."""

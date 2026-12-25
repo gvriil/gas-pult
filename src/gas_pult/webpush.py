@@ -9,7 +9,8 @@
   (``/api/push/last``, по куке входа) и показывает уведомление — шифровать содержимое не нужно;
 - подписки — у каждого свои (``uid``), ``<data>/push/subs.json`` (0600); адрес подписки — только у известных
   служб пуша (Google, Mozilla, Apple, Microsoft): сервер не ходит по чужим адресам;
-- служба ответила 404/410 — подписка устарела, удаляем.
+- служба ответила 404/410 — подписка устарела, удаляем; устройств не осталось — зовём ``on_empty`` (бот пишет в
+  Telegram). Браузер с включёнными уведомлениями при открытии Лагоды сам подписывается заново (``js/push.js: heal``);
 iPhone: пуш получает только панель, добавленная на экран «Домой» (iOS 16.4+).
 """
 
@@ -79,6 +80,8 @@ def ep_id(endpoint: str) -> str:
 class Hub:
     """Подписки, ключи и короткий «ящик» сообщений каждого человека."""
 
+    on_empty = None                        # on_empty(uid, подпись устройства) — отпало последнее устройство человека
+
     def __init__(self, folder: Path, openssl: str = "openssl"):
         self.dir, self.openssl = Path(folder), openssl
         self.lock = threading.Lock()
@@ -139,6 +142,7 @@ class Hub:
                    "created": int(time.time()), "ok": None}
             d[str(uid)] = [*mine, rec][-10:]                 # не больше 10 устройств у человека
             self._save("subs.json", d)
+        self._off(uid, ep_id(ep), False)
         return {"id": ep_id(ep), "label": rec["label"]}
 
     def remove(self, uid, dev: str) -> bool:
@@ -148,7 +152,23 @@ class Hub:
             left = [x for x in was if ep_id(x["endpoint"]) != dev and x["endpoint"] != dev]
             d[str(uid)] = left
             self._save("subs.json", d)
+        for x in was:
+            if x not in left:
+                self._off(uid, ep_id(x["endpoint"]), True)
         return len(left) != len(was)
+
+    def _off(self, uid, dev: str, on: bool):
+        """Помнить, что устройство отключил человек (off.json): такое само не подпишется (``js/push.js: heal``)."""
+        with self._locked("off.json"):
+            d = self._load("off.json")
+            was = d.get(str(uid), [])
+            now = [*(x for x in was if x != dev), *([dev] if on else [])][-30:]
+            if now != was:
+                d[str(uid)] = now
+                self._save("off.json", d)
+
+    def off(self, uid) -> list[str]:
+        return self._load("off.json").get(str(uid), [])
 
     def devices(self, uid) -> list[dict]:
         return [{"id": ep_id(x["endpoint"]), "label": x.get("label") or "Устройство", "created": x.get("created"),
@@ -173,17 +193,20 @@ class Hub:
 
     def _send_all(self, uid, subs: list[dict]):
         for s in subs:
-            code = self.send(s)
+            code, empty = self.send(s), False
             with self._locked("subs.json"):
                 d = self._load("subs.json")
                 cur = d.get(str(uid), [])
                 if code in (404, 410):                    # подписка устарела — убрать
                     d[str(uid)] = [x for x in cur if x["endpoint"] != s["endpoint"]]
+                    empty = bool(cur) and not d[str(uid)]
                 else:
                     for x in cur:
                         if x["endpoint"] == s["endpoint"]:
                             x["ok"] = code is not None and 200 <= code < 300
                 self._save("subs.json", d)
+            if empty and self.on_empty:
+                self.on_empty(uid, s.get("label") or "Устройство")
 
     def send(self, s: dict) -> int | None:
         """Пуш без содержимого. Код ответа службы или None (нет связи)."""

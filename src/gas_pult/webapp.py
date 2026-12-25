@@ -1027,6 +1027,15 @@ SW_JS = """self.addEventListener("push", (e) => {   // сигнал без со�
     }
   }));
 });
+self.addEventListener("pushsubscriptionchange", (e) => {   // браузер сменил адрес подписки — сразу сообщить новый
+  e.waitUntil((async () => {
+    const o = e.oldSubscription && e.oldSubscription.options;
+    const sub = e.newSubscription || (o ? await self.registration.pushManager.subscribe(
+      { userVisibleOnly: true, applicationServerKey: o.applicationServerKey }) : null);
+    if (sub) await fetch("/api/push/subscribe", { method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sub: sub.toJSON(), label: "Браузер" }) });
+  })().catch(() => {}));                         // не вышло — подпишется при следующем открытии (js/push.js: heal)
+});
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
   const id = e.notification.data && e.notification.data.id;

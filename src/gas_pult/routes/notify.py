@@ -24,7 +24,7 @@ def push_get(self, path: str, q: dict):
     if path == "/api/push/key":
         return {"key": panel.push.public_key()}
     if path == "/api/push/devices":
-        return {"devices": panel.push.devices(uid)}
+        return {"devices": panel.push.devices(uid), "off": panel.push.off(uid)}   # off — отключил сам человек
     return {"items": panel.push.pending(uid, q.get("dev", [""])[0][:32])}
 
 

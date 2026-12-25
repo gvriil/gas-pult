@@ -1905,13 +1905,13 @@
 
 - Кто: любой вошедший · метки: `SPACE_OK`, `SLINK_NO`
 - Что делает: Уведомления: последнее (текст по сигналу без содержимого)
-- Вход: `dev` · выход: `key`, `devices`, `items`
+- Вход: `dev` · выход: `key`, `devices`, `off`, `items`
 
 ### `GET /api/push/key`
 
 - Кто: любой вошедший · метки: `SPACE_OK`, `SLINK_NO`
 - Что делает: Уведомления на телефон: ключ VAPID
-- Вход: `dev` · выход: `key`, `devices`, `items`
+- Вход: `dev` · выход: `key`, `devices`, `off`, `items`
 
 ### `POST /api/push/test`
 
@@ -1923,7 +1923,7 @@
 
 - Кто: любой вошедший · метки: `SPACE_OK`, `SLINK_NO`
 - Что делает: Уведомления: свои устройства
-- Вход: `dev` · выход: `key`, `devices`, `items`
+- Вход: `dev` · выход: `key`, `devices`, `off`, `items`
 
 ### `POST /api/push/subscribe`
 

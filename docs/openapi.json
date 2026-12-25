@@ -4057,6 +4057,7 @@
          "properties": {
           "key": {},
           "devices": {},
+          "off": {},
           "items": {}
          }
         }
@@ -5051,6 +5052,7 @@
          "properties": {
           "key": {},
           "devices": {},
+          "off": {},
           "items": {}
          }
         }
@@ -15922,6 +15924,7 @@
          "properties": {
           "key": {},
           "devices": {},
+          "off": {},
           "items": {}
          }
         }
