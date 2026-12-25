@@ -42,7 +42,7 @@ def test_admin_limits(web):  # noqa: F811
     assert p.people.role(OTHER_ADMIN) == "admin"
     assert req(base, "/api/people/role", {"id": OWNER, "role": "member"}, tok)[0] == 400
     for path in ("/api/keys", "/api/cost/limits", "/api/run", "/api/models", "/api/space/budget/add",
-                 "/api/tasks/add", "/api/bridge/pair", "/api/team"):
+                 "/api/tasks/run", "/api/bridge/pair", "/api/team"):
         st, _, d = req(base, path, {}, tok)
         assert st == 403 and "только владелец" in d["error"], path
     assert req(base, "/api/people/remove", {"id": MEMBER}, tok)[0] == 200    # участника — может

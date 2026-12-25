@@ -9132,7 +9132,7 @@
     ],
     "operationId": "post_tasks_add",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -11105,7 +11105,7 @@
     ],
     "operationId": "post_tasks_update",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -13287,7 +13287,7 @@
     ],
     "operationId": "get_tasks",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [
@@ -17077,7 +17077,7 @@
     ],
     "operationId": "post_tasks_remove",
     "x-access": {
-     "role": "owner",
+     "role": "member",
      "tags": []
     },
     "security": [

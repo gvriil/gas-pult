@@ -27,10 +27,10 @@ OWNER_ONLY = {"/api/bridge/devices", "/api/bridge/pair", "/api/bridge/revoke", "
               "/api/model/default", "/api/balance/clear", "/api/module/delete", *TERM,
               "/api/stopped/clear",
               "/api/desktop/open",
-              "/api/tasks", "/api/tracks", "/api/tracks/act", "/api/attention", "/api/attention/snooze",
+              "/api/tracks", "/api/tracks/act", "/api/attention", "/api/attention/snooze",
               "/api/deadlines", "/api/board",
               "/api/overview",
-              "/api/tasks/add", "/api/tasks/update", "/api/tasks/remove", "/api/tasks/run",
+              "/api/tasks/run",
               "/api/focus/asks", "/api/focus/ask/allow",
               "/api/spaces", "/api/invite/new", "/api/space/task", "/api/space/connect", "/api/space/budget/add",
               "/api/setup/status", "/api/setup/login", "/api/setup/code", "/api/setup/cancel", "/api/setup/logout",
@@ -74,6 +74,8 @@ MEMBER_ONLY |= set(TTY) | {"/api/focus/list"}     # «Фокус-ссылки»:
 # фильтрует
 # по человеку (``Panel.chat_trash_list / chat_restore / chat_delete(person=)``): чужого нет ни в списке, ни по id
 MEMBER_ONLY |= {"/api/chat/trash"}
+PERSONAL_TASKS = {"/api/tasks", "/api/tasks/add", "/api/tasks/update", "/api/tasks/remove"}
+MEMBER_ONLY |= PERSONAL_TASKS      # T550: свои задачи — участнику и админу; владелец — свой список (routes/tasks.py)
 OWNER_PRESETS = {"stdio"}               # своя программа на сервере — только владельцу
 SELFTEST = "/api/selftest"               # автотест поставщиков (selftest.py): итог и «Проверить сейчас» — владельцу
 OWNER_ONLY |= {SELFTEST}
@@ -220,6 +222,7 @@ SPACE_EMPTY = {"/api/mcp": {"servers": [], "presets": [], "connectors": [], "car
 # метки — красная проверка rules (``api_spec.unlabeled``), а не молчаливый 403 у клиента. Открыть адрес участнику —
 # перенести его в SPACE_OK (его тут же проверит test_space_isolation).
 SPACE_CLOSED = frozenset({
+    *PERSONAL_TASKS,                      # личные задачи (T550): в пространстве пока закрыты — шаг позже
     *MESSENGERS, *MAILBOX, *INBOX,
     "/api/active", "/api/agy", "/api/agy/prefs", "/api/bridge/bridge.mjs", "/api/bridge/claim", "/api/bridge/code",
     "/api/bridge/install.ps1", "/api/bridge/install.sh", "/api/bridge/rpc", "/api/bridge/ws", "/api/commands",

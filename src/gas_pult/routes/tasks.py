@@ -8,7 +8,7 @@
 
 import json
 
-from gas_pult import attention, board, deadlines, overview, tracks
+from gas_pult import attention, board, deadlines, mytasks, overview, tracks
 from gas_pult.routes import SENT
 
 
@@ -18,11 +18,21 @@ def brief(self, q: dict):
     return panel.brief_get(self.terms_uid(), q.get("fresh") == "1")
 
 
+def book(self):
+    """(список, личный ли): владелец — общий список (#203), участник и админ — свой файл по входу (T550, ``mytasks``).
+    Кто это — по сессии (``who``/``terms_uid``), поле запроса ничего не решает."""
+    if self.who()[1] == "owner":
+        return self.panel.tasks, False
+    return mytasks.book(self.panel.cfg.data, self.terms_uid()), True
+
+
 def tasks(self, q: dict):
-    """GET /api/tasks — задачи владельца (#203): не менялись — 304 без тела"""
+    """GET /api/tasks — задачи владельца (#203) или личный список участника/админа (T550): не менялись — 304"""
     panel = self.panel
-    etag = panel.tasks.etag()
-    body = json.dumps({"tasks": panel.task_list()}, ensure_ascii=False).encode()
+    store, mine = book(self)
+    etag = store.etag()
+    body = json.dumps({"tasks": [{**t, "chat_now": "", "chat_name": ""} for t in store.list()] if mine
+                       else panel.task_list()}, ensure_ascii=False).encode()
     self.reply(200, body, etag=etag)
     return SENT
 
@@ -43,20 +53,23 @@ def brief_act(self, b: dict):
 
 
 def tasks_add(self, b: dict):
-    """POST /api/tasks/add — задача владельца руками (#203)"""
-    panel = self.panel
-    return panel.tasks.add(b, by="owner")
+    """POST /api/tasks/add — задача владельца руками (#203); у участника и админа — в личный список (T550)"""
+    store, mine = book(self)
+    return store.add(mytasks.scrub(b), by="member") if mine else store.add(b, by="owner")
 
 
 def tasks_update(self, b: dict):
     """POST /api/tasks/update — статус, «что дальше» и поля задачи"""
-    panel = self.panel
+    store, mine = book(self)
     tid = str(b.get("id") or "")
+    if mine and b.get("act"):
+        raise PermissionError("исполнитель и запуск задач — у владельца")
     if what := str(b.get("act") or ""):     # исполнитель взял, отметил, закончил, оставил (taskruns.py); и через API v1
-        return panel.tasks.act(tid, what, {"who": str(b.get("who") or "человек"), "chat": ""},
+        return store.act(tid, what, {"who": str(b.get("who") or "человек"), "chat": ""},
                                text=str(b.get("text") or ""), proof=str(b.get("proof") or ""),
                                files=b.get("files") or (), force=b.get("force") is True)
-    x = panel.tasks.update(tid, {k: v for k, v in b.items() if k != "id"})
+    d = {k: v for k, v in b.items() if k != "id"}
+    x = store.update(tid, mytasks.scrub(d) if mine else d)
     if "answer" in b:                       # ответ на решение — в журнал подтверждений (Н9): кто, где, итог
         self.audit("decision", tid, kind=str(x.get("kind") or ""), status=str(x.get("status") or ""),
                    res=str(x.get("answer") or "")[:60])
@@ -65,8 +78,11 @@ def tasks_update(self, b: dict):
 
 def tasks_remove(self, b: dict):
     """POST /api/tasks/remove"""
-    panel = self.panel
-    return {"ok": panel.tasks.remove(str(b.get("id") or ""))}
+    store, mine = book(self)
+    ok = store.remove(str(b.get("id") or ""))
+    if mine and not ok:
+        raise LookupError("задачи уже нет")           # чужого номера в личном списке нет — 404
+    return {"ok": ok}
 
 
 def tasks_run(self, b: dict):

@@ -276,7 +276,7 @@ TASKS = [
     ("/api/brief?fresh=1", None, ""),
     ("/api/tasks", None, ""),
     ("/api/tasks", None, "", "etag"),                   # не менялись — 304 без тела
-    ("/api/tasks", None, "", "viewer"),                 # только владельцу — 403 до таблиц
+    ("/api/tasks", None, "", "viewer"),                 # наблюдателю — 403 (личные списки — участнику и выше, T550)
     ("/api/tasks", None, "", "v1"),                     # /api/v1/tasks — токен с группой «tasks»
     ("/api/brief/prefs", J({"time": "08:00"}).encode(), JS),
     ("/api/brief/prefs", J({"time": "bad"}).encode(), JS),
