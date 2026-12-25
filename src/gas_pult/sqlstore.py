@@ -538,6 +538,11 @@ def backup(data, force: bool = False) -> Path | None:
                 if src.exists():
                     shutil.copyfile(src, dest / src.name)
                     (dest / src.name).chmod(0o600)
+        if (data / "tasks").is_dir():             # личные списки задач (mytasks.py, T550): обычный JSON, не коллекция
+            (dest / "tasks").mkdir(mode=0o700)
+            for src in sorted((data / "tasks").glob("*.json")):
+                shutil.copyfile(src, dest / "tasks" / src.name)
+                (dest / "tasks" / src.name).chmod(0o600)
         with tx(con):
             for k, v in (("backup", str(dest)), ("backup_set", json.dumps(sorted(covered | set(names))))):
                 con.execute("INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v",
@@ -583,6 +588,9 @@ def status(data) -> dict:
     out["size"] = db_path(data).stat().st_size
     r = con.execute("SELECT v FROM meta WHERE k = 'backup'").fetchone()
     out["backup"] = r[0] if r else ""
+    lists = sorted((data / "tasks").glob("*.json")) if (data / "tasks").is_dir() else []
+    out["personal_tasks"] = {"files": len(lists), "json_only": True, "mode_dir": (data / "tasks").is_dir() and
+                             oct((data / "tasks").stat().st_mode & 0o777)}      # личные списки: JSON, не SQLite (T550)
     for f in files(data):
         info = _info(con, f.name)
         n = con.execute("SELECT COUNT(*) FROM kv WHERE collection = ?", (f.name,)).fetchone()[0]
