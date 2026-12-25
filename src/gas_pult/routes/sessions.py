@@ -67,7 +67,7 @@ def sessions_list(self, q: dict):
                 "cost": panel.cost_summary(pool),
                 # лимиты подписки (5 часов, неделя) и время сброса — учётка владельца, видит только он
                 "limits": ctxsnap.limits() if role == "owner" else None,
-                "tasks": tasks_info(panel) if role == "owner" else None,   # #203; T418: + красные поручения
+                "tasks": tasks_info(self, panel, role),   # #203; T418: + красные поручения
                 "fallback": [{k: x.get(k) for k in ("ts", "w", "text")}
                              for x in fallback.recent(panel.pult.state())]}
     if self.focused is not None:

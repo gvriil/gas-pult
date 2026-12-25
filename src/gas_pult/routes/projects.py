@@ -26,6 +26,7 @@ from gas_pult import (
     focus,
     instr_space,
     msgpin,
+    mytasks,
     projects,
     space_projects,
     spaces,
@@ -34,10 +35,16 @@ from gas_pult import (
 )
 
 
-def tasks_info(panel):
-    """Счётчики задач для шапки: ``open_count`` + ``trk_red`` — красные «Поручения» (T418). Не словарь — как есть."""
-    n = panel.tasks.open_count()
-    return {**n, "trk_red": tracks.red_count()} if isinstance(n, dict) else n
+def tasks_info(self, panel, role: str):
+    """Счётчики «Задач» для шапки. Владелец — общий список (+ ``trk_red``, T418); участник и админ — свой личный
+    (T550, ``mytasks``); наблюдатель и прочие — ``None``. Не словарь (заглушки тестов) — как есть."""
+    if role == "owner":
+        n = panel.tasks.open_count()
+        return {**n, "trk_red": tracks.red_count()} if isinstance(n, dict) else n
+    if role in ("admin", "member") and not self.space():
+        with contextlib.suppress(PermissionError):
+            return mytasks.book(panel.cfg.data, self.terms_uid()).open_count()
+    return None
 
 
 def list_sig(self, role: str = ""):
@@ -75,7 +82,7 @@ def projects_list(self, q: dict):
                 "order": projects.order_of(panel.project_data(), pinner),   # свой порядок (20.11)
                 "sessions": ss, "moving": moving, "now": time.time(), "host": panel.cfg.host, "build": build,
                 "limits": ctxsnap.limits() if role == "owner" else None,
-                "tasks": tasks_info(panel) if role == "owner" else None,   # #203; T418: + красные поручения
+                "tasks": tasks_info(self, panel, role),   # #203; T418: + красные поручения
                 "new_root": projects.tilde(str(panel.pult.module_root()), panel.pult.home),   # «Новый проект»
                 # проекты пространств — владельцу и админу, в группе «Пространства» (GAS-38, добавлено)
                 "space_projects": panel.owner_space_projects(ss) if role in ("owner", "admin") else [],

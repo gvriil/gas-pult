@@ -39,7 +39,7 @@ def test_inbox_empty_has_next_step_t486():
 
 def test_simple_mode_has_tasks_button_t455():
     html = (WEB / "index.html").read_text(encoding="utf-8")
-    assert 'id="sTasks"' in html and 'sb.hidden = meta?.role !== "owner" || !SIM.on' in html
+    assert 'id="sTasks"' in html and 'sb.hidden = !PERS() || !SIM.on' in html
     assert 'SIM.on = true; document.body.classList.add("simple-on"); tasksTop();' in html
     for lang in ("ru", "en"):
         assert '"s.tasks"' in (WEB / "i18n" / f"{lang}.json").read_text(encoding="utf-8")

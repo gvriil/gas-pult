@@ -118,3 +118,22 @@ def test_bad_key_refused():
         except PermissionError:
             continue
         raise AssertionError(bad)
+
+
+def test_header_counts_are_personal(web):  # noqa: F811
+    p, base = web
+    tk = setup(p)
+    p.tasks.add({"title": "Дело владельца", "next": "сделать"}, by="owner")
+    for _ in range(2):
+        req(base, "/api/tasks/add", {"title": "А", "next": "шаг"}, tk[A])
+    count = lambda tok: (req(base, "/api/sessions", token=tok)[2].get("tasks") or {}).get("open")  # noqa: E731
+    assert count(tk[OWNER]) == 1 and count(tk[A]) == 2 and count(tk[B]) == 0 and count(tk[ADM]) == 0
+    assert req(base, "/api/sessions", token=tk[VIEW])[2].get("tasks") is None      # наблюдателю счётчика нет
+
+
+def test_ui_shows_button_to_people_and_skips_tracks():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
+    html, js = (root / "index.html").read_text("utf-8"), (root / "js" / "tasks.js").read_text("utf-8")
+    assert "b.hidden = !PERS() || SIM.on;" in html and 'sb.hidden = !PERS() || !SIM.on;' in html
+    assert 'if (meta?.role === "owner") api("/api/tracks")' in js                  # «Поручения» — только владельцу

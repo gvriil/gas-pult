@@ -237,7 +237,7 @@ function tasksSheet(keep) {
     <button type="button" id="trkJump" class="tsk-jump" hidden></button>
     ${body}<div id="trkBox">${trkHtml(f)}</div><div id="trkDone">${trkDoneHtml(f)}</div><button class="cancel" data-close>Закрыть</button></div>`;
   document.body.append(bg);
-  api("/api/tracks").then((d) => { TRK = d; trkPaint(bg); }).catch((e) => bg.querySelector("#trkBox")?.insertAdjacentHTML("afterbegin", `<div class="result bad">${ic("warn")}<span>Поручения не загрузились. ${esc(errText(e, "Сбой сервера"))}</span></div>`));
+  if (meta?.role === "owner") api("/api/tracks").then((d) => { TRK = d; trkPaint(bg); }).catch((e) => bg.querySelector("#trkBox")?.insertAdjacentHTML("afterbegin", `<div class="result bad">${ic("warn")}<span>Поручения не загрузились. ${esc(errText(e, "Сбой сервера"))}</span></div>`));
   const sh = bg.firstElementChild, byId = (id) => TASKS.find((x) => x.id === id);
   bg.addEventListener("click", (e) => {
     if (e.target === bg || e.target.closest("[data-close]")) return bg.remove();
