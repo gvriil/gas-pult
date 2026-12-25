@@ -58,3 +58,9 @@ def test_task_card_touch_targets_and_help_gap_t532_t533():
     assert ".tsk-ok .i { width: 14px; height: 14px; opacity: .4; }" in TASKS            # галочка видна без наведения
     assert ".sheet.tsk .tsk-add { margin-top: 20px; }" in TASKS
     assert ".cn-jump button { flex: none; min-height: 44px;" in conn
+
+
+def test_decision_back_on_top_and_mic_hidden_on_connections_t549_t558():
+    voice = (WEB / "js" / "onevoice.js").read_text(encoding="utf-8")
+    assert 'class="dc-back" data-a="back"' in DEC and ".dc .dc-back {" in DEC
+    assert "body:has(.cn-search) #oneMic" in voice

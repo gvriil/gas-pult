@@ -140,7 +140,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   #oneMic, #ovMic { display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--accent-primary); color: var(--on-accent); cursor: pointer; }
   #oneMic { position: fixed; z-index: 5; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom)); width: 72px; height: 72px; box-shadow: 0 4px 16px rgba(0,0,0,.24); }
   #oneMic .i, #ovMic .i { width: 30px; height: 30px; color: inherit; }
-  body.in-chat #oneMic, body.simple-on #oneMic, body.on-login #oneMic, body:has(.sheet-bg) #oneMic { display: none; }
+  body.in-chat #oneMic, body.simple-on #oneMic, body.on-login #oneMic, body:has(.sheet-bg) #oneMic, body:has(.cn-search) #oneMic { display: none; }   /* T558: на «Подключениях» не закрывает карточки */
   .spaces button.sp-say { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--on-accent); } .spaces button.sp-say .i { color: inherit; }
   body:not(.in-chat) #home, body:not(.in-chat) #content { padding-bottom: 108px; }
   body:not(.in-chat) .spaces button.sp-say { display: none; }   /* на главной микрофон уже есть внизу — не дублируем (T498) */

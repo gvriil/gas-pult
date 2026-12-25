@@ -39,6 +39,7 @@ const CSS = `.dc { padding: 8px 16px 8px; } .dc .dt { margin: 0 0 10px; font-siz
 .dc .dt { padding-right: 124px; }                      /* T456: пилюля «Подсказать» справа не наезжает на заголовок */
 .dc .acts.main { grid-template-columns: 1fr; }                        /* варианты ответа — по одному в строку, всегда на виду выше подробностей */
 .dc .acts.main:has(> :nth-child(2):last-child) { grid-template-columns: 1fr 1fr; }   /* «Да / Нет» — рядом */
+.dc .dc-back { display: block; min-height: 44px; margin: 0 0 4px -8px; padding: 0 8px; border: 0; background: none; color: var(--accent-primary); font: inherit; font-weight: 600; cursor: pointer; }   /* T549/T533: возврат виден сверху — внизу кнопку может обрезать */
 .dc .dm { margin: 0 0 8px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); }
 .dc .dmore { margin: 8px 0 10px; } .dc .dmore summary { min-height: 44px; display: flex; align-items: center; }
 .dc .evid { margin: 0 0 8px; padding-left: 18px; }
@@ -82,6 +83,7 @@ export function open(t, ctx) {
   const answers = t.clarify ? "" : extra.length ? extra.map((o, i) => `<button class="btn" data-o="${i}">${esc(o)}</button>`).join("")
     : `<button class="btn" data-a="yes">Да</button><button class="btn ghost" data-a="no">Нет</button>`;
   bg.innerHTML = `<div class="sheet" role="dialog" aria-label="Решение"><div class="dc">
+    <button type="button" class="dc-back" data-a="back">← К списку задач</button>
     <div class="dt" role="heading" aria-level="2">${gloss(t.title)}</div>
     <p class="dm">${mline.join(" · ")}</p>
     ${t.question && t.question !== t.title ? `<p class="dp">${gloss(t.question)}</p>` : ""}
