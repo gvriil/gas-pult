@@ -24,8 +24,10 @@ globalThis.toast = (t) => toasts.push(t);
 globalThis.copyText = async (t, msg) => { copied.push([t, msg]); return true; };
 globalThis.part = async () => ({ remember() {}, again() {} });
 Object.defineProperty(globalThis, "navigator", { value: { userAgent: "Mozilla" }, configurable: true });
-globalThis.URL.createObjectURL = () => "blob:x"; globalThis.URL.revokeObjectURL = () => {};
-globalThis.document = { createElement: () => ({ click() { clicks.push(this.download); } }), body: { append() {} } };
+globalThis.URL.createObjectURL = () => "blob:x";
+globalThis.URL.revokeObjectURL = () => {};
+globalThis.document = { body: { append() {} },
+  createElement: () => ({ click() { clicks.push(this.download); }, remove() {} }) };
 const labels = (ctx, meta) => { globalThis.meta = meta; return moreItems(ctx).map((x) => (x.sep ? "—" : x.label)); };
 const base = { text: "Позвонить поставщику", role: "assistant", ts: "2026-12-20 10:00", i: 5, w: "@1",
   s: { id: "@1", title: "Магазин" }, last: false, viewer: false, field: {} };
@@ -40,9 +42,12 @@ out.chatv = labels({ ...base, chatv: true, i: undefined, w: undefined }, { role:
 out.empty = labels({ ...base, text: "  " }, { role: "owner", space: "" });
 const d = docOf("## Итог дня\\n\\nПродали **12** штук", { role: "assistant", ts: "2026-12-20 10:00", chat: "Магазин" });
 out.doc = d; out.slug = [slug("Привет, мир!"), slug("???"), slug("a".repeat(80)).length];
-await toDoc({ ...base, text: "Итог" }, { copyOnly: false }); out.download = [clicks.at(-1), toasts.at(-1)];
-await toDoc({ ...base, text: "Итог" }, { copyOnly: true }); out.copy = [copied.at(-1)[0].startsWith("# Итог"), copied.at(-1)[1]];
-await toDoc({ ...base, text: "" }, {}); out.emptyDoc = toasts.at(-1);
+await toDoc({ ...base, text: "Итог" }, { copyOnly: false });
+out.download = [clicks.at(-1), toasts.at(-1)];
+await toDoc({ ...base, text: "Итог" }, { copyOnly: true });
+out.copy = [copied.at(-1)[0].startsWith("# Итог"), copied.at(-1)[1]];
+await toDoc({ ...base, text: "" }, {});
+out.emptyDoc = toasts.at(-1);
 console.log(JSON.stringify(out));
 """
 
@@ -83,7 +88,7 @@ def test_document_text_name_and_fallbacks():
 def test_page_has_one_more_button_and_no_row_of_icons():
     html = (WEB / "index.html").read_text(encoding="utf-8")
     assert 'class="icon-btn sm mmore" data-mmore="1" aria-haspopup="menu"' in html
-    assert ".icon-btn.mmore { width: 44px; height: 44px; min-width: 44px;" in html      # зона нажатия 44 px
+    assert ".icon-btn.sm.mmore { width: 44px; height: 44px; min-width: 44px;" in html      # зона нажатия 44 px
     for old in ("data-mpin", "data-mquote", "data-magain", "data-mtask", "data-mrem"):
         assert old not in html, old                                                      # значки ушли в меню
     assert html.count("${mMoreBtn()}") >= 6
