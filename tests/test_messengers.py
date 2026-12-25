@@ -497,3 +497,134 @@ def test_backend_for_each_service(monkeypatch):
     assert callable(M.signal_bin)
     assert type(H.backend_for("signal", M.svc_dir("signal"))).__name__ == "Signal"
     assert type(H.backend_for("whatsapp", M.svc_dir("whatsapp"))).__name__ == "WhatsApp"
+
+
+# ---------- один мост на папку входа; «440» — стоп, а не цикл (GAS: T591 шаг 0, 25.12) ----------
+def test_second_bridge_on_the_same_folder_leaves_and_keeps_first_socket(tmp_path, monkeypatch):
+    """25.12 два подключения одного входа выбивали друг друга (1 313 обрывов «440»), второй мост ещё и стирал сокет
+    первого. Теперь замок на папку: второй процесс уходит сразу, сокет и первый мост целы."""
+    root = tmp_path / "msg"
+    monkeypatch.setenv("GAS_MSG_DIR", str(root))
+    M.consent("whatsapp", 1, True)
+    d = M.svc_dir("whatsapp")
+    first = M.acquire_lock(d)
+    assert first is not None and mode(d / "host.lock") == 0o600
+    assert (d / "host.lock").read_text() == str(os.getpid())
+    assert M.acquire_lock(d) is None                                  # второй: папка занята
+    sock = d / "host.sock"
+    sock.write_text("первый")
+    assert H.main(["whatsapp"]) == 0 and sock.read_text() == "первый"       # ушёл, ничего не стёр
+    first.close()
+    again = M.acquire_lock(d)                                         # первый вышел — замок свободен
+    assert again is not None
+    again.close()
+
+
+def test_lock_is_per_folder_so_people_do_not_block_each_other(tmp_path, monkeypatch):
+    monkeypatch.setenv("GAS_MSG_DIR", str(tmp_path / "msg"))
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir()
+    b.mkdir()
+    la, lb = M.acquire_lock(a), M.acquire_lock(b)
+    assert la is not None and lb is not None                          # у каждого человека — свой мост
+    la.close()
+    lb.close()
+
+
+def test_conflict_440_stops_reconnecting_and_reconnect_clears_it(tmp_path):
+    """Мост сообщает «440» и выходит: пульт записывает «conflict», автоповтор молчит, чтение отдаёт сохранённое,
+    отправка — отказ с понятной причиной; «Переподключить» снимает ограничение."""
+    from gas_pult.messengers.wa import WhatsApp
+    node = fake_exe(tmp_path, "node", """
+        import json, sys
+        print(json.dumps({"ev": "close", "reason": "440"}), flush=True)
+    """)
+    ok = fake_exe(tmp_path, "node2", """
+        import json, sys
+        print(json.dumps({"ev": "open", "who": "491234567890"}), flush=True)
+        for line in sys.stdin:
+            pass
+    """)
+    mods = tmp_path / "mods"
+    mods.mkdir()
+    M.consent("whatsapp", 1, True)
+    d = M.svc_dir("whatsapp")
+    M.write_private(d / "account.json", json.dumps({"connected": True, "who": "***"}))
+    (d / "auth").mkdir()
+    (d / "auth" / "creds.json").write_text("{}")
+    M.inbox_append(d, [{"id": "A1", "chat": "4911@s.whatsapp.net", "name": "Анна", "from": "Анна", "ts": 100,
+                        "text": "сохранено"}])
+
+    async def go():
+        w = WhatsApp(d, node, mods)
+        await w.start()
+        await asyncio.sleep(0.5)
+        assert M.link_state(d)["state"] == "conflict" and w.open is False
+        w2 = WhatsApp(d, node, mods)                                   # мост перезапущен, ограничение ещё действует
+        await w2.start()
+        assert w2.proc is None                                         # автоповтора нет: Node даже не запущен
+        got = await w2.messages(chat="4911@s.whatsapp.net")
+        assert got["messages"][0]["text"] == "сохранено"               # чтение — из сохранённого
+        with pytest.raises(RuntimeError, match="открыт ещё где-то"):
+            await w2.send({"chat": "4911@s.whatsapp.net", "text": "x"})
+        w3 = WhatsApp(d, ok, mods)                                     # человек закрыл лишний вход → «Переподключить»
+        assert (await w3.reconnect()) == {"open": True} and M.link_state(d) == {}
+        await w3.stop()
+    asyncio.run(go())
+
+
+WA_FAKE = Path(__file__).parent / "fixtures" / "wa"
+
+
+def run_bridge(tmp_path, script: list, seconds: float, events: list | None = None, ops: list | None = None):
+    """Настоящий ``wa_bridge.mjs`` под Node с подделкой Baileys (``tests/fixtures/wa/baileys.mjs``): ``script`` —
+    события ``connection.update`` по подключениям, ``events`` — ``messages.upsert`` после открытия, ``ops`` — stdin."""
+    import shutil
+    import subprocess
+    mods = tmp_path / "mods"
+    for name in ("@whiskeysockets/baileys", "pino"):
+        pkg = mods / "node_modules" / name
+        pkg.mkdir(parents=True, exist_ok=True)
+        (pkg / "package.json").write_text(json.dumps({"name": name, "type": "module", "main": "index.js"}))
+    shutil.copyfile(WA_FAKE / "baileys.mjs", mods / "node_modules/@whiskeysockets/baileys/index.js")
+    (mods / "node_modules/pino/index.js").write_text("export default function pino() { return {}; }")
+    shutil.copyfile(Path(M.__file__).with_name("wa_bridge.mjs"), mods / "wa_bridge.mjs")
+    auth = tmp_path / "auth"
+    auth.mkdir(exist_ok=True)
+    env = {**os.environ, "FAKE_SCRIPT": json.dumps(script), "FAKE_EVENTS": json.dumps(events or [])}
+    p = subprocess.Popen([shutil.which("node"), str(mods / "wa_bridge.mjs"), str(auth)], cwd=mods, env=env, text=True,
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    for op in ops or []:
+        p.stdin.write(json.dumps(op) + "\n")
+        p.stdin.flush()
+    try:
+        p.wait(timeout=seconds)
+        died = True
+    except subprocess.TimeoutExpired:
+        died = False
+        p.stdin.close()
+        p.kill()
+    out, err = p.communicate()
+    return (died, [json.loads(x) for x in out.splitlines() if x.startswith("{")],
+            [json.loads(x) for x in err.splitlines() if x.startswith("{")])
+
+
+CLOSE_440 = [{"connection": "close", "lastDisconnect": {"error": {"output": {"statusCode": 440}}}}]
+CLOSE_503 = [{"connection": "close", "lastDisconnect": {"error": {"output": {"statusCode": 503}}}}]
+
+
+@pytest.mark.skipif(not __import__("shutil").which("node"), reason="нужен node")
+def test_real_bridge_stops_on_440_without_reconnecting(tmp_path):
+    died, out, err = run_bridge(tmp_path, CLOSE_440, 5)
+    assert died is True                                               # процесс вышел сам, а не крутил переподключения
+    assert {"ev": "close", "reason": "440"} in out
+    assert sum(1 for x in err if x.get("ev") == "fake-connect") == 1  # подключились один раз
+    assert any(x.get("ev") == "conflict" for x in err)
+
+
+@pytest.mark.skipif(not __import__("shutil").which("node"), reason="нужен node")
+def test_real_bridge_backs_off_between_reconnects_instead_of_every_3_seconds(tmp_path):
+    died, _out, err = run_bridge(tmp_path, CLOSE_503, 1.5)
+    assert died is False                                              # живёт и ждёт паузу, не ушёл
+    retries = [x for x in err if x.get("ev") == "retry"]
+    assert retries and retries[0]["in_s"] == 3                        # первая пауза 3 с, дальше растёт до 300 с

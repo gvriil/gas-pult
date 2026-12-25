@@ -132,6 +132,11 @@ def main(argv: list[str] | None = None) -> int:
         print("нет выбора человека (consent.json) — мост не запускается", file=sys.stderr)
         return 3
     d = M.svc_dir(svc)
+    lock = M.acquire_lock(d)                           # один мост на папку: второй уходит, не трогая сокет первого
+    if lock is None:
+        print(f"{time.strftime('%H:%M:%S')} мост {svc} уже запущен для этой папки — второй не нужен",
+              file=sys.stderr, flush=True)
+        return 0
     asyncio.run(Host(svc, d, backend_for(svc, d), idle=float(os.environ.get("GAS_MSG_IDLE") or M.IDLE)).run())
     return 0
 

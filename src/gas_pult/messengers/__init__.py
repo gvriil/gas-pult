@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import fcntl
 import importlib.util
 import json
 import os
@@ -166,6 +167,41 @@ def svc_dir(svc: str) -> Path:
     d.mkdir(exist_ok=True, mode=0o700)
     d.chmod(0o700)
     return d
+
+
+def acquire_lock(d: Path):
+    """Замок на папку входа моста: один процесс ``host`` на папку. Два моста на одном входе WhatsApp выбивают друг друга
+    (25.12: 1 313 обрывов «440 conflict» за 90 минут), а второй ещё и стирал ``host.sock`` первого. Возвращает открытый
+    файл замка (держать до выхода процесса) или ``None``, если мост этой папки уже работает."""
+    f = os.fdopen(os.open(d / "host.lock", os.O_RDWR | os.O_CREAT, 0o600), "r+")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    f.seek(0)
+    f.truncate()
+    f.write(str(os.getpid()))
+    f.flush()
+    return f
+
+
+LINK_FILE = "link.json"
+CONFLICT_COOLDOWN = 600                      # с: после «440» заново не подключаемся без команды человека
+
+
+def link_state(d: Path) -> dict:
+    """Состояние входа моста: ``{"state": "conflict"|"login"|"", "at": время, "code": "…"}`` (файл 0600)."""
+    x = read_json(d / LINK_FILE, {})
+    return x if isinstance(x, dict) else {}
+
+
+def set_link_state(d: Path, state: str = "", **extra) -> None:
+    """Записать состояние входа; пустое — убрать файл."""
+    if not state:
+        (d / LINK_FILE).unlink(missing_ok=True)
+        return
+    write_private(d / LINK_FILE, json.dumps({"state": state, "at": time.time(), **extra}, ensure_ascii=False))
 
 
 def write_private(path: Path, text: str) -> None:
