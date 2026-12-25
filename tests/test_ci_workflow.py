@@ -131,5 +131,5 @@ def test_green_main_closes_failed_tests_issues():
 def test_pytest_summary_names_failed_tests_in_browser_and_passkeys():
     """25.12: «-rs» подменяет вывод по умолчанию (fE) — в логе не было строк FAILED, и issue без имён тестов."""
     ci = (WF / "ci.yml").read_text()
-    assert "-rs " not in ci.replace("-rfEs ", "")                                         # нигде голого -rs
-    assert ci.count("-rfEs") >= 3                                                          # passkeys и два вызова browser
+    assert "-rs " not in ci.replace("-rfEs ", "")                                          # нет голого -rs
+    assert ci.count("-rfEs") >= 3                                                          # passkeys, 2 × browser
