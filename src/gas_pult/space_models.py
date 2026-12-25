@@ -23,8 +23,8 @@ AUTO = {"alias": "", "name": "Авто", "sub": "модель по умолча�
 # Усилие: у Claude Code — ``--effort`` (``auto`` — без флага), у Antigravity — ``--effort``; у поставщиков по ключу API
 # (OpenRouter, Z.ai…) флаг ничего не меняет — не предлагаем. Группа — порядок в окне выбора: подписки, затем ключи API.
 EFFORTS = {"claude": ["auto", "low", "medium", "high", "xhigh", "max"],
-           "antigravity": []}                       # уровни Gemini — у самой программы (``agy_journal.levels``)
-SUBSCRIPTIONS = ("claude", "antigravity")
+           "antigravity": [], "codex": []}    # у Gemini и Codex уровни свои: у программы и у каждой модели
+SUBSCRIPTIONS = ("claude", "antigravity", "codex")
 SUB = {"fable": "самая мощная, дороже", "opus": "самая сильная", "sonnet": "баланс скорости и качества",
        "haiku": "самая быстрая"}
 
@@ -57,7 +57,13 @@ def gemini_ready(slug: str) -> bool:
     return space_agy.ready(slug)
 
 
-def choices(slug: str, claude_models, keys_of=keys, closed=frozenset(), gemini=None) -> list[dict]:
+def codex_ready(slug: str) -> bool:
+    """Codex в пространстве: общая копия ``codex`` есть и вход сделан (``space_codex``)."""
+    from gas_pult import space_codex
+    return space_codex.ready(slug)
+
+
+def choices(slug: str, claude_models, keys_of=keys, closed=frozenset(), gemini=None, codex=None) -> list[dict]:
     """Поставщики пространства и их модели: [{id, title, models: [{alias, name, sub}]}]. Пусто — выбрать нечего.
     ``closed`` — что человеку не открыто его «Поставщиками» («Люди», владелец 18.12): этого в списке нет."""
     t = tenants.load(slug)
@@ -84,6 +90,15 @@ def choices(slug: str, claude_models, keys_of=keys, closed=frozenset(), gemini=N
         out.append({"id": "antigravity", "title": "Gemini", "group": "subscription",
                     "efforts": list(agy_journal.cached_levels()),
                     "models": listed or [{"alias": "", "name": "Авто", "sub": "модель по умолчанию Antigravity"}]})
+    # Codex (OpenAI): свой вход ChatGPT в ``config/codex`` пространства (``space_codex``, 25.12)
+    if "codex" not in closed and (codex or codex_ready)(slug):
+        from gas_pult import space_codex
+        cat = space_codex.catalog(slug)
+        levels = list(dict.fromkeys(e for m in cat for e in m["efforts"]))
+        out.append({"id": "codex", "title": "Codex", "group": "subscription", "efforts": levels,
+                    "models": [{"alias": m["id"], "name": m["name"], "sub": "", "effort": m["effort"],
+                                "efforts": m["efforts"]} for m in cat]
+                    or [{"alias": "", "name": "Авто", "sub": "модель по умолчанию Codex"}]})
     out.sort(key=lambda p: p["group"] != "subscription")      # сначала подписки, затем ключи API (OpenRouter…)
     return out
 
@@ -116,7 +131,7 @@ def check(found: list[dict], profile: str, model: str) -> None:
     p = next((x for x in found if x["id"] == profile), None)
     if not p:
         raise ValueError("этого поставщика в пространстве нет — выберите из списка")
-    if profile == "antigravity" and not model:         # без выбора — первая модель списка (``space_agy.command``)
+    if profile in ("antigravity", "codex") and not model:   # без выбора — первая модель списка (``command`` программы)
         return
     if all(model != m["alias"] and model not in (m.get("variants") or {}).values() for m in p["models"]):
         raise ValueError("этой модели у поставщика нет — выберите из списка")

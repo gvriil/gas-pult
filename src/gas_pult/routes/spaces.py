@@ -14,7 +14,7 @@
 
 import urllib.parse
 
-from gas_pult import mcp, space_agy, space_files, space_mcp, space_remind, spaces, tenants
+from gas_pult import mcp, space_agy, space_codex, space_files, space_mcp, space_remind, spaces, tenants
 from gas_pult.routes import consent
 
 
@@ -165,6 +165,15 @@ def space_agy_login(self, b: dict):
     return {"id": spaces.wid_of(slug, space_agy.login_window(slug))}
 
 
+def space_codex_login(self, b: dict):
+    """POST /api/space/codex/login — окно «Вход Codex» в пространстве ``space``: ``codex login --device-auth`` от его
+    пользователя в его CODEX_HOME (ссылка и код на экране). Вход владельца не трогаем. Только владелец"""
+    slug = tenants.check_slug(str(b.get("space") or ""))
+    if slug not in tenants.slugs():
+        raise LookupError("нет такого пространства")
+    return {"id": spaces.wid_of(slug, space_codex.login_window(slug))}
+
+
 GET = {"/api/spaces": spaces_list, "/api/space/sessions": space_sessions, "/api/space/mcp": space_mcp_list,
        "/api/space/models": space_models_get}
 GET_P = {("/api/space/files", "/api/space/download"): space_files_get}
@@ -173,6 +182,7 @@ POST = {"/api/space/budget/add": space_budget_add, "/api/space/close": space_clo
         "/api/space/delete": space_delete, "/api/space/remind": space_remind_add,
         "/api/space/restore": space_restore,
         "/api/space/task": space_task,
-        "/api/space/model": space_model_set, "/api/space/agy/login": space_agy_login}
+        "/api/space/model": space_model_set, "/api/space/agy/login": space_agy_login,
+        "/api/space/codex/login": space_codex_login}
 POST_P = {("/api/space/mcp/add", "/api/space/mcp/remove"): space_mcp_change}
 POST_W = {"/api/space/connect": space_connect}

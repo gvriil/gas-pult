@@ -2037,6 +2037,12 @@
 - Что делает: Файл в папку сессии пространства
 - Вход: `тело — байты файла, X-File-Name; w (query)` · выход: `name`
 
+### `POST /api/space/codex/login`
+
+- Кто: владелец
+- Что делает: Окно «Вход Codex» в пространстве: codex login --device-auth в его CODEX_HOME (владелец)
+- Вход: `space` · выход: `id`
+
 ### `GET /api/space/models`
 
 - Кто: любой вошедший

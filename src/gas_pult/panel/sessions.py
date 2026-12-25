@@ -73,6 +73,7 @@ from gas_pult.humanize import BUSY, DIALOG
 from gas_pult.panel.projects import EFFORTS, effort_flag
 from gas_pult.people import has_telegram
 from gas_pult.session_ops import NeedForce
+from gas_pult.space_alt import ALT_AGENTS
 from gas_pult.telegram import TelegramError
 from gas_pult.tmux import trust_keys
 
@@ -1110,8 +1111,8 @@ class SessionsPart:
         self._verify_paid_launch(prof or self._space_profile(slug), uid, focus_rec=focus_rec, tenant_slug=slug)
         name = space_sessions.folder_name(name) if str(name or "").strip() else f"Сессия {time.strftime('%d.%m %H-%M')}"
         path = space_sessions.create(slug, name)
-        if prof == space_agy.MARK:                       # человеку открыт только Gemini (Antigravity)
-            raw = space_agy.new_window(slug, path.name, str(path), effort=effort)
+        if prof in ALT_AGENTS:                           # человеку открыт только Gemini (Antigravity) или Codex
+            raw = ALT_AGENTS[prof].new_window(slug, path.name, str(path), model=model, effort=effort)
         else:
             flags = (effort_flag(effort).strip(), f"--model {shlex.quote(model)}" if model else "")
             args = " ".join(x for x in flags if x)
@@ -1195,10 +1196,10 @@ class SessionsPart:
             if not t:
                 raise ValueError("пространства уже нет")
             profile, notice = w["mark"] or "claude", ""
-            if profile == space_agy.MARK and self.space_profile(w["space"], uid, want=profile) == space_agy.MARK:
-                # окно Gemini (Antigravity) — тот же разговор (--conversation), если Gemini ещё есть и открыт
-                self.tmux.respawn(wid, w["path"], space_agy.command(w["space"], w["path"], sid=w.get("sid") or ""),
-                                  mark=space_agy.MARK)
+            if profile in ALT_AGENTS and self.space_profile(w["space"], uid, want=profile) == profile:
+                # окно Gemini (Antigravity) или Codex — тот же разговор, если поставщик ещё есть и открыт
+                self.tmux.respawn(wid, w["path"], ALT_AGENTS[profile].command(w["space"], w["path"],
+                                                                              sid=w.get("sid") or ""), mark=profile)
                 return {"id": wid}
             have, kw = tenants.have_profiles(w["space"]), {}
             if self.person_closed(uid) if uid is not None else False:   # «Поставщики» человека — только открытое

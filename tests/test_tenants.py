@@ -274,7 +274,7 @@ def test_share_unit_runs_and_keeps_secrets(tmp_path):
     p = tenants.paths("demo", lay.tenants)
     chat = p["config_claude_projects"] / "-srv-demo-home-projects-x"
     agy = p["config_agy"] / ".gemini" / "antigravity-cli"
-    for d in (chat, agy / "brain"):
+    for d in (chat, agy / "brain", p["config_codex"]):
         d.mkdir(parents=True)
     os.chmod(chat, 0o700)
     (chat / "a.jsonl").write_text("{}\n")
@@ -286,7 +286,7 @@ def test_share_unit_runs_and_keeps_secrets(tmp_path):
     share, _ = tenant_admin.share_units(lay, "demo")
     for line in share.splitlines():
         if line.startswith("ExecStart="):
-            argv = [mine if a == "pult-ro" else a for a in shlex.split(line.split("=", 1)[1])]
+            argv = [mine if a == "pult-ro" else a for a in shlex.split(line.split("=", 1)[1].lstrip("-"))]
             assert subprocess.run(argv, capture_output=True).returncode == 0, argv
     mode = lambda q: os.stat(q).st_mode & 0o7777            # noqa: E731
     assert mode(chat) & 0o2050 == 0o2050                                    # папка: g+rx и setgid

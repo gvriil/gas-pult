@@ -1,0 +1,1 @@
+[инструмент] Codex в пространстве человека (T590): свой вход в `config/codex` пространства (`codex login --device-auth`, окно «Вход Codex», `POST /api/space/codex/login`), выбор Codex амбассадором, новые окна, «Продолжить» и чаты проектов; вход владельца не копируется и не меняется, `auth.json` не раздаётся группе. Нужна общая копия `/usr/local/bin/codex` — `docs/TENANTS.md`.
