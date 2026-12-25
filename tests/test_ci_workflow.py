@@ -126,3 +126,10 @@ def test_green_main_closes_failed_tests_issues():
     assert "github.event_name != 'pull_request'" in heal
     assert "не исключает, что тест мигает" in heal and "quarantine" in heal
     assert "issues: write" in heal and 'gh issue close "$n"' in heal and "событие: $EVENT in:body" in heal
+
+
+def test_pytest_summary_names_failed_tests_in_browser_and_passkeys():
+    """25.12: «-rs» подменяет вывод по умолчанию (fE) — в логе не было строк FAILED, и issue без имён тестов."""
+    ci = (WF / "ci.yml").read_text()
+    assert "-rs " not in ci.replace("-rfEs ", "")                                          # нет голого -rs
+    assert ci.count("-rfEs") >= 3                                                          # passkeys, 2 × browser

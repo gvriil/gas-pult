@@ -177,7 +177,7 @@ jobs:
       - name: тесты ключей входа — без пропусков
         run: |
           set -o pipefail
-          pytest -q -rs tests/test_passkeys.py | tee passkeys.log
+          pytest -q -rfEs tests/test_passkeys.py | tee passkeys.log
           ! grep -q SKIPPED passkeys.log
       # Остальной набор идёт в задании test (там webauthn нет — тесты ключей пропускаются, здесь они прошли выше).
       # Полный pytest здесь повторял test на 15 минут (19.12); теперь — только файлы, где упоминаются ключи входа.
@@ -221,10 +221,10 @@ jobs:
           echo "браузерных файлов: $(echo "$files" | wc -l)"
           if [ -n "$PR" ]; then
             allow="firefox"                                   # firefox в PR не ставится — его пропуск законен
-            pytest -q -rs -n 3 --dist loadfile -m "not quarantine" $files | tee browser.log
+            pytest -q -rfEs -n 3 --dist loadfile -m "not quarantine" $files | tee browser.log
           else
             allow="^$"                                        # на main и ночью — пропусков из-за браузера нет
-            pytest -q -rs -n 3 --dist loadfile -m "not quarantine" --cov=gas_pult --cov-report=term:skip-covered $files | tee browser.log
+            pytest -q -rfEs -n 3 --dist loadfile -m "not quarantine" --cov=gas_pult --cov-report=term:skip-covered $files | tee browser.log
           fi
           bad=$(grep -E "SKIPPED.*(playwright|браузер|chromium|firefox|webkit)" browser.log | grep -v -E "$allow" || true)
           [ -z "$bad" ] || { echo "пропущены браузерные тесты:"; echo "$bad"; exit 1; }
