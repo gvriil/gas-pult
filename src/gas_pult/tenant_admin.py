@@ -209,7 +209,7 @@ def service_unit(lay: Layout, slug: str, tmux: str) -> str:
 
 
 # файлы входа (Antigravity, другие агенты) — только у пространства: служба их не открывает группе пульта
-SECRET_NAMES = ("*token*", "*credential*", "*oauth*")
+SECRET_NAMES = ("*token*", "*credential*", "*oauth*", "auth.json*")   # auth.json — вход Codex (CODEX_HOME пространства)
 
 
 def share_units(lay: Layout, slug: str) -> tuple[str, str]:
@@ -220,15 +220,15 @@ def share_units(lay: Layout, slug: str) -> tuple[str, str]:
     (chmod(2): «the S_ISGID bit will be turned off»), и следующий журнал этой папки получал группу пространства — пульт
     его не читал (18.12). Файлы входа (``SECRET_NAMES``) служба не трогает — они остаются только у пространства."""
     p = tenants.paths(slug, lay.tenants)
-    u, dirs = tenants.user_of(slug), f"{p['config_claude_projects']} {p['config_agy']}"
+    u, dirs = tenants.user_of(slug), f"{p['config_claude_projects']} {p['config_agy']} {p['config_codex']}"
     keep = "( " + " -o ".join(f"-name {n}" for n in SECRET_NAMES) + " ) -prune -o"
     service = (f"# gas-pult: журналы пространства {slug} — на чтение пульту. Создано pult-tenant\n"
                f"[Unit]\nDescription=gas-pult: журналы {slug} — группе {GROUP_RO}\nRequiresMountsFor={p['base']}\n\n"
                f"[Service]\nType=oneshot\nUser={u}\nGroup={u}\nSupplementaryGroups={GROUP_RO}\nSlice={u}.slice\n"
                "NoNewPrivileges=yes\n"
-               f"ExecStart=/usr/bin/find {dirs} {keep} ! -group {GROUP_RO} -exec chgrp -h {GROUP_RO} {{}} +\n"
-               f"ExecStart=/usr/bin/find {dirs} -type d ! -perm -2050 -exec chmod g+rxs {{}} +\n"
-               f"ExecStart=/usr/bin/find {dirs} {keep} -type f ! -perm -g=r -exec chmod g+r {{}} +\n")
+               f"ExecStart=-/usr/bin/find {dirs} {keep} ! -group {GROUP_RO} -exec chgrp -h {GROUP_RO} {{}} +\n"
+               f"ExecStart=-/usr/bin/find {dirs} -type d ! -perm -2050 -exec chmod g+rxs {{}} +\n"
+               f"ExecStart=-/usr/bin/find {dirs} {keep} -type f ! -perm -g=r -exec chmod g+r {{}} +\n")
     timer = (f"# gas-pult: см. pult-share-{slug}.service\n[Unit]\nDescription=gas-pult: журналы {slug} — пульту\n\n"
              "[Timer]\nOnBootSec=1min\nOnUnitActiveSec=30s\nAccuracySec=5s\n\n[Install]\nWantedBy=timers.target\n")
     return service, timer
@@ -243,7 +243,7 @@ def journal_fixes(lay: Layout, slug: str, gid: int) -> tuple[list[tuple[Path, st
     То же правило, что у службы ``pult-share-<slug>`` (``share_units``): группа ``pult-ro`` у всех, папкам — g+rx и
     setgid, файлам — g+r; файлы входа (``SECRET_NAMES``) и ссылки не трогаем. Только чтение."""
     p, out = tenants.paths(slug, lay.tenants), []
-    for top in (p["config_claude_projects"], p["config_agy"]):
+    for top in (p["config_claude_projects"], p["config_agy"], p["config_codex"]):
         try:
             if not top.is_dir():
                 continue

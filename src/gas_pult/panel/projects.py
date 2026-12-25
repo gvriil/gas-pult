@@ -47,6 +47,7 @@ from gas_pult import (
     voicecard,
 )
 from gas_pult import instructions as instr_store
+from gas_pult.space_alt import ALT_AGENTS
 
 EFFORTS = ("auto", "low", "medium", "high", "xhigh", "max")   # /effort <уровень> — Claude Code принимает аргументом
 
@@ -873,8 +874,8 @@ class ProjectsPart:
         if folder not in {x["folder"] for x in space_projects.listing(slug, fresh=True)}:
             raise LookupError(space_projects.NOT_FOUND)
         prof = profile or (self.space_profile(slug, uid) if uid is not None else "")
-        if prof == space_agy.MARK:                       # открыт только Gemini: его окно, новый разговор
-            raw = space_agy.new_window(slug, folder, str(path))
+        if prof in ALT_AGENTS:                           # открыт только Gemini или Codex: его окно, новый разговор
+            raw = ALT_AGENTS[prof].new_window(slug, folder, str(path))
             self.space_claude_check(slug, raw)
             return raw
         args = (repos.flags(self.pult.state(), str(path)) + " " + args).strip()   # подключённые репозитории

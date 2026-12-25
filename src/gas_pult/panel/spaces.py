@@ -48,7 +48,15 @@ from gas_pult import (
 from gas_pult.humanize import BUSY
 from gas_pult.panel.projects import effort_flag
 from gas_pult.people import CLOSED_PROVIDER, TITLES
+from gas_pult.space_alt import ALT_AGENTS
 from gas_pult.telegram import TelegramError
+
+# Программы пространства, кроме Claude Code: метка окна → модуль (Gemini, Codex; у каждого — свой вход в пространстве)
+
+
+def _was(was) -> str:
+    """Метка прежней программы окна; старый вызов с флагом (True — Gemini) остаётся рабочим."""
+    return space_agy.MARK if was is True else "" if not was else str(was)
 
 
 class SpacesPart:
@@ -391,8 +399,8 @@ class SpacesPart:
         args = "--continue" if space_sessions.has_history(slug, path) else ""
         args = (repos.flags(self.pult.state(), str(path)) + " " + args).strip()   # подключённые репозитории
         prof = self.space_profile(slug, uid)
-        if prof == space_agy.MARK:                       # открыт только Gemini: новый разговор в той же папке
-            raw, args = space_agy.new_window(slug, folder, str(path)), ""
+        if prof in ALT_AGENTS:                           # открыт только Gemini / Codex: новый разговор в той же папке
+            raw, args = ALT_AGENTS[prof].new_window(slug, folder, str(path)), ""
         else:
             raw = tenants.new_window(slug, folder, str(path), args=args, **({"profile": prof} if prof else {}))
         draft = self.space_drafts().get(slug, {}).get(folder, "")
@@ -413,7 +421,7 @@ class SpacesPart:
         found = None
         # чат на своём поставщике, а человеку что-то закрыто: этот поставщик ещё есть в пространстве и открыт ему?
         # Без ограничений — как было: окно поднимается с профилем пространства (без проверки ключей от его имени)
-        if want and want != own and (shut or want == space_agy.MARK):   # Gemini — другая программа: проверить всегда
+        if want and want != own and (shut or want in ALT_AGENTS):   # Gemini, Codex — другие программы: проверить всегда
             found = space_models.choices(slug, self.cfg.models, closed=shut)
             if any(p["id"] == want for p in found):
                 return want
@@ -497,9 +505,9 @@ class SpacesPart:
         space_models.check(found, profile, model)
         space_models.check_effort(found, profile, effort)
         effort = "" if effort == "auto" else effort
-        gemini_was = space_agy.MARK in (w.get("mark"), w.get("harness"))
-        if profile == space_agy.MARK or gemini_was:
-            return self._space_switch_agent(slug, w, profile, model, keep, force, gemini_was, effort)
+        was = next((m for m in ALT_AGENTS if m in (w.get("mark"), w.get("harness"))), "")
+        if profile in ALT_AGENTS or was:
+            return self._space_switch_agent(slug, w, profile, model, keep, force, was, effort)
         home = tenants.paths(slug)["claude"]
         sid = transcripts.valid_sid(w.get("sid")) if keep else ""
         said = bool(sid) and (transcripts.project_dir(w["path"], home) / f"{sid}.jsonl").exists()
@@ -542,23 +550,26 @@ class SpacesPart:
             return sid
 
     def _space_switch_agent(self, slug: str, w: dict, profile: str, model: str, keep: bool, force: bool,
-                            gemini_was: bool, effort: str = "") -> dict:
-        """Смена с участием Gemini (Antigravity). Gemini → Gemini — тот же разговор (``--conversation``); Claude ↔
-        Gemini — переноса разговора пока нет: Gemini начинает новый в той же папке, Claude продолжает свой прежний
-        разговор папки (``--continue``), если он был."""
+                            was: str, effort: str = "") -> dict:
+        """Смена с участием Gemini (Antigravity) или Codex. ``was`` — метка прежней программы окна или "".
+        Та же программа — тот же разговор (``--conversation`` / ``codex resume``); Claude ↔ Gemini/Codex и Gemini ↔
+        Codex — переноса разговора пока нет: новая программа начинает новый в той же папке, Claude продолжает свой
+        прежний разговор папки (``--continue``), если он был."""
+        was = _was(was)
         draft = "" if w.get("stopped") else self.pult.unsent_draft(w)
         old_sid = self.space_window_sid(w)              # до закрытия окна: связь нового чата с прежним
-        sid = transcripts.valid_sid(w.get("sid")) if keep and gemini_was else ""
+        sid = transcripts.valid_sid(w.get("sid")) if keep and was else ""
         # Gemini → Gemini продолжает свой разговор (--conversation); иначе новый агент прежнего разговора не видит —
         # передаём его сами (``space_context``): последние сообщения в первый ход нового агента
-        same = gemini_was and profile == space_agy.MARK and bool(sid)
+        same = bool(was) and was == profile and bool(sid)
         carry = self.space_context(slug, w, old_sid) if keep and not same else ""
         self.leave(w, force)
         try:
-            if profile == space_agy.MARK:
-                raw = space_agy.new_window(slug, w["name"], w["path"], sid=sid, model=model, effort=effort)
-                continued = bool(sid)
-            else:                                       # Gemini → Claude: прежний разговор Claude этой папки
+            if profile in ALT_AGENTS:
+                raw = ALT_AGENTS[profile].new_window(slug, w["name"], w["path"], sid=sid if same else "", model=model,
+                                                     effort=effort)
+                continued = same
+            else:                                       # Gemini/Codex → Claude: прежний разговор Claude этой папки
                 continued = keep and space_sessions.has_history(slug, w["path"])
                 args = " ".join(x for x in (repos.flags(self.pult.state(), w["path"]).strip(),
                                             f"--model {shlex.quote(model)}" if model else "",
@@ -567,12 +578,12 @@ class SpacesPart:
         except (OSError, RuntimeError) as e:
             raise ValueError(f"новое окно не открылось: {e}. Переписка цела — чат в «Закрытых», нажмите "
                              "«Продолжить»" + (f". В поле было набрано: {draft}" if draft else "")) from e
-        prev = self._switch_prev({**w, "sid": w.get("sid") or old_sid}, profile, gemini_was)
+        prev = self._switch_prev({**w, "sid": w.get("sid") or old_sid}, profile, was)
         self.space_chain_move(w, spaces.wid_of(slug, raw), prev)
         if prev:                                        # новый агент продолжает чат: лента покажет обе части
             with contextlib.suppress(OSError, RuntimeError, ValueError):
                 tenants.tmux_of(slug).set_prev(raw, prev)
-        if profile != space_agy.MARK:
+        if profile not in ALT_AGENTS:
             self.space_claude_check(slug, raw)
         if carry:
             self._deliver_handoff(spaces.wid_of(slug, raw), carry, "handoff")
@@ -670,11 +681,11 @@ class SpacesPart:
         return max(found, key=lambda c: c[1])[0] if found and not rivals else ""
 
     @staticmethod
-    def _switch_prev(w: dict, profile: str, gemini_was: bool) -> str:
-        """Чей разговор продолжает новое окно: при смене агента — прежняя сессия окна; Gemini → Gemini — та, что была
-        прежней у окна (общей ленте нужна вся цепочка, а не только нынешняя сессия)."""
-        gemini_now = profile == space_agy.MARK
-        if gemini_now and gemini_was:
+    def _switch_prev(w: dict, profile: str, was: str) -> str:
+        """Чей разговор продолжает новое окно: при смене агента — прежняя сессия окна; Gemini → Gemini (Codex → Codex)
+        — та, что была прежней у окна (общей ленте нужна вся цепочка, а не только нынешняя сессия)."""
+        was = _was(was)
+        if profile in ALT_AGENTS and was == profile:
             return str(w.get("prev") or "")
         return str(w.get("sid") or w.get("prev") or "")
 

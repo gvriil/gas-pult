@@ -463,11 +463,20 @@ class Codex(Harness):
     def matches(self, argv):
         return any(os.path.basename(a) == self.BIN for a in argv[:2])
 
+    def _base(self, home=None):
+        """Где журналы: свой ``base`` (тесты), иначе CODEX_HOME пространства рядом с ``config/claude`` (``home`` окна
+        пространства — его ``config/claude``), иначе ``~/.codex`` владельца."""
+        if self.base:
+            return self.base
+        if home and (b := Path(home).parent / "codex" / "sessions").is_dir() and Path(home).name == "claude":
+            return b
+        return None
+
     def journal(self, path, home=None, sid=""):
-        return codex_journal.current(path, self.base, sid) if codex_journal.valid_sid(sid) else None
+        return codex_journal.current(path, self._base(home), sid) if codex_journal.valid_sid(sid) else None
 
     def latest(self, path, home=None):
-        return codex_journal.current(path, self.base)
+        return codex_journal.current(path, self._base(home))
 
     def sid_of(self, f):
         return codex_journal.meta(f).get("id", "")
@@ -475,19 +484,19 @@ class Codex(Harness):
     def history(self, path, limit=30, before=None, home=None, sid="", file=None):
         return codex_journal.history(file or self.journal(path, home, sid), limit, before)
 
-    def _items(self, path, sid=""):
-        f = self.journal(path, sid=sid)
+    def _items(self, path, sid="", home=None):
+        f = self.journal(path, home, sid)
         return codex_journal.parse(f) if f else ([], "")
 
     def preview(self, path, home=None, sid=""):
-        items = self._items(path, sid)[0]
+        items = self._items(path, sid, home)[0]
         return transcripts._line(transcripts.shown(items[-1]["text"])) if items else ""
 
     def last_model(self, path, home=None, sid=""):
-        return self._items(path, sid)[1]
+        return self._items(path, sid, home)[1]
 
     def last_answer(self, path, home=None, sid=""):
-        return next((x["text"] for x in reversed(self._items(path, sid)[0]) if x["role"] == "assistant"), "")
+        return next((x["text"] for x in reversed(self._items(path, sid, home)[0]) if x["role"] == "assistant"), "")
 
     def revision(self, path, home=None, sid=""):
         f = self.journal(path, home, sid)
@@ -580,10 +589,11 @@ class Codex(Harness):
     AUTO = " -c " + shlex.quote('approvals_reviewer="auto_review"')
 
     def launch(self, sid: str, resume: bool = False, path: str = "", guest_home: Path | None = None,
-               auto: str = "", model: str = "", effort: str = "") -> str:
+               auto: str = "", model: str = "", effort: str = "", binary: str = "") -> str:
         """``auto`` — окно владельца (``guest_agents.kw``): запросы проверяет сам Codex; без него решает человек.
-        Модель и усилие — всегда явно (``-m``, ``model_reasoning_effort``): выбор человека или первая из каталога."""
-        b = self.binary()
+        Модель и усилие — всегда явно (``-m``, ``model_reasoning_effort``): выбор человека или первая из каталога.
+        ``binary`` — общая копия программы для пространств (``space_codex``): папки владельца пространство не видит."""
+        b = binary or self.binary()
         if not b:
             raise ValueError("Codex на сервере не установлен")
         flags = self.NO_UPDATE_ASK + " -a on-request -s workspace-write" + self.NO_NUDGE
