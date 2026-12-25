@@ -7,7 +7,8 @@ const K = { task: ["Поручение", "tasks", "Создать поручен
 const zone = () => (typeof effTz === "function" ? effTz() : "") || Intl.DateTimeFormat().resolvedOptions().timeZone || "";
 let bg = null, card = null;
 
-const close = () => { if (vs?.where === MIC) voiceCancel(vs); bg?.remove(); bg = card = null; };
+const close = () => { document.removeEventListener("keydown", esc1); if (vs?.where === MIC) voiceCancel(vs); bg?.remove(); bg = card = null; };
+const esc1 = (e) => { if (e.key === "Escape" && bg) close(); };
 // Диктовка ядра пишет в поле #ovText; «➤» в строке записи и вторая половина нажатия большой кнопки — сразу разбор
 const MIC = { inp: "ovText", hide: [], after: "ovText", liveHide: [], liveAfter: "ovText", send: () => make() };
 
@@ -40,7 +41,10 @@ export function open(talk) {
   bg = document.createElement("div"); bg.className = "sheet-bg ov-bg";
   bg.innerHTML = `<div class="sheet ov" role="dialog" aria-label="Сказать"><h3>Что нужно сделать?</h3>
     <textarea id="ovText" rows="2" placeholder="Например: Марине подготовить смету по террасе к пятнице"></textarea>
-    <div id="ovCard"></div><button type="button" id="ovMic"></button><p class="note" id="ovTip" role="status"></p></div>`;
+    <div id="ovCard"></div><button type="button" id="ovMic"></button><p class="note" id="ovTip" role="status"></p>
+    <button class="cancel" type="button" data-ovclose>Закрыть</button></div>`;
+  bg.dataset.escOwn = "1"; document.addEventListener("keydown", esc1);   // «Закрыть» и Esc — через close(): запись останавливается (T495)
+  bg.querySelector("[data-ovclose]").onclick = close;
   document.body.append(bg);
   bg.addEventListener("click", (e) => { if (e.target === bg) close(); });
   bg.querySelector("#ovMic").onclick = tap;
@@ -53,8 +57,8 @@ function tap() {                                              // одна кно
   if (vs?.where === MIC) { if (vs.cap) voiceStop(true); return; }
   if (vs || micBar) return;
   if (!card && bg.querySelector("#ovText").value.trim()) return make();
-  if (card) { card = null; bg.querySelector("#ovText").value = ""; }
-  if (!canStream()) return toast("Здесь нет доступа к микрофону — напишите текстом", 4500);
+  if (!canStream()) return toast("Здесь нет доступа к микрофону — поправьте текст руками", 4500);   // карточка и правки остаются (T496)
+  if (card) { card = null; bg.querySelector("#ovText").value = ""; bg.querySelector("#ovText").hidden = false; bg.querySelector("#ovCard").innerHTML = ""; bg.querySelector("h3").textContent = "Что нужно сделать?"; }
   voiceStart(MIC); watch();
 }
 function watch() {                                            // вид кнопки — по состоянию записи
@@ -68,7 +72,7 @@ function paint(busy) {
   const st = busy ? "busy" : live ? (vs.cap ? (vs.ending ? "busy" : "rec") : "busy") : card ? "again" : typed ? "ok" : "";
   if (b.dataset.st !== st || !b.innerHTML) {
     b.dataset.st = st; b.className = st;
-    b.innerHTML = st === "busy" ? "<span class=\"spin\"></span>" : ic(st === "rec" || st === "ok" ? "check" : "mic");
+    b.innerHTML = st === "busy" ? "<span class=\"spin\"></span>" : ic(st === "rec" || st === "ok" ? "check" : "mic") + (st === "again" ? "<span class=\"lbl\">Сказать заново</span>" : "");
     b.setAttribute("aria-label", { rec: "Готово", ok: "Разобрать", again: "Сказать заново", busy: "Подождите" }[st] || "Говорить");
   }
   tip.textContent = busy ? "Разбираю…" : { rec: "Говорите. Нажмите ещё раз, когда закончите", ok: "Нажмите, чтобы разобрать", again: "", busy: "Секунду…" }[st] ?? "Нажмите и говорите";
@@ -137,11 +141,14 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   #oneMic .i, #ovMic .i { width: 30px; height: 30px; color: inherit; }
   body.in-chat #oneMic, body.simple-on #oneMic, body.on-login #oneMic, body:has(.sheet-bg) #oneMic { display: none; }
   .spaces button.sp-say { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--on-accent); } .spaces button.sp-say .i { color: inherit; }
-  body:not(.in-chat) #home { padding-bottom: 108px; }
+  body:not(.in-chat) #home, body:not(.in-chat) #content { padding-bottom: 108px; }
+  body:not(.in-chat) .spaces button.sp-say { display: none; }   /* на главной микрофон уже есть внизу — не дублируем (T498) */
+  body:has(#mini:not([hidden])) #oneMic { bottom: calc(84px + env(safe-area-inset-bottom)); }
+  @media (max-width: 520px) { #oneMic { width: 56px; height: 56px; } #oneMic .i { width: 26px; height: 26px; } }
   .ov textarea, .ov input { width: 100%; box-sizing: border-box; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 11px 12px; background: var(--bg-surface); resize: none; }
   .ov > textarea, .ov #ovCard { margin: 0 0 12px; } .ov { padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); } .ov h3 { margin: 0 0 12px; padding: 0; }
   #ovMic { width: 88px; height: 88px; margin: 8px auto 0; } #ovMic.rec { background: var(--status-danger); } #ovMic.busy { background: var(--bg-subtle); color: var(--text-primary); }
-  #ovMic.again { width: 56px; height: 56px; background: var(--bg-subtle); color: var(--text-primary); } #ovMic.again .i { width: 22px; height: 22px; }
+  #ovMic.again { width: auto; height: 48px; padding: 0 20px; gap: 8px; border-radius: 24px; grid-auto-flow: column; background: var(--bg-subtle); color: var(--text-primary); font: inherit; font-weight: 500; } #ovMic.again .i { width: 22px; height: 22px; }
   #ovMic .spin { width: 24px; height: 24px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
   .ov #ovTip { text-align: center; margin: 10px 0 0; min-height: 1.4em; } .ov .recbar .ok, .ov .recbar .txt { display: none; }
   .ov-k { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 12px; }
