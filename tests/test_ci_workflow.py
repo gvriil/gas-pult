@@ -91,16 +91,16 @@ def test_browser_tests_run_in_ci_without_skips():
     assert re.search(r'^browser = \[.*"playwright>=', pp, re.M)
 
 
-def test_pull_requests_run_test_on_one_python_and_browser_with_a_gate():
-    """23.12: в PR — быстрые проверки + test (одна версия, 3.13) + browser; passkeys и build — по метке full-tests;
-    один итоговый статус gate; полная матрица — на main и по расписанию."""
+def test_pull_requests_run_only_fast_checks_and_full_tests_by_label_or_on_main():
+    """26.12 (T202, решение владельца 19.12): в PR — только lint, rules, openapi, security; test, browser, passkeys и
+    build — на main, по расписанию, вручную и в PR с меткой full-tests; один итоговый статус gate."""
     ci = (WF / "ci.yml").read_text()
     js = jobs(ci)
     cond = ("if: ${{ github.event_name != 'pull_request' || "
             "contains(github.event.pull_request.labels.*.name, 'full-tests') }}")
-    for job in ("passkeys", "build"):
+    for job in ("test", "browser", "passkeys", "build"):
         assert cond in js[job], job
-    for job in ("lint", "rules", "openapi", "security", "test", "browser"):
+    for job in ("lint", "rules", "openapi", "security"):
         assert "github.event_name != 'pull_request'" not in js[job].split("steps:")[0], job
     assert """github.event_name == 'pull_request' && '["3.13"]'""" in js["test"]
     gate = js["gate"]

@@ -71,8 +71,8 @@ gas-pult init && gas-pult run
 ## Ветки и выпуск
 
 - `main` — рабочая стабильная версия: CI зелёный, панель и бот запускаются. Прямо в `main` не коммитим.
-- **CI (23.12):** в PR идут lint, rules, openapi, security, **test (Python 3.13)** и **browser**; passkeys и build — по
-  метке `full-tests` (`gh pr edit <номер> --add-label full-tests`). Полная матрица (3.11–3.14, три движка браузера) — на
+- **CI (26.12):** в PR идут только быстрые проверки — lint, rules, openapi, security; test (3.13), browser, passkeys
+  и build — по метке `full-tests` (`gh pr edit <номер> --add-label full-tests`). Полные тесты и матрица (3.11–3.14, три движка браузера) — на
   `main` после слияния, ночью и вручную; упал — issue «тесты-упали». Итог одним статусом — задание `gate` (его одного
   нужно делать обязательным в защите main). Тест, который падает «через раз», — `@pytest.mark.quarantine`: он идёт
   отдельным необязательным заданием; чинить за сутки. `gas-pult-deploy` не выкладывает коммит, у которого CI уже
