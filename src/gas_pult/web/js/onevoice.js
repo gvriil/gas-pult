@@ -50,6 +50,7 @@ export function open(talk) {
   bg.querySelector("#ovMic").onclick = tap;
   bg.querySelector("#ovText").oninput = () => { fitLines(bg.querySelector("#ovText")); if (!card) paint(); };
   paint();
+  (bg.querySelector("#ovText").hidden ? bg.querySelector("#ovMic") : bg.querySelector("#ovText")).focus({ preventScroll: true });   // фокус — внутрь шторки (T520)
   if (talk) tap();
 }
 
@@ -57,7 +58,7 @@ function tap() {                                              // одна кно
   if (vs?.where === MIC) { if (vs.cap) voiceStop(true); return; }
   if (vs || micBar) return;
   if (!card && bg.querySelector("#ovText").value.trim()) return make();
-  if (!canStream()) return toast("Здесь нет доступа к микрофону — поправьте текст руками", 4500);   // карточка и правки остаются (T496)
+  if (!canStream()) return toast(card ? "Здесь нет доступа к микрофону — поправьте текст руками" : "Здесь нет доступа к микрофону — напишите текстом", 4500);   // карточка и правки остаются (T496)
   if (card) { card = null; bg.querySelector("#ovText").value = ""; bg.querySelector("#ovText").hidden = false; bg.querySelector("#ovCard").innerHTML = ""; bg.querySelector("h3").textContent = "Что нужно сделать?"; }
   voiceStart(MIC); watch();
 }
