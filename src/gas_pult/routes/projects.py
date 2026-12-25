@@ -29,6 +29,7 @@ from gas_pult import (
     projects,
     space_projects,
     spaces,
+    tracks,
     transcripts,
 )
 
@@ -68,7 +69,8 @@ def projects_list(self, q: dict):
                 "order": projects.order_of(panel.project_data(), pinner),   # свой порядок (20.11)
                 "sessions": ss, "moving": moving, "now": time.time(), "host": panel.cfg.host, "build": build,
                 "limits": ctxsnap.limits() if role == "owner" else None,
-                "tasks": panel.tasks.open_count() if role == "owner" else None,   # #203
+                "tasks": ({**panel.tasks.open_count(), "trk_red": tracks.red_count()}   # #203; T418: красные поручения
+                          if role == "owner" else None),
                 "new_root": projects.tilde(str(panel.pult.module_root()), panel.pult.home),   # «Новый проект»
                 # проекты пространств — владельцу и админу, в группе «Пространства» (GAS-38, добавлено)
                 "space_projects": panel.owner_space_projects(ss) if role in ("owner", "admin") else [],

@@ -76,6 +76,14 @@ def listing(f: Path | None = None, now: float | None = None) -> dict:
     return {"src": True, "tasks": out}
 
 
+def red_count(f: Path | None = None, now: float | None = None) -> int:
+    """Поручения «требуют внимания» (красные в шторке «Задачи»): открытые и без движения больше суток, в провале или
+    ждущие решения. Их число прибавляется к красному счётчику «Задач» в шапке (T418): он равен красному в окне."""
+    red = ("провал", "нужно_решение")
+    return sum(1 for t in listing(f, now)["tasks"]
+               if t["open"] and t["state"] != "готово" and (t["stale"] or t["state"] in red))   # «готово» — в «Сделано»
+
+
 # ---------- действия владельца на карточке: только через команду track ----------
 ACTS = ("done", "reopen", "change")
 BY = "владелец (пульт)"
