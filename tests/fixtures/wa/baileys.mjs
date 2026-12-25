@@ -4,6 +4,8 @@ import { EventEmitter } from "node:events";
 export const DisconnectReason = { loggedOut: 401, restartRequired: 515, connectionReplaced: 440 };
 export const Browsers = { ubuntu: () => ["x"] };
 export const useMultiFileAuthState = async () => ({ state: { creds: { me: { id: "49@s.whatsapp.net" } } }, saveCreds() {} });
+export const extractMessageContent = (m) => (m?.ephemeralMessage?.message || m?.viewOnceMessage?.message || m?.documentWithCaptionMessage?.message || m);
+export const getContentType = (c) => Object.keys(c || {}).find((k) => k !== "messageContextInfo");
 export const downloadMediaMessage = async (m) => Buffer.from(String(m?.message?.fake || "данные"));
 const SCRIPT = JSON.parse(process.env.FAKE_SCRIPT || "[]"), EVENTS = JSON.parse(process.env.FAKE_EVENTS || "[]");
 let n = 0;

@@ -576,11 +576,9 @@ def test_conflict_440_stops_reconnecting_and_reconnect_clears_it(tmp_path):
 WA_FAKE = Path(__file__).parent / "fixtures" / "wa"
 
 
-def run_bridge(tmp_path, script: list, seconds: float, events: list | None = None, ops: list | None = None):
-    """Настоящий ``wa_bridge.mjs`` под Node с подделкой Baileys (``tests/fixtures/wa/baileys.mjs``): ``script`` —
-    события ``connection.update`` по подключениям, ``events`` — ``messages.upsert`` после открытия, ``ops`` — stdin."""
+def fake_mods(tmp_path) -> Path:
+    """Папка с поддельными Baileys и pino и настоящим ``wa_bridge.mjs`` (как ``baileys_dir`` на сервере)."""
     import shutil
-    import subprocess
     mods = tmp_path / "mods"
     for name in ("@whiskeysockets/baileys", "pino"):
         pkg = mods / "node_modules" / name
@@ -589,6 +587,15 @@ def run_bridge(tmp_path, script: list, seconds: float, events: list | None = Non
     shutil.copyfile(WA_FAKE / "baileys.mjs", mods / "node_modules/@whiskeysockets/baileys/index.js")
     (mods / "node_modules/pino/index.js").write_text("export default function pino() { return {}; }")
     shutil.copyfile(Path(M.__file__).with_name("wa_bridge.mjs"), mods / "wa_bridge.mjs")
+    return mods
+
+
+def run_bridge(tmp_path, script: list, seconds: float, events: list | None = None, ops: list | None = None):
+    """Настоящий ``wa_bridge.mjs`` под Node с подделкой Baileys (``tests/fixtures/wa/baileys.mjs``): ``script`` —
+    события ``connection.update`` по подключениям, ``events`` — ``messages.upsert`` после открытия, ``ops`` — stdin."""
+    import shutil
+    import subprocess
+    mods = fake_mods(tmp_path)
     auth = tmp_path / "auth"
     auth.mkdir(exist_ok=True)
     env = {**os.environ, "FAKE_SCRIPT": json.dumps(script), "FAKE_EVENTS": json.dumps(events or [])}
@@ -628,3 +635,90 @@ def test_real_bridge_backs_off_between_reconnects_instead_of_every_3_seconds(tmp
     assert died is False                                              # живёт и ждёт паузу, не ушёл
     retries = [x for x in err if x.get("ev") == "retry"]
     assert retries and retries[0]["in_s"] == 3                        # первая пауза 3 с, дальше растёт до 300 с
+
+
+# ---------- WhatsApp: все виды сообщений, свои с телефона, без дублей (T591 шаг 0) ----------
+OPEN = [{"connection": "open"}]
+
+
+def wa_msg(mid, message, *, me=False, chat="4911@s.whatsapp.net", ts=1000, name="Анна", who=""):
+    key = {"id": mid, "remoteJid": chat, "fromMe": me, **({"participant": who} if who else {})}
+    return {"key": key, "pushName": name, "messageTimestamp": ts, "message": message}
+
+
+def media(extra: dict) -> dict:
+    return {"mediaKey": "AAEC", "url": "https://mmg.example/x", "directPath": "/v/x", "fileLength": 2048, **extra}
+
+
+UPSERTS = [
+    {"type": "notify", "messages": [
+        wa_msg("T1", {"conversation": "Привет"}, ts=1001),
+        wa_msg("V1", {"audioMessage": media({"ptt": True, "seconds": 12, "mimetype": "audio/ogg"})}, ts=1002),
+        wa_msg("P1", {"imageMessage": media({"caption": "Смотри", "mimetype": "image/jpeg"})}, ts=1003),
+        wa_msg("D1", {"documentMessage": media({"fileName": "смета.pdf", "mimetype": "application/pdf"})}, ts=1004),
+        wa_msg("C1", {"ptvMessage": media({"seconds": 7, "mimetype": "video/mp4"})}, ts=1005),
+        wa_msg("E1", {"ephemeralMessage": {"message": {"extendedTextMessage": {"text": "исчезающее"}}}}, ts=1006),
+        wa_msg("G1", {"conversation": "в группе"}, chat="120@g.us", who="4933@s.whatsapp.net", name="Борис", ts=1007),
+        wa_msg("R1", {"reactionMessage": {"text": "👍"}}, ts=1008),
+        wa_msg("X1", {"protocolMessage": {"type": 0}}, ts=1009),
+        wa_msg("S1", {"conversation": "статус"}, chat="status@broadcast", ts=1010)]},
+    {"type": "append", "messages": [                                   # со своего телефона и пришедшее, пока мост спал
+        wa_msg("M1", {"conversation": "я с телефона"}, me=True, ts=1011),
+        wa_msg("T1", {"conversation": "Привет"}, ts=1001)]},          # тот же id ещё раз — дубля быть не должно
+]
+
+
+@pytest.mark.skipif(not __import__("shutil").which("node"), reason="нужен node")
+def test_real_bridge_keeps_own_voice_photo_file_circle_and_late_messages_without_duplicates(tmp_path, monkeypatch):
+    from gas_pult.messengers.wa import WhatsApp
+    monkeypatch.setenv("FAKE_SCRIPT", json.dumps(OPEN))
+    monkeypatch.setenv("FAKE_EVENTS", json.dumps(UPSERTS))
+    mods = fake_mods(tmp_path)
+    M.consent("whatsapp", 1, True)
+    d = M.svc_dir("whatsapp")
+    M.write_private(d / "account.json", json.dumps({"connected": True, "who": "***"}))
+    (d / "auth").mkdir()
+    (d / "auth" / "creds.json").write_text("{}")
+
+    async def go():
+        w = WhatsApp(d, __import__("shutil").which("node"), mods)
+        await w._spawn()
+        await asyncio.sleep(1.2)
+        got = await w.messages(chat="4911@s.whatsapp.net", limit=50)
+        grp = await w.messages(chat="120@g.us")
+        await w.stop()
+        return got["messages"], grp["messages"]
+    rows, grp = asyncio.run(go())
+    by = {x["id"]: x for x in rows}
+    assert set(by) == {"T1", "V1", "P1", "D1", "C1", "E1", "M1"}              # реакция, служебное и статус отброшены
+    assert by["T1"]["text"] == "Привет" and by["T1"]["kind"] == "text"
+    assert by["M1"]["me"] is True and by["M1"]["from"] == "Вы"                                         # своё с телефона
+    assert by["M1"]["text"] == "я с телефона"
+    assert by["V1"]["kind"] == "voice" and by["V1"]["text"] == "[голосовое, 0:12]"
+    assert by["V1"]["file"]["seconds"] == 12
+    assert by["P1"]["kind"] == "image" and by["P1"]["text"] == "Смотри"                                # подпись цела
+    assert by["D1"]["kind"] == "file" and by["D1"]["text"] == "[файл: смета.pdf]" and by["D1"]["file"]["size"] == 2048
+    assert by["C1"]["kind"] == "video_note" and by["C1"]["text"] == "[кружок, 0:07]"
+    assert by["E1"]["text"] == "исчезающее"                                                             # обёртка снята
+    assert grp[0]["sender"] == "4933" and grp[0]["text"] == "в группе"
+    assert all("media" not in x for x in [*rows, *grp]) and by["V1"]["has_media"] is True       # ключей наружу нет
+    assert "T1" in [x["id"] for x in M.inbox_read(d)] and [x["id"] for x in M.inbox_read(d)].count("T1") == 1
+    raw = {x["id"]: x for x in M.inbox_read(d)}
+    assert "mediaKey" in raw["V1"]["media"] and mode(d / "inbox.jsonl") == 0o600               # только в файле 0600
+
+
+def test_placeholder_and_public_row_rules():
+    assert M.placeholder("text") == "" and M.placeholder("") == "" and M.placeholder("nope") == ""
+    assert M.placeholder("voice", {"seconds": 75}) == "[голосовое, 1:15]"
+    assert M.placeholder("image") == "[фото]" and M.placeholder("sticker") == "[стикер]"
+    assert M.placeholder("file", {"name": "а" * 100}).startswith("[файл: " + "а" * 60) and M.clock(3725) == "1:02:05"
+    row = M.public_row({"id": "1", "media": "секретный-ключ", "text": "x"})
+    assert row == {"id": "1", "text": "x", "has_media": True}
+
+
+def test_history_items_with_media_get_the_same_rows(tmp_path):
+    from gas_pult.messengers.wa import WhatsApp
+    r = WhatsApp._row({"id": "H1", "chat": "49@s.whatsapp.net", "ts": 5, "from": "Анна", "kind": "voice",
+                       "file": {"seconds": 3}, "text": "", "me": False})
+    assert r["text"] == "[голосовое, 0:03]" and "me" not in r
+    assert WhatsApp._row({"id": "H2", "chat": "c", "ts": 1, "me": True, "from": "Вы", "text": "ok"})["me"] is True
