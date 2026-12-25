@@ -432,6 +432,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .chat .when { color: var(--text-muted); font-size: calc(12px * var(--fz, 1)); margin: 4px 4px 0; }
   .chat .state { font-size: calc(12px * var(--fz, 1)); margin: 4px 4px 0; text-align: right; color: var(--text-secondary); }
   .chat .state.ok { color: var(--status-success); } .chat .state.wait { color: var(--status-approval); } .chat .state.bad { color: var(--status-danger); }
+  .chat .state { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px; }
   .chat .state button.link, .edit-bar .link { border: 0; background: none; padding: 0 0 0 6px; min-height: 44px; font: inherit; font-weight: 500; color: var(--text-primary); text-decoration: underline; cursor: pointer; }
   #older, [data-solder] { display: flex; margin: 8px auto; }   /* «Показать ранее» — по содержимому, по центру */
   .chat .acts { display: flex; gap: 8px; align-items: center; margin: 4px 0 0; flex-wrap: nowrap; min-width: 0; }   /* одна строка, не растёт */
@@ -672,7 +673,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .recbar button { flex: none; margin: 0; }
   .recbar .ok, .recbar .no { width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; }
   .recbar .ok, .recbar .no { border-radius: 50%; }           /* круг, как «Отправить» у поля (владелец 24.12) */
-  .recbar .txt { gap: 5px; padding: 0 13px 0 11px; min-height: 36px; border-radius: var(--radius-lg); }
+  .recbar .txt { gap: 5px; padding: 0 13px 0 11px; min-height: 44px; border-radius: var(--radius-lg); }
   /* Распознавание и ошибка — в той же строке, пока сервер не ответит или пока не нажмут */
   .recbar.stt { border-color: var(--accent-primary); background: var(--accent-soft); }
   .recbar.stt .t { color: var(--text-secondary); }
@@ -761,7 +762,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .tgl::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s var(--ease-out); }
   .tgl.on { background: var(--accent-primary); } .tgl.on::after { transform: translateX(16px); }
   .sheet .vis { width: 44px; flex: none; display: flex; justify-content: center; align-items: center; }
-  .logo { width: 20px; height: 20px; flex: none; } .btn.rm-inline { width: auto; min-height: 32px; padding: 4px 10px; margin: 0 0 0 4px; } .chip .logo { width: 14px; height: 14px; } .hero .mono .logo { width: 30px; height: 30px; } .pop .vis { display: flex; width: 20px; } .pop .pl { flex: 1; } .pop .ps { color: var(--text-secondary); }
+  .logo { width: 20px; height: 20px; flex: none; } .btn.rm-inline { width: auto; min-height: 44px; padding: 4px 10px; margin: 0 0 0 4px; } .chip .logo { width: 14px; height: 14px; } .hero .mono .logo { width: 30px; height: 30px; } .pop .vis { display: flex; width: 20px; } .pop .pl { flex: 1; } .pop .ps { color: var(--text-secondary); }
   .sheet .vis .sdot, .sheet button.info > .sdot { width: 10px; height: 10px; }
   .sheet button.info > .sdot, .sheet button.info > .i { margin: 0 9px; }
   .sheet h3 { margin: 8px 16px 6px; font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
@@ -1177,6 +1178,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   /* длинная модель с усилием не вытесняет имя чата: лимит прежний, а тексту — место: без значка поставщика, поля 6 px */
   @media (max-width: 520px) { #modeChip { max-width: 46%; padding: 3px 6px; gap: 4px; } #modeChip > .i:first-child { display: none; } }
   .dchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .dchip .i { width: 15px; height: 15px; color: var(--text-secondary); flex: none; }
+  #hintBtn[hidden] { display: none !important; }   /* пилюля над полем уже показывает подсказку (T500) */
   body.drafting #target, body.drafting #live, body.drafting #menuBtn, body.drafting #hintBtn, body.drafting #chatMoreBtn { display: none !important; }
   /* Новый чат как у claude.ai (19.11): на компьютере поле — посередине, бейджики под ним; на телефоне — внизу у клавиатуры */
   body.drafting #sinfo { display: none !important; }
@@ -4547,7 +4549,10 @@ function paintAdd() {                                // «Отправить» �
   const b = $("send"), on = turnRunning() && cur()?.status !== "stopped" && !DRAFT;
   if (b.hasAttribute("data-add") === on) return;
   b.toggleAttribute("data-add", on); b.setAttribute("aria-label", on ? "Добавить" : "Отправить");
-  b.title = on ? "Добавить: сообщение уйдёт в текущий ход" : "";
+  b.title = on ? "Добавить: сообщение уйдёт после ответа агента" : "";
+  const inp = $("input");                           // подпись в самом поле: когда уйдёт сообщение (T502)
+  if (on) { inp.dataset.ph0 ??= inp.placeholder; inp.placeholder = "Написать вдогонку (отправится после ответа)…"; }
+  else if (inp.dataset.ph0 != null) { inp.placeholder = inp.dataset.ph0; delete inp.dataset.ph0; }
 }
 function paintStopTurn() {
   paintAdd();                           // «Остановить» в строке хода — пока ход идёт, не через минуту (задача 19.12)
@@ -5355,7 +5360,7 @@ async function sendText() {
   if (micSendNow(MIC_FULL)) return;
   if (DRAFT) return draftSend();                    // новый чат: окно — при первой отправке
   const typed = $("input").value.trim();             // подсказка агента сама не уходит: пустое поле + Enter — не отправка (UX-обзор T315)
-  if (!typed && !files.length) return toast(hint ? "Подсказка — серым в поле: нажмите Tab или кнопку подсказки, чтобы вставить её" : "Напишите, надиктуйте или прикрепите файл");
+  if (!typed && !files.length) return toast(hint ? "Нажмите на подсказку над полем, чтобы вставить её, или напишите сообщение" : "Напишите, надиктуйте или прикрепите файл");
   if (askWaits()) return askNudge();                // Claude ждёт выбора — текст и файлы остаются, варианты подсвечены
   if (typed && secretPass !== typed) { const s = redactSecrets(typed); if (s.found.length) return secretSheet(typed, s); }
   secretPass = null;

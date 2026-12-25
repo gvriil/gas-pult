@@ -43,7 +43,7 @@ const CSS = `.dc { padding: 8px 16px 8px; } .dc .dt { margin: 0 0 10px; font-siz
 .dc .dmore { margin: 8px 0 10px; } .dc .dmore summary { min-height: 44px; display: flex; align-items: center; }
 .dc .evid { margin: 0 0 8px; padding-left: 18px; }
 .dc .later { display: none; gap: 8px; align-items: center; margin: 0 0 8px; } .dc .later.on { display: flex; }
-.dc .later input { flex: 1; min-height: 40px; }
+.dc .later input { flex: 1; min-height: 44px; }
 .gl { display: inline; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: help;
   text-decoration: underline dotted; text-underline-offset: 3px; }`;
 
