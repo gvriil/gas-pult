@@ -43,3 +43,9 @@ def test_simple_mode_has_tasks_button_t455():
     assert 'SIM.on = true; document.body.classList.add("simple-on"); tasksTop();' in html
     for lang in ("ru", "en"):
         assert '"s.tasks"' in (WEB / "i18n" / f"{lang}.json").read_text(encoding="utf-8")
+
+
+def test_inbox_to_task_one_tap_t505_t514():
+    inbox = (WEB / "js" / "inbox.js").read_text(encoding="utf-8")
+    assert 'id="ibOpenTask"' in inbox and "taskSheet(t)" in inbox and "sh.remove();\n      } catch" not in inbox   # карточка остаётся
+    assert "поручение — ещё и по исполнителю" in TASKS                                                           # подпись не обещает лишнего
