@@ -133,13 +133,13 @@ export async function section(box) {
   box.onclick = (e) => {
     const all = e.target.closest("[data-ch-all]"), one = e.target.closest("[data-ch-check]"), re = e.target.closest("[data-ch-re]");
     const run = (body, btn) => busy(btn, btn.classList.contains("icon-btn") ? "" : "Проверяю…", async () => {
-      try { paint(box, await api("/api/connhealth/check", body)); } catch (err) { toast(err.message, 4500); }
+      try { paint(box, await api("/api/connhealth/check", body)); } catch (err) { toast(errText(err, "Проверка не удалась"), 4500); }
     });
     if (all) return run({}, all);
     if (one) return run({ id: one.dataset.chCheck }, one);
     if (re) {
       return api("/api/connhealth/reconnect", { id: re.dataset.chRe })
-        .then((r) => openNativeReconnect(re.dataset.chRe, re.dataset.chSvc, r), (err) => toast(err.message, 4500));
+        .then((r) => openNativeReconnect(re.dataset.chRe, re.dataset.chSvc, r), (err) => toast(errText(err, "Проверка не удалась"), 4500));
     }
   };
   await load();

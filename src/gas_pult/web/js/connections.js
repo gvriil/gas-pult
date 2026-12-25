@@ -294,7 +294,7 @@ export function card(d, id) {
     if (!b?.dataset?.ask) return;
     b.disabled = true;
     try { await api("/api/feedback", { text: `Прошу подключить: ${c.title}`, screen: "подключения · " + c.title }); bg.remove(); toast("Просьба отправлена администратору", 3500); }
-    catch (e) { b.disabled = false; toast(e.message, 4000); }
+    catch (e) { b.disabled = false; toast(errText(e, "Не получилось подключить"), 4000); }
   });
 }
 
@@ -328,7 +328,7 @@ export async function agree(it) {
   return true;
 }
 export async function ask(it) {
-  try { C ||= await api("/api/consent"); } catch (e) { toast(e.message, 4500); return false; }
+  try { C ||= await api("/api/consent"); } catch (e) { toast(errText(e, "Условия не загрузились"), 4500); return false; }
   if (C.given.includes(it.what)) return true;
   return new Promise((res) => {
     let done = false;
@@ -347,7 +347,7 @@ export async function ask(it) {
       try {
         await api("/api/consent", { what: it.what, title: it.title, accepted: true });
         C.given.push(it.what); done = true; bg.remove(); res(true);
-      } catch (e) { toast(e.message, 4500); b.disabled = false; }
+      } catch (e) { toast(errText(e, "Не получилось подключить"), 4500); b.disabled = false; }
     }, "Отмена");
     const box = bg.querySelector("[data-agree]"), ok = bg.querySelector("[data-ok]");
     box.onchange = () => { ok.disabled = !box.checked; };

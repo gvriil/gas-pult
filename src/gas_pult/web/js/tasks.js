@@ -163,7 +163,7 @@ function trkForm(act, t, after) {
         bg.remove(); haptic("notificationOccurred", "success");
         toast(act === "done" ? "Поручение закрыто" : r.sent ? "Записано, исполнителю отправлено" : "Записано. Окно исполнителя не найдено — сообщение не доставлено", 4500);
         after();
-      } catch (err) { $("trkOut").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(err.message)}</span></div>`; haptic("notificationOccurred", "error"); }
+      } catch (err) { $("trkOut").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(errText(err, "Не получилось изменить поручение"))}</span></div>`; haptic("notificationOccurred", "error"); }
     });
   };
   setTimeout(() => $("trkText")?.focus(), 60);
@@ -237,7 +237,7 @@ function tasksSheet(keep) {
     <button type="button" id="trkJump" class="tsk-jump" hidden></button>
     ${body}<div id="trkBox">${trkHtml(f)}</div><div id="trkDone">${trkDoneHtml(f)}</div><button class="cancel" data-close>Закрыть</button></div>`;
   document.body.append(bg);
-  api("/api/tracks").then((d) => { TRK = d; trkPaint(bg); }).catch(() => {});
+  api("/api/tracks").then((d) => { TRK = d; trkPaint(bg); }).catch((e) => bg.querySelector("#trkBox")?.insertAdjacentHTML("afterbegin", `<div class="result bad">${ic("warn")}<span>Поручения не загрузились. ${esc(errText(e, "Сбой сервера"))}</span></div>`));
   const sh = bg.firstElementChild, byId = (id) => TASKS.find((x) => x.id === id);
   bg.addEventListener("click", (e) => {
     if (e.target === bg || e.target.closest("[data-close]")) return bg.remove();
@@ -287,7 +287,7 @@ async function taskQuick(bg) {
     haptic("notificationOccurred", "success");
     JUST = title; await tasksLoad(); tasksCount(); back();
     document.getElementById("tskNew")?.focus();
-  } catch (e) { toast("Не добавлено: " + e.message, 4500); }
+  } catch (e) { toast("Не добавлено. " + errText(e, "Задача не сохранилась"), 4500); }
 }
 const back = () => { document.querySelectorAll(".sheet-bg").forEach((x) => x.remove()); tasksSheet(true); };
 
@@ -317,7 +317,7 @@ function taskSheet(t) {
   if (t.kind === "decision") {                          // карточка решения и словарь терминов (решение 0012) — своя часть
     return part("decision").then((m) => m.open(t, { set: taskSet, back, chatName,
       openChat: (x) => x.chat_now !== current && openSession(x.chat_now),
-      ask: (title, hint, save) => textSheet(title, "", hint, save) })).catch((e) => toast(e.message, 4000));
+      ask: (title, hint, save) => textSheet(title, "", hint, save) })).catch((e) => toast(errText(e, "Не открылось"), 4000));
   }
   const a = [];
   if (t.kind === "command") a.push({ label: "Выполнить", icon: "play", sub: t.cmd, run: () => taskRun(t) },
@@ -366,7 +366,7 @@ async function taskSet(t, upd, ok, quiet) {
     if (upd) JUST = t.title;
     back();
     undoToast(ok, upd && ok !== "Отменено" ? () => taskSet(t, was, "Отменено") : null);
-  } catch (e) { toast("Не вышло: " + e.message, 4500); }
+  } catch (e) { toast("Не вышло. " + errText(e, "Задача не изменилась"), 4500); }
 }
 
 function undoToast(text, undo) {
@@ -387,14 +387,14 @@ async function taskRun(t, confirmed) {
       { info: true, icon: d.code === 0 ? "check" : "warn", label: t.cmd, sub: (d.out || "").slice(-600) || "вывода нет" },
       ...(d.code === 0 && t.status !== "done" ? [{ label: "Отметить задачу выполненной", icon: "check", run: () => taskSet(t, { status: "done" }, "Выполнено") }] : []),
       { label: "Скопировать вывод", icon: "copy", run: () => copyText(d.full || d.out || "", "Вывод скопирован") }]);
-  } catch (e) { toast("Не выполнено: " + e.message, 5000); }
+  } catch (e) { toast("Не выполнено. " + errText(e, "Команда не запустилась"), 5000); }
 }
 
 async function taskDecide(t, option) {
   try {
     if (t.chat_now) await api("/api/send", { w: t.chat_now, text: option });
     await taskSet(t, { status: "done" }, t.chat_now ? "Ответ ушёл в чат, задача выполнена" : "Отмечено выполненным");
-  } catch (e) { toast("Не отправлено: " + e.message, 5000); }
+  } catch (e) { toast("Не отправлено. " + errText(e, "Сообщение не ушло"), 5000); }
 }
 
 function textSheet(title, value, hint, save) {          // одно поле: «что дальше», заголовок новой задачи
