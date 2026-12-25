@@ -263,7 +263,7 @@ function tasksSheet(keep) {
   bg.querySelector("#tskFind").addEventListener("input", (e) => {            // T379: поиск по всем задачам, в том числе в свёрнутых группах
     const q = e.target.value.trim().toLowerCase(), out = bg.querySelector("#tskFound");
     sh.classList.toggle("tsk-finding", !!q);
-    const mineTasks = !q ? [] : TASKS.filter(mine).filter((t) => `${t.title} ${t.next || ""} ${chatName(t) || ""}`.toLowerCase().includes(q));
+    const mineTasks = !q ? [] : TASKS.filter(mine).filter((t) => `${t.title} ${t.next || ""} ${chatName(t) || ""} ${t.who || ""}`.toLowerCase().includes(q));
     const trks = !q ? [] : (TRK?.tasks || []).filter((t) => `${t.what} ${t.to} ${t.id} ${t.check || ""} ${t.state}`.toLowerCase().includes(q));   // T453
     out.innerHTML = !q ? "" : (mineTasks.map(card).join("") + (trks.length ? `<p class="tsk-sub">Поручения · ${trks.length}</p>${trks.map(trkCard).join("")}` : "")
       || `<p class="tsk-empty">Ничего не найдено по «${esc(e.target.value.trim())}».</p>`);
