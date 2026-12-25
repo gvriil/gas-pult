@@ -44,7 +44,7 @@ function tourRun(drv, steps, label, more) {           // один экран т�
 async function startTour(kind = tourKind(), here = false) {
   try { await tourData(); } catch (e) { return toast("Тур недоступен — нет связи", 3500); }
   if (tourOn || !TOURS[kind]) return;
-  const from = document.activeElement;
+  const from = document.activeElement, was = { view, home: homeView, cur: current };   // где человек был — туда и вернём (T422)
   hideTourOffer();
   document.querySelectorAll(".sheet-bg").forEach((x) => x.remove()); closeMenu();
   let drv;
@@ -69,6 +69,12 @@ async function startTour(kind = tourKind(), here = false) {
       if (how !== "next") break;
     }
   } finally { tourOn = false; }
+  if (!here) {                                          // тур водит по экранам — по окончании человек остаётся там, где был
+    try {
+      if (was.view === "session" && was.cur && sessions.some((x) => x.id === was.cur)) { if (current !== was.cur || view !== "session") await openSession(was.cur); }
+      else if (was.view === "home" && (view !== "home" || homeView !== was.home)) goHome(was.home);
+    } catch (e) { /* остаёмся на экране тура */ }
+  }
   if (!shown) toast("На этом экране тура нет — «Настройки» → «Пройти тур»", 3500);
   else if (how === "next") toast("Тур пройден. Повторить — «Настройки» → «Пройти тур»", 3500);
   const back = from?.isConnected && from !== document.body ? from : $("helpBtn");   // фокус — туда, откуда начали
@@ -76,12 +82,12 @@ async function startTour(kind = tourKind(), here = false) {
 }
 
 function showTourOffer() {
-  if (document.getElementById("tourOffer")) return;
+  if (document.getElementById("tourOffer") || document.querySelector(".sheet-bg")) return;   // не поверх открытого окна (T422)
   let kind = tourKind();
   const box = document.createElement("div"); box.className = "tour-offer"; box.id = "tourOffer";
   box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Предложение пройти тур");
   box.innerHTML = `<div class="row">${ic("spark")}<div class="ctext"><b>Пройти короткий тур?</b>
-      <div class="meta">Минута — главное о панели. Повторить — «?» → «Показать тур».</div></div>
+      <div class="meta">Минута — главное о панели. Повторить — «Настройки» → «Пройти тур».</div></div>
       <button class="icon" data-tno aria-label="Не сейчас">${ic("x", "s16")}</button></div>
     <div class="seg" role="group" aria-label="Для кого тур">${TOUR_KINDS.map((k) => `<button data-tkind="${k}" class="${k === kind ? "on" : ""}" aria-pressed="${k === kind}">${k === "dev" ? "Разработчику" : "Бизнесу"}</button>`).join("")}</div>
     <div class="acts"><button class="btn quiet" style="min-height:44px" data-tno>Не сейчас</button><button class="btn" style="min-height:44px" data-tgo>Пройти</button></div>`;
@@ -94,7 +100,6 @@ function showTourOffer() {
   });
   box.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); no(); } });
   notice(box);
-  box.querySelector("[data-tgo]")?.focus({ preventScroll: true });          // фокус — в карточку, а не под неё (T368)
 }
 
 Object.assign(window, { loadDriver, tourWait, tourGo, tourRun, startTour, showTourOffer });
