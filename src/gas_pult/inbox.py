@@ -282,7 +282,7 @@ def run_own(svc: str, pid: str) -> None:
         _core.settle(svc, pid, error=(str(e) or type(e).__name__)[:200])
 
 
-def make_task(row: dict, tasks) -> dict:
+def make_task(row: dict, tasks, by: str = "owner") -> dict:
     """«Сделать задачей» из строки ленты: одна запись ``tasks.add`` (ядро задач, без новых таблиц): название — первая
     строка (≤80), «что дальше» — ответить или прочитать, ``src`` — id строки ленты. Уже есть незакрытая задача с тем же
     ``src`` — возвращаем её (``dup``), второй не заводим."""
@@ -292,4 +292,4 @@ def make_task(row: dict, tasks) -> dict:
         return {**old, "dup": True}
     who = f"{row['from']}: " if row.get("from") else ""
     return tasks.add({"title": (who + row.get("line", ""))[:80] or "Сообщение", "status": "todo", "kind": "other",
-                      "next": "Прочитать письмо" if row["svc"] == "mail" else "Ответить", "src": src}, by="owner")
+                      "next": "Прочитать письмо" if row["svc"] == "mail" else "Ответить", "src": src}, by=by)
