@@ -112,12 +112,12 @@ const CARD_CSS = `.sheet.tsk { padding-bottom: calc(10px + env(safe-area-inset-b
 .sheet .tsk-c .tsk-chat { display: inline-flex; align-items: center; gap: 4px; width: auto; color: var(--accent-primary); font-size: inherit; min-height: 24px; max-width: 100%; }
 .sheet .tsk-c .tsk-chat .i { width: 14px; height: 14px; color: inherit; }
 .tsk-chat span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tsk-acts { display: flex; flex: none; align-items: center; padding: 6px 6px 0 0; }
-.sheet .tsk-acts button { width: 40px; height: 40px; justify-content: center; border-radius: var(--radius-sm); }
+.tsk-acts { display: flex; flex: none; align-items: center; padding: 2px 4px 0 0; }
+.sheet .tsk-acts button { width: 44px; height: 44px; justify-content: center; border-radius: var(--radius-sm); }
 .sheet .tsk-acts button:hover { background: var(--bg-subtle); }
 .tsk-ok { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1.8px solid var(--text-muted); }
-.tsk-ok .i { width: 14px; height: 14px; opacity: 0; }
-.sheet .tsk-acts button:hover .tsk-ok .i { opacity: .6; }
+.tsk-ok .i { width: 14px; height: 14px; opacity: .4; }   /* T533: галочка видна всегда, не только при наведении */
+.sheet .tsk-acts button:hover .tsk-ok .i { opacity: .8; }
 .tsk-c.t-g .tsk-ok { background: var(--tq-green); border-color: var(--tq-green); } .tsk-c.t-g .tsk-ok .i { opacity: 1; color: var(--bg-surface); }
 .tsk-empty { margin: 8px 16px 12px; padding: 18px 16px; border: 1px dashed var(--border-subtle); border-radius: 12px; color: var(--text-secondary); text-align: center; font-size: calc(14px * var(--fz, 1)); }`;
 // «Поручения» (владелец 27.11, GAS-60): файл команды track штаба — только чтение (/api/tracks, tracks.py). Что, кому,
@@ -201,6 +201,7 @@ function trkPaint(bg) {
 const FIND_CSS = `.tsk-find { width: 100%; min-height: 44px; margin: 0 0 8px; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-subtle); color: var(--text); font: inherit; box-sizing: border-box; }
 .tsk-jump { display: block; width: 100%; min-height: 44px; margin: 0 0 8px; padding: 0 12px; border: 1px solid var(--status-error, #c0392b); border-radius: 12px; background: var(--bg-subtle); color: var(--status-error, #c0392b); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .tsk-jump[hidden], .tsk.tsk-finding .tsk-jump { display: none; }
+.sheet.tsk .tsk-add { margin-top: 20px; }   /* T532: пилюля «Подсказать» не касается поля «Добавить задачу» */
 .tsk-sub { margin: 10px 0 4px; font-weight: 600; color: var(--text-secondary); }
 .tsk.tsk-finding #trkBox, .tsk.tsk-finding .tsk-g, .tsk.tsk-finding .tsk-list:not(#tskFound), .tsk.tsk-finding #trkDone, .tsk.tsk-finding .tsk-empty:not(#tskFound .tsk-empty) { display: none; }`;
 function styles() {
