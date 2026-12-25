@@ -31,6 +31,7 @@ from gas_pult import (
     harness,
     humanize,
     limitretry,
+    messengers,
     notices,
     notifylevel,
     projects,
@@ -284,6 +285,7 @@ class MonitorPart:
                 self.offer_hints()
                 self.cost_watch(st)
                 self.fail_tick()                        # признак жизни и сводка сбоев панели (alerts.py)
+                self.bridges_tick()                     # подключённые мосты мессенджеров не спят: поднять упавшие
             except Exception as e:
                 print("monitor:", self.api.redact(e), flush=True)
             time.sleep(3)
@@ -342,6 +344,30 @@ class MonitorPart:
             agent_watch.tick(self)
         except Exception as e:
             print("agent watch:", self.api.redact(e) if getattr(self, "api", None) else e, flush=True)
+
+    BRIDGES_EVERY = 60                                  # с: подключённые мосты — раз в минуту
+
+    def bridges_tick(self, now: float | None = None):
+        """Подключённые мосты мессенджеров не засыпают (``messengers.host.keep_awake``), значит, после перезагрузки
+        сервера, падения или обновления кто-то должен их поднять: бот раз в минуту, в фоне (запуск моста может занять до
+        15 с и не должен тормозить монитор). Мост в «440» и без выбора человека не трогаем."""
+        now = time.time() if now is None else now
+        cfg = getattr(self, "cfg", None)
+        if cfg is None or not getattr(cfg, "data", None) or now - getattr(self, "_br_at", 0) < self.BRIDGES_EVERY:
+            return
+        self._br_at = now
+        if getattr(self, "_br_thread", None) and self._br_thread.is_alive():
+            return
+
+        def run():
+            try:
+                got = messengers.keepalive(cfg.data)
+                if got:
+                    print(f"{time.strftime('%H:%M:%S')} мосты мессенджеров подняты: {', '.join(got)}", flush=True)
+            except Exception as e:                       # сбой моста не должен ронять монитор
+                print("мосты:", type(e).__name__, e, flush=True)
+        self._br_thread = threading.Thread(target=run, daemon=True, name="bridges-keepalive")
+        self._br_thread.start()
 
     ERR_EVERY = 300                                     # с: новые server_error и js_error — смотрим раз в 5 минут
     CI_EVERY = 600                                      # с: CI main через gh — раз в 10 минут

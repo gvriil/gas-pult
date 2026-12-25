@@ -17,6 +17,7 @@ from pathlib import Path
 from gas_pult import messengers as M
 
 SCRIPT = Path(__file__).with_name("wa_bridge.mjs")
+NODE_HEAP = "--max-old-space-size=160"          # мост не спит (всегда подключён): память Node ограничена, замер ≈ 69 МБ
 # Коды закрытия соединения WhatsApp → понятный текст (человеку — не «нет связи»).
 CLOSE = {"405": "WhatsApp не принял версию клиента (405) — пульт обновит компонент; повторите через минуту",
          "401": "WhatsApp отвязал это устройство — привяжите заново", "403": "WhatsApp отказал в доступе (403)",
@@ -73,7 +74,7 @@ class WhatsApp:
         if not script.is_file() or script.read_bytes() != SCRIPT.read_bytes():
             shutil.copyfile(SCRIPT, script)
         self.proc = await asyncio.create_subprocess_exec(
-            self.node, str(script), str(self.auth), cwd=str(self.mods), stdin=asyncio.subprocess.PIPE,
+            self.node, NODE_HEAP, str(script), str(self.auth), cwd=str(self.mods), stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE, stderr=None, limit=1 << 20)      # stderr — в host.log рядом с мостом
         self.started, self.qr, self.open, self.closed = time.monotonic(), "", False, ""
         self.scanned = False
