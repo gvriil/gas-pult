@@ -88,7 +88,8 @@ MESSENGERS = ("/api/messengers", *(f"/api/messengers/{x}" for x in (
 # Почта за 1–2 шага (mailsetup.py): ящики лежат у пользователя сервера — владельцу; пространствам — позже.
 MAILBOX = ("/api/mailbox", "/api/mailbox/detect", "/api/mailbox/connect", "/api/mailbox/recheck", "/api/mailbox/revoke")
 # «Входящие» с колокольчиком (inbox.py): мосты и почта лежат у пользователя сервера — владельцу; пространствам — позже.
-INBOX = ("/api/inbox", "/api/inbox/chat", "/api/inbox/read", "/api/inbox/reply", "/api/inbox/task")
+INBOX = ("/api/inbox", "/api/inbox/chat", "/api/inbox/read", "/api/inbox/reply", "/api/inbox/task",
+         "/api/inbox/replies", "/api/inbox/reply/yes", "/api/inbox/reply/no")
 # Свои каналы у каждого человека (решение штаба 21.12, T327; 0015, 0014): участник и админ — только в своей папке
 # ``people/<uid>`` (messengers.person), владелец — в своей; наблюдатель, пространство и фокус-ссылка — закрыто.
 MEMBER_ONLY |= set(MESSENGERS) | set(MAILBOX) | set(INBOX)

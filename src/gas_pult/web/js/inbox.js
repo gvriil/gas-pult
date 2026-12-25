@@ -66,10 +66,14 @@ export async function open() {
   const box = bg.querySelector("#ibBox");
   const mk = meta?.role === "owner";            // T574: «В задачу» прямо в строке — 2 нажатия вместо 4 (задачи — у владельца, T550)
   const row = (x) => `<div class="ib-w"><button type="button" class="ib-row${x.unread ? " un" : ""}" data-id="${esc(x.id)}"><div class="h">${x.unread ? '<span class="dot"></span>' : ""}<b>${esc(x.from || x.channel || "")}</b><span>${esc(x.channel || "")}</span><time>${esc(hhmm(x.ts))}</time></div><div class="l">${esc(x.line || "")}</div></button>${mk ? `<button type="button" class="ib-mk" data-mk="${esc(x.id)}">${ic("plus")}${tr("В задачу", "To task")}</button>` : ""}</div>`;
+  let replies = [];
+  const loadReplies = async () => { if (!MINE) return; try { replies = (await api("/api/inbox/replies")).items.filter((r) => r.state === "wait" || r.state === "failed"); paint(); } catch (e) { /* список — не главное */ } };
+  const MINE = ["member", "admin"].includes(meta?.role);
+  const draftsHtml = () => replies.length ? `<div class="ib-drafts"><b>${tr("Ждут вашего «Да»", "Waiting for your “Yes”")}</b>${replies.map((r) => `<div class="ib-row"><div class="l"><b>${esc(r.to.join(", "))}</b> · ${esc(r.subject)}</div><div class="l">${esc(r.text)}</div>${r.error ? `<div class="l">${esc(r.error)}</div>` : ""}<button type="button" class="btn cc-main sm" data-ryes="${esc(r.id)}">${tr("Да, отправить", "Yes, send")}</button> <button type="button" class="btn ghost sm" data-rno="${esc(r.id)}">${tr("Нет", "No")}</button></div>`).join("")}</div>` : "";
   const paint = () => {
     const chips = [["", tr("Все", "All"), data.total], ...data.channels.filter((c) => c.n).map((c) => [c.id, c.title, c.n])];
     box.innerHTML = `<div class="sseg ib-tabs" role="tablist" style="margin:0 0 10px"><button role="tab" aria-selected="${tab === "msg"}" class="${tab === "msg" ? "on" : ""}" data-tab="msg">${tr("Сообщения", "Messages")}${data.total ? " · " + data.total : ""}</button><button role="tab" aria-selected="${tab === "pult"}" class="${tab === "pult" ? "on" : ""}" data-tab="pult">${tr("Пульт", "Panel")}</button></div>`
-      + (tab === "msg" ? `<div class="ib-chips">${chips.map(([id, t, n]) => `<button type="button" data-ch="${esc(id)}" class="${ch === id ? "on" : ""}">${esc(t)}${n ? " · " + n : ""}</button>`).join("")}</div>
+      + (tab === "msg" ? draftsHtml() + `<div class="ib-chips">${chips.map(([id, t, n]) => `<button type="button" data-ch="${esc(id)}" class="${ch === id ? "on" : ""}">${esc(t)}${n ? " · " + n : ""}</button>`).join("")}</div>
         <div class="ib-top"><small class="note" style="margin:0">${tr("Прочитано — только в пульте, в самом сервисе отметки нет.", "Read only in the panel; the service itself is not marked.")}</small>${data.total ? `<button type="button" class="btn ghost sm" data-readall>${ic("check")}${tr("Прочитано", "Mark read")}${ch ? tr(" — канал", " — channel") : tr(" — всё", " — all")}</button>` : ""}</div>
         ${data.items.length ? data.items.map(row).join("") : `<div class="ib-empty">${tr("Новых сообщений нет. Письма и сообщения из подключённых каналов появятся здесь.", "No new messages. Mail and messages from connected channels will appear here.")}<br><button type="button" class="btn ghost" data-ibconn>${tr("Подключить канал", "Connect a channel")}</button></div>`}`
         : (pult.items.length ? pult.items.map((x) => `<div class="ib-row"><div class="h"><b>${esc(x.title || tr("Пульт", "Panel"))}</b><time>${esc(hhmm(x.ts))}</time></div><div class="l">${esc(x.line || "")}</div></div>`).join("") : `<div class="ib-empty">${tr("Уведомлений пульта нет.", "No panel notifications.")}</div>`));
@@ -81,10 +85,30 @@ export async function open() {
       paint();
     } catch (e) { box.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(cc.human(e.message))}</span></div>`; }
   };
-  const OWN = meta?.role === "owner";   // ответ и задача — у владельца; участнику пока только читать (T420)
+  const OWN = meta?.role === "owner";   // задача — у владельца; ответ — владельцу и (на письма, со своего ящика) участнику и админу
+  const confirmReply = (sh, d) => {                // участник: письмо уйдёт с его ящика только после его «Да»
+    const f = sh.querySelector("#ibText")?.closest(".field"); if (f) f.hidden = true; sh.querySelector("#ibSend")?.remove();
+    sh.querySelector("#ibOut").innerHTML = `<div class="ib-conf"><p class="note">${tr("Письмо уйдёт с вашей почты", "The email goes from your mailbox")} ${esc(d.box || "")} → ${esc((d.to || []).join(", "))}</p>
+      <p class="note"><b>${esc(d.subject || "")}</b></p><blockquote style="margin:0 0 10px;white-space:pre-wrap">${esc(d.text || "")}</blockquote>
+      <button class="btn cc-main" id="ibYes" type="button">${tr("Да, отправить", "Yes, send")}</button> <button class="btn ghost" id="ibNo" type="button">${tr("Нет", "No")}</button><div id="ibErr"></div></div>`;
+    sh.querySelector("#ibNo").onclick = () => busy(sh.querySelector("#ibNo"), "…", async () => { await api("/api/inbox/reply/no", { id: d.id }).catch(() => {}); sh.remove(); loadReplies(); });
+    sh.querySelector("#ibYes").onclick = () => busy(sh.querySelector("#ibYes"), tr("Отправляю…", "Sending…"), () => yesReply(d.id, sh.querySelector("#ibErr"), () => sh.remove()));
+  };
+  const yesReply = async (id, errBox, done) => {
+    try {
+      const r = await api("/api/inbox/reply/yes", { id });
+      if (r.state === "failed" || r.ok === false) throw new Error(r.error || tr("письмо не ушло", "the email was not sent"));
+      toast(r.again ? tr("Письмо уже отправлено", "Already sent") : tr("Письмо отправлено", "Email sent"), 4000); done?.(); loadReplies();
+    } catch (err) {
+      if (errBox) errBox.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(tr("Не отправилось: ", "Not sent: ") + err.message + " " + tr("Текст сохранён — нажмите «Да» ещё раз.", "The text is saved — press “Yes” again."))}</span></div>`;
+      else toast(cc.human(err.message), 5000);
+      loadReplies();
+    }
+  };
   const card = (x) => {
+  const MEM = MINE && x.svc === "mail", CAN = x.reply && (OWN || MEM);
     const sh = sSheet(hv("int.messengers"), x.from || x.channel || tr("Сообщение", "Message"), `<p class="note">${esc(x.channel || "")} · ${esc(hhmm(x.ts))}${x.addr ? " · " + esc(x.addr) : ""}</p><div id="ibThread"><p>${esc(x.line)}</p></div>
-      ${x.reply && OWN ? `<div class="field"><textarea id="ibText" rows="4" maxlength="2000" placeholder="${tr("Ответ — уйдёт после вашего «Да»", "Reply — sent after you press “Yes”")}" aria-label="${tr("Ответ", "Reply")}"></textarea></div>
+      ${CAN ? `<div class="field"><textarea id="ibText" rows="4" maxlength="2000" placeholder="${MEM ? tr("Ответ — уйдёт с вашей почты после вашего «Да»", "Reply — sent from your mailbox after you press “Yes”") : tr("Ответ — уйдёт после вашего «Да»", "Reply — sent after you press “Yes”")}" aria-label="${tr("Ответ", "Reply")}"></textarea></div>
         <button class="btn cc-main" id="ibSend" type="button">${tr("Подготовить ответ", "Prepare reply")}</button>` : `<p class="note">${tr("Ответить отсюда нельзя — только прочитать.", "You cannot reply from here — read only.")}</p>`}
       ${OWN ? `<button class="btn ghost" id="ibTask" type="button">${ic("plus")}${tr("Сделать задачей", "Make a task")}</button>` : ""}
       <button class="btn ghost" id="ibRead" type="button">${ic("check")}${tr("Прочитано", "Mark read")}</button><div id="ibOut"></div>`, () => {}, tr("Закрыть", "Close"));
@@ -110,6 +134,7 @@ export async function open() {
     sh.querySelector("#ibSend")?.addEventListener("click", (e) => busy(e.currentTarget, tr("Готовлю…", "Preparing…"), async () => {
       const text = sh.querySelector("#ibText").value.trim(); if (!text) return toast(tr("Напишите ответ", "Write a reply"), 3000);
       try {
+        if (MEM) return confirmReply(sh, await api("/api/inbox/reply", { id: x.id, text }));   // черновик у вас; «Да» — здесь же
         await api("/api/inbox/reply", { id: x.id, text }); sh.remove(); box.closest(".sheet-bg")?.remove();   // закрыть и карточку, и «Входящие»: человек сразу видит «Да»
         try { localStorage.setItem("gp.fold.yes", "0"); } catch (e2) { /* без памяти */ }
         toast(LT("ib.ready", "Ответ готов. Нажмите «Да» в блоке «Ждут вашего Да» — и он уйдёт"), 5000);
@@ -120,6 +145,8 @@ export async function open() {
   };
   box.addEventListener("click", (e) => {
     if (e.target.closest("[data-ibconn]")) { bg.remove(); return typeof go === "function" && go("go:integrations"); }   // T486: пусто — куда идти дальше
+    const ry = e.target.closest("[data-ryes]"); if (ry) return busy(ry, tr("Отправляю…", "Sending…"), () => yesReply(ry.dataset.ryes, null, null));
+    const rn = e.target.closest("[data-rno]"); if (rn) return busy(rn, "…", () => api("/api/inbox/reply/no", { id: rn.dataset.rno }).then(loadReplies).catch((er) => toast(cc.human(er.message), 4000)));
     const t = e.target.closest("[data-tab]"); if (t) { tab = t.dataset.tab; return load(); }
     const c = e.target.closest("[data-ch]"); if (c) { ch = c.dataset.ch; return load(); }
     if (e.target.closest("[data-readall]")) return api("/api/inbox/read", ch ? { svc: ch } : { all: true }).then(load).catch((err) => toast(cc.human(err.message), 4000));
@@ -134,5 +161,5 @@ export async function open() {
     });
     const r = e.target.closest(".ib-row[data-id]"); if (r) { const x = data.items.find((i) => i.id === r.dataset.id); if (x) card(x); }
   });
-  load();
+  load(); loadReplies();
 }
