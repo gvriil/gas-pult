@@ -5,14 +5,57 @@
 // Файлы входа — 0600 (umask), в папке данных человека; в stdout ключей нет.
 import { createInterface } from "node:readline";
 process.umask(0o077);
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, Browsers } = await import("@whiskeysockets/baileys");
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, Browsers, extractMessageContent, getContentType,
+  downloadMediaMessage } = await import("@whiskeysockets/baileys");
 const { default: pino } = await import("pino");
 
 const dir = process.argv[2];
 const out = (x) => process.stdout.write(JSON.stringify(x) + "\n");
 // Диагностика в stderr → host.log моста (без секретов: только события, коды и тексты ошибок соединения).
 const log = (x) => process.stderr.write(JSON.stringify({ t: new Date().toISOString(), ...x }) + "\n");
-const text = (m) => m?.conversation || m?.extendedTextMessage?.text || m?.imageMessage?.caption || m?.videoMessage?.caption || "";
+const MAX_TEXT = 2000;
+// Что внутри сообщения (T591 шаг 0, 25.12): раньше терялось всё без текста — голосовые, фото, файлы, кружки и свои с
+// телефона. Разбираем содержимое (обёртки «исчезающее», «одноразовое», «документ с подписью» снимает Baileys) и отдаём
+// вид, подпись, сведения о файле и то, что нужно для скачивания по запросу (``media``, попадает только в файл 0600).
+const KINDS = { conversation: "text", extendedTextMessage: "text", imageMessage: "image", videoMessage: "video", ptvMessage: "video_note",
+  audioMessage: "audio", documentMessage: "file", stickerMessage: "sticker", contactMessage: "contact", contactsArrayMessage: "contact",
+  locationMessage: "location", liveLocationMessage: "location", pollCreationMessage: "poll", pollCreationMessageV3: "poll" };
+const SKIP = new Set(["protocolMessage", "reactionMessage", "senderKeyDistributionMessage", "messageContextInfo", "pollUpdateMessage",
+  "keepInChatMessage", "encReactionMessage", "stickerSyncRmrMessage"]);
+const num = (x) => (x == null ? 0 : typeof x === "number" ? x : typeof x.toNumber === "function" ? x.toNumber() : Number(x) || 0);
+function describe(message) {
+  const c = extractMessageContent(message);
+  if (!c) return null;
+  const type = getContentType(c);
+  if (!type || SKIP.has(type)) return null;
+  const body = c[type];
+  let kind = KINDS[type] || "other", caption = "";
+  if (type === "conversation") caption = String(body || "");
+  else if (type === "extendedTextMessage") caption = String(body?.text || "");
+  else caption = String(body?.caption || "");
+  if (kind === "audio" && body?.ptt) kind = "voice";
+  if (kind === "video" && body?.gifPlayback) kind = "gif";
+  const file = {};
+  if (body && typeof body === "object") {
+    if (body.fileName) file.name = String(body.fileName).slice(0, 120);
+    if (body.mimetype) file.mime = String(body.mimetype).slice(0, 80);
+    if (body.fileLength != null) file.size = num(body.fileLength);
+    if (body.seconds != null) file.seconds = num(body.seconds);
+    if (type === "contactMessage" && body.displayName) file.name = String(body.displayName).slice(0, 80);
+  }
+  const media = ["image", "video", "video_note", "gif", "audio", "voice", "file", "sticker"].includes(kind) && body?.mediaKey ? { type, body } : null;
+  return { kind, text: caption.slice(0, MAX_TEXT), file: Object.keys(file).length ? file : undefined, media };
+}
+// Buffer/Uint8Array/Long → JSON, который можно прочитать обратно (для скачивания позже).
+const pack = (v) => JSON.stringify(v, (k, x) => (x instanceof Uint8Array ? { $b64: Buffer.from(x).toString("base64") }
+  : x && typeof x === "object" && "low" in x && "high" in x && typeof x.toNumber === "function" ? x.toNumber() : x));
+const unpack = (s) => JSON.parse(s, (k, x) => (x && typeof x === "object" && typeof x.$b64 === "string" ? Buffer.from(x.$b64, "base64") : x));
+function item(m, d) {
+  const jid = m.key.remoteJid, who = m.key.participant || "", name = m.pushName || "";
+  return { id: m.key.id, chat: jid, name: m.key.fromMe ? "" : name, from: m.key.fromMe ? "Вы" : name, me: !!m.key.fromMe,
+    ts: Number(m.messageTimestamp) || Date.now() / 1000, text: d.text, kind: d.kind, ...(d.file ? { file: d.file } : {}),
+    ...(who ? { sender: who.split("@")[0] } : {}), ...(d.media ? { media: pack(d.media) } : {}) };
+}
 let sock = null, failures = 0;
 
 async function connect() {
@@ -60,21 +103,27 @@ async function connect() {
     names(contacts); names(chats);
     const since = Date.now() / 1000 - HIST_DAYS * 86400, per = new Map(), items = [];
     for (const m of [...(messages || [])].sort((a, b) => Number(b.messageTimestamp) - Number(a.messageTimestamp))) {
-      const t = text(m.message), jid = m.key.remoteJid, ts = Number(m.messageTimestamp) || 0;
-      if (!t || !jid || jid === "status@broadcast" || ts < since) continue;
+      const d = describe(m.message), jid = m.key.remoteJid, ts = Number(m.messageTimestamp) || 0;
+      if (!d || !jid || jid === "status@broadcast" || ts < since) continue;
       const n = per.get(jid) || 0; if (n >= HIST_PER_CHAT) continue; per.set(jid, n + 1);
-      items.push({ id: m.key.id, chat: jid, name: m.pushName || "", from: m.key.fromMe ? "Вы" : (m.pushName || ""), me: !!m.key.fromMe, ts, text: t.slice(0, 2000) });
+      items.push(item(m, d));
     }
     for (let i = 0; i < items.length; i += 100) out({ ev: "history", items: items.slice(i, i + 100) });
     log({ ev: "history", chats: (chats || []).length, messages: (messages || []).length, kept: items.length });
   });
+  // Все виды событий: notify — новое; append — своё с телефона и то, что пришло, пока мост спал (раньше отбрасывалось).
+  // Повторы по id снимает Python (inbox_append). Тексты в лог не пишем — только счётчики по видам.
   sock.ev.on("messages.upsert", ({ messages, type }) => {
-    if (type !== "notify") return;
+    const items = [], kinds = {};
     for (const m of messages) {
-      const t = text(m.message);
-      if (m.key.fromMe || !t || m.key.remoteJid === "status@broadcast") continue;
-      out({ ev: "msg", id: m.key.id, chat: m.key.remoteJid, name: m.pushName || "", from: m.pushName || "", ts: Number(m.messageTimestamp) || Date.now() / 1000, text: t.slice(0, 2000) });
+      if (!m.key?.remoteJid || m.key.remoteJid === "status@broadcast") continue;
+      const d = describe(m.message);
+      if (!d) continue;
+      items.push(item(m, d)); kinds[d.kind] = (kinds[d.kind] || 0) + 1;
     }
+    if (!items.length) return;
+    for (const x of items) out({ ev: "msg", ...x });
+    log({ ev: "upsert", type, n: items.length, kinds });
   });
 }
 
