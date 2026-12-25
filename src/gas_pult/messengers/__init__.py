@@ -689,18 +689,33 @@ def inbox_read(d: Path, since: float = 0, chat: str = "") -> list[dict]:
 
 
 def recent(since: float, timeout: float = 12.0) -> tuple[list[dict], list[dict]]:
-    """Для «Сегодня» (brief.py): входящие подключённых мостов с ``since`` и состояние каждого. Модель не участвует."""
-    items, status = [], []
+    """Для «Сегодня» (brief.py) и «Входящих»: входящие подключённых мостов с ``since`` и состояние каждого. Мосты
+    опрашиваются одновременно (26.12: молчащий MAX держал ленту 12 с, пока остальные ждали очереди); порядок —
+    как в ``SERVICES``. Модель не участвует."""
+    from concurrent.futures import ThreadPoolExecutor
+    live = []
     for svc in SERVICES:
         try:
-            if not (consented(svc) and account(svc)):
-                continue
+            if consented(svc) and account(svc):
+                live.append(svc)
+        except (BridgeError, ConsentRequired, NotInstalled, OSError, ValueError):
+            continue
+
+    def one(svc):
+        try:
             got = call(svc, "inbox", timeout=timeout, since=since).get("items") or []
-            items += [{**x, "svc": svc} for x in got if isinstance(x, dict) and not x.get("me")]
-            status.append({"id": "msg:" + svc, "label": TITLES[svc], "state": "ok"})
+            return svc, [{**x, "svc": svc} for x in got if isinstance(x, dict) and not x.get("me")], \
+                {"id": "msg:" + svc, "label": TITLES[svc], "state": "ok"}
         except (BridgeError, ConsentRequired, NotInstalled, OSError, ValueError) as e:
-            status.append({"id": "msg:" + svc, "label": TITLES[svc], "state": "error", "note": str(e)[:200]})
-    return items, status
+            return svc, [], {"id": "msg:" + svc, "label": TITLES[svc], "state": "error", "note": str(e)[:200]}
+
+    if not live:
+        return [], []
+    with ThreadPoolExecutor(max_workers=len(live)) as ex:
+        runs = [ex.submit(contextvars.copy_context().run, one, svc) for svc in live]   # человек (``person``) — в потоки
+        res = [r.result() for r in runs]
+    items = [x for _, got, _ in res for x in got]
+    return items, [st for _, _, st in res]
 
 
 def bridge_owners(data: Path) -> list:

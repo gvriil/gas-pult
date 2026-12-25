@@ -47,7 +47,7 @@ def test_mark_read_by_id_channel_and_all_only_in_pult(tmp_path, monkeypatch):
     inbox.mark_read(tmp_path, svc="max", now=NOW + 400)
     f = inbox.feed(tmp_path, now=NOW + 400, rows=newer)
     assert f["counts"]["max"] == 0 and f["total"] == 1
-    monkeypatch.setattr(inbox, "gather", lambda now=None, mail=True: newer)
+    monkeypatch.setattr(inbox, "cached", lambda now=None: (newer, []))
     inbox.mark_read(tmp_path, everything=True, now=NOW + 500)
     assert inbox.feed(tmp_path, now=NOW + 500, rows=newer)["total"] == 0
 
@@ -72,7 +72,7 @@ def test_gather_merges_bridges_and_mail_and_survives_mail_error(monkeypatch):
     items = [{"svc": "whatsapp", "chat": "7@s.whatsapp.net", "id": "A", "name": "", "from": "Анна", "ts": NOW,
               "text": "привет\nвторая"},
              {"svc": "whatsapp", "chat": "5@g.us", "id": "G", "from": "Борис", "ts": NOW - 1, "text": "в группе"}]
-    monkeypatch.setattr(M, "recent", lambda since: (items, []))
+    monkeypatch.setattr(M, "recent", lambda since, timeout=12.0: (items, []))
     monkeypatch.setattr("gas_pult.mailsetup.unseen", lambda: (_ for _ in ()).throw(OSError("нет сети")))
     got = inbox.gather(NOW)
     assert [r["line"] for r in got] == ["привет вторая", "в группе"] and got[0]["from"] == "Анна"
