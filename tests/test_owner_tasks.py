@@ -95,7 +95,9 @@ def test_api_owner_only_etag_and_run(server, monkeypatch):
     code, x = call(base, "/api/tasks/add", {"title": "Посмотреть логи", "kind": "command", "cmd": "echo привет",
                                             "next": "выполнить", "chat": "@1"}, tok)
     assert code == 200 and x["id"]
-    assert call(base, "/api/tasks", tok=member)[0] == 403                    # участнику — нет
+    code, mine = call(base, "/api/tasks", tok=member)                         # участнику — свой пустой список (T550),
+    assert code == 200 and mine["tasks"] == []                               # а не задачи владельца
+    assert call(base, "/api/tasks/run", {"id": x["id"]}, member)[0] == 403   # запуск — только владельцу
     req = urllib.request.Request(base + "/api/tasks", headers={"Cookie": f"{webauth.COOKIE}={tok}"})
     with urllib.request.urlopen(req) as r:
         etag, d = r.headers["ETag"], json.loads(r.read())
@@ -107,7 +109,8 @@ def test_api_owner_only_etag_and_run(server, monkeypatch):
     except urllib.error.HTTPError as e:
         assert e.code == 304
     code, d = call(base, "/api/sessions", tok=tok)
-    assert {k: v for k, v in d["tasks"].items() if k != "command"} == {"open": 1, "waiting": 0, "q1": 0, "doing": 0,
+    skip = ("command", "trk_red")                                            # добавлено позже (Н5, T418)
+    assert {k: v for k, v in d["tasks"].items() if k not in skip} == {"open": 1, "waiting": 0, "q1": 0, "doing": 0,
                                                                        "urgent": 0}   # Н5: «command» — добавлено
     monkeypatch.setattr(p.auth, "needs_confirm", lambda token, fresh=None: False)
     ran = []
