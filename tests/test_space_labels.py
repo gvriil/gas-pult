@@ -22,8 +22,8 @@ def test_unlabeled_and_contradicting_routes_are_caught():
     spec = dict(api_spec.scan())
     spec["/api/brand-new"] = {"methods": ["GET"]}
     assert any("/api/brand-new" in x and "нет метки" in x for x in api_spec.unlabeled(spec))
-    # адрес участника без общей метки: «/api/project/delete» намеренно и в OWNER_ONLY, и в SPACE_SHARED — next(iter(set))
-    # мог взять его (25.12, CI 3.11), и первая проверка падала
+    # адрес участника без общей метки: «/api/project/delete» намеренно и в OWNER_ONLY, и в SPACE_SHARED;
+    # next(iter(set)) мог взять его (25.12, CI 3.11) — первая проверка падала
     both = next(a for a in sorted(access.SPACE_OK) if a not in access.SPACE_SHARED and a not in access.OWNER_ONLY)
     assert both not in access.SPACE_CLOSED and both not in access.OWNER_ONLY
     # противоречие: адрес и открыт участнику, и закрыт
