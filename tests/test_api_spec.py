@@ -173,3 +173,27 @@ def test_list_command_prints_counts_and_sorted_rows(capsys):
     assert api_spec.main(["--list"]) == 0
     out = capsys.readouterr().out.splitlines()
     assert out[0].startswith("Путей: ") and len(out) > 100
+
+
+def test_descriptions_can_come_in_parts_without_touching_descr(tmp_path, monkeypatch):
+    """T250: ``api_spec.d/<тема>.json`` подмешивается к DESCR; дубль пути — ошибка; без папки — пусто."""
+    import pytest
+    monkeypatch.setattr(api_spec, "PARTS", tmp_path / "нет")
+    assert api_spec._load_parts() == {}
+    d = tmp_path / "parts"
+    d.mkdir()
+    monkeypatch.setattr(api_spec, "PARTS", d)
+    (d / "a.json").write_text(json.dumps({"/api/zz/один": "Строка", "/api/zz/два": ["Что", "вход", "выход"]}))
+    got = api_spec._load_parts()
+    assert got["/api/zz/один"] == "Строка" and got["/api/zz/два"] == ("Что", "вход", "выход")
+    (d / "b.json").write_text(json.dumps({"/api/zz/один": "ещё раз"}))
+    with pytest.raises(ValueError, match="уже есть"):
+        api_spec._load_parts()
+    (d / "b.json").write_text(json.dumps({"/api/sessions": "дубль DESCR"}))
+    with pytest.raises(ValueError, match="уже есть"):
+        api_spec._load_parts()
+
+
+def test_parts_folder_is_part_of_the_package_and_documented():
+    d = Path(api_spec.__file__).with_name("api_spec.d")
+    assert (d / "README.md").is_file()
