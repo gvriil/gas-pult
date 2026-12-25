@@ -1,8 +1,8 @@
 {
   "00 GET /api/notify/prefs": [200, "application/json", {"channels": []}, [["notify_info", [1], []]]],
   "01 GET /api/push/key": [200, "application/json", {"key": "PK"}, [["push.public_key", [], []]]],
-  "02 GET /api/push/devices": [200, "application/json", {"devices": [{"id": "d1"}]}, [["push.devices", [1], []]]],
-  "03 GET /api/push/devices (viewer)": [200, "application/json", {"devices": [{"id": "d1"}]}, [["push.devices", [2], []]]],
+  "02 GET /api/push/devices": [200, "application/json", {"devices": [{"id": "d1"}], "off": []}, [["push.devices", [1], []]]],
+  "03 GET /api/push/devices (viewer)": [200, "application/json", {"devices": [{"id": "d1"}], "off": []}, [["push.devices", [2], []]]],
   "04 GET /api/push/last?dev=abc": [200, "application/json", {"items": []}, [["push.pending", [1, "a"], []]]],
   "05 GET /api/push/last": [200, "application/json", {"items": []}, [["push.pending", [1, ""], []]]],
   "06 POST /api/notify/prefs": [200, "application/json", {"ok": true}, [["notify_set", [1, "dict"], []]]],

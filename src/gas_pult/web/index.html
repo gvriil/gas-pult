@@ -6155,6 +6155,7 @@ function watchSessions(list) {                       // переходы ста�
   }
 }
 if (canNotify() && "serviceWorker" in navigator && !DEMO) navigator.serviceWorker.register("/sw.js").catch(() => {});
+if (canNotify() && !DEMO && !FOCUS && Notification.permission === "granted") setTimeout(() => part("push").then((m) => m.heal()).catch(() => {}), 5000);   // пропала подписка — вернуть
 navigator.serviceWorker?.addEventListener?.("message", (e) => { if (e.data?.open) openSession(e.data.open); });
 
 // ---------- люди (только владелец) ----------

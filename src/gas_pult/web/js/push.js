@@ -23,15 +23,36 @@ async function mine() {                               // подписка это
   return reg.pushManager.getSubscription();
 }
 
+// Подписка пропала (браузер сменил адрес, сервер убрал устаревший) — восстановить молча при открытии Лагоды. Только там,
+// где человек сам включил (метка pushOn) или подписка ещё жива; «выключить» метку снимает — против воли не включаем.
+export async function heal() {
+  if (!can() || DEMO || Notification.permission !== "granted") return false;
+  const sub = await mine();
+  if (!sub && store("pushOn") !== "1") return false;
+  if (sub) {
+    const [here, { devices, off }] = await Promise.all([devId(sub.endpoint), api("/api/push/devices")]);
+    if (devices.some((d) => d.id === here)) { store("pushOn", "1"); return false; }   // всё на месте
+    await sub.unsubscribe();
+    if ((off || []).includes(here)) { store("pushOn", "0"); return false; }           // отключили с другого устройства
+  }                                                  // иначе сервер убрал адрес как устаревший — берём новый
+  await subscribe();
+  return true;
+}
+
 async function enable() {
   if (DEMO) return toast("В демо уведомления не включаются", 3500);
   const perm = await Notification.requestPermission();
   if (perm !== "granted") return toast("Уведомления не разрешены — включите их для этого сайта в настройках браузера", 5000);
+  await subscribe();
+  toast("Уведомления на это устройство включены", 3500);
+}
+
+async function subscribe() {
   const reg = await navigator.serviceWorker.register("/sw.js"); await navigator.serviceWorker.ready;
   const { key } = await api("/api/push/key");
   const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(key) });
   await api("/api/push/subscribe", { sub: sub.toJSON(), label: label() });
-  toast("Уведомления на это устройство включены", 3500);
+  store("pushOn", "1");
 }
 
 // Часть B (notifyroute.py): куда — «На телефон / Telegram / Почта», о чём — события; одна точка доставки в боте.
@@ -74,7 +95,7 @@ export async function open() {
   // одна строка с тумблером справа (Gemini №11): включить — подписка; выключить — отписка этого устройства
   const deviceRow = { label: "На этом устройстве", icon: "bell", toggle: on, sub: on ? "даже когда панель закрыта"
     : ios() && !standalone() ? "iPhone: сначала «Поделиться» → «На экран «Домой»» и откройте Лагоду оттуда" : "браузер спросит разрешение",
-    run: on ? async () => { try { await api("/api/push/unsubscribe", { id: here }); await sub.unsubscribe(); } catch (e) {} toast("Выключено на этом устройстве", 3000); open(); }
+    run: on ? async () => { store("pushOn", "0"); try { await api("/api/push/unsubscribe", { id: here }); await sub.unsubscribe(); } catch (e) {} toast("Выключено на этом устройстве", 3000); open(); }
       : () => enable().then(open, (e) => toast("Не вышло: " + e.message, 6000)) };
   sheet("Уведомления", [
     ...(p?.owner ? channels(p, deviceRow) : [deviceRow]),

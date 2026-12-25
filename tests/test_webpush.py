@@ -160,3 +160,42 @@ def test_settings_show_push_state_and_telegram_way_out():
     assert "откройте Лагоду значком с экрана «Домой»" in st
     js = (web / "push.js").read_text(encoding="utf-8")
     assert 'label: "Открыть в браузере"' in js and "tg.openLink(location.origin" in js
+
+
+def test_last_device_gone_tells_owner_and_manual_off_is_remembered(tmp_path, monkeypatch):
+    """Владелец 25.12: пуши пропали молча. Отпало последнее устройство — сообщение в Telegram; отключил сам —
+    сообщения нет, и устройство помнится как отключённое (само не подпишется)."""
+    from gas_pult import bot
+    p = bot.Pult.__new__(bot.Pult)
+    p.cfg = type("C", (), {"data": tmp_path, "owners": [1]})()
+    sent = []
+    p.send = lambda chat, text, **k: sent.append((chat, text))
+    codes = {EP: 410, EP + "2": 201}
+    monkeypatch.setattr(webpush.Hub, "send", lambda self, s: codes[s["endpoint"]])
+    h = p._hub()
+    h.add(1, {"endpoint": EP}, "iPhone · Safari")
+    h.add(1, {"endpoint": EP + "2"}, "Mac · Chrome")
+    h.notify(1, "а", wait=True)
+    assert [d["label"] for d in h.devices(1)] == ["Mac · Chrome"] and sent == []      # одно осталось — молчим
+    codes[EP + "2"] = 404
+    h.notify(1, "б", wait=True)
+    assert h.devices(1) == [] and len(sent) == 1 and sent[0][0] == 1 and "Mac · Chrome" in sent[0][1]
+    assert h.off(1) == []                                             # убрал сервер, а не человек
+    d = h.add(1, {"endpoint": EP}, "iPhone")
+    h.remove(1, d["id"])
+    assert h.off(1) == [d["id"]] and len(sent) == 1
+    h.add(1, {"endpoint": EP}, "iPhone")
+    assert h.off(1) == []                                             # включил снова
+
+
+def test_client_heals_subscription_but_not_against_will():
+    from pathlib import Path
+
+    from gas_pult import webapp
+    web = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
+    js = (web / "js/push.js").read_text(encoding="utf-8")
+    heal = js[js.index("export async function heal"):js.index("async function enable")]
+    assert 'Notification.permission !== "granted"' in heal and 'store("pushOn") !== "1"' in heal
+    assert "off || []" in heal
+    assert 'store("pushOn", "0")' in js and "m.heal()" in (web / "index.html").read_text(encoding="utf-8")
+    assert "pushsubscriptionchange" in webapp.SW_JS
