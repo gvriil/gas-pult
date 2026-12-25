@@ -6745,7 +6745,7 @@ setTimeout(() => { if (!DEMO && !FOCUS && meta?.role === "owner") part("brief").
 // это сказано в подписи. Задачи «Выполнить команду» без режима разработчика шторка не показывает — не считаем их и здесь.
 function taskNums() {
   const t = tasksInfo || {}, c = (!dev() && t.command) || {}, k = (f) => Math.max(0, (t[f] ?? 0) - (c[f] || 0));
-  return { open: k("open"), urgent: t.urgent == null ? t.q1 || 0 : k("urgent"), waiting: k("waiting"), doing: k("doing") };
+  return { open: k("open"), urgent: (t.urgent == null ? t.q1 || 0 : k("urgent")) + (t.trk_red || 0), waiting: k("waiting"), doing: k("doing") };
 }
 function tasksLabel(t) {                                 // «Задачи: срочно 2 (из них ждут вас 1), в работе 1»
   const u = t.urgent ? "срочно " + t.urgent + (t.waiting ? ` (из них ждут вас ${t.waiting})` : "") : "";
