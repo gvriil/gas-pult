@@ -36,7 +36,7 @@ export async function section(box) {
       if ((c.kind === "off" || card(c.id).state === "unavailable") && !st(c.id).connected) return `<div class="tile" aria-disabled="true"><div class="tl-head">${mono(c.title, c.id)}<span>${esc(c.title)}</span></div><small>${esc(c.about)}</small></div>`;
       const s = st(c.id);
       return `<button class="tile${s.connected ? " on" : ""}" data-msg="${esc(c.id)}"><div class="tl-head">${mono(c.title, c.id)}<span>${esc(c.title)}</span></div>
-        <small>${s.connected ? "подключено · " + esc(s.who) : esc(c.about)}</small>${c.kind === "risk" ? '<small class="chip bad msg-un">неофициально</small>' : ""}</button>`;
+        <small>${s.connected ? lampHtml(s) + " · " + esc(s.who) : esc(c.about)}</small>${c.kind === "risk" ? '<small class="chip bad msg-un">неофициально</small>' : ""}</button>`;
     }).join("")}</div>`;
   restartBar(box);
   box.onclick = (e) => {
@@ -238,11 +238,29 @@ async function cardSheet(svc, start) {
   }); };
 }
 
+// «Огонёк» канала (messengers.lamp, T591 шаг 5): на связи · переподключается · нужен вход · нужно внимание — честно, по
+// мосту, а не «подключено» по файлу; рядом — время последнего сообщения. Цвет — не единственный признак: слово обязательно.
+const LAMP_ICON = { online: "check", reconnecting: "refresh", login: "key", attention: "warn", off: "x" };
+export const ago = (t, now = Date.now() / 1000) => {
+  if (!t) return "";
+  const d = Math.max(0, now - t);
+  return d < 90 ? "только что" : d < 3600 ? Math.round(d / 60) + " мин назад" : d < 86400 ? Math.round(d / 3600) + " ч назад"
+    : new Date(t * 1000).toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+};
+export const lampHtml = (s) => {
+  const l = s.lamp || { state: "online", label: "подключено" }, last = ago(l.last_message);
+  return `<span class="lamp ${esc(l.state)}" title="${esc(l.why || "")}">${ic(LAMP_ICON[l.state] || "check", "s16")}${esc(l.label)}</span>`
+    + (last ? ` · последнее: ${esc(last)}` : "");
+};
+
 // ---------- подключено: чаты для модели (Telegram) и «Отключить» ----------
 async function manageSheet(svc, fresh) {
   try { await load(); } catch (e) { /* покажем то, что было */ }
   const s = st(svc), tg = svc === "telegram", n = Number(s.messages || 0);
-  const bg = sSheet(hv("int.messengers"), s.title, `${res("ok", "check", "Подключено" + (s.who ? " · " + esc(s.who) : ""))}
+  const lp = s.lamp || {}, bad = lp.state === "attention" || lp.state === "login";
+  const bg = sSheet(hv("int.messengers"), s.title, `${res(bad ? "bad" : "ok", LAMP_ICON[lp.state] || "check", lampHtml(s) + (s.who ? " · " + esc(s.who) : ""))}
+    ${lp.why ? `<p class="note">${esc(lp.why)}</p>` : ""}
+    ${lp.state === "attention" && svc === "whatsapp" ? `<button class="btn wide" type="button" data-reconnect>${ic("refresh")}Переподключить</button>` : ""}
     ${tg ? `<div class="section">Чаты для модели</div><p class="note">По условиям Telegram модель может читать чат, только если собеседники согласны. Отметьте такие чаты — остальные модель не увидит.</p><div class="msg-chats" data-chats>${res("wait", "wait", "Загружаю чаты…")}</div>
       <button class="btn wide" type="button" data-allow>${ic("check")}Сохранить</button>` : ""}
     <button class="btn ghost wide" type="button" data-off style="margin-top:8px">${ic("x")}Отключить</button>
@@ -253,6 +271,10 @@ async function manageSheet(svc, fresh) {
         const chats = [...bg.querySelectorAll("[data-chat]:checked")].map((x) => x.dataset.chat);
         try { await api("/api/messengers/allow", { svc, chats }); toast(chats.length ? `Модели открыто чатов: ${chats.length}` : "Модели не открыт ни один чат"); bg.remove(); refresh(); }
         catch (e) { toast(e.message, 4500); }
+      }
+      if (b.hasAttribute("data-reconnect")) {
+        try { toast("Подключаюсь…", 2500); const r = await api("/api/messengers/reconnect", { svc }); bg.remove(); toast(r.open ? "WhatsApp на связи" : "Пока не вышло — вход всё ещё занят", 4500); await load(); refresh(); }
+        catch (e) { toast(e.message, 5000); }
       }
       if (b.hasAttribute("data-off")) confirmDanger(`Отключить ${s.title}? Вход сотрётся, переписка останется.`, async () => {
         await api("/api/messengers/off", { svc }); bg.remove(); toast(s.title + " отключён, переписка осталась"); refresh();

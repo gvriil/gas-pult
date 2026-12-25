@@ -1235,6 +1235,12 @@
 - Что делает: Мессенджеры: стереть переписку (только с confirm)
 - Вход: `svc`, `confirm`, `accepted` · выход: `erased`
 
+### `POST /api/messengers/reconnect`
+
+- Кто: участник и выше
+- Что делает: WhatsApp: «Переподключить» после «440» (вход был открыт ещё где-то)
+- Вход: `svc`, `accepted` · выход: `open`
+
 ### `POST /api/messengers/off`
 
 - Кто: участник и выше

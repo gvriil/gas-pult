@@ -8002,6 +8002,56 @@
    }
   },
 
+  "/api/messengers/reconnect": {
+   "post": {
+    "summary": "WhatsApp: «Переподключить» после «440» (вход был открыт ещё где-то)",
+    "tags": [
+     "Мессенджеры"
+    ],
+    "operationId": "post_messengers_reconnect",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "svc": {},
+         "accepted": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "open": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/mailbox": {
    "get": {
     "summary": "подключённые ящики: адрес (маска), состояние, последняя удачная проверка; без паролей",

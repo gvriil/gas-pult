@@ -84,7 +84,7 @@ OWNER_ONLY |= {"/api/calendars/keys", "/api/calendars/key", "/api/calendars/key/
 # Мессенджеры «как пользователь» (messengers/, 22.11): у каждого человека свои сессии и переписка (T327)
 MESSENGERS = ("/api/messengers", *(f"/api/messengers/{x}" for x in (
     "consent", "off", "tg/login", "tg/code", "tg/password", "link", "pair", "chats", "allow", "history-erase",
-    "token")))
+    "token", "reconnect")))
 # Почта за 1–2 шага (mailsetup.py): ящики лежат у пользователя сервера — владельцу; пространствам — позже.
 MAILBOX = ("/api/mailbox", "/api/mailbox/detect", "/api/mailbox/connect", "/api/mailbox/recheck", "/api/mailbox/revoke")
 # «Входящие» с колокольчиком (inbox.py): мосты и почта лежат у пользователя сервера — владельцу; пространствам — позже.

@@ -107,6 +107,10 @@ def post(path: str, b: dict, by) -> dict:
         if svc not in ("vk", "max"):
             raise ValueError("ключ вставляют только для VK и MAX")
         return M.call(svc, "token", timeout=60, token=str(b.get("token") or ""))
+    if what == "reconnect":                                # после «440» человек закрыл лишний вход
+        if svc != "whatsapp":
+            raise ValueError("«Переподключить» — только у WhatsApp")
+        return M.call(svc, "reconnect", timeout=40)
     if what == "tg/code":
         return M.call(svc, "code", code=str(b.get("code") or ""))
     if what == "tg/password":
