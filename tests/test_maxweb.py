@@ -160,5 +160,65 @@ def test_inbox_catches_up_while_bridge_slept(fake_pymax):
         return first, second
     first, second = asyncio.run(go())
     texts = [x["text"] for x in first["items"]]
-    assert "привет" in texts and "ок" not in texts                      # свои сообщения («ок» от me.id=1) не берём
+    assert "привет" in texts and "ок" in texts                          # свои («ок» от me.id=1) теперь сохраняются…
+    mine = next(x for x in first["items"] if x["text"] == "ок")
+    assert mine["me"] is True and mine["from"] == "Вы"                  # …с пометкой «своё» (в «Сегодня» их нет)
     assert len(second["items"]) == len(first["items"])                  # повторный запрос — без дублей
+
+
+class Att:
+    def __init__(self, kind, **kw):
+        self.type = types.SimpleNamespace(value=kind)
+        self.__dict__.update(kw)
+
+
+def test_row_keeps_own_and_attachment_messages_with_kind_and_placeholder(fake_pymax):
+    d = M.svc_dir("maxweb")
+    b = maxweb.MaxWeb(d)
+    b.client = FakeWebClient()                                          # свой id = 1
+    m = Msg(20, 5, 7, "", 1_800_000_040_000)
+    m.attaches = [Att("CONTROL"), Att("AUDIO", duration=12000)]         # служебное пропускаем; голосовое в мс
+    r = b._row(m)
+    assert r["kind"] == "voice" and r["text"] == "[голосовое, 0:12]" and r["file"] == {"seconds": 12}
+    assert "me" not in r
+    f = Msg(21, 5, 1, "", 1_800_000_041_000)
+    f.attaches = [Att("FILE", name="смета.pdf", size=2048)]
+    r = b._row(f)
+    assert r["kind"] == "file" and r["text"] == "[файл: смета.pdf]" and r["me"] is True and r["from"] == "Вы"
+    p = Msg(22, 5, 7, "Смотри", 1_800_000_042_000)
+    p.attaches = [Att("PHOTO")]
+    assert b._row(p)["text"] == "Смотри" and b._row(p)["kind"] == "image"          # подпись сохранена
+    assert b._row(Msg(23, 5, 7, "", 1_800_000_043_000)) is None                      # пустое служебное — нет строки
+    assert maxweb.attach_info(types.SimpleNamespace(attaches=[Att("CONTROL")])) == ("text", {})
+
+
+def test_linked_session_reconnects_with_growing_pause_after_a_drop(fake_pymax, monkeypatch):
+    """Мост не спит, значит и обрыв сети надо пережить самому: привязанный вход подключается заново, а в процессе QR
+    (не привязан) повторов нет."""
+    d = M.svc_dir("maxweb")
+    M.write_private(d / "account.json", '{"connected": true, "who": "***"}')
+    (d / "work").mkdir(exist_ok=True)
+    (d / "work" / "session.db").write_text("сессия")
+    starts = []
+
+    class Flaky(FakeWebClient):
+        async def start(self):
+            starts.append(1)
+            if len(starts) == 1:
+                raise RuntimeError("сеть пропала")
+            await self.handlers["start"](self)
+            await asyncio.sleep(3600)
+    sys.modules["pymax"].WebClient = Flaky
+    monkeypatch.setattr(maxweb.MaxWeb, "RETRY", (0.05, 0.1))
+
+    async def go():
+        b = maxweb.MaxWeb(d)
+        await b.start()
+        for _ in range(60):
+            if b.ready:
+                break
+            await asyncio.sleep(0.05)
+        ok = b.ready
+        await b.stop()
+        return ok
+    assert asyncio.run(go()) is True and len(starts) == 2                # упал один раз, подключился заново

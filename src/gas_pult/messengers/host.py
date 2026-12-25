@@ -74,8 +74,11 @@ class Host:
                 res = {"error": f"{type(e).__name__}: {e}"[:400]}
             if busy:
                 self.last = time.monotonic()
-            writer.write((json.dumps(res, ensure_ascii=False, default=str) + "\n").encode())
-            await writer.drain()
+            try:
+                writer.write((json.dumps(res, ensure_ascii=False, default=str) + "\n").encode())
+                await writer.drain()
+            except ConnectionError:                    # спросивший ушёл, не дождавшись: не шуметь в host.log
+                pass
         finally:
             writer.close()
 

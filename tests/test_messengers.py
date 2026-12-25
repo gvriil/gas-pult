@@ -793,3 +793,31 @@ def test_keepalive_survives_a_failing_bridge(tmp_path, monkeypatch):
         got.append(svc)
     monkeypatch.setattr(M, "spawn", spawn)
     assert M.keepalive(data) == ["maxweb"] and got == ["maxweb"]        # сбой одного не мешает остальным
+
+
+def test_host_does_not_log_traceback_when_the_asker_hangs_up(tmp_path, capsys):
+    """В host.log MAX было 284 «Unhandled exception in client_connected_cb: ConnectionResetError»: панель закрывала
+    сокет раньше ответа. Теперь это тихо."""
+    M.consent("telegram", 1, True)
+    d = M.svc_dir("telegram")
+    host = H.Host("telegram", d, Fake(), idle=5, tick=0.05)
+
+    async def go():
+        task = asyncio.ensure_future(host.run())
+        for _ in range(50):
+            if (d / "host.sock").exists():
+                break
+            await asyncio.sleep(0.02)
+        _r, w = await asyncio.open_unix_connection(str(d / "host.sock"))
+        w.write(b'{"op": "inbox"}\n')
+        await w.drain()
+        w.transport.abort()                                           # ушёл, не дожидаясь ответа
+        await asyncio.sleep(0.3)
+        host.done.set()
+        await asyncio.wait_for(task, 3)
+    loop_errors = []
+    loop = asyncio.new_event_loop()
+    loop.set_exception_handler(lambda lp, ctx: loop_errors.append(ctx))
+    loop.run_until_complete(go())
+    loop.close()
+    assert loop_errors == []
