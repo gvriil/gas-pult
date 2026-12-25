@@ -8,7 +8,6 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
 
 import pytest
 
@@ -52,7 +51,7 @@ def server(tmp_path, monkeypatch):
     p.email.background = False
     p.email.sender = lambda smtp, msg: outbox.append(msg)
     monkeypatch.setattr(p.pult, "broadcast", lambda text, **kw: tg.append(text))
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), webapp.handler(p))
+    srv = webapp.Server(("127.0.0.1", 0), webapp.handler(p))  # очередь 128, как в бою (24.12)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield {"p": p, "base": f"http://127.0.0.1:{srv.server_address[1]}", "tok": p.auth.issue(1), "outbox": outbox,
            "tg": tg}
