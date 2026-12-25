@@ -81,4 +81,4 @@ def test_search_covers_own_task_assignee_t432():
 def test_inbox_row_has_to_task_button_for_owner_t574():
     inbox = (WEB / "js" / "inbox.js").read_text(encoding="utf-8")
     assert 'data-mk="${esc(x.id)}"' in inbox and 'meta?.role === "owner"' in inbox   # «В задачу» в строке — владельцу
-    assert '"/api/inbox/task", { id: mkb.dataset.mk }' in inbox                      # то же действие, что в карточке сообщения
+    assert '"/api/inbox/task", { id: mkb.dataset.mk }' in inbox      # то же действие, что в карточке
