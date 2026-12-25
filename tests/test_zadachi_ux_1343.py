@@ -76,3 +76,9 @@ def test_decision_one_back_accent_first_tile_text_wraps_t581_t583_t584():
 def test_search_covers_own_task_assignee_t432():
     i = TASKS.index('bg.querySelector("#tskFind").addEventListener')
     assert '${t.who || ""}' in TASKS[i:i + 800]               # свои задачи — и по ответственному (T432, T582)
+
+
+def test_inbox_row_has_to_task_button_for_owner_t574():
+    inbox = (WEB / "js" / "inbox.js").read_text(encoding="utf-8")
+    assert 'data-mk="${esc(x.id)}"' in inbox and 'meta?.role === "owner"' in inbox   # «В задачу» в строке — владельцу
+    assert '"/api/inbox/task", { id: mkb.dataset.mk }' in inbox                      # то же действие, что в карточке сообщения
