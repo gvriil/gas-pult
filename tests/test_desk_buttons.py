@@ -19,4 +19,4 @@ def test_desk_text_buttons_have_base_style_and_one_height():
 
 def test_demo_video_buttons_by_role():
     v = (JS / "demovideo.js").read_text(encoding="utf-8")
-    assert "font-weight: 600" not in v and "min-height: 36px" in v
+    assert "font-weight: 600" not in v and "min-height: 44px" in v

@@ -1,6 +1,6 @@
 // «Смотреть, 1 мин»: ролик над демо (/?demo — QR в инвест-питче, 24.11). Стили — здесь, ядро не растёт.
 const CSS = `.demo .dv-btn { margin-left: 6px; font: inherit; font-weight: 500; color: var(--on-accent); background: var(--accent-primary);
-border: 0; border-radius: var(--radius-sm); padding: 0 12px; min-height: 36px; cursor: pointer; }
+border: 0; border-radius: var(--radius-sm); padding: 0 12px; min-height: 44px; cursor: pointer; }
 .dv-bg { position: fixed; inset: 0; z-index: 60; background: rgba(17,17,16,.86); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .dv-bg video { max-width: 100%; max-height: calc(100dvh - 88px); border-radius: var(--radius-md); background: var(--bg-terminal); }
 .dv-bg .dv-x { position: absolute; top: 12px; right: 12px; min-width: 44px; min-height: 44px; border-radius: var(--radius-sm);

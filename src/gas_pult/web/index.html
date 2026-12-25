@@ -477,7 +477,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .vcard.off .vpick b { color: var(--text-muted); font-weight: 500; }
   .vfb { margin-top: 8px; }
   .vcard .vpick .i, .sheet .vcard .vpick .i { color: var(--accent-primary); }
-  .vcard .vplay { width: 40px; height: 40px; min-height: 0; flex: none; padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--bg-subtle); color: var(--text-primary);
+  .vcard .vplay { width: 44px; height: 44px; min-height: 0; flex: none; padding: 0; border: 0; border-radius: var(--radius-sm); background: var(--bg-subtle); color: var(--text-primary);
                   display: grid; place-items: center; }
   .vcard.on .vplay { background: var(--bg-surface); }
   .vcard .vplay .i, .sheet .vcard .vplay .i { color: var(--text-primary); }
@@ -5407,7 +5407,7 @@ const msgId = () => crypto.randomUUID?.() || Date.now().toString(36) + Math.rand
 async function deliver(p, restore) {
   if (asleep(p.w) || WAKING.has(p.w)) {               // спит — сообщение будит чат и уходит, когда он поднимется
     p.state = "waking"; renderChat(true);
-    if (!await wakeChat(p.w)) { p.state = "wfail"; p.err = WAKE_ERR.get(p.w) || ""; if (restore?.()) { pending = pending.filter((x) => x !== p); OB?.persist(); sendError(new Error("Не отправилось: " + (p.err || "чат не проснулся") + ". Текст вернулся в поле"), () => sendText()); } return renderChat(true); }
+    if (!await wakeChat(p.w)) { p.state = "wfail"; p.err = WAKE_ERR.get(p.w) || ""; if (restore?.()) { pending = pending.filter((x) => x !== p); OB?.persist(); sendError(new Error("Не отправилось: " + (p.err || "чат не проснулся") + ". Текст вернулся в поле"), () => retryIn(p)); } return renderChat(true); }
     p.state = "sending"; renderChat(true);
   }
   for (const pause of [0, 1500, 4000, 8000]) {
@@ -5436,7 +5436,7 @@ async function deliver(p, restore) {
           if (moved || off || asleep(p.w)) return deliver(p, restore);
         }
         p.state = "fail"; p.err = e.message; haptic("notificationOccurred", "error");
-        if (restore?.()) { pending = pending.filter((x) => x !== p); OB?.persist(); sendError(new Error("Не отправилось: " + e.message + ". Текст вернулся в поле"), () => sendText()); }   // не дубль: сообщение либо в ленте с «Повторить», либо в поле (T323)
+        if (restore?.()) { pending = pending.filter((x) => x !== p); OB?.persist(); sendError(new Error("Не отправилось: " + e.message + ". Текст вернулся в поле"), () => retryIn(p)); }   // не дубль: сообщение либо в ленте с «Повторить», либо в поле (T323)
         return renderChat(true);
       }
     }
@@ -5451,6 +5451,10 @@ $("content").addEventListener("click", (e) => {
   const b = e.target.closest("[data-resend]"), p = b && pending.find((x) => x.id === b.dataset.resend);
   if (p) { if ($("input").value.trim() === p.text) $("input").value = ""; p.state = "sending"; p.err = ""; p.server = ""; p._revived = false; renderChat(true); deliver(p); }   // тот же id — дважды не вставится
 });
+function retryIn(p) {                                // «Повторить» — в тот чат, где писали, а не в открытый сейчас (T538)
+  if (p.w === current || !p.w) return sendText();
+  p.state = "sending"; p.err = ""; p._revived = false; pending.push(p); OB?.persist(); renderChat(true); deliver(p);
+}
 function retryLost() {                               // GAS-21: связь вернулась / вкладка снова видна — «нет связи» повторяем сами
   pending.filter((p) => p.state === "lost").forEach((p) => { p.state = "sending"; deliver(p); });
 }
@@ -7190,7 +7194,7 @@ async function sDeliver(p, w, text, t) {
     if (sessions.find((x) => x.id === w)?.status === "stopped" && !await wakeChat(w)) throw { wake: WAKE_ERR.get(w) };
     await api("/api/send", { w, text, id: p.id });
     if (w === SIM.w) { SIM.act = { phase: "sent", since: Date.now() / 1000 + SIM.skew }; sAct(); setTimeout(sTick, 800); }
-  } catch (e) { SIM.pending = SIM.pending.filter((x) => x !== p); if (OB) OB.giveBack(w, text); else t.value = text; sGrow(); sRender(); if (e.code === "question") { sTick(); return toast(T("s.answer.wait"), 4000); } sendError(e, sSend, true); }
+  } catch (e) { SIM.pending = SIM.pending.filter((x) => x !== p); if (OB) OB.giveBack(w, text); else t.value = text; sGrow(); sRender(); if (e.code === "question") { sTick(); return toast(T("s.answer.wait"), 4000); } sendError(e, () => (w === SIM.w ? sSend() : sQueue(w, text)), true); }
 }
 function sNudge() {
   const c = $("sAsk").querySelector(".s-ask"); if (!c) return toast(T("s.answer.wait"), 3500);

@@ -62,6 +62,6 @@ export async function leftover() {
   sheet("Есть нераспознанная запись", xs.map((x, i) => ({
     label: new Date(x.at).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + " · ~" + min(x) + " мин",
     icon: "mic", sub: "распознать и вставить текст в поле",
-    run: async () => { await del(keys[i]); flag(); sttRun(x.blob, false); },
+    run: async () => { await del(keys[i]); flag(); sttRun(x.blob, false, SIM.on ? MIC_SIMPLE : MIC_FULL); },
   })).concat([{ label: "Удалить все записи", icon: "trash", danger: true, run: async () => { for (const k of keys) await del(k); flag(); toast("Записи удалены", 2500); } }]));
 }
