@@ -63,7 +63,8 @@ def test_api_gives_task_chat(server):
     assert t["chat_now"] == "@1" and t["chat_name"] == "shop-1"                 # окно нашлось по разговору
     assert t["chat_title"] == "Открытый чат" and t["group"] == "later"
     assert call(base, "/api/sessions", tok=tok)[1]["tasks"]["urgent"] == 0
-    assert call(base, "/api/tasks", tok=p.auth.issue(2))[0] == 403            # задачи — только владельцу
+    code, mine = call(base, "/api/tasks", tok=p.auth.issue(2))                # участнику — свой список (T550),
+    assert code == 200 and mine["tasks"] == []                                # задач владельца и окон в нём нет
 
 
 def test_task_finds_its_chat_after_the_model_changed(server):
