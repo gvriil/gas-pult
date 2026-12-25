@@ -8,7 +8,7 @@ def test_trash_entry():
     core = (WEB / "index.html").read_text()
     assert 'label: "Корзина чатов", icon: "trash", kw: "корзина удалённые' in core
     assert 'label: "Корзина чатов", icon: "trash", sub: "удалённые чаты' in (WEB / "js" / "sheets.js").read_text()
-    assert "«⋯» → «Корзина чатов»" in (WEB / "js" / "chatdel.js").read_text()
+    assert "«Настройки» → «Корзина чатов»" in (WEB / "js" / "chatdel.js").read_text()
 
 
 def test_trash_in_space_too():
