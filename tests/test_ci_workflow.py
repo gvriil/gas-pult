@@ -111,6 +111,13 @@ def test_pull_requests_run_test_on_one_python_and_browser_with_a_gate():
     assert "types: [opened, synchronize, reopened, labeled]" in ci
 
 
+def test_quarantine_excluded_from_browser_and_run_with_playwright():
+    ci = (WF / "ci.yml").read_text()
+    assert ci.count('-m "not quarantine"') >= 3                                          # test и оба вызова browser
+    q = jobs(ci)["quarantine"]
+    assert "playwright install" in q and "dev,browser" in q
+
+
 def test_green_main_closes_failed_tests_issues():
     """24.12: зелёный gate на main (push) и в ночном прогоне закрывает открытые issue «тесты-упали» того же события."""
     js = jobs((WF / "ci.yml").read_text())

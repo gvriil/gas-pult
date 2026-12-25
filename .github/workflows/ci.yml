@@ -221,10 +221,10 @@ jobs:
           echo "браузерных файлов: $(echo "$files" | wc -l)"
           if [ -n "$PR" ]; then
             allow="firefox"                                   # firefox в PR не ставится — его пропуск законен
-            pytest -q -rs -n 3 --dist loadfile $files | tee browser.log
+            pytest -q -rs -n 3 --dist loadfile -m "not quarantine" $files | tee browser.log
           else
             allow="^$"                                        # на main и ночью — пропусков из-за браузера нет
-            pytest -q -rs -n 3 --dist loadfile --cov=gas_pult --cov-report=term:skip-covered $files | tee browser.log
+            pytest -q -rs -n 3 --dist loadfile -m "not quarantine" --cov=gas_pult --cov-report=term:skip-covered $files | tee browser.log
           fi
           bad=$(grep -E "SKIPPED.*(playwright|браузер|chromium|firefox|webkit)" browser.log | grep -v -E "$allow" || true)
           [ -z "$bad" ] || { echo "пропущены браузерные тесты:"; echo "$bad"; exit 1; }
@@ -242,7 +242,8 @@ jobs:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: pyproject.toml
-      - run: pip install -e ".[dev]"
+      - run: pip install -e ".[dev,browser]"
+      - run: python -m playwright install --with-deps chromium     # в карантине бывают и браузерные тесты
       - run: |
           pytest -q -m quarantine || [ $? -eq 5 ]            # код 5 — таких тестов нет
 

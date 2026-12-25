@@ -18,6 +18,7 @@ def test_stop_button_is_in_the_composer_and_shares_the_stop_action():
     assert "stopTurn\"" not in html                                          # в строку кнопок поля ввода не добавляли
 
 
+@pytest.mark.quarantine      # 25.12: мигает, причина не установлена — tests/QUARANTINE.md
 def test_e2e_stop_button_follows_the_turn():
     pytest.importorskip("playwright.sync_api")
     from playwright.sync_api import sync_playwright
