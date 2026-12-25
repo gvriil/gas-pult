@@ -722,3 +722,74 @@ def test_history_items_with_media_get_the_same_rows(tmp_path):
                        "file": {"seconds": 3}, "text": "", "me": False})
     assert r["text"] == "[голосовое, 0:03]" and "me" not in r
     assert WhatsApp._row({"id": "H2", "chat": "c", "ts": 1, "me": True, "from": "Вы", "text": "ok"})["me"] is True
+
+
+# ---------- подключённый мост не засыпает; упавший поднимает бот (T591 шаг 0) ----------
+def test_connected_bridge_does_not_sleep_but_unconnected_does(monkeypatch):
+    """Подключённый канал (account.json) мост держит всегда: сообщения во сне терялись. Без входа — сон по простою,
+    как раньше; ``GAS_MSG_IDLE`` возвращает сон (проверки)."""
+    M.consent("telegram", 1, True)
+    d = M.svc_dir("telegram")
+    fake = Fake()
+    host = H.Host("telegram", d, fake, idle=0.3, tick=0.05)
+
+    async def awake_for(seconds):
+        task = asyncio.ensure_future(host.run())
+        await asyncio.sleep(seconds)
+        alive = not task.done()
+        if alive:
+            host.done.set()
+        await asyncio.wait_for(task, 3)
+        return alive
+    monkeypatch.delenv("GAS_MSG_IDLE", raising=False)
+    assert asyncio.run(awake_for(1.0)) is False                         # не подключён — уснул (1.0 с > idle 0.3 с)
+    M.write_private(d / "account.json", json.dumps({"connected": True, "who": "***"}))
+    host = H.Host("telegram", d, Fake(), idle=0.3, tick=0.05)
+    assert asyncio.run(awake_for(1.0)) is True                          # подключён — бодрствует
+    monkeypatch.setenv("GAS_MSG_IDLE", "1")
+    host = H.Host("telegram", d, Fake(), idle=0.3, tick=0.05)
+    assert asyncio.run(awake_for(1.0)) is False                         # явный GAS_MSG_IDLE — сон вернулся
+
+
+def test_keepalive_starts_only_connected_bridges_that_are_down_and_skips_conflict(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    monkeypatch.setenv("GAS_MSG_DIR", str(data / "messengers"))
+    started = []
+    monkeypatch.setattr(M, "spawn", lambda svc, wait=15.0: started.append(
+        (M._PERSON.get() and M._PERSON.get().name, svc)))
+    monkeypatch.setattr(M, "running", lambda svc: svc == "maxweb")        # maxweb уже работает
+
+    def connect(svc, uid=None):
+        with M.person(data, uid):
+            M.consent(svc, 1, True)
+            M.write_private(M.svc_dir(svc) / "account.json", json.dumps({"connected": True, "who": "***"}))
+    connect("whatsapp")                                                 # владелец: упал
+    connect("maxweb")                                                   # владелец: работает
+    connect("whatsapp", 77)                                             # человек 77: упал
+    with M.person(data, 5):
+        M.consent("signal", 1, True)                                    # согласие есть, входа нет — не трогаем
+    with M.person(data, 88):
+        M.consent("whatsapp", 1, True)
+        M.write_private(M.svc_dir("whatsapp") / "account.json", json.dumps({"connected": True, "who": "***"}))
+        M.set_link_state(M.svc_dir("whatsapp"), "conflict", code="440")  # «440» — ждёт человека
+    assert sorted(M.keepalive(data)) == ["77:whatsapp", "whatsapp"]
+    assert started == [(None, "whatsapp"), ("77", "whatsapp")]
+    assert M.bridge_owners(data) == [None, 5, 77, 88]
+
+
+def test_keepalive_survives_a_failing_bridge(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    monkeypatch.setenv("GAS_MSG_DIR", str(data / "messengers"))
+    M.consent("whatsapp", 1, True)
+    M.write_private(M.svc_dir("whatsapp") / "account.json", json.dumps({"connected": True, "who": "***"}))
+    M.consent("maxweb", 1, True)
+    M.write_private(M.svc_dir("maxweb") / "account.json", json.dumps({"connected": True, "who": "***"}))
+    monkeypatch.setattr(M, "running", lambda svc: False)
+    got = []
+
+    def spawn(svc, wait=15.0):
+        if svc == "whatsapp":
+            raise M.BridgeError("мост не запустился")
+        got.append(svc)
+    monkeypatch.setattr(M, "spawn", spawn)
+    assert M.keepalive(data) == ["maxweb"] and got == ["maxweb"]        # сбой одного не мешает остальным

@@ -645,5 +645,39 @@ def recent(since: float, timeout: float = 12.0) -> tuple[list[dict], list[dict]]
     return items, status
 
 
+def bridge_owners(data: Path) -> list:
+    """У кого есть мосты: ``None`` — владелец, затем id людей с папкой ``people/<uid>/messengers``."""
+    out: list = [None]
+    base = Path(data) / "people"
+    try:
+        for p in sorted(base.iterdir()):
+            if p.name.isdigit() and (p / "messengers").is_dir():
+                out.append(int(p.name))
+    except OSError:
+        pass
+    return out
+
+
+def keepalive(data: Path, only=None) -> list[str]:
+    """Поднять подключённые мосты, которые не работают (после перезагрузки сервера, падения, обновления пульта): они
+    не спят (``Host.keep_awake``), но сами встать не могут — запускает бот раз в минуту. Мост в «440» и без выбора
+    человека не трогаем. Возвращает, что запустили («svc» или «uid:svc»); сбой одного не мешает остальным."""
+    started = []
+    for uid in bridge_owners(data) if only is None else [only]:
+        with person(data, uid):
+            for svc in SERVICES:
+                try:
+                    if not (consented(svc) and account(svc)) or link_state(svc_dir(svc)).get("state") == "conflict":
+                        continue
+                    if running(svc):
+                        continue
+                    spawn(svc)
+                    started.append(svc if uid is None else f"{uid}:{svc}")
+                except (BridgeError, ConsentRequired, NotInstalled, OSError, ValueError) as e:
+                    print(f"{time.strftime('%H:%M:%S')} мост {svc}: не поднялся: {str(e)[:120]}", file=sys.stderr,
+                          flush=True)
+    return started
+
+
 def connected() -> list[str]:
     return [s for s in SERVICES if consented(s) and account(s)]

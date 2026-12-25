@@ -27,6 +27,12 @@ class Host:
         self.last = time.monotonic()
         self.done = asyncio.Event()
 
+    def keep_awake(self) -> bool:
+        """Мост не засыпает, пока канал подключён (владелец 25.12: «подключённый мост не засыпает через 600 с»): иначе
+        сообщения, пришедшие во сне, доходят только при следующем запросе. Замер: WhatsApp ≈ 88 МБ, MAX ≈ 90 МБ
+        (docs/MESSENGERS.md). ``GAS_MSG_IDLE`` в окружении возвращает сон по простою (проверки, тесты)."""
+        return not os.environ.get("GAS_MSG_IDLE") and bool(M.account(self.svc))
+
     async def handle(self, req: dict) -> dict:
         op = str(req.get("op") or "")
         args = {k: v for k, v in req.items() if k != "op"}
@@ -89,7 +95,9 @@ class Host:
                     await asyncio.wait_for(self.done.wait(), self.tick)
                 except TimeoutError:
                     pass
-                if time.monotonic() - self.last > self.idle:
+                if self.keep_awake():                  # подключённый мост не спит: сообщения идут и без запросов
+                    self.last = time.monotonic()
+                elif time.monotonic() - self.last > self.idle:
                     print(f"{time.strftime('%H:%M:%S')} мост {self.svc} уснул: {int(self.idle)} с без запросов "
                           "(следующий запрос запустит снова)", file=sys.stderr, flush=True)
                     break                              # сон по простою: выходим, следующий запрос запустит снова
