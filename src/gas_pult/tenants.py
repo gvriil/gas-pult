@@ -46,7 +46,8 @@ JURISDICTION = re.compile(r"^[A-Z]{2}$")
 LOGIN_WARNING = ("Вход в Claude в пространстве — только для ваших тестов. Подписка Claude — личная (условия "
                  "Consumer): не давайте её клиентам и не копируйте её токены в пространства. Для демо — профиль с "
                  "ключом API.")
-READY_TTL = 60                                          # секунд: как часто заново проверять sudo
+READY_TTL = 60                                          # секунд: как часто заново проверять sudo, если не пускает
+READY_OK_TTL = 300                                      # …а если пускает — реже (26.12: 10 пространств × 2 процесса = 20 в минуту)
 SUDO_TIMEOUT = 5
 
 # Устройство папки пространства: путь → (права, чья группа). «own» — личная группа пользователя пространства,
@@ -170,7 +171,7 @@ def ready(slug: str, base_root: Path | None = None, runner=None, now=time.monoto
     if not enabled(base_root):
         return False
     key = f"{base_root or root()}/{slug}"
-    if (c := _ready.get(key)) and now() - c[0] < READY_TTL:
+    if (c := _ready.get(key)) and now() - c[0] < (READY_OK_TTL if c[1] else READY_TTL):
         return c[1]
     cmd = ["sudo", "-n", "-u", user_of(slug), tmux_bin(base_root), "-S", str(paths(slug, base_root)["socket"]), "-V"]
     try:
