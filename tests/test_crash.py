@@ -260,3 +260,16 @@ def test_filler_of_claude_code_is_not_an_answer(chat):
     texts = [transcripts.preview(path, sid=OPEN), transcripts.last_answer(path, sid=OPEN),
              *(x["text"] for x in transcripts.history(path, sid=OPEN)[0])]
     assert texts and not [t for t in texts if "No response" in t]
+
+
+def test_turn_finished_during_the_pause_gets_no_nudge(chat):
+    """Жалоба 9d1e1ab1: «пришло сообщение из-за перезагрузки, хотя чат был завершён». Если за паузу ход в журнале уже
+    закончен, окно поднимается, но записки в чат нет."""
+    chat.turn(CALL)
+    now = time.time()
+    chat.panel.crash_tick(now)
+    chat.die()
+    assert chat.panel.crash_tick(now + 5) == [("@1", "wait")]
+    chat.turn(DONE)                                                          # пока ждали паузу — ход закончен
+    assert chat.panel.crash_tick(now + 11) == [("@1", "revived")] and chat.revived == ["@1"]
+    assert chat.nudged == []
