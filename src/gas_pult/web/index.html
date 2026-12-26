@@ -983,6 +983,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .s-who small, .s-top .s-who small { display: flex; min-width: 0; white-space: nowrap; }
   .s-who small .pjn { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
   .s-who small .sep, .s-who small .stt { flex: none; }
+  .s-who small .stt { display: inline-flex; align-items: center; gap: 6px; }
   @media (max-width: 480px) { .s-who > .i:first-child, .s-who small .pjn, .s-who small .sep { display: none; } .s-who { gap: 4px; } }   /* телефон: четыре кнопки справа — название и статус важнее значка и имени проекта */
   .s-agents { display: flex; gap: 8px; overflow-x: auto; padding: 0 0 10px; margin: 0; scrollbar-width: none; }
   .s-agents::-webkit-scrollbar { display: none; }
@@ -6959,7 +6960,7 @@ const sChip = (on, attrs, label, extra = "") => `<button class="scn-opt${on ? " 
 function sHead() {
   const s = SIM.list.find((x) => x.id === SIM.w);
   const pj = sPj() ? sProjOf(s) : null;
-  $("sWho").innerHTML = `${ic("chat")}<span class="n"><b>${esc(s ? sName(s) : T(sPj() ? "pj.sheet" : "s.agents"))}</b><small>${pj ? `<span class="pjn">${esc(pj.name)}</span><span class="sep"> · </span>` : ""}<span class="stt">${esc(s ? T("s.status." + (s.status in ST ? s.status : "idle")) + (s.owner_here ? " · " + T("s.owner_here") : "") : "")}</span></small></span>${SIM.list.length > 1 || canNew() || sPj() ? ic("chevron", "s16") : ""}`;
+  $("sWho").innerHTML = `${ic("chat")}<span class="n"><b>${esc(s ? sName(s) : T(sPj() ? "pj.sheet" : "s.agents"))}</b><small>${pj ? `<span class="pjn">${esc(pj.name)}</span><span class="sep"> · </span>` : ""}<span class="stt">${s ? `<span class="sdot ${ST[s.status in ST ? s.status : "idle"].cls}"></span>` : ""}${esc(s ? T("s.status." + (s.status in ST ? s.status : "idle")) + (s.owner_here ? " · " + T("s.owner_here") : "") : "")}</span></small></span>${SIM.list.length > 1 || canNew() || sPj() ? ic("chevron", "s16") : ""}`;
   $("sWho").setAttribute("aria-label", T(sPj() ? "pj.sheet" : "s.agents"));
   const shown = SIM.list.filter((x) => (sSecOk(x) || x.id === SIM.w) && (!pj || x.project === pj.id));   // чипы — чаты этого проекта
   $("sAgents").hidden = shown.length < 2 && !SIM.sec;
