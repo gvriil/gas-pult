@@ -58,7 +58,8 @@ def run(base: str):
             pg.locator(".sheet .tsk-c", has_text="Перезапустить панель после выкладки").locator(".tsk-b").click()
             pg.wait_for_function("() => current === '@2' && view === 'session'")
             card = [x.split("\n")[0] for x in pg.locator(".sheet button").all_inner_texts()]
-            assert card[card.index("Выполнить") + 1] == "Скопировать команду", f"{where}: нет действия {card}"
+            nxt = card[card.index("Выполнить") + 1]            # T559: «Скопировать команду» — в «Ещё…», рядом — чат
+            assert nxt.startswith("Открыть чат") and "Ещё…" in card, f"{where}: нет действия {card}"
             pg.locator(".sheet button").nth(card.index("Выполнить")).click()
             pg.wait_for_selector(".sheet h3:has-text('Команда выполнена')")
             pg.locator(".sheet button", has_text="Отметить задачу выполненной").click()
@@ -74,11 +75,11 @@ def run(base: str):
             pg.locator(".sheet button", has_text="80 тыс. ₽").click()
             pg.wait_for_function("() => (document.querySelector('#navTasks').getAttribute('aria-label') || '')"
                                  ".startsWith('Задачи: срочно 1,')")
-            # квадрант руками через ⋯: «Написать Ивану» → «Срочно и важно» (список уже открыт — остались на месте)
+            # «Срочно» руками через ⋯ → «Ещё…»: «Написать Ивану» (список уже открыт — остались на месте)
             pg.wait_for_selector(".sheet[data-tasks] .tsk-c")
             pg.locator(".sheet .tsk-c", has_text="Написать Ивану про доступ").locator("[data-more]").click()
-            pg.locator(".sheet button", has_text="Срочность и важность").click()
-            pg.locator(".sheet button", has_text="Срочно и важно — сделать сейчас").click()
+            pg.locator(".sheet button", has_text="Ещё…").click()                   # T559: второстепенное — в «Ещё…»
+            pg.locator(".sheet button", has_text="Отметить «Срочно»").click()     # T511: вместо матрицы
             pg.wait_for_function("() => (document.querySelector('#navTasks').getAttribute('aria-label') || '')"
                                  ".startsWith('Задачи: срочно 2,')")
             pg.wait_for_selector(".sheet[data-tasks] .tsk-c.just", state="attached")      # изменённая — подсвечена
