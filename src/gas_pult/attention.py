@@ -29,6 +29,9 @@ LABELS = {"overdue": "Просрочено", "due_today": "Срок сегодн
           "no_reply": "Нет ответа"}
 
 
+BUG_STALE_H = 72                       # отчёт об ошибке без движения дольше — напомнить владельцу (T108)
+
+
 def _ts(s) -> float:
     try:
         return time.mktime(time.strptime(str(s or "")[:16], "%Y-%m-%d %H:%M"))
@@ -114,7 +117,7 @@ def build(tasks: list[dict], track_list: list[dict], *, now: float | None = None
     today = _day(now)
     tabs: dict[str, list] = {"promised_by_me": [], "promised_to_me": [], "waiting": []}
     week: dict[str, list] = {"done": [], "stuck": [], "remind": []}
-    system = {"agent_open": 0, "agent_silent": 0, "owner_tasks_other": 0}
+    system = {"agent_open": 0, "agent_silent": 0, "owner_tasks_other": 0, "bugs_stale": 0}
 
     for t in tasks:
         if not isinstance(t, dict) or not t.get("id"):
@@ -126,6 +129,8 @@ def build(tasks: list[dict], track_list: list[dict], *, now: float | None = None
         it = _task_item(t, today)
         if t.get("team_to") or not (t.get("by") == "owner" or it["due"]):
             system["owner_tasks_other"] += 1                # отчёты и дела агентов без срока — не «обещания»
+            if t.get("team_to") and now - float(t.get("updated") or t.get("created") or now) >= BUG_STALE_H * 3600:
+                system["bugs_stale"] += 1                   # отчёты об ошибках без движения дольше 3 суток (T108)
             continue
         tabs["promised_by_me"].append(it)
 
