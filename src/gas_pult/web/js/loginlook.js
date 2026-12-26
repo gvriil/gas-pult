@@ -89,7 +89,7 @@ body.lg-look #login input:focus { outline: 2px solid var(--lg-accent); outline-o
 body.lg-look #login .login-links { display: grid; grid-template-columns: 1fr auto; align-items: center; justify-items: start;
   gap: 10px 12px; margin: 14px 0 0; padding: 16px 0 0; border-top: 1px solid var(--lg-border); }
 body.lg-look #login .login-links > :nth-child(2n of :not([hidden])) { justify-self: end; }   /* две в ряд, третья — слева под ними */
-body.lg-look #login .linkbtn { font: 500 13px/1.3 var(--lg-font); color: var(--lg-text2); text-decoration: none; padding: 4px 0; min-height: 44px; display: inline-flex; align-items: center; }
+body.lg-look #login .linkbtn { font: 500 13px/1.3 var(--lg-font); color: var(--lg-text2); text-decoration: underline; text-underline-offset: 3px; padding: 4px 0; min-height: 44px; display: inline-flex; align-items: center; }
 body.lg-look #login .linkbtn:hover { color: var(--lg-text); }
 `;
 
