@@ -206,6 +206,17 @@ def warm_owner():
     threading.Thread(target=ctx.run, args=(_refresh, "owner"), daemon=True, name="inbox-warm").start()
 
 
+def connected_count() -> int:
+    """Сколько каналов подключено у человека: мессенджеры со входом и почтовые ящики (для пустого экрана «Входящих»)."""
+    n = sum(1 for svc in M.SERVICES if M.account(svc))
+    try:
+        from gas_pult import mailsetup
+        n += len(mailsetup.boxes())
+    except Exception:                                       # почта не настроена — считаем только мессенджеры
+        pass
+    return n
+
+
 def feed(data: Path, channel: str = "", limit: int = 50, now: float | None = None, rows: list[dict] | None = None,
          ) -> dict:
     """Лента с отметками: {items, counts: {канал: новых}, total, channels: [{id, title, n}]}."""
@@ -227,7 +238,8 @@ def feed(data: Path, channel: str = "", limit: int = 50, now: float | None = Non
     shown = [r for r in rows if not channel or r["svc"] == channel]
     return {"items": shown[:max(1, min(int(limit), 200))], "counts": counts, "total": sum(counts.values()),
             "channels": [{"id": s, "title": _title(s), "n": counts[s]} for s in sorted(counts)],
-            "problems": problems}                           # каналы, что не ответили (мост молчит) — строкой в панели
+            "problems": problems,                           # каналы, что не ответили (мост молчит) — строкой в панели
+            "connected": connected_count()}                 # 0 — ни одного канала: пустой экран зовёт подключить
 
 
 def mark_read(data: Path, ids=None, svc: str = "", everything: bool = False, now: float | None = None) -> dict:
