@@ -466,6 +466,7 @@
  "set.simple.off": "Turn off simple mode",
  "set.simple.off.sub": "The full panel with all screens will open",
  "set.theme": "Appearance",
+ "set.font": "Text size",
  "set.theme.auto": "As in the system",
  "set.theme.light": "Light",
  "set.theme.dark": "Dark",

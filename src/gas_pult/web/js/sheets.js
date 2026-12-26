@@ -375,6 +375,7 @@ function sSettings() {
     ${meta?.lgd?.label ? `<div class="scn-opts">${sChip(false, 'data-ver="1"', meta.lgd.label + " · " + T("set.ver"), ic("spark"))}</div>` : ""}
     ${meta?.role !== "viewer" && !FOCUS ? `<div class="scn-opts">${sChip(false, 'data-stt="1"', T("set.stt"), ic("mic"))}</div><p class="note">${esc(T("set.stt.sub"))}</p>` : ""}
     <p class="s-lbl">${esc(T("set.theme"))}</p><div class="scn-opts">${["auto", "light", "dark"].map((m) => sChip(m === mode, `data-theme="${m}"`, T("set.theme." + m))).join("")}</div>
+    <div class="scn-opts">${sChip(false, 'data-font="1"', T("set.font"), ic("edit"))}</div>
     ${UI ? `<p class="s-lbl">${esc(T("caps.title"))}</p><p class="note">${esc(T("caps.entry.sub", { role: personaTitle(UI.persona) }))}</p>
     <div class="scn-opts">${sChip(false, 'data-caps="1"', T("caps.open"), ic("settings"))}</div>` : `<p class="s-lbl">${esc(T("set.simple"))}</p><p class="note">${esc(T("set.simple.sub"))}</p>
     <div class="scn-opts">${sChip(false, 'data-full="1"', T("set.simple.off"))}</div><p class="note">${esc(T("set.simple.off.sub"))}</p>`}
@@ -385,6 +386,7 @@ function sSettings() {
     if (b.dataset.lang) { haptic("selectionChanged"); await setLang(b.dataset.lang); bg.remove(); return sSettings(); }
     if (b.dataset.seff && SIM.w) { haptic("selectionChanged"); try { await api("/api/effort", { w: SIM.w, level: b.dataset.seff }); if (curS) curS.effort = b.dataset.seff; toast(T("set.mode.ok")); bg.remove(); return sSettings(); } catch (e) { return toast(e.message, 4000); } }
     if (b.dataset.theme) { store("theme", b.dataset.theme); applyTheme(); bg.remove(); return sSettings(); }
+    if (b.dataset.font) { bg.remove(); return part("zoom").then(() => fontSheet()); }   // «Размер текста» A− / A+ и в простом режиме (T471)
     if (b.dataset.reply) { bg.remove(); return sReply(); }
     if (b.dataset.full) { bg.remove(); return switchMode(false); }
     if (b.dataset.conn) { bg.remove(); return part("sconnect").then((m) => m.open()); }
