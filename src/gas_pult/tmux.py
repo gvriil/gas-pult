@@ -345,6 +345,9 @@ class Tmux:
     # один цикл опроса браузера (сессии, подсказка, история, строка статуса) список нужен 3–4 раза, а у пространства
     # каждый вызов — ``sudo`` (и запись в системный журнал). Любая команда, кроме чтения, забывает запомненное.
     ttl = 0.0
+    SPACE_TTL_X = 3.0         # у пространства каждый опрос — sudo и строка в журнале (26.12: ≈440 вызовов в минуту):
+    #                           список окон держим втрое дольше; любая запись (новое окно, имя, метка) его забывает
+    SESSION_OK_FOR = 10.0     # «сессия main есть» помним 10 с: has-session на каждую запись — лишний sudo
     READ_ONLY: ClassVar = frozenset({"list-windows", "capture-pane", "has-session", "show-options",
                                      "display-message", "-V"})
     # общее для всех Tmux одного сервера: tenants.tmux_of создаёт новый объект на каждый вызов
@@ -370,8 +373,11 @@ class Tmux:
         finally:
             self.forget()                     # и после: соседний запрос мог запомнить список во время команды
 
+    def _ttl(self) -> float:
+        return self.ttl * self.SPACE_TTL_X if self.user and self.ttl else self.ttl
+
     def windows(self) -> list[dict]:
-        if self.ttl and (c := self._WINS.get(self._key())) and time.monotonic() - c[0] < self.ttl:
+        if self.ttl and (c := self._WINS.get(self._key())) and time.monotonic() - c[0] < self._ttl():
             return [dict(w) for w in c[1]]
         t0 = time.monotonic()
         ws = self._windows()
@@ -581,8 +587,13 @@ class Tmux:
         """Оболочка после выхода Claude: у пространства — /bin/bash (у его пользователя входа нет), иначе $SHELL."""
         return "/bin/bash" if self.user else os.environ.get("SHELL", "/bin/bash")
 
+    _SESS: ClassVar[dict[tuple, float]] = {}
+
     def ensure_session(self):
+        if self.user and time.monotonic() - self._SESS.get(self._key(), -1e9) < self.SESSION_OK_FOR:
+            return                                  # недавно видели — не спрашиваем снова (sudo)
         if subprocess.run([*self.tmux, "has-session", "-t", self.session], capture_output=True).returncode == 0:
+            self._SESS[self._key()] = time.monotonic()
             return
         cmd = [*self.tmux, "new-session", "-d", "-s", self.session, "-c", self.home or os.path.expanduser("~")]
         if sys.platform == "linux" and shutil.which("systemd-run") and not self.socket:
