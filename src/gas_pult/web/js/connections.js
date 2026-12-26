@@ -165,7 +165,10 @@ const entry = (go, title, about, hay) => `<button class="tile" data-go="${go}" d
 // Группа «Apple» внутри «Данных» (T297): что и как подключается — честно. Календарь и почта iCloud — сервером, паролем
 // приложения; Напоминания, Заметки и Календарь Мака открытого серверного протокола не имеют — только через Мак человека
 // (мост «Компьютеры», пока у владельца). Нет доступа — неактивная плитка с причиной, а не кнопка-пустышка.
-const off = (title, about, hay, id) => `<div class="tile cn-off" aria-disabled="true" data-s="${esc(low(title + " " + about + " " + hay))}"><div class="tl-head">${mono(title, id)}<span class="tl-title">${esc(title)}</span></div><small>${esc(about)}</small></div>`;
+// Недоступная плитка человеку (не владельцу): «Попросить администратора» — запрос уходит владельцу через отзыв (T547)
+const askBtn = (title) => meta?.role && !["owner", "viewer"].includes(meta.role) && !FOCUS
+  ? `<button class="btn ghost sm" type="button" data-askadm="${esc(title)}">${LANG === "en" ? "Ask the administrator" : "Попросить администратора"}</button>` : "";
+const off = (title, about, hay, id) => `<div class="tile cn-off" aria-disabled="true" data-s="${esc(low(title + " " + about + " " + hay))}"><div class="tl-head">${mono(title, id)}<span class="tl-title">${esc(title)}</span></div><small>${esc(about)}</small>${askBtn(title)}</div>`;
 export function appleGroup(d) {
   if (d.focus || meta?.role === "viewer") return "";
   const owner = meta?.role === "owner" && !meta?.space, mac = (title, about, hay, id) => owner
@@ -189,7 +192,7 @@ export function goTiles(id, d) {
     entry("push", "Уведомления на телефон", "когда помощник ответил или ждёт вас", "пуш уведомления телефон")].join("");
   if (id === "data" && meta?.space && ["member", "admin"].includes(meta?.role)) return [   // «Данные» человека пространства (0015)
     entry("gcal", "Календарь Google", "по ссылке iCal — только чтение; ссылка хранится у вашего пространства", "календарь google ical события встречи"),
-    `<div class="tile cn-off" aria-disabled="true" data-s="диск документы файлы"><div class="tl-head">${mono("Диск", "drive")}<span class="tl-title">Диск и документы</span></div><small>В пространстве их подключает владелец</small></div>`].join("");
+    `<div class="tile cn-off" aria-disabled="true" data-s="диск документы файлы"><div class="tl-head">${mono("Диск", "drive")}<span class="tl-title">Диск и документы</span></div><small>В пространстве их подключает владелец</small>${askBtn("Диск и документы")}</div>`].join("");
   if (id === "dev" && meta?.space && meta?.role !== "viewer") return entry("smcp", "Серверы пространства", "GitHub, Linear, поиск, свой сервер — ключи хранятся у пространства", "mcp github linear сервер");
   if (id === "pc" && meta?.role === "owner") return entry("bridge", "Компьютеры — ваш браузер", "пульт управляет Chrome на вашем компьютере", "мост chrome браузер компьютер");
   if (id === "biz" && ((meta?.role === "owner" && !meta?.space) || (meta?.space && ["member", "admin"].includes(meta?.role))))
@@ -201,6 +204,11 @@ export function render(box, d, keep) {
   if (!box.__go) {                                     // входы в «Компьютеры» и «Токены» — свои листы
     box.__go = 1;
     box.addEventListener("click", (e) => {
+      const ask = e.target.closest("[data-askadm]");
+      if (ask) return busy(ask, "…", async () => {
+        try { await api("/api/feedback", { text: (LANG === "en" ? "Please connect: " : "Прошу подключить: ") + ask.dataset.askadm, screen: "подключения" }); toast(LANG === "en" ? "Request sent" : "Запрос отправлен", 3500); }
+        catch (err) { toast(err.message, 4000); }
+      });
       const g = e.target.closest("[data-go]"); if (!g) return;
       if (g.dataset.go === "bridge") part("bridge").then(() => bridgeSheet());
       else if (g.dataset.go === "apitokens") part("apitokens").then((m) => m.open());
