@@ -97,3 +97,5 @@ def test_errors_are_human_and_not_silent_t576():
 def test_find_hidden_in_short_list_and_jump_compact_t560():
     assert "const FIND_FROM = 7;" in TASKS and 'TASKS.filter(mine).length < FIND_FROM ? " hidden"' in TASKS
     assert ".tsk-find[hidden] { display: none; }" in TASKS
+    assert "(TRK?.tasks || []).length >= FIND_FROM) fd.hidden = false" in TASKS         # поручения тоже считаются
+    assert ".tsk-jump { display: block; width: calc(100% - 32px); min-height: 44px;" in TASKS   # зона нажатия — 44

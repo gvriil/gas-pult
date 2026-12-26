@@ -192,6 +192,8 @@ function trkDoneHtml(f) {
 }
 function trkPaint(bg) {
   const f = folds(), a = bg.querySelector("#trkBox"), d = bg.querySelector("#trkDone");
+  const fd = bg.querySelector("#tskFind");     // поиск ищет и по «Поручениям» (T453): их число — в порог показа (T560)
+  if (fd && TASKS.filter(mine).length + (TRK?.tasks || []).length >= FIND_FROM) fd.hidden = false;
   if (a) a.innerHTML = trkHtml(f);
   const j = bg.querySelector("#trkJump"), red = (TRK?.tasks || []).filter((t) => t.open && !trkDone(t) && trkRed(t)).length;   // T463
   bg.querySelector(".tsk-empty")?.toggleAttribute("hidden", red > 0);   // «Всё решено» не спорит с красными поручениями (T470)
@@ -200,7 +202,7 @@ function trkPaint(bg) {
 }
 const FIND_CSS = `.tsk-find { width: calc(100% - 32px); min-height: 44px; margin: 0 16px 8px; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-subtle); color: var(--text); font: inherit; box-sizing: border-box; }
 .tsk-find[hidden] { display: none; }
-.tsk-jump { display: block; width: calc(100% - 32px); min-height: 40px; margin: 0 16px 8px; padding: 0 12px; border: 1px solid var(--status-error, #c0392b); border-radius: 12px; background: var(--bg-subtle); color: var(--status-error, #c0392b); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.tsk-jump { display: block; width: calc(100% - 32px); min-height: 44px; margin: 0 16px 8px; padding: 0 12px; border: 1px solid var(--status-error, #c0392b); border-radius: 12px; background: var(--bg-subtle); color: var(--status-error, #c0392b); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .tsk-jump[hidden], .tsk.tsk-finding .tsk-jump { display: none; }
 .sheet.tsk .tsk-add { margin-top: 20px; }   /* T532: пилюля «Подсказать» не касается поля «Добавить задачу» */
 .tsk-sub { margin: 10px 0 4px; font-weight: 600; color: var(--text-secondary); }
