@@ -234,8 +234,6 @@ SPACE_CLOSED = frozenset({
     "/api/debug/shell/new", "/api/debug/shells", "/api/demo/info", "/api/drafts/check", "/api/email",
     "/api/email/bind", "/api/email/confirm", "/api/email/options", "/api/email/remove", "/api/files",
     "/api/files/revoke", "/api/focus/ask", "/api/focus/ask/allow", "/api/focus/ask/state",
-    "/api/focus/auth", "/api/focus/auth/email",
-    "/api/focus/auth/email/verify", "/api/focus/auth/key", "/api/focus/auth/key/verify", "/api/focus/auth/tg",
     "/api/focus/back", "/api/focus/back/email", "/api/focus/back/key", "/api/focus/back/key/verify",
     "/api/focus/back/email/verify", "/api/focus/back/tg", "/api/focus/bridge", "/api/focus/bridge/pair",
     "/api/focus/bridge/private", "/api/focus/bridge/revoke", "/api/focus/device", "/api/focus/device/drop",
