@@ -73,7 +73,8 @@ const SIDE_CSS = `.sheet-bg.side { justify-content: flex-end; align-items: stret
 // Карточки (владелец 21.11): рамка 1 px, радиус 12, полоса тона слева; заголовок 15/600, ниже «что дальше» и мета
 // приглушённо; справа — «Готово» (круг с галочкой) и ⋯. Нажатие на карточку — чат задачи и её действия.
 const CARD_CSS = `.sheet.tsk { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
-.tsk-add { display: flex; gap: 8px; align-items: center; margin: 2px 16px 10px; padding: 4px 4px 4px 12px; border: 1px solid var(--field-border); border-radius: 12px; background: var(--bg-surface); }
+.sheet.tsk > h3 { min-height: 44px; padding-right: 130px; box-sizing: border-box; }   /* «Подсказать» не наезжает на заголовок и поле */
+.tsk-add { display: flex; gap: 8px; align-items: center; margin: 8px 16px 10px; padding: 4px 4px 4px 12px; border: 1px solid var(--field-border); border-radius: 12px; background: var(--bg-surface); }
 .tsk-add:focus-within { border-color: var(--border-focus); box-shadow: 0 0 0 1px var(--border-focus); }
 .tsk-add .i { color: var(--text-secondary); flex: none; }
 .tsk-add input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text-primary); font: inherit; font-size: calc(16px * var(--fz, 1)); padding: 8px 0; }
@@ -194,8 +195,8 @@ function trkPaint(bg) {
   if (j) { j.hidden = !red; j.textContent = red ? `Поручения требуют внимания: ${red} — ниже` : ""; }
   if (d) d.innerHTML = trkDoneHtml(f);
 }
-const FIND_CSS = `.tsk-find { width: 100%; min-height: 44px; margin: 0 0 8px; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-subtle); color: var(--text); font: inherit; box-sizing: border-box; }
-.tsk-jump { display: block; width: 100%; min-height: 44px; margin: 0 0 8px; padding: 0 12px; border: 1px solid var(--status-error, #c0392b); border-radius: 12px; background: var(--bg-subtle); color: var(--status-error, #c0392b); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+const FIND_CSS = `.tsk-find { width: calc(100% - 32px); min-height: 44px; margin: 0 16px 8px; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-subtle); color: var(--text); font: inherit; box-sizing: border-box; }
+.tsk-jump { display: block; width: calc(100% - 32px); min-height: 44px; margin: 0 16px 8px; padding: 0 12px; border: 1px solid var(--status-error, #c0392b); border-radius: 12px; background: var(--bg-subtle); color: var(--status-error, #c0392b); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .tsk-jump[hidden], .tsk.tsk-finding .tsk-jump { display: none; }
 .sheet.tsk .tsk-add { margin-top: 20px; }   /* T532: пилюля «Подсказать» не касается поля «Добавить задачу» */
 .tsk-sub { margin: 10px 0 4px; font-weight: 600; color: var(--text-secondary); }
