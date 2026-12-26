@@ -54,9 +54,14 @@ if op == "list":
             r = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
+        prm = r.get("params") if isinstance(r.get("params"), dict) else {}
+        body = str(prm.get("text") or prm.get("body") or prm.get("message") or "")
         items.append({"id": f.stem, "svc": d, "action": str(r.get("action", ""))[:80],
                       "summary": str(r.get("summary", ""))[:600], "created": str(r.get("created", ""))[:40],
-                      "pane": str(r.get("pane", ""))[:12]})
+                      "pane": str(r.get("pane", ""))[:12],
+                      # весь текст, что уйдёт человеку (до 4000, как в params): карточка показывает его целиком
+                      "text": body[:4000],
+                      "to": str(prm.get("chat") or prm.get("to") or prm.get("recipient") or "")[:120]})
     import time
     now, recent = time.time(), []
     for suf, st in ((".run", "running"), (".done", "done"), (".failed", "failed")):

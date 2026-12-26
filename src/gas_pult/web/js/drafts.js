@@ -1,7 +1,8 @@
 // Черновики действий коннекторов в «Ждут вашего Да» (drafts.py, штаб 21.11): МойСклад, Битрикс24, WB, Ozon, почта,
 // календарь, Мак. Агент сам ничего не меняет в сервисе — он готовит черновик; человек решает здесь:
-// «Да» — отметка ровно этому черновику, и в чат, откуда он пришёл, уходит «выполни»; «Изменить» — черновик снимается,
-// чат открывается с началом ответа в поле; «Нет» — черновик снимается. Видно только свои черновики (владельца или
+// «Да» — отметка ровно этому черновику, и в чат, откуда он пришёл, уходит «выполни»; «Изменить» — правка полного текста
+// прямо в карточке (черновик не трогается; «Попросить агента переделать» шлёт правку в чат и только потом снимает
+// черновик; «Отмена» возвращает всё как было; поле ввода чата не затирается); «Нет» — черновик снимается. Видно только свои черновики (владельца или
 // своего пространства) — это проверяет сервер.
 // После «Да» карточка не пропадает молча (пилот, Н2–Н4): «Подтверждено — ждёт агента», «Выполняется», «Выполнено»,
 // «Не удалось: … — Повторить» (сутки, поле ``recent``); «Да» истекло или потеряно после перезапуска — пояснение.
@@ -29,6 +30,7 @@ const isStale = (d) => d.state === "stale" || (d.state === "running" && d.age > 
 
 export function paint(box, cur) {                // блок полного режима: черновик из этого чата (pane) — первым и с рамкой
   if (!box) return;
+  if (document.activeElement?.classList?.contains("drf-edit") && box.contains(document.activeElement)) return;   // человек правит текст — не перерисовываем
   const all = list.slice(), mine = all.filter((d) => d.w && d.w === cur), shown = [...mine, ...all.filter((d) => !mine.includes(d))].slice(0, 4);
   const mark = (m, rest, key) => `class="s-yc drf${mine.some((d) => d.svc + ":" + d.id === key) ? " mine" : ""}"${rest}`;
   const hid = hidden(), news = uniq(recent.filter((d) => d.state !== "done" && !hid.has(d.svc + ":" + d.id))).slice(0, 3);
@@ -51,10 +53,35 @@ export async function load(force) {             // раз в 10 с достат�
 
 const chatName = (w) => { const s = w && sessions.find((x) => x.id === w); return s ? s.title || s.name : ""; };
 
+const FULL = 280;                               // длиннее — «Показать полностью»
+const edits = new Map();                        // правка в карточке: ключ svc:id → текст (переживает перерисовку)
+const keyOf = (d) => d.svc + ":" + d.id;
+const TEXT_MAX = 4000;
+
+// Весь текст, который уйдёт человеку (сервер отдаёт params.text до 4000), а не начало summary; кому и откуда — строкой.
+function body(d) {
+  const t = d.text || d.summary || d.action || "", long = t.length > FULL;
+  const cut = d.text ? (d.text.length >= TEXT_MAX ? `<small class="drs-why">Показаны первые ${TEXT_MAX} знаков — уйдёт не больше</small>` : "")
+    : ((d.summary || "").length >= 300 ? '<small class="drs-why">Показано не всё — полный текст виден только агенту</small>' : "");
+  return `${d.to ? `<small class="from">Кому: ${esc(d.to)}</small>` : ""}<small class="drf-text${long ? " clip" : ""}" data-drf-text>${esc(t)}</small>`
+    + (long ? '<button type="button" class="linkish" data-drf-more>Показать полностью</button>' : "") + cut;
+}
+
+function editor(d) {
+  return `<small class="from">Правка текста. Черновик не меняется, пока вы не отправите правку агенту.</small>
+    <textarea class="drf-edit" rows="8" maxlength="${TEXT_MAX}" aria-label="Текст для правки">${esc(edits.get(keyOf(d)) ?? "")}</textarea>`;
+}
+
 export function cards(items = list) {
-  return items.map((d) => `<div class="s-yc drf" data-drf="${esc(d.svc)}:${esc(d.id)}">${ic("warn")}<div class="t">
-      <b>${esc(svcName(d.svc))}</b><small>${esc(d.summary || d.action)}</small>${chatName(d.w) ? `<small class="from">из чата «${esc(chatName(d.w))}»</small>` : ""}${d.expired ? `<small class="drs-why">Подтверждение истекло — нажмите «Да» ещё раз</small>` : ""}</div>
-      <div class="scn-opts"><button class="scn-opt yes" type="button" data-drf-yes>Да</button><button class="scn-opt" type="button" data-drf-edit>Изменить</button><button class="scn-opt" type="button" data-drf-no>Нет</button></div></div>`).join("");
+  return items.map((d) => {
+    const key = keyOf(d), ed = edits.has(key);
+    const btns = ed
+      ? '<button class="scn-opt yes" type="button" data-drf-redo>Попросить агента переделать</button><button class="scn-opt" type="button" data-drf-cancel>Отмена</button>'
+      : '<button class="scn-opt yes" type="button" data-drf-yes>Да</button><button class="scn-opt" type="button" data-drf-edit>Изменить</button><button class="scn-opt" type="button" data-drf-no>Нет</button>';
+    return `<div class="s-yc drf" data-drf="${esc(d.svc)}:${esc(d.id)}">${ic("warn")}<div class="t">
+      <b>${esc(svcName(d.svc))}</b>${ed ? editor(d) : body(d)}${chatName(d.w) ? `<small class="from">из чата «${esc(chatName(d.w))}»</small>` : ""}${d.expired ? '<small class="drs-why">Подтверждение истекло — нажмите «Да» ещё раз</small>' : ""}</div>
+      <div class="scn-opts">${btns}</div></div>`;
+  }).join("");
 }
 
 // Итоги после «Да»: не вопрос человеку (в счётчик «Ждут вашего Да» не входят), но видно, что стало с действием.
@@ -84,19 +111,32 @@ export function status(items = recent) {
 export function bind(root, after) {
   if (!root || root.dataset.drfBound) return;
   root.dataset.drfBound = "1";
+  root.addEventListener("input", (e) => {                          // набранное в правке не теряется при перерисовке
+    const ta = e.target.closest?.("textarea.drf-edit"); if (ta) edits.set(ta.closest("[data-drf]").dataset.drf, ta.value);
+  });
   root.addEventListener("click", async (e) => {
     const hb = e.target.closest("[data-drs-hide]");                  // «Скрыть»: флаг у человека, на сервере всё остаётся
     if (hb) { hide([hb.closest("[data-drs]").dataset.drs]); return after?.(); }
     const r = e.target.closest("[data-drf-retry]"), rc = r?.closest("[data-drs]");
     if (r && rc && !busy) return retry(rc, after);
-    const b = e.target.closest("[data-drf-yes], [data-drf-edit], [data-drf-no]"), card = b?.closest("[data-drf]");
+    const more = e.target.closest("[data-drf-more]");              // «Показать полностью» / «Свернуть»
+    if (more) { const tx = more.closest("[data-drf]").querySelector("[data-drf-text]"); const on = tx.classList.toggle("clip"); more.textContent = on ? "Показать полностью" : "Свернуть"; return; }
+    const pick = e.target.closest("[data-drf-edit], [data-drf-cancel], [data-drf-redo]");
+    if (pick) {
+      const pc = pick.closest("[data-drf]"), [ps, pi] = pc.dataset.drf.split(":"), pd = list.find((x) => x.id === pi && x.svc === ps);
+      if (!pd || busy) return;
+      const key = keyOf(pd);
+      if (pick.hasAttribute("data-drf-edit")) { edits.set(key, pd.text || pd.summary || pd.action || ""); after?.(); return; }
+      if (pick.hasAttribute("data-drf-cancel")) { edits.delete(key); after?.(); return; }
+      return redo(pd, pc.querySelector("textarea.drf-edit")?.value ?? edits.get(key) ?? "", after);
+    }
+    const b = e.target.closest("[data-drf-yes], [data-drf-no]"), card = b?.closest("[data-drf]");
     if (!b || !card || busy) return;
     const [svc, id] = card.dataset.drf.split(":"), d = list.find((x) => x.id === id && x.svc === svc);
     if (!d) return;
     busy = true; card.querySelectorAll("button").forEach((x) => (x.disabled = true));
     try {
       if (b.hasAttribute("data-drf-yes")) await yes(d);
-      else if (b.hasAttribute("data-drf-edit")) await edit(d);
       else { await api("/api/drafts/no", { svc, id }); toast("Убрал: агент это делать не будет", 3000); }
       list = list.filter((x) => x !== d);
       if (b.hasAttribute("data-drf-yes")) recent = [{ ...d, state: "approved", age: 0, expired: false }, ...recent];
@@ -128,14 +168,24 @@ async function yes(d) {
   toast("Подтверждено — агент выполнит; итог появится здесь", 3000);
 }
 
-async function edit(d) {
-  await api("/api/drafts/no", { svc: d.svc, id: d.id });
-  const text = `Черновик «${(d.summary || d.action).slice(0, 200)}» (${svcName(d.svc)}) не отправляю. Исправь: `;
-  if (!d.w || !sessions.some((x) => x.id === d.w)) {
-    try { await navigator.clipboard.writeText(text); } catch (e) { /* без буфера — только подсказка */ }
-    return toast("Черновик снят. Напишите агенту, что исправить (начало ответа — в буфере)", 6000);
-  }
-  await openSession(d.w);
-  const inp = $(SIM?.on ? "sInput" : "input");
-  if (inp) { inp.value = text; inp.focus(); inp.setSelectionRange(text.length, text.length); inp.dispatchEvent(new Event("input")); }
+// «Попросить агента переделать»: весь исправленный текст — в чат агента; черновик снимается только после того,
+// как сообщение ушло. Поле ввода чата не трогаем (то, что человек уже набрал, остаётся). «Да» к новой версии — отдельно.
+async function redo(d, text, after) {
+  const t = String(text || "").trim();
+  if (!t) return toast("Напишите, что исправить", 3000);
+  const key = keyOf(d);
+  busy = true;
+  try {
+    if (d.w && sessions.some((x) => x.id === d.w)) {
+      await api("/api/send", { w: d.w, text: `Черновик ${d.id} (${svcName(d.svc)}) не отправляю. Сделай новый черновик с этим текстом — моя правка, ничего не сокращай:\n\n${t}` });
+      await api("/api/drafts/no", { svc: d.svc, id: d.id });
+      list = list.filter((x) => x !== d); edits.delete(key);
+      toast("Отправил правку агенту — новый черновик придёт сюда", 4000);
+    } else {
+      try { await navigator.clipboard.writeText(t); } catch (e) { /* без буфера — только подсказка */ }
+      toast("Чат этого черновика не открыт: текст правки скопирован, черновик остался как был", 6000);
+    }
+  } catch (err) {
+    toast("Не вышло. " + errText(err, "Повторите") + " Черновик остался как был.", 4500);
+  } finally { busy = false; after?.(); }
 }
