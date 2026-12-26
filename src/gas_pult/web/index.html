@@ -1785,7 +1785,7 @@ async function copyText(text, what = "Скопировано", quiet = false) {
 // Кнопки «Копировать» в переписке (полный и простой режим, переписка завершённого чата). Разметка — строкой, чтобы
 // morph сравнивал её как есть; блоки кода получают кнопку дообработкой новых узлов (codeCopy) — как ссылки (linkify).
 const copyLbl = () => LT("link.copy", "Копировать");
-const mMoreBtn = () => (FOCUS ? "" : `<button type="button" class="icon-btn sm mmore" data-mmore="1" aria-haspopup="menu" aria-label="${LANG === "en" ? "More: reply, pin, to task, to document" : "Ещё: ответить, закрепить, в задачу, в документ"}" title="${LANG === "en" ? "More" : "Ещё"}">${ic("more", "s16")}</button>`);   // одна кнопка «⋯» у сообщения — как «⋯» у чата (js/msgact.js: more)
+const mMoreBtn = () => (FOCUS ? "" : `<button type="button" class="icon-btn sm mmore" data-mmore="1" aria-haspopup="menu" aria-label="${typeof LANG !== "undefined" && LANG === "en" ? "More: reply, pin, to task, to document" : "Ещё: ответить, закрепить, в задачу, в документ"}" title="${typeof LANG !== "undefined" && LANG === "en" ? "More" : "Ещё"}">${ic("more", "s16")}</button>`);   // одна кнопка «⋯» у сообщения — как «⋯» у чата (js/msgact.js: more)
 const mCopyBtn = () => `<button type="button" class="icon-btn sm mcopy" data-mcopy="1" aria-label="${esc(LT("copy.msg", "Копировать сообщение"))}" title="${esc(copyLbl())}">${ic("copy", "s16")}</button>`;
 const cCopyBtn = () => `<button type="button" class="icon-btn sm ccopy" data-cpcode="1" aria-label="${esc(LT("copy.code", "Копировать код"))}" title="${esc(LT("copy.code", "Копировать код"))}">${ic("copy", "s16")}</button>`;
 function codeCopy(root) {  // pre и образец текста (цитата) в ответе → обёртка с «Копировать» справа сверху
