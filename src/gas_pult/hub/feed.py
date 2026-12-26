@@ -12,13 +12,28 @@ from gas_pult.hub import store
 LIGHTS = {"ok": "на связи", "wait": "переподключается", "login": "нужен вход"}
 
 
-def lights(states: dict | None = None) -> list[dict]:
-    """Огоньки подключённых и начатых каналов: ``ok`` — на связи, ``wait`` — мост не запущен, ``login`` — нужен вход."""
+def _ready(svc: str, probe) -> bool | None:
+    """Готов ли мост принимать запросы: операция ``status`` быстрая (доли секунды). True — готов; False — не готов или
+    не отвечает; None — мост этого не сообщает (считаем по запуску). Проверено на настоящем MAX 26.12: мост «запущен»,
+    но ждёт QR (``ready: false``) — все запросы за чатами висят до таймаута, а огонёк был зелёным."""
+    try:
+        r = probe(svc, "status", timeout=3)
+    except (M.BridgeError, M.ConsentRequired, M.NotInstalled, OSError, ValueError):
+        return False
+    return bool(r["ready"]) if isinstance(r, dict) and "ready" in r else None
+
+
+def lights(states: dict | None = None, probe=None) -> list[dict]:
+    """Огоньки подключённых и начатых каналов: ``ok`` — на связи, ``wait`` — мост не запущен или не готов, ``login`` —
+    нужен вход. Запущенный мост проверяется ``status`` (``probe`` — вызов моста; по умолчанию ``messengers.call``)."""
     states = M.states() if states is None else states
+    probe = M.call if probe is None else probe
     out = []
     for s in states.get("services", []):
         if s.get("connected"):
             st = "ok" if s.get("running") else "wait"
+            if st == "ok" and _ready(s["id"], probe) is False:
+                st = "wait"
         elif s.get("consented"):
             st = "login"
         else:
