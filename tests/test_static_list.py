@@ -18,6 +18,16 @@ def test_listed_files_exist_and_are_static():
     assert [n for n in names if not (TESTS / n).is_file()] == []
 
 
-def test_marker_is_applied(request):
-    marked = [i for i in request.session.items if i.get_closest_marker("static")]
-    assert any(i.fspath.basename == "test_tasks_ux_static.py" for i in marked) or request.config.option.keyword
+def test_marker_hook_marks_listed_files_only():
+    import conftest
+
+    class Item:
+        def __init__(self, f):
+            self.fspath, self.marks = f, []
+
+        def add_marker(self, m):
+            self.marks.append(m)
+
+    a, b = Item(str(TESTS / "test_tasks_ux_static.py")), Item(str(TESTS / "test_routes.py"))
+    conftest.pytest_collection_modifyitems(None, [a, b])
+    assert len(a.marks) == 1 and a.marks[0].name == "static" and b.marks == []
