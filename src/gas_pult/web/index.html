@@ -294,6 +294,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .msg.skel .bubble { width: 62%; height: 42px; background: var(--bg-subtle); animation: pulse 1.6s ease-in-out infinite; }
   .msg.skel.ai i { margin: 0 0 10px; } .msg.skel.ai i:last-child { width: 46%; }
   /* «Проекты» (задача 49): поиск, карточка проекта, экран проекта, переписка завершённого чата */
+  .plist-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; } .plist-head h2 { margin: 0; font-size: calc(20px * var(--fz, 1)); }
   .psearch { margin: 0 0 10px; } .psearch input { -webkit-appearance: none; appearance: none; }
   .projc .row > .i, .dchat .row > .i { width: 20px; height: 20px; color: var(--text-secondary); flex: none; }
   .projc .cfoot { margin-left: 30px; } .projc .chip.space .i { width: 13px; height: 13px; }
@@ -3958,10 +3959,12 @@ function renderProjects() {                           // список проек
   if (proj) return renderProject();
   if (box.dataset.mode !== "list") {  // поиск и фильтр — один раз: перерисовка раз в 3 с не сбивает ввод
     box.dataset.mode = "list";
-    box.innerHTML = `<div class="field psearch"><input id="projQ" type="search" placeholder="Поиск по проектам и чатам" autocomplete="off" value="${esc(projListQ)}"></div>
+    box.innerHTML = `<div class="plist-head"><h2 class="serif">Проекты</h2><button type="button" class="btn ghost sm" data-pallchats>Все чаты</button></div>
+      <div class="field psearch"><input id="projQ" type="search" placeholder="Поиск по проектам и чатам" aria-label="Поиск по проектам и чатам" autocomplete="off" value="${esc(projListQ)}"></div>
       ${meta?.role !== "viewer" && !FOCUS ? `<div class="scn-opts" style="margin:0 0 10px"><button class="btn ghost" type="button" data-pnew style="min-height:44px;margin:0">${ic("plus", "s16")}Новый проект</button>${meta?.role === "owner" ? `<button class="btn quiet" type="button" data-parch style="min-height:44px;margin:0">${ic("archive", "s16")}Архив и корзина</button>` : ""}</div>` : ""}
       <div class="summary" id="projChips"></div><div id="projList"></div>`;
     $("projQ").oninput = (e) => { projListQ = e.target.value; renderProjects(); };
+    box.querySelector("[data-pallchats]").onclick = () => { setMode("chats"); setHome("sessions"); };   // возврат ко всем чатам (T451)
   }
   const all = projData?.projects || [], q = projListQ.trim().toLowerCase();
   const waiting = all.filter((p) => p.waiting).length;
