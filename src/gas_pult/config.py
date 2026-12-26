@@ -102,6 +102,7 @@ class Config:
     voice_keep_days: int = 7                                # голосовые записи после расшифровки, дней
     voice_keep_mb: int = 2048                               # и не больше стольких МБ: лишнее — старейшее прочь
     storage: str = "json"                                   # json | dual | sqlite — хранение (sqlstore.py)
+    origins: list[str] = field(default_factory=list)        # другие адреса этой панели за прокси: ["https://…"]
     deadlines: list[str] = field(default_factory=list)      # реестры сроков (md, «Когда кончается») — только чтение
     deadlines_file: str = ""                                # реестр для «Подписок и лимитов» (GAS-78); "" — deadlines
     cost_cmd: str = ""                                      # команда «расход за сутки» для «Сегодня»; "" — без строки
@@ -156,6 +157,10 @@ def load() -> Config:
     region = raw.get("region", "")
     if not isinstance(region, str) or (region and not re.fullmatch(r"[A-Za-z]{2}", region)):
         raise ConfigError(f"В {path} region — код страны из двух букв, например \"NL\"")
+    org = raw.get("origins", [])
+    if not isinstance(org, list) or not all(isinstance(o, str) and re.fullmatch(r"https://[a-z0-9.-]+(:\d+)?", o)
+                                            for o in org):
+        raise ConfigError(f"В {path} origins — список адресов панели вида \"https://имя:порт\", без пути")
     if raw.get("storage", "json") not in ("json", "dual", "sqlite"):
         raise ConfigError(f"В {path} storage — \"json\", \"dual\" или \"sqlite\"")
     for name in ("personal_voices", "auto_approve", "owner_lab_mode", "country_check", "test_phase"):
