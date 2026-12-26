@@ -207,7 +207,7 @@ export function render(box, d, keep) {
       const ask = e.target.closest("[data-askadm]");
       if (ask) return busy(ask, "…", async () => {
         try { await api("/api/feedback", { text: (LANG === "en" ? "Please connect: " : "Прошу подключить: ") + ask.dataset.askadm, screen: "подключения" }); toast(LANG === "en" ? "Request sent" : "Запрос отправлен", 3500); }
-        catch (err) { toast(err.message, 4000); }
+        catch (err) { toast(errText(err, "Не получилось"), 4000); }
       });
       const g = e.target.closest("[data-go]"); if (!g) return;
       if (g.dataset.go === "bridge") part("bridge").then(() => bridgeSheet());
