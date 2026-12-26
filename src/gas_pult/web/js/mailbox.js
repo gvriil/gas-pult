@@ -13,29 +13,30 @@ css.textContent = `
 `;
 document.head.append(css);
 
+const tr = (ru, en) => (typeof LANG !== "undefined" && LANG === "en" ? en : ru);   // английский режим (T445)
 const VALID = /^[^@\s<>,;"]+@[^@\s<>,;"]+\.[^@\s<>,;"]+$/;
 
 export async function open() {
   const cc = await part("connectcard");
   let d;
   try { d = await api("/api/mailbox"); } catch (e) { return toast(cc.human(e.message), 4000); }
-  const bg = sSheet(hv("int.mail"), "Почта", `<div id="mbCard"></div>`, () => {}, "Закрыть");
+  const bg = sSheet(hv("int.mail"), tr("Почта", "Email"), `<div id="mbCard"></div>`, () => {}, tr("Закрыть", "Close"));
   const box = bg.querySelector("#mbCard");
   const res = (kind, icon, text) => `<div class="result ${kind}">${ic(icon)}<span>${text}</span></div>`;
   const fld = (id, label, type, ph, hint) => `<div class="field"><label for="${id}">${label}</label><div class="inp"><input id="${id}" type="${type}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ph}"></div>${hint ? `<div class="hint">${hint}</div>` : ""}</div>`;
-  const line = (name, r) => r ? `<small class="chip ${r.ok ? "ok" : "bad"}">${name}: ${r.ok ? "работает" : "не работает"}</small>` : "";
+  const line = (name, r) => r ? `<small class="chip ${r.ok ? "ok" : "bad"}">${name}: ${r.ok ? tr("работает", "works") : tr("не работает", "not working")}</small>` : "";
   const reload = async () => { d = await api("/api/mailbox"); paint(); };
   let det = null, agree = null, timer = 0;
 
   const paint = () => {
-    box.innerHTML = `${d.boxes.length ? `<div class="section">Подключено</div>${d.boxes.map((b) => `<div class="mb-box"><div class="mb-who"><b>${esc(b.who)}</b>
-        <small>${esc(b.host || "")}</small><div class="mb-chk">${line("Получение", b.receive)}${line("Отправка", b.send)}</div></div>
+    box.innerHTML = `${d.boxes.length ? `<div class="section">${tr("Подключено", "Connected")}</div>${d.boxes.map((b) => `<div class="mb-box"><div class="mb-who"><b>${esc(b.who)}</b>
+        <small>${esc(b.host || "")}</small><div class="mb-chk">${line(tr("Получение", "Receiving"), b.receive)}${line(tr("Отправка", "Sending"), b.send)}</div></div>
         ${b.state === "connected" ? cc.status("on") : b.state === "error" ? cc.status("err") : ""}
-        <button class="btn ghost sm" type="button" data-re="${esc(b.box)}">Переподключить</button>
-        <button class="btn ghost sm" type="button" data-rv="${esc(b.box)}">Отозвать</button></div>`).join("")}` : ""}
-      <div class="section">${d.boxes.length ? "Ещё один ящик" : "Подключить почту"}</div>
-      <p class="note">Агент читает письма и готовит ответы; отправить может только после вашего «Да». Пароль приложения — не пароль от почты: его можно отозвать в любой момент.</p>
-      ${fld("mbMail", "Адрес почты", "email", "name@example.com", "")}<div id="mbDet"></div>
+        <button class="btn ghost sm" type="button" data-re="${esc(b.box)}">${tr("Переподключить", "Reconnect")}</button>
+        <button class="btn ghost sm" type="button" data-rv="${esc(b.box)}">${tr("Отозвать", "Revoke")}</button></div>`).join("")}` : ""}
+      <div class="section">${d.boxes.length ? tr("Ещё один ящик", "Another mailbox") : tr("Подключить почту", "Connect email")}</div>
+      <p class="note">${tr("Агент читает письма и готовит ответы; отправить может только после вашего «Да». Пароль приложения — не пароль от почты: его можно отозвать в любой момент.", "The agent reads email and drafts replies; it can send only after you press “Yes”. An app password is not your email password: you can revoke it at any time.")}</p>
+      ${fld("mbMail", tr("Адрес почты", "Email address"), "email", "name@example.com", "")}<div id="mbDet"></div>
       <div data-out></div>`;
     box.querySelector("#mbMail").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(detect, 500); });
   };
@@ -44,17 +45,17 @@ export async function open() {
     const mail = $("mbMail")?.value.trim() || "";
     if (!VALID.test(mail)) { $("mbDet").innerHTML = ""; det = null; return; }
     try { det = await api("/api/mailbox/detect", { email: mail }); } catch (e) { $("mbDet").innerHTML = res("bad", "warn", esc(cc.human(e.message))); return; }
-    if (det.oauth) { $("mbDet").innerHTML = res("wait", "info", `${esc(det.title || "Этот сервис")} требует вход через Microsoft — пока недоступно. ${esc(det.note || "")}`); return; }
-    const how = det.manual ? ["Не нашёл сервер почты сам — впишите адреса IMAP и SMTP (их даёт ваш почтовый сервис).", "Создайте пароль приложения у сервиса и вставьте его ниже."]
-      : [{ text: `${det.title || "Почта"}: создайте пароль приложения.${det.note ? " " + det.note : ""}`, ...(det.pw_url ? { link: { url: det.pw_url, label: "Открыть страницу пароля" } } : {}) },
-         "Скопируйте пароль и вставьте ниже."];
-    $("mbDet").innerHTML = `${cc.steps(how)}${det.manual ? `<div class="mb-manual">${fld("mbHost", "Сервер IMAP", "text", "imap.example.com", "")}${fld("mbSmtp", "Сервер SMTP", "text", "smtp.example.com", "")}${fld("mbIp", "Порт IMAP", "text", "993", "")}${fld("mbSp", "Порт SMTP", "text", "465", "")}</div>` : ""}
-      ${fld("mbPw", "Пароль приложения", "password", "", "")}${cc.agreeRow("mbAgree")}
-      <button class="btn cc-main" id="mbGo" type="button" disabled>${ic("check")}Подключить</button>`;
+    if (det.oauth) { $("mbDet").innerHTML = res("wait", "info", `${esc(det.title || tr("Этот сервис", "This service"))} ${tr("требует вход через Microsoft — пока недоступно.", "needs a Microsoft sign-in — not available yet.")} ${esc(det.note || "")}`); return; }
+    const how = det.manual ? [tr("Не нашёл сервер почты сам — впишите адреса IMAP и SMTP (их даёт ваш почтовый сервис).", "Could not find the mail server — enter the IMAP and SMTP addresses (your email provider gives them)."), tr("Создайте пароль приложения у сервиса и вставьте его ниже.", "Create an app password at the provider and paste it below.")]
+      : [{ text: `${det.title || tr("Почта", "Email")}: ${tr("создайте пароль приложения.", "create an app password.")}${det.note ? " " + det.note : ""}`, ...(det.pw_url ? { link: { url: det.pw_url, label: tr("Открыть страницу пароля", "Open the password page") } } : {}) },
+         tr("Скопируйте пароль и вставьте ниже.", "Copy the password and paste it below.")];
+    $("mbDet").innerHTML = `${cc.steps(how)}${det.manual ? `<div class="mb-manual">${fld("mbHost", tr("Сервер IMAP", "IMAP server"), "text", "imap.example.com", "")}${fld("mbSmtp", tr("Сервер SMTP", "SMTP server"), "text", "smtp.example.com", "")}${fld("mbIp", "Порт IMAP", "text", "993", "")}${fld("mbSp", "Порт SMTP", "text", "465", "")}</div>` : ""}
+      ${fld("mbPw", tr("Пароль приложения", "App password"), "password", "", "")}${cc.agreeRow("mbAgree")}
+      <button class="btn cc-main" id="mbGo" type="button" disabled>${ic("check")}${tr("Подключить", "Connect")}</button>`;
     const ready = () => $("mbPw").value.length >= 6 && (!det.manual || ($("mbHost").value.trim() && $("mbSmtp").value.trim()));
     cc.wireAgree("connector:mail", $("mbGo"), { id: "mbAgree", ready }).then((a) => { agree = a; });
     box.querySelectorAll("#mbDet input").forEach((x) => x.addEventListener("input", () => agree?.sync()));
-    $("mbGo").onclick = (e) => { if (agree && !agree.ok()) return toast("Поставьте галочку «Принимаю» над кнопкой", 3500); busy(e.currentTarget, "Проверяю приём и отправку…", connect); };
+    $("mbGo").onclick = (e) => { if (agree && !agree.ok()) return toast(tr("Поставьте галочку «Принимаю» над кнопкой", "Tick “I agree” above the button"), 3500); busy(e.currentTarget, tr("Проверяю приём и отправку…", "Checking receiving and sending…"), connect); };
   };
 
   const connect = async () => {
@@ -64,17 +65,17 @@ export async function open() {
       await (await part("connections")).agree({ what: "connector:mail", title: "Почта" });
       const r = await api("/api/mailbox/connect", body);
       $("mbPw").value = "";
-      const lines = `<div class="mb-chk">${line("Получение", r.receive)}${line("Отправка", r.send)}</div>`;
+      const lines = `<div class="mb-chk">${line(tr("Получение", "Receiving"), r.receive)}${line(tr("Отправка", "Sending"), r.send)}</div>`;
       const why = [r.receive, r.send].filter((x) => x && !x.ok).map((x) => esc(x.why || "")).join("<br>");
-      if (r.state === "connected") { haptic("notificationOccurred", "success"); toast("Почта подключена"); return reload(); }
+      if (r.state === "connected") { haptic("notificationOccurred", "success"); toast(tr("Почта подключена", "Email connected")); return reload(); }
       out.innerHTML = res("bad", "warn", why || esc(cc.human(r.why))) + lines;
     } catch (e) { out.innerHTML = res("bad", "warn", esc(cc.human(e.message))); haptic("notificationOccurred", "error"); }
   };
 
   box.addEventListener("click", async (e) => {
     const re = e.target.closest("[data-re]"), rv = e.target.closest("[data-rv]");
-    if (re) busy(re, "Проверяю…", async () => { try { await api("/api/mailbox/recheck", { box: re.dataset.re }); await reload(); } catch (err) { toast(cc.human(err.message), 4000); } });
-    if (rv) confirmDanger("Отозвать ящик? Пароль приложения сотрётся с сервера; письма в самой почте не тронем.", async () => { await api("/api/mailbox/revoke", { box: rv.dataset.rv }); toast("Ящик отозван"); await reload(); });
+    if (re) busy(re, tr("Проверяю…", "Checking…"), async () => { try { await api("/api/mailbox/recheck", { box: re.dataset.re }); await reload(); } catch (err) { toast(cc.human(err.message), 4000); } });
+    if (rv) confirmDanger(tr("Отозвать ящик? Пароль приложения сотрётся с сервера; письма в самой почте не тронем.", "Revoke the mailbox? The app password is erased from the server; emails in the mailbox itself stay."), async () => { await api("/api/mailbox/revoke", { box: rv.dataset.rv }); toast(tr("Ящик отозван", "Mailbox revoked")); await reload(); });
   });
   paint();
 }

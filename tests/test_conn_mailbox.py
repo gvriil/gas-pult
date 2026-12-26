@@ -17,7 +17,7 @@ def test_server_addresses_and_two_steps():
 
 
 def test_receive_and_send_shown_separately_and_consent_inline():
-    assert 'line("Получение"' in SRC and 'line("Отправка"' in SRC
+    assert 'line(tr("Получение"' in SRC and 'line(tr("Отправка"' in SRC
     assert '.agree({ what: "connector:mail"' in SRC and "btn cc-main" in SRC
 
 
