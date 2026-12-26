@@ -1,5 +1,6 @@
-"""Карточка черновика «Да / Изменить / Нет»: видно ВЕСЬ текст, правка без потерь (владелец 26.12: «при исправлении не
-весь текст съедается, надо проработать логику подтверждения»)."""
+"""Карточка черновика «Да / Изменить / Нет»: видно ВЕСЬ текст и что именно произойдёт, правка без потерь (владелец
+26.12: «при исправлении не весь текст съедается»). Формы черновиков — как у настоящих коннекторов (mail, whatsapp,
+telegram-self, tgbiz, notion), данные вымышленные."""
 from pathlib import Path
 
 from gas_pult import drafts
@@ -8,33 +9,83 @@ from gas_pult.connectors import _core
 JS = (Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web" / "js" / "drafts.js").read_text("utf-8")
 
 
-def test_full_text_and_recipient_reach_the_card(tmp_path, monkeypatch):
+def one(tmp_path, monkeypatch, svc, action, params, summary):
     monkeypatch.setenv("GAS_CONFIRM_DIR", str(tmp_path))
-    text = "Условия договора: " + "оплата в срок, " * 120                       # ≈1800 знаков
-    _core.propose("whatsapp", "send", {"chat": "79001234567@s.whatsapp.net", "text": text},
-                  "Отправить в WhatsApp «Иван»: " + text[:300])
-    d = drafts.listing(None)["drafts"][0]
-    assert d["text"] == text and d["to"] == "79001234567@s.whatsapp.net"        # не summary[:300] и не [:600]
-    assert len(d["summary"]) < len(text)
+    _core.propose(svc, action, params, summary)
+    got = [d for d in drafts.listing(None)["drafts"] if d["svc"] == svc]
+    return got[-1]
 
 
-def test_text_is_capped_at_4000_like_params(tmp_path, monkeypatch):
-    monkeypatch.setenv("GAS_CONFIRM_DIR", str(tmp_path))
-    _core.propose("whatsapp", "send", {"chat": "1@s.whatsapp.net", "text": "я" * 5000}, "x")
-    assert len(drafts.listing(None)["drafts"][0]["text"]) == 4000
+def test_mail_over_4000_keeps_subject_box_action_and_whole_body(tmp_path, monkeypatch):
+    body = "Пункт договора: оплата в срок. " * 400                                # ≈12 400 знаков (бывает до 20 000)
+    summary = (f"ОТПРАВИТЬ письмо «Рабочая»: кому ira@example.org; тема «Допсоглашение №2»; "
+               f"текст ({len(body)} зн.): {body[:300]}…")
+    prm = {"box": "Рабочая", "from": "me@example.org", "to": ["ira@example.org"], "subject": "Допсоглашение №2",
+           "body": body}
+    d = one(tmp_path, monkeypatch, "mail", "send", prm, summary)
+    assert d["text"] == body.strip() and d["text_cut"] is False                  # весь текст, а не 4000
+    assert "ОТПРАВИТЬ письмо" in d["head"] and "Рабочая" in d["head"] and "Допсоглашение №2" in d["head"]
+    assert "Пункт договора" not in d["head"]                                      # текст в шапке не дублируется
+    assert d["to_id"] == "ira@example.org" and "[" not in d["to_id"]              # список адресов — строкой, без ['..']
 
 
-def test_card_shows_text_to_and_explicit_cut_note():
-    assert "d.text || d.summary" in JS and "Показать полностью" in JS and "Кому:" in JS
-    assert "Показаны первые" in JS and "Показано не всё" in JS               # если показано не всё — так и написано
+def test_mail_draft_to_folder_says_so(tmp_path, monkeypatch):
+    s = ("положить черновик в «Черновики» ящика «Рабочая»: кому a@example.org, b@example.org; тема «Т»; "
+         "текст (6 зн.): Привет")
+    prm = {"box": "Рабочая", "to": ["a@example.org", "b@example.org"], "subject": "Т", "body": "Привет"}
+    d = one(tmp_path, monkeypatch, "mail", "draft", prm, s)
+    assert "Черновики" in d["head"] and d["to_id"] == "a@example.org, b@example.org"
+
+
+def test_whatsapp_keeps_name_and_shows_id(tmp_path, monkeypatch):
+    text = "Условия аренды: " + "ставка 185 000 ₽. " * 100
+    prm = {"chat": "79001234567@s.whatsapp.net", "text": text}
+    summ = "Отправить в WhatsApp «Анна · аренда»: " + text[:300]
+    d = one(tmp_path, monkeypatch, "whatsapp", "send", prm, summ)
+    assert d["head"] == "Отправить в WhatsApp «Анна · аренда»"           # имя осталось, текст не продублирован
+    assert d["to_id"] == "79001234567@s.whatsapp.net" and d["text"] == text.strip()
+
+
+def test_telegram_self_and_tgbiz_show_target(tmp_path, monkeypatch):
+    d = one(tmp_path, monkeypatch, "telegram", "send", {"chat": "@ivan_example", "text": "Увидимся в пятницу"},
+            "Telegram → @ivan_example: Увидимся в пятницу")
+    assert d["to_id"] == "@ivan_example" and d["text"] == "Увидимся в пятницу"
+    assert d["head"].startswith("Telegram")
+    prm = {"connection_id": "c1", "chat_id": 777001, "text": "Заказ отправили"}
+    summ = "ответ в Telegram от имени Магазина в чат 777001: «Заказ отправили»"
+    b = one(tmp_path, monkeypatch, "tgbiz", "reply", prm, summ)
+    assert b["to_id"] == "777001" and "777001" in b["head"] and b["text"] == "Заказ отправили"
+
+
+def test_notion_shows_action_and_page(tmp_path, monkeypatch):
+    long = "Итоги встречи. " * 60
+    d = one(tmp_path, monkeypatch, "notion", "append", {"page_id": "pg123", "text": long},
+            f"ДОПИСАТЬ в страницу «Протокол 26.12»: {long[:300]}…")
+    assert d["head"] == "ДОПИСАТЬ в страницу «Протокол 26.12»" and d["to_id"] == "pg123" and d["text"] == long.strip()
+
+
+def test_over_the_limit_is_marked_cut(tmp_path, monkeypatch):
+    prm = {"chat": "1@s.whatsapp.net", "text": "я" * 20500}
+    d = one(tmp_path, monkeypatch, "whatsapp", "send", prm, "Отправить: я")
+    assert d["text_cut"] is True and len(d["text"]) == 20000
+
+
+def test_draft_without_text_still_shows_summary(tmp_path, monkeypatch):
+    d = one(tmp_path, monkeypatch, "moysklad", "set_order_state", {"order": 1043, "state": "Отгружен"},
+            "Заказ №1043 «Кафе у моря» → статус «Отгружен»")
+    assert d["head"] == d["summary"] and d["text"] == ""
+
+
+def test_card_blocks_yes_and_edit_when_not_everything_is_shown():
+    assert "d.text_cut" in JS and "disabled" in JS and "«Да» и «Изменить» закрыты" in JS
+    assert "Показать полностью" in JS and "Кому (id)" in JS
 
 
 def test_edit_keeps_draft_and_never_overwrites_chat_input():
-    i = JS.index("// «Попросить агента переделать»")
-    redo = JS[i:]
+    redo = JS[JS.index("async function redo"):]
     assert "inp.value" not in JS and "$(SIM?.on" not in JS                        # поле ввода чата не трогаем
     assert redo.index('api("/api/send"') < redo.index('api("/api/drafts/no"')     # черновик снимаем ПОСЛЕ правки
-    assert "Черновик остался как был" in redo                                      # сбой — черновик цел
-    assert "[data-drf-cancel]" in JS and "edits.delete(key); after?.(); return;" in JS     # «Отмена» — без сервера
+    assert "Черновик остался как был" in redo and "не снялся" in redo              # правка ушла, а «Нет» упало — честно
+    assert "[data-drf-cancel]" in JS and "edits.delete(key); after?.(); return;" in JS
     pick = JS[JS.index("const pick ="):JS.index("const b = e.target.closest(")]
     assert 'api("/api/drafts/no"' not in pick                                      # «Изменить» черновик не снимает

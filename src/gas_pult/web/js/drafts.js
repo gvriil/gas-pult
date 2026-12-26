@@ -56,19 +56,22 @@ const chatName = (w) => { const s = w && sessions.find((x) => x.id === w); retur
 const FULL = 280;                               // длиннее — «Показать полностью»
 const edits = new Map();                        // правка в карточке: ключ svc:id → текст (переживает перерисовку)
 const keyOf = (d) => d.svc + ":" + d.id;
-const TEXT_MAX = 4000;
+const TEXT_MAX = 20000;                         // как MAX_BODY у почты; длиннее — сервер ставит text_cut
 
-// Весь текст, который уйдёт человеку (сервер отдаёт params.text до 4000), а не начало summary; кому и откуда — строкой.
+// Что именно уйдёт: шапка (действие, имя, тема, ящик — из summary без хвоста с текстом), «Кому» с id мелко, весь текст.
+// Показан не весь (text_cut) — «Да» и «Изменить» закрыты: подтверждать то, чего не видно, нельзя.
 function body(d) {
-  const t = d.text || d.summary || d.action || "", long = t.length > FULL;
-  const cut = d.text ? (d.text.length >= TEXT_MAX ? `<small class="drs-why">Показаны первые ${TEXT_MAX} знаков — уйдёт не больше</small>` : "")
-    : ((d.summary || "").length >= 300 ? '<small class="drs-why">Показано не всё — полный текст виден только агенту</small>' : "");
-  return `${d.to ? `<small class="from">Кому: ${esc(d.to)}</small>` : ""}<small class="drf-text${long ? " clip" : ""}" data-drf-text>${esc(t)}</small>`
-    + (long ? '<button type="button" class="linkish" data-drf-more>Показать полностью</button>' : "") + cut;
+  const head = d.head ?? (d.summary || d.action || ""), t = d.text || "", long = t.length > FULL;
+  const idLine = d.to_id && !head.includes(d.to_id) ? `<small class="from">Кому (id): <span class="drf-id">${esc(d.to_id)}</span></small>` : "";
+  const cut = d.text_cut ? `<small class="drs-why">Текст длиннее ${TEXT_MAX} знаков — показан не весь. «Да» и «Изменить» закрыты: попросите агента сократить.</small>` : "";
+  return `<small class="drf-head">${esc(head)}</small>${idLine}`
+    + (t ? `<small class="drf-text${long ? " clip" : ""}" data-drf-text>${esc(t)}</small>` + (long ? '<button type="button" class="linkish" data-drf-more>Показать полностью</button>' : "") : "")
+    + cut;
 }
 
 function editor(d) {
-  return `<small class="from">Правка текста. Черновик не меняется, пока вы не отправите правку агенту.</small>
+  return `<small class="drf-head">${esc(d.head ?? (d.summary || d.action || ""))}</small>
+    <small class="from">Правка текста. Черновик не меняется, пока вы не отправите правку агенту.</small>
     <textarea class="drf-edit" rows="8" maxlength="${TEXT_MAX}" aria-label="Текст для правки">${esc(edits.get(keyOf(d)) ?? "")}</textarea>`;
 }
 
@@ -77,7 +80,7 @@ export function cards(items = list) {
     const key = keyOf(d), ed = edits.has(key);
     const btns = ed
       ? '<button class="scn-opt yes" type="button" data-drf-redo>Попросить агента переделать</button><button class="scn-opt" type="button" data-drf-cancel>Отмена</button>'
-      : '<button class="scn-opt yes" type="button" data-drf-yes>Да</button><button class="scn-opt" type="button" data-drf-edit>Изменить</button><button class="scn-opt" type="button" data-drf-no>Нет</button>';
+      : `<button class="scn-opt yes" type="button" data-drf-yes${d.text_cut ? " disabled" : ""}>Да</button><button class="scn-opt" type="button" data-drf-edit${d.text_cut ? " disabled" : ""}>Изменить</button><button class="scn-opt" type="button" data-drf-no>Нет</button>`;
     return `<div class="s-yc drf" data-drf="${esc(d.svc)}:${esc(d.id)}">${ic("warn")}<div class="t">
       <b>${esc(svcName(d.svc))}</b>${ed ? editor(d) : body(d)}${chatName(d.w) ? `<small class="from">из чата «${esc(chatName(d.w))}»</small>` : ""}${d.expired ? '<small class="drs-why">Подтверждение истекло — нажмите «Да» ещё раз</small>' : ""}</div>
       <div class="scn-opts">${btns}</div></div>`;
@@ -176,16 +179,22 @@ async function redo(d, text, after) {
   const key = keyOf(d);
   busy = true;
   try {
-    if (d.w && sessions.some((x) => x.id === d.w)) {
-      await api("/api/send", { w: d.w, text: `Черновик ${d.id} (${svcName(d.svc)}) не отправляю. Сделай новый черновик с этим текстом — моя правка, ничего не сокращай:\n\n${t}` });
-      await api("/api/drafts/no", { svc: d.svc, id: d.id });
-      list = list.filter((x) => x !== d); edits.delete(key);
-      toast("Отправил правку агенту — новый черновик придёт сюда", 4000);
-    } else {
+    if (!(d.w && sessions.some((x) => x.id === d.w))) {
       try { await navigator.clipboard.writeText(t); } catch (e) { /* без буфера — только подсказка */ }
-      toast("Чат этого черновика не открыт: текст правки скопирован, черновик остался как был", 6000);
+      return toast("Чат этого черновика не открыт: текст правки скопирован, черновик остался как был", 6000);
     }
-  } catch (err) {
-    toast("Не вышло. " + errText(err, "Повторите") + " Черновик остался как был.", 4500);
+    try {
+      await api("/api/send", { w: d.w, text: `Черновик ${d.id} (${svcName(d.svc)}) не отправляю. Сделай новый черновик с этим текстом — моя правка, ничего не сокращай:\n\n${t}` });
+    } catch (err) {
+      return toast("Не вышло. " + errText(err, "Повторите") + " Черновик остался как был.", 4500);   // правка не ушла — всё цело
+    }
+    edits.delete(key);
+    try {
+      await api("/api/drafts/no", { svc: d.svc, id: d.id });
+      list = list.filter((x) => x !== d);
+      toast("Отправил правку агенту — новый черновик придёт сюда", 4000);
+    } catch (err) {                                  // правка уже у агента, а старый черновик не снялся: не отправляйте дубль
+      toast("Правка ушла агенту, но старый черновик не снялся — нажмите «Нет» на нём, чтобы не ушло два письма", 8000);
+    }
   } finally { busy = false; after?.(); }
 }
