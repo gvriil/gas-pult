@@ -1,0 +1,192 @@
+"""«Мессенджер» (T592, PR 1): сущности, каналы, ссылка на пользователя, подсказки, лента; у каждого человека своя база.
+Данные выдуманные, текстов переписки в проверках нет."""
+
+import stat
+import types
+
+import pytest
+
+from gas_pult import access, api_spec, inbox
+from gas_pult import messengers as M
+from gas_pult.hub import feed, store
+from gas_pult.routes import hub as routes
+
+NOW = 1_800_000_000.0
+
+
+@pytest.fixture
+def hub(tmp_path):
+    return store.Hub(tmp_path / "hub.sqlite3")
+
+
+def rows():
+    return [{"id": "whatsapp:1@s.whatsapp.net:A1", "svc": "whatsapp", "chat": "1@s.whatsapp.net", "from": "Анна К.",
+             "ts": NOW - 5, "line": "x"},
+            {"id": "max:42:m1", "svc": "max", "chat": "42", "from": "Анна К.", "ts": NOW - 10, "line": "y"},
+            {"id": "mail:b:7", "svc": "mail", "chat": "b:7", "from": "Магазин", "ts": NOW - 50, "line": "z"}]
+
+
+# ---------- хранилище ----------
+
+def test_entity_channel_and_user_link_are_separate_records(hub):
+    e = hub.add_entity("human", "  Анна   К. ", "коллега")
+    assert e["name"] == "Анна К." and e["channels"] == [] and e["user"] == ""
+    ch = hub.add_channel(e["id"], "whatsapp", value="+7 999 000-00-00", label="рабочий")
+    assert ch["value"] == "+79990000000" and ch["how"] == "manual" and ch["chat"] == ""      # правила taskcontact
+    hub.link_user(e["id"], "12345")
+    got = hub.get(e["id"])
+    assert got["user"] == "12345" and len(got["channels"]) == 1
+    assert hub.unlink_user(e["id"])["user"] == "" and hub.get(e["id"])["channels"]            # контакт остался
+
+
+def test_bad_input_is_refused_with_a_human_text(hub):
+    h, a = hub.add_entity("human", "Анна"), hub.add_entity("agent", "gas-pult-1")
+    for args, text in [(("Z", "x"), "сущность"), (("human", " "), "имя")]:
+        with pytest.raises(ValueError, match=text):
+            hub.add_entity(*args)
+    with pytest.raises(ValueError, match="международном виде"):
+        hub.add_channel(h["id"], "whatsapp", value="8 999")
+    with pytest.raises(ValueError, match="канал"):
+        hub.add_channel(h["id"], "icq", value="1")
+    with pytest.raises(ValueError, match="окно пульта"):
+        hub.add_channel(h["id"], "pult", chat="gas-pult-1", confirmed=True)
+    with pytest.raises(ValueError, match="один канал"):
+        hub.add_channel(a["id"], "whatsapp", value="+79990000000")
+    with pytest.raises(ValueError, match="число"):
+        hub.link_user(h["id"], "abc")
+
+
+def test_linking_a_chat_needs_a_human_and_one_chat_has_one_owner(hub):
+    a, b = hub.add_entity("human", "Анна"), hub.add_entity("human", "Борис")
+    with pytest.raises(PermissionError):
+        hub.add_channel(a["id"], "max", chat="42")                      # без подтверждения человека — нельзя
+    hub.add_channel(a["id"], "max", chat="42", confirmed=True)
+    with pytest.raises(ValueError, match="уже привязан к «Анна»"):
+        hub.add_channel(b["id"], "max", chat="42", confirmed=True)
+    assert hub.owner_of("max", "42")["id"] == a["id"] and hub.owner_of("max", "43") is None
+
+
+def test_unlink_closes_the_link_and_keeps_history_and_frees_the_chat(hub):
+    a, b = hub.add_entity("human", "Анна"), hub.add_entity("human", "Борис")
+    cid = hub.add_channel(a["id"], "max", chat="42", confirmed=True)["id"]
+    assert hub.unlink(cid)["channels"] == []
+    with pytest.raises(LookupError):
+        hub.unlink(cid)                                                  # повторно — ничего не ломает
+    hub.add_channel(b["id"], "max", chat="42", confirmed=True)           # чат свободен: связывает уже другой человек
+    acts = [x["action"] for x in hub.history(a["id"])]
+    assert acts == ["unlink", "link", "create"]                          # журнал не стирается
+    with hub._db() as c:
+        assert c.execute("SELECT count(*) FROM channels").fetchone()[0] == 2     # строка осталась с временем закрытия
+
+
+def test_archive_is_a_flag_not_a_delete(hub):
+    a = hub.add_entity("human", "Анна")
+    hub.edit_entity(a["id"], archived=True)
+    assert hub.listing() == [] and hub.listing(True)[0]["archived"]
+    hub.edit_entity(a["id"], archived=False)
+    assert hub.listing()[0]["id"] == a["id"]
+
+
+def test_database_file_is_private_and_migration_is_additive(tmp_path):
+    h = store.Hub(tmp_path / "x" / "hub.sqlite3")
+    h.add_entity("human", "Анна")
+    assert stat.S_IMODE(h.path.stat().st_mode) == 0o600
+    store.Hub(h.path).add_entity("agent", "gas-pult-1")                   # повторное открытие ничего не стирает
+    assert sorted(e["name"] for e in store.Hub(h.path).listing()) == ["gas-pult-1", "Анна"]
+
+
+# ---------- чтение ----------
+
+def test_unlinked_chats_and_suggestions_never_merge_by_themselves(hub):
+    a = hub.add_entity("human", "анна к.")
+    free = feed.unlinked(rows(), hub)
+    assert [(c["svc"], c["chat"]) for c in free] == [("whatsapp", "1@s.whatsapp.net"), ("max", "42"), ("mail", "b:7")]
+    sug = feed.suggest(free, hub.listing())
+    assert {(s["svc"], s["entity"]) for s in sug} == {("whatsapp", a["id"]), ("max", a["id"])}
+    assert hub.get(a["id"])["channels"] == []                            # предложили — не связали
+    hub.add_entity("human", "Анна К.")                                    # тёзки: имя подходит двум — подсказки нет
+    assert feed.suggest(free, hub.listing()) == []
+    hub.add_channel(a["id"], "max", chat="42", confirmed=True)
+    assert ("max", "42") not in [(c["svc"], c["chat"]) for c in feed.unlinked(rows(), hub)]
+
+
+def test_lights_show_connected_waiting_and_login_only(monkeypatch):
+    st = {"services": [{"id": "whatsapp", "title": "WhatsApp", "connected": True, "running": True, "who": "+7…"},
+                       {"id": "max", "title": "MAX", "connected": True, "running": False},
+                       {"id": "telegram", "title": "Telegram", "connected": False, "consented": True},
+                       {"id": "vk", "title": "VK", "connected": False, "consented": False}]}
+    assert [(x["svc"], x["state"]) for x in feed.lights(st)] == [("whatsapp", "ok"), ("max", "wait"),
+                                                                 ("telegram", "login")]
+
+
+def test_timeline_merges_channels_marks_source_and_isolates_a_failure(hub, monkeypatch):
+    a = hub.add_entity("human", "Анна")
+    hub.add_channel(a["id"], "whatsapp", chat="1@s", confirmed=True)
+    hub.add_channel(a["id"], "max", chat="42", confirmed=True)
+    hub.add_channel(a["id"], "telegram", value="@anna_k")                  # адрес без чата — ленты нет, ошибки нет
+
+    def thread(svc, chat, limit=30):
+        if svc == "max":
+            raise ValueError("мост не отвечает")
+        return {"messages": [{"from": "Анна", "ts": 5.0, "text": "t1", "mine": False}]}
+    monkeypatch.setattr(inbox, "thread", thread)
+    t = feed.timeline(hub.get(a["id"]))
+    assert [(m["svc"], m["channel"]) for m in t["messages"]] == [("whatsapp", "WhatsApp (личный)")]
+    assert [e["svc"] for e in t["errors"]] == ["max"]
+
+
+# ---------- адреса: у каждого человека своя база, выключатель, права ----------
+
+def fake(data, uid=None, hub_on=True):
+    return types.SimpleNamespace(panel=types.SimpleNamespace(cfg=types.SimpleNamespace(data=data, hub=hub_on)),
+                                 person=lambda: uid)
+
+
+@pytest.fixture
+def srv(tmp_path, monkeypatch):
+    monkeypatch.delenv("GAS_MSG_DIR", raising=False)
+    monkeypatch.setattr(inbox, "gather", lambda now=None, mail=True: rows())
+    monkeypatch.setattr(feed, "lights", lambda states=None: [])
+    monkeypatch.setattr(M, "shared_root", lambda: tmp_path / "owner-msg", raising=False)
+    return tmp_path
+
+
+def test_each_person_sees_only_own_entities(srv):
+    owner, member = fake(srv), fake(srv, "777")
+    routes.hub_entity(owner, {"kind": "human", "name": "Анна"})
+    routes.hub_entity(member, {"kind": "human", "name": "Борис"})
+    assert [p["name"] for p in routes.hub_get(owner, {})["people"]] == ["Анна"]
+    assert [p["name"] for p in routes.hub_get(member, {})["people"]] == ["Борис"]
+    assert (srv / "people" / "777" / "messengers" / "hub.sqlite3").is_file()
+
+
+def test_switch_off_hides_the_screen_and_refuses_writes_but_keeps_data(srv):
+    routes.hub_entity(fake(srv), {"kind": "human", "name": "Анна"})
+    off = fake(srv, hub_on=False)
+    assert routes.hub_get(off, {}) == {"enabled": False}
+    with pytest.raises(ValueError, match="выключен"):
+        routes.hub_entity(off, {"kind": "human", "name": "Борис"})
+    assert [p["name"] for p in routes.hub_get(fake(srv), {})["people"]] == ["Анна"]
+
+
+def test_state_has_people_agents_unlinked_and_suggestions(srv):
+    s = fake(srv)
+    routes.hub_entity(s, {"kind": "human", "name": "Анна К."})
+    routes.hub_entity(s, {"kind": "agent", "name": "gas-pult-1"})
+    out = routes.hub_get(s, {})
+    assert out["enabled"] and [a["name"] for a in out["agents"]] == ["gas-pult-1"]
+    assert len(out["unlinked"]) == 3 and len(out["suggest"]) == 2
+
+
+def test_routes_are_member_only_and_labeled_for_space():
+    assert set(access.HUB) <= access.MEMBER_ONLY and set(access.HUB) <= access.SPACE_CLOSED
+    assert api_spec.unlabeled() == []
+
+
+def test_module_has_no_way_to_send():
+    """PR 1 — только чтение и учёт связей: в ``hub/`` и его адресах нет вызовов отправки и черновиков."""
+    from pathlib import Path
+    root = Path(store.__file__).parent
+    code = "\n".join(p.read_text(encoding="utf-8") for p in [*root.glob("*.py"), Path(routes.__file__)])
+    for word in ("propose", '"send"', "reply(", "apply(", "run_own", "_core"):
+        assert word not in code, word
