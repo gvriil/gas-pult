@@ -70,6 +70,7 @@ def notion(tmp_path, monkeypatch):
     f.write_text(KEY + "\n")
     monkeypatch.setenv("GAS_NOTION_KEY_FILE", str(f))
     monkeypatch.setenv("GAS_PULT_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("GAS_CONFIRM_DIR", str(tmp_path / "confirm"))     # черновики теста — не в очередь «Да» владельца
     SEEN.clear()
     yield
     srv.shutdown()
