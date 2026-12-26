@@ -71,6 +71,7 @@ ignore = ["RUF001", "RUF002", "RUF003", "SIM105"]   # кириллица в ст
 testpaths = ["tests"]
 markers = [
   "trust_watcher: тест запускает настоящий поток Tmux.watch_trust (в остальных он выключен)",
+  "static: статический тест (HTML/JS/JSON без сервера и браузера) — быстрый набор, список tests/static_files.txt",
   "quarantine: нестабильный тест — идёт отдельным необязательным заданием CI, не в test (чинить за сутки)",
 ]
 
