@@ -4281,6 +4281,11 @@ function setTab(t) {
   loadContent();
 }
 
+const HK = (id) => "hist:" + id;
+function cacheHist(id, h) {                              // хвост переписки на устройстве: без связи экран не пустеет
+  try { sessionStorage.setItem(HK(id), JSON.stringify({ items: (h.items || []).slice(-30).map((x) => ({ ...x, text: String(x.text || "").slice(0, 3000) })), at: Date.now() })); } catch (e) { /* нет места — не страшно */ }
+}
+function readHist(id) { try { const d = JSON.parse(sessionStorage.getItem(HK(id)) || "null"); return d?.items?.length ? d : null; } catch (e) { return null; } }
 async function loadContent() {
   if (!current) return;
   const id = current, still = tab === "chat" && cur()?.status === "stopped";
@@ -4300,15 +4305,17 @@ async function loadContent() {
       const grew = !hist.length || h.items.at(-1)?.i !== hist.at(-1)?.i || h.items.at(-1)?.text.length !== hist.at(-1)?.text.length;
       const opened = !hist.length || $("content").className !== "chat" || journalOf(histRev) !== journalOf(h.rev);
       histRev = h.rev || ""; markFresh(); setTeam(h.team);
+      cacheHist(id, h);                                  // последняя переписка — на случай «открыли без связи» (T566)
       if (opened) { hist = h.items; histMore = h.more; renderChat(true); }   // открыли (или вернулись с «Экрана») — с конца
       else if (grew) mergeChat(h);   // переписка уже на экране: дорисовать, ранние сообщения и место чтения — не трогать
     } else renderTerm(scr.lines);
     padDock();
   } catch (e) {
     if ((e.net || e.name === "TimeoutError" || e.name === "AbortError") && $("content").firstElementChild && !$("content").querySelector(".empty, .skel")) return;   // при обрыве — оставляем то, что видно
-    if (e.net && tab === "chat" && pending.some((x) => x.w === current)) {                        // чат открыт без связи: очередь отправки видна, есть «Повторить» (UX-обзор T325)
-      hist = []; histMore = false; renderChat(true);
-      $("content").insertAdjacentHTML("afterbegin", `<div class="net offline-note" role="status">${ic("warn")}<span>Нет связи с сервером. Ваши неотправленные сообщения сохранены и уйдут сами, когда связь вернётся.</span><button type="button" id="offRetry">Повторить</button></div>`);
+    const kept = e.net && tab === "chat" ? readHist(id) : null, queued = e.net && tab === "chat" && pending.some((x) => x.w === current);
+    if (kept || queued) {                                // чат открыт без связи: видна сохранённая переписка и очередь отправки, есть «Повторить» (T325, T566)
+      hist = kept?.items || []; histMore = false; renderChat(true);
+      $("content").insertAdjacentHTML("afterbegin", `<div class="net offline-note" role="status">${ic("warn")}<span>${kept ? "Нет связи с сервером. Показана последняя сохранённая переписка." : "Нет связи с сервером."}${queued ? " Ваши неотправленные сообщения сохранены и уйдут сами, когда связь вернётся." : ""}</span><button type="button" id="offRetry">Повторить</button></div>`);
       $("offRetry").onclick = () => loadContent();
       return;
     }
