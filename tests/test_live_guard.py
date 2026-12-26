@@ -28,6 +28,17 @@ def test_dev_on_real_data_or_tenants_is_refused_with_how_to(real_paths, monkeypa
     assert webapp.live_refusal({"GAS_PULT_LIVE": "0"})                              # только «1» — боевая
 
 
+def test_pointing_env_at_live_paths_does_not_bypass(real_paths, monkeypatch, tmp_path):
+    monkeypatch.setattr(tenants, "enabled", lambda base_root=None: True)
+    live = real_paths / ".local" / "share" / "gas-pult"
+    why = webapp.live_refusal({"GAS_PULT_DATA_DIR": str(live), "GAS_PULT_TENANTS_ROOT": str(tenants.ROOT)})
+    assert "боевая папка данных" in why.lower() and "боевые пространства" in why     # заданы, но равны боевым
+    link = tmp_path / "link"
+    link.symlink_to(real_paths)
+    assert webapp.live_refusal({"GAS_PULT_DATA_DIR": str(link / ".local" / "share" / "gas-pult"),
+                                "GAS_PULT_TENANTS_ROOT": "/tmp/t"})                  # через ссылку — тоже боевая
+
+
 def test_dev_on_temp_dirs_is_allowed(real_paths, monkeypatch):
     monkeypatch.setattr(tenants, "enabled", lambda base_root=None: True)
     assert webapp.live_refusal({"GAS_PULT_DATA_DIR": "/tmp/x", "GAS_PULT_TENANTS_ROOT": "/tmp/t"}) is None

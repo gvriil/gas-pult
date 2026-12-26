@@ -3009,18 +3009,25 @@ class Server(ThreadingHTTPServer):
 LIVE_ENV = "GAS_PULT_LIVE"                         # признак боевой службы: Environment=GAS_PULT_LIVE=1 в юните панели
 
 
+def _resolved(p) -> Path:
+    try:
+        return Path(p).expanduser().resolve()
+    except (OSError, RuntimeError):
+        return Path(p)
+
+
 def live_refusal(env=None) -> str | None:
     """Строка отказа, если это НЕ боевая служба, а панель смотрит на боевые данные или боевые пространства (26.12:
     четыре dev-копии на боевой pult.sqlite3 и /srv/pult/tenants гоняли корзину, сторож чатов, отметку жизни и ≈135
     sudo в минуту). Боевая служба — ``GAS_PULT_LIVE=1`` в юните (не номер порта). Пусто — можно запускать."""
-    from gas_pult import config
     env = os.environ if env is None else env
     if env.get(LIVE_ENV) == "1":
         return None
     why = []
-    if not env.get("GAS_PULT_DATA_DIR") and config.data_dir() == Path.home() / ".local" / "share" / "gas-pult":
+    live_data = (Path.home() / ".local" / "share" / "gas-pult").resolve()
+    if _resolved(env.get("GAS_PULT_DATA_DIR") or live_data) == live_data:         # задана, но боевая — тоже
         why.append("боевая папка данных")
-    if not env.get("GAS_PULT_TENANTS_ROOT") and tenants.enabled():
+    if _resolved(env.get("GAS_PULT_TENANTS_ROOT") or tenants.ROOT) == _resolved(tenants.ROOT) and tenants.enabled():
         why.append("боевые пространства")
     if not why:
         return None
