@@ -6643,6 +6643,7 @@ async function start() {
   show("home"); setHome(params.get("view") === "integrations" ? "integrations" : "sessions");
   const wn = meta.whatsnew?.[0];
   if (PERS()) part("inbox").then((m) => m.init()).catch(() => {});   // «Входящие»: колокольчик и в полном режиме
+  if (PERS()) part("hub").then((m) => m.init()).catch(() => {});   // «Мессенджер» (js/hub.js, выключатель hub = false)
   const wnNew = !!wn && store("whatsnew") !== wn.id && !DEMO;
   if (wnNew) { store("wnPrev", store("whatsnew") || ""); store("whatsnew", wn.id); }   // прежняя последняя — для отметки «новое» (js/whatsnew.js); и при версиях LGD (T354)
   if (meta.lgd?.tag) lgdNews();                                   // версии LGD: один раз после каждой новой — «Что нового» в ней
@@ -6923,6 +6924,7 @@ async function simpleStart() {
   if (!SIM.timer) SIM.timer = setInterval(sTick, 1500);
   start.done = true; afterPaint(mdLoad);
   if (PERS()) part("inbox").then((m) => m.init()).catch(() => {});   // «Входящие»: колокольчик в шапке
+  if (PERS()) part("hub").then((m) => m.init()).catch(() => {});   // «Мессенджер»: кнопка в шапке
   if (meta?.lgd?.tag) setTimeout(lgdNews, 1500);                  // «Что нового» после обновления — и в простом режиме
   if (!DEMO) afterPaint(() => part("ladtour").then((m) => m.offer()).catch(() => {}));   // тур — предложить один раз
   keepAwake();

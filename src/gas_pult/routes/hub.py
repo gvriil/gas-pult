@@ -26,6 +26,8 @@ def hub_get(self, q: dict):
     """GET /api/hub — «Мессенджер»: огоньки каналов, люди и агенты, чаты без привязки, подсказки (только чтение)"""
     if not _on(self):
         return {"enabled": False}
+    if q.get("probe") == "1":                          # кнопка в шапке: только «включено ли», без мостов и почты
+        return {"enabled": True}
     with scope(self):
         hub = _hub()
         ents = hub.listing()

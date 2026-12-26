@@ -2661,7 +2661,7 @@
 
 - Кто: участник и выше
 - Что делает: «Мессенджер»: огоньки каналов, люди и агенты, чаты без привязки, подсказки (только чтение)
-- Вход: — · выход: `enabled`, `lights`, `people`, `agents`, `unlinked`, `suggest`
+- Вход: `probe` · выход: `enabled`, `lights`, `people`, `agents`, `unlinked`, `suggest`
 
 ### `POST /api/codex/model`
 

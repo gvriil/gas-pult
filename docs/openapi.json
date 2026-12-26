@@ -92,6 +92,15 @@
       "session": []
      }
     ],
+    "parameters": [
+     {
+      "name": "probe",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "description": "успех",

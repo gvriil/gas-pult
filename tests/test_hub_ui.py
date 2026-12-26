@@ -1,0 +1,33 @@
+"""«Мессенджер» (T592, PR 2): экран грузится по кнопке из отдельного файла, ядро страницы почти не тронуто."""
+
+from pathlib import Path
+
+WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
+
+
+def test_screen_is_a_separate_module_loaded_by_button():
+    page = (WEB / "index.html").read_text(encoding="utf-8")
+    assert page.count('part("hub")') == 2                                       # две шапки (полный и простой режим)
+    assert 'src="js/hub.js"' not in page and "import(" not in page.split('part("hub")')[1][:80]
+    js = (WEB / "js/hub.js").read_text(encoding="utf-8")
+    assert "export async function init" in js and "export async function open" in js
+    assert 'api("/api/hub?probe=1")' in js and "enabled" in js                  # выключен модуль — кнопки нет
+
+
+def test_css_classes_do_not_collide_with_the_core_and_no_system_dialogs():
+    js = (WEB / "js/hub.js").read_text(encoding="utf-8")
+    assert 'classList.add("pick")' not in js and "prompt(" not in js   # .pick в ядре — отступ 16vh; окон браузера нет
+    assert "confirmDanger" in js                                         # «Разъединить» — в одном окне подтверждения
+
+
+def test_screen_reads_and_links_but_never_sends():
+    js = (WEB / "js/hub.js").read_text(encoding="utf-8")
+    posts = {x for x in ("/api/hub/entity", "/api/hub/channel", "/api/hub/user", "/api/inbox/reply", "/api/send")
+             if x in js}
+    assert posts == {"/api/hub/entity", "/api/hub/channel"}
+    assert "confirmed: true" in js   # привязка чата — только нажатием человека
+
+
+def test_demo_serves_the_screen():
+    demo = (WEB / "js/demo.js").read_text(encoding="utf-8")
+    assert 'path.startsWith("/api/hub")' in demo
