@@ -609,8 +609,14 @@ def run_bridge(tmp_path, script: list, seconds: float, events: list | None = Non
         died = True
     except subprocess.TimeoutExpired:
         died = False
-        p.kill()                       # stdin закроет communicate(): закрытый вручную даёт ValueError на 3.11/3.12
-    out, err = p.communicate()
+        p.kill()
+    # не communicate(): на 3.11/3.12 его flush() даёт «I/O operation on closed file» (CI, #1147)
+    try:
+        p.stdin.close()
+    except (OSError, ValueError):
+        pass
+    out, err = p.stdout.read(), p.stderr.read()
+    p.wait()
     return (died, [json.loads(x) for x in out.splitlines() if x.startswith("{")],
             [json.loads(x) for x in err.splitlines() if x.startswith("{")])
 
