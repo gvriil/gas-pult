@@ -54,9 +54,19 @@ if op == "list":
             r = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
+        prm = r.get("params") if isinstance(r.get("params"), dict) else {}
+        body = str(prm.get("text") or prm.get("body") or prm.get("message") or prm.get("description") or "").strip()
+        summ = str(r.get("summary", ""))
+        k = summ.find(body[:40]) if body else -1
+        # «шапка» — summary без хвоста с текстом: действие, имя адресата, тема, ящик остаются; текст — отдельным полем
+        head = summ[:k].rstrip(" :«\"") if k > 0 else summ
+        tid = prm.get("to") or prm.get("chat") or prm.get("chat_id") or prm.get("recipient") or prm.get("page_id") or ""
+        tid = ", ".join(str(x) for x in tid) if isinstance(tid, (list, tuple)) else str(tid)
         items.append({"id": f.stem, "svc": d, "action": str(r.get("action", ""))[:80],
-                      "summary": str(r.get("summary", ""))[:600], "created": str(r.get("created", ""))[:40],
-                      "pane": str(r.get("pane", ""))[:12]})
+                      "summary": summ[:600], "head": head[:600], "created": str(r.get("created", ""))[:40],
+                      "pane": str(r.get("pane", ""))[:12],
+                      # весь текст, что уйдёт (почта — до 20 000, MAX_BODY); длиннее — text_cut: «Да» и правка закрыты
+                      "text": body[:20000], "text_cut": len(body) > 20000, "to_id": tid[:200]})
     import time
     now, recent = time.time(), []
     for suf, st in ((".run", "running"), (".done", "done"), (".failed", "failed")):
