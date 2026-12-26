@@ -71,7 +71,7 @@ export function open(t, ctx) {
   const extra = t.clarify ? [] : (t.options || []).filter((o) => !/^(да|нет)$/i.test(String(o).trim()));   // прежние варианты
   // «нужно уточнение» — без вариантов: пояснение — «Доработать…» (уходит в задачу и в её чат), закрыть нельзя случайно
   const answered = t.answer ? `<p class="ans">Ваш ответ: «${esc(t.answer)}»${t.answer_at ? " · " + esc(t.answer_at) : ""}</p>` : "";
-  const ST = { todo: "новая", doing: "в работе", waiting: "ждёт вашего ответа", done: "готово" };
+  const ST = { todo: "новая", doing: "в работе", waiting: "ждёт вас", done: "готово" };
   const mline = [ST[t.status] || t.status, t.due && "до " + esc(t.due), t.chat_now && "из чата «" + esc(ctx.chatName(t)) + "»"].filter(Boolean);
   const more = [t.why && `<p class="dp"><b>Зачем:</b> ${gloss(t.why)}</p>`,
     ifs.length && `<dl class="ifs">${ifs.map(([k, v]) => `<dt>Если «${k}»</dt><dd>${gloss(v)}</dd>`).join("")}</dl>`,

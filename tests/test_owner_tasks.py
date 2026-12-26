@@ -153,7 +153,7 @@ def test_bot_tasks(tmp_path, monkeypatch):
     assert "Не разобрано" in text                                            # бот — тоже по квадрантам
     assert f"tk:done:{x['id']}" in json.dumps(kw) and "act:@1" in json.dumps(kw)
     p.on_callback({"id": "c", "from": {"id": 1}, "message": {"chat": {"id": 1}}, "data": f"tk:done:{x['id']}"})
-    assert p.tasks.get(x["id"])["status"] == "done" and "выполнено" in sent[-2][0]
+    assert p.tasks.get(x["id"])["status"] == "done" and "готово" in sent[-2][0]
 
 
 def test_ui_static():

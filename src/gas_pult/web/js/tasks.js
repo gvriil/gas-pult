@@ -9,7 +9,8 @@ const tr = (ru, en) => (typeof LANG !== "undefined" && LANG === "en" ? en : ru);
 const KIND_T = { command: tr("Выполнить команду", "Run a command"), call: tr("Позвонить", "Call"), write: tr("Написать", "Write"),
   meeting: tr("Встреча", "Meeting"), decision: tr("Решение", "Decision"), check: tr("Проверить", "Check"), other: tr("Другое", "Other") };
 const KIND_IC = { command: "term", call: "phone", write: "mail", meeting: "cal", decision: "help", check: "eye", other: "tasks" };
-const ST_T = { todo: tr("не начато", "not started"), doing: tr("в работе", "in progress"), waiting: tr("ждёт вас", "waiting for you"), done: tr("выполнено", "done") };
+// Статусы — одни слова везде (T578): Новая · В работе · Ждёт вас · Готово (сервер: tasks.STATUS_TITLES, taskcore, карточка решения)
+const ST_T = { todo: tr("новая", "new"), doing: tr("в работе", "in progress"), waiting: tr("ждёт вас", "waiting for you"), done: tr("готово", "done") };
 let TASKS = [];
 // Остаёмся на месте (владелец 19.11: «если я там нажал что-то — они не должны закрываться, главное — вернуться туда же,
 // где я был»): прокрутка списка запоминается, после действия список открывается на той же позиции, задача — с
@@ -121,8 +122,8 @@ const CARD_CSS = `.sheet.tsk { padding-bottom: calc(10px + env(safe-area-inset-b
 // «Поручения» (владелец 27.11, GAS-60): файл команды track штаба — только чтение (/api/tracks, tracks.py). Что, кому,
 // состояние, когда обновлено и как проверяется; открытое без движения дольше суток и «провал» / «нужно решение» —
 // красным. Закрытые не прячутся — своей свёрнутой группой.
-const TRK_T = { "передана": "передана", "принята": "принята", "в_работе": "в работе", "готово": "готово",
-  "ответ_получен": "ответ получен", "нужно_решение": "нужно решение", "провал": "провал", "закрыта": "закрыта" };
+const TRK_T = { "передана": "новая", "принята": "в работе", "в_работе": "в работе", "готово": "готово",
+  "ответ_получен": "ждёт вас", "нужно_решение": "ждёт вас", "провал": "не вышло", "закрыта": "готово" };
 const TRK_CSS = `.trk-c { margin: 0 16px 8px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-surface); }
 .trk-c.r { border-color: var(--status-error, #C2361A); box-shadow: inset 3px 0 0 var(--status-error, #C2361A); }
 .trk-c b { display: block; font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }

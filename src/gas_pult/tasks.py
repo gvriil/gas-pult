@@ -46,7 +46,8 @@ KINDS = {"command": ("cmd",), "call": ("phone",), "write": ("to", "draft"), "mee
          "decision": ("question", "options"), "check": ("link",), "other": ()}
 TITLES = {"command": "Выполнить команду", "call": "Позвонить", "write": "Написать", "meeting": "Встреча",
           "decision": "Решение", "check": "Проверить", "other": "Другое"}
-STATUS_TITLES = {"todo": "не начато", "doing": "в работе", "waiting": "ждёт вас", "done": "выполнено"}
+# Статусы — одни слова везде (T578): новая · в работе · ждёт вас · готово
+STATUS_TITLES = {"todo": "новая", "doing": "в работе", "waiting": "ждёт вас", "done": "готово"}
 ORDER = {"waiting": 0, "doing": 1, "todo": 2, "done": 3}
 QUADRANTS = {1: "Срочно и важно — сделать сейчас", 2: "Важно, не срочно — запланировать",
              3: "Срочно, не важно — быстро или делегировать", 4: "Не срочно и не важно — потом или убрать",

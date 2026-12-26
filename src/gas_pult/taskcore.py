@@ -51,7 +51,7 @@ from datetime import datetime
 from pathlib import Path
 
 STATUSES = ("new", "doing", "waiting", "done", "cancelled")
-STATUS_TITLES = {"new": "новое", "doing": "в работе", "waiting": "ждём", "done": "выполнено", "cancelled": "отменено"}
+STATUS_TITLES = {"new": "новая", "doing": "в работе", "waiting": "ждёт вас", "done": "готово", "cancelled": "отменена"}
 PRIORITIES = ("now", "week", "later")
 PRIORITY_TITLES = {"now": "сейчас", "week": "на неделе", "later": "потом"}
 SRC_KINDS = ("manual", "chat", "agent", "track", "error_report", "meeting", "voice", "form")
