@@ -102,6 +102,11 @@ _cache: dict[str, dict] = {}
 _cache_lock = threading.Lock()
 
 
+_used: dict[str, tuple[float, contextvars.Context]] = {}   # кто смотрел ленту: когда и в каком контексте (человек)
+WARM_EVERY = 45.0                                     # прогрев — пока человек смотрел ленту за последние 15 минут
+WARM_FOR = 900.0
+
+
 def _key() -> str:
     return str(M.person_base() or "owner")
 
@@ -145,6 +150,7 @@ def cached(now: float | None = None) -> tuple[list[dict], list[dict]]:
     """Лента из кэша человека (``rows``, ``problems``); копии — вызывающий отметки добавляет на месте."""
     now = time.time() if now is None else now
     key = _key()
+    _used[key] = (time.time(), contextvars.copy_context())
     with _cache_lock:
         c = _cache.get(key)
         age = now - c["at"] if c and c.get("at") else None
@@ -166,6 +172,38 @@ def forget():
     """Сбросить кэш (после «прочитано — всё» или в тестах)."""
     with _cache_lock:
         _cache.clear()
+    _used.clear()
+
+
+def warm_tick(now: float | None = None) -> list[str]:
+    """Прогрев (26.12: первый показ после перезапуска панели — 4,4 с): ленту тех, кто смотрел её за последние 15 минут,
+    обновляем в фоне, пока она не стала старой: человек открывает «Входящие» с готовой лентой. Возвращает ключи."""
+    now = time.time() if now is None else now
+    todo = []
+    for key, (seen, ctx) in list(_used.items()):
+        if now - seen > WARM_FOR:
+            _used.pop(key, None)
+            continue
+        with _cache_lock:
+            c = _cache.get(key)
+            if c and (c.get("busy") or now - c.get("at", 0) < FRESH * 0.7):
+                continue
+            _cache[key] = {**(c or {}), "busy": True}
+        todo.append((key, ctx))
+    for key, ctx in todo:
+        threading.Thread(target=ctx.run, args=(_refresh, key, now), daemon=True, name="inbox-warm").start()
+    return [k for k, _ in todo]
+
+
+def warm_owner():
+    """Один раз при старте панели: лента владельца (без контекста человека) готова до первого открытия."""
+    ctx = contextvars.copy_context()
+    _used.setdefault("owner", (time.time(), ctx))
+    with _cache_lock:
+        if "owner" in _cache:
+            return
+        _cache["owner"] = {"busy": True}
+    threading.Thread(target=ctx.run, args=(_refresh, "owner"), daemon=True, name="inbox-warm").start()
 
 
 def feed(data: Path, channel: str = "", limit: int = 50, now: float | None = None, rows: list[dict] | None = None,
