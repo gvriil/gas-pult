@@ -5,10 +5,11 @@
 // что ▶ у ответа: код подтверждения для нового входа), позвонить — tel:, написать — черновик и Telegram (отправляет
 // сам владелец), встреча — черновик события, решение — варианты: ответ уходит в чат задачи дословно.
 
-const KIND_T = { command: "Выполнить команду", call: "Позвонить", write: "Написать", meeting: "Встреча",
-  decision: "Решение", check: "Проверить", other: "Другое" };
+const tr = (ru, en) => (typeof LANG !== "undefined" && LANG === "en" ? en : ru);   // английский режим (T517); словарь i18n ради нескольких строк не заводим
+const KIND_T = { command: tr("Выполнить команду", "Run a command"), call: tr("Позвонить", "Call"), write: tr("Написать", "Write"),
+  meeting: tr("Встреча", "Meeting"), decision: tr("Решение", "Decision"), check: tr("Проверить", "Check"), other: tr("Другое", "Other") };
 const KIND_IC = { command: "term", call: "phone", write: "mail", meeting: "cal", decision: "help", check: "eye", other: "tasks" };
-const ST_T = { todo: "не начато", doing: "в работе", waiting: "ждёт вас", done: "выполнено" };
+const ST_T = { todo: tr("не начато", "not started"), doing: tr("в работе", "in progress"), waiting: tr("ждёт вас", "waiting for you"), done: tr("выполнено", "done") };
 let TASKS = [];
 // Остаёмся на месте (владелец 19.11: «если я там нажал что-то — они не должны закрываться, главное — вернуться туда же,
 // где я был»): прокрутка списка запоминается, после действия список открывается на той же позиции, задача — с
@@ -23,13 +24,13 @@ async function tasksLoad() {
 // Название чата задачи — по смыслу (как в панели), не служебное имя окна tmux («tgi-0904»): сервер отдаёт имя окна
 const chatName = (t) => { const s = sessions.find((x) => x.id === t.chat_now); return (s && (s.title || s.name)) || t.chat_title || t.chat_name || ""; };
 async function tasksOpen() {
-  try { await tasksLoad(); } catch (e) { return toast("Задачи не загрузились — нет связи с пультом. Нажмите «Задачи» ещё раз.", 5000); }
+  try { await tasksLoad(); } catch (e) { return toast(tr("Задачи не загрузились — нет связи с пультом. Нажмите «Задачи» ещё раз.", "Tasks did not load — no connection. Tap “Tasks” again."), 5000); }
   tasksSheet();
 }
 
 // Группы (владелец 21.11, ориентир — Things, Todoist, Linear): «Срочно», «Сегодня», «Позже», «Сделано» (свёрнуто).
 // Группу считает сервер (tasks.group, поле group); здесь — то же правило на случай старого ответа и для демо.
-const GROUPS = [["urgent", "Срочно"], ["today", "Сегодня"], ["later", "Позже"], ["done", "Сделано"]];
+const GROUPS = [["urgent", tr("Срочно", "Urgent")], ["today", tr("Сегодня", "Today")], ["later", tr("Позже", "Later")], ["done", tr("Сделано", "Done")]];
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 function taskGroup(t) {
   if (t.group) return t.group;
@@ -44,15 +45,15 @@ const tone = (t) => (t.status === "done" ? "g" : t.overdue ? "over" : taskGroup(
 const remindText = (t) => {
   const [d, hm] = String(t.remind_at || "").split("T");
   if (!d || !hm || t.status === "done") return "";
-  return (t.reminded_at ? "напомнил " : "напомню ") + dayName(d) + ", " + hm + (t.scope === "personal" ? " · личное" : "");
+  return (t.reminded_at ? tr("напомнил ", "reminded ") : tr("напомню ", "will remind "))  + dayName(d) + ", " + hm + (t.scope === "personal" ? tr(" · личное", " · personal") : "");
 };
 const dueText = (t) => {
   if (t.remind_at && t.status !== "done") return remindText(t);
   if (!t.due) return "";
-  if (t.overdue) return "просрочено: " + dayName(t.due);
-  return t.due === today() ? "сегодня" : "до " + dayName(t.due);
+  if (t.overdue) return tr("просрочено: ", "overdue: ") + dayName(t.due);
+  return t.due === today() ? tr("сегодня", "today") : tr("до ", "by ") + dayName(t.due);
 };
-const dayName = (d) => { const x = new Date(d + "T12:00:00"); return isNaN(x) ? d : x.toLocaleDateString("ru-RU", { day: "numeric", month: "short" }); };
+const dayName = (d) => { const x = new Date(d + "T12:00:00"); return isNaN(x) ? d : x.toLocaleDateString(tr("ru-RU", "en-GB"), { day: "numeric", month: "short" }); };
 // Свёрнутые группы запоминаются в браузере (владелец 19.11: «таски удобно сворачивать по группировкам»);
 // «Сделано» свёрнуто по умолчанию — флаг для него означает «развернули».
 const FOLD_KEY = "gp.tasks.groups";
@@ -176,14 +177,14 @@ function trkHtml(f) {
   const list = (TRK?.tasks || []).filter((t) => t.open && !trkDone(t));
   if (!list.length) return "";
   const red = list.filter(trkRed).length, off = red ? !!f.trk : !f.trkopen;   // T463: без срочных — одна строка, свои задачи видны сразу
-  return `<button type="button" class="tsk-g${off ? " off" : ""}${red ? " r" : ""}" data-fold="trk" aria-expanded="${!off}">${ic("chev")}<span>Поручения · ${list.length}</span></button>`
+  return `<button type="button" class="tsk-g${off ? " off" : ""}${red ? " r" : ""}" data-fold="trk" aria-expanded="${!off}">${ic("chev")}<span>${tr("Поручения", "Assignments")} · ${list.length}</span></button>`
     + (off ? "" : list.map(trkCard).join(""));
 }
 function trkDoneHtml(f) {
   const list = (TRK?.tasks || []).filter(trkDone).sort((a, b) => trkAt(b) - trkAt(a));
   if (!list.length) return "";
   const off = !f.trkdone, day = Date.now() - 86400e3, fresh = list.filter((t) => trkAt(t) >= day), old = list.filter((t) => trkAt(t) < day);
-  return `<button type="button" class="tsk-g${off ? " off" : ""}" data-fold="trkdone" aria-expanded="${!off}">${ic("chev")}<span>Поручения: сделано · ${list.length}</span></button>`
+  return `<button type="button" class="tsk-g${off ? " off" : ""}" data-fold="trkdone" aria-expanded="${!off}">${ic("chev")}<span>${tr("Поручения: сделано", "Assignments: done")} · ${list.length}</span></button>`
     + (off ? "" : fresh.map(trkCard).join("") + (old.length ? `<details class="trk-old"><summary>Раньше · ${old.length}</summary>${old.map(trkCard).join("")}</details>` : ""));
 }
 function trkPaint(bg) {
@@ -191,7 +192,7 @@ function trkPaint(bg) {
   if (a) a.innerHTML = trkHtml(f);
   const j = bg.querySelector("#trkJump"), red = (TRK?.tasks || []).filter((t) => t.open && !trkDone(t) && trkRed(t)).length;   // T463
   bg.querySelector(".tsk-empty")?.toggleAttribute("hidden", red > 0);   // «Всё решено» не спорит с красными поручениями (T470)
-  if (j) { j.hidden = !red; j.textContent = red ? `Поручения требуют внимания: ${red} — ниже` : ""; }
+  if (j) { j.hidden = !red; j.textContent = red ? tr(`Поручения требуют внимания: ${red} — ниже`, `Assignments need attention: ${red} — below`) : ""; }
   if (d) d.innerHTML = trkDoneHtml(f);
 }
 const FIND_CSS = `.tsk-find { width: 100%; min-height: 44px; margin: 0 0 8px; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-subtle); color: var(--text); font: inherit; box-sizing: border-box; }
@@ -206,14 +207,14 @@ function styles() {
 function card(t) {
   const g = taskGroup(t), ch = chatName(t), due = dueText(t);
   const meta = [t.who && `<span>${esc(t.who)}</span>`, due && `<span class="${t.overdue ? "over" : ""}">${esc(due)}</span>`,
-    t.status === "waiting" && '<span class="wait">ждёт вас</span>', t.status === "doing" && "<span>в работе</span>",
+    t.status === "waiting" && `<span class="wait">${tr("ждёт вас", "waiting for you")}</span>`, t.status === "doing" && `<span>${tr("в работе", "in progress")}</span>`,
     t.kind !== "other" && `<span>${esc(KIND_T[t.kind] || "")}</span>`,
-    t.status === "done" && t.done_at && `<span>сделано ${esc(when(t.done_at))}</span>`,
-    ch && (t.chat_now ? `<button type="button" class="tsk-chat" data-chat="${esc(t.id)}" aria-label="Открыть чат «${esc(ch)}»">${ic("chat")}<span>из чата «${esc(ch)}»</span></button>`
-      : `<span>из чата «${esc(ch)}»</span>`)].filter(Boolean);
+    t.status === "done" && t.done_at && `<span>${tr("сделано ", "done ")}${esc(when(t.done_at))}</span>`,
+    ch && (t.chat_now ? `<button type="button" class="tsk-chat" data-chat="${esc(t.id)}" aria-label="${tr("Открыть чат", "Open chat")} «${esc(ch)}»">${ic("chat")}<span>${tr("из чата", "from chat")} «${esc(ch)}»</span></button>`
+      : `<span>${tr("из чата", "from chat")} «${esc(ch)}»</span>`)].filter(Boolean);
   return `<div class="tsk-c t-${tone(t)}" data-id="${esc(t.id)}" data-g="${g}"><div class="tsk-row">
     <button type="button" class="tsk-b" data-go="${esc(t.id)}"><span class="tsk-t">${esc(t.title)}</span>${t.next && t.status !== "done" && !(t.remind_at && t.next.startsWith("напомнить ")) ? `<span class="tsk-n">${esc(t.next)}</span>` : ""}</button>
-    <span class="tsk-acts"><button type="button" data-done="${esc(t.id)}" aria-label="${t.status === "done" ? "Вернуть в работу" : "Готово"}" title="${t.status === "done" ? "Вернуть в работу" : "Готово"}"><i class="tsk-ok">${ic("check")}</i></button><button type="button" data-more="${esc(t.id)}" aria-label="Действия с задачей">${ic("more")}</button></span></div>${meta.length ? `<div class="tsk-m">${meta.join("")}</div>` : ""}</div>`;
+    <span class="tsk-acts"><button type="button" data-done="${esc(t.id)}" aria-label="${t.status === "done" ? tr("Вернуть в работу", "Reopen") : tr("Готово", "Done")}" title="${t.status === "done" ? tr("Вернуть в работу", "Reopen") : tr("Готово", "Done")}"><i class="tsk-ok">${ic("check")}</i></button><button type="button" data-more="${esc(t.id)}" aria-label="${tr("Действия с задачей", "Task actions")}">${ic("more")}</button></span></div>${meta.length ? `<div class="tsk-m">${meta.join("")}</div>` : ""}</div>`;
 }
 function tasksSheet(keep) {
   const all = TASKS.filter(mine), open = all.filter((t) => t.status !== "done");
@@ -224,18 +225,18 @@ function tasksSheet(keep) {
     const list = k === "done" ? by[k].slice(0, 30) : by[k];
     if (!by[k].length) continue;
     const off = folded(k, f);
-    body += `<button type="button" class="tsk-g${off ? " off" : ""}${k === "urgent" ? " r" : ""}" data-fold="${k}" aria-expanded="${!off}"${k === "urgent" ? ` aria-label="Срочно ${by[k].length}${by[k].some((t) => t.status === "waiting") ? ", из них ждут вас " + by[k].filter((t) => t.status === "waiting").length : ""}"` : ""}>${ic("chev")}<span>${title}</span><em>${by[k].length}</em></button>`;
+    body += `<button type="button" class="tsk-g${off ? " off" : ""}${k === "urgent" ? " r" : ""}" data-fold="${k}" aria-expanded="${!off}"${k === "urgent" ? ` aria-label="${tr("Срочно ", "Urgent ")}${by[k].length}${by[k].some((t) => t.status === "waiting") ? tr(", из них ждут вас ", ", waiting for you: ") + by[k].filter((t) => t.status === "waiting").length : ""}"` : ""}>${ic("chev")}<span>${title}</span><em>${by[k].length}</em></button>`;
     if (!off) body += `<div class="tsk-list">${list.map(card).join("")}</div>`;
   }
   styles();
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.tasks");
-  bg.innerHTML = `<div class="sheet tsk" role="dialog" aria-label="Задачи" data-tasks="1"><h3>Задачи</h3>
-    <form class="tsk-add" autocomplete="off"><input id="tskNew" maxlength="200" placeholder="Добавить задачу" aria-label="Новая задача — Enter, чтобы добавить" enterkeyhint="done"><button type="button" class="btn quiet sm tsk-due" data-due aria-label="Срок — по желанию" title="Срок — по желанию">${ic("cal")}<span></span></button><input id="tskDue" type="date" tabindex="-1" aria-hidden="true"><button type="submit" aria-label="Добавить">${ic("plus")}</button></form>
-    <input id="tskFind" type="search" class="tsk-find" maxlength="80" placeholder="Найти задачу" aria-label="Найти задачу по названию, шагу или чату; поручение — ещё и по исполнителю" autocomplete="off" enterkeyhint="search">
+  bg.innerHTML = `<div class="sheet tsk" role="dialog" aria-label="${tr("Задачи", "Tasks")}" data-tasks="1"><h3>${tr("Задачи", "Tasks")}</h3>
+    <form class="tsk-add" autocomplete="off"><input id="tskNew" maxlength="200" placeholder="${tr("Добавить задачу", "Add a task")}" aria-label="${tr("Новая задача — Enter, чтобы добавить", "New task — press Enter to add")}" enterkeyhint="done"><button type="button" class="btn quiet sm tsk-due" data-due aria-label="${tr("Срок — по желанию", "Due date — optional")}" title="${tr("Срок — по желанию", "Due date — optional")}">${ic("cal")}<span></span></button><input id="tskDue" type="date" tabindex="-1" aria-hidden="true"><button type="submit" aria-label="${tr("Добавить", "Add")}">${ic("plus")}</button></form>
+    <input id="tskFind" type="search" class="tsk-find" maxlength="80" placeholder="${tr("Найти задачу", "Find a task")}" aria-label="${tr("Найти задачу по названию, шагу или чату; поручение — ещё и по исполнителю", "Find a task by title, next step or chat; assignments also by assignee")}" autocomplete="off" enterkeyhint="search">
     <div id="tskFound" class="tsk-list" aria-live="polite"></div>
-    ${open.length ? "" : `<p class="tsk-empty">Всё решено. Скажите агенту в чате «добавь задачу …» — она появится здесь.</p>`}
+    ${open.length ? "" : `<p class="tsk-empty">${tr("Всё решено. Скажите агенту в чате «добавь задачу …» — она появится здесь.", "All done. Tell the agent in a chat “add a task …” — it will appear here.")}</p>`}
     <button type="button" id="trkJump" class="tsk-jump" hidden></button>
-    ${body}<div id="trkBox">${trkHtml(f)}</div><div id="trkDone">${trkDoneHtml(f)}</div><button class="cancel" data-close>Закрыть</button></div>`;
+    ${body}<div id="trkBox">${trkHtml(f)}</div><div id="trkDone">${trkDoneHtml(f)}</div><button class="cancel" data-close>${tr("Закрыть", "Close")}</button></div>`;
   document.body.append(bg);
   if (meta?.role === "owner") api("/api/tracks").then((d) => { TRK = d; trkPaint(bg); }).catch((e) => bg.querySelector("#trkBox")?.insertAdjacentHTML("afterbegin", `<div class="result bad">${ic("warn")}<span>Поручения не загрузились. ${esc(errText(e, "Сбой сервера"))}</span></div>`));
   const sh = bg.firstElementChild, byId = (id) => TASKS.find((x) => x.id === id);
@@ -261,10 +262,10 @@ function tasksSheet(keep) {
     sh.classList.toggle("tsk-finding", !!q);
     const mineTasks = !q ? [] : TASKS.filter(mine).filter((t) => `${t.title} ${t.next || ""} ${chatName(t) || ""} ${t.who || ""}`.toLowerCase().includes(q));
     const trks = !q ? [] : (TRK?.tasks || []).filter((t) => `${t.what} ${t.to} ${t.id} ${t.check || ""} ${t.state}`.toLowerCase().includes(q));   // T453
-    out.innerHTML = !q ? "" : (mineTasks.map(card).join("") + (trks.length ? `<p class="tsk-sub">Поручения · ${trks.length}</p>${trks.map(trkCard).join("")}` : "")
-      || `<p class="tsk-empty">Ничего не найдено по «${esc(e.target.value.trim())}».</p>`);
+    out.innerHTML = !q ? "" : (mineTasks.map(card).join("") + (trks.length ? `<p class="tsk-sub">${tr("Поручения", "Assignments")} · ${trks.length}</p>${trks.map(trkCard).join("")}` : "")
+      || `<p class="tsk-empty">${tr("Ничего не найдено по", "Nothing found for")} «${esc(e.target.value.trim())}».</p>`);
   });
-  bg.querySelector("#tskDue").addEventListener("change", (e) => { bg.querySelector(".tsk-due span").textContent = e.target.value ? "до " + dayName(e.target.value) : ""; });
+  bg.querySelector("#tskDue").addEventListener("change", (e) => { bg.querySelector(".tsk-due span").textContent = e.target.value ? tr("до ", "by ") + dayName(e.target.value) : ""; });
   bg.querySelector(".tsk-add").addEventListener("submit", (e) => { e.preventDefault(); taskQuick(bg); });
   if (split()) bg.classList.add("side");
   if (keep) sh.scrollTop = Y;

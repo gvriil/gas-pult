@@ -7,7 +7,7 @@ JS = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/tasks.js").read
 
 
 def test_groups_fold_and_urgent_first():
-    assert 'const GROUPS = [["urgent", "Срочно"], ["today", "Сегодня"], ["later", "Позже"], ["done", "Сделано"]];' in JS
+    assert 'const GROUPS = [["urgent", tr("Срочно", "Urgent")], ["today", tr("Сегодня", "Today")]' in JS
     body = JS[JS.index("function tasksSheet(keep) {"):JS.index("async function taskQuick")]
     assert 'data-fold="${k}"' in body and "<em>${by[k].length}</em>" in body           # заголовок со счётчиком — кнопка
     assert "if (b.dataset.fold) return fold(b.dataset.fold);" in body

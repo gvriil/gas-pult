@@ -10,7 +10,7 @@ DEC = (WEB / "js" / "decision.js").read_text(encoding="utf-8")
 def test_search_covers_tracks_t453():
     i = TASKS.index('bg.querySelector("#tskFind").addEventListener')
     body = TASKS[i:i + 1200]
-    assert "TRK?.tasks" in body and "trkCard" in body and "Поручения ·" in body
+    assert "TRK?.tasks" in body and "trkCard" in body and "Assignments" in body
 
 
 def test_own_tasks_first_and_tracks_collapsed_t463():

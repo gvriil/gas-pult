@@ -123,6 +123,6 @@ def test_cards_tone_and_quick_add():
     assert "font-size: calc(15px * var(--fz, 1)); font-weight: 600;" in js            # заголовок 15/600
     assert 'const tone = (t) => (t.status === "done" ? "g" : t.overdue ? "over"' in js
     assert 'data-done="${esc(t.id)}"' in js and 'data-more="${esc(t.id)}"' in js       # «Готово» и ⋯
-    assert "из чата «${esc(ch)}»" in js and 'class="tsk-chat" data-chat=' in js
+    assert 'tr("из чата", "from chat")} «${esc(ch)}»' in js and 'class="tsk-chat" data-chat=' in js
     assert '<form class="tsk-add"' in js and 'id="tskDue" type="date"' in js           # одна строка + срок по желанию
     assert not [c for c in js if ord(c) >= 0x1F300]                                    # без эмодзи
