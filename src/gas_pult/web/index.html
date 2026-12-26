@@ -264,7 +264,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sinfo b { color: var(--text-secondary); font-weight: 500; }
   .sinfo .warn, .ctx.warn { color: var(--status-approval); }
   .sinfo .ctx { margin-left: 0; padding-right: 0; }
-  .qlims { display: inline-flex; flex-wrap: wrap; gap: 0 6px; font-variant-numeric: tabular-nums; } .qlims i { font-style: normal; opacity: .6; } .ql.warn { color: var(--status-approval); }
+  .ql { border: 0; background: none; padding: 0 2px; min-height: 44px; font: inherit; color: inherit; cursor: pointer; }
+  .qlims { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0 6px; font-variant-numeric: tabular-nums; } .qlims i { font-style: normal; opacity: .6; } .ql.warn { color: var(--status-approval); }
   .ctx .bar i { display: block; height: 100%; border-radius: 2px; background: var(--text-muted); }
   .ctx.warn { color: var(--status-approval); } .ctx.warn .bar i { background: var(--status-approval); }
   .preview.twin { color: var(--status-danger); white-space: normal; display: flex; gap: 6px; align-items: flex-start; }
@@ -3381,9 +3382,9 @@ function resetAt(ts) {                               // «до вс 00:30» / «
 // Владелец 25.11: 5 ч, неделя, контекст — одной серой строкой, сброс — в подсказке
 function quietLimits(s) {
   if (meta?.role !== "owner" || !dev("dev_cost_tokens")) return ctxWarn(s);
-  const x = limitsInfo?.limits || {}, c = ctxUsed(s), q = (n, v, t) => v == null || v < 80 ? "" : `<span class="ql${v >= 85 ? " warn" : ""}" tabindex="0" title="${t}">${n} ${v} %</span>`;
+  const x = limitsInfo?.limits || {}, c = ctxUsed(s), q = (n, v, t) => v == null || v < 80 ? "" : `<button type="button" class="ql${v >= 85 ? " warn" : ""}" data-qt="${t}" title="${t}">${n} ${v} %</button>`;   // кнопка: по нажатию — что это и когда сбросится (T545)
   const one = (k, n, t) => q(n, x[k]?.used, t + esc(resetAt(x[k]?.resets_at)).replace(/^ (до|until) /, ", сброс "));
-  const h = [...(s.harness && s.harness !== "claude" ? [] : [one("five_hour", "5 ч", "Лимит за 5 часов"), one("seven_day", "неделя", "Лимит за неделю")]), q("контекст", c, "Память разговора")].filter(Boolean);
+  const h = [...(s.harness && s.harness !== "claude" ? [] : [one("five_hour", "лимит 5 ч", "Лимит за 5 часов"), one("seven_day", "лимит недели", "Лимит за неделю")]), q("контекст", c, "Память разговора")].filter(Boolean);
   return h.length ? `<span class="qlims">${h.join("<i>·</i>")}</span>` : "";
 }
 function usageLine(u) {                                // как у Pi: ↑ ввод, ↓ вывод, $; tok() — из раздела «расход»
@@ -3392,6 +3393,7 @@ function usageLine(u) {                                // как у Pi: ↑ вв
     + (u.cost ? `<span title="Расход за чат по ценам поставщика">$${u.cost.toFixed(3)}</span>` : "")
     + (u.at ? `<span title="Последний ответ агента">ход ${esc(agoText(u.at))}</span>` : "");
 }
+$("sinfo").addEventListener("click", (e) => { const b = e.target.closest("[data-qt]"); if (b) toast(b.dataset.qt, 5000); });   // на телефоне подсказки title нет — показываем тостом (T545)
 function sinfo(s) {
   // окно другого агента (Pi): модель «поставщик/модель», контекст, ↑↓ токены и $ за сессию — из его журнала; лимиты
   // подписки Claude (5 ч, неделя) к нему не относятся — не показываем
