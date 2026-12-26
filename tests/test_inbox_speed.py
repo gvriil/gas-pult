@@ -81,3 +81,43 @@ def test_panel_shows_non_responding_channel():
     from pathlib import Path
     js = (Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web" / "js" / "inbox.js").read_text("utf-8")
     assert "data.problems" in js and "не отвечает" in js
+
+
+def test_slow_bridge_rows_arrive_into_cache_later(monkeypatch, tmp_path):
+    inbox.forget()
+    row = {"chat": "1", "id": "m1", "text": "из MAX", "ts": 50, "from": "Игорь"}
+
+    def recent(since, timeout=12.0, only=None):
+        if only:                                            # долгий опрос — мост наконец ответил
+            time.sleep(0.4)
+            return [{**row, "svc": "maxweb"}], [{"id": "msg:maxweb", "state": "ok"}]
+        return [], [{"id": "msg:maxweb", "label": "MAX", "state": "error", "note": "время вышло"}]
+    monkeypatch.setattr(M, "recent", recent)
+    monkeypatch.setattr(inbox, "_mail_rows", lambda: [])
+    monkeypatch.setitem(M.TITLES, "maxweb", "MAX")
+    f = inbox.feed(tmp_path, now=1000.0)
+    assert f["problems"] and f["items"] == []              # на экране — «MAX не отвечает», остальное сразу
+    for _ in range(60):
+        rows, problems = inbox.cached(1010.0)
+        if rows:
+            break
+        time.sleep(0.05)
+    assert [r["line"] for r in rows] == ["из MAX"] and problems == []
+    inbox.forget()
+
+
+def test_bridges_and_mail_run_at_once(monkeypatch):
+    inbox.forget()
+
+    def recent(since, timeout=12.0, only=None):
+        time.sleep(0.5)
+        return [], []
+
+    def mail():
+        time.sleep(0.5)
+        return []
+    monkeypatch.setattr(M, "recent", recent)
+    monkeypatch.setattr(inbox, "_mail_rows", mail)
+    t0 = time.time()
+    inbox.gather_ex(1000.0)
+    assert time.time() - t0 < 0.9

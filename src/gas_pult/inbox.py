@@ -52,16 +52,8 @@ def _title(svc: str) -> str:
     return {"mail": "Почта"}.get(svc) or M.TITLES.get(svc, svc)
 
 
-def gather_ex(now: float | None = None, mail: bool = True) -> tuple[list[dict], list[dict]]:
-    """Сырые строки из мостов и почты (без отметок «прочитано») и список каналов, что не ответили:
-    ({id, svc, chat, from, ts, line, reply}, [{svc, title}])."""
-    now = time.time() if now is None else now
-    out, problems = [], []
-    items, status = M.recent(now - WINDOW, timeout=BRIDGE_WAIT)
-    for st in status:
-        if st.get("state") == "error":
-            svc = str(st["id"]).split(":", 1)[-1]
-            problems.append({"svc": svc, "title": _title(svc)})
+def _bridge_rows(items: list[dict]) -> list[dict]:
+    out = []
     for x in items:
         svc, chat = x["svc"], str(x.get("chat", ""))
         names = M.names_read(M.svc_dir(svc)) if svc == "whatsapp" else {}
@@ -70,15 +62,33 @@ def gather_ex(now: float | None = None, mail: bool = True) -> tuple[list[dict], 
             who = f"{M.chat_label(chat, names)} · {who}" if who else M.chat_label(chat, names)
         out.append({"id": f"{svc}:{chat}:{x.get('id') or int(float(x.get('ts') or 0))}", "svc": svc, "chat": chat,
                     "from": str(who)[:80], "ts": float(x.get("ts") or 0), "line": _line(x.get("text")), "reply": True})
+    return out
+
+
+def _mail_rows() -> list[dict]:
+    try:
+        from gas_pult import mailsetup
+        return [{"id": f"mail:{m['box']}:{m['id']}", "svc": "mail", "chat": f"{m['box']}:{m['id']}",
+                 "from": str(m["from"])[:80], "addr": m.get("addr", ""), "ts": m["ts"],
+                 "line": _line(m["subject"]), "reply": bool(m.get("addr"))} for m in mailsetup.unseen()]
+    except Exception:                                       # почта недоступна — лента остальных каналов не страдает
+        return []
+
+
+def gather_ex(now: float | None = None, mail: bool = True) -> tuple[list[dict], list[dict]]:
+    """Сырые строки из мостов и почты (без отметок «прочитано») и список каналов, что не ответили:
+    ({id, svc, chat, from, ts, line, reply}, [{svc, title}]). Мосты и почта — одновременно (26.12: 3 с + 4 с подряд)."""
+    now = time.time() if now is None else now
+    mail_run = None
     if mail:
-        try:
-            from gas_pult import mailsetup
-            for m in mailsetup.unseen():
-                out.append({"id": f"mail:{m['box']}:{m['id']}", "svc": "mail", "chat": f"{m['box']}:{m['id']}",
-                            "from": str(m["from"])[:80], "addr": m.get("addr", ""), "ts": m["ts"],
-                            "line": _line(m["subject"]), "reply": bool(m.get("addr"))})
-        except Exception:                                   # почта недоступна — лента остальных каналов не страдает
-            pass
+        from concurrent.futures import ThreadPoolExecutor
+        pool = ThreadPoolExecutor(max_workers=1)
+        mail_run = pool.submit(contextvars.copy_context().run, _mail_rows)
+        pool.shutdown(wait=False)
+    items, status = M.recent(now - WINDOW, timeout=BRIDGE_WAIT)
+    problems = [{"svc": str(st["id"]).split(":", 1)[-1], "title": _title(str(st["id"]).split(":", 1)[-1])}
+                for st in status if st.get("state") == "error"]
+    out = _bridge_rows(items) + (mail_run.result() if mail_run else [])
     return sorted(out, key=lambda r: -r["ts"]), problems
 
 
@@ -96,15 +106,39 @@ def _key() -> str:
     return str(M.person_base() or "owner")
 
 
+LATE_WAIT = 20.0                                      # медленному мосту (MAX ≈10 с) — фоновое дополнение ленты
+
+
+def _late(key: str, svcs: list[str]):
+    """Мост не уложился в 3 с — спрашиваем его ещё раз подольше и дописываем его строки в кэш, когда придут."""
+    try:
+        items, status = M.recent(time.time() - WINDOW, timeout=LATE_WAIT, only=svcs)
+        rows = _bridge_rows(items)
+        ok = {str(st["id"]).split(":", 1)[-1] for st in status if st.get("state") == "ok"}
+    except Exception:
+        return
+    with _cache_lock:
+        c = _cache.get(key)
+        if not c or not ok:
+            return
+        have = {r["id"] for r in c["rows"]}
+        c["rows"] = sorted(c["rows"] + [r for r in rows if r["id"] not in have], key=lambda r: -r["ts"])
+        c["problems"] = [p for p in c["problems"] if p["svc"] not in ok]
+
+
 def _refresh(key: str, now: float | None = None):
+    late = []
     try:
         rows, problems = gather_ex()
         res = {"at": time.time() if now is None else now, "rows": rows, "problems": problems, "busy": False}
+        late = [p["svc"] for p in problems]
     except Exception:                                       # опрос упал — остаётся прежнее, повтор при следующем показе
         res = None
     with _cache_lock:
         cur = _cache.get(key, {})
         _cache[key] = res or {**cur, "busy": False}
+    if late:
+        threading.Thread(target=contextvars.copy_context().run, args=(_late, key, late), daemon=True).start()
 
 
 def cached(now: float | None = None) -> tuple[list[dict], list[dict]]:
