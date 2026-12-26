@@ -207,7 +207,8 @@ export async function init() {
   let old = [];
   try { old = await tx("readonly", (s) => s.getAll()) || []; } catch (e) { /* нет IndexedDB — очередь только в памяти */ }
   old.sort((a, b) => (a.born || 0) - (b.born || 0));
-  for (const p of old) if (["sending", "waking", "unsure", "hold"].includes(p.state)) p.state = "lost";   // вкладку закрыли посреди отправки
+  const held = old.filter((p) => p.state === "hold" && p.w);          // «ждёт конца хода» после обновления страницы — снова ждёт (T424)
+  for (const p of old) if (["sending", "waking", "unsure"].includes(p.state) || (p.state === "hold" && !p.w)) p.state = "lost";   // вкладку закрыли посреди отправки
   saved = new Map(old.map((p) => [p.id, JSON.stringify(slim(p))]));
   pending = [...old.filter((p) => !pending.some((x) => x.id === p.id)), ...pending];
   ready = true; tick(); persist();
@@ -223,5 +224,6 @@ export async function init() {
     pending = pending.filter((x) => x !== p); grow(); draftSave(); persist(); renderChat(false); $("input").focus();
   });
   if (old.length && view === "session" && tab === "chat") renderChat(false);
+  if (typeof holdSend === "function") held.forEach((p) => { if (pending.includes(p)) holdSend(p, () => false); });   // ждёт конца хода, а не вбрасывается в идущий
   if (old.some((p) => p.state === "lost")) retryLost();          // тот же id — сервер не вставит дважды
 }
