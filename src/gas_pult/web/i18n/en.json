@@ -405,6 +405,7 @@
  "s.status.idle": "free",
  "s.status.stopped": "stopped",
  "s.placeholder": "Write to the agent…",
+ "s.placeholder.add": "Add — sent after the reply…",
  "s.send": "Send",
  "s.add": "Add",
  "s.add.title": "Add: the message is sent after the reply",
