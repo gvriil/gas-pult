@@ -1,0 +1,12 @@
+{"_source": "https://yandex.ru/support/delivery-profile/ru/api/express/openapi/IntegrationV2ClaimsInfo.md — поля по схеме, данные выдуманные",
+ "id": "741cedf82cd464fa6fa16d87155c6360", "status": "performer_found", "version": 1, "revision": 3, "user_request_revision": "1",
+ "created_ts": "2026-11-20T09:15:00+03:00", "updated_ts": "2026-11-20T09:25:00+03:00",
+ "items": [{"title": "Коробка", "quantity": 1}],
+ "route_points": [
+  {"id": 1, "type": "source", "visit_order": 1, "visit_status": "visited", "external_order_id": "ORD-100",
+   "address": {"fullname": "Москва, Тестовая улица, 1"}, "contact": {"name": "Иван Тестов", "phone": "+70000000001"}},
+  {"id": 2, "type": "destination", "visit_order": 2, "visit_status": "pending", "external_order_id": "ORD-100",
+   "address": {"fullname": "Москва, Образцовая улица, 5"}, "contact": {"name": "Пётр Образцов", "phone": "+70000000002"}}],
+ "pricing": {"offer": {"price": "350.00"}, "currency": "RUB"},
+ "performer_info": {"courier_name": "Курьер Тестовый", "legal_name": "ИП Тестов", "car_model": "Лада"},
+ "eta": 12, "error_messages": [], "comment": "Позвонить за 10 минут"}

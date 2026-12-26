@@ -37,7 +37,7 @@ STATE = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state
 # публичного репозитория; WebFetch/WebSearch; файлы входящих; Bash, который скачивает из сети (curl, wget, gh issue)
 _UNTRUSTED_MCP = re.compile(r"mail|gmail|imap|browser|playwright|searxng|search|fetch|telegram|tgbiz|drive|docs|"
                             r"notion|linear|slack|calendar|cdek|avito|bitrix|amocrm|1c|web|signal|whatsapp|msg-|"
-                            r"wildberries|ozon|moysklad|yclients|tbank|(?:^|_)max_|feedback|review|github|gitlab", re.I)
+                            r"wildberries|ozon|moysklad|yclients|tbank|ydelivery|(?:^|_)max_|feedback|review|github|gitlab", re.I)
 _UNTRUSTED_TOOLS = {"WebFetch", "WebSearch"}
 _CHAT_FILES = re.compile(r"/files/[0-9a-f-]{36}/", re.I)         # присланные файлы и их текст (doctext.py)
 _INBOX = re.compile(rf"/drive/|/Входящие/|/inbox/|{_CHAT_FILES.pattern}|/Downloads/|\.eml$|/mail/", re.I)
