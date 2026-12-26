@@ -5117,6 +5117,10 @@ function mediaSession(title, name) {               // previoustrack/nexttrack н
   on("seekto", (d) => { const p = player(); if (!p.duration || d?.seekTime == null) return;
     if (d.fastSeek && p.fastSeek) p.fastSeek(d.seekTime); else p.currentTime = seekPos(d.seekTime, 0, p.duration); voiceTick(); mediaPos(); });
 }
+function voiceRestart() {                           // выбрали другой голос — текущий ответ звучит заново с того же места (T546)
+  const v = voice; if (!v || v.state === "prep" || v.w !== current) return;
+  voicePos(true); stopPlayer(true); say(v.full, null, v.msg);
+}
 async function say(full, btn, msg) {
   const w = current, name = cur()?.name || "сессия";
   if (msg == null) msg = hist.findLast?.((m) => m.role === "assistant")?.i ?? null;   // из меню — последний ответ
