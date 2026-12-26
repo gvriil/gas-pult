@@ -114,13 +114,37 @@ function read() {                                             // правки ч
   for (const [id, k] of [["ovWho", "who"], ["ovDue", "due"], ["ovAt", "at"], ["ovDraft", "draft"]]) if (g(id) != null) card[k] = g(id);
 }
 
+// Куда передать вопрос: варианты — в той же шторке; экран меняется только после выбора человека (T499).
+async function placeStep(text, btn) {
+  btn.disabled = true;
+  let d; try { d = await api("/api/place", { text }); } catch (e) { d = { options: [] }; }
+  if (!bg) return;
+  const box = bg.querySelector("#ovCard"), items = [];
+  if (typeof view !== "undefined" && view === "session" && current && sessions.some((x) => x.id === current))
+    items.push(["w", current, "В этот чат", "где вы сейчас"]);
+  for (const o of d.options || []) {
+    if (o.w && sessions.some((x) => x.id === o.w)) items.push(["w", o.w, `${o.name} → ${o.title}`, "продолжить этот чат"]);
+    else if (o.project) items.push(["p", o.project, `${o.name} → новый чат`, "новый чат в этом проекте"]);
+  }
+  items.push(["p", "", "Новый чат без проекта", "личное или разовое дело"]);
+  bg.querySelector("h3").textContent = "Куда передать?";
+  box.innerHTML = `<div class="ov-k" style="grid-template-columns:1fr">${items.map(([k, id, t, sub], i) =>
+    `<button type="button" data-pl="${i}"><span>${esc(t)}<br><small>${esc(sub)}</small></span></button>`).join("")}</div>
+    <button type="button" class="btn ghost" data-plback>Назад к карточке</button>`;
+  box.querySelector("[data-plback]").onclick = () => { bg.querySelector("h3").textContent = "Проверьте карточку"; show(); };
+  box.onclick = async (e) => {
+    const b = e.target.closest("[data-pl]"); if (!b) return;
+    const [k, id] = items[+b.dataset.pl];
+    close();
+    if (k === "w") { await openSession(id); if (current !== id) return toast("Чат не открылся — попробуйте ещё раз", 4000); }
+    else { newChat(); if (!DRAFT) return toast("Чат не открылся — попробуйте ещё раз", 4000); Object.assign(DRAFT, { proj: id, place: false }); }
+    $("input").value = text; grow(); void sendText();
+  };
+}
+
 async function go(btn) {
   read(); const c = card;
-  if (c.kind === "agent") {                                   // «одно окно»: пульт предложит проект и чат
-    const text = c.text; close(); newChat();
-    if (!DRAFT) return toast("Чат не открылся — попробуйте ещё раз", 4000);
-    DRAFT.place = true; $("input").value = text; grow(); return void sendText();
-  }
+  if (c.kind === "agent") return placeStep(c.text, btn);       // «одно окно»: место выбираем здесь же, экран не меняем (T499)
   if (!c.title) return toast("Напишите, что сделать");
   if (c.kind === "message" && !c.who) { bg.querySelector("#ovWho").focus(); return toast("Кому написать?"); }
   const base = { title: c.title, text: c.text, ...(c.due && c.kind !== "remind" ? { due: c.due } : {}) };
