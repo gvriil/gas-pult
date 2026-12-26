@@ -3057,6 +3057,21 @@ def serve(cfg: Config, port: int = 8765, use_tunnel: bool = False, url: str | No
                 print("сторож чатов:", e, flush=True)
     threading.Thread(target=mend, daemon=True).start()
 
+    def warm_inbox():                                      # «Входящие» открываются сразу: лента греется в фоне (26.12)
+        from gas_pult import inbox as inbox_feed
+        time.sleep(15)                                     # после старта — дать панели подняться
+        try:
+            inbox_feed.warm_owner()
+        except Exception as e:
+            print("прогрев «Входящих»:", e, flush=True)
+        while True:
+            time.sleep(inbox_feed.WARM_EVERY)
+            try:
+                inbox_feed.warm_tick()
+            except Exception as e:
+                print("прогрев «Входящих»:", e, flush=True)
+    threading.Thread(target=warm_inbox, daemon=True, name="inbox-warm-loop").start()
+
     def alive():                                           # отметка heartbeat-web и без посетителей: запрос к себе
         while True:                                        # же — сервер отвечает, значит панель жива (#438)
             time.sleep(alerts.BEAT_EVERY)

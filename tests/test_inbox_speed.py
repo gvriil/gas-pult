@@ -121,3 +121,35 @@ def test_bridges_and_mail_run_at_once(monkeypatch):
     t0 = time.time()
     inbox.gather_ex(1000.0)
     assert time.time() - t0 < 0.9
+
+
+def test_warm_tick_refreshes_only_recently_used_and_stale(monkeypatch, tmp_path):
+    inbox.forget()
+    calls = []
+    monkeypatch.setattr(inbox, "gather_ex", lambda now=None, mail=True: (calls.append(1) or [], []))
+    assert inbox.warm_tick(5000.0) == []                       # никто не смотрел — не греем
+    inbox.cached(1000.0)                                       # посмотрели: первый опрос
+    assert len(calls) == 1
+    assert inbox.warm_tick(1000.0 + 10) == []                  # свежая — не греем
+    t = time.time()
+    assert inbox.warm_tick(1000.0 + 50) == ["owner"]           # устаревает — прогрев
+    for _ in range(40):
+        if len(calls) >= 2:
+            break
+        time.sleep(0.05)
+    assert len(calls) == 2
+    inbox._used["owner"] = (t - inbox.WARM_FOR - 1, inbox._used["owner"][1])
+    assert inbox.warm_tick(time.time()) == [] and "owner" not in inbox._used     # давно не смотрели — перестаём
+    inbox.forget()
+
+
+def test_warm_owner_prepares_feed_at_start(monkeypatch):
+    inbox.forget()
+    monkeypatch.setattr(inbox, "gather_ex", lambda now=None, mail=True: ([{"id": "x", "svc": "mail", "ts": 1.0}], []))
+    inbox.warm_owner()
+    for _ in range(40):
+        if inbox._cache.get("owner", {}).get("rows"):
+            break
+        time.sleep(0.05)
+    assert [r["id"] for r in inbox._cache["owner"]["rows"]] == ["x"]
+    inbox.forget()
