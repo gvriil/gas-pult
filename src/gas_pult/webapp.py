@@ -2999,6 +2999,13 @@ class Server(ThreadingHTTPServer):
     request_queue_size = 128
     daemon_threads = True
 
+    def handle_error(self, request, client_address):
+        """Клиент ушёл посреди ответа (закрыл вкладку, пропала сеть) — это не сбой службы: без трассировки в журнале
+        (24.12 — 57 штук за сутки). Остальные ошибки — как раньше."""
+        if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)):
+            return
+        super().handle_error(request, client_address)
+
 LIVE_ENV = "GAS_PULT_LIVE"                         # признак боевой службы: Environment=GAS_PULT_LIVE=1 в юните панели
 
 
