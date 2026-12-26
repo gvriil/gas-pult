@@ -965,5 +965,7 @@
  "v.rate": "Speed {r}, tap to speed up",
  "v.voice": "Choose voice",
  "v.seek": "Seek",
- "v.stop": "Stop"
+ "v.stop": "Stop",
+ "msg.more": "More: reply, pin, to task, to document",
+ "msg.more.t": "More"
 }
