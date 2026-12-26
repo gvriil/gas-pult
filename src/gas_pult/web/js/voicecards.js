@@ -44,6 +44,7 @@ async function voiceGridClick(e) {
   if (c.id === vcards.current) return c.id === "elevenlabs" ? elVoiceSheet() : undefined;
   try {
     vcards = await api("/api/voice/choose", { id: c.id }); haptic("selectionChanged"); paintVoiceGrids(); toast("Голос: " + c.name);
+    if (typeof voiceRestart === "function") voiceRestart();
     if (prov && $("voiceBox")?.isConnected) renderVoice();
   } catch (err) { toast(err.message, 4500); }
 }
@@ -51,7 +52,7 @@ function elVoiceSheet() {                           // голос внутри E
   if (!prov?.el_voices?.length) return;
   helpSheet("sheet.el-voice");
   sheet("Голос ElevenLabs", prov.el_voices.map((v) => ({ label: v.name, icon: "vol", on: v.id === prov.el_voice, run: async () => {
-    try { await api("/api/providers", { el_voice: v.id }); prov.el_voice = v.id; vcards = await api("/api/voice/cards"); paintVoiceGrids(); toast("Голос: " + v.name); }
+    try { await api("/api/providers", { el_voice: v.id }); prov.el_voice = v.id; vcards = await api("/api/voice/cards"); paintVoiceGrids(); toast("Голос: " + v.name); if (typeof voiceRestart === "function") voiceRestart(); }
     catch (err) { toast(err.message, 4500); } } })));
 }
 async function openVoiceSheet() {                   // долгое нажатие на «Прослушать»: те же карточки шторкой
