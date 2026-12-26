@@ -15,7 +15,7 @@ function sessionSheet(id) {
     ...(canRepos(s) ? [{ label: "Репозитории GitHub", icon: "folder", sub: s.repos?.length ? "подключено: " + s.repos.map((r) => r.name).join(", ") : "подключить репозиторий GitHub к этому чату — без перезапуска", run: () => repoSheet(id) }] : []),
     ...(s.space || FOCUS ? [] : [{ label: "Сделать чат активным", sub: "ответы в чате бота будут от этого чата", icon: "place", run: () => api("/api/active", { w: id }).then(() => { toast("Теперь активная: " + s.name); refresh(); }) }]),
   ];
-  sheet(dn(s), shortMenu([
+  sheet(dn(s), shortMenu(menuOrder([
     ...(!FOCUS && !split() ? [{ label: "Настройки", icon: "settings", sub: "тема, вход, подключения, команда", run: () => $("settingsBtn").click() }] : []),   // телефон: шапка чата без ⚙ — вход здесь (отзыв 21.12)
     ...(isBoss() && !FOCUS && !split() ? [{ label: "Пользователи", icon: "place", sub: "кто входит в пульт, роли и что видят сотрудники", run: () => peopleSheet() }] : []),
     { label: "Тур по экрану", icon: "spark", sub: "что есть на этом экране — по шагам", run: () => FOCUS ? part("focustour").then((m) => m.start()) : startTour(tourKind(), true) },
@@ -50,8 +50,12 @@ function sessionSheet(id) {
       { label: T("ss.del.item"), sub: T("ss.del.sub"), icon: "trash", danger: true, run: () => part("spacedel").then((m) => m.chat(s)) },
       { label: T("ss.list.title"), sub: T("ss.list.sub"), icon: "folder", run: () => ssClosed(s.space) },
       { label: T("sf.title"), sub: T("sf.sub"), icon: "file", run: () => sfFiles(s.id) }] : []),
-  ]));
+  ])));
 }
+
+// «⋯» чата: сначала действия над самим чатом, потом общие разделы («Настройки», «Пользователи», «Корзина чатов»), «Удалить» — строго последним (T452)
+const MENU_NOUNS = new Set(["Настройки", "Пользователи", "Корзина чатов"]);
+const menuOrder = (xs) => [...xs.filter((x) => !x.danger && !MENU_NOUNS.has(x.label)), ...xs.filter((x) => !x.danger && MENU_NOUNS.has(x.label)), ...xs.filter((x) => x.danger)];
 
 function loginSheet(l, w) {
   const name = sessions.find((x) => x.id === w)?.name || w, who = l.service || LOGIN_KIND[l.kind] || "сервис";
