@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import re
 
+from gas_pult.speech import language, sentences
+
 
 def chunks(text: str, limit: int = 800) -> list[str]:
     """Silero берёт до ~1000 знаков за раз — режем по предложениям, длинные — по пробелам."""
@@ -23,3 +25,13 @@ def chunks(text: str, limit: int = 800) -> list[str]:
         else:
             cur = f"{cur} {s}".strip()
     return [*out, cur] if cur else out
+
+
+def by_language(text: str, limit: int = 250) -> list[tuple[str, str]]:
+    """Текст двуязычному голосу: [(язык, фраза)]. Фраза — отдельно: начало ответа и весь ответ режутся одинаково,
+    готовые фразы берутся из памяти службы."""
+    out, lang = [], "ru"
+    for s in sentences(text):
+        lang = language(s, lang)
+        out += [(lang, part) for part in chunks(s, limit)]
+    return out

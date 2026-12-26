@@ -10,6 +10,8 @@ gas-pult не включает в репозиторий чужой код ил�
 | [Голоса Piper](https://huggingface.co/rhasspy/piper-voices) (irina, dmitri, denis, ruslan) | модели голоса | см. карточку каждого голоса |
 | [Silero Models](https://github.com/snakers4/silero-models) (`v5_ru`) | синтез речи | CC BY-NC-SA 4.0 — **только некоммерческое использование** |
 | [PyTorch](https://pytorch.org) | исполнение Silero | BSD-3-Clause |
+| [Pokka 1.0](https://github.com/bgub/pokka) (`pokka-tts`, веса `bgub/pokka`) | синтез речи RU/EN | Apache-2.0 |
+| Голос Kyutai 3973 ([пресет `en-us-f`](https://github.com/bgub/pokka/blob/main/docs/voice-attribution.md), `kyutai/tts-voices`) | образец голоса | CC0-1.0 |
 | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | распознавание голосовых | MIT |
 | [Whisper](https://github.com/openai/whisper) (веса моделей) | распознавание голосовых | MIT |
 | [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg) / FFmpeg | перекодирование аудио | BSD-2-Clause / LGPL-GPL |

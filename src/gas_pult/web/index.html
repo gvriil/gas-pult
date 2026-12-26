@@ -481,7 +481,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .vcard .vpick { flex: 1; min-width: 0; width: auto; display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 8px 4px 8px 12px; min-height: 56px;
                   text-align: left; color: var(--text-primary); font-size: calc(15px * var(--fz, 1)); border-radius: var(--radius-md); }
   .vcard .vpick span { flex: 1; min-width: 0; }
-  .vcard .vpick b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vcard .vpick b { display: block; font-weight: 600; overflow-wrap: anywhere; }
   .vcard .vpick small { display: block; color: var(--text-secondary); font-size: calc(12px * var(--fz, 1)); line-height: 1.3; }
   .vcard.off .vpick b { color: var(--text-muted); font-weight: 500; }
   .vfb { margin-top: 8px; }
@@ -4245,10 +4245,10 @@ function confirmClose(id) {
 // ---------- сессия ----------
 // Не «open»: функция верхнего уровня стала бы window.open и ломала внешние ссылки в браузере.
 // Открыли сессию — скоро «Прослушать»: поднять службу озвучки и голос заранее (#190), не чаще раза в 10 минут.
-let ttsWarmAt = 0;
+let ttsWarmAt = 0, ttsSteps = [];   // ttsSteps — части ответа для голоса, который готовит речь дольше (GAS-133)
 function ttsWarm(id) {
   if (DEMO || Date.now() - ttsWarmAt < 600000) return;
-  ttsWarmAt = Date.now(); api(`/api/tts/warm?w=${encodeURIComponent(id)}`).catch(() => { ttsWarmAt = 0; });
+  ttsWarmAt = Date.now(); api(`/api/tts/warm?w=${encodeURIComponent(id)}`).then((r) => { ttsSteps = r?.steps || []; }).catch(() => { ttsWarmAt = 0; });
 }
 async function openSession(id, startTab) {
   if (!WINNAV) { WINBACK.length = 0; winBackPaint(); }             // чат открыли другим путём — «Назад к окну» больше не про него
@@ -5130,7 +5130,7 @@ async function say(full, btn, msg) {
     return player().paused ? player().play() : player().pause();     // тот же ответ уже загружен — пауза/продолжить
   }
   const saved = voiceSaved(w, msg, full);
-  stopPlayer(true); const v = voice = { w, name, msg, full, state: "prep" }; hush(); renderChat(false); voiceUi();
+  stopPlayer(true); const v = voice = { w, name, msg, full, state: "prep", len: String(hist.find((m) => m.i === msg)?.text || "").length }; hush(); renderChat(false); voiceUi();
   try {
     const shown = String(hist.find((m) => m.i === msg)?.text || "");   // то, что человек видит на экране
     const lead = Array.from(shown.trim().split(/\s+/).join(" ")).slice(0, 60).join("");   // отпечаток сообщения: номера сдвигаются; по знакам, не по половинкам эмодзи
@@ -5156,6 +5156,11 @@ async function ttsFetch(url, v, resume) {
     try {
       const head = await api(url + "&head=1");
       if (voice === v && !sounding()) { v.head = true; await voiceLoad(head, v.full, v.name, 0, true); }
+      for (const [step, len] of ttsSteps) {         // голос готовит речь дольше (Kyutai): ответ — нарастающими частями
+        if (voice !== v || !v.head || document.hidden || (v.len || 0) <= len) break;
+        const more = await api(url + "&head=" + step);
+        if (voice === v && v.head && !document.hidden) { const at = v.at0 ?? player().currentTime; delete v.at0; await voiceLoad(more, v.full, v.name, at, true); }
+      }
     } catch (e) { /* начало не вышло — ждём весь ответ, как раньше */ }
   }
   return api(url);
