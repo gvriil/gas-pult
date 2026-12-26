@@ -688,13 +688,13 @@ def inbox_read(d: Path, since: float = 0, chat: str = "") -> list[dict]:
     return out
 
 
-def recent(since: float, timeout: float = 12.0) -> tuple[list[dict], list[dict]]:
+def recent(since: float, timeout: float = 12.0, only=None) -> tuple[list[dict], list[dict]]:
     """Для «Сегодня» (brief.py) и «Входящих»: входящие подключённых мостов с ``since`` и состояние каждого. Мосты
     опрашиваются одновременно (26.12: молчащий MAX держал ленту 12 с, пока остальные ждали очереди); порядок —
     как в ``SERVICES``. Модель не участвует."""
     from concurrent.futures import ThreadPoolExecutor
     live = []
-    for svc in SERVICES:
+    for svc in (only or SERVICES):
         try:
             if consented(svc) and account(svc):
                 live.append(svc)
