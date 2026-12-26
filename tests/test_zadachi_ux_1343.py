@@ -92,3 +92,9 @@ def test_errors_are_human_and_not_silent_t576():
         assert "e.message" not in js.replace("e?.message", "") and "err.message" not in js, name   # сырого текста нет
     sconnect = (WEB / "js" / "sconnect.js").read_text(encoding="utf-8")
     assert "Поручения не загрузились" in TASKS and "Мессенджеры не загрузились" in sconnect
+
+
+def test_simple_mode_shows_offline_bar_t576_t512():
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    rule = next(x for x in html.splitlines() if "body.simple-on #sideGrip" in x)
+    assert "#net" not in rule                         # плашка «Нет связи» в простом режиме видна
