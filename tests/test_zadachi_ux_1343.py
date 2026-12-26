@@ -47,7 +47,7 @@ def test_simple_mode_has_tasks_button_t455():
 
 def test_inbox_to_task_one_tap_t505_t514():
     inbox = (WEB / "js" / "inbox.js").read_text(encoding="utf-8")
-    assert 'id="ibOpenTask"' in inbox and "taskSheet(t)" in inbox            # «Открыть задачу», карточка остаётся
+    assert 'id="ibOpenTask"' in inbox and "taskSheet(t, toInbox)" in inbox
     assert "sh.remove();\n      } catch" not in inbox
     assert "поручение — ещё и по исполнителю" in TASKS                       # подпись не обещает лишнего
 
