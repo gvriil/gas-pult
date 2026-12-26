@@ -47,6 +47,9 @@ css.textContent = `
 .hub-add .btn, .hub-sug .btn { width: auto; flex: none; }
 .hub-sug select { width: auto; min-height: 44px; }
 .hub-add select, .hub-add input { min-height: 44px; width: auto; flex: 1 1 140px; min-width: 0; box-sizing: border-box; padding: 6px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-surface); }
+.hub-send { border-top: 1px solid var(--border-subtle); padding: 10px 14px; display: grid; gap: 8px; background: var(--bg-canvas); }
+.hub-send textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-surface); font: inherit; resize: vertical; }
+.hub-sendrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .hub-sendrow select { width: auto; min-height: 44px; flex: 1 1 140px; min-width: 0; } .hub-sendrow .btn { width: auto; flex: none; }
 .hub-back { display: none; }
 @media (max-width: 700px) {
   .hub-main { grid-template-columns: 1fr; }
@@ -109,15 +112,25 @@ async function view(id) {
     ${(e.merged || []).map((m) => `<div class="hub-merge"><span>Объединён: «${esc(m.name)}». Его каналы — в этой ленте.</span> <button class="btn ghost sm" data-mundo="${esc(m.id)}">Разъединить</button></div>`).join("")}
     <div class="hub-chs">${e.channels.map((c) => `<span class="hub-chip">${esc(TITLE[c.svc] || c.svc)}${c.value ? " · " + esc(c.value) : ""}${c.chat ? " · чат" : ""}${c.from ? " · из «" + esc(c.from) + "»" : ""}<button class="x" data-unlink="${esc(c.id)}" aria-label="Разъединить" title="Разъединить">×</button></span>`).join("") || `<span class="hub-note" style="padding:0">Каналов нет</span>`}</div>
     <div class="hub-add"><select id="hubKind" aria-label="Канал">${KINDS.map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select><input id="hubVal" placeholder="+79990000000, @ник или почта" aria-label="Адрес"><button class="btn sm" data-addch="${esc(e.id)}">Добавить канал</button></div>
-    <div class="hub-feed" id="hubFeed"><div class="hub-note">Загружаю…</div></div>`;
+    <div class="hub-feed" id="hubFeed"><div class="hub-note">Загружаю…</div></div>${composer(e)}`;
   try {
     const f = await api("/api/hub/feed?id=" + encodeURIComponent(id) + "&limit=30");
     const m = f.messages || [];
     bg.querySelector("#hubFeed").innerHTML = (m.length ? m.map((x) => `<div class="hub-msg${x.mine ? " me" : ""}"><small>${chip(x.svc, x.channel)}${esc(x.mine ? "Вы" : x.from || "")} · ${esc(hhmm(x.ts))}</small><div>${esc(x.text || "")}</div></div>`).join("")
       : `<div class="hub-note">${e.channels.some((c) => c.chat) ? "Сообщений пока нет." : "Переписка появится, когда к человеку привязан чат из списка «Не привязаны»."}</div>`)
-      + (f.errors?.length ? `<div class="hub-note">Не открылось: ${f.errors.map((x) => esc(TITLE[x.svc] || x.svc)).join(", ")}</div>` : "") + `<div class="hub-note">Ответ из этого окна — следующим обновлением; сейчас — «Входящие» с кнопкой «Да».</div>`;
+      + (f.errors?.length ? `<div class="hub-note">Не открылось: ${f.errors.map((x) => esc(TITLE[x.svc] || x.svc)).join(", ")}</div>` : "") + (meta?.role === "owner" ? "" : `<div class="hub-note">Ответить отсюда пока нельзя — «Входящие» с кнопкой «Да».</div>`);
     bg.querySelector("#hubFeed").scrollTop = 1e6;
   } catch (err) { bg.querySelector("#hubFeed").innerHTML = `<div class="hub-note">${esc(err.message)}</div>`; }
+}
+
+function composer(e) {                                  // ответ текстом: канал виден до отправки; уходит только по кнопке
+  const ways = e.channels.filter((c) => c.chat && !["mail", "pult"].includes(c.svc));
+  if (meta?.role !== "owner") return "";                // у участника отправка отсюда — следующим шагом
+  if (!ways.length) return `<div class="hub-bar"><span class="hub-note" style="padding:0">Чтобы написать отсюда, привяжите чат мессенджера.</span></div>`;
+  const opt = (c) => `<option value="${esc(c.id)}">${esc(TITLE[c.svc] || c.svc)}${c.from ? " · " + esc(c.from) : ""}</option>`;
+  return `<div class="hub-send"><div class="hub-sendrow"><label for="hubVia">Куда</label><select id="hubVia" aria-label="Канал отправки">${ways.map(opt).join("")}</select></div>
+    <textarea id="hubText" rows="2" maxlength="4000" placeholder="Сообщение" aria-label="Сообщение"></textarea>
+    <div class="hub-sendrow"><button class="btn" data-send="${esc(e.id)}" disabled>Отправить</button><span class="hub-note" style="padding:0" id="hubSendNote">Уходит сразу после нажатия, от вашего аккаунта.</span></div></div>`;
 }
 
 async function viewFree(v, id) {
@@ -158,6 +171,7 @@ export async function open() {
     if (t.closest("[data-back]")) { bg.classList.remove("hub-pick"); sel = null; return paint(); }
     const r = t.closest("[data-sel]"); if (r) return view(r.dataset.sel);
     if (t.closest("[data-import]")) return importView();
+    const sd = t.closest("[data-send]"); if (sd) return sendMsg(sd);
     const mp = t.closest("[data-mprev]"); if (mp) return mergePreview(mp.dataset.mprev, mp.dataset.other, mp.closest("[data-mbox]"));
     const mu = t.closest("[data-mundo]"); if (mu) return post("/api/hub/merge", { act: "undo", id: mu.dataset.mundo });
     const n = t.closest("[data-new]"); if (n) return newForm(n.dataset.new);
@@ -169,8 +183,20 @@ export async function open() {
     const bs = t.closest("[data-bind-sel]"); if (bs) { const id = bg.querySelector("#hubWho").value; return post("/api/hub/channel", { act: "add", id, svc: bs.dataset.svc, chat: bs.dataset.chat, confirmed: true }, () => view(id)); }
     const mk = t.closest("[data-mk]"); if (mk) return post("/api/hub/entity", { act: "create", kind: "human", name: mk.dataset.name || "Без имени" }, (e2) => post("/api/hub/channel", { act: "add", id: e2.id, svc: mk.dataset.svc, chat: mk.dataset.chat, confirmed: true }, () => view(e2.id)));
   });
+  bg.addEventListener("input", (e) => { if (e.target.id === "hubText") { const b = bg.querySelector("[data-send]"); if (b) b.disabled = !e.target.value.trim(); } });
   if (!(await load())) return close();
   paint();
+}
+
+async function sendMsg(btn) {                           // нажатие — отправка; текст не уходит иначе
+  const text = bg.querySelector("#hubText").value.trim(), cid = bg.querySelector("#hubVia").value, note = bg.querySelector("#hubSendNote");
+  if (!text || busy) return; busy = true; btn.disabled = true; note.textContent = "Отправляю…";
+  try {
+    const r = await api("/api/hub/send", { id: btn.dataset.send, cid, text });
+    bg.querySelector("#hubText").value = ""; note.textContent = `Отправлено в очередь: ${TITLE[r.svc] || r.svc} · ${r.to}. Не дошло — будет «Не удалось» в блоке «Ждут вашего Да».`;
+    setTimeout(() => { if (bg && sel?.id === btn.dataset.send) view(btn.dataset.send); }, 4000);
+  } catch (e) { note.textContent = e.message; btn.disabled = false; toast(e.message, 5000); }
+  finally { busy = false; }
 }
 
 async function mergePreview(into, other, box) {        // предпросмотр: что поменяется, и только потом «Да»
