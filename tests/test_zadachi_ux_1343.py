@@ -92,3 +92,8 @@ def test_errors_are_human_and_not_silent_t576():
         assert "e.message" not in js.replace("e?.message", "") and "err.message" not in js, name   # сырого текста нет
     sconnect = (WEB / "js" / "sconnect.js").read_text(encoding="utf-8")
     assert "Поручения не загрузились" in TASKS and "Мессенджеры не загрузились" in sconnect
+
+
+def test_find_hidden_in_short_list_and_jump_compact_t560():
+    assert "const FIND_FROM = 7;" in TASKS and 'TASKS.filter(mine).length < FIND_FROM ? " hidden"' in TASKS
+    assert ".tsk-find[hidden] { display: none; }" in TASKS

@@ -31,6 +31,7 @@ async function tasksOpen() {
 
 // Группы (владелец 21.11, ориентир — Things, Todoist, Linear): «Срочно», «Сегодня», «Позже», «Сделано» (свёрнуто).
 // Группу считает сервер (tasks.group, поле group); здесь — то же правило на случай старого ответа и для демо.
+const FIND_FROM = 7;                       // T560: поиск — от 7 задач; в коротком списке он только съедает место (390 px)
 const GROUPS = [["urgent", tr("Срочно", "Urgent")], ["today", tr("Сегодня", "Today")], ["later", tr("Позже", "Later")], ["done", tr("Сделано", "Done")]];
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 function taskGroup(t) {
@@ -198,7 +199,8 @@ function trkPaint(bg) {
   if (d) d.innerHTML = trkDoneHtml(f);
 }
 const FIND_CSS = `.tsk-find { width: calc(100% - 32px); min-height: 44px; margin: 0 16px 8px; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-subtle); color: var(--text); font: inherit; box-sizing: border-box; }
-.tsk-jump { display: block; width: calc(100% - 32px); min-height: 44px; margin: 0 16px 8px; padding: 0 12px; border: 1px solid var(--status-error, #c0392b); border-radius: 12px; background: var(--bg-subtle); color: var(--status-error, #c0392b); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.tsk-find[hidden] { display: none; }
+.tsk-jump { display: block; width: calc(100% - 32px); min-height: 40px; margin: 0 16px 8px; padding: 0 12px; border: 1px solid var(--status-error, #c0392b); border-radius: 12px; background: var(--bg-subtle); color: var(--status-error, #c0392b); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .tsk-jump[hidden], .tsk.tsk-finding .tsk-jump { display: none; }
 .sheet.tsk .tsk-add { margin-top: 20px; }   /* T532: пилюля «Подсказать» не касается поля «Добавить задачу» */
 .tsk-sub { margin: 10px 0 4px; font-weight: 600; color: var(--text-secondary); }
@@ -234,7 +236,7 @@ function tasksSheet(keep) {
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.tasks");
   bg.innerHTML = `<div class="sheet tsk" role="dialog" aria-label="${tr("Задачи", "Tasks")}" data-tasks="1"><h3>${tr("Задачи", "Tasks")}</h3>
     <form class="tsk-add" autocomplete="off"><input id="tskNew" maxlength="200" placeholder="${tr("Добавить задачу", "Add a task")}" aria-label="${tr("Новая задача — Enter, чтобы добавить", "New task — press Enter to add")}" enterkeyhint="done"><button type="button" class="btn quiet sm tsk-due" data-due aria-label="${tr("Срок — по желанию", "Due date — optional")}" title="${tr("Срок — по желанию", "Due date — optional")}">${ic("cal")}<span></span></button><input id="tskDue" type="date" tabindex="-1" aria-hidden="true"><button type="submit" aria-label="${tr("Добавить", "Add")}">${ic("plus")}</button></form>
-    <input id="tskFind" type="search" class="tsk-find" maxlength="80" placeholder="${tr("Найти задачу", "Find a task")}" aria-label="${tr("Найти задачу по названию, шагу или чату; поручение — ещё и по исполнителю", "Find a task by title, next step or chat; assignments also by assignee")}" autocomplete="off" enterkeyhint="search">
+    <input id="tskFind" type="search" class="tsk-find"${TASKS.filter(mine).length < FIND_FROM ? " hidden" : ""} maxlength="80" placeholder="${tr("Найти задачу", "Find a task")}" aria-label="${tr("Найти задачу по названию, шагу или чату; поручение — ещё и по исполнителю", "Find a task by title, next step or chat; assignments also by assignee")}" autocomplete="off" enterkeyhint="search">
     <div id="tskFound" class="tsk-list" aria-live="polite"></div>
     ${open.length ? "" : `<p class="tsk-empty">${tr("Всё решено. Скажите агенту в чате «добавь задачу …» — она появится здесь.", "All done. Tell the agent in a chat “add a task …” — it will appear here.")}</p>`}
     <button type="button" id="trkJump" class="tsk-jump" hidden></button>
