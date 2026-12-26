@@ -1,7 +1,7 @@
 """Маршруты «Входящие» с колокольчиком (``inbox.py``): лента новых сообщений всех каналов, «прочитано» в пульте,
 ответ черновиком. Пока — владелец (мосты и почта лежат у пользователя сервера)."""
 
-from gas_pult import inbox, member_reply
+from gas_pult import inbox, member_reply, mytasks
 from gas_pult import messengers as M
 from gas_pult.routes.messengers import scope
 
@@ -65,10 +65,13 @@ def inbox_chat(self, q: dict):
 def inbox_task(self, b: dict):
     """POST /api/inbox/task — «Сделать задачей» из строки ленты: одна задача ядра задач с ``src`` (id строки)"""
     with scope(self):
-        row = next((r for r in inbox.gather() if r["id"] == str(b.get("id") or "")), None)
+        row = next((r for r in inbox.cached()[0] if r["id"] == str(b.get("id") or "")), None)
     if row is None:
         raise LookupError("сообщения уже нет в ленте — обновите список")
-    return inbox.make_task(row, self.panel.tasks)
+    if self.who()[1] == "owner":
+        return inbox.make_task(row, self.panel.tasks)
+    book = mytasks.book(self.panel.cfg.data, self.terms_uid())                  # личный список (T550)
+    return inbox.make_task(row, book, by="member")
 
 
 GET = {"/api/inbox": inbox_get, "/api/inbox/chat": inbox_chat, "/api/inbox/replies": inbox_replies}

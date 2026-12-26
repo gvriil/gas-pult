@@ -65,7 +65,7 @@ export async function open() {
   let tab = "msg", ch = "", data = { items: [], channels: [], total: 0, counts: {} }, pult = { items: [] };
   const bg = sSheet(hv("int.messengers"), tr("Входящие", "Inbox"), `<div id="ibBox"><div class="ib-empty">${tr("Загружаю…", "Loading…")}</div></div>`, () => {}, tr("Свернуть", "Minimize"));
   const box = bg.querySelector("#ibBox");
-  const mk = meta?.role === "owner";            // T574: «В задачу» прямо в строке — 2 нажатия вместо 4 (задачи — у владельца, T550)
+  const mk = PERS();            // T574: «В задачу» прямо в строке — 2 нажатия вместо 4; у участника и админа — в личный список (T550)
   const row = (x) => `<div class="ib-w"><button type="button" class="ib-row${x.unread ? " un" : ""}" data-id="${esc(x.id)}"><div class="h">${x.unread ? '<span class="dot"></span>' : ""}<b>${esc(x.from || x.channel || "")}</b><span>${esc(x.channel || "")}</span><time>${esc(hhmm(x.ts))}</time></div><div class="l">${esc(x.line || "")}</div></button>${mk ? `<button type="button" class="ib-mk" data-mk="${esc(x.id)}">${ic("plus")}${tr("В задачу", "To task")}</button>` : ""}</div>`;
   let replies = [];
   const loadReplies = async () => { if (!MINE) return; try { replies = (await api("/api/inbox/replies")).items.filter((r) => r.state === "wait" || r.state === "failed"); paint(); } catch (e) { /* список — не главное */ } };
@@ -112,14 +112,14 @@ export async function open() {
     const sh = sSheet(hv("int.messengers"), x.from || x.channel || tr("Сообщение", "Message"), `<p class="note">${esc(x.channel || "")} · ${esc(hhmm(x.ts))}${x.addr ? " · " + esc(x.addr) : ""}</p><div id="ibThread"><p>${esc(x.line)}</p></div>
       ${CAN ? `<div class="field"><textarea id="ibText" rows="4" maxlength="2000" placeholder="${MEM ? tr("Ответ — уйдёт с вашей почты после вашего «Да»", "Reply — sent from your mailbox after you press “Yes”") : tr("Ответ — уйдёт после вашего «Да»", "Reply — sent after you press “Yes”")}" aria-label="${tr("Ответ", "Reply")}"></textarea></div>
         <button class="btn cc-main" id="ibSend" type="button">${tr("Подготовить ответ", "Prepare reply")}</button>` : `<p class="note">${tr("Ответить отсюда нельзя — только прочитать.", "You cannot reply from here — read only.")}</p>`}
-      ${OWN ? `<button class="btn ghost" id="ibTask" type="button">${ic("plus")}${tr("Сделать задачей", "Make a task")}</button>` : ""}
+      ${PERS() ? `<button class="btn ghost" id="ibTask" type="button">${ic("plus")}${tr("Сделать задачей", "Make a task")}</button>` : ""}
       <button class="btn ghost" id="ibRead" type="button">${ic("check")}${tr("Прочитано", "Mark read")}</button><div id="ibOut"></div>`, () => {}, tr("Закрыть", "Close"));
     if (x.chat) api(`/api/inbox/chat?svc=${encodeURIComponent(x.svc)}&chat=${encodeURIComponent(x.chat)}&limit=30`).then((r) => {       // переписка (#1049)
       const m = r.messages || []; if (!m.length) return;
       sh.querySelector("#ibThread").innerHTML = m.map((y) => `<div class="ib-msg${y.mine ? " me" : ""}"><small>${esc(y.mine ? tr("Вы", "You") : y.from || "")} · ${esc(hhmm(y.ts))}</small>${y.subject ? `<b>${esc(y.subject)}</b>` : ""}<div>${esc(y.text || "")}</div></div>`).join("");
       sh.querySelector("#ibThread").scrollTop = 1e6;
     }).catch(() => { /* адрес переписки ещё не выложен — остаётся первая строка */ });
-    if (OWN) sh.querySelector("#ibTask").onclick = () => busy(sh.querySelector("#ibTask"), "…", async () => {      // T378: одно нажатие — задача ядра задач
+    if (PERS()) sh.querySelector("#ibTask").onclick = () => busy(sh.querySelector("#ibTask"), "…", async () => {      // T378: одно нажатие — задача ядра задач
       try {
         const t = await api("/api/inbox/task", { id: x.id });
         // T505: человек остаётся в карточке сообщения; «Открыть задачу» — одно нажатие вместо 5–6 через список

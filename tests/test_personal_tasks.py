@@ -137,3 +137,16 @@ def test_ui_shows_button_to_people_and_skips_tracks():
     html, js = (root / "index.html").read_text("utf-8"), (root / "js" / "tasks.js").read_text("utf-8")
     assert "b.hidden = !PERS() || SIM.on;" in html and 'sb.hidden = !PERS() || !SIM.on;' in html
     assert 'if (meta?.role === "owner") api("/api/tracks")' in js                  # «Поручения» — только владельцу
+
+def test_inbox_make_task_goes_to_personal_list(web, monkeypatch):  # noqa: F811
+    from gas_pult import inbox
+    p, base = web
+    tk = setup(p)
+    row = {"id": "mail:a:9", "svc": "mail", "chat": "a:9", "from": "Магазин", "ts": 5.0, "line": "Счёт", "reply": True}
+    monkeypatch.setattr(inbox, "cached", lambda now=None: ([dict(row)], []))
+    before = p.tasks.list()
+    st, _, t = req(base, "/api/inbox/task", {"id": "mail:a:9"}, tk[A])
+    assert st == 200 and t["src"] == "mail:a:9" and t["by"] == "member"
+    assert req(base, "/api/inbox/task", {"id": "mail:a:9"}, tk[A])[2].get("dup") is True       # второй раз — та же
+    assert titles(base, tk[A]) == [t["title"]] and titles(base, tk[B]) == [] and p.tasks.list() == before
+    assert req(base, "/api/inbox/task", {"id": "mail:a:9"}, tk[VIEW])[0] == 403
