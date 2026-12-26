@@ -1442,10 +1442,16 @@ def handler(panel: Panel):
             _, role, uid = self.who()
             return None if role == "owner" or uid is None else panel.people.tenant(uid)
 
+        def own_origin(self) -> bool:
+            """Страница — наша: тот же адрес, что в Host, или точный адрес из ``origins`` настроек. Прокси вправе
+            подменить Host (t.lagoda.app → lagoda.app, 26.12: «Да» и «Нет» не работали). Заголовкам прокси не верим."""
+            origin = self.headers.get("Origin", "")
+            return (not origin or urllib.parse.urlparse(origin).netloc == self.headers.get("Host", "")
+                    or origin in panel.cfg.origins)
+
         def same_origin(self) -> None:
             """«Да» — только со страницы панели: чужой сайт с нашей cookie не пройдёт (cookie и так SameSite=Strict)."""
-            origin = self.headers.get("Origin", "")
-            if origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host", ""):
+            if not self.own_origin():
                 raise ValueError("запрос не со страницы панели")
 
         def drafts_check(self):
@@ -2190,8 +2196,7 @@ def handler(panel: Panel):
             key = wsock.accept(self.headers)
             if not key:
                 return self.json({"error": "нужен WebSocket"}, 400)
-            origin = self.headers.get("Origin", "")
-            if origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host", ""):
+            if not self.own_origin():
                 return self.json({"error": "запрос не со страницы пульта"}, 403)    # чужой сайт с нашей cookie
             self.close_connection = True
             self.wfile.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
