@@ -167,7 +167,7 @@ def test_ui_static():
     assert 'data-space="tasks"' in index and 'data-space="demo"' not in index      # «Демо и тесты» — не наверху
     assert "data-demo-here" in index and "return demoSheet();" in index            # а в «Подсказать»
     assert 'part("tasks").then(() => tasksOpen()' in index and '"/api/tasks/run"' in index
-    assert "function taskSheet(t)" in part and "tasksOpen" not in index.split("function tasksCount")[0][-2000:]
+    assert "function taskSheet(t, ret)" in part and "tasksOpen" not in index.split("function tasksCount")[0][-2000:]
 
 
 def test_e2e_tasks_demo():

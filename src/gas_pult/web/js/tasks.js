@@ -316,9 +316,9 @@ function runRows(t) {
 const runMore = (t) => [t.files?.length && infoRow("file", "Файлы и ссылки", t.files.join(" · ")),
   t.tries?.length > 1 && infoRow("refresh", "Попытки: " + t.tries.length, t.tries.map((r) => r.who + (r.note ? " — " + r.note : "")).join("; "))].filter(Boolean);
 
-function taskSheet(t) {
+function taskSheet(t, ret) {                            // ret — куда вернуть вместо списка задач (например, во «Входящие», T519)
   if (t.kind === "decision") {                          // карточка решения и словарь терминов (решение 0012) — своя часть
-    return part("decision").then((m) => m.open(t, { set: taskSet, back, chatName,
+    return part("decision").then((m) => m.open(t, { set: taskSet, back: ret || back, chatName,
       openChat: (x) => x.chat_now !== current && openSession(x.chat_now),
       ask: (title, hint, save) => textSheet(title, "", hint, save) })).catch((e) => toast(errText(e, "Не открылось"), 4000));
   }
@@ -358,9 +358,9 @@ function taskSheet(t) {
   const SECOND = /^(Отметить «Срочно»|Снять «Срочно»|Ждёт меня|Открыть источник|Снимок экрана|Скопировать команду|Скопировать черновик)/;
   const body = a.slice(0, -1), del = a.at(-1), second = body.filter((x) => SECOND.test(x.label || "")), first = body.filter((x) => !second.includes(x));
   const facts = [t.urgent === true ? tr("срочно", "urgent") : "", KIND_T[t.kind], t.who ? tr("ответственный: ", "owner: ") + t.who : "", t.by ? tr("поставил: ", "set by: ") + t.by : "", t.result ? tr("последний запуск: код ", "last run: code ") + t.result.code : ""].filter(Boolean).join(" · ");
-  const more = () => { helpSheet("sheet.tasks"); sheet("Ещё: " + t.title, [{ label: "К карточке", icon: "back", run: () => taskSheet(t) },
+  const more = () => { helpSheet("sheet.tasks"); sheet("Ещё: " + t.title, [{ label: "К карточке", icon: "back", run: () => taskSheet(t, ret) },
     ...(facts ? [{ info: true, icon: KIND_IC[t.kind] || "tasks", label: facts }] : []), ...second, ...runMore(t), del]); };
-  sheet(t.title, [{ label: tr("К списку задач", "Back to tasks"), icon: "back", sub: tr("на то же место", "to the same place"), run: back }, { info: true, icon: KIND_IC[t.kind] || "tasks", label: tr("Дальше: ", "Next: ") + (t.next || "—"),
+  sheet(t.title, [{ label: tr("К списку задач", "Back to tasks"), icon: "back", sub: tr("на то же место", "to the same place"), run: ret || back }, { info: true, icon: KIND_IC[t.kind] || "tasks", label: tr("Дальше: ", "Next: ") + (t.next || "—"),
     sub: [ST_T[t.status], t.due ? tr("срок ", "due ") + t.due : ""].filter(Boolean).join(" · ") }, ...runRows(t), ...first,
     { label: "Ещё…", icon: "more", sub: "срочно, ждёт меня, источник, удалить", run: more }]);
 }

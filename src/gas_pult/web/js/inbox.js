@@ -60,6 +60,9 @@ export function init() {
 const hhmm = (ts) => { const d = new Date(ts * 1000), now = new Date(); const p = (n) => String(n).padStart(2, "0");
   return d.toDateString() === now.toDateString() ? `${p(d.getHours())}:${p(d.getMinutes())}` : `${p(d.getDate())}.${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 
+// «К списку задач» из карточки, открытой из «Входящих», ведёт обратно во «Входящие», а не в общий список задач (T519)
+const toInbox = () => { document.querySelectorAll(".sheet-bg").forEach((x) => x.remove()); part("inbox").then((m) => m.open()); };
+
 export async function open() {
   const cc = await part("connectcard");
   let tab = "msg", ch = "", data = { items: [], channels: [], total: 0, counts: {} }, pult = { items: [] };
@@ -127,7 +130,7 @@ export async function open() {
           <button class="btn cc-main" id="ibOpenTask" type="button">${tr("Открыть задачу", "Open the task")}</button>`;
         sh.querySelector("#ibTask").hidden = true;
         sh.querySelector("#ibOpenTask").onclick = async () => {
-          try { await part("tasks"); await tasksLoad(); sh.remove(); box.closest(".sheet-bg")?.remove(); taskSheet(t); }
+          try { await part("tasks"); await tasksLoad(); sh.remove(); box.closest(".sheet-bg")?.remove(); taskSheet(t, toInbox); }
           catch (e3) { toast(tr("Не открылось — «Задачи» в шапке", "Could not open — use Tasks in the header"), 4000); }
         };
       } catch (err) { sh.querySelector("#ibOut").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(cc.human(err.message))}</span></div>`; }
@@ -157,7 +160,7 @@ export async function open() {
       try {
         const t = await api("/api/inbox/task", { id: mkb.dataset.mk });
         mkb.textContent = tr("Открыть задачу", "Open the task"); mkb.removeAttribute("data-mk");
-        mkb.onclick = async () => { try { await part("tasks"); await tasksLoad(); bg.remove(); taskSheet(t); } catch (e3) { toast(tr("Не открылось — «Задачи» в шапке", "Could not open — use Tasks in the header"), 4000); } };
+        mkb.onclick = async () => { try { await part("tasks"); await tasksLoad(); bg.remove(); taskSheet(t, toInbox); } catch (e3) { toast(tr("Не открылось — «Задачи» в шапке", "Could not open — use Tasks in the header"), 4000); } };
         toast(t.dup ? tr("Задача уже есть", "The task already exists") : tr("Задача создана", "Task created"), 2500);
       } catch (err) { toast(cc.human(err.message), 4000); }
     });
