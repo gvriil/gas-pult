@@ -3249,6 +3249,52 @@
    }
   },
 
+  "/api/spaces/setup/plan": {
+   "post": {
+    "summary": "Предпросмотр: что будет создано, без изменений; like — по образцу (владелец)",
+    "tags": [
+     "Пространства"
+    ],
+    "operationId": "post_spaces_setup_plan",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "like": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/providers": {
    "get": {
     "summary": "Голосовые поставщики: настройки и голоса ElevenLabs; POST — сохранить",
@@ -6036,6 +6082,54 @@
       "session": []
      }
     ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/spaces/setup/invite": {
+   "post": {
+    "summary": "Приглашение человеку, чья карточка создана мастером (владелец)",
+    "tags": [
+     "Пространства"
+    ],
+    "operationId": "post_spaces_setup_invite",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "uses": {},
+         "space": {},
+         "ttl": {}
+        }
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "description": "успех",
@@ -10045,6 +10139,49 @@
       }
      }
     },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/spaces/health": {
+   "get": {
+    "summary": "Готовность пространства: что установлено, настроено и требует входа (владелец)",
+    "tags": [
+     "Пространства"
+    ],
+    "operationId": "get_spaces_health",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "space",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "description": "успех",
@@ -14636,6 +14773,43 @@
    }
   },
 
+  "/api/spaces/setup/start": {
+   "post": {
+    "summary": "Создать пространство по настройкам мастера (владелец)",
+    "tags": [
+     "Пространства"
+    ],
+    "operationId": "post_spaces_setup_start",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "job": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/confirm/check": {
    "post": {
     "summary": "Подтвердили ли вход кнопкой в боте",
@@ -15732,6 +15906,56 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/spaces/setup/retry": {
+   "post": {
+    "summary": "Повторить шаг создания без создания заново (владелец)",
+    "tags": [
+     "Пространства"
+    ],
+    "operationId": "post_spaces_setup_retry",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "space": {},
+         "step": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "job": {}
+         }
         }
        }
       }
@@ -18174,6 +18398,55 @@
    }
   },
 
+  "/api/spaces/setup": {
+   "get": {
+    "summary": "Мастер пространства: шаблоны, инструменты, поставщики и ход создания (владелец)",
+    "tags": [
+     "Пространства"
+    ],
+    "operationId": "get_spaces_setup",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "space",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "job": {},
+          "enabled": {},
+          "templates": {},
+          "jobs": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/space/budget/add": {
    "post": {
     "summary": "«+ добавить» к бюджету пространства",
@@ -18714,6 +18987,53 @@
    }
   },
 
+  "/api/spaces/archive": {
+   "post": {
+    "summary": "Пространство в архив: копия и корзина сервера (владелец)",
+    "tags": [
+     "Пространства"
+    ],
+    "operationId": "post_spaces_archive",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "space": {},
+         "confirm": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/setup/code": {
    "post": {
     "summary": "Мастер: код входа — в окно",
@@ -18808,6 +19128,57 @@
    }
   },
 
+  "/api/spaces/setup/template": {
+   "post": {
+    "summary": "Сохранить или удалить свой шаблон пространства (владелец)",
+    "tags": [
+     "Пространства"
+    ],
+    "operationId": "post_spaces_setup_template",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "drop": {},
+         "opts": {},
+         "title": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "templates": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/shell/list": {
    "get": {
     "summary": "Вкладки терминала: окна ubuntu-shell*, занята ли, скрыта ли",
@@ -18888,6 +19259,52 @@
          "properties": {
           "result": {}
          }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/spaces/backup": {
+   "post": {
+    "summary": "Резервная копия пространства на сервере (владелец)",
+    "tags": [
+     "Пространства"
+    ],
+    "operationId": "post_spaces_backup",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "space": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
         }
        }
       }

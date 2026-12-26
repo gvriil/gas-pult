@@ -532,6 +532,7 @@ function demoApi(path, body) {
   if (path.split("?")[0] === "/api/overview") return demoOverview(path);
   if (path === "/api/subscriptions") return demoSubs();
   if (path.split("?")[0] === "/api/people/linux") return demoLinux(path, body);
+  if (path.startsWith("/api/spaces/setup") && (body || path.includes("space="))) return demoWizard(path, body);
   if (path === "/api/people/name") { (demoApi.pn ||= {})[body.id] = body.name; return demoApi("/api/people"); }   // имя — в памяти демо
   if (path.split("?")[0].startsWith("/api/memory")) {       // «Что пульт помнит обо мне»: живёт до перезагрузки демо
     const M = (demoApi.mem ||= { on: true, items: [{ id: "m1", text: "Пишу коротко, по-русски, без канцелярита", at: Date.now() / 1000 - 86400 * 3 | 0, src: "me" }, { id: "m2", text: "Работаю с магазином бытовой техники", at: Date.now() / 1000 - 86400 | 0, src: "chat" }], trash: [], text_max: 500, items_max: 200 });
@@ -890,6 +891,8 @@ function demoApi(path, body) {
   const demoBud = { daily: 4, period_days: 30, reserve: 120, spent: 97.4, today: 9.2, left: 22.6, pct: 0.81, over: false, reason: "", day_cap: null, estimate: true,
     text: "сегодня $9.20 · в запасе $22.60 до 01.12 · норма $4.00/день; при нынешнем темпе хватит до 21.11 (оценка по ценам за токены — работает на подписке)" };
   R["/api/spaces"] = params.has("spaces") ? { enabled: true, tenants: [{ slug: "demo", title: "Демо для бухгалтерии", ready: true, budget: demoBud }] } : { enabled: false, tenants: [] };
+  R["/api/spaces/setup"] = demoSetup();                      // мастер пространства: списки и ход (demoWizard — действия)
+  R["/api/spaces/health"] = { space: "demo", title: "Демо для бухгалтерии", rows: [["env", "Окружение", "ok", "работает, диск занят на 16%"], ["claude", "Помощник Claude Code", "ok", "2.1.358 (Claude Code)"], ["bridge", "Браузер человека", "ok", "готов: человек подключает свой компьютер"], ["docs", "Поиск по документам", "off", "выключен"], ["openrouter", "OpenRouter", "ok", "ключ есть"], ["antigravity", "Gemini", "off", "входа нет"]].map(([id, title, state, text]) => ({ id, title, state, text, fix: "", at: Date.now() / 1000 })) };
   R["/api/fallback"] = { chain: demoApi.fb, region: "NL", voice_note: "",
     options: [{ id: "claude", title: "Claude", why: "" }, { id: "openrouter", title: "OpenRouter", why: params.get("orkey") ? "" : "нет ключа" },
               { id: "zai", title: "GLM (Z.ai)", why: "" }, { id: "deepseek", title: "DeepSeek", why: "" }],
@@ -1496,4 +1499,33 @@ function demoQr() {                                   // образец «ДЕМ
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (cell(x, y)) r += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/><g fill="#111">${r}</g><rect x="9" y="13" width="15" height="7" fill="#fff"/><text x="16.5" y="18.4" font-size="5" font-family="sans-serif" font-weight="700" text-anchor="middle" fill="#c00">ДЕМО</text></svg>`;
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+
+// ---------- мастер пространства в демо: ничего на сервере не создаётся, ход идёт по времени ----------
+const SW_STEPS = [["env", "Окружение и диск", "создано, диск 2 ГБ"], ["isolation", "Изоляция от других", "чужое закрыто: 44 попыток, все отклонены"], ["tools", "Инструменты", "Помощник Claude Code, Браузер человека, Поиск по документам"], ["models", "Подписки и модели", "OpenRouter"], ["person", "Человек и права", "Анна: сам выбирает модель"], ["verify", "Проверка ответа", "ответили: OpenRouter"]];
+function demoSetup() {
+  const all = ["claude", "bridge", "docs"], t = (id, title, sub, more = {}) => ({ id, title, sub, own: false, persona: "business_owner", level: "ambassador", tools: all, providers: { openrouter: "owner" }, budget: 3, size: 2, ...more });
+  return { enabled: true, jobs: [], access: [0, 30, 60, 365],
+    templates: [t("free", "Без расходов", "платные API выключены, модель человек подключает сам", { providers: {} }), t("boss", "Руководитель", "сводка, документы, решения кнопкой «Да»"), t("assistant", "Бизнес-ассистент", "поручения, сроки и документы", { budget: 2 }), t("developer", "Разработчик", "терминал, модели и подключения", { budget: 5, size: 4 }), t("staff", "Сотрудник", "заявки и документы, модель задаёте вы", { level: "tester", budget: 1 }), t("test", "Тестовый пользователь", "доступ на 30 дней, расход до $1 в день", { budget: 1, access: 30 })],
+    tools: [["claude", "Помощник Claude Code"], ["bridge", "Браузер человека"], ["docs", "Поиск по документам"]].map(([id, title]) => ({ id, title, sub: "" })),
+    providers: [["openrouter", "OpenRouter", "api", ["off", "owner"]], ["claude", "Claude", "subscription", ["off", "owner", "login"]], ["antigravity", "Gemini", "subscription", ["off", "login"]], ["codex", "Codex", "subscription", ["off", "login"]]].map(([id, title, kind, sources]) => ({ id, title, kind, sources })),
+    personas: [["business_owner", "Владелец или директор бизнеса"], ["developer", "Разработчик или инженер"]].map(([id, title]) => ({ id, title })) };
+}
+async function demoWizard(path, b) {
+  const w = demoApi.sw ||= { at: 0, fixed: !params.has("swfail") }, op = path.split("?")[0].slice("/api/spaces/setup".length);
+  if (op === "/plan" && b.like) return { like: { ...demoSetup().templates[1] } };
+  if (op === "/plan") {
+    if (!b.title) throw new Error("назовите пространство");
+    const paid = b.providers.openrouter === "owner";
+    return { opts: b, paid, rows: [["Пространство", b.title], ["Кому", b.person || b.title], ["Диск", b.size + " ГБ"], ["Доступ", b.access ? b.access + " дней" : "бессрочный"], ["Инструменты", "Помощник Claude Code, Браузер человека"], ["Платный API", paid ? "до $" + b.budget + " в день" : "выключен, расходов нет"]].map(([k, v]) => ({ k, v })) };
+  }
+  if (op === "/template") return { templates: demoSetup().templates };
+  if (op === "/invite") return { path: "/invite/demo-AbCdEfGhIjKlMnOpQr", code: "ROMASHKA-482157", hint: "demo-A", ttl: 604800, uses: 3, access: 0 };
+  if (op === "/start") { w.at = Date.now(); w.opts = { ...b, person: b.person || b.title }; }
+  if (op === "/retry") { w.fixed = true; w.at = Date.now() - 700; }
+  const n = Math.floor((Date.now() - w.at) / 350), stop = !w.fixed && n >= 2;
+  const steps = SW_STEPS.map(([id, title, text], i) => stop && i === 2 ? { id, title, state: "bad", text: "сервер не ответил вовремя", fix: "Повторите шаг: сделанное не пропадёт." }
+    : i < n && !(stop && i > 2) ? { id, title, state: "ok", text } : { id, title, state: i === n && !stop ? "run" : "wait", text: "" });
+  const ready = steps.every((s) => s.state === "ok");
+  return { job: { slug: "kafe-romashka", title: w.opts?.title || "Кафе Ромашка", opts: w.opts || {}, steps, running: !ready && !stop, ready, failed: stop, need_login: false, uid: -1 } };
 }

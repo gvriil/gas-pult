@@ -3570,8 +3570,8 @@ function spaceChips(s) {
 }
 function spacesGroup(list) {                          // группа под своими сессиями — только владельцу
   if (!isBoss() || (!list.length && !spacesInfo?.tenants?.length)) return "";
-  return `<div class="sec-h space-h">${ic("flask")}<span>Пространства</span>${spacesInfo?.tenants?.length ? '<button class="chip" data-space-invite>' + ic("mail") + "Пригласить</button>" + '<button class="chip" data-space-task>' + ic("plus") + "Поставить задачу</button>" + '<button class="chip" data-space-closed>' + ic("folder") + "Закрытые</button>" + (meta?.role === "owner" ? '<button class="chip" data-space-link>' + ic("qr") + "Ссылка</button>" + '<button class="chip" data-space-gemini>Вход Gemini</button>' : "") : ""}</div>`
-    + (spacesInfo?.tenants || []).filter((x) => x.budget).map((x) => `<div class="note space-bud${x.budget.pct >= 0.8 ? " warn" : ""}"><b>${esc(x.title || x.slug)}</b> — ${esc(x.budget.text)} <button class="chip" data-space-add="${esc(x.slug)}">${ic("plus")}${esc(T("bud.add"))}</button> <button class="chip" data-space-mcp="${esc(x.slug)}">${ic("puzzle")}Подключения</button> <button class="chip" data-space-instr="${esc(x.slug)}" data-t="${esc(x.title || x.slug)}">${ic("edit")}Инструкции</button></div>`).join("")
+  return `<div class="sec-h space-h">${ic("flask")}<span>Пространства</span>${meta?.role === "owner" ? '<button class="chip" data-sw-new>' + ic("plus") + "Создать</button>" : ""}${spacesInfo?.tenants?.length ? '<button class="chip" data-space-invite>' + ic("mail") + "Пригласить</button>" + '<button class="chip" data-space-task>' + ic("plus") + "Поставить задачу</button>" + '<button class="chip" data-space-closed>' + ic("folder") + "Закрытые</button>" + (meta?.role === "owner" ? '<button class="chip" data-space-link>' + ic("qr") + "Ссылка</button>" + '<button class="chip" data-space-gemini>Вход Gemini</button>' : "") : ""}</div>`
+    + (spacesInfo?.tenants || []).filter((x) => x.budget).map((x) => `<div class="note space-bud${x.budget.pct >= 0.8 ? " warn" : ""}"><b>${esc(x.title || x.slug)}</b> — ${esc(x.budget.text)} <button class="chip" data-space-add="${esc(x.slug)}">${ic("plus")}${esc(T("bud.add"))}</button> ${meta?.role === "owner" ? `<button class="chip" data-sw-state="${esc(x.slug)}">${ic("eye")}Состояние</button> ` : ""}<button class="chip" data-space-mcp="${esc(x.slug)}">${ic("puzzle")}Подключения</button> <button class="chip" data-space-instr="${esc(x.slug)}" data-t="${esc(x.title || x.slug)}">${ic("edit")}Инструкции</button></div>`).join("")
     + (projData?.space_projects || []).map(projCard).join("") + (list.length ? list.map(card).join("") : '<div class="empty">В пространствах сессий пока нет.</div>');
 }
 const isBoss = () => meta?.role === "owner" || meta?.role === "admin";   // админ: люди, приглашения, пространства
@@ -3916,6 +3916,8 @@ function sessionsClick(e) {
   if (costClick(e)) return;
   if (e.target.closest("[data-cost-sum]")) return costSheet();
   if (e.target.closest("[data-space-task]")) return spaceTaskForm();
+  if (e.target.closest("[data-sw-new]")) return part("spacewizard").then((m) => m.create()).catch(() => toast("Нет связи", 3000));
+  if (e.target.closest("[data-sw-state]")) return part("spacewizard").then((m) => m.state(e.target.closest("[data-sw-state]").dataset.swState)).catch(() => toast("Нет связи", 3000));
   if (e.target.closest("[data-space-invite]")) return spaceInvite();
   if (e.target.closest("[data-space-closed]")) return ssPickSpace(ssClosed);
   if (e.target.closest("[data-space-link]")) return spaceLink();

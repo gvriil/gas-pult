@@ -117,6 +117,7 @@ from gas_pult import (
     space_mcp,  # noqa: F401 — webapp.* жив (routes/)
     space_projects,
     space_sessions,  # noqa: F401 — webapp.* жив (panel/spaces.py)
+    space_setup,
     spaces,
     speech,  # noqa: F401 — webapp.speech: голос в panel/voice.py, имя живо
     spend,  # noqa: F401 — webapp.* жив (routes/model_keys.py, routes/integrations.py)
@@ -200,7 +201,7 @@ from gas_pult.asr import giga
 from gas_pult.billing import api as billing_api  # noqa: F401 — платежи: маршруты в routes/billing.py; имя живо
 from gas_pult.bot import BUSY, DIALOG, KEYS, PROMPTS, AwaitsChoice, Pult  # noqa: F401 — webapp.BUSY жив (panel/spaces.py)
 from gas_pult.commands import DANGER, FULL, SPACE_RUN, TAIL, execute, extract, in_space  # noqa: F401 — реэкспорт
-from gas_pult.config import Config
+from gas_pult.config import Config, config_dir
 from gas_pult.desktop import (  # noqa: F401 — рабочий стол, ссылки сайтов, «Терминал» — в desktop.py; webapp.* живы
     CDP,
     DESK_COOKIE,
@@ -421,6 +422,10 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
         self.balance_at = 0.0                                        # когда последний раз спрашивали баланс (раз в час)
         self.budget_told: dict[str, str] = {}                        # пространство → день, когда сказали владельцу
         self.budget_cache: dict[str, tuple[float, dict]] = {}       # пространство → (когда, запас)
+        self.space_setup = space_setup.Setup(                       # мастер пространства (26.12)
+            cfg.data, self.people, lambda p: providers.load_keys().get(models.BY_ID[p]["key"], ""),
+            welcome=lambda uid, slug: self.space_welcome(uid, slug, accept=False),
+            test_phase=lambda: cfg.test_phase, token=config_dir() / "claude-oauth-token")
         self.invite_misses = invites.Misses()                        # перебор кодов приглашений — по IP
         self.focus = focus.Focus(cfg.data / "focus.json")            # фокус-ссылки: одна сессия на устройстве
         self.focus.on_auto_extend = self.focus_auto_extended          # «продлено автоматически» — владельцу
