@@ -800,6 +800,8 @@
  "s.conn.mail": "Email",
  "s.conn.mail.owner": "Connect email in the full mode: Settings → “Connect email or messenger”.",
  "s.conn.mail.btn": "Connect email",
+ "s.conn.mail.on": "Connected: {n}",
+ "s.conn.mail.more": "Connect another mailbox",
  "s.conn.admin": "Email and messengers are connected by the space administrator. Tap — they will get your request.",
  "s.conn.ask": "Ask the administrator",
  "s.conn.ask.text": "Please connect my email or messenger to Lagoda.",
