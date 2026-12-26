@@ -23,11 +23,11 @@ import threading
 import time
 from pathlib import Path
 
-from gas_pult import country, invites, personas, space_agy, space_codex, space_sessions, tenants
+from gas_pult import country, invites, models, personas, space_agy, space_codex, space_sessions, tenants
 from gas_pult.config import write_private
 
 BIN = "/usr/local/lib/pult-tenant/bin/pult-tenant"
-COMMANDS = frozenset({"create", "claude", "bridge", "docs", "key", "check", "backup", "destroy"})
+COMMANDS = frozenset({"create", "claude", "bridge", "docs", "key", "check", "backup", "destroy", "restore"})
 FILE = "space_setup.json"
 TIMEOUT = 240                                   # с: самый долгий шаг — установка Claude Code
 STALE = 600                                     # с: «идёт» дольше — панель перезапустили посреди шага
@@ -71,7 +71,8 @@ BUILTIN = [
      "persona": "business_owner", "level": "ambassador", "tools": _ALL, "providers": {"openrouter": OWNER},
      "budget": 1, "size": 2, "access": 30},
 ]
-KEEP = ("persona", "level", "tools", "providers", "budget", "size", "access", "jurisdiction")   # что хранит шаблон
+# что хранит шаблон
+KEEP = ("persona", "level", "tools", "providers", "budget", "size", "access", "renew", "jurisdiction")
 
 TRANSLIT = dict(zip("абвгдезийклмнопрстуфыэ", "abvgdeziyklmnoprstufye", strict=True)) | {
     "ё": "e", "ж": "zh", "х": "h", "ц": "ts", "ч": "ch", "ш": "sh", "щ": "sch", "ъ": "", "ь": "", "ю": "yu", "я": "ya"}
@@ -137,6 +138,7 @@ def clean(b: dict, taken=(), test_phase: bool = False) -> dict:
             "persona": tenants.check_persona(str(b.get("persona") or tenants.DEFAULT_PERSONA)),
             "jurisdiction": tenants.check_jurisdiction(b.get("jurisdiction") or country.DEFAULT_NEW),
             "level": level, "tools": tools, "providers": provs, "access": access,
+            "renew": bool(access) and b.get("renew") is True,
             "budget": _num(b.get("budget", 3), 0, 50, "лимит расхода в день, $"),
             "size": int(_num(b.get("size", 2), 1, 20, "диск, ГБ")),
             "template": str(b.get("template") or "")[:40]}
@@ -159,6 +161,9 @@ def tenant_cmd(args: list[str], stdin: str | None = None, runner=None, timeout: 
         if "password" in low or "a password is required" in low or "парол" in low:
             raise StepError("серверу нужно право sudo на pult-tenant",
                             "Один раз выполните на сервере: sudo bin/pult-tenant-root-install.")
+        if "invalid choice" in low:
+            raise StepError("серверная часть пространств устарела: этой операции в ней ещё нет",
+                            "Один раз выполните на сервере: sudo bin/pult-tenant-root-install.")
         lines = [x.strip() for x in out.splitlines() if x.strip()]
         raise StepError((lines[-1] if lines else f"код {r.returncode}")[:240], "Повторите шаг.")
     return out
@@ -180,7 +185,7 @@ class Setup:
             d = json.loads(self.file.read_text())
         except (OSError, ValueError):
             d = {}
-        return {"jobs": d.get("jobs") or {}, "templates": d.get("templates") or {}}
+        return {k: d.get(k) or {} for k in ("jobs", "templates", "paused", "archived")}
 
     def _change(self, fn):
         with self.lock:
@@ -247,13 +252,39 @@ class Setup:
         t = tenants.load(tenants.check_slug(slug))
         if not t:
             raise LookupError("нет такого пространства")
-        if j := self._load()["jobs"].get(slug):
-            return {k: j["opts"][k] for k in KEEP}
-        person = next((p for p in self.people.list() if p.get("tenant") == slug), {})
-        bud = t.get("budget") or {}
+        person = next(iter(self.persons(slug)), {})
+        provs = {}
+        if "openrouter" in self.keys(slug):
+            provs["openrouter"] = OWNER
+        if self.claude_file(slug):
+            provs["claude"] = OWNER
+        for pid in ("claude", "antigravity", "codex"):
+            if pid not in provs and self.logged_in(slug, pid):
+                provs[pid] = LOGIN
+        base = tenants.paths(slug)["base"]
+        has = {"claude": True, "bridge": (base / "bridge.sha256").exists(), "docs": bool(t.get("docs"))}
+        tools = [x for x in TOOLS if has[x]]
+        opts = (self._load()["jobs"].get(slug) or {}).get("opts") or {}
         return {"persona": t.get("persona") or tenants.DEFAULT_PERSONA, "level": person.get("level") or "tester",
-                "tools": list(TOOLS), "providers": {"openrouter": OWNER} if person.get("paid_models") else {},
-                "budget": bud.get("daily", 3), "size": 2, "access": 0, "jurisdiction": t.get("jurisdiction", "")}
+                "tools": tools, "providers": provs, "budget": (t.get("budget") or {}).get("daily", 3),
+                "size": opts.get("size", 2), "access": opts.get("access", 0), "renew": bool(person.get("renew_days")),
+                "jurisdiction": t.get("jurisdiction", "")}
+
+    def persons(self, slug: str) -> list[dict]:
+        """Живые люди пространства (без проверочных участников)."""
+        return [p for p in self.people.list() if p.get("tenant") == slug and not p.get("synthetic")]
+
+    @staticmethod
+    def keys(slug: str) -> set[str]:
+        from gas_pult import space_models
+        return space_models.keys(slug)
+
+    @staticmethod
+    def claude_file(slug: str) -> bool:
+        try:
+            return (tenants.paths(slug)["claude"] / tenants.OAUTH_FILE).exists()
+        except OSError:
+            return False
 
     # ---------- предпросмотр ----------
     def plan(self, b: dict) -> dict:
@@ -270,11 +301,45 @@ class Setup:
             rows.append((SOURCES[pid][0], say[src]))
         paid = o["providers"].get("openrouter") == OWNER
         rows.append(("Платный API", f"до ${o['budget']:g} в день" if paid else "выключен, расходов нет"))
-        out = {"opts": o, "exists": bool(old), "paid": paid, "rows": [{"k": k, "v": v} for k, v in rows]}
-        if old:
-            now, will = self.like(o["slug"]), {k: o[k] for k in KEEP}
-            out["changes"] = [k for k in KEEP if k != "size" and now.get(k) != will[k]]
-        return out
+        return {"opts": o, "exists": bool(old), "paid": paid, "rows": [{"k": k, "v": v} for k, v in rows]}
+
+    @staticmethod
+    def words(o: dict) -> dict:
+        """Настройки словами — для сравнения «было → станет»."""
+        say = {OFF: "выключен", OWNER: "на вашем подключении", LOGIN: "отдельный вход"}
+        return {"Вид": personas.PERSONAS[o["persona"]]["ru"],
+                "Уровень": "сам выбирает модель" if o["level"] == "ambassador" else "модель задаёте вы",
+                "Инструменты": ", ".join(TOOLS[x][0] for x in TOOLS if x in o["tools"]) or "нет",
+                "Лимит в день": f"${o['budget']:g}",
+                **{SOURCES[p][0]: say[o["providers"].get(p, OFF)] for p in SOURCES}}
+
+    def plan_apply(self, slug: str, b: dict) -> dict:
+        """Что изменится у готового пространства. Название, люди, срок доступа, диск, чаты и файлы не меняются.
+        Уже поставленные инструменты остаются: лишний не мешает, а убрать его — значит сломать открытые чаты."""
+        t = tenants.load(tenants.check_slug(slug))
+        if not t:
+            raise LookupError("нет такого пространства")
+        now = self.like(slug)
+        o = clean({**b, "slug": slug, "title": t.get("title") or slug, "size": now["size"], "access": now["access"],
+                   "jurisdiction": now["jurisdiction"], "tools": [*now["tools"], *(b.get("tools") or [])]},
+                  test_phase=self.test_phase() or now["providers"].get("claude") == OWNER)
+        o["person"] = next(iter(self.persons(slug)), {}).get("name") or o["title"]
+        a, z = self.words(now), self.words(o)
+        return {"opts": o, "people": len(self.persons(slug)),
+                "changes": [{"k": k, "was": a[k], "will": z[k]} for k in a if a[k] != z[k]]}
+
+    def apply(self, slug: str, b: dict) -> dict:
+        p = self.plan_apply(slug, b)
+        if not p["changes"]:
+            raise ValueError("менять нечего: всё уже так")
+        if self.paused(slug):
+            raise ValueError("пространство на паузе — сначала возобновите работу")
+
+        def go(d):
+            uid = (d["jobs"].get(slug) or {}).get("uid") or next((x["id"] for x in self.persons(slug)), None)
+            d["jobs"][slug] = {"opts": p["opts"], "steps": {}, "at": int(self.clock()), "applied": True, "uid": uid}
+        self._change(go)
+        return self._run(slug, "env")
 
     # ---------- ход ----------
     def start(self, b: dict) -> dict:
@@ -353,6 +418,7 @@ class Setup:
 
     def do_models(self, o: dict):
         need, slug = [], o["slug"]
+        self.drop_unused(o)
         for pid, src in o["providers"].items():
             if pid == "openrouter":
                 if not (key := self.key_of("openrouter")):
@@ -366,6 +432,22 @@ class Setup:
             return "login", "нужен вход: " + ", ".join(need)
         return ("ok", ", ".join(SOURCES[p][0] for p in o["providers"])) if o["providers"] else \
             ("skip", "не выбраны: человек подключит своё")
+
+    def drop_unused(self, o: dict):
+        """Шаблон применили к готовому пространству и подключение владельца выключили — убрать его ключ и вход из
+        пространства, а не только спрятать. Отдельные входы людей не трогаем."""
+        slug = o["slug"]
+        if not self._load()["jobs"][slug].get("applied"):
+            return
+        p, q = tenants.paths(slug), shlex.quote
+        if o["providers"].get("claude") != OWNER and self.claude_file(slug):
+            self.sh(slug, f"rm -f {q(str(p['claude'] / tenants.OAUTH_FILE))}")
+        if o["providers"].get("openrouter") != OWNER and "openrouter" in self.keys(slug):
+            name = models.BY_ID["openrouter"]["key"]
+            code = ("import json,os,sys; f=sys.argv[1]; d=json.load(open(f)); d.pop(sys.argv[2],None); "
+                    "h=open(f,'w'); json.dump(d,h); h.close()")
+            self.sh(slug, f"rm -f {q(str(p['config_profiles'] / 'openrouter.json'))}; "
+                          f"/usr/bin/python3 -c {q(code)} {q(str(p['secrets']))} {q(name)}")
 
     def put_claude(self, slug: str):
         """Долгий вход Claude владельца (фаза теста): через буфер tmux пространства — не в строке команды."""
@@ -397,21 +479,31 @@ class Setup:
 
     def do_person(self, o: dict):
         slug = o["slug"]
-        uid = self._load()["jobs"][slug].get("uid")
-        if not uid or not self.people.role(uid):
-            until = int(self.clock() + o["access"] * 86400) if o["access"] else None
-            uid = self.people.add_guest(o["person"], "member", slug, until=until, terms_by_use=True)
+        job = self._load()["jobs"][slug]
+        uids = [p["id"] for p in self.persons(slug)] if job.get("applied") else []
+        if not job.get("applied"):
+            uid = job.get("uid")
+            if not uid or not self.people.role(uid):
+                until = int(self.clock() + o["access"] * 86400) if o["access"] else None
+                uid = self.people.add_guest(o["person"], "member", slug, until=until, terms_by_use=True)
 
-            def go(d):
-                d["jobs"][slug]["uid"] = uid
-            self._change(go)
-        self.people.set_level(uid, o["level"])
+                def go(d):
+                    d["jobs"][slug]["uid"] = uid
+                self._change(go)
+                if o.get("renew"):
+                    self.people.set_renew(uid, o["access"])
+            uids = [uid]
         paid = o["providers"].get("openrouter") == OWNER
-        self.people.set_paid_models(uid, paid, daily_usd=o["budget"] if paid else None)
-        self.people.set_providers(uid, [GATE[p] for p in o["providers"] if p in GATE])
-        if self.welcome and "claude" in o["tools"]:
-            self.welcome(uid, slug)
-        return "ok", f"{o['person']}: " + ("сам выбирает модель" if o["level"] == "ambassador" else "модель задаёте вы")
+        for uid in uids:
+            self.people.set_level(uid, o["level"])
+            self.people.set_paid_models(uid, paid, daily_usd=o["budget"] if paid else None)
+            self.people.set_providers(uid, [GATE[p] for p in o["providers"] if p in GATE])
+        if not uids:
+            return "skip", "людей в пространстве пока нет"
+        if self.welcome and "claude" in o["tools"] and not job.get("applied"):
+            self.welcome(uids[0], slug)
+        how = "сам выбирает модель" if o["level"] == "ambassador" else "модель задаёте вы"
+        return "ok", f"{o['person']}: {how}" if len(uids) == 1 else f"людей: {len(uids)}; {how}"
 
     def do_verify(self, o: dict):
         """Живой ответ каждой модели, у которой есть вход. Нет ни одной — честно говорим, что проверять нечего."""
@@ -472,7 +564,10 @@ class Setup:
         p, q = tenants.paths(slug), shlex.quote
         script = (f"export PATH={q(tenants.path_env(slug))}; echo ver=$(claude --version 2>/dev/null | head -1); "
                   f"echo disk=$(df -P {q(str(p['home']))} | awk 'NR==2{{print $5}}'); "
-                  f"test -s {q(str(p['base'] / 'config/mcp/bridge.token'))} && echo bridge=1; true")
+                  f"test -s {q(str(p['base'] / 'config/mcp/bridge.token'))} && echo bridge=1; "
+                  f"test -x {q(str(p['home'] / '.local/bin/napomni'))} && echo napomni=1; "
+                  f"echo skills=$(ls {q(str(p['claude'] / 'skills'))} 2>/dev/null | wc -l); "
+                  f"echo free=$(test -w {q(str(p['home']))} && echo 1); true")
         try:
             got = dict(x.split("=", 1) for x in self.sh(slug, script).splitlines() if "=" in x)
         except RuntimeError as e:
@@ -482,12 +577,25 @@ class Setup:
         row("env", "Окружение", "bad" if full >= 95 else "ok", f"работает, диск занят на {full}%",
             "Освободите место в пространстве." if full >= 95 else "")
         ver = got.get("ver", "")
-        row("claude", TOOLS["claude"][0], "ok" if ver else "off", ver or "не установлен")
+        row("agent", TOOLS["claude"][0],            # «claude» — это модель: у программы своё имя строки
+             "ok" if ver else "off", ver or "не установлен")
         row("bridge", TOOLS["bridge"][0], "ok" if got.get("bridge") else "off",
             "готов: человек подключает свой компьютер" if got.get("bridge") else "не установлен")
         row("docs", TOOLS["docs"][0], "ok" if t.get("docs") else "off", "включён" if t.get("docs") else "выключен")
-        from gas_pult import space_models
-        have = space_models.keys(slug)
+        row("files", "Файлы и терминал", "ok" if got.get("free") else "bad",
+            "работают" if got.get("free") else "папка не открывается на запись",
+            "" if got.get("free") else "Проверьте место на диске пространства.")
+        row("remind", "Напоминания", "ok" if got.get("napomni") else "off",
+            "включены" if got.get("napomni") else "появятся, когда в пространстве будет человек")
+        n = got.get("skills", "0").strip() or "0"
+        row("skills", "Навыки", "ok" if n != "0" else "off", f"установлено: {n}" if n != "0" else "свои не добавлены")
+        try:
+            from gas_pult import space_mcp
+            names = [x.get("name", "") for x in space_mcp.listing(slug)]
+            row("mcp", "Подключения", "ok" if names else "off", ", ".join(names)[:120] or "ничего не подключено")
+        except Exception as e:
+            row("mcp", "Подключения", "unknown", str(e)[:120] or "не ответили", "Проверьте ещё раз.")
+        have = self.keys(slug)
         for pid, (title, _kind, _src) in SOURCES.items():
             if pid == "openrouter":
                 on, need = pid in have, "ключа нет"
@@ -495,9 +603,26 @@ class Setup:
                 on, need = self.logged_in(slug, pid), "входа нет"
             yes = "ключ есть" if pid == "openrouter" else "вход есть"
             row(pid, title, "ok" if on else "off", yes if on else need)
-        return {"space": slug, "title": t.get("title") or slug, "rows": rows}
+        return {"space": slug, "title": t.get("title") or slug, "rows": rows, "paused": self.paused(slug)}
 
     # ---------- жизненный цикл ----------
+    def paused(self, slug: str) -> bool:
+        return slug in self._load()["paused"]
+
+    def pause(self, slug: str, on: bool) -> dict:
+        """Пауза: людям закрыт вход, новые по ссылке не входят. Данные, права и сроки остаются; начатый ответ агента
+        доработает. Возобновить — тот же вызов с ``on=False``."""
+        slug = tenants.check_slug(slug)
+        if not tenants.load(slug):
+            raise LookupError("нет такого пространства")
+        # включаем: сначала отметка (новые не войдут), потом люди; выключаем — наоборот
+        if on:
+            self._change(lambda d: d["paused"].__setitem__(slug, int(self.clock())))
+        n = self.people.set_paused(slug, on)
+        if not on:
+            self._change(lambda d: d["paused"].pop(slug, None))
+        return {"paused": on, "people": n}
+
     def backup(self, slug: str) -> dict:
         slug = tenants.check_slug(slug)
         if not tenants.load(slug):
@@ -514,9 +639,41 @@ class Setup:
             raise ValueError(f"для подтверждения введите имя пространства: {slug}")
         if slug in self.live:
             raise ValueError("пространство ещё создаётся — подождите")
-        self.cmd(["destroy", slug, "--yes", slug])
-        self._change(lambda d: d["jobs"].pop(slug, None))
+        t = tenants.load(slug)
+        self.pause(slug, True)                          # вход закрыт до переноса
+        try:
+            self.cmd(["destroy", slug, "--yes", slug])
+        except StepError:
+            self.pause(slug, False)
+            raise
+
+        def go(d):
+            d["archived"][slug] = {"title": t.get("title") or slug, "at": int(self.clock()),
+                                   "job": d["jobs"].pop(slug, None)}
+        self._change(go)
         return {"ok": True}
+
+    def archived(self) -> list[dict]:
+        a = self._load()["archived"]
+        return sorted(({"slug": s, "title": x["title"], "at": x["at"]} for s, x in a.items()), key=lambda x: -x["at"])
+
+    def restore(self, slug: str) -> dict:
+        """Вернуть из архива с людьми, чатами и правами. На сервере — ``pult-tenant restore``."""
+        slug = tenants.check_slug(slug)
+        rec = self._load()["archived"].get(slug)
+        if not rec:
+            raise LookupError("в архиве нет такого пространства")
+        self.cmd(["restore", slug])
+        if not tenants.load(slug):
+            raise StepError("пространство не вернулось", "Повторите.")
+
+        def go(d):
+            d["archived"].pop(slug, None)
+            if rec.get("job"):
+                d["jobs"][slug] = rec["job"]
+        self._change(go)
+        self.pause(slug, False)
+        return {"ok": True, "title": rec["title"]}
 
     def catalog(self) -> dict:
         """Списки для мастера: инструменты и поставщики с тем, что возможно сейчас, и кто платит."""
@@ -525,6 +682,7 @@ class Setup:
         for pid, (title, kind, src) in SOURCES.items():
             can = [s for s in src if not (s == OWNER and pid == "claude" and not token)
                    and not (s == OWNER and pid == "openrouter" and not self.key_of("openrouter"))
+                   and not (s == LOGIN and pid == "claude")      # войти в Claude из панели пока негде — не обещаем
                    and not (s == LOGIN and pid == "antigravity" and not space_agy.binary())
                    and not (s == LOGIN and pid == "codex" and not space_codex.binary())]
             provs.append({"id": pid, "title": title, "kind": kind, "sources": can})

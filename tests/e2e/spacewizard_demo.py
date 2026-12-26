@@ -53,6 +53,25 @@ def one(br, base, w, mob, th, shots, errs):
     pg.locator("[data-sw-state]").first.evaluate("(b) => b.click()")
     pg.wait_for_selector("[data-warch]")
     shot(pg, shots, f"6-state-{tag}")
+    pg.click("[data-wpause]")
+    pg.wait_for_selector("text=На паузе")
+    shot(pg, shots, f"7-pause-{tag}")
+    pg.click("[data-wpause]")
+    pg.wait_for_selector("text=На паузе", state="detached")
+    pg.click("[data-wapply]")
+    pg.wait_for_selector("[data-wk='template'][data-wv='free']")
+    assert not pg.locator("#swTitle").count(), f"{tag}: у готового пространства просят название"
+    pg.click("[data-wk='template'][data-wv='free']")
+    pg.click("[data-wgo='plan']")
+    pg.wait_for_selector("[data-wgo='apply']")
+    shot(pg, shots, f"8-changes-{tag}")
+    pg.click("[data-close]")
+    pg.evaluate("() => part('personcard').then((m) => m.open({ id: 7, name: 'Анна' }))")
+    pg.wait_for_selector(".pc-row")
+    shot(pg, shots, f"9-person-{tag}")
+    pg.locator(".pc-row").last.scroll_into_view_if_needed()
+    shot(pg, shots, f"9b-person-{tag}")
+    assert pg.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), f"{tag}: карточка шире экрана"
     ctx.close()
 
 

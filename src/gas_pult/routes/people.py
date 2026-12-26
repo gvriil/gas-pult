@@ -26,6 +26,7 @@ from gas_pult import (
     focus,
     gate,
     invites,
+    person_card,
     space_remind,
     tenants,
     terms,
@@ -345,6 +346,21 @@ def people_access(self, b: dict):
     return {"people": _list(self), **panel.geo.info()}
 
 
+def people_card(self, q: dict):
+    """GET /api/people/card — карточка человека: доступ, модели, инструменты и что из этого работает (владелец)"""
+    return person_card.card(self.panel, int(q.get("id") or 0))
+
+
+def people_renew(self, b: dict):
+    """POST /api/people/renew — продлевать доступ человека самому на ``days`` дней (0 — не продлевать)"""
+    uid, days = int(b.get("id", 0)), int(b.get("days", 0))
+    if days not in invites.ACCESS:
+        raise ValueError("срок доступа: " + ", ".join(str(x) for x in invites.ACCESS) + " дней (0 — не продлевать)")
+    self.panel.people.set_renew(uid, days)
+    adminlog.log(uid, "renew", by=self.who()[2], days=days)
+    return {"ok": True}
+
+
 def people_linux_get(self, q: dict):
     """GET /api/people/linux — «Пользователь Ubuntu» человека: кто сейчас и из кого выбрать (владелец)"""
     return self.panel.linux_choices(int(q.get("id") or 0))
@@ -482,7 +498,7 @@ GET = {"/api/meta": meta, "/api/whatsnew": whatsnew_get, "/api/terms": terms_get
        "/api/team": team_get, TOUR: tour_get,
        "/api/country": country_get, "/api/email": email_get, "/api/passkeys": passkeys_get, "/api/oidc": oidc_get,
        "/api/people": people_get, "/api/people/debug/log": debug_log, "/api/invite/qr": invite_qr,
-       "/api/people/linux": people_linux_get}
+       "/api/people/card": people_card, "/api/people/linux": people_linux_get}
 POST = {"/api/clientlog": clientlog, USES: uses, "/api/prefs": prefs_set, PERSONA: persona_set, "/api/team": team_set,
         "/api/terms/accept": terms_accept, "/api/country": country_set, FEEDBACK: feedback, TOUR: tour_set,
         "/api/passkeys/options": passkeys_options, "/api/passkeys/add": passkeys_add,
@@ -494,6 +510,7 @@ POST = {"/api/clientlog": clientlog, USES: uses, "/api/prefs": prefs_set, PERSON
         "/api/people/remove": people_remove, "/api/people/access": people_access,
         "/api/people/linux": people_linux,
         "/api/people/name": people_name,
+        "/api/people/renew": people_renew,
         "/api/people/paid-models": people_paid_models,
         "/api/logout": logout, "/api/invite/new": invite_new, "/api/invite/device": invite_device,
         "/api/link/tg": link_tg}

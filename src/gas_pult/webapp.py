@@ -429,7 +429,9 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
         self.invite_misses = invites.Misses()                        # перебор кодов приглашений — по IP
         self.focus = focus.Focus(cfg.data / "focus.json")            # фокус-ссылки: одна сессия на устройстве
         self.focus.on_auto_extend = self.focus_auto_extended          # «продлено автоматически» — владельцу
-        self.people.virtual = self.focus.person      # ссылка на пространство — «тестировщик» на срок ссылки (GAS-38)
+        # ссылка на пространство — «тестировщик» на срок ссылки (GAS-38); пространство на паузе — ссылка молчит
+        self.people.virtual = lambda uid: None if (v := self.focus.person(uid)) and v.get("tenant") and \
+            self.space_setup.paused(v["tenant"]) else v
         self.tasks = tasks.Tasks(cfg.data / "tasks.json")            # задачи владельца (#203)
         self.team_msgs = teammsg.TeamMsgs(cfg.data / teammsg.FILE)    # сообщения команды в чат (teammsg.py)
         self.bug_rate = teammsg.Rate(3, 60)                          # «Сообщить об ошибке»: 3 в минуту с устройства
