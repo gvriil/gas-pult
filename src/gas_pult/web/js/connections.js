@@ -263,6 +263,17 @@ export function render(box, d, keep) {
   inp.oninput = () => filter(box);
   box.querySelector("#connReset").onclick = () => { inp.value = ""; filter(box); inp.focus(); };
   if (q) filter(box);
+  tileStatus(box);
+}
+
+// Статус на плитках «Почта для входа», «Уведомления на телефон», «Календарь iCloud/Google»: подключено или нет (T547)
+async function tileStatus(box) {
+  const cc = await part("connectcard"), put = (go, on) => { const t = box.querySelector(`.tile[data-go="${go}"]`); if (!t) return;
+    t.querySelector(".cn-st")?.remove(); t.querySelector(".tl-head")?.insertAdjacentHTML("beforeend", cc.status(on ? "on" : "off")); };
+  if (box.querySelector('.tile[data-go="email"]')) api("/api/email").then((i) => put("email", !!i?.address)).catch(() => {});
+  if (box.querySelector('.tile[data-go="push"]')) api("/api/push/devices").then((i) => put("push", (i?.devices || []).length > 0)).catch(() => {});
+  if (box.querySelector('.tile[data-go="icloud"], .tile[data-go="gcal"]') && meta?.role === "owner" && !meta?.space)
+    api("/api/calendars/keys").then((i) => { for (const c of i?.calendars || []) put(c.kind === "google" ? "gcal" : c.kind, !!c.on); }).catch(() => {});
 }
 
 // Поиск: по названию, назначению и разделу; подразделы (мессенджеры, календари) — по их тексту.
