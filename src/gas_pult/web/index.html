@@ -793,6 +793,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .top h1.sw { cursor: pointer; display: flex; align-items: center; gap: 4px; }
   .top h1.sw .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .top h1.sw .caret { flex: none; display: inline-grid; color: var(--text-secondary); }
+  #navBtn { position: relative; } body.other-wait #navBtn::after { content: ""; position: absolute; top: 8px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--status-approval); box-shadow: 0 0 0 2px var(--bg-canvas); }
+  body.other-wait:has(#navBtn:not([hidden])) .top h1.sw .sig { display: none; }
   .top h1.sw .sig { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--status-approval); }
   .sheet button.on { color: var(--accent-primary); font-weight: 600; } .sheet button.danger, .sheet button.danger .i { color: var(--status-danger); }
   .sheet .cancel { justify-content: center; color: var(--text-secondary); border-top: 1px solid var(--border-subtle); margin-top: 4px; min-height: 44px; font-size: calc(14px * var(--fz, 1)); font-weight: 500; }
@@ -3890,6 +3892,7 @@ function paintSession(s) {
   if (split()) setText($("title"), dn(s));
   else {                                            // телефон: имя ▾ — шторка сессий; точка — что-то ждёт в другой сессии
     const sig = sessions.some((x) => x.id !== s.id && (x.status === "dialog" || isNew(x)));
+    document.body.classList.toggle("other-wait", !!sig);        // точка — на кнопке списка чатов ☰ (T543); у названия остаётся только в запасном случае
     setHTML($("title"), `<span class="nm">${esc(dn(s))}</span><span class="caret">${ic("chev", "s16")}</span>${sig ? '<span class="sig" title="Что-то ждёт в другом чате"></span>' : ""}`);
   }
   // «изменена N назад»: на широком экране — в шапке; на телефоне шапка занята статусом и кнопками — в строке
