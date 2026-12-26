@@ -459,12 +459,13 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .lamp.online { color: var(--status-success); } .lamp.reconnecting { color: var(--text-secondary); }
   .lamp.login, .lamp.attention { color: var(--status-danger); } .lamp.off { color: var(--text-secondary); }
   .msg.flash .bubble { outline: 2px solid var(--border-focus); outline-offset: 2px; transition: outline-color .3s; }
-  .mcopy, .ccopy, .medit, .mrem, .mtask, .magain, .mquote, .mpin { flex: none; }   /* вид — общий .icon-btn.sm */
-  .mcopy:active, .ccopy:active, .medit:active, .mrem:active, .mtask:active, .magain:active, .mquote:active, .mpin:active { background: var(--bg-subtle); }
+  .mcopy, .ccopy, .medit, .mmore { flex: none; }   /* вид — общий .icon-btn.sm */
+  .icon-btn.sm.mmore { width: 44px; height: 44px; min-width: 44px; margin: -6px -6px -6px 0; }   /* зона нажатия 44 px, строка прежней высоты */
+  .mcopy:active, .ccopy:active, .medit:active, .mmore:active { background: var(--bg-subtle); }
   .mcopy:focus-visible, .ccopy:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 1px; }
   .mcopy.done, .ccopy.done, .chat .acts button.done { color: var(--status-success); }
-  @media (hover: hover) { .chat .me .mcopy, .chat .me .medit, .chat .me .mrem, .chat .me .mtask, .chat .me .mpin, .chat .me .mquote { opacity: 0; transition: opacity .15s ease; }
-    .chat .me:hover .mcopy, .chat .me:focus-within .mcopy, .chat .me:hover .medit, .chat .me:focus-within .medit, .chat .me:hover .mrem, .chat .me:focus-within .mrem, .chat .me:hover .mtask, .chat .me:focus-within .mtask, .chat .me:hover .mpin, .chat .me:focus-within .mpin, .chat .me:hover .mquote, .chat .me:focus-within .mquote, .chat .me .mcopy.done { opacity: 1; }
+  @media (hover: hover) { .chat .me .mcopy, .chat .me .medit, .chat .me .mmore { opacity: 0; transition: opacity .15s ease; }
+    .chat .me:hover .mcopy, .chat .me:focus-within .mcopy, .chat .me:hover .medit, .chat .me:focus-within .medit, .chat .me:hover .mmore, .chat .me:focus-within .mmore, .chat .me .mcopy.done { opacity: 1; }
     .mcopy:hover, .ccopy:hover { color: var(--text-primary); background: var(--bg-subtle); } }
   .codebox { position: relative; margin: 8px 0; } .codebox > pre, .md .codebox > pre { margin: 0; padding-top: 36px; } .md .codebox > blockquote { margin: 0; padding-top: 32px; } .codebox > blockquote > :first-child { margin-top: 0; }
   .fgot { display: flex; align-items: center; gap: 6px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); } .fgot .i { flex: none; }
@@ -1784,11 +1785,7 @@ async function copyText(text, what = "Скопировано", quiet = false) {
 // Кнопки «Копировать» в переписке (полный и простой режим, переписка завершённого чата). Разметка — строкой, чтобы
 // morph сравнивал её как есть; блоки кода получают кнопку дообработкой новых узлов (codeCopy) — как ссылки (linkify).
 const copyLbl = () => LT("link.copy", "Копировать");
-const mRemBtn = () => (meta?.role === "viewer" || FOCUS ? "" : `<button type="button" class="icon-btn sm mrem" data-mrem="1" aria-label="Запомнить это" title="Запомнить это">${ic("book", "s16")}</button>`);
-const mPinBtn = (m) => (meta?.role === "viewer" || FOCUS || !m?.text ? "" : `<button type="button" class="icon-btn sm mpin" data-mpin="${m.i}" aria-label="Закрепить сообщение" title="Закрепить или открепить сообщение">${ic("pin", "s16")}</button>`);
-const mQuoteBtn = () => (meta?.role === "viewer" || FOCUS ? "" : `<button type="button" class="icon-btn sm mquote" data-mquote="1" aria-label="${esc(LT("msg.quote", "Ответить на это сообщение"))}" title="${esc(LT("msg.quote", "Ответить на это сообщение"))}">${ic("chat", "s16")}</button>`);
-const mAgainBtn = () => (meta?.role === "viewer" || FOCUS ? "" : `<button type="button" class="icon-btn sm magain" data-magain="1" aria-label="Ответить ещё раз" title="Ответить ещё раз">${ic("refresh", "s16")}</button>`);
-const mTaskBtn = () => (!FOCUS && ((meta?.role === "owner" && !meta?.space) || (meta?.space && meta?.role !== "viewer")) ? `<button type="button" class="icon-btn sm mtask" data-mtask="1" aria-label="${esc(LT("msg.task", "В напоминание или задачу"))}" title="${esc(LT("msg.task", "В напоминание или задачу"))}">${ic("tasks", "s16")}</button>` : "");
+const mMoreBtn = () => (FOCUS ? "" : `<button type="button" class="icon-btn sm mmore" data-mmore="1" aria-haspopup="menu" aria-label="Ещё: ответить, закрепить, в задачу, в документ" title="Ещё">${ic("more", "s16")}</button>`);   // одна кнопка «⋯» у сообщения — как «⋯» у чата (js/msgact.js: more)
 const mCopyBtn = () => `<button type="button" class="icon-btn sm mcopy" data-mcopy="1" aria-label="${esc(LT("copy.msg", "Копировать сообщение"))}" title="${esc(copyLbl())}">${ic("copy", "s16")}</button>`;
 const cCopyBtn = () => `<button type="button" class="icon-btn sm ccopy" data-cpcode="1" aria-label="${esc(LT("copy.code", "Копировать код"))}" title="${esc(LT("copy.code", "Копировать код"))}">${ic("copy", "s16")}</button>`;
 function codeCopy(root) {  // pre и образец текста (цитата) в ответе → обёртка с «Копировать» справа сверху
@@ -1804,18 +1801,16 @@ function copiedFlash(b) {  // «Скопировано» на 1,5 с: значо
   b.__ct = setTimeout(() => { b.innerHTML = b.__html; b.__html = null; b.classList.remove("done"); }, 1500);
 }
 const canEdit = () => meta?.role !== "viewer" && !FOCUS_DEMO();       // «Изменить» своё сообщение (#258, js/edit.js)
-document.addEventListener("click", (e) => {                       // закрепить / открепить сообщение (js/msgact.js)
-  const b = e.target.closest("[data-mpin]"); if (!b) return;
-  e.preventDefault(); const m = hist.find((x) => x.i === +b.dataset.mpin); if (m && current) part("msgact").then((x) => x.togglePin(m, current));
+document.addEventListener("click", (e) => {                       // «⋯» у сообщения: меню действий (js/msgact.js: more)
+  const b = e.target.closest("[data-mmore]"); if (!b) return;
+  e.preventDefault();
+  const el = b.closest(".msg"), chatv = !!el.closest(".chatv-list"), simple = !!el.closest("#sFeed");
+  const m = !chatv && !simple && el.dataset.i ? hist.find((x) => x.i === +el.dataset.i) : null;
+  const ctx = { text: msgText(el), role: el.classList.contains("me") ? "user" : "assistant", ts: m?.ts || "", i: m?.i, chatv, simple,
+    last: !!m && m.role === "assistant" && hist.at(-1)?.i === m.i, w: current, s: cur(), viewer: meta?.role === "viewer",
+    field: SIM.on ? $("sInput") : $("input") };
+  part("msgact").then((x) => x.more(b, ctx));
 });
-document.addEventListener("click", (e) => {                       // «Ответить на это» — цитата в поле ввода (js/msgact.js)
-  const b = e.target.closest("[data-mquote]"); if (!b) return;
-  e.preventDefault(); const t = msgText(b.closest(".msg"));
-  part("msgact").then((m) => m.reply(SIM.on ? $("sInput") : $("input"), t));
-});
-document.addEventListener("click", (e) => { const b = e.target.closest("[data-magain]"); if (b) { e.preventDefault(); const s = cur(); if (s) part("again").then((m) => m.again(s)); } });   // «Ответить ещё раз» (js/again.js)
-document.addEventListener("click", (e) => { const b = e.target.closest("[data-mtask]"); if (b) { e.preventDefault(); const t = msgText(b.closest(".msg")); part("msgact").then((m) => m.menu(b, t, cur())); } });   // «В задачу» / «В напоминание» (js/msgact.js)
-document.addEventListener("click", (e) => { const b = e.target.closest("[data-mrem]"); if (b) { e.preventDefault(); part("memory").then((m) => m.remember(msgText(b.closest(".msg")))); } });   // «Запомнить это» (js/memory.js)
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-medit]"); if (b) part("edit").then(() => editMsg(msgText(b.closest(".msg")) || "")); });
 function msgText(el) {  // исходный текст сообщения (markdown как есть, без разметки)
   const k = el.dataset.key || "", src = el.closest("#sFeed") ? SIM.hist : el.closest(".chatv-list")?.__items || hist;
@@ -4077,9 +4072,9 @@ async function chatView(sid, pid, chat) {              // переписка з�
     const list = bg.querySelector(".chatv-list");
     list.__items = d.items;  // для «Копировать» — исходный текст по номеру (data-n)
     list.innerHTML = (d.more ? '<div class="note">Показаны последние сообщения.</div>' : "") + (d.items.length ? d.items.map((m, n) => m.role === "user"
-      ? `<div class="msg me" data-n="${n}"><div class="bubble">${fileTxt(m.text)}</div><div class="macts">${mTaskBtn()}${mCopyBtn()}</div></div>`
+      ? `<div class="msg me" data-n="${n}"><div class="bubble">${fileTxt(m.text)}</div><div class="macts">${mMoreBtn()}${mCopyBtn()}</div></div>`
       : m.role === "note" ? sysLine(m) : m.human ? `<div class="msg ai"><div class="s-err">${ic("warn")}<span>${esc(m.human[LANG] || m.human.ru)}</span></div></div>`
-      : `<div class="msg ai" data-n="${n}"><div class="bubble md">${md(m.text)}</div><div class="macts">${mTaskBtn()}${mCopyBtn()}</div></div>`).join("") : '<div class="empty">Сообщений нет.</div>');
+      : `<div class="msg ai" data-n="${n}"><div class="bubble md">${md(m.text)}</div><div class="macts">${mMoreBtn()}${mCopyBtn()}</div></div>`).join("") : '<div class="empty">Сообщений нет.</div>');
     list.querySelectorAll(".bubble").forEach(linkify);   // ссылки — и в завершённом чате
     codeCopy(list);
     list.scrollTop = list.scrollHeight;
@@ -4725,7 +4720,7 @@ function renderChat(toBottom) {
   if (!document.hidden && hist.length) store(jk, hist.at(-1).i);
   const aiMsg = (m) => m.human ? `<div class="msg ai" data-i="${m.i}"><div class="s-err"${meta?.role === "owner" ? ` title="${esc(m.text)}"` : ""}>${ic("warn")}<span>${esc(m.human[LANG] || m.human.ru)}</span></div></div>`
     : `<div class="msg ai" data-i="${m.i}"><div class="bubble md">${md(m.text)}</div>
-        <div class="acts">${canSay ? `<button class="btn quiet sm" data-say="${m.i}">${ic("vol", "s16")}Прослушать</button>` : ""}<span class="when" style="margin-left:auto">${esc(localTs(m.ts))}</span>${mPinBtn(m)}${m.i === lastAi ? mAgainBtn() : ""}${mQuoteBtn()}${mTaskBtn()}<button type="button" class="icon-btn sm mcopy" data-mcopy="1" aria-label="${esc(LT("copy.msg", "Копировать сообщение"))}" title="${esc(copyLbl())}">${ic("copy", "s16")}</button></div>${voiceRow(m)}</div>`;
+        <div class="acts">${canSay ? `<button class="btn quiet sm" data-say="${m.i}">${ic("vol", "s16")}Прослушать</button>` : ""}<span class="when" style="margin-left:auto">${esc(localTs(m.ts))}</span>${mMoreBtn()}<button type="button" class="icon-btn sm mcopy" data-mcopy="1" aria-label="${esc(LT("copy.msg", "Копировать сообщение"))}" title="${esc(copyLbl())}">${ic("copy", "s16")}</button></div>${voiceRow(m)}</div>`;
   // GAS-29: ход Claude дописывается в журнал по блоку — последний ответ растёт. Тот же узел, новое содержимое на месте:
   // morph его не пересоздаёт (не «появляется» заново, не мигает), дообработка — как у новых.
   const gm = lastAi != null && box.querySelector(`.msg.ai[data-i="${lastAi}"]`), grown = [];
@@ -4737,9 +4732,9 @@ function renderChat(toBottom) {
   const had =!!box.querySelector(".msg[data-i]"), wasPending = !!box.querySelector(".msg[data-key^='p:']");
   box.querySelectorAll(".msg.enter").forEach((el) => el.classList.remove("enter"));   // прошлые уже появились — при перестановке не повторять
   const fresh = morph(box, (histMore || cut ? '<button class="btn quiet sm" id="older">Показать ранее</button>' : "") + vis.map((m) => tOut(m.ts) + (m.role === "user"
-    ? `<div class="msg me" data-i="${m.i}">${userMsg(m)}${m.queued ? `<div class="state ${QS[m.queued][0]}">${QS[m.queued][1]}</div>` : ""}<div class="macts"><span class="when">${esc(localTs(m.ts))}</span>${canEdit() ? `<button type="button" class="icon-btn sm medit" data-medit="1" aria-label="Изменить и отправить заново" title="Изменить">${ic("edit", "s16")}</button>` : ""}${mRemBtn()}${mPinBtn(m)}${mQuoteBtn()}${mTaskBtn()}${mCopyBtn()}</div></div>`
+    ? `<div class="msg me" data-i="${m.i}">${userMsg(m)}${m.queued ? `<div class="state ${QS[m.queued][0]}">${QS[m.queued][1]}</div>` : ""}<div class="macts"><span class="when">${esc(localTs(m.ts))}</span>${canEdit() ? `<button type="button" class="icon-btn sm medit" data-medit="1" aria-label="Изменить и отправить заново" title="Изменить">${ic("edit", "s16")}</button>` : ""}${mMoreBtn()}${mCopyBtn()}</div></div>`
     : (m.i === NEWI.at ? '<div class="newdiv" data-key="newdiv" role="separator">Новое</div>' : "") + (m.role === "note" ? sysLine(m) : aiMsg(m)))).join("") + tOut(null)
-    + pending.filter((p) => OB ? OB.mine(p) : !p.w || p.w === current).map((p) => `<div class="msg me" data-key="p:${esc(p.id)}"><div class="bubble">${fileTxt(p.text)}</div>${OB ? OB.stateHtml(p) : ""}<div class="macts">${mQuoteBtn()}${mTaskBtn()}${mCopyBtn()}</div></div>`).join("")
+    + pending.filter((p) => OB ? OB.mine(p) : !p.w || p.w === current).map((p) => `<div class="msg me" data-key="p:${esc(p.id)}"><div class="bubble">${fileTxt(p.text)}</div>${OB ? OB.stateHtml(p) : ""}<div class="macts">${mMoreBtn()}${mCopyBtn()}</div></div>`).join("")
     + (lastAi == null || !canEdit() ? "" : `<div class="nextq" data-key="nq:${lastAi}"></div>`)
     + (lastAi == null ? "" : `<div class="cmds" data-key="cmds:${lastAi}"></div>`)       // команды из последнего ответа (renderCmds)
     + '<div class="act off" id="act" data-tour="status" role="status" aria-live="polite"><span class="dot"></span><span class="t"></span><span class="tm"></span><button class="actstop" type="button" data-stopturn hidden aria-label="Остановить ход" title="Остановить ход: переписка и окно останутся">' + ic("stop", "s16") + '<span class="lbl">Остановить</span></button></div><div class="actx" id="actx" hidden></div><div class="steplog" id="actLog" hidden></div>');
@@ -7057,9 +7052,9 @@ async function sOlder(btn) {
 function sMsg(m) {
   const k = m.i != null ? ` data-i="${m.i}"` : "";
   if (m.role === "note") return sysLine(m);
-  if (m.role === "user") return `<div class="msg me"${k}><div class="bubble">${fileTxt(m.text)}</div><div class="macts">${mQuoteBtn()}${mTaskBtn()}${mCopyBtn()}</div></div>`;
+  if (m.role === "user") return `<div class="msg me"${k}><div class="bubble">${fileTxt(m.text)}</div><div class="macts">${mMoreBtn()}${mCopyBtn()}</div></div>`;
   if (m.human) return `<div class="msg ai"${k}><div class="s-err">${ic("warn")}<span>${esc(m.human[LANG] || m.human.ru)}</span></div></div>`;
-  return `<div class="msg ai"${k}><div class="bubble md">${md(m.text)}</div><div class="macts">${sSayBtn(m)}${mQuoteBtn()}${mTaskBtn()}${mCopyBtn()}</div></div>`;
+  return `<div class="msg ai"${k}><div class="bubble md">${md(m.text)}</div><div class="macts">${sSayBtn(m)}${mMoreBtn()}${mCopyBtn()}</div></div>`;
 }
 const sSayBtn = (m) => (m.i != null && (meta?.voices?.length || prov?.keys?.elevenlabs || DEMO) ? `<button type="button" class="btn quiet" data-ssay="${m.i}" style="min-height:44px">${ic("vol", "s16")}${esc(LT("say.msg", "Прослушать"))}</button>` : "");
 // «Прослушать» в простом режиме: тот же плеер, что в полном; ответы берём из простой переписки (UX-обзор T326)
@@ -7080,7 +7075,7 @@ function sRender(toBottom) {
   }
   const had = !!box.querySelector(".msg[data-i]"), wasPending = !!box.querySelector(".msg[data-key^='sp:']");
   box.querySelectorAll(".msg.enter").forEach((el) => el.classList.remove("enter"));
-  const items = SIM.hist.map(sMsg).join("") + (SIM.hist.at(-1)?.role === "assistant" && canEdit() ? `<div class="nextq" data-key="nq:${SIM.hist.at(-1).i}"></div>` : "") + SIM.pending.map((p, i) => `<div class="msg me" data-key="sp:${i}"><div class="bubble">${fileTxt(p.text)}</div>${p.hold ? sHoldHtml(p) : ""}<div class="macts">${mQuoteBtn()}${mTaskBtn()}${mCopyBtn()}</div></div>`).join("");
+  const items = SIM.hist.map(sMsg).join("") + (SIM.hist.at(-1)?.role === "assistant" && canEdit() ? `<div class="nextq" data-key="nq:${SIM.hist.at(-1).i}"></div>` : "") + SIM.pending.map((p, i) => `<div class="msg me" data-key="sp:${i}"><div class="bubble">${fileTxt(p.text)}</div>${p.hold ? sHoldHtml(p) : ""}<div class="macts">${mMoreBtn()}${mCopyBtn()}</div></div>`).join("");
   const fresh = morph(box, (SIM.more ? `<button class="btn quiet sm" type="button" data-solder="1">${esc(T("s.older"))}</button>` : "")
     + (items || (SIM.got === SIM.w ? `<div class="s-empty"><p>${esc(T("s.empty"))}</p></div>` : skelMsgs())));
   const first = !items && SIM.got === SIM.w;          // пустой чат — «Что поручим сегодня?» (js/firstscreen.js, 26.11)
