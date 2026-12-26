@@ -2,7 +2,6 @@
 
 import hashlib
 
-import numpy as np
 import pytest
 
 from gas_pult import bot, providers, speech, voice, webapp
@@ -119,6 +118,7 @@ def test_text_for_two_languages():
 
 
 def test_engine_one_timbre_loads_once(monkeypatch):
+    np = pytest.importorskip("numpy")                                # ядро и CI — без numpy
     loads, asked = [], []
 
     class Model:
@@ -158,6 +158,7 @@ def test_install_checks_sums(monkeypatch, tmp_path):
 
 
 def test_ready_phrases_are_bounded(monkeypatch):
+    np = pytest.importorskip("numpy")                                # ядро и CI — без numpy
     monkeypatch.setattr(service, "POKKA_KEEP", 60_000)
 
     class Model:
