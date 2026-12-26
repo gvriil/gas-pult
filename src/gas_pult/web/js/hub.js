@@ -16,7 +16,12 @@ css.textContent = `
 .hub-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 320px 1fr; }
 .hub-list { overflow-y: auto; border-right: 1px solid var(--border-subtle); padding: 8px 8px 24px; }
 .hub-list h3 { margin: 14px 4px 6px; font-size: calc(12px * var(--fz, 1)); font-weight: 600; text-transform: none; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
-.hub-list h3 button { margin-left: auto; }
+.hub-list h3 button { margin-left: auto; width: auto; flex: none; } .hub-list h3 button + button { margin-left: 4px; }
+.hub-imp { padding: 8px 14px; } .hub-imp label { display: flex; gap: 10px; align-items: center; min-height: 44px; border-bottom: 1px solid var(--border-subtle); } .hub-imp label.off { color: var(--text-muted); }
+.hub-imp input[type=checkbox] { width: 22px; height: 22px; flex: none; } .hub-imp .t { flex: 1; min-width: 0; overflow-wrap: anywhere; } .hub-imp small { display: block; color: var(--text-muted); }
+.hub-bar { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; padding: 10px 14px; background: var(--bg-canvas); border-top: 1px solid var(--border-subtle); }
+.hub-merge { margin: 8px 14px 0; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
+.hub-merge ul { margin: 6px 0; padding-left: 18px; }
 .hub-row { display: flex; width: 100%; gap: 10px; align-items: center; min-height: 52px; padding: 6px 8px; border: 0; border-radius: var(--radius-md); background: none; text-align: left; color: inherit; cursor: pointer; }
 .hub-row:hover, .hub-row.on { background: var(--bg-subtle); }
 .hub-av { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-primary); font-weight: 600; }
@@ -82,7 +87,7 @@ function listHtml() {
   const people = S.people.map((e) => row("human", e.id, e.name, e.channels.map((c) => chip(c.svc)).join("") || "каналов нет"));
   const agents = agentRows().map((a) => row("agent", "s:" + a.id, a.title || a.name, esc(a.name) + (a.status ? " · " + esc(a.status) : "")));
   const free = S.unlinked.map((c) => row("free", "u:" + c.svc + ":" + c.chat, c.title || c.chat, `${chip(c.svc, c.channel)} ${esc(c.line)}`));
-  return `<h3>Люди <button type="button" class="btn ghost sm" data-new="human">+ Человек</button></h3>${people.join("") || `<div class="hub-note">Пока никого. Нажмите «+ Человек» или выберите чат ниже.</div>`}
+  return `<h3>Люди <button type="button" class="btn ghost sm" data-import>Импорт</button><button type="button" class="btn ghost sm" data-new="human">+ Человек</button></h3>${people.join("") || `<div class="hub-note">Пока никого. Нажмите «+ Человек» или выберите чат ниже.</div>`}
     <h3>Агенты</h3>${agents.join("") || `<div class="hub-note">Окон агентов нет.</div>`}
     ${free.length ? `<h3>Не привязаны · ${free.length}</h3>${free.join("")}` : ""}`;
 }
@@ -99,7 +104,10 @@ async function view(id) {
   if (id.startsWith("u:")) return viewFree(v, id);
   const e = S.people.find((x) => x.id === id) || S.agents.find((x) => x.id === id); if (!e) return;
   v.innerHTML = `<div class="hub-head"><button class="icon hub-back" data-back aria-label="К списку">${ic("back")}</button><h3>${esc(e.name)}</h3><button class="btn ghost sm" data-arch="${esc(e.id)}">В архив</button></div>
-    <div class="hub-chs">${e.channels.map((c) => `<span class="hub-chip">${esc(TITLE[c.svc] || c.svc)}${c.value ? " · " + esc(c.value) : ""}${c.chat ? " · чат" : ""}<button class="x" data-unlink="${esc(c.id)}" aria-label="Разъединить" title="Разъединить">×</button></span>`).join("") || `<span class="hub-note" style="padding:0">Каналов нет</span>`}</div>
+    ${(S.merge_suggest || []).filter((m) => m.a.id === e.id || m.b.id === e.id).map((m) => { const o = m.a.id === e.id ? m.b : m.a;
+      return `<div class="hub-merge" data-mbox="${esc(o.id)}"><span>Похоже, это один человек: «${esc(o.name)}» (то же имя).</span> <button class="btn sm" data-mprev="${esc(e.id)}" data-other="${esc(o.id)}">Объединить…</button></div>`; }).join("")}
+    ${(e.merged || []).map((m) => `<div class="hub-merge"><span>Объединён: «${esc(m.name)}». Его каналы — в этой ленте.</span> <button class="btn ghost sm" data-mundo="${esc(m.id)}">Разъединить</button></div>`).join("")}
+    <div class="hub-chs">${e.channels.map((c) => `<span class="hub-chip">${esc(TITLE[c.svc] || c.svc)}${c.value ? " · " + esc(c.value) : ""}${c.chat ? " · чат" : ""}${c.from ? " · из «" + esc(c.from) + "»" : ""}<button class="x" data-unlink="${esc(c.id)}" aria-label="Разъединить" title="Разъединить">×</button></span>`).join("") || `<span class="hub-note" style="padding:0">Каналов нет</span>`}</div>
     <div class="hub-add"><select id="hubKind" aria-label="Канал">${KINDS.map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select><input id="hubVal" placeholder="+79990000000, @ник или почта" aria-label="Адрес"><button class="btn sm" data-addch="${esc(e.id)}">Добавить канал</button></div>
     <div class="hub-feed" id="hubFeed"><div class="hub-note">Загружаю…</div></div>`;
   try {
@@ -149,6 +157,9 @@ export async function open() {
     if (t.closest("[data-x]")) return close();
     if (t.closest("[data-back]")) { bg.classList.remove("hub-pick"); sel = null; return paint(); }
     const r = t.closest("[data-sel]"); if (r) return view(r.dataset.sel);
+    if (t.closest("[data-import]")) return importView();
+    const mp = t.closest("[data-mprev]"); if (mp) return mergePreview(mp.dataset.mprev, mp.dataset.other, mp.closest("[data-mbox]"));
+    const mu = t.closest("[data-mundo]"); if (mu) return post("/api/hub/merge", { act: "undo", id: mu.dataset.mundo });
     const n = t.closest("[data-new]"); if (n) return newForm(n.dataset.new);
     const cr = t.closest("[data-create]"); if (cr) { const name = bg.querySelector("#hubName").value.trim(); if (!name) return toast("Впишите имя", 3000); return post("/api/hub/entity", { act: "create", kind: cr.dataset.create, name }, (e2) => view(e2.id)); }
     const a = t.closest("[data-addch]"); if (a) { const v = bg.querySelector("#hubVal").value.trim(); if (!v) return toast("Впишите адрес", 3000); return post("/api/hub/channel", { act: "add", id: a.dataset.addch, svc: bg.querySelector("#hubKind").value, value: v }); }
@@ -160,6 +171,35 @@ export async function open() {
   });
   if (!(await load())) return close();
   paint();
+}
+
+async function mergePreview(into, other, box) {        // предпросмотр: что поменяется, и только потом «Да»
+  try {
+    const pv = await api("/api/hub/merge", { act: "preview", into, id: other });
+    box.innerHTML = `<b>Объединить «${esc(pv.from.name)}» в «${esc(pv.into.name)}»?</b><ul>${pv.moves.map((m) => `<li>${esc(TITLE[m.svc] || m.svc)}${m.value ? " · " + esc(m.value) : ""}${m.chat ? " · чат" : ""} — в общую ленту</li>`).join("") || "<li>каналов у него нет</li>"}</ul>
+      <span class="hub-note" style="padding:0">Ничего не удаляется и не переносится: каналы остаются у прежней записи, «Разъединить» вернёт всё как было.</span>
+      <div class="acts" style="margin-top:8px"><button class="btn sm" data-mdo>Объединить</button> <button class="btn ghost sm" data-mno>Не надо</button></div>`;
+    box.querySelector("[data-mdo]").onclick = () => post("/api/hub/merge", { act: "merge", into, id: other, confirmed: true }, () => view(into));
+    box.querySelector("[data-mno]").onclick = () => view(into);
+  } catch (e) { toast(e.message, 5000); }
+}
+
+async function importView() {                           // импорт галочками: пульт показывает, человек отмечает
+  sel = null; bg.classList.add("hub-pick"); paint();
+  const v = bg.querySelector(".hub-view");
+  v.innerHTML = `<div class="hub-head"><button class="icon hub-back" data-back aria-label="К списку">${ic("back")}</button><h3>Импорт контактов</h3></div><div class="hub-note">Загружаю…</div>`;
+  let d; try { d = await api("/api/hub/import"); } catch (e) { v.querySelector(".hub-note").textContent = e.message; return; }
+  const items = d.items || [], ok = (c) => !c.group;
+  v.innerHTML = `<div class="hub-head"><button class="icon hub-back" data-back aria-label="К списку">${ic("back")}</button><h3>Импорт контактов</h3><button class="btn ghost sm" data-all>Отметить всех</button></div>
+    <div class="hub-feed"><div class="hub-imp">${items.map((c, i) => `<label class="${ok(c) ? "" : "off"}"><input type="checkbox" data-i="${i}"${ok(c) ? "" : " disabled"}><span class="t">${esc(c.title || c.chat)} ${chip(c.svc, c.channel)}<small>${c.group ? "группа — человеком не станет" : c.source === "contacts" ? "из контактов, переписки нет" : esc(c.line || "")}</small></span></label>`).join("") || `<div class="hub-note">Некого импортировать: все чаты уже привязаны.</div>`}</div></div>
+    <div class="hub-bar"><button class="btn" data-go disabled>Создать людей</button><span class="hub-note" style="padding:0" data-cnt></span></div>`;
+  const boxes = () => [...v.querySelectorAll("input[data-i]:not(:disabled)")], sync = () => { const n = boxes().filter((x) => x.checked).length; v.querySelector("[data-go]").disabled = !n; v.querySelector("[data-cnt]").textContent = n ? `Отмечено: ${n}` : "Отметьте тех, кого нужно завести"; };
+  v.addEventListener("change", sync); sync();
+  v.querySelector("[data-all]")?.addEventListener("click", () => { boxes().forEach((x) => { x.checked = true; }); sync(); });
+  v.querySelector("[data-go]").onclick = () => {
+    const pick = boxes().filter((x) => x.checked).map((x) => items[+x.dataset.i]).map((c) => ({ svc: c.svc, chat: c.chat, name: c.title }));
+    post("/api/hub/import", { items: pick, confirmed: true }, (r) => { toast(`Создано: ${r.created.length}${r.skipped.length ? ", пропущено: " + r.skipped.length : ""}`, 4000); bg.classList.remove("hub-pick"); bg.querySelector(".hub-view").innerHTML = `<div class="hub-note">Готово. Выберите человека слева.</div>`; });
+  };
 }
 
 function newForm(kind) {

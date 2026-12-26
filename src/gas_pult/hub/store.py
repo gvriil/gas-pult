@@ -20,6 +20,7 @@ SVC_KIND = {"telegram": "telegram", "whatsapp": "whatsapp", "max": "max", "maxwe
 BRIDGE_ONLY = ("signal", "vk", "pult")        # без значения контакта: только чат моста; ``pult`` — окно агента
 SVCS = (*SVC_KIND, *BRIDGE_ONLY)
 NAME_MAX, NOTE_MAX, LABEL_MAX, CHAT_MAX = 80, 300, 40, 200
+IMPORT_MAX = 100
 
 DDL = [
     """CREATE TABLE IF NOT EXISTS entities (id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('human', 'agent')),
@@ -63,23 +64,34 @@ class Hub:
             con.execute("PRAGMA journal_mode = WAL")
             for q in DDL:
                 con.execute(q)
+            if "merged_into" not in {r[1] for r in con.execute("PRAGMA table_info(entities)")}:
+                con.execute("ALTER TABLE entities ADD COLUMN merged_into TEXT")      # добавляющая миграция (26.12)
             yield con
         finally:
             con.close()
 
     # ---------- чтение ----------
     def listing(self, archived: bool = False) -> list[dict]:
-        """Сущности с открытыми каналами и ссылкой на пользователя; свежие по имени."""
+        """Сущности с открытыми каналами и ссылкой на пользователя; по имени. Объединённые в другую не показываются
+        отдельно (с ``archived=True`` — показываются, у них ``merged_into``); у главной сущности их каналы идут в общем
+        списке с пометкой ``from`` (имя) и ``from_entity``."""
         with self._db() as c:
-            where = "" if archived else " WHERE archived IS NULL"
+            where = "" if archived else " WHERE archived IS NULL AND merged_into IS NULL"
             ents = [dict(r) for r in c.execute("SELECT * FROM entities" + where + " ORDER BY name COLLATE NOCASE")]
             chans: dict[str, list] = {}
             for r in c.execute("SELECT * FROM channels WHERE closed IS NULL ORDER BY created"):
                 chans.setdefault(r["entity_id"], []).append(dict(r))
             q = "SELECT entity_id, uid FROM user_links WHERE closed IS NULL"
             links = {r["entity_id"]: r["uid"] for r in c.execute(q)}
+            kids: dict[str, list] = {}
+            for r in c.execute("SELECT id, name, merged_into FROM entities WHERE merged_into IS NOT NULL"):
+                kids.setdefault(r["merged_into"], []).append((r["id"], r["name"]))
         for e in ents:
-            e["channels"], e["user"] = chans.get(e["id"], []), links.get(e["id"], "")
+            own = chans.get(e["id"], [])
+            for kid, kname in kids.get(e["id"], []):
+                own += [{**x, "from": kname, "from_entity": kid} for x in chans.get(kid, [])]
+            e["channels"], e["user"] = own, links.get(e["id"], "")
+            e["merged"] = [{"id": k, "name": n} for k, n in kids.get(e["id"], [])]
         return ents
 
     def get(self, eid: str) -> dict:
@@ -196,3 +208,84 @@ class Hub:
             c.execute("UPDATE user_links SET closed=? WHERE entity_id=? AND closed IS NULL", (time.time(), eid))
             self._log(c, "user_unlink", eid)
         return self.get(eid)
+
+    # ---------- объединение: флаг, ничего не переносится и не удаляется; отмена — снять флаг ----------
+    def merge_preview(self, into: str, other: str) -> dict:
+        """Что станет, если ``other`` объединить в ``into``: каналы ``other`` пойдут в общую ленту ``into``."""
+        a, b = self.get(into), self.get(other)
+        if a["id"] == b["id"]:
+            raise ValueError("это один и тот же человек")
+        if a["kind"] != "human" or b["kind"] != "human":
+            raise ValueError("объединяются только люди")
+        if a.get("merged_into") or b.get("merged_into"):
+            raise ValueError("один из них уже объединён — сначала отмените")
+        if b.get("merged"):
+            raise ValueError(f"в «{b['name']}» уже объединены другие — сначала отмените их")
+        if a["user"] and b["user"] and a["user"] != b["user"]:
+            raise ValueError("у обоих своя связь с пользователем пульта — объединять нельзя")
+        return {"into": {"id": a["id"], "name": a["name"]}, "from": {"id": b["id"], "name": b["name"]},
+                "moves": [{"id": c["id"], "svc": c["svc"], "value": c["value"], "chat": bool(c["chat"])}
+                          for c in b["channels"]],
+                "keeps": len(a["channels"]), "user": a["user"] or b["user"]}
+
+    def merge(self, into: str, other: str, confirmed: bool = False) -> dict:
+        """Объединить: только после подтверждения человека. Каналы остаются у ``other`` (с их историей); главная
+        сущность показывает их в своей ленте. Отмена — ``unmerge``."""
+        pv = self.merge_preview(into, other)
+        if not confirmed:
+            raise PermissionError("объединяет человек: подтвердите")
+        with self._db() as c:
+            c.execute("UPDATE entities SET merged_into=? WHERE id=?", (into, other))
+            self._log(c, "merge", into, note=other)
+            self._log(c, "merged_into", other, note=into)
+            if pv["user"] and not self.get(into)["user"]:
+                c.execute("INSERT INTO user_links (entity_id, uid, created) VALUES (?, ?, ?)",
+                          (into, pv["user"], time.time()))
+        return self.get(into)
+
+    def unmerge(self, other: str) -> dict:
+        e = self.get(other)
+        if not e.get("merged_into"):
+            raise LookupError("этот человек не объединён")
+        into = e["merged_into"]
+        with self._db() as c:
+            c.execute("UPDATE entities SET merged_into=NULL WHERE id=?", (other,))
+            self._log(c, "unmerge", into, note=other)
+            self._log(c, "unmerged", other, note=into)
+        return self.get(into)
+
+    def merge_suggest(self) -> list[dict]:
+        """Подсказки «возможно, один человек»: два живых человека с одним именем (без регистра, «ё» = «е»). Объединяет
+        только человек, после предпросмотра."""
+        by: dict[str, list[dict]] = {}
+        for e in self.listing():
+            if e["kind"] == "human" and norm(e["name"]):
+                by.setdefault(norm(e["name"]), []).append(e)
+        return [{"a": {"id": x[0]["id"], "name": x[0]["name"]}, "b": {"id": x[1]["id"], "name": x[1]["name"]},
+                 "why": "то же имя"} for x in by.values() if len(x) == 2]
+
+    # ---------- импорт по галочкам ----------
+    def import_items(self, items: list[dict], confirmed: bool = False) -> dict:
+        """Каждому отмеченному чату — свой человек (или привязка к ``entity``). Только после подтверждения человека;
+        группы не импортируются; занятый чат пропускается с причиной. Один сбой не отменяет остальных."""
+        if not confirmed:
+            raise PermissionError("импортирует человек: подтвердите выбор")
+        out = {"created": [], "linked": [], "skipped": []}
+        for it in list(items or [])[:IMPORT_MAX]:
+            svc, chat = str(it.get("svc") or ""), str(it.get("chat") or "")
+            try:
+                if chat.endswith("@g.us") or chat.endswith("@broadcast") or chat == "status@broadcast":
+                    raise ValueError("группа — не человек")
+                if svc not in SVCS or not chat:
+                    raise ValueError("нужны канал и чат")
+                if (other := self.owner_of(svc, chat)) is not None:
+                    raise ValueError(f"уже привязан к «{other['name']}»")
+                eid = str(it.get("entity") or "")
+                new = not eid
+                if new:                                        # человека заводим, только когда чат точно свободен
+                    eid = self.add_entity("human", _name(it.get("name")) or _name(chat))["id"]
+                self.add_channel(eid, svc, chat=chat, confirmed=True)
+                (out["created"] if new else out["linked"]).append({"entity": eid, "svc": svc, "chat": chat})
+            except (ValueError, LookupError, PermissionError) as e:
+                out["skipped"].append({"svc": svc, "chat": chat, "why": str(e)[:120]})
+        return out

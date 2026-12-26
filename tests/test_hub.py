@@ -208,3 +208,92 @@ def test_light_is_not_green_while_the_running_bridge_is_not_ready(monkeypatch):
         raise M.BridgeError("нет ответа")
     assert feed.lights(st, probe=dead)[0]["state"] == "wait"
     assert feed.lights(st, probe=lambda svc, op, **k: {})[0]["state"] == "ok"      # мост не сообщает ready — как было
+
+
+# ---------- импорт по галочкам, объединение, разъединение (T592, шаг 2) ----------
+
+def test_import_needs_confirmation_skips_groups_and_busy_chats_and_creates_per_item(hub):
+    anna = hub.add_entity("human", "Анна")
+    hub.add_channel(anna["id"], "max", chat="42", confirmed=True)
+    items = [{"svc": "whatsapp", "chat": "1@s.whatsapp.net", "name": "Борис"},
+             {"svc": "whatsapp", "chat": "77@g.us", "name": "Семья"},                 # группа — не человек
+             {"svc": "max", "chat": "42", "name": "Анна"},                           # уже привязан
+             {"svc": "mail", "chat": "b:7", "name": "Магазин", "entity": anna["id"]},  # к существующему
+             {"svc": "icq", "chat": "9", "name": "?"}]
+    with pytest.raises(PermissionError):
+        hub.import_items(items)
+    n_before = len(hub.listing())
+    out = hub.import_items(items, confirmed=True)
+    assert [x["svc"] for x in out["created"]] == ["whatsapp"] and [x["svc"] for x in out["linked"]] == ["mail"]
+    assert [x["why"][:8] for x in out["skipped"]] == ["группа —", "уже прив", "нужны ка"]
+    assert len(hub.listing()) == n_before + 1                                       # лишних людей нет
+    assert hub.owner_of("whatsapp", "1@s.whatsapp.net")["name"] == "Борис"
+    assert hub.owner_of("mail", "b:7")["id"] == anna["id"]
+
+
+def test_merge_is_preview_confirm_and_undo_and_never_moves_or_deletes(hub):
+    a, b = hub.add_entity("human", "Анна К."), hub.add_entity("human", "анна к")
+    hub.add_channel(a["id"], "max", chat="42", confirmed=True)
+    hub.add_channel(b["id"], "whatsapp", chat="1@s", confirmed=True)
+    sug = hub.merge_suggest()
+    assert len(sug) == 1 and {sug[0]["a"]["id"], sug[0]["b"]["id"]} == {a["id"], b["id"]}
+    pv = hub.merge_preview(a["id"], b["id"])
+    assert pv["into"]["id"] == a["id"] and [m["svc"] for m in pv["moves"]] == ["whatsapp"]
+    assert hub.get(b["id"]).get("merged_into") is None                              # предпросмотр ничего не меняет
+    with pytest.raises(PermissionError):
+        hub.merge(a["id"], b["id"])
+    merged = hub.merge(a["id"], b["id"], confirmed=True)
+    assert sorted(c["svc"] for c in merged["channels"]) == ["max", "whatsapp"]
+    assert [c.get("from") for c in merged["channels"] if c["svc"] == "whatsapp"] == ["анна к"]
+    assert [e["id"] for e in hub.listing()] == [a["id"]] and hub.merge_suggest() == []
+    assert hub.owner_of("whatsapp", "1@s")["id"] == b["id"]                  # связь чата осталась у прежней записи
+    hub.unmerge(b["id"])
+    assert sorted(e["id"] for e in hub.listing()) == sorted([a["id"], b["id"]])
+    assert [c["svc"] for c in hub.get(a["id"])["channels"]] == ["max"]
+    assert [x["action"] for x in hub.history(a["id"])][:2] == ["unmerge", "merge"]  # журнал полный
+
+
+def test_merge_refuses_bad_pairs(hub):
+    a, b, ag = hub.add_entity("human", "А"), hub.add_entity("human", "Б"), hub.add_entity("agent", "gp-1")
+    with pytest.raises(ValueError, match="один и тот же"):
+        hub.merge_preview(a["id"], a["id"])
+    with pytest.raises(ValueError, match="только люди"):
+        hub.merge_preview(a["id"], ag["id"])
+    hub.link_user(a["id"], "1")
+    hub.link_user(b["id"], "2")
+    with pytest.raises(ValueError, match="пользователем"):
+        hub.merge_preview(a["id"], b["id"])
+    hub.unlink_user(b["id"])
+    hub.merge(a["id"], b["id"], confirmed=True)
+    c = hub.add_entity("human", "В")
+    with pytest.raises(ValueError, match="уже объединён"):
+        hub.merge_preview(c["id"], b["id"])
+    with pytest.raises(ValueError, match="сначала отмените"):
+        hub.merge_preview(c["id"], a["id"])
+    with pytest.raises(LookupError):
+        hub.unmerge(c["id"])
+
+
+def test_candidates_include_whatsapp_contacts_without_chats_and_mark_groups(hub, monkeypatch, tmp_path):
+    monkeypatch.setattr(M, "svc_dir", lambda svc: tmp_path)
+    monkeypatch.setattr(M, "names_read", lambda d: {"5@s.whatsapp.net": "Вера", "1@s.whatsapp.net": "Анна К.",
+                                                    "9@g.us": "Семья", "6@s.whatsapp.net": ""})
+    c = feed.candidates(rows(), hub)
+    byc = {x["chat"]: x for x in c}
+    assert byc["5@s.whatsapp.net"]["source"] == "contacts" and not byc["5@s.whatsapp.net"]["group"]
+    assert "9@g.us" not in byc and "6@s.whatsapp.net" not in byc           # группы из книги имён и безымянные — нет
+    assert list(byc).count("1@s.whatsapp.net") == 1                         # чат из «Входящих» — один раз
+
+
+def test_new_routes_are_member_only_and_never_send(srv):
+    assert {"/api/hub/import", "/api/hub/merge"} <= set(access.HUB) <= access.SPACE_CLOSED
+    s = fake(srv)
+    with pytest.raises(PermissionError):
+        routes.hub_import(s, {"items": [{"svc": "max", "chat": "42"}]})
+    out = routes.hub_import(s, {"items": [{"svc": "max", "chat": "42", "name": "Анна К."}], "confirmed": True})
+    assert len(out["created"]) == 1
+    a = routes.hub_entity(s, {"kind": "human", "name": "анна к"})
+    assert routes.hub_get(s, {})["merge_suggest"][0]["why"] == "то же имя"
+    first = routes.hub_get(s, {})["people"][0]
+    pv = routes.hub_merge(s, {"act": "preview", "into": first["id"], "id": a["id"]})
+    assert pv["into"]["id"] == first["id"] and pv["from"]["id"] == a["id"] and pv["moves"] == []

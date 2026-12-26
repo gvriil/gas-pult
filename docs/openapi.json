@@ -114,7 +114,8 @@
           "people": {},
           "agents": {},
           "unlinked": {},
-          "suggest": {}
+          "suggest": {},
+          "merge_suggest": {}
          }
         }
        }
@@ -10096,6 +10097,55 @@
    }
   },
 
+  "/api/hub/merge": {
+   "post": {
+    "summary": "объединить двух людей с предпросмотром и отменой (act: preview, merge, undo; id, into)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_merge",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "act": {},
+         "into": {},
+         "id": {},
+         "confirmed": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/q/answers": {
    "get": {
     "summary": "Ответы клиента на анкету",
@@ -18958,6 +19008,106 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/hub/import": {
+   "get": {
+    "summary": "кого импортировать галочками: чаты без привязки и контакты WhatsApp (только чтение)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_hub_import",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "items",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "confirmed",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "summary": "кого импортировать галочками: чаты без привязки и контакты WhatsApp (только чтение)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_import",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "items": {},
+         "confirmed": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {}
+         }
         }
        }
       }
