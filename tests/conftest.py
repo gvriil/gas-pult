@@ -74,7 +74,7 @@ def no_default_tmux(monkeypatch):
     monkeypatch.setenv("GAS_GUARD_LOG", os.path.join(d, "guard.jsonl"))   # журнал охранника Диска — не боевой
     monkeypatch.setenv("GAS_PULT_CLAUDE_JSON", os.path.join(d, "claude.json"))   # MCP — не боевой ~/.claude.json
     monkeypatch.setenv("GAS_PULT_AGY_HOOKS", os.path.join(d, "agy-hooks.json"))   # хук — не боевой ~/.gemini/config
-    os.makedirs(os.path.join(d, "data"))
+    os.makedirs(os.path.join(d, "data"), exist_ok=True)   # фоновый поток прежнего теста мог уже создать её по новой GAS_PULT_DATA_DIR
     from gas_pult import alerts  # CI main (брифинг, бот) — без настоящего gh: тест подставит свой
     monkeypatch.setattr(alerts, "RUN", None)
     alerts._ci_cache.clear()
