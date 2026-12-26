@@ -967,5 +967,14 @@
  "v.seek": "Seek",
  "v.stop": "Stop",
  "msg.more": "More: reply, pin, to task, to document",
- "msg.more.t": "More"
+ "msg.more.t": "More",
+ "login.em.label": "Email linked to the panel",
+ "login.em.hint": "Email is linked in “Settings” after your first sign-in with Telegram.",
+ "login.em.send": "Get a code",
+ "login.em.code": "Code from the email",
+ "login.em.enter": "Sign in",
+ "login.em.resend": "Send a new code",
+ "login.em.back": "Other ways to sign in",
+ "login.tf.hint": "Two-step sign-in is on for you: the code was sent to your email.",
+ "login.tf.back": "Start sign-in again"
 }

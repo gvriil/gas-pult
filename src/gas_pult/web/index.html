@@ -1303,30 +1303,30 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
       </div>
       <div id="loginEmail" hidden>
         <div class="field">
-          <label for="emAddr">Почта, привязанная к пульту</label>
+          <label for="emAddr" data-l="login.em.label">Почта, привязанная к пульту</label>
           <input id="emAddr" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="254" placeholder="name@example.com">
-          <div class="hint">Почту привязывают в «Настройках» после первого входа через Telegram.</div>
+          <div class="hint" data-l="login.em.hint">Почту привязывают в «Настройках» после первого входа через Telegram.</div>
         </div>
-        <button class="btn" id="emSend">Получить код</button>
+        <button class="btn" id="emSend" data-l="login.em.send">Получить код</button>
         <div id="emCodeBox" hidden>
           <div class="field">
-            <label for="emCode">Код из письма</label>
+            <label for="emCode" data-l="login.em.code">Код из письма</label>
             <input id="emCode" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">
           </div>
           <p class="hint" data-l="login.email.late">Если письмо не пришло за 2 минуты — проверьте «Спам» или войдите через Telegram или Face ID.</p>
-          <button class="btn" id="emEnter">Войти</button>
-          <button class="btn ghost" id="emResend">Прислать новый код</button>
+          <button class="btn" id="emEnter" data-l="login.em.enter">Войти</button>
+          <button class="btn ghost" id="emResend" data-l="login.em.resend">Прислать новый код</button>
         </div>
-        <button class="btn ghost" data-login-back>Другие способы входа</button>
+        <button class="btn ghost" data-login-back data-l="login.em.back">Другие способы входа</button>
       </div>
       <div id="login2fa" hidden>
         <div class="field">
-          <label for="tfCode">Код из письма</label>
+          <label for="tfCode" data-l="login.em.code">Код из письма</label>
           <input id="tfCode" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">
-          <div class="hint" id="tfHint">Для вашего входа включён второй фактор: код пришёл на почту.</div>
+          <div class="hint" id="tfHint" data-l="login.tf.hint">Для вашего входа включён второй фактор: код пришёл на почту.</div>
         </div>
-        <button class="btn" id="tfEnter">Войти</button>
-        <button class="btn ghost" data-login-back>Начать вход заново</button>
+        <button class="btn" id="tfEnter" data-l="login.em.enter">Войти</button>
+        <button class="btn ghost" data-login-back data-l="login.tf.back">Начать вход заново</button>
       </div>
       <!-- Лёгкий вход (задача 34): код приглашения → «Как вас зовут?» → панель, без Telegram -->
       <div id="loginInvCode" hidden>
