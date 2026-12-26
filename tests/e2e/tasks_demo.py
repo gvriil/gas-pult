@@ -74,11 +74,10 @@ def run(base: str):
             pg.locator(".sheet button", has_text="80 тыс. ₽").click()
             pg.wait_for_function("() => (document.querySelector('#navTasks').getAttribute('aria-label') || '')"
                                  ".startsWith('Задачи: срочно 1,')")
-            # квадрант руками через ⋯: «Написать Ивану» → «Срочно и важно» (список уже открыт — остались на месте)
+            # срочность руками через ⋯: «Написать Ивану» → «Отметить «Срочно»» (T511: матрица квадрантов убрана)
             pg.wait_for_selector(".sheet[data-tasks] .tsk-c")
             pg.locator(".sheet .tsk-c", has_text="Написать Ивану про доступ").locator("[data-more]").click()
-            pg.locator(".sheet button", has_text="Срочность и важность").click()
-            pg.locator(".sheet button", has_text="Срочно и важно — сделать сейчас").click()
+            pg.locator(".sheet button", has_text="Отметить «Срочно»").click()
             pg.wait_for_function("() => (document.querySelector('#navTasks').getAttribute('aria-label') || '')"
                                  ".startsWith('Задачи: срочно 2,')")
             pg.wait_for_selector(".sheet[data-tasks] .tsk-c.just", state="attached")      # изменённая — подсвечена
