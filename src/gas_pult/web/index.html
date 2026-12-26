@@ -3900,7 +3900,7 @@ function paintSession(s) {
   setSub(`${pBadge}${loud(s) || WAKING.has(s.id) ? `<span class="chip ${st.cls}"><span class="sdot ${st.cls}"></span>${st.label}</span>` : ""}${spaceChips(s)}${split() ? ag : ""}`);   // техническое — в «Подробнее»
   const cb = costBar(s); setHidden($("costPause"), !cb); setHTML($("costPause"), cb);     // пауза по расходу — над полем ввода
   setHTML($("target"), `<span class="sdot ${st.cls}"></span><b>${esc(dn(s))}</b><span class="caret">${ic("chev", "s16")}</span><span>${loud(s) && (split() || !ag) ? st.label : ""}</span>${split() ? "" : ag}`);
-  const ph = turnRunning() && !DRAFT ? ADD_PH : hint || "Напишите…";     // имя чата — в шапке (обзор UI 21.11, А); подсказка Claude — вместо
+  const ph = turnRunning() && !DRAFT ? ADD_PH : "Напишите…";     // имя чата — в шапке (обзор UI 21.11, А); подсказка Claude — вместо
   if ($("input").placeholder !== ph) $("input").placeholder = ph;
   sinfo(s);                                         // под полем ввода — только предупреждения (контекст, лимиты)
   paintWorking(s);
@@ -4578,7 +4578,7 @@ function paintAdd() {                                // «Отправить» �
   b.toggleAttribute("data-add", on); b.setAttribute("aria-label", on ? "Добавить" : "Отправить");
   b.title = on ? "Добавить: сообщение уйдёт после ответа агента" : "";
   const inp = $("input");                           // подпись в самом поле: когда уйдёт сообщение (T502)
-  inp.placeholder = on ? ADD_PH : (hint || "Напишите…");
+  inp.placeholder = on ? ADD_PH : "Напишите…";   // подсказка — только пилюлей над полем, не второй раз в самом поле (T542)
 }
 function paintStopTurn() {
   paintAdd();                           // «Остановить» в строке хода — пока ход идёт, не через минуту (задача 19.12)
