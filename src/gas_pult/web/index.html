@@ -7113,6 +7113,7 @@ function sAct() {
   if (stop.hidden === run) stop.hidden = !run;       // «Остановить» в строке хода — пока ход идёт
   const sb = $("sSend"); if (sb.hasAttribute("data-add") !== run) {           // «Отправить» → «Добавить», пока ход идёт
     sb.toggleAttribute("data-add", run); sb.setAttribute("aria-label", T(run ? "s.add" : "s.send")); sb.title = run ? T("s.add.title") : "";
+    $("sInput").placeholder = T(run ? "s.placeholder.add" : "s.placeholder");   // подпись очереди и в простом режиме (T567)
   }
   const live = fresh && !ACT_OVER.includes(st.phase) && st.since, v = live ? sDur(now - st.since) : "";
   const tm = row.querySelector(".tm"); if (tm.textContent !== v) tm.textContent = v;
