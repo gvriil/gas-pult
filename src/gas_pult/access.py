@@ -56,7 +56,8 @@ OWNER_ONLY |= {"/api/subscriptions"}                               # подпи�
 OWNER_ONLY |= {"/api/codex", "/api/codex/model", "/api/codex/login"}   # Codex — подписка владельца (30.11)
 # Мастер пространства (space_setup.py, 26.12): создаёт на сервере, тратит деньги владельца — админу тоже нет
 OWNER_ONLY |= {"/api/spaces/setup", "/api/spaces/health", "/api/spaces/backup", "/api/spaces/archive",
-               *(f"/api/spaces/setup/{x}" for x in ("plan", "start", "retry", "invite", "template"))}
+               "/api/spaces/pause", "/api/spaces/restore", "/api/people/card", "/api/people/renew",
+               *(f"/api/spaces/setup/{x}" for x in ("plan", "start", "retry", "invite", "template", "apply"))}
 ADMIN_OK |= {"/api/chat/mcp"}
 # Подтверждение кодом (аудит 09.11): сессия браузера моложе суток (``webauth.CONFIRM_FRESH``) выполняет команды на
 # сервере и пишет в терминал только после кода — ответ 403 ``{"code": "confirm", "confirm": "code"}``, панель покажет

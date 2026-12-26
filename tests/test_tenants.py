@@ -385,6 +385,36 @@ def test_meta_jurisdiction_change_resets_profile():
     assert tenant_admin.meta_of(m, "demo", jurisdiction="RU")["profile"] == "gigachat"
 
 
+def test_restore_returns_files_and_description(tmp_path, monkeypatch):
+    fs = FakeSystem(monkeypatch)
+    lay = lay_of(tmp_path)
+    enable(lay.tenants)
+    s = tenant_admin.Sys(out=lambda *_: None, runner=fs.runner)
+    tenant_admin.create(lay, s, "demo", title="Кафе", budget=2.5)
+    p = tenants.paths("demo", lay.tenants)
+    (p["home"] / "note.txt").write_text("моё")
+    monkeypatch.setattr(tenant_admin.shutil, "move", lambda a, b: os.replace(a, b))
+    with pytest.raises(ValueError, match="уже работает"):
+        tenant_admin.restore(lay, s, "demo")
+    tenant_admin.destroy(lay, s, "demo", yes="demo")
+    real = fs.runner
+
+    def runner(argv, **kw):                                               # mount возвращает содержимое образа
+        r = real(argv, **kw)
+        if argv[0] == "mount" and os.path.isdir(argv[1] + ".on-image"):
+            os.rmdir(argv[1])
+            os.replace(argv[1] + ".on-image", argv[1])
+        return r
+    s2 = tenant_admin.Sys(out=lambda *_: None, runner=runner)
+    tenant_admin.restore(lay, s2, "demo")
+    t = tenants.load("demo", lay.tenants)
+    assert t["title"] == "Кафе" and t["budget_usd"] == 2.5                # не описание по умолчанию
+    assert (p["home"] / "note.txt").read_text() == "моё" and lay.fstab.read_text().count("demo.img") == 1
+    assert any(c[:2] == ["usermod", "--unlock"] for c in fs.cmds)
+    with pytest.raises(ValueError):
+        tenant_admin.restore(lay, s2, "nope")
+
+
 def test_destroy_backup_first_then_trash_then_purge(tmp_path, monkeypatch):
     fs = FakeSystem(monkeypatch)
     lay = lay_of(tmp_path)

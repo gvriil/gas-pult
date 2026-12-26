@@ -398,6 +398,56 @@
    }
   },
 
+  "/api/people/renew": {
+   "post": {
+    "summary": "Автопродление доступа человека (владелец)",
+    "tags": [
+     "Люди, вход, приглашения"
+    ],
+    "operationId": "post_people_renew",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "days": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/debug/shell/end": {
    "post": {
     "summary": "Закрыть вкладку терминала отладчика",
@@ -4553,6 +4603,49 @@
    }
   },
 
+  "/api/people/card": {
+   "get": {
+    "summary": "Карточка человека: доступ, модели, инструменты и что работает (владелец)",
+    "tags": [
+     "Люди, вход, приглашения"
+    ],
+    "operationId": "get_people_card",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/retry/check": {
    "get": {
     "summary": "что агент сделал вовне и какие файлы правил в последнем ходе (для «Ответить ещё раз»)",
@@ -5335,6 +5428,53 @@
         "properties": {
          "key": {},
          "until": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/spaces/pause": {
+   "post": {
+    "summary": "Пауза пространства и возобновление: доступ людей (владелец)",
+    "tags": [
+     "Пространства"
+    ],
+    "operationId": "post_spaces_pause",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "on": {},
+         "space": {}
         }
        }
       }
@@ -8790,6 +8930,52 @@
           "total": {},
           "next": {}
          }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/spaces/restore": {
+   "post": {
+    "summary": "Вернуть пространство из архива (владелец)",
+    "tags": [
+     "Пространства"
+    ],
+    "operationId": "post_spaces_restore",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "space": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
         }
        }
       }
@@ -18434,7 +18620,8 @@
           "job": {},
           "enabled": {},
           "templates": {},
-          "jobs": {}
+          "jobs": {},
+          "archived": {}
          }
         }
        }
@@ -20456,6 +20643,57 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/spaces/setup/apply": {
+   "post": {
+    "summary": "Шаблон к готовому пространству: было → станет, затем ход (владелец)",
+    "tags": [
+     "Пространства"
+    ],
+    "operationId": "post_spaces_setup_apply",
+    "x-access": {
+     "role": "owner",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "space": {},
+         "go": {},
+         "opts": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "job": {}
+         }
         }
        }
       }
