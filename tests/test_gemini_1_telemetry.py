@@ -32,7 +32,7 @@ def test_home_quiet_for_user():                                         # №4
 
 
 def test_chat_menu_short_for_user():                                    # №10
-    assert "sheet(dn(s), shortMenu([" in PAGE
+    assert "sheet(dn(s), shortMenu(menuOrder([" in PAGE
     assert '...(s.space || FOCUS ? [] : [{ label: "Сделать чат активным",' in PAGE      # по ссылке /api/active — 403
     assert '...(canRepos(s) ? [{ label: "Репозитории GitHub",' in PAGE            # внутри «Для разработчика»
     assert '...(dev() && devItems.length ? [{ label: "Для разработчика"' in PAGE
