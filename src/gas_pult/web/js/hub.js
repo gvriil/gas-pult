@@ -70,13 +70,13 @@ export async function init() {                       // кнопка в шапк
   for (const [id, anchorId] of [["hubBtn", "settingsBtn"], ["hubBtnS", "sSet"]]) {
     const anchor = document.getElementById(anchorId); if (!anchor) continue;
     const b = document.createElement("button"); b.className = "icon"; b.id = id; b.type = "button";
-    b.setAttribute("aria-label", "Мессенджер"); b.title = "Мессенджер"; b.innerHTML = ic("chat");
+    b.setAttribute("aria-label", LT("hub.title", "Мессенджер")); b.title = LT("hub.title", "Мессенджер"); b.innerHTML = ic("chat");
     anchor.parentElement.insertBefore(b, anchor); b.onclick = open;
   }
 }
 
 async function load() {
-  try { S = await api("/api/hub"); } catch (e) { toast("Мессенджер: " + e.message, 4500); return false; }
+  try { S = await api("/api/hub"); } catch (e) { toast(LT("hub.title", "Мессенджер") + ": " + e.message, 4500); return false; }
   return !!S?.enabled;
 }
 
@@ -148,8 +148,8 @@ const esc2 = (e) => { if (e.key === "Escape" && !document.querySelector(".sheet-
 
 export async function open() {
   if (bg) return;
-  bg = document.createElement("div"); bg.className = "hub-bg"; bg.setAttribute("role", "dialog"); bg.setAttribute("aria-label", "Мессенджер");
-  bg.innerHTML = `<div class="hub-top"><h2>Мессенджер</h2><div class="hub-lights"></div><button class="icon" data-x aria-label="Закрыть">${ic("x")}</button></div>
+  bg = document.createElement("div"); bg.className = "hub-bg"; bg.setAttribute("role", "dialog"); bg.setAttribute("aria-label", LT("hub.title", "Мессенджер"));
+  bg.innerHTML = `<div class="hub-top"><h2>${LT("hub.title", "Мессенджер")}</h2><div class="hub-lights"></div><button class="icon" data-x aria-label="Закрыть">${ic("x")}</button></div>
     <div class="hub-main"><div class="hub-list"><div class="hub-note">Загружаю…</div></div><div class="hub-view"><div class="hub-note">Выберите человека, агента или чат слева.</div></div></div>`;
   document.body.append(bg); document.addEventListener("keydown", esc2);
   bg.addEventListener("click", (e) => {
@@ -210,4 +210,4 @@ function newForm(kind) {
   bg.querySelector("#hubName").focus();
 }
 
-function confirmAsk(text, ok) { if (typeof confirmDanger === "function") confirmDanger(text, ok); else if (confirm(text)) ok(); }
+function confirmAsk(text, ok) { confirmDanger(text, ok); }
