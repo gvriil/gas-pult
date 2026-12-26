@@ -115,8 +115,8 @@ def test_lights_show_connected_waiting_and_login_only(monkeypatch):
                        {"id": "max", "title": "MAX", "connected": True, "running": False},
                        {"id": "telegram", "title": "Telegram", "connected": False, "consented": True},
                        {"id": "vk", "title": "VK", "connected": False, "consented": False}]}
-    assert [(x["svc"], x["state"]) for x in feed.lights(st)] == [("whatsapp", "ok"), ("max", "wait"),
-                                                                 ("telegram", "login")]
+    got = feed.lights(st, probe=lambda svc, op, **k: {"ready": True})
+    assert [(x["svc"], x["state"]) for x in got] == [("whatsapp", "ok"), ("max", "wait"), ("telegram", "login")]
 
 
 def test_timeline_merges_channels_marks_source_and_isolates_a_failure(hub, monkeypatch):
@@ -190,3 +190,21 @@ def test_module_has_no_way_to_send():
     code = "\n".join(p.read_text(encoding="utf-8") for p in [*root.glob("*.py"), Path(routes.__file__)])
     for word in ("propose", '"send"', "reply(", "apply(", "run_own", "_core"):
         assert word not in code, word
+
+
+def test_light_is_not_green_while_the_running_bridge_is_not_ready(monkeypatch):
+    """Настоящий MAX 26.12: мост запущен, но ждёт QR (``ready: false``), запросы висят — огонёк не «на связи»."""
+    st = {"services": [{"id": "maxweb", "title": "MAX", "connected": True, "running": True},
+                       {"id": "whatsapp", "title": "WhatsApp", "connected": True, "running": True}]}
+
+    def probe(svc, op, **k):
+        if svc == "maxweb":
+            return {"linked": True, "ready": False, "qr": True}
+        if svc == "whatsapp":
+            return {"ready": True}
+    assert [(x["svc"], x["state"]) for x in feed.lights(st, probe=probe)] == [("maxweb", "wait"), ("whatsapp", "ok")]
+
+    def dead(svc, op, **k):
+        raise M.BridgeError("нет ответа")
+    assert feed.lights(st, probe=dead)[0]["state"] == "wait"
+    assert feed.lights(st, probe=lambda svc, op, **k: {})[0]["state"] == "ok"      # мост не сообщает ready — как было
