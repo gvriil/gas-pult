@@ -147,6 +147,20 @@ def test_bug_report_task_notify_ack_and_fixed(srv):
     assert len(team_of(srv, "@5")) == 3
 
 
+def test_repeated_bug_report_links_to_open_task_t108(srv):
+    """Тот же текст от того же окна, пока задача открыта: второй задачи нет — у первой «Повторов: N», человеку «уже в
+    работе»; закрыли — новый отчёт заводит новую задачу."""
+    n0 = len(srv["p"].tasks.list())
+    a = call(srv, "/api/bug", {"w": "@5", "text": "Фото не уходит"}, who="fc5")[1]
+    b = call(srv, "/api/bug", {"w": "@5", "text": "  фото  не уходит "}, who="fc5")[1]
+    assert b["task"] == a["task"] and b["repeat"] is True and "уже есть" in b["ack"]["text"]
+    assert len(srv["p"].tasks.list()) == n0 + 1
+    assert srv["p"].tasks.get(a["task"])["next"].startswith("Повторов: 1. Проверить отчёт")
+    srv["p"].tasks.update(a["task"], {"status": "done"})
+    d = call(srv, "/api/bug", {"w": "@5", "text": "Фото не уходит"}, who="fc5")[1]
+    assert d["task"] != a["task"] and not d.get("repeat")
+
+
 def test_bug_rate_limit_text_limit_and_rights(srv):
     for i in range(3):
         assert call(srv, "/api/bug", {"w": "@5", "text": f"раз {i}"}, who="fc5")[0] == 200
