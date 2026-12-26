@@ -17242,6 +17242,62 @@
    }
   },
 
+  "/api/hub/send": {
+   "post": {
+    "summary": "отправить текст человеку по выбранному каналу кнопкой в панели (нажатие и есть «Да»)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_send",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "CONFIRM"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "text": {},
+         "cid": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {},
+          "id": {},
+          "svc": {},
+          "to": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/model": {
    "post": {
     "summary": "Сменить модель сессии; `keep` — только запомнить для перезапуска",
