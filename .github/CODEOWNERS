@@ -1,0 +1,11 @@
+# Кто отвечает за код. Запрос на проверку уходит владельцу репозитория; обязательным ревью он становится только если
+# в защите ветки main включено «Require review from Code Owners» (настройка репозитория — решает владелец).
+*                                  @gvriil
+# Права, вход и доступ: любая правка — только с одобрением владельца
+/src/gas_pult/access.py            @gvriil
+/src/gas_pult/webauth.py           @gvriil
+/src/gas_pult/passkeys.py          @gvriil
+/src/gas_pult/focus.py             @gvriil
+/src/gas_pult/approvals.py         @gvriil
+/src/gas_pult/drafts.py            @gvriil
+/.github/                          @gvriil
