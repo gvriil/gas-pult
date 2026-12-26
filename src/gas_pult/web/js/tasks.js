@@ -353,8 +353,15 @@ function taskSheet(t) {
     ...(t.status !== "waiting" ? [{ label: "Ждёт меня", icon: "wait", run: () => taskSet(t, { status: "waiting" }, "Поставил первой в списке") }] : []));
   a.push({ label: "Удалить задачу", icon: "trash", danger: true, run: () => confirmDanger("Удалить задачу «" + t.title + "»?", () => taskSet(t, null, "Задача удалена")) });
   helpSheet("sheet.tasks");
+  // Карточка проще (T559): главное — сверху; «Срочно», «Ждёт меня», источник, снимок, копирование и «Удалить» — в «Ещё…»
+  const SECOND = /^(Отметить «Срочно»|Снять «Срочно»|Ждёт меня|Открыть источник|Снимок экрана|Скопировать команду|Скопировать черновик)/;
+  const body = a.slice(0, -1), del = a.at(-1), second = body.filter((x) => SECOND.test(x.label || "")), first = body.filter((x) => !second.includes(x));
+  const facts = [t.urgent === true ? "срочно" : "", KIND_T[t.kind], t.by ? "поставил: " + t.by : "", t.result ? "последний запуск: код " + t.result.code : ""].filter(Boolean).join(" · ");
+  const more = () => { helpSheet("sheet.tasks"); sheet("Ещё: " + t.title, [{ label: "К карточке", icon: "back", run: () => taskSheet(t) },
+    ...(facts ? [{ info: true, icon: KIND_IC[t.kind] || "tasks", label: facts }] : []), ...second, ...runMore(t), del]); };
   sheet(t.title, [{ label: "К списку задач", icon: "back", sub: "на то же место", run: back }, { info: true, icon: KIND_IC[t.kind] || "tasks", label: "Дальше: " + (t.next || "—"),
-    sub: [t.urgent === true ? "срочно" : "", ST_T[t.status], KIND_T[t.kind], t.due ? "срок " + t.due : "", t.by ? "поставил: " + t.by : "", t.result ? "последний запуск: код " + t.result.code : ""].filter(Boolean).join(" · ") }, ...runRows(t), ...a.slice(0, -1), ...runMore(t), a.at(-1)]);
+    sub: [ST_T[t.status], t.due ? "срок " + t.due : ""].filter(Boolean).join(" · ") }, ...runRows(t), ...first,
+    { label: "Ещё…", icon: "more", sub: "срочно, ждёт меня, источник, удалить", run: more }]);
 }
 
 async function taskSet(t, upd, ok, quiet) {
