@@ -3,7 +3,9 @@
 У владельца и у участника — своя база в своей папке (``messengers.person``): чужие каналы не видны. Отправки здесь нет.
 Выключатель — ``hub = false`` в config.toml."""
 
-from gas_pult import inbox
+import threading
+
+from gas_pult import drafts, inbox
 from gas_pult import messengers as M
 from gas_pult.hub import feed, store
 from gas_pult.routes.messengers import scope
@@ -78,6 +80,42 @@ def hub_merge(self, b: dict):
         raise ValueError("действие: preview, merge, undo")
 
 
+SEND_MAX = 4000
+
+
+def hub_send(self, b: dict):
+    """POST /api/hub/send — отправить текст человеку по выбранному каналу кнопкой в панели (нажатие и есть «Да»)"""
+    _need(self)
+    self.same_origin()                      # только со страницы панели: чужой сайт с нашей cookie не пройдёт
+    if self.via() != "browser":             # не токен, не фокус-ссылка, не мост: отправляет человек в панели
+        raise PermissionError("отправляет только человек из панели")
+    with scope(self):
+        if M.person_base() is not None:
+            raise ValueError("отправка из «Мессенджера» у участника — следующим шагом; пока — «Входящие» и «Да»")
+        hub = _hub()
+        ent = hub.get(str(b.get("id") or ""))
+        ch = next((c for c in ent["channels"] if c["id"] == str(b.get("cid") or "") and c["chat"]), None)
+        if ch is None:
+            raise LookupError("такого канала у этого человека нет или он без чата — привяжите чат")
+        if ch["svc"] not in M.SERVICES:
+            raise ValueError("отсюда пока уходят только сообщения мессенджеров; письмо — через «Входящие»")
+        text = str(b.get("text") or "").strip()
+        if not text:
+            raise ValueError("пустое сообщение")
+        if len(text) > SEND_MAX:
+            raise ValueError(f"длиннее {SEND_MAX} знаков")
+        svc = ch["svc"]
+        d = inbox.reply({"svc": svc, "chat": ch["chat"], "from": ent["name"]}, text)     # тот же черновик, что у «Да»
+        pid = str(d["id"])
+        digest = drafts.peek(None, svc, pid)["digest"]
+        self.panel.approvals.grant("", svc, pid, digest)                                 # «Да» — этим нажатием
+        inbox.mark_own(self.panel.cfg.data, ch["svc"], pid)
+        threading.Thread(target=inbox.run_own, args=(ch["svc"], pid), daemon=True).start()
+        hub.log_send(ent["id"], ch["id"], ch["svc"], len(text))
+        self.audit("hub_send", pid, svc=ch["svc"][:24], n=len(text))                 # без текста
+        return {"ok": True, "id": pid, "svc": ch["svc"], "to": ent["name"]}
+
+
 def hub_entity(self, b: dict):
     """POST /api/hub/entity — завести человека или агента, переименовать, в архив и обратно (act, id, kind, name)"""
     _need(self)
@@ -121,4 +159,4 @@ def hub_user(self, b: dict):
 
 GET = {"/api/hub": hub_get, "/api/hub/feed": hub_feed, "/api/hub/import": hub_import_get}
 POST = {"/api/hub/entity": hub_entity, "/api/hub/channel": hub_channel, "/api/hub/user": hub_user,
-        "/api/hub/import": hub_import, "/api/hub/merge": hub_merge}
+        "/api/hub/import": hub_import, "/api/hub/merge": hub_merge, "/api/hub/send": hub_send}

@@ -96,7 +96,7 @@ INBOX = ("/api/inbox", "/api/inbox/chat", "/api/inbox/read", "/api/inbox/reply",
 # ``people/<uid>`` (messengers.person), владелец — в своей; наблюдатель, пространство и фокус-ссылка — закрыто.
 # «Мессенджер» (hub/, T592): люди и агенты с каналами; своя база у каждого человека, как у мостов.
 HUB = ("/api/hub", "/api/hub/feed", "/api/hub/entity", "/api/hub/channel", "/api/hub/user", "/api/hub/import",
-       "/api/hub/merge")
+       "/api/hub/merge", "/api/hub/send")
 MEMBER_ONLY |= set(MESSENGERS) | set(MAILBOX) | set(INBOX) | set(HUB)
 OWNER_ONLY |= {"/api/project/delete", "/api/project/purge",   # удаление, архив и привязка папки —
                "/api/project/delete-preview", "/api/project/bind"}                                 # владельцу (GAS-24)
@@ -209,7 +209,7 @@ SPACE_OK |= set(SPACE_MCP) | {"/api/calendars/icloud/check"}      # «Прове
 # «Да» — как команда на сервере: свежей сессии браузера — после кода.
 DRAFTS = ("/api/drafts", "/api/drafts/yes", "/api/drafts/no", "/api/drafts/retry")   # retry — снова ждёт «Да»
 SPACE_OK |= set(DRAFTS)
-CONFIRM |= {"/api/drafts/yes"}
+CONFIRM |= {"/api/drafts/yes", "/api/hub/send"}   # отправка из «Мессенджера» — как «Да»: свежая сессия браузера
 # Амбассадор (владелец 18.12, ``people.LEVELS``): тестировщик, которому владелец в «Людях» открыл смену модели чата в
 # своём пространстве. Тестировщику — 403 code=space, как раньше; владельцу — любое пространство; админу — смотреть
 # список (смену модели отказывает маршрут: модель и расход — у владельца). Уровень назначает только владелец.

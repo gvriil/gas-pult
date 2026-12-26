@@ -190,6 +190,11 @@ class Hub:
             self._log(c, "unlink", r["entity_id"], cid, r["svc"])
         return self.get(r["entity_id"])
 
+    def log_send(self, eid: str, cid: str, svc: str, n: int) -> None:
+        """След отправки в журнале связей: кому, каким каналом и сколько знаков — **без текста**."""
+        with self._db() as c:
+            self._log(c, "sent", eid, cid, f"{svc}, {int(n)} зн.")
+
     def link_user(self, eid: str, uid: str) -> dict:
         """Связь с пользователем пульта — отдельной записью; контакт от этого пользователем не становится."""
         self.get(eid)

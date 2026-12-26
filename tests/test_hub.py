@@ -183,13 +183,18 @@ def test_routes_are_member_only_and_labeled_for_space():
     assert api_spec.unlabeled() == []
 
 
-def test_module_has_no_way_to_send():
-    """PR 1 — только чтение и учёт связей: в ``hub/`` и его адресах нет вызовов отправки и черновиков."""
+def test_module_has_no_way_to_send_except_the_one_button_handler():
+    """Модель и чтение (``hub/``) ничего не отправляют; в адресах отправка — только в ``hub_send`` (кнопка человека,
+    tests/test_hub_send.py)."""
     from pathlib import Path
     root = Path(store.__file__).parent
-    code = "\n".join(p.read_text(encoding="utf-8") for p in [*root.glob("*.py"), Path(routes.__file__)])
-    for word in ("propose", '"send"', "reply(", "apply(", "run_own", "_core"):
+    code = "\n".join(p.read_text(encoding="utf-8") for p in root.glob("*.py"))
+    for word in ("propose", '"send"', "reply(", "apply(", "run_own", "_core", "approvals"):
         assert word not in code, word
+    src = Path(routes.__file__).read_text(encoding="utf-8")
+    outside = src.split("def hub_send")[0] + "def hub_entity" + src.split("def hub_entity", 1)[1]
+    for word in ("inbox.reply(", "run_own", "approvals.grant"):
+        assert word not in outside, word
 
 
 def test_light_is_not_green_while_the_running_bridge_is_not_ready(monkeypatch):
