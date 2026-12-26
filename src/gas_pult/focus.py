@@ -39,7 +39,7 @@ SHA-256 от токена и секрета устройства (``focus.json``
 (бот) — это записывается в саму ссылку (``auth``). Потом тот же чат открывается на новом устройстве без ссылки:
 «Войти по почте» / «Войти через Telegram» на экране «Ссылка не открылась». Это не роль в пульте: даёт ровно то же, что
 ссылка, и гаснет вместе с ней (отзыв, срок). Одна почта и один Telegram на ссылку; демо, протокол, пространство и
-личные ссылки владельца входа не сохраняют.
+личные ссылки владельца входа не сохраняют; ссылка на пространство — сохраняет (владелец 21.12).
 """
 
 from __future__ import annotations
@@ -402,7 +402,9 @@ class Focus:
     # ---------- «Сохранить вход»: почта или свой Telegram ----------
     @staticmethod
     def may_auth(rec: dict) -> bool:
-        return rec.get("mode") not in (DEMO, SPACE, MEETING) and not rec.get("space") and not rec.get("owner_link")
+        if rec.get("owner_link") or rec.get("mode") in (DEMO, MEETING):
+            return False
+        return rec.get("mode") == SPACE or not rec.get("space")   # пространство — да (21.12); демо, встреча — нет
 
     def record(self, rid: str) -> dict | None:
         """Действующая запись по id — {..., id}; нет или погасла — None."""
