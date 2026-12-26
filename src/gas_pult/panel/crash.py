@@ -77,6 +77,15 @@ class CrashPart:
             return False
         return st.get("phase") in OPEN and (e["alive"] or now - (st.get("last") or 0) < FRESH)
 
+    def _turn_open(self, w: dict) -> bool:
+        """Ход в журнале ещё открыт. Журнал не прочитать — считаем открытым (лучше напомнить, чем потерять)."""
+        try:
+            st = self.pult.acts.status(w["path"], self.pult.home_of(w), str(w.get("sid") or ""),
+                                       harness.HARNESSES[agent_of(w)])
+        except (OSError, ValueError, LookupError, KeyError):
+            return True
+        return st.get("phase") in OPEN
+
     def _crash_plan(self, w: dict, e: dict, now: float) -> str:
         e["fails"] = [t for t in e["fails"] if now - t < SPAN]
         title = harness.HARNESSES[agent_of(w)].title
@@ -96,7 +105,8 @@ class CrashPart:
         if gate.shut(w, self.focus, self.cfg):           # закрыли, пока ждали паузу
             return "off"
         try:
-            if not self.revive(w["id"]).get("existing"):         # человек успел поднять сам — его сообщение важнее
+            # человек успел поднять сам — его сообщение важнее; ход за паузу уже закончен — записку не шлём (T338)
+            if not self.revive(w["id"]).get("existing") and self._turn_open(w):
                 self._deliver_handoff(w["id"], NUDGE, "watch")
         except (OSError, RuntimeError, ValueError, LookupError) as ex:
             print(f"сторож чатов {w['id']}: {ex}", flush=True)
