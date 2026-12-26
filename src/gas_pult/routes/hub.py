@@ -35,7 +35,7 @@ def hub_get(self, q: dict):
         free = feed.unlinked(rows, hub)
         return {"enabled": True, "lights": feed.lights(), "people": [e for e in ents if e["kind"] == "human"],
                 "agents": [e for e in ents if e["kind"] == "agent"], "unlinked": free[:100],
-                "suggest": feed.suggest(free, ents)}
+                "suggest": feed.suggest(free, ents), "merge_suggest": hub.merge_suggest()}
 
 
 def hub_feed(self, q: dict):
@@ -45,6 +45,37 @@ def hub_feed(self, q: dict):
         hub = _hub()
         ent = hub.get(str(q.get("id") or ""))
         return {"entity": ent, **feed.timeline(ent, max(1, min(int(q.get("limit") or 30), 100)))}
+
+
+def hub_import_get(self, q: dict):
+    """GET /api/hub/import — кого импортировать галочками: чаты без привязки и контакты WhatsApp (только чтение)"""
+    _need(self)
+    with scope(self):
+        return {"items": feed.candidates(inbox.gather(), _hub())}
+
+
+def hub_import(self, b: dict):
+    """POST /api/hub/import — импорт отмеченных: каждому чату человек или привязка к ``entity``; confirmed обязателен"""
+    _need(self)
+    with scope(self):
+        items = b.get("items")
+        if not isinstance(items, list):
+            raise ValueError("отметьте, кого импортировать")
+        return _hub().import_items([x for x in items if isinstance(x, dict)], confirmed=b.get("confirmed") is True)
+
+
+def hub_merge(self, b: dict):
+    """POST /api/hub/merge — объединить двух людей с предпросмотром и отменой (act: preview, merge, undo; id, into)"""
+    _need(self)
+    with scope(self):
+        hub, act = _hub(), str(b.get("act") or "preview")
+        if act == "preview":
+            return hub.merge_preview(str(b.get("into") or ""), str(b.get("id") or ""))
+        if act == "merge":
+            return hub.merge(str(b.get("into") or ""), str(b.get("id") or ""), confirmed=b.get("confirmed") is True)
+        if act == "undo":
+            return hub.unmerge(str(b.get("id") or ""))
+        raise ValueError("действие: preview, merge, undo")
 
 
 def hub_entity(self, b: dict):
@@ -88,5 +119,6 @@ def hub_user(self, b: dict):
         raise ValueError("действие: link, unlink")
 
 
-GET = {"/api/hub": hub_get, "/api/hub/feed": hub_feed}
-POST = {"/api/hub/entity": hub_entity, "/api/hub/channel": hub_channel, "/api/hub/user": hub_user}
+GET = {"/api/hub": hub_get, "/api/hub/feed": hub_feed, "/api/hub/import": hub_import_get}
+POST = {"/api/hub/entity": hub_entity, "/api/hub/channel": hub_channel, "/api/hub/user": hub_user,
+        "/api/hub/import": hub_import, "/api/hub/merge": hub_merge}

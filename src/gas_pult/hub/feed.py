@@ -85,3 +85,24 @@ def timeline(ent: dict, limit: int = 30) -> dict:
             errs.append({"cid": ch["id"], "svc": ch["svc"], "error": str(e)[:160]})
     msgs.sort(key=lambda m: m["ts"])
     return {"messages": msgs[-limit * 2:], "errors": errs}
+
+
+def candidates(rows: list[dict], hub: store.Hub) -> list[dict]:
+    """Кого можно импортировать галочками: чаты «Входящих» без привязки и контакты WhatsApp из книги имён моста, с
+    которыми ещё нет переписки. Группы показываем, но помечаем (``group``): человеком они не становятся."""
+    out = unlinked(rows, hub)
+    seen = {(c["svc"], c["chat"]) for c in out} | {(r["svc"], r["chat"]) for r in rows}
+    try:
+        names = M.names_read(M.svc_dir("whatsapp"))
+    except (OSError, ValueError):
+        names = {}
+    for jid, name in names.items():
+        jid = str(jid)
+        if not (jid.endswith("@s.whatsapp.net") and name) or ("whatsapp", jid) in seen:
+            continue
+        if hub.owner_of("whatsapp", jid) is None:
+            out.append({"svc": "whatsapp", "chat": jid, "title": str(name)[:80], "ts": 0.0, "line": "",
+                        "channel": inbox._title("whatsapp"), "source": "contacts"})
+    for c in out:
+        c["group"] = c["chat"].endswith("@g.us")
+    return out[:300]

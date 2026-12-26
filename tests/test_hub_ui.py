@@ -22,12 +22,20 @@ def test_css_classes_do_not_collide_with_the_core_and_no_system_dialogs():
 
 def test_screen_reads_and_links_but_never_sends():
     js = (WEB / "js/hub.js").read_text(encoding="utf-8")
-    posts = {x for x in ("/api/hub/entity", "/api/hub/channel", "/api/hub/user", "/api/inbox/reply", "/api/send")
+    posts = {x for x in ("/api/hub/entity", "/api/hub/channel", "/api/hub/user", "/api/hub/import", "/api/hub/merge",
+                         "/api/inbox/reply", "/api/send")
              if x in js}
-    assert posts == {"/api/hub/entity", "/api/hub/channel"}
+    assert posts == {"/api/hub/entity", "/api/hub/channel", "/api/hub/import", "/api/hub/merge"}
     assert "confirmed: true" in js   # привязка чата — только нажатием человека
 
 
 def test_demo_serves_the_screen():
     demo = (WEB / "js/demo.js").read_text(encoding="utf-8")
     assert 'path.startsWith("/api/hub")' in demo
+
+
+def test_import_and_merge_need_a_human_click_and_show_a_preview():
+    js = (WEB / "js/hub.js").read_text(encoding="utf-8")
+    assert js.count("confirmed: true") >= 3                                     # привязка, импорт и объединение
+    assert 'act: "preview"' in js and 'act: "undo"' in js                       # предпросмотр и отмена объединения
+    assert "disabled" in js and "группа — человеком не станет" in js            # группы не импортируются
