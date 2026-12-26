@@ -192,6 +192,11 @@ jobs:
     if: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-tests') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40                 # 20.11: 30 мин кончились на 93 % — тестов больше, ни один не упал
+    # 26.12 (T181): три части — файлы по очереди (номер строки по модулю 3); одна часть шла ≈11 мин, три — ≈4–5
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -221,6 +226,7 @@ jobs:
         run: |
           set -o pipefail
           files=$(grep -l -E 'playwright|"e2e"' tests/test_*.py)
+          files=$(echo "$files" | awk -v n=3 -v i=${{ matrix.shard }} 'NR % n == i')
           echo "браузерных файлов: $(echo "$files" | wc -l)"
           if [ -n "$PR" ]; then
             allow="firefox"                                   # firefox в PR не ставится — его пропуск законен
