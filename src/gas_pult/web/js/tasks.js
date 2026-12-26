@@ -208,9 +208,9 @@ function styles() {
 }
 function card(t) {
   const g = taskGroup(t), ch = chatName(t), due = dueText(t);
-  const meta = [t.who && `<span>${esc(t.who)}</span>`, due && `<span class="${t.overdue ? "over" : ""}">${esc(due)}</span>`,
-    t.status === "waiting" && `<span class="wait">${tr("ждёт вас", "waiting for you")}</span>`, t.status === "doing" && `<span>${tr("в работе", "in progress")}</span>`,
-    t.kind !== "other" && `<span>${esc(KIND_T[t.kind] || "")}</span>`,
+  // Карточка в списке — только нужное (T579): срок, «ждёт вас», когда сделано, чат; вид и «кто» — внутри карточки, «в работе» — в её группе
+  const meta = [due && `<span class="${t.overdue ? "over" : ""}">${esc(due)}</span>`,
+    t.status === "waiting" && `<span class="wait">${tr("ждёт вас", "waiting for you")}</span>`,
     t.status === "done" && t.done_at && `<span>${tr("сделано ", "done ")}${esc(when(t.done_at))}</span>`,
     ch && (t.chat_now ? `<button type="button" class="tsk-chat" data-chat="${esc(t.id)}" aria-label="${tr("Открыть чат", "Open chat")} «${esc(ch)}»">${ic("chat")}<span>${tr("из чата", "from chat")} «${esc(ch)}»</span></button>`
       : `<span>${tr("из чата", "from chat")} «${esc(ch)}»</span>`)].filter(Boolean);
@@ -357,7 +357,7 @@ function taskSheet(t) {
   // Карточка проще (T559): главное — сверху; «Срочно», «Ждёт меня», источник, снимок, копирование и «Удалить» — в «Ещё…»
   const SECOND = /^(Отметить «Срочно»|Снять «Срочно»|Ждёт меня|Открыть источник|Снимок экрана|Скопировать команду|Скопировать черновик)/;
   const body = a.slice(0, -1), del = a.at(-1), second = body.filter((x) => SECOND.test(x.label || "")), first = body.filter((x) => !second.includes(x));
-  const facts = [t.urgent === true ? "срочно" : "", KIND_T[t.kind], t.by ? "поставил: " + t.by : "", t.result ? "последний запуск: код " + t.result.code : ""].filter(Boolean).join(" · ");
+  const facts = [t.urgent === true ? "срочно" : "", KIND_T[t.kind], t.who ? "ответственный: " + t.who : "", t.by ? "поставил: " + t.by : "", t.result ? "последний запуск: код " + t.result.code : ""].filter(Boolean).join(" · ");
   const more = () => { helpSheet("sheet.tasks"); sheet("Ещё: " + t.title, [{ label: "К карточке", icon: "back", run: () => taskSheet(t) },
     ...(facts ? [{ info: true, icon: KIND_IC[t.kind] || "tasks", label: facts }] : []), ...second, ...runMore(t), del]); };
   sheet(t.title, [{ label: "К списку задач", icon: "back", sub: "на то же место", run: back }, { info: true, icon: KIND_IC[t.kind] || "tasks", label: "Дальше: " + (t.next || "—"),
