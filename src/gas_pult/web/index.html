@@ -6750,6 +6750,7 @@ function paintSpaces() {
   const on = (meta?.role === "owner" || !!UI?.own_space) && (!DEMO || params.has("space")) && !SIM.on;   // демо: ?demo&space=1
   tasksTop();
   $("spaces").hidden = !on; if (!on) return;
+  $("spaces").setAttribute("aria-label", meta?.role === "owner" ? "Инструменты сервера" : "Ваше пространство");   // подпись по содержимому (T544)
   $("spaces").querySelector(".sp-mine").hidden = !UI?.own_space || meta?.role === "owner";   // владельцу непонятно (17.11)
   $("spaces").querySelector(".sp-mine").innerHTML = ic("folder") + "Моё пространство";
   const dk = $("spaces").querySelector(".sp-desk");     // рабочий стол агентов (#206): владельцу, если он запущен
