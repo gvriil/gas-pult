@@ -9,7 +9,7 @@ WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
 def test_tasks_return_to_same_place_with_undo():
     js = (WEB / "js/tasks.js").read_text(encoding="utf-8")
     assert "К списку задач" in js and "sh.scrollTop = Y" in js and 'classList.add("just")' in js
-    assert '"Отменить"' in js and "5000" in js and 'confirmDanger("Удалить задачу' in js
+    assert 'tr("Отменить", "Undo")' in js and "5000" in js and 'confirmDanger(tr("Удалить задачу' in js
     assert "tasksSheet(true)" in js                                    # сворачивание группы — без сброса прокрутки
 
 
