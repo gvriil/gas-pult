@@ -43,7 +43,7 @@ async function voiceGridClick(e) {
   if (!vcards.can_choose) return toast("Голос выбирает владелец пульта — здесь можно послушать", 3500);
   if (c.id === vcards.current) return c.id === "elevenlabs" ? elVoiceSheet() : undefined;
   try {
-    vcards = await api("/api/voice/choose", { id: c.id }); haptic("selectionChanged"); paintVoiceGrids(); toast("Голос: " + c.name);
+    vcards = await api("/api/voice/choose", { id: c.id }); haptic("selectionChanged"); paintVoiceGrids(); toast("Голос: " + c.name); ttsSteps = vcards.steps || [];
     if (typeof voiceRestart === "function") voiceRestart();
     if (prov && $("voiceBox")?.isConnected) renderVoice();
   } catch (err) { toast(err.message, 4500); }

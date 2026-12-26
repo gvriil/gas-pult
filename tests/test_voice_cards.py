@@ -47,7 +47,7 @@ def ids(d):
 
 def test_cards_owner_with_flag(voices):
     d = make_panel(True).voice_cards(owner=True)
-    assert ids(d) == ["elevenlabs", "xenia", "baya", "aidar", "eugene", "kseniya"]      # Piper в выборе нет
+    assert ids(d) == ["elevenlabs", "xenia", "baya", "aidar", "eugene", "kseniya", "pokka-3973"]   # Piper нет
     by = {c["id"]: c for c in d["cards"]}
     assert by["elevenlabs"]["ok"] is False and by["elevenlabs"]["why"] == "нужен ключ ElevenLabs"
     assert by["xenia"]["name"] == "Ксения" and by["xenia"]["kind"] == "женский" and by["aidar"]["kind"] == "мужской"
@@ -65,7 +65,7 @@ def test_cards_silero_not_installed_owner_sees_install(voices, tmp_path):
 
 def test_cards_owner_without_flag_has_no_silero(voices):
     d = make_panel(False).voice_cards(owner=True)
-    assert ids(d) == ["elevenlabs"]                       # ни Silero (нет personal_voices), ни Piper
+    assert ids(d) == ["elevenlabs", "pokka-3973"]         # ни Silero (нет personal_voices), ни Piper
     assert d["current"] == "irina" and d["fallback"] == "Ирина"   # Ксения недоступна — читает запасной Piper
 
 
@@ -181,7 +181,8 @@ def test_bot_voice_grid_and_choose(pult):
     rows = buttons(kw["reply_markup"])
     assert "Ксения" in text and rows[0] == [("ElevenLabs — нужен ключ", "vi:elevenlabs")]
     assert rows[1] == [("▶ Ксения", "vp:xenia"), ("✅ Ксения · женский · демо", "vs:xenia")]
-    assert [r[0][1] for r in rows[1:]] == ["vp:" + v for v in catalog.ORDER]      # только Silero, без Piper
+    assert [r[0][1] for r in rows[1:-1]] == ["vp:" + v for v in catalog.SILERO_ORDER]      # Silero, без Piper
+    assert rows[-1] == [("⬇ Kyutai 3973 — не установлен", "vi:pokka-3973")]
     assert not any("Ирина" in t for r in rows for t, _ in r)
     q = {"id": "q", "from": {"id": 1}, "message": {"chat": {"id": 1}, "message_id": 5}, "data": "vs:aidar"}
     p.on_callback(q)

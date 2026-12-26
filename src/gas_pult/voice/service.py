@@ -26,13 +26,16 @@ import sys
 import threading
 import time
 import warnings
+from collections import OrderedDict
 from pathlib import Path
 
 from gas_pult import asr, config
 from gas_pult.voice import catalog
-from gas_pult.voice.text import chunks
+from gas_pult.voice.text import by_language, chunks
 
 SILERO_RATE = 48000
+POKKA_KEEP = 40 << 20       # память готовых фраз Pokka, байт PCM (~14 минут речи)
+POKKA_THREADS = 4           # замер 26.12 (6 ядер): 4 потока — в 3,7 раза быстрее речи, 6 — вдвое медленнее её
 PIECE = 250                 # предложения склеиваются в куски не длиннее — первый звук после первого куска
 IDLE = 1200                 # с без запросов — выход
 OOM_SCORE_ADJ = 500         # нехватка памяти — служба падает первой (её поднимет следующий запрос), а не пульт
@@ -47,16 +50,47 @@ def socket_path(data: Path | None = None) -> Path:
     return Path(os.environ.get("GAS_PULT_TTS_SOCKET") or home(data) / "tts.sock")
 
 
+def load_pokka():
+    """Модель Pokka из папки данных; сеть не нужна. Число потоков — до первого вызова: лишние мешают друг другу."""
+    os.environ["RAYON_NUM_THREADS"] = str(max(1, min(POKKA_THREADS, (os.cpu_count() or 2) - 1)))
+    from pokka import PokkaTTS
+    return PokkaTTS.from_pretrained(str(catalog.pokka_dir()), backend="cpu")
+
+
+def pokka_say(model, voice: str, text: str, ready: OrderedDict | None = None):
+    """(частота, PCM) по фразам: каждая — на своём языке, тембр один. ``ready`` — готовые фразы {(голос, язык, текст):
+    PCM}: панель просит начало ответа, потом больше, потом весь — второй раз ту же фразу не синтезируем."""
+    import numpy as np
+    rate, pause = model.SAMPLE_RATE, b"\0\0" * int(model.SAMPLE_RATE * 0.22)
+    for lang, piece in by_language(text, PIECE):
+        if not re.search(r"\w", piece):
+            continue
+        key = (voice, lang, piece)
+        pcm = ready.get(key) if ready is not None else None
+        if pcm is None:
+            a, _ = model.generate(piece, lang=lang, voice=catalog.POKKA_PRESET[voice])
+            pcm = (np.clip(np.asarray(a), -1, 1) * 32767).astype(np.int16).tobytes() + pause
+        if ready is not None:
+            ready[key] = pcm
+            ready.move_to_end(key)
+            while len(ready) > 1 and sum(map(len, ready.values())) > POKKA_KEEP:
+                ready.popitem(last=False)
+        yield rate, pcm
+
+
 class Engines:
-    """Загруженные модели: Silero (одна на все голоса) и Piper (по голосу). Синтез — по одному за раз."""
+    """Загруженные модели: Silero и Pokka (по одной на все голоса) и Piper (по голосу). Синтез — по одному за раз."""
 
     def __init__(self):
         self.lock = threading.Lock()
         self.silero = None
         self.piper: dict[str, object] = {}
+        self.pokka = None
+        self.ready: OrderedDict = OrderedDict()
 
     def loaded(self) -> list[str]:
-        return (["silero"] if self.silero is not None else []) + sorted(self.piper)
+        return (["silero"] if self.silero is not None else []) + (["pokka"] if self.pokka is not None else []) \
+            + sorted(self.piper)
 
     def warm(self, voice: str):
         if voice in catalog.SILERO and self.silero is None:
@@ -68,7 +102,9 @@ class Engines:
         elif voice in catalog.PIPER and voice not in self.piper:
             from piper import PiperVoice
             self.piper[voice] = PiperVoice.load(str(catalog.piper_model(voice)))
-        elif voice not in catalog.SILERO and voice not in catalog.PIPER:
+        elif voice in catalog.POKKA and self.pokka is None:
+            self.pokka = load_pokka()
+        elif voice not in catalog.SILERO and voice not in catalog.PIPER and voice not in catalog.POKKA:
             raise ValueError(f"неизвестный голос: {voice}")
 
     def say(self, voice: str, text: str):
@@ -88,6 +124,8 @@ class Engines:
                     continue
                 pcm = (np.clip(np.concatenate([a, pause]), -1, 1) * 32767).astype(np.int16).tobytes()
                 yield SILERO_RATE, pcm
+        elif voice in catalog.POKKA:
+            yield from pokka_say(self.pokka, voice, text, self.ready)
         else:
             for c in self.piper[voice].synthesize(text):
                 yield c.sample_rate, c.audio_int16_bytes
@@ -104,22 +142,27 @@ def handle(conn: socket.socket, eng: Engines):
         if op == "ping":
             return asr.send_json(conn, {"ok": True, "loaded": eng.loaded(), "pid": os.getpid()})
         voice, text = str(req.get("voice") or ""), str(req.get("text") or "")
-        with eng.lock:
-            if op == "warm":
+        if op == "warm":
+            with eng.lock:
                 eng.warm(voice)
-                return asr.send_json(conn, {"ok": True})
-            if op != "say" or not text.strip():
-                return asr.send_json(conn, {"error": "ожидался say с текстом"})
-            sent_rate = False
-            for rate, pcm in eng.say(voice, text[:20000]):
-                if not sent_rate:
-                    asr.send_json(conn, {"rate": rate})
-                    sent_rate = True
-                for i in range(0, len(pcm), FRAME):
-                    asr.send(conn, b"A", pcm[i:i + FRAME])
+            return asr.send_json(conn, {"ok": True})
+        if op != "say" or not text.strip():
+            return asr.send_json(conn, {"error": "ожидался say с текстом"})
+        sent_rate, parts = False, eng.say(voice, text[:20000])
+        while True:
+            with eng.lock:                          # замок — на одну фразу: длинный ответ не держит остальных
+                part = next(parts, None)
+            if part is None:
+                break
+            rate, pcm = part
             if not sent_rate:
-                return asr.send_json(conn, {"error": "нечего произносить"})
-            asr.send_json(conn, {"done": True})
+                asr.send_json(conn, {"rate": rate})
+                sent_rate = True
+            for i in range(0, len(pcm), FRAME):
+                asr.send(conn, b"A", pcm[i:i + FRAME])
+        if not sent_rate:
+            return asr.send_json(conn, {"error": "нечего произносить"})
+        asr.send_json(conn, {"done": True})
     except (OSError, ValueError) as e:
         try:
             asr.send_json(conn, {"error": str(e)})

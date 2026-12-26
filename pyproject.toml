@@ -33,6 +33,8 @@ dependencies = []
 [project.optional-dependencies]
 voice = ["piper-tts>=1.3", "faster-whisper>=1.1", "imageio-ffmpeg>=0.5", "numpy>=1.26"]
 silero = ["torch>=2.4", "numpy>=1.26", "scipy>=1.13"]
+# Голос Kyutai 3973 (RU/EN): веса ставит `gas-pult voices install pokka-3973`.
+pokka = ["pokka-tts==1.0.5"]
 # Вход по ключу (Face ID / passkey, passkeys.py): проверка подписей WebAuthn — py_webauthn (BSD-3-Clause).
 passkeys = ["webauthn==3.0.1"]
 dev = ["pytest>=8", "pytest-xdist>=3.5", "ruff>=0.8"]

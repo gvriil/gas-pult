@@ -839,6 +839,7 @@ function demoApi(path, body) {
       kseniya: ["Ксения-2", "женский"] };            // Piper в выборе нет — только запасной синтез
     const loc = own ? Object.entries(K).map(([id, [name, kind]]) => { const ok = id !== "kseniya";
       return { id, name, kind, ok, demo: true, why: ok ? "" : "не установлен", install: ok ? "" : "gas-pult voices install " + id }; }) : [];
+    loc.push({ id: "pokka-3973", name: "Kyutai 3973", kind: "Женский · RU / EN · Локально", ok: true, demo: false, why: "", install: "" });
     R["/api/voice/cards"] = R["/api/voice/choose"] = { can_choose: own, current: own ? (demoApi.vcur || "xenia") : "irina", fallback: own ? "" : "Ирина",
       cards: [{ id: "elevenlabs", name: "Ксения (клон)", kind: "облачный", ok: true, why: "", install: "" }, ...loc] }; }
   if (path.startsWith("/api/instr")) {                  // «Инструкции»: файлы-контекст уровня (в памяти страницы)

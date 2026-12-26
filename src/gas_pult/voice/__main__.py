@@ -64,6 +64,17 @@ def silero_wav(voice: str, src: Path, wav: Path):
         w.writeframes((np.clip(np.concatenate(parts), -1, 1) * 32767).astype(np.int16).tobytes())
 
 
+def pokka_wav(voice: str, src: Path, wav: Path):
+    from gas_pult.voice.service import load_pokka, pokka_say
+    model = load_pokka()
+    with wave.open(str(wav), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(model.SAMPLE_RATE)
+        for _, pcm in pokka_say(model, voice, src.read_text(encoding="utf-8")):
+            w.writeframes(pcm)
+
+
 def tts(voice: str, src: str, out: str):
     src_p, out_p = Path(src), Path(out)
     wav = out_p if out_p.suffix == ".wav" else out_p.with_suffix(".tmp.wav")
@@ -71,6 +82,8 @@ def tts(voice: str, src: str, out: str):
         silero_wav(voice, src_p, wav)
     elif voice in catalog.PIPER:
         piper_wav(voice, src_p, wav)
+    elif voice in catalog.POKKA:
+        pokka_wav(voice, src_p, wav)
     else:
         raise SystemExit(f"неизвестный голос: {voice}")
     if wav != out_p:
