@@ -8,4 +8,4 @@ def test_list_card_meta():
     card = JS.split("function card(t) {", 1)[1].split("return `<div class=\"tsk-c", 1)[0]
     assert "KIND_T" not in card and "t.who" not in card and '"в работе", "in progress"' not in card
     assert 'ждёт вас' in card and "t.overdue" in card
-    assert 'ответственный: " + t.who' in JS
+    assert 'tr("ответственный: ", "owner: ") + t.who' in JS

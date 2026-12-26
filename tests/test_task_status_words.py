@@ -11,4 +11,5 @@ def test_one_vocabulary():
     for k, v in (("new", "новая"), ("doing", "в работе"), ("waiting", "ждёт вас"), ("done", "готово")):
         assert taskcore.STATUS_TITLES[k] == v
     assert 'todo: tr("новая"' in JS("tasks.js").read_text(encoding="utf-8")
-    assert 'waiting: "ждёт вас", done: "готово"' in JS("decision.js").read_text(encoding="utf-8")
+    waiting = 'waiting: tr("ждёт вас", "waiting for you"), done: tr("готово", "done")'
+    assert waiting in JS("decision.js").read_text(encoding="utf-8")
