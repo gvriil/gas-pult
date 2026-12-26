@@ -1,7 +1,7 @@
 // Листы пространства и чата: закрытые сессии, задача, устройства, файлы, расписание, уведомления, корзина, приглашение,
 // удаление, загрузка «Подключений». Вынесено из index.html (потолок размера ядра; образец — sheets.js): в ядре — заглушки.
 async function ssClosed(slug) {                          // «Закрытые и корзина»
-  let d; try { d = await api("/api/space/sessions" + (meta?.role === "owner" && slug ? "?space=" + encodeURIComponent(slug) : "")); } catch (e) { return toast(e.message, 5000); }
+  let d; try { d = await api("/api/space/sessions" + (meta?.role === "owner" && slug ? "?space=" + encodeURIComponent(slug) : "")); } catch (e) { return toast(errText(e, "Не получилось"), 5000); }
   const now = nowSec();
   const closed = (d.closed || []).map((x) => `<div class="ss-row"><b>${esc(x.folder)}</b><small>${esc(T("ss.list.when", { t: agoText(x.changed, now, true) }))}${x.draft ? " · " + esc(T("ss.list.draft")) : ""}</small>
       <div class="scn-opts">${sChip(true, `data-ssres="${esc(x.folder)}"`, T(x.history ? "ss.res.go" : "ss.res.open"), ic("refresh"))}${sChip(false, `data-ssdel="${esc(x.folder)}"`, T("ss.del.short"), ic("trash"))}</div></div>`).join("");
@@ -16,11 +16,11 @@ async function ssClosed(slug) {                          // «Закрытые �
     if (b.dataset.ssdel) { bg.remove(); return part("spacedel").then((m) => m.project({ id: `s:${slug || ""}:${b.dataset.ssdel}`, name: b.dataset.ssdel })); }
     if (b.dataset.sscrest) return busy(b, T("ss.res.wait"), async () => {
       try { const r = await api("/api/chat/restore", ssBody(slug, { id: b.dataset.sscrest })); bg.remove(); toast(T("sd.back", { n: r.title || r.folder }) + (r.project_restored ? " " + T("ss.trash.with", { f: r.project_restored }) : ""), 4000); await refresh(); ssClosed(slug); }
-      catch (e) { toast(e.message, 5000); }
+      catch (e) { toast(errText(e, "Не получилось"), 5000); }
     });
     if (b.dataset.ssrest) return busy(b, T("ss.res.wait"), async () => {
       try { const r = await api("/api/space/restore", ssBody(slug, { id: b.dataset.ssrest })); bg.remove(); toast(T("ss.trash.done", { n: r.folder }), 4000); ssClosed(slug); }
-      catch (e) { toast(e.message, 5000); }
+      catch (e) { toast(errText(e, "Не получилось"), 5000); }
     });
   });
 }
@@ -39,7 +39,7 @@ function spaceTaskForm() {
   $("stOk").onclick = () => busy($("stOk"), "Открываю…", async () => {
     try { const r = await api("/api/space/task", { space: $("stSpace").value, name: $("stName").value, task: $("stTask").value });
           bg.remove(); toast("Сессия «" + r.name + "» открыта в пространстве"); await refresh(); openSession(r.id); }
-    catch (e) { $("stErr").textContent = e.message; $("stErr").style.color = "var(--status-danger)"; }
+    catch (e) { $("stErr").textContent = errText(e, "Не получилось"); $("stErr").style.color = "var(--status-danger)"; }
   });
   bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-close]")) bg.remove(); });
 }
@@ -64,7 +64,7 @@ async function deviceSheet() {
         const r = await api("/api/invite/device", {}), link = location.origin + r.path;
         out.innerHTML = `<p class="note">${esc(T("dev.link.ready"))}</p>${invQr(link)}<p class="note">${esc(T("dev.link.code"))}</p>
           <div class="inv-codebig">${esc(r.code)}</div><div class="inv-url">${esc(link)}</div><div class="scn-opts">${sChip(false, `data-cp="${esc(link)}"`, T("dev.copy"), ic("copy"))}</div>`;
-      } catch (e) { out.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(e.message)}</span></div>`; }
+      } catch (e) { out.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(errText(e, "Не получилось"))}</span></div>`; }
     }
     if (b.dataset.tg) return linkTelegram(out, bg);
   });
@@ -72,7 +72,7 @@ async function deviceSheet() {
 
 async function sfFiles(w) {
   if (!w) return;
-  let d; try { d = await api("/api/space/files?w=" + encodeURIComponent(w)); } catch (e) { return toast(e.message, 5000); }
+  let d; try { d = await api("/api/space/files?w=" + encodeURIComponent(w)); } catch (e) { return toast(errText(e, "Не получилось"), 5000); }
   const now = nowSec();
   const rows = (d.files || []).map((x) => `<div class="ss-row"><b>${esc(x.name)}</b><small>${esc(sfSize(x.size))} · ${esc(agoText(x.changed, now, true))}</small>
       <div class="scn-opts">${sChip(false, `data-sfget="${esc(x.name)}"`, T("sf.get"), ic("down"))}</div></div>`).join("");
@@ -86,7 +86,7 @@ async function sfFiles(w) {
     const list = [...e.target.files]; e.target.value = "";
     const b = bg.querySelector("[data-sfup]"), done = [];
     await busy(b, T("sf.up.wait"), async () => {
-      for (const f of list) { try { done.push((await sfPut(w, f)).name); } catch (err) { toast(T("sf.up.fail", { n: f.name, e: err.message }), 6000); } }
+      for (const f of list) { try { done.push((await sfPut(w, f)).name); } catch (err) { toast(T("sf.up.fail", { n: f.name, e: errText(err, "Не получилось") }), 6000); } }
     });
     if (!done.length) return;
     bg.remove(); toast(T("sf.up.done", { n: done.join(", ") }), 4000);
@@ -114,7 +114,7 @@ function ssClose(s, done) {                              // s: {id, name, space}
         if (s.id === current) back(); else refresh();
         if (meta?.space) sLoad?.();
         done && done(d.folder);
-      } catch (e) { toast(e.message, 5000); }
+      } catch (e) { toast(errText(e, "Не получилось"), 5000); }
     });
   }
 }
@@ -132,7 +132,7 @@ function moduleDelete(s) {
   inp.oninput = () => { ok.disabled = inp.value.trim() !== name; };
   ok.onclick = () => busy(ok, "Удаляю…", async () => {
     try { const r = await api("/api/module/delete", { w: s.id, confirm: inp.value.trim() }); bg.remove(); toast("Удалено, расписание выключено. Папка — в " + r.trash, 6000); if (s.id === current) back(); else refresh(); }
-    catch (e) { toast(e.message, 5000); }
+    catch (e) { toast(errText(e, "Не получилось"), 5000); }
   });
   bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-close]")) bg.remove(); });
 }
@@ -141,7 +141,7 @@ function scheduleSheet(s, after) {
   const sc = s.schedule; if (!sc) return;
   const set = async (state) => {
     try { const r = await api("/api/module/schedule", { w: s.id, state }); s.schedule = r; toast(state === "on" ? "Расписание включено: " + schedLabel(r) : state === "paused" ? "Расписание приостановлено — включите, когда нужно" : "Расписание выключено", 4500); refresh(); after?.(); }
-    catch (e) { toast(e.message, 5000); }
+    catch (e) { toast(errText(e, "Не получилось"), 5000); }
   };
   helpSheet("sheet.schedule");
   sheet(`Расписание «${s.name}»`, [
@@ -154,7 +154,7 @@ function scheduleSheet(s, after) {
 
 function notifySheet(s) {
   helpSheet("sheet.session");
-  const set = (level) => api("/api/notify/level", { w: s.id, level }).then((d) => { toast("Уведомления: " + NOTIFY_T[d.notify]); refresh(); }, (e) => toast(e.message, 4000));
+  const set = (level) => api("/api/notify/level", { w: s.id, level }).then((d) => { toast("Уведомления: " + NOTIFY_T[d.notify]); refresh(); }, (e) => toast(errText(e, "Не получилось"), 4000));
   const me = meta?.role !== "owner";                 // человек: свои уведомления на телефон (people.json), не бот владельца
   sheet("Уведомления: " + (s.title || s.name), [
     { label: "Все", sub: me ? "ответы и вопросы — приходят на телефон" : "ответы, вопросы и ошибки", icon: "bell", on: s.notify_own && s.notify === "all", run: () => set("all") },
@@ -166,7 +166,7 @@ function notifySheet(s) {
 }
 
 async function chatTrash() {  // «Корзина чатов»: удалённые (вернуть) и скрытые (показать снова)
-  let d; try { d = await api("/api/chat/trash"); } catch (e) { return toast(e.message, 4000); }
+  let d; try { d = await api("/api/chat/trash"); } catch (e) { return toast(errText(e, "Не получилось"), 4000); }
   const when = (ts) => ts ? new Date(ts * 1000).toLocaleString(LANG === "en" ? "en-GB" : "ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
   helpSheet("sheet.chat-trash");
   sheet("Корзина чатов", [
@@ -174,7 +174,7 @@ async function chatTrash() {  // «Корзина чатов»: удалённы
     ...(d.trash.length ? [{ head: "Удалённые" }, ...d.trash.map((x) => ({ label: x.title || "Без названия", icon: x.warn ? "warn" : "chat",
       sub: [x.warn ? (x.days_left > 0 ? `удалится через ${x.days_left} дн.` : "удалится сегодня") : "", x.project_name, "удалён " + when(x.at), x.warn ? "нажмите — «Вернуть»" : "нажмите — вернуть"].filter(Boolean).join(" · "), run: () => chatRestore(x.id) }))] : [{ info: true, icon: "trash", label: "Удалённых нет" }]),
     ...(d.hidden.length ? [{ head: "Скрытые" }, ...d.hidden.map((x) => ({ label: x.title || "Без названия", icon: "chat", sub: [x.project_name, "нажмите — показать в списке"].filter(Boolean).join(" · "),
-      run: () => api("/api/project/chat", { id: x.project, sid: x.sid, hidden: false }).then(() => { toast("Чат снова в списке"); projDone = null; if (proj && projTab === "done") loadDone(); }, (e) => toast(e.message, 4000)) }))] : []),
+      run: () => api("/api/project/chat", { id: x.project, sid: x.sid, hidden: false }).then(() => { toast("Чат снова в списке"); projDone = null; if (proj && projTab === "done") loadDone(); }, (e) => toast(errText(e, "Не получилось"), 4000)) }))] : []),
   ]);
 }
 
@@ -205,9 +205,9 @@ async function chatDelete(body, name) {
   catch (e) {
     if (body.w) NAV.gone.delete(body.w); projDone = null; await refresh(); done();
     if (e.code === "force") return helpSheet("session.menu"), sheet(`Удалить «${label}»?`, [
-      { info: true, icon: "warn", label: e.message, sub: "фоновые задачи остановятся; переписка уйдёт в корзину пульта" },
+      { info: true, icon: "warn", label: errText(e, "Не получилось"), sub: "фоновые задачи остановятся; переписка уйдёт в корзину пульта" },
       { label: "Удалить принудительно", icon: "trash", danger: true, run: () => chatDelete({ ...body, force: true }, name) }]);
-    return toast("Не удалено: " + e.message, 5000);
+    return toast("Не удалено. " + errText(e, "Повторите"), 5000);
   }
   if (body.w) NAV.gone.delete(body.w); projDone = null; refresh(); done();
   const why = d.kept ? ` · переписка осталась: она открыта в «${d.kept}»` : d.schedule === "paused" ? " · расписание на паузе" : "";
@@ -230,7 +230,7 @@ async function loadMcp(fresh) {
   if (owner) { $("fbBox").innerHTML = '<div class="section">Запасные</div>' + skelCard; $("voiceBox").innerHTML = skelCard; part("connhealth").then((m) => m.section($("healthBox"))).catch(() => {}); }   // состояние подключений: проверка работой (T072 п.8)
   box.dataset.paint = Math.round(performance.now() - t0);   // замер: до первого вида каталога, мс
   const q = (u) => api(u).then((v) => ({ v }), (e) => ({ e }));
-  const bad = (el, e) => { if ($(el)) $(el).innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(e.message)}</span></div>`; };
+  const bad = (el, e) => { if ($(el)) $(el).innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(errText(e, "Не получилось"))}</span></div>`; };
   const full = q("/api/mcp" + (fresh ? "?fresh=1" : ""));
   const rest = owner ? Promise.all([q("/api/providers"), q("/api/voice/cards"), q("/api/fallback")]) : null;
   if (!first) {
@@ -240,13 +240,13 @@ async function loadMcp(fresh) {
   }
   full.then((m) => {
     if (!box.isConnected) return;
-    if (m.e) { if (mcpData?.presets) toast("Статусы подключений не загрузились: " + m.e.message, 5000); else bad("mcpBox", m.e); return; }
+    if (m.e) { if (mcpData?.presets) toast("Статусы подключений не загрузились. " + errText(m.e, "Повторите позже"), 5000); else bad("mcpBox", m.e); return; }
     const had = !!$("connQ"); mcpData = m.v; CONN.remember(m.v); renderMcp(had); box.dataset.full = Math.round(performance.now() - t0);
   });
   if (!rest) return;
   const [pr, vc, f] = await rest;
   if (!box.isConnected) return;
-  if (f.e) $("fbBox").innerHTML = `<div class="section">Запасные</div><div class="result bad">${ic("warn")}<span>${esc(f.e.message)}</span></div>`; else { fb = f.v; renderFallback(); }
+  if (f.e) $("fbBox").innerHTML = `<div class="section">Запасные</div><div class="result bad">${ic("warn")}<span>${esc(errText(f.e, "Не получилось"))}</span></div>`; else { fb = f.v; renderFallback(); }
   if (pr.e || vc.e) bad("voiceBox", pr.e || vc.e); else { prov = pr.v; vcards = vc.v; renderVoice(); }
 }
 
