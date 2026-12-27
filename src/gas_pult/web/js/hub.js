@@ -591,13 +591,10 @@ function syncDefaultVia(e, messages) {
 function wireComposer(e) {
   const id = e.id;
   const ta = bg?.querySelector("#hubText"), mic = bg?.querySelector("#hubMic");
+  if (ta && drafts[id]) ta.value = drafts[id];
   const cached = feedCache[id];
   const seed = cached?.inSvc ? [{ cid: cached.inCid, svc: cached.inSvc, chat: cached.inChat, mine: false }] : [];
   syncDefaultVia(e, seed);
-  if (ta) {
-    if (drafts[id]) ta.value = drafts[id];
-    syncComposer();
-  }
   if (mic) {
     mic.onpointerdown = (ev) => { if (typeof micDown === "function") { micDown(ev, HUB_MIC); watchMic(); } };
     mic.onclick = (ev) => { if (ev.detail === 0 && typeof micTap === "function") { micTap(HUB_MIC); watchMic(); } };
