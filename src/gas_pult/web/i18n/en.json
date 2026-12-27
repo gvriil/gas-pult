@@ -1086,7 +1086,5 @@
  "hub.st.dialog": "waiting for reply",
  "hub.st.idle": "ready",
  "hub.st.stopped": "asleep",
- "hub.st.sleep": "asleep",
- "hub.reply.inbox": "Reply from Inbox: the message is sent after your “Yes”.",
- "hub.reply.open": "Open Inbox"
+ "hub.st.sleep": "asleep"
 }

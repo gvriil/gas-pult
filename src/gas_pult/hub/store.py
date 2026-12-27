@@ -22,7 +22,8 @@ BRIDGE_ONLY = ("signal", "vk", "pult")        # без значения конт
 SVCS = (*SVC_KIND, *BRIDGE_ONLY)
 NAME_MAX, NOTE_MAX, LABEL_MAX, CHAT_MAX = 80, 300, 40, 200
 IMPORT_MAX = 100
-SEND_DUP_S = 60                       # то же сообщение тому же адресату в этот срок — повтор, а не новая отправка
+SEND_DUP_S = 60                       # то же сообщение тому же адресату после успешной отправки — повтор в этот срок
+SEND_STUCK_S = 600                    # «идёт» дольше — считаем зависшей: не блокируем навсегда (таймаут моста — 90 с)
 
 DDL = [
     """CREATE TABLE IF NOT EXISTS entities (id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('human', 'agent')),
@@ -408,11 +409,18 @@ class Hub:
                 if row is not None:
                     if row["digest"] != dg:
                         raise ValueError("этот номер операции уже занят другим сообщением")
+                    if row["state"] == "unknown" and force:       # человек проверил переписку: та же операция — заново
+                        c.execute("UPDATE sends SET state='registered', pid='', updated=? WHERE op=?", (now, op))
+                        c.execute("COMMIT")
+                        return {"new": True, "op": op, "state": "registered", "pid": ""}
                     c.execute("COMMIT")
                     return {"new": False, **dict(row)}
-                dup = c.execute("SELECT * FROM sends WHERE digest=? AND ((created > ? AND state != 'failed') "
-                                "OR state = 'unknown') ORDER BY created DESC LIMIT 1",
-                                (dg, now - SEND_DUP_S)).fetchone()
+                # «идёт» блокирует, пока выполняется (мост ждёт до 90 с — окно в 60 с давало дубль со второй вкладки);
+                # успешная отправка — SEND_DUP_S; неизвестный исход — пока человек не подтвердит (force)
+                dup = c.execute(
+                    "SELECT * FROM sends WHERE digest=? AND ((state IN ('registered', 'granted') AND created > ?) "
+                    "OR (state = 'sent' AND updated > ?) OR state = 'unknown') ORDER BY created DESC LIMIT 1",
+                    (dg, now - SEND_STUCK_S, now - SEND_DUP_S)).fetchone()
                 if dup is not None and not (dup["state"] == "unknown" and force):
                     c.execute("COMMIT")
                     return {"new": False, "dup": True, **dict(dup)}

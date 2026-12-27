@@ -50,30 +50,33 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(inbox, "reply",
                         lambda row, text: drafted.append((row, text)) or {"id": "d" + str(len(drafted))})
     monkeypatch.setattr(drafts, "peek", lambda slug, svc, pid: {"digest": "dg-" + pid, "action": "send"})
-    bridge = types.SimpleNamespace(error=None)                      # что ответит мост: None — принял
+    bridge = types.SimpleNamespace(error=None, reply={"ok": True})   # что ответит мост: ошибка или ответ
 
     def call(svc, op, timeout=30, **kw):
         ran.append((svc, kw.get("id")))
         if bridge.error:
             raise bridge.error
-        return {"ok": True}
+        return bridge.reply
     monkeypatch.setattr(M, "call", call)
     from gas_pult.connectors import _core
     monkeypatch.setattr(_core, "settle", lambda svc, pid, error=None: settled.append((svc, pid, error)))
+
+    held = []
 
     class Sync:                                                     # поток отправки — сразу, чтобы проверять итог
         def __init__(self, target, args=(), daemon=None):
             self.t, self.a = target, args
 
         def start(self):
-            self.t(*self.a)
+            held.append((self.t, self.a)) if bridge_hold[0] else self.t(*self.a)
+    bridge_hold = [False]
     monkeypatch.setattr(routes, "threading", types.SimpleNamespace(Thread=Sync))   # только в обработчике
     s = human(tmp_path)
     ent = routes.hub_entity(s, {"kind": "human", "name": "Анна"})
     ch = routes.hub_channel(s, {"act": "add", "id": ent["id"], "svc": "whatsapp", "chat": "1@s.whatsapp.net",
                                 "confirmed": True})
     return types.SimpleNamespace(tmp=tmp_path, s=s, ent=ent, ch=ch, drafted=drafted, ran=ran, settled=settled,
-                                 bridge=bridge, n=[0])
+                                 bridge=bridge, n=[0], hold=bridge_hold, held=held)
 
 
 def send(e, s=None, **kw):
@@ -319,3 +322,58 @@ def test_origin_accepts_the_page_localhost_and_listed_origins(env):
     s = human(env.tmp, headers={"Origin": "https://t.lagoda.app", "Host": "pult.example"})
     s.panel.cfg.origins = ["https://t.lagoda.app"]                    # прокси: адрес из настроек — точно
     assert send(env, s, text="прокси")["ok"]
+
+
+# ---------- повторное ревью #1245 ----------
+
+def test_second_tab_after_61_seconds_cannot_duplicate_a_send_still_in_flight(env, monkeypatch):
+    """P0: мост ждёт до 90 с, а защита от двойной отправки жила 60 с — вторая вкладка отправляла дубль."""
+    env.hold[0] = True                                              # мост «думает»: итога ещё нет
+    send(env)
+    assert env.held and env.ran == []
+    import time as t
+    real = t.time
+    monkeypatch.setattr(store.time, "time", lambda: real() + 61)
+    second = send(env)
+    assert second["dup"] is True and len(env.drafted) == 1 and len(env.s.panel.approvals.granted) == 1
+    monkeypatch.setattr(store.time, "time", lambda: real() + 700)  # зависшая «идёт» дольше 10 минут не блокирует вечно
+    assert "dup" not in send(env)
+
+
+@pytest.mark.parametrize("reply", [{}, None, []])
+def test_empty_bridge_reply_is_unknown_not_sent(env, reply):
+    """P0: пустой ответ моста — не доказательство отправки."""
+    env.bridge.reply = reply
+    out = send(env)
+    assert state_of(env, out) == "unknown" and "Результат неизвестен" in env.settled[0][2]
+
+
+@pytest.mark.parametrize("text", ["мост ответил непонятно", "мост не отвечает: [Errno 104]", "TimeoutError: apply",
+                                  "CancelledError: "])
+def test_ambiguous_bridge_errors_are_unknown_and_clear_ones_failed(env, text):
+    env.bridge.error = M.BridgeError(text)
+    assert state_of(env, send(env)) == "unknown"
+    env.bridge.error = M.BridgeError("Error: chat not found")
+    assert state_of(env, send(env, text="другой")) == "failed"
+
+
+def test_send_anyway_works_for_the_same_operation_and_only_with_force(env):
+    """P1: «Отправить всё равно» с прежним номером операции раньше возвращал старый итог."""
+    env.bridge.error = TimeoutError("timed out")
+    first = send(env, op="op-" + "g" * 20)
+    assert state_of(env, first) == "unknown"
+    same = send(env, op="op-" + "g" * 20)                           # тот же номер без force — старый итог, отправки нет
+    assert same["dup"] is True and same["state"] == "unknown" and len(env.ran) == 1
+    env.bridge.error = None
+    again = send(env, op="op-" + "g" * 20, force=True)
+    assert again["state"] == "granted" and len(env.ran) == 2 and state_of(env, again) == "sent"
+    assert len(env.s.panel.approvals.granted) == 2                  # второе «Да» — этим осознанным нажатием
+
+
+def test_force_is_per_person_channel_and_text_in_the_screen():
+    """P0: ``forceNext`` был общим на экран — «всё равно» у Анны применялось к следующей отправке Борису."""
+    js = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/hub.js").read_text(encoding="utf-8")
+    assert "forceNext" not in js and "forceKey" in js
+    body = js.split("async function sendMsg")[1].split("\nasync function ")[0]
+    assert "forceKey && forceKey === key" in body
+    assert "sel?.id !== entity" in js.split("async function watchSend")[1].split("\nasync function ")[0]

@@ -107,25 +107,35 @@ def _strict_origin(self) -> None:
         raise ValueError("запрос не со страницы панели")
 
 
+AMBIGUOUS = ("TimeoutError", "CancelledError", "ConnectionError", "ConnectionResetError", "BrokenPipeError", "OSError",
+             "IncompleteReadError", "ClientError", "ServerDisconnected", "мост не отвечает", "мост ответил непонятно")
+
+
 def _run(svc: str, pid: str, hub: store.Hub, op: str) -> None:
-    """Выполнить подтверждённый черновик и записать итог операции. Мост ответил ошибкой — точно не ушло (``failed``,
-    «Не удалось» и «Повторить»); таймаут и обрыв связи — исход неизвестен (``unknown``): сообщение могло уйти, повтор
-    без проверки переписки создал бы дубль."""
+    """Выполнить подтверждённый черновик и записать итог операции. ``sent`` — только если мост ответил непустым
+    ответом без ошибки. Ошибка моста, где сообщение точно не отправлялось, — ``failed`` («Не удалось»). Таймаут, обрыв,
+    пустой или непонятный ответ, исключение внутри моста вроде ``TimeoutError`` — ``unknown``: сообщение могло уйти,
+    повтор без проверки переписки создал бы дубль (слепое ревью #1245)."""
     from gas_pult.connectors import _core
-    try:
-        M.call(svc, "apply", timeout=90, id=pid)
-    except M.BridgeError as e:
-        late = str(e).startswith("мост не отвечает")             # мост не ответил, но запрос мог дойти
-        state = "unknown" if late else "failed"
-        _core.settle(svc, pid, error=(UNKNOWN + ": " + str(e)) if late else (str(e) or "ошибка без текста"))
-        hub.send_set(op, state)
-    except (OSError, ValueError, RuntimeError) as e:             # TimeoutError — это OSError
-        _core.settle(svc, pid, error=f"{UNKNOWN} ({type(e).__name__})")
+
+    def unknown(why: str) -> None:
+        _core.settle(svc, pid, error=f"{UNKNOWN} ({why[:120]})")
         hub.send_set(op, "unknown")
+    try:
+        res = M.call(svc, "apply", timeout=90, id=pid)
+    except M.BridgeError as e:
+        if any(str(e).startswith(m) or f"{m}:" in str(e) for m in AMBIGUOUS):
+            return unknown(str(e))
+        _core.settle(svc, pid, error=str(e) or "ошибка без текста")
+        hub.send_set(op, "failed")
+    except (OSError, ValueError, RuntimeError) as e:             # TimeoutError — это OSError
+        unknown(type(e).__name__)
     except BaseException:
         hub.send_set(op, "unknown")
         raise
     else:
+        if not isinstance(res, dict) or not res:                 # пустой ответ — не доказательство отправки
+            return unknown("пустой ответ моста")
         hub.send_set(op, "sent")
 
 
