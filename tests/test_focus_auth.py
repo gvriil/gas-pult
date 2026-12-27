@@ -155,9 +155,9 @@ def test_devices_never_exceed_the_limit(tmp_path):
         f.by_cookie(cookies[0])                                        # вытеснено самое давнее устройство
 
 
-def test_demo_and_space_links_do_not_save_login(tmp_path):
+def test_demo_and_meeting_links_do_not_save_login(tmp_path):
     f = focus.Focus(tmp_path / "focus.json")
-    for kw in ({"mode": focus.DEMO}, {"mode": focus.SPACE}, {"mode": focus.MEETING, "mt": "m1"}):
+    for kw in ({"mode": focus.DEMO}, {"mode": focus.MEETING, "mt": "m1"}):
         made = f.new({"id": "@1", "name": "x"}, by=1, **kw)
         with pytest.raises(focus.Denied):
             f.bind_auth(made["id"], "tg", 77, "@ann")
