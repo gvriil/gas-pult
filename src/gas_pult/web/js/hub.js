@@ -58,7 +58,7 @@ document.head.append(css);
 
 const KINDS = [["whatsapp", "WhatsApp"], ["telegram", "Telegram"], ["max", "MAX"], ["mail", "Почта"], ["sms", "SMS"], ["phone", "Телефон"]];
 const TITLE = Object.fromEntries(KINDS);
-let S = null, sel = null, bg = null, busy = false;
+let S = null, sel = null, bg = null, busy = false, gen = 0;   // gen — номер открытой карточки: ответ запоздавшего запроса её не трогает
 const hhmm = (ts) => { const d = new Date(ts * 1000), n = new Date(), p = (x) => String(x).padStart(2, "0");
   return d.toDateString() === n.toDateString() ? `${p(d.getHours())}:${p(d.getMinutes())}` : `${p(d.getDate())}.${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 const ini = (s) => (String(s || "?").trim().match(/[\p{L}\p{N}]/u) || ["?"])[0].toUpperCase();
@@ -98,10 +98,11 @@ function paint() {
 }
 
 async function view(id) {
+  const g = ++gen;
   sel = { id }; bg.classList.add("hub-pick"); paint();
   const v = bg.querySelector(".hub-view");
   if (id.startsWith("s:")) { const s = agentRows().find((x) => "s:" + x.id === id); close(); if (s && typeof openSession === "function") openSession(s.id); return; }
-  if (id.startsWith("u:")) return viewFree(v, id);
+  if (id.startsWith("u:")) return viewFree(v, id, g);
   const e = S.people.find((x) => x.id === id) || S.agents.find((x) => x.id === id); if (!e) return;
   v.innerHTML = `<div class="hub-head"><button class="icon hub-back" data-back aria-label="К списку">${ic("back")}</button><h3>${esc(e.name)}</h3><button class="btn ghost sm" data-arch="${esc(e.id)}">В архив</button></div>
     ${(S.merge_suggest || []).filter((m) => m.a.id === e.id || m.b.id === e.id).map((m) => { const o = m.a.id === e.id ? m.b : m.a;
@@ -112,15 +113,16 @@ async function view(id) {
     <div class="hub-feed" id="hubFeed"><div class="hub-note">Загружаю…</div></div>`;
   try {
     const f = await api("/api/hub/feed?id=" + encodeURIComponent(id) + "&limit=30");
+    if (g !== gen || !bg) return;                        // за это время открыли другого человека — чужую ленту не пишем
     const m = f.messages || [];
     bg.querySelector("#hubFeed").innerHTML = (m.length ? m.map((x) => `<div class="hub-msg${x.mine ? " me" : ""}"><small>${chip(x.svc, x.channel)}${esc(x.mine ? "Вы" : x.from || "")} · ${esc(hhmm(x.ts))}</small><div>${esc(x.text || "")}</div></div>`).join("")
       : `<div class="hub-note">${e.channels.some((c) => c.chat) ? "Сообщений пока нет." : "Переписка появится, когда к человеку привязан чат из списка «Не привязаны»."}</div>`)
       + (f.errors?.length ? `<div class="hub-note">Не открылось: ${f.errors.map((x) => esc(TITLE[x.svc] || x.svc)).join(", ")}</div>` : "") + `<div class="hub-note">Ответ из этого окна — следующим обновлением; сейчас — «Входящие» с кнопкой «Да».</div>`;
     bg.querySelector("#hubFeed").scrollTop = 1e6;
-  } catch (err) { bg.querySelector("#hubFeed").innerHTML = `<div class="hub-note">${esc(err.message)}</div>`; }
+  } catch (err) { if (g === gen && bg) bg.querySelector("#hubFeed").innerHTML = `<div class="hub-note">${esc(err.message)}</div>`; }
 }
 
-async function viewFree(v, id) {
+async function viewFree(v, id, g) {
   const [, svc, ...rest] = id.split(":"), chat = rest.join(":"), c = S.unlinked.find((x) => x.svc === svc && x.chat === chat); if (!c) return;
   const sg = S.suggest.filter((x) => x.svc === svc && x.chat === chat);
   v.innerHTML = `<div class="hub-head"><button class="icon hub-back" data-back aria-label="К списку">${ic("back")}</button><h3>${esc(c.title || c.chat)}</h3>${chip(svc, c.channel)}</div>
@@ -131,9 +133,10 @@ async function viewFree(v, id) {
     <div class="hub-feed" id="hubFeed"><div class="hub-note">Загружаю…</div></div>`;
   try {
     const r = await api(`/api/inbox/chat?svc=${encodeURIComponent(svc)}&chat=${encodeURIComponent(chat)}&limit=30`);
+    if (g !== gen || !bg) return;
     bg.querySelector("#hubFeed").innerHTML = (r.messages || []).map((y) => `<div class="hub-msg${y.mine ? " me" : ""}"><small>${chip(svc, c.channel)}${esc(y.mine ? "Вы" : y.from || "")} · ${esc(hhmm(y.ts))}</small><div>${esc(y.text || "")}</div></div>`).join("") || `<div class="hub-note">Сообщений нет.</div>`;
     bg.querySelector("#hubFeed").scrollTop = 1e6;
-  } catch (err) { bg.querySelector("#hubFeed").innerHTML = `<div class="hub-note">${esc(err.message)}</div>`; }
+  } catch (err) { if (g === gen && bg) bg.querySelector("#hubFeed").innerHTML = `<div class="hub-note">${esc(err.message)}</div>`; }
 }
 
 async function post(path, body, then) {
@@ -155,7 +158,7 @@ export async function open() {
   bg.addEventListener("click", (e) => {
     const t = e.target;
     if (t.closest("[data-x]")) return close();
-    if (t.closest("[data-back]")) { bg.classList.remove("hub-pick"); sel = null; return paint(); }
+    if (t.closest("[data-back]")) { gen++; bg.classList.remove("hub-pick"); sel = null; return paint(); }
     const r = t.closest("[data-sel]"); if (r) return view(r.dataset.sel);
     if (t.closest("[data-import]")) return importView();
     const mp = t.closest("[data-mprev]"); if (mp) return mergePreview(mp.dataset.mprev, mp.dataset.other, mp.closest("[data-mbox]"));
@@ -185,7 +188,7 @@ async function mergePreview(into, other, box) {        // предпросмот
 }
 
 async function importView() {                           // импорт галочками: пульт показывает, человек отмечает
-  sel = null; bg.classList.add("hub-pick"); paint();
+  gen++; sel = null; bg.classList.add("hub-pick"); paint();
   const v = bg.querySelector(".hub-view");
   v.innerHTML = `<div class="hub-head"><button class="icon hub-back" data-back aria-label="К списку">${ic("back")}</button><h3>Импорт контактов</h3></div><div class="hub-note">Загружаю…</div>`;
   let d; try { d = await api("/api/hub/import"); } catch (e) { v.querySelector(".hub-note").textContent = e.message; return; }
@@ -203,7 +206,7 @@ async function importView() {                           // импорт гало
 }
 
 function newForm(kind) {
-  sel = null; bg.classList.add("hub-pick"); paint();
+  gen++; sel = null; bg.classList.add("hub-pick"); paint();
   bg.querySelector(".hub-view").innerHTML = `<div class="hub-head"><button class="icon hub-back" data-back aria-label="К списку">${ic("back")}</button><h3>${kind === "agent" ? "Новый агент" : "Новый человек"}</h3></div>
     <div class="hub-add" style="padding-top:12px"><input id="hubName" maxlength="80" placeholder="Имя" aria-label="Имя"><button class="btn sm" data-create="${esc(kind)}">Создать</button></div>
     <div class="hub-note">Каналы добавите после: адрес вручную или чат из списка «Не привязаны». Человек не становится пользователем пульта.</div>`;
