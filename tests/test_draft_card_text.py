@@ -89,3 +89,70 @@ def test_edit_keeps_draft_and_never_overwrites_chat_input():
     assert "[data-drf-cancel]" in JS and "edits.delete(key); after?.(); return;" in JS
     pick = JS[JS.index("const pick ="):JS.index("const b = e.target.closest(")]
     assert 'api("/api/drafts/no"' not in pick                                      # «Изменить» черновик не снимает
+
+
+def test_identical_drafts_collapse_and_can_be_hidden_not_deleted():
+    """Жалоба 94e55a80 (владелец 26.12): три одинаковых карточки, убрать нельзя."""
+    assert "export function groups(" in JS and "×${d.n} одинаковых" in JS
+    assert "const dupKey =" in JS and 'd.text || ""' in JS and 'd.to_id || ""' in JS   # сервис, шапка, текст, кому
+    assert "data-drf-hide" in JS and "Убрать с экрана" in JS and "data-drf-unhide" in JS
+    hide = JS[JS.index("const hd ="):JS.index("const more =")]
+    assert "api(" not in hide                                                         # скрытие — только флаг у человека
+    no = JS[JS.index("const gone = dupsOf(d)"):JS.index("toast(gone.length > 1")]
+    assert no.count('api("/api/drafts/no"') == 1 and "for (const x of gone)" in no    # «Нет» снимает все одинаковые
+    assert "export function cards(items = groups())" in JS                            # и в простом режиме
+
+
+def test_reply_to_is_listed_so_replies_to_different_letters_are_not_merged(tmp_path, monkeypatch):
+    d = one(tmp_path, monkeypatch, "mail", "send",
+            {"box": "Рабочая", "to": ["ira@example.org"], "body": "Ок", "reply_to_uid": "4411"}, "ОТПРАВИТЬ письмо: Ок")
+    assert d["reply_to"] == "4411"
+    key = JS[JS.index("const dupKey ="):JS.index("\n", JS.index("const dupKey ="))]
+    assert "d.w" in key and "d.reply_to" in key              # чат и «ответ на» разделяют одинаковый текст
+
+
+def _fp(d):
+    return d["fp"]
+
+
+def test_fingerprint_matches_between_draft_and_its_outcome_without_leaking_text(tmp_path, monkeypatch):
+    """Итог «Да» сверяется по отпечатку с сервера: на другом устройстве тоже; текст в recent не попадает."""
+    secret = "Секретный текст письма 12345"
+    d = one(tmp_path, monkeypatch, "mail", "send", {"box": "Р", "to": ["a@example.org"], "body": secret},
+            f"ОТПРАВИТЬ: {secret}")
+    monkeypatch.setenv("GAS_CONFIRM_DIR", str(tmp_path))
+    f = next(tmp_path.glob("mail/*.json"))
+    f.rename(f.with_suffix(".done"))                                              # успех
+    r = drafts.listing(None)
+    assert r["drafts"] == [] and r["recent"][0]["state"] == "done"
+    assert r["recent"][0]["fp"] == _fp(d) and "text" not in r["recent"][0]         # тот же ключ; полного текста нет
+
+
+def test_outcome_states_decide_the_card():
+    gate = JS[JS.index("const sentOf ="):JS.index("const again")]
+    assert '"done"' in gate and '"running"' in gate and "failed" not in gate        # сбой/истекло — обычная карточка
+    assert "localStorage" not in gate and "okeys" not in JS and "markOk" not in JS  # текст и итог в браузере не копятся
+    assert "sent: sentOf(g[0])" in JS                                              # итог — с сервера, любое устройство
+    assert "Такое уже отправлено" in JS and "Такое уже выполняется" in JS
+    assert "data-drf-rest" in JS and "Убрать остальные" in JS
+    stale = JS[JS.index("const sentOf ="):JS.index("const again")]
+    assert 'x.state === "stale"' in stale and 'isStale(r) ? "stale"' in stale     # завис — не «выполняется»
+    assert "Итог неизвестен — проверьте, ушло ли" in JS
+    assert 'd.sent === "running" ? \'<button' in JS                                 # у running — только «Убрать»
+    assert "again.add(keyOf(d))" in JS and "Точно отправить ещё раз?" in JS
+    assert JS.index("again.has(keyOf(d))") < JS.index("await yes(d)")  # повтор после «done» — со вторым вопросом
+
+
+def test_failed_and_expired_stay_ordinary_cards(tmp_path, monkeypatch):
+    d = one(tmp_path, monkeypatch, "mail", "send", {"to": ["a@example.org"], "body": "Привет"}, "ОТПРАВИТЬ: Привет")
+    monkeypatch.setenv("GAS_CONFIRM_DIR", str(tmp_path))
+    f = next(tmp_path.glob("mail/*.json"))
+    f.rename(f.with_suffix(".failed"))
+    r = drafts.listing(None)
+    assert r["recent"][0]["state"] == "failed" and r["recent"][0]["fp"] == _fp(d)
+    # в JS failed не даёт sent: карточка остаётся обычной, с «Да»
+    assert 'x.state === "done" || x.state === "running"' in JS
+
+
+def test_hide_says_it_is_on_this_device_only():
+    assert "на этом устройстве" in JS and "Убрать с экрана (на этом устройстве)" in JS

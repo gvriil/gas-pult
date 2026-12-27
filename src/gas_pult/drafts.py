@@ -44,6 +44,22 @@ root = Path(os.environ.get("GAS_CONFIRM_DIR") or Path.home() / ".local/state/gas
 SVC, ID = re.compile(r"^[a-z0-9_-]{1,24}$"), re.compile(r"^[0-9a-f]{12}$")
 def out(x):
     print("GPDRAFT:" + json.dumps(x, ensure_ascii=False)); sys.exit(0)
+def parts(r):
+    prm = r.get("params") if isinstance(r.get("params"), dict) else {}
+    body = str(prm.get("text") or prm.get("body") or prm.get("message") or prm.get("description") or "").strip()
+    summ = str(r.get("summary", ""))
+    k = summ.find(body[:40]) if body else -1
+    # «шапка» — summary без хвоста с текстом: действие, имя адресата, тема, ящик остаются; текст — отдельным полем
+    head = summ[:k].rstrip(" :«\"") if k > 0 else summ
+    tid = prm.get("to") or prm.get("chat") or prm.get("chat_id") or prm.get("recipient") or prm.get("page_id") or ""
+    tid = ", ".join(str(x) for x in tid) if isinstance(tid, (list, tuple)) else str(tid)
+    rto = str(prm.get("reply_to_uid") or prm.get("reply_to") or prm.get("in_reply_to") or "")
+    return summ, body, head, tid, rto
+def fp(svc, r, head, body, tid, rto):
+    # отпечаток «того же» черновика (для сверки итога «Да» между устройствами): сам текст наружу не идёт
+    import hashlib
+    k = "|".join([svc, head[:600], body[:20000], tid[:200], str(r.get("pane", ""))[:12], rto[:200]])
+    return hashlib.sha1(k.encode("utf-8")).hexdigest()[:16]
 if op == "list":
     items = []
     for f in sorted(root.glob("*/*.json"), key=lambda p: p.stat().st_mtime):
@@ -54,19 +70,13 @@ if op == "list":
             r = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        prm = r.get("params") if isinstance(r.get("params"), dict) else {}
-        body = str(prm.get("text") or prm.get("body") or prm.get("message") or prm.get("description") or "").strip()
-        summ = str(r.get("summary", ""))
-        k = summ.find(body[:40]) if body else -1
-        # «шапка» — summary без хвоста с текстом: действие, имя адресата, тема, ящик остаются; текст — отдельным полем
-        head = summ[:k].rstrip(" :«\"") if k > 0 else summ
-        tid = prm.get("to") or prm.get("chat") or prm.get("chat_id") or prm.get("recipient") or prm.get("page_id") or ""
-        tid = ", ".join(str(x) for x in tid) if isinstance(tid, (list, tuple)) else str(tid)
+        summ, body, head, tid, rto = parts(r)
         items.append({"id": f.stem, "svc": d, "action": str(r.get("action", ""))[:80],
                       "summary": summ[:600], "head": head[:600], "created": str(r.get("created", ""))[:40],
                       "pane": str(r.get("pane", ""))[:12],
                       # весь текст, что уйдёт (почта — до 20 000, MAX_BODY); длиннее — text_cut: «Да» и правка закрыты
-                      "text": body[:20000], "text_cut": len(body) > 20000, "to_id": tid[:200]})
+                      "text": body[:20000], "text_cut": len(body) > 20000, "to_id": tid[:200],
+                      "reply_to": rto[:200], "fp": fp(d, r, head, body, tid, rto)})
     import time
     now, recent = time.time(), []
     for suf, st in ((".run", "running"), (".done", "done"), (".failed", "failed")):
@@ -82,7 +92,9 @@ if op == "list":
                 r = json.loads(f.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            x = {"id": f.stem, "svc": d, "state": st, "action": str(r.get("action", ""))[:80],
+            _s, _b, _h, _t, _r = parts(r)
+            x = {"id": f.stem, "svc": d, "state": st,
+                 "fp": fp(d, r, _h, _b, _t, _r), "action": str(r.get("action", ""))[:80],
                  "summary": str(r.get("summary", ""))[:600], "at": str(r.get("finished") or r.get("created", ""))[:40],
                  "age": int(age), "pane": str(r.get("pane", ""))[:12]}
             if st == "failed":
