@@ -46,3 +46,13 @@ def test_send_happens_only_on_the_button_with_the_channel_visible_and_not_for_me
     assert js.count('api("/api/hub/send"') == 1 and "data-send" in js           # один вызов, из кнопки
     assert 'meta?.role !== "owner"' in js and 'id="hubVia"' in js     # канал виден до отправки; участнику — нет
     assert "keydown" not in js.split("async function sendMsg")[1][:900] and "Enter" not in js   # Enter не отправляет
+
+
+def test_send_carries_a_stable_operation_id_the_seen_channel_and_waits_for_the_real_outcome():
+    js = (WEB / "js/hub.js").read_text(encoding="utf-8")
+    body = js.split("async function sendMsg")[1].split("\nasync function ")[0]
+    assert "op: sendOp.id" in body and "svc: opt.dataset.svc" in body and "chat: opt.dataset.chat" in body
+    assert "sendOp.key !== key" in body                                  # тот же текст и адресат — та же операция
+    assert "— выберите канал —" in js and "ways.length > 1" in js        # при нескольких каналах первый не выбран
+    assert "/api/hub/send/state" in js and "Результат неизвестен" in js  # исход показываем честно, не «отправлено»
+    assert "e.archived || e.merged_into" in js                           # из архивной и объединённой — не пишем

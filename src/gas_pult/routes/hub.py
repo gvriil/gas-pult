@@ -3,7 +3,9 @@
 У владельца и у участника — своя база в своей папке (``messengers.person``): чужие каналы не видны. Отправки здесь нет.
 Выключатель — ``hub = false`` в config.toml."""
 
+import re
 import threading
+import urllib.parse
 
 from gas_pult import drafts, inbox
 from gas_pult import messengers as M
@@ -81,22 +83,74 @@ def hub_merge(self, b: dict):
 
 
 SEND_MAX = 4000
+_OP = re.compile(r"[A-Za-z0-9_-]{16,64}")
+UNKNOWN = ("Результат неизвестен: сообщение могло уйти. Проверьте переписку, прежде чем отправлять ещё раз")
+
+
+def _strict_origin(self) -> None:
+    """Запрос — со страницы этой панели: заголовок ``Origin`` обязателен (или ``Sec-Fetch-Site: same-origin``), адрес —
+    точно наш или из ``origins`` настроек, схема — https (``http`` — только свой компьютер). Ослабленная ``same_origin``
+    у «Да» пропускает запрос без ``Origin``; для отправки людям этого мало (слепое ревью #1245, находка 5)."""
+    h = self.headers
+    origin, site = h.get("Origin", ""), h.get("Sec-Fetch-Site", "")
+    if site and site != "same-origin":
+        raise ValueError("запрос не со страницы панели")
+    if not origin:
+        if site != "same-origin":
+            raise ValueError("запрос не со страницы панели")
+        return
+    u = urllib.parse.urlparse(origin)
+    local = u.hostname in ("localhost", "127.0.0.1", "::1")
+    if origin in getattr(self.panel.cfg, "origins", ()):
+        return
+    if u.netloc != h.get("Host", "") or not (u.scheme == "https" or (u.scheme == "http" and local)):
+        raise ValueError("запрос не со страницы панели")
+
+
+def _run(svc: str, pid: str, hub: store.Hub, op: str) -> None:
+    """Выполнить подтверждённый черновик и записать итог операции. Мост ответил ошибкой — точно не ушло (``failed``,
+    «Не удалось» и «Повторить»); таймаут и обрыв связи — исход неизвестен (``unknown``): сообщение могло уйти, повтор
+    без проверки переписки создал бы дубль."""
+    from gas_pult.connectors import _core
+    try:
+        M.call(svc, "apply", timeout=90, id=pid)
+    except M.BridgeError as e:
+        late = str(e).startswith("мост не отвечает")             # мост не ответил, но запрос мог дойти
+        state = "unknown" if late else "failed"
+        _core.settle(svc, pid, error=(UNKNOWN + ": " + str(e)) if late else (str(e) or "ошибка без текста"))
+        hub.send_set(op, state)
+    except (OSError, ValueError, RuntimeError) as e:             # TimeoutError — это OSError
+        _core.settle(svc, pid, error=f"{UNKNOWN} ({type(e).__name__})")
+        hub.send_set(op, "unknown")
+    except BaseException:
+        hub.send_set(op, "unknown")
+        raise
+    else:
+        hub.send_set(op, "sent")
 
 
 def hub_send(self, b: dict):
     """POST /api/hub/send — отправить текст человеку по выбранному каналу кнопкой в панели (нажатие и есть «Да»)"""
     _need(self)
-    self.same_origin()                      # только со страницы панели: чужой сайт с нашей cookie не пройдёт
+    self.same_origin()
+    _strict_origin(self)                    # только со страницы панели: чужой сайт с нашей cookie не пройдёт
     if self.via() != "browser":             # не токен, не фокус-ссылка, не мост: отправляет человек в панели
         raise PermissionError("отправляет только человек из панели")
+    op = str(b.get("op") or "")
+    if not _OP.fullmatch(op):
+        raise ValueError("нет номера операции — обновите страницу")
     with scope(self):
         if M.person_base() is not None:
             raise ValueError("отправка из «Мессенджера» у участника — следующим шагом; пока — «Входящие» и «Да»")
         hub = _hub()
         ent = hub.get(str(b.get("id") or ""))
+        if ent.get("archived") or ent.get("merged_into"):
+            raise ValueError("карточка в архиве или объединена с другой — откройте основную и отправьте оттуда")
         ch = next((c for c in ent["channels"] if c["id"] == str(b.get("cid") or "") and c["chat"]), None)
         if ch is None:
-            raise LookupError("такого канала у этого человека нет или он без чата — привяжите чат")
+            raise LookupError("такого канала у этого человека нет, он разъединён или без чата — обновите карточку")
+        if (str(b.get("svc") or ""), str(b.get("chat") or "")) != (ch["svc"], ch["chat"]):
+            raise ValueError("привязка канала изменилась после вашего выбора — проверьте адрес и выберите снова")
         if ch["svc"] not in M.SERVICES:
             raise ValueError("отсюда пока уходят только сообщения мессенджеров; письмо — через «Входящие»")
         text = str(b.get("text") or "").strip()
@@ -105,15 +159,42 @@ def hub_send(self, b: dict):
         if len(text) > SEND_MAX:
             raise ValueError(f"длиннее {SEND_MAX} знаков")
         svc = ch["svc"]
-        d = inbox.reply({"svc": svc, "chat": ch["chat"], "from": ent["name"]}, text)     # тот же черновик, что у «Да»
-        pid = str(d["id"])
-        digest = drafts.peek(None, svc, pid)["digest"]
-        self.panel.approvals.grant("", svc, pid, digest)                                 # «Да» — этим нажатием
-        inbox.mark_own(self.panel.cfg.data, ch["svc"], pid)
-        threading.Thread(target=inbox.run_own, args=(ch["svc"], pid), daemon=True).start()
-        hub.log_send(ent["id"], ch["id"], ch["svc"], len(text))
-        self.audit("hub_send", pid, svc=ch["svc"][:24], n=len(text))                 # без текста
-        return {"ok": True, "id": pid, "svc": ch["svc"], "to": ent["name"]}
+        r = hub.send_begin(op, ent["id"], ch["id"], svc, ch["chat"], text, force=b.get("force") is True)
+        if not r["new"]:                                          # повтор: второй отправки нет
+            if r.get("dup") and r["state"] == "unknown":
+                raise ValueError(UNKNOWN + " — «Отправить всё равно», если вы проверили")
+            return {"ok": True, "dup": True, "op": r["op"], "state": r["state"], "id": r.get("pid", ""), "svc": svc,
+                    "to": ent["name"]}
+        try:
+            d = inbox.reply({"svc": svc, "chat": ch["chat"], "from": ent["name"]}, text)   # тот же черновик, что у «Да»
+            pid = str(d["id"])
+            digest = drafts.peek(None, svc, pid)["digest"]
+        except BaseException:
+            hub.send_set(op, "failed")                            # до «Да» ничего не ушло — можно нажать ещё раз
+            raise
+        if not hub.send_grant(op, pid):
+            return {"ok": True, "dup": True, "op": op, "state": "granted", "id": pid, "svc": svc, "to": ent["name"]}
+        self.panel.approvals.grant("", svc, pid, digest)                                   # «Да» — этим нажатием
+        inbox.mark_own(self.panel.cfg.data, svc, pid)
+        try:                                                      # журнал — после «Да», его сбой отправку не повторяет
+            hub.log_send(ent["id"], ch["id"], svc, len(text))
+            self.audit("hub_send", pid, svc=svc[:24], n=len(text))                      # без текста
+        except Exception as e:
+            print("hub_send: журнал:", type(e).__name__, flush=True)
+        threading.Thread(target=_run, args=(svc, pid, hub, op), daemon=True).start()
+        return {"ok": True, "op": op, "state": "granted", "id": pid, "svc": svc, "to": ent["name"]}
+
+
+def hub_send_state(self, q: dict):
+    """GET /api/hub/send/state — итог отправки по номеру операции: granted, sent, failed, unknown (исход неизвестен)"""
+    _need(self)
+    if self.via() != "browser":
+        raise PermissionError("только человек из панели")
+    with scope(self):
+        r = _hub().send_get(str(q.get("op") or ""))
+        if r is None:
+            raise LookupError("такой операции нет")
+        return {"op": r["op"], "state": r["state"], "svc": r["svc"]}
 
 
 def hub_entity(self, b: dict):
@@ -157,6 +238,7 @@ def hub_user(self, b: dict):
         raise ValueError("действие: link, unlink")
 
 
-GET = {"/api/hub": hub_get, "/api/hub/feed": hub_feed, "/api/hub/import": hub_import_get}
+GET = {"/api/hub": hub_get, "/api/hub/feed": hub_feed, "/api/hub/import": hub_import_get,
+       "/api/hub/send/state": hub_send_state}
 POST = {"/api/hub/entity": hub_entity, "/api/hub/channel": hub_channel, "/api/hub/user": hub_user,
         "/api/hub/import": hub_import, "/api/hub/merge": hub_merge, "/api/hub/send": hub_send}

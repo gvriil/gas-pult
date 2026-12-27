@@ -125,12 +125,14 @@ async function view(id) {
   } catch (err) { if (g === gen && bg) bg.querySelector("#hubFeed").innerHTML = `<div class="hub-note">${esc(err.message)}</div>`; }
 }
 
-function composer(e) {                                  // ответ текстом: канал виден до отправки; уходит только по кнопке
+function composer(e) {                                  // ответ текстом: канал и адрес видны до отправки; уходит только по кнопке
   const ways = e.channels.filter((c) => c.chat && !["mail", "pult"].includes(c.svc));
   if (meta?.role !== "owner") return "";                // у участника отправка отсюда — следующим шагом
+  if (e.archived || e.merged_into) return `<div class="hub-bar"><span class="hub-note" style="padding:0">Карточка в архиве или объединена — пишите из основной.</span></div>`;
   if (!ways.length) return `<div class="hub-bar"><span class="hub-note" style="padding:0">Чтобы написать отсюда, привяжите чат мессенджера.</span></div>`;
-  const opt = (c) => `<option value="${esc(c.id)}">${esc(TITLE[c.svc] || c.svc)}${c.from ? " · " + esc(c.from) : ""}</option>`;
-  return `<div class="hub-send"><div class="hub-sendrow"><label for="hubVia">Куда</label><select id="hubVia" aria-label="Канал отправки">${ways.map(opt).join("")}</select></div>
+  const label = (c) => `${TITLE[c.svc] || c.svc} · чат …${esc(String(c.chat).slice(-10))}${c.from ? " · из «" + esc(c.from) + "»" : ""}`;
+  const opt = (c) => `<option value="${esc(c.id)}" data-svc="${esc(c.svc)}" data-chat="${esc(c.chat)}"${ways.length === 1 ? " selected" : ""}>${label(c)}</option>`;
+  return `<div class="hub-send"><div class="hub-sendrow"><label for="hubVia">Куда</label><select id="hubVia" aria-label="Канал отправки">${ways.length > 1 ? `<option value="">— выберите канал —</option>` : ""}${ways.map(opt).join("")}</select></div>
     <textarea id="hubText" rows="2" maxlength="4000" placeholder="Сообщение" aria-label="Сообщение"></textarea>
     <div class="hub-sendrow"><button class="btn" data-send="${esc(e.id)}" disabled>Отправить</button><span class="hub-note" style="padding:0" id="hubSendNote">Уходит сразу после нажатия, от вашего аккаунта.</span></div></div>`;
 }
@@ -186,20 +188,47 @@ export async function open() {
     const bs = t.closest("[data-bind-sel]"); if (bs) { const id = bg.querySelector("#hubWho").value; return post("/api/hub/channel", { act: "add", id, svc: bs.dataset.svc, chat: bs.dataset.chat, confirmed: true }, () => view(id)); }
     const mk = t.closest("[data-mk]"); if (mk) return post("/api/hub/entity", { act: "create", kind: "human", name: mk.dataset.name || "Без имени" }, (e2) => post("/api/hub/channel", { act: "add", id: e2.id, svc: mk.dataset.svc, chat: mk.dataset.chat, confirmed: true }, () => view(e2.id)));
   });
-  bg.addEventListener("input", (e) => { if (e.target.id === "hubText") { const b = bg.querySelector("[data-send]"); if (b) b.disabled = !e.target.value.trim(); } });
+  bg.addEventListener("input", (e) => { if (e.target.id === "hubText") syncSend(); });
+  bg.addEventListener("change", (e) => { if (e.target.id === "hubVia") syncSend(); });
   if (!(await load())) return close();
   paint();
 }
 
+let sendOp = null, forceNext = false;                    // номер операции живёт, пока человек не получил точный итог: повтор — та же операция
+const opId = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/[^A-Za-z0-9_-]/g, "").padEnd(16, "0");
+function syncSend() {
+  const b = bg.querySelector("[data-send]"); if (!b) return;
+  b.disabled = !(bg.querySelector("#hubText")?.value.trim() && bg.querySelector("#hubVia")?.value);
+}
+
+async function watchSend(op, note, entity) {              // итог отправки: ушло / не ушло / исход неизвестен
+  for (let i = 0; i < 45 && bg; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    let r; try { r = await api("/api/hub/send/state?op=" + encodeURIComponent(op)); } catch (e) { continue; }
+    if (!bg || !note.isConnected) return;
+    if (r.state === "sent") { sendOp = null; note.textContent = "Отправлено."; return; }
+    if (r.state === "failed") { sendOp = null; note.textContent = "Не ушло — повторите (в «Ждут вашего Да» есть причина)."; return; }
+    if (r.state === "unknown") { forceNext = true; note.textContent = "Результат неизвестен: сообщение могло уйти. Проверьте переписку; если не ушло — «Отправить всё равно»."; const b = bg.querySelector("[data-send]"); if (b) { b.textContent = "Отправить всё равно"; b.disabled = false; } return; }
+  }
+}
+
 async function sendMsg(btn) {                           // нажатие — отправка; текст не уходит иначе
-  const text = bg.querySelector("#hubText").value.trim(), cid = bg.querySelector("#hubVia").value, note = bg.querySelector("#hubSendNote");
-  if (!text || busy) return; busy = true; btn.disabled = true; note.textContent = "Отправляю…";
+  const via = bg.querySelector("#hubVia"), opt = via.selectedOptions[0], text = bg.querySelector("#hubText").value.trim(), note = bg.querySelector("#hubSendNote");
+  if (!text || !via.value || busy) return;
+  const key = [btn.dataset.send, via.value, text].join("|");
+  if (!sendOp || sendOp.key !== key) sendOp = { key, id: opId() };
+  busy = true; btn.disabled = true; note.textContent = "Отправляю…";
   try {
-    const r = await api("/api/hub/send", { id: btn.dataset.send, cid, text });
-    bg.querySelector("#hubText").value = ""; note.textContent = `Отправлено в очередь: ${TITLE[r.svc] || r.svc} · ${r.to}. Не дошло — будет «Не удалось» в блоке «Ждут вашего Да».`;
-    setTimeout(() => { if (bg && sel?.id === btn.dataset.send) view(btn.dataset.send); }, 4000);
-  } catch (e) { note.textContent = e.message; btn.disabled = false; toast(e.message, 5000); }
-  finally { busy = false; }
+    const r = await api("/api/hub/send", { id: btn.dataset.send, cid: via.value, svc: opt.dataset.svc, chat: opt.dataset.chat, text, op: sendOp.id, ...(forceNext ? { force: true } : {}) });
+    forceNext = false; btn.textContent = "Отправить";
+    bg.querySelector("#hubText").value = "";
+    note.textContent = r.dup ? `Это сообщение уже отправлено или отправляется: ${TITLE[r.svc] || r.svc} · ${r.to}.` : `Отправляется: ${TITLE[r.svc] || r.svc} · ${r.to}…`;
+    watchSend(r.op || sendOp.id, note, btn.dataset.send);
+  } catch (e) {
+    note.textContent = e.message; toast(e.message, 5000);
+    if (/Результат неизвестен/.test(e.message)) forceNext = true;       // следующее нажатие — осознанное «всё равно»
+    btn.disabled = false;
+  } finally { busy = false; syncSend(); }
 }
 
 async function mergePreview(into, other, box) {        // предпросмотр: что поменяется, и только потом «Да»
