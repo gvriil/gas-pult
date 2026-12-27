@@ -20,28 +20,28 @@ export const recents = () => recent.slice();
 // Блок в чате не должен закрывать ленту (владелец 20.12, 23:56): по умолчанию — одна строка «Ждут «Да»: N», раскрывается
 // нажатием; открыт сам, только если ждёт черновик из этого чата. Выполненное в чате не показываем (оно — в истории),
 // «Итог неизвестен» — одной строкой с «Скрыть» (флаг у человека: данные на сервере остаются), дубли схлопнуты.
-const FOLD = "gp.fold.yes", HID = "gp.hide.yes", OKK = "gp.ok.yes";
+const FOLD = "gp.fold.yes", HID = "gp.hide.yes";
 const folded = (auto) => { try { const v = localStorage.getItem(FOLD); return v == null ? auto : v === "1"; } catch (e) { return auto; } };
 const fold = (now) => { try { localStorage.setItem(FOLD, now ? "0" : "1"); } catch (e) { /* без памяти — на этот раз */ } };
 const hidden = () => { try { return new Set(JSON.parse(localStorage.getItem(HID) || "[]")); } catch (e) { return new Set(); } };
 const hide = (keys) => { try { localStorage.setItem(HID, JSON.stringify([...new Set([...hidden(), ...keys])].slice(-200))); } catch (e) { /* без памяти */ } };
 const uniq = (items) => { const seen = new Set(); return items.filter((d) => { const k = d.svc + "|" + (d.summary || d.action); return seen.has(k) ? false : (seen.add(k), true); }); };
 const dupKey = (d) => [d.svc, d.head ?? d.summary ?? d.action ?? "", d.text || "", d.to_id || "", d.w || "", d.reply_to || ""].join("|");
-// Подтверждённое «Да» (на этом устройстве, сутки): остальные такие же ждут не «Да», а «Убрать остальные».
-const okeys = () => { try { const t = Date.now() - 864e5, o = JSON.parse(localStorage.getItem(OKK) || "{}"); return Object.fromEntries(Object.entries(o).filter(([, v]) => v > t)); } catch (e) { return {}; } };
-const markOk = (d) => { try { localStorage.setItem(OKK, JSON.stringify({ ...okeys(), [dupKey(d)]: Date.now() })); } catch (e) { /* без памяти */ } };
+// Итог «Да» — только с сервера (recent в /api/drafts, по отпечатку fp: текст сообщения нигде не копится): done — «уже
+// отправлено», running — «выполняется»; failed, истекло, «Да» без итога — обычная карточка. Работает на любом устройстве.
+const sentOf = (d) => { const r = d.fp && recent.find((x) => x.fp === d.fp && (x.state === "done" || x.state === "running")); return r ? r.state : ""; };
 const again = new Set();                                         // карточки, где «Да» уже спросили второй раз
 const dupsOf = (d) => list.filter((x) => dupKey(x) === dupKey(d));
 const unhide = (keys) => { try { const k = new Set(keys), left = [...hidden()].filter((x) => !k.has(x)); localStorage.setItem(HID, JSON.stringify(left)); } catch (e) { /* без памяти */ } };
 // Одинаковые черновики (агент завёл один и тот же трижды) — одна карточка «×N»; убранные с экрана флагом (на сервере
 // остаются) не показываются, «Вернуть» возвращает (владелец 26.12: «карточки дублируются, их не удалить»).
 export function groups(items = list) {
-  const hid = hidden(), m = new Map(), ok = okeys();
+  const hid = hidden(), m = new Map();
   for (const d of items) {
     if (hid.has(d.svc + ":" + d.id)) continue;
     const k = dupKey(d); if (!m.has(k)) m.set(k, []); m.get(k).push(d);
   }
-  return [...m.entries()].map(([k, g]) => ({ ...g[0], n: g.length, ok: k in ok }));
+  return [...m.values()].map((g) => ({ ...g[0], n: g.length, sent: sentOf(g[0]) }));
 }
 export const restore = () => { const n = hiddenN(); return n ? `<p class="note">Убрано с экрана на этом устройстве: ${n} <button type="button" class="linkish" data-drf-unhide>Вернуть</button></p>` : ""; };
 const hiddenN = () => { const hid = hidden(); return list.filter((d) => hid.has(d.svc + ":" + d.id)).length; };
@@ -100,10 +100,11 @@ export function cards(items = groups()) {
     const key = keyOf(d), ed = edits.has(key);
     const btns = ed
       ? '<button class="scn-opt yes" type="button" data-drf-redo>Попросить агента переделать</button><button class="scn-opt" type="button" data-drf-cancel>Отмена</button>'
-      : `${d.ok ? `<button class="scn-opt yes" type="button" data-drf-rest>Убрать остальные</button><button class="scn-opt" type="button" data-drf-yes>${again.has(key) ? "Точно отправить ещё раз?" : "Да, ещё раз…"}</button>`
+      : `${d.sent === "running" ? '<button class="scn-opt yes" type="button" data-drf-rest>Убрать остальные</button>'
+        : d.sent ? `<button class="scn-opt yes" type="button" data-drf-rest>Убрать остальные</button><button class="scn-opt" type="button" data-drf-yes>${again.has(key) ? "Точно отправить ещё раз?" : "Да, ещё раз…"}</button>`
         : `<button class="scn-opt yes" type="button" data-drf-yes${d.text_cut ? " disabled" : ""}>Да</button><button class="scn-opt" type="button" data-drf-edit${d.text_cut ? " disabled" : ""}>Изменить</button><button class="scn-opt" type="button" data-drf-no>Нет</button>`}<button class="scn-opt quiet" type="button" data-drf-hide title="Убрать карточку с экрана только на этом устройстве. Черновик не удаляется — вернуть можно">Убрать с экрана (на этом устройстве)</button>`;
     return `<div class="s-yc drf" data-drf="${esc(d.svc)}:${esc(d.id)}">${ic("warn")}<div class="t">
-      <b>${esc(svcName(d.svc))}</b>${ed ? editor(d) : body(d)}${chatName(d.w) ? `<small class="from">из чата «${esc(chatName(d.w))}»</small>` : ""}${d.expired ? '<small class="drs-why">Подтверждение истекло — нажмите «Да» ещё раз</small>' : ""}${d.ok && !ed ? `<small class="drs-why">Такое уже подтверждено${d.n > 1 ? ` (ещё ${d.n} таких же ждут)` : ""}. «Убрать остальные» снимет их; «Да» повторит действие — только после второго подтверждения</small>` : d.n > 1 && !ed ? `<small class="drs-why">×${d.n} одинаковых: «Да» подтвердит одно, «Нет» снимет все ${d.n}</small>` : ""}</div>
+      <b>${esc(svcName(d.svc))}</b>${ed ? editor(d) : body(d)}${chatName(d.w) ? `<small class="from">из чата «${esc(chatName(d.w))}»</small>` : ""}${d.expired ? '<small class="drs-why">Подтверждение истекло — нажмите «Да» ещё раз</small>' : ""}${d.sent && !ed ? `<small class="drs-why">${d.sent === "running" ? "Такое уже выполняется" : "Такое уже отправлено"}${d.n > 1 ? ` (ещё ${d.n} таких же ждут)` : ""}. «Убрать остальные» снимет их${d.sent === "done" ? "; «Да» повторит действие — только после второго подтверждения" : ""}</small>` : d.n > 1 && !ed ? `<small class="drs-why">×${d.n} одинаковых: «Да» подтвердит одно, «Нет» снимет все ${d.n}</small>` : ""}</div>
       <div class="scn-opts">${btns}</div></div>`;
   }).join("");
 }
@@ -163,10 +164,10 @@ export function bind(root, after) {
     if (!b || !card || busy) return;
     const [svc, id] = card.dataset.drf.split(":"), d = list.find((x) => x.id === id && x.svc === svc);
     if (!d) return;
-    if (b.hasAttribute("data-drf-yes") && okeys()[dupKey(d)] != null && !again.has(keyOf(d))) { again.add(keyOf(d)); return after?.(); }   // повтор уже подтверждённого — со вторым вопросом
+    if (b.hasAttribute("data-drf-yes") && sentOf(d) && !again.has(keyOf(d))) { again.add(keyOf(d)); return after?.(); }   // повтор уже подтверждённого — со вторым вопросом
     busy = true; card.querySelectorAll("button").forEach((x) => (x.disabled = true));
     try {
-      if (b.hasAttribute("data-drf-yes")) { await yes(d); markOk(d); again.delete(keyOf(d)); }
+      if (b.hasAttribute("data-drf-yes")) { await yes(d); again.delete(keyOf(d)); }
       else {
         const gone = dupsOf(d);                                  // одинаковые — «Нет» снимает все (в карточке сказано «×N»)
         for (const x of gone) await api("/api/drafts/no", { svc: x.svc, id: x.id });
