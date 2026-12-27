@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import re
 import secrets
@@ -21,6 +22,7 @@ BRIDGE_ONLY = ("signal", "vk", "pult")        # без значения конт
 SVCS = (*SVC_KIND, *BRIDGE_ONLY)
 NAME_MAX, NOTE_MAX, LABEL_MAX, CHAT_MAX = 80, 300, 40, 200
 IMPORT_MAX = 100
+SEND_DUP_S = 60                       # то же сообщение тому же адресату в этот срок — повтор, а не новая отправка
 
 DDL = [
     """CREATE TABLE IF NOT EXISTS entities (id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('human', 'agent')),
@@ -35,6 +37,46 @@ DDL = [
     """CREATE TABLE IF NOT EXISTS journal (n INTEGER PRIMARY KEY AUTOINCREMENT, at REAL NOT NULL, action TEXT NOT NULL,
        entity_id TEXT NOT NULL, channel_id TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '')""",
 ]
+
+
+def _add_merged_into(con) -> None:
+    """Версия 2 (26.12): «объединить» сущности — столбец ``merged_into``; у баз, где он уже есть, ничего не делаем."""
+    if "merged_into" not in {r[1] for r in con.execute("PRAGMA table_info(entities)")}:
+        con.execute("ALTER TABLE entities ADD COLUMN merged_into TEXT")
+
+
+def _base_schema(con) -> None:
+    """Версия 1: таблицы и индексы (``IF NOT EXISTS`` — у уже существующих баз без версии ничего не меняется)."""
+    for q in DDL:
+        con.execute(q)
+
+
+# Версия схемы — ``PRAGMA user_version`` (27.12, разбор архитектуры). Правила: только добавляющие миграции (новая
+# таблица, новый столбец, новый индекс; столбцы и таблицы не удаляем и не переименовываем — откат выкладки на прежний
+# код не ломает базу); у каждой — свой номер подряд, миграция сама проверяет, что делать нечего (``IF NOT EXISTS``,
+# проверка столбца), чтобы база без номера (до 27.12) спокойно прошла все шаги. Новее, чем знает код, — не трогаем и
+# номер не понижаем. Новая миграция: функция, запись здесь, тест в tests/test_hub_schema.py.
+def _add_sends(con) -> None:
+    """Версия 3 (27.12): учёт отправок по кнопке — по одной строке на операцию, **без текста** (только отпечаток)."""
+    con.execute("""CREATE TABLE IF NOT EXISTS sends (op TEXT PRIMARY KEY, entity_id TEXT NOT NULL,
+       channel_id TEXT NOT NULL, svc TEXT NOT NULL, chat TEXT NOT NULL, digest TEXT NOT NULL, state TEXT NOT NULL,
+       pid TEXT NOT NULL DEFAULT '', created REAL NOT NULL, updated REAL NOT NULL)""")
+    con.execute("CREATE INDEX IF NOT EXISTS sends_digest ON sends (digest, created)")
+
+
+MIGRATIONS = {1: _base_schema, 2: _add_merged_into, 3: _add_sends}
+SCHEMA_VERSION = max(MIGRATIONS)
+
+
+def migrate(con) -> int:
+    """Довести базу до ``SCHEMA_VERSION`` по одной миграции; вернуть номер, на котором база осталась."""
+    have = con.execute("PRAGMA user_version").fetchone()[0]
+    for n in sorted(MIGRATIONS):
+        if n > have:
+            MIGRATIONS[n](con)
+            con.execute(f"PRAGMA user_version = {n}")
+            have = n
+    return have
 
 
 def _name(s) -> str:
@@ -62,10 +104,7 @@ class Hub:
             con.row_factory = sqlite3.Row
             con.execute("PRAGMA foreign_keys = ON")
             con.execute("PRAGMA journal_mode = WAL")
-            for q in DDL:
-                con.execute(q)
-            if "merged_into" not in {r[1] for r in con.execute("PRAGMA table_info(entities)")}:
-                con.execute("ALTER TABLE entities ADD COLUMN merged_into TEXT")      # добавляющая миграция (26.12)
+            migrate(con)
             yield con
         finally:
             con.close()
@@ -294,3 +333,58 @@ class Hub:
             except (ValueError, LookupError, PermissionError) as e:
                 out["skipped"].append({"svc": svc, "chat": chat, "why": str(e)[:120]})
         return out
+
+    # ---------- учёт отправок по кнопке: одна операция — одна отправка ----------
+    @staticmethod
+    def send_digest(eid: str, cid: str, chat: str, text: str) -> str:
+        return hashlib.sha256(f"{eid}|{cid}|{chat}|{text}".encode()).hexdigest()
+
+    def send_begin(self, op: str, eid: str, cid: str, svc: str, chat: str, text: str, force: bool = False) -> dict:
+        """Атомарно записать операцию. ``new`` — True только у того, кто записал первым: он и отправляет. Тот же ``op``
+        (повтор после потерянного ответа, двойное нажатие) и то же сообщение тому же адресату за ``SEND_DUP_S`` секунд
+        (вторая вкладка) возвращают прежнюю запись. Если прежняя отправка с неизвестным исходом — повтор только с
+        ``force`` (человек проверил переписку)."""
+        dg, now = self.send_digest(eid, cid, chat, text), time.time()
+        with self._db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            try:
+                row = c.execute("SELECT * FROM sends WHERE op=?", (op,)).fetchone()
+                if row is not None:
+                    if row["digest"] != dg:
+                        raise ValueError("этот номер операции уже занят другим сообщением")
+                    c.execute("COMMIT")
+                    return {"new": False, **dict(row)}
+                dup = c.execute("SELECT * FROM sends WHERE digest=? AND ((created > ? AND state != 'failed') "
+                                "OR state = 'unknown') ORDER BY created DESC LIMIT 1",
+                                (dg, now - SEND_DUP_S)).fetchone()
+                if dup is not None and not (dup["state"] == "unknown" and force):
+                    c.execute("COMMIT")
+                    return {"new": False, "dup": True, **dict(dup)}
+                c.execute("INSERT INTO sends (op, entity_id, channel_id, svc, chat, digest, state, created, updated)"
+                          " VALUES (?, ?, ?, ?, ?, ?, 'registered', ?, ?)", (op, eid, cid, svc, chat, dg, now, now))
+                c.execute("COMMIT")
+            except BaseException:
+                if c.in_transaction:
+                    c.execute("ROLLBACK")
+                raise
+        return {"new": True, "op": op, "state": "registered", "pid": ""}
+
+    def send_grant(self, op: str, pid: str) -> bool:
+        """``registered`` → ``granted`` ровно один раз: победитель выдаёт «Да» и запускает отправку."""
+        with self._db() as c:
+            n = c.execute("UPDATE sends SET state='granted', pid=?, updated=? WHERE op=? AND state='registered'",
+                          (pid, time.time(), op)).rowcount
+        return n == 1
+
+    def send_set(self, op: str, state: str) -> None:
+        """Итог: ``sent`` — мост принял; ``failed`` — точно не ушло; ``unknown`` — мог уйти (таймаут, обрыв)."""
+        if state not in ("sent", "failed", "unknown"):
+            raise ValueError("состояние отправки: sent, failed, unknown")
+        with self._db() as c:
+            c.execute("UPDATE sends SET state=?, updated=? WHERE op=?", (state, time.time(), op))
+
+    def send_get(self, op: str) -> dict | None:
+        with self._db() as c:
+            r = c.execute("SELECT op, entity_id, channel_id, svc, state, pid, created, updated FROM sends WHERE op=?",
+                          (op,)).fetchone()
+        return dict(r) if r else None

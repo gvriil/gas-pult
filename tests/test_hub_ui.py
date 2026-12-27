@@ -53,6 +53,16 @@ def test_send_happens_only_on_the_button_with_the_channel_visible_and_not_for_me
     assert "keydown" not in js.split("async function sendMsg")[1][:900] and "Enter" not in js   # Enter не отправляет
 
 
+def test_send_carries_a_stable_operation_id_the_seen_channel_and_waits_for_the_real_outcome():
+    js = (WEB / "js/hub.js").read_text(encoding="utf-8")
+    body = js.split("async function sendMsg")[1].split("\nasync function ")[0]
+    assert "op: sendOp.id" in body and "svc: opt.dataset.svc" in body and "chat: opt.dataset.chat" in body
+    assert "sendOp.key !== key" in body                                  # тот же текст и адресат — та же операция
+    assert "— выберите канал —" in js and "ways.length > 1" in js        # при нескольких каналах первый не выбран
+    assert "/api/hub/send/state" in js and "Результат неизвестен" in js  # исход показываем честно, не «отправлено»
+    assert "e.archived || e.merged_into" in js                           # из архивной и объединённой — не пишем
+
+
 def test_messenger_v2_layout_card_dictation_and_delegate():
     """Новый вид мессенджера: поиск, вкладки, меню «+», огонёк на телефоне, карточка по имени, диктовка, «Поручить»."""
     js = (WEB / "js/hub.js").read_text(encoding="utf-8")
@@ -150,8 +160,9 @@ console.log("OK");
 
 @pytest.mark.skipif(not shutil.which("node"), reason="нужен node")
 def test_default_reply_channel_duplicate_channels_and_offline_warning():
-    """Канал ответа по умолчанию — последний входящий (в том числе при двух одинаковых каналах), ручной выбор
-    перекрывает до ухода из диалога, а при канале не на связи предупреждаем до отправки."""
+    """Канал ответа по умолчанию — последний входящий (в том числе при двух одинаковых каналах), при нескольких
+    каналах без входящих канал не выбран (явный выбор), ручной выбор живёт до ухода из диалога, а при канале не на
+    связи предупреждаем до отправки."""
     hub_url = (WEB / "js/hub.js").as_uri()
     script = f"""
 import {{ pickDefaultChannel, wayLabel, channelStatusWarning }} from {json.dumps(hub_url)};
@@ -183,14 +194,18 @@ const msgsDupChat = [
 ];
 if (pickDefaultChannel(ways, msgsDupChat, "") !== "c-wa-2") process.exit(4);
 
-// 4) Подписи двух одинаковых каналов в селекте различимы
+// 4) Несколько каналов без входящих — пусто («— выберите канал —»); один канал — сразу выбран
+if (pickDefaultChannel(ways, [], "") !== "") process.exit(10);
+if (pickDefaultChannel([ways[0]], [], "") !== "c-wa-1") process.exit(11);
+
+// 5) Подписи двух одинаковых каналов в селекте различимы
 const l1 = wayLabel(ways[0], ways), l2 = wayLabel(ways[1], ways);
 if (l1 === l2 || !l1.includes("111") || !l2.includes("Анна (рабочий)")) process.exit(5);
 
-// 5) Ручной выбор человека перекрывает автовыбор до ухода из диалога
+// 6) Ручной выбор человека перекрывает автовыбор до ухода из диалога
 if (pickDefaultChannel(ways, msgs1, "c-wa-1") !== "c-wa-1") process.exit(6);
 
-// 6) Предупреждение до отправки, если канал не на связи (wait / login), и пусто для ok
+// 7) Предупреждение до отправки, если канал не на связи (wait / login), и пусто для ok
 const lights = [
   {{ svc: "whatsapp", title: "WhatsApp", state: "ok" }},
   {{ svc: "max", title: "MAX", state: "wait" }},
@@ -213,9 +228,7 @@ console.log("OK");
 def test_request_race_guard_drops_stale_responses():
     """Гонка запросов: устаревший ответ (A1 медленнее B или повторного A2, либо после ухода назад) отбрасывается."""
     js = (WEB / "js/hub.js").read_text(encoding="utf-8")
-    assert "const seq = viewGuard.next();" in js
-    assert js.count("viewGuard.isCurrent(seq)") >= 4
-    assert "manualVia = null;" in js and "viewGuard.invalidate();" in js
+    assert "const g = ++gen;" in js and "g !== gen" in js and "manualVia = null;" in js
     hub_url = (WEB / "js/hub.js").as_uri()
     script = f"""
 import {{ createSeqGuard }} from {json.dumps(hub_url)};
@@ -254,5 +267,3 @@ console.log("OK");
     r = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr + r.stdout
     assert "OK" in r.stdout
-
-

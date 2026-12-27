@@ -757,13 +757,14 @@ function demoApi(path, body) {
     }
     if (p0 === "/api/hub/import" && !body) return Promise.resolve({ items: [...H.free.map((c) => ({ ...c, group: false })), { svc: "whatsapp", chat: "5@s.whatsapp.net", title: L2("Вера (контакты)", "Vera (contacts)"), channel: "WhatsApp", source: "contacts", line: "", ts: 0, group: false }, { svc: "whatsapp", chat: "9@g.us", title: L2("Семья", "Family"), channel: "WhatsApp", line: "", ts: 0, group: true }] });
     if (p0 === "/api/hub/import") { body.items.forEach((c) => H.people.push({ id: "e-i" + H.people.length, kind: "human", name: c.name, note: "", user: "", ts: 0, line: "", unread: 0, channels: [{ id: "c-" + c.chat, svc: c.svc, value: "", chat: c.chat }] })); return Promise.resolve({ created: body.items, linked: [], skipped: [] }); }
+    if (p0 === "/api/hub/send/state") return Promise.resolve({ op: "demo", state: "sent", svc: "whatsapp" });
     if (p0 === "/api/hub/send") {
       const ent = H.people.find((x) => x.id === body.id) || H.people[0];
       const ch = ent?.channels?.find((c) => c.id === body.cid);
       const svc = ch?.svc || body.svc || "whatsapp";
-      (H.feeds[ent.id] ||= []).push({ from: L2("Вы", "You"), ts: now, text: body.text || "", mine: true, svc, channel: svc === "max" ? "MAX" : svc === "telegram" ? "Telegram" : "WhatsApp" });
+      (H.feeds[ent.id] ||= []).push({ from: L2("Вы", "You"), ts: now, text: body.text || "", mine: true, svc, channel: svc === "max" ? "MAX" : svc === "telegram" ? "Telegram" : "WhatsApp", cid: ch?.id || "" });
       ent.ts = now; ent.line = body.text || ""; ent.last_svc = svc;
-      return Promise.resolve({ ok: true, id: "d-demo", svc, to: ent.name });
+      return Promise.resolve({ ok: true, op: body.op, state: "granted", id: "d-demo", svc, to: ent.name });
     }
     if (p0 === "/api/hub/merge") {
       if (body.act === "preview") return Promise.resolve({ into: { id: body.into, name: annaName }, from: { id: body.id, name: annaName.toLowerCase() }, moves: [{ id: "c-3", svc: "max", value: "", chat: true }], keeps: 2, user: "" });
