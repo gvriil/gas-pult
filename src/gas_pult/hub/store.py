@@ -37,6 +37,38 @@ DDL = [
 ]
 
 
+def _add_merged_into(con) -> None:
+    """Версия 2 (26.12): «объединить» сущности — столбец ``merged_into``; у баз, где он уже есть, ничего не делаем."""
+    if "merged_into" not in {r[1] for r in con.execute("PRAGMA table_info(entities)")}:
+        con.execute("ALTER TABLE entities ADD COLUMN merged_into TEXT")
+
+
+def _base_schema(con) -> None:
+    """Версия 1: таблицы и индексы (``IF NOT EXISTS`` — у уже существующих баз без версии ничего не меняется)."""
+    for q in DDL:
+        con.execute(q)
+
+
+# Версия схемы — ``PRAGMA user_version`` (27.12, разбор архитектуры). Правила: только добавляющие миграции (новая
+# таблица, новый столбец, новый индекс; столбцы и таблицы не удаляем и не переименовываем — откат выкладки на прежний
+# код не ломает базу); у каждой — свой номер подряд, миграция сама проверяет, что делать нечего (``IF NOT EXISTS``,
+# проверка столбца), чтобы база без номера (до 27.12) спокойно прошла все шаги. Новее, чем знает код, — не трогаем и
+# номер не понижаем. Новая миграция: функция, запись здесь, тест в tests/test_hub_schema.py.
+MIGRATIONS = {1: _base_schema, 2: _add_merged_into}
+SCHEMA_VERSION = max(MIGRATIONS)
+
+
+def migrate(con) -> int:
+    """Довести базу до ``SCHEMA_VERSION`` по одной миграции; вернуть номер, на котором база осталась."""
+    have = con.execute("PRAGMA user_version").fetchone()[0]
+    for n in sorted(MIGRATIONS):
+        if n > have:
+            MIGRATIONS[n](con)
+            con.execute(f"PRAGMA user_version = {n}")
+            have = n
+    return have
+
+
 def _name(s) -> str:
     return " ".join(str(s or "").split())[:NAME_MAX]
 
@@ -62,10 +94,7 @@ class Hub:
             con.row_factory = sqlite3.Row
             con.execute("PRAGMA foreign_keys = ON")
             con.execute("PRAGMA journal_mode = WAL")
-            for q in DDL:
-                con.execute(q)
-            if "merged_into" not in {r[1] for r in con.execute("PRAGMA table_info(entities)")}:
-                con.execute("ALTER TABLE entities ADD COLUMN merged_into TEXT")      # добавляющая миграция (26.12)
+            migrate(con)
             yield con
         finally:
             con.close()
