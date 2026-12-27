@@ -33,7 +33,8 @@ def mcp_list(self, q: dict):
     panel = self.panel
     home = self.home()
     servers = None if q.get("catalog") == "1" else panel.mcp.list(q.get("fresh") == "1", home=home)
-    return {"servers": servers,
+    age = getattr(panel.mcp, "age", lambda home=None: None)(home=home) if servers is not None else None
+    return {"servers": servers, **({"age": age} if age is not None else {}),   # «проверено N мин назад» (c61216d5)
             "presets": [p for p in PRESETS if not home or p["id"] not in OWNER_PRESETS],
             "connectors": CONNECTORS, "connectors_url": CONNECTORS_URL,
             "personal": home is not None,          # список — свой у человека, не общий с владельцем

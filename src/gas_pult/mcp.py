@@ -509,6 +509,11 @@ class Mcp:
         else:
             self.cache = value
 
+    def age(self, home: Path | None = None) -> int | None:
+        """Сколько секунд назад опрошены серверы; None — ещё не опрашивали."""
+        at = self._cached(home)[0]
+        return int(time.time() - at) if at else None
+
     def _refresh_bg(self, home: Path | None):
         key = str(home)
         if key not in self._busy:

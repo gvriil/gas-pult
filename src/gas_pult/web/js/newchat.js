@@ -213,17 +213,19 @@ export async function chatMcp(s) {
   chatMcpLoading = true;
   sheet("Интеграции чата", [{ label: "Проверяю подключения…", icon: "refresh", info: true, run: () => {} }]);   // сразу виден отклик, не 8–10 с тишины
   const wait = [...document.querySelectorAll(".sheet-bg")].pop();
-  try { [MCP, LG] = await Promise.all([api("/api/mcp").then((d) => d.servers || []), part("logos").catch(() => null)]); }
+  let age = 0;
+  try { [MCP, LG] = await Promise.all([api("/api/mcp").then((d) => { age = d.age || 0; return d.servers || []; }), part("logos").catch(() => null)]); }
   catch (e) { wait?.remove(); return toast("Подключения: " + e.message, 4000); }
   finally { chatMcpLoading = false; }
   wait?.remove();
   let off = [...(s.mcp_off || [])];
-  const items = () => [...MCP.map((x) => {
+  const items = () => [...(age >= 60 ? [{ head: `Проверено ${Math.round(age / 60)} мин назад — обновляю…` }] : []), ...MCP.map((x) => {
     const on = x.ok && !off.includes(x.name);
     return { label: x.name, icon: !x.ok ? "warn" : on ? "check" : "x", vis: LG?.byName(x.name), on, sub: !x.ok ? "не отвечает" : on ? "включена" : "выключена в этом чате",
       run: () => { if (x.ok) off = on ? [...off, x.name] : off.filter((n) => n !== x.name); show(); } };
   }), { label: "Применить", icon: "refresh", sub: "чат перезапустится, переписка та же", run: apply }];
-  const show = () => { helpSheet("sheet.chat-mcp"); sheet("Интеграции чата", items()); };
+  let cur = null;
+  const show = () => { cur?.remove(); helpSheet("sheet.chat-mcp"); sheet("Интеграции чата", items()); cur = [...document.querySelectorAll(".sheet-bg")].pop(); };
   const apply = () => {
     const same = JSON.stringify([...off].sort()) === JSON.stringify([...(s.mcp_off || [])].sort());
     if (same) return toast("Без изменений");
@@ -238,6 +240,9 @@ export async function chatMcp(s) {
     }, 5000);
   };
   show();
+  if (age >= 30) {                         // список был прежний — один раз перечитываем и обновляем лист, если он ещё открыт
+    api("/api/mcp?fresh=1").then((d) => { if (!cur?.isConnected) return; MCP = d.servers || []; age = 0; show(); }).catch(() => {});
+  }
 }
 
 
