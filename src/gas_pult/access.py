@@ -96,7 +96,7 @@ INBOX = ("/api/inbox", "/api/inbox/chat", "/api/inbox/read", "/api/inbox/reply",
 # ``people/<uid>`` (messengers.person), владелец — в своей; наблюдатель, пространство и фокус-ссылка — закрыто.
 # «Мессенджер» (hub/, T592): люди и агенты с каналами; своя база у каждого человека, как у мостов.
 HUB = ("/api/hub", "/api/hub/feed", "/api/hub/entity", "/api/hub/channel", "/api/hub/user", "/api/hub/import",
-       "/api/hub/merge")
+       "/api/hub/merge", "/api/hub/matches", "/api/hub/signals", "/api/hub/match")
 MEMBER_ONLY |= set(MESSENGERS) | set(MAILBOX) | set(INBOX) | set(HUB)
 OWNER_ONLY |= {"/api/project/delete", "/api/project/purge",   # удаление, архив и привязка папки —
                "/api/project/delete-preview", "/api/project/bind"}                                 # владельцу (GAS-24)

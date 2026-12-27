@@ -201,7 +201,7 @@ def collect(hub, rows_inbox: list[dict], call=None, bodies: dict[str, str] | Non
             r = call(svc, "contacts", timeout=30)
         except (M.BridgeError, M.ConsentRequired, M.NotInstalled, OSError, ValueError):
             continue
-        batch += bridge_rows("max" if svc == "maxweb" else svc, (r or {}).get("contacts"))
+        batch += bridge_rows(svc, (r or {}).get("contacts"))
     batch += mail_rows([r for r in rows_inbox if r.get("svc") == "mail"], bodies)
     batch += inbox_names(rows_inbox)
     for r in batch:

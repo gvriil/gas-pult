@@ -119,6 +119,43 @@ def hub_user(self, b: dict):
         raise ValueError("действие: link, unlink")
 
 
-GET = {"/api/hub": hub_get, "/api/hub/feed": hub_feed, "/api/hub/import": hub_import_get}
+def hub_matches(self, q: dict):
+    """GET /api/hub/matches — «Возможные совпадения»: Точно, Вероятно, возможно тёзки (только чтение, из базы)"""
+    _need(self)
+    with scope(self):
+        from gas_pult.hub import match
+        return match.find(_hub())
+
+
+def hub_signals(self, b: dict):
+    """POST /api/hub/signals — собрать признаки контактов (телефон, почта, ник, имя); в ответе только числа"""
+    _need(self)
+    with scope(self):
+        from gas_pult.hub import signals
+        rows = inbox.gather()
+        return signals.collect(_hub(), rows, bodies=signals.mail_bodies([r for r in rows if r.get("svc") == "mail"]))
+
+
+def hub_match(self, b: dict):
+    """POST /api/hub/match — act: preview | merge | undo | different; пары — [[ключ, ключ]]; merge только с confirmed"""
+    _need(self)
+    with scope(self):
+        from gas_pult.hub import match
+        act, hub = str(b.get("act") or ""), _hub()
+        pairs = [p for p in (b.get("pairs") or []) if isinstance(p, (list, tuple)) and len(p) == 2]
+        if act == "preview":
+            return {"items": match.preview(hub, pairs)}
+        if act == "merge":
+            return match.merge_pairs(hub, pairs, confirmed=b.get("confirmed") is True)
+        if act == "undo":
+            return match.undo(hub, [o for o in (b.get("undo") or []) if isinstance(o, dict)])
+        if act == "different":
+            return match.different(hub, pairs)
+        raise ValueError("act: preview, merge, undo или different")
+
+
+GET = {"/api/hub": hub_get, "/api/hub/feed": hub_feed, "/api/hub/import": hub_import_get,
+       "/api/hub/matches": hub_matches}
 POST = {"/api/hub/entity": hub_entity, "/api/hub/channel": hub_channel, "/api/hub/user": hub_user,
-        "/api/hub/import": hub_import, "/api/hub/merge": hub_merge}
+        "/api/hub/import": hub_import, "/api/hub/merge": hub_merge, "/api/hub/signals": hub_signals,
+        "/api/hub/match": hub_match}

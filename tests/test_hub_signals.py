@@ -103,6 +103,7 @@ def test_collect_counts_only_and_skips_silent_bridges(tmp_path, monkeypatch):
     res = signals.collect(hub, [{"svc": "whatsapp", "chat": "111@lid"},
                                 {"svc": "mail", "addr": "anna@firma.ru", "from": "Анна К."}], call=call)
     assert res["signals"] == len(hub.signal_rows()) and res["by_kind"]["phone"] == 2
+    assert {r["svc"] for r in hub.signal_rows()} >= {"maxweb", "whatsapp", "mail"}
     assert "79120000001" not in json.dumps(res) and "anna" not in json.dumps(res)         # наружу — только числа
 
 
