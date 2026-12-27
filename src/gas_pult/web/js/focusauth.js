@@ -123,8 +123,7 @@ async function keyBack(body, done) {
   try {
     const r = await open("/api/focus/back/key", {});
     const cred = await pkCall("get", pkRequest(r.options));
-    await open("/api/focus/back/key/verify", { id: r.id, credential: pkJson(cred) });
-    done();
+    done(await open("/api/focus/back/key/verify", { id: r.id, credential: pkJson(cred) }));
   } catch (e) { bad(body.querySelector("[data-fa-res]"), pkError(e)); }
 }
 
@@ -133,7 +132,7 @@ export async function save() {
   if (!d.email && !d.tg && !keyOk(d)) return toast("По этой ссылке вход не сохраняется", 5000);
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.focus");
   bg.innerHTML = `<div class="sheet fa-sheet" role="dialog" aria-label="Сохранить вход"><h3>Сохранить вход</h3>
-    <p class="note row-note">По желанию: сохраните Face ID, почту или Telegram — и этот чат откроется на другом устройстве без ссылки. Чат работает и без этого.</p>
+    <p class="note row-note">По желанию: сохраните Face ID, почту или Telegram — и это откроется на другом устройстве без ссылки. Работает и без этого.</p>
     ${savedLine(d.saved) ? `<div class="result ok">${ic("check")}<span>Сохранено: ${esc(savedLine(d.saved))}</span></div>` : ""}
     ${keyOk(d) && !d.saved.key ? `<button data-fa="key">${ic("lock")}<span>Face ID или ключ<small>одно касание на этом устройстве</small></span></button>` : ""}
     ${d.tg && !d.saved.tg ? `<button data-fa="tg">${ic("send")}<span>Через Telegram<small>одно нажатие в боте</small></span></button>` : ""}
@@ -142,7 +141,7 @@ export async function save() {
     <button class="cancel" data-close>Закрыть</button></div>`;
   document.body.append(bg);
   const body = bg.querySelector("[data-fa-body]"), chosen = otherWay(bg, body);
-  const saved = () => { bg.remove(); $("faBar")?.remove(); toast("Вход сохранён — теперь этот чат откроется и без ссылки", 6000); };
+  const saved = () => { bg.remove(); $("faBar")?.remove(); toast("Вход сохранён — теперь откроется и без ссылки", 6000); };
   bg.addEventListener("click", (e) => {
     if (e.target === bg || e.target.closest("[data-close]")) return bg.remove();
     const b = e.target.closest("button[data-fa]"); if (!b) return;
@@ -180,7 +179,7 @@ export async function back(el) {
     <div data-fa-body></div>`;
   el.append(box);                                   // на экране «не открылась» — НИЖЕ «Попросить доступ»: это основной путь (T359)
   const body = box.querySelector("[data-fa-body]"), chosen = otherWay(box, body);
-  const done = () => location.replace(location.pathname + "?focus" + (DEMO ? "&demo" : ""));
+  const done = (r) => location.replace(location.pathname + (r?.mode === "space" ? "?slink" : "?focus") + (DEMO ? "&demo" : ""));
   box.addEventListener("click", (e) => {
     const b = e.target.closest("button[data-fa]"); if (!b) return;
     chosen();
