@@ -63,7 +63,13 @@ def _add_signals(con) -> None:
 # код не ломает базу); у каждой — свой номер подряд, миграция сама проверяет, что делать нечего (``IF NOT EXISTS``,
 # проверка столбца), чтобы база без номера (до 27.12) спокойно прошла все шаги. Новее, чем знает код, — не трогаем и
 # номер не понижаем. Новая миграция: функция, запись здесь, тест в tests/test_hub_schema.py.
-MIGRATIONS = {1: _base_schema, 2: _add_merged_into, 3: _add_signals}
+def _add_distinct(con) -> None:
+    """Версия 4 (27.12): «Разные люди» — пары, которые человек пометил, что объединять не надо (запоминается)."""
+    con.execute("CREATE TABLE IF NOT EXISTS distinct_pairs (a TEXT NOT NULL, b TEXT NOT NULL, at REAL NOT NULL,"
+                " PRIMARY KEY (a, b))")
+
+
+MIGRATIONS = {1: _base_schema, 2: _add_merged_into, 3: _add_signals, 4: _add_distinct}
 SCHEMA_VERSION = max(MIGRATIONS)
 
 
@@ -324,6 +330,21 @@ class Hub:
     def signal_rows(self) -> list[dict]:
         with self._db() as c:
             return [dict(r) for r in c.execute("SELECT svc, chat, kind, value, source, first, seen FROM signals")]
+
+    def distinct_add(self, keys_a, keys_b) -> int:
+        """«Разные люди»: запомнить, что эти двое — не один человек (ключи «канал|чат»); больше не подсказываем."""
+        now, n = time.time(), 0
+        with self._db() as c:
+            for x in {str(k)[:250] for k in keys_a}:
+                for y in {str(k)[:250] for k in keys_b}:
+                    if x != y:
+                        n += c.execute("INSERT OR IGNORE INTO distinct_pairs (a, b, at) VALUES (?,?,?)",
+                                       (min(x, y), max(x, y), now)).rowcount
+        return n
+
+    def distinct_set(self) -> set:
+        with self._db() as c:
+            return {(r["a"], r["b"]) for r in c.execute("SELECT a, b FROM distinct_pairs")}
 
     # ---------- импорт по галочкам ----------
     def import_items(self, items: list[dict], confirmed: bool = False) -> dict:
