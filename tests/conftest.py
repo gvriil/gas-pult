@@ -133,3 +133,19 @@ def _no_profile_probe(request, monkeypatch):
         return
     from gas_pult import tenants
     monkeypatch.setattr(tenants, "have_profiles", lambda slug: None)
+
+
+def _static_files() -> set[str]:
+    f = os.path.join(os.path.dirname(__file__), "static_files.txt")
+    try:
+        return {x.strip() for x in open(f, encoding="utf-8") if x.strip() and not x.startswith("#")}
+    except OSError:
+        return set()
+
+
+def pytest_collection_modifyitems(config, items):
+    """Метка ``static`` — тестам файлов из tests/static_files.txt (быстрый набор: pytest -m static)."""
+    names = _static_files()
+    for item in items:
+        if os.path.basename(str(item.fspath)) in names:
+            item.add_marker(pytest.mark.static)
