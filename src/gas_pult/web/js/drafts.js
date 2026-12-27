@@ -14,7 +14,7 @@ let list = [], recent = [], at = 0, busy = false;
 const STALE = 15 * 60;                          // «выполняется» дольше 15 минут — итог неизвестен
 
 export const svcName = (s) => SVC[s] || s;
-export const waiting = () => list.slice();       // что ждёт «Да» сейчас (полный режим: блок «Ждут вашего «Да»», js не копит свой список)
+export const waiting = () => groups();       // что ждёт «Да» сейчас (полный режим: блок «Ждут вашего «Да»», js не копит свой список)
 export const recents = () => recent.slice();
 
 // Блок в чате не должен закрывать ленту (владелец 20.12, 23:56): по умолчанию — одна строка «Ждут «Да»: N», раскрывается
@@ -26,19 +26,35 @@ const fold = (now) => { try { localStorage.setItem(FOLD, now ? "0" : "1"); } cat
 const hidden = () => { try { return new Set(JSON.parse(localStorage.getItem(HID) || "[]")); } catch (e) { return new Set(); } };
 const hide = (keys) => { try { localStorage.setItem(HID, JSON.stringify([...new Set([...hidden(), ...keys])].slice(-200))); } catch (e) { /* без памяти */ } };
 const uniq = (items) => { const seen = new Set(); return items.filter((d) => { const k = d.svc + "|" + (d.summary || d.action); return seen.has(k) ? false : (seen.add(k), true); }); };
+const dupKey = (d) => [d.svc, d.head ?? d.summary ?? d.action ?? "", d.text || "", d.to_id || ""].join("|");
+const dupsOf = (d) => list.filter((x) => dupKey(x) === dupKey(d));
+const unhide = (keys) => { try { const k = new Set(keys), left = [...hidden()].filter((x) => !k.has(x)); localStorage.setItem(HID, JSON.stringify(left)); } catch (e) { /* без памяти */ } };
+// Одинаковые черновики (агент завёл один и тот же трижды) — одна карточка «×N»; убранные с экрана флагом (на сервере
+// остаются) не показываются, «Вернуть» возвращает (владелец 26.12: «карточки дублируются, их не удалить»).
+export function groups(items = list) {
+  const hid = hidden(), m = new Map();
+  for (const d of items) {
+    if (hid.has(d.svc + ":" + d.id)) continue;
+    const k = dupKey(d); if (!m.has(k)) m.set(k, []); m.get(k).push(d);
+  }
+  return [...m.values()].map((g) => ({ ...g[0], n: g.length }));
+}
+export const restore = () => { const n = hiddenN(); return n ? `<p class="note">Убрано с экрана: ${n} <button type="button" class="linkish" data-drf-unhide>Вернуть</button></p>` : ""; };
+const hiddenN = () => { const hid = hidden(); return list.filter((d) => hid.has(d.svc + ":" + d.id)).length; };
 const isStale = (d) => d.state === "stale" || (d.state === "running" && d.age > STALE);
 
 export function paint(box, cur) {                // блок полного режима: черновик из этого чата (pane) — первым и с рамкой
   if (!box) return;
   if (document.activeElement?.classList?.contains("drf-edit") && box.contains(document.activeElement)) return;   // человек правит текст — не перерисовываем
-  const all = list.slice(), mine = all.filter((d) => d.w && d.w === cur), shown = [...mine, ...all.filter((d) => !mine.includes(d))].slice(0, 4);
+  const all = groups(), mine = all.filter((d) => d.w && d.w === cur), shown = [...mine, ...all.filter((d) => !mine.includes(d))].slice(0, 4);
   const mark = (m, rest, key) => `class="s-yc drf${mine.some((d) => d.svc + ":" + d.id === key) ? " mine" : ""}"${rest}`;
   const hid = hidden(), news = uniq(recent.filter((d) => d.state !== "done" && !hid.has(d.svc + ":" + d.id))).slice(0, 3);
   const open = !folded(!mine.length);
   const tail = news.length ? ` · итоги: ${news.length}` : "";
-  const html = all.length || news.length ? `<button type="button" class="s-lbl s-fold${open ? "" : " off"}" data-fold-yes aria-expanded="${open}">${ic("chev")}${all.length ? `Ждут «Да»: ${all.length}` : "Итоги действий"}${all.length ? tail : `: ${news.length}`}</button>`
+  const hn = hiddenN(), back = restore();
+  const html = all.length || news.length || hn ? `<button type="button" class="s-lbl s-fold${open ? "" : " off"}" data-fold-yes aria-expanded="${open}">${ic("chev")}${all.length ? `Ждут «Да»: ${all.length}` : news.length ? "Итоги действий" : "Ждущих «Да» нет"}${all.length ? tail : news.length ? `: ${news.length}` : ""}</button>`
     + (open ? cards(shown).replace(/class="s-yc drf"([^>]*data-drf="([^"]+)")/g, mark)
-      + (all.length > shown.length ? `<p class="note">и ещё ${all.length - shown.length} — в других чатах</p>` : "") + status(news) : "") : "";
+      + (all.length > shown.length ? `<p class="note">и ещё ${all.length - shown.length} — в других чатах</p>` : "") + back + status(news) : "") : "";
   if (!box.__fold) { box.__fold = 1; box.addEventListener("click", (e) => { if (!e.target.closest("[data-fold-yes]")) return; e.stopPropagation(); fold(box.querySelector("[data-fold-yes]").classList.contains("off")); box.__h = ""; paint(box, box.__cur); }, true); }
   box.__cur = cur;
   if (box.__h !== html) { box.__h = html; box.innerHTML = html; }
@@ -75,14 +91,14 @@ function editor(d) {
     <textarea class="drf-edit" rows="8" maxlength="${TEXT_MAX}" aria-label="Текст для правки">${esc(edits.get(keyOf(d)) ?? "")}</textarea>`;
 }
 
-export function cards(items = list) {
+export function cards(items = groups()) {
   return items.map((d) => {
     const key = keyOf(d), ed = edits.has(key);
     const btns = ed
       ? '<button class="scn-opt yes" type="button" data-drf-redo>Попросить агента переделать</button><button class="scn-opt" type="button" data-drf-cancel>Отмена</button>'
-      : `<button class="scn-opt yes" type="button" data-drf-yes${d.text_cut ? " disabled" : ""}>Да</button><button class="scn-opt" type="button" data-drf-edit${d.text_cut ? " disabled" : ""}>Изменить</button><button class="scn-opt" type="button" data-drf-no>Нет</button>`;
+      : `<button class="scn-opt yes" type="button" data-drf-yes${d.text_cut ? " disabled" : ""}>Да</button><button class="scn-opt" type="button" data-drf-edit${d.text_cut ? " disabled" : ""}>Изменить</button><button class="scn-opt" type="button" data-drf-no>Нет</button><button class="scn-opt quiet" type="button" data-drf-hide title="Убрать карточку с экрана. Черновик не удаляется — вернуть можно">Убрать с экрана</button>`;
     return `<div class="s-yc drf" data-drf="${esc(d.svc)}:${esc(d.id)}">${ic("warn")}<div class="t">
-      <b>${esc(svcName(d.svc))}</b>${ed ? editor(d) : body(d)}${chatName(d.w) ? `<small class="from">из чата «${esc(chatName(d.w))}»</small>` : ""}${d.expired ? '<small class="drs-why">Подтверждение истекло — нажмите «Да» ещё раз</small>' : ""}</div>
+      <b>${esc(svcName(d.svc))}</b>${ed ? editor(d) : body(d)}${chatName(d.w) ? `<small class="from">из чата «${esc(chatName(d.w))}»</small>` : ""}${d.expired ? '<small class="drs-why">Подтверждение истекло — нажмите «Да» ещё раз</small>' : ""}${d.n > 1 && !ed ? `<small class="drs-why">×${d.n} одинаковых: «Да» подтвердит одно, «Нет» снимет все ${d.n}</small>` : ""}</div>
       <div class="scn-opts">${btns}</div></div>`;
   }).join("");
 }
@@ -122,6 +138,11 @@ export function bind(root, after) {
     if (hb) { hide([hb.closest("[data-drs]").dataset.drs]); return after?.(); }
     const r = e.target.closest("[data-drf-retry]"), rc = r?.closest("[data-drs]");
     if (r && rc && !busy) return retry(rc, after);
+    const un = e.target.closest("[data-drf-unhide]");
+    if (un) { unhide(list.map((d) => d.svc + ":" + d.id)); return after?.(); }
+    const hd = e.target.closest("[data-drf-hide]");
+    if (hd) { const [hs, hi] = hd.closest("[data-drf]").dataset.drf.split(":"), hr = list.find((x) => x.id === hi && x.svc === hs);
+      if (hr) { hide(dupsOf(hr).map((x) => x.svc + ":" + x.id)); toast("Убрал с экрана — черновик не удалён, «Вернуть» внизу блока", 4000); } return after?.(); }
     const more = e.target.closest("[data-drf-more]");              // «Показать полностью» / «Свернуть»
     if (more) { const tx = more.closest("[data-drf]").querySelector("[data-drf-text]"); const on = tx.classList.toggle("clip"); more.textContent = on ? "Показать полностью" : "Свернуть"; return; }
     const pick = e.target.closest("[data-drf-edit], [data-drf-cancel], [data-drf-redo]");
@@ -140,7 +161,12 @@ export function bind(root, after) {
     busy = true; card.querySelectorAll("button").forEach((x) => (x.disabled = true));
     try {
       if (b.hasAttribute("data-drf-yes")) await yes(d);
-      else { await api("/api/drafts/no", { svc, id }); toast("Убрал: агент это делать не будет", 3000); }
+      else {
+        const gone = dupsOf(d);                                  // одинаковые — «Нет» снимает все (в карточке сказано «×N»)
+        for (const x of gone) await api("/api/drafts/no", { svc: x.svc, id: x.id });
+        list = list.filter((x) => !gone.includes(x));
+        toast(gone.length > 1 ? `Убрал ${gone.length} одинаковых: агент это делать не будет` : "Убрал: агент это делать не будет", 3000);
+      }
       list = list.filter((x) => x !== d);
       if (b.hasAttribute("data-drf-yes")) recent = [{ ...d, state: "approved", age: 0, expired: false }, ...recent];
       load(true).then(() => after?.());          // итог «Да» — с сервера: ждёт агента, выполнено или не удалось

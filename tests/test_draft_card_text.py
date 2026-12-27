@@ -89,3 +89,15 @@ def test_edit_keeps_draft_and_never_overwrites_chat_input():
     assert "[data-drf-cancel]" in JS and "edits.delete(key); after?.(); return;" in JS
     pick = JS[JS.index("const pick ="):JS.index("const b = e.target.closest(")]
     assert 'api("/api/drafts/no"' not in pick                                      # «Изменить» черновик не снимает
+
+
+def test_identical_drafts_collapse_and_can_be_hidden_not_deleted():
+    """Жалоба 94e55a80 (владелец 26.12): три одинаковых карточки, убрать нельзя."""
+    assert "export function groups(" in JS and "×${d.n} одинаковых" in JS
+    assert "const dupKey =" in JS and 'd.text || ""' in JS and 'd.to_id || ""' in JS   # сервис, шапка, текст, кому
+    assert "data-drf-hide" in JS and "Убрать с экрана" in JS and "data-drf-unhide" in JS
+    hide = JS[JS.index("const hd ="):JS.index("const more =")]
+    assert "api(" not in hide                                                         # скрытие — только флаг у человека
+    no = JS[JS.index("const gone = dupsOf(d)"):JS.index("toast(gone.length > 1")]
+    assert no.count('api("/api/drafts/no"') == 1 and "for (const x of gone)" in no    # «Нет» снимает все одинаковые
+    assert "export function cards(items = groups())" in JS                            # и в простом режиме
