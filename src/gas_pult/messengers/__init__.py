@@ -661,6 +661,21 @@ def names_add(d: Path, pairs) -> None:
         write_private(d / "names.json", json.dumps(dict(list(cur.items())[-5000:]), ensure_ascii=False))
 
 
+def phones_read(d: Path) -> dict:
+    n = read_json(d / "phones.json", {})
+    return n if isinstance(n, dict) else {}
+
+
+def phones_add(d: Path, pairs) -> None:
+    """Телефон за внутренним номером WhatsApp {jid: jid с телефоном} — файл 0600 в папке моста; нужен только для
+    объединения контактов (hub/signals.py)."""
+    cur = phones_read(d)
+    new = {str(a): str(b) for a, b in pairs if a and b and re.search(r"\d", str(b)) and str(a) != str(b)}
+    if new and any(cur.get(a) != b for a, b in new.items()):
+        cur.update(new)
+        write_private(d / "phones.json", json.dumps(dict(list(cur.items())[-8000:])))
+
+
 def chat_label(jid: str, names: dict, said: str = "") -> str:
     """Название чата для экрана: имя из контактов/группы → имя из сообщений → «Группа»/номер (маской), не голый jid."""
     jid = str(jid)
