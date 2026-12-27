@@ -35,10 +35,11 @@ export function human(msg) {
   return "Не получилось подключить. Повторите; если опять не выходит — напишите нам через «Отзыв».";
 }
 
+const tr = (ru, en) => (typeof LANG !== "undefined" && LANG === "en" ? en : ru);
 export const status = (st) => ({
-  on: `<small class="chip ok cn-st">${ic("check", "s16")}подключено</small>`,
-  err: '<small class="chip bad cn-st">ошибка</small>',
-  off: '<small class="chip cn-st">не подключено</small>',
+  on: `<small class="chip ok cn-st">${ic("check", "s16")}${tr("подключено", "connected")}</small>`,
+  err: `<small class="chip bad cn-st">${tr("ошибка", "error")}</small>`,
+  off: `<small class="chip cn-st">${tr("не подключено", "not connected")}</small>`,
 }[st] || "");
 
 // Шаги: массив строк или {text, link: {url, label}} — ссылка настоящая (<a>), открывается на странице поставщика

@@ -47,7 +47,7 @@ def test_simple_mode_has_tasks_button_t455():
 
 def test_inbox_to_task_one_tap_t505_t514():
     inbox = (WEB / "js" / "inbox.js").read_text(encoding="utf-8")
-    assert 'id="ibOpenTask"' in inbox and "taskSheet(t)" in inbox            # «Открыть задачу», карточка остаётся
+    assert 'id="ibOpenTask"' in inbox and "taskSheet(t, toInbox)" in inbox
     assert "sh.remove();\n      } catch" not in inbox
     assert "поручение — ещё и по исполнителю" in TASKS                       # подпись не обещает лишнего
 
@@ -108,3 +108,16 @@ def test_mail_check_errors_are_russian_t576():
               ssl.SSLError("CERTIFICATE_VERIFY_FAILED"), OSError("boom")):
         t = mailsetup._net(e)
         assert any("а" <= c.lower() <= "я" for c in t) and "timed out" not in t and "boom" not in t
+
+
+def test_find_hidden_in_short_list_and_jump_compact_t560():
+    assert "const FIND_FROM = 7;" in TASKS and 'TASKS.filter(mine).length < FIND_FROM ? " hidden"' in TASKS
+    assert ".tsk-find[hidden] { display: none; }" in TASKS
+    assert "(TRK?.tasks || []).length >= FIND_FROM) fd.hidden = false" in TASKS         # поручения тоже считаются
+    assert ".tsk-jump { display: block; width: calc(100% - 32px); min-height: 44px;" in TASKS   # зона нажатия — 44
+
+
+def test_simple_mode_shows_offline_bar_t576_t512():
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    rule = next(x for x in html.splitlines() if "body.simple-on #sideGrip" in x)
+    assert "#net" not in rule                         # плашка «Нет связи» в простом режиме видна

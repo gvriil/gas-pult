@@ -14,9 +14,9 @@ def test_core_helper():
 
 def test_tasks_every_task_has_a_way_to_chat():
     js = (WEB / "js/tasks.js").read_text(encoding="utf-8")
-    assert 'if (t.chat_now) a.push({ label: "Открыть чат «"' in js                # и в списке — «из чата «…»» (21.11)
+    assert 'if (t.chat_now) a.push({ label: tr("Открыть чат «"' in js     # и в списке — «из чата «…»» (21.11)
     assert 'class="tsk-chat" data-chat=' in js
-    assert 'if (!t.chat_now) a.push({ label: "Продолжить в чате"' in js and "chatWith([" in js
+    assert 'if (!t.chat_now) a.push({ label: tr("Продолжить в чате"' in js and "chatWith([" in js
 
 
 def test_brief_every_row_and_decision():

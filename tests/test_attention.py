@@ -58,7 +58,7 @@ def test_one_responsible_name_due_and_check_date_on_every_item():
 def test_agents_are_counted_apart_and_never_fill_the_lists():
     agents = [trk(f"A{i}", to="окно gas-pult-2", state="в_работе", hours=100) for i in range(30)]
     out = build([], [*agents, trk("W", hours=60)])
-    assert out["system"] == {"agent_open": 30, "agent_silent": 30, "owner_tasks_other": 0}
+    assert out["system"] == {"agent_open": 30, "agent_silent": 30, "owner_tasks_other": 0, "bugs_stale": 0}
     assert keys(out["deviations"]) == ["r:W"] and not out["tabs"]["promised_to_me"]
 
 
@@ -106,3 +106,11 @@ def test_snooze_hides_until_day(tmp_path):
     p = tmp_path / "attention_snooze.json"
     attention.snooze(p, "t:k1", "2999-01-01")
     assert attention.snoozed(p).get("t:k1") == "2999-01-01"
+
+
+def test_stale_bug_reports_are_counted_for_owner_t108():
+    old = task("b1", by="bug", team_to="w:@5", updated=NOW - 4 * 86400, title="Ошибка: фото не уходит")
+    fresh = task("b2", by="bug", team_to="w:@5", updated=NOW - 5 * H, title="Ошибка: другое")
+    done = task("b3", by="bug", team_to="w:@5", status="done", done_at=NOW, updated=NOW - 9 * 86400)
+    out = build([old, fresh, done])
+    assert out["system"]["bugs_stale"] == 1 and out["system"]["owner_tasks_other"] == 2   # старый отчёт, свежий — нет

@@ -31,6 +31,7 @@ async function tasksOpen() {
 
 // Группы (владелец 21.11, ориентир — Things, Todoist, Linear): «Срочно», «Сегодня», «Позже», «Сделано» (свёрнуто).
 // Группу считает сервер (tasks.group, поле group); здесь — то же правило на случай старого ответа и для демо.
+const FIND_FROM = 7;                       // T560: поиск — от 7 задач; в коротком списке он только съедает место (390 px)
 const GROUPS = [["urgent", tr("Срочно", "Urgent")], ["today", tr("Сегодня", "Today")], ["later", tr("Позже", "Later")], ["done", tr("Сделано", "Done")]];
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 function taskGroup(t) {
@@ -191,6 +192,8 @@ function trkDoneHtml(f) {
 }
 function trkPaint(bg) {
   const f = folds(), a = bg.querySelector("#trkBox"), d = bg.querySelector("#trkDone");
+  const fd = bg.querySelector("#tskFind");     // поиск ищет и по «Поручениям» (T453): их число — в порог показа (T560)
+  if (fd && TASKS.filter(mine).length + (TRK?.tasks || []).length >= FIND_FROM) fd.hidden = false;
   if (a) a.innerHTML = trkHtml(f);
   const j = bg.querySelector("#trkJump"), red = (TRK?.tasks || []).filter((t) => t.open && !trkDone(t) && trkRed(t)).length;   // T463
   bg.querySelector(".tsk-empty")?.toggleAttribute("hidden", red > 0);   // «Всё решено» не спорит с красными поручениями (T470)
@@ -198,6 +201,7 @@ function trkPaint(bg) {
   if (d) d.innerHTML = trkDoneHtml(f);
 }
 const FIND_CSS = `.tsk-find { width: calc(100% - 32px); min-height: 44px; margin: 0 16px 8px; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-subtle); color: var(--text); font: inherit; box-sizing: border-box; }
+.tsk-find[hidden] { display: none; }
 .tsk-jump { display: block; width: calc(100% - 32px); min-height: 44px; margin: 0 16px 8px; padding: 0 12px; border: 1px solid var(--status-error, #c0392b); border-radius: 12px; background: var(--bg-subtle); color: var(--status-error, #c0392b); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .tsk-jump[hidden], .tsk.tsk-finding .tsk-jump { display: none; }
 .sheet.tsk .tsk-add { margin-top: 20px; }   /* T532: пилюля «Подсказать» не касается поля «Добавить задачу» */
@@ -234,7 +238,7 @@ function tasksSheet(keep) {
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.tasks");
   bg.innerHTML = `<div class="sheet tsk" role="dialog" aria-label="${tr("Задачи", "Tasks")}" data-tasks="1"><h3>${tr("Задачи", "Tasks")}</h3>
     <form class="tsk-add" autocomplete="off"><input id="tskNew" maxlength="200" placeholder="${tr("Добавить задачу", "Add a task")}" aria-label="${tr("Новая задача — Enter, чтобы добавить", "New task — press Enter to add")}" enterkeyhint="done"><button type="button" class="btn quiet sm tsk-due" data-due aria-label="${tr("Срок — по желанию", "Due date — optional")}" title="${tr("Срок — по желанию", "Due date — optional")}">${ic("cal")}<span></span></button><input id="tskDue" type="date" tabindex="-1" aria-hidden="true"><button type="submit" aria-label="${tr("Добавить", "Add")}">${ic("plus")}</button></form>
-    <input id="tskFind" type="search" class="tsk-find" maxlength="80" placeholder="${tr("Найти задачу", "Find a task")}" aria-label="${tr("Найти задачу по названию, шагу или чату; поручение — ещё и по исполнителю", "Find a task by title, next step or chat; assignments also by assignee")}" autocomplete="off" enterkeyhint="search">
+    <input id="tskFind" type="search" class="tsk-find"${TASKS.filter(mine).length < FIND_FROM ? " hidden" : ""} maxlength="80" placeholder="${tr("Найти задачу", "Find a task")}" aria-label="${tr("Найти задачу по названию, шагу или чату; поручение — ещё и по исполнителю", "Find a task by title, next step or chat; assignments also by assignee")}" autocomplete="off" enterkeyhint="search">
     <div id="tskFound" class="tsk-list" aria-live="polite"></div>
     ${open.length ? "" : `<p class="tsk-empty">${tr("Всё решено. Скажите агенту в чате «добавь задачу …» — она появится здесь.", "All done. Tell the agent in a chat “add a task …” — it will appear here.")}</p>`}
     <button type="button" id="trkJump" class="tsk-jump" hidden></button>
@@ -316,52 +320,52 @@ function runRows(t) {
 const runMore = (t) => [t.files?.length && infoRow("file", "Файлы и ссылки", t.files.join(" · ")),
   t.tries?.length > 1 && infoRow("refresh", "Попытки: " + t.tries.length, t.tries.map((r) => r.who + (r.note ? " — " + r.note : "")).join("; "))].filter(Boolean);
 
-function taskSheet(t) {
+function taskSheet(t, ret) {                            // ret — куда вернуть вместо списка задач (например, во «Входящие», T519)
   if (t.kind === "decision") {                          // карточка решения и словарь терминов (решение 0012) — своя часть
-    return part("decision").then((m) => m.open(t, { set: taskSet, back, chatName,
+    return part("decision").then((m) => m.open(t, { set: taskSet, back: ret || back, chatName,
       openChat: (x) => x.chat_now !== current && openSession(x.chat_now),
       ask: (title, hint, save) => textSheet(title, "", hint, save) })).catch((e) => toast(errText(e, "Не открылось"), 4000));
   }
   const a = [];
-  if (t.kind === "command") a.push({ label: "Выполнить", icon: "play", sub: t.cmd, run: () => taskRun(t) },
-    { label: "Скопировать команду", icon: "copy", run: () => copyText(t.cmd, "Команда скопирована") });
-  if (t.kind === "call") a.push({ label: "Позвонить: " + t.phone, icon: "phone", run: () => { location.href = "tel:" + String(t.phone).replace(/[^+\d]/g, ""); } });
+  if (t.kind === "command") a.push({ label: tr("Выполнить", "Run"), icon: "play", sub: t.cmd, run: () => taskRun(t) },
+    { label: tr("Скопировать команду", "Copy the command"), icon: "copy", run: () => copyText(t.cmd, tr("Команда скопирована", "Command copied")) });
+  if (t.kind === "call") a.push({ label: tr("Позвонить: ", "Call: ") + t.phone, icon: "phone", run: () => { location.href = "tel:" + String(t.phone).replace(/[^+\d]/g, ""); } });
   if (t.kind === "write") {
-    if (t.draft) a.push({ label: "Скопировать черновик", icon: "copy", sub: t.draft.slice(0, 160), run: () => copyText(t.draft, "Черновик скопирован") });
-    if (/^@\w{3,}$/.test(t.to || "")) a.push({ label: "Открыть " + t.to + " в Telegram", icon: "ext", sub: "отправляете вы сами", run: () => openUrl("https://t.me/" + t.to.slice(1)) });
-    else if (t.to) a.push({ info: true, icon: "mail", label: "Кому: " + t.to });
+    if (t.draft) a.push({ label: tr("Скопировать черновик", "Copy the draft"), icon: "copy", sub: t.draft.slice(0, 160), run: () => copyText(t.draft, tr("Черновик скопирован", "Draft copied")) });
+    if (/^@\w{3,}$/.test(t.to || "")) a.push({ label: tr("Открыть ", "Open ") + t.to + tr(" в Telegram", " in Telegram"), icon: "ext", sub: tr("отправляете вы сами", "you send it yourself"), run: () => openUrl("https://t.me/" + t.to.slice(1)) });
+    else if (t.to) a.push({ info: true, icon: "mail", label: tr("Кому: ", "To: ") + t.to });
   }
-  if (t.kind === "meeting") a.push({ label: "Скопировать черновик встречи", icon: "cal", sub: [t.with, t.when].filter(Boolean).join(" · "),
+  if (t.kind === "meeting") a.push({ label: tr("Скопировать черновик встречи", "Copy the meeting draft"), icon: "cal", sub: [t.with, t.when].filter(Boolean).join(" · "),
     run: () => copyText(`Встреча: ${t.title}\nС кем: ${t.with || "—"}\nКогда: ${t.when || "—"}`, "Черновик встречи скопирован — приглашения не отправлены") });
   if (t.kind === "decision") {
     a.push({ info: true, icon: "help", label: t.question });
     for (const o of t.options || []) a.push({ label: o, icon: "check", sub: t.chat_now ? "ответ уйдёт в чат «" + chatName(t) + "» дословно" : "чата задачи нет — только отметить", run: () => taskDecide(t, o) });
   }
-  if (t.link) a.push({ label: "Открыть источник", icon: "ext", sub: t.link, run: () => openUrl(t.link) });
-  if (t.shot) a.push({ label: "Снимок экрана", icon: "image", sub: t.shot, run: () => copyText(t.shot, "Путь к снимку скопирован") });
-  if (t.chat_now) a.push({ label: "Открыть чат «" + chatName(t) + "»", icon: "chat", sub: "откуда пришла задача", run: () => t.chat_now !== current && openSession(t.chat_now) });
-  if (!t.chat_now) a.push({ label: "Продолжить в чате", icon: "chat", sub: "новый чат — задача уже в поле ввода", run: () => {   // чата нет — новый
+  if (t.link) a.push({ label: tr("Открыть источник", "Open the source"), icon: "ext", sub: t.link, run: () => openUrl(t.link) });
+  if (t.shot) a.push({ label: tr("Снимок экрана", "Screenshot"), icon: "image", sub: t.shot, run: () => copyText(t.shot, tr("Путь к снимку скопирован", "Screenshot path copied")) });
+  if (t.chat_now) a.push({ label: tr("Открыть чат «", "Open chat “") + chatName(t) + tr("»", "”"), icon: "chat", sub: tr("откуда пришла задача", "where the task came from"), run: () => t.chat_now !== current && openSession(t.chat_now) });
+  if (!t.chat_now) a.push({ label: tr("Продолжить в чате", "Continue in a chat"), icon: "chat", sub: tr("новый чат — задача уже в поле ввода", "new chat — the task is already in the input"), run: () => {   // чата нет — новый
     document.querySelectorAll(".sheet-bg").forEach((x) => x.remove());
     chatWith(["Задача: " + t.title, t.next && "Дальше: " + t.next, t.due && "Срок: " + t.due, t.link && "Источник: " + t.link, t.shot && "Снимок экрана: " + t.shot,
       t.accept && "Готово, когда: " + t.accept, t.point && "Уже сделано: " + t.point.text, ...(t.files || []).map((f) => "Файл: " + f),
       (t.accept || t.tries) && `Возьми её: gas-pult task take ${t.id}`].filter(Boolean).join("\n") + "\n");
   } });
-  a.push(t.status === "done" ? { label: "Вернуть в работу", icon: "refresh", run: () => taskSet(t, { status: "todo" }, "Задача снова в работе") }
-    : { label: "Отметить выполненным", icon: "check", run: () => taskSet(t, { status: "done" }, "Выполнено") });
-  if (t.status !== "done") a.push(t.urgent === true ? { label: "Снять «Срочно»", icon: "bolt", run: () => taskSet(t, { urgent: false }, "Больше не срочно") }
-      : { label: "Отметить «Срочно»", icon: "bolt", run: () => taskSet(t, { urgent: true }, "Теперь срочно — в группе «Срочно»") },
-    { label: "Что сделать дальше…", icon: "edit", sub: t.next, run: () => taskNext(t) },
-    ...(t.status !== "waiting" ? [{ label: "Ждёт меня", icon: "wait", run: () => taskSet(t, { status: "waiting" }, "Поставил первой в списке") }] : []));
-  a.push({ label: "Удалить задачу", icon: "trash", danger: true, run: () => confirmDanger("Удалить задачу «" + t.title + "»?", () => taskSet(t, null, "Задача удалена")) });
+  a.push(t.status === "done" ? { label: tr("Вернуть в работу", "Reopen"), icon: "refresh", run: () => taskSet(t, { status: "todo" }, tr("Задача снова в работе", "Task reopened")) }
+    : { label: tr("Отметить выполненным", "Mark done"), icon: "check", run: () => taskSet(t, { status: "done" }, tr("Выполнено", "Done")) });
+  if (t.status !== "done") a.push(t.urgent === true ? { label: tr("Снять «Срочно»", "Remove “Urgent”"), icon: "bolt", run: () => taskSet(t, { urgent: false }, tr("Больше не срочно", "No longer urgent")) }
+      : { label: tr("Отметить «Срочно»", "Mark “Urgent”"), icon: "bolt", run: () => taskSet(t, { urgent: true }, tr("Теперь срочно — в группе «Срочно»", "Now urgent — in the “Urgent” group")) },
+    { label: tr("Что сделать дальше…", "What to do next…"), icon: "edit", sub: t.next, run: () => taskNext(t) },
+    ...(t.status !== "waiting" ? [{ label: tr("Ждёт меня", "Waiting for me"), icon: "wait", run: () => taskSet(t, { status: "waiting" }, tr("Поставил первой в списке", "Put first in the list")) }] : []));
+  a.push({ label: tr("Удалить задачу", "Delete the task"), icon: "trash", danger: true, run: () => confirmDanger(tr("Удалить задачу «", "Delete the task “") + t.title + tr("»?", "”?"), () => taskSet(t, null, tr("Задача удалена", "Task deleted"))) });
   helpSheet("sheet.tasks");
   // Карточка проще (T559): главное — сверху; «Срочно», «Ждёт меня», источник, снимок, копирование и «Удалить» — в «Ещё…»
   const SECOND = /^(Отметить «Срочно»|Снять «Срочно»|Ждёт меня|Открыть источник|Снимок экрана|Скопировать команду|Скопировать черновик)/;
   const body = a.slice(0, -1), del = a.at(-1), second = body.filter((x) => SECOND.test(x.label || "")), first = body.filter((x) => !second.includes(x));
-  const facts = [t.urgent === true ? "срочно" : "", KIND_T[t.kind], t.who ? "ответственный: " + t.who : "", t.by ? "поставил: " + t.by : "", t.result ? "последний запуск: код " + t.result.code : ""].filter(Boolean).join(" · ");
-  const more = () => { helpSheet("sheet.tasks"); sheet("Ещё: " + t.title, [{ label: "К карточке", icon: "back", run: () => taskSheet(t) },
+  const facts = [t.urgent === true ? tr("срочно", "urgent") : "", KIND_T[t.kind], t.who ? tr("ответственный: ", "owner: ") + t.who : "", t.by ? tr("поставил: ", "set by: ") + t.by : "", t.result ? tr("последний запуск: код ", "last run: code ") + t.result.code : ""].filter(Boolean).join(" · ");
+  const more = () => { helpSheet("sheet.tasks"); sheet("Ещё: " + t.title, [{ label: "К карточке", icon: "back", run: () => taskSheet(t, ret) },
     ...(facts ? [{ info: true, icon: KIND_IC[t.kind] || "tasks", label: facts }] : []), ...second, ...runMore(t), del]); };
-  sheet(t.title, [{ label: "К списку задач", icon: "back", sub: "на то же место", run: back }, { info: true, icon: KIND_IC[t.kind] || "tasks", label: "Дальше: " + (t.next || "—"),
-    sub: [ST_T[t.status], t.due ? "срок " + t.due : ""].filter(Boolean).join(" · ") }, ...runRows(t), ...first,
+  sheet(t.title, [{ label: tr("К списку задач", "Back to tasks"), icon: "back", sub: tr("на то же место", "to the same place"), run: ret || back }, { info: true, icon: KIND_IC[t.kind] || "tasks", label: tr("Дальше: ", "Next: ") + (t.next || "—"),
+    sub: [ST_T[t.status], t.due ? tr("срок ", "due ") + t.due : ""].filter(Boolean).join(" · ") }, ...runRows(t), ...first,
     { label: "Ещё…", icon: "more", sub: "срочно, ждёт меня, источник, удалить", run: more }]);
 }
 
@@ -383,7 +387,7 @@ function undoToast(text, undo) {
   document.querySelectorAll(".toast:not(.notice-remind)").forEach((x) => x.remove());
   const el = document.createElement("div"); el.className = "toast"; el.textContent = text;
   if (undo) {
-    const b = document.createElement("button"); b.type = "button"; b.className = "toast-undo"; b.textContent = "Отменить";
+    const b = document.createElement("button"); b.type = "button"; b.className = "toast-undo"; b.textContent = tr("Отменить", "Undo");
     b.onclick = () => { el.remove(); undo(); }; el.append(" ", b);
   }
   notice(el); setTimeout(() => el.remove(), undo ? 5000 : 2600);
@@ -412,7 +416,7 @@ function textSheet(title, value, hint, save) {          // одно поле: «
   bg.innerHTML = `<div class="sheet" role="dialog"><h3>${esc(title)}</h3>
     <div class="field" style="margin:4px 16px 0"><input id="taskText" maxlength="300" autocomplete="off" value="${esc(value || "")}"></div>
     <p class="note" style="margin:6px 16px 0">${esc(hint)}</p>
-    <div class="row2"><button class="btn ghost" data-close>Отмена</button><button class="btn" id="taskOk">Сохранить</button></div></div>`;
+    <div class="row2"><button class="btn ghost" data-close>${tr("Отмена", "Cancel")}</button><button class="btn" id="taskOk">${tr("Сохранить", "Save")}</button></div></div>`;
   document.body.append(bg);
   const inp = bg.querySelector("#taskText"); inp.focus();
   const ok = () => { const v = inp.value.trim(); if (!v) return inp.focus(); bg.remove(); save(v); };
@@ -421,7 +425,7 @@ function textSheet(title, value, hint, save) {          // одно поле: «
 }
 
 function taskNext(t) {
-  textSheet("Что сделать дальше", t.next, "Одна строка: следующий шаг по задаче", (v) => taskSet(t, { next: v }, "Записал"));
+  textSheet(tr("Что сделать дальше", "What to do next"), t.next, tr("Одна строка: следующий шаг по задаче", "One line: the next step"), (v) => taskSet(t, { next: v }, tr("Записал", "Saved")));
 }
 
 // Опрос панели увидел, что задачи изменились, а шторка открыта (пилот, Н5): перерисовать её на том же месте, чтобы

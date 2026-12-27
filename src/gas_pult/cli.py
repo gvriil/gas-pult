@@ -120,7 +120,8 @@ def cmd_voices(a):
         for group, names in (("Piper (gas-pult[voice]) — запасной синтез: в выборе не показывается, читает, когда "
                               "других голосов нет", catalog.PIPER),
                              ("Silero v5 (естественнее, gas-pult[silero]) — демо, CC BY-NC-SA: только некоммерческое "
-                              "использование, видит лишь владелец при personal_voices = true", catalog.SILERO)):
+                              "использование, видит лишь владелец при personal_voices = true", catalog.SILERO),
+                             ("Pokka 1.0 — один голос на русский и английский, Apache-2.0, ~500 МБ", catalog.POKKA)):
             print(group)
             for n, lbl in names.items():
                 print(f"  {'✓' if n in have else ' '} {n:8} {lbl}")

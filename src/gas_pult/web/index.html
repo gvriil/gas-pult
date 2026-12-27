@@ -264,7 +264,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sinfo b { color: var(--text-secondary); font-weight: 500; }
   .sinfo .warn, .ctx.warn { color: var(--status-approval); }
   .sinfo .ctx { margin-left: 0; padding-right: 0; }
-  .qlims { display: inline-flex; flex-wrap: wrap; gap: 0 6px; font-variant-numeric: tabular-nums; } .qlims i { font-style: normal; opacity: .6; } .ql.warn { color: var(--status-approval); }
+  .ql { border: 0; background: none; padding: 0 2px; min-height: 44px; font: inherit; color: inherit; cursor: pointer; }
+  .qlims { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0 6px; font-variant-numeric: tabular-nums; } .qlims i { font-style: normal; opacity: .6; } .ql.warn { color: var(--status-approval); }
   .ctx .bar i { display: block; height: 100%; border-radius: 2px; background: var(--text-muted); }
   .ctx.warn { color: var(--status-approval); } .ctx.warn .bar i { background: var(--status-approval); }
   .preview.twin { color: var(--status-danger); white-space: normal; display: flex; gap: 6px; align-items: flex-start; }
@@ -294,6 +295,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .msg.skel .bubble { width: 62%; height: 42px; background: var(--bg-subtle); animation: pulse 1.6s ease-in-out infinite; }
   .msg.skel.ai i { margin: 0 0 10px; } .msg.skel.ai i:last-child { width: 46%; }
   /* «Проекты» (задача 49): поиск, карточка проекта, экран проекта, переписка завершённого чата */
+  .plist-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; } .plist-head h2 { margin: 0; font-size: calc(20px * var(--fz, 1)); }
   .psearch { margin: 0 0 10px; } .psearch input { -webkit-appearance: none; appearance: none; }
   .projc .row > .i, .dchat .row > .i { width: 20px; height: 20px; color: var(--text-secondary); flex: none; }
   .projc .cfoot { margin-left: 30px; } .projc .chip.space .i { width: 13px; height: 13px; }
@@ -479,7 +481,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .vcard .vpick { flex: 1; min-width: 0; width: auto; display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 8px 4px 8px 12px; min-height: 56px;
                   text-align: left; color: var(--text-primary); font-size: calc(15px * var(--fz, 1)); border-radius: var(--radius-md); }
   .vcard .vpick span { flex: 1; min-width: 0; }
-  .vcard .vpick b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vcard .vpick b { display: block; font-weight: 600; overflow-wrap: anywhere; }
   .vcard .vpick small { display: block; color: var(--text-secondary); font-size: calc(12px * var(--fz, 1)); line-height: 1.3; }
   .vcard.off .vpick b { color: var(--text-muted); font-weight: 500; }
   .vfb { margin-top: 8px; }
@@ -792,6 +794,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .top h1.sw { cursor: pointer; display: flex; align-items: center; gap: 4px; }
   .top h1.sw .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .top h1.sw .caret { flex: none; display: inline-grid; color: var(--text-secondary); }
+  #navBtn { position: relative; } body.other-wait #navBtn::after { content: ""; position: absolute; top: 8px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--status-approval); box-shadow: 0 0 0 2px var(--bg-canvas); }
+  body.other-wait:has(#navBtn:not([hidden])) .top h1.sw .sig { display: none; }
   .top h1.sw .sig { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--status-approval); }
   .sheet button.on { color: var(--accent-primary); font-weight: 600; } .sheet button.danger, .sheet button.danger .i { color: var(--status-danger); }
   .sheet .cancel { justify-content: center; color: var(--text-secondary); border-top: 1px solid var(--border-subtle); margin-top: 4px; min-height: 44px; font-size: calc(14px * var(--fz, 1)); font-weight: 500; }
@@ -964,7 +968,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
 
   /* ===== Простой режим (docs/SIMPLE-MODE.md): один разговор с агентом по центру, выбор — овальными чипами ===== */
   body.simple-on #scroller, body.simple-on #dock, body.simple-on #homeBar, body.simple-on #toBottom,
-  body.simple-on #sideGrip, body.simple-on #net, body.simple-on .ptr { display: none !important; }
+  body.simple-on #sideGrip, body.simple-on .ptr { display: none !important; }
   #simple { position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column; background: var(--bg-canvas); color: var(--text-primary); }
   .s-col { width: 100%; max-width: 760px; margin: 0 auto; padding: 0 16px; }
   .s-top { flex: none; padding-top: env(safe-area-inset-top); border-bottom: 1px solid var(--border-subtle); background: var(--bg-canvas); }
@@ -975,6 +979,12 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .s-who .n { min-width: 0; display: flex; flex-direction: column; }
   .s-who b { font-size: calc(17px * var(--fz, 1)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .s-who small { color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
+  /* проект сжимается с «…», статус — никогда (T521: на телефоне «ждёт ответа» пропадал) */
+  .s-who small, .s-top .s-who small { display: flex; min-width: 0; white-space: nowrap; }
+  .s-who small .pjn { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+  .s-who small .sep, .s-who small .stt { flex: none; }
+  .s-who small .stt { display: inline-flex; align-items: center; gap: 6px; }
+  @media (max-width: 480px) { .s-who > .i:first-child, .s-who small .pjn, .s-who small .sep { display: none; } .s-who { gap: 4px; } }   /* телефон: четыре кнопки справа — название и статус важнее значка и имени проекта */
   .s-agents { display: flex; gap: 8px; overflow-x: auto; padding: 0 0 10px; margin: 0; scrollbar-width: none; }
   .s-agents::-webkit-scrollbar { display: none; }
   .s-agents .scn-opt { flex: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
@@ -1281,7 +1291,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
     <div class="panel">
       <div class="scn-opts s-langsw" id="loginLang" role="group"></div>
       <span class="gmark lmark" aria-hidden="true"></span><h2 class="serif" style="margin:2px 0 6px;font-size:21px" data-l="login.title">Вход</h2>
-      <p class="note" style="margin:0 0 12px" data-l="login.note">Пароль не нужен: войдите через Telegram, по почте, по ключу (Face ID) или по коду приглашения. Нет доступа — бот спросит администратора пространства.</p>
+      <p class="note" style="margin:0 0 12px" data-l="login.note">Пароль не нужен: войдите через Telegram. Почта и ключ устройства работают, если вы сохранили их после первого входа; есть код приглашения — кнопка ниже. Нет доступа — бот спросит администратора пространства.</p>
       <div id="loginStep1">
         <div class="result ok" id="inviteNote" hidden></div>
         <div id="loginFocus" hidden></div>
@@ -3373,9 +3383,9 @@ function resetAt(ts) {                               // «до вс 00:30» / «
 // Владелец 25.11: 5 ч, неделя, контекст — одной серой строкой, сброс — в подсказке
 function quietLimits(s) {
   if (meta?.role !== "owner" || !dev("dev_cost_tokens")) return ctxWarn(s);
-  const x = limitsInfo?.limits || {}, c = ctxUsed(s), q = (n, v, t) => v == null || v < 80 ? "" : `<span class="ql${v >= 85 ? " warn" : ""}" tabindex="0" title="${t}">${n} ${v} %</span>`;
+  const x = limitsInfo?.limits || {}, c = ctxUsed(s), q = (n, v, t) => v == null || v < 80 ? "" : `<button type="button" class="ql${v >= 85 ? " warn" : ""}" data-qt="${t}" title="${t}">${n} ${v} %</button>`;   // кнопка: по нажатию — что это и когда сбросится (T545)
   const one = (k, n, t) => q(n, x[k]?.used, t + esc(resetAt(x[k]?.resets_at)).replace(/^ (до|until) /, ", сброс "));
-  const h = [...(s.harness && s.harness !== "claude" ? [] : [one("five_hour", "5 ч", "Лимит за 5 часов"), one("seven_day", "неделя", "Лимит за неделю")]), q("контекст", c, "Память разговора")].filter(Boolean);
+  const h = [...(s.harness && s.harness !== "claude" ? [] : [one("five_hour", "лимит 5 ч", "Лимит за 5 часов"), one("seven_day", "лимит недели", "Лимит за неделю")]), q("контекст", c, "Память разговора")].filter(Boolean);
   return h.length ? `<span class="qlims">${h.join("<i>·</i>")}</span>` : "";
 }
 function usageLine(u) {                                // как у Pi: ↑ ввод, ↓ вывод, $; tok() — из раздела «расход»
@@ -3384,6 +3394,7 @@ function usageLine(u) {                                // как у Pi: ↑ вв
     + (u.cost ? `<span title="Расход за чат по ценам поставщика">$${u.cost.toFixed(3)}</span>` : "")
     + (u.at ? `<span title="Последний ответ агента">ход ${esc(agoText(u.at))}</span>` : "");
 }
+$("sinfo").addEventListener("click", (e) => { const b = e.target.closest("[data-qt]"); if (b) toast(b.dataset.qt, 5000); });   // на телефоне подсказки title нет — показываем тостом (T545)
 function sinfo(s) {
   // окно другого агента (Pi): модель «поставщик/модель», контекст, ↑↓ токены и $ за сессию — из его журнала; лимиты
   // подписки Claude (5 ч, неделя) к нему не относятся — не показываем
@@ -3884,6 +3895,7 @@ function paintSession(s) {
   if (split()) setText($("title"), dn(s));
   else {                                            // телефон: имя ▾ — шторка сессий; точка — что-то ждёт в другой сессии
     const sig = sessions.some((x) => x.id !== s.id && (x.status === "dialog" || isNew(x)));
+    document.body.classList.toggle("other-wait", !!sig);        // точка — на кнопке списка чатов ☰ (T543); у названия остаётся только в запасном случае
     setHTML($("title"), `<span class="nm">${esc(dn(s))}</span><span class="caret">${ic("chev", "s16")}</span>${sig ? '<span class="sig" title="Что-то ждёт в другом чате"></span>' : ""}`);
   }
   // «изменена N назад»: на широком экране — в шапке; на телефоне шапка занята статусом и кнопками — в строке
@@ -3894,7 +3906,7 @@ function paintSession(s) {
   setSub(`${pBadge}${loud(s) || WAKING.has(s.id) ? `<span class="chip ${st.cls}"><span class="sdot ${st.cls}"></span>${st.label}</span>` : ""}${spaceChips(s)}${split() ? ag : ""}`);   // техническое — в «Подробнее»
   const cb = costBar(s); setHidden($("costPause"), !cb); setHTML($("costPause"), cb);     // пауза по расходу — над полем ввода
   setHTML($("target"), `<span class="sdot ${st.cls}"></span><b>${esc(dn(s))}</b><span class="caret">${ic("chev", "s16")}</span><span>${loud(s) && (split() || !ag) ? st.label : ""}</span>${split() ? "" : ag}`);
-  const ph = turnRunning() && !DRAFT ? ADD_PH : hint || "Напишите…";     // имя чата — в шапке (обзор UI 21.11, А); подсказка Claude — вместо
+  const ph = turnRunning() && !DRAFT ? ADD_PH : "Напишите…";     // имя чата — в шапке (обзор UI 21.11, А); подсказка Claude — вместо
   if ($("input").placeholder !== ph) $("input").placeholder = ph;
   sinfo(s);                                         // под полем ввода — только предупреждения (контекст, лимиты)
   paintWorking(s);
@@ -3958,10 +3970,12 @@ function renderProjects() {                           // список проек
   if (proj) return renderProject();
   if (box.dataset.mode !== "list") {  // поиск и фильтр — один раз: перерисовка раз в 3 с не сбивает ввод
     box.dataset.mode = "list";
-    box.innerHTML = `<div class="field psearch"><input id="projQ" type="search" placeholder="Поиск по проектам и чатам" autocomplete="off" value="${esc(projListQ)}"></div>
+    box.innerHTML = `<div class="plist-head"><h2 class="serif">Проекты</h2><button type="button" class="btn ghost sm" data-pallchats>Все чаты</button></div>
+      <div class="field psearch"><input id="projQ" type="search" placeholder="Поиск по проектам и чатам" aria-label="Поиск по проектам и чатам" autocomplete="off" value="${esc(projListQ)}"></div>
       ${meta?.role !== "viewer" && !FOCUS ? `<div class="scn-opts" style="margin:0 0 10px"><button class="btn ghost" type="button" data-pnew style="min-height:44px;margin:0">${ic("plus", "s16")}Новый проект</button>${meta?.role === "owner" ? `<button class="btn quiet" type="button" data-parch style="min-height:44px;margin:0">${ic("archive", "s16")}Архив и корзина</button>` : ""}</div>` : ""}
       <div class="summary" id="projChips"></div><div id="projList"></div>`;
     $("projQ").oninput = (e) => { projListQ = e.target.value; renderProjects(); };
+    box.querySelector("[data-pallchats]").onclick = () => { setMode("chats"); setHome("sessions"); };   // возврат ко всем чатам (T451)
   }
   const all = projData?.projects || [], q = projListQ.trim().toLowerCase();
   const waiting = all.filter((p) => p.waiting).length;
@@ -4231,10 +4245,10 @@ function confirmClose(id) {
 // ---------- сессия ----------
 // Не «open»: функция верхнего уровня стала бы window.open и ломала внешние ссылки в браузере.
 // Открыли сессию — скоро «Прослушать»: поднять службу озвучки и голос заранее (#190), не чаще раза в 10 минут.
-let ttsWarmAt = 0;
+let ttsWarmAt = 0, ttsSteps = [];   // ttsSteps — части ответа для голоса, который готовит речь дольше (GAS-133)
 function ttsWarm(id) {
   if (DEMO || Date.now() - ttsWarmAt < 600000) return;
-  ttsWarmAt = Date.now(); api(`/api/tts/warm?w=${encodeURIComponent(id)}`).catch(() => { ttsWarmAt = 0; });
+  ttsWarmAt = Date.now(); api(`/api/tts/warm?w=${encodeURIComponent(id)}`).then((r) => { ttsSteps = r?.steps || []; }).catch(() => { ttsWarmAt = 0; });
 }
 async function openSession(id, startTab) {
   if (!WINNAV) { WINBACK.length = 0; winBackPaint(); }             // чат открыли другим путём — «Назад к окну» больше не про него
@@ -4570,7 +4584,7 @@ function paintAdd() {                                // «Отправить» �
   b.toggleAttribute("data-add", on); b.setAttribute("aria-label", on ? "Добавить" : "Отправить");
   b.title = on ? "Добавить: сообщение уйдёт после ответа агента" : "";
   const inp = $("input");                           // подпись в самом поле: когда уйдёт сообщение (T502)
-  inp.placeholder = on ? ADD_PH : (hint || "Напишите…");
+  inp.placeholder = on ? ADD_PH : "Напишите…";   // подсказка — только пилюлей над полем, не второй раз в самом поле (T542)
 }
 function paintStopTurn() {
   paintAdd();                           // «Остановить» в строке хода — пока ход идёт, не через минуту (задача 19.12)
@@ -5104,6 +5118,10 @@ function mediaSession(title, name) {               // previoustrack/nexttrack н
   on("seekto", (d) => { const p = player(); if (!p.duration || d?.seekTime == null) return;
     if (d.fastSeek && p.fastSeek) p.fastSeek(d.seekTime); else p.currentTime = seekPos(d.seekTime, 0, p.duration); voiceTick(); mediaPos(); });
 }
+function voiceRestart() {                           // выбрали другой голос — текущий ответ звучит заново с того же места (T546)
+  const v = voice; if (!v || v.state === "prep" || v.w !== current) return;
+  voicePos(true); stopPlayer(true); say(v.full, null, v.msg);
+}
 async function say(full, btn, msg) {
   const w = current, name = cur()?.name || "сессия";
   if (msg == null) msg = hist.findLast?.((m) => m.role === "assistant")?.i ?? null;   // из меню — последний ответ
@@ -5112,7 +5130,7 @@ async function say(full, btn, msg) {
     return player().paused ? player().play() : player().pause();     // тот же ответ уже загружен — пауза/продолжить
   }
   const saved = voiceSaved(w, msg, full);
-  stopPlayer(true); const v = voice = { w, name, msg, full, state: "prep" }; hush(); renderChat(false); voiceUi();
+  stopPlayer(true); const v = voice = { w, name, msg, full, state: "prep", len: String(hist.find((m) => m.i === msg)?.text || "").length }; hush(); renderChat(false); voiceUi();
   try {
     const shown = String(hist.find((m) => m.i === msg)?.text || "");   // то, что человек видит на экране
     const lead = Array.from(shown.trim().split(/\s+/).join(" ")).slice(0, 60).join("");   // отпечаток сообщения: номера сдвигаются; по знакам, не по половинкам эмодзи
@@ -5138,6 +5156,11 @@ async function ttsFetch(url, v, resume) {
     try {
       const head = await api(url + "&head=1");
       if (voice === v && !sounding()) { v.head = true; await voiceLoad(head, v.full, v.name, 0, true); }
+      for (const [step, len] of ttsSteps) {         // голос готовит речь дольше (Kyutai): ответ — нарастающими частями
+        if (voice !== v || !v.head || document.hidden || (v.len || 0) <= len) break;
+        const more = await api(url + "&head=" + step);
+        if (voice === v && v.head && !document.hidden) { const at = v.at0 ?? player().currentTime; delete v.at0; await voiceLoad(more, v.full, v.name, at, true); }
+      }
     } catch (e) { /* начало не вышло — ждём весь ответ, как раньше */ }
   }
   return api(url);
@@ -6625,6 +6648,7 @@ async function start() {
   show("home"); setHome(params.get("view") === "integrations" ? "integrations" : "sessions");
   const wn = meta.whatsnew?.[0];
   if (PERS()) part("inbox").then((m) => m.init()).catch(() => {});   // «Входящие»: колокольчик и в полном режиме
+  if (PERS()) part("hub").then((m) => m.init()).catch(() => {});   // «Мессенджер» (js/hub.js, выключатель hub = false)
   const wnNew = !!wn && store("whatsnew") !== wn.id && !DEMO;
   if (wnNew) { store("wnPrev", store("whatsnew") || ""); store("whatsnew", wn.id); }   // прежняя последняя — для отметки «новое» (js/whatsnew.js); и при версиях LGD (T354)
   if (meta.lgd?.tag) lgdNews();                                   // версии LGD: один раз после каждой новой — «Что нового» в ней
@@ -6739,6 +6763,7 @@ function paintSpaces() {
   const on = (meta?.role === "owner" || !!UI?.own_space) && (!DEMO || params.has("space")) && !SIM.on;   // демо: ?demo&space=1
   tasksTop();
   $("spaces").hidden = !on; if (!on) return;
+  $("spaces").setAttribute("aria-label", meta?.role === "owner" ? "Инструменты сервера" : "Ваше пространство");   // подпись по содержимому (T544)
   $("spaces").querySelector(".sp-mine").hidden = !UI?.own_space || meta?.role === "owner";   // владельцу непонятно (17.11)
   $("spaces").querySelector(".sp-mine").innerHTML = ic("folder") + "Моё пространство";
   const dk = $("spaces").querySelector(".sp-desk");     // рабочий стол агентов (#206): владельцу, если он запущен
@@ -6904,6 +6929,7 @@ async function simpleStart() {
   if (!SIM.timer) SIM.timer = setInterval(sTick, 1500);
   start.done = true; afterPaint(mdLoad);
   if (PERS()) part("inbox").then((m) => m.init()).catch(() => {});   // «Входящие»: колокольчик в шапке
+  if (PERS()) part("hub").then((m) => m.init()).catch(() => {});   // «Мессенджер»: кнопка в шапке
   if (meta?.lgd?.tag) setTimeout(lgdNews, 1500);                  // «Что нового» после обновления — и в простом режиме
   if (!DEMO) afterPaint(() => part("ladtour").then((m) => m.offer()).catch(() => {}));   // тур — предложить один раз
   keepAwake();
@@ -6941,7 +6967,7 @@ const sChip = (on, attrs, label, extra = "") => `<button class="scn-opt${on ? " 
 function sHead() {
   const s = SIM.list.find((x) => x.id === SIM.w);
   const pj = sPj() ? sProjOf(s) : null;
-  $("sWho").innerHTML = `${ic("chat")}<span class="n"><b>${esc(s ? sName(s) : T(sPj() ? "pj.sheet" : "s.agents"))}</b><small>${esc((pj ? pj.name + " · " : "") + (s ? T("s.status." + (s.status in ST ? s.status : "idle")) + (s.owner_here ? " · " + T("s.owner_here") : "") : ""))}</small></span>${SIM.list.length > 1 || canNew() || sPj() ? ic("chevron", "s16") : ""}`;
+  $("sWho").innerHTML = `${ic("chat")}<span class="n"><b>${esc(s ? sName(s) : T(sPj() ? "pj.sheet" : "s.agents"))}</b><small>${pj ? `<span class="pjn">${esc(pj.name)}</span><span class="sep"> · </span>` : ""}<span class="stt">${s ? `<span class="sdot ${ST[s.status in ST ? s.status : "idle"].cls}"></span>` : ""}${esc(s ? T("s.status." + (s.status in ST ? s.status : "idle")) + (s.owner_here ? " · " + T("s.owner_here") : "") : "")}</span></small></span>${SIM.list.length > 1 || canNew() || sPj() ? ic("chevron", "s16") : ""}`;
   $("sWho").setAttribute("aria-label", T(sPj() ? "pj.sheet" : "s.agents"));
   const shown = SIM.list.filter((x) => (sSecOk(x) || x.id === SIM.w) && (!pj || x.project === pj.id));   // чипы — чаты этого проекта
   $("sAgents").hidden = shown.length < 2 && !SIM.sec;

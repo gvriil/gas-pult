@@ -133,3 +133,12 @@ def test_pytest_summary_names_failed_tests_in_browser_and_passkeys():
     ci = (WF / "ci.yml").read_text()
     assert "-rs " not in ci.replace("-rfEs ", "")                                          # нет голого -rs
     assert ci.count("-rfEs") >= 3                                                          # passkeys, 2 × browser
+
+
+def test_browser_job_is_split_into_three_shards_that_cover_all_files():
+    """26.12 (T181): задание browser — три части; файлы делятся по номеру строки, вместе — все, без пересечений."""
+    b = jobs((WF / "ci.yml").read_text())["browser"]
+    assert "shard: [0, 1, 2]" in b and "NR % n == i" in b and "matrix.shard" in b
+    files = [f"t{i}" for i in range(1, 11)]
+    parts = [[f for k, f in enumerate(files, 1) if k % 3 == i] for i in range(3)]
+    assert sorted(x for p in parts for x in p) == sorted(files) and all(parts)

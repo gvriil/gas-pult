@@ -15,10 +15,11 @@ function sessionSheet(id) {
     ...(canRepos(s) ? [{ label: "Репозитории GitHub", icon: "folder", sub: s.repos?.length ? "подключено: " + s.repos.map((r) => r.name).join(", ") : "подключить репозиторий GitHub к этому чату — без перезапуска", run: () => repoSheet(id) }] : []),
     ...(s.space || FOCUS ? [] : [{ label: "Сделать чат активным", sub: "ответы в чате бота будут от этого чата", icon: "place", run: () => api("/api/active", { w: id }).then(() => { toast("Теперь активная: " + s.name); refresh(); }) }]),
   ];
-  sheet(dn(s), shortMenu([
+  sheet(dn(s), shortMenu(menuOrder([
     ...(!FOCUS && !split() ? [{ label: "Настройки", icon: "settings", sub: "тема, вход, подключения, команда", run: () => $("settingsBtn").click() }] : []),   // телефон: шапка чата без ⚙ — вход здесь (отзыв 21.12)
     ...(isBoss() && !FOCUS && !split() ? [{ label: "Пользователи", icon: "place", sub: "кто входит в пульт, роли и что видят сотрудники", run: () => peopleSheet() }] : []),
     { label: "Тур по экрану", icon: "spark", sub: "что есть на этом экране — по шагам", run: () => FOCUS ? part("focustour").then((m) => m.start()) : startTour(tourKind(), true) },
+    ...(SLINK ? [{ label: "Сохранить вход", icon: "lock", sub: "почта, Telegram или Face ID — потом откроется без ссылки", run: () => part("focusauth").then((m) => m.save()) }] : []),   // ссылка на пространство
     ...(!FOCUS_DEMO() ? [{ label: "Сообщить об ошибке", icon: "bug", sub: "команда получит задачу и снимок экрана", run: () => part("bugreport").then((m) => m.open(id)) }] : []),   // и в «⋯» — рядом с туром (владелец 23.11: все функции видны)
     ...(cleanTop() && dev() && tab === "chat" ? [{ label: "Экран терминала", icon: "term", run: () => setTab("screen") }] : []),
     // телефон: «Экран», «Задачи» и «Входящие» из шапки чата — сюда (T332)
@@ -50,8 +51,12 @@ function sessionSheet(id) {
       { label: T("ss.del.item"), sub: T("ss.del.sub"), icon: "trash", danger: true, run: () => part("spacedel").then((m) => m.chat(s)) },
       { label: T("ss.list.title"), sub: T("ss.list.sub"), icon: "folder", run: () => ssClosed(s.space) },
       { label: T("sf.title"), sub: T("sf.sub"), icon: "file", run: () => sfFiles(s.id) }] : []),
-  ]));
+  ])));
 }
+
+// «⋯» чата: сначала действия над самим чатом, потом общие разделы («Настройки», «Пользователи», «Корзина чатов»), «Удалить» — строго последним (T452)
+const MENU_NOUNS = new Set(["Настройки", "Пользователи", "Корзина чатов"]);
+const menuOrder = (xs) => [...xs.filter((x) => !x.danger && !MENU_NOUNS.has(x.label)), ...xs.filter((x) => !x.danger && MENU_NOUNS.has(x.label)), ...xs.filter((x) => x.danger)];
 
 function loginSheet(l, w) {
   const name = sessions.find((x) => x.id === w)?.name || w, who = l.service || LOGIN_KIND[l.kind] || "сервис";
@@ -368,9 +373,11 @@ function sSettings() {
       ? `<p class="s-lbl">${esc(T("set.mode"))}</p><div class="scn-opts">${["auto", "low", "medium", "high"].map((v) => sChip(curEff === v, `data-seff="${v}"`, T("set.mode." + v))).join("")}</div>` : ""}
     ${SIM.w && canNew() ? `<div class="scn-opts">${sChip(false, 'data-reply="1"', T("set.answers"), ic("chat"))}</div><p class="note">${esc(T("set.answers.sub"))}</p>` : ""}
     ${meta?.role !== "viewer" ? `<div class="scn-opts">${sChip(false, 'data-conn="1"', T("s.conn"), ic("mail"))}</div>` : ""}
+    ${SLINK ? `<div class="scn-opts">${sChip(false, 'data-fsave="1"', "Сохранить вход", ic("lock"))}</div><p class="note">Почта, Telegram или Face ID — и эта панель откроется на новом устройстве без ссылки.</p>` : ""}
     ${meta?.lgd?.label ? `<div class="scn-opts">${sChip(false, 'data-ver="1"', meta.lgd.label + " · " + T("set.ver"), ic("spark"))}</div>` : ""}
     ${meta?.role !== "viewer" && !FOCUS ? `<div class="scn-opts">${sChip(false, 'data-stt="1"', T("set.stt"), ic("mic"))}</div><p class="note">${esc(T("set.stt.sub"))}</p>` : ""}
     <p class="s-lbl">${esc(T("set.theme"))}</p><div class="scn-opts">${["auto", "light", "dark"].map((m) => sChip(m === mode, `data-theme="${m}"`, T("set.theme." + m))).join("")}</div>
+    <div class="scn-opts">${sChip(false, 'data-font="1"', T("set.font"), ic("edit"))}</div>
     ${UI ? `<p class="s-lbl">${esc(T("caps.title"))}</p><p class="note">${esc(T("caps.entry.sub", { role: personaTitle(UI.persona) }))}</p>
     <div class="scn-opts">${sChip(false, 'data-caps="1"', T("caps.open"), ic("settings"))}</div>` : `<p class="s-lbl">${esc(T("set.simple"))}</p><p class="note">${esc(T("set.simple.sub"))}</p>
     <div class="scn-opts">${sChip(false, 'data-full="1"', T("set.simple.off"))}</div><p class="note">${esc(T("set.simple.off.sub"))}</p>`}
@@ -381,9 +388,11 @@ function sSettings() {
     if (b.dataset.lang) { haptic("selectionChanged"); await setLang(b.dataset.lang); bg.remove(); return sSettings(); }
     if (b.dataset.seff && SIM.w) { haptic("selectionChanged"); try { await api("/api/effort", { w: SIM.w, level: b.dataset.seff }); if (curS) curS.effort = b.dataset.seff; toast(T("set.mode.ok")); bg.remove(); return sSettings(); } catch (e) { return toast(e.message, 4000); } }
     if (b.dataset.theme) { store("theme", b.dataset.theme); applyTheme(); bg.remove(); return sSettings(); }
+    if (b.dataset.font) { bg.remove(); return part("zoom").then(() => fontSheet()); }   // «Размер текста» A− / A+ и в простом режиме (T471)
     if (b.dataset.reply) { bg.remove(); return sReply(); }
     if (b.dataset.full) { bg.remove(); return switchMode(false); }
     if (b.dataset.conn) { bg.remove(); return part("sconnect").then((m) => m.open()); }
+    if (b.dataset.fsave) { bg.remove(); return part("focusauth").then((m) => m.save()); }
     if (b.dataset.ver) { bg.remove(); return part("whatsnew").then((m) => m.open()); }
     if (b.dataset.stt) { bg.remove(); return part("settings").then((m) => m.sttSheet()); }
     if (b.dataset.caps) { bg.remove(); return capsSheet(); }

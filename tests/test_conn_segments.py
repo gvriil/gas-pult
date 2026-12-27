@@ -21,6 +21,7 @@ def node(tmp_path, body: str):
     (tmp_path / "c.mjs").write_text((WEB / "js/connections.js").read_text(encoding="utf-8"), encoding="utf-8")
     code = ("globalThis.esc = (x) => String(x); globalThis.mono = (t, id) => `<i>${id}</i>`;\n"
             "globalThis.isGuest = () => globalThis.__guest === true;\n"
+            "globalThis.FOCUS = false; globalThis.LANG = 'ru';\n"
             "globalThis.PERS = () => ['owner', 'member', 'admin'].includes(meta.role) && !meta.space;\n"
             f"const C = await import('{tmp_path / 'c.mjs'}');\n" + body)
     r = subprocess.run([NODE, "--input-type=module", "-e", code], capture_output=True, text=True, timeout=30)

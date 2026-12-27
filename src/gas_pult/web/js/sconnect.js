@@ -6,8 +6,14 @@ export async function open() {
   const owner = PERS();            // свои каналы — у владельца, участника и админа (T397)
   if (owner) {
     const bg = sSheet("simple.settings", T("s.conn.title"), `<p class="s-lbl">${esc(T("s.conn.msg"))}</p><div id="sConnMsg"></div>
-      <p class="s-lbl">${esc(T("s.conn.mail"))}</p><div class="scn-opts"><button class="btn ghost" type="button" data-mail="1">${ic("mail")}<span>${esc(T("s.conn.mail.btn"))}</span></button></div>`);
-    bg.querySelector("[data-mail]").onclick = () => part("mailbox").then((m) => m.open());   // почта — тут же, без перехода в полный режим (T426)
+      <p class="s-lbl">${esc(T("s.conn.mail"))}</p><p class="note" id="sConnMailOn" hidden></p><div class="scn-opts"><button class="btn ghost" type="button" data-mail="1">${ic("mail")}<span>${esc(T("s.conn.mail.btn"))}</span></button></div>`);
+    // почта — тут же, без перехода в полный режим (T426); шторка закрывается, чтобы не было двух окон друг на друге (T445)
+    bg.querySelector("[data-mail]").onclick = () => { bg.remove(); part("mailbox").then((m) => m.open()); };
+    api("/api/mailbox").then((d) => {                   // уже подключённый ящик виден сразу (T445)
+      const who = (d.boxes || []).map((b) => b.who).filter(Boolean); if (!who.length) return;
+      const n = bg.querySelector("#sConnMailOn"); n.hidden = false; n.textContent = T("s.conn.mail.on", { n: who.join(", ") });
+      bg.querySelector("[data-mail] span").textContent = T("s.conn.mail.more");
+    }).catch(() => { /* список — не главное: кнопка остаётся */ });
     try { (await part("messengers")).section(bg.querySelector("#sConnMsg")); } catch (e) { const m = bg.querySelector("#sConnMsg"); if (m) m.innerHTML = `<p class="note">Мессенджеры не загрузились. ${esc(errText(e, "Сбой"))}</p>`; }
     return;
   }

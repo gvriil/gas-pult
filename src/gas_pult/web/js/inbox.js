@@ -60,6 +60,9 @@ export function init() {
 const hhmm = (ts) => { const d = new Date(ts * 1000), now = new Date(); const p = (n) => String(n).padStart(2, "0");
   return d.toDateString() === now.toDateString() ? `${p(d.getHours())}:${p(d.getMinutes())}` : `${p(d.getDate())}.${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 
+// «К списку задач» из карточки, открытой из «Входящих», ведёт обратно во «Входящие», а не в общий список задач (T519)
+const toInbox = () => { document.querySelectorAll(".sheet-bg").forEach((x) => x.remove()); part("inbox").then((m) => m.open()); };
+
 export async function open() {
   const cc = await part("connectcard");
   let tab = "msg", ch = "", data = { items: [], channels: [], total: 0, counts: {} }, pult = { items: [] };
@@ -77,7 +80,7 @@ export async function open() {
       + (tab === "msg" ? draftsHtml() + `<div class="ib-chips">${chips.map(([id, t, n]) => `<button type="button" data-ch="${esc(id)}" class="${ch === id ? "on" : ""}">${esc(t)}${n ? " · " + n : ""}</button>`).join("")}</div>
         <div class="ib-top"><small class="note" style="margin:0">${tr("Прочитано — только в пульте, в самом сервисе отметки нет.", "Read only in the panel; the service itself is not marked.")}</small>${data.total ? `<button type="button" class="btn ghost sm" data-readall>${ic("check")}${tr("Прочитано", "Mark read")}${ch ? tr(" — канал", " — channel") : tr(" — всё", " — all")}</button>` : ""}</div>
         ${(data.problems || []).map((x) => `<p class="note ib-bad">${ic("warn")} ${esc(x.title)} ${tr("не отвечает — показаны остальные каналы. Откройте позже.", "is not responding — other channels are shown. Try again later.")}</p>`).join("")}
-        ${data.items.length ? data.items.map(row).join("") : `<div class="ib-empty">${tr("Новых сообщений нет. Письма и сообщения из подключённых каналов появятся здесь.", "No new messages. Mail and messages from connected channels will appear here.")}<br><button type="button" class="btn ghost" data-ibconn>${tr("Подключить канал", "Connect a channel")}</button></div>`}`
+        ${data.items.length ? data.items.map(row).join("") : `<div class="ib-empty">${data.connected === 0 ? tr("Каналы не подключены. Подключите почту или мессенджер — сообщения появятся здесь.", "No channels connected. Connect mail or a messenger — messages will appear here.") : tr("Новых сообщений нет. Письма и сообщения из подключённых каналов появятся здесь.", "No new messages. Mail and messages from connected channels will appear here.")}<br><button type="button" class="btn ghost" data-ibconn>${tr("Подключить канал", "Connect a channel")}</button></div>`}`
         : (pult.items.length ? pult.items.map((x) => `<div class="ib-row"><div class="h"><b>${esc(x.title || tr("Пульт", "Panel"))}</b><time>${esc(hhmm(x.ts))}</time></div><div class="l">${esc(x.line || "")}</div></div>`).join("") : `<div class="ib-empty">${tr("Уведомлений пульта нет.", "No panel notifications.")}</div>`));
   };
   const load = async () => {
@@ -85,7 +88,10 @@ export async function open() {
       if (tab === "pult") pult = await api("/api/inbox?tab=pult");
       else { data = await api("/api/inbox?limit=50" + (ch ? "&channel=" + encodeURIComponent(ch) : "")); total = data.total || 0; badge(); }
       paint();
-    } catch (e) { box.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(cc.human(e.message))}</span></div>`; }
+    } catch (e) {                                   // T441: обрыв связи — это не «сообщений нет»: причина и «Повторить»
+      box.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(cc.human(e.message))}</span></div><button type="button" class="btn ghost" id="ibRetry" style="margin-top:10px">${tr("Повторить", "Retry")}</button>`;
+      box.querySelector("#ibRetry").onclick = () => { box.innerHTML = `<div class="ib-empty">${tr("Загружаю…", "Loading…")}</div>`; load(); };
+    }
   };
   const OWN = meta?.role === "owner";   // задача — у владельца; ответ — владельцу и (на письма, со своего ящика) участнику и админу
   const confirmReply = (sh, d) => {                // участник: письмо уйдёт с его ящика только после его «Да»
@@ -127,7 +133,7 @@ export async function open() {
           <button class="btn cc-main" id="ibOpenTask" type="button">${tr("Открыть задачу", "Open the task")}</button>`;
         sh.querySelector("#ibTask").hidden = true;
         sh.querySelector("#ibOpenTask").onclick = async () => {
-          try { await part("tasks"); await tasksLoad(); sh.remove(); box.closest(".sheet-bg")?.remove(); taskSheet(t); }
+          try { await part("tasks"); await tasksLoad(); sh.remove(); box.closest(".sheet-bg")?.remove(); taskSheet(t, toInbox); }
           catch (e3) { toast(tr("Не открылось — «Задачи» в шапке", "Could not open — use Tasks in the header"), 4000); }
         };
       } catch (err) { sh.querySelector("#ibOut").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(cc.human(err.message))}</span></div>`; }
@@ -157,7 +163,7 @@ export async function open() {
       try {
         const t = await api("/api/inbox/task", { id: mkb.dataset.mk });
         mkb.textContent = tr("Открыть задачу", "Open the task"); mkb.removeAttribute("data-mk");
-        mkb.onclick = async () => { try { await part("tasks"); await tasksLoad(); bg.remove(); taskSheet(t); } catch (e3) { toast(tr("Не открылось — «Задачи» в шапке", "Could not open — use Tasks in the header"), 4000); } };
+        mkb.onclick = async () => { try { await part("tasks"); await tasksLoad(); bg.remove(); taskSheet(t, toInbox); } catch (e3) { toast(tr("Не открылось — «Задачи» в шапке", "Could not open — use Tasks in the header"), 4000); } };
         toast(t.dup ? tr("Задача уже есть", "The task already exists") : tr("Задача создана", "Task created"), 2500);
       } catch (err) { toast(cc.human(err.message), 4000); }
     });

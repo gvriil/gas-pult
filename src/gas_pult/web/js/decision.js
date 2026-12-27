@@ -4,6 +4,7 @@
 // (answer, answer_at) и, если у задачи есть чат, уходит туда дословно — молчание и срок согласием не считаются.
 // Термины (PR, ревью, CI…) в тексте карточки нажимаются: что это и что нужно от владельца. Часть по требованию (#191).
 
+const tr = (ru, en) => (typeof LANG !== "undefined" && LANG === "en" ? en : ru);   // английский режим (T517)
 export const GLOSS = {
   "PR": ["предложение изменить программу (pull request)", "решить: включить после проверок или подождать"],
   "ревью": ["проверка изменения человеком перед включением", "посмотреть итог или поручить проверку штабу"],
@@ -54,7 +55,7 @@ function css() {
 
 export function glossSheet(key) {
   const g = GLOSS[key]; if (!g) return;
-  sheet(key, [{ info: true, icon: "help", label: "Что это: " + g[0] }, { info: true, icon: "check", label: "Что нужно от вас: " + g[1] }]);
+  sheet(key, [{ info: true, icon: "help", label: tr("Что это: ", "What it is: ") + g[0] }, { info: true, icon: "check", label: tr("Что нужно от вас: ", "What we need from you: ") + g[1] }]);
 }
 
 const ev = (s) => String(s || "").split("\n").map((x) => x.trim()).filter(Boolean).map((x) => {
@@ -66,37 +67,37 @@ const ev = (s) => String(s || "").split("\n").map((x) => x.trim()).filter(Boolea
 export function open(t, ctx) {
   css();
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.tasks");
-  const ifs = [["Да", t.if_yes], ["Нет", t.if_no], ["Позже", t.if_later]].filter(([, v]) => v);
+  const ifs = [[tr("Да", "Yes"), t.if_yes], [tr("Нет", "No"), t.if_no], [tr("Позже", "Later"), t.if_later]].filter(([, v]) => v);
   const evid = ev(t.evidence);
   const extra = t.clarify ? [] : (t.options || []).filter((o) => !/^(да|нет)$/i.test(String(o).trim()));   // прежние варианты
   // «нужно уточнение» — без вариантов: пояснение — «Доработать…» (уходит в задачу и в её чат), закрыть нельзя случайно
-  const answered = t.answer ? `<p class="ans">Ваш ответ: «${esc(t.answer)}»${t.answer_at ? " · " + esc(t.answer_at) : ""}</p>` : "";
-  const ST = { todo: "новая", doing: "в работе", waiting: "ждёт вас", done: "готово" };
-  const mline = [ST[t.status] || t.status, t.due && "до " + esc(t.due), t.chat_now && "из чата «" + esc(ctx.chatName(t)) + "»"].filter(Boolean);
-  const more = [t.why && `<p class="dp"><b>Зачем:</b> ${gloss(t.why)}</p>`,
-    ifs.length && `<dl class="ifs">${ifs.map(([k, v]) => `<dt>Если «${k}»</dt><dd>${gloss(v)}</dd>`).join("")}</dl>`,
-    (t.wait || t.due) && `<p class="dp"><b>Срок и цена ожидания:</b> ${[t.due && "до " + esc(t.due), t.wait && gloss(t.wait)].filter(Boolean).join(" · ")}</p>`,
-    t.risk && `<p class="dp"><b>Риск:</b> ${gloss(t.risk)}</p>`, t.undo && `<p class="dp"><b>Можно ли отменить:</b> ${gloss(t.undo)}</p>`,
+  const answered = t.answer ? `<p class="ans">${tr("Ваш ответ", "Your answer")}: «${esc(t.answer)}»${t.answer_at ? " · " + esc(t.answer_at) : ""}</p>` : "";
+  const ST = { todo: tr("новая", "new"), doing: tr("в работе", "in progress"), waiting: tr("ждёт вас", "waiting for you"), done: tr("готово", "done") };
+  const mline = [ST[t.status] || t.status, t.due && tr("до ", "by ") + esc(t.due), t.chat_now && tr("из чата «", "from chat “") + esc(ctx.chatName(t)) + tr("»", "”")].filter(Boolean);
+  const more = [t.why && `<p class="dp"><b>${tr("Зачем", "Why")}:</b> ${gloss(t.why)}</p>`,
+    ifs.length && `<dl class="ifs">${ifs.map(([k, v]) => `<dt>${tr("Если", "If")} «${k}»</dt><dd>${gloss(v)}</dd>`).join("")}</dl>`,
+    (t.wait || t.due) && `<p class="dp"><b>${tr("Срок и цена ожидания", "Deadline and cost of waiting")}:</b> ${[t.due && tr("до ", "by ") + esc(t.due), t.wait && gloss(t.wait)].filter(Boolean).join(" · ")}</p>`,
+    t.risk && `<p class="dp"><b>${tr("Риск", "Risk")}:</b> ${gloss(t.risk)}</p>`, t.undo && `<p class="dp"><b>${tr("Можно ли отменить", "Can it be undone")}:</b> ${gloss(t.undo)}</p>`,
     evid.length && `<ul class="evid">${evid.join("")}</ul>`].filter(Boolean);
   // T476 (UX-обзор 1.35.0): наверху — название, статус, вопрос, рекомендация и сами кнопки ответа; подробности — под раскрывашкой.
   // Есть свои варианты ответа — «Да / Нет» не показываем (они конфликтовали с вариантами цены); липкой панели нет.
   const answers = t.clarify ? "" : extra.length ? extra.map((o, i) => `<button class="btn${i ? " ghost" : ""}" data-o="${i}">${esc(o)}</button>`).join("")   // T583: акцент — у первого варианта
-    : `<button class="btn" data-a="yes">Да</button><button class="btn ghost" data-a="no">Нет</button>`;
-  bg.innerHTML = `<div class="sheet" role="dialog" aria-label="Решение"><div class="dc">
-    <button type="button" class="dc-back" data-a="back">← К списку задач</button>
+    : `<button class="btn" data-a="yes">${tr("Да", "Yes")}</button><button class="btn ghost" data-a="no">${tr("Нет", "No")}</button>`;
+  bg.innerHTML = `<div class="sheet" role="dialog" aria-label="${tr("Решение", "Decision")}"><div class="dc">
+    <button type="button" class="dc-back" data-a="back">← ${tr("К списку задач", "Back to tasks")}</button>
     <div class="dt" role="heading" aria-level="2">${gloss(t.title)}</div>
     <p class="dm">${mline.join(" · ")}</p>
     ${t.question && t.question !== t.title ? `<p class="dp">${gloss(t.question)}</p>` : ""}
-    ${t.recommend ? `<div class="rec"><b>Рекомендация агента:</b> ${gloss(t.recommend)}</div>` : ""}
+    ${t.recommend ? `<div class="rec"><b>${tr("Рекомендация агента", "Agent recommendation")}:</b> ${gloss(t.recommend)}</div>` : ""}
     ${answered}
-    ${t.clarify ? `<div class="rec"><b>Нужно уточнение:</b> ${gloss(t.clarify)}</div>` : ""}
+    ${t.clarify ? `<div class="rec"><b>${tr("Нужно уточнение", "Clarification needed")}:</b> ${gloss(t.clarify)}</div>` : ""}
     <div class="acts main">${answers}</div>
-    <div class="acts"><button class="btn ghost" data-a="later">Позже…</button><button class="btn ghost" data-a="rework">Доработать…</button></div>
-    <div class="later"><input type="date" aria-label="Вернуться к решению"><button class="btn" data-a="later-ok">Отложить</button></div>
-    ${more.length ? `<details class="dmore"><summary>Подробности${evid.length ? ` · Доказательства (${evid.length})` : ""}</summary>${more.join("")}</details>` : ""}
-    <p class="note">${t.chat_now ? "Ответ уйдёт в чат «" + esc(ctx.chatName(t)) + "» дословно." : "Чата у решения нет — ответ запишется в задачу."}</p>
+    <div class="acts"><button class="btn ghost" data-a="later">${tr("Позже…", "Later…")}</button><button class="btn ghost" data-a="rework">${tr("Доработать…", "Rework…")}</button></div>
+    <div class="later"><input type="date" aria-label="${tr("Вернуться к решению", "Return to the decision")}"><button class="btn" data-a="later-ok">${tr("Отложить", "Postpone")}</button></div>
+    ${more.length ? `<details class="dmore"><summary>${tr("Подробности", "Details")}${evid.length ? ` · ${tr("Доказательства", "Evidence")} (${evid.length})` : ""}</summary>${more.join("")}</details>` : ""}
+    <p class="note">${t.chat_now ? tr("Ответ уйдёт в чат «", "The answer goes to chat “") + esc(ctx.chatName(t)) + tr("» дословно.", "” verbatim.") : tr("Чата у решения нет — ответ запишется в задачу.", "This decision has no chat — the answer is saved in the task.")}</p>
   </div>
-  ${t.chat_now ? `<button class="cancel" data-a="chat">Открыть чат «${esc(ctx.chatName(t))}»</button>` : ""}
+  ${t.chat_now ? `<button class="cancel" data-a="chat">${tr("Открыть чат", "Open chat")} «${esc(ctx.chatName(t))}»</button>` : ""}
 </div>`;
   document.body.append(bg);
   const now = () => new Date().toISOString().slice(0, 16).replace("T", " ");
@@ -104,27 +105,27 @@ export function open(t, ctx) {
     try {
       if (t.chat_now) await api("/api/send", { w: t.chat_now, text });
       bg.remove(); await ctx.set(t, { answer: text, answer_at: now(), ...upd }, ok);
-    } catch (e) { toast("Не отправлено: " + e.message, 5000); }
+    } catch (e) { toast(tr("Не отправлено: ", "Not sent: ") + e.message, 5000); }
   };
   bg.addEventListener("click", (e) => {
     if (e.target === bg) return bg.remove();
     const gl = e.target.closest(".gl"); if (gl) return glossSheet(gl.dataset.gl);
-    const o = e.target.closest("[data-o]"); if (o) return say(extra[+o.dataset.o], { status: "done" }, "Ответ записан");
+    const o = e.target.closest("[data-o]"); if (o) return say(extra[+o.dataset.o], { status: "done" }, tr("Ответ записан", "Answer saved"));
     const b = e.target.closest("[data-a]"); if (!b) return;
     const a = b.dataset.a;
     if (a === "back") { bg.remove(); return ctx.back(); }
     if (a === "chat") { bg.remove(); return ctx.openChat(t); }
-    if (a === "yes") return say("Да", { status: "done" }, "Ответ «Да» записан");
-    if (a === "no") return say("Нет", { status: "done" }, "Ответ «Нет» записан");
+    if (a === "yes") return say("Да", { status: "done" }, tr("Ответ «Да» записан", "Answer “Yes” saved"));
+    if (a === "no") return say("Нет", { status: "done" }, tr("Ответ «Нет» записан", "Answer “No” saved"));
     if (a === "later") { const l = bg.querySelector(".later"); l.classList.add("on"); l.querySelector("input").focus(); return; }
     if (a === "later-ok") {
       const d = bg.querySelector(".later input").value;
-      if (!d) return toast("Выберите дату — «позже» без даты не записываем", 3500);
-      return say("Позже, вернуться " + d, { due: d, status: "todo" }, "Отложено до " + d);
+      if (!d) return toast(tr("Выберите дату — «позже» без даты не записываем", "Pick a date — “later” needs a date"), 3500);
+      return say("Позже, вернуться " + d, { due: d, status: "todo" }, tr("Отложено до ", "Postponed until ") + d);
     }
     if (a === "rework") {                              // своё поле: prompt() в Telegram на iPhone ненадёжен
       bg.remove();
-      return ctx.ask("Что доработать?", "Ответ уйдёт агенту дословно", (txt) => say("Доработать: " + txt, { status: "doing" }, "Отправлено на доработку"));
+      return ctx.ask(tr("Что доработать?", "What to rework?"), tr("Ответ уйдёт агенту дословно", "Sent to the agent verbatim"), (txt) => say("Доработать: " + txt, { status: "doing" }, tr("Отправлено на доработку", "Sent for rework")));
     }
   });
 }
