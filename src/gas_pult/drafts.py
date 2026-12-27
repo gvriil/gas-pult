@@ -66,7 +66,9 @@ if op == "list":
                       "summary": summ[:600], "head": head[:600], "created": str(r.get("created", ""))[:40],
                       "pane": str(r.get("pane", ""))[:12],
                       # весь текст, что уйдёт (почта — до 20 000, MAX_BODY); длиннее — text_cut: «Да» и правка закрыты
-                      "text": body[:20000], "text_cut": len(body) > 20000, "to_id": tid[:200]})
+                      "text": body[:20000], "text_cut": len(body) > 20000, "to_id": tid[:200],
+                      "reply_to": str(prm.get("reply_to_uid") or prm.get("reply_to")
+                                      or prm.get("in_reply_to") or "")[:200]})
     import time
     now, recent = time.time(), []
     for suf, st in ((".run", "running"), (".done", "done"), (".failed", "failed")):

@@ -101,3 +101,25 @@ def test_identical_drafts_collapse_and_can_be_hidden_not_deleted():
     no = JS[JS.index("const gone = dupsOf(d)"):JS.index("toast(gone.length > 1")]
     assert no.count('api("/api/drafts/no"') == 1 and "for (const x of gone)" in no    # «Нет» снимает все одинаковые
     assert "export function cards(items = groups())" in JS                            # и в простом режиме
+
+
+def test_reply_to_is_listed_so_replies_to_different_letters_are_not_merged(tmp_path, monkeypatch):
+    d = one(tmp_path, monkeypatch, "mail", "send",
+            {"box": "Рабочая", "to": ["ira@example.org"], "body": "Ок", "reply_to_uid": "4411"}, "ОТПРАВИТЬ письмо: Ок")
+    assert d["reply_to"] == "4411"
+    key = JS[JS.index("const dupKey ="):JS.index("\n", JS.index("const dupKey ="))]
+    assert "d.w" in key and "d.reply_to" in key              # чат и «ответ на» разделяют одинаковый текст
+
+
+def test_after_yes_the_twins_are_marked_confirmed_and_repeat_needs_second_ask():
+    assert "const markOk =" in JS and "okeys()" in JS and "ok: k in ok" in JS
+    assert "Такое уже подтверждено" in JS and "data-drf-rest" in JS and "Убрать остальные" in JS
+    assert 'await yes(d); markOk(d)' in JS
+    gate = JS[JS.index("повтор уже подтверждённого"):]
+    assert "again.add(keyOf(d))" in JS and "Точно отправить ещё раз?" in JS   # «Да» на таком — со вторым вопросом
+    assert gate
+    assert JS.index("again.has(keyOf(d))") < JS.index("await yes(d)")
+
+
+def test_hide_says_it_is_on_this_device_only():
+    assert "на этом устройстве" in JS and "Убрать с экрана (на этом устройстве)" in JS
