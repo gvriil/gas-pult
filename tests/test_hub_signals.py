@@ -189,3 +189,26 @@ def test_max_contacts_op_returns_phone_and_link_for_private_chats_only():
     assert out == [{"chat": "100", "phone": "79120000004", "nick": "vera_k", "name": "Вера К."},
                    {"chat": "101", "phone": "", "nick": "", "name": "Борис"}]                # группа не отдаётся
     assert signals.bridge_rows("max", out)[0]["value"] == "79120000004"
+
+
+def test_inbox_names_skip_own_groups_mail_and_whatsapp():
+    items = [{"svc": "maxweb", "chat": "42", "from": "Вера К."}, {"svc": "maxweb", "chat": "42", "from": "Вера К."},
+             {"svc": "maxweb", "chat": "43", "from": "Вы"}, {"svc": "whatsapp", "chat": "1@lid", "from": "Анна"},
+             {"svc": "mail", "chat": "b:1", "from": "Фирма"}, {"svc": "telegram", "chat": "7", "from": "a@b.ru"}]
+    assert signals.inbox_names(items) == [signals.row("maxweb", "42", "name", "Вера К.", "inbox")]
+
+
+def test_mail_bodies_read_only_needed_senders_and_survive_failures():
+    calls = []
+
+    def thread(svc, chat, limit):
+        calls.append(chat)
+        if chat == "b:2":
+            raise ValueError("письмо не открылось")
+        return {"messages": [{"text": "тел. +7 912 345 67 89"}]}
+    items = [{"addr": "anna@firma.ru", "chat": "b:1"}, {"addr": "anna@firma.ru", "chat": "b:9"},
+             {"addr": "bad@firma.ru", "chat": "b:2"}, {"addr": "info@firma.ru", "chat": "b:3"},
+             {"addr": "", "chat": "b:4"}]
+    out = signals.mail_bodies(items, thread=thread)
+    assert out == {"anna@firma.ru": "тел. +7 912 345 67 89"} and calls == ["b:1", "b:2"]
+    assert signals.mail_bodies(items * 30, limit=1, thread=thread) == {"anna@firma.ru": "тел. +7 912 345 67 89"}

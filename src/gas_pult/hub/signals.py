@@ -148,6 +148,39 @@ def mail_rows(items, bodies: dict[str, str] | None = None) -> list[dict]:
     return out
 
 
+def inbox_names(items) -> list[dict]:
+    """Имя собеседника из «Входящих» для мессенджеров без отдельной книги контактов (MAX, Telegram, Signal, VK): подпись
+    чата. Свои сообщения («Вы») и группы не берём."""
+    out, seen = [], set()
+    for it in items or []:
+        svc, chat = str(it.get("svc") or ""), str(it.get("chat") or "")
+        n = " ".join(str(it.get("from") or "").split())[:80]
+        if svc in ("mail", "whatsapp", "pult") or not chat or (svc, chat) in seen or not n or n == "Вы" or "@" in n:
+            continue
+        seen.add((svc, chat))
+        out.append(row(svc, chat, "name", n, "inbox"))
+    return out
+
+
+def mail_bodies(items, limit: int = 25, thread=None) -> dict[str, str]:
+    """Тексты последних писем по адресам отправителей — только чтобы найти телефон в подписи (``phones_in_text``);
+    текст дальше не хранится и не логируется. Чтение ``BODY.PEEK``: отметки «прочитано» нет. Сбой письма — пропуск."""
+    if thread is None:
+        from gas_pult import inbox
+        thread = inbox.thread
+    out: dict[str, str] = {}
+    for it in items or []:
+        e = norm_email(it.get("addr"))
+        if not e or e in out or shared_email(e) or len(out) >= limit:
+            continue
+        try:
+            msgs = thread("mail", it["chat"], 1)["messages"]
+        except (ValueError, LookupError, OSError, KeyError):
+            continue
+        out[e] = str((msgs[-1] if msgs else {}).get("text") or "")[:TEXT_MAX]
+    return out
+
+
 def collect(hub, rows_inbox: list[dict], call=None, bodies: dict[str, str] | None = None) -> dict:
     """Собрать признаки со всех подключённых каналов человека и записать. Возвращает только числа. Мост не ответил —
     канал пропускается (сбор не ломается)."""
@@ -170,6 +203,7 @@ def collect(hub, rows_inbox: list[dict], call=None, bodies: dict[str, str] | Non
             continue
         batch += bridge_rows("max" if svc == "maxweb" else svc, (r or {}).get("contacts"))
     batch += mail_rows([r for r in rows_inbox if r.get("svc") == "mail"], bodies)
+    batch += inbox_names(rows_inbox)
     for r in batch:
         got[r["kind"]] = got.get(r["kind"], 0) + 1
     hub.signal_put(batch)
