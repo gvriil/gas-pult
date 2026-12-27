@@ -7,7 +7,8 @@ HTML = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html").rea
 
 
 def test_project_link_shows_new_chat_button_in_the_chat_header():
-    assert "data-fnewtop" in HTML and "Новый чат в проекте" in HTML
+    assert "data-fnewtop" in HTML
+    assert 'aria-label="Новый чат: ${esc(f.name)}"' in HTML      # имя ≠ «Новый чат в проекте» кнопки пустого экрана
     a = HTML.index("const h = (FOCUS_PROJ() ? `<button type=\"button\" data-fproj")
     top = HTML[a:HTML.index("const cls = \"focus-exp\"", a)]
     assert "FOCUS_PROJ() && !FOCUS_DEMO()" in top                         # только ссылка на проект и не демо

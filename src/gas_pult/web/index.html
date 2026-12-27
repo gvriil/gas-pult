@@ -6283,7 +6283,7 @@ function focusExp() {                               // «вход действу
     : !soon ? `Вход действует до ${date} (через ${days} дн.)` : days < 1 ? `Вход истекает сегодня — попросите новую ссылку` : `Перезайти через ${n} — вход до ${date}`;
   const h = (FOCUS_PROJ() ? `<button type="button" data-fproj aria-label="Сессии проекта «${esc(f.name)}»">${ic("folder", "s16")}<b>${esc(f.name)}</b>${ic("chev", "s16")}</button>` : "")
     + `<span title="${forever ? "Ссылка без срока — действует, пока владелец её не отозвал" : "Ссылка действует до " + esc(new Date(f.exp * 1000).toLocaleString("ru-RU"))}">${ic(soon ? "warn" : "lock", "s16")}${esc(text)}</span>`
-    + (FOCUS_PROJ() && !FOCUS_DEMO() ? `<button type="button" data-fnewtop aria-label="Новый чат в проекте «${esc(f.name)}»">${ic("plus", "s16")}<b>Новый чат</b></button>` : "")   // гость по ссылке на проект создаёт чат сам (владелец 19.12; жучок 80d238d6)
+    + (FOCUS_PROJ() && !FOCUS_DEMO() ? `<button type="button" data-fnewtop aria-label="Новый чат: ${esc(f.name)}">${ic("plus", "s16")}<b>Новый чат</b></button>` : "")   // гость по ссылке на проект создаёт чат сам (владелец 19.12; жучок 80d238d6)
     + (FOCUS_DEMO() ? "" : `<button type="button" data-fdev aria-label="Открыть этот чат на другом устройстве">${ic("qr", "s16")}<b>На другом устройстве</b></button>`);
   const cls = "focus-exp" + (soon ? " soon" : "");
   if (el.className !== cls) el.className = cls;
