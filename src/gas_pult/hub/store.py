@@ -49,12 +49,21 @@ def _base_schema(con) -> None:
         con.execute(q)
 
 
+def _add_signals(con) -> None:
+    """Версия 3 (27.12): признаки контакта для объединения — телефон, почта, ник, имя по чату моста или адресу почты, с
+    источником и датой (телефон в WhatsApp может смениться владельцем)."""
+    con.execute("""CREATE TABLE IF NOT EXISTS signals (n INTEGER PRIMARY KEY AUTOINCREMENT, svc TEXT NOT NULL,
+       chat TEXT NOT NULL, kind TEXT NOT NULL, value TEXT NOT NULL, source TEXT NOT NULL, first REAL NOT NULL,
+       seen REAL NOT NULL, UNIQUE (svc, chat, kind, value))""")
+    con.execute("CREATE INDEX IF NOT EXISTS signals_value ON signals (kind, value)")
+
+
 # Версия схемы — ``PRAGMA user_version`` (27.12, разбор архитектуры). Правила: только добавляющие миграции (новая
 # таблица, новый столбец, новый индекс; столбцы и таблицы не удаляем и не переименовываем — откат выкладки на прежний
 # код не ломает базу); у каждой — свой номер подряд, миграция сама проверяет, что делать нечего (``IF NOT EXISTS``,
 # проверка столбца), чтобы база без номера (до 27.12) спокойно прошла все шаги. Новее, чем знает код, — не трогаем и
 # номер не понижаем. Новая миграция: функция, запись здесь, тест в tests/test_hub_schema.py.
-MIGRATIONS = {1: _base_schema, 2: _add_merged_into}
+MIGRATIONS = {1: _base_schema, 2: _add_merged_into, 3: _add_signals}
 SCHEMA_VERSION = max(MIGRATIONS)
 
 
@@ -293,6 +302,29 @@ class Hub:
         return [{"a": {"id": x[0]["id"], "name": x[0]["name"]}, "b": {"id": x[1]["id"], "name": x[1]["name"]},
                  "why": "то же имя"} for x in by.values() if len(x) == 2]
 
+    # ---------- признаки для объединения (hub/signals.py): только добавляем, ничего не удаляем ----------
+    def signal_put(self, rows: list[dict]) -> int:
+        """Записать признаки; повтор обновляет только время «видели» (дату первой записи и источник не трогает)."""
+        now, n = time.time(), 0
+        with self._db() as c:
+            for r in rows or []:
+                kind, value = str(r.get("kind") or ""), str(r.get("value") or "").strip()
+                if kind not in ("phone", "email", "nick", "name") or not value or not r.get("chat"):
+                    continue
+                chat = str(r["chat"])[:CHAT_MAX]
+                cur = c.execute("UPDATE signals SET seen=? WHERE svc=? AND chat=? AND kind=? AND value=?",
+                                (now, r["svc"], chat, kind, value[:200]))
+                if cur.rowcount == 0:
+                    c.execute("INSERT INTO signals (svc, chat, kind, value, source, first, seen)"
+                              " VALUES (?,?,?,?,?,?,?)",
+                              (r["svc"], chat, kind, value[:200], str(r.get("source") or "")[:20], now, now))
+                    n += 1
+        return n
+
+    def signal_rows(self) -> list[dict]:
+        with self._db() as c:
+            return [dict(r) for r in c.execute("SELECT svc, chat, kind, value, source, first, seen FROM signals")]
+
     # ---------- импорт по галочкам ----------
     def import_items(self, items: list[dict], confirmed: bool = False) -> dict:
         """Каждому отмеченному чату — свой человек (или привязка к ``entity``). Только после подтверждения человека;
@@ -314,6 +346,9 @@ class Hub:
                 if new:                                        # человека заводим, только когда чат точно свободен
                     eid = self.add_entity("human", _name(it.get("name")) or _name(chat))["id"]
                 self.add_channel(eid, svc, chat=chat, confirmed=True)
+                for alt in [str(x) for x in (it.get("also") or [])][:5]:   # тот же человек под вторым номером (lid)
+                    if self.owner_of(svc, alt) is None and not alt.endswith(("@g.us", "@broadcast")):
+                        self.add_channel(eid, svc, chat=alt, confirmed=True)
                 (out["created"] if new else out["linked"]).append({"entity": eid, "svc": svc, "chat": chat})
             except (ValueError, LookupError, PermissionError) as e:
                 out["skipped"].append({"svc": svc, "chat": chat, "why": str(e)[:120]})

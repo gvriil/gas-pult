@@ -105,4 +105,28 @@ def candidates(rows: list[dict], hub: store.Hub) -> list[dict]:
                         "channel": inbox._title("whatsapp"), "source": "contacts"})
     for c in out:
         c["group"] = c["chat"].endswith("@g.us")
-    return out[:300]
+    return fold_whatsapp(out)[:300]
+
+
+def fold_whatsapp(items: list[dict]) -> list[dict]:
+    """Один человек в WhatsApp записан дважды — по телефону и по внутреннему номеру (lid): сворачиваем в одну строку.
+    Остаётся чат с перепиской (самый свежий), остальные — в ``also`` (список чатов; при импорте привязываются к тому же
+    человеку). Группы и чаты без известного телефона не трогаем. Телефон наружу не выдаётся."""
+    from gas_pult.hub import signals
+    try:
+        lids = signals.lid_map(M.svc_dir("whatsapp"))
+    except (OSError, ValueError):
+        lids = {}
+    by: dict[str, list[dict]] = {}
+    for c in items:
+        p = signals.wa_phone(c["chat"], lids) if c["svc"] == "whatsapp" and not c["group"] else ""
+        if p:
+            by.setdefault(p, []).append(c)
+    drop: set[int] = set()
+    for group in by.values():
+        if len(group) < 2:
+            continue
+        group.sort(key=lambda c: -c["ts"])
+        group[0]["also"] = [c["chat"] for c in group[1:]]
+        drop |= {id(c) for c in group[1:]}
+    return [c for c in items if id(c) not in drop]
