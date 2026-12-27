@@ -29,7 +29,10 @@ const uniq = (items) => { const seen = new Set(); return items.filter((d) => { c
 const dupKey = (d) => [d.svc, d.head ?? d.summary ?? d.action ?? "", d.text || "", d.to_id || "", d.w || "", d.reply_to || ""].join("|");
 // Итог «Да» — только с сервера (recent в /api/drafts, по отпечатку fp: текст сообщения нигде не копится): done — «уже
 // отправлено», running — «выполняется»; failed, истекло, «Да» без итога — обычная карточка. Работает на любом устройстве.
-const sentOf = (d) => { const r = d.fp && recent.find((x) => x.fp === d.fp && (x.state === "done" || x.state === "running")); return r ? r.state : ""; };
+const sentOf = (d) => {
+  const r = d.fp && recent.find((x) => x.fp === d.fp && (x.state === "done" || x.state === "running" || x.state === "stale"));
+  return !r ? "" : isStale(r) ? "stale" : r.state;       // завис дольше 15 минут — итог неизвестен, не «выполняется»
+};
 const again = new Set();                                         // карточки, где «Да» уже спросили второй раз
 const dupsOf = (d) => list.filter((x) => dupKey(x) === dupKey(d));
 const unhide = (keys) => { try { const k = new Set(keys), left = [...hidden()].filter((x) => !k.has(x)); localStorage.setItem(HID, JSON.stringify(left)); } catch (e) { /* без памяти */ } };
@@ -104,7 +107,7 @@ export function cards(items = groups()) {
         : d.sent ? `<button class="scn-opt yes" type="button" data-drf-rest>Убрать остальные</button><button class="scn-opt" type="button" data-drf-yes>${again.has(key) ? "Точно отправить ещё раз?" : "Да, ещё раз…"}</button>`
         : `<button class="scn-opt yes" type="button" data-drf-yes${d.text_cut ? " disabled" : ""}>Да</button><button class="scn-opt" type="button" data-drf-edit${d.text_cut ? " disabled" : ""}>Изменить</button><button class="scn-opt" type="button" data-drf-no>Нет</button>`}<button class="scn-opt quiet" type="button" data-drf-hide title="Убрать карточку с экрана только на этом устройстве. Черновик не удаляется — вернуть можно">Убрать с экрана (на этом устройстве)</button>`;
     return `<div class="s-yc drf" data-drf="${esc(d.svc)}:${esc(d.id)}">${ic("warn")}<div class="t">
-      <b>${esc(svcName(d.svc))}</b>${ed ? editor(d) : body(d)}${chatName(d.w) ? `<small class="from">из чата «${esc(chatName(d.w))}»</small>` : ""}${d.expired ? '<small class="drs-why">Подтверждение истекло — нажмите «Да» ещё раз</small>' : ""}${d.sent && !ed ? `<small class="drs-why">${d.sent === "running" ? "Такое уже выполняется" : "Такое уже отправлено"}${d.n > 1 ? ` (ещё ${d.n} таких же ждут)` : ""}. «Убрать остальные» снимет их${d.sent === "done" ? "; «Да» повторит действие — только после второго подтверждения" : ""}</small>` : d.n > 1 && !ed ? `<small class="drs-why">×${d.n} одинаковых: «Да» подтвердит одно, «Нет» снимет все ${d.n}</small>` : ""}</div>
+      <b>${esc(svcName(d.svc))}</b>${ed ? editor(d) : body(d)}${chatName(d.w) ? `<small class="from">из чата «${esc(chatName(d.w))}»</small>` : ""}${d.expired ? '<small class="drs-why">Подтверждение истекло — нажмите «Да» ещё раз</small>' : ""}${d.sent && !ed ? `<small class="drs-why">${d.sent === "running" ? "Такое уже выполняется" : d.sent === "stale" ? "Итог неизвестен — проверьте, ушло ли" : "Такое уже отправлено"}${d.n > 1 ? ` (ещё ${d.n} таких же ждут)` : ""}. «Убрать остальные» снимет их${d.sent !== "running" ? "; «Да» повторит действие — только после второго подтверждения" : ""}</small>` : d.n > 1 && !ed ? `<small class="drs-why">×${d.n} одинаковых: «Да» подтвердит одно, «Нет» снимет все ${d.n}</small>` : ""}</div>
       <div class="scn-opts">${btns}</div></div>`;
   }).join("");
 }

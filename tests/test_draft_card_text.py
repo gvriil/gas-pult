@@ -129,12 +129,16 @@ def test_fingerprint_matches_between_draft_and_its_outcome_without_leaking_text(
 
 
 def test_outcome_states_decide_the_card():
-    gate = JS[JS.index("const sentOf ="):JS.index("\n", JS.index("const sentOf ="))]
+    gate = JS[JS.index("const sentOf ="):JS.index("const again")]
     assert '"done"' in gate and '"running"' in gate and "failed" not in gate        # сбой/истекло — обычная карточка
     assert "localStorage" not in gate and "okeys" not in JS and "markOk" not in JS  # текст и итог в браузере не копятся
     assert "sent: sentOf(g[0])" in JS                                              # итог — с сервера, любое устройство
     assert "Такое уже отправлено" in JS and "Такое уже выполняется" in JS
     assert "data-drf-rest" in JS and "Убрать остальные" in JS
+    stale = JS[JS.index("const sentOf ="):JS.index("const again")]
+    assert 'x.state === "stale"' in stale and 'isStale(r) ? "stale"' in stale     # завис — не «выполняется»
+    assert "Итог неизвестен — проверьте, ушло ли" in JS
+    assert 'd.sent === "running" ? \'<button' in JS                                 # у running — только «Убрать»
     assert "again.add(keyOf(d))" in JS and "Точно отправить ещё раз?" in JS
     assert JS.index("again.has(keyOf(d))") < JS.index("await yes(d)")  # повтор после «done» — со вторым вопросом
 
