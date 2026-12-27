@@ -17271,7 +17271,11 @@
        "schema": {
         "type": "object",
         "properties": {
+         "op": {},
          "id": {},
+         "force": {},
+         "svc": {},
+         "chat": {},
          "text": {},
          "cid": {}
         }
@@ -17288,9 +17292,12 @@
          "type": "object",
          "properties": {
           "ok": {},
+          "op": {},
+          "state": {},
           "id": {},
           "svc": {},
-          "to": {}
+          "to": {},
+          "dup": {}
          }
         }
        }
@@ -20507,6 +20514,54 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/hub/send/state": {
+   "get": {
+    "summary": "итог отправки по номеру операции: granted, sent, failed, unknown (исход неизвестен)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_hub_send_state",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "op",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "op": {},
+          "state": {},
+          "svc": {}
+         }
         }
        }
       }
