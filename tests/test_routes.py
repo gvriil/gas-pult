@@ -522,7 +522,11 @@ def test_routes_answer_as_before(srv, area, monkeypatch):
 # (клавиша, пункт меню) — через ``Panel.demo_answer``; обычный запрос того же пути — таблица routes/
 FOCUS_OWN = {("POST", "/api/space/close"), ("POST", "/api/logout"), ("POST", "/api/focus/device"),
              ("GET", "/api/meta"), ("GET", "/api/sessions"), ("GET", "/api/media"), ("POST", "/api/close"),
-             ("POST", "/api/key"), ("POST", "/api/select")}
+             ("POST", "/api/key"), ("POST", "/api/select"),
+             # «Сохранить вход»: ссылка на чат — ветка в цепочке (окно ссылки), на пространство — таблица (T339)
+             ("GET", "/api/focus/auth"), ("GET", "/api/focus/auth/tg"), ("POST", "/api/focus/auth/tg"),
+             ("POST", "/api/focus/auth/email"), ("POST", "/api/focus/auth/email/verify"),
+             ("POST", "/api/focus/auth/key"), ("POST", "/api/focus/auth/key/verify")}
 # своя ветка до входа в ``do_POST`` (не цепочка): помощник на экране входа без входа (``HELP_OPEN``, ``help_anon``);
 # вошедшему — таблица routes/people.py
 OPEN_OWN = {("POST", "/api/help/ask"), ("POST", "/api/help/feedback")}

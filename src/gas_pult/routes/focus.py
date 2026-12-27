@@ -121,8 +121,54 @@ def focus_device(self, b: dict):
     return panel.focus_device(str(b.get("id", "")), str(b.get("base", "")))
 
 
-GET = {"/api/focus/list": focus_list, "/api/focus/asks": focus_asks, "/api/focus/devices": focus_devices}
-POST = {"/api/focus/ask/allow": focus_ask_allow,
+def _slink(self):
+    """Запись ссылки на пространство того устройства, что спрашивает; иначе отказ (путь общий с фокус-ссылкой чата)."""
+    rec = self.active_focus()
+    if not rec or rec.get("mode") != focus.SPACE:
+        raise focus.Denied("«Сохранить вход» — только с устройства, открытого по ссылке")
+    return rec
+
+
+def slink_auth_info(self, q: dict):
+    """GET /api/focus/auth — ссылка на пространство: какие способы сохранить вход есть и что уже сохранено"""
+    return self.panel.focus_auth_info(_slink(self))
+
+
+def slink_auth_tg_poll(self, q: dict):
+    """GET /api/focus/auth/tg — ссылка на пространство: ждать подтверждения в Telegram (id)"""
+    return self.panel.focus_tg_poll(_slink(self), q.get("id", ""))
+
+
+def slink_auth_tg(self, b: dict):
+    """POST /api/focus/auth/tg — ссылка на пространство: «Сохранить вход» через Telegram, ссылка на бота"""
+    return self.panel.focus_tg_start(*self.client(), focus_id=_slink(self)["id"])
+
+
+def slink_auth_email(self, b: dict):
+    """POST /api/focus/auth/email — ссылка на пространство: «Сохранить вход» по почте, отправить код (email)"""
+    return self.panel.focus_email_bind(_slink(self), b.get("email"), self.client_ip())
+
+
+def slink_auth_email_verify(self, b: dict):
+    """POST /api/focus/auth/email/verify — ссылка на пространство: проверить код и записать адрес (email, code)"""
+    return self.panel.focus_email_confirm(_slink(self), b.get("email"), b.get("code"))
+
+
+def slink_auth_key(self, b: dict):
+    """POST /api/focus/auth/key — ссылка на пространство: «Сохранить вход» по Face ID / ключу, вызов"""
+    return self.panel.focus_key_options(_slink(self), self.client_ip())
+
+
+def slink_auth_key_verify(self, b: dict):
+    """POST /api/focus/auth/key/verify — ссылка на пространство: проверить ответ устройства и записать ключ"""
+    return self.panel.focus_key_confirm(_slink(self), str(b.get("id") or ""), b.get("credential"), self.client_ip())
+
+
+GET = {"/api/focus/auth": slink_auth_info, "/api/focus/auth/tg": slink_auth_tg_poll,
+       "/api/focus/list": focus_list, "/api/focus/asks": focus_asks, "/api/focus/devices": focus_devices}
+POST = {"/api/focus/auth/tg": slink_auth_tg, "/api/focus/auth/email": slink_auth_email,
+        "/api/focus/auth/email/verify": slink_auth_email_verify, "/api/focus/auth/key": slink_auth_key,
+        "/api/focus/auth/key/verify": slink_auth_key_verify, "/api/focus/ask/allow": focus_ask_allow,
         "/api/focus/new": focus_new, "/api/focus/send": focus_send, "/api/focus/qr": focus_qr,
         "/api/focus/browser": focus_browser, "/api/focus/auto": focus_auto, "/api/focus/revoke": focus_revoke,
         "/api/focus/device/drop": focus_device_drop,

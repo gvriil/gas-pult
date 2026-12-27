@@ -115,13 +115,27 @@ def _clean(s, *secrets: str) -> str:
     return s[:300]
 
 
+def _net(e) -> str:
+    """Сбой связи с почтовым сервером — по-русски и с действием (T576), без сырого английского текста исключения."""
+    import socket
+    if isinstance(e, (TimeoutError, socket.timeout)):
+        return "сервер долго не отвечает — проверьте интернет и адрес сервера, потом повторите"
+    if isinstance(e, socket.gaierror):
+        return "адрес сервера не найден — проверьте, как он написан"
+    if isinstance(e, ConnectionRefusedError):
+        return "сервер не принимает подключение — проверьте адрес и порт"
+    if isinstance(e, ssl.SSLError):
+        return "защищённое соединение не удалось — проверьте адрес и порт (IMAP — 993, SMTP — 465 или 587)"
+    return "нет связи с сервером — проверьте интернет и повторите"
+
+
 def check_receive(cfg: dict) -> dict:
     """Получение: вход по IMAP и число писем во «Входящих» (папка открывается только на чтение)."""
     try:
         ctx = ssl.create_default_context()
         m = imaplib.IMAP4_SSL(cfg["imap"], int(cfg.get("imap_port") or 993), ssl_context=ctx, timeout=TIMEOUT)
     except (OSError, imaplib.IMAP4.error) as e:
-        return {"ok": False, "why": f"сервер {cfg['imap']} недоступен: {_clean(str(e))}"}
+        return {"ok": False, "why": f"сервер {cfg['imap']} недоступен: {_net(e)}"}
     try:
         m.login(cfg["user"], cfg["app_password"])
         typ, data = m.select("INBOX", readonly=True)
@@ -131,7 +145,7 @@ def check_receive(cfg: dict) -> dict:
         return {"ok": False, "why": "вход не удался — проверьте пароль приложения и что IMAP включён ("
                 + _clean(e.args[0] if e.args else e, cfg["app_password"]) + ")"}
     except OSError as e:
-        return {"ok": False, "why": _clean(str(e), cfg["app_password"])}
+        return {"ok": False, "why": f"сервер {cfg['imap']}: {_net(e)}"}
     finally:
         try:
             m.logout()
@@ -154,7 +168,8 @@ def check_send(cfg: dict) -> dict:
     except smtplib.SMTPAuthenticationError:
         return {"ok": False, "why": "SMTP не принял пароль приложения"}
     except (smtplib.SMTPException, OSError) as e:
-        return {"ok": False, "why": f"сервер {host} не ответил: {_clean(str(e), cfg['app_password'])}"}
+        why = _net(e) if isinstance(e, OSError) else "отказ сервера — проверьте адрес, порт и пароль приложения"
+        return {"ok": False, "why": f"сервер {host} не ответил: {why}"}
 
 
 def _name(addr: str) -> str:

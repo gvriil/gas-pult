@@ -92,3 +92,32 @@ def test_errors_are_human_and_not_silent_t576():
         assert "e.message" not in js.replace("e?.message", "") and "err.message" not in js, name   # сырого текста нет
     sconnect = (WEB / "js" / "sconnect.js").read_text(encoding="utf-8")
     assert "Поручения не загрузились" in TASKS and "Мессенджеры не загрузились" in sconnect
+
+
+def test_space_views_have_no_raw_error_text_t576():
+    js = (WEB / "js" / "spaceviews.js").read_text(encoding="utf-8")
+    assert ".message" not in js and "errText(" in js
+
+
+def test_mail_check_errors_are_russian_t576():
+    import socket
+    import ssl
+
+    from gas_pult import mailsetup
+    for e in (TimeoutError("timed out"), socket.gaierror(-2, "Name or service not known"), ConnectionRefusedError(),
+              ssl.SSLError("CERTIFICATE_VERIFY_FAILED"), OSError("boom")):
+        t = mailsetup._net(e)
+        assert any("а" <= c.lower() <= "я" for c in t) and "timed out" not in t and "boom" not in t
+
+
+def test_find_hidden_in_short_list_and_jump_compact_t560():
+    assert "const FIND_FROM = 7;" in TASKS and 'TASKS.filter(mine).length < FIND_FROM ? " hidden"' in TASKS
+    assert ".tsk-find[hidden] { display: none; }" in TASKS
+    assert "(TRK?.tasks || []).length >= FIND_FROM) fd.hidden = false" in TASKS         # поручения тоже считаются
+    assert ".tsk-jump { display: block; width: calc(100% - 32px); min-height: 44px;" in TASKS   # зона нажатия — 44
+
+
+def test_simple_mode_shows_offline_bar_t576_t512():
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    rule = next(x for x in html.splitlines() if "body.simple-on #sideGrip" in x)
+    assert "#net" not in rule                         # плашка «Нет связи» в простом режиме видна
