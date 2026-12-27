@@ -147,3 +147,112 @@ console.log("OK");
     assert r.returncode == 0, r.stderr + r.stdout
     assert "OK" in r.stdout
 
+
+@pytest.mark.skipif(not shutil.which("node"), reason="нужен node")
+def test_default_reply_channel_duplicate_channels_and_offline_warning():
+    """Канал ответа по умолчанию — последний входящий (в том числе при двух одинаковых каналах), ручной выбор
+    перекрывает до ухода из диалога, а при канале не на связи предупреждаем до отправки."""
+    hub_url = (WEB / "js/hub.js").as_uri()
+    script = f"""
+import {{ pickDefaultChannel, wayLabel, channelStatusWarning }} from {json.dumps(hub_url)};
+
+const ways = [
+  {{ id: "c-wa-1", svc: "whatsapp", chat: "111@s.whatsapp.net" }},
+  {{ id: "c-wa-2", svc: "whatsapp", chat: "222@s.whatsapp.net", from: "Анна (рабочий)" }},
+  {{ id: "c-max", svc: "max", chat: "max:42" }},
+];
+
+// 1) Последнее входящее — из MAX, даже если после него было наше исходящее в WhatsApp
+const msgs1 = [
+  {{ cid: "c-wa-1", svc: "whatsapp", mine: false }},
+  {{ cid: "c-max", svc: "max", mine: false }},
+  {{ cid: "c-wa-1", svc: "whatsapp", mine: true }},
+];
+if (pickDefaultChannel(ways, msgs1, "") !== "c-max") process.exit(2);
+
+// 2) Два одинаковых канала (два WhatsApp): выбор по точному cid последнего входящего, а не первого попавшегося
+const msgsDupCid = [
+  {{ cid: "c-wa-1", svc: "whatsapp", chat: "111@s.whatsapp.net", mine: false }},
+  {{ cid: "c-wa-2", svc: "whatsapp", chat: "222@s.whatsapp.net", mine: false }},
+];
+if (pickDefaultChannel(ways, msgsDupCid, "") !== "c-wa-2") process.exit(3);
+
+// 3) Два одинаковых канала без cid: различаем по (svc, chat)
+const msgsDupChat = [
+  {{ svc: "whatsapp", chat: "222@s.whatsapp.net", mine: false }},
+];
+if (pickDefaultChannel(ways, msgsDupChat, "") !== "c-wa-2") process.exit(4);
+
+// 4) Подписи двух одинаковых каналов в селекте различимы
+const l1 = wayLabel(ways[0], ways), l2 = wayLabel(ways[1], ways);
+if (l1 === l2 || !l1.includes("111") || !l2.includes("Анна (рабочий)")) process.exit(5);
+
+// 5) Ручной выбор человека перекрывает автовыбор до ухода из диалога
+if (pickDefaultChannel(ways, msgs1, "c-wa-1") !== "c-wa-1") process.exit(6);
+
+// 6) Предупреждение до отправки, если канал не на связи (wait / login), и пусто для ok
+const lights = [
+  {{ svc: "whatsapp", title: "WhatsApp", state: "ok" }},
+  {{ svc: "max", title: "MAX", state: "wait" }},
+  {{ svc: "telegram", title: "Telegram", state: "login" }},
+];
+if (channelStatusWarning("whatsapp", lights, "ru") !== null) process.exit(7);
+const wRu = channelStatusWarning("max", lights, "ru");
+const lEn = channelStatusWarning("telegram", lights, "en");
+if (!wRu || wRu.state !== "wait" || !wRu.text.includes("MAX")) process.exit(8);
+if (!lEn || lEn.state !== "login" || !lEn.text.includes("Telegram")) process.exit(9);
+
+console.log("OK");
+"""
+    r = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr + r.stdout
+    assert "OK" in r.stdout
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="нужен node")
+def test_request_race_guard_drops_stale_responses():
+    """Гонка запросов: устаревший ответ (A1 медленнее B или повторного A2, либо после ухода назад) отбрасывается."""
+    js = (WEB / "js/hub.js").read_text(encoding="utf-8")
+    assert "const seq = viewGuard.next();" in js
+    assert js.count("viewGuard.isCurrent(seq)") >= 4
+    assert "manualVia = null;" in js and "viewGuard.invalidate();" in js
+    hub_url = (WEB / "js/hub.js").as_uri()
+    script = f"""
+import {{ createSeqGuard }} from {json.dumps(hub_url)};
+
+const g = createSeqGuard();
+const applied = [];
+const fetchSim = (name, ms, token) => new Promise((res) => setTimeout(() => {{
+  if (g.isCurrent(token)) applied.push(name);
+  res();
+}}, ms));
+
+// Сценарий: открыли A (медленный 40 мс) -> переключили на B (10 мс) -> вернулись в A (15 мс)
+const tA1 = g.next();
+const pA1 = fetchSim("A1-stale", 40, tA1);
+const tB = g.next();
+const pB = fetchSim("B-mid", 10, tB);
+const tA2 = g.next();
+const pA2 = fetchSim("A2-fresh", 15, tA2);
+await Promise.all([pA1, pB, pA2]);
+if (JSON.stringify(applied) !== JSON.stringify(["A2-fresh"])) {{
+  console.error("race leaked", applied);
+  process.exit(2);
+}}
+
+// Уход назад (invalidate) отменяет незавершённый запрос
+const tC = g.next();
+const pC = fetchSim("C-after-back", 10, tC);
+g.invalidate();
+await pC;
+if (applied.length !== 1) {{
+  console.error("invalidate failed", applied);
+  process.exit(3);
+}}
+console.log("OK");
+"""
+    r = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr + r.stdout
+    assert "OK" in r.stdout
+
+

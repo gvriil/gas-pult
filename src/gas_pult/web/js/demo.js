@@ -708,8 +708,8 @@ function demoApi(path, body) {
     const H = (demoApi.hub && demoApi.hub.lang === LANG) ? demoApi.hub : (demoApi.hub = {
       lang: LANG,
       people: [
-        { id: "e-1", kind: "human", name: L2("Анна (склад)", "Anna (warehouse)"), note: "", user: "", ts: now - 420, line: L2("Привезли витрины, куда ставить?", "Display cases arrived, where to put them?"), last_svc: "whatsapp", unread: 2,
-          channels: [{ id: "c-1", svc: "whatsapp", value: "", chat: "79990000001@s.whatsapp.net" }, { id: "c-2", svc: "telegram", value: "@anna_sklad", chat: "" }] },
+        { id: "e-1", kind: "human", name: L2("Анна (склад)", "Anna (warehouse)"), note: "", user: "", ts: now - 420, line: L2("Привезли витрины, куда ставить?", "Display cases arrived, where to put them?"), last_svc: "max", unread: 2,
+          channels: [{ id: "c-1", svc: "whatsapp", value: "", chat: "79990000001@s.whatsapp.net" }, { id: "c-5", svc: "max", value: "", chat: "max:anna-1" }, { id: "c-2", svc: "telegram", value: "@anna_sklad", chat: "" }] },
         { id: "e-4", kind: "human", name: L2("Игорь (поставщик)", "Igor (supplier)"), note: "", user: "", ts: now - 1800, line: L2("Накладную отправил, отгрузка завтра в 10:00", "Sent the invoice, delivery tomorrow at 10:00"), last_svc: "telegram", unread: 1,
           channels: [{ id: "c-4", svc: "telegram", value: "@igor_supply", chat: "tg:44" }] },
         { id: "e-3", kind: "human", name: L2("анна (склад)", "anna (warehouse)"), note: "", user: "", ts: now - 5400, line: L2("Фото разгрузки в соседнем чате", "Unloading photos are in the other chat"), last_svc: "max", unread: 0,
@@ -722,11 +722,11 @@ function demoApi(path, body) {
       ],
       feeds: {
         "e-1": [
-          { from: L2("Анна", "Anna"), ts: now - 7200, text: L2("Добрый день! Машина с витринами выехала со склада, будет около семи.", "Hello! The truck with display cases left the depot, arriving around 7."), mine: false, svc: "whatsapp", channel: "WhatsApp" },
-          { from: L2("Вы", "You"), ts: now - 7000, text: L2("Отлично, встречаем у главного входа. Предупредите за 15 минут.", "Great, we will meet them at the main entrance. Let me know 15 min ahead."), mine: true, svc: "whatsapp", channel: "WhatsApp" },
-          { from: L2("Анна", "Anna"), ts: now - 3600, text: L2("Водитель подъезжает, разгрузка займёт минут двадцать.", "Driver is pulling up, unloading will take about 20 minutes."), mine: false, svc: "whatsapp", channel: "WhatsApp" },
-          { from: L2("Вы", "You"), ts: now - 3400, text: L2("Принял, открываю ворота.", "Got it, opening the gate."), mine: true, svc: "whatsapp", channel: "WhatsApp" },
-          { from: L2("Анна", "Anna"), ts: now - 420, text: L2("Привезли витрины, куда ставить?", "Display cases arrived, where to put them?"), mine: false, svc: "max", channel: "MAX" },
+          { from: L2("Анна", "Anna"), ts: now - 7200, text: L2("Добрый день! Машина с витринами выехала со склада, будет около семи.", "Hello! The truck with display cases left the depot, arriving around 7."), mine: false, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
+          { from: L2("Вы", "You"), ts: now - 7000, text: L2("Отлично, встречаем у главного входа. Предупредите за 15 минут.", "Great, we will meet them at the main entrance. Let me know 15 min ahead."), mine: true, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
+          { from: L2("Анна", "Anna"), ts: now - 3600, text: L2("Водитель подъезжает, разгрузка займёт минут двадцать.", "Driver is pulling up, unloading will take about 20 minutes."), mine: false, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
+          { from: L2("Вы", "You"), ts: now - 3400, text: L2("Принял, открываю ворота.", "Got it, opening the gate."), mine: true, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
+          { from: L2("Анна", "Anna"), ts: now - 420, text: L2("Привезли витрины, куда ставить?", "Display cases arrived, where to put them?"), mine: false, svc: "max", channel: "MAX", cid: "c-5" },
         ],
         "e-4": [
           { from: L2("Игорь", "Igor"), ts: now - 4200, text: L2("Сверили остатки по молочке, всё сходится.", "Checked dairy stock, everything matches."), mine: false, svc: "telegram", channel: "Telegram" },
