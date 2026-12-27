@@ -119,7 +119,7 @@
   body:not(.focus) #title .caret { display: none; }
   /* Шапка чата у человека (фокус-ссылка, роль без терминала): только название и ⋯ (владелец 21.11); остальное — в ⋯ */
   body.clean-top #subtitle, body.clean-top #helpBtn, body.clean-top #settingsBtn, body.clean-top #tabsBar,
-  body.clean-top:not(.tab-screen) #screenBtn, body.clean-top #focusExp:not(.soon) > :not([data-fdev]) { display: none !important; }   /* фокус: срок — в меню; «На другом устройстве» — видно (22.11) */
+  body.clean-top:not(.tab-screen) #screenBtn, body.clean-top #focusExp:not(.soon) > :not([data-fdev]):not([data-fnewtop]) { display: none !important; }   /* фокус: срок — в меню; «На другом устройстве» — видно (22.11) */
   body.clean-top #chatMoreBtn, body.clean-top.tab-screen #screenBtn { display: grid !important; }
   .gmark { flex: none; display: inline-block; background: url(/brand/lagoda-mark.svg) center / contain no-repeat; }   /* знак «ладья с коньком» (06.12) */
   :root[data-theme="dark"] .gmark { background-image: url(/brand/lagoda-mark-dark.svg?v=negative); }
@@ -798,6 +798,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   body.other-wait:has(#navBtn:not([hidden])) .top h1.sw .sig { display: none; }
   .top h1.sw .sig { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--status-approval); }
   .sheet button.on { color: var(--accent-primary); font-weight: 600; } .sheet button.danger, .sheet button.danger .i { color: var(--status-danger); }
+  .sheet .sx { position: sticky; top: 8px; float: right; z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; margin: 8px 12px 0 0; padding: 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill); background: var(--bg-surface); color: var(--text-secondary); }
+  .sheet:has(> .sx) .hpill.insheet { right: 64px; }   .sheet.hp:has(> .sx) > h3:first-of-type, .sheet.hp:has(> .sx) > .sback + h3 { padding-right: 172px; }
   .sheet .cancel { justify-content: center; color: var(--text-secondary); border-top: 1px solid var(--border-subtle); margin-top: 4px; min-height: 44px; font-size: calc(14px * var(--fz, 1)); font-weight: 500; }
   .toast { animation: fade .15s ease; max-width: min(560px, 100%);
            background: var(--text-primary); color: var(--bg-canvas); padding: 10px 14px; border-radius: var(--radius-md); font-size: calc(14px * var(--fz, 1)); box-shadow: 0 6px 24px rgba(0,0,0,.25); }
@@ -2649,7 +2651,7 @@ function sheet(title, items, closeLabel = "Закрыть", sid = "") {
   if (help) bg.dataset.help = help;
   const rawParent = sheetFrom && Date.now() - sheetFrom.t < 15000 ? sheetFrom : null; sheetFrom = null;
   const parent = rawParent?.title === title ? rawParent.parent : rawParent;
-  bg.innerHTML = `<div class="sheet" role="dialog">${parent ? `<button class="sback" data-back="1">${ic("back", "s16")}Назад</button>` : ""}<h3>${esc(title)}</h3>${items.map((it, i) => it.sep ? '<hr class="ssep">' : it.head ? `<h3 class="sub">${esc(it.head)}</h3>` : it.seg ? `<div class="sseg-row">${ic(it.icon)}<span>${esc(it.label)}</span><div class="sseg" role="radiogroup">${it.seg.map(([v, l]) => `<button data-i="${i}" data-sv="${v}" role="radio" aria-checked="${v === it.cur}" class="${v === it.cur ? "on" : ""}">${esc(l)}</button>`).join("")}</div></div>` :
+  bg.innerHTML = `<div class="sheet" role="dialog">${items.length > 7 ? `<button class="sx" type="button" aria-label="${esc(closeLabel)}">${ic("x", "s16")}</button>` : ""}${parent ? `<button class="sback" data-back="1">${ic("back", "s16")}Назад</button>` : ""}<h3>${esc(title)}</h3>${items.map((it, i) => it.sep ? '<hr class="ssep">' : it.head ? `<h3 class="sub">${esc(it.head)}</h3>` : it.seg ? `<div class="sseg-row">${ic(it.icon)}<span>${esc(it.label)}</span><div class="sseg" role="radiogroup">${it.seg.map(([v, l]) => `<button data-i="${i}" data-sv="${v}" role="radio" aria-checked="${v === it.cur}" class="${v === it.cur ? "on" : ""}">${esc(l)}</button>`).join("")}</div></div>` :
     `<button data-i="${i}" class="${it.danger ? "danger" : ""} ${it.on ? "on" : ""} ${it.info ? "info" : ""}">${it.vis ? `<span class="vis">${it.vis}</span>` : it.dot ? `<i class="sdot ${it.dot}"></i>` : it.icon ? ic(it.icon) : ""}<span>${esc(clean(it.label))}${it.sub ? `<small>${esc(it.sub)}</small>` : ""}</span>${it.toggle != null ? `<i class="tgl${it.toggle ? " on" : ""}" role="switch" aria-checked="${!!it.toggle}"></i>` : it.on ? ic("check") : ""}</button>`).join("")}
     ${skey && menuMovable(items) && !FOCUS ? `<button class="ordlink" data-ord>${ic("sort", "s16")}${esc(L("menu.order", "Изменить порядок"))}</button>` : ""}
     <button class="cancel" data-close>${esc(closeLabel)}</button></div>`;
@@ -6275,13 +6277,15 @@ function focusExp() {                               // «вход действу
     : !soon ? `Вход действует до ${date} (через ${days} дн.)` : days < 1 ? `Вход истекает сегодня — попросите новую ссылку` : `Перезайти через ${n} — вход до ${date}`;
   const h = (FOCUS_PROJ() ? `<button type="button" data-fproj aria-label="Сессии проекта «${esc(f.name)}»">${ic("folder", "s16")}<b>${esc(f.name)}</b>${ic("chev", "s16")}</button>` : "")
     + `<span title="${forever ? "Ссылка без срока — действует, пока владелец её не отозвал" : "Ссылка действует до " + esc(new Date(f.exp * 1000).toLocaleString("ru-RU"))}">${ic(soon ? "warn" : "lock", "s16")}${esc(text)}</span>`
+    + (FOCUS_PROJ() && !FOCUS_DEMO() ? `<button type="button" data-fnewtop aria-label="Новый чат в проекте «${esc(f.name)}»">${ic("plus", "s16")}<b>Новый чат</b></button>` : "")   // гость по ссылке на проект создаёт чат сам (владелец 19.12; жучок 80d238d6)
     + (FOCUS_DEMO() ? "" : `<button type="button" data-fdev aria-label="Открыть этот чат на другом устройстве">${ic("qr", "s16")}<b>На другом устройстве</b></button>`);
   const cls = "focus-exp" + (soon ? " soon" : "");
   if (el.className !== cls) el.className = cls;
   if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
   if (el.hidden) el.hidden = false;
 }
-$("focusExp").addEventListener("click", (e) => { if (e.target.closest("[data-fproj]")) focusProjSheet(); if (e.target.closest("[data-fdev]")) focusDev(); });
+$("focusExp").addEventListener("click", (e) => { if (e.target.closest("[data-fproj]")) focusProjSheet(); if (e.target.closest("[data-fdev]")) focusDev();
+  const nb = e.target.closest("[data-fnewtop]"); if (nb) focusProjNew(nb); });
 const focusDev = (id) => part("focusdev").then((m) => m.device(id));   // «Открыть на другом устройстве» (22.11)
 const byLast = (a, b) => lastMsg(b) - lastMsg(a);
 function focusChatsDone(...a) { return part("focusviews").then(() => focusChatsDone(...a)); }   // тело — js/focusviews.js
