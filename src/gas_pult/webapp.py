@@ -718,6 +718,12 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
         t = teammsg.bug_task(rec, to)
         if space:                                          # окно пространства — не окно владельца: без перехода в чат
             t.update(chat="", sid="")
+        dup = teammsg.find_dup(self.tasks.list(), {**t, "text": rec["text"]})
+        if dup:                                            # повтор: второй задачи нет, у первой растёт «Повторов: N»
+            t = self.tasks.update(dup["id"], {"next": teammsg.repeat_note(dup)})
+            ack = self.team_msgs.say(to, teammsg.ACK_REPEAT, "ack", t["id"])
+            self.events.event("bug_repeat", t["id"], w=w["id"], space=space)
+            return {"ok": True, "task": t["id"], "repeat": True, "ack": teammsg.public(ack)}
         t = self.tasks.add(t, by="bug")
         with contextlib.suppress(Exception):
             self.pult.broadcast(f"Сообщили об ошибке ({name}; {dev or '—'}, {br or '—'}; чат «{rec['chat_title']}»"

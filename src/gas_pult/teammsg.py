@@ -37,6 +37,7 @@ MAX_TEXT = 2000
 KEEP = 2000                       # всего сообщений; больше — самые старые уходят
 SHOW = 30                         # в ответе истории — последние для окна
 ACK = "Приняли, сообщим, когда исправим."
+ACK_REPEAT = "Это сообщение у нас уже есть и в работе — сообщим, когда исправим."
 FIXED = "Исправлено: {title}. Проверьте, пожалуйста."
 WID = re.compile(r"^@\d{1,6}$")
 PID = re.compile(r"^(p[0-9a-f]{10}|s:[a-z0-9-]{1,40}:[A-Za-z0-9._-]{1,80})$")
@@ -206,3 +207,24 @@ def bug_task(rec: dict, to: dict) -> dict:
             "chat": rec.get("chat") or "", "sid": to.get("sid", ""), "chat_title": rec.get("chat_title") or "",
             "proj": rec.get("proj") or "", "device": rec["device"], "browser": rec["browser"], "text": rec["text"],
             "team_to": to_key(to)}
+
+
+def _norm(text) -> str:
+    return " ".join(str(text or "").lower().split())[:200]
+
+
+def find_dup(tasks: list[dict], new: dict) -> dict | None:
+    """Повтор отчёта (T108): открытая задача из отчёта (``by=bug``) того же адресата и с тем же началом текста."""
+    key = _norm(new.get("text"))
+    if not key or not new.get("team_to"):
+        return None
+    return next((t for t in tasks if t.get("by") == "bug" and t.get("status") != "done"
+                 and t.get("team_to") == new["team_to"] and _norm(t.get("text")) == key), None)
+
+
+def repeat_note(task: dict) -> str:
+    """«Что дальше» с числом повторов: «Повторов: N. …» (N растёт на 1)."""
+    nxt = str(task.get("next") or "")
+    m = re.match(r"Повторов: (\d+)\. ", nxt)
+    n = int(m.group(1)) + 1 if m else 1
+    return f"Повторов: {n}. " + (nxt[m.end():] if m else nxt)
