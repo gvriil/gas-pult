@@ -94,6 +94,22 @@ def test_errors_are_human_and_not_silent_t576():
     assert "Поручения не загрузились" in TASKS and "Мессенджеры не загрузились" in sconnect
 
 
+def test_space_views_have_no_raw_error_text_t576():
+    js = (WEB / "js" / "spaceviews.js").read_text(encoding="utf-8")
+    assert ".message" not in js and "errText(" in js
+
+
+def test_mail_check_errors_are_russian_t576():
+    import socket
+    import ssl
+
+    from gas_pult import mailsetup
+    for e in (TimeoutError("timed out"), socket.gaierror(-2, "Name or service not known"), ConnectionRefusedError(),
+              ssl.SSLError("CERTIFICATE_VERIFY_FAILED"), OSError("boom")):
+        t = mailsetup._net(e)
+        assert any("а" <= c.lower() <= "я" for c in t) and "timed out" not in t and "boom" not in t
+
+
 def test_find_hidden_in_short_list_and_jump_compact_t560():
     assert "const FIND_FROM = 7;" in TASKS and 'TASKS.filter(mine).length < FIND_FROM ? " hidden"' in TASKS
     assert ".tsk-find[hidden] { display: none; }" in TASKS
