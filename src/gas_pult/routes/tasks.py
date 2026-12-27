@@ -23,7 +23,15 @@ def book(self):
     Кто это — по сессии (``who``/``terms_uid``), поле запроса ничего не решает."""
     if self.who()[1] == "owner":
         return self.panel.tasks, False
+    if self.via() in ("slink", "focus"):       # у гостей ссылки общий виртуальный uid — своего списка нет
+        raise PermissionError("личные задачи — только после входа")
     return mytasks.book(self.panel.cfg.data, self.terms_uid()), True
+
+
+def need_rev(b: dict, mine: bool):
+    """Личный список: менять и удалять — только по версии, которую человек видел (вкладки не затирают друг друга)."""
+    if mine and b.get("rev") is None:
+        raise ValueError("нужна версия задачи (rev) — обновите страницу")
 
 
 def tasks(self, q: dict):
@@ -61,6 +69,7 @@ def tasks_add(self, b: dict):
 def tasks_update(self, b: dict):
     """POST /api/tasks/update — статус, «что дальше» и поля задачи"""
     store, mine = book(self)
+    need_rev(b, mine)
     tid = str(b.get("id") or "")
     if mine and b.get("act"):
         raise PermissionError("исполнитель и запуск задач — у владельца")
@@ -79,7 +88,8 @@ def tasks_update(self, b: dict):
 def tasks_remove(self, b: dict):
     """POST /api/tasks/remove"""
     store, mine = book(self)
-    ok = store.remove(str(b.get("id") or ""))
+    need_rev(b, mine)
+    ok = store.remove(str(b.get("id") or ""), *([b["rev"]] if b.get("rev") is not None else []))
     if mine and not ok:
         raise LookupError("задачи уже нет")           # чужого номера в личном списке нет — 404
     return {"ok": ok}

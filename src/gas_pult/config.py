@@ -163,6 +163,10 @@ def load() -> Config:
     if not isinstance(org, list) or not all(isinstance(o, str) and re.fullmatch(r"https://[a-z0-9.-]+(:\d+)?", o)
                                             for o in org):
         raise ConfigError(f"В {path} origins — список адресов панели вида \"https://имя:порт\", без пути")
+    spaces = raw.get("assistant_spaces", [])
+    if not isinstance(spaces, list) or not all(isinstance(x, str) and re.fullmatch(r"[a-z][a-z0-9-]{0,22}[a-z0-9]", x)
+                                               for x in spaces):
+        raise ConfigError(f"В {path} assistant_spaces — список имён пространств: [\"demo\", \"other\"]")
     if raw.get("storage", "json") not in ("json", "dual", "sqlite"):
         raise ConfigError(f"В {path} storage — \"json\", \"dual\" или \"sqlite\"")
     for name in ("personal_voices", "auto_approve", "owner_lab_mode", "country_check", "test_phase"):

@@ -1,6 +1,8 @@
 """Задачи и «одна кнопка» у человека пространства (0015, T607 PR 1): те же адреса, что у владельца, у каждого свои
 данные. Мир — ``iso`` из test_space_isolation (пространства demo и other, владелец, его задача с меткой ZQ~)."""
 
+import types
+
 import pytest
 from test_space_isolation import OTHER, iso, leaks  # noqa: F401
 from test_tenant_testers import OWNER, TESTER, call, world  # noqa: F401
@@ -90,3 +92,36 @@ def test_off_by_default_and_only_in_listed_spaces(iso):  # noqa: F811
     w["p"].cfg.assistant_spaces = []
     assert call(w, "/api/tasks", who=OTHER)[0] == 403                          # пусто — выключено везде
     assert call(w, "/api/tasks", who=OWNER)[0] == 200                          # владельца не касается
+
+
+# ---------- ревью Codex #1251: версия при изменении и удалении, гости ссылки ----------
+
+def test_change_and_delete_need_the_version_the_person_saw_and_stale_is_409(iso):  # noqa: F811
+    w = iso
+    t = add(w, TESTER, "Версия")
+    code, out = call(w, "/api/tasks/update", {"id": t["id"], "status": "doing"}, who=TESTER)
+    assert code == 400 and "rev" in out["error"]                                   # без версии — нельзя
+    code, out = call(w, "/api/tasks/remove", {"id": t["id"]}, who=TESTER)
+    assert code == 400 and "rev" in out["error"] and titles(w, TESTER) == ["Версия"]
+    code, upd = call(w, "/api/tasks/update", {"id": t["id"], "status": "doing", "rev": t.get("rev", 0)}, who=TESTER)
+    assert code == 200 and upd["rev"] == 1
+    code, out = call(w, "/api/tasks/update", {"id": t["id"], "status": "done", "rev": 0}, who=TESTER)   # вторая вкладка
+    assert code == 409 and out["code"] == "stale"
+    code, out = call(w, "/api/tasks/remove", {"id": t["id"], "rev": 0}, who=TESTER)
+    assert code == 409 and out["code"] == "stale" and titles(w, TESTER) == ["Версия"]
+    code, out = call(w, "/api/tasks/remove", {"id": t["id"], "rev": 1}, who=TESTER)
+    assert code == 200 and titles(w, TESTER) == []
+
+
+def test_guests_of_one_space_link_have_no_personal_tasks():
+    """Гости одной ссылки делят виртуальный uid: личный список у них был бы общим."""
+    assert access.PERSONAL_TASKS <= access.SLINK_NO
+    from gas_pult.routes import tasks as r
+    guest = types.SimpleNamespace(who=lambda: ("slink", "member", 7), via=lambda: "slink", panel=None,
+                                  terms_uid=lambda: 7)
+    with pytest.raises(PermissionError, match="после входа"):
+        r.book(guest)
+    focus = types.SimpleNamespace(who=lambda: ("focus", "member", 7), via=lambda: "focus", panel=None,
+                                  terms_uid=lambda: 7)
+    with pytest.raises(PermissionError):
+        r.book(focus)

@@ -2933,6 +2933,8 @@ def handler(panel: Panel):
                 return self.json({"error": self.said(e)}, 404)
             except NeedForce as e:
                 return self.json({"error": str(e), "code": "force"}, 409)
+            except tasks.Stale as e:                     # задачу уже изменили: страница обновит список
+                return self.json({"error": str(e), "code": "stale"}, 409)
             except consents.DocNeeded as e:              # нет согласия с политикой ПДн и условиями (24.11)
                 return self.json({"error": str(e), "code": "privacy", "docs": e.docs}, 409)
             except consents.Needed as e:                 # подключение без согласия на текущий текст (consents.py)

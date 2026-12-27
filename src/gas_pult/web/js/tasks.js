@@ -371,7 +371,7 @@ function taskSheet(t, ret) {                            // ret — куда ве
 
 async function taskSet(t, upd, ok, quiet) {
   try {
-    if (upd) await api("/api/tasks/update", { id: t.id, ...upd }); else await api("/api/tasks/remove", { id: t.id });
+    if (upd) await api("/api/tasks/update", { id: t.id, rev: t.rev || 0, ...upd }); else await api("/api/tasks/remove", { id: t.id, rev: t.rev || 0 });
     haptic("notificationOccurred", "success");
     await tasksLoad(); tasksCount(); refreshShared();
     if (quiet) return;

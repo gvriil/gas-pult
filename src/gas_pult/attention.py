@@ -52,7 +52,8 @@ def _name(to: str, known) -> tuple[str, str]:
 def _task_item(t: dict, today: str) -> dict:
     due = str(t.get("due") or "")
     other = str(t.get("to") or t.get("with") or "")
-    return {"key": "t:" + str(t["id"]), "src": "task", "id": str(t["id"]), "title": str(t.get("title") or ""),
+    return {"key": "t:" + str(t["id"]), "src": "task", "id": str(t["id"]), "rev": int(t.get("rev") or 0),
+            "title": str(t.get("title") or ""),
             "who": "владелец", "who_kind": "owner", "with": other, "due": due,
             "check": due or str(t.get("remind_at") or "")[:10],
             "state": str(t.get("status") or "todo"), "chat": str(t.get("chat_now") or ""),
