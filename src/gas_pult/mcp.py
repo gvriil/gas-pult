@@ -31,6 +31,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -492,6 +493,7 @@ class Mcp:
     def __init__(self):
         self.cache: tuple[float, list[dict]] = (0, [])          # владелец (~/.claude.json)
         self.caches: dict[str, tuple[float, list[dict]]] = {}   # люди: папка → (когда, список)
+        self._busy: set[str] = set()                            # папки, где фоновое обновление уже идёт
 
     def connected(self, match: str, home: Path | None = None) -> dict | None:
         """Коннектор claude.ai подключён? Ищем «claude.ai …match…» со статусом ✔ (свежий список)."""
@@ -507,9 +509,28 @@ class Mcp:
         else:
             self.cache = value
 
+    def _refresh_bg(self, home: Path | None):
+        key = str(home)
+        if key not in self._busy:
+            self._busy.add(key)
+
+            def go():
+                try:
+                    self.list(fresh=True, home=home)
+                except Exception:      # фоновое обновление не должно ничего ронять
+                    pass
+                finally:
+                    self._busy.discard(key)
+            threading.Thread(target=go, daemon=True).start()
+
     def list(self, fresh: bool = False, home: Path | None = None) -> list[dict]:
+        """``fresh`` — опросить серверы сейчас. Иначе: список моложе 30 с — отдать; старше, но есть — отдать сразу, а
+        статусы обновить фоном; списка ещё не было — дождаться. «Интеграции» открывались 8–10 с, потому что
+        ``claude mcp list`` опрашивает все серверы (жучок c61216d5)."""
         cached = self._cached(home)
-        if not fresh and time.time() - cached[0] < 30:
+        if not fresh and cached[0]:
+            if time.time() - cached[0] >= 30:
+                self._refresh_bg(home)
             return cached[1]
         out = []
         for line in _claude("list", home=home).stdout.splitlines():

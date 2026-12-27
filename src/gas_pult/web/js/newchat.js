@@ -211,10 +211,12 @@ let chatMcpLoading = false;
 export async function chatMcp(s) {
   if (chatMcpLoading) return;
   chatMcpLoading = true;
-  toast("Загружаю подключения…", 2000);
+  sheet("Интеграции чата", [{ label: "Проверяю подключения…", icon: "refresh", info: true, run: () => {} }]);   // сразу виден отклик, не 8–10 с тишины
+  const wait = [...document.querySelectorAll(".sheet-bg")].pop();
   try { [MCP, LG] = await Promise.all([api("/api/mcp").then((d) => d.servers || []), part("logos").catch(() => null)]); }
-  catch (e) { return toast("Подключения: " + e.message, 4000); }
+  catch (e) { wait?.remove(); return toast("Подключения: " + e.message, 4000); }
   finally { chatMcpLoading = false; }
+  wait?.remove();
   let off = [...(s.mcp_off || [])];
   const items = () => [...MCP.map((x) => {
     const on = x.ok && !off.includes(x.name);
