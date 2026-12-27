@@ -54,7 +54,7 @@ def test_speech_is_data_and_empty_is_an_error():
         voicecard.make("  ", NOW)
 
 
-def test_http_owner_only_and_creates_nothing(server, monkeypatch):  # noqa: F811
+def test_http_model_for_owner_words_for_others_and_creates_nothing(server, monkeypatch):  # noqa: F811
     panel, base = server
     monkeypatch.setattr(panel.tasks, "add", lambda *a, **k: pytest.fail("создал сам"))
     monkeypatch.setattr("gas_pult.panel.projects.shutil.which", lambda *a, **k: "/bin/claude")
@@ -63,7 +63,8 @@ def test_http_owner_only_and_creates_nothing(server, monkeypatch):  # noqa: F811
     st, d, _ = call(base, "/api/voice/card", {"text": "марине смету", "tz": "Europe/Moscow"}, owner)
     assert st == 200 and d["who"] == "Марина" and d["text"] == "марине смету"
     assert call(base, "/api/voice/card", {"text": " "}, owner)[0] == 400
-    assert call(base, "/api/voice/card", {"text": "x"}, member)[0] == 403 and "/api/voice/card" in access.OWNER_ONLY
+    st, d, _ = call(base, "/api/voice/card", {"text": "x"}, member)     # участник (T607): по словам, модель — владельцу
+    assert st == 200 and d["by"] == "words" and "/api/voice/card" not in access.OWNER_ONLY
 
 
 def test_task_keeps_the_responsible_person(tmp_path):

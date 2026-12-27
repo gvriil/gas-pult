@@ -55,6 +55,7 @@ def test_member_routes_work_in_both_modes(iso):  # noqa: F811
     """Каждый адрес «участник в своих границах» отвечает и владельцу, и человеку пространства: не 403 «только
     владельцу» и не 5xx. (Чужие данные — отдельно, test_space_isolation.)"""
     w, spec = iso, api_spec.scan()
+    w["p"].cfg.assistant_spaces = ["demo"]                      # адреса «по пространствам» проверяем во включённом
     bad, slow = [], set()
     for path in sorted(access.SPACE_OK - set(NOT_CHECKED) - set(SLOW)):
         for method in sorted(spec[path]["methods"]):

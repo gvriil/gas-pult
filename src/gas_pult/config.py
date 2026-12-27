@@ -108,6 +108,7 @@ class Config:
     cost_cmd: str = ""                                      # команда «расход за сутки» для «Сегодня»; "" — без строки
     board: str = ""                                         # доска штаба (md: приоритеты, исследования, входящие)
     hub: bool = True                                        # «Мессенджер» (hub/): false — выключен
+    assistant_spaces: list[str] = field(default_factory=list)   # пространства с личными задачами и «кнопкой» (T607)
     status_file: str = ""                                   # «Обзор»: файл сборщика состояния; "" — по умолчанию
 
     @property

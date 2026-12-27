@@ -173,6 +173,7 @@ from gas_pult.access import (  # noqa: F401 — таблица прав пере
     PASSKEY_LOGIN,
     PASSKEY_OWN,
     PERSONA,
+    PERSONAL_TASKS,
     PUSH_OWN,
     REPOS,
     SELFTEST,
@@ -180,6 +181,7 @@ from gas_pult.access import (  # noqa: F401 — таблица прав пере
     SLINK_HEADER,
     SLINK_NO,
     SPACE_AMB,
+    SPACE_ASSISTANT,
     SPACE_DENIED,
     SPACE_EMPTY,
     SPACE_OK,
@@ -1627,6 +1629,9 @@ def handler(panel: Panel):
                     path in SPACE_AMB and panel.people.level(uid) == "ambassador"):   # амбассадор — и модель чата
                 self.json({"error": SPACE_DENIED, "code": "space"}, 403)
                 return False
+            if (slug := self.space()) and path in SPACE_ASSISTANT and slug not in panel.cfg.assistant_spaces:
+                self.json({"error": "эта возможность пока не включена в вашем пространстве", "code": "space"}, 403)
+                return False
             if method == "POST" and path in BUDGET_PATHS and (slug := self.space()):
                 try:
                     panel.check_budget(slug)              # дневной бюджет пространства исчерпан — не писать агенту
@@ -2035,6 +2040,8 @@ def handler(panel: Panel):
                 path = "/api/" + ext[len(V1_PREFIX):]
                 table = V1_GET if method == "GET" else V1_POST
                 ok = path not in V1_NEVER and any(path in table[g] for g in rec["groups"] if g in table)
+                if ok and rec["space"] and path in PERSONAL_TASKS:   # личные задачи пространства — в панели, не токеном
+                    ok = False
                 if not ok or (method == "POST" and not rec["write"]):
                     why = "токен только для чтения" if ok else "этот путь через токен закрыт"
                     return self.json({"error": why, "code": "v1_scope"}, 403)
