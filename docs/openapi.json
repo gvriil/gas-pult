@@ -17557,8 +17557,8 @@
        "schema": {
         "type": "object",
         "properties": {
-         "rev": {},
-         "id": {}
+         "id": {},
+         "rev": {}
         }
        }
       }
