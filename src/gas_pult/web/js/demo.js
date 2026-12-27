@@ -704,17 +704,85 @@ function demoApi(path, body) {
   if (path.startsWith("/api/bridge/")) return demoBridge(path, body);   // «Компьютеры» (мост, 21.11)
   if (path.startsWith("/api/meeting") || path.startsWith("/api/mt")) return demoMeeting(path, body);   // протоколы встреч (22.11)
   if (path.startsWith("/api/hub")) {                                                   // «Мессенджер» (js/hub.js) — примеры, в памяти
-    const H = demoApi.hub ||= { people: [{ id: "e-1", kind: "human", name: "Анна (склад)", note: "", user: "", channels: [{ id: "c-1", svc: "whatsapp", value: "", chat: "79990000001@s.whatsapp.net" }, { id: "c-2", svc: "telegram", value: "@anna_sklad", chat: "" }] }, { id: "e-2", kind: "human", name: "Борис", note: "", user: "", channels: [] }, { id: "e-3", kind: "human", name: "анна (склад)", note: "", user: "", channels: [{ id: "c-3", svc: "max", value: "", chat: "42" }] }],
-      free: [{ svc: "max", chat: "42", title: "Анна (склад)", ts: Date.now() / 1000 - 600, line: "Привезли витрины, куда ставить?", channel: "MAX" }, { svc: "mail", chat: "b:7", title: "Магазин", ts: Date.now() / 1000 - 3000, line: "Счёт на оплату", channel: "Почта" }] };
-    const p0 = path.split("?")[0], now = Date.now() / 1000;
-    if (p0 === "/api/hub") return Promise.resolve(path.includes("probe=1") ? { enabled: true } : { enabled: true, lights: [{ svc: "whatsapp", title: "WhatsApp", state: "ok", text: "на связи", who: "" }, { svc: "max", title: "MAX", state: "wait", text: "переподключается", who: "" }, { svc: "telegram", title: "Telegram", state: "login", text: "нужен вход", who: "" }],
-      merge_suggest: [{ a: { id: "e-1", name: "Анна (склад)" }, b: { id: "e-3", name: "анна (склад)" }, why: "то же имя" }], people: H.people, agents: [], unlinked: H.free, suggest: H.free.filter((c) => c.title === "Анна (склад)").map((c) => ({ svc: c.svc, chat: c.chat, entity: "e-1", name: "Анна (склад)", why: "то же имя" })) });
-    if (p0 === "/api/hub/feed") return Promise.resolve({ entity: H.people[0], errors: [], messages: [{ from: "Анна", ts: now - 7200, text: "Добрый день! Витрины привезли", mine: false, svc: "whatsapp", channel: "WhatsApp (личный)" }, { from: "Вы", ts: now - 7000, text: "Отлично, ставьте у входа", mine: true, svc: "whatsapp", channel: "WhatsApp (личный)" }, { from: "Анна", ts: now - 600, text: "Привезли витрины, куда ставить?", mine: false, svc: "max", channel: "MAX" }] });
-    if (p0 === "/api/hub/import" && !body) return Promise.resolve({ items: [...H.free.map((c) => ({ ...c, group: false })), { svc: "whatsapp", chat: "5@s.whatsapp.net", title: "Вера (контакты)", channel: "WhatsApp (личный)", source: "contacts", line: "", ts: 0, group: false }, { svc: "whatsapp", chat: "9@g.us", title: "Семья", channel: "WhatsApp (личный)", line: "", ts: 0, group: true }] });
-    if (p0 === "/api/hub/import") { body.items.forEach((c) => H.people.push({ id: "e-i" + H.people.length, kind: "human", name: c.name, note: "", user: "", channels: [{ id: "c-" + c.chat, svc: c.svc, value: "", chat: c.chat }] })); return Promise.resolve({ created: body.items, linked: [], skipped: [] }); }
-    if (p0 === "/api/hub/merge") return Promise.resolve(body.act === "preview" ? { into: { id: body.into, name: "Анна (склад)" }, from: { id: body.id, name: "анна" }, moves: [{ id: "c9", svc: "max", value: "", chat: true }], keeps: 2, user: "" } : { ok: true });
-    if (p0 === "/api/hub/entity") { const e = { id: "e-" + (H.people.length + 5), kind: body.kind, name: body.name, note: "", user: "", channels: [] }; if (body.act === "create") H.people.push(e); return Promise.resolve(e); }
-    if (p0 === "/api/hub/channel") { const e = H.people.find((x) => x.id === body.id); if (body.act === "add" && e) { e.channels.push({ id: "c-" + Math.random().toString(36).slice(2, 6), svc: body.svc, value: body.value || "", chat: body.chat || "" }); H.free = H.free.filter((c) => !(c.svc === body.svc && c.chat === body.chat)); } return Promise.resolve(e || {}); }
+    const en = LANG === "en", L2 = (ru, eng) => (en ? eng : ru), now = Date.now() / 1000;
+    const H = (demoApi.hub && demoApi.hub.lang === LANG) ? demoApi.hub : (demoApi.hub = {
+      lang: LANG,
+      people: [
+        { id: "e-1", kind: "human", name: L2("Анна (склад)", "Anna (warehouse)"), note: "", user: "", ts: now - 420, line: L2("Привезли витрины, куда ставить?", "Display cases arrived, where to put them?"), last_svc: "max", unread: 2,
+          channels: [{ id: "c-1", svc: "whatsapp", value: "", chat: "79990000001@s.whatsapp.net" }, { id: "c-5", svc: "max", value: "", chat: "max:anna-1" }, { id: "c-2", svc: "telegram", value: "@anna_sklad", chat: "" }] },
+        { id: "e-4", kind: "human", name: L2("Игорь (поставщик)", "Igor (supplier)"), note: "", user: "", ts: now - 1800, line: L2("Накладную отправил, отгрузка завтра в 10:00", "Sent the invoice, delivery tomorrow at 10:00"), last_svc: "telegram", unread: 1,
+          channels: [{ id: "c-4", svc: "telegram", value: "@igor_supply", chat: "tg:44" }] },
+        { id: "e-3", kind: "human", name: L2("анна (склад)", "anna (warehouse)"), note: "", user: "", ts: now - 5400, line: L2("Фото разгрузки в соседнем чате", "Unloading photos are in the other chat"), last_svc: "max", unread: 0,
+          channels: [{ id: "c-3", svc: "max", value: "", chat: "42" }] },
+        { id: "e-2", kind: "human", name: L2("Борис", "Boris"), note: "", user: "", ts: 0, line: "", last_svc: "", unread: 0, channels: [] },
+      ],
+      free: [
+        { svc: "max", chat: "42", title: L2("Анна (склад)", "Anna (warehouse)"), ts: now - 600, line: L2("Привезли витрины, куда ставить?", "Display cases arrived, where to put them?"), channel: "MAX", unread: 1 },
+        { svc: "mail", chat: "b:7", title: L2("Магазин", "Store"), ts: now - 3000, line: L2("Счёт на оплату № 412", "Invoice #412 for payment"), channel: L2("Почта", "Mail"), unread: 1 },
+      ],
+      feeds: {
+        "e-1": [
+          { from: L2("Анна", "Anna"), ts: now - 7200, text: L2("Добрый день! Машина с витринами выехала со склада, будет около семи.", "Hello! The truck with display cases left the depot, arriving around 7."), mine: false, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
+          { from: L2("Вы", "You"), ts: now - 7000, text: L2("Отлично, встречаем у главного входа. Предупредите за 15 минут.", "Great, we will meet them at the main entrance. Let me know 15 min ahead."), mine: true, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
+          { from: L2("Анна", "Anna"), ts: now - 3600, text: L2("Водитель подъезжает, разгрузка займёт минут двадцать.", "Driver is pulling up, unloading will take about 20 minutes."), mine: false, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
+          { from: L2("Вы", "You"), ts: now - 3400, text: L2("Принял, открываю ворота.", "Got it, opening the gate."), mine: true, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
+          { from: L2("Анна", "Anna"), ts: now - 420, text: L2("Привезли витрины, куда ставить?", "Display cases arrived, where to put them?"), mine: false, svc: "max", channel: "MAX", cid: "c-5" },
+        ],
+        "e-4": [
+          { from: L2("Игорь", "Igor"), ts: now - 4200, text: L2("Сверили остатки по молочке, всё сходится.", "Checked dairy stock, everything matches."), mine: false, svc: "telegram", channel: "Telegram" },
+          { from: L2("Игорь", "Igor"), ts: now - 1800, text: L2("Накладную отправил, отгрузка завтра в 10:00", "Sent the invoice, delivery tomorrow at 10:00"), mine: false, svc: "telegram", channel: "Telegram" },
+        ],
+        "e-3": [
+          { from: L2("Анна", "Anna"), ts: now - 5400, text: L2("Фото разгрузки в соседнем чате", "Unloading photos are in the other chat"), mine: false, svc: "max", channel: "MAX" },
+        ],
+      },
+    });
+    const p0 = path.split("?")[0];
+    const annaName = L2("Анна (склад)", "Anna (warehouse)");
+    if (p0 === "/api/hub") return Promise.resolve(path.includes("probe=1") ? { enabled: true } : {
+      enabled: true,
+      lights: [
+        { svc: "whatsapp", title: "WhatsApp", state: "ok", text: L2("на связи", "online"), who: "" },
+        { svc: "max", title: "MAX", state: "wait", text: L2("переподключается", "reconnecting"), who: "" },
+        { svc: "telegram", title: "Telegram", state: "login", text: L2("нужен вход", "sign in needed"), who: "" },
+      ],
+      merge_suggest: H.people.some((x) => x.id === "e-3") ? [{ a: { id: "e-1", name: annaName }, b: { id: "e-3", name: annaName.toLowerCase() }, why: L2("то же имя", "same name") }] : [],
+      people: H.people, agents: [], unlinked: H.free,
+      suggest: H.free.filter((c) => c.title === annaName).map((c) => ({ svc: c.svc, chat: c.chat, entity: "e-1", name: annaName, why: L2("то же имя", "same name") })),
+    });
+    if (p0 === "/api/hub/feed") {
+      const qid = new URL("http://x" + path).searchParams.get("id") || "e-1";
+      const ent = H.people.find((x) => x.id === qid) || H.people[0];
+      return Promise.resolve({ entity: ent, errors: [], messages: H.feeds[qid] || [] });
+    }
+    if (p0 === "/api/hub/import" && !body) return Promise.resolve({ items: [...H.free.map((c) => ({ ...c, group: false })), { svc: "whatsapp", chat: "5@s.whatsapp.net", title: L2("Вера (контакты)", "Vera (contacts)"), channel: "WhatsApp", source: "contacts", line: "", ts: 0, group: false }, { svc: "whatsapp", chat: "9@g.us", title: L2("Семья", "Family"), channel: "WhatsApp", line: "", ts: 0, group: true }] });
+    if (p0 === "/api/hub/import") { body.items.forEach((c) => H.people.push({ id: "e-i" + H.people.length, kind: "human", name: c.name, note: "", user: "", ts: 0, line: "", unread: 0, channels: [{ id: "c-" + c.chat, svc: c.svc, value: "", chat: c.chat }] })); return Promise.resolve({ created: body.items, linked: [], skipped: [] }); }
+    if (p0 === "/api/hub/send/state") return Promise.resolve({ op: "demo", state: "sent", svc: "whatsapp" });
+    if (p0 === "/api/hub/send") {
+      const ent = H.people.find((x) => x.id === body.id) || H.people[0];
+      const ch = ent?.channels?.find((c) => c.id === body.cid);
+      const svc = ch?.svc || body.svc || "whatsapp";
+      (H.feeds[ent.id] ||= []).push({ from: L2("Вы", "You"), ts: now, text: body.text || "", mine: true, svc, channel: svc === "max" ? "MAX" : svc === "telegram" ? "Telegram" : "WhatsApp", cid: ch?.id || "" });
+      ent.ts = now; ent.line = body.text || ""; ent.last_svc = svc;
+      return Promise.resolve({ ok: true, op: body.op, state: "granted", id: "d-demo", svc, to: ent.name });
+    }
+    if (p0 === "/api/hub/merge") {
+      if (body.act === "preview") return Promise.resolve({ into: { id: body.into, name: annaName }, from: { id: body.id, name: annaName.toLowerCase() }, moves: [{ id: "c-3", svc: "max", value: "", chat: true }], keeps: 2, user: "" });
+      if (body.act === "merge") H.people = H.people.filter((x) => x.id !== body.id);
+      return Promise.resolve({ ok: true });
+    }
+    if (p0 === "/api/hub/entity") {
+      if (body.act === "archive") { H.people = H.people.filter((x) => x.id !== body.id); return Promise.resolve({ ok: true }); }
+      const e = { id: "e-" + (H.people.length + 5), kind: body.kind, name: body.name, note: "", user: "", ts: 0, line: "", unread: 0, channels: [] };
+      if (body.act === "create") H.people.push(e);
+      return Promise.resolve(e);
+    }
+    if (p0 === "/api/hub/channel") {
+      if (body.act === "unlink") { H.people.forEach((p) => { p.channels = p.channels.filter((c) => c.id !== body.cid); }); return Promise.resolve({ ok: true }); }
+      const e = H.people.find((x) => x.id === body.id);
+      if (body.act === "add" && e) { e.channels.push({ id: "c-" + Math.random().toString(36).slice(2, 6), svc: body.svc, value: body.value || "", chat: body.chat || "" }); H.free = H.free.filter((c) => !(c.svc === body.svc && c.chat === body.chat)); }
+      return Promise.resolve(e || {});
+    }
     return Promise.resolve({ ok: true });
   }
   if (path.startsWith("/api/inbox")) {                                                 // «Входящие» с колокольчиком (inbox.js)
