@@ -52,9 +52,9 @@ def test_every_alt_is_a_preset_for_any_provider():
 
 
 def test_context_windows_have_room_for_answer():
-    # окно GLM-5.3 и DeepSeek V4 — 1M, ответ до 128K/384K: сжимать раньше, как советует DeepSeek (786432)
+    # окно GLM-5.3 и DeepSeek V4 — 1M, ответ до 128K/384K: сжимать на 250 тыс. (владелец 28.12)
     for pid in ("zai", "deepseek"):
-        assert models.BY_ID[pid]["env"]["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] == "786432"
+        assert models.BY_ID[pid]["env"]["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] == "332500"
 
 
 # ---------- интеграции для любой модели ----------
