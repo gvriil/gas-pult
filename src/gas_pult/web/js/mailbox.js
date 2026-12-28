@@ -5,9 +5,9 @@
 const css = document.createElement("style");
 css.textContent = `
 .mb-box { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border-subtle); flex-wrap: wrap; }
-.mb-box > .mb-who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mb-box > .mb-who { flex: 1 0 100%; min-width: 0; overflow-wrap: anywhere; }
 .mb-box small { display: block; color: var(--text-secondary); }
-.mb-chk { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
+.mb-chk { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .mb-manual { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .mb-manual .field:nth-child(odd) { grid-column: 1 / -1; }
 `;
@@ -23,8 +23,10 @@ export async function open() {
   const bg = sSheet(hv("int.mail"), tr("Почта", "Email"), `<div id="mbCard"></div>`, () => {}, tr("Закрыть", "Close"));
   const box = bg.querySelector("#mbCard");
   const res = (kind, icon, text) => `<div class="result ${kind}">${ic(icon)}<span>${text}</span></div>`;
-  const fld = (id, label, type, ph, hint) => `<div class="field"><label for="${id}">${label}</label><div class="inp"><input id="${id}" type="${type}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ph}"></div>${hint ? `<div class="hint">${hint}</div>` : ""}</div>`;
-  const line = (name, r) => r ? `<small class="chip ${r.ok ? "ok" : "bad"}">${name}: ${r.ok ? tr("работает", "works") : tr("не работает", "not working")}</small>` : "";
+  const fld = (id, label, type, ph, hint, ac = "off") => `<div class="field"><label for="${id}">${label}</label><div class="inp"><input id="${id}" type="${type}" autocomplete="${ac}" autocapitalize="off" spellcheck="false" placeholder="${ph}"></div>${hint ? `<div class="hint">${hint}</div>` : ""}</div>`;
+  // сервер отдаёт итог проверки по-разному: списком ящиков — true/false, сразу после проверки — {ok, why}
+  const okOf = (r) => r === true || r?.ok === true;
+  const line = (name, r) => r != null ? `<small class="chip ${okOf(r) ? "ok" : "bad"}">${name}: ${okOf(r) ? tr("работает", "works") : tr("не работает", "not working")}</small>` : "";
   const reload = async () => { d = await api("/api/mailbox"); paint(); };
   let det = null, detFor = "", agree = null, timer = 0, seq = 0;
 
@@ -36,7 +38,7 @@ export async function open() {
         <button class="btn ghost sm" type="button" data-rv="${esc(b.box)}">${tr("Отозвать", "Revoke")}</button></div>`).join("")}` : ""}
       <div class="section">${d.boxes.length ? tr("Ещё один ящик", "Another mailbox") : tr("Подключить почту", "Connect email")}</div>
       <p class="note">${tr("Агент читает письма и готовит ответы; отправить может только после вашего «Да». Пароль приложения — не пароль от почты: его можно отозвать в любой момент.", "The agent reads email and drafts replies; it can send only after you press “Yes”. An app password is not your email password: you can revoke it at any time.")}</p>
-      ${fld("mbMail", tr("Адрес почты", "Email address"), "email", "name@example.com", "")}
+      ${fld("mbMail", tr("Адрес почты", "Email address"), "email", "name@example.com", "", "email")}
       <button class="btn cc-main" id="mbNext" type="button">${tr("Далее", "Next")}</button><div id="mbDet"></div>
       <div data-out></div>`;
     det = null; detFor = "";

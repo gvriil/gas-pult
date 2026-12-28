@@ -105,10 +105,10 @@ export async function open() {
       catch (e) { toast(errText(e, tr("Не получилось", "Failed")), 4000); }
       return;
     }
-    if (b.hasAttribute("data-go")) return confirm();
+    if (b.hasAttribute("data-go")) return askMerge();
   }
 
-  async function confirm() {
+  async function askMerge() {
     const pairs = pairsOf(picked);
     let pv;
     try { pv = (await call("/api/hub/match", { act: "preview", pairs })).items; } catch (e) { return toast(errText(e, tr("Не получилось", "Failed")), 4000); }
