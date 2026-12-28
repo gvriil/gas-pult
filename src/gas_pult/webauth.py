@@ -387,10 +387,12 @@ class TgConfirm:
             return {}
         return {k: v for k, v in d.items() if isinstance(v, dict) and v.get("exp", 0) > time.time()}
 
-    def offer(self, rid: str, token: str, uid: int):
+    def offer(self, rid: str, token: str, uid: int, by_owner: bool = False):
+        """``by_owner`` — у человека нет Telegram (гость по приглашению): подтверждает владелец пульта."""
         with self.auth._locked():
             d = self._load()
-            d[rid] = {"sess": _h(token), "uid": uid, "exp": time.time() + CONFIRM_TTL}
+            d[rid] = {"sess": _h(token), "uid": uid, "exp": time.time() + CONFIRM_TTL,
+                      **({"by_owner": True} if by_owner else {})}
             write_private(self.store, json.dumps(d))
 
     def approve(self, rid: str, uid: int, owners) -> bool:
@@ -398,6 +400,7 @@ class TgConfirm:
             d = self._load()
             rec = d.pop(str(rid), None)
             write_private(self.store, json.dumps(d))
-        if not rec or not (rec["uid"] == uid or (rec["uid"] == LEGACY and uid in owners)):
+        if not rec or not (rec["uid"] == uid or ((rec["uid"] == LEGACY or rec.get("by_owner"))
+                                                      and uid in owners)):
             return False
         return self.auth.confirm_hash(rec["sess"])

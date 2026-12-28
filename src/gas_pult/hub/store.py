@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import re
 import secrets
@@ -21,6 +22,8 @@ BRIDGE_ONLY = ("signal", "vk", "pult")        # без значения конт
 SVCS = (*SVC_KIND, *BRIDGE_ONLY)
 NAME_MAX, NOTE_MAX, LABEL_MAX, CHAT_MAX = 80, 300, 40, 200
 IMPORT_MAX = 100
+SEND_DUP_S = 60                       # то же сообщение тому же адресату после успешной отправки — повтор в этот срок
+SEND_STUCK_S = 600                    # «идёт» дольше — считаем зависшей: не блокируем навсегда (таймаут моста — 90 с)
 
 DDL = [
     """CREATE TABLE IF NOT EXISTS entities (id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('human', 'agent')),
@@ -69,7 +72,15 @@ def _add_distinct(con) -> None:
                 " PRIMARY KEY (a, b))")
 
 
-MIGRATIONS = {1: _base_schema, 2: _add_merged_into, 3: _add_signals, 4: _add_distinct}
+def _add_sends(con) -> None:
+    """Версия 5 (27.12): учёт отправок по кнопке — по одной строке на операцию, **без текста** (только отпечаток)."""
+    con.execute("""CREATE TABLE IF NOT EXISTS sends (op TEXT PRIMARY KEY, entity_id TEXT NOT NULL,
+       channel_id TEXT NOT NULL, svc TEXT NOT NULL, chat TEXT NOT NULL, digest TEXT NOT NULL, state TEXT NOT NULL,
+       pid TEXT NOT NULL DEFAULT '', created REAL NOT NULL, updated REAL NOT NULL)""")
+    con.execute("CREATE INDEX IF NOT EXISTS sends_digest ON sends (digest, created)")
+
+
+MIGRATIONS = {1: _base_schema, 2: _add_merged_into, 3: _add_signals, 4: _add_distinct, 5: _add_sends}
 SCHEMA_VERSION = max(MIGRATIONS)
 
 
@@ -153,6 +164,11 @@ class Hub:
                           (svc, chat)).fetchone()
         return self.get(r["entity_id"]) if r else None
 
+    def open_chats(self) -> list[dict]:
+        """Все привязанные сейчас чаты (канал, чат) — одним запросом."""
+        with self._db() as c:
+            return [dict(r) for r in c.execute("SELECT svc, chat FROM channels WHERE closed IS NULL AND chat<>''")]
+
     def history(self, eid: str, limit: int = 50) -> list[dict]:
         with self._db() as c:
             return [dict(r) for r in c.execute("SELECT * FROM journal WHERE entity_id=? ORDER BY n DESC LIMIT ?",
@@ -233,6 +249,11 @@ class Hub:
             c.execute("UPDATE channels SET closed=? WHERE id=?", (time.time(), cid))
             self._log(c, "unlink", r["entity_id"], cid, r["svc"])
         return self.get(r["entity_id"])
+
+    def log_send(self, eid: str, cid: str, svc: str, n: int) -> None:
+        """След отправки в журнале связей: кому, каким каналом и сколько знаков — **без текста**."""
+        with self._db() as c:
+            self._log(c, "sent", eid, cid, f"{svc}, {int(n)} зн.")
 
     def link_user(self, eid: str, uid: str) -> dict:
         """Связь с пользователем пульта — отдельной записью; контакт от этого пользователем не становится."""
@@ -374,3 +395,66 @@ class Hub:
             except (ValueError, LookupError, PermissionError) as e:
                 out["skipped"].append({"svc": svc, "chat": chat, "why": str(e)[:120]})
         return out
+
+    # ---------- учёт отправок по кнопке: одна операция — одна отправка ----------
+    @staticmethod
+    def send_digest(svc: str, chat: str, text: str) -> str:
+        """Кому и что — без карточки: привязали чат к человеку между двумя нажатиями — это всё то же сообщение."""
+        return hashlib.sha256(f"{svc}|{chat}|{text}".encode()).hexdigest()
+
+    def send_begin(self, op: str, eid: str, cid: str, svc: str, chat: str, text: str, force: bool = False) -> dict:
+        """Атомарно записать операцию. ``new`` — True только у того, кто записал первым: он и отправляет. Тот же ``op``
+        (повтор после потерянного ответа, двойное нажатие) и то же сообщение тому же адресату за ``SEND_DUP_S`` секунд
+        (вторая вкладка) возвращают прежнюю запись. Если прежняя отправка с неизвестным исходом — повтор только с
+        ``force`` (человек проверил переписку)."""
+        dg, now = self.send_digest(svc, chat, text), time.time()
+        with self._db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            try:
+                row = c.execute("SELECT * FROM sends WHERE op=?", (op,)).fetchone()
+                if row is not None:
+                    if row["digest"] != dg:
+                        raise ValueError("этот номер операции уже занят другим сообщением")
+                    if row["state"] == "unknown" and force:       # человек проверил переписку: та же операция — заново
+                        c.execute("UPDATE sends SET state='registered', pid='', updated=? WHERE op=?", (now, op))
+                        c.execute("COMMIT")
+                        return {"new": True, "op": op, "state": "registered", "pid": ""}
+                    c.execute("COMMIT")
+                    return {"new": False, **dict(row)}
+                # «идёт» блокирует, пока выполняется (мост ждёт до 90 с — окно в 60 с давало дубль со второй вкладки);
+                # успешная отправка — SEND_DUP_S; неизвестный исход — пока человек не подтвердит (force)
+                dup = c.execute(
+                    "SELECT * FROM sends WHERE digest=? AND ((state IN ('registered', 'granted') AND updated > ?) "
+                    "OR (state = 'sent' AND updated > ?) OR state = 'unknown') ORDER BY created DESC LIMIT 1",
+                    (dg, now - SEND_STUCK_S, now - SEND_DUP_S)).fetchone()
+                if dup is not None and not (dup["state"] == "unknown" and force):
+                    c.execute("COMMIT")
+                    return {"new": False, "dup": True, **dict(dup)}
+                c.execute("INSERT INTO sends (op, entity_id, channel_id, svc, chat, digest, state, created, updated)"
+                          " VALUES (?, ?, ?, ?, ?, ?, 'registered', ?, ?)", (op, eid, cid, svc, chat, dg, now, now))
+                c.execute("COMMIT")
+            except BaseException:
+                if c.in_transaction:
+                    c.execute("ROLLBACK")
+                raise
+        return {"new": True, "op": op, "state": "registered", "pid": ""}
+
+    def send_grant(self, op: str, pid: str) -> bool:
+        """``registered`` → ``granted`` ровно один раз: победитель выдаёт «Да» и запускает отправку."""
+        with self._db() as c:
+            n = c.execute("UPDATE sends SET state='granted', pid=?, updated=? WHERE op=? AND state='registered'",
+                          (pid, time.time(), op)).rowcount
+        return n == 1
+
+    def send_set(self, op: str, state: str) -> None:
+        """Итог: ``sent`` — мост принял; ``failed`` — точно не ушло; ``unknown`` — мог уйти (таймаут, обрыв)."""
+        if state not in ("sent", "failed", "unknown"):
+            raise ValueError("состояние отправки: sent, failed, unknown")
+        with self._db() as c:
+            c.execute("UPDATE sends SET state=?, updated=? WHERE op=?", (state, time.time(), op))
+
+    def send_get(self, op: str) -> dict | None:
+        with self._db() as c:
+            r = c.execute("SELECT op, entity_id, channel_id, svc, state, pid, created, updated FROM sends WHERE op=?",
+                          (op,)).fetchone()
+        return dict(r) if r else None

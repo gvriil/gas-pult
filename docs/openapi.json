@@ -1535,6 +1535,58 @@
    }
   },
 
+  "/api/hub/match": {
+   "post": {
+    "summary": "act: preview | merge | undo | different; пары — [[ключ, ключ]]; merge только с confirmed",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_match",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "act": {},
+         "pairs": {},
+         "confirmed": {},
+         "undo": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/memory/toggle": {
    "post": {
     "summary": "выключить или включить память: ничего не стирается, не читается и не пишется",
@@ -2851,6 +2903,40 @@
           "ok": {},
           "text": {}
          }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/hub/signals": {
+   "post": {
+    "summary": "собрать признаки контактов (телефон, почта, ник, имя); в ответе только числа",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_signals",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
         }
        }
       }
@@ -5483,7 +5569,10 @@
     "operationId": "post_confirm_verify",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK",
+      "SLINK_NO"
+     ]
     },
     "security": [
      {
@@ -11338,6 +11427,40 @@
    }
   },
 
+  "/api/hub/matches": {
+   "get": {
+    "summary": "«Возможные совпадения»: Точно, Вероятно, возможно тёзки (только чтение, из базы)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_hub_matches",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/billing/invoice": {
    "get": {
     "summary": "Платежи: один счёт с суммами строкой",
@@ -14970,7 +15093,10 @@
     "operationId": "post_confirm_check",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK",
+      "SLINK_NO"
+     ]
     },
     "security": [
      {
@@ -16313,7 +16439,10 @@
     "operationId": "post_confirm_start",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK",
+      "SLINK_NO"
+     ]
     },
     "security": [
      {
@@ -17252,6 +17381,65 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/hub/send": {
+   "post": {
+    "summary": "отправить текст человеку по выбранному каналу кнопкой в панели (нажатие и есть «Да»)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_send",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "CONFIRM"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "op": {},
+         "force": {},
+         "text": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {},
+          "op": {},
+          "state": {},
+          "id": {},
+          "svc": {},
+          "to": {},
+          "dup": {}
+         }
         }
        }
       }
@@ -20467,6 +20655,55 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/hub/send/state": {
+   "get": {
+    "summary": "итог отправки по номеру операции: granted, sent, failed, unknown (исход неизвестен)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_hub_send_state",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "op",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "op": {},
+          "state": {},
+          "svc": {},
+          "why": {}
+         }
         }
        }
       }

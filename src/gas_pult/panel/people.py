@@ -248,10 +248,17 @@ class PeoplePart:
         text = (f"🔐 Подтверждение команд на сервере\n\nКод: {code}\n\nДействует 10 минут. Вход: {where}.\n"
                 "Новый вход в панель просит выполнять команды и писать в терминал. Если это не вы — не вводите код: "
                 "без него с этого входа команды не выполнятся.")
+        guest = uid < 0 and uid != webauth.LEGACY       # вошёл по приглашению, Telegram нет: код ему прислать некуда
+        if guest:
+            slug = self.people.tenant(uid)
+            text = (f"🔐 {(self.people._get(uid) or {}).get('name') or 'Гость'}"
+                    + (f" (пространство {slug})" if slug else "") + " просит подтвердить новый вход в панель.\n\n"
+                    f"Код: {code}\n\nДействует 10 минут. Вход: {where}.\nПосле подтверждения человек сможет нажимать "
+                    "«Да» и отправлять сообщения из своих мессенджеров. Не ждёте его — не подтверждайте.")
         # код — всегда прямым сообщением бота, мимо каналов уведомлений (их выбор на код не влияет); закрепляем его,
         # чтобы зеркало сессий в том же чате не утопило код (21.11: владелец не нашёл четыре дошедших кода)
         where, pins, sent, err = self.bot_where(), [], 0, None
-        for chat in (self.cfg.owners if uid == webauth.LEGACY else [uid]):
+        for chat in (self.cfg.owners if uid == webauth.LEGACY or guest else [uid]):
             try:                       # владелец, не открывший бота («user not found»), не мешает остальным
                 mid = self.pult.api("sendMessage", chat_id=chat, text=text, reply_markup={"inline_keyboard": [[
                     {"text": "✅ Подтвердить вход", "callback_data": "cf:" + rid}]]}).get("message_id")
@@ -265,8 +272,11 @@ class PeoplePart:
                     pins.append((chat, mid))
         if not sent:
             raise RuntimeError(f"бот не смог прислать код: {err}" if err else "некому прислать код")
-        self.tg_confirm.offer(rid, token, uid)          # кнопка «✅ Подтвердить вход» — без ввода цифр
+        self.tg_confirm.offer(rid, token, uid, by_owner=guest)          # кнопка «✅ Подтвердить вход» — без ввода цифр
         self.confirm_pins[rid] = pins
+        if guest:                                       # человеку пространства адрес бота и чата владельца не нужен
+            return {"id": rid, "via": "owner", "to": "владелец пульта", "ttl": webauth.CONFIRM_TTL,
+                    "at": int(time.time())}
         return {"id": rid, "via": "telegram", "to": "Telegram", "ttl": webauth.CONFIRM_TTL,
                 "at": int(time.time()), **where}
 

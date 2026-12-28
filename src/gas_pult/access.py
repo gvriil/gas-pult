@@ -96,12 +96,14 @@ INBOX = ("/api/inbox", "/api/inbox/chat", "/api/inbox/read", "/api/inbox/reply",
 # ``people/<uid>`` (messengers.person), владелец — в своей; наблюдатель, пространство и фокус-ссылка — закрыто.
 # «Мессенджер» (hub/, T592): люди и агенты с каналами; своя база у каждого человека, как у мостов.
 HUB = ("/api/hub", "/api/hub/feed", "/api/hub/entity", "/api/hub/channel", "/api/hub/user", "/api/hub/import",
-       "/api/hub/merge")
+       "/api/hub/merge", "/api/hub/send", "/api/hub/send/state", "/api/hub/matches", "/api/hub/signals",
+       "/api/hub/match")
 MEMBER_ONLY |= set(MESSENGERS) | set(MAILBOX) | set(INBOX) | set(HUB)
 # Каналы пространства (владелец 28.12, space_channels.py): в пространствах из ``space_channels`` (config.toml) человек
 # подключает свои мессенджеры и почту; папка — у пространства. В остальных — закрыто (SPACE_CLOSED). «Сделать задачей»
-# ведёт в личный список (T550) — он в пространстве закрыт, поэтому не входит. По ссылке на пространство — нет.
-SPACE_CHANNELS = frozenset((set(MESSENGERS) | set(MAILBOX) | set(INBOX)) - {"/api/inbox/task"})
+# ведёт в личный список (T550) — он в пространстве закрыт, поэтому не входит; связь с людьми пульта
+# (``hub/user``) — тоже: их человеку пространства не видно. По ссылке на пространство — нет.
+SPACE_CHANNELS = frozenset({*MESSENGERS, *MAILBOX, *INBOX, *HUB} - {"/api/inbox/task", "/api/hub/user"})
 OWNER_ONLY |= {"/api/project/delete", "/api/project/purge",   # удаление, архив и привязка папки —
                "/api/project/delete-preview", "/api/project/bind"}                                 # владельцу (GAS-24)
 # «Переименовать» и «О проекте» (владелец 19.12): и у человека — для проекта, который он создал (``by`` в
@@ -215,8 +217,8 @@ SPACE_OK |= set(SPACE_MCP) | {"/api/calendars/icloud/check"}      # «Прове
 # Черновики действий коннекторов (drafts.py): список, «Да», «Нет» — только свои (владельца или своего пространства);
 # «Да» — как команда на сервере: свежей сессии браузера — после кода.
 DRAFTS = ("/api/drafts", "/api/drafts/yes", "/api/drafts/no", "/api/drafts/retry")   # retry — снова ждёт «Да»
-SPACE_OK |= set(DRAFTS)
-CONFIRM |= {"/api/drafts/yes"}
+SPACE_OK |= set(DRAFTS) | set(CONFIRM_API)      # «Да» с нового входа просит код — без этих адресов был тупик (28.12)
+CONFIRM |= {"/api/drafts/yes", "/api/hub/send"}   # отправка из «Мессенджера» — как «Да»: свежая сессия браузера
 # Амбассадор (владелец 18.12, ``people.LEVELS``): тестировщик, которому владелец в «Людях» открыл смену модели чата в
 # своём пространстве. Тестировщику — 403 code=space, как раньше; владельцу — любое пространство; админу — смотреть
 # список (смену модели отказывает маршрут: модель и расход — у владельца). Уровень назначает только владелец.
@@ -237,7 +239,7 @@ SPACE_CLOSED = frozenset({
     *MESSENGERS, *MAILBOX, *INBOX, *HUB,
     "/api/active", "/api/agy", "/api/agy/prefs", "/api/bridge/bridge.mjs", "/api/bridge/claim", "/api/bridge/code",
     "/api/bridge/install.ps1", "/api/bridge/install.sh", "/api/bridge/rpc", "/api/bridge/ws", "/api/commands",
-    "/api/confirm/check", "/api/confirm/start", "/api/confirm/verify", "/api/debug/shell/end",
+    "/api/debug/shell/end",
     "/api/debug/shell/new", "/api/debug/shells", "/api/demo/info", "/api/drafts/check", "/api/email",
     "/api/email/bind", "/api/email/confirm", "/api/email/options", "/api/email/remove", "/api/files",
     "/api/files/revoke", "/api/focus/ask", "/api/focus/ask/allow", "/api/focus/ask/state",
@@ -387,7 +389,7 @@ V1_NEVER = (CONFIRM | set(TERM) | set(TTY) | set(DRAFTS) | set(BILLING_POST) | s
 assert not ({p for g in V1_POST.values() for p in g} | {p for g in V1_GET.values() for p in g}) & V1_NEVER
 # Выпуск и отзыв токенов — свои: владелец пульта и человек пространства (не наблюдатель); не по ссылкам.
 SPACE_OK |= set(APITOKENS)
-SLINK_NO |= set(APITOKENS)
+SLINK_NO |= set(APITOKENS) | set(CONFIRM_API)       # код подтверждает вход человека, а не ссылку
 # Сообщения команды в чат и «Сообщить об ошибке» (teammsg.py, владелец 22.11): написать в чат окна или проекта —
 # только владелец (штаб — ещё и ``gas-pult chat say``); отчёт об ошибке — каждый, кто видит чат: свой чат, своё
 # пространство, фокус-ссылка — только её окно (``H.focus_call``), наблюдатель тоже; демо-ссылке — нет.

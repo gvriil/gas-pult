@@ -5,6 +5,10 @@
 
 from __future__ import annotations
 
+import contextvars
+import time
+from concurrent.futures import ThreadPoolExecutor
+
 from gas_pult import inbox
 from gas_pult import messengers as M
 from gas_pult.hub import store
@@ -54,6 +58,57 @@ def unlinked(rows: list[dict], hub: store.Hub) -> list[dict]:
             seen[key] = {"svc": r["svc"], "chat": r["chat"], "title": str(r.get("from") or "")[:80], "ts": r["ts"],
                          "line": r.get("line", ""), "channel": inbox._title(r["svc"])}
     return sorted(seen.values(), key=lambda x: -x["ts"])
+
+
+CHATS_FRESH = 60.0                    # список чатов мессенджеров: минуту — без повторного опроса мостов
+CHATS_WAIT = 8.0                      # мост не ответил — берём прежний список, остальные каналы показываем
+_chats: dict[tuple[str, str], tuple[float, list[dict]]] = {}
+
+
+def _bridge_chats(svcs: list[str]) -> list[dict]:
+    """Чаты подключённых мессенджеров, личные и группы, даже без новых сообщений; мосты — одновременно."""
+    who, now = str(M.person_base() or "owner"), time.time()
+
+    def one(svc: str) -> list[dict]:
+        at, rows = _chats.get((who, svc), (0.0, []))
+        if now - at < CHATS_FRESH:
+            return rows
+        try:
+            got = M.call(svc, "chats", timeout=CHATS_WAIT, limit=150).get("chats") or []
+        except (M.BridgeError, M.ConsentRequired, M.NotInstalled, OSError, ValueError):
+            return rows
+        rows = [{**c, "svc": svc} for c in got if c.get("id")]
+        _chats[(who, svc)] = (now, rows)
+        return rows
+    svcs = [s for s in svcs if s in M.SERVICES]
+    if not svcs:
+        return []
+    with ThreadPoolExecutor(max_workers=len(svcs)) as pool:
+        jobs = [pool.submit(contextvars.copy_context().run, one, s) for s in svcs]
+        return [c for j in jobs for c in j.result()]
+
+
+def all_chats(free: list[dict], hub: store.Hub, svcs: list[str]) -> list[dict]:
+    """Чаты без карточки: из «Входящих» и из списков самих мессенджеров. ``kind`` — user, group или channel; группа
+    названа именем группы, а не автором последнего сообщения. Чаты людей с карточкой не повторяем."""
+    known = {(c["svc"], c["chat"]) for c in hub.open_chats()}
+    by = {(c["svc"], c["chat"]): c for c in free}
+    for c in free:
+        c["kind"] = "group" if c["chat"].endswith("@g.us") else "user"
+        if c["kind"] == "group":
+            c["title"] = c["title"].split(" · ")[0]
+    for x in _bridge_chats(svcs):
+        key = (x["svc"], str(x["id"]))
+        if key in known:
+            continue
+        kind = str(x.get("kind") or "user")
+        c = by.get(key)
+        if c is None:
+            c = by[key] = {"svc": key[0], "chat": key[1], "title": "", "ts": float(x.get("last") or 0), "line": "",
+                           "channel": inbox._title(key[0])}
+        c["kind"] = kind
+        c["title"] = str(x.get("name") or c["title"] or key[1])[:80]
+    return sorted(by.values(), key=lambda c: -c["ts"])
 
 
 def suggest(cands: list[dict], ents: list[dict]) -> list[dict]:
