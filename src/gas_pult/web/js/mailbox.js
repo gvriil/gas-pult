@@ -26,7 +26,7 @@ export async function open() {
   const fld = (id, label, type, ph, hint) => `<div class="field"><label for="${id}">${label}</label><div class="inp"><input id="${id}" type="${type}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ph}"></div>${hint ? `<div class="hint">${hint}</div>` : ""}</div>`;
   const line = (name, r) => r ? `<small class="chip ${r.ok ? "ok" : "bad"}">${name}: ${r.ok ? tr("работает", "works") : tr("не работает", "not working")}</small>` : "";
   const reload = async () => { d = await api("/api/mailbox"); paint(); };
-  let det = null, agree = null, timer = 0;
+  let det = null, detFor = "", agree = null, timer = 0, seq = 0;
 
   const paint = () => {
     box.innerHTML = `${d.boxes.length ? `<div class="section">${tr("Подключено", "Connected")}</div>${d.boxes.map((b) => `<div class="mb-box"><div class="mb-who"><b>${esc(b.who)}</b>
@@ -36,15 +36,27 @@ export async function open() {
         <button class="btn ghost sm" type="button" data-rv="${esc(b.box)}">${tr("Отозвать", "Revoke")}</button></div>`).join("")}` : ""}
       <div class="section">${d.boxes.length ? tr("Ещё один ящик", "Another mailbox") : tr("Подключить почту", "Connect email")}</div>
       <p class="note">${tr("Агент читает письма и готовит ответы; отправить может только после вашего «Да». Пароль приложения — не пароль от почты: его можно отозвать в любой момент.", "The agent reads email and drafts replies; it can send only after you press “Yes”. An app password is not your email password: you can revoke it at any time.")}</p>
-      ${fld("mbMail", tr("Адрес почты", "Email address"), "email", "name@example.com", "")}<div id="mbDet"></div>
+      ${fld("mbMail", tr("Адрес почты", "Email address"), "email", "name@example.com", "")}
+      <button class="btn cc-main" id="mbNext" type="button">${tr("Далее", "Next")}</button><div id="mbDet"></div>
       <div data-out></div>`;
-    box.querySelector("#mbMail").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(detect, 500); });
+    det = null; detFor = "";
+    const inp = box.querySelector("#mbMail"), next = box.querySelector("#mbNext");
+    // Пока человек печатает, форму не перерисовываем (28.12: поля появлялись и пропадали на недописанном адресе, пароль
+    // стирался). Известный сервис подхватываем сами, свой домен — только по «Далее» или Enter.
+    inp.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => detect(false), 700); });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); next.click(); } });
+    next.onclick = () => { clearTimeout(timer); busy(next, tr("Ищу сервер почты…", "Looking for the mail server…"), () => detect(true)); };
   };
 
-  const detect = async () => {
+  const domOf = (m) => m.split("@")[1]?.toLowerCase() || "";
+  const detect = async (asked) => {
     const mail = $("mbMail")?.value.trim() || "";
-    if (!VALID.test(mail)) { $("mbDet").innerHTML = ""; det = null; return; }
-    try { det = await api("/api/mailbox/detect", { email: mail }); } catch (e) { $("mbDet").innerHTML = res("bad", "warn", esc(cc.human(e.message))); return; }
+    if (!VALID.test(mail)) { if (asked) { $("mbDet").innerHTML = res("bad", "warn", tr("Впишите адрес целиком, например name@yandex.ru", "Enter the full address, for example name@gmail.com")); det = null; detFor = ""; } return; }
+    if (det && domOf(mail) === detFor) return;            // тот же сервис: поля и введённый пароль остаются
+    const my = ++seq; let got;
+    try { got = await api("/api/mailbox/detect", { email: mail }); } catch (e) { if (asked && my === seq) $("mbDet").innerHTML = res("bad", "warn", esc(cc.human(e.message))); return; }
+    if (my !== seq || !$("mbDet") || (!asked && (got.service === "custom" || domOf($("mbMail").value.trim()) !== domOf(mail)))) return;
+    det = got; detFor = domOf(mail); $("mbNext").hidden = true;
     if (det.oauth) { $("mbDet").innerHTML = res("wait", "info", `${esc(det.title || tr("Этот сервис", "This service"))} ${tr("требует вход через Microsoft — пока недоступно.", "needs a Microsoft sign-in — not available yet.")} ${esc(det.note || "")}`); return; }
     const how = det.manual ? [tr("Не нашёл сервер почты сам — впишите адреса IMAP и SMTP (их даёт ваш почтовый сервис).", "Could not find the mail server — enter the IMAP and SMTP addresses (your email provider gives them)."), tr("Создайте пароль приложения у сервиса и вставьте его ниже.", "Create an app password at the provider and paste it below.")]
       : [{ text: `${det.title || tr("Почта", "Email")}: ${tr("создайте пароль приложения.", "create an app password.")}${det.note ? " " + det.note : ""}`, ...(det.pw_url ? { link: { url: det.pw_url, label: tr("Открыть страницу пароля", "Open the password page") } } : {}) },
@@ -55,11 +67,13 @@ export async function open() {
     const ready = () => $("mbPw").value.length >= 6 && (!det.manual || ($("mbHost").value.trim() && $("mbSmtp").value.trim()));
     cc.wireAgree("connector:mail", $("mbGo"), { id: "mbAgree", ready }).then((a) => { agree = a; });
     box.querySelectorAll("#mbDet input").forEach((x) => x.addEventListener("input", () => agree?.sync()));
+    if (asked) box.querySelector("#mbDet input:not([type=checkbox])")?.focus();
     $("mbGo").onclick = (e) => { if (agree && !agree.ok()) return toast(tr("Поставьте галочку «Принимаю» над кнопкой", "Tick “I agree” above the button"), 3500); busy(e.currentTarget, tr("Проверяю приём и отправку…", "Checking receiving and sending…"), connect); };
   };
 
   const connect = async () => {
     const out = box.querySelector("[data-out]"), body = { email: $("mbMail").value.trim(), password: $("mbPw").value };
+    if (domOf(body.email) !== detFor) { await detect(true); return; }      // адрес уже от другого сервиса — сначала его поля
     if (det.manual) Object.assign(body, { host: $("mbHost").value.trim(), smtp_host: $("mbSmtp").value.trim(), imap_port: Number($("mbIp").value) || 993, smtp_port: Number($("mbSp").value) || 465 });
     try {
       await (await part("connections")).agree({ what: "connector:mail", title: "Почта" });

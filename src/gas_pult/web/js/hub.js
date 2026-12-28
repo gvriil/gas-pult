@@ -592,6 +592,7 @@ function syncDefaultVia(e, messages) {
   const via = bg?.querySelector("#hubVia");
   if (!via || !e) return;
   const ways = sendableWays(e);
+  if (via.value && bg.querySelector("#hubText")?.value.trim()) { paintChannelWarn(e); return syncComposer(); }   // уже пишут — канал меняет только человек
   const picked = pickDefaultChannel(ways, messages, manualVia?.id === e.id ? manualVia.cid : "");
   if (via.options && [...via.options].some((o) => o.value === picked)) via.value = picked;
   paintChannelWarn(e);

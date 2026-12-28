@@ -398,15 +398,16 @@ class Hub:
 
     # ---------- учёт отправок по кнопке: одна операция — одна отправка ----------
     @staticmethod
-    def send_digest(eid: str, cid: str, chat: str, text: str) -> str:
-        return hashlib.sha256(f"{eid}|{cid}|{chat}|{text}".encode()).hexdigest()
+    def send_digest(svc: str, chat: str, text: str) -> str:
+        """Кому и что — без карточки: привязали чат к человеку между двумя нажатиями — это всё то же сообщение."""
+        return hashlib.sha256(f"{svc}|{chat}|{text}".encode()).hexdigest()
 
     def send_begin(self, op: str, eid: str, cid: str, svc: str, chat: str, text: str, force: bool = False) -> dict:
         """Атомарно записать операцию. ``new`` — True только у того, кто записал первым: он и отправляет. Тот же ``op``
         (повтор после потерянного ответа, двойное нажатие) и то же сообщение тому же адресату за ``SEND_DUP_S`` секунд
         (вторая вкладка) возвращают прежнюю запись. Если прежняя отправка с неизвестным исходом — повтор только с
         ``force`` (человек проверил переписку)."""
-        dg, now = self.send_digest(eid, cid, chat, text), time.time()
+        dg, now = self.send_digest(svc, chat, text), time.time()
         with self._db() as c:
             c.execute("BEGIN IMMEDIATE")
             try:
@@ -423,7 +424,7 @@ class Hub:
                 # «идёт» блокирует, пока выполняется (мост ждёт до 90 с — окно в 60 с давало дубль со второй вкладки);
                 # успешная отправка — SEND_DUP_S; неизвестный исход — пока человек не подтвердит (force)
                 dup = c.execute(
-                    "SELECT * FROM sends WHERE digest=? AND ((state IN ('registered', 'granted') AND created > ?) "
+                    "SELECT * FROM sends WHERE digest=? AND ((state IN ('registered', 'granted') AND updated > ?) "
                     "OR (state = 'sent' AND updated > ?) OR state = 'unknown') ORDER BY created DESC LIMIT 1",
                     (dg, now - SEND_STUCK_S, now - SEND_DUP_S)).fetchone()
                 if dup is not None and not (dup["state"] == "unknown" and force):
