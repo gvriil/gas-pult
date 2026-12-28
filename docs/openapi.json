@@ -17263,6 +17263,69 @@
    }
   },
 
+  "/api/hub/send": {
+   "post": {
+    "summary": "отправить текст человеку по выбранному каналу кнопкой в панели (нажатие и есть «Да»)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_send",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "CONFIRM"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "op": {},
+         "id": {},
+         "force": {},
+         "svc": {},
+         "chat": {},
+         "text": {},
+         "cid": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {},
+          "op": {},
+          "state": {},
+          "id": {},
+          "svc": {},
+          "to": {},
+          "dup": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/model": {
    "post": {
     "summary": "Сменить модель сессии; `keep` — только запомнить для перезапуска",
@@ -20467,6 +20530,54 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/hub/send/state": {
+   "get": {
+    "summary": "итог отправки по номеру операции: granted, sent, failed, unknown (исход неизвестен)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_hub_send_state",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "op",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "op": {},
+          "state": {},
+          "svc": {}
+         }
         }
        }
       }

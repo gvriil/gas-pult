@@ -25,15 +25,13 @@ def test_css_classes_do_not_collide_with_the_core_and_no_system_dialogs():
     assert "confirmDanger" in js                                         # «Разъединить» — в одном окне подтверждения
 
 
-def test_screen_has_no_send_path_reply_goes_through_inbox_with_yes():
-    """Экран без серверной отправки: поле ввода нет, ``/api/hub/send`` не вызывается; ответ — «Входящие» с «Да»."""
+def test_screen_sends_only_by_the_send_button_and_never_through_old_paths():
     js = (WEB / "js/hub.js").read_text(encoding="utf-8")
     posts = {x for x in ("/api/hub/entity", "/api/hub/channel", "/api/hub/user", "/api/hub/import", "/api/hub/merge",
-                         "/api/hub/send", "/api/inbox/reply", "/api/send") if x in js}
-    assert posts == {"/api/hub/entity", "/api/hub/channel", "/api/hub/import", "/api/hub/merge"}
-    assert "data-send" not in js and 'id="hubText"' not in js and 'id="hubVia"' not in js
-    assert "data-inbox" in js and 'part("inbox")' in js                      # ответить — одним нажатием во «Входящие»
-    assert "confirmed: true" in js                                          # привязка чата — только нажатием человека
+                         "/api/hub/send", "/api/inbox/reply", "/api/send")
+             if x in js}
+    assert posts == {"/api/hub/entity", "/api/hub/channel", "/api/hub/import", "/api/hub/merge", "/api/hub/send"}
+    assert "confirmed: true" in js   # привязка чата — только нажатием человека
 
 
 def test_demo_serves_the_screen():
@@ -48,6 +46,23 @@ def test_import_and_merge_need_a_human_click_and_show_a_preview():
     assert "disabled" in js and "группа — человеком не станет" in js            # группы не импортируются
 
 
+def test_send_happens_only_on_the_button_with_the_channel_visible_and_not_for_members():
+    js = (WEB / "js/hub.js").read_text(encoding="utf-8")
+    assert js.count('api("/api/hub/send"') == 1 and "data-send" in js           # один вызов, из кнопки
+    assert 'meta?.role !== "owner"' in js and 'id="hubVia"' in js     # канал виден до отправки; участнику — нет
+    assert "keydown" not in js.split("async function sendMsg")[1][:900] and "Enter" not in js   # Enter не отправляет
+
+
+def test_send_carries_a_stable_operation_id_the_seen_channel_and_waits_for_the_real_outcome():
+    js = (WEB / "js/hub.js").read_text(encoding="utf-8")
+    body = js.split("async function sendMsg")[1].split("\nasync function ")[0]
+    assert "op: sendOp.id" in body and "svc: opt.dataset.svc" in body and "chat: opt.dataset.chat" in body
+    assert "sendOp.key !== key" in body                                  # тот же текст и адресат — та же операция
+    assert "— выберите канал —" in js and "ways.length > 1" in js        # при нескольких каналах первый не выбран
+    assert "/api/hub/send/state" in js and "Результат неизвестен" in js  # исход показываем честно, не «отправлено»
+    assert "e.archived || e.merged_into" in js                           # из архивной и объединённой — не пишем
+
+
 def test_messenger_v2_layout_card_dictation_and_delegate():
     """Новый вид мессенджера: поиск, вкладки, меню «+», огонёк на телефоне, карточка по имени, диктовка, «Поручить»."""
     js = (WEB / "js/hub.js").read_text(encoding="utf-8")
@@ -55,6 +70,7 @@ def test_messenger_v2_layout_card_dictation_and_delegate():
     assert "data-plus" in js and "data-lights" in js
     assert "data-card=" in js and "function openCard(" in js and "data-unlink=" in js
     assert "data-mmenu=" in js and "delegateMsg(" in js and "/api/inbox/task" in js and "/api/tasks/add" in js
+    assert 'id="hubMic"' in js and "HUB_MIC" in js and "micDown(" in js
     assert "listScroll" in js and "feedScroll" in js and "drafts[" in js
 
 
