@@ -122,7 +122,7 @@ function items(d) {
       st: st === "off" && viaClaude ? "on" : st, any: p.providers === "all", ways: way !== undefined });
   });
   (d.connectors || []).forEach((c, i) => { if (!Object.values(wayOf).includes(i)) out.push({ cat: c.cat || "other", attr: `data-c="${i}"`, id: c.id, title: c.title, about: c.about, st: connSt(c), claude: true, harness: true }); });
-  const msgSection = PERS();   // у владельца Telegram, WhatsApp и MAX — в «Мессенджерах» (js/messengers.js)
+  const msgSection = CHAN();   // у владельца Telegram, WhatsApp и MAX — в «Мессенджерах» (js/messengers.js)
   for (const c of d.cards || []) if (!(msgSection && ["telegram", "whatsapp", "max"].includes(c.id)) && !(ex && ["claude", "openai"].includes(c.id))) out.push({ cat: c.cat || "other", attr: `data-card="${esc(c.id)}"`, id: c.id, title: c.title, about: c.about, st: c.state === "off" ? "no" : "info" });
   return out;
 }
@@ -176,7 +176,7 @@ export function appleGroup(d) {
     : off(title, "Нужен ваш Mac с мостом «Компьютеры» — пока только у владельца", hay + " apple мак mac", id);
   const tiles = [
     entry("icloud", "Календарь iCloud", meta?.space ? "Apple ID и пароль приложения — только чтение; хранится у вашего пространства" : "Apple ID и пароль приложения — только чтение; пароль хранится у вас", "календарь icloud apple события"),
-    PERS() ? entry("mailicloud", "Почта iCloud", "адрес и пароль приложения; письма читаются, отправка — после «Да»", "почта icloud apple письма mail")
+    CHAN() ? entry("mailicloud", "Почта iCloud", "адрес и пароль приложения; письма читаются, отправка — после «Да»", "почта icloud apple письма mail")
       : off("Почта iCloud", "Почту подключает владелец пульта", "почта icloud apple письма mail", "mail"),
     mac("Напоминания", "через ваш Mac: читать списки, новое — после «Да»", "напоминания reminders задачи", "reminders"),
     mac("Заметки", "через ваш Mac: читать, новая — после «Да»", "заметки notes", "notes"),
@@ -189,7 +189,9 @@ export function goTiles(id, d) {
   if (id === "link" && meta?.role !== "viewer") return [
     typeof isGuest === "function" && isGuest() ? entry("tg", "Telegram", "ответы помощника — в телефон, даже когда страница закрыта", "бот уведомления") : "",
     entry("email", "Почта для входа и оповещений", "вход по коду из письма, второй фактор, письма о важном", "email письмо вход"),
-    entry("push", "Уведомления на телефон", "когда помощник ответил или ждёт вас", "пуш уведомления телефон")].join("");
+    entry("push", "Уведомления на телефон", "когда помощник ответил или ждёт вас", "пуш уведомления телефон"),
+    meta?.space && CHAN() ? entry("mailbox", "Почта: Gmail, Яндекс, Mail.ru", "адрес и пароль приложения; помощник читает письма, отправка — после «Да»", "почта gmail google яндекс yandex mail.ru мейл письма ящик") : "",
+    meta?.space && ["member", "admin"].includes(meta?.role) ? entry("telemost", "Яндекс Телемост", "создать встречу, прочитать конспект и расшифровку; нужна подписка Яндекс 360", "телемост telemost яндекс yandex видео встреча созвон") : ""].join("");
   if (id === "data" && meta?.space && ["member", "admin"].includes(meta?.role)) return [   // «Данные» человека пространства (0015)
     entry("gcal", "Календарь Google", "по ссылке iCal — только чтение; ссылка хранится у вашего пространства", "календарь google ical события встречи"),
     `<div class="tile cn-off" aria-disabled="true" data-s="диск документы файлы"><div class="tl-head">${mono("Диск", "drive")}<span class="tl-title">Диск и документы</span></div><small>В пространстве их подключает владелец</small>${askBtn("Диск и документы")}</div>`].join("");
@@ -217,7 +219,8 @@ export function render(box, d, keep) {
       else if (g.dataset.go === "tg") part("invite").then((m) => m.tgConnect());
       else if (g.dataset.go === "smcp") part("spacemcp").then((m) => m.open());
       else if (g.dataset.go === "icloud") part("calkeys").then((m) => m.icloudSheet(() => typeof loadMcp === "function" && loadMcp(true), { space: !!meta?.space }));
-      else if (g.dataset.go === "mailicloud") part("mailbox").then((m) => m.open());
+      else if (g.dataset.go === "mailicloud" || g.dataset.go === "mailbox") part("mailbox").then((m) => m.open());
+      else if (g.dataset.go === "telemost") part("spacemcp").then((m) => m.open("", "telemost"));
       else if (g.dataset.go === "gcal") part("spacemcp").then((m) => m.open("", "gcal"));
     });
   }
@@ -304,7 +307,7 @@ export function filter(box) {
 // Карточка без кнопки «Подключить»: официальный путь или «не поддерживается» — и почему.
 export function card(d, id) {
   const c = (d.cards || []).find((x) => x.id === id); if (!c) return;
-  if (id === "mail" && PERS()) return part("mailbox").then((m) => m.open());   // ящик подключается здесь
+  if (id === "mail" && CHAN()) return part("mailbox").then((m) => m.open());   // ящик подключается здесь
   sSheet("int.card", c.title, `<div class="hero">${mono(c.title, c.id)}<h2 class="serif">${esc(c.title)}</h2></div>
     <div class="result ${c.state === "off" ? "bad" : "wait"}">${ic(c.state === "off" ? "warn" : "info")}<span>${esc(c.about)}</span></div>
     <p class="note">Пульт подключает сервисы только официальными способами — по правилам самого сервиса.</p>

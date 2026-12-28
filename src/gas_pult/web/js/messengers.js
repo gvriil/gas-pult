@@ -22,6 +22,8 @@ css.textContent = `
 document.head.append(css);
 
 const st = (id) => D.services.find((s) => s.id === id) || {};
+// Каналы пространства общие для его людей и помощника (space_channels.py) — говорим до подключения
+const spaceNote = () => meta?.space ? '<p class="note">Канал подключается к вашему пространству: его видят помощник и люди этого пространства.</p>' : "";
 const res = (kind, icon, text) => `<div class="result ${kind}">${ic(icon)}<span>${text}</span></div>`;
 
 export async function section(box) {
@@ -108,7 +110,7 @@ async function cardSheet(svc, start) {
     if (card(svc).state === "consent") { await api("/api/messengers/consent", { svc, accepted: true }); await load(); }
   };
   const main = (id, icon, label) => `<button class="btn cc-main" id="${id}" type="button" disabled>${ic(icon)}${label}</button>`;
-  const lead = () => `<div class="cc-st">${cc.status("off")}</div><p class="note">${esc(c.about || "")}</p>${c.consent?.text ? `<p class="note">${esc(c.consent.text)}</p>` : ""}${cc.steps(c.steps || [])}`;
+  const lead = () => `<div class="cc-st">${cc.status("off")}</div><p class="note">${esc(c.about || "")}</p>${c.consent?.text ? `<p class="note">${esc(c.consent.text)}</p>` : ""}${spaceNote()}${cc.steps(c.steps || [])}`;
   const gate = (btn, ready) => cc.wireAgree("messenger:" + svc, btn, { id: "mcAgree", ready }).then((a) => { agree = a; return a; });
   const guard = () => agree && !agree.ok() ? (toast("Поставьте галочку «Принимаю» над кнопкой", 3500), false) : true;
 

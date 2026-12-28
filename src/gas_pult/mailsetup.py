@@ -13,6 +13,7 @@ Outlook/Microsoft 365 больше не принимает пароли прил
 from __future__ import annotations
 
 import imaplib
+import ipaddress
 import json
 import os
 import re
@@ -72,7 +73,21 @@ def _domain(addr: str) -> str:
     return m.group(1)
 
 
+def public_host(host: str) -> bool:
+    """Адрес почты из пространства — только в интернете: иначе формой почты можно ощупать сеть сервера."""
+    from gas_pult import messengers as M
+    if not M.space_slug():
+        return True
+    try:
+        got = {x[4][0] for x in socket.getaddrinfo(str(host), None, type=socket.SOCK_STREAM)}
+    except (OSError, UnicodeError):
+        return False
+    return bool(got) and all(ipaddress.ip_address(a.split("%")[0]).is_global for a in got)
+
+
 def _open(host: str, port: int) -> bool:
+    if not public_host(host):
+        return False
     try:
         with socket.create_connection((host, port), timeout=4):
             return True
@@ -131,6 +146,8 @@ def _net(e) -> str:
 
 def check_receive(cfg: dict) -> dict:
     """Получение: вход по IMAP и число писем во «Входящих» (папка открывается только на чтение)."""
+    if not public_host(cfg["imap"]):
+        return {"ok": False, "why": f"сервер {cfg['imap']} не найден в интернете"}
     try:
         ctx = ssl.create_default_context()
         m = imaplib.IMAP4_SSL(cfg["imap"], int(cfg.get("imap_port") or 993), ssl_context=ctx, timeout=TIMEOUT)
@@ -156,6 +173,8 @@ def check_receive(cfg: dict) -> dict:
 def check_send(cfg: dict) -> dict:
     """Отправка: вход по SMTP. Письмо НЕ отправляется — ответ «ок» значит, что сервер принял пароль."""
     host, port = cfg["smtp"], int(cfg.get("smtp_port") or 465)
+    if not public_host(host):
+        return {"ok": False, "why": f"сервер {host} не найден в интернете"}
     try:
         ctx = ssl.create_default_context()
         s = (smtplib.SMTP(host, port, timeout=TIMEOUT) if cfg.get("starttls") or port == 587

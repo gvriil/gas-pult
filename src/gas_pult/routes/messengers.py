@@ -13,8 +13,10 @@ from gas_pult.routes import consent
 
 
 def scope(self):
-    """Свои мосты и ящик человека на время запроса: участник и админ — ``people/<uid>``, владелец — как раньше."""
-    return M.person(self.panel.cfg.data, self.person())
+    """Свои мосты и ящик на время запроса: участник и админ — ``people/<uid>``, владелец — как раньше, человек
+    пространства — папка его пространства (``space_channels.py``)."""
+    slug = self.space()
+    return M.person(self.panel.cfg.data, M.space_id(slug) if slug else self.person())
 
 # развилка «path.startswith("/api/messengers/") and path in OWNER_ONLY» из цепочки — те же пути
 POST_PATHS = tuple(p for p in access.MESSENGERS if p.startswith("/api/messengers/"))

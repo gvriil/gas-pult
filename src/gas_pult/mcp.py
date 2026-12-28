@@ -230,6 +230,16 @@ PRESETS = [
     # Elicit (владелец 23.11): официальный удалённый MCP-сервер, вход OAuth 2.0 — docs.elicit.com,
     # support.elicit.com/en/articles/14757404-use-elicit-via-mcp-server. Доступ — только на тарифах Pro, Scale,
     # Enterprise.
+    # Официальный MCP Яндекса (yandex.ru/dev/yandex-360/mcp/ru/telemost, проверено 28.12): токен — по ссылке key_url
+    {"id": "telemost", "title": "Яндекс Телемост", "icon": "🎥", "cat": "messengers",
+     "about": "Создать встречу и дать ссылку, найти прошедшие, прочитать конспект и расшифровку, чаты Телемоста — "
+              "официальный сервер Яндекса", "type": "http", "url": "https://mcp.360.yandex.net/v1/telemost/mcp",
+     "key_url": "https://oauth.yandex.ru/authorize?client_id=80d9d53eb9c34b11baa4d76778fe5282&response_type=token",
+     "plans": "Яндекс 360 — платная подписка, личная или для бизнеса",
+     "fields": [{"key": "token", "label": "Токен Телемоста", "secret": True, "header": "Authorization",
+                 "format": "OAuth {}", "placeholder": "y0_…",
+                 "hint": "«Где взять ключ» → войдите в Яндекс → «Разрешить» → скопируйте токен со страницы. Нужна "
+                         "платная подписка Яндекс 360, личная или для бизнеса."}], "after": ""},
     {"id": "elicit", "title": "Elicit", "about": "Научные статьи: поиск, отчёты, систематические обзоры, "
      "исследовательский агент — официальный сервер Elicit. Только на тарифах Elicit Pro, Scale и Enterprise",
      "type": "http", "url": "https://elicit.com/api/mcp",

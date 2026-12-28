@@ -96,7 +96,7 @@ export async function open() {
   const OWN = meta?.role === "owner";   // задача — у владельца; ответ — владельцу и (на письма, со своего ящика) участнику и админу
   const confirmReply = (sh, d) => {                // участник: письмо уйдёт с его ящика только после его «Да»
     const f = sh.querySelector("#ibText")?.closest(".field"); if (f) f.hidden = true; sh.querySelector("#ibSend")?.remove();
-    sh.querySelector("#ibOut").innerHTML = `<div class="ib-conf"><p class="note">${tr("Письмо уйдёт с вашей почты", "The email goes from your mailbox")} ${esc(d.box || "")} → ${esc((d.to || []).join(", "))}</p>
+    sh.querySelector("#ibOut").innerHTML = `<div class="ib-conf"><p class="note">${(d.svc || "mail") === "mail" ? tr("Письмо уйдёт с вашей почты", "The email goes from your mailbox") : tr("Сообщение уйдёт от вашего имени", "The message goes from your account")} ${esc(d.box || "")} → ${esc((d.to || []).join(", "))}</p>
       <p class="note"><b>${esc(d.subject || "")}</b></p><blockquote style="margin:0 0 10px;white-space:pre-wrap">${esc(d.text || "")}</blockquote>
       <button class="btn cc-main" id="ibYes" type="button">${tr("Да, отправить", "Yes, send")}</button> <button class="btn ghost" id="ibNo" type="button">${tr("Нет", "No")}</button><div id="ibErr"></div></div>`;
     sh.querySelector("#ibNo").onclick = () => busy(sh.querySelector("#ibNo"), "…", async () => { await api("/api/inbox/reply/no", { id: d.id }).catch(() => {}); sh.remove(); loadReplies(); });
@@ -105,8 +105,8 @@ export async function open() {
   const yesReply = async (id, errBox, done) => {
     try {
       const r = await api("/api/inbox/reply/yes", { id });
-      if (r.state === "failed" || r.ok === false) throw new Error(r.error || tr("письмо не ушло", "the email was not sent"));
-      toast(r.again ? tr("Письмо уже отправлено", "Already sent") : tr("Письмо отправлено", "Email sent"), 4000); done?.(); loadReplies();
+      if (r.state === "failed" || r.ok === false) throw new Error(r.error || tr("не ушло", "not sent"));
+      toast(r.again ? tr("Уже отправлено", "Already sent") : tr("Отправлено", "Sent"), 4000); done?.(); loadReplies();
     } catch (err) {
       if (errBox) errBox.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(tr("Не отправилось: ", "Not sent: ") + err.message + " " + tr("Текст сохранён — нажмите «Да» ещё раз.", "The text is saved — press “Yes” again."))}</span></div>`;
       else toast(cc.human(err.message), 5000);
@@ -114,9 +114,9 @@ export async function open() {
     }
   };
   const card = (x) => {
-  const MEM = MINE && x.svc === "mail", CAN = x.reply && (OWN || MEM);
+  const MEM = MINE && (x.svc === "mail" || !!meta?.space), CAN = x.reply && (OWN || MEM);
     const sh = sSheet(hv("int.messengers"), x.from || x.channel || tr("Сообщение", "Message"), `<p class="note">${esc(x.channel || "")} · ${esc(hhmm(x.ts))}${x.addr ? " · " + esc(x.addr) : ""}</p><div id="ibThread"><p>${esc(x.line)}</p></div>
-      ${CAN ? `<div class="field"><textarea id="ibText" rows="4" maxlength="2000" placeholder="${MEM ? tr("Ответ — уйдёт с вашей почты после вашего «Да»", "Reply — sent from your mailbox after you press “Yes”") : tr("Ответ — уйдёт после вашего «Да»", "Reply — sent after you press “Yes”")}" aria-label="${tr("Ответ", "Reply")}"></textarea></div>
+      ${CAN ? `<div class="field"><textarea id="ibText" rows="4" maxlength="2000" placeholder="${MEM ? (x.svc === "mail" ? tr("Ответ — уйдёт с вашей почты после вашего «Да»", "Reply — sent from your mailbox after you press “Yes”") : tr("Ответ — уйдёт после вашего «Да»", "Reply — sent after you press “Yes”")) : tr("Ответ — уйдёт после вашего «Да»", "Reply — sent after you press “Yes”")}" aria-label="${tr("Ответ", "Reply")}"></textarea></div>
         <button class="btn cc-main" id="ibSend" type="button">${tr("Подготовить ответ", "Prepare reply")}</button>` : `<p class="note">${tr("Ответить отсюда нельзя — только прочитать.", "You cannot reply from here — read only.")}</p>`}
       ${PERS() ? `<button class="btn ghost" id="ibTask" type="button">${ic("plus")}${tr("Сделать задачей", "Make a task")}</button>` : ""}
       <button class="btn ghost" id="ibRead" type="button">${ic("check")}${tr("Прочитано", "Mark read")}</button><div id="ibOut"></div>`, () => {}, tr("Закрыть", "Close"));

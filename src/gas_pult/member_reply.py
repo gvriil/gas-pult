@@ -10,6 +10,8 @@
 * получатель — отправитель письма, на которое отвечают (``row["addr"]``); тему и цепочку берём из исходного письма;
 * текст после создания не меняется: «Да» сверяет отпечаток (как ``digest`` в ``drafts.py``);
 * повторное «Да» второе письмо не шлёт: состояние ``sending``/``sent`` под замком;
+* сообщение в мессенджер — только в каналах пространства (``space_channels.py``): его отправляет мост пространства по
+  черновику в папке пространства и «Да», которое живёт в памяти панели (``approvals``);
 * не отправилось — черновик остаётся (``failed``) с причиной по-русски, «Да» можно нажать снова.
 """
 
@@ -54,7 +56,110 @@ def _digest(p: dict) -> str:
 def _view(i: str, r: dict) -> dict:
     p = r["params"]
     return {"id": i, "state": r["state"], "to": p["to"], "subject": p["subject"], "text": p["body"],
-            "box": p["box"], "created": r["created"], "error": r.get("error", "")}
+            "box": p["box"], "created": r["created"], "error": r.get("error", ""), "svc": p.get("svc") or "mail",
+            "fp": str(r.get("digest", ""))[:16]}
+
+
+def _add(p: dict) -> dict:
+    i = secrets.token_hex(6)
+    with _LOCK:
+        d = _load()
+        d[i] = {"state": WAIT, "params": p, "digest": _digest(p), "created": time.time()}
+        _save(d)
+    return {"id": i, "state": WAIT, "to": p["to"], "subject": p["subject"], "text": p["body"], "box": p["box"],
+            "svc": p.get("svc") or "mail"}
+
+
+def create_message(svc: str, chat: str, name: str, text: str) -> dict:
+    """Черновик сообщения в мессенджер — только в каналах пространства. Ничего не отправляет."""
+    if not M.space_slug():
+        raise ValueError("участник отвечает пока только на письма — на мессенджеры ответить отсюда нельзя")
+    text = str(text or "").strip()
+    if svc not in M.SERVICES or not chat:
+        raise ValueError("нет такого чата")
+    if not text:
+        raise ValueError("пустой ответ")
+    if len(text) > MAX_TEXT:
+        raise ValueError(f"ответ длиннее {MAX_TEXT} знаков")
+    return _add({"svc": svc, "chat": str(chat), "to": [" ".join(str(name or chat).split())[:80]], "subject": "",
+                 "body": text, "box": ""})
+
+
+def create_mail(a: dict) -> dict:
+    """Черновик письма от агента пространства: ящик и адреса проверены, ``reply_to_uid`` — в ту же цепочку."""
+    from gas_pult.connectors import _core, mail_mcp
+    _file()
+    name, cfg = mail_mcp._box(a.get("box"))
+    text = str(a.get("body") or "").strip()
+    if not text or len(text) > mail_mcp.MAX_BODY:
+        raise _core.ToolError(f"body — от 1 до {mail_mcp.MAX_BODY} знаков")
+    subj, orig = " ".join(str(a.get("subject") or "").split()), {}
+    if a.get("reply_to_uid"):
+        orig = mail_mcp.get_message({"box": name, "folder": a.get("folder") or "INBOX", "uid": a["reply_to_uid"],
+                                     "max_chars": 200})
+        was = str(orig.get("subject") or "")
+        subj = subj or (was if was.lower().startswith("re:") else f"Re: {was}".strip())
+    if not subj:
+        raise _core.ToolError("укажите тему: subject")
+    p = {"box": name, "from": cfg["user"], "to": mail_mcp._addrs(a.get("to") or orig.get("from")), "subject": subj,
+         "body": text}
+    if orig.get("message_id"):
+        p["in_reply_to"] = p["references"] = orig["message_id"]
+    return _add(p)
+
+
+def has(i: str) -> bool:
+    with _LOCK:
+        return str(i) in _load()
+
+
+def ready(i: str) -> None:
+    """Можно ли нажать «Да»: отклонённый или изменённый черновик — ошибка."""
+    with _LOCK:
+        r = _load().get(str(i)) or {}
+    if r.get("state") == REJECTED:
+        raise ValueError("этот ответ вы уже отклонили")
+    if r.get("digest") != _digest(r.get("params") or {}):
+        raise ValueError("черновик изменился — создайте ответ заново")
+
+
+def again(i: str) -> dict:
+    """«Повторить» после «Не удалось»: черновик снова ждёт «Да», сам не уходит."""
+    with _LOCK:
+        d = _load()
+        r = d.get(str(i))
+        if not r or r["state"] != FAILED:
+            raise ValueError("нечего повторять: черновик уже выполнен или снова ждёт «Да»")
+        r["state"], r["error"] = WAIT, ""
+        _save(d)
+    return {"ok": True}
+
+
+UNKNOWN = "не знаю, дошло ли сообщение: мост не ответил. Проверьте чат, прежде чем повторять"
+
+
+def _send_message(p: dict, approvals) -> str:
+    """Отправить подтверждённое сообщение мостом пространства. Возвращает причину сбоя или пусто. У моста нет операции
+    «отправить текст» — только ``apply`` черновика с «Да»; кладём черновик в папку пространства и «Да» — в память."""
+    from gas_pult.connectors import _core
+    if approvals is None or not M.space_slug():
+        return "отправка сообщений отсюда не настроена"
+    svc, prm = p["svc"], {"chat": p["chat"], "text": p["body"]}
+    pid, dg = secrets.token_hex(6), _core._digest("send", prm)
+    M.write_private(M.confirm_dir() / svc / f"{pid}.json", json.dumps(
+        {"id": pid, "svc": svc, "action": "send", "params": prm, "digest": dg}, ensure_ascii=False))
+    approvals.grant("", svc, pid, dg)
+    try:
+        r = M.call(svc, "apply", timeout=90, id=pid)
+        return "" if isinstance(r, dict) and r.get("sent") is True else UNKNOWN
+    except (M.ConsentRequired, M.NotInstalled) as e:
+        return str(e)
+    except OSError:
+        return UNKNOWN
+    except M.BridgeError as e:
+        return UNKNOWN if "imeout" in str(e) or "не отвечает" in str(e) else str(e)
+    finally:
+        approvals.forget("", svc, pid)
 
 
 def create(row: dict, text: str) -> dict:
@@ -68,7 +173,7 @@ def create(row: dict, text: str) -> dict:
     if len(text) > MAX_TEXT:
         raise ValueError(f"ответ длиннее {MAX_TEXT} знаков")
     if row.get("svc") != "mail":
-        raise ValueError("участник отвечает пока только на письма — на мессенджеры ответить отсюда нельзя")
+        return create_message(str(row.get("svc") or ""), str(row.get("chat") or ""), str(row.get("from") or ""), text)
     addr = str(row.get("addr") or "").strip()
     if not addr:
         raise ValueError("у письма нет адреса отправителя — ответить нельзя")
@@ -87,12 +192,7 @@ def create(row: dict, text: str) -> dict:
          "subject": subj if subj.lower().startswith("re:") else f"Re: {subj}".strip(), "body": text}
     if orig.get("message_id"):
         p["in_reply_to"] = p["references"] = orig["message_id"]
-    i = secrets.token_hex(6)
-    with _LOCK:
-        d = _load()
-        d[i] = {"state": WAIT, "params": p, "digest": _digest(p), "created": time.time()}
-        _save(d)
-    return {"id": i, "state": WAIT, "to": to, "subject": p["subject"], "text": text, "box": name}
+    return _add(p)
 
 
 def listing() -> list[dict]:
@@ -103,7 +203,7 @@ def listing() -> list[dict]:
             if r.get("state") in (WAIT, FAILED, SENDING, SENT) and time.time() - r.get("created", 0) < 7 * 86400]
 
 
-def yes(i: str) -> dict:
+def yes(i: str, approvals=None) -> dict:
     """«Да»: отправить письмо с ящика человека. Повторное «Да» на ушедшее письмо — без второй отправки."""
     from gas_pult import mailsetup
     from gas_pult.connectors import _core, mail_mcp
@@ -126,11 +226,14 @@ def yes(i: str) -> dict:
     tok = mail_mcp.KEY_DIR.set(mailsetup.key_dir())
     err = ""
     try:
-        mail_mcp._send(p["box"], mail_mcp._build(p))
+        if p.get("svc"):
+            err = _send_message(p, approvals)
+        else:
+            mail_mcp._send(p["box"], mail_mcp._build(p))
     except _core.ToolError as e:
         err = str(e)
     except Exception as e:                              # любой сбой: текст остаётся, причина — человеку
-        err = f"письмо не ушло: {type(e).__name__}"
+        err = f"{'сообщение не ушло' if p.get('svc') else 'письмо не ушло'}: {type(e).__name__}"
     finally:
         mail_mcp.KEY_DIR.reset(tok)
     with _LOCK:
@@ -151,7 +254,7 @@ def no(i: str) -> dict:
         if not r:
             raise LookupError("черновика нет — обновите список")
         if r["state"] in (SENT, SENDING):
-            raise ValueError("письмо уже ушло")
+            raise ValueError("уже ушло или отправляется")
         r["state"] = REJECTED
         _save(d)
     return {"ok": True}

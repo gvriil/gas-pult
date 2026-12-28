@@ -23,5 +23,5 @@ def test_receive_and_send_shown_separately_and_consent_inline():
 
 def test_mail_card_opens_it_for_own_channels_only():
     conn = (ROOT / "connections.js").read_text(encoding="utf-8")
-    assert 'id === "mail" && PERS()' in conn
+    assert 'id === "mail" && CHAN()' in conn
     assert 'part("mailbox")' in conn
