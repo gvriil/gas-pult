@@ -752,7 +752,7 @@ function demoApi(path, body) {
         { svc: "telegram", title: "Telegram", state: "login", text: L2("нужен вход", "sign in needed"), who: "" },
       ],
       merge_suggest: H.people.some((x) => x.id === "e-3") ? [{ a: { id: "e-1", name: annaName }, b: { id: "e-3", name: annaName.toLowerCase() }, why: L2("то же имя", "same name") }] : [],
-      people: H.people, agents: [], unlinked: H.free, boxes: H.boxes, favs: H.favs, folders: H.folders,
+      people: H.people, agents: [], unlinked: H.free, erased: (H.erased || []).length, boxes: H.boxes, favs: H.favs, folders: H.folders,
       suggest: H.free.filter((c) => c.title === annaName).map((c) => ({ svc: c.svc, chat: c.chat, entity: "e-1", name: annaName, why: L2("то же имя", "same name") })),
     });
     if (p0 === "/api/hub/mark") {
@@ -788,6 +788,17 @@ function demoApi(path, body) {
     if (p0 === "/api/hub/merge") {
       if (body.act === "preview") return Promise.resolve({ into: { id: body.into, name: annaName }, from: { id: body.id, name: annaName.toLowerCase() }, moves: [{ id: "c-3", svc: "max", value: "", chat: true }], keeps: 2, user: "" });
       if (body.act === "merge") H.people = H.people.filter((x) => x.id !== body.id);
+      return Promise.resolve({ ok: true });
+    }
+    if (p0 === "/api/hub/entity" && String(body.act || "").startsWith("erase")) {          // стереть насовсем: в памяти, с копией
+      H.erased ||= [];
+      const ent = H.people.find((x) => x.id === body.id);
+      if (body.act === "erase_preview") return Promise.resolve({ entity: { id: ent.id, name: ent.name, kind: ent.kind }, also: [], channels: ent.channels.map((c) => ({ svc: c.svc, value: c.value || "", chat: !!c.chat, closed: false })), counts: { entities: 1, channels: ent.channels.length, user_links: 0, journal: 3, signals: 1, distinct_pairs: 0 }, outside: [], backup: L2("Перед стиранием сохранится копия для отката.", "A copy is kept for undo before erasing.") });
+      if (body.act === "erase") { H.people = H.people.filter((x) => x.id !== body.id); const id = "20260101-000000-" + ent.id; H.erased.push({ id, at: now, name: ent.name, kind: ent.kind, counts: { channels: ent.channels.length }, ent }); return Promise.resolve({ backup: id, counts: { channels: ent.channels.length } }); }
+      if (body.act === "erased") return Promise.resolve({ items: H.erased.map(({ ent: _e, ...x }) => x) });
+      const k = H.erased.findIndex((x) => x.id === body.backup);
+      if (body.act === "erase_restore" && k >= 0) { const [x] = H.erased.splice(k, 1); H.people.push(x.ent); return Promise.resolve(x.ent); }
+      if (body.act === "erase_purge" && k >= 0) H.erased.splice(k, 1);
       return Promise.resolve({ ok: true });
     }
     if (p0 === "/api/hub/entity") {
