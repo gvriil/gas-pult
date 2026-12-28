@@ -319,8 +319,17 @@ def thread(svc: str, chat: str, limit: int = 30) -> dict:
     out = []
     for x in got:
         mine = bool(x.get("me") or x.get("out") or x.get("from") == "Вы")
-        out.append({"from": "Вы" if mine else str(x.get("from") or x.get("chat_name") or ""),
-                    "ts": float(x.get("ts") or 0), "text": str(x.get("text") or "")[:4000], "mine": mine})
+        row = {"from": "Вы" if mine else str(x.get("from") or x.get("chat_name") or ""),
+               "ts": float(x.get("ts") or 0), "text": str(x.get("text") or "")[:4000], "mine": mine}
+        if x.get("id"):                                # вложения: id, вид, имя/размер файла, есть ли что скачать (T621)
+            row["id"] = str(x["id"])[:128]
+        if x.get("kind") and x["kind"] != "text":
+            row["kind"] = str(x["kind"])[:20]
+        if isinstance(x.get("file"), dict):
+            row["file"] = {k: x["file"][k] for k in ("name", "mime", "size", "seconds") if x["file"].get(k) is not None}
+        if x.get("has_media"):
+            row["has_media"] = True
+        out.append(row)
     return {"messages": sorted(out, key=lambda r: r["ts"])[-limit:]}
 
 

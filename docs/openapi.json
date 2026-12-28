@@ -15638,6 +15638,63 @@
    }
   },
 
+  "/api/hub/media": {
+   "get": {
+    "summary": "файл из своего чата (svc, chat, id): до 25 МБ, безопасный тип; чужого не отдаёт",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_hub_media",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "svc",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "chat",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/passkeys/remove": {
    "post": {
     "summary": "Удалить ключ входа",

@@ -7,6 +7,7 @@ import contextvars
 import re
 import threading
 import urllib.parse
+from pathlib import Path
 
 from gas_pult import drafts, inbox
 from gas_pult import messengers as M
@@ -52,6 +53,41 @@ def hub_feed(self, q: dict):
         hub = _hub()
         ent = hub.get(str(q.get("id") or ""))
         return {"entity": ent, **feed.timeline(ent, max(1, min(int(q.get("limit") or 30), 100)))}
+
+
+MEDIA_SVC = ("whatsapp",)                          # где уже умеем отдавать файл; MAX и Telegram — следующими PR
+_MEDIA_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".webp": "image/webp",
+                ".gif": "image/gif", ".mp4": "video/mp4", ".ogg": "audio/ogg", ".opus": "audio/ogg",
+                ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".pdf": "application/pdf"}
+
+
+def hub_media(self, q: dict):
+    """GET /api/hub/media — файл из своего чата (svc, chat, id): до 25 МБ, безопасный тип; чужого не отдаёт"""
+    _need(self)
+    svc, chat, mid = str(q.get("svc") or ""), str(q.get("chat") or ""), str(q.get("id") or "")
+    if svc not in MEDIA_SVC or not chat or not mid:
+        raise ValueError("файлы из этого канала пока не отдаём")
+    with scope(self):                                  # свои мосты: чужой человек или пространство — чужая папка, отказ
+        if not any(str(r.get("id")) == mid for r in M.inbox_read(M.svc_dir(svc), chat=chat)):
+            raise LookupError("файл не найден")        # сообщения нет в чате этого человека
+        try:
+            got = M.call(svc, "download", timeout=150, chat=chat, id=mid)
+        except (M.BridgeError, M.ConsentRequired, M.NotInstalled) as e:
+            raise ValueError(str(e)) from None
+        root = (M.svc_dir(svc) / "media").resolve()
+        path = Path(str(got.get("path") or "")).resolve()
+        if not path.is_file() or root not in path.parents:
+            raise LookupError("файл не найден")
+        if path.stat().st_size > M.MEDIA_MAX:
+            raise ValueError(M.too_big_text(path.stat().st_size))
+        ctype = _MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream")
+        name = re.sub(r"[^\w.\- ]+", "_", str(got.get("name") or path.name))[-80:].lstrip(".") or "file"
+        ascii_name = re.sub(r"[^A-Za-z0-9._\- ]+", "_", name).strip() or "file"
+        hdrs = {"Content-Disposition": f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''"
+                                       f"{urllib.parse.quote(name, safe='')}",
+                "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox",
+                "Cache-Control": "private, max-age=300"}
+        return (ctype, path.read_bytes(), hdrs)
 
 
 def hub_import_get(self, q: dict):
@@ -352,7 +388,7 @@ def hub_match(self, b: dict):
         raise ValueError("act: preview, merge, undo или different")
 
 
-GET = {"/api/hub": hub_get, "/api/hub/feed": hub_feed, "/api/hub/import": hub_import_get,
+GET = {"/api/hub": hub_get, "/api/hub/feed": hub_feed, "/api/hub/media": hub_media, "/api/hub/import": hub_import_get,
        "/api/hub/send/state": hub_send_state, "/api/hub/matches": hub_matches}
 POST = {"/api/hub/entity": hub_entity, "/api/hub/channel": hub_channel, "/api/hub/user": hub_user,
         "/api/hub/import": hub_import, "/api/hub/merge": hub_merge, "/api/hub/send": hub_send,
