@@ -6,19 +6,24 @@ from gas_pult import messengers as M
 from gas_pult.routes.messengers import scope
 
 
+def marks(self):
+    """Где лежат отметки «прочитано»: у пространства — в папке его каналов, у остальных — как раньше."""
+    return M.person_base() if M.space_slug() else self.panel.cfg.data
+
+
 def inbox_get(self, q: dict):
     """GET /api/inbox — «Входящие»: новые сообщения почты и мессенджеров одной лентой (channel=, limit=, tab=pult)"""
     with scope(self):
         panel = self.panel
         if q.get("tab") == "pult":
             return {"items": inbox.pult_tab(panel.push, self.push_uid())}
-        return inbox.feed(panel.cfg.data, q.get("channel", ""), int(q.get("limit") or 50))
+        return inbox.feed(marks(self), q.get("channel", ""), int(q.get("limit") or 50))
 
 
 def inbox_read(self, b: dict):
     """POST /api/inbox/read — «прочитано» только в пульте (ids, svc или all); в сервисе отметку не ставим"""
     with scope(self):
-        return inbox.mark_read(self.panel.cfg.data, b.get("ids"), str(b.get("svc") or ""), b.get("all") is True)
+        return inbox.mark_read(marks(self), b.get("ids"), str(b.get("svc") or ""), b.get("all") is True)
 
 
 def inbox_reply(self, b: dict):
@@ -48,7 +53,7 @@ def inbox_reply_answer(self, path: str, b: dict):
     with scope(self):
         i = str(b.get("id") or "")
         if path.endswith("/yes"):
-            r = member_reply.yes(i)
+            r = member_reply.yes(i, self.panel.approvals)
             self.audit("inbox_reply_yes", i, res=r.get("state", ""))
             return r
         r = member_reply.no(i)

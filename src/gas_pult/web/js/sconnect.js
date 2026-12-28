@@ -3,7 +3,7 @@
 // У человека пространства подключения ставит администратор пространства: кнопка «Попросить администратора» — задача
 // ему (отзыв, feedback.py). Чужие пароли не храним; ресурсы владельца человеку не называем. Часть по требованию (#191).
 export async function open() {
-  const owner = PERS();            // свои каналы — у владельца, участника и админа (T397)
+  const owner = CHAN();            // свои каналы — у владельца, участника и админа (T397)
   if (owner) {
     const bg = sSheet("simple.settings", T("s.conn.title"), `<p class="s-lbl">${esc(T("s.conn.msg"))}</p><div id="sConnMsg"></div>
       <p class="s-lbl">${esc(T("s.conn.mail"))}</p><p class="note" id="sConnMailOn" hidden></p><div class="scn-opts"><button class="btn ghost" type="button" data-mail="1">${ic("mail")}<span>${esc(T("s.conn.mail.btn"))}</span></button></div>`);

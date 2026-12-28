@@ -107,6 +107,8 @@ class Config:
     deadlines_file: str = ""                                # реестр для «Подписок и лимитов» (GAS-78); "" — deadlines
     cost_cmd: str = ""                                      # команда «расход за сутки» для «Сегодня»; "" — без строки
     board: str = ""                                         # доска штаба (md: приоритеты, исследования, входящие)
+    # Пространства, где человек подключает свои мессенджеры и почту (владелец 28.12, space_channels.py): ["имя"]
+    space_channels: list[str] = field(default_factory=list)
     hub: bool = True                                        # «Мессенджер» (hub/): false — выключен
     status_file: str = ""                                   # «Обзор»: файл сборщика состояния; "" — по умолчанию
 

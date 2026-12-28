@@ -113,6 +113,7 @@ from gas_pult import (
     setup,
     share,
     space_budget,  # noqa: F401 — webapp.* жив (panel/spaces.py)
+    space_channels,
     space_files,  # noqa: F401 — webapp.* жив (routes/)
     space_mcp,  # noqa: F401 — webapp.* жив (routes/)
     space_projects,
@@ -180,6 +181,7 @@ from gas_pult.access import (  # noqa: F401 — таблица прав пере
     SLINK_HEADER,
     SLINK_NO,
     SPACE_AMB,
+    SPACE_CHANNELS,
     SPACE_DENIED,
     SPACE_EMPTY,
     SPACE_OK,
@@ -1448,6 +1450,12 @@ def handler(panel: Panel):
             _, role, uid = self.who()
             return None if role == "owner" or uid is None else panel.people.tenant(uid)
 
+        def channels_on(self) -> bool:
+            """Открыты ли человеку пространства его каналы (``space_channels`` в config.toml). По ссылке на
+            пространство, фокус-ссылке и токену API (1С, CRM) — нет: переписка — только вошедшему человеку."""
+            person = self.via() not in (SLINK, "focus", "apitoken")
+            return person and space_channels.enabled(panel.cfg, self.space())
+
         def own_origin(self) -> bool:
             """Страница — наша: тот же адрес, что в Host, или точный адрес из ``origins`` настроек. Прокси вправе
             подменить Host (t.lagoda.app → lagoda.app, 26.12: «Да» и «Нет» не работали). Заголовкам прокси не верим."""
@@ -1624,7 +1632,8 @@ def handler(panel: Panel):
                 self.json(SPACE_EMPTY[path])
                 return False
             if self.space() and path not in SPACE_OK and not (       # тестировщик — только своё пространство
-                    path in SPACE_AMB and panel.people.level(uid) == "ambassador"):   # амбассадор — и модель чата
+                    path in SPACE_AMB and panel.people.level(uid) == "ambassador") and not (   # амбассадор — и модель
+                    path in SPACE_CHANNELS and self.channels_on()):           # свои мессенджеры и почта — где открыто
                 self.json({"error": SPACE_DENIED, "code": "space"}, 403)
                 return False
             if method == "POST" and path in BUDGET_PATHS and (slug := self.space()):
@@ -2139,6 +2148,10 @@ def handler(panel: Panel):
                 self.json({"error": "нет доступа"}, 403)
                 return SENT
             b = json.loads(self.body() or b"{}")
+            if space and space_channels.enabled(panel.cfg, space):       # каналы пространства — тем же мостом
+                got = space_channels.rpc(panel, space, b.get("msg") or {})
+                if got is not None:
+                    return got
             allowed = {d for d in (panel.bridge_space_allowed(space) if space else
                                    panel.bridge_allowed(str(b.get("window") or "")))
                        if panel.bridge_dev_ok(panel.devices.get(d))}

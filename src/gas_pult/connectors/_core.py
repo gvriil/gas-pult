@@ -17,12 +17,15 @@
 
 from __future__ import annotations
 
+import contextvars
 import gzip
 import hashlib
+import ipaddress
 import json
 import os
 import re
 import secrets
+import socket
 import sys
 import threading
 import time
@@ -44,6 +47,50 @@ _taken = threading.local()      # какой черновик выдал take_co
 
 class ToolError(Exception):
     """Понятная ошибка инструмента: уходит модели как текст с ``isError``."""
+
+
+# ---------- почтовые серверы пространства: только интернет ----------
+# Человек пространства вводит адрес почтового сервера сам. Соединяемся ровно с тем IP, который проверили: иначе имя
+# могло бы при втором разрешении DNS указать во внутреннюю сеть сервера. Включает ``messengers.person`` (``s:<имя>``).
+PUBLIC_ONLY: contextvars.ContextVar[bool] = contextvars.ContextVar("public_only", default=False)
+
+
+def public_ips(host: str) -> list[str]:
+    """IP сервера, если все они в интернете; иначе (внутренняя сеть, сам сервер, нет имени) — пусто."""
+    try:
+        got = list(dict.fromkeys(x[4][0] for x in socket.getaddrinfo(str(host), None, type=socket.SOCK_STREAM)))
+        return got if all(ipaddress.ip_address(a.split("%")[0]).is_global for a in got) else []
+    except (OSError, ValueError):
+        return []
+
+
+def _dial(host: str, port: int, timeout):
+    err: OSError = OSError(f"сервер {host} не найден в интернете")
+    for ip in public_ips(host):
+        try:
+            return socket.create_connection((ip, port), timeout)
+        except OSError as e:
+            err = e
+    raise err
+
+
+def guarded(cls):
+    """Класс ``imaplib``/``smtplib``: в каналах пространства соединение — через ``_dial``; иначе сам класс."""
+    if not PUBLIC_ONLY.get():
+        return cls
+    import imaplib
+    import smtplib
+    if issubclass(cls, imaplib.IMAP4):
+        def _create_socket(self, timeout):
+            s = _dial(self.host, self.port, timeout)
+            ctx = getattr(self, "ssl_context", None)
+            return ctx.wrap_socket(s, server_hostname=self.host) if ctx else s
+        return type("Public" + cls.__name__, (cls,), {"_create_socket": _create_socket})
+
+    def _get_socket(self, host, port, timeout):
+        s = _dial(host, port, timeout)
+        return self.context.wrap_socket(s, server_hostname=host) if isinstance(self, smtplib.SMTP_SSL) else s
+    return type("Public" + cls.__name__, (cls,), {"_get_socket": _get_socket})
 
 
 # ---------- секреты ----------
