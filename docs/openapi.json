@@ -1616,6 +1616,13 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "lost",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -6791,6 +6798,13 @@
      },
      {
       "name": "ids",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "lost",
       "in": "query",
       "schema": {
        "type": "string"
@@ -13607,7 +13621,8 @@
           "ok": {},
           "dup": {},
           "id": {},
-          "state": {}
+          "state": {},
+          "queued": {}
          }
         }
        }
@@ -14596,7 +14611,8 @@
           "ok": {},
           "dup": {},
           "id": {},
-          "state": {}
+          "state": {},
+          "queued": {}
          }
         }
        }

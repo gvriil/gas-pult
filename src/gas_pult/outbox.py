@@ -4,6 +4,7 @@
 Таблица ``outbox_messages`` в ``pult.sqlite3`` (0600, WAL, ``synchronous=FULL`` — ``sqlstore.connect``). Состояния:
 
 - ``accepted`` — принято сервером, в окно ещё не вставлено;
+- ``queued`` — окно ещё на стартовом экране или без поля ввода: сообщение ждёт и уйдёт само (28.12, P0);
 - ``pasted`` — вставлено, ждём появления в разговоре агента;
 - ``confirmed`` — сообщение видно в журнале агента (не «поле ввода опустело»);
 - ``unconfirmed`` — окно свободно, а в разговоре сообщения нет: человеку — «Не дошло» и «Отправить ещё раз»;
@@ -23,14 +24,15 @@ import uuid
 from gas_pult import sqlstore
 from gas_pult.focus import guest_unmark
 
-STATUSES = ("accepted", "pasted", "confirmed", "unconfirmed", "failed")
-SENT = ("pasted", "confirmed")          # уже в окне — повтор того же запроса не вставляет второй раз
+STATUSES = ("accepted", "queued", "pasted", "confirmed", "unconfirmed", "failed")
+SENT = ("queued", "pasted", "confirmed")   # уже в окне или ждёт его: повтор того же запроса не вставляет второй раз
 TEXT_MAX = 500_000                      # знаков: больше панель всё равно не принимает
 CHECK = (1.0, 2.0, 3.0, 5.0, 5.0, 7.0, 7.0)     # паузы между проверками журнала: всего 30 с простоя
 BUSY_EVERY = 10.0                       # с: агент занят — проверяем реже (журнал может быть в десятки МБ)
 WATCH_MAX = 2 * 3600.0                  # с: пока агент занят — сообщение в очереди, ждём; дольше не следим
 KEY = 60                                # столько знаков без пробелов сравниваем (как панель): дальше журнал мог
                                         # заменить вложение; повторы того же начала учтены точкой отсчёта
+QUEUE_STALE = 1200.0                    # с: «в очереди» дольше — служба перезапускалась, очередь потеряна: «не дошло»
 COLS = ("mid", "wid", "sid", "chat_id", "uid", "src", "text", "status", "error", "created_at", "updated_at",
         "confirmed_at")
 _pruned: dict[str, float] = {}
@@ -92,6 +94,24 @@ def recent(data, limit: int = 50, wid: str = "", status: tuple[str, ...] = ()) -
     q = f"SELECT {','.join(COLS)} FROM outbox_messages" + (f" WHERE {' AND '.join(where)}" if where else "")
     rows = _con(data).execute(q + " ORDER BY created_at DESC LIMIT ?", (*args, max(1, min(int(limit), 500))))
     return [_row(r) for r in rows.fetchall()]
+
+
+def lost(data, wid: str, uid: int | None = None, days: float = 7, limit: int = 20, clock=time.time) -> list[dict]:
+    """Не дошедшие сообщения окна (``unconfirmed``; ``failed`` — ошибка, которую страница показала сразу и вернула текст
+    в поле, сюда не идёт) с текстом — чтобы они были видны с любого устройства и
+    после перезагрузки страницы, а не только там, где их набрали. ``uid`` — только свои (пусто — владелец видит все).
+    Повторная отправка с тем же ``mid`` меняет состояние, и сообщение отсюда уходит."""
+    now = clock()
+    where = ["wid = ?", "(status = 'unconfirmed' OR (status = 'queued' AND updated_at < ?))",
+             "created_at > ?"]
+    args = [str(wid), now - QUEUE_STALE, now - days * 86400]
+    if uid is not None:
+        where.append("uid = ?")
+        args.append(int(uid))
+    rows = _con(data).execute(f"SELECT {','.join(COLS)} FROM outbox_messages WHERE {' AND '.join(where)} "
+                              "ORDER BY created_at DESC LIMIT ?", (*args, max(1, min(int(limit), 50)))).fetchall()
+    return [{"id": r["mid"], "text": r["text"], "status": r["status"], "error": r["error"], "at": r["created_at"]}
+            for r in map(_row, rows)][::-1]
 
 
 def states(data, mids: list[str]) -> dict[str, dict]:
