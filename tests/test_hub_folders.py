@@ -94,3 +94,21 @@ console.log(JSON.stringify({{ all: by("all"), unread: by("unread"), fav: by("fav
         "all": ["Анна", "Борис", "Магазин", "Новости", "Смена"], "unread": ["Борис"], "fav": ["Анна"],
         "people": ["Анна", "Борис"], "groups": ["Смена"], "channels": ["Новости"], "mail": ["Анна", "Магазин"],
         "folder": ["Смена"], "box": ["Магазин"], "work": ["Анна"], "both": ["Борис"], "keep": ["Анна", "Смена"]}
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="нужен node")
+def test_only_messages_really_shown_become_read():
+    """Канал не ответил или сообщение старше загруженного куска — остаётся непрочитанным."""
+    script = f"""
+import {{ seenRows }} from {json.dumps((WEB / "js/hub.js").as_uri())};
+const row = (id, svc, chat, ts, unread = true) => ({{ id, svc, chat, ts, unread }});
+const rows = [row("new", "max", "42", 100), row("old", "max", "42", 10), row("late", "max", "42", 200),
+  row("silent", "whatsapp", "1", 100), row("other", "max", "43", 100), row("letter", "mail", "b:7", 5),
+  row("read", "max", "42", 100, false)];
+const shown = [{{ svc: "max", chat: "42", ts: 90 }}, {{ svc: "max", chat: "42", ts: 101 }},
+  {{ svc: "mail", chat: "b:7", ts: 0 }}];
+console.log(JSON.stringify(seenRows(rows, shown).map((r) => r.id)));
+"""
+    out = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout) == ["new", "letter"]

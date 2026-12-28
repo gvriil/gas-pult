@@ -229,6 +229,20 @@ export function passes(r, seg = "all", src = "", keep = "") {
   return r.cls === seg;
 }
 
+// Какие строки «Входящих» человек действительно увидел: тот же чат и время внутри загруженного куска. Канал, что не
+// ответил, и сообщения за пределами куска остаются непрочитанными. Письмо открывается целиком — ему время не нужно.
+export function seenRows(rows, messages) {
+  const span = new Map();
+  for (const m of messages) {
+    const k = `${m.svc}:${m.chat}`, s = span.get(k) || [Infinity, -Infinity];
+    span.set(k, [Math.min(s[0], m.ts), Math.max(s[1], m.ts)]);
+  }
+  return rows.filter((r) => {
+    const s = r.unread && span.get(`${r.svc}:${r.chat}`);
+    return !!s && (r.svc === "mail" || (r.ts >= s[0] - 2 && r.ts <= s[1] + 2));
+  });
+}
+
 // Чистая сборка единого списка «Чаты»: каждый человек и каждый не привязанный чат сохраняются, сортировка по времени.
 export function buildChats(state, inboxItems = [], feedCache = {}) {
   const rows = Array.isArray(inboxItems) ? inboxItems : [];
@@ -552,8 +566,6 @@ function paintFilters(chats, shown) {
   box.hidden = tab !== "chats";
   if (box.hidden) return;
   const folders = S.folders || [], srcs = sources(chats);
-  if (seg.startsWith("f-") && !folders.some((f) => f.id === seg)) seg = "all";
-  if (src && !srcs.some((s) => s.id === src)) src = "";
   const n = (id) => chats.filter((c) => c.unread && passes(c, id, src)).length;
   const chipOf = (attr, id, on, inner, tip = "") => `<button type="button" class="hub-fchip${on ? " on" : ""}" ${attr}="${esc(id)}" aria-pressed="${on}"${tip ? ` title="${esc(tip)}"` : ""}>${inner}</button>`;
   const num = (id) => { const k = n(id); return k ? `<b>${k > 99 ? "99+" : k}</b>` : ""; };
@@ -573,6 +585,8 @@ function paintFilters(chats, shown) {
 function paintList() {
   if (!bg || !S) return;
   const chats = annotate(buildChats(S, inboxRows, feedCache), S);
+  if (seg.startsWith("f-") && !(S.folders || []).some((f) => f.id === seg)) seg = "all";     // папку убрали — до отбора
+  if (src && !sources(chats).some((s) => s.id === src)) src = "";
   paintTabs(chats);
   const list = bg.querySelector(".hub-list");
   const prevTop = list.scrollTop;
@@ -820,10 +834,8 @@ async function viewFree(v, id) {
 
 // Открыл переписку — новые сообщения этого чата прочитаны (отметка только в пульте, в самом мессенджере не ставится)
 async function seenChat() {
-  const c = annotate(buildChats(S, inboxRows, {}), S).find((x) => x.id === sel?.id);
-  if (!c) return;
-  const pairs = new Set((c.free ? [c.free] : (c.entity?.channels || []).filter((x) => x.chat)).map((x) => normSvc(x.svc) + ":" + x.chat));
-  const rows = inboxRows.filter((r) => r.unread && pairs.has(normSvc(r.svc) + ":" + r.chat));
+  const chans = sel?.id ? entOf(sel.id)?.channels || [] : [];           // у ленты человека чат сообщения — по каналу (cid)
+  const rows = seenRows(inboxRows, feedMsgs.map((m) => ({ ...m, chat: m.chat || chans.find((c) => c.id === m.cid)?.chat || "" })));
   if (!rows.length) return;
   try { await api("/api/inbox/read", { ids: rows.map((r) => r.id) }); } catch (e) { return; }
   rows.forEach((r) => { r.unread = false; });
@@ -831,8 +843,16 @@ async function seenChat() {
   part("inbox").then((m) => m.refresh?.()).catch(() => {});
 }
 
+// Изменения отметок — по одному: каждый ответ несёт полный снимок, запоздалый не должен затереть новый
+let markQueue = Promise.resolve();
+function changeMarks(path, body) {
+  const run = markQueue.then(async () => { const r = await api(path, body); if (S) Object.assign(S, { favs: r.favs, folders: r.folders }); return r; });
+  markQueue = run.catch(() => {});
+  return run;
+}
+
 async function setMark(id, folder, on) {
-  try { Object.assign(S, await api("/api/hub/mark", { id, folder, on })); } catch (e) { return toast(e.message, 5000); }
+  try { await changeMarks("/api/hub/mark", { id, folder, on }); } catch (e) { return toast(e.message, 5000); }
   paintList();
   const name = folder === "fav" ? tr("hub.seg.fav", "Избранное") : (S.folders || []).find((f) => f.id === folder)?.name || "";
   toast(on ? tr("hub.mark.on", "Добавлено: {n}", { n: name }) : tr("hub.mark.off", "Убрано: {n}. Чат остался в списке «Все».", { n: name }), 3000);
@@ -853,8 +873,7 @@ function folderForm(fid, putId) {                       // новая папка
     const name = sh.querySelector("#hubFolder").value.trim(); if (!name || busy) return;
     busy = true;
     try {
-      const r = await api("/api/hub/folder", f ? { act: "rename", id: f.id, name } : { act: "create", name });
-      Object.assign(S, { favs: r.favs, folders: r.folders }); closeCard();
+      const r = await changeMarks("/api/hub/folder", f ? { act: "rename", id: f.id, name } : { act: "create", name }); closeCard();
       if (putId) await setMark(putId, r.id, true); else { if (!f) seg = r.id; paintList(); }
     } catch (e) { toast(e.message, 5000); } finally { busy = false; }
   });
@@ -863,7 +882,7 @@ function folderForm(fid, putId) {                       // новая папка
 
 function folderMenu(btn) {
   const f = (S.folders || []).find((x) => x.id === seg); if (!f) return;
-  const act = async (a) => { try { const r = await api("/api/hub/folder", { act: a, id: f.id }); Object.assign(S, { favs: r.favs, folders: r.folders }); } catch (e) { toast(e.message, 5000); } if (bg) paintList(); };
+  const act = async (a) => { try { await changeMarks("/api/hub/folder", { act: a, id: f.id }); } catch (e) { toast(e.message, 5000); } if (bg) paintList(); };
   popMenu(btn, [
     { label: tr("hub.folder.rename", "Переименовать папку"), icon: "edit", run: () => folderForm(f.id) },
     { label: tr("hub.folder.remove", "Убрать папку"), sub: tr("hub.folder.remove_sub", "Чаты останутся в списке «Все»"), icon: "archive", run: async () => {

@@ -313,15 +313,21 @@ class Hub:
         """Положить строку в папку (``FAV`` — «Избранное») или убрать из неё. Сам чат остаётся в общем списке."""
         keys, folder, now = self._keys(key), str(folder or ""), time.time()
         with self._db() as c:
-            if folder != FAV and not c.execute("SELECT 1 FROM folders WHERE id=? AND closed IS NULL",
-                                               (folder,)).fetchone():
-                raise LookupError("такой папки нет")
-            if on:
-                c.execute("INSERT INTO marks (folder, key, at) VALUES (?, ?, ?) ON CONFLICT (folder, key)"
-                          " DO UPDATE SET at=excluded.at, closed=NULL", (folder, keys[0], now))
-            else:
-                c.executemany("UPDATE marks SET closed=? WHERE folder=? AND key=? AND closed IS NULL",
-                              [(now, folder, k) for k in keys])
+            c.execute("BEGIN IMMEDIATE")                       # папку не уберут между проверкой и записью
+            try:
+                if folder != FAV and not c.execute("SELECT 1 FROM folders WHERE id=? AND closed IS NULL",
+                                                   (folder,)).fetchone():
+                    raise LookupError("такой папки нет")
+                if on:
+                    c.execute("INSERT INTO marks (folder, key, at) VALUES (?, ?, ?) ON CONFLICT (folder, key)"
+                              " DO UPDATE SET at=excluded.at, closed=NULL", (folder, keys[0], now))
+                else:
+                    c.executemany("UPDATE marks SET closed=? WHERE folder=? AND key=? AND closed IS NULL",
+                                  [(now, folder, k) for k in keys])
+                c.execute("COMMIT")
+            except BaseException:
+                c.execute("ROLLBACK")
+                raise
         return self.marks()
 
     def folder(self, act: str, fid: str = "", name: str = "") -> dict:
