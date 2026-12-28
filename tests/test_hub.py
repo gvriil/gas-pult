@@ -139,7 +139,7 @@ def test_timeline_merges_channels_marks_source_and_isolates_a_failure(hub, monke
 
 def fake(data, uid=None, hub_on=True):
     return types.SimpleNamespace(panel=types.SimpleNamespace(cfg=types.SimpleNamespace(data=data, hub=hub_on)),
-                                 person=lambda: uid)
+                                 person=lambda: uid, space=lambda: None)
 
 
 @pytest.fixture
