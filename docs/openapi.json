@@ -5570,7 +5570,8 @@
     "x-access": {
      "role": "member",
      "tags": [
-      "SPACE_OK"
+      "SPACE_OK",
+      "SLINK_NO"
      ]
     },
     "security": [
@@ -15093,7 +15094,8 @@
     "x-access": {
      "role": "member",
      "tags": [
-      "SPACE_OK"
+      "SPACE_OK",
+      "SLINK_NO"
      ]
     },
     "security": [
@@ -16438,7 +16440,8 @@
     "x-access": {
      "role": "member",
      "tags": [
-      "SPACE_OK"
+      "SPACE_OK",
+      "SLINK_NO"
      ]
     },
     "security": [
