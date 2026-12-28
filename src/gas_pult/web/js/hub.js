@@ -109,6 +109,13 @@ body:has(.hub-bg) .notices > :has([data-tgo]) { display: none; }   /* «Прой
 .hub-chrow .hub-chtxt small { display: block; color: var(--text-muted); font-size: calc(12px * var(--fz, 1)); }
 .hub-chrow button.x { flex: none; width: 36px; height: 36px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); cursor: pointer; display: grid; place-items: center; }
 .hub-chrow button.x:hover { background: var(--bg-subtle); color: var(--status-danger); }
+@media (max-width: 700px), (pointer: coarse) {          /* палец: зона нажатия не меньше 44 px (T629) */
+  .hub-mbtn { width: 44px; height: 44px; margin: -8px -10px -8px 0; }
+  .hub-qclear { width: 44px; height: 44px; right: 6px; }
+  .hub-tabs .sseg button { min-height: 44px; }
+  .hub-chrow button.x { width: 44px; height: 44px; margin: -6px -8px -6px 0; }
+  .hub-viarow { min-height: 44px; } .hub-viarow select { min-height: 44px; height: 44px; }
+}
 .hub-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; }
 .hub-add select, .hub-add input { min-height: 44px; flex: 1 1 130px; min-width: 0; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-canvas); color: var(--text-primary); font: inherit; }
 .hub-add .btn { width: auto; flex: none; }
