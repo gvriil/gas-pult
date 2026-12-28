@@ -190,8 +190,7 @@ export function goTiles(id, d) {
     typeof isGuest === "function" && isGuest() ? entry("tg", "Telegram", "ответы помощника — в телефон, даже когда страница закрыта", "бот уведомления") : "",
     entry("email", "Почта для входа и оповещений", "вход по коду из письма, второй фактор, письма о важном", "email письмо вход"),
     entry("push", "Уведомления на телефон", "когда помощник ответил или ждёт вас", "пуш уведомления телефон"),
-    meta?.space && CHAN() ? entry("mailbox", "Почта: Gmail, Яндекс, Mail.ru", "адрес и пароль приложения; помощник читает письма, отправка — после «Да»", "почта gmail google яндекс yandex mail.ru мейл письма ящик") : "",
-    meta?.space && ["member", "admin"].includes(meta?.role) ? entry("telemost", "Яндекс Телемост", "создать встречу, прочитать конспект и расшифровку; нужна подписка Яндекс 360", "телемост telemost яндекс yandex видео встреча созвон") : ""].join("");
+    meta?.space && CHAN() ? entry("mailbox", "Почта: Gmail, Яндекс, Mail.ru", "адрес и пароль приложения; помощник читает письма, отправка — после «Да»", "почта gmail google яндекс yandex mail.ru мейл письма ящик") : ""].join("");
   if (id === "data" && meta?.space && ["member", "admin"].includes(meta?.role)) return [   // «Данные» человека пространства (0015)
     entry("gcal", "Календарь Google", "по ссылке iCal — только чтение; ссылка хранится у вашего пространства", "календарь google ical события встречи"),
     `<div class="tile cn-off" aria-disabled="true" data-s="диск документы файлы"><div class="tl-head">${mono("Диск", "drive")}<span class="tl-title">Диск и документы</span></div><small>В пространстве их подключает владелец</small>${askBtn("Диск и документы")}</div>`].join("");
@@ -220,7 +219,6 @@ export function render(box, d, keep) {
       else if (g.dataset.go === "smcp") part("spacemcp").then((m) => m.open());
       else if (g.dataset.go === "icloud") part("calkeys").then((m) => m.icloudSheet(() => typeof loadMcp === "function" && loadMcp(true), { space: !!meta?.space }));
       else if (g.dataset.go === "mailicloud" || g.dataset.go === "mailbox") part("mailbox").then((m) => m.open());
-      else if (g.dataset.go === "telemost") part("spacemcp").then((m) => m.open("", "telemost"));
       else if (g.dataset.go === "gcal") part("spacemcp").then((m) => m.open("", "gcal"));
     });
   }

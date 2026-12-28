@@ -6046,8 +6046,8 @@ $("integrationsView").addEventListener("click", (e) => {
   }
   if ((c || p) && mcpData?.needs_space) return toast(mcpData.needs_space, 6000);   // ссылка без пространства: каталог — для знакомства (T358)
   if (c) return connectorView(mcpData.connectors[+c.dataset.c]);
-  if (p?.dataset.ways) return CONN.ways(mcpData, +p.dataset.p, +p.dataset.ways - 1, mcpForm, connectorView);
-  if (p) return mcpForm(mcpData.presets[+p.dataset.p]);
+  if (p?.dataset.ways) return CONN.ways(mcpData, +p.dataset.p, +p.dataset.ways - 1, presetOpen, connectorView);
+  if (p) return presetOpen(mcpData.presets[+p.dataset.p]);
   if (more) return meta?.space && meta?.role !== "owner" ? part("spacemcp").then((m) => m.open()) : moreView();   // пространство — свой список
 });
 let connTimer = null;
@@ -6090,6 +6090,8 @@ async function startLogin(name, btn) {
     } catch (e) { toast(e.message, 5000); }
   });
 }
+// В пространстве — его форма (ключ у пространства); форма владельца там получала отказ сервера (28.12)
+const presetOpen = (p) => (meta?.space && !FOCUS && meta?.role !== "viewer" ? part("spacemcp").then((m) => m.open("", p.id)) : mcpForm(p));
 function mcpForm(...a) { return part("connviews").then(() => mcpForm(...a)); }   // тело — js/connviews.js
 
 // ---------- модули-агенты: «Новый чат» → «Из модуля» ----------
