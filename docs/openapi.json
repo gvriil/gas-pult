@@ -115,7 +115,8 @@
           "agents": {},
           "unlinked": {},
           "suggest": {},
-          "merge_suggest": {}
+          "merge_suggest": {},
+          "boxes": {}
          }
         }
        }
@@ -12055,6 +12056,54 @@
    }
   },
 
+  "/api/hub/mark": {
+   "post": {
+    "summary": "чат или человек (id) в «Избранное» или в папку (folder) и обратно (on: true | false)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_mark",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "on": {},
+         "id": {},
+         "folder": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/passkeys/options": {
    "post": {
     "summary": "Новый ключ входа: параметры WebAuthn",
@@ -12306,6 +12355,54 @@
         "properties": {
          "second_factor": {},
          "notify": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/hub/folder": {
+   "post": {
+    "summary": "папка мессенджера: act create | rename | remove | restore (id, name); чаты остаются",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_folder",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "act": {},
+         "id": {},
+         "name": {}
         }
        }
       }

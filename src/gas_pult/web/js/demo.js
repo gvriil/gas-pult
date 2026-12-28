@@ -719,7 +719,12 @@ function demoApi(path, body) {
       free: [
         { svc: "max", chat: "42", title: L2("Анна (склад)", "Anna (warehouse)"), ts: now - 600, line: L2("Привезли витрины, куда ставить?", "Display cases arrived, where to put them?"), channel: "MAX", unread: 1 },
         { svc: "mail", chat: "b:7", title: L2("Магазин", "Store"), ts: now - 3000, line: L2("Счёт на оплату № 412", "Invoice #412 for payment"), channel: L2("Почта", "Mail"), unread: 1 },
+        { svc: "whatsapp", chat: "77@g.us", kind: "group", title: L2("Смена · Север", "Shift · North"), ts: now - 2100, line: L2("Приёмку закрыли, расхождений нет", "Receiving closed, no discrepancies"), channel: "WhatsApp", unread: 0 },
+        { svc: "telegram", chat: "-1009", kind: "channel", title: L2("Новости поставщика", "Supplier news"), ts: now - 9000, line: L2("График отгрузок на январь", "January delivery schedule"), channel: "Telegram", unread: 0 },
+        { svc: "mail", chat: "work:3", title: L2("Бухгалтерия", "Accounting"), ts: now - 12000, line: L2("Акт сверки за декабрь", "December reconciliation"), channel: L2("Почта", "Mail"), unread: 0 },
       ],
+      boxes: [{ box: "b", who: "sh***@gmail.com", logo: "gmail" }, { box: "work", who: "of***@yandex.ru", logo: "yandex" }],
+      favs: ["e-1"], folders: [{ id: "f-1", name: L2("Поставщики", "Suppliers"), keys: ["e-4", "u:telegram:-1009"] }],
       feeds: {
         "e-1": [
           { from: L2("Анна", "Anna"), ts: now - 7200, text: L2("Добрый день! Машина с витринами выехала со склада, будет около семи.", "Hello! The truck with display cases left the depot, arriving around 7."), mine: false, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
@@ -747,9 +752,23 @@ function demoApi(path, body) {
         { svc: "telegram", title: "Telegram", state: "login", text: L2("нужен вход", "sign in needed"), who: "" },
       ],
       merge_suggest: H.people.some((x) => x.id === "e-3") ? [{ a: { id: "e-1", name: annaName }, b: { id: "e-3", name: annaName.toLowerCase() }, why: L2("то же имя", "same name") }] : [],
-      people: H.people, agents: [], unlinked: H.free,
+      people: H.people, agents: [], unlinked: H.free, boxes: H.boxes, favs: H.favs, folders: H.folders,
       suggest: H.free.filter((c) => c.title === annaName).map((c) => ({ svc: c.svc, chat: c.chat, entity: "e-1", name: annaName, why: L2("то же имя", "same name") })),
     });
+    if (p0 === "/api/hub/mark") {
+      const put = (keys) => [...keys.filter((k) => k !== body.id), ...(body.on ? [body.id] : [])];
+      if ((body.folder || "fav") === "fav") H.favs = put(H.favs);
+      else H.folders = H.folders.map((f) => (f.id === body.folder ? { ...f, keys: put(f.keys) } : f));
+      return Promise.resolve({ favs: H.favs, folders: H.folders });
+    }
+    if (p0 === "/api/hub/folder") {
+      let id = body.id;
+      if (body.act === "create") { id = "f-" + Date.now(); H.folders = [...H.folders, { id, name: body.name, keys: [] }]; }
+      if (body.act === "rename") H.folders = H.folders.map((f) => (f.id === id ? { ...f, name: body.name } : f));
+      if (body.act === "remove") { H.gone = H.folders.find((f) => f.id === id); H.folders = H.folders.filter((f) => f.id !== id); }
+      if (body.act === "restore" && H.gone) H.folders = [...H.folders, H.gone];
+      return Promise.resolve({ id, favs: H.favs, folders: H.folders });
+    }
     if (p0 === "/api/hub/feed") {
       const qid = new URL("http://x" + path).searchParams.get("id") || "e-1";
       const ent = H.people.find((x) => x.id === qid) || H.people[0];
