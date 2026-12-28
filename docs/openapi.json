@@ -4731,7 +4731,8 @@
          "host": {},
          "smtp_host": {},
          "imap_port": {},
-         "smtp_port": {}
+         "smtp_port": {},
+         "service": {}
         }
        }
       }
@@ -10502,7 +10503,7 @@
 
   "/api/mailbox/detect": {
    "post": {
-    "summary": "по адресу: сервис, серверы IMAP/SMTP, где взять пароль приложения",
+    "summary": "по адресу: сервис и где взять пароль; свой домен — выбор поставщика (service)",
     "tags": [
      "Прочее"
     ],
@@ -10522,7 +10523,8 @@
        "schema": {
         "type": "object",
         "properties": {
-         "email": {}
+         "email": {},
+         "service": {}
         }
        }
       }

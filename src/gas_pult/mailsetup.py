@@ -52,6 +52,22 @@ PRESETS = {
                 "oauth": True, "pw": "",
                 "note": "Microsoft не принимает пароли по IMAP — нужен вход через Microsoft (OAuth)."},
 }
+# Почта на своём домене (владелец 28.12: человек отмечает поставщика, а не вводит серверы и порты). ``mx`` — по какой
+# записи MX домена поставщик узнаётся сам; ``plain`` — пароль самого ящика, отдельного пароля приложения у хостинга нет.
+# Серверы проверены соединением 28.12.
+_HOST = "Пароль — тот же, с которым вы входите в этот ящик."
+OWN = {
+    "gmail": {"title": "Google Workspace", "mx": ("google.com", "googlemail.com")},
+    "yandex": {"title": "Яндекс 360", "mx": ("yandex.net", "yandex.ru")},
+    "mailru": {"title": "Mail.ru / VK WorkSpace", "mx": ("mail.ru",)},
+    "outlook": {"title": "Microsoft 365", "mx": ("outlook.com",)},
+    "beget": {"title": "Beget", "mx": ("beget.com", "beget.ru"), "imap": "imap.beget.com", "smtp": "smtp.beget.com",
+              "smtp_port": 465, "pw": "", "note": _HOST, "plain": True},
+    "timeweb": {"title": "Timeweb", "mx": ("timeweb.ru",), "imap": "imap.timeweb.ru", "smtp": "smtp.timeweb.ru",
+                "smtp_port": 465, "pw": "", "note": _HOST, "plain": True},
+    "regru": {"title": "REG.RU", "mx": ("hosting.reg.ru",), "imap": "mail.hosting.reg.ru",
+              "smtp": "mail.hosting.reg.ru", "smtp_port": 465, "pw": "", "note": _HOST, "plain": True},
+}
 DOMAIN = {d: k for k, v in PRESETS.items() for d in v["domains"]}
 
 
@@ -88,7 +104,70 @@ def _open(host: str, port: int) -> bool:
         return False
 
 
-def detect(addr: str, probe: bool = True) -> dict:
+def _skip(b: bytes, i: int) -> int:
+    while b[i]:
+        if b[i] & 0xC0 == 0xC0:
+            return i + 2
+        i += b[i] + 1
+    return i + 1
+
+
+def _dname(b: bytes, i: int) -> str:
+    out, hops = [], 0
+    while b[i] and hops < 20:
+        if b[i] & 0xC0 == 0xC0:
+            i, hops = ((b[i] & 0x3F) << 8) | b[i + 1], hops + 1
+            continue
+        out.append(b[i + 1:i + 1 + b[i]].decode("ascii", "replace"))
+        i += b[i] + 1
+    return ".".join(out).lower()
+
+
+def mx_hosts(dom: str, timeout: float = 3.0) -> list[str]:
+    """Почтовые серверы домена (запись MX) — запрос к серверу имён этой машины, без внешних служб. Нет ответа — []."""
+    try:
+        with open("/etc/resolv.conf", encoding="utf-8") as f:
+            ns = next((x.split()[1] for x in f if x.startswith("nameserver") and len(x.split()) > 1), "127.0.0.53")
+        qid = os.urandom(2)
+        name = b"".join(bytes([len(p)]) + p for p in dom.encode("idna").split(b".") if p) + b"\0"
+        with socket.socket(socket.AF_INET6 if ":" in ns else socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.settimeout(timeout)
+            s.connect((ns, 53))
+            s.send(qid + b"\1\0\0\1\0\0\0\0\0\0" + name + b"\0\x0f\0\1")
+            b = s.recv(4096)
+        if b[:2] != qid:
+            return []
+        i, out = _skip(b, 12) + 4, []
+        for _ in range(int.from_bytes(b[6:8])):
+            i = _skip(b, i)
+            kind, size = int.from_bytes(b[i:i + 2]), int.from_bytes(b[i + 8:i + 10])
+            i += 10
+            if kind == 15:
+                out.append((int.from_bytes(b[i:i + 2]), _dname(b, i + 2)))
+            i += size
+        return [h for _, h in sorted(out) if h]
+    except (OSError, UnicodeError, IndexError, ValueError):
+        return []
+
+
+def guess(dom: str) -> str:
+    """Поставщик своего домена по MX (id из ``OWN``) или пусто."""
+    for h in mx_hosts(dom):
+        for k, v in OWN.items():
+            if any(h == m or h.endswith("." + m) for m in v["mx"]):
+                return k
+    return ""
+
+
+def _own(dom: str, key: str) -> dict:
+    """Настройки ящика на своём домене у поставщика, которого отметил человек."""
+    p = {**PRESETS.get(key, {}), **OWN[key]}
+    return {"service": key, "title": p["title"], "imap": p["imap"], "imap_port": 993, "smtp": p["smtp"],
+            "smtp_port": p["smtp_port"], "starttls": bool(p.get("starttls")), "pw_url": p["pw"], "note": p["note"],
+            "oauth": bool(p.get("oauth")), "manual": False, "plain": bool(p.get("plain")), "own": True}
+
+
+def detect(addr: str, probe: bool = True, service: str = "") -> dict:
     """Адрес → {service, title, imap, smtp, ports, pw (где взять пароль), oauth, manual}. Известный сервис — по домену;
     свой домен — по подбору имён (``probe``); не нашлось — ``manual``: человек вводит серверы сам."""
     dom = _domain(addr)
@@ -98,6 +177,11 @@ def detect(addr: str, probe: bool = True) -> dict:
         return {"service": key, "title": p["title"], "imap": p["imap"], "imap_port": 993, "smtp": p["smtp"],
                 "smtp_port": p["smtp_port"], "starttls": bool(p.get("starttls")), "pw_url": p["pw"],
                 "note": p["note"], "oauth": bool(p.get("oauth")), "manual": False}
+    if service in OWN:                                   # человек отметил поставщика: серверы и порты уже известны
+        return _own(dom, service)
+    if service != "other" and probe:                     # свой домен: сначала спросить поставщика, а не порты
+        return {"service": "custom", "title": dom, "ask": True, "guess": guess(dom), "oauth": False, "manual": False,
+                "choices": [{"id": k, "title": v["title"]} for k, v in OWN.items()]}
     out = {"service": "custom", "title": dom, "imap": "", "imap_port": 993, "smtp": "", "smtp_port": 465,
            "starttls": False, "pw_url": "", "oauth": False, "manual": True,
            "note": "Свой домен: пароль почты или пароль приложения — как у вашего хостинга."}
@@ -195,11 +279,11 @@ def _status_file(name: str, kdir: Path | None = None) -> Path:
 
 
 def connect(addr: str, password: str, host: str = "", smtp_host: str = "", imap_port: int = 993,
-            smtp_port: int = 0, check=True, kdir: Path | None = None) -> dict:
+            smtp_port: int = 0, check=True, kdir: Path | None = None, service: str = "") -> dict:
     """Подключить ящик: серверы — сами (или руками для исключений), проверка приёма и отправки по отдельности;
     ящик сохраняется, если вход по IMAP прошёл (отправка — отдельным флагом в ответе)."""
     addr = str(addr or "").strip().lower()
-    det = detect(addr, probe=not host)
+    det = detect(addr, probe=not host, service=str(service or "") or "other")
     if det["oauth"]:
         return {"ok": False, "state": "oauth", "title": det["title"], "why": det["note"]}
     cfg = {"user": addr, "app_password": str(password or "").strip(), "imap": host or det["imap"],
