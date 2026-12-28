@@ -183,7 +183,8 @@ class SessionsPart:
                         else int(ctx.group(1)) if ctx else None,
                         # на чём работает сессия: снимок строки статуса, «🤖 …» на экране, иначе — модель из журнала
                         "model": self.human_model(w, pi["model"] or w.get("asked") or "") if pi else self.shown_model(
-                            w, st, snap, mdl.group(1).strip() if mdl else "", rev, home, sid),
+                            w, st, snap, mdl.group(1).strip() if mdl else "", rev, home, sid,
+                            float(when.get("said") or 0)),
                         "harness": harness.of(w).name if harness.is_agent(w) else "",     # какой агент (добавлено)
                         "usage": pi["usage"] if pi else None,     # окно Pi: ↑↓ токены, $, контекст (добавлено)
                         # уровень усилий: выбранный в пульте (и «авто») важнее того, что Claude Code показал в строке
@@ -357,11 +358,18 @@ class SessionsPart:
         have = space_agy.models(w["space"]) if w.get("space") else agy_journal.models_cached().get("models") or []
         return agy_journal.title_of(raw, have)
 
-    def shown_model(self, w: dict, st: dict, snap: dict | None, on_screen: str, rev: str, home, sid: str) -> str:
+    def shown_model(self, w: dict, st: dict, snap: dict | None, on_screen: str, rev: str, home, sid: str,
+                    answered: float = float("inf")) -> str:
         """Модель окна для человека. Строка статуса и журнал помнят и прежнего поставщика этого разговора: окно стояло
         на подписке Claude, а подпись была «Kimi» (16.12). Чужую для нынешнего поставщика модель не показываем —
         вместо неё та, с которой окно запущено; неизвестна — пусто (панель покажет имя поставщика)."""
         h, profile, snap = harness.of(w), w.get("profile") or "claude", snap or {}
+        born, asked = float(w.get("born") or 0), str(w.get("asked") or "")
+        # Модель сменили (окно перезапущено), а ответа на новой ещё не было: журнал и снимок строки статуса помнят
+        # прежнюю — человек видел «переключено» и старое имя (28.12). До первого ответа — та, с которой запущено окно
+        fresh = max(float(snap.get("at") or 0), answered) < born and not on_screen
+        if fresh and h.name == harness.DEFAULT and asked not in ("", "default"):
+            return asked.capitalize() if asked.isalpha() else transcripts.model_title(asked)
         seen = snap.get("model") or on_screen or self.model_of(w["path"], rev, home, sid, h)
         name = (snap.get("model_id") or seen) if snap.get("model") else seen
         if h.name == "antigravity":

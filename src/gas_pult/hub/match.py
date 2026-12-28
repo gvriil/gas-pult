@@ -237,3 +237,118 @@ def _different(a: Unit, b: Unit, diff: set) -> bool:
 
 def _card(u: Unit) -> dict:
     return {"key": u.key, "name": u.name, "entity": u.entity, "refs": [list(r) for r in u.refs]}
+
+
+# ---------- действия по предложению: только после подтверждения человека, всё обратимо ----------
+APPLY_MAX = 50
+ADDRESS_SVC = ("mail",)                                      # у почты «чат» — сам адрес: привязываем как значение
+
+
+def _pick(hub: store.Hub, a_key: str, b_key: str, rows=None) -> dict:
+    res = find(hub, rows)
+    for lv in LEVELS:
+        for p in res[lv]:
+            if {p["a"]["key"], p["b"]["key"]} == {a_key, b_key}:
+                return p
+    raise LookupError("такого предложения уже нет — обновите список")
+
+
+def _plan(hub: store.Hub, p: dict) -> dict:
+    a, b = p["a"], p["b"]
+    ents = [x for x in (a, b) if x["entity"]]
+    if len(ents) == 2:
+        e = {x["id"]: x for x in hub.listing()}
+        first, second = sorted(ents, key=lambda x: (not e[x["entity"]]["user"], -len(e[x["entity"]]["channels"]),
+                                                    x["name"]))
+        pv = hub.merge_preview(first["entity"], second["entity"])
+        return {"act": "merge", "into": first["entity"], "from": second["entity"], "moves": len(pv["moves"])}
+    if ents:
+        other = b if ents[0] is a else a
+        return {"act": "link", "into": ents[0]["entity"], "refs": other["refs"], "moves": len(other["refs"])}
+    return {"act": "new", "name": max((a["name"], b["name"]), key=len), "refs": a["refs"] + b["refs"],
+            "moves": len(a["refs"]) + len(b["refs"])}
+
+
+def preview(hub: store.Hub, pairs: list, rows=None) -> list[dict]:
+    """Что произойдёт с каждой отмеченной парой — без изменений (для окна «Объединить выбранные»)."""
+    out = []
+    for ka, kb in list(pairs)[:APPLY_MAX]:
+        try:
+            p = _pick(hub, str(ka), str(kb), rows)
+            out.append({"a": p["a"]["name"], "b": p["b"]["name"], "level": p["level"], "why": p["why"],
+                        **_plan(hub, p)})
+        except (LookupError, ValueError) as e:
+            out.append({"error": str(e)[:120], "keys": [str(ka), str(kb)]})
+    return out
+
+
+def _link(hub: store.Hub, eid: str, refs: list) -> list[str]:
+    cids = []
+    for svc, chat in refs:
+        if hub.owner_of(svc, chat) is not None:
+            continue
+        ch = (hub.add_channel(eid, svc, value=chat, confirmed=True) if svc in ADDRESS_SVC
+              else hub.add_channel(eid, svc, chat=chat, confirmed=True))
+        cids.append(ch["id"])
+    return cids
+
+
+def merge_pairs(hub: store.Hub, pairs: list, confirmed: bool = False, rows=None) -> dict:
+    """Объединить отмеченные пары — только с ``confirmed``. Ничего не удаляется: сущности объединяются флагом, чаты
+    привязываются каналом. Один сбой не отменяет остальных. ``undo`` — обратные действия для кнопки «Отменить»."""
+    if not confirmed:
+        raise PermissionError("объединяет человек: подтвердите")
+    done, skipped, undo = [], [], []
+    for ka, kb in list(pairs)[:APPLY_MAX]:
+        try:
+            p = _pick(hub, str(ka), str(kb), rows)
+            plan = _plan(hub, p)
+            if plan["act"] == "merge":
+                hub.merge(plan["into"], plan["from"], confirmed=True)
+                undo.append({"op": "unmerge", "id": plan["from"]})
+            elif plan["act"] == "link":
+                undo += [{"op": "unlink", "id": c} for c in _link(hub, plan["into"], plan["refs"])]
+            else:
+                eid = hub.add_entity("human", plan["name"])["id"]
+                undo.append({"op": "archive", "id": eid})
+                undo += [{"op": "unlink", "id": c} for c in _link(hub, eid, plan["refs"])]
+            done.append({"keys": [str(ka), str(kb)], "act": plan["act"]})
+        except (LookupError, ValueError, PermissionError) as e:
+            skipped.append({"keys": [str(ka), str(kb)], "why": str(e)[:120]})
+    return {"done": done, "skipped": skipped, "undo": undo}
+
+
+def undo(hub: store.Hub, ops: list) -> dict:
+    """«Отменить»: вернуть как было — снять флаг объединения, закрыть привязку, убрать созданного человека в архив
+    (данные остаются). Только эти три действия."""
+    n = 0
+    for o in list(ops or [])[:APPLY_MAX * 6]:
+        try:
+            if o.get("op") == "unmerge":
+                hub.unmerge(str(o["id"]))
+            elif o.get("op") == "unlink":
+                hub.unlink(str(o["id"]))
+            elif o.get("op") == "archive":
+                hub.edit_entity(str(o["id"]), archived=True)
+            else:
+                continue
+            n += 1
+        except (LookupError, ValueError, KeyError):
+            continue
+    return {"undone": n}
+
+
+def _keys(card: dict) -> set:
+    return {f"{s}|{ch}" for s, ch in card["refs"]} | ({"e|" + card["entity"]} if card["entity"] else set())
+
+
+def different(hub: store.Hub, pairs: list, rows=None) -> dict:
+    """«Разные люди»: запомнить отмеченные пары; больше не предлагаем."""
+    n = 0
+    for ka, kb in list(pairs)[:APPLY_MAX]:
+        try:
+            p = _pick(hub, str(ka), str(kb), rows)
+        except LookupError:
+            continue
+        n += hub.distinct_add(_keys(p["a"]), _keys(p["b"]))
+    return {"marked": n}

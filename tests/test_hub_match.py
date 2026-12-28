@@ -133,3 +133,67 @@ def test_loose_keys_and_given_names():
     assert match.loose("Константин") == match.loose("Konstantin")
     assert match.loose("Королёва") == match.loose("Koroleva")
     assert match.given("костя") == "константин" and match.given("вера") == "вера"
+
+
+# ---------- действия: предпросмотр, объединение, отмена, «Разные люди» ----------
+def pair(res, level="exact"):
+    p = res[level][0]
+    return [p["a"]["key"], p["b"]["key"]]
+
+
+def test_two_unlinked_chats_become_one_new_person_and_undo_archives_it(tmp_path):
+    rows = [S("max", "1", "phone", "79120000001"), S("max", "1", "name", "Анна К."),
+            S("telegram", "2", "phone", "79120000001"), S("telegram", "2", "name", "Аня Королёва")]
+    hub, res = run(tmp_path, rows)
+    pv = match.preview(hub, [pair(res)], rows)
+    assert pv[0]["act"] == "new" and pv[0]["moves"] == 2 and not hub.listing()      # предпросмотр ничего не меняет
+    with __import__("pytest").raises(PermissionError):
+        match.merge_pairs(hub, [pair(res)], rows=rows)
+    out = match.merge_pairs(hub, [pair(res)], confirmed=True, rows=rows)
+    assert len(out["done"]) == 1 and not out["skipped"]
+    (ent,) = hub.listing()
+    assert sorted((c["svc"], c["chat"]) for c in ent["channels"]) == [("max", "1"), ("telegram", "2")]
+    assert match.find(hub, rows)["counts"]["exact"] == 0                             # уже вместе
+    assert match.undo(hub, out["undo"]) == {"undone": 3}
+    assert not hub.listing() and len(hub.listing(archived=True)) == 1                # человек в архиве, данные целы
+    assert match.find(hub, rows)["counts"]["exact"] == 1                             # снова предлагается
+
+
+def test_person_plus_chat_is_linked_and_two_people_are_merged_with_undo(tmp_path):
+    rows = [S("max", "1", "phone", "79120000001"), S("telegram", "2", "phone", "79120000001"),
+            S("whatsapp", "3@lid", "phone", "79120000002"), S("whatsapp", "3@lid", "name", "Вера К."),
+            S("mail", "v@f.ru", "email", "v@f.ru"), S("mail", "v@f.ru", "name", "Вера К.")]
+    hub, res = run(tmp_path, rows, [("Анна", [("max", "1")]), ("Вера К.", [("whatsapp", "3@lid")])])
+    out = match.merge_pairs(hub, [pair(res)], confirmed=True, rows=rows)
+    assert out["done"][0]["act"] == "link" and out["undo"][0]["op"] == "unlink"
+    ent = {e["name"]: e for e in hub.listing()}["Анна"]
+    assert {c["svc"] for c in ent["channels"]} == {"max", "telegram"}
+    match.undo(hub, out["undo"])
+    assert {c["svc"] for c in {e["name"]: e for e in hub.listing()}["Анна"]["channels"]} == {"max"}
+
+
+def test_two_people_are_merged_by_flag_and_undo_removes_the_flag(tmp_path):
+    rows = [S("max", "1", "phone", "79120000001"), S("telegram", "2", "phone", "79120000001")]
+    hub, res = run(tmp_path, rows, [("Анна К.", [("max", "1")]), ("Аня К.", [("telegram", "2")])])
+    out = match.merge_pairs(hub, [pair(res)], confirmed=True, rows=rows)
+    assert out["done"][0]["act"] == "merge" and out["undo"][0]["op"] == "unmerge"
+    (main,) = hub.listing()
+    assert len(main["channels"]) == 2 and len(main["merged"]) == 1
+    match.undo(hub, out["undo"])
+    assert len(hub.listing()) == 2
+
+
+def test_different_people_through_the_api_functions_and_unknown_pair_is_skipped(tmp_path):
+    rows = [S("max", "1", "phone", "79120000001"), S("telegram", "2", "phone", "79120000001")]
+    hub, res = run(tmp_path, rows)
+    assert match.different(hub, [pair(res)], rows) == {"marked": 1}
+    assert match.find(hub, rows)["counts"]["exact"] == 0
+    out = match.merge_pairs(hub, [["max|9", "telegram|9"]], confirmed=True, rows=rows)
+    assert not out["done"] and "уже нет" in out["skipped"][0]["why"]
+
+
+def test_routes_are_member_only_scoped_and_never_send():
+    from gas_pult import access, api_spec
+    new = {"/api/hub/matches", "/api/hub/signals", "/api/hub/match"}
+    assert new <= set(access.HUB) <= access.SPACE_CLOSED and new <= access.MEMBER_ONLY
+    assert all(p in api_spec.scan() for p in new)

@@ -164,6 +164,11 @@ class Hub:
                           (svc, chat)).fetchone()
         return self.get(r["entity_id"]) if r else None
 
+    def open_chats(self) -> list[dict]:
+        """Все привязанные сейчас чаты (канал, чат) — одним запросом."""
+        with self._db() as c:
+            return [dict(r) for r in c.execute("SELECT svc, chat FROM channels WHERE closed IS NULL AND chat<>''")]
+
     def history(self, eid: str, limit: int = 50) -> list[dict]:
         with self._db() as c:
             return [dict(r) for r in c.execute("SELECT * FROM journal WHERE entity_id=? ORDER BY n DESC LIMIT ?",

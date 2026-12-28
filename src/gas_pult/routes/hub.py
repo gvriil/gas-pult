@@ -3,6 +3,7 @@
 У владельца и у участника — своя база в своей папке (``messengers.person``): чужие каналы не видны. Отправки здесь нет.
 Выключатель — ``hub = false`` в config.toml."""
 
+import contextvars
 import re
 import threading
 import urllib.parse
@@ -36,10 +37,12 @@ def hub_get(self, q: dict):
         hub = _hub()
         ents = hub.listing()
         rows = inbox.gather()
-        free = feed.unlinked(rows, hub)
-        return {"enabled": True, "lights": feed.lights(), "people": [e for e in ents if e["kind"] == "human"],
-                "agents": [e for e in ents if e["kind"] == "agent"], "unlinked": free[:100],
-                "suggest": feed.suggest(free, ents), "merge_suggest": hub.merge_suggest()}
+        lights = feed.lights()
+        free = feed.all_chats(feed.unlinked(rows, hub), hub, [x["svc"] for x in lights if x["state"] == "ok"])
+        return {"enabled": True, "lights": lights, "people": [e for e in ents if e["kind"] == "human"],
+                "agents": [e for e in ents if e["kind"] == "agent"], "unlinked": free[:300],
+                "suggest": feed.suggest([c for c in free if c["kind"] == "user"], ents),
+                "merge_suggest": hub.merge_suggest()}
 
 
 def hub_feed(self, q: dict):
@@ -139,6 +142,58 @@ def _run(svc: str, pid: str, hub: store.Hub, op: str) -> None:
         hub.send_set(op, "sent")
 
 
+_WHY: dict[str, str] = {}                               # почему не ушло (операция → причина): показать человеку
+
+
+def _run_space(p: dict, hub: store.Hub, op: str, approvals) -> None:
+    """Отправка из пространства: тот же исполнитель, что у «Да» на черновик канала (``member_reply``)."""
+    from gas_pult import member_reply
+    try:
+        err = member_reply._send_message(p, approvals)
+    except BaseException:
+        hub.send_set(op, "unknown")
+        raise
+    if err and err != member_reply.UNKNOWN:
+        if len(_WHY) > 200:
+            _WHY.clear()
+        _WHY[op] = err[:200]
+    hub.send_set(op, "sent" if not err else "unknown" if err == member_reply.UNKNOWN else "failed")
+
+
+def _where(hub: store.Hub, b: dict) -> tuple[dict, dict]:
+    """Кому: канал человека (``id``, ``cid``) или сам чат — группа либо собеседник без карточки (``svc``, ``chat``
+    без ``id``). Чат без карточки берём только из списка чатов мессенджера: адрес вручную не проходит."""
+    if not b.get("id"):
+        from gas_pult import member_reply
+        svc, chat = str(b.get("svc") or ""), str(b.get("chat") or "")
+        if svc not in M.SERVICES or not chat:
+            raise ValueError("отсюда уходят только сообщения мессенджеров; письмо — через «Входящие»")
+        name = member_reply.target(svc, chat)
+        if not name:
+            raise LookupError("этого чата нет в списке мессенджера — обновите список")
+        if name.startswith("канал: "):
+            raise ValueError("это канал — писать в него нельзя")
+        return {"id": "", "name": name}, {"id": f"{svc}:{chat}", "svc": svc, "chat": chat}
+    ent = hub.get(str(b["id"]))
+    if ent.get("archived") or ent.get("merged_into"):
+        raise ValueError("карточка в архиве или объединена с другой — откройте основную и отправьте оттуда")
+    ch = next((c for c in ent["channels"] if c["id"] == str(b.get("cid") or "") and c["chat"]), None)
+    if ch is None:
+        raise LookupError("такого канала у этого человека нет, он разъединён или без чата — обновите карточку")
+    if (str(b.get("svc") or ""), str(b.get("chat") or "")) != (ch["svc"], ch["chat"]):
+        raise ValueError("привязка канала изменилась после вашего выбора — проверьте адрес и выберите снова")
+    return ent, ch
+
+
+def _journal(self, hub: store.Hub, ent: dict, ch: dict, pid: str, n: int) -> None:
+    """След отправки без текста; его сбой отправку не повторяет."""
+    try:
+        hub.log_send(ent["id"], ch["id"], ch["svc"], n)
+        self.audit("hub_send", pid, svc=ch["svc"][:24], n=n)
+    except Exception as e:
+        print("hub_send: журнал:", type(e).__name__, flush=True)
+
+
 def hub_send(self, b: dict):
     """POST /api/hub/send — отправить текст человеку по выбранному каналу кнопкой в панели (нажатие и есть «Да»)"""
     _need(self)
@@ -150,17 +205,11 @@ def hub_send(self, b: dict):
     if not _OP.fullmatch(op):
         raise ValueError("нет номера операции — обновите страницу")
     with scope(self):
-        if M.person_base() is not None:
+        space = bool(M.space_slug())
+        if M.person_base() is not None and not space:
             raise ValueError("отправка из «Мессенджера» у участника — следующим шагом; пока — «Входящие» и «Да»")
         hub = _hub()
-        ent = hub.get(str(b.get("id") or ""))
-        if ent.get("archived") or ent.get("merged_into"):
-            raise ValueError("карточка в архиве или объединена с другой — откройте основную и отправьте оттуда")
-        ch = next((c for c in ent["channels"] if c["id"] == str(b.get("cid") or "") and c["chat"]), None)
-        if ch is None:
-            raise LookupError("такого канала у этого человека нет, он разъединён или без чата — обновите карточку")
-        if (str(b.get("svc") or ""), str(b.get("chat") or "")) != (ch["svc"], ch["chat"]):
-            raise ValueError("привязка канала изменилась после вашего выбора — проверьте адрес и выберите снова")
+        ent, ch = _where(hub, b)
         if ch["svc"] not in M.SERVICES:
             raise ValueError("отсюда пока уходят только сообщения мессенджеров; письмо — через «Входящие»")
         text = str(b.get("text") or "").strip()
@@ -175,6 +224,14 @@ def hub_send(self, b: dict):
                 raise ValueError(UNKNOWN + " — «Отправить всё равно», если вы проверили")
             return {"ok": True, "dup": True, "op": r["op"], "state": r["state"], "id": r.get("pid", ""), "svc": svc,
                     "to": ent["name"]}
+        if space:                                                 # мост и черновик — в папке пространства
+            if not hub.send_grant(op, op):
+                return {"ok": True, "dup": True, "op": op, "state": "granted", "svc": svc, "to": ent["name"]}
+            _journal(self, hub, ent, ch, op, len(text))
+            ctx = contextvars.copy_context()
+            threading.Thread(target=ctx.run, args=(_run_space, {"svc": svc, "chat": ch["chat"], "body": text}, hub, op,
+                                                   self.panel.approvals), daemon=True).start()
+            return {"ok": True, "op": op, "state": "granted", "svc": svc, "to": ent["name"]}
         try:
             d = inbox.reply({"svc": svc, "chat": ch["chat"], "from": ent["name"]}, text)   # тот же черновик, что у «Да»
             pid = str(d["id"])
@@ -186,11 +243,7 @@ def hub_send(self, b: dict):
             return {"ok": True, "dup": True, "op": op, "state": "granted", "id": pid, "svc": svc, "to": ent["name"]}
         self.panel.approvals.grant("", svc, pid, digest)                                   # «Да» — этим нажатием
         inbox.mark_own(self.panel.cfg.data, svc, pid)
-        try:                                                      # журнал — после «Да», его сбой отправку не повторяет
-            hub.log_send(ent["id"], ch["id"], svc, len(text))
-            self.audit("hub_send", pid, svc=svc[:24], n=len(text))                      # без текста
-        except Exception as e:
-            print("hub_send: журнал:", type(e).__name__, flush=True)
+        _journal(self, hub, ent, ch, pid, len(text))
         threading.Thread(target=_run, args=(svc, pid, hub, op), daemon=True).start()
         return {"ok": True, "op": op, "state": "granted", "id": pid, "svc": svc, "to": ent["name"]}
 
@@ -204,7 +257,7 @@ def hub_send_state(self, q: dict):
         r = _hub().send_get(str(q.get("op") or ""))
         if r is None:
             raise LookupError("такой операции нет")
-        return {"op": r["op"], "state": r["state"], "svc": r["svc"]}
+        return {"op": r["op"], "state": r["state"], "svc": r["svc"], "why": _WHY.get(r["op"], "")}
 
 
 def hub_entity(self, b: dict):
@@ -248,7 +301,43 @@ def hub_user(self, b: dict):
         raise ValueError("действие: link, unlink")
 
 
+def hub_matches(self, q: dict):
+    """GET /api/hub/matches — «Возможные совпадения»: Точно, Вероятно, возможно тёзки (только чтение, из базы)"""
+    _need(self)
+    with scope(self):
+        from gas_pult.hub import match
+        return match.find(_hub())
+
+
+def hub_signals(self, b: dict):
+    """POST /api/hub/signals — собрать признаки контактов (телефон, почта, ник, имя); в ответе только числа"""
+    _need(self)
+    with scope(self):
+        from gas_pult.hub import signals
+        rows = inbox.gather()
+        return signals.collect(_hub(), rows, bodies=signals.mail_bodies([r for r in rows if r.get("svc") == "mail"]))
+
+
+def hub_match(self, b: dict):
+    """POST /api/hub/match — act: preview | merge | undo | different; пары — [[ключ, ключ]]; merge только с confirmed"""
+    _need(self)
+    with scope(self):
+        from gas_pult.hub import match
+        act, hub = str(b.get("act") or ""), _hub()
+        pairs = [p for p in (b.get("pairs") or []) if isinstance(p, (list, tuple)) and len(p) == 2]
+        if act == "preview":
+            return {"items": match.preview(hub, pairs)}
+        if act == "merge":
+            return match.merge_pairs(hub, pairs, confirmed=b.get("confirmed") is True)
+        if act == "undo":
+            return match.undo(hub, [o for o in (b.get("undo") or []) if isinstance(o, dict)])
+        if act == "different":
+            return match.different(hub, pairs)
+        raise ValueError("act: preview, merge, undo или different")
+
+
 GET = {"/api/hub": hub_get, "/api/hub/feed": hub_feed, "/api/hub/import": hub_import_get,
-       "/api/hub/send/state": hub_send_state}
+       "/api/hub/send/state": hub_send_state, "/api/hub/matches": hub_matches}
 POST = {"/api/hub/entity": hub_entity, "/api/hub/channel": hub_channel, "/api/hub/user": hub_user,
-        "/api/hub/import": hub_import, "/api/hub/merge": hub_merge, "/api/hub/send": hub_send}
+        "/api/hub/import": hub_import, "/api/hub/merge": hub_merge, "/api/hub/send": hub_send,
+        "/api/hub/signals": hub_signals, "/api/hub/match": hub_match}

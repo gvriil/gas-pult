@@ -101,7 +101,8 @@ class Telegram:
         out = []
         async for d in c.iter_dialogs(limit=min(int(limit), 200)):
             kind = "user" if d.is_user else "group" if d.is_group else "channel"
-            out.append({"id": str(d.id), "name": d.name or "", "unread": d.unread_count, "kind": kind})
+            out.append({"id": str(d.id), "name": d.name or "", "unread": d.unread_count, "kind": kind,
+                        "last": d.date.timestamp() if d.date else 0})
         return {"chats": out}
 
     async def contacts(self, limit: int = 300) -> dict:

@@ -35,7 +35,7 @@ def human(tmp_path, via="browser", uid=None, own_origin=True, headers=None):
     s = types.SimpleNamespace(
         panel=types.SimpleNamespace(cfg=types.SimpleNamespace(data=tmp_path, hub=True, origins=[]),
                                     approvals=Approvals()),
-        person=lambda: uid, via=lambda: via, same_origin=same_origin,
+        person=lambda: uid, space=lambda: None, via=lambda: via, same_origin=same_origin,
         headers=dict(HEADERS if headers is None else headers),
         audit=lambda ev, mid="", **kw: audits.append((ev, mid, kw)))
     s.audits = audits
@@ -144,8 +144,12 @@ def test_nobody_but_the_panel_buttons_can_grant_an_approval():
     ни в одном из них такого вызова нет; четвёртый вызов появится — тест покажет."""
     users = sorted(str(f.relative_to(SRC)) for f in SRC.rglob("*.py")
                    if re.search(r"approvals\.grant\(", f.read_text(encoding="utf-8")))
-    assert users == ["routes/bridge.py", "routes/hub.py", "routes/integrations.py"]
-    for f in users:
+    assert users == ["member_reply.py", "routes/bridge.py", "routes/hub.py", "routes/integrations.py"]
+    # каналы пространства: ``_send_message`` зовут только «Да» человека (``yes``) и кнопка «Отправить»
+    who = sorted(str(f.relative_to(SRC)) for f in SRC.rglob("*.py") if "_send_message(" in f.read_text("utf-8"))
+    assert who == ["member_reply.py", "routes/hub.py"]
+    assert (SRC / "member_reply.py").read_text("utf-8").count("_send_message(") == 2
+    for f in users[1:]:                                         # у member_reply проверка — в маршрутах, что его зовут
         src = (SRC / f).read_text(encoding="utf-8")
         body = src.split("approvals.grant(")[0].rsplit("\ndef ", 1)[1]
         assert "same_origin()" in body, f                       # у каждого — проверка «запрос со страницы панели»

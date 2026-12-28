@@ -49,7 +49,7 @@ def test_import_and_merge_need_a_human_click_and_show_a_preview():
 def test_send_happens_only_on_the_button_with_the_channel_visible_and_not_for_members():
     js = (WEB / "js/hub.js").read_text(encoding="utf-8")
     assert js.count('api("/api/hub/send"') == 1 and "data-send" in js           # один вызов, из кнопки
-    assert 'meta?.role !== "owner"' in js and 'id="hubVia"' in js     # канал виден до отправки; участнику — нет
+    assert 'if (!canSend()) return "";' in js and 'id="hubVia"' in js     # канал виден до отправки; участнику — нет
     assert "keydown" not in js.split("async function sendMsg")[1][:900] and "Enter" not in js   # Enter не отправляет
 
 

@@ -3,6 +3,7 @@
 // и диктовкой, карточка контакта по нажатию на имя, «Поручить» из меню сообщения.
 
 const CSS_TEXT = `
+body:has(.hub-bg) .notices > :has([data-tgo]) { display: none; }   /* «Пройти тур?» не закрывает чаты; вернётся, когда «Мессенджер» закроют */
 .hub-bg { position: fixed; inset: 0; z-index: 28; background: var(--bg-canvas); display: flex; flex-direction: column; color: var(--text-primary); }
 .hub-top { flex: none; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 6px 12px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-surface); }
 .hub-top h2 { margin: 0; font-size: 18px; font-weight: 600; flex: none; }
@@ -495,12 +496,12 @@ function paintList() {
         ? `<span class="hub-draft-tag">${esc(tr("hub.draft", "Черновик"))}:</span> <span>${esc(dr)}</span>`
         : c.line ? `<span>${esc(c.line)}</span>`
           : c.entity?.channels?.length ? `<span>${esc(c.entity.channels.map((x) => svcTitle(x.svc)).join(", "))}</span>`
-            : `<span>${esc(tr("hub.no_channels", "Каналов нет"))}</span>`;
+            : `<span>${esc(c.kind === "free" ? c.channel || svcTitle(c.svc) : tr("hub.no_channels", "Каналов нет"))}</span>`;
       const isMuted = !dr && !c.line;
       return `<button type="button" class="hub-row ${c.kind}${sel?.id === c.id ? " on" : ""}" data-sel="${esc(c.id)}">
         <span class="hub-av-wrap"><span class="hub-av">${esc(ini(c.name))}</span>${c.svc ? `<span class="hub-svc-ico" title="${esc(svcTitle(c.svc))}">${svcIcon(c.svc)}</span>` : ""}</span>
         <span class="hub-meta">
-          <span class="hub-r1"><b>${esc(c.name)}</b>${c.ts ? `<time class="hub-time">${esc(hhmm(c.ts))}</time>` : ""}</span>
+          <span class="hub-r1"><b>${esc(c.name)}</b>${c.free?.kind === "group" ? `<span class="hub-chip">${esc(tr("hub.group", "Группа"))}</span>` : ""}${c.ts ? `<time class="hub-time">${esc(hhmm(c.ts))}</time>` : ""}</span>
           <span class="hub-r2"><span class="hub-prev${isMuted ? " muted" : ""}">${preview}</span>${c.unread ? `<span class="hub-unread">${c.unread > 99 ? "99+" : c.unread}</span>` : ""}</span>
         </span></button>`;
     }).join("")
@@ -566,13 +567,19 @@ function renderFeed(messages, opts = {}) {
   }
 }
 
+// Писать отсюда могут владелец и человек пространства, где открыты его каналы (space_channels.py)
+const canSend = () => meta?.role === "owner" || !!meta?.space?.channels;
+const freeOf = (id) => { const [, svc, ...rest] = String(id).split(":"); return (S?.unlinked || []).find((x) => x.svc === svc && x.chat === rest.join(":")); };
+// Чат без карточки (группа или собеседник) — как «человек» с одним каналом: тот же блок отправки
+const freeEnt = (id, c) => ({ id, name: c.title || c.chat, channels: [{ id: c.svc + ":" + c.chat, svc: c.svc, chat: c.chat, label: "" }] });
+const entOf = (id) => { if (!String(id).startsWith("u:")) return (S?.people || []).find((x) => x.id === id) || null; const c = freeOf(id); return c ? freeEnt(id, c) : null; };
 const sendableWays = (e) => (e?.channels || []).filter((c) => c.chat && !["mail", "pult"].includes(c.svc));
 
 function paintChannelWarn(e) {
   if (!bg) return;
   const box = bg.querySelector("#hubChWarn"), via = bg.querySelector("#hubVia");
   if (!box || !via) return;
-  const ent = e || (sel?.id ? (S?.people || []).find((x) => x.id === sel.id) : null);
+  const ent = e || (sel?.id ? entOf(sel.id) : null);
   const ch = sendableWays(ent).find((c) => c.id === via.value);
   const warn = ch ? channelStatusWarning(ch.svc, S?.lights || [], langNow()) : null;
   if (!warn) { box.hidden = true; box.innerHTML = ""; box.className = "hub-chwarn"; return; }
@@ -607,7 +614,7 @@ function wireComposer(e) {
 
 function composer(e) {                                  // ответ текстом: канал и адрес видны до отправки; уходит только по кнопке
   const ways = sendableWays(e);
-  if (meta?.role !== "owner") return "";                // у участника отправка отсюда — следующим шагом
+  if (!canSend()) return "";                            // у участника вне пространства — следующим шагом
   if (e.archived || e.merged_into) return `<div class="hub-bar"><span class="hub-note" style="padding:0">${esc(tr("hub.send.archived", "Карточка в архиве или объединена — пишите из основной."))}</span></div>`;
   if (!ways.length) return `<div class="hub-bar"><span class="hub-note" style="padding:0">${esc(tr("hub.need_send_ch", "Чтобы написать отсюда, привяжите чат в карточке человека."))}</span><button type="button" class="btn ghost sm" data-card="${esc(e.id)}">${esc(tr("hub.card.add", "Добавить канал"))}</button></div>`;
   const opt = (c) => `<option value="${esc(c.id)}" data-svc="${esc(c.svc)}" data-chat="${esc(c.chat)}"${ways.length === 1 ? " selected" : ""}>${esc(wayLabel(c, ways))}</option>`;
@@ -664,7 +671,7 @@ async function view(id) {
     if (g !== gen || !bg || sel?.id !== id) return;
     renderFeed(f.messages || [], {
       errors: f.errors,
-      memberNote: meta?.role !== "owner",
+      memberNote: !canSend(),
       emptyText: e.channels.some((c) => c.chat)
         ? tr("hub.no_msgs", "Сообщений пока нет.")
         : tr("hub.need_link", "Переписка появится, когда к человеку привязан чат."),
@@ -680,15 +687,18 @@ async function viewFree(v, id) {
   const [, svc, ...rest] = id.split(":"), chat = rest.join(":");
   const c = S.unlinked.find((x) => x.svc === svc && x.chat === chat);
   if (!c) return;
+  const grp = c.kind === "group", chn = c.kind === "channel", ent = freeEnt(id, c), solo = !grp && !chn;
+  const sub = grp ? tr("hub.group", "Группа") : chn ? tr("hub.channel_ro", "Канал · только чтение") : tr("hub.unlinked.tap", "Не привязан · нажмите, чтобы связать");
   v.innerHTML = `<div class="hub-head">
       <button type="button" class="icon hub-back" data-back aria-label="${esc(tr("hub.back", "К списку"))}">${ic("back")}</button>
-      <button type="button" class="hub-who" data-freecard="${esc(id)}" aria-label="${esc(tr("hub.link.title", "Привязать чат"))}">
+      <button type="button" class="hub-who"${solo ? ` data-freecard="${esc(id)}" aria-label="${esc(tr("hub.link.title", "Привязать чат"))}"` : " disabled"}>
         <span class="hub-av sm">${esc(ini(c.title || c.chat))}</span>
-        <span class="hub-who-t"><b>${esc(c.title || c.chat)}</b><small>${esc(c.channel || svcTitle(svc))} · ${esc(tr("hub.unlinked.tap", "Не привязан · нажмите, чтобы связать"))}</small></span>
+        <span class="hub-who-t"><b>${esc(c.title || c.chat)}</b><small>${esc(c.channel || svcTitle(svc))} · ${esc(sub)}</small></span>
       </button>
-      <button type="button" class="icon" data-freecard="${esc(id)}" aria-label="${esc(tr("hub.link.title", "Привязать чат"))}">${ic("more")}</button>
+      ${solo ? `<button type="button" class="icon" data-freecard="${esc(id)}" aria-label="${esc(tr("hub.link.title", "Привязать чат"))}">${ic("more")}</button>` : ""}
     </div>
-    <div class="hub-feed" id="hubFeed"><div class="hub-note">${esc(tr("hub.loading", "Загружаю…"))}</div></div>`;
+    <div class="hub-feed" id="hubFeed"><div class="hub-note">${esc(tr("hub.loading", "Загружаю…"))}</div></div>${chn || svc === "mail" ? "" : composer(ent)}`;
+  if (bg.querySelector("#hubText")) wireComposer(ent);
   try {
     const r = await api(`/api/inbox/chat?svc=${encodeURIComponent(svc)}&chat=${encodeURIComponent(chat)}&limit=30`);
     if (g !== gen || !bg || sel?.id !== id) return;
@@ -837,7 +847,7 @@ function openMsgMenu(btn, idx) {
   const msg = feedMsgs[idx];
   if (!msg) return;
   const items = [
-    { label: tr("hub.msg.delegate", "Поручить"), sub: tr("hub.msg.delegate_sub", "Сделать задачей"), icon: "tasks", run: () => delegateMsg(msg) },
+    ...(PERS() ? [{ label: tr("hub.msg.delegate", "Поручить"), sub: tr("hub.msg.delegate_sub", "Сделать задачей"), icon: "tasks", run: () => delegateMsg(msg) }] : []),
     { label: tr("hub.msg.copy", "Копировать"), icon: "copy", run: () => typeof copyText === "function" && copyText(msg.text, tr("hub.msg.copied", "Скопировано")) },
   ];
   if (typeof popMenu === "function") popMenu(btn, items);
@@ -847,6 +857,7 @@ function openPlusMenu(btn) {
   const items = [
     { label: tr("hub.new.person", "Новый человек"), icon: "compose", run: () => newForm("human") },
     { label: tr("hub.imp.title", "Импорт контактов"), icon: "down", run: () => importView() },
+    { label: tr("hub.match.menu", "Объединить контакты"), sub: tr("hub.match.sub", "Один человек в разных каналах"), icon: "team", run: () => part("hubmatch").then((m) => m.open()) },
   ];
   if (typeof popMenu === "function") popMenu(btn, items);
 }
@@ -1014,7 +1025,7 @@ async function watchSend(op, note, entity) {              // итог отпра
     }
     if (r.state === "failed") {
       sendOp = null; forceKey = "";
-      note.textContent = tr("hub.send.failed", "Не ушло — повторите (в «Ждут вашего Да» есть причина).");
+      note.textContent = r.why ? tr("hub.send.failed_why", "Не ушло: {w}", { w: r.why }) : tr("hub.send.failed", "Не ушло — повторите (в «Ждут вашего Да» есть причина).");
       return;
     }
     if (r.state === "unknown") {
@@ -1036,7 +1047,7 @@ async function sendMsg(btn) {                           // нажатие — о
   if (!sendOp || sendOp.key !== key) sendOp = { key, id: opId() };
   busy = true; btn.disabled = true; note.textContent = tr("hub.send.sending", "Отправляю…");
   try {
-    const r = await api("/api/hub/send", { id: btn.dataset.send, cid: via.value, svc: opt.dataset.svc, chat: opt.dataset.chat, text, op: sendOp.id, ...(forceKey && forceKey === key ? { force: true } : {}) });
+    const r = await api("/api/hub/send", { id: btn.dataset.send.startsWith("u:") ? "" : btn.dataset.send, cid: via.value, svc: opt.dataset.svc, chat: opt.dataset.chat, text, op: sendOp.id, ...(forceKey && forceKey === key ? { force: true } : {}) });
     forceKey = ""; btn.classList.remove("hub-force"); btn.innerHTML = ic("send");
     ta.value = "";
     delete drafts[btn.dataset.send];
