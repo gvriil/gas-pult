@@ -1,6 +1,6 @@
 # Архитектура пульта
 
-Схемы на **14.12.2026** (изменения с 07.12: оболочки Codex и Antigravity; общий MCP-шлюз; модели OpenAI и Google по подписке; MCP rag-memory и Telegram владельца; экран «Обзор»). Обновляет штаб еженедельно (portfolio-hq, `automation/quality-watch`).
+Схемы на **28.12.2026** (изменения с 14.12: MCP-мосты WhatsApp и MAX). Обновляет штаб еженедельно (portfolio-hq, `automation/quality-watch`).
 
 | Схема | Что на ней | Файлы |
 |---|---|---|
@@ -14,7 +14,7 @@
 **Источники:**
 - portfolio-hq: `infra/README.md`, `integrations.md`, `integrations/servers.json`, `harness/profiles/routing.md`;
 - этот репозиторий: `README.md`, `docs/BRIDGE.md`, `docs/TENANTS.md`;
-- службы `systemd --user` на ВМ — на 14.12.2026.
+- службы `systemd --user` на ВМ — на 28.12.2026.
 
 **Для публичного репозитория:**
 - на схемах нет IP, ключей, паролей и адресов серверов;
