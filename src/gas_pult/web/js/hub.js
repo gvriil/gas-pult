@@ -966,7 +966,7 @@ function openCard(eid) {
       return post("/api/hub/entity", { act: "archive", id: ar.dataset.arch }, () => {
         sel = null;
         bg.classList.remove("hub-pick");
-        bg.querySelector(".hub-view").innerHTML = `<div class="hub-note">${esc(tr("hub.card.archived", "В архиве. Вернуть можно через восстановление контакта."))}</div>`;
+        archivedNote(ar.dataset.arch);
       });
     });
   });
@@ -1081,10 +1081,18 @@ function openChatMenu(btn, eid) {
     { label: tr("hub.card.archive", "В архив"), icon: "archive", danger: true, run: () => confirmAsk(tr("hub.card.archive.ask", "Убрать человека в архив? Переписка и каналы останутся."), () => post("/api/hub/entity", { act: "archive", id: eid }, () => {
       sel = null;
       bg.classList.remove("hub-pick");
-      bg.querySelector(".hub-view").innerHTML = `<div class="hub-note">${esc(tr("hub.card.archived", "В архиве. Вернуть можно через восстановление контакта."))}</div>`;
+      archivedNote(eid);
     })) },
   ];
   if (typeof popMenu === "function") popMenu(btn, items);
+}
+
+function archivedNote(id) {                              // «В архиве» — с кнопкой «Вернуть»: ничего не пропадает без возврата
+  const v = bg?.querySelector(".hub-view");
+  if (!v) return;
+  v.innerHTML = `<div class="hub-note">${esc(tr("hub.card.archived", "Человек в архиве. Переписка и каналы сохранены."))}
+    <div class="acts"><button type="button" class="btn sm" data-unarch>${esc(tr("hub.card.restore", "Вернуть"))}</button></div></div>`;
+  v.querySelector("[data-unarch]").onclick = () => post("/api/hub/entity", { act: "restore", id }, () => { v.innerHTML = ""; view(id); });
 }
 
 async function post(path, body, then) {
@@ -1228,7 +1236,14 @@ export async function open() {
   if (sel?.id && typeof window !== "undefined" && window.innerWidth > 700) view(sel.id);
 }
 
-async function watchSend(op, note, entity) {              // итог отправки: ушло / не ушло / исход неизвестен
+function giveBackText(entity, text) {                   // не ушло — текст возвращаем в поле, чтобы не набирать заново
+  if (!text) return;
+  const ta = bg?.querySelector("#hubText");
+  if (sel?.id === entity && ta && !ta.value) { ta.value = text; syncComposer(); }
+  if (!drafts[entity]) drafts[entity] = text;
+}
+
+async function watchSend(op, note, entity, text) {        // итог отправки: ушло / не ушло / исход неизвестен
   for (let i = 0; i < 45 && bg; i++) {
     await new Promise((r) => setTimeout(r, 2000));
     let r; try { r = await api("/api/hub/send/state?op=" + encodeURIComponent(op)); } catch (e) { continue; }
@@ -1240,7 +1255,7 @@ async function watchSend(op, note, entity) {              // итог отпра
       return;
     }
     if (r.state === "failed") {
-      sendOp = null; forceKey = "";
+      sendOp = null; forceKey = ""; giveBackText(entity, text);
       note.textContent = r.why ? tr("hub.send.failed_why", "Не ушло: {w}", { w: r.why }) : tr("hub.send.failed", "Не ушло — повторите (в «Ждут вашего Да» есть причина).");
       return;
     }
@@ -1271,7 +1286,7 @@ async function sendMsg(btn) {                           // нажатие — о
     note.textContent = r.dup
       ? tr("hub.send.dup", "Это сообщение уже отправлено или отправляется: {svc} · {to}.", { svc: svcTitle(r.svc), to: r.to })
       : tr("hub.send.sending_to", "Отправляется: {svc} · {to}…", { svc: svcTitle(r.svc), to: r.to });
-    watchSend(r.op || sendOp.id, note, btn.dataset.send);
+    watchSend(r.op || sendOp.id, note, btn.dataset.send, text);
   } catch (e) {
     note.textContent = e.message; toast(e.message, 5000);
     if (/Результат неизвестен/.test(e.message)) { forceKey = key; btn.textContent = tr("hub.send.force", "Отправить всё равно"); btn.classList.add("hub-force"); }
