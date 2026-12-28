@@ -23,6 +23,7 @@ def node(tmp_path, body: str):
             "globalThis.isGuest = () => globalThis.__guest === true;\n"
             "globalThis.FOCUS = false; globalThis.LANG = 'ru';\n"
             "globalThis.PERS = () => ['owner', 'member', 'admin'].includes(meta.role) && !meta.space;\n"
+            "globalThis.CHAN = () => PERS() || (!!meta.space?.channels && ['member', 'admin'].includes(meta.role));\n"
             f"const C = await import('{tmp_path / 'c.mjs'}');\n" + body)
     r = subprocess.run([NODE, "--input-type=module", "-e", code], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr

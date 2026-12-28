@@ -1451,9 +1451,10 @@ def handler(panel: Panel):
             return None if role == "owner" or uid is None else panel.people.tenant(uid)
 
         def channels_on(self) -> bool:
-            """Открыты ли человеку пространства его каналы (``space_channels`` в config.toml); по ссылке — нет."""
-            slug = self.space()
-            return bool(slug) and self.via() != SLINK and space_channels.enabled(panel.cfg, slug)
+            """Открыты ли человеку пространства его каналы (``space_channels`` в config.toml). По ссылке на
+            пространство, фокус-ссылке и токену API (1С, CRM) — нет: переписка — только вошедшему человеку."""
+            person = self.via() not in (SLINK, "focus", "apitoken")
+            return person and space_channels.enabled(panel.cfg, self.space())
 
         def own_origin(self) -> bool:
             """Страница — наша: тот же адрес, что в Host, или точный адрес из ``origins`` настроек. Прокси вправе

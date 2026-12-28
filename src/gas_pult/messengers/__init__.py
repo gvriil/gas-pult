@@ -172,10 +172,12 @@ def person(data: Path, uid):
         base = space_dir(data, uid[len(SPACE_ID):])
     else:
         base = None if uid is None else person_dir(data, uid)
-    tok = _PERSON.set(base)
+    from gas_pult.connectors import _core
+    tok, net = _PERSON.set(base), _core.PUBLIC_ONLY.set(base is not None and base.parent.name == SPACES)
     try:
         yield
     finally:
+        _core.PUBLIC_ONLY.reset(net)
         _PERSON.reset(tok)
 
 

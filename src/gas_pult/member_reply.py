@@ -70,6 +70,20 @@ def _add(p: dict) -> dict:
             "svc": p.get("svc") or "mail"}
 
 
+def target(svc: str, chat: str) -> str:
+    """Куда уйдёт сообщение — словами для «Да»: имя чата из мессенджера, а не автор последнего сообщения; группа и
+    канал названы прямо. Нет такого чата или мост молчит — пусто."""
+    try:
+        rows = M.call(svc, "chats", limit=200).get("chats") or []
+    except (M.BridgeError, M.ConsentRequired, M.NotInstalled, OSError):
+        return ""
+    c = next((c for c in rows if str(c.get("id")) == str(chat)), None)
+    if not c:
+        return ""
+    kind = {"group": "группа: ", "channel": "канал: "}.get(str(c.get("kind") or ""), "")
+    return kind + (str(c.get("name") or "") or str(chat))
+
+
 def create_message(svc: str, chat: str, name: str, text: str) -> dict:
     """Черновик сообщения в мессенджер — только в каналах пространства. Ничего не отправляет."""
     if not M.space_slug():
@@ -130,12 +144,34 @@ def again(i: str) -> dict:
         r = d.get(str(i))
         if not r or r["state"] != FAILED:
             raise ValueError("нечего повторять: черновик уже выполнен или снова ждёт «Да»")
-        r["state"], r["error"] = WAIT, ""
+        p, unknown, since = dict(r["params"]), r.get("error") == UNKNOWN, float(r.get("since") or 0)
+    got = _arrived(p, since) if unknown and p.get("svc") else False       # сначала сверяемся с чатом: без дублей
+    if got is None:
+        raise ValueError("не могу проверить, дошло ли сообщение: мессенджер не отвечает. Попробуйте позже")
+    with _LOCK:
+        d = _load()
+        r = d.get(str(i)) or {}
+        if r.get("state") != FAILED:
+            raise ValueError("нечего повторять: черновик уже выполнен или снова ждёт «Да»")
+        r["state"], r["error"] = (SENT if got else WAIT), ""
         _save(d)
-    return {"ok": True}
+    return {"ok": True, **({"sent": True} if got else {})}
 
 
 UNKNOWN = "не знаю, дошло ли сообщение: мост не ответил. Проверьте чат, прежде чем повторять"
+
+
+def _arrived(p: dict, since: float) -> bool | None:
+    """Ушло ли сообщение, про которое мост не ответил: ищем в чате своё с тем же текстом не раньше «Да».
+    ``None`` — проверить не вышло."""
+    try:
+        rows = M.call(p["svc"], "messages", timeout=60, chat=p["chat"], limit=30).get("messages")
+    except (M.BridgeError, M.ConsentRequired, M.NotInstalled, OSError):
+        return None
+    if rows is None:
+        return None
+    return any((x.get("me") or x.get("out") or x.get("from") == "Вы") and float(x.get("ts") or 0) >= since - 5
+               and str(x.get("text") or "").strip() == p["body"] for x in rows)
 
 
 def _send_message(p: dict, approvals) -> str:
@@ -173,7 +209,10 @@ def create(row: dict, text: str) -> dict:
     if len(text) > MAX_TEXT:
         raise ValueError(f"ответ длиннее {MAX_TEXT} знаков")
     if row.get("svc") != "mail":
-        return create_message(str(row.get("svc") or ""), str(row.get("chat") or ""), str(row.get("from") or ""), text)
+        svc, chat = str(row.get("svc") or ""), str(row.get("chat") or "")
+        if not M.space_slug():
+            return create_message(svc, chat, "", text)     # участник вне пространства — понятный отказ
+        return create_message(svc, chat, target(svc, chat) or f"чат {chat}", text)
     addr = str(row.get("addr") or "").strip()
     if not addr:
         raise ValueError("у письма нет адреса отправителя — ответить нельзя")
@@ -218,6 +257,8 @@ def yes(i: str, approvals=None) -> dict:
             return {"ok": True, "state": SENDING, "again": True}
         if r["state"] == REJECTED:
             raise ValueError("этот ответ вы уже отклонили")
+        if r["state"] == FAILED and r.get("error") == UNKNOWN:
+            raise ValueError(UNKNOWN + " кнопкой «Повторить»")
         if r.get("digest") != _digest(r["params"]):
             raise ValueError("черновик изменился — создайте ответ заново")
         r["state"], r["error"], r["since"] = SENDING, "", time.time()

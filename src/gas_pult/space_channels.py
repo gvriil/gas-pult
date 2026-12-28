@@ -49,7 +49,7 @@ def drafts(cfg, slug: str) -> dict:
         svc = r.get("svc") or "mail"
         to = ", ".join(r["to"])
         head = (f"Отправить письмо с ящика «{r['box']}»: кому {to}; тема «{r['subject']}»" if svc == "mail"
-                else f"Отправить в {M.TITLES.get(svc, svc)} «{to}»")
+                else f"Отправить в {M.TITLES.get(svc, svc)}, {to}")
         x = {"id": r["id"], "svc": svc, "action": "send", "summary": f"{head}: {r['text'][:300]}", "fp": r["fp"],
              "w": None}
         if r["state"] == member_reply.WAIT:
@@ -154,10 +154,10 @@ def t_draft(a: dict):
     _open(svc, chat)
     if not text or len(text) > TEXT_MAX:
         raise _core.ToolError(f"text — от 1 до {TEXT_MAX} знаков")
-    known = {str(c["id"]): str(c.get("name") or "") for c in _call(svc, "chats", limit=200).get("chats") or []}
-    if chat not in known:                                 # человек видит настоящее имя чата, а не слова модели
+    to = member_reply.target(svc, chat)
+    if not to:                                            # человек видит настоящее имя чата, а не слова модели
         raise _core.ToolError("такого чата нет в списке — возьмите id из channel_chats")
-    return {**member_reply.create_message(svc, chat, known[chat], text), "status": WAITS}
+    return {**member_reply.create_message(svc, chat, to, text), "status": WAITS}
 
 
 def t_mail_draft(a: dict):

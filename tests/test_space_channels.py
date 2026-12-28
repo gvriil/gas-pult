@@ -33,9 +33,10 @@ def ch(iso, monkeypatch):  # noqa: F811
     def fake(svc, op, timeout=30.0, start=True, **a):
         w["calls"].append((svc, op, a, M.space_slug()))
         if op == "chats":
-            return {"chats": [{"id": "7@s.whatsapp.net", "name": "Анна"}]}
+            return {"chats": [{"id": "7@s.whatsapp.net", "name": "Анна", "kind": "user"},
+                              {"id": "9@g.us", "name": "Стройка", "kind": "group"}]}
         if op == "messages":
-            return {"messages": [{"from": "Анна", "text": "привет", "ts": 1}]}
+            return {"messages": [{"from": "Анна", "text": "привет", "ts": 1}, *w.get("sent_by_me", [])]}
         if op == "apply":
             rec = json.loads((M.confirm_dir() / svc / f"{a['id']}.json").read_text())
             assert p.approvals.take("", svc, a["id"], rec["digest"])      # как мост: без «Да» отправки нет
@@ -200,3 +201,50 @@ def test_telemost_official_server_in_space_catalog():
     cfg = mcp.http_config(p, mcp.values_of(p, {"token": "y0_test"}))
     assert cfg == {"type": "http", "url": "https://mcp.360.yandex.net/v1/telemost/mcp",
                    "headers": {"Authorization": "OAuth y0_test"}}
+
+
+def test_group_is_named_as_group_not_as_author(ch):
+    with M.person(ch["p"].cfg.data, "s:demo"):
+        r = member_reply.create({"svc": "whatsapp", "chat": "9@g.us", "from": "Пётр"}, "Привет всем")
+    assert r["to"] == ["группа: Стройка"]
+
+
+def test_unknown_result_is_checked_in_chat_before_repeat(ch):
+    ch["answer"] = TimeoutError()
+    pid = json.loads(tool(ch, "draft", channel="whatsapp", chat="7@s.whatsapp.net", text="x")[1])["id"]
+    ok = {"svc": "whatsapp", "id": pid}
+    request(ch, "POST", "/api/drafts/yes", ok, cookie_of(ch))
+    wait_state(ch, pid, "failed")
+    ch["sent_by_me"] = [{"me": True, "text": "x", "ts": time.time()}]            # сообщение на самом деле ушло
+    code, r = request(ch, "POST", "/api/drafts/retry", ok, cookie_of(ch))
+    assert code == 200 and r["sent"] is True
+    wait_state(ch, pid, "done")
+    assert len([c for c in ch["calls"] if c[1] == "apply"]) == 1          # второй отправки нет
+
+
+def test_crm_token_does_not_see_channel_drafts(ch):
+    tool(ch, "draft", channel="whatsapp", chat="7@s.whatsapp.net", text="личное-ZX")
+    assert "личное-ZX" in json.dumps(call(ch, "/api/drafts")[1], ensure_ascii=False)
+    code, r = request(ch, "GET", "/api/v1/drafts", {}, {"Authorization": "Bearer " + ch["tok_mine"]["token"]})
+    assert "личное-ZX" not in json.dumps(r, ensure_ascii=False), code
+
+
+def test_mail_connects_to_checked_ip_only(ch, monkeypatch):
+    """Имя при втором разрешении указывает внутрь — соединяемся с проверенным IP; внутренний адрес не набираем."""
+    import imaplib
+
+    from gas_pult.connectors import _core
+    dialed, answers = [], iter(["93.184.216.34", "127.0.0.1"])
+    monkeypatch.setattr(_core.socket, "getaddrinfo", lambda *a, **k: [(2, 1, 6, "", (next(answers), 0))])
+
+    def dial(addr, *a, **k):
+        dialed.append(addr)
+        raise OSError("стоп")
+    monkeypatch.setattr(_core.socket, "create_connection", dial)
+    with M.person(ch["p"].cfg.data, "s:demo"):
+        cls = _core.guarded(imaplib.IMAP4_SSL)
+        for _ in range(2):
+            with pytest.raises(OSError):
+                cls("evil.example.org", 993)
+    assert dialed == [("93.184.216.34", 993)]
+    assert _core.guarded(imaplib.IMAP4_SSL) is imaplib.IMAP4_SSL           # у владельца — как раньше

@@ -13,7 +13,6 @@ Outlook/Microsoft 365 больше не принимает пароли прил
 from __future__ import annotations
 
 import imaplib
-import ipaddress
 import json
 import os
 import re
@@ -22,6 +21,8 @@ import socket
 import ssl
 import time
 from pathlib import Path
+
+from gas_pult.connectors import _core
 
 TIMEOUT = 12
 _BOX = re.compile(r"^[a-z0-9_-]{1,32}$")
@@ -57,7 +58,6 @@ DOMAIN = {d: k for k, v in PRESETS.items() for d in v["domains"]}
 def key_dir() -> Path:
     """Ящики: у человека (внутри ``messengers.person``) — ``people/<uid>/mailbox`` (0700); у владельца — как раньше."""
     from gas_pult import messengers as M
-    from gas_pult.connectors import _core
     if (who := M.person_base()) is not None:
         d = who / "mailbox"
         d.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -75,14 +75,7 @@ def _domain(addr: str) -> str:
 
 def public_host(host: str) -> bool:
     """Адрес почты из пространства — только в интернете: иначе формой почты можно ощупать сеть сервера."""
-    from gas_pult import messengers as M
-    if not M.space_slug():
-        return True
-    try:
-        got = {x[4][0] for x in socket.getaddrinfo(str(host), None, type=socket.SOCK_STREAM)}
-    except (OSError, UnicodeError):
-        return False
-    return bool(got) and all(ipaddress.ip_address(a.split("%")[0]).is_global for a in got)
+    return not _core.PUBLIC_ONLY.get() or bool(_core.public_ips(host))
 
 
 def _open(host: str, port: int) -> bool:
@@ -150,7 +143,8 @@ def check_receive(cfg: dict) -> dict:
         return {"ok": False, "why": f"сервер {cfg['imap']} не найден в интернете"}
     try:
         ctx = ssl.create_default_context()
-        m = imaplib.IMAP4_SSL(cfg["imap"], int(cfg.get("imap_port") or 993), ssl_context=ctx, timeout=TIMEOUT)
+        m = _core.guarded(imaplib.IMAP4_SSL)(cfg["imap"], int(cfg.get("imap_port") or 993), ssl_context=ctx,
+                                             timeout=TIMEOUT)
     except (OSError, imaplib.IMAP4.error) as e:
         return {"ok": False, "why": f"сервер {cfg['imap']} недоступен: {_net(e)}"}
     try:
@@ -177,8 +171,8 @@ def check_send(cfg: dict) -> dict:
         return {"ok": False, "why": f"сервер {host} не найден в интернете"}
     try:
         ctx = ssl.create_default_context()
-        s = (smtplib.SMTP(host, port, timeout=TIMEOUT) if cfg.get("starttls") or port == 587
-             else smtplib.SMTP_SSL(host, port, timeout=TIMEOUT, context=ctx))
+        s = (_core.guarded(smtplib.SMTP)(host, port, timeout=TIMEOUT) if cfg.get("starttls") or port == 587
+             else _core.guarded(smtplib.SMTP_SSL)(host, port, timeout=TIMEOUT, context=ctx))
         with s:
             if cfg.get("starttls") or port == 587:
                 s.starttls(context=ctx)
@@ -213,6 +207,11 @@ def connect(addr: str, password: str, host: str = "", smtp_host: str = "", imap_
            "smtp_port": int(smtp_port or det["smtp_port"]), "starttls": det["starttls"]}
     if not cfg["app_password"]:
         raise ValueError("нужен пароль приложения" + (f" — создать: {det['pw_url']}" if det["pw_url"] else ""))
+    for h in (cfg["imap"], cfg["smtp"]):                  # из пространства — и отправка: сохраняется весь ящик
+        if h and not public_host(h):
+            why = f"сервер {h} не найден в интернете"
+            return {"ok": False, "state": "error", "title": det["title"], "manual": det["manual"],
+                    "receive": {"ok": False, "why": why}, "send": {"ok": False, "why": why}}
     if not cfg["imap"]:
         return {"ok": False, "state": "manual", "why": "Не нашёл сервер почты — укажите адреса IMAP и SMTP вручную."}
     rcv, snd = (check_receive(cfg), check_send(cfg)) if check else ({"ok": True}, {"ok": True})
@@ -310,8 +309,8 @@ def _unseen_box(p, since: str, limit: int) -> list[dict]:
         c = json.loads(p.read_text(encoding="utf-8"))
         cfg = {"user": c["user"], "app_password": c["app_password"], "imap": c.get("imap_host") or c["host"],
                "imap_port": c.get("imap_port") or 993}
-        m = imaplib.IMAP4_SSL(cfg["imap"], int(cfg["imap_port"]), ssl_context=ssl.create_default_context(),
-                              timeout=TIMEOUT)
+        m = _core.guarded(imaplib.IMAP4_SSL)(cfg["imap"], int(cfg["imap_port"]), timeout=TIMEOUT,
+                                             ssl_context=ssl.create_default_context())
     except (OSError, ValueError, KeyError, imaplib.IMAP4.error):
         return out
     try:
