@@ -273,6 +273,7 @@ export function render(box, d, keep) {
   box.querySelector("#connReset").onclick = () => { inp.value = ""; filter(box); inp.focus(); };
   if (q) filter(box);
   tileStatus(box);
+  part("connfold").then((m) => m.wire(box)).catch(() => {});   // один сервис — одна плитка (T622)
 }
 
 // Статус на плитках «Почта для входа», «Уведомления на телефон», «Календарь iCloud/Google»: подключено или нет (T547)

@@ -7286,12 +7286,14 @@ $("simple").addEventListener("click", (e) => {
 });
 // Листы простого режима: заголовок, тело, «Закрыть»; у каждого — свой экран в карте помощника (hv).
 function sSheet(help, title, html, onClick, closeLabel) {
+  const par = sheetFrom && Date.now() - sheetFrom.t < 15000 ? sheetFrom : null; sheetFrom = null;   // «Назад» — на лист, откуда пришли
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv(help);
-  bg.innerHTML = `<div class="sheet s-sheet" role="dialog" aria-label="${esc(title)}"><h3>${esc(title)}</h3><div class="s-body">${html}</div>
+  bg.innerHTML = `<div class="sheet s-sheet" role="dialog" aria-label="${esc(title)}">${par ? `<button class="sback" data-back="1">${ic("back", "s16")}Назад</button>` : ""}<h3>${esc(title)}</h3><div class="s-body">${html}</div>
     <button class="cancel" type="button" data-close>${esc(closeLabel || T("s.close"))}</button></div>`;
   bg.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (e.target === bg || b?.hasAttribute("data-close")) return bg.remove();
+    if (b?.dataset.back && par) { bg.remove(); return par.open(); }
     if (b && !b.disabled && onClick) onClick(b, bg);
   });
   document.body.append(bg);
