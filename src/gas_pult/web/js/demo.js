@@ -703,8 +703,20 @@ function demoApi(path, body) {
   R["/api/close"] = { result: "закрыто", draft: "" };
   if (path.startsWith("/api/bridge/")) return demoBridge(path, body);   // «Компьютеры» (мост, 21.11)
   if (path.startsWith("/api/meeting") || path.startsWith("/api/mt")) return demoMeeting(path, body);   // протоколы встреч (22.11)
-  if (path.startsWith("/api/hub")) {                                                   // «Мессенджер» (js/hub.js) — примеры, в памяти
+  if (path.startsWith("/api/hub")) {                                                   // «Сообщения» (js/hub.js) — примеры, в памяти
     const en = LANG === "en", L2 = (ru, eng) => (en ? eng : ru), now = Date.now() / 1000;
+    const demoPhoto = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="300" viewBox="0 0 480 300">`
+      + `<rect width="480" height="300" fill="#F4EFE6"/>`
+      + `<rect x="28" y="34" width="424" height="232" rx="12" fill="#FFFDF9" stroke="#DDD4C6" stroke-width="2"/>`
+      + `<rect x="52" y="64" width="170" height="120" rx="8" fill="#E8DDD0"/>`
+      + `<rect x="242" y="64" width="186" height="54" rx="8" fill="#D4C2AE"/>`
+      + `<rect x="242" y="130" width="186" height="54" rx="8" fill="#E8DDD0"/>`
+      + `<text x="52" y="224" font-family="sans-serif" font-size="18" font-weight="600" fill="#2B241E">${L2("Витрина · зал № 1", "Display case · Hall 1")}</text>`
+      + `<text x="52" y="248" font-family="sans-serif" font-size="13" fill="#6F655B">${L2("Фото разгрузки · 428 КБ", "Unloading photo · 428 KB")}</text></svg>`,
+    );
+    const demoAudio = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=";
+    const demoDoc = "data:text/plain;charset=utf-8," + encodeURIComponent(L2("Накладная № 412\nПозиций: 14\nСумма: 128 400 ₽\n", "Invoice #412\nItems: 14\nTotal: 128,400\n"));
     const H = (demoApi.hub && demoApi.hub.lang === LANG) ? demoApi.hub : (demoApi.hub = {
       lang: LANG,
       people: [
@@ -719,26 +731,27 @@ function demoApi(path, body) {
       free: [
         { svc: "max", chat: "42", title: L2("Анна (склад)", "Anna (warehouse)"), ts: now - 600, line: L2("Привезли витрины, куда ставить?", "Display cases arrived, where to put them?"), channel: "MAX", unread: 1 },
         { svc: "mail", chat: "b:7", title: L2("Магазин", "Store"), ts: now - 3000, line: L2("Счёт на оплату № 412", "Invoice #412 for payment"), channel: L2("Почта", "Mail"), unread: 1 },
-        { svc: "whatsapp", chat: "77@g.us", kind: "group", title: L2("Смена · Север", "Shift · North"), ts: now - 2100, line: L2("Приёмку закрыли, расхождений нет", "Receiving closed, no discrepancies"), channel: "WhatsApp", unread: 0 },
-        { svc: "telegram", chat: "-1009", kind: "channel", title: L2("Новости поставщика", "Supplier news"), ts: now - 9000, line: L2("График отгрузок на январь", "January delivery schedule"), channel: "Telegram", unread: 0 },
+        { svc: "whatsapp", chat: "77@g.us", kind: "group", title: L2("Смена · Север", "Shift · North"), ts: now - 2100, line: L2("Ольга: Приёмку закрыли, расхождений нет", "Olga: Receiving closed, no discrepancies"), channel: "WhatsApp", unread: 0 },
+        { svc: "telegram", chat: "-1009", kind: "channel", can_send: false, title: L2("Новости поставщика", "Supplier news"), ts: now - 9000, line: L2("График отгрузок на январь", "January delivery schedule"), channel: "Telegram", unread: 0 },
         { svc: "mail", chat: "work:3", title: L2("Бухгалтерия", "Accounting"), ts: now - 12000, line: L2("Акт сверки за декабрь", "December reconciliation"), channel: L2("Почта", "Mail"), unread: 0 },
       ],
       boxes: [{ box: "b", who: "sh***@gmail.com", logo: "gmail" }, { box: "work", who: "of***@yandex.ru", logo: "yandex" }],
       favs: ["e-1"], folders: [{ id: "f-1", name: L2("Поставщики", "Suppliers"), keys: ["e-4", "u:telegram:-1009"] }],
       feeds: {
         "e-1": [
-          { from: L2("Анна", "Anna"), ts: now - 7200, text: L2("Добрый день! Машина с витринами выехала со склада, будет около семи.", "Hello! The truck with display cases left the depot, arriving around 7."), mine: false, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
-          { from: L2("Вы", "You"), ts: now - 7000, text: L2("Отлично, встречаем у главного входа. Предупредите за 15 минут.", "Great, we will meet them at the main entrance. Let me know 15 min ahead."), mine: true, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
-          { from: L2("Анна", "Anna"), ts: now - 3600, text: L2("Водитель подъезжает, разгрузка займёт минут двадцать.", "Driver is pulling up, unloading will take about 20 minutes."), mine: false, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
-          { from: L2("Вы", "You"), ts: now - 3400, text: L2("Принял, открываю ворота.", "Got it, opening the gate."), mine: true, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
-          { from: L2("Анна", "Anna"), ts: now - 420, text: L2("Привезли витрины, куда ставить?", "Display cases arrived, where to put them?"), mine: false, svc: "max", channel: "MAX", cid: "c-5" },
+          { id: "m-1", from: L2("Анна", "Anna"), ts: now - 7200, text: L2("Добрый день! Машина с витринами выехала со склада, будет около семи.", "Hello! The truck with display cases left the depot, arriving around 7."), mine: false, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
+          { id: "m-2", from: L2("Вы", "You"), ts: now - 7000, text: L2("Отлично, встречаем у главного входа. Предупредите за 15 минут.", "Great, we will meet them at the main entrance. Let me know 15 min ahead."), mine: true, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
+          { id: "m-3", from: L2("Анна", "Anna"), ts: now - 3600, text: L2("Вот фото первой витрины после распаковки.", "Here is a photo of the first display case unpacked."), mine: false, svc: "whatsapp", channel: "WhatsApp", cid: "c-1", kind: "image", has_media: true, media_url: demoPhoto, file: { name: L2("витрина.jpg", "display-case.jpg"), size: 428000 } },
+          { id: "m-4", from: L2("Анна", "Anna"), ts: now - 3500, text: "", mine: false, svc: "whatsapp", channel: "WhatsApp", cid: "c-1", kind: "voice", has_media: true, media_url: demoAudio, file: { name: "voice.ogg", size: 28400, seconds: 14 } },
+          { id: "m-5", from: L2("Анна", "Anna"), ts: now - 1200, text: L2("Прикладываю накладную от водителя.", "Attaching the delivery note from the driver."), mine: false, svc: "whatsapp", channel: "WhatsApp", cid: "c-1", kind: "file", has_media: true, media_url: demoDoc, file: { name: L2("Накладная-412.pdf", "Invoice-412.pdf"), size: 1540000 } },
+          { id: "m-6", from: L2("Анна", "Anna"), ts: now - 420, text: L2("Привезли витрины, куда ставить?", "Display cases arrived, where to put them?"), mine: false, svc: "max", channel: "MAX", cid: "c-5" },
         ],
         "e-4": [
-          { from: L2("Игорь", "Igor"), ts: now - 4200, text: L2("Сверили остатки по молочке, всё сходится.", "Checked dairy stock, everything matches."), mine: false, svc: "telegram", channel: "Telegram" },
-          { from: L2("Игорь", "Igor"), ts: now - 1800, text: L2("Накладную отправил, отгрузка завтра в 10:00", "Sent the invoice, delivery tomorrow at 10:00"), mine: false, svc: "telegram", channel: "Telegram" },
+          { id: "m-10", from: L2("Игорь", "Igor"), ts: now - 4200, text: L2("Сверили остатки по молочке, всё сходится.", "Checked dairy stock, everything matches."), mine: false, svc: "telegram", channel: "Telegram" },
+          { id: "m-11", from: L2("Игорь", "Igor"), ts: now - 1800, text: L2("Накладную отправил, отгрузка завтра в 10:00", "Sent the invoice, delivery tomorrow at 10:00"), mine: false, svc: "telegram", channel: "Telegram" },
         ],
         "e-3": [
-          { from: L2("Анна", "Anna"), ts: now - 5400, text: L2("Фото разгрузки в соседнем чате", "Unloading photos are in the other chat"), mine: false, svc: "max", channel: "MAX" },
+          { id: "m-20", from: L2("Анна", "Anna"), ts: now - 5400, text: L2("Фото разгрузки в соседнем чате", "Unloading photos are in the other chat"), mine: false, svc: "max", channel: "MAX" },
         ],
       },
     });
@@ -746,10 +759,11 @@ function demoApi(path, body) {
     const annaName = L2("Анна (склад)", "Anna (warehouse)");
     if (p0 === "/api/hub") return Promise.resolve(path.includes("probe=1") ? { enabled: true } : {
       enabled: true,
+      send_file: true,
       lights: [
         { svc: "whatsapp", title: "WhatsApp", state: "ok", text: L2("на связи", "online"), who: "" },
-        { svc: "max", title: "MAX", state: "wait", text: L2("переподключается", "reconnecting"), who: "" },
-        { svc: "telegram", title: "Telegram", state: "login", text: L2("нужен вход", "sign in needed"), who: "" },
+        { svc: "max", title: "MAX", state: "login", text: L2("нужен вход", "sign in needed"), who: "" },
+        { svc: "telegram", title: "Telegram", state: "wait", text: L2("переподключается", "reconnecting"), who: "" },
       ],
       merge_suggest: H.people.some((x) => x.id === "e-3") ? [{ a: { id: "e-1", name: annaName }, b: { id: "e-3", name: annaName.toLowerCase() }, why: L2("то же имя", "same name") }] : [],
       people: H.people, agents: [], unlinked: H.free, boxes: H.boxes, favs: H.favs, folders: H.folders,
@@ -777,6 +791,15 @@ function demoApi(path, body) {
     if (p0 === "/api/hub/import" && !body) return Promise.resolve({ items: [...H.free.map((c) => ({ ...c, group: false })), { svc: "whatsapp", chat: "5@s.whatsapp.net", title: L2("Вера (контакты)", "Vera (contacts)"), channel: "WhatsApp", source: "contacts", line: "", ts: 0, group: false }, { svc: "whatsapp", chat: "9@g.us", title: L2("Семья", "Family"), channel: "WhatsApp", line: "", ts: 0, group: true }] });
     if (p0 === "/api/hub/import") { body.items.forEach((c) => H.people.push({ id: "e-i" + H.people.length, kind: "human", name: c.name, note: "", user: "", ts: 0, line: "", unread: 0, channels: [{ id: "c-" + c.chat, svc: c.svc, value: "", chat: c.chat }] })); return Promise.resolve({ created: body.items, linked: [], skipped: [] }); }
     if (p0 === "/api/hub/send/state") return Promise.resolve({ op: "demo", state: "sent", svc: "whatsapp" });
+    if (p0 === "/api/hub/send-file") {
+      const ent = H.people.find((x) => x.id === body.id) || H.people[0];
+      const ch = ent?.channels?.find((c) => c.id === body.cid);
+      const svc = ch?.svc || body.svc || "whatsapp";
+      const isImg = /^image\//.test(body.file_type || "");
+      (H.feeds[ent.id] ||= []).push({ id: "m-f-" + Date.now(), from: L2("Вы", "You"), ts: now, text: body.text || "", mine: true, svc, channel: svc === "max" ? "MAX" : svc === "telegram" ? "Telegram" : "WhatsApp", cid: ch?.id || "", kind: isImg ? "image" : "file", has_media: true, media_url: isImg ? demoPhoto : demoDoc, file: { name: body.file_name || "file", size: Number(body.file_size || 0) } });
+      ent.ts = now; ent.line = body.text || body.file_name || ""; ent.last_svc = svc;
+      return Promise.resolve({ ok: true, op: body.op, state: "granted", id: "d-file", svc, to: ent.name });
+    }
     if (p0 === "/api/hub/send") {
       const ent = H.people.find((x) => x.id === body.id) || H.people[0];
       const ch = ent?.channels?.find((c) => c.id === body.cid);
@@ -811,7 +834,32 @@ function demoApi(path, body) {
       { id: "t1", svc: "telegram", channel: "Telegram", chat: "c2", from: "Бухгалтер", ts: now - 7200, line: "Акт сверки отправила, посмотрите", unread: true, reply: true },
       { id: "x1", svc: "maxweb", channel: "MAX", chat: "c3", from: "Игорь", ts: now - 90000, line: "Договорились на четверг", unread: false, reply: true }];
     const p0 = path.split("?")[0];
-    if (p0 === "/api/inbox/chat") return Promise.resolve({ messages: [{ from: "Анна (склад)", ts: now - 3000, text: "Добрый день! Витрины привезли", mine: false }, { from: "", ts: now - 2800, text: "Отлично, ставьте у входа", mine: true }, { from: "Анна (склад)", ts: now - 2400, text: "Привезли витрины, куда ставить?", mine: false }] });
+    if (p0 === "/api/inbox/chat") {
+      const sp = new URL("http://x" + path).searchParams, svc = sp.get("svc") || "", chat = sp.get("chat") || "";
+      const en = LANG === "en", L2 = (ru, eng) => (en ? eng : ru);
+      if (chat === "77@g.us") {
+        return Promise.resolve({ messages: [
+          { id: "g-1", from: L2("Дмитрий", "Dmitry"), ts: now - 4200, text: L2("Кассу открыли, размен на месте.", "Register is open, change is ready."), mine: false },
+          { id: "g-2", from: L2("Вы", "You"), ts: now - 3100, text: L2("Спасибо, напишите как закроете приёмку.", "Thanks, message here once receiving is done."), mine: true },
+          { id: "g-3", from: L2("Ольга", "Olga"), ts: now - 2100, text: L2("Приёмку закрыли, расхождений нет.", "Receiving closed, no discrepancies."), mine: false },
+        ] });
+      }
+      if (chat === "-1009") {
+        return Promise.resolve({ messages: [
+          { id: "ch-1", from: L2("Новости поставщика", "Supplier news"), ts: now - 18000, text: L2("С 10 января вводим утреннее окно доставки с 07:00 до 09:00.", "From Jan 10 we add an early delivery window 07:00–09:00."), mine: false },
+          { id: "ch-2", from: L2("Новости поставщика", "Supplier news"), ts: now - 9000, text: L2("График отгрузок на январь обновлён в личном кабинете.", "January delivery schedule is updated in the portal."), mine: false },
+        ] });
+      }
+      if (svc === "mail") {
+        const docUrl = "data:text/plain;charset=utf-8," + encodeURIComponent(L2("Счёт на оплату № 412 — 48 000 ₽\n", "Invoice #412 — 48,000\n"));
+        return Promise.resolve({ messages: [
+          { id: "ml-1", from: chat === "work:3" ? L2("Бухгалтерия", "Accounting") : L2("Магазин", "Store"), ts: now - 3000,
+            text: chat === "work:3" ? L2("Направляем акт сверки за декабрь на проверку.", "Sending December reconciliation for your review.") : L2("Добрый день! Направляем счёт на оплату № 412 за поставку витрин.", "Hello! Please find attached invoice #412 for the display cases."),
+            mine: false, kind: "file", has_media: true, media_url: docUrl, file: { name: chat === "work:3" ? L2("Акт-сверки-декабрь.pdf", "Reconciliation-Dec.pdf") : L2("Счёт-412.pdf", "Invoice-412.pdf"), size: 215000 } },
+        ] });
+      }
+      return Promise.resolve({ messages: [{ from: L2("Анна (склад)", "Anna (warehouse)"), ts: now - 3000, text: L2("Добрый день! Витрины привезли", "Hello! Display cases arrived"), mine: false }, { from: "", ts: now - 2800, text: L2("Отлично, ставьте у входа", "Great, put them by the entrance"), mine: true }, { from: L2("Анна (склад)", "Anna (warehouse)"), ts: now - 2400, text: L2("Привезли витрины, куда ставить?", "Display cases arrived, where to put them?"), mine: false }] });
+    }
     if (p0 === "/api/inbox/read" || p0 === "/api/inbox/reply") return Promise.resolve({ ok: true, id: "d1", status: "waiting" });
     if (p0 === "/api/inbox/task") { const dup = !!demoApi.inboxTask?.[body.id]; (demoApi.inboxTask ||= {})[body.id] = 1; return Promise.resolve({ id: "t" + body.id.length, title: "Анна: Привезли витрины", status: "todo", dup }); }
     if (path.includes("tab=pult")) return Promise.resolve({ items: [{ id: "p1", ts: now - 600, title: "Магазин", line: "Ответил: отчёт готов", w: "" }, { id: "p2", ts: now - 5000, title: "Касса", line: "Ждёт вашего ответа" }] });

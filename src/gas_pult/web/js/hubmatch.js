@@ -23,6 +23,10 @@ css.textContent = `
 .hm-bar .btn { width: 100%; }
 .hm-ch { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: var(--radius-pill); background: var(--bg-subtle);
   font-size: calc(11px * var(--fz, 1)); color: var(--text-secondary); }
+.hm-head { display: flex; align-items: center; gap: 6px; padding: 6px 116px 0 6px; }
+.hm-head h3 { margin: 0; padding: 0; flex: 1; min-width: 0; text-transform: none; letter-spacing: normal; font-size: 18px; font-weight: 600; color: var(--text-primary); }
+.hm-back { flex: none; width: 44px; height: 44px; min-width: 44px; min-height: 44px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-primary); display: grid; place-items: center; cursor: pointer; }
+.hm-back:hover { background: var(--bg-subtle); }
 `;
 document.head.append(css);
 
@@ -61,6 +65,13 @@ const keyOf = (p) => p.a.key + "\u0001" + p.b.key;
 export async function open() {
   const bg = sSheet("int.messengers", tr("Возможные совпадения", "Possible matches"), `<div id="hmBox"><div class="ib-empty">${tr("Ищу совпадения…", "Looking for matches…")}</div></div>`,
     (b, sh) => onClick(b, sh), tr("Закрыть", "Close"));
+  bg.classList.add("hm-sheet");
+  const h3 = bg.querySelector(".sheet > h3");
+  if (h3) {
+    const hd = document.createElement("div"); hd.className = "hm-head";
+    hd.innerHTML = `<button type="button" class="hm-back" data-close aria-label="${esc(tr("Назад", "Back"))}" title="${esc(tr("Назад", "Back"))}">${ic("back")}</button>`;
+    h3.before(hd); hd.append(h3);
+  }
   const box = bg.querySelector("#hmBox");
   let data = null;
   const picked = new Set();
@@ -113,9 +124,9 @@ export async function open() {
     let pv;
     try { pv = (await call("/api/hub/match", { act: "preview", pairs })).items; } catch (e) { return toast(errText(e, tr("Не получилось", "Failed")), 4000); }
     const okItems = pv.filter((x) => !x.error);
-    const sh = document.createElement("div"); sh.className = "sheet-bg";
+    const sh = document.createElement("div"); sh.className = "sheet-bg hm-sheet";
     const line = (x) => `<div class="hm-r"><span class="t"><b>${esc(x.a)}</b> + <b>${esc(x.b)}</b><small>${esc({ merge: tr("два человека станут одним", "two people become one"), link: tr("чат добавится к человеку", "the chat is added to the person"), new: tr("появится один человек с двумя каналами", "one person with two channels appears") }[x.act] || "")}${x.moves ? " · " + tr("каналов: ", "channels: ") + x.moves : ""}</small></span></div>`;
-    sh.innerHTML = `<div class="sheet" role="dialog" aria-label="${esc(tr("Объединить", "Merge"))}"><h3>${tr("Объединить выбранных?", "Merge the selected?")}</h3>
+    sh.innerHTML = `<div class="sheet" role="dialog" aria-label="${esc(tr("Объединить", "Merge"))}"><div class="hm-head"><button type="button" class="hm-back" data-close aria-label="${esc(tr("Назад", "Back"))}" title="${esc(tr("Назад", "Back"))}">${ic("back")}</button><h3>${tr("Объединить выбранных?", "Merge the selected?")}</h3></div>
       <div class="s-body">${okItems.map(line).join("") || `<div class="ib-empty">${tr("Эти предложения уже не актуальны.", "These suggestions are out of date.")}</div>`}
       ${pv.length > okItems.length ? `<p class="hm-note">${tr("Пропущено устаревших: ", "Skipped out of date: ")}${pv.length - okItems.length}</p>` : ""}
       <p class="hm-note">${tr("Ничего не удаляется. Сразу после объединения будет кнопка «Отменить».", "Nothing is deleted. Right after merging there is an Undo button.")}</p></div>
@@ -131,8 +142,8 @@ export async function open() {
   }
 
   function done(r) {
-    const sh = document.createElement("div"); sh.className = "sheet-bg";
-    sh.innerHTML = `<div class="sheet" role="dialog"><h3>${tr("Готово", "Done")}</h3><div class="s-body"><p>${tr("Объединено: ", "Merged: ")}${r.done.length}${r.skipped.length ? " · " + tr("пропущено: ", "skipped: ") + r.skipped.length : ""}</p>
+    const sh = document.createElement("div"); sh.className = "sheet-bg hm-sheet";
+    sh.innerHTML = `<div class="sheet" role="dialog"><div class="hm-head"><button type="button" class="hm-back" data-close aria-label="${esc(tr("Назад", "Back"))}" title="${esc(tr("Назад", "Back"))}">${ic("back")}</button><h3>${tr("Готово", "Done")}</h3></div><div class="s-body"><p>${tr("Объединено: ", "Merged: ")}${r.done.length}${r.skipped.length ? " · " + tr("пропущено: ", "skipped: ") + r.skipped.length : ""}</p>
       <p class="hm-note">${tr("Передумали? «Отменить» вернёт всё как было.", "Changed your mind? Undo restores everything.")}</p></div>
       <div class="row2"><button class="btn ghost" type="button" id="hmUndo">${tr("Отменить", "Undo")}</button><button class="btn" type="button" data-close>${tr("Готово", "Done")}</button></div></div>`;
     document.body.append(sh);

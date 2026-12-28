@@ -268,3 +268,81 @@ console.log("OK");
     r = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr + r.stdout
     assert "OK" in r.stdout
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="нужен node")
+def test_soobshcheniya_rename_tabs_back_media_groups_and_status_bar():
+    """T620: «Сообщения», вкладки «Чаты / Почта / Агенты», пошаговый «Назад», вложения, группы, каналы, статус."""
+    ru = json.loads((WEB / "i18n/ru.json").read_text(encoding="utf-8"))
+    en = json.loads((WEB / "i18n/en.json").read_text(encoding="utf-8"))
+    assert ru["hub.title"] == "Сообщения" and en["hub.title"] == "Messages"
+    assert ru["hub.tab.mail"] == "Почта" and en["hub.tab.mail"] == "Mail"
+    page = (WEB / "index.html").read_text(encoding="utf-8")
+    assert 'LL("hub.title", "Сообщения")' in page
+    js = (WEB / "js/hub.js").read_text(encoding="utf-8")
+    match_js = (WEB / "js/hubmatch.js").read_text(encoding="utf-8")
+    assert 'data-htab="mail"' in js and "hubStatusBar" in js and "data-login=" in js
+    assert "popstate" in js and "BackButton" in js and "hub-back-card" in js and "hm-back" in match_js
+    assert "hub-ro" in js and "hub-msg-author" in js and "/api/hub/send-file" in js and "/api/hub/media" in js
+
+    hub_url = (WEB / "js/hub.js").as_uri()
+    script = f"""
+import {{
+  buildChats, annotate, inTab, stepBackAction, canSendFile, mediaUrl, fmtSize, fmtDur,
+}} from {json.dumps(hub_url)};
+
+const S = {{
+  people: [
+    {{ id: "e-1", name: "Анна", channels: [{{ id: "c-1", svc: "max", chat: "42" }}] }},
+    {{
+      id: "e-2", name: "Иван",
+      channels: [{{ id: "c-2", svc: "whatsapp", chat: "1@wa" }}, {{ id: "c-3", svc: "mail", chat: "b:9" }}],
+    }},
+  ],
+  unlinked: [
+    {{ svc: "mail", chat: "b:7", title: "Магазин" }},
+    {{ svc: "whatsapp", chat: "77@g.us", kind: "group", title: "Смена" }},
+    {{ svc: "telegram", chat: "-1009", kind: "channel", title: "Новости" }},
+  ],
+}};
+const rows = annotate(buildChats(S, []), S);
+const inChats = rows.filter((r) => inTab(r, "chats")).map((r) => r.id);
+const inMail = rows.filter((r) => inTab(r, "mail")).map((r) => r.id);
+const union = new Set([...inChats, ...inMail]);
+if (union.size !== rows.length) process.exit(2);
+if (inChats.includes("u:mail:b:7") || !inMail.includes("u:mail:b:7")) process.exit(3);
+if (!inChats.includes("e-2") || !inMail.includes("e-2")) process.exit(4);
+
+// Пошаговый «Назад»: приоритет слоёв
+const steps = [
+  [{{ ask: true, viewer: true }}, "ignore"],
+  [{{ pop: true, viewer: true }}, "pop"],
+  [{{ viewer: true, card: true }}, "viewer"],
+  [{{ hubmatch: true, card: true }}, "hubmatch"],
+  [{{ mergePreview: true, card: true }}, "merge-preview"],
+  [{{ card: true, subview: true }}, "card"],
+  [{{ subview: true }}, "list"],
+  [{{}}, "close"],
+];
+for (const [st, exp] of steps) {{
+  if (stepBackAction(st) !== exp) {{
+    console.error("stepBack mismatch", st, stepBackAction(st), exp);
+    process.exit(5);
+  }}
+}}
+
+// Скрепка только при готовности бэкенда
+if (canSendFile({{}}) || canSendFile({{ send_file: false }})) process.exit(6);
+if (!canSendFile({{ send_file: true }}) || !canSendFile({{ capabilities: {{ send_file: true }} }})) process.exit(7);
+
+// Адрес медиа, размер и длительность
+const u = mediaUrl({{ id: "m1", svc: "telegram", chat: "42", has_media: true }});
+if (u !== "/api/hub/media?svc=telegram&chat=42&id=m1") process.exit(8);
+if (mediaUrl({{ id: "m1", svc: "telegram", chat: "42", has_media: false }}) !== "") process.exit(9);
+if (fmtSize(1540000, "ru") !== "1.5 МБ" || fmtSize(28400, "en") !== "28 KB") process.exit(10);
+if (fmtDur(14) !== "0:14" || fmtDur(75) !== "1:15") process.exit(11);
+console.log("OK");
+"""
+    r = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr + r.stdout
+    assert "OK" in r.stdout

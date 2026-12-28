@@ -2041,7 +2041,7 @@ function renderRail() {
   if (!split() || !sideMini || !navOn()) return;
   const rw = meta?.role !== "viewer";
   const head = railTool("railOpen", "sideopen", "Развернуть панель чатов", ' aria-expanded="false"')
-    + (rw ? railTool("railNew", "compose", "Новый чат") : "") + (document.body.classList.contains("hub-on") ? railTool("railHub", "chat", "Мессенджер") : "") + railTool("railSearch", "search", "Поиск (Ctrl+K)");
+    + (rw ? railTool("railNew", "compose", "Новый чат") : "") + (document.body.classList.contains("hub-on") ? railTool("railHub", "chat", LL("hub.title", "Сообщения")) : "") + railTool("railSearch", "search", "Поиск (Ctrl+K)");
   const f = $("rail").contains(document.activeElement) ? document.activeElement : null;
   if (setHTML($("rail"), head + `<span class="rgap" title="Развернуть панель чатов"></span>` + (spendOn() ? railTool("railSpend", "coin", spendTip()) : "") + railTool("railSettings", "settings", "Настройки")) !== false && f?.id) $(f.id)?.focus();
 }
