@@ -2498,9 +2498,9 @@ function newChat(pid) {
   closePop(); navOpen(false);
   if (meta?.role === "viewer") return;
   const ps = projOn() ? projData?.projects || [] : [];
-  const want = pid || cur()?.project || store("lastProj"), p = ps.find((x) => x.id === want) || ps[0];
+  const want = pid || cur()?.project || store("lastProj"), p = ps.find((x) => x.id === want) || ps[0], auto = !!p && p.id !== want;   // проект не выбран и последнего нет — взяли первый; чип это говорит (T632)
   if (!p && !meta?.space) return newSession();        // без проектов (старый сервер) — прежний выбор папки
-  current = null; closeMenu(); hint = ""; DRAFT = { proj: p?.id || "", profile: store("lastProfile") || "", effort: store("lastEffort") || "", place: false };   // без перехвата: чат — в текущий/последний проект; «Подобрать по смыслу» — в меню чипа (T335)
+  current = null; closeMenu(); hint = ""; DRAFT = { proj: p?.id || "", projAuto: auto ? p.id : "", profile: store("lastProfile") || "", effort: store("lastEffort") || "", place: false };   // без перехвата: чат — в текущий/последний проект; «Подобрать по смыслу» — в меню чипа (T335)
   show("session");
   $("screenBtn").hidden = true; $("keys").hidden = true; setAsk("");
   $("content").className = "";
