@@ -193,6 +193,8 @@ def test_enabled_is_exact():
     C = SimpleNamespace(space_channels=["demo"])
     assert space_channels.enabled(C, "demo")
     assert not space_channels.enabled(C, "dem") and not space_channels.enabled(C, None)
+    every = SimpleNamespace(space_channels=["*"])
+    assert space_channels.enabled(every, "demo") and not space_channels.enabled(every, None)
 
 
 def test_telemost_official_server_in_space_catalog():
