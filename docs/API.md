@@ -2541,7 +2541,7 @@
 
 - Кто: участник и выше
 - Что делает: подключить ящик: серверы сами, приём и отправка проверяются раздельно
-- Вход: `email`, `password`, `host`, `smtp_host`, `imap_port`, `smtp_port` · выход: —
+- Вход: `email`, `password`, `host`, `smtp_host`, `imap_port`, `smtp_port`, `service` · выход: —
 
 ### `POST /api/attention/snooze`
 
@@ -2588,8 +2588,8 @@
 ### `POST /api/mailbox/detect`
 
 - Кто: участник и выше
-- Что делает: по адресу: сервис, серверы IMAP/SMTP, где взять пароль приложения
-- Вход: `email` · выход: —
+- Что делает: по адресу: сервис и где взять пароль; свой домен — выбор поставщика (service)
+- Вход: `email`, `service` · выход: —
 
 ### `POST /api/instr/file/remove`
 

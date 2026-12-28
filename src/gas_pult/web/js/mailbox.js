@@ -8,6 +8,11 @@ css.textContent = `
 .mb-box > .mb-who { flex: 1 0 100%; min-width: 0; overflow-wrap: anywhere; }
 .mb-box small { display: block; color: var(--text-secondary); }
 .mb-chk { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.mb-prov { border: 0; padding: 0; margin: 12px 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; }
+.mb-prov legend { font-weight: 600; margin-bottom: 8px; }
+.mb-prov label { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md, 8px); cursor: pointer; }
+.mb-prov label:has(:checked) { border-color: var(--text-primary); }
+.mb-prov input { width: 20px; height: 20px; flex: none; margin: 0; }
 .mb-manual { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .mb-manual .field:nth-child(odd) { grid-column: 1 / -1; }
 `;
@@ -51,20 +56,21 @@ export async function open() {
   };
 
   const domOf = (m) => m.split("@")[1]?.toLowerCase() || "";
-  const detect = async (asked) => {
+  const detect = async (asked, service = "") => {
     const mail = $("mbMail")?.value.trim() || "";
     if (!VALID.test(mail)) { if (asked) { $("mbDet").innerHTML = res("bad", "warn", tr("Впишите адрес целиком, например name@yandex.ru", "Enter the full address, for example name@gmail.com")); det = null; detFor = ""; } return; }
-    if (det && domOf(mail) === detFor) return;            // тот же сервис: поля и введённый пароль остаются
+    if (det && domOf(mail) === detFor && !service) return;            // тот же сервис: поля и введённый пароль остаются
     const my = ++seq; let got;
-    try { got = await api("/api/mailbox/detect", { email: mail }); } catch (e) { if (asked && my === seq) $("mbDet").innerHTML = res("bad", "warn", esc(cc.human(e.message))); return; }
+    try { got = await api("/api/mailbox/detect", { email: mail, ...(service ? { service } : {}) }); } catch (e) { if (asked && my === seq) $("mbDet").innerHTML = res("bad", "warn", esc(cc.human(e.message))); return; }
     if (my !== seq || !$("mbDet") || (!asked && (got.service === "custom" || domOf($("mbMail").value.trim()) !== domOf(mail)))) return;
+    if (got.ask) return askProvider(got);
     det = got; detFor = domOf(mail); $("mbNext").hidden = true;
     if (det.oauth) { $("mbDet").innerHTML = res("wait", "info", `${esc(det.title || tr("Этот сервис", "This service"))} ${tr("требует вход через Microsoft — пока недоступно.", "needs a Microsoft sign-in — not available yet.")} ${esc(det.note || "")}`); return; }
     const how = det.manual ? [tr("Не нашёл сервер почты сам — впишите адреса IMAP и SMTP (их даёт ваш почтовый сервис).", "Could not find the mail server — enter the IMAP and SMTP addresses (your email provider gives them)."), tr("Создайте пароль приложения у сервиса и вставьте его ниже.", "Create an app password at the provider and paste it below.")]
-      : [{ text: `${det.title || tr("Почта", "Email")}: ${tr("создайте пароль приложения.", "create an app password.")}${det.note ? " " + det.note : ""}`, ...(det.pw_url ? { link: { url: det.pw_url, label: tr("Открыть страницу пароля", "Open the password page") } } : {}) },
-         tr("Скопируйте пароль и вставьте ниже.", "Copy the password and paste it below.")];
+      : [{ text: `${det.title || tr("Почта", "Email")}: ${det.plain ? tr("нужен пароль этого ящика.", "use the password of this mailbox.") : tr("создайте пароль приложения.", "create an app password.")}${det.note ? " " + det.note : ""}`, ...(det.pw_url ? { link: { url: det.pw_url, label: tr("Открыть страницу пароля", "Open the password page") } } : {}) },
+         det.plain ? tr("Впишите его ниже.", "Enter it below.") : tr("Скопируйте пароль и вставьте ниже.", "Copy the password and paste it below.")];
     $("mbDet").innerHTML = `${cc.steps(how)}${det.manual ? `<div class="mb-manual">${fld("mbHost", tr("Сервер IMAP", "IMAP server"), "text", "imap.example.com", "")}${fld("mbSmtp", tr("Сервер SMTP", "SMTP server"), "text", "smtp.example.com", "")}${fld("mbIp", "Порт IMAP", "text", "993", "")}${fld("mbSp", "Порт SMTP", "text", "465", "")}</div>` : ""}
-      ${fld("mbPw", tr("Пароль приложения", "App password"), "password", "", "")}${cc.agreeRow("mbAgree")}
+      ${fld("mbPw", det.plain ? tr("Пароль ящика", "Mailbox password") : tr("Пароль приложения", "App password"), "password", "", "")}${cc.agreeRow("mbAgree")}
       <button class="btn cc-main" id="mbGo" type="button" disabled>${ic("check")}${tr("Подключить", "Connect")}</button>`;
     const ready = () => $("mbPw").value.length >= 6 && (!det.manual || ($("mbHost").value.trim() && $("mbSmtp").value.trim()));
     cc.wireAgree("connector:mail", $("mbGo"), { id: "mbAgree", ready }).then((a) => { agree = a; });
@@ -73,8 +79,22 @@ export async function open() {
     $("mbGo").onclick = (e) => { if (agree && !agree.ok()) return toast(tr("Поставьте галочку «Принимаю» над кнопкой", "Tick “I agree” above the button"), 3500); busy(e.currentTarget, tr("Проверяю приём и отправку…", "Checking receiving and sending…"), connect); };
   };
 
+  // Свой домен: человек отмечает поставщика (по MX домена он уже отмечен) — серверы и порты вводить не нужно
+  const askProvider = (g) => {
+    det = null; detFor = "";
+    const opt = (id, title) => `<label><input type="radio" name="mbProv" value="${esc(id)}"${id === g.guess ? " checked" : ""}><span>${esc(title)}</span></label>`;
+    $("mbNext").hidden = true;
+    $("mbDet").innerHTML = `<fieldset class="mb-prov"><legend>${tr("У кого почта вашего домена?", "Who hosts your domain email?")}</legend>
+      ${g.choices.map((c) => opt(c.id, c.title)).join("")}${opt("other", tr("Другой — найти или ввести серверы", "Other — find or enter servers"))}</fieldset>
+      <p class="note">${g.guess ? tr("Отметили сами по настройкам домена. Не так — выберите другого.", "Marked from the domain settings. Pick another if it is wrong.") : tr("Не знаете — спросите того, кто настраивал почту.", "Not sure? Ask whoever set the email up.")}</p>
+      <button class="btn cc-main" id="mbProvGo" type="button"${g.guess ? "" : " disabled"}>${tr("Продолжить", "Continue")}</button>`;
+    const go = $("mbProvGo"), picked = () => box.querySelector('[name="mbProv"]:checked')?.value || "";
+    box.querySelectorAll('[name="mbProv"]').forEach((x) => x.addEventListener("change", () => { go.disabled = false; }));
+    go.onclick = () => busy(go, tr("Минуту…", "One moment…"), () => detect(true, picked()));
+  };
+
   const connect = async () => {
-    const out = box.querySelector("[data-out]"), body = { email: $("mbMail").value.trim(), password: $("mbPw").value };
+    const out = box.querySelector("[data-out]"), body = { email: $("mbMail").value.trim(), password: $("mbPw").value, ...(det.own ? { service: det.service } : {}) };
     if (domOf(body.email) !== detFor) { await detect(true); return; }      // адрес уже от другого сервиса — сначала его поля
     if (det.manual) Object.assign(body, { host: $("mbHost").value.trim(), smtp_host: $("mbSmtp").value.trim(), imap_port: Number($("mbIp").value) || 993, smtp_port: Number($("mbSp").value) || 465 });
     try {

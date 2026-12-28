@@ -31,7 +31,7 @@ def test_form_is_not_redrawn_while_typing():
     """28.12: при наборе поля появлялись и пропадали, пароль стирался. Свой домен — только по «Далее»; тот же сервис —
     без перерисовки; ответ на прежний адрес отбрасывается."""
     assert 'id="mbNext"' in SRC and "detect(false)" in SRC and "detect(true)" in SRC
-    assert "if (det && domOf(mail) === detFor) return;" in SRC and "if (my !== seq" in SRC
+    assert "if (det && domOf(mail) === detFor && !service) return;" in SRC and "if (my !== seq" in SRC
     assert '!asked && (got.service === "custom"' in SRC
 
 
