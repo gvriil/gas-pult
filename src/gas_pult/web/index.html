@@ -1070,6 +1070,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sdot.tq-r { background: var(--tq-red); } .sdot.tq-o { background: var(--tq-orange); } .sdot.tq-y { background: var(--tq-yellow); } .sdot.tq-g { background: var(--tq-green); }
   .spaces .tqs, .nav-row .tqs { display: inline-flex; gap: 8px; } .spaces .tqs b, .nav-row .tqs b { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--text-primary); }
   @media (max-width: 520px) { .spaces { flex-wrap: nowrap; } .spaces button { padding: 3px 10px; } }   /* подписи «Браузер»/«Терминал» видны и на телефоне (T404) */   /* телефон: одна строка */
+  .spaces .sp-lbl { align-self: center; flex: none; font-size: calc(12px * var(--fz, 1)); color: var(--text-muted); padding: 0 2px; }
   .spaces .sp-mine.on { background: var(--accent-soft); border-color: var(--accent-primary); color: var(--accent-primary); }
   /* Рабочий стол (#206): здесь — только position: fixed (реестр FIXED_OK); остальное — в js/desktop.js (21.11) */
   .desk { position: fixed; inset: 0; z-index: 19; display: flex; flex-direction: column; background: var(--bg-terminal);
@@ -6791,7 +6792,10 @@ function paintSpaces() {
   const tm = $("spaces").querySelector(".sp-term");     // «Терминал» (17.11): окно ubuntu-shell в живом терминале
   tm.hidden = !(meta?.role === "owner" && (meta?.desktop || meta?.tty) && dev()); tm.innerHTML = ic("term") + '<span class="lbl">Терминал</span>';
   $("spaces").querySelector(".sp-brief").hidden = $("spaces").querySelector(".sp-tasks").hidden = true;   // — в панели (Gemini №8)
-  $("spaces").hidden = ![...$("spaces").children].some((b) => !b.hidden);     // кнопок не осталось — нет и пустой полосы (T352)
+  let lb = $("spaces").querySelector(".sp-lbl");      // что это за полоса: подпись слева (T631)
+  if (!lb) { lb = document.createElement("span"); lb.className = "sp-lbl"; $("spaces").prepend(lb); }
+  lb.textContent = meta?.role === "owner" ? "Сервер" : "Пространство";
+  $("spaces").hidden = ![...$("spaces").children].some((b) => !b.hidden && !b.classList.contains("sp-lbl"));     // кнопок не осталось — нет и пустой полосы (T352)
   $("navToday").hidden = meta?.role !== "owner"; $("navToday").innerHTML = ic("spark") + "<span>Сегодня</span>";
   $("navBoard").hidden = meta?.role !== "owner" || FOCUS; $("navBoard").innerHTML = ic("grid") + "<span>Штаб</span>";
   $("navMeet").hidden = meta?.role !== "owner" || FOCUS; $("navMeet").innerHTML = ic("mic") + "<span>Протоколы встреч</span>";
