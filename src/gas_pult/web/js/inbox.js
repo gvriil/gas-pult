@@ -33,7 +33,10 @@ const tr = (ru, en) => (typeof LANG !== "undefined" && LANG === "en" ? en : ru);
 let total = 0, timer = 0;
 const btns = () => [...document.querySelectorAll("#inboxBtn, #inboxBtnS")];
 
+export const count = () => total;
+export const refresh = () => poll();
 function badge() {
+  document.dispatchEvent(new CustomEvent("inbox-total", { detail: total }));
   for (const btn of btns()) {
     const b = btn.querySelector(".bdg"); if (!b) continue;
     b.hidden = !total; b.textContent = total > 99 ? "99+" : String(total);

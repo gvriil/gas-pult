@@ -60,6 +60,22 @@ def unlinked(rows: list[dict], hub: store.Hub) -> list[dict]:
     return sorted(seen.values(), key=lambda x: -x["ts"])
 
 
+MAIL_LOGOS = (("gmail", ("gmail.", "google")), ("yandex", ("yandex",)), ("mailru", ("mail.ru",)),
+              ("icloud", ("icloud.", "me.com")))
+
+
+def mail_boxes() -> list[dict]:
+    """Ящики человека для фильтра «куда пришло»: имя, адрес (с маской) и логотип поставщика — по серверу ящика, поэтому
+    и у своего домена на Яндексе знак Яндекса."""
+    from gas_pult import mailsetup
+    out = []
+    for b in mailsetup.boxes():
+        host = str(b.get("host") or "").lower()
+        logo = next((k for k, marks in MAIL_LOGOS if any(m in host for m in marks)), "mail")
+        out.append({"box": b["box"], "who": str(b.get("who") or b["box"])[:60], "logo": logo})
+    return out
+
+
 CHATS_FRESH = 60.0                    # список чатов мессенджеров: минуту — без повторного опроса мостов
 CHATS_WAIT = 8.0                      # мост не ответил — берём прежний список, остальные каналы показываем
 _chats: dict[tuple[str, str], tuple[float, list[dict]]] = {}

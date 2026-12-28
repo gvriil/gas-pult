@@ -12,7 +12,7 @@ WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
 
 def test_screen_is_a_separate_module_loaded_by_button():
     page = (WEB / "index.html").read_text(encoding="utf-8")
-    assert page.count('part("hub")') == 2                                       # две шапки (полный и простой режим)
+    assert page.count('part("hub")') == 3                     # две шапки (полный и простой режим) и узкая полоса
     assert 'src="js/hub.js"' not in page and "import(" not in page.split('part("hub")')[1][:80]
     js = (WEB / "js/hub.js").read_text(encoding="utf-8")
     assert "export async function init" in js and "export async function open" in js
@@ -31,6 +31,7 @@ def test_screen_sends_only_by_the_send_button_and_never_through_old_paths():
                          "/api/hub/send", "/api/inbox/reply", "/api/send")
              if x in js}
     assert posts == {"/api/hub/entity", "/api/hub/channel", "/api/hub/import", "/api/hub/merge", "/api/hub/send"}
+    assert "/api/hub/mark" in js and "/api/hub/folder" in js                    # отметки: ничего не отправляют
     assert "confirmed: true" in js   # привязка чата — только нажатием человека
 
 

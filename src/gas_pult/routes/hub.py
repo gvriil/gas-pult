@@ -42,7 +42,7 @@ def hub_get(self, q: dict):
         return {"enabled": True, "lights": lights, "people": [e for e in ents if e["kind"] == "human"],
                 "agents": [e for e in ents if e["kind"] == "agent"], "unlinked": free[:300],
                 "suggest": feed.suggest([c for c in free if c["kind"] == "user"], ents),
-                "merge_suggest": hub.merge_suggest()}
+                "merge_suggest": hub.merge_suggest(), "boxes": feed.mail_boxes(), **hub.marks()}
 
 
 def hub_feed(self, q: dict):
@@ -275,6 +275,22 @@ def hub_entity(self, b: dict):
         raise ValueError("действие: create, edit, archive, restore")
 
 
+def hub_mark(self, b: dict):
+    """POST /api/hub/mark — чат или человек (id) в «Избранное» или в папку (folder) и обратно (on: true | false)"""
+    _need(self)
+    if not isinstance(b.get("on"), bool):
+        raise ValueError("on: true или false")
+    with scope(self):
+        return _hub().mark(str(b.get("id") or ""), str(b.get("folder") or store.FAV), b["on"])
+
+
+def hub_folder(self, b: dict):
+    """POST /api/hub/folder — папка мессенджера: act create | rename | remove | restore (id, name); чаты остаются"""
+    _need(self)
+    with scope(self):
+        return _hub().folder(str(b.get("act") or ""), str(b.get("id") or ""), str(b.get("name") or ""))
+
+
 def hub_channel(self, b: dict):
     """POST /api/hub/channel — добавить канал (адрес или чат из ленты, с confirmed) и разъединить (act, id, svc, ...)"""
     _need(self)
@@ -340,4 +356,5 @@ GET = {"/api/hub": hub_get, "/api/hub/feed": hub_feed, "/api/hub/import": hub_im
        "/api/hub/send/state": hub_send_state, "/api/hub/matches": hub_matches}
 POST = {"/api/hub/entity": hub_entity, "/api/hub/channel": hub_channel, "/api/hub/user": hub_user,
         "/api/hub/import": hub_import, "/api/hub/merge": hub_merge, "/api/hub/send": hub_send,
-        "/api/hub/signals": hub_signals, "/api/hub/match": hub_match}
+        "/api/hub/signals": hub_signals, "/api/hub/match": hub_match, "/api/hub/mark": hub_mark,
+        "/api/hub/folder": hub_folder}

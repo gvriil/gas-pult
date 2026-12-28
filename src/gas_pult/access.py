@@ -97,7 +97,7 @@ INBOX = ("/api/inbox", "/api/inbox/chat", "/api/inbox/read", "/api/inbox/reply",
 # «Мессенджер» (hub/, T592): люди и агенты с каналами; своя база у каждого человека, как у мостов.
 HUB = ("/api/hub", "/api/hub/feed", "/api/hub/entity", "/api/hub/channel", "/api/hub/user", "/api/hub/import",
        "/api/hub/merge", "/api/hub/send", "/api/hub/send/state", "/api/hub/matches", "/api/hub/signals",
-       "/api/hub/match")
+       "/api/hub/match", "/api/hub/mark", "/api/hub/folder")
 MEMBER_ONLY |= set(MESSENGERS) | set(MAILBOX) | set(INBOX) | set(HUB)
 # Каналы пространства (владелец 28.12, space_channels.py): в пространствах из ``space_channels`` (config.toml) человек
 # подключает свои мессенджеры и почту; папка — у пространства. В остальных — закрыто (SPACE_CLOSED). «Сделать задачей»

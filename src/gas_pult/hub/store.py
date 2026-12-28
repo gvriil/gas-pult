@@ -22,6 +22,8 @@ BRIDGE_ONLY = ("signal", "vk", "pult")        # без значения конт
 SVCS = (*SVC_KIND, *BRIDGE_ONLY)
 NAME_MAX, NOTE_MAX, LABEL_MAX, CHAT_MAX = 80, 300, 40, 200
 IMPORT_MAX = 100
+FAV = "fav"                           # «Избранное» — такая же папка, только своя у каждого и без имени
+FOLDERS_MAX, FOLDER_NAME_MAX = 30, 24
 SEND_DUP_S = 60                       # то же сообщение тому же адресату после успешной отправки — повтор в этот срок
 SEND_STUCK_S = 600                    # «идёт» дольше — считаем зависшей: не блокируем навсегда (таймаут моста — 90 с)
 
@@ -80,7 +82,16 @@ def _add_sends(con) -> None:
     con.execute("CREATE INDEX IF NOT EXISTS sends_digest ON sends (digest, created)")
 
 
-MIGRATIONS = {1: _base_schema, 2: _add_merged_into, 3: _add_signals, 4: _add_distinct, 5: _add_sends}
+def _add_marks(con) -> None:
+    """Версия 6 (28.12): «Избранное» и свои папки. Чат или человек лежит в папке отметкой; сами чаты не двигаются и не
+    прячутся. Снятая отметка и убранная папка — со временем ``closed``: их можно вернуть."""
+    con.execute("CREATE TABLE IF NOT EXISTS folders (id TEXT PRIMARY KEY, name TEXT NOT NULL, created REAL NOT NULL,"
+                " closed REAL)")
+    con.execute("CREATE TABLE IF NOT EXISTS marks (folder TEXT NOT NULL, key TEXT NOT NULL, at REAL NOT NULL,"
+                " closed REAL, PRIMARY KEY (folder, key))")
+
+
+MIGRATIONS = {1: _base_schema, 2: _add_merged_into, 3: _add_signals, 4: _add_distinct, 5: _add_sends, 6: _add_marks}
 SCHEMA_VERSION = max(MIGRATIONS)
 
 
@@ -273,6 +284,76 @@ class Hub:
             c.execute("UPDATE user_links SET closed=? WHERE entity_id=? AND closed IS NULL", (time.time(), eid))
             self._log(c, "user_unlink", eid)
         return self.get(eid)
+
+    # ---------- «Избранное» и папки ----------
+    def _keys(self, key: str) -> list[str]:
+        """Все ключи одной строки списка: человек, объединённые с ним и их чаты (``u:канал:чат``); чат без карточки —
+        один ключ. Отметка, поставленная до привязки чата к человеку, так не теряется."""
+        key = str(key or "")
+        if key.startswith("u:"):
+            svc, _, chat = key[2:].partition(":")
+            if svc not in SVCS or not chat or len(chat) > CHAT_MAX:
+                raise ValueError("такого чата нет")
+            return [key]
+        e = self.get(key)
+        return [e["id"], *(m["id"] for m in e["merged"]),
+                *(f"u:{c['svc']}:{c['chat']}" for c in e["channels"] if c["chat"])]
+
+    def marks(self) -> dict:
+        """{favs: [ключ], folders: [{id, name, keys}]} — только действующие."""
+        with self._db() as c:
+            by: dict[str, list[str]] = {}
+            for r in c.execute("SELECT folder, key FROM marks WHERE closed IS NULL ORDER BY at"):
+                by.setdefault(r["folder"], []).append(r["key"])
+            rows = c.execute("SELECT id, name FROM folders WHERE closed IS NULL ORDER BY created").fetchall()
+        return {"favs": by.get(FAV, []),
+                "folders": [{"id": r["id"], "name": r["name"], "keys": by.get(r["id"], [])} for r in rows]}
+
+    def mark(self, key: str, folder: str, on: bool) -> dict:
+        """Положить строку в папку (``FAV`` — «Избранное») или убрать из неё. Сам чат остаётся в общем списке."""
+        keys, folder, now = self._keys(key), str(folder or ""), time.time()
+        with self._db() as c:
+            if folder != FAV and not c.execute("SELECT 1 FROM folders WHERE id=? AND closed IS NULL",
+                                               (folder,)).fetchone():
+                raise LookupError("такой папки нет")
+            if on:
+                c.execute("INSERT INTO marks (folder, key, at) VALUES (?, ?, ?) ON CONFLICT (folder, key)"
+                          " DO UPDATE SET at=excluded.at, closed=NULL", (folder, keys[0], now))
+            else:
+                c.executemany("UPDATE marks SET closed=? WHERE folder=? AND key=? AND closed IS NULL",
+                              [(now, folder, k) for k in keys])
+        return self.marks()
+
+    def folder(self, act: str, fid: str = "", name: str = "") -> dict:
+        """Папка: create, rename, remove (чаты остаются), restore. Возвращает её id и все отметки."""
+        name = " ".join(str(name or "").split())[:FOLDER_NAME_MAX]
+        fid = str(fid or "")
+        if act not in ("create", "rename", "remove", "restore"):
+            raise ValueError("действие: create, rename, remove, restore")
+        if act in ("create", "rename") and not name:
+            raise ValueError("нужно название папки")
+        with self._db() as c:
+            c.execute("BEGIN IMMEDIATE")                       # две вкладки сразу: проверка и запись — одним шагом
+            try:
+                live = {r["id"]: r["name"] for r in c.execute("SELECT id, name FROM folders WHERE closed IS NULL")}
+                if act in ("create", "rename") and any(norm(n) == norm(name) and i != fid for i, n in live.items()):
+                    raise ValueError(f"папка «{name}» уже есть")
+                if act in ("create", "restore") and fid not in live and len(live) >= FOLDERS_MAX:
+                    raise ValueError(f"папок не больше {FOLDERS_MAX}")
+                if act == "create":
+                    fid = "f-" + secrets.token_hex(5)
+                    c.execute("INSERT INTO folders (id, name, created) VALUES (?, ?, ?)", (fid, name, time.time()))
+                elif not c.execute("SELECT 1 FROM folders WHERE id=?", (fid,)).fetchone():
+                    raise LookupError("такой папки нет")
+                elif act == "rename":
+                    c.execute("UPDATE folders SET name=? WHERE id=?", (name, fid))
+                else:
+                    c.execute("UPDATE folders SET closed=? WHERE id=?", (time.time() if act == "remove" else None, fid))
+                c.execute("COMMIT")
+            except BaseException:
+                c.execute("ROLLBACK")
+                raise
+        return {"id": fid, **self.marks()}
 
     # ---------- объединение: флаг, ничего не переносится и не удаляется; отмена — снять флаг ----------
     def merge_preview(self, into: str, other: str) -> dict:

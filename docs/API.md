@@ -2363,6 +2363,12 @@
 - Что делает: Единый реестр (GAS-79): исполнители задачи и поставщики моделей со статусом (available, not_connected, needs_auth, limit_exhausted, temporarily_unavailable, connection_error, blocked_by_policy, unknown), причиной, действием для восстановления, источником и временем проверки; «Авто» — первый доступный по «Запасным». Владельцу — всё, остальным — без входа, ключей и Codex; ?fresh=1 — вход Claude Code проверить заново
 - Вход: `fresh` · выход: `executors`, `providers`, `auto`, `statuses`, `checked_at`, `ttl`, `policy`
 
+### `POST /api/hub/folder`
+
+- Кто: участник и выше
+- Что делает: папка мессенджера: act create / rename / remove / restore (id, name); чаты остаются
+- Вход: `act`, `id`, `name` · выход: —
+
 ### `GET /api/devices/counts`
 
 - Кто: владелец и админ
@@ -2537,6 +2543,12 @@
 - Что делает: связать контакт с пользователем пульта отдельной записью или снять связь (act, id, uid)
 - Вход: `act`, `id`, `uid` · выход: —
 
+### `POST /api/hub/mark`
+
+- Кто: участник и выше
+- Что делает: чат или человек (id) в «Избранное» или в папку (folder) и обратно (on: true / false)
+- Вход: `on`, `id`, `folder` · выход: —
+
 ### `POST /api/mailbox/connect`
 
 - Кто: участник и выше
@@ -2691,7 +2703,7 @@
 
 - Кто: участник и выше
 - Что делает: «Мессенджер»: огоньки каналов, люди и агенты, чаты без привязки, подсказки (только чтение)
-- Вход: `probe` · выход: `enabled`, `lights`, `people`, `agents`, `unlinked`, `suggest`, `merge_suggest`
+- Вход: `probe` · выход: `enabled`, `lights`, `people`, `agents`, `unlinked`, `suggest`, `merge_suggest`, `boxes`
 
 ### `POST /api/codex/model`
 

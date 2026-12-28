@@ -123,6 +123,26 @@ body:has(.hub-bg) .notices > :has([data-tgo]) { display: none; }   /* «Прой
 .hub-imp .t { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: calc(14px * var(--fz, 1)); }
 .hub-imp small { display: block; color: var(--text-muted); font-size: calc(12px * var(--fz, 1)); }
 .hub-chip { display: inline-block; padding: 1px 6px; border-radius: var(--radius-sm); font-size: calc(12px * var(--fz, 1)); background: var(--bg-subtle); color: var(--text-secondary); }
+.hub-filters { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 0 0 8px; }
+.hub-chips { display: flex; gap: 6px; overflow-x: auto; padding: 0 10px; scrollbar-width: none; }
+.hub-chips::-webkit-scrollbar { display: none; }
+.hub-chips[hidden], .hub-shown[hidden] { display: none; }
+.hub-fchip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; max-width: 190px; padding: 0 11px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-secondary); font: inherit; font-size: calc(13px * var(--fz, 1)); cursor: pointer; white-space: nowrap; }
+.hub-fchip:hover { background: var(--bg-subtle); }
+.hub-fchip.on { background: var(--accent-soft); border-color: var(--accent-primary); color: var(--text-primary); font-weight: 500; }
+.hub-fchip > span { overflow: hidden; text-overflow: ellipsis; }
+.hub-fchip svg { flex: none; width: 16px; height: 16px; display: block; }
+.hub-fchip b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--accent-primary); }
+.hub-shown { display: flex; align-items: center; gap: 4px; padding: 0 10px 0 14px; font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); }
+.hub-shown > span { flex: 1; min-width: 0; }
+.hub-shown button { min-height: 36px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--accent-primary); font: inherit; cursor: pointer; }
+.hub-shown button:hover { background: var(--bg-subtle); }
+.hub-star { flex: none; color: var(--status-approval); display: inline-grid; align-self: center; }
+.hub-star svg { width: 13px; height: 13px; display: block; }
+.nav-new.hub-nav { font-weight: 600; background: var(--accent-soft); }
+.nav-new.hub-nav .i { color: var(--accent-primary); }
+.hub-nav b { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent-primary); color: var(--on-accent); font-size: 12px; line-height: 20px; text-align: center; }
+.hub-nav b[hidden] { display: none; }
 .hub-back { display: none; }
 @media (max-width: 700px) {
   .hub-lights { display: none; }
@@ -177,6 +197,36 @@ export function agentStatusLabel(status, lang = langNow()) {
   if (!k) return "";
   if (typeof DICT !== "undefined" && DICT && DICT["hub.st." + k] && lang === langNow()) return DICT["hub.st." + k];
   return (lang === "en" ? AGENT_STATUS_EN[k] : AGENT_STATUS_RU[k]) || k;
+}
+
+// Откуда пришло: мессенджер — его канал, письмо — конкретный ящик («mail:ящик»), чтобы разделять по получателю.
+export const srcOf = (svc, chat) => (svc === "mail" ? "mail:" + String(chat || "").split(":")[0] : String(svc || ""));
+
+// Разметка строк для фильтров: вид (люди, группы, каналы, почта), источники, «Избранное» и папки. Ключи строки —
+// человек, объединённые с ним и их чаты: отметка, поставленная до привязки чата, не теряется.
+export function annotate(rows, state) {
+  const favs = new Set(state?.favs || []), folders = (state?.folders || []).map((f) => [f.id, new Set(f.keys)]);
+  for (const r of rows) {
+    const chans = (r.entity?.channels || []).filter((c) => c.chat);
+    const keys = r.free ? [r.id] : [r.id, ...(r.entity?.merged || []).map((m) => m.id), ...chans.map((c) => `u:${c.svc}:${c.chat}`)];
+    r.srcs = r.free ? [srcOf(r.free.svc, r.free.chat)] : [...new Set(chans.map((c) => srcOf(c.svc, c.chat)))];
+    r.cls = !r.free ? "people" : r.free.svc === "mail" ? "mail" : { group: "groups", channel: "channels" }[r.free.kind] || "people";
+    r.fav = keys.some((k) => favs.has(k));
+    r.folders = folders.filter(([, set]) => keys.some((k) => set.has(k))).map(([id]) => id);
+  }
+  return rows;
+}
+
+// Подходит ли строка: раздел seg и источник src сужают вместе. Открытый чат (keep) не исчезает из-под руки.
+export function passes(r, seg = "all", src = "", keep = "") {
+  if (keep && r.id === keep) return true;
+  if (src && !r.srcs.includes(src)) return false;
+  if (seg === "all") return true;
+  if (seg === "unread") return r.unread > 0;
+  if (seg === "fav") return r.fav;
+  if (seg === "mail") return r.cls === "mail" || r.srcs.some((s) => s.startsWith("mail:"));
+  if (seg.startsWith("f-")) return r.folders.includes(seg);
+  return r.cls === seg;
 }
 
 // Чистая сборка единого списка «Чаты»: каждый человек и каждый не привязанный чат сохраняются, сортировка по времени.
@@ -329,6 +379,7 @@ export function channelStatusWarning(svc, lights = [], lang = langNow()) {
 }
 
 let S = null, inboxRows = [], sel = null, bg = null, busy = false, gen = 0;
+let seg = "all", src = "";                             // фильтры живут до закрытия: при новом открытии видно всё
 let tab = "chats", query = "", logos = null, cardSheet = null, feedMsgs = [], micTimer = 0;
 let manualVia = null, sendOp = null, forceKey = "";   // forceKey — «Отправить всё равно» только для того же человека, канала и текста
 const opId = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/[^A-Za-z0-9_-]/g, "").padEnd(16, "0");
@@ -345,8 +396,10 @@ const hhmm = (ts) => {
     : `${p(d.getDate())}.${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
 const ini = (s) => (String(s || "?").trim().match(/[\p{L}\p{N}]/u) || ["?"])[0].toUpperCase();
-const svcIcon = (svc) => {
-  const s = normSvc(svc);
+const boxOf = (chat) => (S?.boxes || []).find((b) => b.box === String(chat || "").split(":")[0]);
+const svcIcon = (svc, chat) => {
+  const box = svc === "mail" && chat ? boxOf(chat) : null;
+  const s = box ? box.logo : normSvc(svc);
   const lg = logos?.byId(s);
   if (lg) return lg;
   if (s === "mail") return ic("mail", "s16");
@@ -412,6 +465,16 @@ export async function init() {                       // кнопка в шапк
   if (document.getElementById("hubBtn")) return;
   try { if (!(await api("/api/hub?probe=1")).enabled) return; } catch (e) { return; }
   const label = tr("hub.title", "Мессенджер");
+  const nn = document.getElementById("navNew");         // главное место — слева, сразу под «Новый чат»
+  if (nn && !document.getElementById("navHub")) {
+    const b = document.createElement("button"); b.className = "nav-new hub-nav"; b.id = "navHub"; b.type = "button";
+    b.innerHTML = `${ic("chat")}<span>${esc(label)}</span><b hidden></b>`;
+    nn.after(b); b.onclick = open;
+    const count = (n) => { const c = b.querySelector("b"); c.hidden = !n; c.textContent = n > 99 ? "99+" : String(n); b.setAttribute("aria-label", n ? `${label}: ${n}` : label); };
+    document.addEventListener("inbox-total", (e) => count(Number(e.detail) || 0));
+    part("inbox").then((m) => count(m.count?.() || 0)).catch(() => {});
+    document.body.classList.add("hub-on"); if (typeof renderRail === "function") renderRail();
+  }
   for (const [id, anchorId] of [["hubBtn", "settingsBtn"], ["hubBtnS", "sSet"]]) {
     const anchor = document.getElementById(anchorId); if (!anchor) continue;
     const b = document.createElement("button"); b.className = "icon"; b.id = id; b.type = "button";
@@ -466,9 +529,50 @@ function paintTabs(chats) {
   </div>`;
 }
 
+const SEGS = () => [
+  ["all", tr("hub.seg.all", "Все")], ["unread", tr("hub.seg.unread", "Непрочитанные")], ["fav", tr("hub.seg.fav", "Избранное")],
+  ["people", tr("hub.seg.people", "Личные")], ["groups", tr("hub.seg.groups", "Группы")],
+  ["channels", tr("hub.seg.channels", "Каналы")], ["mail", tr("hub.seg.mail", "Почта")],
+];
+
+function sources(chats) {                               // источники: подключённые каналы, ящики и всё, что есть в списке
+  const out = new Map();
+  for (const l of S.lights || []) if (l.svc !== "mail") out.set(l.svc, { id: l.svc, svc: l.svc, title: l.title, who: l.who || "" });
+  for (const b of S.boxes || []) out.set("mail:" + b.box, { id: "mail:" + b.box, svc: "mail", chat: b.box, title: b.who, who: b.who });
+  for (const id of chats.flatMap((c) => c.srcs)) {
+    if (out.has(id)) continue;
+    const mail = id.startsWith("mail:");
+    out.set(id, { id, svc: mail ? "mail" : id, chat: mail ? id.slice(5) : "", title: mail ? id.slice(5) : svcTitle(id), who: "" });
+  }
+  return [...out.values()];
+}
+
+function paintFilters(chats, shown) {
+  const box = bg.querySelector(".hub-filters");
+  box.hidden = tab !== "chats";
+  if (box.hidden) return;
+  const folders = S.folders || [], srcs = sources(chats);
+  if (seg.startsWith("f-") && !folders.some((f) => f.id === seg)) seg = "all";
+  if (src && !srcs.some((s) => s.id === src)) src = "";
+  const n = (id) => chats.filter((c) => c.unread && passes(c, id, src)).length;
+  const chipOf = (attr, id, on, inner, tip = "") => `<button type="button" class="hub-fchip${on ? " on" : ""}" ${attr}="${esc(id)}" aria-pressed="${on}"${tip ? ` title="${esc(tip)}"` : ""}>${inner}</button>`;
+  const num = (id) => { const k = n(id); return k ? `<b>${k > 99 ? "99+" : k}</b>` : ""; };
+  const base = SEGS().filter(([id]) => ["all", "unread", "fav"].includes(id) || seg === id || chats.some((c) => passes(c, id)));
+  const put = (el, html) => { if (el.innerHTML !== html) { const x = el.scrollLeft; el.innerHTML = html; el.scrollLeft = x; } };
+  put(box.querySelector("[data-segs]"), base.map(([id, t]) => chipOf("data-seg", id, seg === id, `<span>${esc(t)}</span>${id === "all" ? "" : num(id)}`)).join("")
+    + folders.map((f) => chipOf("data-seg", f.id, seg === f.id, `${ic("folder", "s16")}<span>${esc(f.name)}</span>${num(f.id)}`)).join("")
+    + `<button type="button" class="hub-fchip" data-newfolder>${ic("plus", "s16")}<span>${esc(tr("hub.folder.new", "Папка"))}</span></button>`);
+  const srow = box.querySelector("[data-srcs]");
+  srow.hidden = srcs.length < 2;
+  put(srow, srcs.map((s) => chipOf("data-src", s.id, src === s.id, `${svcIcon(s.svc, s.chat)}<span>${esc(s.title)}</span>`, [s.title, s.who].filter((x, i, a) => x && a.indexOf(x) === i).join(" · "))).join(""));
+  const line = box.querySelector(".hub-shown"), narrowed = seg !== "all" || !!src;   // сужен список — всегда видно, сколько скрыто
+  line.hidden = !narrowed;
+  line.innerHTML = narrowed ? `<span>${esc(tr("hub.shown", "Показано {a} из {b}", { a: shown, b: chats.length }))}</span>${seg.startsWith("f-") ? `<button type="button" data-foldermenu aria-haspopup="menu">${esc(tr("hub.folder.edit", "Изменить папку"))}</button>` : ""}<button type="button" data-unfilter>${esc(tr("hub.shown.all", "Показать все"))}</button>` : "";
+}
+
 function paintList() {
   if (!bg || !S) return;
-  const chats = buildChats(S, inboxRows, feedCache);
+  const chats = annotate(buildChats(S, inboxRows, feedCache), S);
   paintTabs(chats);
   const list = bg.querySelector(".hub-list");
   const prevTop = list.scrollTop;
@@ -486,6 +590,7 @@ function paintList() {
       : `<div class="hub-note">${esc(q ? tr("hub.empty.search", "Ничего не нашлось.") : tr("hub.empty.agents", "Окон агентов пока нет."))}</div>`;
   } else {
     const items = chats.filter((c) => {
+      if (!passes(c, seg, src, sel?.id)) return false;
       if (!q) return true;
       const chs = (c.entity?.channels || []).map((x) => `${svcTitle(x.svc)} ${x.value || ""}`).join(" ").toLowerCase();
       return c.name.toLowerCase().includes(q) || c.line.toLowerCase().includes(q) || svcTitle(c.svc).toLowerCase().includes(q) || chs.includes(q);
@@ -499,16 +604,19 @@ function paintList() {
             : `<span>${esc(c.kind === "free" ? c.channel || svcTitle(c.svc) : tr("hub.no_channels", "Каналов нет"))}</span>`;
       const isMuted = !dr && !c.line;
       return `<button type="button" class="hub-row ${c.kind}${sel?.id === c.id ? " on" : ""}" data-sel="${esc(c.id)}">
-        <span class="hub-av-wrap"><span class="hub-av">${esc(ini(c.name))}</span>${c.svc ? `<span class="hub-svc-ico" title="${esc(svcTitle(c.svc))}">${svcIcon(c.svc)}</span>` : ""}</span>
+        <span class="hub-av-wrap"><span class="hub-av">${esc(ini(c.name))}</span>${c.svc ? `<span class="hub-svc-ico" title="${esc(boxOf(c.free?.chat)?.who || svcTitle(c.svc))}">${svcIcon(c.svc, c.free?.chat)}</span>` : ""}</span>
         <span class="hub-meta">
-          <span class="hub-r1"><b>${esc(c.name)}</b>${c.free?.kind === "group" ? `<span class="hub-chip">${esc(tr("hub.group", "Группа"))}</span>` : ""}${c.ts ? `<time class="hub-time">${esc(hhmm(c.ts))}</time>` : ""}</span>
+          <span class="hub-r1"><b>${esc(c.name)}</b>${c.free?.kind === "group" ? `<span class="hub-chip">${esc(tr("hub.group", "Группа"))}</span>` : c.free?.kind === "channel" ? `<span class="hub-chip">${esc(tr("hub.chan", "Канал"))}</span>` : ""}${c.fav ? `<span class="hub-star" title="${esc(tr("hub.seg.fav", "Избранное"))}">${STAR}</span>` : ""}${c.ts ? `<time class="hub-time">${esc(hhmm(c.ts))}</time>` : ""}</span>
           <span class="hub-r2"><span class="hub-prev${isMuted ? " muted" : ""}">${preview}</span>${c.unread ? `<span class="hub-unread">${c.unread > 99 ? "99+" : c.unread}</span>` : ""}</span>
         </span></button>`;
     }).join("")
-      : `<div class="hub-note">${esc(q ? tr("hub.empty.search", "Ничего не нашлось.") : tr("hub.empty.chats", "Чатов пока нет. Нажмите «+», чтобы добавить человека или импортировать контакты."))}</div>`;
+      : `<div class="hub-note">${esc(q ? tr("hub.empty.search", "Ничего не нашлось.") : seg === "fav" ? tr("hub.empty.fav", "Здесь будут избранные. Откройте чат → «⋯» → «В избранное».") : seg !== "all" || src ? tr("hub.empty.filter", "По этому фильтру чатов нет.") : tr("hub.empty.chats", "Чатов пока нет. Нажмите «+», чтобы добавить человека или импортировать контакты."))}</div>`;
   }
+  paintFilters(chats, chats.filter((c) => passes(c, seg, src)).length);
   if (!bg.classList.contains?.("hub-pick")) list.scrollTop = prevTop || listScroll[tab] || 0;
 }
+
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m12 2.600 2.900 5.900 6.500.95-4.700 4.580 1.110 6.470L12 17.450 6.190 20.500l1.110-6.470-4.700-4.580 6.500-.95z"/></svg>';
 
 function paint() {
   paintLights();
@@ -542,7 +650,7 @@ function renderFeed(messages, opts = {}) {
   const body = feedMsgs.length
     ? feedMsgs.map((x, i) => `<div class="hub-msg${x.mine ? " me" : ""}" data-mi="${i}">
         <div class="hub-msg-top">
-          <span class="hub-msg-svc">${svcIcon(x.svc)}<span>${esc(x.channel || svcTitle(x.svc))}</span></span>
+          <span class="hub-msg-svc">${svcIcon(x.svc, x.chat)}<span>${esc(x.channel || svcTitle(x.svc))}</span></span>
           ${x.mine ? "" : `<span>${esc(x.from)}</span>`}
           <time class="hub-msg-t">${esc(hhmm(x.ts))}</time>
           <button type="button" class="hub-mbtn" data-mmenu="${i}" aria-haspopup="menu" aria-label="${esc(tr("hub.msg.menu", "Действия с сообщением"))}" title="${esc(tr("hub.msg.menu", "Действия с сообщением"))}">${ic("more", "s16")}</button>
@@ -553,6 +661,7 @@ function renderFeed(messages, opts = {}) {
   const tail = (opts.errors?.length ? `<div class="hub-note">${esc(tr("hub.msg.fail_open", "Не открылось: {ch}", { ch: opts.errors.map((x) => svcTitle(x.svc)).join(", ") }))}</div>` : "")
     + (opts.memberNote ? `<div class="hub-note">${esc(tr("hub.member_ro", "Ответить отсюда пока нельзя — используйте «Входящие» с кнопкой «Да»."))}</div>` : "");
   feed.innerHTML = body + tail;
+  if (feedMsgs.length) seenChat();
   const saved = sel?.id ? feedScroll[sel.id] : null;
   if (saved && !saved.atEnd) feed.scrollTop = saved.top;
   else feed.scrollTop = feed.scrollHeight;
@@ -696,7 +805,7 @@ async function viewFree(v, id) {
         <span class="hub-av sm">${esc(ini(c.title || c.chat))}</span>
         <span class="hub-who-t"><b>${esc(c.title || c.chat)}</b><small>${esc(c.channel || svcTitle(svc))} · ${esc(sub)}</small></span>
       </button>
-      ${solo ? `<button type="button" class="icon" data-freecard="${esc(id)}" aria-label="${esc(tr("hub.link.title", "Привязать чат"))}">${ic("more")}</button>` : ""}
+      <button type="button" class="icon" data-chatmenu="${esc(id)}" aria-haspopup="menu" aria-label="${esc(tr("hub.menu.chat", "Меню чата"))}">${ic("more")}</button>
     </div>
     <div class="hub-feed" id="hubFeed"><div class="hub-note">${esc(tr("hub.loading", "Загружаю…"))}</div></div>${chn || svc === "mail" ? "" : composer(ent)}`;
   if (bg.querySelector("#hubText")) wireComposer(ent);
@@ -707,6 +816,69 @@ async function viewFree(v, id) {
   } catch (err) {
     if (g === gen && bg && sel?.id === id) bg.querySelector("#hubFeed").innerHTML = `<div class="hub-note">${esc(err.message)}</div>`;
   }
+}
+
+// Открыл переписку — новые сообщения этого чата прочитаны (отметка только в пульте, в самом мессенджере не ставится)
+async function seenChat() {
+  const c = annotate(buildChats(S, inboxRows, {}), S).find((x) => x.id === sel?.id);
+  if (!c) return;
+  const pairs = new Set((c.free ? [c.free] : (c.entity?.channels || []).filter((x) => x.chat)).map((x) => normSvc(x.svc) + ":" + x.chat));
+  const rows = inboxRows.filter((r) => r.unread && pairs.has(normSvc(r.svc) + ":" + r.chat));
+  if (!rows.length) return;
+  try { await api("/api/inbox/read", { ids: rows.map((r) => r.id) }); } catch (e) { return; }
+  rows.forEach((r) => { r.unread = false; });
+  if (bg) paintList();
+  part("inbox").then((m) => m.refresh?.()).catch(() => {});
+}
+
+async function setMark(id, folder, on) {
+  try { Object.assign(S, await api("/api/hub/mark", { id, folder, on })); } catch (e) { return toast(e.message, 5000); }
+  paintList();
+  const name = folder === "fav" ? tr("hub.seg.fav", "Избранное") : (S.folders || []).find((f) => f.id === folder)?.name || "";
+  toast(on ? tr("hub.mark.on", "Добавлено: {n}", { n: name }) : tr("hub.mark.off", "Убрано: {n}. Чат остался в списке «Все».", { n: name }), 3000);
+}
+
+function folderForm(fid, putId) {                       // новая папка (сразу с этим чатом) или новое имя
+  closeCard();
+  const f = (S.folders || []).find((x) => x.id === fid);
+  const sh = document.createElement("div"); sh.className = "sheet-bg hub-card-bg";
+  const title = f ? tr("hub.folder.rename", "Переименовать папку") : tr("hub.folder.new_title", "Новая папка");
+  sh.innerHTML = `<form class="sheet hub-card" role="dialog" aria-label="${esc(title)}">
+    <div class="hub-card-top"><h3>${esc(title)}</h3></div>
+    <div class="hub-add"><input id="hubFolder" maxlength="24" value="${esc(f?.name || "")}" placeholder="${esc(tr("hub.folder.ph", "Например: Клиенты"))}" aria-label="${esc(tr("hub.folder.name", "Название папки"))}"><button class="btn sm">${esc(tr("hub.folder.save", "Сохранить"))}</button></div>
+    <div class="hub-card-foot"><button type="button" class="btn ghost sm" data-cclose>${esc(tr("hub.close", "Закрыть"))}</button></div></form>`;
+  sh.addEventListener("click", (ev) => { if (ev.target === sh || ev.target.closest("[data-cclose]")) closeCard(); });
+  sh.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const name = sh.querySelector("#hubFolder").value.trim(); if (!name || busy) return;
+    busy = true;
+    try {
+      const r = await api("/api/hub/folder", f ? { act: "rename", id: f.id, name } : { act: "create", name });
+      Object.assign(S, { favs: r.favs, folders: r.folders }); closeCard();
+      if (putId) await setMark(putId, r.id, true); else { if (!f) seg = r.id; paintList(); }
+    } catch (e) { toast(e.message, 5000); } finally { busy = false; }
+  });
+  document.body.append(sh); cardSheet = sh; sh.querySelector("#hubFolder").focus();
+}
+
+function folderMenu(btn) {
+  const f = (S.folders || []).find((x) => x.id === seg); if (!f) return;
+  const act = async (a) => { try { const r = await api("/api/hub/folder", { act: a, id: f.id }); Object.assign(S, { favs: r.favs, folders: r.folders }); } catch (e) { toast(e.message, 5000); } if (bg) paintList(); };
+  popMenu(btn, [
+    { label: tr("hub.folder.rename", "Переименовать папку"), icon: "edit", run: () => folderForm(f.id) },
+    { label: tr("hub.folder.remove", "Убрать папку"), sub: tr("hub.folder.remove_sub", "Чаты останутся в списке «Все»"), icon: "archive", run: async () => {
+      await act("remove");
+      if (typeof undoBar === "function") undoBar(tr("hub.folder.removed", "Папка «{n}» убрана", { n: f.name }), () => act("restore"), () => {}, 8000);
+    } },
+  ]);
+}
+
+function pickFolder(btn, id) {
+  const row = annotate(buildChats(S, inboxRows, feedCache), S).find((x) => x.id === id);
+  popMenu(btn, [
+    ...(S.folders || []).map((f) => { const on = !!row?.folders.includes(f.id); return { label: f.name, icon: on ? "check" : "folder", on, run: () => setMark(id, f.id, !on) }; }),
+    { label: tr("hub.folder.new_title", "Новая папка"), icon: "plus", run: () => folderForm("", id) },
+  ]);
 }
 
 function closeCard() { cardSheet?.remove(); cardSheet = null; }
@@ -876,7 +1048,14 @@ function openLightsMenu(btn) {
 }
 
 function openChatMenu(btn, eid) {
+  const row = annotate(buildChats(S, inboxRows, feedCache), S).find((x) => x.id === eid), free = String(eid).startsWith("u:");
+  const marks = row ? [
+    { label: row.fav ? tr("hub.fav.off", "Убрать из избранного") : tr("hub.fav.on", "В избранное"), icon: row.fav ? "check" : "plus", run: () => setMark(eid, "fav", !row.fav) },
+    { label: tr("hub.folder.put", "В папку…"), icon: "folder", run: () => setTimeout(() => pickFolder(btn, eid), 0) },
+  ] : [];
+  if (free) return popMenu(btn, [...marks, ...(row?.cls === "groups" || row?.cls === "channels" ? [] : [{ label: tr("hub.link.title", "Привязать чат"), icon: "team", run: () => openFreeCard(eid) }])]);
   const items = [
+    ...marks,
     { label: tr("hub.card.title", "Карточка человека"), icon: "team", run: () => openCard(eid) },
     { label: tr("hub.card.add", "Добавить канал"), icon: "plus", run: () => openCard(eid) },
     { sep: true },
@@ -903,6 +1082,7 @@ function close() {
   forceKey = "";
   stopMicIfOurs();
   closeCard();
+  seg = "all"; src = "";
   if (typeof closePop === "function") closePop();
   bg?.remove(); bg = null;
   document.removeEventListener("keydown", esc2);
@@ -938,6 +1118,11 @@ export async function open() {
           <span class="hub-sico">${ic("search", "s16")}</span>
           <input id="hubSearch" type="search" value="${esc(query)}" placeholder="${esc(tr("hub.search", "Поиск по людям и сообщениям"))}" aria-label="${esc(tr("hub.search", "Поиск по людям и сообщениям"))}">
           <button type="button" class="hub-qclear" data-qclear aria-label="${esc(tr("hub.search.clear", "Очистить поиск"))}"${query ? "" : " hidden"}>${ic("x", "s16")}</button>
+        </div>
+        <div class="hub-filters" hidden>
+          <div class="hub-chips" data-segs role="group" aria-label="${esc(tr("hub.seg.aria", "Раздел"))}"></div>
+          <div class="hub-chips" data-srcs role="group" aria-label="${esc(tr("hub.src.aria", "Откуда пришло"))}" hidden></div>
+          <div class="hub-shown" role="status" hidden></div>
         </div>
         <div class="hub-list"><div class="hub-note">${esc(tr("hub.loading", "Загружаю…"))}</div></div>
       </div>
@@ -977,6 +1162,12 @@ export async function open() {
       bg.querySelector("[data-qclear]").hidden = true;
       return paintList();
     }
+    const narrow = () => { bg.querySelector(".hub-list").scrollTop = 0; listScroll.chats = 0; paintList(); };
+    const sg = t.closest("[data-seg]"); if (sg) { seg = seg === sg.dataset.seg ? "all" : sg.dataset.seg; return narrow(); }
+    const sc = t.closest("[data-src]"); if (sc) { src = src === sc.dataset.src ? "" : sc.dataset.src; return narrow(); }
+    if (t.closest("[data-unfilter]")) { seg = "all"; src = ""; return narrow(); }
+    if (t.closest("[data-newfolder]")) return folderForm("");
+    const fm = t.closest("[data-foldermenu]"); if (fm) return folderMenu(fm);
     const lp = t.closest("[data-lights]"); if (lp) return openLightsMenu(lp);
     const pl = t.closest("[data-plus]"); if (pl) return openPlusMenu(pl);
     const cm = t.closest("[data-chatmenu]"); if (cm) return openChatMenu(cm, cm.dataset.chatmenu);
@@ -992,6 +1183,11 @@ export async function open() {
       return post("/api/hub/entity", { act: "create", kind: cr.dataset.create, name }, (e2) => view(e2.id));
     }
   });
+  bg.addEventListener("wheel", (e) => {                 // мышь: колесо листает ряд фильтров вбок
+    const row = e.target.closest?.(".hub-chips");
+    if (!row || row.scrollWidth <= row.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    e.preventDefault(); row.scrollLeft += e.deltaY;
+  }, { passive: false });
   bg.addEventListener("input", (e) => {
     if (e.target.id === "hubText") syncComposer();
     if (e.target.id === "hubSearch") {
