@@ -67,6 +67,7 @@ from gas_pult import (
     transcripts,
 )
 from gas_pult import handoff as chat_handoff
+from gas_pult.botparts.base import StartScreen
 from gas_pult.config import write_private
 from gas_pult.continuation import WARN, Continuation, GoOn
 from gas_pult.humanize import BUSY, DIALOG
@@ -435,6 +436,42 @@ class SessionsPart:
             return True
         home, sid = self.pult.home_of(w), str(w.get("sid") or "")
         return self.pult.acts.status(w["path"], home, sid, h).get("phase") in ("started", "thinking", "working")
+
+    QUEUE_WAIT = 900.0          # с: столько сообщение ждёт готовности окна (стартовый экран), потом — «не дошло»
+    QUEUE_STEP = 2.0
+
+    def defer_send(self, w: dict, payload: str, text: str, mid: str, baseline: int, src: str, sleep=time.sleep):
+        """Окно на стартовом экране или без поля ввода (28.12, P0): текст уже на диске (``outbox``, ``queued``) — ждём
+        поле ввода агента и вставляем сами, один раз. Не дождались или окна нет — ``unconfirmed`` с причиной: человеку
+        «Не дошло» и «Отправить ещё раз» (``unconfirmed`` — виден с любого устройства). Повтор с тем же ``mid`` сюда
+        не попадает: ``queued`` — уже в очереди."""
+        wid = w["id"]
+
+        def run():
+            waited = 0.0
+            while waited < self.QUEUE_WAIT:
+                sleep(self.QUEUE_STEP)
+                waited += self.QUEUE_STEP
+                cur = self.tmux.window(wid)
+                if not cur:
+                    return self.outbox_mark(mid, "unconfirmed", "окна уже нет — отправьте ещё раз")
+                if not self.pult.start_ready(wid):
+                    continue
+                try:
+                    with self.pult.via(src):
+                        dup = self.send({**w, **cur}, payload, mid)
+                except StartScreen:
+                    continue
+                except Exception as e:
+                    self.events.event("send_error", mid, w=wid, err=f"{type(e).__name__}: {e}")
+                    return self.outbox_mark(mid, "unconfirmed", str(e))
+                self.events.event("dup" if dup else "inserted", mid, w=wid, queued=1)
+                if not dup:
+                    self.confirm_delivery({**w, **cur}, mid, text, baseline)
+                return None
+            self.outbox_mark(mid, "unconfirmed", "окно так и не стало готово к вводу — отправьте ещё раз")
+            return None
+        threading.Thread(target=run, daemon=True, name="outbox-queue").start()
 
     CONFIRM = True              # в тестах без журналов — выключают
     PUSHES = 3                  # раз нажимаем Enter, пока наш текст лежит в поле: холодный Codex теряет и второй
