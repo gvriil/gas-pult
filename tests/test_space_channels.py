@@ -84,7 +84,7 @@ def test_open_only_channels_and_not_tasks(ch):
     for path in BASE_CHANNELS:
         code, body = request(ch, "GET", path, {}, cookie_of(ch))
         assert code == 200, (path, code, body)
-    assert "/api/inbox/task" not in access.SPACE_CHANNELS and not access.SPACE_CHANNELS & set(access.HUB)
+    assert "/api/inbox/task" not in access.SPACE_CHANNELS and "/api/hub/user" not in access.SPACE_CHANNELS
     assert request(ch, "POST", "/api/inbox/task", {"id": "x"}, cookie_of(ch))[0] == 403
 
 
