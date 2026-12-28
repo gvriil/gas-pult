@@ -29,12 +29,12 @@ export function init() {
 
 // Кнопка не закрывает «⋯» и дату у карточек: листаете вниз — она уходит, листаете вверх или остановились — возвращается (T541)
 function hideOnScroll(b) {
-  const last = new WeakMap(); let idle = 0;
+  const last = new WeakMap();
   document.addEventListener("scroll", (e) => {
     const el = e.target === document ? document.scrollingElement : e.target; if (!el || el === b) return;
     const y = el.scrollTop || 0, prev = last.get(el) ?? 0; last.set(el, y);
     if (y > prev + 4) b.classList.add("away"); else if (y < prev - 4) b.classList.remove("away");
-    clearTimeout(idle); idle = setTimeout(() => b.classList.remove("away"), 1200);
+    if (y < 40) b.classList.remove("away");                    // у самого верха — возвращается; внизу не выскакивает по таймеру поверх «⋯» (T628)
   }, true);
 }
 
@@ -176,6 +176,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   #oneMic, #ovMic { display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--accent-primary); color: var(--on-accent); cursor: pointer; }
   #oneMic { position: fixed; z-index: 5; right: 20px; bottom: calc(20px + env(safe-area-inset-bottom)); width: 72px; height: 72px; box-shadow: 0 4px 16px rgba(0,0,0,.24); }
   #oneMic { transition: transform .18s ease, opacity .18s ease; } #oneMic.away { transform: translateX(90px); opacity: 0; pointer-events: none; }
+  body:has(#oneMic) #home { padding-bottom: 88px; }   /* последняя карточка списка прокручивается выше кнопки (T628) */
   #oneMic .i, #ovMic .i { width: 30px; height: 30px; color: inherit; }
   body.in-chat #oneMic, body.simple-on #oneMic, body.on-login #oneMic, body:has(.sheet-bg) #oneMic, body:has(.cn-search) #oneMic { display: none; }   /* T558: на «Подключениях» не закрывает карточки */
   .spaces button.sp-say { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--on-accent); } .spaces button.sp-say .i { color: inherit; }
