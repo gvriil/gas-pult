@@ -1,8 +1,8 @@
 """Каналы пространства (владелец 28.12): человек изолированного пространства сам подключает свои мессенджеры (WhatsApp,
 MAX, Telegram…) и почту (Gmail, Яндекс, Mail.ru…), а агент этого пространства читает их и готовит ответы.
 
-Где открыто — список ``space_channels`` в config.toml; в остальных пространствах всё по-прежнему закрыто
-(``access.SPACE_CLOSED``). Папка каналов — ``<данные пульта>/space-channels/<имя>`` (``messengers.person``): мосты
+Где открыто — список ``space_channels`` в config.toml (``["*"]`` — везде); в остальных пространствах
+всё закрыто (``access.SPACE_CLOSED``). Папка каналов — ``<данные пульта>/space-channels/<имя>`` (``messengers.person``): мосты
 работают у пользователя сервера, поэтому пространство не видит ни входов, ни паролей, а другие люди — его переписки.
 
 Агент получает инструменты через мост, который у пространства уже есть (``bridge_mcp.py`` → ``/api/bridge/rpc``, токен
@@ -25,7 +25,9 @@ TEXT_MAX = 4000
 
 
 def enabled(cfg, slug: str | None) -> bool:
-    return bool(slug) and slug in (getattr(cfg, "space_channels", None) or [])
+    """``["*"]`` — во всех пространствах (владелец 28.12: «в рамках своего пространства — полное право»)."""
+    on = getattr(cfg, "space_channels", None) or []
+    return bool(slug) and (slug in on or "*" in on)
 
 
 def scope(cfg, slug: str):

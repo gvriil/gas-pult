@@ -1975,7 +1975,7 @@ document.addEventListener("contextmenu", (e) => {     // долгое нажат
 document.addEventListener("click", (e) => {
   const a = e.target.closest?.("a.clink"); if (!a) return;
   if (linkHeld) { linkHeld = false; e.preventDefault(); return; }   // долгое нажатие уже открыло меню
-  if (deskLinks()) { e.preventDefault(); return part("links").then(() => linkChoose(a.href)); }   // «Где открыть?» (js/links.js)
+  if (!DEMO) { e.preventDefault(); return part("links").then(() => linkChoose(a.href)); }   // «Где открыть?» (js/links.js)
   if (openLink(a.href)) e.preventDefault();
 });
 // Время в журналах — UTC «ГГГГ-ММ-ДД ЧЧ:ММ» (как в транскрипте Claude Code). Показываем в часовом поясе зрителя
