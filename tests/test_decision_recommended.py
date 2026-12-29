@@ -1,4 +1,5 @@
-"""T673 (UX-обзор 1.88.5): в карточке решения главная кнопка — вариант из рекомендации агента, а не всегда первый."""
+"""T673 (UX-обзор 1.88.5): в карточке решения главная кнопка — вариант, с которого начинается рекомендация агента;
+иначе акцента нет (ошибочный акцент хуже, чем никакого)."""
 import json
 import re
 import shutil
@@ -18,17 +19,32 @@ def rec_index(options, rec):
     return int(out.stdout)
 
 
-def test_recommended_option_gets_accent():
-    assert rec_index(["50 тысяч ₽", "80 тысяч ₽"], "Берите 80 тысяч ₽: дешевле через квартал") == 1
+P = ["50 тысяч ₽", "80 тысяч ₽"]
+
+
+def test_recommendation_starting_with_the_option_gets_accent():
+    assert rec_index(P, "80 тысяч ₽: дешевле через квартал") == 1
+    assert rec_index(P, "Рекомендую 80 тысяч ₽ — дешевле") == 1
+    assert rec_index(P, "Лучше «80 тысяч ₽»") == 1
     assert rec_index(["Да", "Нет"], "Рекомендую «нет» — рано") == 1
 
 
-def test_no_clear_recommendation_means_all_equal():
-    assert rec_index(["50 тысяч ₽", "80 тысяч ₽"], "") == -1
-    assert rec_index(["50 тысяч ₽", "80 тысяч ₽"], "Решайте сами") == -1
-    assert rec_index(["50 тысяч ₽", "80 тысяч ₽"], "50 тысяч ₽ или 80 тысяч ₽ — оба подходят") == -1
+def test_negation_or_mention_inside_text_gives_no_accent():
+    assert rec_index(P, "Не берите 50 тысяч ₽: убыток") == -1
+    for opts in (P, ["Да", "Нет"]):
+        assert rec_index(opts, "Возврат безопасен, рисков нет") == -1
+    assert rec_index(["Да", "Нет"], "Позже, пока нет клиента") == -1
+    assert rec_index(P, "Решайте сами") == -1 and rec_index(P, "") == -1
 
 
-def test_short_option_inside_longer_one_is_not_counted():
-    assert rec_index(["Да", "Да, но позже"], "Лучше: да, но позже") == 1
-    assert rec_index(["50 тысяч", "150 тысяч"], "Берите 150 тысяч") == 1
+def test_longest_option_wins_and_ties_give_none():
+    assert rec_index(["Да", "Да, но позже"], "Да, но позже — так спокойнее") == 1
+    assert rec_index(["50 тысяч", "150 тысяч"], "150 тысяч") == 1
+    assert rec_index(["50 тысяч", "50 тысяч"], "50 тысяч") == -1
+
+
+def test_yes_no_cards_follow_the_recommendation_too():
+    assert "const yn = " in DEC and 'class="btn${yn === 0 ? "" : " ghost"}" data-a="yes"' in DEC
+    assert 'class="btn${yn === 1 ? "" : " ghost"}" data-a="no"' in DEC
+    assert rec_index(["Да", "Нет", "Yes", "No"], "Позже, пока нет клиента") == -1
+    assert rec_index(["Да", "Нет", "Yes", "No"], "Нет, рано") % 2 == 1
