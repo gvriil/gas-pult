@@ -13,8 +13,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "e2e"))
 import pytest
 
 
+def pytest_configure(config):
+    """С ``-n`` замок берёт управляющий процесс (он знает, что прогон тяжёлый); рабочие наследуют «замок наш».
+    Раньше его брал каждый рабочий — они ждали друг друга по одному, и прогон выглядел зависшим (29.12)."""
+    if hasattr(config, "workerinput") or not getattr(config.option, "numprocesses", None):
+        return
+    if not heavy_lock.xdist_heavy(config.args, config.option.collectonly):   # точечный прогон — без очереди
+        return
+    heavy_lock.hold("pytest", f"xdist -n {config.option.numprocesses}, {os.getcwd()}")
+
+
 def pytest_collection_finish(session):
     """Полный прогон — один на сервер (tests/heavy_lock.py): второй ждёт первого, точечные идут без очереди."""
+    if hasattr(session.config, "workerinput"):      # рабочий xdist: замок решает управляющий процесс
+        return
     if len(session.items) >= heavy_lock.BIG and not session.config.option.collectonly:
         heavy_lock.hold("pytest", f"{len(session.items)} тестов, {os.getcwd()}")
 
