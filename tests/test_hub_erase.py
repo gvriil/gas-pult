@@ -176,7 +176,7 @@ def test_unknown_person_and_a_second_erase(hub):
 # ---------- адрес: у каждого человека своя база, всё через одну кнопку ----------
 def fake(data, uid=None):
     return types.SimpleNamespace(panel=types.SimpleNamespace(cfg=types.SimpleNamespace(data=data, hub=True)),
-                                 person=lambda: uid)
+                                 person=lambda: uid, space=lambda: None)
 
 
 @pytest.fixture
@@ -233,8 +233,9 @@ def test_tables_added_by_later_schema_versions_are_erased_and_restored_too(hub):
     """Таблица поздней версии с ``entity_id`` (отправки по кнопке, у них чат адресата) не переживает стирание."""
     a, _dup, b = world(hub)
     con = sqlite3.connect(hub.path)
-    con.execute("CREATE TABLE sends (op TEXT PRIMARY KEY, entity_id TEXT NOT NULL, chat TEXT NOT NULL)")
-    con.executemany("INSERT INTO sends VALUES (?,?,?)", [("o1", a["id"], CHAT), ("o2", b["id"], "2@s.whatsapp.net")])
+    con.executemany("INSERT INTO sends (op, entity_id, channel_id, svc, chat, digest, state, created, updated)"
+                    " VALUES (?,?,'c','wa',?,'d','done',1,1)",
+                    [("o1", a["id"], CHAT), ("o2", b["id"], "2@s.whatsapp.net")])
     con.commit()
     con.close()
     assert hub.erase_preview(a["id"])["counts"]["sends"] == 1

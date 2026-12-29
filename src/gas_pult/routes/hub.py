@@ -42,7 +42,8 @@ def hub_get(self, q: dict):
         return {"enabled": True, "lights": lights, "people": [e for e in ents if e["kind"] == "human"],
                 "agents": [e for e in ents if e["kind"] == "agent"], "unlinked": free[:300],
                 "suggest": feed.suggest([c for c in free if c["kind"] == "user"], ents),
-                "merge_suggest": hub.merge_suggest(), "erased": hub.erased_count(), "boxes": feed.mail_boxes(), **hub.marks()}
+                "merge_suggest": hub.merge_suggest(), "erased": hub.erased_count(),
+                "boxes": feed.mail_boxes(), **hub.marks()}
 
 
 def hub_feed(self, q: dict):
