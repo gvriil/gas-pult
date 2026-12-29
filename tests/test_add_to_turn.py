@@ -75,6 +75,19 @@ def run(mode, w, h):
             assert pg.input_value(field) == "а ещё про паллеты"                         # вернулось в поле
             pg.wait_for_timeout(1500)
             assert pg.evaluate("window.__sent.length") == 0                           # отменено — не ушло и потом
+            # 2б) пока реплика ждёт, начат новый черновик: «Отменить» его не трогает (T650), «Отменить» на плашке
+            #     возвращает реплику перед черновиком — ничего не теряется и не уходит
+            pg.evaluate(f"void {send}")
+            pg.wait_for_selector("[data-holdcancel], [data-sholdcancel]")
+            pg.fill(field, "новый черновик")
+            pg.click("[data-holdcancel], [data-sholdcancel]")
+            assert pg.input_value(field) == "новый черновик"                            # черновик цел
+            pg.wait_for_selector(".toast.undo")
+            pg.click(".toast.undo button")
+            assert pg.input_value(field) == "а ещё про паллеты\n\nновый черновик"        # реплика — перед черновиком
+            pg.wait_for_timeout(1000)
+            assert pg.evaluate("window.__sent.length") == 0
+            pg.fill(field, "а ещё про паллеты")
             # 3) «Изменить» — то же, но курсор в конце; затем отправка и уход через 4 с
             pg.evaluate(f"void {send}")
             pg.wait_for_selector("[data-holdedit], [data-sholdedit]")
