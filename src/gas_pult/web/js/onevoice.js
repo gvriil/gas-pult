@@ -183,7 +183,9 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   body:not(.in-chat) #home, body:not(.in-chat) #content { padding-bottom: 108px; }
   body:not(.in-chat) .spaces button.sp-say { display: none; }   /* на главной микрофон уже есть внизу — не дублируем (T498) */
   body:has(#mini:not([hidden])) #oneMic { bottom: calc(84px + env(safe-area-inset-bottom)); }
-  @media (max-width: 520px) { #oneMic { width: 56px; height: 56px; } #oneMic .i { width: 26px; height: 26px; } }
+  @media (max-width: 520px) { #oneMic { width: 56px; height: 56px; right: auto; left: 16px; }   /* T648: слева — правый столбец «⋯» карточек свободен */
+  body:has(input:focus, textarea:focus, select:focus) #oneMic { display: none; }
+  #oneMic .i { width: 26px; height: 26px; } }
   .ov textarea, .ov input { width: 100%; box-sizing: border-box; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 11px 12px; background: var(--bg-surface); resize: none; }
   .ov > textarea, .ov #ovCard { margin: 0 0 12px; } .ov { padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); } .ov h3 { margin: 0 0 12px; padding: 0; }
   #ovMic { width: 88px; height: 88px; margin: 8px auto 0; } #ovMic.rec { background: var(--status-danger); } #ovMic.busy { background: var(--bg-subtle); color: var(--text-primary); }
