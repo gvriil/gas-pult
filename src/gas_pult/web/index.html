@@ -2301,7 +2301,7 @@ $("navMoreBtn").onclick = (e) => popMenu(e.currentTarget, [
   ...(meta?.role !== "viewer" && !meta?.space ? [{ label: "Создать из модуля", icon: "puzzle", run: () => modulesView() }] : []),
   ...(meta?.role === "owner" ? [{ label: "Начать сессию в фокусе", icon: "qr", run: () => { focusNext = true; newSession(); } }] : []),
   ...(isBoss() ? [{ label: "Пригласить человека", icon: "mail", run: spaceInvite }] : []),
-  ...(meta?.role === "owner" && projOn() ? [{ label: "Открыть архив проектов", icon: "archive", run: projArchive }] : []),
+  ...(meta?.role === "owner" && projOn() ? [{ label: "Открыть архив и корзину проектов", icon: "archive", run: projArchive }] : []),
   ...(!document.body.classList.contains("nocap-dev_terminal") && meta?.role !== "viewer" ? [{ label: "Показать команды из ответов", icon: "bolt", run: () => go("go:commands") }] : []),
 ], { key: "nav.more", title: "Меню «Ещё»" });
 // Меню у строки (поповер): закрыть — щелчок мимо, Esc, прокрутка
