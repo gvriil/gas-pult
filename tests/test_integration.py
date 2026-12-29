@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 import pytest
+from fakeproc import guard
 
 from gas_pult import bot, transcripts
 from gas_pult.bot import Pult
@@ -75,6 +76,7 @@ def pult(tmp_path, monkeypatch, tmux_socket):
     bin_dir.mkdir()
     fake = bin_dir / "claude"            # «Claude»: показывает приглашение и печатает всё введённое
     fake.write_text("#!/usr/bin/env bash\nwhile true; do printf '❯ '; read -r line; echo \"got: $line\"; done\n")
+    guard(fake)
     fake.chmod(0o755)
     proj = tmp_path / "projects" / "demo"
     proj.mkdir(parents=True)
@@ -276,6 +278,7 @@ def test_claude_with_long_path_is_recognised(tmp_path, tmux_socket):
     deep.mkdir(parents=True)
     fake = deep / "claude"
     fake.write_text("#!/usr/bin/env bash\nwhile true; do read -r line; done\n")
+    guard(fake)
     fake.chmod(0o755)
     assert len(str(fake)) > 120
     t = Tmux("long")
