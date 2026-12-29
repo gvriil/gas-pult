@@ -182,14 +182,14 @@ def test_e2e_sheet_opens_with_the_current_model_and_effort_in_both_modes():
             pg.evaluate("cur().effort = 'medium'; cur().profile = 'claude'; 0")
             pg.evaluate("ACTIONS.models()")                                              # владелец, Claude
             pg.wait_for_selector(".mpick #spBody [data-m]", timeout=5000)
-            assert pg.inner_text("#spOk").strip() == "Выбрать: Claude · Opus · среднее"
+            assert pg.inner_text("#spOk").strip() == "Выбрать: Claude · Opus · обычное"
             pg.locator(".mpick [data-close]").click()
             pg.evaluate("const __api = api; window.api = async (u, b) => u.startsWith('/api/space/models') ? "
                         + json.dumps(GEM) + " : __api(u, b); 0")
             pg.evaluate("meta.space = { level: 'ambassador' }; cur().space = 'demo';")
             pg.evaluate("ACTIONS.models()")                                              # пространство, Gemini
             pg.wait_for_selector(".mpick #spBody [data-m]", timeout=5000)
-            assert pg.inner_text("#spOk").strip() == "Выбрать: Gemini · Gemini Neon · среднее"
+            assert pg.inner_text("#spOk").strip() == "Выбрать: Gemini · Gemini Neon · обычное"
             assert pg.get_attribute("#spBody [data-e='medium']", "aria-checked") == "true"
             br.close()
     finally:
@@ -204,7 +204,7 @@ def test_e2e_chip_is_short_on_a_phone():
     try:
         with sync_api.sync_playwright() as p:
             br = p.chromium.launch()
-            for width, want in ((390, "Neon · ср."), (1440, "Gemini · Gemini Neon (Medium) · среднее")):
+            for width, want in ((390, "Neon · обыч."), (1440, "Gemini · Gemini Neon (Medium) · обычное")):
                 pg = br.new_page(viewport={"width": width, "height": 844})
                 pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/index.html?demo&dev&open=@1&noscroll")
                 pg.wait_for_selector("#content .msg")
