@@ -69,4 +69,4 @@ def test_mini_app_offers_save_not_download():
     from pathlib import Path
     html = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
     assert "LT(\"mic.keep\", \"Сохранить на сервере\")" in html and 'api("/api/stt?keep=1", blob' in html
-    assert "LT(\"mic.download\", \"Скачать\"))}</a>`)" in html                                            # обе ветки шаблона закрыты
+    assert "LT(\"mic.download\", \"Скачать\"))}</a>`)" in html   # обе ветки шаблона закрыты
