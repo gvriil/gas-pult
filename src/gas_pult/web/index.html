@@ -755,7 +755,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
     .sheet button.cancel { margin-top: 4px; }
   }
   .sheet button.info { cursor: default; }
-  .sheet .ordlink { display: flex; align-items: center; gap: 8px; width: auto; margin: 4px 16px 0; padding: 0; min-height: 36px; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: calc(13px * var(--fz, 1)); cursor: pointer; }
+  .sheet .ordlink { display: flex; align-items: center; gap: 8px; width: auto; margin: 4px 16px 0; padding: 0; min-height: 44px; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: calc(13px * var(--fz, 1)); cursor: pointer; }
   .sheet .ordlink:hover { color: var(--text-primary); } .sheet .ordlink .i { width: 16px; height: 16px; }
   .sheet hr.ssep { border: 0; border-top: 1px solid var(--border-subtle); margin: 4px 0; }
   .oa-row { display: flex; gap: 8px; margin: 8px 0; } .oa-row:not(:has(button:not([hidden]))) { display: none; }
@@ -2331,7 +2331,7 @@ function popMenu(anchor, items, opt = {}) {
   };
   if (matchMedia("(pointer: fine)").matches || anchor.matches(":focus-visible")) box.querySelector("button")?.focus();
 }
-addEventListener("pointerdown", (e) => { if (!e.target.closest(".pop, [data-nmore], [data-rp], #navMoreBtn, [data-dfold], [data-dmodel], [data-dmcp]")) closePop(); }, true);
+addEventListener("pointerdown", (e) => { if (!e.target.closest(".pop, [data-nmore], [data-rp], #navMoreBtn, [data-dfold], [data-dmodel], [data-dmcp], [data-dmode]")) closePop(); }, true);
 $("navList").addEventListener("scroll", closePop, { passive: true });
 const ogRows = (grp) => [...$("navList").querySelectorAll(".nrow[data-og]")].filter((r) => r.dataset.og.split("|")[0] === grp);
 function saveOrder(grp, keys) {  // свой порядок группы: сразу на экране, потом на сервер
@@ -7143,7 +7143,7 @@ function sAsk() {
   box.dataset.sig = key;
   const viewer = meta?.role === "viewer", all = a.options.map((o, i) => [o, i]);
   const one = all.filter(([o]) => o.level !== 2), two = all.filter(([o]) => o.level === 2);
-  const chip = ([o, i]) => `<button class="scn-opt${o.key === "allow" ? " yes" : ""}" type="button" data-sopt="${i}"${viewer && !o.send.show ? " disabled" : ""}>${esc(sLab(o))}</button>`;
+  const chip = ([o, i]) => `<button class="scn-opt${["yes", "allow", "yes-proceed", "trust-yes", "adddir-yes"].includes(o.key) ? " yes" : ""}" type="button" data-sopt="${i}"${viewer && !o.send.show ? " disabled" : ""}>${esc(sLab(o))}</button>`;
   box.innerHTML = `<div class="s-ask" role="group" aria-label="${esc(a["title_" + LANG] || a.title_ru)}"><p class="q">${ic("warn")}<span>${a.header ? `<b>${esc(a.header)}.</b> ` : ""}${esc(a["title_" + LANG] || a.title_ru)}</span></p>
     ${sTarget(a)}
     <div class="scn-opts">${one.map(chip).join("")}${two.length && !viewer ? `<button class="scn-opt s-more" type="button" data-smore="1" aria-expanded="${SIM.open2}">${esc(T(SIM.open2 ? "s.less" : "s.more"))}</button>` : ""}</div>
