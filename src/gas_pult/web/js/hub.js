@@ -1106,10 +1106,22 @@ function archivedNote(id) {                              // «В архиве» 
   v.querySelector("[data-unarch]").onclick = () => post("/api/hub/entity", { act: "restore", id }, () => { v.innerHTML = ""; view(id); });
 }
 
+async function reloadList() {                            // только перечитать список; само действие не повторяется
+  await load();
+  if (loadErr) return listFail();
+  paint(); if (sel) view(sel.id);
+}
+const listFail = () => toast(errText(loadErr, tr("hub.list_fail", "Действие выполнено, но список не обновился")), 7000,
+  { label: tr("Повторить", "Retry"), run: reloadList });
+
 async function post(path, body, then) {
   if (busy) return; busy = true;
-  try { const r = await api(path, body); await load(); paint(); await (then ? then(r) : sel && view(sel.id)); }
-  catch (e) { toast(e.message, 5000); }
+  try {
+    const r = await api(path, body);
+    await load();
+    if (loadErr) return listFail();                       // действие прошло, список не обновился — «Повторить» перечитывает только список
+    paint(); await (then ? then(r) : sel && view(sel.id));
+  } catch (e) { toast(e.message, 5000); }
   finally { busy = false; }
 }
 

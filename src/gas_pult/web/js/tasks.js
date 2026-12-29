@@ -25,7 +25,7 @@ async function tasksLoad() {
 // Название чата задачи — по смыслу (как в панели), не служебное имя окна tmux («tgi-0904»): сервер отдаёт имя окна
 const chatName = (t) => { const s = sessions.find((x) => x.id === t.chat_now); return (s && (s.title || s.name)) || t.chat_title || t.chat_name || ""; };
 async function tasksOpen() {
-  try { await tasksLoad(); } catch (e) { return toast(tr("Задачи не загрузились — нет связи с пультом.", "Tasks did not load — no connection."), 7000, { label: tr("Повторить", "Retry"), run: tasksOpen }); }
+  try { await tasksLoad(); } catch (e) { return toast(errText(e, tr("Задачи не загрузились", "Tasks did not load")), 7000, { label: tr("Повторить", "Retry"), run: tasksOpen }); }
   tasksSheet();
 }
 

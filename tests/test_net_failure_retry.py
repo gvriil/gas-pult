@@ -29,6 +29,17 @@ def test_failures_have_retry_and_no_raw_text():
     assert "run: open" in hub
 
 
+def test_hub_action_then_failed_reload_tells_why_and_retries_only_the_list():
+    hub = (WEB / "js" / "hub.js").read_text(encoding="utf-8")
+    post = hub[hub.index("async function post("):hub.index("function close()")]
+    assert post.index("if (loadErr) return listFail();") < post.index("paint();")        # старый список не рисуем молча
+    reload = hub[hub.index("async function reloadList()"):hub.index("async function post(")]
+    assert "api(" not in reload and "post(" not in reload                                # действие второй раз не уходит
+    assert "run: reloadList" in reload and "errText(loadErr" in reload
+    for f in ("connhealth.js", "tasks.js"):
+        assert "нет связи с пультом" not in (WEB / "js" / f).read_text(encoding="utf-8"), f
+
+
 @pytest.mark.skipif(not shutil.which("chromium") and not os.environ.get("GAS_PULT_CHROME")
                     and not Path.home().joinpath(".cache/ms-playwright").exists(), reason="нет браузера")
 def test_e2e_toast_retry_and_health_block_on_network_failure():
@@ -53,6 +64,13 @@ def test_e2e_toast_retry_and_health_block_on_network_failure():
                 const m = await part("connhealth"); await m.section(box);
             }""")
             assert "Повторить" in pg.inner_text("#hbx"), pg.inner_text("#hbx")
+            assert "Нет связи" in pg.inner_text("#hbx")                       # обрыв сети
+            pg.evaluate("""async () => {
+                window.api = () => Promise.reject(new Error("HTTP 500"));
+                await (await part("connhealth")).section(document.getElementById("hbx"));
+            }""")
+            txt = pg.inner_text("#hbx")
+            assert "Повторить" in txt and "Нет связи" not in txt and "HTTP" not in txt, txt
             b.close()
     finally:
         srv.shutdown()
