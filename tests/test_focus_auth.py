@@ -51,6 +51,7 @@ def server(tmp_path, monkeypatch):
     p.email.background = False
     p.email.sender = lambda smtp, msg: outbox.append(msg)
     monkeypatch.setattr(p.pult, "broadcast", lambda text, **kw: tg.append(text))
+    monkeypatch.setattr(p.pult, "api", lambda method, **kw: {})  # T688: кнопки меню нет, в Telegram не ходим
     srv = webapp.Server(("127.0.0.1", 0), webapp.handler(p))  # очередь 128, как в бою (24.12)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield {"p": p, "base": f"http://127.0.0.1:{srv.server_address[1]}", "tok": p.auth.issue(1), "outbox": outbox,
@@ -423,3 +424,22 @@ def test_saved_key_and_end_screen_order_in_source():
     fa = (web / "js" / "focusauth.js").read_text(encoding="utf-8")
     back = fa.split("export async function back")[1]
     assert "el.append(box)" in back and "data-fa-before" not in back            # ниже «Попросить доступ»
+
+
+def test_ask_without_network_still_answers_200_and_tells_owner_without_buttons_t688(server, monkeypatch):
+    """T688: адреса панели нет и сеть недоступна (getChatMenuButton → «Connection reset by peer») — просьба не падает
+    в 400: ответ 200 с ask, владельцу уходит сообщение без кнопок «Пустить»."""
+    s, base, p = server, server["base"], server["p"]
+    p.public_url = ""
+
+    def down(method, **kw):
+        raise urllib.error.URLError(ConnectionResetError(104, "Connection reset by peer"))
+
+    sent = []
+    monkeypatch.setattr(p.pult, "api", down)
+    monkeypatch.setattr(p.pult, "broadcast", lambda text, **kw: sent.append((text, kw)))
+    assert p.pult.panel_url() == "" and p.pult.panel_url("brief") == ""
+    rid, _ = open_link(s)
+    code, a, _ = call(base, "/api/focus/ask", {"id": rid, "why": "nodevice", "note": "кто-то"})
+    assert code == 200 and a.get("ask") and a.get("secret"), (code, a)
+    assert len(sent) == 1 and "Просят доступ" in sent[0][0] and "reply_markup" not in sent[0][1]
