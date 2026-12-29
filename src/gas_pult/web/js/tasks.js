@@ -350,7 +350,8 @@ function taskSheet(t, ret) {                            // ret — куда ве
   if (t.chat_now) a.push({ label: tr("Открыть чат «", "Open chat “") + chatName(t) + tr("»", "”"), icon: "chat", sub: tr("откуда пришла задача", "where the task came from"), run: () => t.chat_now !== current && openSession(t.chat_now) });
   if (!t.chat_now) a.push({ label: tr("Продолжить в чате", "Continue in a chat"), icon: "chat", sub: tr("новый чат — задача уже в поле ввода", "new chat — the task is already in the input"), run: () => {   // чата нет — новый
     document.querySelectorAll(".sheet-bg").forEach((x) => x.remove());
-    chatWith(["Задача: " + t.title, t.next && "Дальше: " + t.next, t.due && "Срок: " + dayName(t.due), t.link && "Источник: " + t.link, t.shot && "Снимок экрана: " + t.shot,
+    // текст читает агент: срок — с годом (t.due), «15 янв.» без года можно понять и как прошедший, и как будущий
+    chatWith(["Задача: " + t.title, t.next && "Дальше: " + t.next, t.due && "Срок: " + t.due, t.link && "Источник: " + t.link, t.shot && "Снимок экрана: " + t.shot,
       t.accept && "Готово, когда: " + t.accept, t.point && "Уже сделано: " + t.point.text, ...(t.files || []).map((f) => "Файл: " + f),
       (t.accept || t.tries) && `Возьми её: gas-pult task take ${t.id}`].filter(Boolean).join("\n") + "\n");
   } });

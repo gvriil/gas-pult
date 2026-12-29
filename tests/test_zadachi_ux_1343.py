@@ -138,7 +138,8 @@ def test_dates_and_status_text_t676():
     tk = (WEB / "js" / "tasks.js").read_text(encoding="utf-8")
     dc = (WEB / "js" / "decision.js").read_text(encoding="utf-8")
     assert "day: dayName" in tk and "dd(t.due)" in dc and "dd(String(t.answer_at)" in dc
-    assert 'tr("срок ", "due ") + dayName(t.due)' in tk and '"Срок: " + dayName(t.due)' in tk
+    assert 'tr("срок ", "due ") + dayName(t.due)' in tk
+    assert '"Срок: " + t.due' in tk and '"Срок: " + dayName' not in tk      # в чат агенту — с годом
     assert "esc(t.due)" not in dc
     assert '(t.status === "todo" || t.status === "doing") && `<span class="st">${esc(ST_T[t.status])}' in tk
     assert 'todo: tr("новая", "new")' in tk and 'todo: tr("новая", "new")' in dc
