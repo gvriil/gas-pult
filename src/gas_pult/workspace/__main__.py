@@ -87,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
             elif a.cmd == "draft":
                 res = drafts.act(s, a.id, a.act)
             else:
-                res = kb.human(kb.search(s, " ".join(a.query)))
+                res = kb.ask(s, roots, " ".join(a.query), fresh=0)
     except (store.NotFound, store.Isolation, ValueError) as e:
         print(e, file=sys.stderr)
         return 1

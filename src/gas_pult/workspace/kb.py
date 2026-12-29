@@ -261,3 +261,17 @@ def _where(x: dict) -> str:
     bits = [x["document"]] + ([f"стр. {x['page']}"] if x.get("page") else [])
     bits += [f"раздел «{shape.clip(x['section'], 90)}»"] if x.get("section") else []
     return ", ".join([*bits, f"строка {x['line']}"])
+
+
+def ask(s: Store, roots: list[Path], query: str, limit: int = 5, fresh: float = FRESH) -> str:
+    """Вопрос по файлам: сверить индекс, если сверяли давно, и искать. Ответ «нет» — только по свежему индексу:
+    файл могли положить минуту назад."""
+    left, stale = 0, bool(roots)
+    if stale and time.time() - float(s.meta("kb_sync") or 0) > fresh:
+        left, stale = sync(s, roots, BUDGET)["left"], False
+    r = search(s, query, limit)
+    if stale and r["insufficient_evidence"]:
+        left = sync(s, roots, BUDGET)["left"]
+        r = search(s, query, limit)
+    return human(r) + (f"\nИндекс ещё строится: не прочитано файлов — {left}. Повторите вопрос чуть позже." if left
+                       else "")

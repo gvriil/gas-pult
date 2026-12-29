@@ -9,7 +9,6 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
-import time
 from pathlib import Path
 
 from gas_pult.connectors import _core
@@ -67,12 +66,7 @@ def kb_search(a: dict) -> str:
     def go(s: store.Store, roots: list[Path]) -> str:
         if not str(a.get("query") or "").strip():
             raise _core.ToolError("нужен вопрос: query")
-        left = 0
-        if roots and time.time() - float(s.meta("kb_sync") or 0) > kb.FRESH:
-            left = kb.sync(s, roots, kb.BUDGET)["left"]
-        text = kb.human(kb.search(s, str(a["query"]), a.get("limit") or 5))
-        return text + (f"\nИндекс ещё строится: не прочитано файлов — {left}. Повторите вопрос чуть позже." if left
-                       else "")
+        return kb.ask(s, roots, str(a["query"]), a.get("limit") or 5)
     return _do(go)
 
 
