@@ -82,7 +82,7 @@ async function startTour(kind = tourKind(), here = false) {
 }
 
 function showTourOffer() {
-  if (document.getElementById("tourOffer") || document.querySelector(".sheet-bg") || (typeof DEMO !== "undefined" && DEMO && document.getElementById("demoBar") && !document.getElementById("demoBar").hidden)) return;   // не поверх полосы демо с «Смотреть, 1 мин» (T639)
+  if (document.getElementById("tourOffer") || document.querySelector(".sheet-bg") || (typeof DEMO !== "undefined" && DEMO && new URLSearchParams(location.search).get("tour") !== "1" && document.getElementById("demoBar") && !document.getElementById("demoBar").hidden)) return;   // не поверх полосы демо с «Смотреть, 1 мин» (T639)
   // не поверх открытого окна (T422)
   let kind = tourKind();
   const box = document.createElement("div"); box.className = "tour-offer"; box.id = "tourOffer";
