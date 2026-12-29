@@ -129,8 +129,9 @@ function openNativeReconnect(id, svc, r) {
 export async function section(box) {
   if (!box) return;
   await loadLogos();
-  const load = () => api("/api/connhealth").then((d) => { if (box.isConnected) paint(box, d); }, () => { box.innerHTML = ""; });
+  const load = () => api("/api/connhealth").then((d) => { if (box.isConnected) paint(box, d); }, (e) => { if (box.isConnected) box.innerHTML = `<div class="panel"><p class="note" style="margin:0 0 8px">${esc(errText(e, "Не удалось проверить подключения"))}</p><button class="btn ghost sm" type="button" data-ch-retry style="width:auto">${ic("refresh", "s16")}Повторить</button></div>`; });
   box.onclick = (e) => {
+    if (e.target.closest("[data-ch-retry]")) return load();
     const all = e.target.closest("[data-ch-all]"), one = e.target.closest("[data-ch-check]"), re = e.target.closest("[data-ch-re]");
     const run = (body, btn) => busy(btn, btn.classList.contains("icon-btn") ? "" : "Проверяю…", async () => {
       try { paint(box, await api("/api/connhealth/check", body)); } catch (err) { toast(errText(err, "Проверка не удалась"), 4500); }

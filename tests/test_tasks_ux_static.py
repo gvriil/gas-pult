@@ -12,7 +12,8 @@ def test_header_button_in_core():
     top = index[index.index('<header class="top" id="top">'):index.index("</header>")]
     assert top.index('id="tasksTop"') < top.index('id="chatMoreBtn"')          # справа, рядом с ⋯
     assert "function tasksTop()" in index and "b.hidden = !PERS() || SIM.on" in index   # T550: и участнику, админу
-    assert '$("tasksTop").onclick = $("sTasks").onclick = () => part("tasks").then(() => tasksOpen()' in index
+    assert '$("tasksTop").onclick = $("sTasks").onclick = openTasks' in index
+    assert 'const openTasks = () => part("tasks").then(() => tasksOpen()' in index
     assert "body.focus #tasksTop { display: none !important; }" in index
 
 
