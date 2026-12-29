@@ -218,6 +218,22 @@ def variants(fields: list[str], pool: dict[str, list]) -> list[dict]:
     return [{f: pool.get(f, ["1"])[i % len(pool.get(f, ["1"]))] for f in fs} for i in range(n)]
 
 
+def hang_report(method, path, data) -> str:
+    """T687: при таймауте — что за запрос и где стоят потоки (панель в этом же процессе; предел 30 с прежний)."""
+    import faulthandler
+    import io
+    import tempfile
+    with tempfile.TemporaryFile("w+") as fh:
+        faulthandler.dump_traceback(file=fh, all_threads=True)
+        fh.seek(0)
+        stacks = fh.read()
+    keys = ", ".join(sorted(map(str, data))) if isinstance(data, dict) else type(data).__name__
+    out = io.StringIO()
+    out.write(f"запрос без ответа за 30 с: {method} {path}; поля данных: {keys}\nСтеки потоков (faulthandler):\n")
+    out.write(stacks[:12000])
+    return out.getvalue()
+
+
 def request(w, method, path, data, headers) -> tuple[int, object]:
     if method == "GET":
         url = w["base"] + path + "?" + urllib.parse.urlencode({k: v for k, v in data.items()})
@@ -227,9 +243,14 @@ def request(w, method, path, data, headers) -> tuple[int, object]:
                                      {**headers, "Content-Type": "application/json", "Origin": w["base"]})
     try:
         r = urllib.request.urlopen(req, timeout=30)
+        raw = r.read()
     except urllib.error.HTTPError as e:
         r = e
-    raw = r.read()
+        raw = r.read()
+    except (TimeoutError, OSError) as e:
+        if not isinstance(e, TimeoutError) and not isinstance(getattr(e, "reason", None), TimeoutError):
+            raise
+        raise TimeoutError(hang_report(method, path, data)) from e
     try:
         return r.code, json.loads(raw or b"{}")
     except ValueError:
@@ -418,3 +439,20 @@ def test_leaks_ignores_uuid_groups_but_finds_real_uid_t685():
     assert f"{OTHER_NAME} @ $.name" in leaks({"sid": sid, "name": OTHER_NAME})
     assert leaks({f"{OWNER}": 1}) == [f"{OWNER} @ ${'.'}{OWNER}[ключ]"]              # uid как ключ словаря
     assert leaks({"v": "1.7101", "w": "7101.5"}) == []                                # часть числа — по-прежнему не uid
+
+
+def test_request_timeout_names_path_and_thread_stacks_t687(monkeypatch):
+    """T687: зависший запрос теперь назван (метод, путь, поля) и со стеками потоков; предел 30 с прежний."""
+    seen = {}
+
+    def hang(req, timeout):
+        seen["timeout"] = timeout
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(urllib.request, "urlopen", hang)
+    with pytest.raises(TimeoutError) as ei:
+        request({"base": "http://x"}, "POST", "/api/send", {"w": "@1", "text": "секрет"}, {})
+    msg = str(ei.value)
+    assert seen["timeout"] == 30
+    assert "POST /api/send" in msg and "text, w" in msg and "секрет" not in msg
+    assert "Current thread" in msg or "Thread 0x" in msg
