@@ -214,3 +214,7 @@ def test_no_jargon_in_connection_titles_t681():
     assert '"Для работы с кодом"' in conns
     assert 'github: "GitHub"' in health
     assert "Входящие видны в «Сегодня»" not in mess and "во «Входящих»" in mess
+    root = web.parents[3]                                   # старая фраза — нигде: ни в справке, ни в собранной карте, ни в docs
+    for rel in ("src/gas_pult/help/screens.toml", "src/gas_pult/web/help-map.json", "docs/MESSENGERS.md"):
+        text = (root / rel).read_text(encoding="utf-8")
+        assert "видны в «Сегодня»" not in text and "во «Входящих»" in text, rel
