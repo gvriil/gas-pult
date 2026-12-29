@@ -250,6 +250,7 @@ async function attLoad(bg) {
   box.innerHTML = `<h3>${ic("warn")}Требует действия${list.length ? ` <span class="n">${list.length}</span>` : ""}</h3>`
     + (list.length ? `<ul>${items.map(attRow).join("")}</ul>${more > 0 ? `<details class="fold"><summary class="more">…и ещё ${more}</summary><ul>${list.slice(ATT_MAX).map(attRow).join("")}</ul></details>` : ""}`
       : `<div class="calm">${ic("check")}Просрочек нет, ответов никто не задерживает</div>`)
+    + (sys.bugs_stale ? `<p class="sys">Отчёты об ошибках без движения больше 3 суток: ${sys.bugs_stale} — в «Задачах»</p>` : "")
     + (sys.agent_silent ? `<p class="sys">Поручения агентам без движения: ${sys.agent_silent} из ${sys.agent_open} — в «Задачах» → «Поручения»</p>` : "");
   box.hidden = false;
   box.querySelectorAll("[data-aa]").forEach((x) => { x.onclick = () => attAct(bg, by(x.closest("li").dataset.k), x.dataset.aa); });

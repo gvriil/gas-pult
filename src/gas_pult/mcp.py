@@ -31,6 +31,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -230,6 +231,16 @@ PRESETS = [
     # Elicit (владелец 23.11): официальный удалённый MCP-сервер, вход OAuth 2.0 — docs.elicit.com,
     # support.elicit.com/en/articles/14757404-use-elicit-via-mcp-server. Доступ — только на тарифах Pro, Scale,
     # Enterprise.
+    # Официальный MCP Яндекса (yandex.ru/dev/yandex-360/mcp/ru/telemost, проверено 28.12): токен — по ссылке key_url
+    {"id": "telemost", "title": "Яндекс Телемост", "icon": "🎥", "cat": "messengers",
+     "about": "Создать встречу и дать ссылку, найти прошедшие, прочитать конспект и расшифровку, чаты Телемоста — "
+              "официальный сервер Яндекса", "type": "http", "url": "https://mcp.360.yandex.net/v1/telemost/mcp",
+     "key_url": "https://oauth.yandex.ru/authorize?client_id=80d9d53eb9c34b11baa4d76778fe5282&response_type=token",
+     "plans": "Яндекс 360 — платная подписка, личная или для бизнеса",
+     "fields": [{"key": "token", "label": "Токен Телемоста", "secret": True, "header": "Authorization",
+                 "format": "OAuth {}", "placeholder": "y0_…",
+                 "hint": "«Где взять ключ» → войдите в Яндекс → «Разрешить» → скопируйте токен со страницы. Нужна "
+                         "платная подписка Яндекс 360, личная или для бизнеса."}], "after": ""},
     {"id": "elicit", "title": "Elicit", "about": "Научные статьи: поиск, отчёты, систематические обзоры, "
      "исследовательский агент — официальный сервер Elicit. Только на тарифах Elicit Pro, Scale и Enterprise",
      "type": "http", "url": "https://elicit.com/api/mcp",
@@ -492,6 +503,7 @@ class Mcp:
     def __init__(self):
         self.cache: tuple[float, list[dict]] = (0, [])          # владелец (~/.claude.json)
         self.caches: dict[str, tuple[float, list[dict]]] = {}   # люди: папка → (когда, список)
+        self._busy: set[str] = set()                            # папки, где фоновое обновление уже идёт
 
     def connected(self, match: str, home: Path | None = None) -> dict | None:
         """Коннектор claude.ai подключён? Ищем «claude.ai …match…» со статусом ✔ (свежий список)."""
@@ -507,9 +519,33 @@ class Mcp:
         else:
             self.cache = value
 
+    def age(self, home: Path | None = None) -> int | None:
+        """Сколько секунд назад опрошены серверы; None — ещё не опрашивали."""
+        at = self._cached(home)[0]
+        return int(time.time() - at) if at else None
+
+    def _refresh_bg(self, home: Path | None):
+        key = str(home)
+        if key not in self._busy:
+            self._busy.add(key)
+
+            def go():
+                try:
+                    self.list(fresh=True, home=home)
+                except Exception:      # фоновое обновление не должно ничего ронять
+                    pass
+                finally:
+                    self._busy.discard(key)
+            threading.Thread(target=go, daemon=True).start()
+
     def list(self, fresh: bool = False, home: Path | None = None) -> list[dict]:
+        """``fresh`` — опросить серверы сейчас. Иначе: список моложе 30 с — отдать; старше, но есть — отдать сразу, а
+        статусы обновить фоном; списка ещё не было — дождаться. «Интеграции» открывались 8–10 с, потому что
+        ``claude mcp list`` опрашивает все серверы (жучок c61216d5)."""
         cached = self._cached(home)
-        if not fresh and time.time() - cached[0] < 30:
+        if not fresh and cached[0]:
+            if time.time() - cached[0] >= 30:
+                self._refresh_bg(home)
             return cached[1]
         out = []
         for line in _claude("list", home=home).stdout.splitlines():

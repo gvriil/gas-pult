@@ -8,7 +8,7 @@ const STYLE = `
 .ord-row.drag { opacity: .5; } .ord-row.over { border-color: var(--accent-primary); box-shadow: inset 0 0 0 1px var(--accent-primary); }
 .ord-row .grip { flex: none; color: var(--text-muted); cursor: grab; touch-action: none; display: grid; place-items: center; width: 28px; height: 40px; }
 .ord-row .t { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: calc(14px * var(--fz, 1)); }
-.ord-row .icon-btn { flex: none; }
+.ord-row .icon-btn { flex: none; min-width: 44px; min-height: 44px; }
 .ord-sep { margin: 10px 16px 4px; color: var(--text-secondary); font-size: calc(12px * var(--fz, 1)); font-weight: 600; }
 .ord-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 12px 16px 4px; }
 .ord-acts .btn { margin: 0; }

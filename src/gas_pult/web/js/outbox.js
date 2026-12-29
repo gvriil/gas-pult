@@ -127,13 +127,14 @@ export function stateHtml(p) {
     fail: "не отправлено — " + esc(p.err || "") + again,
     lost: "ждёт связи — уйдёт само, когда она вернётся" + again,
     nodeliver: "Не дошло до агента" + again,
+    queued: "окно ещё запускается — сообщение уйдёт само, как только агент будет готов",
   }[p.state] || "";
   const keep = (bad || p.state === "lost") && p.state !== "wfail" ? btn("data-toinput", p.id, "В поле ввода") + btn("data-pcopy", p.id, "Скопировать") + drop : "";
   return `<div class="state ${p.state === "sent" ? "ok" : bad ? "bad" : "wait"}">${text}${keep}</div>`;
 }
 
 // Состояния своих сообщений с сервера (вместе с /api/activity) — по ним, а не по таймеру.
-export const ids = () => pending.filter((p) => p.id && ["sent", "nodeliver"].includes(p.state)).slice(-20).map((p) => p.id);
+export const ids = () => pending.filter((p) => p.id && ["sent", "nodeliver", "queued"].includes(p.state)).slice(-20).map((p) => p.id);
 export function apply(states) {
   if (!states) return;
   let changed = false;
@@ -143,11 +144,30 @@ export function apply(states) {
     p.server = s.status; changed = true;
     if (s.status === "unconfirmed" || s.status === "failed") { p.state = "nodeliver"; p.err = s.error || ""; }
     else if (s.status === "confirmed") p.done = true;
-    else if (p.state === "nodeliver") p.state = "sent";
+    else if (s.status === "queued") p.state = "queued";
+    else if (p.state === "nodeliver" || p.state === "queued") p.state = "sent";
   }
   pending = pending.filter((p) => !p.done);
   if (changed && tab === "chat" && view === "session") renderChat(false);
   persist();
+}
+
+// Не дошедшие сообщения с сервера (28.12, P0): текст лежит у сервера (outbox), поэтому «Не дошло» и «Отправить ещё раз»
+// видны и после перезагрузки страницы, и на другом устройстве, и если очередь этого браузера потерялась. Удалённое человеком
+// («Удалить») не возвращается: id запоминаем в этом браузере.
+const GONE = "lost-dismissed";
+const dropped = () => { try { return new Set(JSON.parse(localStorage.getItem(GONE) || "[]")); } catch (e) { return new Set(); } };
+export function dismiss(id) { try { localStorage.setItem(GONE, JSON.stringify([...dropped().add(id)].slice(-200))); } catch (e) {} }
+export function merge(list, w) {
+  if (!Array.isArray(list) || !list.length || w !== current) return;
+  const skip = dropped(), have = new Set([...pending, ...(SIM.pending || [])].map((p) => p.id));
+  let added = false;
+  for (const m of list) {
+    if (!m.id || have.has(m.id) || skip.has(m.id) || !String(m.text || "").trim()) continue;
+    pending.push({ id: m.id, text: m.text, w, state: "nodeliver", err: m.error || "", server: m.status, born: (m.at || 0) * 1000 || Date.now(), at: 0 });
+    added = true;
+  }
+  if (added) { persist(); if (tab === "chat" && view === "session") renderChat(false); }
 }
 
 // ---------- черновик: у каждого чата свой ----------
@@ -157,6 +177,7 @@ const read = (k) => { try { return localStorage.getItem(PRE + k) || ""; } catch 
 const write = (k, v) => { try { v.trim() ? localStorage.setItem(PRE + k, v) : localStorage.removeItem(PRE + k); } catch (e) {} };
 
 export function forget(k) { write(k, ""); if (shown.key === k) shown = { key: "", value: "" }; }
+export const syncNow = () => { if (ready) simpleSync(); };   // sPick: записать черновик прежнего чата до смены и подставить черновик нового сразу, не ждать тика
 function simpleSync() {                              // простой режим: свой черновик у каждого чата
   const el = $("sInput"), s = sessions.find((x) => x.id === SIM.w);
   if (!SIM.w || (!s && plain.key)) return;
@@ -165,12 +186,18 @@ function simpleSync() {                              // простой режи�
     const moved = plain.key && plain.value === el.value;
     plain = { key: k, value: read(k) || read("s:" + SIM.w) || (moved ? "" : el.value) };
     if (el.value !== plain.value) { el.value = plain.value; sGrow(); }
+    else if (plain.value) write(k, plain.value);            // принятое как есть из поля — тоже записать, иначе потеряется при уходе
   } else if (el.value !== plain.value) write(k, plain.value = el.value);
 }
 // Простой режим: сообщение не ушло — текст возвращается в поле своего чата и не затирает набранное после него.
 export function giveBack(w, text) {
   const s = sessions.find((x) => x.id === w), k = "s:" + (cid(s) || w), both = (v) => [text, v.trim() && v].filter(Boolean).join("\n\n");
   if (w === SIM.w) $("sInput").value = both($("sInput").value); else write(k, both(read(k)));
+}
+// Полный режим: то же для чата, который уже не открыт, — текст встаёт перед его черновиком и не попадает в поле открытого.
+export function giveBackFull(w, text) {
+  const s = sessions.find((x) => x.id === w), k = cid(s) || w;
+  write(k, [text, read(k).trim() && read(k)].filter(Boolean).join("\n\n")); if (shown.key === k) shown.value = read(k);
 }
 export function draftSave() {
   if (!ready || !shown.key || key() !== shown.key) return;      // чат уже другой — не записать его текст прежнему

@@ -145,19 +145,50 @@ def person_dir(data: Path, uid) -> Path:
     return Path(data) / "people" / str(uid)
 
 
+SPACES = "space-channels"                    # каналы пространств: ``<данные>/space-channels/<имя>`` (28.12)
+SPACE_ID = "s:"                              # «кто» для ``person``: ``s:<имя пространства>``
+
+
+def space_id(slug: str) -> str:
+    return SPACE_ID + slug
+
+
+def space_dir(data: Path, slug: str) -> Path:
+    from gas_pult import tenants
+    return Path(data) / SPACES / tenants.check_slug(slug)
+
+
+def space_slug() -> str:
+    """Имя пространства, если папки выбраны для него (``person(data, "s:<имя>")``), иначе пусто."""
+    b = _PERSON.get()
+    return b.name if b is not None and b.parent.name == SPACES else ""
+
+
 @contextlib.contextmanager
 def person(data: Path, uid):
-    """На время запроса все папки мостов и почты — этого человека; ``uid`` ``None`` — владелец (как раньше)."""
-    tok = _PERSON.set(None if uid is None else person_dir(data, uid))
+    """На время запроса все папки мостов и почты — этого человека; ``uid`` ``None`` — владелец (как раньше);
+    ``s:<имя>`` — каналы пространства: они общие для людей и агента этого пространства, другим не видны."""
+    if isinstance(uid, str) and uid.startswith(SPACE_ID):
+        base = space_dir(data, uid[len(SPACE_ID):])
+    else:
+        base = None if uid is None else person_dir(data, uid)
+    from gas_pult.connectors import _core
+    tok, net = _PERSON.set(base), _core.PUBLIC_ONLY.set(base is not None and base.parent.name == SPACES)
     try:
         yield
     finally:
+        _core.PUBLIC_ONLY.reset(net)
         _PERSON.reset(tok)
 
 
 def person_base() -> Path | None:
     """Папка человека внутри ``person(...)``; у владельца — ``None``."""
     return _PERSON.get()
+
+
+def confirm_dir() -> Path:
+    """Папка подтверждённых черновиков мостов пространства (рядом с его каналами, 0700)."""
+    return _mk(_PERSON.get() / "confirm")
 
 
 def svc_dir(svc: str) -> Path:
@@ -367,6 +398,8 @@ def spawn(svc: str, wait: float = 15.0) -> None:
     d = svc_dir(svc)
     env = {**os.environ, "GAS_MSG_DIR": str(root()), "GAS_MSG_PROGRAMS": str(shared_root()),
            "PYTHONPATH": os.pathsep.join(x for x in (str(SRC), os.environ.get("PYTHONPATH", "")) if x)}
+    if space_slug():                             # черновики пространства — в его папке, не среди черновиков владельца
+        env["GAS_CONFIRM_DIR"] = str(confirm_dir())
     log = os.open(d / "host.log", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     try:
         subprocess.Popen(command(svc), cwd=d, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
@@ -661,6 +694,21 @@ def names_add(d: Path, pairs) -> None:
         write_private(d / "names.json", json.dumps(dict(list(cur.items())[-5000:]), ensure_ascii=False))
 
 
+def phones_read(d: Path) -> dict:
+    n = read_json(d / "phones.json", {})
+    return n if isinstance(n, dict) else {}
+
+
+def phones_add(d: Path, pairs) -> None:
+    """Телефон за внутренним номером WhatsApp {jid: jid с телефоном} — файл 0600 в папке моста; нужен только для
+    объединения контактов (hub/signals.py)."""
+    cur = phones_read(d)
+    new = {str(a): str(b) for a, b in pairs if a and b and re.search(r"\d", str(b)) and str(a) != str(b)}
+    if new and any(cur.get(a) != b for a, b in new.items()):
+        cur.update(new)
+        write_private(d / "phones.json", json.dumps(dict(list(cur.items())[-8000:])))
+
+
 def chat_label(jid: str, names: dict, said: str = "") -> str:
     """Название чата для экрана: имя из контактов/группы → имя из сообщений → «Группа»/номер (маской), не голый jid."""
     jid = str(jid)
@@ -719,13 +767,17 @@ def recent(since: float, timeout: float = 12.0, only=None) -> tuple[list[dict], 
 
 
 def bridge_owners(data: Path) -> list:
-    """У кого есть мосты: ``None`` — владелец, затем id людей с папкой ``people/<uid>/messengers``."""
+    """У кого есть мосты: ``None`` — владелец, люди с папкой ``people/<uid>/messengers``, пространства ``s:<имя>``."""
     out: list = [None]
     base = Path(data) / "people"
     try:
         for p in sorted(base.iterdir()):
             if p.name.isdigit() and (p / "messengers").is_dir():
                 out.append(int(p.name))
+    except OSError:
+        pass
+    try:
+        out += [space_id(p.name) for p in sorted((Path(data) / SPACES).iterdir()) if (p / "messengers").is_dir()]
     except OSError:
         pass
     return out

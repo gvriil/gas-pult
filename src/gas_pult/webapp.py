@@ -113,6 +113,7 @@ from gas_pult import (
     setup,
     share,
     space_budget,  # noqa: F401 — webapp.* жив (panel/spaces.py)
+    space_channels,
     space_files,  # noqa: F401 — webapp.* жив (routes/)
     space_mcp,  # noqa: F401 — webapp.* жив (routes/)
     space_projects,
@@ -181,6 +182,7 @@ from gas_pult.access import (  # noqa: F401 — таблица прав пере
     SLINK_HEADER,
     SLINK_NO,
     SPACE_AMB,
+    SPACE_CHANNELS,
     SPACE_DENIED,
     SPACE_EMPTY,
     SPACE_OK,
@@ -723,6 +725,12 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
         t = teammsg.bug_task(rec, to)
         if space:                                          # окно пространства — не окно владельца: без перехода в чат
             t.update(chat="", sid="")
+        dup = teammsg.find_dup(self.tasks.list(), {**t, "text": rec["text"]})
+        if dup:                                            # повтор: второй задачи нет, у первой растёт «Повторов: N»
+            t = self.tasks.update(dup["id"], {"next": teammsg.repeat_note(dup)})
+            ack = self.team_msgs.say(to, teammsg.ACK_REPEAT, "ack", t["id"])
+            self.events.event("bug_repeat", t["id"], w=w["id"], space=space)
+            return {"ok": True, "task": t["id"], "repeat": True, "ack": teammsg.public(ack)}
         t = self.tasks.add(t, by="bug")
         with contextlib.suppress(Exception):
             self.pult.broadcast(f"Сообщили об ошибке ({name}; {dev or '—'}, {br or '—'}; чат «{rec['chat_title']}»"
@@ -1447,10 +1455,22 @@ def handler(panel: Panel):
             _, role, uid = self.who()
             return None if role == "owner" or uid is None else panel.people.tenant(uid)
 
+        def channels_on(self) -> bool:
+            """Открыты ли человеку пространства его каналы (``space_channels`` в config.toml). По ссылке на
+            пространство, фокус-ссылке и токену API (1С, CRM) — нет: переписка — только вошедшему человеку."""
+            person = self.via() not in (SLINK, "focus", "apitoken")
+            return person and space_channels.enabled(panel.cfg, self.space())
+
+        def own_origin(self) -> bool:
+            """Страница — наша: тот же адрес, что в Host, или точный адрес из ``origins`` настроек. Прокси вправе
+            подменить Host (t.lagoda.app → lagoda.app, 26.12: «Да» и «Нет» не работали). Заголовкам прокси не верим."""
+            origin = self.headers.get("Origin", "")
+            return (not origin or urllib.parse.urlparse(origin).netloc == self.headers.get("Host", "")
+                    or origin in panel.cfg.origins)
+
         def same_origin(self) -> None:
             """«Да» — только со страницы панели: чужой сайт с нашей cookie не пройдёт (cookie и так SameSite=Strict)."""
-            origin = self.headers.get("Origin", "")
-            if origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host", ""):
+            if not self.own_origin():
                 raise ValueError("запрос не со страницы панели")
 
         def drafts_check(self):
@@ -1617,7 +1637,8 @@ def handler(panel: Panel):
                 self.json(SPACE_EMPTY[path])
                 return False
             if self.space() and path not in SPACE_OK and not (       # тестировщик — только своё пространство
-                    path in SPACE_AMB and panel.people.level(uid) == "ambassador"):   # амбассадор — и модель чата
+                    path in SPACE_AMB and panel.people.level(uid) == "ambassador") and not (   # амбассадор — и модель
+                    path in SPACE_CHANNELS and self.channels_on()):           # свои мессенджеры и почта — где открыто
                 self.json({"error": SPACE_DENIED, "code": "space"}, 403)
                 return False
             if method == "POST" and path in BUDGET_PATHS and (slug := self.space()):
@@ -2132,6 +2153,10 @@ def handler(panel: Panel):
                 self.json({"error": "нет доступа"}, 403)
                 return SENT
             b = json.loads(self.body() or b"{}")
+            if space and space_channels.enabled(panel.cfg, space):       # каналы пространства — тем же мостом
+                got = space_channels.rpc(panel, space, b.get("msg") or {})
+                if got is not None:
+                    return got
             allowed = {d for d in (panel.bridge_space_allowed(space) if space else
                                    panel.bridge_allowed(str(b.get("window") or "")))
                        if panel.bridge_dev_ok(panel.devices.get(d))}
@@ -2195,8 +2220,7 @@ def handler(panel: Panel):
             key = wsock.accept(self.headers)
             if not key:
                 return self.json({"error": "нужен WebSocket"}, 400)
-            origin = self.headers.get("Origin", "")
-            if origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host", ""):
+            if not self.own_origin():
                 return self.json({"error": "запрос не со страницы пульта"}, 403)    # чужой сайт с нашей cookie
             self.close_connection = True
             self.wfile.write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
@@ -2390,7 +2414,8 @@ def handler(panel: Panel):
             """Cookie фокуса новому устройству человека, подтвердившего почту или Telegram."""
             age = max(60, int(rec["exp"] - time.time()))
             cookie = f"{focus.COOKIE}={value}; Path=/; Max-Age={age}; HttpOnly; Secure; SameSite=Strict"
-            return ("cookie", cookie, {"state": "ok"})
+            mode = {"mode": rec["mode"]} if rec.get("mode") == focus.SPACE else {}
+            return ("cookie", cookie, {"state": "ok", **mode})
 
         def focus_ask(self):
             """«Попросить доступ» со страницы, где ссылка не открылась: ``{token?, id?, why, note}`` — владельцам.
@@ -3014,18 +3039,25 @@ class Server(ThreadingHTTPServer):
 LIVE_ENV = "GAS_PULT_LIVE"                         # признак боевой службы: Environment=GAS_PULT_LIVE=1 в юните панели
 
 
+def _resolved(p) -> Path:
+    try:
+        return Path(p).expanduser().resolve()
+    except (OSError, RuntimeError):
+        return Path(p)
+
+
 def live_refusal(env=None) -> str | None:
     """Строка отказа, если это НЕ боевая служба, а панель смотрит на боевые данные или боевые пространства (26.12:
     четыре dev-копии на боевой pult.sqlite3 и /srv/pult/tenants гоняли корзину, сторож чатов, отметку жизни и ≈135
     sudo в минуту). Боевая служба — ``GAS_PULT_LIVE=1`` в юните (не номер порта). Пусто — можно запускать."""
-    from gas_pult import config
     env = os.environ if env is None else env
     if env.get(LIVE_ENV) == "1":
         return None
     why = []
-    if not env.get("GAS_PULT_DATA_DIR") and config.data_dir() == Path.home() / ".local" / "share" / "gas-pult":
+    live_data = (Path.home() / ".local" / "share" / "gas-pult").resolve()
+    if _resolved(env.get("GAS_PULT_DATA_DIR") or live_data) == live_data:         # задана, но боевая — тоже
         why.append("боевая папка данных")
-    if not env.get("GAS_PULT_TENANTS_ROOT") and tenants.enabled():
+    if _resolved(env.get("GAS_PULT_TENANTS_ROOT") or tenants.ROOT) == _resolved(tenants.ROOT) and tenants.enabled():
         why.append("боевые пространства")
     if not why:
         return None

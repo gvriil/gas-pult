@@ -4,7 +4,7 @@
 // по умолчанию — последние использованные; обязательного нет. Первая отправка создаёт чат и отправляет сообщение —
 // без отдельного шага «создать сессию». Название чат получит по смыслу (projects.title_of, js/nametip.js).
 
-const EFFORT = [["", "Авто", "автоматически"], ["auto", "Авто", "Claude сам решает"], ["low", "Низкие", "быстро и дёшево"], ["medium", "Средние", "обычные задачи"],
+const EFFORT = [["", "Авто", "автоматически"], ["auto", "Авто", "Claude сам решает"], ["low", "Низкие", "быстро и дёшево"], ["medium", "Обычные", "обычные задачи"],
   ["high", "Высокие", "сложные задачи"], ["xhigh", "Очень высокие", "архитектура, сложный разбор"], ["max", "Максимальные", "дольше и дороже всего"]];
 let MCP = null, LG = null;                                // LG — логотипы сервисов (js/logos.js)                                         // подключённые интеграции — один раз за показ
 const lastOff = () => { try { return JSON.parse(store("lastMcpOff") || "[]"); } catch (e) { return []; } };
@@ -54,7 +54,7 @@ export function paint() {
       : [profTitle(prof), DRAFT.mname || DRAFT.model].filter(Boolean).join(" · "))
       + (claude ? " · усилия: " + eff[1].toLowerCase() : "");
   // чип папки — всегда, даже без проектов: в его меню есть «Без проекта» (T370)
-  $("draftBar").innerHTML = chip("data-dfold", "folder", DRAFT.place ? "Проект: подберу" : p ? "Проект: " + p.name + " · сменить" : "Без проекта · выбрать", DRAFT.place ? "Проект и чат предложу по тексту — отправите вы" : "Проект: куда положить чат")
+  $("draftBar").innerHTML = chip("data-dfold", "folder", DRAFT.place ? "Проект: подберу" : p ? "Проект: " + p.name + (DRAFT.projAuto && DRAFT.projAuto === p.id ? " (по умолчанию)" : "") + " · сменить" : "Без проекта · выбрать", DRAFT.place ? "Проект и чат предложу по тексту — отправите вы" : "Проект: куда положить чат")
     + (DRAFT.route ? `<button class="dchip${DRAFT.model ? " on" : ""}" type="button" data-droute aria-pressed="${!!DRAFT.model}" title="${esc("Почему: " + DRAFT.route.why)}">${ic(DRAFT.model ? "check" : "spark")}<span>${esc((DRAFT.model ? "" : "Подходит: ") + DRAFT.route.label)}</span></button>` : "")
     + chip("data-dmodel", mIcon, mText, claude && !dev() ? "Авто, быстро, обычно или глубоко; «Точнее…» — модель и усилие" : "Модель и усилие — один выбор", !!(DRAFT.model || DRAFT.effort || DRAFT.auto))
     + chip("data-dmode", MODE_ICON[DRAFT.mode || "normal"], "Режим: " + (MODES[DRAFT.mode || "normal"]?.label || "Обычный").toLowerCase(),
@@ -197,8 +197,8 @@ export async function send() {
     if (p) store("lastProj", dr.proj);
     store("lastProfile", dr.model ? "" : dr.profile || ""); store("lastEffort", dr.effort || ""); store("lastMcpOff", JSON.stringify(off));
     await openSession(d.id);                          // черновик гаснет в show()
+    if (current !== d.id) return;                     // T663: ушли в другое окно — черновик «new» не стираем
     if (typeof OB !== "undefined") OB?.forget("new"); // первое сообщение — уже у этого чата
-    if (current !== d.id) return;
     $("input").value = text; files = keep; renderFiles(); grow();
     await sendText();
   } catch (e) { sendError(e, send); }               // текст — в поле; строка ошибки у поля и «Повторить»
@@ -211,17 +211,21 @@ let chatMcpLoading = false;
 export async function chatMcp(s) {
   if (chatMcpLoading) return;
   chatMcpLoading = true;
-  toast("Загружаю подключения…", 2000);
-  try { [MCP, LG] = await Promise.all([api("/api/mcp").then((d) => d.servers || []), part("logos").catch(() => null)]); }
-  catch (e) { return toast("Подключения: " + e.message, 4000); }
+  sheet("Интеграции чата", [{ label: "Проверяю подключения…", icon: "refresh", info: true, run: () => {} }]);   // сразу виден отклик, не 8–10 с тишины
+  const wait = [...document.querySelectorAll(".sheet-bg")].pop();
+  let age = 0;
+  try { [MCP, LG] = await Promise.all([api("/api/mcp").then((d) => { age = d.age || 0; return d.servers || []; }), part("logos").catch(() => null)]); }
+  catch (e) { wait?.remove(); return toast("Подключения: " + e.message, 4000); }
   finally { chatMcpLoading = false; }
+  wait?.remove();
   let off = [...(s.mcp_off || [])];
-  const items = () => [...MCP.map((x) => {
+  const items = () => [...(age >= 60 ? [{ head: `Проверено ${Math.round(age / 60)} мин назад — обновляю…` }] : []), ...MCP.map((x) => {
     const on = x.ok && !off.includes(x.name);
     return { label: x.name, icon: !x.ok ? "warn" : on ? "check" : "x", vis: LG?.byName(x.name), on, sub: !x.ok ? "не отвечает" : on ? "включена" : "выключена в этом чате",
       run: () => { if (x.ok) off = on ? [...off, x.name] : off.filter((n) => n !== x.name); show(); } };
   }), { label: "Применить", icon: "refresh", sub: "чат перезапустится, переписка та же", run: apply }];
-  const show = () => { helpSheet("sheet.chat-mcp"); sheet("Интеграции чата", items()); };
+  let cur = null;
+  const show = () => { cur?.remove(); helpSheet("sheet.chat-mcp"); sheet("Интеграции чата", items()); cur = [...document.querySelectorAll(".sheet-bg")].pop(); };
   const apply = () => {
     const same = JSON.stringify([...off].sort()) === JSON.stringify([...(s.mcp_off || [])].sort());
     if (same) return toast("Без изменений");
@@ -236,6 +240,9 @@ export async function chatMcp(s) {
     }, 5000);
   };
   show();
+  if (age >= 30) {                         // список был прежний — один раз перечитываем и обновляем лист, если он ещё открыт
+    api("/api/mcp?fresh=1").then((d) => { if (!cur?.isConnected) return; MCP = d.servers || []; age = 0; show(); }).catch(() => {});
+  }
 }
 
 

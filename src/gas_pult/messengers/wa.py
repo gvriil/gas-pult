@@ -117,6 +117,8 @@ class WhatsApp:
                 M.inbox_append(self.d, [self._row(x) for x in ev.get("items") or [] if isinstance(x, dict)])
             elif kind == "names":
                 M.names_add(self.d, ev.get("list") or [])
+            elif kind == "phones":
+                M.phones_add(self.d, ev.get("list") or [])
             elif kind in ("sent", "pair", "downloaded") and (fut := self.waits.pop(str(ev.get("rid")), None)) \
                     and not fut.done():
                 fut.set_result(ev)

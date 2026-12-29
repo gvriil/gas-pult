@@ -178,9 +178,9 @@ def _imap(box: str | None):
     host, port = cfg["imap_host"], int(cfg.get("imap_port") or 993)
     try:
         if cfg["tls"]:
-            m = imaplib.IMAP4_SSL(host, port, ssl_context=ssl.create_default_context(), timeout=TIMEOUT)
+            m = _core.guarded(imaplib.IMAP4_SSL)(host, port, ssl_context=ssl.create_default_context(), timeout=TIMEOUT)
         else:
-            m = imaplib.IMAP4(host, port, timeout=TIMEOUT)
+            m = _core.guarded(imaplib.IMAP4)(host, port, timeout=TIMEOUT)
     except (OSError, imaplib.IMAP4.error) as e:
         raise _core.ToolError(f"почтовый сервер {host} недоступен: {_err(e, cfg)}") from None
     try:
@@ -495,9 +495,10 @@ def _send(box: str, msg: EmailMessage) -> None:
     host, port = cfg["smtp_host"], int(cfg.get("smtp_port") or 465)
     try:
         if cfg["tls"] and port != 587 and cfg.get("smtp_security") != "starttls":
-            s = smtplib.SMTP_SSL(host, port, timeout=TIMEOUT, context=ssl.create_default_context(), local_hostname=EHLO)
+            s = _core.guarded(smtplib.SMTP_SSL)(host, port, timeout=TIMEOUT, context=ssl.create_default_context(),
+                                                local_hostname=EHLO)
         else:
-            s = smtplib.SMTP(host, port, timeout=TIMEOUT, local_hostname=EHLO)
+            s = _core.guarded(smtplib.SMTP)(host, port, timeout=TIMEOUT, local_hostname=EHLO)
         with s:
             if cfg["tls"] and not isinstance(s, smtplib.SMTP_SSL):      # порт 587 (iCloud, Outlook): STARTTLS
                 s.starttls(context=ssl.create_default_context())

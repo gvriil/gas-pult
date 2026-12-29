@@ -59,13 +59,14 @@ def _secs(t) -> float:
 
 
 class MaxWeb:
-    OPS = ("status", "link", "chats", "messages", "inbox")
+    OPS = ("status", "link", "chats", "messages", "inbox", "contacts")
 
     def __init__(self, d: Path):
         self.d, self.client, self.task = d, None, None
         self.qr, self.err, self.ready = "", "", False
         self.was_ready, self.reconnecting = False, 0.0
         self.work, self.users, self.loaded, self.extra = d / "work", {}, -1e9, {}
+        self.phones, self.links = {}, {}                       # id собеседника → телефон / ссылка профиля
 
     # ---------- запуск ----------
     def _session(self) -> Path:
@@ -184,6 +185,16 @@ class MaxWeb:
         me = getattr(self.client, "me", None)
         return getattr(getattr(me, "contact", None), "id", None) or getattr(me, "id", None)
 
+    def _remember(self, u) -> None:
+        """Телефон и ссылка профиля собеседника — для объединения контактов (в журнал и наружу не идут)."""
+        uid = getattr(u, "id", None)
+        if uid is None:
+            return
+        if getattr(u, "phone", None):
+            self.phones[uid] = str(u.phone)
+        if getattr(u, "link", None):
+            self.links[uid] = str(u.link)
+
     def _name(self, uid) -> str:
         if uid in self.users:
             return self.users[uid]
@@ -261,6 +272,7 @@ class MaxWeb:
         if need:
             try:
                 for u in await api.users.get_users(need):
+                    self._remember(u)
                     for n in getattr(u, "names", None) or []:
                         if getattr(n, "name", None):
                             self.users[u.id] = n.name
@@ -283,6 +295,27 @@ class MaxWeb:
             out.append({"id": str(c.id), "name": name, "kind": "group" if title else "user",
                         "last": _secs(getattr(c, "last_event_time", 0))})
         return {"chats": out}
+
+    async def contacts(self, limit: int = 300) -> dict:
+        """Признаки собеседников личных чатов для объединения контактов: телефон и ссылка профиля, если MAX их отдал.
+        Группы не отдаём."""
+        await self._ready()
+        if time.monotonic() - self.loaded > 300:
+            await self._load_all()
+        for u in (self.client.contacts or []):
+            if u is not None:
+                self._remember(u)
+        me = self._me_id()
+        out = []
+        for c in self._all_chats():
+            if getattr(c, "title", None):
+                continue
+            others = [p for p in (getattr(c, "participants", None) or {}) if p != me]
+            if len(others) != 1:
+                continue
+            out.append({"chat": str(c.id), "phone": self.phones.get(others[0], ""),
+                        "nick": self.links.get(others[0], ""), "name": self._name(others[0])})
+        return {"contacts": out[:int(limit)]}
 
     async def messages(self, chat: str = "", limit: int = 30) -> dict:
         await self._ready()

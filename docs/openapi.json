@@ -76,6 +76,59 @@
    }
   },
 
+  "/api/hub": {
+   "get": {
+    "summary": "«Мессенджер»: огоньки каналов, люди и агенты, чаты без привязки, подсказки (только чтение)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_hub",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "probe",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "enabled": {},
+          "lights": {},
+          "people": {},
+          "agents": {},
+          "unlinked": {},
+          "suggest": {},
+          "merge_suggest": {},
+          "boxes": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/sessions": {
    "get": {
     "summary": "Список сессий (окна tmux) для главной: статус, расход, лимиты (владельцу), задачи",
@@ -1483,6 +1536,58 @@
    }
   },
 
+  "/api/hub/match": {
+   "post": {
+    "summary": "act: preview | merge | undo | different; пары — [[ключ, ключ]]; merge только с confirmed",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_match",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "act": {},
+         "pairs": {},
+         "confirmed": {},
+         "undo": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/memory/toggle": {
    "post": {
     "summary": "выключить или включить память: ничего не стирается, не читается и не пишется",
@@ -1560,6 +1665,13 @@
      },
      {
       "name": "ids",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "lost",
       "in": "query",
       "schema": {
        "type": "string"
@@ -2648,6 +2760,56 @@
    }
   },
 
+  "/api/hub/entity": {
+   "post": {
+    "summary": "завести человека или агента, переименовать, в архив и обратно (act, id, kind, name)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_entity",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "name": {},
+         "note": {},
+         "act": {},
+         "kind": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/overview": {
    "get": {
     "summary": "Обзор: что работает и что нет, расход и лимиты, события, решения — сборщик и пульт (overview.py)",
@@ -2742,6 +2904,40 @@
           "ok": {},
           "text": {}
          }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/hub/signals": {
+   "post": {
+    "summary": "собрать признаки контактов (телефон, почта, ник, имя); в ответе только числа",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_signals",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
         }
        }
       }
@@ -3998,6 +4194,59 @@
    }
   },
 
+  "/api/hub/channel": {
+   "post": {
+    "summary": "добавить канал (адрес или чат из ленты, с confirmed) и разъединить (act, id, svc, ...)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_channel",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "act": {},
+         "id": {},
+         "svc": {},
+         "confirmed": {},
+         "cid": {},
+         "value": {},
+         "chat": {},
+         "label": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/v1/project/sessions": {
    "get": {
     "summary": "По токену: `/api/project/sessions` — Завершённые чаты проекта (журналы без окна), страницами (белый список `access.V1_*`, docs/API-V1.md)",
@@ -4529,7 +4778,8 @@
          "host": {},
          "smtp_host": {},
          "imap_port": {},
-         "smtp_port": {}
+         "smtp_port": {},
+         "service": {}
         }
        }
       }
@@ -5367,7 +5617,10 @@
     "operationId": "post_confirm_verify",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK",
+      "SLINK_NO"
+     ]
     },
     "security": [
      {
@@ -5772,6 +6025,54 @@
         "properties": {
          "id": {},
          "sid": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/hub/user": {
+   "post": {
+    "summary": "связать контакт с пользователем пульта отдельной записью или снять связь (act, id, uid)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_user",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "act": {},
+         "id": {},
+         "uid": {}
         }
        }
       }
@@ -6686,6 +6987,13 @@
       "schema": {
        "type": "string"
       }
+     },
+     {
+      "name": "lost",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
      }
     ],
     "responses": {
@@ -7269,8 +7577,9 @@
     ],
     "operationId": "post_focus_auth_key_verify",
     "x-access": {
-     "role": "focus",
+     "role": "member",
      "tags": [
+      "SPACE_OK",
       "FOCUS"
      ]
     },
@@ -9988,6 +10297,55 @@
    }
   },
 
+  "/api/hub/merge": {
+   "post": {
+    "summary": "объединить двух людей с предпросмотром и отменой (act: preview, merge, undo; id, into)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_merge",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "act": {},
+         "into": {},
+         "id": {},
+         "confirmed": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/q/answers": {
    "get": {
     "summary": "Ответы клиента на анкету",
@@ -10039,8 +10397,9 @@
     ],
     "operationId": "get_focus_auth",
     "x-access": {
-     "role": "focus",
+     "role": "viewer",
      "tags": [
+      "SPACE_OK",
       "FOCUS"
      ]
     },
@@ -10282,7 +10641,7 @@
 
   "/api/mailbox/detect": {
    "post": {
-    "summary": "по адресу: сервис, серверы IMAP/SMTP, где взять пароль приложения",
+    "summary": "по адресу: сервис и где взять пароль; свой домен — выбор поставщика (service)",
     "tags": [
      "Прочее"
     ],
@@ -10302,7 +10661,8 @@
        "schema": {
         "type": "object",
         "properties": {
-         "email": {}
+         "email": {},
+         "service": {}
         }
        }
       }
@@ -10749,8 +11109,9 @@
     ],
     "operationId": "post_focus_auth_key",
     "x-access": {
-     "role": "focus",
+     "role": "member",
      "tags": [
+      "SPACE_OK",
       "FOCUS"
      ]
     },
@@ -11188,6 +11549,40 @@
       }
      }
     },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/hub/matches": {
+   "get": {
+    "summary": "«Возможные совпадения»: Точно, Вероятно, возможно тёзки (только чтение, из базы)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_hub_matches",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
     "responses": {
      "200": {
       "description": "успех",
@@ -11699,6 +12094,59 @@
    }
   },
 
+  "/api/hub/feed": {
+   "get": {
+    "summary": "переписка человека или агента по его каналам одной лентой (id, limit); только чтение",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_hub_feed",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "id",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "entity": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/bridge/log": {
    "get": {
     "summary": "Журнал действий моста по устройству",
@@ -11734,6 +12182,54 @@
          "properties": {
           "log": {}
          }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/hub/mark": {
+   "post": {
+    "summary": "чат или человек (id) в «Избранное» или в папку (folder) и обратно (on: true | false)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_mark",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "on": {},
+         "id": {},
+         "folder": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
         }
        }
       }
@@ -11996,6 +12492,54 @@
         "properties": {
          "second_factor": {},
          "notify": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/hub/folder": {
+   "post": {
+    "summary": "папка мессенджера: act create | rename | remove | restore (id, name); чаты остаются",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_folder",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "act": {},
+         "id": {},
+         "name": {}
         }
        }
       }
@@ -13436,7 +13980,8 @@
           "ok": {},
           "dup": {},
           "id": {},
-          "state": {}
+          "state": {},
+          "queued": {}
          }
         }
        }
@@ -13993,8 +14538,9 @@
     ],
     "operationId": "post_focus_auth_email_verify",
     "x-access": {
-     "role": "focus",
+     "role": "member",
      "tags": [
+      "SPACE_OK",
       "FOCUS"
      ]
     },
@@ -14424,7 +14970,8 @@
           "ok": {},
           "dup": {},
           "id": {},
-          "state": {}
+          "state": {},
+          "queued": {}
          }
         }
        }
@@ -14819,7 +15366,10 @@
     "operationId": "post_confirm_check",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK",
+      "SLINK_NO"
+     ]
     },
     "security": [
      {
@@ -15654,8 +16204,9 @@
     ],
     "operationId": "post_focus_auth_email",
     "x-access": {
-     "role": "focus",
+     "role": "member",
      "tags": [
+      "SPACE_OK",
       "FOCUS"
      ]
     },
@@ -16211,7 +16762,10 @@
     "operationId": "post_confirm_start",
     "x-access": {
      "role": "member",
-     "tags": []
+     "tags": [
+      "SPACE_OK",
+      "SLINK_NO"
+     ]
     },
     "security": [
      {
@@ -17150,6 +17704,65 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/hub/send": {
+   "post": {
+    "summary": "отправить текст человеку по выбранному каналу кнопкой в панели (нажатие и есть «Да»)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_send",
+    "x-access": {
+     "role": "member",
+     "tags": [
+      "CONFIRM"
+     ]
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "op": {},
+         "force": {},
+         "text": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {},
+          "op": {},
+          "state": {},
+          "id": {},
+          "svc": {},
+          "to": {},
+          "dup": {}
+         }
         }
        }
       }
@@ -19034,6 +19647,106 @@
    }
   },
 
+  "/api/hub/import": {
+   "get": {
+    "summary": "кого импортировать галочками: чаты без привязки и контакты WhatsApp (только чтение)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_hub_import",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "items",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     },
+     {
+      "name": "confirmed",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   },
+   "post": {
+    "summary": "кого импортировать галочками: чаты без привязки и контакты WhatsApp (только чтение)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_hub_import",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "items": {},
+         "confirmed": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "items": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/setup/code": {
    "post": {
     "summary": "Мастер: код входа — в окно",
@@ -19408,8 +20121,9 @@
     ],
     "operationId": "get_focus_auth_tg",
     "x-access": {
-     "role": "focus",
+     "role": "viewer",
      "tags": [
+      "SPACE_OK",
       "FOCUS"
      ]
     },
@@ -19450,8 +20164,9 @@
     ],
     "operationId": "post_focus_auth_tg",
     "x-access": {
-     "role": "focus",
+     "role": "member",
      "tags": [
+      "SPACE_OK",
       "FOCUS"
      ]
     },
@@ -20456,6 +21171,55 @@
        "application/json": {
         "schema": {
          "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/hub/send/state": {
+   "get": {
+    "summary": "итог отправки по номеру операции: granted, sent, failed, unknown (исход неизвестен)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_hub_send_state",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "op",
+      "in": "query",
+      "schema": {
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "op": {},
+          "state": {},
+          "svc": {},
+          "why": {}
+         }
         }
        }
       }

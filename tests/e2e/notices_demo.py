@@ -120,11 +120,13 @@ def run(base: str, shots: str = ""):
                         pg.on("console", lambda m: m.type == "error" and "404" not in m.text and errs.append(m.text))
                         pg.on("pageerror", lambda e: errs.append(str(e)))
                         pg.add_init_script(FAKE_KB)
+                        pg.add_init_script("localStorage.setItem('demoHide', '1')")   # T639: тур не поверх полосы демо
                         q = "open=@1&tour=1&offline=1" if mode == "full" else "simple=1"
                         pg.goto(f"{base}{sep}{q}&upd=1&theme={theme}")
                         pg.wait_for_selector("#updateBar:not([hidden])", timeout=8000)
                         if mode == "full":
                             pg.wait_for_selector(".tour-offer", timeout=8000)
+                        pg.evaluate("window.demoShowBar && demoShowBar()")   # полоса демо — после предложения тура
                         pg.evaluate(SHOW_ALL, mode == "simple")
                         if kb:
                             pg.click("#input" if mode == "full" else "#sInput")

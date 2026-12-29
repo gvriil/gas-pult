@@ -121,8 +121,8 @@ PROFILES = [
      "key_url": "https://z.ai/manage-apikey/apikey-list", "billing_url": "https://z.ai/manage-apikey/billing",
      "about": "GLM от Z.ai: длинный контекст, недорого. Картинки не понимает",
      # окно GLM-5.3 — 1M, ответ до 128K (docs.z.ai/guides/llm/glm-5.3); Z.ai советует сжимать на 1000000 — без запаса
-     # на ответ, поэтому сжимаем раньше, как DeepSeek советует для своего окна 1M (CAPS ниже, docs/PROVIDERS.md)
-     "env": {"API_TIMEOUT_MS": "3000000", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "786432",
+     # на ответ; у нас порог общий — 250 тыс. токенов (владелец 28.12, tmux.COMPACT_WINDOW)
+     "env": {"API_TIMEOUT_MS": "3000000", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "332500",
              "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"},
      "blocked": UNSUPPORTED},
     {"id": "deepseek", "title": "DeepSeek", "short": "DeepSeek", "key": "deepseek",
@@ -131,7 +131,7 @@ PROFILES = [
      "key_url": "https://platform.deepseek.com/api_keys", "billing_url": "https://platform.deepseek.com/top_up",
      "about": "DeepSeek V4: быстро и очень дёшево. Основная — V4 Pro, быстрая — Flash",
      "hint": "в документации DeepSeek основная по умолчанию — deepseek-flash[1m] (быстрее и дешевле)",
-     "env": {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "786432"},
+     "env": {"CLAUDE_CODE_AUTO_COMPACT_WINDOW": "332500"},
      "blocked": UNSUPPORTED},
     # Бесплатно: FCC (Free Claude Code, служба на этом сервере, 127.0.0.1:8082) — модели OpenRouter «:free». Ключ — не
     # ключ поставщика, а токен прокси FCC из файла (его пишет установщик FCC); ключ OpenRouter — у самой FCC.

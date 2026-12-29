@@ -343,3 +343,30 @@ def speakable(text: str, latin_ok: bool = False) -> str:
     t = re.sub(r"\b(файл|папка|ссылка)(\s+\1)+\b", r"\1", t, flags=re.I)   # «файл ~/x.py» → не «файл файл»
     t = re.sub(r"[ \t]+", " ", t)
     return re.sub(r" +([,.;:!?])", r"\1", t).strip()
+
+
+# ---------- двуязычный голос (Pokka, GAS-133) ----------
+_SERVICE = re.compile(r"\b(?:ссылка|файл|папка|адрес почты|строка)\b")     # эти слова вставили мы сами (``links``)
+_TO_EN = {"ссылка": "link", "файл": "file", "папка": "folder", "адрес почты": "email address", "строка": "line"}
+
+
+def sentences(text: str) -> list[str]:
+    return [s for s in (x.strip() for x in re.split(r"(?<=[.!?…])\s+|\n+", text)) if s]
+
+
+def language(sentence: str, before: str = "ru") -> str:
+    """Язык фразы: есть кириллица — ``ru`` (английские названия внутри голос прочтёт сам), только латиница — ``en``.
+    Букв нет («15:30») — как у предыдущей фразы. Наши «ссылка» и «файл» и сами адреса языка не определяют."""
+    bare = _SERVICE.sub(" ", links(sentence))
+    return "ru" if re.search(r"[а-яё]", bare, re.I) else "en" if re.search(r"[a-z]", bare, re.I) else before
+
+
+def speakable_two(text: str) -> str:
+    """Текст двуязычному голосу. Язык — до русской обработки: в русской фразе числа и время — словами, латиница — как
+    есть; английскую фразу не трогаем, числа и время голос читает по-английски сам."""
+    out, lang = [], "ru"
+    for s in sentences(text):
+        lang = language(s, lang)
+        out.append(speakable(s, latin_ok=True) if lang == "ru" else
+                   re.sub(r"\s+", " ", _SERVICE.sub(lambda m: _TO_EN[m.group(0)], links(s))).strip())
+    return "\n".join(x for x in out if x)

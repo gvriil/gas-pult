@@ -115,7 +115,7 @@ const WIDE_CSS = `.sheet.setwide { width: min(720px, calc(100vw - 32px)); max-wi
 .setwide .setpane > h3:first-of-type { margin: 12px 16px 8px; padding: 0 124px 0 0; font-size: calc(17px * var(--fz, 1)); color: var(--text-primary);
   text-transform: none; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .setwide .cancel, .setwide .sback { display: none; }
-.setwide .setx { position: absolute; top: 8px; right: 8px; z-index: 3; width: 32px; height: 32px; min-height: 0; padding: 0;
+.setwide .setx { position: absolute; top: 8px; right: 8px; z-index: 3; width: 44px; height: 44px; min-height: 0; padding: 0;
   border: 0; border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-secondary); display: grid; place-items: center; }`;
 const wide = () => split() && innerWidth >= 900;
 function openWide(at, gs) {
@@ -149,7 +149,14 @@ export function open(at) {                            // at — номер ра�
   if (wide()) return openWide(gs[at] ? at : 0, gs);
   if (at != null && gs[at]) { helpSheet("settings"); return sheet(gs[at].title, gs[at].items); }
   helpSheet("settings");
+  const phone = matchMedia("(max-width: 520px)").matches && !FOCUS;   // T645: кнопки, ушедшие из шапки телефона
   sheet("Настройки", [
+    ...(phone ? [["tasksTop", "Задачи", "tasks"], ["inboxBtn", "Входящие", "bell"], ["hubBtn", "Мессенджер", "chat"]]
+      .filter(([id]) => document.getElementById(id) && !(id === "tasksTop" && document.getElementById(id).hidden))
+      .map(([id, label, icon]) => {
+        const n = (document.querySelector(`#${id} .bdg:not([hidden]), #${id} b:not([hidden])`)?.textContent || "").trim();   // счётчик с кнопки шапки
+        return { label: n ? `${label} · ${n}` : label, icon, run: () => document.getElementById(id).click() };
+      }) : []),
     ...gs.map((g) => ({ label: g.title, icon: g.icon, sub: brief(g.items),
       run: () => { helpSheet("settings"); sheet(g.title, g.items); } })),
     ...(meta?.via === "browser" ? [{ label: "Выйти на этом устройстве", icon: "power", run: () => confirmDanger("Выйти из пульта на этом устройстве?", async () => { await api("/api/logout", {}); showLogin(); }) }] : []),

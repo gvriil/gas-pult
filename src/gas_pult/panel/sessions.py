@@ -67,6 +67,7 @@ from gas_pult import (
     transcripts,
 )
 from gas_pult import handoff as chat_handoff
+from gas_pult.botparts.base import StartScreen
 from gas_pult.config import write_private
 from gas_pult.continuation import WARN, Continuation, GoOn
 from gas_pult.humanize import BUSY, DIALOG
@@ -182,7 +183,8 @@ class SessionsPart:
                         else int(ctx.group(1)) if ctx else None,
                         # на чём работает сессия: снимок строки статуса, «🤖 …» на экране, иначе — модель из журнала
                         "model": self.human_model(w, pi["model"] or w.get("asked") or "") if pi else self.shown_model(
-                            w, st, snap, mdl.group(1).strip() if mdl else "", rev, home, sid),
+                            w, st, snap, mdl.group(1).strip() if mdl else "", rev, home, sid,
+                            float(when.get("said") or 0)),
                         "harness": harness.of(w).name if harness.is_agent(w) else "",     # какой агент (добавлено)
                         "usage": pi["usage"] if pi else None,     # окно Pi: ↑↓ токены, $, контекст (добавлено)
                         # уровень усилий: выбранный в пульте (и «авто») важнее того, что Claude Code показал в строке
@@ -356,11 +358,18 @@ class SessionsPart:
         have = space_agy.models(w["space"]) if w.get("space") else agy_journal.models_cached().get("models") or []
         return agy_journal.title_of(raw, have)
 
-    def shown_model(self, w: dict, st: dict, snap: dict | None, on_screen: str, rev: str, home, sid: str) -> str:
+    def shown_model(self, w: dict, st: dict, snap: dict | None, on_screen: str, rev: str, home, sid: str,
+                    answered: float = float("inf")) -> str:
         """Модель окна для человека. Строка статуса и журнал помнят и прежнего поставщика этого разговора: окно стояло
         на подписке Claude, а подпись была «Kimi» (16.12). Чужую для нынешнего поставщика модель не показываем —
         вместо неё та, с которой окно запущено; неизвестна — пусто (панель покажет имя поставщика)."""
         h, profile, snap = harness.of(w), w.get("profile") or "claude", snap or {}
+        born, asked = float(w.get("born") or 0), str(w.get("asked") or "")
+        # Модель сменили (окно перезапущено), а ответа на новой ещё не было: журнал и снимок строки статуса помнят
+        # прежнюю — человек видел «переключено» и старое имя (28.12). До первого ответа — та, с которой запущено окно
+        fresh = max(float(snap.get("at") or 0), answered) < born and not on_screen
+        if fresh and h.name == harness.DEFAULT and asked not in ("", "default"):
+            return asked.capitalize() if asked.isalpha() else transcripts.model_title(asked)
         seen = snap.get("model") or on_screen or self.model_of(w["path"], rev, home, sid, h)
         name = (snap.get("model_id") or seen) if snap.get("model") else seen
         if h.name == "antigravity":
@@ -435,6 +444,42 @@ class SessionsPart:
             return True
         home, sid = self.pult.home_of(w), str(w.get("sid") or "")
         return self.pult.acts.status(w["path"], home, sid, h).get("phase") in ("started", "thinking", "working")
+
+    QUEUE_WAIT = 900.0          # с: столько сообщение ждёт готовности окна (стартовый экран), потом — «не дошло»
+    QUEUE_STEP = 2.0
+
+    def defer_send(self, w: dict, payload: str, text: str, mid: str, baseline: int, src: str, sleep=time.sleep):
+        """Окно на стартовом экране или без поля ввода (28.12, P0): текст уже на диске (``outbox``, ``queued``) — ждём
+        поле ввода агента и вставляем сами, один раз. Не дождались или окна нет — ``unconfirmed`` с причиной: человеку
+        «Не дошло» и «Отправить ещё раз» (``unconfirmed`` — виден с любого устройства). Повтор с тем же ``mid`` сюда
+        не попадает: ``queued`` — уже в очереди."""
+        wid = w["id"]
+
+        def run():
+            waited = 0.0
+            while waited < self.QUEUE_WAIT:
+                sleep(self.QUEUE_STEP)
+                waited += self.QUEUE_STEP
+                cur = self.tmux.window(wid)
+                if not cur:
+                    return self.outbox_mark(mid, "unconfirmed", "окна уже нет — отправьте ещё раз")
+                if not self.pult.start_ready(wid):
+                    continue
+                try:
+                    with self.pult.via(src):
+                        dup = self.send({**w, **cur}, payload, mid)
+                except StartScreen:
+                    continue
+                except Exception as e:
+                    self.events.event("send_error", mid, w=wid, err=f"{type(e).__name__}: {e}")
+                    return self.outbox_mark(mid, "unconfirmed", str(e))
+                self.events.event("dup" if dup else "inserted", mid, w=wid, queued=1)
+                if not dup:
+                    self.confirm_delivery({**w, **cur}, mid, text, baseline)
+                return None
+            self.outbox_mark(mid, "unconfirmed", "окно так и не стало готово к вводу — отправьте ещё раз")
+            return None
+        threading.Thread(target=run, daemon=True, name="outbox-queue").start()
 
     CONFIRM = True              # в тестах без журналов — выключают
     PUSHES = 3                  # раз нажимаем Enter, пока наш текст лежит в поле: холодный Codex теряет и второй
@@ -1736,7 +1781,8 @@ class SessionsPart:
 
     def focus_roots(self, rec: dict) -> list[str]:
         """Откуда фокус-ссылке можно брать картинки ленты: папка её чата или проекта и папка этого проекта на Google
-        Диске (``<проект>/Входящие``, #217). inbox пульта и Диск целиком — нет: там файлы других чатов владельца."""
+        Диске целиком (``~/drive/<проект>``, #217; не только «Входящие»). inbox пульта и остальной Диск — нет: там
+        файлы других чатов владельца."""
         roots = []
         paths = [rec.get("path") or ""]
         if kids := self.focus_spawned(rec):              # окна, открытые агентом из чата ссылки, — и их папки

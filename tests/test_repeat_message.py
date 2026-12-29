@@ -11,7 +11,9 @@ import pytest
 from gas_pult import webapp
 
 WEB = Path(webapp.__file__).resolve().parent / "web"
-CORE, OUTBOX = (WEB / "index.html").read_text(encoding="utf-8"), (WEB / "js/outbox.js").read_text(encoding="utf-8")
+CORE = ((WEB / "index.html").read_text(encoding="utf-8")
+        + (WEB / "js/projviews.js").read_text(encoding="utf-8"))   # проекты вынесены из ядра
+OUTBOX = (WEB / "js/outbox.js").read_text(encoding="utf-8")
 
 
 def left(pending, hist):

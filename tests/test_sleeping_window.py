@@ -12,6 +12,7 @@ import uuid
 from pathlib import Path
 
 import pytest
+from fakeproc import guard
 
 from gas_pult import bot
 from gas_pult.tmux import Tmux
@@ -70,6 +71,7 @@ def test_awake_window_is_not_sleeping(tm):
     t, tmp = tm
     fake = tmp / "claude"
     fake.write_text("#!/usr/bin/env bash\nwhile true; do printf '❯ '; read -r line; done\n")
+    guard(fake)
     fake.chmod(0o755)
     wid = t.new_window("a", str(tmp), str(fake))
     assert wait(lambda: (t.window(wid) or {}).get("cmd") == "claude")

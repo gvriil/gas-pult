@@ -704,6 +704,107 @@ function demoApi(path, body) {
   R["/api/close"] = { result: "закрыто", draft: "" };
   if (path.startsWith("/api/bridge/")) return demoBridge(path, body);   // «Компьютеры» (мост, 21.11)
   if (path.startsWith("/api/meeting") || path.startsWith("/api/mt")) return demoMeeting(path, body);   // протоколы встреч (22.11)
+  if (path.startsWith("/api/hub")) {                                                   // «Мессенджер» (js/hub.js) — примеры, в памяти
+    const en = LANG === "en", L2 = (ru, eng) => (en ? eng : ru), now = Date.now() / 1000;
+    const H = (demoApi.hub && demoApi.hub.lang === LANG) ? demoApi.hub : (demoApi.hub = {
+      lang: LANG,
+      people: [
+        { id: "e-1", kind: "human", name: L2("Анна (склад)", "Anna (warehouse)"), note: "", user: "", ts: now - 420, line: L2("Привезли витрины, куда ставить?", "Display cases arrived, where to put them?"), last_svc: "max", unread: 2,
+          channels: [{ id: "c-1", svc: "whatsapp", value: "", chat: "79990000001@s.whatsapp.net" }, { id: "c-5", svc: "max", value: "", chat: "max:anna-1" }, { id: "c-2", svc: "telegram", value: "@anna_sklad", chat: "" }] },
+        { id: "e-4", kind: "human", name: L2("Игорь (поставщик)", "Igor (supplier)"), note: "", user: "", ts: now - 1800, line: L2("Накладную отправил, отгрузка завтра в 10:00", "Sent the invoice, delivery tomorrow at 10:00"), last_svc: "telegram", unread: 1,
+          channels: [{ id: "c-4", svc: "telegram", value: "@igor_supply", chat: "tg:44" }] },
+        { id: "e-3", kind: "human", name: L2("анна (склад)", "anna (warehouse)"), note: "", user: "", ts: now - 5400, line: L2("Фото разгрузки в соседнем чате", "Unloading photos are in the other chat"), last_svc: "max", unread: 0,
+          channels: [{ id: "c-3", svc: "max", value: "", chat: "42" }] },
+        { id: "e-2", kind: "human", name: L2("Борис", "Boris"), note: "", user: "", ts: 0, line: "", last_svc: "", unread: 0, channels: [] },
+      ],
+      free: [
+        { svc: "max", chat: "42", title: L2("Анна (склад)", "Anna (warehouse)"), ts: now - 600, line: L2("Привезли витрины, куда ставить?", "Display cases arrived, where to put them?"), channel: "MAX", unread: 1 },
+        { svc: "mail", chat: "b:7", title: L2("Магазин", "Store"), ts: now - 3000, line: L2("Счёт на оплату № 412", "Invoice #412 for payment"), channel: L2("Почта", "Mail"), unread: 1 },
+        { svc: "whatsapp", chat: "77@g.us", kind: "group", title: L2("Смена · Север", "Shift · North"), ts: now - 2100, line: L2("Приёмку закрыли, расхождений нет", "Receiving closed, no discrepancies"), channel: "WhatsApp", unread: 0 },
+        { svc: "telegram", chat: "-1009", kind: "channel", title: L2("Новости поставщика", "Supplier news"), ts: now - 9000, line: L2("График отгрузок на январь", "January delivery schedule"), channel: "Telegram", unread: 0 },
+        { svc: "mail", chat: "work:3", title: L2("Бухгалтерия", "Accounting"), ts: now - 12000, line: L2("Акт сверки за декабрь", "December reconciliation"), channel: L2("Почта", "Mail"), unread: 0 },
+      ],
+      boxes: [{ box: "b", who: "sh***@gmail.com", logo: "gmail" }, { box: "work", who: "of***@yandex.ru", logo: "yandex" }],
+      favs: ["e-1"], folders: [{ id: "f-1", name: L2("Поставщики", "Suppliers"), keys: ["e-4", "u:telegram:-1009"] }],
+      feeds: {
+        "e-1": [
+          { from: L2("Анна", "Anna"), ts: now - 7200, text: L2("Добрый день! Машина с витринами выехала со склада, будет около семи.", "Hello! The truck with display cases left the depot, arriving around 7."), mine: false, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
+          { from: L2("Вы", "You"), ts: now - 7000, text: L2("Отлично, встречаем у главного входа. Предупредите за 15 минут.", "Great, we will meet them at the main entrance. Let me know 15 min ahead."), mine: true, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
+          { from: L2("Анна", "Anna"), ts: now - 3600, text: L2("Водитель подъезжает, разгрузка займёт минут двадцать.", "Driver is pulling up, unloading will take about 20 minutes."), mine: false, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
+          { from: L2("Вы", "You"), ts: now - 3400, text: L2("Принял, открываю ворота.", "Got it, opening the gate."), mine: true, svc: "whatsapp", channel: "WhatsApp", cid: "c-1" },
+          { from: L2("Анна", "Anna"), ts: now - 420, text: L2("Привезли витрины, куда ставить?", "Display cases arrived, where to put them?"), mine: false, svc: "max", channel: "MAX", cid: "c-5" },
+        ],
+        "e-4": [
+          { from: L2("Игорь", "Igor"), ts: now - 4200, text: L2("Сверили остатки по молочке, всё сходится.", "Checked dairy stock, everything matches."), mine: false, svc: "telegram", channel: "Telegram" },
+          { from: L2("Игорь", "Igor"), ts: now - 1800, text: L2("Накладную отправил, отгрузка завтра в 10:00", "Sent the invoice, delivery tomorrow at 10:00"), mine: false, svc: "telegram", channel: "Telegram" },
+        ],
+        "e-3": [
+          { from: L2("Анна", "Anna"), ts: now - 5400, text: L2("Фото разгрузки в соседнем чате", "Unloading photos are in the other chat"), mine: false, svc: "max", channel: "MAX" },
+        ],
+      },
+    });
+    const p0 = path.split("?")[0];
+    const annaName = L2("Анна (склад)", "Anna (warehouse)");
+    if (p0 === "/api/hub") return Promise.resolve(path.includes("probe=1") ? { enabled: true } : {
+      enabled: true,
+      lights: [
+        { svc: "whatsapp", title: "WhatsApp", state: "ok", text: L2("на связи", "online"), who: "" },
+        { svc: "max", title: "MAX", state: "wait", text: L2("переподключается", "reconnecting"), who: "" },
+        { svc: "telegram", title: "Telegram", state: "login", text: L2("нужен вход", "sign in needed"), who: "" },
+      ],
+      merge_suggest: H.people.some((x) => x.id === "e-3") ? [{ a: { id: "e-1", name: annaName }, b: { id: "e-3", name: annaName.toLowerCase() }, why: L2("то же имя", "same name") }] : [],
+      people: H.people, agents: [], unlinked: H.free, boxes: H.boxes, favs: H.favs, folders: H.folders,
+      suggest: H.free.filter((c) => c.title === annaName).map((c) => ({ svc: c.svc, chat: c.chat, entity: "e-1", name: annaName, why: L2("то же имя", "same name") })),
+    });
+    if (p0 === "/api/hub/mark") {
+      const put = (keys) => [...keys.filter((k) => k !== body.id), ...(body.on ? [body.id] : [])];
+      if ((body.folder || "fav") === "fav") H.favs = put(H.favs);
+      else H.folders = H.folders.map((f) => (f.id === body.folder ? { ...f, keys: put(f.keys) } : f));
+      return Promise.resolve({ favs: H.favs, folders: H.folders });
+    }
+    if (p0 === "/api/hub/folder") {
+      let id = body.id;
+      if (body.act === "create") { id = "f-" + Date.now(); H.folders = [...H.folders, { id, name: body.name, keys: [] }]; }
+      if (body.act === "rename") H.folders = H.folders.map((f) => (f.id === id ? { ...f, name: body.name } : f));
+      if (body.act === "remove") { H.gone = H.folders.find((f) => f.id === id); H.folders = H.folders.filter((f) => f.id !== id); }
+      if (body.act === "restore" && H.gone) H.folders = [...H.folders, H.gone];
+      return Promise.resolve({ id, favs: H.favs, folders: H.folders });
+    }
+    if (p0 === "/api/hub/feed") {
+      const qid = new URL("http://x" + path).searchParams.get("id") || "e-1";
+      const ent = H.people.find((x) => x.id === qid) || H.people[0];
+      return Promise.resolve({ entity: ent, errors: [], messages: H.feeds[qid] || [] });
+    }
+    if (p0 === "/api/hub/import" && !body) return Promise.resolve({ items: [...H.free.map((c) => ({ ...c, group: false })), { svc: "whatsapp", chat: "5@s.whatsapp.net", title: L2("Вера (контакты)", "Vera (contacts)"), channel: "WhatsApp", source: "contacts", line: "", ts: 0, group: false }, { svc: "whatsapp", chat: "9@g.us", title: L2("Семья", "Family"), channel: "WhatsApp", line: "", ts: 0, group: true }] });
+    if (p0 === "/api/hub/import") { body.items.forEach((c) => H.people.push({ id: "e-i" + H.people.length, kind: "human", name: c.name, note: "", user: "", ts: 0, line: "", unread: 0, channels: [{ id: "c-" + c.chat, svc: c.svc, value: "", chat: c.chat }] })); return Promise.resolve({ created: body.items, linked: [], skipped: [] }); }
+    if (p0 === "/api/hub/send/state") return Promise.resolve({ op: "demo", state: "sent", svc: "whatsapp" });
+    if (p0 === "/api/hub/send") {
+      const ent = H.people.find((x) => x.id === body.id) || H.people[0];
+      const ch = ent?.channels?.find((c) => c.id === body.cid);
+      const svc = ch?.svc || body.svc || "whatsapp";
+      (H.feeds[ent.id] ||= []).push({ from: L2("Вы", "You"), ts: now, text: body.text || "", mine: true, svc, channel: svc === "max" ? "MAX" : svc === "telegram" ? "Telegram" : "WhatsApp", cid: ch?.id || "" });
+      ent.ts = now; ent.line = body.text || ""; ent.last_svc = svc;
+      return Promise.resolve({ ok: true, op: body.op, state: "granted", id: "d-demo", svc, to: ent.name });
+    }
+    if (p0 === "/api/hub/merge") {
+      if (body.act === "preview") return Promise.resolve({ into: { id: body.into, name: annaName }, from: { id: body.id, name: annaName.toLowerCase() }, moves: [{ id: "c-3", svc: "max", value: "", chat: true }], keeps: 2, user: "" });
+      if (body.act === "merge") H.people = H.people.filter((x) => x.id !== body.id);
+      return Promise.resolve({ ok: true });
+    }
+    if (p0 === "/api/hub/entity") {
+      if (body.act === "archive") { H.people = H.people.filter((x) => x.id !== body.id); return Promise.resolve({ ok: true }); }
+      const e = { id: "e-" + (H.people.length + 5), kind: body.kind, name: body.name, note: "", user: "", ts: 0, line: "", unread: 0, channels: [] };
+      if (body.act === "create") H.people.push(e);
+      return Promise.resolve(e);
+    }
+    if (p0 === "/api/hub/channel") {
+      if (body.act === "unlink") { H.people.forEach((p) => { p.channels = p.channels.filter((c) => c.id !== body.cid); }); return Promise.resolve({ ok: true }); }
+      const e = H.people.find((x) => x.id === body.id);
+      if (body.act === "add" && e) { e.channels.push({ id: "c-" + Math.random().toString(36).slice(2, 6), svc: body.svc, value: body.value || "", chat: body.chat || "" }); H.free = H.free.filter((c) => !(c.svc === body.svc && c.chat === body.chat)); }
+      return Promise.resolve(e || {});
+    }
+    return Promise.resolve({ ok: true });
+  }
   if (path.startsWith("/api/inbox")) {                                                 // «Входящие» с колокольчиком (inbox.js)
     const now = Math.floor(Date.now() / 1000);
     const all = [{ id: "m1", svc: "mail", channel: "Почта", chat: "main:1", from: "Поставщик «Молоко»", ts: now - 900, line: "Счёт на 48 000 ₽ — подтвердите отгрузку до пятницы", unread: true, reply: true, addr: "sales@example.test" },
@@ -829,6 +930,7 @@ function demoApi(path, body) {
       kseniya: ["Ксения-2", "женский"] };            // Piper в выборе нет — только запасной синтез
     const loc = own ? Object.entries(K).map(([id, [name, kind]]) => { const ok = id !== "kseniya";
       return { id, name, kind, ok, demo: true, why: ok ? "" : "не установлен", install: ok ? "" : "gas-pult voices install " + id }; }) : [];
+    loc.push({ id: "pokka-3973", name: "Kyutai 3973", kind: "Женский · RU / EN · Локально", ok: true, demo: false, why: "", install: "" });
     R["/api/voice/cards"] = R["/api/voice/choose"] = { can_choose: own, current: own ? (demoApi.vcur || "xenia") : "irina", fallback: own ? "" : "Ирина",
       cards: [{ id: "elevenlabs", name: "Ксения (клон)", kind: "облачный", ok: true, why: "", install: "" }, ...loc] }; }
   if (path.startsWith("/api/instr")) {                  // «Инструкции»: файлы-контекст уровня (в памяти страницы)
@@ -868,6 +970,14 @@ function demoApi(path, body) {
   if (path === "/api/space/mcp/remove") { demoApi.smcp = smcp.filter((x) => x.name !== body.name); return Promise.resolve({ result: "отключено", servers: demoApi.smcp }); }
   // черновики действий коннекторов (drafts.py): «Да / Изменить / Нет» — в памяти демо
   const drf = (demoApi.drf ||= [{ id: "a1b2c3d4e5f6", svc: "moysklad", action: "set_order_state", summary: "Заказ №1043 «Кафе у моря» → статус «Отгружен»", created: "", w: "@1" },
+                                 { id: "d011e2f3a4b5c", svc: "notion", action: "comment", head: "ОСТАВИТЬ КОММЕНТАРИЙ к странице «План»", to_id: "pg123", summary: "ОСТАВИТЬ КОММЕНТАРИЙ к странице «План»: Проверка комментария", text: "Проверка комментария", created: "", w: "@1" },
+                                 { id: "d021e2f3a4b5c", svc: "notion", action: "comment", head: "ОСТАВИТЬ КОММЕНТАРИЙ к странице «План»", to_id: "pg123", summary: "ОСТАВИТЬ КОММЕНТАРИЙ к странице «План»: Проверка комментария", text: "Проверка комментария", created: "", w: "@1" },
+                                 { id: "d031e2f3a4b5c", svc: "notion", action: "comment", head: "ОСТАВИТЬ КОММЕНТАРИЙ к странице «План»", to_id: "pg123", summary: "ОСТАВИТЬ КОММЕНТАРИЙ к странице «План»: Проверка комментария", text: "Проверка комментария", created: "", w: "@1" },
+                                 { id: "7c6d5e4f3a2b", svc: "whatsapp", action: "send", to_id: "79001234567@s.whatsapp.net", head: "Отправить в WhatsApp «Анна · аренда»", summary: "Отправить в WhatsApp «Анна»: Добрый день! Направляю условия договора аренды: срок 11 месяцев, ставка 185 000 ₽ в месяц…",
+                                   text: "Добрый день! Направляю условия договора аренды: срок 11 месяцев, ставка 185 000 ₽ в месяц, обеспечительный платёж — один месяц, оплата до 5 числа. Коммунальные платежи по счётчикам, уборка мест общего пользования — за арендодателем. Ремонт текущий — за арендатором, капитальный — за арендодателем. Расторжение — уведомление за 60 дней. Прошу подтвердить, что условия подходят, и прислать реквизиты для договора.", created: "", w: "@1" },
+                                 { id: "5a4b3c2d1e0f", svc: "mail", action: "send", head: "ОТПРАВИТЬ письмо «Рабочая»: кому irina@example.org; тема «Дополнительное соглашение №2»; текст (2999 зн.)", to_id: "irina@example.org",
+                                   summary: "ОТПРАВИТЬ письмо «Рабочая»: кому irina@example.org; тема «Дополнительное соглашение №2»; текст (2999 зн.): Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте…",
+                                   text: "Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения. Здравствуйте, Ирина Петровна! Направляю проект дополнительного соглашения.", created: "", w: "@1" },
                                  { id: "0f1e2d3c4b5a", svc: "wildberries", action: "feedback_answer", summary: "Ответ на отзыв о кофемолке: «Спасибо! Замену отправили сегодня»", created: "", w: null }]);
   // итоги после «Да» (пилот, Н2–Н4): ждёт агента, выполнено, не удалось; у одного черновика «Да» истекло
   const drs = (demoApi.drs ||= [

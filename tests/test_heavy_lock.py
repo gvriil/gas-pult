@@ -55,3 +55,13 @@ def test_child_does_not_wait_for_parent(tmp_path):
     r = subprocess.run([sys.executable, "-c", code], env=_env(tmp_path, GAS_PULT_TEST_LOCK_WAIT="1"),
                        capture_output=True, text=True, timeout=20)
     assert r.returncode == 0 and "got" in r.stdout, r.stderr
+
+
+def test_xdist_heavy_by_arguments(tmp_path):
+    import heavy_lock as hl
+    files = [str(tmp_path / f"test_{i}.py") for i in range(11)]
+    assert hl.xdist_heavy([]) and hl.xdist_heavy([str(tmp_path)])      # без аргументов и каталог — весь прогон
+    assert not hl.xdist_heavy(files[:2])                                 # два файла — точечный
+    assert not hl.xdist_heavy(files[:10]) and hl.xdist_heavy(files)      # 11 файлов — тяжёлый
+    assert not hl.xdist_heavy([files[0] + "::test_a"])                   # один тест
+    assert not hl.xdist_heavy([], collectonly=True) and not hl.xdist_heavy(files, collectonly=True)

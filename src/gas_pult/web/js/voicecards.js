@@ -43,7 +43,7 @@ async function voiceGridClick(e) {
   if (!vcards.can_choose) return toast("Голос выбирает владелец пульта — здесь можно послушать", 3500);
   if (c.id === vcards.current) return c.id === "elevenlabs" ? elVoiceSheet() : undefined;
   try {
-    vcards = await api("/api/voice/choose", { id: c.id }); haptic("selectionChanged"); paintVoiceGrids(); toast("Голос: " + c.name);
+    vcards = await api("/api/voice/choose", { id: c.id }); haptic("selectionChanged"); paintVoiceGrids(); toast("Голос: " + c.name); ttsSteps = vcards.steps || [];
     if (typeof voiceRestart === "function") voiceRestart();
     if (prov && $("voiceBox")?.isConnected) renderVoice();
   } catch (err) { toast(err.message, 4500); }
@@ -57,7 +57,7 @@ function elVoiceSheet() {                           // голос внутри E
 }
 async function openVoiceSheet() {                   // долгое нажатие на «Прослушать»: те же карточки шторкой
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.voice");
-  bg.innerHTML = `<div class="sheet" role="dialog"><h3>Голос озвучки</h3><div data-vgrid>${voiceGrid()}</div><p class="note vnote"></p><button class="cancel" data-close>Закрыть</button></div>`;
+  bg.innerHTML = `<div class="sheet" role="dialog"><h3>${esc(LT("v.title", "Голос озвучки"))}</h3><div data-vgrid>${voiceGrid()}</div><p class="note vnote"></p><button class="cancel" data-close>${esc(LT("mic.close", "Закрыть"))}</button></div>`;
   const close = () => { bg.remove(); if (vPlaying) stopPreview(); };
   bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-close]")) return close(); voiceGridClick(e); });
   bg.addEventListener("contextmenu", (e) => e.preventDefault());
