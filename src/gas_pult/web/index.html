@@ -2397,7 +2397,11 @@ function undoBar(text, undo, commit, ms = 5000) {
   t.innerHTML = `<span>${esc(text)}</span><button type="button">Отменить</button>`;
   let done = false;
   const fin = (f) => { if (done) return; done = true; clearTimeout(tm); t.remove(); f(); };
-  const tm = setTimeout(() => fin(commit), ms);
+  ms = Math.max(ms, 15000);   // T641: плашка не пропадает за 5–10 секунд — человек успевает прочитать и нажать
+  let tm = setTimeout(() => fin(commit), ms);
+  const hold = () => clearTimeout(tm), rest = () => { if (!done) tm = setTimeout(() => fin(commit), ms); };
+  t.addEventListener("pointerenter", hold); t.addEventListener("pointerleave", rest);
+  t.addEventListener("focusin", hold); t.addEventListener("focusout", rest);   // пока на плашке мышь или фокус — не закрываем
   t.querySelector("button").onclick = () => fin(undo);
   notice(t); return t;
 }
