@@ -18,7 +18,14 @@ def test_stop_button_is_in_the_composer_and_shares_the_stop_action():
     assert "stopTurn\"" not in html                                          # в строку кнопок поля ввода не добавляли
 
 
-@pytest.mark.quarantine      # 25.12: мигает, причина не установлена — tests/QUARANTINE.md
+def freeze_polls(pg):
+    """Причина мигания (29.12): демо-панель опрашивает /api/activity каждые 1,5 с; ответ, ушедший до подмены состояния,
+    приходит после неё и возвращает «working» — кнопка видна при «done». Человек видит состояние сервера, это
+    гонка теста: прячем вкладку для опроса (он пропускает такты) и ждём, пока дойдёт уже идущий."""
+    pg.evaluate("Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })")
+    pg.wait_for_function("!SIM.busy")
+
+
 def test_e2e_stop_button_follows_the_turn():
     pytest.importorskip("playwright.sync_api")
     from playwright.sync_api import sync_playwright
@@ -48,6 +55,7 @@ def test_e2e_stop_button_follows_the_turn():
                         btn = "#act [data-stopturn]"
                         show = ("(ph) => { actShow = { key: ph, at: Date.now(), st: { phase: ph }, w: current }; "
                                 "paintStopTurn(); }")
+                    freeze_polls(pg)                       # фоновый опрос не должен подменить показанное состояние
                     for phase, shown in (("working", True), ("thinking", True), ("done", False), ("idle", False)):
                         pg.evaluate(show, phase)
                         assert pg.is_visible(btn) is shown, (w, simple, phase)
