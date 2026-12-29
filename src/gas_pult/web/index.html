@@ -1140,7 +1140,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   body.nav-rows-off .nav-grp .i { transform: rotate(-90deg); } body.nav-rows-off .nav .nav-row { display: none !important; }
   .nav-row, .nav-pin { font-weight: 500; margin: 0 0 2px; min-height: 36px; } .nav-row .tqs, .nav-pin .tqs, .nav-pin .nav-n { margin-left: auto; }
   .nav-pins { display: flex; flex-direction: column; }
-  @media (max-height: 720px) { .nav .nav-pin { min-height: 30px; padding-top: 4px; padding-bottom: 4px; margin: 0; } }   /* низкий экран: две постоянные строки не должны съесть список чатов */
+  @media (max-height: 720px) and (pointer: fine) { .nav .nav-pin { min-height: 30px; padding-top: 4px; padding-bottom: 4px; margin: 0; } }   /* низкий экран с мышью: две постоянные строки не съедают список чатов */
+  @media (pointer: coarse) { .nav .nav-pin { min-height: 44px; } }                                                       /* палец — 44 px всегда */
   .nav-pin .nav-n { font-weight: 700; color: var(--text-primary); } .nav-pin .nav-n[hidden] { display: none; } .nav-row + .nav-list { margin-top: 6px; }
   .nav-new:hover { background: color-mix(in srgb, var(--text-primary) 7%, transparent); } .nav-new .i { color: var(--text-secondary); }
   .nav-q { padding: 0 2px 6px; } .nav-q input { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);

@@ -61,6 +61,15 @@ def test_e2e_rows_visible_when_group_folded_and_drawer_below_header():
             low.wait_for_timeout(400)
             lb = low.locator("#navList").bounding_box()
             assert lb and lb["height"] > 70 and lb["y"] + lb["height"] <= 640, lb
+            low.close()
+            ph = b.new_context(viewport={"width": 390, "height": 664}, has_touch=True, is_mobile=True).new_page()
+            ph.goto(base + "?demo&dev&space=1")
+            ph.wait_for_function("typeof meta !== 'undefined' && meta && sessions.length > 0")
+            ph.evaluate("part('inbox').then((m) => m.init()); navOpen(true)")
+            ph.wait_for_timeout(500)
+            for i in ("navTasks", "navInbox"):                                     # палец: строки не ниже 44 px
+                bx = ph.locator("#" + i).bounding_box()
+                assert bx and bx["height"] >= 43.5, (i, bx)
             b.close()
     finally:
         srv.shutdown()
