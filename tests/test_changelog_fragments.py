@@ -2,6 +2,7 @@
 
 import importlib.util
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -62,14 +63,31 @@ def test_whatsnew_fragment_must_match_id(tmp_path):
 
 
 def test_panel_reads_whatsnew_fragments_first(tmp_path, monkeypatch):
+    """Фрагмент кладём во временную копию web — в src ничего не пишем (параллельный тест читал эту папку, T686)."""
+    web = tmp_path / "web"
+    shutil.copytree(Path(whatsnew.__file__).parent / "web" / "whatsnew.d", web / "whatsnew.d", dirs_exist_ok=True)
+    shutil.copy(Path(whatsnew.__file__).parent / "web" / "whatsnew.json", web / "whatsnew.json")
+    monkeypatch.setattr(whatsnew.resources, "files", lambda _pkg: tmp_path)
     base = whatsnew.load()
     assert base and all(e.get("id") for e in base)
-    frag_dir = Path(whatsnew.__file__).parent / "web" / "whatsnew.d"
-    frag_dir.mkdir(exist_ok=True)
-    f = frag_dir / "9999-12-31тест-фрагмента.json"
+    f = web / "whatsnew.d" / "9999-12-31тест-фрагмента.json"
     f.write_text(json.dumps({"id": f.stem, "title": "т", "items": ["п"]}, ensure_ascii=False), encoding="utf-8")
-    try:
-        got = whatsnew.load()
-        assert got[0]["id"] == f.stem and got[1:] == base
-    finally:
-        f.unlink()
+    got = whatsnew.load()
+    assert got[0]["id"] == f.stem and got[1:] == base
+
+
+def test_whatsnew_skips_fragment_that_vanished_t686(tmp_path, monkeypatch):
+    web = tmp_path / "web"
+    (web / "whatsnew.d").mkdir(parents=True)
+    (web / "whatsnew.json").write_text(json.dumps([{"id": "b", "title": "t", "items": []}]), encoding="utf-8")
+    (web / "whatsnew.d" / "a.json").write_text(json.dumps({"id": "a", "title": "t", "items": []}), encoding="utf-8")
+    monkeypatch.setattr(whatsnew.resources, "files", lambda _pkg: tmp_path)
+    real = Path.read_text
+
+    def gone(self, *a, **k):
+        if self.name == "a.json":
+            raise FileNotFoundError(self)
+        return real(self, *a, **k)
+
+    monkeypatch.setattr(Path, "read_text", gone)
+    assert [e["id"] for e in whatsnew.load()] == ["b"]
