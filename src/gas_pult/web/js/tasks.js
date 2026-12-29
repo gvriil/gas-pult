@@ -273,7 +273,11 @@ function tasksSheet(keep) {
   });
   bg.querySelector("#tskDue").addEventListener("change", (e) => { bg.querySelector(".tsk-due span").textContent = e.target.value ? tr("до ", "by ") + dayName(e.target.value) : ""; });
   bg.querySelector(".tsk-add").addEventListener("submit", (e) => { e.preventDefault(); taskQuick(bg); });
-  if (split()) bg.classList.add("side");
+  if (split()) {                                       // T682: шторка — под шапкой, кнопки шапки остаются доступны
+    bg.classList.add("side");
+    const top = document.getElementById("top")?.getBoundingClientRect().bottom || 0;
+    if (top > 0 && top < innerHeight * 0.4) bg.style.top = Math.round(top) + "px";
+  }
   if (keep) sh.scrollTop = Y;
   sh.addEventListener("scroll", () => { Y = sh.scrollTop; }, { passive: true });
   if (JUST) {                                          // только что изменённая задача — подсветка на месте
