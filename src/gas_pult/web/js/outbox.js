@@ -192,6 +192,11 @@ export function giveBack(w, text) {
   const s = sessions.find((x) => x.id === w), k = "s:" + (cid(s) || w), both = (v) => [text, v.trim() && v].filter(Boolean).join("\n\n");
   if (w === SIM.w) $("sInput").value = both($("sInput").value); else write(k, both(read(k)));
 }
+// Полный режим: то же для чата, который уже не открыт, — текст встаёт перед его черновиком и не попадает в поле открытого.
+export function giveBackFull(w, text) {
+  const s = sessions.find((x) => x.id === w), k = cid(s) || w;
+  write(k, [text, read(k).trim() && read(k)].filter(Boolean).join("\n\n")); if (shown.key === k) shown.value = read(k);
+}
 export function draftSave() {
   if (!ready || !shown.key || key() !== shown.key) return;      // чат уже другой — не записать его текст прежнему
   const value = $("input").value;
