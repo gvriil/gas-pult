@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 
-from gas_pult.workspace import hook, kb, server, setup, store, wrap
+from gas_pult.workspace import drafts, hook, kb, server, setup, store, worker, wrap
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -41,6 +41,13 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("index", help="сверить индекс файлов с папками GAS_WS_FILES")
     p = sub.add_parser("ask", help="вопрос по файлам: цитаты или insufficient_evidence")
     p.add_argument("query", nargs="+")
+    p = sub.add_parser("digest", help="один проход фонового разбора: новые чаты и заметки → черновики")
+    p.add_argument("--chats", help="папка журналов Claude Code (…/projects)")
+    p.add_argument("--report", choices=["week", "day"], default="week")
+    sub.add_parser("drafts", help="черновики разбора")
+    p = sub.add_parser("draft", help="решение по черновику")
+    p.add_argument("id")
+    p.add_argument("act", choices=sorted(drafts.ACTS))
     p = sub.add_parser("offload", help="хук Claude Code «длинный ответ MCP → паспорт»: on | off | status")
     p.add_argument("action", choices=["on", "off", "status"])
     p.add_argument("--config-dir", help="папка Claude Code (по умолчанию $CLAUDE_CONFIG_DIR или ~/.claude)")
@@ -72,6 +79,13 @@ def main(argv: list[str] | None = None) -> int:
                 res = s.slice(a.id, a.start, a.count)
             elif a.cmd == "index":
                 res = kb.sync(s, roots)
+            elif a.cmd == "digest":                          # задачи для сверки — JSON-списком на стандартный ввод
+                tasks = None if sys.stdin.isatty() else worker.tasks_from(sys.stdin.read())
+                res = worker.run(s, Path(a.chats) if a.chats else None, roots, tasks, report=a.report)
+            elif a.cmd == "drafts":
+                res = worker.overview(s)
+            elif a.cmd == "draft":
+                res = drafts.act(s, a.id, a.act)
             else:
                 res = kb.human(kb.search(s, " ".join(a.query)))
     except (store.NotFound, store.Isolation, ValueError) as e:
