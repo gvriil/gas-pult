@@ -64,7 +64,7 @@ def test_e2e_stop_button_follows_the_turn():
                                            [cx, cy + dy]), (w, simple, dy)
                     pg.click(btn)
                     pg.wait_for_selector(".sheet.ask")                                     # подтверждение остаётся
-                    assert "Остановить текущий ход" in pg.inner_text("#askT"), (w, simple)
+                    assert ("Остановить ответ" if simple else "Остановить текущий ход") in pg.inner_text("#askT"), (w, simple)
                     assert pg.inner_text(".ask [data-yes]") == "Остановить"
                     pg.click(".ask [data-no]")
                     assert not errs, (w, simple, errs)
