@@ -1042,7 +1042,7 @@ async function delegateMsg(msg) {
       t = await api("/api/tasks/add", { title, text: cleanLine.slice(0, 2000), status: "todo", kind: "other", next, src });
     }
     toast(t?.dup ? tr("hub.msg.task_dup", "Задача уже есть — «Задачи»") : tr("hub.msg.task_ok", "Задача создана — «Задачи»"), 6000,
-      { label: tr("Открыть задачу", "Open the task"), run: () => part("msgact").then((m) => m.openTask(t)) });
+      { label: tr("ov.act.task", "Открыть задачу"), run: () => part("msgact").then((m) => m.openTask(t)) });
     if (typeof tasksCount === "function") Promise.resolve(tasksCount()).catch(() => {});
   } catch (e) { toast(e.message, 4500); }
 }
