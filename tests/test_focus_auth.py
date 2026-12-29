@@ -405,7 +405,8 @@ def test_ask_then_owner_lets_in_with_one_tap_and_device_claims_it(server, monkey
 def test_ask_allow_is_owner_only_and_revoked_link_cannot_be_claimed(server):
     s, base = server, server["base"]
     rid, _ = open_link(s)
-    _, a, _ = call(base, "/api/focus/ask", {"id": rid, "why": "nodevice", "note": "кто-то"})
+    code, a, _ = call(base, "/api/focus/ask", {"id": rid, "why": "nodevice", "note": "кто-то"})
+    assert code == 200 and a.get("ask"), (code, a)                              # при сбое — виден ответ сервера
     assert call(base, "/api/focus/ask/allow", {"id": a["ask"]})[0] in (401, 403)           # гость — нельзя
     assert call(base, "/api/focus/ask/allow", {"id": a["ask"]}, f"{webauth.COOKIE}={s['tok']}")[0] == 200
     s["p"].focus.revoke(rid)                                                    # отозвали после «Пустить»
