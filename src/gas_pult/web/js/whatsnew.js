@@ -15,6 +15,7 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   .wn-more { margin: 4px 12px 8px; width: calc(100% - 24px); }
 </style>`);
 
+const ll = (k, ru) => (typeof LL === "function" ? LL(k, ru) : ru);   // модуль грузится и в тесте без ядра
 const MONTHS = ["января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря"];
 const dayKey = (d) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
 
@@ -22,8 +23,9 @@ const dayKey = (d) => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.get
 export function dayLabel(iso, now = new Date()) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ""); if (!m) return "";
   const d = new Date(+m[1], +m[2] - 1, +m[3]), y = new Date(now); y.setDate(y.getDate() - 1);
-  if (dayKey(d) === dayKey(now)) return "Сегодня";
-  if (dayKey(d) === dayKey(y)) return "Вчера";
+  if (dayKey(d) === dayKey(now)) return ll("wn.today", "Сегодня");
+  if (dayKey(d) === dayKey(y)) return ll("wn.yesterday", "Вчера");
+  if (typeof LANG !== "undefined" && LANG === "en") return d.toLocaleDateString("en", { day: "numeric", month: "long", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? "" : " " + d.getFullYear()}`;
 }
 
@@ -60,7 +62,7 @@ export async function open() {
   const load = async () => {
     let d; try { d = await api("/api/whatsnew?offset=" + next + "&limit=20"); }
     catch (e) {                                       // сеть упала — не пустое окно, а текст и «Повторить» (T354)
-      more.hidden = true; box.innerHTML = `<p class="note row-note">Не загрузилось: ${esc(e.message)}</p><button class="btn" type="button" data-wn-retry style="margin:0 16px;min-height:44px">Повторить</button>`;
+      more.hidden = true; box.innerHTML = `<p class="note row-note">${esc(LL("wn.fail", "Не загрузилось"))}: ${esc(e.message)}</p><button class="btn" type="button" data-wn-retry style="margin:0 16px;min-height:44px">${esc(LL("wn.retry", "Повторить"))}</button>`;
       return box.querySelector("[data-wn-retry]").addEventListener("click", () => { box.innerHTML = ""; load(); });
     }
     if (!rows.length) {                                // версия LGD, о которой сказала карточка обновления, — первой строкой (T430)
