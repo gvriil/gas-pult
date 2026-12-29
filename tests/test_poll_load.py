@@ -2,6 +2,7 @@
 опроса (браузер; сценарий tests/e2e/viewer_poll.py с подменой часов)."""
 
 import subprocess
+import threading
 
 import pytest
 
@@ -22,8 +23,16 @@ class Fake:
 
     def __init__(self):
         self.calls: list[list[str]] = []
+        self.real = subprocess.run
+        self.owner = threading.get_ident()
 
     def __call__(self, cmd, *a, **kw):
+        # подмена действует на весь процесс: поток, оставшийся от другого теста (монитор из test_integration, #1318),
+        # звал бы list-windows и попадал в счёт. Чужой поток идёт мимо подмены; считаем свой поток и свой сокет.
+        if threading.get_ident() != self.owner:
+            return self.real(cmd, *a, **kw)
+        if cmd[0] == "tmux" and not any(str(x).startswith("/nonexistent/") for x in cmd):
+            return self.real(cmd, *a, **kw)
         self.calls.append(list(cmd))
         out = ""
         if "list-windows" in cmd:
@@ -175,3 +184,20 @@ def test_e2e_no_viewer_no_poll():
         mod.run(f"http://127.0.0.1:{srv.server_address[1]}/?demo&dev")
     finally:
         srv.shutdown()
+
+
+def test_foreign_thread_calls_are_not_counted(fake, clock, monkeypatch):
+    """Поток от другого теста (монитор) зовёт list-windows и ps во время этого — в счёт они не попадают (#1318)."""
+    monkeypatch.setattr(Tmux, "ttl", 2.0)
+    t = Tmux("main", socket="/nonexistent/sock")
+    t.windows()
+    seen = []
+    th = threading.Thread(target=lambda: seen.append(tmux_mod.subprocess.run(["true"], capture_output=True)))
+    th.start()
+    th.join()
+    th = threading.Thread(target=lambda: tmux_mod.subprocess.run(["ps", "-e", "-o", "tty=,pid=,args="],
+                                                                 capture_output=True, text=True))
+    th.start()
+    th.join()
+    assert seen and fake.count("ps") == 1 and fake.count("list-windows") == 1
+    assert not any(c == ["true"] for c in fake.calls)
