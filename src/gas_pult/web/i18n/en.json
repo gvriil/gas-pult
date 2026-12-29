@@ -411,6 +411,7 @@
  "s.add.title": "Add: the message is sent after the reply",
  "s.hold": "will be sent when the agent finishes its answer…",
  "s.hold.cancel": "Cancel",
+ "hold.removed": "Message removed from the queue",
  "s.hold.edit": "Edit",
  "s.stop": "Stop the turn",
  "s.stop.label": "Stop",

@@ -5472,8 +5472,12 @@ function holdSend(p, restore) {
     clearInterval(p._hold); p.state = "sending"; renderChat(true); deliver(p, restore);
   }, HOLD_POLL_MS);
 }
-function holdBack(p, edit) {                         // «Отменить» / «Изменить»: текст и вложения — назад в поле, ничего не ушло
+function holdBack(p, edit) {                         // «Изменить»: текст и вложения — назад в поле; «Отменить»: реплика уходит из очереди (T650)
   clearInterval(p._hold); pending = pending.filter((x) => x !== p);
+  if (!edit) {                                        // черновик в поле не трогаем; вернуть — кнопкой на плашке
+    OB?.persist(); renderChat(false);
+    return undoBar(L("hold.removed", "Сообщение убрано из очереди"), () => holdBack(p, true), () => {}, 15000);
+  }
   const t = $("input"), back = p.back?.();            // restore() кладёт чистый текст и вложения чипами
   if (!back) t.value = t.value.trim() ? p.text + "\n\n" + t.value : p.text;
   grow(); OB?.persist(); renderChat(false);
@@ -5517,7 +5521,9 @@ async function deliver(p, restore) {
           if (moved || off || asleep(p.w)) return deliver(p, restore);
         }
         p.state = "fail"; p.err = e.message; haptic("notificationOccurred", "error");
-        if (p.w === current && restore?.()) { pending = pending.filter((x) => x !== p); OB?.persist(); sendError(new Error("Не отправилось: " + e.message + ". Текст вернулся в поле"), () => retryIn(p)); }   // не дубль: сообщение либо в ленте с «Повторить», либо в поле (T323)
+        if (p.w === current && restore?.()) { pending = pending.filter((x) => x !== p); OB?.persist(); sendError(new Error("Не отправилось: " + e.message + ". Текст вернулся в поле"), () => retryIn(p)); }
+        else if (p.w === current) sendError(new Error("Не отправилось: " + e.message + ". Сообщение осталось в ленте — нажмите «Повторить»; ваш новый текст в поле не тронут"), () => retryIn(p));   // T651: плашка и при начатом черновике
+        // не дубль: сообщение либо в ленте с «Повторить», либо в поле (T323)
         return renderChat(true);
       }
     }
@@ -7282,9 +7288,13 @@ function sQueue(w, text) {
 function sTurnRunning() { const st = SIM.on && SIM.w ? SIM.act : null; return !!st && ACT_RUN.includes(st.phase) && meta?.role !== "viewer"; }
 const sHoldHtml = (p) => `<div class="state wait">${esc(T("s.hold"))}
   <button class="link" type="button" data-sholdcancel="${esc(p?.id || "")}">${esc(T("s.hold.cancel"))}</button> <button class="link" type="button" data-sholdedit="${esc(p?.id || "")}">${esc(T("s.hold.edit"))}</button></div>`;
-function sHoldBack(edit, id) {                       // текст вернулся в поле, ничего не ушло; «Отменить» — именно эта реплика (T365)
-  const p = SIM.pending.find((x) => x.hold && (!id || x.id === id)); if (!p) return;
+function sHoldBack(edit, id, again) {                       // текст вернулся в поле, ничего не ушло; «Отменить» — именно эта реплика (T365)
+  const p = again || SIM.pending.find((x) => x.hold && (!id || x.id === id)); if (!p) return;
   clearInterval(p.timer); p.hold = 0; SIM.pending = SIM.pending.filter((x) => x !== p); OB?.persist();
+  if (!edit) {                                        // T650: «Отменить» убирает реплику, поле ввода не трогаем; вернуть — на плашке
+    sRender();
+    return undoBar(T("hold.removed"), () => { sHoldBack(true, "", p); }, () => {}, 15000);
+  }
   const t = $("sInput"); t.value = t.value.trim() ? p.text + "\n\n" + t.value : p.text; sGrow(); sRender(); t.focus();
   if (edit) t.setSelectionRange(t.value.length, t.value.length);
 }
