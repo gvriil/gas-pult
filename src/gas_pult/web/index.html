@@ -5726,10 +5726,10 @@ async function toggleMic() {
     if (fin.done) return; fin.done = true;
     document.removeEventListener("visibilitychange", vis);
     cancelAnimationFrame(raf); ac.close(); rec = null; micPark();
-    if (cancelled) { S?.drop(); micBarClose(); return toast("Запись отменена"); }
+    if (cancelled) { S?.drop(); micBarClose(); return toast(LT("mic.cancelled", "Запись отменена")); }
     const blob = new Blob(chunks, { type: (type || "audio/webm").split(";")[0] });
     if (S) blob.rec = S;                             // распознавание возьмёт куски с сервера (voicejob.sttJob)
-    if (!blob.size && !S) return sttFail("Запись пустая — проверьте микрофон и попробуйте ещё раз", null);
+    if (!blob.size && !S) return sttFail(LT("mic.rec_empty", "Запись пустая — проверьте микрофон и попробуйте ещё раз"), null);
     sttRun(blob, sendNow);
   };
   if (DEMO && params.get("mic") === "lost") setTimeout(() => { S?.next(); RS?.resumed(bar, 12000); }, 1200);   // ?demo&mic=lost — снимок «прервалась»
@@ -5739,44 +5739,44 @@ async function toggleMic() {
 async function sttRun(blob, sendNow, where = MIC_FULL) {
   const bar = micBarOpen(where), ctl = new AbortController(), t0 = Date.now(), inp = $(where.inp);
   bar.className = "recbar stt";
-  bar.innerHTML = `<span class="spin"></span><span class="msg" role="status">Распознаю…</span><span class="t">0:00</span>
-    <button class="icon-btn no" aria-label="Отменить распознавание" title="Отменить">${ic("x", "s16")}</button>`;
+  bar.innerHTML = `<span class="spin"></span><span class="msg" role="status">${esc(LT("mic.stt", "Распознаю…"))}</span><span class="t">0:00</span>
+    <button class="icon-btn no" aria-label="${esc(LT("mic.stt.cancel", "Отменить распознавание"))}" title="${esc(LT("mic.stt.cancel.t", "Отменить"))}">${ic("x", "s16")}</button>`;
   const tick = setInterval(() => {
     const ms = Date.now() - t0; bar.querySelector(".t").textContent = mmss(ms / 1000);
-    if (ms > 15000) bar.querySelector(".msg").textContent = "Распознаю… ещё немного";
+    if (ms > 15000) bar.querySelector(".msg").textContent = LT("mic.stt.more", "Распознаю… ещё немного");
   }, 500);
   const timer = 0;                                    // GAS-34: длинная запись — фоновое задание, без лимита 90 с
   let gone = false;
   bar.querySelector(".no").onclick = () => { gone = true; ctl.abort("cancel"); };
   try {
-    const stop = new Promise((_, no) => ctl.signal.addEventListener("abort", () => no(new Error("прервано"))));
+    const stop = new Promise((_, no) => ctl.signal.addEventListener("abort", () => no(new Error("aborted"))));
     const d = await Promise.race([part("voicejob").then((m) => m.sttJob(blob, ctl.signal)), stop]);
     const text = (d.text || "").trim();
-    if (!text) throw Object.assign(new Error("Ничего не расслышал — попробуйте ещё раз"), { empty: true });
+    if (!text) throw Object.assign(new Error(LT("mic.empty", "Ничего не расслышал — попробуйте ещё раз")), { empty: true });
     micBarClose();
-    if (d.fallback) toast("ElevenLabs не ответил — распознал локально", 3500);
+    if (d.fallback) toast(LT("mic.fallback", "ElevenLabs не ответил — распознал локально"), 3500);
     inp.value = (inp.value + " " + text).trim(); where === MIC_SIMPLE ? sGrow() : grow();
     if (sendNow) return where.send();
     inp.focus(); toast(LT("mic.check", "Проверьте текст и отправьте"), 3500);
   } catch (e) {
-    if (gone) { micBarClose(); return toast("Распознавание отменено"); }
-    if (ctl.signal.aborted) return sttFail("Сервер не распознал за " + STT_TIMEOUT / 1000 + " секунд — попробуйте ещё раз или наберите текстом", blob, sendNow, where);
-    if (e.empty || /расслышал/.test(e.message)) return sttFail("Ничего не расслышал — попробуйте ещё раз", null, false, where);
-    sttFail("Не распознал: " + e.message, blob, sendNow, where);
+    if (gone) { micBarClose(); return toast(LT("mic.stt.cancelled", "Распознавание отменено")); }
+    if (ctl.signal.aborted) return sttFail(LT("mic.stt.timeout", "Сервер не распознал за {s} секунд — попробуйте ещё раз или наберите текстом").replace("{s}", STT_TIMEOUT / 1000), blob, sendNow, where);
+    if (e.empty) return sttFail(LT("mic.empty", "Ничего не расслышал — попробуйте ещё раз"), null, false, where);
+    sttFail(LT("mic.stt.fail", "Не распознал: {e}").replace("{e}", e.message), blob, sendNow, where);
   } finally { clearInterval(tick); clearTimeout(timer); }
 }
 // Ошибка — в той же строке, пока не нажмут: «Повторить» (та же запись) или «Записать снова»; ✕ — вернуть поле.
 function sttFail(text, blob, sendNow, where = MIC_FULL) {
   const bar = micBarOpen(where); bar.className = "recbar err"; haptic("notificationOccurred", "error");
   bar.innerHTML = `${ic("warn", "s16")}<span class="msg" role="alert">${esc(text)}</span>
-    <button class="btn quiet sm txt again">${ic(blob ? "refresh" : "mic", "s16")}${blob ? "Повторить" : "Записать"}</button>${blob ? (tg?.platform && tg.platform !== "unknown" ? `<button class="btn quiet sm txt keep">${ic("down", "s16")}Сохранить на сервере</button>` : `<a class="txt" download="запись.webm" href="${URL.createObjectURL(blob)}">${ic("down", "s16")}Скачать</a>`) : ""}
-    <button class="icon-btn no" aria-label="Закрыть" title="Закрыть">${ic("x", "s16")}</button>`;
+    <button class="btn quiet sm txt again">${ic(blob ? "refresh" : "mic", "s16")}${esc(blob ? LT("mic.retry", "Повторить") : LT("mic.record", "Записать"))}</button>${blob ? (tg?.platform && tg.platform !== "unknown" ? `<button class="btn quiet sm txt keep">${ic("down", "s16")}${esc(LT("mic.keep", "Сохранить на сервере"))}</button>` : `<a class="txt" download="запись.webm" href="${URL.createObjectURL(blob)}">${ic("down", "s16")}${esc(LT("mic.download", "Скачать"))}</a>`) : ""}
+    <button class="icon-btn no" aria-label="${esc(LT("mic.close", "Закрыть"))}" title="${esc(LT("mic.close", "Закрыть"))}">${ic("x", "s16")}</button>`;
   bar.querySelector(".no").onclick = micBarClose;
   bar.querySelector(".again").onclick = () => { if (blob) return sttRun(blob, sendNow, where); micBarClose(); micTap(where); };
   const keep = bar.querySelector(".keep");             // Telegram Mini App: «Скачать» не работает — запись на сервер (27.11)
   if (keep) keep.onclick = async () => { keep.disabled = true;
-    try { const d = await api("/api/stt?keep=1", blob, blob.type || "audio/webm"); toast("Запись сохранена на сервере: " + d.kept, 6000); }
-    catch (e) { keep.disabled = false; toast("Не сохранилось: " + e.message, 5000); } };
+    try { const d = await api("/api/stt?keep=1", blob, blob.type || "audio/webm"); toast(LT("mic.kept", "Запись сохранена на сервере: {f}").replace("{f}", d.kept), 6000); }
+    catch (e) { keep.disabled = false; toast(LT("mic.keep.fail", "Не сохранилось: {e}").replace("{e}", e.message), 5000); } };
 }
 // ---------- голос потоком (задача 46): удержание микрофона → текст в поле, пока говорите ----------
 // Звук: AudioWorklet (нет — ScriptProcessor) → PCM 16 кГц моно, кусками по 100 мс → WebSocket /api/stt/stream → служба
@@ -5845,6 +5845,7 @@ function sttSocket() {                               // демо — подме�
 function micTap(where) {
   if (vs || micBar) return;
   if (!canStream()) return where === MIC_FULL ? toggleMic() : toast(LT("mic.none", "Этот Telegram не даёт панели микрофон — диктуйте кнопкой микрофона на клавиатуре"), 5000);
+  if (where === MIC_SIMPLE && !store("micGesture")) { store("micGesture", "1"); toast(LT("mic.gesture", "Держите и говорите — отпустили, текст в поле. Коротко нажали — запись до «Стоп»."), 6000); }   // двойной жест — подсказка один раз (T637)
   voiceStart(where);
 }
 function micDown(e, where) {
