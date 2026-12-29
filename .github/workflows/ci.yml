@@ -217,14 +217,18 @@ jobs:
       # отдавало пакеты по 30–120 с каждый (прогон 51988262902). Кэш держит только сами браузеры, системные пакеты apt
       # ставятся каждый раз. Поэтому: короткий тайм-аут запросов apt с повтором, лимит на шаг и до трёх попыток.
       - name: браузеры Playwright
-        timeout-minutes: 15
+        timeout-minutes: 25
         env:
           ENGINES: ${{ github.event_name == 'pull_request' && 'chromium webkit' || 'chromium firefox webkit' }}
         run: |
-          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/99ci-timeouts >/dev/null
+          # 29.12 (прогон 52494132727): первая попытка упёрлась в 300 с на медленном зеркале, timeout убил playwright, но не его
+          # apt-get — тот остался держать замок dpkg, и попытки 2 и 3 упали за секунду («Could not get lock»), без паузы.
+          # Теперь: apt ждёт замок до 10 минут (дожидается осиротевшего apt и ставит дальше), попытка — до 7 минут, пауза между ними.
+          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nDPkg::Lock::Timeout "600";\n' | sudo tee /etc/apt/apt.conf.d/99ci-timeouts >/dev/null
           for i in 1 2 3; do
-            if timeout 300 python -m playwright install --with-deps $ENGINES; then exit 0; fi
-            echo "попытка $i не уложилась в 5 минут или не удалась — повторяю"
+            if timeout --kill-after=20 420 python -m playwright install --with-deps $ENGINES; then exit 0; fi
+            echo "попытка $i не уложилась в 7 минут или не удалась — повторяю через 15 с"
+            sleep 15
           done
           exit 1
       - name: браузерные тесты — без пропусков (остальные идут в задании test на 3.11–3.14)
