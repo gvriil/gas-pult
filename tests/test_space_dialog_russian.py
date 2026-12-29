@@ -6,6 +6,7 @@
 
 import stat
 
+from fakeproc import guard
 from test_tenant_testers import TESTER, call, q, wait, world  # noqa: F401
 
 from gas_pult import spaces, tenants
@@ -21,6 +22,7 @@ def dialog_window(w, tmp_path):
     script = tmp_path / "dlg" / "claude"                          # окно сессии — только если команда «claude»
     script.parent.mkdir(exist_ok=True)
     script.write_text(f"#!/usr/bin/env bash\ncat {f}\nwhile true; do sleep 1; done\n")
+    guard(script)
     script.chmod(script.stat().st_mode | stat.S_IXUSR)
     t = tenants.tmux_of("demo")
     wid = spaces.wid_of("demo", t.new_window("dlg", str(w["root"] / "demo" / "home"), str(script)))

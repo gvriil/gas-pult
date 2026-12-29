@@ -323,7 +323,12 @@ def commands_of(pids: list[int]) -> list[str]:
 # CLAUDE_AUTOCOMPACT_PCT_OVERRIDE (1–100, только понижает порог, code.claude.com/docs/en/env-vars) — 80 % окна
 # авто-сжатия. Есть в Claude Code 2.1.329 (строка в бинарнике). Задаём окну tmux (-e), а не в команде: selftest
 # запускает команду без оболочки.
-WINDOW_ENV = (("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", "80"),)
+# Владелец 28.12: сжимать на 250 тыс. токенов во всех окнах. Claude Code берёт процент от окна авто-сжатия за вычетом
+# 20 тыс. на ответ (в журнале effectiveWindow): (332500 − 20000) × 80 % = 250000; у моделей с окном меньше порог ниже
+# сам. Antigravity (``agy``) — своя переменная, число токенов. Codex — ключом запуска (harness.Codex.COMPACT).
+COMPACT_WINDOW, COMPACT_TOKENS = "332500", "250000"
+WINDOW_ENV = (("CLAUDE_AUTOCOMPACT_PCT_OVERRIDE", "80"), ("CLAUDE_CODE_AUTO_COMPACT_WINDOW", COMPACT_WINDOW),
+              ("AGY_CLI_AUTO_COMPACT_OVERRIDE", COMPACT_TOKENS))
 
 class Tmux:
     def __init__(self, session: str, socket: str = "", user: str = "", home: str = "", tmux: str = "tmux"):

@@ -40,6 +40,7 @@ from gas_pult import (
     webauth,
 )
 from gas_pult.access import NOTIFY_DONE
+from gas_pult.botparts.base import StartScreen
 from gas_pult.commands import in_space
 from gas_pult.panel.sessions import find_auth
 from gas_pult.routes.projects import list_sig, tasks_info
@@ -123,6 +124,9 @@ def activity(self, q: dict):
     out = panel.activity(str(q.get("w") or ""))
     if ids := [x for x in str(q.get("ids") or "").split(",") if x]:
         out = {**out, "outbox": outbox.states(panel.cfg.data, ids)}
+    if q.get("lost") == "1" and self.focused is None:   # не дошедшие сообщения окна — с любого устройства (28.12, P0)
+        mine = None if self.who()[1] == "owner" else self.terms_uid()      # владелец видит все, остальные — свои
+        out = {**out, "lost": outbox.lost(panel.cfg.data, str(q.get("w") or ""), mine)}
     return out
 
 
@@ -371,10 +375,15 @@ def send(self, b: dict, w: dict):
         panel.outbox_mark(mid, "failed", why)
         raise ValueError(why)
     baseline = panel.delivery_count(w, text)
+    payload = text if self.focused is None else panel.focus.mark_guest(w["id"], self.focused, text)
     try:
         with panel.pult.via(src):
-            dup = panel.send(w, text if self.focused is None else      # человек по ссылке — пометка агенту
-                             panel.focus.mark_guest(w["id"], self.focused, text), mid)
+            dup = panel.send(w, payload, mid)
+    except StartScreen as e:                           # 28.12, P0: окно на стартовом экране — не вставляем, а ждём
+        panel.events.event("queued", mid, w=w["id"], why=str(e)[:80])
+        panel.outbox_mark(mid, "queued", str(e))
+        panel.defer_send(w, payload, text, mid, baseline, src)
+        return {"ok": True, "dup": False, "id": mid, "state": "queued", "queued": True}
     except Exception as e:
         panel.events.event("send_error", mid, w=w["id"], err=f"{type(e).__name__}: {e}")
         panel.outbox_mark(mid, "failed", str(e))

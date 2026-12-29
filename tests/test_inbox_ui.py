@@ -24,7 +24,7 @@ def test_reply_is_a_draft_waiting_for_yes():
 
 def test_opened_for_owner_only_in_core():
     html = (ROOT / "index.html").read_text(encoding="utf-8")
-    assert 'PERS()) part("inbox")' in html and '["owner", "member", "admin"]' in html
+    assert 'CHAN()) part("inbox")' in html and '["owner", "member", "admin"]' in html
 
 
 def test_make_task_one_tap_and_task_search_exist():
@@ -41,3 +41,18 @@ def test_errors_are_not_silent_and_health_is_not_green_before_first_check():
     assert "Задачи не загрузились" in (ROOT / "js/tasks.js").read_text(encoding="utf-8")
     ch = (ROOT / "js/connhealth.js").read_text(encoding="utf-8")
     assert "Ещё не проверяли" in ch and "verified.length ? \"Сбоев нет\"" in ch
+
+
+def test_empty_inbox_tells_no_channels_from_no_messages_and_offline_has_retry():
+    """T441: «Каналы не подключены» (connected === 0) ≠ «Новых сообщений нет»; сбой загрузки — причина и «Повторить»."""
+    js = (ROOT / "js/inbox.js").read_text(encoding="utf-8")
+    assert "data.connected === 0" in js and "Каналы не подключены" in js and "Новых сообщений нет" in js
+    assert 'id="ibRetry"' in js and "load();" in js
+
+
+def test_feed_reports_connected_channels_count(tmp_path, monkeypatch):
+    from gas_pult import inbox
+    monkeypatch.setattr(inbox, "connected_count", lambda: 0)
+    assert inbox.feed(tmp_path, rows=[])["connected"] == 0
+    monkeypatch.setattr(inbox, "connected_count", lambda: 2)
+    assert inbox.feed(tmp_path, rows=[])["connected"] == 2

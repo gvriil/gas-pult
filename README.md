@@ -193,6 +193,7 @@ gas-pult service install         # фоновая служба (systemd --user /
 |---|---|---|---|
 | [Piper](https://github.com/OHF-Voice/piper1-gpl) | на вашем сервере | запасной синтез (Ирина, Дмитрий, Денис, Руслан): в выборе не показывается | `gas-pult[voice]` |
 | [Silero v5](https://github.com/snakers4/silero-models) | на вашем сервере | Ксения, Бая, Ксения-2, Айдар, Евгений — естественнее; «демо»: лицензия некоммерческая, только владельцу при `personal_voices` | `gas-pult[silero]` (+torch ≈ 1 ГБ) |
+| [Pokka 1.0](https://github.com/bgub/pokka) | на вашем сервере | Kyutai 3973 — один женский голос на русский и английский (Apache-2.0, запись CC0) | `gas-pult voices install pokka-3973` (≈ 0,5 ГБ, память до 0,7 ГБ) |
 | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) | на вашем сервере | распознавание голосовых | `gas-pult[voice]` |
 | [ElevenLabs](https://elevenlabs.io) | облако, ваш ключ | голоса аккаунта, распознавание Scribe | ключ в панели → «Интеграции» |
 

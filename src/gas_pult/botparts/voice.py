@@ -18,14 +18,18 @@ class VoicePart:
 
     # ---------- голос ----------
     def say(self, chat: int, text: str):
-        clean = speech.speakable(transcripts.clean(text)[:3500])   # ~3–4 минуты речи; числа и латиница — словами
-        if not clean:
+        raw = transcripts.clean(text)[:3500]             # ~3–4 минуты речи; числа и латиница — словами
+        if not (clean := speech.speakable(raw)):
             return
         v, have = self.state()["voice"], catalog.installed(self.cfg.personal_voices)   # бот — только владельцам
+        if why := catalog.broken(v, have):               # Pokka пропал — говорим, а не подменяем
+            return self.send(chat, f"Не озвучил: {why}. Список голосов — /voice")
         if v not in have:                                # выбранный недоступен — тихо читаем запасным (Piper)
             if not have:
                 return self.send(chat, f"Голос «{catalog.label(v)}» не установлен: gas-pult voices install {v}")
             v = have[0]
+        if catalog.bilingual(v):
+            clean = speech.speakable_two(raw)
         base = self.cfg.data / f"out-{uuid.uuid4().hex}"
         try:
             if not self.state().get("audio_only"):
@@ -107,6 +111,8 @@ class VoicePart:
         cur, s = self.current_voice(), self.state()
         if cur == "elevenlabs":
             line = f"🗣 Голос: ElevenLabs (озвучка в панели); голосовые бота — {catalog.label(s['voice'])}"
+        elif why := catalog.broken(cur, catalog.installed(self.cfg.personal_voices)):
+            line = f"🗣 {why[0].upper()}{why[1:]}"
         elif cur in catalog.FALLBACK or cur not in catalog.installed(self.cfg.personal_voices):
             have = catalog.installed(self.cfg.personal_voices)
             v = cur if cur in have else (have[0] if have else cur)

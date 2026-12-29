@@ -6,7 +6,7 @@
 // перезапуск с --model и --effort (тот же разговор, --resume), а только усилие — без перезапуска, «Экран» не
 // открывается.
 
-const EFFORT = [["auto", "Авто", "Claude сам решает"], ["low", "Низкие", "быстро и дёшево"], ["medium", "Средние", "обычные задачи"],
+const EFFORT = [["auto", "Авто", "Claude сам решает"], ["low", "Низкие", "быстро и дёшево"], ["medium", "Обычные", "обычные задачи"],
   ["high", "Высокие", "сложные задачи"], ["xhigh", "Очень высокие", "архитектура, сложный разбор"], ["max", "Максимальные", "дольше и дороже всего"]];
 const SUB = { fable: "самая мощная, дороже", opus: "самая сильная", sonnet: "баланс скорости и качества", haiku: "самая быстрая" };
 // Усилие — у Claude Code с подпиской или ключом Anthropic, и у Haiku тоже (владелец 20.11; проверено: claude -p
@@ -59,7 +59,7 @@ const pLogo = (id, title) => {
   const s = lg?.byId(id) || lg?.byName(title || id) || "";
   return s ? `<span class="brand-ic" style="width:24px;height:24px;min-width:24px;max-width:24px;flex:0 0 24px;border-radius:6px">${s}</span>` : "";
 };
-const AGY_EFF = [["low", "Низкое", "быстро"], ["medium", "Среднее", "баланс"], ["high", "Высокое", "глубокий разбор"],
+const AGY_EFF = [["low", "Низкое", "быстро"], ["medium", "Обычное", "баланс"], ["high", "Высокое", "глубокий разбор"],
   ["xhigh", "Очень высокое", "сложная архитектура"], ["max", "Максимум", "наибольшая глубина"]];
 
 // s — открытый чат; без s — черновик «Нового чата» (DRAFT)
@@ -67,7 +67,7 @@ const AGY_EFF = [["low", "Низкое", "быстро"], ["medium", "Средн
 // с сервера, /api/space/models); выбор — перезапуск этого чата с тем же разговором (/api/space/model).
 const ambassador = (s) => !!(s?.space && meta?.space?.level === "ambassador");
 const GROUPS = [["subscription", "Подписки"], ["api", "OpenRouter и другие ключи"]];       // сначала подписки, потом ключи API
-const EFF_L = { none: ["Нет", "без размышлений"], ultra: ["Ультра", "наибольшая глубина"], auto: ["Авто", "поставщик решает сам"], low: ["Низкое", "быстро"], medium: ["Среднее", "баланс"], high: ["Высокое", "глубокий разбор"],
+const EFF_L = { none: ["Нет", "без размышлений"], ultra: ["Ультра", "наибольшая глубина"], auto: ["Авто", "поставщик решает сам"], low: ["Низкое", "быстро"], medium: ["Обычное", "баланс"], high: ["Высокое", "глубокий разбор"],
   xhigh: ["Очень высокое", "сложная архитектура"], max: ["Максимум", "наибольшая глубина"] };
 // Один выбор модели для чата пространства (открытый — ``s``, новый — ``s`` нет): логотипы, группы «Подписки» → «OpenRouter и
 // ключи API», у каждого поставщика своя модель и (где есть) усилие. Данные — /api/space/models (space_models.choices):
@@ -97,6 +97,7 @@ function choiceSheet(s, d, onApply, owner) {
   const famOf = first?.models.find((m) => d.model && Object.values(m.variants || {}).some((id) => last(id) === last(d.model)));
   if (famOf) { sel.m = famOf.alias; sel.e = sel.e || Object.entries(famOf.variants).find(([, id]) => last(id) === last(d.model))[0]; }
   if (s && first && !first.models.some((m) => m.alias === sel.m)) sel.m = first.models.find((m) => here(first, m))?.alias ?? first.models[0]?.alias ?? "";
+  const opener = document.activeElement;           // T670: после закрытия фокус — на чип, откуда открыли
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.model");
   bg.innerHTML = `<div class="sheet mpick" role="dialog" aria-label="Модель"><h3>Модель · ${s ? "этот чат" : "новый чат"}</h3>
     <div class="mp-sub">${s && now ? "Сейчас: <b>" + esc(now) + "</b>" : "Подписки — первыми, затем OpenRouter и другие ключи"}</div>
@@ -123,7 +124,7 @@ function choiceSheet(s, d, onApply, owner) {
   };
   draw();
   bg.addEventListener("click", (e) => {
-    if (e.target === bg || e.target.closest("[data-close]")) return bg.remove();
+    if (e.target === bg || e.target.closest("[data-close]")) { bg.remove(); try { opener?.focus?.(); } catch (er) { /* нет чипа */ } return; }
     const k = e.target.closest("[data-keep]");
     if (k) {                                        // оставить реальную модель (запомнить) или прежнюю: ничего без решения человека
       if (k.dataset.keep === "saved") { warned = true; draw(); return toast("После перезапуска — " + d.differ.savedName, 3000); }

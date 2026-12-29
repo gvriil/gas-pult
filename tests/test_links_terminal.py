@@ -141,3 +141,12 @@ def test_e2e_link_sheet_remembers_site():
             br.close()
     finally:
         srv.shutdown()
+
+
+def test_everyone_is_asked_before_a_link_opens():
+    """28.12: у каждого — «Открыть на этом устройстве», «Скопировать», «Поделиться»; браузер
+    агентов — только у кого он есть."""
+    js, html = (WEB / "js/links.js").read_text("utf-8"), (WEB / "index.html").read_text("utf-8")
+    assert 'if (!DEMO) { e.preventDefault(); return part("links").then(() => linkChoose(a.href)); }' in html
+    for x in ('data-lw="here"', 'data-lw="copy"', 'data-lw="share"', 'desk ? `<button data-lw="desk">'):
+        assert x in js, x

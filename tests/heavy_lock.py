@@ -61,3 +61,16 @@ def hold(kind: str, what: str = "") -> bool:
     _held[kind] = fd   # не закрываем: замок живёт до выхода процесса
     os.environ["GAS_PULT_HEAVY_LOCK_HELD"] = ",".join(filter(None, [*held, kind]))   # детям — «замок уже наш»
     return True
+
+
+MANY_FILES = 10     # названо больше стольких файлов — прогон тяжёлый, как и весь каталог
+
+
+def xdist_heavy(args, collectonly=False) -> bool:
+    """Тяжёлый ли прогон ``-n``: число тестов управляющий процесс заранее не знает, судим по аргументам.
+    Тяжёлый — без аргументов, только каталоги или больше ``MANY_FILES`` файлов; точечный и --collect-only — нет."""
+    if collectonly:
+        return False
+    names = [a.split("::")[0] for a in args]
+    files = [a for a in names if not os.path.isdir(a)]
+    return not files or len(files) > MANY_FILES

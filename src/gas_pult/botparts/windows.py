@@ -48,10 +48,10 @@ from gas_pult import (
     transcripts,
     uploads,
 )
-from gas_pult.botparts.base import HINT, QUESTION, AwaitsChoice, Denied, NotReady
+from gas_pult.botparts.base import HINT, QUESTION, AwaitsChoice, Denied, NotReady, StartScreen
 from gas_pult.botparts.telegram import MENU
 from gas_pult.config import write_private
-from gas_pult.humanize import BUSY, DIALOG, account_ask, tidy
+from gas_pult.humanize import BUSY, CONTINUE, DIALOG, account_ask, tidy
 from gas_pult.people import has_telegram
 from gas_pult.telegram import TelegramError, kb
 from gas_pult.tmux import commands_of, prompt_draft, trust_keys, tty_procs
@@ -170,6 +170,9 @@ class WindowsPart:
             if account_ask([tidy(x) for x in scr.splitlines()]):      # Esc здесь — выход из Claude, не трогаем
                 raise AwaitsChoice("Этот разговор начат под другим аккаунтом Claude. Откройте его в панели и нажмите "
                                    "«Скопировать и продолжить», потом пишите")
+            if CONTINUE.search(scr):                   # стартовый экран: вставка в него пропадает
+                raise StartScreen("окно ещё на стартовом экране — сообщение подождёт и уйдёт само, как только агент "
+                                  "будет готов")
             if PANEL.search(scr) and not BUSY.search(scr):
                 if escapes >= 3:
                     raise NotReady("в окне открыто меню Claude и не закрывается — откройте «Экран» и нажмите Esc")
@@ -180,7 +183,12 @@ class WindowsPart:
             if PROMPT.search(scr):
                 return
             time.sleep(1)
-        raise NotReady("окно не готово к вводу 40 секунд — посмотрите «Экран»")
+        raise StartScreen("окно не готово к вводу — сообщение подождёт и уйдёт само, как только агент будет готов")
+
+    def start_ready(self, wid: str) -> bool:
+        """Окно показывает поле ввода агента и не на стартовом экране — можно вставлять (без замка и нажатий)."""
+        scr = "\n".join(self.tmux.screen(wid, 15))
+        return bool(PROMPT.search(scr)) and not CONTINUE.search(scr)
 
     START_GRACE = 8             # с: столько ждём появления процесса агента в только что открытом окне
 

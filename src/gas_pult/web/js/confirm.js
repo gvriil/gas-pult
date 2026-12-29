@@ -16,14 +16,15 @@ export function open() {
     let rid = "";
     let poll = 0;                                     // «✅ Подтвердить вход» в боте — экран закрывается сам
     const done = (err) => { clearInterval(poll); bg.remove(); err ? no(new Error(err)) : ok(); };
-    poll = setInterval(() => { if (DEMO || !bg.isConnected) return; api("/api/confirm/check", {}).then((d) => { if (d.ok && bg.isConnected) { toast("Подтверждено в Telegram"); done(); } }, () => {}); }, 2000);
+    poll = setInterval(() => { if (DEMO || !bg.isConnected) return; api("/api/confirm/check", {}).then((d) => { if (d.ok && bg.isConnected) { toast("Подтверждено"); done(); } }, () => {}); }, 2000);
     const send = async () => {
       msg("Отправляю код…");
       try {
         const r = await api("/api/confirm/start", {}); rid = r.id;
         const min = Math.round((r.ttl || 600) / 60);
         const at = r.at ? new Date(r.at * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : "";
-        msg(r.via === "email" ? `Код отправлен на ${r.to}. Он действует ${min} минут.`
+        msg(r.via === "owner" ? "Запрос ушёл владельцу пульта. Как только он подтвердит, окно закроется само. Нужно один раз для этого входа."
+          : r.via === "email" ? `Код отправлен на ${r.to}. Он действует ${min} минут.`
           : `Код отправлен${at ? " в " + at : ""} в Telegram, в чат ${r.chat ? "«" + r.chat + "»" : "с ботом"} — он закреплён сверху. Нажмите там «Подтвердить вход» или введите код. Действует ${min} минут.`);
         const tgb = bg.querySelector("#cfBot");               // не пришёл — открыть чат с ботом (21.11)
         if (r.via !== "email" && r.bot) { tgb.hidden = false; tgb.onclick = () => { const u = "https://t.me/" + r.bot; try { tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u, "_blank"); } catch (e) { window.open(u, "_blank"); } }; }

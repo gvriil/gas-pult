@@ -116,6 +116,26 @@ def test_yes_from_foreign_site_refused(owner_env):
         _core.take_confirmed("moysklad", pid, need_flag=False)
 
 
+def test_yes_from_own_alias_behind_proxy(owner_env):
+    """Прокси подменяет Host: точный адрес из ``origins`` проходит, похожий и http — нет."""
+    from gas_pult import webauth
+    w, conf, _secret = owner_env
+    w["p"].cfg.origins = ["https://t.pult.example"]
+
+    def post(origin, pid):
+        req = urllib.request.Request(w["base"] + "/api/drafts/no", json.dumps({"svc": "moysklad", "id": pid}).encode(),
+                                     {"Cookie": f"{webauth.COOKIE}={w['tok'][OWNER]}", "Origin": origin})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            return e.code
+    pid = propose(conf)
+    for bad in ("http://t.pult.example", "https://t.pult.example.evil.test", "https://x.t.pult.example", "null"):
+        assert post(bad, pid) == 400, bad
+    assert post("https://t.pult.example", pid) == 200
+
+
 def test_space_and_owner_yes_do_not_mix(owner_env, tmp_path):
     """«Да» тестировщика пространства забирает только коннектор пространства (его токен моста), не владельца."""
     import hashlib

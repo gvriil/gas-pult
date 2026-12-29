@@ -63,3 +63,55 @@ def test_recheck_keeps_last_good_time_on_failure(monkeypatch, keys):
     monkeypatch.setattr(ms, "check_receive", lambda cfg: {"ok": False, "why": "сеть"})
     r = ms.recheck(box)
     assert r["state"] == "error" and ms.boxes()[0]["last_sync"] == at and ms.boxes()[0]["state"] == "error"
+
+
+# ---------- свой домен: выбор поставщика (28.12) ----------
+@pytest.mark.parametrize("mx,want", [("aspmx.l.google.com", "gmail"), ("mx.yandex.net", "yandex"),
+                                     ("emx.mail.ru", "mailru"),
+                                     ("firma-ru.mail.protection.outlook.com", "outlook"), ("mx1.beget.com", "beget"),
+                                     ("mx.evil-google.com.example.org", ""), ("notmail.ru", "")])
+def test_own_domain_asks_provider_and_marks_it_by_mx(monkeypatch, mx, want):
+    monkeypatch.setattr(ms, "mx_hosts", lambda dom, timeout=3.0: [mx])
+    d = ms.detect("boss@firma.example")
+    assert d["ask"] is True and d["guess"] == want and "yandex" in [c["id"] for c in d["choices"]]
+
+
+def test_picked_provider_needs_no_servers():
+    d = ms.detect("boss@firma.example", service="yandex")
+    assert (d["imap"], d["smtp"], d["manual"]) == ("imap.yandex.ru", "smtp.yandex.ru", False) and d["pw_url"]
+    assert ms.detect("boss@firma.example", service="outlook")["oauth"] is True
+    assert ms.detect("boss@firma.example", service="beget")["plain"] is True
+    assert ms.detect("a@gmail.com", service="yandex")["service"] == "gmail"        # известный адрес важнее отметки
+
+
+def test_connect_uses_picked_provider(monkeypatch, tmp_path):
+    seen = []
+    monkeypatch.setattr(ms, "check_receive", lambda c: seen.append(c) or {"ok": True, "inbox": 1})
+    monkeypatch.setattr(ms, "check_send", lambda c: {"ok": True})
+    r = ms.connect("boss@firma.example", "pw", kdir=tmp_path, service="mailru")
+    assert r["state"] == "connected" and seen[0]["imap"] == "imap.mail.ru" and seen[0]["user"] == "boss@firma.example"
+
+
+def test_other_still_finds_servers_or_asks_for_them(monkeypatch):
+    monkeypatch.setattr(ms, "_open", lambda h, p: False)
+    assert ms.detect("boss@firma.example", service="other")["manual"] is True
+
+
+def test_mx_answer_is_parsed(monkeypatch):
+    class S:
+        def __init__(self, *a): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def settimeout(self, t): pass
+        def connect(self, a): pass
+        def send(self, b): self.q = b
+        def recv(self, n):
+            q = self.q
+
+            def rec(pref, name):
+                size = (len(name) + 2).to_bytes(2)
+                return b"\xc0\x0c\0\x0f\0\1\0\0\0\1" + size + pref.to_bytes(2) + name
+            return (q[:2] + b"\x81\x80\0\1\0\2\0\0\0\0" + q[12:] + rec(20, b"\3mx2\xc0\x0c")
+                    + rec(10, b"\2mx\6yandex\3net\0"))
+    monkeypatch.setattr(ms.socket, "socket", S)
+    assert ms.mx_hosts("firma.example") == ["mx.yandex.net", "mx2.firma.example"]

@@ -30,6 +30,7 @@ EL_PAUSE = 600                                            # ElevenLabs отка�
 
 
 HEAD_CHARS = 240             # начало озвучки: первые предложения, не длиннее (служба синтезирует их за ~0,3 с)
+STEPS = {1: 120, 2: 400, 3: 1500}   # двуязычный голос готовит речь дольше: начало короче, затем ещё две части (GAS-133)
 
 
 def head_of(text: str, limit: int = HEAD_CHARS) -> str:
@@ -116,6 +117,8 @@ class VoicePart:
         if space and catalog.SPACE_VOICE in voices:
             return catalog.SPACE_VOICE
         v = self.pult.state().get("voice")
+        if catalog.broken(v, voices):                        # Pokka пропал — скажем об этом, а не подменим голос
+            return v
         return v if v in voices else (voices[0] if voices else None)
 
     # ---------- голос: локально или ElevenLabs ----------
@@ -160,7 +163,12 @@ class VoicePart:
         cur = "elevenlabs" if key and st.get("tts_provider") == "elevenlabs" else self.voice(personal=personal)
         # Голос без карточки (Piper: выбран раньше или запасной) — читает дальше; панель пишет, что это запасной.
         fb = catalog.label(cur) if cur and cur in catalog.FALLBACK else ""
-        return {"cards": out, "current": cur, "can_choose": owner, "fallback": fb}
+        return {"cards": out, "current": cur, "can_choose": owner, "fallback": fb, "steps": self.steps(cur)}
+
+    @staticmethod
+    def steps(v: str | None) -> list:
+        """Какими частями панели просить ответ этим голосом: [(номер, знаков)]; обычному голосу хватает начала."""
+        return sorted(STEPS.items())[1:] if catalog.bilingual(v) else []
 
     def choose_voice(self, vid: str):
         self.pult.choose_voice(vid)                          # общее с ботом (/voice)
@@ -536,9 +544,10 @@ class VoicePart:
         return hit["text"]
 
     def tts(self, w: dict, full: bool, msg: int | None = None, personal: bool = False, cloud: bool = True,
-            head: bool = False, key: str = "", space: bool = False, given: str = "") -> bytes:
+            head: int = 0, key: str = "", space: bool = False, given: str = "") -> bytes:
         """``head`` — только начало ответа (первые предложения): панель играет его сразу, пока готовится весь
-        ответ, — первый звук через доли секунды, а не после синтеза всего текста (#190)."""
+        ответ, — первый звук через доли секунды, а не после синтеза всего текста (#190). 2 и 3 — части длиннее
+        (``STEPS``): их просит панель, когда выбран двуязычный голос."""
         try:
             raw = self.message(w, msg, key) if key else self.message(w, msg)
         except ValueError:
@@ -548,7 +557,8 @@ class VoicePart:
         text = transcripts.clean(raw)
         text = (text if full else brief(text))[:3500]   # «кратко» (full=0) — для старых панелей; новая шлёт full=1
         if head:
-            text = head_of(text)
+            two = catalog.bilingual(self.voice(personal=personal, **({"space": True} if space else {})))
+            text = head_of(text, STEPS.get(int(head), HEAD_CHARS) if two or head > 1 else HEAD_CHARS)
         if not text:
             raise ValueError("нечего озвучивать")
         return self.tts_text(text, personal, cloud, **({"space": True} if space else {}))
@@ -557,7 +567,9 @@ class VoicePart:
         """Озвучить готовый текст: ElevenLabs (если выбран и отвечает) или локальный голос."""
         vs = self.voice_settings()
         el = cloud and vs["tts"] == "elevenlabs" and self.el_ok()
-        text = speech.speakable(text, latin_ok=el)      # числа словами; латиница — ElevenLabs читает сам
+        # Silero — владельцу лично и пространствам в фазе теста
+        v, raw = self.voice(personal=personal, **({"space": True} if space else {})), text
+        text = speech.speakable(raw, latin_ok=el)       # числа словами; латиница — ElevenLabs читает сам
         if el:
             voice_id = vs["el_voice"] or next(iter(self.el_voices()), {}).get("id")
             if not voice_id:
@@ -566,10 +578,12 @@ class VoicePart:
                 return providers.el_tts(providers.load_keys()["elevenlabs"], voice_id, text)
             except (providers.ProviderError, KeyError) as e:     # запасной путь — локальный голос
                 self.voice_fallback("озвучка", e)
-        # Silero — владельцу лично и пространствам в фазе теста
-        v = self.voice(personal=personal, **({"space": True} if space else {}))
         if not v:
             raise ValueError("голоса не установлены: gas-pult voices install irina")
+        if why := catalog.broken(v, catalog.installed(personal)):
+            raise ValueError(why)
+        if catalog.bilingual(v):
+            text = speech.speakable_two(raw)
         out = self.cfg.data / f"web-{uuid.uuid4().hex}.mp3"
         try:
             voice.synth(v, text, out)
@@ -583,6 +597,7 @@ class VoicePart:
         if vs["tts"] == "elevenlabs" and self.el_ok():
             return {"ok": True, "voice": "elevenlabs"}
         v = self.voice(personal=personal, **({"space": True} if space else {}))
-        if v:
+        ok = bool(v) and not catalog.broken(v, catalog.installed(personal))
+        if ok:
             voice.warm(v, self.cfg.data)
-        return {"ok": bool(v), "voice": v or ""}
+        return {"ok": ok, "voice": v or "", **({"steps": st} if ok and (st := self.steps(v)) else {})}

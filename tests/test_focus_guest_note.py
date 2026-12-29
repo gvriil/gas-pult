@@ -79,3 +79,13 @@ def test_codex_title_and_preview_have_no_note(tmp_path, own):
     assert webapp.Panel.chat_title(panel, {}, "/p/shop", None, SID, h) == "Сколько паллет в зале"
     watch = SimpleNamespace(label=lambda w: "Новый чат")
     assert agent_watch.title(watch, {"path": "/p/shop", "id": "@1"}, {"sid": SID}, h) == "Сколько паллет в зале"
+
+
+def test_note_tells_agent_to_name_the_file_not_the_path_and_keeps_the_ban():
+    """275cf494: агент писал гостю «в папке проекта» и путь, которых тот не видит. Отдавать — только своё для него."""
+    note = focus.guest_note("GemoGuide")
+    assert "точным именем, без пути" in note and "кнопка с именем файла" in note
+    assert "из почты, других папок и остального Диска — не отдавай" in note   # запрет на чужое остаётся
+    assert "Не предлагай ресурсы владельца пульта" in note
+    assert "\n" not in note                                                     # по-прежнему одна строка
+    assert "точным именем" not in focus.guest_note("Свой", own=True)   # тестовый профиль владельца — как раньше

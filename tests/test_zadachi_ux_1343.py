@@ -69,7 +69,7 @@ def test_decision_back_on_top_and_mic_hidden_on_connections_t549_t558():
 def test_decision_one_back_accent_first_tile_text_wraps_t581_t583_t584():
     conn = (WEB / "js" / "connections.js").read_text(encoding="utf-8")
     assert DEC.count('data-a="back"') == 1                           # кнопка возврата одна — сверху
-    assert '`<button class="btn${i ? " ghost" : ""}" data-o=' in DEC  # акцент только у первого варианта
+    assert '`<button class="btn${i === pick ? "" : " ghost"}" data-o=' in DEC  # акцент — у рекомендованного (T673)
     assert "-webkit-line-clamp: 2" in conn                            # пояснение плитки — до двух строк
 
 
@@ -92,3 +92,55 @@ def test_errors_are_human_and_not_silent_t576():
         assert "e.message" not in js.replace("e?.message", "") and "err.message" not in js, name   # сырого текста нет
     sconnect = (WEB / "js" / "sconnect.js").read_text(encoding="utf-8")
     assert "Поручения не загрузились" in TASKS and "Мессенджеры не загрузились" in sconnect
+
+
+def test_space_views_have_no_raw_error_text_t576():
+    js = (WEB / "js" / "spaceviews.js").read_text(encoding="utf-8")
+    assert ".message" not in js and "errText(" in js
+
+
+def test_mail_check_errors_are_russian_t576():
+    import socket
+    import ssl
+
+    from gas_pult import mailsetup
+    for e in (TimeoutError("timed out"), socket.gaierror(-2, "Name or service not known"), ConnectionRefusedError(),
+              ssl.SSLError("CERTIFICATE_VERIFY_FAILED"), OSError("boom")):
+        t = mailsetup._net(e)
+        assert any("а" <= c.lower() <= "я" for c in t) and "timed out" not in t and "boom" not in t
+
+
+def test_find_visible_for_any_nonempty_list_t679():
+    assert "const FIND_FROM = 1;" in TASKS and 'TASKS.filter(mine).length < FIND_FROM ? " hidden"' in TASKS
+    assert ".tsk-find[hidden] { display: none; }" in TASKS
+    assert 'sh.querySelector("#tskNew").focus()' not in TASKS       # T679: курсор сам в «Добавить» не прыгает
+    assert 'if (!keep) { const h = sh.querySelector("h3"); h.tabIndex = -1;' in TASKS
+    assert "(TRK?.tasks || []).length >= FIND_FROM) fd.hidden = false" in TASKS         # поручения тоже считаются
+    assert ".tsk-jump { display: block; width: calc(100% - 32px); min-height: 44px;" in TASKS   # зона нажатия — 44
+
+
+def test_simple_mode_shows_offline_bar_t576_t512():
+    html = (WEB / "index.html").read_text(encoding="utf-8")
+    rule = next(x for x in html.splitlines() if "body.simple-on #sideGrip" in x)
+    assert "#net" not in rule                         # плашка «Нет связи» в простом режиме видна
+
+
+def test_assignment_card_looks_like_task_card_t678():
+    """T678 (вариант А): поручение — в виде карточки задачи; поручения, группы, подписи и действия прежние."""
+    body = TASKS[TASKS.index("function trkCard(t)"):TASKS.index("// Действия владельца на карточке")]
+    assert 'class="tsk-c trk-c t-${trkTone(t)}"' in body and 'class="tsk-m"' in body and 'class="tsk-t"' in body
+    assert "TRK_T[t.state]" in body and "trkActs(t)" in body and "Подробнее" in body      # ничего не убрано
+    assert '"нужно_решение": "ждёт вас"' in TASKS and 'data-fold="trkdone"' in TASKS     # статусы и группы — как были
+
+
+def test_dates_and_status_text_t676():
+    """T676: срок везде через dayName (не ISO), статус текстом рядом с полоской; подписи как в решении"""
+    tk = (WEB / "js" / "tasks.js").read_text(encoding="utf-8")
+    dc = (WEB / "js" / "decision.js").read_text(encoding="utf-8")
+    assert "day: dayName" in tk and "dd(t.due)" in dc and "dd(String(t.answer_at)" in dc
+    assert 'tr("срок ", "due ") + dayName(t.due)' in tk
+    assert '"Срок: " + t.due' in tk and '"Срок: " + dayName' not in tk      # в чат агенту — с годом
+    assert "esc(t.due)" not in dc
+    assert '(t.status === "todo" || t.status === "doing") && `<span class="st">${esc(ST_T[t.status])}' in tk
+    assert 'todo: tr("новая", "new")' in tk and 'todo: tr("новая", "new")' in dc
+    assert 'doing: tr("в работе", "in progress")' in tk and 'doing: tr("в работе", "in progress")' in dc
