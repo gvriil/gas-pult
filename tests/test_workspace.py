@@ -288,7 +288,7 @@ def test_every_query_checks_workspace():
     for f in Path(workspace.__file__).parent.glob("*.py"):
         src = re.sub(r'"\s*\n\s*"', "", f.read_text(encoding="utf-8"))
         for q in re.findall(r'"((?:SELECT|DELETE|UPDATE)\b[^"]*)"', src):
-            if re.search(r"\b(artifact|doc|chunk)\b", q) and q not in free:
+            if re.search(r"\b(artifact|doc|chunk|draft|seen)\b", q) and q not in free:
                 seen += 1
                 assert re.search(r"\bws\b", q), f"{f.name}: {q}"
     assert seen >= 8

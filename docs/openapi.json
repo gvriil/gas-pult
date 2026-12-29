@@ -10203,6 +10203,40 @@
    }
   },
 
+  "/api/digests": {
+   "get": {
+    "summary": "черновики фонового разбора: итоги чатов, обещания без задачи, отчёт; включён ли он",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "get_digests",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/hub/merge": {
    "post": {
     "summary": "объединить двух людей с предпросмотром и отменой (act: preview, merge, undo; id, into)",
@@ -11616,6 +11650,52 @@
       }
      }
     ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/digests/prefs": {
+   "post": {
+    "summary": "включить или выключить фоновый разбор у себя (on); выключение ничего не стирает",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_digests_prefs",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "on": {}
+        }
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "description": "успех",
@@ -18205,6 +18285,43 @@
    }
   },
 
+  "/api/digests/run": {
+   "post": {
+    "summary": "разобрать сейчас, не дожидаясь очереди",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_digests_run",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "ok": {}
+         }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
   "/api/messengers/tg/login": {
    "post": {
     "summary": "Telegram: api_id/api_hash в файл 0600, номер → код в Telegram",
@@ -18776,6 +18893,53 @@
           "efforts": {},
           "mcp_allowed": {}
          }
+        }
+       }
+      }
+     },
+     "default": {
+      "$ref": "#/components/responses/Error"
+     }
+    }
+   }
+  },
+
+  "/api/digests/act": {
+   "post": {
+    "summary": "решение по черновику (id; act: accept, dismiss, restore или task — «В задачи»)",
+    "tags": [
+     "Прочее"
+    ],
+    "operationId": "post_digests_act",
+    "x-access": {
+     "role": "member",
+     "tags": []
+    },
+    "security": [
+     {
+      "session": []
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "id": {},
+         "act": {}
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "успех",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object"
         }
        }
       }

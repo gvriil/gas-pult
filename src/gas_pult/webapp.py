@@ -3139,6 +3139,16 @@ def serve(cfg: Config, port: int = 8765, use_tunnel: bool = False, url: str | No
                 print("прогрев «Входящих»:", e, flush=True)
     threading.Thread(target=warm_inbox, daemon=True, name="inbox-warm-loop").start()
 
+    def digest():                                          # черновики из новых чатов и заметок — у кого включено
+        from gas_pult import digests
+        while True:
+            time.sleep(digests.EVERY)
+            try:
+                digests.tick(panel)
+            except Exception as e:
+                print("фоновый разбор:", type(e).__name__, flush=True)
+    threading.Thread(target=digest, daemon=True, name="digest-loop").start()
+
     def alive():                                           # отметка heartbeat-web и без посетителей: запрос к себе
         while True:                                        # же — сервер отвечает, значит панель жива (#438)
             time.sleep(alerts.BEAT_EVERY)

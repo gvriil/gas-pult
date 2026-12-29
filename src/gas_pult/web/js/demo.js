@@ -804,6 +804,22 @@ function demoApi(path, body) {
     }
     return Promise.resolve({ ok: true });
   }
+  if (path.startsWith("/api/digests")) {                                               // «Черновики» во «Входящих» (digests.js)
+    const now = Math.floor(Date.now() / 1000), ref = (o) => ({ ts: now - 7200, ...o });
+    const st = (demoApi.dig ||= { on: true, running: false, tasks: true, at: now - 600, recent: [], items: [
+      { id: "dr_1", kind: "promise", state: "draft", updated: now - 700, title: "Я пришлю смету по витринам завтра", what: "promise", who: "", due: "2026-12-30", tasks_checked: true, items: [{ label: "promise", text: "Я пришлю смету по витринам завтра", ref: ref({ chat: "c1", project: "-home-magazin", quote: "Я пришлю смету по витринам завтра" }) }] },
+      { id: "dr_2", kind: "promise", state: "draft", updated: now - 800, title: "Анна, подготовьте договор до пятницы", what: "order", who: "Анна", due: "2027-01-01", tasks_checked: true, items: [{ label: "order", text: "Анна, подготовьте договор до пятницы", ref: ref({ file: "documents/созвон.txt", line: 14, quote: "Анна, подготовьте договор до пятницы" }) }] },
+      { id: "dr_3", kind: "chat", state: "draft", updated: now - 900, title: "Собери остатки по складу", said: 3, more: 0, items: [{ label: "asked", text: "Собери остатки по складу", ref: ref({ chat: "c2", project: "-home-magazin", quote: "Собери остатки по складу" }) }, { label: "asked", text: "Добавь столбец с поставщиком", ref: ref({ chat: "c2", project: "-home-magazin", quote: "Добавь столбец с поставщиком" }) }, { label: "ended", text: "Готово: таблица на 214 позиций, 9 — ниже минимума.", ref: ref({ chat: "c2", project: "-home-magazin", quote: "Готово: таблица на 214 позиций" }) }] },
+      { id: "dr_4", kind: "report", state: "draft", updated: now - 1000, title: "Отчёт за 22.12–28.12.2026", tasks_checked: true, items: [{ label: "done", text: "Собери остатки по складу — таблица на 214 позиций", ref: ref({ chat: "c2", project: "-home-magazin", quote: "Готово: таблица на 214 позиций" }) }, { label: "promise", text: "Я пришлю смету по витринам завтра (срок 2026-12-30)", ref: ref({ chat: "c1", project: "-home-magazin", quote: "Я пришлю смету по витринам завтра" }) }] }] });
+    if (path === "/api/digests/prefs") st.on = body.on;
+    if (path === "/api/digests/act") {
+      const all = [...st.items, ...st.recent], d = all.find((x) => x.id === body.id);
+      d.state = body.act === "restore" ? "draft" : body.act === "dismiss" ? "dismissed" : "accepted";
+      st.items = all.filter((x) => x.state === "draft"); st.recent = all.filter((x) => x.state !== "draft");
+      return Promise.resolve({ draft: d, ...(body.act === "task" ? { task: { id: "td", title: d.title, status: "todo" } } : {}) });
+    }
+    return Promise.resolve(path === "/api/digests/run" ? { ok: true } : { ...st, items: [...st.items], recent: [...st.recent] });
+  }
   if (path.startsWith("/api/inbox")) {                                                 // «Входящие» с колокольчиком (inbox.js)
     const now = Math.floor(Date.now() / 1000);
     const all = [{ id: "m1", svc: "mail", channel: "Почта", chat: "main:1", from: "Поставщик «Молоко»", ts: now - 900, line: "Счёт на 48 000 ₽ — подтвердите отгрузку до пятницы", unread: true, reply: true, addr: "sales@example.test" },

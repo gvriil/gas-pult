@@ -78,7 +78,7 @@ const toInbox = () => { document.querySelectorAll(".sheet-bg").forEach((x) => x.
 
 export async function open() {
   const cc = await part("connectcard");
-  let tab = "msg", ch = "", data = { items: [], channels: [], total: 0, counts: {} }, pult = { items: [] };
+  let tab = "msg", ch = "", data = { items: [], channels: [], total: 0, counts: {} }, pult = { items: [] }, dig = null;
   const bg = sSheet(hv("int.messengers"), tr("Входящие", "Inbox"), `<div id="ibBox"><div class="ib-empty">${tr("Загружаю…", "Loading…")}</div></div>`, () => {}, tr("Свернуть", "Minimize"));
   const box = bg.querySelector("#ibBox");
   const mk = PERS();            // T574: «В задачу» прямо в строке — 2 нажатия вместо 4; у участника и админа — в личный список (T550)
@@ -89,16 +89,18 @@ export async function open() {
   const draftsHtml = () => replies.length ? `<div class="ib-drafts"><b>${tr("Ждут вашего «Да»", "Waiting for your “Yes”")}</b>${replies.map((r) => `<div class="ib-row"><div class="l"><b>${esc(r.to.join(", "))}</b> · ${esc(r.subject)}</div><div class="l">${esc(r.text)}</div>${r.error ? `<div class="l">${esc(r.error)}</div>` : ""}<button type="button" class="btn cc-main sm" data-ryes="${esc(r.id)}">${tr("Да, отправить", "Yes, send")}</button> <button type="button" class="btn ghost sm" data-rno="${esc(r.id)}">${tr("Нет", "No")}</button></div>`).join("")}</div>` : "";
   const paint = () => {
     const chips = [["", tr("Все", "All"), data.total], ...data.channels.filter((c) => c.n).map((c) => [c.id, c.title, c.n])];
-    box.innerHTML = `<div class="sseg ib-tabs" role="tablist" style="margin:0 0 10px"><button role="tab" aria-selected="${tab === "msg"}" class="${tab === "msg" ? "on" : ""}" data-tab="msg">${tr("Сообщения", "Messages")}${data.total ? " · " + data.total : ""}</button><button role="tab" aria-selected="${tab === "pult"}" class="${tab === "pult" ? "on" : ""}" data-tab="pult">${tr("Пульт", "Panel")}</button></div>`
+    box.innerHTML = `<div class="sseg ib-tabs" role="tablist" style="margin:0 0 10px"><button role="tab" aria-selected="${tab === "msg"}" class="${tab === "msg" ? "on" : ""}" data-tab="msg">${tr("Сообщения", "Messages")}${data.total ? " · " + data.total : ""}</button><button role="tab" aria-selected="${tab === "pult"}" class="${tab === "pult" ? "on" : ""}" data-tab="pult">${tr("Пульт", "Panel")}</button><button role="tab" aria-selected="${tab === "dig"}" class="${tab === "dig" ? "on" : ""}" data-tab="dig">${tr("Черновики", "Drafts")}${dig?.items?.length ? " · " + dig.items.length : ""}</button></div>`
       + (tab === "msg" ? draftsHtml() + `<div class="ib-chips">${chips.map(([id, t, n]) => `<button type="button" data-ch="${esc(id)}" class="${ch === id ? "on" : ""}">${esc(t)}${n ? " · " + n : ""}</button>`).join("")}</div>
         <div class="ib-top"><small class="note" style="margin:0">${tr("Прочитано — только в пульте, в самом сервисе отметки нет.", "Read only in the panel; the service itself is not marked.")}</small>${data.total ? `<button type="button" class="btn ghost sm" data-readall>${ic("check")}${tr("Прочитано", "Mark read")}${ch ? tr(" — канал", " — channel") : tr(" — всё", " — all")}</button>` : ""}</div>
         ${(data.problems || []).map((x) => `<p class="note ib-bad">${ic("warn")} ${esc(x.title)} ${tr("не отвечает — показаны остальные каналы. Откройте позже.", "is not responding — other channels are shown. Try again later.")}</p>`).join("")}
         ${data.items.length ? data.items.map(row).join("") : `<div class="ib-empty">${data.connected === 0 ? tr("Каналы не подключены. Подключите почту или мессенджер — сообщения появятся здесь.", "No channels connected. Connect mail or a messenger — messages will appear here.") : tr("Новых сообщений нет. Письма и сообщения из подключённых каналов появятся здесь.", "No new messages. Mail and messages from connected channels will appear here.")}<br><button type="button" class="btn ghost" data-ibconn>${tr("Подключить канал", "Connect a channel")}</button></div>`}`
-        : (pult.items.length ? pult.items.map((x) => `<div class="ib-row"><div class="h"><b>${esc(x.title || tr("Пульт", "Panel"))}</b><time>${esc(hhmm(x.ts))}</time></div><div class="l">${esc(x.line || "")}</div></div>`).join("") : `<div class="ib-empty">${tr("Уведомлений пульта нет.", "No panel notifications.")}</div>`));
+        : tab === "dig" ? `<div id="ibDig"></div>` : (pult.items.length ? pult.items.map((x) => `<div class="ib-row"><div class="h"><b>${esc(x.title || tr("Пульт", "Panel"))}</b><time>${esc(hhmm(x.ts))}</time></div><div class="l">${esc(x.line || "")}</div></div>`).join("") : `<div class="ib-empty">${tr("Уведомлений пульта нет.", "No panel notifications.")}</div>`));
+    if (tab === "dig") part("digests").then((m) => m.mount(box.querySelector("#ibDig"), dig, { human: cc.human, changed: (d) => { dig = d; paint(); } }));
   };
   const load = async () => {
     try {
       if (tab === "pult") pult = await api("/api/inbox?tab=pult");
+      else if (tab === "dig") dig = await api("/api/digests");
       else { data = await api("/api/inbox?limit=50" + (ch ? "&channel=" + encodeURIComponent(ch) : "")); total = data.total || 0; badge(); }
       paint();
     } catch (e) {                                   // T441: обрыв связи — это не «сообщений нет»: причина и «Повторить»
@@ -183,4 +185,5 @@ export async function open() {
     const r = e.target.closest(".ib-row[data-id]"); if (r) { const x = data.items.find((i) => i.id === r.dataset.id); if (x) card(x); }
   });
   load(); loadReplies();
+  api("/api/digests").then((d) => { dig = d; if (tab !== "dig") paint(); }).catch(() => { /* счётчик на вкладке — не главное */ });
 }
