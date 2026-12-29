@@ -18,9 +18,7 @@ def pytest_configure(config):
     Раньше его брал каждый рабочий — они ждали друг друга по одному, и прогон выглядел зависшим (29.12)."""
     if hasattr(config, "workerinput") or not getattr(config.option, "numprocesses", None):
         return
-    # число тестов управляющий процесс заранее не знает: тяжёлым считаем прогон без названных файлов (весь tests/),
-    # не точечный (указаны файлы или тесты) и не --collect-only — как правило heavy_lock «точечные идут без очереди»
-    if config.option.collectonly or not all(Path(a.split("::")[0]).is_dir() for a in config.args):
+    if not heavy_lock.xdist_heavy(config.args, config.option.collectonly):   # точечный прогон — без очереди
         return
     heavy_lock.hold("pytest", f"xdist -n {config.option.numprocesses}, {os.getcwd()}")
 
