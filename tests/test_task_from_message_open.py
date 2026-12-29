@@ -19,7 +19,8 @@ class Quiet(SimpleHTTPRequestHandler):
 def test_static_toasts_carry_open_action():
     hub = (WEB / "js" / "hub.js").read_text(encoding="utf-8")
     act = (WEB / "js" / "msgact.js").read_text(encoding="utf-8")
-    assert "ov.act.task" in hub and "Open the task" not in hub[hub.index("async function delegateMsg"):hub.index("function openMsgMenu")]
+    fn = hub[hub.index("async function delegateMsg"):hub.index("function openMsgMenu")]
+    assert "ov.act.task" in fn and "Open the task" not in fn
     assert 'part("msgact").then((m) => m.openTask(t))' in hub
     assert "export async function openTask(t)" in act and 'path === "/api/tasks/add"' in act
 
@@ -60,9 +61,11 @@ _STUB = """
     const p = String(a[0]);
     window.__calls.push(p.split("?")[0]);
     if (p.startsWith("/api/hub/feed") || p.startsWith("/api/inbox/chat")) return Promise.resolve({ messages: [msg] });
-    if (p.startsWith("/api/inbox?")) return Promise.resolve({ items: window.__inbox ? [{ id: "i1", svc: "telegram", chat: "c1", ts: 1000, line: msg.text }] : [] });
-    if (p === "/api/inbox/task") return Promise.resolve({ id: "t-inbox", title: "Анна: Привезли витрины", status: "todo", dup: !!window.__dup });
-    if (p === "/api/tasks/add") return Promise.resolve({ id: "t-new", title: "Анна: Привезли витрины", status: "todo", kind: "other", dup: !!window.__dup });
+    const row = { id: "i1", svc: "telegram", chat: "c1", ts: 1000, line: msg.text };
+    if (p.startsWith("/api/inbox?")) return Promise.resolve({ items: window.__inbox ? [row] : [] });
+    const task = { title: "Анна: Привезли витрины", status: "todo", kind: "other", dup: !!window.__dup };
+    if (p === "/api/inbox/task") return Promise.resolve({ id: "t-inbox", ...task });
+    if (p === "/api/tasks/add") return Promise.resolve({ id: "t-new", ...task });
     return real(...a);
   };
 })();
