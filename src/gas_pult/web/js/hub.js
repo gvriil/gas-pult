@@ -504,6 +504,7 @@ export async function init() {                       // кнопка в шапк
   }
 }
 
+let loadErr = null;                                     // T680: почему не загрузилось — открытие показывает «Повторить»
 async function load() {
   try {
     const [hubRes, inRes] = await Promise.all([
@@ -512,7 +513,8 @@ async function load() {
     ]);
     S = hubRes;
     inboxRows = Array.isArray(inRes?.items) ? inRes.items : [];
-  } catch (e) { toast(tr("hub.title", "Мессенджер") + ": " + e.message, 4500); return false; }
+  } catch (e) { loadErr = e; return false; }
+  loadErr = null;
   return !!S?.enabled;
 }
 
@@ -809,9 +811,11 @@ async function view(id) {
     });
     syncDefaultVia(e, feedMsgs);
   } catch (err) {
-    if (g === gen && bg && sel?.id === id) bg.querySelector("#hubFeed").innerHTML = `<div class="hub-note">${esc(err.message)}</div>`;
+    if (g === gen && bg && sel?.id === id) bg.querySelector("#hubFeed").innerHTML = feedFail(err);
   }
 }
+
+const feedFail = (err) => `<div class="hub-note">${esc(errText(err, tr("hub.feed_fail", "Переписка не загрузилась")))}<br><button type="button" class="btn ghost sm" data-feedretry style="width:auto;margin-top:8px">${esc(tr("Повторить", "Retry"))}</button></div>`;
 
 async function viewFree(v, id) {
   const g = ++gen;
@@ -835,7 +839,7 @@ async function viewFree(v, id) {
     if (g !== gen || !bg || sel?.id !== id) return;
     renderFeed(r.messages || [], { svc, chat, channel: c.channel || svcTitle(svc) });
   } catch (err) {
-    if (g === gen && bg && sel?.id === id) bg.querySelector("#hubFeed").innerHTML = `<div class="hub-note">${esc(err.message)}</div>`;
+    if (g === gen && bg && sel?.id === id) bg.querySelector("#hubFeed").innerHTML = feedFail(err);
   }
 }
 
@@ -1168,6 +1172,7 @@ export async function open() {
   bg.addEventListener("click", (e) => {
     const t = e.target;
     if (t.closest("[data-x]")) return close();
+    if (t.closest("[data-feedretry]")) return sel && view(sel.id);
     if (t.closest("[data-back]")) {
       saveCurrentState();
       gen++;
@@ -1238,7 +1243,11 @@ export async function open() {
       syncComposer();
     }
   });
-  if (!(await load())) return close();
+  if (!(await load())) {
+    close();
+    if (loadErr) toast(errText(loadErr, tr("hub.title", "Мессенджер") + " не открылся"), 7000, { label: tr("Повторить", "Retry"), run: open });
+    return;
+  }
   paint();
   if (sel?.id && typeof window !== "undefined" && window.innerWidth > 700) view(sel.id);
 }
@@ -1320,7 +1329,7 @@ async function importView() {                           // импорт гало
   sel = null; bg.classList.add("hub-pick"); paintList();
   const v = bg.querySelector(".hub-view");
   v.innerHTML = `<div class="hub-head"><button type="button" class="icon hub-back" data-back aria-label="${esc(tr("hub.back", "К списку"))}">${ic("back")}</button><span class="hub-who-t"><b>${esc(tr("hub.imp.title", "Импорт контактов"))}</b></span></div><div class="hub-note">${esc(tr("hub.loading", "Загружаю…"))}</div>`;
-  let d; try { d = await api("/api/hub/import"); } catch (e) { v.querySelector(".hub-note").textContent = e.message; return; }
+  let d; try { d = await api("/api/hub/import"); } catch (e) { v.querySelector(".hub-note").textContent = errText(e, tr("hub.feed_fail", "Список не загрузился")); return; }
   const items = d.items || [], ok = (c) => !c.group;
   v.innerHTML = `<div class="hub-head"><button type="button" class="icon hub-back" data-back aria-label="${esc(tr("hub.back", "К списку"))}">${ic("back")}</button><span class="hub-who-t"><b>${esc(tr("hub.imp.title", "Импорт контактов"))}</b></span><button type="button" class="btn ghost sm" data-all>${esc(tr("hub.imp.all", "Отметить всех"))}</button></div>
     <div class="hub-feed"><div class="hub-imp">${items.map((c, i) => `<label class="${ok(c) ? "" : "off"}"><input type="checkbox" data-i="${i}"${ok(c) ? "" : " disabled"}><span class="t">${esc(c.title || c.chat)} ${chip(c.svc, c.channel)}<small>${c.group ? esc(tr("hub.imp.group", "группа — человеком не станет")) : c.source === "contacts" ? esc(tr("hub.imp.contacts", "из контактов, переписки нет")) : esc(c.line || "")}</small></span></label>`).join("") || `<div class="hub-note">${esc(tr("hub.imp.empty", "Некого импортировать: все чаты уже привязаны."))}</div>`}</div></div>

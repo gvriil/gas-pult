@@ -2568,10 +2568,17 @@ document.addEventListener("keydown", (e) => {
 });
 
 const UIMSG = [];                                     // последние сообщения интерфейса — в «Сообщить об ошибке»
-function toast(text, ms = 2600) {
+function toast(text, ms = 2600, act) {                // act = { label, run } — кнопка «Повторить» прямо в плашке (T680)
   UIMSG.push(new Date().toISOString().slice(11, 19) + " " + String(text).slice(0, 200)); UIMSG.splice(0, UIMSG.length - 10);
   document.querySelectorAll(".toast:not(.notice-remind)").forEach((t) => t.remove());   // плашку напоминания тост не стирает
   const t = document.createElement("div"); t.className = "toast"; t.textContent = text;
+  if (act) {
+    t.classList.add("undo"); t.setAttribute("role", "status"); t.textContent = "";
+    const sp = document.createElement("span"); sp.textContent = text;
+    const b = document.createElement("button"); b.type = "button"; b.className = "toast-undo"; b.textContent = act.label || "Повторить";
+    b.onclick = () => { t.remove(); act.run(); };
+    t.append(sp, b);
+  }
   notice(t); setTimeout(() => t.remove(), ms);
 }
 
@@ -6785,12 +6792,13 @@ function tasksTop() {
   if (sb.innerHTML !== html) sb.innerHTML = html;
   const slab = typeof T === "function" && SIM.on ? T("s.tasks") + (n ? ": " + n : "") : lab; sb.setAttribute("aria-label", slab); sb.title = slab;   // подпись простого режима — из словаря (ru/en)
 }
-$("tasksTop").onclick = $("sTasks").onclick = () => part("tasks").then(() => tasksOpen(), (er) => toast("Задачи не загрузились: " + er.message, 4500));
+const openTasks = () => part("tasks").then(() => tasksOpen(), (er) => toast(errText(er, "Задачи не загрузились"), 7000, { run: openTasks }));
+$("tasksTop").onclick = $("sTasks").onclick = openTasks;
 $("spaces").addEventListener("click", (e) => {
   if (e.target.closest("[data-space=term]")) return part("links").then(() => shellOpen());
   if (e.target.closest("[data-space=desk]")) return part("desktop").then(() => deskOpen(), (er) => toast("Рабочий стол не загрузился: " + er.message, 4500));
   if (e.target.closest("[data-space=brief]")) return briefGo();
-  if (e.target.closest("[data-space=tasks]")) part("tasks").then(() => tasksOpen(), (er) => toast("Задачи не загрузились: " + er.message, 4500));
+  if (e.target.closest("[data-space=tasks]")) openTasks();
 });
 function demoSheet() {
   helpSheet("spaces.demo");
