@@ -57,7 +57,7 @@ function elVoiceSheet() {                           // голос внутри E
 }
 async function openVoiceSheet() {                   // долгое нажатие на «Прослушать»: те же карточки шторкой
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.voice");
-  bg.innerHTML = `<div class="sheet" role="dialog"><h3>Голос озвучки</h3><div data-vgrid>${voiceGrid()}</div><p class="note vnote"></p><button class="cancel" data-close>Закрыть</button></div>`;
+  bg.innerHTML = `<div class="sheet" role="dialog"><h3>${esc(LT("v.title", "Голос озвучки"))}</h3><div data-vgrid>${voiceGrid()}</div><p class="note vnote"></p><button class="cancel" data-close>${esc(LT("mic.close", "Закрыть"))}</button></div>`;
   const close = () => { bg.remove(); if (vPlaying) stopPreview(); };
   bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-close]")) return close(); voiceGridClick(e); });
   bg.addEventListener("contextmenu", (e) => e.preventDefault());
