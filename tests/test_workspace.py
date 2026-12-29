@@ -421,3 +421,19 @@ def test_base_of_other_workspace_is_refused(tmp_path):
     con.close()
     with pytest.raises(store.Isolation):
         store.Store(tmp_path, "tenant_a")
+
+
+def test_question_sees_a_file_added_a_minute_ago(tmp_path, monkeypatch, capsys):
+    """Файл положили сразу после сверки: «в файлах этого нет» было бы неправдой — и у агента, и в терминале."""
+    from gas_pult.workspace import __main__ as cli
+    from gas_pult.workspace import server
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    for k, v in {"GAS_WS_ID": "a", "GAS_WS_ROOT": str(tmp_path / "mem"), "GAS_WS_FILES": str(docs)}.items():
+        monkeypatch.setenv(k, v)
+    assert "insufficient_evidence: true" in server.kb_search({"query": "кодовое слово"})
+    (docs / "новый.md").write_text("Кодовое слово пробы — альбатрос.", encoding="utf-8")
+    assert "альбатрос" in server.kb_search({"query": "кодовое слово"})
+    (docs / "второй.md").write_text("Пароль от склада спросить у кладовщика.", encoding="utf-8")
+    assert cli.main(["ask", "склад", "кладовщик"]) == 0
+    assert "второй.md" in capsys.readouterr().out

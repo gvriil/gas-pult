@@ -322,3 +322,11 @@ def test_workspace_comes_from_login():
             digests.ws_of("viewer", uid, None)
     assert set(access.DIGESTS) <= access.MEMBER_ONLY and set(access.DIGESTS) <= access.SPACE_CLOSED
     assert not set(access.DIGESTS) & access.SPACE_OK
+
+
+@pytest.mark.parametrize(("text", "want"), [
+    ("Анна, подготовьте акт до 15.01.", "2027-01-15"), ("акт до 15.01.2027.", "2027-01-15"),
+    ("акт до 15.01, потом смета", "2027-01-15"), ("адрес 10.10.10.10", ""), ("версия 1.2.3", "")])
+def test_due_date_at_the_end_of_a_sentence(text, want):
+    from datetime import datetime
+    assert promises.due(text, datetime(2026, 12, 29, 12).timestamp()) == want
