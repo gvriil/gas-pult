@@ -1199,7 +1199,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .pop button.danger, .pop button.danger .i { color: var(--status-danger); } .pop button.on { color: var(--accent-primary); }
   .pop hr { border: 0; border-top: 1px solid var(--border-subtle); margin: 4px 0; }
   .toast.undo { display: flex; align-items: center; gap: 14px; } .toast.undo span { flex: 1; min-width: 0; }
-  .toast.undo button { flex: none; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 4px 2px; }
+  .toast.undo button { flex: none; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; padding: 8px 10px; min-height: 44px; }
   /* Новый чат: окно запускается при первой отправке; над полем — папка и модель */
   .draft { text-align: center; padding: 16vh 16px 0; color: var(--text-secondary); } .draft h2 { margin: 6px 0 6px; color: var(--text-primary); }
   .draft > .i { width: 34px; height: 34px; color: var(--text-muted); } .draft p { max-width: 420px; margin: 0 auto; }
@@ -2394,7 +2394,7 @@ function stoppedItem() {
 function undoBar(text, undo, commit, ms = 5000) {
   document.querySelectorAll(".toast:not(.notice-remind)").forEach((t) => t.remove());   // плашку напоминания тост не стирает
   const t = document.createElement("div"); t.className = "toast undo"; t.setAttribute("role", "status");
-  t.innerHTML = `<span>${esc(text)}</span><button type="button">Отменить</button>`;
+  t.innerHTML = `<span>${esc(text)}</span><button type="button">${esc(L("s.hold.cancel", "Отменить"))}</button>`;
   let done = false;
   const fin = (f) => { if (done) return; done = true; clearTimeout(tm); t.remove(); f(); };
   ms = Math.max(ms, 15000);   // T641: плашка не пропадает за 5–10 секунд — человек успевает прочитать и нажать
@@ -4500,7 +4500,7 @@ function netTick() {
   if (view === "login" || idle()) return;            // без зрителя опрос редкий — это не обрыв связи
   const sec = Math.round((Date.now() - lastOk) / 1000), bad = sec >= Math.max(15, pollGap() * 2 / 1000 + 2);
   if ($("net").hidden !== !bad) $("net").hidden = !bad;
-  if (netBad !== bad) { netBad = bad; const cs = cur(); if (cs && view === "session") paintSession(cs); }
+  if (netBad !== bad) { netBad = bad; const cs = cur(); if (cs && view === "session") paintSession(cs); if (SIM.on) sHead(); }   // T647: и простой режим
   $("live").classList.toggle("stale", bad);
   if (bad) {
     const t = `Нет связи с сервером · ${sec} с`, l = `нет связи · ${sec} с`, sp = $("live").querySelector("span");
@@ -7015,7 +7015,7 @@ const sChip = (on, attrs, label, extra = "") => `<button class="scn-opt${on ? " 
 function sHead() {
   const s = SIM.list.find((x) => x.id === SIM.w);
   const pj = sPj() ? sProjOf(s) : null;
-  $("sWho").innerHTML = `${ic("chat")}<span class="n"><b>${esc(s ? sName(s) : T(sPj() ? "pj.sheet" : "s.agents"))}</b><small>${pj ? `<span class="pjn">${esc(pj.name)}</span><span class="sep"> · </span>` : ""}<span class="stt">${s ? `<span class="sdot ${ST[s.status in ST ? s.status : "idle"].cls}"></span>` : ""}${esc(s ? T("s.status." + (s.status in ST ? s.status : "idle")) + (s.owner_here ? " · " + T("s.owner_here") : "") : "")}</span></small></span>${SIM.list.length > 1 || canNew() || sPj() ? ic("chevron", "s16") : ""}`;
+  $("sWho").innerHTML = `${ic("chat")}<span class="n"><b>${esc(s ? sName(s) : T(sPj() ? "pj.sheet" : "s.agents"))}</b><small>${pj ? `<span class="pjn">${esc(pj.name)}</span><span class="sep"> · </span>` : ""}<span class="stt">${s ? `<span class="sdot ${netBad ? "s-idle s-sleep" : ST[s.status in ST ? s.status : "idle"].cls}"></span>` : ""}${esc(s ? T(netBad ? "s.status.offline" : "s.status." + (s.status in ST ? s.status : "idle")) + (s.owner_here ? " · " + T("s.owner_here") : "") : "")}</span></small></span>${SIM.list.length > 1 || canNew() || sPj() ? ic("chevron", "s16") : ""}`;
   $("sWho").setAttribute("aria-label", T(sPj() ? "pj.sheet" : "s.agents"));
   const shown = SIM.list.filter((x) => (sSecOk(x) || x.id === SIM.w) && (!pj || x.project === pj.id));   // чипы — чаты этого проекта
   $("sAgents").hidden = shown.length < 2 && !SIM.sec;
