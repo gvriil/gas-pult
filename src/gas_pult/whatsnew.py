@@ -21,6 +21,8 @@ def load() -> list[dict]:
             if f.name.endswith(".json"):
                 try:
                     e = json.loads(f.read_text(encoding="utf-8"))
+                except FileNotFoundError:
+                    continue          # исчез между iterdir и чтением (выкладка, параллельный тест)
                 except ValueError:
                     continue          # битый фрагмент не роняет панель; его ловит tools/changelog_build.py --check
                 if isinstance(e, dict) and e.get("id"):
