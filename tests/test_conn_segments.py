@@ -38,8 +38,8 @@ def test_every_catalog_section_lands_in_a_segment(tmp_path):
     assert got["docs"] == "data" and got["research"] == "data" and got["other"] == "data"
     assert set(got.values()) <= {"models", "link", "data", "pc", "biz", "dev"}
     segs = node(tmp_path, "console.log(JSON.stringify(C.SEGS.map((s) => s[1])));")
-    assert segs == ["Связь", "Модели и подписки", "Данные", "Компьютеры", "Для бизнеса", "Для разработчика",
-                    "Подключения harness и поставщиков"]
+    assert segs == ["Связь", "Модели и подписки", "Данные", "Компьютеры", "Для бизнеса", "Для работы с кодом",
+                    "Только в Claude"]
     unknown = node(tmp_path, "console.log(JSON.stringify(C.segOf('новый-раздел-сервера')));")
     assert unknown == "data"                                                                   # неизвестный — «Данные»
 
@@ -99,7 +99,7 @@ def test_space_servers_tile_is_in_developer_group(tmp_path, space, role, shown):
 @pytest.mark.parametrize("stub,want", [("globalThis.dev = (c) => c === 'dev_models_mcp';", True),
                                        ("globalThis.dev = () => false;", False), ("", True)])
 def test_developer_group_follows_the_personal_dev_mode_in_both_modes(tmp_path, stub, want):
-    """Режим разработчика включён — группа «Для разработчика» видна; выключен — её нет; нет признака — как у владельца."""
+    """Режим разработчика включён — группа «Для работы с кодом» видна; выключен — её нет; нет признака — как у владельца."""
     assert node(tmp_path, stub + "\nconsole.log(JSON.stringify(C.devOn()));") is want
 
 
@@ -204,3 +204,13 @@ def test_icloud_card_uses_space_addresses_for_space_person():
     assert '"/api/space/mcp/add" : "/api/mcp/add"' in ck and '"/api/space/mcp/remove" : "/api/mcp/remove"' in ck
     assert "{ space: !!meta?.space }" in (Path(__file__).resolve().parent.parent / "src/gas_pult/web/js/connections.js"
                                           ).read_text(encoding="utf-8")
+
+
+def test_no_jargon_in_connection_titles_t681():
+    web = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web" / "js"
+    conns, mess, health = [(web / n).read_text(encoding="utf-8")
+                           for n in ("connections.js", "messengers.js", "connhealth.js")]
+    assert '["harness", "Только в Claude", []]' in conns and "Подключения harness" not in conns
+    assert '"Для работы с кодом"' in conns
+    assert 'github: "GitHub"' in health
+    assert "Входящие видны в «Сегодня»" not in mess and "во «Входящих»" in mess

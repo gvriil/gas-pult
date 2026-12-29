@@ -14,6 +14,7 @@ const ago = (t) => (t ? agoText(t) : "ожидает вызова");
 
 const PRETTY = {
   "notion-api": "Notion (API)",
+  github: "GitHub",
   "shared-browser": "Общий браузер",
   browser: "Браузер пульта",
   playwright: "Playwright",
