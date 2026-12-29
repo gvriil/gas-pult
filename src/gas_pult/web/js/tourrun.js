@@ -77,8 +77,9 @@ async function startTour(kind = tourKind(), here = false) {
   }
   if (!shown) toast("На этом экране тура нет — «Настройки» → «Пройти тур»", 3500);
   else if (how === "next") toast("Тур пройден. Повторить — «? Подсказать» или «Настройки» → «Пройти тур»", 3500);
-  const back = from?.isConnected && from !== document.body ? from : $("helpBtn");   // фокус — туда, откуда начали
-  if (!document.querySelector(".sheet-bg")) back.focus?.();
+  const seen = (e) => e?.isConnected && e.getClientRects().length > 0;
+  const back = seen(from) && from !== document.body ? from : ["helpBtn", "settingsBtn", "chatMoreBtn"].map($).find(seen);   // фокус — туда,
+  if (!document.querySelector(".sheet-bg")) back?.focus?.();                  // откуда начали; на телефоне «Подсказать» скрыта (T672) — «Настройки»
 }
 
 function showTourOffer() {
