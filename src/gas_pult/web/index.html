@@ -4628,9 +4628,9 @@ const NO_ESC_CHECK = ["pi", "opencode", "hermes"];   // Esc прерывает �
 function stopTurn(w = current) {
   const h = (sessions.find((x) => x.id === w) || cur())?.harness;
   const q = SIM.on ? LT("stop.q.simple", "Остановить ответ?\nПереписка останется: агент просто перестанет отвечать, потом можно написать ему снова.")   // простой режим: без «Экрана» и Esc (T638)
-    : LT("stop.q", "Остановить текущий ход?\nПереписка и окно останутся: агент получит Esc, как от кнопки Esc на «Экране».");
+    : LT("stop.q", "Остановить текущий ход?\nПереписка и окно останутся: агент получит прерывание, как от кнопки остановки на «Экране».");
   return confirmDanger(q + (NO_ESC_CHECK.includes(h) ? "\n" + LT("stop.noesc", "У этого агента остановка может не сработать — откройте окно.") : ""), async () => {
-    try { await api("/api/key", { w, key: "Escape" }); toast(LT("stop.done", "Остановлено (Esc)")); pollAct(true); } catch (err) { toast(err.message, 4000); }
+    try { await api("/api/key", { w, key: "Escape" }); toast(LT("stop.done", "Остановлено")); pollAct(true); } catch (err) { toast(err.message, 4000); }
   }, { yes: LT("stop.yes", "Остановить"), danger: true });
 }
 function paintEsc() {
