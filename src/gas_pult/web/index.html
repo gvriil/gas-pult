@@ -5479,6 +5479,10 @@ function holdSend(p, restore) {
 function holdBack(p, edit) {                         // «Изменить»: текст и вложения — назад в поле; «Отменить»: поле пустое — то же, есть черновик — реплика уходит, черновик цел (T650)
   clearInterval(p._hold); pending = pending.filter((x) => x !== p);
   const t = $("input");
+  if (p.w !== current && OB?.giveBackFull) {         // плашка осталась после ухода в другой чат: текст — в черновик своего чата, не в чужое поле
+    OB.giveBackFull(p.w, p.text); OB.persist(); renderChat(false);
+    return toast(L("hold.returned", "Сообщение вернулось в черновик своего чата"), 3500);
+  }
   if (!edit && t.value.trim()) {                      // черновик в поле не трогаем; вернуть — кнопкой на плашке
     OB?.persist(); renderChat(false);
     return undoBar(L("hold.removed", "Сообщение убрано из очереди"), () => holdBack(p, true), () => {}, 15000);
@@ -7299,6 +7303,7 @@ function sHoldBack(edit, id, again) {                       // текст вер
     sRender();
     return undoBar(T("hold.removed"), () => { sHoldBack(true, "", p); }, () => {}, 15000);
   }
+  if (p.w && p.w !== SIM.w && OB?.giveBack) { OB.giveBack(p.w, p.text); sRender(); return toast(T("hold.returned"), 3500); }   // плашка пережила уход в другой чат: текст — в черновик своего чата
   const t = $("sInput"); t.value = t.value.trim() ? p.text + "\n\n" + t.value : p.text; sGrow(); sRender(); t.focus();
   if (edit) t.setSelectionRange(t.value.length, t.value.length);
 }

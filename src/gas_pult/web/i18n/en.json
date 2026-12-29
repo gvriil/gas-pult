@@ -421,6 +421,7 @@
  "s.hold": "will be sent when the agent finishes its answer…",
  "s.hold.cancel": "Cancel",
  "hold.removed": "Message removed from the queue",
+  "hold.returned": "Message returned to its chat's draft",
  "s.hold.edit": "Edit",
  "s.stop": "Stop the turn",
  "s.stop.label": "Stop",
