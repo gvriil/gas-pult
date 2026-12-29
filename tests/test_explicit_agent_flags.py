@@ -109,7 +109,7 @@ def test_effort_is_on_the_model_button():
     """Кнопка модели в чате показывает усилие: «Opus 5.5 · высокое»; «Авто» — без хвоста."""
     from pathlib import Path
     html = (Path(__file__).parent.parent / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
-    assert 'low: "низкое", medium: "среднее", high: "высокое"' in html and "const EFFORT_ONE = {" in html
+    assert 'low: "низкое", medium: "обычное", high: "высокое"' in html and "const EFFORT_ONE = {" in html
     assert "[pn, rawM || (eff ? \"Авто\" : \"\"), eff].filter(Boolean).join" in html
 
 
