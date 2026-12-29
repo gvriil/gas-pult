@@ -123,3 +123,11 @@ def test_simple_mode_shows_offline_bar_t576_t512():
     html = (WEB / "index.html").read_text(encoding="utf-8")
     rule = next(x for x in html.splitlines() if "body.simple-on #sideGrip" in x)
     assert "#net" not in rule                         # плашка «Нет связи» в простом режиме видна
+
+
+def test_assignment_card_looks_like_task_card_t678():
+    """T678 (вариант А): поручение — в виде карточки задачи; поручения, группы, подписи и действия прежние."""
+    body = TASKS[TASKS.index("function trkCard(t)"):TASKS.index("// Действия владельца на карточке")]
+    assert 'class="tsk-c trk-c t-${trkTone(t)}"' in body and 'class="tsk-m"' in body and 'class="tsk-t"' in body
+    assert "TRK_T[t.state]" in body and "trkActs(t)" in body and "Подробнее" in body      # ничего не убрано
+    assert '"нужно_решение": "ждёт вас"' in TASKS and 'data-fold="trkdone"' in TASKS     # статусы и группы — как были

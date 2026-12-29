@@ -125,22 +125,24 @@ const CARD_CSS = `.sheet.tsk { padding-bottom: calc(10px + env(safe-area-inset-b
 // красным. Закрытые не прячутся — своей свёрнутой группой.
 const TRK_T = { "передана": "новая", "принята": "в работе", "в_работе": "в работе", "готово": "готово",
   "ответ_получен": "ждёт вас", "нужно_решение": "ждёт вас", "провал": "не вышло", "закрыта": "готово" };
-const TRK_CSS = `.trk-c { margin: 0 16px 8px; padding: 10px 12px; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-surface); }
-.trk-c.r { border-color: var(--status-error, #C2361A); box-shadow: inset 3px 0 0 var(--status-error, #C2361A); }
-.trk-c b { display: block; font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
-.trk-c .m { margin-top: 4px; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); }
-.trk-c .m .st { color: var(--text-primary); font-weight: 600; } .trk-c.r .m .st, .trk-c .m .old { color: var(--status-error, #C2361A); }
-.trk-c .n { margin-top: 4px; font-size: calc(12px * var(--fz, 1)); color: var(--text-muted); overflow-wrap: anywhere; }
+const TRK_CSS = `.trk-c .tsk-b { cursor: default; }
+.trk-c .tsk-m .st { color: var(--text-primary); font-weight: 600; }
+.trk-c .n { margin: 0 16px 4px; font-size: calc(12px * var(--fz, 1)); color: var(--text-muted); overflow-wrap: anywhere; }
 .trk-c .n summary { cursor: pointer; min-height: 24px; color: var(--text-secondary); }
-.trk-old { margin: 4px 16px 8px; } .trk-old > summary { cursor: pointer; min-height: 32px; color: var(--text-secondary); } .trk-old .trk-c { margin-left: 0; margin-right: 0; }
-.trk-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }`;
+.trk-old { margin: 4px 0 8px; } .trk-old > summary { cursor: pointer; min-height: 32px; color: var(--text-secondary); }
+.trk-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 16px 12px; }
+.sheet .tsk-c .trk-acts button { width: auto; min-height: 44px; padding: 6px 14px; font-size: calc(14px * var(--fz, 1)); }`;
 let TRK = null;
 const trkRed = (t) => t.stale || t.state === "провал" || t.state === "нужно_решение";
+// Вид — как у карточки задачи (T678, вариант А): полоса тона слева, заголовок, мета-строка; сами поручения, группы,
+// подписи состояний и действия — прежние (сведение статусов к четырём — вопрос T458).
+const trkTone = (t) => (trkDone(t) ? "g" : trkRed(t) ? "r" : t.state === "ответ_получен" ? "o" : "y");
 function trkCard(t) {
   const meta = [esc(t.to), `<span class="st">${esc(TRK_T[t.state] || t.state)}</span>`,
     `обновлено ${esc(t.updated.slice(8, 10) + "." + t.updated.slice(5, 7) + " " + t.updated.slice(11, 16))}`,
-    t.stale ? '<span class="old">без движения больше суток</span>' : ""].filter(Boolean).join(" · ");
-  return `<div class="trk-c${trkRed(t) ? " r" : ""}" title="${esc(t.id)}"><b>${esc(t.what)}</b><div class="m">${meta}</div>`
+    t.stale ? '<span class="over">без движения больше суток</span>' : ""].filter(Boolean).join(" · ");
+  return `<div class="tsk-c trk-c t-${trkTone(t)}" title="${esc(t.id)}"><div class="tsk-row"><div class="tsk-b"><span class="tsk-t">${esc(t.what)}</span></div></div>`
+    + `<div class="tsk-m">${meta}</div>`
     + `<details class="n"><summary>Подробнее</summary>Проверка: ${esc(t.check)}${t.last ? " · " + esc(t.last) : ""}</details>${trkActs(t)}</div>`;
 }
 // Действия владельца на карточке (1007-ветка 20.12): запись — только командой track (сервер, tracks.act); «удалить» нет
@@ -181,14 +183,14 @@ function trkHtml(f) {
   if (!list.length) return "";
   const red = list.filter(trkRed).length, off = red ? !!f.trk : !f.trkopen;   // T463: без срочных — одна строка, свои задачи видны сразу
   return `<button type="button" class="tsk-g${off ? " off" : ""}${red ? " r" : ""}" data-fold="trk" aria-expanded="${!off}">${ic("chev")}<span>${tr("Поручения", "Assignments")} · ${list.length}</span></button>`
-    + (off ? "" : list.map(trkCard).join(""));
+    + (off ? "" : `<div class="tsk-list">${list.map(trkCard).join("")}</div>`);
 }
 function trkDoneHtml(f) {
   const list = (TRK?.tasks || []).filter(trkDone).sort((a, b) => trkAt(b) - trkAt(a));
   if (!list.length) return "";
   const off = !f.trkdone, day = Date.now() - 86400e3, fresh = list.filter((t) => trkAt(t) >= day), old = list.filter((t) => trkAt(t) < day);
   return `<button type="button" class="tsk-g${off ? " off" : ""}" data-fold="trkdone" aria-expanded="${!off}">${ic("chev")}<span>${tr("Поручения: сделано", "Assignments: done")} · ${list.length}</span></button>`
-    + (off ? "" : fresh.map(trkCard).join("") + (old.length ? `<details class="trk-old"><summary>Раньше · ${old.length}</summary>${old.map(trkCard).join("")}</details>` : ""));
+    + (off ? "" : `<div class="tsk-list">${fresh.map(trkCard).join("")}${old.length ? `<details class="trk-old"><summary>Раньше · ${old.length}</summary><div class="tsk-list" style="padding:0">${old.map(trkCard).join("")}</div></details>` : ""}</div>`);
 }
 function trkPaint(bg) {
   const f = folds(), a = bg.querySelector("#trkBox"), d = bg.querySelector("#trkDone");
