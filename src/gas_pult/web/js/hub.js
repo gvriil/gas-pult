@@ -109,7 +109,7 @@ body:has(.hub-bg) .notices > :has([data-tgo]) { display: none; }   /* «Прой
 .hub-chrow .hub-chtxt small { display: block; color: var(--text-muted); font-size: calc(12px * var(--fz, 1)); }
 .hub-chrow button.x { flex: none; width: 36px; height: 36px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); cursor: pointer; display: grid; place-items: center; }
 .hub-chrow button.x:hover { background: var(--bg-subtle); color: var(--status-danger); }
-@media (max-width: 700px), (pointer: coarse) {          /* палец: зона нажатия не меньше 44 px (T629) */
+@media all {          /* зона нажатия не меньше 44 px на любом экране (T629, T643) */
   .hub-mbtn { width: 44px; height: 44px; margin: -8px -10px -8px 0; }
   .hub-qclear { width: 44px; height: 44px; right: 6px; }
   .hub-tabs .sseg button { min-height: 44px; }
