@@ -153,7 +153,10 @@ export function open(at) {                            // at — номер ра�
   sheet("Настройки", [
     ...(phone ? [["tasksTop", "Задачи", "tasks"], ["inboxBtn", "Входящие", "bell"], ["hubBtn", "Мессенджер", "chat"]]
       .filter(([id]) => document.getElementById(id) && !(id === "tasksTop" && document.getElementById(id).hidden))
-      .map(([id, label, icon]) => ({ label, icon, run: () => document.getElementById(id).click() })) : []),
+      .map(([id, label, icon]) => {
+        const n = (document.querySelector(`#${id} .bdg:not([hidden]), #${id} b:not([hidden])`)?.textContent || "").trim();   // счётчик с кнопки шапки
+        return { label: n ? `${label} · ${n}` : label, icon, run: () => document.getElementById(id).click() };
+      }) : []),
     ...gs.map((g) => ({ label: g.title, icon: g.icon, sub: brief(g.items),
       run: () => { helpSheet("settings"); sheet(g.title, g.items); } })),
     ...(meta?.via === "browser" ? [{ label: "Выйти на этом устройстве", icon: "power", run: () => confirmDanger("Выйти из пульта на этом устройстве?", async () => { await api("/api/logout", {}); showLogin(); }) }] : []),
