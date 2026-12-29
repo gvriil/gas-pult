@@ -5457,7 +5457,10 @@ async function sendText() {
     if (lost.length) toast("Не загрузился: " + lost.map((f) => "«" + f.name + "»").join(", ") + " — сообщение уходит без него", 5000);
     p.text = withPaths(); renderChat(true);
   }
-  const back = () => { if (!$("input").value.trim()) { $("input").value = typed; files = sent.filter((f) => f.path); renderFiles(); grow(); return true; } };
+  const back = (merge) => {                          // поле пустое — текст и файлы назад; есть черновик — только с merge: текст перед черновиком, ничего не теряется
+    const t = $("input"); if (t.value.trim() && !merge) return false;
+    t.value = [typed, t.value.trim()].filter(Boolean).join("\n\n"); files = [...sent.filter((f) => f.path), ...files]; renderFiles(); grow(); return true;
+  };
   if (turnRunning() && cur()?.status !== "stopped") return holdSend(p, back);   // ход идёт: 4 с на «Отменить» или «Изменить»
   await deliver(p, back);
 }
@@ -5473,16 +5476,16 @@ function holdSend(p, restore) {
     clearInterval(p._hold); p.state = "sending"; renderChat(true); deliver(p, restore);
   }, HOLD_POLL_MS);
 }
-function holdBack(p, edit) {                         // «Изменить»: текст и вложения — назад в поле; «Отменить»: реплика уходит из очереди (T650)
+function holdBack(p, edit) {                         // «Изменить»: текст и вложения — назад в поле; «Отменить»: поле пустое — то же, есть черновик — реплика уходит, черновик цел (T650)
   clearInterval(p._hold); pending = pending.filter((x) => x !== p);
-  if (!edit) {                                        // черновик в поле не трогаем; вернуть — кнопкой на плашке
+  const t = $("input");
+  if (!edit && t.value.trim()) {                      // черновик в поле не трогаем; вернуть — кнопкой на плашке
     OB?.persist(); renderChat(false);
     return undoBar(L("hold.removed", "Сообщение убрано из очереди"), () => holdBack(p, true), () => {}, 15000);
   }
-  const t = $("input"), back = p.back?.();            // restore() кладёт чистый текст и вложения чипами
-  if (!back) t.value = t.value.trim() ? p.text + "\n\n" + t.value : p.text;
+  if (!p.back?.(true)) t.value = t.value.trim() ? p.text + "\n\n" + t.value : p.text;   // back() кладёт чистый текст и вложения чипами, перед черновиком
   grow(); OB?.persist(); renderChat(false);
-  t.focus(); if (edit) t.setSelectionRange(t.value.length, t.value.length);
+  t.focus(); t.setSelectionRange(t.value.length, t.value.length);
 }
 const msgId = () => crypto.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
 // Обрыв связи — не «не отправлено»: текст мог уже дойти. Повторяем с тем же id (сервер второй раз не вставит), а
@@ -7292,7 +7295,7 @@ const sHoldHtml = (p) => `<div class="state wait">${esc(T("s.hold"))}
 function sHoldBack(edit, id, again) {                       // текст вернулся в поле, ничего не ушло; «Отменить» — именно эта реплика (T365)
   const p = again || SIM.pending.find((x) => x.hold && (!id || x.id === id)); if (!p) return;
   clearInterval(p.timer); p.hold = 0; SIM.pending = SIM.pending.filter((x) => x !== p); OB?.persist();
-  if (!edit) {                                        // T650: «Отменить» убирает реплику, поле ввода не трогаем; вернуть — на плашке
+  if (!edit && $("sInput").value.trim()) {            // T650: есть черновик — «Отменить» убирает реплику, поле не трогаем; вернуть — на плашке
     sRender();
     return undoBar(T("hold.removed"), () => { sHoldBack(true, "", p); }, () => {}, 15000);
   }
