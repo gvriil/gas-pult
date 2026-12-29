@@ -63,6 +63,16 @@ const ev = (s) => String(s || "").split("\n").map((x) => x.trim()).filter(Boolea
   return m ? `<li><a href="${esc(m[1])}" target="_blank" rel="noopener">${gloss(label)}</a></li>` : `<li>${gloss(x)}</li>`;
 });
 
+// T673 (UX-обзор 1.88.5): главная кнопка — только вариант, названный в рекомендации агента; нет рекомендации или она не
+// назвала ровно один вариант — все варианты равноправны (раньше акцент всегда стоял на первом и толкал к неверному ответу).
+export function recIndex(options, rec) {
+  const norm = (x) => String(x || "").toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const r = " " + norm(rec) + " ";
+  const hit = options.map((o, i) => [norm(o), i]).filter(([n]) => n && r.includes(" " + n + " "));
+  const best = hit.filter(([n]) => !hit.some(([m]) => m !== n && (" " + m + " ").includes(" " + n + " ")));   // короткий вариант внутри длинного («Да» в «Да, позже») — не в счёт
+  return best.length === 1 ? best[0][1] : -1;
+}
+
 // ctx: { set(t, upd, okText), back(), chatName(t), openChat(t), ask(title, hint, save) } — из js/tasks.js
 export function open(t, ctx) {
   css();
@@ -79,9 +89,10 @@ export function open(t, ctx) {
     (t.wait || t.due) && `<p class="dp"><b>${tr("Срок и цена ожидания", "Deadline and cost of waiting")}:</b> ${[t.due && tr("до ", "by ") + esc(t.due), t.wait && gloss(t.wait)].filter(Boolean).join(" · ")}</p>`,
     t.risk && `<p class="dp"><b>${tr("Риск", "Risk")}:</b> ${gloss(t.risk)}</p>`, t.undo && `<p class="dp"><b>${tr("Можно ли отменить", "Can it be undone")}:</b> ${gloss(t.undo)}</p>`,
     evid.length && `<ul class="evid">${evid.join("")}</ul>`].filter(Boolean);
+  const pick = recIndex(extra, t.recommend);
   // T476 (UX-обзор 1.35.0): наверху — название, статус, вопрос, рекомендация и сами кнопки ответа; подробности — под раскрывашкой.
   // Есть свои варианты ответа — «Да / Нет» не показываем (они конфликтовали с вариантами цены); липкой панели нет.
-  const answers = t.clarify ? "" : extra.length ? extra.map((o, i) => `<button class="btn${i ? " ghost" : ""}" data-o="${i}">${esc(o)}</button>`).join("")   // T583: акцент — у первого варианта
+  const answers = t.clarify ? "" : extra.length ? extra.map((o, i) => `<button class="btn${i === pick ? "" : " ghost"}" data-o="${i}">${esc(o)}</button>`).join("")   // T673: акцент — только у рекомендованного
     : `<button class="btn" data-a="yes">${tr("Да", "Yes")}</button><button class="btn ghost" data-a="no">${tr("Нет", "No")}</button>`;
   bg.innerHTML = `<div class="sheet" role="dialog" aria-label="${tr("Решение", "Decision")}"><div class="dc">
     <button type="button" class="dc-back" data-a="back">← ${tr("К списку задач", "Back to tasks")}</button>
