@@ -7112,7 +7112,9 @@ function sPick(w) {
   for (const p of SIM.pending) if (p.hold) {         // ушли в другой чат, а реплика ждала конца хода — отправляем, а не теряем (T373)
     clearInterval(p.timer); p.hold = 0; sDeliver(p, p.w || SIM.w, p.text, $("sInput"));
   }
+  OB?.syncNow();                                    // набранное в этом чате — на диск до перехода (иначе оно уйдёт в поле нового)
   SIM.w = w; store("s:last", w); SIM.hist = []; SIM.rev = ""; SIM.more = false; SIM.ask = null; SIM.act = null; SIM.open2 = false; SIM.pending = [];
+  OB?.syncNow();                                    // поле нового чата — с его черновиком сразу, без окна до тика
   sHead(); sRender(); sAsk(); sAct(); sHist(true); setTimeout(sTick, 50);
 }
 const sAtEnd = () => { const b = $("sScroll"); return b.scrollHeight - b.clientHeight - b.scrollTop < 80; };
