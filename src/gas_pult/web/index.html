@@ -1002,6 +1002,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .s-ask .q { font-weight: 600; margin: 0; display: flex; gap: 8px; align-items: flex-start; font-size: calc(16px * var(--fz, 1)); }
   .s-ask .q .i { color: var(--status-approval); margin-top: 2px; }
   .s-ask .scn-opt:disabled { opacity: .55; }
+  .s-target { margin: 8px 0 0; padding: 8px 10px; max-height: 6.5em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--radius-sm); background: var(--bg-terminal); color: #E8E6DE; font: 12.5px/1.45 ui-monospace, Menlo, monospace; }
+  .s-ask .scn-opt.yes { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--on-accent); font-weight: 600; }   /* «Да» заметнее «Нет» (T634) */
   .s-ask .s-more { border-style: dashed; color: var(--text-secondary); }
   .s-two { margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid color-mix(in srgb, var(--status-approval) 30%, transparent); }
   .s-two .note { margin: 0 0 8px; }
@@ -7187,16 +7189,21 @@ async function sTick() {
 }
 // Вопрос агента: заголовок и чипы первого уровня; опасные пункты («больше не спрашивать») — вторым уровнем с пояснением.
 const sLab = (o) => o["label_" + LANG] || o.label_ru;
+function sTarget(a) {                               // что именно: команда, файл, адрес — человек не разрешает вслепую (T634)
+  const t = String(a?.target || "").trim(); if (!t) return "";
+  return `<pre class="s-target" tabindex="0">${esc(t.length > 300 ? t.slice(0, 300) + "…" : t)}</pre>`;
+}
 function sAsk() {
   const box = $("sAsk"), a = SIM.on && SIM.w ? SIM.ask : null;
   if (!a) { if (box.innerHTML) box.innerHTML = ""; box.dataset.sig = ""; return; }
-  const key = a.sig + "|" + LANG + "|" + SIM.open2;
+  const key = a.sig + "|" + (a.target || "") + "|" + LANG + "|" + SIM.open2;
   if (box.dataset.sig === key) return;              // тот же вопрос — не перерисовываем (кнопка под пальцем на месте)
   box.dataset.sig = key;
   const viewer = meta?.role === "viewer", all = a.options.map((o, i) => [o, i]);
   const one = all.filter(([o]) => o.level !== 2), two = all.filter(([o]) => o.level === 2);
-  const chip = ([o, i]) => `<button class="scn-opt" type="button" data-sopt="${i}"${viewer && !o.send.show ? " disabled" : ""}>${esc(sLab(o))}</button>`;
+  const chip = ([o, i]) => `<button class="scn-opt${o.key === "allow" ? " yes" : ""}" type="button" data-sopt="${i}"${viewer && !o.send.show ? " disabled" : ""}>${esc(sLab(o))}</button>`;
   box.innerHTML = `<div class="s-ask" role="group" aria-label="${esc(a["title_" + LANG] || a.title_ru)}"><p class="q">${ic("warn")}<span>${a.header ? `<b>${esc(a.header)}.</b> ` : ""}${esc(a["title_" + LANG] || a.title_ru)}</span></p>
+    ${sTarget(a)}
     <div class="scn-opts">${one.map(chip).join("")}${two.length && !viewer ? `<button class="scn-opt s-more" type="button" data-smore="1" aria-expanded="${SIM.open2}">${esc(T(SIM.open2 ? "s.less" : "s.more"))}</button>` : ""}</div>
     ${two.length && SIM.open2 ? `<div class="s-two"><p class="note">${esc(T("s.more.note"))}</p>${two.map(([o, i]) => `<div class="s-opt2">${chip([o, i])}<p>${esc(o["note_" + LANG] || "")}</p></div>`).join("")}</div>` : ""}
     ${viewer ? `<p class="note">${esc(T("s.viewonly"))}</p>` : ""}</div>`;
@@ -7311,7 +7318,7 @@ function sSheet(help, title, html, onClick, closeLabel) {
 function sDetails() {
   const a = SIM.ask; if (!a) return;
   const notes = a.options.filter((o) => o["note_" + LANG]).map((o) => `<li><b>${esc(sLab(o))}</b> — ${esc(o["note_" + LANG])}</li>`).join("");
-  sSheet(hv("simple.details"), T("s.details"), `<p><b>${esc(a["title_" + LANG] || a.title_ru)}</b></p><p>${esc(a["detail_" + LANG] || a.detail_ru)}</p>${notes ? `<ul class="s-notes">${notes}</ul>` : ""}`,
+  sSheet(hv("simple.details"), T("s.details"), `<p><b>${esc(a["title_" + LANG] || a.title_ru)}</b></p>${a.target ? `<pre class="s-target">${esc(String(a.target).slice(0, 500))}</pre>` : ""}<p>${esc(a["detail_" + LANG] || a.detail_ru)}</p>${notes ? `<ul class="s-notes">${notes}</ul>` : ""}`,
     null, T("s.details.close"));
 }
 function sAgents() {
