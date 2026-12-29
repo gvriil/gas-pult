@@ -1615,6 +1615,7 @@ if (FOCUS_TOKEN) history.replaceState(null, "", location.pathname + (params.has(
 if (FOCUS) document.querySelector('link[rel="manifest"]')?.setAttribute("href", "/manifest.webmanifest?focus");
 const SLINK = params.has("slink") && !FOCUS_TOKEN;  // ссылка на пространство (GAS-38): полная панель пространства, js/spacelink.js
 // Статусы: свободна — спокойный серый, работает — синий, ждёт ответа — янтарный (зелёный — только «готов результат»).
+let netBad = false;                                // нет связи с сервером: шапка не врёт «работает» (T635)
 const ST = { idle: { label: "свободна", cls: "s-idle" }, busy: { label: "работает", cls: "s-running" }, dialog: { label: "ждёт ответа", cls: "s-approval" },
              stopped: { label: "спит", cls: "s-idle s-sleep" },       // чат не заканчивается (владелец 20.11): остановлена
              sleep: { label: "спит", cls: "s-idle s-sleep" } };         // и спит — для человека одно; сообщение разбудит
@@ -3107,7 +3108,11 @@ function mdLoad() {
 function setSub(html) { setHTML($("subtitle"), html); }
 
 // ---------- вход ----------
+function clearHist() {                                // вышли — копии переписки на этом устройстве не остаются (T635)
+  try { for (const st of [localStorage, sessionStorage]) for (const k of Object.keys(st)) if (k.startsWith("hist:")) st.removeItem(k); } catch (e) { /* ok */ }
+}
 function showLogin() {
+  clearHist();
   simpleHide(); show("login"); paintLoginLang(); loginMethods(); oidcReturn(); inviteCheck();
   part("loginlook").then((m) => m.init()).catch(() => {});   // вид входа «Лагода» (25.11) — своя часть
   let fm = null; try { fm = localStorage.getItem("gp.focus"); } catch (e) { /* приватный режим */ }
@@ -3906,7 +3911,7 @@ function paintSession(s) {
   paintTools(s);
   if (s?.sid && !s.title_own) part("nametip").then((m) => m.watch(s)).catch(() => {});   // название по смыслу (js/nametip.js)
   moneyBar(s);
-  const st = WAKING.has(s.id) ? { label: "просыпается…", cls: "s-running" } : ST[s.status];
+  const st = netBad ? { label: "нет связи", cls: "s-idle s-sleep" } : WAKING.has(s.id) ? { label: "просыпается…", cls: "s-running" } : ST[s.status];
   if (split()) setText($("title"), dn(s));
   else {                                            // телефон: имя ▾ — шторка сессий; точка — что-то ждёт в другой сессии
     const sig = sessions.some((x) => x.id !== s.id && (x.status === "dialog" || isNew(x)));
@@ -3918,9 +3923,9 @@ function paintSession(s) {
   const ag = dev() ? agoSpan(s, true) : "";                // «изменена 11 с назад» — телеметрия [У] (Gemini №1)
   const prj = !FOCUS && s.project ? projOf(s.project) : null;
   const pBadge = prj ? `<button type="button" class="proj-badge" data-open-proj="${esc(prj.id)}" title="Открыть проект">${ic("folder", "s16")}<span>${esc(prj.name)}</span></button>` : "";
-  setSub(`${pBadge}${loud(s) || WAKING.has(s.id) ? `<span class="chip ${st.cls}"><span class="sdot ${st.cls}"></span>${st.label}</span>` : ""}${spaceChips(s)}${split() ? ag : ""}`);   // техническое — в «Подробнее»
+  setSub(`${pBadge}${loud(s) || WAKING.has(s.id) || netBad ? `<span class="chip ${st.cls}"><span class="sdot ${st.cls}"></span>${st.label}</span>` : ""}${spaceChips(s)}${split() ? ag : ""}`);   // техническое — в «Подробнее»
   const cb = costBar(s); setHidden($("costPause"), !cb); setHTML($("costPause"), cb);     // пауза по расходу — над полем ввода
-  setHTML($("target"), `<span class="sdot ${st.cls}"></span><b>${esc(dn(s))}</b><span class="caret">${ic("chev", "s16")}</span><span>${loud(s) && (split() || !ag) ? st.label : ""}</span>${split() ? "" : ag}`);
+  setHTML($("target"), `<span class="sdot ${st.cls}"></span><b>${esc(dn(s))}</b><span class="caret">${ic("chev", "s16")}</span><span>${(loud(s) || netBad) && (split() || !ag) ? st.label : ""}</span>${split() ? "" : ag}`);
   const ph = turnRunning() && !DRAFT ? ADD_PH : "Напишите…";     // имя чата — в шапке (обзор UI 21.11, А); подсказка Claude — вместо
   if ($("input").placeholder !== ph) $("input").placeholder = ph;
   sinfo(s);                                         // под полем ввода — только предупреждения (контекст, лимиты)
@@ -4310,11 +4315,20 @@ function setTab(t) {
   loadContent();
 }
 
-const HK = (id) => "hist:" + id;
-function cacheHist(id, h) {                              // хвост переписки на устройстве: без связи экран не пустеет
-  try { sessionStorage.setItem(HK(id), JSON.stringify({ items: (h.items || []).slice(-30).map((x) => ({ ...x, text: String(x.text || "").slice(0, 3000) })), at: Date.now() })); } catch (e) { /* нет места — не страшно */ }
+const HK = (id) => "hist:" + id, HIDX = "hist:idx", HKEEP = 15;
+function cacheHist(id, h) {                              // хвост переписки на устройстве (localStorage: переживает вкладку и перезапуск); без связи экран не пустеет (T566, T635)
+  const v = JSON.stringify({ items: (h.items || []).slice(-30).map((x) => ({ ...x, text: String(x.text || "").slice(0, 3000) })), at: Date.now() });
+  try {
+    localStorage.setItem(HK(id), v);
+    const idx = JSON.parse(localStorage.getItem(HIDX) || "[]").filter((x) => x !== id); idx.push(id);   // не больше HKEEP чатов: старые уходят
+    while (idx.length > HKEEP) { try { localStorage.removeItem(HK(idx.shift())); } catch (e) { /* ok */ } }
+    localStorage.setItem(HIDX, JSON.stringify(idx));
+  } catch (e) { try { sessionStorage.setItem(HK(id), v); } catch (e2) { /* нет места — не страшно */ } }
 }
-function readHist(id) { try { const d = JSON.parse(sessionStorage.getItem(HK(id)) || "null"); return d?.items?.length ? d : null; } catch (e) { return null; } }
+function readHist(id) {
+  for (const st of [localStorage, sessionStorage]) { try { const d = JSON.parse(st.getItem(HK(id)) || "null"); if (d?.items?.length) return d; } catch (e) { /* дальше */ } }
+  return null;
+}
 async function loadContent() {
   if (!current) return;
   const id = current, still = tab === "chat" && cur()?.status === "stopped";
@@ -4481,6 +4495,7 @@ function netTick() {
   if (view === "login" || idle()) return;            // без зрителя опрос редкий — это не обрыв связи
   const sec = Math.round((Date.now() - lastOk) / 1000), bad = sec >= Math.max(15, pollGap() * 2 / 1000 + 2);
   if ($("net").hidden !== !bad) $("net").hidden = !bad;
+  if (netBad !== bad) { netBad = bad; const cs = cur(); if (cs && view === "session") paintSession(cs); }
   $("live").classList.toggle("stale", bad);
   if (bad) {
     const t = `Нет связи с сервером · ${sec} с`, l = `нет связи · ${sec} с`, sp = $("live").querySelector("span");
