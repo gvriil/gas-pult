@@ -225,9 +225,22 @@ jobs:
           # apt-get — тот остался держать замок dpkg, и попытки 2 и 3 упали за секунду («Could not get lock»), без паузы.
           # Теперь: apt ждёт замок до 10 минут (дожидается осиротевшего apt и ставит дальше), попытка — до 7 минут, пауза между ними.
           printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nDPkg::Lock::Timeout "600";\n' | sudo tee /etc/apt/apt.conf.d/99ci-timeouts >/dev/null
+          # 29.12 (прогон 52552800261): замок ждать мало — осиротевший apt-get первой попытки продолжал качать с медленного
+          # azure.archive.ubuntu.com 22 минуты, попытки 2 и 3 только ждали его. Теперь после неудачи: добиваем оставшийся apt-get,
+          # ждём его выхода, чиним dpkg и идём дальше с другого зеркала (archive.ubuntu.com). Раннер одноразовый.
+          recover() {
+            sudo pkill -x apt-get || true
+            for _ in $(seq 1 15); do pgrep -x apt-get >/dev/null || break; sleep 2; done
+            sudo pkill -9 -x apt-get || true
+            sudo dpkg --configure -a || true
+            sudo find /etc/apt -type f \( -name '*.sources' -o -name '*.list' -o -name 'apt-mirrors.txt' \) \
+              -exec sed -i 's#azure\.archive\.ubuntu\.com#archive.ubuntu.com#g' {} + || true
+            grep -rhoE '[a-z.]*archive\.ubuntu\.com' /etc/apt 2>/dev/null | sort | uniq -c || true
+          }
           for i in 1 2 3; do
             if timeout --kill-after=20 420 python -m playwright install --with-deps $ENGINES; then exit 0; fi
-            echo "попытка $i не уложилась в 7 минут или не удалась — повторяю через 15 с"
+            echo "попытка $i не уложилась в 7 минут или не удалась — убираю оставшийся apt-get и меняю зеркало"
+            recover
             sleep 15
           done
           exit 1
