@@ -13,9 +13,9 @@
 и окружения; адрес панель сокращает до сервиса (в адресе бывает ключ).
 
 Каталог — шаблоны владельца (``mcp.PRESETS``), которые работают в песочнице пространства без sudo: серверы по адресу,
-веб-поиск (копия ``base_mcp.py`` — в ``config/mcp``), Google Календарь по ссылке iCal и Календарь iCloud по паролю
-приложения (копии ``calendar_mcp.py`` и ``_core.py`` + файл доступа 0600; программу запускает Claude Code пространства
-под его пользователем). Нет:
+веб-поиск (копия ``base_mcp.py`` — в ``config/mcp``), «Рабочая память» (копия ``workspace/`` — в ``config/mcp/lib``),
+Google Календарь по ссылке iCal и Календарь iCloud по паролю приложения (копии ``calendar_mcp.py`` и ``_core.py`` +
+файл доступа 0600; программу запускает Claude Code пространства под его пользователем). Нет:
 «Своя программа» (только владельцу), Диск через rclone и «Документы» (ставит владелец: ``pult-tenant mcp``/
 ``docs``), секрет клиента OAuth (хранилище ключей Claude Code).
 """
@@ -28,7 +28,7 @@ import shlex
 import subprocess
 import urllib.parse
 
-from gas_pult import mcp, space_sessions, tenants
+from gas_pult import mcp, space_sessions, tenants, workspace
 
 RESERVED = {"browser-local", "docs"}          # ставит владелец (pult-tenant bridge/docs): из панели не трогаем
 TAG = "GPMCP:"
@@ -62,7 +62,9 @@ for fn, text in (p.get("refresh") or {}).items():             # копии пр�
         with open(path, encoding="utf-8") as f:
             same = f.read() == text
     except OSError:
-        continue
+        if not (fn.startswith("lib/") and os.path.isdir(os.path.join(d, "lib"))):       # новый файл уже стоящего пакета
+            continue
+        same = False
     if not same:
         save(path, text)
 if op == "add":
@@ -96,7 +98,7 @@ def presets() -> list[dict]:
     ключей Claude Code, его из панели в пространство не положить); шаблон, где оно обязательно, — не показываем."""
     out = []
     for p in mcp.PRESETS:
-        if p["type"] != "http" and p.get("server") not in ("search", "calendar-ics", "calendar"):
+        if p["type"] != "http" and p.get("server") not in ("search", "calendar-ics", "calendar", mcp.WORKSPACE):
             continue
         if any(f.get("oauth_secret") and not f.get("optional") for f in p["fields"]):
             continue
@@ -157,7 +159,28 @@ def copies() -> dict[str, str]:
     """Программы пульта, чьи копии лежат в ``config/mcp`` пространства: при каждом списке сверяются и обновляются."""
     return {"base_mcp.py": mcp.BASE_SERVER.read_text(encoding="utf-8"),
             "calendar_mcp.py": mcp.CAL_SERVER.read_text(encoding="utf-8"),
-            "_core.py": (mcp.CAL_SERVER.parent / "_core.py").read_text(encoding="utf-8")}
+            "_core.py": (mcp.CAL_SERVER.parent / "_core.py").read_text(encoding="utf-8"),
+            **{f"lib/{k}": v for k, v in workspace.pack().items()}}
+
+
+def _workspace(slug: str, vals: dict) -> dict:
+    """«Рабочая память» пространства: код — копией в ``config/mcp/lib``, база — в ``data/workspace`` пространства."""
+    p = tenants.paths(slug)
+    folder = " ".join(str(vals.get("folder") or "Документы").split())
+    if len(folder) > 300 or folder.startswith(("/", "~")) or ".." in folder.split("/") or ":" in folder:
+        raise ValueError("папка — внутри пространства, например Документы")
+    env = {"GAS_WS_ID": f"s:{slug}", "GAS_WS_ROOT": str(p["data"] / "workspace"),
+           "GAS_WS_FILES": f"{p['home'] / folder}:{p['inbox']}", "PYTHONPATH": f"{_paths(slug)['dir']}/lib"}
+    return {"type": "stdio", "command": "/usr/bin/python3", "args": ["-m", "gas_pult.workspace", "mcp"], "env": env}
+
+
+def _offload(slug: str, cfg: dict | None):
+    """Хук выгрузки в настройках Claude Code пространства: поставить (``cfg``) или убрать — командой от его имени."""
+    env = cfg["env"] if cfg else {"PYTHONPATH": f"{_paths(slug)['dir']}/lib"}
+    q = " ".join(f"{k}={shlex.quote(v)}" for k, v in env.items())
+    make = f"mkdir -p {shlex.quote(env['GAS_WS_FILES'].split(':')[0])} && " if cfg else ""
+    space_sessions.sh(slug, f"{make}env {q} /usr/bin/python3 -m gas_pult.workspace offload {'on' if cfg else 'off'} "
+                            f"--config-dir {shlex.quote(str(tenants.paths(slug)['claude']))}")
 
 
 def listing(slug: str) -> list[dict]:
@@ -192,11 +215,18 @@ def add(slug: str, preset_id: str, name: str, values: dict) -> dict:
             k: v for k, v in copies().items() if k in ("calendar_mcp.py", "_core.py")}}
         cfg = {"type": "stdio", "command": "/usr/bin/python3", "args": [f"{d}/calendar_mcp.py"],
                "env": {"GAS_CAL_KEY_DIR": f"{d}/{name}.calendar", "GAS_CAL_WRITE": "0"}}
+    elif p.get("server") == mcp.WORKSPACE:
+        if name != mcp.WORKSPACE:
+            raise ValueError(f"у рабочей памяти одно название — {mcp.WORKSPACE}")
+        files = {k: v for k, v in copies().items() if k.startswith("lib/")}
+        cfg = _workspace(slug, vals)
     else:                                              # веб-поиск: свой сервер пульта, копия — в config/mcp
         env, key = mcp.search_env(vals, f"{d}/{name}.key")
         files = {f"{name}.key": key + "\n", "base_mcp.py": mcp.BASE_SERVER.read_text(encoding="utf-8")}
         cfg = {"type": "stdio", "command": "/usr/bin/python3", "args": [f"{d}/base_mcp.py", "search"], "env": env}
     res = run(slug, {"op": "add", "name": name, "cfg": cfg, "files": files})
+    if p.get("server") == mcp.WORKSPACE:
+        _offload(slug, cfg)
     return {"result": "подключено. " + (p["after"] or "Перезапустите открытые сессии — интеграция появится в них."),
             "servers": public(res["servers"])}
 
@@ -206,6 +236,11 @@ def remove(slug: str, name: str) -> dict:
         raise ValueError("такой интеграции нет — обновите список")
     if name in RESERVED:
         raise ValueError("эту интеграцию подключил владелец — отключает тоже он")
+    if name == mcp.WORKSPACE:
+        try:
+            _offload(slug, None)                       # сначала хук: без сервера паспорт не раскрыть
+        except RuntimeError:
+            pass                                       # копии кода нет — не было и хука
     files = [f"{name}.key", f"{name}.calendar/calendar-google.json", f"{name}.calendar/calendar-icloud.json"]
     res = run(slug, {"op": "remove", "name": name, "files": files})
     return {"result": "отключено", "servers": public(res["servers"])}
