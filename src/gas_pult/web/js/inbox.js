@@ -40,6 +40,7 @@ function badge() {
   for (const btn of btns()) {
     const b = btn.querySelector(".bdg"); if (!b) continue;
     b.hidden = !total; b.textContent = total > 99 ? "99+" : String(total);
+    const n = document.querySelector("#navInbox .nav-n"); if (n) { n.hidden = !total; n.textContent = total > 99 ? "99+" : String(total); }
     btn.setAttribute("aria-label", total ? `${LT("ib.title", "Входящие")}: ${total}` : LT("ib.title", "Входящие"));
   }
 }
@@ -57,7 +58,16 @@ export function init() {
     btn.setAttribute("aria-label", LT("ib.title", "Входящие")); btn.title = LT("ib.title", "Входящие"); btn.innerHTML = `${ic("bell")}<span class="bdg" hidden></span>`;
     anchor.parentElement.insertBefore(btn, anchor); btn.onclick = open;
   }
+  navRow();
   poll(); timer = setInterval(poll, 60000);
+}
+// T682: «Входящие» — постоянная строка левой колонки рядом с «Задачи» (раньше — только колокольчик в шапке)
+function navRow() {
+  const pins = document.getElementById("navPins"); if (!pins || document.getElementById("navInbox")) return;
+  const b = document.createElement("button"); b.className = "nav-new nav-pin"; b.id = "navInbox"; b.type = "button";
+  b.innerHTML = `${ic("bell")}<span class="lbl">${LT("ib.title", "Входящие")}</span><b class="nav-n" hidden></b>`;
+  b.onclick = () => { if (typeof navOpen === "function") navOpen(false); open(); };
+  pins.append(b);
 }
 
 const hhmm = (ts) => { const d = new Date(ts * 1000), now = new Date(); const p = (n) => String(n).padStart(2, "0");

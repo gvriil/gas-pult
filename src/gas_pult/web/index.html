@@ -1074,7 +1074,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .spaces { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 6px; } .spaces button { white-space: nowrap; } .spaces button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 3px 12px;
     border-radius: var(--radius-pill); font: inherit; font-size: calc(13px * var(--fz, 1)); font-weight: 500; cursor: pointer; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); }
   .sdot.tq-r { background: var(--tq-red); } .sdot.tq-o { background: var(--tq-orange); } .sdot.tq-y { background: var(--tq-yellow); } .sdot.tq-g { background: var(--tq-green); }
-  .spaces .tqs, .nav-row .tqs { display: inline-flex; gap: 8px; } .spaces .tqs b, .nav-row .tqs b { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--text-primary); }
+  .spaces .tqs, .nav-row .tqs, .nav-pin .tqs { display: inline-flex; gap: 8px; } .spaces .tqs b, .nav-row .tqs b, .nav-pin .tqs b { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--text-primary); }
   @media (max-width: 520px) { .spaces { flex-wrap: nowrap; } .spaces button { padding: 3px 10px; } }   /* подписи «Браузер»/«Терминал» видны и на телефоне (T404) */   /* телефон: одна строка */
   .spaces .sp-lbl { align-self: center; flex: none; font-size: calc(12px * var(--fz, 1)); color: var(--text-muted); padding: 0 2px; }
   .spaces .sp-mine.on { background: var(--accent-soft); border-color: var(--accent-primary); color: var(--accent-primary); }
@@ -1138,7 +1138,11 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .nav-grp:hover { background: color-mix(in srgb, var(--text-primary) 7%, transparent); } .nav-grp .i { width: 16px; height: 16px; margin-left: auto; transition: transform .15s var(--ease-out); }
   .nav:not(:has(.nav-row:not([hidden]))) .nav-grp { display: none; }
   body.nav-rows-off .nav-grp .i { transform: rotate(-90deg); } body.nav-rows-off .nav .nav-row { display: none !important; }
-  .nav-row { font-weight: 500; margin: 0 0 2px; min-height: 36px; } .nav-row .tqs { margin-left: auto; } .nav-row + .nav-list { margin-top: 6px; }
+  .nav-row, .nav-pin { font-weight: 500; margin: 0 0 2px; min-height: 36px; } .nav-row .tqs, .nav-pin .tqs, .nav-pin .nav-n { margin-left: auto; }
+  .nav-pins { display: flex; flex-direction: column; }
+  @media (max-height: 720px) and (pointer: fine) { .nav .nav-pin { min-height: 30px; padding-top: 4px; padding-bottom: 4px; margin: 0; } }   /* низкий экран с мышью: две постоянные строки не съедают список чатов */
+  @media (pointer: coarse) { .nav .nav-pin { min-height: 44px; } }                                                       /* палец — 44 px всегда */
+  .nav-pin .nav-n { font-weight: 700; color: var(--text-primary); } .nav-pin .nav-n[hidden] { display: none; } .nav-row + .nav-list { margin-top: 6px; }
   .nav-new:hover { background: color-mix(in srgb, var(--text-primary) 7%, transparent); } .nav-new .i { color: var(--text-secondary); }
   .nav-q { padding: 0 2px 6px; } .nav-q input { width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm);
            background: var(--bg-surface); color: var(--text-primary); font: inherit; font-size: calc(14px * var(--fz, 1)); }
@@ -1272,8 +1276,9 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
     <button class="icon sidebtn" id="sideBtn" aria-label="Свернуть список" title="Свернуть список"></button>
     <button class="icon" id="navCloseBtn" type="button" aria-label="Закрыть"></button></div>
   <button class="nav-new" id="navNew" type="button"></button>
+  <div class="nav-pins" id="navPins"><button class="nav-new nav-pin" id="navTasks" type="button" hidden></button></div>
   <button class="nav-grp" id="navGrp" type="button" aria-expanded="true" aria-controls="navToday"></button>
-  <button class="nav-new nav-row" id="navToday" type="button" hidden></button><button class="nav-new nav-row" id="navTasks" type="button" hidden></button><button class="nav-new nav-row" id="navBoard" type="button" hidden></button><button class="nav-new nav-row" id="navMeet" type="button" hidden></button><button class="nav-new nav-row" id="navSys" type="button" hidden></button>
+  <button class="nav-new nav-row" id="navToday" type="button" hidden></button><button class="nav-new nav-row" id="navBoard" type="button" hidden></button><button class="nav-new nav-row" id="navMeet" type="button" hidden></button><button class="nav-new nav-row" id="navSys" type="button" hidden></button>
   <div class="nav-q" id="navQBox" hidden><input id="navQ" type="search" placeholder="Чаты, проекты, команды…" autocomplete="off" aria-label="Поиск по чатам, проектам и командам (Ctrl+K)"></div>
   <div class="nav-list" id="navList" role="list"></div>
   <button class="nav-foot" id="navSpend" type="button" hidden></button>
