@@ -110,9 +110,10 @@ def test_mail_check_errors_are_russian_t576():
         assert any("а" <= c.lower() <= "я" for c in t) and "timed out" not in t and "boom" not in t
 
 
-def test_find_hidden_in_short_list_and_jump_compact_t560():
-    assert "const FIND_FROM = 7;" in TASKS and 'TASKS.filter(mine).length < FIND_FROM ? " hidden"' in TASKS
+def test_find_visible_for_any_nonempty_list_t679():
+    assert "const FIND_FROM = 1;" in TASKS and 'TASKS.filter(mine).length < FIND_FROM ? " hidden"' in TASKS
     assert ".tsk-find[hidden] { display: none; }" in TASKS
+    assert 'sh.querySelector("#tskNew").focus()' not in TASKS       # T679: курсор сам в «Добавить» не прыгает
     assert "(TRK?.tasks || []).length >= FIND_FROM) fd.hidden = false" in TASKS         # поручения тоже считаются
     assert ".tsk-jump { display: block; width: calc(100% - 32px); min-height: 44px;" in TASKS   # зона нажатия — 44
 

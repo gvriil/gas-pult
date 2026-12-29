@@ -31,7 +31,7 @@ async function tasksOpen() {
 
 // Группы (владелец 21.11, ориентир — Things, Todoist, Linear): «Срочно», «Сегодня», «Позже», «Сделано» (свёрнуто).
 // Группу считает сервер (tasks.group, поле group); здесь — то же правило на случай старого ответа и для демо.
-const FIND_FROM = 7;                       // T560: поиск — от 7 задач; в коротком списке он только съедает место (390 px)
+const FIND_FROM = 1;                       // T679: поиск виден при любом непустом списке (завершённые свёрнуты — без поиска их не найти)
 const GROUPS = [["urgent", tr("Срочно", "Urgent")], ["today", tr("Сегодня", "Today")], ["later", tr("Позже", "Later")], ["done", tr("Сделано", "Done")]];
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 function taskGroup(t) {
@@ -281,7 +281,7 @@ function tasksSheet(keep) {
     JUST = "";
     if (c) { c.classList.add("just"); setTimeout(() => c.classList.remove("just"), 2400);
       if (c.offsetTop < sh.scrollTop || c.offsetTop > sh.scrollTop + sh.clientHeight - 40) c.scrollIntoView({ block: "center" }); }
-  } else if (!keep && !matchMedia("(pointer: coarse)").matches) sh.querySelector("#tskNew").focus();
+  }
 }
 // «Добавить задачу» сверху: одна строка + Enter, срок — по желанию. Открыт чат — задача привязана к нему.
 async function taskQuick(bg) {
