@@ -131,3 +131,15 @@ def test_assignment_card_looks_like_task_card_t678():
     assert 'class="tsk-c trk-c t-${trkTone(t)}"' in body and 'class="tsk-m"' in body and 'class="tsk-t"' in body
     assert "TRK_T[t.state]" in body and "trkActs(t)" in body and "Подробнее" in body      # ничего не убрано
     assert '"нужно_решение": "ждёт вас"' in TASKS and 'data-fold="trkdone"' in TASKS     # статусы и группы — как были
+
+
+def test_dates_and_status_text_t676():
+    """T676: срок везде через dayName (не ISO), статус текстом рядом с полоской; подписи как в решении"""
+    tk = (WEB / "js" / "tasks.js").read_text(encoding="utf-8")
+    dc = (WEB / "js" / "decision.js").read_text(encoding="utf-8")
+    assert "day: dayName" in tk and "dd(t.due)" in dc and "dd(String(t.answer_at)" in dc
+    assert 'tr("срок ", "due ") + dayName(t.due)' in tk and '"Срок: " + dayName(t.due)' in tk
+    assert "esc(t.due)" not in dc
+    assert '(t.status === "todo" || t.status === "doing") && `<span class="st">${esc(ST_T[t.status])}' in tk
+    assert 'todo: tr("новая", "new")' in tk and 'todo: tr("новая", "new")' in dc
+    assert 'doing: tr("в работе", "in progress")' in tk and 'doing: tr("в работе", "in progress")' in dc

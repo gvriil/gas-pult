@@ -108,7 +108,7 @@ const CARD_CSS = `.sheet.tsk { padding-bottom: calc(10px + env(safe-area-inset-b
 .tsk-c.t-g .tsk-t { color: var(--text-secondary); text-decoration: line-through; text-decoration-color: var(--text-muted); font-weight: 500; }
 .tsk-n { display: block; margin-top: 3px; font-size: calc(14px * var(--fz, 1)); color: var(--text-secondary); line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tsk-m { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 0 12px 10px 16px; font-size: calc(12.5px * var(--fz, 1)); color: var(--text-muted); }
-.tsk-m .over { color: var(--tq-red); font-weight: 600; } .tsk-m .wait { color: var(--tq-orange); font-weight: 600; }
+.tsk-m .st { font-weight: 600; } .tsk-m .over { color: var(--tq-red); font-weight: 600; } .tsk-m .wait { color: var(--tq-orange); font-weight: 600; }
 .sheet .tsk-c .tsk-chat { display: inline-flex; align-items: center; gap: 4px; width: auto; color: var(--accent-primary); font-size: inherit; min-height: 44px; max-width: 100%; }
 .sheet .tsk-c .tsk-chat .i { width: 14px; height: 14px; color: inherit; }
 .tsk-chat span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -215,7 +215,8 @@ function styles() {
 function card(t) {
   const g = taskGroup(t), ch = chatName(t), due = dueText(t);
   // Карточка в списке — только нужное (T579): срок, «ждёт вас», когда сделано, чат; вид и «кто» — внутри карточки, «в работе» — в её группе
-  const meta = [due && `<span class="${t.overdue ? "over" : ""}">${esc(due)}</span>`,
+  const meta = [(t.status === "todo" || t.status === "doing") && `<span class="st">${esc(ST_T[t.status])}</span>`,   // T676: статус не только цветом
+    due && `<span class="${t.overdue ? "over" : ""}">${esc(due)}</span>`,
     t.status === "waiting" && `<span class="wait">${tr("ждёт вас", "waiting for you")}</span>`,
     t.status === "done" && t.done_at && `<span>${tr("сделано ", "done ")}${esc(when(t.done_at))}</span>`,
     ch && (t.chat_now ? `<button type="button" class="tsk-chat" data-chat="${esc(t.id)}" aria-label="${tr("Открыть чат", "Open chat")} «${esc(ch)}»">${ic("chat")}<span>${tr("из чата", "from chat")} «${esc(ch)}»</span></button>`
@@ -325,7 +326,7 @@ const runMore = (t) => [t.files?.length && infoRow("file", "Файлы и ссы
 
 function taskSheet(t, ret) {                            // ret — куда вернуть вместо списка задач (например, во «Входящие», T519)
   if (t.kind === "decision") {                          // карточка решения и словарь терминов (решение 0012) — своя часть
-    return part("decision").then((m) => m.open(t, { set: taskSet, back: ret || back, chatName,
+    return part("decision").then((m) => m.open(t, { set: taskSet, back: ret || back, chatName, day: dayName,
       openChat: (x) => x.chat_now !== current && openSession(x.chat_now),
       ask: (title, hint, save) => textSheet(title, "", hint, save) })).catch((e) => toast(errText(e, "Не открылось"), 4000));
   }
@@ -349,7 +350,7 @@ function taskSheet(t, ret) {                            // ret — куда ве
   if (t.chat_now) a.push({ label: tr("Открыть чат «", "Open chat “") + chatName(t) + tr("»", "”"), icon: "chat", sub: tr("откуда пришла задача", "where the task came from"), run: () => t.chat_now !== current && openSession(t.chat_now) });
   if (!t.chat_now) a.push({ label: tr("Продолжить в чате", "Continue in a chat"), icon: "chat", sub: tr("новый чат — задача уже в поле ввода", "new chat — the task is already in the input"), run: () => {   // чата нет — новый
     document.querySelectorAll(".sheet-bg").forEach((x) => x.remove());
-    chatWith(["Задача: " + t.title, t.next && "Дальше: " + t.next, t.due && "Срок: " + t.due, t.link && "Источник: " + t.link, t.shot && "Снимок экрана: " + t.shot,
+    chatWith(["Задача: " + t.title, t.next && "Дальше: " + t.next, t.due && "Срок: " + dayName(t.due), t.link && "Источник: " + t.link, t.shot && "Снимок экрана: " + t.shot,
       t.accept && "Готово, когда: " + t.accept, t.point && "Уже сделано: " + t.point.text, ...(t.files || []).map((f) => "Файл: " + f),
       (t.accept || t.tries) && `Возьми её: gas-pult task take ${t.id}`].filter(Boolean).join("\n") + "\n");
   } });
@@ -368,7 +369,7 @@ function taskSheet(t, ret) {                            // ret — куда ве
   const more = () => { helpSheet("sheet.tasks"); sheet("Ещё: " + t.title, [{ label: "К карточке", icon: "back", run: () => taskSheet(t, ret) },
     ...(facts ? [{ info: true, icon: KIND_IC[t.kind] || "tasks", label: facts }] : []), ...second, ...runMore(t), del]); };
   sheet(t.title, [{ label: tr("К списку задач", "Back to tasks"), icon: "back", sub: tr("на то же место", "to the same place"), run: ret || back }, { info: true, icon: KIND_IC[t.kind] || "tasks", label: tr("Дальше: ", "Next: ") + (t.next || "—"),
-    sub: [ST_T[t.status], t.due ? tr("срок ", "due ") + t.due : ""].filter(Boolean).join(" · ") }, ...runRows(t), ...first,
+    sub: [ST_T[t.status], t.due ? tr("срок ", "due ") + dayName(t.due) : ""].filter(Boolean).join(" · ") }, ...runRows(t), ...first,
     { label: "Ещё…", icon: "more", sub: "срочно, ждёт меня, источник, удалить", run: more }]);
 }
 

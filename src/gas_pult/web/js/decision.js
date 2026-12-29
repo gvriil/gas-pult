@@ -80,18 +80,19 @@ export function recIndex(options, rec) {
 
 // ctx: { set(t, upd, okText), back(), chatName(t), openChat(t), ask(title, hint, save) } — из js/tasks.js
 export function open(t, ctx) {
+  const dd = (v) => (ctx.day ? ctx.day(v) : v);   // T676: срок — «30 дек.», не 2026-12-30
   css();
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.tasks");
   const ifs = [[tr("Да", "Yes"), t.if_yes], [tr("Нет", "No"), t.if_no], [tr("Позже", "Later"), t.if_later]].filter(([, v]) => v);
   const evid = ev(t.evidence);
   const extra = t.clarify ? [] : (t.options || []).filter((o) => !/^(да|нет)$/i.test(String(o).trim()));   // прежние варианты
   // «нужно уточнение» — без вариантов: пояснение — «Доработать…» (уходит в задачу и в её чат), закрыть нельзя случайно
-  const answered = t.answer ? `<p class="ans">${tr("Ваш ответ", "Your answer")}: «${esc(t.answer)}»${t.answer_at ? " · " + esc(t.answer_at) : ""}</p>` : "";
+  const answered = t.answer ? `<p class="ans">${tr("Ваш ответ", "Your answer")}: «${esc(t.answer)}»${t.answer_at ? " · " + esc(dd(String(t.answer_at).slice(0, 10)) + String(t.answer_at).slice(10, 16).replace(" ", ", ")) : ""}</p>` : "";
   const ST = { todo: tr("новая", "new"), doing: tr("в работе", "in progress"), waiting: tr("ждёт вас", "waiting for you"), done: tr("готово", "done") };
-  const mline = [ST[t.status] || t.status, t.due && tr("до ", "by ") + esc(t.due), t.chat_now && tr("из чата «", "from chat “") + esc(ctx.chatName(t)) + tr("»", "”")].filter(Boolean);
+  const mline = [ST[t.status] || t.status, t.due && tr("до ", "by ") + esc(dd(t.due)), t.chat_now && tr("из чата «", "from chat “") + esc(ctx.chatName(t)) + tr("»", "”")].filter(Boolean);
   const more = [t.why && `<p class="dp"><b>${tr("Зачем", "Why")}:</b> ${gloss(t.why)}</p>`,
     ifs.length && `<dl class="ifs">${ifs.map(([k, v]) => `<dt>${tr("Если", "If")} «${k}»</dt><dd>${gloss(v)}</dd>`).join("")}</dl>`,
-    (t.wait || t.due) && `<p class="dp"><b>${tr("Срок и цена ожидания", "Deadline and cost of waiting")}:</b> ${[t.due && tr("до ", "by ") + esc(t.due), t.wait && gloss(t.wait)].filter(Boolean).join(" · ")}</p>`,
+    (t.wait || t.due) && `<p class="dp"><b>${tr("Срок и цена ожидания", "Deadline and cost of waiting")}:</b> ${[t.due && tr("до ", "by ") + esc(dd(t.due)), t.wait && gloss(t.wait)].filter(Boolean).join(" · ")}</p>`,
     t.risk && `<p class="dp"><b>${tr("Риск", "Risk")}:</b> ${gloss(t.risk)}</p>`, t.undo && `<p class="dp"><b>${tr("Можно ли отменить", "Can it be undone")}:</b> ${gloss(t.undo)}</p>`,
     evid.length && `<ul class="evid">${evid.join("")}</ul>`].filter(Boolean);
   const pick = recIndex(extra, t.recommend);
