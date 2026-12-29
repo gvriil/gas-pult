@@ -16,12 +16,19 @@ import pytest
 def pytest_configure(config):
     """С ``-n`` замок берёт управляющий процесс (он знает, что прогон тяжёлый); рабочие наследуют «замок наш».
     Раньше его брал каждый рабочий — они ждали друг друга по одному, и прогон выглядел зависшим (29.12)."""
-    if not hasattr(config, "workerinput") and getattr(config.option, "numprocesses", None):
-        heavy_lock.hold("pytest", f"xdist -n {config.option.numprocesses}, {os.getcwd()}")
+    if hasattr(config, "workerinput") or not getattr(config.option, "numprocesses", None):
+        return
+    # число тестов управляющий процесс заранее не знает: тяжёлым считаем прогон без названных файлов (весь tests/),
+    # не точечный (указаны файлы или тесты) и не --collect-only — как правило heavy_lock «точечные идут без очереди»
+    if config.option.collectonly or not all(Path(a.split("::")[0]).is_dir() for a in config.args):
+        return
+    heavy_lock.hold("pytest", f"xdist -n {config.option.numprocesses}, {os.getcwd()}")
 
 
 def pytest_collection_finish(session):
     """Полный прогон — один на сервер (tests/heavy_lock.py): второй ждёт первого, точечные идут без очереди."""
+    if hasattr(session.config, "workerinput"):      # рабочий xdist: замок решает управляющий процесс
+        return
     if len(session.items) >= heavy_lock.BIG and not session.config.option.collectonly:
         heavy_lock.hold("pytest", f"{len(session.items)} тестов, {os.getcwd()}")
 
