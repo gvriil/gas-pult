@@ -382,6 +382,7 @@ function sSettings() {
     <div class="scn-opts">${sChip(false, 'data-caps="1"', T("caps.open"), ic("settings"))}</div>` : `<p class="s-lbl">${esc(T("set.simple"))}</p><p class="note">${esc(T("set.simple.sub"))}</p>
     <div class="scn-opts">${sChip(false, 'data-full="1"', T("set.simple.off"))}</div><p class="note">${esc(T("set.simple.off.sub"))}</p>`}
     ${meta?.space && meta?.role !== "owner" ? `<p class="s-lbl">${esc(T("dev.title"))}</p><p class="note">${esc(T("dev.sub"))}</p><div class="scn-opts">${sChip(false, 'data-device="1"', T("dev.open"), ic("phone"))}</div>` : ""}
+    ${[["hubBtnS", "set.hub", "chat"]].filter(([id]) => document.getElementById(id)).length ? `<div class="scn-opts">${[["hubBtnS", "set.hub", "chat"]].filter(([id]) => document.getElementById(id)).map(([id, k, i]) => sChip(false, `data-via="${id}"`, T(k), ic(i))).join("")}</div>` : ""}
     ${SIM.w ? `<div class="scn-opts">${sChip(false, 'data-bug="1"', T("set.bug"), ic("bug"))}</div>` : ""}
     <div class="scn-opts">${sChip(false, 'data-reload="1"', T("set.reload"), ic("refresh"))}${meta?.via === "browser" ? sChip(false, 'data-logout="1"', T("set.logout"), ic("power")) : ""}</div>`;
   sSheet(hv("simple.settings"), T("set.title"), html, async (b, bg) => {
@@ -389,6 +390,7 @@ function sSettings() {
     if (b.dataset.seff && SIM.w) { haptic("selectionChanged"); try { await api("/api/effort", { w: SIM.w, level: b.dataset.seff }); if (curS) curS.effort = b.dataset.seff; toast(T("set.mode.ok")); bg.remove(); return sSettings(); } catch (e) { return toast(e.message, 4000); } }
     if (b.dataset.theme) { store("theme", b.dataset.theme); applyTheme(); bg.remove(); return sSettings(); }
     if (b.dataset.font) { bg.remove(); return part("zoom").then(() => fontSheet()); }   // «Размер текста» A− / A+ и в простом режиме (T471)
+    if (b.dataset.via) { bg.remove(); return document.getElementById(b.dataset.via)?.click(); }   // «Мессенджер» и «Входящие» — из шапки на телефоне сюда (T636)
     if (b.dataset.reply) { bg.remove(); return sReply(); }
     if (b.dataset.full) { bg.remove(); return switchMode(false); }
     if (b.dataset.conn) { bg.remove(); return part("sconnect").then((m) => m.open()); }
