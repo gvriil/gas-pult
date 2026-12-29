@@ -382,7 +382,7 @@ function sSettings() {
     <div class="scn-opts">${sChip(false, 'data-caps="1"', T("caps.open"), ic("settings"))}</div>` : `<p class="s-lbl">${esc(T("set.simple"))}</p><p class="note">${esc(T("set.simple.sub"))}</p>
     <div class="scn-opts">${sChip(false, 'data-full="1"', T("set.simple.off"))}</div><p class="note">${esc(T("set.simple.off.sub"))}</p>`}
     ${meta?.space && meta?.role !== "owner" ? `<p class="s-lbl">${esc(T("dev.title"))}</p><p class="note">${esc(T("dev.sub"))}</p><div class="scn-opts">${sChip(false, 'data-device="1"', T("dev.open"), ic("phone"))}</div>` : ""}
-    ${[["hubBtnS", "set.hub", "chat"]].filter(([id]) => document.getElementById(id)).length ? `<div class="scn-opts">${[["hubBtnS", "set.hub", "chat"]].filter(([id]) => document.getElementById(id)).map(([id, k, i]) => sChip(false, `data-via="${id}"`, T(k), ic(i))).join("")}</div>` : ""}
+    ${[["hubBtnS", "set.hub", "chat"], ["inboxBtnS", "set.inbox", "bell"]].filter(([id]) => document.getElementById(id)).length ? `<div class="scn-opts">${[["hubBtnS", "set.hub", "chat"], ["inboxBtnS", "set.inbox", "bell"]].filter(([id]) => document.getElementById(id)).map(([id, k, i]) => sChip(false, `data-via="${id}"`, T(k), ic(i))).join("")}</div>` : ""}
     ${SIM.w ? `<div class="scn-opts">${sChip(false, 'data-bug="1"', T("set.bug"), ic("bug"))}</div>` : ""}
     <div class="scn-opts">${sChip(false, 'data-reload="1"', T("set.reload"), ic("refresh"))}${meta?.via === "browser" ? sChip(false, 'data-logout="1"', T("set.logout"), ic("power")) : ""}</div>`;
   sSheet(hv("simple.settings"), T("set.title"), html, async (b, bg) => {

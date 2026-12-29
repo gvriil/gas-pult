@@ -149,7 +149,11 @@ export function open(at) {                            // at — номер ра�
   if (wide()) return openWide(gs[at] ? at : 0, gs);
   if (at != null && gs[at]) { helpSheet("settings"); return sheet(gs[at].title, gs[at].items); }
   helpSheet("settings");
+  const phone = matchMedia("(max-width: 520px)").matches && !FOCUS;   // T645: кнопки, ушедшие из шапки телефона
   sheet("Настройки", [
+    ...(phone ? [["tasksTop", "Задачи", "tasks"], ["inboxBtn", "Входящие", "bell"], ["hubBtn", "Мессенджер", "chat"]]
+      .filter(([id]) => document.getElementById(id) && !(id === "tasksTop" && document.getElementById(id).hidden))
+      .map(([id, label, icon]) => ({ label, icon, run: () => document.getElementById(id).click() })) : []),
     ...gs.map((g) => ({ label: g.title, icon: g.icon, sub: brief(g.items),
       run: () => { helpSheet("settings"); sheet(g.title, g.items); } })),
     ...(meta?.via === "browser" ? [{ label: "Выйти на этом устройстве", icon: "power", run: () => confirmDanger("Выйти из пульта на этом устройстве?", async () => { await api("/api/logout", {}); showLogin(); }) }] : []),

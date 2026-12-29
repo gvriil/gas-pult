@@ -813,7 +813,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   @media (max-width: 520px) { #bugBtn { display: none; } }   /* «Сообщить об ошибке» на телефоне — только в «⋯» (T353) */
   /* T483: на экранах (не в чате) на телефоне — с «Назад» нет ни списка чатов, ни «Новый чат», тема — в настройках: заголовок не сжимается до нуля */
   @media (max-width: 520px) { .top:has(#backBtn:not([hidden])) #navBtn, .top:has(#backBtn:not([hidden])) #composeBtn, body:not(.in-chat) #themeTop { display: none !important; } }
-  @media (max-width: 520px) { body.in-chat #inboxBtn, body.in-chat #hubBtn, body.in-chat #themeTop, body.in-chat:not(.focus) #tasksTop { display: none !important; } }   /* телефон: в шапке чата мало места — колокольчик «Входящих» и «Мессенджер» остаются на главной (T332, T624); «Экран» терминала — всегда в шапке (владелец 24.12) */
+  @media (max-width: 520px) { #inboxBtn, #hubBtn, body.in-chat #themeTop, body:not(.focus) #tasksTop { display: none !important; } }   /* T645: и вне чата — «Настройки» всегда на экране; три кнопки — в «Настройках» */   /* телефон: в шапке чата мало места — колокольчик «Входящих» и «Мессенджер» остаются на главной (T332, T624); «Экран» терминала — всегда в шапке (владелец 24.12) */
   @media (max-width: 520px) { #demoBar > span { flex: 1 1 100%; white-space: normal; overflow: visible; } #demoBar { flex-wrap: wrap; white-space: normal; } }   /* пояснение целиком, кнопки — второй строкой (T569) */
   #demoX { display: inline-grid; vertical-align: middle; width: 44px; height: 44px; margin: -12px 0 -12px 4px; }   /* крестик в строке с текстом, не отдельной строкой и не сжимает текст (T314) */
   /* телефон: плашка демо — одна строка с многоточием, полный текст — по нажатию (19.12) */
@@ -902,7 +902,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sheet .hpill.insheet .i { color: var(--text-secondary); }
   .sheet.hp > h3:first-of-type, .sheet.hp > .sback + h3 { padding-right: 116px;  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* длинное имя — одна строка, пилюля «Подсказать» не наезжает (19.12) */
   @media (max-width: 480px) { .top .hpill span, .s-top .hpill span { display: none; } .top .hpill, .s-top .hpill { padding: 0 7px; min-width: 44px; min-height: 44px; justify-content: center; } .s-who small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }   /* 20.11: название чата не обрезается */
-  @media (max-width: 520px) { .s-top #hubBtnS { display: none; } }   /* простой режим на телефоне: «Мессенджер» — в «Настройках», в шапке остаётся место имени чата и статусу (T636) */
+  @media (max-width: 520px) { .s-top #hubBtnS, .s-top #inboxBtnS { display: none; } }   /* простой режим на телефоне: «Мессенджер» — в «Настройках», в шапке остаётся место имени чата и статусу (T636) */
   .help-bg { z-index: 35; }
   .help-bg { justify-content: center; }
   /* Шторка помощника поверх экрана — над нижней панелью, а не на ней: поле ввода и кнопки видны (задача 26).
