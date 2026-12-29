@@ -15,7 +15,7 @@ css.textContent = `
 .ib-chips button.on { border-color: var(--accent-primary); color: var(--accent-primary); background: var(--accent-soft); }
 .ib-row { display: block; width: 100%; text-align: left; padding: 10px 12px; margin: 0 0 6px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); background: var(--bg-surface); }
 .ib-w { position: relative; } .ib-w .ib-row { margin: 0 0 6px; padding-bottom: 46px; }
-.ib-mk { position: absolute; right: 10px; bottom: 16px; width: auto; left: auto; min-height: 36px; padding: 0 12px; display: inline-flex; align-items: center; gap: 4px; border-radius: var(--radius-pill); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--accent-primary); font: inherit; font-size: calc(13px * var(--fz, 1)); }
+.ib-mk { position: absolute; right: 10px; bottom: 16px; width: auto; left: auto; min-height: 44px; padding: 0 12px; display: inline-flex; align-items: center; gap: 4px; border-radius: var(--radius-pill); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--accent-primary); font: inherit; font-size: calc(13px * var(--fz, 1)); }
 .ib-row.un { border-color: color-mix(in srgb, var(--accent-primary) 45%, var(--border-subtle)); }
 .ib-row .h { display: flex; gap: 8px; align-items: baseline; font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); }
 .ib-row .h b { color: var(--text-primary); font-weight: 600; font-size: calc(14px * var(--fz, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

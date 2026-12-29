@@ -115,7 +115,7 @@ const WIDE_CSS = `.sheet.setwide { width: min(720px, calc(100vw - 32px)); max-wi
 .setwide .setpane > h3:first-of-type { margin: 12px 16px 8px; padding: 0 124px 0 0; font-size: calc(17px * var(--fz, 1)); color: var(--text-primary);
   text-transform: none; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .setwide .cancel, .setwide .sback { display: none; }
-.setwide .setx { position: absolute; top: 8px; right: 8px; z-index: 3; width: 32px; height: 32px; min-height: 0; padding: 0;
+.setwide .setx { position: absolute; top: 8px; right: 8px; z-index: 3; width: 44px; height: 44px; min-height: 0; padding: 0;
   border: 0; border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--text-secondary); display: grid; place-items: center; }`;
 const wide = () => split() && innerWidth >= 900;
 function openWide(at, gs) {
