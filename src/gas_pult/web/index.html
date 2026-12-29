@@ -4264,6 +4264,7 @@ async function loadContent() {
     padDock();
   } catch (e) {
     if ((e.net || e.name === "TimeoutError" || e.name === "AbortError") && $("content").firstElementChild && !$("content").querySelector(".empty, .skel")) return;   // при обрыве — оставляем то, что видно
+    if (e.net && !netBad) { netBad = true; lastOk = Math.min(lastOk, Date.now() - 20000); $("net").hidden = false; const cs = cur(); if (cs) paintSession(cs); if (SIM.on) sHead(); }   // T662: шапка не врёт «работает» без связи
     const kept = e.net && tab === "chat" ? readHist(id) : null, queued = e.net && tab === "chat" && pending.some((x) => x.w === current);
     if (kept || queued) {                                // чат открыт без связи: видна сохранённая переписка и очередь отправки, есть «Повторить» (T325, T566)
       hist = kept?.items || []; histMore = false; renderChat(true);

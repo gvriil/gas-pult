@@ -197,8 +197,8 @@ export async function send() {
     if (p) store("lastProj", dr.proj);
     store("lastProfile", dr.model ? "" : dr.profile || ""); store("lastEffort", dr.effort || ""); store("lastMcpOff", JSON.stringify(off));
     await openSession(d.id);                          // черновик гаснет в show()
+    if (current !== d.id) return;                     // T663: ушли в другое окно — черновик «new» не стираем
     if (typeof OB !== "undefined") OB?.forget("new"); // первое сообщение — уже у этого чата
-    if (current !== d.id) return;
     $("input").value = text; files = keep; renderFiles(); grow();
     await sendText();
   } catch (e) { sendError(e, send); }               // текст — в поле; строка ошибки у поля и «Повторить»
