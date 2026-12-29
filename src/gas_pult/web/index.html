@@ -818,7 +818,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   @media (max-width: 520px) { #demoBar > span { flex: 1 1 100%; white-space: normal; overflow: visible; } #demoBar { flex-wrap: wrap; white-space: normal; } }   /* пояснение целиком, кнопки — второй строкой (T569) */
   #demoX { display: inline-grid; vertical-align: middle; width: 44px; height: 44px; margin: -12px 0 -12px 4px; }   /* крестик в строке с текстом, не отдельной строкой и не сжимает текст (T314) */
   /* телефон: плашка демо — одна строка с многоточием, полный текст — по нажатию (19.12) */
-  @media (max-width: 520px) { #demoBar { display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+  @media (max-width: 520px) { #demoBar { display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; flex-wrap: nowrap; }
     #demoBar > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
     #demoBar.open { white-space: normal; flex-wrap: wrap; } #demoBar.open > span { overflow: visible; flex-basis: 100%; }
     #demoBar > :not(span) { flex: none; } }
