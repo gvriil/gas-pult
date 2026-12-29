@@ -3,7 +3,7 @@
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
-INDEX = (WEB / "index.html").read_text(encoding="utf-8")
+INDEX = (WEB / "index.html").read_text(encoding="utf-8") + (WEB / "js/projviews.js").read_text(encoding="utf-8")
 
 
 def test_one_quiet_sleep_state():
@@ -35,7 +35,8 @@ def test_review_fixes():
     w = INDEX[INDEX.index("function wakeChat(id) {"):INDEX.index("const wakeOnOpen")]
     assert "catch (err) { await refresh(); if (asleep(id))" in w
     assert '["idle", "dialog", undefined].includes(' in w and "WAKE_ERR.delete(id); return true;" in w
-    r = INDEX[INDEX.index("async function resumeWith("):INDEX.index("async function chatView(")]
+    proj = (WEB / "js" / "projviews.js").read_text(encoding="utf-8")        # resumeWith вынесена из ядра
+    r = proj[proj.index("async function resumeWith("):]
     assert r.index("catch (e)") < r.index("bg?.remove()")                    # шторка закрывается только после успеха
     c = INDEX[INDEX.index("async function loadContent() {"):INDEX.index("// Экран — контрастный терминал")]
     assert c.index('else part("cards")') < c.index("renderChat(true)")      # причина — под перепиской, а не вместо
