@@ -69,7 +69,7 @@ def test_decision_back_on_top_and_mic_hidden_on_connections_t549_t558():
 def test_decision_one_back_accent_first_tile_text_wraps_t581_t583_t584():
     conn = (WEB / "js" / "connections.js").read_text(encoding="utf-8")
     assert DEC.count('data-a="back"') == 1                           # кнопка возврата одна — сверху
-    assert '`<button class="btn${i ? " ghost" : ""}" data-o=' in DEC  # акцент только у первого варианта
+    assert '`<button class="btn${i === pick ? "" : " ghost"}" data-o=' in DEC  # акцент — у рекомендованного (T673)
     assert "-webkit-line-clamp: 2" in conn                            # пояснение плитки — до двух строк
 
 
