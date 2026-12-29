@@ -71,6 +71,20 @@ def test_e2e_toast_retry_and_health_block_on_network_failure():
             }""")
             txt = pg.inner_text("#hbx")
             assert "Повторить" in txt and "Нет связи" not in txt and "HTTP" not in txt, txt
+            pg.evaluate("() => { window.api = window.__real; }")
+            pg.evaluate("part('hub').then((m) => m.open())")
+            pg.wait_for_selector(".hub-list")
+            pg.evaluate("""() => {      // действие проходит, а перечитать список не выходит
+                const bg = document.querySelector(".hub-list").closest(".hub-bg");
+                bg.insertAdjacentHTML("beforeend",
+                    '<input id="hubName" value="Тест"><button id="mk" data-create="human">+</button>');
+                window.api = (path, body) => body ? Promise.resolve({ id: "x" })
+                    : Promise.reject(Object.assign(new Error("x"), { net: true }));
+            }""")
+            pg.click("#mk")
+            pg.wait_for_selector(".toast .toast-undo")
+            note = pg.inner_text(".toast")
+            assert note.startswith("Действие выполнено, но список не обновился. Нет связи"), note
             b.close()
     finally:
         srv.shutdown()

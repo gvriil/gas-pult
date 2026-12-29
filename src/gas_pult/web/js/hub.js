@@ -1111,7 +1111,7 @@ async function reloadList() {                            // только пер�
   if (loadErr) return listFail();
   paint(); if (sel) view(sel.id);
 }
-const listFail = () => toast(errText(loadErr, tr("hub.list_fail", "Действие выполнено, но список не обновился")), 7000,
+const listFail = () => toast(tr("hub.list_fail", "Действие выполнено, но список не обновился") + ". " + errText(loadErr, tr("Причина неизвестна", "Unknown reason")), 7000,
   { label: tr("Повторить", "Retry"), run: reloadList });
 
 async function post(path, body, then) {
