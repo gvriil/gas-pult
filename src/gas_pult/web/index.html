@@ -902,6 +902,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sheet .hpill.insheet .i { color: var(--text-secondary); }
   .sheet.hp > h3:first-of-type, .sheet.hp > .sback + h3 { padding-right: 116px;  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* длинное имя — одна строка, пилюля «Подсказать» не наезжает (19.12) */
   @media (max-width: 480px) { .top .hpill span, .s-top .hpill span { display: none; } .top .hpill, .s-top .hpill { padding: 0 7px; min-width: 44px; min-height: 44px; justify-content: center; } .s-who small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }   /* 20.11: название чата не обрезается */
+  @media (max-width: 520px) { .s-top #hubBtnS { display: none; } }   /* простой режим на телефоне: «Мессенджер» — в «Настройках», в шапке остаётся место имени чата и статусу (T636) */
   .help-bg { z-index: 35; }
   .help-bg { justify-content: center; }
   /* Шторка помощника поверх экрана — над нижней панелью, а не на ней: поле ввода и кнопки видны (задача 26).
