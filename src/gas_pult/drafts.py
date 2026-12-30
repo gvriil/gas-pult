@@ -121,6 +121,8 @@ if op == "list":
                  "age": int(age), "pane": str(r.get("pane", ""))[:12]}
             if st == "failed":
                 x["error"] = str(r.get("error", ""))[:300]
+            elif st == "done" and r.get("result"):
+                x["result"] = str(r["result"])[:1200]
             recent.append(x)
     recent.sort(key=lambda x: x["age"])
     out({"drafts": items[-50:], "recent": recent[:20]})

@@ -120,6 +120,10 @@ class IMAP(socketserver.StreamRequestHandler):
                 continue
             if t == "UNSEEN":
                 out = [m for m in out if "\\Seen" not in m["flags"]]
+            elif t == "HEADER":
+                v = toks[i + 2].strip('"') if i + 2 < len(toks) else ""
+                out = [m for m in out if v in str(_msg(m["raw"])[toks[i + 1].strip('"')])]
+                i += 2
             elif t in ("FROM", "SUBJECT", "TEXT", "SINCE"):
                 v = toks[i + 1] if i + 1 < len(toks) else ""
                 v = next(vals).decode() if v == "<LIT>" else v.strip('"')
@@ -173,13 +177,17 @@ class SMTP(socketserver.StreamRequestHandler):
                     self.w(f"535 5.7.8 bad credentials {pw}")
                 else:
                     self.w("235 2.7.0 ok")
+            elif cmd == "RCPT" and SMTP.mode == "rcptfail" and "bad@" in line:
+                self.w("550 5.1.1 no such user")
             elif cmd == "DATA":
                 self.w("354 go")
                 body = b""
                 while (x := self.rfile.readline()) != b".\r\n":
                     body += x
                 SMTP.seen.append(body.decode())
-                self.w("250 queued")
+                if SMTP.mode == "drop":                  # обрыв после передачи письма: ответа нет
+                    return
+                self.w("250 2.0.0 Ok: queued as Q123")
             elif cmd == "QUIT":
                 self.w("221 bye")
                 return
@@ -405,7 +413,13 @@ def test_send_only_after_confirmation(env):
     _confirm(d["id"], env)
     (r,) = rpc([call("mail_apply", {"id": d["id"]})], env | {"GAS_MAIL_WRITE": "1"})
     assert body(r)["message_id"].endswith("@example.ru>")
-    assert SMTP.seen.count("DATA") == 1 and SMTP.seen.count("RCPT") == 1 and not imap_writes()
+    out = body(r)
+    assert out["status"] == "принято сервером отправки" and "queued as Q123" in out["smtp_reply"]
+    assert out["sent_copy"].startswith("добавлена в «Отправленные»")       # копию кладёт код, а не «сервер сам»
+    assert SMTP.seen.count("DATA") == 1 and SMTP.seen.count("RCPT") == 1
+    (w,) = imap_writes()
+    assert w["cmd"] == "APPEND" and "\\Seen" in w["line"] and "\\Draft" not in w["line"]
+    assert _msg(w["lits"][0].decode())["Message-ID"] == out["message_id"]
     sent = _msg(SMTP.seen[SMTP.seen.index("DATA") + 1])
     assert sent["To"] == "s.ivanov@example.org" and "до 18:00" in sent.get_content()
 
@@ -428,3 +442,71 @@ def test_propose_validation(env):
                                                       "body": "т"})], env)
     assert "не больше 10" in err(r1) and "неверный адрес" in err(r2) and "пустой текст" in err(r3)
     assert "неверный адрес" in err(r4) and not SMTP.seen and not imap_writes()
+
+
+def _send_letter(env, to, extra_env=None):
+    (r,) = rpc([call("mail_propose_send", {"to": to, "subject": "т", "body": "Текст письма"})], env)
+    pid = body(r)["id"]
+    _confirm(pid, env)
+    (r,) = rpc([call("mail_apply", {"id": pid})], env | {"GAS_MAIL_WRITE": "1"} | (extra_env or {}))
+    return pid, r
+
+
+def test_send_refused_recipient_sends_nobody(env):
+    """Один адрес отклонён — письмо не уходит никому: без «частично отправлено» и без копии."""
+    SMTP.mode = "rcptfail"
+    _pid, r = _send_letter(env, ["ok@example.com", "bad@example.com"])
+    assert "НЕ отправлено никому" in err(r) and "bad@example.com" in err(r)
+    assert "DATA" not in SMTP.seen and not imap_writes()
+
+
+def test_send_drop_after_data_is_unknown_not_sent(env):
+    """Обрыв после передачи письма: итог неизвестен — прямо так и пишем, копию не кладём, «готово» не ставим."""
+    SMTP.mode = "drop"
+    pid, r = _send_letter(env, ["a@example.com"])
+    assert "НЕИЗВЕСТНО" in err(r) and "не отправлять повторно" in err(r) and not imap_writes()
+    root = Path(env["GAS_CONFIRM_DIR"]) / "mail"
+    assert (root / f"{pid}.failed").exists() and not (root / f"{pid}.done").exists()
+
+
+def test_sent_copy_not_duplicated(env, monkeypatch):
+    """Копию кладём один раз: поиск по Message-ID, нашли (Gmail кладёт сам, или второй вызов) — не добавляем."""
+    monkeypatch.setenv("GAS_MAIL_KEY_DIR", env["GAS_MAIL_KEY_DIR"])
+    msg = mail_mcp._build({"from": USER, "to": ["a@example.com"], "subject": "т", "body": "x"})
+    assert mail_mcp._save_sent(None, msg).startswith("добавлена")
+    assert mail_mcp._save_sent(None, msg).startswith("уже есть")
+    assert len(imap_writes()) == 1 and len(IMAP.box["Отправленные"]) == 1
+
+
+def test_done_record_keeps_server_reply(env):
+    """Статус берётся из записи .done (ответ SMTP, адресаты, копия), а не из слов модели."""
+    pid, _r = _send_letter(env, ["a@example.com"])
+    rec = json.loads((Path(env["GAS_CONFIRM_DIR"]) / "mail" / f"{pid}.done").read_text())
+    res = json.loads(rec["result"])
+    assert res["status"] == "принято сервером отправки" and res["recipients"] == ["a@example.com"]
+    assert "queued as Q123" in res["smtp_reply"] and res["message_id"].startswith("<")
+
+
+def test_yes_runs_once_by_panel_code(monkeypatch):
+    """«Да» исполняет код панели; повторные нажатия, пока идёт отправка, второй отправки не запускают."""
+    import threading
+    import time
+
+    from gas_pult import inbox
+    calls, gate = [], threading.Event()
+
+    def apply(a):
+        calls.append(a["id"])
+        gate.wait(2)
+        return {"status": "принято сервером отправки"}
+    monkeypatch.setattr(mail_mcp, "apply", apply)
+    monkeypatch.setattr("gas_pult.connectors._core.settle", lambda *a, **k: None)
+    ts = [threading.Thread(target=inbox.run_own, args=("mail", "abc123abc123")) for _ in range(3)]
+    for t in ts:
+        t.start()
+        time.sleep(0.05)
+    gate.set()
+    for t in ts:
+        t.join()
+    assert calls == ["abc123abc123"] and "mail:abc123abc123" not in inbox._running
+    assert inbox.AUTO_SVC == ("mail", "tgself")

@@ -356,19 +356,36 @@ def is_own(data: Path, svc: str, pid: str) -> bool:
     return isinstance(d, dict) and f"{svc}:{pid}" in d
 
 
+AUTO_SVC = ("mail", "tgself")       # «Да» на отправку почты и Telegram владельца исполняет код панели, не модель
+_running: set[str] = set()          # уже запущено: второе нажатие «Да» не запускает вторую отправку
+_run_lock = threading.Lock()
+
+
 def run_own(svc: str, pid: str) -> None:
-    """Выполнить подтверждённый «Да» черновик из «Входящих». Итог (.done / .failed) пишет сам исполнитель;
-    сбой — «Не удалось» и «Повторить» в панели."""
+    """Выполнить подтверждённый «Да» черновик (из «Входящих» или отправку из чата). Итог (.done / .failed) пишет
+    сам исполнитель; сбой — «Не удалось» и «Повторить» в панели. Один черновик — один запуск."""
     from gas_pult.connectors import _core
+    key = f"{svc}:{pid}"
+    with _run_lock:
+        if key in _running:
+            return
+        _running.add(key)
     try:
         if svc == "mail":
             from gas_pult.connectors import mail_mcp
-            mail_mcp.apply({"id": pid})
-            _core.settle(svc, pid)
+            res = mail_mcp.apply({"id": pid})
+            _core.settle(svc, pid, result=json.dumps(res, ensure_ascii=False))
+        elif svc == "tgself":
+            from gas_pult.connectors import tgself_mcp
+            res = tgself_mcp._apply(pid)
+            _core.settle(svc, pid, result=json.dumps(res, ensure_ascii=False))
         else:
             M.call(svc, "apply", timeout=90, id=pid)
     except Exception as e:
         _core.settle(svc, pid, error=(str(e) or type(e).__name__)[:200])
+    finally:
+        with _run_lock:
+            _running.discard(key)
 
 
 def make_task(row: dict, tasks, by: str = "owner") -> dict:
