@@ -1317,7 +1317,7 @@ async function sendMsg(btn) {                           // нажатие — о
       : tr("hub.send.sending_to", "Отправляется: {svc} · {to}…", { svc: svcTitle(r.svc), to: r.to });
     watchSend(r.op || sendOp.id, note, btn.dataset.send, text);
   } catch (e) {
-    note.textContent = errText(e, tr("Не отправилось", "Not sent")); toast(note.textContent, 5000);
+    note.textContent = sendErr(e, tr("Не отправилось", "Not sent")); toast(note.textContent, 5000);
     if (/Результат неизвестен/.test(e.message)) { forceKey = key; btn.textContent = tr("hub.send.force", "Отправить всё равно"); btn.classList.add("hub-force"); }
     btn.disabled = false;
   } finally { busy = false; syncComposer(); }

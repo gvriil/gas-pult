@@ -123,7 +123,7 @@ export function open(t, ctx) {
     try {
       if (t.chat_now) await api("/api/send", { w: t.chat_now, text });
       bg.remove(); await ctx.set(t, { answer: text, answer_at: now(), ...upd }, ok);
-    } catch (e) { toast(errText(e, tr("Не отправлено", "Not sent")), 5000); }
+    } catch (e) { toast(sendErr(e, tr("Не отправлено", "Not sent")), 5000); }
   };
   bg.addEventListener("click", (e) => {
     if (e.target === bg) return bg.remove();
