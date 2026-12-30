@@ -136,7 +136,7 @@ def test_ui_shows_button_to_people_and_skips_tracks():
     root = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
     html, js = (root / "index.html").read_text("utf-8"), (root / "js" / "tasks.js").read_text("utf-8")
     assert "b.hidden = !PERS() || SIM.on;" in html and 'sb.hidden = !PERS() || !SIM.on;' in html
-    assert 'if (meta?.role === "owner") api("/api/tracks")' in js                  # «Поручения» — только владельцу
+    assert 'if (meta?.role === "owner") trkLoad();' in js                  # «Поручения» — только владельцу
 
 def test_inbox_make_task_goes_to_personal_list(web, monkeypatch):  # noqa: F811
     from gas_pult import inbox

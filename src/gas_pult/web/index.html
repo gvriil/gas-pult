@@ -6011,6 +6011,7 @@ function paintCalKeys() { part("calkeys").then(async (m) => { const h = await m.
 $("integrationsView").addEventListener("click", (e) => {
   const cd = e.target.closest("[data-card]"); if (cd) return CONN?.card(mcpData, cd.dataset.card);
   const rm = e.target.closest("[data-rm]"), p = e.target.closest("[data-p]"), c = e.target.closest("[data-c]"), more = e.target.closest("[data-more]");
+  const rc = e.target.closest("[data-recheck]"); if (rc) return busy(rc, "Проверяю…", () => loadMcp(true));   // «Проверить» на карточке сбоя (T717)
   const rf = e.target.closest("#mcpRefresh"); if (rf) return busy(rf, "Проверяю…", () => loadMcp(true));
   const ck = e.target.closest("[data-calkey]"); if (ck) return part("calkeys").then((m) => m.calendarSheet(ck.dataset.calkey, ck.classList.contains("on"), paintCalKeys));
   if (rm) {
