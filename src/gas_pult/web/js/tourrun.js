@@ -86,7 +86,7 @@ function showTourOffer() {
   // не поверх открытого окна (T422)
   let kind = tourKind();
   const box = document.createElement("div"); box.className = "tour-offer"; box.id = "tourOffer";
-  box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Предложение пройти тур");
+  box.setAttribute("role", "region"); box.setAttribute("aria-label", "Предложение пройти тур");
   box.innerHTML = `<div class="row">${ic("spark")}<div class="ctext"><b>Пройти короткий тур?</b>
       <div class="meta">Минута — главное о панели. Повторить — «? Подсказать» или «Настройки» → «Пройти тур».</div></div>
       <button class="icon" data-tno aria-label="Не сейчас">${ic("x", "s16")}</button></div>
@@ -99,7 +99,11 @@ function showTourOffer() {
     if (b.hasAttribute("data-tno")) return no();
     if (b.hasAttribute("data-tgo")) { store("tourKind", kind); startTour(kind); }
   });
-  box.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); no(); } });
+  const onEsc = (e) => {                                // T730: Esc закрывает предложение и без фокуса на нём
+    if (!box.isConnected) return document.removeEventListener("keydown", onEsc);
+    if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".sheet-bg, .pop")) { document.removeEventListener("keydown", onEsc); no(); }
+  };
+  document.addEventListener("keydown", onEsc);
   notice(box);
 }
 

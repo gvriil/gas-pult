@@ -18,7 +18,7 @@ export async function open() {
     return;
   }
   sSheet("simple.settings", T("s.conn.title"), `<p class="note">${esc(T("s.conn.admin"))}</p>
-    ${FOCUS ? "" : `<p class="s-lbl">${esc(LT("s.conn.pick", "Что подключить?"))}</p><div class="scn-opts" role="group">${["Почта", "Telegram", "WhatsApp", "Другое"].map((x) => `<button class="scn-opt" type="button" data-svc="${x}" aria-pressed="false">${x}</button>`).join("")}</div>
+    ${FOCUS ? "" : `<p class="s-lbl">${esc(LT("s.conn.pick", "Что подключить?"))}</p><div class="scn-opts" role="group">${[["Почта", "mail"], ["Telegram", ""], ["WhatsApp", ""], ["Другое", "other"]].map(([x, k]) => `<button class="scn-opt" type="button" data-svc="${x}" aria-pressed="false">${k ? esc(LL("s.svc." + k, x)) : x}</button>`).join("")}</div>
     <div class="scn-opts"><button class="btn ghost" type="button" data-ask="1">${ic("mail")}<span>${esc(T("s.conn.ask"))}</span></button></div>`}`,
   async (b, bg) => {
     const sv = b.closest("[data-svc]");                // T708: сначала выбрать, что подключить, — заявка сразу понятна

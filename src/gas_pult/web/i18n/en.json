@@ -1,4 +1,10 @@
 {
+ "start.fail": "Could not load the panel",
+ "start.fail.none": "The server did not answer",
+ "start.retry": "Try again",
+ "start.loading": "Loading…",
+ "s.svc.mail": "Mail",
+ "s.svc.other": "Other",
  "ov.it.access": "Claude subscription: access",
  "ov.acc.closed": "The subscription is not paid: the Claude agent cannot use it.",
  "ov.acc.ok": "The latest Claude reply in agent journals is newer than any access error. Journals do not tell subscription replies from API-key replies.",
