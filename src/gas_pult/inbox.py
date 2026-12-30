@@ -271,6 +271,9 @@ def pult_tab(push, uid, limit: int = 30) -> list[dict]:
              "w": x.get("w", "")} for x in reversed(box[-limit:])]
 
 
+REPLY_MAX = 4000                                      # одно сообщение мессенджера
+
+
 def reply(row: dict, text: str) -> dict:
     """Ответ на строку ленты — черновик, который человек подтверждает «Да» в панели. Сам ничего не отправляет."""
     from gas_pult.connectors import _core
@@ -288,7 +291,9 @@ def reply(row: dict, text: str) -> dict:
         return mail_mcp.propose_send({"box": box, "to": [row["addr"]], "body": text, "reply_to_uid": uid})
     if svc not in M.SERVICES:
         raise ValueError("на этот канал ответить нельзя")
-    return _core.propose(svc, "send", {"chat": chat, "text": text[:4000]},
+    if len(text) > REPLY_MAX:                          # хвост не режем молча: человек подтверждает весь текст
+        raise ValueError(f"ответ длиннее {REPLY_MAX} знаков — сократите или отправьте двумя сообщениями")
+    return _core.propose(svc, "send", {"chat": chat, "text": text},
                          f"Отправить в {_title(svc)} «{row['from']}»: {text[:300]}")
 
 

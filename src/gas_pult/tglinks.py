@@ -148,6 +148,48 @@ def _pieces(text: str, limit: int) -> list[str]:
     return out
 
 
+def _cost(s: str) -> int:
+    """Длина в HTML-сообщении: Telegram считает единицы UTF-16 (эмодзи — две), «<», «>», «&» экранируются."""
+    return len(html.escape(s, quote=False).encode("utf-16-le")) // 2
+
+
+def pieces(text: str, limit: int = LIMIT) -> list[str]:
+    """Простой текст → куски не длиннее ``limit``, без потерь: склеенные куски — тот же текст. Режем по строке, нет
+    строки — по пробелу, нет и его — по знаку."""
+    out, rest = [], str(text)
+    while _cost(rest) > limit:
+        n = used = 0
+        for ch in rest:
+            used += _cost(ch)
+            if used > limit:
+                break
+            n += 1
+        at = next((k for k in (rest.rfind("\n", 0, n) + 1, rest.rfind(" ", 0, n) + 1) if k > n // 2), max(n, 1))
+        out.append(rest[:at])
+        rest = rest[at:]
+    return [*out, rest]
+
+
+def quoted(head: str, text: str, note: str = "", limit: int = LIMIT) -> list[str]:
+    """«Вот что уйдёт» → сообщения Telegram (HTML): заголовок, ВЕСЬ текст цитатой, пометка. Ничего не режется и не
+    сворачивается (владелец 30.12: «нужно иметь возможность его полностью прочитать»): не влез — следующим."""
+    def quote(s: str) -> str:
+        return f"<blockquote>{html.escape(s, quote=False)}</blockquote>"
+
+    blocks = [html.escape(p, quote=False) for p in pieces(head, limit)]
+    if text.strip():
+        blocks += [quote(p) for p in pieces(text.strip(), limit - len(quote("")))]
+    if note:
+        blocks.append(html.escape(note, quote=False))
+    out = blocks[:1]
+    for b in blocks[1:]:
+        if (len(out[-1].encode("utf-16-le")) + len(b.encode("utf-16-le"))) // 2 + 1 <= limit:
+            out[-1] += "\n" + b
+        else:
+            out.append(b)
+    return out
+
+
 def answer_html(text: str) -> str:
     """Ответ Claude (markdown как есть) → HTML для Telegram (parse_mode=HTML), одной строкой."""
     return "\n".join(_pieces(text, 10 ** 9))

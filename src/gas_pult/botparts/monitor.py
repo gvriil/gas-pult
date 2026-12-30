@@ -292,7 +292,9 @@ class MonitorPart:
 
     DRAFT_SVC: ClassVar[dict[str, str]] = {
         "whatsapp": "WhatsApp", "notion": "Notion", "mail": "Почта", "tgself": "Telegram", "telegram": "Telegram",
-        "signal": "Signal", "cal": "Календарь", "mac": "Компьютер", "max": "MAX", "vk": "VK"}
+        "signal": "Signal", "cal": "Календарь", "mac": "Компьютер", "max": "MAX", "maxweb": "MAX", "vk": "VK",
+        "tgbiz": "Telegram для бизнеса", "moysklad": "МойСклад", "bitrix24": "Битрикс24", "amocrm": "amoCRM",
+        "wildberries": "Wildberries", "ozon": "Ozon", "cdek": "СДЭК", "docs": "Документы"}
 
     def drafts_notify_safe(self):
         """Сбой уведомления о черновиках не должен останавливать остальной цикл монитора (как agent_watch_tick)."""
@@ -303,7 +305,9 @@ class MonitorPart:
 
     def drafts_notify_tick(self):
         """Черновик коннектора ждёт «Да» владельца — сообщение в его каналы со ссылкой в панель (владелец 20.12:
-        черновик WhatsApp ждал, а карточку никто не видел). Раз в 20 с; про каждый — один раз (след в данных)."""
+        черновик WhatsApp ждал, а карточку никто не видел). Раз в 20 с; про каждый — один раз (след в данных).
+        Кому и весь текст — целиком (владелец 30.12: «нужно иметь возможность его полностью прочитать»), кнопка — сразу
+        на этот черновик. Не дошло из-за паузы Telegram или связи — повторим в следующий проход."""
         now = time.time()
         if now - getattr(self, "_dn_at", 0) < 20:
             return
@@ -323,14 +327,20 @@ class MonitorPart:
         if not new:
             return
         panel = self.panel_url()
-        for x in new[:5]:
-            what = " ".join(str(x.get("summary") or x.get("action") or "").split())[:200]
+        for x in new[:5]:                               # остальные — в следующий проход, а не молча мимо
+            key, full = f"{x['svc']}:{x['id']}", str(x.get("text") or "")
+            what = " ".join(str(x.get("head") or x.get("summary") or x.get("action") or "").split())
             text = f"✋ Ждёт вашего «Да»: {self.DRAFT_SVC.get(x['svc'], x['svc'])} — {what}"
-            btn = {"text": "📱 Открыть и нажать «Да»", "web_app": {"url": panel}}
+            if x.get("to_id") and x["to_id"] not in what:
+                text += f"\nКому (id): {x['to_id']}"
+            note = (f"Показано начало: весь текст длиннее {len(full)} знаков, поэтому «Да» закрыто. Попросите агента "
+                    "сократить или разбить." if x.get("text_cut") else "")
+            url = f"{panel}{'&' if '?' in panel else '?'}draft={key}"
+            btn = {"text": "📱 Открыть и нажать «Да»", "web_app": {"url": url}}
             kw = {"reply_markup": {"inline_keyboard": [[btn]]}} if panel else {}
-            self.broadcast(text, kind="dialog", **kw)
-        for x in new:
-            seen[f"{x['svc']}:{x['id']}"] = now
+            if self.broadcast(text, kind="dialog", quote=(full, note), w=f"draft:{key}", **kw) is False:
+                break
+            seen[key] = now
         seen = dict(sorted(seen.items(), key=lambda kv: kv[1])[-300:])
         try:
             f.write_text(json.dumps(seen), encoding="utf-8")

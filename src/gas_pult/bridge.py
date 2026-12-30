@@ -88,7 +88,7 @@ def write_draft(tool: str, args: dict) -> tuple[dict, str]:
         folder = _one(args.get("folder"), 100, "folder")
         clean = {"title": title, "body": body, **({"folder": folder} if folder else {})}
         text = f"СОЗДАТЬ заметку «{title}» в папке «{folder or 'по умолчанию'}»" + \
-               (f"; текст ({len(body)} зн.): {body[:200]}{'…' if len(body) > 200 else ''}" if body else "")
+               (f"; текст ({len(body)} зн.): {body}" if body else "")          # целиком: это подтверждает человек
         return clean, text
     lst, due = _one(args.get("list"), 100, "list"), str(args.get("due") or "").strip()
     if due and not _DUE.match(due):
@@ -99,7 +99,7 @@ def write_draft(tool: str, args: dict) -> tuple[dict, str]:
     clean = {"title": title, **({"list": lst} if lst else {}), **({"due": due} if due else {}),
              **({"notes": notes} if notes else {})}
     text = f"СОЗДАТЬ напоминание «{title}» в списке «{lst or 'по умолчанию'}»" + \
-           (f", срок {due.replace('T', ' ')}" if due else "") + (f"; заметка: {notes[:200]}" if notes else "")
+           (f", срок {due.replace('T', ' ')}" if due else "") + (f"; заметка: {notes}" if notes else "")
     return clean, text
 
 
@@ -216,6 +216,7 @@ RISKY = re.compile(r"(?<!\w)(отправ|оплат|удал|купи|поку�
 _REF = re.compile(r"^(?:f\d+)?e\d+$")
 _SNAP_REF = re.compile(r'^\s*- (?P<role>[\w-]+)(?: "(?P<name>(?:[^"\\]|\\.)*)")?.*?\[ref=(?P<ref>\w+)\]')
 _SEARCH = re.compile(r"поиск|найти|search|find", re.I)
+_SECRET_FIELD = re.compile(r"парол|пин|секрет|\bкод|cvv|cvc|password|passcode|\bpin\b|secret|token|\bcode\b|otp", re.I)
 CODE_TOOLS = ("browser_evaluate", "browser_run_code", "browser_run_code_unsafe")
 GATED = {"browser_click", "browser_type", "browser_press_key", "browser_file_upload", "browser_drop",
          "browser_handle_dialog", *CODE_TOOLS}
@@ -536,16 +537,17 @@ class Hub:
         return got
 
     def risky(self, did: str, tool: str, a: dict) -> str | None:
-        """Действие, после которого что-то уходит, оплачивается или удаляется, — текст для человека; иначе None."""
+        """Действие, после которого что-то уходит, оплачивается или удаляется, — текст для человека; иначе None.
+        Код, файлы и вводимый текст — целиком (30.12): подтверждать то, чего не видно, нельзя."""
         pg = self.pages.get(did) or {}
         where = f" — страница «{pg.get('title') or '—'}» {pg.get('url') or ''}".rstrip()
         desc = str(a.get("element") or "")[:120]
         if tool in CODE_TOOLS:
-            return f"ВЫПОЛНИТЬ КОД на странице{where}: {str(a.get('function') or a.get('code') or '')[:300]}"
+            return f"ВЫПОЛНИТЬ КОД на странице{where}: {a.get('function') or a.get('code') or ''}"
         if "mouse_click" in tool or "mouse_down" in tool:
             return f"НАЖАТЬ мышью в точку {a.get('x')}, {a.get('y')}{where}"
         if tool in ("browser_file_upload", "browser_drop") and (a.get("paths") or a.get("data")):
-            files = ", ".join(str(x) for x in (a.get("paths") or []))[:300]
+            files = ", ".join(str(x) for x in (a.get("paths") or []))
             return f"ЗАГРУЗИТЬ НА САЙТ {('файлы ' + files) if files else 'данные'}{where}"
         if tool == "browser_handle_dialog" and a.get("accept"):
             return f"НАЖАТЬ «ОК» в окне сайта{where}"
@@ -563,7 +565,10 @@ class Hub:
                 self.pages.setdefault(did, {"url": "", "title": "", "refs": {}, "typed": None})["typed"] = \
                     (role or "", name or desc)
             if a.get("submit") and not searchy(role or "", f"{name} {desc}"):
-                return f"ВВЕСТИ текст и нажать Enter (отправить форму) в поле «{name or desc}»{where}"
+                typed = str(a.get("text") or "")
+                if _SECRET_FIELD.search(f"{name} {desc}"):         # пароль и код из SMS не показываем и в уведомлении
+                    typed = f"[скрыто: похоже на пароль или код, {len(typed)} зн.]"
+                return f"ВВЕСТИ текст и нажать Enter (отправить форму) в поле «{name or desc}»{where}: {typed}"
             return None
         if tool == "browser_press_key" and "enter" in str(a.get("key") or "").lower():
             typed = pg.get("typed")

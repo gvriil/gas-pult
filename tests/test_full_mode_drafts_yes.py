@@ -32,7 +32,7 @@ def test_notify_once_per_draft(tmp_path, monkeypatch):
     cls = monitor.MonitorPart
     cls.drafts_notify_tick(me)
     assert len(sent) == 1 and "WhatsApp" in sent[0][0] and "Привет, Костя" in sent[0][0]
-    assert sent[0][1]["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"] == "https://p.example/"
+    assert sent[0][1]["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"] == "https://p.example/?draft=whatsapp:a1"
     me._dn_at = 0
     cls.drafts_notify_tick(me)                              # тот же черновик — второго сообщения нет
     assert len(sent) == 1

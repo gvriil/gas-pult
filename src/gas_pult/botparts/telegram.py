@@ -65,6 +65,21 @@ class TelegramPart:
             return self.send(chat, f"{head}\n{text}", wid=wid, **kw)
         return r
 
+    def send_quote(self, chat: int, head: str, text: str, note: str = "", **kw) -> dict:
+        """То, что человек подтверждает, — целиком: заголовок, весь текст цитатой, пометка; кнопки — под последним
+        сообщением. Telegram не разобрал разметку — то же самое простым текстом, тоже без потерь."""
+        chunks, r = tglinks.quoted(head, text, note), {}
+        try:
+            for i, c in enumerate(chunks):
+                r = self.send(chat, c, parse_mode="HTML", **(kw if i == len(chunks) - 1 else {}))
+        except TelegramError as e:
+            if e.retry_after or "parse" not in e.description.lower() or i:
+                raise
+            plain = tglinks.pieces("\n".join(x for x in (head, text, note) if x))
+            for i, c in enumerate(plain):
+                r = self.send(chat, c, **(kw if i == len(plain) - 1 else {}))
+        return r
+
     def after_pause(self):
         """Пауза 429 кончилась — одно сообщение вместо пропущенных."""
         if self.skipped and time.time() >= self.pause_until:
@@ -72,22 +87,30 @@ class TelegramPart:
             self.broadcast(f"⏸ Telegram на время ограничил частоту сообщений — {n} уведомл. не отправлено. "
                            "Ответы Claude — в панели.")
 
-    def broadcast(self, text: str, kind: str = "error", **kw):
+    def broadcast(self, text: str, kind: str = "error", quote: tuple[str, str] | None = None, w: str = "", **kw):
         """Одна точка доставки владельцам (notifyroute.py): Telegram, телефон и почта — что выбрал каждый.
-        ``kind`` — вид события (answer, dialog, error, brief, people); кнопки решения — всегда и в Telegram."""
+        ``kind`` — вид события (answer, dialog, error, brief, people); кнопки решения — всегда и в Telegram.
+        ``quote`` = (текст, пометка) — то, что человек подтверждает: в Telegram и письме целиком; ``w`` — что открыть по
+        нажатию на пуш. False — Telegram временно недоступен и другим каналом не дошло: вызвавший может повторить."""
+        plain, late, done = "\n".join(x for x in (text, *(quote or ())) if x), False, False
         for chat in self.cfg.owners:
             ch = self.channels(chat, kind, action="reply_markup" in kw)
             if "telegram" in ch:
                 try:
-                    self.send(chat, text, **kw)
+                    r = self.send_quote(chat, text, *quote, **kw) if quote else self.send(chat, text, **kw)
+                    done = done or bool(r)
                 except TelegramError as e:
+                    late = late or bool(e.retry_after or self.pause_until > time.time())
                     print("send:", e, flush=True)
                 except OSError as e:                     # нет связи с Telegram — телефон и почта всё равно узнают
+                    late = True
                     print("send:", type(e).__name__, flush=True)
             if "push" in ch:
-                self.push_one(chat, text)
+                done = bool(self.push_one(chat, plain, *([w] if w else []))) or done
             if "email" in ch:
-                self.mail_one(chat, text)
+                self.mail_one(chat, plain)
+                done = True
+        return done or not late
 
     def _hub(self):
         if "_push" not in self.__dict__:

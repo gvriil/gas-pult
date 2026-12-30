@@ -1034,7 +1034,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .s-yc.drf small.drf-head { display: block; color: var(--text-primary); font-weight: 600; }
   .s-yc.drf .drf-id { font-family: var(--font-mono, ui-monospace, monospace); font-size: .92em; overflow-wrap: anywhere; }
   .s-yc.drf small.drf-text { display: block; margin-top: 2px; color: var(--text-primary); white-space: pre-wrap; }
-  .s-yc.drf small.drf-text.clip { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .s-yc.drf small.clip { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
   .s-yc.drf .linkish { border: 0; background: none; padding: 6px 0; min-height: 44px; color: var(--accent-primary); font: inherit; font-size: calc(13px * var(--fz, 1)); text-align: left; }
   .s-yc.drf textarea.drf-edit { display: block; width: 100%; box-sizing: border-box; margin: 6px 0; padding: 10px 12px; min-height: 140px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-canvas); color: var(--text-primary); font: inherit; }
   .s-yc.drs { background: var(--bg-surface); border-color: var(--border-subtle); }
@@ -6171,7 +6171,8 @@ function watchSessions(list) {                       // переходы ста�
 }
 if (canNotify() && "serviceWorker" in navigator && !DEMO) navigator.serviceWorker.register("/sw.js").catch(() => {});
 if (canNotify() && !DEMO && !FOCUS && Notification.permission === "granted") setTimeout(() => part("push").then((m) => m.heal()).catch(() => {}), 5000);   // пропала подписка — вернуть
-navigator.serviceWorker?.addEventListener?.("message", (e) => { if (e.data?.open) openSession(e.data.open); });
+navigator.serviceWorker?.addEventListener?.("message", (e) => { const o = e.data?.open; if (o?.startsWith("draft:")) readDraft(o.slice(6)); else if (o) openSession(o); });
+const readDraft = (key) => part("drafts").then((m) => m.read(key)).catch(() => {});   // весь текст черновика — окном (30.12)
 
 // ---------- люди (только владелец) ----------
 // «Люди», карточка человека, «Команда» — частью js/people.js (ядро ≤ 770 КБ; владелец и админ, редко)
@@ -6547,6 +6548,10 @@ async function enableAndGo(c, id) {
 function goFromLink() {                                // #go=<id> из бота («📱 Открыть в панели») — сразу на нужный экран
   if (!FOCUS && (params.has("share") || meta?.shares)) part("share").then((m) => m.open()).catch(() => {});   // «Поделились»
   if (!FOCUS && params.get("focusask") && meta?.role === "owner") part("focusdev").then((m) => m.ask(params.get("focusask"), params.get("do"))).catch(() => {});   // «Просят доступ» (22.11)
+  if (!FOCUS && params.get("draft")) {                  // «Открыть и нажать «Да»» из бота — сразу весь текст; обновление страницы окно не повторяет
+    setTimeout(() => readDraft(params.get("draft")), 300);
+    const u = new URL(location.href); u.searchParams.delete("draft"); history.replaceState(history.state, "", u);
+  }
   const id = new URLSearchParams(location.hash.slice(1)).get("go") || params.get("go");
   if (id && /^go:[a-z0-9.\-]+$/.test(id)) setTimeout(() => go(id), 300);
   const sid = params.get("session"), win = params.get("win");   // «📱 Открыть сессию» из бота; «?win=<имя окна>» — js/winlink.js
