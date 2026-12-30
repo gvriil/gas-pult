@@ -641,9 +641,11 @@ class Antigravity(Harness):
     DIALOG = re.compile(r"↑/↓ Navigate|Waiting for authentication", re.I)
 
     def waiting(self, screen):
-        return humanize.subagent(screen) is not None or super().waiting(screen)
+        return humanize.agy_waits(screen) or super().waiting(screen)
 
     def input_box(self, lines):
+        if (mine := humanize.agy_typing(lines)) is not None:         # «Your answer:» — свой ответ на вопрос агента
+            return mine
         if self.DIALOG.search("\n".join(lines[-15:])):
             return None
         # Нижнюю черту поля только смотрим: над прошлым сообщением человека такая же черта с «> …», и если её «съесть»,

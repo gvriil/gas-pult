@@ -42,7 +42,6 @@ from gas_pult import (
     gate,
     guest_agents,
     harness,
-    humanize,
     logins,
     models,
     notifylevel,
@@ -486,8 +485,10 @@ class SessionsPart:
 
     def confirm_delivery(self, w: dict, mid: str, text: str, baseline: int):
         """Следить в фоне, появилось ли сообщение в разговоре (не «поле опустело»). Нет за 30 с простоя —
-        ``unconfirmed``: панель покажет «Не дошло» с повтором. Команды «/…» агент в ленту не пишет."""
-        if not outbox.watchable(text):
+        ``unconfirmed``: панель покажет «Не дошло» с повтором. Команды «/…» агент в ленту не пишет, свой ответ на
+        вопрос Antigravity — тоже (``Pult.to_claude`` в этом же потоке)."""
+        pasted = getattr(getattr(self.tmux, "last_paste", None), "r", None) or {}
+        if not outbox.watchable(text) or pasted.get("answer"):
             return self.outbox_mark(mid, "confirmed")
         self.outbox_mark(mid, "pasted")
         if not self.CONFIRM:
@@ -767,8 +768,9 @@ class SessionsPart:
         """Нажать пункт меню (``askfull.choose``) по тексту или номеру ``n``; ``go=False`` — только выделить. ``sig`` —
         на какую просьбу отвечают: сменилась, пока человек читал и нажимал, — не нажимаем."""
         agy, wid = harness.of(w).name == "antigravity", w["id"]
-        if agy and humanize.subagent(self.tmux.screen(wid, 60)):
-            if go:                                      # просьба субагента — не меню: у неё свои клавиши
+        ask = (self.pult.ask_full(wid) if agy else None) or {}
+        if ask.get("sub") or (go and n and ask.get("by")):
+            if go:                                      # у просьбы помощника меню нет, у остальных пункт — цифрой
                 self.pult.agy_answer(wid, n, sig)
                 time.sleep(1.5)
             return self.tmux.screen(wid, 40)

@@ -16,7 +16,8 @@ Claude Code 2.1.358 рисует вопрос по высоте окна. В о�
 почему показано не всё, ``sig`` — отпечаток всего текста: «Да» уходит, только пока на экране именно эта просьба.
 
 Модель не может подделать рамку просьбы: её текст Claude Code всегда рисует с отступом, а границы здесь ищутся с нулевой
-колонки. Старые виды экранов, Antigravity и Codex разбирает ``humanize.parse``. Только стандартная библиотека.
+колонки. Antigravity и Codex — ``askagents.py``, старые виды экранов — ``humanize.parse``. Только стандартная
+библиотека.
 """
 
 from __future__ import annotations
@@ -64,7 +65,7 @@ FIELDS = {"to": "to", "recipient": "to", "recipients": "to", "receiver": "to", "
           "from": "from", "sender": "from", "chat": "chat", "chat_id": "chat", "channel": "chat", "channel_id": "chat",
           "subject": "subject", "body": "text", "text": "text", "message": "text", "content": "text", "title": "title",
           "name": "title", "url": "url", "query": "query", "prompt": "prompt", "path": "file", "file": "file",
-          "file_path": "file", "notebook_path": "file"}
+          "file_path": "file", "notebook_path": "file", "workdir": "workdir"}
 EDITS = ("Edit file", "Overwrite file", "Edit notebook")
 TITLES = re.compile(r"^(?:(?:Bash|Shell|PowerShell) command|Tool use|(?:Edit|Create|Overwrite|Read|Write) file|"
                     r"Edit notebook|Fetch)$")
@@ -223,13 +224,13 @@ def _tool(name: str) -> str:
     return f"{m[1]}/{tool}" if ok else f"{m[1]} — {m[2]}"
 
 
-def _field(key: str, value: str, **more) -> dict:
+def field(key: str, value: str, **more) -> dict:
     known = FIELDS.get(key.lower()) if key else "ask"
     name = {"ru": key, "en": key} if not known else humanize.text(f"ask.field.{known}")
     return {"k": known or key, **name, "v": value, **more}
 
 
-def _own(key: str, value: str, **more) -> dict:
+def own(key: str, value: str, **more) -> dict:
     return {"k": key, **humanize.text(f"ask.field.{key}"), "v": value, **more}
 
 
@@ -252,25 +253,25 @@ def _content(part: dict, title: str, question: str) -> tuple[str, str, list[dict
                 notes.append(x.strip())
         new = title == "Create file" or (not title and "create" in question.lower())
         text = _numbered(body, w, diff=not new)
-        fields = [_own("act", " ".join(notes))] if notes else []
+        fields = [own("act", " ".join(notes))] if notes else []
         if text is None:
             text, new = "\n".join(x[1:] for x in body).strip("\n"), True
         if text:
-            fields.append(_own("content", text) if new else _own("diff", text, diff=True))
+            fields.append(own("content", text) if new else own("diff", text, diff=True))
         return path or (asked[1] if asked else ""), "", fields
     if title == "Tool use" and rest and (m := re.match(r"^\s*│ Claude wants to search the web for: (.+)$", rest[0])):
         return m[1].strip(), "", []
     call = CALL.match(" ".join(x.strip() for x in body))
     if call and title in ("Read file", "Tool use", "Web Search", ""):
         return _value(call[2]), "", []
-    fields = [_field(k, v) for k, v in _args(body, w)]
+    fields = [field(k, v) for k, v in _args(body, w)]
     if title == "Fetch":
         url = next((f["v"] for f in fields if f["k"] == "url"), "")
         return url or name, "", [f for f in fields if f["k"] != "url"]
     if TOOL.match(name) or title == "Tool use" or any(ABOUT.match(x) for x in part["tail"]):
         return _tool(name), "", fields
     said = "\n".join([*(x.strip() for x in rest), *(x[1:] for x in body)]).strip("\n")      # незнакомый вид — как есть
-    return "", "", [_own("ask", said)] if said else []
+    return "", "", [own("ask", said)] if said else []
 
 
 def read(rows: list[str]) -> dict | None:
@@ -289,7 +290,7 @@ def read(rows: list[str]) -> dict | None:
     elif part["type"] == "plan":
         ask = humanize.parse(["Would you like to proceed?", *tail], target=True)
         text = glue([x[3:] if x.startswith("   ") else x for x in part["body"]], part["width"] - 6)
-        target, why, fields = None, "", [_own("plan", text)] if text else []
+        target, why, fields = None, "", [own("plan", text)] if text else []
     else:
         first = next((i for i, x in enumerate(tail) if OPTION.match(x)), len(tail))
         above = [x.strip() for x in tail[:first] if x and not QUOTED.match(x) and not ABOUT.match(x)]
@@ -304,7 +305,7 @@ def read(rows: list[str]) -> dict | None:
         if not hint and part["body"] and all(x.startswith(" │") for x in part["body"]):
             hint = "Bash command"
         ask = humanize.parse([hint, "", question, *tail[first:]], target=True)
-        fields += [_own("note", x) for x in notes if not any(rx.search(x) for _, rx in CUTS)]
+        fields += [own("note", x) for x in notes if not any(rx.search(x) for _, rx in CUTS)]
     if not ask:
         return None
     if part["cut"]:
@@ -315,11 +316,12 @@ def read(rows: list[str]) -> dict | None:
 def pack(ask: dict, target: str | None, why: str, fields: list[dict], cut: str = "") -> dict:
     """Вопрос с полным текстом: размер, пометка «показано не всё», отпечаток. Отпечаток не зависит от ширины окна
     (пробелы и переносы не считаются) и берётся до скрытия секретов."""
-    own = [(o["label_ru"], o["note_ru"]) if o.get("raw") else () for o in ask["options"]]     # варианты пишет модель
+    raw = [(o["label_ru"], o["note_ru"]) if o.get("raw") else () for o in ask["options"]]     # варианты пишет модель
     said = [ask["kind"], ask["title_ru"], ask.get("said", ""), target or "", [(f["k"], f["v"]) for f in fields],
-            [(o["key"], o["send"], *x) for o, x in zip(ask["options"], own, strict=True)]]
+            [(o["key"], o["send"], *x) for o, x in zip(ask["options"], raw, strict=True)],
+            *(ask[k] for k in ("header", "who") if ask.get("by") and ask.get(k))]    # второй такой же вопрос подряд
     what = re.sub(r"\s+", "", json.dumps(said, ensure_ascii=False).replace("\\n", ""))
-    texts = [target or "", ask.get("said", ""), *(f["v"] for f in fields), *(t for x in own for t in x)]
+    texts = [target or "", ask.get("said", ""), *(f["v"] for f in fields), *(t for x in raw for t in x)]
     out = {**ask, "sig": hashlib.sha256(what.encode()).hexdigest()[:12], "fields": fields,
            "size": sum(map(len, texts)) + (len(ask["title_ru"]) if ask["kind"] == "question" else 0)}
     out.pop("target", None)
@@ -509,7 +511,7 @@ def _grow(tm, raw: str, now: dict) -> tuple[list[str] | None, bool]:
     return rows, whole
 
 
-def _squeeze(s: str) -> str:
+def squeeze(s: str) -> str:
     return re.sub(r"\s+", "", s)
 
 
@@ -551,7 +553,7 @@ class Reader:
         if not old:
             return False
         same = look in old["looks"] or bool(ask and old["ask"] and ask["kind"] == "plan" and all(     # план прокрутили
-            _squeeze(f["v"]) in _squeeze(g["v"]) for f, g in zip(ask["fields"], old["ask"]["fields"], strict=False)))
+            squeeze(f["v"]) in squeeze(g["v"]) for f, g in zip(ask["fields"], old["ask"]["fields"], strict=False)))
         return same and (now["epoch"] == old["epoch"] or time.monotonic() - old["at"] < old["wait"])
 
     @staticmethod

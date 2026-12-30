@@ -109,49 +109,104 @@ def account_ask(tail: list[str]) -> dict | None:
 
 
 # ---------- субагент Antigravity просит разрешения ----------
-# Блок над полем ввода (agy 1.5.32, образцы tests/fixtures/agy_screens/sub_*.txt): «self needs approval for Bash», сама
-# команда, внизу «ctrl+k approve · alt+j manage». Это не меню: поле ввода свободно, главному агенту можно писать —
-# ``DIALOG`` здесь молчит, а субагент стоит, пока не ответят (17.12 два субагента простояли 37 минут: пульт показывал
-# «работает»). Ответ — клавишами самой программы, ``Pult.agy_answer``.
+# Блок над полем ввода (agy 1.5.32 и 1.6.6, образцы tests/fixtures/agy_screens/sub_*.txt): «self needs approval for
+# Bash», сама просьба, внизу «ctrl+k approve · alt+j manage». Это не меню: поле ввода свободно, главному агенту можно
+# писать — ``DIALOG`` здесь молчит, а субагент стоит, пока не ответят (17.12 два субагента простояли 37 минут: пульт
+# показывал «работает»). Ответ — клавишами самой программы, ``Pult.agy_answer``. Длинная просьба не помещается в окно
+# 80×24 и уходит за верх вместе с шапкой: кто и чего ждёт, тогда говорит ряд под полем ввода («● Agent(…) … Blocked»).
 SUB_FOOT = re.compile(r"^[\s┃│]*ctrl\+k approve\b.*\balt\+j manage\s*$", re.I)
 SUB_HEAD = re.compile(r"^\s*[┃│]\s*(\S.*?) needs approval for (\S.*?)\s*$")
 SUB_KIND = {"bash": "bash", "edit": "edit", "write": "create", "create": "create", "read": "read", "fetch": "fetch",
             "webfetch": "fetch", "websearch": "search"}
+SUB_BAR = re.compile(r"^\s*[┃│]\s?")
+SUB_LINE = re.compile(r"^\s*─{5,}\s*$")
+SUB_ROW = re.compile(r"^\s*●\s*Agent\((.+?)\) · .*?\bBlocked · (.+?) · \d[\dhms ]*$")
+AGY_CARD = re.compile(r"^\s*↑/↓ navigate · / select · enter confirm · esc cancel\s*$")      # карточка субагента (alt+j)
+# человек пишет свой ответ на вопрос («Write-in...»); «Submit All» — у последнего вопроса из нескольких
+AGY_TYPING = re.compile(r"^\s*enter Submit(?: All)? · esc Back\s*$")
+AGY_ANSWER = re.compile(r"^\s+Your answer:\s*$")
 
 
 def subagent(screen: list[str] | str) -> dict | None:
-    """Запрос субагента на экране: {who, tool, kind, target, sig} или None. ``sig`` — отпечаток самого запроса: перед
-    нажатием сверяем, что на экране всё ещё он."""
+    """Запрос субагента на экране: {who, tool, kind, target, said, cut, sig} или None. ``said`` — просьба, как она
+    видна; ``cut`` — её начало за верхом экрана; ``sig`` — отпечаток: перед нажатием сверяем, что это всё ещё он."""
     lines = screen.splitlines() if isinstance(screen, str) else list(screen)
     foot = next((i for i in range(len(lines) - 1, -1, -1) if SUB_FOOT.match(lines[i])), -1)
-    head = next((i for i in range(foot - 1, max(-1, foot - 40), -1) if SUB_HEAD.match(lines[i])), -1)
-    if foot < 0 or head < 0:
+    top = foot
+    while top > 0 and SUB_BAR.match(lines[top - 1]):
+        top -= 1
+    if foot < 0 or top == foot:
         return None
-    m = SUB_HEAD.match(lines[head])
-    body = [re.sub(r"^\s*[┃│]\s?", "", x).rstrip() for x in lines[head + 1:foot]]
-    body = [x for x in body if x.strip() and not re.match(r"^\s*─{5,}\s*$", x)]
-    said = " ".join(x.strip() for x in body)
-    if call := re.match(r"^●\s*[\w ]+\((.*)\)$", said, re.S):     # «● Bash(команда)» → команда
-        said = call[1]
-    tool = m[2].strip()
+    # шапка — над чертой; выше неё в блоке бывает только цитата из переписки (пустые ряды между ними не видны)
+    head = next((i for i in range(top, foot) if SUB_HEAD.match(lines[i])
+                 and SUB_LINE.match(SUB_BAR.sub("", lines[i + 1]))), -1)
+    if head < 0 and top:
+        return None                                      # блок начат на экране, а шапки нет — это не просьба
+    if head >= 0:
+        who, tool = SUB_HEAD.match(lines[head]).groups()
+    else:
+        rest = [m for x in lines[foot + 1:] if (m := SUB_ROW.match(x))]
+        names, tools = {m[1] for m in rest}, {m[2] for m in rest}
+        who, tool = "".join(names) if len(names) == 1 else "", "".join(tools) if len(tools) == 1 else ""
+    said, tool = "", tool.strip()
+    for x in lines[head + 2 if head >= 0 else top:foot]:
+        if x := SUB_BAR.sub("", x).strip():             # перенос после дефиса пробела не съедает
+            said += ("" if not said or re.search(r"\w-$", said) else " ") + x
+    target = said
+    if call := re.match(r"^●\s*[\w ]+\((.*)\)$", said, re.S):     # «● Bash(команда)» → команда (1.5.32)
+        target = call[1]
     kind = SUB_KIND.get(tool.lower().replace(" ", ""), "mcp")
-    return {"who": m[1], "tool": tool, "kind": kind, "target": _whole(said),
-            "sig": hashlib.sha256("\n".join([m[1], tool, said]).encode()).hexdigest()[:12]}
+    if kind in ("edit", "create") and (file := re.match(r"^(?:Write|Edit|Create): (.+)$", said, re.S)):
+        target = file[1]
+    return {"who": who, "tool": tool, "kind": kind, "target": _whole(target), "said": said, "cut": top == 0,
+            "sig": hashlib.sha256("\n".join([who, tool, target]).encode()).hexdigest()[:12]}
 
 
-def sub_ask(screen: list[str] | str, target: bool = False) -> dict | None:
-    """Запрос субагента — таким же вопросом, как остальные: «Да», «Нет», подробности."""
-    s = subagent(screen)
+def chip(key: str, send: dict, level: int = 1) -> dict:
+    """Пункт с подписью и пояснением из словаря (``opt.<key>``)."""
+    lab, note = text(f"opt.{key}.label"), text(f"opt.{key}.note")
+    return {"key": key, "label_ru": lab["ru"], "label_en": lab["en"], "send": send, "level": level,
+            "note_ru": note["ru"], "note_en": note["en"]}
+
+
+def sub_ask(screen: list[str] | str | dict, target: bool = False) -> dict | None:
+    """Запрос субагента (экран или уже разобранный ``subagent``) — таким же вопросом, как остальные: «Да», «Нет»,
+    подробности."""
+    s = screen if isinstance(screen, dict) else subagent(screen)
     if not s:
         return None
-    chips = []
-    for key, n in (("yes", "1"), ("no", "2")):
-        lab, note = text(f"opt.{key}.label"), text(f"opt.{key}.note")
-        chips.append({"key": key, "label_ru": lab["ru"], "label_en": lab["en"], "send": {"n": n}, "level": 1,
-                      "note_ru": note["ru"], "note_en": note["en"]})
-    out = {**_result(s["kind"], chips), "sub": True, "sig": s["sig"]}
+    out = {**_result(s["kind"], [chip("yes", {"n": "1"}), chip("no", {"n": "2"})]), "sub": True, "sig": s["sig"]}
     if target:
         out["target"] = s["target"]
+    return out
+
+
+def agy_typing(screen: list[str] | str) -> str | None:
+    """Свой ответ, который человек пишет в поле «Your answer:» под вопросом Antigravity; None — такого поля нет."""
+    lines = [x.rstrip() for x in (screen.splitlines() if isinstance(screen, str) else screen) if x.strip()]
+    if len(lines) < 3 or not AGY_TYPING.match(lines[-2]):
+        return None
+    at = next((i for i in range(len(lines) - 3, -1, -1) if AGY_ANSWER.match(lines[i])), -1)
+    return " ".join(x.strip() for x in lines[at + 1:-2]) if at >= 0 else None
+
+
+def agy_waits(screen: list[str] | str) -> bool:
+    """Antigravity ждёт человека, а обычного меню («↑/↓ Navigate») на экране нет: просьба субагента, его карточка или
+    поле своего ответа."""
+    lines = [x for x in (screen.splitlines() if isinstance(screen, str) else screen) if x.strip()]
+    if subagent(lines) or agy_typing(lines) is not None:
+        return True
+    return any(AGY_CARD.match(x) for x in lines[-3:]) and (
+        "needs you" in lines[-1] or any("Approval Required" in x for x in lines))
+
+
+def question(title: str, options: list[dict], header: str = "") -> dict:
+    """Вопрос с вариантами, который разобрали не здесь (``askagents``): вид, заголовок и отметки — как у ``parse``."""
+    out = _result("question", options, title=title)
+    if header:
+        out["header"] = header
+    if marks := "".join(str(int(o["on"])) for o in options if "on" in o):
+        out["rev"] = marks
     return out
 
 
@@ -510,7 +565,7 @@ def parse(lines: list[str] | str, target: bool = False) -> dict | None:
         return None
     if ask := account_ask(tail[-14:]):               # вопрос внизу экрана, не цитата из переписки выше
         return ask
-    if ask := sub_ask(raw, target):                  # субагент Antigravity ждёт разрешения (поле ввода свободно)
+    if ask := sub_ask(lines, target):                # субагент Antigravity ждёт разрешения (поле ввода свободно)
         return ask
     if any(CONTINUE.search(x) for x in tail[-4:]):
         lab = text("opt.continue.label")

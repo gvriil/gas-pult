@@ -19,7 +19,7 @@ from test_ask_full import COMMAND, LETTER, NEW_FILE, Window, field, paint, read,
 from test_question_buttons import ROOT, web  # noqa: F401
 from test_simple_mode import call, dirs, server  # noqa: F401
 
-from gas_pult import askcard, askfull, tglinks
+from gas_pult import askcard, askfull, humanize, tglinks
 from gas_pult.bot import Pult
 from gas_pult.routes import sessions as routes
 from gas_pult.telegram import TelegramError
@@ -496,3 +496,31 @@ def test_e2e_new_file_is_not_only_a_name(pages):
     assert "Строка 1 — текст нового файла" in pg.inner_text(".ask.tc")
     open_read(pg, ".ask.tc")
     assert NEW_FILE in pg.evaluate("() => document.querySelector('.ask-read .ar-b').textContent")
+
+
+# Пометка «видно не всё»: не в прокрутке, целиком на экране и выше кнопок решения; последнее — высота карточки.
+NOTE = """(q) => { const box = document.querySelector(q), top = (x) => x.getBoundingClientRect().top;
+  const n = box.querySelector(".ab-cut"), r = n.getBoundingClientRect();
+  return [!n.closest(".ask-b"), r.height > 0 && r.top >= top(box) && r.bottom <= innerHeight,
+    [...box.querySelectorAll("button:not([data-askread])")].every((b) => top(b) >= r.bottom),
+    box.getBoundingClientRect().height]; }"""
+PUT = {".ask.tc": "a => { setAsk(toolCard(a), 'cut'); window.__next = a; }",
+       ".s-ask": "a => { SIM.ask = window.__next = a; document.getElementById('sAsk').dataset.sig = ''; sAsk(); }"}
+
+
+@pytest.mark.parametrize("key", ["window", "hidden", "several", "code"])
+def test_e2e_not_everything_is_seen_before_yes(pages, key):
+    """Показана не вся просьба — человек узнаёт об этом до «Да», ничего не листая: пометка была последней строкой в
+    прокрутке (снимки 30.12)."""
+    a = {**ask_demo.asks()["command"], "cut": {"key": key, **humanize.text(f"ask.cut.{key}")}}
+    for args, box in (("open=@2&tool=command", ".ask.tc"), ("simple=1&open=@2&ask=command", ".s-ask")):
+        for w, h in ((390, 844), (1440, 900)):
+            pg = pages(args, f"{box} [data-askread]", w, h)
+            pg.evaluate(PUT[box], a)
+            assert pg.inner_text(f"{box} .ab-cut").strip() == a["cut"]["ru"]
+            outside, seen, above, height = pg.evaluate(NOTE, box)
+            assert outside and seen and above and height <= h * 0.61, (box, w, outside, seen, above, height)
+            open_read(pg, box)
+            assert pg.evaluate("() => document.querySelector('.ask-read .ar-b > *').className") == "ab-cut"
+            assert pg.inner_text(".ask-read .ab-cut").strip() == a["cut"]["ru"]
+            pg.close()
