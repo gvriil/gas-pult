@@ -913,3 +913,40 @@ def test_lamp_has_last_message_time_and_state_card_carry_it(monkeypatch):
 def test_reconnect_is_whatsapp_only_and_in_the_owner_route_list():
     from gas_pult.access import MESSENGERS
     assert "/api/messengers/reconnect" in MESSENGERS
+
+
+def _send_with(tmp_path, monkeypatch, svc, reply):
+    """Одна подтверждённая отправка через мост; → (ответ моста, запись .done)."""
+    import panel_stub
+    for k, v in panel_stub.env(tmp_path).items():
+        monkeypatch.setenv(k, v)
+    M.consent(svc, 1, True)
+    fake = Fake()
+
+    async def send(params):
+        return reply
+    fake.send = send
+    host = H.Host(svc, M.svc_dir(svc), fake, idle=30, tick=0.05)
+    pid = _core.propose(svc, "send", {"chat": "42", "text": "Привет"}, "Отправить")["id"]
+    panel_stub.grant(svc, pid)
+    res = asyncio.run(host_call(host, {"op": "apply", "id": pid}))
+    return res, json.loads((_core._dir(svc) / f"{pid}.done").read_text())
+
+
+def test_whatsapp_status_is_message_id_from_bridge(tmp_path, monkeypatch):
+    """T696: «принято» — только с id сообщения от моста; id пишется в итог, чтобы статус брался из записи."""
+    res, rec = _send_with(tmp_path, monkeypatch, "whatsapp", {"ok": True, "sent": True, "message_id": "3EB0ABC"})
+    out = json.loads(rec["result"])
+    assert res["status"] == "принято WhatsApp" and out["message_id"] == "3EB0ABC" and out["chat"] == "42" and out["at"]
+
+
+def test_whatsapp_without_id_is_not_confirmed(tmp_path, monkeypatch):
+    """Мост не вернул id — «принято» не пишем: «не подтверждено, проверьте чат, не повторять»."""
+    _res, rec = _send_with(tmp_path, monkeypatch, "whatsapp", {"ok": True, "sent": True, "message_id": ""})
+    out = json.loads(rec["result"])
+    assert out["status"].startswith("не подтверждено") and "не повторять" in out["status"] and "message_id" not in out
+
+
+def test_max_status_is_message_id(tmp_path, monkeypatch):
+    res, rec = _send_with(tmp_path, monkeypatch, "maxweb", {"ok": True, "sent": True, "message_id": "777"})
+    assert res["message_id"] == "777" and json.loads(rec["result"])["message_id"] == "777"

@@ -121,8 +121,11 @@ if op == "list":
                  "age": int(age), "pane": str(r.get("pane", ""))[:12]}
             if st == "failed":
                 x["error"] = str(r.get("error", ""))[:300]
+                x["unknown"] = bool(r.get("unknown"))
             elif st == "done" and r.get("result"):
                 x["result"] = str(r["result"])[:1200]
+                if isinstance(r.get("delivery"), dict):
+                    x["delivery"] = {k: str(v)[:120] for k, v in r["delivery"].items()}
             recent.append(x)
     recent.sort(key=lambda x: x["age"])
     out({"drafts": items[-50:], "recent": recent[:20]})
@@ -136,6 +139,8 @@ if op == "retry":                               # «Повторить»: .faile
         r = json.loads(g.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         out({"error": "черновик повреждён"})
+    if r.get("unknown"):
+        out({"error": "итог неизвестен — повторять нельзя, пока не проверите в самом сервисе, ушло ли"})
     for k in ("error", "finished"):
         r.pop(k, None)
     t = root / svc / ("." + pid + ".tmp")
