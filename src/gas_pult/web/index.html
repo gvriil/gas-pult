@@ -231,6 +231,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   body[data-role="viewer"] #composer, body[data-role="viewer"] #menu, body[data-role="viewer"] #keys, body[data-role="viewer"] #ask button { display: none !important; }
   .viewonly { text-align: center; color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); padding: 10px; }
   .s-stopped .sdot, .sdot.s-stopped { background: var(--status-stopped); }
+  .netbad .nrow .sdot { background: transparent; border: 1.5px solid var(--status-idle); animation: none; }   /* T731: без связи «работает» не горит */
   .sdot.hollow, .sdot.s-sleep, .s-sleep .sdot { background: transparent; border: 1.5px solid var(--status-idle); }
   .card.s-stopped { opacity: .85; }
   .chip.prov { color: var(--text-primary); background: transparent; border: 1px solid var(--border-subtle); }
@@ -405,7 +406,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
      текст меняется только при смене фазы, таймер — отдельно. Пусто — место остаётся (visibility), лента не дёргается. */
   .act { display: flex; align-items: center; gap: 8px; height: calc(30px * var(--fz, 1)); margin: 0 2px 16px; color: var(--text-secondary); font-size: calc(14px * var(--fz, 1)); overflow: visible; }   /* visible — зона нажатия «Остановить» шире строки */
   .act.off { visibility: hidden; }
-  .act.run, .act.wait { position: sticky; bottom: calc(var(--tb, 0px) + 6px); z-index: 2; background: var(--bg-canvas); margin-bottom: 8px; border-radius: var(--radius-sm); }   /* T649: ход и «Остановить» видны при чтении середины длинного ответа */
+  .act.run, .act.wait { position: sticky; bottom: calc(var(--tb, 0px) + 6px); z-index: 2; background: var(--bg-canvas); margin-bottom: 8px; border-radius: var(--radius-sm); box-shadow: 0 7px 0 var(--bg-canvas); }   /* T730: зазор под строкой закрыт фоном; T649: ход и «Остановить» видны при чтении середины длинного ответа */
   .act .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--status-idle); transition: background .2s; }
   .act.run .dot { background: var(--status-running); animation: pulse 1.4s infinite; }
   .act.wait .dot { background: var(--status-approval); } .act.bad .dot { background: var(--status-danger); }
@@ -635,6 +636,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .target b { flex: 0 0 auto; max-width: 55%; }            /* имя сессии — главное: куда уйдёт сообщение */
   .target > span:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   @media (max-width: 440px) { .live .lw { display: none; } }
+  @media (max-width: 520px) { .ctools .live.stale { display: none; } }   /* T726: «нет связи» уже в шапке — кнопка отправки не уезжает за край */
+  #content > .panel:has(#offRetry) { margin-top: 64px; }                          /* T725: пояснение «переписка цела» ниже верхней плашки, а не под ней */
   .target b { color: var(--text-primary); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .menu { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 2px 0 8px; animation: up .18s var(--ease-out); }
   .menu button { border: 1px solid var(--border-subtle); background: var(--bg-surface); border-radius: var(--radius-sm); padding: 7px 2px 6px; min-height: 52px; font-size: calc(12px * var(--fz, 1));
@@ -761,7 +764,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .oa-row { display: flex; gap: 8px; margin: 8px 0; } .oa-row:not(:has(button:not([hidden]))) { display: none; }
   .oa-row .btn { flex: 1; margin: 0; min-height: 44px; }   /* вход: ряд «Google · Яндекс · Почта» (Gemini №5) */
   .login-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin-top: 12px; }
-  .linkbtn { border: 0; background: none; padding: 6px 4px; min-height: 36px; color: var(--text-secondary); font: inherit; font-size: calc(14px * var(--fz, 1)); font-weight: 500; cursor: pointer; }
+  .linkbtn { border: 0; background: none; padding: 6px 4px; min-height: 44px; color: var(--text-secondary); font: inherit; font-size: calc(14px * var(--fz, 1)); font-weight: 500; cursor: pointer; }
   .linkbtn:hover { color: var(--text-primary); }
   .linkbtn.small { font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); }
   .sseg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 16px; } .sseg-row > span { flex: 1; }
@@ -3865,7 +3868,7 @@ async function refresh() {
     if (pv) projData = d;
     await dictReady;                                   // отрисовка (чипы запаса, «+ добавить») — из словаря (T); запрос — сразу
     sessions = d.sessions.filter((x) => !NAV.gone.has(x.id)).map(named); MOVING = d.moving || []; OB?.reseat(); costInfo = d.cost || null; limitsInfo = d.limits || null;
-    if (d.tasks && JSON.stringify(d.tasks) !== JSON.stringify(tasksInfo)) { tasksInfo = d.tasks; tasksTop(); if (!$("spaces").hidden) tasksCount(); if (document.querySelector(".sheet[data-tasks]")) window.tasksRefresh?.(); } agoSkew = d.now ? d.now - Date.now() / 1000 : 0;
+    if (d.tasks && JSON.stringify(d.tasks) !== JSON.stringify(tasksInfo)) { tasksInfo = d.tasks; tasksTop(); tasksCount();   /* T731: левое меню и шапка — одни числа */ if (document.querySelector(".sheet[data-tasks]")) window.tasksRefresh?.(); } agoSkew = d.now ? d.now - Date.now() / 1000 : 0;
     watchSessions(sessions); fallbackNotices(d.fallback || []);
     if (FOCUS) focusNew();                             // ссылка: агент открыл ещё чат — шторка чатов и подсказка
     checkBuild(d);
@@ -4283,7 +4286,7 @@ async function loadContent() {
     padDock();
   } catch (e) {
     if ((e.net || e.name === "TimeoutError" || e.name === "AbortError") && $("content").firstElementChild && !$("content").querySelector(".empty, .skel")) return;   // при обрыве — оставляем то, что видно
-    if (e.net && !netBad) { netBad = true; lastOk = Math.min(lastOk, Date.now() - 20000); $("net").hidden = false; const cs = cur(); if (cs) paintSession(cs); if (SIM.on) sHead(); }   // T662: шапка не врёт «работает» без связи
+    if (e.net && !netBad) { netBad = true; document.body.classList.add("netbad"); lastOk = Math.min(lastOk, Date.now() - 20000); $("net").hidden = false; const cs = cur(); if (cs) paintSession(cs); if (SIM.on) sHead(); }   // T662: шапка не врёт «работает» без связи
     const kept = e.net && tab === "chat" ? readHist(id) : null, queued = e.net && tab === "chat" && pending.some((x) => x.w === current);
     if (kept || queued) {                                // чат открыт без связи: видна сохранённая переписка и очередь отправки, есть «Повторить» (T325, T566)
       hist = kept?.items || []; histMore = false; renderChat(true);
@@ -4424,6 +4427,7 @@ function netTick() {
   if (view === "login" || idle()) return;            // без зрителя опрос редкий — это не обрыв связи
   const sec = Math.round((Date.now() - lastOk) / 1000), bad = sec >= Math.max(15, pollGap() * 2 / 1000 + 2);
   if ($("net").hidden !== !bad) $("net").hidden = !bad;
+  document.body.classList.toggle("netbad", bad);
   if (netBad !== bad) { netBad = bad; const cs = cur(); if (cs && view === "session") paintSession(cs); if (SIM.on) sHead(); }   // T647: и простой режим
   $("live").classList.toggle("stale", bad);
   if (bad) {
@@ -5417,7 +5421,7 @@ function holdBack(p, edit) {                         // «Изменить»: т
   }
   if (!edit && t.value.trim()) {                      // черновик в поле не трогаем; вернуть — кнопкой на плашке
     OB?.persist(); renderChat(false);
-    return undoBar(L("hold.removed", "Сообщение убрано из очереди"), () => holdBack(p, true), () => {}, 15000);
+    return undoBar(L("hold.removed", "Сообщение убрано из очереди"), () => { pending.push(p); holdSend(p, p.back); OB?.persist(); }, () => {}, 15000);   // T732: «Вернуть» — реплика снова в очереди, без склейки с черновиком
   }
   if (!p.back?.(true)) t.value = t.value.trim() ? p.text + "\n\n" + t.value : p.text;   // back() кладёт чистый текст и вложения чипами, перед черновиком
   grow(); OB?.persist(); renderChat(false);
@@ -6629,11 +6633,12 @@ function startFail(e) {                           // /api/meta не ответи
   document.getElementById("startFail")?.remove();
   const d = document.createElement("div");
   d.id = "startFail"; d.className = "focus-end"; d.setAttribute("role", "alert");
-  d.innerHTML = `<div><h2>Не удалось загрузить панель</h2>
-    <p>${esc(errText(e, "Сервер не ответил"))}</p>
-    <button class="btn" id="startRetry" style="height:52px;min-width:220px;font-size:17px;margin-top:16px">Повторить</button></div>`;
+  d.innerHTML = `<div><h2>${esc(LL("start.fail", "Не удалось загрузить панель"))}</h2>
+    <p>${esc(errText(e, LL("start.fail.none", "Сервер не ответил")))}</p>
+    <button class="btn" id="startRetry" style="height:52px;min-width:220px;font-size:17px;margin-top:16px">${esc(LL("start.retry", "Повторить"))}</button></div>`;
   document.body.appendChild(d);
-  $("startRetry").onclick = (ev) => { ev.target.disabled = true; ev.target.textContent = "Загружаю…"; start(); };
+  $("startRetry").focus();
+  $("startRetry").onclick = (ev) => { ev.target.disabled = true; ev.target.textContent = LL("start.loading", "Загружаю…"); start(); };
 }
 async function start() {
   try { meta = await api("/api/meta"); BUILD = meta.build; } catch (e) { if (view !== "login") startFail(e); return; }
@@ -7189,7 +7194,8 @@ function sAsk() {
   box.dataset.sig = key;
   const viewer = meta?.role === "viewer", all = a.options.map((o, i) => [o, i]).filter(([o], _, x) => !o.send.show || !x[1] || !SIM.tc.askSize(a));   // то же окно открывает «Прочитать полностью»
   const one = all.filter(([o]) => o.level !== 2), two = all.filter(([o]) => o.level === 2);
-  const chip = ([o, i]) => `<button class="scn-opt${["yes", "allow", "yes-proceed", "trust-yes", "adddir-yes"].includes(o.key) ? " yes" : ""}" type="button" data-sopt="${i}"${o.on === undefined ? "" : ` role="checkbox" aria-checked="${o.on}"`}${viewer && !o.send.show ? " disabled" : ""}>${o.on ? "✓ " : ""}${esc(sLab(o))}</button>`;
+  const seen = a.kind === "question" || !!SIM.tc.askBody(a);   // T727: «Да» — главная, только когда видно, что одобряют
+  const chip = ([o, i]) => `<button class="scn-opt${seen && ["yes", "allow", "yes-proceed", "trust-yes", "adddir-yes"].includes(o.key) ? " yes" : ""}" type="button" data-sopt="${i}"${o.on === undefined ? "" : ` role="checkbox" aria-checked="${o.on}"`}${viewer && !o.send.show ? " disabled" : ""}>${o.on ? "✓ " : ""}${esc(sLab(o))}</button>`;
   const row = ([o, i]) => `<div class="s-opt2">${chip([o, i])}<p>${esc(o["note_" + LANG] || "")}</p></div>`;
   const list = a.kind === "question" && one.some(([o]) => o.raw && o.note_ru);   // пояснения к вариантам — рядом с каждым
   box.innerHTML = `<div class="s-ask" role="group" aria-label="${esc(a["title_" + LANG] || a.title_ru)}"><p class="q">${ic("warn")}<span>${a.header ? `<b>${esc(a.header)}.</b> ` : ""}${esc(a["title_" + LANG] || a.title_ru)}</span></p>

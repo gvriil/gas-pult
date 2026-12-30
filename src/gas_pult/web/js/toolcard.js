@@ -21,10 +21,14 @@ const TC_SVC = { mail: "почта", calendar: "календарь", "tg-owner":
 const TC_ACT = [[/propose|draft/, "подготовить черновик"], [/_apply$/, "отправить подтверждённое вами"], [/delete|remove/, "удалить"], [/merge/, "слить изменения"],
   [/upload/, "загрузить файл"], [/download/, "скачать файл"], [/click|type|press|fill|select/, "нажать или заполнить на странице"], [/list|get|read|search|chats|retrieve|query/, "прочитать"],
   [/create|save|write|update|patch|post|add/, "записать"]];
+const TC_SVC_EN = { mail: "mail", calendar: "calendar", "tg-owner": "Telegram", tgbiz: "Telegram for business", "msg-telegram": "Telegram",
+  "msg-whatsapp": "WhatsApp", "msg-signal": "Signal", "msg-maxweb": "MAX", "google-drive": "Google Drive", github: "GitHub", linear: "Linear",
+  "notion-api": "Notion", playwright: "browser", browser: "browser", "browser-local": "browser on the computer", "shared-browser": "shared browser" };
+const TC_ACT_EN = ["prepare a draft", "send what you approved", "delete", "merge changes", "upload a file", "download a file", "click or fill in on a page", "read", "write"];
 function tcTool(t) {
   const m = /^([\w.-]+)\/([\w.-]+)$/.exec(t || ""); if (!m) return "";
-  const act = TC_ACT.find(([rx]) => rx.test(m[2]));
-  return (TC_SVC[m[1]] || m[1]) + (act ? " — " + act[1] : "");
+  const en = typeof LANG !== "undefined" && LANG === "en" && SIM.on, i = TC_ACT.findIndex(([rx]) => rx.test(m[2]));
+  return ((en ? TC_SVC_EN : TC_SVC)[m[1]] || m[1]) + (i >= 0 ? " — " + (en ? TC_ACT_EN[i] : TC_ACT[i][1]) : "");
 }
 const tcWho = () => { const s = typeof cur === "function" ? cur() : null;
   return ({ antigravity: "Antigravity", codex: "Codex", pi: "Pi", opencode: "OpenCode", hermes: "Hermes" })[s?.harness] || "Агент"; };
@@ -50,7 +54,7 @@ function field(f) {
 }
 // Что трогает: команда, файл, адрес. Инструмент подключения — словами; на карточке полного режима он уже в заголовке.
 function aim(a, all) {
-  const t = (all || SIM.on) && a.kind === "mcp" && !(SIM.on && LANG !== "ru") && tcTool(a.target);
+  const t = (all || SIM.on) && a.kind === "mcp" && tcTool(a.target);
   return t ? `<p class="ab-f"><b>${esc(t[0].toUpperCase() + t.slice(1))}</b>${SIM.on ? "" : ` <small>${esc(a.target)}</small>`}</p>` : a.target ? `<pre class="tc-target">${esc(a.target)}</pre>` : "";
 }
 // «Видно не всё» — вне прокрутки: на карточке — под текстом, над кнопками; в окне чтения — первой строкой. Иначе «Да»
