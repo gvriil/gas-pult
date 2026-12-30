@@ -247,7 +247,14 @@ function tasksSheet(keep) {
     <button type="button" id="trkJump" class="tsk-jump" hidden></button>
     ${body}<div id="trkBox">${trkHtml(f)}</div><div id="trkDone">${trkDoneHtml(f)}</div><button class="cancel" data-close>${tr("Закрыть", "Close")}</button></div>`;
   document.body.append(bg);
-  if (meta?.role === "owner") api("/api/tracks").then((d) => { TRK = d; trkPaint(bg); }).catch((e) => bg.querySelector("#trkBox")?.insertAdjacentHTML("afterbegin", `<div class="result bad">${ic("warn")}<span>Поручения не загрузились. ${esc(errText(e, "Сбой сервера"))}</span></div>`));
+  const trkLoad = () => api("/api/tracks").then((d) => { TRK = d; trkPaint(bg); }).catch((e) => {
+    const box = bg.querySelector("#trkBox"); if (!box) return;
+    box.querySelector(".trk-fail")?.remove();
+    box.insertAdjacentHTML("afterbegin", `<div class="trk-fail"><div class="result bad">${ic("warn")}<span>Поручения не загрузились. ${esc(errText(e, "Сбой сервера"))}</span></div>
+      <button type="button" class="btn ghost sm" data-trk-retry="1" style="width:auto;margin-top:8px">${tr("Повторить", "Retry")}</button></div>`);
+    box.querySelector("[data-trk-retry]").onclick = (ev) => busy(ev.currentTarget, "…", trkLoad);   // T717
+  });
+  if (meta?.role === "owner") trkLoad();
   const sh = bg.firstElementChild, byId = (id) => TASKS.find((x) => x.id === id);
   bg.addEventListener("click", (e) => {
     if (e.target === bg || e.target.closest("[data-close]")) return bg.remove();
