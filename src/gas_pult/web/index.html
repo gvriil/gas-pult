@@ -2649,6 +2649,10 @@ function errText(e, what = "Не получилось") {
   if (m && /[А-Яа-яЁё]/.test(m) && !/Traceback|Exception|Error:|errno|\bHTTP\b|https?:\/\/|\/home\/|\.py\b|\{["']/i.test(m)) return m;
   return what + ". Повторите; если снова не выходит — напишите нам через «Отзыв».";
 }
+function sendErr(e, lead) {                      // «Не отправлено: <причина>.» — начало остаётся, человек видит, ушло ли (T716)
+  const m = errText(e, lead);
+  return (m.startsWith(lead) ? m : lead + ": " + m).replace(/([^.!?…])$/, "$1.");
+}
 async function busy(btn, text, fn) {              // кнопка показывает, что работает, и не нажимается дважды
   const old = btn.innerHTML; btn.disabled = true; btn.textContent = text;
   try { return await fn(); } finally { if (btn.isConnected) { btn.disabled = false; btn.innerHTML = old; } }

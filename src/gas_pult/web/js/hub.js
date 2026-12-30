@@ -863,7 +863,7 @@ function changeMarks(path, body) {
 }
 
 async function setMark(id, folder, on) {
-  try { await changeMarks("/api/hub/mark", { id, folder, on }); } catch (e) { return toast(e.message, 5000); }
+  try { await changeMarks("/api/hub/mark", { id, folder, on }); } catch (e) { return toast(errText(e, tr("Не получилось", "Failed")), 5000); }
   paintList();
   const name = folder === "fav" ? tr("hub.seg.fav", "Избранное") : (S.folders || []).find((f) => f.id === folder)?.name || "";
   toast(on ? tr("hub.mark.on", "Добавлено: {n}", { n: name }) : tr("hub.mark.off", "Убрано: {n}. Чат остался в списке «Все».", { n: name }), 3000);
@@ -886,14 +886,14 @@ function folderForm(fid, putId) {                       // новая папка
     try {
       const r = await changeMarks("/api/hub/folder", f ? { act: "rename", id: f.id, name } : { act: "create", name }); closeCard();
       if (putId) await setMark(putId, r.id, true); else { if (!f) seg = r.id; paintList(); }
-    } catch (e) { toast(e.message, 5000); } finally { busy = false; }
+    } catch (e) { toast(errText(e, tr("Не получилось", "Failed")), 5000); } finally { busy = false; }
   });
   document.body.append(sh); cardSheet = sh; sh.querySelector("#hubFolder").focus();
 }
 
 function folderMenu(btn) {
   const f = (S.folders || []).find((x) => x.id === seg); if (!f) return;
-  const act = async (a) => { try { await changeMarks("/api/hub/folder", { act: a, id: f.id }); } catch (e) { toast(e.message, 5000); } if (bg) paintList(); };
+  const act = async (a) => { try { await changeMarks("/api/hub/folder", { act: a, id: f.id }); } catch (e) { toast(errText(e, tr("Не получилось", "Failed")), 5000); } if (bg) paintList(); };
   popMenu(btn, [
     { label: tr("hub.folder.rename", "Переименовать папку"), icon: "edit", run: () => folderForm(f.id) },
     { label: tr("hub.folder.remove", "Убрать папку"), sub: tr("hub.folder.remove_sub", "Чаты останутся в списке «Все»"), icon: "archive", run: async () => {
@@ -1044,7 +1044,7 @@ async function delegateMsg(msg) {
     toast(t?.dup ? tr("hub.msg.task_dup", "Задача уже есть — «Задачи»") : tr("hub.msg.task_ok", "Задача создана — «Задачи»"), 6000,
       { label: tr("ov.act.task", "Открыть задачу"), run: () => part("msgact").then((m) => m.openTask(t)) });
     if (typeof tasksCount === "function") Promise.resolve(tasksCount()).catch(() => {});
-  } catch (e) { toast(e.message, 4500); }
+  } catch (e) { toast(errText(e, tr("Не получилось", "Failed")), 4500); }
 }
 
 function openMsgMenu(btn, idx) {
@@ -1122,7 +1122,7 @@ async function post(path, body, then) {
     await load();
     if (loadErr) return listFail();                       // действие прошло, список не обновился — «Повторить» перечитывает только список
     paint(); await (then ? then(r) : sel && view(sel.id));
-  } catch (e) { toast(e.message, 5000); }
+  } catch (e) { toast(errText(e, tr("Не получилось", "Failed")), 5000); }
   finally { busy = false; }
 }
 
@@ -1317,7 +1317,7 @@ async function sendMsg(btn) {                           // нажатие — о
       : tr("hub.send.sending_to", "Отправляется: {svc} · {to}…", { svc: svcTitle(r.svc), to: r.to });
     watchSend(r.op || sendOp.id, note, btn.dataset.send, text);
   } catch (e) {
-    note.textContent = e.message; toast(e.message, 5000);
+    note.textContent = sendErr(e, tr("Не отправилось", "Not sent")); toast(note.textContent, 5000);
     if (/Результат неизвестен/.test(e.message)) { forceKey = key; btn.textContent = tr("hub.send.force", "Отправить всё равно"); btn.classList.add("hub-force"); }
     btn.disabled = false;
   } finally { busy = false; syncComposer(); }
@@ -1332,7 +1332,7 @@ async function mergePreview(into, other, box) {        // предпросмот
       <div class="acts"><button type="button" class="btn sm" data-mdo>${esc(tr("hub.card.merge.do", "Объединить"))}</button> <button type="button" class="btn ghost sm" data-mno>${esc(tr("hub.card.merge.no", "Не надо"))}</button></div>`;
     box.querySelector("[data-mdo]").onclick = () => post("/api/hub/merge", { act: "merge", into, id: other, confirmed: true }, () => { view(into); openCard(into); });
     box.querySelector("[data-mno]").onclick = () => openCard(into);
-  } catch (e) { toast(e.message, 5000); }
+  } catch (e) { toast(errText(e, tr("Не получилось", "Failed")), 5000); }
 }
 
 async function importView() {                           // импорт галочками: пульт показывает, человек отмечает

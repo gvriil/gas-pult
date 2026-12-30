@@ -123,7 +123,7 @@ export async function open() {
       if (r.state === "failed" || r.ok === false) throw new Error(r.error || tr("не ушло", "not sent"));
       toast(r.again ? tr("Уже отправлено", "Already sent") : tr("Отправлено", "Sent"), 4000); done?.(); loadReplies();
     } catch (err) {
-      if (errBox) errBox.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(tr("Не отправилось: ", "Not sent: ") + err.message + " " + tr("Текст сохранён — нажмите «Да» ещё раз.", "The text is saved — press “Yes” again."))}</span></div>`;
+      if (errBox) errBox.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(sendErr(err, tr("Не отправилось", "Not sent")) + " " + tr("Текст сохранён — нажмите «Да» ещё раз.", "The text is saved — press “Yes” again."))}</span></div>`;
       else toast(cc.human(err.message), 5000);
       loadReplies();
     }
