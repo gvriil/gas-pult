@@ -1477,7 +1477,7 @@ function demoTabs(path, body) {
 
 Object.assign(window, { demoBridge, demoTasks, demoTabs, demoSiteSvg, demoTaskCount, DEMO_PERSONAS, demoTeam, demoUi, demoTty, demoTitle, demoProjects, demoChat, demoRepos, demoApi });
 
-// Брифинг (GAS-18): ?demo&brief=first — первый вход с выбором источников; иначе — готовый брифинг на сегодня
+// Брифинг (GAS-18): ?demo&brief=first — первый вход с выбором источников; =long — длинный пункт «Ждут «да»»; иначе — готовый
 function demoBrief(path, body) {
   const g = (demoApi.brief ||= {
     chosen: params.get("brief") !== "first", sources: ["mail", "calendar", "github", "pult"], boxes: ["gmail"], calendars: ["work"],
@@ -1485,13 +1485,13 @@ function demoBrief(path, body) {
     decisions: [
       { text: "[деньги] Ответить ООО «Ромашка»: «Счёт на оплату №118 — срок пятница»", source: { kind: "mail", label: "Gmail · gmail", url: "https://mail.google.com/" }, key: "d1", cat: "money", yes: "откроет письмо в Gmail", act: "open" },
       { text: "PR shop/site#42 — Витрина: новые цены (открыт 3 дн.)", source: { kind: "github", label: "GitHub · shop/site#42", url: "https://github.com/" }, key: "d2", yes: "сольёт PR (после подтверждения)", act: "confirm" },
-      { text: "Ждут «да»: выкатить рассылку клиентам в четверг", source: { kind: "handoff", label: "HANDOFF.md · shop" }, key: "d3", yes: "передаст «да» в окно проекта (после подтверждения)", act: "confirm" },
+      { text: "Ждут «да»: выкатить рассылку клиентам в четверг" + (params.get("brief") === "long" ? ". Кому: 214 клиентов, которые покупали с сентября. Тема письма: «Новое меню с пятницы». В письме — шесть новых блюд, цены и ссылка на бронь стола. Отправка — в четверг в 11:00 по Москве, повторно не шлём. Отписавшихся — 12, их в списке нет. Если нужно изменить время или убрать кого-то из списка, нажмите «Нет» и напишите в чат проекта — до «да» ничего не уходит. Последняя строка пункта." : ""), source: { kind: "handoff", label: "HANDOFF.md · shop" }, key: "d3", yes: "передаст «да» в окно проекта (после подтверждения)", act: "confirm" },
     ],
   });
   if (path === "/api/brief/prefs") { Object.assign(g, { chosen: true, sources: body.sources, boxes: body.boxes, calendars: body.calendars, schedule: { time: body.time, days: body.every === "custom" ? body.days : body.every === "daily" ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 4], tz: body.tz, every: body.every } }); return Promise.resolve({}); }
   if (path === "/api/brief/act") {
     const d = g.decisions.find((x) => x.key === body.key);
-    if (body.act === "yes" && d?.act === "confirm" && !body.confirm) return Promise.resolve({ ask: "(демо) " + d.text + "?" });
+    if (body.act === "yes" && d?.act === "confirm" && !body.confirm) return Promise.resolve({ ask: d.source.kind === "github" ? `(демо) Слить ${d.text}?` : "(демо) Передать «да» в окно «shop»?\n" + d.text });
     g.decisions = g.decisions.filter((x) => x.key !== body.key);
     return Promise.resolve({ done: body.act === "yes" ? "(демо) сделано" : body.act === "no" ? "Убрал на месяц" : "Вернётся в следующем брифинге", headline: `Ждут вас ${g.decisions.length} реш. Ночью срочного не было.` });
   }

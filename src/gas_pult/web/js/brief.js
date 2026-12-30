@@ -48,13 +48,15 @@ body:has(.brief-bg) .notices { z-index: 61; }   /* сообщения («Сох�
 .brief .tochat:hover { color: var(--accent-primary); background: var(--bg-subtle); }
 .brief .dec { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 12px 14px 10px; margin-top: 8px; background: var(--bg-surface); }
 .brief .dec.hot { border-color: color-mix(in srgb, var(--status-approval) 45%, var(--border-subtle)); }   /* Gemini №14: без грязной заливки */
-.brief .dt { font-size: 15px; line-height: 22px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; cursor: pointer; }
-.brief .dec.open .dt { display: block; } .brief .dec.open .yes { white-space: normal; }
+.brief .dt { font-size: 15px; line-height: 22px; overflow-wrap: anywhere; }                       /* на пункт отвечают «Да» — он виден весь */
+.brief .dt.clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; cursor: pointer; }
+.brief .dec.open .dt.clip { display: block; }
+.brief .dec .rd { display: inline-flex; align-items: center; min-height: 36px; padding: 0; border: 0; background: none; color: var(--accent-primary); font: inherit; font-size: 14px; cursor: pointer; }
 .brief .tag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 6px; font-size: 12px; line-height: 20px; font-weight: 600; vertical-align: 1px;
   color: var(--status-approval); background: var(--status-approval-bg); }
 .brief .meta { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 13px; color: var(--text-muted); min-width: 0; }
 .brief .meta .src { max-width: none; }
-.brief .meta .yes { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.brief .dec .meta { flex-wrap: wrap; gap: 2px 12px; white-space: normal; }    /* что сделает «Да» — тоже без «…» */
 .brief .acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .brief .acts .btn { flex: none; width: auto; min-height: 36px; padding: 6px 14px; }
 .brief .dec .acts .btn.quiet { background: transparent; color: var(--text-secondary); font-weight: 500; }   /* «Нет / Позже / В чат» — тихие */
@@ -102,11 +104,14 @@ const rowHtml = (r, timed) => {
   const tx = m ? r.text.slice(m[0].length) : r.text;
   return `<li>${m ? `<span class="tm">${esc(a)}${z ? `<small>${esc(z)}</small>` : ""}</span>` : ""}<span class="tx" data-more>${esc(tx)}${r.why ? `<span class="why"> · ${esc(r.why)}</span>` : ""}</span>${srcHtml(r.source)}<button class="tochat" data-chat="${ROWS.push(r) - 1}" title="Продолжить в чате" aria-label="Продолжить в чате">${ic("chat", "s16")}</button></li>`;
 };
-// решение — карточка: метка категории («[деньги] …») — плашкой, текст ≤ 2 строк, источник и что сделает «Да» — мелко
+// решение — карточка: метка категории («[деньги] …») — плашкой, текст — весь, источник и что сделает «Да» — мелко. Длинный
+// текст — первые строки и видимая кнопка «Прочитать полностью» (владелец 30.12: «иметь возможность его полностью прочитать»)
+const FULL = 280, readLb = (tx, on) => (on ? "Свернуть" : `Прочитать полностью · ${tx.length.toLocaleString("ru")} зн.`);
 const decHtml = (r, n) => {
-  const m = String(r.text).match(/^\[([^\]]{1,20})\]\s*/), tx = m ? r.text.slice(m[0].length) : r.text;
-  return `<div class="dec${r.cat ? " hot" : ""}" data-n="${n}" data-more><div class="dt">${m ? `<span class="tag">${esc(m[1])}</span>` : ""}${esc(tx)}</div>
-    <div class="meta">${srcHtml(r.source)}${r.yes ? `<span class="yes" title="${esc(r.yes)}">· Да — ${esc(r.yes)}</span>` : ""}</div>
+  const m = String(r.text).match(/^\[([^\]]{1,20})\]\s*/), tx = m ? r.text.slice(m[0].length) : r.text, long = tx.length > FULL;
+  return `<div class="dec${r.cat ? " hot" : ""}" data-n="${n}" data-k="${esc(r.key)}"${long ? " data-more" : ""}><div class="dt${long ? " clip" : ""}">${m ? `<span class="tag">${esc(m[1])}</span>` : ""}${esc(tx)}</div>
+    ${long ? `<button type="button" class="rd" data-rd="${tx.length}" aria-expanded="false">${readLb(tx)}</button>` : ""}
+    <div class="meta">${srcHtml(r.source)}${r.yes ? `<span class="yes">Да — ${esc(r.yes)}</span>` : ""}</div>
     <div class="acts">${r.act ? `<button class="btn sm" data-a="yes">Да</button>` : ""}<button class="btn quiet sm" data-a="no">Нет</button><button class="btn quiet sm" data-a="later">Позже</button><button class="btn quiet sm" data-a="chat">В чат</button></div></div>`;
 };
 const count = (b, k) => (b[k]?.length || 0) + (b.more?.[k] || 0);
@@ -162,6 +167,7 @@ function later(bg, n) {
 
 function briefView(bg) {
   const b = { ...D.brief }, at = (b.at || "").slice(11, 16); ROWS = [];
+  const reading = new Set([...bg.querySelectorAll(".dec.open")].map((x) => x.dataset.k));   // раскрытый человеком пункт переживает тихое обновление
   for (const [k] of BLOCKS) if (b[k]) b[k] = b[k].filter((r) => !devOnly(r));
   b.decisions = (b.decisions || []).filter((r) => !devOnly(r)); if (b.today) b.today = b.today.filter((r) => !devOnly(r));
   const nd = b.decisions.length;                     // заголовок сервера считает и скрытые строки — число по видимым
@@ -193,7 +199,14 @@ function briefView(bg) {
   bg.querySelectorAll(".dec [data-a]").forEach((x) => { x.onclick = () => (x.dataset.a === "chat" ? (close(), chatWith(chatText(b.decisions[+x.closest(".dec").dataset.n])))
     : act(bg, b.decisions[+x.closest(".dec").dataset.n], x.dataset.a)); });
   bg.querySelectorAll("[data-chat]").forEach((x) => { x.onclick = () => { close(); chatWith(chatText(ROWS[+x.dataset.chat])); }; });
-  bg.querySelectorAll("[data-more]").forEach((x) => { x.onclick = (e) => { if (!e.target.closest("a, button")) x.classList.toggle("open"); }; });
+  bg.querySelectorAll("[data-more]").forEach((x) => { x.onclick = (e) => {
+    const rd = x.querySelector("[data-rd]"); if (e.target.closest("a, button") && !e.target.closest("[data-rd]")) return;
+    const on = x.classList.toggle("open"); if (rd) { rd.textContent = readLb({ length: +rd.dataset.rd }, on); rd.setAttribute("aria-expanded", on); }
+  }; });
+  bg.querySelectorAll(".dec .dt.clip").forEach((t) => {      // влез целиком (широкий экран) — кнопка не нужна
+    const card = t.closest(".dec"), rd = card.querySelector(".rd");
+    if (t.scrollHeight <= t.clientHeight + 1) { t.classList.remove("clip"); rd.remove(); } else if (reading.has(card.dataset.k)) rd.click();
+  });
   if (!D.tour) briefTour();                            // первый брифинг — тур сам, дальше — по «?»
   gfWire(bg);
   subsLoad(bg);
@@ -312,7 +325,7 @@ async function subsLoad(bg) {
 async function act(bg, r, a, sure = false) {
   try {
     const out = await api("/api/brief/act", { key: r.key, act: a, confirm: sure });
-    if (out.ask) return confirmDanger(out.ask, () => act(bg, r, a, true));      // «Да» с действием — только после подтверждения
+    if (out.ask) return confirmDanger(out.ask, () => act(bg, r, a, true), { danger: false });      // «Да» с действием — только после подтверждения
     if (out.url) open(out.url, "_blank", "noopener");
     if (out.window) { close(); await openSession(out.window); }
     if (out.done) toast(out.done, 3000);

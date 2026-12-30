@@ -94,7 +94,7 @@ $("commandsView").addEventListener("click", async (e) => {
       card.querySelector(".out-wrap").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(err.message)}</span></div>`;
     }
   });
-  const ask = () => confirmDanger("Команда меняет или удаляет данные:\n\n" + c.cmd.slice(0, 600) + "\n\nВыполнить?", () => go(true));
+  const ask = () => confirmDanger("Команда меняет или удаляет данные:\n\n" + c.cmd + "\n\nВыполнить?", () => go(true));
   c.danger ? ask() : go(false);
 });
 

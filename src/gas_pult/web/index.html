@@ -4805,7 +4805,7 @@ $("content").addEventListener("click", (e) => {
       haptic("notificationOccurred", r.code === 0 ? "success" : "error");
     } catch (err) { outBox.innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(err.message)}</span></div>`; }
   });
-  const ask = () => confirmDanger("Команда меняет или удаляет данные:\n\n" + cmd.slice(0, 600) + "\n\nВыполнить?", () => go(true));
+  const ask = () => confirmDanger("Команда меняет или удаляет данные:\n\n" + cmd + "\n\nВыполнить?", () => go(true));
   b.hasAttribute("data-danger") ? ask() : go(false);
 });
 
