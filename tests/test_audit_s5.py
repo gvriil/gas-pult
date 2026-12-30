@@ -18,7 +18,7 @@ def test_older_is_quiet_small_centered():
 
 def test_status_row_buttons_neutral_and_sized():
     actx, act = block(".actx button"), block(".act button")
-    assert "var(--accent-primary)" not in actx and "font-weight: 500" in actx and "min-height: 36px" in actx
+    assert "var(--accent-primary)" not in actx and "font-weight: 500" in actx and "min-height: 44px" in actx
     assert "var(--accent-primary)" not in act and "font-weight: 500" in act
     assert "color: var(--status-danger)" in block(".actx button.stop")      # «Остановить» — по решению штаба
 
