@@ -170,6 +170,43 @@ def pieces(text: str, limit: int = LIMIT) -> list[str]:
     return [*out, rest]
 
 
+_HTML_TOKEN = re.compile(r"<(/?)([a-zA-Z][\w-]*)[^>]*>|&(?:#\d+|#x[0-9a-fA-F]+|\w+);|.", re.S)
+
+
+def split_html(text: str, limit: int = LIMIT) -> list[str]:
+    """Готовый HTML → сообщения не длиннее ``limit`` с целыми тегами: открытый тег закрывается в конце куска и
+    открывается снова в начале следующего. Режем по строке, нет строки — по пробелу, нет и его — по знаку. Видимый
+    текст не теряется (раньше длинное сообщение резалось посреди тега, и Telegram его не принимал)."""
+    size = lambda s: len(s.encode("utf-16-le")) // 2                      # noqa: E731
+    text = str(text)
+    if size(text) <= limit:
+        return [text]
+    toks = [(m.group(0), m.group(2), bool(m.group(1))) for m in _HTML_TOKEN.finditer(text)]
+    out, i, opened = [], 0, []                                             # opened — [(имя, открывающий тег)]
+    while i < len(toks):
+        head, tags, cuts = "".join(t for _, t in opened), list(opened), {}
+        used, j = size(head), i
+        while j < len(toks):
+            tok, name, close = toks[j]
+            nxt = tags
+            if name and close:
+                nxt = tags[:-1] if tags and tags[-1][0] == name else tags
+            elif name:
+                nxt = [*tags, (name, tok)]
+            if used + size(tok) + sum(len(n) + 3 for n, _ in nxt) > limit and j > i:
+                break
+            used, tags, j = used + size(tok), nxt, j + 1
+            if tok in "\n ":
+                cuts[tok] = (j, tags)
+        if j < len(toks):
+            j, tags = next((cuts[k] for k in "\n " if k in cuts and cuts[k][0] - i > (j - i) // 2), (j, tags))
+        body = "".join(t for t, _, _ in toks[i:j])
+        if any(not n and t.strip() for t, n, _ in toks[i:j]):              # одни теги и пробелы — не сообщение
+            out.append(head + body + "".join(f"</{n}>" for n, _ in reversed(tags)))
+        i, opened = j, tags
+    return out or [text[:limit]]
+
+
 def quoted(head: str, text: str, note: str = "", limit: int = LIMIT) -> list[str]:
     """«Вот что уйдёт» → сообщения Telegram (HTML): заголовок, ВЕСЬ текст цитатой, пометка. Ничего не режется и не
     сворачивается (владелец 30.12: «нужно иметь возможность его полностью прочитать»): не влез — следующим."""

@@ -5,6 +5,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import panel_stub  # «Да» человека без настоящей панели
 import pytest
 
 from gas_pult import mcp
@@ -17,6 +18,8 @@ PROPS = {"Name": {"type": "title", "title": [{"plain_text": "План"}]}}
 
 
 class Fake(BaseHTTPRequestHandler):
+    fail_at = 0                                              # какая по счёту дозапись упадёт
+
     def log_message(self, *a):
         pass
 
@@ -48,7 +51,11 @@ class Fake(BaseHTTPRequestHandler):
         if p == "/comments" and method == "POST":
             return self.send({"object": "comment", "id": "c1"})
         if p == f"/blocks/{PAGE}/children" and method == "PATCH":
+            if len([x for x in SEEN if x[0] == "PATCH"]) == Fake.fail_at:
+                return self.send({"object": "error", "message": "перегрузка"}, 500)
             return self.send({"results": []})
+        if p == "/pages" and method == "POST":
+            return self.send({"object": "page", "id": PAGE, "url": "https://notion.so/new"})
         self.send({"object": "error", "message": "нет"}, 404)
 
     def do_GET(self):
@@ -130,3 +137,52 @@ def test_comment_is_a_draft_until_human_yes(notion):
     with pytest.raises(_core.ToolError):
         notion_mcp.apply({"id": prop["id"]})
     assert not any(s[1] == "/comments" for s in SEEN)
+
+
+@pytest.fixture
+def yes(notion, tmp_path, monkeypatch):
+    """Человек нажал «Да» в панели на черновик — и он выполняется."""
+    monkeypatch.setenv("GAS_NOTION_WRITE", "1")
+    for k, v in panel_stub.env(tmp_path).items():
+        monkeypatch.setenv(k, v)
+
+    def do(draft):
+        panel_stub.grant("notion", draft["id"])
+        return notion_mcp.apply({"id": draft["id"]})
+    return do
+
+
+def written(method, path):
+    """Абзацы, которые ушли в Notion: [текст абзаца]; заодно — пределы Notion на кусок и на запрос."""
+    out = []
+    for m, p, body, *_ in SEEN:
+        if (m, p) == (method, path):
+            assert len(body["children"]) <= 100
+            for block in body["children"]:
+                rich = block["paragraph"]["rich_text"]
+                assert all(len(r["text"]["content"].encode("utf-16-le")) <= 4000 for r in rich) and len(rich) <= 100
+                out.append("".join(r["text"]["content"] for r in rich))
+    return out
+
+
+def test_everything_the_person_approved_is_written(yes):
+    """Подтвердили целиком — записали целиком (30.12): раньше абзац обрывался на 1900 знаках, текст — на 100 абзацах."""
+    lines = [f"Абзац {i}." + " Текст 🙂" * (380 if i == 3 else 0) for i in range(230)]
+    assert len(lines[3]) > 3000 and len("\n".join(lines)) < notion_mcp.APPEND_MAX
+    yes(notion_mcp.propose_append({"page_id": PAGE, "text": "\n".join(lines)}))
+    assert written("PATCH", f"/blocks/{PAGE}/children") == lines
+    SEEN.clear()
+    r = yes(notion_mcp.propose_page({"parent_id": PAGE, "title": "Отчёт", "text": "\n".join(lines)}))
+    assert written("POST", "/pages") + written("PATCH", f"/blocks/{PAGE}/children") == lines
+    assert r["url"] == "https://notion.so/new"
+    SEEN.clear()
+    note = "Замечание. " * 500 + "Итог."
+    yes(notion_mcp.propose_comment({"page_id": PAGE, "text": note}))
+    body = next(x[2] for x in SEEN if x[1] == "/comments")
+    assert "".join(r["text"]["content"] for r in body["rich_text"]).strip() == note
+
+
+def test_break_in_the_middle_says_how_much_is_written(yes, monkeypatch):
+    monkeypatch.setattr(Fake, "fail_at", 2)
+    with pytest.raises(_core.ToolError, match="записано 100 абзацев из 150"):
+        yes(notion_mcp.propose_append({"page_id": PAGE, "text": "\n".join(f"строка {i}" for i in range(150))}))

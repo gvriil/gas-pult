@@ -1,5 +1,6 @@
 """То, что человек подтверждает, видно целиком (владелец 30.12: «если предлагается что-то подтвердить … нужно иметь
-возможность его полностью прочитать»): уведомление бота, карточка, окно «Прочитать полностью», мост к компьютеру."""
+возможность его полностью прочитать»): уведомление бота, карточка, окно «Прочитать полностью», мост к компьютеру,
+пункты «Ждут «да»» в сводке и на экране «Сегодня», опасные команды."""
 
 import html
 import json
@@ -13,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from gas_pult import bridge, drafts, inbox, tglinks
+from gas_pult import bridge, brief, digest, drafts, inbox, tglinks
 from gas_pult.botparts import monitor, telegram
 from gas_pult.connectors import _core, tgself_mcp
 from gas_pult.messengers import mcp_server
@@ -193,6 +194,90 @@ def test_bridge_shows_typed_text_but_never_a_password(tmp_path, monkeypatch):
     assert "sekret-77" not in json.dumps(drafts.listing(None), ensure_ascii=False)           # ни в карточке, ни в боте
 
 
+# ---------- «Ждут «да»»: сводка, брифинг, экран «Сегодня» ----------
+def handoff(tmp_path, text):
+    (tmp_path / "shop").mkdir(exist_ok=True)
+    (tmp_path / "shop" / "HANDOFF.md").write_text(text, encoding="utf-8")
+    return digest.handoffs([tmp_path])
+
+
+def test_handoff_item_is_whole_and_keeps_its_old_key(tmp_path):
+    subs = [f"пункт {i}: " + "подробность " * 8 + f"конец {i}" for i in range(12)]
+    got = handoff(tmp_path, "- Ждут «да» владельца:\n" + "".join(f"  - {s}\n" for s in subs) + "- Сделано: другое\n")
+    assert len(got) == 1 and all(s in got[0]["text"] for s in subs) and "другое" not in got[0]["text"]
+    old = " ".join(["Ждут «да» владельца:", *subs[:3]])[:300]
+    assert got[0]["key"] == digest.key("yes", "shop", old)                                # «закрыть» и «позже» — в силе
+
+
+def test_endless_handoff_item_says_it_is_not_whole(tmp_path):
+    text = handoff(tmp_path, "- Ждёт «да»: " + "слово " * 3000 + "\n")[0]["text"]
+    assert text.endswith("… (показано не всё — целиком в HANDOFF.md)") and len(text) < digest.TEXT_MAX + 60
+
+
+def test_digest_brief_and_question_never_shorten_what_waits_for_yes(tmp_path):
+    text = "Ждут «да»: " + "выкатить рассылку клиентам, " * 40 + "конец пункта."
+    yes = {"kind": "yes", "key": "k1", "project": "shop", "path": "/p", "text": text}
+    pr = {"kind": "pr", "key": "k2", "repo": "shop/site", "n": 42, "title": "Витрина: " + "новые цены " * 20 + "итог",
+          "url": "https://x/42", "age": 3, "ci": "SUCCESS", "ok": True}
+    msg, kbd = digest.render([yes, pr])
+    assert text in msg and pr["title"] in msg and len(kbd["inline_keyboard"]) == 2
+    assert brief.decision(yes)["text"] == text and pr["title"] in brief.decision(pr)["text"]
+    assert digest.question(yes) == f"Передать «да» в окно «shop»?\n{text}"
+    assert digest.question(pr) == f"Слить shop/site#42 «{pr['title']}»?"
+    letter = {"kind": "mail", "key": "k3", "box": "work", "subject": "Договор " * 30 + "итог", "from": "Анна"}
+    assert letter["subject"] in brief.decision(letter)["text"]
+
+
+# ---------- длинный HTML бота ----------
+TAG = re.compile(r"<(/?)(\w+)[^>]*>")
+
+
+def closed(part):
+    """Каждый открытый тег закрыт, вложенность верная — иначе Telegram не примет сообщение."""
+    stack = []
+    for m in TAG.finditer(part):
+        if not m.group(1):
+            stack.append(m.group(2))
+        elif not stack or stack.pop() != m.group(2):
+            return False
+    return not stack
+
+
+@pytest.mark.parametrize("text", [
+    "<b>Заголовок</b>\n<code>" + "команда &lt;файл&gt; &amp; дальше " * 400 + "</code>\nхвост",
+    "<blockquote><b>" + "🙂" * 5000 + "</b></blockquote>",
+    '<a href="https://a.example/x">' + "я" * 9000 + "</a> конец",
+    '<pre><code class="language-sh">' + "echo 1\n" * 2000 + "</code></pre>",
+    "&amp;" * 3000, "слово " * 3000, "<b>" * 1500 + "т" + "</b>" * 1500])
+def test_split_html_loses_nothing_and_keeps_tags_and_entities_whole(text):
+    got = tglinks.split_html(text)
+    assert got and all(closed(p) for p in got)
+    assert "".join(TAG.sub("", p) for p in got) == TAG.sub("", text)
+    assert not any("&" in re.sub(r"&\w+;", "", p) for p in got)                               # «&amp;» не разрезано
+    if text.count("<b>") < 1000:                                                             # разумная вложенность
+        assert len(got) > 1 and all(utf16(p) <= tglinks.LIMIT for p in got)
+
+
+def test_short_html_is_sent_as_is():
+    assert tglinks.split_html("<b>да</b>") == ["<b>да</b>"] and tglinks.split_html("") == [""]
+
+
+def test_long_html_message_reaches_telegram_in_valid_parts():
+    bot = Bot(None)
+    cmd = "git log --oneline && " * 600
+    bot.send(1, f"❓ Окно\n<code>{html.escape(cmd, quote=False)}</code>", parse_mode="HTML", reply_markup={"k": 1})
+    assert len(bot.sent) > 1 and all(m["parse_mode"] == "HTML" and closed(m["text"]) for m in bot.sent)
+    assert cmd in html.unescape("".join(TAG.sub("", m["text"]) for m in bot.sent))
+    assert [("reply_markup" in m) for m in bot.sent] == [False] * (len(bot.sent) - 1) + [True]
+
+
+# ---------- опасные команды и удаление ----------
+def test_confirm_windows_get_the_whole_text():
+    for f in [WEB / "index.html", *sorted((WEB / "js").glob("*.js"))]:
+        for line in f.read_text(encoding="utf-8").splitlines():
+            if "confirmDanger(" in line:
+                assert not re.search(r"\.slice\(0, \d{2,}\)", line), f"{f.name}: {line.strip()[:160]}"
+
 # ---------- панель ----------
 def test_push_and_bot_link_lead_to_the_reader():
     page = (WEB / "index.html").read_text(encoding="utf-8")
@@ -265,5 +350,62 @@ def test_e2e_link_to_a_decided_draft_says_so(demo):
         pg.goto(url + "&draft=mail:000000000000")
         pg.wait_for_function("document.body.innerText.includes('уже решён или снят')")
         assert not pg.query_selector(".drf-read")
+    finally:
+        pg.close()
+
+
+@pytest.mark.parametrize("size", [(390, 844), (1440, 900)])
+def test_e2e_today_reads_the_whole_item_and_asks_with_the_whole_text(demo, size):
+    b, url = demo
+    pg = b.new_page(viewport={"width": size[0], "height": size[1]})
+    try:
+        pg.goto(url.replace("&drafts", "&dev&brief=long"))
+        pg.wait_for_function("typeof part === 'function'")
+        pg.evaluate('part("brief").then((m) => m.briefOpen("fresh"))')
+        card = pg.locator(".brief .dec").nth(2)
+        card.wait_for()
+        cut = "(e) => e.scrollHeight > e.clientHeight + 1"
+        assert pg.locator(".brief .dec").first.locator(".rd").count() == 0                   # короткому кнопка не нужна
+        text, btn = card.locator(".dt"), card.locator(".rd")
+        if size[0] < 900:                                                                    # узкий экран — кнопка
+            assert btn.inner_text().startswith("Прочитать полностью · ") and btn.bounding_box()["height"] >= 36
+            assert text.evaluate(cut)
+            btn.click()
+            assert btn.inner_text() == "Свернуть" and btn.get_attribute("aria-expanded") == "true"
+        else:                                                                                # широкий — влез и так
+            assert btn.count() == 0
+        assert not text.evaluate(cut) and text.inner_text().endswith("Последняя строка пункта.")
+        assert pg.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        card.locator('[data-a="yes"]').click()
+        note = pg.locator(".sheet.ask .ask-note")
+        assert note.inner_text().endswith("Последняя строка пункта.") and len(note.inner_text()) > 400
+        end = "(e) => { e.scrollTop = e.scrollHeight; return e.scrollTop + e.clientHeight >= e.scrollHeight - 2; }"
+        assert note.evaluate(end)                                                            # долистывается до конца
+        for sel in ("[data-no]", "[data-yes]"):                                              # а кнопки всегда на экране
+            r = pg.locator(f".sheet.ask {sel}").bounding_box()
+            assert r and r["y"] >= 0 and r["y"] + r["height"] <= size[1]
+        assert "danger" not in pg.locator(".sheet.ask [data-yes]").get_attribute("class")    # ничего не удаляется
+        pg.locator(".sheet.ask [data-no]").click()
+        assert pg.locator(".brief .dec").count() == 3
+    finally:
+        pg.close()
+
+
+def test_e2e_item_being_read_survives_the_quiet_refresh(demo):
+    b, url = demo
+    pg = b.new_page(viewport={"width": 390, "height": 844})
+    try:
+        pg.goto(url.replace("&drafts", "&dev&brief=long"))
+        pg.wait_for_function("typeof part === 'function'")
+        pg.evaluate('part("brief").then((m) => m.briefOpen("fresh"))')
+        pg.wait_for_selector(".brief .dec .rd")
+        pg.click(".brief [data-bx]")
+        pg.evaluate("""() => { const was = window.api;
+          window.api = (p, b) => p.split("?")[0] !== "/api/brief" ? was(p, b)
+            : was(p, b).then((d) => ({ ...d, brief: { ...d.brief, headline: "Обновилось." } })); }""")
+        pg.evaluate("""() => part("brief").then((m) => { m.briefOpen();
+          document.querySelector(".brief .dec .rd").click(); })""")
+        pg.wait_for_function("document.querySelector('.brief .bl')?.innerText.includes('Обновилось')")
+        assert pg.locator(".brief .dec.open .rd").inner_text() == "Свернуть"                 # человек дочитывает
     finally:
         pg.close()

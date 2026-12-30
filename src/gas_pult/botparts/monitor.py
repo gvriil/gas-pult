@@ -41,6 +41,7 @@ from gas_pult import (
     space_remind,
     teammsg,
     tenants,
+    tglinks,
     transcripts,
     usage,
 )
@@ -86,6 +87,7 @@ class MonitorPart:
         text, kw = (self.codex_card(w, ask) if ask else self.agy_card(w, agy) if agy else
                     self.screen_msg(w, ask_title(scr)))
         msgs = ep["msgs"] if ep else {}
+        whole = len(tglinks.split_html(text) if kw.get("parse_mode") == "HTML" else tglinks.pieces(text)) == 1
         for chat in self.cfg.owners:
             ch = self.channels(chat, "dialog")
             if "push" in ch and not ep:                          # новый вопрос — и на телефон
@@ -93,9 +95,9 @@ class MonitorPart:
             if "telegram" not in ch:
                 continue
             try:
-                if chat in msgs:
+                if chat in msgs and whole:               # длиннее одного сообщения — новыми, а не обрезком
                     try:
-                        self.api("editMessageText", chat_id=chat, message_id=msgs[chat], text=text[:4000], **kw)
+                        self.api("editMessageText", chat_id=chat, message_id=msgs[chat], text=text, **kw)
                         continue
                     except TelegramError as e:
                         if "not modified" in e.description:
@@ -106,14 +108,14 @@ class MonitorPart:
         shown[w["id"]] = {"msgs": msgs, "hash": h, "t": now}
 
     def codex_card(self, w: dict, ask: dict) -> tuple[str, dict]:
+        """Просьба Codex — словами и целиком: команду, причину и доступ не сокращаем, на них отвечают «Да»."""
         cmd = codex_approve.public_text(ask["command"])
-        cmd = cmd if len(cmd) <= 300 else cmd[:299] + "…"
-        reason = codex_approve.public_text(ask["reason"])[:250] or "Codex не указал причину."
+        reason = codex_approve.public_text(ask["reason"]) or "Codex не указал причину."
         title = html.escape(self.label(w)[:100], quote=False)
         text = (f"❓ {title}: Codex просит разрешения\n"
                 f"Хочет выполнить: <code>{html.escape(cmd, quote=False)}</code>\n"
                 f"Зачем: {html.escape(reason, quote=False)}")
-        if permission := codex_approve.public_text(ask["permission"])[:100]:
+        if permission := codex_approve.public_text(ask["permission"]):
             text += f"\nДополнительный доступ: {html.escape(permission, quote=False)}"
         buttons = [("✅ Да", "y")]
         if "p" in ask["answers"]:
@@ -125,7 +127,6 @@ class MonitorPart:
     def agy_card(self, w: dict, ask: dict) -> tuple[str, dict]:
         """Просьба Antigravity (и его субагента) — словами, без экрана терминала: что хочет сделать, «Да» и «Нет»."""
         what = codex_approve.public_text(ask.get("target") or "")
-        what = what if len(what) <= 300 else what[:299] + "…"
         title = html.escape(self.label(w)[:100], quote=False)
         who = "помощник Antigravity" if ask.get("sub") else "Antigravity"
         text = f"❓ {title}: {who} просит разрешения\n{html.escape(ask['title_ru'], quote=False)}"
@@ -884,10 +885,7 @@ class MonitorPart:
             w = self.tmux.window(x["id"])
             return self.send_screen(chat, w, "Claude ждёт ответа:") if w else send("Этого окна уже нет.")
         if act == "y":
-            ask = (f"Слить {x['repo']}#{x['n']} «{x['title']}»?" if x["kind"] == "pr"
-                   else f"Передать «да» в окно {x['project']}: {x['text']}?")
-            return send(ask,
-                        reply_markup=kb([[("✅ Да", f"dg:Y:{k}"), ("Нет", "noop")]]))
+            return send(digest.question(x), reply_markup=kb([[("✅ Да", f"dg:Y:{k}"), ("Нет", "noop")]]))
         if x["kind"] == "pr":
             send(done := digest.merge(x["repo"], x["n"]))
         elif w := self.project_window(x["path"]):

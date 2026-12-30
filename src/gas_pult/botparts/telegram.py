@@ -26,15 +26,17 @@ class TelegramPart:
 
     # ---------- Telegram ----------
     def send(self, chat: int, text: str, wid: str | None = None, **kw) -> dict:
-        """``wid`` — окно, о котором сообщение: ответ (reply) на любой его кусок уйдёт в это окно (``tgroutes``)."""
+        """``wid`` — окно, о котором сообщение: ответ (reply) на любой его кусок уйдёт в это окно (``tgroutes``).
+        Длинный текст уходит несколькими сообщениями, целиком; в HTML теги при этом не рвутся (``split_html``)."""
         if (left := self.pause_until - time.time()) > 0:
             self.skipped += 1
             raise TelegramError("sendMessage", f"лимит Telegram — пауза ещё {left:.0f} с")
-        parts = [text[i:i + 4000] for i in range(0, max(len(text), 1), 4000)] or ["—"]   # лимит — 4096
-        r = {}
+        rich = kw.get("parse_mode") == "HTML"
+        parts, r = tglinks.split_html(text) if rich else tglinks.pieces(text), {}
+        view = {k: v for k, v in kw.items() if rich and k in ("parse_mode", "disable_web_page_preview")}
         try:
             for i, c in enumerate(parts):  # кнопки — под последним куском
-                r = self.api("sendMessage", chat_id=chat, text=c or "—", **(kw if i == len(parts) - 1 else {}))
+                r = self.api("sendMessage", chat_id=chat, text=c or "—", **(kw if i == len(parts) - 1 else view))
                 if wid:
                     self.bind(chat, r, wid)
         except TelegramError as e:

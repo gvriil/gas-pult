@@ -1,6 +1,9 @@
 """Разрешения Codex: снимки экрана, решения пульта и кнопки Telegram."""
 
+import html
+import re
 from contextlib import nullcontext
+from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -10,6 +13,7 @@ import pytest
 from gas_pult import codex_approve as approve
 from gas_pult import teammsg
 from gas_pult.bot import KEYS, Pult
+from gas_pult.botparts.telegram import TelegramPart
 
 FIXTURE = Path(__file__).parent / "fixtures" / "codex_screens" / "approval.txt"
 MENU = """\
@@ -262,6 +266,32 @@ def test_monitor_card(bot):
     buttons = kwargs["reply_markup"]["inline_keyboard"][0]
     assert [b["text"] for b in buttons] == ["✅ Да", "✅ Всегда", "⛔ Нет"]
     assert [b["callback_data"].split("|")[1] for b in buttons] == ["y", "p", "Escape"]
+
+
+def test_monitor_card_shows_the_whole_request(bot):
+    """На просьбу отвечают «Да» — команда и причина видны целиком, даже когда не влезли в одно сообщение (30.12)."""
+    p, w = bot
+    p.send, p.bind = partial(TelegramPart.send, p), Mock()
+    p.api = Mock(side_effect=lambda method, **kw: {"message_id": p.api.call_count})
+    cmd = "python3 scripts/mail.py " + " ".join(f"--client={i:04d}" for i in range(700)) + " --end"
+    ask = approve.parse(command_screen("git push")) | {"command": cmd, "reason": "Причина. " * 60 + "Итог."}
+    shown = {}
+    p.show_dialog(w, HQ_SCREEN, shown, ask)
+    calls = p.api.call_args_list
+    assert len(calls) > 1 and {c.args[0] for c in calls} == {"sendMessage"}
+    seen = html.unescape(re.sub(r"</?code>", "", "".join(c.kwargs["text"] for c in calls)))
+    assert cmd in seen and "Причина. " * 60 + "Итог." in seen and "…" not in seen
+    assert all(c.kwargs["text"].count("<code>") == c.kwargs["text"].count("</code>") for c in calls)
+    assert [("reply_markup" in c.kwargs) for c in calls] == [False] * (len(calls) - 1) + [True]
+    # просьба сменилась: длинная не втискивается в старое сообщение обрезком, короткая — правит его на месте
+    shown["@3"]["t"] -= 10
+    p.api.reset_mock()
+    p.show_dialog(w, HQ_SCREEN, shown, ask | {"signature": "other", "command": cmd + " --force"})
+    assert {c.args[0] for c in p.api.call_args_list} == {"sendMessage"}
+    shown["@3"]["t"] -= 10
+    p.api.reset_mock()
+    p.show_dialog(w, HQ_SCREEN, shown, ask | {"signature": "third", "command": "git status", "reason": "Состояние."})
+    assert [c.args[0] for c in p.api.call_args_list] == ["editMessageText"]
 
 
 @pytest.mark.parametrize("meta", [{"by": "2"}, {"by": "unknown"}, {"focus": "a"}, {"from": "@2"}, {"space": "work"}])
