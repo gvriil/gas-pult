@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import fcntl
-import hashlib
 import json
 import os
 import re
@@ -28,6 +27,7 @@ from gas_pult import (
     activity,
     ago,
     agy_journal,
+    askfull,
     chatlog,
     country,
     ctxsnap,
@@ -224,19 +224,12 @@ class WindowsPart:
             yield
 
     # ---------- ответ на просьбу Antigravity ----------
-    CHANGED = "Этот запрос уже изменился — обновите экран"
-
     @staticmethod
     def agy_ask(lines: list[str]) -> dict | None:
         """Просьба Antigravity на экране — главного агента или субагента: разбор ``humanize`` с отпечатком ``sig`` по
         самой просьбе. Бегущие секунды («Blocked · Bash · 7s») его не меняют, другая команда — меняет."""
         ask = humanize.parse(lines, target=True)
-        if not ask or ask["kind"] not in humanize.TARGET_KINDS:
-            return None
-        if not ask.get("sub"):
-            what = json.dumps([ask["kind"], ask.get("target", ""), [o["send"] for o in ask["options"]]])
-            ask["sig"] = hashlib.sha256(what.encode()).hexdigest()[:12]
-        return ask
+        return askfull.stamp(ask) if ask and ask["kind"] in humanize.TARGET_KINDS else None
 
     def agy_answer(self, wid: str, n: str, sig: str = "") -> None:
         """Нажать пункт ``n`` в просьбе Antigravity, пока на экране именно она (``sig``). Субагенту отвечают клавишами
@@ -1133,7 +1126,7 @@ class WindowsPart:
         if not n and key not in ("Enter", "Escape"):
             return
         try:
-            ask = humanize.parse(self.tmux.screen(wid, 60))
+            ask = self.ask_full(wid)
             yn = funnel.choice(ask, n=n, key=key)
         except Exception:
             return

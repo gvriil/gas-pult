@@ -20,6 +20,7 @@ import os
 import re
 import secrets
 import shlex
+import time
 from pathlib import Path
 
 WINDOW = "gp-term"
@@ -185,7 +186,7 @@ LINE_MAX = 2000                 # длинная строка обрезаетс
 TEXT_MAX = 8000                 # за один ввод
 CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")   # управляющие знаки из текста — не вводим (кроме \t и \n)
 INFO = ("#{history_size}\t#{history_limit}\t#{pane_height}\t#{pane_start_time}\t#{pane_dead}\t#{alternate_on}"
-        "\t#{cursor_x}\t#{cursor_y}\t#{pane_width}\t#{cursor_flag}")
+        "\t#{cursor_x}\t#{cursor_y}\t#{pane_width}\t#{cursor_flag}\t#{@pult_tall}")
 
 
 def resolve(tmux, wid: str):
@@ -241,6 +242,17 @@ def _capture(tm, raw: str, a: int, b: int, color: bool = False) -> list[str]:
     return lines
 
 
+def _usual(tm, raw: str) -> list[str]:
+    """Поля ``INFO`` окна в его обычном размере: длинную просьбу агента пульт читает в высоком окне (``askfull``) — это
+    доли секунды, терминал в панели их не показывает."""
+    until = time.monotonic() + 4
+    while True:
+        info = tm.run("display-message", "-p", "-t", raw, INFO).strip("\n").split("\t")
+        if len(info) < 11 or not info[10] or time.monotonic() > until:
+            return info
+        time.sleep(0.05)
+
+
 def history(tmux, wid: str, start=None, end=None, everything: bool = False, color: bool = False) -> dict:
     """История окна в строках tmux: строка ``r`` (от 0 — самой старой в истории) — это ``y = r - history_size``.
 
@@ -251,7 +263,7 @@ def history(tmux, wid: str, start=None, end=None, everything: bool = False, colo
     ``cut`` — сколько первых строк ответа уже ушло в историю (выше экрана) и больше не меняется; остальные — экран,
     его панель перерисовывает целиком при каждом опросе."""
     tm, raw = resolve(tmux, wid)
-    info = tm.run("display-message", "-p", "-t", raw, INFO).strip().split("\t")
+    info = _usual(tm, raw)
     if len(info) < 3 or not info[0].isdigit():
         return {"alive": False, "lines": [], "start": 0, "end": 0, "total": 0}
     hs, limit, height = _num(info[0]), _num(info[1]), _num(info[2])
@@ -295,5 +307,6 @@ def tty_size(tmux, wid: str, cols, rows, reset: bool = False) -> dict:
     if not (SIZE_COLS[0] <= c <= SIZE_COLS[1] and SIZE_ROWS[0] <= r <= SIZE_ROWS[1]):
         raise ValueError(f"размер — {SIZE_COLS[0]}–{SIZE_COLS[1]} колонок и {SIZE_ROWS[0]}–{SIZE_ROWS[1]} строк")
     tm, raw = resolve(tmux, wid)
+    _usual(tm, raw)                                  # иначе ``askfull`` вернёт прежний размер поверх нового
     tm.run("resize-window", "-t", raw, "-x", str(c), "-y", str(r))
     return {"ok": True, "cols": c, "rows": r}

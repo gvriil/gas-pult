@@ -98,6 +98,7 @@ from gas_pult import (
     webpush,  # noqa: F401 — bot.webpush: Telegram в botparts/telegram.py, имя живо
 )
 from gas_pult import tmux as tmux_mod  # noqa: F401 — bot.tmux_mod: монитор в botparts/monitor.py, имя живо
+from gas_pult.botparts.asks import AsksPart
 from gas_pult.botparts.base import HINT, QUESTION, AwaitsChoice, Denied, NotReady  # noqa: F401 — окна и экраны в botparts/; bot.<имя> живы
 from gas_pult.botparts.group import GroupPart
 from gas_pult.botparts.meetings import MeetingsPart
@@ -149,7 +150,7 @@ PROMPTS = {"handoff": "Прочитай HANDOFF.md (или README) этого п
                       "следующий шаг."}
 
 
-class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, VoicePart, GroupPart):
+class Pult(TelegramPart, WindowsPart, ScreensPart, AsksPart, MonitorPart, MeetingsPart, VoicePart, GroupPart):
     BURST = 3                  # больше ответов окна за один обход монитора — шлём последний и счётчик
     actor = threading.local()  # кто сейчас действует (Telegram ID; у каждого потока свой) — для проверки страны
 
@@ -480,6 +481,8 @@ class Pult(TelegramPart, WindowsPart, ScreensPart, MonitorPart, MeetingsPart, Vo
         if kind == "key":                   # Кнопки под экраном диалога или запросом Codex.
             wid, _, choice = arg.partition("|")
             key, _, signature = choice.partition("|")
+            if re.fullmatch(r"o\d{1,2}", key):           # карточка просьбы Claude: пункт по порядку (askcard.py)
+                return self.answer_ask(q, chat, wid, int(key[1:]), signature)
             if key not in {k for _, k in KEYS} | {"y", "p"}:
                 return
             if not (w := self.tmux.window(wid)):

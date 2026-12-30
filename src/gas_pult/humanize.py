@@ -47,10 +47,12 @@ FOOT = re.compile(r"^\s*" + HINT + r"(Enter to (confirm|select)|Esc to (cancel|c
 # navigate · enter to select · esc to cancel»), а меню человек открыл сам. Поэтому узнаём вопрос по шапке «Ask · …» или
 # по пункту над подсказкой («Type something else», «Submit answers»), а план и свой ответ, который человек уже печатает,
 # — по «ctrl+g to edit in …» (в узком окне подсказка на 2–3 строках). Без этого пульт не звал человека к вопросу, а на
-# его сообщение закрывал вопрос клавишей Esc, как обычное меню.
+# его сообщение закрывал вопрос клавишей Esc, как обычное меню. Длинный вопрос с длинными пояснениями в окно 80×24 не
+# помещается ни шапкой, ни последним пунктом: у него над подсказкой стоит «↑ 8 more lines», у меню такой строки нет.
 ASKED = (r"^[ ]{0,4}Ask(?: · \S[^\n]*|[ ]{2,}\S[^\n]*[ ]{2,}Submit)[ ]*\n[\s\S]*?· esc to \w+\s*$|"
          r"^\s*(?:❯\s*)?\d{1,2}\. (?:(?:\[[ ✔]\] )?Type something else|Submit answers\s*\n\s*(?:❯\s*)?2\. Cancel)\s*\n"
          r"(?:\s*(?:❯\s*)?(?:Next|Submit)\s*\n)?(?:\s*↑ \d+ more lines?\s*\n)?[^\n]*· esc to \w+\s*$|"
+         r"^\s*↑ \d+ more lines?\s*\n[^\n]*· esc to \w+\s*$|"
          r"^[^\n]*\bctrl\+g to edit in\b[^\n]*(?:\n[^\n]*){0,3}?\besc\s+to\s+cancel\s*$")
 DIALOG = re.compile(r"^\s*(Do you (want|trust)|Select model|Review your answers\s*$|↑/↓ Navigate\b|"
                     r"⚠ Approval Required\s*$|This session belongs to another account\s*$)|^\s*" + HINT +
@@ -60,6 +62,7 @@ DIALOG = re.compile(r"^\s*(Do you (want|trust)|Select model|Review your answers\
 BUSY = re.compile(r"esc to interrupt|^\s*[\u2800-\u28ff]\s+\S.*(?:\.\.\.|…)\s*$", re.I | re.M)
 OPT = re.compile(r"^([❯>]\s*)?(\d{1,2})\.\s+(?:\[(?P<box>[ ✔✓x×])\]\s*)?(?P<text>.+?)$")   # «>» — у Antigravity
 PLAIN_SEL = re.compile(r"^❯\s*(?!\d+\.)(\S.*)$")
+SCROLLED = re.compile(r"^[↑↓] \d+ more$")
 QUESTION = re.compile(r"\?\s*$")
 CONTINUE = re.compile(r"Press Enter to continue", re.I)
 # без подсказки внизу; «Review your answers» — сводка ответов Claude Code 2.1 без строки «Enter to …» (образец
@@ -131,7 +134,8 @@ def subagent(screen: list[str] | str) -> dict | None:
     if call := re.match(r"^●\s*[\w ]+\((.*)\)$", said, re.S):     # «● Bash(команда)» → команда
         said = call[1]
     tool = m[2].strip()
-    return {"who": m[1], "tool": tool, "kind": SUB_KIND.get(tool.lower().replace(" ", ""), "mcp"), "target": said[:500],
+    kind = SUB_KIND.get(tool.lower().replace(" ", ""), "mcp")
+    return {"who": m[1], "tool": tool, "kind": kind, "target": _whole(said),
             "sig": hashlib.sha256("\n".join([m[1], tool, said]).encode()).hexdigest()[:12]}
 
 
@@ -332,6 +336,8 @@ def _plain(lines: list[str], foot: int) -> tuple[list[dict], int]:
         z += 1
     opts = [{"n": 0, "text": x.removeprefix("❯").strip(), "sel": x.startswith("❯")} for x in lines[a:z + 1]]
     opts = [o for o in opts if o["text"]]
+    if any(SCROLLED.match(o["text"]) for o in opts):    # вопрос с длинными пояснениями прокручен: первых пунктов нет
+        return [], -1
     return (opts, a) if len(opts) >= 2 else ([], -1)
 
 
@@ -372,36 +378,43 @@ def _details_chip() -> dict:
 
 
 TARGET_KINDS = ("bash", "edit", "create", "overwrite", "notebook", "fetch", "search", "mcp", "read")
+WHOLE = 20_000                                           # знаков: на это отвечают «Да» — целиком (владелец 30.12)
+
+
+def _whole(s: str) -> str:
+    """Текст просьбы — как есть; длиннее ``WHOLE`` — с честным «…» в конце, а не молчаливым обрезком."""
+    return s if len(s) <= WHOLE else s[:WHOLE].rstrip() + " …"
 
 
 def _target(kind: str, above: list[str], q: str) -> str:
     """Что именно хочет сделать агент — для карточки инструмента в ленте (#258): команда, файл, адрес, инструмент MCP.
     Правка и создание — имя файла из вопроса или блок после заголовка Antigravity (Pending edit / Create file);
-    остальное — строки между заголовком диалога (или «Requesting permission for:») и вопросом (до 6 строк)."""
+    остальное — все строки между заголовком диалога (или «Requesting permission for:») и вопросом."""
+    asked = next((i for i in range(len(above) - 1, -1, -1) if QUESTION.search(above[i])), -1)    # сам вопрос: не цель
+
+    def rows(head: int) -> list[str]:
+        return [x for i, x in enumerate(above) if i > head and x and i != asked]
+
     if kind in ("edit", "create", "overwrite", "notebook"):
         m = re.search(r"(?:edit to|create|overwrite|write to)\s+(.+?)\?$", q, re.I)
         if m:
-            return m.group(1).strip()[:300]
+            return m.group(1).strip()
         head = next((i for i in range(len(above) - 1, -1, -1)
                      if re.match(r"^(?:Pending edit|Create file|Overwrite file)$", above[i], re.I)), -1)
         if head >= 0:
-            body = [x for x in above[head + 1:]
-                    if x and not QUESTION.search(x) and not re.match(r"^shift\+tab\b", x, re.I)]
-            return "\n".join(body[:6])[:500]
+            return _whole("\n".join(x for x in rows(head) if not re.match(r"^shift\+tab\b", x, re.I)))
         return ""
     req = next((i for i in range(len(above) - 1, -1, -1) if re.match(r"^Requesting permission for:$", above[i], re.I)),
                -1)
     if req >= 0:
-        body = [x for x in above[req + 1:] if x and not QUESTION.search(x)]
-        return "\n".join(body[:6])[:500]
+        return _whole("\n".join(rows(req)))
     if kind == "mcp" and re.match(r"^Allow calling this tool\?$", q, re.I):       # «MCP», черта, «сервер/инструмент»
-        return next((x for x in reversed(above) if re.match(r"^[\w.-]+/[\w.-]+$", x)), "")[:300]
+        return next((x for x in reversed(above) if re.match(r"^[\w.-]+/[\w.-]+$", x)), "")
     if kind == "fetch" and re.match(r"^Allow access to this URL\?$", q, re.I):
-        return next((x for x in reversed(above) if re.match(r"^\S+\.\S+$", x)), "")[:300]
+        return next((x for x in reversed(above) if re.match(r"^\S+\.\S+$", x)), "")
     rx = next((r for k, w, r in DIALOGS if k == kind and w == "ctx"), None)
     head = next((i for i in range(len(above) - 1, -1, -1) if rx and rx.search(above[i])), -1)
-    body = [x for x in above[head + 1:] if x and not QUESTION.search(x)] if head >= 0 else []
-    return "\n".join(body[:6])[:500]
+    return _whole("\n".join(rows(head))) if head >= 0 else ""
 
 
 def _result(kind: str, options: list[dict], known: bool = True, title: str | None = None) -> dict:
@@ -453,7 +466,7 @@ def _answers(above: list[str]) -> str:
     top = next((i for i in range(len(above) - 1, -1, -1)
                 if ASK_HEAD.match(above[i]) or re.match(r"^Review your answers$", above[i], re.I)), -1)
     rows = [re.sub(r"\s{2,}", " ", x) for x in above[top + 1:] if x and not ASKS.match(x)] if top >= 0 else []
-    return "\n".join(rows).replace("\n→", " →")[:3000]
+    return _whole("\n".join(rows).replace("\n→", " →"))
 
 
 def _ask_top(raw: list[str]) -> int:
@@ -481,7 +494,7 @@ def _ask_text(above: list[str], raw: list[str]) -> tuple[str, str]:
     head = ", ".join(t for t in tabs if t and t.lower() != "submit")
     rows = "\n".join(re.sub(r"^[─━]{5,}$", "", x.strip()) for x in above[i + 1:]).strip()
     body = "\n\n".join(" ".join(x.split("\n")) for x in re.split(r"\n{2,}", rows))
-    return head, ("…" if cut and body else "") + body[:6000]
+    return head, ("…" if cut and body else "") + _whole(body)
 
 
 def parse(lines: list[str] | str, target: bool = False) -> dict | None:

@@ -445,18 +445,29 @@ class Tmux:
             w["stopped"] = not w["harness"] and bool(w.get("mark")) and w["cmd"] in SHELLS
         return ws
 
+    def capture(self, wid: str, *flags: str) -> str:
+        """Экран окна. Длинную просьбу агента пульт читает в высоком окне (``askfull``, метка ``@pult_tall``) — это доли
+        секунды: ждём обычный вид, иначе поле ввода или вопрос не найдутся."""
+        until = time.monotonic() + self.TALL_WAIT
+        while True:
+            tall, _, screen = self.run("display-message", "-p", "-t", wid, "#{@pult_tall}", ";",
+                                       "capture-pane", "-p", *flags, "-t", wid).partition("\n")
+            if not tall or time.monotonic() > until:
+                return screen
+            time.sleep(0.05)
+
     def draft(self, wid: str, dim: bool = False) -> str:
         """Неотправленный текст в поле ввода окна (``prompt_draft``); нет — пусто."""
-        return prompt_draft(self.run("capture-pane", "-p", "-e", "-J", "-t", wid).splitlines(), dim=dim)
+        return prompt_draft(self.capture(wid, "-e", "-J").splitlines(), dim=dim)
 
     def field(self, wid: str) -> tuple[str, str]:
         """Поле ввода одним снимком: (черновик, он же вместе с бледным текстом) — см. ``prompt_draft``."""
-        lines = self.run("capture-pane", "-p", "-e", "-J", "-t", wid).splitlines()
+        lines = self.capture(wid, "-e", "-J").splitlines()
         return prompt_draft(lines), prompt_draft(lines, dim=True)
 
     def hint(self, wid: str) -> str:
         """Что Claude Code предлагает написать следующим (бледный текст в строке ввода); нет — пусто."""
-        return prompt_hint(self.run("capture-pane", "-p", "-e", "-J", "-t", wid).splitlines())
+        return prompt_hint(self.capture(wid, "-e", "-J").splitlines())
 
     def rename(self, wid: str, name: str) -> str:
         """Переименовать окно. Снимок claude-restore берёт имя из tmux — новое имя переживёт перезапуск."""
@@ -473,9 +484,9 @@ class Tmux:
 
     def screen(self, wid: str, n: int = 25) -> list[str]:
         # -J склеивает строки, перенесённые по ширине окна (длинные ссылки, пути) — читаются целиком
-        out = self.run("capture-pane", "-p", "-J", "-t", wid)
-        return [line.rstrip() for line in out.splitlines() if line.strip()][-n:]
+        return [line.rstrip() for line in self.capture(wid, "-J").splitlines() if line.strip()][-n:]
 
+    TALL_WAIT = 4.0                     # с: дольше высоким окно не бывает (``askfull.GUARD`` вернёт размер сам)
     SUBMIT_TRIES = (1.0, 2.0, 3.5)      # с после вставки: проверить, ушёл ли текст; не ушёл — Enter ещё раз
     AGENT_TRIES = (1.0, 2.0, 3.5, 6.0, 10.0)        # Codex на холодном старте теряет Enter до 10 с (стенд 17.12)
     BLIND = 3.5                         # с: столько ждём поле, которого не видно; дальше на экране вопрос агента
