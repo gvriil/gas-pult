@@ -56,6 +56,7 @@ _SMTP = {"imap.yandex.ru": "smtp.yandex.ru", "imap.yandex.com": "smtp.yandex.com
 ROLES = {"\\inbox": "входящие", "\\sent": "отправленные", "\\drafts": "черновики", "\\junk": "спам",
          "\\trash": "корзина", "\\archive": "архив", "\\all": "вся почта", "\\flagged": "помеченные",
          "\\templates": "шаблоны"}                     # \Templates — не RFC 6154, отдаёт Яндекс (проверено 17.11)
+_SENT_NAMES = ("Sent", "Отправленные", "Sent Items", "[Gmail]/Sent Mail", "[Gmail]/Отправленные")
 _DRAFT_NAMES = ("Drafts", "Черновики", "[Gmail]/Drafts", "[Gmail]/Черновики", "Draft")
 
 
@@ -482,17 +483,25 @@ def apply(a: dict):
                           msg.as_bytes(policy=email.policy.SMTP)), "черновик не сохранился")
         return {"done": rec["summary"], "folder": utf7_decode(folder)}
     if rec["action"] == "send":
-        _send(p["box"], msg)
-        return {"done": rec["summary"], "message_id": msg["Message-ID"],
-                "note": "копию в «Отправленных» сервер кладёт сам (Яндекс, Gmail) — проверить в ящике"}
+        sent = _send(p["box"], msg)                       # исключение — письмо не ушло (или итог неизвестен)
+        copy = _save_sent(p["box"], msg)
+        return {"done": rec["summary"], "status": "принято сервером отправки", "message_id": msg["Message-ID"],
+                "smtp_reply": sent, "recipients": p["to"], "sent_copy": copy,
+                "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                "note": "«принято сервером» — это ответ SMTP, не доставка: доставка не подтверждена, пока нет ответа "
+                        "или письма у получателя. Копия в «Отправленных» — по строке sent_copy"}
     raise _core.ToolError("неизвестное действие черновика")
 
 
-def _send(box: str, msg: EmailMessage) -> None:
+def _send(box: str, msg: EmailMessage) -> str:
+    """Отправить письмо и вернуть ответ сервера на DATA (номер очереди). Любой отклонённый адресат — отказ ДО DATA
+    (письмо не уходит никому, не «частично»). Обрыв после DATA — итог неизвестен: об этом прямо в ошибке."""
     import smtplib
 
     name, cfg = _box(box)
     host, port = cfg["smtp_host"], int(cfg.get("smtp_port") or 465)
+    rcpts = [email.utils.parseaddr(x)[1] for x in msg.get_all("To", [])[0].split(",")]
+    sent_data = False
     try:
         if cfg["tls"] and port != 587 and cfg.get("smtp_security") != "starttls":
             s = _core.guarded(smtplib.SMTP_SSL)(host, port, timeout=TIMEOUT, context=ssl.create_default_context(),
@@ -503,11 +512,56 @@ def _send(box: str, msg: EmailMessage) -> None:
             if cfg["tls"] and not isinstance(s, smtplib.SMTP_SSL):      # порт 587 (iCloud, Outlook): STARTTLS
                 s.starttls(context=ssl.create_default_context())
             s.login(cfg["user"], cfg["app_password"])
-            s.send_message(msg)
+            code, resp = s.mail(cfg["user"])
+            if code != 250:
+                raise _core.ToolError(f"ящик «{name}»: сервер не принял отправителя: "
+                                      f"{code} {resp.decode('utf-8', 'replace')[:160]}")
+            bad = {}
+            for r in rcpts:
+                code, resp = s.rcpt(r)
+                if code not in (250, 251):
+                    bad[r] = f"{code} {resp.decode('utf-8', 'replace')[:120]}"
+            if bad:
+                s.rset()
+                raise _core.ToolError(f"ящик «{name}»: сервер отклонил адресатов, письмо НЕ отправлено никому: "
+                                      + "; ".join(f"{k} — {v}" for k, v in bad.items()))
+            sent_data = True
+            code, resp = s.data(msg.as_bytes(policy=email.policy.SMTP))
+            if code != 250:
+                raise _core.ToolError(f"ящик «{name}»: сервер не принял письмо: {code} "
+                                      f"{resp.decode('utf-8', 'replace')[:160]}")
+            return f"{code} {resp.decode('utf-8', 'replace').strip()[:160]}"
     except smtplib.SMTPAuthenticationError as e:
         raise _core.ToolError(f"ящик «{name}»: SMTP не принял пароль приложения ({_err(e, cfg)})") from None
     except (smtplib.SMTPException, OSError) as e:
+        if sent_data:
+            raise _core.ToolError(f"ящик «{name}»: ответ сервера после передачи письма не получен "
+                                  f"({_err(e, cfg)}). Ушло ли письмо — НЕИЗВЕСТНО: не отправлять повторно, "
+                                  "сначала проверить «Отправленные» и получателя") from None
         raise _core.ToolError(f"ящик «{name}»: письмо не ушло: {_err(e, cfg)}") from None
+
+
+def _save_sent(box: str, msg: EmailMessage) -> str:
+    """Копия в «Отправленных» (Яндекс при отправке по SMTP её не кладёт): ищем по Message-ID, нет — IMAP APPEND.
+    Сбой копии письмо уже не отменяет — он виден в ответе строкой, не молчанием."""
+    mid = str(msg["Message-ID"])
+    try:
+        with _imap(box) as (m, _, _cfg):
+            fl = _folders(m)
+            hit = next((f for f in fl if f["role"] == "отправленные"), None) \
+                or next((f for f in fl if f["name"] in _SENT_NAMES), None)
+            if not hit:
+                return "не сохранена: в ящике не нашлась папка «Отправленные»"
+            typ, _d = m.select(_q(hit["_raw"]), readonly=True)
+            if typ == "OK":
+                typ, data = m.uid("SEARCH", None, "HEADER", "Message-ID", _q(mid))
+                if typ == "OK" and data and data[0].split():
+                    return "уже есть (сервер положил сам)"
+            _ok(*m.append(_q(hit["_raw"]), "(\\Seen)", imaplib.Time2Internaldate(time.time()),
+                          msg.as_bytes(policy=email.policy.SMTP)), "копия не сохранилась")
+            return "добавлена в «" + hit["name"] + "»"
+    except _core.ToolError as e:
+        return f"не сохранена: {e}"
 
 
 # ---------- MCP ----------

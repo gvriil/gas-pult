@@ -270,7 +270,7 @@ def take_confirmed(svc: str, pid: str, need_flag: bool = True, approve=None) -> 
     return rec
 
 
-def settle(svc: str, pid: str, error: str | None = None) -> None:
+def settle(svc: str, pid: str, error: str | None = None, result: str | None = None) -> None:
     """Итог подтверждённого действия. Успех — ``.run`` → ``.done``; ошибка — ``.failed`` с кратким текстом (панель
     покажет «Не удалось» и «Повторить»). Раньше ``.done`` ставился до вызова сервиса — упавшая отправка терялась."""
     if not _ID.match(str(pid)):
@@ -284,6 +284,8 @@ def settle(svc: str, pid: str, error: str | None = None) -> None:
     rec["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     if error is not None:
         rec["error"] = " ".join(str(error).split())[:ERR_MAX] or "ошибка без текста"
+    elif result:
+        rec["result"] = str(result)[:1200]               # ответ сервиса как есть: статус — из записи
     out = d / f"{pid}.{'failed' if error is not None else 'done'}"
     tmp = d / f".{pid}.tmp"
     tmp.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -337,7 +339,7 @@ def handle(server: dict, msg: dict) -> dict | None:
             keys = []
         if (t := getattr(_taken, "v", None)) is not None:   # подтверждённый черновик: .done или .failed (Н2)
             _taken.v = None
-            settle(*t, error=hide(text, *keys) if err else None)
+            settle(*t, error=hide(text, *keys) if err else None, result=None if err else hide(text, *keys))
         return ok({"content": [{"type": "text", "text": hide(text, *keys)}], "isError": err})
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"метод не поддерживается: {method}"}}
 
