@@ -6621,11 +6621,10 @@ async function tourOffer() {                           // один раз: се�
 function startFail(e) {                           // /api/meta не ответил: понятный экран и крупная «Повторить» вместо вечных скелетонов (T711)
   document.getElementById("startFail")?.remove();
   const d = document.createElement("div");
-  d.id = "startFail"; d.setAttribute("role", "alert");
-  d.style.cssText = "position:fixed;inset:0;z-index:60;background:var(--bg-canvas);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center";
-  d.innerHTML = `<div style="font-size:20px;font-weight:600;color:var(--text-primary)">Не удалось загрузить панель</div>
-    <div style="max-width:360px;color:var(--text-secondary)">${esc(errText(e, "Сервер не ответил"))}</div>
-    <button class="btn" id="startRetry" style="height:52px;min-width:220px;font-size:17px;background:var(--text-primary);color:var(--bg-surface)">Повторить</button>`;
+  d.id = "startFail"; d.className = "focus-end"; d.setAttribute("role", "alert");
+  d.innerHTML = `<div><h2>Не удалось загрузить панель</h2>
+    <p>${esc(errText(e, "Сервер не ответил"))}</p>
+    <button class="btn" id="startRetry" style="height:52px;min-width:220px;font-size:17px;margin-top:16px">Повторить</button></div>`;
   document.body.appendChild(d);
   $("startRetry").onclick = (ev) => { ev.target.disabled = true; ev.target.textContent = "Загружаю…"; start(); };
 }
