@@ -405,7 +405,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
      текст меняется только при смене фазы, таймер — отдельно. Пусто — место остаётся (visibility), лента не дёргается. */
   .act { display: flex; align-items: center; gap: 8px; height: calc(30px * var(--fz, 1)); margin: 0 2px 16px; color: var(--text-secondary); font-size: calc(14px * var(--fz, 1)); overflow: visible; }   /* visible — зона нажатия «Остановить» шире строки */
   .act.off { visibility: hidden; }
-  .act.run, .act.wait { position: sticky; bottom: 0; z-index: 2; background: var(--bg-canvas); margin-bottom: 8px; border-radius: var(--radius-sm); }   /* T649: ход и «Остановить» видны при чтении середины длинного ответа */
+  .act.run, .act.wait { position: sticky; bottom: calc(var(--tb, 0px) + 6px); z-index: 2; background: var(--bg-canvas); margin-bottom: 8px; border-radius: var(--radius-sm); }   /* T649: ход и «Остановить» видны при чтении середины длинного ответа */
   .act .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--status-idle); transition: background .2s; }
   .act.run .dot { background: var(--status-running); animation: pulse 1.4s infinite; }
   .act.wait .dot { background: var(--status-approval); } .act.bad .dot { background: var(--status-danger); }
@@ -817,7 +817,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   @media (max-width: 520px) { #inboxBtn, #hubBtn, body.in-chat #themeTop, body:not(.focus) #tasksTop { display: none !important; } }   /* T645: и вне чата — «Настройки» всегда на экране; три кнопки — в «Настройках» */   /* телефон: в шапке чата мало места — колокольчик «Входящих» и «Мессенджер» остаются на главной (T332, T624); «Экран» терминала — всегда в шапке (владелец 24.12) */
   @media (max-width: 520px) { #settingsBtn { position: relative; }   /* T664: «Настройки» — точка, если что-то ждёт во «Входящих», «Мессенджере» или «Задачах» */
     body:has(#inboxBtn .bdg:not([hidden]), #hubBtn .bdg:not([hidden]), #tasksTop b:not([hidden])) #settingsBtn::after { content: ""; position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent-primary); box-shadow: 0 0 0 2px var(--bg-canvas); } }
-  @media (max-width: 520px) { #demoBar > span { flex: 1 1 100%; white-space: normal; overflow: visible; } #demoBar { flex-wrap: wrap; white-space: normal; } }   /* пояснение целиком, кнопки — второй строкой (T569) */
+  @media (max-width: 520px) { #demoBar:not(.open) > span { white-space: nowrap; } }   /* T701: свёрнутая плашка — одна строка */
+  @media (max-width: 520px) { #demoBar.open > span { flex: 1 1 100%; white-space: normal; overflow: visible; } #demoBar.open { flex-wrap: wrap; white-space: normal; } }   /* пояснение целиком, кнопки — второй строкой (T569) */
   #demoX { display: inline-grid; vertical-align: middle; width: 44px; height: 44px; margin: -12px 0 -12px 4px; }   /* крестик в строке с текстом, не отдельной строкой и не сжимает текст (T314) */
   /* телефон: плашка демо — одна строка с многоточием, полный текст — по нажатию (19.12) */
   @media (max-width: 520px) { #demoBar { display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; flex-wrap: nowrap; }
@@ -5376,7 +5377,11 @@ async function sendText() {
     p.text = body + "\n\n(файл загружается…)"; renderChat(true);
     await Promise.all(sent.map((f) => f.done || Promise.resolve()));
     const lost = sent.filter((f) => !f.path);
-    if (lost.length) toast("Не загрузился: " + lost.map((f) => "«" + f.name + "»").join(", ") + " — сообщение уходит без него", 5000);
+    if (lost.length) {                               // T699: неполное поручение не уходит — текст и дошедшие файлы возвращаются в поле
+      pending = pending.filter((x) => x !== p); OB?.persist();
+      const t = $("input"); t.value = [typed, t.value.trim()].filter(Boolean).join("\n\n"); files = [...sent.filter((f) => f.path), ...files]; renderFiles(); grow(); renderChat(true);
+      return sendError(new Error("Не загрузился: " + lost.map((f) => "«" + f.name + "»").join(", ") + ". Сообщение не отправлено — прикрепите файл ещё раз"), () => sendText());
+    }
     p.text = withPaths(); renderChat(true);
   }
   const back = (merge) => {                          // поле пустое — текст и файлы назад; есть черновик — только с merge: текст перед черновиком, ничего не теряется
@@ -6748,6 +6753,7 @@ function paintSpaces() {
   if (meta?.role === "owner") part("overview").then((m) => m.init(), () => {});   // «Обзор» (GAS-79)
   const on = (meta?.role === "owner" || !!UI?.own_space) && (!DEMO || params.has("space")) && !SIM.on;   // демо: ?demo&space=1
   tasksTop();
+  if (PERS() && !SIM.on) { $("navTasks").hidden = false; tasksCount(); }   // T700: «Задачи» в колонке — и там, где полосы пространств нет
   $("spaces").hidden = !on; if (!on) return;
   $("spaces").setAttribute("aria-label", meta?.role === "owner" ? "Инструменты сервера" : "Ваше пространство");   // подпись по содержимому (T544)
   $("spaces").querySelector(".sp-mine").hidden = !UI?.own_space || meta?.role === "owner";   // владельцу непонятно (17.11)
