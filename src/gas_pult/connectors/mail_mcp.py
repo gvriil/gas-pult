@@ -405,11 +405,13 @@ def get_message(a: dict):
 
 
 # ---------- запись: черновик → «Да» человека → apply ----------
-def _addrs(v) -> list[str]:
+def _addrs(v, field: str = "to", need: bool = True) -> list[str]:
     items = v if isinstance(v, list) else re.split(r"[,;]", str(v or ""))
     out = [str(x).strip() for x in items if str(x).strip()]
+    if not out and not need:
+        return []
     if not out:
-        raise _core.ToolError("укажите адресата: to")
+        raise _core.ToolError(f"укажите адресата: {field}")
     if len(out) > MAX_RCPT:
         raise _core.ToolError(f"не больше {MAX_RCPT} адресатов — это не рассылка")
     bad = [x for x in out if not _ADDR.match(email.utils.parseaddr(x)[1] or "-") or "\n" in x or "\r" in x]
@@ -427,6 +429,12 @@ def _letter(a: dict, action: str) -> dict:
     if len(text) > MAX_BODY:
         raise _core.ToolError(f"текст длиннее {MAX_BODY} знаков")
     p = {"box": name, "from": cfg["user"], "to": _addrs(a.get("to")), "subject": subject, "body": text}
+    for f in ("cc", "bcc"):                            # копия — видна получателям; скрытая — только в конверте RCPT TO
+        if (got := _addrs(a.get(f), f, need=False)):
+            p[f] = got
+    allr = [email.utils.parseaddr(x)[1].lower() for k in ("to", "cc", "bcc") for x in p.get(k, [])]
+    if len(allr) > MAX_RCPT:
+        raise _core.ToolError(f"не больше {MAX_RCPT} адресатов в to+cc+bcc — это не рассылка")
     if a.get("reply_to_uid"):                          # ответ в ту же цепочку: читаем заголовки исходного письма
         orig = get_message({"box": name, "folder": a.get("folder") or "INBOX", "uid": a["reply_to_uid"],
                             "max_chars": 200})
@@ -439,7 +447,9 @@ def _letter(a: dict, action: str) -> dict:
     if not p["subject"]:
         raise _core.ToolError("укажите тему: subject")
     what = "положить черновик в «Черновики» ящика" if action == "draft" else "ОТПРАВИТЬ письмо"
-    summary = (f"{what} «{name}»: кому {', '.join(p['to'])}; тема «{p['subject']}»; "
+    copies = (f"; копия: {', '.join(p['cc'])}" if p.get("cc") else "") + \
+             (f"; СКРЫТАЯ копия (получатели её не видят): {', '.join(p['bcc'])}" if p.get("bcc") else "")
+    summary = (f"{what} «{name}»: кому {', '.join(p['to'])}{copies}; тема «{p['subject']}»; "
                f"текст ({len(text)} зн.): {text[:300]}{'…' if len(text) > 300 else ''}")
     return _core.propose(SVC, action, p, summary)
 
@@ -455,6 +465,8 @@ def propose_send(a: dict):
 def _build(p: dict) -> EmailMessage:
     msg = EmailMessage()
     msg["From"], msg["To"], msg["Subject"] = p["from"], ", ".join(p["to"]), p["subject"]
+    if p.get("cc"):
+        msg["Cc"] = ", ".join(p["cc"])                 # Bcc в заголовки не попадает никогда: он только в конверте
     msg["Date"] = email.utils.formatdate(localtime=True)
     msg["Message-ID"] = email.utils.make_msgid(domain=p["from"].rsplit("@", 1)[-1])
     if p.get("in_reply_to"):
@@ -494,24 +506,38 @@ def _apply(a: dict, need_flag: bool = True):
         return {"done": rec["summary"], "folder": utf7_decode(folder)}
     if rec["action"] == "send":
         pid = str(a.get("id", ""))
-        sent = _send(p["box"], msg, lambda name, **kw: _core.stage(SVC, pid, name, box=p["box"], **kw))
+        sent = _send(p["box"], msg, lambda name, **kw: _core.stage(SVC, pid, name, box=p["box"], **kw),
+                     _envelope(p))
         copy = _save_sent(p["box"], msg)
         return {"done": rec["summary"], "status": "принято сервером отправки", "message_id": msg["Message-ID"],
-                "smtp_reply": sent, "recipients": p["to"], "box": p["box"], "from": p["from"], "sent_copy": copy,
+                "smtp_reply": sent, "recipients": p["to"], "cc": p.get("cc", []), "bcc": p.get("bcc", []),
+                "box": p["box"], "from": p["from"], "sent_copy": copy,
                 "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                 "note": "«принято сервером» — это ответ SMTP, не доставка: доставка не подтверждена, пока нет ответа "
                         "или письма у получателя. Копия в «Отправленных» — по строке sent_copy"}
     raise _core.ToolError("неизвестное действие черновика")
 
 
-def _send(box: str, msg: EmailMessage, mark=None) -> str:
+def _envelope(p: dict) -> list[str]:
+    """Адреса конверта (RCPT TO): to + cc + bcc, без повторов. Скрытая копия — только здесь."""
+    seen, out = set(), []
+    for k in ("to", "cc", "bcc"):
+        for x in p.get(k, []):
+            a = email.utils.parseaddr(x)[1]
+            if a.lower() not in seen:
+                seen.add(a.lower())
+                out.append(a)
+    return out
+
+
+def _send(box: str, msg: EmailMessage, mark=None, rcpts: list[str] | None = None) -> str:
     """Отправить письмо и вернуть ответ сервера на DATA (номер очереди). Любой отклонённый адресат — отказ ДО DATA
     (письмо не уходит никому, не «частично»). Обрыв после DATA — итог неизвестен: об этом прямо в ошибке."""
     import smtplib
 
     name, cfg = _box(box)
     host, port = cfg["smtp_host"], int(cfg.get("smtp_port") or 465)
-    rcpts = [email.utils.parseaddr(x)[1] for x in msg.get_all("To", [])[0].split(",")]
+    rcpts = rcpts or [email.utils.parseaddr(x)[1] for x in msg.get_all("To", [])[0].split(",")]
     sent_data = False
     try:
         if cfg["tls"] and port != 587 and cfg.get("smtp_security") != "starttls":
@@ -592,6 +618,9 @@ _LETTER = {"type": "object", "properties": {
     **_BOXP, "to": {"type": "array", "items": {"type": "string"}, "description": f"адресаты, до {MAX_RCPT}"},
     "subject": {"type": "string", "description": "тема; при ответе можно не указывать — «Re: …»"},
     "body": {"type": "string", "description": "текст письма (обычный текст)"},
+    "cc": {"type": "array", "items": {"type": "string"}, "description": "копия: получатели её видят"},
+    "bcc": {"type": "array", "items": {"type": "string"},
+            "description": "скрытая копия: только в конверте, в письме у получателей её нет"},
     "reply_to_uid": {"type": "string", "description": "uid письма, на которое отвечаем (та же цепочка)"},
     **_FOLDER}, "required": ["to", "body"]}
 
