@@ -373,11 +373,11 @@ def run_own(svc: str, pid: str) -> None:
     try:
         if svc == "mail":
             from gas_pult.connectors import mail_mcp
-            res = mail_mcp.apply({"id": pid})
+            res = mail_mcp.apply_by_panel(pid)
             _core.settle(svc, pid, result=json.dumps(res, ensure_ascii=False))
         elif svc == "tgself":
             from gas_pult.connectors import tgself_mcp
-            res = tgself_mcp._apply(pid)
+            res = tgself_mcp._apply(pid, need_flag=False)
             _core.settle(svc, pid, result=json.dumps(res, ensure_ascii=False))
         else:
             M.call(svc, "apply", timeout=90, id=pid)
