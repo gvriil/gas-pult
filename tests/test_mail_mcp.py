@@ -160,6 +160,7 @@ class IMAP(socketserver.StreamRequestHandler):
 
 class SMTP(socketserver.StreamRequestHandler):
     seen: ClassVar[list] = []
+    lines: ClassVar[list] = []                          # команды целиком — адреса конверта
     mode = "ok"
 
     def w(self, s: str):
@@ -170,6 +171,7 @@ class SMTP(socketserver.StreamRequestHandler):
         while line := self.rfile.readline().decode().rstrip("\r\n"):
             cmd = line.split(" ")[0].upper()
             SMTP.seen.append(cmd)
+            SMTP.lines.append(line)
             if cmd in ("EHLO", "HELO"):
                 self.w("250-fake\r\n250-AUTH PLAIN\r\n250 8BITMIME")
             elif cmd == "AUTH":
@@ -204,7 +206,7 @@ class TS(socketserver.ThreadingTCPServer):
 @pytest.fixture
 def env(tmp_path):
     IMAP.seen, IMAP.mode, IMAP.box = [], "ok", copy.deepcopy(FIX["messages"])
-    SMTP.seen, SMTP.mode = [], "ok"
+    SMTP.seen, SMTP.lines, SMTP.mode = [], [], "ok"
     srvs = [TS(("127.0.0.1", 0), IMAP), TS(("127.0.0.1", 0), SMTP)]
     for s in srvs:
         threading.Thread(target=s.serve_forever, daemon=True).start()
@@ -627,3 +629,38 @@ def test_panel_executes_without_agent_write_flag(env, monkeypatch):
     inbox.run_own("mail", pid)                                               # панель после «Да»
     rec = json.loads((Path(env["GAS_CONFIRM_DIR"]) / "mail" / f"{pid}.done").read_text())
     assert json.loads(rec["result"])["status"] == "принято сервером отправки" and SMTP.seen.count("DATA") == 1
+
+
+def test_bcc_only_in_envelope_cc_visible_and_both_in_card(env):
+    """cc виден получателям, bcc — только в RCPT TO: ни в заголовках, ни в тексте письма, ни в копии «Отправленных»;
+    обе строки видны в карточке до «Да» и входят в отпечаток (меняется bcc — другой отпечаток)."""
+    args = {"to": ["a@example.com"], "cc": ["c@example.com"], "bcc": ["secret@example.org"], "subject": "т",
+            "body": "Текст письма"}
+    (r,) = rpc([call("mail_propose_send", args)], env)
+    d = body(r)
+    assert "копия: c@example.com" in d["summary"] and "СКРЫТАЯ копия" in d["summary"]
+    assert "secret@example.org" in d["summary"]
+    (r2,) = rpc([call("mail_propose_send", {**args, "bcc": ["other@example.org"]})], env)
+    assert body(r2)["id"] != d["id"]
+    from gas_pult.connectors import _core
+    assert _core._digest("send", d["params"]) != _core._digest("send", body(r2)["params"])
+    _confirm(d["id"], env)
+    (r,) = rpc([call("mail_apply", {"id": d["id"]})], env | {"GAS_MAIL_WRITE": "1"})
+    out = body(r)
+    assert out["bcc"] == ["secret@example.org"] and out["cc"] == ["c@example.com"]
+    rcpt = [x.lower() for x in SMTP.lines if x.upper().startswith("RCPT")]
+    assert len(rcpt) == 3 and any("secret@example.org" in x for x in rcpt)
+    sent = SMTP.seen[SMTP.seen.index("DATA") + 1]
+    assert "secret@example.org" not in sent and "bcc" not in sent.lower() and "Cc: c@example.com" in sent
+    (w,) = imap_writes()
+    assert "secret@example.org" not in w["lits"][0].decode()
+
+
+def test_bcc_counts_toward_limit_and_validated(env):
+    many = [f"u{i}@example.com" for i in range(6)]
+    (r,) = rpc([call("mail_propose_send", {"to": many, "bcc": [f"b{i}@example.com" for i in range(5)],
+                                           "subject": "т", "body": "т"})], env)
+    assert "не больше" in err(r)
+    (r,) = rpc([call("mail_propose_send", {"to": ["a@example.com"], "bcc": ["bad address"], "subject": "т",
+                                           "body": "т"})], env)
+    assert "неверный адрес" in err(r) and not SMTP.seen
