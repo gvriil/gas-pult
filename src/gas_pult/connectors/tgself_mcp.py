@@ -296,8 +296,12 @@ def _apply(pid: str) -> dict:
 
     async def work(client):
         reply = int(p["reply_to"]) if p.get("reply_to") else None
-        await client.send_message(_chat_ref(p["chat"]), str(p["text"]), reply_to=reply)
-        return {"done": rec["summary"], "note": "сообщение отправлено от аккаунта владельца"}
+        sent = await client.send_message(_chat_ref(p["chat"]), str(p["text"]), reply_to=reply)
+        mid = getattr(sent, "id", None)
+        if not mid:                                  # без id сообщения «отправлено» не пишем
+            raise _core.ToolError("Telegram не вернул id сообщения: отправка не подтверждена, проверьте чат")
+        return {"done": rec["summary"], "status": "принято Telegram", "message_id": mid,
+                "note": "сообщение отправлено от аккаунта владельца; доказательство — id сообщения в чате"}
     return _run(work)
 
 

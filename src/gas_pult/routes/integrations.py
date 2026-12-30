@@ -231,7 +231,8 @@ def drafts_answer(self, path: str, b: dict):
         p = drafts.peek(slug, svc, pid)
         panel.approvals.grant(slug or "", svc, pid, p["digest"])
         act, res, r = p["action"], "granted", {"ok": True}
-        if not slug and inbox.is_own(panel.cfg.data, svc, pid):   # ответ из «Входящих»: у него нет агента —
+        if not slug and (inbox.is_own(panel.cfg.data, svc, pid)    # ответ из «Входящих» или отправка почты /
+                         or (svc in inbox.AUTO_SVC and act == "send")):  # Telegram: «Да» исполняет код, не модель
             threading.Thread(target=inbox.run_own, args=(svc, pid), daemon=True).start()   # выполняет панель
             r = {"ok": True, "auto": True}
     else:
