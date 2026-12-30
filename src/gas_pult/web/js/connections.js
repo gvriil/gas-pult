@@ -10,7 +10,7 @@ const CSS = `
 .cn-search .inp { display: flex; align-items: center; gap: 8px; }
 .cn-search input { flex: 1; min-width: 0; }
 .cn-cat { margin-top: 4px; scroll-margin-top: calc(max(0px, var(--nz-top, 8px) - 8px) + 104px); }
-.cn-jump { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 2px; scrollbar-width: none; }
+.cn-jump { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 2px; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); padding-right: 28px; }   /* T719: край полосы тает — видно, что можно листать */
 .cn-jump::-webkit-scrollbar { display: none; }
 .cn-jump button { flex: none; min-height: 44px; padding: 4px 12px; border-radius: var(--radius-pill); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
 .cn-jump button[hidden] { display: none; }
@@ -19,7 +19,7 @@ const CSS = `
 @media (min-width: 900px) { .cn-cat .tiles { grid-template-columns: repeat(2, 1fr); } }
 .cn-cat .tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 0; align-items: center; min-height: 0; padding: 8px 12px; }
 .cn-cat .tile .tl-head { grid-column: 1; grid-row: 1; min-width: 0; }
-.cn-cat .tile .tl-head .tl-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cn-cat .tile .tl-head .tl-title { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }   /* T719: название — до двух строк, не «Почта для входа и о…» */
 .cn-cat .tile > small:not(.chip) { grid-column: 1; grid-row: 2; padding-left: 46px; margin-top: -4px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }   /* T584: пояснение — до двух строк, не обрезается на полуслове */
 .cn-cat .tile .chip, .cn-cat .tile small.chip { grid-column: 2; margin: 0; align-self: center; justify-self: end; }
 .cn-cat .tile .cn-st { margin-top: 0; }
