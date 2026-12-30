@@ -496,11 +496,11 @@ def test_yes_runs_once_by_panel_code(monkeypatch):
     from gas_pult import inbox
     calls, gate = [], threading.Event()
 
-    def apply(a):
-        calls.append(a["id"])
+    def apply(pid):
+        calls.append(pid)
         gate.wait(2)
         return {"status": "принято сервером отправки"}
-    monkeypatch.setattr(mail_mcp, "apply", apply)
+    monkeypatch.setattr(mail_mcp, "apply_by_panel", apply)
     monkeypatch.setattr("gas_pult.connectors._core.settle", lambda *a, **k: None)
     ts = [threading.Thread(target=inbox.run_own, args=("mail", "abc123abc123")) for _ in range(3)]
     for t in ts:
@@ -611,3 +611,19 @@ def test_scan_writes_delivery_into_done(env, monkeypatch):
     dv = json.loads((d / "eeeeeeeeeeee.done").read_text())["delivery"]
     assert dv["state"] == "возврат" and "Undelivered" in dv["subject"] and out == ["eeeeeeeeeeee → возврат"]
     assert "delivery" not in json.loads((d / "ffffffffffff.done").read_text())
+
+
+def test_panel_executes_without_agent_write_flag(env, monkeypatch):
+    """Флаг GAS_MAIL_WRITE — выключатель для агента; панель после «Да» отправляет без него, агент без него — нет."""
+    from gas_pult import inbox
+    (r,) = rpc([call("mail_propose_send", {"to": ["a@example.com"], "subject": "т", "body": "Текст"})], env)
+    pid = body(r)["id"]
+    _confirm(pid, env)
+    (r,) = rpc([call("mail_apply", {"id": pid})], env)                      # агент, флага нет
+    assert "запись выключена" in err(r) and "DATA" not in SMTP.seen
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("GAS_MAIL_WRITE", raising=False)
+    inbox.run_own("mail", pid)                                               # панель после «Да»
+    rec = json.loads((Path(env["GAS_CONFIRM_DIR"]) / "mail" / f"{pid}.done").read_text())
+    assert json.loads(rec["result"])["status"] == "принято сервером отправки" and SMTP.seen.count("DATA") == 1

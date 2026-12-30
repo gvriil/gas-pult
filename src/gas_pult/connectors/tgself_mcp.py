@@ -287,9 +287,10 @@ def _propose_send(chat: str, text: str, reply_to: int | None = None) -> dict:
                                        **({"reply_to": int(reply_to)} if reply_to else {})}, summary)
 
 
-def _apply(pid: str) -> dict:
-    """tg_apply — отправить подтверждённый черновик. Без «Да» человека и без GAS_TGSELF_WRITE=1 — ошибка."""
-    rec = _core.take_confirmed(SVC, pid)
+def _apply(pid: str, need_flag: bool = True) -> dict:
+    """tg_apply — отправить подтверждённый черновик. Без «Да» человека и без GAS_TGSELF_WRITE=1 — ошибка;
+    ``need_flag=False`` — исполняет сама панель после «Да» (inbox.run_own), флаг — выключатель для агента."""
+    rec = _core.take_confirmed(SVC, pid, need_flag=need_flag)
     if rec.get("action") != "send":
         raise _core.ToolError("неизвестное действие черновика")
     p = rec["params"]
