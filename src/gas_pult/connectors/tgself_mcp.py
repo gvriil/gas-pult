@@ -24,10 +24,12 @@ from __future__ import annotations
 import fcntl
 import os
 import re
+import sqlite3
 import sys
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
+from urllib.parse import quote
 
 if __package__:
     from . import _core
@@ -159,6 +161,20 @@ def _chat_ref(chat: str):
     return int(chat) if _CHAT.match(str(chat or "").strip()) else str(chat or "").strip()
 
 
+def known_name(chat) -> str:
+    """Имя чата по id или @имени — из кэша самой сессии Telethon (таблица ``entities``): без сети и без блокировки,
+    файл только читаем. Имени там нет или файл занят — «»: человек увидит id, как раньше."""
+    ref, f = _chat_ref(chat), session_file()
+    by_id = isinstance(ref, int)
+    try:
+        with closing(sqlite3.connect(f"file:{quote(str(f))}.session?mode=ro", uri=True, timeout=1)) as db:
+            row = db.execute(f"SELECT name FROM entities WHERE {'id' if by_id else 'username'} = ?",
+                             (ref if by_id else ref.lstrip("@").lower(),)).fetchone()
+    except sqlite3.Error:
+        return ""
+    return " ".join(str(row[0] or "").split())[:100] if row else ""
+
+
 def _who(entity) -> str:
     name = " ".join(x for x in (getattr(entity, "first_name", "") or "", getattr(entity, "last_name", "") or "") if x)
     return name or getattr(entity, "title", "") or getattr(entity, "username", "") or ""
@@ -264,8 +280,9 @@ def _propose_send(chat: str, text: str, reply_to: int | None = None) -> dict:
     ref = _chat_ref(chat)
     if ref == "":
         raise _core.ToolError("укажите чат: id (число) или имя пользователя (@username)")
-    name = str(chat)
-    summary = f"Telegram → {name}: {body.strip()[:80]}"
+    name = known_name(chat)                            # человек подтверждает, кому уйдёт, — имя, а не номер
+    who = (name if isinstance(ref, int) else f"{name} ({ref})") if name else str(chat)
+    summary = f"Telegram → {who}: {body.strip()[:80]}"
     return _core.propose(SVC, "send", {"chat": str(ref), "text": body,
                                        **({"reply_to": int(reply_to)} if reply_to else {})}, summary)
 

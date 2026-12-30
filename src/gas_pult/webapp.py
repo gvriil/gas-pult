@@ -1049,7 +1049,7 @@ self.addEventListener("notificationclick", (e) => {
   const id = e.notification.data && e.notification.data.id;
   e.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
     if (cs[0]) { cs[0].focus(); cs[0].postMessage({ open: id }); return null; }
-    return self.clients.openWindow("/");
+    return self.clients.openWindow(id && id.startsWith("draft:") ? "/?draft=" + encodeURIComponent(id.slice(6)) : "/");
   }));
 });
 // «Поделиться» (Android, share_target): форму пересылаем сами — запрос со страницы своего адреса несёт куку входа
