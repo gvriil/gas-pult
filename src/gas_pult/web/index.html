@@ -1007,7 +1007,6 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .s-ask .q { font-weight: 600; margin: 0; display: flex; gap: 8px; align-items: flex-start; font-size: calc(16px * var(--fz, 1)); }
   .s-ask .q .i { color: var(--status-approval); margin-top: 2px; }
   .s-ask .scn-opt:disabled { opacity: .55; }
-  .s-target { margin: 8px 0 0; padding: 8px 10px; max-height: 6.5em; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--radius-sm); background: var(--bg-terminal); color: #E8E6DE; font: 12.5px/1.45 ui-monospace, Menlo, monospace; }
   .s-ask .scn-opt.yes { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--on-accent); font-weight: 600; }   /* «Да» заметнее «Нет» (T634) */
   .s-ask .s-more { border-style: dashed; color: var(--text-secondary); }
   .s-two { margin: 12px 0 0; padding: 10px 0 0; border-top: 1px solid color-mix(in srgb, var(--status-approval) 30%, transparent); }
@@ -4901,9 +4900,10 @@ function renderAsk(lines, auth, ask) {
   // а не «Разрешить / Не разрешать»: смысл вариантов не теряется
   const ruMenu = !ask?.known && (lines || []).some((l) => /^\s*(❯\s*)?\d+\.\s+.*[А-Яа-яЁё]/.test(l));
   if ((ask?.known || (human && ask && !ruMenu)) && !SIM.on) {
-    const h = human ? window.toolCardHuman?.(ask) : window.toolCard?.(ask); if (h) { ASK_SIG = ask.sub ? ask.sig : ""; return setAsk(h, "tc" + ask.sig + "|" + (ask.rev || "")); }
+    const h = human ? window.toolCardHuman?.(ask) : window.toolCard?.(ask); if (h) { ASK_SIG = ask.sig; return setAsk(h, "tc" + ask.sig + "|" + (ask.rev || "")); }
     if (!window.toolCard) part("toolcard").then(() => renderAsk(lines, auth, ask)).catch(() => {});
   }
+  ASK_SIG = "";
   const opts = [], re = /^\s*([❯>])?\s*(\d+)\.\s+(.+?)\s*$/;
   let end = -1, top = -1, gap = 0;                    // длинный пункт перенесён на следующую строку — меню не обрываем (24.12)
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -4932,11 +4932,12 @@ $("ask").onclick = (e) => {
   const v = e.target.closest("[data-rewake]"); if (v) { v.disabled = true; return wakeChat(v.dataset.rewake); }
   const t = e.target.closest("button[data-pick]"); if (t) pick(t.dataset.pick, t);
 };
-let ASK_SIG = "";                                   // на какую просьбу субагента отвечают: сменилась — сервер не нажмёт
+let ASK_SIG = "";                                   // на какую просьбу отвечают: сменилась, пока человек читал, — сервер не нажмёт
+const askGone = (e) => /^(Уже ответили|Этот запрос|Не получилось перечитать)/.test(e.message) && (setTimeout(refresh, 300), true);
 async function choose(n, go, btn) {
   const run = async () => {
     try { const d = await api("/api/select", { w: current, text: "", n, go, ...(ASK_SIG ? { sig: ASK_SIG } : {}) }); renderAsk(d.lines); if (tab === "screen") renderTerm(d.lines); if (go) setTimeout(refresh, 800); }
-    catch (e) { toast(/^Уже ответили/.test(e.message) ? e.message : "Не вышло: " + e.message, 4500); if (/^Уже ответили/.test(e.message)) setTimeout(refresh, 300); }
+    catch (e) { toast(askGone(e) ? e.message : "Не вышло: " + e.message, 4500); }
   };
   return go ? busy(btn, "Выбираю…", run) : run();
 }
@@ -4956,19 +4957,19 @@ function plainOptions(lines) {                      // меню без номе�
 }
 async function pick(text, btn) {
   await busy(btn, "Выбираю…", async () => {
-    try { const d = await api("/api/select", { w: current, text }); renderAsk(d.lines); if (tab === "screen") renderTerm(d.lines); }
-    catch (e) { toast(e.message, 4500); }
+    try { const d = await api("/api/select", { w: current, text, ...(ASK_SIG ? { sig: ASK_SIG } : {}) }); renderAsk(d.lines); if (tab === "screen") renderTerm(d.lines); }
+    catch (e) { askGone(e); toast(e.message, 4500); }
   });
 }
 $("keys").onclick = (e) => { const b = e.target.closest("button[data-key]"); if (b) press(b.dataset.key); };
-async function press(key) {
+async function press(key, sig) {                    // sig — ответ на просьбу («Поправить план»), а не просто клавиша
   if (key === "C-c") {                              // второй Ctrl+C подряд закрывает Claude Code — не даём
     if (Date.now() - (press.cc || 0) < 3000) return toast("Ctrl+C уже отправлен. Второй подряд закроет Claude Code — подождите 3 секунды", 4000);
     press.cc = Date.now(); toast("Ctrl+C отправлен — команда прервана");
   }
   haptic("impactOccurred", "light");
-  try { const d = await api("/api/key", { w: current, key }); renderAsk(d.lines); if (tab === "screen") renderTerm(d.lines); setTimeout(refresh, 800); }
-  catch (e) { toast("Не вышло: " + e.message, 4000); }
+  try { const d = await api("/api/key", { w: current, key, ...(sig ? { sig } : {}) }); renderAsk(d.lines); if (tab === "screen") renderTerm(d.lines); setTimeout(refresh, 800); return true; }
+  catch (e) { toast(askGone(e) ? e.message : "Не вышло: " + e.message, 4000); }
 }
 async function act(path, body, okText) {
   try {
@@ -7002,7 +7003,7 @@ async function sYesLoad() {
   for (const x of wait) {
     const old = SIM.yes[x.id];
     if (old && Date.now() - old.t < 6000) { next[x.id] = old; continue; }
-    try { next[x.id] = { t: Date.now(), ask: (await api("/api/ask?w=" + encodeURIComponent(x.id))).ask }; } catch (e) { if (old) next[x.id] = old; }
+    try { SIM.tc ??= await part("toolcard"); next[x.id] = { t: Date.now(), ask: (await api("/api/ask?w=" + encodeURIComponent(x.id))).ask }; } catch (e) { if (old) next[x.id] = old; }
   }
   SIM.yes = next; sYes();
 }
@@ -7012,8 +7013,8 @@ function sYes() {
   const drs = SIM.drf?.status?.() || "";       // итоги после «Да» (пилот, Н2–Н4) — не в счётчике вопросов
   const html = (rows.length || nd || back ? (rows.length || nd ? `<p class="s-lbl">${esc(T("yes.title", { n: rows.length + nd }))}</p>` : "") + drf + back + rows.map((x) => {
     const a = SIM.yes[x.id].ask, yes = a?.known && a.options.find((o) => o.key === "yes" && o.level !== 2);
-    return `<div class="s-yc">${ic("warn")}<div class="t"><b>${esc(sName(x))}</b><small>${esc(a ? a["title_" + LANG] || a.title_ru : T("yes.wait"))}</small></div>
-      ${yes && !viewer ? `<button class="scn-opt yes" type="button" data-yes="${esc(x.id)}">${esc(sLab(yes))}</button>` : ""}<button class="scn-opt" type="button" data-w="${esc(x.id)}">${esc(T("yes.open"))}</button></div>`;
+    const what = a ? SIM.tc.askCard(a) : "", go = `${yes && !viewer ? `<button class="scn-opt yes" type="button" data-yes="${esc(x.id)}">${esc(sLab(yes))}</button>` : ""}<button class="scn-opt" type="button" data-w="${esc(x.id)}">${esc(T("yes.open"))}</button>`;
+    return `<div class="s-yc${what ? " drf" : ""}" data-askw="${esc(x.id)}">${ic("warn")}<div class="t"><b>${esc(sName(x))}</b><small>${esc(a ? a["title_" + LANG] || a.title_ru : T("yes.wait"))}</small>${what}</div>${what ? `<div class="scn-opts">${go}</div>` : go}</div>`;
   }).join("") : "") + drs;
   box.hidden = !html;
   if (box.innerHTML !== html) box.innerHTML = html;
@@ -7022,9 +7023,9 @@ async function sYesGo(w, btn) {
   const a = SIM.yes[w]?.ask, o = a?.options.find((x) => x.key === "yes" && x.level !== 2);
   if (!o?.send?.n) return sPick(w);
   haptic("impactOccurred", "medium"); btn.disabled = true; btn.textContent = T("s.sending");
-  try { await api("/api/select", { w, text: "", n: o.send.n, go: true, ...(a.sub ? { sig: a.sig } : {}) }); delete SIM.yes[w]; toast(T("s.sent")); setTimeout(sTick, 600); }
-  catch (e) { toast(T("s.fail"), 3500); btn.disabled = false; }
-  sYes();
+  try { await SIM.tc.send(w, a, o); toast(T("s.sent")); setTimeout(sTick, 600); }
+  catch (e) { toast(SIM.tc.failed(e), 3500); }
+  delete SIM.yes[w]; sYes();
 }
 async function sLoad(first) {
   // «Проекты» (задача 49): чаты — внутри проектов; у пространства пока по-старому — агенты
@@ -7056,7 +7057,8 @@ function sPick(w) {
   sHead(); sRender(); sAsk(); sAct(); sHist(true); setTimeout(sTick, 50);
 }
 const sAtEnd = () => { const b = $("sScroll"); return b.scrollHeight - b.clientHeight - b.scrollTop < 80; };
-const sBottom = () => requestAnimationFrame(() => { $("sScroll").scrollTop = $("sScroll").scrollHeight; });
+const sBottom = (card) => requestAnimationFrame(() => { const s = $("sScroll");   // карточка выше экрана — с её начала
+    s.scrollTop = card?.offsetHeight > s.clientHeight ? s.scrollTop + card.getBoundingClientRect().top - s.getBoundingClientRect().top : s.scrollHeight; });
 async function sHist(toBottom) {
   const w = SIM.w; if (!w) return sRender();
   try {
@@ -7153,6 +7155,7 @@ async function sTick() {
     SIM.skew = d.now ? d.now - Date.now() / 1000 : 0; SIM.act = d; sAct();
     if (d.rev && d.rev !== SIM.rev) await sHist();
     if (SIM.list.find((x) => x.id === w)?.status === "dialog" || d.phase === "waiting") {
+      SIM.tc ??= await part("toolcard");
       const a = await api("/api/ask?w=" + encodeURIComponent(w));
       if (w === SIM.w) { SIM.ask = a.ask || null; sAsk(); }
     } else if (SIM.ask) { SIM.ask = null; sAsk(); }
@@ -7161,28 +7164,24 @@ async function sTick() {
 }
 // Вопрос агента: заголовок и чипы первого уровня; опасные пункты («больше не спрашивать») — вторым уровнем с пояснением.
 const sLab = (o) => o["label_" + LANG] || o.label_ru;
-function sTarget(a) {                               // что именно: команда, файл, адрес — человек не разрешает вслепую (T634)
-  const t = String(a?.target || "").trim(); if (!t) return "";
-  return `<pre class="s-target" tabindex="0">${esc(t.length > 300 ? t.slice(0, 300) + "…" : t)}</pre>`;
-}
 function sAsk() {
   const box = $("sAsk"), a = SIM.on && SIM.w ? SIM.ask : null;
   if (!a) { if (box.innerHTML) box.innerHTML = ""; box.dataset.sig = ""; return; }
-  const key = [a.sig, a.rev, a.target, LANG, SIM.open2].join("|");
+  const key = [a.sig, a.rev, a.size, LANG, SIM.open2].join("|");
   if (box.dataset.sig === key) return;              // тот же вопрос — не перерисовываем (кнопка под пальцем на месте)
   box.dataset.sig = key;
-  const viewer = meta?.role === "viewer", all = a.options.map((o, i) => [o, i]);
+  const viewer = meta?.role === "viewer", all = a.options.map((o, i) => [o, i]).filter(([o], _, x) => !o.send.show || !x[1] || !SIM.tc.askSize(a));   // то же окно открывает «Прочитать полностью»
   const one = all.filter(([o]) => o.level !== 2), two = all.filter(([o]) => o.level === 2);
   const chip = ([o, i]) => `<button class="scn-opt${["yes", "allow", "yes-proceed", "trust-yes", "adddir-yes"].includes(o.key) ? " yes" : ""}" type="button" data-sopt="${i}"${o.on === undefined ? "" : ` role="checkbox" aria-checked="${o.on}"`}${viewer && !o.send.show ? " disabled" : ""}>${o.on ? "✓ " : ""}${esc(sLab(o))}</button>`;
   const row = ([o, i]) => `<div class="s-opt2">${chip([o, i])}<p>${esc(o["note_" + LANG] || "")}</p></div>`;
   const list = a.kind === "question" && one.some(([o]) => o.raw && o.note_ru);   // пояснения к вариантам — рядом с каждым
   box.innerHTML = `<div class="s-ask" role="group" aria-label="${esc(a["title_" + LANG] || a.title_ru)}"><p class="q">${ic("warn")}<span>${a.header ? `<b>${esc(a.header)}.</b> ` : ""}${esc(a["title_" + LANG] || a.title_ru)}</span></p>
-    ${sTarget(a)}${a.said ? `<p class="s-said">${esc(a.said)}</p>` : ""}
+    ${SIM.tc.askCard(a)}${a.said ? `<p class="s-said">${esc(a.said)}</p>` : ""}
     <div class="${list ? "s-lst" : "scn-opts"}">${one.map(list ? row : chip).join("")}${two.length && !viewer ? `<button class="scn-opt s-more" type="button" data-smore="1" aria-expanded="${SIM.open2}">${esc(T(SIM.open2 ? "s.less" : "s.more"))}</button>` : ""}</div>
     ${two.length && SIM.open2 ? `<div class="s-two"><p class="note">${esc(T("s.more.note"))}</p>${two.map(row).join("")}</div>` : ""}
     ${viewer ? `<p class="note">${esc(T("s.viewonly"))}</p>` : ""}</div>`;
   if (SIM.open2) requestAnimationFrame(() => box.querySelector(".s-two")?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
-  else sBottom();
+  else sBottom(box.firstElementChild);
 }
 async function sChoose(o, btn) {
   if (!o) return;
@@ -7191,14 +7190,12 @@ async function sChoose(o, btn) {
   const w = SIM.w, box = $("sAsk");
   box.querySelectorAll("button").forEach((x) => (x.disabled = true)); btn.textContent = T("s.sending");
   try {
-    if (o.send.n) await api("/api/select", { w, text: "", n: o.send.n, go: true, ...(SIM.ask?.sub ? { sig: SIM.ask.sig } : {}) });
-    else if (o.send.text) await api("/api/select", { w, text: o.send.text });
-    else if (o.send.key) await api("/api/key", { w, key: o.send.key });
+    await SIM.tc.send(w, SIM.ask, o);
     if (o.on !== undefined) { o.on = !o.on; box.dataset.sig = ""; sAsk(); return void setTimeout(sTick, 600); }   // отметка — вопрос ещё открыт
     SIM.ask = null; SIM.open2 = false; sAsk();
     if (o.send.compose) { $("sInput").focus(); toast(T("s.compose"), 3500); } else toast(T("s.sent"));
     setTimeout(sTick, 600);
-  } catch (e) { toast(T("s.fail"), 3500); box.dataset.sig = ""; sAsk(); }
+  } catch (e) { toast(SIM.tc.failed(e), 3500); box.dataset.sig = ""; sAsk(); setTimeout(sTick, 300); }
 }
 function failText(e, fallback) {
   const raw = String(e?.wake || e?.message || "").trim();
@@ -7269,6 +7266,7 @@ $("simple").addEventListener("click", (e) => {
   if ("stopturn" in b.dataset) return stopTurn(SIM.w);
   if ("sholdcancel" in b.dataset || "sholdedit" in b.dataset) return sHoldBack("sholdedit" in b.dataset, b.dataset.sholdcancel || b.dataset.sholdedit);
   if (b.dataset.sopt) return sChoose(SIM.ask?.options[+b.dataset.sopt], b);
+  if ("askread" in b.dataset) return sRead(b.closest("[data-askw]")?.dataset.askw || SIM.w);
   if (b.dataset.smore) { SIM.open2 = !SIM.open2; haptic("selectionChanged"); return sAsk(); }
   if (b.dataset.w) return sPick(b.dataset.w);
   if (b.dataset.yes) return sYesGo(b.dataset.yes, b);
@@ -7295,12 +7293,14 @@ function sSheet(help, title, html, onClick, closeLabel) {
   document.body.append(bg);
   return bg;
 }
-function sDetails() {
-  const a = SIM.ask; if (!a) return;
-  const notes = a.options.filter((o) => o["note_" + LANG]).map((o) => `<li><b>${esc(sLab(o))}</b> — ${esc(o["note_" + LANG])}</li>`).join("");
-  sSheet(hv("simple.details"), T("s.details"), `<p><b>${esc(a["title_" + LANG] || a.title_ru)}</b></p>${a.target ? `<pre class="s-target">${esc(String(a.target).slice(0, 500))}</pre>` : ""}<p>${esc(a["detail_" + LANG] || a.detail_ru)}</p>${notes ? `<ul class="s-notes">${notes}</ul>` : ""}`,
-    null, T("s.details.close"));
+// Вся просьба и решение — в окне (js/toolcard.js): из чата, из «Подробностей» и из списка «Ждут вашего Да».
+function sRead(w) {
+  const own = w === SIM.w, x = SIM.list.find((y) => y.id === w);
+  return SIM.tc?.askRead(w, { ask: own ? SIM.ask : SIM.yes[w]?.ask, name: own || !x ? "" : sName(x),
+    done: () => { if (own) { SIM.ask = null; SIM.open2 = false; sAsk(); } else { delete SIM.yes[w]; sYes(); } setTimeout(sTick, 600); },
+    write: () => { if (!own) sPick(w); $("sInput").focus(); toast(T("s.compose"), 3500); } });
 }
+const sDetails = () => SIM.ask && sRead(SIM.w);
 function sAgents() {
   if (sPj()) return sProjects();
   const rows = SIM.list.map((x) => sChip(x.id === SIM.w, `data-w="${esc(x.id)}"`, sName(x), sDot(x))).join("");

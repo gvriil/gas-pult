@@ -20,7 +20,8 @@ FOOTER = "Press enter to confirm or esc to cancel"
 CHOICES = {"y": "Yes, proceed", "p": "Yes, and don't ask again", "esc": "No,"}
 
 
-def _width(line: str) -> int:
+def width(line: str) -> int:
+    """Сколько клеток терминала занимает строка (иероглиф и эмодзи — две)."""
     return sum(0 if unicodedata.combining(ch) else 2 if unicodedata.east_asian_width(ch) in "WF" else 1
                for ch in line)
 
@@ -29,7 +30,7 @@ def _unwrap(lines: list[str]) -> str:
     out = lines[0].strip()
     for prev, line in pairwise(lines):
         # В снимке tmux края строк обрезаны. На 80 колонках слово могло продолжиться на следующей строке.
-        sep = "" if _width(prev) >= 80 and not prev[-1:].isspace() else " "
+        sep = "" if width(prev) >= 80 and not prev[-1:].isspace() else " "
         out += sep + line.strip()
     return out
 

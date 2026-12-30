@@ -868,10 +868,15 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
         self.send(w, cmd)
         return {"sent": True}
 
-    def key(self, w: dict, key: str) -> list[str]:
+    def key(self, w: dict, key: str, sig: str = "") -> list[str]:
+        """Клавиша в окно. ``sig`` — это ответ на просьбу агента (Esc — «написать своё»): жмём, только пока на экране
+        именно она (``botparts.asks.same_ask``)."""
         if key not in {k for _, k in KEYS + PANEL_KEYS} and not re.fullmatch(r"[1-9]", key):   # цифры — пункты
             raise ValueError("неизвестная клавиша")
-        self.tmux.keys(w["id"], key)
+        with self.pult.hold(w["id"]) if sig else contextlib.nullcontext():
+            if sig:
+                self.pult.same_ask(w["id"], sig)
+            self.tmux.keys(w["id"], key)
         time.sleep(1)
         return self.tmux.screen(w["id"], 40)
 
@@ -1576,7 +1581,7 @@ def handler(panel: Panel):
             if not n and not text and key not in ("Enter", "Escape"):
                 return nothing
             try:
-                ask = humanize.parse(panel.tmux.screen(w["id"], 60))
+                ask = panel.pult.ask_full(w["id"])
                 yn = funnel.choice(ask, n=n, key=key)
             except Exception:
                 return nothing

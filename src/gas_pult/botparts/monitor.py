@@ -78,10 +78,23 @@ class MonitorPart:
     """Монитор, лимиты, автоархив, расход, сводки, брифинг, предохранитель, автотест (примесь к ``Pult``)."""
 
     def show_dialog(self, w: dict, scr: str, shown: dict, ask: dict | None = None):
-        """Открытое меню/вопрос = одно сообщение каждому владельцу; изменилось — правим его, без новых уведомлений."""
+        """Просьба Claude — карточкой, словами и целиком (``AsksPart.show_ask``). Остальное: меню = одно сообщение
+        каждому владельцу; изменилось — правим его, без новых уведомлений."""
+        ep = shown.get(w["id"])
+        try:
+            own = None if ask else self.card_ask(w)
+        except Exception as e:                          # не прочиталась — уведомление всё равно нужно: снимок экрана
+            print("ask:", type(e).__name__, flush=True)
+            if ep and "sig" in ep:
+                return                                  # карточка этой просьбы уже у человека
+            own = None
+        if own:
+            return self.show_ask(w, own, shown)
+        if ep and "sig" in ep:
+            ep = None                                   # под карточкой прошлой просьбы меню не рисуем — новое сообщение
         agy = self.agy_ask(scr.splitlines()) if not ask and harness.of(w).name == "antigravity" else None
         h = ask["signature"] if ask else agy["sig"] if agy else dialog_hash(scr)
-        ep, now = shown.get(w["id"]), time.time()
+        now = time.time()
         if ep and (ep["hash"] == h or now - ep["t"] < 4):
             return
         text, kw = (self.codex_card(w, ask) if ask else self.agy_card(w, agy) if agy else
