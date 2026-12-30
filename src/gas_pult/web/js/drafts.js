@@ -180,7 +180,8 @@ function sent(d) {
   const title = dv.state === "возврат" ? "Возврат — письмо не доставлено" : dv.state === "есть ответ" ? "Есть ответ"
     : ok ? r.status.charAt(0).toUpperCase() + r.status.slice(1) : "Не подтверждено";
   const t = new Date(r.at || d.at), when = isNaN(t) ? "" : t.toLocaleString("ru", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  const who = Array.isArray(r.recipients) && r.recipients.length ? "кому: " + r.recipients.join(", ") : r.chat ? "чат " + r.chat : "";
+  const who = (Array.isArray(r.recipients) && r.recipients.length ? "кому: " + r.recipients.join(", ") : r.chat ? "чат " + r.chat : "")
+    + (r.cc?.length ? "; копия: " + r.cc.join(", ") : "") + (r.bcc?.length ? "; скрытая копия: " + r.bcc.join(", ") : "");
   const line = [when, r.box ? "ящик " + r.box : "", who, r.message_id ? "id " + r.message_id : "",
     r.sent_copy ? "копия: " + r.sent_copy : "", dv.subject ? dv.subject : ""].filter(Boolean).join(" · ");
   return { icon: dv.state === "возврат" || !ok ? "warn" : "check", title, line };
