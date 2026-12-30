@@ -51,8 +51,18 @@ class Host:
             except Exception as e:                     # итог — «не удалось» в панели, черновик не теряется (Н2)
                 _core.settle(self.svc, pid, error=str(e) or type(e).__name__)
                 raise
-            _core.settle(self.svc, pid, error=(res or {}).get("error") if isinstance(res, dict) else None)
-            return res
+            res = res if isinstance(res, dict) else {}
+            err = res.get("error")
+            title = M.TITLES.get(self.svc, self.svc).split(" (")[0]
+            at = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+            if res.get("message_id") or self.svc not in ("whatsapp", "maxweb"):   # без id «принято» не пишем
+                out = {"status": f"принято {title}", "message_id": res.get("message_id") or "",
+                       "chat": rec["params"].get("chat"), "at": at}
+            else:
+                out = {"status": "не подтверждено: id сообщения не получен — проверьте чат, не повторять",
+                       "chat": rec["params"].get("chat"), "at": at}
+            _core.settle(self.svc, pid, error=err, result=None if err else json.dumps(out, ensure_ascii=False))
+            return {**res, **out}
         if op not in getattr(self.backend, "OPS", ()):
             raise ValueError(f"нет такой операции: {op}")
         return await getattr(self.backend, op)(**args)

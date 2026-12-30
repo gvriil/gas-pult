@@ -483,17 +483,18 @@ def apply(a: dict):
                           msg.as_bytes(policy=email.policy.SMTP)), "черновик не сохранился")
         return {"done": rec["summary"], "folder": utf7_decode(folder)}
     if rec["action"] == "send":
-        sent = _send(p["box"], msg)                       # исключение — письмо не ушло (или итог неизвестен)
+        pid = str(a.get("id", ""))
+        sent = _send(p["box"], msg, lambda name, **kw: _core.stage(SVC, pid, name, box=p["box"], **kw))
         copy = _save_sent(p["box"], msg)
         return {"done": rec["summary"], "status": "принято сервером отправки", "message_id": msg["Message-ID"],
-                "smtp_reply": sent, "recipients": p["to"], "sent_copy": copy,
+                "smtp_reply": sent, "recipients": p["to"], "box": p["box"], "from": p["from"], "sent_copy": copy,
                 "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                 "note": "«принято сервером» — это ответ SMTP, не доставка: доставка не подтверждена, пока нет ответа "
                         "или письма у получателя. Копия в «Отправленных» — по строке sent_copy"}
     raise _core.ToolError("неизвестное действие черновика")
 
 
-def _send(box: str, msg: EmailMessage) -> str:
+def _send(box: str, msg: EmailMessage, mark=None) -> str:
     """Отправить письмо и вернуть ответ сервера на DATA (номер очереди). Любой отклонённый адресат — отказ ДО DATA
     (письмо не уходит никому, не «частично»). Обрыв после DATA — итог неизвестен: об этом прямо в ошибке."""
     import smtplib
@@ -526,11 +527,18 @@ def _send(box: str, msg: EmailMessage) -> str:
                 raise _core.ToolError(f"ящик «{name}»: сервер отклонил адресатов, письмо НЕ отправлено никому: "
                                       + "; ".join(f"{k} — {v}" for k, v in bad.items()))
             sent_data = True
-            code, resp = s.data(msg.as_bytes(policy=email.policy.SMTP))
+            raw = msg.as_bytes(policy=email.policy.SMTP)
+            if mark:                                       # с этой отметки «ушло ли» без ответа сервера неизвестно
+                mark("data_started", message_id=str(msg["Message-ID"]), raw=base64.b64encode(raw).decode(),
+                     recipients=rcpts)
+            code, resp = s.data(raw)
             if code != 250:
                 raise _core.ToolError(f"ящик «{name}»: сервер не принял письмо: {code} "
                                       f"{resp.decode('utf-8', 'replace')[:160]}")
-            return f"{code} {resp.decode('utf-8', 'replace').strip()[:160]}"
+            reply = f"{code} {resp.decode('utf-8', 'replace').strip()[:160]}"
+            if mark:
+                mark("accepted", smtp_reply=reply)
+            return reply
     except smtplib.SMTPAuthenticationError as e:
         raise _core.ToolError(f"ящик «{name}»: SMTP не принял пароль приложения ({_err(e, cfg)})") from None
     except (smtplib.SMTPException, OSError) as e:
@@ -542,9 +550,12 @@ def _send(box: str, msg: EmailMessage) -> str:
 
 
 def _save_sent(box: str, msg: EmailMessage) -> str:
+    return save_copy(box, str(msg["Message-ID"]), msg.as_bytes(policy=email.policy.SMTP))
+
+
+def save_copy(box: str, mid: str, raw: bytes) -> str:
     """Копия в «Отправленных» (Яндекс при отправке по SMTP её не кладёт): ищем по Message-ID, нет — IMAP APPEND.
     Сбой копии письмо уже не отменяет — он виден в ответе строкой, не молчанием."""
-    mid = str(msg["Message-ID"])
     try:
         with _imap(box) as (m, _, _cfg):
             fl = _folders(m)
@@ -557,8 +568,8 @@ def _save_sent(box: str, msg: EmailMessage) -> str:
                 typ, data = m.uid("SEARCH", None, "HEADER", "Message-ID", _q(mid))
                 if typ == "OK" and data and data[0].split():
                     return "уже есть (сервер положил сам)"
-            _ok(*m.append(_q(hit["_raw"]), "(\\Seen)", imaplib.Time2Internaldate(time.time()),
-                          msg.as_bytes(policy=email.policy.SMTP)), "копия не сохранилась")
+            _ok(*m.append(_q(hit["_raw"]), "(\\Seen)", imaplib.Time2Internaldate(time.time()), raw),
+                "копия не сохранилась")
             return "добавлена в «" + hit["name"] + "»"
     except _core.ToolError as e:
         return f"не сохранена: {e}"

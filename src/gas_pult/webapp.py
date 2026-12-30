@@ -3102,6 +3102,12 @@ def serve(cfg: Config, port: int = 8765, use_tunnel: bool = False, url: str | No
                 print("список моделей Gemini:", e, flush=True)
             panel.offer_demos.sweep()
             try:
+                from gas_pult import inbox as inbox_mod  # оборванные отправки, возвраты и ответы по Message-ID
+                from gas_pult import send_watch
+                send_watch.tick(running=inbox_mod.running())
+            except Exception as e:
+                print("слежение за отправкой:", e, flush=True)
+            try:
                 panel.trash_tick()                         # корзина чатов: старше 30 дней — раз в час окончательно
             except Exception as e:                         # цикл не падает из-за корзины
                 print("корзина чатов:", e, flush=True)

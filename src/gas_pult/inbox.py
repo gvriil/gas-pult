@@ -356,7 +356,7 @@ def is_own(data: Path, svc: str, pid: str) -> bool:
     return isinstance(d, dict) and f"{svc}:{pid}" in d
 
 
-AUTO_SVC = ("mail", "tgself")       # «Да» на отправку почты и Telegram владельца исполняет код панели, не модель
+AUTO_SVC = ("mail", "tgself", "whatsapp", "maxweb")   # «Да» на отправку исполняет код панели, не модель
 _running: set[str] = set()          # уже запущено: второе нажатие «Да» не запускает вторую отправку
 _run_lock = threading.Lock()
 
@@ -382,7 +382,9 @@ def run_own(svc: str, pid: str) -> None:
         else:
             M.call(svc, "apply", timeout=90, id=pid)
     except Exception as e:
-        _core.settle(svc, pid, error=(str(e) or type(e).__name__)[:200])
+        msg = (str(e) or type(e).__name__)[:200]
+        _core.settle(svc, pid, error=msg)
+        _core.fail_pending(svc, pid, msg)         # не удалось даже взять черновик (мост не запущен): видно, а не тишина
     finally:
         with _run_lock:
             _running.discard(key)
@@ -399,3 +401,7 @@ def make_task(row: dict, tasks, by: str = "owner") -> dict:
     who = f"{row['from']}: " if row.get("from") else ""
     return tasks.add({"title": (who + row.get("line", ""))[:80] or "Сообщение", "status": "todo", "kind": "other",
                       "next": "Прочитать письмо" if row["svc"] == "mail" else "Ответить", "src": src}, by=by)
+
+
+def running() -> set[str]:
+    return set(_running)

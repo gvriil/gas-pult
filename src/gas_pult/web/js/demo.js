@@ -997,6 +997,11 @@ function demoApi(path, body) {
   // итоги после «Да» (пилот, Н2–Н4): ждёт агента, выполнено, не удалось; у одного черновика «Да» истекло
   const drs = (demoApi.drs ||= [
     { id: "9a8b7c6d5e4f", svc: "mail", state: "failed", action: "send", summary: "Письмо ООО «Ромашка»: счёт №58 за ноябрь", error: "почтовый сервер не принял письмо: ящик получателя переполнен", age: 300, w: null },
+    { id: "3c4d5e6f7a8b", svc: "mail", state: "done", action: "send", summary: "Письмо Ирине Петровне: доп. соглашение №2", age: 600, w: null,
+      result: JSON.stringify({ status: "принято сервером отправки", at: "2026-12-30T10:07:00+01:00", box: "Яндекс", recipients: ["irina@example.org"], message_id: "<demo1@example.ru>", sent_copy: "добавлена в «Отправленные»" }) },
+    { id: "4d5e6f7a8b9c", svc: "mail", state: "done", action: "send", summary: "Письмо в УК: счётчики", age: 900, w: null,
+      result: JSON.stringify({ status: "принято сервером отправки", at: "2026-12-30T09:40:00+01:00", box: "Яндекс", recipients: ["nobody@example.org"] }),
+      delivery: { state: "возврат", at: "2026-12-30T09:41:00+01:00", subject: "Недоставлено: счётчики" } },
     { id: "1b2c3d4e5f60", svc: "ozon", state: "done", action: "review_comment", summary: "Ответ на отзыв о чайнике: «Спасибо за отзыв!»", age: 3600, w: null }]);
   if (!demoApi.drfExp) { demoApi.drfExp = 1; drf[1].expired = true; }
   R["/api/drafts"] = params.has("drafts") ? { drafts: drf, recent: drs } : { drafts: [], recent: [] };   // только ?demo&drafts: не мешают остальным снимкам и проверкам

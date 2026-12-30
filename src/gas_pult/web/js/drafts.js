@@ -170,17 +170,36 @@ const STATE = {
   failed: ["warn", "Не удалось"],
 };
 
+// Статус отправки пишет код панели (ответ SMTP / id сообщения в чате / слежение по Message-ID), не слова модели:
+// «принято сервером» ≠ «доставлено»; «доставлено» без доказательства не показываем (владелец 30.12, T696).
+function sent(d) {
+  let r = null;
+  try { r = d.result ? JSON.parse(d.result) : null; } catch (e) { r = null; }
+  if (!r || !r.status) return null;
+  const dv = d.delivery || {}, ok = /^принято/.test(r.status);
+  const title = dv.state === "возврат" ? "Возврат — письмо не доставлено" : dv.state === "есть ответ" ? "Есть ответ"
+    : ok ? r.status.charAt(0).toUpperCase() + r.status.slice(1) : "Не подтверждено";
+  const t = new Date(r.at || d.at), when = isNaN(t) ? "" : t.toLocaleString("ru", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const who = Array.isArray(r.recipients) && r.recipients.length ? "кому: " + r.recipients.join(", ") : r.chat ? "чат " + r.chat : "";
+  const line = [when, r.box ? "ящик " + r.box : "", who, r.message_id ? "id " + r.message_id : "",
+    r.sent_copy ? "копия: " + r.sent_copy : "", dv.subject ? dv.subject : ""].filter(Boolean).join(" · ");
+  return { icon: dv.state === "возврат" || !ok ? "warn" : "check", title, line };
+}
+
 export function status(items = recent) {
   const hid = hidden();
   return uniq(items.filter((d) => !hid.has(d.svc + ":" + d.id))).map((d) => {
     const st = isStale(d) ? "stale" : d.state, [icon, title] = STATE[st] || STATE.running;
-    const why = st === "failed" ? `: ${d.error || "сервис не принял"}` : "";
+    const why = st === "failed" ? `: ${d.unknown ? "итог неизвестен — проверьте в сервисе, повторять нельзя. " : ""}${d.error || "сервис не принял"}` : "";
+    const sd = st === "done" ? sent(d) : null;
+    if (sd) return `<div class="s-yc drf drs drs-${sd.icon === "warn" ? "failed" : "done"}" data-drs="${esc(d.svc)}:${esc(d.id)}" data-sent>${ic(sd.icon)}<div class="t">
+      <b>${esc(svcName(d.svc))} · ${esc(sd.title)}</b><small>${esc(sd.line)}</small></div></div>`;
     const key = `${esc(d.svc)}:${esc(d.id)}`;
     if (st === "stale") return `<div class="s-yc drf drs drs-stale" data-drs="${key}">${ic(icon)}<div class="t"><b>${esc(svcName(d.svc))} · ${esc(title)}</b></div>
       <div class="scn-opts"><button class="scn-opt" type="button" data-drs-hide>Скрыть</button></div></div>`;
     return `<div class="s-yc drf drs drs-${esc(st)}" data-drs="${key}">${ic(icon)}<div class="t">
       <b>${esc(svcName(d.svc))} · ${esc(title)}${esc(why)}</b><small>${esc(d.summary || d.action)}</small></div>
-      ${st === "failed" ? `<div class="scn-opts"><button class="scn-opt" type="button" data-drf-retry>${ic("refresh")}Повторить</button></div>` : ""}</div>`;
+      ${st === "failed" && !d.unknown ? `<div class="scn-opts"><button class="scn-opt" type="button" data-drf-retry>${ic("refresh")}Повторить</button></div>` : ""}</div>`;
   }).join("");
 }
 

@@ -16,6 +16,7 @@ import socketserver
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import ClassVar
 
@@ -509,4 +510,104 @@ def test_yes_runs_once_by_panel_code(monkeypatch):
     for t in ts:
         t.join()
     assert calls == ["abc123abc123"] and "mail:abc123abc123" not in inbox._running
-    assert inbox.AUTO_SVC == ("mail", "tgself")
+    assert {"mail", "tgself", "whatsapp", "maxweb"} <= set(inbox.AUTO_SVC)
+
+
+# ---------- T696, остаток: восстановление после обрыва, возвраты, статус ----------
+def _run_rec(env, pid, **extra):
+    """Запись .run, как её оставил бы оборванный процесс: письмо взято к отправке, шаг — по ``extra``."""
+    d = Path(env["GAS_CONFIRM_DIR"]) / "mail"
+    d.mkdir(parents=True, exist_ok=True)
+    rec = {"id": pid, "svc": "mail", "action": "send", "params": {}, "summary": "s", "digest": "d", **extra}
+    f = d / f"{pid}.run"
+    f.write_text(json.dumps(rec))
+    os.utime(f, (1, 1))                                  # давно: оборванное
+    return d
+
+
+def test_recover_before_network_asks_yes_again_no_duplicate(env, monkeypatch):
+    """Обрыв до сети — письмо не уходило: черновик снова ждёт «Да», ничего не отправляется."""
+    from gas_pult import send_watch
+    monkeypatch.setenv("GAS_CONFIRM_DIR", env["GAS_CONFIRM_DIR"])
+    d = _run_rec(env, "aaaaaaaaaaaa")
+    send_watch.recover()
+    assert (d / "aaaaaaaaaaaa.json").exists() and not (d / "aaaaaaaaaaaa.run").exists() and not SMTP.seen
+
+
+def test_recover_data_started_is_unknown_and_blocks_retry(env, monkeypatch):
+    """Обрыв после начала передачи письма — итог неизвестен: «Повторить» закрыт, второй отправки нет."""
+    from gas_pult import drafts, send_watch
+    monkeypatch.setenv("GAS_CONFIRM_DIR", env["GAS_CONFIRM_DIR"])
+    d = _run_rec(env, "bbbbbbbbbbbb", stage="data_started", message_id="<x@y>", raw="eA==")
+    send_watch.recover()
+    rec = json.loads((d / "bbbbbbbbbbbb.failed").read_text())
+    assert rec["unknown"] is True and "итог неизвестен" in rec["error"] and "raw" not in rec and not SMTP.seen
+    r = subprocess.run([sys.executable, "-I", "-c", drafts.SCRIPT, "retry", "mail", "bbbbbbbbbbbb"],
+                       capture_output=True, text=True, env={**os.environ, "GAS_CONFIRM_DIR": env["GAS_CONFIRM_DIR"]})
+    assert "повторять нельзя" in r.stdout and not (d / "bbbbbbbbbbbb.json").exists()
+
+
+def test_recover_accepted_adds_copy_without_resend(env, monkeypatch):
+    """Сбой после приёма SMTP, но до записи копии: копию дописываем, письмо второй раз не уходит."""
+    from gas_pult import send_watch
+    monkeypatch.setenv("GAS_CONFIRM_DIR", env["GAS_CONFIRM_DIR"])
+    monkeypatch.setenv("GAS_MAIL_KEY_DIR", env["GAS_MAIL_KEY_DIR"])
+    msg = mail_mcp._build({"from": USER, "to": ["a@example.com"], "subject": "т", "body": "x"})
+    d = _run_rec(env, "cccccccccccc", stage="accepted", box="yandex", message_id=msg["Message-ID"],
+                 smtp_reply="250 queued as Q1", recipients=["a@example.com"],
+                 raw=base64.b64encode(msg.as_bytes(policy=email.policy.SMTP)).decode(),
+                 stage_at="2026-12-30T10:00:00+0100")
+    out = send_watch.recover()
+    rec = json.loads((d / "cccccccccccc.done").read_text())
+    res = json.loads(rec["result"])
+    assert res["status"] == "принято сервером отправки" and res["recovered"]
+    assert res["sent_copy"].startswith("добавлена")
+    assert "DATA" not in SMTP.seen and len(IMAP.box["Отправленные"]) == 1 and out
+
+
+def test_recover_skips_running_here(env, monkeypatch):
+    from gas_pult import send_watch
+    monkeypatch.setenv("GAS_CONFIRM_DIR", env["GAS_CONFIRM_DIR"])
+    d = _run_rec(env, "dddddddddddd")
+    send_watch.recover(running={"mail:dddddddddddd"})
+    assert (d / "dddddddddddd.run").exists()
+
+
+def test_stages_written_during_send(env):
+    """После итога тело письма и отметки шагов из записи убраны; ящик и отправитель — в итоге."""
+    pid, _r = _send_letter(env, ["a@example.com"])
+    rec = json.loads((Path(env["GAS_CONFIRM_DIR"]) / "mail" / f"{pid}.done").read_text())
+    assert "raw" not in rec                                  # после итога тело не храним
+    res = json.loads(rec["result"])
+    assert res["box"] and res["from"] == USER
+
+
+def test_classify_bounce_and_reply():
+    from gas_pult.send_watch import classify
+    mid = "<abc@example.ru>"
+    bounce = _msg("From: MAILER-DAEMON@mail.example\nSubject: Undelivered Mail Returned to Sender\n\nx")
+    reply = _msg(f"From: ivan@example.org\nSubject: Re: т\nIn-Reply-To: {mid}\nReferences: {mid}\n\nx")
+    other = _msg("From: ivan@example.org\nSubject: привет\n\nx")
+    ru = _msg("From: postmaster@x.ru\nSubject: Не удалось доставить\n\nx")
+    assert classify(bounce, mid) == "возврат" and classify(ru, mid) == "возврат"
+    assert classify(reply, mid) == "есть ответ" and classify(other, mid) == ""
+
+
+def test_scan_writes_delivery_into_done(env, monkeypatch):
+    """Возврат во «Входящих» по Message-ID записывается в .done; письмо без возврата остаётся без «доставлено»."""
+    from gas_pult import send_watch
+    monkeypatch.setenv("GAS_CONFIRM_DIR", env["GAS_CONFIRM_DIR"])
+    monkeypatch.setenv("GAS_MAIL_KEY_DIR", env["GAS_MAIL_KEY_DIR"])
+    d = Path(env["GAS_CONFIRM_DIR"]) / "mail"
+    d.mkdir(parents=True, exist_ok=True)
+    mid = "<bounce-me@example.ru>"
+    res = {"status": "принято сервером отправки", "message_id": mid, "box": "yandex", "recipients": ["x@example.com"]}
+    (d / "eeeeeeeeeeee.done").write_text(json.dumps({"result": json.dumps(res)}))
+    quiet = {**res, "message_id": "<quiet@example.ru>"}
+    (d / "ffffffffffff.done").write_text(json.dumps({"result": json.dumps(quiet)}))
+    IMAP.box["INBOX"].append({"uid": 800, "flags": [], "raw": f"From: MAILER-DAEMON@x\nSubject: Undelivered\n"
+                              f"References: {mid}\nDate: Mon, 28 Dec 2026 10:00:00 +0000\n\nrejected: {mid}"})
+    out = send_watch.scan(now=time.time())
+    dv = json.loads((d / "eeeeeeeeeeee.done").read_text())["delivery"]
+    assert dv["state"] == "возврат" and "Undelivered" in dv["subject"] and out == ["eeeeeeeeeeee → возврат"]
+    assert "delivery" not in json.loads((d / "ffffffffffff.done").read_text())

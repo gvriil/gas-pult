@@ -297,4 +297,4 @@ class WhatsApp:
         ev = await asyncio.wait_for(fut, 30)
         if ev.get("error"):
             raise RuntimeError("WhatsApp: " + str(ev["error"]))
-        return {"ok": True, "sent": True}
+        return {"ok": True, "sent": True, "message_id": str(ev.get("id") or "")}

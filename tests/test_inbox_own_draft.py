@@ -40,3 +40,21 @@ def test_wiring():
     js = (root / "web/js/drafts.js").read_text(encoding="utf-8")
     assert "r?.auto" in js
     json.dumps({})
+
+
+def test_yes_auto_covers_mail_and_all_owner_channels():
+    """T696: «Да» на отправку исполняет код панели для почты, Telegram, WhatsApp и MAX — не агент в окне."""
+    assert {"mail", "tgself", "whatsapp", "maxweb"} <= set(inbox.AUTO_SVC)
+    src = (Path(__file__).resolve().parent.parent / "src/gas_pult/routes/integrations.py").read_text(encoding="utf-8")
+    assert "inbox.AUTO_SVC" in src and 'act == "send"' in src
+
+
+def test_unreachable_bridge_is_visible_not_silent(tmp_path, monkeypatch):
+    """Мост не запущен, черновик не взят: «Не удалось» и «Повторить» (.failed), а не тишина и не потерянное «Да»."""
+    from gas_pult import messengers as M
+    monkeypatch.setenv("GAS_CONFIRM_DIR", str(tmp_path))
+    pid = _core.propose("whatsapp", "send", {"chat": "1", "text": "x"}, "Отправить")["id"]
+    monkeypatch.setattr(M, "call", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("мост не запущен")))
+    inbox.run_own("whatsapp", pid)
+    rec = json.loads((tmp_path / "whatsapp" / f"{pid}.failed").read_text())
+    assert rec["error"] == "мост не запущен" and not rec.get("unknown")
