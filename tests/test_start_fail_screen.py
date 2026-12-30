@@ -40,3 +40,52 @@ def test_e2e_retry():
             br.close()
     finally:
         srv.shutdown()
+
+
+def test_e2e_expired_link_keeps_own_screen():
+    """410 по ссылке пространства: остаётся «Срок ссылки вышел», а не «Не удалось загрузить» поверх."""
+    import json
+
+    pw = pytest.importorskip("playwright.sync_api")
+
+    class H(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def _j(self, code, d):
+            b = json.dumps(d, ensure_ascii=False).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+        def do_GET(self):
+            p = self.path.split("?")[0]
+            if p == "/api/meta":
+                return self._j(410, {"error": "Срок ссылки закончился.", "why": "expired"})
+            if p.startswith("/api/"):
+                return self._j(200, {})
+            return super().do_GET()
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length") or 0))
+            return self._j(200, {})
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(H, directory=str(WEB)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with pw.sync_playwright() as p:
+            try:
+                br = p.chromium.launch()
+            except Exception:
+                pytest.skip("нет браузера")
+            pg = br.new_page(viewport={"width": 390, "height": 800})
+            pg.goto(f"http://127.0.0.1:{srv.server_port}/index.html?slink")
+            pg.wait_for_selector("#focusEnd", timeout=15000)
+            pg.wait_for_timeout(1500)
+            assert pg.locator("#startFail").count() == 0
+            assert "Срок ссылки" in pg.inner_text("#focusEnd")
+            br.close()
+    finally:
+        srv.shutdown()

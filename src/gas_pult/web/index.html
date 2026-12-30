@@ -6619,6 +6619,7 @@ async function tourOffer() {                           // один раз: се�
 
 // ---------- старт ----------
 function startFail(e) {                           // /api/meta не ответил: понятный экран и крупная «Повторить» вместо вечных скелетонов (T711)
+  if ($("focusEnd")) return;   // свой экран уже открыт (истёкшая ссылка — «Попросить новую ссылку») — не закрываем его
   document.getElementById("startFail")?.remove();
   const d = document.createElement("div");
   d.id = "startFail"; d.className = "focus-end"; d.setAttribute("role", "alert");
