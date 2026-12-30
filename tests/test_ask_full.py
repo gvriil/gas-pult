@@ -124,8 +124,8 @@ def test_low_window_shows_the_end_and_says_so():
         assert a["cut"]["key"] == "window" and a["cut"]["ru"] and a["cut"]["en"], name
     assert LETTER.endswith(field(read("mail"), "ask")) and COMMAND.endswith(read("bash")["target"])
     assert NEW_FILE.endswith(field(read("file"), "content").split("\n", 1)[1])
-    whole = askfull._squeeze(field(read("plan_tall"), "plan"))
-    assert askfull._squeeze(field(read("plan"), "plan")) in whole
+    whole = askfull.squeeze(field(read("plan_tall"), "plan"))
+    assert askfull.squeeze(field(read("plan"), "plan")) in whole
 
 
 def test_scrolled_answers_are_not_guessed():

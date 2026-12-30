@@ -3,7 +3,8 @@
 
 Часть класса ``bot.Pult`` (модульный монолит, docs/MONOLITH-PLAN.md п.3.3), ``self`` — тот же ``Pult``. Чтение
 (``ask_full``, ``same_ask``) — общее у бота и панели, карточка (``show_ask``) и её кнопки (``answer_ask``) — для бота.
-Вид карточки — ``askcard``, чтение просьбы, которая не поместилась на экран, — ``askfull``.
+Вид карточки — ``askcard``. Просьба не поместилась на экран: у Claude Code её читает ``askfull``, у Antigravity и Codex
+полный текст — в журнале разговора, ``askagents``.
 """
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ import time
 import urllib.parse
 from functools import cached_property
 
-from gas_pult import askcard, askfull, harness, humanize
+from gas_pult import askagents, askcard, askfull, harness, humanize
 from gas_pult.telegram import TelegramError, kb
 
 
@@ -23,6 +24,7 @@ class AsksPart:
     UNREAD = "Не получилось перечитать запрос целиком — нажмите ещё раз"
     OTHER = "Запрос изменился — ответ не отправлен"
     GONE = 2.0                                          # с: столько ждём, пока отвеченная просьба уйдёт с экрана
+    LATE = 0.3                                          # с: журнал агента отстаёт от его экрана
 
     # ---------- прочитать ----------
     @cached_property
@@ -31,30 +33,49 @@ class AsksPart:
 
     def ask_full(self, wid: str, lines: list[str] | None = None, fresh: bool = False) -> dict | None:
         """Вопрос агента на экране (``humanize.parse``) с полным текстом того, на что отвечают «Да»: команда, письмо,
-        правка, план — даже если в окно поместился только конец (``askfull``). Секреты в тексте скрыты. ``lines`` —
-        экран, который уже прочитан; ``fresh`` — перечитать заново, прямо перед нажатием."""
+        правка, план — даже если в окно поместилась только часть (``askfull``, ``askagents``). Секреты в тексте скрыты.
+        ``lines`` — экран, который уже прочитан; ``fresh`` — перечитать заново, прямо перед нажатием."""
         lines = self.tmux.screen(wid, 60) if lines is None else lines
         ask = humanize.parse(lines, target=True)
         if askfull.split(lines):                        # Claude Code 2.1.358: просьба могла не поместиться на экран
             ask = self.asks.ask(self.tmux, wid, fresh) or ask
+        elif name := askagents.whose(lines):
+            ask = self.agent_ask(name, wid, lines) or ask
         return askfull.public(askfull.stamp(ask)) if ask else None
 
-    def same_ask(self, wid: str, sig: str) -> None:
+    def agent_ask(self, name: str, wid: str, lines: list[str]) -> dict | None:
+        """Просьба Antigravity или Codex с полным текстом из журнала разговора; None — в окне другой агент или вид
+        незнакомый."""
+        w = self.tmux.window(wid)
+        if not w or (h := harness.of(w)).name != name:
+            return None
+        log = h.journal(w.get("path") or "", self.home_of(w), w.get("sid") or "")
+        ask, late = askagents.read(name, lines, log), self.__dict__.setdefault("_ask_late", {})
+        if ask and ask.get("cut") and late.get(wid) != (sig := askfull.stamp(ask)["sig"]):
+            late[wid] = sig                             # журнал мог не успеть — одну просьбу перечитываем один раз
+            time.sleep(self.LATE)
+            ask = askagents.read(name, lines, log) or ask
+        return ask
+
+    def same_ask(self, wid: str, sig: str) -> dict:
         """Прямо перед нажатием: на экране всё ещё та просьба, которую человек прочитал. Другая — ``ValueError``."""
         ask = self.ask_full(wid, fresh=True)
         if not ask or ask["sig"] != sig:
             raise ValueError(self.UNREAD if ask and (ask.get("cut") or {}).get("key") == "window" else self.CHANGED)
+        return ask
 
     # ---------- показать в Telegram ----------
     def card_ask(self, w: dict) -> dict | None:
-        """Просьба Claude Code, которую можно показать словами; None — меню или незнакомый экран (снимком, как
-        раньше)."""
-        ask = self.ask_full(w["id"]) if harness.of(w).name == harness.DEFAULT else None
+        """Просьба Claude Code, Antigravity или Codex, которую можно показать словами; None — меню или незнакомый экран
+        (снимком, как раньше)."""
+        ask = self.ask_full(w["id"]) if harness.of(w).name in (harness.DEFAULT, "antigravity", "codex") else None
         return ask if askcard.good(ask) else None
 
     def show_ask(self, w: dict, ask: dict, shown: dict) -> None:
         """Одна просьба — одно сообщение. Сменились отметки «✔» — меняем только кнопки. Просьба другая — новое
         сообщение: правка старого не звенит, и о второй просьбе подряд человек не узнал бы."""
+        if ask.get("typing"):                           # человек уже пишет свой ответ в поле агента
+            return
         wid, rev = w["id"], ask.get("rev") or ""
         ep, marks = shown.get(wid) or {}, self.__dict__.setdefault("_ask_marks", {})   # отметки под карточкой сейчас
         if self.__dict__.setdefault("_answered", {}).pop(wid, 0) > ep.get("t", 0):
@@ -132,13 +153,17 @@ class AsksPart:
             return self.ask_over(chat, mid, "Уже не ждёт ответа")
         how, answered = opt["send"], "on" not in opt
         self.product_pick(q["from"]["id"], wid, n=how.get("n", ""), key=how.get("key", ""))
-        with self.hold(wid):
-            if how.get("key"):
-                self.same_ask(wid, sig)
-                self.tmux.keys(wid, how["key"])
-            else:
-                askfull.choose(self.tmux, wid, how.get("text", ""), how.get("n", ""), wait=0,
-                               same=lambda: self.same_ask(wid, sig))
+        if how.get("n") and ask.get("by") == "antigravity":
+            self.agy_answer(wid, how["n"], sig)         # сама держит окно и сверяет просьбу
+        else:
+            with self.hold(wid):
+                if how.get("key"):
+                    self.same_ask(wid, sig)
+                    self.tmux.keys(wid, how["key"])
+                else:
+                    askfull.choose(self.tmux, wid, how.get("text", ""), how.get("n", ""),
+                                   mark="❯" if harness.of(w).name == harness.DEFAULT else "[❯›>]", wait=0,
+                                   same=lambda: self.same_ask(wid, sig))
         now = self._ask_after(wid, ask)
         if not answered and now and now["sig"] == sig:  # отметка «✔» — просьба та же, кнопки новые
             self.ask_buttons(chat, mid, askcard.buttons(now, wid, self.chat_url(w)))

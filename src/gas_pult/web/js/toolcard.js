@@ -31,6 +31,7 @@ const tcWho = () => { const s = typeof cur === "function" ? cur() : null;
 
 // ---------- что именно просят ----------
 const LONG = 280, ROWS = 6;                             // знаков и строк: длиннее — на карточке только начало
+const MONO = new Set(["diff", "content", "append", "code", "one"]);   // правка, файл, код — моноширинно, с отступами
 const TABLE = /[│┌├└╭╰]/;                               // план: таблица, нарисованная знаками, — моноширинно
 const tr = (o, k) => (SIM.on && o?.[`${k}_${LANG}`]) || o?.[`${k}_ru`] || "";
 const nm = (o) => (SIM.on && o[LANG]) || o.ru;
@@ -44,7 +45,7 @@ function prose(v) {
 function field(f) {
   const v = f.v.replace(/^\n+|\n+$/g, ""), name = `<b>${esc(nm(f))}:</b>`;
   if (f.k === "plan") return prose(v);
-  if (f.k === "diff" || f.k === "content") return `<p class="ab-f">${name}</p>${f.diff ? diff(v) : code(v)}`;
+  if (MONO.has(f.k)) return `<p class="ab-f">${name}</p>${f.diff ? diff(v) : code(v)}`;
   return v.length > 100 || v.includes("\n") ? `<p class="ab-f">${name}</p><div class="ab-text">${esc(v)}</div>` : `<p class="ab-f">${name} ${esc(v) || "—"}</p>`;
 }
 // Что трогает: команда, файл, адрес. Инструмент подключения — словами; на карточке полного режима он уже в заголовке.
@@ -52,11 +53,13 @@ function aim(a, all) {
   const t = (all || SIM.on) && a.kind === "mcp" && !(SIM.on && LANG !== "ru") && tcTool(a.target);
   return t ? `<p class="ab-f"><b>${esc(t[0].toUpperCase() + t.slice(1))}</b>${SIM.on ? "" : ` <small>${esc(a.target)}</small>`}</p>` : a.target ? `<pre class="tc-target">${esc(a.target)}</pre>` : "";
 }
+// «Видно не всё» — вне прокрутки: на карточке — под текстом, над кнопками; в окне чтения — первой строкой. Иначе «Да»
+// нажмут раньше, чем долистают до неё.
+const cutNote = (a) => (a.cut ? `<p class="ab-cut">${ic("warn")}<span>${esc(nm(a.cut))}</span></p>` : "");
 export function askBody(a, all = false) {
   const out = [aim(a, all),
-    a.why ? `<p class="ab-f"><b>${esc(L("ask.field.why", "Зачем"))}:</b> ${esc(a.why)}</p>` : "", ...(a.fields || []).map(field),
-    a.cut ? `<p class="ab-cut">${ic("warn")}<span>${esc(nm(a.cut))}</span></p>` : ""].join("");
-  return out && `<div class="ask-b"${all ? "" : ' tabindex="0"'}>${out}</div>`;
+    a.why ? `<p class="ab-f"><b>${esc(L("ask.field.why", "Зачем"))}:</b> ${esc(a.why)}</p>` : "", ...(a.fields || []).map(field)].join("");
+  return out && `<div class="ask-b${a.cut && !all ? " cut" : ""}"${all ? "" : ' tabindex="0"'}>${out}</div>`;
 }
 // Сколько знаков читать в окне; 0 — всё и так видно на карточке.
 export function askSize(a) {
@@ -66,7 +69,7 @@ export function askSize(a) {
     ? a.size || [...all, q, a.said].reduce((n, v) => n + (v || "").length, 0) : 0;
 }
 export const askCard = (a) => { const n = askSize(a);     // начало просьбы и «Прочитать полностью · N зн.»
-  return askBody(a) + (n ? `<button class="ab-read" type="button" data-askread>${ic("eye")}<span>${esc(L("ask.read", "Прочитать полностью"))} · ${n.toLocaleString(SIM.on && LANG === "en" ? "en-US" : "ru-RU")} ${esc(L("ask.read.n", "зн."))}</span></button>` : ""); };
+  return askBody(a) + cutNote(a) + (n ? `<button class="ab-read" type="button" data-askread>${ic("eye")}<span>${esc(L("ask.read", "Прочитать полностью"))} · ${n.toLocaleString(SIM.on && LANG === "en" ? "en-US" : "ru-RU")} ${esc(L("ask.read.n", "зн."))}</span></button>` : ""); };
 
 // Окно со всем текстом: кнопки решения закреплены снизу, у вопроса варианты с пояснениями — сразу под ним. Отвечаем на
 // ту просьбу, которую человек прочитал (``sig``): сменилась — сервер не нажмёт, окно покажет новую.
@@ -90,7 +93,7 @@ export async function askRead(w, { ask = null, name = "", done = null, write = n
     const one = opts.filter(([o]) => o.level !== 2), two = opts.filter(([o]) => o.level === 2);
     const title = ask1 ? a.header || L("ask.question.title", "Агент задаёт вопрос") : tr(a, "title");
     $q(".sheet").setAttribute("aria-label", title); $q("h3").textContent = title;
-    $q(".ar-b").innerHTML = `${ask1 ? `<p class="ar-q">${esc(tr(a, "title"))}</p>` : ""}${askBody(a, true)}${a.said ? `<div class="ab-text">${esc(a.said)}</div>` : ""}${full ? "" : `<p class="note" role="status">${esc(L("ask.read.load", "Загружаю весь текст…"))}</p>`}
+    $q(".ar-b").innerHTML = `${cutNote(a)}${ask1 ? `<p class="ar-q">${esc(tr(a, "title"))}</p>` : ""}${askBody(a, true)}${a.said ? `<div class="ab-text">${esc(a.said)}</div>` : ""}${full ? "" : `<p class="note" role="status">${esc(L("ask.read.load", "Загружаю весь текст…"))}</p>`}
       ${ask1 && !viewer ? `<div class="ar-opts">${opts.map((x) => btn(x, true)).join("")}</div>` : ""}${!ask1 && tr(a, "detail") ? `<p class="note">${esc(tr(a, "detail"))}</p>` : ""}
       ${SIM.on && !ask1 ? `<ul class="s-notes">${opts.filter(([o]) => tr(o, "note")).map(([o]) => `<li><b>${esc(tr(o, "label"))}</b> — ${esc(tr(o, "note"))}</li>`).join("")}</ul>` : ""}`;
     $q(".ar-go").innerHTML = viewer ? `<p class="note">${esc(L("s.viewonly", "Доступ только на просмотр"))}</p>` : ask1 ? "" : `${more ? `<div class="ar-opts">${two.map((x) => btn(x, true)).join("")}</div>` : ""}
@@ -149,12 +152,12 @@ function choiceCard(a, any = false) {
   // можно отметить несколько ответов («[✔] Почта», Claude Code 2.1.358): квадратик, нажатие ставит и снимает отметку (box)
   // акцент — на одном действии (look.js), и это не «без вопросов» и не отметка: с отметками — «Дальше», у плана — «спрашивать»
   const many = opts.some(([o]) => o.on !== undefined);
-  const main = opts.find(([o]) => (many ? o.send.text : a.kind === "plan" ? o.key === "plan-manual" : o === opts[0][0]));
+  const main = !a.typing && opts.find(([o]) => (many ? o.send.text || o.key === "next" : a.kind === "plan" ? o.key === "plan-manual" : o === opts[0][0]));
   const pri = main && main[0].level !== 2 && !/^account/.test(a.kind) ? main[1] : -1;
   return `<div class="ask cc" data-help="${hv("sheet.toolcard")}"><p class="q">${ic("warn")}<span>${a.header ? `<b>${esc(a.header)}.</b> ` : ""}${esc(q)}</span></p>
     ${a.said || (/^account/.test(a.kind) && a.detail_ru) ? `<p class="cc-d">${esc(a.said || a.detail_ru)}</p>` : ""}${askCard(a)}
     <div>${opts.map(([o, i]) => `<button class="opt${o.level === 2 ? " l2" : ""}${i === pri ? " pri" : ""}" data-tc="${i}"${box(o)[0]}>${box(o)[1]}<span>${esc(o.label_ru)}${o.note_ru ? `<small>${esc(o.note_ru)}</small>` : ""}</span></button>`).join("")}
-    ${CC_ESC.has(a.kind) && !a.options.some((o) => o.key === "cancel") ? `<button class="opt cc-esc" data-tcesc="1"><span>Отмена</span></button>` : ""}</div>
+    ${CC_ESC.has(a.kind) && !a.typing && !a.options.some((o) => o.key === "cancel") ? `<button class="opt cc-esc" data-tcesc="1"><span>Отмена</span></button>` : ""}</div>
     <p class="tip" id="askTip" hidden></p></div>`;
 }
 
@@ -188,13 +191,14 @@ $("ask").addEventListener("click", async (e) => {
 
 const css = document.createElement("style");
 css.textContent = `.ask-b { max-height: min(28dvh, 260px); overflow: auto; overscroll-behavior: contain; margin: 0 0 8px; color: var(--text-primary); font-size: calc(14px * var(--fz, 1)); line-height: 1.45; }
-.kb .ask .ask-b { max-height: 14dvh; } .s-ask .q { max-height: 30dvh; overflow: auto; } .s-ask .ask-b { margin: 8px 0 0; } .s-yc .ask-b { max-height: 9.5em; margin: 6px 0 0; } .s-yc .ask-b b { display: inline; font-size: inherit; }
+.ask-b.cut { max-height: min(19dvh, 170px); } .kb .ask .ask-b { max-height: 14dvh; } .s-ask .q { max-height: 30dvh; overflow: auto; } .s-ask .ask-b { margin: 8px 0 0; } .s-yc .ask-b { max-height: 9.5em; margin: 6px 0 0; } .s-yc .ask-b b { display: inline; font-size: inherit; }
 .ask-b > * { margin: 0 0 8px; } .ask-b > :last-child { margin-bottom: 0; }
 .ask-b .tc-target, .ab-code { padding: 8px 10px; background: var(--bg-terminal); color: #E8EAED; border-radius: var(--radius-sm);
   font: calc(13px * var(--fz, 1))/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .ab-table { white-space: pre; overflow: auto hidden; overflow-wrap: normal; } .ab-code span { display: block; } .ab-code .add { color: #7EE2A0; } .ab-code .del { color: #FF9E97; }
 .ask-b .ab-f { overflow-wrap: anywhere; } .ask-b .ab-f small { display: inline; color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); } .ask-b .ab-f + .ab-text, .ask-b .ab-f + .ab-code { margin-top: -4px; }
-.ab-text { white-space: pre-wrap; overflow-wrap: anywhere; } .ab-cut { display: flex; gap: 8px; font-weight: 600; } .ab-cut .i { flex: none; color: var(--status-approval); }
+.ab-text { white-space: pre-wrap; overflow-wrap: anywhere; } .ab-cut { display: flex; gap: 8px; margin: 0 0 8px; color: var(--text-primary); font-size: calc(14px * var(--fz, 1)); font-weight: 600; line-height: 1.4; } .ab-cut .i { flex: none; color: var(--status-approval); } .s-ask .ab-cut, .s-yc .ab-cut { margin: 8px 0 0; }
+.ask-read .ab-cut { margin: 0 0 12px; font-size: calc(15px * var(--fz, 1)); }
 .ab-read { display: inline-flex; align-items: center; gap: 6px; width: auto; min-height: 44px; margin: 0 0 4px; padding: 6px 2px; border: 0; background: none;
   color: var(--text-primary); font: inherit; font-size: calc(14px * var(--fz, 1)); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .ab-read .i { width: 18px; height: 18px; flex: none; }

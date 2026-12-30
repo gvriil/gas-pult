@@ -61,9 +61,9 @@ def dialog_hash(scr: str) -> str:
 
 
 
-def ask_title(scr: str) -> str:
+def ask_title(scr: str, who: str = "Claude") -> str:
     """Первая строка сообщения о вопросе: вопрос агента словами (владелец 24.11: «варианты видно, а вопроса не видно»),
-    иначе — «Claude ждёт выбора:»."""
+    иначе — «Claude ждёт выбора:»; ``who`` — чьё это окно."""
     if codex_journal.screen_kind(scr) == "approval":   # Codex: разрешить команду или правку (GAS-79)
         return "❓ Codex просит разрешения — выберите пункт (⏎ — да, Esc — нет):"
     try:
@@ -72,17 +72,19 @@ def ask_title(scr: str) -> str:
         a = None
     if a and a.get("kind") == "question" and a.get("title_ru"):
         return "❓ " + (f"{a['header']}: " if a.get("header") else "") + a["title_ru"]
-    return "Claude ждёт выбора:"
+    return f"{who} ждёт выбора:"
+
 
 class MonitorPart:
     """Монитор, лимиты, автоархив, расход, сводки, брифинг, предохранитель, автотест (примесь к ``Pult``)."""
 
     def show_dialog(self, w: dict, scr: str, shown: dict, ask: dict | None = None):
-        """Просьба Claude — карточкой, словами и целиком (``AsksPart.show_ask``). Остальное: меню = одно сообщение
-        каждому владельцу; изменилось — правим его, без новых уведомлений."""
+        """Просьба агента — карточкой, словами и целиком (``AsksPart.show_ask``). Остальное: меню = одно сообщение
+        каждому владельцу; изменилось — правим его, без новых уведомлений. ``ask`` — запрос Codex: если команда видна
+        вся и понята однозначно, хватает экрана; правка и всё остальное — тоже целиком, из журнала."""
         ep = shown.get(w["id"])
         try:
-            own = None if ask else self.card_ask(w)
+            own = None if ask and ask["kind"] != "edits" and not ask["uncertain"] else self.card_ask(w)
         except Exception as e:                          # не прочиталась — уведомление всё равно нужно: снимок экрана
             print("ask:", type(e).__name__, flush=True)
             if ep and "sig" in ep:
@@ -92,13 +94,13 @@ class MonitorPart:
             return self.show_ask(w, own, shown)
         if ep and "sig" in ep:
             ep = None                                   # под карточкой прошлой просьбы меню не рисуем — новое сообщение
-        agy = self.agy_ask(scr.splitlines()) if not ask and harness.of(w).name == "antigravity" else None
-        h = ask["signature"] if ask else agy["sig"] if agy else dialog_hash(scr)
+        h = ask["signature"] if ask else dialog_hash(scr)
         now = time.time()
         if ep and (ep["hash"] == h or now - ep["t"] < 4):
             return
-        text, kw = (self.codex_card(w, ask) if ask else self.agy_card(w, agy) if agy else
-                    self.screen_msg(w, ask_title(scr)))
+        agent = harness.of(w)
+        who = "Claude" if agent.name == harness.DEFAULT else agent.title
+        text, kw = self.codex_card(w, ask) if ask else self.screen_msg(w, ask_title(scr, who))
         msgs = ep["msgs"] if ep else {}
         whole = len(tglinks.split_html(text) if kw.get("parse_mode") == "HTML" else tglinks.pieces(text)) == 1
         for chat in self.cfg.owners:
@@ -135,18 +137,6 @@ class MonitorPart:
             buttons.append(("✅ Всегда", "p"))
         buttons.append(("⛔ Нет", "Escape"))
         row = [(label, f"key:{w['id']}|{key}|{ask['signature']}") for label, key in buttons]
-        return text, {"parse_mode": "HTML", "reply_markup": kb([row])}
-
-    def agy_card(self, w: dict, ask: dict) -> tuple[str, dict]:
-        """Просьба Antigravity (и его субагента) — словами, без экрана терминала: что хочет сделать, «Да» и «Нет»."""
-        what = codex_approve.public_text(ask.get("target") or "")
-        title = html.escape(self.label(w)[:100], quote=False)
-        who = "помощник Antigravity" if ask.get("sub") else "Antigravity"
-        text = f"❓ {title}: {who} просит разрешения\n{html.escape(ask['title_ru'], quote=False)}"
-        if what:
-            text += f":\n<code>{html.escape(what, quote=False)}</code>"
-        row = [(("✅ " if o["key"] == "yes" else "⛔ ") + o["label_ru"], f"key:{w['id']}|{o['send']['n']}|{ask['sig']}")
-               for o in ask["options"] if o["key"] in ("yes", "no") and o["send"].get("n")]
         return text, {"parse_mode": "HTML", "reply_markup": kb([row])}
 
     def codex_owner_window(self, w: dict) -> bool:
@@ -198,6 +188,8 @@ class MonitorPart:
             self.person_notify(w, "dialog", "Нужен ваш ответ в чате")
 
     def watch_dialog(self, w: dict, scr: str, shown: dict, quiet: bool):
+        if harness.of(w).name == "antigravity" and humanize.agy_typing(scr) is not None:
+            return                                    # человек пишет свой ответ: каждый знак — не новый вопрос
         codex = harness.of(w).name == "codex" and codex_journal.screen_kind(scr) == "approval"
         wid = w["id"]
         self.person_dialog(w, scr, codex or harness.of(w).waiting(scr))

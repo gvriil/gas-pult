@@ -17,6 +17,7 @@ TITLE = re.compile(r"Would you like to (run the following command|make the follo
                    r"send input to (?:the existing terminal|terminal [^?]+))\?")
 OPTION = re.compile(r"([›❯>]\s*)?([1-9]\d*)\.\s+")
 FOOTER = "Press enter to confirm or esc to cancel"
+ALL = re.compile(r"^\s*\[… \d+ lines?\] \^a view all$")    # команда не поместилась: на экране только её начало
 CHOICES = {"y": "Yes, proceed", "p": "Yes, and don't ask again", "esc": "No,"}
 
 
@@ -36,16 +37,22 @@ def _unwrap(lines: list[str]) -> str:
 
 
 def parse(screen: str) -> dict | None:
-    """Берёт последний полный вопрос. Неоднозначные переносы годятся только для карточки."""
+    """Вопрос внизу экрана. Неоднозначное (переносы, второй такой же вопрос на экране) годится только для карточки:
+    слова «Would you like to run…?» бывают и внутри самой команды. None — вопроса нет или команда видна не вся: её
+    целиком берёт из журнала ``askagents``."""
     lines = screen.strip("\n").splitlines()
-    titles = [(i, m) for i, line in enumerate(lines) if (m := TITLE.fullmatch(line.strip()))]
+    heads = [(i, m) for i, line in enumerate(lines) if (m := TITLE.fullmatch(line.strip()))]
+    foot = [i for i, line in enumerate(lines) if line.strip().startswith(FOOTER)]
+    if not foot or any(line.strip() for line in lines[foot[-1] + 1:]):
+        return None
+    end, after = foot[-1], foot[-2] if len(foot) > 1 else -1
+    titles = [(i, m) for i, m in heads if after < i < end]
     if not titles:
         return None
-    start, title = titles[-1]
-    end = next((i for i in range(start + 1, len(lines)) if lines[i].strip().startswith(FOOTER)), None)
-    if end is None or any(line.strip() for line in lines[end + 1:]):
-        return None
+    start, title = titles[0]
     body = [line for line in lines[start + 1:end] if line.strip()]
+    if any(ALL.match(line) for line in body):
+        return None
     menu = next((i for i, line in enumerate(body) if OPTION.match(line.lstrip())), len(body))
     options: list[str] = []
     for line in body[menu:]:
@@ -103,7 +110,7 @@ def parse(screen: str) -> dict | None:
     reason = values("Reason", "Reason:") or values("Description", "Description:")
     return {"kind": kind, "command": command, "reason": " ".join(reason), "answers": answers, "paths": paths,
             "permission": " ".join(values("Permission rule", "Permission rule:")),
-            "uncertain": bool(extra or multiline), "signature": signature}
+            "uncertain": bool(extra or multiline or len(heads) > 1 or len(foot) > 1), "signature": signature}
 
 
 def classify(ask: dict, project_path: str | Path) -> str:

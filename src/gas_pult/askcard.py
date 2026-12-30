@@ -1,8 +1,8 @@
-"""Просьба Claude в Telegram — словами и целиком (владелец 30.12: «если предлагается что-то подтвердить, нужно иметь
+"""Просьба агента в Telegram — словами и целиком (владелец 30.12: «если предлагается что-то подтвердить, нужно иметь
 возможность его полностью прочитать»). Раньше приходил снимок экрана в 24 строки: от длинной команды, письма или плана
 был виден только конец, а отвечать приходилось цифрами «1 2 3».
 
-``card(ask, title, wid, url)`` — сообщение: что Claude хочет сделать, сама команда, «Кому», «Тема», «Текст», правка,
+``card(ask, title, wid, url)`` — сообщение: что агент хочет сделать, сама команда, «Кому», «Тема», «Текст», правка,
 план или вопрос со всеми вариантами. До ``ROOM`` знаков — прямо в чате, длиннее — начало и весь текст файлом. Кнопка
 помнит номер пункта в просьбе и её отпечаток (``sig``): нажатие сработает, только пока на экране именно она
 (``botparts/asks.py``). Чистые функции: ни сети, ни окон.
@@ -16,7 +16,8 @@ import re
 from gas_pult import askfull
 
 ROOM, HEAD = 10_000, 2_500                              # знаков: целиком в чате; начало, когда весь текст — файлом
-CODE = ("diff", "content")                              # поля, где важны отступы
+CODE = ("diff", "content", "append", "code", "one")     # поля, где важны отступы
+WHO = {"antigravity": "Antigravity", "codex": "Codex"}  # кто просит; без имени — Claude
 TABLE = re.compile(r"[│┌├└╭╰]")                         # план: таблица, нарисованная знаками
 ICONS = {"type": "✏️ ", "chat": "💬 ", "plan-change": "✏️ ", "next": "➡️ ", "submit": "➡️ "}
 TAGS = re.compile(r"</?(?:b|pre|code|blockquote)>")
@@ -53,19 +54,27 @@ def _plan(text: str) -> str:
     return "\n".join(f"<pre>{t}</pre>" if table else t for table, rows in out if (t := "\n".join(rows)) or not table)
 
 
+def _num(o: dict) -> str:
+    """Номер пункта в меню агента: его нажимают цифрой или стрелками."""
+    send = o["send"]
+    return send.get("n") or (send["key"] if send.get("key", "").isdigit() else "")
+
+
 def _text(ask: dict, title: str) -> str:
-    kind, name = ask["kind"], _esc(title[:100])
+    kind, name, who = ask["kind"], _esc(title[:100]), WHO.get(ask.get("by") or "", "Claude")
+    if ask.get("sub"):
+        who = "помощник " + who
     if kind == "question":
-        out = [f"❓ {name}: Claude спрашивает",
+        out = [f"❓ {name}: {who} спрашивает",
                (f"<b>{_esc(ask['header'])}.</b> " if ask.get("header") else "") + _esc(ask["title_ru"])]
-        out += [f"<b>{o['send'].get('n', '•')}. {_esc(o['label_ru'])}</b>" + (
+        out += [f"<b>{_num(o) or '•'}. {_esc(o['label_ru'])}</b>" + (
             f"\n{_esc(o['note_ru'])}" if o.get("note_ru") else "") for o in ask["options"] if o.get("raw")]
     elif kind == "submit":
-        out = [f"❓ {name}: отправить Claude ваши ответы?", _esc(ask.get("said") or "")]
+        out = [f"❓ {name}: отправить {who} ваши ответы?", _esc(ask.get("said") or "")]
     elif kind == "plan":
-        out = [f"❓ {name}: Claude составил план. Начинать?"]
+        out = [f"❓ {name}: {who} составил план. Начинать?"]
     else:
-        out = [f"❓ {name}: Claude просит разрешения\n{_esc(ask['title_ru'])}" + (":" if ask.get("target") else "")]
+        out = [f"❓ {name}: {who} просит разрешения\n{_esc(ask['title_ru'])}" + (":" if ask.get("target") else "")]
         if what := _esc(ask.get("target") or ""):
             tag = "pre" if "\n" in what or len(what) > 100 else "code"
             out[0] += f"\n<{tag}>{what}</{tag}>"
@@ -85,7 +94,7 @@ def _label(o: dict) -> str:
     if o["key"] in ("no", "no-tell"):
         return "⛔ " + o["label_ru"]
     mark = ("✅ " if o["on"] else "☐ ") if "on" in o else ICONS.get(o["key"], "")
-    full = mark + (f"{o['send']['n']}. " if o.get("raw") and o["send"].get("n") else "") + o["label_ru"]
+    full = mark + (f"{n}. " if o.get("raw") and (n := _num(o)) else "") + o["label_ru"]
     return full if len(full) <= 60 else full[:59].rstrip() + "…"        # целиком пункт — в тексте сообщения
 
 

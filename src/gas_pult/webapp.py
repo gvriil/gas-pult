@@ -870,12 +870,15 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
 
     def key(self, w: dict, key: str, sig: str = "") -> list[str]:
         """Клавиша в окно. ``sig`` — это ответ на просьбу агента (Esc — «написать своё»): жмём, только пока на экране
-        именно она (``botparts.asks.same_ask``)."""
-        if key not in {k for _, k in KEYS + PANEL_KEYS} and not re.fullmatch(r"[1-9]", key):   # цифры — пункты
-            raise ValueError("неизвестная клавиша")
+        именно она (``botparts.asks.same_ask``). Буквой отвечают только Codex, и только если такой пункт есть."""
+        letter = bool(sig) and key in ("y", "a", "p")
+        if not letter and key not in {k for _, k in KEYS + PANEL_KEYS} and not re.fullmatch(r"[1-9]", key):
+            raise ValueError("неизвестная клавиша")                                            # цифры — пункты
         with self.pult.hold(w["id"]) if sig else contextlib.nullcontext():
             if sig:
-                self.pult.same_ask(w["id"], sig)
+                ask = self.pult.same_ask(w["id"], sig)
+                if letter and {"key": key} not in [o["send"] for o in ask["options"]]:
+                    raise ValueError("неизвестная клавиша")
             self.tmux.keys(w["id"], key)
         time.sleep(1)
         return self.tmux.screen(w["id"], 40)
