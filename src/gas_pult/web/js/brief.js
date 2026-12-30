@@ -51,7 +51,7 @@ body:has(.brief-bg) .notices { z-index: 61; }   /* сообщения («Сох�
 .brief .dt { font-size: 15px; line-height: 22px; overflow-wrap: anywhere; }                       /* на пункт отвечают «Да» — он виден весь */
 .brief .dt.clip { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; cursor: pointer; }
 .brief .dec.open .dt.clip { display: block; }
-.brief .dec .rd { display: inline-flex; align-items: center; min-height: 36px; padding: 0; border: 0; background: none; color: var(--accent-primary); font: inherit; font-size: 14px; cursor: pointer; }
+.brief .dec .rd { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent-primary); font: inherit; font-size: 14px; cursor: pointer; }
 .brief .tag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 6px; font-size: 12px; line-height: 20px; font-weight: 600; vertical-align: 1px;
   color: var(--status-approval); background: var(--status-approval-bg); }
 .brief .meta { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 13px; color: var(--text-muted); min-width: 0; }

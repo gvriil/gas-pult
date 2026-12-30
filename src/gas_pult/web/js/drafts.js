@@ -148,6 +148,7 @@ export async function read(key) {
     return toast(lost ? "Черновик не загрузился: " + lost : r ? `${svcName(r.svc)}: ${st}` : "Этот черновик уже решён или снят", 5000);
   }
   document.querySelectorAll(".drf-read").forEach((x) => x.remove());
+  const opener = document.activeElement;              // T705: фокус — в окно и обратно на вызвавшую кнопку
   const bg = document.createElement("div"); bg.className = "sheet-bg drf-read"; bg.dataset.help = hv("simple.details");
   bg.innerHTML = `<div class="sheet s-sheet" role="dialog" aria-modal="true" aria-label="Черновик полностью"><h3>Ждёт вашего «Да»</h3>
     <div class="drf-slot" data-drf="${esc(key)}"></div><button class="cancel" type="button" data-close>Закрыть</button></div>`;
@@ -156,9 +157,12 @@ export async function read(key) {
     const d = get(); if (!d) return bg.remove();          // решено — окно закрывается, человек там же, где был
     slot.innerHTML = `<div class="s-yc drf"><div class="t">${about(d, true)}</div></div><div class="scn-opts">${buttons(d, true)}</div>`;
   };
+  const close = () => { bg.remove(); try { opener?.isConnected && opener.focus(); } catch (e) { /* кнопки нет */ } };
   draw(); wire(slot, () => { draw(); blocks.forEach((f) => f()); });
-  bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-close]")) bg.remove(); });
+  bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-close]")) close(); });
+  bg.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
   document.body.append(bg);
+  const dlg = bg.querySelector(".sheet"); dlg.setAttribute("tabindex", "-1"); dlg.focus();
 }
 
 // Итоги после «Да»: не вопрос человеку (в счётчик «Ждут вашего Да» не входят), но видно, что стало с действием.
