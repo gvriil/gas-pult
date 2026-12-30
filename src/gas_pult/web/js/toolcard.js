@@ -48,10 +48,16 @@ function choiceCard(a, any = false) {
   const opts = a.options.map((o, i) => [o, i]).filter(([o]) => !o.send.show);
   if (!opts.length) return "";
   const q = a.title_ru || `${tcWho()} ждёт выбора`;   // header — заголовок вкладки вопроса агента («Раунд», 24.11)
+  // можно отметить несколько ответов («[✔] Почта», Claude Code 2.1.358): квадратик, нажатие ставит и снимает отметку
+  const box = (o) => (o.on === undefined ? ["", ""] : [` role="checkbox" aria-checked="${o.on}"`, `<b class="cc-box" aria-hidden="true">${o.on ? "✓" : ""}</b>`]);
+  // акцент — на одном действии (look.js), и это не «без вопросов» и не отметка: с отметками — «Дальше», у плана — «спрашивать»
+  const many = opts.some(([o]) => o.on !== undefined);
+  const main = opts.find(([o]) => (many ? o.send.text : a.kind === "plan" ? o.key === "plan-manual" : o === opts[0][0]));
+  const pri = main && main[0].level !== 2 && !/^account/.test(a.kind) ? main[1] : -1;
   return `<div class="ask cc" data-help="${hv("sheet.toolcard")}"><p class="q">${ic("warn")}<span>${a.header ? `<b>${esc(a.header)}.</b> ` : ""}${esc(q)}</span></p>
-    ${/^account/.test(a.kind) && a.detail_ru ? `<p class="cc-d">${esc(a.detail_ru)}</p>` : ""}
-    ${opts.map(([o, i]) => `<button class="opt${o.level === 2 ? " l2" : ""}" data-tc="${i}"><span>${esc(o.label_ru)}${o.note_ru ? `<small>${esc(o.note_ru)}</small>` : ""}</span></button>`).join("")}
-    ${CC_ESC.has(a.kind) && !a.options.some((o) => o.key === "cancel") ? `<button class="opt cc-esc" data-tcesc="1"><span>Отмена</span></button>` : ""}
+    ${a.said || (/^account/.test(a.kind) && a.detail_ru) ? `<p class="cc-d">${esc(a.said || a.detail_ru)}</p>` : ""}
+    <div>${opts.map(([o, i]) => `<button class="opt${o.level === 2 ? " l2" : ""}${i === pri ? " pri" : ""}" data-tc="${i}"${box(o)[0]}>${box(o)[1]}<span>${esc(o.label_ru)}${o.note_ru ? `<small>${esc(o.note_ru)}</small>` : ""}</span></button>`).join("")}
+    ${CC_ESC.has(a.kind) && !a.options.some((o) => o.key === "cancel") ? `<button class="opt cc-esc" data-tcesc="1"><span>Отмена</span></button>` : ""}</div>
     <p class="tip" id="askTip" hidden></p></div>`;
 }
 
@@ -89,7 +95,16 @@ css.textContent = `.ask.tc .tc-target { margin: 0 0 10px; padding: 8px 10px; bac
 .ask.tc button.opt.tc-yes { background: var(--accent-primary); color: var(--on-accent); border-color: var(--accent-primary); }
 .ask.tc .tc-rest { margin-top: 8px; }
 .ask.tc .tc-rest small, .ask.cc small { display: block; color: var(--text-secondary); font-weight: 400; }
-.ask.cc .cc-d { margin: 0 0 10px; color: var(--text-secondary); font-size: calc(14px * var(--fz, 1)); }
+.ask.cc .cc-d { margin: 0 0 10px; color: var(--text-secondary); font-size: calc(14px * var(--fz, 1)); white-space: pre-line; overflow-wrap: anywhere; }
+/* длинный вопрос прокручивается сам, варианты под ним видны; лента и поле ввода остаются на экране (владелец 20.12) */
+.ask.cc { max-height: min(60dvh, 640px); overflow: auto; overscroll-behavior: contain; } .kb .ask.cc { max-height: 34dvh; }
+.ask.cc .q { max-height: 30dvh; overflow: auto; } .ask.cc .q span { white-space: pre-line; overflow-wrap: anywhere; min-width: 0; }
+.ask.cc #askTip { position: sticky; bottom: -14px; margin: 8px -14px -14px; padding: 8px 14px 12px; background: var(--bg-surface); }
+.ask.cc button.opt.pri { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--on-accent); }
+.ask.cc button.opt.pri small { color: inherit; }
+.ask.cc button.opt b.cc-box { flex: none; width: 22px; height: 22px; min-width: 22px; display: grid; place-items: center;
+  border: 1.5px solid var(--field-border); border-radius: var(--radius-sm); font-size: 14px; line-height: 1; }
+.ask.cc button.opt[aria-checked="true"] b.cc-box { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--on-accent); }
 .ask.cc button.opt.l2 { border-style: dashed; }
 .ask.cc button.opt.cc-esc { color: var(--text-secondary); justify-content: center; }`;
 document.head.append(css);

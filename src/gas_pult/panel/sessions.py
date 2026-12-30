@@ -781,8 +781,8 @@ class SessionsPart:
                 if n.isdigit():
                     num = re.compile(rf"^\s*({mark}\s*)?{int(n)}\.\s")
                     tgt = next((i for i in reversed(range(len(lines))) if num.match(lines[i])), None)
-                    sel = next((i for i in reversed(range(len(lines))) if re.match(rf"^\s*{mark}\s*\d+\.\s", lines[i])),
-                               None)
+                    row = re.compile(rf"^\s*{mark}\s*(\d+\.\s|({'|'.join(humanize.GO)})\s*$)")   # «❯ Next» — тоже пункт
+                    sel = next((i for i in reversed(range(len(lines))) if row.match(lines[i])), None)
                 else:
                     # точный текст пункта — снизу: меню внизу экрана, а слово («Continue») бывает и в переписке выше
                     tgt = next((i for i in reversed(range(len(lines)))
