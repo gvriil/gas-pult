@@ -509,11 +509,10 @@ def snap_of(srv, cases) -> dict:
 @pytest.mark.parametrize("area", AREAS)
 def test_routes_answer_as_before(srv, area, monkeypatch):
     if area == "integr":      # «Подключено владельцем» зависит от установленных агентов: как там, где снят снимок
-        from gas_pult import harness
+        from gas_pult import harness, inbox
         for name in harness.JOURNAL_ONLY:
             monkeypatch.setattr(harness.HARNESSES[name], "binary", lambda: "/usr/bin/agent")
-        from gas_pult import inbox       # «Да» на отправку почты исполняет код панели (T696): в снимке — без настоящей отправки
-        monkeypatch.setattr(inbox, "run_own", lambda svc, pid: None)
+        monkeypatch.setattr(inbox, "run_own", lambda svc, pid: None)   # «Да» на почте исполняет панель (T696): без отправки
     got = json.loads(json.dumps(snap_of(srv, AREAS[area])))
     assert got == json.loads((FIX / f"routes_{area}_snap.json").read_text(encoding="utf-8"))
 
