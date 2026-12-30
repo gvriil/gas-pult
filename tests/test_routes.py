@@ -512,7 +512,7 @@ def test_routes_answer_as_before(srv, area, monkeypatch):
         from gas_pult import harness, inbox
         for name in harness.JOURNAL_ONLY:
             monkeypatch.setattr(harness.HARNESSES[name], "binary", lambda: "/usr/bin/agent")
-        monkeypatch.setattr(inbox, "run_own", lambda svc, pid: None)   # «Да» на почте исполняет панель (T696): без отправки
+        monkeypatch.setattr(inbox, "run_own", lambda svc, pid: None)   # T696: «Да» исполняет панель
     got = json.loads(json.dumps(snap_of(srv, AREAS[area])))
     assert got == json.loads((FIX / f"routes_{area}_snap.json").read_text(encoding="utf-8"))
 
