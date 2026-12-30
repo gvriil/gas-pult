@@ -43,13 +43,22 @@ FOOT = re.compile(r"^\s*" + HINT + r"(Enter to (confirm|select)|Esc to (cancel|c
 # Antigravity (agy): любой запрос (команда, правка, новый файл, вопрос) — строка «↑/↓ Navigate · …» над «esc to cancel»;
 # сама «esc to cancel» есть и у рабочего экрана — по ней не узнаём. Образцы: tests/fixtures/agy_screens.
 # Подсказка со строчной буквы («enter to confirm · esc to cancel») — меню Claude Code 2.1.349 (вопросы про аккаунт)
+# Вопрос с вариантами и план в 2.1.358 (30.12): подсказка внизу у них та же, что у меню /theme, /export, /mcp («↑/↓ to
+# navigate · enter to select · esc to cancel»), а меню человек открыл сам. Поэтому узнаём вопрос по шапке «Ask · …» или
+# по пункту над подсказкой («Type something else», «Submit answers»), а план и свой ответ, который человек уже печатает,
+# — по «ctrl+g to edit in …» (в узком окне подсказка на 2–3 строках). Без этого пульт не звал человека к вопросу, а на
+# его сообщение закрывал вопрос клавишей Esc, как обычное меню.
+ASKED = (r"^[ ]{0,4}Ask(?: · \S[^\n]*|[ ]{2,}\S[^\n]*[ ]{2,}Submit)[ ]*\n[\s\S]*?· esc to \w+\s*$|"
+         r"^\s*(?:❯\s*)?\d{1,2}\. (?:(?:\[[ ✔]\] )?Type something else|Submit answers\s*\n\s*(?:❯\s*)?2\. Cancel)\s*\n"
+         r"(?:\s*(?:❯\s*)?(?:Next|Submit)\s*\n)?(?:\s*↑ \d+ more lines?\s*\n)?[^\n]*· esc to \w+\s*$|"
+         r"^[^\n]*\bctrl\+g to edit in\b[^\n]*(?:\n[^\n]*){0,3}?\besc\s+to\s+cancel\s*$")
 DIALOG = re.compile(r"^\s*(Do you (want|trust)|Select model|Review your answers\s*$|↑/↓ Navigate\b|"
                     r"⚠ Approval Required\s*$|This session belongs to another account\s*$)|^\s*" + HINT +
                     r"(Enter to (confirm|select)|Esc to (cancel|close|go back)|"
-                    r"(?:enter to confirm|↑/↓ to choose) · esc to \w+\s*$)", re.M)
+                    r"(?:enter to confirm|↑/↓ to choose) · esc to \w+\s*$)|" + ASKED, re.M)
 # Claude работает (из bot.py, 22.11: нужен panel/*); Antigravity — спиннер из точек Брайля («⣽  Generating...»)
 BUSY = re.compile(r"esc to interrupt|^\s*[\u2800-\u28ff]\s+\S.*(?:\.\.\.|…)\s*$", re.I | re.M)
-OPT = re.compile(r"^([❯>]\s*)?(\d{1,2})\.\s+(?:\[[ ✔✓x×]\]\s*)?(.+?)$")      # «>» — выбранный пункт у Antigravity
+OPT = re.compile(r"^([❯>]\s*)?(\d{1,2})\.\s+(?:\[(?P<box>[ ✔✓x×])\]\s*)?(?P<text>.+?)$")   # «>» — у Antigravity
 PLAIN_SEL = re.compile(r"^❯\s*(?!\d+\.)(\S.*)$")
 QUESTION = re.compile(r"\?\s*$")
 CONTINUE = re.compile(r"Press Enter to continue", re.I)
@@ -57,6 +66,11 @@ CONTINUE = re.compile(r"Press Enter to continue", re.I)
 # tests/fixtures/cc_screens/submit.txt, 22.11)
 ASKS = re.compile(r"^(Do you (want|trust)|Would you like to proceed|Ready to submit|Review your answers$)", re.I)
 TABS = re.compile(r"[☐☒✔✓]\s+\S")                       # шапка вопросов агента: «☐ Формат  ☐ Срок  ✔ Submit»
+# Та же шапка в Claude Code 2.1.358: «Ask · Отчёт» (один вопрос) или «Ask  Формат ✔   Срок   Submit»; над ней — черта
+# во всю ширину, в режиме плана между ними ещё «Planning: <файл>». Длинный вопрос идёт под шапкой строками «│ …».
+ASK_HEAD = re.compile(r"^\s{0,4}Ask(?: · (\S.*?)|\s{2,}(\S.*?)\s{2,}Submit)\s*$", re.M)
+RULE = re.compile(r"^─{20,}\s*$")
+GO = ("Next", "Submit")                                 # строка без номера под вариантами с отметками: «дальше»
 # Разговор начат под одним аккаунтом Claude, вход — под другим (Claude Code 2.1, образец cc_screens/account.txt).
 # Выбран по умолчанию «Exit»: Enter и Esc закрывают Claude, поэтому «Разрешить / Не разрешать» сюда не годятся.
 # Вопроса два: после «Copy to …» Claude Code просит подтвердить, что история станет доступна другому аккаунту
@@ -181,22 +195,22 @@ OPTIONS: list[tuple[str, re.Pattern, int]] = [
     ("exit-stop", re.compile(r"^Exit and stop tasks$", re.I), 2),
     ("exit-keep", re.compile(r"^Move to background and exit$", re.I), 1),
     ("exit-stay", re.compile(r"^Stay$", re.I), 1),
-    ("yes-session", re.compile(r"^Yes, and (?:don'?t ask again (?:for )?this session|"
+    ("yes-session", re.compile(r"^Yes, and (?:don['’]?t ask again (?:for )?this session|"
                                r"always allow in this conversation\b|"
                                r"always allow (?:tool|access to) .+ in this conversation\b)",
                                re.I), 2),
-    ("yes-always", re.compile(r"^Yes, and (?:don'?t ask again|always allow (?:for commands\b|tool\b|"
+    ("yes-always", re.compile(r"^Yes, and (?:don['’]?t ask again|always allow (?:for commands\b|tool\b|"
                               r"access to '[^/']+'))", re.I), 2),
     ("yes-dir", re.compile(r"^Yes, and (?:always )?allow access to\b", re.I), 2),
     ("yes-auto", re.compile(r"^Yes, and (?:switch to|use) auto mode\b", re.I), 2),      # только этот чат, не настройка
     ("yes-domain", re.compile(r"^Yes, and always allow", re.I), 2),
-    ("yes-all-edits", re.compile(r"^Yes, allow all edits", re.I), 2),
+    ("yes-all-edits", re.compile(r"^Yes, (?:allow all edits|and switch to accept edits)", re.I), 2),
     ("yes-read-dir", re.compile(r"^Yes, allow reading from", re.I), 2),
     ("plan-bypass", re.compile(r"^Yes, and bypass permissions", re.I), 2),
     ("plan-auto", re.compile(r"^Yes, and auto-accept edits", re.I), 2),
     ("plan-manual", re.compile(r"^Yes, (and )?manually approve edits", re.I), 1),
     ("plan-keep", re.compile(r"^No, keep planning", re.I), 1),
-    ("plan-change", re.compile(r"^Type here to tell Claude what to change", re.I), 1),
+    ("plan-change", re.compile(r"^(?:Type here to tell|Tell) Claude what to change", re.I), 1),
     ("no-tell", re.compile(r"^No, and tell Claude what to do differently", re.I), 1),
     ("no-exit", re.compile(r"^No, exit", re.I), 1),
     ("no-session", re.compile(r"^No, and always deny (?:tool|access to) .+ in this conversation\b", re.I), 2),
@@ -204,8 +218,9 @@ OPTIONS: list[tuple[str, re.Pattern, int]] = [
     ("no", re.compile(r"^No(?:\.?|, (?:cancel|reject this change|"
                       r"deny(?: creation| this| tool call| access)?))$", re.I), 1),
     ("submit", re.compile(r"^Submit( answers)?$", re.I), 1),
+    ("next", re.compile(r"^Next$"), 1),
     ("cancel", re.compile(r"^Cancel$", re.I), 1),
-    ("type", re.compile(r"^Type something\.?$", re.I), 1),
+    ("type", re.compile(r"^Type something(?: else)?\.?$", re.I), 1),
     ("other", re.compile(r"^Other$", re.I), 1),
     ("chat", re.compile(r"^Chat about this$", re.I), 1),
 ]
@@ -271,22 +286,31 @@ def tidy(line: str) -> str:
     return BOX.sub("", line.replace(" ", " ")).strip()
 
 
-def _options(lines: list[str]) -> tuple[list[dict], int]:
-    """Нумерованные пункты внизу экрана: последний блок 1…N (между пунктами — их пояснения, до 3 строк).
+def _options(lines: list[str], raw: list[str]) -> tuple[list[dict], int]:
+    """Нумерованные пункты внизу экрана: последний блок 1…N. Между пунктами — их пояснения: строки с большим отступом,
+    чем номер (``raw`` — те же строки с отступами), — сколько угодно, в Claude Code 2.1.358 это 3–4 ряда; прочие — до 3.
     Возвращает (пункты, индекс строки первого пункта) или ([], -1)."""
     last = next((i for i in range(len(lines) - 1, -1, -1) if OPT.match(lines[i])), -1)
     if last < 0:
         return [], -1
-    m = OPT.match(lines[last])
-    found = [{"n": int(m.group(2)), "text": m.group(3).strip(), "sel": bool(m.group(1))}]
-    first, gap = last, 0
+    num = re.search(r"\d", raw[last]).start()          # столбец номера: он общий у всех пунктов
+
+    def row(m: re.Match, note: list[str]) -> dict:
+        out = {"n": int(m.group(2)), "text": m["text"].strip(), "sel": bool(m.group(1)), "note": " ".join(note)}
+        return {**out, "on": m["box"] != " "} if m["box"] else out
+
+    found = [row(OPT.match(lines[last]), [])]
+    first, gap, note = last, 0, []
     for i in range(last - 1, -1, -1):
         if found[0]["n"] == 1:
             break
+        if len(raw[i]) - len(raw[i].lstrip()) > num + 1:    # пояснение: его «?» и «2. …» — не меню («+ 1» — ряд « 9.»)
+            note.insert(0, lines[i])
+            continue
         m = OPT.match(lines[i])
         if m and int(m.group(2)) == found[0]["n"] - 1:
-            found.insert(0, {"n": int(m.group(2)), "text": m.group(3).strip(), "sel": bool(m.group(1))})
-            first, gap = i, 0
+            found.insert(0, row(m, [x for x in note if x]))
+            first, gap, note = i, 0, []
             continue
         gap += 1
         if m or gap > 3 or QUESTION.search(lines[i]):
@@ -326,9 +350,10 @@ def _option(o: dict, kind: str) -> dict | None:
         lab, note = text(f"opt.{key}.label"), text(f"opt.{key}.note")
         return {"key": key, "label_ru": lab["ru"], "label_en": lab["en"], "send": send, "level": level,
                 "note_ru": note["ru"], "note_en": note["en"]}
-    if kind == "question":
+    if kind == "question":                               # текст и пояснение варианта пишет модель — как есть
         return {"key": f"q{o['n']}", "label_ru": o["text"], "label_en": o["text"], "send": send, "level": 1,
-                "note_ru": "", "note_en": "", "raw": True}
+                "note_ru": o.get("note", ""), "note_en": o.get("note", ""), "raw": True,
+                **({"on": o["on"]} if "on" in o else {})}
     if re.match(r"^Yes\b", o["text"], re.I):
         lab, note = text("opt.yes-other.label"), text("opt.yes-other.note")
         return {"key": "yes-other", "label_ru": lab["ru"], "label_en": lab["en"], "send": send, "level": 2,
@@ -423,53 +448,83 @@ def unknown(opts: list[dict] | None = None) -> dict:
         _details_chip()], known=False)
 
 
-def _ask_text(above: list[str]) -> tuple[str, str]:
-    """Вопрос агента (AskUserQuestion) целиком: заголовки вкладок «☐ Раунд  ✔ Submit» и все строки между ними и
-    пунктами — длинный вопрос переносится на несколько строк, а в конце бывает пояснение в скобках без «?» (владелец
-    24.11: «варианты ответа видно, а вопроса не видно»). Нет строки вкладок — ("", "")."""
-    i = next((k for k in range(len(above) - 1, -1, -1) if TABS.search(above[k])), -1)
-    if i < 0:
-        return "", ""
-    tabs = [t.strip(" ←→") for t in re.split(r"[☐☒✔✓]", above[i])]          # «← ☐ Отчёт ✔ Submit →»
-    tabs = [t for t in tabs if t]
-    head = ", ".join(t for t in tabs if t.lower() != "submit")
-    body = " ".join(x.strip() for x in above[i + 1:] if x.strip() and not re.match(r"^[─━]{5,}$", x.strip()))
-    return head, body[:1000]
+def _answers(above: list[str]) -> str:
+    """Сводка ответов перед «Отправить»: «Формат: PDF» — в строке (2.1.358) или «● Формат?» и «→ PDF» (2.1.330)."""
+    top = next((i for i in range(len(above) - 1, -1, -1)
+                if ASK_HEAD.match(above[i]) or re.match(r"^Review your answers$", above[i], re.I)), -1)
+    rows = [re.sub(r"\s{2,}", " ", x) for x in above[top + 1:] if x and not ASKS.match(x)] if top >= 0 else []
+    return "\n".join(rows).replace("\n→", " →")[:3000]
+
+
+def _ask_top(raw: list[str]) -> int:
+    """Строка шапки «Ask · …» (2.1.358) под последней чертой экрана; -1 — вопроса нового вида на экране нет. Черта выше
+    шапки есть всегда, поэтому «Ask · …» в переписке или в тексте самого вопроса за шапку не примем."""
+    rule = next((i for i in range(len(raw) - 1, -1, -1) if RULE.match(raw[i])), len(raw))
+    return next((i for i in range(rule + 1, min(rule + 7, len(raw))) if ASK_HEAD.match(raw[i])), -1)
+
+
+def _ask_text(above: list[str], raw: list[str]) -> tuple[str, str]:
+    """Вопрос агента (AskUserQuestion) целиком: заголовки вкладок («☐ Раунд  ✔ Submit», «Ask · Раунд») и все строки
+    между ними и пунктами — длинный вопрос переносится на несколько строк, а в конце бывает пояснение в скобках без «?»
+    (владелец 24.11: «варианты ответа видно, а вопроса не видно»). Абзацы сохраняем. Шапка ушла за верх окна — видимый
+    конец вопроса, с «…» в начале. Ничего нет — ("", ""). ``raw`` — те же строки, как на экране."""
+    new = ASK_HEAD.match(raw[0]) if raw else None
+    i = 0 if new else next((k for k in range(len(above) - 1, -1, -1)
+                            if TABS.search(above[k]) and not raw[k].lstrip().startswith("│")), -1)
+    if new:
+        tabs = [new[1]] if new[1] else re.split(r"\s*✔\s*|\s{2,}", new[2])
+    else:                                                                        # «← ☐ Отчёт ✔ Submit →»
+        tabs = [t.strip(" ←→") for t in re.split(r"[☐☒✔✓]", above[i])] if i >= 0 else []
+    cut = i < 0
+    if cut:
+        i = next((k for k in range(len(raw) - 1, -1, -1) if not raw[k].lstrip().startswith("│")), -1)
+    head = ", ".join(t for t in tabs if t and t.lower() != "submit")
+    rows = "\n".join(re.sub(r"^[─━]{5,}$", "", x.strip()) for x in above[i + 1:]).strip()
+    body = "\n\n".join(" ".join(x.split("\n")) for x in re.split(r"\n{2,}", rows))
+    return head, ("…" if cut and body else "") + body[:6000]
 
 
 def parse(lines: list[str] | str, target: bool = False) -> dict | None:
     """Экран окна Claude Code → вопрос простыми словами или None (вопроса на экране нет). ``target`` — добавить, что
     именно хочет сделать агент (команда, файл): только для режима кода (#258); в простом режиме имён файлов нет."""
     raw = lines.splitlines() if isinstance(lines, str) else list(lines)
-    tail = [tidy(x) for x in raw[-45:]]
+    top = _ask_top(raw)                              # вопрос с вариантами (2.1.358): только его блок, любой длины
+    raw = raw[top:] if top >= 0 else raw[-45:]
+    tail = [tidy(x) for x in raw]
     while tail and not tail[-1]:
         tail.pop()
     if not tail:
         return None
     if ask := account_ask(tail[-14:]):               # вопрос внизу экрана, не цитата из переписки выше
         return ask
-    if ask := sub_ask(raw[-45:], target):            # субагент Antigravity ждёт разрешения (поле ввода свободно)
+    if ask := sub_ask(raw, target):                  # субагент Antigravity ждёт разрешения (поле ввода свободно)
         return ask
     if any(CONTINUE.search(x) for x in tail[-4:]):
         lab = text("opt.continue.label")
         return _result("continue", [{"key": "continue", "label_ru": lab["ru"], "label_en": lab["en"],
                                      "send": {"key": "Enter"}, "level": 1, "note_ru": "", "note_en": ""}])
     foot = next((i for i in range(len(tail) - 1, max(-1, len(tail) - 8), -1) if FOOT.search(tail[i])), -1)
-    opts, first = _options(tail)
+    opts, first = _options(tail, raw)
     has_q = any(ASKS.match(x) for x in tail[-25:])
     if not opts and foot >= 0:
         opts, first = _plain(tail, foot)
     if not opts or not (foot >= 0 or has_q):
         return None                                    # нумерованные строки без меню — это ваши сообщения
-    above = tail[max(0, first - 25):first]
+    since = 0 if top >= 0 else max(0, first - 25)
+    above = tail[since:first]
     q = next((x for x in reversed(above) if QUESTION.search(x)), "")
     ctx = "\n".join(above)
-    kind = next((k for k, where, rx in DIALOGS if rx.search(q if where == "q" else ctx)), None)
+    if any(re.match(r"^Submit answers$", o["text"], re.I) for o in opts):
+        kind = "submit"
+    elif top >= 0 or any(re.match(r"^Type something\b", o["text"], re.I) for o in opts):
+        kind = "question"                                # слова вопроса пишет модель: по ним вид не угадываем
+    else:
+        kind = next((k for k, where, rx in DIALOGS if rx.search(q if where == "q" else ctx)), None)
     if kind == "plan" and not re.search(r"keep planning|auto-accept|manually approve|bypass", "\n".join(
             o["text"] for o in opts), re.I):
         kind = None
-    if kind is None and (TABS.search(ctx) or any(re.match(r"^(Type something|Other|Chat about this)\b", o["text"],
-                                                          re.I) for o in opts)):
+    if kind is None and (TABS.search(ctx) or any(re.match(r"^(Other|Chat about this)\b", o["text"], re.I)
+                                                 for o in opts)):
         kind = "question"
     if kind is None:
         return unknown(opts)
@@ -477,13 +532,19 @@ def parse(lines: list[str] | str, target: bool = False) -> dict | None:
     if kind != "question" and not any(c["level"] == 1 and not c["send"].get("show") for c in chips):
         return unknown(opts)
     if kind == "question":
-        head, body = _ask_text(above)
+        if any("on" in o for o in opts) and (go := next((x for x in tail[first:] if x.lstrip("❯ ") in GO), "")):
+            chips.append(_option({"n": 0, "text": go.lstrip("❯ ")}, kind))      # отметили варианты — «Дальше»
+        head, body = _ask_text(above, raw[since:first])
         if body or q:                                    # вопрос написала модель — оставляем как есть
             out = _result("question", chips, title=body or q)
             if head:
                 out["header"] = head                     # заголовок вкладки: «Раунд» (☐ Раунд)
+            if marks := "".join(str(int(c["on"])) for c in chips if "on" in c):
+                out["rev"] = marks                       # вопрос тот же (``sig``), сменились отметки — перерисовать
             return out
     out = _result(kind, chips)
+    if kind == "submit" and (said := _answers(above)):   # что именно отправляем — вместо общих слов
+        out["said"] = out["rev"] = said
     if sel := next((o for o in opts if o["sel"]), None):
         out["selected"] = (_option(sel, kind) or {}).get("key", "")      # что сделает Enter
     if target and kind in TARGET_KINDS:                  # что именно: команда, файл, адрес (режим кода, #258)

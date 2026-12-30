@@ -353,6 +353,8 @@
  "opt.no.note": "Decline.",
  "opt.submit.label": "Send answers",
  "opt.submit.note": "Send your answers to the agent.",
+ "opt.next.label": "Next",
+ "opt.next.note": "Tick the options you want, then go on.",
  "opt.cancel.label": "Cancel",
  "opt.cancel.note": "Do not answer the agent's questions.",
  "opt.type.label": "Your own answer",

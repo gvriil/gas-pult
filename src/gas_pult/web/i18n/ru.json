@@ -353,6 +353,8 @@
  "opt.no.note": "Отказаться.",
  "opt.submit.label": "Отправить ответы",
  "opt.submit.note": "Отправить ваши ответы агенту.",
+ "opt.next.label": "Дальше",
+ "opt.next.note": "Отметьте нужные варианты и перейдите дальше.",
  "opt.cancel.label": "Отмена",
  "opt.cancel.note": "Не отвечать на вопросы агента.",
  "opt.type.label": "Свой вариант",
