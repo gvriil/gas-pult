@@ -406,7 +406,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
      текст меняется только при смене фазы, таймер — отдельно. Пусто — место остаётся (visibility), лента не дёргается. */
   .act { display: flex; align-items: center; gap: 8px; height: calc(30px * var(--fz, 1)); margin: 0 2px 16px; color: var(--text-secondary); font-size: calc(14px * var(--fz, 1)); overflow: visible; }   /* visible — зона нажатия «Остановить» шире строки */
   .act.off { visibility: hidden; }
-  .act.run, .act.wait { position: sticky; bottom: calc(var(--tb, 0px) + 6px); z-index: 2; background: var(--bg-canvas); margin-bottom: 8px; border-radius: var(--radius-sm); box-shadow: 0 7px 0 var(--bg-canvas); }   /* T730: зазор под строкой закрыт фоном; T649: ход и «Остановить» видны при чтении середины длинного ответа */
+  .act.run, .act.wait { position: sticky; bottom: calc(var(--tb, 0px) + 6px); z-index: 2; background: var(--bg-canvas); margin-bottom: 8px; border-radius: var(--radius-sm); box-shadow: 0 7px 0 var(--bg-canvas), 0 -12px 10px -2px var(--bg-canvas); }   /* T734: мягкий верхний край — строки не режутся пополам; T730: зазор под строкой закрыт фоном; T649: ход и «Остановить» видны при чтении середины длинного ответа */
   .act .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--status-idle); transition: background .2s; }
   .act.run .dot { background: var(--status-running); animation: pulse 1.4s infinite; }
   .act.wait .dot { background: var(--status-approval); } .act.bad .dot { background: var(--status-danger); }
@@ -637,6 +637,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .target > span:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   @media (max-width: 440px) { .live .lw { display: none; } }
   @media (max-width: 520px) { .ctools .live.stale { display: none; } }   /* T726: «нет связи» уже в шапке — кнопка отправки не уезжает за край */
+  body:has(#net:not([hidden])) #content > .offline-note { margin-top: 64px; }   /* T736: и заметка над сохранённой перепиской — ниже плашки */
   #content > .panel:has(#offRetry) { margin-top: 64px; }                          /* T725: пояснение «переписка цела» ниже верхней плашки, а не под ней */
   .target b { color: var(--text-primary); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .menu { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 2px 0 8px; animation: up .18s var(--ease-out); }
@@ -825,7 +826,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   #demoX { display: inline-grid; vertical-align: middle; width: 44px; height: 44px; margin: -12px 0 -12px 4px; }   /* крестик в строке с текстом, не отдельной строкой и не сжимает текст (T314) */
   /* телефон: плашка демо — одна строка с многоточием, полный текст — по нажатию (19.12) */
   @media (max-width: 520px) { #demoBar { display: flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; flex-wrap: nowrap; }
-    #demoBar > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+    #demoBar > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; cursor: pointer; padding: 12px 0; }
     #demoBar.open { white-space: normal; flex-wrap: wrap; } #demoBar.open > span { overflow: visible; flex-basis: 100%; }
     #demoBar > :not(span) { flex: none; } }
   .brand { display: none; } .brand h1 { margin: 0; font-size: calc(20px * var(--fz, 1)); font-weight: 600; }
@@ -1075,7 +1076,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .s-langsw { justify-content: flex-end; margin: 0 0 6px; }
   /* Пространство владельца: «Моё пространство» (его настоящий пульт) и «Демо и тесты» — разными цветами. Просмотр
      другой роли — временный, на вкладку: яркая полоса сверху, перезагрузка возвращает в своё пространство. */
-  .spaces { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 6px; } .spaces button { white-space: nowrap; } .spaces button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 3px 12px;
+  .spaces { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 12px 6px; } .spaces button { white-space: nowrap; } .spaces button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 3px 12px;
     border-radius: var(--radius-pill); font: inherit; font-size: calc(13px * var(--fz, 1)); font-weight: 500; cursor: pointer; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); }
   .sdot.tq-r { background: var(--tq-red); } .sdot.tq-o { background: var(--tq-orange); } .sdot.tq-y { background: var(--tq-yellow); } .sdot.tq-g { background: var(--tq-green); }
   .spaces .tqs, .nav-row .tqs, .nav-pin .tqs { display: inline-flex; gap: 8px; } .spaces .tqs b, .nav-row .tqs b, .nav-pin .tqs b { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: var(--text-primary); }
@@ -1167,7 +1168,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .nav-add .i { width: 16px; height: 16px; }
   .nav-add:hover, .nav-add:focus-visible { background: color-mix(in srgb, var(--text-primary) 7%, transparent); color: var(--text-primary); outline: none; }
   .np-models { display: flex; flex-wrap: wrap; gap: 6px; }
-  .np-models button, .sheet .np-models button { width: auto; min-height: 36px; flex: none; display: inline-flex; align-items: center; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); border-radius: var(--radius-pill);
+  .np-models button, .sheet .np-models button { width: auto; min-height: 44px; flex: none; display: inline-flex; align-items: center; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); border-radius: var(--radius-pill);
                       padding: 7px 12px; font: inherit; font-size: calc(14px * var(--fz, 1)); cursor: pointer; }
   .np-models button[aria-pressed="true"] { border-color: var(--accent-primary); background: var(--accent-soft); color: var(--text-primary); font-weight: 500; box-shadow: inset 0 0 0 1px var(--accent-primary); }
   .nrow { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 4px 4px 4px 10px; border-radius: var(--radius-sm);
@@ -6777,6 +6778,11 @@ function paintSpaces() {
   const on = (meta?.role === "owner" || !!UI?.own_space) && (!DEMO || params.has("space")) && !SIM.on;   // демо: ?demo&space=1
   tasksTop();
   if (PERS() && !SIM.on) { $("navTasks").hidden = false; tasksCount(); }   // T700: «Задачи» в колонке — и там, где полосы пространств нет
+  const own = meta?.role === "owner" && (!DEMO || params.has("space")) && !SIM.on;   // T739: слева — и вне полосы пространств, но не в демо
+  $("navToday").hidden = !own; $("navToday").innerHTML = ic("spark") + "<span>Сегодня</span>";
+  $("navBoard").hidden = meta?.role !== "owner" || FOCUS || !own; $("navBoard").innerHTML = ic("grid") + "<span>Штаб</span>";
+  $("navMeet").hidden = meta?.role !== "owner" || FOCUS || !own; $("navMeet").innerHTML = ic("mic") + "<span>Протоколы встреч</span>";
+  $("navSys").hidden = meta?.role !== "owner" || FOCUS || !own; $("navSys").innerHTML = ic("server") + "<span>Система</span>";
   $("spaces").hidden = !on; if (!on) return;
   $("spaces").setAttribute("aria-label", meta?.role === "owner" ? "Инструменты сервера" : "Ваше пространство");   // подпись по содержимому (T544)
   $("spaces").querySelector(".sp-mine").hidden = !UI?.own_space || meta?.role === "owner";   // владельцу непонятно (17.11)
@@ -6790,10 +6796,6 @@ function paintSpaces() {
   if (!lb) { lb = document.createElement("span"); lb.className = "sp-lbl"; $("spaces").prepend(lb); }
   lb.textContent = meta?.role === "owner" ? "Сервер" : "Пространство";
   $("spaces").hidden = ![...$("spaces").children].some((b) => !b.hidden && !b.classList.contains("sp-lbl"));     // кнопок не осталось — нет и пустой полосы (T352)
-  $("navToday").hidden = meta?.role !== "owner"; $("navToday").innerHTML = ic("spark") + "<span>Сегодня</span>";
-  $("navBoard").hidden = meta?.role !== "owner" || FOCUS; $("navBoard").innerHTML = ic("grid") + "<span>Штаб</span>";
-  $("navMeet").hidden = meta?.role !== "owner" || FOCUS; $("navMeet").innerHTML = ic("mic") + "<span>Протоколы встреч</span>";
-  $("navSys").hidden = meta?.role !== "owner" || FOCUS; $("navSys").innerHTML = ic("server") + "<span>Система</span>";
   $("navTasks").hidden = false;
   tasksCount();
 }
@@ -7194,7 +7196,7 @@ function sAsk() {
   box.dataset.sig = key;
   const viewer = meta?.role === "viewer", all = a.options.map((o, i) => [o, i]).filter(([o], _, x) => !o.send.show || !x[1] || !SIM.tc.askSize(a));   // то же окно открывает «Прочитать полностью»
   const one = all.filter(([o]) => o.level !== 2), two = all.filter(([o]) => o.level === 2);
-  const seen = a.kind === "question" || !!SIM.tc.askBody(a);   // T727: «Да» — главная, только когда видно, что одобряют
+  const seen = a.kind === "question" || (!!SIM.tc.askBody(a) && !SIM.tc.askSize(a));   // T727: «Да» — главная, только когда видно, что одобряют
   const chip = ([o, i]) => `<button class="scn-opt${seen && ["yes", "allow", "yes-proceed", "trust-yes", "adddir-yes"].includes(o.key) ? " yes" : ""}" type="button" data-sopt="${i}"${o.on === undefined ? "" : ` role="checkbox" aria-checked="${o.on}"`}${viewer && !o.send.show ? " disabled" : ""}>${o.on ? "✓ " : ""}${esc(sLab(o))}</button>`;
   const row = ([o, i]) => `<div class="s-opt2">${chip([o, i])}<p>${esc(o["note_" + LANG] || "")}</p></div>`;
   const list = a.kind === "question" && one.some(([o]) => o.raw && o.note_ru);   // пояснения к вариантам — рядом с каждым
@@ -7397,7 +7399,9 @@ if (DEMO) {
   window.demoShowBar = () => { store("demoHide", ""); demoHide(false); };
   $("demoX").onclick = () => { store("demoHide", "1"); demoHide(true); toast("Плашка скрыта — вернуть можно в «Настройках»", 3500); };
   if (store("demoHide") === "1") demoHide(true);
-  $("demoBar").querySelector("span").onclick = () => { $("demoBar").classList.toggle("open"); document.documentElement.style.setProperty("--demo-h", $("demoBar").offsetHeight + "px"); };
+  const dsp = $("demoBar").querySelector("span"); dsp.setAttribute("role", "button"); dsp.tabIndex = 0; dsp.setAttribute("aria-expanded", "false");   // T740: раскрытие — и с клавиатуры
+  dsp.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); dsp.click(); } };
+  $("demoBar").querySelector("span").onclick = () => { dsp.setAttribute("aria-expanded", String($("demoBar").classList.toggle("open"))); document.documentElement.style.setProperty("--demo-h", $("demoBar").offsetHeight + "px"); };
   const dh = () => document.documentElement.style.setProperty("--demo-h", $("demoBar").offsetHeight + "px");
   dh(); addEventListener("resize", dh);
   part("demovideo").then((m) => m.init()).catch(() => {});   // «Смотреть, 1 мин» (js/demovideo.js)

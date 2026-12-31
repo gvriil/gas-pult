@@ -141,7 +141,7 @@ function toolCard(a) {
   const btn = ([o, i], cls = "") => `<button class="opt ${cls}" data-tc="${i}"><span>${esc(o.label_ru)}</span></button>`;
   return `<div class="ask tc" data-help="${hv("sheet.toolcard")}"><p class="q">${ic("warn")}<span>${esc(tcWho())} просит: ${esc((a.kind === "mcp" && tcTool(a.target)) || TC_KIND[a.kind].toLowerCase())}</span></p>
     ${askCard(a)}
-    <div class="tc-row">${btn(yes, "tc-yes")}${btn(no, "tc-no")}${rest.length ? `<button class="opt tc-more" data-tcmore="1" aria-expanded="${TC.more}"><span>${TC.more ? "Скрыть" : "Ещё"}</span></button>` : ""}</div>
+    <div class="tc-row">${btn(yes, askSize(a) ? "" : "tc-yes")}${btn(no, "tc-no")}${rest.length ? `<button class="opt tc-more" data-tcmore="1" aria-expanded="${TC.more}"><span>${TC.more ? "Скрыть" : "Ещё"}</span></button>` : ""}</div>
     ${TC.more ? `<div class="tc-rest">${rest.map(([o, i]) => `<button class="opt" data-tc="${i}"><span>${esc(o.label_ru)}<small>${esc(o.note_ru || "")}</small></span></button>`).join("")}</div>` : ""}</div>`;
 }
 

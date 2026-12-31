@@ -56,7 +56,8 @@ export function init() {
     const anchor = document.getElementById(anchorId); if (!anchor) continue;
     const btn = document.createElement("button"); btn.className = "icon"; btn.id = id; btn.type = "button";
     btn.setAttribute("aria-label", LT("ib.title", "Входящие")); btn.title = LT("ib.title", "Входящие"); btn.innerHTML = `${ic("bell")}<span class="bdg" hidden></span>`;
-    anchor.parentElement.insertBefore(btn, anchor); btn.onclick = open;
+    const hubB = document.getElementById(id === "inboxBtn" ? "hubBtn" : "hubBtnS");   // T738: порядок один — Входящие, Мессенджер, Настройки
+    anchor.parentElement.insertBefore(btn, hubB?.parentElement === anchor.parentElement ? hubB : anchor); btn.onclick = open;
   }
   navRow();
   poll(); timer = setInterval(poll, 60000);

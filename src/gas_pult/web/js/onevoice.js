@@ -183,7 +183,8 @@ document.head.insertAdjacentHTML("beforeend", `<style>
   body:not(.in-chat) #home, body:not(.in-chat) #content { padding-bottom: 108px; }
   body:not(.in-chat) .spaces button.sp-say { display: none; }   /* на главной микрофон уже есть внизу — не дублируем (T498) */
   body:has(#mini:not([hidden])) #oneMic { bottom: calc(84px + env(safe-area-inset-bottom)); }
-  @media (max-width: 520px) { #oneMic { width: 56px; height: 56px; right: auto; left: 16px; }   /* T648: слева — правый столбец «⋯» карточек свободен */
+  @media (max-width: 520px) { #oneMic { width: 56px; height: 56px; right: auto; left: 16px; } #oneMic.away { transform: translateX(-90px); }   /* T737: уходит за левый край, где стоит */
+     /* T648: слева — правый столбец «⋯» карточек свободен */
   body:has(input:focus, textarea:focus, select:focus) #oneMic { display: none; }
   #oneMic .i { width: 26px; height: 26px; } }
   .ov textarea, .ov input { width: 100%; box-sizing: border-box; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); padding: 11px 12px; background: var(--bg-surface); resize: none; }
