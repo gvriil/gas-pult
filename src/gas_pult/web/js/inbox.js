@@ -68,7 +68,8 @@ function navRow() {
   const b = document.createElement("button"); b.className = "nav-new nav-pin"; b.id = "navInbox"; b.type = "button";
   b.innerHTML = `${ic("bell")}<span class="lbl">${LT("ib.title", "Входящие")}</span><b class="nav-n" hidden></b>`;
   b.onclick = () => { if (typeof navOpen === "function") navOpen(false); open(); };
-  pins.append(b);
+  const hb = document.getElementById("navHub");   // T748: «Входящие» — перед «Мессенджером», как в шапке
+  if (hb?.parentElement === pins) pins.insertBefore(b, hb); else pins.append(b);
 }
 
 const hhmm = (ts) => { const d = new Date(ts * 1000), now = new Date(); const p = (n) => String(n).padStart(2, "0");

@@ -1,4 +1,6 @@
 {
+ "stt.title": "What to use for dictation",
+ "stt.offline": "No connection — dictation choice did not load",
  "start.fail": "Could not load the panel",
  "start.fail.none": "The server did not answer",
  "start.retry": "Try again",

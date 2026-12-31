@@ -52,7 +52,7 @@ export function open(talk) {
   close(); card = null;
   bg = document.createElement("div"); bg.className = "sheet-bg ov-bg";
   bg.innerHTML = `<div class="sheet ov" role="dialog" aria-label="Сказать"><h3>Что нужно сделать?</h3>
-    <textarea id="ovText" rows="2" placeholder="Например: Марине подготовить смету по террасе к пятнице"></textarea>
+    <textarea id="ovText" rows="2" aria-label="Что нужно сделать?" placeholder="Например: Марине подготовить смету по террасе к пятнице"></textarea>
     <div id="ovCard"></div><button type="button" id="ovMic"></button><p class="note" id="ovTip" role="status"></p>
     <button class="cancel" type="button" data-ovclose>Закрыть</button></div>`;
   bg.dataset.escOwn = "1"; document.addEventListener("keydown", esc1);   // «Закрыть» и Esc — через close(): запись останавливается (T495)

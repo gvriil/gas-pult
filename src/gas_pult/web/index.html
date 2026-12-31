@@ -821,6 +821,8 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   @media (max-width: 520px) { #inboxBtn, #hubBtn, body.in-chat #themeTop, body:not(.focus) #tasksTop { display: none !important; } }   /* T645: и вне чата — «Настройки» всегда на экране; три кнопки — в «Настройках» */   /* телефон: в шапке чата мало места — колокольчик «Входящих» и «Мессенджер» остаются на главной (T332, T624); «Экран» терминала — всегда в шапке (владелец 24.12) */
   @media (max-width: 520px) { #settingsBtn { position: relative; }   /* T664: «Настройки» — точка, если что-то ждёт во «Входящих», «Мессенджере» или «Задачах» */
     body:has(#inboxBtn .bdg:not([hidden]), #hubBtn .bdg:not([hidden]), #tasksTop b:not([hidden])) #settingsBtn::after { content: ""; position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent-primary); box-shadow: 0 0 0 2px var(--bg-canvas); } }
+  @media (max-width: 520px) { #sSet { position: relative; }   /* T744: то же в простом режиме */
+    body:has(#inboxBtnS .bdg:not([hidden]), #hubBtnS .bdg:not([hidden])) #sSet::after { content: ""; position: absolute; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent-primary); box-shadow: 0 0 0 2px var(--bg-canvas); } }
   @media (max-width: 520px) { #demoBar:not(.open) > span { white-space: nowrap; } }   /* T701: свёрнутая плашка — одна строка */
   @media (max-width: 520px) { #demoBar.open > span { flex: 1 1 100%; white-space: normal; overflow: visible; } #demoBar.open { flex-wrap: wrap; white-space: normal; } }   /* пояснение целиком, кнопки — второй строкой (T569) */
   #demoX { display: inline-grid; vertical-align: middle; width: 44px; height: 44px; margin: -12px 0 -12px 4px; }   /* крестик в строке с текстом, не отдельной строкой и не сжимает текст (T314) */
@@ -993,7 +995,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   /* проект сжимается с «…», статус — никогда (T521: на телефоне «ждёт ответа» пропадал) */
   .s-who small, .s-top .s-who small { display: flex; min-width: 0; white-space: nowrap; }
   .s-who small .pjn { min-width: 0; flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
-  .s-who small .sep, .s-who small .stt { flex: none; }
+  .s-who small .sep, .s-who small .stt { flex: none; } .s-who small .sep { padding: 0 5px; }
   .s-who small .stt { display: inline-flex; align-items: center; gap: 6px; }
   @media (max-width: 480px) { .s-who > .i:first-child, .s-who small .pjn, .s-who small .sep { display: none; } .s-who { gap: 4px; } }   /* телефон: четыре кнопки справа — название и статус важнее значка и имени проекта */
   .s-agents { display: flex; gap: 8px; overflow-x: auto; padding: 0 0 10px; margin: 0; scrollbar-width: none; }
@@ -7197,7 +7199,7 @@ function sAsk() {
   const viewer = meta?.role === "viewer", all = a.options.map((o, i) => [o, i]).filter(([o], _, x) => !o.send.show || !x[1] || !SIM.tc.askSize(a));   // то же окно открывает «Прочитать полностью»
   const one = all.filter(([o]) => o.level !== 2), two = all.filter(([o]) => o.level === 2);
   const seen = a.kind === "question" || (!!SIM.tc.askBody(a) && !SIM.tc.askSize(a));
-  const chip = ([o, i]) => `<button class="scn-opt${seen && ["yes", "allow", "yes-proceed", "trust-yes", "adddir-yes"].includes(o.key) ? " yes" : ""}" type="button" data-sopt="${i}"${o.on === undefined ? "" : ` role="checkbox" aria-checked="${o.on}"`}${viewer && !o.send.show ? " disabled" : ""}>${o.on ? "✓ " : ""}${esc(sLab(o))}</button>`;
+  const chip = ([o, i]) => `<button class="scn-opt${(seen ? ["yes", "allow", "yes-proceed", "trust-yes", "adddir-yes"].includes(o.key) : !!o.send.show) ? " yes" : ""}" type="button" data-sopt="${i}"${o.on === undefined ? "" : ` role="checkbox" aria-checked="${o.on}"`}${viewer && !o.send.show ? " disabled" : ""}>${o.on ? "✓ " : ""}${esc(sLab(o))}</button>`;
   const row = ([o, i]) => `<div class="s-opt2">${chip([o, i])}<p>${esc(o["note_" + LANG] || "")}</p></div>`;
   const list = a.kind === "question" && one.some(([o]) => o.raw && o.note_ru);   // пояснения к вариантам — рядом с каждым
   box.innerHTML = `<div class="s-ask" role="group" aria-label="${esc(a["title_" + LANG] || a.title_ru)}"><p class="q">${ic("warn")}<span>${a.header ? `<b>${esc(a.header)}.</b> ` : ""}${esc(a["title_" + LANG] || a.title_ru)}</span></p>
@@ -7399,7 +7401,7 @@ if (DEMO) {
   window.demoShowBar = () => { store("demoHide", ""); demoHide(false); };
   $("demoX").onclick = () => { store("demoHide", "1"); demoHide(true); toast("Плашка скрыта — вернуть можно в «Настройках»", 3500); };
   if (store("demoHide") === "1") demoHide(true);
-  const dsp = $("demoBar").querySelector("span"); dsp.setAttribute("role", "button"); dsp.tabIndex = 0; dsp.setAttribute("aria-expanded", "false");
+  const dsp = $("demoBar").querySelector("span"); if (matchMedia("(max-width: 520px)").matches) { dsp.setAttribute("role", "button"); dsp.tabIndex = 0; dsp.setAttribute("aria-expanded", "false"); }
   dsp.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); dsp.click(); } };
   $("demoBar").querySelector("span").onclick = () => { dsp.setAttribute("aria-expanded", String($("demoBar").classList.toggle("open"))); document.documentElement.style.setProperty("--demo-h", $("demoBar").offsetHeight + "px"); };
   const dh = () => document.documentElement.style.setProperty("--demo-h", $("demoBar").offsetHeight + "px");
