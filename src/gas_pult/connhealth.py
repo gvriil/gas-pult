@@ -19,13 +19,15 @@
 
 from __future__ import annotations
 
-import json
+import contextlib
+import itertools
 import random
 import re
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
-from gas_pult import connwatch, store
+from gas_pult import connwatch, jsonl, store
 
 STATUSES = ("ok", "degraded", "needs_reauth", "failed", "disabled")
 DELAYS = (1, 2, 4, 8)                    # с: пауза перед повтором; всего до 5 попыток
@@ -261,62 +263,100 @@ class Health:
 # ---------- проба по журналам Claude Code: что произошло с настоящими вызовами ----------
 AUTH_TEXT = re.compile(r"sign in again|re-?authenticat|needs? authentication|unauthori[sz]ed|\b401\b|invalid_grant|"
                        r"token (?:has )?expired|login required", re.I)
-# Отказ ЧЕЛОВЕКА («не разрешил вызов», прервал ход) — не поломка подключения (владелец 20.12, #987).
-REFUSED = re.compile(r"doesn'?t want to proceed|user (?:rejected|denied|declined)|request interrupted|"
-                     r"permission (?:was )?denied by (?:the )?user|tool use was rejected", re.I)
+# Не поломка подключения: вызов не разрешили (человек, автопроверка), модель ошиблась в аргументах, черновик ждёт «Да»
+# (владелец 20.12, #987) или браузер ответил, что на странице нет такой кнопки. Замер 01.01: за 30 дней таких 64 из 112
+# ошибок, а три подряд давали ложное «Не работает».
+NOT_BROKEN = re.compile(
+    r"doesn'?t want to proceed|user (?:rejected|denied|declined)|request interrupted|tool use was rejected|"
+    r"permission (?:was )?denied by (?:the )?user|permission for this action was denied|haven'?t granted it|"
+    r"<tool_use_error>|invalid (?:arguments|input)\b|нет подтверждения человека|"
+    r"^### Error(?!.*(?:ECONNREFUSED|connectOverCDP|initializeServer|already in use|Extension not found|been closed))",
+    re.I | re.S)
 SINCE = 24 * 3600                        # смотрим вызовы за последние сутки
 MIN_CALLS = 3                            # меньше — свидетельства мало: не судим
 FILES_MAX = 60                           # свежих журналов за проход
+LINES_MAX = 4000                         # последних строк одного журнала
+TEXT_MAX = 2000                          # знаков ошибки: причина — в начале
+SLACK = 3600                             # с: записи идут почти по времени — столько ждём, прежде чем остановиться
+RESULT = re.compile(rb'"tool_use_id":\s*"([^"]+)"')
+IS_ERROR = re.compile(rb'"is_error":\s*true')
+STAMP = re.compile(rb'"timestamp":\s*"([^"]+)"')
 
 
-def journal_calls(service: str, claude_dir: Path, now: float, since: float = SINCE) -> list[tuple[bool, str]]:
-    """[(ошибка?, текст)] вызовов ``mcp__<service>__*`` из журналов за ``since`` секунд, от старых к новым."""
-    prefix = f"mcp__{service}__".replace(" ", "_")
-    found = Path(claude_dir).glob("projects/*/*.jsonl")
-    files = sorted(found, key=lambda f: f.stat().st_mtime, reverse=True)[:FILES_MAX]
-    out: list[tuple[float, bool, str]] = []
-    for f in files:
-        if now - f.stat().st_mtime > since:
+def tool_prefix(service: str) -> str:
+    """Начало имени инструмента в журнале. Claude Code меняет в имени подключения на «_» всё, кроме латиницы, цифр,
+    «_» и «-»: «claude.ai Notion» → ``mcp__claude_ai_Notion__``."""
+    return f"mcp__{re.sub(r'[^A-Za-z0-9_-]', '_', service)}__"
+
+
+def _parts(e: dict | None) -> list[dict]:
+    msg = (e or {}).get("message")
+    parts = msg.get("content") if isinstance(msg, dict) else None
+    return [p for p in parts if isinstance(p, dict)] if isinstance(parts, list) else []
+
+
+def _text(content) -> str:
+    if isinstance(content, list):
+        content = " ".join(str(x.get("text", "")) for x in content if isinstance(x, dict))
+    return content[:TEXT_MAX] if isinstance(content, str) else ""
+
+
+def _calls(f: Path, start: float) -> Iterator[tuple[str, tuple[float, str, bool, str]]]:
+    """Вызовы одного журнала не раньше ``start``, от новых к старым: номер, (когда, инструмент, ошибка?, её текст).
+
+    Читаем с конца: журнал бывает 300 МБ, а нужны последние сутки. Ответ стоит в журнале после вызова, поэтому с конца
+    он встречается первым — помним его, пока не найдём вызов. Удачный ответ не разбираем (это может быть снимок
+    страницы на мегабайты): нужен только его номер."""
+    got: dict[str, tuple[bool, str]] = {}
+    old = start - SLACK
+    for raw in itertools.islice(jsonl.lines_back(f), LINES_MAX):
+        at = STAMP.search(raw)
+        if not at:                                      # служебная копия (api-request-blob, data-flow-records)
             continue
-        try:
-            lines = f.read_text(encoding="utf-8", errors="replace").splitlines()[-4000:]
-        except OSError:
-            continue
-        mine: dict[str, float] = {}
-        for ln in lines:
-            if prefix not in ln and "tool_result" not in ln:
-                continue
-            try:
-                d = json.loads(ln)
-            except ValueError:
-                continue
-            for part in (d.get("message") or {}).get("content") or []:
-                if not isinstance(part, dict):
-                    continue
-                if part.get("type") == "tool_use" and str(part.get("name", "")).startswith(prefix):
-                    mine[part.get("id", "")] = f.stat().st_mtime
-                elif part.get("type") == "tool_result" and part.get("tool_use_id") in mine:
-                    c = part.get("content")
-                    text = c if isinstance(c, str) else " ".join(x.get("text", "") for x in c if isinstance(x, dict)) \
-                        if isinstance(c, list) else ""
-                    if not REFUSED.search(text):           # отказ человека — не вызов подключения
-                        out.append((mine[part["tool_use_id"]], bool(part.get("is_error")), text))
-    out.sort(key=lambda x: x[0])
-    return [(e, t) for _, e, t in out]
+        if jsonl.when({"timestamp": at[1].decode("utf-8", "replace")}) < old \
+                and 0 < jsonl.when(jsonl.parse(raw) or {}) < old:                # не дата внутри ответа, а сама запись
+            return
+        if b'"tool_use_id"' in raw:
+            if IS_ERROR.search(raw):
+                got.update((p.get("tool_use_id", ""), (bool(p.get("is_error")), _text(p.get("content"))))
+                           for p in _parts(jsonl.parse(raw)) if p.get("type") == "tool_result")
+            else:
+                got.update((i.decode(), (False, "")) for i in RESULT.findall(raw))
+        if b'"mcp__' in raw:
+            e = jsonl.parse(raw)
+            for p in reversed(_parts(e)):
+                if p.get("type") == "tool_use" and p.get("id") in got and (t := jsonl.when(e)) >= start:
+                    yield p["id"], (t, str(p.get("name", "")), *got.pop(p["id"]))
 
 
-def journal_probe(service: str, claude_dir: Path, now=time.time, since: float = SINCE, min_calls: int = MIN_CALLS):
-    """Проба «по работе»: последние вызовы подключения. Хоть один успех среди последних — работает; все с ошибкой
-    входа — ``AuthFailed``; все с другой ошибкой — ``Failed``; вызовов мало или нет — ``NoEvidence``."""
+def journal_calls(claude_dir: Path, now: float, since: float = SINCE) -> list[tuple[str, bool, str]]:
+    """[(инструмент, ошибка?, её текст)] — вызовы ВСЕХ подключений за ``since`` секунд, от старых к новым. Журналы
+    читаются один раз на все подключения; то, что поломкой не является (``NOT_BROKEN``), не считаем. Журнал бывает
+    копией другого (ветка разговора, смена модели) — один вызов из двух файлов считаем один раз, по его номеру."""
+    files = []
+    for f in Path(claude_dir).glob("projects/*/*.jsonl"):
+        with contextlib.suppress(OSError):
+            files.append((f.stat().st_mtime, f))
+    calls: dict[str, tuple[float, str, bool, str]] = {}
+    for mtime, f in sorted(files, reverse=True)[:FILES_MAX]:
+        if now - mtime <= since:
+            with contextlib.suppress(OSError):
+                calls.update(_calls(f, now - since))
+    return [c[1:] for c in sorted(calls.values()) if not (c[2] and NOT_BROKEN.search(c[3]))]
+
+
+def journal_probe(service: str, calls: list[tuple[str, bool, str]], min_calls: int = MIN_CALLS):
+    """Проба «по работе»: последние вызовы подключения из ``journal_calls``. Хоть один успех среди последних — работает;
+    все с ошибкой входа — ``AuthFailed``; все с другой ошибкой — ``Failed``; вызовов мало или нет — ``NoEvidence``."""
     def probe(_c):
-        calls = journal_calls(service, claude_dir, now(), since)[-10:]
-        if len(calls) < min_calls:
+        mine = [(err, text) for name, err, text in calls if name.startswith(tool_prefix(service))][-10:]
+        if len(mine) < min_calls:
             raise NoEvidence(service)
-        if any(not err for err, _ in calls[-3:]):
+        if any(not err for err, _ in mine[-3:]):
             return None
-        if all(AUTH_TEXT.search(t) for _, t in calls[-min_calls:]):
-            raise AuthFailed(f"{len(calls)} последних вызовов с ошибкой входа: {calls[-1][1][:100]}")
-        raise Failed(f"последние вызовы не удались: {ru_error(calls[-1][1])}")
+        if all(AUTH_TEXT.search(t) for _, t in mine[-min_calls:]):
+            raise AuthFailed(f"{len(mine)} последних вызовов с ошибкой входа: {mine[-1][1][:100]}")
+        raise Failed(f"последние вызовы не удались: {ru_error(mine[-1][1])}")
     return probe
 
 
@@ -335,16 +375,14 @@ def run_all(h: Health, items: list[dict], claude_dir: Path | None = None, fallba
             since: float = SINCE) -> list[str]:
     """Проверка работой для подключений Claude Code из списка ``connwatch.collect``: регистрирует, смотрит журналы,
     меняет статус. Нет вызовов — верим списку (ничего не меняем). ``fallbacks`` — {служба: проба запасного пути}."""
-    claude_dir = Path(claude_dir or Path.home() / ".claude")
+    items = [it for it in items if it.get("harness") == "claude" and it.get("name") not in ("*", None)]
+    calls = journal_calls(Path(claude_dir or Path.home() / ".claude"), h.clock(), since) if items else []
     out = []
     for it in items:
-        if it.get("harness") != "claude" or it.get("name") in ("*", None):
-            continue
         svc = it["name"]
         cid = h.register(svc, "claude", fallback="rclone ~/drive" if svc == "gdrive" else "")
         try:
-            c = h.check(cid, journal_probe(svc, claude_dir, h.clock, since), (fallbacks or {}).get(svc),
-                        listed_ok=it.get("state") == "ok")
+            c = h.check(cid, journal_probe(svc, calls), (fallbacks or {}).get(svc), listed_ok=it.get("state") == "ok")
         except NoEvidence:                                     # свежих вызовов нет — старый «сбой» не держим
             c0 = h.state()["conns"].get(cid, {})
             stale = h.clock() - (c0.get("last_check") or 0) > since
