@@ -55,8 +55,8 @@ def call(err, text):
 
 
 def test_human_refusal_is_not_a_connection_failure(tmp_path):
-    assert ch.REFUSED.search("The user doesn't want to proceed with this tool use. The tool use was rejected")
-    assert not ch.REFUSED.search("401 Unauthorized")
+    assert ch.NOT_BROKEN.search("The user doesn't want to proceed with this tool use. The tool use was rejected")
+    assert not ch.NOT_BROKEN.search("401 Unauthorized")
 
 
 def test_english_errors_are_not_shown_to_people():
