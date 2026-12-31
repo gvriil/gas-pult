@@ -88,7 +88,7 @@ function showTourOffer() {
   const box = document.createElement("div"); box.className = "tour-offer"; box.id = "tourOffer";
   box.setAttribute("role", "region"); box.setAttribute("aria-label", "Предложение пройти тур");
   box.innerHTML = `<div class="row">${ic("spark")}<div class="ctext"><b>Пройти короткий тур?</b>
-      <div class="meta">Минута — главное о панели. Повторить — «? Подсказать» или «Настройки» → «Пройти тур».</div></div>
+      <div class="meta">Минута — главное о панели. Повторить — ${matchMedia("(max-width: 520px)").matches ? "значок «?» или «Настройки»" : "«? Подсказать» или «Настройки»"} → «Пройти тур».</div></div>
       <button class="icon" data-tno aria-label="Не сейчас">${ic("x", "s16")}</button></div>
     <div class="seg" role="group" aria-label="Для кого тур">${[...TOUR_KINDS].sort((x, y) => (y === "business") - (x === "business")).map((k) => `<button data-tkind="${k}" class="${k === kind ? "on" : ""}" aria-pressed="${k === kind}">${k === "dev" ? "Разработчику" : "Бизнесу"}</button>`).join("")}</div>
     <div class="acts"><button class="btn quiet" style="min-height:44px" data-tno>Не сейчас</button><button class="btn" style="min-height:44px" data-tgo>Пройти</button></div>`;
