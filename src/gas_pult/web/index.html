@@ -231,7 +231,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   body[data-role="viewer"] #composer, body[data-role="viewer"] #menu, body[data-role="viewer"] #keys, body[data-role="viewer"] #ask button { display: none !important; }
   .viewonly { text-align: center; color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); padding: 10px; }
   .s-stopped .sdot, .sdot.s-stopped { background: var(--status-stopped); }
-  .netbad .nrow .sdot { background: transparent; border: 1.5px solid var(--status-idle); animation: none; }   /* T731: без связи «работает» не горит */
+  .netbad .nrow .sdot { background: transparent; border: 1.5px solid var(--status-idle); animation: none; }
   .sdot.hollow, .sdot.s-sleep, .s-sleep .sdot { background: transparent; border: 1.5px solid var(--status-idle); }
   .card.s-stopped { opacity: .85; }
   .chip.prov { color: var(--text-primary); background: transparent; border: 1px solid var(--border-subtle); }
@@ -406,7 +406,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
      текст меняется только при смене фазы, таймер — отдельно. Пусто — место остаётся (visibility), лента не дёргается. */
   .act { display: flex; align-items: center; gap: 8px; height: calc(30px * var(--fz, 1)); margin: 0 2px 16px; color: var(--text-secondary); font-size: calc(14px * var(--fz, 1)); overflow: visible; }   /* visible — зона нажатия «Остановить» шире строки */
   .act.off { visibility: hidden; }
-  .act.run, .act.wait { position: sticky; bottom: calc(var(--tb, 0px) + 6px); z-index: 2; background: var(--bg-canvas); margin-bottom: 8px; border-radius: var(--radius-sm); box-shadow: 0 7px 0 var(--bg-canvas), 0 -12px 10px -2px var(--bg-canvas); }   /* T734: мягкий верхний край — строки не режутся пополам; T730: зазор под строкой закрыт фоном; T649: ход и «Остановить» видны при чтении середины длинного ответа */
+  .act.run, .act.wait { position: sticky; bottom: calc(var(--tb, 0px) + 6px); z-index: 2; background: var(--bg-canvas); margin-bottom: 8px; border-radius: var(--radius-sm); box-shadow: 0 7px 0 var(--bg-canvas), 0 -12px 10px -2px var(--bg-canvas); }   /* T649: ход и «Остановить» видны при чтении середины длинного ответа */
   .act .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--status-idle); transition: background .2s; }
   .act.run .dot { background: var(--status-running); animation: pulse 1.4s infinite; }
   .act.wait .dot { background: var(--status-approval); } .act.bad .dot { background: var(--status-danger); }
@@ -636,9 +636,9 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .target b { flex: 0 0 auto; max-width: 55%; }            /* имя сессии — главное: куда уйдёт сообщение */
   .target > span:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   @media (max-width: 440px) { .live .lw { display: none; } }
-  @media (max-width: 520px) { .ctools .live.stale { display: none; } }   /* T726: «нет связи» уже в шапке — кнопка отправки не уезжает за край */
-  body:has(#net:not([hidden])) #content > .offline-note { margin-top: 64px; }   /* T736: и заметка над сохранённой перепиской — ниже плашки */
-  #content > .panel:has(#offRetry) { margin-top: 64px; }                          /* T725: пояснение «переписка цела» ниже верхней плашки, а не под ней */
+  @media (max-width: 520px) { .ctools .live.stale { display: none; } }
+  body:has(#net:not([hidden])) #content > .offline-note { margin-top: 64px; }
+  #content > .panel:has(#offRetry) { margin-top: 64px; }
   .target b { color: var(--text-primary); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .menu { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 2px 0 8px; animation: up .18s var(--ease-out); }
   .menu button { border: 1px solid var(--border-subtle); background: var(--bg-surface); border-radius: var(--radius-sm); padding: 7px 2px 6px; min-height: 52px; font-size: calc(12px * var(--fz, 1));
@@ -3869,7 +3869,7 @@ async function refresh() {
     if (pv) projData = d;
     await dictReady;                                   // отрисовка (чипы запаса, «+ добавить») — из словаря (T); запрос — сразу
     sessions = d.sessions.filter((x) => !NAV.gone.has(x.id)).map(named); MOVING = d.moving || []; OB?.reseat(); costInfo = d.cost || null; limitsInfo = d.limits || null;
-    if (d.tasks && JSON.stringify(d.tasks) !== JSON.stringify(tasksInfo)) { tasksInfo = d.tasks; tasksTop(); tasksCount();   /* T731: левое меню и шапка — одни числа */ if (document.querySelector(".sheet[data-tasks]")) window.tasksRefresh?.(); } agoSkew = d.now ? d.now - Date.now() / 1000 : 0;
+    if (d.tasks && JSON.stringify(d.tasks) !== JSON.stringify(tasksInfo)) { tasksInfo = d.tasks; tasksTop(); tasksCount(); if (document.querySelector(".sheet[data-tasks]")) window.tasksRefresh?.(); } agoSkew = d.now ? d.now - Date.now() / 1000 : 0;
     watchSessions(sessions); fallbackNotices(d.fallback || []);
     if (FOCUS) focusNew();                             // ссылка: агент открыл ещё чат — шторка чатов и подсказка
     checkBuild(d);
@@ -6778,7 +6778,7 @@ function paintSpaces() {
   const on = (meta?.role === "owner" || !!UI?.own_space) && (!DEMO || params.has("space")) && !SIM.on;   // демо: ?demo&space=1
   tasksTop();
   if (PERS() && !SIM.on) { $("navTasks").hidden = false; tasksCount(); }   // T700: «Задачи» в колонке — и там, где полосы пространств нет
-  const own = meta?.role === "owner" && (!DEMO || params.has("space")) && !SIM.on;   // T739: слева — и вне полосы пространств, но не в демо
+  const own = meta?.role === "owner" && (!DEMO || params.has("space")) && !SIM.on;
   $("navToday").hidden = !own; $("navToday").innerHTML = ic("spark") + "<span>Сегодня</span>";
   $("navBoard").hidden = meta?.role !== "owner" || FOCUS || !own; $("navBoard").innerHTML = ic("grid") + "<span>Штаб</span>";
   $("navMeet").hidden = meta?.role !== "owner" || FOCUS || !own; $("navMeet").innerHTML = ic("mic") + "<span>Протоколы встреч</span>";
@@ -7196,7 +7196,7 @@ function sAsk() {
   box.dataset.sig = key;
   const viewer = meta?.role === "viewer", all = a.options.map((o, i) => [o, i]).filter(([o], _, x) => !o.send.show || !x[1] || !SIM.tc.askSize(a));   // то же окно открывает «Прочитать полностью»
   const one = all.filter(([o]) => o.level !== 2), two = all.filter(([o]) => o.level === 2);
-  const seen = a.kind === "question" || (!!SIM.tc.askBody(a) && !SIM.tc.askSize(a));   // T727: «Да» — главная, только когда видно, что одобряют
+  const seen = a.kind === "question" || (!!SIM.tc.askBody(a) && !SIM.tc.askSize(a));
   const chip = ([o, i]) => `<button class="scn-opt${seen && ["yes", "allow", "yes-proceed", "trust-yes", "adddir-yes"].includes(o.key) ? " yes" : ""}" type="button" data-sopt="${i}"${o.on === undefined ? "" : ` role="checkbox" aria-checked="${o.on}"`}${viewer && !o.send.show ? " disabled" : ""}>${o.on ? "✓ " : ""}${esc(sLab(o))}</button>`;
   const row = ([o, i]) => `<div class="s-opt2">${chip([o, i])}<p>${esc(o["note_" + LANG] || "")}</p></div>`;
   const list = a.kind === "question" && one.some(([o]) => o.raw && o.note_ru);   // пояснения к вариантам — рядом с каждым
@@ -7399,7 +7399,7 @@ if (DEMO) {
   window.demoShowBar = () => { store("demoHide", ""); demoHide(false); };
   $("demoX").onclick = () => { store("demoHide", "1"); demoHide(true); toast("Плашка скрыта — вернуть можно в «Настройках»", 3500); };
   if (store("demoHide") === "1") demoHide(true);
-  const dsp = $("demoBar").querySelector("span"); dsp.setAttribute("role", "button"); dsp.tabIndex = 0; dsp.setAttribute("aria-expanded", "false");   // T740: раскрытие — и с клавиатуры
+  const dsp = $("demoBar").querySelector("span"); dsp.setAttribute("role", "button"); dsp.tabIndex = 0; dsp.setAttribute("aria-expanded", "false");
   dsp.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); dsp.click(); } };
   $("demoBar").querySelector("span").onclick = () => { dsp.setAttribute("aria-expanded", String($("demoBar").classList.toggle("open"))); document.documentElement.style.setProperty("--demo-h", $("demoBar").offsetHeight + "px"); };
   const dh = () => document.documentElement.style.setProperty("--demo-h", $("demoBar").offsetHeight + "px");
