@@ -23,6 +23,8 @@ from gas_pult import access, bot, focus, humanize, webapp, webauth
 from gas_pult.config import Config
 from gas_pult.panel import sessions as panel_sessions
 
+_SIMPLE = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/simple.js").read_text(encoding="utf-8")   # T752
+
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src" / "gas_pult" / "web"
 CC = ROOT / "tests" / "fixtures" / "cc_screens"
@@ -201,7 +203,7 @@ def test_focus_link_can_answer_question(server):
 # ---------- панель: код на месте ----------
 
 def test_panel_keeps_text_and_nudges():
-    core = (WEB / "index.html").read_text(encoding="utf-8")
+    core = (WEB / "index.html").read_text(encoding="utf-8") + _SIMPLE
     html = core + (WEB / "index.html").with_name("js").joinpath("sheets.js").read_text(encoding="utf-8")
     send = html[html.index("async function sendText()"):html.index("const msgId = ")]
     assert send.index("if (askWaits()) return askNudge();") < send.index("pending.push(p)")    # до очереди и до поля

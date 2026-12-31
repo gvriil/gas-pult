@@ -6,6 +6,8 @@ from pathlib import Path
 from gas_pult import humanize
 from gas_pult.botparts.monitor import ask_title
 
+_SIMPLE = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/simple.js").read_text(encoding="utf-8")   # T752
+
 SCR = (Path(__file__).resolve().parent / "fixtures" / "cc_screens" / "question.txt").read_text(encoding="utf-8")
 LONG = SCR.replace("Какой отчёт прислать утром?",
                    "Какую сумму раунда написать на слайде для инвесторов? (диапазон или\nбез суммы — решите сами)") \
@@ -34,4 +36,4 @@ def test_telegram_first_line():
 def test_panel_shows_header():
     web = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
     assert "a.header ?" in (web / "js/toolcard.js").read_text(encoding="utf-8")
-    assert "a.header ?" in (web / "index.html").read_text(encoding="utf-8")
+    assert "a.header ?" in (web / "index.html").read_text(encoding="utf-8") + _SIMPLE

@@ -7,13 +7,15 @@ from types import SimpleNamespace
 from gas_pult import drafts as drafts_mod
 from gas_pult.botparts import monitor
 
+_SIMPLE = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/simple.js").read_text(encoding="utf-8")   # T752
+
 WEB = Path(monitor.__file__).parents[1] / "web"
 
 
 def test_full_mode_has_block():
-    html = (WEB / "index.html").read_text(encoding="utf-8")
+    html = (WEB / "index.html").read_text(encoding="utf-8") + _SIMPLE
     assert 'id="fullYes"' in html
-    assert "fullYesLoad()" in html and "FY.drf.paint(" in html
+    assert "fullYesLoad?.()" in html and "FY.drf.paint(" in html
     js = (WEB / "js" / "drafts.js").read_text(encoding="utf-8")
     assert re.search(r"export function paint\b", js)
 
@@ -46,7 +48,7 @@ def test_notify_once_per_draft(tmp_path, monkeypatch):
 
 
 def test_block_is_compact_and_in_flow():
-    html = (WEB / "index.html").read_text(encoding="utf-8")
+    html = (WEB / "index.html").read_text(encoding="utf-8") + _SIMPLE
     css = re.search(r"\.fullyes \{[^}\n]*", html).group(0)
     assert "sticky" not in css and "fixed" not in css and "absolute" not in css      # не поверх ленты (20.12)
     js = (WEB / "js" / "drafts.js").read_text(encoding="utf-8")
