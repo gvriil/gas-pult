@@ -2,8 +2,10 @@
 
 from pathlib import Path
 
+_SIMPLE = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/simple.js").read_text(encoding="utf-8")   # T752
+
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
-INDEX = (WEB / "index.html").read_text(encoding="utf-8")
+INDEX = (WEB / "index.html").read_text(encoding="utf-8") + _SIMPLE
 NEWCHAT = (WEB / "js" / "newchat.js").read_text(encoding="utf-8")
 CARDS = (WEB / "js" / "cards.js").read_text(encoding="utf-8")       # строка ошибки — часть по требованию (размер ядра)
 

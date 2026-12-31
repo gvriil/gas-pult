@@ -23,9 +23,11 @@ from gas_pult import humanize, modules, webapp, webauth
 from gas_pult.config import Config
 from gas_pult.people import People
 
+_SIMPLE = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/simple.js").read_text(encoding="utf-8")   # T752
+
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src" / "gas_pult" / "web"
-INDEX = (WEB / "index.html").read_text(encoding="utf-8")
+INDEX = (WEB / "index.html").read_text(encoding="utf-8") + _SIMPLE
 RU = json.loads((WEB / "i18n" / "ru.json").read_text(encoding="utf-8"))
 EN = json.loads((WEB / "i18n" / "en.json").read_text(encoding="utf-8"))
 E2E = ROOT / "tests" / "e2e" / "simple_mode.py"
@@ -93,7 +95,7 @@ def test_simple_screen_has_no_hardcoded_text():
     html = INDEX[INDEX.index('<div id="simple" hidden>'):INDEX.index("<script", INDEX.index('<div id="simple"'))]
     body = re.sub(r"<!--.*?-->", "", html, flags=re.S)
     assert not re.sub(r"<[^>]+>", "", body).strip()           # все строки — из словаря при запуске
-    js = INDEX[INDEX.index("// ---------- простой режим"):INDEX.index("function simpleDemoText")]
+    js = INDEX[INDEX.index("function simpleHide()"):INDEX.index("function simpleDemoText")]
     js = re.sub(r"^const SIMPLE_DEMO = [^\n]*$", "", js, flags=re.M)        # разбор демо-экранов — свой тест
     js = re.sub(r"//[^\n]*|/\*.*?\*/", "", js, flags=re.S)
     js = re.sub(r"\b(?:L{1,2}|LT)\(\"[^\"]+\", \"[^\"]+\"\)", "", js)       # запасные русские строки полного режима

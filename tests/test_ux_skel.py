@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web" / "index.html"
-PAGE = WEB.read_text(encoding="utf-8") + (WEB.parent / "js" / "projviews.js").read_text(encoding="utf-8")
+PAGE = (WEB.read_text(encoding="utf-8") + (WEB.parent / "js" / "simple.js").read_text(encoding="utf-8")
+        + (WEB.parent / "js" / "projviews.js").read_text(encoding="utf-8"))
 
 
 def test_no_loading_text_where_skeletons_fit():
