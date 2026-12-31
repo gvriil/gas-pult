@@ -22,7 +22,7 @@ import re
 import threading
 from pathlib import Path
 
-from gas_pult import humanize
+from gas_pult import humanize, jsonl
 from gas_pult.askfull import field, own, pack, squeeze
 from gas_pult.codex_approve import ALL, FOOTER, TITLE
 from gas_pult.codex_approve import width as width_of
@@ -61,23 +61,6 @@ DOTS = re.compile(r"\ufffd*\.\.\.$")                    # обрыв; посре
 
 
 # ---------- журнал ----------
-def _back(f: Path):
-    """Записи журнала с конца к началу: просьба — в последних, а сам журнал бывает большим."""
-    with f.open("rb") as fh:
-        pos, rest = fh.seek(0, 2), b""
-        while pos > 0:
-            step = min(1 << 18, pos)
-            pos -= step
-            fh.seek(pos)
-            rows = (fh.read(step) + rest).split(b"\n")
-            rest = rows.pop(0) if pos else b""          # начало строки — в предыдущем куске
-            for x in reversed(rows):
-                with contextlib.suppress(ValueError):   # пустая или ещё не дописанная строка
-                    e = json.loads(x)
-                    if isinstance(e, dict):
-                        yield e
-
-
 def _waiting(f: Path, read) -> list:
     """``read(записи с конца)`` — вызовы, на которые ещё нет ответа. Экран спрашивают каждую секунду — журнал читаем,
     только когда он изменился."""
@@ -88,7 +71,7 @@ def _waiting(f: Path, read) -> list:
         with _lock:
             if (c := _calls.get(name)) and c[0] == key:
                 return c[1]
-        out = read(_back(f))
+        out = read(jsonl.back(f))                       # просьба — в последних записях, а журнал бывает большим
     except OSError:
         return []
     with _lock:
