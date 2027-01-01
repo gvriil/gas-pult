@@ -154,7 +154,7 @@ def server(monkeypatch):
     wins = Wins()
     monkeypatch.setattr(p, "tmux", wins)
     monkeypatch.setattr(p, "window", lambda wid: wins.window(wid))
-    monkeypatch.setattr(p, "sessions", lambda pool=None, who=None: [{"id": "@1", "name": "shop"}])
+    monkeypatch.setattr(p, "sessions", lambda pool=None, who=None, only=None: [{"id": "@1", "name": "shop"}])
     monkeypatch.setattr(p, "check", lambda profile, uid: None)
     keys = []
 
