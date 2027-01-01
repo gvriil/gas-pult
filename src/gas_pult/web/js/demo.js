@@ -61,6 +61,19 @@ const BIZ_S = {   // окно: название ru/en, источник, стр�
 const BIZ_P = { "p-icon": ["Магазин", "Store"], "p-tgi": ["Склад и заказы", "Stock and orders"], "p-gas-pult": ["Покупатели", "Customers"],
   "p-gastech-digest": ["Планёрки", "Meetings"], "p-shop-bot": ["Бот магазина", "Store bot"] };
 const BIZ_SRC_EN = { "МойСклад": "MoySklad", "Битрикс24": "Bitrix24", "Telegram": "Telegram", "Почта": "Email" };
+// Демо простого режима: переписка с агентом автомоек — на выбранном языке, без английских слов в русской.
+function simpleDemoText() {
+  return LANG === "en"
+    ? { ask: "Send me the morning numbers for all car washes", reply: "Good morning! Yesterday: revenue 128,400 — 7% above plan. 412 cars, average check 312.\n\n| Car wash | Revenue | Plan |\n|---|---|---|\n| Central | 54,200 | 103% |\n| North | 41,900 | 112% |\n| River | 32,300 | 98% |\n\nShall I prepare a short report for the team?",
+        ask2: "Yes, and check last week's reviews", answer: "This is a **demo reply**. In the real panel the agent's answer from your workspace will appear here." }
+    : { ask: "Пришли утренние цифры по всем мойкам", reply: "Доброе утро! Вчера выручка 128 400 ₽ — на 7 % выше плана. Машин 412, средний чек 312 ₽.\n\n| Мойка | Выручка | План |\n|---|---|---|\n| Центральная | 54 200 ₽ | 103 % |\n| Северная | 41 900 ₽ | 112 % |\n| Речная | 32 300 ₽ | 98 % |\n\nПодготовить короткий отчёт для команды?",
+        ask2: "Да, и проверь отзывы за прошлую неделю", answer: "Это **демо-ответ**. В настоящей панели здесь будет ответ агента из вашего пространства." };
+}
+function simpleDemoHist() {
+  const x = simpleDemoText();
+  return [{ i: 1, role: "user", text: x.ask, ts: dts("2026-11-25 07:58") }, { i: 2, role: "assistant", text: x.reply, ts: dts("2026-11-25 08:00") },
+          { i: 3, role: "user", text: x.ask2, ts: dts("2026-11-25 08:02") }];
+}
 function bizHist() {
   const en = LANG === "en";
   return en ? [

@@ -1,6 +1,7 @@
 // «Простой режим» (docs/SIMPLE-MODE.md): экран одного разговора с агентом — вынесен из index.html (потолок размера ядра, T752).
 // Тела — без изменений; общие имена ядра (`$`, `T`, `SIM`, `meta`, `api`, `sheet`…) берутся из глобальной области страницы.
 // Грузится сразу при старте (preload в index.html) и обязательно до показа простого экрана (start/switchMode ждут part("simple")).
+// Файл может опоздать или не прийти, поэтому функции, которые зовёт и обычный вид, лежат в ядре (#1390, tests/test_simple_part_late.py).
 function simpleHide() {
   if (!SIM.on) return;
   SIM.on = false; $("simple").hidden = true; document.body.classList.remove("simple-on");
@@ -28,7 +29,6 @@ function sName(s) {
   return LANG === "ru" && s.agent && SIM.list.filter((x) => x.agent === s.agent).length > 1 ? base + " " + (i + 1) : base;
 }
 const sDot = (x) => (x.status === "dialog" ? '<i class="sdot s-approval"></i>' : x.status === "busy" ? '<i class="sdot s-running"></i>' : "");
-const sChip = (on, attrs, label, extra = "") => `<button class="scn-opt${on ? " on" : ""}" type="button" ${attrs}${on ? ' aria-pressed="true"' : ""}>${extra}${esc(label)}</button>`;
 function sHead() {
   const s = SIM.list.find((x) => x.id === SIM.w);
   const pj = sPj() ? sProjOf(s) : null;
@@ -163,9 +163,6 @@ $("sFeed").addEventListener("click", (e) => {
   const b = e.target.closest("[data-ssay]"); if (!b) return;
   current = SIM.w; hist = SIM.hist || []; say(true, b, +b.dataset.ssay);
 });
-function tgOffer() {                              // гостю — один раз: «ответы в телефон?» (js/invite.js)
-  if (isGuest() && !store("tgOffer") && !document.querySelector(".tg-offer")) part("invite").then((m) => m.tgOffer()).catch(() => {});
-}
 function sRender(toBottom) {
   const box = $("sFeed");
   if (SIM.hist?.some?.((m) => m.role === "assistant")) tgOffer();
@@ -190,11 +187,6 @@ function sRender(toBottom) {
   if (toBottom && !params.has("noscroll")) sBottom();
 }
 // Строка статуса: фаза и инструмент → общие слова из словаря («Читает документ», «Выполняет действие»), без имён.
-function sKey(st) {
-  if (st.key) return st.key;
-  if (st.phase === "working") return "status." + (String(st.tool || "").startsWith("mcp__") ? "service" : SIMPLE_TOOL[st.tool] || "works");
-  return "status." + (SIMPLE_PH.includes(st.phase) ? st.phase : "idle");
-}
 function sDur(sec) { sec = Math.max(0, Math.floor(sec)); return sec < 60 ? T("status.sec", { n: sec }) : T("status.min", { m: Math.floor(sec / 60), s: sec % 60 }); }
 function sAct() {
   const row = $("sAct"), st = SIM.on && SIM.w ? SIM.act : null, now = Date.now() / 1000 + SIM.skew;
@@ -266,12 +258,6 @@ async function sChoose(o, btn) {
     setTimeout(sTick, 600);
   } catch (e) { toast(SIM.tc.failed(e), 3500); box.dataset.sig = ""; sAsk(); setTimeout(sTick, 300); }
 }
-function failText(e, fallback) {
-  const raw = String(e?.wake || e?.message || "").trim();
-  return !raw || /failed to fetch|networkerror|load failed|\b\d{3}$/i.test(raw) ? fallback : raw;
-}
-function clearSendError() { document.querySelectorAll(".send-err").forEach((n) => n.remove()); }
-function sendError(...a) { return part("cards").then((m) => m.sendError(...a)); }
 async function sSend() {
   if (micSendNow(MIC_SIMPLE)) return;               // Enter во время записи — «Стоп и отправить» (#208)
   const t = $("sInput"), text = t.value.trim(), w = SIM.w;   // чат — тот, где писали: пока он просыпается, могут открыть другой
@@ -349,19 +335,6 @@ $("simple").addEventListener("click", (e) => {
   if (b.id === "sHelp") { haptic("selectionChanged"); return openHelp(); }
   if (b.id === "sSend") return sSend();
 });
-// Листы простого режима: заголовок, тело, «Закрыть»; у каждого — свой экран в карте помощника (hv).
-function sSheet(help, title, html, onClick, closeLabel) {
-  const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv(help);
-  bg.innerHTML = `<div class="sheet s-sheet" role="dialog" aria-label="${esc(title)}"><h3>${esc(title)}</h3><div class="s-body">${html}</div>
-    <button class="cancel" type="button" data-close>${esc(closeLabel || T("s.close"))}</button></div>`;
-  bg.addEventListener("click", (e) => {
-    const b = e.target.closest("button");
-    if (e.target === bg || b?.hasAttribute("data-close")) return bg.remove();
-    if (b && !b.disabled && onClick) onClick(b, bg);
-  });
-  document.body.append(bg);
-  return bg;
-}
 // Вся просьба и решение — в окне (js/toolcard.js): из чата, из «Подробностей» и из списка «Ждут вашего Да».
 function sRead(w) {
   const own = w === SIM.w, x = SIM.list.find((y) => y.id === w);
@@ -390,18 +363,5 @@ async function sReply() {                             // только по на�
   try { await api("/api/send", { w: SIM.w, text: T("set.answers.msg"), id: msgId() }); toast(T("s.reply.ok"), 3000); setTimeout(sTick, 800); }
   catch (e) { toast(T("s.fail.send"), 4000); }
 }
-// Демо простого режима: переписка с агентом автомоек — на выбранном языке, без английских слов в русской.
-function simpleDemoText() {
-  return LANG === "en"
-    ? { ask: "Send me the morning numbers for all car washes", reply: "Good morning! Yesterday: revenue 128,400 — 7% above plan. 412 cars, average check 312.\n\n| Car wash | Revenue | Plan |\n|---|---|---|\n| Central | 54,200 | 103% |\n| North | 41,900 | 112% |\n| River | 32,300 | 98% |\n\nShall I prepare a short report for the team?",
-        ask2: "Yes, and check last week's reviews", answer: "This is a **demo reply**. In the real panel the agent's answer from your workspace will appear here." }
-    : { ask: "Пришли утренние цифры по всем мойкам", reply: "Доброе утро! Вчера выручка 128 400 ₽ — на 7 % выше плана. Машин 412, средний чек 312 ₽.\n\n| Мойка | Выручка | План |\n|---|---|---|\n| Центральная | 54 200 ₽ | 103 % |\n| Северная | 41 900 ₽ | 112 % |\n| Речная | 32 300 ₽ | 98 % |\n\nПодготовить короткий отчёт для команды?",
-        ask2: "Да, и проверь отзывы за прошлую неделю", answer: "Это **демо-ответ**. В настоящей панели здесь будет ответ агента из вашего пространства." };
-}
-function simpleDemoHist() {
-  const x = simpleDemoText();
-  return [{ i: 1, role: "user", text: x.ask, ts: "2026-11-03 07:58" }, { i: 2, role: "assistant", text: x.reply, ts: "2026-11-03 08:00" },
-          { i: 3, role: "user", text: x.ask2, ts: "2026-11-03 08:02" }];
-}
 
-Object.assign(window, { simpleHide, sPaint, sPj, sProjOf, sName, sDot, sChip, sHead, sSecOk, sSecs, FY, fullYesLoad, sYesLoad, sYes, sYesGo, sLoad, sPick, sAtEnd, sBottom, sHist, sOlder, sMsg, sSayBtn, tgOffer, sRender, sKey, sDur, sAct, sTick, sLab, sAsk, sChoose, failText, clearSendError, sendError, sSend, sQueue, sTurnRunning, sHoldHtml, sHoldBack, sDeliver, sNudge, sEmpty, sGrow, sSheet, sRead, sDetails, sAgents, sReply, simpleDemoText, simpleDemoHist });
+Object.assign(window, { simpleHide, sPaint, sPj, sProjOf, sName, sDot, sHead, sSecOk, sSecs, FY, fullYesLoad, sYesLoad, sYes, sYesGo, sLoad, sPick, sAtEnd, sBottom, sHist, sOlder, sMsg, sSayBtn, sRender, sDur, sAct, sTick, sLab, sAsk, sChoose, sSend, sQueue, sTurnRunning, sHoldHtml, sHoldBack, sDeliver, sNudge, sEmpty, sGrow, sRead, sDetails, sAgents, sReply });
