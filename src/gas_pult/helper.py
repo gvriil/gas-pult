@@ -31,8 +31,7 @@ from datetime import datetime, timedelta
 from importlib import resources
 from pathlib import Path
 
-from gas_pult import country, personas
-from gas_pult.config import write_private
+from gas_pult import country, jsonl, personas
 
 ROLES = ("owner", "member", "viewer", "guest", "anon")
 STAFF = ("owner", "member", "viewer")
@@ -407,23 +406,12 @@ class Log:
 
     def purge(self, now: float | None = None):
         cut = (datetime.fromtimestamp(now or time.time()) - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d %H:%M")
-        keep = [x for x in self.read() if x.get("t", "") >= cut]
-        write_private(self.path, "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in keep))
+        rows = jsonl.rows(self.path)                     # не прочитался — пусто: убирать нечего, файл не трогаем
+        if len(keep := [x for x in rows if x.get("t", "") >= cut]) < len(rows):
+            jsonl.save(self.path, keep)
 
     def read(self) -> list[dict]:
-        try:
-            lines = self.path.read_text(encoding="utf-8").splitlines()
-        except OSError:
-            return []
-        out = []
-        for line in lines:
-            try:
-                x = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(x, dict):
-                out.append(x)
-        return out
+        return jsonl.rows(self.path)
 
 
 class Helper:

@@ -98,12 +98,14 @@ INBOX = ("/api/inbox", "/api/inbox/chat", "/api/inbox/read", "/api/inbox/reply",
 HUB = ("/api/hub", "/api/hub/feed", "/api/hub/entity", "/api/hub/channel", "/api/hub/user", "/api/hub/import",
        "/api/hub/merge", "/api/hub/send", "/api/hub/send/state", "/api/hub/matches", "/api/hub/signals",
        "/api/hub/match", "/api/hub/mark", "/api/hub/folder")
-MEMBER_ONLY |= set(MESSENGERS) | set(MAILBOX) | set(INBOX) | set(HUB)
+# «Черновики» во «Входящих» (digests.py): фоновый разбор своих чатов и файлов; открыт там же, где «Входящие»
+DIGESTS = ("/api/digests", "/api/digests/prefs", "/api/digests/run", "/api/digests/act")
+MEMBER_ONLY |= set(MESSENGERS) | set(MAILBOX) | set(INBOX) | set(HUB) | set(DIGESTS)
 # Каналы пространства (владелец 28.12, space_channels.py): в пространствах из ``space_channels`` (config.toml) человек
 # подключает свои мессенджеры и почту; папка — у пространства. В остальных — закрыто (SPACE_CLOSED). «Сделать задачей»
 # ведёт в личный список (T550) — он в пространстве закрыт, поэтому не входит; связь с людьми пульта
 # (``hub/user``) — тоже: их человеку пространства не видно. По ссылке на пространство — нет.
-SPACE_CHANNELS = frozenset({*MESSENGERS, *MAILBOX, *INBOX, *HUB} - {"/api/inbox/task", "/api/hub/user"})
+SPACE_CHANNELS = frozenset({*MESSENGERS, *MAILBOX, *INBOX, *HUB, *DIGESTS} - {"/api/inbox/task", "/api/hub/user"})
 OWNER_ONLY |= {"/api/project/delete", "/api/project/purge",   # удаление, архив и привязка папки —
                "/api/project/delete-preview", "/api/project/bind"}                                 # владельцу (GAS-24)
 # «Переименовать» и «О проекте» (владелец 19.12): и у человека — для проекта, который он создал (``by`` в
@@ -236,7 +238,7 @@ SPACE_EMPTY = {"/api/mcp": {"servers": [], "presets": [], "connectors": [], "car
 # перенести его в SPACE_OK (его тут же проверит test_space_isolation).
 SPACE_CLOSED = frozenset({
     *PERSONAL_TASKS,                      # личные задачи (T550): в пространстве пока закрыты — шаг позже
-    *MESSENGERS, *MAILBOX, *INBOX, *HUB,
+    *MESSENGERS, *MAILBOX, *INBOX, *HUB, *DIGESTS,
     "/api/active", "/api/agy", "/api/agy/prefs", "/api/bridge/bridge.mjs", "/api/bridge/claim", "/api/bridge/code",
     "/api/bridge/install.ps1", "/api/bridge/install.sh", "/api/bridge/rpc", "/api/bridge/ws", "/api/commands",
     "/api/debug/shell/end",

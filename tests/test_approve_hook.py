@@ -151,6 +151,8 @@ def test_launch_commands(tmp_path, monkeypatch, cfg):
     auto = guest_agents.kw("codex", None, cfg=cfg)
     cx = harness.HARNESSES["codex"]
     assert """-c 'approvals_reviewer="auto_review"'""" in cx.launch("", **auto)
+    assert "model_auto_compact_token_limit=250000" in cx.launch("") and "model_auto_compact_token_limit=250000" in (
+        cx.launch("", guest_home=tmp_path))                            # сжатие на 250 тыс. — и у гостей
     assert "approvals_reviewer" not in cx.launch("") + cx.launch("", guest_home=tmp_path)
     for flags in (cx.launch("", **auto), cx.launch("")):
         assert "-a on-request -s workspace-write" in flags and "dangerously" not in flags        # песочница остаётся

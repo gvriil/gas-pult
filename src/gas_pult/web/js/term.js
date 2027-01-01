@@ -3,7 +3,7 @@ export async function termOpen(btn, path, body, cmd) {
   const go = (confirmed) => busy(btn, "Открываю…", async () => {
     try {
       const r = await api(path, { ...body, confirmed });
-      if (r.confirm) return confirmDanger("Команда меняет или удаляет данные:\n\n" + cmd.slice(0, 600) + "\n\nОткрыть в терминале и выполнить?", () => go(true));
+      if (r.confirm) return confirmDanger("Команда меняет или удаляет данные:\n\n" + cmd + "\n\nОткрыть в терминале и выполнить?", () => go(true));
       termSheet(r.id);
     } catch (e) { toast(e.message, 5000); }
   });

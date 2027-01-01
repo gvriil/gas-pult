@@ -1,0 +1,24 @@
+ ┃ # Отчёт
+ ┃ отступ два пробела: и два пробела внутри строки
+ ┃ "ключ": "значение", "ещё": "четыре пробела в начале"
+ ┃ Адрес: https://example.com/otchet/razdel-1/razdel-2/razdel-3/razdel-
+ ┃ 4/razdel-5/razdel-6/razdel-7/razdel-8/razdel-9/razdel-10/razdel-11/razdel-
+ ┃ 12/razdel-13/razdel-14/razdel-15?stranica=1
+ ┃ Длинная строка обычного текста, которая не помещается в восемьдесят колонок
+ ┃ и должна перенестись по словам, а не по буквам, до самого конца
+ ┃ предложения.
+ ┃
+ ┃ После пустой строки
+ ┃ Would you like to run the following command?
+ ┃ $ ls
+ ┃ Run this command?
+ ┃ > 1. Yes, run command
+ ┃ KONEC
+ ┃
+ ┃ ctrl+k approve · alt+j manage
+────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────
+  ● Agent(self: Reader) · Gemini Neon  Blocked · Bash · 11s
+────────────────────────────────────────────────────────────────────────────────
+? for shortcuts                Gemini Neon · high · ⚑ 1 needs you · alt+[ agents

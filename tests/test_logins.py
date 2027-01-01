@@ -130,7 +130,7 @@ def server(monkeypatch, tmp_path):
     t = FakeTmux()
     monkeypatch.setattr(p, "tmux", t)
     monkeypatch.setattr(p, "window", lambda wid: t.window(wid))
-    monkeypatch.setattr(p, "sessions", lambda pool=None, who=None: [{"id": "@1", "name": "shop"}])
+    monkeypatch.setattr(p, "sessions", lambda pool=None, who=None, only=None: [{"id": "@1", "name": "shop"}])
     srv = ThreadingHTTPServer(("127.0.0.1", 0), webapp.handler(p))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield {"p": p, "t": t, "base": f"http://127.0.0.1:{srv.server_address[1]}",

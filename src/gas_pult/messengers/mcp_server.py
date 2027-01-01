@@ -14,6 +14,8 @@ import sys
 from gas_pult import messengers as M
 from gas_pult.connectors import _core
 
+TEXT_MAX = 4000                                        # одно сообщение мессенджера
+
 
 def _call(svc: str, op: str, **args) -> dict:
     try:
@@ -50,8 +52,10 @@ def server(svc: str) -> dict:
         if not chat or not text:
             raise _core.ToolError("нужны chat и text")
         _open(svc, chat)
+        if len(text) > TEXT_MAX:                       # раньше хвост пропадал молча: человек подтверждал не всё
+            raise _core.ToolError(f"текст длиннее {TEXT_MAX} знаков — сократите или разбейте на несколько сообщений")
         name = str(a.get("name") or chat)[:60]
-        return _core.propose(svc, "send", {"chat": chat, "text": text[:4000]},
+        return _core.propose(svc, "send", {"chat": chat, "text": text},
                              f"Отправить в {title} «{name}»: {text[:300]}")
 
     def apply(a: dict):

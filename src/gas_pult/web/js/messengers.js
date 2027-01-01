@@ -33,7 +33,7 @@ export async function section(box) {
     box.onclick = (ev) => { if (ev.target.closest("[data-retry]")) section(box); };
     return;
   }
-  box.innerHTML = `<p class="note">Ваш аккаунт. Модель читает чаты; отправить может только черновиком — после вашего «Да». Входящие видны в «Сегодня».</p>
+  box.innerHTML = `<p class="note">Ваш аккаунт. Модель читает чаты; отправить может только черновиком — после вашего «Да». Новые сообщения — во «Входящих».</p>
     <div class="tiles">${D.catalog.map((c) => {
       if ((c.kind === "off" || card(c.id).state === "unavailable") && !st(c.id).connected) return `<div class="tile" aria-disabled="true"><div class="tl-head">${mono(c.title, c.id)}<span>${esc(c.title)}</span></div><small>${esc(c.about)}</small></div>`;
       const s = st(c.id);

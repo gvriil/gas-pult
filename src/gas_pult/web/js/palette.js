@@ -12,20 +12,22 @@ const CSS = `.pal-bg { position: fixed; inset: 0; z-index: 40; background: rgba(
 .pal .grp { padding: 8px 10px 4px; font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
   color: var(--text-muted); cursor: default; } .pal .none { color: var(--text-muted); cursor: default; }`;
 
-const GRP = ["Чаты", "Проекты", "Действия"];           // группы идут подряд, внутри — по близости совпадения
+const GRP = ["Чаты", "Задачи", "Проекты", "Действия"];           // группы идут подряд, внутри — по близости совпадения
+const ST_TASK = (t) => ({ todo: "новая", doing: "в работе", waiting: "ждёт вас" })[t.status] || "";
 function items() {
   // действия — тот же список, что у поиска в панели (palCmds в ядре): один источник команд, не второй поиск
   const acts = palCmds().map((c) => ({ g: "Действия", t: c.label, i: c.icon, kw: c.kw || "", run: c.run }));
   const chats = sessions.map((s) => ({ g: "Чаты", t: s.title || s.name, f: sessionFields(s), i: "chat", sub: ST[s.status]?.label || "", run: () => openSession(s.id) }));
   const projs = (projData?.projects || []).filter((p) => !p.archived)
     .map((p) => ({ g: "Проекты", t: p.name, i: "folder", run: () => navProject(p.id) }));
-  return { acts, rest: [...chats, ...projs] };
+  const tsk = (typeof tasksFind === "function" ? tasksFind() : []).map((t) => ({ g: "Задачи", t: t.title, f: [t.next || ""], i: "tasks", sub: ST_TASK(t), run: () => taskSheet(t) }));
+  return { acts, rest: [...chats, ...tsk, ...projs] };
 }
 
 export function open() {
   document.querySelector(".pal-bg")?.remove();
   if (!document.getElementById("palCss")) document.head.insertAdjacentHTML("beforeend", `<style id="palCss">${CSS}</style>`);
-  const { acts, rest } = items();                    // пусто — сначала действия (быстрые), поиск — сначала чаты
+  let { acts, rest } = items();                    // пусто — сначала действия (быстрые), поиск — сначала чаты
   const bg = document.createElement("div"); bg.className = "pal-bg";
   bg.innerHTML = '<div class="pal" role="dialog" aria-label="Поиск и действия"><input type="search" placeholder="Чаты, проекты, действия…" '
     + 'aria-label="Поиск по чатам, проектам и действиям" autocomplete="off"><ul role="listbox"></ul></div>';
@@ -56,4 +58,7 @@ export function open() {
   ul.onclick = (e) => { const li = e.target.closest("li[data-k]"); if (li) go(shown[+li.dataset.k]); };
   bg.onclick = (e) => { if (e.target === bg) close(); };
   draw(); inp.focus();
+  if (typeof PERS === "function" && PERS()) {          // T718: задачи — в общем поиске; список подгружается, пока окно открыто
+    part("tasks").then(() => tasksLoad()).then(() => { if (!bg.isConnected) return; ({ acts, rest } = items()); draw(); }).catch(() => {});
+  }
 }

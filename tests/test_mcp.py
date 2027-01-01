@@ -70,3 +70,63 @@ def test_connected_finds_claude_ai_connector(monkeypatch):
     s = mcp.Mcp().connected("Notion")
     assert s["name"] == "claude.ai Notion" and s["ok"]
     assert mcp.Mcp().connected("Gmail") is None
+
+
+def test_list_returns_stale_old_list_at_once_and_refreshes_in_background(monkeypatch):
+    """c61216d5: «Интеграции» открывались 8–10 с — ждали ``claude mcp list``. Есть прежний список — отдаём сразу."""
+    import threading
+    import time as _t
+    go, started = threading.Event(), threading.Event()
+
+    class R:
+        stdout = "alpha: http://x (HTTP) - ✔ Connected\n"
+
+    def slow(*a, **kw):
+        started.set()
+        go.wait(5)
+        return R()
+    monkeypatch.setattr(mcp, "_claude", slow)
+    m = mcp.Mcp()
+    m.cache = (_t.time() - 120, [{"name": "old", "ok": True}])          # список устарел (старше 30 с)
+    t0 = _t.time()
+    got = m.list()
+    assert got == [{"name": "old", "ok": True}] and _t.time() - t0 < 1   # не ждали опроса серверов
+    assert started.wait(2)                                                # а обновление пошло фоном
+    assert m.list() == [{"name": "old", "ok": True}]                # второй вызов не плодит опросы
+    go.set()
+    for _ in range(50):
+        if m.cache[1] and m.cache[1][0]["name"] == "alpha":
+            break
+        _t.sleep(0.1)
+    assert m.cache[1][0]["name"] == "alpha"
+
+
+def test_list_without_any_list_waits_for_the_first_one(monkeypatch):
+    class R:
+        stdout = "alpha: http://x (HTTP) - ✔ Connected\n"
+    monkeypatch.setattr(mcp, "_claude", lambda *a, **kw: R())
+    assert [s["name"] for s in mcp.Mcp().list()] == ["alpha"]
+
+
+def test_age_tells_how_old_the_list_is(monkeypatch):
+    class R:
+        stdout = "alpha: http://x (HTTP) - ✔ Connected\n"
+    monkeypatch.setattr(mcp, "_claude", lambda *a, **kw: R())
+    import time as _t
+    m = mcp.Mcp()
+    assert m.age() is None                                   # ещё не опрашивали — подписи «проверено» нет
+    m.list()
+    assert m.age() == 0
+    m.cache = (_t.time() - 300, m.cache[1])
+    assert 299 <= m.age() <= 302
+
+
+def test_chat_sheet_rereads_once_and_says_how_old_the_list_is():
+    """Штаб 27.12: старый список не висит как «подключено» — лист перечитывает один раз и подписывает возраст."""
+    from pathlib import Path
+    js = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/newchat.js").read_text(encoding="utf-8")
+    assert "age = d.age || 0" in js and "Проверено ${Math.round(age / 60)} мин назад" in js
+    assert js.count('api("/api/mcp?fresh=1")') == 1                       # один раз, не по кругу
+    assert "if (!cur?.isConnected) return;" in js                           # закрыли лист — не открываем снова
+    api = (Path(__file__).resolve().parents[1] / "src/gas_pult/routes/integrations.py").read_text(encoding="utf-8")
+    assert '"age": age' in api and "servers is not None" in api           # возраст — только у опрошенного списка

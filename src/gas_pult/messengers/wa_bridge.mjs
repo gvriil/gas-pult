@@ -166,7 +166,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
     return;
   }
   if (r.op !== "send") return;
-  try { await sock.sendMessage(r.to, { text: String(r.text) }); out({ ev: "sent", rid: r.rid }); }
+  try { const sent = await sock.sendMessage(r.to, { text: String(r.text) }); out({ ev: "sent", rid: r.rid, id: sent?.key?.id || "" }); }
   catch (e) { out({ ev: "sent", rid: r.rid, error: String(e?.message || e).slice(0, 300) }); }
 }).on("close", () => process.exit(0));                // мост на Python закрылся — выходим и мы
 await connect();

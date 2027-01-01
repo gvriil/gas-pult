@@ -177,6 +177,7 @@ const read = (k) => { try { return localStorage.getItem(PRE + k) || ""; } catch 
 const write = (k, v) => { try { v.trim() ? localStorage.setItem(PRE + k, v) : localStorage.removeItem(PRE + k); } catch (e) {} };
 
 export function forget(k) { write(k, ""); if (shown.key === k) shown = { key: "", value: "" }; }
+export const syncNow = () => { if (ready) simpleSync(); };   // sPick: записать черновик прежнего чата до смены и подставить черновик нового сразу, не ждать тика
 function simpleSync() {                              // простой режим: свой черновик у каждого чата
   const el = $("sInput"), s = sessions.find((x) => x.id === SIM.w);
   if (!SIM.w || (!s && plain.key)) return;
@@ -185,12 +186,18 @@ function simpleSync() {                              // простой режи�
     const moved = plain.key && plain.value === el.value;
     plain = { key: k, value: read(k) || read("s:" + SIM.w) || (moved ? "" : el.value) };
     if (el.value !== plain.value) { el.value = plain.value; sGrow(); }
+    else if (plain.value) write(k, plain.value);            // принятое как есть из поля — тоже записать, иначе потеряется при уходе
   } else if (el.value !== plain.value) write(k, plain.value = el.value);
 }
 // Простой режим: сообщение не ушло — текст возвращается в поле своего чата и не затирает набранное после него.
 export function giveBack(w, text) {
   const s = sessions.find((x) => x.id === w), k = "s:" + (cid(s) || w), both = (v) => [text, v.trim() && v].filter(Boolean).join("\n\n");
   if (w === SIM.w) $("sInput").value = both($("sInput").value); else write(k, both(read(k)));
+}
+// Полный режим: то же для чата, который уже не открыт, — текст встаёт перед его черновиком и не попадает в поле открытого.
+export function giveBackFull(w, text) {
+  const s = sessions.find((x) => x.id === w), k = cid(s) || w;
+  write(k, [text, read(k).trim() && read(k)].filter(Boolean).join("\n\n")); if (shown.key === k) shown.value = read(k);
 }
 export function draftSave() {
   if (!ready || !shown.key || key() !== shown.key) return;      // чат уже другой — не записать его текст прежнему

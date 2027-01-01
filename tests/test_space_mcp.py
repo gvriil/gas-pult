@@ -10,6 +10,7 @@ sudo, команды в пространстве — ``tmux run-shell`` его �
 import json
 import os
 import stat
+import subprocess
 
 import pytest
 from test_tenant_testers import MEMBER, OWNER, TESTER, call, world  # noqa: F401
@@ -54,7 +55,7 @@ def agree(request):
     if "world" not in request.fixturenames or "needs_consent" in request.node.name:
         return
     w = request.getfixturevalue("world")
-    for what in ("mcp:github", "mcp:websearch", "mcp:http", "mcp:gcal", "mcp:icloud"):
+    for what in ("mcp:github", "mcp:websearch", "mcp:http", "mcp:gcal", "mcp:icloud", "mcp:lagoda-memory"):
         assert call(w, "/api/consent", {"what": what, "accepted": True})[0] == 200
 
 
@@ -286,3 +287,35 @@ def test_icloud_check_route_open_to_space_member(world, monkeypatch):  # noqa: F
     monkeypatch.setattr(calkeys, "icloud_check", lambda u, t: ok)
     code, d = call(w, "/api/calendars/icloud/check", {"user": "me@icloud.com", "token": APW})
     assert code == 200 and d["ok"] and APW not in json.dumps(d)
+
+
+def test_workspace_memory_in_space(world, monkeypatch):  # noqa: F811
+    """«Рабочая память»: код и база — в пространстве, хук — в его настройках; отключили — хука нет, база цела."""
+    w, _ = world, no_owner_cli(monkeypatch)
+    base = w["root"] / "demo"
+    st = base / "config/claude/settings.json"
+    st.write_text('{"model": "opus"}')
+    assert call(w, "/api/space/mcp/add", {"preset": mcp.WORKSPACE, "name": "mem", "values": {}})[0] == 400
+    for bad in ("/etc", "../other", "~/x", "a:/etc"):
+        assert call(w, "/api/space/mcp/add", {"preset": mcp.WORKSPACE, "name": mcp.WORKSPACE,
+                                              "values": {"folder": bad}})[0] == 400
+    code, d = call(w, "/api/space/mcp/add", {"preset": mcp.WORKSPACE, "name": mcp.WORKSPACE, "values": {}})
+    assert code == 200, d
+    rec = cj(w, "demo")["mcpServers"][mcp.WORKSPACE]
+    assert rec["env"]["GAS_WS_ID"] == "s:demo" and all(
+        str(base) in x for k in ("GAS_WS_ROOT", "GAS_WS_FILES", "PYTHONPATH") for x in rec["env"][k].split(":"))
+    assert "GAS_WS_ID=s:demo" in st.read_text() and '"model": "opus"' in st.read_text()
+    (base / "home/Документы/правила.md").write_text("Склад открыт с 9 до 18.", encoding="utf-8")
+    msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+           "params": {"name": "workspace_kb_search", "arguments": {"query": "когда открыт склад"}}}
+    r = subprocess.run([rec["command"], *rec["args"]], input=json.dumps(msg) + "\n", capture_output=True, text=True,
+                       env={"PATH": os.environ["PATH"], **rec["env"]}, timeout=60)
+    assert "с 9 до 18" in r.stdout, r.stderr
+    lib = base / "config/mcp/lib/gas_pult/workspace"
+    (lib / "kb.py").write_text("# старая версия")
+    (lib / "words.py").unlink()                                      # в новой версии пульта появился файл
+    assert call(w, "/api/space/mcp")[0] == 200
+    assert "def search" in (lib / "kb.py").read_text() and (lib / "words.py").is_file()
+    assert call(w, "/api/space/mcp/remove", {"name": mcp.WORKSPACE})[0] == 200
+    assert json.loads(st.read_text()) == {"model": "opus"} and (base / "data/workspace/context.sqlite3").is_file()
+    assert not (w["root"] / "other/config/mcp").exists()

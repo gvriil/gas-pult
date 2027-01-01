@@ -1,0 +1,28 @@
+● Выбрано: «Задачи».
+
+✻ Crunched for 3s · done 11:55 AM
+
+❯ Вызови инструмент AskUserQuestion
+  ровно один раз, с одним вопросом
+  (multiSelect: false). Вопрос:
+  «Когда прислать отчёт?», header
+  «Срок», варианты: «Сегодня»
+  (описание «До вечера.»), «Завтра»
+  (описание «Утром.»). Больше ничего
+  не делай и не пиши.
+
+──────────────────────────────────────
+  Planning: /home/someone/.claude/pl
+  ans/goofy-shimmying-wave-of-b331e1
+  60-5dbb-475c-ba46-0876a4bf2dd2.md
+
+  Ask · Срок
+
+  Когда прислать отчёт?
+  ❯ 1. Сегодня
+       До вечера.
+    2. Завтра
+       Утром.
+    3. Type something else
+
+  enter to select · esc to cancel

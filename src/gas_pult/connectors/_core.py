@@ -270,7 +270,8 @@ def take_confirmed(svc: str, pid: str, need_flag: bool = True, approve=None) -> 
     return rec
 
 
-def settle(svc: str, pid: str, error: str | None = None) -> None:
+def settle(svc: str, pid: str, error: str | None = None, result: str | None = None,
+           unknown: bool = False) -> None:
     """Итог подтверждённого действия. Успех — ``.run`` → ``.done``; ошибка — ``.failed`` с кратким текстом (панель
     покажет «Не удалось» и «Повторить»). Раньше ``.done`` ставился до вызова сервиса — упавшая отправка терялась."""
     if not _ID.match(str(pid)):
@@ -282,14 +283,71 @@ def settle(svc: str, pid: str, error: str | None = None) -> None:
     except (OSError, ValueError):
         return
     rec["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    unknown = unknown or bool(error and "НЕИЗВЕСТНО" in str(error))
+    if unknown:                                          # итог неизвестен: «Повторить» закрыто
+        rec["unknown"] = True
+    rec.pop("raw", None)                                 # тело письма нужно лишь для восстановления
     if error is not None:
         rec["error"] = " ".join(str(error).split())[:ERR_MAX] or "ошибка без текста"
+    elif result:
+        rec["result"] = str(result)[:1200]               # ответ сервиса как есть: статус — из записи
     out = d / f"{pid}.{'failed' if error is not None else 'done'}"
     tmp = d / f".{pid}.tmp"
     tmp.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.chmod(0o600)
     tmp.rename(out)
     f.unlink(missing_ok=True)
+
+
+def stage(svc: str, pid: str, name: str, **kw) -> None:
+    """Отметка шага в ``.run`` (до сети, после приёма сервером…): по ней восстановление после обрыва решает, можно ли
+    безопасно продолжить и НЕЛЬЗЯ ли отправлять снова. Сбой записи отметки отправку не останавливает."""
+    if not _ID.match(str(pid)):
+        return
+    f = _dir(svc) / f"{pid}.run"
+    try:
+        rec = json.loads(f.read_text(encoding="utf-8"))
+        rec.update(stage=name, stage_at=time.strftime("%Y-%m-%dT%H:%M:%S%z"), **kw)
+        tmp = f.with_name(f".{pid}.stage")
+        tmp.write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
+        tmp.chmod(0o600)
+        tmp.rename(f)
+    except (OSError, ValueError):
+        pass
+
+
+def orphans(older: float = 60.0) -> list[tuple[str, str, dict]]:
+    """``.run`` старше ``older`` секунд: выполнение оборвано (перезапуск панели, падение) — нужно разобрать."""
+    root = Path(os.environ.get("GAS_CONFIRM_DIR") or CONFIRM_DIR).expanduser()
+    out = []
+    for f in sorted(root.glob("*/*.run")):
+        try:
+            if f.is_symlink() or time.time() - f.stat().st_mtime < older or not _ID.match(f.stem):
+                continue
+            out.append((f.parent.name, f.stem, json.loads(f.read_text(encoding="utf-8"))))
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def requeue(svc: str, pid: str) -> bool:
+    """``.run`` → ``.json``: до сети дело не дошло, черновик снова ждёт «Да» (дубля нет)."""
+    d = _dir(svc)
+    try:
+        (d / f"{pid}.run").rename(d / f"{pid}.json")
+        return True
+    except OSError:
+        return False
+
+
+def fail_pending(svc: str, pid: str, error: str) -> None:
+    """Исполнитель не смог даже взять черновик (мост не запущен…): «Не удалось» и «Повторить» вместо тишины."""
+    d = _dir(svc)
+    try:
+        (d / f"{pid}.json").rename(d / f"{pid}.run")
+    except OSError:
+        return
+    settle(svc, pid, error=error)
 
 
 # ---------- MCP по stdio ----------
@@ -337,7 +395,7 @@ def handle(server: dict, msg: dict) -> dict | None:
             keys = []
         if (t := getattr(_taken, "v", None)) is not None:   # подтверждённый черновик: .done или .failed (Н2)
             _taken.v = None
-            settle(*t, error=hide(text, *keys) if err else None)
+            settle(*t, error=hide(text, *keys) if err else None, result=None if err else hide(text, *keys))
         return ok({"content": [{"type": "text", "text": hide(text, *keys)}], "isError": err})
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"метод не поддерживается: {method}"}}
 

@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import fcntl
-import hashlib
 import json
 import os
 import re
@@ -224,46 +223,46 @@ class WindowsPart:
             yield
 
     # ---------- ответ на просьбу Antigravity ----------
-    CHANGED = "Этот запрос уже изменился — обновите экран"
-
-    @staticmethod
-    def agy_ask(lines: list[str]) -> dict | None:
-        """Просьба Antigravity на экране — главного агента или субагента: разбор ``humanize`` с отпечатком ``sig`` по
-        самой просьбе. Бегущие секунды («Blocked · Bash · 7s») его не меняют, другая команда — меняет."""
-        ask = humanize.parse(lines, target=True)
-        if not ask or ask["kind"] not in humanize.TARGET_KINDS:
-            return None
-        if not ask.get("sub"):
-            what = json.dumps([ask["kind"], ask.get("target", ""), [o["send"] for o in ask["options"]]])
-            ask["sig"] = hashlib.sha256(what.encode()).hexdigest()[:12]
-        return ask
-
     def agy_answer(self, wid: str, n: str, sig: str = "") -> None:
-        """Нажать пункт ``n`` в просьбе Antigravity, пока на экране именно она (``sig``). Субагенту отвечают клавишами
-        программы (antigravity.google/docs/subagents): «Да» — ctrl+k, «Нет» — alt+j, пункт 2, Esc — назад к чату."""
+        """Нажать пункт ``n`` в просьбе Antigravity, пока на экране именно она (``sig`` из ``ask_full``). Помощнику
+        отвечают клавишами программы (antigravity.google/docs/subagents): «Да» — ctrl+k, «Нет» — alt+j, пункт 2,
+        Esc — назад к чату. Его карточка уже открыта — сразу пункт."""
         with self.hold(wid):
-            ask = self.agy_ask(self.tmux.screen(wid, 60))
+            ask = self.ask_full(wid, fresh=True)
             if not ask or (sig and sig != ask["sig"]) or {"n": n} not in [o["send"] for o in ask["options"]]:
                 raise ValueError(self.CHANGED)
             if not ask.get("sub"):
                 return self.tmux.keys(wid, n)
-            if n == "1":
-                return self.tmux.keys(wid, "C-k")
-            self.tmux.keys(wid, "M-j")
-            if not self._agy_wait(wid, True):
-                raise ValueError("Antigravity не открыл запрос субагента — попробуйте ещё раз")
-            self.tmux.keys(wid, "2")
-            self._agy_wait(wid, False)
-            self.tmux.keys(wid, "Escape")                 # из карточки субагента — назад к чату
+            if not ask.get("card"):
+                if n == "1":
+                    return self.tmux.keys(wid, "C-k")
+                self.tmux.keys(wid, "M-j")
+                if not self._agy_wait(wid, True):
+                    raise ValueError(self.AGY_STUCK)
+                card = self.ask_full(wid, fresh=True) or {}
+                if not ask.get("cut") and card.get("card") and not card.get("cut") and any(
+                        card.get(k) != ask.get(k) for k in ("target", "fields")):
+                    self.tmux.keys(wid, "Escape")         # пока открывали, помощник попросил другое
+                    raise ValueError(self.CHANGED)
+            self.tmux.keys(wid, n)
+            gone = self._agy_wait(wid, False)
+            if not gone or any(self.AGY_BACK.search(x) for x in self.tmux.screen(wid, 60)[-3:]):
+                self.tmux.keys(wid, "Escape")             # назад к чату; в самом чате Esc прервал бы работу агента
+            if not gone:
+                raise ValueError(self.AGY_STUCK)
             return None
 
-    AGY_WAIT = 4.0                                  # с: карточка субагента открывается и закрывается сразу
+    AGY_WAIT = 4.0                                  # с: карточка помощника открывается и закрывается сразу
+    AGY_STUCK = "Antigravity не открыл запрос помощника — попробуйте ещё раз"
+    AGY_BACK = re.compile(r"· esc back\s*$")        # после ответа на карточке — ход работы помощника
 
     def _agy_wait(self, wid: str, shown: bool) -> bool:
-        """Дождаться, пока на экране появится (или пропадёт) «Approval Required»."""
+        """Дождаться, пока карточка помощника появится на экране (или пропадёт с него). «Approval Required» при длинном
+        задании — за краем окна, поэтому смотрим и на подвал карточки."""
         end = time.time() + self.AGY_WAIT
         while time.time() < end:
-            if any("Approval Required" in x for x in self.tmux.screen(wid, 60)) == shown:
+            if any("Approval Required" in x or humanize.AGY_CARD.match(x)
+                   for x in self.tmux.screen(wid, 60)) == shown:
                 return True
             time.sleep(0.2)
         return False
@@ -432,8 +431,10 @@ class WindowsPart:
         self.economy_model(w)                               # неделя ≥ 70 % или прогноз > 100 %: Opus → Sonnet
         sends = getattr(self, "sends", None)               # строка статуса: «Отправлено» → «Доставлено» (activity.py)
         deliv = getattr(self, "deliv", None)
-        if sends:
-            sends.sent(w["id"], text)
+        last = getattr(self.tmux, "last_paste", None)
+        if last is not None:
+            last.r = None
+        rec = sends.sent(w["id"], text) if sends else {}
         if w.get("sleep"):                                  # спит (claude-sleep): не ждём «❯» — будим этим текстом
             with self.hold(w["id"]):
                 self.tmux.wake(w["id"], text)
@@ -445,10 +446,9 @@ class WindowsPart:
         try:
             with self.hold(w["id"]):
                 self.ready_for_text(w["id"])
-                last = getattr(self.tmux, "last_paste", None)
-                if last is not None:
-                    last.r = None
                 h = harness.of(w)
+                # ответ на вопрос Antigravity своими словами: в разговор отдельным сообщением он не попадёт
+                mine = h.name == "antigravity" and humanize.agy_typing(self.tmux.screen(w["id"], 40)) is not None
                 box = {"box": lambda: h.input_box(self.tmux.screen(w["id"], 40))} if h.BOX_SURE else {}
                 ok = self.tmux.paste(w["id"], text, **box) is not False
                 r = dict(getattr(last, "r", None) or {"ok": ok, "result": "sent" if ok else "stuck"})
@@ -457,12 +457,16 @@ class WindowsPart:
                 if not r["ok"]:                                  # Enter не прошёл и после повторов
                     raise NotReady("текст остался в поле ввода сессии и не отправлен — откройте «Экран» и нажмите "
                                    "Enter или отправьте ещё раз")
+                if mine and last is not None:
+                    last.r = {**r, "answer": True}               # ``panel.confirm_delivery``: искать его там не нужно
         except Exception:
             if sends:
                 sends.failed(w["id"])
             raise
         if sends:
             sends.delivered(w["id"])
+            if mine:
+                sends.taken(w["id"], rec["sent_at"])
         if deliv and self.RECHECK:
             threading.Thread(target=self.recheck_safe, args=(w, text, src), daemon=True).start()
         return True                                         # вставка прошла — «Доставлено в сессию»
@@ -1133,7 +1137,7 @@ class WindowsPart:
         if not n and key not in ("Enter", "Escape"):
             return
         try:
-            ask = humanize.parse(self.tmux.screen(wid, 60))
+            ask = self.ask_full(wid)
             yn = funnel.choice(ask, n=n, key=key)
         except Exception:
             return

@@ -28,6 +28,8 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+from gas_pult import jsonl
+
 SCHEMA = 1
 KEEP_DAYS = 400
 EVENTS = ("login", "send", "first_reply", "yes", "no")
@@ -210,19 +212,7 @@ class Funnel:
 
     # ---------- чтение ----------
     def read(self) -> list[dict]:
-        try:
-            lines = self.path.read_text(encoding="utf-8").splitlines()
-        except OSError:
-            return []
-        out = []
-        for x in lines:
-            try:
-                r = json.loads(x)
-            except ValueError:
-                continue
-            if isinstance(r, dict) and r.get("ev") in EVENTS:
-                out.append(r)
-        return out
+        return [r for r in jsonl.rows(self.path) if r.get("ev") in EVENTS]
 
 
 def report(events: list[dict], days: int = 30, space: str | None = None, now: float | None = None) -> dict:

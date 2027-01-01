@@ -16,6 +16,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 
 import pytest
+from fakeproc import guard
 
 from gas_pult import transcripts, webapp, webauth
 from gas_pult.config import Config
@@ -46,6 +47,7 @@ def env(tmp_path, monkeypatch):
     fake = tmp_path / "bin" / "claude"
     fake.parent.mkdir()
     fake.write_text(FAKE)
+    guard(fake)
     fake.chmod(0o755)
     proj = tmp_path / "shtap"
     proj.mkdir()

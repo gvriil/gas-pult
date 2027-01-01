@@ -30,6 +30,7 @@ from typing import BinaryIO, ClassVar
 from gas_pult import (
     ago,
     agy_journal,
+    askfull,
     balance,
     chatmcp,
     chatmode,
@@ -41,7 +42,6 @@ from gas_pult import (
     gate,
     guest_agents,
     harness,
-    humanize,
     logins,
     models,
     notifylevel,
@@ -76,7 +76,6 @@ from gas_pult.people import has_telegram
 from gas_pult.session_ops import NeedForce
 from gas_pult.space_alt import ALT_AGENTS
 from gas_pult.telegram import TelegramError
-from gas_pult.tmux import trust_keys
 
 
 def effort_ok(profile: str | None, model: str | None = "") -> bool:
@@ -125,9 +124,10 @@ class SessionsPart:
         cache[path] = (now, b)
         return b
 
-    def sessions(self, pool: str | None = "owner", who: str | None = "owner") -> list[dict]:
+    def sessions(self, pool: str | None = "owner", who: str | None = "owner", only=None) -> list[dict]:
         """``pool`` — чей расход показывать на карточках (``cost``): «owner» или ID участника; None — ничей.
-        ``who`` — чьи закрепления (``pinned``): «owner» или Telegram ID человека (``H.pinner``)."""
+        ``who`` — чьи закрепления (``pinned``): «owner» или Telegram ID человека (``H.pinner``).
+        ``only`` — номера окон, которые нужны (фокус-ссылка видит одно-два): экран, журнал и git остальных не читаем."""
         self.balance_watch()
         st = self.pult.state()
         act, out, paused = st.get("active"), [], st.get("cost_paused") or {}
@@ -136,7 +136,7 @@ class SessionsPart:
         by_of = {w["id"]: str(w.get("by") or "") for w in wins}
         mine = (self.people.notify_levels(int(who))                  # свои уровни уведомлений человека
                 if str(who or "").lstrip("-").isdigit() else None)
-        for w in wins:
+        for w in wins if only is None else [w for w in wins if w["id"] in only]:
             def branch(path=w["path"]) -> str:
                 return self.branch_of(path)
             if w.get("stopped"):                     # Claude завершился, в окне оболочка — «остановлена»
@@ -486,8 +486,10 @@ class SessionsPart:
 
     def confirm_delivery(self, w: dict, mid: str, text: str, baseline: int):
         """Следить в фоне, появилось ли сообщение в разговоре (не «поле опустело»). Нет за 30 с простоя —
-        ``unconfirmed``: панель покажет «Не дошло» с повтором. Команды «/…» агент в ленту не пишет."""
-        if not outbox.watchable(text):
+        ``unconfirmed``: панель покажет «Не дошло» с повтором. Команды «/…» агент в ленту не пишет, свой ответ на
+        вопрос Antigravity — тоже (``Pult.to_claude`` в этом же потоке)."""
+        pasted = getattr(getattr(self.tmux, "last_paste", None), "r", None) or {}
+        if not outbox.watchable(text) or pasted.get("answer"):
             return self.outbox_mark(mid, "confirmed")
         self.outbox_mark(mid, "pasted")
         if not self.CONFIRM:
@@ -764,54 +766,18 @@ class SessionsPart:
         return f"вход не подтвердился: {status['state'] if status else 'сервер не найден'} — попробуйте ещё раз"
 
     def select(self, w: dict, target: str, n: str = "", go: bool = True, sig: str = "") -> list[str]:
-        """Пункт меню: двигаем ❯ стрелками до строки с этим текстом (или номером n) и жмём Enter; go=False — только
-        выделить. Цифрой не выбираем — не всякое меню Claude её принимает. Выше меню бывают прошлые сообщения с «❯»
-        и «1. …» — номер ищем снизу (меню внизу экрана), а выделение — ближайшее к пункту. ``sig`` — на какую просьбу
-        субагента отвечают: сменилась, пока человек нажимал, — не нажимаем."""
-        target = target.strip()[:200]
-        if harness.of(w).name == "antigravity" and humanize.subagent(self.tmux.screen(w["id"], 60)):
-            if go:                                      # просьба субагента — не меню: у неё свои клавиши
-                self.pult.agy_answer(w["id"], n, sig)
+        """Нажать пункт меню (``askfull.choose``) по тексту или номеру ``n``; ``go=False`` — только выделить. ``sig`` —
+        на какую просьбу отвечают: сменилась, пока человек читал и нажимал, — не нажимаем."""
+        agy, wid = harness.of(w).name == "antigravity", w["id"]
+        ask = (self.pult.ask_full(wid) if agy else None) or {}
+        if ask.get("sub") or (go and n and ask.get("by")):
+            if go:                                      # у просьбы помощника меню нет, у остальных пункт — цифрой
+                self.pult.agy_answer(wid, n, sig)
                 time.sleep(1.5)
-            return self.tmux.screen(w["id"], 40)
-        mark = "[❯>]" if harness.of(w).name == "antigravity" else "❯"     # выбранный пункт: у Antigravity «> 1. …»
-        with self.pult.hold(w["id"]):
-            for _ in range(30):
-                lines = self.tmux.screen(w["id"], 60)
-                if n.isdigit():
-                    num = re.compile(rf"^\s*({mark}\s*)?{int(n)}\.\s")
-                    tgt = next((i for i in reversed(range(len(lines))) if num.match(lines[i])), None)
-                    sel = next((i for i in reversed(range(len(lines))) if re.match(rf"^\s*{mark}\s*\d+\.\s", lines[i])),
-                               None)
-                else:
-                    # точный текст пункта — снизу: меню внизу экрана, а слово («Continue») бывает и в переписке выше
-                    tgt = next((i for i in reversed(range(len(lines)))
-                                if target and lines[i].replace("❯", "").strip() == target), None)
-                    if tgt is None:
-                        tgt = next((i for i, x in enumerate(lines) if target and target in x), None)
-                    if tgt is None and target:                # узкое окно перенесло пункт на две строки
-                        tgt = next((i for i, x in enumerate(lines) if len(c := x.replace("❯", "").strip()) >= 6
-                                    and target.startswith(c)), None)
-                    marks = [i for i, x in enumerate(lines) if "❯" in x]
-                    sel = min(marks, key=lambda i: abs(i - tgt)) if marks and tgt is not None else None
-                if (sel is None or tgt is None) and re.match(r"Yes, I trust", target, re.I) and \
-                        (keys := trust_keys("\n".join(lines))):   # «Да, доверяю» — как автоответ (25.11)
-                    for k in keys:
-                        self.tmux.keys(w["id"], k)
-                        time.sleep(0.1)
-                    time.sleep(1.5)
-                    return self.tmux.screen(w["id"], 40)
-                if sel is None or tgt is None:
-                    raise ValueError("пункт не найден на экране — обновите экран")
-                if sel == tgt:
-                    if not go:
-                        return lines[-40:]
-                    self.tmux.keys(w["id"], "Enter")
-                    time.sleep(1.5)
-                    return self.tmux.screen(w["id"], 40)
-                self.tmux.keys(w["id"], "Down" if tgt > sel else "Up")
-                time.sleep(0.25)
-        raise ValueError("не получилось выбрать этот пункт — выберите стрелками ↑ ↓ и ⏎")
+            return self.tmux.screen(wid, 40)
+        with self.pult.hold(wid):                       # выбранный пункт: у Antigravity «> 1. …»
+            return askfull.choose(self.tmux, wid, target, n, go, "[❯>]" if agy else "❯",
+                                  same=(lambda: self.pult.same_ask(wid, sig)) if sig else None)
 
     @staticmethod
     def _space_profile(slug: str) -> str:
@@ -1781,7 +1747,8 @@ class SessionsPart:
 
     def focus_roots(self, rec: dict) -> list[str]:
         """Откуда фокус-ссылке можно брать картинки ленты: папка её чата или проекта и папка этого проекта на Google
-        Диске (``<проект>/Входящие``, #217). inbox пульта и Диск целиком — нет: там файлы других чатов владельца."""
+        Диске целиком (``~/drive/<проект>``, #217; не только «Входящие»). inbox пульта и остальной Диск — нет: там
+        файлы других чатов владельца."""
         roots = []
         paths = [rec.get("path") or ""]
         if kids := self.focus_spawned(rec):              # окна, открытые агентом из чата ссылки, — и их папки
