@@ -28,6 +28,14 @@ def v1(base, path, tok="", body=None, method=None):
         return e.code, json.loads(e.read() or b"{}")
 
 
+def logged(f, n, wait=10.0):
+    """Ждём ``n``-ю строку журнала: её пишет поток запроса уже после ответа."""
+    end = time.monotonic() + wait
+    while not (f.exists() and len(f.read_text().splitlines()) >= n):
+        assert time.monotonic() < end, f"в журнале нет строки {n}"
+        time.sleep(0.01)
+
+
 def issue(base, owner_tok, **kw):
     code, d = call(base, "/api/apitokens/new", {"name": "1С Бухгалтерия", **kw}, owner_tok)
     assert code == 200, d
@@ -170,15 +178,14 @@ def test_log_without_bodies(server, monkeypatch):
     p, base, *_ = server
     monkeypatch.setattr(p, "send", lambda w, text, mid="": False)
     d = issue(base, p.auth.issue(1), write=True)
-    v1(base, "send", d["token"], {"w": "@1", "text": "Секретный текст клиента"})
-    v1(base, "history?w=@1&q=" + urllib.parse.quote("Иванов"), d["token"])
-    v1(base, "keys", d["token"])
-    v1(base, "sessions", "gpa_nope")
     f = p.cfg.data / "api-tokens-log.jsonl"
-    for _ in range(50):                                      # строка журнала пишется сразу после ответа
-        if len(f.read_text().splitlines()) >= 4:
-            break
-        time.sleep(0.02)
+    asks = [("send", d["token"], {"w": "@1", "text": "Секретный текст клиента"}),
+            ("history?w=@1&q=" + urllib.parse.quote("Иванов"), d["token"]),
+            ("keys", d["token"]),
+            ("sessions", "gpa_nope")]
+    for n, ask in enumerate(asks, 1):
+        v1(base, *ask)
+        logged(f, n)                                         # строка — после ответа: иначе следующий вызов обгонит
     raw = f.read_text()
     assert os.stat(f).st_mode & 0o777 == 0o600
     assert "Секретный" not in raw and "Иванов" not in raw and "%D0" not in raw
