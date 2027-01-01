@@ -463,7 +463,7 @@ export async function open() {
       <section class="ov-card" id="ovSpend"></section><section class="ov-card" id="ovRec"></section></div>
     <section class="ov-card" id="ovDeps"></section>
     <section id="ovSecs"></section><section class="ov-card" id="ovEv"></section><footer class="ov-foot" id="ovFoot"></footer></div>`;
-  const onKey = (e) => { if (e.key === "Escape" && !POP_KIND && !document.querySelector(".sheet-bg") && bg.isConnected) close(); };
+  const onKey = (e) => { if (e.key === "Escape" && !POP_KIND && !escTop && bg.isConnected) close(); };
   document.addEventListener("keydown", onKey);                     // Esc — где бы ни был фокус
   bg._off = () => document.removeEventListener("keydown", onKey);
   bg.addEventListener("pointermove", (e) => hover(bg, e));

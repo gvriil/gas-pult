@@ -1140,10 +1140,10 @@ function close() {
 }
 const esc2 = (e) => {
   if (e.key !== "Escape" || e.defaultPrevented) return;
-  if (document.querySelector(".ask-bg")) return;
   if (document.querySelector(".pop")) { if (typeof closePop === "function") closePop(); return; }
+  if (escTop && escTop !== cardSheet) return;        // вопрос, лист или картинку поверх закрыло это же нажатие
   if (cardSheet) return closeCard();
-  if (!document.querySelector(".sheet-bg")) close();
+  close();
 };
 
 export async function open() {
