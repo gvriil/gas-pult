@@ -486,6 +486,9 @@ def cmd_offer(a):
             print(f"✓ Предложение: {path} (0600)")
             print(f"  Ссылка: {base}/offer/{code}" if base else
                   f"  Путь: /offer/{code} — перед ним адрес панели (--url https://…)")
+            o = offers.load(code)
+            print("  ⚠️ Срок уже прошёл: ссылка отвечает 404. Поправьте expires в файле." if not o else
+                  f"  Действует до {offers.expires_text(o)}" if o["expires"] else "  Без срока")
             print("  Отозвать: gas-pult offer revoke " + code)
         elif a.action == "list":
             items = offers.listing()
