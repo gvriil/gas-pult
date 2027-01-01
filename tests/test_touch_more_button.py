@@ -5,9 +5,11 @@
 import re
 from pathlib import Path
 
+from webtext import read_page
+
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
 CSS = (WEB / "css" / "components.css").read_text(encoding="utf-8")
-INDEX = (WEB / "index.html").read_text(encoding="utf-8")
+INDEX = read_page(WEB / "index.html")
 
 
 def test_more_button_visible_without_hover():

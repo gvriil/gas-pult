@@ -1,7 +1,9 @@
 """Владелец 20.11: новый чат прямо в проекте («+» у проекта) и мягкое выделение строк панели — без резких цветов."""
 from pathlib import Path
 
-INDEX = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+from webtext import read_page
+
+INDEX = read_page(Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html")
 
 
 def test_plus_on_project_opens_new_chat_in_it():

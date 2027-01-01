@@ -2,8 +2,10 @@
 «Новый чат», как Inbox в Linear; «Пригласить человека» — в «Настройках». Полоса наверху — без «Брифинг» и «Задачи»."""
 from pathlib import Path
 
+from webtext import read_page
+
 WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
-PAGE = (WEB / "index.html").read_text(encoding="utf-8")
+PAGE = read_page(WEB / "index.html")
 
 
 def test_nav_rows_and_menu():

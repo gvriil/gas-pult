@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from fakeproc import guard
 from test_tenant_testers import OWNER, call, wait, world  # noqa: F401
+from webtext import read_page
 
 from gas_pult import access, api_spec, spaces, tenants, transcripts
 
@@ -86,7 +87,7 @@ def test_panel_uses_the_one_address_for_chats():
     assert '"/api/chat/delete"' in js and '{ url: "/api/chat/restore" }' in js and "/api/space/chat/restore" not in js
     gone = "/api/space/chat/restore"
     assert gone not in access.SPACE_OK and gone not in api_spec.scan()
-    html = (Path(__file__).parent.parent / "src/gas_pult/web/index.html").read_text(encoding="utf-8") + MOVED
+    html = read_page(Path(__file__).parent.parent / "src/gas_pult/web/index.html") + MOVED
     assert 'api("/api/chat/restore", ssBody(slug' in html and "/api/space/chat/restore" not in html
 
 
@@ -108,7 +109,7 @@ def test_one_trash_list_for_member_and_owner(chat):
 
 def test_panel_offers_trash_command_in_space():
     from pathlib import Path
-    html = (Path(__file__).parent.parent / "src/gas_pult/web/index.html").read_text(encoding="utf-8") + MOVED
+    html = read_page(Path(__file__).parent.parent / "src/gas_pult/web/index.html") + MOVED
     assert '(own || rw && !FOCUS) && { id: "trash"' in html
 
 

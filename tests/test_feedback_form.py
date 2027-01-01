@@ -8,6 +8,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+from webtext import read_page
 
 from gas_pult import features, feedback, webapp, webauth
 from gas_pult.config import Config
@@ -93,7 +94,7 @@ def test_entry_points_and_marks():
     st = (WEB / "js/settings.js").read_text(encoding="utf-8")
     assert '{ label: "Отзыв", icon: "chat"' in st and 'part("feedback")' in st
     html = (
-        (WEB / "index.html").read_text(encoding="utf-8")
+        read_page(WEB / "index.html")
         + (WEB / "index.html").with_name("js").joinpath("sheets.js").read_text(encoding="utf-8")
     )
     assert 'id: "feedback", label: "Отзыв"' in html

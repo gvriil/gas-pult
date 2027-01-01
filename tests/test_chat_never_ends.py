@@ -2,8 +2,10 @@
 первое сообщение будит его само, без «Перезапустить» и «Продолжить»; не проснулся — причина и «Попробовать ещё»."""
 from pathlib import Path
 
+from webtext import read_page
+
 WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
-INDEX = (WEB / "index.html").read_text(encoding="utf-8") + (WEB / "js/projviews.js").read_text(encoding="utf-8")
+INDEX = read_page(WEB / "index.html") + (WEB / "js/projviews.js").read_text(encoding="utf-8")
 
 
 def test_one_quiet_sleep_state():

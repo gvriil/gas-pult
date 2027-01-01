@@ -7,12 +7,13 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+from webtext import read_page
 
 WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
 
 
 def test_code():
-    page = (WEB / "index.html").read_text(encoding="utf-8")
+    page = read_page(WEB / "index.html")
     assert 'const palOpen = () => split() ? part("palette").then((m) => m.open()) : navSearch(true);' in page
     js = (WEB / "js/palette.js").read_text(encoding="utf-8")
     assert "const acts = palCmds().map(" in js

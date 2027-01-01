@@ -8,6 +8,7 @@ from pathlib import Path
 
 from test_project_chats import call
 from test_project_chats import server as server
+from webtext import read_page
 
 from gas_pult import agy_journal
 
@@ -41,7 +42,7 @@ def test_rename_antigravity_chat_without_tmux_sid_tag(server, monkeypatch, tmp_p
 
 def test_p0_submenu_and_bug_fixes_in_web_sources():
     """Статическая проверка исправлений P0/P1 багов в web/index.html и web/js/*.js."""
-    idx = (WEB / "index.html").read_text(encoding="utf-8")
+    idx = read_page(WEB / "index.html")
     # Размер ядра строго в лимите test_ui_parts
     assert len(idx.encode("utf-8")) < 770_000
 
