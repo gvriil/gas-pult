@@ -37,7 +37,7 @@ const ID = {
   google: "google", antigravity: "google", gemini: "google",
   openrouter: "openrouter", deepseek: "deepseek", zai: "zai", nvidia: "nvidia",
   yandex: "yandex", yandexgpt: "yandex", gigachat: "gigachat",
-  telegram: "telegram", whatsapp: "whatsapp", mailru: "mailru", vk: "vk", signal: "signal", max: "max",
+  telegram: "telegram", whatsapp: "whatsapp", mailru: "mailru", vk: "vk", signal: "signal", max: "max", maxweb: "max", "vk-personal": "vk",
   notion: "notion", gmail: "gmail", gcal: "googlecalendar", gdrive: "googledrive", drive: "googledrive",
   linear: "linear", atlassian: "jira", jira: "jira", confluence: "confluence",
   figma: "figma", github: "github", homeassistant: "homeassistant", icloud: "icloud",

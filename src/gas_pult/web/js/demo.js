@@ -1598,6 +1598,7 @@ function demoMail(key, b) {
   if (key === "/api/mailbox/detect") return /outlook|hotmail|live\./.test(dom) ? { service: "outlook", title: "Outlook", oauth: true, manual: false, note: "Пароли приложений по IMAP не принимаются." }
     : /gmail/.test(dom) ? { service: "gmail", title: "Gmail", imap: "imap.gmail.com", smtp: "smtp.gmail.com", pw_url: "https://myaccount.google.com/apppasswords", note: "Нужна двухэтапная проверка Google.", oauth: false, manual: false }
     : /yandex/.test(dom) ? { service: "yandex", title: "Яндекс Почта", imap: "imap.yandex.ru", smtp: "smtp.yandex.ru", pw_url: "https://id.yandex.ru/security/app-passwords", note: "", oauth: false, manual: false }
+    : /icloud|^me\.com|^mac\.com/.test(dom) ? { service: "icloud", title: "iCloud Почта", imap: "imap.mail.me.com", smtp: "smtp.mail.me.com", pw_url: "https://account.apple.com/account/manage", note: "Пароль для приложений — в разделе «Вход и безопасность».", oauth: false, manual: false }
     : { service: "", title: "", oauth: false, manual: true };
   if (key === "/api/mailbox/connect") { m.push({ box: "demo", who: "d***@" + dom, host: "imap." + dom, last_sync: 0, receive: { ok: true }, send: { ok: true }, state: "connected" }); return { state: "connected", receive: { ok: true }, send: { ok: true }, box: "demo" }; }
   if (key === "/api/mailbox/revoke") { demoApi.mail = m.filter((x) => x.box !== b.box); return { ok: true }; }

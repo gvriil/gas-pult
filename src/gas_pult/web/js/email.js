@@ -1,6 +1,7 @@
 // «Почта для входа и оповещений» (настройки) — часть по требованию (#191): вынесена из ядра, открывается редко.
 
 async function emailSheet() {
+  const par = fromSheet();                             // «Назад» — в лист «Почта» или «Настройки», откуда пришли
   let d; try { d = await api("/api/email"); } catch (e) { return toast(e.message, 4000); }
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("settings.email");
   let step = d.address ? "view" : "addr", addr = "", timer = null;
@@ -17,7 +18,7 @@ async function emailSheet() {
          ${step === "code" ? `<div class="field" style="margin:0 16px 0"><label for="emsCode">Код из письма</label><input id="emsCode" class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"></div>` : ""}
          <p class="note" id="emsErr" style="margin:8px 16px 0">${step === "code" ? "Код отправлен на " + esc(addr) + ". Он действует 10 минут." : "Пришлём код, чтобы убедиться, что адрес ваш."}</p>
          <div class="row2"><button class="btn ghost" data-close>Отмена</button><button class="btn" id="emsGo">${step === "code" ? "Подтвердить" : "Прислать код"}</button></div>`;
-    bg.innerHTML = `<div class="sheet" role="dialog"><h3>Почта для входа и оповещений</h3>${body}${d.enabled && step === "view" || !d.enabled ? '<button class="cancel" data-close>Закрыть</button>' : ""}</div>`;
+    bg.innerHTML = `<div class="sheet" role="dialog">${backBtn(par)}<h3>Почта для входа и оповещений</h3>${body}${d.enabled && step === "view" || !d.enabled ? '<button class="cancel" data-close>Закрыть</button>' : ""}</div>`;
     const go = bg.querySelector("#emsGo");
     if (go) go.onclick = () => busy(go, "Минуту…", async () => {
       try {
@@ -29,6 +30,7 @@ async function emailSheet() {
     if (inp) inp.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); go.click(); } };
   };
   bg.addEventListener("click", async (e) => {
+    if (par && e.target.closest("[data-back]")) { clearInterval(timer); bg.remove(); return par.open(); }
     if (e.target === bg || e.target.closest("[data-close]")) { clearInterval(timer); return bg.remove(); }
     const b = e.target.closest("[data-em]"); if (!b) return;
     const k = b.dataset.em;

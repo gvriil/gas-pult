@@ -27,6 +27,8 @@ const st = (id) => D.services.find((s) => s.id === id) || {};
 const spaceNote = () => meta?.space ? '<p class="note">Канал подключается к вашему пространству: его видят помощник и люди этого пространства.</p>' : "";
 const res = (kind, icon, text) => `<div class="result ${kind}">${ic(icon)}<span>${text}</span></div>`;
 
+// Код плитки — для складывания (js/connfold.js), слова — для поиска по «Подключениям»
+const code = (c) => `data-cn="msg:${esc(c.id)}" data-s="${esc([c.title, c.about, c.id].join(" ").toLowerCase().replace(/ё/g, "е"))}"`;
 export async function section(box) {
   BOX = box;
   try { D = await api("/api/messengers"); } catch (e) {                           // T380: не пропадаем молча — причина и «Повторить»
@@ -36,9 +38,9 @@ export async function section(box) {
   }
   box.innerHTML = `<p class="note">Ваш аккаунт. Модель читает чаты; отправить может только черновиком — после вашего «Да». Новые сообщения — во «Входящих».</p>
     <div class="tiles">${D.catalog.map((c) => {
-      if ((c.kind === "off" || card(c.id).state === "unavailable") && !st(c.id).connected) return `<div class="tile" aria-disabled="true"><div class="tl-head">${mono(c.title, c.id)}<span>${esc(c.title)}</span></div><small>${esc(c.about)}</small></div>`;
+      if ((c.kind === "off" || card(c.id).state === "unavailable") && !st(c.id).connected) return `<div class="tile" aria-disabled="true" ${code(c)}><div class="tl-head">${mono(c.title, c.id)}<span>${esc(c.title)}</span></div><small>${esc(c.about)}</small></div>`;
       const s = st(c.id);
-      return `<button class="tile${s.connected ? " on" : ""}" data-msg="${esc(c.id)}"><div class="tl-head">${mono(c.title, c.id)}<span>${esc(c.title)}</span></div>
+      return `<button class="tile${s.connected ? " on" : ""}" data-msg="${esc(c.id)}" ${code(c)}><div class="tl-head">${mono(c.title, c.id)}<span>${esc(c.title)}</span></div>
         <small>${s.connected ? lampHtml(s) + " · " + esc(s.who) : s.shared ? "Уже подключён для ваших агентов — осталось показать в пульте" : esc(c.about)}</small>${c.kind === "risk" ? '<small class="chip bad msg-un">неофициально</small>' : ""}</button>`;
     }).join("")}</div>`;
   restartBar(box);

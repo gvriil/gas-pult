@@ -78,6 +78,7 @@ const pname = (s) => s.name.replace(/^claude\.ai /, "").replace(/^plugin:[^:]+:/
 const chip = (st) => ({
   on: `<small class="chip ok cn-st">${ic("check", "s16")}подключено</small>`,
   err: '<small class="chip bad cn-st">ошибка</small>',
+  auth: '<small class="chip s-approval cn-st">нужен вход</small>',
   off: '<small class="chip cn-st">не подключено</small>',
   wait: '<small class="chip cn-st">проверяю…</small>',
   info: '<small class="chip cn-st">официальный путь</small>',
@@ -97,22 +98,23 @@ export function serverOf(p, srv) {
   const xs = (srv || []).filter((s) => (p.names || [p.id]).includes(s.name));
   return xs.find((s) => s.ok) || xs[0] || null;
 }
+const down = (s) => /auth/i.test(s.state || "") ? "auth" : "err";   // «нужен вход» — не «ошибка»: человеку делать разное
 function items(d) {
   const srv = d.servers, out = [];
-  const presetSt = (p) => { const s = serverOf(p, srv); return !srv ? "wait" : !s ? "off" : s.ok ? "on" : "err"; };
+  const presetSt = (p) => { const s = serverOf(p, srv); return !srv ? "wait" : !s ? "off" : s.ok ? "on" : down(s); };
   const connSt = (c) => {
     if (!srv) return "wait";
     const s = srv.filter((x) => x.name.startsWith("claude.ai ") && low(x.name).includes(low(c.match)));
-    return s.some((x) => x.ok) ? "on" : s.length ? "err" : "off";
+    return s.some((x) => x.ok) ? "on" : s.length ? down(s[0]) : "off";
   };
   const ex = meta?.role === "owner" && !FOCUS ? exReg() : null;
   if (ex) for (const x of [...ex.executors, ...ex.providers]) {   // единый реестр (GAS-79): все исполнители и поставщики со статусом
     // поставщик по ключу — форма ключа (нет ключа, доступен, не проверен); остальное — «Как включить» с нужным действием
     const keyed = x.kind === "provider" && x.key !== undefined && ["available", "not_connected", "unknown"].includes(x.status);
-    out.push({ cat: "ai", attr: keyed ? `data-prof="${esc(x.id)}"` : `data-ex="${esc(x.kind + ":" + x.id)}"`, id: x.id, title: x.title, about: exWhy(x), st: "x", ex: x.status });
+    out.push({ cat: "ai", attr: keyed ? `data-prof="${esc(x.id)}"` : `data-ex="${esc(x.kind + ":" + x.id)}"`, id: x.id, cn: "ex:" + x.kind + ":" + x.id, title: x.title, about: exWhy(x), st: "x", ex: x.status });
   } else if (meta?.role === "owner" && !FOCUS) for (const p of (meta?.profiles || []).filter((x) => x.needs_key)) {
     const no = p.allowed === false;                    // недоступен в стране по условиям поставщика
-    out.push({ cat: "ai", attr: `data-prof="${esc(p.id)}"`, id: p.id, title: p.title, about: no ? p.denied || DENY : p.about || "", st: no ? "no" : p.key ? (p.not_ready ? "err" : "on") : "off" });
+    out.push({ cat: "ai", attr: `data-prof="${esc(p.id)}"`, id: p.id, cn: "prof:" + p.id, title: p.title, about: no ? p.denied || DENY : p.about || "", st: no ? "no" : p.key ? (p.not_ready ? "err" : "on") : "off" });
   }
   // Один сервис — одна строка. Где у сервиса несколько способов (сервер пульта и коннектор claude.ai), строка одна, а способ
   // выбирается в карточке (рекомендуемый — сервер пульта: работает с любым агентом). Коннекторы, у которых другого способа нет,
@@ -124,11 +126,12 @@ function items(d) {
     const way = wayOf[i], ci = way === undefined ? null : d.connectors[way];
     const st = presetSt(p), viaClaude = ci && connSt(ci) === "on";
     out.push({ cat: p.cat || "other", attr: `data-p="${i}"${way === undefined ? "" : ` data-ways="${way + 1}"`}`, id: p.id, title: p.title, about: p.about,
+      cn: "p:" + p.id, own: st, cnw: ci ? "c:" + ci.id : "", wst: ci ? connSt(ci) : "",
       st: st !== "on" && viaClaude ? "on" : st, any: p.providers === "all", ways: way !== undefined });   // работает хотя бы один способ — подключено
   });
-  (d.connectors || []).forEach((c, i) => { if (!Object.values(wayOf).includes(i)) out.push({ cat: c.cat || "other", attr: `data-c="${i}"`, id: c.id, title: c.title, about: c.about, st: connSt(c), claude: true, harness: true }); });
+  (d.connectors || []).forEach((c, i) => { if (!Object.values(wayOf).includes(i)) out.push({ cat: c.cat || "other", attr: `data-c="${i}"`, id: c.id, cn: "c:" + c.id, title: c.title, about: c.about, st: connSt(c), claude: true, harness: true }); });
   const msgSection = CHAN();   // у владельца Telegram, WhatsApp и MAX — в «Мессенджерах» (js/messengers.js)
-  for (const c of d.cards || []) if (!(msgSection && ["telegram", "whatsapp", "max"].includes(c.id)) && !(ex && ["claude", "openai"].includes(c.id))) out.push({ cat: c.cat || "other", attr: `data-card="${esc(c.id)}"`, id: c.id, title: c.title, about: c.about, st: c.state === "off" ? "no" : "info" });
+  for (const c of d.cards || []) if (!(msgSection && ["telegram", "whatsapp", "max"].includes(c.id)) && !(ex && ["claude", "openai"].includes(c.id))) out.push({ cat: c.cat || "other", attr: `data-card="${esc(c.id)}"`, id: c.id, cn: "card:" + c.id, title: c.title, about: c.about, st: c.state === "off" ? "no" : "info" });
   return out;
 }
 const short = (s) => String(s || "").split(":")[0].split(" — ")[0];
@@ -145,11 +148,13 @@ function exReg() {
 const exWhy = (x) => (typeof DICT !== "undefined" && DICT["ex.why." + x.why] != null ? T("ex.why." + x.why, x.vars || {}) : x.reason || "");
 const EX_CLS = { available: "on", temporarily_unavailable: "cn-err", connection_error: "cn-err", blocked_by_policy: "cn-off" };
 const exChip = (st) => `<small class="chip cn-st${st === "available" ? " ok" : ["temporarily_unavailable", "connection_error"].includes(st) ? " bad" : ["needs_auth", "limit_exhausted"].includes(st) ? " s-approval" : ""}">${st === "available" ? ic("check", "s16") : ""}${esc(T("ex.st." + st))}</small>`;
+// Код плитки и состояние способа — для складывания (js/connfold.js); у плитки с двумя способами второй — data-cnw
+const code = (x) => ` data-cn="${esc(x.cn || "")}"${x.ex ? "" : ` data-cnst="${x.own || x.st}"`}${x.cnw ? ` data-cnw="${esc(x.cnw)}" data-cnwst="${x.wst}"` : ""}`;
 function tile(x) {
   const head = `<div class="tl-head">${mono(x.title, x.id)}<span class="tl-title">${esc(x.title)}</span></div>`;
-  if (x.ex) return `<button class="tile ${EX_CLS[x.ex] || ""}" ${x.attr} data-s="${esc(hay(x))}">${head}<small>${esc(x.about)}</small>${exChip(x.ex)}</button>`;
+  if (x.ex) return `<button class="tile ${EX_CLS[x.ex] || ""}" ${x.attr}${code(x)} data-s="${esc(hay(x))}">${head}<small>${esc(x.about)}</small>${exChip(x.ex)}</button>`;
   const cls = x.st === "on" ? "on" : x.st === "err" ? "cn-err" : x.st === "no" ? "cn-off" : "";
-  return `<button class="tile ${cls}" ${x.attr} data-s="${esc(hay(x))}">${head}
+  return `<button class="tile ${cls}" ${x.attr}${code(x)} data-s="${esc(hay(x))}">${head}
     <small>${esc(short(x.about))}</small>${x.claude && dev() ? `<small class="chip space">${esc(T("int.claude.chip"))}</small>` : ""}${x.any && dev() ? `<small class="chip" title="${esc(T("int.any.note"))}">${esc(T("int.any.chip"))}</small>` : ""}${chip(x.st)}</button>`;
 }
 const NOTE_KEY = "gp.hide.connNote", ON_KEY = "gp.fold.connOn";
@@ -166,23 +171,23 @@ export function skeleton() {
 
 // Плитки-входы в «Компьютеры» и «Для бизнеса»: те же условия, что у прежних пунктов настроек (settings.js) — одна логика
 // для владельца, участника и пространства, разница только в правах
-const entry = (go, title, about, hay) => `<button class="tile" data-go="${go}" data-s="${esc(low(title + " " + about + " " + hay))}"><div class="tl-head">${mono(title, go)}<span class="tl-title">${esc(title)}</span></div><small>${esc(about)}</small></button>`;
+const entry = (go, title, about, hay, cn = "go:" + go) => `<button class="tile" data-go="${go}" data-cn="${esc(cn)}" data-s="${esc(low(title + " " + about + " " + hay))}"><div class="tl-head">${mono(title, go)}<span class="tl-title">${esc(title)}</span></div><small>${esc(about)}</small></button>`;
 // Группа «Apple» внутри «Данных» (T297): что и как подключается — честно. Календарь и почта iCloud — сервером, паролем
 // приложения; Напоминания, Заметки и Календарь Мака открытого серверного протокола не имеют — только через Мак человека
 // (мост «Компьютеры», пока у владельца). Нет доступа — неактивная плитка с причиной, а не кнопка-пустышка.
 // Недоступная плитка человеку (не владельцу): «Попросить администратора» — запрос уходит владельцу через отзыв (T547)
 const askBtn = (title) => meta?.role && !["owner", "viewer"].includes(meta.role) && !FOCUS
   ? `<button class="btn ghost sm" type="button" data-askadm="${esc(title)}">${LANG === "en" ? "Ask the administrator" : "Попросить администратора"}</button>` : "";
-const off = (title, about, hay, id) => `<div class="tile cn-off" aria-disabled="true" data-s="${esc(low(title + " " + about + " " + hay))}"><div class="tl-head">${mono(title, id)}<span class="tl-title">${esc(title)}</span></div><small>${esc(about)}</small>${askBtn(title)}</div>`;
+const off = (title, about, hay, id, cn = "") => `<div class="tile cn-off" aria-disabled="true" data-cn="${esc(cn)}" data-s="${esc(low(title + " " + about + " " + hay))}"><div class="tl-head">${mono(title, id)}<span class="tl-title">${esc(title)}</span></div><small>${esc(about)}</small>${askBtn(title)}</div>`;
 export function appleGroup(d) {
   if (d.focus || meta?.role === "viewer") return "";
   const owner = meta?.role === "owner" && !meta?.space, mac = (title, about, hay, id) => owner
-    ? entry("bridge", title, about, hay + " apple мак mac мост")
-    : off(title, "Нужен ваш Mac с мостом «Компьютеры» — пока только у владельца", hay + " apple мак mac", id);
+    ? entry("bridge", title, about, hay + " apple мак mac мост", "apple:" + id)
+    : off(title, "Нужен ваш Mac с мостом «Компьютеры» — пока только у владельца", hay + " apple мак mac", id, "apple:" + id);
   const tiles = [
     entry("icloud", "Календарь iCloud", meta?.space ? "Apple ID и пароль приложения — только чтение; хранится у вашего пространства" : "Apple ID и пароль приложения — только чтение; пароль хранится у вас", "календарь icloud apple события"),
     CHAN() ? entry("mailicloud", "Почта iCloud", "адрес и пароль приложения; письма читаются, отправка — после «Да»", "почта icloud apple письма mail")
-      : off("Почта iCloud", "Почту подключает владелец пульта", "почта icloud apple письма mail", "mail"),
+      : off("Почта iCloud", "Почту подключает владелец пульта", "почта icloud apple письма mail", "mail", "go:mailicloud"),
     mac("Напоминания", "через ваш Mac: читать списки, новое — после «Да»", "напоминания reminders задачи", "reminders"),
     mac("Заметки", "через ваш Mac: читать, новая — после «Да»", "заметки notes", "notes"),
     mac("Календарь Mac", "через ваш Mac: события за период", "календарь mac события", "cal")].join("");
@@ -206,15 +211,16 @@ export function goTiles(id, d) {
   return "";
 }
 
+export async function askAdmin(title) {                 // просьба уходит владельцу через отзыв (T547)
+  try { await api("/api/feedback", { text: (LANG === "en" ? "Please connect: " : "Прошу подключить: ") + title, screen: "подключения" }); toast(LANG === "en" ? "Request sent" : "Запрос отправлен", 3500); }
+  catch (err) { toast(errText(err, LANG === "en" ? "Could not send the request" : "Не получилось отправить просьбу"), 4000); }
+}
 export function render(box, d, keep) {
   if (!box.__go) {                                     // входы в «Компьютеры» и «Токены» — свои листы
     box.__go = 1;
     box.addEventListener("click", (e) => {
       const ask = e.target.closest("[data-askadm]");
-      if (ask) return busy(ask, "…", async () => {
-        try { await api("/api/feedback", { text: (LANG === "en" ? "Please connect: " : "Прошу подключить: ") + ask.dataset.askadm, screen: "подключения" }); toast(LANG === "en" ? "Request sent" : "Запрос отправлен", 3500); }
-        catch (err) { toast(errText(err, LANG === "en" ? "Could not send the request" : "Не получилось отправить просьбу"), 4000); }
-      });
+      if (ask) return busy(ask, "…", () => askAdmin(ask.dataset.askadm));
       const g = e.target.closest("[data-go]"); if (!g) return;
       if (g.dataset.go === "bridge") part("bridge").then(() => bridgeSheet());
       else if (g.dataset.go === "apitokens") part("apitokens").then((m) => m.open());
@@ -223,7 +229,7 @@ export function render(box, d, keep) {
       else if (g.dataset.go === "tg") part("invite").then((m) => m.tgConnect());
       else if (g.dataset.go === "smcp") part("spacemcp").then((m) => m.open());
       else if (g.dataset.go === "icloud") part("calkeys").then((m) => m.icloudSheet(() => typeof loadMcp === "function" && loadMcp(true), { space: !!meta?.space }));
-      else if (g.dataset.go === "mailicloud" || g.dataset.go === "mailbox") part("mailbox").then((m) => m.open());
+      else if (g.dataset.go === "mailicloud" || g.dataset.go === "mailbox") part("mailbox").then((m) => m.open(g.dataset.go === "mailicloud" ? "icloud" : ""));
       else if (g.dataset.go === "gcal") part("spacemcp").then((m) => m.open("", "gcal"));
     });
   }
@@ -278,18 +284,28 @@ export function render(box, d, keep) {
   inp.oninput = () => filter(box);
   box.querySelector("#connReset").onclick = () => { inp.value = ""; filter(box); inp.focus(); };
   if (q) filter(box);
-  tileStatus(box);
-  part("connfold").then((m) => m.wire(box)).catch(() => {});   // один сервис — одна плитка (T622)
+  tileStatus(box, d);
+  part("connfold").then((m) => m.wire(box, { filter, chip, ask: askAdmin })).catch(() => {});   // один сервис — одна плитка (T622)
 }
 
-// Статус на плитках «Почта для входа», «Уведомления на телефон», «Календарь iCloud/Google»: подключено или нет (T547)
-async function tileStatus(box) {
-  const cc = await part("connectcard"), put = (go, on) => { const t = box.querySelector(`.tile[data-go="${go}"]`); if (!t) return;
-    t.querySelector(".cn-st")?.remove(); t.querySelector(".tl-head")?.insertAdjacentHTML("beforeend", cc.status(on ? "on" : "off")); };
-  if (box.querySelector('.tile[data-go="email"]')) api("/api/email").then((i) => put("email", !!i?.address)).catch(() => {});
-  if (box.querySelector('.tile[data-go="push"]')) api("/api/push/devices").then((i) => put("push", (i?.devices || []).length > 0)).catch(() => {});
-  if (box.querySelector('.tile[data-go="icloud"], .tile[data-go="gcal"]') && meta?.role === "owner" && !meta?.space)
-    api("/api/calendars/keys").then((i) => { for (const c of i?.calendars || []) put(c.kind === "google" ? "gcal" : c.kind, !!c.on); }).catch(() => {});
+// Статус на плитках-входах: почта для входа, уведомления, ящики, календари — подключено, ошибка или нет (T547). Не знаем — не пишем
+async function tileStatus(box, d) {
+  const cc = await part("connectcard"), srv = d.servers, at = (go) => box.querySelector(`.tile[data-go="${go}"]`);
+  const put = (go, st) => {
+    const t = at(go); if (!t || !st) return;
+    t.querySelector(".cn-st")?.remove(); t.dataset.cnst = st;
+    t.querySelector(".tl-head")?.insertAdjacentHTML("beforeend", st === "auth" ? chip(st) : cc.status(st));
+  };
+  if (at("email")) api("/api/email").then((i) => put("email", i?.address ? "on" : "off")).catch(() => {});
+  if (at("push")) api("/api/push/devices").then((i) => put("push", (i?.devices || []).length ? "on" : "off")).catch(() => {});
+  if (CHAN() && (at("mailbox") || at("mailicloud"))) api("/api/mailbox").then((i) => {
+    const st = (xs) => !xs.length ? "off" : xs.some((x) => x.state === "error") ? "err" : xs.some((x) => x.state === "connected") ? "on" : "";
+    const all = i?.boxes || []; put("mailbox", st(all)); put("mailicloud", st(all.filter((x) => /(^|\.)(me|icloud|mac)\.com$/i.test(x.host || ""))));
+  }).catch(() => {});
+  if (srv) for (const id of ["icloud", "gcal"]) {        // у владельца iCloud может жить внутри сервера «calendar» — тогда не знаем
+    const s = serverOf((d.presets || []).find((p) => p.id === id) || { id }, srv);
+    put(id, s ? (s.ok ? "on" : down(s)) : meta?.space ? "off" : "");
+  }
 }
 
 // Поиск: по названию, назначению и разделу; подразделы (мессенджеры, календари) — по их тексту.
@@ -299,8 +315,13 @@ export function filter(box) {
   box.querySelectorAll(".cn-cat").forEach((sec) => {
     const inCat = ws.length && ok(sec.dataset.t);
     let n = 0;
-    sec.querySelectorAll(".tile[data-s]").forEach((t) => { const on = !ws.length || inCat || ok(t.dataset.s); t.hidden = !on; n += on; });
-    sec.querySelectorAll(".cn-sub").forEach((x) => { const on = !ws.length || inCat || ok(low(x.textContent)); x.hidden = !on; n += on && !!x.textContent.trim(); });
+    // сложенные плитки (js/connfold.js) человеку не видны: за них отвечает общая плитка сервиса
+    sec.querySelectorAll(".tile[data-s]").forEach((t) => { const on = !ws.length || inCat || ok(t.dataset.s); t.hidden = !on; n += on && !t.classList.contains("cn-folded"); });
+    sec.querySelectorAll(".cn-sub:not(.cn-folded)").forEach((x) => {
+      const ts = [...x.querySelectorAll(".tile[data-s]:not(.cn-folded)")];
+      const on = !ws.length || inCat || (ts.length ? ts.some((t) => !t.hidden) : ok(low(x.textContent)));
+      x.hidden = !on; n += on && !!x.textContent.trim();
+    });
     sec.hidden = ws.length > 0 && !n; any ||= n > 0;
     const dt = sec.querySelector("details.cn-harness"); if (dt) dt.open = ws.length > 0 && n > 0;      // поиск раскрывает свёрнутый блок
     const jb = box.querySelector(`.cn-jump [data-jump="${sec.dataset.cat}"]`); if (jb) jb.hidden = sec.hidden;
