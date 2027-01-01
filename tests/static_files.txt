@@ -79,6 +79,7 @@ test_lagoda_v2_pr6.py
 test_legend_marks.py
 test_listen_message.py
 test_local_ts_lang.py
+test_lock_fresh.py
 test_login_44.py
 test_manual_order.py
 test_meeting_buttons.py
