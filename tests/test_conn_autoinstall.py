@@ -2,6 +2,8 @@
 «Состояние подключений» (отказ человека, двойные строки, английские ошибки)."""
 
 import json
+import re
+from pathlib import Path
 
 import pytest
 
@@ -16,33 +18,76 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("GAS_MSG_NODE", "/usr/bin/true")
 
 
-def fake_baileys(version):
-    d = M.baileys_dir() / "node_modules" / "@whiskeysockets" / "baileys"
-    d.mkdir(parents=True)
-    (d / "package.json").write_text(json.dumps({"version": version}))
+def packages(d):
+    (d / "node_modules/@whiskeysockets/baileys").mkdir(parents=True)
 
 
-def test_old_baileys_is_updated_automatically(monkeypatch):
-    fake_baileys("7.0.0-rc14")                                  # боевая копия 20.12: WhatsApp отклоняет (405)
+def old_set():
+    """Папка моста с прежним набором пакетов (боевая копия 20.12: WhatsApp отклоняет её кодом 405)."""
+    packages(d := M.baileys_dir())
+    (d / "package-lock.json").write_text("прежний")
+    return d
+
+
+@pytest.fixture
+def npm(monkeypatch):
+    """Подделка npm: ``npm.fail`` — чем ответить вместо установки; ``npm.ran`` — что запускали."""
+    class Npm:
+        fail, ran = None, []
+
+        def __call__(self, cmd, cwd, timeout, what):
+            assert cwd != M.baileys_dir()                       # рядом, а не поверх папки, из которой работает мост
+            self.ran = [*self.ran, cmd[1:]]
+            if self.fail:
+                raise self.fail
+            packages(cwd)
+    monkeypatch.setattr(install, "_run", fake := Npm())
+    monkeypatch.setattr(M, "stop", lambda svc: None)
+    return fake
+
+
+def test_old_set_is_replaced_by_the_locked_one(npm):
+    d = old_set()
     assert M.need_install("whatsapp") is None and install.outdated("whatsapp")
-    ran = []
-
-    def fake_run(cmd, cwd, timeout, what):
-        ran.append(cmd)
-        (M.baileys_dir() / "node_modules" / "@whiskeysockets" / "baileys" / "package.json").write_text(
-            json.dumps({"version": M.BAILEYS.rsplit("@", 1)[1]}))
-    monkeypatch.setattr(install, "_run", fake_run)
-    monkeypatch.setattr(M, "stop", lambda svc: None)
-    assert install.ensure("whatsapp") is True and M.BAILEYS in ran[0]
-    assert not install.outdated("whatsapp") and install.ensure("whatsapp") is False
+    assert install.ensure("whatsapp") is True
+    assert npm.ran[0][0] == "ci" and "--ignore-scripts" in npm.ran[0]
+    assert (d / "package-lock.json").read_bytes() == (M.WA_NODE / "package-lock.json").read_bytes()
+    assert (d.with_name("node.prev") / "package-lock.json").read_text() == "прежний"     # из неё могут работать другие
+    assert install.ensure("whatsapp") is False and len(npm.ran) == 1
+    assert sorted(x.name for x in d.parent.iterdir()) == ["node", "node.prev"]           # временных папок не осталось
+    (d / "package-lock.json").write_text("снова другой")                                  # второе обновление подряд
+    assert install.ensure("whatsapp") is True and not install.outdated("whatsapp")
 
 
-def test_missing_baileys_is_installed_not_shown_as_command(monkeypatch):
+def test_missing_baileys_is_installed_not_shown_as_command(npm):
     assert M.need_install("whatsapp")["what"].startswith("Baileys")
-    monkeypatch.setattr(install, "_run", lambda *a, **k: fake_baileys(M.BAILEYS.rsplit("@", 1)[1]))
-    monkeypatch.setattr(M, "stop", lambda svc: None)
-    install.ensure("whatsapp")
-    assert M.need_install("whatsapp") is None and M.BAILEYS.endswith("7.2.4")
+    assert install.ensure("whatsapp") is True and M.need_install("whatsapp") is None
+
+
+@pytest.mark.parametrize("fail", [M.NotInstalled("нет сети"), OSError(28, "нет места")])
+def test_failed_update_leaves_the_working_bridge(npm, fail, capsys):
+    d, npm.fail = old_set(), fail
+    assert install.ensure("whatsapp") is False and "нет " in capsys.readouterr().err
+    assert M.need_install("whatsapp") is None and (d / "package-lock.json").read_text() == "прежний"
+
+
+def test_failed_first_install_says_why(npm):
+    npm.fail = M.NotInstalled("нет сети")
+    with pytest.raises(M.NotInstalled, match="нет сети"):
+        install.ensure("whatsapp")
+    assert M.need_install("whatsapp") and not M.baileys_dir().exists()
+
+
+def test_lock_is_exact_and_matches_the_code():
+    asked = json.loads((M.WA_NODE / "package.json").read_text())
+    lock = json.loads((M.WA_NODE / "package-lock.json").read_text())["packages"]
+    assert lock.pop("")["dependencies"] == asked["dependencies"]            # иначе npm ci откажется ставить
+    name, version = M.BAILEYS.rsplit("@", 1)
+    assert asked["dependencies"][name] == lock[f"node_modules/{name}"]["version"] == version
+    for at, p in lock.items():                                              # всё — из npm и с контрольной суммой
+        assert p["resolved"].startswith("https://registry.npmjs.org/") and p["integrity"].startswith("sha512-"), at
+    bridge = Path(M.__file__).with_name("wa_bridge.mjs").read_text(encoding="utf-8")
+    assert set(re.findall(r'import\("([^"]+)"\)', bridge)) == set(asked["dependencies"])
 
 
 def test_whatsapp_close_reason_is_human():

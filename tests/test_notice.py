@@ -4,6 +4,7 @@ NOTICE.md говорил «чужого кода в репозитории не�
 не видно, поэтому опись сверяется с кодом: новый пакет или вшитый шрифт без строки в NOTICE.md — красный тест.
 """
 import ast
+import json
 import re
 import sys
 import tomllib
@@ -42,7 +43,8 @@ def test_declared_packages_are_named():
     asked = {_pip(r) for lines in project["optional-dependencies"].values() for r in lines}
     asked |= {_pip(r) for f in (SRC / "asr").glob("requirements*.txt")
               for r in f.read_text(encoding="utf-8").splitlines() if r and not r.startswith("#")}
-    asked |= {_pip(messengers.TELETHON), _pip(messengers.PYMAX), messengers.BAILEYS.rsplit("@", 1)[0], "signal-cli"}
+    asked |= {_pip(messengers.TELETHON), _pip(messengers.PYMAX), "signal-cli"}
+    asked |= json.loads((messengers.WA_NODE / "package.json").read_text(encoding="utf-8"))["dependencies"].keys()
     npx = set(re.findall(r'"(@[\w/-]+)@\d', (ROOT / "bridge/gas-pult-bridge.mjs").read_text(encoding="utf-8")))
     assert npx                                                          # мост к компьютеру ставит свой пакет сам
     assert _unnamed(asked | npx) == [], "пакет ставится, но не назван в NOTICE.md"

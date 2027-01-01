@@ -38,6 +38,7 @@ SRC = Path(__file__).resolve().parents[2]    # папка src: PYTHONPATH про
 TELETHON = "telethon==1.45.0"
 PYMAX = "maxapi-python==2.5.0"                       # неофициальный веб-клиент MAX (maxweb.py), закреплён
 BAILEYS = "@whiskeysockets/baileys@7.2.4"            # 7.0.0-rc14 WhatsApp отклоняет (405), 20.12
+WA_NODE = Path(__file__).with_name("wa_node")        # package.json и замок: Baileys и всё, что он тянет, — точно
 SIGNAL_CLI = "0.14.11"
 
 # Каталог: что показывает панель. ``risk`` — экран «Неофициальный способ», ``consent`` — экран согласия Telegram.
@@ -314,6 +315,10 @@ def baileys_dir() -> Path:
     return shared_root() / "whatsapp" / "node"
 
 
+def has_baileys(d: Path) -> bool:
+    return (d / "node_modules" / "@whiskeysockets" / "baileys").is_dir()
+
+
 def need_install(svc: str) -> dict | None:
     """Чего нет на сервере: {what, cmd}. Ставит пульт сам (``install.ensure``); ``cmd`` — для справки."""
     d = shared_root() / svc
@@ -329,11 +334,9 @@ def need_install(svc: str) -> dict | None:
     if svc == "whatsapp":
         if not node():
             return {"what": "Node.js 20+", "cmd": "https://nodejs.org/en/download — затем снова откройте этот экран"}
-        if not (baileys_dir() / "node_modules" / "@whiskeysockets" / "baileys").is_dir():
-            b = baileys_dir()
+        if not has_baileys(b := baileys_dir()):
             return {"what": f"Baileys {BAILEYS.rsplit('@', 1)[1]}",
-                    "cmd": (f"mkdir -p {b} && cd {b} && echo '{{\"private\":true,\"type\":\"module\"}}' > package.json"
-                            f" && npm install --no-audit --no-fund --omit=dev --ignore-scripts {BAILEYS}")}
+                    "cmd": f"mkdir -p {b} && cp {WA_NODE}/* {b}/ && cd {b} && npm ci --omit=dev --ignore-scripts"}
     return None
 
 

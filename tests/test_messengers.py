@@ -162,7 +162,7 @@ def test_need_install_shows_command(monkeypatch, tmp_path):
     assert "signal-cli" in M.need_install("signal")["cmd"]
     assert M.need_install("whatsapp")["what"].startswith("Node")
     monkeypatch.setenv("GAS_MSG_NODE", "/usr/bin/true")
-    assert "@whiskeysockets/baileys@" in M.need_install("whatsapp")["cmd"]
+    assert "npm ci" in (need := M.need_install("whatsapp"))["cmd"] and need["what"].startswith("Baileys")
     M.consent("signal", 1, True)
     from gas_pult.messengers import install
 

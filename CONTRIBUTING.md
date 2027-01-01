@@ -34,6 +34,10 @@ UV_PROJECT_ENVIRONMENT=<папка>/venv uv sync --locked --no-install-project -
 - Новые версии — `uv lock --upgrade`; выпущенное меньше недели назад uv не берёт. Затем `uv audit --locked`: известных
   уязвимостей быть не должно.
 - `torch` — сборка для процессора: обычная тянет 19 пакетов для видеокарт.
+- У моста WhatsApp свой замок — `src/gas_pult/messengers/wa_node`. Новые версии: в этой папке
+  `npm update --package-lock-only --ignore-scripts --min-release-age=7`, затем `npm audit --package-lock-only`.
+  После обновления проверьте связь с телефоном. Версия Baileys — в `package.json` и в `messengers.BAILEYS`.
+- За уязвимостями в обоих замках следит и GitHub (Dependabot alerts репозитория).
 - Самого пакета `gas-pult` в окружении нет (`--no-install-project`): код службы берут из боевой копии (`PYTHONPATH`).
 
 ## Правила
