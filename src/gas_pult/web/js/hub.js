@@ -1,9 +1,8 @@
-// «Мессенджер» (T592, redesign v2): привычный мессенджер — единый список людей и чатов по времени,
-// поиск, отдельная вкладка «Агенты», переписка на весь экран, закреплённое поле ввода с видимым каналом
-// и диктовкой, карточка контакта по нажатию на имя, «Поручить» из меню сообщения.
+// «Сообщения» (T620): чаты, почта и агенты, пошаговый «Назад», вложения в ленте и скрепка,
+// группы и каналы только для чтения, понятный статус каналов с кнопкой входа.
 
 const CSS_TEXT = `
-body:has(.hub-bg) .notices > :has([data-tgo]) { display: none; }   /* «Пройти тур?» не закрывает чаты; вернётся, когда «Мессенджер» закроют */
+body:has(.hub-bg) .notices > :has([data-tgo]) { display: none; }   /* «Пройти тур?» не закрывает чаты; вернётся, когда «Сообщения» закроют */
 .hub-bg { position: fixed; inset: 0; z-index: 28; background: var(--bg-canvas); display: flex; flex-direction: column; color: var(--text-primary); }
 .hub-top { flex: none; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 6px 12px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-surface); }
 .hub-top h2 { margin: 0; font-size: 18px; font-weight: 600; flex: none; }
@@ -18,14 +17,21 @@ body:has(.hub-bg) .notices > :has([data-tgo]) { display: none; }   /* «Прой
 .hub-dot.busy { background: var(--status-running); }
 .hub-dot.dialog { background: var(--status-approval); }
 .hub-dot.idle, .hub-dot.stopped, .hub-dot.sleep { background: var(--status-idle); }
-.hub-light-btn { display: none; align-items: center; justify-content: center; gap: 6px; min-width: 40px; min-height: 40px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); cursor: pointer; font: inherit; font-size: calc(12px * var(--fz, 1)); }
+.hub-light-btn { display: none; align-items: center; justify-content: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary); cursor: pointer; font: inherit; font-size: calc(12px * var(--fz, 1)); }
 .hub-light-btn:hover { background: var(--bg-subtle); }
 .hub-top-acts { display: flex; align-items: center; gap: 2px; flex: none; margin-left: auto; }
+.hub-status-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 12px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-subtle); font-size: calc(12.5px * var(--fz, 1)); color: var(--text-primary); }
+.hub-status-bar[hidden] { display: none; }
+.hub-st-item { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.hub-st-item.login { color: var(--status-danger); }
+.hub-st-item.wait { color: var(--status-approval); }
+.hub-st-act { min-height: 32px; padding: 0 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-surface); color: var(--accent-primary); font: inherit; font-size: calc(12.5px * var(--fz, 1)); font-weight: 600; cursor: pointer; }
+.hub-st-act:hover { background: var(--accent-soft); }
 .hub-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 340px 1fr; }
 .hub-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--border-subtle); background: var(--bg-canvas); }
 .hub-tabs { flex: none; padding: 8px 10px 6px; }
-.hub-tabs .sseg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; background: var(--bg-subtle); padding: 3px; border-radius: var(--radius-sm); gap: 3px; }
-.hub-tabs .sseg button { min-height: 36px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.hub-tabs .sseg { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; background: var(--bg-subtle); padding: 3px; border-radius: var(--radius-sm); gap: 3px; }
+.hub-tabs .sseg button { min-height: 36px; border: 0; border-radius: 6px; background: transparent; color: var(--text-secondary); font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 6px; min-width: 0; }
 .hub-tabs .sseg button.on { background: var(--bg-surface); color: var(--text-primary); box-shadow: var(--shadow-sm); }
 .hub-tab-cnt { font-size: calc(12px * var(--fz, 1)); font-variant-numeric: tabular-nums; padding: 0 6px; border-radius: 10px; background: var(--accent-primary); color: var(--on-accent); line-height: 18px; }
 .hub-search { flex: none; position: relative; padding: 0 10px 8px; display: flex; align-items: center; }
@@ -62,6 +68,8 @@ body:has(.hub-bg) .notices > :has([data-tgo]) { display: none; }   /* «Прой
 .hub-head { flex: none; min-height: 54px; padding: 6px 8px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-surface); display: flex; align-items: center; gap: 6px; }
 .hub-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 2px 6px; border: 0; border-radius: var(--radius-sm); background: transparent; text-align: left; color: inherit; cursor: pointer; font: inherit; }
 .hub-who:hover { background: var(--bg-subtle); }
+.hub-who:disabled { opacity: 1; cursor: default; }
+.hub-who:disabled:hover { background: transparent; }
 .hub-who-t { flex: 1; min-width: 0; }
 .hub-who-t b { display: block; font-size: 16px; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
 .hub-who-t small { display: flex; align-items: center; gap: 5px; font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -76,6 +84,44 @@ body:has(.hub-bg) .notices > :has([data-tgo]) { display: none; }   /* «Прой
 .hub-mbtn { flex: none; width: 28px; height: 28px; margin: -4px -6px -4px 2px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); display: grid; place-items: center; cursor: pointer; }
 .hub-mbtn:hover { background: var(--bg-subtle); color: var(--text-primary); }
 .hub-msg-body { font-size: calc(14.5px * var(--fz, 1)); line-height: 1.48; white-space: pre-wrap; color: var(--text-primary); }
+.hub-msg-author { font-weight: 600; color: var(--accent-primary); font-size: calc(12.5px * var(--fz, 1)); margin-bottom: 2px; }
+.hub-msg.me .hub-msg-author { color: var(--text-secondary); }
+.hub-media { margin-bottom: 4px; }
+.hub-thumb-btn { display: block; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; cursor: pointer; overflow: hidden; max-width: 260px; }
+.hub-thumb-btn.sticker { max-width: 160px; }
+.hub-thumb { display: block; max-width: 100%; max-height: 220px; border-radius: var(--radius-sm); object-fit: cover; background: var(--bg-subtle); }
+.hub-vid-wrap { max-width: 280px; border-radius: var(--radius-sm); overflow: hidden; background: var(--bg-terminal); }
+.hub-vid-wrap.note { max-width: 200px; border-radius: 50%; aspect-ratio: 1; }
+.hub-vid { display: block; width: 100%; max-height: 240px; }
+.hub-aud-wrap { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hub-aud { max-width: 260px; height: 36px; }
+.hub-aud-dur { font-size: calc(12px * var(--fz, 1)); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.hub-file { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-canvas); max-width: 300px; }
+.hub-file .i { flex: none; color: var(--accent-primary); }
+.hub-file-meta { flex: 1; min-width: 0; }
+.hub-file-meta b { display: block; font-size: calc(13px * var(--fz, 1)); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+.hub-file-meta small { display: block; font-size: calc(11.5px * var(--fz, 1)); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.hub-file-open { flex: none; width: auto; min-height: 36px; padding: 0 10px; border-radius: var(--radius-sm); }
+.hub-filebar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); background: var(--bg-subtle); font-size: calc(12.5px * var(--fz, 1)); }
+.hub-filebar[hidden] { display: none; }
+.hub-filebar > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hub-filebar .x { flex: none; width: 32px; height: 32px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-muted); cursor: pointer; display: grid; place-items: center; }
+.hub-filebar .x:hover { background: var(--bg-surface); color: var(--text-primary); }
+.hub-attbtn { flex: none; width: 44px; height: 44px; min-height: 44px; margin: 0; }
+.hub-bar.hub-ro { justify-content: flex-start; gap: 8px; color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
+.hub-bar.hub-ro .i { flex: none; color: var(--text-muted); }
+.hub-back-card { flex: none; width: 44px; height: 44px; min-width: 44px; min-height: 44px; margin-left: -8px; }
+.hub-merge-top { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.hub-viewer-bg { z-index: 36; align-items: stretch; justify-content: center; }
+.hub-viewer { width: 100%; max-width: 720px; max-height: 92vh; margin: auto; display: flex; flex-direction: column; border-radius: var(--radius-lg); background: var(--bg-surface); border: 1px solid var(--border-subtle); overflow: hidden; }
+.hub-viewer-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 54px; padding: 6px 10px; border-bottom: 1px solid var(--border-subtle); }
+.hub-viewer-head b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: calc(14.5px * var(--fz, 1)); }
+.hub-viewer-body { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: center; padding: 14px; background: var(--bg-canvas); }
+.hub-viewer-body img { max-width: 100%; max-height: 70vh; border-radius: var(--radius-sm); }
+.hub-viewer-body video { max-width: 100%; max-height: 70vh; border-radius: var(--radius-sm); }
+.hub-viewer-body audio { width: 100%; max-width: 420px; }
+.hub-viewer-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border-subtle); font-size: calc(12.5px * var(--fz, 1)); color: var(--text-secondary); }
+.hub-viewer-foot .btn { width: auto; flex: none; }
 .hub-note { padding: 16px 14px; color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
 .hub-empty-view { margin: auto; text-align: center; color: var(--text-muted); padding: 24px; max-width: 320px; }
 .hub-empty-view .i { width: 36px; height: 36px; margin-bottom: 8px; opacity: .6; }
@@ -96,8 +142,9 @@ body:has(.hub-bg) .notices > :has([data-tgo]) { display: none; }   /* «Прой
 .hub-chwarn .i { flex: none; width: 15px; height: 15px; }
 .hub-send .recbar .ok { display: none; }
 .hub-bar { flex: none; display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--bg-surface); border-top: 1px solid var(--border-subtle); }
+.hub-bar.hub-ro { justify-content: flex-start; }
 .hub-bar .btn { width: auto; flex: none; }
-.hub-card { padding: 16px 16px calc(18px + env(safe-area-inset-bottom, 0px)); max-height: 85vh; overflow-y: auto; }
+.hub-card { padding: 16px 16px calc(18px + env(safe-area-inset-bottom, 0px)); max-height: 85vh; overflow-y: auto; background: var(--bg-surface); }
 .hub-card-top { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; padding-right: 116px; }
 .sheet.hub-card .hub-card-top h3 { margin: 0; padding: 0; font-size: 18px; font-weight: 600; text-transform: none; letter-spacing: normal; flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--text-primary); }
 .hub-sec { margin: 14px 0 6px; font-size: calc(12px * var(--fz, 1)); font-weight: 600; color: var(--text-muted); }
@@ -150,13 +197,14 @@ body:has(.hub-bg) .notices > :has([data-tgo]) { display: none; }   /* «Прой
 .nav-new.hub-nav .i { color: var(--accent-primary); }
 .hub-nav b { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent-primary); color: var(--on-accent); font-size: 12px; line-height: 20px; text-align: center; }
 .hub-nav b[hidden] { display: none; }
-.hub-back { display: none; }
+.hub-back { display: none; min-width: 44px; min-height: 44px; }
+.hub-back.always { display: inline-grid; }
 @media (max-width: 700px) {
   .hub-lights { display: none; }
   .hub-light-btn { display: inline-flex; }
   .hub-main { grid-template-columns: 1fr; }
   .hub-side { border-right: 0; }
-  .hub-bg.hub-pick .hub-top { display: none; }
+  .hub-bg.hub-pick .hub-top, .hub-bg.hub-pick .hub-status-bar { display: none; }
   .hub-bg.hub-pick .hub-side, .hub-bg:not(.hub-pick) .hub-view { display: none; }
   .hub-bg.hub-pick .hub-back { display: inline-grid; }
 }
@@ -222,6 +270,54 @@ export function annotate(rows, state) {
     r.folders = folders.filter(([, set]) => keys.some((k) => set.has(k))).map(([id]) => id);
   }
   return rows;
+}
+
+// Разделение на главные вкладки «Чаты» (люди, группы, каналы) и «Почта» (письма и люди с почтовым каналом).
+// Объединение обеих вкладок покрывает 100 % строк — ни один чат и ни одно письмо не пропадает.
+export function inTab(r, tabName = "chats") {
+  const hasMail = r.cls === "mail" || (r.srcs || []).some((s) => s.startsWith("mail:"));
+  if (tabName === "mail") return hasMail;
+  return r.cls !== "mail";
+}
+
+// Какой слой закрывать на шаг назад (Escape, стрелка «Назад», системная кнопка телефона).
+export function stepBackAction(st = {}) {
+  if (st.ask) return "ignore";
+  if (st.pop) return "pop";
+  if (st.viewer) return "viewer";
+  if (st.hubmatch) return "hubmatch";
+  if (st.mergePreview) return "merge-preview";
+  if (st.card) return "card";
+  if (st.subview) return "list";
+  return "close";
+}
+
+// Скрепка отправки файла показывается только если сервер объявил готовность (/api/hub/send-file).
+export const canSendFile = (state) => Boolean(state?.send_file || state?.capabilities?.send_file);
+
+// Адрес вложения по контракту с мостами (/api/hub/media?svc=&chat=&id=) или прямой URL (в демо).
+export function mediaUrl(m) {
+  if (!m) return "";
+  if (m.media_url) return String(m.media_url);
+  if (m.has_media && m.id && m.svc && m.chat) {
+    return `/api/hub/media?svc=${encodeURIComponent(m.svc)}&chat=${encodeURIComponent(m.chat)}&id=${encodeURIComponent(m.id)}`;
+  }
+  return "";
+}
+
+export function fmtSize(bytes, lang = langNow()) {
+  const b = Number(bytes || 0);
+  if (!b || b < 0) return "";
+  if (b < 1024) return lang === "en" ? `${b} B` : `${b} Б`;
+  if (b < 1024 * 1024) return lang === "en" ? `${Math.round(b / 1024)} KB` : `${Math.round(b / 1024)} КБ`;
+  const mb = (b / (1024 * 1024)).toFixed(1).replace(/\.0$/, "");
+  return lang === "en" ? `${mb} MB` : `${mb} МБ`;
+}
+
+export function fmtDur(sec) {
+  const s = Math.max(0, Math.round(Number(sec || 0)));
+  if (!s) return "";
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 // Подходит ли строка: раздел seg и источник src сужают вместе. Открытый чат (keep) не исчезает из-под руки.
@@ -401,10 +497,11 @@ export function channelStatusWarning(svc, lights = [], lang = langNow()) {
 
 let S = null, inboxRows = [], sel = null, bg = null, busy = false, gen = 0;
 let seg = "all", src = "";                             // фильтры живут до закрытия: при новом открытии видно всё
-let tab = "chats", query = "", logos = null, cardSheet = null, feedMsgs = [], micTimer = 0;
-let manualVia = null, sendOp = null, forceKey = "";   // forceKey — «Отправить всё равно» только для того же человека, канала и текста
+let tab = "chats", query = "", logos = null, cardSheet = null, viewerSheet = null, feedMsgs = [], micTimer = 0;
+let manualVia = null, sendOp = null, forceKey = "", pendingFile = null;   // forceKey — «Отправить всё равно» только для того же человека, канала и текста
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const opId = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/[^A-Za-z0-9_-]/g, "").padEnd(16, "0");
-const listScroll = { chats: 0, agents: 0 };
+const listScroll = { chats: 0, mail: 0, agents: 0 };
 const feedScroll = {};
 const drafts = {};
 const feedCache = {};
@@ -459,15 +556,33 @@ function syncComposer() {
   if (!ta) return;
   const val = String(ta.value || "");
   if (sel?.id) drafts[sel.id] = val;
-  if (forceKey && sel?.id && via && forceKey !== [sel.id, via.value, val.trim()].join("|")) {
+  if (forceKey && sel?.id && via && forceKey !== [sel.id, via.value, val.trim(), pendingFile?.name || ""].join("|")) {
     forceKey = "";
     if (btn) { btn.classList?.remove?.("hub-force"); btn.innerHTML = ic("send"); }
   }
-  if (btn) btn.disabled = !(val.trim() && via?.value);
+  if (btn) btn.disabled = !((val.trim() || pendingFile) && via?.value);
   if (ta.style) {
     ta.style.height = "auto";
     ta.style.height = Math.min(120, Math.max(44, ta.scrollHeight || 44)) + "px";
   }
+}
+
+function paintFileBar() {
+  if (!bg) return;
+  const bar = bg.querySelector("#hubFileBar");
+  if (!bar) return;
+  if (!pendingFile) { bar.hidden = true; bar.innerHTML = ""; return; }
+  const sz = fmtSize(pendingFile.size, langNow());
+  bar.hidden = false;
+  bar.innerHTML = `${ic("file", "s16")}<span>${esc(pendingFile.name)}${sz ? " · " + esc(sz) : ""}</span><button type="button" class="x" data-fclear aria-label="${esc(tr("hub.media.remove", "Убрать вложение"))}">${ic("x", "s16")}</button>`;
+}
+
+function clearPendingFile() {
+  pendingFile = null;
+  const inp = bg?.querySelector("#hubFileInp");
+  if (inp) inp.value = "";
+  paintFileBar();
+  syncComposer();
 }
 
 function saveCurrentState() {
@@ -485,7 +600,7 @@ function saveCurrentState() {
 export async function init() {                       // кнопка в шапке; выключен модуль (hub = false) — кнопки нет
   if (document.getElementById("hubBtn")) return;
   try { if (!(await api("/api/hub?probe=1")).enabled) return; } catch (e) { return; }
-  const label = tr("hub.title", "Мессенджер");
+  const label = tr("hub.title", "Сообщения");
   const nn = document.getElementById("navNew");         // главное место — слева, сразу под «Новый чат»
   if (nn && !document.getElementById("navHub")) {
     const b = document.createElement("button"); b.className = "nav-new hub-nav"; b.id = "navHub"; b.type = "button";
@@ -527,58 +642,91 @@ function worstLight(lights) {
   return "ok";
 }
 
+function openChannelLogin() {
+  close();
+  if (typeof SIM !== "undefined" && SIM?.on && typeof part === "function") {
+    part("sconnect").then((m) => m.open?.()).catch(() => typeof go === "function" && go("go:integrations"));
+  } else if (typeof go === "function") {
+    go("go:integrations");
+  }
+}
+
 function paintLights() {
   if (!bg || !S) return;
   const ls = S.lights || [];
+  const bad = ls.filter((l) => l.state === "login" || l.state === "wait");
+  const okOnly = ls.filter((l) => l.state === "ok");
+  const topList = bad.length ? okOnly : ls;             // проблемные каналы — ниже в полосе с кнопкой «Войти», без повтора
   bg.querySelector(".hub-lights").innerHTML = ls.length
-    ? ls.map((l) => `<span><i class="hub-dot ${esc(l.state)}"></i>${esc(l.title)} — ${esc(lightLabel(l.state, l.text))}</span>`).join("")
+    ? topList.map((l) => `<span><i class="hub-dot ${esc(l.state)}"></i>${esc(l.title)} — ${esc(lightLabel(l.state, l.text))}</span>`).join("")
     : `<span>${esc(tr("hub.lights.none", "Каналы не подключены"))}</span>`;
   const dotBtn = bg.querySelector("[data-lights]");
   if (dotBtn) {
     const w = worstLight(ls);
-    dotBtn.innerHTML = `<i class="hub-dot ${esc(w)}"></i>`;
+    const lbl = !ls.length ? tr("hub.lights.title", "Каналы")
+      : bad.length ? `${okOnly.length}/${ls.length} ${tr("hub.lights.ok", "на связи")}`
+        : tr("hub.lights.ok", "на связи");
+    dotBtn.innerHTML = `<i class="hub-dot ${esc(w)}"></i><span>${esc(lbl)}</span>`;
     dotBtn.setAttribute?.("aria-label", tr("hub.lights.title", "Состояние каналов"));
     dotBtn.title = tr("hub.lights.title", "Состояние каналов");
+  }
+  const bar = bg.querySelector("#hubStatusBar");
+  if (bar) {
+    bar.hidden = !bad.length;
+    bar.innerHTML = bad.map((l) => l.state === "login"
+      ? `<span class="hub-st-item login"><i class="hub-dot login"></i><span>${esc(l.title)}: ${esc(lightLabel(l.state, l.text))}</span><button type="button" class="hub-st-act" data-login="${esc(l.svc)}">${esc(tr("hub.lights.signin", "Войти"))}</button></span>`
+      : `<span class="hub-st-item wait"><i class="hub-dot wait"></i><span>${esc(l.title)}: ${esc(lightLabel(l.state, l.text))}</span></span>`
+    ).join("");
   }
 }
 
 function paintTabs(chats) {
   if (!bg) return;
-  const unread = chats.reduce((n, x) => n + (x.unread || 0), 0);
+  const chatUnread = chats.filter((c) => inTab(c, "chats")).reduce((n, x) => n + (x.unread || 0), 0);
+  const mailUnread = chats.filter((c) => inTab(c, "mail")).reduce((n, x) => n + (x.unread || 0), 0);
   const el = bg.querySelector(".hub-tabs");
   el.innerHTML = `<div class="sseg" role="tablist">
-    <button type="button" role="tab" aria-selected="${tab === "chats"}" class="${tab === "chats" ? "on" : ""}" data-htab="chats">${esc(tr("hub.tab.chats", "Чаты"))}${unread ? `<span class="hub-tab-cnt">${unread > 99 ? "99+" : unread}</span>` : ""}</button>
+    <button type="button" role="tab" aria-selected="${tab === "chats"}" class="${tab === "chats" ? "on" : ""}" data-htab="chats">${esc(tr("hub.tab.chats", "Чаты"))}${chatUnread ? `<span class="hub-tab-cnt">${chatUnread > 99 ? "99+" : chatUnread}</span>` : ""}</button>
+    <button type="button" role="tab" aria-selected="${tab === "mail"}" class="${tab === "mail" ? "on" : ""}" data-htab="mail">${esc(tr("hub.tab.mail", "Почта"))}${mailUnread ? `<span class="hub-tab-cnt">${mailUnread > 99 ? "99+" : mailUnread}</span>` : ""}</button>
     <button type="button" role="tab" aria-selected="${tab === "agents"}" class="${tab === "agents" ? "on" : ""}" data-htab="agents">${esc(tr("hub.tab.agents", "Агенты"))}</button>
   </div>`;
 }
 
-const SEGS = () => [
-  ["all", tr("hub.seg.all", "Все")], ["unread", tr("hub.seg.unread", "Непрочитанные")], ["fav", tr("hub.seg.fav", "Избранное")],
-  ["people", tr("hub.seg.people", "Личные")], ["groups", tr("hub.seg.groups", "Группы")],
-  ["channels", tr("hub.seg.channels", "Каналы")], ["mail", tr("hub.seg.mail", "Почта")],
-];
+const SEGS = (tabName = "chats") => tabName === "mail"
+  ? [["all", tr("hub.seg.all", "Все")], ["unread", tr("hub.seg.unread", "Непрочитанные")], ["fav", tr("hub.seg.fav", "Избранное")]]
+  : [
+    ["all", tr("hub.seg.all", "Все")], ["unread", tr("hub.seg.unread", "Непрочитанные")], ["fav", tr("hub.seg.fav", "Избранное")],
+    ["people", tr("hub.seg.people", "Личные")], ["groups", tr("hub.seg.groups", "Группы")],
+    ["channels", tr("hub.seg.channels", "Каналы")],
+  ];
 
-function sources(chats) {                               // источники: подключённые каналы, ящики и всё, что есть в списке
+function sources(chats, tabName = "chats") {            // источники: для «Почты» — ящики, для «Чатов» — мессенджеры
   const out = new Map();
+  if (tabName === "mail") {
+    for (const b of S.boxes || []) out.set("mail:" + b.box, { id: "mail:" + b.box, svc: "mail", chat: b.box, title: b.who, who: b.who });
+    for (const id of chats.flatMap((c) => c.srcs).filter((s) => s.startsWith("mail:"))) {
+      if (out.has(id)) continue;
+      out.set(id, { id, svc: "mail", chat: id.slice(5), title: id.slice(5), who: "" });
+    }
+    return [...out.values()];
+  }
   for (const l of S.lights || []) if (l.svc !== "mail") out.set(l.svc, { id: l.svc, svc: l.svc, title: l.title, who: l.who || "" });
-  for (const b of S.boxes || []) out.set("mail:" + b.box, { id: "mail:" + b.box, svc: "mail", chat: b.box, title: b.who, who: b.who });
-  for (const id of chats.flatMap((c) => c.srcs)) {
+  for (const id of chats.flatMap((c) => c.srcs).filter((s) => !s.startsWith("mail:"))) {
     if (out.has(id)) continue;
-    const mail = id.startsWith("mail:");
-    out.set(id, { id, svc: mail ? "mail" : id, chat: mail ? id.slice(5) : "", title: mail ? id.slice(5) : svcTitle(id), who: "" });
+    out.set(id, { id, svc: id, chat: "", title: svcTitle(id), who: "" });
   }
   return [...out.values()];
 }
 
 function paintFilters(chats, shown) {
   const box = bg.querySelector(".hub-filters");
-  box.hidden = tab !== "chats";
+  box.hidden = tab === "agents";
   if (box.hidden) return;
-  const folders = S.folders || [], srcs = sources(chats);
+  const folders = S.folders || [], srcs = sources(chats, tab);
   const n = (id) => chats.filter((c) => c.unread && passes(c, id, src)).length;
   const chipOf = (attr, id, on, inner, tip = "") => `<button type="button" class="hub-fchip${on ? " on" : ""}" ${attr}="${esc(id)}" aria-pressed="${on}"${tip ? ` title="${esc(tip)}"` : ""}>${inner}</button>`;
   const num = (id) => { const k = n(id); return k ? `<b>${k > 99 ? "99+" : k}</b>` : ""; };
-  const base = SEGS().filter(([id]) => ["all", "unread", "fav"].includes(id) || seg === id || chats.some((c) => passes(c, id)));
+  const base = SEGS(tab).filter(([id]) => ["all", "unread", "fav"].includes(id) || seg === id || chats.some((c) => passes(c, id)));
   const put = (el, html) => { if (el.innerHTML !== html) { const x = el.scrollLeft; el.innerHTML = html; el.scrollLeft = x; } };
   put(box.querySelector("[data-segs]"), base.map(([id, t]) => chipOf("data-seg", id, seg === id, `<span>${esc(t)}</span>${id === "all" ? "" : num(id)}`)).join("")
     + folders.map((f) => chipOf("data-seg", f.id, seg === f.id, `${ic("folder", "s16")}<span>${esc(f.name)}</span>${num(f.id)}`)).join("")
@@ -593,10 +741,11 @@ function paintFilters(chats, shown) {
 
 function paintList() {
   if (!bg || !S) return;
-  const chats = annotate(buildChats(S, inboxRows, feedCache), S);
+  const allChats = annotate(buildChats(S, inboxRows, feedCache), S);
+  const tabChats = tab === "agents" ? [] : allChats.filter((c) => inTab(c, tab));
   if (seg.startsWith("f-") && !(S.folders || []).some((f) => f.id === seg)) seg = "all";     // папку убрали — до отбора
-  if (src && !sources(chats).some((s) => s.id === src)) src = "";
-  paintTabs(chats);
+  if (src && !sources(tabChats, tab).some((s) => s.id === src)) src = "";
+  paintTabs(allChats);
   const list = bg.querySelector(".hub-list");
   const prevTop = list.scrollTop;
   const q = query.trim().toLowerCase();
@@ -612,12 +761,15 @@ function paintList() {
       </span></button>`).join("")
       : `<div class="hub-note">${esc(q ? tr("hub.empty.search", "Ничего не нашлось.") : tr("hub.empty.agents", "Окон агентов пока нет."))}</div>`;
   } else {
-    const items = chats.filter((c) => {
+    const items = tabChats.filter((c) => {
       if (!passes(c, seg, src, sel?.id)) return false;
       if (!q) return true;
       const chs = (c.entity?.channels || []).map((x) => `${svcTitle(x.svc)} ${x.value || ""}`).join(" ").toLowerCase();
       return c.name.toLowerCase().includes(q) || c.line.toLowerCase().includes(q) || svcTitle(c.svc).toLowerCase().includes(q) || chs.includes(q);
     });
+    const emptyBase = tab === "mail"
+      ? tr("hub.empty.mail", "Писем пока нет. Подключите почтовый ящик — письма появятся здесь.")
+      : tr("hub.empty.chats", "Чатов пока нет. Нажмите «+», чтобы добавить человека или импортировать контакты.");
     list.innerHTML = items.length ? items.map((c) => {
       const dr = (drafts[c.id] || "").trim();
       const preview = dr
@@ -633,9 +785,9 @@ function paintList() {
           <span class="hub-r2"><span class="hub-prev${isMuted ? " muted" : ""}">${preview}</span>${c.unread ? `<span class="hub-unread">${c.unread > 99 ? "99+" : c.unread}</span>` : ""}</span>
         </span></button>`;
     }).join("")
-      : `<div class="hub-note">${esc(q ? tr("hub.empty.search", "Ничего не нашлось.") : seg === "fav" ? tr("hub.empty.fav", "Здесь будут избранные. Откройте чат → «⋯» → «В избранное».") : seg !== "all" || src ? tr("hub.empty.filter", "По этому фильтру чатов нет.") : tr("hub.empty.chats", "Чатов пока нет. Нажмите «+», чтобы добавить человека или импортировать контакты."))}</div>`;
+      : `<div class="hub-note">${esc(q ? tr("hub.empty.search", "Ничего не нашлось.") : seg === "fav" ? tr("hub.empty.fav", "Здесь будут избранные. Откройте чат → «⋯» → «В избранное».") : seg !== "all" || src ? tr("hub.empty.filter", "По этому фильтру чатов нет.") : emptyBase)}</div>`;
   }
-  paintFilters(chats, chats.filter((c) => passes(c, seg, src)).length);
+  paintFilters(tabChats, tabChats.filter((c) => passes(c, seg, src)).length);
   if (!bg.classList.contains?.("hub-pick")) list.scrollTop = prevTop || listScroll[tab] || 0;
 }
 
@@ -656,30 +808,86 @@ function findInboxId(svc, chat, ts, text) {
   return byText ? byText.id : "";
 }
 
+function renderAttachment(x, idx) {
+  const k = String(x.kind || "");
+  if (!x.has_media && !x.file && (!k || k === "text")) return "";
+  const f = x.file || {};
+  const sz = fmtSize(f.size, langNow());
+  const dur = fmtDur(f.seconds);
+  const url = x.url || "";
+  if (k === "image" || k === "sticker") {
+    const label = f.name || (k === "sticker" ? tr("hub.media.sticker", "Стикер") : tr("hub.media.photo", "Фото"));
+    if (url) {
+      return `<div class="hub-media"><button type="button" class="hub-thumb-btn${k === "sticker" ? " sticker" : ""}" data-mview="${idx}" aria-label="${esc(label)}"><img class="hub-thumb" src="${esc(url)}" alt="${esc(label)}" loading="lazy"></button></div>`;
+    }
+    return `<div class="hub-media"><div class="hub-file">${ic("image", "s16")}<span class="hub-file-meta"><b>${esc(label)}</b>${sz ? `<small>${esc(sz)}</small>` : ""}</span></div></div>`;
+  }
+  if (k === "video" || k === "video_note") {
+    const label = f.name || tr("hub.media.video", "Видео");
+    if (url) {
+      return `<div class="hub-media"><div class="hub-vid-wrap${k === "video_note" ? " note" : ""}"><video class="hub-vid" controls preload="metadata" playsinline src="${esc(url)}"></video></div></div>`;
+    }
+    const metaStr = [dur, sz].filter(Boolean).join(" · ");
+    return `<div class="hub-media"><div class="hub-file">${ic("play", "s16")}<span class="hub-file-meta"><b>${esc(label)}</b>${metaStr ? `<small>${esc(metaStr)}</small>` : ""}</span></div></div>`;
+  }
+  if (k === "voice" || k === "audio") {
+    const label = f.name || (k === "voice" ? tr("hub.media.voice", "Голосовое") : tr("hub.media.audio", "Аудио"));
+    if (url) {
+      return `<div class="hub-media"><div class="hub-aud-wrap"><audio class="hub-aud" controls preload="metadata" src="${esc(url)}"></audio>${dur ? `<span class="hub-aud-dur">${esc(dur)}</span>` : ""}</div></div>`;
+    }
+    const metaStr = [dur, sz].filter(Boolean).join(" · ");
+    return `<div class="hub-media"><div class="hub-file">${ic("mic", "s16")}<span class="hub-file-meta"><b>${esc(label)}</b>${metaStr ? `<small>${esc(metaStr)}</small>` : ""}</span></div></div>`;
+  }
+  const label = f.name || tr("hub.media.file", "Файл");
+  const metaStr = [sz, dur].filter(Boolean).join(" · ");
+  return `<div class="hub-media"><div class="hub-file">${ic("file", "s16")}<span class="hub-file-meta"><b>${esc(label)}</b>${metaStr ? `<small>${esc(metaStr)}</small>` : ""}</span>${url ? `<button type="button" class="btn ghost sm hub-file-open" data-mview="${idx}">${esc(tr("hub.media.open", "Открыть"))}</button>` : ""}</div></div>`;
+}
+
 function renderFeed(messages, opts = {}) {
-  feedMsgs = messages.map((m) => ({
-    cid: m.cid || "",
-    svc: m.svc || opts.svc || "",
-    chat: m.chat || opts.chat || "",
-    channel: m.channel || opts.channel || svcTitle(m.svc || opts.svc || ""),
-    from: m.from || "",
-    text: m.text || "",
-    ts: Number(m.ts || 0),
-    mine: !!m.mine,
-    inboxId: findInboxId(m.svc || opts.svc, m.chat || opts.chat, m.ts, m.text),
-  }));
+  const chans = sel?.id ? entOf(sel.id)?.channels || [] : [];
+  feedMsgs = messages.map((m) => {
+    const svc = m.svc || opts.svc || "";
+    const chat = m.chat || opts.chat || chans.find((c) => c.id === m.cid)?.chat || "";
+    const item = {
+      id: m.id || "",
+      cid: m.cid || "",
+      svc,
+      chat,
+      channel: m.channel || opts.channel || svcTitle(svc),
+      from: m.from || "",
+      text: m.text || "",
+      ts: Number(m.ts || 0),
+      mine: !!m.mine,
+      kind: m.kind || "",
+      file: m.file || null,
+      has_media: !!m.has_media,
+      media_url: m.media_url || "",
+      inboxId: findInboxId(svc, chat, m.ts, m.text),
+    };
+    item.url = mediaUrl(item);
+    return item;
+  });
   const feed = bg?.querySelector("#hubFeed");
   if (!feed) return;
+  const isGroup = !!opts.isGroup;
   const body = feedMsgs.length
-    ? feedMsgs.map((x, i) => `<div class="hub-msg${x.mine ? " me" : ""}" data-mi="${i}">
+    ? feedMsgs.map((x, i) => {
+      const att = renderAttachment(x, i);
+      const author = isGroup
+        ? `<div class="hub-msg-author">${esc(x.mine ? tr("hub.msg.you", "Вы") : (x.from || tr("hub.msg.member", "Участник")))}</div>`
+        : "";
+      return `<div class="hub-msg${x.mine ? " me" : ""}" data-mi="${i}">
         <div class="hub-msg-top">
           <span class="hub-msg-svc">${svcIcon(x.svc, x.chat)}<span>${esc(x.channel || svcTitle(x.svc))}</span></span>
-          ${x.mine ? "" : `<span>${esc(x.from)}</span>`}
+          ${!isGroup && !x.mine ? `<span>${esc(x.from)}</span>` : ""}
           <time class="hub-msg-t">${esc(hhmm(x.ts))}</time>
           <button type="button" class="hub-mbtn" data-mmenu="${i}" aria-haspopup="menu" aria-label="${esc(tr("hub.msg.menu", "Действия с сообщением"))}" title="${esc(tr("hub.msg.menu", "Действия с сообщением"))}">${ic("more", "s16")}</button>
         </div>
-        <div class="hub-msg-body">${esc(x.text)}</div>
-      </div>`).join("")
+        ${author}
+        ${att}
+        ${x.text || !att ? `<div class="hub-msg-body">${esc(x.text)}</div>` : ""}
+      </div>`;
+    }).join("")
     : `<div class="hub-note">${esc(opts.emptyText || tr("hub.no_msgs", "Сообщений пока нет."))}</div>`;
   const tail = (opts.errors?.length ? `<div class="hub-note">${esc(tr("hub.msg.fail_open", "Не открылось: {ch}", { ch: opts.errors.map((x) => svcTitle(x.svc)).join(", ") }))}</div>` : "")
     + (opts.memberNote ? `<div class="hub-note">${esc(tr("hub.member_ro", "Ответить отсюда пока нельзя — используйте «Входящие» с кнопкой «Да»."))}</div>` : "");
@@ -687,12 +895,18 @@ function renderFeed(messages, opts = {}) {
   if (feedMsgs.length) seenChat();
   const saved = sel?.id ? feedScroll[sel.id] : null;
   if (saved && !saved.atEnd) feed.scrollTop = saved.top;
-  else feed.scrollTop = feed.scrollHeight;
+  else {
+    feed.scrollTop = feed.scrollHeight;
+    feed.querySelectorAll?.("img.hub-thumb").forEach((img) => {
+      if (!img.complete) img.addEventListener("load", () => { if (bg && feed.isConnected) feed.scrollTop = feed.scrollHeight; }, { once: true });
+    });
+  }
   if (feedMsgs.length && sel?.id) {
     const last = feedMsgs[feedMsgs.length - 1];
     const lastIn = [...feedMsgs].reverse().find((x) => !x.mine) || last;
+    const previewText = last.text.replace(/\s+/g, " ").trim() || last.file?.name || (last.kind === "image" ? tr("hub.media.photo", "Фото") : last.kind === "voice" ? tr("hub.media.voice", "Голосовое") : last.kind === "video" ? tr("hub.media.video", "Видео") : "");
     feedCache[sel.id] = {
-      ts: last.ts, line: last.text.replace(/\s+/g, " ").trim().slice(0, 120),
+      ts: last.ts, line: previewText.slice(0, 120),
       svc: last.svc, inCid: lastIn.cid || "", inSvc: lastIn.svc || "", inChat: lastIn.chat || "",
     };
     paintList();
@@ -733,6 +947,8 @@ function syncDefaultVia(e, messages) {
 
 function wireComposer(e) {
   const id = e.id;
+  pendingFile = null;
+  paintFileBar();
   const ta = bg?.querySelector("#hubText"), mic = bg?.querySelector("#hubMic");
   if (ta && drafts[id]) ta.value = drafts[id];
   const cached = feedCache[id];
@@ -751,6 +967,9 @@ function composer(e) {                                  // ответ текст
   if (e.archived || e.merged_into) return `<div class="hub-bar"><span class="hub-note" style="padding:0">${esc(tr("hub.send.archived", "Карточка в архиве или объединена — пишите из основной."))}</span></div>`;
   if (!ways.length) return `<div class="hub-bar"><span class="hub-note" style="padding:0">${esc(tr("hub.need_send_ch", "Чтобы написать отсюда, привяжите чат в карточке человека."))}</span><button type="button" class="btn ghost sm" data-card="${esc(e.id)}">${esc(tr("hub.card.add", "Добавить канал"))}</button></div>`;
   const opt = (c) => `<option value="${esc(c.id)}" data-svc="${esc(c.svc)}" data-chat="${esc(c.chat)}"${ways.length === 1 ? " selected" : ""}>${esc(wayLabel(c, ways))}</option>`;
+  const attachBtn = canSendFile(S)
+    ? `<input type="file" id="hubFileInp" hidden><button type="button" id="hubAttach" class="icon hub-attbtn" data-attach aria-label="${esc(tr("hub.media.attach", "Прикрепить файл"))}" title="${esc(tr("hub.media.attach", "Прикрепить файл"))}">${ic("attach")}</button>`
+    : "";
   return `<div class="hub-send">
     <div class="hub-viarow">
       <label for="hubVia">${esc(tr("hub.send.via", "Канал"))}</label>
@@ -758,7 +977,9 @@ function composer(e) {                                  // ответ текст
       <span class="hub-sendnote" id="hubSendNote">${esc(tr("hub.send.hint", "От вашего аккаунта"))}</span>
     </div>
     <div class="hub-chwarn" id="hubChWarn" role="status" hidden></div>
+    <div class="hub-filebar" id="hubFileBar" hidden></div>
     <div class="hub-inprow" id="hubInpRow">
+      ${attachBtn}
       <textarea id="hubText" rows="1" maxlength="4000" placeholder="${esc(tr("hub.send.placeholder", "Сообщение"))}" aria-label="${esc(tr("hub.send.placeholder", "Сообщение"))}"></textarea>
       <button type="button" id="hubMic" class="icon hub-micbtn" aria-label="${esc(tr("hub.send.mic", "Продиктовать"))}" title="${esc(tr("hub.send.mic", "Продиктовать"))}">${ic("mic")}</button>
       <button type="button" id="hubSendBtn" class="btn hub-sendbtn" data-send="${esc(e.id)}" aria-label="${esc(tr("hub.send.btn", "Отправить"))}" title="${esc(tr("hub.send.btn", "Отправить"))}" disabled>${ic("send")}</button>
@@ -769,7 +990,7 @@ function composer(e) {                                  // ответ текст
 async function view(id) {
   saveCurrentState();
   stopMicIfOurs();
-  if (sel?.id && sel.id !== id) { manualVia = null; forceKey = ""; }   // сменили диалог — ручной выбор канала сбрасывается
+  if (sel?.id && sel.id !== id) { manualVia = null; forceKey = ""; pendingFile = null; }   // сменили диалог — ручной выбор канала сбрасывается
   const g = ++gen;
   const list = bg.querySelector(".hub-list");
   if (list && !bg.classList.contains?.("hub-pick")) listScroll[tab] = list.scrollTop || 0;
@@ -779,8 +1000,10 @@ async function view(id) {
     if (s && typeof openSession === "function") openSession(s.id);
     return;
   }
+  const wasPick = !!bg.classList.contains?.("hub-pick");
   sel = { id };
   bg.classList.add("hub-pick");
+  if (!wasPick) pushNav();
   paintList();
   const v = bg.querySelector(".hub-view");
   if (id.startsWith("u:")) return viewFree(v, id);
@@ -789,7 +1012,7 @@ async function view(id) {
   const hasMerge = (S.merge_suggest || []).some((m) => m.a.id === e.id || m.b.id === e.id);
   const chSub = e.channels.length ? e.channels.map((c) => svcTitle(c.svc)).join(" · ") : tr("hub.no_channels", "Каналов нет");
   v.innerHTML = `<div class="hub-head">
-      <button type="button" class="icon hub-back" data-back aria-label="${esc(tr("hub.back", "К списку"))}">${ic("back")}</button>
+      <button type="button" class="icon hub-back" data-back aria-label="${esc(tr("hub.back.step", "Назад"))}">${ic("back")}</button>
       <button type="button" class="hub-who" data-card="${esc(e.id)}" aria-label="${esc(tr("hub.card.open", "Открыть карточку контакта"))}">
         <span class="hub-av sm">${esc(ini(e.name))}</span>
         <span class="hub-who-t"><b>${esc(e.name)}</b><small>${hasMerge ? '<i class="hub-who-dot"></i>' : ""}${esc(chSub)}</small></span>
@@ -823,21 +1046,25 @@ async function viewFree(v, id) {
   const c = S.unlinked.find((x) => x.svc === svc && x.chat === chat);
   if (!c) return;
   const grp = c.kind === "group", chn = c.kind === "channel", ent = freeEnt(id, c), solo = !grp && !chn;
-  const sub = grp ? tr("hub.group", "Группа") : chn ? tr("hub.channel_ro", "Канал · только чтение") : tr("hub.unlinked.tap", "Не привязан · нажмите, чтобы связать");
+  const ro = (chn && c.can_send !== true) || c.can_send === false;
+  const sub = grp ? tr("hub.group", "Группа") : ro ? tr("hub.channel_ro", "Канал · только чтение") : svc === "mail" ? (boxOf(chat)?.who || tr("hub.ch.mail", "Почта")) : tr("hub.unlinked.tap", "Не привязан · нажмите, чтобы связать");
+  const bottom = ro
+    ? `<div class="hub-bar hub-ro" role="status">${ic("eye", "s16")}<span>${esc(tr("hub.ro_bar", "Канал: только чтение — писать сюда нельзя."))}</span></div>`
+    : svc === "mail" ? "" : composer(ent);
   v.innerHTML = `<div class="hub-head">
-      <button type="button" class="icon hub-back" data-back aria-label="${esc(tr("hub.back", "К списку"))}">${ic("back")}</button>
-      <button type="button" class="hub-who"${solo ? ` data-freecard="${esc(id)}" aria-label="${esc(tr("hub.link.title", "Привязать чат"))}"` : " disabled"}>
+      <button type="button" class="icon hub-back" data-back aria-label="${esc(tr("hub.back.step", "Назад"))}">${ic("back")}</button>
+      <button type="button" class="hub-who"${solo && svc !== "mail" ? ` data-freecard="${esc(id)}" aria-label="${esc(tr("hub.link.title", "Привязать чат"))}"` : " disabled"}>
         <span class="hub-av sm">${esc(ini(c.title || c.chat))}</span>
         <span class="hub-who-t"><b>${esc(c.title || c.chat)}</b><small>${esc(c.channel || svcTitle(svc))} · ${esc(sub)}</small></span>
       </button>
       <button type="button" class="icon" data-chatmenu="${esc(id)}" aria-haspopup="menu" aria-label="${esc(tr("hub.menu.chat", "Меню чата"))}">${ic("more")}</button>
     </div>
-    <div class="hub-feed" id="hubFeed"><div class="hub-note">${esc(tr("hub.loading", "Загружаю…"))}</div></div>${chn || svc === "mail" ? "" : composer(ent)}`;
+    <div class="hub-feed" id="hubFeed"><div class="hub-note">${esc(tr("hub.loading", "Загружаю…"))}</div></div>${bottom}`;
   if (bg.querySelector("#hubText")) wireComposer(ent);
   try {
     const r = await api(`/api/inbox/chat?svc=${encodeURIComponent(svc)}&chat=${encodeURIComponent(chat)}&limit=30`);
     if (g !== gen || !bg || sel?.id !== id) return;
-    renderFeed(r.messages || [], { svc, chat, channel: c.channel || svcTitle(svc) });
+    renderFeed(r.messages || [], { svc, chat, channel: c.channel || svcTitle(svc), isGroup: grp });
   } catch (err) {
     if (g === gen && bg && sel?.id === id) bg.querySelector("#hubFeed").innerHTML = feedFail(err);
   }
@@ -875,10 +1102,13 @@ function folderForm(fid, putId) {                       // новая папка
   const sh = document.createElement("div"); sh.className = "sheet-bg hub-card-bg";
   const title = f ? tr("hub.folder.rename", "Переименовать папку") : tr("hub.folder.new_title", "Новая папка");
   sh.innerHTML = `<form class="sheet hub-card" role="dialog" aria-label="${esc(title)}">
-    <div class="hub-card-top"><h3>${esc(title)}</h3></div>
+    <div class="hub-card-top">
+      <button type="button" class="icon hub-back-card" data-cback aria-label="${esc(tr("hub.back.step", "Назад"))}">${ic("back")}</button>
+      <h3>${esc(title)}</h3>
+    </div>
     <div class="hub-add"><input id="hubFolder" maxlength="24" value="${esc(f?.name || "")}" placeholder="${esc(tr("hub.folder.ph", "Например: Клиенты"))}" aria-label="${esc(tr("hub.folder.name", "Название папки"))}"><button class="btn sm">${esc(tr("hub.folder.save", "Сохранить"))}</button></div>
     <div class="hub-card-foot"><button type="button" class="btn ghost sm" data-cclose>${esc(tr("hub.close", "Закрыть"))}</button></div></form>`;
-  sh.addEventListener("click", (ev) => { if (ev.target === sh || ev.target.closest("[data-cclose]")) closeCard(); });
+  sh.addEventListener("click", (ev) => { if (ev.target === sh || ev.target.closest("[data-cclose]") || ev.target.closest("[data-cback]")) closeCard(); });
   sh.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const name = sh.querySelector("#hubFolder").value.trim(); if (!name || busy) return;
@@ -888,7 +1118,7 @@ function folderForm(fid, putId) {                       // новая папка
       if (putId) await setMark(putId, r.id, true); else { if (!f) seg = r.id; paintList(); }
     } catch (e) { toast(errText(e, tr("Не получилось", "Failed")), 5000); } finally { busy = false; }
   });
-  document.body.append(sh); cardSheet = sh; sh.querySelector("#hubFolder").focus();
+  document.body.append(sh); cardSheet = sh; pushNav(); sh.querySelector("#hubFolder").focus();
 }
 
 function folderMenu(btn) {
@@ -912,6 +1142,43 @@ function pickFolder(btn, id) {
 }
 
 function closeCard() { cardSheet?.remove(); cardSheet = null; }
+function closeViewer() { viewerSheet?.remove(); viewerSheet = null; }
+
+function openMediaViewer(idx) {
+  const x = feedMsgs[idx];
+  if (!x || !x.url) return;
+  closeViewer();
+  const f = x.file || {};
+  const name = f.name || (x.kind === "image" ? tr("hub.media.photo", "Фото") : x.kind === "video" ? tr("hub.media.video", "Видео") : tr("hub.media.file", "Файл"));
+  const sz = fmtSize(f.size, langNow());
+  const dur = fmtDur(f.seconds);
+  const k = String(x.kind || "");
+  let body = "";
+  if (k === "image" || k === "sticker") body = `<img src="${esc(x.url)}" alt="${esc(name)}">`;
+  else if (k === "video" || k === "video_note") body = `<video controls playsinline src="${esc(x.url)}"></video>`;
+  else if (k === "voice" || k === "audio") body = `<audio controls src="${esc(x.url)}"></audio>`;
+  else body = `<div class="hub-file">${ic("file", "s16")}<span class="hub-file-meta"><b>${esc(name)}</b>${sz ? `<small>${esc(sz)}</small>` : ""}</span></div>`;
+  const sh = document.createElement("div");
+  sh.className = "sheet-bg hub-viewer-bg";
+  sh.innerHTML = `<div class="hub-viewer" role="dialog" aria-label="${esc(tr("hub.media.view", "Просмотр файла"))}">
+    <div class="hub-viewer-head">
+      <button type="button" class="icon hub-back-card" data-vback aria-label="${esc(tr("hub.back.step", "Назад"))}">${ic("back")}</button>
+      <b>${esc(name)}</b>
+      <button type="button" class="icon" data-vclose aria-label="${esc(tr("hub.close", "Закрыть"))}">${ic("x")}</button>
+    </div>
+    <div class="hub-viewer-body">${body}</div>
+    <div class="hub-viewer-foot">
+      <span>${esc([sz, dur, x.channel || svcTitle(x.svc)].filter(Boolean).join(" · "))}</span>
+      <a class="btn sm" href="${esc(x.url)}" download="${esc(name)}" target="_blank" rel="noopener">${ic("down", "s16")}${esc(tr("hub.media.download", "Скачать"))}</a>
+    </div>
+  </div>`;
+  sh.addEventListener("click", (ev) => {
+    if (ev.target === sh || ev.target.closest("[data-vback]") || ev.target.closest("[data-vclose]")) closeViewer();
+  });
+  document.body.append(sh);
+  viewerSheet = sh;
+  pushNav();
+}
 
 function openCard(eid) {
   closeCard();
@@ -922,6 +1189,7 @@ function openCard(eid) {
   const merges = (S.merge_suggest || []).filter((m) => m.a.id === e.id || m.b.id === e.id);
   sh.innerHTML = `<div class="sheet hub-card" role="dialog" aria-label="${esc(tr("hub.card.title", "Карточка человека"))}">
     <div class="hub-card-top">
+      <button type="button" class="icon hub-back-card" data-cback aria-label="${esc(tr("hub.back.step", "Назад"))}">${ic("back")}</button>
       <span class="hub-av">${esc(ini(e.name))}</span>
       <h3>${esc(e.name)}</h3>
     </div>
@@ -960,7 +1228,7 @@ function openCard(eid) {
   </div>`;
   sh.addEventListener("click", (ev) => {
     const t = ev.target;
-    if (t === sh || t.closest("[data-cclose]")) return closeCard();
+    if (t === sh || t.closest("[data-cclose]") || t.closest("[data-cback]")) return closeCard();
     const mp = t.closest("[data-mprev]"); if (mp) return mergePreview(mp.dataset.mprev, mp.dataset.other, mp.closest("[data-mbox]"));
     const mu = t.closest("[data-mundo]"); if (mu) return post("/api/hub/merge", { act: "undo", id: mu.dataset.mundo }, () => { view(e.id); openCard(e.id); });
     const a = t.closest("[data-addch]");
@@ -983,6 +1251,7 @@ function openCard(eid) {
   });
   document.body.append(sh);
   cardSheet = sh;
+  pushNav();
 }
 
 function openFreeCard(id) {
@@ -995,6 +1264,7 @@ function openFreeCard(id) {
   sh.className = "sheet-bg hub-card-bg";
   sh.innerHTML = `<div class="sheet hub-card" role="dialog" aria-label="${esc(tr("hub.link.title", "Привязать чат"))}">
     <div class="hub-card-top">
+      <button type="button" class="icon hub-back-card" data-cback aria-label="${esc(tr("hub.back.step", "Назад"))}">${ic("back")}</button>
       <span class="hub-av">${esc(ini(c.title || c.chat))}</span>
       <h3>${esc(c.title || c.chat)}</h3>
     </div>
@@ -1015,7 +1285,7 @@ function openFreeCard(id) {
   </div>`;
   sh.addEventListener("click", (ev) => {
     const t = ev.target;
-    if (t === sh || t.closest("[data-cclose]")) return closeCard();
+    if (t === sh || t.closest("[data-cclose]") || t.closest("[data-cback]")) return closeCard();
     const b = t.closest("[data-bind]");
     if (b) { closeCard(); return post("/api/hub/channel", { act: "add", id: b.dataset.bind, svc: b.dataset.svc, chat: b.dataset.chat, confirmed: true }, () => view(b.dataset.bind)); }
     const bs = t.closest("[data-bind-sel]");
@@ -1025,6 +1295,7 @@ function openFreeCard(id) {
   });
   document.body.append(sh);
   cardSheet = sh;
+  pushNav();
 }
 
 async function delegateMsg(msg) {
@@ -1071,8 +1342,9 @@ function openLightsMenu(btn) {
   const items = ls.length
     ? ls.map((l) => ({
       label: `${l.title} — ${lightLabel(l.state, l.text)}`,
+      ...(l.state === "login" ? { sub: tr("hub.lights.signin", "Войти") } : {}),
       icon: l.state === "ok" ? "check" : l.state === "wait" ? "wait" : "warn",
-      run: () => {},
+      run: () => { if (l.state === "login") openChannelLogin(); },
     }))
     : [{ label: tr("hub.lights.none", "Каналы не подключены"), icon: "info", run: () => {} }];
   if (typeof popMenu === "function") popMenu(btn, items);
@@ -1126,33 +1398,87 @@ async function post(path, body, then) {
   finally { busy = false; }
 }
 
+function pushNav() {
+  if (typeof history !== "undefined" && typeof history.pushState === "function") {
+    try { history.pushState({ hub: 1 }, ""); } catch (_) {}
+  }
+}
+
+function backToList() {
+  if (!bg) return;
+  saveCurrentState();
+  gen++;
+  manualVia = null;
+  forceKey = "";
+  pendingFile = null;
+  stopMicIfOurs();
+  const wasForm = !sel;
+  bg.classList.remove("hub-pick");
+  if (wasForm || (typeof window !== "undefined" && window.innerWidth > 700)) {
+    sel = null;
+    bg.querySelector(".hub-view").innerHTML = `<div class="hub-empty-view">${ic("chat")}<div>${esc(tr("hub.pick", "Выберите чат слева"))}</div></div>`;
+  }
+  paintList();
+  const list = bg.querySelector(".hub-list");
+  if (list) list.scrollTop = listScroll[tab] || 0;
+}
+
+function stepBack() {
+  if (!bg) return;
+  const hm = typeof document !== "undefined" ? [...document.querySelectorAll(".hm-sheet")] : [];
+  const mp = cardSheet?.querySelector?.("[data-mpreview]");
+  const act = stepBackAction({
+    ask: typeof document !== "undefined" && !!document.querySelector(".ask-bg"),
+    pop: typeof document !== "undefined" && !!document.querySelector(".pop"),
+    viewer: !!viewerSheet,
+    hubmatch: hm.length > 0,
+    mergePreview: !!mp,
+    card: !!cardSheet,
+    subview: !!bg.classList.contains?.("hub-pick"),
+  });
+  if (act === "ignore") return;
+  if (act === "pop") { if (typeof closePop === "function") closePop(); return; }
+  if (act === "viewer") return closeViewer();
+  if (act === "hubmatch") { hm[hm.length - 1]?.remove(); return; }
+  if (act === "merge-preview") { const into = mp?.dataset?.mpreview; if (into) openCard(into); else closeCard(); return; }
+  if (act === "card") return closeCard();
+  if (act === "list") return backToList();
+  if (typeof document === "undefined" || !document.querySelector(".sheet-bg")) close();
+}
+
+const onPop = () => { if (bg) stepBack(); };
+const onTgBack = () => { if (bg) stepBack(); };
+
 function close() {
   saveCurrentState();
   gen++;
   manualVia = null;
   forceKey = "";
+  pendingFile = null;
   stopMicIfOurs();
+  closeViewer();
   closeCard();
   seg = "all"; src = "";
   if (typeof closePop === "function") closePop();
   bg?.remove(); bg = null;
   document.removeEventListener("keydown", esc2);
+  if (typeof window !== "undefined") window.removeEventListener?.("popstate", onPop);
+  if (typeof tg !== "undefined" && tg?.BackButton) {
+    try { tg.BackButton.offClick?.(onTgBack); tg.BackButton.hide?.(); } catch (_) {}
+  }
 }
 const esc2 = (e) => {
   if (e.key !== "Escape" || e.defaultPrevented) return;
-  if (document.querySelector(".ask-bg")) return;
-  if (document.querySelector(".pop")) { if (typeof closePop === "function") closePop(); return; }
-  if (cardSheet) return closeCard();
-  if (!document.querySelector(".sheet-bg")) close();
+  stepBack();
 };
 
 export async function open() {
   if (bg) return;
   if (typeof navOpen === "function") navOpen(false);
   if (typeof part === "function") part("logos").then((m) => { logos = m; if (bg && S) paint(); }).catch(() => {});
-  bg = document.createElement("div"); bg.className = "hub-bg"; bg.setAttribute("role", "dialog"); bg.setAttribute("aria-label", tr("hub.title", "Мессенджер"));
+  bg = document.createElement("div"); bg.className = "hub-bg"; bg.setAttribute("role", "dialog"); bg.setAttribute("aria-label", tr("hub.title", "Сообщения"));
   bg.innerHTML = `<div class="hub-top">
-      <h2>${esc(tr("hub.title", "Мессенджер"))}</h2>
+      <h2>${esc(tr("hub.title", "Сообщения"))}</h2>
       <div class="hub-lights-wrap">
         <div class="hub-lights"></div>
         <button type="button" class="hub-light-btn" data-lights aria-haspopup="menu" aria-label="${esc(tr("hub.lights.title", "Состояние каналов"))}"><i class="hub-dot"></i></button>
@@ -1162,6 +1488,7 @@ export async function open() {
         <button type="button" class="icon" data-x aria-label="${esc(tr("hub.close", "Закрыть"))}" title="${esc(tr("hub.close", "Закрыть"))}">${ic("x")}</button>
       </div>
     </div>
+    <div class="hub-status-bar" id="hubStatusBar" role="status" hidden></div>
     <div class="hub-main">
       <div class="hub-side">
         <div class="hub-tabs"></div>
@@ -1182,27 +1509,26 @@ export async function open() {
       </div>
     </div>`;
   document.body.append(bg); document.addEventListener("keydown", esc2);
+  if (typeof window !== "undefined") window.addEventListener?.("popstate", onPop);
+  if (typeof tg !== "undefined" && tg?.BackButton) {
+    try { tg.BackButton.onClick?.(onTgBack); tg.BackButton.show?.(); } catch (_) {}
+  }
+  pushNav();
   bg.addEventListener("click", (e) => {
     const t = e.target;
     if (t.closest("[data-x]")) return close();
     if (t.closest("[data-feedretry]")) return sel && view(sel.id);
-    if (t.closest("[data-back]")) {
-      saveCurrentState();
-      gen++;
-      manualVia = null;
-      forceKey = "";
-      stopMicIfOurs();
-      bg.classList.remove("hub-pick");
-      paintList();
-      const list = bg.querySelector(".hub-list");
-      if (list) list.scrollTop = listScroll[tab] || 0;
-      return;
-    }
+    if (t.closest("[data-back]")) return backToList();
+    if (t.closest("[data-login]")) return openChannelLogin();
+    if (t.closest("[data-attach]")) { bg.querySelector("#hubFileInp")?.click(); return; }
+    if (t.closest("[data-fclear]")) return clearPendingFile();
+    const mv = t.closest("[data-mview]"); if (mv) return openMediaViewer(+mv.dataset.mview);
     const tb = t.closest("[data-htab]");
     if (tb) {
       const list = bg.querySelector(".hub-list");
       if (list) listScroll[tab] = list.scrollTop;
       tab = tb.dataset.htab;
+      seg = "all"; src = "";
       paintList();
       if (list) list.scrollTop = listScroll[tab] || 0;
       return;
@@ -1214,7 +1540,7 @@ export async function open() {
       bg.querySelector("[data-qclear]").hidden = true;
       return paintList();
     }
-    const narrow = () => { bg.querySelector(".hub-list").scrollTop = 0; listScroll.chats = 0; paintList(); };
+    const narrow = () => { bg.querySelector(".hub-list").scrollTop = 0; listScroll[tab] = 0; paintList(); };
     const sg = t.closest("[data-seg]"); if (sg) { seg = seg === sg.dataset.seg ? "all" : sg.dataset.seg; return narrow(); }
     const sc = t.closest("[data-src]"); if (sc) { src = src === sc.dataset.src ? "" : sc.dataset.src; return narrow(); }
     if (t.closest("[data-unfilter]")) { seg = "all"; src = ""; return narrow(); }
@@ -1253,6 +1579,18 @@ export async function open() {
     if (e.target.id === "hubVia" && sel?.id) {
       manualVia = { id: sel.id, cid: e.target.value };
       paintChannelWarn();
+      syncComposer();
+    }
+    if (e.target.id === "hubFileInp") {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      if (f.size > MAX_FILE_BYTES) {
+        e.target.value = "";
+        toast(tr("hub.media.too_big", "Файл больше 25 МБ — выберите файл поменьше."), 4500);
+        return;
+      }
+      pendingFile = f;
+      paintFileBar();
       syncComposer();
     }
   });
@@ -1299,18 +1637,35 @@ async function watchSend(op, note, entity, text) {        // итог отпра
   }
 }
 
-async function sendMsg(btn) {                           // нажатие — отправка; текст не уходит иначе
+async function uploadFile(fields, file) {
+  if (typeof DEMO !== "undefined" && DEMO) {
+    return api("/api/hub/send-file", { ...fields, file_name: file.name, file_size: file.size, file_type: file.type || "" });
+  }
+  const fd = new FormData();
+  for (const [k, v] of Object.entries(fields)) if (v !== undefined && v !== null) fd.append(k, String(v));
+  fd.append("file", file, file.name);
+  const headers = typeof tg !== "undefined" && tg?.initData ? { "X-Telegram-Init-Data": tg.initData } : {};
+  const res = await fetch("/api/hub/send-file", { method: "POST", credentials: "same-origin", headers, body: fd });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText || "Ошибка отправки файла");
+  return data;
+}
+
+async function sendMsg(btn) {                           // нажатие — отправка; текст и файл не уходят иначе
   const via = bg.querySelector("#hubVia"), opt = via?.selectedOptions?.[0], ta = bg.querySelector("#hubText"), note = bg.querySelector("#hubSendNote");
   const text = ta?.value.trim() || "";
-  if (!text || !via?.value || !opt || busy) return;
-  const key = [btn.dataset.send, via.value, text].join("|");
+  const file = pendingFile;
+  if ((!text && !file) || !via?.value || !opt || busy) return;
+  const key = [btn.dataset.send, via.value, text, file?.name || ""].join("|");
   if (!sendOp || sendOp.key !== key) sendOp = { key, id: opId() };
   busy = true; btn.disabled = true; note.textContent = tr("hub.send.sending", "Отправляю…");
   try {
-    const r = await api("/api/hub/send", { id: btn.dataset.send.startsWith("u:") ? "" : btn.dataset.send, cid: via.value, svc: opt.dataset.svc, chat: opt.dataset.chat, text, op: sendOp.id, ...(forceKey && forceKey === key ? { force: true } : {}) });
+    const base = { id: btn.dataset.send.startsWith("u:") ? "" : btn.dataset.send, cid: via.value, svc: opt.dataset.svc, chat: opt.dataset.chat, text, op: sendOp.id, ...(forceKey && forceKey === key ? { force: true } : {}) };
+    const r = file ? await uploadFile(base, file) : await api("/api/hub/send", base);
     forceKey = ""; btn.classList.remove("hub-force"); btn.innerHTML = ic("send");
     ta.value = "";
     delete drafts[btn.dataset.send];
+    clearPendingFile();
     syncComposer();
     note.textContent = r.dup
       ? tr("hub.send.dup", "Это сообщение уже отправлено или отправляется: {svc} · {to}.", { svc: svcTitle(r.svc), to: r.to })
@@ -1326,12 +1681,18 @@ async function sendMsg(btn) {                           // нажатие — о
 async function mergePreview(into, other, box) {        // предпросмотр: что поменяется, и только потом «Да»
   try {
     const pv = await api("/api/hub/merge", { act: "preview", into, id: other });
-    box.innerHTML = `<b>${esc(tr("hub.card.merge.q", "Объединить «{a}» в «{b}»?", { a: pv.from.name, b: pv.into.name }))}</b>
+    box.dataset.mpreview = into;
+    box.innerHTML = `<div class="hub-merge-top">
+        <button type="button" class="icon hub-back-card" data-mback aria-label="${esc(tr("hub.back.step", "Назад"))}">${ic("back")}</button>
+        <b>${esc(tr("hub.card.merge.q", "Объединить «{a}» в «{b}»?", { a: pv.from.name, b: pv.into.name }))}</b>
+      </div>
       <ul>${pv.moves.map((m) => `<li>${esc(svcTitle(m.svc))}${m.value ? " · " + esc(m.value) : ""}${m.chat ? " · " + esc(tr("hub.ch.chat", "чат")) : ""} — ${esc(tr("hub.card.merge.to_feed", "в общую ленту"))}</li>`).join("") || `<li>${esc(tr("hub.card.merge.no_ch", "каналов у него нет"))}</li>`}</ul>
       <span class="hub-note" style="padding:0">${esc(tr("hub.card.merge.note", "Ничего не удаляется и не переносится: каналы остаются у прежней записи, «Разъединить» вернёт всё как было."))}</span>
       <div class="acts"><button type="button" class="btn sm" data-mdo>${esc(tr("hub.card.merge.do", "Объединить"))}</button> <button type="button" class="btn ghost sm" data-mno>${esc(tr("hub.card.merge.no", "Не надо"))}</button></div>`;
     box.querySelector("[data-mdo]").onclick = () => post("/api/hub/merge", { act: "merge", into, id: other, confirmed: true }, () => { view(into); openCard(into); });
     box.querySelector("[data-mno]").onclick = () => openCard(into);
+    box.querySelector("[data-mback]").onclick = () => openCard(into);
+    pushNav();
   } catch (e) { toast(errText(e, tr("Не получилось", "Failed")), 5000); }
 }
 
@@ -1339,12 +1700,12 @@ async function importView() {                           // импорт гало
   saveCurrentState();
   gen++;
   manualVia = null;
-  sel = null; bg.classList.add("hub-pick"); paintList();
+  sel = null; bg.classList.add("hub-pick"); pushNav(); paintList();
   const v = bg.querySelector(".hub-view");
-  v.innerHTML = `<div class="hub-head"><button type="button" class="icon hub-back" data-back aria-label="${esc(tr("hub.back", "К списку"))}">${ic("back")}</button><span class="hub-who-t"><b>${esc(tr("hub.imp.title", "Импорт контактов"))}</b></span></div><div class="hub-note">${esc(tr("hub.loading", "Загружаю…"))}</div>`;
+  v.innerHTML = `<div class="hub-head"><button type="button" class="icon hub-back always" data-back aria-label="${esc(tr("hub.back.step", "Назад"))}">${ic("back")}</button><span class="hub-who-t"><b>${esc(tr("hub.imp.title", "Импорт контактов"))}</b></span></div><div class="hub-note">${esc(tr("hub.loading", "Загружаю…"))}</div>`;
   let d; try { d = await api("/api/hub/import"); } catch (e) { v.querySelector(".hub-note").textContent = errText(e, tr("hub.feed_fail", "Список не загрузился")); return; }
   const items = d.items || [], ok = (c) => !c.group;
-  v.innerHTML = `<div class="hub-head"><button type="button" class="icon hub-back" data-back aria-label="${esc(tr("hub.back", "К списку"))}">${ic("back")}</button><span class="hub-who-t"><b>${esc(tr("hub.imp.title", "Импорт контактов"))}</b></span><button type="button" class="btn ghost sm" data-all>${esc(tr("hub.imp.all", "Отметить всех"))}</button></div>
+  v.innerHTML = `<div class="hub-head"><button type="button" class="icon hub-back always" data-back aria-label="${esc(tr("hub.back.step", "Назад"))}">${ic("back")}</button><span class="hub-who-t"><b>${esc(tr("hub.imp.title", "Импорт контактов"))}</b></span><button type="button" class="btn ghost sm" data-all>${esc(tr("hub.imp.all", "Отметить всех"))}</button></div>
     <div class="hub-feed"><div class="hub-imp">${items.map((c, i) => `<label class="${ok(c) ? "" : "off"}"><input type="checkbox" data-i="${i}"${ok(c) ? "" : " disabled"}><span class="t">${esc(c.title || c.chat)} ${chip(c.svc, c.channel)}<small>${c.group ? esc(tr("hub.imp.group", "группа — человеком не станет")) : c.source === "contacts" ? esc(tr("hub.imp.contacts", "из контактов, переписки нет")) : esc(c.line || "")}</small></span></label>`).join("") || `<div class="hub-note">${esc(tr("hub.imp.empty", "Некого импортировать: все чаты уже привязаны."))}</div>`}</div></div>
     <div class="hub-bar"><button type="button" class="btn" data-go disabled>${esc(tr("hub.imp.go", "Создать людей"))}</button><span class="hub-note" style="padding:0" data-cnt></span></div>`;
   const boxes = () => [...v.querySelectorAll("input[data-i]:not(:disabled)")];
@@ -1369,8 +1730,8 @@ function newForm(kind) {
   saveCurrentState();
   gen++;
   manualVia = null;
-  sel = null; bg.classList.add("hub-pick"); paintList();
-  bg.querySelector(".hub-view").innerHTML = `<div class="hub-head"><button type="button" class="icon hub-back" data-back aria-label="${esc(tr("hub.back", "К списку"))}">${ic("back")}</button><span class="hub-who-t"><b>${esc(tr("hub.new.person", "Новый человек"))}</b></span></div>
+  sel = null; bg.classList.add("hub-pick"); pushNav(); paintList();
+  bg.querySelector(".hub-view").innerHTML = `<div class="hub-head"><button type="button" class="icon hub-back always" data-back aria-label="${esc(tr("hub.back.step", "Назад"))}">${ic("back")}</button><span class="hub-who-t"><b>${esc(tr("hub.new.person", "Новый человек"))}</b></span></div>
     <div style="padding:14px">
       <div class="hub-add"><input id="hubName" maxlength="80" placeholder="${esc(tr("hub.new.name", "Имя"))}" aria-label="${esc(tr("hub.new.name", "Имя"))}"><button type="button" class="btn sm" data-create="${esc(kind)}">${esc(tr("hub.new.create", "Создать"))}</button></div>
       <div class="hub-note" style="padding:10px 0 0">${esc(tr("hub.new.note", "Каналы добавите после: адрес вручную или чат из списка. Человек не становится пользователем пульта."))}</div>
