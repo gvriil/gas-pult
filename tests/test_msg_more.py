@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+_SIMPLE = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/simple.js").read_text(encoding="utf-8")   # T752
+
 WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
 JS = WEB / "js/msgact.js"
 needs_node = pytest.mark.skipif(not shutil.which("node"), reason="нужен node")
@@ -86,7 +88,7 @@ def test_document_text_name_and_fallbacks():
 
 
 def test_page_has_one_more_button_and_no_row_of_icons():
-    html = (WEB / "index.html").read_text(encoding="utf-8")
+    html = (WEB / "index.html").read_text(encoding="utf-8") + _SIMPLE
     assert 'class="icon-btn sm mmore" data-mmore="1" aria-haspopup="menu"' in html
     assert ".icon-btn.sm.mmore { width: 44px; height: 44px; min-width: 44px;" in html      # зона нажатия 44 px
     for old in ("data-mpin", "data-mquote", "data-magain", "data-mtask", "data-mrem"):

@@ -27,6 +27,8 @@ import threading
 import time
 from pathlib import Path
 
+from gas_pult import jsonl
+
 KEEP_DAYS = 30
 FIELD_MAX = 200                     # строковые поля обрезаются: в журнал не попадёт длинный текст
 Q_MAX = 120                         # вопрос агента в событии ``pick`` — коротко, без длинного текста
@@ -71,35 +73,11 @@ class Log:
 
     def trail(self, mid: str) -> list[dict]:
         """Все события одного сообщения или задания (для экрана отладки и поиска «где застряло»)."""
-        try:
-            lines = self.path.read_text(encoding="utf-8").splitlines()
-        except OSError:
-            return []
-        out = []
-        for x in lines:
-            try:
-                r = json.loads(x)
-            except ValueError:
-                continue
-            if r.get("mid") == mid:
-                out.append(r)
-        return out
+        return [r for r in jsonl.rows(self.path) if r.get("mid") == mid]
 
     def since(self, ts: float, evs: set[str]) -> list[dict]:
         """События видов ``evs`` новее ``ts`` (сводка сбоев владельцу, alerts.py)."""
-        try:
-            lines = self.path.read_text(encoding="utf-8").splitlines()
-        except OSError:
-            return []
-        out = []
-        for x in lines:
-            try:
-                r = json.loads(x)
-            except ValueError:
-                continue
-            if isinstance(r, dict) and r.get("ev") in evs and float(r.get("ts") or 0) > ts:
-                out.append(r)
-        return out
+        return [r for r in jsonl.rows(self.path) if r.get("ev") in evs and float(r.get("ts") or 0) > ts]
 
 
 def pick_fields(ask: dict | None, n: str = "", key: str = "", text: str = "") -> dict:

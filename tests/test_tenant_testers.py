@@ -20,8 +20,9 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 
 import pytest
+from fakeproc import guard
 
-from gas_pult import bot, people, spaces, tenants, testers, usage, webapp, webauth
+from gas_pult import bot, people, spaces, tenants, testers, usage, webapp, webauth, webpush
 from gas_pult.config import Config
 from gas_pult.tmux import Tmux
 
@@ -60,6 +61,7 @@ def world(tmp_path, monkeypatch):
     fake = tmp_path / "bin" / "claude"
     fake.parent.mkdir()
     fake.write_text("#!/usr/bin/env bash\nwhile true; do printf '❯ '; read -r line; echo \"got: $line\"; done\n")
+    guard(fake)
     fake.chmod(0o755)
     monkeypatch.setattr(tenants, "tmux_of", lambda slug, session="main", base_root=None:
                         Tmux("main", socket=socks[slug], home=str(root / slug / "home")))
@@ -67,6 +69,9 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(tenants, "command", lambda t, base="claude", base_root=None: str(fake))
     p = webapp.Panel(Config(token="1:T", owners=[OWNER], region="NL", claude=str(fake), session="test",
                             project_roots=[str(tmp_path / "projects")]))
+    # T688: в Telegram и в Web Push (fcm.googleapis.com) тест не ходит; живой запрос мог висеть до тайм-аута (T687?)
+    monkeypatch.setattr(p.pult, "api", lambda method, **kw: {})
+    monkeypatch.setattr(webpush.Hub, "send", lambda self, s: 201)
     p.people.add(TESTER, "member", "Тестировщик", tenant="demo")
     p.people.set_paid_models(TESTER, True, daily_usd=100.0)
     p.people.add(MEMBER, "member", "Сотрудник")
@@ -580,6 +585,7 @@ def test_space_sessions_close_resume_delete_restore(world, monkeypatch, tmp_path
     fake.write_text("#!/usr/bin/env bash\necho \"args: $*\"\nwhile true; do printf '❯ '; IFS= read -r line || exit 0; "
                     "case \"$line\" in /exit) exit 0;; work) echo '✻ Working… (esc to interrupt)';; "
                     "*) echo \"got: $line\";; esac; done\n")
+    guard(fake)
     fake.chmod(0o755)
     monkeypatch.setattr(tenants, "command", lambda t, base="claude", base_root=None: str(fake))
     monkeypatch.setattr(type(w["p"].pult), "QUIT_WAIT", 3.0)
@@ -756,6 +762,7 @@ def test_space_delete_chat_and_project_in_one_step_to_trash(world, monkeypatch, 
     fake.parent.mkdir()
     fake.write_text("#!/usr/bin/env bash\necho \"args: $*\"\nwhile true; do printf '❯ '; IFS= read -r line || exit 0; "
                     "case \"$line\" in /exit) exit 0;; *) echo \"got: $line\";; esac; done\n")
+    guard(fake)
     fake.chmod(0o755)
     monkeypatch.setattr(tenants, "command", lambda t, base="claude", base_root=None: str(fake))
     monkeypatch.setattr(type(w["p"].pult), "QUIT_WAIT", 3.0)
@@ -857,6 +864,7 @@ def test_space_delete_chat_finds_journal_of_window_without_sid_mark(world, monke
     fake.parent.mkdir()
     fake.write_text("#!/usr/bin/env bash\nwhile true; do printf '❯ '; IFS= read -r line || exit 0; "
                     "case \"$line\" in /exit) exit 0;; *) echo \"got: $line\";; esac; done\n")
+    guard(fake)
     fake.chmod(0o755)
     monkeypatch.setattr(tenants, "command", lambda t, base="claude", base_root=None: str(fake))
     monkeypatch.setattr(type(w["p"].pult), "QUIT_WAIT", 3.0)

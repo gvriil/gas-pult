@@ -1184,7 +1184,8 @@ def test_single_window_links_and_session_lists_skip_antigravity():
         "tmux": type("T", (), {"all_spaces": lambda self: nullcontext(), "window": lambda self, wid: wins.get(wid)})(),
         "focus_spawned": lambda self, rec: {"@2"},
         "focus_keep": lambda self, rec, shown: None,
-        "sessions": lambda self, pool=None: [{"id": k, "harness": w["harness"]} for k, w in wins.items()]})()
+        "sessions": lambda self, pool=None, only=None: [{"id": k, "harness": w["harness"]}
+                                                        for k, w in wins.items()]})()
     one = {"id": "r1", "w": "@1"}
     assert FocusPart.focus_owns(me, one, "@1") is True
     assert FocusPart.focus_owns(me, one, "@2") is False                 # окно, открытое «агентом» ссылки, — тоже нет

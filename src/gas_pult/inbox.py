@@ -271,6 +271,9 @@ def pult_tab(push, uid, limit: int = 30) -> list[dict]:
              "w": x.get("w", "")} for x in reversed(box[-limit:])]
 
 
+REPLY_MAX = 4000                                      # одно сообщение мессенджера
+
+
 def reply(row: dict, text: str) -> dict:
     """Ответ на строку ленты — черновик, который человек подтверждает «Да» в панели. Сам ничего не отправляет."""
     from gas_pult.connectors import _core
@@ -288,7 +291,9 @@ def reply(row: dict, text: str) -> dict:
         return mail_mcp.propose_send({"box": box, "to": [row["addr"]], "body": text, "reply_to_uid": uid})
     if svc not in M.SERVICES:
         raise ValueError("на этот канал ответить нельзя")
-    return _core.propose(svc, "send", {"chat": chat, "text": text[:4000]},
+    if len(text) > REPLY_MAX:                          # хвост не режем молча: человек подтверждает весь текст
+        raise ValueError(f"ответ длиннее {REPLY_MAX} знаков — сократите или отправьте двумя сообщениями")
+    return _core.propose(svc, "send", {"chat": chat, "text": text},
                          f"Отправить в {_title(svc)} «{row['from']}»: {text[:300]}")
 
 
@@ -360,19 +365,38 @@ def is_own(data: Path, svc: str, pid: str) -> bool:
     return isinstance(d, dict) and f"{svc}:{pid}" in d
 
 
+AUTO_SVC = ("mail", "tgself", "whatsapp", "maxweb")   # «Да» на отправку исполняет код панели, не модель
+_running: set[str] = set()          # уже запущено: второе нажатие «Да» не запускает вторую отправку
+_run_lock = threading.Lock()
+
+
 def run_own(svc: str, pid: str) -> None:
-    """Выполнить подтверждённый «Да» черновик из «Входящих». Итог (.done / .failed) пишет сам исполнитель;
-    сбой — «Не удалось» и «Повторить» в панели."""
+    """Выполнить подтверждённый «Да» черновик (из «Входящих» или отправку из чата). Итог (.done / .failed) пишет
+    сам исполнитель; сбой — «Не удалось» и «Повторить» в панели. Один черновик — один запуск."""
     from gas_pult.connectors import _core
+    key = f"{svc}:{pid}"
+    with _run_lock:
+        if key in _running:
+            return
+        _running.add(key)
     try:
         if svc == "mail":
             from gas_pult.connectors import mail_mcp
-            mail_mcp.apply({"id": pid})
-            _core.settle(svc, pid)
+            res = mail_mcp.apply_by_panel(pid)
+            _core.settle(svc, pid, result=json.dumps(res, ensure_ascii=False))
+        elif svc == "tgself":
+            from gas_pult.connectors import tgself_mcp
+            res = tgself_mcp._apply(pid, need_flag=False)
+            _core.settle(svc, pid, result=json.dumps(res, ensure_ascii=False))
         else:
             M.call(svc, "apply", timeout=90, id=pid)
     except Exception as e:
-        _core.settle(svc, pid, error=(str(e) or type(e).__name__)[:200])
+        msg = (str(e) or type(e).__name__)[:200]
+        _core.settle(svc, pid, error=msg)
+        _core.fail_pending(svc, pid, msg)         # не удалось даже взять черновик (мост не запущен): видно, а не тишина
+    finally:
+        with _run_lock:
+            _running.discard(key)
 
 
 def make_task(row: dict, tasks, by: str = "owner") -> dict:
@@ -386,3 +410,7 @@ def make_task(row: dict, tasks, by: str = "owner") -> dict:
     who = f"{row['from']}: " if row.get("from") else ""
     return tasks.add({"title": (who + row.get("line", ""))[:80] or "Сообщение", "status": "todo", "kind": "other",
                       "next": "Прочитать письмо" if row["svc"] == "mail" else "Ответить", "src": src}, by=by)
+
+
+def running() -> set[str]:
+    return set(_running)

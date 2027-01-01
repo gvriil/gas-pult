@@ -9,8 +9,9 @@
 
 const SVC = { moysklad: "МойСклад", bitrix24: "Битрикс24", wildberries: "Wildberries", ozon: "Ozon", mail: "Почта",
   cal: "Календарь", tgbiz: "Telegram для бизнеса", cdek: "СДЭК", docs: "Документы", mac: "Компьютер",
-  telegram: "Telegram", signal: "Signal", whatsapp: "WhatsApp" };
-let list = [], recent = [], at = 0, busy = false;
+  telegram: "Telegram", tgself: "Telegram", signal: "Signal", whatsapp: "WhatsApp", max: "MAX", maxweb: "MAX", vk: "VK",
+  notion: "Notion", amocrm: "amoCRM" };
+let list = [], recent = [], at = 0, busy = false, lost = "";
 const STALE = 15 * 60;                          // «выполняется» дольше 15 минут — итог неизвестен
 
 export const svcName = (s) => SVC[s] || s;
@@ -70,25 +71,27 @@ export function paint(box, cur) {                // блок полного ре
 
 export async function load(force) {             // раз в 10 с достаточно: черновики появляются по ходу работы агента
   if (!force && Date.now() - at < 10000) return list;
-  try { const r = await api("/api/drafts"); list = r.drafts || []; recent = r.recent || []; at = Date.now(); } catch (e) { /* нет прав или сети — нет карточек */ }
+  try { const r = await api("/api/drafts"); list = r.drafts || []; recent = r.recent || []; at = Date.now(); lost = ""; } catch (e) { lost = e.message || "нет связи"; /* нет прав или сети — нет карточек */ }
   return list;
 }
 
 const chatName = (w) => { const s = w && sessions.find((x) => x.id === w); return s ? s.title || s.name : ""; };
 
-const FULL = 280;                               // длиннее — «Показать полностью»
+const FULL = 280;                               // длиннее — «Прочитать полностью»
 const edits = new Map();                        // правка в карточке: ключ svc:id → текст (переживает перерисовку)
 const keyOf = (d) => d.svc + ":" + d.id;
 const TEXT_MAX = 20000;                         // как MAX_BODY у почты; длиннее — сервер ставит text_cut
 
 // Что именно уйдёт: шапка (действие, имя, тема, ящик — из summary без хвоста с текстом), «Кому» с id мелко, весь текст.
-// Показан не весь (text_cut) — «Да» и «Изменить» закрыты: подтверждать то, чего не видно, нельзя.
-function body(d) {
-  const head = d.head ?? (d.summary || d.action || ""), t = d.text || "", long = t.length > FULL;
+// Показан не весь (text_cut) — «Да» и «Изменить» закрыты: подтверждать то, чего не видно, нельзя. В карточке — первые
+// строки и кнопка «Прочитать полностью» (окно read); ``all`` — само окно: без сокращений.
+function body(d, all) {
+  const head = d.head ?? (d.summary || d.action || ""), t = d.text || "", big = head.length > 2 * FULL, long = !all && (big || t.length > FULL);
   const idLine = d.to_id && !head.includes(d.to_id) ? `<small class="from">Кому (id): <span class="drf-id">${esc(d.to_id)}</span></small>` : "";
   const cut = d.text_cut ? `<small class="drs-why">Текст длиннее ${TEXT_MAX} знаков — показан не весь. «Да» и «Изменить» закрыты: попросите агента сократить.</small>` : "";
-  return `<small class="drf-head">${esc(head)}</small>${idLine}`
-    + (t ? `<small class="drf-text${long ? " clip" : ""}" data-drf-text>${esc(t)}</small>` + (long ? '<button type="button" class="linkish" data-drf-more>Показать полностью</button>' : "") : "")
+  return `<small class="drf-head${long && big ? " clip" : ""}">${esc(head)}</small>${idLine}`
+    + (t ? `<small class="drf-text${long ? " clip" : ""}">${esc(t)}</small>` : "")
+    + (long ? `<button type="button" class="scn-opt drf-more" data-drf-more>${ic("eye")}Прочитать полностью · ${Math.max(t.length, head.length).toLocaleString("ru")} зн.</button>` : "")
     + cut;
 }
 
@@ -98,18 +101,68 @@ function editor(d) {
     <textarea class="drf-edit" rows="8" maxlength="${TEXT_MAX}" aria-label="Текст для правки">${esc(edits.get(keyOf(d)) ?? "")}</textarea>`;
 }
 
-export function cards(items = groups()) {
-  return items.map((d) => {
-    const key = keyOf(d), ed = edits.has(key);
-    const btns = ed
-      ? '<button class="scn-opt yes" type="button" data-drf-redo>Попросить агента переделать</button><button class="scn-opt" type="button" data-drf-cancel>Отмена</button>'
-      : `${d.sent === "running" ? '<button class="scn-opt yes" type="button" data-drf-rest>Убрать остальные</button>'
+// Кнопки и текст одного черновика — общие у карточки и у окна «Прочитать полностью» (``all``).
+function buttons(d, all) {
+  const key = keyOf(d);
+  if (edits.has(key)) return '<button class="scn-opt yes" type="button" data-drf-redo>Попросить агента переделать</button><button class="scn-opt" type="button" data-drf-cancel>Отмена</button>';
+  return `${d.sent === "running" ? '<button class="scn-opt yes" type="button" data-drf-rest>Убрать остальные</button>'
         : d.sent ? `<button class="scn-opt yes" type="button" data-drf-rest>Убрать остальные</button><button class="scn-opt" type="button" data-drf-yes>${again.has(key) ? "Точно отправить ещё раз?" : "Да, ещё раз…"}</button>`
-        : `<button class="scn-opt yes" type="button" data-drf-yes${d.text_cut ? " disabled" : ""}>Да</button><button class="scn-opt" type="button" data-drf-edit${d.text_cut ? " disabled" : ""}>Изменить</button><button class="scn-opt" type="button" data-drf-no>Нет</button>`}<button class="scn-opt quiet" type="button" data-drf-hide title="Убрать карточку с экрана только на этом устройстве. Черновик не удаляется — вернуть можно">Убрать с экрана (на этом устройстве)</button>`;
-    return `<div class="s-yc drf" data-drf="${esc(d.svc)}:${esc(d.id)}">${ic("warn")}<div class="t">
-      <b>${esc(svcName(d.svc))}</b>${ed ? editor(d) : body(d)}${chatName(d.w) ? `<small class="from">из чата «${esc(chatName(d.w))}»</small>` : ""}${d.expired ? '<small class="drs-why">Подтверждение истекло — нажмите «Да» ещё раз</small>' : ""}${d.sent && !ed ? `<small class="drs-why">${d.sent === "running" ? "Такое уже выполняется" : d.sent === "stale" ? "Итог неизвестен — проверьте, ушло ли" : "Такое уже отправлено"}${d.n > 1 ? ` (ещё ${d.n} таких же ждут)` : ""}. «Убрать остальные» снимет их${d.sent !== "running" ? "; «Да» повторит действие — только после второго подтверждения" : ""}</small>` : d.n > 1 && !ed ? `<small class="drs-why">×${d.n} одинаковых: «Да» подтвердит одно, «Нет» снимет все ${d.n}</small>` : ""}</div>
-      <div class="scn-opts">${btns}</div></div>`;
-  }).join("");
+        : `<button class="scn-opt yes" type="button" data-drf-yes${d.text_cut ? " disabled" : ""}>Да</button><button class="scn-opt" type="button" data-drf-edit${d.text_cut ? " disabled" : ""}>Изменить</button><button class="scn-opt" type="button" data-drf-no>Нет</button>`}${all ? "" : '<button class="scn-opt quiet" type="button" data-drf-hide title="Убрать карточку с экрана только на этом устройстве. Черновик не удаляется — вернуть можно">Убрать с экрана (на этом устройстве)</button>'}`;
+}
+function about(d, all) {
+  const ed = edits.has(keyOf(d));
+  return `<b>${esc(svcName(d.svc))}</b>${ed ? editor(d) : body(d, all)}${chatName(d.w) ? `<small class="from">из чата «${esc(chatName(d.w))}»</small>` : ""}${d.expired ? '<small class="drs-why">Подтверждение истекло — нажмите «Да» ещё раз</small>' : ""}${d.sent && !ed ? `<small class="drs-why">${d.sent === "running" ? "Такое уже выполняется" : d.sent === "stale" ? "Итог неизвестен — проверьте, ушло ли" : "Такое уже отправлено"}${d.n > 1 ? ` (ещё ${d.n} таких же ждут)` : ""}. «Убрать остальные» снимет их${d.sent !== "running" ? "; «Да» повторит действие — только после второго подтверждения" : ""}</small>` : d.n > 1 && !ed ? `<small class="drs-why">×${d.n} одинаковых: «Да» подтвердит одно, «Нет» снимет все ${d.n}</small>` : ""}`;
+}
+
+export function cards(items = groups()) {
+  return items.map((d) => `<div class="s-yc drf" data-drf="${esc(d.svc)}:${esc(d.id)}">${ic("warn")}<div class="t">
+      ${about(d)}</div>
+      <div class="scn-opts">${buttons(d)}</div></div>`).join("");
+}
+
+// «Прочитать полностью» (владелец 30.12: «нужно иметь возможность его полностью прочитать») — окно с ВСЕМ текстом, кнопки
+// решения закреплены снизу. Открывается с карточки, из уведомления бота (?draft=<служба>:<id>) и по нажатию на пуш.
+const css = document.createElement("style");
+css.textContent = `
+  .s-yc.drf .drf-more { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 0; } .drf-more .i { width: 16px; height: 16px; }
+  .drf-read .sheet { display: flex; flex-direction: column; overflow: hidden; max-height: 94%; }
+  .drf-read .sheet > *, .drf-read .sheet::before { flex: none; }
+  .drf-read .sheet > .drf-slot { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+  .drf-read .s-yc.drf { display: block; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 12px; border: 0; border-radius: 0; background: none; }
+  .drf-read .s-yc.drf small { font-size: calc(14px * var(--fz, 1)); line-height: 1.5; }
+  .drf-read .s-yc.drf small.drf-text { margin: 10px 0 0; padding: 12px; border-radius: var(--radius-md); background: var(--bg-subtle); font-size: calc(16px * var(--fz, 1)); -webkit-user-select: text; user-select: text; }
+  .drf-read .s-yc.drf textarea.drf-edit { min-height: 45vh; }
+  .drf-read .drf-slot > .scn-opts { flex: none; margin: 0; padding: 10px 16px; border-top: 1px solid var(--border-subtle); }
+  .drf-read .scn-opt.yes { background: var(--accent-primary); border-color: var(--accent-primary); color: var(--on-accent); }
+  .drf-read .scn-opt:disabled { opacity: .5; }
+  @media (min-width: 900px) { .drf-read .sheet { width: min(680px, 100%); max-height: min(86vh, 900px); } }
+`;
+document.head.append(css);
+const blocks = new Set();                       // блоки с карточками: решение принято в окне — перерисовать и их
+
+export async function read(key) {
+  const get = () => { const d = list.find((x) => keyOf(x) === key); return d && { ...d, n: dupsOf(d).length, sent: sentOf(d) }; };
+  if (!get()) await load(true);                 // пришли по ссылке: карточек на экране ещё нет
+  if (!get()) {
+    const r = recent.find((x) => keyOf(x) === key), st = r && (STATE[isStale(r) ? "stale" : r.state] || STATE.running)[1];
+    return toast(lost ? "Черновик не загрузился: " + lost : r ? `${svcName(r.svc)}: ${st}` : "Этот черновик уже решён или снят", 5000);
+  }
+  document.querySelectorAll(".drf-read").forEach((x) => x.remove());
+  const opener = document.activeElement;              // T705: фокус — в окно и обратно на вызвавшую кнопку
+  const bg = document.createElement("div"); bg.className = "sheet-bg drf-read"; bg.dataset.help = hv("simple.details");
+  bg.innerHTML = `<div class="sheet s-sheet" role="dialog" aria-modal="true" aria-label="Черновик полностью"><h3>Ждёт вашего «Да»</h3>
+    <div class="drf-slot" data-drf="${esc(key)}"></div><button class="cancel" type="button" data-close>Закрыть</button></div>`;
+  const slot = bg.querySelector(".drf-slot");
+  const draw = () => {
+    const d = get(); if (!d) return bg.remove();          // решено — окно закрывается, человек там же, где был
+    slot.innerHTML = `<div class="s-yc drf"><div class="t">${about(d, true)}</div></div><div class="scn-opts">${buttons(d, true)}</div>`;
+  };
+  const close = () => { bg.remove(); try { opener?.isConnected && opener.focus(); } catch (e) { /* кнопки нет */ } };
+  draw(); wire(slot, () => { draw(); blocks.forEach((f) => f()); });
+  bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-close]")) close(); });
+  bg.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  document.body.append(bg);
+  const dlg = bg.querySelector(".sheet"); dlg.setAttribute("tabindex", "-1"); dlg.focus();
 }
 
 // Итоги после «Да»: не вопрос человеку (в счётчик «Ждут вашего Да» не входят), но видно, что стало с действием.
@@ -121,17 +174,37 @@ const STATE = {
   failed: ["warn", "Не удалось"],
 };
 
+// Статус отправки пишет код панели (ответ SMTP / id сообщения в чате / слежение по Message-ID), не слова модели:
+// «принято сервером» ≠ «доставлено»; «доставлено» без доказательства не показываем (владелец 30.12, T696).
+function sent(d) {
+  let r = null;
+  try { r = d.result ? JSON.parse(d.result) : null; } catch (e) { r = null; }
+  if (!r || !r.status) return null;
+  const dv = d.delivery || {}, ok = /^принято/.test(r.status);
+  const title = dv.state === "возврат" ? "Возврат — письмо не доставлено" : dv.state === "есть ответ" ? "Есть ответ"
+    : ok ? r.status.charAt(0).toUpperCase() + r.status.slice(1) : "Не подтверждено";
+  const t = new Date(r.at || d.at), when = isNaN(t) ? "" : t.toLocaleString("ru", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const who = (Array.isArray(r.recipients) && r.recipients.length ? "кому: " + r.recipients.join(", ") : r.chat ? "чат " + r.chat : "")
+    + (r.cc?.length ? "; копия: " + r.cc.join(", ") : "") + (r.bcc?.length ? "; скрытая копия: " + r.bcc.join(", ") : "");
+  const line = [when, r.box ? "ящик " + r.box : "", who, r.message_id ? "id " + r.message_id : "",
+    r.sent_copy ? "копия: " + r.sent_copy : "", dv.subject ? dv.subject : ""].filter(Boolean).join(" · ");
+  return { icon: dv.state === "возврат" || !ok ? "warn" : "check", title, line };
+}
+
 export function status(items = recent) {
   const hid = hidden();
   return uniq(items.filter((d) => !hid.has(d.svc + ":" + d.id))).map((d) => {
     const st = isStale(d) ? "stale" : d.state, [icon, title] = STATE[st] || STATE.running;
-    const why = st === "failed" ? `: ${d.error || "сервис не принял"}` : "";
+    const why = st === "failed" ? `: ${d.unknown ? "итог неизвестен — проверьте в сервисе, повторять нельзя. " : ""}${d.error || "сервис не принял"}` : "";
+    const sd = st === "done" ? sent(d) : null;
+    if (sd) return `<div class="s-yc drf drs drs-${sd.icon === "warn" ? "failed" : "done"}" data-drs="${esc(d.svc)}:${esc(d.id)}" data-sent>${ic(sd.icon)}<div class="t">
+      <b>${esc(svcName(d.svc))} · ${esc(sd.title)}</b><small>${esc(sd.line)}</small></div></div>`;
     const key = `${esc(d.svc)}:${esc(d.id)}`;
     if (st === "stale") return `<div class="s-yc drf drs drs-stale" data-drs="${key}">${ic(icon)}<div class="t"><b>${esc(svcName(d.svc))} · ${esc(title)}</b></div>
       <div class="scn-opts"><button class="scn-opt" type="button" data-drs-hide>Скрыть</button></div></div>`;
     return `<div class="s-yc drf drs drs-${esc(st)}" data-drs="${key}">${ic(icon)}<div class="t">
       <b>${esc(svcName(d.svc))} · ${esc(title)}${esc(why)}</b><small>${esc(d.summary || d.action)}</small></div>
-      ${st === "failed" ? `<div class="scn-opts"><button class="scn-opt" type="button" data-drf-retry>${ic("refresh")}Повторить</button></div>` : ""}</div>`;
+      ${st === "failed" && !d.unknown ? `<div class="scn-opts"><button class="scn-opt" type="button" data-drf-retry>${ic("refresh")}Повторить</button></div>` : ""}</div>`;
   }).join("");
 }
 
@@ -139,6 +212,10 @@ export function status(items = recent) {
 export function bind(root, after) {
   if (!root || root.dataset.drfBound) return;
   root.dataset.drfBound = "1";
+  if (after) blocks.add(after);
+  wire(root, after);
+}
+function wire(root, after) {
   root.addEventListener("input", (e) => {                          // набранное в правке не теряется при перерисовке
     const ta = e.target.closest?.("textarea.drf-edit"); if (ta) edits.set(ta.closest("[data-drf]").dataset.drf, ta.value);
   });
@@ -152,8 +229,8 @@ export function bind(root, after) {
     const hd = e.target.closest("[data-drf-hide]");
     if (hd) { const [hs, hi] = hd.closest("[data-drf]").dataset.drf.split(":"), hr = list.find((x) => x.id === hi && x.svc === hs);
       if (hr) { hide(dupsOf(hr).map((x) => x.svc + ":" + x.id)); toast("Убрал с экрана на этом устройстве — черновик не удалён, «Вернуть» внизу блока", 4000); } return after?.(); }
-    const more = e.target.closest("[data-drf-more]");              // «Показать полностью» / «Свернуть»
-    if (more) { const tx = more.closest("[data-drf]").querySelector("[data-drf-text]"); const on = tx.classList.toggle("clip"); more.textContent = on ? "Показать полностью" : "Свернуть"; return; }
+    const more = e.target.closest("[data-drf-more]");              // «Прочитать полностью» — окном, а не внутри блока
+    if (more) return read(more.closest("[data-drf]").dataset.drf);
     const pick = e.target.closest("[data-drf-edit], [data-drf-cancel], [data-drf-redo]");
     if (pick) {
       const pc = pick.closest("[data-drf]"), [ps, pi] = pc.dataset.drf.split(":"), pd = list.find((x) => x.id === pi && x.svc === ps);

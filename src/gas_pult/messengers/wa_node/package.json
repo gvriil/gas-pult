@@ -1,0 +1,10 @@
+{
+  "name": "gas-pult-whatsapp-bridge",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.2.4",
+    "pino": "^9.6"
+  }
+}

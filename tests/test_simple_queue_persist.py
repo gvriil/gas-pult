@@ -9,13 +9,15 @@ from pathlib import Path
 
 import pytest
 
+_SIMPLE = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/simple.js").read_text(encoding="utf-8")   # T752
+
 WEB = Path(__file__).resolve().parent.parent / "src" / "gas_pult" / "web"
 
 
 def test_source_persists_simple_pending():
     js = (WEB / "js" / "outbox.js").read_text(encoding="utf-8")
     assert "SIM.pending" in js and 'p.hold ? "hold"' in js
-    html = (WEB / "index.html").read_text(encoding="utf-8")
+    html = (WEB / "index.html").read_text(encoding="utf-8") + _SIMPLE
     assert "OB?.persist();" in html and "w," in html.split("function sQueue(")[1][:400]
 
 

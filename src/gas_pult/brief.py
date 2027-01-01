@@ -366,26 +366,26 @@ def pult_tasks(items: list[dict], since_ts: float, today: str) -> tuple[list[dic
 
 # ---------- решения: пункты сводки и письма ----------
 def decision(x: dict) -> dict | None:
-    """Пункт сводки (digest) или письмо → строка «Ваши решения» с тем, что сделает «Да»."""
+    """Пункт сводки (digest) или письмо → строка «Ваши решения» с тем, что сделает «Да». Текст пункта — целиком."""
     k = x.get("key")
     if x["kind"] == "pr":
         red = x.get("ci") in ("FAILURE", "ERROR")
         why = "CI красный" if red else f"открыт {x['age']} дн."
         yes = "сольёт PR (после подтверждения)" if x.get("ok") else "откроет PR на GitHub"
-        return row(f"PR {x['repo']}#{x['n']} — {digest.cut(x['title'], 70)} ({why})",
+        return row(f"PR {x['repo']}#{x['n']} — {x['title']} ({why})",
                    {"kind": "github", "label": f"GitHub · {x['repo']}#{x['n']}", "url": x.get("url")}, key=k, yes=yes,
                    act="confirm" if x.get("ok") else "open")
     if x["kind"] == "win":
         return row(f"Окно «{x['name']}» — Claude ждёт ответа", {"kind": "pult", "label": "Пульт · окно " + x["name"]},
                    key=k, yes="покажет экран окна", act="window", id=x.get("id"))
     if x["kind"] == "yes":
-        return row(digest.cut(x["text"], 160), {"kind": "handoff", "label": f"HANDOFF.md · {x['project']}"}, key=k,
+        return row(x["text"], {"kind": "handoff", "label": f"HANDOFF.md · {x['project']}"}, key=k,
                    yes="передаст «да» в окно проекта (после подтверждения)", act="confirm")
     if x["kind"] == "mail":
         mark = f"[{CAT_TITLES[x['cat']]}] " if x.get("cat") else ""
         label = ("Gmail · " if x.get("gmail") else "Почта · ") + x["box"]
-        what = f"Проверить: «{digest.cut(x['subject'], 80)}» — {x['from']}" if x.get("auto") else \
-            f"Ответить {x['from']}: «{digest.cut(x['subject'], 80)}»"
+        what = f"Проверить: «{x['subject']}» — {x['from']}" if x.get("auto") else \
+            f"Ответить {x['from']}: «{x['subject']}»"
         return row(mark + what,
                    {"kind": "mail", "label": label, "url": x.get("url")}, key=k, cat=x.get("cat"),
                    yes="откроет письмо в Gmail" if x.get("url") else "", act="open" if x.get("url") else "")
@@ -615,8 +615,7 @@ def act(pult, uid, key: str, what: str, sure: bool = False) -> dict:
         log(data, uid, key, "open", "win", "открыт экран")
         return {"window": x["id"]}
     if not sure:
-        return {"ask": f"Слить {x['repo']}#{x['n']} «{x['title']}»?" if x["kind"] == "pr"
-                else f"Передать «да» в окно {x['project']}: {x['text']}?"}
+        return {"ask": digest.question(x)}
     if x["kind"] == "pr":
         done = digest.merge(x["repo"], x["n"])
     elif w := pult.project_window(x["path"]):

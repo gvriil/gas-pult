@@ -24,7 +24,7 @@ def test_buttons_answer_recorded_later_needs_date():
 
 def test_clarify_card_has_no_yes():
     assert tasks.clean({"title": "x", "clarify": "что хотели от площадки"})["clarify"] == "что хотели от площадки"
-    yes = '<button class="btn" data-a="yes">${tr("Да", "Yes")}</button>'
+    yes = 'data-a="yes">${tr("Да", "Yes")}</button>'                   # акцент — по рекомендации (T673)
     assert 'const answers = t.clarify ? "" :' in JS and yes in JS   # T476
     assert "const extra = t.clarify ? [] :" in JS                                # и без вариантов, закрывающих карточку
 

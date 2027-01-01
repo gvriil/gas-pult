@@ -191,6 +191,46 @@ def test_service_whole_file_and_limits(service_sock):
     assert asr.status()["streams"] == 0
 
 
+class SlowRelease(threading.BoundedSemaphore):
+    """Слот освобождается с задержкой — так гонка видна всегда, а не раз в сотню прогонов."""
+
+    def __init__(self, n, delay):
+        super().__init__(n)
+        self.delay, self.released = delay, 0
+
+    def release(self, *a):
+        time.sleep(self.delay)
+        self.released += 1
+        super().release(*a)
+
+
+def test_final_is_sent_after_the_slot_is_free_t684(monkeypatch):
+    """T684: клиент получил итог и сразу открывает новую запись — отказа «занята» быть не должно (две диктовки подряд);
+    слот освобождается ровно один раз при любом исходе."""
+    d = tempfile.mkdtemp(prefix="gp-asr-", dir="/tmp")
+    path = Path(d) / "asr.sock"
+    srv = service.Server(path, FakeEngine(), streams=1)
+    srv.limit = SlowRelease(1, 0.4)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    monkeypatch.setenv(asr.SOCKET_ENV, str(path))
+    try:
+        for _ in range(2):                                                  # две диктовки подряд, без пауз
+            assert asr.transcribe_pcm(b"\0" * 8000 * 2 * 2, rate=8000) == "покажи что изменилось за итог"
+        with asr.Stream(16000) as st:                                       # третья — клиент ушёл посреди записи
+            st.audio(b"\0" * 16000)
+        for _ in range(100):
+            if srv.limit.released == 3:
+                break
+            time.sleep(0.05)
+        assert srv.limit.released == 3 and srv.active == 0                  # по разу на запись, не больше и не меньше
+        srv.limit.delay = 0
+        assert asr.transcribe_pcm(b"\0" * 8000 * 2 * 2, rate=8000)         # и счётчик слотов цел (BoundedSemaphore)
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def test_service_absent(monkeypatch, tmp_path):
     monkeypatch.setenv(asr.SOCKET_ENV, str(tmp_path / "нет.sock"))
     assert asr.status() is None

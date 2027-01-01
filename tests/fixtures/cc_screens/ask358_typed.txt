@@ -1,0 +1,14 @@
+────────────────────────────────────────────────────────────────────────────────
+  Planning: /home/someone/.claude/plans/goofy-shimmying-wave-of-b331e160-5dbb-
+  475c-ba46-0876a4bf2dd2.md
+
+  Ask · Срок
+
+  Когда прислать отчёт?
+    1. Сегодня
+       До вечера.
+    2. Завтра
+       Утром.
+  ❯ 3. мой ответ словами
+
+  enter to submit · ctrl+g to edit in VS Code · esc to cancel

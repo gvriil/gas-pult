@@ -47,7 +47,7 @@ export async function open() {
     add: () => field("Запомнить", "", "До 500 знаков. Пароли и ключи не принимаются.", "Запомнить", async (text) => { if (await call("/api/memory/add", { text })) toast("Запомнено"); again(); }),
     item: (x) => sheet("Сведение", [{ info: true, icon: "chat", label: x.text },
       { label: "Исправить", icon: "pen", run: () => field("Исправить", x.text, "До 500 знаков.", "Сохранить", async (text) => { await call("/api/memory/edit", { id: x.id, text }); again(); }) },
-      { label: "Удалить", icon: "trash", danger: true, sub: "уйдёт в корзину — вернуть можно", run: () => confirmDanger("Удалить из памяти?\n«" + x.text.slice(0, 120) + "»\nСведение уйдёт в корзину — вернуть можно.",
+      { label: "Удалить", icon: "trash", danger: true, sub: "уйдёт в корзину — вернуть можно", run: () => confirmDanger("Удалить из памяти?\n«" + x.text + "»\nСведение уйдёт в корзину — вернуть можно.",
         async () => { if (await call("/api/memory/delete", { id: x.id })) toast("В корзине"); again(); }) }]),
     trash: () => sheet("Корзина памяти", [...(d.trash || []).map((x) => ({ icon: "refresh", label: x.text, sub: "нажмите, чтобы вернуть",
       run: async () => { if (await call("/api/memory/restore", { id: x.id })) toast("Возвращено"); again(); } })), { label: "Назад", icon: "chevron", run: again }]),

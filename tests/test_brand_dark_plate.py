@@ -84,8 +84,11 @@ def recolored(light, dark) -> list[tuple[ET.Element, str, str, str]]:
     return out
 
 
+FONT_FILES = {"golosfont.js", "retailfont.js"}   # шрифты base64, CSS-правил нет; шаблон на них квадратичный
+
+
 def sources() -> list[Path]:
-    return [WEB / "index.html", *sorted((WEB / "js").glob("*.js"))]
+    return [WEB / "index.html", *(f for f in sorted((WEB / "js").glob("*.js")) if f.name not in FONT_FILES)]
 
 
 def test_dark_svg_set_is_complete():

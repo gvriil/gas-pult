@@ -51,7 +51,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from gas_pult import balance, ctxsnap, humanize, models, selftest, spend, store, subscriptions, usage
+from gas_pult import balance, ctxsnap, humanize, jsonl, models, selftest, spend, store, subscriptions, usage
 from gas_pult.alerts import route as api_route
 from gas_pult.secrets_guard import redact
 
@@ -523,33 +523,15 @@ def tail_events(f: Path) -> tuple[list[dict] | None, float | None]:
         with _tail_lock:
             if _tail.get("key") == key:
                 return _tail["rows"], _tail["since"]
-        with open(f, "rb") as h:
-            h.seek(max(0, st.st_size - TAIL))
-            raw = h.read(TAIL)
+        lines, cut = jsonl.tail(f, TAIL)
     except OSError:
         return None, None
-    lines = raw.decode("utf-8", "replace").splitlines()
     since = None
-    if st.st_size > TAIL:
-        lines = lines[1:]                                  # первая строка хвоста — оборвана
-        for ln in lines[:20]:                              # с какого времени хвост — по первой целой записи
-            try:
-                since = _num(json.loads(ln).get("ts"))
-            except (ValueError, AttributeError):
-                continue
-            if since:
-                break
-        since = since or 0.0
-    rows = []
-    for ln in lines:
-        if '"ev"' not in ln or not any(w in ln for w in WANT):
-            continue
-        try:
-            r = json.loads(ln)
-        except ValueError:
-            continue
-        if isinstance(r, dict) and r.get("ev") in WANT and (ts := _num(r.get("ts"))) and ts >= 946684800:
-            rows.append({**r, "ts": ts})
+    if cut:                                                # с какого времени хвост — по первой записи со временем
+        since = next((ts for x in lines[:20] if (r := jsonl.parse(x)) and (ts := _num(r.get("ts")))), 0.0)
+    want = [w.encode() for w in WANT]
+    rows = [{**r, "ts": ts} for x in lines if any(w in x for w in want) and (r := jsonl.parse(x))
+            and r.get("ev") in WANT and (ts := _num(r.get("ts"))) and ts >= 946684800]
     with _tail_lock:
         _tail.update(key=key, rows=rows, since=since)
     return rows, since

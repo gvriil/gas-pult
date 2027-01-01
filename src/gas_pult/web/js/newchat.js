@@ -4,7 +4,7 @@
 // по умолчанию — последние использованные; обязательного нет. Первая отправка создаёт чат и отправляет сообщение —
 // без отдельного шага «создать сессию». Название чат получит по смыслу (projects.title_of, js/nametip.js).
 
-const EFFORT = [["", "Авто", "автоматически"], ["auto", "Авто", "Claude сам решает"], ["low", "Низкие", "быстро и дёшево"], ["medium", "Средние", "обычные задачи"],
+const EFFORT = [["", "Авто", "автоматически"], ["auto", "Авто", "Claude сам решает"], ["low", "Низкие", "быстро и дёшево"], ["medium", "Обычные", "обычные задачи"],
   ["high", "Высокие", "сложные задачи"], ["xhigh", "Очень высокие", "архитектура, сложный разбор"], ["max", "Максимальные", "дольше и дороже всего"]];
 let MCP = null, LG = null;                                // LG — логотипы сервисов (js/logos.js)                                         // подключённые интеграции — один раз за показ
 const lastOff = () => { try { return JSON.parse(store("lastMcpOff") || "[]"); } catch (e) { return []; } };
@@ -54,7 +54,7 @@ export function paint() {
       : [profTitle(prof), DRAFT.mname || DRAFT.model].filter(Boolean).join(" · "))
       + (claude ? " · усилия: " + eff[1].toLowerCase() : "");
   // чип папки — всегда, даже без проектов: в его меню есть «Без проекта» (T370)
-  $("draftBar").innerHTML = chip("data-dfold", "folder", DRAFT.place ? "Проект: подберу" : p ? "Проект: " + p.name + " · сменить" : "Без проекта · выбрать", DRAFT.place ? "Проект и чат предложу по тексту — отправите вы" : "Проект: куда положить чат")
+  $("draftBar").innerHTML = chip("data-dfold", "folder", DRAFT.place ? "Проект: подберу" : p ? "Проект: " + p.name + (DRAFT.projAuto && DRAFT.projAuto === p.id ? " (по умолчанию)" : "") + " · сменить" : "Без проекта · выбрать", DRAFT.place ? "Проект и чат предложу по тексту — отправите вы" : "Проект: куда положить чат")
     + (DRAFT.route ? `<button class="dchip${DRAFT.model ? " on" : ""}" type="button" data-droute aria-pressed="${!!DRAFT.model}" title="${esc("Почему: " + DRAFT.route.why)}">${ic(DRAFT.model ? "check" : "spark")}<span>${esc((DRAFT.model ? "" : "Подходит: ") + DRAFT.route.label)}</span></button>` : "")
     + chip("data-dmodel", mIcon, mText, claude && !dev() ? "Авто, быстро, обычно или глубоко; «Точнее…» — модель и усилие" : "Модель и усилие — один выбор", !!(DRAFT.model || DRAFT.effort || DRAFT.auto))
     + chip("data-dmode", MODE_ICON[DRAFT.mode || "normal"], "Режим: " + (MODES[DRAFT.mode || "normal"]?.label || "Обычный").toLowerCase(),
@@ -197,8 +197,8 @@ export async function send() {
     if (p) store("lastProj", dr.proj);
     store("lastProfile", dr.model ? "" : dr.profile || ""); store("lastEffort", dr.effort || ""); store("lastMcpOff", JSON.stringify(off));
     await openSession(d.id);                          // черновик гаснет в show()
+    if (current !== d.id) return;                     // T663: ушли в другое окно — черновик «new» не стираем
     if (typeof OB !== "undefined") OB?.forget("new"); // первое сообщение — уже у этого чата
-    if (current !== d.id) return;
     $("input").value = text; files = keep; renderFiles(); grow();
     await sendText();
   } catch (e) { sendError(e, send); }               // текст — в поле; строка ошибки у поля и «Повторить»

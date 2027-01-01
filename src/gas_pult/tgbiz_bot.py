@@ -24,6 +24,8 @@ import sys
 import time
 from pathlib import Path
 
+from gas_pult import jsonl
+
 ROOT = Path(os.environ.get("GAS_TGBIZ_STATE") or Path.home() / ".local/state/gas-pult/tgbiz")
 KEEP = 7 * 86400                                       # сколько дней храним журнал апдейтов
 ALLOWED = ["message", "business_connection", "business_message", "edited_business_message",
@@ -57,43 +59,18 @@ def append(updates: list[dict], now: float | None = None) -> None:
 
 def read(since: float = 0.0, now: float | None = None) -> list[dict]:
     """Апдейты из журнала не старше 7 дней (и не раньше ``since``) — по порядку."""
-    now = now or time.time()
-    out = []
-    try:
-        lines = journal().read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return []
-    for ln in lines:
-        try:
-            r = json.loads(ln)
-        except ValueError:
-            continue
-        if isinstance(r, dict) and now - float(r.get("at") or 0) <= KEEP and float(r.get("at") or 0) >= since:
-            out.append(r["update"])
-    return out
+    since = max(since, (now or time.time()) - KEEP)
+    return [r["update"] for r in jsonl.rows(journal()) if "update" in r and float(r.get("at") or 0) >= since]
 
 
 def prune(now: float | None = None) -> int:
     """Убрать из журнала записи старше 7 дней; → сколько убрано."""
     now = now or time.time()
-    f = journal()
-    try:
-        lines = f.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return 0
-    keep = []
-    for ln in lines:
-        try:
-            if now - float(json.loads(ln).get("at") or 0) <= KEEP:
-                keep.append(ln)
-        except (ValueError, AttributeError):
-            continue
-    if len(keep) != len(lines):
-        tmp = f.with_suffix(".tmp")
-        tmp.write_text("".join(x + "\n" for x in keep), encoding="utf-8")
-        tmp.chmod(0o600)
-        tmp.replace(f)
-    return len(lines) - len(keep)
+    rows = jsonl.rows(journal())                         # не прочитался — пусто: убирать нечего, файл не трогаем
+    keep = [r for r in rows if now - float(r.get("at") or 0) <= KEEP]
+    if len(keep) < len(rows):
+        jsonl.save(journal(), keep)
+    return len(rows) - len(keep)
 
 
 def alive(max_age: float = 120) -> bool:

@@ -6,10 +6,11 @@ import json
 import os
 import threading
 import time
+import tomllib
 import urllib.error
 import urllib.request
 import zipfile
-from datetime import date
+from datetime import date, timedelta
 from http.server import ThreadingHTTPServer
 
 import pytest
@@ -48,6 +49,14 @@ def test_expired_and_revoked(tmp_path):
     c2 = make()
     offers.revoke(c2)
     assert offers.load(c2) is None and (tmp_path / "cfg" / "offers" / "revoked" / f"{c2}.toml").is_file()
+
+
+def test_example_term_counts_from_today():
+    """С датой 2026-12-31 в файле пример 01.01.2027 погасил каждую новую ссылку и одиннадцать тестов."""
+    for day in (date(2026, 12, 31), date(2027, 1, 1), date(2031, 2, 28)):
+        o = tomllib.loads(offers.example_text(day))
+        assert o["expires"] == (day + timedelta(days=offers.TERM_DAYS)).isoformat()
+    assert offers.load(make())["expires"] > date.today().isoformat()
 
 
 # ---------- сервер ----------
@@ -525,6 +534,9 @@ def test_cli_new_list_revoke(tmp_path, capsys):
     out = capsys.readouterr().out
     code = out.split("/offer/", 1)[1].split()[0]
     assert offers.CODE.match(code) and "https://pult.example:8443/offer/" + code in out
+    assert "Действует до 01.01.2030" in out
+    cli.main(["offer", "new", "--name", "Поздно", "--expires", "2020-01-01"])
+    assert "Срок уже прошёл" in capsys.readouterr().out
     cli.main(["offer", "list"])
     out = capsys.readouterr().out
     assert code in out and "Фитнес «Тест»" in out and "2030-01-01" in out
