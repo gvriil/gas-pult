@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from gas_pult import jsonl, transcripts, usage
+from gas_pult import jsonl, projects, transcripts, usage
 
 ODD = "до\u2028после\u2029ещё\u0085конец"        # по этим знакам делит str.splitlines(), а журнал — только по \n
 PROJ = "/home/u/proj"
@@ -166,3 +166,43 @@ def test_memory_does_not_grow_with_the_journal(journal, tmp_path, what):
     finally:
         tracemalloc.stop()
     assert peak < size / 8, f"{what}: пик {peak / 1e6:.1f} МБ на журнале {size / 1e6:.0f} МБ"
+
+
+def test_prompts_reads_only_new_lines(tmp_path, monkeypatch):
+    """Список проектов на каждый показ перечитывал журнал открытого чата целиком: 300 МБ — 0,6 с (01.01)."""
+    f = put(tmp_path / "a.jsonl", [user("первое сообщение"), said("ответ"), {**user("помощник"), "isSidechain": True}])
+    starts, lines = [], jsonl.lines
+    monkeypatch.setattr(jsonl, "lines", lambda p, start=0: starts.append(start) or lines(p, start))
+    assert projects.prompts(f) == 1 and projects.prompts(f) == 1
+    size = f.stat().st_size
+    with open(f, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(user("второе " + ODD), ensure_ascii=False))          # строка ещё пишется
+        fh.flush()
+        assert projects.prompts(f) == 1
+        fh.write("\n")
+    assert projects.prompts(f) == 2
+    assert starts == [0, size, size]                                             # прочитанное второй раз не читаем
+    put(f, [user("журнал переписан")])                                           # стал короче — считаем заново
+    assert projects.prompts(f) == 1 and starts[-1] == 0
+    f.unlink()
+    assert projects.prompts(f) == 0
+
+
+def test_search_in_journal_keeps_memory_small(tmp_path):
+    f = put(tmp_path / "a.jsonl", [said("слово " * 400) for _ in range(3000)] + [user("Договор с «Ромашкой»")])
+    tracemalloc.start()
+    try:
+        assert projects.contains(f, "договор с «ромашкой»") and not projects.contains(f, "такого здесь нет")
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert f.stat().st_size > 12_000_000 and peak < 2_000_000
+    assert not projects.contains(f, "ромашкой", limit=1_000_000)                 # дальше предела не ищем
+    for plain in (True, False):                                                  # кириллица бывает записана кодами
+        f.write_text(json.dumps(user('Договор "Аренда" 🏠'), ensure_ascii=plain) + "\n", encoding="utf-8")
+        assert all(projects.contains(f, w) for w in ("договор", '"аренда"', "🏠"))
+
+
+def test_title_survives_odd_separators(tmp_path):
+    f = put(tmp_path / "a.jsonl", [user("Собери отчёт " + ODD)])
+    assert projects._head_title(f, f.stat(), 65536)["first"].startswith("Собери отчёт до")
