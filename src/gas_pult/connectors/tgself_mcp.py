@@ -10,7 +10,8 @@
 Клиент Telethon берётся из окружения: сервер запускают `python` из venv Telethon (см. `servers.json`).
 
 Чтение отметку «прочитано» **не ставит**: `iter_dialogs` / `iter_messages` не отмечают сообщения прочитанными.
-Запись: `tg_propose_send` — черновик в пульте; `tg_apply` — после «Да» человека и при `GAS_TGSELF_WRITE=1`.
+Запись: `tg_propose_send` — черновик в пульте, после «Да» человека его отправляет панель; `tg_apply` — то же из чата,
+только после «Да» и при `GAS_TGSELF_WRITE=1`.
 Удаление, пересылка, вступление в чаты, массовые рассылки — не реализованы.
 
 Одна сессия на машине: Telethon не любит два процесса на одном файле сессии, поэтому каждый вызов берёт
@@ -277,7 +278,7 @@ def _download_file(chat: str, message_id: int) -> dict:
 
 # ---------- запись: черновик → «Да» человека → отправка ----------
 def _propose_send(chat: str, text: str, reply_to: int | None = None) -> dict:
-    """tg_propose_send — черновик сообщения. Само НЕ отправляет: человек подтверждает в пульте, затем tg_apply."""
+    """tg_propose_send — черновик сообщения. Само НЕ отправляет: после «Да» человека в пульте отправит панель."""
     body = str(text or "")
     if not body.strip():
         raise _core.ToolError("пустой текст сообщения")
@@ -426,8 +427,9 @@ SERVER = {
          "inputSchema": {"type": "object", "properties": {
              **_CHAT_ARG, "message_id": {"type": "integer"}}, "required": ["chat", "message_id"]}, "fn": download_file},
         {"name": "tg_propose_send",
-         "description": "Черновик сообщения в Telegram. Само НЕ отправляет: показать владельцу, после его «Да» в "
-                        "пульте — tg_apply. reply_to — id сообщения, на которое отвечаем.",
+         "description": "Черновик сообщения в Telegram. Само НЕ отправляет: человек видит текст в пульте, после его "
+                        "«Да» пульт отправит сам — в чате второй раз не спрашивать. reply_to — id сообщения, на "
+                        "которое отвечаем.",
          "inputSchema": {"type": "object", "properties": {
              **_CHAT_ARG, "text": {"type": "string", "description": "текст сообщения"},
              "reply_to": {"type": "integer"}}, "required": ["chat", "text"]}, "fn": propose_send},

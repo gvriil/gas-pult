@@ -640,7 +640,7 @@ def test_bcc_only_in_envelope_cc_visible_and_both_in_card(env):
     d = body(r)
     assert "копия: c@example.com" in d["summary"] and "СКРЫТАЯ копия" in d["summary"]
     assert "secret@example.org" in d["summary"]
-    (r2,) = rpc([call("mail_propose_send", {**args, "bcc": ["other@example.org"]})], env)
+    (r2,) = rpc([call("mail_propose_send", {**args, "bcc": ["other@example.org"], "replaces": "нет"})], env)
     assert body(r2)["id"] != d["id"]
     from gas_pult.connectors import _core
     assert _core._digest("send", d["params"]) != _core._digest("send", body(r2)["params"])

@@ -52,7 +52,7 @@ def drafts(cfg, slug: str) -> dict:
         svc = r.get("svc") or "mail"
         to = ", ".join(r["to"])
         head = (f"Отправить письмо с ящика «{r['box']}»: кому {to}; тема «{r['subject']}»" if svc == "mail"
-                else f"Отправить в {M.TITLES.get(svc, svc)}, {to}")
+                else f"Отправить в {M.TITLES.get(svc, svc)}, {to}") + (f" [{r['note']}]" if r["note"] else "")
         x = {"id": r["id"], "svc": svc, "action": "send", "summary": f"{head}: {r['text'][:300]}", "fp": r["fp"],
              "w": None}
         if r["state"] == member_reply.WAIT:
@@ -149,7 +149,8 @@ def t_mail(a: dict):
     return mail_mcp.get_message(a)
 
 
-WAITS = "черновик ждёт «Да» человека в «Ждут вашего Да»; после «Да» панель отправит сама, больше ничего не вызывай"
+WAITS = ("черновик ждёт «Да» человека в «Ждут вашего Да»; после «Да» панель отправит сама, больше ничего не вызывай. "
+         "Изменился текст — новый черновик с replaces=id прежнего: человек подтвердит один")
 
 
 def t_draft(a: dict):
