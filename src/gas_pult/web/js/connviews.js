@@ -41,17 +41,28 @@ function mcpForm(p) {
         : `<input id="f_${f.key}" type="${f.secret ? "password" : "text"}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${esc(f.placeholder || "")}">`}
       ${f.secret && !f.multiline ? `<button class="icon" type="button" data-eye="f_${f.key}" aria-label="Показать">${ic("eye")}</button>` : ""}</div>
       ${f.hint ? `<div class="hint">${esc(f.hint)}</div>` : ""}</div>`).join("");
-  $("mcpForm").innerHTML = `<div class="panel">
-      <div class="hero">${mono(p.title, p.id)}<h2 class="serif">${esc(p.title)}</h2><p>${esc(p.about)}</p></div>
-      ${p.id === "http" || p.id === "stdio" ? `<div class="field"><label for="f__name">Короткое название (латиницей)</label><input id="f__name" placeholder="например: crm" autocapitalize="off" spellcheck="false">
+  // Уже есть, может быть под другим именем (names, mcp.py): сначала состояние и одно нужное действие, форма — свёрнута
+  const have = ["http", "stdio"].includes(p.id) ? null : CONN?.serverOf?.(p, mcpData?.servers), login = have && !have.ok && /auth/i.test(have.state);
+  if (have) part("connectcard").catch(() => {});         // вид .cc-adv
+  const form = `${p.id === "http" || p.id === "stdio" ? `<div class="field"><label for="f__name">Короткое название (латиницей)</label><input id="f__name" placeholder="например: crm" autocapitalize="off" spellcheck="false">
         <div class="hint">Как инструмент будет называться у Claude. Это не логин — логин и пароль здесь не нужны.</div></div>` : `<input id="f__name" type="hidden" value="${esc(p.id)}">`}
       ${!p.fields.length ? `<div class="result ok">${ic("check")}<span>Ключ не нужен. Нажмите «Подключить и войти» — вход откроется сразу.</span></div>` : ""}
       ${p.key_url || p.fields.some((f) => f.options?.some((o) => o.key_url)) ? `<button class="btn ghost" id="keyPage" type="button">${ic("ext")}Открыть страницу, где взять ключ</button>` : ""}
       ${fields}
       ${p.after ? `<div class="result wait"><span>После подключения: ${esc(clean(p.after))}</span></div>` : ""}
-      <button class="btn" id="mcpAdd">${!p.fields.length ? ic("key") + "Подключить и войти" : "Подключить"}</button>
+      <button class="btn" id="mcpAdd">${!p.fields.length ? ic("key") + "Подключить и войти" : "Подключить"}</button>`;
+  $("mcpForm").innerHTML = `<div class="panel">
+      <div class="hero">${mono(p.title, p.id)}<h2 class="serif">${esc(p.title)}</h2><p>${esc(p.about)}</p></div>
+      ${!have ? form : `<div class="result ${have.ok ? "ok" : "bad"}" id="mcpHave">${ic(have.ok ? "check" : "warn")}<span>${have.ok
+        ? `Уже подключено и работает: «${esc(have.name)}». Второй раз подключать не нужно.` : `Уже добавлено: «${esc(have.name)}», но ${login ? "нужен вход" : "сейчас не отвечает"}.`}</span></div>
+      ${login ? `<button class="btn" type="button" data-login="${esc(have.name)}">${ic("key")}Войти в ${esc(p.title)}</button>` : have.ok ? "" : '<button class="btn" type="button" id="mcpRecheck">Проверить ещё раз</button>'}
+      <details class="cc-adv"><summary>Другой ключ или аккаунт</summary>${form}</details>`}
       <div id="mcpResult"></div>
       <p class="note">Ключи сохраняются только на вашем сервере и в панели больше не показываются.</p></div>`;
+  $("mcpRecheck")?.addEventListener("click", (e) => busy(e.currentTarget, "Проверяю…", async () => {
+    try { mcpData = await api("/api/mcp?fresh=1"); } catch (err) { return toast(errText(err, "Не получилось проверить"), 5000); }
+    if (view === "mcpForm" && $("mcpRecheck")) mcpForm(mcpData.presets.find((x) => x.id === p.id) || p);   // ушёл с экрана — не возвращаем
+  }));
   $("mcpForm").querySelectorAll("[data-eye]").forEach((b) => b.onclick = () => { const i = $(b.dataset.eye); i.type = i.type === "password" ? "text" : "password"; });
   $("keyPage")?.addEventListener("click", () => {
     const opt = p.fields.filter((f) => f.options).map((f) => f.options.find((o) => o.v === $("f_" + f.key).value)).find((o) => o?.key_url);

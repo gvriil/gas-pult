@@ -5791,7 +5791,13 @@ async function openFolder(i, wid, btn) {
     catch (err) { toast("Не вышло: " + err.message, 5000); }
   }));
 }
-const integrOn = (x) => !mcpData ? null : x.kind === "connector" ? isOn(x) : x.kind === "preset" ? (mcpData.servers || []).some((s) => s.ok && s.name === x.id) : null;
+// Сервис модуля подключён, если работает любой его способ: коннектор Claude или сервер пульта (имена — names шаблона, mcp.py)
+function integrOn(x) {
+  if (!mcpData || !["connector", "preset"].includes(x.kind)) return null;
+  const c = x.kind === "connector" && mcpData.connectors?.find((y) => y.id === x.id), id = c ? c.alt : x.id;
+  const names = mcpData.presets?.find((y) => y.id === id)?.names || [id];
+  return !!(c && isOn(x)) || (mcpData.servers || []).some((s) => s.ok && names.includes(s.name));
+}
 function moduleIntegr(m) {
   if (!m.integrations.length) return '<p class="note">Не нужны — всё работает в папке пространства.</p>';
   return m.integrations.map((x) => {
