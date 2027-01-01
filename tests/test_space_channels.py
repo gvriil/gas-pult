@@ -146,7 +146,8 @@ def test_no_means_never(ch):
     assert not ch.get("sent")
 
 
-@pytest.mark.parametrize("answer", [{}, TimeoutError(), M.BridgeError("мост не отвечает: timed out")])
+@pytest.mark.parametrize("answer", [{}, TimeoutError(), M.BridgeError("мост не отвечает: timed out"),
+                                    M.BridgeError("Telegram не вернул id сообщения: итог НЕИЗВЕСТНО — проверьте чат")])
 def test_unknown_result_is_not_success(ch, answer):
     ch["answer"] = answer
     pid = json.loads(tool(ch, "draft", channel="whatsapp", chat="7@s.whatsapp.net", text="x")[1])["id"]

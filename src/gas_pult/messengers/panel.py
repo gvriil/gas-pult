@@ -32,7 +32,8 @@ def ensure_mcp(svc: str, claude=None) -> bool:
     остальных его harness — Codex, Antigravity, Hermes, OpenCode (``harness_mcp``, один раз; метка ``mcp-all.json``)."""
     if M.person_base() is not None:   # участник: MCP в настройки владельца не пишем
         return False
-    if not M.account(svc):
+    acc = M.account(svc)
+    if not acc or acc.get("shared"):  # вход общий с агентами: инструменты Telegram (tg-owner) у них уже есть
         return False
     from gas_pult import harness_mcp
     mark, allmark = M.svc_dir(svc) / "mcp.json", M.svc_dir(svc) / "mcp-all.json"
@@ -90,7 +91,8 @@ def post(path: str, b: dict, by) -> dict:
     if what == "consent":                                  # «Понимаю, подключить» / «Подключить» / «Отмена»
         return M.consent(svc, by, b.get("accepted") is True)
     if what == "off":
-        drop_mcp(svc)
+        if not M.agents_login(svc):                        # инструменты агентов остаются как были
+            drop_mcp(svc)
         return M.disconnect(svc)
     if what == "history-erase":                            # переписка — отдельным действием и только с подтверждением
         if b.get("confirm") is not True:
@@ -98,6 +100,8 @@ def post(path: str, b: dict, by) -> dict:
         return M.erase_history(svc)
     if not M.consented(svc):
         raise M.ConsentRequired("сначала выбор на экране предупреждения")
+    if what.startswith("tg/") and M.agents_login(svc):
+        raise ValueError("Telegram уже подключён через вход агентов — номер и код не нужны")
     if what == "tg/login":                                 # api_id/api_hash → файл 0600, номер → код в Telegram
         if b.get("api_id") or b.get("api_hash"):
             M.save_tg_api(str(b.get("api_id", "")), str(b.get("api_hash", "")))

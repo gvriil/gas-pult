@@ -353,7 +353,8 @@ def test_empty_bridge_reply_is_unknown_not_sent(env, reply):
 
 
 @pytest.mark.parametrize("text", ["мост ответил непонятно", "мост не отвечает: [Errno 104]", "TimeoutError: apply",
-                                  "CancelledError: "])
+                                  "CancelledError: ",
+                                  "Telegram не вернул id сообщения: итог НЕИЗВЕСТНО — проверьте чат"])
 def test_ambiguous_bridge_errors_are_unknown_and_clear_ones_failed(env, text):
     env.bridge.error = M.BridgeError(text)
     assert state_of(env, send(env)) == "unknown"
