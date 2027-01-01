@@ -60,7 +60,7 @@ def records(text: str) -> tuple[str, list, dict]:
             data = None
             rows = []
             try:
-                rows = [json.loads(x) for x in s.splitlines() if x.strip()]                      # JSON по строкам
+                rows = [json.loads(x) for x in s.split("\n") if x.strip()]        # JSON по строкам; U+2028 — не строка
             except ValueError:
                 pass
             if len(rows) > 1:

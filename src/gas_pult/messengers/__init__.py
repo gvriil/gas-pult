@@ -29,6 +29,9 @@ import sys
 import time
 from pathlib import Path
 
+from gas_pult import jsonl
+from gas_pult.config import write_private
+
 IDLE = 600                                   # 10 минут без запросов — мост выключается
 INBOX_MAX = 2000                             # строк во входящих на диске (старое отрезается; история — до 30 на чат)
 SRC = Path(__file__).resolve().parents[2]    # папка src: PYTHONPATH процесса моста
@@ -233,16 +236,6 @@ def set_link_state(d: Path, state: str = "", **extra) -> None:
         (d / LINK_FILE).unlink(missing_ok=True)
         return
     write_private(d / LINK_FILE, json.dumps({"state": state, "at": time.time(), **extra}, ensure_ascii=False))
-
-
-def write_private(path: Path, text: str) -> None:
-    """Файл сразу 0600 и подмена целиком (как ``config.write_private``)."""
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(tmp, path)
 
 
 def read_json(path: Path, default=None):
@@ -603,33 +596,31 @@ def set_allowed(svc: str, chats: list) -> list[str]:
 
 
 # ---------- входящие: файл 0600 в папке моста ----------
+_late: dict[str, list[dict]] = {}            # папка → сообщения, которые не записались: допишем со следующими
+
+
 def inbox_append(d: Path, items: list[dict]) -> None:
     """Дописать входящие. Сообщение с ``id`` второй раз не пишется (повторная привязка, пересылка истории — без
-    дублей); строки по времени, старое отрезается по ``INBOX_MAX``."""
+    дублей); строки по времени, старое отрезается по ``INBOX_MAX``. Диск не дал прочитать или записать — прежний файл
+    цел, а новые ждут в памяти следующего вызова: мост от этого не останавливается и сообщений не теряет."""
+    items = _late.pop(str(d), []) + items
     if not items:
         return
     f = d / "inbox.jsonl"
     try:
-        lines = f.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        lines = []
-    rows = []
-    for line in lines:
-        try:
-            x = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(x, dict):
+        rows = jsonl.rows(f, strict=True)                # не прочитался — ошибка, а не «переписки нет»
+        seen = {(x.get("chat"), x.get("id")) for x in rows if x.get("id")}
+        for x in items:
+            key = (x.get("chat"), x.get("id"))
+            if x.get("id") and key in seen:
+                continue
+            seen.add(key)
             rows.append(x)
-    seen = {(x.get("chat"), x.get("id")) for x in rows if x.get("id")}
-    for x in items:
-        key = (x.get("chat"), x.get("id"))
-        if x.get("id") and key in seen:
-            continue
-        seen.add(key)
-        rows.append(x)
-    rows.sort(key=lambda x: float(x.get("ts") or 0))
-    write_private(f, "\n".join(json.dumps(x, ensure_ascii=False) for x in rows[-INBOX_MAX:]) + "\n")
+        rows.sort(key=lambda x: float(x.get("ts") or 0))
+        jsonl.save(f, rows[-INBOX_MAX:])
+    except OSError as e:
+        _late[str(d)] = items[-INBOX_MAX:]
+        print(f"{d.name}: входящие не записались ({e.strerror}) — повторю со следующими", file=sys.stderr, flush=True)
 
 
 KIND_TITLES = {"image": "фото", "video": "видео", "video_note": "кружок", "gif": "гифка", "voice": "голосовое",
@@ -721,19 +712,8 @@ def chat_label(jid: str, names: dict, said: str = "") -> str:
 
 
 def inbox_read(d: Path, since: float = 0, chat: str = "") -> list[dict]:
-    out = []
-    try:
-        lines = (d / "inbox.jsonl").read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return out
-    for line in lines:
-        try:
-            x = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(x, dict) and float(x.get("ts") or 0) >= since and (not chat or str(x.get("chat")) == chat):
-            out.append(x)
-    return out
+    return [x for x in jsonl.rows(d / "inbox.jsonl")
+            if float(x.get("ts") or 0) >= since and (not chat or str(x.get("chat")) == chat)]
 
 
 def recent(since: float, timeout: float = 12.0, only=None) -> tuple[list[dict], list[dict]]:

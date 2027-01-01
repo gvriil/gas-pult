@@ -14,9 +14,11 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import datetime
 from pathlib import Path
+
+from gas_pult.config import write_private
 
 BLOCK = 1 << 18                                         # байт за одно чтение с конца
 
@@ -54,6 +56,24 @@ def entries(f: Path, need: bytes = b"") -> Iterator[dict]:
         for raw in fh:
             if need in raw and (e := parse(raw)) is not None:
                 yield e
+
+
+def rows(f: Path, strict: bool = False) -> list[dict]:
+    """Все записи небольшого журнала; файла нет — пусто. ``strict`` — перед перезаписью (``save``): не прочитался —
+    ошибка наружу, иначе пустой список затёр бы журнал."""
+    try:
+        return list(entries(f))
+    except FileNotFoundError:
+        return []
+    except OSError:
+        if strict:
+            raise
+        return []
+
+
+def save(f: Path, items: Iterable[dict]) -> None:
+    """Переписать журнал целиком: права 0600, подмена одним движением."""
+    write_private(f, "".join(json.dumps(x, ensure_ascii=False) + "\n" for x in items))
 
 
 def lines_back(f: Path) -> Iterator[bytes]:

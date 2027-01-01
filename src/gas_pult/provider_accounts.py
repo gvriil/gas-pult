@@ -19,7 +19,7 @@ import json
 import os
 from pathlib import Path
 
-from gas_pult import providers, transcripts
+from gas_pult import jsonl, providers, transcripts
 
 OAUTH_PROVIDERS = frozenset({"claude", "codex", "antigravity"})
 KEY_PROVIDERS = frozenset({"openrouter", "zai", "deepseek", "gigachat", "yandexgpt"})
@@ -88,20 +88,13 @@ def transcript_account(path: str, sid: str = "", home: Path | None = None, tail:
     if not f or not f.is_file():
         return {}
     try:
-        with open(f, "rb") as fh:
-            start = max(0, fh.seek(0, 2) - tail)
-            fh.seek(start)
-            lines = fh.read().decode("utf-8", "replace").splitlines()[1 if start else 0:]
+        lines, _ = jsonl.tail(f, tail)
     except OSError:
         return {}
     for line in reversed(lines):
-        if "accountUuid" not in line and "organizationUuid" not in line:
+        if b"accountUuid" not in line and b"organizationUuid" not in line:
             continue
-        try:
-            e = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(e, dict) or e.get("isSidechain"):
+        if not (e := jsonl.parse(line)) or e.get("isSidechain"):
             continue
         acc = str(e.get("accountUuid") or "").strip()
         org = str(e.get("organizationUuid") or "").strip()
