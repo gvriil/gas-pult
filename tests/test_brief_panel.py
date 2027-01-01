@@ -76,5 +76,5 @@ def test_brief_part_and_core_entry_points():
     assert "export async function briefOpen" in js and "/api/brief/act" in js and 'saveTour("brief"' in js
     core = (WEB / "index.html").read_text()
     assert 'data-space="brief"' in core and 'part("brief")' in core and 'params.get("view") === "brief"' in core
-    assert set(brief.SOURCES) >= {"mail", "calendar", "linear", "github", "pult", "apple"} and "apple" in brief.SOON
+    assert set(brief.SOURCES) >= {"mail", "calendar", "linear", "github", "pult"}
     assert {"/api/brief", "/api/brief/prefs", "/api/brief/act"} <= webapp.OWNER_ONLY

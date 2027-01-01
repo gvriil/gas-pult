@@ -38,7 +38,8 @@ def tasks(self, q: dict):
 
 
 def brief_prefs(self, b: dict):
-    """POST /api/brief/prefs — брифинг: источники, время, дни, пояс — у каждого свои"""
+    """POST /api/brief/prefs — брифинг: источники, время, дни, пояс — у каждого свои; offer (yes / no) и names — ответ
+    на «Показывать события?» про новые календари"""
     panel = self.panel
     return panel.brief_set(self.terms_uid(), b)
 

@@ -1499,9 +1499,11 @@ function demoTabs(path, body) {
 
 Object.assign(window, { demoBridge, demoTasks, demoTabs, demoSiteSvg, demoTaskCount, DEMO_PERSONAS, demoTeam, demoUi, demoTty, demoTitle, demoProjects, demoChat, demoRepos, demoApi });
 
-// Брифинг (GAS-18): ?demo&brief=first — первый вход с выбором источников; =long — длинный пункт «Ждут «да»»; иначе — готовый
+// Брифинг (GAS-18): ?demo&brief=first — первый вход с выбором источников; =long — длинный пункт «Ждут «да»»;
+// =offer — подключён новый календарь, «Показывать события?»; иначе — готовый
 function demoBrief(path, body) {
   const g = (demoApi.brief ||= {
+    offer: params.get("brief") === "offer" ? ["icloud"] : [],
     chosen: params.get("brief") !== "first", sources: ["mail", "calendar", "github", "pult"], boxes: ["gmail"], calendars: ["work"],
     schedule: { time: "07:30", days: [0, 1, 2, 3, 4], tz: "", every: "workdays" }, tour: params.get("brief") === "tour" ? null : "done",
     decisions: [
@@ -1510,6 +1512,10 @@ function demoBrief(path, body) {
       { text: "Ждут «да»: выкатить рассылку клиентам в четверг" + (params.get("brief") === "long" ? ". Кому: 214 клиентов, которые покупали с сентября. Тема письма: «Новое меню с пятницы». В письме — шесть новых блюд, цены и ссылка на бронь стола. Отправка — в четверг в 11:00 по Москве, повторно не шлём. Отписавшихся — 12, их в списке нет. Если нужно изменить время или убрать кого-то из списка, нажмите «Нет» и напишите в чат проекта — до «да» ничего не уходит. Последняя строка пункта." : ""), source: { kind: "handoff", label: "HANDOFF.md · shop" }, key: "d3", yes: "передаст «да» в окно проекта (после подтверждения)", act: "confirm" },
     ],
   });
+  if (path === "/api/brief/prefs" && body.offer) {
+    g.offer = []; if (body.offer === "yes") g.calendars = [...g.calendars, ...body.names];
+    return Promise.resolve({ ok: true });
+  }
   if (path === "/api/brief/prefs") { Object.assign(g, { chosen: true, sources: body.sources, boxes: body.boxes, calendars: body.calendars, schedule: { time: body.time, days: body.every === "custom" ? body.days : body.every === "daily" ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 4], tz: body.tz, every: body.every } }); return Promise.resolve({}); }
   if (path === "/api/brief/act") {
     const d = g.decisions.find((x) => x.key === body.key);
@@ -1520,10 +1526,12 @@ function demoBrief(path, body) {
   const n = g.decisions.length;
   return Promise.resolve({
     sel: { sources: g.sources, boxes: g.boxes, calendars: g.calendars, chosen: g.chosen }, schedule: g.schedule, tour: g.tour,
-    avail: { boxes: [{ id: "gmail", gmail: true }, { id: "yandex", gmail: false }], calendars: ["work"], linear: true, github: true },
+    avail: { boxes: [{ id: "gmail", gmail: true }, { id: "yandex", gmail: false }], calendars: ["work", "icloud"], cal_titles: { work: "work", icloud: "iCloud" }, linear: true, github: true },
+    offer: g.offer || [],
     brief: { at: new Date().toISOString().slice(0, 11) + "07:30", headline: `Ждут вас ${n} ${n === 1 ? "решение" : n < 5 && n ? "решения" : "решений"}. Ночью срочного не было.`,
       today: [{ text: "10:00–10:30 · Планёрка с командой", source: { kind: "calendar", label: "Календарь · work", url: "https://calendar.google.com/" } },
-        { text: "15:00–16:00 · Встреча с поставщиком · офис", source: { kind: "calendar", label: "Календарь · work" } }],
+        { text: "15:00–16:00 · Встреча с поставщиком · офис", source: { kind: "calendar", label: "Календарь · work" } },
+        ...(g.calendars.includes("icloud") ? [{ text: "19:00–20:00 · Ужин с семьёй", source: { kind: "calendar", label: "Календарь · iCloud" } }] : [])],
       done: [{ text: "Слит PR shop/site#40 — Оплата картой", source: { kind: "github", label: "GitHub · shop/site#40", url: "https://github.com/" } },
         { text: "GAS-12 — Прайс-лист на сайте", source: { kind: "linear", label: "Linear · GAS-12", url: "https://linear.app/" } }],
       failed: [{ text: "PR shop/site#41 — Корзина", why: "CI красный — проверки не прошли", source: { kind: "github", label: "GitHub · shop/site#41", url: "https://github.com/" } }],
