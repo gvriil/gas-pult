@@ -207,7 +207,7 @@ export function status(items = recent) {
       <div class="scn-opts"><button class="scn-opt" type="button" data-drs-hide>Скрыть</button></div></div>`;
     return `<div class="s-yc drf drs drs-${esc(st)}" data-drs="${key}">${ic(icon)}<div class="t">
       <b>${esc(svcName(d.svc))} · ${esc(title)}${esc(why)}</b><small>${esc(d.summary || d.action)}</small></div>
-      ${st === "failed" && !d.unknown ? `<div class="scn-opts"><button class="scn-opt" type="button" data-drf-retry>${ic("refresh")}Повторить</button></div>` : ""}</div>`;
+      ${st === "failed" && !d.unknown ? `<div class="scn-opts"><button class="scn-opt" type="button" data-drf-retry>${ic("refresh")}Повторить</button></div>` : ""}${st === "failed" && d.unknown ? `<div class="scn-opts"><button class="scn-opt" type="button" data-drs-hide>Проверено, скрыть</button></div>` : ""}</div>`;   // T766
   }).join("");
 }
 

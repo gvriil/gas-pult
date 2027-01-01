@@ -418,7 +418,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .act .actstop { position: relative; margin-left: auto; height: calc(30px * var(--fz, 1)); padding: 0 8px; display: inline-flex; align-items: center; gap: 6px; background: transparent; color: var(--status-danger); border-radius: var(--radius-sm); }
   .act .actstop::after { content: ""; position: absolute; inset: -14px -8px 0; }       /* зона нажатия 44 px по высоте (вверх — снизу поле ввода), строка прежней высоты */
   #send[data-add], #sSend[data-add] { position: relative; }
-  #send[data-add]::after, #sSend[data-add]::after { content: "+"; position: absolute; right: -3px; top: -3px; width: 15px; height: 15px; border-radius: 50%; background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-subtle); font: 700 12px/13px sans-serif; text-align: center; }
+  #send[data-add]::after, #sSend[data-add]::after { content: "+"; position: absolute; right: -5px; top: -5px; width: 20px; height: 20px; border-radius: 50%; background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border-subtle); font: 700 16px/18px sans-serif; text-align: center; }
   .act .actstop[hidden] { display: none; }
   @media (max-width: 480px) { .act[data-btn]:not([data-btn=""]) .actstop .lbl { display: none; } }   /* рядом с кнопкой действия — только значок: фраза статуса целиком */
   .act .actstop:active { background: color-mix(in srgb, var(--text-primary) 9%, transparent); }
@@ -1172,6 +1172,7 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .nav-add { width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-secondary);
              display: grid; place-items: center; cursor: pointer; flex: none; }
   .nav-add .i { width: 16px; height: 16px; }
+  .nav-add, .nrow .nb, .nav-h .icon { position: relative; } .nav-add::after, .nrow .nb::after, .nav-h .icon::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }   /* T764: зона нажатия 44 px без раздувания строк */
   .nav-add:hover, .nav-add:focus-visible { background: color-mix(in srgb, var(--text-primary) 7%, transparent); color: var(--text-primary); outline: none; }
   .np-models { display: flex; flex-wrap: wrap; gap: 6px; }
   .np-models button, .sheet .np-models button { width: auto; min-height: 44px; flex: none; display: inline-flex; align-items: center; border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-primary); border-radius: var(--radius-pill);
@@ -5206,6 +5207,7 @@ $("content").addEventListener("click", (e) => {
   if (p) { if ($("input").value.trim() === p.text) $("input").value = ""; p.state = "sending"; p.err = ""; p.server = ""; p._revived = false; renderChat(true); deliver(p); }   // тот же id — дважды не вставится
 });
 function retryIn(p) {                                // «Повторить» — в тот чат, где писали, а не в открытый сейчас (T538)
+  if (pending.includes(p)) { p.state = "sending"; p.err = ""; p.server = ""; p._revived = false; renderChat(true); return deliver(p); }   // T758: сообщение в ленте — повторяем его, а не набранное в поле
   if (p.w === current || !p.w) return sendText();
   p.state = "sending"; p.err = ""; p._revived = false; pending.push(p); OB?.persist(); renderChat(true); deliver(p);
 }
@@ -5252,8 +5254,10 @@ function sync() {
   if (!pill) { pill = document.createElement("button"); pill.id = "hintPill"; pill.type = "button"; pill.className = "hintpill"; pill.onclick = takeHint; $("composer").before(pill); }
   const off = !hint || typed || !!DRAFT;                // DOM трогаем только при изменении: опрос не должен дёргать шапку и поле
   const shown = pill.hidden !== off || (!off && pill.dataset.h !== hint), wasEnd = shown && tab === "chat" && atEnd(220);   // T703: человек был у конца — останется у конца
+  const h0 = $("dock").offsetHeight;
   if (pill.hidden !== off) pill.hidden = off;
   if (!off && pill.dataset.h !== hint) { pill.dataset.h = hint; pill.innerHTML = ic("bulb", "s16") + `<span>${esc(hint)}</span>`; }
+  if (shown && !wasEnd && tab === "chat" && view === "session") { const dh = $("dock").offsetHeight - h0; if (dh > 0) SC.scrollTop += dh; }   // T760: подсказка не закрывает читаемое
   if (shown) { padDock(); if (wasEnd) { $("session").style.paddingBottom = ($("dock").offsetHeight + 16) + "px"; SC.scrollTop = SC.scrollHeight; }   /* сразу и один раз: без гонки с прокруткой человека */ }                               // пилюля меняет высоту нижней панели — отступ ленты пересчитать, иначе она закрывает ответ
 }
 // Подсказка Claude Code: пилюля над пустым полем; тап, Tab или кнопка — вставить в поле (сама не отправляется)
@@ -6673,7 +6677,7 @@ function paintLoginLang() {                           // первый экран
 $("loginLang").onclick = (e) => { const b = e.target.closest("[data-lang]"); if (b) { haptic("selectionChanged"); setLang(b.dataset.lang); } };
 
 async function simpleStart() {
-  await part("simple");                                   // экран разговора — js/simple.js (T752)
+  try { await part("simple"); } catch (e) { startFail(e); return; }   // экран разговора — js/simple.js (T752); T759: недогрузка — понятный экран и «Повторить»
   await dictReady;
   SIM.on = true; document.body.classList.add("simple-on"); tasksTop();   // T455: «Задачи» и в шапке простого режима
   for (const id of ["login", "terms", "country", "persona"]) $(id).hidden = true;
