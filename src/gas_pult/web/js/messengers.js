@@ -1,5 +1,6 @@
 // «Подключения» → «Мессенджеры» (владелец 22.11, вариант А: «человек решает сам»). Часть по требованию (#191).
-// Telegram — свой аккаунт (вход по номеру и коду) после экрана согласия по п. 1.5 условий Telegram API.
+// Telegram — свой аккаунт (вход по номеру и коду) после экрана согласия по п. 1.5 условий Telegram API. Уже подключён
+// для агентов (card.shared, 01.01) — второй вход не нужен: одна кнопка «Показывать в пульте».
 // Signal — связанное устройство по QR после экрана «Неофициальный способ… Решаете вы». Личный WhatsApp — не
 // поддерживается (запрещено правилами WhatsApp, владелец 23.11): уже подключённый — только «Отключить».
 // MAX — только строка: вход пользователем запрещён соглашением MAX. Секреты в браузер не возвращаются:
@@ -38,7 +39,7 @@ export async function section(box) {
       if ((c.kind === "off" || card(c.id).state === "unavailable") && !st(c.id).connected) return `<div class="tile" aria-disabled="true"><div class="tl-head">${mono(c.title, c.id)}<span>${esc(c.title)}</span></div><small>${esc(c.about)}</small></div>`;
       const s = st(c.id);
       return `<button class="tile${s.connected ? " on" : ""}" data-msg="${esc(c.id)}"><div class="tl-head">${mono(c.title, c.id)}<span>${esc(c.title)}</span></div>
-        <small>${s.connected ? lampHtml(s) + " · " + esc(s.who) : esc(c.about)}</small>${c.kind === "risk" ? '<small class="chip bad msg-un">неофициально</small>' : ""}</button>`;
+        <small>${s.connected ? lampHtml(s) + " · " + esc(s.who) : s.shared ? "Уже подключён для ваших агентов — осталось показать в пульте" : esc(c.about)}</small>${c.kind === "risk" ? '<small class="chip bad msg-un">неофициально</small>' : ""}</button>`;
     }).join("")}</div>`;
   restartBar(box);
   box.onclick = (e) => {
@@ -46,7 +47,7 @@ export async function section(box) {
     if (r) return restartWins(r);
     const t = e.target.closest("[data-msg]"); if (t) open(t.dataset.msg);
   };
-  const want = DEMO && params.get("msg");             // демо: ?view=integrations&msg=signal|signal-qr|telegram|telegram-code|telegram-chats
+  const want = DEMO && params.get("msg");             // демо: ?view=integrations&msg=signal|signal-qr|telegram|telegram-code|telegram-chats|telegram-shared
   if (want && !section.once) { section.once = 1; open(want.split("-")[0], want.split("-")[1]); }
 }
 const refresh = () => BOX && section(BOX);
@@ -96,12 +97,12 @@ function open(svc, step) {
 async function cardSheet(svc, start) {
   const cc = await part("connectcard");
   const c = card(svc), mark = (x) => `<div class="cc-st">${cc.status("off")}</div><p class="note">${esc(x)}</p>`;
-  const bg = sSheet(hv("int.messengers"), "Подключить " + c.title, `<div id="mcCard"></div>`, () => {}, "Закрыть");
+  const bg = sSheet(hv("int.messengers"), c.shared ? c.title + " в пульте" : "Подключить " + c.title, `<div id="mcCard"></div>`, () => {}, "Закрыть");
   const box = bg.querySelector("#mcCard");
   const fld = (id, label, type, ph, hint) => `<div class="field"><label for="${id}">${label}</label><div class="inp"><input id="${id}" type="${type}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${ph}"></div>${hint ? `<div class="hint">${hint}</div>` : ""}</div>`;
   const out = () => box.querySelector("[data-out]");
   const fail = (e) => { out().innerHTML = res("bad", "warn", esc(cc.human(e.message))); haptic("notificationOccurred", "error"); };
-  const done = async () => { alive = false; bg.remove(); haptic("notificationOccurred", "success"); toast(c.title + " подключён"); await load(); refresh(); if (svc === "telegram") manageSheet(svc, true); };
+  const done = async () => { alive = false; bg.remove(); haptic("notificationOccurred", "success"); toast(c.title + (c.shared ? " теперь виден в пульте" : " подключён")); await load(); refresh(); if (svc === "telegram" && !st(svc).shared) manageSheet(svc, true); };
   let alive = true, agree = null;
   const watch = (every, tick) => { const loop = async () => { if (!alive || !bg.isConnected) return; try { if (await tick()) return; } catch (e) { /* ждём следующего раза */ } if (!DEMO) setTimeout(loop, every); }; setTimeout(loop, every); };
   const gone = async () => { await load(); return card(svc).state === "connected" && (await done(), true); };
@@ -124,6 +125,15 @@ async function cardSheet(svc, start) {
       <button class="btn cc-main" type="button" data-again>${ic("refresh")}Проверить снова</button><div data-out></div>`;
     box.querySelector("[data-copy]").onclick = () => copyText(i.cmd || "");
     box.querySelector("[data-again]").onclick = async () => { await load(); if (card(svc).state === "install") return toast("Пока не вижу программу на сервере", 3500); bg.remove(); cardSheet(svc); };
+    return;
+  }
+
+  if (c.shared) {                                            // вход уже есть у агентов: номер и код не нужны
+    box.innerHTML = `<div class="cc-st"><small class="chip ok cn-st">${ic("check", "s16")}вход уже есть</small></div><p class="note">${esc(c.consent?.text || "")}</p>${cc.agreeRow("mcAgree")}${main("mcShow", "check", "Показывать в пульте")}<div data-out></div>`;
+    gate($("mcShow"), () => true);
+    $("mcShow").onclick = (e) => { if (!guard()) return; busy(e.currentTarget, "Подключаю…", async () => {
+      try { await consent(); await done(); } catch (err) { fail(err); }
+    }); };
     return;
   }
 
@@ -258,7 +268,7 @@ export const lampHtml = (s) => {
 // ---------- подключено: чаты для модели (Telegram) и «Отключить» ----------
 async function manageSheet(svc, fresh) {
   try { await load(); } catch (e) { /* покажем то, что было */ }
-  const s = st(svc), tg = svc === "telegram", n = Number(s.messages || 0);
+  const s = st(svc), sh = !!s.shared, tg = svc === "telegram" && !sh, n = Number(s.messages || 0);
   const lp = s.lamp || {}, bad = lp.state === "attention" || lp.state === "login";
   const bg = sSheet(hv("int.messengers"), s.title, `${res(bad ? "bad" : "ok", LAMP_ICON[lp.state] || "check", lampHtml(s) + (s.who ? " · " + esc(s.who) : ""))}
     ${lp.why ? `<p class="note">${esc(lp.why)}</p>` : ""}
@@ -266,7 +276,7 @@ async function manageSheet(svc, fresh) {
     ${tg ? `<div class="section">Чаты для модели</div><p class="note">По условиям Telegram модель может читать чат, только если собеседники согласны. Отметьте такие чаты — остальные модель не увидит.</p><div class="msg-chats" data-chats>${res("wait", "wait", "Загружаю чаты…")}</div>
       <button class="btn wide" type="button" data-allow>${ic("check")}Сохранить</button>` : ""}
     <button class="btn ghost wide" type="button" data-off style="margin-top:8px">${ic("x")}Отключить</button>
-    <p class="note">«Отключить» стирает только вход. Накопленная переписка остаётся${n ? ` (сообщений: ${n})` : ""} — её можно стереть отдельно.</p>
+    <p class="note">${sh ? "«Отключить» — пульт перестанет показывать Telegram. Вход агентов останется." : `«Отключить» стирает только вход. Накопленная переписка остаётся${n ? ` (сообщений: ${n})` : ""} — её можно стереть отдельно.`}</p>
     ${n ? `<button class="btn danger wide" type="button" data-erase style="margin-top:4px">${ic("trash")}Стереть переписку</button>` : ""}`,
     async (b) => {
       if (b.hasAttribute("data-allow")) {
@@ -278,8 +288,8 @@ async function manageSheet(svc, fresh) {
         try { toast("Подключаюсь…", 2500); const r = await api("/api/messengers/reconnect", { svc }); bg.remove(); toast(r.open ? "WhatsApp на связи" : "Пока не вышло — вход всё ещё занят", 4500); await load(); refresh(); }
         catch (e) { toast(e.message, 5000); }
       }
-      if (b.hasAttribute("data-off")) confirmDanger(`Отключить ${s.title}? Вход сотрётся, переписка останется.`, async () => {
-        await api("/api/messengers/off", { svc }); bg.remove(); toast(s.title + " отключён, переписка осталась"); refresh();
+      if (b.hasAttribute("data-off")) confirmDanger(sh ? `Не показывать ${s.title} в пульте? Вход агентов останется.` : `Отключить ${s.title}? Вход сотрётся, переписка останется.`, async () => {
+        await api("/api/messengers/off", { svc }); bg.remove(); toast(s.title + (sh ? " больше не показывается в пульте" : " отключён, переписка осталась")); refresh();
       });
       if (b.hasAttribute("data-erase")) confirmDanger(`Стереть переписку ${s.title}? Пропадёт сообщений: ${n}, и имена чатов. Подключение останется. Вернуть нельзя.`, async () => {
         try { const r = await api("/api/messengers/history-erase", { svc, confirm: true }); bg.remove(); toast(`Стёрто сообщений: ${r.erased ?? n}`); await load(); refresh(); }

@@ -10,6 +10,7 @@
   ``GAS_<SVC>_BASE`` (песочница, тесты);
 - ``propose`` / ``take_confirmed`` — запись только через черновик и «Да» человека в панели: «Да» хранит служба
   панели в памяти, коннектор спрашивает её перед выполнением (``approvals.py``); отметки на диске не в счёт;
+- ``choose`` — новая версия черновика вместо прежней (``replaces``): человек подтверждает одну, а не каждую;
 - ``settle`` — итог выполнения (пилот, Н2): ``<id>.run`` → ``.done`` после успешного вызова сервиса или ``.failed``
   с кратким текстом ошибки (без ключей). MCP-инструменты закрываются сами в ``handle``; мост и мессенджеры — вызовом;
 - ``serve`` / ``main`` — MCP по stdio (JSON-RPC 2.0 построчно: initialize, tools/list, tools/call, ping).
@@ -33,6 +34,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections import deque
+from datetime import datetime
 from pathlib import Path
 
 VERSION = "1"
@@ -43,6 +45,11 @@ CONFIRM_DIR = Path.home() / ".local/state/gas-pult/confirm"
 _ID = re.compile(r"^[0-9a-f]{12}$")
 ERR_MAX = 300                   # текст ошибки в ``.failed`` — кратко: человеку в панели, не журнал
 _taken = threading.local()      # какой черновик выдал take_confirmed в этом вызове инструмента (handle закроет итогом)
+_version = threading.local()    # ``replaces`` этого вызова (handle); нет — черновик сделал сам человек или мост
+SEPARATE = ("нет", "no")        # ``replaces`` отдельного сообщения тому же человеку
+REPLACES = {"type": "string", "description": "id прежнего черновика, если это его новая версия: прежний снимется, "
+                                             "человек подтвердит одну. «нет» — отдельное сообщение тому же человеку"}
+_STATE = {".json": "wait", ".run": "run", ".done": "done", ".failed": "failed", ".rejected": "no", ".withdrawn": "no"}
 
 
 class ToolError(Exception):
@@ -200,17 +207,154 @@ def _dir(svc: str) -> Path:
     return d
 
 
-def propose(svc: str, action: str, params: dict, summary: str) -> dict:
-    """Черновик операции. Ничего не пишет в сервис: возвращает id, который человек подтверждает в пульте."""
-    pid = secrets.token_hex(6)
+WAITS = ("черновик: ждёт подтверждения человеком в пульте. В чате ещё раз не спрашивайте. После «Да» пульт "
+         "выполнит сам или напишет сюда «Выполни его» — только тогда вызовите apply с этим id. Изменился текст — новый "
+         "черновик с replaces=\"{id}\": прежний снимется")
+
+
+def wanted() -> str | None:
+    """Что агент сказал про прежний черновик: id, «нет» или пусто; ``None`` — черновик сделал не инструмент агента."""
+    return getattr(_version, "v", None)
+
+
+def recipient(params: dict) -> set[str]:
+    """Кому: чат или адреса — без имён, регистра и порядка. У действия без получателя (CRM, Notion) — пусто."""
+    v = params.get("chat") or params.get("chat_id") or params.get("to") or []
+    got = [str(x).strip().lower() for x in (v if isinstance(v, (list, tuple)) else [v])]
+    return {m[1] if (m := re.search(r"<([^<>\s]+@[^<>\s]+)>", x)) else x for x in got if x}
+
+
+def body_of(params: dict) -> str:
+    """Текст, который уйдёт, одной строкой; у действия без текста — пусто."""
+    return " ".join(str(next((params[k] for k in ("text", "body", "message", "description") if params.get(k)), ""))
+                    .split())
+
+
+def when(t: float) -> str:
+    """«17:05» сегодня, «31.12 17:05» в другой день."""
+    at = time.localtime(t)
+    return time.strftime("%H:%M" if at[:3] == time.localtime()[:3] else "%d.%m %H:%M", at)
+
+
+def note(who: str = "") -> str:
+    """Пометка человеку на карточке новой версии; ``who`` — прежний получатель, если он был другой."""
+    return f"новая версия, прежняя{f' ({who[:80]})' if who else ''} снята"
+
+
+def choose(rows: list[dict], want: str, dg: str, to: set[str]) -> tuple[dict | None, dict | None]:
+    """Новый черновик агента среди прежних → (какой снять, точно такой же и уже ждёт). Решает агент: он знает, новая
+    это версия или другое сообщение; не сказал — ошибка с id, началом прежнего текста и подсказкой. ``rows`` — свежие
+    первыми: id, state (wait, run, done, failed, no), digest, to, text, at, near (тот же чат или неизвестно), agent
+    (``False`` — написал человек), unknown.
+    Одно правило для коннекторов (``propose``) и каналов пространства (``member_reply``)."""
+    if want.lower() in SEPARATE:
+        return None, None
+    old = next((r for r in rows if r["id"] == want), None) if want else None
+    if want and not old:
+        raise ToolError("replaces: такого черновика здесь нет — нужен id прежнего черновика этого же сервиса; "
+                        "отдельное сообщение — replaces=\"нет\"")
+    if old and old["agent"] is False:
+        raise ToolError("этот черновик написал сам человек — заменить его нельзя; отдельное — replaces=\"нет\"")
+    if old and old["unknown"]:
+        raise ToolError("неизвестно, ушла ли прежняя версия: сначала проверьте чат. Не ушла — replaces=\"нет\"")
+    if old and old["state"] in ("run", "done"):
+        raise ToolError(f"прежняя версия уже ушла или уходит ({old['at']}): снять её нельзя. Нужно ещё одно "
+                        "сообщение — replaces=\"нет\"")
+    if old and old["state"] == "no":                     # человек ответил «Нет» или её уже заменили
+        old = None
+    twins = [r for r in rows if r["digest"] == dg]
+    if same := next((r for r in twins if r["state"] == "wait" and r["near"]), None):
+        return (None if old is same else old), same
+    if r := next((r for r in twins if r["state"] in ("run", "done") or r["unknown"]), None):
+        how = "итог неизвестен — проверьте чат" if r["unknown"] else "уже выполнено — повторять не нужно"
+        raise ToolError(f"ровно такое же действие от {r['at']}: {how}. Нужно ещё раз — replaces=\"нет\"")
+    if not old and (r := next((r for r in rows if r["state"] == "wait" and r["agent"] and r["near"]
+                               and r["to"] & to), None)):
+        was = r["text"][:80] + ("…" if len(r["text"]) > 80 else "")
+        raise ToolError(f"этому получателю уже ждёт «Да» черновик {r['id']} от {r['at']}: «{was}». Это его новая "
+                        f"версия — повторите вызов с replaces=\"{r['id']}\": прежний снимется, человек подтвердит "
+                        "один. Это другое сообщение — replaces=\"нет\"")
+    return old, None
+
+
+def _epoch(s) -> float:
+    try:
+        return datetime.strptime(str(s), "%Y-%m-%dT%H:%M:%S%z").timestamp()
+    except ValueError:
+        return 0.0
+
+
+def _rows(svc: str, want: str) -> list[dict]:
+    """Прежние черновики сервиса для ``choose``: ждущие и названный — любые, остальные — за сутки."""
+    me, out = os.environ.get("TMUX_PANE", ""), []
+    for f in _dir(svc).iterdir():
+        st = _STATE.get(f.suffix)
+        try:
+            if not st or not _ID.match(f.stem) or f.is_symlink() or (
+                    st != "wait" and f.stem != want and time.time() - f.stat().st_mtime > 86400):
+                continue
+        except OSError:                                  # только что решён или закрыт другим процессом
+            continue
+        r = load_json(f)
+        if isinstance(prm := r.get("params"), dict):
+            out.append({"id": f.stem, "state": st, "digest": _digest(r.get("action"), prm), "to": recipient(prm),
+                        "text": body_of(prm),
+                        "at": when(_epoch(r.get("finished") or r.get("created"))), "agent": r.get("agent"),
+                        "near": not me or r.get("pane") in (None, "", me), "unknown": bool(r.get("unknown")),
+                        "file": f, "rec": r})
+    return sorted(out, key=lambda x: str(x["rec"].get("created")), reverse=True)
+
+
+def _head(summary: str, params: dict) -> tuple[str, str]:
+    """Подпись → («кому и что», « текст»). Где начинается текст — то же правило, что у карточки (``tail_at`` в
+    drafts.py); текста в подписи нет — вся она и пусто."""
+    s, b = " ".join(str(summary).split()), body_of(params)
+    k = s.find(b[:40]) if b else -1
+    while k >= 0 and not b.startswith(s[k:].rstrip(" …»\"")):
+        k = s.find(b[:40], k + 1)
+    head = s[:k].rstrip(" «\"") if k > 0 else str(summary)
+    return head, s[len(head):] if k > 0 else ""
+
+
+def _withdraw(f: Path) -> bool:
+    """Снять прежнюю версию: файл остаётся (``.withdrawn``), в списке его нет, «Да» к нему уже не подходит."""
+    try:
+        f.rename(f.with_suffix(".withdrawn"))
+        return True
+    except OSError:
+        return False
+
+
+def propose(svc: str, action: str, params: dict, summary: str, pane: str | None = None) -> dict:
+    """Черновик операции. Ничего не пишет в сервис: возвращает id, который человек подтверждает в пульте. Агент
+    прислал новую версию — прежняя снимается (``choose``), человек видит пометку перед текстом. ``pane`` — чат
+    черновика, если его знает вызывающий (мост работает внутри панели); не указан — из окружения агента."""
+    pid, want, old = secrets.token_hex(6), wanted(), None
+    dg = _digest(action, params)
+    if want is not None:
+        old, same = choose(_rows(svc, want), want, dg, recipient(params))
+        if same:                                         # второй такой же не нужен: человек подтвердит один раз
+            if old:
+                _withdraw(old["file"])
+            return {"id": same["id"], "action": action, "params": params, "summary": same["rec"].get("summary"),
+                    "status": WAITS.format(id=same["id"]) + ". Такой же черновик уже ждал — второй не создан"}
+    if old:
+        was = "" if old["to"] == recipient(params) else _head(old["rec"].get("summary") or "", old["rec"]["params"])[0]
+        head, text = _head(summary, params)
+        summary = f"{head} [{note(was.split(' [новая версия')[0].rstrip(' :'))}]{text}"
     rec = {"id": pid, "svc": svc, "action": action, "params": params, "summary": summary,
-           "digest": _digest(action, params), "created": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-           "pane": os.environ.get("TMUX_PANE", "")}     # из какого чата: панель покажет «Да» и вернёт туда (drafts.py)
+           "digest": dg, "created": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+           # из какого чата: панель покажет «Да» и вернёт туда (drafts.py)
+           "pane": os.environ.get("TMUX_PANE", "") if pane is None else pane,
+           "agent": want is not None, **({"replaces": old["id"]} if old else {})}
     f = _dir(svc) / f"{pid}.json"
     f.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
     f.chmod(0o600)
-    return {"id": pid, "action": action, "params": params, "summary": summary,
-            "status": "черновик: ждёт подтверждения человеком в пульте; затем вызовите apply с этим id"}
+    if old and not _withdraw(old["file"]):               # человек успел решить: вторую не подсовываем
+        f.unlink(missing_ok=True)
+        raise ToolError("прежнюю версию человек только что подтвердил или отклонил — новая не создана. Проверьте чат; "
+                        "нужно ещё одно сообщение — replaces=\"нет\"")
+    return {"id": pid, "action": action, "params": params, "summary": summary, "status": WAITS.format(id=pid)}
 
 
 CONFIRM_ONLY_PANEL = "подтверждение — только кнопкой «Да» в панели Лагоды (черновик виден в «Ждут вашего «Да»»)"
@@ -249,7 +393,15 @@ def _load(svc: str, pid: str) -> dict:
     try:
         return json.loads(f.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        raise ToolError("черновик не найден (или уже выполнен)") from None
+        raise ToolError(f"черновик не найден ({_gone(svc, pid)})") from None
+
+
+def _gone(svc: str, pid: str) -> str:
+    """Куда делся черновик: после «Да» панель выполняет сама, и агент не должен отправлять второй раз."""
+    why = {".done": "уже выполнен — повторять не нужно", ".run": "уже выполняется — повторять не нужно",
+           ".failed": "выполнить не удалось — «Повторить» нажимает человек", ".rejected": "человек ответил «Нет»",
+           ".withdrawn": "его заменила новая версия"}
+    return next((t for x, t in why.items() if (_dir(svc) / f"{pid}{x}").exists()), "или уже выполнен")
 
 
 def take_confirmed(svc: str, pid: str, need_flag: bool = True, approve=None) -> dict:
@@ -265,7 +417,10 @@ def take_confirmed(svc: str, pid: str, need_flag: bool = True, approve=None) -> 
         raise ToolError("нет подтверждения человека для этого черновика — покажите его человеку: «Да» — в панели "
                         "Лагоды («Ждут вашего «Да»»). Отметки на диске и команды подтверждения не действуют")
     d = _dir(svc)
-    (d / f"{pid}.json").rename(d / f"{pid}.run")     # выполняется: второй раз не выдать; итог — settle (Н2)
+    try:
+        (d / f"{pid}.json").rename(d / f"{pid}.run")     # выполняется: второй раз не выдать; итог — settle (Н2)
+    except OSError:                                      # пока спрашивали «Да», черновик сняли или отклонили
+        raise ToolError(f"черновик не найден ({_gone(svc, pid)})") from None
     _taken.v = (svc, pid)
     return rec
 
@@ -355,6 +510,19 @@ def _text(v) -> str:
     return v if isinstance(v, str) else json.dumps(v, ensure_ascii=False, indent=1)
 
 
+def _is_draft(name: str) -> bool:
+    return "_propose_" in name or name.endswith("_draft")       # имена инструментов — docs/CONNECTORS.md
+
+
+def _shown(t: dict) -> dict:
+    """Инструмент для модели: без ``fn``; у черновиков — ещё необязательный ``replaces``."""
+    out = {k: v for k, v in t.items() if k != "fn"}
+    if _is_draft(t["name"]):
+        sch = out.get("inputSchema") or {"type": "object"}
+        out["inputSchema"] = {**sch, "properties": {**(sch.get("properties") or {}), "replaces": REPLACES}}
+    return out
+
+
 def handle(server: dict, msg: dict) -> dict | None:
     mid, method = msg.get("id"), msg.get("method", "")
     if mid is None:
@@ -371,7 +539,7 @@ def handle(server: dict, msg: dict) -> dict | None:
     if method == "ping":
         return ok({})
     if method == "tools/list":
-        return ok({"tools": [{k: v for k, v in t.items() if k != "fn"} for t in server["tools"]]})
+        return ok({"tools": [_shown(t) for t in server["tools"]]})
     if method == "tools/call":
         p = msg.get("params") or {}
         tool = next((t for t in server["tools"] if t["name"] == p.get("name")), None)
@@ -379,7 +547,10 @@ def handle(server: dict, msg: dict) -> dict | None:
             return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32602, "message": "нет такого инструмента"}}
         _taken.v = None
         try:
-            text, err = _text(tool["fn"](p.get("arguments") or {})), False
+            args = dict(p.get("arguments") or {})
+            if _is_draft(tool["name"]):
+                _version.v = str(args.pop("replaces", "") or "").strip()
+            text, err = _text(tool["fn"](args)), False
         except ToolError as e:
             text, err = str(e), True
         except (ValueError, TypeError, KeyError) as e:
@@ -389,6 +560,8 @@ def handle(server: dict, msg: dict) -> dict | None:
                 _taken.v = None
                 settle(*t, error=f"{type(e).__name__}")
             raise
+        finally:
+            _version.v = None
         try:
             keys = server.get("keys", list)()
         except ToolError:

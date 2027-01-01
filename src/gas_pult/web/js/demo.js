@@ -1418,7 +1418,7 @@ function demoBridge(path, body) {
     { id: "d1", name: "MacBook мамы", os: "darwin", online: true, created: now - 9 * 86400, seen: now - 30, private: true },
     { id: "d2", name: "Рабочий ПК", os: "win32", online: false, created: now - 30 * 86400, seen: now - 2 * 86400 - 3600, private: false }],
     drafts: [{ id: "a1b2c3d4e5f6", summary: "НАЖАТЬ «Отправить» (button) — страница «Новое письмо» https://mail.example.com/compose",
-      device: "d1", device_name: "MacBook мамы", created: now - 40, confirmed: false, tool: "browser_click" }] };
+      device: "d1", device_name: "MacBook мамы", created: now - 40, confirmed: false, tool: "browser_click", w: "@1" }] };
   const key = path.split("?")[0];
   if (key === "/api/bridge/devices") return Promise.resolve({ devices: st.devs });
   if (key === "/api/bridge/drafts") return Promise.resolve({ drafts: st.drafts });
@@ -1499,9 +1499,11 @@ function demoTabs(path, body) {
 
 Object.assign(window, { demoBridge, demoTasks, demoTabs, demoSiteSvg, demoTaskCount, DEMO_PERSONAS, demoTeam, demoUi, demoTty, demoTitle, demoProjects, demoChat, demoRepos, demoApi });
 
-// Брифинг (GAS-18): ?demo&brief=first — первый вход с выбором источников; =long — длинный пункт «Ждут «да»»; иначе — готовый
+// Брифинг (GAS-18): ?demo&brief=first — первый вход с выбором источников; =long — длинный пункт «Ждут «да»»;
+// =offer — подключён новый календарь, «Показывать события?»; иначе — готовый
 function demoBrief(path, body) {
   const g = (demoApi.brief ||= {
+    offer: params.get("brief") === "offer" ? ["icloud"] : [],
     chosen: params.get("brief") !== "first", sources: ["mail", "calendar", "github", "pult"], boxes: ["gmail"], calendars: ["work"],
     schedule: { time: "07:30", days: [0, 1, 2, 3, 4], tz: "", every: "workdays" }, tour: params.get("brief") === "tour" ? null : "done",
     decisions: [
@@ -1510,6 +1512,10 @@ function demoBrief(path, body) {
       { text: "Ждут «да»: выкатить рассылку клиентам в четверг" + (params.get("brief") === "long" ? ". Кому: 214 клиентов, которые покупали с сентября. Тема письма: «Новое меню с пятницы». В письме — шесть новых блюд, цены и ссылка на бронь стола. Отправка — в четверг в 11:00 по Москве, повторно не шлём. Отписавшихся — 12, их в списке нет. Если нужно изменить время или убрать кого-то из списка, нажмите «Нет» и напишите в чат проекта — до «да» ничего не уходит. Последняя строка пункта." : ""), source: { kind: "handoff", label: "HANDOFF.md · shop" }, key: "d3", yes: "передаст «да» в окно проекта (после подтверждения)", act: "confirm" },
     ],
   });
+  if (path === "/api/brief/prefs" && body.offer) {
+    g.offer = []; if (body.offer === "yes") g.calendars = [...g.calendars, ...body.names];
+    return Promise.resolve({ ok: true });
+  }
   if (path === "/api/brief/prefs") { Object.assign(g, { chosen: true, sources: body.sources, boxes: body.boxes, calendars: body.calendars, schedule: { time: body.time, days: body.every === "custom" ? body.days : body.every === "daily" ? [0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 4], tz: body.tz, every: body.every } }); return Promise.resolve({}); }
   if (path === "/api/brief/act") {
     const d = g.decisions.find((x) => x.key === body.key);
@@ -1520,10 +1526,12 @@ function demoBrief(path, body) {
   const n = g.decisions.length;
   return Promise.resolve({
     sel: { sources: g.sources, boxes: g.boxes, calendars: g.calendars, chosen: g.chosen }, schedule: g.schedule, tour: g.tour,
-    avail: { boxes: [{ id: "gmail", gmail: true }, { id: "yandex", gmail: false }], calendars: ["work"], linear: true, github: true },
+    avail: { boxes: [{ id: "gmail", gmail: true }, { id: "yandex", gmail: false }], calendars: ["work", "icloud"], cal_titles: { work: "work", icloud: "iCloud" }, linear: true, github: true },
+    offer: g.offer || [],
     brief: { at: new Date().toISOString().slice(0, 11) + "07:30", headline: `Ждут вас ${n} ${n === 1 ? "решение" : n < 5 && n ? "решения" : "решений"}. Ночью срочного не было.`,
       today: [{ text: "10:00–10:30 · Планёрка с командой", source: { kind: "calendar", label: "Календарь · work", url: "https://calendar.google.com/" } },
-        { text: "15:00–16:00 · Встреча с поставщиком · офис", source: { kind: "calendar", label: "Календарь · work" } }],
+        { text: "15:00–16:00 · Встреча с поставщиком · офис", source: { kind: "calendar", label: "Календарь · work" } },
+        ...(g.calendars.includes("icloud") ? [{ text: "19:00–20:00 · Ужин с семьёй", source: { kind: "calendar", label: "Календарь · iCloud" } }] : [])],
       done: [{ text: "Слит PR shop/site#40 — Оплата картой", source: { kind: "github", label: "GitHub · shop/site#40", url: "https://github.com/" } },
         { text: "GAS-12 — Прайс-лист на сайте", source: { kind: "linear", label: "Linear · GAS-12", url: "https://linear.app/" } }],
       failed: [{ text: "PR shop/site#41 — Корзина", why: "CI красный — проверки не прошли", source: { kind: "github", label: "GitHub · shop/site#41", url: "https://github.com/" } }],
@@ -1601,6 +1609,8 @@ function demoMsg(key, b) {
   const txt = { telegram: "Модель будет читать переписку в чатах, которые вы откроете ей. По условиям Telegram для ИИ (п. 1.5 Telegram API Terms) нужно явное согласие собеседников этого чата — спросите их. Отправить сообщение модель может только черновиком и только после вашего «Да» в панели.",
     signal: "Неофициальный способ. Нарушает условия Signal. Номер могут заблокировать. Лучше отдельный номер. Решаете вы.",
     whatsapp: "Неофициальный способ. Нарушает условия WhatsApp. Номер могут заблокировать. Лучше отдельный номер. Решаете вы." };
+  const shr = params.get("msg") === "telegram-shared", same = "тот же вход, что у агентов";   // Telegram уже подключён для агентов
+  if (shr) txt.telegram = "Telegram уже подключён для ваших агентов. Пульт покажет чаты через тот же вход: номер и код не нужны. Отправить сообщение можно только после вашего «Да».";
   txt.vk = "Пульт читает сообщения вашего сообщества VK и готовит ответы; отправить может только после вашего «Да»."; txt.max = "Пульт читает сообщения вашего бота MAX и готовит ответы; отправить может только после вашего «Да»."; txt.maxweb = "Пульт подключается к вашему MAX как ещё одно веб-устройство. Модель читает чаты, отправить может только после вашего «Да».";
   const T = { telegram: "Telegram", signal: "Signal", whatsapp: "WhatsApp", vk: "VK (сообщество)", max: "MAX (бот)", maxweb: "MAX (личный аккаунт)" };
   if (key === "/api/messengers") return { idle: 600, catalog: [
@@ -1615,14 +1625,16 @@ function demoMsg(key, b) {
       { id: "telegram", title: "Telegram", about: "Ваш аккаунт: читать чаты, отвечать — после вашего «Да»", steps: ["Введите номер телефона.", "Введите код из Telegram (и облачный пароль, если он есть)."], inputs: ["phone", "code", "password"], same_phone: true },
       { id: "signal", title: "Signal", about: "Ваш аккаунт как связанное устройство: читать чаты, отвечать — после «Да»", steps: ["Нажмите «Открыть в Signal» на этом телефоне.", "Подтвердите привязку в Signal."], inputs: [], same_phone: true },
       { id: "whatsapp", title: "WhatsApp (личный)", about: "Ваш аккаунт как связанное устройство: читать чаты, отвечать — после «Да»", steps: ["Нажмите «Показать QR-код» и наведите на него камеру телефона.", "WhatsApp → Связанные устройства → Привязка устройства — код подтвердится сам."], inputs: [], same_phone: false, poll: 5, qr_ttl: 20, pair_experimental: true },
-    ].map((x) => ({ ...x, state: m[x.id].on ? "connected" : m[x.id].c ? "ready" : "consent", who: m[x.id].on ? "*** 4567" : "", last_sync: 0, lamp: m[x.id].on ? { state: "online", label: "на связи", why: "", last_message: Date.now() / 1000 - 240 } : null, consent: { text: txt[x.id], at: "" }, install: null }))
+    ].map((x) => (shr && x.id === "telegram" ? { ...x, steps: ["Нажмите «Показывать в пульте»."], inputs: [], post: ["consent"], shared: true } : x))
+      .map((x) => ({ ...x, state: m[x.id].on ? "connected" : m[x.id].c ? "ready" : "consent", who: m[x.id].on ? "*** 4567" : "", last_sync: 0, lamp: m[x.id].on ? { state: "online", label: "на связи", why: "", last_message: Date.now() / 1000 - 240 } : null, consent: { text: txt[x.id], at: "" }, install: null }))
       .concat([
         { id: "maxweb", title: "MAX (личный аккаунт)", about: "Ваш аккаунт как веб-устройство: читать чаты, отвечать — после «Да»", state: m.maxweb.on ? "connected" : m.maxweb.c ? "ready" : "consent", who: "", last_sync: 0, messages: 0, consent: { text: txt.maxweb, at: "" }, install: null, steps: ["MAX → Устройства → Привязать устройство.", "Наведите камеру на QR на экране (он обновляется сам)."], inputs: [], same_phone: false, poll: 5, qr_ttl: 20 },
         ...["vk", "max"].map((id) => ({ id, title: T[id], about: id === "vk" ? "Сообщения вашего сообщества: читать, отвечать — после «Да»" : "Бот вашей организации: читать, отвечать — после «Да»", state: m[id].on ? "connected" : m[id].c ? "ready" : "consent", who: m[id].on ? "demo" : "", last_sync: 0, messages: 0, consent: { text: txt[id], at: "" }, install: null, steps: [id === "vk" ? "Откройте сообщество → Управление → Работа с API → Ключи доступа → создайте ключ с правом «Сообщения сообщества»." : "В кабинете MAX для партнёров создайте бота и скопируйте токен.", "Вставьте ключ сюда."], inputs: ["token"], post: ["token"], url: id === "vk" ? "https://dev.vk.com/ru/api/community-messages/getting-started" : "https://dev.max.ru/docs/chatbots/bots-coding/prepare" })),
         { id: "vk-personal", title: "VK (личный аккаунт)", about: "Недоступно: VK не даёт новым приложениям доступ", state: "unavailable", steps: [], inputs: [], who: "", last_sync: 0 }]),
-    services: Object.keys(T).map((id) => ({ id, title: T[id], consented: m[id].c, connected: m[id].on, who: m[id].on ? "*** 4567" : "", messages: m[id].on ? (m[id].erased ? 0 : 128) : 0, running: false, install: null, text: txt[id], api: m[id].on, allowed: 0 })) };
+    services: Object.keys(T).map((id) => ({ id, title: T[id], consented: m[id].c, connected: m[id].on, who: m[id].on ? (shr && id === "telegram" ? same : "*** 4567") : "", messages: m[id].on && !(shr && id === "telegram") ? (m[id].erased ? 0 : 128) : 0, running: false, install: null, text: txt[id], api: m[id].on, allowed: 0,
+      ...(shr && id === "telegram" ? { shared: true, lamp: m[id].on ? { state: "online", label: "на связи", why: "" } : null } : {}) })) };
   const what = key.slice("/api/messengers/".length), svc = what.startsWith("tg/") ? "telegram" : b.svc;
-  if (what === "consent") { m[svc].c = b.accepted === true; return { ok: true, consented: m[svc].c }; }
+  if (what === "consent") { m[svc].c = b.accepted === true; if (shr && svc === "telegram") m[svc].on = m[svc].c; return { ok: true, consented: m[svc].c }; }
   if (what === "off") { m[svc] = { c: false, on: false, erased: m[svc].erased }; return { ok: true }; }
   if (what === "history-erase") { m[svc].erased = true; return { ok: true, erased: 128 }; }
   if (what === "tg/login") return { sent: "app" };

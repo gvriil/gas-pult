@@ -39,7 +39,9 @@ def lights(states: dict | None = None, probe=None) -> list[dict]:
     probe = M.call if probe is None else probe
     out = []
     for s in states.get("services", []):
-        if s.get("connected"):
+        if s.get("connected") and s.get("shared"):       # вход агентов: мост встаёт по запросу, процесса не ждём
+            st = "login" if (s.get("lamp") or {}).get("state") == "login" else "ok"
+        elif s.get("connected"):
             st = "ok" if s.get("running") else "wait"
             if s.get("running"):
                 r = _status(s["id"], probe)

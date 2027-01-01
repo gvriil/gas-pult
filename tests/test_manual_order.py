@@ -3,11 +3,12 @@
 from pathlib import Path
 
 import pytest
+from webtext import read_page
 
 from gas_pult import projects
 
 WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
-INDEX = (WEB / "index.html").read_text(encoding="utf-8")
+INDEX = read_page(WEB / "index.html")
 
 
 def test_order_is_per_person_and_validated(tmp_path):

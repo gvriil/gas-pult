@@ -18,7 +18,7 @@
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 AT = re.compile(r"^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})$")
@@ -27,6 +27,16 @@ LATE = timedelta(hours=12)        # сервер лежал дольше — в�
 MONTHS = ("января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября",
           "ноября", "декабря")
 DAYS = ("понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье")
+
+
+def day_words(iso: str, today: str) -> str:
+    """«2026-12-18» → «18 декабря»; год — только если до даты больше полугода. Не дата — как есть."""
+    try:
+        d = date.fromisoformat(str(iso)[:10])
+        far = abs((d - date.fromisoformat(today)).days) > 180
+    except ValueError:
+        return str(iso)
+    return f"{d.day} {MONTHS[d.month - 1]}" + (f" {d.year}" if far else "")
 
 
 def zone(name: str | None):

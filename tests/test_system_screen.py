@@ -6,10 +6,11 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from webtext import read_page
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
 JS = (WEB / "js" / "system.js").read_text(encoding="utf-8")
-HTML = (WEB / "index.html").read_text(encoding="utf-8")
+HTML = read_page(WEB / "index.html")
 
 NOW = 1_000_000
 CASES = [

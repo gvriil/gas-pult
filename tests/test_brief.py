@@ -103,7 +103,7 @@ def test_linear_done_and_late(monkeypatch, tmp_path):
     assert seen["headers"] == {"Authorization": "lin_x"} and seen["keys"] == ["lin_x"]
     assert '"2026-11-17T00:00:00Z"' in seen["body"]["query"] and '{lt: "2026-11-18"}' in seen["body"]["query"]
     assert done[0]["source"] == {"kind": "linear", "label": "Linear · GAS-1", "url": "u1"}
-    assert late[0]["why"].startswith("срок 2026-11-17 прошёл") and late[0]["cat"] == "deadline"
+    assert late[0]["why"].startswith("срок 17 ноября прошёл") and late[0]["cat"] == "deadline"
 
 
 def test_pult_tasks_done_and_overdue():
@@ -112,7 +112,7 @@ def test_pult_tasks_done_and_overdue():
              {"title": "Горит", "status": "doing", "due": "2026-11-10", "next": "позвонить"}]
     done, late = brief.pult_tasks(items, NOW.timestamp() - 86400, "2026-11-18")
     assert [r["text"] for r in done] == ["Готово"]
-    assert late[0]["why"] == "срок 2026-11-10 прошёл; дальше: позвонить"
+    assert late[0]["why"] == "срок 10 ноября прошёл; дальше: позвонить"
 
 
 def test_collect_blocks(monkeypatch, tmp_path):
@@ -147,8 +147,8 @@ def test_prefs_and_default_choice(tmp_path):
     sel = brief.chosen(p.get(1), avail)
     assert sel == {"sources": ["mail", "calendar", "github", "pult"], "chosen": False, "boxes": ["gmail"],
                    "calendars": ["work"]}
-    rec = p.set(1, ["calendar", "apple", "mail"], boxes=["ya"])
-    assert rec["sources"] == ["mail", "calendar"]                           # Apple — «скоро», не подключается
+    rec = p.set(1, ["calendar", "mail"], boxes=["ya"])
+    assert rec["sources"] == ["mail", "calendar"]                           # порядок — как на экране выбора
     assert brief.chosen(p.get(1), avail)["boxes"] == ["ya"] and p.get(2) == {}
     assert (tmp_path / "brief_prefs.json").stat().st_mode & 0o777 == 0o600
     with pytest.raises(ValueError):

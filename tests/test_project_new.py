@@ -8,11 +8,12 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+from webtext import read_page
 
 from gas_pult import projects, webapp, webauth
 from gas_pult.config import Config
 
-INDEX = (Path(__file__).parent.parent / "src" / "gas_pult" / "web" / "index.html").read_text(encoding="utf-8")
+INDEX = read_page(Path(__file__).parent.parent / "src" / "gas_pult" / "web" / "index.html")
 
 
 @pytest.fixture(autouse=True)
@@ -115,7 +116,8 @@ def test_project_new_roles(server, tmp_path):
 
 
 def test_panel_has_new_project_button():
-    nav = INDEX[INDEX.index("function renderNav("):INDEX.index("function navOpen(")]
+    a = INDEX.index("function renderNav() {")
+    nav = INDEX[a:INDEX.index("function navOpen(", a)]
     assert "data-nnewp" in nav                                       # «+» у заголовка «Проекты»
     assert 'part("newproject").then((m) => m.open())' in INDEX           # лист — часть js/newproject.js (GAS-38)
     sheet = (Path(__file__).parent.parent / "src" / "gas_pult" / "web" / "js" / "newproject.js").read_text("utf-8")

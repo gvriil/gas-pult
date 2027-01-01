@@ -65,7 +65,8 @@ def server(svc: str) -> dict:
     return {
         "name": f"gas-pult-{svc}",
         "instructions": (f"{title} человека. Читать можно. Отправить — только {svc}_draft: черновик ждёт «Да» "
-                         f"человека в панели; потом {svc}_apply с id. Сам ничего не отправляй и не обещай отправить."),
+                         "человека в панели, после «Да» панель отправит сама. Второй раз в чате не спрашивай и не "
+                         f"обещай, что ушло. {svc}_apply — только если панель написала «Выполни его»."),
         "tools": [
             {"name": f"{svc}_chats", "description": f"Чаты {title} (id, имя)", "fn": chats,
              "inputSchema": {**obj, "properties": {"limit": {"type": "integer"}}}},

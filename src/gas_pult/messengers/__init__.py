@@ -93,6 +93,10 @@ CONSENT_TEXT = {
                  "отправить может только после вашего «Да». «Отключить» стирает вход с сервера."),
 }
 CONSENT_VER = "2026-12-20"
+# Telegram уже подключён для агентов (connectors/tgself_mcp.py): пульт показывает его через тот же вход (01.01).
+SHARED_TEXT = ("Telegram уже подключён для ваших агентов. Пульт покажет чаты через тот же вход: номер и код не нужны. "
+               "Отправить сообщение можно только после вашего «Да».")
+SHARED_WHO = "тот же вход, что у агентов"
 _CHAT = re.compile(r"^[\w@.:+-]{1,80}$")
 
 
@@ -261,7 +265,7 @@ def consent(svc: str, by, accepted: bool) -> dict:
         stop(svc)
         return {"ok": True, "consented": False}
     rec = {"svc": svc, "at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "by": str(by or ""), "ver": CONSENT_VER,
-           "text": CONSENT_TEXT[svc]}
+           "text": SHARED_TEXT if agents_login(svc) else CONSENT_TEXT[svc]}
     write_private(f, json.dumps(rec, ensure_ascii=False, indent=1))
     return {"ok": True, "consented": True, "at": rec["at"]}
 
@@ -271,12 +275,34 @@ def consented(svc: str) -> dict | None:
     return rec if isinstance(rec, dict) and rec.get("ver") == CONSENT_VER else None
 
 
+def agents_login(svc: str) -> bool:
+    """Telegram владельца уже подключён для агентов (``connectors/tgself_mcp.py``): второй вход пульту не нужен, он
+    ходит через тот же, по очереди (``tg.py``). Только у самого владельца: папка мостов — ровно его
+    ``<данные>/messengers``; участник, пространство и процессы их мостов чужой вход не получают. Свой завершённый
+    вход пульта важнее."""
+    if svc != "telegram" or _PERSON.get() is not None:
+        return False
+    from gas_pult import config
+    if root() != config.data_dir() / "messengers":
+        return False
+    own = read_json(svc_dir(svc) / "account.json")
+    if isinstance(own, dict) and own.get("connected"):
+        return False
+    from gas_pult.connectors import tgself_mcp as T
+    s = T.session_file()
+    return s.with_name(s.name + ".session").is_file() and T.config_file().is_file()
+
+
 # ---------- внешние программы ----------
 def telethon_python() -> str:
     """Python с Telethon: ``GAS_MSG_TELETHON_PY``, свой venv в папке данных или этот же Python (если пакет есть)."""
     env = os.environ.get("GAS_MSG_TELETHON_PY")
     if env:
         return env
+    if agents_login("telegram"):                 # файл входа общий с агентами — и Telethon тот же
+        from gas_pult.connectors import tgself_mcp as T
+        if (py := T.base() / "venv" / "bin" / "python").is_file():
+            return str(py)
     own = shared_root() / "telegram" / "venv" / "bin" / "python"
     if own.is_file():
         return str(own)
@@ -396,6 +422,8 @@ def spawn(svc: str, wait: float = 15.0) -> None:
            "PYTHONPATH": os.pathsep.join(x for x in (str(SRC), os.environ.get("PYTHONPATH", "")) if x)}
     if space_slug():                             # черновики пространства — в его папке, не среди черновиков владельца
         env["GAS_CONFIRM_DIR"] = str(confirm_dir())
+    if agents_login(svc):                        # вход занят агентом — понятный отказ, а не минута ожидания
+        env.setdefault("GAS_TG_LOCK_WAIT", "20")
     log = os.open(d / "host.log", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     try:
         subprocess.Popen(command(svc), cwd=d, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
@@ -434,8 +462,13 @@ def stop(svc: str) -> None:
 
 # ---------- состояние для панели: без секретов ----------
 def account(svc: str) -> dict | None:
+    """Вход канала: свой (``account.json``) или общий с агентами (``agents_login``) — после выбора человека."""
     rec = read_json(svc_dir(svc) / "account.json")
-    return rec if isinstance(rec, dict) and rec.get("connected") else None
+    if isinstance(rec, dict) and rec.get("connected"):
+        return rec
+    if agents_login(svc) and consented(svc):
+        return {"connected": True, "who": SHARED_WHO, "shared": True}
+    return None
 
 
 LAMP_LABELS = {"online": "на связи", "reconnecting": "переподключается", "login": "нужен вход",
@@ -461,8 +494,13 @@ def lamp(svc: str) -> dict:
         return out
     if not consented(svc):
         return out
-    if not account(svc):
+    acc = account(svc)
+    if not acc:
         return put("login", "канал выбран, но вход не выполнен — привяжите устройство")
+    if acc.get("shared"):                        # вход агентов: мост встаёт по запросу, отдельного процесса не ждём
+        if link_state(d).get("state") == "login":
+            return put("login", "вход Telegram сбросился — попросите агента его восстановить")
+        return put("online")
     if link_state(d).get("state") == "conflict":
         return put("attention", "этот вход открыт ещё где-то (второй пульт, браузер, компьютер) — закройте лишнее и "
                                 "нажмите «Переподключить»")
@@ -482,15 +520,17 @@ def lamp(svc: str) -> dict:
 
 
 def state(svc: str) -> dict:
-    c, acc = consented(svc), account(svc)
+    c, acc, shared = consented(svc), account(svc), agents_login(svc)
     last = (svc_dir(svc) / "inbox.jsonl")
     out = {"id": svc, "title": TITLES[svc], "consented": bool(c), "consent_at": (c or {}).get("at", ""),
            "last_sync": int(last.stat().st_mtime) if last.is_file() else 0, "messages": len(inbox_read(svc_dir(svc))),
            "connected": bool(acc), "who": (acc or {}).get("who", ""), "running": running(svc),
-           "install": need_install(svc), "text": CONSENT_TEXT[svc], "lamp": lamp(svc)}
+           "install": need_install(svc), "text": SHARED_TEXT if shared else CONSENT_TEXT[svc], "lamp": lamp(svc)}
     if svc == "telegram":
-        out["api"] = (svc_dir(svc) / "api.json").is_file() or bool(app_api())      # ключей от человека не просим
+        out["api"] = shared or (svc_dir(svc) / "api.json").is_file() or bool(app_api())   # ключей не просим
         out["allowed"] = len(allowed(svc))
+    if shared:
+        out["shared"] = True                     # вход общий с агентами: номер и код не нужны
     return out
 
 
@@ -526,6 +566,9 @@ def card(svc: str) -> dict:
     if svc not in SERVICES:                                       # MAX: строки без моста
         return {"id": svc, "title": c["title"], "about": c["about"], "state": "unavailable", **extra}
     s = state(svc)
+    if s.get("shared"):                                           # вход уже есть у агентов: одна кнопка, без номера
+        extra = {**extra, "steps": ["Нажмите «Показывать в пульте»."], "inputs": [], "post": ["consent"],
+                 "shared": True}
     step = ("connected" if s["connected"] else "install" if s["install"] else "consent" if not s["consented"]
             else "ready")
     keys = svc == "telegram" and not s.get("api")                 # нет ключей приложения: их задаёт владелец
@@ -565,9 +608,14 @@ def save_tg_api(api_id: str, api_hash: str) -> None:
 def disconnect(svc: str) -> dict:
     """«Отключить»: остановить мост и стереть сессию и ключи (выбор человека — тоже). Накопленная переписка
     (``inbox.jsonl``, ``names.json``) остаётся — «ничего не пропадает без разрешения»; стереть её можно только
-    отдельным действием с подтверждением (``erase_history``)."""
+    отдельным действием с подтверждением (``erase_history``). Вход, общий с агентами, остаётся: пульт только
+    перестаёт показывать этот Telegram."""
     stop(svc)
     d = svc_dir(svc)
+    if agents_login(svc):
+        for name in ("consent.json", "allowed.json", LINK_FILE):
+            (d / name).unlink(missing_ok=True)
+        return {"ok": True, "shared": True}
     for name in ("account.json", "api.json", "consent.json", "token.json", "allowed.json", "tg.session",
                  "tg.session-journal"):
         (d / name).unlink(missing_ok=True)
@@ -775,8 +823,9 @@ def keepalive(data: Path, only=None) -> list[str]:
         with person(data, uid):
             for svc in SERVICES:
                 try:
-                    if not (consented(svc) and account(svc)) or link_state(svc_dir(svc)).get("state") == "conflict":
-                        continue
+                    acc = account(svc) if consented(svc) else None
+                    if not acc or acc.get("shared") or link_state(svc_dir(svc)).get("state") == "conflict":
+                        continue                      # вход агентов: мост встаёт по запросу и засыпает
                     if running(svc):
                         continue
                     spawn(svc)

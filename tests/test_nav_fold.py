@@ -3,8 +3,10 @@
 import json
 from pathlib import Path
 
+from webtext import read_page
+
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
-INDEX = (WEB / "index.html").read_text(encoding="utf-8")
+INDEX = read_page(WEB / "index.html")
 
 
 def test_group_header_before_rows_and_folds_them():

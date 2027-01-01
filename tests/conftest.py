@@ -130,6 +130,9 @@ def no_default_tmux(monkeypatch):
     monkeypatch.setenv("GAS_GUARD_LOG", os.path.join(d, "guard.jsonl"))   # журнал охранника Диска — не боевой
     monkeypatch.setenv("GAS_PULT_CLAUDE_JSON", os.path.join(d, "claude.json"))   # MCP — не боевой ~/.claude.json
     monkeypatch.setenv("GAS_PULT_AGY_HOOKS", os.path.join(d, "agy-hooks.json"))   # хук — не боевой ~/.gemini/config
+    monkeypatch.setenv("GAS_TG_CONFIG_DIR", os.path.join(d, "tg-agents"))   # вход агентов в Telegram — не боевой
+    monkeypatch.setenv("GAS_CONFIRM_DIR", os.path.join(d, "confirm"))   # черновики — не в боевой список «Да»
+    monkeypatch.delenv("GAS_TG_SESSION", raising=False)
     os.makedirs(os.path.join(d, "data"), exist_ok=True)   # поток прежнего теста мог создать её раньше
     from gas_pult import alerts  # CI main (брифинг, бот) — без настоящего gh: тест подставит свой
     monkeypatch.setattr(alerts, "RUN", None)

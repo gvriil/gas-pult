@@ -19,6 +19,7 @@ from datetime import datetime
 from pathlib import Path
 
 from gas_pult import taskcore
+from gas_pult.reminders import day_words
 
 NO_REPLY_H = 48                    # без ответа дольше — отклонение
 WEEK_H = 7 * 24
@@ -75,9 +76,9 @@ def known_from(raw_tracks: list[dict], members: list[dict] | None = None) -> fro
     return frozenset(taskcore.known_people(raw_tracks, members, None))
 
 
-def draft(it: dict) -> str:
+def draft(it: dict, today: str) -> str:
     """Черновик напоминания: текст готов, отправляет владелец сам (по «Да»); пульт его никуда не шлёт."""
-    due = f" Срок — {it['due']}." if it.get("due") else ""
+    due = f" Срок — {day_words(it['due'], today)}." if it.get("due") else ""
     return f"Напоминаю: «{it['title'][:160]}».{due} Как продвигается? Нужно ли что-то от меня?"
 
 
@@ -177,11 +178,11 @@ def build(tasks: list[dict], track_list: list[dict], *, now: float | None = None
             week["stuck"].append(i)
     for tab in tabs.values():
         for i in tab:
-            i["draft"] = draft(i)
+            i["draft"] = draft(i, today)
             i["acts"] = ["done", "remind", "move"] + (["chat"] if i["chat"] else [])
     for lst in (*week.values(), dev):
         for i in lst:
-            i.setdefault("draft", draft(i))
+            i.setdefault("draft", draft(i, today))
             i.setdefault("acts", ["done", "remind", "move"] + (["chat"] if i["chat"] else []))
     return {"today": today, "deviations": dev, "tabs": tabs, "week": week, "system": system,
             "counts": {"deviations": len(dev), **{k: len(v) for k, v in tabs.items()}}}

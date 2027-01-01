@@ -13,6 +13,7 @@ import pytest
 from test_project_chats import OPEN, call, put, user
 from test_project_chats import server as server
 from test_session_delete import KillWins
+from webtext import read_page
 
 from gas_pult import chat_move, chat_trash, cli, projects, transcripts
 
@@ -195,7 +196,7 @@ def test_ui_has_move_item():
     from pathlib import Path
     web = Path(projects.__file__).with_name("web")
     html = (
-        (web / "index.html").read_text(encoding="utf-8")
+        read_page(web / "index.html")
         + (web / "index.html").with_name("js").joinpath("sheets.js").read_text(encoding="utf-8")
     )
     assert html.count('part("chatmove")') >= 2                            # «⋯» чата и меню строки в списке

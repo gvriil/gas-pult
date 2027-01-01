@@ -105,6 +105,8 @@ class Stub:
 
     async def send_message(self, ref, text, reply_to=None, **_):
         self._log(json.dumps({"chat": str(ref), "text": text}))
+        if os.environ.get("TG_STUB_CUT"):
+            raise ConnectionError("Connection to Telegram failed")
         return type("Sent", (), {"id": 4242})()
 '''.replace("__PHONE__", PHONE)
 
@@ -213,6 +215,83 @@ def test_propose_send_then_granted_apply(env):
     assert sent[-1] == {"chat": "100", "text": "привет"}
     (r4,) = rpc([call("tg_apply", {"id": d["id"]})], {**env, "GAS_TGSELF_WRITE": "1"})   # одноразово
     assert "черновик не найден" in err(r4)
+
+
+# ---------- «Да» исполняет сама панель (inbox.run_own): в её окружении Telethon нет (сбой 01.01) ----------
+@pytest.fixture
+def panel(env, monkeypatch, tmp_path):
+    """Панель без Telethon. Программа входа агентов — ``<папка входа>/venv/bin/python``: пишет, с чем её позвали."""
+    from gas_pult import inbox, messengers
+    for k, v in {**env, "TG_ARGS_LOG": str(tmp_path / "args.log")}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(tgself_mcp, "_telethon_here", lambda: False)
+    monkeypatch.setattr(messengers, "telethon_python", lambda: "")
+    py = Path(env["GAS_TG_CONFIG_DIR"]) / "venv" / "bin" / "python"
+
+    def program(script: str = f'exec "{sys.executable}" "$@"'):
+        py.parent.mkdir(parents=True, exist_ok=True)
+        py.write_text(f'#!/bin/sh\necho "$@" > "$TG_ARGS_LOG"\n{script}\n', encoding="utf-8")
+        py.chmod(0o700)
+
+    def yes(text: str = "привет"):
+        pid = tgself_mcp._propose_send("100", text)["id"]
+        panel_stub.grant("tgself", pid)
+        inbox.run_own("tgself", pid)
+        (f,) = (Path(env["GAS_CONFIRM_DIR"]) / "tgself").glob(f"{pid}.*")
+        return f.suffix, json.loads(f.read_text(encoding="utf-8"))
+    yes.program, yes.args, yes.log = program, tmp_path / "args.log", Path(env["TG_STUB_SENT_LOG"])
+    return yes
+
+
+def test_panel_without_telethon_sends_after_yes(panel):
+    panel.program()
+    state, rec = panel("Добрый день, встреча завтра")
+    assert state == ".done", rec.get("error")
+    assert json.loads(rec["result"])["message_id"] == 4242
+    sent = [json.loads(x) for x in panel.log.read_text().splitlines() if x.startswith("{")]
+    assert sent == [{"chat": "100", "text": "Добрый день, встреча завтра"}]                 # ровно один раз
+    args = panel.args.read_text()
+    assert args.split()[1:] == ["--apply", rec["id"]] and "встреча" not in args      # текста в командной строке нет
+
+
+def test_panel_uses_spare_python_when_the_login_has_none(panel, monkeypatch):
+    from gas_pult import messengers
+    monkeypatch.setattr(messengers, "telethon_python", lambda: sys.executable)
+    assert panel()[0] == ".done"
+
+
+def test_panel_without_any_telethon_says_not_sent(panel):
+    state, rec = panel()
+    assert state == ".failed" and rec["error"].startswith("не отправлено: на сервере нет Python с Telethon")
+    assert not rec.get("unknown")                                                           # «Повторить» открыто
+
+
+def test_panel_needs_yes_even_in_the_child(panel):
+    from gas_pult import inbox
+    panel.program()
+    pid = tgself_mcp._propose_send("100", "привет")["id"]
+    inbox.run_own("tgself", pid)                                                            # «Да» не было
+    (f,) = (Path(os.environ["GAS_CONFIRM_DIR"]) / "tgself").glob(f"{pid}.*")
+    assert f.suffix == ".failed" and "нет подтверждения" in json.loads(f.read_text())["error"]
+    assert not panel.log.exists()
+
+
+@pytest.mark.parametrize("script, unknown", [
+    ("exit 1", False),                                                                      # не запустилась — не ушло
+    ('mv "$GAS_CONFIRM_DIR/tgself/$3.json" "$GAS_CONFIRM_DIR/tgself/$3.run"', True)])       # пропала посреди работы
+def test_panel_program_died(panel, script, unknown):
+    panel.program(script)
+    state, rec = panel()
+    assert state == ".failed" and bool(rec.get("unknown")) is unknown
+    assert ("НЕИЗВЕСТНО" in rec["error"]) is unknown
+
+
+def test_connection_cut_while_sending_is_unknown_not_repeatable(panel, monkeypatch):
+    """Связь пропала на самой отправке: сообщение могло уйти — «Повторить» дало бы второе."""
+    monkeypatch.setenv("TG_STUB_CUT", "1")
+    panel.program()
+    state, rec = panel()
+    assert state == ".failed" and rec["unknown"] is True and "проверьте чат" in rec["error"]
 
 
 def test_apply_needs_write_flag(env):

@@ -210,22 +210,54 @@ class WorkPart:
     # ---------- брифинг первого лица (brief.py, GAS-18) ----------
     def brief_get(self, uid, fresh: bool = False) -> dict:
         """Выбор источников и расписание человека; сам брифинг — только после выбора (первый вход — экран выбора).
-        Сборка — несколько секунд (почта): 5 минут держим готовый, ``fresh`` — собрать заново."""
+        Сборка — несколько секунд (почта, календарь), поэтому отдаём готовый сразу (владелец 21.11), а свежий собираем в
+        фоне — панель заберёт его следующим запросом; ``fresh`` — собрать заново. Готовый — только в памяти панели:
+        темы писем и события на диск не пишем."""
         rec = self.pult.brief_prefs.get(uid)
         avail = morning_brief.available(self.cfg)
         sel = morning_brief.chosen(rec, avail)
         out = {"sel": sel, "schedule": morning_brief.schedule(rec, self.cfg.brief_at), "avail": avail,
-               "tour": self.people.tour(uid).get("brief")}
+               "tour": self.people.tour(uid).get("brief"), "offer": morning_brief.new_calendars(rec, avail)}
         if sel["chosen"]:
-            cache = self.__dict__.setdefault("brief_cache", {})
-            got = cache.get(uid)
-            if fresh or not got:
-                got = cache[uid] = (time.time(), self.pult.brief_now(uid=uid))
-            elif time.time() - got[0] > 300:     # «Сегодня» сразу (владелец 21.11): отдаём готовый, свежий — в фоне,
-                self.brief_refresh(uid)          # панель заберёт его следующим запросом
+            got = None if fresh else self.brief_ready(uid)
+            if not got:
+                got = self.brief_make(uid)
+            elif self.brief_state(uid)["dirty"] or time.time() - got[0] > 300:
+                self.brief_refresh(uid)
                 out["stale"] = True
             out["brief"], out["built"] = got[1], int(got[0])
         return out
+
+    def brief_state(self, uid) -> dict:
+        """Сбор брифинга человека: замок, счётчик сборов и ``dirty`` — готовый отстал от решений или выбора."""
+        return self.__dict__.setdefault("brief_states", {}).setdefault(
+            uid, {"lock": threading.Lock(), "built": 0, "dirty": False})
+
+    def brief_ready(self, uid) -> tuple[float, dict] | None:
+        """Готовый брифинг — только за сегодняшний день человека: вчерашний утром не показываем."""
+        got = self.__dict__.setdefault("brief_cache", {}).get(uid)
+        day = str(got[1].get("at") or "")[:10] if got else ""
+        if day and day != datetime.now(self.pult.brief_zone(uid)).date().isoformat():
+            return None
+        return got
+
+    def brief_make(self, uid) -> tuple[float, dict]:
+        """Собрать брифинг. Второй запрос в это время не собирает своё, а ждёт и берёт готовое. Решили пункт или сменили
+        источники, пока шёл сбор (``dirty``), — собираем ещё раз: решённое на экран не возвращается."""
+        st, cache = self.brief_state(uid), self.__dict__.setdefault("brief_cache", {})
+        before = st["built"]
+        with st["lock"]:
+            got = cache.get(uid)
+            if got and st["built"] != before and not st["dirty"]:
+                return got
+            for _ in range(2):
+                st["dirty"] = False
+                got = (time.time(), self.pult.brief_now(uid=uid))
+                if not st["dirty"]:
+                    break
+            cache[uid] = got
+            st["built"] += 1
+            return got
 
     def brief_refresh(self, uid):
         """Собрать брифинг в фоне (один сбор на человека за раз)."""
@@ -235,7 +267,7 @@ class WorkPart:
 
         def run():
             try:
-                self.brief_cache[uid] = (time.time(), self.pult.brief_now(uid=uid))
+                self.brief_make(uid)
             except Exception as e:                        # сбой сбора — остаётся прежний, панель не падает
                 print("brief:", type(e).__name__, e, flush=True)
             finally:
@@ -243,22 +275,43 @@ class WorkPart:
         busy.add(uid)
         threading.Thread(target=run, daemon=True).start()
 
+    def brief_warm(self):
+        """Прогрев (``serve``): после перезапуска панели и после полуночи брифинг собран до того, как его откроют."""
+        for uid in self.cfg.owners:
+            if self.pult.brief_prefs.get(uid).get("chosen") and not self.brief_ready(uid):
+                self.brief_refresh(uid)
+
     def brief_set(self, uid, b: dict) -> dict:
-        prefs = self.pult.brief_prefs
-        prefs.set(uid, list(b.get("sources") or []), b.get("boxes"), b.get("calendars"))
-        if b.get("time"):
-            prefs.set_schedule(uid, str(b["time"]), str(b.get("every") or "workdays"), b.get("days"),
-                               str(b.get("tz") or ""))
-        self.__dict__.get("brief_cache", {}).pop(uid, None)
+        """Выбор источников и расписание; ``offer`` (yes / no) — ответ на «Показывать события?» про календари
+        ``names``: остальной выбор не меняется."""
+        prefs, avail = self.pult.brief_prefs, morning_brief.available(self.cfg)
+        if offer := b.get("offer"):
+            new = morning_brief.new_calendars(prefs.get(uid), avail)
+            if names := [c for c in new if c in (b.get("names") or [])]:
+                prefs.offer(uid, names, offer == "yes")
+        else:
+            prefs.set(uid, list(b.get("sources") or []), b.get("boxes"), b.get("calendars"), avail["calendars"])
+            if b.get("time"):
+                prefs.set_schedule(uid, str(b["time"]), str(b.get("every") or "workdays"), b.get("days"),
+                                   str(b.get("tz") or ""))
+        if offer != "no":
+            self.brief_state(uid)["dirty"] = True         # начатый сбор — ещё по прежнему выбору
+            self.__dict__.get("brief_cache", {}).pop(uid, None)
         rec = prefs.get(uid)
-        return {"sel": morning_brief.chosen(rec, morning_brief.available(self.cfg)),
-                "schedule": morning_brief.schedule(rec, self.cfg.brief_at)}
+        return {"sel": morning_brief.chosen(rec, avail), "schedule": morning_brief.schedule(rec, self.cfg.brief_at),
+                "offer": morning_brief.new_calendars(rec, avail)}
 
     def brief_act(self, uid, b: dict) -> dict:
-        out = morning_brief.act(self.pult, uid, str(b.get("key") or ""), str(b.get("act") or ""),
-                                b.get("confirm") is True)
+        """«Да / Нет / Позже»: решённый пункт сразу уходит и из готового брифинга, свежий соберётся в фоне."""
+        key = str(b.get("key") or "")
+        out = morning_brief.act(self.pult, uid, key, str(b.get("act") or ""), b.get("confirm") is True)
         if "ask" not in out:
-            self.__dict__.get("brief_cache", {}).pop(uid, None)
+            self.brief_state(uid)["dirty"] = True
+            got = self.__dict__.setdefault("brief_cache", {}).get(uid)
+            if got and "done" in out:
+                left = morning_brief.without(got[1], key)
+                self.brief_cache[uid] = (got[0], left)
+                out = {**out, "headline": left["headline"]}
         return out
 
     def task_list(self) -> list[dict]:

@@ -9,8 +9,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from webtext import read_page
 
-INDEX = (Path(__file__).parent.parent / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+INDEX = read_page(Path(__file__).parent.parent / "src/gas_pult/web/index.html")
 CODE = re.search(r"// FINDER:begin.*?// FINDER:end", INDEX, re.S).group(0)
 pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="нужен node")
 

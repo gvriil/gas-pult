@@ -10,6 +10,7 @@
 * получатель — отправитель письма, на которое отвечают (``row["addr"]``); тему и цепочку берём из исходного письма;
 * текст после создания не меняется: «Да» сверяет отпечаток (как ``digest`` в ``drafts.py``);
 * повторное «Да» второе письмо не шлёт: состояние ``sending``/``sent`` под замком;
+* новая версия черновика от агента снимает прежнюю (``withdrawn``): человек подтверждает одну (``_core.choose``);
 * сообщение в мессенджер — только в каналах пространства (``space_channels.py``): его отправляет мост пространства по
   черновику в папке пространства и «Да», которое живёт в памяти панели (``approvals``);
 * не отправилось — черновик остаётся (``failed``) с причиной по-русски, «Да» можно нажать снова.
@@ -29,6 +30,7 @@ FILE = "inbox_replies.json"
 MAX_TEXT = 4000
 KEEP = 50
 WAIT, SENDING, SENT, FAILED, REJECTED = "wait", "sending", "sent", "failed", "rejected"
+WITHDRAWN = "withdrawn"                # заменён новой версией: в списке нет, «Да» не подходит
 _LOCK = threading.Lock()
 
 
@@ -57,14 +59,38 @@ def _view(i: str, r: dict) -> dict:
     p = r["params"]
     return {"id": i, "state": r["state"], "to": p["to"], "subject": p["subject"], "text": p["body"],
             "box": p["box"], "created": r["created"], "error": r.get("error", ""), "svc": p.get("svc") or "mail",
-            "fp": str(r.get("digest", ""))[:16]}
+            "fp": str(r.get("digest", ""))[:16], "note": r.get("note", "")}
+
+
+def _rows(d: dict, p: dict, want: str) -> list[dict]:
+    """Прежние черновики того же канала для ``_core.choose``: ждущие и названный — любые, остальные — за сутки."""
+    from gas_pult.connectors import _core
+    st = {WAIT: "wait", SENDING: "run", SENT: "done", FAILED: "failed"}
+    return [{"id": i, "state": st.get(r["state"], "no"), "digest": r.get("digest"), "to": _core.recipient(r["params"]),
+             "text": _core.body_of(r["params"]), "at": _core.when(r.get("since") or r["created"]), "near": True,
+             "agent": r.get("agent"),
+             "unknown": r["state"] == FAILED and r.get("error") == UNKNOWN}
+            for i, r in sorted(d.items(), key=lambda kv: kv[1].get("created", 0), reverse=True)
+            if r["params"].get("svc") == p.get("svc")
+            and (r["state"] == WAIT or i == want or time.time() - r["created"] < 86400)]
 
 
 def _add(p: dict) -> dict:
-    i = secrets.token_hex(6)
+    from gas_pult.connectors import _core
+    i, dg, want, mark = secrets.token_hex(6), _digest(p), _core.wanted(), ""
     with _LOCK:
         d = _load()
-        d[i] = {"state": WAIT, "params": p, "digest": _digest(p), "created": time.time()}
+        if want is not None:                             # черновик агента: новая версия, такой же или отдельный
+            old, same = _core.choose(_rows(d, p, want), want, dg, _core.recipient(p))
+            if old:
+                was = d[old["id"]]
+                was["state"] = WITHDRAWN
+                mark = _core.note("" if old["to"] == _core.recipient(p) else ", ".join(was["params"]["to"]))
+            if same:
+                i = same["id"]
+        if want is None or not same:
+            d[i] = {"state": WAIT, "params": p, "digest": dg, "created": time.time(), "agent": want is not None,
+                    "note": mark}
         _save(d)
     return {"id": i, "state": WAIT, "to": p["to"], "subject": p["subject"], "text": p["body"], "box": p["box"],
             "svc": p.get("svc") or "mail"}
@@ -133,6 +159,8 @@ def ready(i: str) -> None:
         r = _load().get(str(i)) or {}
     if r.get("state") == REJECTED:
         raise ValueError("этот ответ вы уже отклонили")
+    if r.get("state") == WITHDRAWN:
+        raise ValueError(REPLACED)
     if r.get("digest") != _digest(r.get("params") or {}):
         raise ValueError("черновик изменился — создайте ответ заново")
 
@@ -159,6 +187,7 @@ def again(i: str) -> dict:
 
 
 UNKNOWN = "не знаю, дошло ли сообщение: мост не ответил. Проверьте чат, прежде чем повторять"
+REPLACED = "этот черновик заменён новой версией — обновите список"
 
 
 def _arrived(p: dict, since: float) -> bool | None:
@@ -193,7 +222,7 @@ def _send_message(p: dict, approvals) -> str:
     except OSError:
         return UNKNOWN
     except M.BridgeError as e:
-        return UNKNOWN if "imeout" in str(e) or "не отвечает" in str(e) else str(e)
+        return UNKNOWN if any(x in str(e) for x in ("imeout", "не отвечает", "НЕИЗВЕСТНО")) else str(e)
     finally:
         approvals.forget("", svc, pid)
 
@@ -257,6 +286,8 @@ def yes(i: str, approvals=None) -> dict:
             return {"ok": True, "state": SENDING, "again": True}
         if r["state"] == REJECTED:
             raise ValueError("этот ответ вы уже отклонили")
+        if r["state"] == WITHDRAWN:
+            raise ValueError(REPLACED)
         if r["state"] == FAILED and r.get("error") == UNKNOWN:
             raise ValueError(UNKNOWN + " кнопкой «Повторить»")
         if r.get("digest") != _digest(r["params"]):

@@ -636,7 +636,7 @@ class MonitorPart:
         zone = self.brief_zone(who)
         now = (now.astimezone(zone) if now else datetime.now(zone)) if zone else (now or datetime.now())
         sel = brief.chosen(self.brief_prefs.get(who), brief.available(self.cfg))
-        return brief.collect(self.cfg, sel=sel, digest_items=self.digest_items(), tasks_list=self.tasks.list(),
+        return brief.collect(self.cfg, sel=sel, digest_items=self.digest_items, tasks_list=self.tasks.list(),
                              now=now, night=self.alerts.night(now),
                              fresh=lambda xs: self.digest.fresh(xs, now.timestamp()))
 

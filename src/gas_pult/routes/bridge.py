@@ -7,7 +7,7 @@
 ``rpc``, ``code`` — токен устройства) — не здесь. Таблицы и подписи — ``routes/__init__.py``.
 """
 
-from gas_pult import bridge
+from gas_pult import bridge, drafts
 
 
 def bridge_devices(self, q: dict):
@@ -27,12 +27,18 @@ def bridge_log(self, q: dict):
 
 
 def bridge_drafts(self, q: dict):
-    """GET /api/bridge/drafts — что ждёт «Да» человека: кнопка, команда, запись на Маке"""
+    """GET /api/bridge/drafts — что ждёт «Да» человека: кнопка, команда, запись на Маке; ``w`` — окно чата, откуда
+    черновик (после «Да» страница пишет туда «Выполни его»)"""
     panel = self.panel
     names = {d["id"]: d["name"] for d in panel.devices.listing()}
     said = lambda pid: panel.approvals.pending("", bridge.CONFIRM_SVC, pid)   # noqa: E731 — «Да» в памяти
-    return {"drafts": [{**x, "device_name": names.get(x["device"], "компьютер")}
-                       for x in bridge.drafts(said) if x["device"] in names]}
+    out = []
+    for x in bridge.drafts(said):
+        pane = x.pop("pane", "")
+        if x["device"] in names:
+            w = drafts.chat_of(panel.tmux, pane)
+            out.append({**x, "device_name": names[x["device"]], **({"w": w} if w else {})})
+    return {"drafts": out}
 
 
 def bridge_pair(self, b: dict):

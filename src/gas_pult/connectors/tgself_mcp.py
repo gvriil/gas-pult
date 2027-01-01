@@ -10,21 +10,27 @@
 Клиент Telethon берётся из окружения: сервер запускают `python` из venv Telethon (см. `servers.json`).
 
 Чтение отметку «прочитано» **не ставит**: `iter_dialogs` / `iter_messages` не отмечают сообщения прочитанными.
-Запись: `tg_propose_send` — черновик в пульте; `tg_apply` — после «Да» человека и при `GAS_TGSELF_WRITE=1`.
+Запись: `tg_propose_send` — черновик в пульте, после «Да» человека его отправляет панель; `tg_apply` — то же из чата,
+только после «Да» и при `GAS_TGSELF_WRITE=1`.
 Удаление, пересылка, вступление в чаты, массовые рассылки — не реализованы.
 
 Одна сессия на машине: Telethon не любит два процесса на одном файле сессии, поэтому каждый вызов берёт
 блокировку `flock` на `data/telegram_session.session.lock`;
 занята — вызов ждёт своей очереди (до 60 с), затем понятная ошибка «сессия занята», без порчи файла.
+Отправку после «Да» выполняет панель (``apply_by_panel``). В её окружении Telethon нет, поэтому она запускает этот же
+файл Python-ом входа: ``tgself_mcp.py --apply <id черновика>``.
 Контракт — docs/CONNECTORS.md, описание — docs/connectors/telegram-owner.md.
 """
 
 from __future__ import annotations
 
 import fcntl
+import importlib.util
+import json
 import os
 import re
 import sqlite3
+import subprocess
 import sys
 import time
 from contextlib import closing, contextmanager
@@ -39,6 +45,7 @@ else:                                                  # запуск файло
 SVC = "tgself"
 TIMEOUT = 40
 LOCK_WAIT = 60.0                                       # сколько ждать своей очереди к сессии, с (GAS_TG_LOCK_WAIT)
+APPLY_WAIT = LOCK_WAIT + 3 * TIMEOUT                   # панель ждёт отправку: очередь + подключение + запрос, с
 MAX_LIMIT = 100
 MAX_TEXT = 4000                                        # длинный текст сообщения — режем, чтобы ответ не распухал
 _CHAT = re.compile(r"^-?\d{1,20}$")
@@ -271,7 +278,7 @@ def _download_file(chat: str, message_id: int) -> dict:
 
 # ---------- запись: черновик → «Да» человека → отправка ----------
 def _propose_send(chat: str, text: str, reply_to: int | None = None) -> dict:
-    """tg_propose_send — черновик сообщения. Само НЕ отправляет: человек подтверждает в пульте, затем tg_apply."""
+    """tg_propose_send — черновик сообщения. Само НЕ отправляет: после «Да» человека в пульте отправит панель."""
     body = str(text or "")
     if not body.strip():
         raise _core.ToolError("пустой текст сообщения")
@@ -294,17 +301,61 @@ def _apply(pid: str, need_flag: bool = True) -> dict:
     if rec.get("action") != "send":
         raise _core.ToolError("неизвестное действие черновика")
     p = rec["params"]
+    from asyncio import CancelledError
 
     async def work(client):
         reply = int(p["reply_to"]) if p.get("reply_to") else None
-        sent = await client.send_message(_chat_ref(p["chat"]), str(p["text"]), reply_to=reply)
+        try:
+            sent = await client.send_message(_chat_ref(p["chat"]), str(p["text"]), reply_to=reply)
+        except (OSError, CancelledError) as e:       # связь оборвалась на самой отправке: ушло или нет — не знаем
+            raise _core.ToolError(f"связь с Telegram оборвалась во время отправки ({type(e).__name__}), итог "
+                                  "НЕИЗВЕСТНО — проверьте чат") from None
         mid = getattr(sent, "id", None)
         if not mid:                                  # без id сообщения «отправлено» не пишем
-            raise _core.ToolError("Telegram не вернул id сообщения: отправка не подтверждена, проверьте чат")
+            raise _core.ToolError("Telegram не вернул id сообщения: итог НЕИЗВЕСТНО — проверьте чат")
         return {"done": rec["summary"], "status": "принято Telegram", "message_id": mid,
                 "note": "сообщение отправлено от аккаунта владельца; доказательство — id сообщения в чате"}
     return _run(work)
 
+
+def _telethon_here() -> bool:
+    try:
+        return importlib.util.find_spec("telethon") is not None
+    except ValueError:                                 # модуль подставлен без spec (тесты)
+        return True
+
+
+def apply_by_panel(pid: str, spare: str = "") -> dict:
+    """Отправить после «Да» — кодом панели (inbox.run_own). Панель живёт без внешних пакетов, Telethon у неё нет: тот же
+    ``_apply`` исполняет Python входа агентов (``<папка входа>/venv``, нет его — ``spare``) отдельным процессом. «Да»
+    он проверяет сам у панели (отпечаток, одноразово). В командной строке — только id, без текста и получателя."""
+    if _telethon_here():
+        return _apply(pid, need_flag=False)
+    own = base() / "venv" / "bin" / "python"
+    py = str(own) if own.is_file() else spare
+    if not py:
+        raise _core.ToolError("не отправлено: на сервере нет Python с Telethon (~/.config/gastech-telegram/venv)")
+    try:
+        p = subprocess.run([py, str(Path(__file__).resolve()), "--apply", str(pid)], stdin=subprocess.DEVNULL,
+                           capture_output=True, encoding="utf-8", errors="replace", timeout=APPLY_WAIT)
+        out = json.loads(p.stdout.strip().splitlines()[-1])
+    except (subprocess.TimeoutExpired, OSError, IndexError, ValueError):   # ответа нет: взят ли черновик в работу?
+        taken = (_core._dir(SVC) / f"{pid}.run").exists()
+        raise _core.ToolError("отправка прервалась, итог НЕИЗВЕСТНО — проверьте чат" if taken
+                              else "не отправлено: программа отправки не запустилась") from None
+    if "result" not in out:
+        raise _core.ToolError(str(out.get("error") or "ошибка без текста"))
+    return out["result"]
+
+
+def _apply_cli(pid: str) -> int:
+    """Дочерний процесс ``apply_by_panel``: итог — одной строкой JSON (ASCII — не зависит от языка системы)."""
+    try:
+        out = {"result": _apply(pid, need_flag=False)}
+    except Exception as e:
+        out = {"error": str(e) or type(e).__name__}
+    print(json.dumps(out))
+    return 0
 
 
 # ---------- обёртки MCP: аргументы приходят одним словарём ----------
@@ -376,8 +427,9 @@ SERVER = {
          "inputSchema": {"type": "object", "properties": {
              **_CHAT_ARG, "message_id": {"type": "integer"}}, "required": ["chat", "message_id"]}, "fn": download_file},
         {"name": "tg_propose_send",
-         "description": "Черновик сообщения в Telegram. Само НЕ отправляет: показать владельцу, после его «Да» в "
-                        "пульте — tg_apply. reply_to — id сообщения, на которое отвечаем.",
+         "description": "Черновик сообщения в Telegram. Само НЕ отправляет: человек видит текст в пульте, после его "
+                        "«Да» пульт отправит сам — в чате второй раз не спрашивать. reply_to — id сообщения, на "
+                        "которое отвечаем.",
          "inputSchema": {"type": "object", "properties": {
              **_CHAT_ARG, "text": {"type": "string", "description": "текст сообщения"},
              "reply_to": {"type": "integer"}}, "required": ["chat", "text"]}, "fn": propose_send},
@@ -388,4 +440,6 @@ SERVER = {
 }
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--apply":
+        sys.exit(_apply_cli(sys.argv[2]))
     sys.exit(_core.main(SERVER, SVC))
