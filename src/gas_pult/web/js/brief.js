@@ -48,7 +48,7 @@ body:has(.brief-bg) .notices { z-index: 61; }   /* сообщения («Сох�
 .brief .src .lb { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .brief .src .i { width: 14px; height: 14px; flex: none; }
 .brief a.src:hover { color: var(--accent-primary); }
-.brief .tochat { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-muted); cursor: pointer; }
+.brief .tochat { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-muted); cursor: pointer; }
 .brief .tochat:hover { color: var(--accent-primary); background: var(--bg-subtle); }
 .brief .dec { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: 12px 14px 10px; margin-top: 8px; background: var(--bg-surface); }
 .brief .dec.hot { border-color: color-mix(in srgb, var(--status-approval) 45%, var(--border-subtle)); }   /* Gemini №14: без грязной заливки */
@@ -62,7 +62,7 @@ body:has(.brief-bg) .notices { z-index: 61; }   /* сообщения («Сох�
 .brief .meta .src { max-width: none; }
 .brief .dec .meta { flex-wrap: wrap; gap: 2px 12px; white-space: normal; }    /* что сделает «Да» — тоже без «…» */
 .brief .acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
-.brief .acts .btn { flex: none; width: auto; min-height: 36px; padding: 6px 14px; }
+.brief .acts .btn { flex: none; width: auto; min-height: 44px; padding: 6px 14px; }
 .brief .dec .acts .btn.quiet { background: transparent; color: var(--text-secondary); font-weight: 500; }   /* «Нет / Позже / В чат» — тихие */
 .brief .dec .acts .btn.quiet:hover { background: var(--bg-subtle); color: var(--text-primary); }
 .brief .dec .acts [data-a=yes] { min-width: 72px; }

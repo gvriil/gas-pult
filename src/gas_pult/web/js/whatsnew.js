@@ -50,7 +50,7 @@ const card = (r) => `<div class="wn-card${r.isNew ? " new" : ""}"><b>${esc(r.tit
 export async function open() {
   const opener = document.activeElement;              // после закрытия фокус — туда, откуда открыли (T653)
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("whatsnew");
-  bg.innerHTML = `<div class="sheet wn" role="dialog" aria-label="${esc(L("wn.title", "Что нового"))}"><h3>${esc(L("wn.title", "Что нового"))}</h3>
+  bg.innerHTML = `<div class="sheet wn" role="dialog" aria-modal="true" aria-label="${esc(L("wn.title", "Что нового"))}"><h3>${esc(L("wn.title", "Что нового"))}</h3>
     <p class="note row-note">${esc(L("wn.sub", "Все обновления пульта — новые сверху."))}</p><div data-wn-list></div>
     <button class="btn quiet wn-more" type="button" data-wn-more hidden>${esc(L("wn.more", "Показать ещё"))}</button>
     <button class="cancel" data-close>${esc(L("wn.close", "Закрыть"))}</button></div>`;
@@ -80,7 +80,15 @@ export async function open() {
   };
   more.onclick = () => busy(more, L("wn.loading", "Загружаю…"), load);
   bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-close]")) close(); });
-  bg.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  bg.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") return close();
+    if (e.key !== "Tab") return;                       // T767: Tab не уходит за подложку
+    const f = [...bg.querySelectorAll("button:not([hidden]):not([disabled]), a[href]")];
+    if (!f.length) return;
+    const first = f[0], last = f.at(-1);
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
   bg.querySelector(".sheet")?.setAttribute("tabindex", "-1");
   await load();
   bg.querySelector(".sheet")?.focus();                // фокус — в окно: скринридер и клавиатура начинают с него (T354)
