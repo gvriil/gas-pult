@@ -38,7 +38,7 @@ def test_form_is_not_redrawn_while_typing():
 def test_working_mailbox_is_not_shown_as_broken():
     """Список ящиков отдаёт receive/send как true/false, а экран ждал {ok} — исправный ящик был «не работает»."""
     assert "r === true || r?.ok === true" in SRC and "r != null ?" in SRC
-    assert '"name@example.com", "", "email")' in SRC            # браузер подсказывает свой адрес
+    assert '"name@company.ru", "", "email")' in SRC             # браузер подсказывает свой адрес (шаг 2, T622)
 
 
 def test_space_catalog_opens_space_form():

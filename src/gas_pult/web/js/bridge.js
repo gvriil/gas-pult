@@ -87,16 +87,19 @@ const ILL = {
     <text class="t" x="248" y="65">Готово!</text><text class="m" x="160" y="114" text-anchor="middle">1–3 минуты</text></svg>`,
 };
 
-function dialog(html, onClick) {                     // своя шторка: крупные карточки, кнопки и картинки
+function dialog(html, onClick, back) {               // своя шторка: крупные карточки, кнопки и картинки; back — куда «Назад»
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("settings.bridge");
-  bg.innerHTML = `<div class="sheet br" role="dialog">${html}<button class="cancel" data-close>Закрыть</button></div>`;
+  bg.innerHTML = `<div class="sheet br" role="dialog">${backBtn(back)}${html}<button class="cancel" data-close>Закрыть</button></div>`;
   document.body.append(bg);
   const close = () => { bg.remove(); bg.dispatchEvent(new Event("gone")); };
-  bg.addEventListener("click", (e) => { if (e.target === bg || e.target.closest("[data-close]")) close(); else onClick?.(e, close); });
+  bg.addEventListener("click", (e) => {
+    if (back && e.target.closest("[data-back]")) { close(); return back(); }
+    if (e.target === bg || e.target.closest("[data-close]")) close(); else onClick?.(e, close);
+  });
   return bg;
 }
 
-async function bridgeSheet() {
+async function bridgeSheet(par = fromSheet()) {        // par — лист, откуда пришли («Apple», «Настройки»); null — ниоткуда
   let d, w = { drafts: [] };
   try { [d, w] = await Promise.all([api(B.list), FOCUS ? w : api("/api/bridge/drafts").catch(() => w)]); }
   catch (e) { return toast("Компьютеры: " + e.message, 4500); }
@@ -114,8 +117,8 @@ async function bridgeSheet() {
     ${devs.length ? devs.map(card).join("") : `<p class="br-empty">Компьютеров пока нет</p>`}
     <button class="btn" data-pair>${ic("plus")}Подключить компьютер</button>`, async (e, close) => {
     const dv = e.target.closest("[data-dev]"), yes = e.target.closest("[data-yes]"), no = e.target.closest("[data-no]");
-    if (dv) { close(); return deviceSheet(devs[+dv.dataset.dev]); }
-    if (e.target.closest("[data-pair]")) { close(); return bridgePair(); }
+    if (dv) { close(); sheetFrom = { t: Date.now(), title: "Компьютеры", parent: par, open: () => bridgeSheet(par) }; return deviceSheet(devs[+dv.dataset.dev], par); }
+    if (e.target.closest("[data-pair]")) { close(); return bridgePair(par); }
     if (yes || no) {
       const x = drafts[+(yes ? yes.dataset.yes : no.dataset.no)];
       try {
@@ -123,19 +126,19 @@ async function bridgeSheet() {
         if (yes) await (await part("drafts")).tell({ ...x, svc: "mac" });       // «выполни» уходит в чат агента само
         else toast("Отменено — агент это не выполнит", 3500);
       } catch (err) { toast(err.message, 4000); }
-      close(); bridgeSheet();
+      close(); bridgeSheet(par);
     }
-  });
+  }, par && (() => par.open()));
 }
 
-function deviceSheet(x) {
+function deviceSheet(x, par = null) {
   const revoke = () => confirmDanger(`Отозвать «${x.name}»? Мост на этом компьютере перестанет работать, подключать — заново.`, async () => {
-    try { await api(B.revoke, { id: x.id }); toast("Отозвано"); bridgeSheet(); } catch (e) { toast(e.message, 4000); }
+    try { await api(B.revoke, { id: x.id }); toast("Отозвано"); bridgeSheet(par); } catch (e) { toast(e.message, 4000); }
   });
   const priv = async () => {
     try { await api(B.private, { id: x.id, on: !x.private }); x.private = !x.private; toast(x.private ? "Личные данные не уходят модели" : "Модель видит страницы целиком", 3500); }
     catch (e) { return toast(e.message, 4000); }
-    deviceSheet(x);
+    deviceSheet(x, par);
   };
   const rm = x.os === "win32" ? cmds().win_remove : cmds().mac_remove;
   helpSheet("settings.bridge");
@@ -158,7 +161,7 @@ async function deviceLog(x) {
     : [{ info: true, icon: "eye", label: "Действий пока не было" }]);
 }
 
-async function bridgePair() {
+async function bridgePair(par = null) {
   let c, before;
   try { [c, before] = await Promise.all([api(B.pair, {}), api(B.list)]); } catch (e) { return toast(e.message, 4500); }
   const known = new Set((before.devices || []).map((x) => x.id));
@@ -184,9 +187,9 @@ async function bridgePair() {
   };
   const bg = dialog(body(), (e) => {
     const b = e.target.closest("[data-os]");
-    if (b && b.dataset.os !== os) { os = b.dataset.os; bg.querySelector(".sheet").innerHTML = body() + `<button class="cancel" data-close>Закрыть</button>`; }
+    if (b && b.dataset.os !== os) { os = b.dataset.os; bg.querySelector(".sheet").innerHTML = backBtn(1) + body() + `<button class="cancel" data-close>Закрыть</button>`; }
     if (e.target.closest("[data-copy]")) copyText(os === "win" ? cmds(c.code).win : cmds(c.code).mac, "Команда скопирована — вставьте её в окно");
-  });
+  }, () => {});                                       // «Назад», как и «Закрыть», ведёт в «Компьютеры» (событие gone ниже)
   const poll = async () => {                          // новый компьютер на связи — сразу «Подключён»
     if (!bg.isConnected) return;
     try {
@@ -200,7 +203,7 @@ async function bridgePair() {
     } catch (e) {}
     timer = setTimeout(poll, 3000);
   };
-  bg.addEventListener("gone", () => { clearTimeout(timer); bridgeSheet(); });
+  bg.addEventListener("gone", () => { clearTimeout(timer); bridgeSheet(par); });
   if (!DEMO) timer = setTimeout(poll, 3000);
 }
 

@@ -2338,12 +2338,14 @@ function sendError(e, retry, simple) {            // js/cards.js не загру
 }
 // Листы простого режима: заголовок, тело, «Закрыть»; у каждого — свой экран в карте помощника (hv).
 function sSheet(help, title, html, onClick, closeLabel) {
+  const par = fromSheet();                             // «Назад» — на лист, откуда пришли
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv(help);
-  bg.innerHTML = `<div class="sheet s-sheet" role="dialog" aria-label="${esc(title)}"><h3>${esc(title)}</h3><div class="s-body">${html}</div>
+  bg.innerHTML = `<div class="sheet s-sheet" role="dialog" aria-label="${esc(title)}">${backBtn(par)}<h3>${esc(title)}</h3><div class="s-body">${html}</div>
     <button class="cancel" type="button" data-close>${esc(closeLabel || T("s.close"))}</button></div>`;
   bg.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (e.target === bg || b?.hasAttribute("data-close")) return bg.remove();
+    if (b?.dataset.back && par) { bg.remove(); return par.open(); }
     if (b && !b.disabled && onClick) onClick(b, bg);
   });
   document.body.append(bg);
@@ -2356,6 +2358,8 @@ async function busy(btn, text, fn) {              // кнопка показыв
 // Шторка, открытая пунктом другой шторки (Настройки → Люди → человек, папка → модель → усилия), — с «‹ Назад» к той,
 // из которой пришли. Нажатие вне шторок — уже новый путь: отметку сбрасываем.
 let sheetFrom = null;
+const fromSheet = () => { const f = sheetFrom && Date.now() - sheetFrom.t < 15000 ? sheetFrom : null; sheetFrom = null; return f; };   // откуда пришли — один раз
+const backBtn = (par) => par ? `<button class="sback" type="button" data-back="1">${ic("back", "s16")}Назад</button>` : "";
 document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".sheet-bg")) sheetFrom = null; }, true);
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
@@ -2384,9 +2388,9 @@ function sheet(title, items, closeLabel = "Закрыть", sid = "") {
   if (help) bg.dataset.help = help;
   const dIdx = items.findIndex((x) => x.danger);   // «Изменить порядок» — выше красного пункта: «Удалить» строго последний (T630)
   const ordHtml = skey && menuMovable(items) && !FOCUS ? `<button class="ordlink" data-ord>${ic("sort", "s16")}${esc(L("menu.order", "Изменить порядок"))}</button>` : "";
-  const rawParent = sheetFrom && Date.now() - sheetFrom.t < 15000 ? sheetFrom : null; sheetFrom = null;
+  const rawParent = fromSheet();
   const parent = rawParent?.title === title ? rawParent.parent : rawParent;
-  bg.innerHTML = `<div class="sheet" role="dialog">${items.length > 7 ? `<button class="sx" type="button" aria-label="${esc(closeLabel)}">${ic("x", "s16")}</button>` : ""}${parent ? `<button class="sback" data-back="1">${ic("back", "s16")}Назад</button>` : ""}<h3>${esc(title)}</h3>${items.map((it, i) => (i === dIdx ? ordHtml : "") + (it.sep ? '<hr class="ssep">' : it.head ? `<h3 class="sub">${esc(it.head)}</h3>` : it.seg ? `<div class="sseg-row">${ic(it.icon)}<span>${esc(it.label)}</span><div class="sseg" role="radiogroup">${it.seg.map(([v, l]) => `<button data-i="${i}" data-sv="${v}" role="radio" aria-checked="${v === it.cur}" class="${v === it.cur ? "on" : ""}">${esc(l)}</button>`).join("")}</div></div>` :
+  bg.innerHTML = `<div class="sheet" role="dialog">${items.length > 7 ? `<button class="sx" type="button" aria-label="${esc(closeLabel)}">${ic("x", "s16")}</button>` : ""}${backBtn(parent)}<h3>${esc(title)}</h3>${items.map((it, i) => (i === dIdx ? ordHtml : "") + (it.sep ? '<hr class="ssep">' : it.head ? `<h3 class="sub">${esc(it.head)}</h3>` : it.seg ? `<div class="sseg-row">${ic(it.icon)}<span>${esc(it.label)}</span><div class="sseg" role="radiogroup">${it.seg.map(([v, l]) => `<button data-i="${i}" data-sv="${v}" role="radio" aria-checked="${v === it.cur}" class="${v === it.cur ? "on" : ""}">${esc(l)}</button>`).join("")}</div></div>` :
     `<button data-i="${i}" class="${it.danger ? "danger" : ""} ${it.on ? "on" : ""} ${it.info ? "info" : ""}">${it.vis ? `<span class="vis">${it.vis}</span>` : it.dot ? `<i class="sdot ${it.dot}"></i>` : it.icon ? ic(it.icon) : ""}<span>${esc(clean(it.label))}${it.sub ? `<small>${esc(it.sub)}</small>` : ""}</span>${it.toggle != null ? `<i class="tgl${it.toggle ? " on" : ""}" role="switch" aria-checked="${!!it.toggle}"></i>` : it.on ? ic("check") : ""}</button>`)).join("")}
     ${dIdx < 0 ? ordHtml : ""}
     <button class="cancel" data-close>${esc(closeLabel)}</button></div>`;
@@ -5659,8 +5663,8 @@ for (const ev of ["keyup", "change", "paste", "compositionend", "focus", "blur"]
 
 // ---------- интеграции ----------
 let prov = null;
-const GLYPH = { gmail: "mail", gcal: "cal", gdrive: "folder", slack: "hash", linear: "tasks", atlassian: "tasks", figma: "pen",
-                github: "code", homeassistant: "home", context7: "book", websearch: "search", http: "server", stdio: "term" };
+const GLYPH = { mail: "mail", mailbox: "mail", email: "mail", gmail: "mail", gcal: "cal", gdrive: "folder", slack: "hash", linear: "tasks", atlassian: "tasks", figma: "pen",
+                github: "code", homeassistant: "home", context7: "book", websearch: "search", http: "server", stdio: "term", bridge: "monitor", push: "phone", apitokens: "key", smcp: "server", docs: "file" };
 let LOGOS = null;                                     // логотипы сервисов (js/logos.js, Simple Icons) — грузятся с «Подключениями»
 const ensureLogos = () => (LOGOS ? Promise.resolve(LOGOS) : part("logos").then((m) => (LOGOS = m)).catch(() => null));
 const mono = (t, id) => `<span class="mono">${LOGOS?.byId(id) || LOGOS?.byName(t) || (GLYPH[id] ? ic(GLYPH[id]) : esc(clean(t).slice(0, 1).toUpperCase()))}</span>`;

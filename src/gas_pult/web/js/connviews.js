@@ -83,6 +83,7 @@ function mcpForm(p) {
       $("mcpResult").innerHTML = `<div class="result ok">${ic("check")}<span>${esc(clean(d.result.split(". Если")[0].split(". Вход")[0]))}</span></div>` +
         (needLogin ? `<button class="btn" id="mcpAutoLogin" data-login="${esc(name)}">${ic("key")}Войти в ${esc(p.title)}</button>` : "") +
         `<button class="btn ghost" id="mcpDone">Готово — к списку</button>`;
+      if (formBack?.fam) formBack = null;              // подключено: «‹ Назад» — в список, в листе способов осталось бы старое состояние
       $("mcpDone").onclick = back; haptic("notificationOccurred", "success");
       if (needLogin && $("mcpAutoLogin")) startLogin(name, $("mcpAutoLogin"));   // 1–2 шага: сразу выдаём ссылку входа
     } catch (err) { if (err.code === "consent") CONN?.reset(); $("mcpResult").innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(err.message)}</span></div>`; haptic("notificationOccurred", "error"); }

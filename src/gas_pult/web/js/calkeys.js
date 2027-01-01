@@ -5,7 +5,7 @@
 export async function calendarsSection() {
   let d; try { d = await api("/api/calendars/keys"); } catch (e) { return ""; }
   return `<div class="section">Календари</div><p class="note">Для утреннего брифинга и агентов. Секрет хранится на сервере в закрытом файле и больше нигде не показывается.</p>
-    <div class="tiles">${d.calendars.map((c) => `<button class="tile${c.on ? " on" : ""}" data-calkey="${esc(c.kind)}"><div class="tl-head">${mono(c.title, c.kind === "google" ? "gcal" : c.kind)}<span>${esc(c.title)}</span></div><small>${c.on ? "подключено" : "не подключено"}</small></button>`).join("")}</div>`;
+    <div class="tiles">${d.calendars.map((c) => `<button class="tile${c.on ? " on" : ""}" data-calkey="${esc(c.kind)}" data-cn="cal:${esc(c.kind)}" data-s="${esc((c.title + " календарь события встречи calendar").toLowerCase())}"><div class="tl-head">${mono(c.title, c.kind === "google" ? "gcal" : c.kind)}<span>${esc(c.title)}</span></div><small>${c.on ? "подключено" : "не подключено"}</small></button>`).join("")}</div>`;
 }
 
 export function calendarSheet(kind, on, done) {

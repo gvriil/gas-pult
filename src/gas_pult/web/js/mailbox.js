@@ -13,6 +13,11 @@ css.textContent = `
 .mb-prov label { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; border: 1px solid var(--border-subtle); border-radius: var(--radius-md, 8px); cursor: pointer; }
 .mb-prov label:has(:checked) { border-color: var(--text-primary); }
 .mb-prov input { width: 20px; height: 20px; flex: none; margin: 0; }
+.mb-prov:has(.mb-pv) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mb-prov legend { grid-column: 1 / -1; }
+.mb-prov .mb-pv { justify-content: flex-start; gap: 10px; margin: 0; padding: 0 10px; }
+.mb-prov .mb-pv .mono { flex: none; width: 28px; max-width: 28px; height: 28px; min-width: 28px; font-size: 14px; }
+.mb-back { margin: 0 0 4px; }
 .mb-manual { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .mb-manual .field:nth-child(odd) { grid-column: 1 / -1; }
 `;
@@ -21,12 +26,12 @@ document.head.append(css);
 const tr = (ru, en) => (typeof LANG !== "undefined" && LANG === "en" ? en : ru);   // английский режим (T445)
 const VALID = /^[^@\s<>,;"]+@[^@\s<>,;"]+\.[^@\s<>,;"]+$/;
 
-export async function open() {
-  const cc = await part("connectcard");
+export async function open(pv = "") {                  // pv — сразу к поставщику («Apple» → «Почта iCloud»)
+  const [cc] = await Promise.all([part("connectcard"), ensureLogos()]);
   let d;
   try { d = await api("/api/mailbox"); } catch (e) { return toast(cc.human(e.message), 4000); }
   const bg = sSheet(hv("int.mail"), tr("Почта", "Email"), `<div id="mbCard"></div>`, () => {}, tr("Закрыть", "Close"));
-  const box = bg.querySelector("#mbCard");
+  const box = bg.querySelector("#mbCard"), up = bg.querySelector(".sback"), only = (x) => { if (up) up.hidden = x; };   // «Назад» на экране одна
   const res = (kind, icon, text) => `<div class="result ${kind}">${ic(icon)}<span>${text}</span></div>`;
   const fld = (id, label, type, ph, hint, ac = "off") => `<div class="field"><label for="${id}">${label}</label><div class="inp"><input id="${id}" type="${type}" autocomplete="${ac}" autocapitalize="off" spellcheck="false" placeholder="${ph}"></div>${hint ? `<div class="hint">${hint}</div>` : ""}</div>`;
   // сервер отдаёт итог проверки по-разному: списком ящиков — true/false, сразу после проверки — {ok, why}
@@ -43,26 +48,42 @@ export async function open() {
         <button class="btn ghost sm" type="button" data-rv="${esc(b.box)}">${tr("Отозвать", "Revoke")}</button></div>`).join("")}` : ""}
       <div class="section">${d.boxes.length ? tr("Ещё один ящик", "Another mailbox") : tr("Подключить почту", "Connect email")}</div>
       <p class="note">${tr("Агент читает письма и готовит ответы; отправить может только после вашего «Да». Пароль приложения — не пароль от почты: его можно отозвать в любой момент.", "The agent reads email and drafts replies; it can send only after you press “Yes”. An app password is not your email password: you can revoke it at any time.")}</p>
-      ${fld("mbMail", tr("Адрес почты", "Email address"), "email", "name@example.com", "", "email")}
-      <button class="btn cc-main" id="mbNext" type="button">${tr("Далее", "Next")}</button><div id="mbDet"></div>
-      <div data-out></div>`;
-    det = null; detFor = "";
-    const inp = box.querySelector("#mbMail"), next = box.querySelector("#mbNext");
-    // Пока человек печатает, форму не перерисовываем (28.12: поля появлялись и пропадали на недописанном адресе, пароль
-    // стирался). Известный сервис подхватываем сами, свой домен — только по «Далее» или Enter.
-    inp.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => detect(false), 700); });
+      ${step1()}
+      <div id="mbForm"></div><div data-out></div>`;
+    det = null; detFor = ""; only(false);
+  };
+  // Шаг 1 — «Чья почта?»: логотипы поставщиков; шаг 2 — адрес и пароль приложения со ссылкой на нужную страницу (серверы и порты не показываем)
+  const PROV = [["gmail", "Gmail", "gmail.com"], ["yandex", "Яндекс", "yandex.ru"], ["mailru", "Mail.ru", "mail.ru"], ["icloud", "iCloud", "icloud.com"],
+    ["yahoo", "Yahoo", "yahoo.com"], ["outlook", "Outlook", "outlook.com"], ["custom", tr("Свой домен", "Own domain"), ""]];
+  const step1 = () => `<fieldset class="mb-prov" id="mbWho"><legend>${tr("Чья почта?", "Whose email?")}</legend>${PROV.map(([id, t]) =>
+    `<button type="button" class="btn ghost mb-pv" data-pv="${id}">${mono(t, id)}${esc(t)}</button>`).join("")}</fieldset>`;
+  let draft = "";
+  const form = (pv, direct) => {
+    const own = direct && up; only(!own);                    // пришли сразу к поставщику — «Назад» ведёт в прежний лист
+    const [, title, dom] = PROV.find((x) => x[0] === pv);
+    box.querySelector("#mbWho").hidden = true; det = null; detFor = ""; agree = null; seq++;
+    $("mbForm").innerHTML = `${own ? "" : `<button type="button" class="btn ghost mb-back" data-mbback>${ic("back", "s16")}${tr("Назад", "Back")}</button>`}
+      <div class="section">${esc(title)}</div>
+      ${fld("mbMail", tr("Адрес почты", "Email address"), "email", dom ? `name@${dom}` : "name@company.ru", "", "email")}
+      <button class="btn cc-main" id="mbNext" type="button"${dom ? " hidden" : ""}>${tr("Далее", "Next")}</button><div id="mbDet"></div>`;
+    const inp = $("mbMail"), next = $("mbNext");
+    inp.value = draft;                                       // введённое не теряется при «Назад» и обратно; пароль не запоминаем
+    inp.addEventListener("input", () => { draft = inp.value; clearTimeout(timer); timer = setTimeout(() => detect(false), 700); });
     inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); next.click(); } });
     next.onclick = () => { clearTimeout(timer); busy(next, tr("Ищу сервер почты…", "Looking for the mail server…"), () => detect(true)); };
+    if (dom) detect(true, "", "x@" + dom);                   // шаги и поле пароля — сразу, с ссылкой на страницу пароля приложения
+    else if (VALID.test(draft)) detect(true);
   };
-
+  const back = () => { only(false); box.querySelector("#mbWho").hidden = false; $("mbForm").innerHTML = ""; det = null; detFor = ""; };
   const domOf = (m) => m.split("@")[1]?.toLowerCase() || "";
-  const detect = async (asked, service = "") => {
-    const mail = $("mbMail")?.value.trim() || "";
+  const detect = async (asked, service = "", sample = "") => {
+    const mail = sample || $("mbMail")?.value.trim() || "";
     if (!VALID.test(mail)) { if (asked) { $("mbDet").innerHTML = res("bad", "warn", tr("Впишите адрес целиком, например name@yandex.ru", "Enter the full address, for example name@gmail.com")); det = null; detFor = ""; } return; }
     if (det && domOf(mail) === detFor && !service) return;            // тот же сервис: поля и введённый пароль остаются
     const my = ++seq; let got;
     try { got = await api("/api/mailbox/detect", { email: mail, ...(service ? { service } : {}) }); } catch (e) { if (asked && my === seq) $("mbDet").innerHTML = res("bad", "warn", esc(cc.human(e.message))); return; }
     if (my !== seq || !$("mbDet") || (!asked && (got.service === "custom" || domOf($("mbMail").value.trim()) !== domOf(mail)))) return;
+    if (sample && got.ask) return askProvider(got);
     if (got.ask) return askProvider(got);
     det = got; detFor = domOf(mail); $("mbNext").hidden = true;
     if (det.oauth) { $("mbDet").innerHTML = res("wait", "info", `${esc(det.title || tr("Этот сервис", "This service"))} ${tr("требует вход через Microsoft — пока недоступно.", "needs a Microsoft sign-in — not available yet.")} ${esc(det.note || "")}`); return; }
@@ -109,9 +130,11 @@ export async function open() {
   };
 
   box.addEventListener("click", async (e) => {
+    const pv = e.target.closest("[data-pv]"); if (pv) return form(pv.dataset.pv);
+    if (e.target.closest("[data-mbback]")) return back();
     const re = e.target.closest("[data-re]"), rv = e.target.closest("[data-rv]");
     if (re) busy(re, tr("Проверяю…", "Checking…"), async () => { try { await api("/api/mailbox/recheck", { box: re.dataset.re }); await reload(); } catch (err) { toast(cc.human(err.message), 4000); } });
     if (rv) confirmDanger(tr("Отозвать ящик? Пароль приложения сотрётся с сервера; письма в самой почте не тронем.", "Revoke the mailbox? The app password is erased from the server; emails in the mailbox itself stay."), async () => { await api("/api/mailbox/revoke", { box: rv.dataset.rv }); toast(tr("Ящик отозван", "Mailbox revoked")); await reload(); });
   });
-  paint();
+  paint(); if (pv) form(pv, true);
 }

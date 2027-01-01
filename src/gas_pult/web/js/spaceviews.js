@@ -219,7 +219,7 @@ async function chatDelete(body, name) {
 async function loadMcp(fresh) {
   const t0 = performance.now();
   await dictReady;                                     // разделы и подписи — из словаря
-  [LOGOS, CONN] = await Promise.all([LOGOS || part("logos").catch(() => null), CONN || part("connections").catch(() => null)]);
+  [LOGOS, CONN] = await Promise.all([LOGOS || part("logos").catch(() => null), CONN || part("connections").catch(() => null), part("connfold").catch(() => null)]);   // складывание — до первой отрисовки
   if (!CONN) { $("integrationsView").innerHTML = `<div class="result bad">${ic("warn")}<span>«Подключения» не загрузились — проверьте связь и обновите страницу</span></div>`; return; }
   const owner = meta?.role === "owner" && !FOCUS;      // участнику — только его сервисы; модели, ключи и голос — владельцу
   if (view === "home") setSub(owner ? "<span>голос, ключи API и сервисы</span>" : "<span>ваши сервисы</span>");
