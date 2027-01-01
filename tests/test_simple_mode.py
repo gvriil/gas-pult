@@ -95,7 +95,7 @@ def test_simple_screen_has_no_hardcoded_text():
     html = INDEX[INDEX.index('<div id="simple" hidden>'):INDEX.index("<script", INDEX.index('<div id="simple"'))]
     body = re.sub(r"<!--.*?-->", "", html, flags=re.S)
     assert not re.sub(r"<[^>]+>", "", body).strip()           # все строки — из словаря при запуске
-    js = INDEX[INDEX.index("function simpleHide()"):INDEX.index("function simpleDemoText")]
+    js = INDEX[INDEX.index("function simpleHide()"):INDEX.rindex("Object.assign(window")]
     js = re.sub(r"^const SIMPLE_DEMO = [^\n]*$", "", js, flags=re.M)        # разбор демо-экранов — свой тест
     js = re.sub(r"//[^\n]*|/\*.*?\*/", "", js, flags=re.S)
     js = re.sub(r"\b(?:L{1,2}|LT)\(\"[^\"]+\", \"[^\"]+\"\)", "", js)       # запасные русские строки полного режима
@@ -124,7 +124,8 @@ def test_demo_questions_in_sync_and_human():
 
 
 def test_demo_conversation_has_no_foreign_letters():
-    js = INDEX[INDEX.index("function simpleDemoText"):INDEX.index("function simpleDemoHist")]
+    demo = (WEB / "js" / "demo.js").read_text(encoding="utf-8")
+    js = demo[demo.index("function simpleDemoText"):demo.index("function simpleDemoHist")]
     en, ru = re.findall(r"\? \{(.*?)\}\s*: \{(.*?)\};", js, re.S)[0]
     s = e2e().strangers
     ru, en = (x.replace("\\n", " ") for x in (ru, en))      # переводы строк в строках JS

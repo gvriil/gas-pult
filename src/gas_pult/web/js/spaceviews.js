@@ -112,7 +112,7 @@ function ssClose(s, done) {                              // s: {id, name, space}
         toast(d.draft ? T("ss.close.draft") : T("ss.close.done"), 5000);
         if (FOCUS) return focusGone();
         if (s.id === current) back(); else refresh();
-        if (meta?.space) sLoad?.();
+        if (meta?.space) window.sLoad?.();
         done && done(d.folder);
       } catch (e) { toast(errText(e, "Не получилось"), 5000); }
     });

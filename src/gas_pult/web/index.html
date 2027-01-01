@@ -2660,6 +2660,34 @@ function sendErr(e, lead) {                      // «Не отправлено:
   const m = errText(e, lead);
   return (m.startsWith(lead) ? m : lead + ": " + m).replace(/([^.!?…])$/, "$1.");
 }
+// Общее для обычного и простого вида — в ядре, не в js/simple.js: файл опоздал или не загрузился — чат всё равно
+// показывает ответ агента, «Не отправилось» и листы (#1390).
+const sChip = (on, attrs, label, extra = "") => `<button class="scn-opt${on ? " on" : ""}" type="button" ${attrs}${on ? ' aria-pressed="true"' : ""}>${extra}${esc(label)}</button>`;
+function tgOffer() {                              // гостю — один раз: «ответы в телефон?» (js/invite.js)
+  if (isGuest() && !store("tgOffer") && !document.querySelector(".tg-offer")) part("invite").then((m) => m.tgOffer()).catch(() => {});
+}
+function failText(e, fallback) {
+  const raw = String(e?.wake || e?.message || "").trim();
+  return !raw || /failed to fetch|networkerror|load failed|\b\d{3}$/i.test(raw) ? fallback : raw;
+}
+function clearSendError() { document.querySelectorAll(".send-err").forEach((n) => n.remove()); }
+function sendError(e, retry, simple) {            // js/cards.js не загрузилась (связи нет) — тот же текст и «Повторить» плашкой
+  return part("cards").then((m) => m.sendError(e, retry, simple)).catch(() =>
+    toast(failText(e, L("send.err.net", "Не отправилось: нет связи с пультом. Текст сохранён.")), 8000, { label: L("send.retry", "Повторить"), run: retry }));
+}
+// Листы простого режима: заголовок, тело, «Закрыть»; у каждого — свой экран в карте помощника (hv).
+function sSheet(help, title, html, onClick, closeLabel) {
+  const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv(help);
+  bg.innerHTML = `<div class="sheet s-sheet" role="dialog" aria-label="${esc(title)}"><h3>${esc(title)}</h3><div class="s-body">${html}</div>
+    <button class="cancel" type="button" data-close>${esc(closeLabel || T("s.close"))}</button></div>`;
+  bg.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (e.target === bg || b?.hasAttribute("data-close")) return bg.remove();
+    if (b && !b.disabled && onClick) onClick(b, bg);
+  });
+  document.body.append(bg);
+  return bg;
+}
 async function busy(btn, text, fn) {              // кнопка показывает, что работает, и не нажимается дважды
   const old = btn.innerHTML; btn.disabled = true; btn.textContent = text;
   try { return await fn(); } finally { if (btn.isConnected) { btn.disabled = false; btn.innerHTML = old; } }
@@ -3069,7 +3097,7 @@ function restoreDraft() {
   if (!d) return;
   if (d.input && !$("input").value.trim()) { $("input").value = d.input; grow(); }
   if (d.files?.length && !files.length) { files = d.files; renderFiles(); }
-  if (d.sInput && !$("sInput").value.trim()) { $("sInput").value = d.sInput; sGrow(); }
+  if (d.sInput && !$("sInput").value.trim()) { $("sInput").value = d.sInput; part("simple").then(() => sGrow()).catch(() => {}); }
 }
 // ---------- точечное обновление (план UX, пункт 1) ----------
 // Опрос раз в 3–10 с не перерисовывает то, что не изменилось. setHTML: та же разметка — DOM не трогаем. morph: список
@@ -4594,7 +4622,7 @@ function actState() {                                // что показыва�
 }
 function paintWorking() { paintAct(); }
 function humanAct(st) {                              // «Выполняет команду: npm run test» → «Выполняет действие» (s.* словарь)
-  const t = window.sKey ? T(sKey(st)) : ""; return t && !t.startsWith("status.") ? t : "";
+  const t = T(sKey(st)); return t && !t.startsWith("status.") ? t : "";
 }
 function paintAct() {
   const row = $("act"); if (!row) return;
@@ -6513,7 +6541,7 @@ const HELP_GO = {                                      // действие ка�
   "go:login": () => { showLogin(); $("tgLogin").focus(); },
   "go:demo": () => { location.href = "/?demo"; },
   "go:simple.chat": () => simpleGo(),
-  "go:simple.agents": () => simpleGo().then(sAgents),
+  "go:simple.agents": () => simpleGo().then(() => sAgents()),
   "go:simple.new-agent": () => simpleGo().then(sNewAgent),
   "go:simple.settings": () => simpleGo().then(sSettings),
   "go:settings.caps": () => capsSheet(),
@@ -6723,7 +6751,7 @@ async function start() {
   }
   if (params.get("term") && meta?.role === "owner") termSheet(params.get("term"));
   if (params.get("tty") && ttyOk()) ttyOpen(params.get("tty"));
-  if (POP_KIND === "terminal") { if (!ttyOk()) toast("Живой терминал — только владельцу в режиме разработчика", 5000); else if (POP_ID) ttyOpen(POP_ID); else shellOpen(); }
+  if (POP_KIND === "terminal") { if (!ttyOk()) toast("Живой терминал — только владельцу в режиме разработчика", 5000); else if (POP_ID) ttyOpen(POP_ID); else part("links").then(() => shellOpen()); }
   if (POP_KIND === "chat" && POP_ID) { await openSession(POP_ID); document.title = (cur()?.title || cur()?.name || "Чат") + " — пульт"; }
   if (POP_KIND === "browser") part("desktop").then(() => deskOpen(), (e) => toast("Браузер агентов не загрузился: " + e.message, 4500));
   if (POP_KIND === "overview") part("overview").then((m) => m.open());
@@ -6902,6 +6930,11 @@ const SIM = { projects: [], sec: null, yes: {}, on: false, w: null, list: [], hi
 // Инструмент Claude Code → обобщённое действие строки статуса (то же, что humanize.TOOLS — тест сверяет).
 const SIMPLE_TOOL = {"Read":"reads","Grep":"reads","Glob":"reads","LS":"reads","Edit":"edits","MultiEdit":"edits","Write":"writes","NotebookEdit":"edits","Bash":"acts","PowerShell":"acts","BashOutput":"acts","KillShell":"acts","Skill":"acts","WebSearch":"web","WebFetch":"web","Task":"helper","Agent":"helper","TodoWrite":"plans","TaskCreate":"plans","TaskUpdate":"plans","AskUserQuestion":"waiting","ExitPlanMode":"waiting"};
 const SIMPLE_PH = ["sent", "delivered", "started", "working", "thinking", "waiting", "done", "queued", "stuck", "idle", "stopped", "interrupted"];
+function sKey(st) {
+  if (st.key) return st.key;
+  if (st.phase === "working") return "status." + (String(st.tool || "").startsWith("mcp__") ? "service" : SIMPLE_TOOL[st.tool] || "works");
+  return "status." + (SIMPLE_PH.includes(st.phase) ? st.phase : "idle");
+}
 // Демо (?demo&simple=1&ask=bash|edit|question|unknown): разбор тех же экранов сервером — python -m gas_pult.humanize.
 const SIMPLE_DEMO = {"bash":{"kind":"bash","known":true,"title_ru":"Агент хочет выполнить действие на компьютере","title_en":"The agent wants to run an action on the computer","detail_ru":"Это команда для компьютера, на котором работает агент: например, посчитать, собрать или удалить файлы. Если вы не ждали такого действия — нажмите «Нет».","detail_en":"This is a command for the computer the agent runs on: for example, to calculate, build or delete files. If you did not expect it, tap «No».","options":[{"key":"yes","label_ru":"Да","label_en":"Yes","send":{"n":"1"},"level":1,"note_ru":"Разрешить один раз — в следующий раз агент спросит снова.","note_en":"Allow once — the agent will ask again next time."},{"key":"yes-always","label_ru":"Да, и больше не спрашивать о таком","label_en":"Yes, and don't ask about this again","send":{"n":"2"},"level":2,"note_ru":"Агент запомнит разрешение для этой папки и дальше будет делать такие действия без вопросов. Выбирайте, только если уверены.","note_en":"The agent will remember the permission for this folder and will do such actions without asking. Choose only if you are sure."},{"key":"no-tell","label_ru":"Нет","label_en":"No","send":{"n":"3"},"level":1,"note_ru":"Агент не будет этого делать. Напишите ему, как поступить иначе.","note_en":"The agent will not do this. Write to it what to do instead."},{"key":"details","label_ru":"Показать подробности","label_en":"Show details","send":{"show":"details"},"level":1,"note_ru":"","note_en":""}],"sig":"233bf58ca6ca","selected":"yes"},"edit":{"kind":"edit","known":true,"title_ru":"Агент хочет изменить документ","title_en":"The agent wants to change a document","detail_ru":"Агент подготовил правку в документе своего пространства и ждёт вашего согласия. Если не уверены — нажмите «Нет» и напишите, что сделать иначе.","detail_en":"The agent has prepared a change to a document in its workspace and waits for your approval. If unsure, tap «No» and write what to do instead.","options":[{"key":"yes","label_ru":"Да","label_en":"Yes","send":{"n":"1"},"level":1,"note_ru":"Разрешить один раз — в следующий раз агент спросит снова.","note_en":"Allow once — the agent will ask again next time."},{"key":"yes-all-edits","label_ru":"Да, и разрешить все правки до конца работы","label_en":"Yes, and allow all changes until the work is done","send":{"n":"2"},"level":2,"note_ru":"Агент будет менять и создавать документы без вопросов до конца этого разговора. Выбирайте, только если уверены.","note_en":"The agent will change and create documents without asking until the end of this conversation. Choose only if you are sure."},{"key":"no-tell","label_ru":"Нет","label_en":"No","send":{"n":"3"},"level":1,"note_ru":"Агент не будет этого делать. Напишите ему, как поступить иначе.","note_en":"The agent will not do this. Write to it what to do instead."},{"key":"details","label_ru":"Показать подробности","label_en":"Show details","send":{"show":"details"},"level":1,"note_ru":"","note_en":""}],"sig":"7e7d25b45f5d","selected":"yes"},"question":{"kind":"question","known":true,"title_ru":"Какой отчёт прислать утром?","title_en":"Какой отчёт прислать утром?","detail_ru":"Выберите вариант ответа. Если ни один не подходит — нажмите «Свой вариант» и напишите ответ.","detail_en":"Pick an answer. If none fits, tap «Your own answer» and write it.","options":[{"key":"q1","label_ru":"Короткий — три цифры","label_en":"Короткий — три цифры","send":{"n":"1"},"level":1,"note_ru":"Выручка, машины, средний чек","note_en":"Выручка, машины, средний чек","raw":true},{"key":"q2","label_ru":"Подробный — по каждой мойке","label_en":"Подробный — по каждой мойке","send":{"n":"2"},"level":1,"note_ru":"","note_en":"","raw":true},{"key":"type","label_ru":"Свой вариант","label_en":"Your own answer","send":{"key":"Escape","compose":true},"level":1,"note_ru":"Напишите ответ своими словами в поле внизу.","note_en":"Write your answer in the field below."}],"sig":"17b353e5af0e","header":"Отчёт"},"unknown":{"kind":"unknown","known":false,"title_ru":"Агент спрашивает разрешение","title_en":"The agent is asking for permission","detail_ru":"Агент ждёт вашего решения, но такой вопрос панель пока не умеет пересказать. «Разрешить» — согласиться с первым вариантом. «Не разрешать» — отказаться: агент остановится и спросит, что делать.","detail_en":"The agent is waiting for your decision, but the panel cannot retell this question yet. «Allow» agrees to the first option. «Don't allow» declines: the agent will stop and ask what to do.","options":[{"key":"allow","label_ru":"Разрешить","label_en":"Allow","send":{"n":"1"},"level":1,"note_ru":"","note_en":""},{"key":"deny","label_ru":"Не разрешать","label_en":"Don't allow","send":{"key":"Escape"},"level":1,"note_ru":"","note_en":""},{"key":"details","label_ru":"Показать подробности","label_en":"Show details","send":{"show":"details"},"level":1,"note_ru":"","note_en":""}],"sig":"4f9fadf709ef"}};
 const canNew = () => meta?.role !== "viewer";
