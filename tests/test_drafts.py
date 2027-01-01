@@ -10,12 +10,15 @@
 import json
 import os
 import time
+from pathlib import Path
 
 import pytest
 from test_tenant_testers import MEMBER, OWNER, TESTER, call, world  # noqa: F401
 
 from gas_pult import drafts, webauth
 from gas_pult.connectors import _core
+
+_SIMPLE = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/simple.js").read_text(encoding="utf-8")   # T752
 
 CONF = ".local/state/gas-pult/confirm"
 
@@ -187,7 +190,7 @@ def test_panel_cards_wired():
     """Карточки — часть js/drafts.js (не в ядре); «Да» уходит в чат, откуда черновик; в фокус-ссылке — нет."""
     from pathlib import Path
     web = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
-    js, page = (web / "js/drafts.js").read_text(), (web / "index.html").read_text()
+    js, page = (web / "js/drafts.js").read_text(), (web / "index.html").read_text() + _SIMPLE
     assert 'api("/api/drafts/yes"' in js and 'api("/api/drafts/no"' in js and 'api("/api/send", { w: d.w' in js
     assert "data-drf-yes" in js and "data-drf-edit" in js and "data-drf-no" in js
     assert 'SIM.drf ??= await part("drafts")' in page and "!FOCUS && meta?.role !== \"viewer\"" in page

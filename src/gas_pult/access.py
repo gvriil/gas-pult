@@ -97,8 +97,16 @@ INBOX = ("/api/inbox", "/api/inbox/chat", "/api/inbox/read", "/api/inbox/reply",
 # ``people/<uid>`` (messengers.person), владелец — в своей; наблюдатель, пространство и фокус-ссылка — закрыто.
 # «Мессенджер» (hub/, T592): люди и агенты с каналами; своя база у каждого человека, как у мостов.
 HUB = ("/api/hub", "/api/hub/feed", "/api/hub/entity", "/api/hub/channel", "/api/hub/user", "/api/hub/import",
-       "/api/hub/merge")
-MEMBER_ONLY |= set(MESSENGERS) | set(MAILBOX) | set(INBOX) | set(HUB)
+       "/api/hub/merge", "/api/hub/send", "/api/hub/send/state", "/api/hub/matches", "/api/hub/signals",
+       "/api/hub/match", "/api/hub/mark", "/api/hub/folder")
+# «Черновики» во «Входящих» (digests.py): фоновый разбор своих чатов и файлов; открыт там же, где «Входящие»
+DIGESTS = ("/api/digests", "/api/digests/prefs", "/api/digests/run", "/api/digests/act")
+MEMBER_ONLY |= set(MESSENGERS) | set(MAILBOX) | set(INBOX) | set(HUB) | set(DIGESTS)
+# Каналы пространства (владелец 28.12, space_channels.py): в пространствах из ``space_channels`` (config.toml) человек
+# подключает свои мессенджеры и почту; папка — у пространства. В остальных — закрыто (SPACE_CLOSED). «Сделать задачей»
+# ведёт в личный список (T550) — он в пространстве закрыт, поэтому не входит; связь с людьми пульта
+# (``hub/user``) — тоже: их человеку пространства не видно. По ссылке на пространство — нет.
+SPACE_CHANNELS = frozenset({*MESSENGERS, *MAILBOX, *INBOX, *HUB, *DIGESTS} - {"/api/inbox/task", "/api/hub/user"})
 OWNER_ONLY |= {"/api/project/delete", "/api/project/purge",   # удаление, архив и привязка папки —
                "/api/project/delete-preview", "/api/project/bind"}                                 # владельцу (GAS-24)
 # «Переименовать» и «О проекте» (владелец 19.12): и у человека — для проекта, который он создал (``by`` в
@@ -212,13 +220,13 @@ SPACE_OK |= set(SPACE_MCP) | {"/api/calendars/icloud/check"}      # «Прове
 # Черновики действий коннекторов (drafts.py): список, «Да», «Нет» — только свои (владельца или своего пространства);
 # «Да» — как команда на сервере: свежей сессии браузера — после кода.
 DRAFTS = ("/api/drafts", "/api/drafts/yes", "/api/drafts/no", "/api/drafts/retry")   # retry — снова ждёт «Да»
-SPACE_OK |= set(DRAFTS)
+SPACE_OK |= set(DRAFTS) | set(CONFIRM_API)      # «Да» с нового входа просит код — без этих адресов был тупик (28.12)
 # Свои задачи и «одна кнопка» (0015, T607): у каждого человека пространства свой файл (``mytasks``), как у участника;
 # чужого списка и списка владельца он не видит. «Одна кнопка» в пространстве разбирает по словам, без модели владельца.
 # Включает владелец по пространствам: ``assistant_spaces = ["имя"]`` в config.toml; по умолчанию — выключено везде.
 SPACE_OK |= PERSONAL_TASKS | SPACE_VOICE
 SPACE_ASSISTANT = frozenset(PERSONAL_TASKS | SPACE_VOICE)     # только для пространств из ``assistant_spaces``
-CONFIRM |= {"/api/drafts/yes"}
+CONFIRM |= {"/api/drafts/yes", "/api/hub/send"}   # отправка из «Мессенджера» — как «Да»: свежая сессия браузера
 # Амбассадор (владелец 18.12, ``people.LEVELS``): тестировщик, которому владелец в «Людях» открыл смену модели чата в
 # своём пространстве. Тестировщику — 403 code=space, как раньше; владельцу — любое пространство; админу — смотреть
 # список (смену модели отказывает маршрут: модель и расход — у владельца). Уровень назначает только владелец.
@@ -235,10 +243,10 @@ SPACE_EMPTY = {"/api/mcp": {"servers": [], "presets": [], "connectors": [], "car
 # метки — красная проверка rules (``api_spec.unlabeled``), а не молчаливый 403 у клиента. Открыть адрес участнику —
 # перенести его в SPACE_OK (его тут же проверит test_space_isolation).
 SPACE_CLOSED = frozenset({
-    *MESSENGERS, *MAILBOX, *INBOX, *HUB,
+    *MESSENGERS, *MAILBOX, *INBOX, *HUB, *DIGESTS,
     "/api/active", "/api/agy", "/api/agy/prefs", "/api/bridge/bridge.mjs", "/api/bridge/claim", "/api/bridge/code",
     "/api/bridge/install.ps1", "/api/bridge/install.sh", "/api/bridge/rpc", "/api/bridge/ws", "/api/commands",
-    "/api/confirm/check", "/api/confirm/start", "/api/confirm/verify", "/api/debug/shell/end",
+    "/api/debug/shell/end",
     "/api/debug/shell/new", "/api/debug/shells", "/api/demo/info", "/api/drafts/check", "/api/email",
     "/api/email/bind", "/api/email/confirm", "/api/email/options", "/api/email/remove", "/api/files",
     "/api/files/revoke", "/api/focus/ask", "/api/focus/ask/allow", "/api/focus/ask/state",
@@ -388,7 +396,7 @@ V1_NEVER = (CONFIRM | set(TERM) | set(TTY) | set(DRAFTS) | set(BILLING_POST) | s
 assert not ({p for g in V1_POST.values() for p in g} | {p for g in V1_GET.values() for p in g}) & V1_NEVER
 # Выпуск и отзыв токенов — свои: владелец пульта и человек пространства (не наблюдатель); не по ссылкам.
 SPACE_OK |= set(APITOKENS)
-SLINK_NO |= set(APITOKENS)
+SLINK_NO |= set(APITOKENS) | set(CONFIRM_API)       # код подтверждает вход человека, а не ссылку
 SLINK_NO |= PERSONAL_TASKS      # гости одной ссылки делят один uid — личных задач у них нет (ревью #1251)
 # Сообщения команды в чат и «Сообщить об ошибке» (teammsg.py, владелец 22.11): написать в чат окна или проекта —
 # только владелец (штаб — ещё и ``gas-pult chat say``); отчёт об ошибке — каждый, кто видит чат: свой чат, своё

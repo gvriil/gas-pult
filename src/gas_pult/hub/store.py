@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import os
 import re
 import secrets
@@ -21,6 +22,10 @@ BRIDGE_ONLY = ("signal", "vk", "pult")        # без значения конт
 SVCS = (*SVC_KIND, *BRIDGE_ONLY)
 NAME_MAX, NOTE_MAX, LABEL_MAX, CHAT_MAX = 80, 300, 40, 200
 IMPORT_MAX = 100
+FAV = "fav"                           # «Избранное» — такая же папка, только своя у каждого и без имени
+FOLDERS_MAX, FOLDER_NAME_MAX = 30, 24
+SEND_DUP_S = 60                       # то же сообщение тому же адресату после успешной отправки — повтор в этот срок
+SEND_STUCK_S = 600                    # «идёт» дольше — считаем зависшей: не блокируем навсегда (таймаут моста — 90 с)
 
 DDL = [
     """CREATE TABLE IF NOT EXISTS entities (id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('human', 'agent')),
@@ -49,12 +54,44 @@ def _base_schema(con) -> None:
         con.execute(q)
 
 
+def _add_signals(con) -> None:
+    """Версия 3 (27.12): признаки контакта для объединения — телефон, почта, ник, имя по чату моста или адресу почты, с
+    источником и датой (телефон в WhatsApp может смениться владельцем)."""
+    con.execute("""CREATE TABLE IF NOT EXISTS signals (n INTEGER PRIMARY KEY AUTOINCREMENT, svc TEXT NOT NULL,
+       chat TEXT NOT NULL, kind TEXT NOT NULL, value TEXT NOT NULL, source TEXT NOT NULL, first REAL NOT NULL,
+       seen REAL NOT NULL, UNIQUE (svc, chat, kind, value))""")
+    con.execute("CREATE INDEX IF NOT EXISTS signals_value ON signals (kind, value)")
+
+
 # Версия схемы — ``PRAGMA user_version`` (27.12, разбор архитектуры). Правила: только добавляющие миграции (новая
 # таблица, новый столбец, новый индекс; столбцы и таблицы не удаляем и не переименовываем — откат выкладки на прежний
 # код не ломает базу); у каждой — свой номер подряд, миграция сама проверяет, что делать нечего (``IF NOT EXISTS``,
 # проверка столбца), чтобы база без номера (до 27.12) спокойно прошла все шаги. Новее, чем знает код, — не трогаем и
 # номер не понижаем. Новая миграция: функция, запись здесь, тест в tests/test_hub_schema.py.
-MIGRATIONS = {1: _base_schema, 2: _add_merged_into}
+def _add_distinct(con) -> None:
+    """Версия 4 (27.12): «Разные люди» — пары, которые человек пометил, что объединять не надо (запоминается)."""
+    con.execute("CREATE TABLE IF NOT EXISTS distinct_pairs (a TEXT NOT NULL, b TEXT NOT NULL, at REAL NOT NULL,"
+                " PRIMARY KEY (a, b))")
+
+
+def _add_sends(con) -> None:
+    """Версия 5 (27.12): учёт отправок по кнопке — по одной строке на операцию, **без текста** (только отпечаток)."""
+    con.execute("""CREATE TABLE IF NOT EXISTS sends (op TEXT PRIMARY KEY, entity_id TEXT NOT NULL,
+       channel_id TEXT NOT NULL, svc TEXT NOT NULL, chat TEXT NOT NULL, digest TEXT NOT NULL, state TEXT NOT NULL,
+       pid TEXT NOT NULL DEFAULT '', created REAL NOT NULL, updated REAL NOT NULL)""")
+    con.execute("CREATE INDEX IF NOT EXISTS sends_digest ON sends (digest, created)")
+
+
+def _add_marks(con) -> None:
+    """Версия 6 (28.12): «Избранное» и свои папки. Чат или человек лежит в папке отметкой; сами чаты не двигаются и не
+    прячутся. Снятая отметка и убранная папка — со временем ``closed``: их можно вернуть."""
+    con.execute("CREATE TABLE IF NOT EXISTS folders (id TEXT PRIMARY KEY, name TEXT NOT NULL, created REAL NOT NULL,"
+                " closed REAL)")
+    con.execute("CREATE TABLE IF NOT EXISTS marks (folder TEXT NOT NULL, key TEXT NOT NULL, at REAL NOT NULL,"
+                " closed REAL, PRIMARY KEY (folder, key))")
+
+
+MIGRATIONS = {1: _base_schema, 2: _add_merged_into, 3: _add_signals, 4: _add_distinct, 5: _add_sends, 6: _add_marks}
 SCHEMA_VERSION = max(MIGRATIONS)
 
 
@@ -138,6 +175,11 @@ class Hub:
                           (svc, chat)).fetchone()
         return self.get(r["entity_id"]) if r else None
 
+    def open_chats(self) -> list[dict]:
+        """Все привязанные сейчас чаты (канал, чат) — одним запросом."""
+        with self._db() as c:
+            return [dict(r) for r in c.execute("SELECT svc, chat FROM channels WHERE closed IS NULL AND chat<>''")]
+
     def history(self, eid: str, limit: int = 50) -> list[dict]:
         with self._db() as c:
             return [dict(r) for r in c.execute("SELECT * FROM journal WHERE entity_id=? ORDER BY n DESC LIMIT ?",
@@ -219,6 +261,11 @@ class Hub:
             self._log(c, "unlink", r["entity_id"], cid, r["svc"])
         return self.get(r["entity_id"])
 
+    def log_send(self, eid: str, cid: str, svc: str, n: int) -> None:
+        """След отправки в журнале связей: кому, каким каналом и сколько знаков — **без текста**."""
+        with self._db() as c:
+            self._log(c, "sent", eid, cid, f"{svc}, {int(n)} зн.")
+
     def link_user(self, eid: str, uid: str) -> dict:
         """Связь с пользователем пульта — отдельной записью; контакт от этого пользователем не становится."""
         self.get(eid)
@@ -237,6 +284,82 @@ class Hub:
             c.execute("UPDATE user_links SET closed=? WHERE entity_id=? AND closed IS NULL", (time.time(), eid))
             self._log(c, "user_unlink", eid)
         return self.get(eid)
+
+    # ---------- «Избранное» и папки ----------
+    def _keys(self, key: str) -> list[str]:
+        """Все ключи одной строки списка: человек, объединённые с ним и их чаты (``u:канал:чат``); чат без карточки —
+        один ключ. Отметка, поставленная до привязки чата к человеку, так не теряется."""
+        key = str(key or "")
+        if key.startswith("u:"):
+            svc, _, chat = key[2:].partition(":")
+            if svc not in SVCS or not chat or len(chat) > CHAT_MAX:
+                raise ValueError("такого чата нет")
+            return [key]
+        e = self.get(key)
+        return [e["id"], *(m["id"] for m in e["merged"]),
+                *(f"u:{c['svc']}:{c['chat']}" for c in e["channels"] if c["chat"])]
+
+    def marks(self) -> dict:
+        """{favs: [ключ], folders: [{id, name, keys}]} — только действующие."""
+        with self._db() as c:
+            by: dict[str, list[str]] = {}
+            for r in c.execute("SELECT folder, key FROM marks WHERE closed IS NULL ORDER BY at"):
+                by.setdefault(r["folder"], []).append(r["key"])
+            rows = c.execute("SELECT id, name FROM folders WHERE closed IS NULL ORDER BY created").fetchall()
+        return {"favs": by.get(FAV, []),
+                "folders": [{"id": r["id"], "name": r["name"], "keys": by.get(r["id"], [])} for r in rows]}
+
+    def mark(self, key: str, folder: str, on: bool) -> dict:
+        """Положить строку в папку (``FAV`` — «Избранное») или убрать из неё. Сам чат остаётся в общем списке."""
+        keys, folder, now = self._keys(key), str(folder or ""), time.time()
+        with self._db() as c:
+            c.execute("BEGIN IMMEDIATE")                       # папку не уберут между проверкой и записью
+            try:
+                if folder != FAV and not c.execute("SELECT 1 FROM folders WHERE id=? AND closed IS NULL",
+                                                   (folder,)).fetchone():
+                    raise LookupError("такой папки нет")
+                if on:
+                    c.execute("INSERT INTO marks (folder, key, at) VALUES (?, ?, ?) ON CONFLICT (folder, key)"
+                              " DO UPDATE SET at=excluded.at, closed=NULL", (folder, keys[0], now))
+                else:
+                    c.executemany("UPDATE marks SET closed=? WHERE folder=? AND key=? AND closed IS NULL",
+                                  [(now, folder, k) for k in keys])
+                c.execute("COMMIT")
+            except BaseException:
+                c.execute("ROLLBACK")
+                raise
+        return self.marks()
+
+    def folder(self, act: str, fid: str = "", name: str = "") -> dict:
+        """Папка: create, rename, remove (чаты остаются), restore. Возвращает её id и все отметки."""
+        name = " ".join(str(name or "").split())[:FOLDER_NAME_MAX]
+        fid = str(fid or "")
+        if act not in ("create", "rename", "remove", "restore"):
+            raise ValueError("действие: create, rename, remove, restore")
+        if act in ("create", "rename") and not name:
+            raise ValueError("нужно название папки")
+        with self._db() as c:
+            c.execute("BEGIN IMMEDIATE")                       # две вкладки сразу: проверка и запись — одним шагом
+            try:
+                live = {r["id"]: r["name"] for r in c.execute("SELECT id, name FROM folders WHERE closed IS NULL")}
+                if act in ("create", "rename") and any(norm(n) == norm(name) and i != fid for i, n in live.items()):
+                    raise ValueError(f"папка «{name}» уже есть")
+                if act in ("create", "restore") and fid not in live and len(live) >= FOLDERS_MAX:
+                    raise ValueError(f"папок не больше {FOLDERS_MAX}")
+                if act == "create":
+                    fid = "f-" + secrets.token_hex(5)
+                    c.execute("INSERT INTO folders (id, name, created) VALUES (?, ?, ?)", (fid, name, time.time()))
+                elif not c.execute("SELECT 1 FROM folders WHERE id=?", (fid,)).fetchone():
+                    raise LookupError("такой папки нет")
+                elif act == "rename":
+                    c.execute("UPDATE folders SET name=? WHERE id=?", (name, fid))
+                else:
+                    c.execute("UPDATE folders SET closed=? WHERE id=?", (time.time() if act == "remove" else None, fid))
+                c.execute("COMMIT")
+            except BaseException:
+                c.execute("ROLLBACK")
+                raise
+        return {"id": fid, **self.marks()}
 
     # ---------- объединение: флаг, ничего не переносится и не удаляется; отмена — снять флаг ----------
     def merge_preview(self, into: str, other: str) -> dict:
@@ -293,6 +416,44 @@ class Hub:
         return [{"a": {"id": x[0]["id"], "name": x[0]["name"]}, "b": {"id": x[1]["id"], "name": x[1]["name"]},
                  "why": "то же имя"} for x in by.values() if len(x) == 2]
 
+    # ---------- признаки для объединения (hub/signals.py): только добавляем, ничего не удаляем ----------
+    def signal_put(self, rows: list[dict]) -> int:
+        """Записать признаки; повтор обновляет только время «видели» (дату первой записи и источник не трогает)."""
+        now, n = time.time(), 0
+        with self._db() as c:
+            for r in rows or []:
+                kind, value = str(r.get("kind") or ""), str(r.get("value") or "").strip()
+                if kind not in ("phone", "email", "nick", "name") or not value or not r.get("chat"):
+                    continue
+                chat = str(r["chat"])[:CHAT_MAX]
+                cur = c.execute("UPDATE signals SET seen=? WHERE svc=? AND chat=? AND kind=? AND value=?",
+                                (now, r["svc"], chat, kind, value[:200]))
+                if cur.rowcount == 0:
+                    c.execute("INSERT INTO signals (svc, chat, kind, value, source, first, seen)"
+                              " VALUES (?,?,?,?,?,?,?)",
+                              (r["svc"], chat, kind, value[:200], str(r.get("source") or "")[:20], now, now))
+                    n += 1
+        return n
+
+    def signal_rows(self) -> list[dict]:
+        with self._db() as c:
+            return [dict(r) for r in c.execute("SELECT svc, chat, kind, value, source, first, seen FROM signals")]
+
+    def distinct_add(self, keys_a, keys_b) -> int:
+        """«Разные люди»: запомнить, что эти двое — не один человек (ключи «канал|чат»); больше не подсказываем."""
+        now, n = time.time(), 0
+        with self._db() as c:
+            for x in {str(k)[:250] for k in keys_a}:
+                for y in {str(k)[:250] for k in keys_b}:
+                    if x != y:
+                        n += c.execute("INSERT OR IGNORE INTO distinct_pairs (a, b, at) VALUES (?,?,?)",
+                                       (min(x, y), max(x, y), now)).rowcount
+        return n
+
+    def distinct_set(self) -> set:
+        with self._db() as c:
+            return {(r["a"], r["b"]) for r in c.execute("SELECT a, b FROM distinct_pairs")}
+
     # ---------- импорт по галочкам ----------
     def import_items(self, items: list[dict], confirmed: bool = False) -> dict:
         """Каждому отмеченному чату — свой человек (или привязка к ``entity``). Только после подтверждения человека;
@@ -314,7 +475,73 @@ class Hub:
                 if new:                                        # человека заводим, только когда чат точно свободен
                     eid = self.add_entity("human", _name(it.get("name")) or _name(chat))["id"]
                 self.add_channel(eid, svc, chat=chat, confirmed=True)
+                for alt in [str(x) for x in (it.get("also") or [])][:5]:   # тот же человек под вторым номером (lid)
+                    if self.owner_of(svc, alt) is None and not alt.endswith(("@g.us", "@broadcast")):
+                        self.add_channel(eid, svc, chat=alt, confirmed=True)
                 (out["created"] if new else out["linked"]).append({"entity": eid, "svc": svc, "chat": chat})
             except (ValueError, LookupError, PermissionError) as e:
                 out["skipped"].append({"svc": svc, "chat": chat, "why": str(e)[:120]})
         return out
+
+    # ---------- учёт отправок по кнопке: одна операция — одна отправка ----------
+    @staticmethod
+    def send_digest(svc: str, chat: str, text: str) -> str:
+        """Кому и что — без карточки: привязали чат к человеку между двумя нажатиями — это всё то же сообщение."""
+        return hashlib.sha256(f"{svc}|{chat}|{text}".encode()).hexdigest()
+
+    def send_begin(self, op: str, eid: str, cid: str, svc: str, chat: str, text: str, force: bool = False) -> dict:
+        """Атомарно записать операцию. ``new`` — True только у того, кто записал первым: он и отправляет. Тот же ``op``
+        (повтор после потерянного ответа, двойное нажатие) и то же сообщение тому же адресату за ``SEND_DUP_S`` секунд
+        (вторая вкладка) возвращают прежнюю запись. Если прежняя отправка с неизвестным исходом — повтор только с
+        ``force`` (человек проверил переписку)."""
+        dg, now = self.send_digest(svc, chat, text), time.time()
+        with self._db() as c:
+            c.execute("BEGIN IMMEDIATE")
+            try:
+                row = c.execute("SELECT * FROM sends WHERE op=?", (op,)).fetchone()
+                if row is not None:
+                    if row["digest"] != dg:
+                        raise ValueError("этот номер операции уже занят другим сообщением")
+                    if row["state"] == "unknown" and force:       # человек проверил переписку: та же операция — заново
+                        c.execute("UPDATE sends SET state='registered', pid='', updated=? WHERE op=?", (now, op))
+                        c.execute("COMMIT")
+                        return {"new": True, "op": op, "state": "registered", "pid": ""}
+                    c.execute("COMMIT")
+                    return {"new": False, **dict(row)}
+                # «идёт» блокирует, пока выполняется (мост ждёт до 90 с — окно в 60 с давало дубль со второй вкладки);
+                # успешная отправка — SEND_DUP_S; неизвестный исход — пока человек не подтвердит (force)
+                dup = c.execute(
+                    "SELECT * FROM sends WHERE digest=? AND ((state IN ('registered', 'granted') AND updated > ?) "
+                    "OR (state = 'sent' AND updated > ?) OR state = 'unknown') ORDER BY created DESC LIMIT 1",
+                    (dg, now - SEND_STUCK_S, now - SEND_DUP_S)).fetchone()
+                if dup is not None and not (dup["state"] == "unknown" and force):
+                    c.execute("COMMIT")
+                    return {"new": False, "dup": True, **dict(dup)}
+                c.execute("INSERT INTO sends (op, entity_id, channel_id, svc, chat, digest, state, created, updated)"
+                          " VALUES (?, ?, ?, ?, ?, ?, 'registered', ?, ?)", (op, eid, cid, svc, chat, dg, now, now))
+                c.execute("COMMIT")
+            except BaseException:
+                if c.in_transaction:
+                    c.execute("ROLLBACK")
+                raise
+        return {"new": True, "op": op, "state": "registered", "pid": ""}
+
+    def send_grant(self, op: str, pid: str) -> bool:
+        """``registered`` → ``granted`` ровно один раз: победитель выдаёт «Да» и запускает отправку."""
+        with self._db() as c:
+            n = c.execute("UPDATE sends SET state='granted', pid=?, updated=? WHERE op=? AND state='registered'",
+                          (pid, time.time(), op)).rowcount
+        return n == 1
+
+    def send_set(self, op: str, state: str) -> None:
+        """Итог: ``sent`` — мост принял; ``failed`` — точно не ушло; ``unknown`` — мог уйти (таймаут, обрыв)."""
+        if state not in ("sent", "failed", "unknown"):
+            raise ValueError("состояние отправки: sent, failed, unknown")
+        with self._db() as c:
+            c.execute("UPDATE sends SET state=?, updated=? WHERE op=?", (state, time.time(), op))
+
+    def send_get(self, op: str) -> dict | None:
+        with self._db() as c:
+            r = c.execute("SELECT op, entity_id, channel_id, svc, state, pid, created, updated FROM sends WHERE op=?",
+                          (op,)).fetchone()
+        return dict(r) if r else None

@@ -17,12 +17,15 @@
 
 from __future__ import annotations
 
+import contextvars
 import gzip
 import hashlib
+import ipaddress
 import json
 import os
 import re
 import secrets
+import socket
 import sys
 import threading
 import time
@@ -44,6 +47,50 @@ _taken = threading.local()      # какой черновик выдал take_co
 
 class ToolError(Exception):
     """Понятная ошибка инструмента: уходит модели как текст с ``isError``."""
+
+
+# ---------- почтовые серверы пространства: только интернет ----------
+# Человек пространства вводит адрес почтового сервера сам. Соединяемся ровно с тем IP, который проверили: иначе имя
+# могло бы при втором разрешении DNS указать во внутреннюю сеть сервера. Включает ``messengers.person`` (``s:<имя>``).
+PUBLIC_ONLY: contextvars.ContextVar[bool] = contextvars.ContextVar("public_only", default=False)
+
+
+def public_ips(host: str) -> list[str]:
+    """IP сервера, если все они в интернете; иначе (внутренняя сеть, сам сервер, нет имени) — пусто."""
+    try:
+        got = list(dict.fromkeys(x[4][0] for x in socket.getaddrinfo(str(host), None, type=socket.SOCK_STREAM)))
+        return got if all(ipaddress.ip_address(a.split("%")[0]).is_global for a in got) else []
+    except (OSError, ValueError):
+        return []
+
+
+def _dial(host: str, port: int, timeout):
+    err: OSError = OSError(f"сервер {host} не найден в интернете")
+    for ip in public_ips(host):
+        try:
+            return socket.create_connection((ip, port), timeout)
+        except OSError as e:
+            err = e
+    raise err
+
+
+def guarded(cls):
+    """Класс ``imaplib``/``smtplib``: в каналах пространства соединение — через ``_dial``; иначе сам класс."""
+    if not PUBLIC_ONLY.get():
+        return cls
+    import imaplib
+    import smtplib
+    if issubclass(cls, imaplib.IMAP4):
+        def _create_socket(self, timeout):
+            s = _dial(self.host, self.port, timeout)
+            ctx = getattr(self, "ssl_context", None)
+            return ctx.wrap_socket(s, server_hostname=self.host) if ctx else s
+        return type("Public" + cls.__name__, (cls,), {"_create_socket": _create_socket})
+
+    def _get_socket(self, host, port, timeout):
+        s = _dial(host, port, timeout)
+        return self.context.wrap_socket(s, server_hostname=host) if isinstance(self, smtplib.SMTP_SSL) else s
+    return type("Public" + cls.__name__, (cls,), {"_get_socket": _get_socket})
 
 
 # ---------- секреты ----------
@@ -223,7 +270,8 @@ def take_confirmed(svc: str, pid: str, need_flag: bool = True, approve=None) -> 
     return rec
 
 
-def settle(svc: str, pid: str, error: str | None = None) -> None:
+def settle(svc: str, pid: str, error: str | None = None, result: str | None = None,
+           unknown: bool = False) -> None:
     """Итог подтверждённого действия. Успех — ``.run`` → ``.done``; ошибка — ``.failed`` с кратким текстом (панель
     покажет «Не удалось» и «Повторить»). Раньше ``.done`` ставился до вызова сервиса — упавшая отправка терялась."""
     if not _ID.match(str(pid)):
@@ -235,14 +283,71 @@ def settle(svc: str, pid: str, error: str | None = None) -> None:
     except (OSError, ValueError):
         return
     rec["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    unknown = unknown or bool(error and "НЕИЗВЕСТНО" in str(error))
+    if unknown:                                          # итог неизвестен: «Повторить» закрыто
+        rec["unknown"] = True
+    rec.pop("raw", None)                                 # тело письма нужно лишь для восстановления
     if error is not None:
         rec["error"] = " ".join(str(error).split())[:ERR_MAX] or "ошибка без текста"
+    elif result:
+        rec["result"] = str(result)[:1200]               # ответ сервиса как есть: статус — из записи
     out = d / f"{pid}.{'failed' if error is not None else 'done'}"
     tmp = d / f".{pid}.tmp"
     tmp.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.chmod(0o600)
     tmp.rename(out)
     f.unlink(missing_ok=True)
+
+
+def stage(svc: str, pid: str, name: str, **kw) -> None:
+    """Отметка шага в ``.run`` (до сети, после приёма сервером…): по ней восстановление после обрыва решает, можно ли
+    безопасно продолжить и НЕЛЬЗЯ ли отправлять снова. Сбой записи отметки отправку не останавливает."""
+    if not _ID.match(str(pid)):
+        return
+    f = _dir(svc) / f"{pid}.run"
+    try:
+        rec = json.loads(f.read_text(encoding="utf-8"))
+        rec.update(stage=name, stage_at=time.strftime("%Y-%m-%dT%H:%M:%S%z"), **kw)
+        tmp = f.with_name(f".{pid}.stage")
+        tmp.write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
+        tmp.chmod(0o600)
+        tmp.rename(f)
+    except (OSError, ValueError):
+        pass
+
+
+def orphans(older: float = 60.0) -> list[tuple[str, str, dict]]:
+    """``.run`` старше ``older`` секунд: выполнение оборвано (перезапуск панели, падение) — нужно разобрать."""
+    root = Path(os.environ.get("GAS_CONFIRM_DIR") or CONFIRM_DIR).expanduser()
+    out = []
+    for f in sorted(root.glob("*/*.run")):
+        try:
+            if f.is_symlink() or time.time() - f.stat().st_mtime < older or not _ID.match(f.stem):
+                continue
+            out.append((f.parent.name, f.stem, json.loads(f.read_text(encoding="utf-8"))))
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def requeue(svc: str, pid: str) -> bool:
+    """``.run`` → ``.json``: до сети дело не дошло, черновик снова ждёт «Да» (дубля нет)."""
+    d = _dir(svc)
+    try:
+        (d / f"{pid}.run").rename(d / f"{pid}.json")
+        return True
+    except OSError:
+        return False
+
+
+def fail_pending(svc: str, pid: str, error: str) -> None:
+    """Исполнитель не смог даже взять черновик (мост не запущен…): «Не удалось» и «Повторить» вместо тишины."""
+    d = _dir(svc)
+    try:
+        (d / f"{pid}.json").rename(d / f"{pid}.run")
+    except OSError:
+        return
+    settle(svc, pid, error=error)
 
 
 # ---------- MCP по stdio ----------
@@ -290,7 +395,7 @@ def handle(server: dict, msg: dict) -> dict | None:
             keys = []
         if (t := getattr(_taken, "v", None)) is not None:   # подтверждённый черновик: .done или .failed (Н2)
             _taken.v = None
-            settle(*t, error=hide(text, *keys) if err else None)
+            settle(*t, error=hide(text, *keys) if err else None, result=None if err else hide(text, *keys))
         return ok({"content": [{"type": "text", "text": hide(text, *keys)}], "isError": err})
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"метод не поддерживается: {method}"}}
 

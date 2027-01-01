@@ -652,7 +652,7 @@ class ScreensPart:
         """Адрес панели — из кнопки «📱 Панель» владельца (его ставит ``gas-pult webapp --url``); нет — пусто."""
         try:
             mb = self.api("getChatMenuButton", chat_id=self.cfg.owners[0])
-        except TelegramError:
+        except (TelegramError, OSError):  # нет сети, тайм-аут (URLError — OSError)
             return ""
         url = (mb.get("web_app") or {}).get("url", "") if mb.get("type") == "web_app" else ""
         return url + (("&" if "?" in url else "?") + f"view={view}" if url and view else "")

@@ -587,6 +587,8 @@ class Codex(Harness):
     # безопасное выполняет, опасному отказывает с причиной, и агент идёт дальше или спрашивает человека словами в чате.
     # Проверено 17.12 на 0.167: сеть — разрешил; скрипт из сети с отправкой файла — отказал; вопроса в окне нет.
     AUTO = " -c " + shlex.quote('approvals_reviewer="auto_review"')
+    # Сжатие разговора на 250 тыс. токенов (владелец 28.12) — ключом: так порог есть и у гостей, и в пространствах
+    COMPACT = " -c model_auto_compact_token_limit=250000"
 
     def launch(self, sid: str, resume: bool = False, path: str = "", guest_home: Path | None = None,
                auto: str = "", model: str = "", effort: str = "", binary: str = "") -> str:
@@ -596,7 +598,7 @@ class Codex(Harness):
         b = binary or self.binary()
         if not b:
             raise ValueError("Codex на сервере не установлен")
-        flags = self.NO_UPDATE_ASK + " -a on-request -s workspace-write" + self.NO_NUDGE
+        flags = self.NO_UPDATE_ASK + " -a on-request -s workspace-write" + self.NO_NUDGE + self.COMPACT
         flags += self.knowledge(path, guest_home)
         flags += self.AUTO if auto else ""
         home = guest_home if guest_home and (Path(guest_home) / "models_cache.json").is_file() else None
@@ -639,9 +641,11 @@ class Antigravity(Harness):
     DIALOG = re.compile(r"↑/↓ Navigate|Waiting for authentication", re.I)
 
     def waiting(self, screen):
-        return humanize.subagent(screen) is not None or super().waiting(screen)
+        return humanize.agy_waits(screen) or super().waiting(screen)
 
     def input_box(self, lines):
+        if (mine := humanize.agy_typing(lines)) is not None:         # «Your answer:» — свой ответ на вопрос агента
+            return mine
         if self.DIALOG.search("\n".join(lines[-15:])):
             return None
         # Нижнюю черту поля только смотрим: над прошлым сообщением человека такая же черта с «> …», и если её «съесть»,

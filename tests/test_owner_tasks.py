@@ -263,3 +263,18 @@ def test_src_of_inbox_message_is_kept_trimmed_and_editable(t, stored):
     assert len(t.get(b["id"])["src"]) == 200
     t.update(a["id"], {"src": "mail:ящик:42"})
     assert t.get(a["id"])["src"] == "mail:ящик:42" and t.get(a["id"])["status"] == "todo"
+
+
+def test_old_done_tasks_are_never_dropped_by_a_count_limit(tmp_path):
+    """27.12: прежний потолок в 500 записей при сохранении стирал самые старые выполненные — теперь список только
+    растёт; убрать задачу может лишь человек (``remove``)."""
+    x = tasks.Tasks(tmp_path / "tasks.json")
+    first = x.add({"title": "самая старая", "kind": "other", "status": "done"})
+    items = x._load()
+    items += [{"id": f"d{i:04d}", "title": f"в архиве {i}", "kind": "other", "status": "done", "next": "",
+               "created": 1.0 + i, "done_at": 1.0 + i} for i in range(700)]
+    x._save(items)
+    x.add({"title": "новая", "kind": "other", "next": "n"})
+    ids = {t["id"] for t in x.list()}
+    assert len(ids) == 702 and first["id"] in ids and "d0000" in ids and "d0699" in ids
+    assert x.remove("d0000") and "d0000" not in {t["id"] for t in x.list()}     # убрать — только явно

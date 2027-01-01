@@ -53,7 +53,6 @@ QUADRANTS = {1: "Срочно и важно — сделать сейчас", 2:
              3: "Срочно, не важно — быстро или делегировать", 4: "Не срочно и не важно — потом или убрать",
              0: "Не разобрано — оцените срочность и важность"}
 Q_ORDER = {1: 0, 0: 1, 2: 2, 3: 3, 4: 4}          # «не разобрано» — сразу после срочного и важного
-MAX = 500                       # больше — самые старые выполненные уходят
 LIMITS = {"title": 200, "next": 300, "cmd": 2000, "phone": 40, "to": 120, "draft": 4000, "with": 200, "when": 80,
           "question": 500, "link": 500, "chat": 20, "sid": 36, "by": 60, "due": 10, "chat_title": 80,
           "src": 200,                   # «Сделать задачей» из «Входящих»: id строки «<канал>:<чат>:<id сообщения>»
@@ -204,10 +203,8 @@ class Tasks:
         return [x for x in jstore.load(self.path, list) if isinstance(x, dict) and x.get("id")]
 
     def _save(self, items: list[dict]):
-        done = [x for x in items if x.get("status") == "done"]
-        if len(items) > MAX and done:                       # лишнее — самые старые выполненные
-            drop = {x["id"] for x in sorted(done, key=lambda x: x.get("done_at") or 0)[:len(items) - MAX]}
-            items = [x for x in items if x["id"] not in drop]
+        """Записать список целиком. Задачи не удаляются сами: прежний потолок в 500 записей молча стирал самые старые
+        выполненные (владелец 27.12: терять данные нельзя). Убрать задачу может только человек (``remove``)."""
         jstore.save(self.path, items, ensure_ascii=False)
 
     def list(self) -> list[dict]:

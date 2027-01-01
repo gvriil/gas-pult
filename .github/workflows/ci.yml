@@ -217,14 +217,31 @@ jobs:
       # отдавало пакеты по 30–120 с каждый (прогон 51988262902). Кэш держит только сами браузеры, системные пакеты apt
       # ставятся каждый раз. Поэтому: короткий тайм-аут запросов apt с повтором, лимит на шаг и до трёх попыток.
       - name: браузеры Playwright
-        timeout-minutes: 15
+        timeout-minutes: 25
         env:
           ENGINES: ${{ github.event_name == 'pull_request' && 'chromium webkit' || 'chromium firefox webkit' }}
         run: |
-          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' | sudo tee /etc/apt/apt.conf.d/99ci-timeouts >/dev/null
+          # 29.12 (прогон 52494132727): первая попытка упёрлась в 300 с на медленном зеркале, timeout убил playwright, но не его
+          # apt-get — тот остался держать замок dpkg, и попытки 2 и 3 упали за секунду («Could not get lock»), без паузы.
+          # Теперь: apt ждёт замок до 10 минут (дожидается осиротевшего apt и ставит дальше), попытка — до 7 минут, пауза между ними.
+          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\nDPkg::Lock::Timeout "600";\n' | sudo tee /etc/apt/apt.conf.d/99ci-timeouts >/dev/null
+          # 29.12 (прогон 52552800261): замок ждать мало — осиротевший apt-get первой попытки продолжал качать с медленного
+          # azure.archive.ubuntu.com 22 минуты, попытки 2 и 3 только ждали его. Теперь после неудачи: добиваем оставшийся apt-get,
+          # ждём его выхода, чиним dpkg и идём дальше с другого зеркала (archive.ubuntu.com). Раннер одноразовый.
+          recover() {
+            sudo pkill -x apt-get || true
+            for _ in $(seq 1 15); do pgrep -x apt-get >/dev/null || break; sleep 2; done
+            sudo pkill -9 -x apt-get || true
+            sudo dpkg --configure -a || true
+            sudo find /etc/apt -type f \( -name '*.sources' -o -name '*.list' -o -name 'apt-mirrors.txt' \) \
+              -exec sed -i 's#azure\.archive\.ubuntu\.com#archive.ubuntu.com#g' {} + || true
+            grep -rhoE '[a-z.]*archive\.ubuntu\.com' /etc/apt 2>/dev/null | sort | uniq -c || true
+          }
           for i in 1 2 3; do
-            if timeout 300 python -m playwright install --with-deps $ENGINES; then exit 0; fi
-            echo "попытка $i не уложилась в 5 минут или не удалась — повторяю"
+            if timeout --kill-after=20 420 python -m playwright install --with-deps $ENGINES; then exit 0; fi
+            echo "попытка $i не уложилась в 7 минут или не удалась — убираю оставшийся apt-get и меняю зеркало"
+            recover
+            sleep 15
           done
           exit 1
       - name: браузерные тесты — без пропусков (остальные идут в задании test на 3.11–3.14)

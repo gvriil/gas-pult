@@ -112,7 +112,7 @@ function ssClose(s, done) {                              // s: {id, name, space}
         toast(d.draft ? T("ss.close.draft") : T("ss.close.done"), 5000);
         if (FOCUS) return focusGone();
         if (s.id === current) back(); else refresh();
-        if (meta?.space) sLoad?.();
+        if (meta?.space) window.sLoad?.();
         done && done(d.folder);
       } catch (e) { toast(errText(e, "Не получилось"), 5000); }
     });
@@ -230,7 +230,11 @@ async function loadMcp(fresh) {
   if (owner) { $("fbBox").innerHTML = '<div class="section">Запасные</div>' + skelCard; $("voiceBox").innerHTML = skelCard; part("connhealth").then((m) => m.section($("healthBox"))).catch(() => {}); }   // состояние подключений: проверка работой (T072 п.8)
   box.dataset.paint = Math.round(performance.now() - t0);   // замер: до первого вида каталога, мс
   const q = (u) => api(u).then((v) => ({ v }), (e) => ({ e }));
-  const bad = (el, e) => { if ($(el)) $(el).innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(errText(e, "Не получилось"))}</span></div>`; };
+  const bad = (el, e) => {
+    if (!$(el)) return;
+    $(el).innerHTML = `<div class="result bad">${ic("warn")}<span>${esc(errText(e, "Не получилось"))}</span></div><button type="button" class="btn ghost sm" data-retry="1" style="width:auto;margin-top:8px">Повторить</button>`;   // T717
+    $(el).querySelector("[data-retry]").onclick = (ev) => busy(ev.currentTarget, "Загружаю…", () => loadMcp(true));
+  };
   const full = q("/api/mcp" + (fresh ? "?fresh=1" : ""));
   const rest = owner ? Promise.all([q("/api/providers"), q("/api/voice/cards"), q("/api/fallback")]) : null;
   if (!first) {
@@ -240,7 +244,7 @@ async function loadMcp(fresh) {
   }
   full.then((m) => {
     if (!box.isConnected) return;
-    if (m.e) { if (mcpData?.presets) toast("Статусы подключений не загрузились. " + errText(m.e, "Повторите позже"), 5000); else bad("mcpBox", m.e); return; }
+    if (m.e) { if (mcpData?.presets) toast("Статусы подключений не загрузились. " + errText(m.e, "Повторите позже"), 6000, { label: "Повторить", run: () => loadMcp(true) }); else bad("mcpBox", m.e); return; }
     const had = !!$("connQ"); mcpData = m.v; CONN.remember(m.v); renderMcp(had); box.dataset.full = Math.round(performance.now() - t0);
   });
   if (!rest) return;

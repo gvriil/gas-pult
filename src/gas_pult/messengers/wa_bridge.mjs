@@ -89,8 +89,19 @@ async function connect() {
     for (const x of rows || []) { const n = x.name || x.notify || x.verifiedName || x.subject || ""; if (x.id && n) list.push([x.id, String(n).slice(0, 80)]); }
     if (list.length) out({ ev: "names", list });
   };
-  sock.ev.on("contacts.upsert", (c) => names(c));
-  sock.ev.on("contacts.update", (c) => names(c));
+  // Телефон за внутренним номером (lid): у контакта Baileys — phoneNumber / lid; в сообщении — remoteJidAlt. Пары идут в
+  // Python (phones.json, 0600) для объединения контактов; значения в лог не пишем.
+  const phones = (rows) => {
+    const list = [];
+    for (const x of rows || []) {
+      if (!x?.id) continue;
+      if (x.id.endsWith("@lid") && x.phoneNumber) list.push([x.id, x.phoneNumber]);
+      else if (x.id.endsWith("@s.whatsapp.net") && x.lid) list.push([x.lid, x.id]);
+    }
+    if (list.length) out({ ev: "phones", list });
+  };
+  sock.ev.on("contacts.upsert", (c) => { names(c); phones(c); });
+  sock.ev.on("contacts.update", (c) => { names(c); phones(c); });
   sock.ev.on("chats.upsert", (c) => names(c));
   sock.ev.on("chats.update", (c) => names(c));
   sock.ev.on("groups.upsert", (g) => names(g));
@@ -116,6 +127,8 @@ async function connect() {
   // Повторы по id снимает Python (inbox_append). Тексты в лог не пишем — только счётчики по видам.
   sock.ev.on("messages.upsert", ({ messages, type }) => {
     const items = [], kinds = {};
+    const alts = messages.filter((m) => m.key?.remoteJidAlt && m.key.remoteJid).map((m) => [m.key.remoteJid, m.key.remoteJidAlt]);
+    if (alts.length) out({ ev: "phones", list: alts });
     for (const m of messages) {
       if (!m.key?.remoteJid || m.key.remoteJid === "status@broadcast") continue;
       const d = describe(m.message);
@@ -153,7 +166,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
     return;
   }
   if (r.op !== "send") return;
-  try { await sock.sendMessage(r.to, { text: String(r.text) }); out({ ev: "sent", rid: r.rid }); }
+  try { const sent = await sock.sendMessage(r.to, { text: String(r.text) }); out({ ev: "sent", rid: r.rid, id: sent?.key?.id || "" }); }
   catch (e) { out({ ev: "sent", rid: r.rid, error: String(e?.message || e).slice(0, 300) }); }
 }).on("close", () => process.exit(0));                // мост на Python закрылся — выходим и мы
 await connect();

@@ -11,7 +11,19 @@
 
 import threading
 
-from gas_pult import calkeys, connhealth, connwatch, drafts, drive_inbox, harness, inbox, models, space_mcp, tenants
+from gas_pult import (
+    calkeys,
+    connhealth,
+    connwatch,
+    drafts,
+    drive_inbox,
+    harness,
+    inbox,
+    models,
+    space_channels,
+    space_mcp,
+    tenants,
+)
 from gas_pult.access import OWNER_PRESETS
 from gas_pult.mcp import CARDS, CATS, CONNECTORS, CONNECTORS_URL, PRESETS
 from gas_pult.routes import consent
@@ -33,7 +45,8 @@ def mcp_list(self, q: dict):
     panel = self.panel
     home = self.home()
     servers = None if q.get("catalog") == "1" else panel.mcp.list(q.get("fresh") == "1", home=home)
-    return {"servers": servers,
+    age = getattr(panel.mcp, "age", lambda home=None: None)(home=home) if servers is not None else None
+    return {"servers": servers, **({"age": age} if age is not None else {}),   # «проверено N мин назад» (c61216d5)
             "presets": [p for p in PRESETS if not home or p["id"] not in OWNER_PRESETS],
             "connectors": CONNECTORS, "connectors_url": CONNECTORS_URL,
             "personal": home is not None,          # список — свой у человека, не общий с владельцем
@@ -140,9 +153,13 @@ def drafts_list(self, q: dict):
     slug = self.drafts_scope()
     tm = tenants.tmux_of(slug) if slug else panel.tmux
     ap = panel.approvals                         # «Да» нажато — ждёт агента (recent), истекло — снова вопрос (Н3, Н4)
-    return drafts.listing(slug, chat_of=lambda pane: drafts.chat_of(tm, pane, slug),
-                          approved=lambda svc, pid: ap.pending(slug or "", svc, pid),
-                          expired=lambda svc, pid: ap.expired(slug or "", svc, pid))
+    out = drafts.listing(slug, chat_of=lambda pane: drafts.chat_of(tm, pane, slug),
+                         approved=lambda svc, pid: ap.pending(slug or "", svc, pid),
+                         expired=lambda svc, pid: ap.expired(slug or "", svc, pid))
+    if self.channels_on():                       # черновики мессенджеров и почты пространства — в том же списке
+        own = space_channels.drafts(panel.cfg, slug)
+        out = {"drafts": out["drafts"] + own["drafts"], "recent": own["recent"] + out["recent"]}
+    return out
 
 
 def repos_list(self, q: dict):
@@ -198,6 +215,13 @@ def drafts_answer(self, path: str, b: dict):
     panel = self.panel
     self.same_origin()
     slug, svc, pid = self.drafts_scope(), str(b.get("svc", "")), str(b.get("id", ""))
+    if self.channels_on():                       # черновик канала пространства: «Да» — и панель отправляет сама
+        what = path.rsplit("/", 1)[1]
+        r = space_channels.answer(panel, slug, what, pid)
+        if r is not None:
+            self.audit("draft_" + what, pid, space=slug, svc=svc[:24], act="send",
+                       res={"yes": "granted", "no": "rejected"}.get(what, "retry"))
+            return r
     if path.endswith("/retry"):
         r = drafts.retry(slug, svc, pid)
         panel.approvals.forget(slug or "", svc, pid)
@@ -207,7 +231,8 @@ def drafts_answer(self, path: str, b: dict):
         p = drafts.peek(slug, svc, pid)
         panel.approvals.grant(slug or "", svc, pid, p["digest"])
         act, res, r = p["action"], "granted", {"ok": True}
-        if not slug and inbox.is_own(panel.cfg.data, svc, pid):   # ответ из «Входящих»: у него нет агента —
+        if not slug and (inbox.is_own(panel.cfg.data, svc, pid)    # ответ из «Входящих» или отправка почты /
+                         or (svc in inbox.AUTO_SVC and act == "send")):  # Telegram: «Да» исполняет код, не модель
             threading.Thread(target=inbox.run_own, args=(svc, pid), daemon=True).start()   # выполняет панель
             r = {"ok": True, "auto": True}
     else:

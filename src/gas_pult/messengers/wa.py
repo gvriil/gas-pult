@@ -11,13 +11,16 @@ import asyncio
 import json
 import secrets
 import shutil
+import sys
 import time
 from pathlib import Path
 
+from gas_pult import jsonl
 from gas_pult import messengers as M
 
 SCRIPT = Path(__file__).with_name("wa_bridge.mjs")
 NODE_HEAP = "--max-old-space-size=160"          # мост не спит (всегда подключён): память Node ограничена, замер ≈ 69 МБ
+LINE_MAX = 1 << 24                              # длиннее одно событие не бывает: история идёт по 100 сообщений
 # Коды закрытия соединения WhatsApp → понятный текст (человеку — не «нет связи»).
 CLOSE = {"405": "WhatsApp не принял версию клиента (405) — пульт обновит компонент; повторите через минуту",
          "401": "WhatsApp отвязал это устройство — привяжите заново", "403": "WhatsApp отказал в доступе (403)",
@@ -75,7 +78,7 @@ class WhatsApp:
             shutil.copyfile(SCRIPT, script)
         self.proc = await asyncio.create_subprocess_exec(
             self.node, NODE_HEAP, str(script), str(self.auth), cwd=str(self.mods), stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE, stderr=None, limit=1 << 20)      # stderr — в host.log рядом с мостом
+            stdout=asyncio.subprocess.PIPE, stderr=None, limit=LINE_MAX)     # stderr — в host.log рядом с мостом
         self.started, self.qr, self.open, self.closed = time.monotonic(), "", False, ""
         self.scanned = False
         self.reader = asyncio.ensure_future(self._read())
@@ -94,41 +97,52 @@ class WhatsApp:
         return row
 
     async def _read(self):
+        """События моста. Ни слишком длинная строка, ни сбой на одном событии чтение не останавливают: раньше после
+        любой ошибки мост молча переставал слышать сообщения, а в пульте оставался «подключён»."""
         while True:
-            line = await self.proc.stdout.readline()
+            try:
+                line = await self.proc.stdout.readline()
+            except ValueError:                          # длиннее LINE_MAX — пропускаем её, а не всё остальное
+                continue
             if not line:
                 break
-            try:
-                ev = json.loads(line)
-            except ValueError:
+            if (ev := jsonl.parse(line)) is None:
                 continue
-            kind = ev.get("ev")
-            if kind == "qr":
-                self.qr = str(ev.get("qr") or "")
-            elif kind == "scanned":
-                self.scanned, self.qr = True, ""
-            elif kind == "open":
-                self.open, self.qr, self.scanned = True, "", False
-                M.write_private(self.d / "account.json",
-                                json.dumps({"connected": True, "who": M.mask(str(ev.get("who") or ""))}))
-            elif kind == "msg":
-                M.inbox_append(self.d, [self._row(ev)])
-            elif kind == "history":                     # недавняя история: до 30 сообщений на чат за 14 дней
-                M.inbox_append(self.d, [self._row(x) for x in ev.get("items") or [] if isinstance(x, dict)])
-            elif kind == "names":
-                M.names_add(self.d, ev.get("list") or [])
-            elif kind in ("sent", "pair", "downloaded") and (fut := self.waits.pop(str(ev.get("rid")), None)) \
-                    and not fut.done():
-                fut.set_result(ev)
-            elif kind == "close" and ev.get("reason") != "logged_out":
-                self.closed = str(ev.get("reason") or "")
-                self.open = False
-                if self.closed == "440":                # вход занят другим: стоп и честный статус, а не цикл раз в 3 с
-                    M.set_link_state(self.d, "conflict", code="440")
-            elif kind == "close" and ev.get("reason") == "logged_out":   # телефон отвязал устройство
-                (self.d / "account.json").unlink(missing_ok=True)
-                shutil.rmtree(self.auth, ignore_errors=True)
-                self.open = False
+            try:
+                self._event(ev)
+            except Exception as e:                      # только вид события и ошибки: текстов в логе нет
+                print(f"whatsapp: событие «{ev.get('ev')}» пропущено: {type(e).__name__}", file=sys.stderr, flush=True)
+
+    def _event(self, ev: dict) -> None:
+        kind = ev.get("ev")
+        if kind == "qr":
+            self.qr = str(ev.get("qr") or "")
+        elif kind == "scanned":
+            self.scanned, self.qr = True, ""
+        elif kind == "open":
+            self.open, self.qr, self.scanned = True, "", False
+            M.write_private(self.d / "account.json",
+                            json.dumps({"connected": True, "who": M.mask(str(ev.get("who") or ""))}))
+        elif kind == "msg":
+            M.inbox_append(self.d, [self._row(ev)])
+        elif kind == "history":                         # недавняя история: до 30 сообщений на чат за 14 дней
+            M.inbox_append(self.d, [self._row(x) for x in ev.get("items") or [] if isinstance(x, dict)])
+        elif kind == "names":
+            M.names_add(self.d, ev.get("list") or [])
+        elif kind == "phones":
+            M.phones_add(self.d, ev.get("list") or [])
+        elif kind in ("sent", "pair", "downloaded") and (fut := self.waits.pop(str(ev.get("rid")), None)) \
+                and not fut.done():
+            fut.set_result(ev)
+        elif kind == "close" and ev.get("reason") != "logged_out":
+            self.closed = str(ev.get("reason") or "")
+            self.open = False
+            if self.closed == "440":                    # вход занят другим: стоп и честный статус, а не цикл раз в 3 с
+                M.set_link_state(self.d, "conflict", code="440")
+        elif kind == "close" and ev.get("reason") == "logged_out":       # телефон отвязал устройство
+            (self.d / "account.json").unlink(missing_ok=True)
+            shutil.rmtree(self.auth, ignore_errors=True)
+            self.open = False
 
     async def start(self):
         if self._linked():                              # привязан — сразу на связь: входящие придут сами
@@ -295,4 +309,4 @@ class WhatsApp:
         ev = await asyncio.wait_for(fut, 30)
         if ev.get("error"):
             raise RuntimeError("WhatsApp: " + str(ev["error"]))
-        return {"ok": True, "sent": True}
+        return {"ok": True, "sent": True, "message_id": str(ev.get("id") or "")}

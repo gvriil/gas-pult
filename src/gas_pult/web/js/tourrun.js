@@ -49,7 +49,6 @@ async function startTour(kind = tourKind(), here = false) {
   document.querySelectorAll(".sheet-bg").forEach((x) => x.remove()); closeMenu();
   let drv;
   try { drv = await loadDriver(); } catch (e) { return toast("Тур недоступен — нет связи", 3500); }
-  saveTour(kind, "done");
   const all = TOURS[kind].steps, segs = [];
   if (here) segs.push({ screen: "here", steps: all.filter((s) => tourEl(s.target)) });   // только то, что на экране сейчас
   else all.forEach((s) => (segs.at(-1)?.screen === s.screen ? segs.at(-1).steps.push(s) : segs.push({ screen: s.screen, steps: [s] })));
@@ -69,6 +68,7 @@ async function startTour(kind = tourKind(), here = false) {
       if (how !== "next") break;
     }
   } finally { tourOn = false; }
+  if (shown) saveTour(kind, how === "next" ? "done" : "dismissed");   // «пройден» — только после шагов, а не на старте (T639)
   if (!here) {                                          // тур водит по экранам — по окончании человек остаётся там, где был
     try {
       if (was.view === "session" && was.cur && sessions.some((x) => x.id === was.cur)) { if (current !== was.cur || view !== "session") await openSession(was.cur); }
@@ -76,20 +76,21 @@ async function startTour(kind = tourKind(), here = false) {
     } catch (e) { /* остаёмся на экране тура */ }
   }
   if (!shown) toast("На этом экране тура нет — «Настройки» → «Пройти тур»", 3500);
-  else if (how === "next") toast("Тур пройден. Повторить — «Настройки» → «Пройти тур»", 3500);
+  else if (how === "next") toast("Тур пройден. Повторить — «? Подсказать» или «Настройки» → «Пройти тур»", 3500);
   const back = from?.isConnected && from !== document.body ? from : $("helpBtn");   // фокус — туда, откуда начали
   if (!document.querySelector(".sheet-bg")) back.focus?.();
 }
 
 function showTourOffer() {
-  if (document.getElementById("tourOffer") || document.querySelector(".sheet-bg")) return;   // не поверх открытого окна (T422)
+  if (document.getElementById("tourOffer") || document.querySelector(".sheet-bg") || (typeof DEMO !== "undefined" && DEMO && new URLSearchParams(location.search).get("tour") !== "1" && document.getElementById("demoBar") && !document.getElementById("demoBar").hidden)) return;   // не поверх полосы демо с «Смотреть, 1 мин» (T639)
+  // не поверх открытого окна (T422)
   let kind = tourKind();
   const box = document.createElement("div"); box.className = "tour-offer"; box.id = "tourOffer";
-  box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Предложение пройти тур");
+  box.setAttribute("role", "region"); box.setAttribute("aria-label", "Предложение пройти тур");
   box.innerHTML = `<div class="row">${ic("spark")}<div class="ctext"><b>Пройти короткий тур?</b>
-      <div class="meta">Минута — главное о панели. Повторить — «Настройки» → «Пройти тур».</div></div>
+      <div class="meta">Минута — главное о панели. Повторить — ${matchMedia("(max-width: 520px)").matches ? "значок «?» или «Настройки»" : "«? Подсказать» или «Настройки»"} → «Пройти тур».</div></div>
       <button class="icon" data-tno aria-label="Не сейчас">${ic("x", "s16")}</button></div>
-    <div class="seg" role="group" aria-label="Для кого тур">${TOUR_KINDS.map((k) => `<button data-tkind="${k}" class="${k === kind ? "on" : ""}" aria-pressed="${k === kind}">${k === "dev" ? "Разработчику" : "Бизнесу"}</button>`).join("")}</div>
+    <div class="seg" role="group" aria-label="Для кого тур">${[...TOUR_KINDS].sort((x, y) => (y === "business") - (x === "business")).map((k) => `<button data-tkind="${k}" class="${k === kind ? "on" : ""}" aria-pressed="${k === kind}">${k === "dev" ? "Разработчику" : "Бизнесу"}</button>`).join("")}</div>
     <div class="acts"><button class="btn quiet" style="min-height:44px" data-tno>Не сейчас</button><button class="btn" style="min-height:44px" data-tgo>Пройти</button></div>`;
   const no = () => { hideTourOffer(); saveTour(kind, "dismissed"); };
   box.addEventListener("click", (e) => {
@@ -98,7 +99,11 @@ function showTourOffer() {
     if (b.hasAttribute("data-tno")) return no();
     if (b.hasAttribute("data-tgo")) { store("tourKind", kind); startTour(kind); }
   });
-  box.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); no(); } });
+  const onEsc = (e) => {                                // T730: Esc закрывает предложение и без фокуса на нём
+    if (!box.isConnected) return document.removeEventListener("keydown", onEsc);
+    if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector(".sheet-bg, .pop")) { document.removeEventListener("keydown", onEsc); no(); }
+  };
+  document.addEventListener("keydown", onEsc);
   notice(box);
 }
 

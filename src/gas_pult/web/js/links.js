@@ -23,25 +23,27 @@ async function remember(host, where) {
 }
 
 async function linkChoose(href) {
-  const host = hostOf(href), got = (await prefs())[host];
+  const desk = window.deskLinks ? window.deskLinks() : deskLinks(), host = hostOf(href), got = desk ? (await prefs())[host] : "";   // без своего браузера — спрашиваем каждый раз
   if (got === "desk") return openDesk(href);
   if (got === "here") return openHere(href);
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.linkwhere");
   bg.innerHTML = `<div class="sheet" role="dialog" aria-label="Где открыть ссылку"><h3>Где открыть?</h3>
     <p class="note" style="margin:0 16px 6px;word-break:break-all">${esc(href)}</p>
-    <button data-lw="desk">${ic("monitor")}<span>В Браузере<small>Браузер агентов — там ваши входы и агенты</small></span></button>
-    <button data-lw="here">${ic("ext")}<span>Здесь<small>в браузере этого устройства</small></span></button>
-    <button data-lw="copy">${ic("copy")}<span>Копировать</span></button>
-    <label class="lw-mem" style="display:flex;gap:10px;align-items:center;margin:8px 16px"><input type="checkbox" id="lwMem" checked>
-      <span>Запомнить для ${esc(host)}<small style="display:block;color:var(--text-secondary)">сбросить — «Настройки» → «Ссылки: где открывать»</small></span></label>
+    ${desk ? `<button data-lw="desk">${ic("monitor")}<span>В Браузере<small>Браузер агентов — там ваши входы и агенты</small></span></button>` : ""}
+    <button data-lw="here">${ic("ext")}<span>Открыть на этом устройстве<small>в браузере, который стоит по умолчанию</small></span></button>
+    <button data-lw="copy">${ic("copy")}<span>Скопировать</span></button>
+    <button data-lw="share">${ic("share")}<span>Поделиться</span></button>
+    ${desk ? `<label class="lw-mem" style="display:flex;gap:10px;align-items:center;margin:8px 16px"><input type="checkbox" id="lwMem" checked>
+      <span>Запомнить для ${esc(host)}<small style="display:block;color:var(--text-secondary)">сбросить — «Настройки» → «Ссылки: где открывать»</small></span></label>` : ""}
     <button class="cancel" data-close>Закрыть</button></div>`;
   document.body.append(bg);
   bg.addEventListener("click", async (e) => {
     if (e.target === bg || e.target.closest("[data-close]")) return bg.remove();
     const b = e.target.closest("[data-lw]"); if (!b) return;
-    const w = b.dataset.lw, mem = bg.querySelector("#lwMem").checked;
+    const w = b.dataset.lw, mem = !!bg.querySelector("#lwMem")?.checked;
     bg.remove();
     if (w === "copy") return copyText(href, LT("link.copied", "Ссылка скопирована"));
+    if (w === "share") return shareLink(href);
     if (mem && host) await remember(host, w);
     return w === "desk" ? openDesk(href) : openHere(href);
   });

@@ -433,6 +433,8 @@ def meta(self, q: dict):
     tu = self.terms_uid()
     cinfo = panel.country_info(tu)
     m = panel.meta(tu)
+    if m.get("space") and self.channels_on():         # свои мессенджеры и почта открыты этому пространству
+        m["space"]["channels"] = True
     if "agents" in m and (role != "owner" or kind == "focus"):   # Codex — подписка владельца (30.11): другим — нет
         who = {"rec": {}} if kind == "focus" else {"person": uid or 0, "state": panel.pult.state()}
         m = {**m, "agents": [a for a in m.get("agents") or [] if not gate.why(a["id"], **who)]}

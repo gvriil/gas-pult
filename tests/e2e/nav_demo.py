@@ -76,9 +76,13 @@ def one(br, base: str, sep: str, w: int, h: int, mob: bool, th: str, shots, errs
 
     def menu(r):                                   # компьютер — «⋯» при наведении, телефон — долгое нажатие
         if not mob:
+            r.scroll_into_view_if_needed()         # список в боковой панели короче экрана: сначала подвинуть, потом «⋯»
+            pg.wait_for_timeout(200)
             r.hover()
             r.locator("[data-nmore]").click()
             return
+        r.scroll_into_view_if_needed()             # список длиннее экрана: палец нажимает то, что видно
+        pg.wait_for_timeout(200)
         bb = r.bounding_box()
         touch(cdp, "touchStart", [(bb["x"] + 40, bb["y"] + bb["height"] / 2)])
         pg.wait_for_timeout(650)

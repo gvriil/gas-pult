@@ -180,15 +180,34 @@ def snapshot(w) -> dict:
     }
 
 
-UID_RE = re.compile(rf"(?<![\d.]){OTHER}(?![\d.])|(?<![\d.]){OWNER}(?![\d.])|(?<![\d.]){MEMBER}(?![\d.])")
+UID_RE_IDS = re.compile(rf"(?<![\d.]){OTHER}(?![\d.])|(?<![\d.]){OWNER}(?![\d.])|(?<![\d.]){MEMBER}(?![\d.])")
+
+
+UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
+
+def _leaves(body, path="$"):
+    """Все значения ответа и ключи словарей с путём поля: ``$.items[0].sid``."""
+    if isinstance(body, dict):
+        for k, v in body.items():
+            yield f"{path}.{k}[ключ]", str(k)
+            yield from _leaves(v, f"{path}.{k}")
+    elif isinstance(body, (list, tuple)):
+        for i, v in enumerate(body):
+            yield from _leaves(v, f"{path}[{i}]")
+    elif body is not None:
+        yield path, body if isinstance(body, str) else json.dumps(body, ensure_ascii=False)
 
 
 def leaks(body) -> list[str]:
-    s = json.dumps(body, ensure_ascii=False)
-    out = [m for m in MARKS if m in s] + UID_RE.findall(s)
-    for name in (OTHER_NAME, MEMBER_NAME, "other-1", "owner-secret"):
-        if name in s:
-            out.append(name)
+    """Чужое в ответе. Случайный UUID (sid, chat) не считается: короткий ID тестового владельца может случайно
+    оказаться одной из его групп цифр (T685); настоящий uid в поле — утечка. В записи — путь поля."""
+    out = []
+    for path, text in _leaves(body):
+        plain = UUID_RE.sub("", text)
+        out += [f"{m} @ {path}" for m in MARKS if m in text]
+        out += [f"{m} @ {path}" for m in UID_RE_IDS.findall(plain)]
+        out += [f"{name} @ {path}" for name in (OTHER_NAME, MEMBER_NAME, "other-1", "owner-secret") if name in text]
     return out
 
 
@@ -197,6 +216,22 @@ def variants(fields: list[str], pool: dict[str, list]) -> list[dict]:
     fs = list(dict.fromkeys([*fields, "space", "slug", "uid"]))
     n = max(len(pool.get(f, ["1"])) for f in fs)
     return [{f: pool.get(f, ["1"])[i % len(pool.get(f, ["1"]))] for f in fs} for i in range(n)]
+
+
+def hang_report(method, path, data) -> str:
+    """T687: при таймауте — что за запрос и где стоят потоки (панель в этом же процессе; предел 30 с прежний)."""
+    import faulthandler
+    import io
+    import tempfile
+    with tempfile.TemporaryFile("w+") as fh:
+        faulthandler.dump_traceback(file=fh, all_threads=True)
+        fh.seek(0)
+        stacks = fh.read()
+    keys = ", ".join(sorted(map(str, data))) if isinstance(data, dict) else type(data).__name__
+    out = io.StringIO()
+    out.write(f"запрос без ответа за 30 с: {method} {path}; поля данных: {keys}\nСтеки потоков (faulthandler):\n")
+    out.write(stacks[:12000])
+    return out.getvalue()
 
 
 def request(w, method, path, data, headers) -> tuple[int, object]:
@@ -208,9 +243,14 @@ def request(w, method, path, data, headers) -> tuple[int, object]:
                                      {**headers, "Content-Type": "application/json", "Origin": w["base"]})
     try:
         r = urllib.request.urlopen(req, timeout=30)
+        raw = r.read()
     except urllib.error.HTTPError as e:
         r = e
-    raw = r.read()
+        raw = r.read()
+    except (TimeoutError, OSError) as e:
+        if not isinstance(e, TimeoutError) and not isinstance(getattr(e, "reason", None), TimeoutError):
+            raise
+        raise TimeoutError(hang_report(method, path, data)) from e
     try:
         return r.code, json.loads(raw or b"{}")
     except ValueError:
@@ -388,3 +428,32 @@ def test_space_cannot_move_chats(iso):
                  {"w": "@1", "project": "p0"}):
         code, out = call(w, "/api/chat/move", body)
         assert code in (400, 404) and not leaks(out), (body, code)
+
+
+def test_leaks_ignores_uuid_groups_but_finds_real_uid_t685():
+    """T685: группа «7101» внутри случайного sid — не утечка; настоящий uid владельца в поле — утечка, с путём поля."""
+    sid = f"af2560b1-{OWNER}-440e-9a1c-0123456789ab"
+    assert leaks({"items": [{"sid": sid, "chat": sid, "n": 3}]}) == []
+    assert leaks({"sid": sid, "uid": OWNER}) == [f"{OWNER} @ $.uid"]                 # число
+    assert leaks({"a": {"b": [f"владелец {OWNER}!"]}}) == [f"{OWNER} @ $.a.b[0]"]   # строка внутри
+    assert leaks({"x": OTHER}) == [f"{OTHER} @ $.x"]
+    assert f"{OTHER_NAME} @ $.name" in leaks({"sid": sid, "name": OTHER_NAME})
+    assert leaks({f"{OWNER}": 1}) == [f"{OWNER} @ ${'.'}{OWNER}[ключ]"]              # uid как ключ словаря
+    assert leaks({"v": "1.7101", "w": "7101.5"}) == []                                # часть числа — по-прежнему не uid
+
+
+def test_request_timeout_names_path_and_thread_stacks_t687(monkeypatch):
+    """T687: зависший запрос теперь назван (метод, путь, поля) и со стеками потоков; предел 30 с прежний."""
+    seen = {}
+
+    def hang(req, timeout):
+        seen["timeout"] = timeout
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(urllib.request, "urlopen", hang)
+    with pytest.raises(TimeoutError) as ei:
+        request({"base": "http://x"}, "POST", "/api/send", {"w": "@1", "text": "секрет"}, {})
+    msg = str(ei.value)
+    assert seen["timeout"] == 30
+    assert "POST /api/send" in msg and "text, w" in msg and "секрет" not in msg
+    assert "Current thread" in msg or "Thread 0x" in msg

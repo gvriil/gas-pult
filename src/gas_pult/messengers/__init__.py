@@ -29,12 +29,16 @@ import sys
 import time
 from pathlib import Path
 
+from gas_pult import jsonl
+from gas_pult.config import write_private
+
 IDLE = 600                                   # 10 минут без запросов — мост выключается
 INBOX_MAX = 2000                             # строк во входящих на диске (старое отрезается; история — до 30 на чат)
 SRC = Path(__file__).resolve().parents[2]    # папка src: PYTHONPATH процесса моста
 TELETHON = "telethon==1.45.0"
 PYMAX = "maxapi-python==2.5.0"                       # неофициальный веб-клиент MAX (maxweb.py), закреплён
 BAILEYS = "@whiskeysockets/baileys@7.2.4"            # 7.0.0-rc14 WhatsApp отклоняет (405), 20.12
+WA_NODE = Path(__file__).with_name("wa_node")        # package.json и замок: Baileys и всё, что он тянет, — точно
 SIGNAL_CLI = "0.14.11"
 
 # Каталог: что показывает панель. ``risk`` — экран «Неофициальный способ», ``consent`` — экран согласия Telegram.
@@ -145,19 +149,50 @@ def person_dir(data: Path, uid) -> Path:
     return Path(data) / "people" / str(uid)
 
 
+SPACES = "space-channels"                    # каналы пространств: ``<данные>/space-channels/<имя>`` (28.12)
+SPACE_ID = "s:"                              # «кто» для ``person``: ``s:<имя пространства>``
+
+
+def space_id(slug: str) -> str:
+    return SPACE_ID + slug
+
+
+def space_dir(data: Path, slug: str) -> Path:
+    from gas_pult import tenants
+    return Path(data) / SPACES / tenants.check_slug(slug)
+
+
+def space_slug() -> str:
+    """Имя пространства, если папки выбраны для него (``person(data, "s:<имя>")``), иначе пусто."""
+    b = _PERSON.get()
+    return b.name if b is not None and b.parent.name == SPACES else ""
+
+
 @contextlib.contextmanager
 def person(data: Path, uid):
-    """На время запроса все папки мостов и почты — этого человека; ``uid`` ``None`` — владелец (как раньше)."""
-    tok = _PERSON.set(None if uid is None else person_dir(data, uid))
+    """На время запроса все папки мостов и почты — этого человека; ``uid`` ``None`` — владелец (как раньше);
+    ``s:<имя>`` — каналы пространства: они общие для людей и агента этого пространства, другим не видны."""
+    if isinstance(uid, str) and uid.startswith(SPACE_ID):
+        base = space_dir(data, uid[len(SPACE_ID):])
+    else:
+        base = None if uid is None else person_dir(data, uid)
+    from gas_pult.connectors import _core
+    tok, net = _PERSON.set(base), _core.PUBLIC_ONLY.set(base is not None and base.parent.name == SPACES)
     try:
         yield
     finally:
+        _core.PUBLIC_ONLY.reset(net)
         _PERSON.reset(tok)
 
 
 def person_base() -> Path | None:
     """Папка человека внутри ``person(...)``; у владельца — ``None``."""
     return _PERSON.get()
+
+
+def confirm_dir() -> Path:
+    """Папка подтверждённых черновиков мостов пространства (рядом с его каналами, 0700)."""
+    return _mk(_PERSON.get() / "confirm")
 
 
 def svc_dir(svc: str) -> Path:
@@ -202,16 +237,6 @@ def set_link_state(d: Path, state: str = "", **extra) -> None:
         (d / LINK_FILE).unlink(missing_ok=True)
         return
     write_private(d / LINK_FILE, json.dumps({"state": state, "at": time.time(), **extra}, ensure_ascii=False))
-
-
-def write_private(path: Path, text: str) -> None:
-    """Файл сразу 0600 и подмена целиком (как ``config.write_private``)."""
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.replace(tmp, path)
 
 
 def read_json(path: Path, default=None):
@@ -290,6 +315,10 @@ def baileys_dir() -> Path:
     return shared_root() / "whatsapp" / "node"
 
 
+def has_baileys(d: Path) -> bool:
+    return (d / "node_modules" / "@whiskeysockets" / "baileys").is_dir()
+
+
 def need_install(svc: str) -> dict | None:
     """Чего нет на сервере: {what, cmd}. Ставит пульт сам (``install.ensure``); ``cmd`` — для справки."""
     d = shared_root() / svc
@@ -305,11 +334,9 @@ def need_install(svc: str) -> dict | None:
     if svc == "whatsapp":
         if not node():
             return {"what": "Node.js 20+", "cmd": "https://nodejs.org/en/download — затем снова откройте этот экран"}
-        if not (baileys_dir() / "node_modules" / "@whiskeysockets" / "baileys").is_dir():
-            b = baileys_dir()
+        if not has_baileys(b := baileys_dir()):
             return {"what": f"Baileys {BAILEYS.rsplit('@', 1)[1]}",
-                    "cmd": (f"mkdir -p {b} && cd {b} && echo '{{\"private\":true,\"type\":\"module\"}}' > package.json"
-                            f" && npm install --no-audit --no-fund --omit=dev --ignore-scripts {BAILEYS}")}
+                    "cmd": f"mkdir -p {b} && cp {WA_NODE}/* {b}/ && cd {b} && npm ci --omit=dev --ignore-scripts"}
     return None
 
 
@@ -367,6 +394,8 @@ def spawn(svc: str, wait: float = 15.0) -> None:
     d = svc_dir(svc)
     env = {**os.environ, "GAS_MSG_DIR": str(root()), "GAS_MSG_PROGRAMS": str(shared_root()),
            "PYTHONPATH": os.pathsep.join(x for x in (str(SRC), os.environ.get("PYTHONPATH", "")) if x)}
+    if space_slug():                             # черновики пространства — в его папке, не среди черновиков владельца
+        env["GAS_CONFIRM_DIR"] = str(confirm_dir())
     log = os.open(d / "host.log", os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     try:
         subprocess.Popen(command(svc), cwd=d, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
@@ -570,33 +599,31 @@ def set_allowed(svc: str, chats: list) -> list[str]:
 
 
 # ---------- входящие: файл 0600 в папке моста ----------
+_late: dict[str, list[dict]] = {}            # папка → сообщения, которые не записались: допишем со следующими
+
+
 def inbox_append(d: Path, items: list[dict]) -> None:
     """Дописать входящие. Сообщение с ``id`` второй раз не пишется (повторная привязка, пересылка истории — без
-    дублей); строки по времени, старое отрезается по ``INBOX_MAX``."""
+    дублей); строки по времени, старое отрезается по ``INBOX_MAX``. Диск не дал прочитать или записать — прежний файл
+    цел, а новые ждут в памяти следующего вызова: мост от этого не останавливается и сообщений не теряет."""
+    items = _late.pop(str(d), []) + items
     if not items:
         return
     f = d / "inbox.jsonl"
     try:
-        lines = f.read_text(encoding="utf-8").splitlines()
-    except OSError:
-        lines = []
-    rows = []
-    for line in lines:
-        try:
-            x = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(x, dict):
+        rows = jsonl.rows(f, strict=True)                # не прочитался — ошибка, а не «переписки нет»
+        seen = {(x.get("chat"), x.get("id")) for x in rows if x.get("id")}
+        for x in items:
+            key = (x.get("chat"), x.get("id"))
+            if x.get("id") and key in seen:
+                continue
+            seen.add(key)
             rows.append(x)
-    seen = {(x.get("chat"), x.get("id")) for x in rows if x.get("id")}
-    for x in items:
-        key = (x.get("chat"), x.get("id"))
-        if x.get("id") and key in seen:
-            continue
-        seen.add(key)
-        rows.append(x)
-    rows.sort(key=lambda x: float(x.get("ts") or 0))
-    write_private(f, "\n".join(json.dumps(x, ensure_ascii=False) for x in rows[-INBOX_MAX:]) + "\n")
+        rows.sort(key=lambda x: float(x.get("ts") or 0))
+        jsonl.save(f, rows[-INBOX_MAX:])
+    except OSError as e:
+        _late[str(d)] = items[-INBOX_MAX:]
+        print(f"{d.name}: входящие не записались ({e.strerror}) — повторю со следующими", file=sys.stderr, flush=True)
 
 
 KIND_TITLES = {"image": "фото", "video": "видео", "video_note": "кружок", "gif": "гифка", "voice": "голосовое",
@@ -661,6 +688,21 @@ def names_add(d: Path, pairs) -> None:
         write_private(d / "names.json", json.dumps(dict(list(cur.items())[-5000:]), ensure_ascii=False))
 
 
+def phones_read(d: Path) -> dict:
+    n = read_json(d / "phones.json", {})
+    return n if isinstance(n, dict) else {}
+
+
+def phones_add(d: Path, pairs) -> None:
+    """Телефон за внутренним номером WhatsApp {jid: jid с телефоном} — файл 0600 в папке моста; нужен только для
+    объединения контактов (hub/signals.py)."""
+    cur = phones_read(d)
+    new = {str(a): str(b) for a, b in pairs if a and b and re.search(r"\d", str(b)) and str(a) != str(b)}
+    if new and any(cur.get(a) != b for a, b in new.items()):
+        cur.update(new)
+        write_private(d / "phones.json", json.dumps(dict(list(cur.items())[-8000:])))
+
+
 def chat_label(jid: str, names: dict, said: str = "") -> str:
     """Название чата для экрана: имя из контактов/группы → имя из сообщений → «Группа»/номер (маской), не голый jid."""
     jid = str(jid)
@@ -673,19 +715,8 @@ def chat_label(jid: str, names: dict, said: str = "") -> str:
 
 
 def inbox_read(d: Path, since: float = 0, chat: str = "") -> list[dict]:
-    out = []
-    try:
-        lines = (d / "inbox.jsonl").read_text(encoding="utf-8").splitlines()
-    except OSError:
-        return out
-    for line in lines:
-        try:
-            x = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(x, dict) and float(x.get("ts") or 0) >= since and (not chat or str(x.get("chat")) == chat):
-            out.append(x)
-    return out
+    return [x for x in jsonl.rows(d / "inbox.jsonl")
+            if float(x.get("ts") or 0) >= since and (not chat or str(x.get("chat")) == chat)]
 
 
 def recent(since: float, timeout: float = 12.0, only=None) -> tuple[list[dict], list[dict]]:
@@ -719,13 +750,17 @@ def recent(since: float, timeout: float = 12.0, only=None) -> tuple[list[dict], 
 
 
 def bridge_owners(data: Path) -> list:
-    """У кого есть мосты: ``None`` — владелец, затем id людей с папкой ``people/<uid>/messengers``."""
+    """У кого есть мосты: ``None`` — владелец, люди с папкой ``people/<uid>/messengers``, пространства ``s:<имя>``."""
     out: list = [None]
     base = Path(data) / "people"
     try:
         for p in sorted(base.iterdir()):
             if p.name.isdigit() and (p / "messengers").is_dir():
                 out.append(int(p.name))
+    except OSError:
+        pass
+    try:
+        out += [space_id(p.name) for p in sorted((Path(data) / SPACES).iterdir()) if (p / "messengers").is_dir()]
     except OSError:
         pass
     return out

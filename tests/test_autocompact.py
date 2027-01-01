@@ -22,4 +22,6 @@ def test_new_and_respawn_windows_get_autocompact_env(monkeypatch):
         a = next(r for r in runs if verb in r)
         i = a.index("-e")
         assert a[i + 1] == "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=80", a
+        env = {a[n + 1] for n, x in enumerate(a) if x == "-e"}         # порог 250 тыс. (владелец 28.12)
+        assert {"CLAUDE_CODE_AUTO_COMPACT_WINDOW=332500", "AGY_CLI_AUTO_COMPACT_OVERRIDE=250000"} <= env, a
         assert a[-1].startswith("claude")                          # команда — последней, без префикса переменной

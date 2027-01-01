@@ -31,6 +31,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -88,6 +89,7 @@ CAL_SERVER = Path(__file__).with_name("connectors") / "calendar_mcp.py"
 MAIL_SERVER = Path(__file__).with_name("connectors") / "mail_mcp.py"
 NOTION_SERVER = Path(__file__).with_name("connectors") / "notion_mcp.py"
 DOCS_SERVER = Path(__file__).with_name("connectors") / "docs_mcp.py"     # «Документы» (GAS-16, RAG)
+WORKSPACE = "lagoda-memory"                 # «Рабочая память»: название сервера одно на всех
 # Пароль приложения Apple: 16 строчных латинских букв, на странице Apple — четыре группы через дефис
 APPLE_PW = re.compile(r"^[a-z]{4}-?[a-z]{4}-?[a-z]{4}-?[a-z]{4}$")
 
@@ -181,6 +183,13 @@ PRESETS = [
                  "hint": "Папка на сервере. Можно папку Google Диска, если он подключён к серверу (~/drive/…). "
                          "Новые файлы найдутся сами. Форматы: PDF, Word, Excel, текст, таблицы CSV."}],
      "after": "Перезапустите открытые сессии — появится find_in_docs. Положите файлы в папку и спросите агента."},
+    {"id": WORKSPACE, "title": "Рабочая память", "icon": "🧠", "about": "Большие ответы сервисов и расшифровки не "
+     "забивают чат: агент видит краткий паспорт и достаёт нужное. Плюс ответы по вашим файлам — только точной цитатой "
+     "или честным «в документах этого нет»", "type": "builtin", "server": WORKSPACE,
+     "fields": [{"key": "folder", "label": "Папка с файлами", "optional": True, "placeholder": "documents",
+                 "hint": "Где искать ответы. Файлы только читаются и никуда не уходят, кроме модели чата. Папки Google "
+                         "Диска не читаются."}],
+     "after": "Перезапустите открытые сессии. Отключите интеграцию — всё станет как раньше."},
     # Почта и календарь Google «через пульт» — без claude.ai (#1007, владелец 20.12: подключения автономны).
     {"id": "mail", "title": "Почта (Gmail, Яндекс, Mail.ru, iCloud, Yahoo, свой домен)", "icon": "✉️",
      "about": "Читать письма и готовить ответы; отправка — только после вашего «Да». Адрес → пароль приложения: "
@@ -230,6 +239,16 @@ PRESETS = [
     # Elicit (владелец 23.11): официальный удалённый MCP-сервер, вход OAuth 2.0 — docs.elicit.com,
     # support.elicit.com/en/articles/14757404-use-elicit-via-mcp-server. Доступ — только на тарифах Pro, Scale,
     # Enterprise.
+    # Официальный MCP Яндекса (yandex.ru/dev/yandex-360/mcp/ru/telemost, проверено 28.12): токен — по ссылке key_url
+    {"id": "telemost", "title": "Яндекс Телемост", "icon": "🎥", "cat": "messengers",
+     "about": "Создать встречу и дать ссылку, найти прошедшие, прочитать конспект и расшифровку, чаты Телемоста — "
+              "официальный сервер Яндекса", "type": "http", "url": "https://mcp.360.yandex.net/v1/telemost/mcp",
+     "key_url": "https://oauth.yandex.ru/authorize?client_id=80d9d53eb9c34b11baa4d76778fe5282&response_type=token",
+     "plans": "Яндекс 360 — платная подписка, личная или для бизнеса",
+     "fields": [{"key": "token", "label": "Токен Телемоста", "secret": True, "header": "Authorization",
+                 "format": "OAuth {}", "placeholder": "y0_…",
+                 "hint": "«Где взять ключ» → войдите в Яндекс → «Разрешить» → скопируйте токен со страницы. Нужна "
+                         "платная подписка Яндекс 360, личная или для бизнеса."}], "after": ""},
     {"id": "elicit", "title": "Elicit", "about": "Научные статьи: поиск, отчёты, систематические обзоры, "
      "исследовательский агент — официальный сервер Elicit. Только на тарифах Elicit Pro, Scale и Enterprise",
      "type": "http", "url": "https://elicit.com/api/mcp",
@@ -255,7 +274,7 @@ PRESETS = [
 ]
 PRESET_CAT = {"notion-key": "docs", "mail": "mail", "gcal": "other", "context7": "research", "websearch": "research",
               "elicit": "research", "notion": "docs", "gdrive": "docs",
-              "drive": "docs", "docs": "docs"}
+              "drive": "docs", "docs": "docs", WORKSPACE: "docs"}
 for _p in PRESETS:
     _p.setdefault("providers", "all")           # MCP-сервер в папке Claude Code — на любом поставщике (ADR-0002)
     _p.setdefault("cat", PRESET_CAT.get(_p["id"], "other"))
@@ -296,6 +315,11 @@ def _claude(*args: str, home: Path | None = None, env: dict | None = None) -> su
     except FileNotFoundError:                    # Claude Code не установлен: список пуст, добавление — понятной ошибкой
         return subprocess.CompletedProcess(["claude", "mcp", *args], 127, "",
                                            "Claude Code не установлен — сначала «Войти в Claude» в боте или панели")
+
+
+def claude_dir() -> Path:
+    """Папка Claude Code владельца."""
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
 
 
 def secrets_dir(home: Path | None) -> Path:
@@ -391,6 +415,30 @@ def gcal_url(raw: str) -> str:
     return url
 
 
+def docs_folder(vals: dict, home: Path | None) -> str:
+    """Папка с файлами из формы: у человека — только внутри его папки (``people/<id>/``)."""
+    folder = " ".join(str(vals.get("folder") or ("documents" if home is not None else "~/Документы")).split())
+    if len(folder) > 300 or "\n" in folder or ".." in Path(folder).parts:
+        raise ValueError("папка — путь на сервере, например ~/Документы")
+    if home is not None:
+        folder = own_folder(folder, home)
+    Path(os.path.expanduser(folder)).mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def workspace_config(name: str, vals: dict, home: Path | None) -> dict:
+    """«Рабочая память» (``workspace/``): MCP-сервер этого человека; хук выгрузки ставит ``Mcp.add`` после него."""
+    from gas_pult.workspace import store
+    if name != WORKSPACE:
+        raise ValueError(f"у рабочей памяти одно название — {WORKSPACE}")      # по нему хук узнаёт свои инструменты
+    ws = f"m:{home.parent.name}" if home else "owner"
+    env = {"GAS_WS_ID": ws, "GAS_WS_ROOT": str(store.folder(config.data_dir(), ws)),
+           "GAS_WS_FILES": os.path.expanduser(docs_folder(vals, home)),
+           "PYTHONPATH": str(Path(__file__).resolve().parents[1])}
+    return {"type": "stdio", "command": sys.executable or "python3", "args": ["-m", "gas_pult.workspace", "mcp"],
+            "env": env}
+
+
 def builtin(p: dict, name: str, vals: dict, home: Path | None) -> dict:
     """Свой сервер пульта (``base_mcp.py``): ключ — в файл 0600, в настройки Claude Code — команда и пути."""
     env: dict[str, str] = {}
@@ -400,14 +448,11 @@ def builtin(p: dict, name: str, vals: dict, home: Path | None) -> dict:
         env, key = search_env(vals, f)
         config.write_private(f, key + "\n")
     elif p["server"] == "docs":
-        folder = " ".join(str(vals.get("folder") or ("documents" if home is not None else "~/Документы")).split())
-        if len(folder) > 300 or "\n" in folder or ".." in Path(folder).parts:
-            raise ValueError("папка — путь на сервере, например ~/Документы")
-        if home is not None:                                   # человек: только внутри его папки (people/<id>/)
-            folder = own_folder(folder, home)
-        Path(os.path.expanduser(folder)).mkdir(parents=True, exist_ok=True)
+        folder = docs_folder(vals, home)
         return {"type": "stdio", "command": sys.executable or "python3", "args": [str(DOCS_SERVER)],
                 "env": {"GAS_DOCS_DIRS": folder, "GAS_DOCS_INDEX": str(d / f"{name}.docs.sqlite")}}
+    elif p["server"] == WORKSPACE:
+        return workspace_config(name, vals, home)
     elif p["server"] == "notion":
         from gas_pult.connectors import _core, notion_mcp
         key = vals["token"].strip()
@@ -492,6 +537,7 @@ class Mcp:
     def __init__(self):
         self.cache: tuple[float, list[dict]] = (0, [])          # владелец (~/.claude.json)
         self.caches: dict[str, tuple[float, list[dict]]] = {}   # люди: папка → (когда, список)
+        self._busy: set[str] = set()                            # папки, где фоновое обновление уже идёт
 
     def connected(self, match: str, home: Path | None = None) -> dict | None:
         """Коннектор claude.ai подключён? Ищем «claude.ai …match…» со статусом ✔ (свежий список)."""
@@ -507,9 +553,33 @@ class Mcp:
         else:
             self.cache = value
 
+    def age(self, home: Path | None = None) -> int | None:
+        """Сколько секунд назад опрошены серверы; None — ещё не опрашивали."""
+        at = self._cached(home)[0]
+        return int(time.time() - at) if at else None
+
+    def _refresh_bg(self, home: Path | None):
+        key = str(home)
+        if key not in self._busy:
+            self._busy.add(key)
+
+            def go():
+                try:
+                    self.list(fresh=True, home=home)
+                except Exception:      # фоновое обновление не должно ничего ронять
+                    pass
+                finally:
+                    self._busy.discard(key)
+            threading.Thread(target=go, daemon=True).start()
+
     def list(self, fresh: bool = False, home: Path | None = None) -> list[dict]:
+        """``fresh`` — опросить серверы сейчас. Иначе: список моложе 30 с — отдать; старше, но есть — отдать сразу, а
+        статусы обновить фоном; списка ещё не было — дождаться. «Интеграции» открывались 8–10 с, потому что
+        ``claude mcp list`` опрашивает все серверы (жучок c61216d5)."""
         cached = self._cached(home)
-        if not fresh and time.time() - cached[0] < 30:
+        if not fresh and cached[0]:
+            if time.time() - cached[0] >= 30:
+                self._refresh_bg(home)
             return cached[1]
         out = []
         for line in _claude("list", home=home).stdout.splitlines():
@@ -543,6 +613,9 @@ class Mcp:
         if r.returncode != 0:
             raise ValueError((r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout).strip()
                              else "claude mcp add-json не сработал")
+        if name == WORKSPACE and p.get("server") == WORKSPACE:
+            from gas_pult.workspace import setup
+            setup.install(home or claude_dir(), setup.command(cfg["env"]))
         self._store(home, (0, []))
         status = next((s for s in self.list(fresh=True, home=home) if s["name"] == name), None)
         return (("✔ подключён" if status["ok"] else f"добавлен, но пока не отвечает: {status['state']}")
@@ -552,6 +625,9 @@ class Mcp:
         if not NAME.match(name):
             raise ValueError("этот сервер удаляется не отсюда")
         r = _claude("remove", name, "-s", "user", home=home)
+        if name == WORKSPACE:                                # хук — вместе с сервером; сохранённое живёт до срока
+            from gas_pult.workspace import setup
+            setup.install(home or claude_dir(), remove=True)
         self._store(home, (0, []))
         if r.returncode != 0:
             raise ValueError((r.stderr or r.stdout).strip() or "не удалось удалить")

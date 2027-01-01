@@ -8,7 +8,7 @@ from test_drafts import CONF, put, three  # noqa: F401
 from test_tenant_testers import OWNER, TESTER, call, world  # noqa: F401
 
 from gas_pult import chatlog, humanize
-from gas_pult.botparts import windows
+from gas_pult.botparts import asks, windows
 
 ASK = {"kind": "question", "title_ru": "Отправить счёт клиенту? " + "x" * 300,
        "options": [{"key": "yes", "label_ru": "Да, отправить", "send": {"n": "1"}},
@@ -92,7 +92,7 @@ class FakeTmux:
         return {"id": wid, "space": "demo"}
 
 
-class FakeBot:
+class FakeBot(asks.AsksPart):                                           # чтение просьбы — настоящее
     def __init__(self, tmp_path):
         self.tmux, self.events, self.got = FakeTmux(), chatlog.Log(tmp_path / "chat-events.jsonl"), []
 

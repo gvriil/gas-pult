@@ -16,7 +16,7 @@ from gas_pult import messengers as M
 
 
 class Telegram:
-    OPS = ("status", "login", "code", "password", "chats", "messages", "inbox")
+    OPS = ("status", "login", "code", "password", "chats", "messages", "inbox", "contacts")
 
     def __init__(self, d: Path, session: str | None = None, api: dict | None = None):
         self.d, self.session = d, session or str(d / "tg")
@@ -101,8 +101,24 @@ class Telegram:
         out = []
         async for d in c.iter_dialogs(limit=min(int(limit), 200)):
             kind = "user" if d.is_user else "group" if d.is_group else "channel"
-            out.append({"id": str(d.id), "name": d.name or "", "unread": d.unread_count, "kind": kind})
+            out.append({"id": str(d.id), "name": d.name or "", "unread": d.unread_count, "kind": kind,
+                        "last": d.date.timestamp() if d.date else 0})
         return {"chats": out}
+
+    async def contacts(self, limit: int = 300) -> dict:
+        """Признаки собеседников для объединения контактов: телефон и ник у личных чатов (то, что Telegram отдаёт самому
+        человеку — книга контактов и открытые профили). Группы и каналы не отдаём; тексты не трогаем."""
+        c = await self._client()
+        out = []
+        async for d in c.iter_dialogs(limit=min(int(limit), 500)):
+            if not d.is_user:
+                continue
+            e = d.entity
+            if getattr(e, "bot", False):
+                continue
+            out.append({"chat": str(d.id), "phone": getattr(e, "phone", "") or "",
+                        "nick": getattr(e, "username", "") or "", "name": d.name or ""})
+        return {"contacts": out}
 
     async def messages(self, chat: str = "", limit: int = 30) -> dict:
         c = await self._client()

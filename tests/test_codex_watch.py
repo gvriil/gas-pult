@@ -122,7 +122,7 @@ def test_launch_without_update_question(monkeypatch, tmp_path):
     monkeypatch.setenv("CODEX_HOME", str(tmp_path / "home"))
     h = harness.HARNESSES["codex"]
     cmd = (f"{fake} -c check_for_update_on_startup=false -a on-request -s workspace-write"
-           " -c notice.hide_rate_limit_model_nudge=true"
+           " -c notice.hide_rate_limit_model_nudge=true -c model_auto_compact_token_limit=250000"
            """ -c 'project_doc_fallback_filenames=["CLAUDE.md"]'""")          # правила проекта, если нет AGENTS.md
     assert h.launch("") == cmd
     assert h.launch(SID, resume=True) == f"{cmd} resume {SID}"

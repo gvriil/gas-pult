@@ -1,0 +1,6 @@
+# Границы функций: `git grep -n -W` и `git diff` показывают метод или раздел целиком. В html и js функции стоят без
+# отступа — git находит их сам.
+*.py diff=python
+*.sh diff=bash
+*.css diff=css
+*.md diff=markdown

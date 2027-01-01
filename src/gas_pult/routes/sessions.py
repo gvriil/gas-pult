@@ -24,6 +24,7 @@ import time
 import urllib.parse
 
 from gas_pult import (
+    askfull,
     chatlog,
     chatmode,
     ctxsnap,
@@ -40,6 +41,7 @@ from gas_pult import (
     webauth,
 )
 from gas_pult.access import NOTIFY_DONE
+from gas_pult.botparts.base import StartScreen
 from gas_pult.commands import in_space
 from gas_pult.panel.sessions import find_auth
 from gas_pult.routes.projects import list_sig, tasks_info
@@ -123,6 +125,9 @@ def activity(self, q: dict):
     out = panel.activity(str(q.get("w") or ""))
     if ids := [x for x in str(q.get("ids") or "").split(",") if x]:
         out = {**out, "outbox": outbox.states(panel.cfg.data, ids)}
+    if q.get("lost") == "1" and self.focused is None:   # не дошедшие сообщения окна — с любого устройства (28.12, P0)
+        mine = None if self.who()[1] == "owner" else self.terms_uid()      # владелец видит все, остальные — свои
+        out = {**out, "lost": outbox.lost(panel.cfg.data, str(q.get("w") or ""), mine)}
     return out
 
 
@@ -145,13 +150,21 @@ def screen(self, q: dict, w: dict):
     panel = self.panel
     lines = panel.tmux.screen(w["id"], 60)
     return {"lines": lines[-40:], "auth": find_auth(lines), "login": self.login_of(w, lines),
-            "ask": humanize.parse(lines, target=True)}     # карточка инструмента (#258), добавлено
+            "ask": ask_part(panel.pult.ask_full(w["id"], lines))}      # карточка просьбы (#258): что именно, целиком
+
+
+ASK_PART = 6000             # знаков просьбы в опросе экрана; длиннее — ``more``, остальное карточка берёт из /api/ask
+
+
+def ask_part(ask: dict | None) -> dict | None:
+    return askfull.short(ask, ASK_PART) if ask else None
 
 
 def ask(self, q: dict, w: dict):
-    """GET_W /api/ask — простой режим: вопрос Claude простыми словами и чипы"""
-    panel = self.panel
-    return {"ask": humanize.parse(panel.tmux.screen(w["id"], 60))}
+    """GET_W /api/ask — вопрос агента простыми словами, с текстом просьбы; ``full=1`` — весь текст («Прочитать
+    полностью»)"""
+    got = self.panel.pult.ask_full(w["id"])
+    return {"ask": got if str(q.get("full") or "") == "1" else ask_part(got)}
 
 
 def hint(self, q: dict, w: dict):
@@ -371,10 +384,15 @@ def send(self, b: dict, w: dict):
         panel.outbox_mark(mid, "failed", why)
         raise ValueError(why)
     baseline = panel.delivery_count(w, text)
+    payload = text if self.focused is None else panel.focus.mark_guest(w["id"], self.focused, text)
     try:
         with panel.pult.via(src):
-            dup = panel.send(w, text if self.focused is None else      # человек по ссылке — пометка агенту
-                             panel.focus.mark_guest(w["id"], self.focused, text), mid)
+            dup = panel.send(w, payload, mid)
+    except StartScreen as e:                           # 28.12, P0: окно на стартовом экране — не вставляем, а ждём
+        panel.events.event("queued", mid, w=w["id"], why=str(e)[:80])
+        panel.outbox_mark(mid, "queued", str(e))
+        panel.defer_send(w, payload, text, mid, baseline, src)
+        return {"ok": True, "dup": False, "id": mid, "state": "queued", "queued": True}
     except Exception as e:
         panel.events.event("send_error", mid, w=w["id"], err=f"{type(e).__name__}: {e}")
         panel.outbox_mark(mid, "failed", str(e))
@@ -461,6 +479,11 @@ def owner_decides(self, w: dict, **pick):
         raise PermissionError("Это решает владелец пульта: правило изменится для всех чатов")
 
 
+def asked(b: dict) -> dict:
+    """Отпечаток просьбы, которую человек прочитал: сменилась — нажатия не будет."""
+    return {"sig": str(b["sig"])[:40]} if b.get("sig") else {}
+
+
 def key(self, b: dict, w: dict):
     """POST_W /api/key"""
     panel = self.panel
@@ -470,7 +493,7 @@ def key(self, b: dict, w: dict):
         panel.owner_seen[w["id"]] = time.time()      # владелец пишет или отвечает — тестировщик увидит
     panel.check(w.get("profile") or "claude", self.terms_uid())   # сессия этого поставщика — для страны?
     done = self.product_pick(w, key=str(b.get("key", "")))
-    lines = panel.key(w, str(b.get("key", "")))
+    lines = panel.key(w, str(b.get("key", "")), **asked(b))
     done()                                          # ответ — в журнал, только если нажатие прошло (Н9)
     return {"lines": lines}
 
@@ -485,8 +508,7 @@ def select(self, b: dict, w: dict):
     owner_decides(self, w, n=str(b.get("n", "")), text=str(b.get("text", "")))
     go = b.get("go", True) is not False            # go: false — только выделить пункт
     done = self.product_pick(w, n=str(b.get("n", "")), text=str(b.get("text", ""))) if go else None
-    sig = {"sig": str(b["sig"])[:40]} if b.get("sig") else {}
-    lines = panel.select(w, str(b.get("text", "")), str(b.get("n", "")), go, **sig)
+    lines = panel.select(w, str(b.get("text", "")), str(b.get("n", "")), go, **asked(b))
     if done:
         done()                                      # ответ — в журнал, только если выбор прошёл (Н9)
     return {"lines": lines}

@@ -2,8 +2,10 @@
 мессенджер» первым пунктом настроек. Поведение в браузере проверено Playwright в PR."""
 from pathlib import Path
 
+_SIMPLE = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/simple.js").read_text(encoding="utf-8")   # T752
+
 WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
-INDEX = (WEB / "index.html").read_text(encoding="utf-8")
+INDEX = (WEB / "index.html").read_text(encoding="utf-8") + _SIMPLE
 JS = (WEB / "js/sattach.js").read_text(encoding="utf-8")
 SET = (WEB / "js/settings.js").read_text(encoding="utf-8")
 

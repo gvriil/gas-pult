@@ -10,7 +10,7 @@ const CSS = `
 .cn-search .inp { display: flex; align-items: center; gap: 8px; }
 .cn-search input { flex: 1; min-width: 0; }
 .cn-cat { margin-top: 4px; scroll-margin-top: calc(max(0px, var(--nz-top, 8px) - 8px) + 104px); }
-.cn-jump { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 2px; scrollbar-width: none; }
+.cn-jump { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 2px; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); padding-right: 28px; }   /* T719: край полосы тает — видно, что можно листать */
 .cn-jump::-webkit-scrollbar { display: none; }
 .cn-jump button { flex: none; min-height: 44px; padding: 4px 12px; border-radius: var(--radius-pill); border: 1px solid var(--border-subtle); background: var(--bg-surface); color: var(--text-secondary); font-size: calc(13px * var(--fz, 1)); }
 .cn-jump button[hidden] { display: none; }
@@ -19,7 +19,7 @@ const CSS = `
 @media (min-width: 900px) { .cn-cat .tiles { grid-template-columns: repeat(2, 1fr); } }
 .cn-cat .tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; row-gap: 0; align-items: center; min-height: 0; padding: 8px 12px; }
 .cn-cat .tile .tl-head { grid-column: 1; grid-row: 1; min-width: 0; }
-.cn-cat .tile .tl-head .tl-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cn-cat .tile .tl-head .tl-title { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }   /* T719: название — до двух строк, не «Почта для входа и о…» */
 .cn-cat .tile > small:not(.chip) { grid-column: 1; grid-row: 2; padding-left: 46px; margin-top: -4px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }   /* T584: пояснение — до двух строк, не обрезается на полуслове */
 .cn-cat .tile .chip, .cn-cat .tile small.chip { grid-column: 2; margin: 0; align-self: center; justify-self: end; }
 .cn-cat .tile .cn-st { margin-top: 0; }
@@ -62,8 +62,8 @@ export function remember(d) {
 // ---------- каталог ----------
 // Сегменты (владелец 19.12): что человеку нужно, а не как устроен каталог. Раздел каталога (cat) → сегмент; неизвестный → «Данные»
 export const SEGS = [["link", "Связь", ["messengers", "mail"]], ["models", "Модели и подписки", ["ai"]],   // «Связь» — первой (T575)
-  ["data", "Данные", ["docs", "research", "other"]], ["pc", "Компьютеры", []], ["biz", "Для бизнеса", []], ["dev", "Для разработчика", []],
-  ["harness", "Подключения harness и поставщиков", []]];     // только в Claude (аккаунт claude.ai) — свёрнутый блок внизу
+  ["data", "Данные", ["docs", "research", "other"]], ["pc", "Компьютеры", []], ["biz", "Для бизнеса", []], ["dev", "Для работы с кодом", []],
+  ["harness", "Только в Claude", []]];     // только в Claude (аккаунт claude.ai) — свёрнутый блок внизу
 // Разработческое — отдельная группа (решение 0015): серверы MCP, трекеры и репозитории, свой сервер; видна в режиме разработчика
 const DEV_IDS = new Set(["github", "linear", "atlassian", "context7", "http", "stdio"]);
 export const segOf = (cat, id = "") => DEV_IDS.has(id) ? "dev" : (SEGS.find((s) => s[2].includes(cat)) || SEGS[2])[0];
@@ -111,7 +111,7 @@ function items(d) {
   }
   // Один сервис — одна строка. Где у сервиса несколько способов (сервер пульта и коннектор claude.ai), строка одна, а способ
   // выбирается в карточке (рекомендуемый — сервер пульта: работает с любым агентом). Коннекторы, у которых другого способа нет,
-  // — отдельный свёрнутый блок «Подключения harness и поставщиков»: они работают только в Claude и не мешают основному списку.
+  // — отдельный свёрнутый блок «Только в Claude»: они работают только в Claude и не мешают основному списку.
   const wayOf = {};
   (d.connectors || []).forEach((c, i) => { const k = c.alt ? (d.presets || []).findIndex((p) => p.id === c.alt) : -1; if (k >= 0) wayOf[k] = i; });
   (d.presets || []).forEach((p, i) => {
@@ -122,7 +122,7 @@ function items(d) {
       st: st === "off" && viaClaude ? "on" : st, any: p.providers === "all", ways: way !== undefined });
   });
   (d.connectors || []).forEach((c, i) => { if (!Object.values(wayOf).includes(i)) out.push({ cat: c.cat || "other", attr: `data-c="${i}"`, id: c.id, title: c.title, about: c.about, st: connSt(c), claude: true, harness: true }); });
-  const msgSection = PERS();   // у владельца Telegram, WhatsApp и MAX — в «Мессенджерах» (js/messengers.js)
+  const msgSection = CHAN();   // у владельца Telegram, WhatsApp и MAX — в «Мессенджерах» (js/messengers.js)
   for (const c of d.cards || []) if (!(msgSection && ["telegram", "whatsapp", "max"].includes(c.id)) && !(ex && ["claude", "openai"].includes(c.id))) out.push({ cat: c.cat || "other", attr: `data-card="${esc(c.id)}"`, id: c.id, title: c.title, about: c.about, st: c.state === "off" ? "no" : "info" });
   return out;
 }
@@ -176,7 +176,7 @@ export function appleGroup(d) {
     : off(title, "Нужен ваш Mac с мостом «Компьютеры» — пока только у владельца", hay + " apple мак mac", id);
   const tiles = [
     entry("icloud", "Календарь iCloud", meta?.space ? "Apple ID и пароль приложения — только чтение; хранится у вашего пространства" : "Apple ID и пароль приложения — только чтение; пароль хранится у вас", "календарь icloud apple события"),
-    PERS() ? entry("mailicloud", "Почта iCloud", "адрес и пароль приложения; письма читаются, отправка — после «Да»", "почта icloud apple письма mail")
+    CHAN() ? entry("mailicloud", "Почта iCloud", "адрес и пароль приложения; письма читаются, отправка — после «Да»", "почта icloud apple письма mail")
       : off("Почта iCloud", "Почту подключает владелец пульта", "почта icloud apple письма mail", "mail"),
     mac("Напоминания", "через ваш Mac: читать списки, новое — после «Да»", "напоминания reminders задачи", "reminders"),
     mac("Заметки", "через ваш Mac: читать, новая — после «Да»", "заметки notes", "notes"),
@@ -189,7 +189,8 @@ export function goTiles(id, d) {
   if (id === "link" && meta?.role !== "viewer") return [
     typeof isGuest === "function" && isGuest() ? entry("tg", "Telegram", "ответы помощника — в телефон, даже когда страница закрыта", "бот уведомления") : "",
     entry("email", "Почта для входа и оповещений", "вход по коду из письма, второй фактор, письма о важном", "email письмо вход"),
-    entry("push", "Уведомления на телефон", "когда помощник ответил или ждёт вас", "пуш уведомления телефон")].join("");
+    entry("push", "Уведомления на телефон", "когда помощник ответил или ждёт вас", "пуш уведомления телефон"),
+    meta?.space && CHAN() ? entry("mailbox", "Почта: Gmail, Яндекс, Mail.ru", "адрес и пароль приложения; помощник читает письма, отправка — после «Да»", "почта gmail google яндекс yandex mail.ru мейл письма ящик") : ""].join("");
   if (id === "data" && meta?.space && ["member", "admin"].includes(meta?.role)) return [   // «Данные» человека пространства (0015)
     entry("gcal", "Календарь Google", "по ссылке iCal — только чтение; ссылка хранится у вашего пространства", "календарь google ical события встречи"),
     `<div class="tile cn-off" aria-disabled="true" data-s="диск документы файлы"><div class="tl-head">${mono("Диск", "drive")}<span class="tl-title">Диск и документы</span></div><small>В пространстве их подключает владелец</small>${askBtn("Диск и документы")}</div>`].join("");
@@ -217,7 +218,7 @@ export function render(box, d, keep) {
       else if (g.dataset.go === "tg") part("invite").then((m) => m.tgConnect());
       else if (g.dataset.go === "smcp") part("spacemcp").then((m) => m.open());
       else if (g.dataset.go === "icloud") part("calkeys").then((m) => m.icloudSheet(() => typeof loadMcp === "function" && loadMcp(true), { space: !!meta?.space }));
-      else if (g.dataset.go === "mailicloud") part("mailbox").then((m) => m.open());
+      else if (g.dataset.go === "mailicloud" || g.dataset.go === "mailbox") part("mailbox").then((m) => m.open());
       else if (g.dataset.go === "gcal") part("spacemcp").then((m) => m.open("", "gcal"));
     });
   }
@@ -242,6 +243,7 @@ export function render(box, d, keep) {
     ${sharedBlock(d)}
     ${d.needs_space ? `<p class="note cn-needs">${esc(d.needs_space)}</p>` : ""}
     ${bad.map((s) => `<div class="card cn-bad" data-s="${esc(low(s.name))}" style="margin-top:8px;cursor:default"><div class="row">${LOGOS?.byName(s.name) || ""}<span class="name" style="flex:1">${esc(pname(s))}</span><span class="chip bad">${/auth/i.test(s.state) ? "нужен вход" : "ошибка"}</span>
+      <button class="btn ghost sm" type="button" data-recheck="1" style="width:auto">Проверить</button>
       <button class="btn danger sm rm-inline" data-rm="${srv.indexOf(s)}">Отключить</button></div>
       <p class="note" style="margin:6px 0 0" data-why>${/auth/i.test(s.state) ? "Нужно войти заново: откройте сервис и подтвердите вход, затем нажмите «Проверить все»." : "Не удалось связаться с сервисом. Проверьте ключ или адрес и нажмите «Проверить все»; если не помогает — «Отключить» и подключите заново."}</p></div>`).join("")}
     ${SEGS.map(([id, title]) => {
@@ -304,7 +306,7 @@ export function filter(box) {
 // Карточка без кнопки «Подключить»: официальный путь или «не поддерживается» — и почему.
 export function card(d, id) {
   const c = (d.cards || []).find((x) => x.id === id); if (!c) return;
-  if (id === "mail" && PERS()) return part("mailbox").then((m) => m.open());   // ящик подключается здесь
+  if (id === "mail" && CHAN()) return part("mailbox").then((m) => m.open());   // ящик подключается здесь
   sSheet("int.card", c.title, `<div class="hero">${mono(c.title, c.id)}<h2 class="serif">${esc(c.title)}</h2></div>
     <div class="result ${c.state === "off" ? "bad" : "wait"}">${ic(c.state === "off" ? "warn" : "info")}<span>${esc(c.about)}</span></div>
     <p class="note">Пульт подключает сервисы только официальными способами — по правилам самого сервиса.</p>

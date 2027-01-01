@@ -22,6 +22,7 @@ import uuid
 from http.server import ThreadingHTTPServer
 
 import pytest
+from fakeproc import guard
 
 from gas_pult import space_projects, spaces, tenants, transcripts, webapp, webauth
 from gas_pult.config import Config
@@ -74,6 +75,7 @@ def world(tmp_path, monkeypatch):
     fake = tmp_path / "bin" / "claude"
     fake.parent.mkdir()
     fake.write_text("#!/usr/bin/env bash\nwhile true; do printf '❯ '; read -r line; echo \"got: $line\"; done\n")
+    guard(fake)
     fake.chmod(0o755)
     monkeypatch.setattr(tenants, "tmux_of", lambda slug, session="main", base_root=None:
                         Tmux("main", socket=socks[slug], home=str(root / slug / "home")))

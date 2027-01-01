@@ -5,11 +5,14 @@
 """
 
 import json
+from pathlib import Path
 
 import pytest
 
 from gas_pult import approvals, drafts
 from gas_pult.connectors import _core
+
+_SIMPLE = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/simple.js").read_text(encoding="utf-8")   # T752
 
 KEY = "test" + "-key-" + "fedcba9876543210"                 # заведомо не настоящий
 
@@ -157,7 +160,7 @@ def test_bridge_reply_to_outcome():
 def test_panel_status_cards_wired():
     from pathlib import Path
     web = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
-    js, page = (web / "js/drafts.js").read_text(), (web / "index.html").read_text()
+    js, page = (web / "js/drafts.js").read_text(), (web / "index.html").read_text() + _SIMPLE
     assert 'api("/api/drafts/retry"' in js and "Подтверждение истекло — нажмите «Да» ещё раз" in js
     assert "Подтверждено — ждёт агента" in js and "Не удалось" in js and "Выполнено" in js
     assert "SIM.drf?.status?.()" in page
