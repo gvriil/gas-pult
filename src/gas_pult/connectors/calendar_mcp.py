@@ -26,6 +26,8 @@ Google API Limited Use: данные календарей Google (ссылка �
 from __future__ import annotations
 
 import base64
+import contextlib
+import contextvars
 import json
 import os
 import re
@@ -64,12 +66,35 @@ _GOOGLE_HOSTS = ("calendar.google.com", "www.google.com")
 
 
 # ---------- календари и пароли ----------
+_ALSO: contextvars.ContextVar[tuple[Path, ...]] = contextvars.ContextVar("calendar_also", default=())
+
+
 def _key_dir() -> Path:
     return Path(os.environ.get("GAS_CAL_KEY_DIR") or _core.SECRETS_DIR).expanduser()
 
 
+@contextlib.contextmanager
+def also(*dirs: Path):
+    """Ещё папки ключей — на время блока: «Сегодня» видит календари, подключённые кнопкой в «Подключениях». Окнам
+    агентов так ничего не открывается: у них свои процессы и своя ``GAS_CAL_KEY_DIR``."""
+    mark = _ALSO.set(tuple(Path(d) for d in dirs))
+    try:
+        yield
+    finally:
+        _ALSO.reset(mark)
+
+
+def _key_files() -> list[Path]:
+    """Файлы календарей: своя папка — первой; одно имя в двух папках — один календарь."""
+    seen: dict[str, Path] = {}
+    for d in dict.fromkeys((_key_dir(), *_ALSO.get())):
+        for p in sorted(d.glob("calendar-*.json")):
+            seen.setdefault(p.name, p)
+    return list(seen.values())
+
+
 def calendars() -> list[str]:
-    found = [p for p in _key_dir().glob("calendar-*.json") if _NAME.match(p.name[9:-5])]
+    found = [p for p in _key_files() if _NAME.match(p.name[9:-5])]
     if os.environ.get("GAS_CAL_SKIP_GOOGLE") == "1":
         found = [p for p in found if not _core.google_calendar(_core.load_json(p))]
     return sorted(p.name[9:-5] for p in found)
@@ -88,7 +113,7 @@ def _cal(name: str | None) -> tuple[str, dict]:
     name = str(name).strip().lower()
     if not _NAME.match(name):
         raise _core.ToolError("неверное имя календаря (латиница, цифры, - и _)")
-    p = _key_dir() / f"calendar-{name}.json"
+    p = next((f for f in _key_files() if f.name == f"calendar-{name}.json"), _key_dir() / f"calendar-{name}.json")
     try:
         cfg = json.loads(p.read_text(encoding="utf-8"))
     except OSError:
@@ -115,7 +140,7 @@ def _secrets(cfg: dict | None = None) -> list[str]:
     """Что прятать: пароли приложений, секретные ссылки iCal (и их путь), файлы календарей целиком."""
     found = [cfg] if cfg else []
     out = []
-    for p in _key_dir().glob("calendar-*.json"):
+    for p in _key_files():
         try:
             raw = p.read_text(encoding="utf-8").strip()
             out.append(raw)

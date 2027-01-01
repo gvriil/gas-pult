@@ -9,7 +9,8 @@
 без ответа). Каждая строка — ``{text, source: {kind, label, url?}}``; строка без источника не показывается.
 
 Источники человек выбирает сам (экран выбора в панели, ``Prefs``); пока не выбрал — подключённое по умолчанию:
-ящики Gmail, все календари, GitHub (если задан ``digest_github``), Linear (если есть ключ), пульт.
+ящики Gmail, все календари, GitHub (если задан ``digest_github``), Linear (если есть ключ), пульт. Отвечают источники
+по секундам каждый, поэтому спрашиваем все сразу (``collect``): ждём самого медленного, а не сумму.
 
 Правило тишины: вне утра бот будит только по деньгам, безопасности и срыву срока (``urgent``, ``notifylevel.wakes``);
 остальное ждёт брифинга. Что срочного прислали ночью — строка вывода «Ночью срочного не было» или «Ночью — N срочных».
@@ -17,21 +18,23 @@
 
 from __future__ import annotations
 
+import contextvars
 import json
 import re
 import subprocess
 import time
 import urllib.parse
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timedelta
+from functools import partial
 from pathlib import Path
 
-from gas_pult import alerts, digest, store
+from gas_pult import alerts, config, digest, store
+from gas_pult.reminders import day_words
 
-# id → подпись; «скоро» — видно на экране выбора, но не подключается
 SOURCES = {"mail": "Почта", "calendar": "Календарь", "linear": "Задачи Linear", "github": "GitHub",
-           "pult": "Пульт: окна, задачи, «Ждут «да»»", "messengers": "Мессенджеры",
-           "apple": "Apple: почта и календарь iCloud"}
-SOON = {"apple"}
+           "pult": "Пульт: окна, задачи, «Ждут «да»»", "messengers": "Мессенджеры"}      # id → подпись
+CAL_TITLES = {"icloud": "iCloud", "google": "Google", "yandex": "Яндекс", "nextcloud": "Nextcloud"}
 MAX_ROWS = 6                                     # строк на блок: один экран телефона
 MAIL_MAX = 5
 URGENT_EVERY = 30 * 60                           # как часто вне утра проверять срочное
@@ -77,6 +80,20 @@ def rows(items) -> list[dict]:
     return [x for x in items if x]
 
 
+# ---------- все источники сразу ----------
+def _go(pool: ThreadPoolExecutor, job) -> Future:
+    """Задание в пул — со своим контекстом (``contextvars``): папки ключей календаря и почты видны и в потоке."""
+    return pool.submit(contextvars.copy_context().run, job)
+
+
+def at_once(jobs: list) -> list:
+    """Выполнить задания одновременно, ответы — в порядке заданий."""
+    if len(jobs) < 2:
+        return [job() for job in jobs]
+    with ThreadPoolExecutor(min(8, len(jobs)), thread_name_prefix="brief") as pool:
+        return [f.result() for f in [_go(pool, job) for job in jobs]]
+
+
 # ---------- выбор источников: у каждого свой ----------
 # ---------- расписание: время, дни недели, часовой пояс — у каждого свои ----------
 # Владелец 18.11: «руководитель сам выбирает время и периодичность; по умолчанию — 07:30». По умолчанию — рабочие дни.
@@ -120,7 +137,8 @@ def due(sched: dict, now: datetime, last: str) -> str:
 
 
 class Prefs:
-    """``brief_prefs.json`` (0600): uid → {sources, boxes, calendars, chosen, time, days, tz, sent, saved}."""
+    """``brief_prefs.json`` (0600): uid → {sources, boxes, calendars, seen_cal, chosen, time, days, tz, sent, saved}.
+    ``seen_cal`` — календари, о которых человек уже решил: их показать больше не предлагаем."""
 
     def __init__(self, path: Path):
         self.path = path
@@ -141,12 +159,25 @@ class Prefs:
             store.save(self.path, d, ensure_ascii=False)
         return rec
 
-    def set(self, uid, sources: list, boxes: list | None = None, calendars: list | None = None) -> dict:
+    def set(self, uid, sources: list, boxes: list | None = None, calendars: list | None = None,
+            seen: list | None = None) -> dict:
+        """Выбор с экрана источников; ``seen`` — какие календари были на экране."""
         bad = [s for s in sources if s not in SOURCES]
         if bad:
             raise ValueError("неизвестный источник: " + ", ".join(map(str, bad)))
-        return self._put(uid, sources=[s for s in SOURCES if s in sources and s not in SOON], chosen=True,
-                         boxes=[str(b) for b in boxes or []], calendars=[str(c) for c in calendars or []])
+        return self._put(uid, sources=[s for s in SOURCES if s in sources], chosen=True,
+                         boxes=[str(b) for b in boxes or []], calendars=[str(c) for c in calendars or []],
+                         **({} if seen is None else {"seen_cal": [str(c) for c in seen]}))
+
+    def offer(self, uid, names: list[str], yes: bool) -> dict:
+        """Ответ на «Показывать события?»: «Показывать» — календари добавляются к выбору; «Не нужно» — не спрашиваем."""
+        rec = self.get(uid)
+        seen = list(dict.fromkeys([*(rec.get("seen_cal") or []), *names]))
+        if not yes:
+            return self._put(uid, seen_cal=seen)
+        src = {*(rec.get("sources") or []), "calendar"}
+        return self._put(uid, seen_cal=seen, sources=[s for s in SOURCES if s in src],
+                         calendars=list(dict.fromkeys([*(rec.get("calendars") or []), *names])))
 
     def set_schedule(self, uid, time_: str, every: str = "workdays", days: list | None = None,
                      tz: str = "") -> dict:
@@ -169,6 +200,25 @@ class Prefs:
         self._put(uid, sent=day)
 
 
+def cal_title(name: str) -> str:
+    """Имя календаря для человека: «icloud» → «iCloud»; своё имя — как есть."""
+    return CAL_TITLES.get(name, name)
+
+
+def _cal_dirs() -> list[Path]:
+    """Ключи календарей, подключённых кнопкой в «Подключениях» (у каждого сервиса своя папка): iCloud, Google."""
+    return sorted((config.config_dir() / "integrations").glob("*.calendar"))
+
+
+def new_calendars(prefs: dict, avail: dict) -> list[str]:
+    """Календари, подключённые уже после выбора источников: сами не включаем (события уйдут и в утреннюю сводку) —
+    спрашиваем один раз."""
+    if not prefs.get("chosen"):
+        return []
+    known = {*(prefs.get("seen_cal") or []), *(prefs.get("calendars") or [])}
+    return [c for c in avail.get("calendars") or [] if c not in known]
+
+
 def available(cfg) -> dict:
     """Что можно подключить на этом сервере: ящики, календари, есть ли ключ Linear и GitHub."""
     from gas_pult.connectors import _core, calendar_mcp, mail_mcp
@@ -189,8 +239,11 @@ def available(cfg) -> dict:
         msg = [{"id": s, "title": messengers.TITLES[s]} for s in messengers.connected()]
     except Exception:
         msg = []
-    return {"boxes": boxes, "calendars": calendar_mcp.calendars(), "calkeys": keys, "messengers": msg,
-            "linear": (_core.SECRETS_DIR / "linear.token").is_file(), "github": bool(getattr(cfg, "digest_github", ""))}
+    with calendar_mcp.also(*_cal_dirs()):
+        cals = calendar_mcp.calendars()
+    return {"boxes": boxes, "calendars": cals, "cal_titles": {c: cal_title(c) for c in cals}, "calkeys": keys,
+            "messengers": msg, "linear": (_core.SECRETS_DIR / "linear.token").is_file(),
+            "github": bool(getattr(cfg, "digest_github", ""))}
 
 
 def chosen(prefs: dict, avail: dict) -> dict:
@@ -239,61 +292,69 @@ def unanswered(inbox: list[dict], sent: list[dict], user: str) -> list[dict]:
     return out
 
 
+def _letters(b: str, since: str) -> tuple[list[dict], dict]:
+    """Один ящик: письма без ответа и состояние; недоступен — строка «не подключён», без падения брифинга."""
+    from gas_pult.connectors import mail_mcp
+    try:
+        _, cfg = mail_mcp._box(b)
+        inbox = mail_mcp.list_messages({"box": b, "since": since, "limit": 50})["rows"]
+        sent = []
+        folders = mail_mcp.list_folders({"box": b})["folders"]
+        folder = next((f["name"] for f in folders if f.get("role") == "отправленные"), "")
+        if folder:
+            sent = mail_mcp.list_messages({"box": b, "since": since, "limit": 100, "folder": folder})["rows"]
+    except Exception as e:
+        return [], {"id": "mail:" + b, "label": "Почта · " + b, "state": "error", "note": str(e)[:200]}
+    gmail, items = cfg["imap_host"] == "imap.gmail.com", []
+    letters = [m for m in unanswered(inbox, sent, cfg["user"]) if not m["auto"] or urgent(m.get("subject", ""))]
+    for m in letters[:MAIL_MAX]:
+        mid = m.get("message_id") or m["uid"]
+        items.append({"kind": "mail", "key": digest.key("mail", b, mid), "box": b, "uid": m["uid"],
+                      "from": _name(m.get("from", "")), "subject": m.get("subject") or "(без темы)",
+                      "date": m.get("date", ""), "gmail": gmail,
+                      "url": gmail_url(cfg["user"], mid) if gmail and m.get("message_id") else "",
+                      "cat": urgent(m.get("subject", "")), "auto": m["auto"]})
+    return items, {"id": "mail:" + b, "label": ("Gmail · " if gmail else "Почта · ") + b, "state": "ok"}
+
+
 def mail_items(boxes: list[str], since: str) -> tuple[list[dict], list[dict]]:
     """Решения «ответить на письмо» по ящикам и состояние источника (по ящику)."""
-    from gas_pult.connectors import mail_mcp
-    items, status = [], []
-    for b in boxes:
-        try:
-            _, cfg = mail_mcp._box(b)
-            inbox = mail_mcp.list_messages({"box": b, "since": since, "limit": 50})["rows"]
-            sent = []
-            folders = mail_mcp.list_folders({"box": b})["folders"]
-            folder = next((f["name"] for f in folders if f.get("role") == "отправленные"), "")
-            if folder:
-                sent = mail_mcp.list_messages({"box": b, "since": since, "limit": 100, "folder": folder})["rows"]
-        except Exception as e:                   # ящик недоступен — строка «не подключён», без падения брифинга
-            status.append({"id": "mail:" + b, "label": "Почта · " + b, "state": "error", "note": str(e)[:200]})
-            continue
-        gmail = cfg["imap_host"] == "imap.gmail.com"
-        status.append({"id": "mail:" + b, "label": ("Gmail · " if gmail else "Почта · ") + b, "state": "ok"})
-        letters = [m for m in unanswered(inbox, sent, cfg["user"]) if not m["auto"] or urgent(m.get("subject", ""))]
-        for m in letters[:MAIL_MAX]:
-            mid = m.get("message_id") or m["uid"]
-            items.append({"kind": "mail", "key": digest.key("mail", b, mid), "box": b, "uid": m["uid"],
-                          "from": _name(m.get("from", "")), "subject": m.get("subject") or "(без темы)",
-                          "date": m.get("date", ""), "gmail": gmail,
-                          "url": gmail_url(cfg["user"], mid) if gmail and m.get("message_id") else "",
-                          "cat": urgent(m.get("subject", "")), "auto": m["auto"]})
-    return items, status
+    got = at_once([partial(_letters, b, since) for b in boxes])
+    return [x for items, _ in got for x in items], [st for _, st in got]
 
 
 # ---------- календарь: сегодня ----------
-def calendar_rows(names: list[str], day: str) -> tuple[list[dict], list[dict]]:
+def _events(n: str, day: str) -> tuple[list[dict], dict]:
+    """Один календарь: события дня и состояние; не ответил — строка «не подключён»."""
     from gas_pult.connectors import calendar_mcp
-    out, status = [], []
-    for n in names:
-        try:
-            got = calendar_mcp.list_events({"calendar": n, "from": day, "to": day, "limit": 30})
-        except Exception as e:
-            status.append({"id": "calendar:" + n, "label": "Календарь · " + n, "state": "error", "note": str(e)[:200]})
-            continue
-        status.append({"id": "calendar:" + n, "label": "Календарь · " + n, "state": "ok"})
-        try:
-            google = calendar_mcp._cal(n)[1]["google"]
-        except Exception:
-            google = False
-        y, mth, d = day.split("-")
-        for e in got.get("events", []):
-            t = e.get("start", "")
-            hm = t[11:16] if len(t) > 10 else ""
-            end = e.get("end", "")[11:16] if len(e.get("end", "")) > 10 else ""
-            when = f"{hm}–{end}" if hm and end else hm or "весь день"
-            day_url = f"https://calendar.google.com/calendar/r/day/{y}/{int(mth)}/{int(d)}"
-            url = e.get("url") or (day_url if google else "")
-            out.append(row(f"{when} · {e.get('summary', '')}" + (f" · {e['location']}" if e.get("location") else ""),
-                           {"kind": "calendar", "label": "Календарь · " + n, "url": url}, at=hm))
-    return rows(out), status
+    label = "Календарь · " + cal_title(n)
+    try:
+        got = calendar_mcp.list_events({"calendar": n, "from": day, "to": day, "limit": 30})
+    except Exception as e:
+        return [], {"id": "calendar:" + n, "label": label, "state": "error", "note": str(e)[:200]}
+    try:
+        google = calendar_mcp._cal(n)[1]["google"]
+    except Exception:
+        google = False
+    y, mth, d = day.split("-")
+    day_url = f"https://calendar.google.com/calendar/r/day/{y}/{int(mth)}/{int(d)}"
+    out = []
+    for e in got.get("events", []):
+        t = e.get("start", "")
+        hm = t[11:16] if len(t) > 10 else ""
+        end = e.get("end", "")[11:16] if len(e.get("end", "")) > 10 else ""
+        when = f"{hm}–{end}" if hm and end else hm or "весь день"
+        out.append(row(f"{when} · {e.get('summary', '')}" + (f" · {e['location']}" if e.get("location") else ""),
+                       {"kind": "calendar", "label": label, "url": e.get("url") or (day_url if google else "")}, at=hm))
+    return rows(out), {"id": "calendar:" + n, "label": label, "state": "ok"}
+
+
+def calendar_rows(names: list[str], day: str) -> tuple[list[dict], list[dict]]:
+    """События дня из выбранных календарей — по времени, а не по календарям: блок показывает первые ``MAX_ROWS``."""
+    from gas_pult.connectors import calendar_mcp
+    with calendar_mcp.also(*_cal_dirs()):
+        got = at_once([partial(_events, n, day) for n in names])
+    return sorted((r for items, _ in got for r in items), key=lambda r: r.get("at") or ""), [st for _, st in got]
 
 
 # ---------- GitHub: слитые PR ----------
@@ -331,7 +392,8 @@ def linear(since: str, today: str, http=None) -> tuple[list[dict], list[dict]]:
                 {"kind": "linear", "label": "Linear · " + n["identifier"], "url": n.get("url")}) for n in nodes("done")]
     late = [row(f"{n['identifier']} — {digest.cut(n['title'], 90)}",
                 {"kind": "linear", "label": "Linear · " + n["identifier"], "url": n.get("url")},
-                why=f"срок {n['dueDate']} прошёл, статус «{(n.get('state') or {}).get('name', '?')}»", cat="deadline")
+                cat="deadline", why=f"срок {day_words(n['dueDate'], today)} прошёл, статус "
+                                    f"«{(n.get('state') or {}).get('name', '?')}»")
             for n in nodes("late")]
     return rows(done), rows(late)
 
@@ -359,7 +421,8 @@ def pult_tasks(items: list[dict], since_ts: float, today: str) -> tuple[list[dic
     src = lambda t: {"kind": "pult", "label": "Задачи пульта", "url": t.get("link")}   # noqa: E731
     items = [t for t in items if t.get("scope") != "personal"]     # личное — не в рабочую сводку (reminders.py)
     done = [row(t["title"], src(t)) for t in items if t.get("status") == "done" and (t.get("done_at") or 0) >= since_ts]
-    late = [row(t["title"], src(t), why=f"срок {t['due']} прошёл; дальше: {t.get('next') or '—'}", cat="deadline")
+    late = [row(t["title"], src(t), cat="deadline",
+                why=f"срок {day_words(t['due'], today)} прошёл; дальше: {t.get('next') or '—'}")
             for t in items if tasks.overdue(t, today)]
     return rows(done), rows(late)
 
@@ -410,29 +473,54 @@ def assemble(*, now: datetime, done=(), failed=(), today=(), decisions=(), statu
     return {"at": now.replace(tzinfo=None).isoformat(timespec="minutes"), "headline": headline(len(dec), night),
             "done": cut(done), "failed": cut(failed), "today": sorted(cut(today), key=lambda r: r.get("at") or ""),
             "decisions": dec, "more": {k: v for k, v in more.items() if v}, "sources": list(status),
-            "sel": sel or {}}
+            "night": night, "sel": sel or {}}
 
 
-def collect(cfg, *, sel: dict, digest_items: list[dict], tasks_list: list[dict], now: datetime, night: int = 0,
+def without(b: dict, key: str) -> dict:
+    """Тот же брифинг без решённого пункта: ради одной строки весь не пересобираем."""
+    dec = [r for r in b.get("decisions") or [] if r.get("key") != key]
+    return {**b, "decisions": dec, "headline": headline(len(dec), int(b.get("night") or 0))}
+
+
+def collect(cfg, *, sel: dict, digest_items, tasks_list: list[dict], now: datetime, night: int = 0,
             fresh=None) -> dict:
-    """Собрать брифинг из выбранных источников. ``digest_items`` — пункты сводки (бот или панель собрали сами);
-    ``fresh`` — фильтр отложенных/закрытых (``Digest.fresh``), он же запоминает пункты для кнопок."""
+    """Собрать брифинг из выбранных источников. ``digest_items`` — пункты сводки: список или функция, которая их
+    соберёт (тогда — вместе с остальными источниками); ``fresh`` — фильтр отложенных/закрытых (``Digest.fresh``), он
+    же запоминает пункты для кнопок."""
     src = set(sel.get("sources") or [])
-    since_d = (now - timedelta(days=1)).date().isoformat()
+    ago = now - timedelta(days=1)
+    since_d = ago.date().isoformat()
     day = now.date().isoformat()
+    owner = getattr(cfg, "digest_github", "") or ""
     done, failed, today, dec_items, status = [], [], [], [], []
+    jobs = {}
+    if "mail" in src and sel.get("boxes"):
+        jobs["mail"] = partial(mail_items, sel["boxes"], since_d)
+    if "calendar" in src and sel.get("calendars"):
+        jobs["calendar"] = partial(calendar_rows, sel["calendars"], day)
+    if "github" in src:
+        jobs["ci"] = partial(alerts.main_ci, now=now.timestamp())
+        if owner:
+            jobs["merged"] = partial(merged, owner, since_d)
+    if "linear" in src:
+        jobs["linear"] = partial(linear, since_d, day)
+    if "messengers" in src:
+        jobs["messengers"] = partial(messenger_rows, ago.timestamp())
+    with ThreadPoolExecutor(max(1, len(jobs)), thread_name_prefix="brief") as pool:
+        got = {k: _go(pool, job) for k, job in jobs.items()}
+        digest_items = digest_items() if callable(digest_items) else digest_items
 
     def off(sid: str):
         status.append({"id": sid, "label": SOURCES[sid], "state": "off"})
 
     if "mail" in src and sel.get("boxes"):
-        items, st = mail_items(sel["boxes"], since_d)
+        items, st = got["mail"].result()
         dec_items += items
         status += st
     elif "mail" in src:
         status.append({"id": "mail", "label": SOURCES["mail"], "state": "none", "note": "ящик не подключён"})
     if "calendar" in src and sel.get("calendars"):
-        r, st = calendar_rows(sel["calendars"], day)
+        r, st = got["calendar"].result()
         today += r
         status += st
     elif "calendar" in src:
@@ -440,11 +528,10 @@ def collect(cfg, *, sel: dict, digest_items: list[dict], tasks_list: list[dict],
                        "note": "календарь не подключён — «Подключения» → «Календари»"})
     pr_items = [x for x in digest_items if x["kind"] == "pr"]
     if "github" in src:
-        owner = getattr(cfg, "digest_github", "")
         try:
             if not owner:
                 raise RuntimeError("не задан digest_github в настройках")
-            done += merged(owner, since_d)
+            done += got["merged"].result()
             status.append({"id": "github", "label": SOURCES["github"], "state": "ok"})
         except (RuntimeError, OSError, ValueError, KeyError, subprocess.TimeoutExpired) as e:
             status.append({"id": "github", "label": SOURCES["github"], "state": "error", "note": str(e)[:200]})
@@ -455,7 +542,7 @@ def collect(cfg, *, sel: dict, digest_items: list[dict], tasks_list: list[dict],
                                   why="CI красный — проверки не прошли"))
             else:
                 dec_items.append(x)
-        if (m := alerts.main_ci(now=now.timestamp())) and m.get("red"):   # красный main — его никто не видит
+        if (m := got["ci"].result()) and m.get("red"):   # красный main — его никто не видит
             failed.append(row(alerts.ci_line(m, now.timestamp()), {"kind": "github", "label": "GitHub · CI main",
                                                                    "url": m.get("url")},
                               why="поломка уже в main — чинить до новых слияний"))
@@ -463,7 +550,7 @@ def collect(cfg, *, sel: dict, digest_items: list[dict], tasks_list: list[dict],
         off("github")
     if "linear" in src:
         try:
-            d, f = linear(since_d, day)
+            d, f = got["linear"].result()
             done += d
             failed += f
             status.append({"id": "linear", "label": SOURCES["linear"], "state": "ok"})
@@ -473,14 +560,14 @@ def collect(cfg, *, sel: dict, digest_items: list[dict], tasks_list: list[dict],
         off("linear")
     if "messengers" in src:
         try:
-            r, st = messenger_rows((now - timedelta(days=1)).timestamp())
+            r, st = got["messengers"].result()
             today += r
             status += st or [{"id": "messengers", "label": SOURCES["messengers"], "state": "none",
                               "note": "мессенджер не подключён — «Подключения» → «Мессенджеры»"}]
         except Exception as e:                   # мост не ответил — брифинг без мессенджеров
             status.append({"id": "messengers", "label": SOURCES["messengers"], "state": "error", "note": str(e)[:200]})
     if "pult" in src:
-        d, f = pult_tasks(tasks_list, (now - timedelta(days=1)).timestamp(), day)
+        d, f = pult_tasks(tasks_list, ago.timestamp(), day)
         done += d
         failed += f
         dec_items += [x for x in digest_items if x["kind"] != "pr"]

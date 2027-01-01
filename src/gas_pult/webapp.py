@@ -3153,6 +3153,16 @@ def serve(cfg: Config, port: int = 8765, use_tunnel: bool = False, url: str | No
                 print("прогрев «Входящих»:", e, flush=True)
     threading.Thread(target=warm_inbox, daemon=True, name="inbox-warm-loop").start()
 
+    def warm_brief():                                      # и «Сегодня»: собрано до того, как его откроют (01.01)
+        time.sleep(10)
+        while True:
+            try:
+                panel.brief_warm()
+            except Exception as e:
+                print("прогрев «Сегодня»:", type(e).__name__, e, flush=True)
+            time.sleep(600)
+    threading.Thread(target=warm_brief, daemon=True, name="brief-warm-loop").start()
+
     def digest():                                          # черновики из новых чатов и заметок — у кого включено
         from gas_pult import digests
         while True:

@@ -11,7 +11,11 @@ const DAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const EVERY_T = { workdays: "Рабочие дни", daily: "Каждый день", custom: "Выбрать дни" };
 const BLOCKS = [["done", "Сделано", "check"], ["failed", "Не выполнено", "warn"]];   // идут после «Ждут вашего Да» и «Сегодня»
 const TIME = /^((?:\d{1,2}:\d{2}(?:–\d{1,2}:\d{2})?)|весь день) · /;   // «10:00–10:30 · Планёрка» → время слева
-let D = null;                                         // ответ /api/brief: {brief, sel, schedule, avail, tour}
+let D = null;                                         // ответ /api/brief: {brief, sel, schedule, avail, tour, offer}
+const dayWords = (s) => {                             // «2026-12-18» → «18 декабря»; год — если до даты больше полугода
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(s || "") ? new Date(s + "T12:00:00") : NaN; if (isNaN(d)) return String(s || "");
+  return d.toLocaleDateString("ru-RU", { day: "numeric", month: "long" }) + (Math.abs(d - Date.now()) > 180 * 864e5 ? " " + d.getFullYear() : "");
+};
 
 const css = document.createElement("style");
 css.textContent = `
@@ -70,6 +74,7 @@ body:has(.brief-bg) .notices { z-index: 61; }   /* сообщения («Сох�
 .brief details.fold > summary .chev { margin-left: auto; transition: transform .15s; }
 .brief details.fold[open] > summary .chev { transform: rotate(180deg); }
 .brief .more { font-size: 13px; color: var(--text-muted); margin-top: 6px; }
+.brief summary.more { display: flex; align-items: center; min-height: 44px; margin: 0; color: var(--accent-primary); font-size: 14px; }   /* нажимается — видно */
 .brief .off { margin-top: 24px; font-size: 13px; color: var(--text-muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
 .brief .off.open { white-space: normal; }
 @media (max-width: 600px) {                          /* телефон: цели нажатия 44 px, источник — значком */
@@ -113,6 +118,13 @@ const decHtml = (r, n) => {
     ${long ? `<button type="button" class="rd" data-rd="${tx.length}" aria-expanded="false">${readLb(tx)}</button>` : ""}
     <div class="meta">${srcHtml(r.source)}${r.yes ? `<span class="yes">Да — ${esc(r.yes)}</span>` : ""}</div>
     <div class="acts">${r.act ? `<button class="btn sm" data-a="yes">Да</button>` : ""}<button class="btn quiet sm" data-a="no">Нет</button><button class="btn quiet sm" data-a="later">Позже</button><button class="btn quiet sm" data-a="chat">В чат</button></div></div>`;
+};
+// Календарь подключили уже после выбора источников: сам он не включается (события уйдут и в утреннюю сводку) — спрашиваем
+// один раз, там же, где события и появятся (владелец 01.01: «подключение вроде бы есть», а здесь его не видно)
+const offerHtml = () => {
+  const t = (D.offer || []).map((c) => D.avail?.cal_titles?.[c] || c); if (!t.length) return "";
+  return `<section class="grp" data-group="offer"><div class="dec"><div class="dt">${esc(t.length > 1 ? "Подключены календари: " + t.join(", ") : `Календарь ${t[0]} подключён`)}. Показывать события здесь и в утренней сводке?</div>
+    <div class="acts"><button class="btn sm" data-of="yes">Показывать</button><button class="btn quiet sm" data-of="no">Не нужно</button></div></div></section>`;
 };
 const count = (b, k) => (b[k]?.length || 0) + (b.more?.[k] || 0);
 const moreHtml = (b, k) => (b.more?.[k] ? `<div class="more">…и ещё ${b.more[k]}</div>` : "");
@@ -158,7 +170,7 @@ export async function briefOpen(mode) {
 function later(bg, n) {
   setTimeout(() => api("/api/brief").then((d) => {
     if (!bg.isConnected || !bg.querySelector(".bl")) return;
-    const changed = JSON.stringify(d.brief) !== JSON.stringify(D.brief);
+    const changed = JSON.stringify([d.brief, d.offer]) !== JSON.stringify([D.brief, D.offer]);
     D = d;
     if (changed && !document.querySelector(".driver-popover")) briefView(bg);
     if (d.stale && n < 3) later(bg, n + 1);
@@ -185,6 +197,7 @@ function briefView(bg) {
     <section class="grp" data-group="decisions" data-tour="brief-decisions">${nd
       ? `<h3>${ic("help")}Ждут вашего Да <span class="n">${nd}</span></h3>${b.decisions.map(decHtml).join("")}`
       : `<div class="calm">${ic("check")}Решений от вас не ждут</div>`}</section>
+    ${offerHtml()}
     ${nt ? `<section class="grp" data-group="today" data-tour="brief-today"><h3>${ic("cal")}Сегодня <span class="n">${nt}</span></h3><ul>${b.today.map((r) => rowHtml(r, true)).join("")}</ul>${moreHtml(b, "today")}</section>` : ""}
     ${ndone ? `<section class="grp" data-group="done"><details class="fold" data-tour="brief-done"><summary><h3>${ic("check")}Сделано <span class="n">${ndone}</span>${ic("chev", "chev")}</h3></summary>
       <ul>${b.done.map((r) => rowHtml(r)).join("")}</ul>${moreHtml(b, "done")}</details></section>` : ""}
@@ -198,6 +211,7 @@ function briefView(bg) {
   bg.querySelector("[data-btour]").onclick = () => briefTour();
   bg.querySelectorAll(".dec [data-a]").forEach((x) => { x.onclick = () => (x.dataset.a === "chat" ? (close(), chatWith(chatText(b.decisions[+x.closest(".dec").dataset.n])))
     : act(bg, b.decisions[+x.closest(".dec").dataset.n], x.dataset.a)); });
+  bg.querySelectorAll("[data-of]").forEach((x) => { x.onclick = () => calOffer(bg, x.dataset.of); });
   bg.querySelectorAll("[data-chat]").forEach((x) => { x.onclick = () => { close(); chatWith(chatText(ROWS[+x.dataset.chat])); }; });
   bg.querySelectorAll("[data-more]").forEach((x) => { x.onclick = (e) => {
     const rd = x.querySelector("[data-rd]"); if (e.target.closest("a, button") && !e.target.closest("[data-rd]")) return;
@@ -214,22 +228,40 @@ function briefView(bg) {
   attLoad(bg);
 }
 
+// «Показывать» — события собираются несколько секунд: экран остаётся на месте и дополняется сам
+async function calOffer(bg, yes) {
+  const box = bg.querySelector('[data-group="offer"]'), names = D.offer || [];
+  box?.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+  try { await api("/api/brief/prefs", { offer: yes, names }); } catch (e) {
+    box?.querySelectorAll("button").forEach((x) => { x.disabled = false; });
+    return toast("Не сохранилось: " + e.message, 4500);
+  }
+  D.offer = [];
+  if (yes !== "yes") { box?.remove(); return toast("Не показываю. Включить можно в настройках «Сегодня»", 4000); }
+  if (box) box.innerHTML = `<div class="calm">${ic("cal")}Собираю события…</div>`;
+  try { D = await api("/api/brief"); } catch (e) { box?.remove(); return toast("События пока не загрузились — обновите «Сегодня»", 4500); }
+  if (bg.isConnected && bg.querySelector(".bl")) briefView(bg);
+}
+
 // «Решить сегодня» (владелец 27.11, GAS-60): первым — что ждёт владельца из поручений штаба (/api/tracks, owner):
-// самые старые сверху, сколько ждёт; только чтение. Пусто — блока нет.
+// самые старые сверху, сколько ждёт; только чтение. Пусто — блока нет. Видны первые DEC_MAX, остальные — под «…и ещё N»
+// (01.01: сотня строк закрывала весь экран); «готово» ждёт только приёмки — после того, что ждёт решения.
 const DEC_CSS = `.brief .decide ol { list-style: none; margin: 0; padding: 0; }
 .brief .decide li { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--border-subtle); }
 .brief .decide li b { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
 .brief .decide li .a { flex: none; font-size: calc(13px * var(--fz, 1)); color: var(--text-secondary); }
 .brief .decide li.old .a { color: var(--status-error, #C2361A); font-weight: 600; }`;
+const DEC_MAX = 5;
+const foldHtml = (n, rest) => (n > 0 ? `<details class="fold"><summary class="more">…и ещё ${n}${ic("chev", "chev")}</summary>${rest()}</details>` : "");   // длинный список — под нажатием
 const decAge = (h) => (h < 1 ? "меньше часа" : h < 24 ? `${Math.floor(h)} ч` : `${Math.floor(h / 24)} дн.`);
 async function decideLoad(bg) {
   const box = bg.querySelector("#decideBox"); if (!box) return;
   let d; try { d = await api("/api/tracks"); } catch (e) { return; }
-  const list = (d.tasks || []).filter((t) => t.owner).sort((a, b) => b.age_h - a.age_h);
+  const made = (t) => t.state === "готово", list = (d.tasks || []).filter((t) => t.owner).sort((a, b) => made(a) - made(b) || b.age_h - a.age_h);
   if (!list.length) return;
   if (!document.getElementById("decCss")) document.head.insertAdjacentHTML("beforeend", `<style id="decCss">${DEC_CSS}</style>`);
-  box.innerHTML = `<h3>${ic("warn")}Решить сегодня <span class="n">${list.length}</span></h3><ol>${list.map((t) =>
-    `<li class="${t.age_h >= 24 ? "old" : ""}"><b>${esc(t.what)}</b><span class="a">ждёт ${esc(decAge(t.age_h))}</span></li>`).join("")}</ol>`;
+  const ol = (xs) => `<ol>${xs.map((t) => `<li class="${t.age_h >= 24 ? "old" : ""}"><b>${esc(t.what)}</b><span class="a">ждёт ${esc(decAge(t.age_h))}</span></li>`).join("")}</ol>`;
+  box.innerHTML = `<h3>${ic("warn")}Решить сегодня <span class="n">${list.length}</span></h3>${ol(list.slice(0, DEC_MAX))}${foldHtml(list.length - DEC_MAX, () => ol(list.slice(DEC_MAX)))}`;
   box.hidden = false;
 }
 
@@ -250,7 +282,7 @@ const ATT_CSS = `.brief .att ul { list-style: none; margin: 0; padding: 0; }
 .brief .att textarea { width: 100%; min-height: 96px; box-sizing: border-box; }`;
 const ATT_MAX = 7;
 const attWhen = (i) => (i.reason === "no_reply" ? `ответа нет ${i.silent_h >= 48 ? Math.floor(i.silent_h / 24) + " дн." : Math.round(i.silent_h) + " ч"}`
-  : i.due ? "срок " + i.due : i.check ? "проверить " + i.check : "");
+  : i.due ? "срок " + dayWords(i.due) : i.check ? "проверить " + dayWords(i.check) : "");
 const attRow = (i) => `<li data-k="${esc(i.key)}"><div class="ah"><span class="tag ${esc(i.reason)}">${esc(i.label || "")}</span><b>${esc(i.title)}</b></div>
   <div class="am"><span class="who">${esc(i.who)}</span>${attWhen(i) ? " · " + esc(attWhen(i)) : ""}</div>
   <div class="acts"><button class="btn sm" data-aa="done">Готово</button><button class="btn quiet sm" data-aa="remind">Напомнить</button><button class="btn quiet sm" data-aa="move">Перенести</button>${i.chat ? `<button class="btn quiet sm" data-aa="chat">Открыть чат</button>` : ""}</div></li>`;
@@ -258,10 +290,9 @@ async function attLoad(bg) {
   const box = bg.querySelector("#attBox"); if (!box) return;
   if (!document.getElementById("attCss")) document.head.insertAdjacentHTML("beforeend", `<style id="attCss">${ATT_CSS}</style>`);
   let d; try { d = await api("/api/attention"); } catch (e) { return; }
-  const list = d.deviations || [], sys = d.system || {}, more = list.length - ATT_MAX;
-  const items = list.slice(0, ATT_MAX), by = (k) => list.find((x) => x.key === k);
+  const list = d.deviations || [], sys = d.system || {}, by = (k) => list.find((x) => x.key === k), ul = (xs) => `<ul>${xs.map(attRow).join("")}</ul>`;
   box.innerHTML = `<h3>${ic("warn")}Требует действия${list.length ? ` <span class="n">${list.length}</span>` : ""}</h3>`
-    + (list.length ? `<ul>${items.map(attRow).join("")}</ul>${more > 0 ? `<details class="fold"><summary class="more">…и ещё ${more}</summary><ul>${list.slice(ATT_MAX).map(attRow).join("")}</ul></details>` : ""}`
+    + (list.length ? ul(list.slice(0, ATT_MAX)) + foldHtml(list.length - ATT_MAX, () => ul(list.slice(ATT_MAX)))
       : `<div class="calm">${ic("check")}Просрочек нет, ответов никто не задерживает</div>`)
     + (sys.bugs_stale ? `<p class="sys">Отчёты об ошибках без движения больше 3 суток: ${sys.bugs_stale} — в «Задачах»</p>` : "")
     + (sys.agent_silent ? `<p class="sys">Поручения агентам без движения: ${sys.agent_silent} из ${sys.agent_open} — в «Задачах» → «Поручения»</p>` : "");
@@ -279,7 +310,7 @@ async function attMove(i, day, then) {
   try {
     if (i.src === "task") await api("/api/tasks/update", { id: i.id, due: day });
     else await api("/api/attention/snooze", { key: i.key, until: day });   // у поручения команды срока нет: прячем пункт до даты
-    toast(i.src === "task" ? "Срок: " + day : "Не покажу до " + day, 2500); then();
+    toast((i.src === "task" ? "Срок: " : "Не покажу до ") + dayWords(day), 2500); then();
   } catch (e) { toast("Не вышло: " + e.message, 4500); }
 }
 function attAct(bg, i, a) {
@@ -340,7 +371,7 @@ function pickView(bg, first) {
   const av = D.avail || {}, sel = D.sel || {}, sch = D.schedule || { time: "07:30", every: "workdays", days: [0, 1, 2, 3, 4] };
   const on = (s) => (sel.sources || []).includes(s), chk = (c) => (c ? " checked" : "");
   const box = (b) => `<label><input type="checkbox" data-box="${esc(b.id)}"${chk((sel.boxes || []).includes(b.id))}><span>${b.gmail ? "Gmail" : "Почта"} · ${esc(b.id)}</span></label>`;
-  const cal = (c) => `<label><input type="checkbox" data-cal="${esc(c)}"${chk((sel.calendars || []).includes(c))}><span>Календарь · ${esc(c)}</span></label>`;
+  const cal = (c) => `<label><input type="checkbox" data-cal="${esc(c)}"${chk((sel.calendars || []).includes(c))}><span>Календарь · ${esc(av.cal_titles?.[c] || c)}</span></label>`;
   const opt = (id, t, sub, ok) => `<label class="${ok ? "" : "dis"}"><input type="checkbox" data-src="${id}"${chk(ok && on(id))}${ok ? "" : " disabled"}><span>${t}<small>${sub}</small></span></label>`;
   let every = sch.every || "workdays", days = [...(sch.days || [0, 1, 2, 3, 4])];
   bg.innerHTML = `<div class="brief bpick">${head(first ? "Что показывать в «Сегодня»?" : "«Сегодня»: что, во сколько, откуда")}
@@ -352,7 +383,6 @@ function pickView(bg, first) {
     ${opt("linear", "Задачи Linear", av.linear ? "закрытые вчера и просроченные" : "нет ключа Linear", av.linear)}
     ${opt("github", "GitHub", av.github ? "слитые PR, красный CI, PR ждут решения" : "не задан digest_github в настройках", av.github)}
     ${opt("messengers", "Мессенджеры", (av.messengers || []).length ? "входящие за сутки: " + av.messengers.map((m) => esc(m.title)).join(", ") : "не подключены — «Подключения» → «Мессенджеры»", (av.messengers || []).length)}
-    ${opt("apple", "Apple: почта и календарь iCloud", "скоро", false)}
     <h3>${ic("wait")}Когда присылать</h3>
     <div class="row"><input type="time" data-time value="${esc(sch.time || "07:30")}" aria-label="Время брифинга"><span class="more">ваш пояс: ${esc(tzName())}</span></div>
     <div class="row seg" role="group" aria-label="Периодичность">${Object.entries(EVERY_T).map(([k, t]) => `<button class="btn quiet sm" data-every="${k}">${t}</button>`).join("")}</div>
