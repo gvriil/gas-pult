@@ -49,6 +49,25 @@ Homepage = "https://github.com/gvriil/gas-pult"
 Issues = "https://github.com/gvriil/gas-pult/issues"
 Changelog = "https://github.com/gvriil/gas-pult/blob/main/CHANGELOG.md"
 
+# Точный набор пакетов — uv.lock: окружение сервера собирается одной командой (CONTRIBUTING.md, «Окружение сервера»),
+# а не «что оказалось новым в день установки». Свежесть замка проверяет tests/test_lock_fresh.py.
+[tool.uv]
+exclude-newer = "1 week"                     # новая версия ждёт неделю: подменённый пакет обычно находят за несколько дней
+exclude-newer-package = { torch = false }    # в индексе PyTorch дат выпуска нет
+environments = [   # pokka-tts — с Python 3.12, колёс onnxruntime для 3.15 ещё нет
+  "python_version >= '3.12' and python_version < '3.15' and sys_platform == 'linux'",
+  "python_version >= '3.12' and python_version < '3.15' and sys_platform == 'darwin'",
+]
+
+# torch — сборка для процессора: обычная тянет 19 пакетов для видеокарт на сервер без видеокарты (на macOS их нет и так)
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
 [tool.hatch.version]
 path = "src/gas_pult/__init__.py"
 
