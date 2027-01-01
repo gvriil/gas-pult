@@ -184,7 +184,7 @@ export async function open() {
     const tr = e.target.closest?.("tr[data-id]");
     if (tr && !e.target.closest("button") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); card(bg, tr.dataset.id); }
   });
-  const onKey = (e) => { if (e.key === "Escape" && !POP_KIND && !document.querySelector(".sheet-bg") && bg.isConnected) close(); };
+  const onKey = (e) => { if (e.key === "Escape" && !POP_KIND && !escTop && bg.isConnected) close(); };
   document.addEventListener("keydown", onKey);
   // карточка человека закрылась — в таблице свежие роль, доступ и пользователь Linux; ссылка — снова на всю страницу
   let had = false;

@@ -437,7 +437,7 @@ async function taskDecide(t, option) {
 function textSheet(title, value, hint, save) {          // одно поле: «что дальше», заголовок новой задачи
   const bg = document.createElement("div"); bg.className = "sheet-bg"; bg.dataset.help = hv("sheet.tasks");
   bg.innerHTML = `<div class="sheet" role="dialog"><h3>${esc(title)}</h3>
-    <div class="field" style="margin:4px 16px 0"><input id="taskText" maxlength="300" autocomplete="off" value="${esc(value || "")}"></div>
+    <div class="field" style="margin:16px 16px 0"><input id="taskText" maxlength="300" autocomplete="off" value="${esc(value || "")}"></div>
     <p class="note" style="margin:6px 16px 0">${esc(hint)}</p>
     <div class="row2"><button class="btn ghost" data-close>${tr("Отмена", "Cancel")}</button><button class="btn" id="taskOk">${tr("Сохранить", "Save")}</button></div></div>`;
   document.body.append(bg);

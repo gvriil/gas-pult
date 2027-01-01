@@ -99,9 +99,9 @@ function renderNav() {
 // проектов, — действия. Переходы — через HELP_GO (те же, что у «Перейти» в справке), без отдельного окна.
 function palCmds() {
   const rw = meta?.role !== "viewer", own = meta?.role === "owner";
-  return [
+  return [                                             // over: 1 — окно поверх того, где человек сейчас; остальное — переход
     rw && { id: "new", label: "Начать новый чат", icon: "compose", kw: "сессия создать", run: () => newChat() },
-    { id: "feedback", label: "Отзыв", icon: "chat", kw: "ошибка жалоба идея улучшить", run: () => part("feedback").then((m) => m.open()) },
+    { id: "feedback", label: "Отзыв", icon: "chat", kw: "ошибка жалоба идея улучшить", over: 1, run: () => part("feedback").then((m) => m.open()) },
     rw && { id: "folder", label: "Создать папку", icon: "plus", kw: "проект новая", run: () => go("go:new-folder") },
     rw && !meta?.space && { id: "modules", label: "Создать из модуля", icon: "puzzle", kw: "агент модули", run: () => go("go:modules") },
     { id: "home", label: "Открыть главную: сессии", icon: "chat", kw: "список", run: () => go("go:sessions") },
@@ -111,9 +111,9 @@ function palCmds() {
     view === "session" && current && { id: "chat", label: "Показать переписку", icon: "chat", run: () => go("go:session.chat") },
     { id: "settings", label: "Открыть настройки", icon: "settings", kw: "тема шрифт язык", run: () => go("go:settings") },
     own && { id: "cost", label: "Показать расход", icon: "coin", kw: "деньги бюджет лимит", run: () => go("go:settings.cost") },
-    (own || rw && !FOCUS) && { id: "trash", label: "Корзина чатов", icon: "trash", kw: "корзина удалённые удалённый вернуть восстановить", run: () => chatTrash() },
+    (own || rw && !FOCUS) && { id: "trash", label: "Корзина чатов", icon: "trash", kw: "корзина удалённые удалённый вернуть восстановить", over: 1, run: () => chatTrash() },
     { id: "legend", label: "Показать обозначения", icon: "eye", kw: "значки цвета", run: () => go("go:settings.legend") },
-    { id: "help", label: "Открыть подсказки", icon: "help", kw: "справка помощь", run: () => $("helpBtn").click() },
+    { id: "help", label: "Открыть подсказки", icon: "help", kw: "справка помощь", over: 1, run: () => $("helpBtn").click() },
   ].filter(Boolean);
 }
 function navOpen(on) {
@@ -338,7 +338,7 @@ function navEnd() {
   NAV.open = !open; navOpen(open);
 }
 addEventListener("touchstart", (e) => {
-  if (navDrag || !document.body.classList.contains("has-nav") || split() || e.touches.length !== 1 || document.querySelector(".sheet-bg, .pop")) return;
+  if (navDrag || !document.body.classList.contains("has-nav") || split() || e.touches.length !== 1 || overTop() || document.querySelector(".pop")) return;
   const t = e.touches[0];
   // в сессии край экрана — «назад» (backDrag); панель там — по ☰
   if (NAV.open ? !e.target.closest?.("#nav, #navBg") : t.clientX > 24 || view === "session") return;
@@ -347,9 +347,9 @@ addEventListener("touchstart", (e) => {
 }, { passive: true });
 // Ctrl+K / ⌘K — палитра: поиск по чатам, проектам и командам (palCmds); Esc — закрыть меню и панель
 document.addEventListener("keydown", (e) => {
-  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === "KeyK" || e.key.toLowerCase() === "k") && document.body.classList.contains("has-nav")) { e.preventDefault(); palOpen(); }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === "KeyK" || e.key.toLowerCase() === "k") && document.body.classList.contains("has-nav")) { e.preventDefault(); if (!document.querySelector("body > .ask-bg")) palOpen(); }
   else if (e.key === "Escape" && document.querySelector(".pop")) closePop();
-  else if (e.key === "Escape" && NAV.open) navOpen(false);
+  else if (e.key === "Escape" && NAV.open && !escTop) navOpen(false);
 });
 
 Object.assign(window, { FOLD_MAP, dangerLast, finderScore, foldText, moveItems, navBtns, navDelete, navEnd, navItems, navItems0, navMeta, navMove, navOpen, navProj, navProject, navRow, navRowsFold, navSave, navSearch, navTime, og, ogRows, ordBy, orderMove, orphanChats, palCmds, palOpen, projArchive, projDelete, projRename, projUpdate, renderNav, saveOrder, sessionFields, stoppedItem });

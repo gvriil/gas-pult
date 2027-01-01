@@ -36,8 +36,11 @@ def test_e2e_feed_virtual():
             pg.goto(f"http://127.0.0.1:{srv.server_address[1]}/index.html?demo&dev&open=@1&noscroll")
             pg.wait_for_selector("#content .msg")
             pg.wait_for_timeout(1500)                                         # опросы демо успокоились
-            pg.evaluate("window.__h = 0; window.__api = window.api; window.api = (...a) => { if (String(a[0])"
-                        ".startsWith('/api/history')) window.__h++; return window.__api(...a); }; 0")
+            # считаем только запросы «Показать ранее» (в адресе before=): обычный опрос ленты идёт сам раз в 3 с,
+            # на занятой машине он попадал в счёт, и тест падал через раз
+            pg.evaluate("window.__h = 0; window.__api = window.api; window.api = (...a) => { const u = String(a[0]);"
+                        " if (u.startsWith('/api/history') && u.includes('before=')) window.__h++;"
+                        " return window.__api(...a); }; 0")
             # markdown-библиотеки грузятся с CDN (mdLoad): в CI сеть к cdnjs бывает медленной — тогда md() не кэширует
             # и MDC пуст (main 08.12, run 48166618769). Проверяем кэш ленты, а не CDN: если не догрузились — заглушки.
             pg.evaluate("window.marked && window.DOMPurify || (window.marked = {parse: (t) => '<p>' + t + '</p>'},"

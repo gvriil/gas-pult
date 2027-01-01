@@ -16,11 +16,11 @@ const GRP = ["Чаты", "Задачи", "Проекты", "Действия"]; 
 const ST_TASK = (t) => ({ todo: "новая", doing: "в работе", waiting: "ждёт вас" })[t.status] || "";
 function items() {
   // действия — тот же список, что у поиска в панели (palCmds в ядре): один источник команд, не второй поиск
-  const acts = palCmds().map((c) => ({ g: "Действия", t: c.label, i: c.icon, kw: c.kw || "", run: c.run }));
+  const acts = palCmds().map((c) => ({ g: "Действия", t: c.label, i: c.icon, kw: c.kw || "", over: c.over, run: c.run }));
   const chats = sessions.map((s) => ({ g: "Чаты", t: s.title || s.name, f: sessionFields(s), i: "chat", sub: ST[s.status]?.label || "", run: () => openSession(s.id) }));
   const projs = (projData?.projects || []).filter((p) => !p.archived)
     .map((p) => ({ g: "Проекты", t: p.name, i: "folder", run: () => navProject(p.id) }));
-  const tsk = (typeof tasksFind === "function" ? tasksFind() : []).map((t) => ({ g: "Задачи", t: t.title, f: [t.next || ""], i: "tasks", sub: ST_TASK(t), run: () => taskSheet(t) }));
+  const tsk = (typeof tasksFind === "function" ? tasksFind() : []).map((t) => ({ g: "Задачи", t: t.title, f: [t.next || ""], i: "tasks", sub: ST_TASK(t), over: 1, run: () => taskSheet(t) }));
   return { acts, rest: [...chats, ...tsk, ...projs] };
 }
 
@@ -35,7 +35,11 @@ export function open() {
   const inp = bg.querySelector("input"), ul = bg.querySelector("ul");
   let shown = [], at = 0;
   const close = () => bg.remove();
-  const go = (x) => { close(); x?.run(); };
+  const go = (x) => {                                  // переход: окна, поверх которых искали, закрываем — иначе он откроется под ними
+    close();
+    for (let i = 0, top; x && !x.over && i < 5 && (top = overTop()); i++) overClose(top, true);
+    x?.run();
+  };
   const draw = () => {
     const q = inp.value.trim().toLowerCase();
     const rank = (x) => finderScore(q, [x.t, ...(x.f || []), x.t + " " + (x.kw || "")]);       // тот же поиск, что в панели чатов

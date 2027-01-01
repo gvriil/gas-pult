@@ -918,6 +918,9 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   /* Шторка помощника поверх экрана — над нижней панелью, а не на ней: поле ввода и кнопки видны (задача 26).
      Поверх другого листа — как раньше, на весь экран: под ней лист, а не поле ввода. */
   .help-bg { bottom: var(--nz-dock, 0px); } body:has(> .sheet-bg:not(.help-bg)) .help-bg { bottom: 0; }
+  /* Открытое позже — поверх открытого раньше: помощник — поверх листа; лист, меню и поиск — поверх раздела («Штаб» → «Править»). */
+  .sheet-bg:not(.help-bg) ~ .help-bg { z-index: 40; }
+  :is(.brief-bg, .bd-bg, .sys-bg, .ov-bg, .us-bg) ~ :is(.sheet-bg:not(.ask-bg), .pop, .pal-bg) { z-index: 62; }
   .help-bg .sheet.help { height: min(100%, calc(var(--app-h, 100vh) * .55)); max-height: 100%; }   /* 55 % экрана, не фона */
   @media (min-width: 1024px) { .help-bg .sheet.help { height: min(100%, calc(var(--app-h, 100vh) * .6)); } }
   .sheet.help { display: flex; flex-direction: column; height: 55%; max-height: 55%; min-height: 320px; }
@@ -938,16 +941,17 @@ body.no-dup.has-nav:not(.side-mini) #top .tmark { visibility: hidden; }   /* н�
   .sheet.help .hfoot { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
   .sheet.help .hmark { font-size: calc(12px * var(--fz, 1)); color: var(--text-secondary); padding: 2px 8px; border-radius: var(--radius-pill); background: var(--bg-surface); }
   .sheet.help .hfb.on { color: var(--accent-primary); border-color: var(--accent-primary); background: var(--accent-soft); }
-  .sheet.help .hchips { display: flex; gap: 6px; overflow-x: auto; padding: 10px 16px 2px; scrollbar-width: none; flex: none; }
-  .sheet.help .hchips::-webkit-scrollbar { display: none; }
-  .sheet.help .hchips .btn { flex: none; white-space: nowrap; }
+  .sheet.help :is(.hchips, .hmore) { display: flex; gap: 6px; overflow-x: auto; padding: 10px 16px 2px; scrollbar-width: none; flex: none; }
+  .sheet.help .hmore { padding-top: 4px; }
+  .sheet.help :is(.hchips, .hmore)::-webkit-scrollbar { display: none; }
+  .sheet.help .btn.sm { flex: none; white-space: nowrap; min-height: 44px; padding: 0 12px; }   /* правило «.sheet.help button» сжимало их до 11 px */
   .sheet.help .hrow { display: flex; gap: 8px; padding: 8px 16px 2px; flex: none; }
   .sheet.help .hrow input { flex: 1; min-width: 0; border: 1px solid var(--border-subtle); border-radius: var(--radius-pill); padding: 10px 14px; background: var(--bg-canvas);
                             color: var(--text-primary); outline: none; font: inherit; font-size: calc(16px * var(--fz, 1)); }
   .sheet.help .hrow input:focus { border-color: var(--border-focus); }
   .sheet.help .hrow .hsend { width: 44px; height: 44px; flex: none; border-radius: 50%; justify-content: center; border: 0; background: var(--accent-primary); color: var(--on-accent); }
   .sheet.help .cancel { width: 100%; justify-content: center; padding: 12px 16px; min-height: 44px; margin-top: 6px; }
-  .sheet.help .htour { margin: 8px 16px 0; align-self: flex-start; }
+  .sheet.help .htour { margin: 0; }
 
   /* ===== Короткий тур (driver.js 1.8.0 с cdnjs — грузится только при старте тура): попап — токенами панели ===== */
   .tour-offer { align-self: flex-end; width: min(340px, 100%);
@@ -2357,11 +2361,21 @@ async function busy(btn, text, fn) {              // кнопка показыв
 // из которой пришли. Нажатие вне шторок — уже новый путь: отметку сбрасываем.
 let sheetFrom = null;
 document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".sheet-bg")) sheetFrom = null; }, true);
+// Окно, которое сейчас сверху: лист или раздел (в отдельном окне раздел — сама страница, там окна — только листы).
+const OVER = ".sheet-bg, .pal-bg" + (POP_KIND ? "" : ", .hub-bg, .brief-bg, .bd-bg, .sys-bg, .us-bg, .ov-bg, .dv-bg");
+function overTop() {
+  let top = null, z = -1;
+  for (const el of document.querySelectorAll(OVER)) { const n = +getComputedStyle(el).zIndex || 0; if (n >= z && el.getClientRects().length) { top = el; z = n; } }
+  return top;
+}
+// Esc — одно нажатие, одно окно. Что было сверху, запоминаем до обработчиков окон: закрылось само — второе под ним не трогаем
+// (на escTop смотрят и разделы со своим Esc: js/hub.js, js/overview.js, js/users.js). Меню, картинку и поиск закрывают их обработчики.
+let escTop = null;
 document.addEventListener("keydown", (e) => {
-  if (e.key !== "Escape") return;
-  const top = [...document.querySelectorAll(".sheet-bg, .brief-bg, .bd-bg, .sys-bg")].at(-1);
-  if (!top || top.dataset.escOwn) return;
-  top.remove();
+  if (e.key === "Escape") escTop = document.querySelector("body > .pop, body > .lb, body > .pal-bg") || [...document.querySelectorAll(".sheet-bg, .brief-bg, .bd-bg, .sys-bg")].at(-1);
+}, true);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && escTop?.isConnected && !escTop.matches(".pop, .lb, .pal-bg, [data-esc-own]")) escTop.remove();
 });
 // Порядок пунктов — у каждого свой (/api/prefs → menu_order, приходит в meta.prefs): внутри группы пункты идут, как их расставил человек
 const menuOrder = () => meta ? ((meta.prefs ||= {}).menu_order ||= {}) : {};
@@ -2484,7 +2498,7 @@ function backEnd() {
   matchMedia("(prefers-reduced-motion: reduce)").matches ? done() : setTimeout(done, 210);
 }
 addEventListener("touchstart", (e) => {
-  if (backDrag || navDrag || view !== "session" || split() || FOCUS || e.touches.length !== 1 || NAV.open || document.querySelector(".sheet-bg, .pop")) return;
+  if (backDrag || navDrag || view !== "session" || split() || FOCUS || e.touches.length !== 1 || NAV.open || overTop() || document.querySelector(".pop")) return;
   const t = e.touches[0]; if (t.clientX > 24) return;
   backDrag = { x: t.clientX, y: t.clientY, w: innerWidth, live: false, dx: 0, px: 0, pt: e.timeStamp, v: 0, raf: 0 };
   addEventListener("touchmove", backMove, { passive: false }); addEventListener("touchend", backEnd); addEventListener("touchcancel", backEnd);
@@ -2501,8 +2515,24 @@ function syncBack() {
   const canBack = !FOCUS && view === "mcpForm" || (view === "session" && !two) || (view === "home" && !two && (homeView !== "sessions" || (projMode() && !!proj)));
   // телефон, сессия: слева ☰ — панель чатов (в ней и главная); Telegram сохраняет свою «Назад»
   setHidden($("backBtn"), !canBack || (view === "session" && !two && document.body.classList.contains("has-nav")));
-  if (tg) canBack ? tg.BackButton.show() : tg.BackButton.hide();
+  if (tg) (canBack && !SIM.on) || tgOver ? tg.BackButton.show() : tg.BackButton.hide();
 }
+// «Назад» Telegram закрывает то, что сверху: меню, панель чатов, окно (сначала — «Назад» внутри него). Экран под ними не меняем.
+// Картинку и рабочий стол закрывают их собственные обработчики (js/media.js, js/desktop.js) — они вызываются следом.
+let tgOver = false;
+function tgBack() {
+  if (document.querySelector("body > .lb, body > .desk")) return;
+  if (document.querySelector(".pop")) return closePop();
+  const top = overTop();
+  if (NAV.open && (!top || top.matches(".hub-bg"))) return navOpen(false);
+  return top ? overClose(top) : back();
+}
+function overClose(top, whole) {                       // whole — закрыть окно целиком, без «Назад» внутри него
+  const seen = (q) => [...top.querySelectorAll(q)].find((x) => x.getClientRects().length);
+  (!whole && seen("[data-back], [data-mbback], [data-plback], [data-smcp-back], [data-a=back]")
+    || seen(top.matches(".sheet-bg") ? "[data-close], [data-cclose], [data-ovclose]" : "[data-x], [data-bx], [data-a=x], .dv-x") || top).click();
+}
+if (tg) new MutationObserver(() => { const on = !!overTop(); if (on !== tgOver) { tgOver = on; syncBack(); } }).observe(document.body, { childList: true });
 function back() {
   if (view === "session" && WINBACK.length) return winBackGo();     // пришли из ответа по чипу окна — «Назад» возвращает туда
   if (FOCUS) return refresh();                      // в фокусе уходить некуда; сессию завершили — сервер ответит 410
@@ -6675,7 +6705,7 @@ afterPaint(() => part("golosfont").then((m) => m.init()).catch(() => {}));   // 
 afterPaint(() => part("look").then((m) => m.init()).catch(() => {}));
 if (!DEMO || params.has("steps")) afterPaint(() => part("steplog").then((m) => m.init()).catch(() => {}));   // «Ход работы» (26.11)
 afterPaint(() => part("dropfiles").catch(() => {}));   // перетаскивание и вставка файлов (js/dropfiles.js)
-if (tg) { tg.ready(); tg.expand(); try { tg.disableVerticalSwipes?.(); } catch (e) {} tg.BackButton.onClick(back); tg.onEvent?.("themeChanged", applyTheme); tg.onEvent?.("viewportChanged", () => { fitViewport(); keepAnch(); }); }
+if (tg) { tg.ready(); tg.expand(); try { tg.disableVerticalSwipes?.(); } catch (e) {} tg.BackButton.onClick(tgBack); tg.onEvent?.("themeChanged", applyTheme); tg.onEvent?.("viewportChanged", () => { fitViewport(); keepAnch(); }); }
 const tgBig = () => !!tg?.isVersionAtLeast?.("8.0") && screen.width >= 700;
 function tgFull() {
   const a = tg.contentSafeAreaInset || {}, b = tg.safeAreaInset || {};
