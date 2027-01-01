@@ -35,6 +35,7 @@ const sentOf = (d) => {
   return !r ? "" : isStale(r) ? "stale" : r.state;       // завис дольше 15 минут — итог неизвестен, не «выполняется»
 };
 const again = new Set();                                         // карточки, где «Да» уже спросили второй раз
+const autos = new Set();                                         // после «Да» отправляет сама панель: агента не ждём
 const dupsOf = (d) => list.filter((x) => dupKey(x) === dupKey(d));
 const unhide = (keys) => { try { const k = new Set(keys), left = [...hidden()].filter((x) => !k.has(x)); localStorage.setItem(HID, JSON.stringify(left)); } catch (e) { /* без памяти */ } };
 // Одинаковые черновики (агент завёл один и тот же трижды) — одна карточка «×N»; убранные с экрана флагом (на сервере
@@ -194,7 +195,8 @@ function sent(d) {
 export function status(items = recent) {
   const hid = hidden();
   return uniq(items.filter((d) => !hid.has(d.svc + ":" + d.id))).map((d) => {
-    const st = isStale(d) ? "stale" : d.state, [icon, title] = STATE[st] || STATE.running;
+    const st = isStale(d) ? "stale" : d.state, [icon, name] = STATE[st] || STATE.running;
+    const title = st === "approved" && autos.has(keyOf(d)) ? "Подтверждено — отправляю" : name;
     const why = st === "failed" ? `: ${d.unknown ? "итог неизвестен — проверьте в сервисе, повторять нельзя. " : ""}${d.error || "сервис не принял"}` : "";
     const sd = st === "done" ? sent(d) : null;
     if (sd) return `<div class="s-yc drf drs drs-${sd.icon === "warn" ? "failed" : "done"}" data-drs="${esc(d.svc)}:${esc(d.id)}" data-sent>${ic(sd.icon)}<div class="t">
@@ -247,29 +249,40 @@ function wire(root, after) {
     if (b.hasAttribute("data-drf-yes") && sentOf(d) && !again.has(keyOf(d))) { again.add(keyOf(d)); return after?.(); }   // повтор уже подтверждённого — со вторым вопросом
     busy = true; card.querySelectorAll("button").forEach((x) => (x.disabled = true));
     try {
-      if (b.hasAttribute("data-drf-yes")) { await yes(d); again.delete(keyOf(d)); }
+      if (b.hasAttribute("data-drf-yes")) { decided(d, await yes(d), after); again.delete(keyOf(d)); }
       else {
         const gone = dupsOf(d);                                  // одинаковые — «Нет» снимает все (в карточке сказано «×N»)
         for (const x of gone) await api("/api/drafts/no", { svc: x.svc, id: x.id });
         list = list.filter((x) => !gone.includes(x));
         toast(gone.length > 1 ? `Убрал ${gone.length} одинаковых: агент это делать не будет` : "Убрал: агент это делать не будет", 3000);
+        load(true).then(() => after?.());
       }
-      list = list.filter((x) => x !== d);
-      if (b.hasAttribute("data-drf-yes")) recent = [{ ...d, state: "approved", age: 0, expired: false }, ...recent];
-      load(true).then(() => after?.());          // итог «Да» — с сервера: ждёт агента, выполнено или не удалось
     } catch (err) {
       toast("Не вышло: " + err.message, 4500); card.querySelectorAll("button").forEach((x) => (x.disabled = false));
     } finally { busy = false; after?.(); }
   });
 }
 
-async function retry(card, after) {               // «Повторить»: черновик снова ждёт «Да» (сам не выполняется)
-  const [svc, id] = card.dataset.drs.split(":");
+// «Да» принято: карточка — из «ждут» в итоги, что стало с действием — с сервера. Отправляет сама панель (auto) — итог
+// через пару секунд: спрашиваем ещё дважды, а не ждём общего опроса.
+function decided(d, auto, after) {
+  if (auto) autos.add(keyOf(d));
+  list = list.filter((x) => x !== d);
+  recent = [{ ...d, state: "approved", age: 0, expired: false }, ...recent];
+  for (const ms of auto ? [0, 2000, 6000] : [0]) setTimeout(() => load(true).then(() => after?.()), ms);
+}
+
+// «Повторить» — то же решение о том же тексте: второе «Да» не спрашиваем (владелец 01.01: «один раз подтвердил — этого
+// достаточно»). Текст стал другим (отпечаток fp), такое же уже ушло или «Да» не прошло — обычная карточка ждёт «Да».
+async function retry(card, after) {
+  const key = card.dataset.drs, [svc, id] = key.split(":"), was = recent.find((x) => keyOf(x) === key);
   busy = true; card.querySelectorAll("button").forEach((x) => (x.disabled = true));
   try {
     await api("/api/drafts/retry", { svc, id });
-    toast("Черновик снова ждёт вашего «Да»", 3000);
     await load(true);
+    const d = list.find((x) => keyOf(x) === key);
+    if (!d || d.text_cut || sentOf(d) || d.fp !== was?.fp) toast("Черновик снова ждёт вашего «Да»", 3000);
+    else decided(d, await yes(d), after);
   } catch (err) {
     toast("Не вышло: " + err.message, 4500); card.querySelectorAll("button").forEach((x) => (x.disabled = false));
   } finally { busy = false; after?.(); }
@@ -278,10 +291,11 @@ async function retry(card, after) {               // «Повторить»: ч�
 async function yes(d) {
   haptic("impactOccurred", "medium");
   const r = await api("/api/drafts/yes", { svc: d.svc, id: d.id });
-  if (r?.auto) return toast("Подтверждено — отправляю; итог появится здесь", 3500);   // ответ из «Входящих»: выполняет сама панель
-  if (!d.w) return toast(`Подтверждено. Скажите агенту: «выполни черновик ${d.id}»`, 6000);
+  if (r?.auto) { toast("Подтверждено — отправляю; итог появится здесь", 3500); return true; }   // выполняет сама панель
+  if (!d.w) { toast(`Подтверждено. Скажите агенту: «выполни черновик ${d.id}»`, 6000); return false; }
   await api("/api/send", { w: d.w, text: `Да — черновик ${d.id} (${svcName(d.svc)}: ${d.summary || d.action}) подтверждён в пульте. Выполни его.` });
   toast("Подтверждено — агент выполнит; итог появится здесь", 3000);
+  return false;
 }
 
 // «Попросить агента переделать»: весь исправленный текст — в чат агента; черновик снимается только после того,

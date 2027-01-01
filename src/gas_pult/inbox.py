@@ -377,7 +377,7 @@ def run_own(svc: str, pid: str) -> None:
             _core.settle(svc, pid, result=json.dumps(res, ensure_ascii=False))
         elif svc == "tgself":
             from gas_pult.connectors import tgself_mcp
-            res = tgself_mcp._apply(pid, need_flag=False)
+            res = tgself_mcp.apply_by_panel(pid, M.telethon_python())
             _core.settle(svc, pid, result=json.dumps(res, ensure_ascii=False))
         else:
             M.call(svc, "apply", timeout=90, id=pid)
