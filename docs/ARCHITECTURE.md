@@ -43,6 +43,7 @@ src/gas_pult/
 ├── transcripts.py  jsonl Claude Code: Turns (сборка хода до end_turn), Tail, last_answer, clean
 ├── projects.py     «Проекты» (docs/PROJECTS.md): projects.json, миграция из папок и окон, окно → проект, чаты
 ├── conversation.py своя история чатов: conversations.sqlite3, записи из журналов агентов (docs/CONVERSATIONS.md)
+├── workspace/      рабочая память: выгрузка больших ответов, поиск по файлам с цитатой (docs/WORKSPACE.md)
 ├── talks.py        журналы чата по порядку → история: лента, импорт, срок хранения журналов Claude Code
 ├── context.py      контекст для новой модели из своей истории: состояние, последние сообщения, сводка, просьбы
 ├── continuation.py продолжить чат — та же сессия поставщика или новая с контекстом; одно решение для всех путей

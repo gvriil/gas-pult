@@ -16,7 +16,7 @@ MOVED = "".join((_JS / f"{n}.js").read_text(encoding="utf-8")   # вынесен
 
 ROOT = Path(__file__).resolve().parents[1]
 JS = ROOT / "src/gas_pult/web/js/invite.js"
-HTML = (ROOT / "src/gas_pult/web/index.html").read_text(encoding="utf-8") + MOVED
+HTML = (ROOT / "src/gas_pult/web/index.html").read_text(encoding="utf-8") + MOVED + (_JS / "simple.js").read_text(encoding="utf-8")
 NODE = shutil.which("node")
 
 HARNESS = """

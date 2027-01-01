@@ -121,22 +121,14 @@ def test_incremental_read_by_offset(tmp_path, monkeypatch):
     write(f, answer("m1"))
     m = usage.Meter(tmp_path)
     assert m.read(f).total["out"] == 100
-    reads = []
-    real = open
-
-    def spy(path, mode="r", *a, **k):
-        fh = real(path, mode, *a, **k)
-        if "b" in mode:
-            orig = fh.read
-            fh.read = lambda n=-1: reads.append(n) or orig(n)
-        return fh
-    monkeypatch.setattr("builtins.open", spy)
-    assert m.read(f).total["out"] == 100 and reads == []                 # не изменился — не читаем
-    with real(f, "a") as fh:
+    starts, real, size = [], usage.jsonl.lines, f.stat().st_size
+    monkeypatch.setattr(usage.jsonl, "lines", lambda path, start=0: starts.append(start) or real(path, start))
+    assert m.read(f).total["out"] == 100 and starts == []                # не изменился — не читаем
+    with open(f, "a") as fh:
         fh.write(json.dumps(answer("m2", output_tokens=7)) + "\n" + '{"type": "assist')   # недописанная строка
     assert m.read(f).total["out"] == 107
-    assert reads and reads[-1] < f.stat().st_size                         # дочитали только хвост
-    with real(f, "a") as fh:
+    assert starts == [size]                                              # дочитали только хвост
+    with open(f, "a") as fh:
         fh.write('ant"}\n')
     assert m.read(f).total["out"] == 107
 

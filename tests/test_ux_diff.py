@@ -14,7 +14,7 @@ WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web" / "index.
 
 
 def test_lists_use_morph():
-    html = WEB.read_text(encoding="utf-8")
+    html = WEB.read_text(encoding="utf-8") + (WEB.parent / "js" / "projviews.js").read_text(encoding="utf-8")
     for box in ("sessionsView", "projList", "projChats"):
         assert f'morph($("{box}")' in html, box
         assert f'$("{box}").innerHTML' not in html, box

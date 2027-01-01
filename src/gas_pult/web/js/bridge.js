@@ -35,7 +35,7 @@ css.textContent = `
     background: var(--accent-soft); color: var(--text-primary); font-size: calc(12px * var(--fz, 1)); }
   .br-tag svg { width: 14px; height: 14px; }
   .br-wait { border: 1px solid var(--status-approval); background: var(--status-approval-bg); border-radius: var(--radius-md); padding: 12px; margin: 0 0 8px; }
-  .br-wait p { margin: 0 0 4px; line-height: 1.4; word-break: break-word; } .br-wait small { color: var(--text-secondary); }
+  .br-wait p { margin: 0 0 4px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; } .br-wait small { color: var(--text-secondary); }
   .br-wait .row2 { margin: 10px 0 0; padding: 0; }
   .br-empty { text-align: center; color: var(--text-secondary); padding: 8px 0 4px; }
   .br-seg { margin: 0 0 12px; }

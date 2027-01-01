@@ -368,6 +368,7 @@
   line-height: 1.35;
   margin-top: 2px;
 }
+.ask .q b, .s-ask .q b { font-weight: inherit; } /* заголовок вопроса — тот же полужирный: у шрифта нет 900, браузер его размазывал */
 
 /* ===== 6. Бейдж проекта в шапке чата ===== */
 .proj-badge {
@@ -578,7 +579,7 @@
 }
 .ch-acts .btn.sm {
   width: auto;
-  min-height: 36px;
+  min-height: 44px;
   padding: 6px 12px;
 }
 .ch-more {

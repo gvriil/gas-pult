@@ -3,8 +3,10 @@
 import re
 from pathlib import Path
 
+_SIMPLE = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/simple.js").read_text(encoding="utf-8")   # T752
+
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
-INDEX = (WEB / "index.html").read_text(encoding="utf-8")
+INDEX = (WEB / "index.html").read_text(encoding="utf-8") + _SIMPLE
 
 
 def block(sel: str) -> str:
@@ -18,7 +20,7 @@ def test_older_is_quiet_small_centered():
 
 def test_status_row_buttons_neutral_and_sized():
     actx, act = block(".actx button"), block(".act button")
-    assert "var(--accent-primary)" not in actx and "font-weight: 500" in actx and "min-height: 36px" in actx
+    assert "var(--accent-primary)" not in actx and "font-weight: 500" in actx and "min-height: 44px" in actx
     assert "var(--accent-primary)" not in act and "font-weight: 500" in act
     assert "color: var(--status-danger)" in block(".actx button.stop")      # «Остановить» — по решению штаба
 

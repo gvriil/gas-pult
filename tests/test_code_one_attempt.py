@@ -31,6 +31,7 @@ def test_same_code_is_sent_once():
             pg.wait_for_function("typeof meta !== 'undefined' && meta && sessions.length > 0")
             pg.evaluate("""async () => {
               await part("demo");                              // ответы демо — отдельная часть: подключаем до подмены
+              document.getElementById("input").focus = () => {};      // чат под окном не забирает курсор у почты
               window.__verify = 0; const old = window.demoApi;
               window.demoApi = (path, body) => {
                 if (path.endsWith("/verify")) { window.__verify++; return Promise.reject(new Error("Неверный код")); }

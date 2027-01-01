@@ -207,7 +207,13 @@ def test_light_is_not_green_while_the_running_bridge_is_not_ready(monkeypatch):
             return {"linked": True, "ready": False, "qr": True}
         if svc == "whatsapp":
             return {"ready": True}
-    assert [(x["svc"], x["state"]) for x in feed.lights(st, probe=probe)] == [("maxweb", "wait"), ("whatsapp", "ok")]
+    got = feed.lights(st, probe=probe)
+    assert [(x["svc"], x["state"]) for x in got] == [("maxweb", "login"), ("whatsapp", "ok")]
+    assert got[0]["action"] == "login" and got[0]["text"] == "нужен вход" and "action" not in got[1]
+    starting = lambda svc, op, **k: {"linked": True, "ready": False, "qr": False}             # noqa: E731 — мост ещё поднимается
+    assert feed.lights(st, probe=starting)[0]["state"] == "wait"
+    unlinked = lambda svc, op, **k: {"linked": False, "ready": False}                         # noqa: E731
+    assert feed.lights(st, probe=unlinked)[0]["state"] == "login"
 
     def dead(svc, op, **k):
         raise M.BridgeError("нет ответа")
@@ -302,3 +308,17 @@ def test_new_routes_are_member_only_and_never_send(srv):
     first = routes.hub_get(s, {})["people"][0]
     pv = routes.hub_merge(s, {"act": "preview", "into": first["id"], "id": a["id"]})
     assert pv["into"]["id"] == first["id"] and pv["from"]["id"] == a["id"] and pv["moves"] == []
+
+
+def test_expired_max_login_keeps_data_and_asks_for_login(tmp_path, monkeypatch):
+    """T621: вход MAX истёк («QR authentication expired»): файл входа на месте, мост запущен — огонёк «нужен вход», а не
+    «переподключается»; переписка и данные не удаляются."""
+    d = tmp_path / "maxweb"
+    d.mkdir()
+    (d / "account.json").write_text('{"connected": true, "who": "***"}')
+    (d / "inbox.jsonl").write_text('{"id": "1", "chat": "42", "text": "x", "ts": 1}\n')
+    st = {"services": [{"id": "maxweb", "title": "MAX", "connected": True, "running": True, "who": "***"}]}
+    got = feed.lights(st, probe=lambda svc, op, **k: {"linked": True, "ready": False, "qr": True, "error": ""})
+    assert got == [{"svc": "maxweb", "title": "MAX", "state": "login", "text": "нужен вход", "who": "***",
+                    "action": "login"}]
+    assert (d / "account.json").exists() and (d / "inbox.jsonl").read_text().strip()

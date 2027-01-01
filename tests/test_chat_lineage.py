@@ -73,7 +73,7 @@ def test_focus_adopt_copy_replaces_old_sid_everywhere_no_resurrection(tmp_path):
     f = focus.Focus(tmp_path / "focus.json")
     r1 = f.new({"id": "", "path": str(tmp_path), "name": "Client"}, by=1, proj="p1")
     r2 = f.new({"id": "", "path": str(tmp_path), "name": "Client"}, by=1, proj="p1")
-    r_exp = f.new({"id": "", "path": str(tmp_path), "name": "Client"}, by=1, proj="p1", ttl=1)
+    r_exp = f.new({"id": "", "path": str(tmp_path), "name": "Client"}, by=1, proj="p1", ttl=3600)
     f.add_chat(r1["id"], "sid-old")
     # Имитируем истёкшую ссылку, в которой тоже лежит sid-old
     raw = f._load()

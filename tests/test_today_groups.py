@@ -28,7 +28,8 @@ def test_groups_order_in_markup():
 def test_typography_and_targets():
     assert "margin: 0 0 6px; font-size: 15px; font-weight: 600;" in JS            # заголовки групп 15/600
     assert "font-size: 15px; line-height: 22px;" in JS and ".brief .bl { margin: 10px 0 6px; font-size: 18px;" in JS
-    assert "-webkit-line-clamp: 2" in JS and "text-overflow: ellipsis" in JS     # длинное — «…», раскрытие нажатием
+    # на пункт отвечают «Да» — он виден весь; длинный — первые строки и кнопка «Прочитать полностью» (владелец 30.12)
+    assert ".brief .dt.clip {" in JS and "Прочитать полностью" in JS and "-webkit-line-clamp: 2" not in JS
     assert ".brief .acts .btn { min-height: 44px; }" in JS                       # телефон — цели 44 px
     assert ".brief { max-width: 780px;" in JS                                     # колонка — как абзацы ленты
 

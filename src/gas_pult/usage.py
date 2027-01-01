@@ -27,14 +27,13 @@
 
 from __future__ import annotations
 
-import json
 import re
 import threading
 import time
 from datetime import date, datetime
 from pathlib import Path
 
-from gas_pult import models
+from gas_pult import jsonl, models
 
 # Прайс API Anthropic, USD за 1 млн токенов: (ввод, вывод, чтение кэша). Запись кэша — от цены ввода:
 # 5 минут — ×1,25, 1 час — ×2. Быстрый режим (usage.speed = "fast") — ×2.
@@ -261,19 +260,10 @@ class Meter:
             rec = self.files[f] = File(st.st_ino)
         if st.st_size == rec.off:
             return rec
-        with open(f, "rb") as fh:
-            fh.seek(rec.off)
-            chunk = fh.read(st.st_size - rec.off)
-        cut = chunk.rfind(b"\n") + 1
-        rec.off += cut
-        for line in chunk[:cut].splitlines():
-            if b'"usage"' not in line or b'"assistant"' not in line:      # быстрый отсев: большинство строк — не ответы
-                continue
-            try:
-                e = json.loads(line)
-            except ValueError:
-                continue
-            self.feed(f, rec, e)
+        for raw in jsonl.lines(f, rec.off):
+            rec.off += len(raw)
+            if b'"usage"' in raw and b'"assistant"' in raw and (e := jsonl.parse(raw)):   # большинство — не ответы
+                self.feed(f, rec, e)
         return rec
 
     def feed(self, f: Path, rec: File, e: dict):

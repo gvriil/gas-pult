@@ -4,11 +4,13 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import time
 from pathlib import Path
 
+from gas_pult import jsonl
 from gas_pult.config import data_dir
 
 NAME = "admin-log.jsonl"
@@ -37,19 +39,8 @@ def log(uid, what: str, **kw) -> None:
 
 def tail(n: int = 100, uid=None) -> list[dict]:
     """Последние ``n`` записей (новые сверху); ``uid`` — только этого человека."""
-    p = path()
+    last = itertools.islice(jsonl.back(path()), 2000)
     try:
-        lines = p.read_text(encoding="utf-8").splitlines()[-2000:]
+        return list(itertools.islice((r for r in last if uid is None or str(r.get("uid")) == str(uid)), n))
     except OSError:
         return []
-    out = []
-    for ln in reversed(lines):
-        try:
-            r = json.loads(ln)
-        except ValueError:
-            continue
-        if uid is None or str(r.get("uid")) == str(uid):
-            out.append(r)
-            if len(out) >= n:
-                break
-    return out

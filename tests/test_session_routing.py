@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 import pytest
+from fakeproc import guard
 
 from gas_pult import bot, tgroutes, transcripts, webapp
 from gas_pult.config import Config
@@ -206,6 +207,7 @@ def live(tmp_path, monkeypatch):
     monkeypatch.setattr(transcripts, "CLAUDE_PROJECTS", tmp_path / "claude-projects")
     fake = tmp_path / "claude"
     fake.write_text("#!/usr/bin/env bash\nwhile true; do printf '❯ '; read -r line; echo \"got: $line\"; done\n")
+    guard(fake)
     fake.chmod(0o755)
     proj = tmp_path / "shtap"
     proj.mkdir()

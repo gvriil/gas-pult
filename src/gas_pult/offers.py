@@ -41,6 +41,7 @@ TG_STARTS = 10                      # сколько раз можно запу�
 MISS_LIMIT = (20, 600)              # неизвестных кодов с одного IP — не больше 20 за 10 минут
 UPLOADS = (20, 600)                 # загрузок в одной демо-сессии — не больше 20 за 10 минут
 MAX_SESSIONS = 500
+TERM_DAYS = 60                      # срок ссылки из примера, если свой не указан
 COOKIE = "gp_offer"
 KEYS = {"business", "industry", "pains", "modules", "expires", "note", "demo", "created"}
 DEMO_KEYS = {"points", "point_word", "avg_check", "daily_revenue", "items", "clients", "city"}
@@ -159,8 +160,11 @@ def load(code: str, today: date | None = None) -> dict | None:
     return {**o, "code": code}
 
 
-def example_text() -> str:
-    return resources.files("gas_pult").joinpath("templates/offers/example.toml").read_text(encoding="utf-8")
+def example_text(today: date | None = None) -> str:
+    """Пример предложения. Срок ссылки — ``TERM_DAYS`` от сегодня: с готовой датой в файле пример 01.01.2027 стал
+    просроченным, и каждая новая ссылка из него сразу отвечала 404."""
+    text = resources.files("gas_pult").joinpath("templates/offers/example.toml").read_text(encoding="utf-8")
+    return text.replace('"ГГГГ-ММ-ДД"', f'"{(today or date.today()) + timedelta(days=TERM_DAYS)}"')
 
 
 def create(text: str, name: str = "", expires: str = "") -> tuple[str, Path]:

@@ -16,15 +16,20 @@ from gas_pult.hub import store
 LIGHTS = {"ok": "на связи", "wait": "переподключается", "login": "нужен вход"}
 
 
-def _ready(svc: str, probe) -> bool | None:
-    """Готов ли мост принимать запросы: операция ``status`` быстрая (доли секунды). True — готов; False — не готов или
-    не отвечает; None — мост этого не сообщает (считаем по запуску). Проверено на настоящем MAX 26.12: мост «запущен»,
-    но ждёт QR (``ready: false``) — все запросы за чатами висят до таймаута, а огонёк был зелёным."""
+def _status(svc: str, probe) -> dict | None:
+    """Ответ ``status`` моста или None: не отвечает."""
     try:
         r = probe(svc, "status", timeout=3)
     except (M.BridgeError, M.ConsentRequired, M.NotInstalled, OSError, ValueError):
-        return False
-    return bool(r["ready"]) if isinstance(r, dict) and "ready" in r else None
+        return None
+    return r if isinstance(r, dict) else {}
+
+
+def _needs_login(r: dict | None) -> bool:
+    """Вход слетел: мост ждёт QR или говорит, что устройство не привязано. Так бывает у MAX («QR authentication
+    expired», 25.12): ``account.json`` на месте, мост запущен, но связи нет и не будет, пока человек
+    не отсканирует QR заново. Переписка и данные на диске остаются как были."""
+    return bool(r) and (bool(r.get("qr")) or r.get("linked") is False)
 
 
 def lights(states: dict | None = None, probe=None) -> list[dict]:
@@ -36,14 +41,18 @@ def lights(states: dict | None = None, probe=None) -> list[dict]:
     for s in states.get("services", []):
         if s.get("connected"):
             st = "ok" if s.get("running") else "wait"
-            if st == "ok" and _ready(s["id"], probe) is False:
-                st = "wait"
+            if s.get("running"):
+                r = _status(s["id"], probe)
+                if _needs_login(r):
+                    st = "login"
+                elif st == "ok" and (r is None or ("ready" in r and not r["ready"])):
+                    st = "wait"
         elif s.get("consented"):
             st = "login"
         else:
             continue
         out.append({"svc": s["id"], "title": s.get("title") or s["id"], "state": st, "text": LIGHTS[st],
-                    "who": str(s.get("who") or "")[:60]})
+                    "who": str(s.get("who") or "")[:60], **({"action": "login"} if st == "login" else {})})
     return out
 
 

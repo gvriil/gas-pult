@@ -6,6 +6,7 @@
 from pathlib import Path
 
 import pytest
+from fakeproc import guard
 from test_tenant_testers import OWNER, call, wait, world  # noqa: F401
 
 from gas_pult import access, api_spec, spaces, tenants, transcripts
@@ -25,6 +26,7 @@ def chat(world, monkeypatch, tmp_path):  # noqa: F811
     fake.parent.mkdir()
     fake.write_text("#!/usr/bin/env bash\necho \"args: $*\"\nwhile true; do printf '❯ '; IFS= read -r line || exit 0; "
                     "case \"$line\" in /exit) exit 0;; *) echo \"got: $line\";; esac; done\n")
+    guard(fake)
     fake.chmod(0o755)
     monkeypatch.setattr(tenants, "command", lambda t, base="claude", base_root=None, **kw: str(fake))
     monkeypatch.setattr(type(w["p"].pult), "QUIT_WAIT", 3.0)

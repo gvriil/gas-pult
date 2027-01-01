@@ -11,8 +11,8 @@
   ``hermes mcp list`` показывает только «включён в настройках», а не связь (отказавший сервер там «✓ enabled»).
 - ``watch`` — сравнение с прошлым разом (``<данные>/connwatch_state.json``): переход в needs_auth / failed —
   событие ``connector_down`` (только harness, имя, состояние — без текстов ошибок), ``relogin``; нельзя
-  автоматически — задача «ждёт вас» (одна на коннектор). Восстановился — ``connector_up`` и задача закрыта.
-  Квитанцию владельцу шлёт бот по этим событиям (``alerts.Watch.connectors``) — одну на переход.
+  автоматически — задача «ждёт вас»: одна на причину (``cause``), а не на каждое подключение. Восстановились все —
+  задача закрыта. Квитанцию владельцу шлёт бот по этим событиям (``alerts.Watch.connectors``) — одну на пачку.
 - ``units`` / ``install`` — systemd user timer раз в 30 минут, служба oneshot (постоянного процесса нет).
 - ``vault_init`` / ``vault_get`` — отдельная база паролей коннекторов ``connectors.kdbx`` с ключ-файлом без
   мастер-пароля (её читает только пульт; агентам путь закрыт ``secrets_guard``). Значение не пишется никуда.
@@ -250,13 +250,54 @@ def key(c: dict) -> str:
     return f"{c['harness']}:{c['name']}"
 
 
-def task_title(c: dict) -> str:
-    return f"Войти заново: {c['name']} ({TITLES.get(c['harness'], c['harness'])})"[:200]
+def cause(c: dict) -> str:
+    """Что чинить. Серверы не запускаются — причина обычно одна на всех (лёг общий шлюз, нет сети). Вход — свой у
+    каждого сервиса, но один на все оболочки. Подключения с одной причиной ждут в одной задаче: 29.12 одна поломка
+    шлюза завела владельцу 12 задач."""
+    return "failed" if c["state"] == "failed" else f"auth:{c['name']}"
+
+
+def shells(cs: list[dict]) -> str:
+    return ", ".join(dict.fromkeys(TITLES.get(c["harness"], c["harness"]) for c in cs))
+
+
+def who(cs: list[dict]) -> str:
+    """«browser, mail (Claude Code, Pi); linear (Pi)» — имена с одним набором оболочек вместе."""
+    cs, names = sorted(cs, key=key), {}
+    for n in dict.fromkeys(c["name"] for c in cs):
+        names.setdefault(shells([c for c in cs if c["name"] == n]), []).append(n)
+    return "; ".join(f"{', '.join(ns)} ({hs})" for hs, ns in names.items())
+
+
+def task_title(*cs: dict) -> str:
+    head = ("Войти заново" if cs[0]["state"] != "failed" else
+            "Не работает подключение" if len({c["name"] for c in cs}) == 1 else "Не работают подключения")
+    return f"{head}: {who(list(cs))}"[:200]
+
+
+def task_next(cs: list[dict]) -> str:
+    """Что сделать. Вход — что нажать в каждой оболочке; серверы не запускаются — причина, одинаковая — один раз."""
+    if len(cs) == 1 or cs[0]["state"] != "failed":
+        return "; ".join(c["hint"] for c in cs)
+    why: dict[str, str] = {}
+    for c in cs:                                             # оболочки пишут об одном по-разному — берём первую
+        why.setdefault(c["name"], (c.get("why") or "неизвестна").rstrip("."))
+    same: dict[str, list[str]] = {}
+    for n, x in why.items():
+        same.setdefault(x, []).append(n)
+    text = next(iter(same)) if len(same) == 1 else "; ".join(f"{', '.join(ns)} — {x[:80]}" for x, ns in same.items())
+    return f"Причина: {text}. Задача закроется сама, когда всё заработает."
+
+
+def waiting(conns: dict, tid: str) -> list[str]:
+    """Кто ещё ждёт в задаче ``tid``."""
+    return [k for k, v in conns.items() if tid and v.get("task") == tid and v.get("state") in DOWN]
 
 
 class Watch:
-    """``<данные>/connwatch_state.json``: {"conns": {harness:имя: {state, task?, since, at}}, "checked": время};
-    ``at`` — когда подключение проверено в последний раз (нераспознанное в проходе — время не обновляется)."""
+    """``<данные>/connwatch_state.json``: {"conns": {harness:имя: {state, task?, hint?, why?, since, at}}, "checked":
+    время}; ``at`` — когда подключение проверено в последний раз (нераспознанное в проходе — время не обновляется);
+    ``hint``, ``why`` — что нажать и причина, для общей задачи (нет их — запись прежнего вида: задача своя)."""
 
     def __init__(self, data: Path, clock=time.time, relogin_fn=None):
         # состояние: conns; approved / pending — отпечатки страницы согласия (harness:имя → relogin.fingerprint)
@@ -275,26 +316,65 @@ class Watch:
 
         return chatlog.Log(self.data / "chat-events.jsonl", clock=self.clock)
 
-    def _open_task(self, t, c: dict, tid: str, text: str) -> str:
-        """Одна открытая задача на коннектор: есть (по id или заголовку) — обновить подсказку, нет — завести."""
-        cur = t.get(tid) if tid else None
-        if not cur or cur.get("status") == "done":
-            cur = next((x for x in t.list() if x.get("title") == task_title(c) and x.get("status") != "done"), None)
-        if cur:
-            t.update(cur["id"], {"next": text, "status": "waiting"})
-            return cur["id"]
-        return t.add({"title": task_title(c), "kind": "other", "status": "waiting", "next": text,
-                      "urgent": "yes", "important": "yes"}, by="сторож коннекторов")["id"]
+    def _conns(self) -> dict:
+        return store.load_json(self.path).get("conns") or {}
 
     @staticmethod
-    def _close_task(t, tid: str):
-        if not tid:
+    def _alive(t, tid: str) -> bool:
+        return bool(tid and (x := t.get(tid)) and x.get("status") != "done")
+
+    def _task(self, t, tid: str, title: str, text: str) -> str:
+        """Открытая задача есть (по id или заголовку) — обновить, нет — завести."""
+        if not self._alive(t, tid):
+            tid = next((x["id"] for x in t.list() if x.get("title") == title and x.get("status") != "done"), "")
+        if tid:
+            t.update(tid, {"title": title, "next": text, "status": "waiting"})
+            return tid
+        return t.add({"title": title, "kind": "other", "status": "waiting", "next": text,
+                      "urgent": "yes", "important": "yes"}, by="сторож коннекторов")["id"]
+
+    def _open_task(self, t, c: dict, tid: str, text: str) -> str:
+        """Задача одного подключения (``connhealth``: вызовы не проходят). Сторож по нему уже ждёт — второй не будет."""
+        seen = self._conns().get(key(c)) or {}
+        if seen.get("state") in DOWN and self._alive(t, seen.get("task", "")):
+            return seen["task"]
+        return self._task(t, tid, task_title(c), text)
+
+    def _close_task(self, t, tid: str, conns: dict | None = None):
+        """Закрыть, если в задаче больше никто не ждёт."""
+        if not tid or waiting(self._conns() if conns is None else conns, tid):
             return
         try:
-            if (x := t.get(tid)) and x.get("status") != "done":
+            if self._alive(t, tid):
                 t.update(tid, {"status": "done"})
         except (LookupError, ValueError):
             pass
+
+    def _why(self, c: dict) -> str:
+        """Причина для человека: если подключение идёт через общий шлюз и сломано там — слова шлюза, а не «404»."""
+        gw = (store.load_json(self.data / "connhealth.json").get("conns") or {}).get(f"gateway:{c['name']}") or {}
+        return _detail(gw.get("last_error")) if gw.get("status") == "failed" and gw.get("last_error") else \
+            c.get("detail", "")
+
+    def _sync(self, t, conns: dict, left: set[str]):
+        """Задачи после прохода. Новая поломка идёт в открытую задачу своей причины. Из задачи кто-то ушёл (``left``) —
+        обновить список, ушли все — закрыть. Человек закрыл задачу сам — не открываем: в новую идут только новые."""
+        groups: dict[str, list[tuple[dict, dict]]] = {}
+        for k, v in sorted(conns.items()):
+            if v.get("state") in DOWN and "hint" in v:
+                h, _, name = k.partition(":")
+                c = {**v, "harness": h, "name": name}
+                groups.setdefault(cause(c), []).append((v, c))
+        for rows in groups.values():
+            tid = next((v["task"] for v, _ in rows if self._alive(t, v.get("task", ""))), "")
+            rows = [(v, c) for v, c in rows if v.get("task", tid) == tid]
+            if tid in left or any("task" not in v for v, _ in rows):
+                cs = [c for _, c in rows]
+                tid = self._task(t, tid, task_title(*cs), task_next(cs))
+                for v, _ in rows:
+                    v["task"] = tid
+        for tid in left:
+            self._close_task(t, tid, conns)
 
     def run(self, items: list[dict], pats=(), dry: bool = False) -> list[str]:
         """Переходы и действия. ``dry`` — только сказать, что было бы: ни состояния, ни событий, ни задач."""
@@ -303,6 +383,8 @@ class Watch:
         conns = st.setdefault("conns", {})
         checked = {c["harness"] for c in items if c["name"] != "*"}
         seen, out = set(), []
+        left: set[str] = set()                                       # задачи, из которых кто-то ушёл
+        back: list[tuple[dict, str]] = []                            # кто снова на связи и в какой задаче ждал
         t = ev = None
         if not dry:
             t, ev = self._tasks(), self._events()
@@ -320,6 +402,8 @@ class Watch:
                     out.append(f"{k}: {c['state']} → было бы: автовход; не выйдет — событие connector_down, "
                                f"задача «{task_title(c)}»: {hint(c)}")
                     continue
+                if c["state"] == "failed":
+                    c = {**c, "detail": self._why(c)}
                 r = self.relogin(c, (st.get("approved") or {}).get(k))
                 if r.outcome:
                     from gas_pult.relogin import scrub
@@ -336,18 +420,20 @@ class Watch:
                 out.append(f"{k}: {c['state']} → событие connector_down, задача «{task_title(c)}»: {r.hint}")
                 if not dry:
                     ev.event("connector_down", harness=c["harness"], name=c["name"][:80], state=c["state"])
-                    tid = self._open_task(t, c, prev.get("task", ""), r.hint)
-                    conns[k] = {"state": c["state"], "task": tid, "since": now}
+                    conns[k] = {"state": c["state"], "since": now, "hint": r.hint, "why": c.get("detail", "")}
             elif c["state"] in DOWN:
                 if not dry:
                     conns[k] = {**prev, "state": c["state"]}
+                    if "hint" in prev and c["state"] != prev["state"]:   # не запускался, а теперь просит войти — чинить
+                        conns[k].update(hint=hint(c), why=c.get("detail", ""))   # другое, задача другая
+                        left.add(conns[k].pop("task", ""))
             elif was:
-                out.append(f"{k}: снова ok → событие connector_up, задача закрыта")
+                out.append(f"{k}: снова ok → событие connector_up, задача закрыта, если в ней больше никто не ждёт")
                 if not dry:
                     if fp := (st.get("pending") or {}).pop(k, None):     # владелец разрешил сам — запомнить права
                         st.setdefault("approved", {})[k] = {**fp, "at": now}
-                    ev.event("connector_up", harness=c["harness"], name=c["name"][:80], state="ok")
-                    self._close_task(t, prev.get("task", ""))
+                    back.append((c, prev.get("task", "")))
+                    left.add(prev.get("task", ""))
                     conns[k] = {"state": "ok", "since": now}
             elif not dry and prev.get("state") != "ok":
                 conns[k] = {"state": "ok", "since": now}
@@ -356,9 +442,13 @@ class Watch:
         for k in [k for k in conns if k.split(":", 1)[0] in checked and k not in seen]:
             out.append(f"{k}: больше нет в списке — забыл" + (", задача закрыта" if conns[k].get("task") else ""))
             if not dry:
-                self._close_task(t, conns[k].get("task", ""))
-                conns.pop(k)
+                left.add(conns.pop(k).get("task", ""))
         if not dry:
+            self._sync(t, conns, left - {""})
+            for c, tid in back:                                      # после задач: квитанция скажет, закрыта ли она
+                n = len(waiting(conns, tid))
+                ev.event("connector_up", harness=c["harness"], name=c["name"][:80], state="ok",
+                         **({"left": n} if n else {}))
             st["checked"] = now
             self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             store.save_json(self.path, st)
@@ -381,16 +471,25 @@ def forget(data: Path, k: str = "") -> list[str]:
 
 
 def receipt(evs: list[dict]) -> str:
-    """Квитанция владельцу по событиям ``connector_down`` / ``connector_up`` — одно сообщение на пачку."""
-    lines = []
+    """Квитанция владельцу по событиям ``connector_down`` / ``connector_up`` — одно сообщение на пачку, одна строка на
+    причину: двенадцать строк про один упавший шлюз никто не читает."""
+    groups: dict[str, list[dict]] = {}
     for e in evs:
-        who = f"«{str(e.get('name') or '?')[:80]}» ({TITLES.get(e.get('harness'), e.get('harness') or '?')})"
-        if e.get("ev") == "connector_up":
-            lines.append(f"✓ Коннектор {who} снова на связи — вошёл заново, задача закрыта.")
-        elif e.get("state") == "failed":
-            lines.append(f"⚠ Коннектор {who} не запускается — задача в «Ждут вас».")
+        c = {"harness": e.get("harness") or "?", "name": str(e.get("name") or "?")[:80], "state": e.get("state")}
+        groups.setdefault(("up", e.get("left") or 0) if e.get("ev") == "connector_up" else (cause(c), 0), []).append(c)
+    lines = []
+    for (kind, left), cs in groups.items():
+        many, one = len({c["name"] for c in cs}) > 1, f"Коннектор «{cs[0]['name']}» ({shells(cs)})"
+        if kind == "failed":
+            lines.append(f"⚠ Не работают подключения: {who(cs)} — задача в «Ждут вас»." if many else
+                         f"⚠ {one} не запускается — задача в «Ждут вас».")
+        elif kind != "up":
+            lines.append(f"⚠ {one} потерял вход — что нажать, в задаче «Ждут вас».")
+        elif left:
+            lines.append(f"✓ Снова на связи: {who(cs)}. Ещё ждут в той же задаче: {left}.")
         else:
-            lines.append(f"⚠ Коннектор {who} потерял вход — что нажать, в задаче «Ждут вас».")
+            lines.append(f"✓ Снова на связи: {who(cs)} — задача закрыта." if many else
+                         f"✓ {one} снова на связи — вошёл заново, задача закрыта.")
     return "\n".join(lines)
 
 

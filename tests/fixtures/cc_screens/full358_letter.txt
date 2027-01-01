@@ -1,0 +1,24 @@
+ uchebny — Mail Propose Send Tool: (MCP)
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ to: ["anna@example.com", "petr@example.com"]
+ subject: "Встреча в четверг"
+ body:
+   │ Анна, добрый день!
+   │
+   │ Предлагаю встретиться в четверг в 15:00.
+   │ Адрес пришлю позже.
+   │
+   │ С уважением, Пётр
+ urgent: true
+ count: 2
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ About the uchebny — Mail Propose Send Tool:
+ │ Учебный черновик письма: никуда не уходит
+
+ │ This tool: uchebny — Mail Propose Send
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don't ask again for this tool in this project
+   3. No
+ ↑ 2 more lines
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel

@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 import pytest
+from fakeproc import guard
 
 from gas_pult import bot, transcripts
 from gas_pult.bot import Pult
@@ -75,6 +76,7 @@ def pult(tmp_path, monkeypatch, tmux_socket):
     bin_dir.mkdir()
     fake = bin_dir / "claude"            # «Claude»: показывает приглашение и печатает всё введённое
     fake.write_text("#!/usr/bin/env bash\nwhile true; do printf '❯ '; read -r line; echo \"got: $line\"; done\n")
+    guard(fake)
     fake.chmod(0o755)
     proj = tmp_path / "projects" / "demo"
     proj.mkdir(parents=True)
@@ -102,18 +104,41 @@ def test_new_session_send_and_receive(pult):
     p.on_message(msg("привет, Claude"))                      # Telegram → окно
     assert wait(lambda: "got: привет, Claude" in "\n".join(p.tmux.screen(w["id"])))
 
-    threading.Thread(target=p.monitor, daemon=True).start()  # транскрипт → Telegram
-    time.sleep(1)
-    d = transcripts.project_dir(str(proj))
-    d.mkdir(parents=True)
-    rows = [{"type": "user", "message": {"content": "вопрос"}},
-            {"type": "assistant", "message": {"content": [{"type": "text", "text": "."}], "stop_reason": "end_turn"}},
-            {"type": "assistant", "message": {"content": [{"type": "text", "text": "Готово:\n```bash\necho ok\n```"}],
-                                              "stop_reason": "end_turn"}}]
-    (d / "s.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
-    assert wait(lambda: any(t.startswith("[demo-1]\nГотово") for t in p.api.texts()))
-    assert not any(t == "[demo-1]\n." for t in p.api.texts())            # точку не прислали
-    assert wait(lambda: any("команда 1/1" in t for t in p.api.texts()))  # команда — отдельным сообщением
+    stop = threading.Event()                                 # монитор не должен пережить тест: его опрос list-windows
+    first = p.after_pause                                    # попал бы в чужие тесты (test_poll_load, 29.12, #1318)
+
+    class Stop(BaseException):                               # не Exception — цикл монитора его не перехватит
+        pass
+
+    def gate():
+        if stop.is_set():
+            raise Stop
+        first()
+
+    def run_monitor():
+        try:
+            p.monitor()
+        except Stop:
+            pass
+    p.after_pause = gate
+    mon = threading.Thread(target=run_monitor, daemon=True)
+    mon.start()                                              # транскрипт → Telegram
+    try:
+        time.sleep(1)
+        d = transcripts.project_dir(str(proj))
+        d.mkdir(parents=True)
+        def ans(text):
+            return {"type": "assistant", "message": {"content": [{"type": "text", "text": text}],
+                                                     "stop_reason": "end_turn"}}
+        rows = [{"type": "user", "message": {"content": "вопрос"}}, ans("."), ans("Готово:\n```bash\necho ok\n```")]
+        (d / "s.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+        assert wait(lambda: any(t.startswith("[demo-1]\nГотово") for t in p.api.texts()))
+        assert not any(t == "[demo-1]\n." for t in p.api.texts())            # точку не прислали
+        assert wait(lambda: any("команда 1/1" in t for t in p.api.texts()))  # команда — отдельным сообщением
+    finally:
+        stop.set()
+        mon.join(10)
+        assert not mon.is_alive(), "монитор не остановился"
 
 
 def test_settings_reject_unknown_values(pult):
@@ -276,6 +301,7 @@ def test_claude_with_long_path_is_recognised(tmp_path, tmux_socket):
     deep.mkdir(parents=True)
     fake = deep / "claude"
     fake.write_text("#!/usr/bin/env bash\nwhile true; do read -r line; done\n")
+    guard(fake)
     fake.chmod(0o755)
     assert len(str(fake)) > 120
     t = Tmux("long")

@@ -64,7 +64,7 @@ AGY_EFFORTS = tuple(getattr(_agy, "EFFORTS", ("none", "low", "medium", "high", "
 EFFORT_RU = {
     "auto": "Авто",
     "low": "Низкое",
-    "medium": "Среднее",
+    "medium": "Обычное",
     "high": "Высокое",
     "xhigh": "Очень высокое",
     "max": "Максимум",

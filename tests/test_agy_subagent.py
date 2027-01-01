@@ -1,7 +1,8 @@
 """Субагент Antigravity просит разрешения (17.12): два субагента простояли 37 минут, а пульт показывал «работает».
 
 Просьба субагента — не меню, а блок над свободным полем ввода: «self needs approval for Bash … ctrl+k approve · alt+j
-manage». Образцы экранов — настоящий agy 1.5.32 (``tests/fixtures/agy_screens/sub_*.txt``), без почты и личных путей."""
+manage». Образцы экранов — настоящий agy 1.5.32 и 1.6.6 (``tests/fixtures/agy_screens/sub_*.txt``), без почты и личных
+путей. Полный текст из журнала помощника — tests/test_ask_agents.py."""
 
 from contextlib import nullcontext
 from pathlib import Path
@@ -77,30 +78,34 @@ def test_input_field_is_not_a_piece_of_the_talk():
 
 
 class Tm:
-    """tmux с одним окном agy: экран меняется от нажатых клавиш, как у настоящей программы."""
+    """tmux с одним окном agy: экран меняется от нажатых клавиш, как у настоящей программы. После «Нет» на карточке
+    помощника agy показывает ход его работы — к чату возвращает Esc."""
 
     def __init__(self, name="sub_bash"):
-        self.now, self.pressed, self.user = name, [], ""
+        self.now, self.pressed, self.user, self.clock = name, [], "", "5s"
         self.w = {"id": "@5", "name": "agy", "path": "/p", "harness": "antigravity", "mark": "antigravity"}
 
     def screen(self, wid, n=25):
-        return lines(self.now)[-n:]
+        return [x.replace("Blocked · Bash · 5s", f"Blocked · Bash · {self.clock}") for x in lines(self.now)][-n:]
 
     def keys(self, wid, *keys):
         for k in keys:
             self.pressed.append(k)
             self.now = {("sub_bash", "C-k"): "sub_after", ("sub_bash", "M-j"): "sub_manage",
-                        ("sub_manage", "2"): "sub_after"}.get((self.now, k), self.now)
+                        ("sub_manage", "2"): "sub_trajectory",
+                        ("sub_trajectory", "Escape"): "sub_after",
+                        ("command", "4"): "done"}.get((self.now, k), self.now)
 
     def window(self, wid):
         return self.w if wid == "@5" else None
 
 
 @pytest.fixture
-def bot(tmp_path):
+def bot(tmp_path, monkeypatch):
+    monkeypatch.setattr(Pult, "GONE", 0.4)
     p = Pult.__new__(Pult)
     p.cfg = SimpleNamespace(owners=[1], data=tmp_path)
-    p.home, p.tmux = str(tmp_path), Tm()
+    p.home, p.locks, p.tmux = str(tmp_path), tmp_path / "locks", Tm()
     p.hold = lambda _wid: nullcontext()
     p.label = lambda _w: "Аудит <прав>"
     p.channels = lambda _chat, _kind: {"telegram"}
@@ -117,8 +122,29 @@ def test_yes_and_no_use_the_keys_of_the_program(bot):
     assert bot.tmux.pressed == ["M-j", "2", "Escape"] and bot.tmux.now == "sub_after"
 
 
+def test_escape_is_pressed_only_to_leave_the_card(bot):
+    """В самом чате Esc прервал бы работу агента: карточка закрылась сама — не жмём."""
+    keys = bot.tmux.keys
+
+    def straight(wid, *pressed):
+        keys(wid, *pressed)
+        bot.tmux.now = {"sub_trajectory": "sub_after"}.get(bot.tmux.now, bot.tmux.now)
+
+    bot.tmux.keys = straight
+    bot.agy_answer("@5", "2")
+    assert bot.tmux.pressed == ["M-j", "2"] and bot.tmux.now == "sub_after"
+
+
+def test_card_that_did_not_open_gets_no_answer(bot, monkeypatch):
+    monkeypatch.setattr(Pult, "AGY_WAIT", 0.3)
+    bot.tmux.keys = lambda _wid, *k: bot.tmux.pressed.extend(k)        # agy занят: на alt+j не ответил
+    with pytest.raises(ValueError, match="не открыл запрос"):
+        bot.agy_answer("@5", "2")
+    assert bot.tmux.pressed == ["M-j"]                                 # «2» ушла бы в поле ввода
+
+
 def test_answer_goes_only_to_the_request_on_the_card(bot):
-    sig = humanize.subagent(lines("sub_bash"))["sig"]
+    sig = bot.ask_full("@5")["sig"]
     bot.tmux.now = "sub_write"                                         # пока человек думал, запрос сменился
     with pytest.raises(ValueError, match="изменился"):
         bot.agy_answer("@5", "1", sig)
@@ -132,44 +158,68 @@ def test_answer_goes_only_to_the_request_on_the_card(bot):
     assert bot.tmux.pressed == []
 
 
+def look(bot, shown):
+    """Один обход монитора."""
+    bot.watch_dialog(bot.tmux.w, "\n".join(bot.tmux.screen("@5", 60)), shown, quiet=False)
+
+
 def test_card_in_telegram_says_it_in_words(bot):
     shown = {}
-    scr = "\n".join(lines("sub_bash"))
-    bot.watch_dialog(bot.tmux.w, scr, shown, quiet=False)
-    bot.watch_dialog(bot.tmux.w, scr.replace("· 5s", "· 9s"), shown, quiet=False)     # секунды бегут — карточка одна
+    look(bot, shown)
+    bot.tmux.clock = "2m 14s"                                          # секунды бегут — карточка одна
+    look(bot, shown)
     bot.send.assert_called_once()
     text, kw = bot.send.call_args.args[1], bot.send.call_args.kwargs
     assert text.startswith("❓ Аудит &lt;прав&gt;: помощник Antigravity просит разрешения\n")
     assert "Агент хочет выполнить действие на компьютере" in text and "rev-parse --short HEAD &amp;&amp; find" in text
     assert "ctrl+k" not in text and "┃" not in text                    # экрана терминала в сообщении нет
     row = kw["reply_markup"]["inline_keyboard"][0]
-    sig = humanize.subagent(scr)["sig"]
-    assert [(b["text"], b["callback_data"]) for b in row] == [("✅ Да", f"key:@5|1|{sig}"),
-                                                              ("⛔ Нет", f"key:@5|2|{sig}")]
-    bot.watch_dialog(bot.tmux.w, "\n".join(lines("sub_after")), shown, quiet=False)
+    sig = bot.ask_full("@5")["sig"]
+    assert [(b["text"], b["callback_data"]) for b in row] == [("✅ Да", f"key:@5|o0|{sig}"),
+                                                              ("⛔ Нет", f"key:@5|o1|{sig}")]
+    bot.tmux.now = "sub_after"
+    look(bot, shown)
     assert shown == {}
 
 
-def test_button_of_the_card_answers(bot):
+def press(bot, data):
+    bot.on_callback({"id": "t", "from": {"id": 1}, "message": {"message_id": 7, "chat": {"id": 1}}, "data": data})
+
+
+def under(bot) -> str:
+    """Что сейчас под карточкой вместо кнопок."""
+    return bot.api.call_args.kwargs["reply_markup"]["inline_keyboard"][0][0]["text"]
+
+
+@pytest.mark.parametrize("i,keys,said", [(0, ["C-k"], "✓ Вы ответили: Да"),
+                                         (1, ["M-j", "2", "Escape"], "✓ Вы ответили: Нет")])
+def test_button_of_the_card_answers(bot, i, keys, said):
     bot.to = Mock(return_value=Mock())
-    sig = humanize.subagent(lines("sub_bash"))["sig"]
-    bot.on_callback({"id": "t", "from": {"id": 1}, "data": f"key:@5|1|{sig}"})
-    assert bot.tmux.pressed == ["C-k"]
-    bot.on_callback({"id": "t", "from": {"id": 1}, "data": f"key:@5|1|{sig}"})         # второе нажатие — поздно
-    assert bot.tmux.pressed == ["C-k"] and "изменился" in bot.to.return_value.call_args.args[0]
+    sig = bot.ask_full("@5")["sig"]
+    press(bot, f"key:@5|o{i}|{sig}")
+    assert bot.tmux.pressed == keys and under(bot) == said
+    press(bot, f"key:@5|o{i}|{sig}")                                   # второе нажатие — поздно
+    assert bot.tmux.pressed == keys and under(bot) == "Уже не ждёт ответа"
+
+
+def test_card_sent_before_the_update_still_answers_only_its_request(bot):
+    """В карточках, которые бот прислал до 30.12, — номер пункта и другой отпечаток: нажатие ничего не решает само."""
+    bot.to = Mock(return_value=Mock())
+    press(bot, f"key:@5|1|{humanize.subagent(lines('sub_bash'))['sig']}")
+    assert bot.tmux.pressed == [] and "изменился" in bot.to.return_value.call_args.args[0]
 
 
 def test_main_agent_request_gets_the_same_card(bot):
     """Просьба главного агента — та же карточка: раньше в Telegram уходил снимок терминала с клавишами."""
+    bot.to = Mock(return_value=Mock())
     bot.tmux.now = "command"
-    bot.watch_dialog(bot.tmux.w, "\n".join(lines("command")), {}, quiet=False)
+    look(bot, {})
     text, kw = bot.send.call_args.args[1], bot.send.call_args.kwargs
     assert "Antigravity просит разрешения" in text and "python3 -m unittest -q" in text
     row = kw["reply_markup"]["inline_keyboard"][0]
     assert [b["text"] for b in row] == ["✅ Да", "⛔ Нет"]
-    n, sig = row[1]["callback_data"].split("|")[1:]
-    bot.agy_answer("@5", n, sig)
-    assert bot.tmux.pressed == [n] == ["4"]                            # «4. No, cancel»
+    press(bot, row[1]["callback_data"])
+    assert bot.tmux.pressed == ["4"]                                   # «4. No, cancel»
 
 
 def test_panel_button_answers_the_subagent(bot, monkeypatch):
@@ -181,7 +231,7 @@ def test_panel_button_answers_the_subagent(bot, monkeypatch):
     with pytest.raises(ValueError, match="изменился"):                 # на странице была уже другая просьба
         p.select(bot.tmux.w, "", "1", sig="0" * 12)
     assert bot.tmux.pressed == []
-    p.select(bot.tmux.w, "", "1", sig=humanize.subagent(bot.tmux.screen("@5", 60))["sig"])
+    p.select(bot.tmux.w, "", "1", sig=bot.ask_full("@5")["sig"])
     assert bot.tmux.pressed == ["C-k"]
 
 

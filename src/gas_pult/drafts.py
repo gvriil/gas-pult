@@ -27,6 +27,7 @@ import subprocess
 import sys
 
 from gas_pult import space_sessions, tenants
+from gas_pult.connectors import tgself_mcp
 
 TAG = "GPDRAFT:"
 SVC = re.compile(r"^[a-z0-9_-]{1,24}$")
@@ -44,13 +45,33 @@ root = Path(os.environ.get("GAS_CONFIRM_DIR") or Path.home() / ".local/state/gas
 SVC, ID = re.compile(r"^[a-z0-9_-]{1,24}$"), re.compile(r"^[0-9a-f]{12}$")
 def out(x):
     print("GPDRAFT:" + json.dumps(x, ensure_ascii=False)); sys.exit(0)
+FULL = 20000                                    # весь текст, что уйдёт (почта — до 20 000, MAX_BODY)
+def flat(s):
+    return " ".join(str(s or "").split())
+def tail_at(s, b):
+    # откуда в подписи ДО КОНЦА идёт текст (он сам или его обрезанное начало): начало текста бывает и раньше — название
+    # заметки часто равно её первой строке; нет такого места — -1
+    k = s.find(b[:40]) if b else -1
+    while k >= 0 and not b.startswith(s[k:].rstrip(" …»\"")):
+        k = s.find(b[:40], k + 1)
+    return k
+def split_head(summ, body):
+    # «шапка» — summary без хвоста с текстом: действие, имя адресата, тема, ящик остаются; текст — отдельным полем
+    s, b = flat(summ), flat(body)
+    k = tail_at(s, b)
+    k = k if k >= 0 or not b else s.find(b[:40])
+    return s[:k].rstrip(" :«\"") if k > 0 else summ
 def parts(r):
     prm = r.get("params") if isinstance(r.get("params"), dict) else {}
     body = str(prm.get("text") or prm.get("body") or prm.get("message") or prm.get("description") or "").strip()
     summ = str(r.get("summary", ""))
-    k = summ.find(body[:40]) if body else -1
-    # «шапка» — summary без хвоста с текстом: действие, имя адресата, тема, ящик остаются; текст — отдельным полем
-    head = summ[:k].rstrip(" :«\"") if k > 0 else summ
+    if not body and isinstance(prm.get("args"), dict):     # компьютер человека (bridge.py): заметка, код, ввод —
+        for key in ("body", "notes", "function", "code", "text"):  # в args; только то, что мост назвал (пароль — нет)
+            v = str(prm["args"].get(key) or "").strip()
+            if v and tail_at(flat(summ), flat(v)) > 0:
+                body = v
+                break
+    head = split_head(summ, body)
     tid = prm.get("to") or prm.get("chat") or prm.get("chat_id") or prm.get("recipient") or prm.get("page_id") or ""
     tid = ", ".join(str(x) for x in tid) if isinstance(tid, (list, tuple)) else str(tid)
     rto = str(prm.get("reply_to_uid") or prm.get("reply_to") or prm.get("in_reply_to") or "")
@@ -58,7 +79,7 @@ def parts(r):
 def fp(svc, r, head, body, tid, rto):
     # отпечаток «того же» черновика (для сверки итога «Да» между устройствами): сам текст наружу не идёт
     import hashlib
-    k = "|".join([svc, head[:600], body[:20000], tid[:200], str(r.get("pane", ""))[:12], rto[:200]])
+    k = "|".join([svc, head[:FULL], body[:FULL], tid[:200], str(r.get("pane", ""))[:12], rto[:200]])
     return hashlib.sha1(k.encode("utf-8")).hexdigest()[:16]
 if op == "list":
     items = []
@@ -72,10 +93,11 @@ if op == "list":
             continue
         summ, body, head, tid, rto = parts(r)
         items.append({"id": f.stem, "svc": d, "action": str(r.get("action", ""))[:80],
-                      "summary": summ[:600], "head": head[:600], "created": str(r.get("created", ""))[:40],
+                      # summary — короткая подпись; head и text — то, что подтверждают: целиком (длиннее FULL —
+                      # text_cut: «Да» и правка закрыты)
+                      "summary": summ[:600], "head": head[:FULL], "created": str(r.get("created", ""))[:40],
                       "pane": str(r.get("pane", ""))[:12],
-                      # весь текст, что уйдёт (почта — до 20 000, MAX_BODY); длиннее — text_cut: «Да» и правка закрыты
-                      "text": body[:20000], "text_cut": len(body) > 20000, "to_id": tid[:200],
+                      "text": body[:FULL], "text_cut": max(len(body), len(head)) > FULL, "to_id": tid[:200],
                       "reply_to": rto[:200], "fp": fp(d, r, head, body, tid, rto)})
     import time
     now, recent = time.time(), []
@@ -99,6 +121,11 @@ if op == "list":
                  "age": int(age), "pane": str(r.get("pane", ""))[:12]}
             if st == "failed":
                 x["error"] = str(r.get("error", ""))[:300]
+                x["unknown"] = bool(r.get("unknown"))
+            elif st == "done" and r.get("result"):
+                x["result"] = str(r["result"])[:1200]
+                if isinstance(r.get("delivery"), dict):
+                    x["delivery"] = {k: str(v)[:120] for k, v in r["delivery"].items()}
             recent.append(x)
     recent.sort(key=lambda x: x["age"])
     out({"drafts": items[-50:], "recent": recent[:20]})
@@ -112,6 +139,8 @@ if op == "retry":                               # «Повторить»: .faile
         r = json.loads(g.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         out({"error": "черновик повреждён"})
+    if r.get("unknown"):
+        out({"error": "итог неизвестен — повторять нельзя, пока не проверите в самом сервисе, ушло ли"})
     for k in ("error", "finished"):
         r.pop(k, None)
     t = root / svc / ("." + pid + ".tmp")
@@ -169,12 +198,28 @@ def _chat(items: list[dict], chat_of) -> None:
         x["w"] = (chat_of(pane) if chat_of and re.fullmatch(r"%\d+", pane or "") else None) or None
 
 
+NUM_CHAT = re.compile(r"^Telegram → (-?\d{1,20})(?=$|:)")
+
+
+def _names(items: list[dict]) -> None:
+    """Черновик Telegram владельца: в «кому» — имя, а не номер чата (30.12: «Telegram → 1311485989» — кому это?)."""
+    for x in items:
+        for k in ("head", "summary"):
+            m = NUM_CHAT.match(str(x.get(k) or "")) if x.get("svc") == "tgself" else None
+            name = tgself_mcp.known_name(m.group(1)) if m else ""
+            if name:
+                x[k] = f"Telegram → {name}" + x[k][m.end():]
+
+
 def listing(slug: str | None, chat_of=None, approved=None, expired=None) -> dict:
     """Всё о черновиках для панели. ``drafts`` — ждут «Да» (``expired: true`` — «Да» было, но истекло или потеряно
     после перезапуска панели: ``expired(svc, id)``); ``recent`` — итоги после «Да»: ``approved`` (есть «Да», агент
     ещё не взял), ``running``, ``done``, ``failed`` (с ``error``) — за сутки, свежие первыми."""
     raw = _run(slug, "list")
     items, recent = raw.get("drafts", [])[-LIMIT:], raw.get("recent", [])[:RECENT]
+    if not slug:                                         # свой Telegram подключён только у владельца
+        _names(items)
+        _names(recent)
     wait = []
     for x in items:
         if approved and approved(x["svc"], x["id"]):     # «Да» нажато — ждёт агента: это уже не вопрос человеку

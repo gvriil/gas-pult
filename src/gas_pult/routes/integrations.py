@@ -45,7 +45,8 @@ def mcp_list(self, q: dict):
     panel = self.panel
     home = self.home()
     servers = None if q.get("catalog") == "1" else panel.mcp.list(q.get("fresh") == "1", home=home)
-    return {"servers": servers,
+    age = getattr(panel.mcp, "age", lambda home=None: None)(home=home) if servers is not None else None
+    return {"servers": servers, **({"age": age} if age is not None else {}),   # «проверено N мин назад» (c61216d5)
             "presets": [p for p in PRESETS if not home or p["id"] not in OWNER_PRESETS],
             "connectors": CONNECTORS, "connectors_url": CONNECTORS_URL,
             "personal": home is not None,          # список — свой у человека, не общий с владельцем
@@ -230,7 +231,8 @@ def drafts_answer(self, path: str, b: dict):
         p = drafts.peek(slug, svc, pid)
         panel.approvals.grant(slug or "", svc, pid, p["digest"])
         act, res, r = p["action"], "granted", {"ok": True}
-        if not slug and inbox.is_own(panel.cfg.data, svc, pid):   # ответ из «Входящих»: у него нет агента —
+        if not slug and (inbox.is_own(panel.cfg.data, svc, pid)    # ответ из «Входящих» или отправка почты /
+                         or (svc in inbox.AUTO_SVC and act == "send")):  # Telegram: «Да» исполняет код, не модель
             threading.Thread(target=inbox.run_own, args=(svc, pid), daemon=True).start()   # выполняет панель
             r = {"ok": True, "auto": True}
     else:

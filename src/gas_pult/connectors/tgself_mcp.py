@@ -24,10 +24,12 @@ from __future__ import annotations
 import fcntl
 import os
 import re
+import sqlite3
 import sys
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
+from urllib.parse import quote
 
 if __package__:
     from . import _core
@@ -159,6 +161,20 @@ def _chat_ref(chat: str):
     return int(chat) if _CHAT.match(str(chat or "").strip()) else str(chat or "").strip()
 
 
+def known_name(chat) -> str:
+    """Имя чата по id или @имени — из кэша самой сессии Telethon (таблица ``entities``): без сети и без блокировки,
+    файл только читаем. Имени там нет или файл занят — «»: человек увидит id, как раньше."""
+    ref, f = _chat_ref(chat), session_file()
+    by_id = isinstance(ref, int)
+    try:
+        with closing(sqlite3.connect(f"file:{quote(str(f))}.session?mode=ro", uri=True, timeout=1)) as db:
+            row = db.execute(f"SELECT name FROM entities WHERE {'id' if by_id else 'username'} = ?",
+                             (ref if by_id else ref.lstrip("@").lower(),)).fetchone()
+    except sqlite3.Error:
+        return ""
+    return " ".join(str(row[0] or "").split())[:100] if row else ""
+
+
 def _who(entity) -> str:
     name = " ".join(x for x in (getattr(entity, "first_name", "") or "", getattr(entity, "last_name", "") or "") if x)
     return name or getattr(entity, "title", "") or getattr(entity, "username", "") or ""
@@ -264,23 +280,29 @@ def _propose_send(chat: str, text: str, reply_to: int | None = None) -> dict:
     ref = _chat_ref(chat)
     if ref == "":
         raise _core.ToolError("укажите чат: id (число) или имя пользователя (@username)")
-    name = str(chat)
-    summary = f"Telegram → {name}: {body.strip()[:80]}"
+    name = known_name(chat)                            # человек подтверждает, кому уйдёт, — имя, а не номер
+    who = (name if isinstance(ref, int) else f"{name} ({ref})") if name else str(chat)
+    summary = f"Telegram → {who}: {body.strip()[:80]}"
     return _core.propose(SVC, "send", {"chat": str(ref), "text": body,
                                        **({"reply_to": int(reply_to)} if reply_to else {})}, summary)
 
 
-def _apply(pid: str) -> dict:
-    """tg_apply — отправить подтверждённый черновик. Без «Да» человека и без GAS_TGSELF_WRITE=1 — ошибка."""
-    rec = _core.take_confirmed(SVC, pid)
+def _apply(pid: str, need_flag: bool = True) -> dict:
+    """tg_apply — отправить подтверждённый черновик. Без «Да» человека и без GAS_TGSELF_WRITE=1 — ошибка;
+    ``need_flag=False`` — исполняет сама панель после «Да» (inbox.run_own), флаг — выключатель для агента."""
+    rec = _core.take_confirmed(SVC, pid, need_flag=need_flag)
     if rec.get("action") != "send":
         raise _core.ToolError("неизвестное действие черновика")
     p = rec["params"]
 
     async def work(client):
         reply = int(p["reply_to"]) if p.get("reply_to") else None
-        await client.send_message(_chat_ref(p["chat"]), str(p["text"]), reply_to=reply)
-        return {"done": rec["summary"], "note": "сообщение отправлено от аккаунта владельца"}
+        sent = await client.send_message(_chat_ref(p["chat"]), str(p["text"]), reply_to=reply)
+        mid = getattr(sent, "id", None)
+        if not mid:                                  # без id сообщения «отправлено» не пишем
+            raise _core.ToolError("Telegram не вернул id сообщения: отправка не подтверждена, проверьте чат")
+        return {"done": rec["summary"], "status": "принято Telegram", "message_id": mid,
+                "note": "сообщение отправлено от аккаунта владельца; доказательство — id сообщения в чате"}
     return _run(work)
 
 

@@ -1,0 +1,23 @@
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: Разрешаете записать учебный текст в otchet-2.txt с заменой
+  содержимого, если файл уже существует?
+
+  $ cat > otchet-2.txt <<'KONEC'
+  # Отчёт
+    отступ два пробела:  и два пробела внутри строки
+      "ключ": "значение",    "ещё":   "четыре пробела в начале"
+  Адрес:
+  https://example.com/otchet/razdel-1/razdel-2/razdel-3/razdel-4/razdel-5/razd
+  el-6/razdel-7/razdel-8/razdel-9/razdel-10/razdel-11/razdel-12/razdel-13/razd
+  el-14/razdel-15?stranica=1
+  Длинная строка обычного текста, которая не помещается в восемьдесят колонок
+  и должна перенестись по словам, а не по буквам, до самого конца предложения.
+
+  После пустой строки
+  [… 24 lines] ^a view all
+› 1. Yes, proceed (y)
+  2. No, and tell Codex what to do differently (esc)
+  Press enter to confirm or esc to cancel

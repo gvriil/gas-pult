@@ -24,7 +24,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from gas_pult import chatmcp, chatmode, handoff, harness, modules, transcripts
+from gas_pult import chatmcp, chatmode, handoff, harness, jsonl, modules, transcripts
 from gas_pult import store as jstore
 from gas_pult.config import write_private
 
@@ -820,15 +820,13 @@ def _head_title(f: Path, st, head: int) -> dict:
     summary, first, ai, meaning = "", "", "", ""
     try:
         with open(f, "rb") as fh:
-            chunk = fh.read(head).decode("utf-8", "replace")
+            chunk = fh.read(head)
     except OSError:
         return {"ai": "", "summary": "", "first": ""}
-    for line in chunk.splitlines():
-        if '"summary"' not in line and '"user"' not in line and '"ai-title"' not in line:
+    for line in chunk.split(b"\n"):
+        if b'"summary"' not in line and b'"user"' not in line and b'"ai-title"' not in line:
             continue
-        try:
-            e = json.loads(line)
-        except ValueError:
+        if not (e := jsonl.parse(line)):
             continue
         if e.get("type") == "ai-title" and e.get("aiTitle"):
             if not ai or not is_status(e["aiTitle"]):  # последнее название по смыслу; статус — только если другого нет
@@ -848,47 +846,50 @@ def _head_title(f: Path, st, head: int) -> dict:
     return t
 
 
-_prompts: dict[str, tuple[int, int]] = {}            # файл → (mtime_ns, сколько сообщений человека)
+_prompts: dict[str, tuple[int, int, int]] = {}       # файл → (номер файла, прочитано байт, сообщений человека)
 
 
 def prompts(f: Path) -> int:
-    """Сколько настоящих сообщений человека в журнале (кэш по времени изменения)."""
+    """Сколько настоящих сообщений человека в журнале. Журнал только дописывается — читаем лишь новое: у открытого чата
+    на 300 МБ каждый показ списка проектов перечитывал его целиком."""
     try:
         st = f.stat()
     except OSError:
         return 0
     key = str(f)
-    if key in _prompts and _prompts[key][0] == st.st_mtime_ns:
-        return _prompts[key][1]
-    n = 0
-    with contextlib.suppress(OSError), open(f, encoding="utf-8", errors="replace") as fh:
-        for line in fh:
-            if '"user"' not in line or '"isSidechain":true' in line.replace(" ", ""):
-                continue
-            try:
-                e = json.loads(line)
-            except ValueError:
-                continue
-            n += e.get("type") == "user" and transcripts.is_real_prompt(e)
-    if len(_prompts) > 5000:
-        _prompts.clear()
-    _prompts[key] = (st.st_mtime_ns, n)
+    ino, at, n = _prompts.get(key, (0, 0, 0))
+    if ino != st.st_ino or st.st_size < at:              # другой файл или стал короче — с начала
+        at, n = 0, 0
+    if st.st_size > at:
+        with contextlib.suppress(OSError):
+            for raw in jsonl.lines(f, at):
+                at += len(raw)
+                n += bool(b'"user"' in raw and (e := jsonl.parse(raw)) and e.get("type") == "user"
+                          and not e.get("isSidechain") and transcripts.is_real_prompt(e))
+        if len(_prompts) > 5000:
+            _prompts.clear()
+        _prompts[key] = (st.st_ino, at, n)
     return n
 
 
+ESCAPED = re.compile(r"\\u(04[0-9a-f]{2})")          # кириллица в журнале бывает записана кодами (\u0441…)
+
+
 def contains(f: Path, q: str, limit: int = 32 * 1024 * 1024) -> bool:
-    """Есть ли ``q`` (уже в нижнем регистре) в тексте журнала — грубо, по строкам JSON; большие файлы — до ``limit``."""
+    """Есть ли ``q`` в тексте журнала, без учёта регистра — грубо, по строкам JSON; большие файлы — до ``limit``."""
     q = q.lower()
-    try:
-        with open(f, "rb") as fh:
-            data = fh.read(limit)
-    except OSError:
-        return False
-    text = data.decode("utf-8", "replace").lower()
-    if q in text:
-        return True
-    esc = json.dumps(q, ensure_ascii=True)[1:-1]     # кириллица в журнале бывает экранирована (\u0441…)
-    return esc != q and esc in text
+    words = {q, *(json.dumps(q, ensure_ascii=x)[1:-1] for x in (True, False))}       # как слово записано в JSON
+    with contextlib.suppress(OSError), open(f, "rb") as fh:
+        for raw in fh:                               # по строке: 32 МБ разом — это 200 МБ памяти на каждый журнал
+            text = raw.decode("utf-8", "replace").lower()
+            if "\\u04" in text:
+                text += ESCAPED.sub(lambda m: chr(int(m[1], 16)).lower(), text)
+            if any(w in text for w in words):
+                return True
+            limit -= len(raw)
+            if limit <= 0:
+                break
+    return False
 
 
 def stats(files: list[Path]) -> dict:
