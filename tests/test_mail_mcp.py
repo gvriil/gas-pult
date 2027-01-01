@@ -631,6 +631,22 @@ def test_panel_executes_without_agent_write_flag(env, monkeypatch):
     assert json.loads(rec["result"])["status"] == "принято сервером отправки" and SMTP.seen.count("DATA") == 1
 
 
+def test_panel_saves_draft_after_yes_without_agent_flag(env, monkeypatch):
+    """Письмо в «Черновики» — то же «Да»: сохраняет панель, один раз, и никому не отправляет."""
+    from gas_pult import inbox
+    (r,) = rpc([call("mail_propose_draft", {"to": ["a@example.com"], "subject": "т", "body": "Текст"})], env)
+    pid = body(r)["id"]
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.delenv("GAS_MAIL_WRITE", raising=False)
+    _confirm(pid, env)
+    inbox.run_own("mail", pid)
+    rec = json.loads((Path(env["GAS_CONFIRM_DIR"]) / "mail" / f"{pid}.done").read_text())
+    assert json.loads(rec["result"])["folder"] == "Черновики"
+    (w,) = imap_writes()
+    assert w["cmd"] == "APPEND" and "\\Draft" in w["line"] and not SMTP.seen
+
+
 def test_bcc_only_in_envelope_cc_visible_and_both_in_card(env):
     """cc виден получателям, bcc — только в RCPT TO: ни в заголовках, ни в тексте письма, ни в копии «Отправленных»;
     обе строки видны в карточке до «Да» и входят в отпечаток (меняется bcc — другой отпечаток)."""

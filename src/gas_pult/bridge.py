@@ -20,7 +20,8 @@
 - «Личные данные не уходят модели» (владелец 21.11, по умолчанию включено для новых устройств): ответы моста — без
   текста писем и введённого в поля, с маской почты, телефонов, карт; снимки экрана запрещены (``private_reply``).
 - «Да» на сервере перед «Отправить / Оплатить / Удалить» в браузере и перед командой терминала из белого списка
-  (``run_allowed``) — тот же черновик, что у записи на Маке (``Hub.plan``).
+  (``run_allowed``) — тот же черновик, что у записи на Маке (``Hub.plan``). Черновик помнит чат агента
+  (``pane_of``): после «Да» панель сама пишет туда «Выполни его».
 - Установщик одной командой — ``bridge_install.py``.
 - Банки и госуслуги — запрет по умолчанию (``BLOCKED``), разрешает пользователь у себя в мосте; сервер тоже не
   пропускает переход на них, пока устройство не сообщило, что пользователь их разрешил.
@@ -32,6 +33,7 @@ import hashlib
 import json
 import re
 import secrets
+import subprocess
 import sys
 import threading
 import time
@@ -307,6 +309,18 @@ def check_command(cmd: str) -> list[str]:
 DRAFT_TTL = 86400
 
 
+def pane_of(tm, window: str) -> str:
+    """Панель tmux окна агента (``@5`` → ``%64``): черновик моста создаёт панель, своего ``TMUX_PANE`` у неё нет.
+    Окна уже нет или tmux не ответил — "": черновик будет без чата, «выполни» человек напишет сам."""
+    if not re.fullmatch(r"@\d{1,6}", window or ""):
+        return ""
+    try:
+        pane = (tm.run("display-message", "-p", "-t", window, "#{pane_id}") or "").strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return pane if re.fullmatch(r"%\d{1,6}", pane) else ""
+
+
 def drafts(confirmed=None) -> list[dict]:
     """Черновики, которые ждут «Да» человека (панель → «Компьютеры»): свежее сутки, новые — сверху.
     ``confirmed(id)`` — «Да» уже нажато (в памяти службы панели, approvals.py)."""
@@ -320,6 +334,7 @@ def drafts(confirmed=None) -> list[dict]:
             continue
         out.append({"id": rec.get("id"), "summary": rec.get("summary", ""), "created": int(f.stat().st_mtime),
                     "tool": rec.get("action", ""), "device": (rec.get("params") or {}).get("device", ""),
+                    "pane": str(rec.get("pane") or "")[:12],
                     "confirmed": bool(confirmed and confirmed(str(rec.get("id"))))})
     return out
 
@@ -440,6 +455,7 @@ class Hub:
         self.wait: dict[str, tuple[threading.Event, list]] = {}
         self.pages: dict[str, dict] = {}              # id устройства → адрес, заголовок, элементы последнего снимка
         self.private = lambda did: False              # «Личные данные не уходят модели»: Panel даёт Devices.private
+        self.pane = lambda window: ""                 # чат агента по окну: Panel даёт pane_of
 
     def attach(self, did: str, ws) -> None:
         with self.lock:
@@ -583,10 +599,11 @@ class Hub:
         text = self.risky(did, tool, args)
         return (args, text) if text else None
 
-    def _gate(self, did: str, msg: dict) -> tuple[dict | None, dict]:
+    def _gate(self, did: str, msg: dict, window: str = "") -> tuple[dict | None, dict]:
         """«Да» на сервере: без ``draft`` — черновик (мост не вызывается); с ``draft`` — только подтверждённый человеком
         черновик этого инструмента и этого устройства, аргументы — из черновика, не от агента. Запись на Маке и
-        терминал получают отметку ``_confirmed`` — мост без неё их не выполняет."""
+        терминал получают отметку ``_confirmed`` — мост без неё их не выполняет. ``window`` — окно агента: «Да»
+        вернётся в его чат."""
         p = msg.get("params") or {}
         tool, args = str(p.get("name")), dict(p.get("arguments") or {})
 
@@ -606,12 +623,14 @@ class Hub:
             clean, text = got
             if self.private(did):                      # заголовок страницы может нести почту или телефон
                 text = mask_pii(text)
-            d = _core.propose(CONFIRM_SVC, tool, {"device": did, "args": clean}, text)
+            pane = self.pane(window)
+            d = _core.propose(CONFIRM_SVC, tool, {"device": did, "args": clean}, text, pane=pane)
+            after = "пульт сам напишет сюда «Выполни его»" if pane else "человек напишет сюда «выполни черновик»"
             return {"jsonrpc": "2.0", "id": msg.get("id"), "result": {"content": [{"type": "text", "text": (
-                f"Черновик {d['id']}: {text}. На компьютере ничего не сделано. Покажите это человеку дословно. Если "
-                f"он скажет «Да» — он нажимает «Да» в панели Лагоды («Ждут вашего «Да»»); команды подтверждения "
-                f"нет — сами не подтверждайте. "
-                f"Затем вызовите {tool} с draft=\"{d['id']}\". Без его «Да» действие не выполнится.")}]}}, msg
+                f"Черновик {d['id']}: {text}. На компьютере ничего не сделано: человек сам нажимает «Да» в панели "
+                f"Лагоды («Ждут вашего «Да»»). Скажите ему, что именно ждёт, и остановитесь: в чате «Да» не "
+                f"спрашивайте, сами не подтверждайте — команды подтверждения нет. После «Да» {after} — тогда "
+                f"вызовите {tool} с draft=\"{d['id']}\". Без «Да» действие не выполнится.")}]}}, msg
         try:
             rec = _core.take_confirmed(CONFIRM_SVC, draft, need_flag=False, approve=self.approve)
         except _core.ToolError as e:
@@ -642,9 +661,10 @@ class Hub:
             tools.append(t)
         return {**out, "result": {**res, "tools": tools}}
 
-    def call(self, msg: dict, did: str = "", timeout: float = RPC_TIMEOUT, allowed: set | None = None) -> dict | None:
+    def call(self, msg: dict, did: str = "", timeout: float = RPC_TIMEOUT, allowed: set | None = None,
+             window: str = "") -> dict | None:
         """JSON-RPC от агента → мост; запрос — ждём ответ, уведомление — None. ``allowed`` — устройства, доступные
-        этому агенту (None — любые); ``did`` не из них — как будто не подключено."""
+        этому агенту (None — любые); ``did`` не из них — как будто не подключено. ``window`` — окно агента."""
         with self.lock:
             ok = [d for d in self.conns if allowed is None or d in allowed]
             did = did if did in ok else ("" if did else next(iter(ok), ""))
@@ -673,7 +693,7 @@ class Hub:
             return out
         msg, draft = {k: v for k, v in msg.items() if k != GP_DRAFT}, ""     # пометку ставит только _gate
         if tool in APPLE_WRITE or tool == RUN_TOOL or tool in GATED or "mouse_click" in tool or "mouse_down" in tool:
-            out, msg = self._gate(did, msg)
+            out, msg = self._gate(did, msg, window)
             if out is not None:
                 self.journal(did, msg, out)
                 return out

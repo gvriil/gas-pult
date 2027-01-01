@@ -436,6 +436,7 @@ class Panel(ProjectsPart, ClosedPart, SessionsPart, TalksPart, WorkPart, Clients
         # файл — лишь след «Да было» для пояснения «Подтверждение истекло» (пилот, Н4), права не даёт
         self.hub.approve = lambda svc, pid, dg: self.approvals.take("", svc, pid, dg)   # мост — в этом процессе
         self.hub.private = self.devices.private          # «Личные данные не уходят модели» — флаг устройства
+        self.hub.pane = lambda w: bridge.pane_of(self.tmux, w)      # «Да» на действие компьютера — в чат агента
         self.shares = share.Store(cfg.data / "shares.json")                # «Поделиться» в Лагоду (share.py)
         self.share_tokens = share.Tokens(cfg.data / "share_tokens.json")  # iPhone: токены «Быстрой команды»
         self.api_tokens = apitokens.Tokens(cfg.data / "api_tokens.json")   # 1С и CRM: /api/v1 (apitokens.py)
@@ -2163,7 +2164,8 @@ def handler(panel: Panel):
             allowed = {d for d in (panel.bridge_space_allowed(space) if space else
                                    panel.bridge_allowed(str(b.get("window") or "")))
                        if panel.bridge_dev_ok(panel.devices.get(d))}
-            return panel.hub.call(b.get("msg") or {}, str(b.get("device") or ""), allowed=allowed) or {"ok": True}
+            return panel.hub.call(b.get("msg") or {}, str(b.get("device") or ""), allowed=allowed,
+                                  window="" if space else str(b.get("window") or "")) or {"ok": True}
 
         def bridge_code(self):
             if not secrets.compare_digest(self.headers.get("X-GP-Local", ""), bridge_local_token(panel.cfg.data)):

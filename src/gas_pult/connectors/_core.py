@@ -207,9 +207,9 @@ def _dir(svc: str) -> Path:
     return d
 
 
-WAITS = ("черновик: ждёт подтверждения человеком в пульте. В чате ещё раз не спрашивайте. После «Да» пульт отправит "
-         "сам или напишет сюда «Выполни его» — только тогда вызовите apply с этим id. Изменился текст — новый черновик "
-         "с replaces=\"{id}\": прежний снимется")
+WAITS = ("черновик: ждёт подтверждения человеком в пульте. В чате ещё раз не спрашивайте. После «Да» пульт "
+         "выполнит сам или напишет сюда «Выполни его» — только тогда вызовите apply с этим id. Изменился текст — новый "
+         "черновик с replaces=\"{id}\": прежний снимется")
 
 
 def wanted() -> str | None:
@@ -325,9 +325,10 @@ def _withdraw(f: Path) -> bool:
         return False
 
 
-def propose(svc: str, action: str, params: dict, summary: str) -> dict:
+def propose(svc: str, action: str, params: dict, summary: str, pane: str | None = None) -> dict:
     """Черновик операции. Ничего не пишет в сервис: возвращает id, который человек подтверждает в пульте. Агент
-    прислал новую версию — прежняя снимается (``choose``), человек видит пометку перед текстом."""
+    прислал новую версию — прежняя снимается (``choose``), человек видит пометку перед текстом. ``pane`` — чат
+    черновика, если его знает вызывающий (мост работает внутри панели); не указан — из окружения агента."""
     pid, want, old = secrets.token_hex(6), wanted(), None
     dg = _digest(action, params)
     if want is not None:
@@ -343,7 +344,8 @@ def propose(svc: str, action: str, params: dict, summary: str) -> dict:
         summary = f"{head} [{note(was.split(' [новая версия')[0].rstrip(' :'))}]{text}"
     rec = {"id": pid, "svc": svc, "action": action, "params": params, "summary": summary,
            "digest": dg, "created": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-           "pane": os.environ.get("TMUX_PANE", ""),     # из какого чата: панель покажет «Да» и вернёт туда (drafts.py)
+           # из какого чата: панель покажет «Да» и вернёт туда (drafts.py)
+           "pane": os.environ.get("TMUX_PANE", "") if pane is None else pane,
            "agent": want is not None, **({"replaces": old["id"]} if old else {})}
     f = _dir(svc) / f"{pid}.json"
     f.write_text(json.dumps(rec, ensure_ascii=False, indent=1), encoding="utf-8")

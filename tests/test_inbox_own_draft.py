@@ -43,10 +43,13 @@ def test_wiring():
 
 
 def test_yes_auto_covers_mail_and_all_owner_channels():
-    """T696: «Да» на отправку исполняет код панели для почты, Telegram, WhatsApp и MAX — не агент в окне."""
-    assert {"mail", "tgself", "whatsapp", "maxweb"} <= set(inbox.AUTO_SVC)
+    """T696: «Да» на отправку исполняет код панели для почты, Telegram, WhatsApp и MAX — не агент в окне. Так же —
+    письмо в «Черновики» и событие календаря; действие на компьютере панель сама не выполняет — только агент."""
+    assert all("send" in inbox.AUTO_SVC[s] for s in ("mail", "tgself", "whatsapp", "maxweb"))
+    assert "draft" in inbox.AUTO_SVC["mail"] and inbox.AUTO_SVC["cal"] == ("create",)
+    assert "mac" not in inbox.AUTO_SVC
     src = (Path(__file__).resolve().parent.parent / "src/gas_pult/routes/integrations.py").read_text(encoding="utf-8")
-    assert "inbox.AUTO_SVC" in src and 'act == "send"' in src
+    assert "act in inbox.AUTO_SVC.get(svc" in src
 
 
 def test_unreachable_bridge_is_visible_not_silent(tmp_path, monkeypatch):

@@ -118,8 +118,11 @@ async function bridgeSheet() {
     if (e.target.closest("[data-pair]")) { close(); return bridgePair(); }
     if (yes || no) {
       const x = drafts[+(yes ? yes.dataset.yes : no.dataset.no)];
-      try { await api(yes ? "/api/bridge/confirm" : "/api/bridge/reject", { id: x.id }); toast(yes ? "Подтверждено — агент выполнит это один раз" : "Отменено — агент это не выполнит", 3500); }
-      catch (err) { toast(err.message, 4000); }
+      try {
+        await api(yes ? "/api/bridge/confirm" : "/api/bridge/reject", { id: x.id });
+        if (yes) await (await part("drafts")).tell({ ...x, svc: "mac" });       // «выполни» уходит в чат агента само
+        else toast("Отменено — агент это не выполнит", 3500);
+      } catch (err) { toast(err.message, 4000); }
       close(); bridgeSheet();
     }
   });
