@@ -10,6 +10,7 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 
 import pytest
+from webtext import read_page
 
 from gas_pult import focus, webapp, webauth
 from gas_pult.config import Config
@@ -802,7 +803,7 @@ def test_focus_starters_without_owner_connectors(server, monkeypatch):
 def test_focus_ease_menu_in_page():
     from pathlib import Path
     root = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
-    page = (root / "index.html").read_text(encoding="utf-8")
+    page = read_page(root / "index.html")
     assert 'data-act="ease" class="focus-only"' in page and 'part("ease")' in page
     ease = (root / "js/ease.js").read_text(encoding="utf-8")
     assert 'store("theme", m)' in ease and "renameSession" in ease and "!FOCUS_DEMO()" in ease
@@ -812,7 +813,7 @@ def test_focus_desktop_nav_and_chat_names():
     """Владелец 19.11: фокус на компьютере — та же раскладка (боковая панель, правая кнопка и «⋯»); служебное имя
     окна человеку не показывается — название чата; демо-ссылка — без панели."""
     from pathlib import Path
-    page = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+    page = read_page(Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html")
     assert 'const navOn = () => (!FOCUS || meta?.focus?.mode !== "demo")' in page
     assert 'const split = () => (!FOCUS || meta?.focus?.mode !== "demo")' in page
     assert "const dn = (s) => s.name;" in page and "const named = (x) =>" in page   # имя — название по смыслу
@@ -849,7 +850,7 @@ def test_focus_rail_back_after_collapse():
     """Selivan 19.11: свернул панель в фокусе — после обновления полосы с ⇥ не было. Полоса в фокусе видна (кроме
     демо), без «Новый чат» и «Настройки»; панель свёрнута, а полосы нет — разворачиваем."""
     from pathlib import Path
-    page = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+    page = read_page(Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html")
     assert "body.focus #rail," not in page and "body.focus-demo #rail" in page
     assert "body.focus #railNew, body.focus #railSettings" in page
     assert "if (sideMini && split() && !$(\"rail\").offsetWidth) setMini(false);" in page
@@ -859,7 +860,7 @@ def test_names_hide_window_names_and_status_titles():
     """Слепая проверка #334: название-статус не показывается нигде (title очищается), список фокус-ссылок — по
     названию чата, а не по имени окна."""
     from pathlib import Path
-    page = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+    page = read_page(Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html")
     assert 'title: ok ? x.title : ""' in page and 'name: ok ? x.title : "Новый чат"' in page
     links = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/focuslinks.js").read_text(encoding="utf-8")
     assert 'if (!x.proj) x.name = sessions.find((y) => y.id === x.w)?.name || x.name || "Чат"' in links   # 21.11: часть

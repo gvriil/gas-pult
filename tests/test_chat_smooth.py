@@ -9,9 +9,10 @@
 from pathlib import Path
 
 import pytest
+from webtext import read_page
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
-PAGE = (WEB / "index.html").read_text(encoding="utf-8")
+PAGE = read_page(WEB / "index.html")
 
 
 def body(start, end):

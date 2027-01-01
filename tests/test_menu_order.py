@@ -1,5 +1,7 @@
 """«Изменить порядок» пунктов меню: порядок хранится у каждого человека отдельно (/api/prefs, menu_order)."""
 
+from webtext import read_page
+
 from gas_pult import people
 
 
@@ -27,7 +29,7 @@ def test_owner_has_own_store_and_garbage_is_dropped(tmp_path):
 def test_panel_wires_order_editor():
     from pathlib import Path
     web = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
-    core = (web / "index.html").read_text(encoding="utf-8")
+    core = read_page(web / "index.html")
     part = (web / "js" / "menuorder.js").read_text(encoding="utf-8")
     assert "items = skey ? menuSorted(skey, items) : items" in core
     assert "data-ord" in core and 'part("menuorder")' in core
@@ -39,7 +41,7 @@ def test_panel_wires_order_editor():
 def test_pop_menus_and_counters_use_stable_key():
     from pathlib import Path
     web = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
-    core = (web / "index.html").read_text(encoding="utf-8")
+    core = read_page(web / "index.html")
     part = (web / "js" / "menuorder.js").read_text(encoding="utf-8")
     assert "const menuKey = (it) => String(it.id ??" in core and "menuKey(a[0])" in core
     assert "if (opt.key) items = menuSorted(opt.key, items)" in core and "button[data-ord]" in core
@@ -50,7 +52,7 @@ def test_pop_menus_and_counters_use_stable_key():
 def test_sheet_order_key_is_stable_id_not_title():
     from pathlib import Path
     web = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
-    core = (web / "index.html").read_text(encoding="utf-8")
+    core = read_page(web / "index.html")
     part = (web / "js" / "menuorder.js").read_text(encoding="utf-8")
     assert 'function sheet(title, items, closeLabel = "Закрыть", sid = "")' in core
     assert "const skey = sid || help;" in core

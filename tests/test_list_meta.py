@@ -7,13 +7,14 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+from webtext import read_page
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "src" / "gas_pult" / "web"
 
 
 def test_nav_row_has_meta_and_unread_dot():
-    html = (WEB / "index.html").read_text(encoding="utf-8")
+    html = read_page(WEB / "index.html")
     assert "const navMeta = (s) =>" in html and '<span class="nnew" title="Новый ответ"></span>' in html
     assert '(mt ? " · " + mt : "")' in html and '<span class="nmeta">' not in html    # 20.11: модель — в подсказке
     assert ".nrow .nnew {" in html and "background: var(--accent-primary)" in html

@@ -7,13 +7,14 @@
 from pathlib import Path
 
 import pytest
+from webtext import read_page
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web" / "index.html"
 _JS = Path(__file__).resolve().parents[1] / "src/gas_pult/web/js"
 MOVED = "".join((_JS / f"{n}.js").read_text(encoding="utf-8")   # вынесено из ядра
                 for n in ("spaceviews", "tourrun", "focusviews", "connviews", "voicecards", "accountviews",
                           "setupviews"))
-PAGE = WEB.read_text(encoding="utf-8") + MOVED
+PAGE = read_page(WEB) + MOVED
 
 
 def test_no_updated_clock():

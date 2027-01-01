@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+from webtext import read_page
+
 from gas_pult import access, board
 from gas_pult.tasks import Tasks
 
@@ -99,7 +101,7 @@ def test_tasks_updated(tmp_path):
 
 def test_owner_only_and_nav():
     assert "/api/board" in access.OWNER_ONLY
-    html = (WEB / "index.html").read_text(encoding="utf-8")
+    html = read_page(WEB / "index.html")
     assert '$("navBoard").hidden = meta?.role !== "owner" || FOCUS' in html and 'part("board")' in html
     js = (WEB / "js" / "board.js").read_text(encoding="utf-8")
     assert "[правка с экрана «Штаб»]" in js                         # доску и поручения пульт не пишет — правка штабу

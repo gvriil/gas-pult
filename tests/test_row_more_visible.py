@@ -3,7 +3,9 @@
 import re
 from pathlib import Path
 
-INDEX = (Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web" / "index.html").read_text(encoding="utf-8")
+from webtext import read_page
+
+INDEX = read_page(Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web" / "index.html")
 
 
 def test_more_button_shown_on_touch_and_narrow():

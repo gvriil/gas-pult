@@ -2,13 +2,15 @@
 
 from pathlib import Path
 
+from webtext import read_page
+
 _JS = Path(__file__).resolve().parents[1] / "src/gas_pult/web/js"
 MOVED = "".join((_JS / f"{n}.js").read_text(encoding="utf-8")   # вынесено из ядра
                 for n in ("spaceviews", "tourrun", "focusviews", "connviews", "voicecards", "accountviews",
                           "setupviews", "projviews"))
 
 WEB = Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web"
-INDEX = (WEB / "index.html").read_text(encoding="utf-8") + MOVED
+INDEX = read_page(WEB / "index.html") + MOVED
 
 
 def test_no_wide_and_no_inline_full_width_in_projects():

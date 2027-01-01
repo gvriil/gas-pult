@@ -2,9 +2,11 @@
 N назад» в шапке и у поля, метки «все поставщики», экран «Поставщики»; «Убрать» — компактная «Отключить» в строке."""
 from pathlib import Path
 
+from webtext import read_page
+
 WEB = Path(__file__).resolve().parents[1] / "src/gas_pult/web"
 PAGE = (
-    (WEB / "index.html").read_text(encoding="utf-8")
+    read_page(WEB / "index.html")
     + (WEB / "index.html").with_name("js").joinpath("sheets.js").read_text(encoding="utf-8")
 )
 

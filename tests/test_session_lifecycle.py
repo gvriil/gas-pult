@@ -11,6 +11,7 @@ from pathlib import Path
 from test_project_chats import call
 from test_project_chats import server as server
 from test_session_delete import srv as srv
+from webtext import read_page
 
 from gas_pult import transcripts, webapp
 
@@ -19,7 +20,7 @@ MOVED = "".join((_JS / f"{n}.js").read_text(encoding="utf-8")   # вынесен
                 for n in ("spaceviews", "tourrun", "focusviews", "connviews", "voicecards", "accountviews",
                           "setupviews"))
 
-INDEX = (Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web" / "index.html").read_text(encoding="utf-8")
+INDEX = read_page(Path(__file__).resolve().parents[1] / "src" / "gas_pult" / "web" / "index.html")
 INDEX += MOVED
 
 

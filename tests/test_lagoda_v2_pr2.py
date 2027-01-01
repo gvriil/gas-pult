@@ -7,6 +7,7 @@ import types
 from pathlib import Path
 
 import pytest
+from webtext import read_page
 
 from gas_pult import projects, session_ops
 from gas_pult.botparts import windows
@@ -168,7 +169,7 @@ def test_apply_bot_choice_never_sends_slash_model(tmp_path, monkeypatch):
 
 
 def test_web_has_project_badge_and_trash_ui():
-    html = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+    html = read_page(Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html")
     assert 'class="proj-badge"' in html and "data-open-proj" in html
     part = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/js/projdelete.js").read_text(encoding="utf-8")
     assert "projDelete = (p) =>" in html and 'part("projdelete")' in html and "export async function del(" in part

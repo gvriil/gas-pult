@@ -1,7 +1,9 @@
 """Карта навигации 19.11, шаг 1: секции панели сворачиваются и запоминаются, «Свернуть всё», «Настройки» внизу."""
 from pathlib import Path
 
-INDEX = (Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html").read_text(encoding="utf-8")
+from webtext import read_page
+
+INDEX = read_page(Path(__file__).resolve().parents[1] / "src/gas_pult/web/index.html")
 
 
 def test_sections_fold_and_remember():
