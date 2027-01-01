@@ -299,9 +299,11 @@ class FocusPart:
         """Сессии, видимые по ссылке: одна её сессия или окна её проекта, открытые по этой ссылке (``focus_wins``), —
         и окна, которые агент открыл из них (``focus_spawned``). Окна владельца в той же папке не видны (штаб 25.11)."""
         kids = self.focus_spawned(rec)
-        shown = [s for s in self.sessions(None) if not gate.hidden(s.get("harness") or "", rec)]
+        # строки собираем только для окон ссылки: гость опрашивает список раз в 3 с, а окон у владельца десятки (T754)
+        near = kids | (self.focus_wins(rec) if rec.get("proj") else {rec["w"]})
+        shown = [s for s in self.sessions(None, only=near) if not gate.hidden(s.get("harness") or "", rec)]
         if rec.get("proj"):
-            mine = self.focus_wins(rec)
+            mine = self.focus_wins(rec)             # ещё раз: пока собирали, разговор окна мог смениться (/clear)
             out = [s for s in shown if not s.get("space")
                    and ((s.get("project") == rec["proj"] and s["id"] in mine) or s["id"] in kids)]
         else:

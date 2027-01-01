@@ -124,9 +124,10 @@ class SessionsPart:
         cache[path] = (now, b)
         return b
 
-    def sessions(self, pool: str | None = "owner", who: str | None = "owner") -> list[dict]:
+    def sessions(self, pool: str | None = "owner", who: str | None = "owner", only=None) -> list[dict]:
         """``pool`` — чей расход показывать на карточках (``cost``): «owner» или ID участника; None — ничей.
-        ``who`` — чьи закрепления (``pinned``): «owner» или Telegram ID человека (``H.pinner``)."""
+        ``who`` — чьи закрепления (``pinned``): «owner» или Telegram ID человека (``H.pinner``).
+        ``only`` — номера окон, которые нужны (фокус-ссылка видит одно-два): экран, журнал и git остальных не читаем."""
         self.balance_watch()
         st = self.pult.state()
         act, out, paused = st.get("active"), [], st.get("cost_paused") or {}
@@ -135,7 +136,7 @@ class SessionsPart:
         by_of = {w["id"]: str(w.get("by") or "") for w in wins}
         mine = (self.people.notify_levels(int(who))                  # свои уровни уведомлений человека
                 if str(who or "").lstrip("-").isdigit() else None)
-        for w in wins:
+        for w in wins if only is None else [w for w in wins if w["id"] in only]:
             def branch(path=w["path"]) -> str:
                 return self.branch_of(path)
             if w.get("stopped"):                     # Claude завершился, в окне оболочка — «остановлена»
