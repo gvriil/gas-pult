@@ -89,6 +89,7 @@ test_nav_elegant.py
 test_nav_fold.py
 test_nav_sections.py
 test_no_pills.py
+test_notice.py
 test_notify_levels.py
 test_one_chat_move.py
 test_one_pin_order.py
