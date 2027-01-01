@@ -13,8 +13,9 @@ send-keys). Сообщение человека — запрос, который
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
+
+from gas_pult import jsonl
 
 LIMIT = 8              # сообщений подряд — больше этого = цепочка
 GAP = 120              # с: следующее сообщение пары не позже
@@ -22,32 +23,18 @@ TAIL = 524288          # байт хвоста журнала, который ч
 HUMAN_SRC = {"panel", "bot", "focus", "tty", "term", "button", "scheduler"}
 
 
-def _ts(s: str) -> float:
-    from datetime import datetime
-    try:
-        return datetime.fromisoformat(str(s).replace("Z", "+00:00")).timestamp()
-    except ValueError:
-        return 0.0
-
-
 def read_events(f: Path, wid: str, since: float, human_sha: set[str]) -> list[tuple[float, str, str]]:
     """События окна из хвоста журнала Claude: (время, окно, "agent" | "human")."""
     from gas_pult import deliveries, transcripts
     out = []
     try:
-        with open(f, "rb") as fh:
-            fh.seek(max(0, f.stat().st_size - TAIL))
-            lines = fh.read().decode("utf-8", "replace").splitlines()
+        lines, _ = jsonl.tail(f, TAIL)
     except OSError:
         return out
     for line in lines:
-        try:
-            d = json.loads(line)
-        except ValueError:
+        if b'"user"' not in line or not (d := jsonl.parse(line)) or d.get("type") != "user":
             continue
-        if d.get("type") != "user":
-            continue
-        t = _ts(d.get("timestamp", ""))
+        t = jsonl.when(d)
         if t < since:
             continue
         if (d.get("origin") or {}).get("kind") == "peer":

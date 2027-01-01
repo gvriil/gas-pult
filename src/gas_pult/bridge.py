@@ -32,10 +32,12 @@ import hashlib
 import json
 import re
 import secrets
+import sys
 import threading
 import time
 from pathlib import Path
 
+from gas_pult import jsonl
 from gas_pult.connectors import _core
 
 PAIR_TTL = 600
@@ -487,20 +489,15 @@ class Hub:
                **({"url": url} if url else {}), "ok": not err}
         if isinstance(err, dict):
             row["err"] = str(err.get("message", ""))[:160]
-        from gas_pult.config import write_private
         with self.lock:
             try:
-                rows = self.log.read_text(encoding="utf-8").splitlines() if self.log.exists() else []
-            except OSError:
-                rows = []
-            keep = [r for r in rows if r and json.loads(r).get("t", 0) > self.clock() - LOG_KEEP]
-            write_private(self.log, "\n".join([*keep, json.dumps(row, ensure_ascii=False)]) + "\n")
+                old = jsonl.rows(self.log, strict=True)
+                jsonl.save(self.log, [*(r for r in old if r.get("t", 0) > self.clock() - LOG_KEEP), row])
+            except OSError as e:                          # журнал не ломает действие на устройстве
+                print(f"{self.log.name}: {e}", file=sys.stderr, flush=True)
 
     def history(self, did: str, n: int = 50) -> list[dict]:
-        try:
-            rows = [json.loads(r) for r in self.log.read_text(encoding="utf-8").splitlines() if r] if self.log else []
-        except (OSError, ValueError):
-            rows = []
+        rows = jsonl.rows(self.log) if self.log else []
         return [r for r in rows if r.get("dev") == did][-n:][::-1]
 
     # ---------- что на странице: адрес, заголовок, элементы последнего снимка (для «Да» перед кнопками) ----------

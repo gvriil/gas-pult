@@ -91,7 +91,7 @@ class Signal:
             raise ValueError("Signal не привязан — отсканируйте QR")
         out = await self._run("-a", num, "-o", "json", "receive", "-t", "2", "--ignore-attachments", timeout=60)
         items = []
-        for line in out.splitlines():
+        for line in out.split("\n"):                       # не splitlines(): U+2028 внутри сообщения — не конец строки
             try:
                 env = json.loads(line).get("envelope") or {}
             except ValueError:
