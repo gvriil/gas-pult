@@ -14,7 +14,7 @@
 - ``reconnect`` — одно действие «войти» (подсказка из ``connwatch.hint``); ``listing`` / ``attention`` — для экрана.
 
 Состояние — ``<данные>/connhealth.json``; события — ``chat-events.jsonl`` (``connector_down`` / ``_up`` / ``_degraded``
-/ ``_alert`` / ``_expiring``), задачи — те же, что у ``connwatch`` (одна на подключение).
+/ ``_alert`` / ``_expiring``), задачи — общие с ``connwatch`` (по подключению уже ждёт сторож — вторую не заводим).
 """
 
 from __future__ import annotations
@@ -116,9 +116,8 @@ class Health:
         w = self._watch()
         w._events().event(ev, harness=c["harness"], name=c["service"][:80], state=state)
         if ev == "connector_down":
-            c["owner_task_id"] = w._open_task(w._tasks(), self._cw(c), c.get("owner_task_id", ""),
-                                              connwatch.hint({**self._cw(c), "state": "needs_auth" if state != "failed"
-                                                              else "failed"}))
+            cw = {**self._cw(c), "state": "failed" if state == "failed" else "needs_auth"}
+            c["owner_task_id"] = w._open_task(w._tasks(), cw, c.get("owner_task_id", ""), connwatch.hint(cw))
 
     def _up(self, c: dict):
         w = self._watch()
