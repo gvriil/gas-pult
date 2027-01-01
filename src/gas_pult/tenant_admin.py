@@ -626,6 +626,40 @@ def destroy(lay: Layout, s: Sys, slug: str, yes: str | None = None) -> Path | No
     return entry
 
 
+def restore(lay: Layout, s: Sys, slug: str) -> Path:
+    """Вернуть пространство из корзины: последняя запись ``<slug>-<время>`` → образ и юниты на место → пользователь
+    разблокирован → fstab и монтирование → ``create`` (чинит права и запускает). Описание, бюджет и файлы — с образа:
+    сначала монтируем, потом ``create``, иначе он записал бы описание по умолчанию."""
+    slug = tenants.check_slug(slug)
+    need_setup(lay, s)
+    p, u, img = tenants.paths(slug, lay.tenants), tenants.user_of(slug), lay.image(slug)
+    found = [e for e in sorted(lay.trash.glob(f"{slug}-*")) if re.fullmatch(re.escape(slug) + r"-\d{8}-\d{6}", e.name)
+             and (e / img.name).exists()] if lay.trash.is_dir() else []
+    if img.exists() or mounted(p["base"]):
+        raise ValueError(f"пространство {slug} уже работает — возвращать нечего")
+    if not found:
+        raise ValueError(f"в корзине нет пространства {slug}")
+    entry, un = found[-1], lay.units(slug)
+    if not user_exists(u):
+        raise ValueError(f"пользователя {u} нет — вернуть можно только из резервной копии")
+    s.run("usermod", "--unlock", "--expiredate", "", u, check=False)    # пароля нет — «unlock» может ругнуться
+    for dst in (img, *un.values()):
+        if (entry / dst.name).exists():
+            s.move(entry / dst.name, dst)
+    s.mkdir(p["base"], 0o700)
+    fstab = lay.fstab.read_text() if lay.fstab.exists() else ""
+    if not any(ln.split()[:1] == [str(img)] for ln in fstab.splitlines()):
+        if lay.fstab.exists():
+            backup_file(s, lay, lay.fstab)
+        s.append(lay.fstab, fstab_line(lay, slug))
+    s.run("systemctl", "daemon-reload")
+    s.run("mount", p["base"])
+    create(lay, s, slug)
+    audit(s, p, "restore", entry=entry.name)
+    s.out(f"Пространство {slug} возвращено из корзины ({entry.name}).")
+    return entry
+
+
 def purge(lay: Layout, s: Sys, name: str, yes: str | None = None):
     """Удалить из корзины навсегда: папку корзины и пользователя. Второе подтверждение — имя пространства."""
     entry = lay.trash / name
@@ -1089,6 +1123,8 @@ def parser() -> argparse.ArgumentParser:
     d = sub.add_parser("destroy", help="бэкап и перенос в корзину (не удаляет)")
     d.add_argument("slug")
     d.add_argument("--yes", metavar="ИМЯ", help="подтверждение: имя пространства")
+    rt = sub.add_parser("restore", help="вернуть пространство из корзины (последнюю запись)")
+    rt.add_argument("slug")
     pg = sub.add_parser("purge", help="удалить запись корзины навсегда (второе подтверждение)")
     pg.add_argument("entry")
     pg.add_argument("--yes", metavar="ИМЯ", help="подтверждение: имя пространства")
@@ -1163,6 +1199,8 @@ def main(argv: list[str] | None = None) -> int:
             backup(lay, s, a.slug)
         elif a.cmd == "destroy":
             destroy(lay, s, a.slug, a.yes)
+        elif a.cmd == "restore":
+            restore(lay, s, a.slug)
         elif a.cmd == "purge":
             purge(lay, s, a.entry, a.yes)
         elif a.cmd == "key":

@@ -196,7 +196,7 @@ class People:
             rec = {"role": role, "name": name[:60], "username": username[:40],
                    "added": old.get("added") or int(time.time())}
             for k in ("terms", "country", "email", "tour", "prefs", "ui", "kind", "last", "access_until", "plan",
-                      "debug", "providers", "notify"):
+                      "debug", "providers", "notify", "paused", "renew_days", "terms_use", "synthetic"):
                 if old.get(k):                           # смена роли — не сброс
                     rec[k] = old[k]
             for k in ("paid_models", "paid_daily_usd"):
@@ -419,6 +419,53 @@ class People:
                 rec["level"] = level
             self._save(d)
         return level
+
+    def set_paused(self, slug: str, on: bool) -> int:
+        """Пауза пространства: всем его людям закрыть или вернуть доступ. Карточки, сроки и права остаются."""
+        n = 0
+        with self._locked():
+            d = self._load()
+            for rec in d.values():
+                if rec.get("tenant") == slug and bool(rec.get("paused")) != on:
+                    rec["paused"] = int(time.time()) if on else 0
+                    if not on:
+                        rec.pop("paused")
+                    n += 1
+            if n:
+                self._save(d)
+        return n
+
+    def set_renew(self, uid: int, days: int):
+        """Продлевать доступ самому на ``days`` дней, пока владелец не выключит (0 — не продлевать)."""
+        with self._locked():
+            d = self._load()
+            rec = d.get(str(int(uid)))
+            if not rec or rec.get("role") not in ROLES:
+                raise ValueError("такого человека нет в списке")
+            if days and not rec.get("access_until"):
+                raise ValueError("доступ бессрочный: продлевать нечего")
+            rec.pop("renew_days", None)
+            if days:
+                rec["renew_days"] = int(days)
+            self._save(d)
+
+    RENEW_BEFORE = 86400                                # с: продлеваем за сутки до конца
+
+    def renew_due(self, now: float | None = None) -> list[dict]:
+        """Из фонового цикла: продлить тех, у кого включено и срок кончается. На паузе — не продлеваем."""
+        now, out = time.time() if now is None else now, []
+        due = [k for k, r in self._load().items() if r.get("renew_days") and r.get("access_until")
+               and not r.get("paused") and r["access_until"] - now < self.RENEW_BEFORE]
+        if not due:
+            return out
+        with self._locked():
+            d = self._load()
+            for k in due:
+                if (r := d.get(k)) and r.get("renew_days") and r.get("access_until"):
+                    r["access_until"] = int(max(r["access_until"], now) + r["renew_days"] * 86400)
+                    out.append({"id": int(k), "until": r["access_until"], "days": r["renew_days"]})
+            self._save(d)
+        return out
 
     def providers(self, uid) -> set[str] | None:
         """Открытые человеку поставщики (``PROVIDERS``); None — все (владелец, ссылка, нет поля в записи)."""
@@ -734,7 +781,10 @@ class People:
 
 
 def expired(p: dict, now: float | None = None) -> bool:
-    """Срок доступа человека вышел (``access_until`` — приглашение v2; нет поля — бессрочно)."""
+    """Доступ закрыт: срок вышел (``access_until`` — приглашение v2; нет поля — бессрочно) или пространство на паузе
+    (``paused``, 26.12). Одна проверка на роль, пространство и модели: забытой двери у паузы нет."""
+    if p.get("paused"):
+        return True
     u = p.get("access_until")
     return bool(u) and (time.time() if now is None else now) >= u
 

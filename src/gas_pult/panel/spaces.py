@@ -79,7 +79,7 @@ class SpacesPart:
         ``guest`` — можно войти без Telegram (только именем); ``kind=device`` — ссылка для входа на другое устройство
         уже существующего человека (имя не спрашиваем)."""
         rec = invites.check(code, short)            # короткий код — только из invite_check (с лимитом попыток)
-        if not rec:
+        if not rec or self.space_setup.paused(rec["tenant"]):
             return {"ok": False}
         t = tenants.load(rec["tenant"]) if tenants.enabled() else None
         out = {"ok": True, "title": (t or {}).get("title") or rec["tenant"], "guest": tenants.enabled(),
@@ -123,6 +123,8 @@ class SpacesPart:
         rec = invites.check(code)
         if not rec:
             self.invite_miss(code, ip)
+        if self.space_setup.paused(rec["tenant"]):           # пауза: новый человек её не обойдёт, ссылка цела
+            raise ValueError("Пространство на паузе. Ссылка сохранится — попросите владельца возобновить работу.")
         dev = webauth.device(ua)
         if "uid" in rec:                                      # другое устройство: тот же человек
             uid = int(rec["uid"])

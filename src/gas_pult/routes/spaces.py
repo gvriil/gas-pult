@@ -182,7 +182,8 @@ def setup_get(self, q: dict):
         if not (j := m.job(tenants.check_slug(q["space"]))):
             raise LookupError("мастер это пространство не создавал")
         return {"job": j}
-    return {"enabled": tenants.enabled(), "templates": m.templates(), "jobs": m.jobs(), **m.catalog()}
+    return {"enabled": tenants.enabled(), "templates": m.templates(), "jobs": m.jobs(), "archived": m.archived(),
+            **m.catalog()}
 
 
 def setup_health(self, q: dict):
@@ -239,6 +240,32 @@ def space_archive(self, b: dict):
     return r
 
 
+def setup_apply(self, b: dict):
+    """POST /api/spaces/setup/apply — шаблон к готовому пространству: без ``go`` — «было → станет», с ним — ход"""
+    m, slug = self.panel.space_setup, str(b.get("space") or "")
+    if b.get("go") is not True:
+        return m.plan_apply(slug, b.get("opts") or {})
+    j = m.apply(slug, b.get("opts") or {})
+    adminlog.log(self.who()[2], "space_apply", by=self.who()[2], space=slug, providers=j["opts"]["providers"],
+                 budget=j["opts"]["budget"])
+    return {"job": j}
+
+
+def space_pause(self, b: dict):
+    """POST /api/spaces/pause — пауза пространства (``on``) и возобновление: доступ людей, данные остаются"""
+    on = b.get("on") is True
+    r = self.panel.space_setup.pause(str(b.get("space") or ""), on)
+    adminlog.log(self.who()[2], "space_pause" if on else "space_resume", by=self.who()[2], space=str(b.get("space")))
+    return r
+
+
+def space_unarchive(self, b: dict):
+    """POST /api/spaces/restore — вернуть пространство из архива с людьми, чатами и правами"""
+    r = self.panel.space_setup.restore(str(b.get("space") or ""))
+    adminlog.log(self.who()[2], "space_restore", by=self.who()[2], space=str(b.get("space")))
+    return r
+
+
 GET = {"/api/spaces": spaces_list, "/api/space/sessions": space_sessions, "/api/space/mcp": space_mcp_list,
        "/api/space/models": space_models_get, "/api/spaces/setup": setup_get, "/api/spaces/health": setup_health}
 GET_P = {("/api/space/files", "/api/space/download"): space_files_get}
@@ -252,6 +279,7 @@ POST = {"/api/space/budget/add": space_budget_add, "/api/space/close": space_clo
         "/api/spaces/setup/plan": setup_plan, "/api/spaces/setup/start": setup_start,
         "/api/spaces/setup/retry": setup_retry, "/api/spaces/setup/invite": setup_invite,
         "/api/spaces/setup/template": setup_template, "/api/spaces/backup": space_backup,
-        "/api/spaces/archive": space_archive}
+        "/api/spaces/archive": space_archive, "/api/spaces/setup/apply": setup_apply,
+        "/api/spaces/pause": space_pause, "/api/spaces/restore": space_unarchive}
 POST_P = {("/api/space/mcp/add", "/api/space/mcp/remove"): space_mcp_change}
 POST_W = {"/api/space/connect": space_connect}

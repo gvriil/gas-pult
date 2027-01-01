@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 
 from gas_pult import (
+    adminlog,
     chat_move,
     chat_trash,
     chatlist,
@@ -420,6 +421,8 @@ class ClosedPart:
         if now - self._trash_at < self.TRASH_EVERY:
             return []
         self._trash_at = now
+        for x in self.people.renew_due(now):             # автопродление доступа (владелец включил сам, 26.12)
+            adminlog.log(x["id"], "access_renewed", by="авто", days=x["days"], until=x["until"])
         gone = self.purge_trash(now)
         if gone:
             print(f"корзина чатов: удалено окончательно {len(gone)} (старше {chat_trash.KEEP_DAYS} дн.)", flush=True)

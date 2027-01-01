@@ -102,6 +102,7 @@ export function personSheet(p) {
   if (!owner && p.role === "admin") return sheet(p.name || "ID " + p.id, [{ info: true, icon: "lock", label: "Админ", sub: "менять админа может только владелец" }]);
   const exp = p.access_until ? new Date(p.access_until * 1000).toLocaleDateString("ru-RU") : "";
   sheet(p.name || "ID " + p.id, [
+    ...(owner && p.role !== "owner" ? [{ label: "Что есть и что работает", icon: "eye", sub: "доступ, модели, инструменты, устройства — с проверкой", run: () => part("personcard").then((m) => m.open(p)).catch(() => toast("Нет связи", 3000)) }] : []),
     { label: "Имя: " + (p.name || "не задано"), icon: "edit", sub: "изменить" + (p.email?.address && (owner || dev()) ? " · " + p.email.address : ""),
       run: () => personRename(p, (r) => { const nxt = r.people?.find((x) => x.id === p.id); if (nxt) personSheet({ ...nxt, geoip: p.geoip, attribution: p.attribution }); }) },
     ...(owner || dev() ? [{ info: true, icon: "place", label: "ID " + p.id, sub: personDetails(p).replace(/^[^·]*· /, "") }] : []),
