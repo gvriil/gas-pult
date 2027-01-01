@@ -64,7 +64,7 @@
 |---|---|---|
 | [Telethon](https://codeberg.org/Lonami/Telethon) (`telethon`) | личный Telegram | MIT |
 | [PyMax](https://github.com/MaxApiTeam/PyMax) (`maxapi-python`) | личный MAX | MIT |
-| [Baileys](https://github.com/WhiskeySockets/Baileys) (`@whiskeysockets/baileys`) | личный WhatsApp | MIT |
+| [Baileys](https://github.com/WhiskeySockets/Baileys) (`@whiskeysockets/baileys`), [Pino](https://github.com/pinojs/pino) (`pino`) | личный WhatsApp | MIT |
 | [signal-cli](https://github.com/AsamK/signal-cli) (`signal-cli`) — отдельная программа | Signal | GPL-3.0 |
 
 ### Сервер, мост и проверки

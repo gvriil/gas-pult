@@ -1,17 +1,18 @@
 """Автоустановка и обновление программ мостов (#987, владелец 20.12: «подключения ставятся и чинятся сами»).
 
 Человек не получает «команду для администратора»: перед запуском моста ``ensure(svc)`` сам ставит недостающее и
-обновляет устаревшее — Baileys (npm, версия закреплена ``messengers.BAILEYS``), signal-cli (архив с GitHub), Telethon
-(свой venv). Всё — в папку данных пульта, без sudo; версия проверяется, а не только наличие папки (старый Baileys
-7.0.0-rc14 WhatsApp отклоняет кодом 405). Нет сети или Node — понятная ошибка ``NotInstalled`` с причиной.
+обновляет устаревшее — Baileys (npm, точный набор пакетов — ``wa_node/package-lock.json``), signal-cli (архив с
+GitHub), Telethon (свой venv). Всё — в папку данных пульта, без sudo; версия проверяется, а не только наличие папки
+(старый Baileys 7.0.0-rc14 WhatsApp отклоняет кодом 405). Нет сети или Node — понятная ошибка ``NotInstalled`` с
+причиной; если прежняя программа на месте, мост работает на ней.
 """
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import threading
@@ -25,12 +26,11 @@ NPM_TIMEOUT = 240
 DOWNLOAD_TIMEOUT = 300
 
 
-def baileys_version() -> str:
-    p = M.baileys_dir() / "node_modules" / "@whiskeysockets" / "baileys" / "package.json"
+def _wa_lock(d: Path) -> bytes:
     try:
-        return str(json.loads(p.read_text(encoding="utf-8")).get("version") or "")
-    except (OSError, ValueError):
-        return ""
+        return (d / "package-lock.json").read_bytes()
+    except OSError:
+        return b""
 
 
 def signal_version() -> str:
@@ -44,7 +44,7 @@ def signal_version() -> str:
 def outdated(svc: str) -> bool:
     """Программа есть, но не той версии, что закреплена в коде."""
     if svc == "whatsapp":
-        return bool(baileys_version()) and baileys_version() != M.BAILEYS.rsplit("@", 1)[1]
+        return M.has_baileys(b := M.baileys_dir()) and _wa_lock(b) != _wa_lock(M.WA_NODE)
     if svc == "signal" and not os.environ.get("GAS_MSG_SIGNAL_CLI"):
         return bool(M.signal_bin()) and signal_version() != M.SIGNAL_CLI
     return False
@@ -63,19 +63,24 @@ def _run(cmd: list[str], cwd: Path | None, timeout: int, what: str):
 
 
 def install_baileys() -> None:
+    """Ставим рядом и меняем папку целиком: при сбое прежняя цела. Она остаётся в ``node.prev`` до следующего
+    обновления — из неё могут работать уже запущенные мосты других людей."""
     node = M.node()
     if not node:
         raise M.NotInstalled("WhatsApp: на сервере нет Node.js 20+ — без него мост не запустить")
     b = M.baileys_dir()
-    b.mkdir(parents=True, exist_ok=True, mode=0o700)
-    pkg = b / "package.json"
-    if not pkg.is_file():
-        pkg.write_text('{"private":true,"type":"module"}\n', encoding="utf-8")
+    b.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     npm = shutil.which("npm", path=os.pathsep.join([str(Path(node).parent), os.environ.get("PATH", "")])) or "npm"
-    _run([npm, "install", "--no-audit", "--no-fund", "--omit=dev", "--ignore-scripts", M.BAILEYS], b, NPM_TIMEOUT,
-         "WhatsApp (Baileys)")
-    if baileys_version() != M.BAILEYS.rsplit("@", 1)[1]:
-        raise M.NotInstalled("WhatsApp (Baileys): после установки версия не та — повторите попытку")
+    with tempfile.TemporaryDirectory(prefix="node.", dir=b.parent) as tmp:
+        new = shutil.copytree(M.WA_NODE, Path(tmp) / "node")
+        _run([npm, "ci", "--no-audit", "--no-fund", "--omit=dev", "--ignore-scripts"], new, NPM_TIMEOUT,
+             "WhatsApp (Baileys)")
+        if not M.has_baileys(new):
+            raise M.NotInstalled("WhatsApp (Baileys): npm закончил без ошибки, но пакета нет — повторите попытку")
+        shutil.rmtree(prev := b.with_name("node.prev"), ignore_errors=True)
+        if b.exists():
+            b.rename(prev)
+        new.rename(b)
 
 
 def install_signal() -> None:
@@ -121,7 +126,13 @@ def ensure(svc: str) -> bool:
     with _lock:                                           # два запроса подряд — одна установка
         if M.need_install(svc) is None and not outdated(svc):
             return False
-        {"whatsapp": install_baileys, "signal": install_signal, "telegram": install_telethon,
-         "maxweb": install_maxweb}[svc]()
+        try:
+            {"whatsapp": install_baileys, "signal": install_signal, "telegram": install_telethon,
+             "maxweb": install_maxweb}[svc]()
+        except (M.NotInstalled, OSError) as e:
+            if M.need_install(svc):
+                raise M.NotInstalled(str(e)) from None
+            print(f"{svc}: обновить не вышло, мост работает на прежней программе: {e}", file=sys.stderr, flush=True)
+            return False
         M.stop(svc)                                       # старый мост остановить: он держит прежнюю версию
         return True
