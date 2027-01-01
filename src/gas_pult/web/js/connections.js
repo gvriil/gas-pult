@@ -92,9 +92,14 @@ function sharedBlock(d) {
     `<span class="chip" title="${esc(kind[x.kind] || "")}">${ic("check", "s16")}${esc(x.title || x.id)}${kind[x.kind] ? ` · ${esc(kind[x.kind])}` : ""}</span>`).join("")}</div>
     <p class="note">Это настроил владелец — вам оно доступно, менять нельзя.</p>`;
 }
+// Сервер шаблона: по любому известному имени (mcp.py SAME), работающий — первым. Копия каталога из кэша имён не знает — по id
+export function serverOf(p, srv) {
+  const xs = (srv || []).filter((s) => (p.names || [p.id]).includes(s.name));
+  return xs.find((s) => s.ok) || xs[0] || null;
+}
 function items(d) {
   const srv = d.servers, out = [];
-  const presetSt = (p) => !srv ? "wait" : (() => { const s = srv.find((x) => x.name === p.id); return !s ? "off" : s.ok ? "on" : "err"; })();
+  const presetSt = (p) => { const s = serverOf(p, srv); return !srv ? "wait" : !s ? "off" : s.ok ? "on" : "err"; };
   const connSt = (c) => {
     if (!srv) return "wait";
     const s = srv.filter((x) => x.name.startsWith("claude.ai ") && low(x.name).includes(low(c.match)));
@@ -119,7 +124,7 @@ function items(d) {
     const way = wayOf[i], ci = way === undefined ? null : d.connectors[way];
     const st = presetSt(p), viaClaude = ci && connSt(ci) === "on";
     out.push({ cat: p.cat || "other", attr: `data-p="${i}"${way === undefined ? "" : ` data-ways="${way + 1}"`}`, id: p.id, title: p.title, about: p.about,
-      st: st === "off" && viaClaude ? "on" : st, any: p.providers === "all", ways: way !== undefined });
+      st: st !== "on" && viaClaude ? "on" : st, any: p.providers === "all", ways: way !== undefined });   // работает хотя бы один способ — подключено
   });
   (d.connectors || []).forEach((c, i) => { if (!Object.values(wayOf).includes(i)) out.push({ cat: c.cat || "other", attr: `data-c="${i}"`, id: c.id, title: c.title, about: c.about, st: connSt(c), claude: true, harness: true }); });
   const msgSection = CHAN();   // у владельца Telegram, WhatsApp и MAX — в «Мессенджерах» (js/messengers.js)
