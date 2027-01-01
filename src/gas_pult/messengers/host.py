@@ -30,8 +30,10 @@ class Host:
     def keep_awake(self) -> bool:
         """Мост не засыпает, пока канал подключён (владелец 25.12: «подключённый мост не засыпает через 600 с»): иначе
         сообщения, пришедшие во сне, доходят только при следующем запросе. Замер: WhatsApp ≈ 88 МБ, MAX ≈ 90 МБ
-        (docs/MESSENGERS.md). ``GAS_MSG_IDLE`` в окружении возвращает сон по простою (проверки, тесты)."""
-        return not os.environ.get("GAS_MSG_IDLE") and bool(M.account(self.svc))
+        (docs/MESSENGERS.md). ``GAS_MSG_IDLE`` в окружении возвращает сон по простою (проверки, тесты). Telegram через
+        вход агентов постоянной связи не держит — ему спать можно."""
+        acc = M.account(self.svc)
+        return not os.environ.get("GAS_MSG_IDLE") and bool(acc) and not acc.get("shared")
 
     async def handle(self, req: dict) -> dict:
         op = str(req.get("op") or "")
@@ -126,7 +128,7 @@ class Host:
 def backend_for(svc: str, d: Path):
     if svc == "telegram":
         from gas_pult.messengers.tg import Telegram
-        return Telegram(d)
+        return Telegram(d, shared=M.agents_login("telegram"))
     if svc == "signal":
         from gas_pult.messengers.signal_cli import Signal
         return Signal(d, M.signal_bin())

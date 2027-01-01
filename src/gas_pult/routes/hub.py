@@ -127,7 +127,7 @@ def _run(svc: str, pid: str, hub: store.Hub, op: str) -> None:
     try:
         res = M.call(svc, "apply", timeout=90, id=pid)
     except M.BridgeError as e:
-        if any(str(e).startswith(m) or f"{m}:" in str(e) for m in AMBIGUOUS):
+        if "НЕИЗВЕСТНО" in str(e) or any(str(e).startswith(m) or f"{m}:" in str(e) for m in AMBIGUOUS):
             return unknown(str(e))
         _core.settle(svc, pid, error=str(e) or "ошибка без текста")
         hub.send_set(op, "failed")

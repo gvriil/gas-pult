@@ -193,7 +193,7 @@ def _send_message(p: dict, approvals) -> str:
     except OSError:
         return UNKNOWN
     except M.BridgeError as e:
-        return UNKNOWN if "imeout" in str(e) or "не отвечает" in str(e) else str(e)
+        return UNKNOWN if any(x in str(e) for x in ("imeout", "не отвечает", "НЕИЗВЕСТНО")) else str(e)
     finally:
         approvals.forget("", svc, pid)
 
